@@ -15,7 +15,7 @@ import shutil
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 _MATCHER = ROOT / "tools" / "research" / "src" / "research" / "store" / "private_names.py"
 _spec = importlib.util.spec_from_file_location("verity_private_names", _MATCHER)
 names = importlib.util.module_from_spec(_spec)

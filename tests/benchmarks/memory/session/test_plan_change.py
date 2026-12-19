@@ -8,9 +8,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "benchmarks" / "poub_session"))
-sys.path.insert(0, str((HERE.parents[2] / "verity/protocols/accounting/memory/poub/prover/poub_session/prover.py").parent))
-sys.path.insert(0, str(HERE.parents[2]))
+sys.path.insert(0, str(HERE.parents[3] / "benchmarks" / "memory" / "session"))
+sys.path.insert(0, str((HERE.parents[3] / "verity/protocols/accounting/memory/poub/prover/poub_session/prover.py").parent))
+sys.path.insert(0, str(HERE.parents[3]))
 
 import prover  # noqa: E402
 

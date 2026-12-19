@@ -6,7 +6,7 @@ stated squaring ceiling: the GPU's CUDA cores in every form, each gated against 
 the host's AVX-512 IFMA rate.
 
 **Backs:** these rates are
-the evidence for `timing.Figures.gpu_squarings_per_s` (`benchmarks/poub_session/sheets.py`'s `squaring_ceilings`, which
+the evidence for `timing.Figures.gpu_squarings_per_s` (`calibration/node_figures/sheets.py`'s `squaring_ceilings`, which
 takes at 512 bits the fastest of `gamma.GPU`'s variants, measured or modelled, over `gamma.py`'s reference at its clock,
 scales it to the card's highest clock reading and adds the host's rate once, and refuses a width or a card with no
 established variant) and

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-_spec = importlib.util.spec_from_file_location("poub_session_verdict", Path(__file__).resolve().parents[3] / "benchmarks" / "poub_session" / "verdict.py")
+_spec = importlib.util.spec_from_file_location("poub_session_verdict", Path(__file__).resolve().parents[4] / "benchmarks" / "memory" / "session" / "verdict.py")
 V = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(V)
 

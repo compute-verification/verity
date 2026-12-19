@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "benchmarks" / "poub_session"))
+sys.path.insert(0, str(ROOT / "calibration" / "node_figures"))
 
 import sheets  # noqa: E402
 from verity.site.device import load_card, load_node, number  # noqa: E402

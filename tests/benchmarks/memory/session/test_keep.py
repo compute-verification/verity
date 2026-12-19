@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parents[3]
 
 
 def load_keep():
-    spec = importlib.util.spec_from_file_location("poub_session_keep", ROOT / "benchmarks" / "poub_session" / "keep.py")
+    spec = importlib.util.spec_from_file_location("poub_session_keep", ROOT / "benchmarks" / "memory" / "session" / "keep.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -36,7 +36,7 @@ def test_the_private_names_are_the_trees_list_as_data():
 def test_the_keeper_uses_the_one_matcher():
     """keep.py's `private` is `private_names.py`'s, loaded by path: it has no matcher of its own."""
     assert Path(keep.private.__code__.co_filename) == ROOT / "tools/research/src/research/store/private_names.py"
-    assert "fnmatch" not in (ROOT / "benchmarks/poub_session/keep.py").read_text()
+    assert "fnmatch" not in (ROOT / "benchmarks/memory/session/keep.py").read_text()
 
 
 @pytest.mark.parametrize("rel", ["commit/tokens_p0.json", "commit/sampled_replay_p0.json", "timeline.jsonl",
@@ -80,8 +80,8 @@ def test_an_engines_kept_record_holds_no_handle_and_no_served_tokens(tmp_path):
 def test_the_engine_and_the_prover_keep_through_keep_py():
     """engine.py writes its kept record through `export_kept` and `checks_kept`; node.py's prover.json its engines
     through `export_kept`: the handle and the probe's tokens reach only the scratch directory."""
-    engine = (ROOT / "benchmarks/poub_session/engine.py").read_text()
-    node = (ROOT / "benchmarks/poub_session/node.py").read_text()
+    engine = (ROOT / "benchmarks/memory/session/engine.py").read_text()
+    node = (ROOT / "benchmarks/memory/session/node.py").read_text()
     assert '**keep.export_kept(info), "checks": keep.checks_kept(checks)' in engine
     assert 'write_json(d / f"engine.{g}.json", info)' in engine       # the full export: --dir, run.sh's scratch
     assert 'write_json(a.out / f"engine.{g}.json", out)' in engine and "out = record(info, checks, a, d," in engine

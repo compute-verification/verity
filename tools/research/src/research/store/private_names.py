@@ -1,5 +1,5 @@
 """The private names, `private_names.json` beside this file, and the one matcher over them: which files of a run no keeper
-keeps. A keeper outside research's environment (`benchmarks/poub_session/keep.py`) loads this
+keeps. A keeper outside research's environment (`benchmarks/memory/session/keep.py`) loads this
 file by path, so it needs only the standard library."""
 from __future__ import annotations
 

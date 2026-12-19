@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "benchmarks" / "poub_session"))
+ROOT = HERE.parents[3]
+sys.path.insert(0, str(ROOT / "benchmarks" / "memory" / "session"))
 
 import engine  # noqa: E402
 import node  # noqa: E402

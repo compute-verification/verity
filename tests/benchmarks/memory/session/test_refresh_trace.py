@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "verity/protocols/accounting/memory/poub/prover/poub_session"))
+sys.path.insert(0, str(HERE.parents[3] / "verity/protocols/accounting/memory/poub/prover/poub_session"))
 
 from verity.commitments import Commitment, verify_opening  # noqa: E402
 from verity.commitments import Opening as MerkleOpening  # noqa: E402

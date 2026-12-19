@@ -49,7 +49,8 @@ def _chip(sku: str) -> int | str:
 
 # Each figure below bounds what the audited node can do from above (its compressions a second, the bytes its links land
 # at once, the bytes its GPUs hold on chip), so another node's figure is not its bound: each is refused by name, the
-# on-chip storage only where the node's own card states no `store.chip`.
+# on-chip storage only where the node's own card states no `store.chip`.  The refusals name this file's former path: they
+# are bytes of the figures the auditor's verifier host pins by digest (nebius deploy.toml's figures_sha512).
 UNSHEETED |= {kind: {
     "gpu_sha512_per_s": f"no SHA-512 rate is established for {_sku(kind)}: none is measured on it, and another card's "
                         "rate is not its bound, since the rate bounds the prover's compressions a second from above: "

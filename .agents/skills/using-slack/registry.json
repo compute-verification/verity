@@ -463,7 +463,7 @@
         "security/Proofs/Pous/",
         "calibration/bandwidth/",
         "verity/protocols/accounting/memory/poub/attester/live_verifier/",
-        "benchmarks/poub_session/",
+        "benchmarks/memory/session/",
         "calibration/rate_squaring/",
         "tools/verity/cli/verity_cli/configurations.toml",
         "adapters/vllm/verity_vllm/protocols/pous.py",

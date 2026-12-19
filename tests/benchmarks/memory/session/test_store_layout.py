@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "benchmarks" / "poub_session"))
-sys.path.insert(0, str((HERE.parents[2] / "verity/protocols/accounting/memory/poub/prover/poub_session/prover.py").parent))
-sys.path.insert(0, str(HERE.parents[2]))
+sys.path.insert(0, str(HERE.parents[3] / "benchmarks" / "memory" / "session"))
+sys.path.insert(0, str((HERE.parents[3] / "verity/protocols/accounting/memory/poub/prover/poub_session/prover.py").parent))
+sys.path.insert(0, str(HERE.parents[3]))
 sys.path.insert(0, str(HERE))
 
 import engine  # noqa: E402
@@ -26,7 +26,7 @@ from verity.protocols.accounting.memory.poub.verifier import store as rstore  # 
 from verity.protocols.accounting.memory.poub.verifier import timing  # noqa: E402
 from verity.protocols.accounting.memory.poub.verifier.session import verifier  # noqa: E402
 
-FIGURES_FILE = Path(__file__).resolve().parents[3] / "tests/verity/protocols/accounting/memory/poub/figures.json"
+FIGURES_FILE = Path(__file__).resolve().parents[4] / "tests/verity/protocols/accounting/memory/poub/figures.json"
 FIGURES = timing.Figures.of_json(json.loads(FIGURES_FILE.read_text()))
 
 ROLE = "synthetic-bf16"

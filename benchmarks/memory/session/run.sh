@@ -6,7 +6,7 @@
 # anything is timed. Results go to $RESEARCH_RUN_DIR/out (verifier.json, prover.json and their logs).
 #
 #   RESEARCH_RUN_DIR=DIR GPU_LEASE_WHO=ra-first-session PLAN=honest GIB=16 taskset -c 48-95 \
-#     bash benchmarks/poub_session/run.sh      # on an RTX PRO 6000 node, 96 GB of host memory
+#     bash benchmarks/memory/session/run.sh      # on an RTX PRO 6000 node, 96 GB of host memory
 #
 # PLAN is the prover's sessions (honest, skip:F; comma-separated, one session each); GIB the store across every GPU
 # (whole 1 GiB chunks); WINDOWS, WINDOW_MS, SAMPLES, JITTER_MS the sessions'; CHECK_WORKERS the verifier's processes
@@ -23,7 +23,7 @@
 # The whole node's HBM (752 GB, 700 GiB on eight GPUs; its pass handles go to host memory, so 260 GB of it):
 #
 #   GPUS=8 TIMED=1 GIB=700 ROLE=prover PROVER_SLICE=<the timing slice> PROVER_CPUS=128-191 ... \
-#     bash benchmarks/poub_session/run.sh
+#     bash benchmarks/memory/session/run.sh
 #
 # On two machines, two runs with the same PORT and SESSIONS: ROLE=verifier on the verifier's machine (no GPU), which
 # opens `ssh -R PORT` to PEER (the developer's machine, a name in /etc/vy/peers) and listens behind it, so the prover's
@@ -35,8 +35,8 @@
 # prover opens `ssh -L PORT` to the host's tunnel account, which forwards only to the run ports, and takes its lease once
 # that account says the run's verifier listens.
 #
-#   ROLE=verifier PEER=PROVER_NODE PORT=7791 SESSIONS=2 taskset -c 96-127 bash benchmarks/poub_session/run.sh
-#   ROLE=prover PORT=7791 PLAN=honest,skip:0.0625 taskset -c 48-95 bash benchmarks/poub_session/run.sh
+#   ROLE=verifier PEER=PROVER_NODE PORT=7791 SESSIONS=2 taskset -c 96-127 bash benchmarks/memory/session/run.sh
+#   ROLE=prover PORT=7791 PLAN=honest,skip:0.0625 taskset -c 48-95 bash benchmarks/memory/session/run.sh
 #
 # ROLE has no default: the verifier runs on a machine the developer doesn't control (AGENTS.md's auditor-trusted
 # devices), never on PEER, so a run says which side it is. ROLE=both runs the verifier beside the prover on this
@@ -108,10 +108,10 @@
 #
 #   ROLE=verifier PEER=PROVER_NODE PORT=7799 SESSIONS=2 WINDOWS=7 WINDOW_MS=60000 SAMPLES=33273 QUANTILE=max \
 #     JITTER_MS=50 NODE_KIND=rtx-pro-6000-server-x8 \
-#     bash benchmarks/poub_session/run.sh                         # 16 CPUs
+#     bash benchmarks/memory/session/run.sh                         # 16 CPUs
 #   ROLE=prover PORT=7799 SERVE=node PLAN=honest,skip:0.0625 ENGINE_CPUS=0-23 PROVER_CPUS=24-47 \
 #     ENGINE_ARGS='--step-hz 2 --align-steps' NODE_ARGS='--decode-s 60 --warm-openings 33273' \
-#     bash benchmarks/poub_session/run.sh                         # the whole 8-GPU node, 200 GB of host memory
+#     bash benchmarks/memory/session/run.sh                         # the whole 8-GPU node, 200 GB of host memory
 #
 # Start the prover first: its lease waits for all 8 GPUs, and once it holds them it waits for the verifier's tunnel;
 # start the verifier then.
@@ -135,7 +135,7 @@ case ${SERVE:-} in
   '' | node) ;;
   *) refuse "SERVE is node, not $SERVE" ;;
 esac
-WS=${NODE_WORKSPACE:-/workspace} RS=benchmarks/poub_session
+WS=${NODE_WORKSPACE:-/workspace} RS=benchmarks/memory/session
 ENV_DIR=${ENV_DIR:-$WS/pouw/fill-out/pous/work/pous-bench}
 VPY=
 if [ -n "${SERVE:-}" ]; then
@@ -244,9 +244,9 @@ if [ "$ROLE" != prover ] && [ -z "${CLOSE:-}" ]; then
       NODE_KIND=${NODE_KIND#local/} NODE_KIND=${NODE_KIND%/*}
     fi
     [ -n "${NODE_KIND:-}" ] || refuse "the verifier reads the audited node's figures: set NODE_KIND (a node file under" \
-      "calibration/hardware/nodes) or FIGURES (their JSON, benchmarks/poub_session/sheets.py NODE)"
+      "calibration/hardware/nodes) or FIGURES (their JSON, calibration/node_figures/sheets.py NODE)"
     FIGURES=$O/figures.json
-    "$PY" benchmarks/poub_session/sheets.py "$NODE_KIND" > "$FIGURES" || refuse "no figures for NODE_KIND=$NODE_KIND"
+    "$PY" calibration/node_figures/sheets.py "$NODE_KIND" > "$FIGURES" || refuse "no figures for NODE_KIND=$NODE_KIND"
   fi
   VERIFY+=(--figures "$FIGURES")
 fi

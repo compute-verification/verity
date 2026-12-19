@@ -37,8 +37,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str((HERE.parents[1] / "verity/protocols/accounting/memory/poub/prover/poub_session/prover.py").parent))
-sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str((HERE.parents[2] / "verity/protocols/accounting/memory/poub/prover/poub_session/prover.py").parent))
+sys.path.insert(0, str(HERE.parents[2]))
 
 import device  # noqa: E402
 import keep  # noqa: E402

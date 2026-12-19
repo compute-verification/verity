@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-HERE = (Path(__file__).resolve().parents[3] / "benchmarks" / "poub_session")
+HERE = (Path(__file__).resolve().parents[4] / "benchmarks" / "memory" / "session")
 sys.path.insert(0, str(HERE))
 
 import lease  # noqa: E402

@@ -47,8 +47,8 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[2]))
-sys.path.insert(0, str((Path(__file__).resolve().parents[2] / "verity/protocols/accounting/memory/poub/prover/word_codec/cuda_lib.py").parent))
+sys.path.append(str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str((Path(__file__).resolve().parents[3] / "verity/protocols/accounting/memory/poub/prover/word_codec/cuda_lib.py").parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import cuda_lib
