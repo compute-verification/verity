@@ -69,7 +69,7 @@ def test_reference_is_the_replaced_word_definitions(routine, softcap):
 def test_gates_are_the_reference(routine, step, softcap):
     n, T, NH = 2, 18, 2
     t = bind(F.FlashAttention, keys=T, heads=NH, kv_heads=1, width=D, tile=16, step=step, routine=routine,
-             masked_from=1, softcap=softcap, split=None, lse=False)
+             masked_from=1, softcap=softcap, split=None, lse=False, scale=None)
     q, k, v = _bf16((n, NH, D)), _bf16((n, T, 1, D)), _bf16((n, T, 1, D))
     scale, cap = (_f32(50 * LOG2E), _f32(D ** -0.5 / 50)) if softcap else (_f32(D ** -0.5 * LOG2E), None)
     words = [np.full(n, w, np.uint32) for w in ((cap, scale) if softcap else (scale,))]
@@ -85,7 +85,7 @@ def test_first_tile_lowers_as_the_replaced_block():
 
     old = L.lower(bind(BA.AttnBlockV14, D=D, NVIS=1, FIRST=True, BN=16))
     new = L.lower(bind(F.FlashAttentionTile, width=D, visible=1, first=True, tile=16, step="ampere_mma",
-                       routine="fa2", checked=True, softcap=False))
+                       routine="fa2", checked=True, softcap=False, scale=None))
     assert (new.ands, new.type) == (old.ands, old.type)
 
 
@@ -137,8 +137,8 @@ def test_launch_is_the_replaced_rules(keys, queries, row, width):
 
 def test_launch_binds_each_architecture():
     assert F.launch("sm90", keys=300, heads=8, kv_heads=1, width=256, row=299, queries=300) == dict(
-        keys=300, heads=8, kv_heads=1, width=256, softcap=False, split=None, lse=False, tile=80, step="hopper_wgmma", routine="fa3",
-        masked_from=3)
+        keys=300, heads=8, kv_heads=1, width=256, softcap=False, split=None, lse=False, scale=None, tile=80, step="hopper_wgmma",
+        routine="fa3", masked_from=3)
     assert F.launch("sm120", keys=200, heads=4, kv_heads=1, width=128, causal=False)["masked_from"] == 3
     assert F.launch("sm80", keys=200, heads=4, kv_heads=1, width=64, queries=200, row=199)["step"] == "ampere_mma"
     assert M.launch("flashmla", 16, 320, (0, 3, 5), window=128)["splits"] == (0, 3, 5)
@@ -217,11 +217,10 @@ def test_split_reference_is_the_replaced_word_definitions(routine, split, lse):
 def test_split_gates_are_the_reference(routine, split, lse):
     n, T = 2, 33
     t = bind(F.FlashAttention, keys=T, heads=1, kv_heads=1, width=D, tile=16, step="hopper_wgmma", routine=routine,
-             masked_from=1, softcap=False, split=split, lse=lse)
+             masked_from=1, softcap=False, split=split, lse=lse, scale=D ** -0.5)
     q, k, v = _bf16((n, 1, D)), _bf16((n, T, 1, D)), _bf16((n, T, 1, D))
     scale, sm = _f32(D ** -0.5 * LOG2E), _f32(D ** -0.5)
-    words = [np.full(n, scale, np.uint32)] + ([np.full(n, sm, np.uint32)] if routine == "fa2" else [])
-    got = evaluate_words(t, q, k, v, *words)
+    got = evaluate_words(t, q, k, v)
     want = [R.flash_attention(q[i], k[i], v[i], scale, tile=16, step="hopper_wgmma", routine=routine, masked_from=1,
                               split=split, lse=lse, softmax_scale=sm) for i in range(n)]
     if lse:
@@ -248,8 +247,9 @@ def test_mla_v32_reference_is_the_replaced_word_definition_and_its_gates(splits)
     want = evaluate(old, q.ravel().tolist(), nope.ravel().tolist(), scales.ravel().tolist(), rope.ravel().tolist(), index.tolist())
     ref = MR.mla_decode_v32(q, nope, scales, rope, index, scale, splits=splits, group_size=QT, tile=BN)
     assert np.array_equal(np.array(want, np.uint16).reshape(NH, DN), ref)
-    t = bind(M.MlaDecode, **M.launch("flashmla_v32", NH, N, splits, nope_width=DN, rope_width=DR, group_size=QT, tile=BN))
-    got = evaluate_words(t, q[None], nope[None], scales[None], rope[None], index[None], np.array([scale], np.uint32))[0]
+    t = bind(M.MlaDecode, **M.launch("flashmla_v32", NH, N, splits, nope_width=DN, rope_width=DR, group_size=QT, tile=BN,
+                                     scale=0.25))
+    got = evaluate_words(t, q[None], nope[None], scales[None], rope[None], index[None])[0]
     assert np.array_equal(got, ref)
 
 
@@ -264,8 +264,8 @@ def test_mla_triton_reference_is_the_replaced_definition_and_its_gates():
     old = bind(TM.TritonMlaDecode, H=H, T=T, DL=DL, DR=DR, BN=32, SPLITS=1, SCALE=scale, DOT=BG.HopperBF16WgmmaDot16)
     ref = MR.mla_decode_triton(q, kv, scale, nope_width=DL)
     assert np.array_equal(evaluate_words(old, q[None], kv[None])[0], ref)
-    t = bind(M.MlaDecode, **M.launch("triton", heads=H, keys=T, nope_width=DL, rope_width=DR))
-    assert np.array_equal(evaluate_words(t, q[None], kv[None], np.array([scale], np.uint32))[0], ref)
+    t = bind(M.MlaDecode, **M.launch("triton", heads=H, keys=T, nope_width=DL, rope_width=DR, scale=0.125))
+    assert np.array_equal(evaluate_words(t, q[None], kv[None])[0], ref)
 
 
 @pytest.mark.parametrize("old,new", [
@@ -328,12 +328,20 @@ def test_lut_reference_is_the_replaced_word_definition_and_its_gates():
                     v.ravel().tolist(), sv.tolist(), v0.tolist())
     ref = R.lut_attention(q, k, sk, v, sv, v0, scale)
     assert list(want) == ref.tolist()
-    got = evaluate_words(bind(F.LutAttention, width=32, keys=5), q[None], k[None], np.array([sk], np.uint32), v[None],
-                         sv[None], v0[None], np.array([scale], np.uint64))[0]
+    got = evaluate_words(bind(F.LutAttention, width=32, keys=5, scale=32 ** -0.5), q[None], k[None], np.array([sk], np.uint32),
+                         v[None], sv[None], v0[None])[0]
     assert np.array_equal(got, ref)
 
 
-@pytest.mark.parametrize("key,new", [("Int8LutSoftmax_v3{S=3}", dict(keys=3)), ("Int8AttnOut_v2", None)])
-def test_lut_pieces_lower_as_the_replaced_definitions(key, new):
-    got = L.lower(bind(F.LutAttentionSoftmax, **new) if new else bind(F.LutAttentionOutput))
-    assert (got.ands, got.type) == (_pin("boolean_int8", key)["and"], _pin("boolean_int8", key)["type"])
+@pytest.mark.parametrize("module,key,new", [
+    ("boolean_int8", "Int8LutSoftmax_v3{S=3}", lambda: bind(F.LutAttentionSoftmax, keys=3)),
+    ("boolean_int8", "Int8AttnOut_v2", lambda: bind(F.LutAttentionOutput)),
+    ("boolean_int8", "Int8AttnScale_v2{SCALE=0.1767766952966369}", lambda: bind(F.LutAttentionScale, scale=32 ** -0.5)),
+    ("boolean_fa2_split", "Fa2SplitEnd_v2{D=16,INV=Fa2InvSum_v2,SCALE=0.25}",
+     lambda: bind(F.FlashAttentionSplitEnd, width=16, routine="fa2", scale=0.25)),
+    ("boolean_sparse_mla_split", "SparseMlaSplitEnd_v2{DV=16,INV=Fa3InvSum_v2,SCALE=0.0625}",
+     lambda: bind(F.FlashAttentionSplitEnd, width=16, routine="fa3", scale=0.0625)),
+])
+def test_folded_scale_pieces_lower_as_the_replaced_definitions(module, key, new):
+    got = L.lower(new())
+    assert (got.ands, got.type) == (_pin(module, key)["and"], _pin(module, key)["type"])

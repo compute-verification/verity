@@ -179,3 +179,19 @@ def test_chain_is_the_replaced_cut(routine, fmt, T, split, cols):
     else:
         old = X.head_chain(bind(X.SparseMlaE4m3Trtllm, DOT=BlackwellE4m3QmmaDot32, OSCALE=1.0, **old_kw))
     assert _census(new) == _census(old, lambda n: _UNIT[n])
+
+
+def test_query_reference_is_the_replaced_word_definition():
+    from op_circuits.registry import dsa_e4m3 as X
+
+    rng = np.random.default_rng(3)
+    nope, pe, cs = (rng.standard_normal(n).astype(np.float32).view(np.uint32) >> 16 for n in (64, 8, 8))
+    want = evaluate(bind(X.DsaMqaQCuteDslHead, NOPE=64, R=8, SCALE=0.5), *(list(map(int, a)) for a in (nope, pe, cs)))
+    assert tuple(R.attention_query_head(nope, pe, cs, 0.5)) == want
+
+
+def test_query_gates_are_the_reference():
+    rng = np.random.default_rng(4)
+    x, pe, cs = ((rng.standard_normal((4, 4)).astype(np.float32).view(np.uint32) >> 16).astype(np.uint16) for _ in range(3))
+    got = evaluate_words(bind(M.SparseMlaAttentionQueryHead, latent_width=4, rope_width=4, query_scale=0.5), x, pe, cs)
+    assert got.tolist() == [R.attention_query_head(x[i], pe[i], cs[i], 0.5) for i in range(4)]

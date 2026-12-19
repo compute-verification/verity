@@ -19,6 +19,7 @@ def _boolean_roots() -> list[Any]:
         q(32, 32, "e4m3", "absmax", "per_group"),
         q(128, 128, "e4m3", "absmax", "flashinfer"),
         q(4, 4, "e4m3", "power_of_two", "triton"),
+        q(32, 32, "e4m3", "absmax", "ds_mla"),
         q(256, 256, "e4m3", "absmax", "per_token"),
         q(4, 4, "e4m3", "given", "static_div_full"),
         q(4, 4, "e4m3", "given", "static_cuda"),

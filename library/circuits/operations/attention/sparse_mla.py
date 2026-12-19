@@ -6,6 +6,9 @@ row [kv_c | k_pe], on bits.
         (query_latent: heads x latent_width, query_rope: heads x rope_width, rows: keys x (latent_width + rope_width))
         -> heads x latent_width bf16
     SparseMlaAttentionHead_v1: one head, the same statics but heads
+    SparseMlaAttentionQueryHead_v1{latent_width, rope_width, query_scale}
+        (nope: latent_width bf16, rope: rope_width bf16, rotary: rope_width bf16) -> latent_width + rope_width e4m3
+    SparseMlaAttentionQuery_v1{heads, latent_width, rope_width, query_scale}   a token's heads of it, the e4m3 query
 
 ``routine`` is the kernel: ``fa3`` (FlashAttention 3's sparse MLA on sm_90: key blocks visited last to first, the online
 softmax of four lane sums, ``split`` the token's split count, merged by the combine kernel) or ``trtllm`` (TRT-LLM-gen's
@@ -44,12 +47,14 @@ from verity.circuits.refs import Coll, array_of, broadcast, concat, strided_view
 from verity.circuits.types import Array, Tuple
 
 from op_circuits.registry import prims as P
+
+from operations.attention import indexer as IX
 from op_circuits.registry.boolean_attention import AttnDotStepA, Fa3InvSum, _Bits, _scale_row, _softmax, _step_row
 from op_circuits.registry.boolean_dsa import replay
 from op_circuits.registry.boolean_sparse_mla import SparseMlaDotStep, SparseMlaDotStepB
 from op_circuits.registry.boolean_sparse_mla_split import F32GtZeroFtz, F32NeZeroFtz, MufuLg2Ftz
 
-__all__ = ["SparseMlaAttention", "SparseMlaAttentionHead", "SparseMlaAttentionBlock", "SparseMlaAttentionBlockScores", "SparseMlaAttentionTileScores",
+__all__ = ["SparseMlaAttention", "SparseMlaAttentionHead", "SparseMlaAttentionQuery", "SparseMlaAttentionQueryHead", "SparseMlaAttentionBlock", "SparseMlaAttentionBlockScores", "SparseMlaAttentionTileScores",
            "SparseMlaAttentionTileSoftmax", "SparseMlaAttentionValues", "SparseMlaAttentionKeyRows", "SparseMlaAttentionEnd", "SparseMlaAttentionSplitEnd", "SparseMlaAttentionMerge",
            "ROUTINES", "chain", "launch"]
 
@@ -1024,6 +1029,47 @@ def _trtllm_bound(batch: int, sms: int, heads: int, top_k: int, BN: int, dv: int
     if total * corr <= sms:
         ns = per_seq(dv // (128 if total * 2 * corr <= sms else 256))
     return ns
+
+
+# --- the e4m3 query ----------------------------------------------------------------------------------------------
+
+def _check_query(S) -> None:
+    if not (S.latent_width > 0 and S.rope_width > 0 and S.rope_width % 2 == 0 and S.query_scale > 0):
+        raise ValueError(f"SparseMlaAttentionQuery: a positive latent_width, an even rope_width and a positive query_scale "
+                         f"({S.latent_width}, {S.rope_width}, {S.query_scale})")
+
+
+def _attention_query_sig(S, heads: bool):
+    x, pe, out = Array(S.latent_width, BF16), Array(S.rope_width, BF16), Array(S.latent_width + S.rope_width, E4M3)
+    if heads:
+        x, pe, out = Array(S.heads, x), Array(S.heads, pe), Array(S.heads, out)
+    return (("nope", x), ("rope", pe), ("rotary", Array(S.rope_width, BF16))), out
+
+
+def _attention_query_head(B, S, nope, rope, rotary):
+    """One head: inv = 1 / query_scale (div.rn); [e4m3(f32(nope_i) * inv) | e4m3(r_j * inv)], r the rotation of f32(rope)."""
+    _check_query(S)
+    o = IX.Ops(B)
+    inv = o.div(o.word(f32_bits(1.0)), o.word(f32_bits(S.query_scale)))
+    rot = IX.rotate(o, [o.cvt(rope[j]) for j in range(S.rope_width)], rotary, S.rope_width)
+    words = [o.e4m3(o.mul(v, inv)) for v in [o.cvt(nope[i]) for i in range(S.latent_width)] + rot]
+    return IX._row(S.latent_width + S.rope_width, words, E4M3)
+
+
+SparseMlaAttentionQueryHead = CompositeDefinition(
+    "SparseMlaAttentionQueryHead", 1, ("latent_width", "rope_width", "query_scale"), lambda S: _attention_query_sig(S, False),
+    _attention_query_head, doc=_attention_query_head.__doc__, conformance=IX._CONF)
+
+
+def _attention_query(B, S, nope, rope, rotary):
+    """A token's heads: head h `SparseMlaAttentionQueryHead_v1` of nope[h], rope[h] and the token's rotary row."""
+    head = bind(SparseMlaAttentionQueryHead, latent_width=S.latent_width, rope_width=S.rope_width, query_scale=S.query_scale)
+    return B.batch(head, nope, rope, rotary, axes=(0, 0, None))
+
+
+SparseMlaAttentionQuery = CompositeDefinition(
+    "SparseMlaAttentionQuery", 1, ("heads", "latent_width", "rope_width", "query_scale"), lambda S: _attention_query_sig(S, True),
+    _attention_query, doc=_attention_query.__doc__, conformance=IX._CONF)
 
 
 def launch(routine: str, fmt: str, valid: list[int], sms: int, heads: int, top_k: int, rope: int, latent: int, scale: float,

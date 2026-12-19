@@ -18,5 +18,4 @@ def _boolean_roots() -> list[Any]:
         bind(I.LatentCacheRow, latent_width=256, rope_width=8, epsilon=1e-5, format="bf16", group_size=None),
         bind(I.LatentCacheRow, latent_width=256, rope_width=8, epsilon=1e-5, format="e4m3", group_size=None),
         bind(I.LatentCacheRow, latent_width=256, rope_width=8, epsilon=1e-5, format="e4m3_tiles", group_size=64),
-        bind(I.LatentAttentionQuery, heads=2, latent_width=64, rope_width=8, query_scale=0.5),
     ]

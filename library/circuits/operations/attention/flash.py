@@ -1,15 +1,15 @@
 """Flash attention of one query token: FlashAttention-2 and -3's online softmax over key tiles, one query row per head.
 
-    FlashAttention_v1{keys, heads, kv_heads, width, tile, step, routine, masked_from, softcap, split, lse}
-        (q: heads x width, k, v: keys x kv_heads x width bf16, [softcap: f32], scale: f32, [softmax_scale: f32])
+    FlashAttention_v1{keys, heads, kv_heads, width, tile, step, routine, masked_from, softcap, split, lse, scale}
+        (q: heads x width, k, v: keys x kv_heads x width bf16[, softcap: f32, scale: f32])
         -> heads x width bf16, and with lse heads f32
 
 Head h reads KV head h // (heads / kv_heads). A head's row is `FlashAttentionRow_v1`: the ceil(keys / tile) key tiles visited last
-to first, each one `FlashAttentionTile_v1`, then ``bf16(o * inverse((l0 + l2) + (l1 + l3)))``. ``scale`` is the kernel's
-``softmax_scale * log2 e`` word; with ``softcap`` the scores are ``tanh(s * softcap)`` first and ``scale`` is ``cap * log2 e``.
-``split`` (splits, tiles each) runs each split's tiles to `FlashAttentionSplitEnd_v1` and merges them with
-`FlashAttentionCombine_v1`; fa2's split end reads ``softmax_scale``, the launch's scale as f32. ``lse`` (fa3) also returns
-each row's log-sum-exp.
+to first, each one `FlashAttentionTile_v1`, then ``bf16(o * inverse((l0 + l2) + (l1 + l3)))``. ``split`` (splits, tiles each)
+runs each split's tiles to `FlashAttentionSplitEnd_v1` and merges them with `FlashAttentionCombine_v1`. ``lse`` (fa3) also
+returns each row's log-sum-exp. The static ``scale`` is the launch's softmax scale, folded in, with split or lse (the kernels'
+split and lse forms fold it); without them it is None and the kernel's ``softmax_scale * log2 e`` word is the port
+``scale``; with ``softcap`` the scores are ``tanh(s * softcap)`` first and the port is ``cap * log2 e``.
 
 ``step`` is the k16 tensor-core step (`INSTRUCTIONS`); ``routine`` the kernel (`ROUTINES`): its epilogue inverse and its
 running-max guard. Tiles at or above ``masked_from`` (and a row's first) run ``Check_inf``; under fa2 an unchecked tile rescales
@@ -21,15 +21,16 @@ is `flash_reference`.
 
 merges two partial attentions of each head by their lse (vLLM's `merge_attn_states`, IEEE without flush to zero).
 
-    LutAttention_v1{width, keys}
-        (q: width bf16, k, v: keys x width s8, k_scale: f32, v_scales, v_first: width f32, scale: f64)
-        -> width bf16
+    LutAttention_v1{width, keys, scale}
+        (q: width bf16, k, v: keys x width s8, k_scale: f32, v_scales, v_first: width f32) -> width bf16
 
 is one query row over int8 codes with an integer LUT softmax (`LutAttentionScale_v1`, `LutAttentionSoftmax_v1`,
-`LutAttentionOutput_v1`), key 0 its own sink."""
+`LutAttentionOutput_v1`), key 0 its own sink; ``scale`` is the softmax scale, folded in as an f64 word."""
 from __future__ import annotations
 
 from types import SimpleNamespace
+
+import numpy as np
 
 from verity.circuits import boolean as BL
 from verity.circuits.boolean.forms import const_bits
@@ -41,6 +42,8 @@ from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import mufu as BM
 from verity.circuits.refs import Coll, Explicit, array_of, broadcast, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
+
+from operations.attention.sparse_mla import f32_bits, lse_scale_bits, scale_log2_bits
 
 __all__ = ["INSTRUCTIONS", "ROUTINES", "FlashAttention", "FlashAttentionCombine", "FlashAttentionInverse", "FlashAttentionRow",
            "FlashAttentionSplitEnd", "LutAttention", "LutAttentionOutput", "LutAttentionScale", "LutAttentionSoftmax", "FlashAttentionStep",
@@ -133,8 +136,10 @@ def _tile_signature(S):
         raise ValueError("FlashAttentionTile: a row's first tile runs Check_inf")
     if S.routine not in ROUTINES or (S.softcap and S.routine != "fa2"):
         raise ValueError(f"FlashAttentionTile: no routine {S.routine!r}{' with softcap' if S.softcap else ''}")
+    if S.softcap and S.scale is not None:
+        raise ValueError("FlashAttentionTile: with softcap the scale is a port (scale=None)")
     D, BN = S.width, S.tile
-    words = (("softcap", F32), ("scale", F32)) if S.softcap else (("scale", F32),)
+    words = (("softcap", F32), ("scale", F32)) if S.softcap else (("scale", F32),) if S.scale is None else ()
     return ((("q", Array(D, BF16)), ("k", Array(BN, Array(D, BF16))), ("v", Array(BN, Array(D, BF16))), ("m_prev", F32),
              ("l_prev", Array(4, F32)), ("o_prev", Array(D, F32))) + words, Tuple(F32, Array(4, F32), Array(D, F32)))
 
@@ -145,7 +150,8 @@ def _tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words):
         return _softcap_tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words)
     D, NVIS, FIRST, check = S.width, S.visible, S.first, S.checked
     guard_max = check or S.routine == "fa2"
-    (scale,) = words
+    P = _shared()
+    K = None if words else scale_log2_bits(S.scale)
     zeros = _bits(B)
     kq = k[0:NVIS].reshape(Array(NVIS, Array(D // 16, A16)))
     acc = None
@@ -157,13 +163,19 @@ def _tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words):
         bmax = B.call(BA.F32Max, bmax, s[j])
     m_new = bmax if FIRST else B.call(BA.F32Max, m_prev, bmax)
     m_use = B.call(BA.GuardNegInfZero, m_new) if check or guard_max else m_new
+
+    def by_scale(x):
+        return B.call(BA.F32MulFtz, x, words[0]) if K is None else B.call(bind(P.F32MulFtzConst, K=K), x)
     rescale = None
     if not FIRST:
-        rescale = B.call(BM.MufuEx2Ftz, B.call(BA.F32MulFtz, B.call(BA.F32SubFtz, m_prev, m_use if check else m_new), scale))
-    max_scaled = B.call(BA.F32MulFtz, m_use if guard_max else m_new, scale)
-    P = _shared()
-    bc = Coll(Array(2, F32), concat([scale.refs, max_scaled.refs]))
-    args = B.batch(P.FmaSubRowF32FtzElement, acc, bc, B.call(P.FmaSubRowF32FtzScalar, bc), axes=(0, None, None))
+        rescale = B.call(BM.MufuEx2Ftz, by_scale(B.call(BA.F32SubFtz, m_prev, m_use if check else m_new)))
+    max_scaled = by_scale(m_use if guard_max else m_new)
+    if K is None:
+        bc = Coll(Array(2, F32), concat([words[0].refs, max_scaled.refs]))
+        args = B.batch(P.FmaSubRowF32FtzElement, acc, bc, B.call(P.FmaSubRowF32FtzScalar, bc), axes=(0, None, None))
+    else:
+        sub, own = bind(P.FmaSubRowF32FtzConstElement, K=K), bind(P.FmaSubRowF32FtzConstScalar, K=K)
+        args = B.batch(sub, acc, max_scaled, B.call(own, max_scaled), axes=(0, None, None))
     p = list(B.batch(BM.MufuEx2Ftz, args, axes=(0,)))
     cols = [[j for j in range(NVIS) if _lane(j) == ln] for ln in range(4)]
     lanes = [p[cs[0]] if cs else zeros(F32) for cs in cols]
@@ -217,7 +229,7 @@ def _softcap_tile(B, S, q, k, v, m_prev, l_prev, o_prev, softcap, scale):
 
 
 FlashAttentionTile = CompositeDefinition(
-    "FlashAttentionTile", 1, ("width", "visible", "first", "tile", "step", "routine", "checked", "softcap"),
+    "FlashAttentionTile", 1, ("width", "visible", "first", "tile", "step", "routine", "checked", "softcap", "scale"),
     _tile_signature, _tile, doc=_tile.__doc__, conformance="exact-model-tested")
 
 
@@ -246,22 +258,21 @@ def _flat(name: str, statics: tuple, signature, body) -> CompositeDefinition:
 def _end_signature(S):
     if S.routine not in ROUTINES:
         raise ValueError(f"FlashAttentionSplitEnd: no routine {S.routine!r}")
-    scales = (("scale", F32), ("softmax_scale", F32)) if S.routine == "fa2" else (("scale", F32),)
-    return ((("m", F32), ("l", Array(4, F32)), ("o", Array(S.width, F32))) + scales, Tuple(Array(S.width, F32), F32))
+    return (("m", F32), ("l", Array(4, F32)), ("o", Array(S.width, F32))), Tuple(Array(S.width, F32), F32)
 
 
-def _end(B, S, m, l, o, scale, softmax_scale=None):
-    """sum = (l0 + l2) + (l1 + l3); (o * inverse(sum), sum != 0 ? fma(m, c, lg2(sum) * ln 2) : -inf), c the softmax scale under
-    fa2 and scale * ln 2 under fa3."""
+def _end(B, S, m, l, o):
+    """sum = (l0 + l2) + (l1 + l3); (o * inverse(sum), sum != 0 ? fma(m, c, lg2(sum) * ln 2) : -inf), c the softmax scale
+    under fa2 and its log2 e multiple times ln 2 under fa3, each an f32 word folded in."""
     st = _steps(B)
     tot = st.add(st.add(l[0], l[2]), st.add(l[1], l[3]))
     part = B.batch(st._defs["mul"], o, B.call(ROUTINES[S.routine], tot), axes=(0, None))
-    c = softmax_scale if S.routine == "fa2" else st.mul(scale, st.word(LN2))
+    c = st.word(f32_bits(S.scale) if S.routine == "fa2" else lse_scale_bits(S.scale))
     lse = st.sel(st.nez(tot), st.fma(m, c, st.mul(st.lg2(tot), st.word(LN2))), st.word(0xFF800000))
     return tuple_of(part, lse)
 
 
-FlashAttentionSplitEnd = _flat("FlashAttentionSplitEnd", ("width", "routine"), _end_signature, _end)
+FlashAttentionSplitEnd = _flat("FlashAttentionSplitEnd", ("width", "routine", "scale"), _end_signature, _end)
 
 
 def _fa2_geometry(splits: int, D: int) -> tuple[int, int]:
@@ -346,8 +357,9 @@ FlashAttentionCombine = _flat("FlashAttentionCombine", ("splits", "width", "rout
 # --- one query row of one head ---------------------------------------------------------------------------------------------
 
 def _words(S) -> tuple:
-    words = (("softcap", F32), ("scale", F32)) if S.softcap else (("scale", F32),)
-    return words + ((("softmax_scale", F32),) if S.split is not None and S.routine == "fa2" else ())
+    if S.scale is not None:
+        return ()
+    return (("softcap", F32), ("scale", F32)) if S.softcap else (("scale", F32),)
 
 
 def _ranges(S) -> list[tuple[int, int]]:
@@ -373,6 +385,9 @@ def _row_signature(S):
         raise ValueError("FlashAttentionRow: the lse is fa3's, without softcap")
     if S.split is not None and S.softcap:
         raise ValueError("FlashAttentionRow: no split with softcap")
+    if (S.scale is None) != (S.split is None and not S.lse):
+        raise ValueError("FlashAttentionRow: the scale is a static (the softmax scale) exactly with split or lse, as the "
+                         "kernels' split and lse forms fold it; else the scale words are ports (scale=None)")
     _ranges(S)
     D = S.width
     out = Array(D, BF16)
@@ -386,7 +401,7 @@ def _row(B, S, q, k, v, *words):
     `FlashAttentionCombine_v1` (fa2: an empty split's lse -inf and o 0)."""
     T, D, BN = S.keys, S.width, S.tile
     zeros = _bits(B)
-    tile_words = words[:2] if S.softcap else words[:1]
+    tile_words = words
     ends, parts = [], []
     for b0, b1 in _ranges(S):
         if b0 >= b1:
@@ -402,7 +417,7 @@ def _row(B, S, q, k, v, *words):
                 vb = Coll(Array(BN, Array(D, BF16)), concat([vb.refs, pad]))
             first = b == b1 - 1
             tile = bind(FlashAttentionTile, width=D, visible=hi - lo, first=first, tile=BN, step=S.step,
-                        routine=S.routine, checked=first or b >= S.masked_from, softcap=S.softcap)
+                        routine=S.routine, checked=first or b >= S.masked_from, softcap=S.softcap, scale=S.scale)
             if first:
                 m, l, o = zeros(F32), zeros(Array(4, F32)), zeros(Array(D, F32))
             st = B.call(tile, q, kb, vb, m, l, o, *tile_words)
@@ -413,7 +428,7 @@ def _row(B, S, q, k, v, *words):
             if S.softcap:
                 return B.batch(BG.F2fpBf16, B.batch(BA.F32MulFtz, o, inverse, axes=(0, None)), axes=(0,))
             return _scale_row(B, o, inverse, bf16=True)
-        end = B.call(bind(FlashAttentionSplitEnd, width=D, routine=S.routine), m, l, o, *words)
+        end = B.call(bind(FlashAttentionSplitEnd, width=D, routine=S.routine, scale=S.scale), m, l, o)
         parts.append(end[0])
         ends.append(end[1])
     if S.split is None:
@@ -422,7 +437,7 @@ def _row(B, S, q, k, v, *words):
     return B.call(combine, array_of(ends), array_of(parts))
 
 
-_ROW = ("keys", "width", "tile", "step", "routine", "masked_from", "softcap", "split", "lse")
+_ROW = ("keys", "width", "tile", "step", "routine", "masked_from", "softcap", "split", "lse", "scale")
 FlashAttentionRow = CompositeDefinition("FlashAttentionRow", 1, _ROW, _row_signature, _row, doc=_row.__doc__,
                                         conformance="exact-model-tested")
 
@@ -483,15 +498,19 @@ def _fa3_tile(D: int, queries: int, group: int) -> tuple[int, int]:
 
 
 def launch(architecture: str, keys: int, heads: int, kv_heads: int, width: int, row: int = 0, queries: int = 1,
-           causal: bool = True, softcap: bool = False, split: tuple[int, int] | None = None, lse: bool = False) -> dict:
+           causal: bool = True, softcap: bool = False, split: tuple[int, int] | None = None, lse: bool = False,
+           scale: float | None = None) -> dict:
     """The statics of query row ``row`` of a sequence of ``queries`` query rows over ``keys`` keys: FA3 on sm90, FA2 on the
     mma.sync of sm80 or, on sm120, its Hopper BF16 pipeline (FA2's one-split align kernel, tile 128 at head size <= 64 else 64;
     split, its split-KV kernel, tile 256, 128 or 64). ``split`` is (the splits combined, the tiles each) as the launch's split
-    count gives them; ``lse`` asks for FA3's lse beside the output."""
+    count gives them; ``lse`` asks for FA3's lse beside the output; ``scale`` is the launch's softmax scale, read only with
+    split or lse."""
     if not 0 <= row < queries <= keys:
         raise ValueError(f"row {row} of {queries} query rows over {keys} keys")
+    if (split is not None or lse) and scale is None:
+        raise ValueError("a split or lse launch folds its softmax scale: give scale")
     statics = dict(keys=keys - queries + row + 1, heads=heads, kv_heads=kv_heads, width=width, softcap=softcap,
-                   split=split, lse=lse)
+                   split=split, lse=lse, scale=scale if split is not None or lse else None)
     if architecture == "sm90":
         group = heads // kv_heads
         tile_rows, tile = _fa3_tile(width, queries, group)
@@ -607,17 +626,17 @@ CODE = Array(8, BL.BIT)
 F64 = Array(64, BL.BIT)
 
 
-def _lut_scale(B, S, sq, sk, scale):
-    """A = min(rint(RN64(RN64(RN64(RN64(s_q s_k) scale) log2 e) 16) 2^32), 2^32 - 1), left to right; scale an f64 word."""
+def _lut_scale(B, S, sq, sk):
+    """A = min(rint(RN64(RN64(RN64(RN64(s_q s_k) scale) log2 e) 16) 2^32), 2^32 - 1), left to right; scale the softmax scale
+    as an f64 word, folded in."""
     W = _int8()
     x = B.call(_on_bits(W.IE.F32MulWide), sq, sk)
-    x = B.call(_on_bits(W.IE.F64Mul), x, scale)
-    for c in (W.IE.C_LOG2E, W.IE.C_16, W.IE.C_2_32):
+    for c in (W.CP.const(64, int(np.float64(S.scale).view(np.uint64))), W.IE.C_LOG2E, W.IE.C_16, W.IE.C_2_32):
         x = B.call(_on_bits(W.IE.F64Mul), x, B.call(_on_bits(c)))
     return B.call(_on_bits(W.IE.F64ToU32RniSat), x)
 
 
-LutAttentionScale = CompositeDefinition("LutAttentionScale", 1, (), lambda S: ((("sq", F32), ("sk", F32), ("scale", F64)), F32),
+LutAttentionScale = CompositeDefinition("LutAttentionScale", 1, ("scale",), lambda S: ((("sq", F32), ("sk", F32)), F32),
                                         _lut_scale, doc=_lut_scale.__doc__, conformance="exact-model-tested")
 
 
@@ -664,10 +683,10 @@ def _lut_signature(S):
         raise ValueError(f"LutAttention: width {S.width} a positive multiple of 32, keys {S.keys} >= 1")
     D, K = S.width, S.keys
     return ((("q", Array(D, BF16)), ("k", Array(K, Array(D, CODE))), ("k_scale", F32), ("v", Array(K, Array(D, CODE))),
-             ("v_scales", Array(D, F32)), ("v_first", Array(D, F32)), ("scale", F64)), Array(D, BF16))
+             ("v_scales", Array(D, F32)), ("v_first", Array(D, F32))), Array(D, BF16))
 
 
-def _lut_attention(B, S, q, kq, sk, vq, sv, v0, scale):
+def _lut_attention(B, S, q, kq, sk, vq, sv, v0):
     """Q' = the row-quantised query, the scores Q' . K' (s8 matmul), A (`LutAttentionScale_v1`), the softmax
     (`LutAttentionSoftmax_v1`), P . V' over the keys zero-padded to a multiple of 32, then `LutAttentionOutput_v1` per channel."""
     from op_circuits.registry.boolean_int8 import Int8RowQuantV2
@@ -676,7 +695,7 @@ def _lut_attention(B, S, q, kq, sk, vq, sv, v0, scale):
     D, K = S.width, S.keys
     qq = B.call(bind(Int8RowQuantV2, K=D), q)
     sc = B.call(_on_bits(bind(W.S8.S8Matmul, **W.IE.plain_arm(D, K))), qq[0], kq)
-    soft = B.call(bind(LutAttentionSoftmax, keys=K), sc, B.call(LutAttentionScale, qq[1], sk, scale))
+    soft = B.call(bind(LutAttentionSoftmax, keys=K), sc, B.call(bind(LutAttentionScale, scale=S.scale), qq[1], sk))
     pad, zero = W.IE.padded(K) - K, B.call(_on_bits(W.IE.ZERO8)).refs
     p = Coll(Array(W.IE.padded(K), CODE), concat([soft[0].refs] + [zero] * pad))
     cols = [Coll(Array(K, CODE), concat([vq[j][c].refs for j in range(K)])) for c in range(D)]
@@ -685,5 +704,5 @@ def _lut_attention(B, S, q, kq, sk, vq, sv, v0, scale):
     return B.batch(LutAttentionOutput, y, soft[1], soft[2], v0, sv, axes=(0, None, None, 0, 0))
 
 
-LutAttention = CompositeDefinition("LutAttention", 1, ("width", "keys"), _lut_signature, _lut_attention,
+LutAttention = CompositeDefinition("LutAttention", 1, ("width", "keys", "scale"), _lut_signature, _lut_attention,
                                    doc=_lut_attention.__doc__, conformance="exact-model-tested")

@@ -192,11 +192,3 @@ def latent_cache_row(kv, weight, rotary, eps: float, fmt: str, tile: int | None 
         q += [e4m3(mul(scale_a(v, s), inv)) for v in part]
         scales.append(s)
     return row, q, scales
-
-
-def attention_query_head(nope, rope, rotary, scale: float) -> list[int]:
-    """`LatentAttentionQueryHead_v1`: [e4m3(f32(nope_i) / query_scale) | e4m3(r_j / query_scale)], the division by its reciprocal."""
-    inv = div(bits(1.0), bits(scale))
-    rot = rotate([cvt(int(v)) for v in rope], [int(c) for c in rotary], len(rotary))
-    return [e4m3(mul(v, inv)) for v in [cvt(int(v)) for v in nope] + rot]
-

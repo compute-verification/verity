@@ -44,6 +44,8 @@ ROUTINES = {
     ("e4m3", "absmax", "flashinfer"): "G = 128 a warp, fast math: four elements a lane, a setp.lt.ftz tree, s = rcp(amax) * 448, "
                                       "q = e4m3(s * x), the stored scale rcp(s)",
     ("e4m3", "power_of_two", "triton"): "f32 x, a halving fmaxf tree, s = ex2(ceil(log2f(max(amax, 1e-4) / 448))), q = e4m3(x / s)",
+    ("e4m3", "absmax", "ds_mla"): "f32 x, a group a warp's: each lane's fmaxf chain over its group_size / 32 contiguous |x|, a "
+                                  "halving fmaxf tree, s = fmaxf(amax * f32(1/448), FLT_MIN), q = e4m3(div.full(x, s))",
     ("e4m3", "given", "static_cuda"): "q = e4m3(fmaxf(-448, fminf(x * (1 / s), 448)))",
     ("e4m3", "given", "static_div_full"): "q = e4m3(x * (scale_a(1, s) * rcp(s)))",
     ("e2m1", "absmax", "nvfp4"): "G = 16, under a global scale g: the group's UE4M3 scale sf = e4m3(g * (absmax * rcp(6))), "
@@ -54,11 +56,14 @@ ROUTINES = {
 #: the routines whose groups are each one traced circuit
 #: the routines with one scale a row
 ROW_ROUTINES = ("per_token", "int8_exact")
-TRACED = {("power_of_two", "per_group"), ("absmax", "flashinfer"), ("power_of_two", "triton")}
+TRACED = {("power_of_two", "per_group"), ("absmax", "flashinfer"), ("power_of_two", "triton"), ("absmax", "ds_mla")}
+#: the routines that read f32 x
+F32_ROUTINES = ("triton", "ds_mla")
 
 F_ONE, F_NEG_ONE, F_448, F_NEG_448, F_127, F_NEG_127 = 0x3F800000, 0xBF800000, 0x43E00000, 0xC3E00000, 0x42FE0000, 0xC2FE0000
 F_6 = 0x40C00000
 F_1EM10, F_1EM4, F_1EM30 = 0x2EDBE6FF, 0x38D1B717, 0x0DA24260
+F_INV448, F_FLT_MIN = 0x3B124925, 0x00800000
 #: 1 / (448 * 512), the per_token routine's least scale
 F_MIN_SCALE = 0x36924925
 #: the ue8m0 rounding: adding the mantissa mask carries into the exponent unless the mantissa is zero, the mask keeps the exponent
@@ -83,7 +88,7 @@ def leaves() -> dict:
     from op_circuits.registry.boolean_int8 import F32Rint, F32ToS8Rzi
 
     return dict(cvt=SC.Bf16ToF32, fabs=SC.F32Fabs, fmaxf=SC.F32Fmaxf, fminf=SC.F32Fminf, div=SC.F32Div, add=SC.F32Add,
-                mul=SC.F32Mul, e4m3=SC.F32ToE4m3Sat, isel=SC.SelectI32, bf16_gt=SC.Bf16GtStrict, iadd=EW.I32Add, mul4=EW.F32MulV4,
+                mul=SC.F32Mul, mul_rn=EW.F32Mul, e4m3=SC.F32ToE4m3Sat, isel=SC.SelectI32, bf16_gt=SC.Bf16GtStrict, iadd=EW.I32Add, mul4=EW.F32MulV4,
                 mul_ftz=BA.F32MulFtz, fma_ftz=BA.F32FmaFtz, rcp_ftz=BM.MufuRcpFtz, ex2=BM.MufuEx2Ftz, rcp=BM.DivFullRcp,
                 scale_a=BM.DivFullScaleA, f2bf16=BG.F2fpBf16, e4m3_f32=SC.E4m3ToF32, e2m1=SC.F32ToE2m1Sat, feq=SC.F32Eq, fsel=SC.SelectF32, rint=F32Rint, s8=F32ToS8Rzi,
                 iand=U32AndV2, isub=I32SubV2, i2f=I32ToF32V2, ceil=F32CeilFtzV2, lt_ftz=F32LtFtzV2, byte=Ue8m0CeilByteV2)
@@ -202,6 +207,17 @@ def group_words(o, x: list, scaling: str, routine: str):
     if routine == "triton":
         s = _log2_ceil_scale(o, _halving([o.fabs(x[i]) for i in range(G)], o.fmaxf))
         return [o.e4m3(o.div(x[i], s)) for i in range(G)], s
+    if routine == "ds_mla":
+        E = G // WARP
+        lanes = []
+        for t in range(WARP):
+            a = o.fabs(x[E * t])
+            for v in x[E * t + 1:E * t + E]:
+                a = o.fmaxf(a, o.fabs(v))
+            lanes.append(a)
+        s = o.fmaxf(o.mul_rn(_halving(lanes, o.fmaxf), o.word(F_INV448)), o.word(F_FLT_MIN))
+        r = o.rcp(s)
+        return [o.e4m3(o.mul_rn(o.scale_a(v, s), r)) for v in x], s
     raise ValueError(f"Quantize: no group routine {routine!r}")
 
 
@@ -263,12 +279,14 @@ def _check(S) -> None:
         raise ValueError(f"Quantize: the nvfp4 routine quantises groups of {NVFP4_G} (group_size={S.group_size})")
     if S.routine == "triton" and S.group_size & (S.group_size - 1):
         raise ValueError(f"Quantize: the triton routine's max tree takes a power-of-two group (group_size={S.group_size})")
+    if S.routine == "ds_mla" and not (S.group_size >= WARP and S.group_size & (S.group_size - 1) == 0):
+        raise ValueError(f"Quantize: a ds_mla group is a whole warp's values, a power of two from {WARP} (group_size={S.group_size})")
 
 
 def _group_signature(S):
     if (S.scaling, S.routine) not in TRACED:
         raise ValueError(f"QuantizeGroup: no traced routine {(S.scaling, S.routine)!r} (routines: {sorted(TRACED)})")
-    return (("x", Array(S.group_size, F32 if S.routine == "triton" else BF16)),), Tuple(Array(S.group_size, E4M3), F32)
+    return (("x", Array(S.group_size, F32 if S.routine in F32_ROUTINES else BF16)),), Tuple(Array(S.group_size, E4M3), F32)
 
 
 def _group_body(B, S, x):
@@ -293,7 +311,7 @@ QuantizeGroup = RO.rolled("QuantizeGroup", 1, _GROUP_STATICS, lambda S: _replaye
 def _signature(S):
     _check(S)
     q = Array(S.width, FORMATS[S.format])
-    x = ("x", Array(S.width, F32 if S.routine == "triton" else BF16))
+    x = ("x", Array(S.width, F32 if S.routine in F32_ROUTINES else BF16))
     if S.scaling == "given":
         return (x, ("scale", F32)), q
     if S.format == "e2m1":

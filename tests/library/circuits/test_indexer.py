@@ -51,9 +51,7 @@ def test_reference_is_the_replaced_word_definitions():
     qq, ww, kk, ks = _e4m3(8, 32), _f32(8), _e4m3(32), int(_f32(1)[0])
     for routine, old in (("deepgemm_wgmma", dsa.DsaMqaLogitV3), ("deepgemm_tcgen05", dsa.DsaMqaLogitBlackwell)):
         assert (R.indexer_logit(qq, ww, kk, ks, routine),) == evaluate(bind(old, H=8, D=32), _ints(qq), _ints(ww), _ints(kk), ks)
-    nope, pe, cs8 = _bf16(64), _bf16(8), _bf16(8)
-    assert tuple(R.attention_query_head(nope, pe, cs8, 0.5)) == evaluate(bind(X.DsaMqaQCuteDslHead, NOPE=64, R=8, SCALE=0.5),
-                                                                   _ints(nope), _ints(pe), _ints(cs8))
+    cs8 = _bf16(8)
     kv, wl, sc = _bf16(264), _bf16(256), R.bits(0.8125)
     args = (_ints(kv), _ints(wl), _ints(cs8))
     assert tuple(R.latent_cache_row(kv, wl, cs8, 1e-5, "bf16")) == evaluate(bind(N.DsaLatentRow, KVL=256, R=8, EPS=1e-5), *args)
@@ -71,12 +69,6 @@ def test_logit_gates_are_the_reference(routine):
     assert got.tolist() == [R.indexer_logit(q[i], w[i], k[i], int(s[i]), routine) for i in range(n)]
 
 
-def test_attention_query_gates_are_the_reference():
-    n = 4
-    x, pe, cs = _bf16(n, 4), _bf16(n, 4), _bf16(n, 4)
-    got = evaluate_words(bind(I.LatentAttentionQueryHead, latent_width=4, rope_width=4, query_scale=0.5), x, pe, cs)
-    assert got.tolist() == [R.attention_query_head(x[i], pe[i], cs[i], 0.5) for i in range(n)]
-
 
 def test_logits_shared_lowering_is_the_replaced_definition():
     pin = json.loads((OLD / "boolean_dsa.circuit-check.json").read_text())["definitions"]["DsaMqaLogitsQ_v1{H=16,D=32}"]
@@ -85,7 +77,7 @@ def test_logits_shared_lowering_is_the_replaced_definition():
 
 
 def test_launch():
-    shape = dict(heads=64, rope_width=64, latent_width=512, epsilon=1e-5, index_heads=32, index_width=128, index_epsilon=1e-6)
+    shape = dict(rope_width=64, latent_width=512, epsilon=1e-5, index_heads=32, index_width=128, index_epsilon=1e-6)
     hopper = I.launch((9, 0), "fp8_ds_mla", **shape)
     assert hopper["IndexerQuery"]["routine"] == "triton" and hopper["IndexerLogits"]["routine"] == "deepgemm_wgmma"
     assert (hopper["LatentCacheRow"]["format"], hopper["LatentCacheRow"]["group_size"]) == ("e4m3_tiles", 128)

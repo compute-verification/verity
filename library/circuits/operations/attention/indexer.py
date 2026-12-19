@@ -1,5 +1,5 @@
 """The sparse-attention indexer and the two rows written beside it: the indexer's key row and query heads, quantised to e4m3
-under a power-of-two scale, the logits of one query token over its keys, the latent cache row, and the attention's e4m3 query.
+under a power-of-two scale, the logits of one query token over its keys, and the latent cache row.
 
     IndexerKey_v1{width, rope_width, epsilon}
         (key: width bf16, weight, bias: width f32, rotary: rope_width bf16) -> (width e4m3, f32)
@@ -11,9 +11,6 @@ under a power-of-two scale, the logits of one query token over its keys, the lat
     IndexerLogits_v1{keys, heads, width, routine}         the same over keys keys and their scales
     LatentCacheRow_v1{latent_width, rope_width, epsilon, format, group_size}
         (kv: latent_width + rope_width bf16, weight: latent_width bf16, rotary: rope_width bf16[, scale: f32]) -> rows
-    LatentAttentionQueryHead_v1{latent_width, rope_width, query_scale}
-        (nope: latent_width bf16, rope: rope_width bf16, rotary: rope_width bf16) -> latent_width + rope_width e4m3
-    LatentAttentionQuery_v1{heads, latent_width, rope_width, query_scale}   a token's heads of it
 
 ``rotary`` is the token's rotary cache row, [cos | sin] bf16, each half rope_width / 2; every rotation but the latent row's
 is the interleaved one (`rotate`). The query's ``routine`` is "triton" (the ue8m0 scale of `DsaUe8m0Quant`, the quotient
@@ -47,8 +44,10 @@ from verity.circuits.ops.prims import const
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
+from operations.quant.quantize import QuantizeGroup
+
 __all__ = ["IndexerKey", "IndexerLogits", "IndexerLogitsElement", "IndexerLogitsKey", "IndexerLogitsShared", "IndexerQuery",
-           "IndexerQueryHead", "LatentAttentionQuery", "LatentAttentionQueryHead", "LatentCacheRow", "launch"]
+           "IndexerQueryHead", "LatentCacheRow", "launch"]
 
 BIT = BL.BIT
 BF16, F32, E4M3 = Array(16, BIT), Array(32, BIT), Array(8, BIT)
@@ -73,12 +72,11 @@ def f32_bits(v: float) -> int:
 def _owned():
     """The integer and rounding steps, the quantisers and the norm and rope pieces other operations own."""
     from op_circuits.registry import boolean_dsa as BD
-    from op_circuits.registry import boolean_dsa_ds_mla as BDM
     from op_circuits.registry import boolean_dsa_norm as BDN
     from op_circuits.registry import boolean_rope as BR
 
     return dict(iand=BD.U32AndV2, isub=BD.I32SubV2, i2f=BD.I32ToF32V2, ceil=BD.F32CeilFtzV2, ue8m0=BD.DsaUe8m0QuantV2,
-                tile=BDM.DsMlaFp8TileV2, norm=BDN.DsaRMSNormV2, sumsq_traced=BDN.DsaRMSNormSumSqV2,
+                norm=BDN.DsaRMSNormV2, sumsq_traced=BDN.DsaRMSNormSumSqV2,
                 sumsq=BDN.DsaRMSNormSumSqV3, rope=BR.RoPEHeadGptJ)
 
 
@@ -402,7 +400,7 @@ def _latent(B, S, kv, weight, rotary, scale=None):
     """One token's latent row, [kv_c | k_pe]: r = rsqrt(eps + mean of squares) of kv's first latent_width words
     (`DsaRMSNormSumSq`), y_i = (r * f32(kv_i)) * f32(w_i), kv_c = bf16(y), k_pe = `RoPEHeadGptJ` of its last rope_width.
     "bf16": `DsaRMSNorm` and the rope. "e4m3": the cache's bytes e4m3(div.full(v, scale)) of y and of each rotated pair's f32
-    before its rounding, fma(x0, cos, -(x1 sin)) and fma(x0, sin, x1 cos). "e4m3_tiles": `DsMlaFp8Tile` of each tile of y."""
+    before its rounding, fma(x0, cos, -(x1 sin)) and fma(x0, sin, x1 cos). "e4m3_tiles": `QuantizeGroup` (routine ds_mla) of each tile of y."""
     _check_latent(S)
     o, K, R = Ops(B), S.latent_width, S.rope_width
     if S.format == "bf16":
@@ -416,7 +414,8 @@ def _latent(B, S, kv, weight, rotary, scale=None):
         T = S.group_size
         kvc = [o.bf16(v) for v in y]
         kpe = B.call(bind(o._steps["rope"], D=R), kv[K:K + R], rotary)
-        parts = [B.call(bind(o._steps["tile"], T=T), _row(T, y[j * T:(j + 1) * T])) for j in range(K // T)]
+        tile = bind(QuantizeGroup, group_size=T, scaling="absmax", routine="ds_mla")
+        parts = [B.call(tile, _row(T, y[j * T:(j + 1) * T])) for j in range(K // T)]
         return tuple_of(Coll(Array(K + R, BF16), concat([*(v.refs for v in kvc), kpe.refs])),
                         Coll(Array(K, E4M3), concat([p[0].refs for p in parts])),
                         Coll(Array(K // T, F32), concat([p[1].refs for p in parts])))
@@ -436,56 +435,14 @@ LatentCacheRow = CompositeDefinition("LatentCacheRow", 1, ("latent_width", "rope
                                      _latent_sig, _latent, doc=_latent.__doc__, conformance=_CONF)
 
 
-# --- the attention's e4m3 query ----------------------------------------------------------------------------------------------
-
-def _check_query(S) -> None:
-    if not (S.latent_width > 0 and S.rope_width > 0 and S.rope_width % 2 == 0 and S.query_scale > 0):
-        raise ValueError(f"LatentAttentionQuery: a positive latent_width, an even rope_width and a positive query_scale "
-                         f"({S.latent_width}, {S.rope_width}, {S.query_scale})")
-
-
-def _attention_query_sig(S, heads: bool):
-    x, pe, out = Array(S.latent_width, BF16), Array(S.rope_width, BF16), Array(S.latent_width + S.rope_width, E4M3)
-    if heads:
-        x, pe, out = Array(S.heads, x), Array(S.heads, pe), Array(S.heads, out)
-    return (("nope", x), ("rope", pe), ("rotary", Array(S.rope_width, BF16))), out
-
-
-def _attention_query_head(B, S, nope, rope, rotary):
-    """One head: inv = 1 / query_scale (div.rn); [e4m3(f32(nope_i) * inv) | e4m3(r_j * inv)], r the rotation of f32(rope)."""
-    _check_query(S)
-    o = Ops(B)
-    inv = o.div(o.word(f32_bits(1.0)), o.word(f32_bits(S.query_scale)))
-    rot = rotate(o, [o.cvt(rope[j]) for j in range(S.rope_width)], rotary, S.rope_width)
-    words = [o.e4m3(o.mul(v, inv)) for v in [o.cvt(nope[i]) for i in range(S.latent_width)] + rot]
-    return _row(S.latent_width + S.rope_width, words, E4M3)
-
-
-LatentAttentionQueryHead = CompositeDefinition(
-    "LatentAttentionQueryHead", 1, ("latent_width", "rope_width", "query_scale"), lambda S: _attention_query_sig(S, False),
-    _attention_query_head, doc=_attention_query_head.__doc__, conformance=_CONF)
-
-
-def _attention_query(B, S, nope, rope, rotary):
-    """A token's heads: head h `LatentAttentionQueryHead_v1` of nope[h], rope[h] and the token's rotary row."""
-    head = bind(LatentAttentionQueryHead, latent_width=S.latent_width, rope_width=S.rope_width, query_scale=S.query_scale)
-    return B.batch(head, nope, rope, rotary, axes=(0, 0, None))
-
-
-LatentAttentionQuery = CompositeDefinition(
-    "LatentAttentionQuery", 1, ("heads", "latent_width", "rope_width", "query_scale"), lambda S: _attention_query_sig(S, True),
-    _attention_query, doc=_attention_query.__doc__, conformance=_CONF)
-
-
 # --- the launch rule ---------------------------------------------------------------------------------------------------------
 
 #: the cache dtype vLLM serves -> the latent row's format and group_size
 CACHE_FORMATS = {"auto": ("bf16", None), "bf16": ("bf16", None), "fp8": ("e4m3", None), "fp8_ds_mla": ("e4m3_tiles", 128)}
 
 
-def launch(capability: tuple[int, int], kv_cache_dtype: str, *, heads: int, rope_width: int, latent_width: int,
-           epsilon: float, index_heads: int, index_width: int, index_epsilon: float, keys: int = 1,
-           query_scale: float = 1.0) -> dict[str, dict]:
+def launch(capability: tuple[int, int], kv_cache_dtype: str, *, rope_width: int, latent_width: int,
+           epsilon: float, index_heads: int, index_width: int, index_epsilon: float, keys: int = 1) -> dict[str, dict]:
     """Each Definition's statics for one sparse-attention layer's launches on a GPU of compute ``capability``: the fused query
     kernel is the CuTe DSL one from 10.0 and the Triton one below; DeepGEMM's logits are its tcgen05 kernel on 10.x and its
     wgmma one on 9.x; the latent row's format is the cache dtype's."""
@@ -501,5 +458,4 @@ def launch(capability: tuple[int, int], kv_cache_dtype: str, *, heads: int, rope
         "IndexerLogits": dict(keys=keys, heads=index_heads, width=index_width,
                               routine=TCGEN05 if capability[0] == 10 else WGMMA),
         "LatentCacheRow": dict(latent_width=latent_width, rope_width=rope_width, epsilon=epsilon, format=fmt, group_size=tile),
-        "LatentAttentionQuery": dict(heads=heads, latent_width=latent_width, rope_width=rope_width, query_scale=query_scale),
     }

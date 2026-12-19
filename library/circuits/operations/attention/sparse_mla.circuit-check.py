@@ -42,4 +42,5 @@ def _boolean_roots() -> list[Any]:
         bind(M.SparseMlaAttentionTileScores, rope_width=16, latent_width=16, keys=5, step=e8, format="e4m3"),
         *(bind(M.SparseMlaAttentionTileSoftmax, visible=n, first=f, tile=32, scale=0.0625, format=fmt)
           for n, f in ((20, True), (32, False)) for fmt in ("bf16", "e4m3")),
+        bind(M.SparseMlaAttentionQuery, heads=2, latent_width=64, rope_width=8, query_scale=0.5),
     ]

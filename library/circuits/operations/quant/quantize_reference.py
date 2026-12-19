@@ -37,7 +37,7 @@ def _words(cols: list, dtype) -> np.ndarray:
 
 def quantize(x: np.ndarray, *, width: int, group_size: int, format: str, scaling: str, routine: str, scale_format: str = "f32",
              scale: np.ndarray | None = None):
-    """x (M, width) bf16 words (f32 words under the triton routine) -> (q (M, width) bytes, scales (M, width/group_size) f32
+    """x (M, width) bf16 words (f32 words under the triton and ds_mla routines) -> (q (M, width) bytes, scales (M, width/group_size) f32
     words or bytes); under scaling "given", ``scale`` (M,) f32 words -> q; under format "e2m1", ``scale`` (M,) the global
     scales' f32 words."""
     o, xs, G = NumpyOps(), _cols(np.atleast_2d(x)), group_size

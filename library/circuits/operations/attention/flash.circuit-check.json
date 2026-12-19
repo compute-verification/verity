@@ -4,9 +4,17 @@
    "and": 947,
    "type": "69089fe76484cba1dd1671e3fcb3b48cec76979659f5355751f70e526a48be316687a9d66306c8ad46b2489015fc665278b4e769963243847d78b0e60b863797"
   },
-  "FlashAttentionSplitEnd_v1{width=16,routine='fa2'}": {
-   "and": 50040,
-   "type": "8ff5d83a7de499c1988e87de842d27716b4bc09eebaa999c54bd9ac727853f4b2cfebcb40ce9d11d94cd1ab7650fa5afe9a678d4a20c0c5185e72256d32117ff"
+  "FlashAttentionSplitEnd_v1{width=16,routine='fa2',scale=0.25}": {
+   "and": 48678,
+   "type": "41bc98ea76b03bc9fe49d409a17a3054f38ec6976f18c6c517851398a426c220df71886d964ab50e53711268882f97134dee88e0412d1d516261080934248dfa"
+  },
+  "FlashAttentionSplitEnd_v1{width=16,routine='fa3',scale=0.0625}": {
+   "and": 48678,
+   "type": "9d594cf3ab2c008568c33badd0aa2ec9bca7d8ac3e5a9b3f45c2ed3fcaeee9613e850dcfc46a293986c2e04a0a9642c4ca62b278b961ebaaaa08c7deb27eb9b3"
+  },
+  "FlashAttentionSplitEnd_v1{width=16,routine='fa3',scale=0.25}": {
+   "and": 48678,
+   "type": "e69d68d965adc9d4027504af5890ebe9493f4d608424fab1f81a2845f28af4cadc2664d41d37e42fed084f60786dc0a9834f3a0d20bc4bce3f10fa5482881dba"
   },
   "FlashAttentionStepShared_v1{step='ampere_mma',width=1,accumulate=False}": {
    "and": 49,
@@ -56,11 +64,15 @@
    "and": 7088,
    "type": "f1830813a5b1b4ec98b502478f1dda5c7f728362846cd9838795c6544e15ba0ce70538576c8e1690f51d3e5094710564cd90f4ee5e6cd24481119d8fa11cfdc0"
   },
-  "FlashAttentionTile_v1{width=16,visible=1,first=True,tile=16,step='ampere_mma',routine='fa2',checked=True,softcap=False}": {
+  "FlashAttentionTile_v1{width=16,visible=1,first=True,tile=16,step='ampere_mma',routine='fa2',checked=True,softcap=False,scale=None}": {
    "and": 47797,
    "type": "4842c4063e9c08def6073ede0a54109077e632245bb3611a93cda4063c79785f860b77f819cf700666362713ed82bcd24f9a8996d9ddf37a53d0fa6fd4653b22"
   },
-  "FlashAttentionTile_v1{width=16,visible=1,first=True,tile=16,step='hopper_wgmma',routine='fa3',checked=True,softcap=False}": {
+  "FlashAttentionTile_v1{width=16,visible=1,first=True,tile=16,step='hopper_wgmma',routine='fa3',checked=True,softcap=False,scale=0.25}": {
+   "and": 35837,
+   "type": "69287cb1711286923b877c1cb76e293a2ecfe95ce395729cf1c8e4dded4f531541f76961c69666cc2ef27d66ea857f244a6c25279e785a10ba76e7212617f3be"
+  },
+  "FlashAttentionTile_v1{width=16,visible=1,first=True,tile=16,step='hopper_wgmma',routine='fa3',checked=True,softcap=False,scale=None}": {
    "and": 37850,
    "type": "d1ac148d46fc1893af86e6140f7a113b30ba1e3126b826bb7baabb8811c6a5053069833110ec81a96ab027bf482b6524bd7e8a1062be8713260c9e1d71ba3c4c"
   },
@@ -68,9 +80,9 @@
    "and": 8536,
    "type": "1f3453b7a02f7517baf50bdbcb82de6b1139b4f9d28e8d6251692f4871c426de1e687543d574bbedab1864c8c3b4299b03fafd91892edd247a581068d6797340"
   },
-  "LutAttentionScale_v1": {
-   "and": 17482,
-   "type": "a2a44769151c3e03c3ccf25f4cc12f2083f83c0e7d161e8320237470d17a4e6f4cedf1c801fb6b497ae70e3ee54c8e6be4e0f3d630f7ca5e395e2e7c2226f887"
+  "LutAttentionScale_v1{scale=0.1767766952966369}": {
+   "and": 13581,
+   "type": "3fbc741f5cc93aaadce8d62d1e67622cfa8738f2b0bd2ebb8309287853538266f2512f772532112c44a88d704b7ae81b93895a52802cf00d87d9c3a4e245baf1"
   },
   "LutAttentionSoftmax_v1{keys=3}": {
    "and": 10286,

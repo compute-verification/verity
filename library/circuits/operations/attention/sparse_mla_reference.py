@@ -10,6 +10,8 @@ from op_circuits.registry import hopper
 from op_circuits.registry import prims as P
 from op_circuits.registry.sparse_mla_split import F32GtZeroFtz, F32NeZeroFtz, MufuLg2Ftz
 
+from operations.attention import indexer_reference as IR
+
 NEG_INF, NEG_MAX, LN2, LOG2E, P_MAX, LOG2_P_MAX = 0xFF800000, 0xFF7FFFFF, 0x3F317218, 0x3FB8AA3B, 0x43E00000, 0x410CEAED
 
 
@@ -221,3 +223,11 @@ def sparse_mla(S: dict, q_nope, q_rope, rows) -> np.ndarray:
         heads = [trtllm_head(qn, qr, rows, S["tile"], S["scale"], S["split"], S["format"], S["output_scale"])
                  for qn, qr in zip(q_nope, q_rope)]
     return np.array(heads, dtype=np.uint16)
+
+
+def attention_query_head(nope, rope, rotary, scale: float) -> list[int]:
+    """`SparseMlaAttentionQueryHead_v1`: [e4m3(f32(nope_i) / query_scale) | e4m3(r_j / query_scale)], the division by its reciprocal."""
+    inv = IR.div(IR.bits(1.0), IR.bits(scale))
+    rot = IR.rotate([IR.cvt(int(v)) for v in rope], [int(c) for c in rotary], len(rotary))
+    return [IR.e4m3(IR.mul(v, inv)) for v in [IR.cvt(int(v)) for v in nope] + rot]
+
