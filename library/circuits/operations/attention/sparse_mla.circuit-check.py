@@ -13,33 +13,33 @@ def _boolean_roots() -> list[Any]:
     from operations.attention import sparse_mla as M
 
     bf, e8 = BG.HopperBF16WgmmaDot16, boolean_version(BlackwellE4m3QmmaDot32)
-    S = dict(DR=16, DV=16, SCALE=0.0625)
-    fa3 = dict(ROUTINE="fa3", FORMAT="bf16")
-    trt, trt8 = dict(ROUTINE="trtllm", FORMAT="bf16"), dict(ROUTINE="trtllm", FORMAT="e4m3")
-    blk = dict(BN=16, DOT=bf, **S)
+    S = dict(rope_width=16, latent_width=16, softmax_scale=0.0625)
+    fa3 = dict(routine="fa3", format="bf16")
+    trt, trt8 = dict(routine="trtllm", format="bf16"), dict(routine="trtllm", format="e4m3")
+    blk = dict(block_size=16, dot=bf, **S)
     return [
-        bind(M.SparseMlaAttention, T=5, NH=2, BN=16, DOT=bf, SPLIT=1, OUTPUT_SCALE=None, **fa3, **S),
-        bind(M.SparseMlaAttentionHead, T=17, BN=16, DOT=bf, SPLIT=2, OUTPUT_SCALE=None, **fa3, **S),
-        bind(M.SparseMlaAttention, T=5, NH=2, BN=32, DOT=bf, SPLIT=1, OUTPUT_SCALE=None, **trt, **S),
-        bind(M.SparseMlaAttentionHead, T=70, BN=32, DOT=e8, SPLIT=2, OUTPUT_SCALE=1.0, **trt8, **S),
-        *(bind(M.SparseMlaKeyBlock, NVIS=n, FIRST=f, LIVE=live, **blk) for n, f in ((5, True), (16, False)) for live in (False, True)),
-        *(bind(M.SparseMlaScoresSoftmax, NVIS=n, FIRST=f, G=16, **blk) for n, f in ((5, True), (16, False))),
-        *(bind(M.SparseMlaKeyRows, NVIS=16, W=16, C=0, LIVE=live) for live in (False, True)),
-        bind(M.SparseMlaValues, NVIS=5, FIRST=True, BN=16, DOT=bf, G=4, C=0, **fa3),
-        bind(M.SparseMlaValues, NVIS=16, FIRST=False, BN=16, DOT=bf, G=8, C=1, **fa3),
-        bind(M.SparseMlaValues, NVIS=5, FIRST=True, BN=32, DOT=bf, G=4, C=0, **trt),
-        bind(M.SparseMlaValues, NVIS=5, FIRST=True, BN=32, DOT=e8, G=4, C=0, **trt8),
-        bind(M.SparseMlaEnd, DV=16, LANES=4, OUTPUT_SCALE=None, **fa3),
-        bind(M.SparseMlaEnd, DV=16, LANES=8, OUTPUT_SCALE=None, **trt),
-        bind(M.SparseMlaEnd, DV=16, LANES=8, OUTPUT_SCALE=1.0, **trt8),
-        bind(M.SparseMlaPartialEnd, DV=16, G=8, C=1, LANES=4, SCALE=0.0625, OUTPUT_SCALE=None, **fa3),
-        bind(M.SparseMlaPartialEnd, DV=16, G=16, C=0, LANES=8, SCALE=None, OUTPUT_SCALE=None, **trt),
-        bind(M.SparseMlaPartialEnd, DV=16, G=16, C=0, LANES=8, SCALE=None, OUTPUT_SCALE=1.0, **trt8),
-        *(bind(M.SparseMlaMerge, SPLIT=3, DV=16, SCALE=None, LSE=lse, **fa3) for lse in (False, True)),
-        bind(M.SparseMlaMerge, SPLIT=3, DV=16, SCALE=0.0625, LSE=False, **trt),
-        bind(M.SparseMlaMerge, SPLIT=3, DV=16, SCALE=0.0625, LSE=False, **trt8),
-        bind(M.SparseMlaScores, DR=16, DV=16, NK=5, DOT=bf, FORMAT="bf16"),
-        bind(M.SparseMlaScores, DR=16, DV=16, NK=5, DOT=e8, FORMAT="e4m3"),
-        *(bind(M.SparseMlaSoftmax, NVIS=n, FIRST=f, BN=32, SCALE=0.0625, FORMAT=fmt)
+        bind(M.SparseMlaAttention, keys=5, heads=2, block_size=16, dot=bf, splits=1, output_scale=None, **fa3, **S),
+        bind(M.SparseMlaAttentionHead, keys=17, block_size=16, dot=bf, splits=2, output_scale=None, **fa3, **S),
+        bind(M.SparseMlaAttention, keys=5, heads=2, block_size=32, dot=bf, splits=1, output_scale=None, **trt, **S),
+        bind(M.SparseMlaAttentionHead, keys=70, block_size=32, dot=e8, splits=2, output_scale=1.0, **trt8, **S),
+        *(bind(M.SparseMlaAttentionBlock, visible_keys=n, first=f, live=live, **blk) for n, f in ((5, True), (16, False)) for live in (False, True)),
+        *(bind(M.SparseMlaAttentionBlockScores, visible_keys=n, first=f, columns=16, **blk) for n, f in ((5, True), (16, False))),
+        *(bind(M.SparseMlaAttentionKeyRows, visible_keys=16, columns=16, column_block=0, live=live) for live in (False, True)),
+        bind(M.SparseMlaAttentionValues, visible_keys=5, first=True, block_size=16, dot=bf, columns=4, column_block=0, **fa3),
+        bind(M.SparseMlaAttentionValues, visible_keys=16, first=False, block_size=16, dot=bf, columns=8, column_block=1, **fa3),
+        bind(M.SparseMlaAttentionValues, visible_keys=5, first=True, block_size=32, dot=bf, columns=4, column_block=0, **trt),
+        bind(M.SparseMlaAttentionValues, visible_keys=5, first=True, block_size=32, dot=e8, columns=4, column_block=0, **trt8),
+        bind(M.SparseMlaAttentionEnd, latent_width=16, lanes=4, output_scale=None, **fa3),
+        bind(M.SparseMlaAttentionEnd, latent_width=16, lanes=8, output_scale=None, **trt),
+        bind(M.SparseMlaAttentionEnd, latent_width=16, lanes=8, output_scale=1.0, **trt8),
+        bind(M.SparseMlaAttentionSplitEnd, latent_width=16, columns=8, column_block=1, lanes=4, softmax_scale=0.0625, output_scale=None, **fa3),
+        bind(M.SparseMlaAttentionSplitEnd, latent_width=16, columns=16, column_block=0, lanes=8, softmax_scale=None, output_scale=None, **trt),
+        bind(M.SparseMlaAttentionSplitEnd, latent_width=16, columns=16, column_block=0, lanes=8, softmax_scale=None, output_scale=1.0, **trt8),
+        *(bind(M.SparseMlaAttentionMerge, splits=3, latent_width=16, softmax_scale=None, lse=lse, **fa3) for lse in (False, True)),
+        bind(M.SparseMlaAttentionMerge, splits=3, latent_width=16, softmax_scale=0.0625, lse=False, **trt),
+        bind(M.SparseMlaAttentionMerge, splits=3, latent_width=16, softmax_scale=0.0625, lse=False, **trt8),
+        bind(M.SparseMlaAttentionTileScores, rope_width=16, latent_width=16, keys=5, dot=bf, format="bf16"),
+        bind(M.SparseMlaAttentionTileScores, rope_width=16, latent_width=16, keys=5, dot=e8, format="e4m3"),
+        *(bind(M.SparseMlaAttentionTileSoftmax, visible_keys=n, first=f, block_size=32, softmax_scale=0.0625, format=fmt)
           for n, f in ((20, True), (32, False)) for fmt in ("bf16", "e4m3")),
     ]

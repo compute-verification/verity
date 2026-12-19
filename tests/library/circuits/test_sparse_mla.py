@@ -18,7 +18,7 @@ from tests.library.circuits import lowering_compare as L
 
 OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 RNG = np.random.default_rng(11)
-SMALL = dict(DR=16, DV=16, SCALE=0.0625)
+SMALL = dict(rope_width=16, latent_width=16, softmax_scale=0.0625)
 
 
 def _dot(fmt: str):
@@ -26,15 +26,15 @@ def _dot(fmt: str):
 
 
 def _statics(routine: str, fmt: str, T: int, NH: int, BN: int, SPLIT: int) -> dict:
-    return dict(T=T, NH=NH, BN=BN, DOT=_dot(fmt), ROUTINE=routine, FORMAT=fmt, SPLIT=SPLIT,
-                OUTPUT_SCALE=1.75 if fmt == "e4m3" else None, **SMALL)
+    return dict(keys=T, heads=NH, block_size=BN, dot=_dot(fmt), routine=routine, format=fmt, splits=SPLIT,
+                output_scale=1.75 if fmt == "e4m3" else None, **SMALL)
 
 
 def _operands(S: dict, n: int | None = None):
-    """Words of q_nope, q_rope and the rows: bf16 of magnitude about 1, or e4m3 words of every finite value."""
+    """Words of the query latent, query rope and the rows: bf16 of magnitude about 1, or e4m3 words of every finite value."""
     shape = (() if n is None else (n,))
-    NH, T, DR, DV = S["NH"], S["T"], S["DR"], S["DV"]
-    if S["FORMAT"] == "e4m3":
+    NH, T, DR, DV = S["heads"], S["keys"], S["rope_width"], S["latent_width"]
+    if S["format"] == "e4m3":
         def w(*s):
             x = RNG.integers(0, 0x7F, size=shape + s)
             return (x | (RNG.integers(0, 2, size=x.shape) << 7)).astype(np.uint8)
@@ -51,13 +51,13 @@ def _old(routine: str, fmt: str):
     from op_circuits.registry import sparse_mla_trtllm as X
 
     if routine == "fa3":
-        return lambda S: bind(W.SparseMlaSplit, T=S["T"], NS=S["SPLIT"], NH=S["NH"], DR=S["DR"], DV=S["DV"], BN=S["BN"],
-                              DOT=hopper.HopperBF16WgmmaDot16, INV=hopper.Fa3InvSum, SCALE=S["SCALE"])
+        return lambda S: bind(W.SparseMlaSplit, T=S["keys"], NS=S["splits"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["block_size"],
+                              DOT=hopper.HopperBF16WgmmaDot16, INV=hopper.Fa3InvSum, SCALE=S["softmax_scale"])
     if fmt == "bf16":
-        return lambda S: bind(X.SparseMlaTrtllm, T=S["T"], NS=S["SPLIT"], NH=S["NH"], DR=S["DR"], DV=S["DV"], BN=S["BN"],
-                              DOT=hopper.HopperBF16WgmmaDot16, SCALE=S["SCALE"])
-    return lambda S: bind(X.SparseMlaE4m3Trtllm, T=S["T"], NS=S["SPLIT"], NH=S["NH"], DR=S["DR"], DV=S["DV"], BN=S["BN"],
-                          DOT=BlackwellE4m3QmmaDot32, SCALE=S["SCALE"], OSCALE=S["OUTPUT_SCALE"])
+        return lambda S: bind(X.SparseMlaTrtllm, T=S["keys"], NS=S["splits"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["block_size"],
+                              DOT=hopper.HopperBF16WgmmaDot16, SCALE=S["softmax_scale"])
+    return lambda S: bind(X.SparseMlaE4m3Trtllm, T=S["keys"], NS=S["splits"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["block_size"],
+                          DOT=BlackwellE4m3QmmaDot32, SCALE=S["softmax_scale"], OSCALE=S["output_scale"])
 
 
 CASES = [("fa3", "bf16", 5, 1), ("fa3", "bf16", 40, 2), ("trtllm", "bf16", 40, 1), ("trtllm", "bf16", 100, 3),
@@ -69,7 +69,7 @@ def test_reference_is_the_replaced_word_definitions(routine, fmt, T, split):
     S = _statics(routine, fmt, T, 2, 16 if routine == "fa3" else 32, split)
     qn, qr, rows = _operands(S)
     want = np.array(evaluate(_old(routine, fmt)(S), qn.ravel().tolist(), qr.ravel().tolist(), rows.ravel().tolist()),
-                    np.uint16).reshape(S["NH"], S["DV"])
+                    np.uint16).reshape(S["heads"], S["latent_width"])
     assert np.array_equal(R.sparse_mla(S, qn, qr, rows), want)
 
 
@@ -93,10 +93,11 @@ DOT = "DOT=HopperBF16WgmmaDot16_v2"
 
 
 @pytest.mark.parametrize("key,new", [
-    ("SparseMlaHeadKeysWire_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaKeyRows, NVIS=16, W=16, C=0, LIVE=False)),
-    ("SparseMlaHeadKeysWireLive_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaKeyRows, NVIS=16, W=16, C=0, LIVE=True)),
+    ("SparseMlaHeadKeysWire_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaAttentionKeyRows, visible_keys=16, columns=16, column_block=0, live=False)),
+    ("SparseMlaHeadKeysWireLive_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaAttentionKeyRows, visible_keys=16, columns=16, column_block=0, live=True)),
     (f"SparseMlaHeadValues_v2{{NVIS=5,FIRST=True,BN=16,{DOT},G=4,C=0}}",
-     bind(M.SparseMlaValues, NVIS=5, FIRST=True, BN=16, DOT=BG.HopperBF16WgmmaDot16, G=4, C=0, ROUTINE="fa3", FORMAT="bf16")),
+     bind(M.SparseMlaAttentionValues, visible_keys=5, first=True, block_size=16, dot=BG.HopperBF16WgmmaDot16, columns=4,
+          column_block=0, routine="fa3", format="bf16")),
 ])
 def test_lowering_is_the_replaced_definitions(key, new):
     got = L.lower(new)
@@ -106,9 +107,9 @@ def test_lowering_is_the_replaced_definitions(key, new):
 def test_launch_binds_a_row_per_key_count():
     rows = M.launch("trtllm", "e4m3", [5, 3000], sms=148, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625,
                     dot=_dot("e4m3"), output_scale=1.0)
-    assert [r["T"] for r in rows] == [5, 2048] and {r["SPLIT"] for r in rows} == {M._trtllm_bound(2, 148, 8, 2048, 128, 512)}
+    assert [r["keys"] for r in rows] == [5, 2048] and {r["splits"] for r in rows} == {M._trtllm_bound(2, 148, 8, 2048, 128, 512)}
     fa3 = M.launch("fa3", "bf16", [64, 2048], sms=132, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625, dot=_dot("bf16"))
-    assert [r["SPLIT"] for r in fa3][0] <= [r["SPLIT"] for r in fa3][1] and all(r["OUTPUT_SCALE"] is None for r in fa3)
+    assert [r["splits"] for r in fa3][0] <= [r["splits"] for r in fa3][1] and all(r["output_scale"] is None for r in fa3)
 
 
 def test_launch_is_the_replaced_split_counts():
@@ -117,27 +118,27 @@ def test_launch_is_the_replaced_split_counts():
 
     valid = [7, 64, 500, 2048, 1300]
     fa3 = M.launch("fa3", "bf16", valid, sms=132, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625, dot=_dot("bf16"))
-    assert [r["SPLIT"] for r in fa3] == W.launch_num_splits(valid, 132, 2048)
+    assert [r["splits"] for r in fa3] == W.launch_num_splits(valid, 132, 2048)
     for batch in (1, 3, 40):
         assert M._trtllm_bound(batch, 148, 8, 2048, 128, 512) == X.ctas_kv(batch, sms=148, heads=8, max_seq_len=2048, top_k=2048)
 
 
 def test_refuses_what_no_kernel_runs():
     with pytest.raises(ValueError):
-        bind(M.SparseMlaAttention, **{**_statics("fa3", "bf16", 5, 1, 16, 1), "FORMAT": "e4m3"}).signature()
+        bind(M.SparseMlaAttention, **{**_statics("fa3", "bf16", 5, 1, 16, 1), "format": "e4m3"}).signature()
     with pytest.raises(ValueError):
-        bind(M.SparseMlaEnd, DV=16, LANES=4, ROUTINE="fa3", FORMAT="bf16", OUTPUT_SCALE=1.0).signature()
+        bind(M.SparseMlaAttentionEnd, latent_width=16, lanes=4, routine="fa3", format="bf16", output_scale=1.0).signature()
 
 
-_UNIT = {"SparseMlaHeadBlock": "SparseMlaKeyBlock", "SparseMlaHeadScoresCols": "SparseMlaScoresSoftmax",
-         "SparseMlaHeadValues": "SparseMlaValues", "SparseMlaHeadKeysWire": "SparseMlaKeyRows", "SparseMlaHeadEnd": "SparseMlaEnd",
-         "SparseMlaSplitEndCols": "SparseMlaPartialEnd", "SparseMlaSplitEnd": "SparseMlaPartialEnd",
-         "SparseMlaCombine": "SparseMlaMerge", "SparseMlaDotsTrtllm": "SparseMlaScores", "SparseMlaE4m3DotsTrtllm": "SparseMlaScores",
-         "SparseMlaSoftmaxTrtllm": "SparseMlaSoftmax", "SparseMlaE4m3SoftmaxTrtllm": "SparseMlaSoftmax",
-         "SparseMlaValuesTrtllm": "SparseMlaValues", "SparseMlaE4m3ValuesTrtllm": "SparseMlaValues",
-         "SparseMlaEndTrtllm": "SparseMlaEnd", "SparseMlaE4m3EndTrtllm": "SparseMlaEnd",
-         "SparseMlaSplitEndTrtllm": "SparseMlaPartialEnd", "SparseMlaE4m3SplitEndTrtllm": "SparseMlaPartialEnd",
-         "SparseMlaMergeTrtllm": "SparseMlaMerge", "SparseMlaE4m3MergeTrtllm": "SparseMlaMerge"}
+_UNIT = {"SparseMlaHeadBlock": "SparseMlaAttentionBlock", "SparseMlaHeadScoresCols": "SparseMlaAttentionBlockScores",
+         "SparseMlaHeadValues": "SparseMlaAttentionValues", "SparseMlaHeadKeysWire": "SparseMlaAttentionKeyRows", "SparseMlaHeadEnd": "SparseMlaAttentionEnd",
+         "SparseMlaSplitEndCols": "SparseMlaAttentionSplitEnd", "SparseMlaSplitEnd": "SparseMlaAttentionSplitEnd",
+         "SparseMlaCombine": "SparseMlaAttentionMerge", "SparseMlaDotsTrtllm": "SparseMlaAttentionTileScores", "SparseMlaE4m3DotsTrtllm": "SparseMlaAttentionTileScores",
+         "SparseMlaSoftmaxTrtllm": "SparseMlaAttentionTileSoftmax", "SparseMlaE4m3SoftmaxTrtllm": "SparseMlaAttentionTileSoftmax",
+         "SparseMlaValuesTrtllm": "SparseMlaAttentionValues", "SparseMlaE4m3ValuesTrtllm": "SparseMlaAttentionValues",
+         "SparseMlaEndTrtllm": "SparseMlaAttentionEnd", "SparseMlaE4m3EndTrtllm": "SparseMlaAttentionEnd",
+         "SparseMlaSplitEndTrtllm": "SparseMlaAttentionSplitEnd", "SparseMlaE4m3SplitEndTrtllm": "SparseMlaAttentionSplitEnd",
+         "SparseMlaMergeTrtllm": "SparseMlaAttentionMerge", "SparseMlaE4m3MergeTrtllm": "SparseMlaAttentionMerge"}
 
 
 def _census(units, rename=lambda n: n) -> dict:
@@ -156,10 +157,10 @@ def test_chain_is_the_replaced_cut(routine, fmt, T, split, cols):
     from op_circuits.registry import sparse_mla_split as W
     from op_circuits.registry import sparse_mla_trtllm as X
 
-    S = dict(T=T, NH=8, DR=64, DV=512, BN=64 if routine == "fa3" else 128, DOT=_dot(fmt), ROUTINE=routine, FORMAT=fmt,
-             SPLIT=split, SCALE=0.0625, OUTPUT_SCALE=1.0 if fmt == "e4m3" else None)
+    S = dict(keys=T, heads=8, rope_width=64, latent_width=512, block_size=64 if routine == "fa3" else 128, dot=_dot(fmt),
+             routine=routine, format=fmt, splits=split, softmax_scale=0.0625, output_scale=1.0 if fmt == "e4m3" else None)
     new = M.chain(bind(M.SparseMlaAttention, **S), cols)
-    old_kw = dict(T=T, NS=split, NH=8, DR=64, DV=512, BN=S["BN"], SCALE=0.0625)
+    old_kw = dict(T=T, NS=split, NH=8, DR=64, DV=512, BN=S["block_size"], SCALE=0.0625)
     if routine == "fa3":
         old = W.split_chain(bind(W.SparseMlaSplit, DOT=hopper.HopperBF16WgmmaDot16, INV=hopper.Fa3InvSum, **old_kw), cols)
     elif fmt == "bf16":
