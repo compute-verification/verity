@@ -246,7 +246,9 @@ def _head(model: Model, at: Pass) -> list[Op]:
     if model.logit_softcap is not None:
         _no_program("capped logits")
     V = model.vocab_rows
-    ops = [Op(operation="logits", module=_module(model, "embed" if model.tied_embeddings else "lm_head"),
+    ops = [] if at.draft_pass > 1 else [Op(operation="rows", module="logits_indices", format=BF16, features=(model.hidden,) * 2,
+                                           layer=None, reads={"x": _r("x")}, writes={})]
+    ops += [Op(operation="logits", module=_module(model, "embed" if model.tied_embeddings else "lm_head"),
               format=BF16, features=(model.hidden, V), layer=None, reads={"x": _r("x")}, writes={"y": "logits"})]
     if model.world > 1:
         ops.append(Op(operation="all_gather", module=_module(model, "lm_head"), format=BF16,
@@ -258,8 +260,22 @@ def _head(model: Model, at: Pass) -> list[Op]:
     if at.verifies:
         reads["drafts"] = _r("tokens")
     sampler = "draft_select" if at.draft_pass else "accept" if at.verifies else "sample"
-    return ops + [Op(operation=sampler, module="sampler", format=at.sampling, features=(model.vocab, 1), layer=None,
-                     reads=reads, writes={"tokens": "tokens"})]
+    ops.append(Op(operation=sampler, module="sampler", format=at.sampling, features=(model.vocab, 1), layer=None,
+                  reads=reads, writes={"tokens": "tokens"}))
+    drafting = at.configuration.drafting
+    if at.draft_pass == 1 and drafting is not None and drafting.tokens > 1 and _indexes(model, len(model.layers)):
+        ops.append(Op(operation="rows", module="topk_indices_buffer", format="int32", features=(1, 1), layer=None,
+                      reads={"selection": _r("selection")}, writes={}))
+    if at.draft_pass > 1:
+        ops.append(Op(operation="draft_inputs", module="speculator", format=BF16, features=(model.hidden,) * 2, layer=None,
+                      reads={"tokens": _r("tokens"), "x": _r("x")}, writes={}))
+    return ops
+
+
+def _indexes(model: Model, at: int) -> bool:
+    """Whether decoder layer ``at`` runs its own indexer."""
+    a = layer(model, at).attention
+    return isinstance(a, SparseMLA) and a.indexer.own
 
 
 def _mtp_pass(model: Model, at: Pass) -> list[Op]:
@@ -269,7 +285,9 @@ def _mtp_pass(model: Model, at: Pass) -> list[Op]:
         raise Refused("model-undescribed", "a drafting configuration on a model with no drafting layer")
     n, H = len(model.layers), model.hidden
     at = replace(at, layer=n)
-    ops = _embedding(model, "embedded")
+    ops = [] if at.draft_pass > 1 else [Op(operation="draft_positions", module="speculator", format="int64",
+                                           features=(1, 1), layer=None, reads={"positions": _r("positions")}, writes={})]
+    ops += _embedding(model, "embedded")
     ops += [_op(at, "draft_norm", _parent(_module(model, "enorm", n)), BF16, (2 * H, 2 * H),
                 {"e": _r("embedded"), "h": _r("previous"), "positions": _r("positions")}, {"y": "eh"}),
             _op(at, "linear", _module(model, "eh_proj", n), BF16, (2 * H, H), {"x": _r("eh")}, {"y": "hidden"})]

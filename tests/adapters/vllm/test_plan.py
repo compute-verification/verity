@@ -88,6 +88,9 @@ STAND_INS: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bo
     "sample": (("logits",), (), ("tokens",), False),
     "accept": (("logits", "drafts"), (), ("tokens",), False),
     "draft_select": (("logits",), (), ("tokens",), False),
+    "rows": ((), (), (), False),
+    "draft_positions": ((), (), (), False),
+    "draft_inputs": ((), (), (), False),
     "attention": (("q", "k", "v", "kv"), (), ("o", "kv"), True),
     "add_rmsnorm": (("x", "residual"), ("weight",), ("y", "residual"), False),
 }
@@ -215,8 +218,8 @@ def test_a_layers_operations_in_vllms_order() -> None:
         ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("router", p + "mlp.gate"),
         ("shared_experts", p + "mlp.shared_experts"), ("routed_experts", p + "mlp"), ("add", p + "mlp")]
     assert ops[:2] == [("embedding", "model.embed_tokens"), ("all_reduce", "model.embed_tokens")]
-    assert ops[-4:] == [("all_reduce_rmsnorm", "model.norm"), ("logits", "lm_head"), ("all_gather", "lm_head"),
-                        ("sample", "sampler")]
+    assert ops[-5:] == [("all_reduce_rmsnorm", "model.norm"), ("rows", "logits_indices"), ("logits", "lm_head"),
+                        ("all_gather", "lm_head"), ("sample", "sampler")]
 
 
 def test_a_norm_after_a_block_that_sums_itself_sums_nothing_again() -> None:
@@ -667,4 +670,4 @@ def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str
 
 
 def test_glm_plans_its_first_step_as_before() -> None:
-    assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1125, 2682)] * WORLD
+    assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1130, 2687)] * WORLD

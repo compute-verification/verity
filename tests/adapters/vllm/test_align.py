@@ -98,7 +98,7 @@ def ffn(model: Model, c: Configuration, index: int, tokens: int) -> list[Op]:
 
 def plan(name: str, step: int) -> tuple[StepPlan, int]:
     """Rank ``name``'s plan of the recorded layer's MoE block at the step's rows, and for the 235B recordings the
-    logits at the last row with their gather."""
+    logits at the last row with their gather (the recording begins after the row's index)."""
     c = configuration(name)
     rank = int(re.search(r"rank(\d+)$", name)[1]) if "rank" in name else 0
     index = int(re.search(r"_l(\d+)", name)[1])
@@ -111,7 +111,8 @@ def plan(name: str, step: int) -> tuple[StepPlan, int]:
     p.run(ffn(model, c, index, rows), {"x": [BEFORE] * rows}, [(0, i) for i in range(rows)],
           (Span(request=0, start=0, length=rows),))
     if "235b" in name:
-        p.run(PROGRAMS["head"](model, at(c, None, 1))[:2], {"x": [BEFORE]}, [(0, rows - 1)],
+        head = [op for op in PROGRAMS["head"](model, at(c, None, 1)) if op.operation in ("logits", "all_gather")]
+        p.run(head, {"x": [BEFORE]}, [(0, rows - 1)],
               (Span(request=0, start=rows - 1, length=1),))
     return StepPlan(step=step, replay_block=0, emits={},
                     launches=tuple(tuple(p.planned) if r == rank else () for r in range(c.world))), rank
@@ -124,7 +125,7 @@ def gate_entry(name: str, step: int) -> Observed:
     made = next(o for o in ops if o["module"].endswith(".mlp.gate") and o["symbol"] == "aten.empty.memory_format")
     hidden = next(o for o in ops if o["symbol"] == "vllm.dynamic_flashinfer_deepgemm_blockscale_gemm.default")
     weight = [r for r in RECORDINGS[name]["fold"][str(step)] if r["id"].startswith("LlBf16")][0]["inputs"][1]["view"]
-    return Observed(symbol=LL_BF16, entry=Entry.PYTHON, constants={}, warps=None, grid=(),
+    return Observed(symbol=LL_BF16, entry=Entry.PYTHON, constants={"output_dtype": "float32"}, warps=None, grid=(),
                     arguments={"hidden_states": storage(hidden["arguments"]["input"]), "router_weight": storage(weight),
                                "return": storage(made["arguments"]["return"])})
 
