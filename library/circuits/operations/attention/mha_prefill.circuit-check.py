@@ -1,6 +1,6 @@
 """circuit-check's bindings of `operations.attention.mha_prefill`, for each kernel: a tile's softmax and a row's end with its lse
-at the served statics, and a head, a token and a token with context over 129 keys (two tiles), checked as their cut (`units`),
-the token of one head: eight heads' keys are past circuit-check's input budget."""
+at the served statics, and a head, a token in each rope layout and a token with context over 129 keys (two tiles), checked as
+their cut (`units`), the token of one head: eight heads' keys are past circuit-check's input budget."""
 from __future__ import annotations
 
 from typing import Any
@@ -12,14 +12,15 @@ def _boolean_roots() -> list[Any]:
 
     from operations.attention import mha_prefill as M
 
-    S = {"DN": 192, "DR": 64, "DV": 256, "BN": 128, "DOT": HopperBF16WgmmaDot16, "SCALE": 0.0625}
+    S = {"nope_width": 192, "rope_width": 64, "value_width": 256, "tile": 128, "dot": HopperBF16WgmmaDot16, "scale": 0.0625}
     roots = []
-    for impl in M.IMPLS:
+    for routine in M.ROUTINES:
         roots += [
-            bind(M.MhaPrefillSoftmax, IMPL=impl, NVIS=128, FIRST=False, BN=128, SCALE=S["SCALE"]),
-            bind(M.MhaPrefillEnd, IMPL=impl, DV=S["DV"], SCALE=S["SCALE"], LSE=True),
-            bind(M.MhaPrefillHead, IMPL=impl, T=129, LSE=True, **S),
-            bind(M.MhaPrefill, IMPL=impl, C=None, T=129, NH=1, LSE=False, **S),
-            bind(M.MhaPrefill, IMPL=impl, C=129, T=129, NH=1, LSE=False, **S),
+            bind(M.MultiHeadAttentionPrefillTile, routine=routine, visible=128, first=False, tile=128, scale=S["scale"]),
+            bind(M.MultiHeadAttentionPrefillRow, routine=routine, value_width=S["value_width"], scale=S["scale"], lse=True),
+            bind(M.MultiHeadAttentionPrefillHead, routine=routine, keys=129, lse=True, **S),
+            *[bind(M.MultiHeadAttentionPrefill, routine=routine, context=None, keys=129, heads=1, lse=False, rope_layout=layout, **S)
+              for layout in M.ROPE_LAYOUTS],
+            bind(M.MultiHeadAttentionPrefill, routine=routine, context=129, keys=129, heads=1, lse=False, rope_layout="joined", **S),
         ]
     return roots

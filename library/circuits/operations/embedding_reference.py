@@ -1,4 +1,4 @@
-"""`embedding.Embedding`'s reference on words in numpy."""
+"""`embedding.TokenEmbedding`'s reference on words in numpy."""
 from __future__ import annotations
 
 import numpy as np
@@ -8,7 +8,7 @@ FILL = 0x7FFF
 
 
 def embedding(token: np.ndarray, table: np.ndarray, start: int | None = None) -> np.ndarray:
-    """Row ``token - start`` of each ``table`` (N x V x H bf16 words) for each i32 ``token`` (N): FILL in every column outside the
+    """Row ``token - start`` of each ``table`` (N x rows x width bf16 words) for each i32 ``token`` (N): FILL in every column outside the
     whole table (``start`` None), +0 outside a rank's slice."""
     token = np.asarray(token, np.int64)
     token = np.where(token >= 1 << 31, token - (1 << 32), token)

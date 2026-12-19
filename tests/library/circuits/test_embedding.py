@@ -1,4 +1,4 @@
-"""`Embedding_v3`: its reference against the word Definitions it replaces, its gates against its reference, and its lowering
+"""`TokenEmbedding_v1`: its reference against the word Definitions it replaces, its gates against its reference, and its lowering
 against the replaced Boolean Definitions' pinned digests."""
 from __future__ import annotations
 
@@ -47,19 +47,19 @@ def test_reference_is_the_replaced_word_definitions(V, H, start):
 def test_gates_are_the_reference(V, H, start):
     n = 48
     tok, table = _tokens(n, V, start or 0), _table(n, V, H)
-    got = evaluate_words(bind(E.Embedding, V=V, H=H, START=start), tok, table.reshape(n, V * H))
+    got = evaluate_words(bind(E.TokenEmbedding, rows=V, width=H, start=start), tok, table.reshape(n, V * H))
     assert np.array_equal(got, R.embedding(tok, table, start))
 
 
 @pytest.mark.parametrize("module,key,statics", [
-    ("boolean_gather", "Embedding_v2{V=64,H=16}", dict(V=64, H=16, START=None)),
-    ("boolean_sigma", "EmbeddingShard_v2{VS=16,H=2,START=16}", dict(V=16, H=2, START=16)),
+    ("boolean_gather", "Embedding_v2{V=64,H=16}", dict(rows=64, width=16, start=None)),
+    ("boolean_sigma", "EmbeddingShard_v2{VS=16,H=2,START=16}", dict(rows=16, width=2, start=16)),
 ])
 def test_lowering_is_the_replaced_definitions(module, key, statics):
-    got = L.lower(bind(E.Embedding, **statics))
+    got = L.lower(bind(E.TokenEmbedding, **statics))
     assert (got.ands, got.type) == (_pin(module, key)["and"], _pin(module, key)["type"]), key
 
 
 def test_launch():
-    assert E.launch(1000, 64, 1, 0) == {"V": 1000, "H": 64, "START": None}
-    assert E.launch(500, 64, 2, 1) == {"V": 500, "H": 64, "START": 500}
+    assert E.launch(1000, 64, 1, 0) == {"rows": 1000, "width": 64, "start": None}
+    assert E.launch(500, 64, 2, 1) == {"rows": 500, "width": 64, "start": 500}

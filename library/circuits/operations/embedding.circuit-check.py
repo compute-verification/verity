@@ -1,4 +1,4 @@
-"""circuit-check's bindings of `operations.embedding`: the whole table traced whole (V = 64), as a tree of gathers (V = 1100),
+"""circuit-check's bindings of `operations.embedding`: the whole table traced whole (64 rows), as a tree of gathers (1100 rows),
 and a rank's slice."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ def _boolean_roots() -> list[Any]:
     from operations import embedding as E
 
     return [
-        bind(E.Embedding, V=64, H=16, START=None),
-        bind(E.Embedding, V=1100, H=2, START=None),
-        bind(E.Embedding, V=16, H=2, START=16),
+        bind(E.TokenEmbedding, rows=64, width=16, start=None),
+        bind(E.TokenEmbedding, rows=1100, width=2, start=None),
+        bind(E.TokenEmbedding, rows=16, width=2, start=16),
     ]
