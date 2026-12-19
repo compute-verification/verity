@@ -63,6 +63,13 @@ def test_every_entry_loads(name: str) -> None:
     assert c.world >= 1 and list(c.capture_sizes) == sorted(set(c.capture_sizes))
 
 
+@pytest.mark.parametrize("name", sorted(SUPPORTED))
+def test_every_entry_states_a_kv_block_size_the_sparse_indexers_backend_takes(name: str) -> None:
+    from verity_vllm.kernels import attention
+
+    assert C.load(name).engine["block_size"] in attention.INDEXER_KV_BLOCKS
+
+
 def test_the_glm53_entry() -> None:
     c = C.load(NAME)
     assert (c.mode, c.world, c.kv_cache_dtype, c.drafting) == (C.Mode.DEFAULT, 8, "fp8", C.Drafting(method="mtp", tokens=5))
