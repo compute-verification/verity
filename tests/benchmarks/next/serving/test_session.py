@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-spec = importlib.util.spec_from_file_location("session", Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.py")
+spec = importlib.util.spec_from_file_location("session", Path(__file__).resolve().parents[4] / "benchmarks/next/serving/session.py")
 F = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(F)
 
-BASE = Path(__file__).resolve().parents[3] / "tests/adapters/vllm/fixtures/configs/GLM53.config.json"
+BASE = Path(__file__).resolve().parents[4] / "tests/adapters/vllm/fixtures/configs/GLM53.config.json"
 TRACEBACK = """INFO starting
 Traceback (most recent call last):
   File "run.py", line 9, in main
@@ -57,9 +57,13 @@ def test_runs_stages_pass_with_a_refused_circuit_noted(tmp_path: Path) -> None:
           ("precheck_figure", "start", {}), ("precheck_figure", "end", {}))
     shell = [F.row(s, True, seconds=1) for s in F.SHELL]
     (tmp_path / "steps.jsonl").write_text("".join(json.dumps(r) + "\n" for r in shell))
+    (tmp_path / "result.json").write_text(json.dumps({"guard": {"held": True, "checked": "it closed"}}))
     s = F.summary(tmp_path / "steps.jsonl", tmp_path, "c", "", 0)
-    assert s["ok"] and [r["seconds"] for r in s["steps"][len(F.SHELL):]] == [1, 3, 1, 1, 1]
+    assert s["ok"] and [r["seconds"] for r in s["steps"][len(F.SHELL):]] == [1, 3, 1, 1, 1, None]
     assert "prefix-unattributed: why" in s["steps"][F.STEPS.index("close_epoch")]["detail"]
+    (tmp_path / "result.json").write_text(json.dumps({"guard": {"held": False, "checked": "no launch planned"}}))
+    s = F.summary(tmp_path / "steps.jsonl", tmp_path, "c", "", 1)
+    assert not s["ok"] and s["steps"][-1] == F.row("guard", False, "guard-failed", "no launch planned")
 
 
 def test_a_serve_failure_takes_the_servers_refusal(tmp_path: Path) -> None:

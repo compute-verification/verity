@@ -118,6 +118,7 @@
         "verity/protocols/proof/spot/",
         "benchmarks/one_stage/",
         "benchmarks/recording_overhead/",
+        "benchmarks/next/",
         "verity/protocols/run/verifier/live_challenger/",
         "benchmarks/commitments/",
         "benchmarks/verifier_cost/",

@@ -1,7 +1,7 @@
 """Writes a generated configuration's checkpoint directory (`verity_vllm.configuration.Generated`), on a CPU: its base's
-config.json cut to its sizes, its base's tokenizer files, and weights drawn from its seed in the base's formats.
+config.json cut to its sizes, its base's tokenizer files, and weights generated from its seed in the base's formats.
 
-    python benchmarks/recording_overhead/checkpoint.py --configuration NAME --base DIR --out DIR
+    python checkpoint.py --configuration NAME --base DIR --out DIR
 
 ``--base`` is the base configuration's checkpoint directory, of which only config.json and the tokenizer files are read."""
 
@@ -123,7 +123,7 @@ def size(t: Tensor) -> int:
     return math.prod(t[2]) * BYTES[t[1]]
 
 
-def draw(rng: np.random.Generator, t: Tensor) -> Iterator[bytes]:
+def generated(rng: np.random.Generator, t: Tensor) -> Iterator[bytes]:
     """``t``'s bytes, little-endian, in chunks: a norm's weight is one; every other value has a random sign (positive
     for a scale) and mantissa and an exponent among four small ones, so no value is infinite or NaN."""
     name, dtype, shape = t
@@ -157,7 +157,7 @@ def shards(listed: Sequence[Tensor]) -> list[list[Tensor]]:
 
 
 def write(cfg: Mapping[str, Any], seed: int, out: Path) -> int:
-    """``cfg``'s tensors as safetensors shards and their index in ``out``, each tensor drawn from its own stream of
+    """``cfg``'s tensors as safetensors shards and their index in ``out``, each tensor generated from its own stream of
     ``seed``; the bytes written."""
     listed = list(tensors(cfg))
     split = shards(listed)
@@ -176,7 +176,7 @@ def write(cfg: Mapping[str, Any], seed: int, out: Path) -> int:
         with (out / name).open("wb") as f:
             f.write(len(text).to_bytes(8, "little") + text)
             for t in shard:
-                for chunk in draw(np.random.default_rng([seed, index[t[0]]]), t):
+                for chunk in generated(np.random.default_rng([seed, index[t[0]]]), t):
                     f.write(chunk)
     total = sum(size(t) for t in listed)
     (out / "model.safetensors.index.json").write_text(

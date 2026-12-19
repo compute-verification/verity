@@ -1,8 +1,15 @@
-# The benchmarks' interface (`bench.py`) on a fake benchmark, and each benchmark's arithmetic and refusals on a CPU.
+# The benchmarks' interface (`bench.py`) on a fake benchmark, and each benchmark's arithmetic, refusals and session
+# helpers on a CPU; serving's engine launch needs vLLM on a GPU and is not run here.
 [tool.pytest.ini_options]
 testpaths = ["."]
 # the repository root, for `benchmarks.next`
 pythonpath = ["../../.."]
 
 [tool.verity.tests]
-inputs = ["benchmarks/next"]
+# serving: the plugin site reads the adapter's pyproject.toml; session.py reads supported.toml, the checkpoints' pins
+# and the adapter's configurations; test_checkpoint.py constructs the adapter on each generated configuration from
+# GLM-5.3's config.json, its base
+inputs = ["benchmarks/next", "adapters/vllm/pyproject.toml", "adapters/vllm/supported.toml",
+          "adapters/vllm/manifests/checkpoints.json", "adapters/vllm/verity_vllm", "adapters/vllm/serving_kernels",
+          "calibration/hardware/cards", "artifacts.json", "verity", "library/circuits/op_circuits",
+          "tests/adapters/vllm/fixtures/configs/GLM53.config.json", "AGENTS.md"]

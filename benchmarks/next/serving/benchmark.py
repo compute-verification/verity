@@ -1,12 +1,11 @@
-"""What recording costs, how much of the replay aligns with the plan, and how many calls the proof backend's precheck
-accepts: one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the same
-requests and seed; then the recorded epoch closed, every replay block replayed and aligned against its plans, each
-call's template prechecked, the blocks asked for materialized where the circuit is stated, and the values released."""
+"""What an arm of Verity costs vLLM's serving: one supported configuration served by vLLM's OpenAI server as stock and
+with the arm, on the same requests and seed; then, for the recording arm, the recorded epoch closed and every replay
+block replayed and aligned against its plans."""
 
 from __future__ import annotations
 
-import argparse
 import contextlib
+import importlib.util
 import json
 import math
 import os
@@ -22,29 +21,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-ARMS = ("plain", "recording")
+from ..bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
-
-def parse(argv: Sequence[str]) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--configuration", required=True, help="a name in adapters/vllm/supported.toml")
-    ap.add_argument("--checkpoint", type=Path, required=True, help="the configuration's checkpoint directory")
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--requests", type=int, default=64)
-    ap.add_argument("--concurrency", type=int, default=16)
-    ap.add_argument("--prompt-tokens", type=int, default=512)
-    ap.add_argument("--output-tokens", type=int, default=128)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--every-steps", type=int, default=256, help="the recorder's steps between two boundaries")
-    ap.add_argument("--advice-bits", type=int, default=1 << 32, help="the registered cap on an epoch's advice")
-    ap.add_argument("--blocks", default="0", help="the epoch's blocks to materialize, by index: I,J,... or all")
-    ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--startup-s", type=float, default=3600.0)
-    a = ap.parse_args(argv)
-    for name in ("requests", "concurrency", "prompt_tokens", "output_tokens", "every_steps", "advice_bits"):
-        if getattr(a, name) < 1:
-            ap.error(f"--{name.replace('_', '-')} is a positive integer")
-    return a
+ARMS = ("recording", "commitment", "pouw", "poub", "attester")
+"""The arms serving is measured with; each but recording is refused until its driver exists."""
+DRIVEN = ("recording",)
 
 
 def flags(arguments: Mapping[str, Any]) -> list[str]:
@@ -73,11 +54,11 @@ def serving(arguments: Mapping[str, Any], capture_sizes: Sequence[int]) -> dict[
 
 
 STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed")
-"""The engine arguments the plain arm serves with: the model's own, every other setting vLLM's default."""
+"""The engine arguments stock vLLM serves with: the model's own, every other setting vLLM's default."""
 
 
 def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The plain arm's engine arguments: what a developer serves without Verity, ``arguments``' `STOCK` alone."""
+    """The stock arm's engine arguments: what a developer serves without Verity, ``arguments``' `STOCK` alone."""
     return {k: arguments[k] for k in STOCK if k in arguments}
 
 
@@ -88,7 +69,7 @@ def on_path(environ: Mapping[str, str], site: str) -> str:
 
 def environment(base: Mapping[str, str], configured: Mapping[str, str], invariant: tuple[str, str], plugin: str,
                 record: str | None, site: str) -> dict[str, str]:
-    """An arm's server environment. The plain arm's (``record`` None) is ``base``, with no plugin; the recording
+    """An arm's server environment. The stock arm's (``record`` None) is ``base``, with no plugin; the recording
     arm's adds the configuration's variables, its batch-invariance setting, the recorder plugin's variable ``plugin``
     set to ``record`` and ``site``, which declares the plugin, first on PYTHONPATH."""
     env = {k: v for k, v in base.items() if k != plugin}
@@ -112,7 +93,7 @@ def plugin_site(directory: Path, pyproject: Path) -> Path:
 
 
 def unset(environ: MutableMapping[str, str], variables: Collection[str]) -> None:
-    """Remove ``variables`` from ``environ``: the plain arm serves without them, and the recording arm and the second
+    """Remove ``variables`` from ``environ``: the stock arm serves without them, and the recording arm and the second
     engine set the configuration's own, so the header states those alone."""
     for k in variables:
         environ.pop(k, None)
@@ -141,10 +122,10 @@ def replaying(configuration: str) -> str:
 
 
 def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab: int, seed: int) -> list[dict]:
-    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids drawn from ``seed``, each decoding
-    exactly ``output_tokens`` greedily under its own seed."""
-    draw = random.Random(seed)
-    return [{"model": model, "prompt": [draw.randrange(vocab) for _ in range(prompt_tokens)],
+    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids generated from ``seed``, each
+    decoding exactly ``output_tokens`` greedily under its own seed."""
+    rng = random.Random(seed)
+    return [{"model": model, "prompt": [rng.randrange(vocab) for _ in range(prompt_tokens)],
              "max_tokens": output_tokens, "ignore_eos": True, "temperature": 0.0,
              "seed": seed + i} for i in range(count)]
 
@@ -157,7 +138,7 @@ def quantile(xs: Sequence[float], q: float) -> float:
 
 
 def summary(served: Sequence[tuple[float, int]], wall_s: float) -> dict[str, float]:
-    """An arm's figures from each request's (latency in seconds, output tokens) and the pass's wall time."""
+    """One pass's figures from each request's (latency in seconds, output tokens) and the pass's wall time."""
     latencies = [s for s, _ in served]
     tokens = sum(n for _, n in served)
     return {"requests": len(served), "output_tokens": tokens, "wall_s": wall_s, "tokens_per_s": tokens / wall_s,
@@ -165,13 +146,10 @@ def summary(served: Sequence[tuple[float, int]], wall_s: float) -> dict[str, flo
             "latency_max_s": max(latencies)}
 
 
-def cost(plain: Mapping[str, float], recorded: Mapping[str, float]) -> dict[str, float]:
-    """The recording arm over the plain one: its throughput and latencies as ratios, and the extra serving time a
-    token in percent."""
-    return {"throughput_ratio": recorded["tokens_per_s"] / plain["tokens_per_s"],
-            "latency_p50_ratio": recorded["latency_p50_s"] / plain["latency_p50_s"],
-            "latency_p90_ratio": recorded["latency_p90_s"] / plain["latency_p90_s"],
-            "extra_percent": 100.0 * (plain["tokens_per_s"] / recorded["tokens_per_s"] - 1.0)}
+def samples(base: Sequence[Mapping[str, float]], arm: Sequence[Mapping[str, float]]) -> dict[str, list[float]]:
+    """The two numbers, one sample a pass: the arm's pass over the stock pass of the same index."""
+    return {"throughput_ratio": [a["tokens_per_s"] / b["tokens_per_s"] for b, a in zip(base, arm, strict=True)],
+            "latency_p90_ratio": [a["latency_p90_s"] / b["latency_p90_s"] for b, a in zip(base, arm, strict=True)]}
 
 
 def aligned(rows: Sequence[Any]) -> dict[str, Any]:
@@ -192,21 +170,16 @@ def prechecked(share: Any) -> dict[str, Any]:
             "calls": share.calls, "refused": dict(share.refused), "messages": dict(share.messages)}
 
 
-def figures(result: Mapping[str, Any]) -> dict[str, float]:
-    """The three figures a run is tracked by."""
-    return {"recording_throughput_ratio": result["cost"]["throughput_ratio"],
-            "aligned_launches_ratio": result["aligned"]["ratio"],
-            "prechecked_calls_ratio": result["prechecked"]["ratio"]}
-
-
-def chosen(text: str, count: int) -> list[int]:
-    """The block indices ``text`` names (``all``, or ``I,J,...``) among ``count``; ValueError for one out of range."""
-    if text == "all":
-        return list(range(count))
-    picked = [int(x) for x in text.split(",")]
-    if bad := [i for i in picked if not 0 <= i < count]:
-        raise ValueError(f"--blocks {bad}: the epoch has {count} blocks")
-    return picked
+def guard(closed: str | None, replay: Mapping[str, Any] | None) -> Guard:
+    """Held where the recorded epoch closed (``closed`` None, else why not) and its replay figure was produced over
+    at least one planned launch."""
+    if closed is not None:
+        return Guard(False, f"the recorded epoch did not close: {closed}")
+    if replay is None or not replay["planned"]:
+        return Guard(False, "the recorded epoch closed, but its replay planned no launch")
+    return Guard(True, f"the recorded epoch closed and its replay aligned {replay['aligned']} of {replay['planned']} "
+                       f"planned launches; {replay['steps_tokens_equal']} of {replay['steps']} steps replayed the "
+                       "served tokens")
 
 
 def vocab(checkpoint: Path) -> int:
@@ -270,13 +243,13 @@ UNSTATED = ("wiring-inexpressible", "prefix-unattributed", "circuit-malformed")
 def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> str | None:
     """End the epoch: serving closes it at its next step, so one request is sent each time it is still open. The
     refusal of its circuit, None where it is stated; a refusal of the wiring leaves the plans measurable."""
-    from verity_vllm.errors import Refused
+    from verity_vllm.errors import Refused as AdapterRefused
 
     for _ in range(tries):
         try:
             end_epoch()
             return None
-        except Refused as e:
+        except AdapterRefused as e:
             if e.reason in UNSTATED:
                 return str(e)
             if e.reason != "epoch-open":
@@ -285,65 +258,99 @@ def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int 
     raise RuntimeError(f"serving did not close the epoch in {tries} steps")
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    a = parse(sys.argv[1:] if argv is None else argv)
+def binaries(selectors: str) -> dict[str, str]:
+    """The GPU binaries the served engines load: the installed vLLM's shared objects and the selectors' build."""
+    spec = importlib.util.find_spec("vllm")
+    roots = [Path(spec.origin).parent] if spec and spec.origin else []
+    return digests(f for root in [*roots, *([Path(selectors)] if selectors else [])] for f in root.rglob("*.so"))
+
+
+PARAMETERS: dict[str, Parameter] = {
+    "arm": "recording", "checkpoint": "", "selectors": "", "requests": 64, "concurrency": 16, "prompt_tokens": 512,
+    "output_tokens": 128, "seed": 0, "passes": 3, "every_steps": 256, "advice_bits": 1 << 32, "port": 8000,
+    "startup_s": 3600.0}
+
+
+def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
+    """Each arm's server launched once and driven ``passes`` times with the same requests; the arm's parts (each pass,
+    the replay's rows, the precheck) in ``out``/parts.json and the servers' logs beside it."""
+    if p["arm"] not in ARMS:
+        raise Refused(f"--arm {p['arm']}: one of {', '.join(ARMS)}")
+    if p["arm"] not in DRIVEN:
+        raise Refused(f"--arm {p['arm']}: its driver does not exist yet; serving measures {', '.join(DRIVEN)}")
+    if not p["checkpoint"]:
+        raise Refused("--checkpoint: the configuration's checkpoint directory")
+    if bad := [k for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "passes", "every_steps",
+                           "advice_bits") if int(p[k]) < 1]:
+        raise Refused(f"{', '.join('--' + k.replace('_', '-') for k in bad)}: a positive integer")
     import verity_vllm
     from verity_vllm import Adapter
     from verity_vllm import adapter as A
     from verity_vllm.configuration import Mode, load
+    from verity_vllm.errors import Refused as AdapterRefused
     from verity_vllm.extensions import DEFAULT
     from verity_vllm.pins import PINS
-    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, VARIABLES
+    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, SELECTORS, VARIABLES
     from verity_vllm.recorder.plugin import ENV
     from verity_vllm.replay.engine import Engine, arguments
 
-    a.out.mkdir(parents=True, exist_ok=True)
-    site = str(plugin_site(a.out / "site", Path(verity_vllm.__file__).resolve().parents[1] / "pyproject.toml"))
-    unset(os.environ, {*VARIABLES, *(k for p in PINS for k, _ in p.environment), BATCH_INVARIANT, ENV, REPLAY})
-    configuration = load(a.configuration)
-    served = serving(arguments(configuration, DEFAULT.serving(configuration.build.vllm).api, a.checkpoint),
-                     configuration.capture_sizes)
-    invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
-    requests = bodies(served["model"], a.requests, a.prompt_tokens, a.output_tokens, vocab(a.checkpoint), a.seed)
-    store = a.out / "store"
-    adapter = Adapter(configuration, store, a.checkpoint, Engine, a.advice_bits,
-                      DEFAULT)
-    epoch = adapter.begin_epoch()
-    result: dict[str, Any] = {"configuration": configuration.name, "workload": {
-        k: getattr(a, k) for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "seed")}}
-    refused: str | None = "the epoch was not ended"
-    for arm in ARMS:
-        record = None if arm == "plain" else recording(configuration.name, store, a.every_steps)
-        env = environment(os.environ, configuration.environment, invariant, ENV, record, site)
-        server = launch(stock(served) if arm == "plain" else served, env, a.port, a.out / f"{arm}.log", a.startup_s)
+    checkpoint, port = Path(str(p["checkpoint"])), int(p["port"])
+    site = str(plugin_site(out / "site", Path(verity_vllm.__file__).resolve().parents[1] / "pyproject.toml"))
+    unset(os.environ, {*VARIABLES, *(k for pin in PINS for k, _ in pin.environment), BATCH_INVARIANT, ENV, REPLAY})
+    if p["selectors"]:
+        os.environ[SELECTORS] = str(p["selectors"])
+    c = load(configuration)
+    served = serving(arguments(c, DEFAULT.serving(c.build.vllm).api, checkpoint), c.capture_sizes)
+    invariant = (BATCH_INVARIANT, "1" if c.mode is Mode.BATCH_INVARIANT else "0")
+    requests = bodies(served["model"], int(p["requests"]), int(p["prompt_tokens"]), int(p["output_tokens"]),
+                      vocab(checkpoint), int(p["seed"]))
+    store = out / "store"
+    epoch = Adapter(c, store, checkpoint, Engine, int(p["advice_bits"]), DEFAULT).begin_epoch()
+    parts: dict[str, Any] = {}
+    closed: str | None = "the epoch was not ended"
+    refused: str | None = None
+    for arm in ("stock", p["arm"]):
+        record = None if arm == "stock" else recording(c.name, store, int(p["every_steps"]))
+        env = environment(os.environ, c.environment, invariant, ENV, record, site)
+        server = launch(stock(served) if arm == "stock" else served, env, port, out / f"{arm}.log", float(p["startup_s"]))
         try:
-            result[arm] = drive(a.port, requests, a.concurrency)
+            parts[arm] = [drive(port, requests, int(p["concurrency"])) for _ in range(int(p["passes"]))]
             if arm == "recording":
-                recorded(epoch.layout.advice, a.out / f"{arm}.log")
+                recorded(epoch.layout.advice, out / f"{arm}.log")
                 start = time.monotonic()
-                refused = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
-                result["end_epoch_s"] = time.monotonic() - start
+                try:
+                    refused = close(epoch.end_epoch, lambda: post(port, {**requests[0], "max_tokens": 1}))
+                    closed = None
+                except (AdapterRefused, RuntimeError) as e:
+                    closed = str(e)
+                parts["end_epoch_s"] = time.monotonic() - start
         finally:
             stop(server)
-    result["cost"] = cost(result["plain"], result["recording"])
-    sys.path.insert(0, site)        # the second engine's processes, this one among them, load the plugin as they start
-    os.environ["PYTHONPATH"] = on_path(os.environ, site)
-    os.environ[REPLAY] = replaying(configuration.name)
-    result["aligned"] = aligned(A.aligned(epoch))
-    result["prechecked"] = prechecked(A.prechecked(epoch))
-    result["circuit_refused"] = refused
-    if refused is None:
-        blocks = epoch.blocks
-        picked = [blocks[i] for i in chosen(a.blocks, len(blocks))]
-        start = time.monotonic()
-        epoch.materialize_io(picked)
-        result["materialize"] = {"blocks": len(blocks), "materialized": len(picked), "seconds": time.monotonic() - start}
-        epoch.release_values()
-    result["figures"] = figures(result)
-    (a.out / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
-    print(json.dumps(result["figures"], sort_keys=True))
-    return 0
+    replay = None
+    if closed is None:
+        sys.path.insert(0, site)        # the second engine's processes, this one among them, load the plugin as they start
+        os.environ["PYTHONPATH"] = on_path(os.environ, site)
+        os.environ[REPLAY] = replaying(c.name)
+        try:
+            replay = parts["aligned"] = aligned(A.aligned(epoch))
+        except AdapterRefused as e:
+            closed = f"its replay was refused: {e}"
+        parts["prechecked"] = prechecked(A.prechecked(epoch))
+        parts["circuit_refused"] = refused
+        if refused is None:
+            epoch.release_values()
+    (out / "parts.json").write_text(json.dumps(parts, indent=1, sort_keys=True) + "\n")
+    return Measured(samples(parts["stock"], parts[p["arm"]]), guard(closed, replay),
+                    binaries(str(p["selectors"])))
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+BENCHMARK = Benchmark(
+    question="What does an arm of Verity cost vLLM's serving of a supported configuration?",
+    numbers=(Number("throughput_ratio", "output tokens a second, the arm's over stock's", "higher"),
+             Number("latency_p90_ratio", "a request's 90th-percentile latency, the arm's over stock's", "lower")),
+    baseline="stock vLLM at the configuration's pinned build: the model's own engine arguments and vLLM's defaults "
+             "for the rest, none of the adapter's environment, pins or plugin; the same requests and seed",
+    guard="the recorded epoch closes and its replay figure is produced over at least one planned launch",
+    parameters=PARAMETERS,
+    measure=measure,
+)

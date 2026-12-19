@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
+from verity_config.settings import SHARED
+
 HERE = Path(__file__).resolve().parent
 Parameter = int | float | str
 
@@ -223,7 +225,7 @@ def main(argv: Sequence[str] | None = None, benchmarks: Callable[[], Mapping[str
         return 2
     b = found[name]
     a = parser(name, b).parse_args(args[1:])
-    out = a.out or (Path(os.environ["RESEARCH_RUN_DIR"]) / "out" if os.environ.get("RESEARCH_RUN_DIR")
+    out = a.out or (Path(SHARED.RESEARCH_RUN_DIR) / "out" if SHARED.RESEARCH_RUN_DIR
                     else Path(tempfile.mkdtemp(prefix=f"verity-bench-{name}-")))
     try:
         r = run(name, b, a.configuration, {k: getattr(a, k) for k in b.parameters}, out)
@@ -234,5 +236,5 @@ def main(argv: Sequence[str] | None = None, benchmarks: Callable[[], Mapping[str
     return 0 if r.guard.held else 1
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+if __name__ == "__main__":  # the benchmarks import this module by its name, so run that one, not __main__
+    sys.exit(importlib.import_module(__spec__.name).main())

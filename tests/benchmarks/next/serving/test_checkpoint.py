@@ -23,8 +23,8 @@ from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import describe
 from verity_vllm.replay.engine import Engine
 
-ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("recording_overhead_checkpoint", ROOT / "benchmarks/recording_overhead/checkpoint.py")
+ROOT = Path(__file__).resolve().parents[4]
+spec = importlib.util.spec_from_file_location("serving_checkpoint", ROOT / "benchmarks/next/serving/checkpoint.py")
 K = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(K)
 

@@ -1,5 +1,5 @@
-"""session.sh's Python: the checkpoint's staging or generation, the selector build's digest, run.py with its stages marked, and
-the summary of every step from the step rows and the marks."""
+"""session.sh's Python: the checkpoint's staging or generation, the selector build's digest, the benchmark with its stages
+marked, and the summary of every step from the step rows and the marks."""
 
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = next(p for p in HERE.parents if (p / "AGENTS.md").is_file())
 SHELL = ("cpu_suite", "build_selectors", "selector_ties", "stage_checkpoint")
-RUN = ("adapter", "serve", "close_epoch", "replay_figure", "precheck_figure")
+RUN = ("adapter", "serve", "close_epoch", "replay_figure", "precheck_figure", "guard")
 STEPS = SHELL + RUN
-# the functions each of run.py's stages is timed by: (module, attribute, stage)
-TIMED = (("run", "launch", "serve"), ("run", "drive", "serve"), ("run", "recorded", "serve"),
-         ("run", "close", "close_epoch"), ("verity_vllm", "Adapter", "adapter"),
+# the functions each of the benchmark's stages is timed by: (module, attribute, stage)
+TIMED = (("benchmark", "launch", "serve"), ("benchmark", "drive", "serve"), ("benchmark", "recorded", "serve"),
+         ("benchmark", "close", "close_epoch"), ("verity_vllm", "Adapter", "adapter"),
          ("verity_vllm.adapter", "aligned", "replay_figure"), ("verity_vllm.adapter", "prechecked", "precheck_figure"))
 
 
@@ -61,22 +61,22 @@ def row(step: str, passed: bool | None, reason: str | None = None, detail: str |
 
 
 def run_rows(marks: Sequence[dict[str, Any]], rc: int | None, out: Path) -> list[dict[str, Any]]:
-    """run.py's stages as steps, from its marks and its exit ``rc`` (None while it runs or where the job ended inside
-    it), up to the first that did not pass. A stage's failure is its refusal: for ``serve`` the one a server's log
-    names, else the one it raised, else run.log's."""
+    """The benchmark's stages as steps, from its marks and its exit ``rc`` (None while it runs or where the job ended inside
+    it), up to the first that did not pass, then the guard as the record in ``out`` states it. A stage's failure is its
+    refusal: for ``serve`` the one a server's log names, else the one it raised, else run.log's."""
     rows = []
-    for stage in RUN:
+    for stage in RUN[:-1]:
         ms = [m for m in marks if m["stage"] == stage]
         if not ms:
             if rc is None:
                 rows.append(row(stage, False, "killed", "the job ended inside it"))
             elif rc:
                 rows.append(row(stage, False, *refusal(out / "run.log", rc)))
-            break
+            return rows
         failed = next((m for m in ms if m["event"] == "failed"), None)
         seconds = ms[-1]["t"] - ms[0]["t"]
         if failed is not None:
-            told = [refusal(out / log, rc) for log in ("recording.log", "plain.log")] if stage == "serve" else []
+            told = [refusal(out / log, rc) for log in ("recording.log", "stock.log")] if stage == "serve" else []
             reason, detail = next((t for t in told if not t[0].startswith("exit ")), (failed["reason"], failed["detail"]))
             rows.append(row(stage, False, reason, detail, seconds))
         elif ms[-1]["event"] == "start":
@@ -87,12 +87,15 @@ def run_rows(marks: Sequence[dict[str, Any]], rc: int | None, out: Path) -> list
             rows.append(row(stage, True, None, unstated and f"the circuit is refused ({unstated}); the plans are measured",
                             seconds))
         if not rows[-1]["pass"]:
-            break
+            return rows
+    if rc is not None and (out / "result.json").is_file():
+        guard = json.loads((out / "result.json").read_text())["guard"]
+        rows.append(row("guard", guard["held"], None if guard["held"] else "guard-failed", guard["checked"]))
     return rows
 
 
 def summary(steps: Path, out: Path, configuration: str, current: str, rc: int | None) -> dict[str, Any]:
-    """Every step: the shell's rows in ``steps``, run.py's from ``out``'s marks once it ran (``current`` ``run`` while
+    """Every step: the shell's rows in ``steps``, the benchmark's from ``out``'s marks once it ran (``current`` ``run`` while
     it runs, else its exit ``rc``), ``current`` killed where the job ended inside it, the rest not reached."""
     got = {r["step"]: r for r in map(json.loads, steps.read_text().splitlines())} if steps.exists() else {}
     marks = out / "stages.jsonl"
@@ -108,7 +111,7 @@ def summary(steps: Path, out: Path, configuration: str, current: str, rc: int | 
 @functools.cache
 def generator() -> Any:
     """checkpoint.py, which writes a generated checkpoint."""
-    spec = importlib.util.spec_from_file_location("recording_overhead_checkpoint", HERE / "checkpoint.py")
+    spec = importlib.util.spec_from_file_location("serving_checkpoint", HERE / "checkpoint.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -215,18 +218,18 @@ def timed(marks: Path, stage: str, fn: Callable[..., Any]) -> Callable[..., Any]
 
 
 def serve(marks: Path, argv: Sequence[str]) -> int:
-    """run.py's main on ``argv``, each stage of `TIMED` marked in ``marks``."""
+    """`verity bench` of this benchmark on ``argv``, each stage of `TIMED` marked in ``marks``."""
     import verity_vllm
     import verity_vllm.adapter
 
-    spec = importlib.util.spec_from_file_location("recording_overhead_run", HERE / "run.py")
-    assert spec is not None and spec.loader is not None
-    run = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(run)
-    modules = {"run": run, "verity_vllm": verity_vllm, "verity_vllm.adapter": verity_vllm.adapter}
+    sys.path.insert(0, str(ROOT))
+    package = ".".join(HERE.relative_to(ROOT).parts)
+    bench = importlib.import_module(f"{package.rsplit('.', 1)[0]}.bench")
+    modules = {"benchmark": importlib.import_module(f"{package}.benchmark"), "verity_vllm": verity_vllm,
+               "verity_vllm.adapter": verity_vllm.adapter}
     for module, name, stage in TIMED:
         setattr(modules[module], name, timed(marks, stage, getattr(modules[module], name)))
-    return run.main(list(argv))
+    return bench.main([HERE.name, *argv])
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -243,7 +246,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("out", type=Path)
     s.add_argument("configuration")
     s.add_argument("--current", default="")
-    s.add_argument("--rc", type=int, default=None, help="run.py's exit, once it has exited")
+    s.add_argument("--rc", type=int, default=None, help="the benchmark's exit, once it has exited")
     s.add_argument("--report", action="store_true", help="print the first step that failed, or that all passed")
     s = sub.add_parser("configuration", help="print the configuration the run serves")
     s.add_argument("name", nargs="?", default="")
@@ -254,7 +257,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s = sub.add_parser("selectors")
     s.add_argument("manifest", type=Path)
     s.add_argument("configuration")
-    s = sub.add_parser("serve", help="run.py's arguments follow --")
+    s = sub.add_parser("serve", help="the benchmark's arguments follow --")
     s.add_argument("marks", type=Path)
     s.add_argument("run", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
