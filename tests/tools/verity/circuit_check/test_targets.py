@@ -180,6 +180,16 @@ def test_a_path_no_binding_file_binds_a_vocabulary_on_leaves_the_call_families_r
     assert "words" not in TG._SHORT
 
 
+def test_the_library_binds_the_served_definitions_so_a_library_target_needs_no_adapter(monkeypatch):
+    """The circuit library's package sidecar binds every Definition a served Program calls: without it, whether a library
+    target is a Call is refused wherever no adapter's sidecar is on the path."""
+    monkeypatch.setattr(TG, "_SHORT", {})
+    monkeypatch.setattr(TG, "_BOUND", {})
+    words = TG.word_call_families()
+    assert TG._BOUND["vocabularies"] == ["op_circuits.circuit-check#_vocabulary_roots"]
+    assert {"SiluMul_v2", "Gemm_v2", "AllReduce_v2", "AllReduce2_v1", "SparseMlaE4m3Trtllm_v1", "Accept_v1"} <= words
+
+
 def test_a_root_function_with_its_bindings_beside_it_is_made_from_them_and_names_each_that_does_not_bind(monkeypatch):
     made = object()
     _binding_files(monkeypatch, syn={"_pair_roots": lambda: pytest.fail("made from `_pair_bindings`"),

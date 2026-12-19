@@ -56,6 +56,24 @@ def test_every_call_binds_its_definition_at_its_ports() -> None:
         assert set(call.inputs) == {name for name, _ in specialized.signature()[0]}, specialized.id
 
 
+def test_every_called_definition_is_one_the_circuit_library_binds_as_served() -> None:
+    """circuit-check holds the families a served Program calls to the partition's size class, and learns them from the
+    library's package sidecar (`_vocabulary_bindings`): a kernel calling a Definition it doesn't name would go unheld."""
+    import importlib.util
+
+    import op_circuits
+
+    spec = importlib.util.spec_from_file_location("op_circuits_circuit_check",
+                                                  Path(op_circuits.__file__).with_name("__init__.circuit-check.py"))
+    assert spec is not None and spec.loader is not None
+    sidecar = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sidecar)
+    served = {fn.base_id for _label, fn in sidecar._vocabulary_bindings() if not isinstance(fn, str)}
+    one, _ = plan(world=1, layers=4)
+    calls = CALLS + [call for planned in one.launches[0] for call in planned.launch.calls]
+    assert {call.definition.id for call in calls} - served == set()
+
+
 def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> None:
     """The Definitions and statics equal what the old compiler planned for this step but for the later draft passes,
     which this plan launches at two rows (no capture sizes), so their router takes the dot-product tier, and whose
