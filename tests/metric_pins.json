@@ -68,8 +68,6 @@
  "proofs/proof-throughput-blocks-per-second": {"version": 1, "unit": "proof blocks a second"},
  "proofs/step-roots-seconds": {"version": 1, "unit": "s"},
  "proofs/verifier-seconds-served-description": {"version": 1, "unit": "s"},
- "soundness/remote-spot-crypto-error-log2": {"version": 1, "unit": "log\u2082 of error"},
- "soundness/remote-spot-crypto-error-share-log2": {"version": 1, "unit": "log\u2082 of error a machine-window"},
  "top/lead-asks-open-over-30-min": {"version": 1, "unit": "asks"},
  "top/lead-response-p90-minutes": {"version": 1, "unit": "minutes"},
  "training/inference-only-slowdown": {"version": 1, "unit": "times"},

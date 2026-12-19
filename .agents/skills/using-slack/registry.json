@@ -974,7 +974,7 @@
       "owns": [
         "verity/protocols/onsite/verifier/lean/",
         "verity/protocols/remote/verifier/lean/",
-        "benchmarks/remote_error/",
+        "tools/verity/figures/spot.py",
         "security/Definitions/Claims.lean",
         "security/Definitions/Claims/",
         "security/Definitions/WeightSecurity.lean",

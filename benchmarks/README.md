@@ -31,7 +31,6 @@
 | `exfiltration/` | benchmarks | GLM-5.3's exfiltration capacity in GB over a monitoring period | `verity bench exfiltration` |
 | `verifier_cost/` | proofs | a verifier's time against the size of the circuit it reads | `verity bench verifier_cost` |
 | `recursion_e2e/` | benchmarks | refuses by name: the old recursion's benchmark is gone; its metrics keep their readings | `verity bench recursion_e2e` |
-| `remote_error/` | soundness | SPOT's cryptographic error in remote, at its configuration's parameters | `verity bench remote_error` |
 | `compile_cost/` | circuits | what compiling a class-G window's Programs costs, by phase | `verity bench compile_cost` |
 | `../calibration/circuit_properties/` | training | structural properties of a Boolean circuit's counted operations | `verity calibrate circuit_properties` |
 | `route_capture/` | — | what a served model executes: launch-shape classes and uncovered (route, statics) pairs | `verity bench route_capture` |
