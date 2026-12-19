@@ -1,0 +1,35 @@
+Traceback (most recent call last):
+  File "/tmp/verity-MrwhCE/tree/benchmarks/recording_overhead/session.py", line 290, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/tmp/verity-MrwhCE/tree/benchmarks/recording_overhead/session.py", line 285, in main
+    return serve(a.marks, a.run[1:] if a.run[:1] == ["--"] else a.run)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-MrwhCE/tree/benchmarks/recording_overhead/session.py", line 229, in serve
+    return run.main(list(argv))
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-MrwhCE/tree/benchmarks/recording_overhead/run.py", line 384, in main
+    refused = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-MrwhCE/tree/benchmarks/recording_overhead/session.py", line 208, in wrapped
+    out = fn(*a, **kw)
+          ^^^^^^^^^^^^
+  File "/tmp/verity-MrwhCE/tree/benchmarks/recording_overhead/run.py", line 334, in close
+    end_epoch()
+  File "/tmp/verity-MrwhCE/tree/adapters/vllm/verity_vllm/adapter.py", line 163, in end_epoch
+    self._compiler.feed(record)
+  File "/tmp/verity-MrwhCE/tree/adapters/vllm/verity_vllm/compiler/epoch.py", line 118, in feed
+    plan, self._carry = plan_step(self._dispatch, self._open, record, len(self._boundaries) - 1, self._carry)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-MrwhCE/tree/adapters/vllm/verity_vllm/compiler/plan.py", line 378, in plan_step
+    p.run(at.program("target")(model, at), env, rows, step.spans)
+  File "/tmp/verity-MrwhCE/tree/adapters/vllm/verity_vllm/compiler/plan.py", line 502, in run
+    sources.append(MappingProxyType({port: self.source(run, call, arg, env, rows, base)
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-MrwhCE/tree/adapters/vllm/verity_vllm/compiler/plan.py", line 541, in source
+    own = self.value(op, read.key, _within(None if isinstance(read, Gathered) else read.columns, arg.holds.columns,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-MrwhCE/tree/adapters/vllm/verity_vllm/compiler/plan.py", line 557, in value
+    pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
+                                 ~^^^
+IndexError: list index out of range

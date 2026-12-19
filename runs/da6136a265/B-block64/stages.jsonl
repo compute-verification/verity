@@ -1,0 +1,14 @@
+{"stage": "adapter", "event": "start", "t": 1797660216.31065}
+{"stage": "adapter", "event": "end", "t": 1797660216.3136585, "value": null}
+{"stage": "serve", "event": "start", "t": 1797660216.314005}
+{"stage": "serve", "event": "end", "t": 1797660685.909177, "value": null}
+{"stage": "serve", "event": "start", "t": 1797660685.914146}
+{"stage": "serve", "event": "end", "t": 1797660686.029312, "value": null}
+{"stage": "serve", "event": "start", "t": 1797660693.0273209}
+{"stage": "serve", "event": "end", "t": 1797660850.2272213, "value": null}
+{"stage": "serve", "event": "start", "t": 1797660850.2323503}
+{"stage": "serve", "event": "end", "t": 1797660850.5516093, "value": null}
+{"stage": "serve", "event": "start", "t": 1797660850.5520191}
+{"stage": "serve", "event": "end", "t": 1797660850.5522838, "value": null}
+{"stage": "close_epoch", "event": "start", "t": 1797660850.5523734}
+{"stage": "close_epoch", "event": "failed", "t": 1797660850.7919617, "reason": "IndexError", "detail": "list index out of range"}

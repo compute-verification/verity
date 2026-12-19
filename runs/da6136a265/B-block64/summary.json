@@ -1,0 +1,78 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "steps": [
+  {
+   "step": "cpu_suite",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 248.0
+  },
+  {
+   "step": "build_selectors",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 72.0
+  },
+  {
+   "step": "selector_ties",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 37.0
+  },
+  {
+   "step": "stage_checkpoint",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 50.8
+  },
+  {
+   "step": "adapter",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 0.0
+  },
+  {
+   "step": "serve",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 634.2
+  },
+  {
+   "step": "close_epoch",
+   "ran": true,
+   "pass": false,
+   "reason": "IndexError",
+   "detail": "list index out of range",
+   "seconds": 0.2
+  },
+  {
+   "step": "replay_figure",
+   "ran": false,
+   "pass": null,
+   "reason": null,
+   "detail": null,
+   "seconds": null
+  },
+  {
+   "step": "precheck_figure",
+   "ran": false,
+   "pass": null,
+   "reason": null,
+   "detail": null,
+   "seconds": null
+  }
+ ],
+ "ok": false
+}
