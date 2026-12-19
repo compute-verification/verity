@@ -1,0 +1,332 @@
+"""A token drawn from a row of logits by its noise: the first maximum of the noisy row.
+
+    Sample_v1{width, noise}
+        noise "gumbel":       (logits: width f32, seed: u64, position: u64, temperature: f32) -> i32
+        noise "exponential":  (logits: width f32, noise: width f32) -> i32
+
+``gumbel`` is Triton's Gumbel kernel over already processed f32 logits: the first index of the maximum of ``logits[v] +
+g[v]`` (``add.ftz``), g the stream ``tl.randint(seed, position)``'s `random.PhiloxLane_v1` noise, or of the logits where the
+temperature is zero (only ``temperature != 0`` is read: +0 and -0 are zero, a NaN is not); a NaN never wins and lane 0 a NaN
+gives index 0. ``exponential`` is torch's: ``softmax(logits).div_(noise).argmax()``, ``noise`` the row's
+``exponential_()`` values (`random.Philox_v1`), `Softmax_v1` then the argmax operation's ``F32DivArgmax``.
+
+The Gumbel select is a chain of Calls a partition cuts at any width: `PhiloxStreamKey_v1`, `SampleSetup_v1{offsets}` (every
+value its lanes share), `SampleNoise_v1{width}` (lanes in groups of 64, `SampleGroup_v1{lanes}`, each lane one `SampleLane_v1`
+of three pieces) and the argmax operation's f32 stages. Lane ``v = lo + 64 hi`` reads its index only through round 0's ``v *
+ROUND_A``, added up from constants: ``lo * ROUND_A``, which the groups share, and ``hi * ROUND_A``, which a group's lanes share;
+round 2's counter word 2 has six low bits that read only the key and ``lo``, so their part of its product is the setup's.
+
+    Softmax_v1{width}  (logits: width f32) -> width f32
+
+is torch's ``softmax(x, -1, dtype=float32)`` by ``cunn_SoftMaxForward<4>`` (width at least 12,256, a multiple of 4): each of
+1024 threads folds ``fmaxf`` from -FLT_MAX over its 4-vectors t, t + 1024, ... then its tail elements (`SoftmaxLane_v1{vectors,
+tail, fold}`, a scan of `SoftmaxStep_v1{fold}`), each warp's tree and the 32 warps' (``WarpReduceMax``), then likewise the sum
+of ``expf(x - max)``, then ``expf(x - max) / sum`` an element (`SoftmaxElement_v1`). `stochastic_reference` is the function."""
+from __future__ import annotations
+
+from verity.circuits import boolean as BL
+from verity.circuits.boolean.forms import NOT, ZERO, add, or_reduce
+from verity.circuits.boolean.trace import part
+from verity.circuits.defs import CompositeDefinition, bind
+from verity.circuits.ops.boolean.scalar import select
+from verity.circuits.ops.boolean.softmax import f32_add_ftz
+from verity.circuits.refs import Coll, Explicit, concat, strided_view
+from verity.circuits.silicon import fp
+from verity.circuits.types import Array, Tuple
+
+from operations.sample import random as P
+from operations.sample.random_reference import KEY_A, KEY_B, ROUND_A, ROUND_B
+
+__all__ = ["NOISES", "Sample", "SampleGroup", "SampleLane", "SampleLaneHead", "SampleLaneRounds", "SampleLaneTail", "SampleNoise",
+           "SampleSetup", "Softmax", "SoftmaxElement", "SoftmaxLane", "SoftmaxStep", "launch"]
+
+BIT = BL.BIT
+U32 = F32 = I32 = Array(32, BIT)
+U64 = Array(64, BIT)
+NOISES = ("gumbel", "exponential")
+#: a group's lanes, 2^GROUP_BITS: the argmax tree's group
+GROUP_BITS = 6
+GROUP = 1 << GROUP_BITS
+#: the rounds whose low key word a lane reads: round 0's is the key, read only through round 1's product, and round 8's
+#: reaches only its word 0, which round 9's word 0 does not read
+LANE_ROUNDS = (1, 2, 3, 4, 5, 6, 7, 9)
+KS = Array(len(LANE_ROUNDS), U32)
+KA = Array(2, U32)
+C4, C3, K2, K5 = Array(4, U32), Array(3, U32), Array(2, U32), Array(5, U32)
+LOW_BITS, HIGH_BITS = 32 + GROUP_BITS, 64 - GROUP_BITS
+LA, HA = Array(LOW_BITS, BIT), Array(HIGH_BITS, BIT)
+#: round 2's product of a lane's six low counter bits
+LB = Array(GROUP_BITS + 32, BIT)
+Z32 = [ZERO] * 32
+
+
+def _c(value: int, width: int = 32):
+    return P._c(value, width)
+
+
+# --- the Gumbel select's lanes -------------------------------------------------------------------------------------------------
+
+def lane_keys(C, key):
+    """The round keys ``key + r KEY_A`` (r in `LANE_ROUNDS`) and ``key * ROUND_A``, round 1's product."""
+    return [add(C, key, _c(r * KEY_A), width=32) for r in LANE_ROUNDS], P._times(C, key, ROUND_A)
+
+
+def round2_lows(C, ka, n: int):
+    """For each offset lo < n, round 2's counter word 2's six low bits (``ka_hi ^ lo ROUND_A ^ KEY_B``) times ROUND_B."""
+    out = []
+    for lo in range(n):
+        c = (lo * ROUND_A) ^ KEY_B
+        out.append(P._times(C, [NOT(ka[32 + i]) if c >> i & 1 else ka[32 + i] for i in range(GROUP_BITS)], ROUND_B))
+    return out
+
+
+def lane_rounds(C, c, k0s, first: int, va=None, ka=None, lb=None):
+    """Rounds ``first``.. of a lane's Philox (counter (v, 0, 0, 0), key (key, 0)), round r's key (k0s[r - first], r KEY_B):
+    round 0's product is ``va``, round 1's ``ka`` and round 2's ``lb + 2^6 (c2[6:] ROUND_B)``."""
+    for i, k0 in enumerate(k0s):
+        r = first + i
+        pb = add(C, list(lb), [ZERO] * GROUP_BITS + P._times(C, c[2][GROUP_BITS:], ROUND_B), width=64) if r == 2 else None
+        c = P.philox_round(C, c, k0, _c(r * KEY_B), pa=va if r == 0 else ka if r == 1 else None, pb=pb)
+    return c
+
+
+def _setup(C, S, key, temperature):
+    ks, ka = lane_keys(C, key)
+    return ks + [ka[:32], ka[32:], [or_reduce(C, temperature[:31])]] + round2_lows(C, ka, S.offsets)
+
+
+def _setup_signature(S):
+    if not 1 <= S.offsets <= GROUP:
+        raise ValueError(f"SampleSetup: a group has 1..{GROUP} offsets, not {S.offsets}")
+    return (("key", U32), ("temperature", F32)), Tuple(KS, KA, BIT, Array(S.offsets, LB))
+
+
+def _lane_head(C, S, hi_a, lo_a, lb, k1, k2, ka_lo, ka_hi):
+    # round 0's low key word, the key, reaches only round 1's product ka, so zeros stand in for it
+    va = add(C, list(lo_a) + [ZERO] * (64 - LOW_BITS), [ZERO] * GROUP_BITS + list(hi_a), width=64)
+    return lane_rounds(C, [Z32] * 4, [Z32, k1, k2], 0, va=va, ka=ka_lo + ka_hi, lb=lb)
+
+
+def _lane_rounds(C, S, c0, c1, c2, c3, *k):
+    # word 1 reaches only round 8's word 0, which round 9's word 0 does not read
+    c = lane_rounds(C, [c0, c1, c2, c3], k, 3)
+    return [c[0], c[2], c[3]]
+
+
+def _lane_tail(C, S, c0, c2, c3, k9, x, noisy):
+    g = P.gumbel(C, P.tl_rand(C, lane_rounds(C, [c0, Z32, c2, c3], [Z32, k9], 8)[0]))
+    return select(C, noisy[0], f32_add_ftz(C, x, g), x)
+
+
+SampleSetup = part("SampleSetup", ("offsets",), _setup_signature, _setup,
+                   "The values a row's lanes share: the stream key's round keys a lane reads, its round-1 product, "
+                   "temperature != 0, and round 2's low products for the first ``offsets`` offsets in a group.")
+SampleLaneHead = part("SampleLaneHead", (), lambda S: ((("hi_a", HA), ("lo_a", LA), ("lb", LB), ("k", K2), ("ka", KA)), C4),
+                      _lane_head,
+                      "Rounds 0-2 of a lane's Philox (counter (lo + 64 hi, 0, 0, 0), key (key, 0)): the counter.")
+SampleLaneRounds = part("SampleLaneRounds", (), lambda S: ((("counter", C4), ("k", K5)), C3), _lane_rounds,
+                        "Rounds 3-7 of a lane's Philox, round r's key (k[r - 3], r KEY_B): counter words 0, 2 and 3.")
+SampleLaneTail = part("SampleLaneTail", (), lambda S: ((("counter", C3), ("k", U32), ("x", F32), ("noisy", BIT)), F32), _lane_tail,
+                      "Rounds 8-9 from round 8's counter words 0, 2, 3 and round 9's low key word, tl.rand and the Gumbel "
+                      "noise g, then x + g (add.ftz) when noisy, else x.")
+LANE_PORTS = (("x", F32), ("hi_a", HA), ("lo_a", LA), ("lb", LB), ("ks", KS), ("ka", KA), ("noisy", BIT))
+
+
+def _lane(B, S, x, hi_a, lo_a, lb, ks, ka, noisy):
+    c = B.call(SampleLaneRounds, B.call(SampleLaneHead, hi_a, lo_a, lb, ks[0:2], ka), ks[2:7])
+    return B.call(SampleLaneTail, c, ks[7], x, noisy)
+
+
+SampleLane = CompositeDefinition("SampleLane", 1, (), lambda S: (LANE_PORTS, F32), _lane, conformance="exact-model-tested",
+                                 doc="One noisy lane: x + g[lo + 64 hi] (add.ftz) when noisy, else x; rounds 0-2, 3-7 and 8-9 "
+                                     "with the noise one Call each.")
+
+
+def _group_signature(S):
+    if not 1 <= S.lanes <= GROUP:
+        raise ValueError(f"SampleGroup: a group has 1..{GROUP} lanes, not {S.lanes}")
+    return ((("x", Array(S.lanes, F32)), ("hi_a", HA), ("lo_a", Array(S.lanes, LA)), ("lb", Array(S.lanes, LB)), ("ks", KS),
+             ("ka", KA), ("noisy", BIT)), Array(S.lanes, F32))
+
+
+SampleGroup = CompositeDefinition(
+    "SampleGroup", 1, ("lanes",), _group_signature,
+    lambda B, S, *a: B.batch(SampleLane, *a, axes=(0, None, 0, 0, None, None, None)), conformance="exact-model-tested",
+    doc="A group's noisy lanes, its number's product hi_a shared, one SampleLane_v1 Call each.")
+
+
+def _noise_signature(S):
+    if S.width < 1:
+        raise ValueError(f"SampleNoise: a row has width >= 1, not {S.width}")
+    return ((("x", Array(S.width, F32)), ("hi_a", Array(-(-S.width // GROUP), HA)), ("lo_a", Array(GROUP, LA)),
+             ("lb", Array(min(S.width, GROUP), LB)), ("ks", KS), ("ka", KA), ("noisy", BIT)), Array(S.width, F32))
+
+
+def _noise(B, S, x, hi_a, lo_a, lb, ks, ka, noisy):
+    full, rem = divmod(S.width, GROUP)
+    outs = []
+    if full:
+        outs.append(B.batch(bind(SampleGroup, lanes=GROUP), Coll(Array(full, Array(GROUP, F32)), x[0:full * GROUP].refs),
+                            hi_a[0:full], lo_a, lb, ks, ka, noisy, axes=(0, 0, None, None, None, None, None)))
+    if rem:
+        outs.append(B.call(bind(SampleGroup, lanes=rem), x[full * GROUP:S.width], hi_a[full], lo_a[0:rem], lb[0:rem], ks, ka, noisy))
+    return Coll(Array(S.width, F32), concat([o.refs for o in outs]))
+
+
+SampleNoise = CompositeDefinition("SampleNoise", 1, ("width",), _noise_signature, _noise, conformance="exact-model-tested",
+                                  doc="The noisy row: its lanes in groups of 64, the full groups one batch.")
+
+
+def lane_products(call, width: int) -> tuple[Coll, Coll]:
+    """``hi * ROUND_A mod 2^58`` for each group number hi and ``lo * ROUND_A`` for each offset lo, as constant bits."""
+    bit = [call(BL.constant(b)).refs[0] for b in (0, 1)]
+    hi = Explicit(tuple(bit[(g * ROUND_A >> j) & 1] for g in range(-(-width // GROUP)) for j in range(HIGH_BITS)))
+    lo = Explicit(tuple(bit[(i * ROUND_A >> j) & 1] for i in range(GROUP) for j in range(LOW_BITS)))
+    return Coll(Array(-(-width // GROUP), HA), hi), Coll(Array(GROUP, LA), lo)
+
+
+# --- torch's softmax row ---------------------------------------------------------------------------------------------------------
+
+LOWEST = 0xFF7FFFFF
+THREADS, VECTOR = 1024, 4
+SPAN = VECTOR * THREADS
+SOFTMAX_MIN = 12256
+_L = F32.leaves
+_TORCH = ("model-untested: read from torch v2.15.0's SoftMax.cu (cunn_SoftMaxForward<4>) and block_reduce.cuh; held word for "
+          "word to `stochastic_reference`")
+
+
+def _add(C, a, b):
+    return fp.f32_add(C, a, b, nan_word=fp.F32_NAN_PTX)
+
+
+def _expf(C, x):
+    from op_circuits.registry.torch_attention import nv_expf
+
+    return nv_expf(C, x)
+
+
+def _step(C, S, acc, x, *mx):
+    if S.fold == "max":
+        from op_circuits.registry.boolean_moe import _fmaxf
+
+        acc = _fmaxf(C, acc, x)
+    else:
+        acc = _add(C, acc, _expf(C, _add(C, x, fp.f32_neg(mx[0]))))
+    return [acc, acc]
+
+
+def _step_signature(S):
+    if S.fold not in ("max", "sum"):
+        raise ValueError(f"SoftmaxStep: fold is max or sum, not {S.fold!r}")
+    return ((("acc", F32), ("x", F32)) + ((("max", F32),) if S.fold == "sum" else ())), Tuple(F32, F32)
+
+
+SoftmaxStep = part("SoftmaxStep", ("fold",), _step_signature, _step,
+                   "One element of a thread's fold: fmaxf(acc, x), or acc + expf(x - max) (FADD, libdevice expf, FADD); twice.",
+                   conformance=_TORCH)
+SoftmaxElement = part("SoftmaxElement", (), lambda S: ((("x", F32), ("max", F32), ("sum", F32)), F32),
+                      lambda C, S, x, mx, s: fp.f32_div(C, _expf(C, _add(C, x, fp.f32_neg(mx))), s, nan_word=fp.F32_NAN_PTX),
+                      "The epilogue on one element: expf(x - max) / sum (div.rn.f32).", conformance=_TORCH)
+
+
+def _lane_signature(S):
+    if S.fold not in ("max", "sum") or not (1 <= S.vectors and 0 <= S.tail <= VECTOR):
+        raise ValueError(f"SoftmaxLane: fold max or sum, vectors >= 1, tail 0..4 (got {S.fold!r}, {S.vectors}, {S.tail})")
+    ins = (("x", Array(S.vectors, Array(VECTOR, F32))),) + ((("tail", Array(S.tail, F32)),) if S.tail else ())
+    return ins + ((("max", F32),) if S.fold == "sum" else ()), F32
+
+
+def _softmax_lane(B, S, *w):
+    xs = w if S.fold == "max" else w[:-1]
+    row = Coll(Array(S.vectors * VECTOR + S.tail, F32), concat([c.refs for c in xs]))
+    start = P._thread_words(B, [LOWEST if S.fold == "max" else 0])[0]
+    step = bind(SoftmaxStep, fold=S.fold)
+    if S.fold == "max":
+        return B.scan(step, start, xs=(row,))[0]
+    return B.scan(step, start, xs=(row,), shared=(w[-1],))[0]
+
+
+SoftmaxLane = CompositeDefinition("SoftmaxLane", 1, ("vectors", "tail", "fold"), _lane_signature, _softmax_lane,
+                                  doc="One thread's fold over its 4-vectors then its tail elements, in order: a scan of "
+                                      "SoftmaxStep_v1 from -FLT_MAX (max) or +0 (sum).", conformance=_TORCH)
+
+
+def softmax_groups(width: int) -> list[tuple[int, int, int]]:
+    """The threads by their tail: (first thread, threads, tail elements each)."""
+    last = width % SPAN
+    tail, r = -(-last // THREADS), last % THREADS
+    return [(0, THREADS, tail)] if r == 0 else [(0, r, tail), (r, THREADS - r, tail - 1)]
+
+
+def _views(width: int, x: Coll, t0: int, n: int, tail: int) -> list[Coll]:
+    vectors = width // SPAN
+    vec = Coll(Array(vectors, Array(n, Array(VECTOR, F32))),
+               strided_view(x, _L * VECTOR * t0, _L * VECTOR * n, _L * SPAN, 1, _L * VECTOR * n * vectors))
+    if not tail:
+        return [vec]
+    return [vec, Coll(Array(tail, Array(n, F32)), strided_view(x, _L * (vectors * SPAN + t0), _L * n, _L * THREADS, 1, _L * n * tail))]
+
+
+def _softmax(B, S, x):
+    """Each thread's max (`SoftmaxLane_v1`), the warps' trees, each thread's sum, the trees, then `SoftmaxElement_v1`."""
+    from op_circuits.registry.torch_loss import WarpReduceMax, WarpReduceSum
+
+    vectors = S.width // SPAN
+    groups = [(_views(S.width, x, t0, n, tail), tail) for t0, n, tail in softmax_groups(S.width)]
+
+    def block(tree, lanes):
+        v = Coll(Array(32, Array(32, F32)), concat([c.refs for c in lanes]))
+        return B.call(tree, B.batch(tree, v, axes=(0,)))
+
+    m = [B.batch(bind(SoftmaxLane, vectors=vectors, tail=t, fold="max"), *v, axes=(1,) * len(v)) for v, t in groups]
+    mx = block(WarpReduceMax, m)
+    s = [B.batch(bind(SoftmaxLane, vectors=vectors, tail=t, fold="sum"), *v, mx, axes=(1,) * len(v) + (None,)) for v, t in groups]
+    return B.batch(SoftmaxElement, x, mx, block(WarpReduceSum, s), axes=(0, None, None))
+
+
+def _softmax_signature(S):
+    if not (SOFTMAX_MIN <= S.width <= 1 << 30 and S.width % VECTOR == 0):
+        raise ValueError(f"Softmax: width in [{SOFTMAX_MIN}, 2^30], a multiple of 4, the block kernel's (got {S.width})")
+    return (("logits", Array(S.width, F32)),), Array(S.width, F32)
+
+
+Softmax = CompositeDefinition("Softmax", 1, ("width",), _softmax_signature, _softmax, doc=_softmax.__doc__, conformance=_TORCH)
+
+
+# --- the operation ---------------------------------------------------------------------------------------------------------------
+
+def _signature(S):
+    if S.noise not in NOISES or S.width < 1:
+        raise ValueError(f"Sample: noise one of {NOISES} and width >= 1 (got {S.noise!r}, {S.width!r})")
+    row = ("logits", Array(S.width, F32))
+    if S.noise == "gumbel":
+        return (row, ("seed", U64), ("position", U64), ("temperature", F32)), I32
+    _softmax_signature(S)
+    return (row, ("noise", Array(S.width, F32))), I32
+
+
+def _body(B, S, logits, *rest):
+    """gumbel: the stream key, `SampleSetup_v1`, `SampleNoise_v1`, the argmax stages; exponential: `Softmax_v1`, then
+    ``F32DivArgmax``."""
+    if S.noise == "exponential":
+        from op_circuits.registry.torch_sampler import F32DivArgmax
+
+        return B.call(bind(F32DivArgmax, V=S.width), B.call(bind(Softmax, width=S.width), logits), rest[0])
+    from op_circuits.registry.sampling_boolean import F32ArgmaxStage, argmax_calls
+
+    seed, position, temperature = rest
+    setup = B.call(bind(SampleSetup, offsets=min(S.width, GROUP)), B.call(P.PhiloxStreamKey, seed, position), temperature)
+    hi_a, lo_a = lane_products(B.call, S.width)
+    y = B.call(bind(SampleNoise, width=S.width), logits, hi_a, lo_a, setup[3], setup[0], setup[1], setup[2])
+    return argmax_calls(B.call, y, S.width, F32ArgmaxStage)
+
+
+Sample = CompositeDefinition("Sample", 1, ("width", "noise"), _signature, _body, doc=_body.__doc__,
+                             conformance="exact-model-tested")
+
+
+def launch(width: int, generator: str) -> dict:
+    """`Sample_v1`'s statics for a row of ``width`` logits drawn by ``generator``: Triton's Gumbel kernel (``"triton"``) or
+    torch's ``probs.div_(q).argmax()`` (``"torch"``)."""
+    return dict(width=width, noise={"triton": "gumbel", "torch": "exponential"}[generator])
