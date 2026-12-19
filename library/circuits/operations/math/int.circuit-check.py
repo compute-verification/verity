@@ -13,6 +13,7 @@ def _boolean_roots() -> list[Any]:
               I.IntegerAdd: (64,), I.IntegerSubtract: (32,), I.IntegerMultiply: (32,), I.SignedDivide: (32,),
               I.SignedRemainder: (32,), I.SignedLessOrEqual: (64,), I.UnsignedGreaterOrEqual: (32,), I.ShiftLeft: (64,),
               I.ArithmeticShiftRight: (64,), I.SignedToF32: (8, 32, 64)}
-    return [bind(d, W=w) for d, ws in widths.items() for w in ws] + [
-        bind(I.ZeroExtend, FROM=8, TO=16), bind(I.ZeroExtend, FROM=8, TO=64), bind(I.Truncate, FROM=64, TO=8),
-        bind(I.SignedNarrow, FROM=64, TO=32), bind(I.PackBytes), bind(I.TableIndex)]
+    return [bind(d, width=w) for d, ws in widths.items() for w in ws] + [
+        bind(I.ZeroExtend, width=8, out_width=16), bind(I.ZeroExtend, width=8, out_width=64),
+        bind(I.Truncate, width=64, out_width=8),
+        bind(I.SignedNarrow, width=64, out_width=32), bind(I.PackBytes), bind(I.TableIndex)]

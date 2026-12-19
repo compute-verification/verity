@@ -7,7 +7,6 @@ from fractions import Fraction
 import numpy as np
 from verity.circuits.ops import fp32 as W
 
-from op_circuits.registry.ref_prims import f32_exp_rn_bits, f32_log_rn_bits, f32_tanh_rn_bits
 
 QNAN, GPU_NAN, INF = 0x7FC00000, 0x7FFFFFFF, 0x7F800000
 NANS = {"canonical": QNAN, "gpu": GPU_NAN}
@@ -155,13 +154,13 @@ def _f32_to_f16(x: int) -> int:
 
 
 def _narrow_bf16(S, x: int) -> int:
-    if S.SATURATE and 0x7F7F8000 <= x & 0x7FFFFFFF <= INF:
+    if S.routine == "nearest_even_saturate" and 0x7F7F8000 <= x & 0x7FFFFFFF <= INF:
         return 0x7F7F | (x >> 31) << 15
     return W.f32_to_bf16_rn_bits(x, W.BF16_NAN_F2FP)
 
 
 def _e8m0(S, x: int) -> int:
-    if S.ROUTINE == "cuda" and x in (0, 0xFF):
+    if S.routine == "cuda" and x in (0, 0xFF):
         return 0x0040 if x == 0 else 0x7FFF
     return x << 7
 
@@ -180,12 +179,6 @@ def _power_of_two_ceiling(y: int) -> int:
     return (m + 0x7FFFFF) & 0xFF800000
 
 
-def _tanh_bf16(x: int) -> int:
-    if is_nan(x << 16):
-        return W.BF16_NAN_F2FP
-    return W.f32_to_bf16_rn_bits(f32_tanh_rn_bits(x << 16), W.BF16_NAN_F2FP)
-
-
 def _scale_numerator(a: int, b: int) -> int:
     ab = abs(_value(b))
     if ab > 8.507059173023462e37 or ab < 1.1754943508222875e-38:
@@ -199,36 +192,33 @@ def _nonzero_ftz(x: int) -> bool:
 
 #: each routine at its statics, on word arrays
 ROUTINES = {
-    "F32Subtract": _map(lambda S, a, b: _nan_as(NANS[S.NAN], W.f32_sub_bits(a, b))),
-    "F32MultiplyAddRoundDown": _map(lambda S, a, b, c: fma_round_down(a, b, c, NANS[S.NAN])),
-    "F32AddPositiveZero": _map(lambda S, x: W.F32Add.evaluate(x, 0)),
-    "F32MultiplyConstant": _map(lambda S, x: W.F32MulFtz.evaluate(x, S.K) if S.FTZ else _nan_as(QNAN, W.f32_mul_bits(x, S.K))),
-    "F32MultiplyToF64": _map(lambda S, a, b: _mul_wide(a, b)),
-    "F64Multiply": _map(lambda S, a, b: _f64_mul(a, b)),
-    "DivisionNumeratorScale": _map(lambda S, a, b: _scale_numerator(a, b)),
-    "F32GreaterThan": _map(lambda S, a, b: int(_value(a) > _value(b))),
-    "F32GreaterOrEqualUnordered": _map(lambda S, a, b: int(not _value(b) > _value(a))),
-    "F32LessThanFlushToZero": _map(lambda S, a, b: _lt_ftz(a, b)),
-    "F32CompareZeroFlushToZero": _map(lambda S, x: int(_nonzero_ftz(x) and (S.COMPARISON == "not_equal" or not x >> 31))),
-    "F32Maximum": _map(lambda S, a, b: _maximum(a, b)),
-    "F32SquareRoot": _map(lambda S, x: _sqrt(x)),
-    "F32CeilingFlushToZero": _map(lambda S, x: _ceiling_ftz(x)),
-    "F32RoundToInteger": _map(lambda S, x: _rint(x)),
-    "F32Exponential": _map(lambda S, x: f32_exp_rn_bits(x)),
-    "F32Logarithm": _map(lambda S, x: f32_log_rn_bits(x)),
-    "F32HyperbolicTangent": _map(lambda S, x: f32_tanh_rn_bits(x)),
-    "Bf16HyperbolicTangent": _map(lambda S, x: _tanh_bf16(x)),
-    "F32ToS8Truncate": _map(lambda S, x: _truncate(x, -128, 127) & 0xFF),
-    "F32ToI64Truncate": _map(lambda S, x: _truncate(x, -(1 << 63), (1 << 63) - 1) & (1 << 64) - 1),
-    "F32ToU32TruncateLowByte": _map(lambda S, x: _low_byte(x)),
-    "F64ToU32RoundSaturate": _map(lambda S, x: _f64_to_u32(x)),
-    "F16WidenToF32": _map(lambda S, h: _f16_to_f32(h)),
-    "F32NarrowToF16": _map(lambda S, x: _f32_to_f16(x)),
-    "F32NarrowToBf16": _map(_narrow_bf16),
-    "E8m0WidenToBf16": _map(_e8m0),
-    "F32ToOrderKey": _map(lambda S, x: _order_key(x)),
-    "F32FromOrderKey": _map(lambda S, k: _from_order_key(k)),
-    "PowerOfTwoCeiling": _map(lambda S, y: _power_of_two_ceiling(y)),
-    "PowerOfTwoCeilingExponent": _map(lambda S, s: (s + 0x7FFFFF) >> 23 & 0xFF),
-    "Bf16IsNotANumber": _map(lambda S, x: int(is_nan(x << 16))),
+    "SubtractF32": _map(lambda S, a, b: _nan_as(NANS[S.nan], W.f32_sub_bits(a, b))),
+    "FmaF32": _map(lambda S, a, b, c: fma_round_down(a, b, c, NANS[S.nan])),
+    "AddZeroF32": _map(lambda S, x: W.F32Add.evaluate(x, 0)),
+    "MulConstantF32": _map(lambda S, x: W.F32MulFtz.evaluate(x, S.constant) if S.flush_to_zero
+                           else _nan_as(QNAN, W.f32_mul_bits(x, S.constant))),
+    "MulWideF32": _map(lambda S, a, b: _mul_wide(a, b)),
+    "MulF64": _map(lambda S, a, b: _f64_mul(a, b)),
+    "DivisionScaleF32": _map(lambda S, a, b: _scale_numerator(a, b)),
+    "GreaterThanF32": _map(lambda S, a, b: int(_value(a) > _value(b))),
+    "GreaterOrEqualUnorderedF32": _map(lambda S, a, b: int(not _value(b) > _value(a))),
+    "LessThanF32": _map(lambda S, a, b: _lt_ftz(a, b)),
+    "CompareZeroF32": _map(lambda S, x: int(_nonzero_ftz(x) and (S.comparison == "not_equal" or not x >> 31))),
+    "MaxF32": _map(lambda S, a, b: _maximum(a, b)),
+    "SqrtF32": _map(lambda S, x: _sqrt(x)),
+    "CeilF32": _map(lambda S, x: _ceiling_ftz(x)),
+    "RintF32": _map(lambda S, x: _rint(x)),
+    "ConvertF32ToS8": _map(lambda S, x: _truncate(x, -128, 127) & 0xFF),
+    "ConvertF32ToI64": _map(lambda S, x: _truncate(x, -(1 << 63), (1 << 63) - 1) & (1 << 64) - 1),
+    "ConvertF32ToU32LowByte": _map(lambda S, x: _low_byte(x)),
+    "ConvertF64ToU32": _map(lambda S, x: _f64_to_u32(x)),
+    "ConvertF16ToF32": _map(lambda S, h: _f16_to_f32(h)),
+    "ConvertF32ToF16": _map(lambda S, x: _f32_to_f16(x)),
+    "ConvertF32ToBf16": _map(_narrow_bf16),
+    "ConvertE8m0ToBf16": _map(_e8m0),
+    "ConvertF32ToOrderKey": _map(lambda S, x: _order_key(x)),
+    "ConvertOrderKeyToF32": _map(lambda S, k: _from_order_key(k)),
+    "PowerOfTwoCeilF32": _map(lambda S, y: _power_of_two_ceiling(y)),
+    "PowerOfTwoCeilExponentF32": _map(lambda S, s: (s + 0x7FFFFF) >> 23 & 0xFF),
+    "IsNanBf16": _map(lambda S, x: int(is_nan(x << 16))),
 }

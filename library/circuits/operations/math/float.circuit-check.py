@@ -9,17 +9,18 @@ def _boolean_roots() -> list[Any]:
 
     from operations.math import float as F
 
-    fixed = (F.F32AddPositiveZero, F.F32MultiplyToF64, F.F64Multiply, F.DivisionNumeratorScale, F.F32GreaterThan,
-             F.F32GreaterOrEqualUnordered, F.F32LessThanFlushToZero, F.F32Maximum, F.F32SquareRoot, F.F32CeilingFlushToZero,
-             F.F32RoundToInteger, F.F32Exponential, F.F32Logarithm, F.F32HyperbolicTangent, F.Bf16HyperbolicTangent,
-             F.F32ToS8Truncate, F.F32ToI64Truncate, F.F32ToU32TruncateLowByte, F.F64ToU32RoundSaturate, F.F16WidenToF32,
-             F.F32NarrowToF16, F.F32ToOrderKey, F.F32FromOrderKey, F.PowerOfTwoCeiling, F.PowerOfTwoCeilingExponent,
-             F.Bf16IsNotANumber)
+    fixed = (F.AddZeroF32, F.MulWideF32, F.MulF64, F.DivisionScaleF32, F.GreaterThanF32, F.GreaterOrEqualUnorderedF32,
+             F.MaxF32, F.SqrtF32, F.RintF32, F.ConvertF16ToF32, F.ConvertF32ToOrderKey, F.ConvertOrderKeyToF32,
+             F.PowerOfTwoCeilF32, F.PowerOfTwoCeilExponentF32, F.IsNanBf16)
     return [bind(d) for d in fixed] + [
-        *(bind(F.F32Subtract, NAN=n) for n in F.NANS),
-        *(bind(F.F32MultiplyAddRoundDown, NAN=n) for n in F.NANS),
-        *(bind(F.F32MultiplyConstant, K=0x3FB8AA3B, FTZ=f) for f in (False, True)),
-        *(bind(F.F32CompareZeroFlushToZero, COMPARISON=c) for c in F.COMPARISONS),
-        *(bind(F.F32NarrowToBf16, SATURATE=s) for s in (False, True)),
-        *(bind(F.E8m0WidenToBf16, ROUTINE=r) for r in F.E8M0_ROUTINES),
+        *(bind(F.SubtractF32, nan=n) for n in F.NANS),
+        *(bind(F.FmaF32, routine="round_down", nan=n) for n in F.NANS),
+        *(bind(F.MulConstantF32, constant=0x3FB8AA3B, flush_to_zero=f) for f in (False, True)),
+        bind(F.LessThanF32, flush_to_zero=True), bind(F.CeilF32, flush_to_zero=True),
+        *(bind(F.CompareZeroF32, comparison=c, flush_to_zero=True) for c in F.COMPARISONS),
+        bind(F.ConvertF32ToS8, routine="toward_zero"), bind(F.ConvertF32ToI64, routine="toward_zero"),
+        bind(F.ConvertF32ToU32LowByte, routine="toward_zero"), bind(F.ConvertF64ToU32, routine="nearest_even_saturate"),
+        bind(F.ConvertF32ToF16, routine="nearest_even"),
+        *(bind(F.ConvertF32ToBf16, routine=r) for r in F.BF16_ROUTINES),
+        *(bind(F.ConvertE8m0ToBf16, routine=r) for r in F.E8M0_ROUTINES),
     ]

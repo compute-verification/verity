@@ -1,14 +1,14 @@
 """The integer and bit-word scalar routines: one Boolean Definition per function, each word LSB first, a one-bit port a bit.
 
-    BitwiseXor_v1{W}, BitwiseXor3_v1{W}, BitwiseAnd_v1{W}   (a, b[, c]: W bits) -> W bits
-    BitwiseSelect_v1{W}                         (c: bit, a, b: W bits) -> W bits          c ? a : b
-    IntegerAdd_v1{W}, IntegerSubtract_v1{W}, IntegerMultiply_v1{W}   (a, b: W bits) -> W bits, modulo 2^W
-    SignedDivide_v1{W}, SignedRemainder_v1{W}   (a, b: W bits) -> W bits      C's / and %; a zero divisor's quotient -1
-    SignedLessOrEqual_v1{W}                     (a, b: W bits) -> bit
-    UnsignedGreaterOrEqual_v1{W}                (a, b: W bits) -> bit
-    ShiftLeft_v1{W}, ArithmeticShiftRight_v1{W} (a, b: W bits) -> W bits      by b; past W - 1 by W - 1
-    SignedToF32_v1{W}                           (a: W bits) -> f32                        cvt.rn.f32.sW
-    ZeroExtend_v1{FROM, TO}, Truncate_v1{FROM, TO}, SignedNarrow_v1{FROM, TO}
+    BitwiseXor_v1{width}, BitwiseXor3_v1{width}, BitwiseAnd_v1{width}   (a, b[, c]: width bits) -> width bits
+    BitwiseSelect_v1{width}                         (c: bit, a, b: width bits) -> width bits          c ? a : b
+    IntegerAdd_v1{width}, IntegerSubtract_v1{width}, IntegerMultiply_v1{width}   (a, b: width bits) -> width bits, modulo 2^width
+    SignedDivide_v1{width}, SignedRemainder_v1{width}   (a, b: width bits) -> width bits   C's / and %; x / 0 is -1
+    SignedLessOrEqual_v1{width}                     (a, b: width bits) -> bit
+    UnsignedGreaterOrEqual_v1{width}                (a, b: width bits) -> bit
+    ShiftLeft_v1{width}, ArithmeticShiftRight_v1{width} (a, b: width bits) -> width bits      by b; past width - 1 by width - 1
+    SignedToF32_v1{width}                           (a: width bits) -> f32                        cvt.rn.f32.s<width>
+    ZeroExtend_v1{width, out_width}, Truncate_v1{width, out_width}, SignedNarrow_v1{width, out_width}
     PackBytes_v1                                (a, b, c, d: u8) -> u32                   a's bits low
     TableIndex_v1                               (d, a: 32 bits) -> u8                     min(255, (max(d, 0) a) >> 32)
 
@@ -37,10 +37,10 @@ def word(w: int):
 
 
 def _binary(S, ret=None):
-    return (("a", word(S.W)), ("b", word(S.W))), word(S.W) if ret is None else ret
+    return (("a", word(S.width)), ("b", word(S.width))), word(S.width) if ret is None else ret
 
 
-def _op(name: str, build, doc: str, signature=_binary, statics=("W",)):
+def _op(name: str, build, doc: str, signature=_binary, statics=("width",)):
     return part(name, statics, signature, build, doc)
 
 
@@ -69,9 +69,9 @@ def _flip(x):
 
 
 def _shift_bits(S) -> int:
-    k = S.W.bit_length() - 1
-    if 1 << k != S.W:
-        raise ValueError(f"W={S.W}: a shift's width is a power of two")
+    k = S.width.bit_length() - 1
+    if 1 << k != S.width:
+        raise ValueError(f"width={S.width}: a shift's width is a power of two")
     return k
 
 
@@ -83,53 +83,54 @@ def _shift_left(C, S, a, b):
 def _shift_right(C, S, a, b):
     k = _shift_bits(S)
     big = or_reduce(C, b[k:])
-    s = a[S.W - 1]
+    s = a[S.width - 1]
     return [y ^ s for y in shr(C, [x ^ s for x in a], [OR(C, big, j) for j in b[:k]])]
 
 
 def _to_f32(C, S, a):
-    """|a| (2^(W-1) for the minimum) rounded to f32 at exponent W - 1 + 127, the sign a's; 0 is +0."""
-    s = a[S.W - 1]
-    mag = add(C, [b ^ s for b in a], [], cin=s, width=S.W) if S.W == 8 else fp.neg_if(C, list(a), s)
-    return fp.round_f32(C, s, const_bits(S.W - 1 + 127, 9), 0, mag, ZERO, underflow=False)
+    """|a| (2^(width - 1) for the minimum) rounded to f32 at exponent width - 1 + 127, the sign a's; 0 is +0."""
+    s = a[S.width - 1]
+    mag = add(C, [b ^ s for b in a], [], cin=s, width=S.width) if S.width == 8 else fp.neg_if(C, list(a), s)
+    return fp.round_f32(C, s, const_bits(S.width - 1 + 127, 9), 0, mag, ZERO, underflow=False)
 
 
 def _widths(S):
-    return (("t", word(S.FROM)),), word(S.TO)
+    return (("t", word(S.width)),), word(S.out_width)
 
 
 def _signed_narrow(C, S, t):
-    """t when it fits in TO bits (bits TO-1 .. FROM-1 all equal), else the minimum, 1 << (TO - 1)."""
-    fits = NOT(or_reduce(C, [b ^ t[S.TO - 1] for b in t[S.TO:]]))
-    return mux(C, fits, list(t[:S.TO]), const_bits(1 << S.TO - 1, S.TO))
+    """t when it fits in out_width bits (its bits out_width - 1 and up all equal), else the minimum, 1 << (out_width - 1)."""
+    fits = NOT(or_reduce(C, [b ^ t[S.out_width - 1] for b in t[S.out_width:]]))
+    return mux(C, fits, list(t[:S.out_width]), const_bits(1 << S.out_width - 1, S.out_width))
 
 
 BitwiseXor = _op("BitwiseXor", lambda C, S, a, b: [x ^ y for x, y in zip(a, b)], "a XOR b")
 BitwiseXor3 = _op("BitwiseXor3", lambda C, S, a, b, c: [x ^ y ^ z for x, y, z in zip(a, b, c)], "a XOR b XOR c",
-           lambda S: ((("a", word(S.W)), ("b", word(S.W)), ("c", word(S.W))), word(S.W)))
+           lambda S: ((("a", word(S.width)), ("b", word(S.width)), ("c", word(S.width))), word(S.width)))
 BitwiseAnd = _op("BitwiseAnd", lambda C, S, a, b: [C.AND(x, y) for x, y in zip(a, b)], "a AND b")
 BitwiseSelect = _op("BitwiseSelect", lambda C, S, c, a, b: mux(C, c[0], a, b), "c ? a : b, one AND per bit",
-             lambda S: ((("c", BIT), ("a", word(S.W)), ("b", word(S.W))), word(S.W)))
-IntegerAdd = _op("IntegerAdd", lambda C, S, a, b: add(C, a, b, width=S.W), "a + b modulo 2^W")
-IntegerSubtract = _op("IntegerSubtract", lambda C, S, a, b: sub(C, a, b, S.W)[0], "a - b modulo 2^W")
-IntegerMultiply = _op("IntegerMultiply", lambda C, S, a, b: multiply(C, a, b)[:S.W], "the low W bits of a * b (mul.lo)")
+             lambda S: ((("c", BIT), ("a", word(S.width)), ("b", word(S.width))), word(S.width)))
+IntegerAdd = _op("IntegerAdd", lambda C, S, a, b: add(C, a, b, width=S.width), "a + b modulo 2^width")
+IntegerSubtract = _op("IntegerSubtract", lambda C, S, a, b: sub(C, a, b, S.width)[0], "a - b modulo 2^width")
+IntegerMultiply = _op("IntegerMultiply", lambda C, S, a, b: multiply(C, a, b)[:S.width], "the low width bits of a * b (mul.lo)")
 SignedDivide = _op("SignedDivide", lambda C, S, a, b: _divide(C, a, b)[0],
-                   "div.sW: the quotient toward zero; a zero divisor's quotient -1")
+                   "div.s<width>: the quotient toward zero; a zero divisor's quotient -1")
 SignedRemainder = _op("SignedRemainder", lambda C, S, a, b: _divide(C, a, b)[1],
-                      "rem.sW: the remainder with a's sign; a zero divisor's remainder a")
+                      "rem.s<width>: the remainder with a's sign; a zero divisor's remainder a")
 SignedLessOrEqual = _op("SignedLessOrEqual", lambda C, S, a, b: [NOT(gt_u(C, _flip(a), _flip(b)))], "signed a <= b",
                         lambda S: _binary(S, BIT))
-UnsignedGreaterOrEqual = _op("UnsignedGreaterOrEqual", lambda C, S, a, b: [NOT(sub(C, a, b, S.W)[1])],
+UnsignedGreaterOrEqual = _op("UnsignedGreaterOrEqual", lambda C, S, a, b: [NOT(sub(C, a, b, S.width)[1])],
                              "setp.ge.uW: not the borrow of a - b", lambda S: _binary(S, BIT))
-ShiftLeft = _op("ShiftLeft", _shift_left, "a << b, zero when b < 0 or b >= W")
-ArithmeticShiftRight = _op("ArithmeticShiftRight", _shift_right, "a >> b with a's sign shifted in, by W - 1 when b < 0 or b >= W")
-SignedToF32 = _op("SignedToF32", _to_f32, "cvt.rn.f32.sW: the nearest f32 to the signed word a",
-                  lambda S: ((("a", word(S.W)),), Array(32, BIT)))
-ZeroExtend = _op("ZeroExtend", lambda C, S, t: [*t, *const_bits(0, S.TO - S.FROM)], "t zero-extended to TO bits",
-                 _widths, ("FROM", "TO"))
-Truncate = _op("Truncate", lambda C, S, t: list(t[:S.TO]), "the low TO bits of t", _widths, ("FROM", "TO"))
-SignedNarrow = _op("SignedNarrow", _signed_narrow, "t when -2^(TO-1) <= t < 2^(TO-1), else -2^(TO-1)", _widths,
-                   ("FROM", "TO"))
+ShiftLeft = _op("ShiftLeft", _shift_left, "a << b, zero when b < 0 or b >= width")
+ArithmeticShiftRight = _op("ArithmeticShiftRight", _shift_right, "a >> b with a's sign shifted in, by width - 1"
+                           " when b < 0 or b >= width")
+SignedToF32 = _op("SignedToF32", _to_f32, "cvt.rn.f32.s<width>: the nearest f32 to the signed word a",
+                  lambda S: ((("a", word(S.width)),), Array(32, BIT)))
+ZeroExtend = _op("ZeroExtend", lambda C, S, t: [*t, *const_bits(0, S.out_width - S.width)], "t zero-extended to out_width bits",
+                 _widths, ("width", "out_width"))
+Truncate = _op("Truncate", lambda C, S, t: list(t[:S.out_width]), "the low out_width bits of t", _widths, ("width", "out_width"))
+SignedNarrow = _op("SignedNarrow", _signed_narrow, "t when it fits in out_width bits as a signed word, else the minimum", _widths,
+                   ("width", "out_width"))
 PackBytes = _op("PackBytes", lambda C, S, a, b, c, d: [*a, *b, *c, *d], "four bytes as one little-endian 32-bit word",
                 lambda S: (tuple((n, Array(8, BIT)) for n in "abcd"), Array(32, BIT)), ())
 TableIndex = _op("TableIndex", lambda C, S, d, a: I8.lut_index(C, d, a),

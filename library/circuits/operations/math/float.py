@@ -1,36 +1,35 @@
-"""The floating-point scalar routines: one Boolean Definition per function, each element of its ports a word LSB first.
+"""The floating-point scalar arithmetic, comparisons and conversions: one Definition per function and format.
 
-    F32Subtract_v1{NAN}                         (a, b: f32) -> f32               RN(a - b), subnormals kept
-    F32MultiplyAddRoundDown_v1{NAN}             (a, b, c: f32) -> f32            fma.rm.f32
-    F32AddPositiveZero_v1                       (x: f32) -> f32                  x + +0, a NaN the primitive's word
-    F32MultiplyConstant_v1{K, FTZ}              (x: f32) -> f32                  RN(x * K) for the f32 word K, folded
-    F32MultiplyToF64_v1                         (a, b: f32) -> f64               the exact product as an f64
-    F64Multiply_v1                              (a, b: f64) -> f64               RN(a * b), subnormals kept
-    F32GreaterThan_v1                           (a, b: f32) -> bit               a > b, NaN false, +0 == -0
-    F32GreaterOrEqualUnordered_v1               (a, b: f32) -> bit               setp.geu.f32
-    F32LessThanFlushToZero_v1                   (a, b: f32) -> bit               setp.lt.ftz.f32
-    F32CompareZeroFlushToZero_v1{COMPARISON}    (x: f32) -> bit                  setp.ne / setp.gt .ftz.f32 x, 0
-    F32Maximum_v1                               (a, b: f32) -> f32               NaN-propagating max, a on a tie
-    F32SquareRoot_v1                            (x: f32) -> f32                  sqrt.rn.f32, NaN 0x7FC00000
-    F32CeilingFlushToZero_v1                    (x: f32) -> f32                  cvt.rpi.ftz.f32.f32
-    F32RoundToInteger_v1                        (x: f32) -> f32                  rint: nearest integer, ties to even
-    F32Exponential_v1, F32Logarithm_v1, F32HyperbolicTangent_v1   (x: f32) -> f32    correctly rounded
-    Bf16HyperbolicTangent_v1                    (x: bf16) -> bf16                bf16(RN32(tanh(f32(x))))
-    DivisionNumeratorScale_v1                   (a, b: f32) -> f32               div.full.f32's scaling of a by b's range
-    F32ToS8Truncate_v1                          (x: f32) -> s8                   cvt.rzi.s8.f32, saturating
-    F32ToI64Truncate_v1                         (x: f32) -> s64                  cvt.rzi.s64.f32, saturating
-    F32ToU32TruncateLowByte_v1                  (x: f32) -> u8                   the u32 truncation's low byte, 0xFF saturated
-    F64ToU32RoundSaturate_v1                    (x: f64) -> u32                  cvt.rni.sat.u32.f64
-    F16WidenToF32_v1                            (h: f16) -> f32
-    F32NarrowToF16_v1                           (x: f32) -> f16                  cvt.rn.f16.f32
-    F32NarrowToBf16_v1{SATURATE}                (x: f32) -> bf16                 cvt.rn(.satfinite).bf16.f32, NaN 0x7FFF
-    E8m0WidenToBf16_v1{ROUTINE}                 (x: e8m0) -> bf16
-    F32ToOrderKey_v1, F32FromOrderKey_v1        (x: f32) -> u32, (k: u32) -> f32 the radix-sort key of an f32 and back
-    PowerOfTwoCeiling_v1                        (y: f32) -> f32                  the power of two at or above max(|y|, 1e-10)
-    PowerOfTwoCeilingExponent_v1                (s: f32) -> u8                   bits 23..30 of bits(s) + 0x7FFFFF
-    Bf16IsNotANumber_v1                         (x: bf16) -> bit                 its word body on bits
+    SubtractF32_v1{nan}                         (a, b: f32) -> f32               RN(a - b), subnormals kept
+    FmaF32_v1{routine, nan}                     (a, b, c: f32) -> f32            a * b + c rounded once: round_down (fma.rm)
+    AddZeroF32_v1                               (x: f32) -> f32                  x + +0, a NaN the primitive's word
+    MulConstantF32_v1{constant, flush_to_zero}  (x: f32) -> f32                  RN(x * constant), the f32 word folded
+    MulWideF32_v1                               (a, b: f32) -> f64               the exact product as an f64
+    MulF64_v1                                   (a, b: f64) -> f64               RN(a * b), subnormals kept
+    DivisionScaleF32_v1                         (a, b: f32) -> f32               div.full.f32's scaling of a by b's range
+    GreaterThanF32_v1                           (a, b: f32) -> bit               a > b, NaN false, +0 == -0
+    GreaterOrEqualUnorderedF32_v1               (a, b: f32) -> bit               setp.geu.f32
+    LessThanF32_v1{flush_to_zero}               (a, b: f32) -> bit               setp.lt(.ftz).f32
+    CompareZeroF32_v1{comparison, flush_to_zero}  (x: f32) -> bit                setp.ne / setp.gt (.ftz).f32 x, 0
+    MaxF32_v1                                   (a, b: f32) -> f32               NaN-propagating max, a on a tie
+    SqrtF32_v1                                  (x: f32) -> f32                  sqrt.rn.f32, NaN 0x7FC00000
+    CeilF32_v1{flush_to_zero}                   (x: f32) -> f32                  cvt.rpi(.ftz).f32.f32
+    RintF32_v1                                  (x: f32) -> f32                  the nearest integer, ties to even
+    ConvertF32ToS8_v1{routine}                  (x: f32) -> s8                   toward_zero, saturating
+    ConvertF32ToI64_v1{routine}                 (x: f32) -> s64                  toward_zero, saturating
+    ConvertF32ToU32LowByte_v1{routine}          (x: f32) -> u8                   toward_zero: the low byte, 0xFF saturated
+    ConvertF64ToU32_v1{routine}                 (x: f64) -> u32                  nearest_even_saturate
+    ConvertF16ToF32_v1                          (h: f16) -> f32
+    ConvertF32ToF16_v1{routine}                 (x: f32) -> f16                  nearest_even
+    ConvertF32ToBf16_v1{routine}                (x: f32) -> bf16                 nearest_even, nearest_even_saturate; NaN 0x7FFF
+    ConvertE8m0ToBf16_v1{routine}               (x: e8m0) -> bf16                cuda (__nv_cvt_e8m0_to_bf16raw), shift
+    ConvertF32ToOrderKey_v1, ConvertOrderKeyToF32_v1   (x: f32) -> u32, (k: u32) -> f32   the radix-sort key and back
+    PowerOfTwoCeilF32_v1                        (y: f32) -> f32                  the power of two at or above max(|y|, 1e-10)
+    PowerOfTwoCeilExponentF32_v1                (s: f32) -> u8                   bits 23..30 of bits(s) + 0x7FFFFF
+    IsNanBf16_v1                                (x: bf16) -> bit                 its word body on bits
 
-``NAN`` names the word a NaN result takes: "canonical" 0x7FC00000, "gpu" 0x7FFFFFFF. The reference is `float_reference`.
+``nan`` names the word a NaN result takes: canonical 0x7FC00000, gpu 0x7FFFFFFF. ``flush_to_zero`` True is the one form
+each routine that takes it has. The reference is `float_reference`.
 """
 from __future__ import annotations
 
@@ -48,8 +47,7 @@ from verity.circuits.boolean.forms import (
     shl_window,
     sub,
 )
-from verity.circuits.boolean.trace import definition, part
-from verity.circuits.defs import CompositeDefinition, bind
+from verity.circuits.defs import bind
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops.boolean import attention as BA
 from verity.circuits.ops.boolean import elementwise as EW
@@ -63,20 +61,17 @@ from verity.circuits.ops.boolean.versions import lift_body
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
-from op_circuits.registry.boolean_activation import tanh_bf16
-from op_circuits.registry.boolean_deepgemm import _ceil as _power_of_two_ceiling_body
-from op_circuits.registry.boolean_dsa import flat
-from op_circuits.registry.boolean_tanh import TANH_FN, tanh_f32
-from op_circuits.registry.boolean_transcendental import exp_rn, log_rn
-from op_circuits.registry.token_select_nan_first import Bf16IsNan as _bf16_is_nan_words
+from op_circuits.registry.boolean_deepgemm import _ceil as _power_of_two_ceil_body
+from op_circuits.registry.boolean_dsa import replayed
+from op_circuits.registry.token_select_nan_first import Bf16IsNan as _is_nan_bf16_words
+from operations.math.routines import body, build, choose, gates, routines
 
-__all__ = ["Bf16HyperbolicTangent", "Bf16IsNotANumber", "DivisionNumeratorScale", "E8m0WidenToBf16", "F16WidenToF32",
-           "F32AddPositiveZero", "F32CeilingFlushToZero", "F32CompareZeroFlushToZero", "F32Exponential", "F32FromOrderKey",
-           "F32GreaterOrEqualUnordered", "F32GreaterThan", "F32HyperbolicTangent", "F32LessThanFlushToZero", "F32Logarithm",
-           "F32Maximum", "F32MultiplyAddRoundDown", "F32MultiplyConstant", "F32MultiplyToF64", "F32NarrowToBf16",
-           "F32NarrowToF16", "F32RoundToInteger", "F32SquareRoot", "F32Subtract", "F32ToI64Truncate", "F32ToOrderKey",
-           "F32ToS8Truncate", "F32ToU32TruncateLowByte", "F64Multiply", "F64ToU32RoundSaturate", "NANS", "PowerOfTwoCeiling",
-           "PowerOfTwoCeilingExponent"]
+__all__ = ["AddZeroF32", "BF16_ROUTINES", "COMPARISONS", "CeilF32", "CompareZeroF32", "ConvertE8m0ToBf16", "ConvertF16ToF32",
+           "ConvertF32ToBf16", "ConvertF32ToF16", "ConvertF32ToI64", "ConvertF32ToOrderKey", "ConvertF32ToS8",
+           "ConvertF32ToU32LowByte", "ConvertF64ToU32", "ConvertOrderKeyToF32", "DivisionScaleF32", "E8M0_ROUTINES", "FLUSH",
+           "FmaF32", "GreaterOrEqualUnorderedF32", "GreaterThanF32", "IsNanBf16", "LessThanF32", "MaxF32", "MulConstantF32",
+           "MulF64", "MulWideF32", "NANS", "PowerOfTwoCeilExponentF32", "PowerOfTwoCeilF32", "RintF32", "SqrtF32",
+           "SubtractF32"]
 
 BIT = BL.BIT
 U8 = E8M0 = Array(8, BIT)
@@ -87,50 +82,37 @@ _X = (("x", F32),)
 _AB = (("a", F32), ("b", F32))
 F16_NAN = 0x7FFF
 
-#: the word each ``NAN`` value gives a NaN result
+#: the word each ``nan`` value gives a NaN result
 NANS = {"canonical": fp.F32_QNAN, "gpu": fp.F32_NAN_PTX}
+#: the one ``flush_to_zero`` form the flushing routines have
+FLUSH = {True: True}
 
 
-def _scalar(name: str, build, params, ret, doc: str):
-    return definition(name, 1, build, params, ret, doc=doc)
+def _plain(name: str, statics, signature, f, doc: str):
+    """``name`` of the one build routine ``f(C, S, *elements)``."""
+    return routines(name, statics, signature, lambda S: build(f), doc)
 
 
-def _nan(S) -> int:
-    if S.NAN not in NANS:
-        raise ValueError(f"NAN={S.NAN!r}: one of {sorted(NANS)}")
-    return NANS[S.NAN]
+def _sig(params, ret):
+    return lambda S: (params, ret)
 
 
-# --- arithmetic -------------------------------------------------------------------------------------------------------------
+class _Shared:
+    """``C`` whose AND of two forms already ANDed, in either order, reuses that bit: a lowering that runs the builder on a
+    circuit without sharing would otherwise make an OR's AND twice."""
 
-F32Subtract = part("F32Subtract", ("NAN",), lambda S: (_AB, F32), lambda C, S, a, b: fp.f32_sub(C, a, b, nan_word=_nan(S)),
-                   "FSUB: RN(a - b), IEEE zero signs, subnormals kept, every NaN result the word ``NAN`` names")
-F32MultiplyAddRoundDown = part(
-    "F32MultiplyAddRoundDown", ("NAN",), lambda S: ((("a", F32), ("b", F32), ("c", F32)), F32),
-    lambda C, S, a, b, c: fp.f32_fma(C, a, b, c, rm=True, nan_word=_nan(S)),
-    "fma.rm.f32: a * b + c rounded once toward -infinity, every NaN result the word ``NAN`` names")
-F32AddPositiveZero = EW.specialized("F32AddPositiveZero", 1, [],
-                                    lambda S: lambda C, x: fp.f32_add(C, x, fp.f32_const(0), ir_nan=True), lambda S: (_X, F32),
-                                    doc="x + +0 (FADD), so -0 is +0; a NaN result the primitive's word")
+    def __init__(self, C):
+        self.C, self.ands = C, {}
 
+    def AND(self, a, b):
+        key = frozenset((a.key(), b.key()))
+        if key not in self.ands:
+            self.ands[key] = self.C.AND(a, b)
+        return self.ands[key]
 
-def _multiply_constant(S):
-    if S.FTZ:
-        return lambda C, x: BA.F32MulFtz.build(C, x, const_bits(S.K, 32))
-    return lambda C, x: fp.f32_mul(C, x, const_bits(S.K, 32))
+    def __getattr__(self, name):
+        return getattr(self.C, name)
 
-
-F32MultiplyConstant = EW.specialized("F32MultiplyConstant", 1, ["K", "FTZ"], _multiply_constant, lambda S: (_X, F32),
-                                     doc="RN(x * K) for the f32 word K, folded into the gates: FMUL, or FMUL.FTZ under FTZ")
-F32MultiplyToF64 = _scalar("F32MultiplyToF64", I8.f32_mul_wide, _AB, F64,
-                           "the 48-bit significand product of two f32s as an f64, exact and normal; zeros signed")
-F64Multiply = _scalar("F64Multiply", I8.f64_mul, (("a", F64), ("b", F64)), F64,
-                      "RN(a * b) on f64 words, subnormals kept, overflow to infinity")
-DivisionNumeratorScale = _scalar("DivisionNumeratorScale", BM.div_full_scale_a_gpu, _AB, F32,
-                                 "div.full.f32's scaling of the numerator a by the range of b, each scaling's NaN 0x7FFFFFFF")
-
-
-# --- comparison -------------------------------------------------------------------------------------------------------------
 
 def _all_any(C, x):
     ab = [C.AND(x[i], x[i + 1]) for i in range(0, len(x) - 1, 2)]
@@ -174,48 +156,10 @@ def _lt_ftz(C, a, b):
     return [C.AND(r, C.AND(NOT(nan_a), NOT(nan_b)))]
 
 
-class _Shared:
-    """``C`` whose AND of two forms already ANDed, in either order, reuses that bit: a lowering that runs the builder on a
-    circuit without sharing would otherwise make an OR's AND twice."""
-
-    def __init__(self, C):
-        self.C, self.ands = C, {}
-
-    def AND(self, a, b):
-        key = frozenset((a.key(), b.key()))
-        if key not in self.ands:
-            self.ands[key] = self.C.AND(a, b)
-        return self.ands[key]
-
-    def __getattr__(self, name):
-        return getattr(self.C, name)
-
-
 def _normal(C, x):
     """x is neither a zero nor a subnormal nor a NaN."""
     e = list(x[23:31])
     return C.AND(or_reduce(C, e), NOT(C.AND(and_reduce(C, e), or_reduce(C, x[:23]))))
-
-
-#: the comparisons with zero, each on a flushed x
-COMPARISONS = {
-    "not_equal": lambda C, x: [_normal(C, x)],
-    "greater": lambda C, x: [C.AND(NOT(x[31]), _normal(C, x))],
-}
-
-
-def _compare_zero(C, S, x):
-    if S.COMPARISON not in COMPARISONS:
-        raise ValueError(f"COMPARISON={S.COMPARISON!r}: one of {sorted(COMPARISONS)}")
-    return COMPARISONS[S.COMPARISON](_Shared(C), x)
-
-
-F32GreaterThan = _scalar("F32GreaterThan", f32_gt, _AB, BIT, "a > b on f32 words: a NaN compares false, +0 == -0")
-F32GreaterOrEqualUnordered = _scalar("F32GreaterOrEqualUnordered", _geu, _AB, BIT,
-                                     "setp.geu.f32: not the ordered b > a, so a NaN on either side gives 1")
-F32LessThanFlushToZero = _scalar("F32LessThanFlushToZero", _lt_ftz, _AB, BIT, "setp.lt.ftz.f32: subnormals as zero, NaN false")
-F32CompareZeroFlushToZero = part("F32CompareZeroFlushToZero", ("COMPARISON",), lambda S: (_X, BIT), _compare_zero,
-                                 "setp.ne.ftz.f32 x, 0 or setp.gt.ftz.f32 x, 0 by ``COMPARISON``: a subnormal is zero, NaN false")
 
 
 def _maximum(C, a, b):
@@ -224,11 +168,6 @@ def _maximum(C, a, b):
     r = mux(C, gt_u(C, kb, ka), list(b), list(a))
     return mux(C, NOT(C.AND(NOT(na), NOT(nb))), const_bits(fp.F32_QNAN, 32), r)
 
-
-F32Maximum = _scalar("F32Maximum", _maximum, _AB, F32, "max(a, b): a NaN on either side 0x7FC00000, a on a tie (+0 == -0)")
-
-
-# --- roots, rounding and transcendentals ------------------------------------------------------------------------------------
 
 def _square_root(C, x):
     """sqrt.rn's NaN 0x7FFFFFFF made 0x7FC00000: no other root has bits 22 to 30 all set."""
@@ -255,19 +194,12 @@ def _ceiling_ftz(C, x):
     return mux(C, nan, const_bits(fp.F32_NAN_PTX, 32), out)
 
 
-F32SquareRoot = _scalar("F32SquareRoot", _square_root, _X, F32,
-                        "sqrt.rn.f32: nearest even, subnormals kept, sqrt(-0) = -0; a NaN or negative nonzero x 0x7FC00000")
-F32CeilingFlushToZero = _scalar("F32CeilingFlushToZero", _ceiling_ftz, _X, F32, "cvt.rpi.ftz.f32.f32, a NaN 0x7FFFFFFF")
-F32RoundToInteger = _scalar("F32RoundToInteger", I8.f32_rint, _X, F32, "rint: the nearest integer, ties to even, a NaN quieted")
-F32Exponential = _scalar("F32Exponential", exp_rn, _X, F32, "RN(exp(x)), correctly rounded, subnormals kept, NaN 0x7FC00000")
-F32Logarithm = _scalar("F32Logarithm", log_rn, _X, F32, "RN(ln(x)), correctly rounded; x < 0 and NaN 0x7FC00000")
-F32HyperbolicTangent = _scalar("F32HyperbolicTangent", lambda C, x: tanh_f32(C, x, *TANH_FN), _X, F32,
-                               "RN(tanh(x)) by fixed-point exp and division, NaN 0x7FC00000")
-Bf16HyperbolicTangent = _scalar("Bf16HyperbolicTangent", tanh_bf16, (("x", BF16),), BF16,
-                                "bf16(RN32(tanh(f32(x)))), NaN 0x7FFF")
+def _multiply_constant(S):
+    k = const_bits(S.constant, 32)
+    if S.flush_to_zero:
+        return lambda C, x: BA.F32MulFtz.build(C, x, k)
+    return lambda C, x: fp.f32_mul(C, x, k)
 
-
-# --- conversions --------------------------------------------------------------------------------------------------------------
 
 #: the five right shifts of `_truncate_low_byte`: (shift, bits kept)
 _STAGES = ((16, 23), (8, 15), (4, 11), (2, 9), (1, 8))
@@ -341,29 +273,10 @@ def _f32_to_f16(C, x):
 _BF16_OVERFLOW, _BF16_MAX = 0x7F7F8000, 0x7F7F
 
 
-def _narrow_bf16(C, S, x):
-    r = fp.f32_to_bf16(C, x, W.BF16_NAN_F2FP)
-    if not S.SATURATE:
-        return r
-    _, below = sub(C, list(x[:31]), const_bits(_BF16_OVERFLOW, 31), 31)
-    _, finite = sub(C, list(x[:31]), const_bits(fp.F32_INF + 1, 31), 31)
-    return mux(C, C.AND(NOT(below), finite), const_bits(_BF16_MAX, 15) + [x[31]], r)
-
-
 def _e8m0_cuda(C, x):
     """__nv_cvt_e8m0_to_bf16raw: x << 7, with 0xFF to 0x7FFF and 0 to 0x0040."""
     nan, nonzero = _all_any(C, x)
     return [nan] * 6 + [nan ^ NOT(nonzero)] + list(x) + [ZERO]
-
-
-#: the routines of `E8m0WidenToBf16`
-E8M0_ROUTINES = {"cuda": _e8m0_cuda, "shift": lambda C, x: [ZERO] * 7 + list(x) + [ZERO]}
-
-
-def _e8m0(C, S, x):
-    if S.ROUTINE not in E8M0_ROUTINES:
-        raise ValueError(f"ROUTINE={S.ROUTINE!r}: one of {sorted(E8M0_ROUTINES)}")
-    return E8M0_ROUTINES[S.ROUTINE](C, x)
 
 
 def _order_key(C, x):
@@ -371,34 +284,122 @@ def _order_key(C, x):
     key = [b ^ x[31] for b in x[:31]] + [NOT(x[31])]
     return [OR(C, nan, k) for k in key]
 
+#: `PowerOfTwoCeilF32`'s gates: its word body over Boolean Definitions, compiled and replayed
+_POWER_OF_TWO_CEIL = replayed(EW.on_bits("PowerOfTwoCeilF32", 1, (), _sig((("y", F32),), F32), _power_of_two_ceil_body, None,
+                                         register=False), (), _sig((("y", F32),), F32))
 
-F32ToS8Truncate = _scalar("F32ToS8Truncate", I8.f32_to_s8_rzi, _X, U8,
+
+def _narrow_bf16(S):
+    if S.routine == "nearest_even":
+        return lambda C, x: fp.f32_to_bf16(C, x, W.BF16_NAN_F2FP)
+
+    def saturate(C, x):
+        r = fp.f32_to_bf16(C, x, W.BF16_NAN_F2FP)
+        _, below = sub(C, list(x[:31]), const_bits(_BF16_OVERFLOW, 31), 31)
+        _, finite = sub(C, list(x[:31]), const_bits(fp.F32_INF + 1, 31), 31)
+        return mux(C, C.AND(NOT(below), finite), const_bits(_BF16_MAX, 15) + [x[31]], r)
+    return saturate
+
+
+#: the comparisons with zero, each on a flushed x
+COMPARISONS = {
+    "not_equal": lambda C, x: [_normal(C, x)],
+    "greater": lambda C, x: [C.AND(NOT(x[31]), _normal(C, x))],
+}
+#: the routines of `ConvertE8m0ToBf16`
+E8M0_ROUTINES = {"cuda": _e8m0_cuda, "shift": lambda C, x: [ZERO] * 7 + list(x) + [ZERO]}
+#: the routines of `ConvertF32ToBf16`
+BF16_ROUTINES = ("nearest_even", "nearest_even_saturate")
+
+
+def _flushed(f):
+    return lambda C, S, *e: choose(S, "flush_to_zero", FLUSH) and f(C, *e)
+
+
+def _rounding(value: str, f):
+    """The one routine ``value``, computed by ``f(C, *elements)``."""
+    return lambda S: build(choose(S, "routine", {value: lambda C, S, *e: f(C, *e)}))
+
+
+# --- arithmetic -------------------------------------------------------------------------------------------------------------
+
+SubtractF32 = _plain("SubtractF32", ("nan",), _sig(_AB, F32),
+                     lambda C, S, a, b: fp.f32_sub(C, a, b, nan_word=choose(S, "nan", NANS)),
+                     "FSUB: RN(a - b), IEEE zero signs, subnormals kept, every NaN result the word ``nan`` names")
+FmaF32 = routines("FmaF32", ("routine", "nan"), _sig((("a", F32), ("b", F32), ("c", F32)), F32),
+                  lambda S: build(choose(S, "routine", {"round_down": lambda C, S, a, b, c: fp.f32_fma(
+                      C, a, b, c, rm=True, nan_word=choose(S, "nan", NANS))})),
+                  "a * b + c rounded once (round_down: fma.rm.f32, toward -infinity), every NaN result the word ``nan`` names")
+AddZeroF32 = routines("AddZeroF32", (), _sig(_X, F32),
+                      lambda S: gates(lambda S: lambda C, x: fp.f32_add(C, x, fp.f32_const(0), ir_nan=True)),
+                      "x + +0 (FADD), so -0 is +0; a NaN result the primitive's word", builder=False)
+MulConstantF32 = routines("MulConstantF32", ("constant", "flush_to_zero"), _sig(_X, F32), lambda S: gates(_multiply_constant),
+                          "RN(x * constant) for the f32 word constant, folded into the gates: FMUL, FMUL.FTZ under "
+                          "flush_to_zero", builder=False)
+MulWideF32 = _plain("MulWideF32", (), _sig(_AB, F64), lambda C, S, a, b: I8.f32_mul_wide(C, a, b),
+                    "the 48-bit significand product of two f32s as an f64, exact and normal; zeros signed")
+MulF64 = _plain("MulF64", (), _sig((("a", F64), ("b", F64)), F64), lambda C, S, a, b: I8.f64_mul(C, a, b),
+                "RN(a * b) on f64 words, subnormals kept, overflow to infinity")
+DivisionScaleF32 = _plain("DivisionScaleF32", (), _sig(_AB, F32), lambda C, S, a, b: BM.div_full_scale_a_gpu(C, a, b),
+                          "div.full.f32's scaling of the numerator a by the range of b, each scaling's NaN 0x7FFFFFFF")
+
+# --- comparison -------------------------------------------------------------------------------------------------------------
+
+GreaterThanF32 = _plain("GreaterThanF32", (), _sig(_AB, BIT), lambda C, S, a, b: f32_gt(C, a, b),
+                        "a > b on f32 words: a NaN compares false, +0 == -0")
+GreaterOrEqualUnorderedF32 = _plain("GreaterOrEqualUnorderedF32", (), _sig(_AB, BIT), lambda C, S, a, b: _geu(C, a, b),
+                                    "setp.geu.f32: not the ordered b > a, so a NaN on either side gives 1")
+LessThanF32 = _plain("LessThanF32", ("flush_to_zero",), _sig(_AB, BIT), _flushed(_lt_ftz),
+                     "setp.lt.ftz.f32: subnormals as zero, NaN false")
+CompareZeroF32 = _plain("CompareZeroF32", ("comparison", "flush_to_zero"), _sig(_X, BIT),
+                        lambda C, S, x: choose(S, "flush_to_zero", FLUSH) and choose(S, "comparison", COMPARISONS)(_Shared(C), x),
+                        "setp.ne.ftz.f32 x, 0 or setp.gt.ftz.f32 x, 0 by ``comparison``: a subnormal is zero, NaN false")
+MaxF32 = _plain("MaxF32", (), _sig(_AB, F32), lambda C, S, a, b: _maximum(C, a, b),
+                "max(a, b): a NaN on either side 0x7FC00000, a on a tie (+0 == -0)")
+
+# --- roots and rounding -----------------------------------------------------------------------------------------------------
+
+SqrtF32 = _plain("SqrtF32", (), _sig(_X, F32), lambda C, S, x: _square_root(C, x),
+                 "sqrt.rn.f32: nearest even, subnormals kept, sqrt(-0) = -0; a NaN or negative nonzero x 0x7FC00000")
+CeilF32 = _plain("CeilF32", ("flush_to_zero",), _sig(_X, F32), _flushed(_ceiling_ftz), "cvt.rpi.ftz.f32.f32, a NaN 0x7FFFFFFF")
+RintF32 = _plain("RintF32", (), _sig(_X, F32), lambda C, S, x: I8.f32_rint(C, x),
+                 "rint: the nearest integer, ties to even, a NaN quieted")
+
+# --- conversions --------------------------------------------------------------------------------------------------------------
+
+ConvertF32ToS8 = routines("ConvertF32ToS8", ("routine",), _sig(_X, U8), _rounding("toward_zero", I8.f32_to_s8_rzi),
                           "cvt.rzi.s8.f32: toward zero, 127 or -128 from 128 up by the sign, a NaN 0")
-F32ToI64Truncate = _scalar("F32ToI64Truncate", _to_i64, _X, I64, "cvt.rzi.s64.f32: toward zero, saturating, a NaN 0")
-F32ToU32TruncateLowByte = _scalar("F32ToU32TruncateLowByte", _truncate_low_byte, _X, U8,
-                                  "the low byte of x truncated to a u32, 0xFF where it saturates, 0 for a NaN or below 1")
-F64ToU32RoundSaturate = _scalar("F64ToU32RoundSaturate", I8.f64_to_u32_rni_sat, (("x", F64),), U32,
-                                "cvt.rni.sat.u32.f64: nearest even, saturated at 2^32 - 1; a negative x or a NaN 0")
-F16WidenToF32 = _scalar("F16WidenToF32", _f16_to_f32, (("h", F16),), F32, "__half2float, a NaN 0x7FFFFFFF")
-F32NarrowToF16 = _scalar("F32NarrowToF16", _f32_to_f16, _X, F16, "cvt.rn.f16.f32, a NaN 0x7FFF")
-F32NarrowToBf16 = EW.specialized("F32NarrowToBf16", 1, ["SATURATE"], lambda S: lambda C, x: _narrow_bf16(C, S, x),
-                                 lambda S: (_X, BF16),
-                                 doc="cvt.rn.bf16.f32 (F2FP.BF16.F32), a NaN 0x7FFF; under SATURATE a result of +-inf is "
-                                     "+-0x7F7F")
-E8m0WidenToBf16 = part("E8m0WidenToBf16", ("ROUTINE",), lambda S: ((("x", E8M0),), BF16), _e8m0,
-                       "the bf16 of a ue8m0 scale: x << 7 (``shift``), or with 0xFF to 0x7FFF and 0 to 0x0040 (``cuda``)")
-F32ToOrderKey = _scalar("F32ToOrderKey", _order_key, _X, U32,
-                        "the radix-sort key: the low 31 bits XOR the sign, the top bit its complement; a NaN all ones")
-F32FromOrderKey = _scalar("F32FromOrderKey", lambda C, k: [b ^ NOT(k[31]) for b in k[:31]] + [NOT(k[31])], (("k", U32),), F32,
-                          "the f32 of a radix-sort key")
-PowerOfTwoCeiling = flat("PowerOfTwoCeiling", 1, [], lambda S: ((("y", F32),), F32), _power_of_two_ceiling_body, None)
-PowerOfTwoCeiling.doc = ("the power of two at or above max(|y|, 1e-10): (bits(m) + 0x7FFFFF) & 0xFF800000, +inf for +inf, "
-                         "a NaN y 2^-33, fmaxf's 1e-10")
-PowerOfTwoCeilingExponent = _scalar("PowerOfTwoCeilingExponent",
-                                    lambda C, s: add(C, list(s), const_bits(0x7FFFFF, 32), width=32)[23:31], (("s", F32),), U8,
-                                    "the exponent byte of the power of two at or above a positive s: bits 23..30 of "
-                                    "bits(s) + 0x7FFFFF")
-Bf16IsNotANumber = CompositeDefinition("Bf16IsNotANumber", 1, (), lambda S: ((("x", BF16),), BIT),
-                                       lambda B, S, x: lift_body(bind(_bf16_is_nan_words))(B, S, x),
-                                       doc="1 iff x is a bf16 NaN: neither below +inf nor above -inf",
-                                       conformance="exact-model-tested")
+ConvertF32ToI64 = routines("ConvertF32ToI64", ("routine",), _sig(_X, I64), _rounding("toward_zero", _to_i64),
+                           "cvt.rzi.s64.f32: toward zero, saturating, a NaN 0")
+ConvertF32ToU32LowByte = routines("ConvertF32ToU32LowByte", ("routine",), _sig(_X, U8),
+                                  _rounding("toward_zero", _truncate_low_byte),
+                                  "the low byte of x converted to a u32 toward zero, 0xFF where it saturates, 0 for a NaN or "
+                                  "below 1")
+ConvertF64ToU32 = routines("ConvertF64ToU32", ("routine",), _sig((("x", F64),), U32),
+                           _rounding("nearest_even_saturate", I8.f64_to_u32_rni_sat),
+                           "cvt.rni.sat.u32.f64: nearest even, saturated at 2^32 - 1; a negative x or a NaN 0")
+ConvertF16ToF32 = _plain("ConvertF16ToF32", (), _sig((("h", F16),), F32), lambda C, S, h: _f16_to_f32(C, h),
+                         "__half2float, exact; a NaN 0x7FFFFFFF")
+ConvertF32ToF16 = routines("ConvertF32ToF16", ("routine",), _sig(_X, F16), _rounding("nearest_even", _f32_to_f16),
+                           "cvt.rn.f16.f32, a NaN 0x7FFF")
+ConvertF32ToBf16 = routines("ConvertF32ToBf16", ("routine",), _sig(_X, BF16),
+                            lambda S: gates(_narrow_bf16) if S.routine in BF16_ROUTINES else choose(S, "routine", {}),
+                            "cvt.rn.bf16.f32 (F2FP.BF16.F32), a NaN 0x7FFF; nearest_even_saturate (.satfinite) makes a "
+                            "result of +-inf +-0x7F7F", builder=False)
+ConvertE8m0ToBf16 = _plain("ConvertE8m0ToBf16", ("routine",), _sig((("x", E8M0),), BF16),
+                           lambda C, S, x: choose(S, "routine", E8M0_ROUTINES)(C, x),
+                           "the bf16 of a ue8m0 scale: x << 7 (shift), or with 0xFF to 0x7FFF and 0 to 0x0040 (cuda)")
+ConvertF32ToOrderKey = _plain("ConvertF32ToOrderKey", (), _sig(_X, U32), lambda C, S, x: _order_key(C, x),
+                              "the radix-sort key: the low 31 bits XOR the sign, the top bit its complement; a NaN all ones")
+ConvertOrderKeyToF32 = _plain("ConvertOrderKeyToF32", (), _sig((("k", U32),), F32),
+                              lambda C, S, k: [b ^ NOT(k[31]) for b in k[:31]] + [NOT(k[31])], "the f32 of a radix-sort key")
+PowerOfTwoCeilF32 = routines("PowerOfTwoCeilF32", (), _sig((("y", F32),), F32), lambda S: gates(_POWER_OF_TWO_CEIL),
+                             "the power of two at or above max(|y|, 1e-10): (bits(m) + 0x7FFFFF) & 0xFF800000, +inf for "
+                             "+inf, a NaN y 2^-33, fmaxf's 1e-10", builder=False)
+PowerOfTwoCeilExponentF32 = _plain("PowerOfTwoCeilExponentF32", (), _sig((("s", F32),), U8),
+                                   lambda C, S, s: add(C, list(s), const_bits(0x7FFFFF, 32), width=32)[23:31],
+                                   "the exponent byte of the power of two at or above a positive s: bits 23..30 of "
+                                   "bits(s) + 0x7FFFFF")
+IsNanBf16 = routines("IsNanBf16", (), _sig((("x", BF16),), BIT),
+                     lambda S: body(lambda B, S, x: lift_body(bind(_is_nan_bf16_words))(B, S, x)),
+                     "1 iff x is a bf16 NaN: neither below +inf nor above -inf", builder=False)

@@ -1,156 +1,140 @@
 {
  "definitions": {
-  "Bf16HyperbolicTangent_v1": {
-   "and": 391,
-   "type": "9efa1764d842384a201d9961564c12ceda909653d7bcbdd6b3eae99aa335f4b9f9748d77fc6ebb022793992076ff63c7a311cda6b8e52c56dc978c2f51fd404b"
-  },
-  "Bf16IsNotANumber_v1": {
-   "and": 57,
-   "type": "db813dcdd7f89a48202ebaa93843ff0bd13c60aaccdb4741505465dcb93e8fb1638753b3b3e476630effcd111eb830da85ee8bfc7656495a96a8b711ae29002c"
-  },
-  "DivisionNumeratorScale_v1": {
-   "and": 597,
-   "type": "8b653603453a07db823c367945fac31d0b7cc1370722c58e46512357e5f41ddf0feaa1959275de95a7fe111597212f6381f29e1d9b0f92273309422afc55de15"
-  },
-  "E8m0WidenToBf16_v1{ROUTINE='cuda'}": {
-   "and": 10,
-   "type": "f527f78133022a875c797f80c4d228279e2a58d2def331b9adbf61a9858fae4c57198d817990db9248e5e88cf00e148d4d5c00f24e88422fb12bb282deb9a2e0"
-  },
-  "E8m0WidenToBf16_v1{ROUTINE='shift'}": {
-   "and": 0,
-   "type": "642a8d664b8501d4460427e1147db740410a9f4493d6d98678d14ea426c903cd7b28b410e8f37a3311266301e9b35e0c4c55665ed488abfd22133089417e6083"
-  },
-  "F16WidenToF32_v1": {
-   "and": 213,
-   "type": "298148c10099542221175c8f158b348ea85fcfd40b3f19943f9146967a32d11b3d56635aec0fb30b3e216412ec1816e0024d81b53054e5b91f3d37794bc2764f"
-  },
-  "F32AddPositiveZero_v1": {
+  "AddZeroF32_v1": {
    "and": 399,
    "type": "d4834ca7cc7e29a2be7e79681699fa7fd525b4915b191fced88f74750bec37f193e1c1e28f564b617d7b2c1e950bbd9a84ebb22a8684194da0de0ac96206baa5"
   },
-  "F32CeilingFlushToZero_v1": {
+  "CeilF32_v1{flush_to_zero=True}": {
    "and": 315,
    "type": "a2384f4d95cd44f2a4077698a23ba3ad8b65450a63c76be81272159c460a8646ae06b1a57d89c8474dcac25d19b61916dde061555d92c5f2f109e1f4f4157498"
   },
-  "F32CompareZeroFlushToZero_v1{COMPARISON='greater'}": {
+  "CompareZeroF32_v1{comparison='greater',flush_to_zero=True}": {
    "and": 35,
    "type": "9c8b4332f01e7850a92d5657987b273b55ad0f6f77191a693f811e7c2f458907f8180f8240034800acbd7d93b3dd35e6f684140313e2193e69e3b367b7a8fad8"
   },
-  "F32CompareZeroFlushToZero_v1{COMPARISON='not_equal'}": {
+  "CompareZeroF32_v1{comparison='not_equal',flush_to_zero=True}": {
    "and": 34,
    "type": "cce59eef31b5224c4efd9c08de79be61d4aa6d0a56b243e49333b922e33a867153de77701f5af4302bf9a10b963917b7492f05c686b76dde0637602d64718bb8"
   },
-  "F32Exponential_v1": {
-   "and": 6484,
-   "type": "4a542988ff9d3be161a1ca094b2cc379896b00e780297f479d19b7d7483cc2156bc527d5f40bff1260bbafae81d8e9a626f4ada872f154cd53316dae8bca8d0f"
+  "ConvertE8m0ToBf16_v1{routine='cuda'}": {
+   "and": 10,
+   "type": "f527f78133022a875c797f80c4d228279e2a58d2def331b9adbf61a9858fae4c57198d817990db9248e5e88cf00e148d4d5c00f24e88422fb12bb282deb9a2e0"
   },
-  "F32FromOrderKey_v1": {
+  "ConvertE8m0ToBf16_v1{routine='shift'}": {
    "and": 0,
-   "type": "95be99c6de15c92a99381ca4f15a537e25acf2b29847b70034ccf24d4cb6a982d1beac90e5e3408ff5e94ea985906e37d285b4ab0ca768310be539bdcde1381b"
+   "type": "642a8d664b8501d4460427e1147db740410a9f4493d6d98678d14ea426c903cd7b28b410e8f37a3311266301e9b35e0c4c55665ed488abfd22133089417e6083"
   },
-  "F32GreaterOrEqualUnordered_v1": {
-   "and": 104,
-   "type": "5575382f471c49984631391a88bd107e8e44647e60f6f2d0e28d3c42ef9c6971d0142b7563094ff40b3547b437e005937be879ea9088dc0836b1623821e80101"
+  "ConvertF16ToF32_v1": {
+   "and": 213,
+   "type": "298148c10099542221175c8f158b348ea85fcfd40b3f19943f9146967a32d11b3d56635aec0fb30b3e216412ec1816e0024d81b53054e5b91f3d37794bc2764f"
   },
-  "F32GreaterThan_v1": {
-   "and": 153,
-   "type": "ed5cdd99218846ebffc879dcb81f8258e4fda5d3cb9a8e6dcabac8374c6752e059bbb0a37385dd521b43fec8ebd0f94088cea47de049c2cec5ea3d802c807cd8"
-  },
-  "F32HyperbolicTangent_v1": {
-   "and": 15719,
-   "type": "17fb29e5e866b996cfa956cf85f8271e285514229bd3ed88124d080bf4ab9728a2d370393ed22c73aba9ef4ecc3b2f5a8c1196285bde5a5335310b1932df8463"
-  },
-  "F32LessThanFlushToZero_v1": {
-   "and": 136,
-   "type": "ab30549066df8e8500904c2893e8b2d6daa692003537b4dd4477e1daf6afa4e43cc8c1ef74f4815d2654a5ad99d50341df470420cb6231a193bedace44adc9b0"
-  },
-  "F32Logarithm_v1": {
-   "and": 3541,
-   "type": "6b39ff0343e439de56a9ca63e7f8aff5970536df159fcd0bfcb7d4b24da4d35049e6e6648b960331ee8f004c6f0f388f87478ce6acfcdf602f4cb8bd07831937"
-  },
-  "F32Maximum_v1": {
-   "and": 167,
-   "type": "25f82d3ecd2c0e18530fa499e0b9ef898d8ba146b715d2e9e24017ccc7318f4589c56caf194a4f0ea29b1f0066e2e42805a39de87bd54c2a9bafac6940067a4b"
-  },
-  "F32MultiplyAddRoundDown_v1{NAN='canonical'}": {
-   "and": 4518,
-   "type": "176792b6cd2a2268a8f96d84141fa6bb309762d1d9b4757e1a408a828b0a93658685a301cbb3a87d62abb27ecbb43178c6653cc8a9382307148f40e540cd76c9"
-  },
-  "F32MultiplyAddRoundDown_v1{NAN='gpu'}": {
-   "and": 4518,
-   "type": "b28208ba8ba5d629ed7a1ceac3f177f13b1a83b3af9f2153a4d36f3fe6f7a065a274cf0b96b6e228cd472b2a77c3097b061d74306fac7d313969c4b62564bfb9"
-  },
-  "F32MultiplyConstant_v1{K=1069066811,FTZ=False}": {
-   "and": 1513,
-   "type": "e72884b2f03536b9f66df7a05faf9372dd32714bb30068389218e016d8690ab3c9fffda8020187ed3084593f2f5b8930c8aab4291559bc1b9ee5e3a439303172"
-  },
-  "F32MultiplyConstant_v1{K=1069066811,FTZ=True}": {
-   "and": 1565,
-   "type": "de43c6b2c44b2bb62a7bc8ef0e959419efe1ae455278ad5a3085c6a647c6a8af3c21f2d0dff52c0038f32db801dd9d2d5dcf2cf1e1b5533aa63d93fff46675a2"
-  },
-  "F32MultiplyToF64_v1": {
-   "and": 1916,
-   "type": "70f940864f3b952d173d75189cb063298433de9b61123d9954e31fa18c71b347a26307e7930f29ed68fe02145c637f5c65bed661b138038972d7ac345a25d1f0"
-  },
-  "F32NarrowToBf16_v1{SATURATE=False}": {
+  "ConvertF32ToBf16_v1{routine='nearest_even'}": {
    "and": 66,
    "type": "b64a9584361359c6e2d707afbd08450004ee2c3196ff2d6582359f061329b3c8cbb88c0347515e514f8d30f6b3b24541c1159f2bc362449fbf50d9c799b0e2d8"
   },
-  "F32NarrowToBf16_v1{SATURATE=True}": {
+  "ConvertF32ToBf16_v1{routine='nearest_even_saturate'}": {
    "and": 128,
    "type": "bff0e61bfa017af60e83c655e2b0a9423f540b9ee5ab5abb486c3e2f02ef41badecce5a71f7d2bde5b5ca30739ab92d54a4b66fea5b3dce5ba0befef6128f002"
   },
-  "F32NarrowToF16_v1": {
+  "ConvertF32ToF16_v1{routine='nearest_even'}": {
    "and": 609,
    "type": "925c6f33fa666cf70d6e2250da16453b2252d7794a915316b6119ee33f2ffa29e4ad33fbcd34e38ee843a0ab84f0265f2854b283f4b1447e74c609a4dd33aaa2"
   },
-  "F32RoundToInteger_v1": {
-   "and": 223,
-   "type": "5993b3625ca51880b8bffd1c21922736b63eac64ae232e521bee5efe83581811362e361538afd63914aac9213e31c71a93d54b83ce3ebe46985ec79fc7791ef6"
-  },
-  "F32SquareRoot_v1": {
-   "and": 967,
-   "type": "83c96a90ba6d630982a033333edd66b3ba4c8c3e890962794a78d202a47fb6e35b9c4bfe560e60badae443e45a2f986c1d752c5d4dfda1d49846b8626a6aaa42"
-  },
-  "F32Subtract_v1{NAN='canonical'}": {
-   "and": 781,
-   "type": "3482cd389f7ee4d64a519b798c69df72e79ff17010eab642841b56c32016a57ace99d380770a968bdb4f15ae585192ed93692afb80d683fe476ba66ac3fc4a4c"
-  },
-  "F32Subtract_v1{NAN='gpu'}": {
-   "and": 781,
-   "type": "c568ce3d2ab577fb3597669b8a1f937156dcd4bad7642ba5467a7bde527fe55107fcea66e51e3d0dedd6a7215a225cdb0c039c74a4694fd7c3e5a9c9c183e09d"
-  },
-  "F32ToI64Truncate_v1": {
+  "ConvertF32ToI64_v1{routine='toward_zero'}": {
    "and": 536,
    "type": "13ed49ddbd68531382cf3efdf0b6c12e290a580dc12d7eb21d9c1d11a3ee75ae1190729a8563269ff5fea4f584d4c9d8b9472c5a72021eb6fb5db062120c55b6"
   },
-  "F32ToOrderKey_v1": {
+  "ConvertF32ToOrderKey_v1": {
    "and": 62,
    "type": "910f23ccc6439d45bad72e83dbba7c4953ccd9c4bc46e41a92af2880cdeb3ed0631aeb420941be17c3bbafe581c943eba14c1f31cc9463b2ceee288f6dbeed3f"
   },
-  "F32ToS8Truncate_v1": {
+  "ConvertF32ToS8_v1{routine='toward_zero'}": {
    "and": 90,
    "type": "762480b131e0929d13ea71ef0b0511453cd83f6021337bc63a5ef13c23ec27fc792a659c6f7bce9c78f784bea11d08df6eaff0d30662a0635940fde406db9cc7"
   },
-  "F32ToU32TruncateLowByte_v1": {
+  "ConvertF32ToU32LowByte_v1{routine='toward_zero'}": {
    "and": 111,
    "type": "ae3b40c5e9de1429de8c5b7be7b013288d47ae1734b0e10a500612f1ef560477f035236d95f9ff6a6a191ecfd28eee9808aab24b095d4b56454fab80496079e1"
   },
-  "F64Multiply_v1": {
-   "and": 8441,
-   "type": "8719e6bf5ad737408c0be541c8862868b8a082dd40ee2922dbf776b713aa19555e582191afbdaddf5e10fe2f4e07391c9d9066bbbb0b925b163c7871241b6948"
-  },
-  "F64ToU32RoundSaturate_v1": {
+  "ConvertF64ToU32_v1{routine='nearest_even_saturate'}": {
    "and": 534,
    "type": "5234e5a937ef34f9bb99e95853e3e40c1f775ba01fd4ea7a5b5fdc26d1d00023c26734f822a69ee69ec5a6121286df33845829a3147b567e4d46e93ae9c28bdb"
   },
-  "PowerOfTwoCeilingExponent_v1": {
+  "ConvertOrderKeyToF32_v1": {
+   "and": 0,
+   "type": "95be99c6de15c92a99381ca4f15a537e25acf2b29847b70034ccf24d4cb6a982d1beac90e5e3408ff5e94ea985906e37d285b4ab0ca768310be539bdcde1381b"
+  },
+  "DivisionScaleF32_v1": {
+   "and": 597,
+   "type": "8b653603453a07db823c367945fac31d0b7cc1370722c58e46512357e5f41ddf0feaa1959275de95a7fe111597212f6381f29e1d9b0f92273309422afc55de15"
+  },
+  "FmaF32_v1{routine='round_down',nan='canonical'}": {
+   "and": 4518,
+   "type": "176792b6cd2a2268a8f96d84141fa6bb309762d1d9b4757e1a408a828b0a93658685a301cbb3a87d62abb27ecbb43178c6653cc8a9382307148f40e540cd76c9"
+  },
+  "FmaF32_v1{routine='round_down',nan='gpu'}": {
+   "and": 4518,
+   "type": "b28208ba8ba5d629ed7a1ceac3f177f13b1a83b3af9f2153a4d36f3fe6f7a065a274cf0b96b6e228cd472b2a77c3097b061d74306fac7d313969c4b62564bfb9"
+  },
+  "GreaterOrEqualUnorderedF32_v1": {
+   "and": 104,
+   "type": "5575382f471c49984631391a88bd107e8e44647e60f6f2d0e28d3c42ef9c6971d0142b7563094ff40b3547b437e005937be879ea9088dc0836b1623821e80101"
+  },
+  "GreaterThanF32_v1": {
+   "and": 153,
+   "type": "ed5cdd99218846ebffc879dcb81f8258e4fda5d3cb9a8e6dcabac8374c6752e059bbb0a37385dd521b43fec8ebd0f94088cea47de049c2cec5ea3d802c807cd8"
+  },
+  "IsNanBf16_v1": {
+   "and": 57,
+   "type": "db813dcdd7f89a48202ebaa93843ff0bd13c60aaccdb4741505465dcb93e8fb1638753b3b3e476630effcd111eb830da85ee8bfc7656495a96a8b711ae29002c"
+  },
+  "LessThanF32_v1{flush_to_zero=True}": {
+   "and": 136,
+   "type": "ab30549066df8e8500904c2893e8b2d6daa692003537b4dd4477e1daf6afa4e43cc8c1ef74f4815d2654a5ad99d50341df470420cb6231a193bedace44adc9b0"
+  },
+  "MaxF32_v1": {
+   "and": 167,
+   "type": "25f82d3ecd2c0e18530fa499e0b9ef898d8ba146b715d2e9e24017ccc7318f4589c56caf194a4f0ea29b1f0066e2e42805a39de87bd54c2a9bafac6940067a4b"
+  },
+  "MulConstantF32_v1{constant=1069066811,flush_to_zero=False}": {
+   "and": 1513,
+   "type": "e72884b2f03536b9f66df7a05faf9372dd32714bb30068389218e016d8690ab3c9fffda8020187ed3084593f2f5b8930c8aab4291559bc1b9ee5e3a439303172"
+  },
+  "MulConstantF32_v1{constant=1069066811,flush_to_zero=True}": {
+   "and": 1565,
+   "type": "de43c6b2c44b2bb62a7bc8ef0e959419efe1ae455278ad5a3085c6a647c6a8af3c21f2d0dff52c0038f32db801dd9d2d5dcf2cf1e1b5533aa63d93fff46675a2"
+  },
+  "MulF64_v1": {
+   "and": 8441,
+   "type": "8719e6bf5ad737408c0be541c8862868b8a082dd40ee2922dbf776b713aa19555e582191afbdaddf5e10fe2f4e07391c9d9066bbbb0b925b163c7871241b6948"
+  },
+  "MulWideF32_v1": {
+   "and": 1916,
+   "type": "70f940864f3b952d173d75189cb063298433de9b61123d9954e31fa18c71b347a26307e7930f29ed68fe02145c637f5c65bed661b138038972d7ac345a25d1f0"
+  },
+  "PowerOfTwoCeilExponentF32_v1": {
    "and": 29,
    "type": "b25ca766c072f1397a014d7b79a01b003f01cd18a367f1329ab13dfd010e5e213564393213a717e331f8d71d82d95ae919176f9f8a5e5ee4fe670a68b0a8e7f3"
   },
-  "PowerOfTwoCeiling_v1": {
+  "PowerOfTwoCeilF32_v1": {
    "and": 153,
    "type": "156ef2de1095d40f78041a8d882717c01adff79ef3091996a27812d4518f0a8d48567d89e35b2687241f41a48a1a871b2deff1dd09779f3467aa32b0deebf186"
+  },
+  "RintF32_v1": {
+   "and": 223,
+   "type": "5993b3625ca51880b8bffd1c21922736b63eac64ae232e521bee5efe83581811362e361538afd63914aac9213e31c71a93d54b83ce3ebe46985ec79fc7791ef6"
+  },
+  "SqrtF32_v1": {
+   "and": 967,
+   "type": "83c96a90ba6d630982a033333edd66b3ba4c8c3e890962794a78d202a47fb6e35b9c4bfe560e60badae443e45a2f986c1d752c5d4dfda1d49846b8626a6aaa42"
+  },
+  "SubtractF32_v1{nan='canonical'}": {
+   "and": 781,
+   "type": "3482cd389f7ee4d64a519b798c69df72e79ff17010eab642841b56c32016a57ace99d380770a968bdb4f15ae585192ed93692afb80d683fe476ba66ac3fc4a4c"
+  },
+  "SubtractF32_v1{nan='gpu'}": {
+   "and": 781,
+   "type": "c568ce3d2ab577fb3597669b8a1f937156dcd4bad7642ba5467a7bde527fe55107fcea66e51e3d0dedd6a7215a225cdb0c039c74a4694fd7c3e5a9c9c183e09d"
   }
  }
 }

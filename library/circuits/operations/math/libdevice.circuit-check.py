@@ -9,11 +9,10 @@ def _boolean_roots() -> list[Any]:
 
     from operations.math import libdevice as D
 
-    fixed = (D.LibdeviceExpReduce, D.LibdeviceExpScale, D.LibdeviceExp, D.Exp2ApproximateReduce, D.Exp2ApproximateScale,
-             D.Exp2Approximate, D.LibdeviceExp2, D.LibdeviceLog2, D.LibdeviceFastDivideReciprocal, D.Log2ApproximateFlushToZero,
-             D.Log2ApproximateMantissa, D.Exp2Table, D.ExpOfDifferenceApproximate, D.F32SquareRootToBf16, D.F64PowerHalf,
-             D.Exp2Polynomial)
-    return [bind(d) for d in fixed] + [
-        *(bind(D.LibdeviceLog, FTZ=f, NAN=n) for f, n in ((True, "gpu"), (False, "gpu"), (True, "quiet"))),
-        *(bind(D.Sigmoid, ROUTINE=r) for r in D.ROUTINES),
-    ]
+    fixed = (D.ExpF32Reduction, D.ExpF32Scale, D.Exp2F32Reduction, D.Exp2F32Scale, D.SpecialFunctionLog2F32,
+             D.SpecialFunctionLog2MantissaF32, D.SqrtF32ToBf16, D.Exp2Table)
+    routines = {D.ExpF32: ("correctly_rounded", "cuda_expf"), D.Exp2F32: ("cuda_exp2f", "ex2_approx", "polynomial"),
+                D.LogF32: tuple(D.LOG_ROUTINES), D.Log2F32: ("cuda_log2f", "special_function"),
+                D.ReciprocalF32: ("cuda_fdividef",), D.TanhF32: ("correctly_rounded",), D.TanhBfloat16: ("correctly_rounded",),
+                D.SigmoidF32: tuple(D.SIGMOID_ROUTINES), D.ExpDifferenceF32: ("triton",), D.PowHalfF64: ("glibc",)}
+    return [bind(d) for d in fixed] + [bind(d, routine=r) for d, rs in routines.items() for r in rs]
