@@ -236,6 +236,27 @@ def test_the_fused_query_entry_states_the_constants_vllm_passes(operands: set[st
     assert dict(launch.signature.constants) == seen
 
 
+@pytest.mark.parametrize(("at", "made", "arguments"), [
+    pytest.param(shape((0, 8)), ["cp_gather_indexer_k_quant_cache", "fp8_fp4_mqa_logits", "top_k_per_row_prefill"],
+                 {"q.0", "kv.0", "kv.1", "weights", "cu_seqlen_ks", "cu_seqlen_ke", "return"}, id="prefill"),
+    pytest.param(shape((100, 1)), ["fp8_fp4_paged_mqa_logits", "persistent_topk"],
+                 {"q.0", "kv_cache", "weights", "context_lens", "block_tables", "schedule_metadata", "return"},
+                 id="decode"),
+])
+def test_the_indexer_names_the_logits_entries_where_the_replay_observes_them(at: Invocation, made: list[str],
+                                                                             arguments: set[str]) -> None:
+    """A prefill gathers its keys out of the paged cache before its logits; the logits' ports are arguments of the
+    DeepGEMM function the indexer calls, observed at the hook site that binds it."""
+    from verity_vllm.recorder.hooks import SITES
+
+    launches = DISPATCH.kernel(("indexer", "fp8")).launches(at, MODEL, C8)
+    assert [x.signature.symbol.split(".")[-2 if x.signature.entry.value == "dispatcher" else -1]
+            for x in launches] == made
+    logits = launches[-2]
+    assert logits.signature.symbol in {f"{s.module}.{s.attribute}" for s in SITES if s.kind == "entry"}
+    assert {p.argument for c in logits.calls for p in (*c.inputs.values(), *c.outputs.values())} <= arguments
+
+
 def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.collectives import AllReduce

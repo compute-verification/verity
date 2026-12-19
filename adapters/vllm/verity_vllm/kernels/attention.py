@@ -71,6 +71,11 @@ def decode_logits(configuration: Configuration) -> int:
 
 
 ROTARY = "_C.rotary_embedding.default"
+INDEXER = "vllm.model_executor.layers.sparse_attn_indexer."
+MQA_LOGITS, PAGED_MQA_LOGITS = INDEXER + "fp8_fp4_mqa_logits", INDEXER + "fp8_fp4_paged_mqa_logits"
+"""DeepGEMM's indexer logits, entered where the indexer binds them."""
+GATHER_KEYS = "_C_cache_ops.cp_gather_indexer_k_quant_cache.default"
+"""The prefill's copy of its requests' indexer keys and scales out of the paged cache, which its logits read."""
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
 
@@ -283,17 +288,23 @@ class SparseMlaIndexer:
         rows = indexer_split(invocation, configuration)
         b = Builder()
         decode, prefill = range(rows.decode), range(rows.decode, len(rows.keys))
-        for part, (logits, topk) in ((prefill, ("vllm.utils.deep_gemm.fp8_fp4_mqa_logits", "top_k_per_row_prefill")),
-                                     (decode, ("vllm.utils.deep_gemm.fp8_fp4_paged_mqa_logits", "persistent_topk"))):
+        for part, (logits, topk) in ((prefill, (MQA_LOGITS, "top_k_per_row_prefill")),
+                                     (decode, (PAGED_MQA_LOGITS, "persistent_topk"))):
             if not part:
                 continue
-            if part is prefill and sum(rows.keys[t] for t in part) > MAX_LOGITS:
-                raise Refused("kernel-missing", f"layer {invocation.layer}: prefill logits past one launch's budget")
-            scores = Launch(signature=Signature(logits, Entry.PYTHON, writes=("logits",)), calls=tuple(
+            if part is prefill:
+                if sum(rows.keys[t] for t in part) > MAX_LOGITS:
+                    raise Refused("kernel-missing", f"layer {invocation.layer}: prefill logits past one launch's budget")
+                b.add((Launch(signature=Signature(GATHER_KEYS, Entry.DISPATCHER, writes=("dst_k", "dst_scale")), calls=()),))
+                keys, constants = ("kv.0", "kv.1"), {"clean_logits": False}
+            else:
+                keys = ("kv_cache", "kv_cache")
+                constants = {"clean_logits": False, "max_model_len": int(configuration.engine["max_model_len"])}
+            scores = Launch(signature=Signature(logits, Entry.PYTHON, writes=(), constants=constants), calls=tuple(
                 _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
-                      {"q": operand("q_fp8", "iq_fp8"), "w": operand("weights", "iw"), "k": operand("kv_cache", "keys", WHOLE, UNLOCATED),
-                       "ks": operand("kv_cache_scales", "key_scales", WHOLE, UNLOCATED)},
-                      {"logits": operand("logits", "logits")}, range(t, t + 1)) for t in part))
+                      {"q": operand("q.0", "iq_fp8"), "w": operand("weights", "iw"), "k": operand(keys[0], "keys", WHOLE, UNLOCATED),
+                       "ks": operand(keys[1], "key_scales", WHOLE, UNLOCATED)},
+                      {"logits": operand("return", "logits")}, range(t, t + 1)) for t in part))
             calls: list[Call] = []
             for i, t in enumerate(part):
                 calls += _select(ix.topk, rows.keys[t], t, Wired(launch=0, calls=(i,), port="logits"),

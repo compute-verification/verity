@@ -38,6 +38,8 @@ _SPECULATOR = "vllm.v1.worker.gpu.spec_decode.autoregressive.speculator"
 _BUFFERS = "vllm.v1.worker.gpu.buffer_utils"
 _ATTENTION = "vllm.model_executor.layers.attention.attention"
 _MOE = "vllm.model_executor.layers.fused_moe.runner.moe_runner"
+# binds DeepGEMM's logits at its import: the indexer calls them by these names
+_INDEXER = "vllm.model_executor.layers.sparse_attn_indexer"
 # imports the extension that registers the `_C` ops, so its `torch.ops._C` holds them once it has run
 _CUDA = "vllm.platforms.cuda"
 
@@ -86,6 +88,8 @@ SITES: tuple[HookSite, ...] = (
     _at("py.trtllm_ragged_attention_deepseek", "flashinfer.prefill", "trtllm_ragged_attention_deepseek", "entry"),
     _at("py.fused_q_cutedsl", "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl", "fused_q_cutedsl", "entry"),
     _at("py.flash_attn_varlen_func", "vllm.vllm_flash_attn", "flash_attn_varlen_func", "entry"),
+    _at("py.fp8_fp4_mqa_logits", _INDEXER, "fp8_fp4_mqa_logits", "entry"),
+    _at("py.fp8_fp4_paged_mqa_logits", _INDEXER, "fp8_fp4_paged_mqa_logits", "entry"),
     _at("py.build_topk_mask", "vllm.model_executor.layers.attention.sparse_mla_attention", "_build_topk_mask", "entry"),
 )
 """Every site; no two share a build and a role."""
