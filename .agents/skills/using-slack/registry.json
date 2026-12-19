@@ -83,8 +83,7 @@
         "tools/agent-guard/",
         "tools/research/",
         ".cursor/",
-        ".python-version",
-        "benchmarks/security_findings/"
+        ".python-version"
       ],
       "branch_suffixes": [
         "558b",
@@ -129,7 +128,6 @@
         "benchmarks/dsa_topk/",
         "benchmarks/route_capture/",
         "benchmarks/spot_proved/",
-        "benchmarks/unit_walk/",
         "adapters/vllm/verity_vllm/protocols/spot.py",
         "security/Definitions/Hash/",
         "security/Proofs/Hash/",
@@ -427,10 +425,6 @@
         "calibration/pouw/theory/",
         "tests/benchmarks/pouw/test_lean_headline.py",
         "tests/benchmarks/pouw/test_lean_headline_dc.py",
-        "benchmarks/lists/",
-        "tests/benchmarks/lists/",
-        "benchmarks/loop/",
-        "tests/benchmarks/loop/",
         "calibration/tensor_duty/",
         "security/Definitions/ResourceAccounting/Actual.lean",
         "security/Definitions/ResourceAccounting/Actual/",
@@ -479,7 +473,6 @@
         "calibration/rate_squaring/",
         "benchmarks/vllm_encoded/",
         "benchmarks/word_codec/",
-        "benchmarks/demo_minutes/onsite_minutes.py", "tests/benchmarks/demo_minutes/test_onsite_minutes.py",
         "tools/verity/cli/verity_cli/configurations.toml",
         "adapters/vllm/verity_vllm/protocols/pous.py",
         "verity/protocols/accounting/memory/pous/attester/",
@@ -654,10 +647,8 @@
         "benchmarks/certifier_term/",
         "benchmarks/network_e2e/",
         "benchmarks/datacenter/",
-        "benchmarks/network_sim/",
         "benchmarks/prove_path/",
         "calibration/attester_timing/",
-        "benchmarks/attester_load/",
         "security/Definitions/Certifier.lean",
         "security/Definitions/Certifier/NetWitness.lean",
         "security/Definitions/Pouw/Guarantees/Bridges.lean",
@@ -772,10 +763,8 @@
       "owns": [
         "tools/verity/lean/",
         "tools/lean/",
-        "benchmarks/lean_records/",
         ".agents/skills/lean-proofs/",
         "security/",
-        "benchmarks/proof_status/",
         "security/.gitignore",
         "security/README.md",
         "security/lake-manifest.json",
@@ -857,7 +846,6 @@
         "benchmarks/runs/README.md",
         "benchmarks/runs/remote.toml",
         "benchmarks/runs/onsite_full.toml",
-        "benchmarks/tree/",
         "benchmarks/communication/",
         "pyproject.toml",
         "uv.lock",
@@ -873,7 +861,6 @@
       "owns": [
         "verity/commitments/periods/",
         "adapters/vllm/",
-        "benchmarks/demo_minutes/metrics.toml", "benchmarks/demo_minutes/run_minutes.py", "tests/benchmarks/demo_minutes/pyproject.toml", "benchmarks/demo_minutes/settings.py", "tests/benchmarks/demo_minutes/test_run_minutes.py",
         "benchmarks/runs/", "tests/benchmarks/runs/",
         "ruff.toml"
       ],
@@ -904,7 +891,6 @@
         "benchmarks/prove/",
         "benchmarks/recursion_e2e/",
         "benchmarks/exfiltration/",
-        "benchmarks/run_census/",
         "benchmarks/harness/specs/",
         "infra/cluster/kinds/benchmarks.toml",
         "benchmarks/README.md"

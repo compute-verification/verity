@@ -154,8 +154,8 @@ EXCLUDED = {
     "vy-lean-build-setup, vy-device-cores": "setup that creates users or edits boot config: vy-admin's",
     "apt-get": "remote.py's wake-time upgrade of the trust store asks only on a node that still trusts a distrusted root, which a "
                "set-up node never is (vm_setup.sh's 52vy-trust keeps those packages current); any other install is vy-admin's",
-    "ip netns, ip -n, ip link, tcpdump": "CPU nodes: network namespaces and captures as root (benchmarks/network_sim, captures by "
-                                         "hand): a namespace's command is any command; they run where research keeps root, or "
+    "ip netns, ip -n, ip link, tcpdump": "CPU nodes: network namespaces and captures as root (captures by hand)"
+                                         ": a namespace's command is any command; they run where research keeps root, or "
                                          "their owner asks for a form",
     "tail, rsync --server, python3 FILE, sh -c (a service's tree under /root or /opt)": "CPU nodes: a service driven over research's "
         "ssh that reads and writes as root is root by another name; it becomes a root unit or its own account before its node "

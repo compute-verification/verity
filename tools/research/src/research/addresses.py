@@ -1,7 +1,6 @@
 """Addresses and service ids written in text: a public IPv4 address, a cloud provider's resource id or endpoint, or a Slack,
 Notion or Linear id or link.  `findings` reads one text and `scan` a list of files; `tests/test_literal_addresses.py`
-holds the tree to them, and `benchmarks/security_findings/open_findings.py` counts the tracked files holding a public
-address with them.  A documentation address (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), a private one, a public
+holds the tree to them.  A documentation address (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), a private one, a public
 resolver and an id that says it is fake (`example`, `fake`, `dummy`) are none.  Each pattern starts with a literal, so a
 whole tree scans in seconds.
 """

@@ -128,8 +128,8 @@ def test_the_scan_reads_each_form():
 
 
 def test_the_rules_exceptions_are_these():
-    """What `research.addresses` never reads or never counts, which `benchmarks/security_findings/` counts the tree by: a
-    file, an extension or a resolver added there drops what it holds from that count without the file changing, so it
+    """What `research.addresses` never reads or never counts: a file, an extension or a
+    resolver added there drops what it holds from the scan without the file changing, so it
     changes this test too. The tree keeps one list of binary extensions, the rule's."""
     assert addresses.SKIP == {"uv.lock", "tests/test_literal_addresses.py"}
     assert addresses.BINARY == {".bin", ".npy", ".npz", ".lgto", ".neg", ".proof", ".gz", ".png", ".pdf", ".olean", ".ilean",
