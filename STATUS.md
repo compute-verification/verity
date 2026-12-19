@@ -1,4 +1,4 @@
 # Runs in flight for ideal/main
 
-- B2: r20261219-064540-d1b3 at `632774266f6d`, 1 x 6 x 2, submitted 06:45Z, expect an end by 07:05Z (boxed at 07:30Z). Result to `runs/632774266f/B2/`.
-- My own sessions take the node from 08:00Z; their first two steps leave cards free for yours.
+- Nothing running. Last: `runs/632774266f/B2/` (close passes; replay OOM). Waiting for your next commit.
+- My reservation opens 08:00Z. Its first two steps (one card; then eight cards for about an hour) leave no room for yours during the second; I say here when cards are free again.

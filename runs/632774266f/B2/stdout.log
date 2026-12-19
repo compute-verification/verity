@@ -1,0 +1,6 @@
+session: cpu_suite
+session: build_selectors
+session: selector_ties
+session: stage_checkpoint
+session: run.py
+session: FAILED replay_figure: OutOfMemoryError: CUDA out of memory. Tried to allocate 24.00 GiB. GPU 0 has a total capacity of 266.71 GiB of which 20.58 GiB is free. Including non-PyTorch memory, this process has 245.98 GiB memory in use. Of the allocated memory 245.01 GiB is allocated by PyTorch, and 64.50 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)

@@ -1,0 +1,16 @@
+{"stage": "adapter", "event": "start", "t": 1797663103.457435}
+{"stage": "adapter", "event": "end", "t": 1797663103.4606981, "value": null}
+{"stage": "serve", "event": "start", "t": 1797663103.4610555}
+{"stage": "serve", "event": "end", "t": 1797663549.935996, "value": null}
+{"stage": "serve", "event": "start", "t": 1797663549.9411876}
+{"stage": "serve", "event": "end", "t": 1797663550.057876, "value": null}
+{"stage": "serve", "event": "start", "t": 1797663560.4641762}
+{"stage": "serve", "event": "end", "t": 1797663729.662673, "value": null}
+{"stage": "serve", "event": "start", "t": 1797663729.6675982}
+{"stage": "serve", "event": "end", "t": 1797663729.9349577, "value": null}
+{"stage": "serve", "event": "start", "t": 1797663729.9351025}
+{"stage": "serve", "event": "end", "t": 1797663729.935197, "value": null}
+{"stage": "close_epoch", "event": "start", "t": 1797663729.9352233}
+{"stage": "close_epoch", "event": "end", "t": 1797663739.0387144, "value": null}
+{"stage": "replay_figure", "event": "start", "t": 1797663745.9307234}
+{"stage": "replay_figure", "event": "failed", "t": 1797663857.9310486, "reason": "OutOfMemoryError", "detail": "CUDA out of memory. Tried to allocate 24.00 GiB. GPU 0 has a total capacity of 266.71 GiB of which 20.58 GiB is free. Including non-PyTorch memory, this process has 245.98 GiB memory in use. Of the allocated memory 245.01 GiB is allocated by PyTorch, and 64.50 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)"}

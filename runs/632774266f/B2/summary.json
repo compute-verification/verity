@@ -1,0 +1,78 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "steps": [
+  {
+   "step": "cpu_suite",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 119.0
+  },
+  {
+   "step": "build_selectors",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 62.0
+  },
+  {
+   "step": "selector_ties",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 38.0
+  },
+  {
+   "step": "stage_checkpoint",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 60.7
+  },
+  {
+   "step": "adapter",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 0.0
+  },
+  {
+   "step": "serve",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 626.5
+  },
+  {
+   "step": "close_epoch",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 9.1
+  },
+  {
+   "step": "replay_figure",
+   "ran": true,
+   "pass": false,
+   "reason": "OutOfMemoryError",
+   "detail": "CUDA out of memory. Tried to allocate 24.00 GiB. GPU 0 has a total capacity of 266.71 GiB of which 20.58 GiB is free. Including non-PyTorch memory, this process has 245.98 GiB memory in use. Of the allocated memory 245.01 GiB is allocated by PyTorch, and 64.50 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)",
+   "seconds": 112.0
+  },
+  {
+   "step": "precheck_figure",
+   "ran": false,
+   "pass": null,
+   "reason": null,
+   "detail": null,
+   "seconds": null
+  }
+ ],
+ "ok": false
+}

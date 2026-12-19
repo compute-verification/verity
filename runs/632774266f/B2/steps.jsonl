@@ -1,0 +1,4 @@
+{"step": "cpu_suite", "ran": true, "pass": true, "reason": null, "detail": null, "seconds": 119.0}
+{"step": "build_selectors", "ran": true, "pass": true, "reason": null, "detail": null, "seconds": 62.0}
+{"step": "selector_ties", "ran": true, "pass": true, "reason": null, "detail": null, "seconds": 38.0}
+{"step": "stage_checkpoint", "ran": true, "pass": true, "reason": null, "detail": null, "seconds": 60.7}
