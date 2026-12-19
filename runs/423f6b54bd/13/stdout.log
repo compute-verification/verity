@@ -1,0 +1,5 @@
+session: checkpoint (at most 40 min)
+session: record (at most 15 min)
+session: close (at most 20 min)
+session: replay (at most 25 min)
+session: FAILED record: exit 1: OSError: [Errno 122] Disk quota exceeded

@@ -1,0 +1,17 @@
+OSError: [Errno 122] Disk quota exceeded
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/tmp/verity-ZhR02L/tree/benchmarks/serving/benchmark.py", line 1030, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/tmp/verity-ZhR02L/tree/benchmarks/serving/benchmark.py", line 881, in main
+    return {"close": close, "replay": replay, "align": align_again, "figures": figures}[a.command](a)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-ZhR02L/tree/benchmarks/serving/benchmark.py", line 671, in close
+    write_json(a.store / "close.json", result)
+  File "/tmp/verity-ZhR02L/tree/benchmarks/serving/benchmark.py", line 93, in write_json
+    with os.fdopen(fd, "w") as f:
+         ^^^^^^^^^^^^^^^^^^
+OSError: [Errno 122] Disk quota exceeded

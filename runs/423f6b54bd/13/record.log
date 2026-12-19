@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/tmp/verity-ZhR02L/tree/benchmarks/serving/benchmark.py", line 1030, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/tmp/verity-ZhR02L/tree/benchmarks/serving/benchmark.py", line 880, in main
+    return serve(a.command, a)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-ZhR02L/tree/benchmarks/serving/benchmark.py", line 498, in serve
+    shutil.copyfile(a.checkpoint / "config.json", store / "config.json")
+  File "/users/daniel_reuter/verity-b300/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/shutil.py", line 262, in copyfile
+    with open(dst, 'wb') as fdst:
+         ^^^^^^^^^^^^^^^
+OSError: [Errno 122] Disk quota exceeded

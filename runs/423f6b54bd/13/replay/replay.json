@@ -1,0 +1,16 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "detail": "engine: {'async_scheduling': True, 'block_size': 64, 'compilation_config': mappingproxy({'cudagraph_mode': 'PIECEWISE', 'mode': 'NONE'}), 'cudagraph_metrics': True, 'enable_prefix_caching': True, 'max_model_len': 16384, 'max_num_batched_tokens': 16384, 'max_num_scheduled_tokens': 16384, 'max_num_seqs': 1024, 'num_gpu_blocks_override': 8192} served, the configuration's is {'async_scheduling': True, 'enable_prefix_caching': True, 'max_num_seqs': 1024, 'max_num_batched_tokens': 16384, 'max_num_scheduled_tokens': 16384, 'max_model_len': 1048576, 'num_gpu_blocks_override': 16386, 'block_size': 64, 'cudagraph_metrics': True, 'compilation_config': mappingproxy({'mode': 'NONE', 'cudagraph_mode': 'PIECEWISE'})}",
+   "epoch": 0,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-183044-f864-20261219T183058Z/result/runs/r20261219-183044-f864/out/replay/launches/0.jsonl",
+   "name": "1x200x2@1/256",
+   "pass": false,
+   "ran": true,
+   "reason": "setting-mismatch",
+   "seconds": 0.0
+  }
+ ],
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-170158-0894/store"
+}

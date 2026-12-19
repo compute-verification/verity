@@ -1,0 +1,48 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp8-mtp5",
+ "job": "r20261219-171355-9500",
+ "ok": false,
+ "phases": [
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/scratch/daniel_reuter/verity-b300/ideal-cache/builds"
+   ],
+   "name": "build",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 5.9
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [],
+   "name": "ties",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 44.3
+  },
+  {
+   "detail": "glm53-7l-fp8-b300-tp8-mtp5: [Errno 122] Disk quota exceeded",
+   "items": [],
+   "left": [],
+   "name": "checkpoint",
+   "pass": false,
+   "ran": true,
+   "reason": "exit 1",
+   "seconds": 68.4
+  },
+  {
+   "detail": "needs the checkpoint at /scratch/daniel_reuter/verity-b300/ideal-cache/checkpoints/glm53-7l-fp8-b300-tp8-mtp5 (phase checkpoint)",
+   "name": "plain",
+   "pass": false,
+   "ran": true,
+   "reason": "unmet",
+   "seconds": null
+  }
+ ],
+ "work": "/scratch/daniel_reuter/verity-b300/ideal-cache"
+}
