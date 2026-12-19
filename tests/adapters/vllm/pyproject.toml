@@ -18,4 +18,4 @@ addopts = "-q -p no:cacheprovider"
 # and the fixture registry; test_layout.py reads the data sheets for the names no code may spell; test_dsa_topk.py,
 # test_configuration.py and test_recorder.py read the serving kernels
 inputs = ["adapters/vllm/verity_vllm", "adapters/vllm/supported.toml", "adapters/vllm/serving_kernels",
-          "calibration/hardware/cards", "artifacts.json", "verity", "library/circuits/operations", "library/circuits/op_circuits"]
+          "calibration/hardware/cards", "artifacts.json", "verity", "library/circuits/operations"]

@@ -10,13 +10,12 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from op_circuits.evidence import entry
-from op_circuits.registry.bf16_gemm_check import DEVICE_PINS
 
 from verity_vllm.adapter import Adapter
-from verity_vllm.configuration import Mode, load
+from verity_vllm.configuration import CARDS, Mode, card, load
 from verity_vllm.errors import Refused
-from verity_vllm.kernels.dispatch import CHOICES, TENSOR_CORE, Choice, DevicePin, NoKernel, EvidenceRun
+from verity_vllm.kernels.dispatch import CHOICES, EVIDENCE_RUNS, TENSOR_CORE, Choice, DevicePin, NoKernel, EvidenceRun
+from verity_vllm.kernels.gemm_routes import DEVICE_PINS
 from verity_vllm.kernels.kernel import layouts
 from verity_vllm.kernels.single_launch import MXF8_GEMM, MXF8_LINEAR, UE8M0_ROWS
 from verity_vllm.extensions import DEFAULT
@@ -119,7 +118,8 @@ def test_every_tensor_core_kernel_names_evidence_at_its_architectures_capability
         assert bool(c.evidence) == (any(op in TENSOR_CORE for op, _ in c.ops) and not isinstance(c.kernel, NoKernel)), c
         for e in c.evidence:
             if isinstance(e, EvidenceRun):
-                assert entry(e.property, cc, e.run), (c, e)
+                ran = [d.name for d in (EVIDENCE_RUNS / e.property).iterdir() if card(d.name, CARDS).capability == cc]
+                assert len(ran) == 1 and (EVIDENCE_RUNS / e.property / ran[0] / f"{e.run}.json").is_file(), (c, e)
             else:
                 assert isinstance(e, DevicePin)
                 assert any(tuple(p["compute_capability"]) == cc and e.field in p["evidence"] for p in pins), (c, e)

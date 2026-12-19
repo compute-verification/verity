@@ -1,0 +1,10 @@
+[
+  {"compute_capability": [9, 0], "sms": 132, "world": 8, "routes": [
+    {"hidden": 6144, "rows": [1, 42], "routine": "mnnvl", "node": {"fma": true}}]},
+  {"compute_capability": [10, 3], "sms": 148, "world": 8, "max_bytes": 4194304, "routes": [
+    {"hidden": 6144, "rows": [1, 37], "routine": "trtllm", "node": {"cluster": 4, "fma": true}},
+    {"hidden": 6144, "rows": [38, 74], "routine": "trtllm", "node": {"cluster": 2, "fma": true}},
+    {"hidden": 6144, "rows": [75, 170], "routine": "trtllm", "node": {"cluster": 1, "fma": true}},
+    {"hidden": 6144, "rows": [171, 296], "routine": "trtllm", "node": {"cluster": 4, "fma": true}},
+    {"hidden": 6144, "rows": [297, 341], "routine": "trtllm", "node": {"cluster": 2, "fma": true}}]}
+]

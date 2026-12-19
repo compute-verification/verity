@@ -16,13 +16,17 @@ from typing import Any
 import pytest
 
 from verity.circuits import codec
-from verity.circuits.defs import REGISTRY, PrimitiveDefinition
+from verity.circuits import Array, composite
+from verity.circuits.defs import REGISTRY, PrimitiveDefinition, catalog_package
 from verity.circuits.layout import Scope, _arg_ref
 from verity.circuits.program import _lower_root, is_input
 
 from verity.circuits.ops import gemm as G
+from verity.circuits.ops.argmax import U16Add
+from verity.circuits.ops.prims import BF16
+from verity.circuits.refs import array_of, tuple_of
+from verity.circuits.types import Tuple
 from verity.commitments.periods import interface as I
-from op_circuits.registry import tp_allreduce as AR
 
 from verity_vllm.advice import Boundary
 from verity_vllm.compiler import circuit as C
@@ -36,10 +40,22 @@ from verity_vllm.kernels.kernel import (Argument, Call, Entry, Launch, Operand, 
                                         column_runs)
 from verity_vllm.model.weights import Region
 
+catalog_package(__name__)
+
+
+@composite("ToyNorm", 1, ["N"], lambda S: ((("parts", Array(2, Array(S.N, BF16))), ("res", Array(S.N, BF16)), ("w", Array(S.N, BF16))),
+                                           Tuple(Array(S.N, BF16), Array(S.N, BF16))))
+def Norm(B: Any, S: Any, parts: Any, res: Any, w: Any) -> Any:
+    """A stand-in for two ranks' fused all-reduce and norm, in wrapping sums: the parts' sum and the residual, with the
+    weight and without."""
+    r = [B.call(U16Add, B.call(U16Add, parts[0][j], parts[1][j]), res[j]) for j in range(S.N)]
+    return tuple_of(array_of([B.call(U16Add, r[j], w[j]) for j in range(S.N)]), array_of(r))
+
+
 FIND = importlib.util.find_spec
 CODEC = "verity.circuits.codec"
 GEMM16 = (G.Gemm, {"K": 16, "N": 256, **G.GEMM_AMPERE})
-NORM = (AR.AllReduceRmsNormMnnvl, {"WORLD": 2, "N": 256, "SHOT": 1, "CLUSTER": 1, "EPS": 1e-5, "FMA": True})
+NORM = (Norm, {"N": 256})
 GEMM8 = (G.Gemm, {"K": 256, "N": 8, **G.GEMM_AMPERE})
 SIG = Signature("k", Entry.DISPATCHER, writes=())
 

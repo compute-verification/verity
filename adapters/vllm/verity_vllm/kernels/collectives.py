@@ -5,20 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from op_circuits.registry import tp_allreduce as AR
 from operations.collective import all_reduce
 
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
 from ..pins import NCCL_ALGORITHM, Pin
+from . import all_reduce_routes
 from .kernel import Builder, Call, Entry, Kernel, Launch, Invocation, Signature, tokens
 from .single_launch import operand, parameter
-
-SETTING = "defaults"
-"""The library's name for the setting its fused all-reduce captures ran at: the default mode's (batch invariance turns
-the fused all-reduce off)."""
-
 
 TP_GROUP = "tp:0"
 """The name vLLM gives the tensor-parallel group of a single engine, which its collectives carry."""
@@ -47,26 +42,10 @@ class AllReduce:
                  rows=range(tokens(invocation))),)),)
 
 
-FUSED_ROUTINES = {"AllReduceRmsNormMnnvl_v1": "mnnvl", "AllReduceRmsNormTrtllm_v1": "trtllm"}
-"""The library's captured fused route, by the Definition it records, and `AllReduce_v1`'s routine for it."""
-
-
-def fused_statics(found: AR.Captured, world: int, rows: int, hidden: int, eps: float, sms: int) -> dict:
-    """`AllReduce_v1`'s statics for one row of a captured fused all-reduce norm of ``rows`` rows: MNNVL's, or trtllm's at
-    the cluster its capture states, at the route's FMA."""
-    routine = FUSED_ROUTINES.get(found.definition)
-    if found.route != "fused" or routine is None:
-        raise Refused("kernel-missing", f"fused all-reduce norm: no circuit of the captured {found.definition}")
-    node = {"fma": bool(found.statics["FMA"])}
-    if routine == "trtllm":
-        node["cluster"] = int(found.statics["CLUSTER"])
-    return all_reduce.launch(routine, world, rows, hidden, rows=1, node=node, fused="rms_norm", eps=eps, sm_count=sms)
-
-
 @dataclass(frozen=True, kw_only=True)
 class AllReduceRmsNorm:
     """The all-reduce fused with the residual add and RMS norm after it, where FlashInfer takes the launch's rows: its
-    shot and cluster read from the library's captures of the card at the rows. Past them, the all-reduce, then
+    routine and cluster the node's captured route at the rows (`all_reduce_routes`). Past them, the all-reduce, then
     ``add_norm`` (the fused add and norm) at the launch."""
 
     PINS: ClassVar[tuple[Pin, ...]] = (NCCL_ALGORITHM,)
@@ -74,17 +53,21 @@ class AllReduceRmsNorm:
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world, h, m = _world(model, "a fused all-reduce norm"), model.hidden, invocation.launch_tokens
-        device = (configuration.card.capability, configuration.card.sms)
-        if m > AR.fused_max_tokens(h, world, device):
+        if world > all_reduce_routes.FUSED_MAX_WORLD:
+            raise Refused("kernel-missing", f"fused all-reduce norm over {world} ranks: vLLM's budget is stated to "
+                                            f"{all_reduce_routes.FUSED_MAX_WORLD}")
+        node = (configuration.card.capability, configuration.card.sms, world)
+        if m > all_reduce_routes.fused_max_rows(h, *node):
             b = Builder()
             reduced = b.add(AllReduce().launches(invocation, model, configuration))
             b.add(self.add_norm.launches(invocation, model, configuration), {"x": reduced["out"]})
             return b.done()
-        found = AR.covered(SETTING, h, "fused", m, world=world, device=device)
-        if found is None:
+        route = all_reduce_routes.fused_route(m, h, *node)
+        if route is None:
             raise Refused("kernel-missing", f"fused all-reduce norm of {m} rows of {h} over {world} ranks: no capture on "
                                        f"{configuration.card.sku} in mode {configuration.mode.value}")
-        statics = fused_statics(found, world, m, h, model.eps, configuration.card.sms)
+        statics = all_reduce.launch(route["routine"], world, m, h, rows=1, node=route["node"], fused="rms_norm",
+                                    eps=model.eps, sm_count=configuration.card.sms)
         return (Launch(signature=Signature("vllm.flashinfer_trtllm_fused_allreduce_norm.default", Entry.DISPATCHER,
                                            writes=("allreduce_in", "norm_out")), calls=(
             Call(definition=all_reduce.AllReduce, statics=statics,

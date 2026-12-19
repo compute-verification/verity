@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from op_circuits.registry import bf16_gemm_check
 from operations.activation import gated
 from operations.linear import matmul
 from operations.moe import combine, experts, ffn, router
@@ -16,6 +15,7 @@ from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model, MoE, expert_block
 from ..model.weights import ceil_div
+from . import gemm_routes
 from .kernel import (
     Argument,
     Builder,
@@ -111,18 +111,13 @@ class Router:
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         (k, n), m = invocation.features, invocation.launch_tokens
-        dispatch = {"sm90": bf16_gemm_check.dispatch_sm90, "sm100f": bf16_gemm_check.dispatch_sm100f}[self.tier]
-        kind, statics = dispatch(m, k, n)
-        if kind == "cublas":
+        route = gemm_routes.gate_route(self.tier, m, k, n)
+        if route is None:
             return (_launch(Signature("aten.mm.dtype", D, writes=(), constants={"out_dtype": "float32"}), matmul.Matmul,
                             cublas_statics("router", invocation, configuration, k, n, self.dot, "f32"),
                             {"x": _token("self", "x"), "weight": transposed("mat2", k, n)}, {"out": _token("return", "y")},
                             range(m)),)
-        if kind == "dotprod":
-            statics = matmul.launch_statics({"kernel": "dotprod", **statics, "FMA": bf16_gemm_check.DEFAULT_LL_BF16_FMA},
-                                            depth=k, width=n, output="f32")
-        else:
-            statics = matmul.launch_statics({"kernel": "ll_splitk", **statics}, depth=k, width=n, step=self.dot, output="f32")
+        statics = matmul.launch_statics(route, depth=k, width=n, step=self.dot, output="f32")
         return (_launch(Signature(LL_BF16, P, writes=(), constants={"output_dtype": "float32"}), matmul.Matmul, statics,
                         {"x": _token("hidden_states", "x"), "weight": _param("router_weight", "weight")},
                         {"out": _token("return", "y")}, range(m)),)

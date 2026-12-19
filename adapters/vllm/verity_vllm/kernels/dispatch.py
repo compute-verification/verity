@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from operations.sample import argmax, speculative
 from verity.circuits.ops.boolean.gemm import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
@@ -33,7 +34,7 @@ class NoKernel:
 
 @dataclass(frozen=True, kw_only=True)
 class EvidenceRun:
-    """`op_circuits.evidence`'s run ``run`` of ``property`` on the card of the architecture's compute capability, which
+    """The run ``run`` of ``property`` (`EVIDENCE_RUNS`) on the card of the architecture's compute capability, which
     ``shows`` the row's tensor-core step."""
 
     property: str
@@ -41,9 +42,13 @@ class EvidenceRun:
     shows: str
 
 
+EVIDENCE_RUNS = Path(__file__).with_name("evidence_runs")
+"""The runs the rows name, one file a run: ``<property>/<card>/<run>.json``, the card a data sheet's name."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class DevicePin:
-    """``evidence[field]`` of the device pin at the architecture's compute capability (`bf16_gemm_check.DEVICE_PINS`),
+    """``evidence[field]`` of the device pin at the architecture's compute capability (`gemm_routes.DEVICE_PINS`),
     whose routes the kernel reads per shape and which ``shows`` the row's tensor-core step."""
 
     field: str

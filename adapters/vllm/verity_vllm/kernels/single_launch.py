@@ -7,7 +7,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
-from op_circuits.registry import bf16_gemm_check
 from operations import embedding, pointwise
 from operations.activation import gated
 from operations.linear import matmul, scaled_matmul
@@ -20,6 +19,7 @@ from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
 from ..model.weights import ScaleLayout, ceil_div
+from . import gemm_routes
 from .kernel import (
     Argument,
     Call,
@@ -89,27 +89,17 @@ def epsilon(s: Invocation, m: Model, c: Configuration) -> dict[str, str]:
     return {"epsilon": repr(float(m.eps))}
 
 
-def cublas_route(phase: str, invocation: Invocation, configuration: Configuration, k: int, n: int) -> tuple[str, dict[str, int]]:
-    """cuBLAS's route for a bf16 GEMM of the launch's rows on the card, from the library's recorded route table."""
-    for device in configuration.card.drivers:
-        try:
-            route = bf16_gemm_check.default_cublas_route(phase, invocation.launch_tokens, k, n, device)
-        except KeyError:
-            continue
-        if route is not None and route[0] in ("splitk", "non_split"):
-            return route
-        if route is not None:
-            raise Refused("kernel-missing", f"cuBLAS {phase}: route kind {route[0]!r} has no circuit in this package")
-    raise Refused("kernel-missing", f"cuBLAS {phase} {invocation.launch_tokens}x{k}x{n}: no recorded route on {configuration.card.sku}")
-
-
 def cublas_statics(phase: str, invocation: Invocation, configuration: Configuration, k: int, n: int, dot: FunctionDefinition,
                    output: str) -> dict:
-    """`Matmul_v1`'s statics for cuBLAS's recorded route of the launch (`cublas_route`): split-K into an f32 workspace, or
-    the serial chain."""
-    kind, route = cublas_route(phase, invocation, configuration, k, n)
-    kernel = {"kernel": "splitk", "SPLIT_K": route["SPLIT_K"], "partial": "f32"} if kind == "splitk" else {"kernel": "nosplit"}
-    return matmul.launch_statics(kernel, depth=k, width=n, step=dot, output=output)
+    """`Matmul_v1`'s statics for cuBLAS's recorded route of the launch's rows on the card (`gemm_routes.cublas_route`)."""
+    m = invocation.launch_tokens
+    route = next((r for r in (gemm_routes.cublas_route(phase, m, k, n, d) for d in configuration.card.drivers) if r), None)
+    if route is None:
+        raise Refused("kernel-missing", f"cuBLAS {phase} {m}x{k}x{n}: no recorded route on {configuration.card.sku}")
+    try:
+        return matmul.launch_statics(route, depth=k, width=n, step=dot, output=output)
+    except ValueError as e:
+        raise Refused("kernel-missing", f"cuBLAS {phase} {m}x{k}x{n}: {e}") from e
 
 
 SILU_ROUTINE = "cuda_expf"
