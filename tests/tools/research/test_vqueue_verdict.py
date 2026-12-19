@@ -373,8 +373,7 @@ def test_under_gate_verdict_no_file_of_the_tree_the_low_risk_lane_keeps_off_is_p
     assert audited and not audited & plain, f"plain verifier or device Python: {sorted(audited & plain)[:10]}"
     whole = {"verity/protocols/accounting/compute/pouw/verifier/audit.py", "verity/protocols/run/verifier/live_challenger/auditor.py",
              "tools/verity/lean/check.py", "tools/research/src/research/pods/nebius/verifier/setup.sh",
-             "benchmarks/one_stage/a5.py", "verity/protocols/accounting/network/attester/network_attester_serve.py",
-             "benchmarks/poub_session/auditor_line.py"}
+             "benchmarks/one_stage/server_rate.py", "verity/protocols/accounting/network/attester/network_attester_serve.py"}
     quick = {"GLOSSARY.md", "calibration/census/README.md", "infra/README.md", "tools/agent-guard/boot.sh",
              "tools/research/src/research/cli.py", "tools/check/check.py", "tools/move/restack.py"}
     assert whole | quick <= set(files) and not whole & plain and quick <= plain

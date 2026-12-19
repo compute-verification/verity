@@ -323,17 +323,13 @@ OWN_CAPS = {
     **dict.fromkeys(("security/Definitions/ResourceAccounting/Gates", "security/Definitions/ResourceAccounting/Guarantees/Gates.lean",
                      "security/Proofs/ResourceAccounting/Gates"),
                     "the stacking gates' caps, what a block's outputs cap in units; Pearl's is PoUW's"),
-    **dict.fromkeys(tuple(f"benchmarks/{b}/"
-                          for b in ("pous", "poub_session", "vllm_encoded", "kv_filler", "codec_tensor")),
-                    "PoUS's and PoUB's benchmarks' caps (an RTT allowance, a period's cap, a buffer's rows, a fill's "
-                    "CTAs); Pearl's is PoUW's"),
+    "benchmarks/poub_session/": "PoUB's benchmark's caps (an RTT allowance, a period's cap); Pearl's is PoUW's",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda/row_table": "a row table's `cap` counts its leaves",
     "verity/protocols/accounting/compute/pouw/verifier/window.py": "a session's cap, the most tile instances one session holds",
     "verity/protocols/accounting/compute/pouw/verifier/lean/window/": "`window.py`'s session cap in its Lean port",
     "tests/verity/protocols/accounting/compute/pouw/verifier/lean/window/": "`window.py`'s session cap in its Lean port's tests",
     "verity/protocols/proof/flock/": "Flock's caps (a Merkle cap, the nodes a proof's rows open to; its bounds on runs and tables)",
     "verity/protocols/proof/recursion/": "Flock's Merkle caps, as the recursion's verifier checks them",
-    "benchmarks/recursion_e2e/": "Flock's Merkle caps, the V* statements the recursion's benchmark proves and times",
     "security/Proofs/Flock/": "Flock's caps in its proofs: the Merkle cap, and its bounds on runs, tables and samples",
     "security/Definitions/Claims/": "the bound on an extractor's reruns that Flock's claims state (`Deploy.cap`, `Arg.cap`)",
     **dict.fromkeys(LIVE_CAPS, "the live proof block's caps, its requests' public `max_tokens`; a session's cap"),
@@ -385,8 +381,6 @@ OWN_NAME = {term: tuple((re.compile(pattern), files) for pattern, _, files in na
 #: refused as stale); when an owner writes a new key beside the old one, the entry's reason gets the day the old key stops
 #: being read.  A file's entry in the list falls by its held sites (``--prune``) and never rises for them.
 HELD_KEYS = {
-    "sampled-proofs:*": (("benchmarks/harness/specs/llama31-8b-fp8-1gpu-commit-served.toml",),
-                         "a stored run's arm key, vllm's"),
     "coin_source": (("verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
                      "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/window.py"),
                     "the PoUW commitment's key, compute-accounting's"),
@@ -1292,9 +1286,8 @@ def test_network_attestation_s_period_keeps_the_word_and_a_bare_one_does_not() -
 ARM_KEYS = ('bound_arm, _control = resolve_arms("sampled-proofs:hm96,stock-fp8")\n'
             'assert build_bound(bound_arm) == ("sampled-proofs:hm96",)\n'
             'live = _pearl_c_gate(Run(exact_y, coin_source="challenger", session=session, pass_index=0))\n')
-RECURSION = "benchmarks/recursion_e2e/"
+DIRECTORY = "benchmarks/next/"
 HARNESS = "benchmarks/harness/"
-SPEC = HARNESS + "specs/llama31-8b-fp8-1gpu-commit-served.toml"
 CHALLENGER = "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py"
 
 
@@ -1306,7 +1299,6 @@ def test_a_held_key_in_a_file_its_entry_doesn_t_name_still_counts() -> None:
     """A key is held only in the files its entry names: in a file beside them, and in a file another key's entry names,
     every site of it counts."""
     assert retired(ARM_KEYS, CHALLENGER) == [(1, "sampled-proofs"), (2, "sampled-proofs")]
-    assert retired(ARM_KEYS, SPEC) == [(3, "coin_source")]
     assert retired(ARM_KEYS, "benchmarks/one_stage/run.py") == [(1, "sampled-proofs"), (2, "sampled-proofs"),
                                                                 (3, "coin_source")]
 
@@ -1315,22 +1307,19 @@ def test_the_word_in_prose_or_in_a_new_name_in_a_listed_file_still_counts() -> N
     """In a file its entry names, a key is held only where it stands whole: the bare word, a plain word unquoted or quoted
     with more beside it, another spelling, and a longer name holding the key still count."""
     harness = ('# the coin source, coin_source_v2, c["coin_sources"]; the sampled proofs, "sampled-proofs", sampled-proofs:\n')
-    for listed in (CHALLENGER, SPEC):
-        assert retired(harness, listed) == [
-            (1, "coin source"), (1, "coin_source"), (1, "coin_sources"), (1, "sampled proofs"), (1, "sampled-proofs"),
-            (1, "sampled-proofs")]
+    assert retired(harness, CHALLENGER) == [
+        (1, "coin source"), (1, "coin_source"), (1, "coin_sources"), (1, "sampled proofs"), (1, "sampled-proofs"),
+        (1, "sampled-proofs")]
 
 
 def test_a_held_key_in_a_listed_file_is_not_a_site() -> None:
     """Each key where it stands whole in a file its entry names, quoted or as the identifier it is, in code or in a
     comment; a site beside it on the same line still counts."""
-    arms, coin = ARM_KEYS.rsplit("\n", 2)[0] + "\n", ARM_KEYS.rsplit("\n", 2)[1] + "\n"
-    assert retired(arms, SPEC) == [] and retired(coin, CHALLENGER) == []
+    coin = ARM_KEYS.rsplit("\n", 2)[1] + "\n"
+    assert retired(coin, CHALLENGER) == []
     coins = ('check.coins = ({"source": c["coin_source"]} if c.get("coin_source", "in-process") != "in-process"\n'
              "               else {}  # the firewall's coins\n")
     assert retired(coins, CHALLENGER) == [(2, "firewall")]
-    assert retired("A protocol arm (`pouw:SCHEME`, SPOT's key, `sampled-proofs:SCHEME`) runs; sampled-proofs alone\n",
-                   SPEC) == [(1, "sampled-proofs")]
 
 
 def test_a_held_key_that_no_longer_stands_in_a_file_its_entry_names_is_refused_as_stale() -> None:
@@ -1340,8 +1329,8 @@ def test_a_held_key_that_no_longer_stands_in_a_file_its_entry_names_is_refused_a
     reason = "reads a stored recursion run, benchmarks'"
     gone = stale({"flock_firewall": ((HARNESS + "verity_bench/vllm/runner.py",), reason)})
     assert len(gone) == 1 and "no longer stands held in" in gone[0], gone
-    assert "never a directory" in stale({"flock_firewall": ((RECURSION,), reason)})[0]
-    assert "the reason" in stale({"flock_firewall": ((RECURSION + "rec_profile.py",), "")})[0]
+    assert "never a directory" in stale({"flock_firewall": ((DIRECTORY,), reason)})[0]
+    assert "the reason" in stale({"flock_firewall": ((DIRECTORY + "bench.py",), "")})[0]
 
 
 def test_it_reads_what_lane_text_reads_and_skips_what_it_says() -> None:

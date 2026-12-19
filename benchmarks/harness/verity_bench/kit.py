@@ -666,10 +666,12 @@ def is_trial(environ: Mapping[str, str] | None = None) -> bool:
     return (settings.get(TRIAL, environ) or "0") != "0"
 
 
-def superseded(store: Any, target: str) -> list[str]:
-    """What supersedes a record's run or art: the values of its `served_table.SUPERSEDED_BY` labels, empty where none."""
+#: the label a record's run or art carries naming what supersedes it
+SUPERSEDED_BY = "superseded_by"
 
-    from verity_bench.served_table import SUPERSEDED_BY
+
+def superseded(store: Any, target: str) -> list[str]:
+    """What supersedes a record's run or art: the values of its `SUPERSEDED_BY` labels, empty where none."""
 
     return [str(lab.value) for lab in store.labels(target, key=SUPERSEDED_BY)]
 

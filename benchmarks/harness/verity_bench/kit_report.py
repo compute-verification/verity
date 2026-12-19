@@ -28,7 +28,7 @@ from verity_bench import settings
 
 #: the version of each metric whose `metrics.toml` row gives one above 1, by id; every other name's is 1. A literal: the
 #: registry's test (`tests/test_metrics_registry.py`) reads it without importing the kit and holds it equal to the rows
-VERSIONS: dict[str, int] = {"benchmarks/proof-layer-build-seconds": 2}
+VERSIONS: dict[str, int] = {}
 #: what each metric whose row gives `needs` needs its measurements to name, by id, as the row lists it: `"parameter"`,
 #: the security parameters its value depends on (`parameters`), and `"calibration"`, the calibration numbers it uses
 #: (`calibration`). A literal the registry's test holds equal to the rows, as `VERSIONS`
@@ -96,7 +96,7 @@ def record(arg: str | os.PathLike, *, paths: list[str] | None = None) -> Record:
     its record fetched through research's store client (only `paths` of it where given, each a file's whole path in
     the run). Anything else, or a run id where research isn't installed or holds no record of it, is refused
     (`NoRecord`). A record withdrawn whole, or in a part that holds a file read (every file where `paths` is None), is
-    refused before any of it is fetched, as `benchmarks/compute/run.py`'s `EvidenceStore.files` refuses it; a
+    refused before any of it is fetched; a
     withdrawal of only other files of it is the `Record`'s `withdrawn`."""
     path = Path(arg)
     if path.is_dir():

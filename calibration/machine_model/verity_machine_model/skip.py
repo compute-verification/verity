@@ -21,7 +21,7 @@ SPEC §2.9; `floor_skip`) ε_skip is the work a cheater can skip at its device's
 program's bound B_♭, with ♭ priced on the device's own Π (`prices`), and honest's time above those prices is γ's.
 A design's ε_skip (`design_skip`) is the most over the models, contexts and phases under the floor credit, on sm_120
 and on every device of the machine model. The Lean headline exporters read it as made, and each registry's `[skip]`
-records it to four figures. `benchmarks/pouw/eps_budget.py` prints it as tables.
+records it to four figures.
 
 Two pieces of served-only work that the cheater skips are not priced as skippable:
 

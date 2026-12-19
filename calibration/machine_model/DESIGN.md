@@ -134,7 +134,7 @@ Beside its names, a design file has these keys:
 - `unit`: a proof block of `data/adapt.toml`, whole dot products by default.
 - `[coins]`: `bits`, the width of a noised entry's coin, one σ a request.
 - `[table]`: `bits` on the operand a table route indexes, by default the coins' width and never below it.
-- `ppl`: a spec in `benchmarks/ppl/specs/`, or `""` while the design's arm isn't on main.
+- `ppl`: a spec in `calibration/perplexity/specs/`, or `""` while the design's arm isn't on main.
 - The ε terms' accounting: `[skip.served]` and `[mand.PART]`, each with its `eps` and `source`, and `[clock]`, `[luck]`,
   `[baseline]` and `[routes]`. `[skip.served]` is the number `skip.design_skip` gives the design's `[noise]` and `sums`
   (the most over Llama-3.1-8B and 70B at 2K, 8K and 32K, prefill and decode, every served output free),

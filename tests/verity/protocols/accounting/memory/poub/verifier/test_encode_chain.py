@@ -15,8 +15,7 @@ operands (`OperandBits`). The nonlinear units are the budgeted units and the dat
 seeded inputs and checked against `pow(a, 2, p)` on every input (`ε = 1`, so `e = 3L − 1 − d₀`); a cheaper one, added
 here, fails the test and falsifies `SquaringFloor` at `e`. Its budgeted units are also the test of the per-squaring
 statement `ResourceAccounting.Guarantees.Gates.Renormalization` at `c = 0` (`L − d(ε)`): its outputs are limbs congruent to the
-square. The bitwise codec, which refuted `EncodeChainHardness`, pays a data product an AND
-(`tests/benchmarks/property_redteam/test_bitwise_codec.py`).
+square. The bitwise codec, which refuted `EncodeChainHardness`, pays a data product an AND.
 
 `Renormalization` has a floor on `ε` because circuits with no budgeted gate refute it below one: on the `a` whose
 squares' column sums don't carry, the column sums (s8-family steps, folded mod `p`) are the square's bytes. The red

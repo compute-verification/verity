@@ -579,7 +579,7 @@ def test_node_ops_exempts_only_the_top_level_timing_slice(tmp_path, monkeypatch)
 
 
 def test_node_ops_quiet_never_pauses_a_timing_job_for_a_timed_window(tmp_path, monkeypatch):
-    """A stall over 1 s voids a whole chunk (benchmarks/network_traces' record.py), so while a timed window holds GPUs, Quiet
+    """A stall over 1 s voids a whole chunk, so while a timed window holds GPUs, Quiet
     pauses another CPU-heavy group but leaves one in the timing slice running. Each group's cgroup file says where it runs."""
     token = f"quiet-timing-test-{os.getpid()}"                         # Quiet touches no other process of this user
     busy = [sys.executable, "-c", "import signal; print('ready', flush=True); signal.pause()", "-m", "research.telemetry", "sample",

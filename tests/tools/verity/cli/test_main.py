@@ -52,3 +52,32 @@ def test_verity_demo_is_no_command():
     with pytest.raises(SystemExit) as e:
         verity_cli.main(["demo", "remote"])
     assert str(e.value.code).split("\n", 1)[0] == "verity: no command 'demo'"
+
+
+def test_bench_runs_the_benchmarks_interface_for_its_names_and_the_old_runner_for_the_rest(monkeypatch, tmp_path):
+    """`verity bench` lists and runs the benchmarks' interface (`BENCH`, a module of the tree) for every name it holds,
+    and a name it doesn't hold still reaches that directory's runner."""
+    assert verity_cli.BENCH.is_file()
+    bench = tmp_path / verity_cli.BENCH.relative_to(verity_cli.ROOT)
+    (bench.parent / "fake").mkdir(parents=True)
+    (bench.parent / "fake" / "benchmark.py").touch()
+    (tmp_path / "benchmarks" / "old").mkdir()
+    (tmp_path / "benchmarks" / "old" / "run.sh").touch()
+    monkeypatch.setattr(verity_cli, "ROOT", tmp_path)
+    monkeypatch.setattr(verity_cli, "BENCH", bench)
+    started: list[list[str]] = []
+    monkeypatch.setattr(verity_cli, "_run", lambda argv: started.append(argv) or 0)
+    module = ".".join(bench.relative_to(tmp_path).with_suffix("").parts)
+    for args in ([], ["--help"], ["fake", "--configuration", "c"]):
+        assert verity_cli.main(["bench", *args]) == 0
+        assert started.pop() == [sys.executable, "-m", module, *args]
+    assert verity_cli.main(["bench", "old", "--x"]) == 0
+    assert started.pop() == ["bash", str(tmp_path / "benchmarks/old/run.sh"), "--x"]
+
+
+def test_figures_runs_the_figures_module_of_the_tree(monkeypatch):
+    assert (verity_cli.FIGURES / "__main__.py").is_file()
+    started: list[list[str]] = []
+    monkeypatch.setattr(verity_cli, "_run", lambda argv: started.append(argv) or 0)
+    assert verity_cli.main(["figures", "spot-crypto-error", "--json"]) == 0
+    assert started == [[sys.executable, "-m", "tools.verity.figures", "spot-crypto-error", "--json"]]

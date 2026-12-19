@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-DIRS = ("benchmarks/harness", "benchmarks/overhead", "benchmarks/prove", "benchmarks/exfiltration", "benchmarks/recursion_e2e")
+DIRS = ("benchmarks/harness",)
 #: files whose `verity_vllm` strings are data, not imports, each with why
 NOT_SCANNED = {"tests/benchmarks/harness/test_adapter.py": "this file: its scan's examples"}
 PACKAGE = "verity_vllm"

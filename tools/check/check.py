@@ -2075,18 +2075,6 @@ AFTER_LEAN = SUITES.AFTER_LEAN
 OPT_IN = {
     "library/circuits": {"VERITY_ML_DEFINITIONS_SLOW": (
         "test_dsa_topk_reads.py::test_the_served_merge_with_ports_a_block_is_the_one_port_merge_gate_for_gate",)},
-    "benchmarks/spot_figures": {"VERITY_SPOT_FIGURES_SLOW": (
-        "test_figures.py::test_figures_writes_every_figure",)},
-    # one honest run that remote's Lean verifier accepts, every case a served run's programs' own
-    "benchmarks/one_stage": {"VERITY_SLOW": (
-        "test_remote_smoke.py::test_remotes_lean_verifier_accepts_one_honest_run",)},
-    # one of each list, remote's and onsite's, on the runtime (the lists benchmark's run), remote's again on the epoch
-    # read back from its serve directory, and SPOT's run alone, all on the one epoch the suite's run serves
-    "benchmarks/lists": {"VERITY_SLOW": (
-        "test_lists.py::test_remotes_list_accepts_one_honest_run",
-        "test_lists.py::test_remotes_list_accepts_the_epoch_read_back_from_its_serve_directory",
-        "test_lists.py::test_onsites_list_accepts_one_honest_run",
-        "test_lists.py::test_spots_run_accepts_one_honest_run")},
     "verity/protocols/run/verifier/lean": {"VERITY_SLOW": (
         "test_composition_difftest.py::test_product_over_onsites_subprotocols_is_onsite_at_200",
         "test_composition_difftest.py::test_remote_refusals_agree",

@@ -17,8 +17,8 @@ workers = 2
 # verity_torch's Pearl-C device run (its package files and pearl_c), which test_pearl_c_vllm imports.
 inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/verity_torch/pouw/__init__.py",
           "adapters/torch/verity_torch/pouw/pearl_c", "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus/lakefile.toml",
-          "tools/config/verity_config", "verity/protocols/accounting/compute/pouw/prover/clear", "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c", "benchmarks/pouw/pearl_c_sm120",
-          "benchmarks/pouw/pearl_c_sm90", "benchmarks/pouw/pearl_c_vllm", "tests/benchmarks/pouw/test_pearl_c_vllm.py",
+          "tools/config/verity_config", "verity/protocols/accounting/compute/pouw/prover/clear", "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c", 
+          "benchmarks/pouw/pearl_c_sm90", "benchmarks/pouw/pearl_c_vllm",
           "tests/benchmarks/pouw/test_pearl_c_hash_decode.py", "tests/benchmarks/pouw/test_pearl_c_sm90_prefill.py",
           "benchmarks/pouw/run_result.py", "benchmarks/pouw/settings.py",
           # the check package's live salt cases, which build a signed salt session for `--salt-live`

@@ -1,0 +1,18 @@
+# The benchmarks' interface (`bench.py`) on a fake benchmark, and each benchmark's arithmetic, refusals and session
+# helpers on a CPU; serving's engine launch needs vLLM on a GPU and is not run here. profile runs whole on a CPU.
+[tool.pytest.ini_options]
+testpaths = ["."]
+# the repository root, for `benchmarks.next`
+pythonpath = ["../../.."]
+markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
+
+[tool.verity.tests]
+# serving: the plugin site reads the adapter's pyproject.toml; session.py reads supported.toml, the checkpoints' pins
+# and the adapter's configurations; test_checkpoint.py constructs the adapter on each generated configuration from
+# GLM-5.3's config.json, its base; test_phases.py serves on the simulated vLLM of tests/adapters/vllm; test_session.py
+# reads the old session path's shim; quality reads an input dataset; verifier emits Programs through the adapter;
+# profile plans an epoch of the seven-layer one-card configuration from its config.json
+inputs = ["benchmarks/next", "adapters/vllm/pyproject.toml", "adapters/vllm/supported.toml",
+          "adapters/vllm/manifests/checkpoints.json", "adapters/vllm/verity_vllm", "adapters/vllm/serving_kernels",
+          "calibration/hardware/cards", "artifacts.json", "library/datasets", "verity", "library/circuits/op_circuits",
+          "tests/adapters/vllm", "benchmarks/recording_overhead/session.sh", "AGENTS.md"]

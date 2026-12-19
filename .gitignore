@@ -5,7 +5,6 @@ __pycache__/
 
 # Run outputs, evidence, and shipped source snapshots live in artifact storage (tests/test_repository.py is the backstop).
 out/
-!benchmarks/exfiltration/made_up/out/
 runs/
 !/benchmarks/runs/
 !/tests/benchmarks/runs/
@@ -58,7 +57,6 @@ tests/verity/circuits/format_vectors.json
 tests/verity/circuits/qcall_vectors.json
 tests/verity/circuits/qword_vectors.json
 benchmarks/nci/sources
-tests/benchmarks/one_stage/fixtures/guard.tar.xz
 tests/verity/protocols/proof/flock/prover/fixtures/f1-gate
 tests/verity/protocols/proof/flock/prover/fixtures/forged-proofs
 tests/verity/protocols/proof/flock/prover/fixtures/hidden-outputs
@@ -76,7 +74,6 @@ calibration/machine_model/data/cover/sass_isa_tables.json
 calibration/training/data/v3-selection.json
 benchmarks/torch_gpu/commit_slots/fixtures/families-shared.layout.json
 tests/verity/commitments/fixtures/layouts
-tests/benchmarks/one_stage/fixtures/bundle-window
 tests/benchmarks/two_stage/fixtures/guard.tar.xz
 tests/verity/protocols/proofs/flock/prover/fixtures/f1-gate
 tests/verity/protocols/proofs/flock/prover/fixtures/forged-proofs
@@ -96,9 +93,6 @@ tests/verity/protocols/proof/flock/prover/fixtures/rec-coins
 tests/verity/protocols/proof/flock/prover/fixtures/rec-links
 tests/verity/protocols/proof/flock/prover/fixtures/zk-sessions
 tests/adapters/vllm/tests/protocols/fixtures/challenger_periods
-tests/benchmarks/network_e2e/encodings/fixtures
-tests/benchmarks/network_e2e/encodings/fixtures_draft
-tests/benchmarks/network_e2e/data/endpoint_carry/advice_trace.jsonl
 tests/verity/protocols/accounting/network/attester/fixtures/weights-v1-h200-digests.json
 tests/calibration/tc_probe_fp4/fixtures/tc-sm100-f8-2026-10-19.json
 tests/verity/protocols/accounting/network/verifier/fixtures/arith_encode_vectors.json

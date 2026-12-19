@@ -1,3 +1,0 @@
-order = 50
-tool = "The phase filler's runner, HC-SCHED's arms"
-files = "`psched_score.py` on `pscore.cu`, `psched.sh`, `psched_probe.sh`, `psched_probe.py`"

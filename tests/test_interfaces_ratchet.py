@@ -66,7 +66,7 @@ SCHEME_IMPORT = re.compile(r"^\s*(?:from|import)\s+verity\.protocols\.(?:account
                            r"|experimental\.dither)\b")
 SCHEME_IMPORTERS = ("benchmarks/", "calibration/", "tools/")
 #: {file: the scheme names that are another word there}: a rounding mode or a design called dither, a card's memory bandwidth
-NOT_SCHEMES = {"benchmarks/ppl/steps.py": {"dither"}, "calibration/pouw/theory/checked_strip.py": {"dither"},
+NOT_SCHEMES = {"calibration/perplexity/steps.py": {"dither"}, "calibration/pouw/theory/checked_strip.py": {"dither"},
                "verity/site/device.py": {"bandwidth"}}
 #: {ratchet: {file: why it stays}}: a second path kept by a ruling. It is still held from growing, and ``--report`` counts
 #: it apart, so nobody finds it again as a table to remove.
@@ -103,15 +103,9 @@ KEPT = {"scheme_name_tables": {
         "the variants' registered names, `VARIANT_G`'s keys (top, 18 Nov)",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm90/run.py":
         "the variants' registered names, `VARIANT_G`'s keys (top, 18 Nov)",
-    "benchmarks/pouw/pearl_c_sm120/card.sh": "the variants' registered names (top, 18 Nov)",
-    "benchmarks/pouw/pearl_c_vllm/served_profile.sh": "the variants' registered names (top, 18 Nov)",
-    "benchmarks/pouw/pearl_c_vllm/window.sh": "the variants' registered names (top, 18 Nov)",
     "benchmarks/pouw/harness/native/build.sh":
         "the NVFP4 units and the CUTLASS baselines stating their one target, the block-scaled `mma.sync`, which no "
-        "architecture file states (top, 18 Nov)",
-    "benchmarks/pouw/hidden_zk/registered.sh":
-        "the registered semantics' name its template is generated at, an `INSTRUCTIONS` key of `verity/circuits/silicon` "
-        "(compute-accounting, 18 Nov)"}}
+        "architecture file states (top, 18 Nov)"}}
 #: a toolkit's directory written out: under `/usr/local` or `/opt`, any path to a `cuda-<version>` directory (a file
 #: named so, `cuda-13.3.sh`, is not one), and pip's toolkit under `site-packages` (kernels' pattern, 18 Nov)
 CUDA = re.compile(r"(?<![\w.-])(?:/usr/local/cuda|/opt/cuda)"
@@ -555,7 +549,7 @@ def _flagged(ratchet: str, files: dict[str, str]) -> dict[str, int]:
                                               'for p in ("pous", "dither"):\n    pass\n', 0),
     ("scheme_name_tables", "benchmarks/a.py", 'P = schemes.get("pous").protocol\nq = run.schemes.get("dither")\n', 0),
     ("scheme_name_tables", "benchmarks/a.py", 'S = declarations.get("pous")\nt = table.get("pous")\n', 1),
-    ("scheme_name_tables", "benchmarks/ppl/steps.py", 'if mode == "dither":\n    pass\nif s == "pous":\n    pass\n', 1),
+    ("scheme_name_tables", "calibration/perplexity/steps.py", 'if mode == "dither":\n    pass\nif s == "pous":\n    pass\n', 1),
     ("scheme_name_tables", "verity/protocols/x/scheme.py", 'if s == "pous":\n    pass\n', 0),
     ("scheme_name_tables", "benchmarks/tests/a.py", 'if s == "pous":\n    pass\n', 0),
     ("scheme_name_tables", "benchmarks/a.sh", '# [ "$p" == "pous" ]\necho "pous"\n', 0),

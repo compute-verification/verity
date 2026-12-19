@@ -28,10 +28,7 @@ STAMP = {"card": "none", "gpus": [], "driver": None, "cuda": None, "node": "test
 RUN = "r20000101-000000-aaaa"
 #: declared directories rule 6 doesn't hold yet, each with what it writes that is no row: its owner drops its entry in the
 #: change that makes every number it prints a row of its metrics.toml
-DASHBOARD_NOT_YET = {
-    "benchmarks/compute": "its verified, capacity, free and error measurements, and its share under constants of their own",
-    "benchmarks/memory": "its verified, capacity, free and error measurements, and its share under the name metric",
-}
+DASHBOARD_NOT_YET: dict[str, str] = {}
 
 
 def declared(benchmarks: Path) -> dict[str, str]:

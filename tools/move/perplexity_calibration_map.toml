@@ -1,0 +1,28 @@
+# `benchmarks/ppl`, the perplexity of each quantizer and compression arm of a matmul, which prices compression for the
+# machine model, becomes `calibration/perplexity`, with its tests: what `tools/move/layout.py --map
+# tools/move/perplexity_calibration_map.toml` moves and rewrites. The format is `layout_map.toml`'s.
+
+[roots]
+old = { verity = "verity" }
+new = { verity = "verity" }
+
+[paths]
+"benchmarks/ppl/" = "calibration/perplexity/"
+"tests/benchmarks/ppl/" = "tests/calibration/perplexity/"
+
+[retired]
+paths = ["benchmarks/ppl/", "tests/benchmarks/ppl/"]
+
+[drop]
+paths = []
+
+[rewrite]
+exclude = ["fixtures/**", "**/fixtures/**", "**/*vectors*.json", "**/*vectors*.txt.gz", "**/CHANGELOG.md", "*.patch",
+           "**/TRUSTED.sha256", "**/lake-manifest.json.lock", "tools/move/**", "archive/**",
+           "tools/check/tests/test_move_check.py", "tools/check/move_check.py",
+           "tools/research/src/research/store/moves.json", "security/**", "**/*.lean", "**/lean-audit.json",
+           "verity/circuits/**", "tests/test_boundaries.py", "adapters/vllm/manifests/**"]
+
+[modules]
+"benchmarks.ppl" = "calibration.perplexity"
+"tests.benchmarks.ppl" = "tests.calibration.perplexity"

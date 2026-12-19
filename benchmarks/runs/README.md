@@ -1,7 +1,6 @@
 # Runs
 
-Each `.toml` here is a configuration (`verity.build`) that `verity run PATH` reads, and `run.py` measures one run at one
-(`verity bench runs CONFIG`). A configuration holds no code and is never tuned, and
+Each `.toml` here is a configuration (`verity.build`) that `verity run PATH` reads. A configuration holds no code and is never tuned, and
 `tools/verity/cli/verity_cli/configurations.toml` holds each file's hash. A `verity/config/v0` file has no table to run
 from, so `verity run` refuses it (`no-table`); a list's, `verity/config/v1`, runs the list's spec on the loop, the
 file stating the auditor's parameters of each entry and its bindings each party's device and the rest of the run's

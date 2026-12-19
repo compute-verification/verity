@@ -6,7 +6,12 @@
     verity check move BASE HEAD     certify a pure move (tools/check/move_check.py)
     verity ci ls [--hours H]        recent check runs, running and ended, from the store's live records (tools/check/live.py)
     verity ci inspect RUN           a check's steps: state, elapsed, an ETA from each step's recorded median, and its reds so far
-    verity bench NAME [ARGS]        benchmarks/NAME's runner (run.py or run.sh)
+    verity bench                    the benchmarks: each one's question, numbers, baseline and guard (BENCH)
+    verity bench NAME --configuration C [--PARAMETER V ...] [--out DIR]
+                                    one measurement and its record, OUT/result.json (BENCH); a NAME BENCH does not hold
+                                    is benchmarks/NAME's runner (run.py or run.sh)
+    verity figures [NAME] [--json]  guarantees' bounds at their parameters, over a window and each monitoring period, for
+                                    a datacenter and the world (FIGURES)
     verity calibrate NAME [ARGS]    calibration/NAME's runner (run.py or run.sh)
     verity run CONFIG [--here] [--party ROLE ...] [--on MACHINE ...] [--periods N] [--state DIR] [--bindings FILE]
                       [--dry-run]
@@ -73,7 +78,11 @@ MOVED = re.compile(r"^research: run \S+ left its line without starting \S+; its 
 #: Flock's Lean verifier, which `verity verify proof` runs: its Lake package and the root module of the executable `lake
 #: build` writes there, whose name the package's lakefile gives (`verify_proof_exe`)
 VERIFIER = "verity/protocols/proof/flock/verifier"
+#: the benchmarks' interface, run as a module from the root; a benchmark is a directory beside it with a benchmark.py
+BENCH = ROOT / "benchmarks" / "next" / "bench.py"
 VERIFY_PROOF_ROOT = "FlockVerify"
+#: the figures, run as a module from the root
+FIGURES = ROOT / "tools" / "verity" / "figures"
 
 
 def verify_proof_exe(root: Path) -> str:
@@ -113,6 +122,12 @@ def _runner(top: str, command: str, args: list[str]) -> int:
         if (d / runner).exists():
             return _run([*argv, str(d / runner), *args[1:]])
     raise SystemExit(f"{top}/{args[0]} has no run.py or run.sh: run its tool through `research run`")
+
+
+def _bench(args: list[str]) -> int:
+    if args and not args[0].startswith("-") and not (BENCH.parent / args[0].replace("-", "_") / "benchmark.py").is_file():
+        return _runner("benchmarks", "bench", args)
+    return _run([sys.executable, "-m", ".".join(BENCH.relative_to(ROOT).with_suffix("").parts), *args])
 
 
 def _git(*argv: str, env: dict | None = None, cwd: Path = ROOT) -> str:
@@ -323,7 +338,9 @@ def main(argv: list[str] | None = None) -> int:
     if args[0] == "ci":
         return _run([sys.executable, str(CHECK / "live.py"), *args[1:]])
     if args[0] == "bench":
-        return _runner("benchmarks", "bench", args[1:])
+        return _bench(args[1:])
+    if args[0] == "figures":
+        return _run([sys.executable, "-m", ".".join(FIGURES.relative_to(ROOT).parts), *args[1:]])
     if args[0] == "calibrate":
         return _runner("calibration", "calibrate", args[1:])
     if args[0] == "tasks":

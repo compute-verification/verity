@@ -6089,6 +6089,24 @@
         "benchmarks/serve_tax/": "benchmarks/recording_overhead/",
         "tests/benchmarks/serve_tax/": "tests/benchmarks/recording_overhead/"
       }
+    },
+    {
+      "paths": {
+        "benchmarks/slowdown/": "calibration/slowdown/",
+        "tests/benchmarks/slowdown/": "tests/calibration/slowdown/"
+      }
+    },
+    {
+      "paths": {
+        "benchmarks/pouw/exact_kit/": "calibration/pouw/exact_kit/",
+        "tests/benchmarks/pouw/exact_kit/": "tests/calibration/pouw/exact_kit/"
+      }
+    },
+    {
+      "paths": {
+        "benchmarks/ppl/": "calibration/perplexity/",
+        "tests/benchmarks/ppl/": "tests/calibration/perplexity/"
+      }
     }
   ]
 }

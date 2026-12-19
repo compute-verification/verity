@@ -12,6 +12,5 @@ def run_id() -> str:
 
 def hold_placement(env: Mapping[str, str] | None = None) -> bool:
     """``VERITY_HOLD_PLACEMENT=1`` in ``env`` (this process's environment by default): the refusals that rest only on where
-    coins are flipped or a composite made hold. Unset, empty or any other value, they are lifted. The one reader:
-    `benchmarks/one_stage/placement.sh`'s `hold_placement` is the shell's, held to this one by a test."""
+    coins are flipped or a composite made hold. Unset, empty or any other value, they are lifted."""
     return (os.environ if env is None else env).get("VERITY_HOLD_PLACEMENT") == "1"

@@ -57,7 +57,7 @@ CENSUS = Path("calibration/census")
 READING = "datasheet"
 DATACENTER, WORLD = "dc-12500-machines-600s", "world-inference-2027"
 #: the one conversion from FLOP to Boolean gates, with its source and status
-GATES = Path("benchmarks/slowdown/data/hardware.toml")
+GATES = Path("calibration/slowdown/data/hardware.toml")
 #: the table a research run of `table` keeps beside its result, relative to the run's directory (`record`)
 TABLE = "out/overhead-table.json"
 #: the line under each γ table: who ran the check a γ of record needs, and under what coins
