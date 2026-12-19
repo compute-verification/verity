@@ -2,18 +2,19 @@
 
     research run --on auto --cwd source -- bash -lc 'uv sync -q --all-packages --extra torch-cpu && .venv/bin/python calibration/machine_model/run.py --out "$OUT"'
 
-Computes `headline.record` from the data directory, writes it to OUT/machine_model.json and prints its tables, then the
-record as one line of JSON (`kit.report`). Each family's core ε at each reading is written as `METRIC`, modeled, its
-member the card and the reading (`h200-measured`), and last `POINT`'s with no member, the metric's point on the tab. It
-reads no GPU and measures nothing on the machine.
+Computes `headline.record` from the data directory, prints its tables and writes it to OUT/machine_model.json, and the
+run's `Result` to OUT/result.json: each family's core ε at each reading as `METRIC`/CARD-READING (`h200-measured`),
+and `POINT`'s as `METRIC` itself. It reads no GPU and measures nothing on the machine: the numbers are the model's.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
+from pathlib import Path
 
-from verity_bench import kit
+from verity_measure import result as R
 from verity_machine_model import headline as H
 
 METRIC = "compute-accounting/machine-model-design-epsilon"
@@ -21,16 +22,14 @@ METRIC = "compute-accounting/machine-model-design-epsilon"
 POINT = ("sm_90", "sheet")
 
 
-def measured(rec: dict) -> list[dict]:
+def numbers(rec: dict) -> list[R.Value]:
     rows = {(x["family"], r): x for r, v in rec["readings"].items() for x in v["rows"]}
 
-    def one(x: dict, member: str | None) -> dict:
-        m = {"name": METRIC, "value": round(100 * x["core"], 6), "unit": "percent", "mark": "modeled",
-             "inputs": [f"modeled: machine-model, {x['design']} on {x['vector']} at q* = {x['q']:g}"]}
-        return m | ({"member": member} if member else {})
+    def one(x: dict, name: str) -> R.Value:
+        return R.Value(name, "percent", round(100 * x["core"], 6))
 
     slug = {k: f"{re.sub(r'[^a-z0-9]+', '-', x['gpu'].lower()).strip('-')}-{k[1]}" for k, x in rows.items()}
-    return [one(x, slug[k]) for k, x in rows.items()] + [one(rows[POINT], None)]
+    return [one(x, f"{METRIC}/{slug[k]}") for k, x in rows.items()] + [one(rows[POINT], METRIC)]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,7 +37,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out")
     a = p.parse_args(argv)
     rec = H.record()
-    return kit.report("machine_model", H.text(), rec, measured(rec), out=a.out)
+    print(H.text())
+    if a.out:
+        out = Path(a.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "machine_model.json").write_text(json.dumps(rec) + "\n")
+        R.record(out, "machine_model", "-".join(POINT), {},
+                 R.Guard(True, "computed from the model's data alone: no run measured it"), numbers(rec))
+    return 0
 
 
 if __name__ == "__main__":

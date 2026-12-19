@@ -116,14 +116,9 @@ def test_the_command_traces_each_entry_and_prints_its_row_and_its_run_over_each_
 
 def test_a_run_of_every_entry_writes_its_least_slowdown_under_the_metrics_id(tmp_path, monkeypatch, capsys):
     """A run of every entry at the registered starts writes the least slowdown of the entries that have one into the
-    run's result, under the id `metrics.toml` declares: partial while the coded entry has none, measured once every
-    entry has one. A run of one named entry writes its slowdown, partial, for that entry with its start as the model,
-    and prints the point as its last line; a run of several named entries, or at other starts, writes none."""
-    from verity_bench import kit
-
-    for name in ("OUT", "RESEARCH_RUN_ID", "RESEARCH_RUN_DIR"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(kit, "host_stamp", lambda: {"commit": None})
+    run's result, under the id `metrics.toml` declares, its guard saying how many have one. A run of one named entry
+    writes its slowdown at that entry with its start as the model; a run of several named entries, or at other starts,
+    writes none."""
     attacks = tmp_path / "attacks"
     adapted = write_config(attacks / "adapted.toml", route="lora", dials={"rank": 2, "lr": 1e-2})
     write_config(attacks / "coded.toml", dials={"trainable": "blocks.0.w_*", "store": "q8"})
@@ -141,24 +136,24 @@ def test_a_run_of_every_entry_writes_its_least_slowdown_under_the_metrics_id(tmp
     (row,) = tomllib.loads((Path(library.__file__).parents[1] / "metrics.toml").read_text())["metric"]
     assert library.main(["--out", str(tmp_path / "every")]) == 0
     a, b = json.loads((tmp_path / "every" / "library.json").read_text())["rows"]
-    (m,) = json.loads((tmp_path / "every" / "result.json").read_text())["measurements"]
+    doc = json.loads((tmp_path / "every" / "result.json").read_text())
+    (m,) = doc["numbers"]
     assert row["id"] == library.METRIC and a["slowdown"] is not None and b["slowdown"] is None
-    assert (m["name"], m["value"], m["unit"], m["mark"]) == (row["id"], a["slowdown"], row["unit"], "partial")
-    capsys.readouterr()
+    assert (m["name"], m["value"], m["unit"]) == (row["id"], a["slowdown"], row["unit"])
+    assert doc["guard"] == {"held": True, "checked": "1 of 2 entries have a slowdown"} and doc["configuration"] == "library"
     assert library.main([str(adapted), "--out", str(tmp_path / "one")]) == 0
-    (m,) = json.loads((tmp_path / "one" / "result.json").read_text())["measurements"]
-    assert (m["value"], m["mark"], m["member"], m["model"]) == (a["slowdown"], "partial", "adapted", a["start"])
-    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {
-        "name": row["id"], "value": a["slowdown"], "unit": row["unit"], "mark": "partial", "member": "adapted",
-        "model": a["start"], "card": None}
+    doc = json.loads((tmp_path / "one" / "result.json").read_text())
+    assert (doc["numbers"][0]["value"], doc["configuration"], doc["parameters"]["model"]) == (a["slowdown"], "adapted",
+                                                                                              a["start"])
     assert library.main([str(adapted), str(attacks / "coded.toml"), "--out", str(tmp_path / "named")]) == 0
     assert library.main(["--starts", str(tiny_registry(tmp_path / "other")), "--out", str(tmp_path / "other")]) == 0
     for part in ("named", "other"):
         assert (tmp_path / part / "library.json").is_file() and not (tmp_path / part / "result.json").exists()
     (attacks / "coded.toml").unlink()
     assert library.main(["--out", str(tmp_path / "priced")]) == 0
-    (m,) = json.loads((tmp_path / "priced" / "result.json").read_text())["measurements"]
-    assert (m["name"], m["value"], m["mark"]) == (row["id"], a["slowdown"], "measured")
+    doc = json.loads((tmp_path / "priced" / "result.json").read_text())
+    assert (doc["numbers"][0]["name"], doc["numbers"][0]["value"]) == (row["id"], a["slowdown"])
+    assert doc["guard"]["checked"] == "1 of 1 entries have a slowdown"
     capsys.readouterr()
 
 

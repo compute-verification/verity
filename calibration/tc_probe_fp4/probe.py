@@ -184,7 +184,7 @@ SCALE_KIND = {"nvf4": "ue4m3", "mxf4": "ue8m0", "f8f6f4": "none", "tcgen05_nvf4"
 TCGEN05_KIND = {"tcgen05_nvf4": 0, "tcgen05_mxf4": 1, "tcgen05_mxf4kind": 2}
 SOURCE = {instr: ("tcgen05_fp4.cu" if instr in TCGEN05_KIND else "mma_fp4.cu") for instr in PTX}
 #: the architecture each source's kernels are written for (f1_rates.py's are generated); a run's card must be of it
-#: the CUDA toolkit the kernels are built with, the run's machine's (`kit.toolkit`)
+#: the CUDA toolkit the kernels are built with, the run's machine's (`hardware.toolkit`)
 TOOLKIT = "13.0"
 SOURCE_ARCH = {"mma_fp4.cu": "sm_120a", "cvt_fp4.cu": "sm_120a", "w1_price.cu": "sm_120a", "f1_rates.py": "sm_120a",
                "tcgen05_fp4.cu": "sm_100a"}
@@ -206,9 +206,9 @@ def uuid_allowed(uuid: str | None, expect: str) -> bool:
 
 
 def nvcc_bin() -> str:
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    return str(Path(kit.toolkit(TOOLKIT)) / "bin" / "nvcc")
+    return str(Path(hardware.toolkit(TOOLKIT)) / "bin" / "nvcc")
 
 
 def has_nvcc() -> bool:
@@ -219,13 +219,13 @@ def has_nvcc() -> bool:
 
 
 def target(card: str | None, source: str) -> tuple[str, str]:
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    card = card or kit.host_stamp()["card"]
+    card = card or hardware.card() or "none"
     if card == "none":
         raise SystemExit("tc_probe_fp4: no GPU here: --card names the card a --sass-only or --fake-silicon build is for, "
                          "as nvidia-smi names it")
-    arch = kit.card_arch(card)
+    arch = hardware.card_arch(card)
     if arch != SOURCE_ARCH[source]:
         raise SystemExit(f"tc_probe_fp4: the card {card!r} is {arch}, and {source}'s kernels are {SOURCE_ARCH[source]}: "
                          "run it on a card of their architecture")
@@ -235,15 +235,15 @@ def target(card: str | None, source: str) -> tuple[str, str]:
 def card_flags(card: str) -> list[str]:
     """nvcc target flags: the card's architecture file's compute_XXXa PTX named explicitly, since nvcc 12.9's ``-arch=sm_100a``
     also embeds a plain ``compute_100`` PTX, and the tcgen05 mnemonics do not assemble for that target."""
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    return [f"-gencode={kit.card_gencode(card)}"]
+    return [f"-gencode={hardware.card_gencode(card)}"]
 
 
 def build(card: str, out: Path, source: str = "mma_fp4.cu") -> tuple[Path, str]:
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    so = out / f"lib{Path(source).stem}_{kit.card_arch(card)}.so"
+    so = out / f"lib{Path(source).stem}_{hardware.card_arch(card)}.so"
     nvcc = subprocess.run([nvcc_bin(), "--version"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-2:]
     subprocess.run([nvcc_bin(), "-O2", *card_flags(card), "-Xcompiler", "-fPIC", "-shared", "-o", str(so), str(HERE / source)], check=True)
     return so, " / ".join(line.strip() for line in nvcc)
@@ -1396,18 +1396,22 @@ def observed_summary(D: np.ndarray, C: np.ndarray, err: np.ndarray) -> dict:
 #: result.json must stay under the store's 1 MiB; a --chain record's operands run to tens of KiB each
 RESULT_OPERAND_HEX_MAX = 512
 METRIC = "circuits/tensor-core-mismatched-words"
+#: where the run's `Result` goes under OUT, whose own result.json is the probe's record
+RECORD = "metric"
 
 
 def record(out: Path, instruction: str, device: str, results: dict, primary: str | None) -> None:
     if primary is None or "sweep" not in results:
         return
-    from verity_bench import kit
+    from verity_measure import hardware
+    from verity_measure import result as R
     sw = results["sweep"]
-    card = kit.card_short(device)
-    fields = {"instruction": instruction, "card": card, "words_compared": sw["gated_elements"], "model": primary, "tiles": "sweep"}
-    m = kit.writer(out).measurement(METRIC, sw["total_mismatches_vs_model"][primary], "words", mark="measured",
-                                    member=f"{instruction}-{card}", extra=fields)
-    print(json.dumps({k: m[k] for k in ("name", "value", "unit", "member", *fields)}), flush=True)
+    words = sw["gated_elements"]
+    r = R.record(out / RECORD, "tc_probe_fp4", f"{instruction}-{hardware.card_short(device)}",
+                 {"model": primary, "tiles": "sweep", "words_compared": words},
+                 R.Guard(words > 0, f"{words} words of the sweep's tiles compared with the model {primary}"),
+                 [R.Value(METRIC, "words", sw["total_mismatches_vs_model"][primary])])
+    print(R.report(r, out / RECORD), flush=True)
 
 
 def slim_record(rec: dict) -> dict:

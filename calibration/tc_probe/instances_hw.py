@@ -569,9 +569,9 @@ def main(argv: list[str] | None = None) -> int:
     if ins_id not in P.INSTRUCTIONS:
         ap.error(f"unknown instruction {ins_id!r}; known: {', '.join(P.INSTRUCTIONS)}")
     ins = P.INSTRUCTIONS[ins_id]
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    card = kit.host_stamp()["card"]
+    card = hardware.card() or "none"
     arch = P.card_target(card, [ins.id])
     print("instances", json.dumps({"dataset": inst.dataset, "tier": inst.tier, "n": inst.n, "of": inst.total_n, "steps": inst.steps, "k": inst.k,
                                    "ids": [int(inst.ids[0]), int(inst.ids[-1])], "manifest_sha256": inst.manifest_sha256,

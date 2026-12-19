@@ -459,17 +459,17 @@ METRIC = "compute-research/eight-bit-mma-issue-cost"
 
 
 def target(card: str, directory: Path | None = None) -> tuple[str, int]:
-    """(short, TK_SM) of the card the kit finds for `card`, the name nvidia-smi gives the GPU (`kit.card_short`,
-    `kit.card_arch`, in `directory` or the kit's), TK_SM its architecture file's capability's digits; refused, naming why,
-    for a card no record holds or an `arch` tensor_kinds.cu has no forms for."""
+    """(short, TK_SM) of the card record for `card`, the name nvidia-smi gives the GPU (`hardware.card_short`,
+    `hardware.card_arch`, in `directory` or the data sheets'), TK_SM its architecture file's capability's digits;
+    refused, naming why, for a card no record holds or an `arch` tensor_kinds.cu has no forms for."""
     from verity.site.device import load_architecture
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    short, arch = kit.card_short(card, directory=directory), kit.card_arch(card, directory=directory)
+    short, arch = hardware.card_short(card, directory=directory), hardware.card_arch(card, directory=directory)
     if arch not in TARGETS:
         raise SystemExit(f"tensor_kinds: the {short} card's arch is {arch!r}, and tensor_kinds.cu has forms "
                          f"for {', '.join(TARGETS)} only: no build, no point")
-    capability = load_architecture(arch, directory=kit.cards_directory().parent / "architectures")["capability"]
+    capability = load_architecture(arch, directory=hardware.cards_directory().parent / "architectures")["capability"]
     return short, int(capability.replace(".", ""))
 
 
@@ -479,27 +479,25 @@ def _built(out: Path) -> int | None:
 
 
 def record(out: Path, summary: dict, fails: list[str]) -> None:
-    """Writes the run's validation and, when no gate failed, `REF`'s `a` as `METRIC` into the run's result, its member
-    the short of the card the stamp names, which must be the card the binaries were built for."""
-    from verity_bench import kit
+    """Writes the run's `Result`: its guard (no gate failed, the run's card is the card the binaries were built for, and
+    `REF` was timed at a mixed point) and, where it holds, `REF`'s `a` as `METRIC`, at the card's `short`."""
+    from verity_measure import hardware
+    from verity_measure import result as R
 
-    w = kit.writer(out)
+    card = hardware.card() or "none"
     try:
-        card, sm = target(w.stamp["card"])
+        card, sm = target(card)
     except SystemExit as ex:
         fails = [*fails, str(ex)]
     else:
         if (built := _built(out)) not in (None, sm):
             fails = [*fails, f"the binaries are sm_{built}'s, and the {card} card is sm_{sm}"]
-    detail = "; ".join(fails) if fails else f"every gate held over {len(summary)} forms"
-    w.validation("failed" if fails else "passed", "tensor_kinds.analyze", detail)
-    if fails:
-        return
-    s = summary.get(REF) or {}
-    a = s.get("a")
-    w.measurement(METRIC, a, "issue cycles a MMA", mark="measured", member=card,
-                  why=None if a is not None else f"the run timed no mixed point of {REF}",
-                  extra={"form": REF, "a_per_slot": s.get("a_per_slot"), "slots": s.get("slots")})
+    a = (summary.get(REF) or {}).get("a")
+    if not fails and a is None:
+        fails = [f"the run timed no mixed point of {REF}"]
+    R.record(out, "tensor_kinds", card, {"form": REF},
+             R.Guard(not fails, "; ".join(fails) if fails else f"every gate held over {len(summary)} forms"),
+             [] if fails else [R.Value(METRIC, "issue cycles a MMA", a)])
 
 
 def main(argv: list[str]) -> int:

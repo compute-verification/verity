@@ -4,7 +4,7 @@ The hardware description's capacities: what each GPU, host, server and time base
 number with its source. Every guarantee assumes the real hardware is within these files, and the calibration probes
 measure devices against them.
 
-Not yet: a configuration's file names no hardware description, and four sets of helpers besides the kit wrap `load_card`.
+Not yet: a configuration's file names no hardware description, and four sets of helpers besides `verity_measure.hardware` wrap `load_card`.
 
 ## Pieces
 
@@ -14,7 +14,7 @@ Not yet: a configuration's file names no hardware description, and four sets of 
 | Node file | One kind of node: its GPU card and count, its host card, its memory leaves and ways out | `nodes/<node>.toml` |
 | Architecture file | The compile target a GPU card's `arch` names: capability, virtual architecture, toolkit gates | `architectures/<arch>.toml` |
 | Reader | The one loader and checker of all three, and a card's rate at a clock reading | `verity/site/device.py` |
-| Kit | A running device's reported name to its card, its short name and its compile target | `benchmarks/harness/verity_bench/kit.py` |
+| Measuring | A running device's reported name to its card, its short name and its compile target | `tools/measure/verity_measure/hardware.py` |
 | Probes | Programs that time a device against its card; a run above a ceiling refutes it | `calibration/tensor_duty`, `calibration/native_peak`, `calibration/pouw` |
 | Device model | Prices instruction classes and designs on a card's rows | `calibration/machine_model` |
 
@@ -42,7 +42,7 @@ a bound no program on that SKU exceeds, and a figure stated at a clock reading n
 - From the configuration: nothing; a reader passes the name a device's driver reports (`gpu_card_reporting`), or a
   node's kind (`load_node`).
 - It gives: to accounting, a device's capacities as entries (`load_card`, `rate(card, fmt, reading)`); to a build, the
-  compile target of a card's architecture (`kit.card_gencode`, `load_architecture`); to the device model and the
+  compile target of a card's architecture (`hardware.card_gencode`, `load_architecture`); to the device model and the
   probes, a card's rows and ceilings, read at run time and never copied.
 
 ## Try it

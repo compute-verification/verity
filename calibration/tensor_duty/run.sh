@@ -10,7 +10,7 @@
 #
 #   research run --on NODE --project verity --source . --cwd source --env GPU_LEASE_WHO=LANE \
 #     -- bash calibration/tensor_duty/run.sh [--arms fp32-beside] [--no-lock]
-#   PYTHONPATH=.:benchmarks/harness:tools/config python3 calibration/tensor_duty/summarize.py ~/.research/runs/RUN/out
+#   PYTHONPATH=.:tools/measure:tools/config python3 calibration/tensor_duty/summarize.py ~/.research/runs/RUN/out
 #
 # --arms fp32-beside: in place of the duty sweep, FP32 adds beside the tensor pipe (duty.cu's arms A to D) at each clock,
 # for each of BESIDE_CLASSES ("zero const uniform"): A, B, C at the add:MAC ratios 1/X for X in RATIOS ("128 32 8"), and D
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-CUDA_HOME=$(python3 "$D/../../benchmarks/kernels/machine.py" toolkit 13.0) \
+CUDA_HOME=$(python3 "$D/../../tools/measure/machine.py" toolkit 13.0) \
   || { echo "tensor_duty: no CUDA 13.0 (machine.py, above)" >&2; exit 2; }
 export PATH=$CUDA_HOME/bin:$PATH CUDA_MODULE_LOADING=EAGER
 export ARMS=${ARMS:-wg_s8 wg_e4m3 sync_s8} FILLS=${FILLS:-idle alu} SECS=${SECS:-1.2} WARM_S=${WARM_S:-20}
@@ -133,7 +133,7 @@ fi
 S=$(mktemp -d -p "$(dirname "$O")" scratch.XXXXXX)
 trap 'rm -rf "$S"' EXIT
 export TMPDIR=$S PYTHONDONTWRITEBYTECODE=1
-PROBE=(env "PYTHONPATH=$D/../..:$D/../../benchmarks/harness:$D/../../tools/config" python3 "$D/../pouw/opcode_probe/probe.py")
+PROBE=(env "PYTHONPATH=$D/../..:$D/../../tools/measure:$D/../../tools/config" python3 "$D/../pouw/opcode_probe/probe.py")
 ARCH=$("${PROBE[@]}" arch) || exit 2
 WANT=$("${PROBE[@]}" arch --sku h200-sxm-141gb) || exit 2
 [ "$ARCH" = "$WANT" ] || { echo "tensor_duty: the card's target is $ARCH, and duty.cu has forms for $WANT only: nothing built" >&2; exit 2; }
@@ -151,7 +151,7 @@ else
   gpu-lease 1 --wait --max-min "${LEASE_MIN:-75}" -- bash "$D/run.sh" --leased "$S/duty"
 fi
 echo "lease rc $?" | tee -a "$O/rc.txt"
-SUMMARIZE=(env "PYTHONPATH=$D/../..:$D/../../benchmarks/harness:$D/../../tools/config" python3 "$D/summarize.py" "$O")
+SUMMARIZE=(env "PYTHONPATH=$D/../..:$D/../../tools/measure:$D/../../tools/config" python3 "$D/summarize.py" "$O")
 if [ "$ARMS" = fp32-beside ]; then
   "${SUMMARIZE[@]}" --arms fp32-beside --json "$O/summary.json" | tee "$O/summary.md"
 else

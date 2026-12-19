@@ -13,7 +13,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../../../../.." && pwd)
 pearl_c_build() {
   local dir=$1 arch=$2 name; name=$(basename "$dir")
   CUDA=${CUDA_HOME:?set CUDA_HOME to a CUDA toolkit of nvcc 12.8 or later}; OUT=${3:-/tmp/${name//_/-}-ship}
-  GENCODE=${GENCODE:?set GENCODE to the -gencode value of the target (benchmarks/kernels/machine.py gencode ARCH)}
+  GENCODE=${GENCODE:?set GENCODE to the -gencode value of the target (tools/measure/machine.py gencode ARCH)}
   case $GENCODE in *,code=$arch) ;; *) echo "$name is $arch's: GENCODE=$GENCODE is another card's target" >&2; exit 2 ;; esac
   [ -x "$CUDA/bin/nvcc" ] || { echo "no nvcc at $CUDA" >&2; exit 1; }
   "$CUDA/bin/nvcc" --version | grep -Eq "release 12\.(8|9)|release 1[3-9]\." || { echo "$CUDA's nvcc is older than 12.8" >&2; exit 1; }

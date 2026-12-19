@@ -28,7 +28,7 @@ host interval its FP32 warps spent adding (`fp32_share`, of the kernel's %global
 95% of the loop's ideal, 32 x rate.issue x 64 / 67 a SM-clock, is marked `undersaturated` (R_f is then under-measured
 and p reads high).
 
-    PYTHONPATH=.:benchmarks/harness:tools/config python3 calibration/tensor_duty/summarize.py OUT [OUT...] [--arms fp32-beside] [--json FILE]
+    PYTHONPATH=.:tools/measure:tools/config python3 calibration/tensor_duty/summarize.py OUT [OUT...] [--arms fp32-beside] [--json FILE]
 """
 from __future__ import annotations
 
@@ -42,7 +42,8 @@ from pathlib import Path
 
 from verity.site.device import READINGS, number, rate
 from verity.site.device import readings as card_readings
-from verity_bench import kit
+from verity_measure import hardware
+from verity_measure import result as R
 
 #: the resolution of duty.cu's host stamps, which it prints to the millisecond
 STAMP_S = 1e-3
@@ -57,9 +58,9 @@ def found_name(out: Path) -> str:
 
 
 def sheet(out: Path) -> dict:
-    """The card record whose `driver` holds `found_name(out)` (`kit.card_record`, which refuses by `SystemExit`, naming
+    """The card record whose `driver` holds `found_name(out)` (`hardware.card_record`, which refuses by `SystemExit`, naming
     what to add, unless exactly one record holds it)."""
-    return kit.card_record(found_name(out))
+    return hardware.card_record(found_name(out))
 
 
 def ceiling_reading(card: dict) -> str:
@@ -422,20 +423,20 @@ def gate_failures(out: Path) -> list[str]:
 
 
 def record(out: Path, pts: list[dict], card: dict | None = None, why: str | None = None) -> bool:
-    """Writes the run's validation and, when every gate held and there are points, `top_share` on card record ``card``
-    as `METRIC`, its member `kit.card_short` of the GPU the run found, or with no card no value and ``why``; whether it
-    wrote a value."""
-    fails = gate_failures(out) + ([] if pts else ["no points"])
-    w = kit.writer(out)
-    w.validation("failed" if fails else "passed", "run.sh build, lease and point exit codes",
-                 "; ".join(fails) or f"{len(pts)} points")
+    """Writes the run's `Result`: its guard (every gate of run.sh held, there are points and a card record names the
+    GPU the run found; ``why`` says why none does) and, where it holds, `top_share` on card record ``card`` as
+    `METRIC`, between its shares a stamp either way, at `hardware.card_short` of that GPU, with the whole of
+    `top_share` in OUT/top_share.json; whether it wrote a value."""
+    fails = gate_failures(out) + ([] if pts else ["no points"]) or ([] if card else [why or "no card record"])
     if fails:
-        return False
-    if card is None:
-        w.measurement(METRIC, None, UNIT, mark="measured", why=why)
+        R.record(out, "tensor_duty", "none" if card is None else card["sku"], {}, R.Guard(False, "; ".join(fails)), [])
         return False
     t = top_share(pts, card, lock=lock_result(out))
-    w.measurement(METRIC, t.pop("share"), UNIT, mark="measured", member=kit.card_short(found_name(out)), extra=t)
+    (out / "top_share.json").write_text(json.dumps(t, indent=1) + "\n")
+    R.record(out, "tensor_duty", hardware.card_short(found_name(out)),
+             {k: t[k] for k in ("reading", "sheet", "clock", "arm", "class")},
+             R.Guard(True, f"run.sh's build, lease and {len(pts)} points exited 0"),
+             [R.Value(METRIC, UNIT, t["share"], t["share_lo"], t["share_hi"])])
     return True
 
 
@@ -445,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arms", choices=("duty", "fp32-beside"), default="duty")
     ap.add_argument("--json", type=Path)
     ap.add_argument("--record", action="store_true",
-                    help="also write the one OUT's run result through the kit (`record`); exits 1 when a gate failed")
+                    help="also write the one OUT's run result (`record`); exits 1 when a gate failed")
     a = ap.parse_args(argv)
     if a.record and (len(a.outs) != 1 or a.arms != "duty"):
         ap.error("--record takes one OUT and the duty arms")

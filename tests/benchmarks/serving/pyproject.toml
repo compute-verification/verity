@@ -14,4 +14,4 @@ inputs = ["benchmarks/bench.py", "benchmarks/workload.py", "benchmarks/serving",
           "adapters/vllm/pyproject.toml", "adapters/vllm/supported.toml", "adapters/vllm/manifests/checkpoints.json",
           "adapters/vllm/verity_vllm", "adapters/vllm/serving_kernels", "calibration/hardware/cards", "artifacts.json",
           "verity", "library/circuits/op_circuits", "library/datasets",
-          "tests/adapters/vllm", "benchmarks/recording_overhead/session.sh"]
+          "tests/adapters/vllm", "adapters/vllm/ops/env.sh"]

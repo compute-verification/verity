@@ -26,7 +26,6 @@ CLI_ROOTS = (
     "tools/research/src",
     "infra/cluster/src",
     "infra/ops",
-    "benchmarks/harness/verity_bench",
     "adapters/vllm/verity_vllm",
     "tools/verity/circuit_check/src",
     "tools/verity/cli",

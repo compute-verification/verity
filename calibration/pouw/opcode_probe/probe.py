@@ -18,7 +18,7 @@ median rep.
 
   python probe.py build [--out DIR] [--sku SKU] [SOURCE...]       # probes/*.cu -> DIR/STEM, the card's target's SASS only
   python probe.py arch [--card NAME | --sku SKU]                   # the card's target (its card record's `arch`)
-  python probe.py gencode [--card NAME | --sku SKU]                # nvcc's -gencode value for it (`kit.card_gencode`)
+  python probe.py gencode [--card NAME | --sku SKU]                # nvcc's -gencode value for it (`hardware.card_gencode`)
 
 The card is the run's; on a machine with none, --sku names the card file (calibration/hardware/cards/SKU.toml) to build
 for, and with neither the build is refused.
@@ -63,35 +63,35 @@ rows = _load("opcode_probe_rows", HERE / "rows.py")
 
 
 def nvcc() -> str:
-    """The executable NVCC names, else the nvcc of the machine's toolkit at 13.0 (`kit.toolkit`: CUDA_HOME, else the run's
+    """The executable NVCC names, else the nvcc of the machine's toolkit at 13.0 (`hardware.toolkit`: CUDA_HOME, else the run's
     machine's record)."""
     named = os.environ.get("NVCC")
     if named and os.access(named, os.X_OK):
         return named
-    found = os.path.join(_kit().toolkit("13.0"), "bin", "nvcc")
+    found = os.path.join(_hardware().toolkit("13.0"), "bin", "nvcc")
     if os.access(found, os.X_OK):
         return found
     raise SystemExit(f"probe: no nvcc at {found} (set NVCC or CUDA_HOME)")
 
 
-def _kit():
-    """The harness kit (`verity_bench.kit`), which finds a card and its target from the card files."""
+def _hardware():
+    """`verity_measure.hardware`, which finds a card and its target from the card files."""
     root = HERE.parents[2]
-    for path in (root, root / "benchmarks" / "harness", root / "tools" / "config"):
+    for path in (root, root / "tools" / "measure", root / "tools" / "config"):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    return kit
+    return hardware
 
 
 def card() -> str:
-    """The card the run opened: the name nvidia-smi gives its GPUs (the lease's, else the host's; `kit.host_stamp`)."""
-    return _kit().host_stamp()["card"]
+    """The card the run opened: the name nvidia-smi gives its GPUs (the lease's, else the host's), "none" with none."""
+    return _hardware().card() or "none"
 
 
 def target(name: str | None = None, sku: str | None = None) -> dict[str, str]:
-    """What `kit.card_arch` and `kit.card_gencode` take for a build: the card file ``sku``, else the card nvidia-smi names
+    """What `hardware.card_arch` and `hardware.card_gencode` take for a build: the card file ``sku``, else the card nvidia-smi names
     ``name``, else the run's card; refused in one line on a machine with no card and no sku."""
     if sku:
         return {"sku": sku}
@@ -104,13 +104,13 @@ def target(name: str | None = None, sku: str | None = None) -> dict[str, str]:
 
 def build(out: Path, sources: list[Path], name: str | None = None, *, sku: str | None = None) -> list[Path]:
     """Each source for the SASS of `target`'s card: the target its card record's `arch` names, with nvcc's `-gencode`
-    from that target's architecture file (`kit.card_gencode`). The host side sees the target as PROBE_ARCH (90, 100,
+    from that target's architecture file (`hardware.card_gencode`). The host side sees the target as PROBE_ARCH (90, 100,
     120), so a probe table can declare the counts that target's ptxas lowers to."""
-    kit = _kit()
+    hardware = _hardware()
     out.mkdir(parents=True, exist_ok=True)
     card_ = target(name, sku)
-    gencode = kit.card_gencode(**card_)
-    define = f"-DPROBE_ARCH={kit.card_arch(**card_).removeprefix('sm_').rstrip('af')}"
+    gencode = hardware.card_gencode(**card_)
+    define = f"-DPROBE_ARCH={hardware.card_arch(**card_).removeprefix('sm_').rstrip('af')}"
     built = []
     for src in sources:
         dst = out / src.stem
@@ -290,8 +290,8 @@ def main(argv: list[str] | None = None) -> int:
             print(out)
         return 0
     if a.cmd in ("arch", "gencode"):
-        kit = _kit()
-        print((kit.card_arch if a.cmd == "arch" else kit.card_gencode)(**target(a.card, a.sku)))
+        hardware = _hardware()
+        print((hardware.card_arch if a.cmd == "arch" else hardware.card_gencode)(**target(a.card, a.sku)))
         return 0
 
     tables, verdicts = gate_all(a.binaries, a.cuda_bin or os.path.dirname(nvcc()))
