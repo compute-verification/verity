@@ -257,6 +257,15 @@ def test_the_indexer_names_the_logits_entries_where_the_replay_observes_them(at:
     assert {p.argument for c in logits.calls for p in (*c.inputs.values(), *c.outputs.values())} <= arguments
 
 
+def test_the_decodes_selector_states_its_width_and_writes_its_output() -> None:
+    """`persistent_topk(logits, lengths, output, workspace, k, max_seq_len)`, the logits max_model_len wide."""
+    selector = DISPATCH.kernel(("indexer", "fp8")).launches(shape((100, 1)), MODEL, C8)[-1]
+    assert (dict(selector.signature.constants), selector.signature.writes) == ({"k": 2048, "max_seq_len": 16384},
+                                                                               ("output",))
+    assert {p.argument for c in selector.calls for p in (*c.inputs.values(), *c.outputs.values())
+            if hasattr(p, "argument")} <= {"logits", "lengths", "output", "workspace"}
+
+
 def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.collectives import AllReduce

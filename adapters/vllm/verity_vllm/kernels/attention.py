@@ -292,6 +292,7 @@ class SparseMlaIndexer:
                                      (decode, (PAGED_MQA_LOGITS, "persistent_topk"))):
             if not part:
                 continue
+            out = "indices" if part is prefill else "output"
             if part is prefill:
                 if sum(rows.keys[t] for t in part) > MAX_LOGITS:
                     raise Refused("kernel-missing", f"layer {invocation.layer}: prefill logits past one launch's budget")
@@ -308,26 +309,28 @@ class SparseMlaIndexer:
             calls: list[Call] = []
             for i, t in enumerate(part):
                 calls += _select(ix.topk, rows.keys[t], t, Wired(launch=0, calls=(i,), port="logits"),
-                                 Wired(launch=1, calls=(len(calls) + 1,), port="mask"))
-            b.add((scores, Launch(signature=Signature(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, writes=("indices",)),
-                                  calls=tuple(calls))))
+                                 Wired(launch=1, calls=(len(calls) + 1,), port="mask"), out)
+            # the decode's logits are max_model_len wide; the prefill's row stride is DeepGEMM's, which no plan states
+            selected = {"k": ix.topk, "max_seq_len": int(configuration.engine["max_model_len"])} if part is decode else {}
+            b.add((scores, Launch(signature=Signature(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, writes=(out,),
+                                                      constants=selected), calls=tuple(calls))))
         return b.done()
 
 
-def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired) -> tuple[Call, ...]:
-    """Token ``t``'s selection; a row past ``topk`` keys is also masked at its size class and its settings read from
-    the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
+def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: str) -> tuple[Call, ...]:
+    """Token ``t``'s selection into the selector's argument ``out``; a row past ``topk`` keys is also masked at its size
+    class and its settings read from the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
     size class the mask counts them, and the scores past them are advice."""
     one, n = range(t, t + 1), operand("lengths", "lengths")
     if keys <= topk:
-        return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, {"len": n}, {"indices": operand("indices", "selection")}, one),)
+        return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, {"len": n}, {"indices": operand(out, "selection")}, one),)
     size = long_row_keys(keys, topk)
     masked = _call(dsa_topk_mask.DsaTopKMask, {"N": size, "TOPK": topk}, {"scores": logits},
                    {"mask": operand("workspace", "mask")}, one) if keys == size else \
         _call(dsa_topk_mask.DsaTopKMaskCounted, {"N": size, "TOPK": topk}, {"scores": replace(logits, rest=Advice()), "n": n},
               {"mask": operand("workspace", "mask")}, one)
     return (_call(dsa_topk_mask.DsaTopKRow, {"N": keys, "TOPK": topk}, {"scores": logits},
-                  {"indices": operand("indices", "indices")}, one),
+                  {"indices": operand(out, "indices")}, one),
             masked,
             _call(dsa_topk_mask.DsaButterflySettings, {"N": size, "K": topk}, {"mask": mask},
                   {"settings": operand("workspace", "selection")}, one))
