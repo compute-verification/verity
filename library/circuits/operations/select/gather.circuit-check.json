@@ -1,0 +1,184 @@
+{
+ "definitions": {
+  "GatherRoute_v1{stage=0,rank_bits=3,swap=True}": {
+   "and": 5,
+   "type": "1bf51c8cb05e0cafbf2af7dbed14e49e9eac5f51810b4f559a2534c15d29f43088a4a93b49b457e6a7658d3d6096b14bfbcdfafbec0c50367d2ac97884158770"
+  },
+  "GatherRoute_v1{stage=0,rank_bits=4,swap=True}": {
+   "and": 6,
+   "type": "6a1779ccc6e458a03cc5338988b90aa37074375feb175af37a8a9fb9b07760c7551ce7755ac779696e79e81b3fbb2822837a34e7151d131f6dd8a2629b902da2"
+  },
+  "GatherRoute_v1{stage=1,rank_bits=3,swap=True}": {
+   "and": 4,
+   "type": "a6171c0f75da3fe501765b35c25d1c70d53de9712eee97a93e219c5d4770fc287d1d6d927ed008b8e5f36777ca304a3c74dc5bb29a77516694e63ec026913151"
+  },
+  "GatherRoute_v1{stage=1,rank_bits=4,swap=True}": {
+   "and": 5,
+   "type": "24b9305e99480b8b765d334920116dc83810211095956258538f066f07b52a1a167377c8b8e5d4755aedc23041d9a0d7cbb2d708d3a66a5ed6e88914ae278f20"
+  },
+  "GatherRoute_v1{stage=2,rank_bits=3,swap=True}": {
+   "and": 3,
+   "type": "1e1e78e3b0fa4d0b4d94a5bacde8407051db2d6e71cc445459b064ad26eac106138bfbf66ee4592fed8140d19583f78e1d456c3f25720b30e4ce5e2b06919b5d"
+  },
+  "GatherRoute_v1{stage=2,rank_bits=4,swap=True}": {
+   "and": 4,
+   "type": "fc36d0dddb03092b638b807eb64fa5bd310598adfc325e893e9fa99968be113d560ca6fe92e4a01a60a57aaa4381d09565be3abb67068fa283ad847581d4d7a8"
+  },
+  "GatherRoute_v1{stage=3,rank_bits=3,swap=False}": {
+   "and": 1,
+   "type": "c9cbea1063b1782fbb2fd0f04011581f1f1d63e10c10726a38636dda42f55aac688cc459c1f3f9848af024afbaa50cb7031e532da0c14f9d53771d6fe51d1a88"
+  },
+  "GatherRoute_v1{stage=3,rank_bits=4,swap=True}": {
+   "and": 3,
+   "type": "c9451d412862b8537018baa77aa317e7812f1c26524ece15799a29509743b2d557479da943e2236175c220cbe5c4a8819d4cc24e9f02d321906d04a7dd20d3cc"
+  },
+  "GatherRoute_v1{stage=4,rank_bits=3,swap=False}": {
+   "and": 1,
+   "type": "c9cbea1063b1782fbb2fd0f04011581f1f1d63e10c10726a38636dda42f55aac688cc459c1f3f9848af024afbaa50cb7031e532da0c14f9d53771d6fe51d1a88"
+  },
+  "GatherRoute_v1{stage=4,rank_bits=4,swap=False}": {
+   "and": 1,
+   "type": "86f226f01751622dff5ea7e7cf5bd3d6e7da81038965391374511db1b2b23e3d7a70542a8c783feaa30c591707b73e3a07a4885a905eed9cbd39c2f09e26ad9d"
+  },
+  "GatherRoute_v1{stage=5,rank_bits=3,swap=False}": {
+   "and": 1,
+   "type": "c9cbea1063b1782fbb2fd0f04011581f1f1d63e10c10726a38636dda42f55aac688cc459c1f3f9848af024afbaa50cb7031e532da0c14f9d53771d6fe51d1a88"
+  },
+  "GatherRows_v1{rows=16,size=16,k=8,width=4,word_bits=8,network='butterfly'}": {
+   "and": 1024,
+   "type": "8914a3bfd4385ead4c446692de2d199eb47926b2b81f68617e23a765b79f2ab9f208ac4189bbcab260c3da36437689ea4f7c0fdca65ba4ecd18f26ae6ab7c41d"
+  },
+  "GatherRows_v1{rows=2,size=2,k=1,width=2,word_bits=16,network='waksman'}": {
+   "and": 32,
+   "type": "eed3339f5434e383d37c9eebe402680234fd3bb3a61e40bf1bc1bd4cea8ec1a910d5bddb3820fe308161dc2af1a3fc3f2f1c0622a5dfe8e8c82f8217516af503"
+  },
+  "GatherRows_v1{rows=2,size=2,k=1,width=3,word_bits=16,network='waksman'}": {
+   "and": 48,
+   "type": "52e66bfadea573a283db1480ff36f106b56f677d218bd4c52b4647d0dcf6a2b1de39f952699d7b3ac0cc97eb35b4bcc50b5e319753c83c854635d661bae00750"
+  },
+  "GatherRows_v1{rows=2,size=2,k=1,width=4,word_bits=8,network='waksman'}": {
+   "and": 32,
+   "type": "eed3339f5434e383d37c9eebe402680234fd3bb3a61e40bf1bc1bd4cea8ec1a910d5bddb3820fe308161dc2af1a3fc3f2f1c0622a5dfe8e8c82f8217516af503"
+  },
+  "GatherRows_v1{rows=2,size=2,k=2,width=3,word_bits=16,network='waksman'}": {
+   "and": 48,
+   "type": "97f97d09c6ab58c606a6f4968041b5ea618ed79e1a1d5b7ac752cbc0c138248b171cf68095f88cda5a73500020963600bb65ee3f3b3af3f5cd5fd3594546fe5a"
+  },
+  "GatherRows_v1{rows=2,size=2,k=2,width=4,word_bits=8,network='waksman'}": {
+   "and": 32,
+   "type": "98f79ab72d4906157d1112095e31adb4bb9f64d427bf3a1bcc8b73fd06c828215062e808ca18cfb549d7ca488a1d9b025d9d72c978999ef5c7cbc5b6cb668042"
+  },
+  "GatherRows_v1{rows=20,size=20,k=16,width=1,word_bits=32,network='butterfly'}": {
+   "and": 2048,
+   "type": "c285813db5edfc581d805bb5f5ff9c90cb87289645ed8ef01cb132a7c7123751d9bcfec0352920332feb905b60f673ab0148aee8b3b4a84c7e88aeba03db1869"
+  },
+  "GatherRows_v1{rows=3,size=3,k=2,width=2,word_bits=16,network='waksman'}": {
+   "and": 96,
+   "type": "3dbd41f61d96d3c7b0d97244dde6cb56bea570a6847c28fc78392ed3aad90803a6e694d62f4f37dfd7a383ea907ed1d90b47c25504c21204d1a9325b4d0aa9b4"
+  },
+  "GatherRows_v1{rows=3,size=3,k=2,width=3,word_bits=16,network='waksman'}": {
+   "and": 144,
+   "type": "fa538cb233b30d4f0cd307b6b05667a4e1ed566e62721a184145fecac6316b9838a475086b34bc6d49fa93d8b86dc3c736b948472c71c93520fa3b27a791233e"
+  },
+  "GatherRows_v1{rows=3,size=3,k=3,width=4,word_bits=8,network='waksman'}": {
+   "and": 96,
+   "type": "1a59a594464c72a3e61d700f9c7c5405cdbf7b44bf845bd9961781ee0f2f19069322666206254787a73cae6144178e4c6e98c6183de4cb6d384c3222fcaec865"
+  },
+  "GatherRows_v1{rows=4,size=4,k=3,width=4,word_bits=8,network='waksman'}": {
+   "and": 160,
+   "type": "115420eff6f7f47053a4763581993e0ebb0ac76942126b95349119016671fd83b91687dfb3107174769cf1664f3ca395025821f5bf183da2f2eaeefcbffe1a60"
+  },
+  "GatherRows_v1{rows=4,size=4,k=4,width=3,word_bits=16,network='waksman'}": {
+   "and": 240,
+   "type": "b28913d30fa607f4f5510e9c6ca4b7d029e5fe0a8741879558d6c578e4fe981c8e54a0b29939c0bb6301c2ca86235d08ffafb1a4c7e4156db2607a599a9c87cd"
+  },
+  "GatherRows_v1{rows=5,size=5,k=4,width=3,word_bits=16,network='waksman'}": {
+   "and": 384,
+   "type": "39f5af5a1175e9e9d6244917d3d7ca7f1b5fff4825e93bd761679fa7e2b8a1c6774deb655c3c33389025cdae8118a34ed99e410368c1bfbed73c8fac4c611bc3"
+  },
+  "GatherRows_v1{rows=6,size=6,k=3,width=2,word_bits=16,network='waksman'}": {
+   "and": 352,
+   "type": "0960eeeeb18558923724b31c3fc64243056f201573502c6b733c977489e60e36edd125d307a7fde2cd68ddb7a676c847dde80ad4d458d3a73f75dfe93ce3bcda"
+  },
+  "GatherRows_v1{rows=7,size=7,k=5,width=4,word_bits=8,network='waksman'}": {
+   "and": 448,
+   "type": "c3cad103917ca915bb2721b552b37a0fc2454a98c8c7a8f643947facbe6a064a611c9ac4a607b4b2c55458d88bc3a8c6d2fbf5f7db0c88b39c14dfed8617dd30"
+  },
+  "GatherRows_v1{rows=9,size=16,k=8,width=4,word_bits=8,network='butterfly'}": {
+   "and": 1024,
+   "type": "8914a3bfd4385ead4c446692de2d199eb47926b2b81f68617e23a765b79f2ab9f208ac4189bbcab260c3da36437689ea4f7c0fdca65ba4ecd18f26ae6ab7c41d"
+  },
+  "GatherRows_v1{rows=9,size=9,k=8,width=3,word_bits=16,network='butterfly'}": {
+   "and": 1296,
+   "type": "42505e73aeeea38ba1ec639e3cd9550a86c90bb228f06044de8723e5c6e6f9e63203e24eaf74b5927180a9ba35716619b8f2263742f2dc44a60101752e35ed2e"
+  },
+  "GatherRows_v1{rows=9,size=9,k=8,width=3,word_bits=16,network='waksman'}": {
+   "and": 1008,
+   "type": "654274a06952c53726d77730ede0b65cf5863191c961a75d817f37502c761efe1a8f7d9d369c8fe9367adec9024d4072bd90dea0fbce2c928537c9b8eac80325"
+  },
+  "GatherSettings_v1{size=20,k=16}": {
+   "and": 247,
+   "type": "c5ca1c0e1c03798b590894a3b2fe47c75f7284866d3d857a9705b93c1aec299870d54dac2fe15b199832ecd66cc37c0e8f9b6eab46a0e93792938a30d067226d"
+  },
+  "GatherSettings_v1{size=33,k=8}": {
+   "and": 310,
+   "type": "032040580063d1f14d764d1e39cb6070f81ef4aced4481a46c2e6728f3f02ed2b217e8031057b2497556814bfe25fd789c436bfee596fb4cf06c9487cb5d6abf"
+  },
+  "GatherSettings_v1{size=9,k=8}": {
+   "and": 78,
+   "type": "df5977d498141f1be82ace3c913d1efac171706daaf8519e863f3078eb15dbdf57ae3d485b4fbbf83558a883176959f6b61b380ff4acd8916b022ac44ac6772a"
+  },
+  "GatherSwitch_v1{width=1,word_bits=32,swap=False}": {
+   "and": 32,
+   "type": "eed3339f5434e383d37c9eebe402680234fd3bb3a61e40bf1bc1bd4cea8ec1a910d5bddb3820fe308161dc2af1a3fc3f2f1c0622a5dfe8e8c82f8217516af503"
+  },
+  "GatherSwitch_v1{width=1,word_bits=32,swap=True}": {
+   "and": 32,
+   "type": "98f79ab72d4906157d1112095e31adb4bb9f64d427bf3a1bcc8b73fd06c828215062e808ca18cfb549d7ca488a1d9b025d9d72c978999ef5c7cbc5b6cb668042"
+  },
+  "GatherSwitch_v1{width=2,word_bits=16,swap=False}": {
+   "and": 32,
+   "type": "eed3339f5434e383d37c9eebe402680234fd3bb3a61e40bf1bc1bd4cea8ec1a910d5bddb3820fe308161dc2af1a3fc3f2f1c0622a5dfe8e8c82f8217516af503"
+  },
+  "GatherSwitch_v1{width=2,word_bits=16,swap=True}": {
+   "and": 32,
+   "type": "98f79ab72d4906157d1112095e31adb4bb9f64d427bf3a1bcc8b73fd06c828215062e808ca18cfb549d7ca488a1d9b025d9d72c978999ef5c7cbc5b6cb668042"
+  },
+  "GatherSwitch_v1{width=3,word_bits=16,swap=False}": {
+   "and": 48,
+   "type": "52e66bfadea573a283db1480ff36f106b56f677d218bd4c52b4647d0dcf6a2b1de39f952699d7b3ac0cc97eb35b4bcc50b5e319753c83c854635d661bae00750"
+  },
+  "GatherSwitch_v1{width=3,word_bits=16,swap=True}": {
+   "and": 48,
+   "type": "97f97d09c6ab58c606a6f4968041b5ea618ed79e1a1d5b7ac752cbc0c138248b171cf68095f88cda5a73500020963600bb65ee3f3b3af3f5cd5fd3594546fe5a"
+  },
+  "GatherSwitch_v1{width=4,word_bits=8,swap=False}": {
+   "and": 32,
+   "type": "eed3339f5434e383d37c9eebe402680234fd3bb3a61e40bf1bc1bd4cea8ec1a910d5bddb3820fe308161dc2af1a3fc3f2f1c0622a5dfe8e8c82f8217516af503"
+  },
+  "GatherSwitch_v1{width=4,word_bits=8,swap=True}": {
+   "and": 32,
+   "type": "98f79ab72d4906157d1112095e31adb4bb9f64d427bf3a1bcc8b73fd06c828215062e808ca18cfb549d7ca488a1d9b025d9d72c978999ef5c7cbc5b6cb668042"
+  },
+  "GatherSwitch_v1{width=576,word_bits=16,swap=True}": {
+   "and": 9216,
+   "type": "709560c40683811aa9450011a811ca400ebaddefbb865efc6416e9c2646091987f5b929a7f0ba460b085f5c747bbd597bc06c1e6070bc291107412e483932e54"
+  },
+  "GatherSwitch_v1{width=576,word_bits=8,swap=True}": {
+   "and": 4608,
+   "type": "66af5429612eeae572e55c3ca38d687acfa46127b28054a05ecbd03542d0912574f519979edef00e1de97d280aea318d72884cfb254ea1dd35c82c28a28fe597"
+  },
+  "GatherTags_v1{size=20,k=16}": {
+   "and": 67,
+   "type": "0babcb3e7cd80aae3bdaa2a52920ad89bd96ab22c62fb5bf1f4a83e41372d81ab5171ce8136b403a90d45de8a1fb83d9d602717ba72d795f19953d7284444005"
+  },
+  "GatherTags_v1{size=33,k=8}": {
+   "and": 98,
+   "type": "9e2723008a2c38252643604b7916dfd62ee1b3b282cb96a097c3c423acad423d9d3039cd5291b40769b05f683e211f512bac60d9f5448bc09d6cb4b4f72788cb"
+  },
+  "GatherTags_v1{size=9,k=8}": {
+   "and": 18,
+   "type": "83f44a4b17838ba10425dec864c9d0144c0e075fbbe87c938f378b89f0e13c41e23004183a40dfe1c3b8941f330a9c7c1ec4dc1ce391e2e9c2a0089c3edd9293"
+  }
+ }
+}
