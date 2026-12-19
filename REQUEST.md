@@ -222,3 +222,21 @@ Checked on CPU (no GPU, no vLLM): the adapter's and the benchmark's suites, incl
 prefill and a decode planned on both small configurations; the generator writing the one-card checkpoint (byte-identical
 on a rerun) and its check; `session.py stage` for a generated configuration against a fake hub (only config.json and
 tokenizer files fetched; a cut shard refused). Never run: anything on a GPU or in vLLM, a hub fetch, `research run`.
+
+## Job 12: first eight-card job (after jobs 9 to 11, whenever eight cards are free)
+
+Commit `eacddadf190a` of `ideal/main`. Same launch as before with these changes: 8 cards, 32 CPUs, 384 GB of memory,
+170 minutes, and
+
+    CONFIGURATION=glm53-7l-fp8-b300-tp8-mtp5
+    PHASES=build,ties,checkpoint,plain
+    WORKLOADS=1x8x2
+    WORK=<a job directory kept between jobs, with 120 GB free>
+
+Pass: `summary.json` has `"ok": true` and four phases each with `"pass": true`.
+On failure post: summary.json, the failing phase's whole log (or its last 400 lines plus every line holding
+`Traceback`, `Refused` or `ERROR`), node.txt, and the lines of `nvidia-smi -q` naming multicast, fabric and the
+confidential-computing mode. No analysis needed.
+
+Note: records made before `d0b01c4f77bd` are refused from that commit on (the served context length changed), so
+jobs at this commit or later record afresh.
