@@ -12,10 +12,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .advice import Close, Header, parse
 from verity.circuits.program import Program
 
+from .advice import Close, Header, parse
 from .compiler.circuit import Application, Emitted, Prechecked, ReplayBlock
+from .compiler.circuit import size as circuit_size
 from .compiler.epoch import Compiler, digest
 from .compiler.plan import CallId, StepPlan
 from .configuration import Configuration
@@ -331,6 +332,13 @@ def prechecked(epoch: Epoch) -> Prechecked:
     """``epoch``'s calls whose template the proof backend's precheck accepts, from the plans alone: where the circuit is
     refused too. Refused ``epoch-open`` before serving closed the epoch."""
     return epoch._compiler.prechecked()
+
+
+def size(epoch: Epoch) -> tuple[int, int]:
+    """``epoch``'s Program description: the nodes of the program function and of the composites the adapter states,
+    and the bytes of their canonical entries (`compiler.circuit.size`). Refused ``epoch-open`` before `end_epoch`
+    returns."""
+    return circuit_size(epoch._closed)
 
 
 def _row(block: ReplayBlock, step: int, rank: int, planned: int, n: int, diverged: Refused | None,

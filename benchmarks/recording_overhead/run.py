@@ -1,7 +1,8 @@
 """What recording costs, how much of the replay aligns with the plan, and how many calls the proof backend's precheck
 accepts: one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the same
 requests and seed; then the recorded epoch closed, every replay block replayed and aligned against its plans, each
-call's template prechecked, the blocks asked for materialized where the circuit is stated, and the values released."""
+call's template prechecked, the Program's size and the blocks asked for materialized where the circuit is stated, and the
+values released."""
 
 from __future__ import annotations
 
@@ -193,10 +194,11 @@ def prechecked(share: Any) -> dict[str, Any]:
 
 
 def figures(result: Mapping[str, Any]) -> dict[str, float]:
-    """The three figures a run is tracked by."""
+    """The figures a run is tracked by; the Program's bytes where the circuit is stated."""
     return {"recording_throughput_ratio": result["cost"]["throughput_ratio"],
             "aligned_launches_ratio": result["aligned"]["ratio"],
-            "prechecked_calls_ratio": result["prechecked"]["ratio"]}
+            "prechecked_calls_ratio": result["prechecked"]["ratio"],
+            **({"program_bytes": result["program"]["bytes"]} if "program" in result else {})}
 
 
 def chosen(text: str, count: int) -> list[int]:
@@ -333,7 +335,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     result["prechecked"] = prechecked(A.prechecked(epoch))
     result["circuit_refused"] = refused
     if refused is None:
+        nodes, size = A.size(epoch)
         blocks = epoch.blocks
+        result["program"] = {"nodes": nodes, "bytes": size, "applications": sum(isinstance(b, A.Application)
+                                                                                for b in blocks)}
         picked = [blocks[i] for i in chosen(a.blocks, len(blocks))]
         start = time.monotonic()
         epoch.materialize_io(picked)

@@ -536,7 +536,12 @@ class _Emitter:
                     if got is None:
                         raise Refused("wiring-inexpressible", f"{where}: bits {at} to {at + total} are no whole leaves "
                                                               "of one width")
-                    out.append(self.leaf(src, start, n, axes, got[2], where))
+                    w = got[2]
+                    if src[0] == "c" and src[1] > w and src[1] % w == 0:
+                        # a constant word wider than the port's leaves is its leaves, low first
+                        out += [("c", (w, src[2] >> i & (1 << w) - 1), 0, 1, ()) for i in range(0, src[1], w)]
+                    else:
+                        out.append(self.leaf(src, start, n, axes, w, where))
                     at += total
                 continue
             n = u.rows * width
@@ -1041,7 +1046,7 @@ class _Emitter:
                     outs.append(Affine("n", nodes[first[a]], self.offset[a], ty.leaves))
                 else:
                     outs.append(Affine("p", 0, cat[(e - period, rel)], ty.leaves))
-            ys = [Affine("n", nodes[q], self.offset[apps[0][q]], ty.leaves) for q, ty in zip(exported, ytypes)]
+            ys: list[Refs] = [Affine("n", nodes[q], self.offset[apps[0][q]], ty.leaves) for q, ty in zip(exported, ytypes)]
             return Coll(ret, _joined(outs + ys))
 
         ident = hashlib.sha512(repr((tuple(s.kind for s in segs), sc.carry, tuple(order), tuple(shared),

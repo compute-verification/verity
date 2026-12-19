@@ -7,7 +7,6 @@ from __future__ import annotations
 import importlib.machinery
 import json
 import importlib.util
-from bisect import bisect_right
 from collections.abc import Hashable
 from dataclasses import replace
 from functools import cache
@@ -17,9 +16,9 @@ from typing import Any
 import pytest
 
 from verity.circuits import codec
-from verity.circuits.defs import REGISTRY
-from verity.circuits.layout import Circuit, FunctionCall, param_leaf
-from verity.circuits.program import _lower_root
+from verity.circuits.defs import REGISTRY, PrimitiveDefinition
+from verity.circuits.layout import Scope, _arg_ref
+from verity.circuits.program import _lower_root, is_input
 
 from verity.circuits.ops import gemm as G
 from verity.commitments.periods import interface as I
@@ -90,65 +89,61 @@ name, or a constant by its primitive's name."""
 
 
 class Wiring:
-    """An emitted Program's gate layout, the root lowered as the Program lowers it but without the Program's Boolean
-    map, which no wire reads: each application's ports as the runs of leaves they read."""
+    """An emitted Program's root, lowered as the Program lowers it but without the Program's Boolean map, which no wire
+    reads: each application's ports as the runs of leaves they read, each leaf followed up through parameters and down
+    through scans to the application, input node or constant that holds it."""
 
     def __init__(self, e: C.Emitted) -> None:
-        lowered = _lower_root(e.fn)
-        self.layout = Circuit(lowered)
-        self.regions: list[tuple[int, int, Hashable, Any]] = []
-        for pi, (name, _) in enumerate(e.fn.signature()[0]):
-            refs = lowered.input_colls[pi].refs
-            self.regions.append((refs.base, refs.base + refs.count, name, None))
-        self.calls: dict[tuple, FunctionCall] = {}
-        for a in e.applications:
-            scope = self.layout.root_scope
-            for node, member in a.path[:-1]:
-                scope = scope.child(node, member)
-            call = self.calls[a.path] = FunctionCall(self.layout, scope, *a.path[-1])
-            self.regions.append((call.lo, call.hi, a.path, call))
-        self.regions.sort(key=lambda r: r[0])
-        self.starts = [r[0] for r in self.regions]
+        self.root = _lower_root(e.fn)
+        names = [name for name, _ in e.fn.signature()[0]]
+        self.inputs = {k: names[k] for k, node in enumerate(self.root.body.nodes) if is_input(node.fn)}
+        self.applied = {a.path for a in e.applications}
+        self.scopes: dict[tuple, Scope] = {(): Scope(self.root, 0, None, -1, 0)}
 
-    @cache  # noqa: B019 -- one Wiring an emitted Program, held for the module
-    def returned(self, path: tuple) -> dict[int, int]:
-        out: dict[int, int] = {}
-        for j, g in enumerate(self.calls[path].returns):
-            out.setdefault(g, j)
-        return out
+    def scope(self, path: tuple) -> Scope:
+        if path not in self.scopes:
+            parent = self.scope(path[:-1])
+            node, member = path[-1]
+            self.scopes[path] = Scope(parent.spec.body.nodes[node].fn, 0, parent, node, member)
+        return self.scopes[path]
 
-    def owner(self, g: int) -> tuple[Hashable, int]:
-        k = bisect_right(self.starts, g) - 1
-        lo, hi, source, call = self.regions[k] if k >= 0 else (0, 0, None, None)
-        if not lo <= g < hi:
-            return self.layout.gate(g).prim.name, -1
-        return (source, g - lo) if call is None else (source, self.returned(source)[g])
+    def source(self, path: tuple, ref: tuple[str, int, int]) -> tuple[Hashable, int]:
+        space, idx, leaf = ref
+        while True:
+            scope = self.scope(path)
+            if space == "p":
+                up = _arg_ref(scope, idx, leaf)
+                if up is None:  # a scan's carry: the previous iteration's returned carry
+                    path = (*path[:-1], (path[-1][0], path[-1][1] - 1))
+                    space, idx, leaf = self.scope(path).spec.body.ret[leaf]
+                else:
+                    path, (space, idx, leaf) = path[:-1], up
+                continue
+            node = scope.spec.body.nodes[idx]
+            if not path and idx in self.inputs:
+                return self.inputs[idx], leaf
+            if isinstance(node.fn, PrimitiveDefinition):
+                return node.fn.name, -1
+            if node.form == "scan":
+                c = node.out.fields[0].leaves
+                q, r = divmod(leaf - c, node.out.fields[1].elem.leaves)
+                m, j = (node.n - 1, leaf) if leaf < c else (q, c + r)
+                path, (space, idx, leaf) = (*path, (idx, m)), node.fn.body.ret[j]
+                continue
+            m, j = divmod(leaf, node.fn.out_leaves) if node.form == "batch" else (0, leaf)
+            assert (*path, (idx, m)) in self.applied, (path, idx, m)
+            return (*path, (idx, m)), j
 
     def port(self, path: tuple, k: int) -> tuple[Run, ...]:
-        """Port ``k``'s runs, each found by its ends: a run is extended while the leaf ``m`` on is its source's leaf
-        ``m`` on, doubling then halving the step."""
-        call = self.calls[path]
-        scope, n = call.scope(), call.arg_types()[k].leaves
-
-        def leaf(j: int) -> tuple[Hashable, int]:
-            return self.owner(param_leaf(scope, k, j))
-
-        def same(i: int, m: int, src: tuple[Hashable, int]) -> bool:
-            got = leaf(i + m)
-            return got[0] == src[0] and got[1] == (src[1] + m if src[1] >= 0 else -1)
-
-        out, i = [], 0
-        while i < n:
-            src, m = leaf(i), 1
-            while i + 2 * m - 1 < n and same(i, 2 * m - 1, src):
-                m *= 2
-            lo, hi = m, min(2 * m, n - i)
-            while lo < hi:
-                mid = (lo + hi) // 2
-                lo, hi = (mid + 1, hi) if same(i, mid, src) else (lo, mid)
-            out.append((src[0], max(src[1], 0), lo))
-            i += lo
-        return tuple(out)
+        n = self.scope(path).spec.body.params[k][1].leaves
+        out: list[list[Any]] = []
+        for j in range(n):
+            src, i = self.source(path, ("p", k, j))
+            if out and out[-1][0] == src and (i < 0 or out[-1][1] + out[-1][2] == i):
+                out[-1][2] += 1
+            else:
+                out.append([src, i, 1])
+        return tuple((src, max(i, 0), n) for src, i, n in out)
 
 
 @cache

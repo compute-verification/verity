@@ -6,9 +6,9 @@ recorder and replays as the second engine."""
 from __future__ import annotations
 
 import hashlib
-import itertools
 import json
 import os
+import re
 import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -25,12 +25,11 @@ from verity.circuits.defs import catalog_package
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.argmax import U16Add
 from verity.circuits.refs import array_of, record_of
-from verity.circuits.types import RecordType
+from verity.circuits.types import RecordType, field_types
 
 from verity_vllm import adapter as M
 from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span, Step, parse
-from verity_vllm.compiler.circuit import REFUSED, ReplayBlock
-from verity_vllm.compiler.description import CircuitDescription, Instance, Literal, Origin, Output as Made
+from verity_vllm.compiler.circuit import REFUSED, Application, Emitted, ReplayBlock
 from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step)
 from verity_vllm import configuration as C
@@ -51,6 +50,7 @@ from verity_vllm.recorder.arming import BATCH_INVARIANT
 from verity_vllm.replay.align import Observed, Storage
 from verity_vllm.replay.engine import REPLAY, Engine, arguments
 from verity_vllm.replay.values import Moment
+from test_circuit import Wiring
 from verity_vllm.store import Layout
 
 U16 = Value(16)
@@ -709,57 +709,78 @@ def bits_of(words: np.ndarray) -> int:
     return int.from_bytes(np.asarray(words, np.uint16).astype("<u2").tobytes(), "little")
 
 
-def taken(value: int, s: Any) -> int:
-    """The bits slice ``s`` reads of a source holding ``value``, concatenated low first."""
-    out, n = 0, 0
-    for at in itertools.product(*(range(count) for count, _ in s.axes)):
-        offset = s.start + sum(i * stride for i, (_, stride) in zip(at, s.axes))
-        out |= (value >> offset & ((1 << s.bits) - 1)) << n
-        n += s.bits
+def leaves(value: int, ty: Any) -> list[int]:
+    out, at = [], 0
+    for w in ty.leaf_widths():
+        out.append(value >> at & ((1 << w) - 1))
+        at += w
     return out
 
 
-def wired(d: CircuitDescription, values: Mapping[Any, Any], sources: Mapping[str, int], fn_of: Callable[[Instance], Any]
+def wired(e: Emitted, values: Mapping[Any, Any], sources: Mapping[str, Sequence[int]], fn_of: Callable[[Application], Any]
           ) -> int:
-    """Every instance's input ports read back through the description's slices: each slice of an instance's output,
-    a registered or ingress slot or a literal holds, at its place in the port, the bits the replay supplied, or for a
-    registered port, the bits the instance is evaluated on. Each instance's Definition applied to them gives its
-    outputs. Returns the slices held to a value."""
-    made = {i.path: [bits_of(v) for v in values[i][1].values()] for i in d.instances}
+    """Every application's input ports read back through the Program's gate layout: each run of an application's
+    output, a registered or ingress input node or a constant is, at its place in the port, the leaves the replay
+    supplied, or for a registered port, the leaves the application is evaluated on. Each application's Definition
+    applied to them gives its outputs. Returns the runs held to a value."""
+    w = Wiring(e)
+    made = {}
+    for a in e.applications:
+        ret, outs = fn_of(a).signature()[1], values[a][1]
+        fields = (ret,) if len(outs) == 1 else field_types(ret)
+        made[a.path] = [x for ty, v in zip(fields, outs.values(), strict=True) for x in leaves(bits_of(v), ty)]
     held = 0
-    for i in d.instances:
-        ins, outs = values[i]
-        fn = fn_of(i)
+    for a in e.applications:
+        ins, outs = values[a]
+        fn = fn_of(a)
         args = []
-        for (p, ty), port in zip(fn.signature()[0], i.inputs, strict=True):
-            at, value = 0, bits_of(ins[p]) if p in ins else 0
-            for s in port:
-                src = s.source
-                got = (made[src.instance][src.port] if isinstance(src, Made) else src.value if isinstance(src, Literal)
-                       else sources.get(src))
+        for k, (p, ty) in enumerate(fn.signature()[0]):
+            supplied = leaves(bits_of(ins[p]), ty) if p in ins else [0] * ty.leaves
+            at = 0
+            for source, first, n in w.port(a.path, k):
+                got = (made[source][first:first + n] if source in made else sources[source][first:first + n]
+                       if source in sources else [int(source[source.index("[") + 1:-1], 16)] * n
+                       if str(source).startswith("Const") else None)
                 if got is not None:
-                    piece = taken(got, s)
                     if p in ins:
-                        assert value >> at & ((1 << s.length(1 << 62)) - 1) == piece, (i.path, p, s)
+                        assert supplied[at:at + n] == got, (a.path, p, at, source, first)
                     else:
-                        value |= piece << at
+                        supplied[at:at + n] = got
                     held += 1
-                at += s.length(1 << 62)
-            args.append([value >> (16 * k) & 0xFFFF for k in range(at // 16)])
-        words = np.concatenate([o.ravel() for o in outs.values()])
-        assert tuple(int(w) for w in words) == tuple(evaluate(fn, *args)), i.path
+                at += n
+            args.append(words(supplied, ty))
+        out = np.concatenate([o.ravel() for o in outs.values()])
+        assert tuple(int(x) for x in out) == tuple(evaluate(fn, *args)), a.path
     return held
 
 
-def sources(r: Run) -> dict[str, int]:
-    """The registered and ingress slots' values: the weights serving loaded and each prompt's tokens, 16-bit."""
-    return {**{n: bits_of(v) for n, v in r.vllm.regions.items()},
-            **{f"prompt/{q}": bits_of(np.asarray(t)) for q, t in r.vllm.prompts.items()}}
+def words(leaf: list[int], ty: Any) -> list[int]:
+    value, at = 0, 0
+    for x, width in zip(leaf, ty.leaf_widths()):
+        value |= x << at
+        at += width
+    return [value >> (16 * k) & 0xFFFF for k in range((at + 15) // 16)]
 
 
-def fn_of(epoch: M.Epoch) -> Callable[[Instance], Any]:
-    def bound(i: Instance) -> Any:
-        call = epoch._compiler.plan(i.step).launches[i.rank][i.launch].launch.calls[i.call]
+def sources(r: Run, e: Emitted) -> dict[str, list[int]]:
+    """The registered and ingress input nodes' leaves: each region serving loaded in its group's order, a layer's
+    regions stacked in layer order, and each prompt's tokens."""
+    held = {n: np.asarray(v) for n, v in r.vllm.regions.items()} | {
+        f"prompt/{q}": np.asarray(t, np.uint16) for q, t in r.vllm.prompts.items()}
+    out = {}
+    for name, ty in e.fn.signature()[0]:
+        group = sorted((int(m[1]), n) for n in held if (m := re.search(r"layers\.(\d+)\.", n)) and
+                       n.replace(m[0], "layers.*.", 1) == name) if "*" in name else [(0, name)] * (name in held)
+        width = ty.elem.w
+        out.update({name: [x for _, n in group for x in leaves(bits_of(held[n]), Array(len(held[n]) * 16 // width,
+                                                                                         Value(width)))]} if group else {})
+    return out
+
+
+def fn_of(epoch: M.Epoch) -> Callable[[Application], Any]:
+    def bound(a: Application) -> Any:
+        c = a.call
+        call = epoch._compiler.plan(c.step).launches[c.rank][c.launch].launch.calls[c.call]
         return bind(call.definition, **call.statics)
     return bound
 
@@ -815,20 +836,24 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     epoch, blocks = r.epoch, r.epoch.blocks
     assert sorted(x.name for x in r.adapter.registration_inputs.regions) == sorted(r.vllm.regions)
     replays = [b for b in blocks if isinstance(b, ReplayBlock)]
-    instances = [b for b in blocks if isinstance(b, Instance)]
+    applied = [b for b in blocks if isinstance(b, Application)]
     assert [(b.boundary, b.steps) for b in replays] == [(0, range(0, 2)), (1, range(2, 4))]
-    assert {i.step for i in instances} == {0, 1, 2, 3}
+    assert {a.call.step for a in applied} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)
-    d = epoch.circuit
-    assert tuple(instances) == d.instances == tuple(sorted(d.instances, key=lambda i: (i.step, i.launch, i.rank, i.call)))
-    held = wired(d, values, sources(r), fn_of(epoch))
-    assert len(instances) == len(r.vllm.last_plan.launches[0]) * 4 * world and held > len(instances)
-    reads = [(s.source, x.rank) for x in d.instances for port in x.inputs for s in port if isinstance(s.source, Made)]
-    assert any(x.instance[1] != rank for x, rank in reads) == (world > 1)
-    rope = [s for x in d.instances for port in x.inputs for s in port if str(s.source).endswith("cos_sin_cache")]
-    assert rope and max(s.start for s in rope) > 0
-    assert {d.origins[n] for n, _ in d.inputs} == {Origin.REGISTERED, Origin.INGRESS}
+    e = epoch._compiler.emitted()
+    assert tuple(applied) == e.applications
+    held = wired(e, values, sources(r, e), fn_of(epoch))
+    assert len(applied) == len(r.vllm.last_plan.launches[0]) * 4 * world and held > len(applied)
+    w = Wiring(e)
+    ranks = {a.path: a.call.rank for a in applied}
+    across = {ranks[src] != a.call.rank for a in applied for k in range(len(w.scope(a.path).spec.body.params))
+              for src, _, _ in w.port(a.path, k) if src in ranks}
+    assert (True in across) == (world > 1)
+    rope = [first for a in applied for k in range(len(w.scope(a.path).spec.body.params))
+            for src, first, _ in w.port(a.path, k) if str(src).endswith("cos_sin_cache")]
+    assert rope and max(rope) > 0
+    assert set(e.registered) and {n for n, _ in e.fn.signature()[0]} - set(e.registered) == {"prompt/0", "prompt/1"}
     served = {q: np.frombuffer(epoch.layout.emitted(q).read_bytes(), "<u4").reshape(-1, 2) for q in (0, 1)}
     compared = 0
     for b in replays:
@@ -842,7 +867,7 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     assert r.second[0].steps == [0, 1, 2, 3]
     epoch.release_values()
     assert not any(p.exists() for p in epoch.layout.values) and r.second[0].closed
-    assert epoch.advice.exists() and epoch.circuit is d
+    assert epoch.advice.exists() and epoch._compiler.emitted() is e
     with pytest.raises(Refused, match="released"):
         epoch.materialize_io(blocks[:1])
 
@@ -911,12 +936,12 @@ def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_pat
 def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path) -> None:
     """Rather than leave a block out, `materialize_io` refuses ``values-unavailable`` naming every one it cannot supply."""
     epoch = run(tmp_path).epoch
-    known = next(b for b in epoch.blocks if isinstance(b, Instance))
-    stranger, unplanned = replace(known, call=999), replace(known, call=998, replay_block=7)
+    known = next(b for b in epoch.blocks if isinstance(b, Application))
+    stranger, unplanned = replace(known, path=((999, 0),)), replace(known, path=((998, 0),), replay_block=7)
     with pytest.raises(Refused) as e:
         epoch.materialize_io([known, stranger, unplanned, ReplayBlock(boundary=9, steps=range(9, 10))])
     assert e.value.reason == "values-unavailable"
-    assert f"{stranger.path}: values-unavailable: not an instance" in e.value.detail and "replay block 9" in \
+    assert f"{stranger.path}: values-unavailable: not an application" in e.value.detail and "replay block 9" in \
         e.value.detail and f"{known.path}" not in e.value.detail
     assert f"{unplanned.path}: values-unavailable: replay block 7" in e.value.detail
 
@@ -934,11 +959,11 @@ def _token_changed(data: bytes) -> bytes:
 ])
 def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, edit: Any, detail: str) -> None:
     """The replay's tokens are held to the emitted ones, read as (step, token) words; a difference refuses its block's
-    instances."""
+    applications."""
     epoch = run(tmp_path).epoch
     epoch.layout.emitted(0).write_bytes(edit(epoch.layout.emitted(0).read_bytes()))
     with pytest.raises(Refused) as e:
-        epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0])
+        epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Application) and b.call.step == 0])
     assert e.value.reason == "values-unavailable" and detail in e.value.detail
 
 
@@ -947,13 +972,13 @@ def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, edit: 
     pytest.param(lambda ranks: ranks[:-1], "launch-diverged: step 0: 0 ranks replayed, the configuration has 1",
                  id="a-rank-short"),
 ])
-def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Any,
+def test_a_diverged_replay_refuses_its_applications(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Any,
                                                  detail: str) -> None:
-    """A replay that does not follow the plan supplies none of its block's instances, and says where it diverged."""
+    """A replay that does not follow the plan supplies none of its block's applications, and says where it diverged."""
     epoch = run(tmp_path).epoch
     step = Second.step
     monkeypatch.setattr(Second, "step", lambda self, *a: edit(step(self, *a)))
-    asked = [b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0]
+    asked = [b for b in epoch.blocks if isinstance(b, Application) and b.call.step == 0]
     with pytest.raises(Refused) as e:
         epoch.materialize_io(asked)
     assert e.value.reason == "values-unavailable" and e.value.detail.count(detail) == len(asked)
@@ -994,8 +1019,9 @@ def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refus
 def test_the_toy_as_vllm_would_run_it_is_stated_whole(tmp_path: Path) -> None:
     """The toy as vLLM would run it: three ranks summing across each other, the rope and attention reading column cuts of
     qkv, the rope reading its table's rows at each token's position, a prompt and a decode token in one step, and both
-    requests carried across a boundary. The description is stated and checked; a value computed in the first replay
-    block is read in the second from the instance that computed it; every block is supplied, and its wiring holds the replayed values."""
+    requests carried across a boundary. The Program is stated and checked; a value computed in the first replay
+    block is read in the second from the application that computed it; every block is supplied, and its wiring holds the
+    replayed values."""
     x = extensions(False)
     c, a = adapter(tmp_path, 3, x)
     epoch = a.begin_epoch()
@@ -1009,14 +1035,16 @@ def test_the_toy_as_vllm_would_run_it_is_stated_whole(tmp_path: Path) -> None:
         epoch.end_epoch()
     vllm.step()
     epoch.end_epoch()
-    d = epoch.circuit
-    assert len(d.instances) == 216 and epoch.blocks[2:] == d.instances
-    crossing = {(s.source.instance, x.path) for x in d.instances if x.replay_block == 1 for port in x.inputs
-                for s in port if isinstance(s.source, Made) and s.source.instance[0] < 3}
-    assert crossing and any(s.axes for x in d.instances for port in x.inputs for s in port)
+    e = epoch._compiler.emitted()
+    assert len(e.applications) == 216 and epoch.blocks[2:] == e.applications
+    w = Wiring(e)
+    early = {a.path for a in e.applications if a.replay_block == 0}
+    assert any(src in early for a in e.applications if a.replay_block == 1
+               for k in range(len(w.scope(a.path).spec.body.params)) for src, _, _ in w.port(a.path, k))
     values = epoch.materialize_io(epoch.blocks)
     assert set(values) == set(epoch.blocks)
-    assert wired(d, values, sources(Run(adapter=a, epoch=epoch, vllm=vllm, second=[])), fn_of(epoch)) > len(d.instances)
+    r = Run(adapter=a, epoch=epoch, vllm=vllm, second=[])
+    assert wired(e, values, sources(r, e), fn_of(epoch)) > len(e.applications)
     rows = M.aligned(epoch)
     assert {(a.replay_block, a.step, a.rank) for a in rows} == {(b, s, q) for b, s in ((0, 0), (0, 1), (0, 2), (1, 3))
                                                                for q in range(3)}

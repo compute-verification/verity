@@ -85,6 +85,8 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
     assert R.figures({"cost": {"throughput_ratio": 0.9}, "aligned": a, "prechecked": e}) == {
         "recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825, "prechecked_calls_ratio": 0.375}
+    assert R.figures({"cost": {"throughput_ratio": 0.9}, "aligned": a, "prechecked": e,
+                      "program": {"nodes": 4, "bytes": 512, "applications": 9}})["program_bytes"] == 512
 
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:

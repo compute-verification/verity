@@ -382,7 +382,7 @@ def test_logits_past_the_vocabulary_are_cut() -> None:
 
 def test_a_prefix_cache_hit_reads_the_cached_rows_as_carried() -> None:
     """A request that arrived in the epoch with two cached positions reads them as carried rows of its own, which the
-    description resolves to a writer or refuses (`test_circuit`)."""
+    compiler resolves to a writer or refuses (`test_circuit`)."""
     late = A.Arrive(request=2, before_step=1, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None)
     hit = A.Step(step=1, spans=(A.Span(request=2, start=2, length=2),), cached={2: 2}, preempted=(), launch_tokens=2,
                  accepted={})
