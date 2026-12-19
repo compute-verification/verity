@@ -44,7 +44,7 @@ Fixed for every implementation: the seven subprotocols and their ids, and the ti
   remote's; `store`, the root of PoUS's store that PoUB's registration names (`store`); each entry's public outputs;
   and what serving made, which communication (`communicationTakes`), the policy and SPOT take; bandwidth's
   registration is derived from PoUS's setup in its auditor's parameters.
-- From the configuration: each entry's auditor parameters (`[params."ID"]` in `benchmarks/runs/onsite_list.toml`).
+- From the configuration: each entry's auditor parameters (`[params."ID"]` in `tools/verity/configurations/onsite_list.toml`).
 - It gives: the verifier's bit, and each entry's verdict by its id (`verity run`'s `VERDICT` line).
 
 ## Try it

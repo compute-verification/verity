@@ -20,7 +20,7 @@ Not yet: a configuration's file names no hardware description, and four sets of 
 
 ## What varies
 
-The device. Each cell is served (a configuration in `benchmarks/runs/` runs on it), exists, or never written.
+The device. Each cell is served (a configuration in `tools/verity/configurations/` runs on it), exists, or never written.
 
 | GPU card | Card | Node file | Architecture | Device model | Probe point | Configuration |
 |---|---|---|---|---|---|---|

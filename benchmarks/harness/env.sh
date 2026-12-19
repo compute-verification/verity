@@ -1,4 +1,4 @@
-# Sourced by the harness's launchers (run_point.sh, benchmarks/<name>/run.sh) from the source tree: the node's pinned-vLLM
+# Sourced by GPU scripts (serving's session.sh, calibration's runners) from the source tree: the node's pinned-vLLM
 # Python as $VENV, CUDA, and this tree's packages on PYTHONPATH. $VENV is VERITY_BENCH_VENV, which the launch gives
 # (`research run --env VERITY_BENCH_VENV=...`), else the environment the launch already runs in, $VIRTUAL_ENV (`uv run`'s,
 # or an activated one), else the one this user's bootstrap recorded (adapters/vllm/ops/pod_bootstrap.sh writes

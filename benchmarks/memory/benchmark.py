@@ -15,7 +15,7 @@ from typing import Any
 from ..bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "AGENTS.md").is_file())
-SESSION = ROOT / "benchmarks/poub_session"
+SESSION = ROOT / "benchmarks/memory/session"
 BASELINE = "plain-baseline"
 NEEDS = ("an NVIDIA GPU with a card file in calibration/hardware/cards, the CUDA toolkit (nvcc), Lean's lake, and "
          "a Python with vLLM (--vllm-py)")

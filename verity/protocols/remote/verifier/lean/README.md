@@ -26,7 +26,7 @@ names, `Session*` means a run of a subprotocol.
 
 - the remote protocol, this one: `Core.Remote` (`CoreRemote.lean`, its list, and `CoreRemoteComposition.lean`, its older composition; id `verity/remote/v1`; v0 is development);
 - PoUB, an onsite subprotocol whose code names still say "remote": `verity/protocols/accounting/memory/poub/verifier/`, `Poub`,
-  `ResourceAccounting.Remote*`, `verity/remote-bandwidth/v0`, `benchmarks/poub_session/` and serve-openai's `--remote-verifier`;
+  `ResourceAccounting.Remote*`, `verity/remote-bandwidth/v0`, `benchmarks/memory/session/` and serve-openai's `--remote-verifier`;
 - `RemoteChallenger` (`verity/protocols/proof/spot/verifier/challenger/remote.py`), a remote challenger's client.
 
 ## Parties
@@ -489,8 +489,8 @@ The min-cut bound, `Slowdown.Cut.Guarantees.CountHE`:
 ## The configuration
 
 **No run of record of the remote verifier yet:** `remote-v1 check` (to be `verity verify remote`) has none. Remote's configurations
-are `benchmarks/runs/remote.toml` (`benchmarks/runs/README.md`), the served period's, which `verity run` refuses (no table
-declares its workload), and `benchmarks/runs/remote_list.toml`, the list's; `verity bench lists remote` runs remote's list on the loop at
+are `tools/verity/configurations/remote.toml` (`tools/verity/configurations/README.md`), the served period's, which `verity run` refuses (no table
+declares its workload), and `tools/verity/configurations/remote_list.toml`, the list's; `verity bench lists remote` runs remote's list on the loop at
 cheap public parameters (`benchmarks/lists/README.md`). The vLLM served
 run runs both halves on one served run, PoUW's as a development run:
 

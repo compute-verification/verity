@@ -30,17 +30,10 @@ ROUTE = ("route the code through verity_vllm's interface (Adapter and Epoch); a 
 #: interface and delete its line.  It only shrinks.
 ALLOWED = {
     # stock engines a benchmark builds and drives beside the integration's
-    **dict.fromkeys(("benchmarks/pouw/pearl_c_vllm/e2e.py",),
-                    "compute-accounting: Pearl-C served through verity_vllm.LLM, with vLLM's SamplingParams and a stock "
-                    "vllm.LLM beside it"),
-    "benchmarks/poub_session/engine.py": "memory-accounting: an in-process LLMEngine under PoUB's binder",
+    "benchmarks/memory/session/engine.py": "memory-accounting: an in-process LLMEngine under PoUB's binder",
     # the stock kernels a benchmark times or gates against
     "benchmarks/pouw/harness/torch_baselines.py":
         "compute-accounting: the FP8 GEMMs vLLM serves with (cutlass_scaled_mm, DeepGEMM, fp8_utils) as Pearl-C's baselines",
-    # served arms that replace a layer's kernels inside a stock engine
-    # vLLM general plugins and the engine-core internals they patch
-    "benchmarks/dsa_topk/stress.py": "proofs: the stress of the canonical DSA top-k (adapters/vllm/serving_kernels) "
-                                      "against vLLM's own selectors",
 }
 
 

@@ -1,5 +1,5 @@
 """The bench's shapes: the panel's two headlines (prefill m8192-n8192-k8192, decode m32-n8192-k8192), m = n = k from 2,048
-to 32,768, and Llama-3.1-70B's linears (`verity_bench.overhead.SHAPES`) at m = 2,048 (prefill) and m = 32 (decode). Square
+to 32,768, and Llama-3.1-70B's linears (one layer's, (n, k) each, from its HF config) at m = 2,048 (prefill) and m = 32 (decode). Square
 and headline shapes are labelled like the panel (`m{m}-n{n}-k{k}`); every shape's `key` is that form."""
 
 from __future__ import annotations
@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 
 from arm import Shape
-from verity_bench.overhead import SHAPES
 
 #: what `bench.py` and the tests read
 __all__ = ["ALIASES", "DECODE_M", "HEADLINE", "all_shapes", "key", "phase_of", "select"]
@@ -17,7 +16,7 @@ SQUARE = (2048, 4096, 8192, 16384, 32768)
 HEADLINE = {"prefill": "m8192-n8192-k8192", "decode": "m32-n8192-k8192"}
 PREFILL_M, DECODE_M = 2048, 32
 
-MODELS = {"llama3.1-70b": SHAPES["llama-3.1-70b"].linears}
+MODELS = {"llama3.1-70b": {"qkv": (10240, 8192), "o": (8192, 8192), "gate_up": (57344, 8192), "down": (8192, 28672)}}
 
 
 def key(m: int, k: int, n: int) -> str:
@@ -58,7 +57,7 @@ KEY_RE = re.compile(r"m([1-9]\d*)-n([1-9]\d*)-k([1-9]\d*)")
 
 def select(labels: list[str] | None) -> list[Shape]:
     """The shapes whose labels are given (all when none are; `headline` names both headlines), in the bench's order, then any
-    other shape given by its key (`m{m}-n{n}-k{k}`, as `verity bench overhead` sweeps m), in the order given; any other
+    other shape given by its key (`m{m}-n{n}-k{k}`), in the order given; any other
     label is an error."""
     shapes = all_shapes()
     if not labels:

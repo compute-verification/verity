@@ -7,7 +7,7 @@
     verity config check CONFIG
     verity config hash CONFIG
 
-`verity run` reads CONFIG, a configuration's path (remote's and onsite's are in `benchmarks/runs/`; a list's, the
+`verity run` reads CONFIG, a configuration's path (remote's and onsite's are in `tools/verity/configurations/`; a list's, the
 last section). It checks the
 configuration, refusing any set of subprotocols that is no composite's (``composite``, `verity.build.COMPOSITES`:
 onsite and remote, whose work is Pearl+'s run verdict, the only two protocol soundness covers; H1's development

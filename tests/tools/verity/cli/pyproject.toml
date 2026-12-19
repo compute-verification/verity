@@ -31,5 +31,5 @@ inputs = ["verity", "tools/difftest/python/verity_difftest", "tools/verity/lean/
           "benchmarks/bench.py", "tools/verity/figures/__main__.py", "tools/check/check.py", "tools/check/move_check.py", "tools/check/live.py", "tools/check/tasks.py",
           "tools/verity/lean/headers.py", "tools/verity/lean/check.py", "security/lean-audit.json",
           "security/Properties/lean-audit.json", "security/Proofs/lean-audit.json",
-          "benchmarks/runs/remote.toml", "benchmarks/runs/onsite_list.toml", "benchmarks/runs/remote_list.toml",
+          "tools/verity/configurations/remote.toml", "tools/verity/configurations/onsite_list.toml", "tools/verity/configurations/remote_list.toml",
           "tests/tools/verity/lean/fixtures/judge"]

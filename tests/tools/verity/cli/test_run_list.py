@@ -16,11 +16,11 @@ from verity.runtime.transcript import PartyLog
 from verity_cli import run as R
 
 ROOT = Path(__file__).resolve().parents[4]
-REMOTE = ROOT / "benchmarks" / "runs" / "remote_list.toml"
-ONSITE = ROOT / "benchmarks" / "runs" / "onsite_list.toml"
+REMOTE = ROOT / "tools" / "verity" / "configurations" / "remote_list.toml"
+ONSITE = ROOT / "tools" / "verity" / "configurations" / "onsite_list.toml"
 REG = R.registry((Path(__file__).parent, "step0"))
 #: remote's configuration of the format the table's parties run
-V0 = ROOT / "benchmarks" / "runs" / "remote.toml"
+V0 = ROOT / "tools" / "verity" / "configurations" / "remote.toml"
 
 
 @pytest.fixture(autouse=True)

@@ -2,14 +2,11 @@
 of the value settings, the refusal of a ``VERITY_BENCH_*`` variable nothing reads, and the ratchet on direct environment uses."""
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
 import pytest
-from bench_standins import on_stand_in_machine
-from verity_bench import jobs, settings
-from verity_bench.cli import main
+from verity_bench import settings
 from verity_config.settings import UnknownSetting, direct_uses
 
 MEMBER = (Path(__file__).resolve().parents[3] / "benchmarks" / "harness")
@@ -32,14 +29,6 @@ def test_an_unknown_verity_bench_variable_is_refused_by_name() -> None:
         settings.validate({"VERITY_BENCH_VNEV": "/v"}, of_record=False)
 
 
-def test_verity_bench_refuses_an_unknown_setting_at_startup(monkeypatch: pytest.MonkeyPatch,
-                                                           capsys: pytest.CaptureFixture) -> None:
-    monkeypatch.setenv("VERITY_BENCH_VNEV", "/v")
-    with pytest.raises(SystemExit) as e:
-        main(["plan", "llama31-8b-fp8-1gpu", "--local-only"])
-    assert e.value.code == 2 and "unknown setting VERITY_BENCH_VNEV" in capsys.readouterr().err
-
-
 def test_every_prefixed_name_the_member_spells_is_declared() -> None:
     """Python and shell alike: a script sets what the harness reads, and the harness forwards what a script reads."""
     names: dict[str, set[str]] = {}
@@ -50,7 +39,7 @@ def test_every_prefixed_name_the_member_spells_is_declared() -> None:
                 names.setdefault(n, set()).add(str(rel))
     bad = {n: sorted(f) for n, f in names.items() if not settings.REGISTRY.known(n)}
     assert not bad, f"declare it in {REGISTRY_FILE}, or name it as read elsewhere: {bad}"
-    assert {"VERITY_BENCH_VENV", "VERITY_BENCH_SETUP"} <= set(names)
+    assert {"VERITY_BENCH_VENV"} <= set(names)
 
 
 def test_direct_environment_uses_only_shrink() -> None:
@@ -64,27 +53,3 @@ def test_direct_environment_uses_only_shrink() -> None:
                        f"through verity_vllm.recorder.env's apply_target), not os.environ: {grown}")
     shrunk = {f: found.get(f, 0) for f, n in BASELINE.items() if found.get(f, 0) < n}
     assert not shrunk, f"fewer direct uses than BASELINE allows: lower it in tests/test_settings.py to {shrunk}"
-
-
-def test_a_point_writes_its_settings_record_beside_its_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from verity_bench import cli
-
-    root = Path(__file__).resolve().parents[3]
-    plan = jobs.make_plan("llama31-8b-fp8-1gpu", root=root, commit="a" * 40, lookup=lambda identity, commit: None)
-    item = plan.points[0]
-    monkeypatch.setenv("RESEARCH_RUN_DIR", str(tmp_path))
-    monkeypatch.setenv("RESEARCH_SOURCE_SHA", "a" * 40)
-    monkeypatch.setenv("RESEARCH_RUN_ID", "r20261027-000000-0000")
-    monkeypatch.delenv("OUT", raising=False)
-    monkeypatch.chdir(root)
-    on_stand_in_machine(monkeypatch, tmp_path)
-    monkeypatch.setattr(cli, "run_benchmark", lambda *a, **k: {"gates": [], "points": []})
-    monkeypatch.setattr(cli, "write", lambda doc, path: path.write_text(json.dumps(doc)))
-    monkeypatch.setattr(cli, "render", lambda doc: "")
-    card = "NVIDIA RTX PRO 6000 Blackwell Server Edition"
-    monkeypatch.setattr(cli.kit, "host_stamp", lambda: {"commit": "abc", "card": card})
-    assert cli.main(["_vllm-point", "--spec", "llama31-8b-fp8-1gpu", "--point", item.point.id, "--identity", item.identity]) == 0
-    record = json.loads((tmp_path / "out" / "settings.json").read_text())
-    assert record == settings.record() and record["values"] == {"RESEARCH_SOURCE_SHA": "a" * 40}
-    envelope = json.loads((tmp_path / "result.json").read_text())
-    assert envelope["run_id"] == "r20261027-000000-0000" and "out/settings.json" in envelope["artifacts"]

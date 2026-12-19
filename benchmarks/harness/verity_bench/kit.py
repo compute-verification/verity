@@ -82,7 +82,6 @@ import platform
 import re
 import shlex
 import shutil
-import statistics
 import subprocess
 import sys
 import tomllib
@@ -127,7 +126,7 @@ TRIAL, TRIAL_FILE = "VERITY_BENCH_TRIAL", "trial-measurements.json"
 TRIAL_LINE = "a trial run ({var}): its {n} measurements are in {path}, and none reaches a metric's line"
 #: what a metric's `needs` (`kit_report.NEEDS`) may list, each with the measurement's field that names it and its form
 NEEDED = {"parameter": "parameters", "calibration": "calibration"}
-NEEDS_FIX = {"parameter": "{NAME: {'value': V, 'from': 'benchmarks/runs/APP.toml'}} (the security parameter's value, from "
+NEEDS_FIX = {"parameter": "{NAME: {'value': V, 'from': 'tools/verity/configurations/APP.toml'}} (the security parameter's value, from "
                           "the configuration it is read from)",
              "calibration": "[{'path': 'calibration/...', 'key': 'KEY'}] (each calibration number it uses, by its file "
                             "and the key read)"}
@@ -499,50 +498,6 @@ def machine_toolkit() -> str:
     return found["directory"]
 
 
-def gpu_target(sku: str, *, directory: Path | None = None) -> dict[str, Any]:
-    from verity.site.device import load_architecture, load_card, number
-
-    directory = directory or cards_directory()
-    card = load_card(sku, directory=directory)
-    names = [d["value"] for d in card.get("driver", ())]
-    if card["kind"] != "gpu" or len(names) != 1:
-        raise SystemExit(f"card {sku!r} ({directory}/{sku}.toml) is no compile target: it needs kind \"gpu\" and one `driver` "
-                         f"name, and has kind {card['kind']!r}, driver {names}")
-    try:
-        arch = load_architecture(str(card.get("arch")), directory=cards_directory().parent / "architectures")
-    except KeyError as e:
-        raise SystemExit(f"card {sku!r} ({directory}/{sku}.toml) is no compile target: its {e.args[0]}") from None
-    return {"device_name": names[0], "compute_capability": [int(x) for x in arch["capability"].split(".")],
-            "num_sms": int(number(card["sm"]["count"]))}
-
-
-def is_card(card: str, short: str, *, directory: Path | None = None) -> bool:
-    """Whether every card a stamp's `card` names (``, ``-joined) is one record's whose ``short`` is ``short``; a name
-    no single record holds, or one without a ``short``, is not."""
-
-    def held(name: str) -> bool:
-        try:
-            return card_record(name, directory=directory)["short"] == short
-        except SystemExit:
-            return False
-
-    return all(held(name) for name in card.split(", "))
-
-
-def wrong_card(workload: str, short: str, card: str, *, directory: Path | None = None) -> str | None:
-    directory = directory or cards_directory()
-    if is_card(card, short, directory=directory):
-        return None
-    from verity.site.device import gpu_card_called
-
-    try:
-        want = " or ".join(d["value"] for d in gpu_card_called(short, directory=directory).get("driver", ()))
-    except KeyError as e:
-        return f"spec {workload!r} names no one card: {e.args[0]}"
-    return (f"the card is a {card}, not the {short} of spec {workload!r} ({want}): run it on a node whose card is a "
-            f"{want}, or name this card where the spec lists it (`SPEC@CARD`)")
-
-
 # ---- the paired ratio --------------------------------------------------------------------------------------------------------
 
 
@@ -558,33 +513,6 @@ def _order_statistics(n: int, confidence: float) -> tuple[int, int] | None:
             break
         cdf, lo = nxt, lo + 1
     return (lo, n + 1 - lo) if lo else None
-
-
-def paired(arm: Sequence[float], stock: Sequence[float], confidence: float = 0.95) -> dict:
-    """An arm's cost over stock's from matched repetitions (rep i of the arm beside rep i of stock, each one cost): `ratio`,
-    the median of the reps' ratios; `gamma`, the ratio less one, the arm's overhead; `n`; the sorted `ratios`; the
-    overhead's interval at `confidence` from the ratios' order statistics, exact sign-test bounds on the median, under the
-    key of its level (`ci95` at 0.95), None when `n` reps can't bound the median at it; and `half_width`, the interval's
-    half-width as a share of the median ratio, None with the interval and where that ratio is 0 (most of the arm's reps
-    cost nothing), which nothing is a share of."""
-
-    if not 0 < confidence < 1:
-        raise ValueError(f"a confidence is between 0 and 1, not {confidence!r}")
-    if len(arm) != len(stock) or not arm:
-        raise ValueError(f"paired reps go one for one: {len(arm)} arm reps beside {len(stock)} stock reps")
-    if any(s <= 0 for s in stock):
-        raise ValueError("a stock rep cost nothing: a ratio needs every stock rep above zero")
-    ratios = sorted(a / b for a, b in zip(arm, stock, strict=True))
-    median = statistics.median(ratios)
-    ci = f"ci{confidence * 100:g}"
-    out: dict = {"gamma": median - 1, "ratio": median, "n": len(ratios), "ratios": ratios, ci: None, "half_width": None}
-    if (bounds := _order_statistics(len(ratios), confidence)) is None:
-        return out
-    lo, hi = bounds
-    out[ci] = [ratios[lo - 1] - 1, ratios[hi - 1] - 1]
-    if median:
-        out["half_width"] = max(median - ratios[lo - 1], ratios[hi - 1] - median) / median
-    return out
 
 
 # ---- the writer --------------------------------------------------------------------------------------------------------------
@@ -670,12 +598,6 @@ def is_trial(environ: Mapping[str, str] | None = None) -> bool:
 SUPERSEDED_BY = "superseded_by"
 
 
-def superseded(store: Any, target: str) -> list[str]:
-    """What supersedes a record's run or art: the values of its `SUPERSEDED_BY` labels, empty where none."""
-
-    return [str(lab.value) for lab in store.labels(target, key=SUPERSEDED_BY)]
-
-
 def trial_attempt(attempt: Mapping[str, Any]) -> bool:
     """Whether `research run` started the attempt as a trial (`--env VERITY_BENCH_TRIAL=1`, its ``params.env``)."""
 
@@ -756,8 +678,7 @@ class Writer:
         return entry
 
     def keep(self, entries: Sequence[Mapping[str, Any]]) -> None:
-        """Appends measurements a caller wrote whole, as given and unchecked, where `measurement` appends: serving cost's
-        (`overhead_node.write_result`), until it writes them through `measurement`."""
+        """Appends measurements a caller wrote whole, as given and unchecked, where `measurement` appends."""
 
         self._append([dict(e) for e in entries])
 

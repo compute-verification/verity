@@ -384,7 +384,7 @@ class Job:
         if name == "ties":
             if selectors is None:
                 return "the selectors' build (phase build)"
-            return [py, str(ROOT / "benchmarks/dsa_topk/stress.py"), "ties", "--out", str(self.out / "ties"), "--ext",
+            return [py, str(HERE / "ties.py"), "--out", str(self.out / "ties"), "--ext",
                     str(selectors)], {}, []
         if not have_checkpoint and name in ("plain", "record", "replay"):
             return f"the checkpoint at {checkpoint} (phase checkpoint)"
