@@ -17,7 +17,7 @@ def _served() -> list[tuple[str, Any]]:
     from op_circuits.registry import act, b1, b1_tp2, boolean_rope, cublas_bf16, cuda_rmsnorm, deepgemm, dsa, dsa_ds_mla, dsa_e4m3
     from op_circuits.registry import dsa_norm, dsa_topk_mask, fp8_moe_experts, fp8_static, ll_bf16, moe, mtp_draft
     from op_circuits.registry import ragged_mha_trtllm, spec, sparse_mla_trtllm, tp_allreduce, tp_allreduce_trtllm
-    from op_circuits.registry import trtllm_moe_routed
+    from op_circuits.registry import token_select_nan_first, trtllm_moe_routed
 
     router = {"E": 8, "TOPK": 2, "VPT": 8}
     moe_fp8 = {"E": 256, "G": 128, "KB": 128, "SWAP": False, "DOT": HopperE4m3MmaV2Dot32}
@@ -58,6 +58,7 @@ def _served() -> list[tuple[str, Any]]:
         (dsa_topk_mask.DsaButterflySettings, {"N": 9, "K": 8}),
         (dsa_topk_mask.DsaButterflyRows, {"N": 9, "K": 8, "W": 3, "E": 16}),
         (dsa_topk_mask.DsaButterflyRowsPad, {"T": 6, "N": 9, "K": 8, "W": 3, "E": 16}),
+        (dsa_topk_mask.DsaTopKMaskCounted, {"N": 20, "TOPK": 16}),
         (sparse_mla_trtllm.SparseMlaE4m3Trtllm, {"T": 129, "NS": 8, **sparse_mla_trtllm.SPARSE_MLA_E4M3_TRTLLM_GLM53}),
         (ragged_mha_trtllm.RaggedMhaTrtllm, {"T": 129, "LSE": False, **ragged_mha_trtllm.RAGGED_MHA_TRTLLM_GLM53}),
         (ragged_mha_trtllm.RaggedMhaContextTrtllm, {"C": 129, "T": 129, **ragged_mha_trtllm.RAGGED_MHA_TRTLLM_GLM53}),
@@ -73,6 +74,7 @@ def _served() -> list[tuple[str, Any]]:
         (tp_allreduce.AllReduceRmsNormMnnvl, {"WORLD": 8, "N": 512, "SHOT": 1, "CLUSTER": 2, "EPS": 1e-5, "FMA": False}),
         (tp_allreduce_trtllm.AllReduceRmsNormTrtllm, {"WORLD": 8, "N": 512, "SHOT": 2, "CLUSTER": 2, "EPS": 1e-5, "FMA": True}),
         (b1.TokenSelect, {"V": 16}),
+        (token_select_nan_first.TokenSelectNanFirst, {"V": 200}),
         (spec.Accept, {"K": 5}),
     ]
     out: list[tuple[str, Any]] = [(d.id, lambda d=d, s=s: bind(d, **s)) for d, s in rows]
