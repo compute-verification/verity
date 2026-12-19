@@ -268,8 +268,9 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
         scheduler_config=NS(max_num_seqs=e["max_num_seqs"], max_num_batched_tokens=e["max_num_batched_tokens"],
                             max_num_scheduled_tokens=e["max_num_scheduled_tokens"],
                             async_scheduling=e["async_scheduling"]),
-        cache_config=NS(block_size=e["block_size"], enable_prefix_caching=e["enable_prefix_caching"], cache_dtype="fp8"),
-        observability_config=NS(cudagraph_metrics=e["cudagraph_metrics"]), model_config=NS(dtype="torch.bfloat16")))
+        cache_config=NS(block_size=e["block_size"], enable_prefix_caching=e["enable_prefix_caching"],
+                        num_gpu_blocks_override=e["num_gpu_blocks_override"], cache_dtype="fp8"),
+        observability_config=NS(cudagraph_metrics=e["cudagraph_metrics"]), model_config=NS(dtype="torch.bfloat16", max_model_len=e["max_model_len"])))
     environ = {**c.environment, "HOME": "/root"}
     built = {"vllm": c.build.vllm, **c.build.libraries}
     got = T.header(c, core, environ, built, serving)  # type: ignore[arg-type]

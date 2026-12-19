@@ -59,6 +59,17 @@ MAX_LOGITS = 512 * 1024 * 1024 // 4
 INDEXER_KV_BLOCKS = (64,)
 """The KV block sizes vLLM's sparse indexer backend takes on CUDA (`DeepseekV32IndexerBackend`): a configuration of a
 model with an indexer states one of them as its engine's `block_size`, or the engine finds no common block size."""
+
+
+def decode_logits(configuration: Configuration) -> int:
+    """The f32 words of the largest logits vLLM's sparse indexer allocates in one decode launch
+    (`fp8_fp4_paged_mqa_logits`: a row per decode request and query token, ``max_model_len`` columns), its kernel
+    warm-up's launch of ``max_num_seqs`` requests included. vLLM's memory profile reserves `MAX_LOGITS` for them, so a
+    configuration past it runs only on the headroom its KV cache leaves, which an eager engine does not leave."""
+    e, query = configuration.engine, 1 + (configuration.drafting.tokens if configuration.drafting else 0)
+    return query * min(int(e["max_num_seqs"]), int(e["max_num_batched_tokens"]) // query) * int(e["max_model_len"])
+
+
 ROTARY = "_C.rotary_embedding.default"
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
