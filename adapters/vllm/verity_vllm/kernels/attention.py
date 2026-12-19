@@ -18,7 +18,7 @@ from verity.circuits.defs import FunctionDefinition
 from ..advice import Span
 from ..configuration import Configuration
 from ..errors import Refused
-from ..model.describe import Attention, Model, SparseMLA
+from ..model.describe import Attention, Indexer, Model, SparseMLA
 from ..model.weights import ceil_div
 from ..pins import CANONICAL_DSA_TOPK, Pin
 from .kernel import (
@@ -57,7 +57,12 @@ TILE_KV = 128
 """The TRT-LLM-gen kernels' key tile."""
 MAX_LOGITS_MB = "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"
 MAX_LOGITS = 512 * 1024 * 1024 // 4
-"""vLLM's indexer logits budget in f32 words: `MAX_LOGITS_MB` unset, 512 MiB."""
+"""vLLM's indexer prefill logits budget in f32 words, `MAX_LOGITS_MB` unset: 512 MiB, which its memory profile reserves
+and past which it splits a prefill (`prefill_chunks`)."""
+GATHERED = 40
+"""vLLM's indexer prefill workspace in keys a ``max_model_len`` (`get_max_prefill_buffer_size`)."""
+INDEXER_SCALE_BLOCK = 128
+"""The indexer cache's keys a f32 scale."""
 INDEXER_KV_BLOCKS = (64,)
 """The KV block sizes vLLM's sparse indexer backend takes on CUDA (`DeepseekV32IndexerBackend`): a configuration of a
 model with an indexer states one of them as its engine's `block_size`, or the engine finds no common block size."""
@@ -65,11 +70,44 @@ model with an indexer states one of them as its engine's `block_size`, or the en
 
 def decode_logits(configuration: Configuration) -> int:
     """The f32 words of the largest logits vLLM's sparse indexer allocates in one decode launch
-    (`fp8_fp4_paged_mqa_logits`: a row per decode request and query token, ``max_model_len`` columns), its kernel
-    warm-up's launch of ``max_num_seqs`` requests included. vLLM's memory profile reserves `MAX_LOGITS` for them, so a
-    configuration past it runs only on the headroom its KV cache leaves, which an eager engine does not leave."""
+    (`fp8_fp4_paged_mqa_logits`: a row per decode request and query token, ``max_model_len`` columns): ``max_num_seqs``
+    requests, or as many as ``max_num_batched_tokens`` holds, its kernel warm-up's launch among them. vLLM's memory
+    profile reserves none of it."""
     e, query = configuration.engine, 1 + (configuration.drafting.tokens if configuration.drafting else 0)
     return query * min(int(e["max_num_seqs"]), int(e["max_num_batched_tokens"]) // query) * int(e["max_model_len"])
+
+
+def indexer_key_bytes(ix: Indexer) -> int:
+    """A token's bytes in an indexer cache: its fp8 key and a f32 scale each `INDEXER_SCALE_BLOCK` of it."""
+    return ix.dim + ix.dim // INDEXER_SCALE_BLOCK * 4
+
+
+def kv_bytes(a: Attention | SparseMLA, kv_format: str) -> int:
+    """A token's bytes in one layer's caches at the rank, at ``kv_format``: its keys and values; or its latent with the
+    rope part, and the indexer's key where the layer has an indexer of its own."""
+    width = 1 if kv_format == "fp8" else 2
+    if isinstance(a, Attention):
+        return 2 * a.kv_heads * a.head_dim * width
+    return (a.kv_latent + a.rope) * width + (indexer_key_bytes(a.indexer) if a.indexer.own else 0)
+
+
+def prefill_chunks(rows: Split, configuration: Configuration) -> list[tuple[range, range]]:
+    """vLLM's chunks of a step's indexer prefills (`split_indexer_prefill_chunks`): each the prefills it gathers keys
+    for, by index into ``rows.prefills``, and its query rows among theirs; a chunk's rows times its keys stay within
+    `MAX_LOGITS` and its keys within the workspace, a prefill past them alone, its rows cut."""
+    workspace = GATHERED * int(configuration.engine["max_model_len"])
+    out: list[tuple[range, range]] = []
+    spans, end = rows.prefills, 0
+    while end < len(spans):
+        start, m, n = end, 0, 0
+        while end < len(spans) and n + spans[end].start + spans[end].length <= workspace and \
+                (m + spans[end].length) * (n + spans[end].start + spans[end].length) <= MAX_LOGITS:
+            m, n, end = m + spans[end].length, n + spans[end].start + spans[end].length, end + 1
+        if end == start:
+            m, n, end = spans[end].length, spans[end].start + spans[end].length, end + 1
+        step = max(1, MAX_LOGITS // n) if n else max(1, m)
+        out += [(range(start, end), range(q, min(q + step, m))) for q in range(0, m, step)]
+    return out
 
 
 ROTARY = "_C.rotary_embedding.default"
@@ -321,8 +359,9 @@ class SparseMlaIndexer:
                 continue
             out = "indices" if part is prefill else "output"
             if part is prefill:
-                if sum(rows.keys[t] for t in part) > MAX_LOGITS:
-                    raise Refused("kernel-missing", f"layer {invocation.layer}: prefill logits past one launch's budget")
+                if len(chunks := prefill_chunks(rows, configuration)) > 1:
+                    raise Refused("kernel-missing", f"layer {invocation.layer}: vLLM splits the indexer's prefill into "
+                                                    f"{len(chunks)} launches, their logits past {MAX_LOGITS} words")
                 block = int(configuration.engine["block_size"])
                 gathers = tuple(Gather(cache="kv_cache", into=into, table="block_table", starts="cu_seq_lens", start=start,
                                        stride=stride) for into, start, stride in (("dst_k", 0, ix.dim),

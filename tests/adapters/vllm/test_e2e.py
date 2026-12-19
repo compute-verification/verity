@@ -356,7 +356,8 @@ def configuration(tmp_path: Path, world: int) -> tuple[Configuration, Path]:
     cards.mkdir(parents=True)
     checkpoint.mkdir()
     (cards / "toy.toml").write_text(f'kind = "gpu"\nsku = "toy"\narch = "{ARCH}"\n'
-                                    'driver = [{ value = "Toy GPU", source = "the test" }]\n[sm.count]\nvalue = 4\n')
+                                    'driver = [{ value = "Toy GPU", source = "the test" }]\n[sm.count]\nvalue = 4\n'
+                                    '[store.dram]\nvalue = 1073741824\n')
     (checkpoint / "config.json").write_bytes(config_json(world))
     engine = ", ".join(f"{k} = {json.dumps(v) if not isinstance(v, dict) else _inline(v)}" for k, v in ENGINE.items())
     (tmp_path / "supported.toml").write_text(
