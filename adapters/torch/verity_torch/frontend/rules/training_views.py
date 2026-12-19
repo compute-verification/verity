@@ -38,7 +38,7 @@ from verity_torch.frontend.value_types import WIDTH_OF_DTYPE, shape_of
 aten = torch.ops.aten
 _PARTS = 1 << 18  # reference parts a view or a constant tensor may take
 _INT_VIEW = {8: torch.uint8, 16: torch.int16, 32: torch.int32, 64: torch.int64}
-_REF = "reference arithmetic: the registered Definitions' (ref_prims); element-wise ops are torch CPU's f32 operations"
+_REF = "reference arithmetic: the registered Definitions' (operations.reference); element-wise ops are torch CPU's f32 operations"
 
 
 def _info(name: str, applies_to: str, *pre: str, kind: str = "op-binding") -> RuleInfo:

@@ -401,7 +401,7 @@ def _lower_gate(C: Circuit, g, wires: dict[int, list], pieces) -> None:
 def _boolean_activation(g):
     """``(scope, build)``: the activation of a Boolean Definition that the gate ``g``'s scope chain reaches, and its builder on
     the activation's elements; or None. A Definition with statics takes them first (``build(C, S, *elements)``, as
-    `op_circuits.registry.sampling_boolean.traced_family` traces it). A folded Definition
+    a traced family traces it). A folded Definition
     (`verity.circuits.boolean.trace.folded`) has no ``build``, so its caller's builder lowers it; only one no builder in the
     chain holds is lowered by its own (``fold_build``)."""
     s = getattr(g, "scope", None)

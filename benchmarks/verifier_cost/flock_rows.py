@@ -37,25 +37,32 @@ MODES = ("rows", "unit", "delta", "logical", "check")
 
 def _qwen3(name: str, **kw):
     from verity.circuits.defs import bind
+    from verity.circuits.ops import moe as M
     from verity.circuits.ops import prims as P
 
-    if name.startswith("registry"):
-        from op_circuits.registry import moe as VM
-
-        d = VM.MoeExpertCoordinateWV2 if name.endswith("-w") else VM.MoeExpertCoordinateV2
-    else:
-        from verity.circuits.ops import moe as M
-
-        d = M.MoePairCoordinateW if name.endswith("-w") else M.MoePairCoordinate
-    return bind(d, E=128, DOT=P.HopperBF16WgmmaDot16, **kw)
+    return bind(M.MoePairCoordinateW if name.endswith("-w") else M.MoePairCoordinate, E=128, DOT=P.HopperBF16WgmmaDot16, **kw)
 
 
-def _glm(form: str, **kw):
+def _expert(**kw):
+    """One output word of `ExpertMatmul_v1` at the Triton routine's statics ``kw``."""
     from verity.circuits.defs import bind
-    from verity.circuits.ops.prims import HopperE4m3QgmmaDot32
-    from op_circuits.registry import fp8_moe_experts as X
+    from operations.moe.experts import ExpertMatmulElement
 
-    return bind(getattr(X, form), E=256, G=128, KB=128, SWAP=True, DOT=HopperE4m3QgmmaDot32, **kw)
+    return bind(ExpertMatmulElement, **dict(routine="triton", routed_weight=False, group_size=None, depth_tile=None,
+                                             scale_order=None) | kw)
+
+
+def _qwen3_expert(**kw):
+    from verity.circuits.ops.boolean.gemm import HopperBF16WgmmaDot16
+
+    return _expert(experts=128, format="bf16", step=HopperBF16WgmmaDot16, **kw)
+
+
+def _glm(**kw):
+    from verity.circuits.ops.boolean.gemm import HopperE4m3QgmmaDot32
+
+    return _expert(experts=256, format="e4m3", step=HopperE4m3QgmmaDot32, group_size=128, depth_tile=128,
+                   scale_order="weight_first", **kw)
 
 
 def _select(e: int):
@@ -65,13 +72,14 @@ def _select(e: int):
 
 
 def _gather(v: int):
-    from op_circuits.registry import fp8_moe_experts as X
+    from verity.circuits.defs import bind
+    from operations.select.gather import Gather
 
-    return X.gather_e4m3(v)
+    return bind(Gather, rows=v, format="e4m3")
 
 
 #: the MoE targets: Qwen3-30B-A3B (E = 128, w13's K 2048, w2's K 768) and GLM-5.3 at TP8 rank 0 (E = 256, the rank's w2 K
-#: 256), their small-K classes, and the selects. Each lowers to one flat class but `glm-fp8-gemm` (two).
+#: 256), their small-K classes, and the selects. Each lowers to one flat class.
 TARGETS = {
     "select-x3": lambda: _select(3),
     "select-x128": lambda: _select(128),
@@ -79,13 +87,12 @@ TARGETS = {
     "glm-gather-e4m3-x256": lambda: _gather(256),
     "qwen3-pair-w13-k16": lambda: _qwen3("pair", K=16),
     "qwen3-pair-w2-k16": lambda: _qwen3("pair-w", K=16),
-    "qwen3-registry-coordinate-k16": lambda: _qwen3("registry", K=16),
-    "qwen3-registry-coordinate-w-k16": lambda: _qwen3("registry-w", K=16),
-    "glm-fp8-gemm": lambda: _glm("MoeExpertFp8Gemm", K=256, N=16),
-    "glm-fp8-pair-w13-k128": lambda: _glm("MoeExpertFp8Coordinate", K=128),
-    "glm-fp8-pair-w2-k128": lambda: _glm("MoeExpertFp8CoordinateW", K=128),
-    "glm-fp8-pair-w2": lambda: _glm("MoeExpertFp8CoordinateW", K=256),
-    "qwen3-registry-coordinate-w": lambda: _qwen3("registry-w", K=768),
+    "qwen3-expert-k16": lambda: _qwen3_expert(depth=16),
+    "qwen3-expert-w-k16": lambda: _qwen3_expert(depth=16, routed_weight=True),
+    "glm-fp8-pair-w13-k128": lambda: _glm(depth=128),
+    "glm-fp8-pair-w2-k128": lambda: _glm(depth=128, routed_weight=True),
+    "glm-fp8-pair-w2": lambda: _glm(depth=256, routed_weight=True),
+    "qwen3-expert-w": lambda: _qwen3_expert(depth=768, routed_weight=True),
 }
 
 

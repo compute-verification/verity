@@ -50,11 +50,10 @@ def tree(tmp_path: Path) -> Path:
     (t / "lean" / "P" / "lakefile.toml").write_text('name = "P"\n')
     (t / "lean" / "P" / "lean-audit.json").write_text("{}\n")
     (t / "lean" / "P" / "P.lean").write_text("theorem t : True := trivial\n")
-    # its own `op_circuits` at its root, ahead of the installed one on `check.PREBUILD`'s path, whose twins build nothing
-    (t / "op_circuits" / "numerics").mkdir(parents=True)
-    for d in ("op_circuits", "op_circuits/numerics"):
-        (t / d / "__init__.py").write_text("")
-    (t / "op_circuits/numerics/twins.py").write_text("def preload():\n    return {}\n")
+    # its own `circuit_check` at its root, ahead of the installed one on `check.PREBUILD`'s path, whose hook builds nothing
+    (t / "circuit_check").mkdir()
+    (t / "circuit_check" / "__init__.py").write_text("")
+    (t / "circuit_check" / "targets.py").write_text("def preload():\n    return {}\n")
     _git(t, "init", "-q")
     _git(t, "add", "-A")
     _git(t, "commit", "-q", "-m", "tree")

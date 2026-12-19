@@ -1,6 +1,6 @@
 """A whole tensor reduced to one element at a compute capability, as torch 2.14's CUDA `reduce_kernel` (Reduce.cuh) computes it:
 `linalg_vector_norm(x, 2)` of a bf16 or f32 value (`NormTwoOps`: ``acc = fma(d, d, acc)``, sqrt.rn, a bf16 result rounded by
-cvt.rn.bf16.f32) and `sum` of an f32 value (``acc + d``), in the order `numerics.torch_kernels.reduce_all` states at the launch
+cvt.rn.bf16.f32) and `sum` of an f32 value (``acc + d``), in the order `reduce_all` states at the launch
 `reduce_config` reads off the length on the RTX PRO 6000 (`FullReduce`): its scalar path under 128 elements, its vectorized
 path from 128, across CTAs past 130,560.
 
@@ -17,12 +17,12 @@ from __future__ import annotations
 import math
 
 import torch
+from verity.circuits.ops import fp32 as P
+from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16
 from verity.circuits.refs import Coll, concat, strided_view
 from verity.circuits.types import Array
-from op_circuits.numerics import torch_kernels as TK
 from verity.circuits.ops.sqrt import PouwF32SqrtRn
-from op_circuits.registry import cublas_bf16 as CB
-from op_circuits.registry import prims as P
+from operations.linear.matmul_backward import CAPTURED_CC
 
 from verity_torch.frontend.rules.training_emit import (
     _DT,
@@ -38,9 +38,26 @@ from verity_torch.frontend.rules.training_emit import (
 from verity_torch.frontend.rules.training_views import _info, _view_permute
 from verity_torch.frontend.strided_views import _tensor_type
 
-ILP = TK.ILP
+#: `reduce_kernel`'s accumulators a thread, and the RTX PRO 6000's multiprocessors and threads a multiprocessor
+ILP, SMS, SM_THREADS = 4, 188, 1536
 _NORM = aten.linalg_vector_norm.default
 _SUMS = (aten.sum.default, aten.sum.dim_IntList)
+
+
+def reduce_config(L: int) -> tuple[bool, int, int]:
+    """Reduce.cuh's ``setReduceConfig`` for one output of L >= 1 contiguous inputs on the RTX PRO 6000: (vectorize_input,
+    block_width, CTAs). Vectorized when L >= 128, block_width the last power of two of L // 4 (vectorized) or L, at most 512;
+    one row of threads. From 256 values a thread (``ceil(L / block_width)``) the input is split across CTAs: the device's grid
+    of such CTAs, clamped to ``ceil(values / 256)`` .. ``ceil(values / 16)``. Up to L = 4,620,288 that is ``ceil(values /
+    16)``, the same on any GPU whose grid is at least as large; past it the multiprocessor count sets it."""
+    vec = L >= 128
+    n = L // ILP if vec else L
+    bw = min(1 << (n.bit_length() - 1), 512)
+    vpt = -(-L // bw)
+    if vpt < 256:
+        return vec, bw, 1
+    grid = SMS * (SM_THREADS // bw)
+    return vec, bw, min(max(grid, -(-vpt // 256)), -(-vpt // 16))
 
 
 def _memory_order(t) -> tuple[int, ...] | None:
@@ -81,9 +98,14 @@ def _halves(ctx, node, v: Coll, n: int, width: int) -> Coll:
 
 
 def reduce_all(ctx, node, x: Coll, square: bool) -> Coll:
-    """`torch_kernels.reduce_all` on the words x (f32, memory order, L >= 2 of them): the f32 word before the projection."""
+    """One output of `reduce_kernel` on the words x (f32, memory order, L >= 2 of them) at `reduce_config`'s launch, the f32 word
+    before the projection: ``acc = fma(d, d, acc)`` (``square``) or ``acc + d``, every accumulator from +0. Thread g = c bw + t
+    (t the lane of CTA c) has four accumulators: vectorized, its 4-vectors g + bw CTAs r while their last element is below L,
+    element i into accumulator i, then CTA 0's tail element L - L % 4 + t into accumulator 0; else its elements t + bw m into
+    accumulator m % 4. Each thread's ((a0 + a1) + a2) + a3, each CTA's tree over its bw threads (`block_x_reduce`, halves
+    added). Past one CTA, the last CTA's lane t adds ``0 + p[t] + p[t + bw] + ...`` of the CTAs' partials p, then its tree."""
     L = len(x)
-    vec, bw, ctas = TK.reduce_config(L)
+    vec, bw, ctas = reduce_config(L)
 
     def first(xs: Coll) -> Coll:
         return (_batch(ctx, node, P.F32MulV2, xs, xs, axes=(0, 0)) if square else
@@ -133,8 +155,8 @@ class FullReduce(_TrainRule):
                  "words: F32Mul_v2, F32Fma_v2, F32Add_v2, PouwF32SqrtRn_v1, F2fpBf16_v1")
 
     def __init__(self, cc: tuple[int, int] | None = None):
-        if cc is not None and tuple(cc) != CB.TRAIN_CC:
-            raise ValueError(f"FullReduce: reduce_kernel's launch is modeled at {CB.TRAIN_CC} (the RTX PRO 6000), not {tuple(cc)}")
+        if cc is not None and tuple(cc) != CAPTURED_CC:
+            raise ValueError(f"FullReduce: reduce_kernel's launch is modeled at {CAPTURED_CC} (the RTX PRO 6000), not {tuple(cc)}")
         self.cc = cc
 
     def targets(self):
@@ -161,7 +183,7 @@ class FullReduce(_TrainRule):
             return "numerics_unregistered: an operand not dense in memory (reduce_kernel reads it by its strides)"
         if t.numel() < 2:
             return "numerics_unregistered: one element (torch's norm of one element is abs, not reduce_kernel)"
-        if TK.reduce_config(t.numel())[0] and t.storage_offset() % ILP:
+        if reduce_config(t.numel())[0] and t.storage_offset() % ILP:
             return f"numerics_unregistered: an operand at element {t.storage_offset()} (reduce_kernel's unaligned head)"
         return True
 
@@ -174,14 +196,14 @@ class FullReduce(_TrainRule):
             x = _view_permute(x, order, node.name)
         x = x.reshape(Array(L, BF16 if dt == torch.bfloat16 else F32))
         if dt == torch.bfloat16:
-            x = _batch(ctx, node, P.Bf16ToF32, x, axes=(0,))
+            x = _batch(ctx, node, Bf16ToF32, x, axes=(0,))
         y = reduce_all(ctx, node, x, norm)
         if norm:
             y = _call(ctx, node, PouwF32SqrtRn, y)
         if ctx.dtype_of(node) == torch.bfloat16:
-            y = _call(ctx, node, P.F2fpBf16, y)
+            y = _call(ctx, node, F2fpBf16, y)
         ctx.define(node, Coll(_tensor_type(ctx.shape_of_node(node), y.type.w), y.refs))
-        _, bw, ctas = TK.reduce_config(L)
+        _, bw, ctas = reduce_config(L)
         ctx.record(self, node, {"op": "norm" if norm else "sum", "dtype": _DT[dt], "L": L, "block_width": bw, "ctas": ctas},
                    emitted=f"reduce_kernel of {L} words in {ctas} CTA(s) of {bw} threads")
 

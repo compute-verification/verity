@@ -10,10 +10,11 @@ import torch
 from verity.circuits.defs import bind
 from verity.circuits.refs import Affine, Coll, Strided, broadcast
 from verity.circuits.types import Array, Value
+from verity.circuits.ops import fp32 as P
 from verity.circuits.ops import scalar as SC
-from op_circuits.registry import prims as P
-from op_circuits.registry import ref_prims as R
-from op_circuits.registry import torch_embedding_f32 as TEF
+from operations.select.gather_words import gather_f32
+from operations.embedding_backward import TokenEmbeddingBackward, launch
+from operations.reference import ReferenceDot
 
 from verity_torch.frontend.rules.training_emit import (
     BIT,
@@ -44,7 +45,7 @@ from verity_torch.frontend.value_types import shape_of
 
 class Reduce(_TrainRule):
     """`sum` / `mean` of an f32 value over `dim` (every axis when `dim` is None or `[]`, as torch reduces them, and for `.default`)
-    -> the reduced axes moved last by reference, one batch of `DotRef_v1{N}` against ones (a sequential sum from +0) per kept
+    -> the reduced axes moved last by reference, one batch of `ReferenceDot_v1{depth=N}` against ones (a sequential sum from +0) per kept
     element; `mean` divides the sum by f32(N) (`F32Div_v1`), as torch does."""
     info = _info("Reduce", "aten.sum.dim_IntList / aten.mean.dim / aten.sum.default / aten.mean.default of f32",
                  "the operand is an f32 value of at least one axis", "no dtype argument")
@@ -72,11 +73,11 @@ class Reduce(_TrainRule):
         perm = tuple(keep + dims)
         xp = _view_permute(x, perm, node.name) if perm != tuple(range(r)) else x
         Rn, N = math.prod(S[a] for a in keep), math.prod(S[a] for a in dims)
-        s = _batch(ctx, node, bind(R.DotRef, K=N), xp.reshape(Array(Rn, Array(N, F32))), _ones(ctx, node, N), axes=(0, None))
+        s = _batch(ctx, node, bind(ReferenceDot, depth=N), xp.reshape(Array(Rn, Array(N, F32))), _ones(ctx, node, N), axes=(0, None))
         if node.target in (aten.mean.dim, aten.mean.default):
             s = _batch(ctx, node, P.F32Div, s, _const(ctx, node, _bits(float(N))), axes=(0, None))
         ctx.define(node, s.reshape(_tensor_type(ctx.shape_of_node(node), 32)))
-        ctx.record(self, node, {"dims": dims, "rows": Rn, "N": N}, emitted=f"DotRef_v1{{K={N}}} x{Rn}")
+        ctx.record(self, node, {"dims": dims, "rows": Rn, "N": N}, emitted=f"ReferenceDot_v1{{depth={N}}} x{Rn}")
 
 
 def _nll_ok(ctx, node, logp, target, weight, reduction) -> str | None:
@@ -97,7 +98,7 @@ def _nll_ok(ctx, node, logp, target, weight, reduction) -> str | None:
 class NllLossForward(_TrainRule):
     """`nll_loss_forward(logp[M,V], target[M], None, reduction, ignore_index)` -> (loss, total_weight): the target's entry of each
     row (`GatherF32x{V}_v1`), rows whose target is `ignore_index` zeroed (`I32Eq_v1`, `SelectF32_v1`). With the mean reduction the
-    loss is `-sum / count` and total_weight the count, sums sequential (`DotRef_v1{M}`; torch sums in a cascade); with none the loss
+    loss is `-sum / count` and total_weight the count, sums sequential (`ReferenceDot_v1{depth=M}`; torch sums in a cascade); with none the loss
     is each row's `-entry` (`F32Neg_v1`: torch's kernels' `-1 * entry`, a sign flip) and total_weight +0, as both kernels set it."""
     info = _info("NllLossForward", "aten.nll_loss_forward, mean or no reduction, no weights, [M, V] input", "logp is an f32 value, "
                  "the target an integer value", "an out-of-range target reads NaN (GatherF32x's extension; torch raises)")
@@ -113,7 +114,7 @@ class NllLossForward(_TrainRule):
         M, V = _shape(ctx, node.args[0])
         t = _tokens(ctx, node, node.args[1])
         ign = _batch(ctx, node, SC.I32Eq, t, _const(ctx, node, node.args[4] & 0xFFFFFFFF), axes=(0, None))
-        picked = _batch(ctx, node, R.gather_f32(V), t, logp.reshape(Array(M, Array(V, F32))), axes=(0, 0))
+        picked = _batch(ctx, node, gather_f32(V), t, logp.reshape(Array(M, Array(V, F32))), axes=(0, 0))
         zero = _const(ctx, node, 0)
         if node.args[3] == 0:
             neg = _batch(ctx, node, SC.F32Neg, picked, axes=(0,))
@@ -123,12 +124,12 @@ class NllLossForward(_TrainRule):
                        emitted=f"GatherF32x{V}_v1 x{M} + F32Neg_v1/SelectF32_v1 x{M}")
             return
         sel = _batch(ctx, node, SC.SelectF32, ign, zero, picked, axes=(0, None, 0))
-        neg = _call(ctx, node, bind(R.DotRef, K=M), sel, Coll(Array(M, F32), broadcast(*_ref(_const(ctx, node, _bits(-1.0))), M)))
+        neg = _call(ctx, node, bind(ReferenceDot, depth=M), sel, Coll(Array(M, F32), broadcast(*_ref(_const(ctx, node, _bits(-1.0))), M)))
         w = _batch(ctx, node, SC.SelectF32, ign, zero, _const(ctx, node, _bits(1.0)), axes=(0, None, None))
-        cnt = _call(ctx, node, bind(R.DotRef, K=M), w, _ones(ctx, node, M))
+        cnt = _call(ctx, node, bind(ReferenceDot, depth=M), w, _ones(ctx, node, M))
         loss = _call(ctx, node, P.F32Div, neg, cnt)
         ctx.define(node, [loss, cnt])
-        ctx.record(self, node, {"M": M, "V": V, "ignore_index": node.args[4]}, emitted=f"GatherF32x{V}_v1 x{M} + DotRef_v1{{K={M}}} x2")
+        ctx.record(self, node, {"M": M, "V": V, "ignore_index": node.args[4]}, emitted=f"GatherF32x{V}_v1 x{M} + ReferenceDot_v1{{depth={M}}} x2")
 
 
 def _one_hot(ctx, node, t: Coll, M: int, V: int) -> Coll:
@@ -187,13 +188,18 @@ class EmbeddingDenseBackward(_TrainRule):
     """`embedding_dense_backward(g[..., H], ids, V, -1, False)`: row v of the weight's gradient is the sum of the gradient rows of the
     tokens with id v. Without a `cc` it is torch CPU's per-row `add_` in token order from +0: per token one `SelectF32_v1` of its
     gradient row into the rows whose id matches (a one-hot of `I32Eq_v1`) and one `F32Add_v1` into the accumulator, V x H words
-    each. At a compute capability `cc` it is the CUDA kernels' (`torch_embedding_f32.EmbeddingGradF32_v1`): the rows sorted by
-    id, each id's tokens summed in its kernel's order and each sum routed to its id's row."""
+    each. At a compute capability `cc` it is the CUDA kernels' (`TokenEmbeddingBackward_v1` on f32 words, the kernel
+    `embedding_backward.launch` names): the rows sorted by id, each id's tokens summed in its kernel's order and each sum routed to
+    its id's row."""
     info = _info("EmbeddingDenseBackward", "aten.embedding_dense_backward, padding_idx -1, no scale_grad_by_freq",
                  "g is an f32 value, ids an integer value", "an out-of-range id adds nothing")
 
     def __init__(self, cc: tuple[int, int] | None = None):
         self.cc = cc
+
+    def _kernels(self, M: int, V: int, H: int):
+        _, statics = launch("aten.embedding_dense_backward", (M, H), M, V, "f32", capability=self.cc)
+        return bind(TokenEmbeddingBackward, **statics)
 
     def targets(self):
         return {aten.embedding_dense_backward.default}
@@ -209,7 +215,7 @@ class EmbeddingDenseBackward(_TrainRule):
             return "numerics_unregistered: padding_idx or scale_grad_by_freq"
         if self.cc:
             try:
-                bind(TEF.EmbeddingGradF32, M=ctx.val(ids).type.leaves, V=V, H=_shape(ctx, g)[-1])
+                self._kernels(ctx.val(ids).type.leaves, V, _shape(ctx, g)[-1])
             except ValueError as e:
                 return f"numerics_unregistered: {e}"
         return True
@@ -221,7 +227,7 @@ class EmbeddingDenseBackward(_TrainRule):
         t = _tokens(ctx, node, ids)
         M = t.type.leaves
         if self.cc:
-            fn = bind(TEF.EmbeddingGradF32, M=M, V=V, H=H)
+            fn = self._kernels(M, V, H)
             ctx.define(node, _call(ctx, node, fn, t, gc.reshape(Array(M, Array(H, F32)))).reshape(_tensor_type([V, H], 32)))
             ctx.record(self, node, {"tokens": M, "V": V, "H": H}, emitted=f"{fn.id} x1")
             return

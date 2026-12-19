@@ -223,17 +223,18 @@ def test_bind_keys_a_bool_static_apart_from_the_int_it_equals():
 
 def test_decode_refuses_a_record_its_registered_composite_refuses():
     """The decoder holds a binding record of a composite the registry holds to that composite's `refuse`, as `bind` holds a
-    built one: the token feed at FIRST=1, its id, record and body otherwise well formed, is no Program's, so no reader that
-    accepts by id meets it."""
-    from op_circuits.registry.io_shell import TokenFeed
+    built one: the top-k row with `counted` set, its id, record and body otherwise well formed, is no Program's, so no reader
+    that accepts by id meets it."""
+    from operations.select.topk import TopK
 
-    feed = bind(TokenFeed, NP=2, FIRST=True)
-    sig = feed.signature()
-    calls = CompositeDefinition("CallsTokenFeed", 1, (), lambda S: sig, lambda B, S, slot: B.call(feed, slot), register=False)
+    row = bind(TopK, keys=2, k=1, output="row", counted=False)
+    sig = row.signature()
+    calls = CompositeDefinition("CallsTopK", 1, (), lambda S: sig, lambda B, S, x: B.call(row, x), register=False)
     text = json.dumps(encode_program(Program(calls)), separators=(",", ":"))
-    assert "TokenFeed_v1{NP=2,FIRST=true}" in text
+    assert r'TopK_v1{keys=2,k=1,output=\"row\",counted=false}' in text and '"output":"row","counted":false' in text
     assert program_digest(decode_program(json.loads(text), REGISTRY)) == program_digest(json.loads(text))
-    lookalike = json.loads(text.replace("FIRST=true", "FIRST=1").replace('"FIRST":true', '"FIRST":1'))
+    lookalike = json.loads(text.replace(r'output=\"row\",counted=false', r'output=\"row\",counted=true')
+                           .replace('"output":"row","counted":false', '"output":"row","counted":true'))
 
     class Lookup:
         """A registry as the decoder reads one, through `in` and `[]` alone."""
@@ -245,8 +246,8 @@ def test_decode_refuses_a_record_its_registered_composite_refuses():
             return REGISTRY[fid]
 
     for registry in (REGISTRY, Lookup()):
-        with pytest.raises(ValueError, match=r"^definition 'TokenFeed_v1\{NP=2,FIRST=1\}': TokenFeed_v1 refuses this binding: "
-                                             r"NP must be at least 1 and FIRST a bool \(got NP=2, FIRST=1\)$"):
+        with pytest.raises(ValueError, match=r"^definition 'TopK_v1\{keys=2,k=1,output=\"row\",counted=true\}': TopK_v1 refuses "
+                                             r"this binding: only the mask counts a row's keys \(output='row'\)$"):
             decode_program(lookalike, registry)
 
 

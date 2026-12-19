@@ -14,7 +14,7 @@ grain the request, which holds one request's count of it (``n_rho``).
 
 **A stop class's two populations** (`response_blocks`). Under a registered stop rule a response of a stop class adds two
 proof blocks beside the card's, one of each a response whatever its length. Its stop block computes where the response
-ends and why from its T committed ids: here the rule's Boolean Definition, `StopRule16_v2{T, NSTOP}` at the registered
+ends and why from its T committed ids: here the rule's Boolean Definition, `StoppingRule_v1{length, stop_count}` at the registered
 model's stop ids (`STOP_IDS`), taken as a block of its own: the serving adapter's Definition, which the caller passes
 (``stop``). That is the leaf holding every gate of the served block but its
 ``ignore_eos`` choice, and its rows are the rule's five parameters and its word, six rows, where the served block opens
@@ -81,7 +81,7 @@ def candidates(card: dict, requests: int = 1) -> list[Candidate]:
 
 
 def response_blocks(stop: Any, tie: Any, responses: int = 1) -> list[Candidate]:
-    """A stop class's two populations over ``responses`` of its responses: the stop block ``stop`` (`StopRule16_v2` at
+    """A stop class's two populations over ``responses`` of its responses: the stop block ``stop`` (`StoppingRule_v1` at
     the class's T and the model's stop ids) and the response tie ``tie`` (the network attester's at O = T), one a
     response, each a candidate whose ANDs are its Definition's Boolean circuit's, whose rows are a row a parameter and a
     row an output, and whose replay grain is the request, which holds one."""

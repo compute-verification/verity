@@ -23,7 +23,8 @@ from verity.circuits.codec import descriptor_id
 from verity.circuits.defs import CompositeDefinition, PrimitiveDefinition, SpecializedDefinition, bind
 from verity.circuits.types import Array
 from verity.circuits.ops.boolean import versions as BB
-import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+
+import operations  # noqa: F401  (registers the circuit library with the Boolean-versions lookup)
 
 _CONST = re.compile(r"Const(\d+)\[0x([0-9a-f]+)\]")
 

@@ -20,12 +20,11 @@ import torch
 from verity.circuits.refs import Affine, Coll, Strided, broadcast, concat
 from verity.circuits.types import Array, Value
 from verity.circuits.ops import scalar as SC
-from op_circuits.registry import prims as P
-from op_circuits.registry import ref_prims as R
-from op_circuits.registry import torch_words as W
+from verity.circuits.ops.prims import Bf16ToF32, F32ToBf16Rn
 
 from verity_torch.frontend.derive import StaticIndex, refuse
 from verity_torch.frontend.errors import FrontendError
+from verity_torch.frontend.rules import words as W
 from verity_torch.frontend.rules.base import OpRule
 from verity_torch.frontend.rules.training_views import (
     _PARTS,
@@ -136,10 +135,10 @@ def _converted(ctx, node, x: Coll, fn, w: int) -> Coll:
 
 def _widened(ctx, node, x: Coll) -> Coll:
     """A bf16 value's words widened to f32 (`Bf16ToF32_v1`, exact), in its shape."""
-    return _converted(ctx, node, x, P.Bf16ToF32, 32)
+    return _converted(ctx, node, x, Bf16ToF32, 32)
 
 
-def _rounded(ctx, node, y: Coll, S: tuple[int, ...], fn=P.F32ToBf16Rn) -> Coll:
+def _rounded(ctx, node, y: Coll, S: tuple[int, ...], fn=F32ToBf16Rn) -> Coll:
     """An f32 result `y` of shape `S` in the node's dtype: `y` for f32, each word rounded to bf16 by `fn` (torch CPU's
     `F32ToBf16Rn_v1`, or the GPU's `F2fpBf16_v1`) for bf16."""
     if ctx.dtype_of(node) != torch.bfloat16:
@@ -150,7 +149,7 @@ def _rounded(ctx, node, y: Coll, S: tuple[int, ...], fn=P.F32ToBf16Rn) -> Coll:
 
 
 def _from_bits(ctx, node, x: Coll, dtype=torch.float32) -> Coll:
-    """A bool value's words as f32 (1.0 or +0, `SelectF32_v1`) or int64 (1 or 0, `SelectI64_v1`), in its shape, as torch converts
+    """A bool value's words as f32 (1.0 or +0, `SelectF32_v1`) or int64 (1 or 0, `BitwiseSelectWord64_v1`), in its shape, as torch converts
     a bool."""
     S = shape_of(x.type)[0]
     f32 = dtype == torch.float32
@@ -175,7 +174,7 @@ def _broadcast(x: Coll, S: tuple[int, ...], w: int, where: str) -> tuple[Coll, i
 
 def _operand(ctx, node, a, S: tuple[int, ...]) -> tuple[Coll, int | None]:
     """(collection, batch axis) of an element-wise operand broadcast to the output shape `S`: a shared word, or `S`'s elements;
-    f32 words, a bf16 value's widened, a bool value's 1.0 or +0 and an int64 value's rounded to nearest (`I64ToF32Rn_v1`). `a` is
+    f32 words, a bf16 value's widened, a bool value's 1.0 or +0 and an int64 value's rounded to nearest (`SignedToF32Word64_v1`). `a` is
     a Python number, a node or a `StaticFloat`."""
     if isinstance(a, (int, float)):
         return _const(ctx, node, _bits(a)), None
@@ -191,7 +190,7 @@ def _operand(ctx, node, a, S: tuple[int, ...]) -> tuple[Coll, int | None]:
     elif dt == torch.bool:
         x = _from_bits(ctx, node, x)
     elif dt == torch.int64:
-        x = _converted(ctx, node, x, W.I64ToF32Rn, 32)
+        x = _converted(ctx, node, x, W.I64ToF32, 32)
     return _broadcast(x, S, 32, node.name)
 
 
@@ -313,7 +312,7 @@ def _tokens(ctx, node, a) -> Coll:
     t = ctx.coll(a)
     n = t.type.leaves
     if ctx.dtype_of(a) == torch.int64:
-        return _batch(ctx, node, R.I64ToI32, t.reshape(Array(n, Value(64))), axes=(0,))
+        return _batch(ctx, node, W.I64ToI32, t.reshape(Array(n, Value(64))), axes=(0,))
     return t.reshape(Array(n, Value(32)))
 
 

@@ -25,15 +25,19 @@ from verity.circuits.defs import CompositeDefinition, PrimitiveDefinition
 def registry_version() -> dict:
     """The primitive-vocabulary version: ids + signatures + conformance of every primitive, ids + statics of
     every composite, and the SHA-256 of the registry sources; `digest` is the SHA-256 of that record."""
-    from op_circuits.registry import b1, prims  # registration
-    # The record is computed over the DECLARED vocabulary (module-level definitions of `registry.prims` / `registry.b1`),
-    # not over `registry.defs` at call time: after a program is built the registry also holds shape-instantiated
-    # primitives (`GatherBf16x49152_v1`, `Const32[…]`, `Input16_v1`) and the digest would depend on process state
-    # (R-CAPCORR-1).
+    from operations import reference
+    from verity.circuits.ops import fp32, mufu, prims, scalar
+
+    # The record is computed over the DECLARED vocabulary (the module-level definitions of the core's primitive modules and of
+    # `operations.reference`), not over `registry.defs` at call time: after a program is built the registry also holds
+    # shape-instantiated primitives (`GatherBf16x49152_v1`, `Const32[…]`, `Input16_v1`) and the digest would depend on process
+    # state (R-CAPCORR-1).
+    declared = ((prims, PrimitiveDefinition), (fp32, PrimitiveDefinition), (scalar, PrimitiveDefinition), (mufu, PrimitiveDefinition),
+                (reference, CompositeDefinition))
     prim_rows = []
     comp_rows = []
     seen: set[str] = set()
-    for mod, cls in ((prims, PrimitiveDefinition), (b1, CompositeDefinition)):
+    for mod, cls in declared:
         for _n, d in inspect.getmembers(mod):
             if not isinstance(d, cls) or d.id in seen:
                 continue
@@ -47,7 +51,7 @@ def registry_version() -> dict:
     prim_rows.sort(key=lambda r: r[0])
     comp_rows.sort(key=lambda r: r[0])
     sources = {}
-    for mod in (prims, b1):
+    for mod, _ in declared:
         src = inspect.getsource(mod).encode()
         sources[mod.__name__] = hashlib.sha256(src).hexdigest()
     rec = {"schema": "verity-ir/registry-version/v0", "primitives": prim_rows, "composites": comp_rows, "sources": sources}

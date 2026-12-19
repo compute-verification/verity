@@ -5279,42 +5279,6 @@ def test_the_unit_gates_by_range_are_the_walks(pieces, n):
     assert D.replay(SLOTS, case, pieces) == ("output", D.canonical(slots(copy.deepcopy(case))))
 
 
-#: A served model's template mix, per template its units in the population: L5's seven, at their shares of its units.
-REAL_TEMPLATES = [
-    ('MoeRouterSigmoidBiasSlots_v2{E=256,TOPK=8,SCALE={"f64":"0x1.4000000000000p+1"},KERNEL="block"}', 32),
-    ("EmbeddingRead_v2{V=256,H=3072}", 131072),
-    ("EmbeddingRead_v2{V=256,H=96}", 1024),
-    ('MoeExpertFp8BlockGemm_v4{K=6144,N=1,G=128,KB=128,SWAP=true,DOT={"fn":"HopperE4m3QgmmaDot32_v2"}}', 131072),
-    ("EmbeddingRead_v2{V=256,H=4096}", 49152),
-    ("EmbeddingRead_v2{V=256,H=4}", 12288),
-    ('MoeExpertFp8BlockGemmW_v4{K=256,N=32,G=128,KB=128,SWAP=true,DOT={"fn":"HopperE4m3QgmmaDot32_v2"}}', 49152),
-]
-
-
-@pytest.mark.skipif(not settings.REAL_TEMPLATES,
-                    reason="about 18 minutes and 34 GB: set VERITY_SPOT_REAL_TEMPLATES=1")
-@pytest.mark.parametrize("n", UNIT_GATES_AT)
-def test_the_unit_gates_by_range_are_the_walks_on_real_templates(pieces, n):
-    """At `n` units of `REAL_TEMPLATES`, whose Definitions call one another as the catalog's do (the toy's call nothing),
-    Lean's unit gates laid out a range at a time are its walk's unit by unit. Python's `partition.unit_gates` isn't asked:
-    its partition over these templates takes more memory than a suite has."""
-    from verity.circuits.population import mixed_population_program
-    from op_circuits.registry.catalog import load
-    from verity.commitments.periods import interface as IF
-
-    load()
-    total = sum(c for _t, c in REAL_TEMPLATES)
-    counts = [max(1, n * c // total) for _t, c in REAL_TEMPLATES]
-    counts[counts.index(max(counts))] += n - sum(counts)
-    templates = [IF.resolve(t) for t, _c in REAL_TEMPLATES]
-    program = mixed_population_program(list(zip(templates, counts)))
-    case = {"program": _json(codec.encode_program(program)), "query": _json(PO.template_instances_query(templates))}
-    kind, out = pieces.call("unit_gates", case)
-    assert kind == "output", out
-    gates, walk = json.loads(out)
-    assert len(gates) == n and gates == walk
-
-
 def test_the_call_queries_cut_call_by_call(pieces):
     """On a program of root Calls, Lean's slots are the Python's whole under `Q_word` at `X = 16` and `Q_call` at `X = 8`:
     the strata are the Calls' Definitions, `FORK`'s `Q_word` units two output units and its committed interior value, the
@@ -5426,13 +5390,12 @@ def test_a_unit_wider_than_the_widest_class_or_a_template_of_no_gate_is_refused(
 
 
 def test_glm53s_all_reduce_at_three_rows_is_refused_past_the_widest_class(pieces):
-    """GLM-5.3's TP8 MNNVL all-reduce at three rows, as `tp_allreduce.circuit-check.py`'s `_glm53_served` binds it
-    (`AllReduceMnnvl_v1{WORLD=8,N=18432,SHOT=1}`), returns 294,912 bits: Lean's slots and the Python's partition refuse
-    its instance by the widest class."""
-    from op_circuits.registry.catalog import load
+    """GLM-5.3's TP8 MNNVL all-reduce at three rows (`all_reduce.launch("mnnvl", 8, 3, 6144)`: `AllReduce_v1` at world 8
+    and width 18,432) returns 294,912 bits: Lean's slots and the Python's partition refuse its instance by the widest
+    class."""
+    from operations.collective.all_reduce import AllReduce, launch
     from verity.commitments.periods import interface as IF
-    load()
-    unit = IF.resolve("AllReduceMnnvl_v1{WORLD=8,N=18432,SHOT=1}")
+    unit = IF.resolve(codec.descriptor_id(bind(AllReduce, **launch("mnnvl", 8, 3, 6144))))
     query = P.template_instance_query(unit.id)
     why = "commits 294912 bits, more than the widest class, 262144"
     with pytest.raises(P.QueryRefused, match=why):

@@ -11,7 +11,7 @@ import torch
 from verity.circuits.defs import bind
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
-from op_circuits.registry import cublas_bf16 as CB
+from operations.linear.matmul_backward import CAPTURED_CC
 from op_circuits.registry import fa2_train as FT
 from op_circuits.registry import fa2_train_bwd as FTB
 
@@ -60,8 +60,8 @@ class FlashSdpa(_TrainRule):
     `STAND_IN`, unsplit (`Fa2TrainHead_v1{BN=16}`), and no capture read."""
 
     def __init__(self, cc: tuple[int, int], structure: bool = False):
-        if tuple(cc) != CB.TRAIN_CC:
-            raise ValueError(f"FlashSdpa: cc {tuple(cc)} has no captured flash attention (the captures are at {CB.TRAIN_CC})")
+        if tuple(cc) != CAPTURED_CC:
+            raise ValueError(f"FlashSdpa: cc {tuple(cc)} has no captured flash attention (the captures are at {CAPTURED_CC})")
         self.cc, self.structure = f"cc{cc[0]}.{cc[1]}", structure
         self.info = _info(f"FlashSdpa_{self.cc}" + ("_structure" if structure else ""),
                           "aten._scaled_dot_product_flash_attention of bf16 values",
@@ -139,8 +139,8 @@ class FlashSdpaBackward(_TrainRule):
     deterministic algorithms not required."""
 
     def __init__(self, cc: tuple[int, int], deterministic: bool = False, structure: bool = False):
-        if tuple(cc) != CB.TRAIN_CC:
-            raise ValueError(f"FlashSdpaBackward: cc {tuple(cc)} has no captured flash attention (the captures are at {CB.TRAIN_CC})")
+        if tuple(cc) != CAPTURED_CC:
+            raise ValueError(f"FlashSdpaBackward: cc {tuple(cc)} has no captured flash attention (the captures are at {CAPTURED_CC})")
         if deterministic and structure:
             raise ValueError("FlashSdpaBackward: a structure derivation reads no cell, so no setting of the kernels")
         self.cc, self.deterministic, self.structure = f"cc{cc[0]}.{cc[1]}", deterministic, structure

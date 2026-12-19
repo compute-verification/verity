@@ -67,9 +67,9 @@ Writes circuit.txt, inst.bin, pub.bin, pin.txt and stage.json under OUT, but wit
 Types (GLM-5.3's statics from its config: hidden 6144, q_lora 2048, kv_lora 512, moe_intermediate 2048, 256 experts, top 8,
 FP8 scale groups of 128, DSA indexer 32 heads of 128, index_topk 2048; per TP8 rank):
 
-    fp8-coord   ScaledMmFp8BlockCoordinate_v2{K,G}: one output coordinate of a block-scaled FP8 linear (CUTLASS blockwise,
-                `ScaledMmFp8Block_v1{K,N,128}`'s Q_word proof block), x = Fp8GroupQuant of a seeded N(0, 1) bf16 row, w = a seeded
-                N(0, 0.02) bf16 weight row quantized per 128 the same way.  K = 6144 is fused_qkv_a and the dense and
+    fp8-coord   ScaledMatmul_v1{depth=K,width=1,format=e4m3,group_size=G,scales=block}: one output word of a block-scaled FP8
+                linear (CUTLASS blockwise), x = a seeded N(0, 1) bf16 row quantised per group by its absmax
+                (`Quantize_v1`, routine per_group), w = a seeded N(0, 0.02) bf16 weight row quantised the same way.  K = 6144 is fused_qkv_a and the dense and
                 shared experts' gate_up; 2048 is q_b, the indexer's wq_b and o_proj (one TP8 rank); 256 is the shared
                 expert's down_proj on one rank.  The routed experts are census types (`RETIRED`'s ``moe-w13``).
     s8-coord    ScaledMmS8Coordinate_v2{K,DOT=BlackwellS8ImmaDot32_v2}: one output coordinate of a W8A8 linear on sm_120 (K/32
@@ -90,10 +90,7 @@ FP8 scale groups of 128, DSA indexer 32 heads of 128, index_topk 2048; per TP8 r
     mla-split-part  `CENSUS`: SparseMlaSplitPart_v1 at T = 64, one query's sparse MLA over one split's 64 keys (FA3's).
     rmsnorm-v8  `CENSUS`: RMSNormFusedCudaVector8_v1{N=6144,BLOCK=256}, the fused residual add and RMSNorm of one token row.
     table-read  `READS`: EmbeddingRead_v2{V,H}, one read of a request's history table for sparse MLA: V = 131072 ranks (the
-                table's capacity), H = 576 words (a kv row's 512 latent and 64 rope bf16 words), L = 8192 rows filled.
-    dsa-chunk   DsaPositionsChunk_v1{K,W}: chunk c of the long row's index, the merge's K = 2048 slots in chunks of W = 32,
-                each port its own row; its slots below N = 131072 (the longest row's class) but a tenth of any u32.
-    dsa-slot    DsaPositionsSlot_v2{K,N}: slot j of a chunk (K = 32), held below N = 131072 whatever its inputs."""
+                table's capacity), H = 576 words (a kv row's 512 latent and 64 rope bf16 words), L = 8192 rows filled."""
 from __future__ import annotations
 
 import hashlib
@@ -116,9 +113,10 @@ from verity.circuits.ops.boolean import gemm as BG
 from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_SEG as SEG, SCHEMA_HM96_SHA512_ROW_V2 as V2
 from verity_flock import circuit as FC
 from verity_flock import class_statement as CS
-from op_circuits.numerics import derived_rows as DR
-from op_circuits.registry import dsa_topk_reads
-from op_circuits.registry import boolean_fp8 as BF
+
+from operations.linear.scaled_matmul import ScaledMatmul
+from operations.linear.scaled_matmul_reference import scaled_matmul
+from operations.quant.quantize_reference import quantize
 
 
 #: the prover's witness bits a statement (70-class-sweep.sh's MAX_STATEMENT_BITS): a ``full`` statement holds the most
@@ -148,18 +146,20 @@ class Unit:
     defaults: dict
 
 
+def _fp8_coord(S: dict) -> dict:
+    """`ScaledMatmul_v1`'s statics of one output word of a block-scaled e4m3 linear on sm_90."""
+    return dict(depth=S["K"], width=1, format="e4m3", group_size=S["G"], scales="block", scale_order=None,
+                step=BG.HopperE4m3QgmmaDot32, bias=False, groups=None)
+
+
 def _fp8_coord_values(S: dict, n: int, rng: np.random.Generator):
     K, G = S["K"], S["G"]
-    xs, ws, twin = [], [], []
-    for _ in range(n):
-        xq, sx = DR.fp8_group_quant_row(bf16(rng.standard_normal(K)), G=G)
-        wq, sw = DR.fp8_group_quant_row(bf16(rng.standard_normal(K) * 0.02), G=G)
-        out, nonfin = DR.scaled_mm_fp8_block_row(xq, sx, wq[None], sw[None], G=G)
-        assert not nonfin.any(), "a synthetic coordinate is non-finite"
-        xs.append(words(xq, sx))
-        ws.append(words(wq, sw))
-        twin.append(out[:1])
-    return {"x": np.stack(xs), "w": np.stack(ws)}, np.stack(twin)
+    group = dict(width=K, group_size=G, format="e4m3", scaling="absmax", routine="per_group")
+    xq, sx = quantize(bf16(rng.standard_normal((n, K))), **group)
+    wq, sw = quantize(bf16(rng.standard_normal((n, K)) * 0.02), **group)
+    twin = [scaled_matmul(_fp8_coord(S), xq[i], sx[i], wq[i:i + 1], sw[i:i + 1]) for i in range(n)]
+    return {"x": np.stack([words(q, s) for q, s in zip(xq, sx)]), "w": np.stack([words(q, s) for q, s in zip(wq, sw)])}, \
+        np.stack(twin)
 
 
 def _s8_quant(v: np.ndarray) -> tuple[np.ndarray, np.float32]:
@@ -183,28 +183,12 @@ def _s8_coord_values(S: dict, n: int, rng: np.random.Generator):
     return {"x": np.stack(xs), "w": np.stack(ws)}, np.stack(twin)
 
 
-def _dsa_index_rows(S: dict, n: int, rng: np.random.Generator):
-    """A merge's slots (positions below N, a tenth of them any u32, as a slot unit's bound sees them) and an index below the
-    unit's count, one word pair a port: a chunk's (slots, c) when S has W, a slot's (slots, j) else; the twin `dsa_topk_reads`'
-    `chunk` or `slot`."""
-    K, N, W = S["K"], S["N"], S.get("W")
-    slots = np.where(rng.random((n, K)) < 0.9, rng.integers(0, N, (n, K)), rng.integers(0, 1 << 32, (n, K))).astype(np.uint32)
-    idx = rng.integers(0, -(-K // W) if W else K, n).astype(np.uint32)
-    twin = [dsa_topk_reads.chunk(s.tolist(), int(i), W) if W else [dsa_topk_reads.slot(s.tolist(), int(i), N)]
-            for s, i in zip(slots, idx)]
-    return {"slots": np.stack([words(s) for s in slots]), "i": idx.view("<u2").reshape(n, 2)}, \
-        np.stack([words(np.array(t, np.uint32)) for t in twin])
-
-
 UNITS: dict[str, Unit] = {
-    "fp8-coord": Unit(lambda S: bind(BF.ScaledMmFp8BlockCoordinateV2, K=S["K"], G=S["G"]),
-                      (("x", SEG, ("xq", "sx")), ("w", V2, ("wrow", "sw"))), _fp8_coord_values, {"K": 6144, "G": 128}),
+    "fp8-coord": Unit(lambda S: bind(ScaledMatmul, **_fp8_coord(S)),
+                      (("x", SEG, ("x", "x_scale")), ("w", V2, ("weight", "weight_scale"))), _fp8_coord_values,
+                      {"K": 6144, "G": 128}),
     "s8-coord": Unit(lambda S: bind(BG.ScaledMmS8Coordinate, K=S["K"], **BG.GEMM_SM120_S8),
                      (("x", SEG, ("x", "sx")), ("w", V2, ("wrow", "sw"))), _s8_coord_values, {"K": 2048}),
-    "dsa-chunk": Unit(lambda S: bind(dsa_topk_reads.DsaPositionsChunk, K=S["K"], W=S["W"]),
-                      (("slots", SEG, ("slots",)), ("i", SEG, ("c",))), _dsa_index_rows, {"K": 2048, "W": 32, "N": 1 << 17}),
-    "dsa-slot": Unit(lambda S: bind(dsa_topk_reads.DsaPositionsSlot, K=S["K"], N=S["N"]),
-                     (("slots", SEG, ("slots",)), ("i", SEG, ("j",))), _dsa_index_rows, {"K": 32, "N": 1 << 17}),
 }
 
 

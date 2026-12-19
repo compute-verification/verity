@@ -61,7 +61,7 @@ Definition's nodes' last readers and its primitive words (`Walk.last`), so nothi
 makes.
 
 Each primitive is computed by a numpy twin (`TWINS`), by the kernel `verity.circuits.evaluation.batch` registers,
-or else by the reference a word at a time (`Tally.reference`), and a `DotRef` or an f32 `LinearRef` without a bias
+or else by the reference a word at a time (`Tally.reference`), and a `ReferenceDot` or an f32 `ReferenceLinear` without a bias
 by `dot`, its body's chain of multiply-adds on its operands as they are, so a batch's shared operand is never
 repeated a member. Every twin is bit-exact for all words but the exponential's, which is held to the reference on the
 twins test's words only. A lookup (`work.LOOKUPS`) reads its
@@ -173,7 +173,7 @@ def _fma(a, b, c) -> np.ndarray:
 
 
 def dot(x: np.ndarray, w: np.ndarray) -> np.ndarray:
-    """`DotRef_v1`'s words, its body's chain of `F32Fma_v1` from +0 ascending, on ``x`` and ``w`` (..., K)
+    """`ReferenceDot_v1`'s words, its body's chain of `F32Fma_v1` from +0 ascending, on ``x`` and ``w`` (..., K)
     broadcast: (...)."""
     acc = np.zeros(np.broadcast_shapes(x.shape[:-1], w.shape[:-1]), np.uint64)
     for k in range(x.shape[-1]):
@@ -221,18 +221,18 @@ def _v2(fn):
 
 _add, _mul, _div = (_binop(np.add, first=1), _binop(np.multiply, first=1), _binop(np.divide))
 #: numpy twins of the reference's word primitives, by id: each a function of its arguments' words (uint64 arrays of
-#: one shape), bit-exact for all words but `F32ExpRn_v1`'s
+#: one shape), bit-exact for all words but `ExpF32WordCorrectlyRounded_v1`'s
 TWINS = {
     "F32Add_v1": _add, "F32Mul_v1": _mul, "F32Div_v1": _div, "F32Fma_v1": _fma,
     "F32Add_v2": _v2(_add), "F32Mul_v2": _v2(_mul), "F32Div_v2": _v2(_div), "F32Fma_v2": _v2(_fma),
-    "F32Sub_v1": _binop(np.subtract, F32_NAN), "F32Neg_v1": lambda a: a ^ np.uint64(0x80000000),
-    "F32Sqrt_v1": _sqrt, "F32ExpRn_v1": _exp, "F32MaxRef_v1": _max,
+    "SubtractF32WordCanonical_v1": _binop(np.subtract, F32_NAN), "F32Neg_v1": lambda a: a ^ np.uint64(0x80000000),
+    "SqrtF32Word_v1": _sqrt, "ExpF32WordCorrectlyRounded_v1": _exp, "MaxF32Word_v1": _max,
     "F32Eq_v1": lambda a, b: ((_f(a) == _f(b)) & ~_nan(a) & ~_nan(b)).astype(np.uint64),
     "I32Eq_v1": lambda a, b: ((a & 0xFFFFFFFF) == (b & 0xFFFFFFFF)).astype(np.uint64),
     "I32Add_v1": lambda a, b: (a + b) & np.uint64(0xFFFFFFFF),
     "BitAnd_v1": lambda a, b: a & b & np.uint64(1),
     "SelectF32_v1": lambda c, a, b: np.where((c & np.uint64(1)).astype(bool), a, b),
-    "I64ToI32_v1": _i64_to_i32,
+    "SignedNarrowWord6432_v1": _i64_to_i32,
 }
 
 
@@ -558,7 +558,7 @@ class Walk:
         return np.asarray(out, dtype=np.uint64).reshape(L, -1), gone
 
     def product(self, f, nd, args: list, L: int):
-        """A `DotRef_v1` or an f32 `LinearRef_v1` without a bias (`_rows_of`), call or batch, by `dot` on its operands
+        """A `ReferenceDot_v1` or an f32 `ReferenceLinear_v1` without a bias (`_rows_of`), call or batch, by `dot` on its operands
         as they are, never a batch's shared operand repeated a member; its words are its body's."""
         n = nd.n if nd.form == "batch" else 1
         rows, K = _rows_of(f), f.signature()[0][0][1].leaves
@@ -678,16 +678,16 @@ class Walk:
 
 
 def _rows_of(fn) -> int | None:
-    """The rows of ``w`` a product `dot` computes reads: 1 for a `DotRef_v1`, N for an f32 `LinearRef_v1` without a
+    """The rows of ``w`` a product `dot` computes reads: 1 for a `ReferenceDot_v1`, its width for an f32 `ReferenceLinear_v1` without a
     bias; None for any other Definition."""
     defn = getattr(fn, "defn", None)
     if defn is None or defn.version != 1:
         return None
     st = statics_of(fn)
-    if defn.name == "DotRef":
+    if defn.name == "ReferenceDot":
         return 1
-    if defn.name == "LinearRef" and st.get("DT") == "f32" and st.get("BIAS") is False:
-        return st["N"]
+    if defn.name == "ReferenceLinear" and st.get("format") == "f32" and st.get("bias") is False:
+        return st["width"]
     return None
 
 

@@ -15,9 +15,9 @@ block's coin back late: memory-map/v1's deferred residency, credited from its fi
 inside or outside, and sometimes leaving a gate without a tick, which both refuse), and malformed instances, which both
 refuse. Then Programs end to end, each through `requirement.execution`, `pack` and `placed`, where Lean must find the
 honest store and plans W's at every step: the toy decoder of
-`tests/verity/circuits/test_requirement.py`, and two rows of the vLLM registry, `b1.Serve` at the vLLM tests' tiny
+`tests/verity/circuits/test_requirement.py`, and two rows of the circuit library, `decoder_words.Serve` at the vLLM tests' tiny
 configuration (a two-layer model's prefill of three tokens and two decode steps, 37,172 gates) and
-`b1.RMSNormFusedCudaV1` at N = 64.
+`rmsnorm_words.RMSNormFusedCudaV1` at N = 64.
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ import numpy as np
 import pytest
 import verity_difftest as D
 from hypothesis import strategies as st
-from op_circuits.registry import b1
+from operations import decoder_words
+from operations.norm import rmsnorm_words
 
 from verity.circuits import requirement as R
 from verity.circuits.defs import CompositeDefinition, PrimitiveDefinition, bind
@@ -683,15 +684,15 @@ def _bf16_inputs(program: Program, seed: int, tokens: dict[int, int] | None = No
 
 
 def serve() -> tuple[Program, R.Schedule, dict[int, int]]:
-    """`b1.Serve` at TINY: a prompt of three tokens, prefilled at step 0 (the root's first 22 Calls: three embeddings, two
+    """`decoder_words.Serve` at TINY: a prompt of three tokens, prefilled at step 0 (the root's first 22 Calls: three embeddings, two
     layers and the final norm and pick), then two decode steps of 8 Calls each, the weights registered."""
-    program = Program(bind(b1.Serve, C=TINY, LP=3, STEPS=2), registered=("weights",))
+    program = Program(bind(decoder_words.Serve, C=TINY, LP=3, STEPS=2), registered=("weights",))
     return program, R.Schedule.by_calls(program, [0, 22, 30]), _bf16_inputs(program, 0, {0: 5, 1: 17, 2: 42})
 
 
 def rmsnorm() -> tuple[Program, R.Schedule, dict[int, int]]:
-    """`b1.RMSNormFusedCudaV1` at N = 64 with its weight registered, its 138 Calls in three steps."""
-    program = Program(bind(b1.RMSNormFusedCudaV1, N=64, EPS=1e-5), registered=("w",))
+    """`rmsnorm_words.RMSNormFusedCudaV1` at N = 64 with its weight registered, its 138 Calls in three steps."""
+    program = Program(bind(rmsnorm_words.RMSNormFusedCudaV1, N=64, EPS=1e-5), registered=("w",))
     return program, R.Schedule.by_calls(program, [0, 46, 92]), _bf16_inputs(program, 1)
 
 

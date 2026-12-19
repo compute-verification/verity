@@ -20,12 +20,12 @@ import pytest
 import torch
 from torch.fx.experimental.proxy_tensor import make_fx
 from verity.circuits.refs import Strided
-from op_circuits.numerics import torch_kernels as TK
-from op_circuits.numerics.serve3_reference import materialize
+from operations.programs import materialize
 from verity.circuits.ops import scalar as SC
-from op_circuits.registry import cublas_bf16 as CB
-from op_circuits.registry import int8_exact as IE
+from operations.linear.matmul_backward import CAPTURED_CC
+from verity_torch.frontend.rules import words as W
 
+from tests.frontend import reduce_model as RM
 from tests.frontend.test_train_step import _program
 from verity_torch.frontend.derive_graph import derive_graph
 from verity_torch.frontend.outcomes import Unsupported
@@ -33,7 +33,7 @@ from verity_torch.frontend.rules import training_views as TV
 from verity_torch.frontend.rules.training import training_rules
 from verity_torch.frontend.value_types import WIDTH_OF_DTYPE
 
-GPU, CPU = training_rules(cc=CB.TRAIN_CC), training_rules()
+GPU, CPU = training_rules(cc=CAPTURED_CC), training_rules()
 BOTH = pytest.mark.parametrize("rules", [GPU, CPU], ids=["cc", "cpu"])
 _INT = {8: torch.uint8, 16: torch.int16, 32: torch.int32, 64: torch.int64}
 #: a quiet NaN with a payload and a negative signaling one
@@ -203,7 +203,7 @@ def test_the_gpus_truncations() -> None:
 
 
 def test_the_gpus_nan_words() -> None:
-    """At a compute capability each conversion's NaN is the GPU's word (`F32ToF16Rn_v1` 0x7FFF, `F16ToF32_v1` 0x7FFFFFFF,
+    """At a compute capability each conversion's NaN is the GPU's word (`ConvertF32ToF16WordNearestEven_v1` 0x7FFF, `ConvertF16ToF32Word_v1` 0x7FFFFFFF,
     `F2fpBf16_v1` 0x7FFF), not torch CPU's."""
     x = _f32([NAN_A, NAN_B, 0x7F800001, 0xFFFFFFFF])
     h = _f16_words()
@@ -254,14 +254,14 @@ def test_amax(rules) -> None:
 @BOTH
 def test_floor(rules) -> None:
     """Halves and their neighbours of either sign, ±0, values within one of 0, around 2^23 and 2^24, infinities and subnormals,
-    over 81 elements (torch CPU's vector body and scalar tail), against torch CPU; a NaN quieted, as `F32Rint_v1` quiets it."""
+    over 81 elements (torch CPU's vector body and scalar tail), against torch CPU; a NaN quieted, as `RintF32Word_v1` quiets it."""
     v = torch.tensor([0.5, 1.5, 2.5, 0.49999997, 0.50000006, 0.3, 0.9999999, 1.0, 1.0000001, 2.0 ** 23 - 0.5, 2.0 ** 23,
                       2.0 ** 23 + 1, 2.0 ** 24, 1e30, float("inf"), 1e-40, 2.0 ** -126, 3.75, 7.0])
     x = torch.cat([v, -v, torch.tensor([0.0, -0.0]), torch.randn(41, generator=torch.Generator().manual_seed(15)) * 100])
     _check(lambda a: (torch.floor(a),), x, rules=rules)
     nans = [NAN_A, NAN_B, 0x7F800001, 0xFFFFFFFF]
     got = _run(lambda a: (torch.floor(a),), _f32(nans), rules=rules)
-    assert got == [IE.F32Rint.evaluate(w) for w in nans] and all(w & 0x7FC00000 == 0x7FC00000 for w in got), [hex(w) for w in got]
+    assert got == [W.RintF32.evaluate(w) for w in nans] and all(w & 0x7FC00000 == 0x7FC00000 for w in got), [hex(w) for w in got]
 
 
 #: int64 values at the ends of its range and between
@@ -463,16 +463,16 @@ def test_qats_sparse_quantizer_is_the_gpus() -> None:
     v[0, :6] = torch.tensor([0.0, 0.03, -0.03, 0.03, 0.025, -0.025])
     theta = torch.randn(8, 24, generator=g).bfloat16()
     a = v.reshape(1, -1).abs()
-    total = _f32([TK.reduce_all(np.array(_words(a * _kept(a)), np.uint32), square=False)])
+    total = _f32([RM.reduce_all(np.array(_words(a * _kept(a)), np.uint32), square=False)])
     _same(_run(_qat, v, theta), [w for t in _quantized(v, theta, total) for w in _words(t)])
 
 
 def test_qats_sparse_quantizer_definitions() -> None:
     ids = {nd.fn.id.split("{")[0] for nd in _program(_qat, torch.randn(8, 24), torch.randn(8, 24).bfloat16(), rules=GPU)
            .root.body.nodes}
-    assert {"F32Fabs_v1", "F32OrderKey_v1", "OrderKeyF32_v1", "F32GtStrict_v1", "BitAnd_v1", "I64Add_v1", "I64Le_v1",
-            "SelectI64_v1", "I64ToF32Rn_v1", "F32Div_v2", "F32ToF16Rn_v1", "I64ToU8_v1", "U8ToI64_v1", "GatherI32x4_v1",
-            "F16ToF32_v1", "F2fpBf16_v1"} <= ids, ids
+    assert {"F32Fabs_v1", "ConvertF32ToOrderKeyWord_v1", "ConvertOrderKeyToF32Word_v1", "GreaterThanF32Word_v1", "BitAnd_v1", "IntegerAddWord64_v1", "SignedLessOrEqualWord64_v1",
+            "BitwiseSelectWord64_v1", "SignedToF32Word64_v1", "F32Div_v2", "ConvertF32ToF16WordNearestEven_v1", "TruncateWord648_v1", "ZeroExtendWord864_v1", "GatherI32x4_v1",
+            "ConvertF16ToF32Word_v1", "F2fpBf16_v1"} <= ids, ids
 
 
 def _refused(f, *xs, rules) -> Unsupported:

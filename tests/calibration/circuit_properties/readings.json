@@ -5,7 +5,7 @@
   "keep": 0.5,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -42,7 +42,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -79,7 +79,7 @@
     "activations"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -117,7 +117,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -155,7 +155,7 @@
     "gathered"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -192,7 +192,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -229,7 +229,7 @@
     ""
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -266,7 +266,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -310,7 +310,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -347,7 +347,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -391,7 +391,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -428,7 +428,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -472,7 +472,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -509,7 +509,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -553,7 +553,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -590,7 +590,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -634,7 +634,7 @@
   "keep": 1.0,
   "products": [
    [
-    "DotRef_v\\d+",
+    "ReferenceDot_v\\d+",
     [
      32,
      32
@@ -673,7 +673,7 @@
     "theta"
    ],
    [
-    "DotRef_v\\d+",
+    "ReferenceDot_v\\d+",
     [
      32,
      32
@@ -719,7 +719,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -756,7 +756,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -800,7 +800,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -837,7 +837,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -881,7 +881,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -918,7 +918,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -962,7 +962,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1000,7 +1000,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1045,7 +1045,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1083,7 +1083,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1128,7 +1128,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1165,7 +1165,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1209,7 +1209,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1246,7 +1246,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1283,7 +1283,7 @@
     ""
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1327,7 +1327,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1364,7 +1364,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1408,7 +1408,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1445,7 +1445,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1489,7 +1489,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1526,7 +1526,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1570,7 +1570,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1607,7 +1607,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1652,7 +1652,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1689,7 +1689,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1734,7 +1734,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1771,7 +1771,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1815,7 +1815,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1852,7 +1852,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1896,7 +1896,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1933,7 +1933,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -1977,7 +1977,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2014,7 +2014,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2055,7 +2055,7 @@
  "scaled-carried-cancel": {
   "refused": [
    "ScaledCarriedCancelStep_v1",
-   "w",
+   "weight",
    [
     0,
     1
@@ -2068,7 +2068,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2105,7 +2105,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2149,7 +2149,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2186,7 +2186,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2230,7 +2230,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2267,7 +2267,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2311,7 +2311,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2348,7 +2348,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2392,7 +2392,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2429,7 +2429,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2473,7 +2473,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2510,7 +2510,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2551,7 +2551,7 @@
  "scaled-thetas-cancel": {
   "refused": [
    "ScaledThetasCancelStep_v1",
-   "w",
+   "weight",
    [
     0,
     1
@@ -2574,7 +2574,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2611,7 +2611,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2655,7 +2655,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2692,7 +2692,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2756,7 +2756,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2793,7 +2793,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2837,7 +2837,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2874,7 +2874,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2918,7 +2918,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2955,7 +2955,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -2999,7 +2999,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3036,7 +3036,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3080,7 +3080,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3117,7 +3117,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3161,7 +3161,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3198,7 +3198,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3242,7 +3242,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3279,7 +3279,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3323,7 +3323,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3360,7 +3360,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3404,7 +3404,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3441,7 +3441,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3485,7 +3485,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3522,7 +3522,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3566,7 +3566,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3603,7 +3603,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3647,7 +3647,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3684,7 +3684,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3728,7 +3728,7 @@
   "keep": 1.0,
   "products": [
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3765,7 +3765,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32
@@ -3802,7 +3802,7 @@
     "theta"
    ],
    [
-    "LinearRef_v\\d+",
+    "ReferenceLinear_v\\d+",
     [
      32,
      32

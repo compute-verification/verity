@@ -1,5 +1,5 @@
 """The exact-int8 profile's numerics on bits: builders over `forms` for the f32 / f64 steps of vLLM's int8-exact linear and LUT
-attention (`op_circuits.registry.int8_exact`).  Their Boolean Definitions are `op_circuits.registry.boolean_int8`'s,
+attention.  Their Boolean Definitions are the circuit library's (`operations`),
 since their word primitives are vLLM's and a Boolean Definition holds its word; `scalar`'s `F32ToS8RniSat_v2` is the first two
 in a row.
 

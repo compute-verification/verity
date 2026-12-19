@@ -8,7 +8,7 @@ Eager (decomposed) causal attention — HF `eager_attention_forward` / GPT-2 `_a
     s = matmul(q[NH,T,D], k^T[NH,D,T]) ; s = s / sqrt(D) (or s * D^-0.5) ; s = masked_fill(s, ~tril, -inf) (or s + mask)
     p = softmax(s (as f32), -1) (.to(dt)) ; y = matmul(p, v[NH,T,D])
 
--> `EagerAttentionRef_v1{T=i+1,NH,KVH,D,DT,SCALE_OP}` per query row i (NUMERIC: omitting the masked columns is exact
+-> `ReferenceAttention_v1{keys=i+1,heads,kv_heads,width,format,scale}` per query row i (NUMERIC: omitting the masked columns is exact
 because exp(-inf) = 0 and adding 0.0 / finfo.min to a visible score does not change the softmax).
 """
 
@@ -104,8 +104,8 @@ class EagerAttentionPatternRule(OpRule):
                                    "the scale is a Python float equal (as f32) to sqrt(D) (div) or D^-0.5 (mul)",
                                    "the mask is static (StaticIndex bool / lifted constant) and equals the causal pattern: masked iff key > query",
                                    "softmax is over the last axis; casts (if any) are bf16<->f32 around it",
-                                   "one EagerAttentionRef{T=i+1,...} call per query row: keys 0..i only (exact, see NUMERIC's note)"),
-                    evidence_domain="numerics are EagerAttentionRef_v1's (DotRef chains, one DT rounding per stated point, SoftmaxRef) — reference-defined")
+                                   "one ReferenceAttention{keys=i+1,...} call per query row: keys 0..i only (exact, see NUMERIC's note)"),
+                    evidence_domain="numerics are ReferenceAttention_v1's (ReferenceDot chains, one DT rounding per stated point, ReferenceSoftmax) — reference-defined")
 
     def targets(self):
         return _MATMUL
@@ -255,7 +255,7 @@ class EagerAttentionPatternRule(OpRule):
         ctx.define(m["anchor"], y)
         ctx.record(self, node, {"dtype": DT, "NH": NH, "T": T, "D": D, "scale_op": m["scale_op"], "scale": m["scale"], "mask": m["mask"],
                                 "causal_mask_verified": True, "chain": [n.name for n in m["chain"]]},
-                   emitted=f"EagerAttentionRef_v1{{T=1..{T},NH={NH},KVH={NH},D={D},DT={DT},SCALE_OP={m['scale_op']}}} x{T}")
+                   emitted=f"ReferenceAttention_v1{{keys=1..{T},heads={NH},kv_heads={NH},width={D},format={DT},scale={fn.bindings['scale']}}} x{T}")
 
 
 def _users(node):
@@ -267,7 +267,7 @@ class HFRMSNormPatternRule(OpRule):
 
         xf = x.to(f32) ; var = mean(pow(xf, 2), [-1], keepdim) ; rs = rsqrt(var + eps) ; h = xf * rs ; y = w * h.to(dt)
 
-    -> `RMSNormRef_v1{N,EPS,DT}` per row — NUMERIC's reference kind is exactly this decomposition (weight multiply AFTER the
+    -> `ReferenceRmsNorm_v1{width,format}` per row — NUMERIC's reference kind is exactly this decomposition (weight multiply AFTER the
     DT cast; vLLM's fused norms multiply before it and are a different function). Fires at the `to(f32)` node; the chain's
     nodes become `Consumed`. Any deviation (other dims, a different eps form, an extra reader) leaves the single-op rules to
     report the honest `Unsupported`."""
@@ -277,7 +277,7 @@ class HFRMSNormPatternRule(OpRule):
                     preconditions=("x is a value of bf16 or f32 leaves with a last axis N; w is a value [N]",
                                    "every intermediate has exactly one reader (xf: the pow and the mul); eps is a Python float",
                                    "mean over the last axis only, keepdim; the final cast returns to x's dtype"),
-                    evidence_domain="structural; numerics: RMSNormRef_v1 (reference-defined: HF's decomposition, f32 sequential sum)")
+                    evidence_domain="structural; numerics: ReferenceRmsNorm_v1 (reference-defined: HF's decomposition, f32 sequential sum)")
 
     def targets(self):
         # also at `pow`: an f32 input's `to(f32)` is an identity view that the view rules translate first
@@ -341,13 +341,13 @@ class HFRMSNormPatternRule(OpRule):
         return True if isinstance(m, dict) else f"not the HF RMS norm pattern ({m})"
 
     def emit(self, node, ctx):
-        from verity_torch.frontend.rules.common import from_rows, rows_of
+        from verity_torch.frontend.rules.common import from_rows, norm_kind, rows_of
         m = self._match(node, ctx)
         assert isinstance(m, dict)
         x, w = ctx.coll(m["x"], "x"), ctx.coll(m["w"], "w")
         rows, lead = rows_of(x)
-        fn = ctx.kind("rmsnorm", node, N=m["N"], EPS=m["eps"], DT=m["DT"])
-        outs = [ctx.call(fn, r, w, node=m["anchor"], rule=self, name=f"{ctx.hint_name(node)}[{i}]") for i, r in enumerate(rows)]
+        fn, eps = norm_kind(ctx, "rmsnorm", node, m["N"], m["eps"], DT=m["DT"])
+        outs = [ctx.call(fn, r, w, *eps, node=m["anchor"], rule=self, name=f"{ctx.hint_name(node)}[{i}]") for i, r in enumerate(rows)]
         for n in m["chain"][:-1]:
             ctx.env[n] = Consumed(self.rule_id, m["anchor"])
             for u in n.users:
@@ -355,11 +355,11 @@ class HFRMSNormPatternRule(OpRule):
                     ctx.env[u] = None
         ctx.define(m["anchor"], from_rows(outs, lead))
         ctx.record(self, node, {"N": m["N"], "EPS": m["eps"], "dtype": m["DT"], "rows": len(rows), "chain": [n.name for n in m["chain"]]},
-                   emitted=f"RMSNormRef_v1{{N={m['N']},EPS={m['eps']},DT={m['DT']}}} x{len(rows)}")
+                   emitted=f"{fn.id} x{len(rows)}")
 
 
 # ---------------------------------------------------------------------------------------------------------
-# HF rotary embedding: the cos/sin TABLE (a derived Input) and `apply_rotary_pos_emb` (RoPERef per head-row)
+# HF rotary embedding: the cos/sin TABLE (a derived Input) and `apply_rotary_pos_emb` (ReferenceRotaryEmbeddingHead per head-row)
 # ---------------------------------------------------------------------------------------------------------
 
 _SHAPE_VIEWS = {aten.unsqueeze.default, aten.squeeze.dim, aten.view.default, aten.reshape.default, aten._unsafe_view.default,
@@ -660,7 +660,7 @@ class HFRotaryTableRule(OpRule):
 
 class HFRoPEPatternRule(OpRule):
     """HF `apply_rotary_pos_emb`: `x * cos + rotate_half(x) * sin` with `rotate_half(x) = cat(-x[..., R:], x[..., :R])`, `cos`/`sin`
-    `[1, 1, T, D]` (the table rows, unsqueezed over heads) against `x [B, NH, T, D]` -> `RoPEHeadsRef_v1{NHEADS=NH, D, DT}` per (batch,
+    `[1, 1, T, D]` (the table rows, unsqueezed over heads) against `x [B, NH, T, D]` -> `ReferenceRotaryEmbedding_v1{heads=NH, width, format}` per (batch,
     position) — NUMERIC's kind is this decomposition (three DT roundings per output; `-x2 * s` == `-(x2 * s)` exactly). Fires at the
     first multiply; the seven nodes (two muls, two slices, neg, cat, add) become `Consumed`."""
     modes = frozenset({"reference"})
@@ -668,7 +668,7 @@ class HFRoPEPatternRule(OpRule):
                     applies_to="add(mul(x, cos), mul(cat(neg(x[..., R:]), x[..., :R]), sin)) with cos, sin [.., 1, T, D] broadcast over heads",
                     preconditions=("x [B, NH, T, D], cos and sin [B|1, 1, T, D] values of one dtype (bf16 / f32); both halves read the same x",
                                    "the slices are exactly [:R] and [R:] with R = D/2 on the last axis; every intermediate has one reader"),
-                    evidence_domain="structural; numerics: RoPERef_v1 / RoPEHeadsRef_v1 (reference-defined: HF's three-rounding decomposition)")
+                    evidence_domain="structural; numerics: ReferenceRotaryEmbedding_v1 (reference-defined: HF's three-rounding decomposition)")
 
     def targets(self):
         return {aten.mul.Tensor}
@@ -760,7 +760,7 @@ class HFRoPEPatternRule(OpRule):
                     ctx.env[u] = None
         ctx.define(m["anchor"], array_of(outs).reshape(_tensor_type((B_, NH, T, D), w)))
         ctx.record(self, node, {"B": B_, "NH": NH, "T": T, "D": D, "dtype": m["DT"], "chain": [n.name for n in m["chain"]]},
-                   emitted=f"RoPEHeadsRef_v1{{NHEADS={NH},D={D},DT={m['DT']}}} x{B_ * T}")
+                   emitted=f"ReferenceRotaryEmbedding_v1{{heads={NH},width={D},format={m['DT']}}} x{B_ * T}")
 
 
 PATTERN_RULES = [EagerAttentionPatternRule(), HFRMSNormPatternRule(), HFRotaryTableRule(), HFRoPEPatternRule()]

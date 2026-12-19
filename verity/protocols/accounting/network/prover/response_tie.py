@@ -18,7 +18,7 @@ the proof block has no free input of its own.
 **The rows it reads**, each an array of bits, least significant first:
 
 - ``egress``: O u32 ids, bit 32·p + i bit i of id p. Whatever it holds past the count is not read into the output.
-- ``stop``: one u16, the registry's `StopRule16_v1` word n + finish·2^13: n, in its low `COUNT_BITS` bits, the ids
+- ``stop``: one u16, `StoppingRule_v1`'s packed word n + finish·2^13: n, in its low `COUNT_BITS` bits, the ids
   the stop rule ends the response after, and finish why (1 a stop id, 2 the request's ``max_tokens``, 3 the model's
   length; 0 where the rule doesn't end it within the row's ids).
 - ``end``: `content_rows`' end row, u16 class ‖ u16 at, little-endian: the class is 0 where the connection ended in

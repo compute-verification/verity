@@ -3570,9 +3570,10 @@ def _step(name: str, argv: list[str] | str, cwd: Path, out: Path, cache: bool, s
     return rec
 
 
-#: vLLM's C++ twin models, compiled on first use: built once before the groups start, so that no step compiles them while
-#: another loads them (a check that compiles mid-run is untraceable, and circuit-check stores none of its results)
-PREBUILD = "import json\nfrom op_circuits.numerics import twins\nprint(json.dumps(twins.preload()))\n"
+#: the catalog's C++ models (circuit-check's `preload` hook), compiled on first use: built once before the groups start, so
+#: that no step compiles them while another loads them (a check that compiles mid-run is untraceable, and circuit-check
+#: stores none of its results)
+PREBUILD = "import json\nfrom circuit_check import targets\nprint(json.dumps(targets.preload()))\n"
 #: the prebuild's output, in the output directory beside the steps' logs
 PREBUILD_LOG = "prebuild.log"
 

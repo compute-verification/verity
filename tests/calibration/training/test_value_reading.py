@@ -1,5 +1,5 @@
 """The value test of `circuit_properties.work`'s default reading, the circuit alone with nothing stated: on small
-attention steps, evaluated word by word (`serve3_reference.materialize`), no two MACs a product it charges reads one
+attention steps, evaluated word by word (`programs.materialize`), no two MACs a product it charges reads one
 pair of values beyond the share a sequence's start leaves (`Work.keep`), where the batch repeats tokens within its rows.
 Two pairs count as one where both operands agree to a relative `TOL` = 2^-16 in either order (`distinct`), so a pair
 of values a step rounds a hair apart is no distinct pair.
@@ -41,7 +41,7 @@ from torch import nn
 
 from test_program_reading import LF, WK, loop
 
-from op_circuits.numerics.serve3_reference import materialize
+from operations.programs import materialize
 from verity_torch.frontend.train_step import AdamW, step_program
 
 V, D, T, L = 8, 4, 4, 2

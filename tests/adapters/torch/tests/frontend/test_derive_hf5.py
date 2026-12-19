@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 from verity.circuits.types import Array, Value
-from op_circuits.numerics.serve3_reference import materialize
+from operations.programs import materialize
 
 from verity_torch.frontend import derive_examples as ex
 from verity_torch.frontend.derive import Unsupported, derive, derive_report
@@ -452,7 +452,7 @@ def test_grh9_negative_other_scales_are_refused(D, scale):
 
 # ---------------------------------------------------------------------------------------------------------
 # G-RH-10 — `enable_gqa=True`: torch repeats each KV head NH/KVH times (repeat_interleave over heads: query head h reads KV head
-# h // (NH/KVH)); `EagerAttentionRef{NH, KVH}` has exactly that head mapping, so the kind is called with the [T][KVH][D] caches
+# h // (NH/KVH)); `ReferenceAttention{heads, kv_heads}` has exactly that head mapping, so the kind is called with the [T][KVH][D] caches
 # ---------------------------------------------------------------------------------------------------------
 
 
@@ -474,7 +474,7 @@ def test_grh10_enable_gqa_binds_with_kvh_and_equals_repeat_kv(dt):
     assert rep.ok, rep.unsupported
     sd = [a for a in rep.provenance["applications"] if a["rule"] == "Sdpa[reference]_v2"]
     assert len(sd) == 1 and sd[0]["preconditions_checked"]["KVH"] == KVH and sd[0]["preconditions_checked"]["enable_gqa"] is True
-    assert sd[0]["emitted"].startswith(f"EagerAttentionRef_v1{{T=1..{T},NH={NH},KVH={KVH}")
+    assert sd[0]["emitted"].startswith(f"ReferenceAttention_v1{{keys=1..{T},heads={NH},kv_heads={KVH}")
     tol = dict(rtol=1e-5, atol=1e-5) if dt == torch.float32 else dict(rtol=1 / 64, atol=1 / 32)
     got = _evaluate(rep, m, (q, k, v))
     with torch.no_grad():
@@ -548,7 +548,7 @@ def test_grh14_embedding_with_padding_idx_is_the_plain_gather(pad, dt):
     rep = derive_report(m, (ids,), **REF, name="PadEmbed")
     assert rep.ok, rep.unsupported
     emb = [a for a in rep.provenance["applications"] if a["rule"] == "Embedding[reference]_v2"]
-    assert len(emb) == 1 and emb[0]["preconditions_checked"]["padding_idx"] == pad and emb[0]["emitted"].startswith("EmbeddingRef_v1{")
+    assert len(emb) == 1 and emb[0]["preconditions_checked"]["padding_idx"] == pad and emb[0]["emitted"].startswith("ReferenceEmbedding_v1{")
     # the same program as padding_idx=None (the argument leaves no trace: same kind, same wiring, same digest)
     ref = derive_report(PadEmbed(V, H, None, dt), (ids,), **REF, name="PadEmbed")
     assert ref.ok and ref.digest == rep.digest and ref.flat_digest == rep.flat_digest

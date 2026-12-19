@@ -64,7 +64,7 @@ from verity.circuits.defs import PrimitiveDefinition  # noqa: E402
 from verity.circuits.evaluation.bits import compile as compile_bits  # noqa: E402
 from verity.circuits.program import Program, is_input  # noqa: E402
 from verity.circuits.ops.boolean.versions import boolean_version  # noqa: E402
-from op_circuits.registry import prims as PRIMS  # noqa: E402
+from verity.circuits.ops import fp32 as PRIMS  # noqa: E402
 from verity_torch.frontend.train_step import AdamW, step_program  # noqa: E402
 
 #: the step's batch as rows of tokens, and the model's context (the rope tables' rows)

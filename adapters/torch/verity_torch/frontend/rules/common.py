@@ -6,11 +6,12 @@ import math
 
 import numpy as np
 import torch
+from operations.attention.sparse_mla import scale_log2_bits
 from verity.circuits.defs import FunctionDefinition
+from verity.circuits.ops.fp32 import bits_of, f32_div_bits
+from verity.circuits.ops.prims import const
 from verity.circuits.refs import Coll, PartLog, array_of
 from verity.circuits.types import Array
-from op_circuits.registry import b1
-from op_circuits.registry.dense import reciprocal_bits
 
 from verity_torch.frontend.outcomes import refuse
 from verity_torch.frontend.strided_views import _tensor_type
@@ -46,12 +47,13 @@ def refuse_cached_prefix(ctx, node, what: str) -> None:
 
 def norm_kind(ctx, role: str, node, N: int, eps: float, **statics) -> tuple[FunctionDefinition, tuple[Coll, ...]]:
     """The norm Definition for `role` (`rmsnorm`, `rmsnorm_fused`, `layer_norm`, `layer_norm_aten`; its other `statics`) and its trailing
-    operands: `EPS` a static, or under `registered_values` eps the registered value `eps` (the f32 word the kernel reads), the same name
-    the fold supplies."""
-    if not ctx.registered_values:
+    operands: `EPS` a static where the vocabulary has the role, else `{role}_value`'s epsilon operand, the f32 word the kernel reads:
+    a constant, or under `registered_values` the registered value `eps`, the same name the fold supplies."""
+    if ctx.registered_values:
+        return ctx.kind(f"{role}_value", node, N=N, **statics), (ctx.supplied("eps", 32, bits_of(eps), node),)
+    if ctx.vocab.has(role):
         return ctx.kind(role, node, N=N, EPS=eps, **statics), ()
-    bits = int(np.float32(eps).view(np.uint32))
-    return ctx.kind(f"{role}_value", node, N=N, **statics), (ctx.supplied("eps", 32, bits, node),)
+    return ctx.kind(f"{role}_value", node, N=N, **statics), (ctx.call(const(32, bits_of(eps)), node=node),)
 
 
 def scalar_kind(ctx, role: str, node, N: int, C: float) -> tuple[FunctionDefinition, tuple[Coll, ...]]:
@@ -61,7 +63,7 @@ def scalar_kind(ctx, role: str, node, N: int, C: float) -> tuple[FunctionDefinit
     another value)."""
     if not ctx.registered_values:
         return ctx.kind(role, node, N=N, C=C), ()
-    bits = reciprocal_bits(C) if role == "bf16_div_scalar" else int(np.float32(C).view(np.uint32))
+    bits = f32_div_bits(0x3F800000, bits_of(C)) if role == "bf16_div_scalar" else bits_of(C)
     return ctx.kind(f"{role}_value", node, N=N), (ctx.supplied(role.removeprefix("bf16_"), 32, bits, node, distinct=True),)
 
 
@@ -72,13 +74,10 @@ def attention_scale(ctx, D: int, node, cap: float | None = None) -> tuple[Coll, 
     if not ctx.registered_values:
         return ()
     if cap is not None:
-        from op_circuits.registry.dense import (
-            softcap_mul_bits,
-            softcap_scale_log2_bits,
-        )
-        return (ctx.supplied(f"softcap_mul_d{D}", 32, softcap_mul_bits(D, cap), node),
-                ctx.supplied("softcap_scale_log2", 32, softcap_scale_log2_bits(cap), node))
-    return (ctx.supplied(f"scale_log2_d{D}", 32, b1.scale_log2_bits(D), node),)
+        scale, cap32 = np.float32(D ** -0.5), np.float32(cap)
+        return (ctx.supplied(f"softcap_mul_d{D}", 32, bits_of(scale / cap32), node),
+                ctx.supplied("softcap_scale_log2", 32, bits_of(np.float32(float(cap32) * 1.4426950408889634)), node))
+    return (ctx.supplied(f"scale_log2_d{D}", 32, scale_log2_bits(D ** -0.5), node),)
 
 
 def rows_of(x: Coll) -> tuple[list[Coll], tuple[int, ...]]:

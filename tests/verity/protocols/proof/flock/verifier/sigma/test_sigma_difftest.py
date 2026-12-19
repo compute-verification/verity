@@ -28,20 +28,22 @@ import verity_difftest as D
 import verity.circuits.ops.boolean.versions as BB
 from verity.circuits import boolean as BL
 from verity.circuits.codec import decode_program, descriptor_id, encode_program, program_digest
-from verity.circuits.defs import Builder, CompositeDefinition, PrimitiveDefinition, bind
+from verity.circuits.defs import REGISTRY, Builder, CompositeDefinition, PrimitiveDefinition, bind
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops import prims as MP
 from verity.circuits.program import Program, input_id, is_input
 from verity.circuits.refs import Affine, Coll, Concat, Explicit, PartLog, Strided, coll_concat
 from verity.circuits.types import Array, RecordType, Tuple as TupleT, Type, Value
-from op_circuits.registry import b1
-from op_circuits.registry.catalog import load as load_registry
-from op_circuits.replay import replayer
+from operations import catalog, pointwise_words
+from operations.activation import gated_words
+from operations.linear import matmul_words
+from operations.position import rope_words
+from operations.programs import replayer
 
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 LEAN = (Path(__file__).resolve().parents[7] / "verity" / "protocols" / "proof" / "flock" / "verifier" / "sigma")
-REGISTRY = load_registry()[0]
+catalog.load()
 F32, BF16 = Value(32), Value(16)
 
 # ---- the reference -----------------------------------------------------------------------------------------------------------
@@ -231,8 +233,8 @@ def pair(word, bits=None, *, table=None, registered=(), link=None) -> dict:
 
 
 def _registered() -> list:
-    return [bind(b1.ResidualAdd, N=4), bind(b1.BiasAdd, N=4), bind(b1.SiluMul, I=2), bind(b1.RoPEHead, D=4),
-            bind(b1.Bf16MulScalarTensor, N=4)]
+    return [bind(pointwise_words.ResidualAdd, N=4), bind(matmul_words.BiasAdd, N=4), bind(gated_words.SiluMulV1, I=2),
+            bind(rope_words.RoPEHead, D=4), bind(pointwise_words.Bf16MulScalarTensor, N=4)]
 
 
 def _cases() -> list[dict]:

@@ -31,27 +31,30 @@ from verity.circuits.program import NoBooleanBody, Program, is_input
 from verity.circuits.refs import Coll, Strided, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 from verity.circuits.ops.boolean.versions import boolean_version
+from verity.circuits.ops import fp32 as FP
 from verity.circuits.ops import scalar as SC
-from verity.circuits.ops.prims import const
+from verity.circuits.ops.prims import Bf16ToF32, F32ToBf16Rn, const
 from verity.circuits.ops.scalar import F32Neg
-from op_circuits.registry import prims as P
-from op_circuits.registry import ref_prims as RP
-from op_circuits.registry.sampling import bit_at
+
+from operations import reference as RP
+from operations.math import float as MF
+from operations.math.words import BF16, F32, I32, word
+from operations.select.gather_words import bit_at
 
 K, N, V, T = 4, 3, 6, 5
-F32, I32 = P.F32, P.I32
+SUBTRACT, SQRT = word(MF.SubtractF32, nan="canonical"), word(MF.SqrtF32)
 W_T, X_T, Y_T = Array(N, Array(K, F32)), Array(K, F32), Array(N, F32)
 TABLE_T = Array(V, Array(K, F32))
-LIN = bind(RP.LinearRef, K=K, N=N, DT="f32", BIAS=False)
-LIN16 = bind(RP.LinearRef, K=K, N=N, DT="bf16", BIAS=False)
-DOT = bind(RP.DotRef, K=K)
-EMB = bind(RP.EmbeddingRef, V=V, H=K, DT="f32")
+LIN = bind(RP.ReferenceLinear, depth=K, width=N, format="f32", bias=False)
+LIN16 = bind(RP.ReferenceLinear, depth=K, width=N, format="bf16", bias=False)
+DOT = bind(RP.ReferenceDot, depth=K)
+EMB = bind(RP.ReferenceEmbedding, rows=V, width=K, format="f32")
 #: a ternary code's row: one bit a value in each of two plane words
 KT = 32
-LIN_T = bind(RP.LinearRef, K=KT, N=N, DT="f32", BIAS=False)
+LIN_T = bind(RP.ReferenceLinear, depth=KT, width=N, format="f32", bias=False)
 #: a one-hot row's length, more values than a token has bits
 VH = 64
-LIN_V = bind(RP.LinearRef, K=VH, N=N, DT="f32", BIAS=False)
+LIN_V = bind(RP.ReferenceLinear, depth=VH, width=N, format="f32", bias=False)
 #: a rank-R bottleneck between two weights of a D-wide row
 D, R = 32, 4
 #: a policy's k at which (H) states β(k) and a K = D product makes a paid row paid (D ≥ K* = ½√(k/32))
@@ -72,11 +75,11 @@ def _ew(B, prim, a: Coll, b: Coll) -> Coll:
 
 
 def _add(B, a: Coll, b: Coll) -> Coll:
-    return _ew(B, P.F32Add, a, b)
+    return _ew(B, FP.F32Add, a, b)
 
 
 def _mul(B, a: Coll, b: Coll) -> Coll:
-    return _ew(B, P.F32Mul, a, b)
+    return _ew(B, FP.F32Mul, a, b)
 
 
 def _loop(name: str, carry: tuple, xs: tuple, y_t, step, shared: tuple = (), registered: tuple = (),
@@ -259,11 +262,11 @@ def _ternary_loop() -> Program:
         b2 = B.batch(bit, rep(p2, I32, KT, 1, 0, nk), ix, axes=(0, 0))
         one, minus, zero = (B.call(const(32, v_)) for v_ in (0x3F800000, 0xBF800000, 0))
         each = lambda c_: Coll(Array(nk, F32), concat([c_.refs] * nk))  # noqa: E731
-        low = B.batch(P.SelectF32, b2, each(minus), each(zero), axes=(0, 0, 0))
-        digit = B.batch(P.SelectF32, b1, each(one), low, axes=(0, 0, 0))
-        w = B.batch(P.F32Mul, digit, rep(sc, F32, KT, 1, 0, nk), axes=(0, 0)).reshape(wt)
-        new = (B.batch(P.I32Add, p1, u, axes=(0, 0)), B.batch(P.I32Add, p2, v, axes=(0, 0)),
-               B.batch(P.F32Add, sc, s, axes=(0, 0)), _add(B, g, x))
+        low = B.batch(SC.SelectF32, b2, each(minus), each(zero), axes=(0, 0, 0))
+        digit = B.batch(SC.SelectF32, b1, each(one), low, axes=(0, 0, 0))
+        w = B.batch(FP.F32Mul, digit, rep(sc, F32, KT, 1, 0, nk), axes=(0, 0)).reshape(wt)
+        new = (B.batch(SC.I32Add, p1, u, axes=(0, 0)), B.batch(SC.I32Add, p2, v, axes=(0, 0)),
+               B.batch(FP.F32Add, sc, s, axes=(0, 0)), _add(B, g, x))
         return new, B.call(LIN_T, _mul(B, x, g), w)
 
     return _loop("Ternary", (("p1", planes_t), ("p2", planes_t), ("scale", scale_t), ("g", xt)),
@@ -285,7 +288,7 @@ def test_a_weight_decoded_from_a_ternary_code_is_priced_at_its_rate():
 def test_a_one_hot_row_is_thetas():
     """A one-hot row is computed from the token and registered ids alone, so the product reading it is `θ`'s."""
     def step(B, c, tok, z, ids):
-        hot = B.batch(P.SelectF32, B.batch(P.I32Eq, Coll(Array(VH, I32), concat([tok.refs] * VH)), ids, axes=(0, 0)),
+        hot = B.batch(SC.SelectF32, B.batch(SC.I32Eq, Coll(Array(VH, I32), concat([tok.refs] * VH)), ids, axes=(0, 0)),
                       *(Coll(Array(VH, F32), concat([B.call(const(32, v)).refs] * VH)) for v in (0x3F800000, 0)),
                       axes=(0, 0, 0))
         return (_add(B, c[0], z),), B.call(LIN_V, hot, c[0])
@@ -299,7 +302,7 @@ def test_a_one_hot_row_is_thetas():
 def test_a_rank_bottleneck_between_carried_weights_bounds_the_downstream_operand_at_beta_eff():
     """u = A·(x ⊙ g), y = B·u, z = C·y, with A R×D, B D×R and C N×D carried: u is paid (D ≥ K*), y is made whole at
     4R²·32·32/k a word, so its β in z is `beta_eff` at rank R."""
-    lin = lambda k, n: bind(RP.LinearRef, K=k, N=n, DT="f32", BIAS=False)  # noqa: E731
+    lin = lambda k, n: bind(RP.ReferenceLinear, depth=k, width=n, format="f32", bias=False)  # noqa: E731
     row = Array(D, F32)
 
     def step(B, c, x):
@@ -463,7 +466,7 @@ def test_rows_carried_into_the_next_iteration_are_left_out_as_in_the_iteration_t
 
 
 FLAT = Array(PN * K, F32)
-ADD_ROW = bind(RP.AddRef, N=K, DT="f32")
+ADD_ROW = bind(RP.ReferencePointwise, width=K, format="f32", operation="add")
 
 
 def _carried_with(kind: str) -> Program:
@@ -476,19 +479,19 @@ def _carried_with(kind: str) -> Program:
         table, w, prev, b = c
         rows = Coll(ROWS_T, concat([B.call(EMB, tok[p], table).refs for p in range(PN)]))
         if kind == "calls":
-            new = Coll(ROWS_T, concat([B.call(P.F32Add, rows[p][j], b[j]).refs for p in range(PN) for j in range(K)]))
+            new = Coll(ROWS_T, concat([B.call(FP.F32Add, rows[p][j], b[j]).refs for p in range(PN) for j in range(K)]))
         elif kind == "composite":
             new = B.batch(ADD_ROW, rows, b, axes=(0, None))
         elif kind == "batches":
             new = Coll(ROWS_T, concat([_add(B, rows[p], b).refs for p in range(PN)]))
         elif kind == "replicated":
             fresh = _add(B, Coll(FLAT, concat([b.refs] * PN)), B.call(const(32, 0)))
-            new = B.batch(P.F32Add, Coll(FLAT, rows.refs), fresh, axes=(0, 0)).reshape(ROWS_T)
+            new = B.batch(FP.F32Add, Coll(FLAT, rows.refs), fresh, axes=(0, 0)).reshape(ROWS_T)
         elif kind == "assembled":
             each = Coll(ROWS_T, concat([_add(B, b, B.call(const(32, 0x3F800000 * (p + 1)))).refs for p in range(PN)]))
-            new = B.batch(P.F32Add, Coll(FLAT, rows.refs), Coll(FLAT, each.refs), axes=(0, 0)).reshape(ROWS_T)
+            new = B.batch(FP.F32Add, Coll(FLAT, rows.refs), Coll(FLAT, each.refs), axes=(0, 0)).reshape(ROWS_T)
         elif kind == "shared":
-            new = B.batch(P.F32Add, Coll(FLAT, rows.refs), Coll(FLAT, shared[0].refs), axes=(0, 0)).reshape(ROWS_T)
+            new = B.batch(FP.F32Add, Coll(FLAT, rows.refs), Coll(FLAT, shared[0].refs), axes=(0, 0)).reshape(ROWS_T)
         else:
             new = Coll(ROWS_T, concat([b.refs] * PN))
         return (_add(B, table, z), _add(B, w, z), new, _add(B, b, z)), B.batch(LIN, prev, w, axes=(0, None))
@@ -526,7 +529,7 @@ def test_a_carry_from_a_stated_zero_plus_rows_is_left_out():
     def body(B, S, c, tok, z):
         table, w, prev = c[0], c[1], c[2]
         rows = Coll(ROWS_T, concat([B.call(EMB, tok[p], table).refs for p in range(PN)]))
-        new = B.batch(P.F32Add, Coll(FLAT, prev.refs), Coll(FLAT, rows.refs), axes=(0, 0)).reshape(ROWS_T)
+        new = B.batch(FP.F32Add, Coll(FLAT, prev.refs), Coll(FLAT, rows.refs), axes=(0, 0)).reshape(ROWS_T)
         return tuple_of(tuple_of(_add(B, table, z), _add(B, w, z), new), B.batch(LIN, prev, w, axes=(0, None)))
 
     st = _def("ZeroInitStep", ((("carry", carry_t), ("tok", Array(PN, I32)), ("z", X_T)),
@@ -558,9 +561,9 @@ def test_a_register_of_one_word_inputs_is_left_out():
 
 
 FLAT_W = Array(N * K, F32)
-MUL_WORD = bind(_def("MulWord", ((("a", F32), ("b", F32)), F32), lambda B, S, a, b: B.call(P.F32Mul, a, b)))
+MUL_WORD = bind(_def("MulWord", ((("a", F32), ("b", F32)), F32), lambda B, S, a, b: B.call(FP.F32Mul, a, b)))
 SCALE_ROW = bind(_def("ScaleRow", ((("row", X_T), ("s", F32)), X_T),
-                      lambda B, S, row, s: B.batch(P.F32Mul, row, s, axes=(0, None))))
+                      lambda B, S, row, s: B.batch(FP.F32Mul, row, s, axes=(0, None))))
 
 
 def _scaled(kind: str) -> Program:
@@ -574,11 +577,11 @@ def _scaled(kind: str) -> Program:
         if kind == "one-word":
             new = _mul(B, w, s)
         elif kind == "computed-word":
-            new = _mul(B, w, B.call(P.F32Mul, s, s))
+            new = _mul(B, w, B.call(FP.F32Mul, s, s))
         elif kind == "batch":
             new = _mul(B, w, z)
         elif kind == "calls":
-            new = Coll(W_T, concat([B.call(P.F32Mul, w[n][k], z[k]).refs for n in range(N) for k in range(K)]))
+            new = Coll(W_T, concat([B.call(FP.F32Mul, w[n][k], z[k]).refs for n in range(N) for k in range(K)]))
         elif kind == "composite-word":
             new = B.batch(MUL_WORD, Coll(FLAT_W, w.refs), Coll(FLAT_W, concat([z.refs] * N)), axes=(0, 0)).reshape(W_T)
         elif kind == "composite-row":
@@ -680,7 +683,7 @@ def test_rows_times_an_input_are_left_out_however_the_product_reads_them(form):
 
 #: a table of so many rows that two tokens that aren't one token pick one row with probability 1/VB
 VB = 4096
-EMB_VB = bind(RP.EmbeddingRef, V=VB, H=K, DT="f32")
+EMB_VB = bind(RP.ReferenceEmbedding, rows=VB, width=K, format="f32")
 
 
 def _self_cancel(cancel: bool, overflow: bool = False) -> Program:
@@ -715,7 +718,7 @@ def test_a_weight_cancelled_against_itself_is_refused():
     for kind in ("thetas-cancel", "carried-cancel"):
         with pytest.raises(WK.RepeatedRows) as e:
             WK.read(_scaled(kind), KB)
-        assert e.value.operand == "w"
+        assert e.value.operand == "weight"
 
 
 def test_rows_of_one_value_that_are_inf_at_the_point_are_refused_as_equal():
@@ -730,7 +733,7 @@ def test_rows_of_one_value_that_are_inf_at_the_point_are_refused_as_equal():
 def _zero_signs(signs: bool, width: int = 32) -> Program:
     """W plus -1 times W, 0 in every word, times a stated S, ±1: with ``signs`` S is -1 at one word of each row past
     the first, another word a row, so the rows are zeros whose signs differ; else S is 1 everywhere. W′ = W plus z;
-    u W′′^T, W′′ the product, at ``width`` 16 both rounded to bf16 and the product a bf16 `LinearRef`."""
+    u W′′^T, W′′ the product, at ``width`` 16 both rounded to bf16 and the product a bf16 `ReferenceLinear`."""
     one, neg = 0x3F800000, 0xBF800000
 
     def step(B, c, z):
@@ -739,16 +742,16 @@ def _zero_signs(signs: bool, width: int = 32) -> Program:
         s = concat([B.call(const(32, neg if signs and i >= 1 and j == i - 1 else one)).refs
                     for i in range(N) for j in range(K)])
         flat = Array(N * K, F32)
-        wp = B.batch(P.F32Mul, Coll(flat, zero.refs), Coll(flat, s), axes=(0, 0))
+        wp = B.batch(FP.F32Mul, Coll(flat, zero.refs), Coll(flat, s), axes=(0, 0))
         new = (_add(B, w, z), _add(B, u, z))
         if width == 32:
             return new, B.call(LIN, u, wp.reshape(W_T))
-        w16 = B.batch(P.F32ToBf16Rn, wp, axes=(0,)).reshape(Array(N, Array(K, P.BF16)))
-        u16 = B.batch(P.F32ToBf16Rn, u, axes=(0,)).reshape(Array(K, P.BF16))
+        w16 = B.batch(F32ToBf16Rn, wp, axes=(0,)).reshape(Array(N, Array(K, BF16)))
+        u16 = B.batch(F32ToBf16Rn, u, axes=(0,)).reshape(Array(K, BF16))
         return new, B.call(LIN16, u16, w16)
 
     name = ("ZeroSigns" if signs else "ZeroOnes") + ("" if width == 32 else str(width))
-    return _loop(name, (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T if width == 32 else Array(N, P.BF16), step)
+    return _loop(name, (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T if width == 32 else Array(N, BF16), step)
 
 
 @pytest.mark.parametrize("signs,width", [(True, 32), (False, 32), (True, 16)], ids=["signs", "ones", "bf16"])
@@ -784,7 +787,7 @@ def _anti() -> Program:
         n = a.type.leaves
         m = concat([B.call(const(32, one if (j < n // 2) == first else zero)).refs for j in range(n)])
         flat = Array(n, F32)
-        am = B.batch(P.F32Mul, Coll(flat, a.refs), Coll(flat, m), axes=(0, 0)).reshape(a.type)
+        am = B.batch(FP.F32Mul, Coll(flat, a.refs), Coll(flat, m), axes=(0, 0)).reshape(a.type)
         return _add(B, a, _mul(B, am, B.call(const(32, 0xBF800000))))
 
     def step(B, c, z):
@@ -873,12 +876,12 @@ def test_a_weight_times_a_difference_of_inputs_is_refused():
     is the update's z there, and the Program is refused."""
     def step(B, c, z):
         w, u = c
-        d = B.call(RP.F32Sub, z[0], z[1])
+        d = B.call(SUBTRACT, z[0], z[1])
         return (_add(B, _mul(B, w, d), z), _add(B, u, z)), B.call(LIN, u, w)
 
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(_loop("Difference", (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T, step), KB)
-    assert e.value.operand == "w"
+    assert e.value.operand == "weight"
 
 
 def test_what_the_point_never_meets_stays_a_premise():
@@ -898,7 +901,7 @@ def test_what_the_point_never_meets_stays_a_premise():
 
     def tests(B, c, z, v):
         w, u = c
-        d = B.call(RP.F32Sub, v[0], B.call(const(32, 0x3F800000)))
+        d = B.call(SUBTRACT, v[0], B.call(const(32, 0x3F800000)))
         return (_add(B, _mul(B, w, d), z), _add(B, u, z)), B.call(LIN, u, w)
 
     w = WK.read(_loop("TestsItself", (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T, tests, shared=(("v", X_T),),
@@ -907,7 +910,7 @@ def test_what_the_point_never_meets_stays_a_premise():
 
     def negative(B, c, z):
         w, u = c
-        m = B.call(P.F32Add, z[0], B.call(P.F32Max, z[0], B.call(F32Neg, z[0])))
+        m = B.call(FP.F32Add, z[0], B.call(FP.F32Max, z[0], B.call(F32Neg, z[0])))
         return (_add(B, _mul(B, w, m), z), _add(B, u, z)), B.call(LIN, u, w)
 
     w = WK.read(_loop("Negative", (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T, negative), KB)
@@ -916,12 +919,11 @@ def test_what_the_point_never_meets_stays_a_premise():
 
 #: a bf16 weight of one-word rows, more rows than the point samples bf16 words, so that its rows repeat at one point
 NB = 2048
-BF16 = P.BF16
-LIN_NB = bind(RP.LinearRef, K=1, N=NB, DT="f32", BIAS=False)
+LIN_NB = bind(RP.ReferenceLinear, depth=1, width=NB, format="f32", bias=False)
 
 
 def _widen(B, a: Coll) -> Coll:
-    return B.batch(P.Bf16ToF32, Coll(Array(a.type.leaves, BF16), a.refs), axes=(0,)).reshape(Array(NB, Array(1, F32)))
+    return B.batch(Bf16ToF32, Coll(Array(a.type.leaves, BF16), a.refs), axes=(0,)).reshape(Array(NB, Array(1, F32)))
 
 
 def test_a_narrow_row_is_compared_at_enough_points_to_hold_64_bits():
@@ -934,7 +936,7 @@ def test_a_narrow_row_is_compared_at_enough_points_to_hold_64_bits():
     def step(B, c, z):
         w, g = c
         wide = Coll(Array(NB, F32), _widen(B, w).refs)
-        new = B.batch(P.F32ToBf16Rn, _add(B, wide, z), axes=(0,)).reshape(w.type)
+        new = B.batch(F32ToBf16Rn, _add(B, wide, z), axes=(0,)).reshape(w.type)
         return (new, _add(B, g, z)), B.call(LIN_NB, g, _widen(B, w))
 
     p = _loop("Narrow", (("w", Array(NB, Array(1, BF16))), ("g", Array(1, F32))), (("z", Array(1, F32)),),
@@ -950,15 +952,15 @@ def test_a_row_with_a_nan_is_refused(monkeypatch):
     def step(B, c, z):
         w, u = c
         neg = B.batch(F32Neg, Coll(FLAT_W, _mul(B, w, w).refs), axes=(0,))
-        root = B.batch(RP.F32Sqrt, neg, axes=(0,)).reshape(W_T)
+        root = B.batch(SQRT, neg, axes=(0,)).reshape(W_T)
         return (_add(B, w, z), _add(B, u, z)), B.call(LIN, u, root)
 
     p = _loop("NanRows", (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T, step)
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(p, KB)
-    assert (e.value.operand, e.value.rows, e.value.nan) == ("w", None, (N, N))
+    assert (e.value.operand, e.value.rows, e.value.nan) == ("weight", None, (N, N))
     assert str(e.value).endswith(
-        f"operand 'w', whose rows the reading shows distinct, holds a NaN in {N} of its {N} rows at the point, which "
+        f"operand 'weight', whose rows the reading shows distinct, holds a NaN in {N} of its {N} rows at the point, which "
         "leaves them uncompared; fix: keep its values finite at the point, whose weights and registered values take "
         "every sign and whose inputs are positive: square a weight or a registered value before a square root or a "
         "logarithm reads it, or carry it in as an input")
@@ -979,7 +981,7 @@ def test_a_nan_made_from_an_inf_is_refused():
 
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(_loop("InfNanRows", (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T, step), KB)
-    assert (e.value.definition, e.value.operand, e.value.rows, e.value.nan) == ("InfNanRowsStep_v1", "w", None, (N, N))
+    assert (e.value.definition, e.value.operand, e.value.rows, e.value.nan) == ("InfNanRowsStep_v1", "weight", None, (N, N))
 
 
 def test_a_claim_past_a_scan_the_point_does_not_run_whole_is_refused():
@@ -996,9 +998,9 @@ def test_a_claim_past_a_scan_the_point_does_not_run_whole_is_refused():
 
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(_loop("Outer", (("w", W_T), ("u", X_T)), (("z", X_T),), Y_T, step), KB)
-    assert (e.value.scan.fn, e.value.scan.ran, e.value.scan.n, e.value.operand) == ("OuterStep_v1", 1, 4, "w")
+    assert (e.value.scan.fn, e.value.scan.ran, e.value.scan.n, e.value.operand) == ("OuterStep_v1", 1, 4, "weight")
     assert str(e.value).endswith(
-        f"operand 'w', whose rows the reading shows distinct, reads the outputs of scan node {e.value.scan.node} of "
+        f"operand 'weight', whose rows the reading shows distinct, reads the outputs of scan node {e.value.scan.node} of "
         "OuterStep_v1, which the point runs 1 of its 4 iterations; fix: carry the weight through the outer scan "
         "rather than out of a scan whose contexts repeat")
 
@@ -1040,7 +1042,7 @@ def _strided_takes(positions: int) -> Program:
         r = h.refs
         for pos in range(positions):
             row = Coll(e_t, Strided(r.space, r.idx, r.base + pos * K, K, 0, 1, WIDE))
-            e = B.batch(P.F32Add, e, row, axes=(0, 0))
+            e = B.batch(FP.F32Add, e, row, axes=(0, 0))
         return (*(_add(B, a, z) for a in (w, g, u)), e), B.call(LIN, _mul(B, u, g), w)
 
     return _loop(f"Strided{positions}", (("w", W_T), ("g", X_T), ("u", X_T), ("e", e_t)),
@@ -1083,7 +1085,7 @@ def test_what_the_walk_holds_does_not_grow_with_its_strided_takes():
 
 
 def test_the_product_kernel_is_the_products_body():
-    """`points.dot`, by which the point computes a `DotRef` and an f32 `LinearRef` without a bias, gives the words
+    """`points.dot`, by which the point computes a `ReferenceDot` and an f32 `ReferenceLinear` without a bias, gives the words
     their bodies give, on the point's samples and on uniform words with edge words mixed in."""
     import numpy as np
     from verity.circuits.evaluation.batch import evaluate_batch, sample_uniform
@@ -1111,7 +1113,7 @@ def test_each_twin_is_the_reference():
     for fid, twin in PT.TWINS.items():
         f = REGISTRY[fid]
         params = [t for _n, t in f.signature()[0]]
-        n = 512 if fid == "F32ExpRn_v1" else 4096
+        n = 512 if fid == "ExpF32WordCorrectlyRounded_v1" else 4096
         uni = [np.asarray(a, dtype=np.uint64) for a in sample_uniform(rng, n, params)]
         near = [PT.sample(rng, max(t.width_set()), (n,)) for t in params]
         for words in (uni, near):
@@ -1122,7 +1124,7 @@ def test_each_twin_is_the_reference():
 
 def _cast(B, a: Coll) -> Coll:
     flat = Array(a.type.leaves, F32)
-    return B.batch(P.Bf16ToF32, B.batch(P.F32ToBf16Rn, Coll(flat, a.refs), axes=(0,)), axes=(0,)).reshape(a.type)
+    return B.batch(Bf16ToF32, B.batch(F32ToBf16Rn, Coll(flat, a.refs), axes=(0,)), axes=(0,)).reshape(a.type)
 
 
 def test_a_weight_rounded_to_bf16_before_its_product_is_charged():
@@ -1187,10 +1189,10 @@ def test_an_update_by_a_stated_zero_leaves_a_weight_thetas():
 
 
 #: a score row is D words, so that P V^T is paid (D ≥ K*)
-LIN_S = bind(RP.LinearRef, K=K, N=D, DT="f32", BIAS=False)
-LIN_P = bind(RP.LinearRef, K=D, N=K, DT="f32", BIAS=False)
-LIN_A = bind(RP.LinearRef, K=K, N=PN, DT="f32", BIAS=False)
-SOFTMAX = bind(RP.SoftmaxRef, N=D, DT="f32")
+LIN_S = bind(RP.ReferenceLinear, depth=K, width=D, format="f32", bias=False)
+LIN_P = bind(RP.ReferenceLinear, depth=D, width=K, format="f32", bias=False)
+LIN_A = bind(RP.ReferenceLinear, depth=K, width=PN, format="f32", bias=False)
+SOFTMAX = bind(RP.ReferenceSoftmax, width=D, format="f32")
 S_T, V_T = Array(D, F32), Array(K, Array(D, F32))
 
 
@@ -1208,7 +1210,7 @@ def _attention_loop(depth: int = 0) -> Program:
             s = _mul(B, s, B.call(const(32, 0x3F800000)))
         mask = concat([B.call(const(32, 0 if j <= p else 0xFF800000)).refs for p in range(PN) for j in range(D)])
         flat = Array(PN * D, F32)
-        h = B.batch(P.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
+        h = B.batch(FP.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
         p_ = B.batch(SOFTMAX, h, axes=(0,))
         o1, o2 = (B.batch(LIN_P, p_, v, axes=(0, None)) for v in (v1, v2))
         y = concat([B.batch(LIN, o1, wo, axes=(0, None)).refs, B.batch(LIN_A, o1, o2, axes=(0, None)).refs])
@@ -1244,7 +1246,7 @@ def _specific_overflow() -> Program:
         s = B.batch(LIN_S, rows, w1, axes=(0, None))
         mask = concat([B.call(const(32, 0 if j <= p else 0xFF800000)).refs for p in range(PN) for j in range(D)])
         flat = Array(PN * D, F32)
-        h = B.batch(P.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
+        h = B.batch(FP.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
         o1 = B.batch(LIN_P, B.batch(SOFTMAX, h, axes=(0,)), v1, axes=(0, None))
         q = _add(B, _mul(B, _mul(B, _mul(B, o1, o1), B.call(big)), B.call(big)), wq)
         return (_add(B, table, z), _add(B, w1, z), _add(B, v1, zn), _add(B, wq, z), _add(B, u, z)), \
@@ -1260,7 +1262,7 @@ def test_a_specific_operand_is_tested_at_the_point_too(monkeypatch):
     is everywhere else. Without the point u Q^T is charged."""
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(_specific_overflow(), KB)
-    assert (e.value.definition, e.value.operand, e.value.rows) == ("SpecificOverflowStep_v1", "w", (0, 1))
+    assert (e.value.definition, e.value.operand, e.value.rows) == ("SpecificOverflowStep_v1", "weight", (0, 1))
     monkeypatch.setattr(PT, "check", lambda *a: PT.Tally(points=0))
     w = WK.read(_specific_overflow(), KB)
     (g,) = w.groups
@@ -1283,7 +1285,7 @@ def _specific_alone(how: str) -> Program:
         s = B.batch(LIN_S, rows, w1, axes=(0, None))
         mask = concat([B.call(const(32, 0 if j <= p else 0xFF800000)).refs for p in range(PN) for j in range(D)])
         flat = Array(PN * D, F32)
-        h = B.batch(P.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
+        h = B.batch(FP.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
         o1 = B.batch(LIN_P, B.batch(SOFTMAX, h, axes=(0,)), v1, axes=(0, None))
         if how == "nan":
             o1 = _mul(B, _mul(B, _mul(B, o1, o1), B.call(big)), B.call(big))
@@ -1308,7 +1310,7 @@ def test_specific_rows_equal_for_every_input_are_refused_at_the_word_by_word_poi
     1, as rows equal by an identity of the circuit and not 0. Without the point u Q^T is charged."""
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(_specific_alone("equal"), KB)
-    assert (e.value.definition, e.value.operand, e.value.rows) == ("SpecificEqualStep_v1", "w", (0, 1))
+    assert (e.value.definition, e.value.operand, e.value.rows) == ("SpecificEqualStep_v1", "weight", (0, 1))
     monkeypatch.setattr(PT, "check", lambda *a: PT.Tally(points=0))
     w = WK.read(_specific_alone("equal"), KB)
     (g,) = w.groups
@@ -1350,7 +1352,7 @@ def _specific_members() -> Program:
         s = B.batch(LIN_S, rows, w1, axes=(0, None))
         mask = concat([B.call(const(32, 0 if j <= p else 0xFF800000)).refs for p in range(PN) for j in range(D)])
         flat = Array(PN * D, F32)
-        h = B.batch(P.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
+        h = B.batch(FP.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0)).reshape(Array(PN, S_T))
         o1 = B.batch(LIN_P, B.batch(SOFTMAX, h, axes=(0,)), v1, axes=(0, None))
         q = _add(B, _add(B, o1, _mul(B, o1, B.call(neg))), B.call(one))
         y = Coll(Array(PN * N, F32), B.batch(bind(per), q, w, axes=(0, None)).refs)
@@ -1404,10 +1406,10 @@ def test_the_word_by_word_point_refuses_a_nan_and_an_unrun_scan_as_the_one_word_
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(_specific_alone("nan"), KB)
     assert (e.value.definition, e.value.operand, e.value.rows, e.value.nan) == \
-        ("SpecificNanStep_v1", "w", None, (PN, PN))
+        ("SpecificNanStep_v1", "weight", None, (PN, PN))
     with pytest.raises(WK.RepeatedRows) as e:
         WK.read(_specific_alone("scan"), KB)
-    assert (e.value.scan.fn, e.value.scan.ran, e.value.scan.n, e.value.operand) == ("SpecificScanStep_v1", 1, PN, "w")
+    assert (e.value.scan.fn, e.value.scan.ran, e.value.scan.n, e.value.operand) == ("SpecificScanStep_v1", 1, PN, "weight")
 
 
 def test_the_word_by_word_points_tokens_are_distinct_rows_of_every_table():
@@ -1481,9 +1483,9 @@ def _guarded_attention(kind: str) -> Program:
         mask = concat([mask_word(B, zn, zeros, p, j) for p in range(PN) for j in range(D)])
         inf = None
         if kind == "computed-mask":
-            row = B.batch(P.F32Add, Coll(S_T, mask.slice(D, 2 * D)), zeros[0], axes=(0, None))
+            row = B.batch(FP.F32Add, Coll(S_T, mask.slice(D, 2 * D)), zeros[0], axes=(0, None))
             mask, inf = concat([mask.slice(0, D), row.refs]), row[D - 1]
-        h = B.batch(P.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0))
+        h = B.batch(FP.F32Add, Coll(flat, s.refs), Coll(flat, mask), axes=(0, 0))
         p_ = B.batch(SOFTMAX, h.reshape(Array(PN, S_T)), axes=(0,))
         if kind.startswith("unguarded"):
             return finish(B, c, z, zn, p_)

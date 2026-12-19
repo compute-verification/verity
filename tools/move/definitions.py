@@ -23,6 +23,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 LIBRARY = REPO / "library" / "circuits"
+PACKAGE = "operations"
 KINDS = ("removed", "added", "module", "body", "pins")
 
 
@@ -70,7 +71,7 @@ class _Hasher:
             return self.memo[id(fn)]
         self.memo[id(fn)] = f"fn:{fn.__qualname__}:<cycle>"
         # a factory's function outside the library (Verity's) is named, not read: what the library hands it is in its closure
-        if (fn.__module__ or "").startswith("op_circuits"):
+        if (fn.__module__ or "").startswith(PACKAGE):
             try:
                 source = textwrap.dedent(inspect.getsource(fn))
             except (OSError, TypeError):
@@ -132,8 +133,8 @@ def _filled(cell: Any) -> bool:
 
 
 def _library() -> dict[str, tuple[Any, str]]:
-    """Every Definition the library registers, by id, with the library module that registered it (the first frame of
-    the registration under ``op_circuits``), or its body's module."""
+    """Every Definition the library registers as its catalog loads, by id, with the library module that registered it (the
+    first frame of the registration under `PACKAGE`)."""
     from verity.circuits import defs as D
 
     origin: dict[str, str] = {}
@@ -142,28 +143,20 @@ def _library() -> dict[str, tuple[Any, str]]:
     def recording(self: Any, d: Any) -> Any:
         if d.id not in self.defs:
             for frame in inspect.stack(0)[1:]:
-                if frame.frame.f_globals.get("__name__", "").startswith("op_circuits"):
+                if frame.frame.f_globals.get("__name__", "").startswith(PACKAGE):
                     origin[d.id] = frame.frame.f_globals["__name__"]
                     break
         return add(self, d)
 
     D.DefinitionTable.add = recording  # type: ignore[method-assign]
     try:
-        from op_circuits.registry import catalog
+        from operations import catalog
 
-        catalog.load("ops")
-        core = set(D.REGISTRY.defs)
-        registry, errors = catalog.load("registry")
-        if errors:
-            raise SystemExit(f"the registry doesn't load: {errors}")
+        if errors := catalog.load():
+            raise SystemExit(f"the library doesn't load: {errors}")
     finally:
         D.DefinitionTable.add = add  # type: ignore[method-assign]
-    out = {}
-    for fid, d in registry.defs.items():
-        if fid not in core:
-            fn = getattr(d, "body", None) or getattr(d, "evaluate", None)
-            out[fid] = (d, origin.get(fid) or getattr(inspect.unwrap(fn), "__module__", "?"))
-    return out
+    return {fid: (D.REGISTRY.defs[fid], module) for fid, module in origin.items()}
 
 
 def snapshot() -> dict[str, Any]:

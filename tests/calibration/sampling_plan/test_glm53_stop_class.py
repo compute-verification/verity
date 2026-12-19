@@ -17,7 +17,8 @@ from verity.circuits.defs import bind
 from verity.protocols.accounting.network.prover import response_tie
 import glm53 as G
 from verity.protocols.proof.spot.prover.optimize import Objective, certify
-from op_circuits.registry import boolean_stop_rule
+
+from operations.sample import stop as stopping
 
 
 def _pins(module) -> dict:
@@ -27,13 +28,13 @@ def _pins(module) -> dict:
 
 def blocks_of(outputs: int, stop_ids: int = G.STOP_IDS):
     """A stop class's stop block at T = ``outputs`` and the network attester's response tie at O = T."""
-    return (bind(boolean_stop_rule.StopRule16V2, T=outputs, NSTOP=stop_ids),
+    return (bind(stopping.StoppingRule, length=outputs, stop_count=stop_ids, output="packed"),
             response_tie.block(response_tie.Shape(outputs, True)))
 
 
 def test_a_stop_class_adds_one_stop_block_and_one_response_tie_a_response():
     stop, tie = G.response_blocks(*blocks_of(16), 5)
-    assert (stop.template, tie.template) == ("StopRule16_v2{T=16,NSTOP=3}", "ResponseTieStop_v1{O=16}")
+    assert (stop.template, tie.template) == ("StoppingRule_v1{length=16,stop_count=3,output='packed'}", "ResponseTieStop_v1{O=16}")
     for c, inputs in ((stop, 5), (tie, 3)):
         assert (c.op, c.units, c.n_rho, c.grain) == (c.template, 5, 1, "request")
         assert c.work == c.ands > 0 and c.out_bits == c.commit_bits and c.out_gates == c.out_bits // 16
@@ -43,7 +44,7 @@ def test_a_stop_class_adds_one_stop_block_and_one_response_tie_a_response():
     assert (tie.out_bits, tie.rows) == (16 + 32 * 17, (4 * 16, 2, 4, 2, 4 * 17))
     assert tie.ands == _pins(response_tie)[tie.template]["and"] == response_tie.Shape(16, True).ands
     pinned = G.response_blocks(*blocks_of(4, stop_ids=1))[0]
-    assert pinned.ands == _pins(boolean_stop_rule)[pinned.template]["and"]
+    assert pinned.ands == _pins(stopping)[pinned.template]["and"]
     assert [c.units for c in G.response_blocks(*blocks_of(16))] == [1, 1]
 
 
@@ -70,6 +71,6 @@ def test_main_prints_a_stop_classs_populations_and_what_proving_every_block_leav
     assert G.main(blocks_of) == 0
     out = capsys.readouterr().out
     stop, tie = G.response_blocks(*blocks_of(16))
-    assert f"stop class StopRule16_v2{{T=16,NSTOP=3}}: 7 proof block(s), one a response, {stop.ands:,} ANDs and 16 " in out
+    assert f"stop class StoppingRule_v1{{length=16,stop_count=3,output='packed'}}: 7 proof block(s), one a response, {stop.ands:,} ANDs and 16 " in out
     assert f"stop class ResponseTieStop_v1{{O=16}}: 7 proof block(s), one a response, {tie.ands:,} ANDs and 560 " in out
     assert out.count("rate:1/1 leaves at most 0 incorrect at delta 1e-09 (eps 0), 0 bits charged") == 2

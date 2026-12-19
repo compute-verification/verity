@@ -81,7 +81,7 @@ def serve(name: str, ir: str):
     from verity.circuits.defs import bind
     from verity.circuits.program import Program
 
-    from op_circuits.registry import b1
+    from operations import decoder_words as b1
 
     c = CONFIGS[name]
     s = SIZES | (B0 | {"layers": c[1]} if isinstance(c, tuple) else c)

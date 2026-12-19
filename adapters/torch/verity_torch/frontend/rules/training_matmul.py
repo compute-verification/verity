@@ -1,14 +1,16 @@
-"""The training rules' matrix products (`rules.training`): `mm`, `bmm` and `mv` as `LinearRef_v1` rows, and at a compute capability
+"""The training rules' matrix products (`rules.training`): `mm`, `bmm` and `mv` as `ReferenceLinear_v1` rows, and at a compute capability
 whose cuBLAS routes are captured, a bf16 `mm` or `mv` as F.linear's GEMM on that GPU and, under allow_tf32, an f32 `mm` as its
 TF32 GEMM (`Matmul`)."""
 
 from __future__ import annotations
 
 import torch
-from verity.circuits.boolean.trace import word_of
+from operations.linear import matmul_backward
+from operations.linear.matmul import HopperTf32WgmmaDot8, launch_statics
+from operations.linear.matmul_backward import CAPTURED_CC
+from operations.linear.matmul_routine_words import words
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
-from op_circuits.registry import cublas_bf16 as CB
 
 from verity_torch.frontend.derive import refuse
 from verity_torch.frontend.rules.training_emit import (
@@ -23,10 +25,9 @@ from verity_torch.frontend.rules.training_emit import (
 from verity_torch.frontend.rules.training_views import _info, _view_permute
 from verity_torch.frontend.strided_views import _tensor_type
 
-#: F.linear's GEMM at x (M, K), W (N, K) by its mm's operand layouts (`_layout`) as autograd lays them out: x @ W^T, dY @ W, dY^T @ X
-_ROLES: dict[tuple[str | None, ...], str] = {("row", "col"): "fwd", ("row", "row"): "dX", ("col", "row"): "dW"}
-#: F.linear's (M, K, N) from its role's mm(a[Mm, Km], b[Km, Nm])
-_LINEAR_DIMS = {"fwd": lambda Mm, Km, Nm: (Mm, Km, Nm), "dX": lambda Mm, Km, Nm: (Mm, Nm, Km), "dW": lambda Mm, Km, Nm: (Km, Nm, Mm)}
+#: torch.mm(a[M, K], b[K, N]) of f32 operands under cuda.matmul.allow_tf32 at these (M, K, N), each operand row- or column-major,
+#: where cuBLAS on `CAPTURED_CC` launches an unsplit TF32 kernel
+TF32_SHAPES = ((4096, 64, 64), (11264, 64, 64), (301056, 64, 64), (2048, 512, 512))
 #: a layout's transpose: `mv(A, x)` is the mm x[1, K] @ A^T
 _FLIP: dict[str | None, str] = {"row": "col", "col": "row"}
 
@@ -40,26 +41,26 @@ def _layout(t) -> str | None:
 
 
 class Matmul(_TrainRule):
-    """`mm(a[M,K], b[K,N])` / `bmm(a[B,M,K], b[B,K,N])` of f32 or bf16 values -> one `batch` of `LinearRef_v1{K,N,DT}` over the rows
-    of `a` (per batch index for `bmm`), with `b` transposed by reference, and a bf16 `mv(A[N,K], x[K])` -> `LinearRef_v1{K,N,DT}`
+    """`mm(a[M,K], b[K,N])` / `bmm(a[B,M,K], b[B,K,N])` of f32 or bf16 values -> one `batch` of `ReferenceLinear_v1{depth,width,format}` over the rows
+    of `a` (per batch index for `bmm`), with `b` transposed by reference, and a bf16 `mv(A[N,K], x[K])` -> `ReferenceLinear_v1{depth,width,format}`
     of x against A's rows, the one row of x[1, K] @ A^T that torch CPU's mv computes.  At a compute capability ``cc`` whose cuBLAS
-    routes are captured (`cublas_bf16.TRAIN_CC`), a bf16 `mm` is one batch of F.linear's row GEMM as its cuBLAS computes it
-    instead: its role read off the operands' layouts (`_ROLES`), its route the capture's (`cublas_bf16.train_route`) and its
-    Definition the route's on words, an unsplit one padded with +0 words to whole k16 steps (`cublas_bf16.route_gemm`); a bf16
+    routes are captured (`matmul_backward.CAPTURED_CC`), a bf16 `mm` is one batch of F.linear's row GEMM as its cuBLAS computes
+    it instead: its role read off the operands' layouts and its routine the captured route's (`matmul_backward.launch`), the
+    Definition `Matmul_v1` at those statics on words (`MatmulWords_v1`), an unsplit one padded with +0 words to whole k16 steps; a bf16
     `mv` is that GEMM at one row, x[1, K] @ A^T, as torch's CUDA gemv calls cuBLAS's GEMM with one column.  With ``tf32``
     (cuda.matmul.allow_tf32) an f32 `mm` of dense row- or column-major operands at a shape the TF32 capture covers
-    (`cublas_bf16.TRAIN_TF32`) is one batch of cuBLAS's unsplit TF32 GEMM's row (`cublas_bf16.train_tf32`, `GemmTf32_v1`) over a's
+    (`TF32_SHAPES`) is one batch of cuBLAS's unsplit TF32 GEMM's row (`MatmulWords_v1` over `HopperTf32WgmmaDot8`) over a's
     rows against b's columns.  The rule still claims a product it can't lower that way and refuses it with the capture it needs,
     so that no other rule lowers it with torch CPU's arithmetic: at ``cc`` a bf16 `bmm`, a layout no role has, a shape the capture
-    doesn't cover, a route with no Definition (`cublas_bf16.route_gemm` refuses it), with ``tf32`` an f32 `bmm`, or an f32 `mm`
+    doesn't cover, a route with no word form (`MatmulWords_v1` refuses it), with ``tf32`` an f32 `bmm`, or an f32 `mm`
     at another shape or layout (cuBLAS's TF32 GEMM); an f32 `mv` (cuBLAS's sgemv, or torch CPU's BLAS gemv, whose order is not
     its mm's row); and a `dot` (cuBLAS's dot kernel, or torch CPU's f32 BLAS dot)."""
     info = _info("Matmul", "aten.mm / aten.bmm / aten.mv of f32 or bf16 values", "both operands are values of one dtype, f32 or bf16",
-                 "one batch of LinearRef rows per matrix")
+                 "one batch of ReferenceLinear rows per matrix")
 
     def __init__(self, cc: tuple[int, int] | None = None, tf32: bool = False):
-        if cc is not None and tuple(cc) != CB.TRAIN_CC:
-            raise ValueError(f"Matmul: cc {tuple(cc)} has no captured cuBLAS routes (cublas_bf16.TRAIN_CC is {CB.TRAIN_CC})")
+        if cc is not None and tuple(cc) != CAPTURED_CC:
+            raise ValueError(f"Matmul: cc {tuple(cc)} has no captured cuBLAS routes (matmul_backward.CAPTURED_CC is {CAPTURED_CC})")
         if tf32 and cc is None:
             raise ValueError("Matmul: tf32 is a GPU's (cuda.matmul.allow_tf32); without a cc the products are torch CPU's")
         self.cc, self.tf32 = None if cc is None else f"cc{cc[0]}.{cc[1]}", tf32
@@ -69,7 +70,7 @@ class Matmul(_TrainRule):
                               f"a bf16 mm or mv: one of F.linear's GEMMs, at a shape and route {self.cc}'s capture covers",
                               "an f32 mm or bmm without tf32; with it an f32 mm at a shape the TF32 capture covers",
                               "one batch of rows per matrix: the cuBLAS route's GEMM for a bf16 mm or mv, its TF32 GEMM for "
-                              "an f32 mm with tf32, else LinearRef")
+                              "an f32 mm with tf32, else ReferenceLinear")
 
     def targets(self):
         return {aten.mm.default, aten.bmm.default, aten.mv.default, aten.dot.default}
@@ -117,10 +118,10 @@ class Matmul(_TrainRule):
     def _no_order(self, node, ctx, dt):
         """Refuses a product whose arithmetic is an order no Definition has, naming the capture that would give it one."""
         shapes = " @ ".join(str(list(_shape(ctx, a))) for a in node.args[:2])
-        op, where = str(node.target).split(".")[1], f"cc {CB.TRAIN_CC[0]}.{CB.TRAIN_CC[1]}"
+        op, where = str(node.target).split(".")[1], f"cc {CAPTURED_CC[0]}.{CAPTURED_CC[1]}"
         if self.cc is None:
             why = (f"torch CPU's {op}: no rule lowers it, since its f32 {op} is its BLAS's ({'sdot' if op == 'dot' else 'sgemv'}), "
-                   f"whose order is not its mm's row (LinearRef_v1)")
+                   f"whose order is not its mm's row (ReferenceLinear_v1)")
         elif node.target is aten.dot.default:
             why = (f"a {str(dt).split('.')[1]} dot on {self.cc} is cuBLAS's dot kernel, its per-block partial sums and their "
                    f"reduction in an order no capture covers: it needs torch.dot's words on {where} at {shapes}, on words whose "
@@ -131,17 +132,17 @@ class Matmul(_TrainRule):
         else:
             why = (f"an f32 {op} with cuda.matmul.allow_tf32 on {self.cc} is cuBLAS's TF32 GEMM (each operand rounded to TF32 and "
                    f"multiplied in the tensor cores' TF32 steps), which no capture covers here (the TF32 capture's are dense mm's "
-                   f"at (M, K, N) in {CB.TRAIN_TF32}): it needs torch.{op}'s kernels and words on {where} with allow_tf32 at "
+                   f"at (M, K, N) in {TF32_SHAPES}): it needs torch.{op}'s kernels and words on {where} with allow_tf32 at "
                    f"{shapes}, fitted to a TF32 step's route")
         refuse("numerics_unregistered", node, ctx.module_path(node), why)
 
     def _emit_tf32(self, node, ctx):
-        """An f32 `mm(a[M, K], b[K, N])` under allow_tf32: `GemmTf32_v1{K, N}` of each of a's rows against b^T's rows, where the
+        """An f32 `mm(a[M, K], b[K, N])` under allow_tf32: the TF32 `MatmulWords_v1{K, N}` of each of a's rows against b^T's rows, where the
         TF32 capture covers its (M, K, N) and both operands are dense row- or column-major; else `_no_order`'s refusal."""
         (M, K), N = _shape(ctx, node.args[0]), _shape(ctx, node.args[1])[1]
-        if None in (_layout(ctx.tensor_meta(a)) for a in node.args[:2]) or (M, K, N) not in CB.TRAIN_TF32:
+        if None in (_layout(ctx.tensor_meta(a)) for a in node.args[:2]) or (M, K, N) not in TF32_SHAPES:
             self._no_order(node, ctx, torch.float32)
-        fn = CB.train_tf32(M, K, N)
+        fn = words(launch_statics({"kernel": "nosplit"}, depth=K, width=N, step=HopperTf32WgmmaDot8, output="f32"))
         a = ctx.coll(node.args[0]).reshape(Array(M, Array(K, F32)))
         w = _view_permute(ctx.coll(node.args[1]).reshape(Array(K, Array(N, F32))), (1, 0), node.name)
         out = _batch(ctx, node, fn, a, w, axes=(0, None))
@@ -153,7 +154,7 @@ class Matmul(_TrainRule):
             refuse("numerics_unregistered", node, ctx.module_path(node), f"a bf16 {node.target} on {self.cc}: {why}")
 
         if node.target not in (aten.mm.default, aten.mv.default):
-            no("only F.linear's GEMMs have captured routes (cublas_bf16.TRAIN_CAPTURE); without a cc it is torch CPU's")
+            no("only F.linear's GEMMs have captured routes (matmul_backward.ROUTES); without a cc it is torch CPU's")
         mv = node.target is aten.mv.default
         if mv:
             (Nm, Km), Mm = _shape(ctx, node.args[0]), 1
@@ -161,16 +162,11 @@ class Matmul(_TrainRule):
         else:
             layouts = tuple(_layout(ctx.tensor_meta(a)) for a in node.args[:2])
             (Mm, Km), Nm = _shape(ctx, node.args[0]), _shape(ctx, node.args[1])[1]
-        if layouts not in _ROLES:
-            no(f"operand layouts {layouts}, none of F.linear's GEMMs' "
-               f"({', '.join(f'{r} {a} x {b}' for (a, b), r in _ROLES.items())})")
-        role = _ROLES[layouts]
-        M, K, N = _LINEAR_DIMS[role](Mm, Km, Nm)
         try:
-            route = CB.train_route(role, M, K, N)
-            fn = word_of(CB.route_gemm(route, *CB.TRAIN_LINEAR_ROLES[role][2](M, K, N)))
+            role, statics = matmul_backward.launch(((Mm, Km), (Km, Nm)), ("bf16", "bf16"), layouts, CAPTURED_CC)
+            fn = words(statics)
         except ValueError as e:
-            no(f"F.linear's {role} GEMM at x ({M}, {K}), W ({N}, {K}): {e.args[0]}")
+            no(e.args[0])
         if mv:
             a = ctx.coll(node.args[1]).reshape(Array(1, Array(Km, BF16)))
             w = ctx.coll(node.args[0]).reshape(Array(Nm, Array(Km, BF16)))
@@ -179,4 +175,4 @@ class Matmul(_TrainRule):
             w = _view_permute(ctx.coll(node.args[1]).reshape(Array(Km, Array(Nm, BF16))), (1, 0), node.name)
         out = _batch(ctx, node, fn, a, w, axes=(0, None))
         ctx.define(node, Coll(_tensor_type([Nm] if mv else [Mm, Nm], 16), out.refs))
-        ctx.record(self, node, {"role": role, "M": M, "K": K, "N": N, "route": route}, emitted=f"{fn.id} x{Mm}")
+        ctx.record(self, node, {"role": role, "M": Mm, "K": Km, "N": Nm, "routine": list(statics["routine"]) if isinstance(statics["routine"], tuple) else statics["routine"]}, emitted=f"{fn.id} x{Mm}")

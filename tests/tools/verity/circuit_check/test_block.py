@@ -5,8 +5,6 @@ why not, and a held one that fits fails as stale, as does one the whole catalog 
 (``CUTS``, `checks.cut_of`) is held to the range by each unit of its cut instead."""
 from __future__ import annotations
 
-import json
-import subprocess
 import sys
 
 from circuit_check import checks as CK
@@ -17,7 +15,7 @@ OPTS = CK.Options()
 def _toy():
     from verity.circuits.defs import CompositeDefinition, bind
     from verity.circuits.types import Array, Value
-    from op_circuits.registry import prims as P
+    from verity.circuits.ops import fp32 as P
 
     return bind(CompositeDefinition("CircuitCheckBlock", 1, (), lambda S: ((("x", Array(2, Value(32))),), Value(32)),
                                     lambda B, S, x: B.call(P.F32Add, x[0], x[1]), register=False))
@@ -208,59 +206,3 @@ def test_a_held_id_the_catalog_no_longer_checks_fails(monkeypatch):
         "block/absent-hold CircuitCheckGone_v1 block_held holds it (gone), but the catalog checks no Definition of that id "
         "any longer: delete its entry (toy.circuit-check.unkeyed.json) and lower MAX (block_held.py)"]
     assert CK.report([entry], OPTS, catalog=True)["summary"]["failure_names"] == names
-
-
-def test_sparse_mla_is_held_to_the_block_by_its_head_chain():
-    """GLM-5.3's `SparseMla_v1` at its circuit-check binding (T = 65, the served heads and widths) is past the block whole
-    (2^30 bits) and cut by `sparse_mla.CUTS` into each head's blocks and end, whose largest, a full block, fits."""
-    from verity.circuits.defs import bind
-    from op_circuits.registry import sparse_mla as M
-
-    F = CK.Findings()
-    b = CK.block_range(bind(M.SparseMla, T=65, **M.SPARSE_MLA_GLM53), F)
-    assert not F.failures and b["whole"]["k_log"] == 30 and b["k_log"] == 27
-    assert [(u["unit"].partition("{")[0], u["count"]) for u in b["cut"]] == [
-        ("SparseMlaHeadBlock_v1", 8), ("SparseMlaHeadBlock_v1", 8), ("SparseMlaHeadEnd_v1", 8)]
-
-
-#: the block of GLM-5.3's greedy `TokenSelect_v1` and its cut's, in a process of its own
-GREEDY_SERVED = """
-import json
-from circuit_check import checks as CK
-from verity.circuits.defs import bind
-from op_circuits.registry import b1
-
-F = CK.Findings()
-b = CK.block_range(bind(b1.TokenSelect, V=154880), F)
-print(json.dumps({"failures": [f["code"] for f in F.failures], "whole": b["whole"]["k_log"], "k_log": b["k_log"],
-                  "cut": [[u["unit"], u["count"], u["k_log"]] for u in b["cut"]]}))
-"""
-
-
-def test_glm53_greedy_select_is_held_to_the_block_by_its_chunks():
-    """GLM-5.3's greedy `TokenSelect_v1` at its served vocabulary (V = 154,880) is past the block whole (2^28 bits) and cut by
-    `b1.CUTS` into nineteen chunks of 7,744 lanes, a Definition a chunk position and each an eighth of the block, and the
-    combine, which reads the last 7,744, a quarter of it.  Checked in a process of its own: a chunk registers a constant for
-    each of its lanes, and every later test of this session that goes through the registry's primitives
-    (`test_declared_tables`) would go through those 7,744."""
-    r = subprocess.run([sys.executable, "-c", GREEDY_SERVED], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr[-3000:]
-    assert json.loads(r.stdout.strip().splitlines()[-1]) == {
-        "failures": [], "whole": 28, "k_log": 25,
-        "cut": [*[[f"GreedyChunk_v2{{N=7744,OFF={c * 7744}}}", 1, 24] for c in range(19)],
-                ["GreedyCombine_v2{V=154880,N=7744}", 1, 25]]}
-
-
-def test_sparse_mla_split_is_held_to_the_block_by_its_split_chain():
-    """GLM-5.3's `SparseMlaSplit_v1` at T = 130 in two splits (split 0 of two blocks) is past the block whole and cut by
-    `sparse_mla_split.CUTS` into each split's blocks, its ends in column blocks and each column block's combine, whose
-    largest, a full block, fits."""
-    from verity.circuits.defs import bind
-    from op_circuits.registry import sparse_mla as M, sparse_mla_split as W
-
-    F = CK.Findings()
-    b = CK.block_range(bind(W.SparseMlaSplit, T=130, NS=2, **M.SPARSE_MLA_GLM53), F)
-    assert not F.failures and b["whole"]["k_log"] > 27 and b["k_log"] == 27
-    assert [(u["unit"].partition("{")[0], u["count"]) for u in b["cut"]] == [
-        ("SparseMlaHeadBlock_v1", 8), ("SparseMlaHeadBlock_v1", 8), ("SparseMlaHeadBlock_v1", 8),
-        *[("SparseMlaSplitEndCols_v1", 16)] * 8, ("SparseMlaCombine_v1", 64)]

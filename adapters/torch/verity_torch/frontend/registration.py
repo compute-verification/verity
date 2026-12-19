@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from verity.circuits.refs import Affine, Coll
 from verity.circuits.types import RecordType, Type, Value
-from op_circuits.registry.tables import table_type
+from operations.tables import table_type
 
 from verity_torch.inputs import run_field
 

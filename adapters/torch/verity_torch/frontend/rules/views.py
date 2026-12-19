@@ -201,7 +201,7 @@ class ViewDtypeRule(ViewRule):
         if src is None or dst is None:
             return "dtypes unknown"
         if width_of(src) != width_of(dst):
-            # an int64 torch tensor whose *value* already has 32-bit leaves (an I32 token from ArgmaxRef/TokenSelect) cast to int32:
+            # an int64 torch tensor whose *value* already has 32-bit leaves (an I32 token from ReferenceArgmax/TokenSelect) cast to int32:
             # the value is what it is — a reinterpretation, not a conversion
             if not dst.is_floating_point and not src.is_floating_point and shape_of(v.type)[1] == width_of(dst):
                 return True

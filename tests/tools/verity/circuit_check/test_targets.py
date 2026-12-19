@@ -186,8 +186,8 @@ def test_the_library_binds_the_served_definitions_so_a_library_target_needs_no_a
     monkeypatch.setattr(TG, "_SHORT", {})
     monkeypatch.setattr(TG, "_BOUND", {})
     words = TG.word_call_families()
-    assert TG._BOUND["vocabularies"] == ["op_circuits.circuit-check#_vocabulary_roots"]
-    assert {"SiluMul_v2", "Gemm_v2", "AllReduce_v2", "AllReduce2_v1", "SparseMlaE4m3Trtllm_v1", "Accept_v1"} <= words
+    assert TG._BOUND["vocabularies"] == ["operations.circuit-check#_vocabulary_roots"]
+    assert {"GatedActivation_v1", "Matmul_v1", "AllReduce_v1", "SparseMlaAttention_v1", "SpeculativeAccept_v1"} <= words
 
 
 def test_a_root_function_with_its_bindings_beside_it_is_made_from_them_and_names_each_that_does_not_bind(monkeypatch):
@@ -281,7 +281,7 @@ def test_reading_every_hook_imports_no_module_of_the_catalog():
             "from circuit_check import sidecars as SC, targets as TG\n"
             "for name in TG.HOOKS:\n"
             "    TG._handed(name)\n"
-            "print(sorted(m for m in sys.modules if m.startswith(('op_circuits.registry', 'op_circuits.numerics',"
+            "print(sorted(m for m in sys.modules if m.startswith(('operations.',"
             " 'verity.circuits.ops.boolean.versions')) and not m.endswith('.circuit-check')))\n")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert r.stdout.strip() == "[]", r.stdout + r.stderr

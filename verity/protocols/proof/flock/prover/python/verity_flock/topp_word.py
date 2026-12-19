@@ -47,11 +47,11 @@ from .gf2 import (
     sub,
 )
 
-# the pipeline, its word gates and their constants are written once, in the registry (`topp_keep_builder`, `topp_word_gates`);
+# the pipeline, its word gates and their constants are written once, in the library (`nucleus_keep`, `nucleus_words`);
 # F, R, CW, WIDTH and SPLIT_COUNTS are re-exported
-from op_circuits.registry.topp_keep_builder import F, R, SPLIT_COUNTS, keep_word  # noqa: E402, F401
-from op_circuits.registry.topp_keep_builder import Engine as _Engine  # noqa: E402
-from op_circuits.registry.topp_word_gates import CW, EPS9, HALF, LOG2E, M126, QNAN, WIDTH  # noqa: E402, F401
+from operations.sample.nucleus_keep import F, R, SPLIT_COUNTS, keep_word  # noqa: E402, F401
+from operations.sample.nucleus_keep import Engine as _Engine  # noqa: E402
+from operations.sample.nucleus_words import CW, EPS9, HALF, LOG2E, M126, QNAN, WIDTH  # noqa: E402, F401
 
 
 def _c(v: int):
@@ -190,7 +190,7 @@ def build(name: str, key: tuple) -> Circuit:
 # --- the engine: the registry's builder, the pieces' circuits ---------------------------------------------------------------
 
 class Engine(_Engine):
-    """`topp_keep_builder.Engine` with each operation computed by its piece's ``gf2`` circuit (:func:`build`, once per constant-operand
+    """`nucleus_keep.Engine` with each operation computed by its piece's ``gf2`` circuit (:func:`build`, once per constant-operand
     variant): counting its instances (``T = 0``) or evaluating them on T test vectors."""
 
     def __init__(self, T: int = 0):

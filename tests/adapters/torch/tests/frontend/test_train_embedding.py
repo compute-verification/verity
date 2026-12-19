@@ -1,5 +1,5 @@
 """The training rules' embedding gradient at a compute capability (`rules.training_loss.EmbeddingDenseBackward` at `cc`): an f32 table's
-gradient as embedding_dense_backward_cuda's kernels compute it, one `torch_embedding_f32.EmbeddingGradF32_v1` call, word for word
+gradient as embedding_dense_backward_cuda's kernels compute it, one `TokenEmbeddingBackward_v1` call on f32 words, word for word
 against `torch_kernels.embedding_dense_backward`, the model `tests/library/circuits/test_torch_embedding_f32.py` holds the
 Definition to: int64 and int32 ids, ids out of range, the feature kernel's chunks and the sort path; and the refusal of sort keys
 past 31 bits."""
@@ -10,9 +10,9 @@ import pytest
 import torch
 from torch.fx.experimental.proxy_tensor import make_fx
 from verity.circuits.defs import bind
-from op_circuits.numerics import torch_kernels as TK
-from op_circuits.registry import cublas_bf16 as CB
-from op_circuits.registry import torch_embedding_f32 as TEF
+from operations.linear.matmul_backward import CAPTURED_CC
+from operations import embedding_backward as EB
+from operations import embedding_backward_reference
 
 from tests.frontend.test_train_step import _bits, _outputs, _program, _same_bits
 from verity_torch.frontend.derive_graph import derive_graph
@@ -20,7 +20,7 @@ from verity_torch.frontend.outcomes import Unsupported
 from verity_torch.frontend.rules.training import training_rules
 
 aten = torch.ops.aten
-GPU = training_rules(cc=CB.TRAIN_CC)
+GPU = training_rules(cc=CAPTURED_CC)
 V, H = 9, 3
 
 
@@ -45,19 +45,21 @@ def _model(g: torch.Tensor, ids: torch.Tensor) -> torch.Tensor:
     """The model's gradient table on the same words, every id outside [0, V) taken as V, which no entry matches."""
     t = ids.reshape(-1).numpy()
     t = np.where((t >= 0) & (t < V), t, V).astype(np.uint32)
-    want = TK.embedding_dense_backward(t, np.array(_bits(g), np.uint32).reshape(-1, H), range(V))
+    routine = "feature_kernel" if len(t) <= EB.FEATURE_MAX else "partial_sums"
+    want = embedding_backward_reference.gradient(t, np.array(_bits(g), np.uint32).reshape(-1, H), V, routine)
     return torch.from_numpy(want.reshape(-1).view(np.float32).copy())
 
 
 @pytest.mark.parametrize("M, dtype", [(70, torch.int64), (64, torch.int32),
-                                      pytest.param(TK.EMBEDDING_FEATURE_MAX + 2, torch.int64, marks=pytest.mark.slow)])
+                                      pytest.param(EB.FEATURE_MAX + 2, torch.int64, marks=pytest.mark.slow)])
 def test_the_gradient_is_the_cuda_kernels(M: int, dtype: torch.dtype) -> None:
-    """At `cc` the gradient is one `EmbeddingGradF32_v1` call, whose words are the model's: the feature kernel's chunks of 32
+    """At `cc` the gradient is one `TokenEmbeddingBackward_v1` call, whose words are the model's: the feature kernel's chunks of 32
     tokens, and past 3,072 tokens the sort path's partials of 10."""
     g, ids = _case(M, dtype)
     prog = _program(_backward, g, ids, rules=GPU)
-    calls = [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("EmbeddingGradF32")]
-    assert calls == [bind(TEF.EmbeddingGradF32, M=M, V=V, H=H).id], calls
+    calls = [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("TokenEmbeddingBackward")]
+    routine = "feature_kernel" if M <= EB.FEATURE_MAX else "partial_sums"
+    assert calls == [bind(EB.TokenEmbeddingBackward, tokens=M, rows=V, width=H, format="f32", routine=routine).id], calls
     _same_bits(_outputs(prog, g, ids), _model(g, ids))
 
 

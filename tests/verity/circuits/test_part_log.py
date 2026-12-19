@@ -17,8 +17,9 @@ from verity.circuits.liveness import dead_gates
 from verity.circuits.program import Program
 from verity.circuits.refs import Affine, Coll, Concat, Explicit, PartLog, Strided, broadcast, concat, prefix_runs, runs
 from verity.circuits.types import Array, Value
-from op_circuits.registry.dsa_topk_mask import DsaButterflyRows, DsaButterflyRowsPad, butterfly_switches
-from op_circuits.registry.prims import BIT
+from verity.circuits.boolean import BIT
+from operations.select.gather import GatherRows
+from operations.select.gather_reference import switches
 
 V16 = Value(16)
 
@@ -247,6 +248,7 @@ def test_the_writer_writes_each_argument_as_the_key_tuple_writer_did(seed):
 
 Neg16 = PrimitiveDefinition("TPLNeg16", 1, (("a", V16),), V16, lambda a: -a & 0xFFFF, register=False)
 Add16 = PrimitiveDefinition("TPLAdd16", 1, (("a", V16), ("b", V16)), V16, lambda a, b: (a + b) & 0xFFFF, register=False)
+Not1 = PrimitiveDefinition("TPLNot1", 1, (("a", BIT),), BIT, lambda a: a ^ 1, register=False)
 
 
 def _comp(name, params, ret, body):
@@ -320,28 +322,29 @@ def test_a_decoded_alias_chain_is_one_log_and_decodes_to_the_flat_parts():
 
 
 def _long_rows(K: int, W: int, n_max: int, nested: bool) -> Program:
-    """Rows K+1..n_max of a causal history read as DSA's long rows read it, each at its class N (n rounded up to a multiple of
-    K): `DsaButterflyRows_v1{N}` over the history's first n rows when N = n, else `DsaButterflyRowsPad_v1{T=n,N}` over them and
-    N - n pad rows. The history is cut from one log, a row one call's output, or two calls' when ``nested``."""
-    row = Array(W, V16)
+    """Rows K+1..n_max of a causal history read as a top-k's long rows read it, each at its class N (n rounded up to a
+    multiple of K): `GatherRows_v1{rows=n, size=N}` over the history's first n rows, and N - n pad rows when N > n. The
+    history is cut from one log, a row one call's output, or two calls' when ``nested``."""
+    word = Array(16, BIT)
+    row = Array(W, word)
     classes = [(n, -(-n // K) * K) for n in range(K + 1, n_max + 1)]
-    bits = [butterfly_switches(N, K) for _, N in classes]
-    neg = _comp(f"TPLNegRow{W}", [("a", row)], row, lambda B, S, a: Coll(row, concat([B.call(Neg16, a[i]).refs for i in range(W)])))
+    bits = [switches(N, K, "butterfly") for _, N in classes]
+    neg = _comp(f"TPLNotRow{W}", [("a", row)], row,
+                lambda B, S, a: Coll(row, concat([B.call(Not1, Coll(BIT, a.refs.slice(i, i + 1))).refs for i in range(row.leaves)])))
+    neg_word = _comp("TPLNotWord", [("a", word)], word, lambda B, S, a: Coll(word, concat([B.call(Not1, a[i]).refs for i in range(16)])))
 
     def body(B, S, sw, x, pad):
         log = PartLog()
         for t in range(n_max):
             r = B.call(neg, x[t]).refs
-            log.append(concat([r.slice(0, W - 1), B.call(Neg16, x[t][0]).refs]) if nested else r)
+            log.append(concat([r.slice(0, row.leaves - 16), B.call(neg_word, x[t][0]).refs]) if nested else r)
         outs, at = [], 0
         for (n, N), b in zip(classes, bits):
             s, at = Coll(Array(b, BIT), sw.refs.slice(at, at + b)), at + b
-            hist = Coll(Array(n, row), log.cut(n))
+            rows = [Coll(Array(n, row), log.cut(n))]
             if N > n:
-                rest = Coll(Array(N - n, row), pad.refs.slice(0, (N - n) * W))
-                outs.append(B.call(bind(DsaButterflyRowsPad, T=n, N=N, K=K, W=W, E=16), s, hist, rest))
-            else:
-                outs.append(B.call(bind(DsaButterflyRows, N=N, K=K, W=W, E=16), s, hist))
+                rows.append(Coll(Array(N - n, row), pad.refs.slice(0, (N - n) * row.leaves)))
+            outs.append(B.call(bind(GatherRows, rows=n, size=N, k=K, width=W, word_bits=16, network="butterfly"), s, *rows))
         return Coll(Array(len(outs) * K, row), concat([o.refs for o in outs]))
 
     params = [("sw", Array(sum(bits), BIT)), ("x", Array(n_max, row)), ("pad", Array(K - 1, row))]
@@ -350,8 +353,8 @@ def _long_rows(K: int, W: int, n_max: int, nested: bool) -> Program:
 
 def test_a_descriptor_is_the_key_tuple_writers_byte_for_byte(monkeypatch):
     """A v1 descriptor's bytes, whole or streamed, are those the key-tuple writer wrote, over the circuits that alias most:
-    causal histories cut from a log or concatenated, with a dead row; DSA's long rows at their classes, Rows and RowsPad, the
-    Definitions' own bodies among them, a history row one part or two; and a decoded circuit, whose histories are the decoder's
+    causal histories cut from a log or concatenated, with a dead row; a top-k's long rows at their classes, with and without
+    pad, `GatherRows_v1`'s own bodies among them, a history row one part or two; and a decoded circuit, whose histories are the decoder's
     logs."""
     reg = DefinitionTable()
     reg.add(Neg16)

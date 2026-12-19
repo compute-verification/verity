@@ -2,7 +2,7 @@
 products.
 
 * `boolean_gemm`: `Gemm_v3{K,N,DOT=AmpereBF16TcDot16_v3}` (`verity.circuits.ops.boolean.gemm`), one GEMM on bits.
-* `layer`: one transformer layer of the served b1 registry (`op_circuits.registry.b1`) at T positions, on bits:
+* `layer`: one transformer layer of the decoder's word Definitions (`operations.decoder_words`) at T positions, on bits:
   σ(`LayerPre_v1`), the Boolean `Attention_v3` (`Attention_v6`), σ(`LayerPost_v1`), wired as `_forward_positions_v4` wires
   one layer (not layer 0: the fused add+RMSNorm with the residual). The GEMMs are σ(b1's `Gemm_v1`), `Gemm_v4`, whose dot
   steps are `AmpereBF16TcDot16_v3`: a counted product is one lane of such a step under a `Gemm` (the activation `a`, the
@@ -61,7 +61,7 @@ def shape(model) -> dict:
 
 def configs() -> dict[str, tuple[dict, str]]:
     """name -> (b1 configuration, where its shape comes from)."""
-    from op_circuits.registry import b1
+    from operations import decoder_words as b1
     models = slowdown_models()
     qwen7 = b1.B1_CONFIG | shape(models["qwen25-7b"]) | {"model": "Qwen/Qwen2.5-7B"}
     llama = b1.B1_CONFIG | shape(models["llama3-405b"]) | {"model": "meta-llama/Llama-3.1-405B", "EPS": 1e-5,
@@ -79,8 +79,9 @@ def on_bits(word: CompositeDefinition, version: int, **bindings):
     """σ(``word``) at ``bindings`` (`boolean.lift_body`: each Call the Boolean version of its Definition), with the QKV bias
     add, `BiasAdd_v1`, which has no registered Boolean version, as σ(`BiasAdd_v1`) (its `Bf16Add`s on bits)."""
     from verity.circuits.ops.boolean import versions as BB
-    from op_circuits.registry import b1
-    bias = BB.sigma_lift(b1.BiasAdd, 2, register=False)
+
+    from operations.linear.matmul_words import BiasAdd
+    bias = BB.sigma_lift(BiasAdd, 2, register=False)
 
     def override(fn):
         return bind(bias, **fn.bindings) if getattr(fn, "base_id", None) == "BiasAdd_v1" else None
@@ -95,16 +96,19 @@ def on_bits(word: CompositeDefinition, version: int, **bindings):
 def layer_fn(C: dict, T: int = 1):
     """One b1 layer (not layer 0) at T positions on bits, as an unregistered root Definition."""
     from verity.circuits.ops.boolean import versions as BB
-    from op_circuits.registry import b1
+
+    from operations import decoder_words as b1
+    from operations.attention import flash_words as FA
+    from operations.math.words import BF16
     BB.load()
     H, NH, KVH, D = C["H"], C["NH"], C["KVH"], C["D"]
     pre = on_bits(b1.LayerPre, 3, C=C, L0=False)
     post = on_bits(b1.LayerPost, 3, C=C)
-    BN = b1.fa2_kblock_n(D)
-    attn = [BB.boolean_version(bind(b1.AttentionV3, T=t + 1, NH=NH, KVH=KVH, D=D, BN=BN)) for t in range(T)]
-    row = Array(T, Array(H, b1.BF16))
+    BN = FA.fa2_kblock_n(D)
+    attn = [BB.boolean_version(bind(FA.AttentionV3, T=t + 1, NH=NH, KVH=KVH, D=D, BN=BN)) for t in range(T)]
+    row = Array(T, Array(H, BF16))
     params = (("h", bit_type(row)), ("res", bit_type(row)), ("w", bit_type(b1.layer_weights_type(C))),
-              ("cs", bit_type(Array(T, Array(D, b1.BF16)))))
+              ("cs", bit_type(Array(T, Array(D, BF16)))))
     ret = Tuple(bit_type(row), bit_type(row))
     kv = bit_type(b1.kv_type(C, T))
 

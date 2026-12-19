@@ -3,7 +3,7 @@
 A padded serving module represents the realized generation length as *values*: a per-event live bit derived from
 EOS detection, token slots muxed against the pad token, and every decode step's appended K/V row muxed against one
 zero gate. These rules bind the ordinary torch ops such a module uses to the `pad-serve@1` kinds exactly as
-`library/circuits/op_circuits/registry/serve3.py` uses them — nothing is synthesised: a guard the source does not compute is not
+the padded serve Definition (`Serve_v3`) uses them — nothing is synthesised: a guard the source does not compute is not
 derived, and a mux inside a step body is derived where it is (and then is not `Serve_v3`).
 
     ones/zeros/full/scalar_tensor (numel 1, bf16 / bool)   -> Const<w>[bits]            (`ConstScalar`)
@@ -90,7 +90,7 @@ class ConstScalarRule(OpRule):
 
 class EqScalarRule(OpRule):
     """`y == EOS` on an i32 token value: `I32Eq_v1(y, Const32[EOS])` per element — the stop test of `PadGuard_v1`
-    (spec §4). The literal is one constant gate per `eq` node (per guard, as in `serve3.py`)."""
+    (spec §4). The literal is one constant gate per `eq` node (per guard, as in `Serve_v3`)."""
     modes = _PROFILE
     info = RuleInfo("EqScalar[pad]", 1, "op-binding", applies_to="aten.eq.Scalar(y, int) with y an int32 value collection",
                     preconditions=("y is a value collection with 32-bit integer leaves (a TokenSelect output or an int32 token input)",

@@ -8,8 +8,9 @@ import pytest
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.program import Program
 from verity.circuits.types import Array
-from op_circuits.registry import b1
-from op_circuits.registry.prims import BF16, Bf16Add
+from operations.linear.matmul_words import Gemm
+from operations.math.words import BF16
+from verity.circuits.ops.fp32 import Bf16Add
 
 from verity_torch.frontend.errors import FrontendError
 from verity_torch.frontend.program_identity import check_identity
@@ -44,4 +45,4 @@ def test_another_body_under_a_registered_id_is_refused():
 
 
 def test_the_registered_definition_itself_passes():
-    assert "Gemm_v1{K=32,N=4}" in check_identity(Program(bind(b1.Gemm, K=32, N=4)))
+    assert "Gemm_v1{K=32,N=4}" in check_identity(Program(bind(Gemm, K=32, N=4)))

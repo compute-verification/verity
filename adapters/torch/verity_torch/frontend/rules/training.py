@@ -4,12 +4,12 @@ the default without the rules of vLLM's own ops), with the training rules before
 node either kind of rule lowers is lowered as before unless a training rule claims it first, and the training rules placed first
 claim only what the defaults lower per row or cannot represent at a step's sizes.
 
-Arithmetic is the reference vocabulary's (`ref_prims`): each element-wise op is the f32 operation torch's CPU kernel performs for
+Arithmetic is the reference vocabulary's (`operations.reference`): each element-wise op is the f32 operation torch's CPU kernel performs for
 it (true division, IEEE `sqrt`, `pow` 2 and 3 as products, `rsqrt` as `1 / sqrt`, `lerp` as `fma(w, end - start, start)` or
 `fma(w - 1, end - start, end)`, `addcmul` as `fma(value * t1, t2, self)`, `addcdiv` as `self + (value * t1) / t2`, `silu_backward`
-as `(dy * s) * fma(x, 1 - s, 1)`), and each reduction is the vocabulary's sequential one (`DotRef`, ascending from +0, where torch's
+as `(dy * s) * fma(x, 1 - s, 1)`), and each reduction is the vocabulary's sequential one (`ReferenceDot`, ascending from +0, where torch's
 kernels sum in blocks). Matrix products and the element-wise ops of `Binary`, `Unary` and `SiluBackward` also take bf16 values: a
-product is `LinearRef_v1{DT=bf16}` (operands widened, the f32 dot, its result rounded), and an element-wise op widens its bf16
+product is `ReferenceLinear_v1{format=bf16}` (operands widened, the f32 dot, its result rounded), and an element-wise op widens its bf16
 operands to f32 (`Bf16ToF32_v1`, exact), performs the f32 operation and rounds a bf16 result once (`F32ToBf16Rn_v1`), as torch
 CPU's bf16 kernels do; where torch's bf16 kernel rounds otherwise, the rule refuses. At a compute capability `cc`, a bf16 `mm` or
 `mv` is instead F.linear's GEMM as that GPU's cuBLAS computes it (`Matmul`): the route its capture fitted
@@ -17,7 +17,7 @@ CPU's bf16 kernels do; where torch's bf16 kernel rounds otherwise, the rule refu
 the GPU's (`Binary`), as are the element-wise ops' operations, `silu_backward`'s, `lerp`'s, `addcdiv`'s, `_foreach_add`'s and a
 fused AdamW step's (`Unary`, `SiluBackward`, `Lerp`, `Addcdiv`, `ForeachAdd`, `FusedAdamW`, whose `beta^step` is
 `exp(step * log(beta))`: CUDA's `powf` is not modeled); `exp`, alone or inside `sigmoid` and `silu_backward`, is CUDA's `expf`
-(`NvExpf_v1`); a vector norm or a sum of a whole tensor is its `reduce_kernel`'s (`rules.training_reduce.FullReduce`); an f32
+(`ExpF32WordCudaExpf_v1`); a vector norm or a sum of a whole tensor is its `reduce_kernel`'s (`rules.training_reduce.FullReduce`); an f32
 embedding's gradient is its kernels' (`EmbeddingDenseBackward`); and the conversions to bf16, to and from f16 and from f32 to
 int64 and uint8, a clamp and a `kthvalue` are its own (`rules.training_masks`), and `log` is CUDA's `logf` (`Log`).
 
@@ -39,13 +39,12 @@ import numpy as np
 import torch
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
+from verity.circuits.ops import fp32 as P
 from verity.circuits.ops import scalar as SC
-from op_circuits.registry import int8_exact as IE
-from op_circuits.registry import moe as MOE
-from op_circuits.registry import prims as P
-from op_circuits.registry import ref_prims as R
-from op_circuits.registry import sampling as SM
+from verity.circuits.ops.prims import F2fpBf16, F32ToBf16Rn
+from operations.math.correctly_rounded import log_rn
 
+from verity_torch.frontend.rules import words as W
 from verity_torch.frontend.rules.base import RuleSet
 from verity_torch.frontend.rules.training_attention import (
     FlashSdpa,
@@ -110,20 +109,20 @@ from verity_torch.frontend.strided_views import _tensor_type
 _BINARY = {aten.add.Tensor: "add", aten.add.Scalar: "add", aten.sub.Tensor: "sub", aten.sub.Scalar: "sub", aten.mul.Tensor: "mul",
            aten.mul.Scalar: "mul", aten.div.Tensor: "div", aten.div.Scalar: "div"}
 #: each operation's f32 Definition: torch CPU's, and the GPU's (every NaN result `F32_NAN_PTX`)
-_F32 = {"add": (P.F32Add, P.F32AddV2), "sub": (R.F32Sub, P.F32SubV2), "mul": (P.F32Mul, P.F32MulV2), "div": (P.F32Div, P.F32DivV2),
+_F32 = {"add": (P.F32Add, P.F32AddV2), "sub": (W.SubtractF32, W.SubtractF32Gpu), "mul": (P.F32Mul, P.F32MulV2), "div": (P.F32Div, P.F32DivV2),
         "fma": (P.F32Fma, P.F32FmaV2)}
 #: `exp`: the reference vocabulary's (correctly rounded) on the CPU, and CUDA's `expf` (`moe.NvExpf`) on the GPU
-_EXP = (R.F32ExpRn, MOE.NvExpf)
+_EXP = (W.ExpF32, W.ExpF32Cuda)
 
 
 class Binary(_TrainRule):
     """`add` / `sub` / `mul` / `div` (`.Tensor`, `.Scalar`) of f32, bf16, bool or int64 values, static float tensors and Python
-    numbers, broadcast, element by element as torch's CPU kernels compute them: `F32Add_v1`, `F32Sub_v1`, `F32Mul_v1`, `F32Div_v1`
+    numbers, broadcast, element by element as torch's CPU kernels compute them: `F32Add_v1`, `SubtractF32WordCanonical_v1`, `F32Mul_v1`, `F32Div_v1`
     (true division), and `add` (`sub`) with alpha != 1 one `F32Fma_v1(b, f32(alpha), a)` (`-alpha`). A bf16 operand is widened,
-    a bool one is 1.0 or +0 (`SelectF32_v1`), an int64 one of an f32 result rounded to nearest (`I64ToF32Rn_v1`) and a bf16
+    a bool one is 1.0 or +0 (`SelectF32_v1`), an int64 one of an f32 result rounded to nearest (`SignedToF32Word64_v1`) and a bf16
     result rounded once (`F32ToBf16Rn_v1`). A number is its f32 word, but in a bf16 `add` or `sub` torch CPU first rounds it (and
     a 0-d static) to bf16. At a compute capability `cc` they are the GPU's: the same operations with its NaN (`F32Add_v2`,
-    `F32Sub_v2`, `F32Mul_v2`, `F32Div_v2`, `F32Fma_v2`), a bf16 result rounded by `F2fpBf16_v1`, every number its f32 word, and a
+    `SubtractF32WordGpu_v1`, `F32Mul_v2`, `F32Div_v2`, `F32Fma_v2`), a bf16 result rounded by `F2fpBf16_v1`, every number its f32 word, and a
     division by a number the product by its reciprocal, `RN(1 / f32(s))`, which torch's CUDA kernel computes on the host.
     Refused: a bf16 add with alpha != 1, an int64 operand of a bf16 result (torch rounds it to bf16 first), a rounding mode, and
     at `cc` a division by a 0-d static tensor (the GPU multiplies by a CPU scalar's reciprocal and divides by a device tensor, and
@@ -187,22 +186,22 @@ class Binary(_TrainRule):
         else:
             ops, fn = [_operand(ctx, node, x, S) for x in (a, b)], _F32[op][gpu]
         out = _ew(ctx, node, fn, ops, S)
-        ctx.define(node, _rounded(ctx, node, out, S, P.F2fpBf16 if gpu else P.F32ToBf16Rn))
+        ctx.define(node, _rounded(ctx, node, out, S, F2fpBf16 if gpu else F32ToBf16Rn))
         ctx.record(self, node, {"shape": list(S), "dtype": _DT[ctx.dtype_of(node)], "alpha": alpha},
                    emitted=f"{fn.id} x{math.prod(S)}")
 
 
 class Unary(_TrainRule):
     """`neg`, `abs`, `floor`, `sqrt`, `rsqrt`, `reciprocal`, `exp`, `sigmoid`, `pow.Tensor_Scalar` of an f32 or bf16 value, as
-    torch's CPU kernels compute them: `abs` clears the sign bit (`F32Fabs_v1`, f32 only), `floor` is `F32Rint_v1` less one where
-    that rounded up (`F32GtStrict_v1`, `F32Sub_v1`, f32 only; exact on every word, an x rounded up being no integer, so below 2^23
+    torch's CPU kernels compute them: `abs` clears the sign bit (`F32Fabs_v1`, f32 only), `floor` is `RintF32Word_v1` less one where
+    that rounded up (`GreaterThanF32Word_v1`, `SubtractF32WordCanonical_v1`, f32 only; exact on every word, an x rounded up being no integer, so below 2^23
     in magnitude; a NaN quieted), `rsqrt` = 1 / sqrt, `sigmoid` = 1 / (1 + exp(-x)), `pow` 2 / 3 products, 0.5 sqrt, -0.5 rsqrt,
-    -1 and -2 reciprocals, 1 the operand, 0 one; `exp` is `F32ExpRn_v1` (correctly rounded, where torch's vectorized exp is not).
-    `sqrt` is IEEE's (`F32Sqrt_v1`, as CUDA's `sqrt.rn`); torch CPU's (and its `pow` 0.5) is MKL's, which is not IEEE's on some
+    -1 and -2 reciprocals, 1 the operand, 0 one; `exp` is `ExpF32WordCorrectlyRounded_v1` (correctly rounded, where torch's vectorized exp is not).
+    `sqrt` is IEEE's (`SqrtF32Word_v1`, as CUDA's `sqrt.rn`); torch CPU's (and its `pow` 0.5) is MKL's, which is not IEEE's on some
     CPUs. A bf16 operand is widened and the result rounded to bf16, except where torch's bf16 kernel rounds in between, which is
     refused: `pow` 3 and -2 round the square, and `rsqrt` (and `pow` -0.5) the square root in its scalar loop; a bf16 `abs` is
     refused too (torch's CPU kernel keeps a NaN's payload, its CUDA kernel rounds through f32). At a compute capability `cc`,
-    `exp` is CUDA's `expf` (`NvExpf_v1`, which its CUDA kernel calls), `sigmoid` its CUDA kernel's `1 / (1 + expf(-x))`, the
+    `exp` is CUDA's `expf` (`ExpF32WordCudaExpf_v1`, which its CUDA kernel calls), `sigmoid` its CUDA kernel's `1 / (1 + expf(-x))`, the
     divisions, products and sums are the GPU's (`F32Div_v2`, `F32Mul_v2`, `F32Add_v2`) and a bf16 result is rounded by
     `F2fpBf16_v1`."""
     info = _info("Unary", "aten neg/abs/floor/sqrt/rsqrt/reciprocal/exp/sigmoid/pow.Tensor_Scalar of f32 or bf16", "the operand is "
@@ -251,12 +250,12 @@ class Unary(_TrainRule):
         elif t is aten.abs.default:
             y = ew(SC.F32Fabs, x)
         elif t is aten.floor.default:
-            r = ew(IE.F32Rint, x)
-            y = ew(SC.SelectF32, _flat(_ew(ctx, node, R.F32GtStrict, [r, x], S, w=1), S, 1), ew(R.F32Sub, r, one), r)
+            r = ew(W.RintF32, x)
+            y = ew(SC.SelectF32, _flat(_ew(ctx, node, W.GreaterThanF32, [r, x], S, w=1), S, 1), ew(W.SubtractF32, r, one), r)
         elif t is aten.sqrt.default or e == 0.5:
-            y = ew(R.F32Sqrt, x)
+            y = ew(W.SqrtF32, x)
         elif t is aten.rsqrt.default or e == -0.5:
-            y = ew(div, one, ew(R.F32Sqrt, x))
+            y = ew(div, one, ew(W.SqrtF32, x))
         elif t is aten.reciprocal.default or e == -1:
             y = ew(div, one, x)
         elif t is aten.exp.default:
@@ -271,13 +270,13 @@ class Unary(_TrainRule):
             y = ew(div, one, ew(mul, x, x))
         else:
             y = ew(add, one, (_const(ctx, node, 0), None))
-        ctx.define(node, _rounded(ctx, node, y[0].reshape(_tensor_type(S, 32)), S, P.F2fpBf16 if gpu else P.F32ToBf16Rn))
+        ctx.define(node, _rounded(ctx, node, y[0].reshape(_tensor_type(S, 32)), S, F2fpBf16 if gpu else F32ToBf16Rn))
         ctx.record(self, node, {"op": str(t), "exponent": e, "dtype": _DT[ctx.dtype_of(node)]}, emitted=f"x{math.prod(S)}")
 
 
 class Log(_TrainRule):
     """`log` of an f32 or bf16 value at a compute capability `cc`, as torch's CUDA kernel computes it: CUDA's `logf`, which is
-    libdevice's ``__nv_logf`` without flush-to-zero (`NvLogf_v4`, every NaN result 0x7FFFFFFF; on bits `NvLogf_v5`), a bf16
+    libdevice's ``__nv_logf`` without flush-to-zero (`LogF32WordCudaLogfNoFlush_v1`, every NaN result 0x7FFFFFFF; on bits `NvLogf_v5`), a bf16
     operand widened and the result rounded by `F2fpBf16_v1`. Without `cc` it refuses: torch CPU's vectorized log is not
     modeled."""
     info = _info("Log", "aten.log of f32 or bf16 at a compute capability", "a compute capability",
@@ -299,15 +298,15 @@ class Log(_TrainRule):
 
     def emit(self, node, ctx):
         S = ctx.shape_of_node(node)
-        y = _ew(ctx, node, SM.NvLogfV4, [_operand(ctx, node, node.args[0], S)], S)
-        ctx.define(node, _rounded(ctx, node, y, S, P.F2fpBf16))
-        ctx.record(self, node, {"shape": list(S), "dtype": _DT[ctx.dtype_of(node)]}, emitted=f"NvLogf_v4 x{math.prod(S)}")
+        y = _ew(ctx, node, W.LogF32Cuda, [_operand(ctx, node, node.args[0], S)], S)
+        ctx.define(node, _rounded(ctx, node, y, S, F2fpBf16))
+        ctx.record(self, node, {"shape": list(S), "dtype": _DT[ctx.dtype_of(node)]}, emitted=f"LogF32WordCudaLogfNoFlush_v1 x{math.prod(S)}")
 
 
 class Lerp(_TrainRule):
     """`lerp.Scalar(start, end, w)` and `_foreach_lerp.Scalar` (each pair of its lists, an EMA's update), as torch's kernels
     compute it (`Lerp.h`, the CPU's vectorized form alike): `fma(c, end - start, base)` with `c, base = (w, start)` if |w| < 0.5
-    else `(w - 1, end)` (`F32Sub_v1`, `F32Fma_v1`), and at a compute capability `cc` the GPU's operations (`F32Sub_v2`,
+    else `(w - 1, end)` (`SubtractF32WordCanonical_v1`, `F32Fma_v1`), and at a compute capability `cc` the GPU's operations (`SubtractF32WordGpu_v1`,
     `F32Fma_v2`): its `self + w * (end - self)` and `end - (end - self) * (1 - w)` are each one FFMA."""
     info = _info("Lerp", "aten.lerp.Scalar / _foreach_lerp.Scalar of f32 values", "start and end are f32 values or static, of one "
                  "shape in a foreach pair", "the weight is a Python number")
@@ -416,10 +415,10 @@ class Addcdiv(_TrainRule):
 
 class SiluBackward(_TrainRule):
     """`silu_backward(dy, x)` = `(dy * s) * fma(x, 1 - s, 1)` with `s = 1 / (1 + exp(-x))`, the form of torch's kernels (its
-    CPU kernel's scalar loop exactly; nvcc contracts `1 + x * (1 - s)` to one FFMA): `F32ExpRn_v1` as `Unary`'s `exp`,
-    `F32Add_v1`, `F32Div_v1`, `F32Sub_v1`, `F32Fma_v1`, `F32Mul_v1`. bf16 operands are widened and the result rounded once
+    CPU kernel's scalar loop exactly; nvcc contracts `1 + x * (1 - s)` to one FFMA): `ExpF32WordCorrectlyRounded_v1` as `Unary`'s `exp`,
+    `F32Add_v1`, `F32Div_v1`, `SubtractF32WordCanonical_v1`, `F32Fma_v1`, `F32Mul_v1`. bf16 operands are widened and the result rounded once
     (`F32ToBf16Rn_v1`), as both kernels compute in f32. At a compute capability `cc` the operations are the GPU's
-    (`F32Add_v2`, ..., `F32Mul_v2`), `exp` CUDA's `expf` (`NvExpf_v1`, as `Unary`'s) and a bf16 result is rounded by
+    (`F32Add_v2`, ..., `F32Mul_v2`), `exp` CUDA's `expf` (`ExpF32WordCudaExpf_v1`, as `Unary`'s) and a bf16 result is rounded by
     `F2fpBf16_v1`."""
     info = _info("SiluBackward", "aten.silu_backward of f32 or bf16", "dy and x are values of the result's dtype",
                  "one batch per step over the elements")
@@ -451,7 +450,7 @@ class SiluBackward(_TrainRule):
         s = ew("div", one, ew("add", one, ew(_EXP[gpu], ew(SC.F32Neg, x))))
         t = ew("fma", x, ew("sub", one, s), one)
         y = _ew(ctx, node, _F32["mul"][gpu], [ew("mul", dy, s), t], S)
-        ctx.define(node, _rounded(ctx, node, y, S, P.F2fpBf16 if gpu else P.F32ToBf16Rn))
+        ctx.define(node, _rounded(ctx, node, y, S, F2fpBf16 if gpu else F32ToBf16Rn))
         ctx.record(self, node, {"shape": list(S), "dtype": _DT[ctx.dtype_of(node)]}, emitted=f"x{math.prod(S)}")
 
 
@@ -500,10 +499,10 @@ class FusedAdamW(_TrainRule):
         v1 = fma(beta2, v, fma(-beta2, g * g, g * g))
         p2 = p1 - RN(step_size * m1) / (sqrt(v1) / bc2_sqrt + eps)
 
-    (`F32Fma_v2`, `F32Mul_v2`, `F32Div_v2`, `F32Add_v2`, `F32Sub_v2`; `sqrt` IEEE's, `F32Sqrt_v1`), each tensor's
+    (`F32Fma_v2`, `F32Mul_v2`, `F32Div_v2`, `F32Add_v2`, `SubtractF32WordGpu_v1`; `sqrt` IEEE's, `SqrtF32Word_v1`), each tensor's
     `step_size = lr / bc1`, `bc1 = 1 - beta1^step` and `bc2_sqrt = sqrt(1 - beta2^step)` from its step count. The kernel's `beta^step`
     is CUDA's `powf`, which no Definition models: here it is `exp(step * log(beta))`, the product `F32Mul_v2`, the exp
-    `F32ExpRn_v1` and `log(beta)` a correctly rounded constant. The gradients are returned as given. Refused without `cc` (torch
+    `ExpF32WordCorrectlyRounded_v1` and `log(beta)` a correctly rounded constant. The gradients are returned as given. Refused without `cc` (torch
     CPU's fused kernel computes in double), and amsgrad, maximize, a gradient scale or inf flag, or a tensor not f32 (the
     mixed-precision kernel is another)."""
     info = _info("FusedAdamW", "aten._fused_adamw of f32 values at a compute capability", "every tensor an f32 value, each step "
@@ -548,12 +547,12 @@ class FusedAdamW(_TrainRule):
         steps = Coll(Array(T, F32), concat([ctx.coll(s).reshape(Array(1, F32)).refs for s in ss]))
 
         def one_minus_pow(beta) -> Coll:
-            log_beta = _const(ctx, node, R.f32_log_rn_bits(_bits(beta)))
-            x = _batch(ctx, node, R.F32ExpRn, _batch(ctx, node, mul, steps, log_beta, axes=(0, None)), axes=(0,))
+            log_beta = _const(ctx, node, log_rn(_bits(beta)))
+            x = _batch(ctx, node, W.ExpF32, _batch(ctx, node, mul, steps, log_beta, axes=(0, None)), axes=(0,))
             return _batch(ctx, node, sub, _const(ctx, node, _bits(1.0)), x, axes=(None, 0))
 
         step_size = _batch(ctx, node, div, _const(ctx, node, _bits(lr)), one_minus_pow(b1), axes=(None, 0))
-        bc2_sqrt = _batch(ctx, node, R.F32Sqrt, one_minus_pow(b2), axes=(0,))
+        bc2_sqrt = _batch(ctx, node, W.SqrtF32, one_minus_pow(b2), axes=(0,))
         new_p, new_m, new_v = [], [], []
         for i, (p, g, m, v) in enumerate(zip(ps, gs, ms, vs)):
             S = _shape(ctx, p)
@@ -566,7 +565,7 @@ class FusedAdamW(_TrainRule):
             m1 = op(fma, c(b1), M_, op(fma, c(-b1), G_, G_))
             gg = op(mul, G_, G_)
             v1 = op(fma, c(b2), V_, op(fma, c(-b2), gg, gg))
-            den = op(add, op(div, op(R.F32Sqrt, v1), (bc2_sqrt[i], None)), c(eps))
+            den = op(add, op(div, op(W.SqrtF32, v1), (bc2_sqrt[i], None)), c(eps))
             p2 = op(sub, p1, op(div, op(mul, (step_size[i], None), m1), den))
             new_p.append(p2[0].reshape(_tensor_type(S, 32)))
             new_m.append(m1[0].reshape(_tensor_type(S, 32)))
@@ -574,8 +573,8 @@ class FusedAdamW(_TrainRule):
         ctx.define(node, [new_p, [ctx.coll(g) for g in gs], new_m, new_v, []])
         n = sum(math.prod(_shape(ctx, p)) for p in ps)
         ctx.record(self, node, {"tensors": T, "elements": n, **{k: float(x) for k, x in zip(_ADAMW_KW, (lr, b1, b2, wd, eps))},
-                                "pow": "exp(step * log(beta)): F32Mul_v2, F32ExpRn_v1 (CUDA's powf is not modeled)"},
-                   emitted=f"F32Fma_v2 x{(5 if wd != 0 else 4) * n} + F32Mul_v2/F32Div_v2/F32Add_v2/F32Sub_v2/F32Sqrt_v1 per element")
+                                "pow": "exp(step * log(beta)): F32Mul_v2, ExpF32WordCorrectlyRounded_v1 (CUDA's powf is not modeled)"},
+                   emitted=f"F32Fma_v2 x{(5 if wd != 0 else 4) * n} + F32Mul_v2/F32Div_v2/F32Add_v2/SubtractF32WordGpu_v1/SqrtF32Word_v1 per element")
 
 
 def training_rules(min_view_leaves: int = 0, cc: tuple[int, int] | None = None, tf32: bool = False,
@@ -586,7 +585,7 @@ def training_rules(min_view_leaves: int = 0, cc: tuple[int, int] | None = None, 
     that are not one run) and `Matmul` before them, the element-wise, optimizer-count, reduction, softmax, loss, embedding,
     comparison, mask, integer, conversion, lookup, order-statistic and copy rules after. `min_view_leaves` is 0 by default:
     the default views write a permuted view of fewer leaves than their limit as a list of its leaves, which the root's replay then
-    substitutes as one reference part per leaf.  `cc` (`cublas_bf16.TRAIN_CC`): bf16 `mm`s and `mv`s as that GPU's cuBLAS computes
+    substitutes as one reference part per leaf.  `cc` (`matmul_backward.CAPTURED_CC`): bf16 `mm`s and `mv`s as that GPU's cuBLAS computes
     them (`Matmul`), every add, sub, mul and div as its kernels do (`Binary`; `Unary`, `SiluBackward`, `ForeachAdd`, `Lerp` and
     `Addcdiv` take the same operations, and `Unary`'s and `SiluBackward`'s `exp` is CUDA's `expf`) and the conversions to bf16,
     to and from f16 and from f32 to int64 and uint8 as its kernels do (`Cast`), both placed first, before the default rules' CPU kinds, a whole tensor's vector norm or sum as its `reduce_kernel` does

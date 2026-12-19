@@ -1,5 +1,5 @@
 """Reference-mode op rules (GUIDANCE §43.2 (B)): unannotated f32 / bf16 modules -> NUMERIC's reference kinds
-(`library/circuits/op_circuits/registry/ref_prims.py`, vocabulary `verity-ref-vocab/1`). Every rule checks dtypes and shapes
+(`operations.reference`). Every rule checks dtypes and shapes
 structurally; anything else is `Unsupported`. The reference kinds *define* the arithmetic (sequential f32 chains,
 one DT rounding at stated points); torch CPU agreement is measured, not assumed (`docs/data/ref-prims/`).
 """
@@ -89,9 +89,9 @@ class LinearRule(OpRule):
                    emitted=f"{gemm.id} x{len(rows)}" + (f" + {bias.id} x{len(rows)}" if bias else ""))
 
 
-class LinearRefRule(OpRule):
+class ReferenceLinearRule(OpRule):
     """Reference mode: `aten.linear(x, W[N,K], b?)` and GPT-2 `Conv1D`'s `aten.addmm(b, x, W[K,N])` -> one
-    `LinearRef_v1{K,N,DT,BIAS}` call per row (bias fused: one f32 add before the DT rounding, as CPU oneDNN/MKL do).
+    `ReferenceLinear_v1{depth,width,format,bias}` call per row (bias fused: one f32 add before the DT rounding, as CPU oneDNN/MKL do).
     DT is the operands' common dtype (f32 or bf16); `addmm` binds only with beta = alpha = 1 (else it is not a linear)."""
 
     modes = frozenset({"reference"})
@@ -100,7 +100,7 @@ class LinearRefRule(OpRule):
                                    "W is 2-D and its contraction dim equals x.shape[-1]; b is [N] or absent",
                                    "addmm: alpha == beta == 1 and x is 2-D",
                                    "one kind call per row: rows are independent"),
-                    evidence_domain="numerics are LinearRef_v1's (sequential f32 fma chain from +0, fused bias add, one DT rounding) — reference-defined")
+                    evidence_domain="numerics are ReferenceLinear_v1's (sequential f32 fma chain from +0, fused bias add, one DT rounding) — reference-defined")
 
     def targets(self):
         return {aten.linear.default, aten.addmm.default}
@@ -182,7 +182,7 @@ class ElementwiseRefRule(OpRule):
                                    ("binary operands have identical shapes, OR exactly one of them is a 0-d parameter/buffer of the module (G-RH-17: "
                                     "its one Input leaf is read N times; name / kind / dtype / value recorded); no other broadcast, no Python scalar"),
                                    "add.Tensor alpha == 1", "gelu approximate == 'tanh'"),
-                    evidence_domain="numerics are the ReluRef/SiluRef/GeluRef/AddRef/MulRef kinds' — reference-defined")
+                    evidence_domain="numerics are `ReferencePointwise_v1`'s — reference-defined")
 
     def targets(self):
         return set(self._UNARY) | set(self._BINARY)
@@ -269,16 +269,16 @@ class ElementwiseRefRule(OpRule):
         ctx.record(self, node, rec, emitted=fn.id)
 
 
-class LayerNormRefRule(OpRule):
+class ReferenceLayerNormRule(OpRule):
     """`aten.layer_norm(x, [N], g, b, eps)` / `native_layer_norm` over the last dim with affine weight and bias ->
-    one `LayerNormRef_v1{N,EPS,DT}` call per row (two-pass mean/biased-variance, reference roundings)."""
+    one `ReferenceLayerNorm_v1{width,format}` call per row (two-pass mean/biased-variance, reference roundings)."""
 
     modes = frozenset({"reference"})
     info = RuleInfo("LayerNorm[reference]", 1, "op-binding", applies_to="aten.layer_norm / native_layer_norm over the last dim with g and b",
                     preconditions=("x, g, b are value collections of one dtype in {f32, bf16}", "normalized_shape == [x.shape[-1]]",
                                    "g and b are present ([N]); elementwise_affine=False needs constant rows (not bound)",
                                    "one kind call per row"),
-                    evidence_domain="numerics are LayerNormRef_v1's — reference-defined")
+                    evidence_domain="numerics are ReferenceLayerNorm_v1's — reference-defined")
 
     def targets(self):
         return {aten.layer_norm.default, aten.native_layer_norm.default}
@@ -330,14 +330,14 @@ class LayerNormRefRule(OpRule):
         ctx.record(self, node, {"N": N, "EPS": eps, "DT": DT, "rows": len(rows)}, emitted=f"{fn.id} x{len(rows)}")
 
 
-class RMSNormRefRule(OpRule):
+class ReferenceRmsNormRule(OpRule):
     """HF-style eager RMSNorm is a *decomposed* pattern (pow/mean/rsqrt/mul) — not bound here (see `_DECOMPOSED_HINTS`).
-    This rule binds only an explicit `aten.rms_norm(x, [N], w, eps)` op (torch >= 2.4) -> `RMSNormRef_v1{N,EPS,DT}` per row."""
+    This rule binds only an explicit `aten.rms_norm(x, [N], w, eps)` op (torch >= 2.4) -> `ReferenceRmsNorm_v1{width,format}` per row."""
 
     modes = frozenset({"reference"})
     info = RuleInfo("RMSNorm[reference]", 1, "op-binding", applies_to="aten.rms_norm over the last dim with weight",
                     preconditions=("x, w are value collections of one dtype in {f32, bf16}", "normalized_shape == [x.shape[-1]]", "eps given"),
-                    evidence_domain="numerics are RMSNormRef_v1's — reference-defined")
+                    evidence_domain="numerics are ReferenceRmsNorm_v1's — reference-defined")
 
     def targets(self):
         t = getattr(aten, "rms_norm", None)
@@ -407,7 +407,7 @@ class CastRefRule(OpRule):
 
 
 class MatmulRefRule(OpRule):
-    """`aten.matmul / mm / bmm (a[..., M, K] @ b[..., K, N])` in reference mode -> one `LinearRef_v1{K,N,DT,BIAS=false}` call per
+    """`aten.matmul / mm / bmm (a[..., M, K] @ b[..., K, N])` in reference mode -> one `ReferenceLinear_v1{depth,width,format,bias=False}` call per
     row of `a` with `b`'s [K,N] slice read transposed (a view — reference-sequence permutation, no gates). Covers GPT-2 `Conv1D`
     (`x @ W[in,out]`, W a parameter) and activation×activation products (`q @ k^T`, `p @ v`) alike: the kind does not care which
     operand is a parameter (XFER-G1). Batch dims must agree (no broadcasting of batch dims)."""
@@ -416,8 +416,8 @@ class MatmulRefRule(OpRule):
     info = RuleInfo("Matmul[reference]", 1, "op-binding", applies_to="aten.matmul / mm / bmm with a[..., M, K] @ b[..., K, N] on f32 or bf16 values",
                     preconditions=("both operands are value collections of one dtype in {f32, bf16}", "a is >= 2-D, b is >= 2-D, a.shape[-1] == b.shape[-2]",
                                    "leading (batch) dims are equal (or b is 2-D and shared by every row of a)",
-                                   "one LinearRef{K,N,BIAS=false} call per (batch, row): rows are independent"),
-                    evidence_domain="numerics are LinearRef_v1's (sequential f32 fma chain from +0, one DT rounding) — reference-defined")
+                                   "one ReferenceLinear{depth,width,bias=False} call per (batch, row): rows are independent"),
+                    evidence_domain="numerics are ReferenceLinear_v1's (sequential f32 fma chain from +0, one DT rounding) — reference-defined")
 
     def targets(self):
         return {aten.matmul.default, aten.mm.default, aten.bmm.default}
@@ -478,13 +478,13 @@ class MatmulRefRule(OpRule):
 
 class BroadcastBiasAddRefRule(OpRule):
     """`aten.add.Tensor(x[..., N], b[N])` (a bias broadcast over the leading dims — GPT-2 `Conv1D`'s `+ b` after `matmul`) -> one
-    `AddRef_v1{N,DT}` call per row. Same-shape adds are `Elementwise[reference]`."""
+    `ReferencePointwise_v1{width,format,operation="add"}` call per row. Same-shape adds are `Elementwise[reference]`."""
 
     modes = frozenset({"reference"})
     info = RuleInfo("BroadcastBiasAdd[reference]", 1, "op-binding", applies_to="aten.add.Tensor(x[..., N], b[N]) with b 1-D, alpha == 1, one dtype",
                     preconditions=("both operands are value collections of one dtype in {f32, bf16}", "b is 1-D of length x.shape[-1]; x is >= 2-D",
-                                   "alpha == 1", "one AddRef call per row of x"),
-                    evidence_domain="numerics are AddRef_v1's — reference-defined")
+                                   "alpha == 1", "one ReferencePointwise call per row of x"),
+                    evidence_domain="numerics are ReferencePointwise_v1's — reference-defined")
 
     def targets(self):
         return {aten.add.Tensor}
@@ -517,15 +517,15 @@ class BroadcastBiasAddRefRule(OpRule):
         ctx.record(self, node, {"dtype": DT, "N": N, "rows": len(rows)}, emitted=f"{fn.id} x{len(rows)}")
 
 
-class EmbeddingRefRule(OpRule):
-    """`aten.embedding(table[V,H], ids)` with ids a *value* (a prescribed input or a computed token) -> `EmbeddingRef_v1{V,H,DT}` per
-    token; int64 ids are narrowed first with `I64ToI32_v1` (range-checked). Static ids (`wpe[arange(T)]`) stay
+class ReferenceEmbeddingRule(OpRule):
+    """`aten.embedding(table[V,H], ids)` with ids a *value* (a prescribed input or a computed token) -> `ReferenceEmbedding_v1{rows,width,format}` per
+    token; int64 ids are narrowed first with `SignedNarrowWord6432_v1` (range-checked). Static ids (`wpe[arange(T)]`) stay
     `StaticGather_v1`.
 
     v2 (G-RH-14): `padding_idx` may be any Python int or None. ATen's forward `embedding(weight, indices, padding_idx, …)` is
     `weight.index_select(0, indices)` whatever `padding_idx` is — the argument is read only by `embedding_backward` (it zeroes the
     gradient of that row) and by `nn.Embedding.__init__` (it zero-initialises the row, a fact about the weights, not the op). So the
-    forward IS the plain gather and the kind is the same `EmbeddingRef_v1{V,H,DT}`; the value is recorded. `scale_grad_by_freq` /
+    forward IS the plain gather and the kind is the same `ReferenceEmbedding_v1{rows,width,format}`; the value is recorded. `scale_grad_by_freq` /
     `sparse` stay refused as before (also gradient-only, but not observed on any class; not widened without a case)."""
 
     modes = frozenset({"reference"})
@@ -533,8 +533,8 @@ class EmbeddingRefRule(OpRule):
                     preconditions=("table is a value collection [V, H] of dtype in {f32, bf16}", "ids is a value collection (not static structure) of int32 or int64 leaves",
                                    ("padding_idx is a Python int or None (forward-irrelevant: ATen's embedding forward is the row gather for every "
                                     "padding_idx; only embedding_backward reads it) — recorded; scale_grad_by_freq / sparse are defaults"),
-                                   "one EmbeddingRef call per token (+ one I64ToI32 per int64 token)"),
-                    evidence_domain="numerics are EmbeddingRef_v1's (row gather) and I64ToI32_v1's — reference-defined")
+                                   "one ReferenceEmbedding call per token (+ one I64ToI32 per int64 token)"),
+                    evidence_domain="numerics are ReferenceEmbedding_v1's (row gather) and SignedNarrowWord6432_v1's — reference-defined")
 
     def targets(self):
         return {aten.embedding.default}
@@ -586,12 +586,12 @@ class EmbeddingRefRule(OpRule):
         ctx.record(self, node, {"dtype": DT, "V": V, "H": H, "tokens": n, "ids_width": w, "narrowed": narrow is not None,
                                 "padding_idx": pad, "padding_idx_forward_effect": "none (row gather; padding_idx is read by embedding_backward only)"
                                 if pad is not None else "n/a"},
-                   emitted=f"{fn.id} x{n}" + (f" + I64ToI32_v1 x{n}" if narrow else ""))
+                   emitted=f"{fn.id} x{n}" + (f" + SignedNarrowWord6432_v1 x{n}" if narrow else ""))
 
 
 class SdpaRefRule(OpRule):
     """`F.scaled_dot_product_attention(q, k, v, attn_mask, dropout_p=0, is_causal, scale, enable_gqa)` with `q [.., NH, T, D]`,
-    `k, v [.., KVH, T, D]` of one dtype -> `EagerAttentionRef_v1{T=i+1,NH,KVH,D,DT,SCALE_OP="mul"}` per query row i: causal
+    `k, v [.., KVH, T, D]` of one dtype -> `ReferenceAttention_v1{keys=i+1,heads,kv_heads,width,format,scale="multiply"}` per query row i: causal
     masking = the row reads keys 0..i only (exact), the scale `D^-0.5` applied to the scores. The *reference*
     arithmetic is the kind's (f32 sequential dot, one DT rounding per stated point); torch's math SDPA scales q and k by
     sqrt(scale) before the matmul — agreement with torch CPU is measured, not assumed, as for every reference kind.
@@ -604,8 +604,8 @@ class SdpaRefRule(OpRule):
         pattern, T != S) is refused;
       * an explicit `scale` equal, as f32, to `D^-0.5` — the constant the kind applies (`RN32(D^-0.5)`); any other value is refused;
       * `enable_gqa=True` with `NH % KVH == 0`: torch defines it as `k, v = k.repeat_interleave(NH // KVH, dim=-3)` — query head h
-        reads KV head `h // (NH // KVH)` — which is exactly `EagerAttentionRef{NH, KVH}`'s head mapping (its docstring: HF `repeat_kv`),
-        so the kind is called with the un-repeated `[T][KVH][D]` caches; the per-head arithmetic (`EagerAttentionHeadRef`) is
+        reads KV head `h // (NH // KVH)` — which is exactly `ReferenceAttention{heads, kv_heads}`'s head mapping (its docstring: HF `repeat_kv`),
+        so the kind is called with the un-repeated `[T][KVH][D]` caches; the per-head arithmetic (`ReferenceAttentionHead`) is
         unchanged. Head counts that do not divide are refused.
     Dropout, a non-causal call, a mask together with `is_causal=True` are not this rule."""
     modes = frozenset({"reference"})
@@ -619,7 +619,7 @@ class SdpaRefRule(OpRule):
                                    "scale is None or np.float32(scale) == np.float32(D ** -0.5)",
                                    ("enable_gqa False with KVH == NH, or enable_gqa True with NH % KVH == 0 (torch: k, v repeat_interleave'd "
                                     "NH//KVH over heads == the kind's head h -> KV head h // (NH//KVH))")),
-                    evidence_domain="structural; numerics: EagerAttentionRef_v1 (reference-defined)")
+                    evidence_domain="structural; numerics: ReferenceAttention_v1 (reference-defined)")
 
     def targets(self):
         return {aten.scaled_dot_product_attention.default}
@@ -730,17 +730,17 @@ class SdpaRefRule(OpRule):
                                 "scale": "D^-0.5 (default)" if scale is None else f"{scale} == D^-0.5 as f32",
                                 "enable_gqa": bool(gqa),
                                 "torch_arithmetic_note": "torch math SDPA scales q,k by sqrt(scale) before the dot; the kind scales the scores"},
-                   emitted=f"EagerAttentionRef_v1{{T=1..{T},NH={NH},KVH={KVH},D={D},DT={DT},SCALE_OP=mul}} x{T * nb}")
+                   emitted=f"ReferenceAttention_v1{{keys=1..{T},heads={NH},kv_heads={KVH},width={D},format={DT},scale=multiply}} x{T * nb}")
 
 
-class SoftmaxRefRule(OpRule):
-    """`aten._softmax(x, dim=-1, half_to_float=False)` / `aten.softmax.int` over the last dim -> `SoftmaxRef_v1{N,DT}` per row."""
+class ReferenceSoftmaxRule(OpRule):
+    """`aten._softmax(x, dim=-1, half_to_float=False)` / `aten.softmax.int` over the last dim -> `ReferenceSoftmax_v1{width,format}` per row."""
 
     modes = frozenset({"reference"})
     info = RuleInfo("Softmax[reference]", 1, "op-binding", applies_to="aten._softmax / softmax.int over the last dim, no dtype change",
                     preconditions=("x is a value collection of dtype in {f32, bf16}", "dim is the last axis", "half_to_float is False / dtype is None",
-                                   "one SoftmaxRef call per row"),
-                    evidence_domain="numerics are SoftmaxRef_v1's — reference-defined")
+                                   "one ReferenceSoftmax call per row"),
+                    evidence_domain="numerics are ReferenceSoftmax_v1's — reference-defined")
 
     def targets(self):
         return {aten._softmax.default, aten.softmax.int}
@@ -776,15 +776,15 @@ class SoftmaxRefRule(OpRule):
         ctx.record(self, node, {"dtype": DT, "N": N, "rows": len(rows)}, emitted=f"{fn.id} x{len(rows)}")
 
 
-class ArgmaxRefRule(OpRule):
-    """`aten.argmax(logits[.., V], dim=-1|None, keepdim=False)` -> `ArgmaxRef_v1{V,DT}` per row (lowest index among maxima); the
+class ReferenceArgmaxRule(OpRule):
+    """`aten.argmax(logits[.., V], dim=-1|None, keepdim=False)` -> `ReferenceArgmax_v1{width,format}` per row (lowest index among maxima); the
     torch int64 result is carried as the kind's I32 token."""
 
     modes = frozenset({"reference"})
     info = RuleInfo("Argmax[reference]", 1, "op-binding", applies_to="aten.argmax over the last axis of f32|bf16 logits, keepdim False",
                     preconditions=("logits is a value collection of dtype in {f32, bf16}", "reduction over the last axis (or the whole 1-D tensor)",
                                    "keepdim is False", "the int64 result is represented as I32 (values < V)"),
-                    evidence_domain="numerics are ArgmaxRef_v1's — reference-defined")
+                    evidence_domain="numerics are ReferenceArgmax_v1's — reference-defined")
 
     def targets(self):
         return {aten.argmax.default}
@@ -822,14 +822,14 @@ class ArgmaxRefRule(OpRule):
 
 class IntCatNarrowRule(OpRule):
     """`aten.cat / stack` of integer token collections of mixed leaf widths (an int64 prompt Input concatenated with the I32
-    tokens `ArgmaxRef` selects — torch calls both int64) -> every 64-bit leaf narrowed with `I64ToI32_v1`, then the plain
+    tokens `ReferenceArgmax` selects — torch calls both int64) -> every 64-bit leaf narrowed with `SignedNarrowWord6432_v1`, then the plain
     concatenation of I32 leaves. Same-width cats are `CatStack_v1` (no gates)."""
 
     modes = frozenset({"reference"})
     info = RuleInfo("IntCatNarrow[reference]", 1, "op-binding", applies_to="aten.cat / aten.stack of int64|int32 token collections with mixed 64/32-bit leaves",
                     preconditions=("every part is a value collection of 32- or 64-bit integer leaves and at least one differs", "the torch result dtype is int64",
                                    "one I64ToI32 call per 64-bit leaf (range-checked by the kind)"),
-                    evidence_domain="numerics are I64ToI32_v1's — reference-defined; the concatenation itself is structural")
+                    evidence_domain="numerics are SignedNarrowWord6432_v1's — reference-defined; the concatenation itself is structural")
 
     def targets(self):
         return {aten.cat.default, aten.stack.default}
@@ -875,12 +875,12 @@ class IntCatNarrowRule(OpRule):
         shp0 = shape_of(outs[0].type)[0]
         total = sum(shape_of(o.type)[0][0] for o in outs)
         ctx.define(node, Coll(_tensor_type((total,) + tuple(shp0[1:]), 32), concat([o.refs for o in outs])))
-        ctx.record(self, node, {"parts": len(parts), "narrowed_leaves": n64}, emitted=f"I64ToI32_v1 x{n64}")
+        ctx.record(self, node, {"parts": len(parts), "narrowed_leaves": n64}, emitted=f"SignedNarrowWord6432_v1 x{n64}")
 
 
 from verity_torch.frontend.rules.patterns import PATTERN_RULES  # noqa: E402  (pattern rules are tried before the single-op rules of the same target)
 
-REFERENCE_RULES = [*PATTERN_RULES, LinearRefRule(), MatmulRefRule(), ElementwiseRefRule(), BroadcastBiasAddRefRule(), LayerNormRefRule(),
-                   RMSNormRefRule(), EmbeddingRefRule(), SdpaRefRule(), SoftmaxRefRule(), ArgmaxRefRule(), IntCatNarrowRule(), CastRefRule()]
+REFERENCE_RULES = [*PATTERN_RULES, ReferenceLinearRule(), MatmulRefRule(), ElementwiseRefRule(), BroadcastBiasAddRefRule(), ReferenceLayerNormRule(),
+                   ReferenceRmsNormRule(), ReferenceEmbeddingRule(), SdpaRefRule(), ReferenceSoftmaxRule(), ReferenceArgmaxRule(), IntCatNarrowRule(), CastRefRule()]
 
-__all__ = ["REFERENCE_RULES", "LinearRule", "LinearRefRule"]
+__all__ = ["REFERENCE_RULES", "LinearRule", "ReferenceLinearRule"]

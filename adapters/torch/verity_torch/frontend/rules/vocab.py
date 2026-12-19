@@ -13,11 +13,11 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from operations import reference as RF
 from verity.circuits.defs import bind as ir_bind
-from op_circuits.registry import ref_prims as RP
-from op_circuits.registry import value_inputs as _vi
 
 from verity_torch.frontend.rules import ref_kinds as R
+from verity_torch.frontend.rules import words as W
 
 @dataclass
 class Vocabulary:
@@ -55,47 +55,51 @@ class Vocabulary:
         return d
 
 
-def _ref_doc(d) -> str:
-    return (d.doc or "").split("\n")[0].strip()
+def _pointwise(operation: str):
+    return lambda N, DT: ir_bind(RF.ReferencePointwise, width=N, format=DT, operation=operation)
 
+
+#: the attention score's scale by the role's ``SCALE_OP``
+_SCALE = {"mul": "multiply", "div": "divide"}
 
 REFERENCE_CPU_F32 = Vocabulary(
-    "reference-ref-prims", "reference", None,
+    "reference", "reference", None,
     kinds={
-        "linear": lambda K, N, DT, BIAS: ir_bind(RP.LinearRef, K=K, N=N, DT=DT, BIAS=bool(BIAS)),
-        "add": lambda N, DT: ir_bind(RP.AddRef, N=N, DT=DT),
-        "mul": lambda N, DT: ir_bind(RP.MulRef, N=N, DT=DT),
-        "relu": lambda N, DT: ir_bind(RP.ReluRef, N=N, DT=DT),
-        "silu": lambda N, DT: ir_bind(RP.SiluRef, N=N, DT=DT),
-        "gelu": lambda N, DT, APPROX: ir_bind(RP.GeluRef, N=N, DT=DT, APPROX=APPROX),
-        "layer_norm": lambda N, EPS, DT: ir_bind(RP.LayerNormRef, N=N, EPS=EPS, DT=DT),
-        "rmsnorm": lambda N, EPS, DT: ir_bind(RP.RMSNormRef, N=N, EPS=EPS, DT=DT),
-        "layer_norm_value": lambda N, DT: ir_bind(_vi.LayerNormRefV2, N=N, DT=DT),
-        "rmsnorm_value": lambda N, DT: ir_bind(_vi.RMSNormRefV2, N=N, DT=DT),
-        "softmax": lambda N, DT: ir_bind(RP.SoftmaxRef, N=N, DT=DT),
-        "embedding": lambda V, H, DT: ir_bind(RP.EmbeddingRef, V=V, H=H, DT=DT),
-        "argmax": lambda V, DT: ir_bind(RP.ArgmaxRef, V=V, DT=DT),
-        "i64_to_i32": lambda: RP.I64ToI32,
-        "eager_attention": lambda T, NH, KVH, D, DT, SCALE_OP: ir_bind(RP.EagerAttentionRef, T=T, NH=NH, KVH=KVH, D=D, DT=DT, SCALE_OP=SCALE_OP),
-        "rope_heads": lambda NHEADS, D, DT: ir_bind(RP.RoPEHeadsRef, NHEADS=NHEADS, D=D, DT=DT),
+        "linear": lambda K, N, DT, BIAS: ir_bind(RF.ReferenceLinear, depth=K, width=N, format=DT, bias=bool(BIAS)),
+        "add": _pointwise("add"),
+        "mul": _pointwise("multiply"),
+        "relu": _pointwise("relu"),
+        "silu": _pointwise("silu"),
+        "gelu": lambda N, DT, APPROX: _pointwise(f"gelu_{APPROX}")(N, DT),
+        "layer_norm_value": lambda N, DT: ir_bind(RF.ReferenceLayerNorm, width=N, format=DT),
+        "rmsnorm_value": lambda N, DT: ir_bind(RF.ReferenceRmsNorm, width=N, format=DT),
+        "softmax": lambda N, DT: ir_bind(RF.ReferenceSoftmax, width=N, format=DT),
+        "embedding": lambda V, H, DT: ir_bind(RF.ReferenceEmbedding, rows=V, width=H, format=DT),
+        "argmax": lambda V, DT: ir_bind(RF.ReferenceArgmax, width=V, format=DT),
+        "i64_to_i32": lambda: W.I64ToI32,
+        "eager_attention": lambda T, NH, KVH, D, DT, SCALE_OP: ir_bind(
+            RF.ReferenceAttention, keys=T, heads=NH, kv_heads=KVH, width=D, format=DT, scale=_SCALE[SCALE_OP]),
+        "rope_heads": lambda NHEADS, D, DT: ir_bind(RF.ReferenceRotaryEmbedding, heads=NHEADS, width=D, format=DT),
         "bf16_to_f32": lambda N: ir_bind(R.DeriveRefBf16ToF32, N=N),
         "f32_to_bf16": lambda N: ir_bind(R.DeriveRefF32ToBf16Rn, N=N),
     },
     notes={
-        "linear": "LinearRef_v1{K,N,DT,BIAS}: " + _ref_doc(RP.LinearRef),
-        "add": "AddRef_v1{N,DT}: " + _ref_doc(RP.AddRef), "mul": "MulRef_v1{N,DT}: " + _ref_doc(RP.MulRef),
-        "relu": "ReluRef_v1{N,DT}: " + _ref_doc(RP.ReluRef), "silu": "SiluRef_v1{N,DT}: " + _ref_doc(RP.SiluRef),
-        "gelu": "GeluRef_v1{N,DT,APPROX}: " + _ref_doc(RP.GeluRef), "layer_norm": "LayerNormRef_v1{N,EPS,DT}: " + _ref_doc(RP.LayerNormRef),
-        "rmsnorm": "RMSNormRef_v1{N,EPS,DT}: " + _ref_doc(RP.RMSNormRef),
-        "layer_norm_value": "LayerNormRef_v2{N,DT}(x, g, b, eps): LayerNormRef_v1's body with eps an input",
-        "rmsnorm_value": "RMSNormRef_v2{N,DT}(x, w, eps): RMSNormRef_v1's body with eps an input", "softmax": "SoftmaxRef_v1{N,DT}: " + _ref_doc(RP.SoftmaxRef),
-        "embedding": "EmbeddingRef_v1{V,H,DT}: " + _ref_doc(RP.EmbeddingRef), "argmax": "ArgmaxRef_v1{V,DT}: " + _ref_doc(RP.ArgmaxRef),
-        "i64_to_i32": "I64ToI32_v1: " + _ref_doc(RP.I64ToI32),
-        "eager_attention": "EagerAttentionRef_v1{T,NH,KVH,D,DT,SCALE_OP}: " + _ref_doc(RP.EagerAttentionRef),
-        "rope_heads": "RoPEHeadsRef_v1{NHEADS,D,DT}: " + _ref_doc(RP.RoPEHeadsRef),
+        "linear": "ReferenceLinear_v1{depth,width,format,bias}",
+        "add": "ReferencePointwise_v1{width,format,operation=add}",
+        "mul": "ReferencePointwise_v1{width,format,operation=multiply}",
+        "relu": "ReferencePointwise_v1{width,format,operation=relu}",
+        "silu": "ReferencePointwise_v1{width,format,operation=silu}",
+        "gelu": "ReferencePointwise_v1{width,format,operation=gelu_tanh}",
+        "layer_norm_value": "ReferenceLayerNorm_v1{width,format}(x, weight, bias, epsilon)",
+        "rmsnorm_value": "ReferenceRmsNorm_v1{width,format}(x, weight, epsilon)",
+        "softmax": "ReferenceSoftmax_v1{width,format}",
+        "embedding": "ReferenceEmbedding_v1{rows,width,format}",
+        "argmax": "ReferenceArgmax_v1{width,format}",
+        "i64_to_i32": W.I64ToI32.id,
+        "eager_attention": "ReferenceAttention_v1{keys,heads,kv_heads,width,format,scale}",
+        "rope_heads": "ReferenceRotaryEmbedding_v1{heads,width,format}",
         "bf16_to_f32": "batched Bf16ToF32_v1 (exact widening; derive-lane composite over the registered primitive)",
         "f32_to_bf16": "batched F32ToBf16Rn_v1 (RNE narrowing; derive-lane composite over the registered primitive)",
-        "_pin": f"{RP.REF_VOCAB_VERSION} digest {RP.ref_vocab_digest()}",
     })
 
 

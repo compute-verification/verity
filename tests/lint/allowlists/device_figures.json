@@ -2,12 +2,6 @@
   "rule": "a device figure outside its card, to be read from it (tests/lint/test_device_figures.py)",
   "entries": [
     {"file": "adapters/vllm/manifests/capture-maps/glm-moe-dsa-eager-hopper-tp8-v0.json", "count": 2, "lane": "circuits"},
-    {"file": "library/circuits/op_circuits/registry/cublas_routes.json", "count": 3, "lane": "proofs"},
-    {"file": "library/circuits/op_circuits/registry/device_pins/NVIDIA_B200.json", "count": 1, "lane": "proofs"},
-    {"file": "library/circuits/op_circuits/registry/device_pins/NVIDIA_H200.json", "count": 1, "lane": "proofs"},
-    {"file": "library/circuits/op_circuits/registry/device_pins/NVIDIA_RTX_PRO_6000_Blackwell_Server_Edition.json", "count": 1, "lane": "proofs"},
-    {"file": "library/circuits/op_circuits/registry/sparse_mla_split.py", "count": 1, "lane": "proofs"},
-    {"file": "library/circuits/op_circuits/registry/tp_allreduce_nodes.json", "count": 2, "lane": "proofs"},
     {"file": "benchmarks/numerical/bench-instances/v1/manifest.json", "count": 1, "lane": "compute-accounting"},
     {"file": "calibration/census/workloads.json", "count": 2, "lane": "compute-accounting"},
     {"file": "calibration/machine_model/data/devices/sm_100/sheet.toml", "count": 1, "lane": "compute-accounting"},

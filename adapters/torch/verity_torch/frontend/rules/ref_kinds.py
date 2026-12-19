@@ -1,7 +1,7 @@
 """Width-conversion composites of the derive frontend for reference mode.
 
-`library/circuits/op_circuits/registry/ref_prims.py` (vocabulary `verity-ref-vocab/1`) is the reference vocabulary
-(`LinearRef_v1{DT="f32"}` / `AddRef` / `MulRef` / `ReluRef`: sequential f32 fma chain from +0, `F32MaxRef(x, +0)`).
+`operations.reference` is the reference vocabulary
+(`ReferenceLinear_v1{format="f32"}` / `ReferencePointwise_v1`: sequential f32 fma chain from +0, `MaxF32(x, +0)`).
 What is here are the two element-wise width conversions a `.to(dtype)` cast needs as *one call*: batched
 `Bf16ToF32_v1` (exact) and `F32ToBf16Rn_v1` (RNE), both exact-model-tested registered primitives. They are
 deliberately unregistered (`register=False`) with a `DeriveRef` prefix so they cannot collide with the reference
@@ -13,7 +13,7 @@ from __future__ import annotations
 from verity.circuits.defs import Builder, CompositeDefinition
 from verity.circuits.refs import Coll
 from verity.circuits.types import Array, Value
-from op_circuits.registry import prims as P
+from verity.circuits.ops import prims as P
 
 F32 = Value(32)
 BF16 = Value(16)

@@ -6,7 +6,6 @@ benchmark reaches only through its public names.
   what it measures; the vLLM adapter's export of a served forward runs no backward.
 - No tracked source outside the adapter and outside tests describes a training step as a circuit by hand: builds a Definition
   whose name starts with `Train`.
-- `ALLOWED` names the one file that does either today, with why. It only shrinks: a file in it that no longer does warns (`BOOKKEEPING`).
 - No source of the training benchmark outside its tests reads a name of an adapter module that the module's `__all__` doesn't
   list: one it imports, or one it reads off a module of the adapter it imports.
 
@@ -34,12 +33,6 @@ TRACERS = frozenset({
 #: what runs a backward, by its name; and a call of any attribute named `backward`
 BACKWARD = frozenset({"torch.autograd.grad", "torch.autograd.backward"})
 STEP_DEFINITION = re.compile(r"Train")
-#: {file outside the adapter that traces or describes a training step: why}. It only shrinks.
-ALLOWED = {
-    "library/circuits/op_circuits/registry/torch_step.py":
-        "`TrainStep_v1`, a decoder's training step built by hand from the training Definitions (with its numerics model, "
-        "`tests/library/circuits/torch_step.py`), stays until the PyTorch adapter derives that step",
-}
 
 
 def _bound(tree: ast.AST) -> dict[str, str]:
@@ -116,22 +109,11 @@ def private_reads(source: str) -> list[str]:
 
 def test_only_the_adapter_turns_a_training_step_into_a_circuit() -> None:
     found = {rel: hits for rel, text in _tracked_python().items()
-             if not rel.startswith(ADAPTER) and not _is_test(rel) and rel not in ALLOWED
+             if not rel.startswith(ADAPTER) and not _is_test(rel)
              and (hits := step_translations(text))}
     assert not found, ("a second translator: these files trace or describe a PyTorch training step, which only the PyTorch "
                        "adapter does; call its public interface (`verity_torch.frontend.train_step.export_steps`, "
                        f"`steps_program`): {found}")
-
-
-def test_allowed_holds_one_file_at_most() -> None:
-    assert len(ALLOWED) <= 1, ("ALLOWED only shrinks: no file joins it; turn the step into a circuit through the PyTorch "
-                               f"adapter's public interface instead: {sorted(ALLOWED)}")
-
-
-def test_allowed_names_only_files_that_still_translate() -> None:
-    texts = _tracked_python()
-    stale = sorted(rel for rel in ALLOWED if rel not in texts or not step_translations(texts[rel]))
-    assert not stale, f"ALLOWED names files that no longer trace or describe a training step: delete their entries: {stale}"
 
 
 def test_the_training_benchmark_reads_only_the_adapters_public_names() -> None:

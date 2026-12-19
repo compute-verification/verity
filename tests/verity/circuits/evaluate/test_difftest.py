@@ -71,17 +71,14 @@ from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.program import REGISTRATION, Program, input_id
 from verity.circuits.refs import Coll, array_of, concat, tuple_of
 from verity.circuits.types import Array, Tuple, Value, type_from_json
-from op_circuits.registry import act as ACT
-from op_circuits.registry import dense as DENSE
-from op_circuits.registry import dsa as DSA
-from op_circuits.registry import hopper as HOP
-from op_circuits.registry import moe as MOE
-from op_circuits.registry import pouw_rows as PR
-from op_circuits.registry import prims as VP
-from op_circuits.registry import ref_prims as RP
-from op_circuits.registry import sampling as SPL
-from op_circuits.registry import tables as TB
-from op_circuits.registry import topp_word_gates as TW
+from operations import tables as TB
+from operations.activation import gated_words as ACT
+from operations.attention import flash_words as HOP
+from operations.linear import ncp_words as PR
+from operations.math import primitives as MP
+from operations.position import rope_words as ROPE
+from operations.sample import primitives as SPL
+from operations.select import gather_words as GW
 
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
@@ -97,14 +94,14 @@ RANDOM_EXAMPLES = 1024
 
 #: E1's scalar primitives (`Evaluate.Scalar`), by the Python primitive each transcribes
 SCALARS = (SC.F32Fabs, SC.F32Neg, SC.F32Fmaxf, SC.F32Fminf, SC.F32Sat, SC.F32BitsShl23, SC.F32IsFinite, SC.F32Eq, SC.Bf16GtStrict,
-           SC.I32Le, SC.I32Eq, SC.I32Add, DSA.I32Sub, RP.I64ToI32, DSA.U32And, TW.U32Xor, SC.BitAnd, SC.BitOr, TW.BitXor, SC.BitNot,
-           TW.SelectBit, SC.SelectI32, SC.SelectF32, SC.SelectBf16)
+           SC.I32Le, SC.I32Eq, SC.I32Add, MP.I32Sub, MP.I64ToI32, MP.U32And, MP.U32Xor, SC.BitAnd, SC.BitOr, MP.BitXor, SC.BitNot,
+           MP.SelectBit, SC.SelectI32, SC.SelectF32, SC.SelectBf16)
 _SCALAR_IDS = frozenset(p.id for p in SCALARS)
 #: E2's FP32 and BF16 arithmetic and casts (`Evaluate.Fp32`, `Evaluate.Casts`), by the Python primitive each transcribes
-FLOATS = (FP.F32Add, FP.F32AddV2, RP.F32Sub, VP.F32SubV2, FP.F32Mul, FP.F32MulV2, FP.F32Div, FP.F32DivV2, FP.F32Fma, FP.F32FmaV2,
+FLOATS = (FP.F32Add, FP.F32AddV2, MP.F32Sub, MP.F32SubV2, FP.F32Mul, FP.F32MulV2, FP.F32Div, FP.F32DivV2, FP.F32Fma, FP.F32FmaV2,
           FP.F32AddFtz, FP.F32AddFtzV2, FP.F32SubFtz, FP.F32SubFtzV2, FP.F32MulFtz, FP.F32MulFtzV2, FP.F32FmaFtz, FP.F32FmaFtzV2,
-          FP.F32FmaSubFtz, FP.F32FmaSubFtzV2, MOE.F32FmaRm, MOE.F32FmaRmV2, RP.F32Sqrt, DSA.F32CeilFtz, TW.I32ToF32, FP.F32Max,
-          RP.F32MaxRef, RP.F32GtStrict, FP.GuardNegInfZero, MU.DivFullScaleA, VP.DivFullScaleAV2, FP.Bf16Add, FP.Bf16AddF2fp,
+          FP.F32FmaSubFtz, FP.F32FmaSubFtzV2, MP.F32FmaRm, MP.F32FmaRmV2, MP.F32Sqrt, MP.F32CeilFtz, MP.I32ToF32, FP.F32Max,
+          MP.F32MaxRef, MP.F32GtStrict, FP.GuardNegInfZero, MU.DivFullScaleA, MP.DivFullScaleAV2, FP.Bf16Add, FP.Bf16AddF2fp,
           FP.Bf16MulF32, FP.Bf16MulBf16, P.Bf16ToF32, P.F32ToBf16Rn, P.F2fpBf16, P.E4m3ToF32, P.F32ToE4m3Sat, P.F32ToE2m1Sat)
 _FLOAT_IDS = frozenset(p.id for p in FLOATS)
 #: E3's tensor-core dot steps (`Evaluate.TC.Dots`), by the Python primitive each transcribes
@@ -114,13 +111,13 @@ _TC_IDS = frozenset(p.id for p in TCS)
 #: E4's PoUW and NCP word primitives (`Evaluate.Words`)
 WORDS = tuple(getattr(W, n) for n in W.__all__ if n.startswith("Pouw")) + (PR.NcpAbsMax, PR.NcpRneClampI7, PR.NcpDot16I7)
 #: E4's sampler primitives (`Evaluate.Libdevice`)
-SAMPLER = (TW.NvLogf, TW.NvLogfV2, SPL.GumbelStreamKey, SPL.GumbelNoiseLane, SPL.GumbelNoiseLaneV2, TW.TopPNumkeep)
+SAMPLER = (MP.NvLogf, MP.NvLogfV2, SPL.GumbelStreamKey, SPL.GumbelNoiseLane, SPL.GumbelNoiseLaneV2, SPL.TopPNumkeep)
 #: E4's MUFU primitives (`Evaluate.Mufu`)
 MUFU = (MU.MufuEx2Ftz, MU.MufuRcpFtz, MU.Fa2InvSum, HOP.Fa3InvSum, MU.MufuSqrtFtz, MU.DivFullRcp, MU.RsqrtApprox, MU.MufuTanh)
 #: E4's correctly rounded transcendentals of the reference kinds (`Evaluate.Decimal`)
-DECIMALS = (RP.F32ExpRn, RP.F32LogRn, RP.F32TanhRn)
+DECIMALS = (MP.F32ExpRn, MP.F32LogRn, MP.F32TanhRn)
 #: E4's activations and RoPE's outputs (`Evaluate.Act`)
-ACTS = (VP.SiluMulBf16, ACT.SiluMulBf16, VP.RopeOut, VP.RopeOutAdd, DENSE.TanhF32Rn, DENSE.GeluTanhMulBf16, ACT.GeluErfBf16)
+ACTS = (ACT.SiluMulBf16V1, ACT.SiluMulBf16, ROPE.RopeOut, ROPE.RopeOutAdd, ACT.TanhF32Rn, ACT.GeluTanhMulBf16, ACT.GeluErfBf16)
 _E4_IDS = frozenset(p.id for p in WORDS + SAMPLER + MUFU + DECIMALS + ACTS)
 
 
@@ -139,8 +136,8 @@ def _in_scope(fn: PrimitiveDefinition) -> bool:
 
 #: the registered tables a request may name instead of giving their words: (the primitive declaring it, its leaves, leaf j)
 REGISTERED_TABLES = {
-    "gelu_tanh_bf16": (DENSE.GeluTanhMulBf16, 1 << 16, lambda j: TB.gelu_tanh_bf16_words()[j]),
-    "tanh_rn": (DENSE.TanhF32Rn, 2 << 27, lambda j: (TB.tanh_rn_entry(j >> 1) >> (16 * (j & 1))) & 0xFFFF),
+    "gelu_tanh_bf16": (ACT.GeluTanhMulBf16, 1 << 16, lambda j: ACT.gelu_tanh_bf16_words()[j]),
+    "tanh_rn": (ACT.TanhF32Rn, 2 << 27, lambda j: (ACT.tanh_rn_entry(j >> 1) >> (16 * (j & 1))) & 0xFFFF),
 }
 
 
@@ -848,7 +845,7 @@ F32_SWEEP = tuple(sorted({*F32_EDGES, *(s | (b + d) for b in _BOUNDS for d in (-
 
 
 def _edges(fn: PrimitiveDefinition, t) -> tuple[int, ...]:
-    if fn is TW.I32ToF32:
+    if fn is MP.I32ToF32:
         return I32_EDGES + F32_EDGES
     if t.w == 32:
         return F32_SWEEP if len(fn.params) == 1 else F32_EDGES
@@ -957,7 +954,7 @@ def test_float_words_out_of_range_are_refused(server):
 
 FIXTURES = Path(__file__).resolve().parents[4] / "tests/verity/circuits/ops/fixtures"
 #: the GPU NaN probe's instructions (its `fp32_ops.json`) by the `_v2` primitive each is
-GPU_OPS = {"add.rn.f32": FP.F32AddV2, "add.rn.ftz.f32": FP.F32AddFtzV2, "sub.rn.f32": VP.F32SubV2, "sub.rn.ftz.f32": FP.F32SubFtzV2,
+GPU_OPS = {"add.rn.f32": FP.F32AddV2, "add.rn.ftz.f32": FP.F32AddFtzV2, "sub.rn.f32": MP.F32SubV2, "sub.rn.ftz.f32": FP.F32SubFtzV2,
            "mul.rn.f32": FP.F32MulV2, "mul.rn.ftz.f32": FP.F32MulFtzV2, "div.rn.f32": FP.F32DivV2, "fma.rn.f32": FP.F32FmaV2,
            "fma.rn.ftz.f32": FP.F32FmaFtzV2}
 
@@ -1611,7 +1608,7 @@ Q_SWEEP = tuple(sorted({*F32_SWEEP, *(w + d for w in _INTS for d in (-1, 0, 1))}
 
 
 def _sampler_grid(fn: PrimitiveDefinition) -> list[list[tuple]]:
-    if fn in (TW.NvLogf, TW.NvLogfV2):
+    if fn in (MP.NvLogf, MP.NvLogfV2):
         return [[(a,) for a in LOG_SWEEP]]
     if fn in (SPL.GumbelNoiseLane, SPL.GumbelNoiseLaneV2):
         return [[(key, v) for v in GUMBEL_V] for key in GUMBEL_KEYS] + [list(FLOOR_LANES)]
@@ -1638,7 +1635,7 @@ def test_the_logs_on_sampled_words(server, every):
     """`NvLogf_v1` and `_v2` on 2^18 seeded samples of the whole 32-bit range, in requests of 2^16."""
     rng = random.Random("logs")
     words = [rng.getrandbits(32) for _ in range(1 << 18)]
-    for fn in (TW.NvLogf, TW.NvLogfV2):
+    for fn in (MP.NvLogf, MP.NvLogfV2):
         assert _agree_on(server, fn, [[(w,) for w in words[i:i + (1 << 16)]] for i in range(0, 1 << 18, 1 << 16)], every) == 1 << 18
 
 
@@ -1663,7 +1660,7 @@ def _logf_block(b: int) -> tuple[dict[str, int], list[tuple]]:
     primitive's own word; and the first few it doesn't."""
     words = list(range(b * _LOGF_BLOCK, (b + 1) * _LOGF_BLOCK))
     counts, bad = {}, []
-    for fn in (TW.NvLogf, TW.NvLogfV2):
+    for fn in (MP.NvLogf, MP.NvLogfV2):
         kind, out = _logf_server.call("evaluate", request(_logf_desc(fn.id), [words]))
         got = json.loads(out) if kind == "output" else [out] * _LOGF_BLOCK
         counts[fn.id] = 0
@@ -1725,7 +1722,7 @@ def test_the_gpu_log_probe(server, tmp_path):
     for path in runs:
         d = json.loads(Path(path).read_text())["logf"]
         rows, want = [(int(x, 16),) for x in d["in"]], [int(w, 16) for w in d["out"]]
-        assert len(rows) == 20_007 and _replay_capture(server, TW.NvLogfV2, rows, want) == len(rows)
+        assert len(rows) == 20_007 and _replay_capture(server, MP.NvLogfV2, rows, want) == len(rows)
 
 
 @st.composite
@@ -1733,9 +1730,9 @@ def sampler_requests(draw) -> dict:
     """A sampler primitive on eight rows of words sampled from its grid's words or the whole range; one request in ten has a
     word out of its range, which both sides refuse."""
     fn = draw(st.sampled_from(SAMPLER))
-    pools = {TW.NvLogf: (LOG_SWEEP,), TW.NvLogfV2: (LOG_SWEEP,), SPL.GumbelStreamKey: (EDGES[64], EDGES[64]),
+    pools = {MP.NvLogf: (LOG_SWEEP,), MP.NvLogfV2: (LOG_SWEEP,), SPL.GumbelStreamKey: (EDGES[64], EDGES[64]),
              SPL.GumbelNoiseLane: (GUMBEL_KEYS, GUMBEL_V), SPL.GumbelNoiseLaneV2: (GUMBEL_KEYS, GUMBEL_V),
-             TW.TopPNumkeep: (NUMDUP, Q_SWEEP)}[fn]
+             SPL.TopPNumkeep: (NUMDUP, Q_SWEEP)}[fn]
     rows = [tuple(draw(st.one_of(st.sampled_from(pool), st.integers(0, (1 << t.w) - 1))) for pool, (_, t) in zip(pools, fn.params))
             for _ in range(8)]
     x = [list(col) for col in zip(*rows)]
@@ -1901,7 +1898,7 @@ LOG_SWEEP = tuple(sorted({*DEC_SWEEP,
 def test_decimal_primitives_on_their_grids(server):
     """Each of exp, erf and tanh on every word of `DEC_SWEEP` and log on every word of `LOG_SWEEP`, each answer also the
     Python primitive's own evaluator's."""
-    sweeps = [(fn, LOG_SWEEP if fn is RP.F32LogRn else DEC_SWEEP) for fn in DECIMALS]
+    sweeps = [(fn, LOG_SWEEP if fn is MP.F32LogRn else DEC_SWEEP) for fn in DECIMALS]
     counts = {fn.id: _agree_on(server, fn, [[(a,) for a in w[i:i + 2048]] for i in range(0, len(w), 2048)])
               for fn, w in sweeps}
     assert counts == {fn.id: len(w) for fn, w in sweeps}, counts
@@ -1941,16 +1938,16 @@ ROPE_CS = (0x0000, 0x8000, 0x3F80, 0xBF80, 0x3F35, 0xBF35, 0x0001, 0x3C00, 0x7F8
 #: `TanhF32Rn_v1`'s words: the one-operand sweep, every bf16-valued word (its uses), the words about `tanh_rn`'s region ends and
 #: 10, both signs, and 8192 seeded words of magnitude below 10
 TANH_SWEEP = tuple(sorted({*F32_SWEEP, *(x << 16 for x in range(1 << 16)),
-                           *(s | (b + d) for b in (TB.TANH_RN_LO, TB.TANH_RN_HI, 0x41200000) for d in range(-3, 4)
+                           *(s | (b + d) for b in (ACT.TANH_RN_LO, ACT.TANH_RN_HI, 0x41200000) for d in range(-3, 4)
                              for s in (0, 1 << 31)),
                            *(_rng.getrandbits(1) << 31 | _rng.randrange(0x41200000) for _rng in [random.Random("tanh")]
                              for _ in range(8192))}))
 
 
 def _act_grid(fn: PrimitiveDefinition) -> list[tuple]:
-    if fn in (VP.RopeOut, VP.RopeOutAdd):
+    if fn in (ROPE.RopeOut, ROPE.RopeOutAdd):
         return list(itertools.product(BF16_EDGES, BF16_EDGES, ROPE_CS, ROPE_CS))
-    if fn is DENSE.TanhF32Rn:
+    if fn is ACT.TanhF32Rn:
         return [(a,) for a in TANH_SWEEP]
     if fn is ACT.GeluErfBf16:
         return [(a,) for a in range(1 << 16)]
@@ -1984,13 +1981,13 @@ def test_the_l40s_silu_and_rope_captures(server):
     """Llama-3.2-1B's first-decode SiLU-and-mul row (8192 gates and ups) and two RoPE heads (D = 64) as the L40S computed
     them (`captured-101`): `SiluMulBf16_v1` on each gate and up, `RopeOut_v1` and `RopeOutAdd_v1` on each rotated pair."""
     gu, out = _u16(CAPTURED / "silumul-v1-i8192/in0.u16"), _u16(CAPTURED / "silumul-v1-i8192/out.out.u16")
-    assert _replay_capture(server, VP.SiluMulBf16, list(zip(gu[:8192], gu[8192:])), out) == 8192
+    assert _replay_capture(server, ACT.SiluMulBf16V1, list(zip(gu[:8192], gu[8192:])), out) == 8192
     x, cs, out = (_u16(CAPTURED / f"rope-head-d64/{f}.u16") for f in ("x", "cs", "out"))
-    rows, want = {VP.RopeOut: [], VP.RopeOutAdd: []}, {VP.RopeOut: [], VP.RopeOutAdd: []}
+    rows, want = {ROPE.RopeOut: [], ROPE.RopeOutAdd: []}, {ROPE.RopeOut: [], ROPE.RopeOutAdd: []}
     for h in range(2):
         for i in range(32):
             xi, yi, c, s = x[64 * h + i], x[64 * h + 32 + i], cs[64 * h + i], cs[64 * h + 32 + i]
-            for fn, o in ((VP.RopeOut, out[64 * h + i]), (VP.RopeOutAdd, out[64 * h + 32 + i])):
+            for fn, o in ((ROPE.RopeOut, out[64 * h + i]), (ROPE.RopeOutAdd, out[64 * h + 32 + i])):
                 rows[fn].append((xi, yi, c, s))
                 want[fn].append(o)
     assert sum(_replay_capture(server, fn, rows[fn], want[fn]) for fn in rows) == 128
@@ -2001,8 +1998,8 @@ def act_requests(draw) -> dict:
     """An activation or RoPE output on eight rows of words, each sampled from its grid's words or the whole range; one request
     in ten has a word out of its range, which both sides refuse."""
     fn = draw(st.sampled_from(ACTS))
-    pool = {VP.RopeOut: (BF16_EDGES, BF16_EDGES, ROPE_CS, ROPE_CS), VP.RopeOutAdd: (BF16_EDGES, BF16_EDGES, ROPE_CS, ROPE_CS),
-            DENSE.TanhF32Rn: (TANH_SWEEP,), ACT.GeluErfBf16: (BF16_EDGES,)}.get(fn, (BF16_EDGES, _UPS))
+    pool = {ROPE.RopeOut: (BF16_EDGES, BF16_EDGES, ROPE_CS, ROPE_CS), ROPE.RopeOutAdd: (BF16_EDGES, BF16_EDGES, ROPE_CS, ROPE_CS),
+            ACT.TanhF32Rn: (TANH_SWEEP,), ACT.GeluErfBf16: (BF16_EDGES,)}.get(fn, (BF16_EDGES, _UPS))
     rows = [tuple(draw(st.one_of(st.sampled_from(p), st.integers(0, (1 << t.w) - 1))) for p, (_, t) in zip(pool, fn.params))
             for _ in range(8)]
     x = [list(col) for col in zip(*rows)]
@@ -2071,7 +2068,7 @@ def test_tables_bound_otherwise_are_refused(server):
                               lambda B, S, i, t: B.call(TB.table_read(6, 1), i, array_of([t[0]])), register=False)
     desc, run = (_with_table(bind(row), "gelu_tanh_bf16", 2, registered) for registered in (True, False))
     kind, out = DT.replay(PORT, request(desc, [[0, 5], {"table": "gelu_tanh_bf16"}]), server)
-    assert kind == "output" and json.loads(out) == [TB.gelu_tanh_bf16_words()[i] for i in (0, 5)]
+    assert kind == "output" and json.loads(out) == [ACT.gelu_tanh_bf16_words()[i] for i in (0, 5)]
     cases = [request(run, [[0, 0], {"table": "gelu_tanh_bf16"}]),
              request(desc, [[0, 0], {"table": "tanh_rn"}]),
              request(desc, [[0, 0], {"table": "tanh"}]),
@@ -2088,7 +2085,7 @@ def test_tables_bound_otherwise_are_refused(server):
 #: the lazy families on their one-call Programs: table reads of each index width and entry size up to a row, and gathers of
 #: a short and a wide column (past `layout.WIDE_FAN_IN`, where the Python reads operands lazily too)
 LAZY = (TB.table_read(6, 1), TB.table_read(5, 2), TB.table_read(4, 4), TB.table_read(1, 32), TB.table_read(7, 1),
-        VP.gather_bf16(8), VP.gather_bf16(5000), RP.gather_f32(8), RP.gather_f32(5000))
+        GW.gather_bf16(8), GW.gather_bf16(5000), GW.gather_f32(8), GW.gather_f32(5000))
 _TOKENS = (0, 1, 7, 8, 4999, 5000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0xFFFFFFF8)
 
 

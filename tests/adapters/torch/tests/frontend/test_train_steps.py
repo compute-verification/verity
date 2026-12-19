@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import torch
 from verity.circuits.boundary import gate_width
-from op_circuits.numerics.serve3_reference import materialize
+from operations.programs import materialize
 
 from verity_torch.frontend import train_trace
 from verity_torch.frontend.outcomes import Unsupported

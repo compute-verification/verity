@@ -17,7 +17,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_bits
 from verity.circuits.partition_v2 import SIZE_CLASSES
 from verity.commitments.periods import interface as IF
-from op_circuits.registry import stop_rule
+from operations.sample import stop_reference
 from verity.protocols.accounting.network.prover import response_tie as RT
 from verity.protocols.accounting.network.prover.response_tie import ACCEPT
 from verity.protocols.accounting.network.verifier import content_rows as CT
@@ -177,18 +177,18 @@ def test_the_reference_refuses_rows_of_no_form():
 
 
 def test_the_stop_word_is_the_stop_rules():
-    """The stop word the block reads is `StopRule16_v1`'s: its count bits are the rule's, its packing is the rule's,
+    """The stop word the block reads is `StoppingRule_v1`'s packed output: its count bits are the rule's, its packing is the rule's,
     and its finish is 0 exactly where the rule doesn't end the response within the row's ids. So the block accepts a
     response the rule ends, with the rule's n as its count where the connection ended in its `END` and the cells
     released where it failed before the n-th, and refuses one the rule doesn't end."""
-    assert (RT.COUNT_BITS, RT.STOP_BITS) == (stop_rule.N_BITS, 16)
-    assert stop_rule.FINISH[0] is None and max(stop_rule.FINISH) < 1 << RT.FINISH_BITS
+    assert (RT.COUNT_BITS, RT.STOP_BITS) == (stop_reference.N_BITS, 16)
+    assert stop_reference.FINISH[0] is None and max(stop_reference.FINISH) < 1 << RT.FINISH_BITS
     sh = RT.Shape(4, True)
     for ids, max_tokens, prompt_len, want in (([5, 7, 6, 8], 9, 10, (2, 1)), ([5, 6, 8, 9], 3, 10, (3, 2)),
                                               ([5, 6, 8, 9], 9, 98, (2, 3)), ([5, 6, 8, 7], 9, 10, (4, 1)),
                                               ([5, 6, 8, 9], 9, 10, (4, 0))):
         rule = (ids, max_tokens, [7], prompt_len, 100)
-        (n, finish), word = stop_rule.reference(*rule), stop_rule.reference16(*rule)
+        (n, finish), word = stop_reference.stop_rule(*rule), stop_reference.stop_packed(*rule)
         assert (n, finish) == want and word == RT.stop_word(n, finish)
         rows = [(ids, ended(n), word), (ids, failed(n - 1), word), (ids, failed(n + 1), word)]
         got = RT.evaluate(sh, rows)

@@ -20,20 +20,20 @@ The templates of row 101 (Llama-3.2-1B) and their Definitions:
   gumbel-top-p-token-select  GumbelTopPTokenSelect_v1{V}        in0 logits, in1 top_p, in2 seed, in3 pos, in4 temp, in5 splits
                                                                 -> out.sampled_token_ids (u64, as the row kernel returns it)
 
-GLM-5.3's served SiLU·mul (vLLM ``_C.silu_and_mul``) is ``silu-mul-v2``, ``SiluMul_v2{I}`` (``registry.act``), on the same ports.
-Its served RMSNorms (vLLM's width-8 CUDA kernels, ``registry.cuda_rmsnorm``) are ``rmsnorm-fused-cuda-vec8``,
+GLM-5.3's served SiLU·mul (vLLM ``_C.silu_and_mul``) is ``silu-mul-v2``, ``SiluMul_v2{I}`` (``gated_words``), on the same ports.
+Its served RMSNorms (vLLM's width-8 CUDA kernels, ``rmsnorm_words``) are ``rmsnorm-fused-cuda-vec8``,
 ``RMSNormFusedCudaVector8_v1{N, EPS, BLOCK}`` on ``rmsnorm-fused-cuda``'s ports, and ``rmsnorm-cuda-vec8``,
 ``RMSNormCudaVector8_v1{N, EPS, BLOCK}`` on ``rmsnorm-triton``'s; BLOCK is the launch's block, which the token count picks.
 The served fused norm binds ``RMSNormFusedCudaVector8_v3``, v1's words with its sum of squares stated as batches (its unit
 circuit description orders the same gates differently, so it has no pins here); ``rmsnorm-fused-cuda-vec8`` keeps v1.
 
-The registered compiler's dead-free Definitions (``registry.dead_free``) have templates of their own: ``rmsnorm-triton-v5``,
+The registered compiler's dead-free Definitions have templates of their own: ``rmsnorm-triton-v5``,
 ``RMSNormTriton_v5{N, EPS}`` on ``rmsnorm-triton``'s ports, and ``attention-head-v18``, ``AttentionHead_v18{T, D, BN, DOT, INV,
 MASKED_FROM}`` on ``attention-head``'s, evaluated as ``Attention_v18{NH=1, KVH=1}``: sm120's FA2 steps at a decode-only launch,
 whose MASKED_FROM is T's (``ceil(T/BN) - 1``).  ``TokenSelect_v4``'s two calls are ``token-select-chunk`` and
 ``token-select-combine``.
 
-All but ``gemm-coordinate`` are Definitions of the vLLM integration's registry (``op_circuits.registry``), imported
+All but ``gemm-coordinate`` are word Definitions of the circuit library (``operations``' ``*_words`` modules), imported
 lazily: this module and the GEMM template need only ``verity``.  Two templates are evaluated through an equal Definition
 that has a kernel: ``AttentionHead_v3`` as ``Attention_v3{NH=1, KVH=1}`` (a batch of that head) and ``RoPEHead_v1`` as
 ``RoPE_v1{NHEADS=1}``; ``test_templates`` checks both against the head's gate reference.  The captured GEMM sets name the
@@ -540,25 +540,26 @@ def attention_head(D: int, BN: int, T: Any = "1:512", semantics: str = "sm80.fa2
         raise ValueError(f"attention-head: T range {T!r}")
 
     def _v2() -> dict[str, Any]:
-        from op_circuits.registry import hopper
+        from verity.circuits.ops.prims import HopperBF16WgmmaDot16
+        from operations.attention.flash_words import Fa3InvSum
 
-        return {"DOT": hopper.HopperBF16WgmmaDot16, "INV": hopper.Fa3InvSum}
+        return {"DOT": HopperBF16WgmmaDot16, "INV": Fa3InvSum}
 
     def target(T: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import b1
+        from operations.attention import flash_words
 
         if family == "Attention_v3":
-            return bind(b1.AttentionV3, T=int(T), NH=1, KVH=1, D=D, BN=BN)
-        return bind(b1.AttentionV2, T=int(T), NH=1, KVH=1, D=D, BN=BN, **_v2())
+            return bind(flash_words.AttentionV3, T=int(T), NH=1, KVH=1, D=D, BN=BN)
+        return bind(flash_words.AttentionV2, T=int(T), NH=1, KVH=1, D=D, BN=BN, **_v2())
 
     def definition(T: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import b1
+        from operations.attention import flash_words
 
         if family == "Attention_v3":
-            return bind(b1.AttentionHeadV3, T=int(T), D=D, BN=BN)
-        return bind(b1.AttentionHeadV2, T=int(T), D=D, BN=BN, **_v2())
+            return bind(flash_words.AttentionHeadV3, T=int(T), D=D, BN=BN)
+        return bind(flash_words.AttentionHeadV2, T=int(T), D=D, BN=BN, **_v2())
 
     rel = {"subcircuit": f"AttentionHead<T,{D}>", "definition": family, "dot": dot, "inv": inv, "statics": {"D": D, "BN": BN},
            "rule": ATTN_RULE}
@@ -586,9 +587,9 @@ ATTN_V18_MASKED = "MASKED_FROM = ceil(T/BN) - 1, the guard of FA2's decode-only 
 
 
 def attention_head_v18(D: int, BN: int, T: Any = "1:512", semantics: str = ATTN_V18_SEMANTICS) -> Subcircuit:
-    """``dead_free.AttentionHead_v18{T, D, BN, DOT, INV, MASKED_FROM}`` on sm120's FA2 steps (``HopperBF16WgmmaDot16``,
+    """``flash_words.AttentionHead_v18{T, D, BN, DOT, INV, MASKED_FROM}`` on sm120's FA2 steps (``HopperBF16WgmmaDot16``,
     ``Fa2InvSum``), evaluated as ``Attention_v18{NH=1, KVH=1}``.  Its query row is a decode-only launch's, so MASKED_FROM is a
-    function of T (:data:`ATTN_V18_MASKED`, ``attention_vocab.fa2_masked_from``); ``T`` is per instance as in ``attention-head``."""
+    function of T (:data:`ATTN_V18_MASKED`, ``flash_words.fa2_masked_from``); ``T`` is per instance as in ``attention-head``."""
     D, BN = int(D), int(BN)
     if semantics != ATTN_V18_SEMANTICS:
         raise ValueError(f"attention-head-v18: semantics {semantics!r} (only {ATTN_V18_SEMANTICS!r})")
@@ -597,24 +598,25 @@ def attention_head_v18(D: int, BN: int, T: Any = "1:512", semantics: str = ATTN_
         raise ValueError(f"attention-head-v18: T range {T!r}")
 
     def statics(T: int) -> dict[str, Any]:
-        from op_circuits.registry import b1, hopper
-        from op_circuits.registry.attention_vocab import fa2_masked_from
+        from verity.circuits.ops.mufu import Fa2InvSum
+        from verity.circuits.ops.prims import HopperBF16WgmmaDot16
+        from operations.attention.flash_words import fa2_masked_from
 
-        return {"T": int(T), "D": D, "BN": BN, "DOT": hopper.HopperBF16WgmmaDot16, "INV": b1.P.Fa2InvSum,
+        return {"T": int(T), "D": D, "BN": BN, "DOT": HopperBF16WgmmaDot16, "INV": Fa2InvSum,
                 "MASKED_FROM": fa2_masked_from(int(T), 1, 0, BN, False)}
 
     def target(T: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import dead_free
+        from operations.attention import flash_words
 
         import op_circuits.numerics.rows  # noqa: F401  (registers Attention_v18's self-checked row kernel)
-        return bind(dead_free.AttentionV18, NH=1, KVH=1, **statics(T))
+        return bind(flash_words.AttentionV18, NH=1, KVH=1, **statics(T))
 
     def definition(T: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import dead_free
+        from operations.attention import flash_words
 
-        return bind(dead_free.AttentionHeadV18, **statics(T))
+        return bind(flash_words.AttentionHeadV18, **statics(T))
 
     rel = {"subcircuit": f"AttentionHead<T,{D}>", "definition": "Attention_v18", "dot": ATTN_V18_PRIMS[0], "inv": ATTN_V18_PRIMS[1],
            "masked_from": "decode", "statics": {"D": D, "BN": BN}, "rule": f"{ATTN_RULE}; {ATTN_V18_MASKED}"}
@@ -655,15 +657,15 @@ def rope_head(D: int) -> Subcircuit:
 
     def target(**_st: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import b1
+        from operations.position import rope_words
 
-        return bind(b1.RoPE, NHEADS=1, D=D)
+        return bind(rope_words.RoPE, NHEADS=1, D=D)
 
     def definition(**_st: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import b1
+        from operations.position import rope_words
 
-        return bind(b1.RoPEHead, D=D)
+        return bind(rope_words.RoPEHead, D=D)
 
     rel = {"subcircuit": f"RoPEHead<{D}>", "definition": "RoPE_v1", "statics": {"D": D}, "rule": ROPE_RULE}
     return Subcircuit(TEMPLATES["rope-head"], {"D": D}, f"rope-head/d{D}/neox-bf16", f"RoPEHead<{D}> · NeoX · BF16", f"rope-head-d{D}", rel,
@@ -806,7 +808,7 @@ def _all(outs: Mapping[str, Sequence[np.ndarray]]) -> np.ndarray:
 
 
 def _router(template: str, family: str, attr: str, what: str) -> _Row:
-    return _Row(template, family, f"op_circuits.registry.moe:{attr}", ("E", "TOPK", "VPT"),
+    return _Row(template, family, f"operations.moe.router_words:{attr}", ("E", "TOPK", "VPT"),
                 lambda s: (Port("in0", "u16", s["E"]),), lambda s: (Port("out.router_w", "u32", s["TOPK"]), Port("out.router_ids", "u32", s["TOPK"])),
                 _one(ROUTER_LOGITS, "in0", lambda s: s["E"]), lambda s: f"e{s['E']}-topk{s['TOPK']}-vpt{s['VPT']}/bf16",
                 lambda s: f"{family}<E={s['E']}, TOPK={s['TOPK']}> · {what} · BF16 logits", {"in0 (logits)": ROUTER_LOGITS.describe()},
@@ -814,40 +816,40 @@ def _router(template: str, family: str, attr: str, what: str) -> _Row:
 
 
 ROWS: dict[str, _Row] = {r.template: r for r in (
-    _Row("rmsnorm-fused-cuda", "RMSNormFusedCuda_v2", "op_circuits.registry.b1:RMSNormFusedCuda", ("N", "EPS"),
+    _Row("rmsnorm-fused-cuda", "RMSNormFusedCuda_v2", "operations.norm.rmsnorm_words:RMSNormFusedCuda", ("N", "EPS"),
          lambda s: _u16(s["N"], "in0", "in1", "in2"), lambda s: _u16(s["N"], "out.0", "out.1"), _rms_fused_sample,
          lambda s: f"n{s['N']}-eps{_slug_float(s['EPS'])}/bf16", lambda s: f"RMSNormFusedCuda_v2<{s['N']}> · eps {s['EPS']:g} · BF16",
          {"in0/in1 (x, res)": RMS_X.describe() + "; one h per draw for both", "in2 (w)": RMS_W.describe()},
          pattern=r"n(?P<N>\d+)-eps(?P<EPS>.+)", example={"N": 2048, "EPS": 1e-5}),
-    _Row("rmsnorm-triton", "RMSNormTriton_v1", "op_circuits.registry.b1:RMSNormTriton", ("N", "EPS"),
+    _Row("rmsnorm-triton", "RMSNormTriton_v1", "operations.norm.rmsnorm_words:RMSNormTriton", ("N", "EPS"),
          lambda s: _u16(s["N"], "in0", "in1"), lambda s: _u16(s["N"], "out.out"), _rms_triton_sample,
          lambda s: f"n{s['N']}-eps{_slug_float(s['EPS'])}/bf16", lambda s: f"RMSNormTriton_v1<{s['N']}> · eps {s['EPS']:g} · BF16",
          {"in0 (x)": RMS_X.describe(), "in1 (w)": RMS_W.describe()}, pattern=r"n(?P<N>\d+)-eps(?P<EPS>.+)", example={"N": 2048, "EPS": 1e-5}),
-    _Row("rmsnorm-triton-v5", "RMSNormTriton_v5", "op_circuits.registry.dead_free:RMSNormTritonV5", ("N", "EPS"),
+    _Row("rmsnorm-triton-v5", "RMSNormTriton_v5", "operations.norm.rmsnorm_words:RMSNormTritonV5", ("N", "EPS"),
          lambda s: _u16(s["N"], "in0", "in1"), lambda s: _u16(s["N"], "out.out"), _rms_triton_sample,
          lambda s: f"n{s['N']}-eps{_slug_float(s['EPS'])}/bf16", lambda s: f"RMSNormTriton_v5<{s['N']}> · eps {s['EPS']:g} · BF16",
          {"in0 (x)": RMS_X.describe(), "in1 (w)": RMS_W.describe()}, pattern=r"n(?P<N>\d+)-eps(?P<EPS>.+)", example={"N": 2048, "EPS": 1e-5}),
-    _Row("silu-mul", "SiluMul_v1", "op_circuits.registry.b1:SiluMul", ("I",),
+    _Row("silu-mul", "SiluMul_v1", "operations.activation.gated_words:SiluMulV1", ("I",),
          lambda s: _u16(2 * s["I"], "in0"), lambda s: _u16(s["I"], "out.out"), _silu_sample,
          lambda s: f"i{s['I']}/bf16", lambda s: f"SiluMul_v1<{s['I']}> · BF16", {"in0 (gate | up)": SILU.describe()},
          pattern=r"i(?P<I>\d+)", example={"I": 8192}),
-    _Row("silu-mul-v2", "SiluMul_v2", "op_circuits.registry.act:SiluMul", ("I",),
+    _Row("silu-mul-v2", "SiluMul_v2", "operations.activation.gated_words:SiluMul", ("I",),
          lambda s: _u16(2 * s["I"], "in0"), lambda s: _u16(s["I"], "out.out"), _silu_sample,
          lambda s: f"i{s['I']}/bf16", lambda s: f"SiluMul_v2<{s['I']}> · BF16", {"in0 (gate | up)": SILU.describe()},
          pattern=r"i(?P<I>\d+)", example={"I": 256}),
-    _Row("rmsnorm-fused-cuda-vec8", "RMSNormFusedCudaVector8_v1", "op_circuits.registry.cuda_rmsnorm:RMSNormFusedCudaVector8V1",
+    _Row("rmsnorm-fused-cuda-vec8", "RMSNormFusedCudaVector8_v1", "operations.norm.rmsnorm_words:RMSNormFusedCudaVector8V1",
          ("N", "EPS", "BLOCK"), lambda s: _u16(s["N"], "in0", "in1", "in2"), lambda s: _u16(s["N"], "out.0", "out.1"), _rms_fused_sample,
          lambda s: f"n{s['N']}-b{s['BLOCK']}-eps{_slug_float(s['EPS'])}/bf16",
          lambda s: f"RMSNormFusedCudaVector8_v1<{s['N']}> · BLOCK {s['BLOCK']} · eps {s['EPS']:g} · BF16",
          {"in0/in1 (x, res)": RMS_X.describe() + "; one h per draw for both", "in2 (w)": RMS_W.describe()},
          pattern=r"n(?P<N>\d+)-b(?P<BLOCK>\d+)-eps(?P<EPS>.+)", example={"N": 6144, "EPS": 1e-5, "BLOCK": 1024}),
-    _Row("rmsnorm-cuda-vec8", "RMSNormCudaVector8_v1", "op_circuits.registry.cuda_rmsnorm:RMSNormCudaVector8",
+    _Row("rmsnorm-cuda-vec8", "RMSNormCudaVector8_v1", "operations.norm.rmsnorm_words:RMSNormCudaVector8",
          ("N", "EPS", "BLOCK"), lambda s: _u16(s["N"], "in0", "in1"), lambda s: _u16(s["N"], "out.out"), _rms_triton_sample,
          lambda s: f"n{s['N']}-b{s['BLOCK']}-eps{_slug_float(s['EPS'])}/bf16",
          lambda s: f"RMSNormCudaVector8_v1<{s['N']}> · BLOCK {s['BLOCK']} · eps {s['EPS']:g} · BF16",
          {"in0 (x)": RMS_X.describe(), "in1 (w)": RMS_W.describe()},
          pattern=r"n(?P<N>\d+)-b(?P<BLOCK>\d+)-eps(?P<EPS>.+)", example={"N": 6144, "EPS": 1e-5, "BLOCK": 768}),
-    _Row("gumbel-top-p-token-select", "GumbelTopPTokenSelect_v1", "op_circuits.registry.sampling:GumbelTopPTokenSelect", ("V",),
+    _Row("gumbel-top-p-token-select", "GumbelTopPTokenSelect_v1", "operations.sample.stochastic_words:GumbelTopPTokenSelect", ("V",),
          lambda s: (Port("in0", "u16", s["V"]), Port("in1", "u32", 1), Port("in2", "u64", 1), Port("in3", "u64", 1),
                     Port("in4", "u32", 1), Port("in5", "u32", 1)),
          lambda s: (Port("out.sampled_token_ids", "u64", 1),), _gumbel_sample,
@@ -855,22 +857,22 @@ ROWS: dict[str, _Row] = {r.template: r for r in (
          {"in0 (logits)": LOGITS.describe(), "in1 (top_p)": "f32 of 0.05 + 0.95 u / 2^32", "in2 (seed)": "u64 stream word",
           "in3 (pos)": "key.uniform(2^20)", "in4 (temp)": "f32 of 0.3 + 1.7 u / 2^32", "in5 (splits)": "1 << key.uniform(4)"},
          admit=_all, pattern=r"v(?P<V>\d+)", example={"V": 128256}),
-    _Row("token-select-greedy", "TokenSelect_v1", "op_circuits.registry.b1:TokenSelect", ("V",),
+    _Row("token-select-greedy", "TokenSelect_v1", "operations.sample.argmax_words:TokenSelect", ("V",),
          lambda s: (Port("in0", "u16", s["V"]),), lambda s: (Port("out.sampled_token_ids", "u64", 1),),
          _one(TOKEN_LOGITS, "in0", lambda s: s["V"]), lambda s: f"v{s['V']}/bf16", lambda s: f"TokenSelect_v1<{s['V']}> · greedy argmax · BF16",
          {"in0 (logits)": TOKEN_LOGITS.describe()}, admit=_all, pattern=r"v(?P<V>\d+)", example={"V": 151936}),
     _router("moe-router-topk", "MoeRouterTopK_v1", "MoeRouterTopK", "softmax top-k"),
     _router("moe-router-topk-norm", "MoeRouterTopKNorm_v1", "MoeRouterTopKNorm", "softmax top-k, renormalised"),
-    _Row("moe-sum", "MoeSum_v1", "op_circuits.registry.moe:MoeSum", ("TOPK", "H"),
+    _Row("moe-sum", "MoeSum_v1", "operations.moe.combine_words:MoeSum", ("TOPK", "H"),
          lambda s: (Port("in0", "u16", s["TOPK"] * s["H"]),), lambda s: (Port("out.sum", "u16", s["H"]),),
          _one(MOE_Y, "in0", lambda s: s["TOPK"] * s["H"]), lambda s: f"topk{s['TOPK']}-h{s['H']}/bf16",
          lambda s: f"MoeSum_v1<TOPK={s['TOPK']}, H={s['H']}> · BF16", {"in0 (the TOPK expert rows)": MOE_Y.describe()},
          pattern=r"topk(?P<TOPK>\d+)-h(?P<H>\d+)", example={"TOPK": 8, "H": 2048}),
-    _Row("bias-add", "BiasAdd_v1", "op_circuits.registry.b1:BiasAdd", ("N",),
+    _Row("bias-add", "BiasAdd_v1", "operations.linear.matmul_words:BiasAdd", ("N",),
          lambda s: _u16(s["N"], "in0", "in1"), lambda s: _u16(s["N"], "out.0"), _two(BIAS_Y, BIAS_B, lambda s: s["N"], lambda s: s["N"]),
          lambda s: f"n{s['N']}/bf16", lambda s: f"BiasAdd_v1<{s['N']}> · BF16", {"in0 (y)": BIAS_Y.describe(), "in1 (b)": BIAS_B.describe()},
          pattern=r"n(?P<N>\d+)", example={"N": 2048}),
-    _Row("bf16-mul-scalar", "Bf16MulScalarTensor_v1", "op_circuits.registry.b1:Bf16MulScalarTensor", ("N",),
+    _Row("bf16-mul-scalar", "Bf16MulScalarTensor_v1", "operations.pointwise_words:Bf16MulScalarTensor", ("N",),
          lambda s: (Port("in0", "u16", s["N"]), Port("in1", "u16", 1)), lambda s: _u16(s["N"], "out.out"),
          _two(SCALAR_X, SCALAR_S, lambda s: s["N"], lambda s: 1), lambda s: f"n{s['N']}/bf16", lambda s: f"Bf16MulScalarTensor_v1<{s['N']}> · BF16",
          {"in0 (x)": SCALAR_X.describe(), "in1 (the scalar)": SCALAR_S.describe()}, pattern=r"n(?P<N>\d+)", example={"N": 2304}),
@@ -912,10 +914,10 @@ def embedding_row(V: int, H: int) -> Subcircuit:
 
     def target(**_s: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import b1
+        from operations import embedding_words
 
         import op_circuits.numerics.rows  # noqa: F401
-        return bind(b1.Embedding, V=V, H=H)
+        return bind(embedding_words.Embedding, V=V, H=H)
 
     rel = {"subcircuit": "Embedding_v1", "definition": "Embedding_v1", "statics": {"V": V, "H": H},
            "rule": "out = table[tok]: an input stores tok and the row it opens, table[tok]; every other table row is +0"}
@@ -930,7 +932,7 @@ def _embedding_identify(rel: Mapping[str, Any]) -> Subcircuit | None:
 
 
 def _ingress_sample(sub: Subcircuit, key: Key, j: int) -> Draw:
-    from op_circuits.registry import io_shell as X
+    from operations import ingress_words as X
 
     MODEL, LP, V = sub.params["MODEL"], sub.params["LP"], sub.params["V"]
     ids = [key.uniform(V, ("id", j, k)) for k in range(LP)]
@@ -939,17 +941,17 @@ def _ingress_sample(sub: Subcircuit, key: Key, j: int) -> Draw:
 
 
 def ingress_prompt(MODEL: str, LP: int, V: int) -> Subcircuit:
-    """The I/O shell's ingress parse unit (``io_shell.IngressPrompt_v1{MODEL,LP,V}``): the attested request body of ingress v0,
+    """The I/O shell's ingress parse unit (``ingress_words.IngressPrompt_v1{MODEL,LP,V}``): the attested request body of ingress v0,
     whole SHA-512 blocks of bytes, to (ok, the prompt's LP token ids, max_tokens)."""
     MODEL, LP, V = str(MODEL), int(LP), int(V)
 
     def target(**_s: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import io_shell as X
+        from operations import ingress_words as X
 
         return bind(X.IngressPrompt, MODEL=MODEL, LP=LP, V=V)
 
-    from op_circuits.registry import io_shell as X
+    from operations import ingress_words as X
 
     rel = {"subcircuit": "IngressPrompt_v1", "definition": "IngressPrompt_v1", "statics": {"MODEL": MODEL, "LP": LP, "V": V},
            "rule": "io_shell.reference: ok = the body is ingress v0's layout at (MODEL, LP, V); ids and max_tokens its fields' sums"}
@@ -973,15 +975,15 @@ def _chunk_sample(sub: Subcircuit, key: Key, j: int) -> Draw:
 
 
 def token_select_chunk(C: int) -> Subcircuit:
-    """A V-chunk of the registered compiler's greedy select (``dead_free.TokenSelectChunk_v2{C}``): C logits, one SHA-512 block at
+    """A V-chunk of the registered compiler's greedy select (``argmax_words.TokenSelectChunk_v2{C}``): C logits, one SHA-512 block at
     C = 64, to their first maximum above -inf and its index in the chunk."""
     C = int(C)
 
     def target(**_s: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import dead_free as DF
+        from operations.sample import argmax_words
 
-        return bind(DF.TokenSelectChunkV2, C=C)
+        return bind(argmax_words.TokenSelectChunkV2, C=C)
 
     rel = {"subcircuit": "TokenSelectChunk_v2", "definition": "TokenSelectChunk_v2", "statics": {"C": C},
            "rule": "the first maximum above -inf of the chunk's bf16 logits and its index (NaN never taken; (-inf, 0) when none)"}
@@ -996,9 +998,9 @@ def _chunk_identify(rel: Mapping[str, Any]) -> Subcircuit | None:
 
 
 def _combine_sample(sub: Subcircuit, key: Key, j: int) -> Draw:
-    from op_circuits.registry import b1
+    from operations.sample import argmax_words
 
-    n, C = len(b1.chunks(sub.params["V"], sub.params["C"])), sub.params["C"]
+    n, C = len(argmax_words.chunks(sub.params["V"], sub.params["C"])), sub.params["C"]
     x0, h = TOKEN_LOGITS.words(key, ("x0", j), 1, ("x0", j))
     best, _ = TOKEN_LOGITS.words(key, ("best", j), n, ("x0", j))
     idx = np.array([key.uniform(C, ("idx", j, c)) for c in range(n)], dtype=np.uint32)
@@ -1006,19 +1008,19 @@ def _combine_sample(sub: Subcircuit, key: Key, j: int) -> Draw:
 
 
 def token_select_combine(V: int, C: int) -> Subcircuit:
-    """The registered compiler's greedy token (``dead_free.TokenSelectCombine_v2{V,C}``) from logits[0] and the row's V-chunk
+    """The registered compiler's greedy token (``argmax_words.TokenSelectCombine_v2{V,C}``) from logits[0] and the row's V-chunk
     partials: the egress id, a 32-bit word."""
     V, C = int(V), int(C)
 
     def target(**_s: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import dead_free as DF
+        from operations.sample import argmax_words
 
-        return bind(DF.TokenSelectCombineV2, V=V, C=C)
+        return bind(argmax_words.TokenSelectCombineV2, V=V, C=C)
 
-    from op_circuits.registry import b1
+    from operations.sample import argmax_words
 
-    n = len(b1.chunks(V, C))
+    n = len(argmax_words.chunks(V, C))
     rel = {"subcircuit": "TokenSelectCombine_v2", "definition": "TokenSelectCombine_v2", "statics": {"V": V, "C": C},
            "rule": "TokenSelect_v1's token from logits[0] and its V-chunks' (best, index) partials"}
     return Subcircuit(TEMPLATES["token-select-combine"], {"V": V, "C": C}, f"token-select-combine/v{V}-c{C}/bf16",
@@ -1066,16 +1068,16 @@ def moe_expert_coordinate(E: int, K: int, weighted: bool = False, tile: int = 32
 
     def target(**_s: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import moe
+        from operations.moe import experts_words
 
         import op_circuits.numerics.rows  # noqa: F401
-        return bind(getattr(moe, gemm), E=E, K=K, N=1)
+        return bind(getattr(experts_words, gemm), E=E, K=K, N=1)
 
     def definition(**_s: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import moe
+        from operations.moe import experts_words
 
-        return bind(getattr(moe, coord), E=E, K=K)
+        return bind(getattr(experts_words, coord), E=E, K=K)
 
     ins = (Port("x", "u16", K), Port("e", "u32", 1), *((Port("g", "u32", 1),) if weighted else ()), Port("w", "u16", K))
     name = f"MoeExpertCoordinate{'W' if weighted else ''}_v1"
@@ -1126,9 +1128,9 @@ def scaled_mm_fp8_block_coordinate(K: int, G: int = 128, semantics: str = "sm90.
 
     def target(**_s: int) -> Any:
         from verity.circuits.defs import bind
-        from op_circuits.registry import fp8
+        from operations.linear import scaled_matmul_words
 
-        return bind(fp8.ScaledMmFp8BlockCoordinate, K=K, G=G)
+        return bind(scaled_matmul_words.ScaledMmFp8BlockCoordinate, K=K, G=G)
 
     rel = {"subcircuit": f"ScaledMmFp8BlockCoordinate<{K},{G}>", "definition": "ScaledMmFp8Block_v1", "dot": "HopperE4m3QgmmaDot32_v1",
            "statics": {"K": K, "G": G},
@@ -1175,27 +1177,27 @@ register(Template("attention-head", "AttentionHead<T,D>",
               {"D": "int, head dim", "BN": "int, the kernel's kBlockN", "T": "synthetic key-count range lo:hi (per draw)",
                "semantics": "sm80.fa2.bf16 or sm90.fa3.bf16"}, attention_head, _attn_identify, {"D": 64, "BN": 128, "T": "1:512"}))
 register(Template("attention-head-v18", "AttentionHead_v18<T,D>",
-              "the registered compiler's FA2 head (dead_free.AttentionHead_v18) on sm120's steps, one query head of a decode-only launch "
+              "the registered compiler's FA2 head (flash_words.AttentionHead_v18) on sm120's steps, one query head of a decode-only launch "
               "(MASKED_FROM = ceil(T/BN) - 1); T varies per instance",
               {"D": "int, head dim", "BN": "int, the kernel's kBlockN", "T": "synthetic key-count range lo:hi (per draw)",
                "semantics": ATTN_V18_SEMANTICS}, attention_head_v18, _attn_v18_identify, {"D": 64, "BN": 128, "T": "1:512"}))
 register(Template("rope-head", "RoPEHead<D>", "NeoX rotary embedding of one head with its bf16 cos/sin row (RoPEHead_v1)", {"D": "int, even"},
               rope_head, _rope_identify, {"D": 64}))
 for _r in ROWS.values():
-    register(Template(_r.template, _r.family, f"{_r.family} (op_circuits.registry), one row", {k: "static" for k in _r.statics},
+    register(Template(_r.template, _r.family, f"{_r.family} (operations), one row", {k: "static" for k in _r.statics},
                   (lambda r: lambda **p: _row_subcircuit(r, **p))(_r), _row_identify(_r), dict(_r.example)))
 register(Template("embedding-row", "Embedding_v1", "one row of the token embedding table, gathered by token id (Embedding_v1): an input "
               "stores the id and the row it opens", {"V": "int, vocabulary", "H": "int, hidden size"}, embedding_row, _embedding_identify,
               {"V": 32768, "H": 4096}))
-register(Template("ingress-prompt", "IngressPrompt_v1", "the I/O shell's ingress parse unit (io_shell.IngressPrompt_v1): the attested request "
+register(Template("ingress-prompt", "IngressPrompt_v1", "the I/O shell's ingress parse unit (ingress_words.IngressPrompt_v1): the attested request "
               "body of ingress v0 to its ok bit, the prompt's token ids and max_tokens", {"MODEL": "str, the served model's name",
               "LP": "int, prompt tokens", "V": "int, vocabulary"}, ingress_prompt, _ingress_identify,
               {"MODEL": "served-model", "LP": 16, "V": 128256}))
 register(Template("token-select-chunk", "TokenSelectChunk_v2", "a V-chunk of the registered compiler's greedy select "
-              "(dead_free.TokenSelectChunk_v2): C logits to their first maximum above -inf and its index", {"C": "int, logits per chunk"},
+              "(argmax_words.TokenSelectChunk_v2): C logits to their first maximum above -inf and its index", {"C": "int, logits per chunk"},
               token_select_chunk, _chunk_identify, {"C": 64}))
 register(Template("token-select-combine", "TokenSelectCombine_v2", "the registered compiler's greedy token from logits[0] and the row's "
-              "V-chunk partials (dead_free.TokenSelectCombine_v2): the egress id", {"V": "int, vocabulary", "C": "int, logits per chunk"},
+              "V-chunk partials (argmax_words.TokenSelectCombine_v2): the egress id", {"V": "int, vocabulary", "C": "int, logits per chunk"},
               token_select_combine, _combine_identify, {"V": 128256, "C": 64}))
 register(Template("moe-expert-coordinate", "MoeExpertCoordinate<K>", "one output word of the routed expert's GEMM (MoeExpertCoordinate_v1): "
               "GemmCoordinate_v1 on expert e's row", {"E": "int, experts", "K": "int, a multiple of 16"},

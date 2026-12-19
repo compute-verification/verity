@@ -20,7 +20,7 @@ For the inputs of `min_cut.slowdown_of` it reads:
   primitive's is the largest over its arguments of their distinct words' rates over its words (a view keeps its
   argument's rate, a repeated one spreads it, a concatenation sums its parts'); a call's, a batch's and a scan's are
   their callee's, at most that rule's at the node; each at most its width.
-* The products: each activation of a Definition in `PRODUCTS` (outermost first, so a `LinearRef`'s own dots are its
+* The products: each activation of a Definition in `PRODUCTS` (outermost first, so a `ReferenceLinear`'s own dots are its
   MACs) multiplies its parameter `x` by its parameter `w`, one MAC a word of the larger, with the dims `_gemm_rate`
   reads: its contraction K (the smaller operand's words), its other dims from which operands its batch maps, and its
   batch count. An operand is a weight where it reads nothing of the current iteration's inputs, else an activation
@@ -183,10 +183,10 @@ class Lookup:
         return re.compile(self.op)
 
 
-#: the reference registry's matrix products (`op_circuits.registry.ref_prims`): a row times a matrix, and a dot
-PRODUCTS = (Product(r"LinearRef_v\d+", "x", "w"), Product(r"DotRef_v\d+", "x", "w"))
+#: the reference operations' matrix products (`operations.reference`): a row times a matrix, and a dot
+PRODUCTS = (Product(r"ReferenceLinear_v\d+", "x", "weight"), Product(r"ReferenceDot_v\d+", "x", "weight"))
 #: the registered gathers: a column of a table at a token
-LOOKUPS = (Lookup(r"Gather\w+x\d+_v\d+", "token", "column"),)
+LOOKUPS = (Lookup(r"\w*Gather\w+x\d+_v\d+", "token", "column"),)
 #: `training_slowdown.capture.products`' and `training_slowdown.work`'s constants, which its suite holds equal:
 #: the partial sums' width, the share of a rate that pays a width, the positions a sequence's start shares, and the k
 #: from which the head's products leave M
@@ -376,15 +376,16 @@ def _nonzero(b: int) -> bool:
 
 
 #: the primitives that keep a specific word's outputs distinct, each with what a constant it reads must be
-INJECTIVE = {"F32Add": _finite, "F32Sub": _finite, "F32Mul": _nonzero, "F32Div": _nonzero, "F32Fma": _nonzero,
-             "F32Neg": _finite, "F32ExpRn": _finite, "F32Sqrt": _finite, "Bf16ToF32": _finite}
+INJECTIVE = {"F32Add": _finite, "SubtractF32WordCanonical": _finite, "F32Mul": _nonzero, "F32Div": _nonzero,
+             "F32Fma": _nonzero, "F32Neg": _finite, "ExpF32WordCorrectlyRounded": _finite, "SqrtF32Word": _finite,
+             "Bf16ToF32": _finite}
 #: those of them one to one in each argument whatever finite words the others hold
-SHIFTS = {"F32Add", "F32Sub", "F32Neg", "F32ExpRn", "F32Sqrt", "Bf16ToF32"}
+SHIFTS = {"F32Add", "SubtractF32WordCanonical", "F32Neg", "ExpF32WordCorrectlyRounded", "SqrtF32Word", "Bf16ToF32"}
 #: the registry's roundings of a float to a narrower float, which keep rows distinct (`Status.distinct`) by the
 #: generic-weights premise and nothing else
 ROUNDINGS = {"F32ToBf16Rn", "F32ToF16Rn", "F32ToE4m3Sat", "F32ToE2m1Sat"}
 #: the reference registry's softmax over a row
-SOFTMAXES = (re.compile(r"SoftmaxRef_v\d+"),)
+SOFTMAXES = (re.compile(r"ReferenceSoftmax_v\d+"),)
 
 
 def join(sts, weights=None) -> Status:
@@ -1590,7 +1591,8 @@ def boolean_gates(program) -> int:
     primitive that has none."""
     from verity.circuits.evaluation.bits import compile as compile_bits
     from verity.circuits.ops.boolean.versions import NoBooleanVersion, boolean_version
-    import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+
+    import operations  # noqa: F401  (registers the circuit library with the Boolean-versions lookup)
 
     memo: dict = {}
     missing: dict = {}

@@ -81,7 +81,7 @@ SELF_CHECKED = [
 
 
 #: the import packages whose kernels their own tests self-check; a kernel from anywhere else is core's, and listed above
-INTEGRATIONS = {"verity_vllm", "op_circuits"}
+INTEGRATIONS = {"verity_vllm", "operations"}
 
 
 def _id(t) -> str:

@@ -12,7 +12,7 @@ D = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(D)
 
 
-def _row(module: str = "op_circuits.registry.a", body: str = "b0", **pins: str) -> dict:
+def _row(module: str = "operations.a", body: str = "b0", **pins: str) -> dict:
     return {"module": module, "body": body, "pins": dict(pins)}
 
 
@@ -28,11 +28,11 @@ def _run(tmp_path: Path, after: dict, *only: str) -> int:
 def test_a_deletion_is_removed_rows_only(tmp_path: Path, capsys) -> None:
     after = {"definitions": {"B_v1": _row(), "C_v1": _row()}, "pins": {}}
     assert _run(tmp_path, after, "removed") == 0
-    assert "- A_v1 (op_circuits.registry.a, 1 pins)" in capsys.readouterr().out
+    assert "- A_v1 (operations.a, 1 pins)" in capsys.readouterr().out
 
 
 def test_a_changed_body_fails_a_deletion_or_a_move(tmp_path: Path, capsys) -> None:
-    after = {"definitions": {"A_v1": _row(**{"definitions A_v1{N=8}": "p"}), "B_v1": _row(module="op_circuits.b", body="b1"),
+    after = {"definitions": {"A_v1": _row(**{"definitions A_v1{N=8}": "p"}), "B_v1": _row(module="operations.b", body="b1"),
                              "C_v1": _row()}, "pins": {}}
     assert [k for k, _ in D.compare(BEFORE, after)] == ["module", "body"]
     assert _run(tmp_path, after, "module") == 1

@@ -56,7 +56,7 @@ BESIDE_BUILD = (*FLOCK[2:], "lean-suites:verity/protocols/proof/recursion/verifi
 WITH_RUST = (COMPOSITION[1], POUW[0], VLLM[1], ATTESTER[1], *THIRDS[2], "lean-suites:*")
 #: pytest's suites the 3-pod plan runs beside lean-build; the rest (`pytest:*`) go beside the security analysis's audit
 PYTEST_BESIDE_BUILD = tuple(f"pytest:{s}" for s in (
-    "research", "library/circuits/op_circuits", "verity/circuits/ops", "verity-graph",
+    "research", "library/circuits", "verity/circuits/ops", "verity-graph",
     "calibration/training", "repository", "verity/protocols/accounting/memory/pous/verifier"))
 
 
@@ -84,7 +84,7 @@ def test_the_plans_are_the_documented_ones():
         4: ((*NAMED, "landing-gates", "circuit-check:1/4", *BESIDE_AUDIT),
             (*build, "lean-audit:*", *BESIDE_BUILD, "lean-agreement", "circuit-check:2/4"),
             ("pytest", "circuit-check:3/4"), ("flock-circuit-build", "flock-rust-tests", "circuit-check:*", *WITH_RUST)),
-        5: ((*NAMED, "landing-gates", "pytest:library/circuits/op_circuits", *BESIDE_AUDIT),
+        5: ((*NAMED, "landing-gates", "pytest:library/circuits", *BESIDE_AUDIT),
             ("flock-circuit-build", "flock-rust-tests", "lean-audit:*", *WITH_RUST, "ratchet-gate", "added-lines"),
             (*build, *BESIDE_BUILD, "lean-agreement"), ("pytest:*",), ("circuit-check",))}
 
@@ -103,7 +103,7 @@ def test_the_5_pod_plan_runs_circuit_check_alone_in_its_last_shard():
 
 def test_the_5_pod_plan_runs_pytest_in_two_shards_by_suite_and_the_others_run_it_whole(tmp_path):
     """pytest alone held the 5-pod plan's fourth shard, its whole run that shard's critical path: the served
-    Definitions' suite, library/circuits/op_circuits (one served test of about a quarter hour bounds it, whatever
+    Definitions' suite, library/circuits (one served test of about a quarter hour bounds it, whatever
     its workers) beside circuit_check's catalog and the one-process suites.
     The plan names it beside the security analysis's audit and the rest of pytest's suites (`pytest:*`) in the
     fourth: each shard's pytest step runs exactly its suites by name (`suites.py SUITE...`), and the two cover every suite of
@@ -111,8 +111,8 @@ def test_the_5_pod_plan_runs_pytest_in_two_shards_by_suite_and_the_others_run_it
     names = [s.name for s in CHECK.SUITES.discover() if s.name not in CHECK.AFTER_LEAN]
     shards = [CHECK.shard(f"{k}/5")["parts"] for k in range(1, 6)]
     held = [[p.partition(":")[2] for p in s if p.partition(":")[0] == "pytest"] for s in shards]
-    assert held[0] == ["library/circuits/op_circuits"] and not held[1] and not held[2] and not held[4]
-    assert sorted(held[3]) == sorted(n for n in names if n != "library/circuits/op_circuits") and all(":" not in s for s in held[3])
+    assert held[0] == ["library/circuits"] and not held[1] and not held[2] and not held[4]
+    assert sorted(held[3]) == sorted(n for n in names if n != "library/circuits") and all(":" not in s for s in held[3])
     assert all(p.startswith("pytest:") for p in shards[3])
     for k in (1, 4):
         [argv] = [argv for g in CHECK.groups(tmp_path, 16, only=shards[k - 1]) for name, argv, _ in g if name == "pytest"]
@@ -665,8 +665,8 @@ def test_a_recorded_shard_tells_the_preflight_its_parts(monkeypatch):
     for args in (["--shard", "1/5"], ["--shard", "4/5"], ["--combine", "r1", "r2"], []):
         assert CHECK.record(["--base", "HEAD", "--on", "pod", *args]) == 0
     pytest = sorted(f"pytest:{s.name}" for s in CHECK.SUITES.discover() if s.name not in CHECK.AFTER_LEAN)
-    assert parts == [[["pytest:library/circuits/op_circuits", *SECURITY, "landing-gates", *sorted(BESIDE_AUDIT)]],
-                     [[p for p in pytest if p != "pytest:library/circuits/op_circuits"]], [[]], []], "an unsharded check sends none"
+    assert parts == [[["pytest:library/circuits", *SECURITY, "landing-gates", *sorted(BESIDE_AUDIT)]],
+                     [[p for p in pytest if p != "pytest:library/circuits"]], [[]], []], "an unsharded check sends none"
 
 
 def _records_run(tmp_path, monkeypatch, rc: int = 0) -> tuple[Path, list[list[str]]]:

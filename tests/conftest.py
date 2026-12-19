@@ -37,7 +37,6 @@ BOOKKEEPING = {
     "tests/test_no_keyed_salts.py": ("test_allowed_only_shrinks", "test_every_ruling_is_stated_in_the_tree",
                                      "test_written_only_shrinks"),
     "tests/test_one_slowdown.py": ("test_allowed_only_shrinks_to_files_that_still_reach_it",),
-    "tests/test_one_translator.py": ("test_allowed_names_only_files_that_still_translate",),
     "tests/test_cli_conventions.py": ("test_no_new_synonym_flags", "test_known_list_has_no_stale_entries"),
     "tests/test_provider_names.py": ("test_no_provider_name_in_a_security_statement",),
     "tests/test_refusal_remediations.py": ("test_every_command_a_refusal_names_is_remediated_or_known",

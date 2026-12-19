@@ -14,7 +14,7 @@ What Bet A can express today (measured here, not assumed):
     M3  the dense-mixture form (softmax routing weights as values, all experts on all tokens: "capacity = every token, every
         expert present") DERIVES in reference mode; digest independent of the example input's values (two inputs whose argmax
         routes differ -> one digest); evaluates on a third input against eager; the routing weights are Program values
-        (SoftmaxRef calls + the gate Linear), and no rule application recorded an input value.
+        (ReferenceSoftmax calls + the gate Linear), and no rule application recorded an input value.
     M4  the top-1 (Switch) form with `argmax` + `eq` one-hot masks: refuse-or-match (records the missing kind if refused).
 
 Applicability condition recorded for the report: Bet A's only derivable MoE form is the all-experts / all-tokens padded
@@ -35,7 +35,7 @@ import pytest
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from op_circuits.numerics.serve3_reference import materialize
+from operations.programs import materialize
 
 from tests.frontend import settings
 from verity_torch.frontend import derive_examples as ex
@@ -241,7 +241,7 @@ def test_M3_dense_mixture_digest_independent_of_example_routing_and_matches_eage
     assert torch.allclose(got, want, rtol=1e-4, atol=1e-5), d
     _record("M3 dense mixture (softmax weights x all experts)", "one digest for inputs A/B with different top-k routes; == eager on C",
             f"digest {rep_a.digest[:16]} for both; routes A={ra} B={rb}; max|Δ| on C={d:.3g}", "PASS",
-            "routing weights are SoftmaxRef values; applicability: all E experts present, capacity = all T tokens")
+            "routing weights are ReferenceSoftmax values; applicability: all E experts present, capacity = all T tokens")
 
 
 # ---------------------------------------------------------------------------------------------------------

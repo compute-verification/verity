@@ -22,24 +22,24 @@ import pytest
 import torch
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch.utils._python_dispatch import TorchDispatchMode
-from verity.circuits.boolean.trace import word_of
 from verity.circuits.boundary import gate_width
 from verity.circuits.defs import bind
-from verity.circuits.evaluation import evaluate_batch
 from verity.circuits.parts import Part, n_members
 from verity.circuits.program import is_input
 from verity.circuits.query_ast import GateSet, evaluate, parse
 from verity.circuits.refs import runs as ref_runs
-from op_circuits.numerics.serve3_reference import materialize
+from operations.programs import materialize
 from verity.circuits.ops import scalar as SC
-from op_circuits.registry import bf16_gemm_check as BC
-from op_circuits.registry import cublas_bf16 as CB
+from operations.linear import matmul_backward, matmul_reference
+from operations.linear.matmul import TRAINING_STEP, launch_statics
+from operations.linear.matmul_routine_words import words
 from op_circuits.registry import fa2_train as FT
-from op_circuits.registry.cublas_bf16 import TRAIN_CC
+from operations.linear.matmul_backward import CAPTURED_CC
 from op_circuits.registry import fa2_train_bwd as FTB
-from op_circuits.registry import moe as MOE
-from op_circuits.registry import prims as P
-from op_circuits.registry import ref_prims as R
+from operations.math.correctly_rounded import log_rn
+from verity.circuits.ops import fp32 as P
+from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16, F32ToBf16Rn
+from verity_torch.frontend.rules import words as W
 
 from tests.frontend.train_step_lf import ADAMW, loss_fn, meta_step, square_loss
 from verity_torch.frontend.boolean import derived
@@ -261,7 +261,7 @@ def _rows_of(x: torch.Tensor) -> list[list[int]]:
 
 
 def _dot(x: list[int], w: list[int]) -> int:
-    """`DotRef_v1{K}`: acc = +0, then acc = `F32Fma_v1(x[k], w[k], acc)` for k ascending."""
+    """`ReferenceDot_v1{depth}`: acc = +0, then acc = `F32Fma_v1(x[k], w[k], acc)` for k ascending."""
     acc = 0
     for a, b in zip(x, w, strict=True):
         acc = P.F32Fma.evaluate(a, b, acc)
@@ -269,12 +269,12 @@ def _dot(x: list[int], w: list[int]) -> int:
 
 
 def _softmax_row(x: list[int]) -> list[int]:
-    """`SoftmaxRef_v1{N,f32}`: m an `F32MaxRef_v1` fold from x[0]; e_i = `F32ExpRn_v1(F32Sub_v1(x_i, m))`; s = +0, then
+    """`ReferenceSoftmax_v1{width,f32}`: m an `MaxF32Word_v1` fold from x[0]; e_i = `ExpF32WordCorrectlyRounded_v1(SubtractF32WordCanonical_v1(x_i, m))`; s = +0, then
     `F32Add_v1(s, e_i)` ascending; r = `F32Div_v1(1, s)`; `F32Mul_v1(e_i, r)`."""
     m = x[0]
     for v in x[1:]:
-        m = R.F32MaxRef.evaluate(m, v)
-    e = [R.F32ExpRn.evaluate(R.F32Sub.evaluate(v, m)) for v in x]
+        m = W.MaxF32.evaluate(m, v)
+    e = [W.ExpF32.evaluate(W.SubtractF32.evaluate(v, m)) for v in x]
     s = 0
     for v in e:
         s = P.F32Add.evaluate(s, v)
@@ -283,7 +283,7 @@ def _softmax_row(x: list[int]) -> list[int]:
 
 
 def _reduce(dims=None, mean=False):
-    """`Reduce`: the reduced axes moved last, a `DotRef` against ones per kept element; `mean` then `F32Div_v1` by f32(N)."""
+    """`Reduce`: the reduced axes moved last, a `ReferenceDot` against ones per kept element; `mean` then `F32Div_v1` by f32(N)."""
     def ref(x):
         r = x.dim()
         ds = sorted({d % r for d in dims}) if dims else list(range(r))
@@ -294,36 +294,36 @@ def _reduce(dims=None, mean=False):
 
 
 def _mm(a, b):
-    """`Matmul` in reference mode, `LinearRef_v1{K,N,f32}` per row of `a`: out[m][n] = `DotRef(a[m, :], b[:, n])`."""
+    """`Matmul` in reference mode, `ReferenceLinear_v1{depth,width,f32}` per row of `a`: out[m][n] = `ReferenceDot(a[m, :], b[:, n])`."""
     return [_dot(row, col) for row in _rows_of(a) for col in _rows_of(b.t())]
 
 
 def _exp_scaled(x):
-    """`exp(x * 0.01)`: `F32ExpRn_v1(F32Mul_v1(x, f32(0.01)))`."""
-    return [R.F32ExpRn.evaluate(P.F32Mul.evaluate(v, _f32(0.01))) for v in _bits(x)]
+    """`exp(x * 0.01)`: `ExpF32WordCorrectlyRounded_v1(F32Mul_v1(x, f32(0.01)))`."""
+    return [W.ExpF32.evaluate(P.F32Mul.evaluate(v, _f32(0.01))) for v in _bits(x)]
 
 
 def _sigmoid(x):
-    """`Unary`'s sigmoid: `F32Div_v1(1, F32Add_v1(F32ExpRn_v1(F32Neg_v1(x)), 1))`."""
-    return [P.F32Div.evaluate(ONE, P.F32Add.evaluate(R.F32ExpRn.evaluate(SC.F32Neg.evaluate(v)), ONE)) for v in _bits(x)]
+    """`Unary`'s sigmoid: `F32Div_v1(1, F32Add_v1(ExpF32WordCorrectlyRounded_v1(F32Neg_v1(x)), 1))`."""
+    return [P.F32Div.evaluate(ONE, P.F32Add.evaluate(W.ExpF32.evaluate(SC.F32Neg.evaluate(v)), ONE)) for v in _bits(x)]
 
 
 def _exp(x):
-    """`Unary`'s exp: `F32ExpRn_v1(x)`."""
-    return [R.F32ExpRn.evaluate(v) for v in _bits(x)]
+    """`Unary`'s exp: `ExpF32WordCorrectlyRounded_v1(x)`."""
+    return [W.ExpF32.evaluate(v) for v in _bits(x)]
 
 
 def _in_bf16(ref):
     """`ref`'s f32 arithmetic on bf16 operands, as the bf16 rules compute it: each word widened (`Bf16ToF32_v1`), each result rounded
     (`F32ToBf16Rn_v1`), the bf16 word read as `_run` reads it (widened)."""
     def widen(x):
-        w = np.array([P.Bf16ToF32.evaluate(v) for v in _bits(x)], dtype=np.uint32)
+        w = np.array([Bf16ToF32.evaluate(v) for v in _bits(x)], dtype=np.uint32)
         return torch.from_numpy(w.view(np.float32).reshape(tuple(x.shape)).copy())
-    return lambda *xs: [P.F32ToBf16Rn.evaluate(v) << 16 for v in ref(*map(widen, xs))]
+    return lambda *xs: [F32ToBf16Rn.evaluate(v) << 16 for v in ref(*map(widen, xs))]
 
 
 def _safe_softmax(x):
-    """`SafeSoftmax`: a row of `SoftmaxRef`, or +0 throughout where its `F32Eq_v1` against -inf, folded by `BitAnd_v1`, holds
+    """`SafeSoftmax`: a row of `ReferenceSoftmax`, or +0 throughout where its `F32Eq_v1` against -inf, folded by `BitAnd_v1`, holds
     (`SelectF32_v1`)."""
     out = []
     for row in _rows_of(x):
@@ -335,59 +335,59 @@ def _safe_softmax(x):
 
 
 def _softmax_backward(g, y):
-    """`SoftmaxBackward`: per row d = `DotRef(g, y)`, then `F32Mul_v1(y_i, F32Sub_v1(g_i, d))`."""
+    """`SoftmaxBackward`: per row d = `ReferenceDot(g, y)`, then `F32Mul_v1(y_i, SubtractF32WordCanonical_v1(g_i, d))`."""
     out = []
     for gr, yr in zip(_rows_of(g), _rows_of(y), strict=True):
         d = _dot(gr, yr)
-        out += [P.F32Mul.evaluate(b, R.F32Sub.evaluate(a, d)) for a, b in zip(gr, yr)]
+        out += [P.F32Mul.evaluate(b, W.SubtractF32.evaluate(a, d)) for a, b in zip(gr, yr)]
     return out
 
 
 def _log_softmax_backward(g, y):
-    """`LogSoftmaxBackward`: per row s = `DotRef(g, ones)`, then `F32Sub_v1(g_i, F32Mul_v1(F32ExpRn_v1(y_i), s))`."""
+    """`LogSoftmaxBackward`: per row s = `ReferenceDot(g, ones)`, then `SubtractF32WordCanonical_v1(g_i, F32Mul_v1(ExpF32WordCorrectlyRounded_v1(y_i), s))`."""
     out = []
     for gr, yr in zip(_rows_of(g), _rows_of(y), strict=True):
         s = _dot(gr, [ONE] * len(gr))
-        out += [R.F32Sub.evaluate(a, P.F32Mul.evaluate(R.F32ExpRn.evaluate(b), s)) for a, b in zip(gr, yr)]
+        out += [W.SubtractF32.evaluate(a, P.F32Mul.evaluate(W.ExpF32.evaluate(b), s)) for a, b in zip(gr, yr)]
     return out
 
 
 def _log_softmax(x):
-    """`LogSoftmax`: per row m an `F32MaxRef_v1` fold from x[0]; d_i = `F32Sub_v1(x_i, m)`; s = +0, then
-    `F32Add_v1(s, F32ExpRn_v1(d_i))` ascending; `F32Sub_v1(d_i, F32LogRn_v1(s))`."""
+    """`LogSoftmax`: per row m an `MaxF32Word_v1` fold from x[0]; d_i = `SubtractF32WordCanonical_v1(x_i, m)`; s = +0, then
+    `F32Add_v1(s, ExpF32WordCorrectlyRounded_v1(d_i))` ascending; `SubtractF32WordCanonical_v1(d_i, LogF32WordCorrectlyRounded_v1(s))`."""
     out = []
     for row in _rows_of(x):
         m = row[0]
         for v in row[1:]:
-            m = R.F32MaxRef.evaluate(m, v)
-        d = [R.F32Sub.evaluate(v, m) for v in row]
+            m = W.MaxF32.evaluate(m, v)
+        d = [W.SubtractF32.evaluate(v, m) for v in row]
         s = 0
         for v in d:
-            s = P.F32Add.evaluate(s, R.F32ExpRn.evaluate(v))
-        ls = R.F32LogRn.evaluate(s)
-        out += [R.F32Sub.evaluate(v, ls) for v in d]
+            s = P.F32Add.evaluate(s, W.ExpF32.evaluate(v))
+        ls = log_rn(s)
+        out += [W.SubtractF32.evaluate(v, ls) for v in d]
     return out
 
 
 def _nll_forward(ignore: int):
-    """`NllLossForward`: per row the target (`I64ToI32_v1`) and its entry (`GatherF32x{V}_v1`), +0 where the target is `ignore`
-    (`I32Eq_v1`, `SelectF32_v1`), the loss `F32Div_v1(DotRef(entries, -1s), DotRef(weights, ones))` and that count."""
+    """`NllLossForward`: per row the target (`SignedNarrowWord6432_v1`) and its entry (`GatherF32x{V}_v1`), +0 where the target is `ignore`
+    (`I32Eq_v1`, `SelectF32_v1`), the loss `F32Div_v1(ReferenceDot(entries, -1s), ReferenceDot(weights, ones))` and that count."""
     def ref(logp, t):
         rows = _rows_of(logp)
-        toks = [R.I64ToI32.evaluate(k & (1 << 64) - 1) for k in t.tolist()]
+        toks = [W.I64ToI32.evaluate(k & (1 << 64) - 1) for k in t.tolist()]
         ign = [SC.I32Eq.evaluate(k, ignore & 0xFFFFFFFF) for k in toks]
-        picked = [SC.SelectF32.evaluate(i, 0, R.gather_f32(len(r)).evaluate(k, *r)) for i, k, r in zip(ign, toks, rows, strict=True)]
+        picked = [SC.SelectF32.evaluate(i, 0, (r[k] if k < len(r) else 0x7FC00000)) for i, k, r in zip(ign, toks, rows, strict=True)]
         cnt = _dot([SC.SelectF32.evaluate(i, 0, ONE) for i in ign], [ONE] * len(rows))
         return [P.F32Div.evaluate(_dot(picked, [NEG_ONE] * len(rows)), cnt), cnt]
     return ref
 
 
 def _nv_expf(v: int) -> int:
-    """`NvExpf_v1` of one word, CUDA's `expf`."""
-    return int(np.asarray(evaluate_batch(bind(MOE.NvExpf), np.array([v], np.uint64), kernel="reference")).reshape(-1)[0])
+    """`ExpF32WordCudaExpf_v1` of one word, CUDA's `expf`."""
+    return W.ExpF32Cuda.evaluate(v)
 
 
-def _silu_backward_with(add, div, sub, fma, mul, exp=R.F32ExpRn.evaluate):
+def _silu_backward_with(add, div, sub, fma, mul, exp=W.ExpF32.evaluate):
     """`SiluBackward` in the given Definitions: s = `div(1, add(1, exp(F32Neg_v1(x))))`, then
     `mul(mul(dy, s), fma(x, sub(1, s), 1))`."""
     def ref(dy, x):
@@ -399,7 +399,7 @@ def _silu_backward_with(add, div, sub, fma, mul, exp=R.F32ExpRn.evaluate):
     return ref
 
 
-_silu_backward = _silu_backward_with(P.F32Add, P.F32Div, R.F32Sub, P.F32Fma, P.F32Mul)
+_silu_backward = _silu_backward_with(P.F32Add, P.F32Div, W.SubtractF32, P.F32Fma, P.F32Mul)
 
 
 #: the rules whose reference arithmetic is the vocabulary's own (a sequential sum, a correctly rounded exp or log, a dot by fma),
@@ -561,7 +561,7 @@ GPU: dict[str, tuple[Callable[..., object], tuple[torch.Tensor, ...], Callable[.
 @pytest.mark.parametrize("name", sorted(GPU))
 def test_gpu_binary_is_the_gpus_arithmetic(name: str) -> None:
     f, xs, gpu = GPU[name]
-    got = _outputs(_program(f, *xs, rules=training_rules(cc=CB.TRAIN_CC)), *xs)
+    got = _outputs(_program(f, *xs, rules=training_rules(cc=CAPTURED_CC)), *xs)
     _same_bits(got, gpu(*xs).float().reshape(-1))
 
 
@@ -570,7 +570,7 @@ def test_gpu_and_cpu_numbers_differ() -> None:
     doesn't hold, and an f32 division by a number, of a value or of a static tensor (a bf16 one rounds both to the same word)."""
     for name in ("add_number_bf16", "sub_tie_bf16", "div_number", "static_div_number"):
         f, xs, _gpu = GPU[name]
-        cpu, gpu = (_outputs(_program(f, *xs, rules=r), *xs) for r in (None, training_rules(cc=CB.TRAIN_CC)))
+        cpu, gpu = (_outputs(_program(f, *xs, rules=r), *xs) for r in (None, training_rules(cc=CAPTURED_CC)))
         assert not torch.equal(cpu.view(torch.int32), gpu.view(torch.int32)), name
 
 
@@ -579,22 +579,22 @@ def test_add_alpha_is_one_fma_at_every_length(n: int) -> None:
     """An f32 add with alpha is one fma at every element, torch CPU's vectorized body and its scalar tail alike (lengths below,
     between and above its vector widths); on the GPU the kernel's `a + alpha * b` is one FFMA, which a capture checks."""
     a, b = _data(n, seed=30), _data(n, seed=31)
-    for rules in (None, training_rules(cc=CB.TRAIN_CC)):
+    for rules in (None, training_rules(cc=CAPTURED_CC)):
         _same_bits(*_run(lambda x, y: (torch.add(x, y, alpha=-0.0123),), a, b, rules=rules))
 
 
 def test_gpu_binary_definitions_and_refusals() -> None:
     """At `cc` every element-wise add, sub, mul and div is the GPU's Definition (`_v2`, NaN `F32_NAN_PTX`; a bf16 result
-    `F2fpBf16_v1`), a same-shape product included, which without `cc` the default rules' `MulRef_v1` computes; a division by a
+    `F2fpBf16_v1`), a same-shape product included, which without `cc` the default rules' `ReferencePointwise_v1` computes; a division by a
     0-d static tensor is refused at `cc`, and a bf16 add with alpha everywhere."""
     def f(a, b, c, d):
         return a * b, a * 2.0 + 1.0, torch.add(a, b, alpha=0.5), a - b, c / d
 
     ids = [{nd.fn.id.split("{")[0] for nd in _program(f, X, Y, XB, POSB, rules=r).root.body.nodes}
-           for r in (None, training_rules(cc=CB.TRAIN_CC))]
-    assert {"MulRef_v1", "F32Mul_v1", "F32Add_v1", "F32Fma_v1", "F32Sub_v1", "F32Div_v1", "F32ToBf16Rn_v1"} <= ids[0], ids[0]
-    assert {"F32Mul_v2", "F32Add_v2", "F32Fma_v2", "F32Sub_v2", "F32Div_v2", "F2fpBf16_v1"} <= ids[1], ids[1]
-    assert not {"MulRef_v1", "F32Mul_v1", "F32Add_v1", "F32Fma_v1", "F32Sub_v1", "F32Div_v1", "F32ToBf16Rn_v1"} & ids[1], ids[1]
+           for r in (None, training_rules(cc=CAPTURED_CC))]
+    assert {"ReferencePointwise_v1", "F32Mul_v1", "F32Add_v1", "F32Fma_v1", "SubtractF32WordCanonical_v1", "F32Div_v1", "F32ToBf16Rn_v1"} <= ids[0], ids[0]
+    assert {"F32Mul_v2", "F32Add_v2", "F32Fma_v2", "SubtractF32WordGpu_v1", "F32Div_v2", "F2fpBf16_v1"} <= ids[1], ids[1]
+    assert not {"ReferencePointwise_v1", "F32Mul_v1", "F32Add_v1", "F32Fma_v1", "SubtractF32WordCanonical_v1", "F32Div_v1", "F32ToBf16Rn_v1"} & ids[1], ids[1]
     assert "0-d static" in _gpu_refusal(lambda a: (a / torch.full((), 3.0),), X).hint
     gm = make_fx(lambda a, b: (torch.add(a, b, alpha=0.5),), tracing_mode="fake")(XB, XB)
     u = derive_graph(gm, (XB, XB), mode="reference", rules=training_rules(), name="T").unsupported
@@ -603,16 +603,16 @@ def test_gpu_binary_definitions_and_refusals() -> None:
 
 @pytest.mark.parametrize("dt", [torch.float32, torch.bfloat16])
 def test_gpu_silu_backward_is_its_stated_arithmetic(dt: torch.dtype) -> None:
-    """At `cc` silu_backward is its stated form in the GPU's Definitions (`_v2`; `NvExpf_v1`, `Unary`'s exp; a bf16 result
+    """At `cc` silu_backward is its stated form in the GPU's Definitions (`_v2`; `ExpF32WordCudaExpf_v1`, `Unary`'s exp; a bf16 result
     `F2fpBf16_v1`), bit for bit at an odd length."""
     dy, x = Y67.to(dt), X67.to(dt)
-    prog = _program(lambda g, v: (aten.silu_backward(g, v),), dy, x, rules=training_rules(cc=CB.TRAIN_CC))
+    prog = _program(lambda g, v: (aten.silu_backward(g, v),), dy, x, rules=training_rules(cc=CAPTURED_CC))
     ids = {nd.fn.id.split("{")[0] for nd in prog.root.body.nodes}
-    assert {"F32Add_v2", "F32Div_v2", "F32Sub_v2", "F32Fma_v2", "F32Mul_v2", "NvExpf_v1"} <= ids, ids
-    assert not {"F32Add_v1", "F32Div_v1", "F32Sub_v1", "F32Fma_v1", "F32Mul_v1", "F32ToBf16Rn_v1", "F32ExpRn_v1"} & ids, ids
-    want = _silu_backward_with(P.F32AddV2, P.F32DivV2, P.F32SubV2, P.F32FmaV2, P.F32MulV2, _nv_expf)(dy.float(), x.float())
+    assert {"F32Add_v2", "F32Div_v2", "SubtractF32WordGpu_v1", "F32Fma_v2", "F32Mul_v2", "ExpF32WordCudaExpf_v1"} <= ids, ids
+    assert not {"F32Add_v1", "F32Div_v1", "SubtractF32WordCanonical_v1", "F32Fma_v1", "F32Mul_v1", "F32ToBf16Rn_v1", "ExpF32WordCorrectlyRounded_v1"} & ids, ids
+    want = _silu_backward_with(P.F32AddV2, P.F32DivV2, W.SubtractF32Gpu, P.F32FmaV2, P.F32MulV2, _nv_expf)(dy.float(), x.float())
     if dt == torch.bfloat16:
-        want = [P.F2fpBf16.evaluate(w) << 16 for w in want]
+        want = [F2fpBf16.evaluate(w) << 16 for w in want]
     _same_bits(_outputs(prog, dy, x), torch.from_numpy(np.array(want, dtype=np.uint32).view(np.float32).copy()))
 
 
@@ -629,23 +629,23 @@ def _unary(op):
 
 @pytest.mark.parametrize("dt", [torch.float32, torch.bfloat16])
 def test_gpu_unary_is_its_stated_arithmetic(dt: torch.dtype) -> None:
-    """At `cc` exp is `NvExpf_v1`, sigmoid `F32Div_v2(1, F32Add_v2(NvExpf_v1(-x), 1))` and reciprocal `F32Div_v2(1, x)`, a bf16
-    result `F2fpBf16_v1`, bit for bit at an odd length and at expf's edges; without `cc` exp stays `F32ExpRn_v1`."""
+    """At `cc` exp is `ExpF32WordCudaExpf_v1`, sigmoid `F32Div_v2(1, F32Add_v2(ExpF32WordCudaExpf_v1(-x), 1))` and reciprocal `F32Div_v2(1, x)`, a bf16
+    result `F2fpBf16_v1`, bit for bit at an odd length and at expf's edges; without `cc` exp stays `ExpF32WordCorrectlyRounded_v1`."""
     x = torch.cat([X67, EXP_EDGES]).to(dt)
-    xs = [P.Bf16ToF32.evaluate(v) for v in _bits(x)] if dt == torch.bfloat16 else _bits(x)
+    xs = [Bf16ToF32.evaluate(v) for v in _bits(x)] if dt == torch.bfloat16 else _bits(x)
     cases = {"exp": (torch.exp, _nv_expf),
              "sigmoid": (torch.sigmoid, lambda v: P.F32DivV2.evaluate(ONE, P.F32AddV2.evaluate(_nv_expf(SC.F32Neg.evaluate(v)), ONE))),
              "reciprocal": (torch.reciprocal, lambda v: P.F32DivV2.evaluate(ONE, v))}
     for name, (op, word) in cases.items():
-        prog = _program(_unary(op), x, rules=training_rules(cc=CB.TRAIN_CC))
+        prog = _program(_unary(op), x, rules=training_rules(cc=CAPTURED_CC))
         ids = {nd.fn.id.split("{")[0] for nd in prog.root.body.nodes}
-        assert not {"F32Div_v1", "F32Add_v1", "F32ExpRn_v1", "F32ToBf16Rn_v1"} & ids, (name, ids)
+        assert not {"F32Div_v1", "F32Add_v1", "ExpF32WordCorrectlyRounded_v1", "F32ToBf16Rn_v1"} & ids, (name, ids)
         want = [word(v) for v in xs]
         if dt == torch.bfloat16:
-            want = [P.F2fpBf16.evaluate(w) << 16 for w in want]
+            want = [F2fpBf16.evaluate(w) << 16 for w in want]
         _same_bits(_outputs(prog, x), torch.from_numpy(np.array(want, dtype=np.uint32).view(np.float32).copy()))
     cpu = {nd.fn.id.split("{")[0] for nd in _program(lambda v: (torch.exp(v),), x).root.body.nodes}
-    assert "F32ExpRn_v1" in cpu and "NvExpf_v1" not in cpu, cpu
+    assert "ExpF32WordCorrectlyRounded_v1" in cpu and "ExpF32WordCudaExpf_v1" not in cpu, cpu
 
 
 FUSED_ADAMW = dict(lr=1e-3, beta1=0.9, beta2=0.95, weight_decay=0.1, eps=1e-8, amsgrad=False, maximize=False)
@@ -663,26 +663,26 @@ def _fused_adamw_step(**kw):
 
 
 def _fused_adamw_arithmetic(ps, gs, ms, vs, steps, lr, beta1, beta2, weight_decay, eps, **_):
-    """`FusedAdamW`: per tensor `1 - beta^step` = `F32Sub_v2(1, F32ExpRn_v1(F32Mul_v2(step, F32LogRn_v1(beta))))`, the step size
-    `F32Div_v2(lr, 1 - beta1^step)` and `F32Sqrt_v1(1 - beta2^step)`; per element p1 = `F32Fma_v2(-(lr * wd), p, p)`, m1 =
+    """`FusedAdamW`: per tensor `1 - beta^step` = `SubtractF32WordGpu_v1(1, ExpF32WordCorrectlyRounded_v1(F32Mul_v2(step, LogF32WordCorrectlyRounded_v1(beta))))`, the step size
+    `F32Div_v2(lr, 1 - beta1^step)` and `SqrtF32Word_v1(1 - beta2^step)`; per element p1 = `F32Fma_v2(-(lr * wd), p, p)`, m1 =
     `F32Fma_v2(beta1, m, F32Fma_v2(-beta1, g, g))`, v1 the same of `F32Mul_v2(g, g)` with beta2, and `p1 - (step size * m1) /
-    (sqrt(v1) / sqrt(1 - beta2^step) + eps)` in `F32Sub_v2`, `F32Div_v2`, `F32Mul_v2`, `F32Sqrt_v1` and `F32Add_v2`."""
+    (sqrt(v1) / sqrt(1 - beta2^step) + eps)` in `SubtractF32WordGpu_v1`, `F32Div_v2`, `F32Mul_v2`, `SqrtF32Word_v1` and `F32Add_v2`."""
     lr, b1, b2, wd, eps = (np.float32(x) for x in (lr, beta1, beta2, weight_decay, eps))
 
     def one_minus_pow(beta, s):
-        return P.F32SubV2.evaluate(ONE, R.F32ExpRn.evaluate(P.F32MulV2.evaluate(s, R.f32_log_rn_bits(_f32(beta)))))
+        return W.SubtractF32Gpu.evaluate(ONE, W.ExpF32.evaluate(P.F32MulV2.evaluate(s, log_rn(_f32(beta)))))
 
     new_p, new_m, new_v = [], [], []
     for p, g, m, v, s in zip(ps, gs, ms, vs, steps, strict=True):
         s = _bits(s)[0]
-        size, bc2 = P.F32DivV2.evaluate(_f32(lr), one_minus_pow(b1, s)), R.F32Sqrt.evaluate(one_minus_pow(b2, s))
+        size, bc2 = P.F32DivV2.evaluate(_f32(lr), one_minus_pow(b1, s)), W.SqrtF32.evaluate(one_minus_pow(b2, s))
         for pi, gi, mi, vi in zip(_bits(p), _bits(g), _bits(m), _bits(v), strict=True):
             p1 = P.F32FmaV2.evaluate(_f32(-(lr * wd)), pi, pi)
             m1 = P.F32FmaV2.evaluate(_f32(b1), mi, P.F32FmaV2.evaluate(_f32(-b1), gi, gi))
             gg = P.F32MulV2.evaluate(gi, gi)
             v1 = P.F32FmaV2.evaluate(_f32(b2), vi, P.F32FmaV2.evaluate(_f32(-b2), gg, gg))
-            den = P.F32AddV2.evaluate(P.F32DivV2.evaluate(R.F32Sqrt.evaluate(v1), bc2), _f32(eps))
-            new_p.append(P.F32SubV2.evaluate(p1, P.F32DivV2.evaluate(P.F32MulV2.evaluate(size, m1), den)))
+            den = P.F32AddV2.evaluate(P.F32DivV2.evaluate(W.SqrtF32.evaluate(v1), bc2), _f32(eps))
+            new_p.append(W.SubtractF32Gpu.evaluate(p1, P.F32DivV2.evaluate(P.F32MulV2.evaluate(size, m1), den)))
             new_m.append(m1)
             new_v.append(v1)
     return new_p + new_m + new_v
@@ -699,7 +699,7 @@ def test_gpu_fused_adamw_is_its_kernels_arithmetic() -> None:
     xs = (*ps, *gs, *ms, *vs, *steps)
     prog = _program(_fused_adamw_step(), *xs, rules=training_rules(cc=CC))
     ids = {nd.fn.id.split("{")[0] for nd in prog.root.body.nodes}
-    assert {"F32Fma_v2", "F32Mul_v2", "F32Div_v2", "F32Add_v2", "F32Sub_v2", "F32Sqrt_v1", "F32ExpRn_v1"} <= ids, ids
+    assert {"F32Fma_v2", "F32Mul_v2", "F32Div_v2", "F32Add_v2", "SubtractF32WordGpu_v1", "SqrtF32Word_v1", "ExpF32WordCorrectlyRounded_v1"} <= ids, ids
     got = _outputs(prog, *xs)
     want = _fused_adamw_arithmetic(ps, gs, ms, vs, steps, **FUSED_ADAMW)
     _same_bits(got, torch.from_numpy(np.array(want, dtype=np.uint32).view(np.float32).copy()))
@@ -797,23 +797,23 @@ def test_tiny_step_survey_lists_its_one_hole_and_holds_no_program() -> None:
 
 def test_tiny_bf16_step() -> None:
     """The tiny step with its linears' operands cast to bf16, as bf16 autocast casts them (`LM(matmul_dtype=torch.bfloat16)`). Every
-    op derives with either loss, each bf16 matrix product is `LinearRef_v1` rows of bf16 words (attention's are f32: torch's math
+    op derives with either loss, each bf16 matrix product is `ReferenceLinear_v1` rows of bf16 words (attention's are f32: torch's math
     path computes it from upcast operands, and no flash attention Definition is in it), and the casts are among the primitives."""
     model, batch = meta_step("tiny", 2, ctx=16, vocab=64, matmul_dtype=torch.bfloat16)
     opt = AdamW(**ADAMW)
     ex = export_step(model, square_loss, opt, batch)
     prog = step_report(model, square_loss, opt, batch, exported=ex).result
     assert not isinstance(prog, Unsupported), prog
-    bf16 = ["DT='bf16'" in nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("LinearRef_v1")]
+    bf16 = ["format='bf16'" in nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("ReferenceLinear_v1")]
     mms = sum(n.target is aten.mm.default and n.meta["val"].dtype == torch.bfloat16 for n in ex[0].graph.nodes)
     assert sum(bf16) == mms > 0 and not all(bf16), (sum(bf16), len(bf16), mms)
     assert not [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
     s = step_report(model, loss_fn, opt, batch, survey=True, exported=export_step(model, loss_fn, opt, batch))
     assert s.unsupported is None and s.holes == [], (s.unsupported, s.holes)
-    assert {P.Bf16ToF32.id, P.F32ToBf16Rn.id} <= set(s.primitives)
+    assert {Bf16ToF32.id, F32ToBf16Rn.id} <= set(s.primitives)
 
 
-CC = CB.TRAIN_CC
+CC = CAPTURED_CC
 
 
 @pytest.mark.parametrize("kw", [{}, {"cc": CC}, {"cc": CC, "tf32": True}, {"cc": CC, "deterministic": True},
@@ -841,53 +841,70 @@ def _gpu_refusal(f, *xs) -> Unsupported:
     return u
 
 
-@pytest.mark.parametrize("K, N", CB.LF_LINEARS)
+def route_rows(route: dict, x: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """The bf16 words of x (m, depth) @ w (width, depth)^T along a cuBLAS route: `Matmul_v1`'s reference at its statics."""
+    statics = launch_statics(route, depth=x.shape[1], width=w.shape[0], step=TRAINING_STEP, output="bf16")
+    return matmul_reference.matmul(x, w, **statics)
+
+
+def linear_words(role: str, M: int, K: int, N: int):
+    """The Definition on words of one row of F.linear's ``role`` product at x (M, K), W (N, K), at its captured route."""
+    depth, width = {"forward": (K, N), "input": (N, K), "weight": (M, K)}[role]
+    return words(launch_statics(matmul_backward.route(role, M, K, N), depth=depth, width=width, step=TRAINING_STEP, output="bf16"))
+
+
+#: the lf model's s step's rows of x, and its linears' (K, N)
+LF_M = 2048
+LF_LINEARS = sorted({(k, n) for m, k, n, _ in matmul_backward.ROUTES if m == LF_M})
+
+
+@pytest.mark.parametrize("K, N", LF_LINEARS)
 def test_gpu_gemms_are_the_captured_routes(K: int, N: int) -> None:
     """On sm_120 the lf model's s step's linears at B 2 x S 1024: each of F.linear's GEMMs, its role read off its operands'
     layouts, is one batch over its rows of its captured route's Definition on words."""
-    M = CB.LF_M[0]
+    M = LF_M
     prog = _program(_linear_gemms, *_meta((M, K), (N, K), (M, N)), rules=training_rules(cc=CC))
     calls = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes[3:]]
-    assert calls == [(word_of(CB.train_linear(r, M, K, N)).id, rows) for r, rows in (("fwd", M), ("dX", M), ("dW", N))]
+    assert calls == [(linear_words(r, M, K, N).id, rows) for r, rows in (("forward", M), ("input", M), ("weight", N))]
 
 
 #: stand-in routes at M 32, K 64, N 48, each a kind the capture fitted somewhere: (role, its route)
-TINY_ROUTES = {"fwd": {"kernel": "nosplit"}, "dX": {"kernel": "serialk", "SPLIT_K": 3},
-               "dW": {"kernel": "splitk", "SPLIT_K": 2, "partial": "bf16"}}
+TINY_ROUTES = {"forward": {"kernel": "nosplit"}, "input": {"kernel": "serialk", "SPLIT_K": 3},
+               "weight": {"kernel": "splitk", "SPLIT_K": 2, "partial": "bf16"}}
 #: the grid.z kinds at the same shapes, a chunk that isn't whole k-tiles taking its residue words, then constant-0 words to a
 #: whole tile: an f32 workspace over chunks of [24, 24, 16] at k-tile 16, none over [24, 24], and a bf16 workspace over
 #: [16, 16] at k-tile 32
-TINY_GRID_Z_ROUTES = {"fwd": {"kernel": "splitk", "SPLIT_K": 3, "partial": "f32", "align": 8, "tile_k": 16},
-                      "dX": {"kernel": "serialk", "SPLIT_K": 2, "align": 8, "tile_k": 16},
-                      "dW": {"kernel": "splitk", "SPLIT_K": 2, "partial": "bf16", "align": 8, "tile_k": 32}}
+TINY_GRID_Z_ROUTES = {"forward": {"kernel": "splitk", "SPLIT_K": 3, "partial": "f32", "align": 8, "tile_k": 16},
+                      "input": {"kernel": "serialk", "SPLIT_K": 2, "align": 8, "tile_k": 16},
+                      "weight": {"kernel": "splitk", "SPLIT_K": 2, "partial": "bf16", "align": 8, "tile_k": 32}}
 
 
 @pytest.mark.parametrize("routes", [TINY_ROUTES, TINY_GRID_Z_ROUTES], ids=["split", "grid-z"])
 def test_gpu_gemms_are_their_routes_bit_for_bit(monkeypatch, routes) -> None:
-    """At stand-in routes, the derived GEMMs evaluated on words are each route's model (`bf16_gemm_check.cublas_route_rows`),
-    the one the capture's words hold to sm_120's (`test_cublas_train`), and dX's and dW's are not the unsplit chain's (an f32
-    workspace's words differ from it only in f32 low bits, which the bf16 rounding hides on these words, and
-    `test_cublas_train`'s cancelling words tell apart)."""
+    """At stand-in routes, the derived GEMMs evaluated on words are each route's model (`route_rows`), and the input's and the
+    weight's are not the unsplit chain's (an f32 workspace's words differ from it only in f32 low bits, which the bf16 rounding
+    hides on these words)."""
     M, K, N = 32, 64, 48
     for role, route in routes.items():
-        monkeypatch.setitem(CB.TRAIN_ROUTES, (M, K, N, role), route)
+        monkeypatch.setitem(matmul_backward.ROUTES, (M, K, N, role), route)
     xs = [_data(*s, seed=20 + i).to(torch.bfloat16) for i, s in enumerate(((M, K), (N, K), (M, N)))]
     prog = _program(_linear_gemms, *xs, rules=training_rules(cc=CC))
     tab = materialize(prog, [_bits(x) for x in xs])
     got = np.array([tab[g] for g in prog.circuit.root_outputs()], dtype=np.uint16)
     x, w, dy = (t.view(torch.int16).numpy().astype(np.uint16) for t in xs)
-    operands = {"fwd": (x, w), "dX": (dy, w.T), "dW": (dy.T, x.T)}
-    want = {role: BC.cublas_route_rows(routes[role], *operands[role]) for role in ("fwd", "dX", "dW")}
-    assert np.array_equal(got, np.concatenate([want[role].reshape(-1) for role in ("fwd", "dX", "dW")]))
-    for role in ("dX", "dW"):
-        assert not np.array_equal(BC.linear_rows(*operands[role]), want[role]), f"the routes differ at {role}"
+    operands = {"forward": (x, w), "input": (dy, w.T), "weight": (dy.T, x.T)}
+    want = {role: route_rows(routes[role], *operands[role]) for role in operands}
+    assert np.array_equal(got, np.concatenate([want[role].reshape(-1) for role in operands]))
+    for role in ("input", "weight"):
+        assert not np.array_equal(route_rows({"kernel": "nosplit"}, *operands[role]), want[role]), f"the routes differ at {role}"
 
 
 #: stand-in routes for the tiny step's linears at M 32: unsplit, but the attention projections' dW (split-K over 2 slices with a
 #: bf16 workspace) and the MLP up projections' dX (serial split-K over 3)
-TINY_STEP_ROUTES = {**{(32, K, N, r): {"kernel": "nosplit"} for K, N in ((64, 64), (64, 192), (192, 64)) for r in ("fwd", "dX", "dW")},
-                    (32, 64, 64, "dW"): {"kernel": "splitk", "SPLIT_K": 2, "partial": "bf16"},
-                    (32, 64, 192, "dX"): {"kernel": "serialk", "SPLIT_K": 3}}
+TINY_STEP_ROUTES = {**{(32, K, N, r): {"kernel": "nosplit"} for K, N in ((64, 64), (64, 192), (192, 64))
+                       for r in ("forward", "input", "weight")},
+                    (32, 64, 64, "weight"): {"kernel": "splitk", "SPLIT_K": 2, "partial": "bf16"},
+                    (32, 64, 192, "input"): {"kernel": "serialk", "SPLIT_K": 3}}
 #: the tiny step's attention [B, H, T, D], which no capture of torch's flash attention covers: `_tiny_stand_ins` makes it a
 #: stand-in shape, the forward unsplit over key blocks of 16 and the backward over blocks of 16 rows and 16 keys
 TINY_SDPA = (2, 2, 16, 32)
@@ -896,7 +913,7 @@ TINY_SDPA = (2, 2, 16, 32)
 def _tiny_stand_ins(monkeypatch) -> None:
     """The tiny step's stand-ins on sm_120: its linears' routes (`TINY_STEP_ROUTES`) and its attention's shape (`TINY_SDPA`)."""
     for key, route in TINY_STEP_ROUTES.items():
-        monkeypatch.setitem(CB.TRAIN_ROUTES, key, route)
+        monkeypatch.setitem(matmul_backward.ROUTES, key, route)
     monkeypatch.setitem(FT.TRAIN_SDPA, TINY_SDPA, ("unsplit", 16))
     monkeypatch.setitem(FTB.TRAIN_SDPA_BWD, TINY_SDPA, (16, 16))
 
@@ -923,17 +940,16 @@ def test_tiny_bf16_step_on_sm120(monkeypatch) -> None:
     with _deterministic_algorithms():
         prog = step_program(model, square_loss, AdamW(**ADAMW), batch, cc=CC)
     assert not isinstance(prog, Unsupported), prog
-    got = collections.Counter(nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.split("{")[0] in (
-        "Gemm_v2", "CublasSplitKGemmBf16Partials_v1", "CublasSerialSplitKGemm_v1"))
+    got = collections.Counter(nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("MatmulWords_v1"))
     want: collections.Counter[str] = collections.Counter()
     for (K, N), linears in {(64, 64): 9, (64, 192): 4, (192, 64): 2}.items():
-        for role in ("fwd", "dX", "dW"):
-            want[word_of(CB.train_linear(role, 32, K, N)).id] += linears
+        for role in ("forward", "input", "weight"):
+            want[linear_words(role, 32, K, N).id] += linears
     assert got == want
     heads = TINY_SDPA[0] * TINY_SDPA[1]
     attention = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
-    assert attention == [(FT.train_sdpa(*TINY_SDPA).id, heads)] * 2 + [(FTB.train_sdpa_backward(*TINY_SDPA, TRAIN_CC).id, heads)] * 2
-    assert not [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith(("LinearRef_v1", "SoftmaxRef_v1"))]
+    assert attention == [(FT.train_sdpa(*TINY_SDPA).id, heads)] * 2 + [(FTB.train_sdpa_backward(*TINY_SDPA, CAPTURED_CC).id, heads)] * 2
+    assert not [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith(("ReferenceLinear_v1", "ReferenceSoftmax_v1"))]
 
 
 def _occurrences(prog) -> list[tuple]:
@@ -943,14 +959,14 @@ def _occurrences(prog) -> list[tuple]:
 def test_tiny_bf16_steps_structure_on_sm120(monkeypatch) -> None:
     """The tiny bf16 step on sm_120 as a structure Program (`structure_program`) at 3 rows of 33 tokens: the occurrences of the
     step's own derivation at the cc, op for op and input for input, lowered with no capture read (no stand-in routes or attention
-    shape, not under deterministic algorithms): its linears `LinearRef_v1`, each layer's flash attention forward and backward one
+    shape, not under deterministic algorithms): its linears `ReferenceLinear_v1`, each layer's flash attention forward and backward one
     batch over its 3 x 2 heads of the stand-in heads, and the mark that it is no step's Program, which the step's lacks."""
     model, batch = meta_step("tiny", 3, ctx=32, vocab=64, matmul_dtype=torch.bfloat16)
     prog = structure_program(model, square_loss, AdamW(**ADAMW), batch, cc=CC)
     assert not isinstance(prog, Unsupported), prog
     assert prog.annotations["train_step"]["structure"] is True
     ids = [nd.fn.id for nd in prog.root.body.nodes]
-    assert any(i.startswith("LinearRef_v1") for i in ids)
+    assert any(i.startswith("ReferenceLinear_v1") for i in ids)
     assert not [i for i in ids if i.split("{")[0] in ("Gemm_v2", "CublasSplitKGemmBf16Partials_v1", "CublasSerialSplitKGemm_v1")]
     forward, backward = (bind(FT.Fa2TrainHead, T=32, D=32, BN=16), bind(FTB.Fa2TrainBwdHead, T=32, D=32, BM=16, BN=16, NS=1))
     attention = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
@@ -981,23 +997,21 @@ def test_a_structure_the_stand_in_heads_dont_bind_at_is_refused() -> None:
 def test_gpu_lowers_smollm2s_grid_z_dw_to_its_route() -> None:
     """smollm2's dW at B 8 x S 512, sliced over grid.z, is one batch over its rows of its route's Definition on words."""
     prog = _program(lambda dy, x: (dy.t() @ x,), *_meta((4096, 576), (4096, 576)), rules=training_rules(cc=CC))
-    assert [(nd.fn.id, nd.n) for nd in prog.root.body.nodes[2:]] == [(word_of(CB.train_linear("dW", 4096, 576, 576)).id, 576)]
-    assert word_of(CB.train_linear("dW", 4096, 576, 576)).id.startswith("CublasSplitKGemmBf16PartialsAligned_v1{K=4096,N=576,")
+    route = linear_words("weight", 4096, 576, 576)
+    assert [(nd.fn.id, nd.n) for nd in prog.root.body.nodes[2:]] == [(route.id, 576)]
+    assert (route.bindings["depth"], route.bindings["width"], route.bindings["routine"]) == (4096, 576, ("split_k", 7, "bf16", 8, 32))
 
 
 def test_gpu_refuses_what_its_capture_does_not_cover(monkeypatch) -> None:
     """On sm_120 a bf16 product is refused, with its fix, where no captured route lowers it: a shape the capture doesn't cover, a
-    layout none of F.linear's GEMMs has, a bmm, and a route with no Definition (split-K over `split_bounds`' chunks with an f32
-    workspace, which no cc 12.0 capture fitted); f32 products are as without `cc`, and a `cc` without captured routes is
+    layout none of F.linear's GEMMs has, and a bmm; f32 products are as without `cc`, and a `cc` without captured routes is
     refused."""
-    assert "is not captured" in _gpu_refusal(_linear_gemms, *_meta((32, 64), (48, 64), (32, 48))).hint
+    assert "no captured route" in _gpu_refusal(_linear_gemms, *_meta((32, 64), (48, 64), (32, 48))).hint
     assert "operand layouts ('col', 'col')" in _gpu_refusal(lambda a, b: (a.t() @ b.t(),), *_meta((64, 32), (48, 64))).hint
     assert "only F.linear's GEMMs" in _gpu_refusal(lambda a, b: (torch.bmm(a, b),), *_meta((2, 16, 32), (2, 32, 16))).hint
-    monkeypatch.setitem(CB.TRAIN_ROUTES, (4096, 576, 576, "dW"), {"kernel": "splitk", "SPLIT_K": 2})
-    assert "has no Definition on bits" in _gpu_refusal(lambda dy, x: (dy.t() @ x,), *_meta((4096, 576), (4096, 576))).hint
     b = _data(16, 8, seed=5)
     ids = [[nd.fn.id for nd in _program(lambda x, y: (x @ y,), X, b, rules=r).root.body.nodes[2:]] for r in (None, training_rules(cc=CC))]
-    assert ids[0] == ids[1] and ids[0][0].startswith("LinearRef_v1") and "DT='f32'" in ids[0][0], ids
+    assert ids[0] == ids[1] and ids[0][0].startswith("ReferenceLinear_v1") and "format='f32'" in ids[0][0], ids
     with pytest.raises(ValueError, match="no captured cuBLAS routes"):
         training_rules(cc=(9, 0))
     with pytest.raises(ValueError, match="rules or cc"):
@@ -1124,7 +1138,7 @@ def test_witness_block_in_bits_beyond_theta() -> None:
     structure: set[int] = set()
     while more := {j for j, nd in enumerate(nodes) if j not in structure and not is_input(nd.fn) and _sources(nd) <= structure}:
         structure |= more
-    lin = evaluate(prog, parse('instances("//LinearRef_v1{*}")')).by_index(0)
+    lin = evaluate(prog, parse('instances("//ReferenceLinear_v1{*}")')).by_index(0)
     assert in_bits_beyond_theta(prog, lin) == _walk_in_bits(prog, lin, structure) == 64 * 32
     names = [n for n, _ in prog.fn.signature()[0]]
     p, decay = names.index("param_norm"), names.index("decay")

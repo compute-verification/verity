@@ -12,7 +12,7 @@ units are its tensor-core steps, :func:`attention_steps` (checked against the lo
 evaluated at the stratum's mean T and mean ceil(T / 16). Bindings the lowering refuses (its ``supports`` reason, or Hopper
 GEMM) and templates without one (token-select, MoE, FP8 GEMM, element-wise scalars) keep the generic count below, marked
 ``source: generic``; every row also carries the generic count as ``nnz_generic``. token-select is priced at
-``TokenSelect_v2``'s argmax tree (:func:`argmax_tree`, :func:`retree`, ``source: tree``), which supersedes its generic scan
+``ArgmaxIndex_v1``'s tree (:func:`argmax_tree`, :func:`retree`, ``source: tree``), which supersedes its generic scan
 count (kept as ``nnz_superseded``) and its ``nnz_step_model``, a cut scan at (V − 1) middle ArgmaxStep units
 (:func:`argmax_step`); gumbel's rows carry their select's F32 tree as ``select_tree``. ``--retree JSON`` applies only that to
 an earlier inventory. :func:`reconcile` sets circuits' F3 unit figures beside these.
@@ -73,13 +73,15 @@ from pathlib import Path
 from typing import Any
 
 from verity.circuits.boolean.forms import Circuit
-from verity.circuits.cut import separable
 from verity.circuits.evaluation.reference import resolve, signature_of
+from verity.circuits.defs import bind
 from verity.circuits.ops.boolean import attention as AT
-from op_circuits.registry import sampling_boolean as SB
+from verity.circuits.parts import n_members
 from verity.protocols.accounting.compute.pouw.prover.circuit.plan import record_k
 from verity_flock import ir_lower, lowerings
 from verity_flock import subcircuit_templates as TM
+
+from operations.sample.argmax import ArgmaxIndex
 
 from . import census
 
@@ -294,30 +296,26 @@ def _layout(d: Any) -> dict[str, int]:
     return {k: int(c[k]) for k in ("rows", "ands", "nnz_a", "nnz_b")}
 
 
-#: the argmax trees: token-select-greedy's (`TokenSelect_v2{V}`, bf16 keys) and gumbel's select (f32 keys)
-TREES = {"token-select-greedy": "TokenSelectStage", "gumbel-top-p-token-select": "F32ArgmaxStage"}
+#: the argmax trees' key formats: token-select-greedy's and gumbel's select
+TREES = {"token-select-greedy": "bf16", "gumbel-top-p-token-select": "f32"}
 
 
-def argmax_tree(V: int, stage: str = "TokenSelectStage") -> dict[str, Any]:
-    """The argmax tree over V logits (``sampling_boolean.stages``): each stage is separable
-    (``verity.circuits.cut.separable``), so it costs its members' own layouts times their multiplicities, each member
-    laid out as one unit (nnz = nnz_a + nnz_b + rows, C = I over rows)."""
+def argmax_tree(V: int, format: str = "bf16") -> dict[str, Any]:
+    """The argmax tree over V logits (``ArgmaxIndex_v1``, reduction "tree"): a level's groups read only the level below,
+    so it costs its groups' own layouts times their multiplicities, each group laid out as one unit (nnz = nnz_a + nnz_b +
+    rows, C = I over rows)."""
     members: list[dict[str, Any]] = []
     memo: dict[str, dict[str, int]] = {}
-    for st in SB.stages(V, getattr(SB, stage)):
-        sep = separable(resolve(st))
-        if sep is None:
-            raise ValueError(f"{stage}{{V={V}}} has a stage that is not separable")
-        for callee, m in sep:
-            u = memo.get(callee.id) or memo.setdefault(callee.id, _layout(callee))
-            members.append({"member": callee.id, "n": int(m), **u, "nnz": u["nnz_a"] + u["nnz_b"] + u["rows"]})
+    for node in resolve(bind(ArgmaxIndex, width=V, format=format, nan="skipped", reduction="tree")).body.nodes:
+        u = memo.get(node.fn.id) or memo.setdefault(node.fn.id, _layout(node.fn))
+        members.append({"member": node.fn.id, "n": n_members(node), **u, "nnz": u["nnz_a"] + u["nnz_b"] + u["rows"]})
     tot = {k: sum(x["n"] * x[k] for x in members) for k in ("rows", "ands", "nnz_a", "nnz_b", "nnz")}
-    return {"stage": stage, "V": V, "members": members, "units": sum(x["n"] for x in members), **tot,
+    return {"format": format, "V": V, "members": members, "units": sum(x["n"] for x in members), **tot,
             "nnz_per_logit": tot["nnz"] / V}
 
 
 def retree(inv: dict[str, Any], trees: Mapping[tuple[str, int], Mapping[str, Any]] | None = None) -> dict[str, Any]:
-    """Prices token-select-greedy's rows at its argmax tree (``TokenSelect_v2``, :func:`argmax_tree`) in place: the tree's
+    """Prices token-select-greedy's rows at its argmax tree (``ArgmaxIndex_v1``, :func:`argmax_tree`) in place: the tree's
     members become the row's units (``source: tree``), and the generic count it replaces is kept as ``nnz_superseded``.
     gumbel's rows keep their registered lane and carry their select's F32 tree as ``select_tree``. Idempotent."""
     trees = dict(trees or {})
@@ -329,7 +327,7 @@ def retree(inv: dict[str, Any], trees: Mapping[tuple[str, int], Mapping[str, Any
         if key not in trees:
             trees[key] = argmax_tree(V, TREES[r["template"]])
         t = trees[key]
-        summary = {k: t[k] for k in ("stage", "V", "units", "rows", "ands", "nnz", "nnz_per_logit")}
+        summary = {k: t[k] for k in ("format", "V", "units", "rows", "ands", "nnz", "nnz_per_logit")}
         if r["template"] == "gumbel-top-p-token-select":
             r["select_tree"] = summary
             continue
@@ -347,7 +345,7 @@ def retree(inv: dict[str, Any], trees: Mapping[tuple[str, int], Mapping[str, Any
                 c["generic"] = old["generic"]
             g.update(per_unit=c, audit_nnz_mean=g["sampled_mean"] * c["nnz"], audit_nnz_q=g["sampled_q"] * c["nnz"])
             g.pop("nnz_range", None)
-    inv["token_select"] = ("TokenSelect_v2's argmax tree: each stage separable, its members' layouts times their "
+    inv["token_select"] = ("ArgmaxIndex_v1's tree: each level's groups read only the level below, their layouts times their "
                            "multiplicities; the generic scan count is superseded (nnz_superseded)")
     return inv
 
@@ -918,13 +916,13 @@ def render(inv: Mapping[str, Any]) -> str:
     trees = {(r["template"], r["subcircuit_parameters"]["V"]): r.get("tree") or r.get("select_tree") for r in inv["rows"]
              if r.get("tree") or r.get("select_tree")}
     if trees:
-        lines += [("token-select (src T) is priced at `TokenSelect_v2`'s argmax tree: every stage is separable, so it costs its "
-                   "members' layouts (`ArgmaxLeaf_v1`, `ArgmaxMerge_v1`) times their multiplicities. The generic scan count "
+        lines += [("token-select (src T) is priced at `ArgmaxIndex_v1`'s tree: a level's groups read only the level below, so it "
+                   "costs its groups' layouts (`ArgmaxIndexGroup_v1`) times their multiplicities. The generic scan count "
                    "(quadratic in V) is superseded; nnz_generic still shows it. gumbel keeps its registered lane; its select's "
                    "F32 tree is listed for comparison."), "",
                   "| template | V | tree | members | rows | ANDs | nnz | nnz per logit |", "|---|---|---|---|---|---|---|---|"]
         for (tm, V), t in sorted(trees.items()):
-            lines.append(f"| {tm} | {V:,} | {t['stage']} | {t['units']:,} | {_si(t['rows'])} | {_si(t['ands'])} | {_si(t['nnz'])} | "
+            lines.append(f"| {tm} | {V:,} | {t['format']} | {t['units']:,} | {_si(t['rows'])} | {_si(t['ands'])} | {_si(t['nnz'])} | "
                          f"{t['nnz_per_logit']:.1f} |")
         lines.append("")
     elif inv.get("argmax_step"):

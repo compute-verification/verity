@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from operations.norm.layer import VECTOR
 from verity.circuits.refs import Coll
-from op_circuits.registry import layer_norm as _LN
 
 from verity_torch.frontend.rules.base import OpRule, RuleInfo
 from verity_torch.frontend.rules.common import (
@@ -27,7 +27,7 @@ class LayerNormAtenRule(OpRule):
     info = RuleInfo("LayerNormAten[aten]", 1, "op-binding",
                     applies_to="aten.layer_norm.default(x bf16 [.., N], normalized_shape=[N], weight bf16 [N], bias bf16 [N], eps)",
                     preconditions=("x is a bf16 value collection of rank >= 1", "normalized_shape == [x.shape[-1]]",
-                                   "weight and bias are both present, bf16 [N]", f"N % {_LN.VEC} == 0 (the vectorized kernel)",
+                                   "weight and bias are both present, bf16 [N]", f"N % {VECTOR} == 0 (the vectorized kernel)",
                                    "eps is a static float (absent: 1e-5)"),
                     evidence_domain="structural; numerics: LayerNormAten_v1 (quarantine; torch 2.13 vectorized_layer_norm_kernel)")
 
@@ -62,8 +62,8 @@ class LayerNormAtenRule(OpRule):
             return f"normalized_shape {ns} is not the last dim of x {xs}"
         if shape(ctx, w) != (N,) or shape(ctx, b) != (N,):
             return f"weight {shape(ctx, w)} / bias {shape(ctx, b)} are not [N={N}]"
-        if N % _LN.VEC:
-            return f"numerics_unregistered: N={N} is not a multiple of {_LN.VEC}: torch takes the unvectorized RowwiseMoments path"
+        if N % VECTOR:
+            return f"numerics_unregistered: N={N} is not a multiple of {VECTOR}: torch takes the unvectorized RowwiseMoments path"
         return True
 
     def emit(self, node, ctx):

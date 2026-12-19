@@ -25,11 +25,10 @@ import torch
 from verity.circuits.refs import Coll, Strided, broadcast
 from verity.circuits.types import Array, Value
 from verity.circuits.ops import scalar as SC
-from op_circuits.registry import prims as P
-from op_circuits.registry import ref_prims as R
-from op_circuits.registry import torch_words as W
-from op_circuits.registry.fp8_moe_experts import gather_i32
+from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16
+from operations.select.gather_words import gather_i32
 
+from verity_torch.frontend.rules import words as W
 from verity_torch.frontend.rules.training_emit import (
     _DT,
     _alpha,
@@ -64,7 +63,7 @@ from verity_torch.frontend.strided_views import _tensor_type
 from verity_torch.frontend.value_types import WIDTH_OF_DTYPE, shape_of
 
 I32 = Value(32)
-M32 = W.M32
+M32 = 0xFFFFFFFF
 
 
 def _a_value(ctx, args) -> bool:
@@ -94,7 +93,7 @@ def _f16_ok(ctx, a) -> str | None:
 
 
 def _widened_operand(ctx, node, a, S) -> tuple[Coll, int | None]:
-    """`_operand`'s f32 words, an f16 value's widened (`F16ToF32_v1`, exact)."""
+    """`_operand`'s f32 words, an f16 value's widened (`ConvertF16ToF32Word_v1`, exact)."""
     if isinstance(a, torch.fx.Node) and ctx.dtype_of(a) == torch.float16:
         return _broadcast(_converted(ctx, node, ctx.coll(a), W.F16ToF32, 32), S, 32, node.name)
     return _operand(ctx, node, a, S)
@@ -102,9 +101,9 @@ def _widened_operand(ctx, node, a, S) -> tuple[Coll, int | None]:
 
 class Compare(_TrainRule):
     """`gt` / `ge` / `lt` / `le` / `eq` / `ne` (`.Tensor`, `.Scalar`) of f32 values, static float tensors and Python numbers (each
-    its f32 word), broadcast, as IEEE compares them: `F32GtStrict_v1` (`lt` with the operands swapped), `F32Eq_v1`, `ge` and `le`
+    its f32 word), broadcast, as IEEE compares them: `GreaterThanF32Word_v1` (`lt` with the operands swapped), `F32Eq_v1`, `ge` and `le`
     their `BitOr_v1`, `ne` the `BitNot_v1` of `F32Eq_v1`. A NaN is unordered and -0 equals +0. f16 values compare with f16 values
-    and with Python numbers f16 holds, each widened exactly (`F16ToF32_v1`, whose NaN word no comparison reads), as torch's f16
+    and with Python numbers f16 holds, each widened exactly (`ConvertF16ToF32Word_v1`, whose NaN word no comparison reads), as torch's f16
     comparison reads them. Refused: a bf16 operand (torch compares in bf16, rounding a number to bf16 first), and beside an f16
     value another dtype or a number f16 rounds."""
     info = _info("Compare", "aten gt/ge/lt/le/eq/ne .Tensor/.Scalar of f32 or f16", "operands are f32 values, static float "
@@ -133,9 +132,9 @@ class Compare(_TrainRule):
             return _flat(_ew(ctx, node, fn, list(ops), S, w=1), S, 1)
 
         if op in ("gt", "lt"):
-            y = ew(R.F32GtStrict, a, b)
+            y = ew(W.GreaterThanF32, a, b)
         elif op in ("ge", "le"):
-            y = ew(SC.BitOr, ew(R.F32GtStrict, a, b), ew(SC.F32Eq, a, b))
+            y = ew(SC.BitOr, ew(W.GreaterThanF32, a, b), ew(SC.F32Eq, a, b))
         else:
             y = ew(SC.F32Eq, a, b)
             if op == "ne":
@@ -175,18 +174,18 @@ class Logic(_TrainRule):
         ctx.record(self, node, {"shape": list(S)}, emitted=f"{fn.id} x{math.prod(S)}")
 
 
-_INT_OPS = {aten.add.Tensor: W.I64Add, aten.add.Scalar: W.I64Add,
-            aten.__lshift__.Tensor: W.I64Shl, aten.__lshift__.Scalar: W.I64Shl, aten.bitwise_left_shift.Tensor: W.I64Shl,
-            aten.__rshift__.Tensor: W.I64Shr, aten.__rshift__.Scalar: W.I64Shr, aten.bitwise_right_shift.Tensor: W.I64Shr,
-            aten.bitwise_and.Tensor: W.I64And, aten.bitwise_and.Scalar: W.I64And, aten.__and__.Tensor: W.I64And,
-            aten.__and__.Scalar: W.I64And}
+_INT_OPS = {aten.add.Tensor: W.AddI64, aten.add.Scalar: W.AddI64,
+            aten.__lshift__.Tensor: W.ShiftLeftI64, aten.__lshift__.Scalar: W.ShiftLeftI64, aten.bitwise_left_shift.Tensor: W.ShiftLeftI64,
+            aten.__rshift__.Tensor: W.ShiftRightI64, aten.__rshift__.Scalar: W.ShiftRightI64, aten.bitwise_right_shift.Tensor: W.ShiftRightI64,
+            aten.bitwise_and.Tensor: W.AndI64, aten.bitwise_and.Scalar: W.AndI64, aten.__and__.Tensor: W.AndI64,
+            aten.__and__.Scalar: W.AndI64}
 
 
 class IntOps(_TrainRule):
     """`+`, `<<`, `>>` and `&` (`add` with alpha 1, `__lshift__`, `__rshift__`, `bitwise_left_shift`, `bitwise_right_shift`,
     `bitwise_and`, `__and__`) of int64 values, static int64 tensors and Python ints, broadcast, as torch's kernels compute them:
-    `I64Add_v1` (modulo 2^64), `I64Shl_v1` (0 for an amount below 0 or past 63), `I64Shr_v1` (the sign shifted in, by 63 for an
-    amount below 0 or past 62), `I64And_v1`."""
+    `IntegerAddWord64_v1` (modulo 2^64), `ShiftLeftWord64_v1` (0 for an amount below 0 or past 63), `ArithmeticShiftRightWord64_v1` (the sign shifted in, by 63 for an
+    amount below 0 or past 62), `BitwiseAndWord64_v1`."""
     info = _info("IntOps", "aten add (alpha 1)/__lshift__/__rshift__/bitwise_left_shift/bitwise_right_shift/bitwise_and/__and__ "
                  "of int64", "operands are int64 values, static int64 tensors or Python ints, one a value")
 
@@ -196,7 +195,7 @@ class IntOps(_TrainRule):
     def applies(self, node, ctx):
         if ctx.dtype_of(node) != torch.int64:
             return f"numerics_unregistered: result dtype {ctx.dtype_of(node)}"
-        if _INT_OPS[node.target] is W.I64Add and _alpha(node) != 1:
+        if _INT_OPS[node.target] is W.AddI64 and _alpha(node) != 1:
             return "numerics_unregistered: an int64 add with alpha != 1"
         args = node.args[:2]
         if why := _first(_word_ok(ctx, a, torch.int64) for a in args):
@@ -215,7 +214,7 @@ _SELECT = {torch.float32: SC.SelectF32, torch.bfloat16: SC.SelectBf16, torch.flo
 class Where(_TrainRule):
     """`where.self(c, a, b)` of a bool condition (a value or static), element by element, broadcast: an f32 result
     `SelectF32_v1` of the operands' f32 words as `Binary` reads them (a bf16 value widened, a bool one 1.0 or +0, an int64 one
-    rounded to nearest, as torch converts each to the result's dtype), an int64 result `SelectI64_v1` and a bf16 or f16 one
+    rounded to nearest, as torch converts each to the result's dtype), an int64 result `BitwiseSelectWord64_v1` and a bf16 or f16 one
     `SelectBf16_v1` (a choice of 16-bit words, whatever their format) of operands of the result's dtype (values, static
     tensors)."""
     info = _info("Where", "aten.where.self with an f32, bf16, f16 or int64 result", "the condition is a bool value or static",
@@ -256,8 +255,8 @@ def _bounds(node) -> tuple:
 
 class Clamp(_TrainRule):
     """`clamp` / `clamp_min` / `clamp_max` by Python numbers, `min(max(x, lo), hi)` as torch computes it: of an int64 value
-    (`I64Le_v1`, `SelectI64_v1`); of an f32 value with each bound its f32 word and a NaN kept, torch CPU's in its vector body and
-    scalar tail (`F32GtStrict_v1`, `SelectF32_v1`), and at a compute capability `cc` the GPU's `launch_clamp_scalar`, `isnan(x) ?
+    (`SignedLessOrEqualWord64_v1`, `BitwiseSelectWord64_v1`); of an f32 value with each bound its f32 word and a NaN kept, torch CPU's in its vector body and
+    scalar tail (`GreaterThanF32Word_v1`, `SelectF32_v1`), and at a compute capability `cc` the GPU's `launch_clamp_scalar`, `isnan(x) ?
     x : fminf(fmaxf(x, lo), hi)` (`F32Eq_v1`, `F32Fmaxf_v1`, `F32Fminf_v1`, `SelectF32_v1`), whose `fmaxf` and `fminf` order -0
     below +0. Refused: a NaN bound (torch fills the result with NaN when both bounds are given), a tensor bound and other
     dtypes."""
@@ -293,7 +292,7 @@ class Clamp(_TrainRule):
             return _flat(_ew(ctx, node, fn, list(ops), S, w), S, w)
 
         def bound(v):
-            return _const(ctx, node, v, 64) if i64 else _const(ctx, node, W.f32_rn_of_int(v) if type(v) is int else _bits(v)), None
+            return _const(ctx, node, v, 64) if i64 else _const(ctx, node, W.I64ToF32.evaluate(v % (1 << 64)) if type(v) is int else _bits(v)), None
 
         lo, hi = _bounds(node)
         x = _word_operand(ctx, node, node.args[0], S, torch.int64) if i64 else _operand(ctx, node, node.args[0], S)
@@ -304,20 +303,20 @@ class Clamp(_TrainRule):
         else:
             if lo is not None:
                 b = bound(lo)
-                x = ew(W.SelectI64, ew(W.I64Le, b, x, w=1), x, b) if i64 else ew(SC.SelectF32, ew(R.F32GtStrict, b, x, w=1), b, x)
+                x = ew(W.SelectI64, ew(W.LessOrEqualI64, b, x, w=1), x, b) if i64 else ew(SC.SelectF32, ew(W.GreaterThanF32, b, x, w=1), b, x)
             if hi is not None:
                 b = bound(hi)
-                x = ew(W.SelectI64, ew(W.I64Le, x, b, w=1), x, b) if i64 else ew(SC.SelectF32, ew(R.F32GtStrict, x, b, w=1), b, x)
+                x = ew(W.SelectI64, ew(W.LessOrEqualI64, x, b, w=1), x, b) if i64 else ew(SC.SelectF32, ew(W.GreaterThanF32, x, b, w=1), b, x)
         ctx.define(node, x[0].reshape(_tensor_type(S, w)))
         ctx.record(self, node, {"shape": list(S), "min": lo, "max": hi}, emitted=f"clamp x{math.prod(S)}")
 
 
 #: conversions exact on the CPU and the GPU alike
-_EXACT = {(torch.int64, torch.uint8): W.I64ToU8, (torch.uint8, torch.int64): W.U8ToI64, (torch.int64, torch.float32): W.I64ToF32Rn}
+_EXACT = {(torch.int64, torch.uint8): W.I64ToU8, (torch.uint8, torch.int64): W.U8ToI64, (torch.int64, torch.float32): W.I64ToF32}
 #: the GPU's conversions, lowered at a compute capability: a Definition, or Definitions applied in turn
-_GPU = {(torch.float32, torch.bfloat16): P.F2fpBf16, (torch.float32, torch.float16): W.F32ToF16Rn,
-        (torch.float16, torch.float32): W.F16ToF32, (torch.float32, torch.int64): W.F32ToI64Rz,
-        (torch.float32, torch.uint8): (W.F32ToI64Rz, W.I64ToU8)}
+_GPU = {(torch.float32, torch.bfloat16): F2fpBf16, (torch.float32, torch.float16): W.F32ToF16,
+        (torch.float16, torch.float32): W.F16ToF32, (torch.float32, torch.int64): W.F32ToI64,
+        (torch.float32, torch.uint8): (W.F32ToI64, W.I64ToU8)}
 
 
 def _lowers(pair, cc) -> bool:
@@ -327,23 +326,23 @@ def _lowers(pair, cc) -> bool:
 
 
 def _nonzero(ctx, node, x: Coll) -> Coll:
-    """An int64 value's words as bool, x != 0: the `BitNot_v1` of `I64Le_v1(x, 0)` `BitAnd_v1` `I64Le_v1(0, x)`, in its shape."""
+    """An int64 value's words as bool, x != 0: the `BitNot_v1` of `SignedLessOrEqualWord64_v1(x, 0)` `BitAnd_v1` `SignedLessOrEqualWord64_v1(0, x)`, in its shape."""
     S = tuple(shape_of(x.type)[0])
     zero, v = (_const(ctx, node, 0, 64), None), _flat(x, S, 64)
 
     def ew(fn, *ops):
         return _flat(_ew(ctx, node, fn, list(ops), S, w=1), S, 1)
 
-    return ew(SC.BitNot, ew(SC.BitAnd, ew(W.I64Le, v, zero), ew(W.I64Le, zero, v)))[0].reshape(_tensor_type(S, 1))
+    return ew(SC.BitNot, ew(SC.BitAnd, ew(W.LessOrEqualI64, v, zero), ew(W.LessOrEqualI64, zero, v)))[0].reshape(_tensor_type(S, 1))
 
 
 class Cast(_TrainRule):
-    """`_to_copy` of a value to another dtype, as torch converts it: int64 to uint8 its low byte (`I64ToU8_v1`), uint8 to int64
-    zero-extended (`U8ToI64_v1`), int64 to f32 rounded to nearest even (`I64ToF32Rn_v1`), int64 to bool x != 0 (`_nonzero`), bool
-    to f32 and to int64 1 or 0 (`SelectF32_v1`, `SelectI64_v1`), each the same on the CPU and the GPU; at a compute capability
-    `cc` the GPU's f32 to bf16 (`F2fpBf16_v1`), f32 to f16 (`F32ToF16Rn_v1`) and f16 to f32 (`F16ToF32_v1`), whose NaN words are
-    the GPU's, and f32 to int64 truncated toward zero (`F32ToI64Rz_v1`, saturated, a NaN 0) and to uint8 through int64 (its low
-    byte, `I64ToU8_v1`), as c10 converts. `training_rules` places it first at `cc`, ahead of the default rules' f32 to bf16 (torch
+    """`_to_copy` of a value to another dtype, as torch converts it: int64 to uint8 its low byte (`TruncateWord648_v1`), uint8 to int64
+    zero-extended (`ZeroExtendWord864_v1`), int64 to f32 rounded to nearest even (`SignedToF32Word64_v1`), int64 to bool x != 0 (`_nonzero`), bool
+    to f32 and to int64 1 or 0 (`SelectF32_v1`, `BitwiseSelectWord64_v1`), each the same on the CPU and the GPU; at a compute capability
+    `cc` the GPU's f32 to bf16 (`F2fpBf16_v1`), f32 to f16 (`ConvertF32ToF16WordNearestEven_v1`) and f16 to f32 (`ConvertF16ToF32Word_v1`), whose NaN words are
+    the GPU's, and f32 to int64 truncated toward zero (`ConvertF32ToI64WordTowardZero_v1`, saturated, a NaN 0) and to uint8 through int64 (its low
+    byte, `TruncateWord648_v1`), as c10 converts. `training_rules` places it first at `cc`, ahead of the default rules' f32 to bf16 (torch
     CPU's rounding), which it leaves to them without `cc`. Refused without `cc`: the f16 conversions (torch CPU's keep a NaN's
     payload in their vector body and not in their scalar tail) and f32 to int64 and uint8 (torch CPU's is INT64_MIN for a NaN and
     from 2^63 up)."""
@@ -384,10 +383,10 @@ def _convert(ctx, node, x: Coll, src, dst) -> tuple[Coll, str]:
     bool by `_nonzero`, bf16 to f32 widened exactly (`Bf16ToF32_v1`), or a pair of `_EXACT` or `_GPU` (through int64 between two
     Definitions)."""
     if src == torch.bool:
-        return _from_bits(ctx, node, x, dst), "SelectF32_v1" if dst == torch.float32 else "SelectI64_v1"
+        return _from_bits(ctx, node, x, dst), "SelectF32_v1" if dst == torch.float32 else "BitwiseSelectWord64_v1"
     if (src, dst) == (torch.int64, torch.bool):
-        return _nonzero(ctx, node, x), "I64Le_v1 x2 then BitAnd_v1 then BitNot_v1"
-    f = P.Bf16ToF32 if (src, dst) == (torch.bfloat16, torch.float32) else _EXACT.get((src, dst)) or _GPU[(src, dst)]
+        return _nonzero(ctx, node, x), "SignedLessOrEqualWord64_v1 x2 then BitAnd_v1 then BitNot_v1"
+    f = Bf16ToF32 if (src, dst) == (torch.bfloat16, torch.float32) else _EXACT.get((src, dst)) or _GPU[(src, dst)]
     fs = f if isinstance(f, tuple) else (f,)
     for g, w in zip(fs, [64] * (len(fs) - 1) + [WIDTH_OF_DTYPE[dst]], strict=True):
         x = _converted(ctx, node, x, g, w)
@@ -453,7 +452,7 @@ def _first_axes(ctx, node, x: Coll, dims: list[int]) -> tuple[Coll, int, int]:
 
 class IntSum(_TrainRule):
     """`sum` of a bool or int64 value over `dim` (every axis for `.default`, None or []) to int64, as torch sums it: each bool 1
-    or 0 (`SelectI64_v1`) and the terms added pairwise (`I64Add_v1`), which is torch's sum in any order (modulo 2^64)."""
+    or 0 (`BitwiseSelectWord64_v1`) and the terms added pairwise (`IntegerAddWord64_v1`), which is torch's sum in any order (modulo 2^64)."""
     info = _info("IntSum", "aten.sum.dim_IntList / sum.default of a bool or int64 value", "the result is int64",
                  "the operand has an axis")
 
@@ -474,13 +473,13 @@ class IntSum(_TrainRule):
         if ctx.dtype_of(a) == torch.bool:
             x = _from_bits(ctx, node, x, torch.int64)
         v, n, rows = _first_axes(ctx, node, x, _dims(node, len(shape_of(x.type)[0])))
-        s = _tree(ctx, node, W.I64Add, v, n, rows, 64)
+        s = _tree(ctx, node, W.AddI64, v, n, rows, 64)
         ctx.define(node, s.reshape(_tensor_type(ctx.shape_of_node(node), 64)))
-        ctx.record(self, node, {"terms": n, "rows": rows}, emitted=f"I64Add_v1 x{(n - 1) * rows}")
+        ctx.record(self, node, {"terms": n, "rows": rows}, emitted=f"IntegerAddWord64_v1 x{(n - 1) * rows}")
 
 
 class AMax(_TrainRule):
-    """`amax` of an f32 value over `dim` (every axis for none), kept or not: `F32MaxRef_v1` folded pairwise. A maximum is one word
+    """`amax` of an f32 value over `dim` (every axis for none), kept or not: `MaxF32Word_v1` folded pairwise. A maximum is one word
     in any order, so this is torch's CPU and CUDA kernels' value, except where a term is a NaN (here the canonical 0x7FC00000,
     there a NaN term's word) or the maximum is zero with both zeros among the terms (either, by the order)."""
     info = _info("AMax", "aten.amax of an f32 value", "the operand is an f32 value with an axis")
@@ -497,14 +496,14 @@ class AMax(_TrainRule):
     def emit(self, node, ctx):
         x = ctx.coll(node.args[0])
         v, n, rows = _first_axes(ctx, node, x, _dims(node, len(shape_of(x.type)[0])))
-        m = _tree(ctx, node, R.F32MaxRef, v, n, rows, 32)
+        m = _tree(ctx, node, W.MaxF32, v, n, rows, 32)
         ctx.define(node, m.reshape(_tensor_type(ctx.shape_of_node(node), 32)))
-        ctx.record(self, node, {"terms": n, "rows": rows}, emitted=f"F32MaxRef_v1 x{(n - 1) * rows}")
+        ctx.record(self, node, {"terms": n, "rows": rows}, emitted=f"MaxF32Word_v1 x{(n - 1) * rows}")
 
 
 class Index(_TrainRule):
     """`index.Tensor(table, [i])` of a 1-D f32 table (a codebook), static or a value, by an int64 or int32 value: each index
-    narrowed to i32 (`I64ToI32_v1`), wrapped once if negative (`I32Le_v1`, `I32Add_v1`, `SelectI32_v1`: torch reads -T <= i < 0
+    narrowed to i32 (`SignedNarrowWord6432_v1`), wrapped once if negative (`I32Le_v1`, `I32Add_v1`, `SelectI32_v1`: torch reads -T <= i < 0
     as i + T) and its entry read from the table's words (`GatherI32x{T}_v1`). An index out of range reads 0xFFFFFFFF, a NaN
     (torch raises)."""
     info = _info("Index", "aten.index.Tensor of a 1-D f32 table, static or a value, by one integer value", "one index tensor, an "
@@ -551,14 +550,14 @@ def _kth_args(node) -> tuple[int, int, bool]:
 
 class KthValue(_TrainRule):
     """`kthvalue(x, k, dim, keepdim)` of an f32 value at a compute capability `cc`, as torch's CUDA `gatherKthValue` selects it:
-    `radixSelect` over `TopKTypeConfig<float>`'s order keys (`F32OrderKey_v1`: -0 before +0, every NaN after +inf). Per slice,
+    `radixSelect` over `TopKTypeConfig<float>`'s order keys (`ConvertF32ToOrderKeyWord_v1`: -0 before +0, every NaN after +inf). Per slice,
     K, the k-th smallest key, by a binary search over its 32 bits (each step `I32Le_v1` of the keys with their top bit flipped
-    against the candidate, a count by `SelectI32_v1` and `I32Add_v1`, `I32Le_v1` against k); the value `OrderKeyF32_v1(K)`, but
+    against the candidate, a count by `SelectI32_v1` and `I32Add_v1`, `I32Le_v1` against k); the value `ConvertOrderKeyToF32Word_v1(K)`, but
     a NaN that is its slice's only one and its k-th is its own word (radixSelect's unique match, `findPattern`), so two NaNs
     give 0x7FFFFFFF. Only the values are lowered: refused if the indices are read, and without `cc` (torch CPU's quickselect
     returns whichever of -0 and +0 lands at k)."""
     info = _info("KthValue", "aten.kthvalue of an f32 value at a compute capability", "1 <= k <= the slice's length",
-                 "the indices are not read", "words: F32OrderKey_v1, OrderKeyF32_v1, I32Le_v1, I32Eq_v1, I32Add_v1, SelectI32_v1, "
+                 "the indices are not read", "words: ConvertF32ToOrderKeyWord_v1, ConvertOrderKeyToF32Word_v1, I32Le_v1, I32Eq_v1, I32Add_v1, SelectI32_v1, "
                  "BitAnd_v1, SelectF32_v1")
 
     def __init__(self, cc: tuple[int, int] | None = None):
@@ -590,7 +589,7 @@ class KthValue(_TrainRule):
         S = list(shape_of(x.type)[0])
         d = dim % len(S)
         xs, N, rows = _first_axes(ctx, node, x, [d])
-        keys = _batch(ctx, node, W.F32OrderKey, xs, axes=(0,))
+        keys = _batch(ctx, node, W.F32ToOrderKey, xs, axes=(0,))
         s = _batch(ctx, node, SC.I32Add, keys, _const(ctx, node, 0x80000000), axes=(0, None))
         one, zero = _const(ctx, node, 1), _const(ctx, node, 0)
 
@@ -612,7 +611,7 @@ class KthValue(_TrainRule):
         nan_word = _tree(ctx, node, SC.I32Add, _batch(ctx, node, SC.SelectI32, nan_key, xs, zero, axes=(0, 0, None)), N, rows, 32)
         unique = _batch(ctx, node, SC.BitAnd, _batch(ctx, node, SC.I32Eq, p, _const(ctx, node, M32), axes=(0, None)),
                         _batch(ctx, node, SC.I32Eq, cnt, _const(ctx, node, N - 1), axes=(0, None)), axes=(0, 0))
-        y = _batch(ctx, node, SC.SelectF32, unique, nan_word, _batch(ctx, node, W.OrderKeyF32, p, axes=(0,)), axes=(0, 0, 0))
+        y = _batch(ctx, node, SC.SelectF32, unique, nan_word, _batch(ctx, node, W.OrderKeyToF32, p, axes=(0,)), axes=(0, 0, 0))
         out = S[:d] + [1] * keepdim + S[d + 1:]
         ctx.define(node, [y.reshape(_tensor_type(out, 32)), None])
         ctx.record(self, node, {"k": k, "slice": N, "slices": rows}, emitted=f"radix select of {N} keys x{rows} (32 steps)")
