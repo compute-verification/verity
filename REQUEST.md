@@ -10,7 +10,8 @@ can run first or beside other one-card work.
 
 ## Job 14: eight cards, small model, every phase
 
-Commit `ac4981545efb` of `ideal/main`. Same launch as job 12b (8 cards, 32 CPUs, 384 GB of memory, 170 minutes,
+Commit `dcf2f3e24de1` of `ideal/main` (amended from `ac4981545efb`; if you already submitted job 14 at that commit,
+leave it running and do not submit it again). Same launch as job 12b (8 cards, 32 CPUs, 384 GB of memory, 170 minutes,
 `WORK=/tmp/ideal-work`), with
 
     CONFIGURATION=glm53-7l-fp8-b300-tp8-mtp5
@@ -29,15 +30,16 @@ Post, whole: `out/summary.json`, `out/node.txt`, every phase's log, `out/plain/`
 `out/close/`, `out/replay/` (with `launches/`), and `out/result.json`. On an out-of-memory failure also post the
 lines of the server log that state the KV pool's size and each rank's memory before the failure. No analysis needed.
 
-If `plain` fails again, stop there and post; do not retry with other settings.
+The session now ends at its first failed phase by itself. If `plain` fails again, post and do not retry with other
+settings.
 
 ## Job 15: one card, small model, plain against recording, warmed
 
-Commit `695aff88c0c1` of `ideal/main`. One card, same launch as job 13b, with
+Commit `dcf2f3e24de1` of `ideal/main` (the same commit as job 14, so one `uv sync`). One card, same launch as job 13b, with
 
     --max-min 90 --env PHASES="build ties checkpoint plain record close replay figures" --env WORKLOADS="1x8x2,4x64x64,4x64x64" --env TIMEOUTS=plain=20,record=25,replay=40 -- bash benchmarks/serving/session.sh
 
-New at this commit: each workload is served once untimed before its timed pass (in both arms), and each row states
+New since job 13b: each workload is served once untimed before its timed pass (in both arms), and each row states
 `startup_s`, `warmup_s`, `served` and `close_s` apart. `figures` refuses to set the two arms against each other if
 their settings or output tokens differ; that refusal is a result.
 
