@@ -4,7 +4,8 @@ AND count and its circuit-type digest, circuit-check's pinned ``type`` (`circuit
     python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedAct_v1{I=8,ACT="silu",MATH="expf"}'
 
 A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; with one target it prints that
-target's lowering.  Exit 0 when the two digests are equal.
+target's lowering.  ``sigma:Name_vN{...}`` is σ of a word composite with no Boolean version (`sigma_lift`, each callee
+without one lifted first).  Exit 0 when the two digests are equal.
 """
 from __future__ import annotations
 
@@ -60,11 +61,39 @@ def _value(text: str, table) -> Any:
     return ast.literal_eval(text)
 
 
+_LIFTED: dict[int, Any] = {}
+
+
+def sigma(target: Any) -> Any:
+    """σ of the bound word composite ``target`` (`sigma_lift`, version 100 above its own), each composite it Calls that has no
+    Boolean version lifted first, the same way."""
+    from verity.circuits.defs import bind
+    from verity.circuits.evaluation.reference import resolve
+    from verity.circuits.ops.boolean import versions as V
+
+    t = resolve(target)
+    for node in t.body.nodes:
+        if node.form == "primitive":
+            continue
+        try:
+            V.boolean_version(node.fn)
+        except V.NoBooleanVersion:
+            sigma(node.fn)
+    d = _LIFTED.get(id(t.defn))
+    if d is None:
+        d = _LIFTED[id(t.defn)] = V.sigma_lift(t.defn, t.version + 100)
+        V._TABLE.clear()
+        V._VERSIONS.clear()
+    return bind(d, **t.bindings) if t.bindings else bind(d)
+
+
 def parse(spec: str, table=None) -> Any:
-    """The Definition ``spec`` names, bound at its statics."""
+    """The Definition ``spec`` names, bound at its statics (``sigma:`` first: its σ)."""
     from verity.circuits.defs import bind
 
     table = table or registry()
+    if spec.startswith("sigma:"):
+        return sigma(parse(spec[len("sigma:"):], table))
     m = _TARGET.match(spec.replace(" ", ""))
     if not m:
         raise ValueError(f"{spec!r}: a target is Name_vN or Name_vN{{K=V,...}}")
