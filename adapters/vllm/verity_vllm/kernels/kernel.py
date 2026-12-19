@@ -53,7 +53,8 @@ class Paged:
     stride``. The rows' slots are read from the launch's argument ``slots``: a slot mapping's, one a launch row
     (`Rows.PER_TOKEN`); or under the port's window ``k``, whose first index is a position of a request and its second a
     column of the row, that position's slot in row ``tables[k]`` of the block table ``slots``; with ``direct``, of a
-    table of slots, one a position. ``dtype``: the argument's bytes seen as elements of it, where the launch passes the
+    table of slots, one a position, whose entry past the window, where it has one, is -1: the live rows are the
+    window's, the rest padding. ``dtype``: the argument's bytes seen as elements of it, where the launch passes the
     cache as other elements (bytes)."""
 
     slots: str
@@ -245,7 +246,8 @@ class Invocation:
     """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers; the draft layer
     is ``len(model.layers)``), launched at ``launch_tokens`` tokens, at vLLM's module ``module`` (its full name),
     ``features`` its (input, output) widths at the rank, ``operands`` the names its operations read and write; of a
-    run's first operation."""
+    run's first operation. ``selected``: where the run reads an earlier pass's selection, each row's keys under it (its
+    request's keys through the row that selected); empty where each row selects over its own keys."""
 
     layer: int | None
     spans: tuple[Span, ...]
@@ -253,6 +255,7 @@ class Invocation:
     module: str
     features: tuple[int, int]
     operands: frozenset[str]
+    selected: tuple[int, ...] = ()
 
 
 class Kernel(Protocol):

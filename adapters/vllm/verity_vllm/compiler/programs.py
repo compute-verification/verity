@@ -306,7 +306,9 @@ class Mtp:
     """vLLM's MTP proposer: the drafting layer's passes. The first is over the target's rows, each a token later than
     the target's, the continuing row's being the next token (the next prompt token in a prefill chunk before the last),
     and the rows past it, which vLLM writes neither token nor position of, holding what the buffers held; each later
-    pass is over one row a request continuing from the one before, launched at the next capture size."""
+    pass is over one row a request continuing from the one before, launched at the next capture size, and attends to
+    the keys the first pass selected for its request's row (vLLM's MTP speculator under index_share_for_mtp_iteration).
+    """
 
     def passes(self, model: Model, at: Pass) -> list[list[Op]]:
         assert at.configuration.drafting is not None
@@ -346,9 +348,10 @@ class Mtp:
         order = list(cont)
         heads = [cont[r][0] for r in order]
         current: list[LaunchRow] = list(rows)
+        selected: tuple[int, ...] = ()
         for k in range(1, c.drafting.tokens + 1):
             here = replace(at, draft_pass=k, launch_tokens=len(current), verifies=False, sampling="greedy")
-            rank.run(here.program("mtp")(rank.model, here), env, current, spans(current, range(len(current))))
+            rank.run(here.program("mtp")(rank.model, here), env, current, spans(current, range(len(current))), selected)
             h = rank.select(env, heads)
             rank.run(here.program("head")(rank.model, here), h, [current[i] for i in heads], spans(current, heads))
             drafted = h["tokens"]
@@ -360,7 +363,9 @@ class Mtp:
             pad = len(current) - len(order)
             nxt = {"tokens": drafted, "seeds": pick(env["seeds"], heads), "previous": pick(h["x"], range(len(order)))}
             if "selection" in env:
+                # the first pass's selection: each request's keys through its row there
                 nxt["selection"] = pick(env["selection"], heads)
+                selected = tuple(cont[r][1] + 1 for r in order)
             env = {key: _padded(v, pad) for key, v in nxt.items()} | rank.positions(current)
             heads = list(range(len(order)))
 
