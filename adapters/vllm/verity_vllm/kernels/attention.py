@@ -218,32 +218,35 @@ class SparseMlaIndexer:
                 continue
             if part is prefill and sum(rows.keys[t] for t in part) > MAX_LOGITS:
                 raise Refused("kernel-missing", f"layer {invocation.layer}: prefill logits past one launch's budget")
-            at = len(b.launches)
-            b.add((Launch(signature=Signature(logits, Entry.PYTHON, writes=("logits",)), calls=tuple(
+            scores = Launch(signature=Signature(logits, Entry.PYTHON, writes=("logits",)), calls=tuple(
                 _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
                       {"q": operand("q_fp8", "iq_fp8"), "w": operand("weights", "iw"), "k": operand("kv_cache", "keys", WHOLE, UNLOCATED),
-                       "ks": operand("kv_cache_scales", "keys", WHOLE, UNLOCATED)},
-                      {"logits": operand("logits", "logits")}, range(t, t + 1)) for t in part)),))
+                       "ks": operand("kv_cache_scales", "key_scales", WHOLE, UNLOCATED)},
+                      {"logits": operand("logits", "logits")}, range(t, t + 1)) for t in part))
             calls: list[Call] = []
             for i, t in enumerate(part):
-                calls += _select(ix.topk, rows.keys[t], t, Wired(launch=at, call=i, port="logits"),
-                                 Wired(launch=at + 1, call=len(calls) + 1, port="mask"))
-            b.add((Launch(signature=Signature(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, writes=("indices",)), calls=tuple(calls)),))
+                calls += _select(ix.topk, rows.keys[t], t, Wired(launch=0, calls=(i,), port="logits"),
+                                 Wired(launch=1, calls=(len(calls) + 1,), port="mask"))
+            b.add((scores, Launch(signature=Signature(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, writes=("indices",)),
+                                  calls=tuple(calls))))
         return b.done()
 
 
 def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired) -> tuple[Call, ...]:
     """Token ``t``'s selection; a row past ``topk`` keys is also masked at its size class and its settings read from
-    the mask, ``mask`` being where that call lands."""
-    one = range(t, t + 1)
+    the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
+    size class the mask counts them, and the logits buffer's rest is what the engine left there."""
+    one, n = range(t, t + 1), {"n": operand("lengths", "lengths")}
     if keys <= topk:
-        return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, {"n": operand("lengths", "positions")},
-                      {"indices": operand("indices", "selection")}, one),)
+        return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, n, {"indices": operand("indices", "selection")}, one),)
     size = long_row_keys(keys, topk)
+    masked = _call(dsa_topk_mask.DsaTopKMask, {"N": size, "TOPK": topk}, {"scores": logits},
+                   {"mask": operand("workspace", "mask")}, one) if keys == size else \
+        _call(dsa_topk_mask.DsaTopKMaskCounted, {"N": size, "TOPK": topk}, {"scores": replace(logits, rest=True), **n},
+              {"mask": operand("workspace", "mask")}, one)
     return (_call(dsa_topk_mask.DsaTopKRow, {"N": keys, "TOPK": topk}, {"scores": logits},
                   {"indices": operand("indices", "indices")}, one),
-            _call(dsa_topk_mask.DsaTopKMask, {"N": size, "TOPK": topk}, {"scores": logits},
-                  {"mask": operand("workspace", "mask")}, one),
+            masked,
             _call(dsa_topk_mask.DsaButterflySettings, {"N": size, "K": topk}, {"mask": mask},
                   {"settings": operand("workspace", "selection")}, one))
 
@@ -332,11 +335,12 @@ class SparseMla:
                 sw = operand("block_tables", "selection")
                 calls.append(_call(dsa_topk_mask.DsaButterflyRowsPad, {"T": keys, "N": size, "K": topk, "W": latent,
                                                                        "E": CACHE_BITS},
-                                   {"sw": sw, "rows": kv, "pad": operand("kv_cache", "kv", SHARED, UNLOCATED)},
+                                   {"sw": sw, "rows": kv,  # the counted mask selects no pad row
+                                    "pad": replace(operand("kv_cache", "kv", SHARED, UNLOCATED), stale=True)},
                                    {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one) if keys < size else
                              _call(dsa_topk_mask.DsaButterflyRows, {"N": size, "K": topk, "W": latent, "E": CACHE_BITS},
                                    {"sw": sw, "rows": kv}, {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one))
-                kv = Wired(launch=0, call=len(calls) - 1, port="rows")
+                kv = Wired(launch=0, calls=(len(calls) - 1,), port="rows")
             calls.append(_call(SparseMlaE4m3Trtllm, {"T": min(keys, topk), "NS": ns, "NH": a.heads, "DR": a.rope,
                                                      "DV": a.kv_latent, "BN": TILE_KV, "DOT": self.kv_dot,
                                                      "SCALE": a.scale, "OSCALE": K_SCALE},

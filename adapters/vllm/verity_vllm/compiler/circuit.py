@@ -168,9 +168,9 @@ def applications(call: Call) -> int:
 
 @dataclass(frozen=True)
 class _Template:
-    """``params`` the input ports in signature order, ``outs`` each output port's index by the names a call gives
-    it (a record's field names, ``o<j>``, or any name of a single output), ``leaves`` each input's and ``elements``
-    each output's leaf width, None where its leaves have several."""
+    """``params`` the input ports in signature order, ``outs`` each output's index by a record's field names and
+    ``o<j>``, ``leaves`` each input's and ``elements`` each output's leaf width (None where its leaves have several),
+    and ``fields`` each output's fields as (first bit, bits, leaf width): a tuple's, else the output whole."""
 
     fn: Any
     tid: str
@@ -179,9 +179,22 @@ class _Template:
     outs: Mapping[str, int]
     leaves: tuple[int | None, ...]
     elements: tuple[int | None, ...]
+    fields: tuple[tuple[tuple[int, int, int | None], ...], ...]
 
-    def out(self, port: str) -> int | None:
-        return 0 if len(self.template.outputs) == 1 else self.outs.get(port)
+    def out(self, call: Call, port: str) -> tuple[int, int, int, int | None] | None:
+        """Call port ``port``'s output index, first bit, bits and leaf width: the output of its name, else of its place
+        among the call's outputs, else that field of a single tuple output with as many fields as the call has
+        outputs."""
+        names = list(call.outputs)
+        if port in self.outs and len(names) == len(self.fields):
+            j = self.outs[port]
+        elif port in names and len(names) == len(self.fields):
+            j = names.index(port)
+        elif port in names and len(self.fields) == 1 and len(self.fields[0]) == len(names):
+            return 0, *self.fields[0][names.index(port)]
+        else:
+            return None
+        return j, 0, self.template.outputs[j], self.elements[j]
 
 
 def _template(call: Call, seen: dict[int, _Template]) -> _Template:
@@ -194,8 +207,17 @@ def _template(call: Call, seen: dict[int, _Template]) -> _Template:
         names = {f"o{j}": j for j in range(len(out))} | {f[0]: j for j, f in enumerate(fields) if isinstance(f, tuple)}
         t = seen[id(fn)] = _Template(fn, descriptor_id(fn), D.CircuitTemplate(
             inputs=tuple(bits(ty) for _, ty in params), outputs=tuple(map(bits, out))), tuple(p for p, _ in params),
-            names, tuple(ty.homogeneous_width() for _, ty in params), tuple(ty.homogeneous_width() for ty in out))
+            names, tuple(ty.homogeneous_width() for _, ty in params), tuple(ty.homogeneous_width() for ty in out),
+            tuple(map(_fields, out)))
     return t
+
+
+def _fields(ty: Type) -> tuple[tuple[int, int, int | None], ...]:
+    parts = list(ty.fields) if isinstance(ty, Tuple) else [ty]
+    starts = [0]
+    for f in parts:
+        starts.append(starts[-1] + bits(f))
+    return tuple((at, bits(f), f.homogeneous_width()) for at, f in zip(starts, parts))
 
 
 @dataclass(frozen=True)
@@ -247,16 +269,19 @@ class _Emitter:
         block = self.plans[at.step].replay_block
         ports: list[list[list[_Unit]]] = []
         for name, size, leaf in zip(t.params, t.template.inputs, t.leaves):
-            units = [u for k, piece in enumerate(sources[name])
-                     for u in self.units(piece, k, block, f"{where} {name}", (size, leaf))]
+            pieces = [self.units(piece, k, block, f"{where} {name}", (size, leaf)) for k, piece in enumerate(sources[name])]
             place = call.inputs[name]
             if n > 1 and (isinstance(place, Wired) or (isinstance(place, Argument) and place.rows is Rows.PER_TOKEN)):
-                units = [r for u in units for r in _each_row(u)]
-                if len(units) != n:
-                    raise Refused("circuit-malformed", f"{where} {name}: {len(units)} rows for {n} applications")
-                ports.append([[u] for u in units])
+                rows = [[r for u in units for r in _each_row(u)] for units in pieces]
+                if sum(map(len, rows)) == n:
+                    ports.append([[u] for units in rows for u in units])
+                elif all(len(units) == n for units in rows):
+                    ports.append([[units[r] for units in rows] for r in range(n)])
+                else:
+                    raise Refused("circuit-malformed", f"{where} {name}: pieces of {[len(u) for u in rows]} rows for "
+                                                       f"{n} applications")
             else:
-                ports.append([units] * n)
+                ports.append([[u for units in pieces for u in units]] * n)
         for row in range(n):
             path = (at.step, at.rank, at.launch, at.call, row)
             inputs = tuple(self.port(ports[i][row], bits, f"{where} {name}", f"advice/{'.'.join(map(str, path))}/{name}")
@@ -373,11 +398,11 @@ class _Emitter:
             raise Refused("circuit-malformed", f"{c} {piece.port}: no planned call")
         call = calls[c.call]
         t = _template(call, self.templates)
-        j = t.out(piece.port)
-        place = call.outputs.get(piece.port)
-        if j is None or place is None:
+        out = t.out(call, piece.port)
+        if out is None:
             raise Refused("circuit-malformed", f"{c} {piece.port}: no output of {t.tid}")
-        size = t.template.outputs[j]
+        j, first, size, e = out
+        place = call.outputs[piece.port]
         n, apps = (len(call.rows) if call.rows is not None and place.rows is Rows.PER_TOKEN else 1), applications(call)
         if apps == 1 and size % n:
             raise Refused("circuit-malformed", f"{c} {piece.port}: {size} bits in {n} rows")
@@ -388,20 +413,20 @@ class _Emitter:
                 raise Refused("circuit-malformed", f"{c} {piece.port}: rows {piece.rows.start} to {piece.rows.stop} of "
                                                    f"{len(rows)}")
             rows = rows[piece.rows.start:piece.rows.stop]
-        out: list[_Unit] = []
+        units: list[_Unit] = []
         for r in rows:
             source = D.Output(instance=(c.step, c.rank, c.launch, c.call, r if apps > 1 else 0), port=j)
-            start = 0 if apps > 1 else r * row
+            start = first + (0 if apps > 1 else r * row)
             if piece.columns is None:
-                out.append(_Known(row, (D.Slice(source=source, start=start, bits=row),)))
+                units.append(_Known(row, (D.Slice(source=source, start=start, bits=row),)))
                 continue
-            e, cut = t.elements[j], piece.columns
+            cut = piece.columns
             if e is None:
                 raise Refused("circuit-malformed", f"{c} {piece.port}: a column cut of leaves of several widths")
             axes = ((cut.count, cut.stride * e),) if cut.count > 1 else ()
-            out.append(_Known(cut.width * cut.count * e, (D.Slice(source=source, start=start + cut.offset * e,
-                                                                  bits=cut.width * e, axes=axes),)))
-        return out
+            units.append(_Known(cut.width * cut.count * e, (D.Slice(source=source, start=start + cut.offset * e,
+                                                                    bits=cut.width * e, axes=axes),)))
+        return units
 
 
 def _each_row(u: _Unit) -> list[_Unit]:

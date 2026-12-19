@@ -35,7 +35,7 @@ class Verify:
             if s.length > 1:
                 calls.append(Call(definition=spec.Accept, statics={"K": s.length - 1},
                                   inputs={"cand": operand("draft_sampled", "drafts"),
-                                          "argmax": Wired(launch=1, call=len(calls) - 1, port="token")},
+                                          "argmax": Wired(launch=1, calls=(len(calls) - 1,), port="token")},
                                   outputs={"verdict": operand("sampled", "verdict", Rows.WHOLE),
                                            "accepted": operand("num_sampled", "accepted", Rows.WHOLE),
                                            "appended": operand("sampled", "appended", Rows.WHOLE)},

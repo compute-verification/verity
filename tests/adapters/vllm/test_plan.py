@@ -67,7 +67,7 @@ STAND_INS: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bo
     "norm_rope": (("qkv", "rope"), ("kv_a_layernorm.weight",), ("qa", "latent", "kv"), True),
     "query": (("ql", "q", "rope"), (), ("mq",), True),
     "rope": (("q", "k", "rope"), (), ("q", "k"), True),
-    "indexer": (("iq_fp8", "iw", "positions", "keys"), (), ("selection",), True),
+    "indexer": (("iq_fp8", "iw", "lengths", "keys", "key_scales"), (), ("selection",), True),
     "sparse_mla": (("mq", "kv", "selection", "latent"), ("W_UV",), ("o",), True),
     "router": (("x",), ("weight",), ("y",), False),
     "shared_experts": (("x",), ("gate_up_proj.weight",), ("y",), False),

@@ -134,6 +134,7 @@ class Carry:
 EMPTY = Carry(tokens=MappingProxyType({}), caches=MappingProxyType({}))
 
 POSITION_BITS = 64
+LENGTH_BITS = 32
 
 
 # The programs' vocabulary: operations on named values of a pass, in vLLM's order.
@@ -469,9 +470,10 @@ class RankPlanner:
         return {"tokens": [token(r) for r in rows], "seeds": seeds, **self.positions(rows)}
 
     def positions(self, rows: Sequence[LaunchRow]) -> dict[str, PassValue]:
-        """Each row's position, and the rotary table's row at it."""
+        """Each row's position, its request's keys through it, and the rotary table's row at it."""
         return {"positions": [Advised(rows=1) if r is None else Constant(words=(r[1],), bits=POSITION_BITS)
                               for r in rows],
+                "lengths": [Advised(rows=1) if r is None else Constant(words=(r[1] + 1,), bits=LENGTH_BITS) for r in rows],
                 "rope": [Advised(rows=1) if r is None else
                          Weights(region=self.rope, rows=Slice(start=r[1], stop=r[1] + 1)) for r in rows]}
 
@@ -506,8 +508,8 @@ class RankPlanner:
     def source(self, run: Sequence[Op], call: Call, arg: Argument | Wired, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
                base: int) -> tuple[Source, ...]:
         if isinstance(arg, Wired):
-            who = CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=arg.call)
-            return (Output(call=who, port=arg.port, rows=None, columns=None),)
+            return (*(Output(call=CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=k), port=arg.port,
+                             rows=None, columns=None) for k in arg.calls), *((Advised(rows=1),) if arg.rest else ()))
         op = _part(run, arg)
         span = call.rows if call.rows is not None else range(len(rows))
         if arg.stale:

@@ -14,7 +14,7 @@ from ..compiler.circuit import applications
 from ..compiler.description import Instance
 from ..compiler.plan import CallId, Output, StepPlan, Weights
 from ..errors import Refused, where
-from ..kernels.kernel import Argument, Paged, Rows
+from ..kernels.kernel import Argument, Paged, Rows, Wired
 from .align import Alignment, Reader, pages
 
 Values = Mapping[str, np.ndarray]
@@ -46,6 +46,10 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
     inputs: dict[str, np.ndarray] = {}
     for port, read in _reads(plan, cid).items():
         place = call.inputs[port]
+        if isinstance(place, Wired) and place.rest:
+            raise Refused("values-unavailable", f"step {cid.step} rank {cid.rank} launch {cid.launch} call {cid.call} "
+                                                f"{port}: the rest of a wired port, which the engine left in its writer's "
+                                                "argument")
         inputs[port] = row(_port(reader, cid.rank, read, place, call.rows), place) if isinstance(place, Argument) else \
             row(np.concatenate([_written(plan, p, reader) for p in read]), None)
     outputs = {port: row(_port(reader, cid.rank, (cid.launch, place.argument, True), place, call.rows), place).ravel()

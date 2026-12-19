@@ -152,7 +152,7 @@ def test_a_per_row_call_is_an_instance_a_row_each_reading_its_own_row() -> None:
     assert port(e, (0, 0, 0, 0, 1), 0) == (D.Slice(source="prompt/0", start=256, bits=256),)
     assert e.description.outputs == ((D.Slice(source=D.Output(instance=(0, 0, 0, 0, 1), port=0), start=0, bits=4096),),)
     three = {**rows, "x": (Tokens(request=0, rows=Slice(start=0, stop=3)),)}
-    with pytest.raises(Refused, match="circuit-malformed: .* x: 3 rows for 2 applications"):
+    with pytest.raises(Refused, match=r"circuit-malformed: .* x: pieces of \[3\] rows for 2 applications"):
         emit([replace(step, launches=((planned("linear", GEMM16, three, rows=range(2)),),), emits={})])
 
 

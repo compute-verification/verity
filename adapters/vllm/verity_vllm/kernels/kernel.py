@@ -134,12 +134,13 @@ class Argument:
 
 @dataclass(frozen=True, kw_only=True)
 class Wired:
-    """A port whose value is output ``port`` of call ``call`` of launch ``launch``, launches counted within one kernel's
-    prediction."""
+    """A port whose value is output ``port`` of the calls ``calls`` of launch ``launch``, concatenated, launches
+    counted within one kernel's prediction; ``rest``: then, to the port's width, what the engine left past it, advice."""
 
     launch: int
-    call: int
+    calls: tuple[int, ...]
     port: str
+    rest: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -292,14 +293,15 @@ class Builder:
 
     def add(self, launches: tuple[Launch, ...], wires: Mapping[str, Wired] | None = None) -> dict[str, Wired]:
         """Appends ``launches``, every input of theirs named in ``wires`` read from there; their own `Wired` inputs are
-        shifted past the launches before them. Returns each output port's place, its last call's that writes it."""
+        shifted past the launches before them. Returns each output port's place: every call of the last launch that
+        writes it."""
         base, made = len(self.launches), {}
         for i, launch in enumerate(launches):
             calls = tuple(replace(c, inputs={n: wires[n] if wires and n in wires else _shift(v, base)
                                              for n, v in c.inputs.items()}) for c in launch.calls)
             self.launches.append(replace(launch, calls=calls))
-            for k, c in enumerate(calls):
-                made.update({p: Wired(launch=base + i, call=k, port=p) for p in c.outputs})
+            for p in dict.fromkeys(p for c in calls for p in c.outputs):
+                made[p] = Wired(launch=base + i, calls=tuple(k for k, c in enumerate(calls) if p in c.outputs), port=p)
         return made
 
     def done(self) -> tuple[Launch, ...]:
