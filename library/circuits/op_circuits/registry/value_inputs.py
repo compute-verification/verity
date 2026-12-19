@@ -153,27 +153,6 @@ def AttentionV13(B, S, q, kc, vc, scale_log2):
 # `dense.softcap_mul_bits`) and `scale_log2` (`params.scale_softmax_log2 = CAP * log2e`, `dense.softcap_scale_log2_bits`).
 
 
-@composite("AttnBlockSoftcap", 4, ["D", "NVIS", "FIRST", "BN"], lambda S: _block_sig(S, "softcap_mul", "scale_log2"),
-           conformance="exact-model-tested: AttnBlockSoftcap_v1's body with its two words inputs")
-def AttnBlockSoftcapV4(B, S, q, k, v, m_prev, l_prev, o_prev, softcap_mul, scale_log2):
-    """`AttnBlockSoftcap_v1{D, NVIS, FIRST, BN, CAP}` with `softcap_mul` and `scale_log2` inputs."""
-    return DN.AttnBlockSoftcap.body(B, S, q, k, v, m_prev, l_prev, o_prev, softcap_mul, scale_log2)
-
-
-@composite("AttentionHeadSoftcap", 4, ["T", "D", "BN"], lambda S: _head_sig(S, "softcap_mul", "scale_log2"),
-           conformance="exact-model-tested: AttentionHeadSoftcap_v1's body over AttnBlockSoftcap_v4")
-def AttentionHeadSoftcapV4(B, S, q, k, v, softcap_mul, scale_log2):
-    """`AttentionHeadSoftcap_v1{T, D, BN, CAP}` over `AttnBlockSoftcap_v4`."""
-    return DN.AttentionHeadSoftcap.body(B, S, q, k, v, softcap_mul, scale_log2, block=AttnBlockSoftcapV4)
-
-
-@composite("AttentionSoftcap", 4, ["T", "NH", "KVH", "D", "BN"], lambda S: _attention_sig(S, "softcap_mul", "scale_log2"),
-           conformance="exact-model-tested: AttentionSoftcap_v1's body over AttentionHeadSoftcap_v4")
-def AttentionSoftcapV4(B, S, q, kc, vc, softcap_mul, scale_log2):
-    """`AttentionSoftcap_v1{T, NH, KVH, D, BN, CAP}` over `AttentionHeadSoftcap_v4`."""
-    return DN.AttentionSoftcap.body(B, S, q, kc, vc, softcap_mul, scale_log2, head=AttentionHeadSoftcapV4)
-
-
 @composite("AttnBlockSoftcap", 5, ["D", "NVIS", "FIRST", "BN", "DOT", "CHECK"], lambda S: _block_sig(S, "softcap_mul", "scale_log2"),
            conformance="not-yet-established: AttnBlockSoftcap_v2's body with its two words inputs")
 def AttnBlockSoftcapV5(B, S, q, k, v, m_prev, l_prev, o_prev, softcap_mul, scale_log2):
