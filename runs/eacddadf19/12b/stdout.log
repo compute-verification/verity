@@ -1,0 +1,5 @@
+session: build (at most 40 min)
+session: ties (at most 15 min)
+session: checkpoint (at most 40 min)
+session: plain (at most 60 min)
+session: FAILED plain: RuntimeError: 1x8x2@1/256: the server lost its engine core before it was ready: RuntimeError: Worker failed with error 'CUDA out of memory. Tried to allocate 24.00 GiB. GPU 0 has a total capacity of 266.71 GiB of which 6.57 GiB is free. Including non-PyTorch memory, this process has 258.03 GiB memory in use. Of the allocated memory 225.83 GiB is allocated by PyTorch, and 27.64 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)', please check the stack trace above for the root cause (at multiproc_executor.py:437 in get_response) (/users/daniel_reuter/verity-jobs/r20261219-190447-4b18-20261219T190502Z/result/runs/r20261219-190447-4b18/out/plain/plain-0.log)
