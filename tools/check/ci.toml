@@ -133,7 +133,7 @@ group = 7
 # longest one-process part. The longest suites are in parts by test id (`[tool.verity.tests] parts`), so that no shard runs
 # one whole: the network attester's and PoUW's check's one-process suites in three parts put one in each group (two
 # parts of a one-process suite on one shard would run in one process), and the Lean audit's parallel suite too,
-# verity-core-composition and verity-pouw-benchmarks too; the Flock suite's six parts go two beside the security analysis's
+# verity-core-composition and unplaced/pouw too; the Flock suite's six parts go two beside the security analysis's
 # audit, whose shard has cores to spare once its build narrows, and four beside lean-build; and verity-vllm's three, one in
 # each group. A shard runs the parts of one suite it holds as one run
 # (`check.suite_args`), on as many xdist workers as its lane's memory holds (`suites.py`'s `wide_workers`) less what each
@@ -156,16 +156,16 @@ shards = [
      "lean-suites:verity-flock:1/6", "lean-suites:verity-flock:2/6", "lean-suites:verity-core-evaluate", "lean-suites:pous-verifier",
      "lean-suites:verity/protocols/accounting/network/verifier:3/3",
      "lean-suites:verity-pouw-verifier-difftest:1/3", "lean-suites:verity-lean-audit:1/3",
-     "lean-suites:verity-core-composition:3/3", "lean-suites:verity-pouw-benchmarks:3/3"],
+     "lean-suites:verity-core-composition:3/3", "lean-suites:unplaced/pouw:3/3"],
     ["lean-build", "lean-unit-cut", "lean-audit:*", "lean-suites:verity-flock:3/6", "lean-suites:verity-flock:4/6",
      "lean-suites:verity-flock:5/6", "lean-suites:verity-flock:6/6", "lean-suites:verity/protocols/proof/recursion/verifier/vstar_cli",
      "lean-suites:verity/protocols/accounting/network/verifier:1/3", "lean-suites:verity-pouw-verifier-difftest:2/3",
      "lean-suites:verity-lean-audit:2/3", "lean-suites:verity-core-composition:1/3",
-     "lean-suites:verity-pouw-benchmarks:2/3", "lean-suites:verity-vllm:3/3", "lean-agreement", "pytest:research",
+     "lean-suites:unplaced/pouw:2/3", "lean-suites:verity-vllm:3/3", "lean-agreement", "pytest:research",
      "pytest:library/circuits", "pytest:verity/circuits/ops", "pytest:verity-graph",
      "pytest:calibration/training", "pytest:repository", "pytest:verity/protocols/accounting/memory/pous/verifier"],
     ["flock-circuit-build", "circuit-check", "flock-rust-tests", "lean-suites:verity-core-composition:2/3",
-     "lean-suites:verity-pouw-benchmarks:1/3", "lean-suites:verity-vllm:2/3",
+     "lean-suites:unplaced/pouw:1/3", "lean-suites:verity-vllm:2/3",
      "lean-suites:verity/protocols/accounting/network/verifier:2/3", "lean-suites:verity-pouw-verifier-difftest:3/3",
      "lean-suites:verity-lean-audit:3/3", "lean-suites:*"],
 ]
@@ -178,15 +178,15 @@ shards = [
      "lean-suites:verity-flock:1/6", "lean-suites:verity-flock:2/6", "lean-suites:verity-core-evaluate", "lean-suites:pous-verifier",
      "lean-suites:verity/protocols/accounting/network/verifier:3/3",
      "lean-suites:verity-pouw-verifier-difftest:1/3", "lean-suites:verity-lean-audit:1/3",
-     "lean-suites:verity-core-composition:3/3", "lean-suites:verity-pouw-benchmarks:3/3"],
+     "lean-suites:verity-core-composition:3/3", "lean-suites:unplaced/pouw:3/3"],
     ["lean-build", "lean-unit-cut", "lean-audit:*", "lean-suites:verity-flock:3/6", "lean-suites:verity-flock:4/6",
      "lean-suites:verity-flock:5/6", "lean-suites:verity-flock:6/6", "lean-suites:verity/protocols/proof/recursion/verifier/vstar_cli",
      "lean-suites:verity/protocols/accounting/network/verifier:1/3", "lean-suites:verity-pouw-verifier-difftest:2/3",
      "lean-suites:verity-lean-audit:2/3", "lean-suites:verity-core-composition:1/3",
-     "lean-suites:verity-pouw-benchmarks:2/3", "lean-suites:verity-vllm:3/3", "lean-agreement", "circuit-check:2/4"],
+     "lean-suites:unplaced/pouw:2/3", "lean-suites:verity-vllm:3/3", "lean-agreement", "circuit-check:2/4"],
     ["pytest", "circuit-check:3/4"],
     ["flock-circuit-build", "flock-rust-tests", "circuit-check:*", "lean-suites:verity-core-composition:2/3",
-     "lean-suites:verity-pouw-benchmarks:1/3", "lean-suites:verity-vllm:2/3",
+     "lean-suites:unplaced/pouw:1/3", "lean-suites:verity-vllm:2/3",
      "lean-suites:verity/protocols/accounting/network/verifier:2/3", "lean-suites:verity-pouw-verifier-difftest:3/3",
      "lean-suites:verity-lean-audit:3/3", "lean-suites:*"],
 ]
@@ -204,9 +204,9 @@ shards = [
      "lean-suites:verity-flock:1/6", "lean-suites:verity-flock:2/6", "lean-suites:verity-core-evaluate", "lean-suites:pous-verifier",
      "lean-suites:verity/protocols/accounting/network/verifier:3/3",
      "lean-suites:verity-pouw-verifier-difftest:1/3", "lean-suites:verity-lean-audit:1/3",
-     "lean-suites:verity-core-composition:3/3", "lean-suites:verity-pouw-benchmarks:3/3"],
+     "lean-suites:verity-core-composition:3/3", "lean-suites:unplaced/pouw:3/3"],
     ["flock-circuit-build", "flock-rust-tests", "lean-audit:*", "lean-suites:verity-core-composition:2/3",
-     "lean-suites:verity-pouw-benchmarks:1/3", "lean-suites:verity-vllm:2/3",
+     "lean-suites:unplaced/pouw:1/3", "lean-suites:verity-vllm:2/3",
      "lean-suites:verity/protocols/accounting/network/verifier:2/3", "lean-suites:verity-pouw-verifier-difftest:3/3",
      "lean-suites:verity-lean-audit:3/3", "lean-suites:*",
      "ratchet-gate", "added-lines"],
@@ -214,7 +214,7 @@ shards = [
      "lean-suites:verity-flock:5/6", "lean-suites:verity-flock:6/6", "lean-suites:verity/protocols/proof/recursion/verifier/vstar_cli",
      "lean-suites:verity/protocols/accounting/network/verifier:1/3", "lean-suites:verity-pouw-verifier-difftest:2/3",
      "lean-suites:verity-lean-audit:2/3", "lean-suites:verity-core-composition:1/3",
-     "lean-suites:verity-pouw-benchmarks:2/3", "lean-suites:verity-vllm:3/3", "lean-agreement"],
+     "lean-suites:unplaced/pouw:2/3", "lean-suites:verity-vllm:3/3", "lean-agreement"],
     ["pytest:*"],
     ["circuit-check"],
 ]

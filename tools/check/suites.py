@@ -305,7 +305,7 @@ AFTER_LEAN = ("verity-flock", "verity-lean-audit", "verity-difftest", "pous-veri
               "memory-attester-lean",
               "verity/protocols/proof/spot/verifier", "verity/protocols/proof/spot/verifier/challenger",
               "verity/protocols/proof/spot_flock/verifier/lean",
-              "verity/protocols/accounting/network/verifier", "verity-pouw-benchmarks",
+              "verity/protocols/accounting/network/verifier", "unplaced/pouw",
               "verity/protocols/accounting/network/prover",
               "verity/circuits/requirement", "verity/runtime", "unplaced/memory/session",
               "verity/protocols/accounting/memory/poub/attester/live_verifier", "verity-vllm",
