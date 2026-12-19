@@ -97,8 +97,7 @@ class Part:
 @dataclass(frozen=True, kw_only=True)
 class Input:
     """The program function's parameter ``index``, ``name``: its role, its leaves of ``width`` bits, ``bits`` in all,
-    and its groups in order. Of advice, ``charged`` bits hold a canonical choice, which the epoch's length counts; the
-    rest are rows the engine left (a launch's padding), read where stored and counted nowhere."""
+    and its groups in order."""
 
     index: int
     name: str
@@ -106,7 +105,6 @@ class Input:
     width: int
     bits: int
     parts: tuple[Part, ...]
-    charged: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -121,6 +119,12 @@ class Emitted:
     applications: tuple[Application, ...]
     advice: Canonical = field(hash=False)
     inputs: tuple[Input, ...] = field(compare=False)
+
+    @property
+    def advice_bits(self) -> int:
+        """The bits of its advice inputs, each charged at its width: canonical choices and the rows the engine left (a
+        launch's padding) alike."""
+        return sum(i.bits for i in self.inputs if i.role == "advice")
 
     @cached_property
     def program(self) -> Program:
@@ -808,10 +812,8 @@ class _Emitter:
         w = self.width[name]
         parts = tuple(Part(group=g, first=first, leaves=self.extent[name][g] // w, region=self.region_of.get((name, g)))
                       for g, first in self.base[name].items())
-        charged = sum(c.width * c.count for runs in self.advice.values() for c in runs if c.width == w) \
-            if role == "advice" else 0
         return Input(index=index, name=name, role=cast(Role, role), width=w, bits=sum(self.extent[name].values()),
-                     parts=parts, charged=charged)
+                     parts=parts)
 
     def bases(self, name: str) -> dict[Any, int]:
         """Each group's first leaf in slot ``name``: the groups in step and layer order."""

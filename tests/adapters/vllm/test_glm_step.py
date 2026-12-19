@@ -102,8 +102,8 @@ def test_the_acceptance_reads_the_target_token_of_each_row(step: C.Emitted) -> N
 
 def test_every_input_has_one_role_its_bits_the_parameters_and_the_advice_the_epochs_charge(step: C.Emitted) -> None:
     """Each parameter of the program function is one input of one role, in order, as wide as the parameter; the
-    registered ones are `Emitted.registered`, each part a region; the advice inputs' charged bits are the canonical
-    advice the epoch counts. The step's tokens are constants, so no prompt is read."""
+    registered ones are `Emitted.registered`, each part a region; the epoch charges the advice inputs whole, the
+    canonical choices and the launch's two padding rows. The step's tokens are constants, so no prompt is read."""
     params, _ = step.fn.signature()
     assert [(i.index, i.name) for i in step.inputs] == list(enumerate(name for name, _ in params))
     assert [i.bits for i in step.inputs] == [C.bits(ty) for _, ty in params]
@@ -111,7 +111,5 @@ def test_every_input_has_one_role_its_bits_the_parameters_and_the_advice_the_epo
     assert tuple(i.name for i in step.inputs if i.role == "registration") == step.registered
     assert all(p.region is not None for i in step.inputs if i.role == "registration" for p in i.parts)
     assert {i.role for i in step.inputs} == {"registration", "prior", "advice"}
-    charged = sum(c.width * c.count for runs in step.advice.values() for c in runs)
-    advice = [i for i in step.inputs if i.role == "advice"]
-    assert sum(i.charged for i in advice) == charged > 0 and all(i.charged <= i.bits for i in advice)
-    assert all(i.charged == 0 for i in step.inputs if i.role != "advice")
+    canonical = sum(c.width * c.count for runs in step.advice.values() for c in runs)
+    assert step.advice_bits == sum(i.bits for i in step.inputs if i.role == "advice") == canonical + 1_778_048

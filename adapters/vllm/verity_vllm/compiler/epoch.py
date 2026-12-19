@@ -45,8 +45,8 @@ class Scheduled:
 
 class Compiler:
     """Fed one advice record at a time; ``pins`` are the engine pins serving must have armed, and ``advice_bits``
-    the public cap on the advice's length. The epoch's advice is its records and the canonical advice its plans choose
-    (`circuit.Emitted.advice`), a function of them, so committing the records commits it; its length counts both."""
+    the public cap on the advice's length. The epoch's advice is its records and its Program's advice inputs
+    (`circuit.Emitted.advice_bits`); its length counts both."""
 
     def __init__(self, dispatch: Dispatch, pins: Collection[str], advice_bits: int) -> None:
         self._configuration, self._dispatch = dispatch.configuration, dispatch
@@ -160,12 +160,12 @@ class Compiler:
                        requests=tuple(self._live[boundary]), closing=closing)
 
     def circuit(self) -> Program:
-        """The epoch's Program. Refused ``epoch-open`` before the close is fed, ``advice-too-long`` where its canonical
-        advice takes the advice past ``advice_bits``."""
+        """The epoch's Program. Refused ``epoch-open`` before the close is fed, ``advice-too-long`` where its advice
+        inputs take the advice past ``advice_bits``."""
         return self._emit().program
 
     def emitted(self) -> Emitted:
-        """The epoch's program function, its replay blocks, applications and canonical advice, without the Program's
+        """The epoch's program function, its replay blocks, applications, canonical advice and inputs, without the Program's
         build. Refused as `circuit` is."""
         return self._emit()
 
@@ -208,10 +208,9 @@ class Compiler:
             held = Held(prompts=self._prompts, before=frozenset(a.request for a in self._waiting[0] if self._waiting),
                         written={k: {p: tuple(w) for p, w in v.items()} for k, v in self._written.items()})
             emitted = circuit(plans, self._boundaries, self._dispatch.registered, held)
-            bits = self._bits + sum(c.width * c.count for runs in emitted.advice.values() for c in runs)
+            bits = self._bits + emitted.advice_bits
             if bits > self._cap:
-                raise Refused("advice-too-long", f"{bits} bits of advice with its canonical choices, the cap is "
-                                                 f"{self._cap}")
+                raise Refused("advice-too-long", f"{bits} bits of advice with its advice inputs, the cap is {self._cap}")
             self._emitted = emitted
             blocks: tuple[ReplayBlock | Application, ...] = (*self._emitted.replay_blocks,
                                                              *self._emitted.applications)

@@ -1151,13 +1151,13 @@ def test_advice_is_the_epochs_canonical_choice_charged_and_supplied_to_the_block
         ins = values[a][0]
         assert ins["pad"].tolist() == [0] * tokens[a.call] * PAD if "pad" in ins else ins["y"][-PAD:].tolist() == [0] * PAD
     records = r.epoch.advice.read_bytes().splitlines(keepends=True)
-    charged = 8 * sum(map(len, records[1:])) + sum(c.width * c.count for v in e.advice.values() for c in v)
+    charged = 8 * sum(map(len, records[1:])) + e.advice_bits
     for cap in (charged - 1, charged):
         compiler = Compiler(r.epoch._compiler._dispatch, (), cap)
         for line in records:
             compiler.feed(parse(line))
         if cap < charged:
-            with pytest.raises(Refused, match=f"advice-too-long: {charged} bits of advice with its canonical choices"):
+            with pytest.raises(Refused, match=f"advice-too-long: {charged} bits of advice with its advice inputs"):
                 compiler.emitted()
         else:
             assert compiler.emitted().advice == e.advice
