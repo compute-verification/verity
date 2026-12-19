@@ -8,7 +8,7 @@ import json
 import pytest
 from kit_standins import RUN, _result
 from kit_standins import no_gpu as no_gpu
-from verity_bench import kit, overhead_node
+from verity_bench import kit
 
 
 @pytest.fixture
@@ -67,16 +67,3 @@ def test_a_trial_writes_its_measurements_beside_its_result_and_none_in_it(tmp_pa
     f(*args)
     assert capsys.readouterr().err == (f"a trial run (VERITY_BENCH_TRIAL): its 2 measurements are in {trial}, and none "
                                        "reaches a metric's line\n")
-
-
-def test_a_trials_whole_entries_go_beside_its_result_too(tmp_path, no_gpu, monkeypatch, said):
-    run_dir, out = tmp_path / "r1", tmp_path / "r1" / "out"
-    out.mkdir(parents=True)
-    monkeypatch.setenv(kit.TRIAL, "1")
-    whole = {"name": "cost", "value": None, "unit": "tokens/s", "run": "another", "rung": 3, "inputs": ["a load"]}
-    overhead_node.write_result(run_dir, "r1", out, "record.json", True, "said", {"door": "cost"}, [whole],
-                               measured=[{"name": "C", "value": 512, "unit": "m"}])
-    result = _result(run_dir)
-    assert result["measurements"] == [] and result["trial"] is True and result["validation"]["status"] == "passed"
-    held, own = json.loads((run_dir / kit.TRIAL_FILE).read_text())
-    assert held == whole and (own["name"], own["value"]) == ("C", 512)

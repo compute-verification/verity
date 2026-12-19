@@ -609,8 +609,6 @@ KNOWN: dict[str, str] = {
     # benchmarks/
     "calibration/circuit_properties/circuit_properties/ops.py::Site":
         "homonym, an op's site in a Definition: rename (training)",
-    "benchmarks/harness/verity_bench/served_table.py::Protocol":
-        "homonym, a protocol's served benchmark results: rename (benchmarks)",
     "verity/protocols/proof/flock/prover/python/verity_flock/lowerings.py::Registry":
         "homonym, a table of benchmark lowerings: rename (compute-accounting)",
     "verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py::Draw":
@@ -627,8 +625,6 @@ KNOWN: dict[str, str] = {
         "homonym, a machine model's Π: rename (compute-accounting)",
     "calibration/machine_model/verity_machine_model/sheet.py::Sheet":
         "duplicate of the data sheet (`ResourceAccounting.TS.Sheet`'s Python mirror; `Verity.Accel.Card`): becomes a reading of the one data-sheet type in Core (compute-accounting)",
-    "benchmarks/pouw/pearl_c_vllm/e2e.py::Coins":
-        "duplicate of the live coins (`Verity.Coins`; `Spot.Challenger.LiveCommitment` in code): becomes a client of it (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/of_record.py::Record":
         "homonym, a check's two verdicts side by side: rename (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/served_commit.py::Challenger":

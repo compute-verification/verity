@@ -1,4 +1,4 @@
-# Sourced by run_point.sh (a spec's `setup`): pearl_c.sh for an H100 or H200, building Pearl-C's sm_90a cubin from this
+# Sourced by a GPU script (calibration/perplexity/h200.sh): for an H100 or H200, building Pearl-C's sm_90a cubin from this
 # source tree with verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm90/build.sh (nvcc, then its SASS gates) and exporting
 # PEARLC_KERNEL and PEARLC_CUBIN for a Pearl-C arm to load. The cubin,
 # ptxas's report, the gates' JSON, toolchain.txt and the sources' and cubin's sha256 go to $RESEARCH_RUN_DIR/out/setup.

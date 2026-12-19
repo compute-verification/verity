@@ -1,6 +1,6 @@
-"""pearl_c_sm90's arm for `verity bench overhead` (`overhead_arm.py`) off the device: the harness's interface and its verifier
-declaration, the cubin it loads, its domain and work at the door's linears, its ε, and the door's names for it
-resolving here as the door resolves them; and its y commitment (`_YTree`) on the host twin, where its tree is
+"""pearl_c_sm90's arm for `verity bench pouw` (`overhead_arm.py`) off the device: the harness's interface and its verifier
+declaration, the cubin it loads, its domain and work at the benchmark's linears, its ε, and the benchmark's names for it
+resolving here as the benchmark resolves them; and its y commitment (`_YTree`) on the host twin, where its tree is
 `audit.commit_rows`'s, and on a recording stand-in, where its launches are the served call's and it allocates nothing and
 calls no torch."""
 
@@ -27,6 +27,7 @@ sys.path.insert(0, str(POUW / "harness"))
 
 import arm as A  # noqa: E402
 import baselines as B  # noqa: E402
+import shapes as SH  # noqa: E402
 from verity.protocols.accounting.compute.pouw.verifier import audit  # noqa: E402
 from verity.protocols.accounting.compute.pouw.verifier import window as Wd  # noqa: E402
 from verity.protocols.accounting.compute.pouw.verifier.protocol import Shape as Unit  # noqa: E402
@@ -46,11 +47,10 @@ def _load(name: str, path: Path):
 
 
 OA = _load("pearl_c_sm90_overhead_arm", POUW / "pearl_c_sm90" / "overhead_arm.py")
-DOOR = _load("verity_bench_overhead_door", ROOT / "benchmarks" / "harness" / "verity_bench" / "overhead.py")
 #: the host twin's build of hash_host.cpp (`host`, a module fixture) and its `Dev`
 HH = _load("pearl_c_hash_host_test", POUW.parents[1] / "tests" / "benchmarks" / "pouw" / "test_pearl_c_hash_host.py")
 host = HH.host
-LINEARS = DOOR.MODELS[DOOR.KERNEL_MODEL]
+LINEARS = SH.MODELS["llama3.1-70b"]
 CTX = {"device": None, "card": "h100"}
 #: the kernel scheme Pearl+ runs on the H100 and the H200, by which its cubin, its records and its passes are found
 SERVED = "pearl-c-h100-v1-h3"
@@ -93,83 +93,6 @@ def test_the_build_record_lists_the_sent_cubin_and_declares_the_verifier(tmp_pat
                     "--verify", "{verdicts}/pearlplus-verify.json", "--exe", "build", "--out", "{verdicts}/pearlplus-lean.json"]
 
 
-@pytest.mark.slow
-def test_the_arms_declared_verdict_is_the_leans(tmp_path, monkeypatch, capsys):
-    """The declaration's commands on an honest retained pass and on a no-write control the twin rejects (each
-    `test_pearl_c_vllm.proved_pass`'s, a test instance's, so the twin is given ``--test-instance``), with a stand-in
-    ``pouw-pearlplus`` for ``--exe build``, read as the harness reads them (`verify.judge`, `verify.judge_control`): the
-    twin's own line is no verdict; the transcript is accepted on the Lean step's ACCEPT alone, where the Lean
-    differs from the twin too, and not where the Lean answers nothing; the control is rejected on the Lean's REJECT alone."""
-    import stat
-
-    from verity.protocols.accounting.compute.pouw.verifier import verifier as PV
-
-    V = _load("pouw_harness_verify", POUW / "harness" / "verify.py")
-    T = sys.modules.get("test_pearl_c_vllm") or _load("test_pearl_c_vllm", POUW.parents[1] / "tests" / "benchmarks" / "pouw" / "test_pearl_c_vllm.py")
-    SP = T.load("pearl_c_vllm_served_passes", ROOT / OA.SERVED_PASSES)
-    monkeypatch.setattr(PV, "coins", lambda n: (b"verifier" * 8)[:n])
-    for k in ("PEARLC_CHALLENGER_GATE", "PEARLC_CHALLENGER_PEER"):
-        monkeypatch.delenv(k, raising=False)
-    honest = T.proved_pass(tmp_path / "transcripts", SERVED)[0]
-    control = T.proved_pass(tmp_path / "negative", SERVED)[0]
-    rows = control.parent / json.loads(control.read_text())["weights"]["0"]["rows"]["path"]
-    rows.write_bytes(bytes(b ^ 1 for b in rows.read_bytes()))
-
-    def run(cmd: list[str], *more: str) -> dict:
-        """One declared command, as served_passes.py's own main runs it: its exit and its lines."""
-        assert cmd[:2] == [sys.executable, OA.SERVED_PASSES]
-        capsys.readouterr()
-        rc = SP.main([*cmd[2:], *more])
-        return {"exit": rc, "lines": capsys.readouterr().out.splitlines()}
-
-    def lean(cmd: list[str], said: dict | str, rc: int) -> dict:
-        """The Lean step with a ``pouw-pearlplus`` that prints `said` and exits `rc` for ``--exe build``."""
-        (tmp_path / "said").write_text(said if isinstance(said, str) else json.dumps(said) + "\n")
-        exe = tmp_path / "pouw-pearlplus"
-        exe.write_text(f'#!/bin/sh\ncat "{tmp_path / "said"}"\nexit {rc}\n')
-        exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
-        at = cmd.index("--exe") + 1
-        return run([*cmd[:at], str(exe), *cmd[at + 1:]])
-
-    def printout(doc: dict, **kw) -> dict:
-        return {**SP.python_answer(doc), "drawn": doc["draws"], **kw}
-
-    values = {"python": sys.executable, "commit": "0" * 7}
-    said_honest = V.verdicts_dir(tmp_path / "run", "transcripts/arm/shape/manifest.json")
-    twin_cmd, lean_cmd = ([V.fill(x, values | {"transcript": str(honest), "dir": str(honest.parent),
-                                               "verdicts": str(said_honest)}) for x in c]
-                          for c in OA.verifier()["commands"])
-    twin = run(twin_cmd, "--test-instance")
-    doc = json.loads((said_honest / "pearlplus-verify.json").read_text())
-    assert twin["exit"] == 0 and doc["answer"]["verdict"] == "accept", twin["lines"]
-    assert V.judge(honest, [twin], "shape")["why"] == f"no line starting ACCEPT names sha256:{hashlib.sha256(honest.read_bytes()).hexdigest()}"
-    agreed = lean(lean_cmd, printout(doc), 0)
-    got = V.judge(honest, [twin, agreed], "shape")
-    assert got["accepted"] and got["accept_line"] == agreed["lines"][-1] and got["accept_line"].startswith("ACCEPT ")
-    work = doc["answer"]["public"]["work"]
-    other = lean(lean_cmd, printout(doc, work={**work, "credited": work["credited"] + 1}), 0)
-    got = V.judge(honest, [twin, other], "shape")
-    assert got["accepted"] and got["accept_line"] == other["lines"][-1] and "the Python's differs in work" in got["accept_line"]
-    refused = lean(lean_cmd, "", 0)
-    assert refused["exit"] == 2 and refused["lines"][-1].startswith("lean REFUSED: ")
-    assert V.judge(honest, [twin, refused], "shape") == {"sha256": hashlib.sha256(honest.read_bytes()).hexdigest(), "exits": [0, 2],
-                                                         "accepted": False, "why": "a verifier command exited [0, 2]"}
-
-    said_control = V.verdicts_dir(tmp_path / "run", "negative/arm/shape/manifest.json")
-    twin_cmd, lean_cmd = ([V.fill(x, values | {"transcript": str(control), "dir": str(control.parent),
-                                               "verdicts": str(said_control)}) for x in c]
-                          for c in OA.verifier()["commands"])
-    twin = run(twin_cmd, "--test-instance")
-    doc = json.loads((said_control / "pearlplus-verify.json").read_text())
-    assert twin["exit"] == 1 and doc["answer"]["verdict"] == "reject", twin["lines"]
-    assert not V.judge_control(control, [twin])["rejected"]
-    agreed = lean(lean_cmd, printout(doc), 1)
-    assert V.judge_control(control, [twin, agreed])["reject_line"] == agreed["lines"][-1]
-    assert agreed["lines"][-1].startswith("REJECT ")
-    refused = lean(lean_cmd, "", 1)
-    assert not V.judge_control(control, [twin, refused])["rejected"]
-
-
 def test_the_cubin_of_record_is_one_art_by_its_bytes():
     pin = OA.pinned()
     assert set(pin) == {"art", "sha256", "bytes"}
@@ -185,7 +108,7 @@ def test_the_record_names_the_art_of_record_only_for_its_bytes(tmp_path, monkeyp
     assert _built(tmp_path / "b", monkeypatch, body + b"\0")[1]["cubin"]["art"] is None
 
 
-def test_the_record_keeps_the_path_the_door_sent(tmp_path, monkeypatch):
+def test_the_record_keeps_the_path_the_benchmark_sent(tmp_path, monkeypatch):
     (tmp_path / "store.cubin").write_bytes(b"cubin")
     (tmp_path / "pearl_c_sm90.cubin").symlink_to(tmp_path / "store.cubin")
     assert OA.cubin_of(str(tmp_path / "pearl_c_sm90.cubin"), tmp_path) == (tmp_path / "pearl_c_sm90.cubin", "sent")
@@ -241,9 +164,9 @@ def test_the_arm_refuses_a_card_pearl_plus_has_no_build_for(tmp_path, monkeypatc
         OA.PearlPlus().build({**CTX, "card": card, "out_dir": str(tmp_path)})
 
 
-@pytest.mark.parametrize("m", [1, 16, 8192, DOOR.M_MAX])
+@pytest.mark.parametrize("m", [1, 16, 8192, 32768])
 @pytest.mark.parametrize("linear", sorted(LINEARS))
-def test_the_door_s_linears_are_in_the_domain(tmp_path, monkeypatch, linear, m):
+def test_the_benchmark_s_linears_are_in_the_domain(tmp_path, monkeypatch, linear, m):
     n, k = LINEARS[linear]
     assert _built(tmp_path, monkeypatch)[0].domain(A.Shape(linear, m, k, n)) is None
 
@@ -269,16 +192,6 @@ def test_work_is_the_served_scheme_s_at_the_padded_rows(tmp_path, monkeypatch, m
     assert (w.w_ref, w.credited) == (str(s.wref(unit)), str(s.credit_of(unit)))
     assert w.hashed_bytes == {"a_rows": 4 * m16 * k, "tile_leaves": 8 * m16 * n, "y_rows": 4 * m * n}
     assert w.weight_hashed_bytes == {"b_rows": 4 * n * k} and w.gamma is None
-
-
-def test_the_door_s_entry_says_the_call_commits_y_only_once_the_call_hashes_y_s_rows(tmp_path, monkeypatch):
-    """The door notes every figure of a scheme whose entry says its timed call commits no y (`Scheme.commits_y`). The
-    arm's call hashes y's rows (`_YTree`), and the entry says so."""
-    n, k = LINEARS["o"]
-    hashed = _built(tmp_path, monkeypatch)[0].work(A.Shape("o", 16, k, n)).hashed_bytes
-    assert DOOR.SCHEMES[OA.SCHEME].commits_y is ("y_rows" in hashed), (
-        f"the arm's call hashes {sorted(hashed)}: the door's entry (verity_bench.overhead.SCHEMES) says commits_y only "
-        "in the change that makes the call hash y's rows (`y_rows` in work's hashed bytes), and then it must")
 
 
 @pytest.mark.parametrize("m", [1, 16, 64, 65, 8192])
@@ -344,23 +257,7 @@ def test_epsilon_is_the_window_of_record_s_at_its_sample_at_every_linear(tmp_pat
         OA.epsilon(8192, *LINEARS["o"], "rtx-pro-6000")
 
 
-def test_the_door_names_the_arm_and_its_epsilon_here(monkeypatch):
-    door = DOOR.SCHEMES[OA.SCHEME]
-    assert (ROOT / door.arm_path).resolve() == OA.HERE
-    monkeypatch.syspath_prepend(str(ROOT / door.arm_path))
-    monkeypatch.delitem(sys.modules, "overhead_arm", raising=False)
-    try:
-        (mod, cls), (emod, fn) = door.arm.split(":"), door.epsilon.split(":")
-        assert sorted(OA.__all__) == sorted([cls, fn])
-        assert isinstance(getattr(importlib.import_module(mod), cls)(), A.BenchArm)
-        eps = getattr(importlib.import_module(emod), fn)
-        for n, k in LINEARS.values():
-            assert eps(8192, n, k, "h200") == OA.epsilon(8192, n, k, "h200")
-    finally:
-        sys.modules.pop("overhead_arm", None)
-
-
-def test_the_door_s_node_side_imports_the_arm_without_the_harness_or_torch():
+def test_the_arm_imports_without_the_harness_or_torch():
     top = set()
     for node in ast.parse((OA.HERE / "overhead_arm.py").read_text()).body:
         if isinstance(node, ast.Import):
@@ -371,7 +268,7 @@ def test_the_door_s_node_side_imports_the_arm_without_the_harness_or_torch():
 
 
 SALT = bytes(range(32))
-#: y's shapes held to `audit.commit_rows`: the door's linears at 80 rows (not a power of two, so the pads are written, and
+#: y's shapes held to `audit.commit_rows`: the benchmark's linears at 80 rows (not a power of two, so the pads are written, and
 #: one chunk) and at 384 (past s512_tree_small's widest level, so s512_nodes runs, and two chunks at gate_up's width), and
 #: the LM head's width at 16 rows (501 segments, the wide row digests)
 Y_SHAPES = [(m, n) for m in (80, 384) for n in sorted({n for n, _ in LINEARS.values()})] + [(16, 128256)]

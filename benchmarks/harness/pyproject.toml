@@ -1,12 +1,9 @@
 [project]
 name = "verity-bench"
 version = "0.1.0"
-description = "Shared benchmark harnesses for Verity's integrations."
+description = "The benchmarks' result writer and machine lookups."
 requires-python = ">=3.12"
-dependencies = ["verity-config", "verity-flock", "verity-vllm", "op-circuits"]
-
-[project.scripts]
-verity-bench = "verity_bench.cli:main"
+dependencies = ["verity", "verity-config"]
 
 [build-system]
 requires = ["hatchling"]
@@ -16,9 +13,8 @@ build-backend = "hatchling.build"
 packages = ["verity_bench"]
 
 [tool.uv.sources]
+verity = { workspace = true }
 verity-config = { workspace = true }
-verity-flock = { workspace = true }
-verity-vllm = { workspace = true }
 
 [tool.verity.tests]
 exports = ["benchmarks/harness", "calibration/hardware"]

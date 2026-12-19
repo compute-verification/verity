@@ -2404,16 +2404,14 @@ name = "verity-bench"
 version = "0.1.0"
 source = { editable = "benchmarks/harness" }
 dependencies = [
+    { name = "verity" },
     { name = "verity-config" },
-    { name = "verity-flock" },
-    { name = "verity-vllm" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "verity", editable = "." },
     { name = "verity-config", editable = "tools/config" },
-    { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
-    { name = "verity-vllm", editable = "adapters/vllm" },
 ]
 
 [[package]]

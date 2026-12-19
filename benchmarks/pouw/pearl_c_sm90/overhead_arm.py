@@ -1,14 +1,14 @@
-"""Pearl+ for `verity bench overhead`: the PoUW harness's arm (`benchmarks/pouw/harness/arm.py`, v0.6) over the served
+"""Pearl+ for `verity bench pouw`: the PoUW harness's arm (`benchmarks/pouw/harness/arm.py`, v0.6) over the served
 Pearl-C call on an H100 or H200 (`verity.protocols.accounting.compute.pouw.prover.serving.pearl_c` under the
 kernel scheme Pearl+ declares on the run's card, `PearlPlus.served`, on the kernel's, the
-serial schedule), and its ε. The door registers both in `verity_bench.overhead.SCHEMES`; the three names it fixes are each
-one definition here: `SCHEME` (Pearl+'s id in the door), `verifier` (the verifier's declaration, whose verdict is the
+serial schedule), and its ε. The benchmark registers both in `benchmark.SCHEMES`; the three names it fixes are each
+one definition here: `SCHEME` (Pearl+'s id in the benchmark), `verifier` (the verifier's declaration, whose verdict is the
 Lean's) and `epsilon`.
 
-- **The cubin** is the file `$VERITY_BENCH_CUBIN` names (the art the door sent), listed in the build record's ``binaries``
+- **The cubin** is the file `$VERITY_BENCH_CUBIN` names (the art the benchmark sent), listed in the build record's ``binaries``
   so the SASS gate passes it before anything is timed. Without it the arm builds one into the run's directory
   (``build.sh``: the cubin and its SASS gates), for development only (the record's ``cubin.source``). The cubin of record is
-  `PINNED`'s art (`pinned`), the one `verity bench overhead run --scheme pearl-plus --cubin ART` sends: the record's
+  `PINNED`'s art (`pinned`), the one `verity bench pouw` sends: the record's
   ``cubin.art`` names it when the loaded bytes are its, and is None otherwise.
 - **The call** (`prepare`): one `PearlCDeviceRun` a weight (the operand set's B, BF16, read in place; its root and weight
   side at construction), and a twin of it a call (`PearlCDeviceRun.twin`), whose served call (`gemm`, at call index
@@ -35,7 +35,7 @@ Lean's) and `epsilon`.
 - **ε** (`epsilon`) is the window of record's, at its sample (`PINNED`'s ``window``), the same at every linear; refused
   while no window is stated.
 
-The arm imports `arm`, torch and the served path only where the harness runs it, so the door's node side can import it
+The arm imports `arm`, torch and the served path only where the harness runs it, so the benchmark's node side can import it
 for `epsilon` alone.
 """
 
@@ -59,11 +59,11 @@ __all__ = ["PearlPlus", "epsilon"]
 HERE = Path(__file__).resolve().parent
 #: the kernel the arm builds and loads
 KERNEL = HERE.parents[2] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "kernels" / "pearl_c_sm90"
-#: Pearl+'s id in the door (`verity_bench.overhead.SCHEMES`), and the arm's name in its transcripts' paths
+#: Pearl+'s id in the benchmark (`benchmark.SCHEMES`), and the arm's name in its transcripts' paths
 SCHEME = "pearl-plus"
-#: the stock scaling the door times beside it, its useful output's (`baselines.FAMILIES`)
+#: the stock scaling the benchmark times beside it, its useful output's (`baselines.FAMILIES`)
 FAMILY = "fp8-e4m3-rowwise"
-#: where the door's cubin arrives (`verity_bench.overhead_node.CUBIN_ENV`)
+#: where the benchmark's cubin arrives
 CUBIN_ENV = "VERITY_BENCH_CUBIN"
 #: the cubin of record (``cubin``: its art id, sha256 and size) and, once one is stated, the window of record `epsilon`
 #: reads (``window``)
@@ -106,7 +106,7 @@ def verifier() -> dict:
 
 
 def epsilon(m: int, n: int, k: int, card: str, delta: Fraction = DELTA) -> dict:
-    """Pearl+'s soundness error beside γ at one linear (m, n, k) on `card`, as the door records it: ``{"epsilon", "delta",
+    """Pearl+'s soundness error beside γ at one linear (m, n, k) on `card`, as the benchmark records it: ``{"epsilon", "delta",
     "basis"}``. PoUW's ε is a window's sample's, not a linear's, so it is the window of record's at every linear:
     `PINNED`'s ``window`` states the window (``basis``), the card it ran on, its sample's K and its credited and whole work
     (C, W), and ε is `window.eps_at(K, δ, C, W, 1)` at `delta`, as `credit.established` gives a window's. Refused
@@ -147,7 +147,7 @@ def build_dev(out: Path) -> Path:
     with log.open("w") as f:
         rc = subprocess.run(["bash", str(KERNEL / "build.sh"), str(out)], stdout=f, stderr=subprocess.STDOUT).returncode
     if rc:
-        raise RuntimeError(f"build.sh exited {rc} (see {log}): send the cubin instead (`verity bench overhead run --cubin ART`)")
+        raise RuntimeError(f"build.sh exited {rc} (see {log}): send the cubin instead (`verity bench pouw`)")
     return out / "pearl_c_sm90.cubin"
 
 

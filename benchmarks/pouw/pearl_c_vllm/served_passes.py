@@ -65,10 +65,8 @@ the salt and the call's index, and each fixed operand's ``pearl-b/<w>`` its epoc
 domain; a W that states no version, written before W registered the fixed operands, ties the calls alone, its fixed operands named
 untied, `verify_run.WEIGHTS_UNTIED`), and with ``--class SLOTS,PROMPT,OUTPUTS`` (the window's class, read only beside
 ``--tie``) refuses passes whose rows by round aren't that class's fixed load (`verify_run.held_to_load`), then
-takes the verifier's coin (with ``PEARLC_CHALLENGER_GATE`` and ``PEARLC_CHALLENGER_PEER``
-set, a sample session's on the auditor device opened on the run's commitment, `bench_arm.LiveDraw`, reserved under
-``PEARLC_CHALLENGER_LANE`` once that lane has no period open, and as its first reserve after the Pearl-C period the salt
-session joined closed (``served.json``'s ``coins.reserved.period``); else the node's, `verify_run.node_draw`; the format is
+takes the verifier's coin (the node's, `verify_run.node_draw`; refused with ``PEARLC_CHALLENGER_GATE`` or
+``PEARLC_CHALLENGER_PEER`` set, since no live draw from the auditor device's challenger is built; the format is
 `verify_run`'s "The coin record"), and replays ``--draws`` work-weighted tiles over all of them and
 each pass's exclusion tiles.  A tile that passes every check but its inert-work bound is credited nothing under
 ``--over-cap uncredited`` (the default, CMP-311 option A; the credit takes the samples on such tiles, X_O) and rejects the run
@@ -417,8 +415,11 @@ def retain(args: argparse.Namespace) -> int:
 
 def verify(args: argparse.Namespace) -> int:
     sys.path[:0] = [str(HERE), str(CLEAR)]
-    import bench_arm as BA
     import verify_run as VR
+
+    if settings.PEARLC_CHALLENGER_GATE is not None or settings.PEARLC_CHALLENGER_PEER is not None:
+        raise SystemExit("no live draw from the auditor device's challenger is built: unset PEARLC_CHALLENGER_GATE and "
+                         "PEARLC_CHALLENGER_PEER to take the node's draw")
 
     passes = Path(args.passes)
     served = json.loads((passes / "served.json").read_text()) if (passes / "served.json").exists() else None
@@ -438,9 +439,7 @@ def verify(args: argparse.Namespace) -> int:
     if paths is not None:
         coins = VR.epoch_coins(passes / "coins.json")
         window = json.loads(Path(args.tie).read_text()) if args.tie else None
-        period = (((served or {}).get("coins") or {}).get("reserved") or {}).get("period")
-        draw = BA.live_draw(settings.PEARLC_CHALLENGER_GATE, settings.PEARLC_CHALLENGER_PEER,
-                            settings.PEARLC_CHALLENGER_LANE, period=period) or VR.node_draw
+        draw = VR.node_draw
         t0 = CLOCK()
         doc.update(VR.verify_passes(paths, args.draws, args.jobs, args.commit, coins, fast=args.fast,
                                     cross_check=args.cross_check, delta=args.delta, window=window, rounds=rounds,

@@ -66,8 +66,6 @@
   "benchmarks/pouw/harness/ledger.py": 1,
   "benchmarks/pouw/hidden_zk/stage.py": 3,
   "benchmarks/pouw/pearl_c_sm90/overhead_arm.py": 13,
-  "benchmarks/pouw/pearl_c_vllm/bench_arm.py": 11,
-  "benchmarks/pouw/pearl_c_vllm/e2e.py": 15,
   "benchmarks/pouw/pearl_c_vllm/served_passes.py": 4,
   "benchmarks/pouw/pearl_c_vllm/volunteer_pass.py": 5,
   "benchmarks/pouw/served_zk/of_record_lean.py": 1,

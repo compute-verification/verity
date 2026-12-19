@@ -795,7 +795,7 @@ def tune_baselines(bench: Bench, dev, shape, fams, so, gated: dict, lt_ws, burst
 
 def twin_entries(dev, shape, fams, so, gated: dict, timed: list[Entry], lt_ws) -> list[Entry]:
     """Each family's fastest finalist again, on calls of its own and under the original's gate: timed beside it the same
-    way, the two are an A/A control, what one kernel's two timings differ by (`--twins`; verity bench overhead's stock γ)."""
+    way, the two are an A/A control, what one kernel's two timings differ by (`--twins`; the benchmark's stock γ)."""
     out = []
     for fam in fams:
         first = next((e for e in timed if e.kind == "baseline" and e.key[2] == fam.name), None)
@@ -1197,7 +1197,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--traced", action="store_true",
                    help="after each shape's timed reps, a traced pass of as many burst reps between cudaProfilerStart and "
                         "Stop, each item an NVTX range 'item <index in traced_items>', for nsys to attribute its kernels "
-                        "(verity bench overhead's busy SM-time); first, empty ranges until a start returns at once "
+                        "(the benchmark's busy SM-time); first, empty ranges until a start returns at once "
                         "(traced_prime)")
     p.add_argument("--twins", action="store_true",
                    help="time each family's fastest finalist twice, the second as ('twin', ...): an A/A control")
