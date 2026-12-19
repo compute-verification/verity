@@ -1,6 +1,6 @@
-"""Data: the kernels that are one launch making one call, each a `SingleLaunch` with the pins its launch must carry, and the
-rules that pick a launch's Definition or statics from its invocation. A dispatcher op's arguments are named as its schema
-names them, a Triton or Python launch's as its parameters; a launch's symbol is spelled as the observer reports it."""
+"""Data: the kernels of one launch, most a `SingleLaunch` (one call), the chains of them, and the rules that pick a
+launch's Definition or statics from its invocation. A dispatcher op's arguments are named as its schema names them, a
+Triton or Python launch's as its parameters; a launch's symbol is spelled as the observer reports it."""
 
 from __future__ import annotations
 
@@ -19,22 +19,19 @@ from verity.circuits.defs import FunctionDefinition
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
-from ..model.weights import ScaleLayout, ceil_div
+from ..model.weights import F32_BLOCKS, ScaleLayout, ceil_div
 from .kernel import (
     Argument,
     Call,
-    Launch,
-    Selector,
-    Columns,
-    Entry,
-    Chain,
-    Kernel,
-    Operand,
     CallRows,
-    Paged,
+    Chain,
+    Entry,
+    Invocation,
+    Kernel,
+    Launch,
     Parameter,
     Rows,
-    Invocation,
+    Selector,
     Signature,
     SingleLaunch,
     Statics,
@@ -43,25 +40,16 @@ from .kernel import (
     Wired,
     column_runs,
     computed_rows,
+    operand,
+    parameter,
 )
 
-TOKEN, SHARED, WHOLE = Rows.PER_TOKEN, Rows.SHARED, Rows.WHOLE
-ROW, FLAT = ViewRule.ROW_MAJOR, ViewRule.CONTIGUOUS
+TOKEN = Rows.PER_TOKEN
 D, T, P = Entry.DISPATCHER, Entry.TRITON, Entry.PYTHON
 
 EH_NORM = "vllm.models.deepseek_v32.common.kernels._fused_eh_norm_kernel"
 EMBED_NORMS = "vllm.model_executor.layers.fused_embed_norm."
 RMS_NORM_INVARIANT = "vllm.model_executor.determinism.batch_invariant._rms_norm_kernel"
-
-
-def operand(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule | Paged = ROW, columns: Columns | None = None) -> Argument:
-    """Argument ``argument`` holding the operation's operand ``name``, or its ``columns``."""
-    return Argument(argument=argument, rows=rows, view=view, holds=Operand(name=name, columns=columns))
-
-
-def parameter(argument: str, name: str, view: ViewRule = FLAT) -> Argument:
-    """Argument ``argument`` holding parameter ``name`` of the operation's module."""
-    return Argument(argument=argument, rows=SHARED, view=view, holds=Parameter(name=name))
 
 
 def epsilon_operand(rows: Rows = TOKEN) -> Argument:
@@ -71,8 +59,8 @@ def epsilon_operand(rows: Rows = TOKEN) -> Argument:
 
 def transposed(argument: str, k: int, n: int) -> Argument:
     """The [N, K] weight of a GEMM handed its [K, N] transposed view."""
-    return Argument(argument=argument, rows=(Window(start=(0, 0), size=(k, n), order=(1, 0), repeat=1),), view=FLAT,
-               holds=Parameter(name="weight"))
+    return Argument(argument=argument, rows=(Window(start=(0, 0), size=(k, n), order=(1, 0), repeat=1),),
+                    view=ViewRule.CONTIGUOUS, holds=Parameter(name="weight"))
 
 
 def single_launch(signature: Signature, definition: FunctionDefinition, statics: Statics, inputs: Mapping[str, Argument],
@@ -161,7 +149,8 @@ EMBEDDING_SHARD = single_launch(
     lambda s, m, c: embedding.launch(m.vocab_rows, m.hidden, m.world, m.rank),
     {"token": operand("input_ids", "tokens"), "table": parameter("weight", "weight")}, {"out": operand("out", "y")})
 
-EMBEDDING = Selector(choose=lambda s, m, c: EMBEDDING_WHOLE if m.world == 1 else EMBEDDING_SHARD)
+EMBEDDING = Selector(choose=lambda s, m, c: EMBEDDING_WHOLE if m.world == 1 else EMBEDDING_SHARD,
+                     among=(EMBEDDING_WHOLE, EMBEDDING_SHARD))
 
 @dataclass(frozen=True, kw_only=True)
 class EmbedNorm:
@@ -263,20 +252,16 @@ FLASHINFER_FP8_LINEAR = single_launch(
     lambda s, m, c: scaled_matmul.launch("dynamic_flashinfer_deepgemm_blockscale_gemm", c.card.capability, s.features[0],
                                          s.features[1], s.launch_tokens),
     {"x": operand("input", "x"), "weight": parameter("weight", "weight"), "weight_scale": parameter("weight_scale", "weight_scale_inv")},
-    {"out": operand("return", "y")})
+    {"out": operand("return", "y")}, scales=F32_BLOCKS)
 
 
 def cublas_linear(dot: FunctionDefinition) -> Kernel:
     """`F.linear` of bf16 rows, observed as `aten.linear` (its [N, K] weight as it is), on cuBLAS at the card's
     recorded route: split-K, or the serial chain."""
-    outputs = {"out": operand("return", "y")}
-    inputs = {"x": operand("input", "x"), "weight": parameter("weight", "weight")}
-
-    def choose(s: Invocation, m: Model, c: Configuration) -> Kernel:
-        k, n = s.features
-        statics = cublas_statics("linear", s, c, k, n, dot, "bf16")
-        return single_launch(Signature("aten.linear.default", D, writes=()), matmul.Matmul, lambda *_: statics, inputs, outputs)
-    return Selector(choose=choose)
+    return single_launch(Signature("aten.linear.default", D, writes=()), matmul.Matmul,
+                         lambda s, m, c: cublas_statics("linear", s, c, *s.features, dot, "bf16"),
+                         {"x": operand("input", "x"), "weight": parameter("weight", "weight")},
+                         {"out": operand("return", "y")})
 
 
 # ---- the head ----------------------------------------------------------------------------------------------------------

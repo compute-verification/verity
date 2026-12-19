@@ -184,6 +184,23 @@ Place = Argument | Wired | Advice
 """Where an input port's value comes from."""
 
 
+def operand(argument: str, name: str, rows: Rows = Rows.PER_TOKEN, view: ViewRule | Paged = ViewRule.ROW_MAJOR,
+            columns: Columns | None = None, *, launch: int | None = None, bits: int | None = None) -> Argument:
+    """Argument ``argument`` holding the operation's operand ``name``, or its ``columns``."""
+    return Argument(argument=argument, rows=rows, view=view, holds=Operand(name=name, columns=columns), launch=launch,
+                    bits=bits)
+
+
+def whole(argument: str, name: str) -> Argument:
+    """Argument ``argument`` holding all of the operand ``name``, its elements in order."""
+    return operand(argument, name, Rows.WHOLE, ViewRule.CONTIGUOUS)
+
+
+def parameter(argument: str, name: str, view: ViewRule = ViewRule.CONTIGUOUS) -> Argument:
+    """Argument ``argument`` holding parameter ``name`` of the operation's module."""
+    return Argument(argument=argument, rows=Rows.SHARED, view=view, holds=Parameter(name=name))
+
+
 @dataclass(frozen=True, kw_only=True)
 class Call:
     """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits; ``rows`` are
@@ -259,33 +276,48 @@ class Invocation:
 
 
 class Kernel(Protocol):
+    """What computes an operation, or a run of them, as launches. Beside its launches a kernel declares what serving
+    it rests on, each read through the function of that name below, which also reads the kernels it holds in its
+    fields:
+
+    - ``PINS``, on its class: the pins that make canonical what its launches would leave to the hardware (`pins`);
+    - ``VARIABLES``, on its class: the environment variables its launches depend on, which serving must state
+      (`variables`);
+    - ``REUSES``, on its class: the operands an earlier pass of the step wrote that a later pass's launch reads again in
+      place of its own, each row's caches then read through `Invocation.selected` (`reuses`);
+    - ``scales``, a field: the layout it reads a block-FP8 weight's scales in, where it reads any (`layouts`)."""
+
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         """The launches, in order, that compute this kernel's operation at ``invocation``. Refused ``kernel-missing`` where the
         invocation or the layer is not one it computes."""
         ...
 
 
-def _kernels_within(kernel: Kernel) -> Iterator[Kernel]:
-    """``kernel`` and each kernel it holds in a field. A `Selector` kernel's choices are a function's, so a pinned kernel
-    or one holding scales is never one of them."""
+def within(kernel: Kernel) -> Iterator[Kernel]:
+    """``kernel`` and each kernel it holds in a field, a `Selector`'s ``among`` included."""
     yield kernel
     names: list[str] = [f.name for f in fields(kernel)] if is_dataclass(kernel) else []
     for name in names:
         value = getattr(kernel, name)
         for v in value if isinstance(value, tuple) else (value,):
             if hasattr(v, "launches"):
-                yield from _kernels_within(v)
+                yield from within(v)
 
 
 def pins(kernel: Kernel) -> frozenset[Pin]:
-    """Every pin that makes an order ``kernel``'s launches would leave to the hardware canonical: each held kernel's
-    class's ``PINS``."""
-    return frozenset(p for k in _kernels_within(kernel) for p in getattr(k, "PINS", ()))
+    return frozenset(p for k in within(kernel) for p in getattr(k, "PINS", ()))
+
+
+def variables(kernel: Kernel) -> frozenset[str]:
+    return frozenset(v for k in within(kernel) for v in getattr(k, "VARIABLES", ()))
+
+
+def reuses(kernel: Kernel) -> frozenset[str]:
+    return frozenset(o for k in within(kernel) for o in getattr(k, "REUSES", ()))
 
 
 def layouts(kernel: Kernel) -> frozenset[ScaleLayout]:
-    """Every layout ``kernel``'s launches read block-FP8 weight scales in, where a held kernel states one."""
-    return frozenset(s for k in _kernels_within(kernel) if (s := getattr(k, "scales", None)) is not None)
+    return frozenset(s for k in within(kernel) if (s := getattr(k, "scales", None)) is not None)
 
 
 class CallRows(enum.Enum):
@@ -302,8 +334,8 @@ Statics = Callable[[Invocation, Model, Configuration], Mapping[str, StaticValue]
 @dataclass(frozen=True, kw_only=True)
 class SingleLaunch:
     """A kernel that is one launch making one call; ``grid`` its grid at an invocation where it is not the signature's,
-    ``constants`` those of its constants the model or the invocation sets, ``scales`` the layout it reads block-FP8
-    weight scales in where it is not the checkpoint's, and ``per_row`` as a `Call`'s."""
+    ``constants`` those of its constants the model or the invocation sets, ``scales`` the layout it reads a block-FP8
+    weight's scales in, and ``per_row`` as a `Call`'s."""
 
     signature: Signature
     definition: FunctionDefinition
@@ -328,9 +360,11 @@ class SingleLaunch:
 
 @dataclass(frozen=True, kw_only=True)
 class Selector:
-    """One of several kernels, ``choose`` picking it from the invocation: a library's tier, a route table, the world size."""
+    """One of several kernels, ``choose`` picking it from the invocation: ``among`` them, or one it makes there, which
+    declares nothing."""
 
     choose: Callable[[Invocation, Model, Configuration], Kernel]
+    among: tuple[Kernel, ...] = ()
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         return self.choose(invocation, model, configuration).launches(invocation, model, configuration)
@@ -390,8 +424,24 @@ class Builder:
                 made[p] = Wired(launch=base + i, calls=tuple(k for k, c in enumerate(calls) if p in c.outputs), port=p)
         return made
 
+    def place(self, launch: Launch) -> int:
+        """Appends ``launch`` as it is, its ports naming launches by their number in the prediction. Returns its number."""
+        self.launches.append(launch)
+        return len(self.launches) - 1
+
+    @property
+    def next(self) -> int:
+        """The number the next launch appended gets."""
+        return len(self.launches)
+
     def done(self) -> tuple[Launch, ...]:
         return tuple(self.launches)
+
+
+def one_call(signature: Signature, definition: FunctionDefinition, statics: Mapping[str, StaticValue],
+             inputs: Mapping[str, Place], outputs: Mapping[str, Argument], rows: range | None) -> Launch:
+    return Launch(signature=signature, calls=(Call(definition=definition, statics=statics, inputs=inputs,
+                                                   outputs=outputs, rows=rows),))
 
 
 def _shift(v: Place, base: int) -> Place:

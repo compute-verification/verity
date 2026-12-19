@@ -1,5 +1,6 @@
-"""The engine pins: what serving arms so a value the hardware would otherwise decide is canonical. Kernels name these
-objects, the recorder arms them and the advice's header states the armed ones by name."""
+"""The engine pins: what serving arms so a value the hardware would otherwise decide is canonical. A kernel names the
+pins its own launches rest on (`kernels.kernel.pins`); `ENGINE` are those no kernel names, which every served epoch
+rests on. The recorder arms them and the advice's header states the armed ones by name."""
 
 from __future__ import annotations
 
@@ -39,9 +40,9 @@ CAPTURED_KV_WRITES = Pin(
 NCCL_ALGORITHM = Pin(
     name="nccl-algorithm", roles=("nccl-communicator", "nccl-all-reduce"), environment=NCCL,
     wrappers=f"{_ARM}nccl_algorithm",
-    why="every all-reduce runs on NCCL, never the custom, FlashInfer or symmetric-memory all-reduce vLLM picks by the "
-        "tensor's size, on a communicator built under `NCCL`: one channel, the tree algorithm, the Simple protocol, "
-        "NVLS and CollNet off")
+    why="every all-reduce a group's communicator runs (`vllm.all_reduce`) runs on NCCL, never the custom, FlashInfer or "
+        "symmetric-memory all-reduce it picks by the tensor's size, on a communicator built under `NCCL`: one channel, "
+        "the tree algorithm, the Simple protocol, NVLS and CollNet off")
 CANONICAL_DSA_TOPK = Pin(
     name="canonical-dsa-topk",
     roles=("dsa-topk-prefill", "dsa-topk-decode", "dsa-topk-persistent", "dsa-topk-cooperative"), environment=(),
@@ -57,5 +58,8 @@ DEVICE_STAGED_INPUTS = Pin(
         "DMA when vLLM stages it, never through a device view of host memory, which a confidential-computing device "
         "can read stale")
 
+ENGINE: tuple[Pin, ...] = (TOPP_SPLITS, CAPTURED_KV_WRITES, DEVICE_STAGED_INPUTS)
+"""The pins of the sampler, the step's replay of a CUDA graph and the runner's input staging, which no kernel launches."""
+
 PINS: tuple[Pin, ...] = (TOPP_SPLITS, CAPTURED_KV_WRITES, NCCL_ALGORITHM, CANONICAL_DSA_TOPK, DEVICE_STAGED_INPUTS)
-"""Every engine pin: a kernel names one of these, and the header states the armed ones by name."""
+"""Every engine pin."""
