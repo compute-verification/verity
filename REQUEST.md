@@ -1,7 +1,7 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
 Same run as the first version of this request; this replaces it. Run the one-card command below at commit
-`20ce35a25f80` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
+`d4e970650428` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
 the reservation.
 
 - `VERITY_BENCH_VENV`, `CC_SHIM` and `CUDA_HOME`: the `/users` copies your answers 2 and 3 name (`venv312`,
@@ -11,12 +11,12 @@ the reservation.
   scheduler. This commit arms a pin, `device-staged-inputs`, that makes the V2 runner read its staged inputs by copy
   instead of through a view of pinned host memory. If the engine still dies there, send the assertion and its traceback
   from `recording.log`; that alone is a useful result.
-- Expected and known: `replay_figure` will show each step's first divergence at the sampler's first launch
-  (`launch-diverged`). The plan's greedy sampling rows do not match what the V2 runner launches; the fix is being
-  written. Everything before the sampler in a step is what this run measures.
+- Changed since the first version of this request: the plan now states the V2 runner's greedy sampler and
+  rejection sampler launch by launch, so `replay_figure` is expected to align through sampling. Any
+  `launch-diverged` it reports is a finding; send the step, rank and launch it names.
 - The requests are synthetic (random token ids from a seed), so nothing in `out/` is anyone's prompt. Send
   `summary.json`, `steps.jsonl`, `stages.jsonl`, `node.txt`, `result.json`, each `<step>.log`, `run.log`, and the last
-  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/20ce35a25f/` on
+  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/d4e9706504/` on
   `cursor/ideal-runs`. Leave `advice/` and `ties/` out.
 - Open questions 2 to 8 below are answered by your ANSWERS.md; ignore them. Question 1 is what this run answers.
 - Do not run the eight-card or full-model commands yet; each will be its own request.
@@ -65,7 +65,7 @@ adapter's plugin recording. The two arms send the same requests with the same se
 
 ## The commands
 
-The commit is `20ce35a25f80` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+The commit is `d4e970650428` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
 local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
 
 ~~~sh
