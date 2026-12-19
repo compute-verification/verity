@@ -431,6 +431,11 @@ class SparseMla:
                                        "static scale no region names")
         if dense:
             return self._dense(a, invocation, model, configuration)
+        if invocation.selected:
+            if len(invocation.selected) != len(rows.keys) or rows.prefills:
+                raise Refused("kernel-missing", f"layer {invocation.layer}: an earlier pass's selection for "
+                                                f"{len(invocation.selected)} of {len(rows.keys)} decode rows")
+            rows = replace(rows, keys=invocation.selected)
         b = Builder()
         b.add((to_slots(a, invocation, configuration),))
         attended = b.add((self._sparse(a, configuration, rows, range(len(rows.keys))),))

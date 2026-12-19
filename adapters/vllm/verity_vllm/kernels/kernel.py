@@ -245,7 +245,8 @@ class Invocation:
     """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers; the draft layer
     is ``len(model.layers)``), launched at ``launch_tokens`` tokens, at vLLM's module ``module`` (its full name),
     ``features`` its (input, output) widths at the rank, ``operands`` the names its operations read and write; of a
-    run's first operation."""
+    run's first operation. ``selected``: where the run reads an earlier pass's selection, each row's keys under it (its
+    request's keys through the row that selected); empty where each row selects over its own keys."""
 
     layer: int | None
     spans: tuple[Span, ...]
@@ -253,6 +254,7 @@ class Invocation:
     module: str
     features: tuple[int, int]
     operands: frozenset[str]
+    selected: tuple[int, ...] = ()
 
 
 class Kernel(Protocol):
