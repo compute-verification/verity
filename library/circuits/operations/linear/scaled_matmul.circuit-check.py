@@ -1,4 +1,4 @@
-"""circuit-check's bindings of `operations.linear.scaled_gemm`, at the smallest statics that run each layout and quantiser."""
+"""circuit-check's bindings of `operations.linear.scaled_matmul`, at the smallest statics that run each layout and quantiser."""
 from __future__ import annotations
 
 from typing import Any
@@ -8,7 +8,7 @@ def _boolean_roots() -> list[Any]:
     from verity.circuits.defs import bind
     from verity.circuits.ops.boolean import gemm as BG
 
-    from operations.linear import scaled_gemm as S
+    from operations.linear import scaled_matmul as S
 
     hopper, blackwell = BG.HopperE4m3QgmmaDot32, BG.BlackwellE4m3QmmaDot32
     none = dict(scale_order=None, bias=False)

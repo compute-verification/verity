@@ -40,15 +40,15 @@
    "and": 6325,
    "type": "2f582b1a26dbd5ad68a4a12abf07785c23fdaad4ad7131b3a3e37080346e47388203a2fe5320afe1e047f884ea3600c7d934b7d4c5f218725c3c75889caa50a8"
   },
-  "MatmulRow_v1{k=16,step=HopperTf32WgmmaDot8_v2,output='f32',biased=False}": {
+  "MatmulRow_v1{depth=16,step=HopperTf32WgmmaDot8_v2,output='f32',bias=False}": {
    "and": 12750,
    "type": "f9b5f6df6914e598699fc70b9968b9c4e3ba108e622c1a70487aea69697d79e072502fc055aca169e46880feb86109e7425214c404a868f910e5256227c963ea"
   },
-  "MatmulRow_v1{k=32,step=AmpereBF16TcDot16_v3,output='bf16',biased=True}": {
+  "MatmulRow_v1{depth=32,step=AmpereBF16TcDot16_v3,output='bf16',bias=True}": {
    "and": 17011,
    "type": "ae169891475b7d682efdae75c4272340e16f47c4a209bf19115add9fae8fe294ac00e51620a809a12e3c761f3f28ee0f67e730912cd141886caeb48ebf05ef78"
   },
-  "MatmulRow_v1{k=40,step=HopperBF16WgmmaDot16_v3,output='bf16',biased=False}": {
+  "MatmulRow_v1{depth=40,step=HopperBF16WgmmaDot16_v3,output='bf16',bias=False}": {
    "and": 17388,
    "type": "7d36d4074b02467553f273d1f545c4b47d87251305242cd63cc71bda5542b1ed4120808aa9bd159f5208a1af9cf7653f87120f7e7894b537171d722e7ee7df7b"
   },
@@ -84,15 +84,15 @@
    "and": 6567,
    "type": "030e05a8104135122af176ef3263517ce051d52e2ff9f3cbf3538f0221e0b41e1ee51a79e4dc629f13ff6d44984072a764a476441e1c1650b680d49c8b44cd96"
   },
-  "Matmul_v1{k=16,n=2,batch=None,step=HopperTf32WgmmaDot8_v2,routine='tiled',output='f32',biased=False}": {
+  "Matmul_v1{depth=16,width=2,batch=None,step=HopperTf32WgmmaDot8_v2,routine='tiled',output='f32',bias=False}": {
    "and": 25500,
    "type": "38ad79fea8e0baba766f8f5bb9a6dbe55f53e493a40f94d0df6a3d3c233344ae9781d6b9260eb896b88ddf8e9a7994c371d897a934e9ad93e14aba2090cb00a2"
   },
-  "Matmul_v1{k=32,n=3,batch=None,step=HopperBF16WgmmaDot16_v2,routine='tiled',output='f32',biased=False}": {
+  "Matmul_v1{depth=32,width=3,batch=None,step=HopperBF16WgmmaDot16_v2,routine='tiled',output='f32',bias=False}": {
    "and": 43199,
    "type": "6fd8f41855d0f75b923967385bf62ccfae1e8391467ce2a09a4af50d476a0a3a0aaabb1a367923f3432617c9dff5ee2791265f3fb4e5fbb9e98fcb7c44e68c28"
   },
-  "Matmul_v1{k=32,n=3,batch=None,step=HopperBF16WgmmaDot16_v3,routine='tiled',output='f32',biased=False}": {
+  "Matmul_v1{depth=32,width=3,batch=None,step=HopperBF16WgmmaDot16_v3,routine='tiled',output='f32',bias=False}": {
    "and": 39316,
    "type": "3d8fc61d7f686829d1f7e185a402a4eba81942e0024dfcf67690f5847194fd50bdc49f8d294c9decda2de128cef0ba2911ed14c03b55cec5165cadc69257fe21"
   }

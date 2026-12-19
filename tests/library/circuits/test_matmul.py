@@ -11,8 +11,8 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
 from verity.circuits.ops.boolean import gemm as BG
 
-from operations.linear import gemm as G
-from operations.linear import gemm_reference as R
+from operations.linear import matmul as G
+from operations.linear import matmul_reference as R
 from tests.library.circuits import lowering_compare as L
 
 OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
@@ -50,17 +50,17 @@ def _old_models():
 
 
 @pytest.mark.parametrize("route,statics", [
-    ({"kernel": "nosplit"}, dict(k=64, n=5, output="bf16")),
-    ({"kernel": "splitk", "SPLIT_K": 4}, dict(k=256, n=5, output="bf16")),
-    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16"}, dict(k=192, n=5, output="bf16")),
-    ({"kernel": "serialk", "SPLIT_K": 3}, dict(k=192, n=5, output="bf16")),
-    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16", "align": 8, "tile_k": 32}, dict(k=200, n=5, output="bf16")),
-    ({"kernel": "serialk", "SPLIT_K": 3, "align": 8, "tile_k": 32}, dict(k=200, n=5, output="bf16")),
-    ({"kernel": "gemv", "LANES": 16}, dict(k=64, n=5, output="bf16")),
+    ({"kernel": "nosplit"}, dict(depth=64, width=5, output="bf16")),
+    ({"kernel": "splitk", "SPLIT_K": 4}, dict(depth=256, width=5, output="bf16")),
+    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16"}, dict(depth=192, width=5, output="bf16")),
+    ({"kernel": "serialk", "SPLIT_K": 3}, dict(depth=192, width=5, output="bf16")),
+    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16", "align": 8, "tile_k": 32}, dict(depth=200, width=5, output="bf16")),
+    ({"kernel": "serialk", "SPLIT_K": 3, "align": 8, "tile_k": 32}, dict(depth=200, width=5, output="bf16")),
+    ({"kernel": "gemv", "LANES": 16}, dict(depth=64, width=5, output="bf16")),
 ])
 def test_reference_is_the_replaced_cublas_models(route, statics):
     C = _old_models()
-    x, w = _bf16((3, statics["k"])), _bf16((statics["n"], statics["k"]), -10, 2)
+    x, w = _bf16((3, statics["depth"])), _bf16((statics["width"], statics["depth"]), -10, 2)
     want = C.cublas_route_rows(route, x, w)
     s = G.launch_statics(route, step=H2, **statics)
     assert _same(R.matmul(x, w, **s), want)
@@ -75,7 +75,7 @@ def test_reference_is_the_replaced_router_models(kind, st):
         want = C.dotprod_rows(x, w, st["BS"], st["VEC"], st["FMA"])
     else:
         want = C.splitk_rows(x, w, st["SPLIT_K"], st["TILE_K"], st["WARPS"])
-    s = G.launch_statics({"kernel": kind, **st}, k=256, n=3, step=H2, output="f32")
+    s = G.launch_statics({"kernel": kind, **st}, depth=256, width=3, step=H2, output="f32")
     assert _same(R.matmul(x, w, **s), want)
 
 
@@ -88,11 +88,11 @@ def test_reference_is_the_replaced_tf32_words():
     w[1, 3] = 0x7F800001
     want = [tf32_dot_total(tf32_dot_total(0, [int(v) for v in x[0, :8]], [int(v) for v in w[n, :8]]),
                            [int(v) for v in x[0, 8:]], [int(v) for v in w[n, 8:]]) for n in range(2)]
-    got = R.matmul(x, w, k=16, n=2, step=TF32, routine="tiled", output="f32")[0]
+    got = R.matmul(x, w, depth=16, width=2, step=TF32, routine="tiled", output="f32")[0]
     assert [int(v) for v in got] == want
 
 
-@pytest.mark.parametrize("step,routine,output,k,n,biased", [
+@pytest.mark.parametrize("step,routine,output,depth,width,bias", [
     (H2, "tiled", "f32", 32, 3, False),
     (H3, "tiled", "bf16", 40, 2, False),
     (BG.AmpereBF16TcDot16, "tiled", "bf16", 16, 2, True),
@@ -102,31 +102,32 @@ def test_reference_is_the_replaced_tf32_words():
     (None, ("lanes", 32, 2, "mul_add"), "f32", 101, 2, False),
     (H2, ("cluster_split_k", 2, 32, 2), "f32", 128, 2, False),
 ])
-def test_gates_are_the_reference(step, routine, output, k, n, biased):
+def test_gates_are_the_reference(step, routine, output, depth, width, bias):
     m = 6
-    x, w, b = _bf16((m, k)), _bf16((n, k), -10, 2), _bf16((n,))
-    t = bind(G.Matmul, k=k, n=n, batch=None, step=step, routine=routine, output=output, biased=biased)
-    ws = np.broadcast_to(w, (m, n, k))
-    got = evaluate_words(t, x, ws, np.broadcast_to(b, (m, n))) if biased else evaluate_words(t, x, ws)
-    want = R.matmul(x, w, b if biased else None, k=k, n=n, step=step, routine=routine, output=output, biased=biased)
+    x, w, b = _bf16((m, depth)), _bf16((width, depth), -10, 2), _bf16((width,))
+    t = bind(G.Matmul, depth=depth, width=width, batch=None, step=step, routine=routine, output=output, bias=bias)
+    ws = np.broadcast_to(w, (m, width, depth))
+    got = evaluate_words(t, x, ws, np.broadcast_to(b, (m, width))) if bias else evaluate_words(t, x, ws)
+    want = R.matmul(x, w, b if bias else None, depth=depth, width=width, step=step, routine=routine, output=output,
+                    bias=bias)
     assert np.array_equal(got, want)
 
 
 @pytest.mark.parametrize("module,key,statics", [
     ("cublas_bf16", "GemmF32Out_v2{K=16,N=3,DOT=HopperBF16WgmmaDot16_v2}",
-     dict(k=16, n=3, step=H2, routine="tiled", output="f32")),
+     dict(depth=16, width=3, step=H2, routine="tiled", output="f32")),
     ("cublas_bf16", "GemmPad_v2{T=40,K=48,N=3,DOT=HopperBF16WgmmaDot16_v3}",
-     dict(k=40, n=3, step=H3, routine="tiled", output="bf16")),
+     dict(depth=40, width=3, step=H3, routine="tiled", output="bf16")),
     ("ll_bf16", "LlBf16FmaStep_v1", None),
 ])
 def test_lowering_is_the_replaced_definitions(module, key, statics):
-    t = bind(G.MatmulStep, step="fma") if statics is None else bind(G.Matmul, batch=None, biased=False, **statics)
+    t = bind(G.MatmulStep, step="fma") if statics is None else bind(G.Matmul, batch=None, bias=False, **statics)
     got = L.lower(t)
     assert (got.ands, got.type) == (_pin(module, key)["and"], _pin(module, key)["type"])
 
 
 def test_launch_statics():
-    assert G.launch_statics({"kernel": "gemv", "LANES": 32}, k=64, n=4, step=H2)["routine"] == ("lanes", 32, 1, "fma")
-    assert G.launch_statics({"kernel": "serialk", "SPLIT_K": 5}, k=12288, n=8, step=H2)["routine"] == ("split_k", 5, None)
+    assert G.launch_statics({"kernel": "gemv", "LANES": 32}, depth=64, width=4, step=H2)["routine"] == ("lanes", 32, 1, "fma")
+    assert G.launch_statics({"kernel": "serialk", "SPLIT_K": 5}, depth=12288, width=8, step=H2)["routine"] == ("split_k", 5, None)
     with pytest.raises(ValueError, match="tail"):
-        G.launch_statics({"kernel": "skinny", "BS": 64, "VEC": 8}, k=600, n=2)
+        G.launch_statics({"kernel": "skinny", "BS": 64, "VEC": 8}, depth=600, width=2)

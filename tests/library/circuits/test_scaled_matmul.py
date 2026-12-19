@@ -12,8 +12,8 @@ from verity.circuits.evaluation.bits import evaluate_words
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.boolean import gemm as BG
 
-from operations.linear import scaled_gemm as S
-from operations.linear import scaled_gemm_reference as R
+from operations.linear import scaled_matmul as S
+from operations.linear import scaled_matmul_reference as R
 from tests.library.circuits import lowering_compare as L
 
 OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
@@ -91,7 +91,7 @@ def _old(case: str, st: dict):
 def test_reference_is_the_replaced_word_definitions(case):
     st = dict(CASES[case])
     x, sx, w, sw, extra = _operands(st)
-    got = R.scaled_gemm(st, x, sx, w, sw, extra)
+    got = R.scaled_matmul(st, x, sx, w, sw, extra)
     args = [_ints(x), _ints(sx), _ints(w), _ints(sw)] + ([] if extra is None else [_ints(extra)])
     want = np.array(evaluate(_old(case, st), *args), dtype=np.uint16)
     assert np.array_equal(got, want)
@@ -105,7 +105,7 @@ def test_gates_are_the_reference(case):
     ports = [np.stack([np.asarray(r[i]) for r in rows]) for i in range(5 if rows[0][4] is not None else 4)]
     got = evaluate_words(t, *ports)
     for j, r in enumerate(rows):
-        assert np.array_equal(np.asarray(got[j], dtype=np.uint16), R.scaled_gemm(st, *r)), j
+        assert np.array_equal(np.asarray(got[j], dtype=np.uint16), R.scaled_matmul(st, *r)), j
 
 
 @pytest.mark.parametrize("old,module,new", [

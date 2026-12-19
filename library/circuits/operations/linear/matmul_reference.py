@@ -1,4 +1,4 @@
-"""`gemm.Matmul`'s reference in numpy: rows of x (m, k) against the weight (n, k), words in and words out."""
+"""`matmul.Matmul`'s reference in numpy: rows of x (m, depth) against the weight (width, depth), words in and words out."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,7 +7,7 @@ from verity.circuits.boolean.trace import word_of
 from verity.circuits.kernels import tc as CK
 from verity.circuits.silicon import fp32 as S32
 
-from operations.linear import gemm as G
+from operations.linear import matmul as G
 
 U32 = np.uint32
 #: `fma.rn.f32`'s NaN (`fp.f32_fma`'s)
@@ -171,17 +171,18 @@ def _accumulate(x, w, k, step_, routine):
     return _ordered_sum(ranks), True
 
 
-def matmul(x, weight, bias=None, *, k, n, step, routine, output, biased=False, batch=None):
-    """`Matmul_v1` at these statics of every row of x (m, k) against weight (n, k), bias (n,): words (m, n). With batch, x is
-    (batch, m, k), weight (batch, n, k) and bias (batch, n), each member its own."""
+def matmul(x, weight, bias_words=None, *, depth, width, step, routine, output, bias=False, batch=None):
+    """`Matmul_v1` at these statics of every row of x (m, depth) against weight (width, depth), bias_words (width,): words
+    (m, width). With batch, x is (batch, m, depth), weight (batch, width, depth) and bias_words (batch, width), each member its
+    own."""
     if batch is not None:
-        return np.stack([matmul(x[i], weight[i], None if bias is None else bias[i], k=k, n=n, step=step, routine=routine,
-                                output=output, biased=biased) for i in range(batch)])
-    why = G._refuse(dict(k=k, n=n, batch=None, step=step, routine=routine, output=output, biased=biased))
+        return np.stack([matmul(x[i], weight[i], None if bias_words is None else bias_words[i], depth=depth, width=width,
+                                step=step, routine=routine, output=output, bias=bias) for i in range(batch)])
+    why = G._refuse(dict(depth=depth, width=width, batch=None, step=step, routine=routine, output=output, bias=bias))
     if why:
         raise ValueError(why)
     x, weight = np.atleast_2d(x), np.asarray(weight)
-    y, rounds = _accumulate(x, weight, k, step, routine)
+    y, rounds = _accumulate(x, weight, depth, step, routine)
     if rounds and output == "bf16":
         y = bf16(y)
-    return bf16_add(y, np.asarray(bias, np.uint16)[None, :]) if biased else y
+    return bf16_add(y, np.asarray(bias_words, np.uint16)[None, :]) if bias else y

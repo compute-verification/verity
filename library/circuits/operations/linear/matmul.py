@@ -1,30 +1,30 @@
-"""The linear ``out = x @ weight^T (+ bias)`` of one activation row against the weight's n rows, as GEMM routines compute it.
+"""The linear ``out = x @ weight^T (+ bias)`` of one activation row against the weight's width rows, as GEMM routines compute it.
 
-    Matmul_v1{k, n, batch, step, routine, output, biased}
-        (x: Array<k, E>, weight: Array<n, Array<k, E>>[, bias: Array<n, BF16>]) -> Array<n, output>
+    Matmul_v1{depth, width, batch, step, routine, output, bias}
+        (x: Array<depth, E>, weight: Array<width, Array<depth, E>>[, bias: Array<width, BF16>]) -> Array<width, output>
         batch an int:   every port gains a leading axis of batch members, each member its own product (a batched matmul)
 
 ``E`` is step's operand word (bf16, or f32 for a TF32 step); under ``("lanes", ...)`` step is None and E is bf16. ``output``
-is "f32" (the accumulator) or "bf16" (rounded once, `F2fpBf16`); ``biased`` adds bias in bf16 after it. ``routine`` is the code
-that computes it:
+is "f32" (the accumulator) or "bf16" (rounded once, `F2fpBf16`); ``bias`` adds the bias port in bf16 after
+it. ``routine`` is the code that computes it:
 
-    "tiled"                                      one step chain from +0 over k per weight row; k past whole steps pads x and
-                                                 each row with +0 words at the back
+    "tiled"                                      one step chain from +0 over depth per weight row; depth past whole steps pads x
+                                                 and each row with +0 words at the back
     ("split_k", splits, workspace)               contiguous chunks (`split_bounds`), one chain each, the partials meeting by
     ("split_k", splits, workspace, align, tile)  workspace: "f32" (an ordered f32 sum), "bf16" (each partial rounded to bf16
                                                  and widened first) or None (each chunk added to the previous chunk's bf16
                                                  output and rounded); with align, `aligned_bounds`' chunks, each taken residue
                                                  tile first (`residue_first`)
-    ("lanes", lanes, vector, math)               f32 chains over k as `lane_order` deals it, each step one FFMA (math "fma") or
-                                                 an FMUL then an FADD ("mul_add"), each warp's butterfly (below 32 lanes, one
-                                                 of lanes), the warp sums in order from +0
-    ("cluster_split_k", splits, tile, warps)     ranks take k's tiles round robin, warps each the k16 blocks round robin, one
+    ("lanes", lanes, vector, math)               f32 chains over depth as `lane_order` deals it, each step one FFMA (math
+                                                 "fma") or an FMUL then an FADD ("mul_add"), each warp's butterfly (below 32
+                                                 lanes, one of lanes), the warp sums in order from +0
+    ("cluster_split_k", splits, tile, warps)     ranks take depth's tiles round robin, warps each the k16 blocks round robin, one
                                                  chain per (rank, warp); the warps' then the ranks' sums in order from +0
 
-Where step has a cut at x's own gates (`SHARED_STEPS`) and k is whole steps, each step runs over every weight row at once and
+Where step has a cut at x's own gates (`SHARED_STEPS`) and depth is whole steps, each step runs over every weight row at once and
 x's own gates once (`MatmulStepShared_v1{step}` beside `MatmulStep_v1{step}`, and the `MatmulFirstStep` pair from the +0
 accumulator); otherwise each row is one `MatmulRow_v1`. `CreditedLinearInput_v1` and `CreditedLinearOutput_v1` are the two ends
-of a linear whose product PoUW credits. The reference is `gemm_reference`; `launch_statics` binds the statics from a launch.
+of a linear whose product PoUW credits. The reference is `matmul_reference`; `launch_statics` binds the statics from a launch.
 """
 from __future__ import annotations
 
@@ -172,25 +172,25 @@ def _element(step):
 
 
 def _shared(S) -> bool:
-    return S.step is not None and S.step.id in SHARED_STEPS and S.k % 16 == 0
+    return S.step is not None and S.step.id in SHARED_STEPS and S.depth % 16 == 0
 
 
 def _refuse(b: dict) -> str | None:
-    if not {"k", "n", "step", "routine", "output", "biased"} <= b.keys():
+    if not {"depth", "width", "step", "routine", "output", "bias"} <= b.keys():
         return None
     S = SimpleNamespace(**{"batch": None, **b})
     kind = _kind(S.routine)
     if S.output not in OUTPUTS:
         return f"output={S.output!r}: one of {OUTPUTS}"
-    if S.biased and S.output != "bf16":
-        return "biased: the bias is added in bf16, after the bf16 rounding"
-    if S.k <= 0 or S.n <= 0 or (S.batch is not None and S.batch <= 0):
-        return f"k={S.k}, n={S.n}, batch={S.batch}: positive"
+    if S.bias and S.output != "bf16":
+        return "bias: the bias is added in bf16, after the bf16 rounding"
+    if S.depth <= 0 or S.width <= 0 or (S.batch is not None and S.batch <= 0):
+        return f"depth={S.depth}, width={S.width}, batch={S.batch}: positive"
     if kind == "lanes":
         _, lanes, vector, math = S.routine
         if S.step is not None or math not in MATHS:
             return f"routine={S.routine!r}: lanes take no step and math in {MATHS}"
-        if not (lanes in (1, 2, 4, 8, 16) or (lanes > 0 and lanes % WARP == 0)) or vector <= 0 or S.k < lanes:
+        if not (lanes in (1, 2, 4, 8, 16) or (lanes > 0 and lanes % WARP == 0)) or vector <= 0 or S.depth < lanes:
             return f"routine={S.routine!r}: lanes a power of two to 16 or whole warps, vector positive, k >= lanes"
         return None
     if S.step is None:
@@ -206,15 +206,15 @@ def _refuse(b: dict) -> str | None:
             if S.routine[2] != "f32" and S.output != "bf16":
                 return f"workspace={S.routine[2]!r} rounds to bf16: output bf16"
             if len(S.routine) == 3:
-                split_bounds(S.k, S.routine[1])
+                split_bounds(S.depth, S.routine[1])
             else:
-                for lo, hi in aligned_bounds(S.k, S.routine[1], S.routine[3]):
+                for lo, hi in aligned_bounds(S.depth, S.routine[1], S.routine[3]):
                     residue_first(lo, hi, S.routine[4])
             return None
         if kind == "cluster_split_k":
             _, splits, tile, warps = S.routine
-            if not (tile % 16 == 0 and S.k % tile == 0 and warps > 0 and (tile // 16) % warps == 0
-                    and 0 < splits <= S.k // tile):
+            if not (tile % 16 == 0 and S.depth % tile == 0 and warps > 0 and (tile // 16) % warps == 0
+                    and 0 < splits <= S.depth // tile):
                 return f"routine={S.routine!r}: k whole tiles, a tile whole k16 blocks per warp, 1 <= splits <= tiles"
             return None
     except ValueError as e:
@@ -228,17 +228,18 @@ def _signature(S):
         raise ValueError(f"Matmul: {why}")
     E = _element(S.step)
     out = F32 if S.output == "f32" else BF16
-    ins = [("x", Array(S.k, E)), ("weight", Array(S.n, Array(S.k, E)))] + ([("bias", Array(S.n, BF16))] if S.biased else [])
+    ins = [("x", Array(S.depth, E)), ("weight", Array(S.width, Array(S.depth, E)))]
+    ins += [("bias", Array(S.width, BF16))] if S.bias else []
     if S.batch is not None:
-        return tuple((name, Array(S.batch, t)) for name, t in ins), Array(S.batch, Array(S.n, out))
-    return tuple(ins), Array(S.n, out)
+        return tuple((name, Array(S.batch, t)) for name, t in ins), Array(S.batch, Array(S.width, out))
+    return tuple(ins), Array(S.width, out)
 
 
 # --- one row, stepped on its own -----------------------------------------------------------------------------------------
 
 def _row_signature(S):
     E = _element(S.step)
-    ins = (("x", Array(S.k, E)), ("weight", Array(S.k, E))) + ((("bias", BF16),) if S.biased else ())
+    ins = (("x", Array(S.depth, E)), ("weight", Array(S.depth, E))) + ((("bias", BF16),) if S.bias else ())
     return ins, F32 if S.output == "f32" else BF16
 
 
@@ -246,22 +247,22 @@ def _row(B, S, x, w, b=None):
     """One output word: x and the weight row padded with +0 words to whole steps at the back, the step chain from +0, then
     output's rounding and the bias's bf16 add."""
     width, E = _step_width(S.step), _element(S.step)
-    pad = -S.k % width
+    pad = -S.depth % width
     if pad:
         space, idx, leaf = B.call(BL.constant(0)).refs[0]
         zeros = broadcast(space, idx, leaf, E.n * pad)
-        x, w = (Coll(Array(S.k + pad, E), concat([a.refs, zeros])) for a in (x, w))
+        x, w = (Coll(Array(S.depth + pad, E), concat([a.refs, zeros])) for a in (x, w))
     space, idx, leaf = B.call(BL.constant(0)).refs[0]
     acc = Coll(F32, broadcast(space, idx, leaf, 32))
-    for s in range((S.k + pad) // width):
+    for s in range((S.depth + pad) // width):
         acc = B.call(S.step, acc, x[width * s:width * s + width], w[width * s:width * s + width])
     if S.output == "f32":
         return acc
     y = B.call(BG.F2fpBf16, acc)
-    return B.call(EW.Bf16Add, y, b) if S.biased else y
+    return B.call(EW.Bf16Add, y, b) if S.bias else y
 
 
-MatmulRow = CompositeDefinition("MatmulRow", 1, ("k", "step", "output", "biased"), _row_signature, _row, doc=_row.__doc__,
+MatmulRow = CompositeDefinition("MatmulRow", 1, ("depth", "step", "output", "bias"), _row_signature, _row, doc=_row.__doc__,
                                 conformance="exact-model-tested")
 
 
@@ -288,21 +289,21 @@ def _chain(B, step, x, w, k: int, n: int):
 def _chunks(B, S, x, w):
     """The split's chunks of x and of each weight row, (length, x's chunk, the weight's), residue tile first under align."""
     if len(S.routine) == 3:
-        for lo, hi in split_bounds(S.k, S.routine[1]):
-            yield hi - lo, x[lo:hi], array_of([w[r][lo:hi] for r in range(S.n)])
+        for lo, hi in split_bounds(S.depth, S.routine[1]):
+            yield hi - lo, x[lo:hi], array_of([w[r][lo:hi] for r in range(S.width)])
         return
     _, splits, _, align, tile = S.routine
     leaf = None
-    for lo, hi in aligned_bounds(S.k, splits, align):
+    for lo, hi in aligned_bounds(S.depth, splits, align):
         r, z = residue_first(lo, hi, tile)
         if not z:
-            yield hi - lo, x[lo:hi], array_of([w[i][lo:hi] for i in range(S.n)])
+            yield hi - lo, x[lo:hi], array_of([w[i][lo:hi] for i in range(S.width)])
             continue
         leaf = leaf or B.call(BL.constant(0)).refs[0]
         zeros, length = broadcast(*leaf, 16 * z), hi - lo + z
         yield (length, Coll(Array(length, BF16), concat([x[lo:lo + r].refs, zeros, x[lo + r:hi].refs])),
-               Coll(Array(S.n, Array(length, BF16)),
-                    concat([p for i in range(S.n) for p in (w[i][lo:lo + r].refs, zeros, w[i][lo + r:hi].refs)])))
+               Coll(Array(S.width, Array(length, BF16)),
+                    concat([p for i in range(S.width) for p in (w[i][lo:lo + r].refs, zeros, w[i][lo + r:hi].refs)])))
 
 
 def _cast(B, y):
@@ -319,14 +320,14 @@ def _split_k(B, S, x, w):
     if workspace is None:
         out = None
         for length, xs, ws in _chunks(B, S, x, w):
-            p = _chain(B, S.step, xs, ws, length, S.n)
+            p = _chain(B, S.step, xs, ws, length, S.width)
             if out is not None:
                 p = _add(B, p, _widen(B, out))
             out = _cast(B, p)
         return out, False
     parts = []
     for length, xs, ws in _chunks(B, S, x, w):
-        p = _chain(B, S.step, xs, ws, length, S.n)
+        p = _chain(B, S.step, xs, ws, length, S.width)
         parts.append(_widen(B, _cast(B, p)) if workspace == "bf16" else p)
     acc = parts[0]
     for p in parts[1:]:
@@ -344,7 +345,7 @@ def _ordered_sum(B, n: int, parts):
 def _lanes(B, S, x, w):
     _, lanes, vector, math = S.routine
     chains = []
-    for ks in lane_order(S.k, lanes, vector):
+    for ks in lane_order(S.depth, lanes, vector):
         acc = None
         for k in ks:
             acc = _step(B, math, acc, x[k], w.take(1, k))
@@ -357,13 +358,13 @@ def _lanes(B, S, x, w):
             vals = [_add(B, vals[i], vals[i + o]) for i in range(o)]
             o //= 2
         sums.append(vals[0])
-    return _ordered_sum(B, S.n, sums)
+    return _ordered_sum(B, S.width, sums)
 
 
 def _cluster_split_k(B, S, x, w):
     _, splits, tile, warps = S.routine
-    tiles, blocks = S.k // tile, tile // 16
-    wb = w.reshape(Array(S.n, Array(S.k // 16, Array(16, BF16))))
+    tiles, blocks = S.depth // tile, tile // 16
+    wb = w.reshape(Array(S.width, Array(S.depth // 16, Array(16, BF16))))
     ranks = []
     for z in range(splits):
         parts = []
@@ -374,8 +375,8 @@ def _cluster_split_k(B, S, x, w):
                     k0 = tile * t + 16 * (j + warps * ki)
                     acc = _step(B, S.step, acc, x[k0:k0 + 16], wb.take(1, k0 // 16))
             parts.append(acc)
-        ranks.append(_ordered_sum(B, S.n, parts))
-    return _ordered_sum(B, S.n, ranks)
+        ranks.append(_ordered_sum(B, S.width, parts))
+    return _ordered_sum(B, S.width, ranks)
 
 
 def _accumulate(B, S, x, w):
@@ -387,50 +388,51 @@ def _accumulate(B, S, x, w):
         return _lanes(B, S, x, w), True
     if kind == "cluster_split_k":
         return _cluster_split_k(B, S, x, w), True
-    return _chain(B, S.step, x, w, S.k, S.n), True
+    return _chain(B, S.step, x, w, S.depth, S.width), True
 
 
 def _body(B, S, x, weight, bias=None):
     """Per row `MatmulRow_v1` where step has no shared cut or k is not whole steps; else the routine over every row at once,
     then output's rounding and the bias's bf16 add. With batch, each member's f32 words, then the rounding and the add over
     all members."""
-    extra = [bias] if S.biased else []
+    extra = [bias] if S.bias else []
     if not _shared(S) and _kind(S.routine) == "tiled":
         if S.batch is not None:
-            one = bind(Matmul, k=S.k, n=S.n, batch=None, step=S.step, routine=S.routine, output=S.output, biased=S.biased)
+            one = bind(Matmul, depth=S.depth, width=S.width, batch=None, step=S.step, routine=S.routine, output=S.output,
+                       bias=S.bias)
             return B.batch(one, x, weight, *extra, axes=(0,) * (2 + len(extra)))
-        row = bind(MatmulRow, k=S.k, step=S.step, output=S.output, biased=S.biased)
+        row = bind(MatmulRow, depth=S.depth, step=S.step, output=S.output, bias=S.bias)
         return B.batch(row, x, weight, *extra, axes=(None, 0, 0)[:2 + len(extra)])
     if S.batch is not None:
         rounds = not (_kind(S.routine) == "split_k" and S.routine[2] != "f32")
         inner = "f32" if rounds else S.output
-        one = bind(Matmul, k=S.k, n=S.n, batch=None, step=S.step, routine=S.routine, output=inner, biased=False)
-        flat = B.batch(one, x, weight, axes=(0, 0)).reshape(Array(S.batch * S.n, F32 if inner == "f32" else BF16))
+        one = bind(Matmul, depth=S.depth, width=S.width, batch=None, step=S.step, routine=S.routine, output=inner, bias=False)
+        flat = B.batch(one, x, weight, axes=(0, 0)).reshape(Array(S.batch * S.width, F32 if inner == "f32" else BF16))
         if rounds and S.output == "bf16":
             flat = _cast(B, flat)
-        if S.biased:
-            flat = B.batch(EW.Bf16Add, flat, bias.reshape(Array(S.batch * S.n, BF16)), axes=(0, 0))
-        return flat.reshape(Array(S.batch, Array(S.n, F32 if S.output == "f32" else BF16)))
+        if S.bias:
+            flat = B.batch(EW.Bf16Add, flat, bias.reshape(Array(S.batch * S.width, BF16)), axes=(0, 0))
+        return flat.reshape(Array(S.batch, Array(S.width, F32 if S.output == "f32" else BF16)))
     y, rounds = _accumulate(B, S, x, weight)
     if rounds and S.output == "bf16":
         y = _cast(B, y)
-    return B.batch(EW.Bf16Add, y, bias, axes=(0, 0)) if S.biased else y
+    return B.batch(EW.Bf16Add, y, bias, axes=(0, 0)) if S.bias else y
 
 
-Matmul = CompositeDefinition("Matmul", 1, ("k", "n", "batch", "step", "routine", "output", "biased"), _signature, _body,
+Matmul = CompositeDefinition("Matmul", 1, ("depth", "width", "batch", "step", "routine", "output", "bias"), _signature, _body,
                              doc=_body.__doc__, conformance="exact-model-tested", refuse=_refuse)
 
 
 # --- the launch rule -------------------------------------------------------------------------------------------------------
 
-def launch_statics(route: Mapping[str, Any], *, k: int, n: int, step: Any = None, output: str = "bf16", biased: bool = False,
-                   batch: int | None = None) -> dict[str, Any]:
+def launch_statics(route: Mapping[str, Any], *, depth: int, width: int, step: Any = None, output: str = "bf16",
+                   bias: bool = False, batch: int | None = None) -> dict[str, Any]:
     """`Matmul_v1`'s statics for one launch: ``route`` is the kernel the library launched and its parameters, as the route
     tables and the cuteDSL dispatch name them: {"kernel": "nosplit"}, {"kernel": "splitk", "SPLIT_K", "partial": "f32" |
     "bf16"[, "align", "tile_k"]}, {"kernel": "serialk", "SPLIT_K"[, "align", "tile_k"]}, {"kernel": "gemv", "LANES"},
     {"kernel": "dotprod" | "skinny", "BS", "VEC"[, "FMA"]} or {"kernel": "ll_splitk", "SPLIT_K", "TILE_K", "WARPS"}."""
     kind = route["kernel"]
-    statics = {"k": k, "n": n, "batch": batch, "step": step, "output": output, "biased": biased}
+    statics = {"depth": depth, "width": width, "batch": batch, "step": step, "output": output, "bias": bias}
     if kind == "nosplit":
         routine: Any = "tiled"
     elif kind in ("splitk", "serialk"):
@@ -442,8 +444,8 @@ def launch_statics(route: Mapping[str, Any], *, k: int, n: int, step: Any = None
         routine, statics["step"] = ("lanes", int(route["LANES"]), 1, "fma"), None
     elif kind in ("dotprod", "skinny"):
         lanes, vector = int(route["BS"]), int(route["VEC"])
-        if kind == "skinny" and k % (lanes * vector):
-            raise ValueError(f"launch_statics: the skinny GEMM has no tail loop (k={k}, BS={lanes}, VEC={vector})")
+        if kind == "skinny" and depth % (lanes * vector):
+            raise ValueError(f"launch_statics: the skinny GEMM has no tail loop (depth={depth}, BS={lanes}, VEC={vector})")
         routine, statics["step"] = ("lanes", lanes, vector, "fma" if route.get("FMA", 1) else "mul_add"), None
     elif kind == "ll_splitk":
         routine = ("cluster_split_k", int(route["SPLIT_K"]), int(route["TILE_K"]), int(route["WARPS"]))

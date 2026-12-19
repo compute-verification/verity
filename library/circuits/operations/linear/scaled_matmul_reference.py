@@ -1,4 +1,4 @@
-"""`scaled_gemm.ScaledMatmul`'s reference on words in numpy: each output word from the word Definitions of its steps and its
+"""`scaled_matmul.ScaledMatmul`'s reference on words in numpy: each output word from the word Definitions of its steps and its
 epilogue's roundings, one column at a time."""
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import numpy as np
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops import prims as P
 
-from operations.linear.scaled_gemm import LAYOUTS, weight_blocks
+from operations.linear.scaled_matmul import LAYOUTS, weight_blocks
 
 
 def _word(d):
@@ -49,11 +49,11 @@ def _column(S, x, sx, w, sw, extra) -> int:
     return _f2fp(W.F32Mul.evaluate(int(extra), acc))
 
 
-def scaled_gemm(S: dict, x, x_scale, weight, weight_scale, extra=None) -> np.ndarray:
+def scaled_matmul(S: dict, x, x_scale, weight, weight_scale, extra=None) -> np.ndarray:
     """``ScaledMatmul_v1`` at the statics ``S`` (groups None) on one row: ``weight`` [width, depth] words, ``weight_scale`` as the Definition
     lays it out, ``extra`` the bias [N] (tensor) or out_scale; returns the width bf16 words."""
     if (S["format"], S["scales"]) not in LAYOUTS:
-        raise ValueError(f"scaled_gemm: no layout {S['scales']!r} of {S['format']!r}")
+        raise ValueError(f"scaled_matmul: no layout {S['scales']!r} of {S['format']!r}")
     K, N, G = S["depth"], S["width"], S["group_size"]
     out = np.zeros(N, dtype=np.uint16)
     for n in range(N):
