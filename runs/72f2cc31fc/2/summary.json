@@ -1,0 +1,46 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "job": "r20261219-073042-160c",
+ "ok": true,
+ "phases": [
+  {
+   "detail": null,
+   "items": [
+    {
+     "detail": null,
+     "engine": 0,
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.2,
+     "served": {
+      "latency_max_s": 0.16131356498226523,
+      "latency_p50_s": 0.16131356498226523,
+      "latency_p90_s": 0.16131356498226523,
+      "output_tokens": 2,
+      "requests": 1,
+      "tokens_per_s": 12.253401822734645,
+      "wall_s": 0.16321997996419668
+     },
+     "workload": {
+      "concurrency": 1,
+      "every_steps": 256,
+      "output_tokens": 2,
+      "prompt_tokens": 8,
+      "requests": 1
+     }
+    }
+   ],
+   "left": [
+    "/scratch/daniel_reuter/verity-b300/ideal-cache/plain/glm53-7l-fp8-b300-tp1-mtp5.json"
+   ],
+   "name": "plain",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 415.1
+  }
+ ],
+ "work": "/scratch/daniel_reuter/verity-b300/ideal-cache"
+}
