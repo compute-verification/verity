@@ -10,7 +10,7 @@ arm of the harness, and the kit's constants are the harness's. The subsystem is 
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/pouw/test_gpu_kit.py -q
+uv run pytest tests/unplaced/pouw/test_gpu_kit.py -q
 ~~~
 
 It runs the kit's tests with no GPU.

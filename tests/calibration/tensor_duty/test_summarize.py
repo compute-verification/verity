@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 import summarize as S
-from verity_bench import kit
+from verity_measure import hardware
 
 from verity.site.device import load_card, rate
 
-CARD_FILES = kit.cards_directory()
+CARD_FILES = hardware.cards_directory()
 BOUND = 132 * 4096 * 1830e6
 H200, H100 = "h200-sxm-141gb", "h100-sxm-80gb"
 #: the names nvidia-smi gives an H200, an H100 and a card no data sheet holds
@@ -241,41 +241,40 @@ def test_the_card_is_the_record_whose_driver_holds_the_gpu_the_run_found(tmp_pat
 
 @pytest.fixture
 def no_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A host whose harness-kit stamp names no card, whatever GPUs the test's host has."""
-    from verity_bench import kit
+    """A host whose result names no GPU, whatever GPUs the test's host has."""
+    from verity_measure import result
 
-    monkeypatch.delenv("GPU_LEASE_UUID", raising=False)
-    monkeypatch.setattr(kit.shutil, "which", lambda name: None)
+    monkeypatch.setattr(result, "gpus", lambda: ((), None))
 
 
 def written(tmp_path: Path, sku: str | None) -> tuple[Path, int, dict]:
     """The out/ of a run whose gates held on the card of ``sku``'s name, summarize.py --record's exit code on it, and
-    the one measurement it wrote."""
+    the result it wrote."""
     out = recorded(tmp_path / str(sku), SKIPPED, NAME[sku])
     (out / "rc.txt").write_text("build rc 0\ndefault wg_s8 zero alu 2097152 rc 0\nlease rc 0\n")
     rc = S.main([str(out), "--record"])
-    doc = json.loads((out / "result.json").read_text())
-    assert doc["validation"]["status"] == "passed"
-    [m] = doc["measurements"]
-    return out, rc, m
+    return out, rc, json.loads((out / "result.json").read_text())
 
 
 def test_the_point_names_its_sheet_and_card(tmp_path: Path, no_gpu: None) -> None:
-    """Each card's point is `top_share` on its own sheet, at the readings it states, and names the card: the H200's
-    member is ``h200`` and the H100's ``h100``."""
+    """Each card's result is `top_share` on its own sheet, at the readings it states, and is at the card: the H200's
+    configuration is ``h200`` and the H100's ``h100``."""
     out, rc, h200 = written(tmp_path, H200)
     t = summary(out)
-    assert rc == 0 and h200["member"] == "h200" and h200["value"] == t.pop("share")
-    assert {k: h200[k] for k in t} == json.loads(json.dumps(t)) and h200["sheet"] == H200
-    _, rc, h100 = written(tmp_path, H100)
+    [v] = h200["numbers"]
+    assert rc == 0 and h200["guard"]["held"] and h200["configuration"] == "h200" and h200["parameters"]["sheet"] == H200
+    assert (v["value"], v["low"], v["high"]) == (t["share"], t["share_lo"], t["share_hi"])
+    assert json.loads((out / "top_share.json").read_text()) == json.loads(json.dumps(t))
+    out, rc, h100 = written(tmp_path, H100)
     card = load_card(H100, directory=CARD_FILES)
-    assert rc == 0 and (h100["member"], h100["sheet"]) == ("h100", H100)
-    assert [(r["reading"], r["clock"]["value"], r["ceiling"]["value"]) for r in h100["readings"]] == [
+    assert rc == 0 and (h100["configuration"], h100["parameters"]["sheet"]) == ("h100", H100)
+    assert [(r["reading"], r["clock"]["value"], r["ceiling"]["value"])
+            for r in json.loads((out / "top_share.json").read_text())["readings"]] == [
         (r, card["clock"][r]["value"], pytest.approx(float(rate(card, mhz=card["clock"][r]["value"]))))
         for r in ("tensor", "sm")]
 
 
 def test_a_card_no_data_sheet_holds_writes_no_value_and_the_refusal_is_why(tmp_path: Path, no_gpu: None) -> None:
-    _, rc, m = written(tmp_path, None)
-    assert rc == 2 and m["value"] is None and "member" not in m
-    assert m["why"].startswith("0 GPU card files under ") and repr(NAME[None]) in m["why"]
+    _, rc, doc = written(tmp_path, None)
+    assert rc == 2 and doc["numbers"] == [] and doc["configuration"] == "none" and not doc["guard"]["held"]
+    assert doc["guard"]["checked"].startswith("0 GPU card files under ") and repr(NAME[None]) in doc["guard"]["checked"]

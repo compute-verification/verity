@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import summarize as S
-from verity_bench import kit
+from verity_measure import hardware
 
 from verity.site.device import load_card
 
@@ -20,7 +20,7 @@ R_1980 = 132 * 4096 * 1980e6
 F_1980 = 132 * 128 * 1980e6
 R_A = 0.98 * R_1830
 IDEAL = 128 * 64 / 67
-H200 = load_card("h200-sxm-141gb", directory=kit.cards_directory())
+H200 = load_card("h200-sxm-141gb", directory=hardware.cards_directory())
 
 
 def bpoint(arm: str, *, x: float = 0, p: float | None = None, share: float = 0.0, clock: str = "1980",

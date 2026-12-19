@@ -230,7 +230,7 @@ POUB = S.register(S.Scheme(
     needs=frozenset(),
     depends=(),
     record=S.Lacks("no combined record has a row for the remote session: its verdict is its own session's "
-                   "(benchmarks/memory/session)"),
+                   "(unplaced/memory/session)"),
     symbol=S.Lacks("the remote session publishes no certified quantity in a combined record"),
     published=S.Lacks("the remote session publishes no certified quantity in a combined record"),
     check=S.Lacks(_LIVE.format("session.lean_verifier, as session.verifier runs it")),

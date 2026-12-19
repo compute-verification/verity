@@ -49,6 +49,7 @@ order = [
     ["library/circuits"],
     ["adapters"],
     ["tools"],
+    ["unplaced"],
     ["benchmarks", "calibration"],
     [".", "tests"],
     ["infra"],
@@ -73,14 +74,14 @@ reason = "the PoUS Lean check (`pous-verifier`), whose Python is run by path: it
 [[distribution]]
 directory = "verity/protocols/accounting/memory/poub/prover"
 owner = "memory-accounting"
-reason = "PoUB's prover, which runs on a GPU through torch, which `verity` never imports: loaded by path under its own names (`prover`, `device`, `kv`, `paged`) by the vLLM adapter and by its harness in `benchmarks/`; the session's prover party (`session_prover.py`), which only tests load by name; and the honest provers, the period's prover side and the P2 session's (`audit_prover.py`, `p2_prover.py`, `period_prover.py`, `opening_prover.py`, `p2_party_prover.py`), which tests, `benchmarks/` and the vLLM adapter load by name; and the P2 session's staging (`p2_stage/`: `bandwidth.py`, run as a script, and the `stage` and `layout` it loads), which `benchmarks/` loads by path under those names"
+reason = "PoUB's prover, which runs on a GPU through torch, which `verity` never imports: loaded by path under its own names (`prover`, `device`, `kv`, `paged`) by the vLLM adapter and by its session in `unplaced/memory/session/`; the session's prover party (`session_prover.py`), which only tests load by name; and the honest provers, the period's prover side and the P2 session's (`audit_prover.py`, `p2_prover.py`, `period_prover.py`, `opening_prover.py`, `p2_party_prover.py`), which tests, `benchmarks/` and the vLLM adapter load by name; and the P2 session's staging (`p2_stage/`: `bandwidth.py`, run as a script, and the `stage` and `layout` it loads), which `benchmarks/` loads by path under those names"
 known = ["verity/protocols/accounting/memory/poub/scheme.py"]
 known_reason = "PoUB's declaration hands the prover out by name (`PROVER`): its binder to `POUB.attach` and its process `poub-session`, each module imported on its first use, on the machine that serves, so that an adapter gets the prover through the scheme and imports no protocol; importing the declaration loads none of it"
 
 [[distribution]]
 directory = "verity/protocols/accounting/memory/pous/prover/p2"
 owner = "memory-accounting"
-reason = "PoUS's P2 prover, which runs on a GPU through torch, which `verity` never imports: loaded by path as the package `p2_store` by PoUS's `weight_store` (whose tensors are its `tensors.py`), the vLLM adapter and its harness in `benchmarks/`"
+reason = "PoUS's P2 prover, which runs on a GPU through torch, which `verity` never imports: loaded by path as the package `p2_store` by PoUS's `weight_store` (whose tensors are its `tensors.py`) and the vLLM adapter"
 
 [[distribution]]
 directory = "verity/protocols/run/verifier/live_challenger"
@@ -97,7 +98,7 @@ owner = "compute-accounting"
 [[distribution]]
 directory = "verity/protocols/accounting/compute/pouw/prover/lowering"
 owner = "compute-accounting"
-reason = "H1's lowering (`h1unit.py`) runs Flock's staging (`verity_flock`) for the KnownRows difftest's writer (`benchmarks/pouw/h1_lanes/leaf.py`); goes with H1's Lean change"
+reason = "H1's lowering (`h1unit.py`) runs Flock's staging (`verity_flock`) for the KnownRows difftest's writer (`unplaced/pouw/h1_lanes/leaf.py`); goes with H1's Lean change"
 
 [[distribution]]
 directory = "verity/protocols/accounting/compute/pouw/verifier/receipts"
@@ -133,7 +134,7 @@ files = [
 
 [[against]]
 loader = "verity/protocols/proof/flock"
-loaded = "benchmarks"
+loaded = "unplaced"
 files = [
     "verity/protocols/proof/flock/prover/pod/read_gadget.py",
     "verity/protocols/proof/flock/prover/python/verity_flock/circuit_bench.py",
@@ -152,6 +153,13 @@ loader = "tools"
 loaded = "calibration"
 files = [
     "tools/research/src/research/store/tools_registry.py",
+]
+
+[[against]]
+loader = "unplaced"
+loaded = "calibration"
+files = [
+    "unplaced/memory/session/sheets.py",
 ]
 
 # Which folder may import which: the places of `verity`'s own Python.  A place is the directories and files its `paths`

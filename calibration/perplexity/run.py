@@ -5,7 +5,6 @@
     run.py submit (eval's flags but --out) --on MACHINE --card NAME         the same as a `research run` on MACHINE, whose
           --python PY --hf-home DIR [--max-min M] [--dry-run]               card is NAME (job.sh), the datasets sent with it
     run.py report RESULTS.json...                                           the tables
-    run.py metrics RESULTS.json [--out DIR]                                 its metrics (metrics.toml), through the kit
     run.py baseline [RESULTS.json...]                                       the locked baseline (against new results)
     run.py baseline --lock RESULTS.json...                                  lock those points in baseline.json
     run.py steps | specs                                                    the registered steps; the arms in specs/
@@ -238,7 +237,7 @@ def submit_command(a: argparse.Namespace, data: Path) -> list[str]:
     """The `research run` that runs this eval on the machine `a.on` under a gpu-lease of the model's GPUs, from the
     checkout's pushed commit, with the datasets (staged under `data`) sent along. A plugin or SPEC file must be in the
     commit (paths relative to the repository's root). `a.card` is the name nvidia-smi gives the machine's card, which a
-    card file must hold (`verity_bench.kit.card_short`) and the job holds its lease to; `a.python` and `a.hf_home` are
+    card file must hold (`verity_measure.hardware.card_short`) and the job holds its lease to; `a.python` and `a.hf_home` are
     the machine's Python with the eval's packages and its Hugging Face cache. Refused, by name, where one is missing."""
     gpus = a.gpus or models.get(a.model)["gpus"]
     if gpus > 2:
@@ -247,8 +246,8 @@ def submit_command(a: argparse.Namespace, data: Path) -> list[str]:
     if missing := [flag for flag, v in machine.items() if not v]:
         raise SystemExit(f"a run names its machine, the machine's card, Python and Hugging Face cache: give "
                          f"{', '.join(missing)}")
-    from verity_bench import kit
-    kit.card_short(a.card)
+    from verity_measure import hardware
+    hardware.card_short(a.card)
     flags = f"--model {a.model} --set {a.set} --ctx {a.ctx} --gpus {gpus} --seeds {a.seeds}"
     flags += "".join(f" --plugin {shlex.quote(p)}" for p in a.plugin or [])
     flags += " " + " ".join(shlex.quote(s) for s in a.spec)
@@ -330,19 +329,6 @@ BASELINE = tables.BASELINE
 README = HERE / "README.md"
 
 
-def cmd_metrics(a: argparse.Namespace) -> int:
-    from verity_bench import kit
-
-    r = json.loads(Path(a.results).read_text())
-    m = models.get(r["model"])
-    try:
-        text, doc, measured = report.metrics(r, m["repo"], m["revision"])
-    except (ValueError, SystemExit) as e:
-        print(f"ppl: no number: {e}", file=sys.stderr)
-        return 1
-    return kit.report("ppl", text, doc, measured, out=a.out, from_run=doc["run"])
-
-
 def cmd_baseline(a: argparse.Namespace) -> int:
     lk = json.loads(BASELINE.read_text())
     if a.lock:
@@ -415,9 +401,6 @@ def main(argv: list[str]) -> int:
     q.add_argument("--dry-run", action="store_true")
     q = sub.add_parser("report")
     q.add_argument("results", nargs="+")
-    q = sub.add_parser("metrics")
-    q.add_argument("results")
-    q.add_argument("--out", help="where ppl.json goes (default: the research run's out/)")
     q = sub.add_parser("baseline")
     q.add_argument("results", nargs="*")
     q.add_argument("--lock", action="store_true", help="lock these results' points in baseline.json")
@@ -435,7 +418,7 @@ def main(argv: list[str]) -> int:
     q.add_argument("--data", default=str(DATA))
     sub.add_parser("selftest")
     a = p.parse_args(argv)
-    return {"eval": cmd_eval, "submit": cmd_submit, "report": cmd_report, "metrics": cmd_metrics, "baseline": cmd_baseline, "steps": cmd_steps,
+    return {"eval": cmd_eval, "submit": cmd_submit, "report": cmd_report, "baseline": cmd_baseline, "steps": cmd_steps,
             "specs": cmd_specs, "tables": cmd_tables, "windows": cmd_windows, "setup": cmd_setup,
             "selftest": cmd_selftest}[a.cmd](a)
 

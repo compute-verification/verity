@@ -173,13 +173,28 @@ def serving(arguments: Mapping[str, Any], capture_sizes: Sequence[int]) -> dict[
     return {**arguments, "compilation_config": {**compilation, "cudagraph_capture_sizes": list(capture_sizes)}}
 
 
-STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed")
-"""The engine arguments the plain arm serves with: the model's own, every other setting vLLM's default."""
+STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed",
+         "max_model_len", "block_size", "num_gpu_blocks_override", "max_num_seqs", "max_num_batched_tokens")
+"""The engine arguments the plain arm serves with: the model's own and the sizes the adapter's memory rule reads
+(`verity_vllm.replay.engine.SIZES`), every other setting vLLM's default. With the sizes left to vLLM its memory profile
+gives the KV pool the card and its warm-up's indexer logits find no room."""
 
 
 def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The plain arm's engine arguments: what a developer serves without Verity, ``arguments``' `STOCK` alone."""
+    """The plain arm's engine arguments: what a developer serves without Verity on a card it fits, ``arguments``'
+    `STOCK` alone."""
     return {k: arguments[k] for k in STOCK if k in arguments}
+
+
+def provenance(configuration: str, arguments: Mapping[str, Any], seed: int, warmup: bool) -> dict[str, Any]:
+    """What two arms must share for one's figures to be set against the other's: the commit, the configuration, the
+    requests' seed, whether each workload was warmed first, and every engine argument both serve with but the
+    checkpoint's path."""
+    from verity_measure.result import commit
+
+    head, dirty = commit()
+    return {"commit": head, "dirty": dirty, "configuration": configuration, "seed": seed, "warmup": warmup,
+            "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
 
 
 def on_path(environ: Mapping[str, str], site: str) -> str:
@@ -476,7 +491,11 @@ def first_free(store: Path) -> int:
 def serve(arm: str, a: argparse.Namespace) -> int:
     """``a.workloads`` served by arm ``arm``, each its own row: on one engine start (the recording arm: one a boundary
     interval, in the list's order), the recording arm's each its own epoch, closed by serving before the next. A
-    refused workload leaves the rest to run; an engine that died or did not close an epoch ends the list."""
+    refused workload leaves the rest to run; an engine that died or did not close an epoch ends the list.
+
+    A row's times are apart: ``startup_s`` (its engine's start to ready), ``warmup_s`` (the workload's shape served
+    once with the next seed's requests, which compiles what its sizes compile, the recording arm's as an epoch of its
+    own that `epochs` leaves out), ``served`` (the timed pass) and ``close_s`` (serving closing the timed epoch)."""
     from verity_vllm.configuration import Mode
     from verity_vllm.recorder.arming import BATCH_INVARIANT
     from verity_vllm.recorder.plugin import ENV
@@ -490,7 +509,10 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
     listed = workloads(a.workloads)
     rows: list[dict[str, Any]] = []
-    result: dict[str, Any] = {"configuration": configuration.name, "arm": arm, "workloads": rows}
+    warmups: list[int] = []
+    result: dict[str, Any] = {"configuration": configuration.name, "arm": arm,
+                              "provenance": provenance(configuration.name, served, a.seed, a.warmup),
+                              "warmups": warmups, "workloads": rows}
     store: Path | None = None
     if arm == "record":
         store = a.store
@@ -527,6 +549,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             ended = "an earlier engine did not start"
             save()
             continue
+        startup_s = round(time.monotonic() - start, 1)
         n = first_free(store) if store is not None else None
         try:
             for w in group:
@@ -535,8 +558,18 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                     continue
                 identity, requests = w.requests(served["model"], vocab_size, a.seed)
                 at = log.stat().st_size if log.exists() else 0
-                start, failed, more = time.monotonic(), None, {"dataset": identity}
+                start, failed, more = time.monotonic(), None, {"dataset": identity, "startup_s": startup_s}
                 try:
+                    if a.warmup:
+                        t = time.monotonic()
+                        warm = w.requests(served["model"], vocab_size, a.seed + 1)[1]
+                        drive(server, warm, w.concurrency)
+                        if store is not None and n is not None and Layout(store / str(n)).advice.exists():
+                            served_close(server, Layout(store / str(n)), Layout(store / str(n + 1)),
+                                         {**warm[0], "prompt": warm[0]["prompt"][:1], "max_tokens": 1})
+                            warmups.append(n)
+                            n += 1
+                        more["warmup_s"] = round(time.monotonic() - t, 1)
                     more["served"] = drive(server, requests, w.concurrency)
                 except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
                     told = refusal(log, 1, at)
@@ -602,13 +635,14 @@ def view(store: Path, n: int) -> Iterator[Path]:
 
 
 def epochs(store: Path) -> list[tuple[int, str | None]]:
-    """The store's epochs serving closed, each with the workload record.json names for it."""
-    names = {}
+    """The store's epochs serving closed, each with the workload record.json names for it; no warm-up's."""
+    names, warm = {}, set()
     if (store / "record.json").is_file():
-        names = {r["epoch"]: r["name"] for r in json.loads((store / "record.json").read_text())["workloads"]
-                 if r.get("epoch") is not None}
+        doc = json.loads((store / "record.json").read_text())
+        names = {r["epoch"]: r["name"] for r in doc["workloads"] if r.get("epoch") is not None}
+        warm = set(doc.get("warmups", ()))
     found = sorted(int(p.parent.name) for p in store.glob("*/stop") if p.parent.name.isdigit())
-    return [(n, names.get(n)) for n in found if (store / str(n) / "advice").is_file()]
+    return [(n, names.get(n)) for n in found if n not in warm and (store / str(n) / "advice").is_file()]
 
 
 def configuration_of(store: Path, name: str | None) -> str:
@@ -792,26 +826,51 @@ def align_again(a: argparse.Namespace) -> int:
     return 0 if out["pass"] else 1
 
 
+class Unmatched(ValueError):
+    """The two arms' files are not of one run's settings and requests, so no figure sets one against the other."""
+
+
+def trials(doc: Mapping[str, Any] | None, key: str = "workloads") -> dict[str, list[dict[str, Any]]]:
+    """A phase's rows by workload, each workload's repeats in the order served."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in (doc or {}).get(key, ()):
+        out.setdefault(r["name"], []).append(r)
+    return out
+
+
 def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None, closed_: Mapping[str, Any] | None,
                replayed: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
-    """Each workload's figures from what the phases wrote: the cost where both arms served it, the replay's and the
-    precheck's ratios and the Program's bytes where its epoch was closed and replayed."""
-    by = {k: {r["name"]: r for r in (doc or {}).get(key, ())} for k, doc, key in (
-        ("plain", plain, "workloads"), ("record", record, "workloads"), ("close", closed_, "epochs"),
-        ("replay", replayed, "epochs"))}
+    """Each workload's figures from what the phases wrote, a trial each time it was served: the cost where both arms
+    served that trial, the replay's and the precheck's ratios and the Program's bytes of the trial's epoch.
+    ``recording_throughput_ratio`` is the trials' median. `Unmatched` where the arms' provenance differs, or a trial's
+    two arms served other requests or another number of output tokens."""
+    if plain and record and (plain.get("provenance") is None or plain.get("provenance") != record.get("provenance")):
+        raise Unmatched(f"plain's provenance {plain.get('provenance')} is not record's {record.get('provenance')}")
+    plains, records = trials(plain), trials(record)
+    by_epoch = {k: {r["epoch"]: r for r in (doc or {}).get("epochs", ())} for k, doc in (
+        ("close", closed_), ("replay", replayed))}
     out: dict[str, dict[str, Any]] = {}
-    for name in dict.fromkeys([*by["plain"], *by["record"]]):
-        p, r, c, x = (by[k].get(name) for k in ("plain", "record", "close", "replay"))
-        f: dict[str, Any] = {}
-        if p and r and p.get("served") and r.get("served"):
-            f["recording_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
-        if x and x.get("aligned"):
-            f["aligned_launches_ratio"] = x["aligned"]["ratio"]
-        if c and c.get("prechecked"):
-            f["prechecked_calls_ratio"] = c["prechecked"]["ratio"]
-        if c and c.get("program"):
-            f["program_bytes"] = c["program"]["bytes"]
-        out[name] = f
+    for name in dict.fromkeys([*plains, *records]):
+        ps, rs, each = plains.get(name, []), records.get(name, []), []
+        for i in range(max(len(ps), len(rs))):
+            p, r = (xs[i] if i < len(xs) else None for xs in (ps, rs))
+            c, x = (by_epoch[k].get(r.get("epoch")) if r else None for k in ("close", "replay"))
+            f: dict[str, Any] = {}
+            if p and r and p.get("served") and r.get("served"):
+                same = [k for k, a, b in (("dataset", p.get("dataset"), r.get("dataset")), (
+                    "output_tokens", p["served"]["output_tokens"], r["served"]["output_tokens"])) if a != b]
+                if same:
+                    raise Unmatched(f"{name} trial {i}: plain and record differ in {', '.join(same)}")
+                f["recording_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
+            if x and x.get("aligned"):
+                f["aligned_launches_ratio"] = x["aligned"]["ratio"]
+            if c and c.get("prechecked"):
+                f["prechecked_calls_ratio"] = c["prechecked"]["ratio"]
+            if c and c.get("program"):
+                f["program_bytes"] = c["program"]["bytes"]
+            each.append(f)
+        ratios = [f["recording_throughput_ratio"] for f in each if "recording_throughput_ratio" in f]
+        out[name] = {**({"recording_throughput_ratio": quantile(ratios, 0.5)} if ratios else {}), "trials": each}
     return out
 
 
@@ -820,7 +879,12 @@ def figures(a: argparse.Namespace) -> int:
         return json.loads(path.read_text()) if path is not None and path.is_file() else None
 
     store = a.store
-    got = figures_of(read(a.plain), *(read(store / f"{k}.json") if store else None for k in ("record", "close", "replay")))
+    try:
+        got = figures_of(read(a.plain), *(read(store / f"{k}.json") if store else None
+                                          for k in ("record", "close", "replay")))
+    except Unmatched as e:
+        print(f"figures: {e}", file=sys.stderr)
+        return 1
     write_json(a.out / "result.json", got)
     print(json.dumps(got, sort_keys=True))
     return 0
@@ -836,6 +900,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s.add_argument("--workloads", default=WORKLOADS, help="DATASET[:SPLIT][@C][/E],...: an input dataset, or RxPxO "
                        "(requests x prompt tokens x output tokens), @ concurrency, / steps between boundaries")
         s.add_argument("--seed", type=int, default=0)
+        s.add_argument("--warmup", action=argparse.BooleanOptionalAction, default=True,
+                       help="serve each workload's shape once, with the next seed's requests, before its timed pass")
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
         if arm == "plain":
@@ -980,17 +1046,20 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
               str(p["seed"]), "--startup-s", str(p["startup_s"]), *bits]
     topk = ["--stock-topk", str(p["stock_topk"])] if p["stock_topk"] else []
     runs: dict[str, list[dict[str, Any]]] = {}
+    warm: list[int] = []
     for i, run in order(arm, int(p["passes"])):
         phase = PHASE.get(run, "plain")
         more = ["--store", str(store)] if phase == "record" else topk
         main([phase, *served, *more, "--out", str(out / f"{run}-{i}")])
         path = out / f"{run}-{i}" / f"{phase}.json"
-        got = json.loads(path.read_text())["workloads"] if path.is_file() else []
+        doc = json.loads(path.read_text()) if path.is_file() else {}
+        got = doc.get("workloads", [])
+        warm += doc.get("warmups", []) if phase == "record" else []
         runs.setdefault(run, []).append(got[0] if got else row(f"{run} {i}", False, "not served", "no row written"))
     recording = arm == "recording"
     if recording:
         recorded = json.loads((store / "record.json").read_text()) if (store / "record.json").is_file() else {}
-        write_json(store / "record.json", {**recorded, "workloads": runs[arm]})
+        write_json(store / "record.json", {**recorded, "warmups": warm, "workloads": runs[arm]})
         main(["close", "--store", str(store), "--out", str(out / "close"), *bits])
         main(["replay", "--store", str(store), "--checkpoint", checkpoint, "--blocks", str(p["blocks"]), "--out",
               str(out / "replay"), *bits])
@@ -1016,8 +1085,9 @@ BENCHMARK = Benchmark(
     question="What does an arm of Verity cost vLLM's serving of a supported configuration?",
     numbers=(Number("throughput_ratio", "output tokens a second, the arm's over stock's", "higher"),
              Number("latency_p90_ratio", "a request's 90th-percentile latency, the arm's over stock's", "lower")),
-    baseline="stock vLLM at the configuration's pinned build: the model's own engine arguments and vLLM's defaults "
-             "for the rest, none of the adapter's environment, pins or plugin; the same requests and seed",
+    baseline="stock vLLM at the configuration's pinned build: the model's own engine arguments, the configuration's "
+             "context length, KV pool and step sizes and vLLM's defaults for the rest, none of the adapter's "
+             "environment, pins or plugin; the same requests and seed",
     guard="every pass is served by stock, the arm and stock again, interleaved, with the stock-against-stock ratios "
           "stated; for recording, each recorded epoch closes and its replay figure is produced over at least one "
           "planned launch",

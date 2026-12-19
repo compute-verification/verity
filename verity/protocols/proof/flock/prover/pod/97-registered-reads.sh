@@ -30,7 +30,7 @@ UV=$(command -v uv || echo $HOME/.local/bin/uv)
 [ -x $UV ] || { curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1; UV=$HOME/.local/bin/uv; }
 $UV venv -q --python 3.12 $T/py && $UV pip install -q --python $T/py/bin/python numpy blake3 || exit 1
 OLD=$T/old/packages/verity/src:$T/old/backends/numerical/python:$T/old/backends/flock/python:$T/old/protocols/sampled_proofs:$T/old/integrations/vllm
-NEW=$REPO:$REPO/benchmarks/numerical/python:$REPO/verity/protocols/proof/flock/prover/python:$REPO/adapters/vllm:$REPO/adapters/torch
+NEW=$REPO:$REPO/unplaced/numerical/python:$REPO/verity/protocols/proof/flock/prover/python:$REPO/adapters/vllm:$REPO/adapters/torch
 export RAYON_NUM_THREADS=${THREADS:-16}
 
 cat > $T/old_stage.py <<'EOF'

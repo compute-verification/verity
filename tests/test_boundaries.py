@@ -142,21 +142,17 @@ BASE_LEAN = {"core_base": (), "core_circuits": ("core_base",), "core_commitments
 #: through a card file citing an ``art:`` id, never as an import, and code a protocol runs moves out to the package that
 #: uses it.  It only shrinks.
 BENCHMARKS_IMPORTERS = {
-    # Flock's measurement campaign and its tests
-    **dict.fromkeys((
-        "verity/protocols/proof/flock/prover/pod/read_gadget.py",
-        "verity/protocols/proof/flock/prover/python/verity_flock/circuit_bench.py",
-        "verity/protocols/proof/flock/prover/python/verity_flock/register.py",
-    ), "proofs: `verity_numerical.bench` (`benchmarks/numerical`)'s contract, interaction, generator suites and frozen instances"),
     # research's registry of measuring tools
     **dict.fromkeys(("tools/research/src/research/store/tools_registry.py", "tests/tools/research/test_store_prov.py"),
                     "infra: the store's tool registry names `benchmarks.<probe>.tool` modules (tc_probe, tc_probe_fp4, "
                     "native_peak, commitments, pouw)"),
     # tests and vector scripts that check against a benchmark's reference
-    "tests/verity/protocols/accounting/compute/pouw/verifier/lean/window/test_known_rows.py": "proofs: H1's known rows "
-                                                                       "(`benchmarks/pouw/h1_lanes/leaf.py`)",
     "tests/verity/circuits/ops/test_tc_probe_families.py": "circuits: the tensor-core probe's families "
                                                               "(`calibration/tc_probe`)",
+    "unplaced/memory/session/sheets.py": "memory-accounting: each GPU's maximum squaring rate "
+                                         "(`calibration/rate_squaring/gamma.py`)",
+    "tests/unplaced/pouw/test_opcode_probe.py": "compute-accounting: the opcode probe's tests read the machine model "
+                                                "(`calibration/machine_model`)",
 }
 #: circuit-check's own code, a developer tool of ``verity``: it imports ``verity`` and itself, and no other distribution of
 #: the workspace.  What a check needs of one, that distribution hands it in a sidecar it owns (`circuit_check.sidecars`).
@@ -817,7 +813,7 @@ def test_nothing_outside_benchmarks_imports_it() -> None:
     """``benchmarks/`` is measurement only: no file outside it imports a module
     of it, by name or by path, apart from ``BENCHMARKS_IMPORTERS``, which only shrinks."""
     packages = _benchmarks_packages()
-    assert {"verity_bench", "verity_numerical"} <= packages, packages
+    assert {"verity_machine_model"} <= packages, packages
     found = _benchmarks_importers(_tracked_python(), packages)
     offenders = [f"{f}:{hit}" for f, hits in found.items() if f not in BENCHMARKS_IMPORTERS for hit in hits]
     assert not offenders, ("benchmarks/ is measurement only, and nothing outside it imports it: move the code you need out "

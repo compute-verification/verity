@@ -16,7 +16,7 @@
 `run` first runs the guard, then each attack against the network attester (`parties.py`: a server that picks a bit an
 interval and times its writes by it, the attester, and an observer on the client side, three processes on this host's
 loopback and raw monotonic clock), `--repeat` times each with each observer, and prints one JSON line, which it also writes
-to `--out`/result.json (`$OUT` under `research run`): `value`, the most bits an interval any attack showed
+to `--out`/score.json (`$OUT` under `research run`): `value`, the most bits an interval any attack showed
 (`channel.measure`'s `bits`, of that attack's pooled runs), with its `unit`, its 95% `lower` and `upper`, the scored
 intervals `n`, the `commit`, the `run`, the host, the target and every case; `ceiling` is the largest of the attacks'
 upper bounds, what the run shows every attack built here under. Every case is scored on each of the observer's two
@@ -631,32 +631,24 @@ def main(argv: list[str] | None = None) -> int:
     doc = result(cases, interval_ms=args.interval_ms, host=host(), certifier={
         "tree": str(args.tree or ROOT), "commit": cases[-1]["certifier_commit"], "paced_ms": args.paced_ms,
         "pin": args.pin, "gate_ms": args.gate_ms, "waker_ms": args.waker_ms, "awake": args.awake} | SCHEDULE)
-    (out / "result.json").write_text(json.dumps(doc, indent=1))
+    (out / "score.json").write_text(json.dumps(doc, indent=1))
     print(json.dumps({k: v for k, v in doc.items() if k != "cases"}))
     code = 1 if not doc["guard"]["ok"] else 2 if doc["problems"] or doc["value"] is None else 0
-    if SHARED.RESEARCH_RUN_DIR:
-        record(doc, out, code)
+    record(doc, out, code)
     return code
 
 
 def record(doc: dict, out: Path, code: int) -> None:
-    """The research run's own result, through the harness kit's writer: its validation, whether `run` exited 0, and
-    where it did, `value` under `METRIC`."""
-    from verity_bench import kit
+    """The run's `Result`: its guard, whether `run` exited 0, and where it did, `value` under `METRIC`."""
+    import verity_measure.result as R
 
-    writer = kit.writer(out)
-    kept, base = (out / "result.json").resolve(), writer.out.resolve()
     detail = ("the guard holds and every case is a measurement" if code == 0 else "the guard does not hold" if code == 1
               else "; ".join(doc["problems"]) or "no attack was scored")
-    writer.validation("passed" if code == 0 else "failed", "calibration/attester_timing/run.py", detail,
-                      [kept.relative_to(base).as_posix()] if kept.is_relative_to(base) else [])
-    if code == 0:
-        one_host = all(c.get("observer_host") in (None, c.get("host")) for c in doc["cases"])
-        writer.measurement(METRIC, doc["value"], "bits a release interval", (doc["lower"], doc["upper"]),
-                           mark="measured", extra={"cpu": doc["host"]["cpu"], "interval_ms": doc["interval_ms"],
-                                                   "n": doc["n"], "best": doc["best"], "one_host": one_host,
-                                                   "awake": doc["certifier"]["awake"],
-                                                   "paced_ms": doc["certifier"]["paced_ms"]})
+    one_host = all(c.get("observer_host") in (None, c.get("host")) for c in doc["cases"])
+    R.record(out, "attester_timing", "one host" if one_host else "two hosts",
+             {"interval_ms": doc["interval_ms"], "paced_ms": doc["certifier"]["paced_ms"]}, R.Guard(code == 0, detail),
+             [R.Value(METRIC, "bits a release interval", doc["value"], doc["lower"], doc["upper"], doc["n"])]
+             if code == 0 else [])
 
 
 if __name__ == "__main__":

@@ -459,11 +459,11 @@ INSTRUCTIONS: dict[str, Instruction] = {
 
 
 def card_target(card: str, ids: list[str]) -> str:
-    from verity_bench import kit
+    from verity_measure import hardware
 
     if card == "none":
         raise SystemExit("tc_probe: no GPU here: --card names the card a --compile-only build is for, as nvidia-smi names it")
-    arch = kit.card_arch(card)
+    arch = hardware.card_arch(card)
     archs = sorted({i.arch for i in INSTRUCTIONS.values()})
     if arch not in archs:
         raise SystemExit(f"tc_probe: no instruction is for the card {card!r} ({arch}); the instructions are for {', '.join(archs)}")
@@ -476,7 +476,7 @@ def card_target(card: str, ids: list[str]) -> str:
 # --- the kernel ----------------------------------------------------------------------------------------------------------------
 
 
-#: the CUDA toolkit the kernels are built with, the run's machine's (`kit.toolkit`)
+#: the CUDA toolkit the kernels are built with, the run's machine's (`hardware.toolkit`)
 TOOLKIT = "13.0"
 #: the translation units of `a`-feature instructions (tcgen05), built for the card's SASS alone: -arch also embeds the
 #: architecture's PTX, which refuses them
@@ -484,19 +484,19 @@ SASS_ONLY = frozenset({"tcgen05_tiles.cu"})
 
 
 def cuda_bin(tool: str) -> str:
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    return str(Path(kit.toolkit(TOOLKIT)) / "bin" / tool)
+    return str(Path(hardware.toolkit(TOOLKIT)) / "bin" / tool)
 
 
 def build(tu: str, card: str, out: Path) -> tuple[Path, str]:
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    arch = kit.card_arch(card)
+    arch = hardware.card_arch(card)
     so = out / f"lib{Path(tu).stem}_{arch}.so"
     nvcc_bin = cuda_bin("nvcc")
     nvcc = subprocess.run([nvcc_bin, "--version"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-2:]
-    target = ["-gencode", kit.card_gencode(card)] if tu in SASS_ONLY else [f"-arch={arch}"]
+    target = ["-gencode", hardware.card_gencode(card)] if tu in SASS_ONLY else [f"-arch={arch}"]
     subprocess.run([nvcc_bin, "-O2", *target, "-Xcompiler", "-fPIC", "-shared", "-o", str(so), str(HERE / tu)], check=True)
     ident = " / ".join(line.strip() for line in nvcc)
     Path(f"{so}.nvcc").write_text(ident + "\n")
@@ -1168,7 +1168,7 @@ def _eval_zero_alternatives(args: tuple[np.ndarray, np.ndarray, np.ndarray]) -> 
     """For zero accumulators: the word the source-close evaluator gives when the zero is carried at exponent -126 / -127 instead of
     E_ZERO (the two arrays returned).  Elements with a nonzero accumulator get the ordinary result in both."""
 
-    from verity_numerical.reference import hawkeye_close as H
+    import hawkeye_close as H
 
     A, Bt, C = args
     n, M, _ = A.shape
@@ -1400,7 +1400,7 @@ def replay_instances(probe: Probe, root: Path, manifest_path: Path | None = None
     epilogue is not a tensor-core operation), with ``vu-k1536.y.u16``.  Before anything runs, every array's sha256 is checked
     against ``manifest_path`` (default ``<root>/manifest.json``): a replay of arrays other than the pinned ones is refused."""
 
-    from verity_numerical.bench import instances as I
+    import instances as I
 
     from verity.circuits.silicon.cast import f32_to_bf16_word
 
@@ -1704,18 +1704,23 @@ def chain_sweep(so: Path, base: Probe, args: argparse.Namespace, out: Path) -> d
 # --- main --------------------------------------------------------------------------------------------------------------------------
 
 
+#: where the run's `Result` goes under OUT, whose own result.json is the probe's record
+RECORD = "metric"
+
+
 def record(out: Path, instruction: str, device: str, results: dict, declared: list[str]) -> None:
     which = "canary" if "canary" in results else "sweep" if "sweep" in results else None
     if not declared or which is None:
         return
-    from verity_bench import kit
+    from verity_measure import hardware
+    from verity_measure import result as R
     src = results[which]
-    card = kit.card_short(device)
     words = src["asserted_elements"] if which == "canary" else src["total_asserted_elements"]
-    fields = {"instruction": instruction, "card": card, "words_compared": words, "model": declared[0], "tiles": which}
-    m = kit.writer(out).measurement(METRIC, src["total_mismatches_by_model"][declared[0]], "words", mark="measured",
-                                    member=f"{instruction}-{card}", extra=fields)
-    print(json.dumps({k: m[k] for k in ("name", "value", "unit", "member", *fields)}), flush=True)
+    r = R.record(out / RECORD, "tc_probe", f"{instruction}-{hardware.card_short(device)}",
+                 {"model": declared[0], "tiles": which, "words_compared": words},
+                 R.Guard(words > 0, f"{words} words of the {which}'s tiles compared with the model {declared[0]}"),
+                 [R.Value(METRIC, "words", src["total_mismatches_by_model"][declared[0]])])
+    print(R.report(r, out / RECORD), flush=True)
 
 
 def write_result(out: Path, doc: dict) -> None:
@@ -1820,9 +1825,9 @@ def main() -> int:
     for id_ in ids:
         if id_ not in INSTRUCTIONS:
             ap.error(f"unknown instruction {id_!r}; known: {', '.join(INSTRUCTIONS)}")
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    card = args.card or kit.host_stamp()["card"]
+    card = args.card or hardware.card() or "none"
     arch = card_target(card, ids)
     if args.compile_only:
         return compile_only(ids, out, card, arch)

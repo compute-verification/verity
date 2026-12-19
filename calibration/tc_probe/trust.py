@@ -180,8 +180,8 @@ class IndependentReference:
     note: str = ""
 
 
-_HAWKEYE = ("verity/circuits/silicon/hawkeye/PIN.json", "benchmarks/numerical/python/verity_numerical/reference/hawkeye_close.py",
-            "tests/benchmarks/numerical/reference/test_hawkeye_close.py")
+_HAWKEYE = ("verity/circuits/silicon/hawkeye/PIN.json", "calibration/tc_probe/hawkeye_close.py",
+            "tests/calibration/tc_probe/test_hawkeye_close.py")
 INDEPENDENT_REFERENCES: dict[str, tuple[IndependentReference, ...]] = {
     "sm80.mma.m16n8k16.bf16": (
         IndependentReference("hawkeye-source-close", "simulator", _HAWKEYE, note="Hawkeye's pinned A100 simulator, ported source-close"),

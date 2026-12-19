@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `serve --tree-from` against the real challenger, on a CPU machine, on hidden_zk's builds (benchmarks/pouw/hidden_zk/job.sh,
+# `serve --tree-from` against the real challenger, on a CPU machine, on hidden_zk's builds (unplaced/pouw/hidden_zk/job.sh,
 # sourced: the proving build of flock-circuit and the Lean verity-verify-proof). From a clone:
 #   research run --on auto --source . --as LANE --project verity --cwd clone --cpus 16 --mem-gb 32 \
 #     -- bash verity/protocols/proof/flock/prover/pod/93-zk-tree-from.sh
@@ -25,8 +25,8 @@ set -uo pipefail
 export LEAN_ABORT_ON_PANIC=1  # one_stage/settings.py's ABORT_ON_PANIC: a Lean panic ends the process
 export HZ_CONFIGS=zk-tree-from HZ_MEM_GB=${TF_MEM_GB:-32}
 [ -n "${TF_CACHE:-}" ] && export HZ_CACHE=$TF_CACHE
-source benchmarks/pouw/hidden_zk/job.sh
-export PYTHONPATH=$SRC:$SRC/verity/protocols/proof/flock/prover/python:$SRC/adapters/vllm:$SRC/adapters/torch:$SRC/benchmarks/numerical/python
+source unplaced/pouw/hidden_zk/job.sh
+export PYTHONPATH=$SRC:$SRC/verity/protocols/proof/flock/prover/python:$SRC/adapters/vllm:$SRC/adapters/torch:$SRC/unplaced/numerical/python
 CHALLENGER_REPO=$SRC CHALLENGER_WORK=$W/challengers
 source verity/protocols/proof/flock/prover/pod/challenger.sh
 challenger_build

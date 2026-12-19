@@ -1,5 +1,5 @@
 """Pearl+ as a resource scheme (`verity.protocols.accounting.compute.pouw.scheme`). Its block cost against the
-run verifier's credit is `tests/benchmarks/pouw/test_pearl_plus_scheme_credit.py`, beside the verifier's other tests."""
+run verifier's credit is `tests/unplaced/pouw/test_pearl_plus_scheme_credit.py`, beside the verifier's other tests."""
 from __future__ import annotations
 
 import json

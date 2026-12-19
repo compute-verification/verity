@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `verity calibrate rate_squaring sq|ifma`: this directory's one runner (cwd = the source tree), the command of a
-# `research run`. Each writes its records in $RESEARCH_RUN_DIR/out and the run's result.json through the harness's kit
+# `research run`. Each writes its records in $RESEARCH_RUN_DIR/out and the run's result.json as a `Result`
 # (`result.py`), mod 2^$BITS - $C (default 2^512 - 569):
 #
 #   sq      sq.cu on one GPU, with toolkit 13.0 ($CUDA_HOME, else the machine's record: `machine.py toolkit 13.0`;
@@ -24,9 +24,9 @@ sq() {
 set -x
 export O=${RESEARCH_RUN_DIR:?}/out; mkdir -p "$O"
 [ -n "${CARD:-}" ] || { echo "sq: CARD is not given: the short name of the card's file under calibration/hardware/cards" >&2; exit 3; }
-CARD_ARCH=$(python3 benchmarks/kernels/machine.py card-arch "$CARD") || exit 3
-GENCODE=$(python3 benchmarks/kernels/machine.py gencode "$CARD_ARCH") || exit 3
-CUDA_HOME=$(python3 benchmarks/kernels/machine.py toolkit 13.0) || exit 3
+CARD_ARCH=$(python3 tools/measure/machine.py card-arch "$CARD") || exit 3
+GENCODE=$(python3 tools/measure/machine.py gencode "$CARD_ARCH") || exit 3
+CUDA_HOME=$(python3 tools/measure/machine.py toolkit 13.0) || exit 3
 export PATH=$CUDA_HOME/bin:$PATH
 export D=calibration/rate_squaring
 export B; B=$(mktemp -d /tmp/rate-squaring.XXXXXX); trap 'rm -rf "$B"' EXIT

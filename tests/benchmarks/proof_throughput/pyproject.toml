@@ -1,9 +1,0 @@
-# The hillclimb's records (`gemm_hill.py`, `gemm_slowdown.py`), which Flock's GEMM pods run. Not a package.
-[tool.pytest.ini_options]
-testpaths = ["."]
-addopts = "-q -p no:cacheprovider"
-markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
-
-[tool.verity.tests]
-inputs = ["benchmarks/proof_throughput", "verity/protocols/proof/flock/prover/pod", "benchmarks/numerical",
-          "calibration/census"]

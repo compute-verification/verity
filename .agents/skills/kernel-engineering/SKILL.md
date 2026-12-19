@@ -8,15 +8,16 @@ description: >
   own transcript, interleaved cuBLASLt and CUTLASS baselines, ε at both FP32 prices), recording every attempt with its
   hypothesis and reason, hooking a variant into vLLM (KernelVariant, GateRecord), sharing node 2 (gpu-lease, the fill
   queue) with other kernel lanes, and leaving the tooling better. Use when writing or tuning a CUDA or PTX kernel, a
-  mainloop, forming or an epilogue, running benchmarks/pouw/harness (bench.py, verify.py) or the SASS gate
+  mainloop, forming or an epilogue, running `verity bench pouw` or the SASS gate
   (verity/protocols/accounting/compute/pouw/prover/sass_gate.py), adding a benchmark result to the panel (panel.py), timing against a baseline,
   installing a kernel in vLLM, or starting or taking over a kernel lane.
 ---
 
 # Kernel engineering
 
-The workflow around a PoUW kernel. Commands and the harness's mechanics are in its `README.md`
-(`benchmarks/pouw/harness/`). `kb/...` and `campaigns/...` are in the notes (`~/.research/notes`); the panel's tool
+The workflow around a PoUW kernel. The timed benchmark is `verity bench pouw` (`benchmarks/pouw/benchmark.py`): the
+served call against vLLM's stock FP8 GEMM, under the guard of Pearl+'s reference replay. The kernel harness is deleted:
+where a step below says the harness does something, your code does it. `kb/...` and `campaigns/...` are in the notes (`~/.research/notes`); the panel's tool
 (`panel.py`, `attempts.jsonl`) is in an agent store, at the path `kb/sm120/panel-add-a-row.md` gives. "You are the
 check" marks a rule no code enforces yet.
 
@@ -54,9 +55,9 @@ message, never an edit in their tree.
   and an `instructions` entry (`calibration/tc_probe`, `tc_probe_fp4`), never as a kernel directory's own copy.
 - **The scheme and its verifier:** `verity/protocols/accounting/compute/pouw/verifier` (stdlib only; its README, and each scheme's module
   docstring).
-- **The kernel:** a directory under `benchmarks/pouw/` like `pearl_c_sm120/` (`run.py` with `Dev` and `Pipeline`,
-  `fixture.py`, `build.sh`, its sources, a harness arm against `arm.py`'s contract). Where serving kernels finally live is
-  compute-accounting's call; the loader keys on digests, so a later move is cheap.
+- **The kernel:** a directory under `verity/protocols/accounting/compute/pouw/prover/kernels/` like `pearl_c_sm120/`
+  (`build.sh` and its sources); its fixture and its ship and card scripts are held in `unplaced/pouw/pearl_c_sm120/`
+  until compute-accounting places them. The loader keys on digests, so a later move is cheap.
 - **The vLLM executor:** `adapters/vllm`.
 - **Shared tables** (scheme names, hashing formats, schedules, step groups, kernel variants) are defined once, in
   `verity.protocols.accounting.compute.pouw.verifier.serving`. Never keep a local copy (tree hashes, keys, arm tables); replace one you find.
@@ -149,9 +150,8 @@ fastest at serving time". A change to agreed semantics or architecture goes thro
 
 ## Hooking a kernel into vLLM
 
-The path today is `benchmarks/pouw/pearl_c_vllm/`, each script as its header says: `setup.sh` off the timed path,
-`window.sh` under `gpu-lease 8 --wait --timed`, `verify.sh <window run> 48`, then `panel_rows.py e2e.json <verify dir>
---append`. A migrated head is re-verified and re-timed through the coordinator, from its own checkout, one window at a
+The path today is `unplaced/pouw/pearl_c_vllm/` (`served_passes.py`, `volunteer_pass.py`), each script as its header
+says. A migrated head is re-verified and re-timed through the coordinator, from its own checkout, one window at a
 time. Add no other install path: wrap through `engine.hooks` in `protocol_options.pouw`, never by assigning
 `quant_method.apply`.
 

@@ -89,7 +89,7 @@ def test_serving_captures_graphs_at_the_configurations_sizes_or_runs_eager() -> 
 
 
 def test_the_plain_arm_is_stock_vllm_and_only_the_recording_arm_has_the_adapters_settings() -> None:
-    """The plain arm: the launch's environment with no plugin, and the model's own engine arguments alone."""
+    """The plain arm: the launch's environment with no plugin, and the model's own engine arguments with the sizes."""
     base = {"PATH": "/bin", "REC": "left over", "PYTHONPATH": "/tree"}
     plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None, "/site")
     recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", R.recording("c", Path("/s"), 64), "/site")
@@ -99,8 +99,17 @@ def test_the_plain_arm_is_stock_vllm_and_only_the_recording_arm_has_the_adapters
     assert recording == {"PATH": "/bin", "V": "1", "BI": "0", "PYTHONPATH": "/site:/tree"}
     served = {"model": "/ck", "tensor_parallel_size": 8, "kv_cache_dtype": "fp8", "seed": 0,
               "speculative_config": {"method": "mtp"}, "async_scheduling": True, "block_size": 32,
-              "compilation_config": {"mode": "NONE"}}
-    assert R.stock(served) == {k: served[k] for k in R.STOCK}
+              "compilation_config": {"mode": "NONE"}, "max_model_len": 128, "num_gpu_blocks_override": 5,
+              "max_num_seqs": 4, "max_num_batched_tokens": 64, "enable_prefix_caching": True}
+    assert R.stock(served) == {k: v for k, v in served.items()
+                               if k not in ("async_scheduling", "compilation_config", "enable_prefix_caching")}
+
+
+def test_the_plain_arm_serves_with_every_size_the_memory_rule_reads() -> None:
+    """With one left to vLLM (the pool, to its memory profile) the plain engine holds other bytes than `fit` accepted."""
+    from verity_vllm.replay.engine import SIZES
+
+    assert set(SIZES) <= set(R.STOCK)
 
 
 def test_both_arms_send_the_same_requests_for_one_seed_a_spelled_workload_a_token_requests_dataset() -> None:
@@ -143,13 +152,23 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     e = R.prechecked(SimpleNamespace(calls=8, accepted=3, refused={"size": 3, "small": 2}, messages={"t": "why"}))
     assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
     served = R.summary([(1.0, 10)], 1.0)
-    got = R.figures_of({"workloads": [R.row("w", True, served=served)]},
-                       {"workloads": [R.row("w", True, served={**served, "tokens_per_s": 9.0})]},
-                       {"epochs": [R.row("w", True, prechecked=e, program={"bytes": 512})]},
-                       {"epochs": [R.row("w", True, aligned=a)]})
-    assert got == {"w": {"recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825,
-                         "prechecked_calls_ratio": 0.375, "program_bytes": 512}}
-    assert R.figures_of(None, {"workloads": [R.row("w", False, "engine died")]}, None, None) == {"w": {}}
+    same = {"commit": "c", "dirty": False, "configuration": "x", "seed": 0, "engine": {"block_size": 64}}
+    slow = {**served, "tokens_per_s": 9.0}
+    plain = {"provenance": same, "workloads": [R.row("w", True, served=served, dataset="d")] * 2}
+    record = {"provenance": same, "workloads": [R.row("w", True, served=slow, dataset="d", epoch=0),
+                                                R.row("w", True, served={**slow, "tokens_per_s": 5.0}, dataset="d",
+                                                      epoch=1)]}
+    got = R.figures_of(plain, record, {"epochs": [R.row("w", True, prechecked=e, program={"bytes": 512}, epoch=0)]},
+                       {"epochs": [R.row("w", True, aligned=a, epoch=0)]})
+    assert got == {"w": {"recording_throughput_ratio": 0.7, "trials": [
+        {"recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825, "prechecked_calls_ratio": 0.375,
+         "program_bytes": 512}, {"recording_throughput_ratio": 0.5}]}}
+    for other in ({**record, "provenance": {**same, "commit": "d"}}, {**record, "provenance": None},
+                  {**record, "workloads": [R.row("w", True, served=slow, dataset="other", epoch=0)]},
+                  {**record, "workloads": [R.row("w", True, served={**slow, "output_tokens": 9}, dataset="d", epoch=0)]}):
+        with pytest.raises(R.Unmatched):
+            R.figures_of(plain if other["provenance"] else {**plain, "provenance": None}, other, None, None)
+    assert R.figures_of(None, {"workloads": [R.row("w", False, "engine died")]}, None, None) == {"w": {"trials": [{}]}}
 
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:

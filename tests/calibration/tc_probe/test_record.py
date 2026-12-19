@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 from pathlib import Path
@@ -19,33 +20,18 @@ spec.loader.exec_module(tc_probe)
 H200, H100, UNKNOWN = "NVIDIA H200", "NVIDIA H100 80GB HBM3", "NVIDIA A100-SXM4-80GB"
 
 
-class Writer:
-    def __init__(self) -> None:
-        self.members = []
-
-    def measurement(self, name, value, unit, *a, member=None, extra=None, **k) -> dict:
-        self.members.append(member)
-        return {"name": name, "value": value, "unit": unit, "member": member, **(extra or {})}
-
-
-def writer(monkeypatch: pytest.MonkeyPatch) -> Writer:
-    from verity_bench import kit
-    w = Writer()
-    monkeypatch.setattr(kit, "writer", lambda out, *a, **k: w)
-    return w
-
 CANARY = {"canary": {"asserted_elements": 64, "total_mismatches_by_model": {"m": 0}}}
 
 
 @pytest.mark.parametrize("card, member", [(H200, "mma_f16-h200"), (H100, "mma_f16-h100")])
-def test_a_member_names_the_card_records_short(monkeypatch, tmp_path, card, member) -> None:
-    w = writer(monkeypatch)
+def test_the_result_is_at_the_instruction_on_the_card_records_short(tmp_path, capsys, card, member) -> None:
     tc_probe.record(tmp_path, "mma_f16", card, CANARY, ["m"])
-    assert w.members == [member]
+    doc = json.loads((tmp_path / tc_probe.RECORD / "result.json").read_text())
+    assert doc["configuration"] == member and doc["guard"]["held"] and doc["parameters"]["words_compared"] == 64
+    assert [(v["name"], v["value"]) for v in doc["numbers"]] == [(tc_probe.METRIC, 0)]
 
 
-def test_a_card_no_record_names_writes_no_point_and_is_named(monkeypatch, tmp_path) -> None:
-    w = writer(monkeypatch)
+def test_a_card_no_record_names_writes_no_result_and_is_named(tmp_path) -> None:
     with pytest.raises(SystemExit, match=re.escape(repr(UNKNOWN))):
         tc_probe.record(tmp_path, "mma_f16", UNKNOWN, CANARY, ["m"])
-    assert w.members == []
+    assert not (tmp_path / tc_probe.RECORD).exists()

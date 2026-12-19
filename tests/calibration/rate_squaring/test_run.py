@@ -54,7 +54,7 @@ def build_line(tmp_path: Path, card: str | None, **env: str) -> tuple[subprocess
 
 @pytest.mark.parametrize("card,target", [("rtx-pro-6000", "120a"), ("h200", "90a"), ("h100", "90a")])
 def test_each_cards_build_is_the_one_its_name_chose_word_for_word(tmp_path, card, target):
-    """The -gencode the card's file gives through the kit is the string the script wrote for that card by its name."""
+    """The -gencode the card's file gives through its reader is the string the script wrote for that card by its name."""
     done, got = build_line(tmp_path, card, ARCH="77a")
     assert (done.returncode, got) == (4, [a.replace("120a", target) for a in RTX_BUILD])
 

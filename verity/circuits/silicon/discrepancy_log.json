@@ -62,8 +62,8 @@
       "resolution": "The successive-shift normalisation -- hawkeye_close.group_sum, which is the simulator's group_sum statement for statement, and silicon.group_sum, the same statement sequence -- equals the closed form e' = max(E + l - 25, -126), M' = floor(v * 2^(E - e' - 1)) on the whole reachable domain E in [-132, 254], |S| < 2^30: an SMT proof over 32-bit bitvectors (z3; test_normalisation_d3.py::test_closed_form_equals_successive_shifts_over_the_whole_reachable_domain_by_smt, unsat in about one second, mutants of the floor or the rescale are sat), the three forms checked through the real group_sum functions exhaustively for every E in [-132, 254] x every |S| < 2^12 x both signs and for every (E, bit length 0..30) with four patterns (recorded run r20260921-230852-4f1e, step f, 0 mismatches), and the composition-of-shifts proof sketch in that test module's docstring.  The closed form is a separate function (hawkeye_close.normalise_closed_form); no reference implementation was changed. Status set by the coordinator 2026-09-21 on this evidence.",
       "evidence_refs": [
         "verity/circuits/silicon/models.py",
-        "benchmarks/numerical/python/verity_numerical/reference/hawkeye_close.py",
-        "tests/benchmarks/numerical/reference/test_normalisation_d3.py",
+        "calibration/tc_probe/hawkeye_close.py",
+        "tests/calibration/tc_probe/test_normalisation_d3.py",
         "r20260921-230852-4f1e"
       ],
       "owner": "WP1"
@@ -132,9 +132,9 @@
       "resolution": "The adapter is hawkeye_close.fp32_to_gfloat: an FP32 word becomes the Gfloat the simulator's group_sum would have produced for it -- zero (either sign) -> Gfloat(sign, -132, 0), subnormal -> (sign, -126, m), normal -> (sign, e - 127, 2^23 | m) -- and hawkeye_close.tc_dot16 feeds it to group_sum([c, p0..p7]) then group_sum([., p8..p15]) then Gfloat::operator float.  The wrapper's finalisation (Ampere_simulator::matrix_multiply_template) is one more group_sum over the single Gfloat the second group produced, then operator float; group_sum([g]) = g for every reachable g (a 24-bit significand rescales to 25 bits, has width 25 and shifts back; a subnormal is shifted left by 25 - l and right by 24 - l and 1), and fp32_to_gfloat is the left inverse of operator float on every such g (both checked on every subnormal significand and on 3,072 mantissa patterns per exponent, run r20260921-230852-4f1e step g), so the adapter provably omits the identity group_sum and preserves the cast.  Evidence: tc_dot16 equals silicon.tc_dot on every case with a finite result -- 60,858 structured, 1,000,000 random, every all-finite record of the A100 and RTX 4090 special campaigns (7,713 each, 4,565 with a nonzero accumulator) and the 360 golden records -- and equals the compiled pinned simulator bit for bit on the same cases, the compiled wrapper included on the zero-accumulator ones (run r20260921-230852-4f1e steps d and e).  The zero must carry -132 (the C++ maximum ranges over every term); no earlier capture distinguishes that from a zero at -126/-127 -- entry D9. Status set by the coordinator 2026-09-21 on this evidence.",
       "evidence_refs": [
         "tests/verity/circuits/ops/fixtures/tc-total-2026-09-07/a100/mma_special.reduced.json.gz",
-        "benchmarks/numerical/python/verity_numerical/reference/hawkeye_close.py",
-        "tests/benchmarks/numerical/reference/test_hawkeye_close.py",
-        "tests/benchmarks/numerical/reference/hawkeye_harness.cpp",
+        "calibration/tc_probe/hawkeye_close.py",
+        "tests/calibration/tc_probe/test_hawkeye_close.py",
+        "tests/calibration/tc_probe/hawkeye_harness.cpp",
         "r20260921-230852-4f1e"
       ],
       "owner": "WP1"
@@ -151,7 +151,7 @@
       "status": "resolved",
       "resolution": "FIRST's transition is silicon.tc_dot, including saturation: a finite input whose group result leaves the FP32 range yields +-inf at once, sticky through the remaining group -- the hardware's word on every measured case (2,197 A100, 2,197 RTX 4090, 114 golden records). That infinite word is a valid output of a transition and, through the epilogue, of the VU (+-inf BF16), but it is not a finite accumulator: a chain whose intermediate transition saturates is rejected at the next step (domain rule). The pinned simulator's exponent masking is outside the paper's tested magnitudes and is not the reference on these cases; hawkeye_close.tc_dot16 documents where it parts from the hardware. Coordinator decision 2026-09-21.",
       "evidence_refs": [
-        "tests/benchmarks/numerical/reference/test_hawkeye_close.py",
+        "tests/calibration/tc_probe/test_hawkeye_close.py",
         "tests/verity/circuits/ops/fixtures/golden/ada_bf16_m16n8k16.json",
         "tests/verity/circuits/ops/fixtures/tc-total-2026-09-07/a100/mma_special.reduced.json.gz",
         "r20260921-230852-4f1e"
@@ -170,7 +170,7 @@
       "status": "resolved",
       "resolution": "Resolved by measurement on both architectures: a zero incoming accumulator does not enter the alignment maximum.  tc_probe family zero_acc_tiny_cancellation (+-0 accumulators, BF16 subnormal x [2^-27, 2^-5] products with random signs, 800,000 elements, seed 20260902): 163,533 elements would differ if the zero carried exponent -126 and 87,058 if it carried -127; the hardware word equals the -126 alternative in 0 of the 163,533 and the -127 alternative in 0 of the 87,058, and equals silicon.tc_dot (zeros skipped in the maximum, the same as the simulator's zero at -132) in all 800,000 -- identical counts on the A100 (sm_80, run r20260921-232750-56c5) and the RTX 4090 (sm_89, run r20260921-231618-ea24).  The 3,148 + 3,148 zero-accumulator all-finite special cases and the 80 golden ones do not distinguish the encodings; these two runs do. Status set by the coordinator 2026-09-21 on this evidence.",
       "evidence_refs": [
-        "benchmarks/numerical/python/verity_numerical/reference/hawkeye_close.py",
+        "calibration/tc_probe/hawkeye_close.py",
         "calibration/tc_probe/tc_probe.py",
         "r20260921-231618-ea24",
         "r20260921-232750-56c5"
@@ -184,7 +184,7 @@
       "issue": "Hawkeye's Hopper FP8 simulator does not describe Ada's FP8 mma.sync; and the FP8 path truncates a pass-through accumulator to 14 significand bits even when every product is zero",
       "hawkeye_paper": "recovers one accumulation group of 32 with a 14-bit truncating adder for Hopper FP8 (zero accumulator only); Ada is not studied; the accumulator's treatment through a group of zero products is not discussed",
       "hawkeye_simulator": "Hopper_fp8_simulator: one group of 32, 14-bit adder, floor -139; reproduces 10,547,091 / 12,800,000 (82.40 %, 2,252,909 mismatches) of the RTX 4090 E4M3 m16n8k32 random-tile elements; the synthetic Ampere-style FP8 model HAWKEYE_AMPERE_GROUPSUM_E4M3_V0 (groups (8,8), width 25) is not measured against anything",
-      "verity_reference": "verity.circuits.silicon.models.ADA_E4M3_M16N8K32: two groups of 16, width 14, floor -139; GroupSum.step rescales the incoming FP32 significand to 14 bits before the grouped add, so 0x3F800001 with 32 zero products becomes 0x3F800000 (the group of zeros is not a no-op); the checker's RescaleState gadget (benchmarks/numerical, Params.lossy) is this truncation",
+      "verity_reference": "verity.circuits.silicon.models.ADA_E4M3_M16N8K32: two groups of 16, width 14, floor -139; GroupSum.step rescales the incoming FP32 significand to 14 bits before the grouped add, so 0x3F800001 with 32 zero products becomes 0x3F800000 (the group of zeros is not a no-op); the checker's RescaleState gadget (unplaced/numerical, Params.lossy) is this truncation",
       "hardware_evidence": "RTX 4090 (sm_89, driver 580.159.03), mma.sync.aligned.m16n8k32.row.col.f32.e4m3.e4m3.f32, veritor gpu/tensor-core-semantics: 24,898,304 / 24,898,304 elements bit-exact over 194,518 tiles against the two-group model (families incl. signed_zero 256 tiles and tiny_acc_zero_products 512 tiles: all-zero products, accumulator exponents 0..30); reproducing tile a=b08234bb..., b=3b382f3d..., acc=0: GPU c0c9d800, Hopper_fp8_simulator c0c9d400; neutral-subgroup measurement results/characterize_e4m3.json separates the groupings.  Hopper (H100, wgmma m64n64k32): one group of 32 -- the same adder, a different grouping (veritor tc-fp8-2026-09-08, 144,543,744 words, 0 mismatches).",
       "status": "resolved",
       "resolution": "Ada E4M3 mma.sync is GroupSum(groups=(16,16), width=14, floor=-139), Hopper wgmma E4M3 is GroupSum(groups=(32,), width=14, floor=-139): the same 14-bit truncating adder, a different grouping, and so different functions (36 of 48 K=1536 steps differ on shared operands, verity/circuits/silicon/captures/vectors).  The 14-bit rescale of the incoming accumulator applies unconditionally -- through a group of zero products too -- and is a rule of the model (GroupSum.step) and a gadget of the checker (RescaleState), not a special case.  Hawkeye's Hopper FP8 simulator is the wrong model for sm_89 and is kept only as the source of the floor constant.  Recorded by lane silicon-p0 2026-09-22 from veritor's measurements; no new hardware.",
@@ -192,7 +192,7 @@
         "tests/verity/circuits/ops/fixtures/golden/ada_e4m3_m16n8k32.json",
         "verity/circuits/silicon/captures/veritor-tc-fp8.json",
         "verity/circuits/silicon/models.py",
-        "tests/benchmarks/numerical/checker/test_fp8.py"
+        "tests/unplaced/numerical/checker/test_fp8.py"
       ],
       "owner": "silicon-p0"
     },

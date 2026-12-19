@@ -328,6 +328,7 @@ class Job:
     workloads: str
     blocks: str
     record: str | None = None
+    plain_job: str | None = None
     checkpoint: Path | None = None
     stage_dir: Path | None = None
     cpu_python: str = sys.executable
@@ -353,16 +354,13 @@ class Job:
         return self.stage_dir or self.scratch / "checkpoint"
 
     def store(self) -> Path | None:
-        """The store ``close``, ``replay`` and ``figures`` read: RECORD's, else this job's, else WORK's newest."""
-        records = self.keep / "records"
-        for name in (self.record, self.name):
-            if name and (records / name / "store" / "record.json").is_file():
-                return records / name / "store"
-        newest = sorted(records.glob("*/store/record.json"))
-        return newest[-1].parent if newest and not self.record else None
+        """The store ``close``, ``replay`` and ``figures`` read: RECORD's, else this job's; never another job's."""
+        store = self.keep / "records" / (self.record or self.name) / "store"
+        return store if (store / "record.json").is_file() else None
 
     def plain(self) -> Path:
-        return self.keep / "plain" / f"{self.configuration}.json"
+        """Where ``plain`` leaves its rows and ``figures`` reads them: PLAIN's job, else this one's."""
+        return self.keep / "plain" / (self.plain_job or self.name) / "plain.json"
 
     def phase(self, name: str) -> tuple[list[str], dict[str, str], list[Path]] | str:
         """Phase ``name``'s command, its environment beyond the job's and what it leaves in WORK; else what it needs
@@ -513,6 +511,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--workloads", default=None)
     s.add_argument("--blocks", default="0")
     s.add_argument("--record", default=None)
+    s.add_argument("--plain", default=None)
     s.add_argument("--checkpoint", type=Path, default=None)
     s.add_argument("--checkpoint-stage", type=Path, default=Path("/dev/shm"))
     s.add_argument("--cpu-python", default=sys.executable)
@@ -555,7 +554,7 @@ def job(a: argparse.Namespace) -> int:
     signal.signal(signal.SIGINT, ask_to_end)
     try:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
-                   workloads=a.workloads or benchmark().WORKLOADS, blocks=a.blocks, record=a.record,
+                   workloads=a.workloads or benchmark().WORKLOADS, blocks=a.blocks, record=a.record, plain_job=a.plain,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)
     finally:

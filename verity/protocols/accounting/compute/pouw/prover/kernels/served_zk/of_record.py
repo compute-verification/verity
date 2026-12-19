@@ -16,7 +16,7 @@ Each verdict goes in the witness (`Record.witness`, one entry per check). The Py
 (`registered_twin`, `opening_twin`, `pass_epoch_twin`, `draw_twin`, `case_twin`) answer the difftests only.
 
 Verity imports neither Lean's executables nor the canonical JSON the checks' inputs are written in (`verity_difftest`): a
-`Record`'s `canonical` and `start` raise here, and `benchmarks/pouw/served_zk/of_record_lean.py`'s `Record` supplies
+`Record`'s `canonical` and `start` raise here, and `unplaced/pouw/served_zk/of_record_lean.py`'s `Record` supplies
 them.
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ POUW = REPO / "verity/protocols/accounting/compute/pouw/verifier/lean/check"
 PIECES = REPO / "verity/protocols/proof/spot/verifier/lean"
 CALLER = REPO / "verity/protocols/proof/spot_flock/verifier/lean"
 NEEDS_DIFFTEST = ("Record.{} needs verity_difftest, which verity does not import (compute-accounting/pouw-package-holds-kernels): "
-                  "benchmarks/pouw/served_zk/of_record_lean.py's Record supplies it")
+                  "unplaced/pouw/served_zk/of_record_lean.py's Record supplies it")
 #: a check's outcome on one input: ``("output", its canonical JSON)`` or ``("reject", why)``
 Outcome = tuple[str, str]
 CHECKS = ("registered", "registration", "caller", "public", "pass", "draw", "opening", "answer")

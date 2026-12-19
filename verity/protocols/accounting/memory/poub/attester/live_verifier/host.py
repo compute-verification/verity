@@ -36,7 +36,7 @@ from a tree infra pinned, one run at a time, each run's parameters a lane's requ
   (`--figures`, held to `--figures-sha512`), and its ingress rate (`--ingress-bytes-per-s`) are the host's for `--peer`
   (`/etc/vy/verifier.json`), never the request's. The prover reaches the port only through its tunnel account's `ssh -L` (`vy-verifier-tunnel`),
   which may open nothing else; `status RUN` says when the verifier listens, and the prover connects after that. The
-  unit, `vy-verifier@<run>.service`, leaves `runs/<run>/out/` as `benchmarks/memory/session/run.sh`'s ROLE=verifier
+  unit, `vy-verifier@<run>.service`, leaves `runs/<run>/out/` as `unplaced/memory/session/run.sh`'s ROLE=verifier
   does (`verifier.json`, `challenger/`, `verifier.log`, `registry.json`), which `auditor_line.py` reads, and the
   transcripts gzipped in `out/transcripts/` with their `SHA256SUMS`; then `end.json` (exit code, who stopped it, each
   file's SHA-512). One unit runs at a time, a run or a replay, so a replay never takes a live session's cores.
@@ -325,7 +325,7 @@ def verifier_argv(host: Host, run: str, req: dict, settings: dict, *, python: st
     ch, node = settings["challenger"], settings["peers"][req["peer"]]
     if "figures" not in node or "figures_sha512" not in node:
         raise Refused(f"the peer {req['peer']!r} names no figures in /etc/vy/verifier.json (its `figures`, the file "
-                      "`benchmarks/memory/session/sheets.py NODE` writes for its node, and `figures_sha512`, their "
+                      "`unplaced/memory/session/sheets.py NODE` writes for its node, and `figures_sha512`, their "
                       "`timing.Figures.sha512`): the verifier reads them and holds the file to the digest")
     if "ingress_bytes_per_s" not in node:
         raise Refused(f"the peer {req['peer']!r} names no ingress_bytes_per_s in /etc/vy/verifier.json: the read "

@@ -618,9 +618,6 @@ KNOWN: dict[str, str] = {
     "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py::Verdict":
         "duplicate of `Core.Verdict`: becomes a client of it (compute-accounting)",
     "calibration/pouw/dc/census.py::Device": "homonym, a census family's merged runs: rename (compute-accounting)",
-    "benchmarks/pouw/harness/chain.py::Link":
-        "homonym, one operand set's call in a kernel chain: rename (compute-accounting)",
-    "benchmarks/pouw/harness/native.py::Device": "homonym, one CUDA device handle: rename (compute-accounting)",
     "calibration/machine_model/verity_machine_model/eps.py::Machine":
         "homonym, a machine model's Π: rename (compute-accounting)",
     "calibration/machine_model/verity_machine_model/sheet.py::Sheet":
@@ -631,7 +628,7 @@ KNOWN: dict[str, str] = {
         "duplicate of `parties.Challenger`: becomes a client of it (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/statement.py::Statement":
         "homonym, a benchmark's statement bench: rename (compute-accounting)",
-    "benchmarks/memory/session/serve.py::Trace":
+    "unplaced/memory/session/serve.py::Trace":
         "homonym, the engine's steps as a remote session runs them: rename (memory-accounting)",
     "calibration/slowdown/slowdown/params.py::Registry": "homonym, a table of benchmark parameters: rename (training)",
     # infra/

@@ -24,7 +24,7 @@
 #   Headers: in gpu mode, after step 2, the CUDA library headers torch reads that CUDA_HOME's toolkit lacks come from the
 #     environment's NVIDIA wheels (CPATH, cuda_headers.sh; one line says which), and a header in neither fails BOOTSTRAP_FAIL_HEADERS.
 #   Record: once vLLM is installed, the environment's path goes in ${XDG_STATE_HOME:-$HOME/.local/state}/verity-bench/venv
-#     (`record_venv`), which benchmarks/harness/env.sh reads where a launch names no environment.
+#     (`record_venv`), which env.sh reads where a launch names no environment.
 #   Outputs: $OUT/readiness.json (schema verity-vllm/readiness/v1: checks{ok, value|error}, identities, measurements network/disk/memory),
 #     $OUT/{pip,cuda_headers,checkpoints}.log, $OUT/bootstrap.fail on a failure, $OUT/staged-<case> for a checkpoint this run
 #     staged; the last stdout line is BOOTSTRAP-OK.
@@ -47,7 +47,7 @@ export HF_HOME=${HF_HOME:-$WORK/hf}
 export PYTHONPATH=$ROOT:$CORE:$RESEARCH${PYTHONPATH:+:$PYTHONPATH}
 export VERITY_TREE=$ROOT
 CASES=B0; OUT=$ROOT/out/bootstrap; MODE=auto; DRY_RUN=0; RECORD_VENV=
-# this user's pinned-vLLM environment, for a launch that names none (benchmarks/harness/env.sh reads it): its path, one line
+# this user's pinned-vLLM environment, for a launch that names none (env.sh reads it): its path, one line
 VENV_RECORD=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
 VENV_RECORD=${VENV_RECORD:+$VENV_RECORD/verity-bench/venv}
 record_venv() {  # PATH: the environment, which holds bin/python

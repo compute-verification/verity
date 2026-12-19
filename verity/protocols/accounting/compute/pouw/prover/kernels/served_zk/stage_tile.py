@@ -11,9 +11,9 @@ frame-v3 path to the entry's side root).  As `hidden_zk/stage.py`'s hiding tile,
 (``fast``, the default, or ``library``) as there.  A window committed before side rows carried their index is refused.
 
 Flock's staging is `verity_flock`'s and `hidden_zk`'s, which verity does not import: `Stager.stage` raises here, and
-`benchmarks/pouw/hidden_zk/served_stage.py`, which runs this with its own `Stager`, supplies it.
+`unplaced/pouw/hidden_zk/served_stage.py`, which runs this with its own `Stager`, supplies it.
 
-  python benchmarks/pouw/hidden_zk/served_stage.py COMMIT_DIR PARAMS UNIT OUT"""
+  python unplaced/pouw/hidden_zk/served_stage.py COMMIT_DIR PARAMS UNIT OUT"""
 from __future__ import annotations
 
 import json
@@ -44,7 +44,7 @@ class Stager:
               staging: str) -> dict:
         """`stage_unit`'s result, with the staged circuit's `circuit_sha512`, `class_sha512` and `circuit_bytes`."""
         raise NotImplementedError("Stager.stage needs verity_flock and hidden_zk's staging, which verity does not import "
-                                  "(compute-accounting/pouw-package-holds-kernels): benchmarks/pouw/hidden_zk/"
+                                  "(compute-accounting/pouw-package-holds-kernels): unplaced/pouw/hidden_zk/"
                                   "served_stage.py's Stager supplies it")
 
 

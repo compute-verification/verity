@@ -6,7 +6,7 @@
 
 RUN_OUT is `emp.sh run h32`'s output (or `emp.sh time`'s), each binary's rows.jsonl under RUN_OUT/<binary>/, and the
 card it ran on in RUN_OUT/env/device.csv (nvidia-smi's name). The runs handed together must name one card, and the Lean
-table is named for it: its card file's `short` (`kit.card_short`) and `Measured`. A probe's note names its class and
+table is named for it: its card file's `short` (`hardware.card_short`) and `Measured`. A probe's note names its class and
 the 32-bit registers one warp instruction of each counted pattern writes a lane:
 
   c=CLASS [s=SHAPE] w=PATTERN:REGS,...
@@ -140,14 +140,14 @@ def card(run_outs: list[Path]) -> str:
 
 
 def short(name: str) -> str:
-    """The ``short`` of the card file whose card nvidia-smi calls ``name`` (`kit.card_short`)."""
+    """The ``short`` of the card file whose card nvidia-smi calls ``name`` (`hardware.card_short`)."""
     root = Path(__file__).resolve().parents[3]
     for path in (root, root / "benchmarks" / "harness", root / "tools" / "config"):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
-    from verity_bench import kit
+    from verity_measure import hardware
 
-    return kit.card_short(name)
+    return hardware.card_short(name)
 
 
 def lean(t: dict, card_short: str) -> str:

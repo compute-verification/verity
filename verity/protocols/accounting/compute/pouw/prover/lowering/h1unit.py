@@ -1,5 +1,5 @@
 """The H1 tile unit as a Flock statement, and the execution phase's commitments it is opened against: what the committer, the
-prover and the verifier of ``benchmarks/pouw/h1_prove/recorded.py`` share.
+prover and the verifier of ``unplaced/pouw/h1_prove/recorded.py`` share.
 
 * **The unit** is `circuit.h1zy.PouwH1TileZy` over `circuit.h1tile.PouwH1Tile{EXACT=GemmAccumulatorS8_v2{K, sm120}, R, C,
   PAIRS=the full grid}` (`h1window.tile_unit`): the H1 tile on its rows' codes, with its z/y record checked.

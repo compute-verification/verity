@@ -140,6 +140,18 @@ def job(tmp_path: Path, phases: list[str], **kw) -> F.Job:
                  configuration=SMALL, phases=phases, workloads="1x8x2", blocks="0", **kw)
 
 
+def test_a_job_reads_its_own_record_and_plain_rows_or_the_named_jobs_never_another(tmp_path: Path) -> None:
+    for name in ("j0", "j2"):
+        store = tmp_path / "work" / "records" / name / "store"
+        store.mkdir(parents=True)
+        (store / "record.json").write_text("{}")
+    assert job(tmp_path, []).store() is None
+    assert job(tmp_path, [], record="j0").store() == tmp_path / "work" / "records" / "j0" / "store"
+    assert job(tmp_path, [], record="j9").store() is None
+    assert job(tmp_path, []).plain() == tmp_path / "work" / "plain" / "j1" / "plain.json"
+    assert job(tmp_path, [], plain_job="j0").plain() == tmp_path / "work" / "plain" / "j0" / "plain.json"
+
+
 def test_a_phase_whose_inputs_no_job_left_is_unmet_and_the_rest_run(tmp_path: Path, monkeypatch, capsys) -> None:
     ran: list[str] = []
     monkeypatch.setattr(F, "RUN", lambda argv, log, seconds, env: ran.append(argv[2]) or 0)
@@ -160,7 +172,7 @@ def test_a_phase_past_its_time_box_is_killed_and_named_and_a_failed_items_refusa
     (tmp_path / "ck").mkdir()
     (tmp_path / "ck" / "config.json").write_text("{}")
     monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
-    store = tmp_path / "work" / "records" / "j0" / "store"
+    store = tmp_path / "work" / "records" / "j1" / "store"
     store.mkdir(parents=True)
     (store / "record.json").write_text("{}")
     asked: list[float] = []
@@ -214,10 +226,3 @@ def test_the_plain_arm_is_given_vllms_own_top_k_built_for_the_card(tmp_path: Pat
     argv, env, _ = j.phase("plain")
     assert argv[argv.index("--stock-topk") + 1] == str(tmp_path / "stock")
     assert env["VERITY_VLLM_SELECTORS"] == str(tmp_path / "selectors")
-
-
-def test_the_old_session_path_runs_this_one() -> None:
-    """Jobs queued before the move name benchmarks/recording_overhead/session.sh."""
-    shim = (ROOT / "benchmarks/recording_overhead/session.sh").read_text().splitlines()
-    assert len(shim) == 2 and shim[1].startswith('exec bash benchmarks/serving/session.sh "$@"')
-    assert (ROOT / shim[1].split()[2]).is_file()

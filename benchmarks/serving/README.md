@@ -30,11 +30,18 @@ on one second engine and writes its launch stream (`launches/N.jsonl`: each laun
 few arguments alignment and the tokens read); `align` aligns from that stream with no engine. Each writes
 `OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
 files `close` and `align` read (advice, emitted tokens, each following boundary 0's index; `POSTED`) into `OUT/store`.
-`figures` writes each workload's figures to `OUT/result.json`; each is 1 at its best.
+A workload's row keeps its times apart: `startup_s` (the engine's start to ready), `warmup_s` (its shape served once with the next
+seed's requests, so that what its sizes compile is compiled; the recording arm's warm-up is an epoch of its own that `close` and
+`replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.
+`figures` writes each workload's figures to `OUT/result.json`, a trial each time the workload was served; each is 1 at its best.
+It refuses arms whose provenance (commit, configuration, seed, engine sizes) differs, and a trial whose two arms served other
+requests or another number of output tokens.
 
 The plain arm is stock vLLM: the configuration's build and checkpoint with the model's own arguments (tensor
-parallel size, KV dtype, drafting) and vLLM's defaults for the rest, with none of the adapter's environment, engine
-settings, pins or plugin. With `--stock-topk DIR` its `cooperative_topk` is vLLM's own, unmodified, compiled for the
+parallel size, KV dtype, drafting), the configuration's sizes the memory rule reads (context length, KV block size
+and pool, requests and tokens a step: with the pool left to vLLM's memory profile the engine's warm-up finds no room
+for the indexer's decode logits) and vLLM's defaults for the rest, with none of the adapter's environment, other
+engine settings, pins or plugin. With `--stock-topk DIR` its `cooperative_topk` is vLLM's own, unmodified, compiled for the
 card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned wheel holds no image of it for a B300
 (compute capability 10.3), on which stock vLLM's engine dies in its warm-up.
 
@@ -47,7 +54,7 @@ card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned 
 The replay and the precheck are measured from the plans alone (`verity_vllm.adapter.aligned`, `prechecked`), so they
 run where the circuit is refused (`circuit_refused`); the blocks asked for (`--blocks`) are materialized, each alone,
 only where it is not. It needs vLLM on the configuration's cards and the tree on `PYTHONPATH`
-(`benchmarks/harness/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
+(`adapters/vllm/ops/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
 recording arm whose engine core ran no recorder is refused.
 
 On the configuration's node, `session.sh` runs the phases `PHASES` names (`cpu build ties checkpoint plain record close
@@ -56,7 +63,7 @@ kept between jobs: the two builds (the canonical selectors and the plain arm's t
 card, reused while their manifest and library match and rebuilt saying why where not; the checkpoint by configuration,
 reused while it passes its check (a generated one is written by `checkpoint.py`, of its base fetching only config.json
 and the tokenizer files); each job's record as `records/<job>/store`. A phase reads what an earlier job left, so one
-job can run one phase (`RECORD` names the record to close or replay; default the newest). Jobs side by side share
+job can run one phase (`RECORD` and `PLAIN` name the job whose record and plain rows it reads; default its own). Jobs side by side share
 `WORK`: each serves on a free port, records under its own name, and makes a build or the checkpoint under a lock,
 beside its place, then renames it there. Without `WORK` all of it is the job's and removed. Its header lists its
 inputs; `OUT/summary.json` holds each phase's row with its workloads' or epochs', and what it left in `WORK`.

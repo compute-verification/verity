@@ -331,17 +331,17 @@ HERE = Path(__file__).resolve().parent
 
 
 def nvcc_bin() -> str:
-    """nvcc on PATH, else the machine's toolkit at 13.0 (`verity_bench.kit.toolkit`: $CUDA_HOME, else the run's machine's
+    """nvcc on PATH, else the machine's toolkit at 13.0 (`verity_measure.hardware.toolkit`: $CUDA_HOME, else the run's machine's
     record); FileNotFoundError, saying why, where neither has one."""
     if found := shutil.which("nvcc"):
         return found
     harness = str(HERE.parents[1] / "benchmarks" / "harness")
     if harness not in sys.path:
         sys.path.insert(0, harness)
-    from verity_bench import kit
+    from verity_measure import hardware
 
     try:
-        nvcc = Path(kit.toolkit("13.0")) / "bin" / "nvcc"
+        nvcc = Path(hardware.toolkit("13.0")) / "bin" / "nvcc"
     except SystemExit as e:
         raise FileNotFoundError(f"nvcc not on PATH, and no toolkit at 13.0: {e}") from e
     if not nvcc.is_file():

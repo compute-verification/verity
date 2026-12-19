@@ -7,7 +7,7 @@
 # in the other, as `pair.sh`'s two sides on two hosts would be (its cases, and its INTERVALS, ATTACKS and OBSERVERS),
 # but on one clock and one host's cores. The attester's bytes leave by a device of their own, `cert0`, which a launch
 # gate can sit on (`--launch cert0,AFTER,OPEN[,MODE]`); loopback takes none. It leaves the cases in OUT/out, their
-# observers' files in OUT/seen and the score in OUT/result.json, and nothing outside its namespaces.
+# observers' files in OUT/seen and the score in OUT/score.json, and nothing outside its namespaces.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "${1:-}" != --inside ]; then
@@ -36,4 +36,4 @@ bash "$here/pair.sh" serve "$address" "$port" "$start" "$out" "$@" &
 serve=$!
 nsenter -t "$peer" -n bash "$here/pair.sh" observe "$address" "$port" "$start" "$out"
 wait "$serve"
-"${PYTHON:-python3}" "$here/run.py" score "$out"/out/* --observer "$out/seen" | tee "$out/result.json"
+"${PYTHON:-python3}" "$here/run.py" score "$out"/out/* --observer "$out/seen" | tee "$out/score.json"

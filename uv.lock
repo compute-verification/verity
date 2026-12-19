@@ -32,8 +32,6 @@ members = [
     "research-tests",
     "verity",
     "verity-attester-timing",
-    "verity-bench",
-    "verity-bench-tests",
     "verity-check",
     "verity-check-tests",
     "verity-circuit-check",
@@ -57,6 +55,8 @@ members = [
     "verity-lean-audit",
     "verity-machine-model",
     "verity-machine-model-tests",
+    "verity-measure",
+    "verity-measure-tests",
     "verity-native-peak",
     "verity-numerical",
     "verity-numerical-tests",
@@ -2342,12 +2342,12 @@ dev = [
     { name = "research" },
     { name = "ruff" },
     { name = "verity" },
-    { name = "verity-bench" },
     { name = "verity-circuit-check" },
     { name = "verity-cli" },
     { name = "verity-config" },
     { name = "verity-difftest" },
     { name = "verity-flock" },
+    { name = "verity-measure" },
     { name = "verity-numerical" },
     { name = "verity-ops" },
     { name = "verity-vllm" },
@@ -2373,13 +2373,13 @@ dev = [
     { name = "research", editable = "tools/research" },
     { name = "ruff", specifier = "==0.17.2" },
     { name = "verity", editable = "." },
-    { name = "verity-bench", editable = "benchmarks/harness" },
     { name = "verity-circuit-check", editable = "tools/verity/circuit_check" },
     { name = "verity-cli", editable = "tools/verity/cli" },
     { name = "verity-config", editable = "tools/config" },
     { name = "verity-difftest", editable = "tools/difftest" },
     { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
-    { name = "verity-numerical", editable = "benchmarks/numerical" },
+    { name = "verity-measure", editable = "tools/measure" },
+    { name = "verity-numerical", editable = "unplaced/numerical" },
     { name = "verity-ops", editable = "infra/ops" },
     { name = "verity-vllm", editable = "adapters/vllm" },
 ]
@@ -2398,32 +2398,6 @@ requires-dist = [
     { name = "verity", editable = "." },
     { name = "verity-config", editable = "tools/config" },
 ]
-
-[[package]]
-name = "verity-bench"
-version = "0.1.0"
-source = { editable = "benchmarks/harness" }
-dependencies = [
-    { name = "verity" },
-    { name = "verity-config" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "verity", editable = "." },
-    { name = "verity-config", editable = "tools/config" },
-]
-
-[[package]]
-name = "verity-bench-tests"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/harness" }
-dependencies = [
-    { name = "verity-bench" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "verity-bench", editable = "benchmarks/harness" }]
 
 [[package]]
 name = "verity-check"
@@ -2464,7 +2438,7 @@ requires-dist = [
     { name = "numpy" },
     { name = "verity", editable = "." },
     { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
-    { name = "verity-numerical", editable = "benchmarks/numerical" },
+    { name = "verity-numerical", editable = "unplaced/numerical" },
     { name = "verity-vllm", editable = "adapters/vllm" },
 ]
 
@@ -2638,7 +2612,7 @@ requires-dist = [
     { name = "blake3", specifier = ">=1.0" },
     { name = "numpy" },
     { name = "verity", editable = "." },
-    { name = "verity-numerical", marker = "extra == 'bench'", editable = "benchmarks/numerical" },
+    { name = "verity-numerical", marker = "extra == 'bench'", editable = "unplaced/numerical" },
     { name = "verity-vllm", editable = "adapters/vllm" },
 ]
 provides-extras = ["bench"]
@@ -2708,6 +2682,32 @@ dependencies = [
 requires-dist = [{ name = "verity-machine-model", editable = "calibration/machine_model" }]
 
 [[package]]
+name = "verity-measure"
+version = "0.1.0"
+source = { editable = "tools/measure" }
+dependencies = [
+    { name = "verity" },
+    { name = "verity-config" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "verity", editable = "." },
+    { name = "verity-config", editable = "tools/config" },
+]
+
+[[package]]
+name = "verity-measure-tests"
+version = "0.0.0"
+source = { virtual = "tests/tools/measure" }
+dependencies = [
+    { name = "verity-measure" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "verity-measure", editable = "tools/measure" }]
+
+[[package]]
 name = "verity-native-peak"
 version = "0.0.0"
 source = { virtual = "tests/calibration/native_peak" }
@@ -2732,7 +2732,7 @@ provides-extras = ["torch"]
 [[package]]
 name = "verity-numerical"
 version = "0.1.0"
-source = { editable = "benchmarks/numerical" }
+source = { editable = "unplaced/numerical" }
 dependencies = [
     { name = "matplotlib" },
     { name = "research" },
@@ -2753,13 +2753,13 @@ requires-dist = [
 [[package]]
 name = "verity-numerical-tests"
 version = "0.0.0"
-source = { virtual = "tests/benchmarks/numerical" }
+source = { virtual = "tests/unplaced/numerical" }
 dependencies = [
     { name = "verity-numerical" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "verity-numerical", editable = "benchmarks/numerical" }]
+requires-dist = [{ name = "verity-numerical", editable = "unplaced/numerical" }]
 
 [[package]]
 name = "verity-ops"
@@ -2864,7 +2864,7 @@ requires-dist = [
     { name = "numpy" },
     { name = "research", editable = "tools/research" },
     { name = "verity", editable = "." },
-    { name = "verity-numerical", editable = "benchmarks/numerical" },
+    { name = "verity-numerical", editable = "unplaced/numerical" },
 ]
 
 [[package]]

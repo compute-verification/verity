@@ -121,19 +121,14 @@ def test_smollm2_layer():
 
 def test_a_run_of_every_configuration_writes_the_least_s_x_under_the_metrics_id(tmp_path, monkeypatch, capsys):
     """With every configuration measured (a tiny b1 layer here, beside the Boolean GEMM), the least s_× of the circuits
-    goes into the run's result under the id `metrics.toml` declares, measured; a run of one configuration writes it
-    partial, with that configuration's model, and each prints its point as one line; a run of some writes none."""
+    goes into the run's result under the id `metrics.toml` declares; a run of one configuration writes it at that
+    configuration's model; a run of some writes none."""
     import json
     import sys
     import tomllib
 
     import run
     from op_circuits.registry import b1
-    from verity_bench import kit
-
-    for name in ("OUT", "RESEARCH_RUN_ID", "RESEARCH_RUN_DIR"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(kit, "host_stamp", lambda: {"commit": None})
     tiny = dict(b1.B0_CONFIG, H=16, NH=1, KVH=1, D=16, I=16, QKV=48, GU=32, V=64, NL=1)
     monkeypatch.setattr(R, "configs", lambda: {"tiny": (tiny, "a test's"), "again": (tiny, "a test's"),
                                                "other": (b1.B0_CONFIG, "a test's")})
@@ -145,18 +140,14 @@ def test_a_run_of_every_configuration_writes_the_least_s_x_under_the_metrics_id(
     monkeypatch.setattr(sys, "argv", ["run.py", "--models", "tiny", "--out", str(tmp_path / "one")])
     assert run.main() == 0
     circuits = json.loads((tmp_path / "one" / "properties.json").read_text())
-    (m,) = json.loads((tmp_path / "one" / "result.json").read_text())["measurements"]
-    assert (m["name"], m["value"], m["mark"], m["model"]) == (row["id"], min(c["s_x"] for c in circuits), "partial",
-                                                              tiny["model"])
-    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {
-        "name": row["id"], "value": m["value"], "unit": row["unit"], "mark": "partial", "model": tiny["model"],
-        "card": None}
+    doc = json.loads((tmp_path / "one" / "result.json").read_text())
+    (m,) = doc["numbers"]
+    assert (m["name"], m["value"], doc["configuration"]) == (row["id"], min(c["s_x"] for c in circuits), tiny["model"])
     monkeypatch.setattr(R, "configs", lambda: {"tiny": (tiny, "a test's")})
     monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / "every")])
     assert run.main() == 0
     circuits = json.loads((tmp_path / "every" / "properties.json").read_text())
-    (m,) = json.loads((tmp_path / "every" / "result.json").read_text())["measurements"]
+    (m,) = json.loads((tmp_path / "every" / "result.json").read_text())["numbers"]
     assert row["id"] == run.METRIC and len(circuits) == 2
-    assert (m["name"], m["value"], m["unit"], m["mark"]) == (row["id"], min(c["s_x"] for c in circuits), row["unit"],
-                                                             "measured")
+    assert (m["name"], m["value"], m["unit"]) == (row["id"], min(c["s_x"] for c in circuits), row["unit"])
     capsys.readouterr()

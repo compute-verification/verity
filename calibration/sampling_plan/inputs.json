@@ -348,7 +348,7 @@
     "prover": "flock-circuit bin-32a698fff862d3db-g1-sm90 (binary 09fbd3d8c1d3, CUDA 13.3), --zk --gpu, FC_HOST_WITNESS and FC_ZK_SERVER unset",
     "verifier": "verity-verify-proof lean-3e804125132e928c (binary f399b8425bd6), verify --zk, one CPU",
     "hardware": "H200 SXM 141 GB (driver 595.91.07), Xeon Platinum 8568Y+, vy-spot-h1",
-    "templates": "GLM-5.3's served proof-block types at TP8 (benchmarks/served_units/stage.py)"
+    "templates": "GLM-5.3's served proof-block types at TP8"
    },
    "price": "cpu_h200",
    "runs": {

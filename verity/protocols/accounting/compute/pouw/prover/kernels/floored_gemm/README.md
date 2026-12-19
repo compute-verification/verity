@@ -12,7 +12,7 @@ until the gate passes: every arm's outputs and receipts are dumped at small shap
 Without a GPU, run the CPU scripts on made-up input:
 
 ~~~sh
-uv run pytest tests/benchmarks/pouw/test_floored_gemm_scripts.py tests/benchmarks/pouw/test_floored_gemm_table.py -q
+uv run pytest tests/unplaced/pouw/test_floored_gemm_scripts.py tests/unplaced/pouw/test_floored_gemm_table.py -q
 ~~~
 
 It prints `8 passed`.
