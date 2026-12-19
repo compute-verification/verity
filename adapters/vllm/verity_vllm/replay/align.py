@@ -428,6 +428,9 @@ def pages(place: Argument, rows: range | None, shape: Sequence[int], slots: np.n
                     or not 0 <= at < table.shape[0] or (last if paged.direct else last // size) >= table.shape[1]:
                 raise Refused("launch-diverged", f"window {w} of table row {at} outside {place.argument}'s "
                                                  f"rows of {paged.width} or its table of shape {table.shape}")
+            if paged.direct and last + 1 < table.shape[1] and table[at, last + 1] != np.array(-1).astype(table.dtype):
+                raise Refused("launch-diverged", f"table row {at} of {place.argument} holds slot {table[at, last + 1]} "
+                                                 f"past the window's {w.size[0]} positions, where its padding is -1")
             for p in range(w.start[0], w.start[0] + w.size[0]):
                 slot = int(table[at, p]) if paged.direct else int(table[at, p // size]) * size + p % size
                 found.append((slot // size, slot % size, w.start[1], w.size[1]))

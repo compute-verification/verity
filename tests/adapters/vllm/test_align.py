@@ -650,7 +650,7 @@ def test_a_constant_that_is_an_arguments_stride_is_held_to_it() -> None:
 
 def test_a_cache_passed_as_bytes_is_read_as_its_elements_at_the_slots_its_table_names() -> None:
     """The decode logits read the indexer cache's fp8 keys and float32 scales, passed as one byte tensor; the sparse
-    attention's keys are a table of slots, one a selected position."""
+    attention's keys are a table of slots, one a selected position, its padding -1 (`full_like(..., -1)`)."""
     from verity_vllm.replay.align import _retyped
 
     cache = Storage(allocation=1, offset=8, shape=(4, 64, 132), strides=(8448, 132, 1), dtype="uint8")
@@ -662,6 +662,9 @@ def test_a_cache_passed_as_bytes_is_read_as_its_elements_at_the_slots_its_table_
     direct = Argument(argument="kv", rows=w, view=Paged(slots="t", dim=1, start=0, stride=4, width=4, tables=(0,),
                                                         direct=True), holds=Operand(name="kv"))
     assert pages(direct, None, (4, 64, 4), np.array([[130, 5]])) == [(2, 8, 12), (0, 20, 24)]
+    assert pages(direct, None, (4, 64, 4), np.array([[130, 5, 2**32 - 1]], np.uint32)) == [(2, 8, 12), (0, 20, 24)]
+    with pytest.raises(Refused, match="holds slot 6 past the window's 2 positions"):
+        pages(direct, None, (4, 64, 4), np.array([[130, 5, 6]], np.uint32))
     assert pages(R(direct, view=R(direct.view, direct=False)), None, (4, 64, 4), np.array([[3]])) == \
         [(3, 0, 4), (3, 4, 8)]
 

@@ -53,7 +53,8 @@ class Paged:
     stride``. The rows' slots are read from the launch's argument ``slots``: a slot mapping's, one a launch row
     (`Rows.PER_TOKEN`); or under the port's window ``k``, whose first index is a position of a request and its second a
     column of the row, that position's slot in row ``tables[k]`` of the block table ``slots``; with ``direct``, of a
-    table of slots, one a position. ``dtype``: the argument's bytes seen as elements of it, where the launch passes the
+    table of slots, one a position, whose entry past the window, where it has one, is -1: the live rows are the
+    window's, the rest padding. ``dtype``: the argument's bytes seen as elements of it, where the launch passes the
     cache as other elements (bytes)."""
 
     slots: str
