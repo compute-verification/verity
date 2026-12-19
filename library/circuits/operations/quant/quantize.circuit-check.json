@@ -1,0 +1,56 @@
+{
+ "definitions": {
+  "Dequantize_v1{K=4,G=4,FORMAT='e4m3'}": {
+   "and": 6072,
+   "type": "bf30c95fc5cc4561df6db9eec92dcf6b35cd5d1abe6bc4dc8f297eb30574407ed601519fdd1eb9a700282871bd6127819b28a8c398c9084edb21ae1c0ce801ba"
+  },
+  "QuantizeGroup_v1{G=32,SCALE='ue8m0',ROUTINE='group'}": {
+   "and": 50603,
+   "type": "f442a52f3b0a92efe7627cbd36975316c27014e86431cd41dfafdd74c0228809f304c1d33d831441a09f5e9489f29fc683aef8b21bff62f4f964f7dec5c2d429"
+  },
+  "Quantize_v1{K=128,G=128,FORMAT='e4m3',SCALE='absmax',ROUTINE='flashinfer',SCALE_OUT='f32'}": {
+   "and": 243366,
+   "type": "5061c39b006b98d8b62882d8350f16dcc358b99782d4042b6e95af03b9435166fcfcfb73a2b7d6a12ac6df6946416d0674dc42d4350bbc5b203e45a13d49d826"
+  },
+  "Quantize_v1{K=16,G=16,FORMAT='e2m1',SCALE='absmax',ROUTINE='nvfp4',SCALE_OUT='f32'}": {
+   "and": 31257,
+   "type": "dd5ddf370ee7b590a589596c29b9c2026580496b7f02fadc8a4ecd3d4441acbadb00e2d22a1834f0334c6a732ad11d8ab0925ae51fb08654f8d5e4b84bc71045"
+  },
+  "Quantize_v1{K=256,G=256,FORMAT='e4m3',SCALE='absmax',ROUTINE='token',SCALE_OUT='f32'}": {
+   "and": 809583,
+   "type": "3bcb873e5299ac859690e94a86540fc5402bbe618aba53e5e30209f4b2359258d890199e799957990d10ae7573361663a477896882bc9ffee668cb7a5e8a2cdf"
+  },
+  "Quantize_v1{K=32,G=32,FORMAT='e4m3',SCALE='absmax',ROUTINE='group',SCALE_OUT='f32'}": {
+   "and": 102787,
+   "type": "7bdabb3aaf3aa8b4567e145bbd0f9dcb335c1485ba304452f20a860d8c282db1e18f62ab86d70b11d697b7fa2226f29ed9b31016f32281cad57e19a728160e34"
+  },
+  "Quantize_v1{K=32,G=32,FORMAT='e4m3',SCALE='ue8m0',ROUTINE='group',SCALE_OUT='byte'}": {
+   "and": 50603,
+   "type": "963f96091ec6539cd586e35143b74a17af7bc1e15caa2bdd5876b9801d190b383e7c3afb880f0cd91a1a542ca6af0134a21315e572b2c978cd6ece4a1fae02e5"
+  },
+  "Quantize_v1{K=32,G=32,FORMAT='e4m3',SCALE='ue8m0',ROUTINE='group',SCALE_OUT='f32'}": {
+   "and": 50603,
+   "type": "f442a52f3b0a92efe7627cbd36975316c27014e86431cd41dfafdd74c0228809f304c1d33d831441a09f5e9489f29fc683aef8b21bff62f4f964f7dec5c2d429"
+  },
+  "Quantize_v1{K=4,G=4,FORMAT='e4m3',SCALE='static',ROUTINE='cuda',SCALE_OUT='f32'}": {
+   "and": 8972,
+   "type": "f9a1f5b41291f9f82b5389d0d7c3c6058989a0884a0ed9a78549b2a76092e9bac50907deee93439a73f6255108bb3570965f532e5e7f19edb68a594d95e86065"
+  },
+  "Quantize_v1{K=4,G=4,FORMAT='e4m3',SCALE='static',ROUTINE='rcp',SCALE_OUT='f32'}": {
+   "and": 7470,
+   "type": "d8e3c7799a31021b08b34d63b4e8ba00d707929deb3416264c525d3c912a883877597bc706cf78709b56e13847b0497d6f384c808be0c082cecb75744f81ef1e"
+  },
+  "Quantize_v1{K=4,G=4,FORMAT='e4m3',SCALE='ue8m0',ROUTINE='triton',SCALE_OUT='f32'}": {
+   "and": 61984,
+   "type": "605c7406c5457378545fde1d1740f03028a6f3e5ef6d3e5d617d87c1420e88e2de8f57240f9125da60fd563e3c32cc9466fe34ea78fc225942f7927e4e9cbca2"
+  },
+  "Quantize_v1{K=4,G=4,FORMAT='int8',SCALE='absmax',ROUTINE='token',SCALE_OUT='f32'}": {
+   "and": 14053,
+   "type": "07d1609fb92ae2c0cf00ebdef0778f38396c54f4adc21e536e680e9c7d40a00a5006d7f8f06b16fd39ad0eddd479500d084b69f9850f36deb28459edf7b273a7"
+  },
+  "Quantize_v1{K=4,G=4,FORMAT='int8',SCALE='static',ROUTINE='token',SCALE_OUT='f32'}": {
+   "and": 11988,
+   "type": "751f9b97607f0026b430feb3003ecbd59ce3f4f8192bb88da2cafa11a4b3ebac52a334d3ec7abdaa124a58905501c6106e74df9af392d00307957a17c6535e32"
+  }
+ }
+}
