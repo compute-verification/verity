@@ -28,13 +28,15 @@ class Mode(enum.Enum):
 @dataclass(frozen=True, kw_only=True)
 class Card:
     """A GPU model as its data sheet states it; ``drivers`` are the names its driver reports for it, ``capability`` the
-    (major, minor) its architecture ``sm_<major><minor>[a|f]`` names."""
+    (major, minor) its architecture ``sm_<major><minor>[a|f]`` names, ``memory`` the bytes of device memory a program
+    gets (``store.dram``)."""
 
     sku: str
     arch: str
     capability: tuple[int, int]
     sms: int
     drivers: tuple[str, ...]
+    memory: int
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -143,7 +145,7 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
 
 
 def card(sku: str, cards: Path) -> Card:
-    """The card ``sku`` from its data sheet ``cards/<sku>.toml``: its architecture, SM count and driver names."""
+    """The card ``sku`` from its data sheet ``cards/<sku>.toml``: its architecture, SM count, driver names and memory."""
     where = f"card {sku}"
     path = cards / f"{sku}.toml"
     if not path.is_file():
@@ -160,8 +162,9 @@ def card(sku: str, cards: Path) -> Card:
     arch = _str(sheet, "arch", where)
     if (m := re.fullmatch(r"sm_(\d+)(\d)[af]?", arch)) is None:
         raise Refused("configuration-malformed", f"{where}.arch: sm_<major><minor>, then a or f, not {arch!r}")
+    dram = _table(_table(sheet, "store", where), "dram", f"{where}.store")
     return Card(sku=sku, arch=arch, capability=(int(m[1]), int(m[2])), sms=_positive(count, "value", f"{where}.sm.count"),
-                drivers=tuple(d["value"] for d in drivers))
+                drivers=tuple(d["value"] for d in drivers), memory=_positive(dram, "value", f"{where}.store.dram"))
 
 
 def _checkpoint(table: Mapping[str, Any], where: str) -> Checkpoint:

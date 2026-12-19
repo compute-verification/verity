@@ -25,7 +25,7 @@ from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Checkpoint, Configuration, Hub, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES
-from verity_vllm.kernels.kernel import Argument, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
+from verity_vllm.kernels.kernel import Argument, Call, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
 from verity_vllm.model.describe import Model, describe
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align, pages
@@ -449,8 +449,11 @@ R = dataclasses.replace
                  id="overwritten"),
     pytest.param(before(TOPK, fill(R(LOGITS, shape=(1, 64)))), "partly overwritten by aten.zero_.default",
                  id="partly-overwritten"),
+    pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(256, 256), strides=(256, 1)),
+                                   R(LOGITS, shape=(256, 256), strides=(256, 1)))),
+                 r"reads part of a copy \(aten.copy_.default\) other than rows of it", id="part-of-a-copy"),
     pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(512, 128)), R(LOGITS, shape=(512, 128)))),
-                 r"reads part of a copy \(aten.copy_.default\)", id="part-of-a-copy"),
+                 "holds nothing a planned call or a copy wrote", id="rows-of-a-copy-of-nothing"),
     pytest.param(before(TOPK, copy(R(LOGITS, strides=(1, 256)), LOGITS)), "reads .*, where out of .* is",
                  id="copied-out-of-order"),
     pytest.param(before(W13, fill(WEIGHTS)), "launch 3: call 0 port weight: reads registered weights a launch of this step "
@@ -677,7 +680,7 @@ def test_a_constant_that_is_an_arguments_stride_is_held_to_it() -> None:
 
 def test_a_cache_passed_as_bytes_is_read_as_its_elements_at_the_slots_its_table_names() -> None:
     """The decode logits read the indexer cache's fp8 keys and float32 scales, passed as one byte tensor; the sparse
-    attention's keys are a table of slots, one a selected position."""
+    attention's keys are a table of slots, one a selected position, its padding -1 (`full_like(..., -1)`)."""
     from verity_vllm.replay.align import _retyped
 
     cache = Storage(allocation=1, offset=8, shape=(4, 64, 132), strides=(8448, 132, 1), dtype="uint8")
@@ -689,6 +692,9 @@ def test_a_cache_passed_as_bytes_is_read_as_its_elements_at_the_slots_its_table_
     direct = Argument(argument="kv", rows=w, view=Paged(slots="t", dim=1, start=0, stride=4, width=4, tables=(0,),
                                                         direct=True), holds=Operand(name="kv"))
     assert pages(direct, None, (4, 64, 4), np.array([[130, 5]])) == [(2, 8, 12), (0, 20, 24)]
+    assert pages(direct, None, (4, 64, 4), np.array([[130, 5, 2**32 - 1]], np.uint32)) == [(2, 8, 12), (0, 20, 24)]
+    with pytest.raises(Refused, match="holds slot 6 past the window's 2 positions"):
+        pages(direct, None, (4, 64, 4), np.array([[130, 5, 6]], np.uint32))
     assert pages(R(direct, view=R(direct.view, direct=False)), None, (4, 64, 4), np.array([[3]])) == \
         [(3, 0, 4), (3, 4, 8)]
 
@@ -756,3 +762,50 @@ def test_a_carried_port_holds_each_output_row_by_value() -> None:
     _by_value(plan, 0, 1, ids, range(3), pieces, Reader(9))
     with pytest.raises(Refused, match="rows 2:3 of carried ids hold"):
         _by_value(plan, 0, 1, ids, range(3), pieces, Reader(5))
+
+
+def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:
+    """Two launches write one cache row each, at slots 3 and 5; a third reads slot 3, held to the first launch, which
+    the second's write at slot 5 leaves as it was."""
+    from types import SimpleNamespace
+
+    from verity_vllm.kernels.kernel import Launch
+
+    cache = Storage(allocation=1, offset=0, shape=(2, 8, 4), strides=(32, 4, 1), dtype="bfloat16")
+    slots = {0: 3, 1: 5, 2: 3}
+
+    class Reader:
+        def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+            return np.array([slots[launch]])
+
+    def launch(k: int, write: bool) -> Planned:
+        port = paged(Rows.PER_TOKEN)
+        call = Call(definition=SimpleNamespace(name="D"), statics={}, rows=range(1),
+                    inputs={} if write else {"kv": port}, outputs={"kv": port} if write else {})
+        sources = {} if write else {"kv": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="kv",
+                                                  rows=Slice(start=0, stop=1), columns=None),)}
+        sig = Signature(f"k{k}", Entry.TRITON, writes=("kv",) if write else (), warps=4)
+        return Planned(operation="", layer=None, launch=Launch(signature=sig, calls=(call,)), sources=(sources,))
+
+    p = StepPlan(step=0, replay_block=0, launches=((launch(0, True), launch(1, True), launch(2, False)),), emits={})
+    ops = [Observed(symbol=f"k{k}", entry=Entry.TRITON, constants={}, warps=4, grid=(), arguments={"kv": cache})
+           for k in range(3)]
+    assert align(p, 0, ops, Reader()).observed == (0, 1, 2)
+    slots[1] = 3
+    with pytest.raises(Refused, match="launch 2: call 0 port kv: reads .* where the plan names kv"):
+        align(p, 0, ops, Reader())
+
+
+def test_rows_of_a_copy_are_the_same_rows_of_its_source() -> None:
+    """The speculator's `hidden_states[:num_reqs] = sample_hidden_states`, one copy of every request's row, which the
+    next draft pass's embedding reads a row a call."""
+    from verity_vllm.replay.align import _copied_rows, _Write
+
+    source = Storage(allocation=1, offset=0, shape=(4, 6), strides=(6, 1), dtype="bfloat16")
+    dest = Storage(allocation=2, offset=12, shape=(4, 6), strides=(6, 1), dtype="bfloat16")
+    entry = _Write(dest, None, "", source, "aten.copy_.default")
+    assert _copied_rows(R(dest, offset=24, shape=(1, 6)), entry) == R(source, offset=12, shape=(1, 6))
+    assert _copied_rows(R(dest, shape=(24,), strides=(1,)), entry) == source
+    for part in (R(dest, offset=27, shape=(1, 3)), R(dest, offset=30, shape=(2, 6))):
+        with pytest.raises(Refused, match="other than rows of it"):
+            _copied_rows(part, entry)

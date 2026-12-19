@@ -1,11 +1,12 @@
 """The second engine's launch stream as a file, so alignment reruns with no engine: each step's observed launches
-(signatures and storages, no tensor values) and the few arguments the replay read (`READ_LIMIT` bytes at most each:
-the paged views' slots and the emitted tokens), one JSON object a line."""
+(signatures and storages, no tensor values) and the few arguments the replay read (`READ_LIMIT` bytes at most each,
+compressed: the paged views' slots and tables and the emitted tokens), each once a step, one JSON object a line."""
 
 from __future__ import annotations
 
 import base64
 import json
+import zlib
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any
@@ -21,7 +22,7 @@ from .engine import SecondEngine
 from .values import Moment
 
 READ_LIMIT = 1 << 16
-"""The most bytes of one read argument the stream holds; a larger one is noted as not held."""
+"""The most bytes of one read argument the stream holds, compressed; a larger one is noted as not held."""
 
 
 def observed(o: Observed) -> dict[str, Any]:
@@ -59,6 +60,7 @@ class Recording:
 
     def __init__(self, engine: SecondEngine, out: IO[str]) -> None:
         self._engine, self._out = engine, out
+        self._read: set[tuple[int, int, str, bool]] = set()
 
     def _write(self, record: Mapping[str, Any]) -> None:
         self._out.write(json.dumps(record, sort_keys=True, default=_plain) + "\n")
@@ -76,21 +78,28 @@ class Recording:
             self._write({"step": step.step, "refused": [e.reason, e.detail]})
             raise
         self._write({"step": step.step, "launches": [[observed(o) for o in rank] for rank in seen]})
+        self._read = set()
         return seen
 
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
         at = [rank, launch, argument, end]
+        written = (rank, launch, argument, end) in self._read
+        self._read.add((rank, launch, argument, end))
         try:
             value = np.ascontiguousarray(self._engine.read(rank, launch, argument, end))
         except Refused as e:
-            self._write({"read": at, "refused": [e.reason, e.detail]})
+            if not written:
+                self._write({"read": at, "refused": [e.reason, e.detail]})
             raise
-        if value.nbytes > READ_LIMIT:
-            self._write({"read": at, "refused": ["values-unavailable",
-                                                 f"{value.nbytes} bytes, more than the stream holds of one value"]})
+        if written:
+            return value
+        packed = zlib.compress(value.tobytes())
+        if len(packed) > READ_LIMIT:
+            self._write({"read": at, "refused": ["values-unavailable", f"{value.nbytes} bytes, {len(packed)} compressed, "
+                                                                       "more than the stream holds of one value"]})
         else:
-            self._write({"read": at, "dtype": value.dtype.str, "shape": list(value.shape),
-                         "data": base64.b64encode(value.tobytes()).decode()})
+            self._write({"read": at, "dtype": value.dtype.str, "shape": list(value.shape), "zlib": True,
+                         "data": base64.b64encode(packed).decode()})
         return value
 
     def close(self) -> None:
@@ -144,7 +153,9 @@ class Replayed:
             raise Refused("values-unavailable", f"rank {rank}: argument {argument} of launch {launch} is not in the stream")
         if "refused" in record:
             raise refused(record)
-        return np.frombuffer(base64.b64decode(record["data"]), np.dtype(record["dtype"])).reshape(record["shape"])
+        data = base64.b64decode(record["data"])
+        return np.frombuffer(zlib.decompress(data) if record.get("zlib") else data,
+                             np.dtype(record["dtype"])).reshape(record["shape"])
 
     def close(self) -> None:
         pass

@@ -494,22 +494,24 @@ class RankPlanner:
         """``env``'s values at the launch rows ``indices``."""
         return {k: v if isinstance(v, Output) else pick(v, indices) for k, v in env.items()}
 
-    def run(self, program: Sequence[Op], env: dict[str, PassValue], rows: Sequence[LaunchRow], spans: tuple[Span, ...]) -> None:
+    def run(self, program: Sequence[Op], env: dict[str, PassValue], rows: Sequence[LaunchRow], spans: tuple[Span, ...],
+            selected: tuple[int, ...] = ()) -> None:
         """Plan ``program`` over the launch ``rows``, each run of its operations by the kernel its dispatch row names,
-        binding what each operation writes into ``env``."""
+        binding what each operation writes into ``env``; ``selected`` as `Invocation`'s."""
         i = 0
         while i < len(program):
             kernel, n = self.dispatch.match(program, i)
             run, i = program[i:i + n], i + n
             invocation = Invocation(layer=run[0].layer, spans=spans, launch_tokens=len(rows), module=run[0].module,
-                          features=run[0].features, operands=frozenset(k for op in run for k in (*op.reads, *op.writes)))
+                          features=run[0].features, operands=frozenset(k for op in run for k in (*op.reads, *op.writes)),
+                          selected=selected)
             base, written = len(self.planned), dict[str, PassValue]()
             for li, launch in enumerate(kernel.launches(invocation, self.model, self.dispatch.configuration)):
                 launch = shifted(launch, base, wired=False)
                 sources = []
                 for ci, call in enumerate(launch.calls):
                     who = CallId(step=self.step, rank=self.rank, launch=base + li, call=ci)
-                    sources.append(MappingProxyType({port: self.source(run, call, arg, env, rows, base)
+                    sources.append(MappingProxyType({port: self.source(run, call, arg, env, rows, base, selected)
                                                      for port, arg in call.inputs.items()}))
                     for port, out in call.outputs.items():
                         op = _part(run, out)
@@ -520,7 +522,9 @@ class RankPlanner:
             env.update(written)
 
     def source(self, run: Sequence[Op], call: Call, arg: Place, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
-               base: int) -> tuple[Source, ...]:
+               base: int, selected: tuple[int, ...] = ()) -> tuple[Source, ...]:
+        """Where ``arg`` of ``call`` comes from; a cache an operation reads by an earlier pass's selection, through each
+        row's ``selected`` keys."""
         if isinstance(arg, Wired):
             cut = None if arg.rows is None else Slice(start=arg.rows.start, stop=arg.rows.stop)
             return (*(Output(call=CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=k), port=arg.port,
@@ -544,10 +548,12 @@ class RankPlanner:
                                        "which an earlier operation of its run writes: it wires it")
         if isinstance(read, Cache):
             ends: dict[int, int] = {}
-            for row in (rows[i] for i in span):
+            reused = bool(selected) and "selection" in op.reads
+            for i in span:
+                row = rows[i]
                 if row is not None:
                     request, position = row
-                    ends[request] = max(ends.get(request, 0), position + 1)
+                    ends[request] = max(ends.get(request, 0), selected[i] if reused else position + 1)
             return tuple(x for request, end in ends.items() for x in self.cache(op, read.name, request, end))
         if isinstance(read, Read) and read.prefix:
             return self.value(op, read.key, _within(read.columns, arg.holds.columns, op), env, rows, _prefix(rows, span))

@@ -190,3 +190,14 @@ def test_a_recorded_epoch_of_an_eight_token_prompt_closes() -> None:
     for r in records:
         compiler.feed(r)
     assert compiler.emitted().applications
+
+
+def test_a_later_draft_pass_attends_to_the_keys_the_first_selected() -> None:
+    """Under index_share_for_mtp_iteration a later draft pass reads the first pass's selection for its request's last
+    row: an eight-token prompt's later drafts attend to positions 0 to 7, not to their own, as vLLM's page table of
+    eight valid slots says."""
+    attended = [p for p in prefill(8, 1).launches[0] if p.layer == 7 and p.launch.calls
+                and p.launch.calls[0].definition.name.startswith("SparseMlaE4m3Trtllm")]
+    keys = [[c.inputs["kv"].rows[0].size[0] for c in p.launch.calls] for p in attended]
+    assert keys == [list(range(1, 9)), [8], [8], [8], [8]]
+    assert all(sum(o.rows.stop - o.rows.start for o in p.sources[0]["kv"]) == 8 for p in attended[1:])

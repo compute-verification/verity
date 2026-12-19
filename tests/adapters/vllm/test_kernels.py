@@ -186,6 +186,18 @@ def llama(**rope: object) -> Model:
     return dataclasses.replace(m, rope=dataclasses.replace(m.rope, **rope))
 
 
+@pytest.mark.parametrize(("spans", "chunks"), [
+    (((0, 8000), (0, 8000)), [(range(0, 1), range(0, 8000)), (range(1, 2), range(0, 8000))]),
+    (((0, 16384),), [(range(0, 1), range(0, 8192)), (range(0, 1), range(8192, 16384))]),
+    (((1032192, 16384),), [(range(0, 1), range(q, q + 128)) for q in range(0, 16384, 128)]),
+])
+def test_the_indexer_s_prefill_chunks_are_vllm_s(spans: tuple[tuple[int, int], ...],
+                                                 chunks: list[tuple[range, range]]) -> None:
+    from verity_vllm.kernels.attention import indexer_split, prefill_chunks
+
+    assert prefill_chunks(indexer_split(shape(*spans), C8), C8) == chunks
+
+
 @pytest.mark.parametrize(("kernel", "at", "model", "c", "match"), [
     pytest.param(("sparse_mla", "fp8"), shape((100, 1), (0, 200)), MODEL, C8,
                  "decodes beside a dense prefill quantize the query at a static scale", id="decode-beside-prefill"),
@@ -195,8 +207,8 @@ def llama(**rope: object) -> Model:
                  id="dense-prefill-with-context"),
     pytest.param(("sparse_mla", "fp8"), shape((100, 1)), MODEL, dataclasses.replace(C8, kv_cache_dtype="bf16"),
                  "sparse MLA over a bf16 latent cache", id="bf16-cache"),
-    pytest.param(("indexer", "fp8"), shape((0, 16384)), MODEL, C8,
-                 "prefill logits past one launch's budget", id="logits-budget"),
+    pytest.param(("indexer", "fp8"), shape((0, 12000)), MODEL, C8,
+                 "vLLM splits the indexer's prefill into 2 launches", id="logits-budget"),
     pytest.param(("all_reduce_rmsnorm", "bfloat16"), shape((0, 1)), MODEL,
                  dataclasses.replace(C8, card=dataclasses.replace(C8.card, sms=1)), "no capture on b300",
                  id="no-capture"),
@@ -274,7 +286,7 @@ def test_the_indexer_names_the_logits_entries_where_the_replay_observes_them(at:
 def test_the_decodes_selector_states_its_width_and_writes_its_output() -> None:
     """`persistent_topk(logits, lengths, output, workspace, k, max_seq_len)`, the logits max_model_len wide."""
     selector = DISPATCH.kernel(("indexer", "fp8")).launches(shape((100, 1)), MODEL, C8)[-1]
-    assert (dict(selector.signature.constants), selector.signature.writes) == ({"k": 2048, "max_seq_len": 16384},
+    assert (dict(selector.signature.constants), selector.signature.writes) == ({"k": 2048, "max_seq_len": 1 << 20},
                                                                                ("output",))
     assert {p.argument for c in selector.calls for p in (*c.inputs.values(), *c.outputs.values())
             if hasattr(p, "argument")} <= {"logits", "lengths", "output", "workspace"}
@@ -288,7 +300,7 @@ def test_the_sparse_attention_maps_its_selection_to_slots_and_absorbs_into_the_l
     assert (slots.symbol.rsplit(".", 2)[1], slots.grid, slots.warps, launches[0].calls) == (
         "ConvertReqIndexToGlobalIndexKernel", (1, 1), 8, ())
     assert {k: slots.constants[k] for k in ("BLOCK_N", "BLOCK_SIZE", "SINGLE_TILE", "bt_stride0")} == {
-        "BLOCK_N": 2048, "BLOCK_SIZE": 64, "SINGLE_TILE": True, "bt_stride0": 256}
+        "BLOCK_N": 2048, "BLOCK_SIZE": 64, "SINGLE_TILE": True, "bt_stride0": (1 << 20) // 64}
     assert ({k: attention.constants[k] for k in ("bmm1_scale", "max_seq_len", "uses_shared_paged_kv_idx")},
             attention.writes) == ({"bmm1_scale": "0.0625", "max_seq_len": 2048, "uses_shared_paged_kv_idx": True}, ())
     assert (absorbed.symbol, absorbed.writes, launches[2].calls[0].outputs["out"].argument) == ("aten.bmm.out",

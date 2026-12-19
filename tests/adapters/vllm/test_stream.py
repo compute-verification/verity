@@ -29,7 +29,9 @@ class Engine:
 
     def read(self, rank, launch, argument, end):
         if argument == "big":
-            return np.zeros(READ_LIMIT + 1, np.uint8)
+            return np.random.default_rng(0).integers(0, 256, 2 * READ_LIMIT, np.uint8)
+        if argument == "padded":
+            return np.full(4 * READ_LIMIT, -1, np.int32)
         if argument == "absent":
             raise Refused("values-unavailable", "not kept")
         return np.arange(6, dtype=np.int32).reshape(2, 3)
@@ -39,6 +41,7 @@ class Engine:
 
 
 def test_a_stream_answers_as_the_engine_did_and_holds_no_large_value(tmp_path: Path) -> None:
+    """A read is held compressed, once a step: a large table of padding is held, random bytes past the limit are not."""
     path = tmp_path / "0.jsonl"
     with path.open("w") as f:
         live = Recording(Engine(), f)
@@ -46,6 +49,8 @@ def test_a_stream_answers_as_the_engine_did_and_holds_no_large_value(tmp_path: P
         assert live.step(NS(step=1), (), (), ()) == ((LAUNCH,),)
         live.read(0, 0, "slots", False)
         live.read(0, 0, "big", True)
+        live.read(0, 0, "padded", False)
+        live.read(0, 0, "padded", False)
         with pytest.raises(Refused):
             live.read(0, 0, "absent", True)
         with pytest.raises(Refused):
@@ -55,6 +60,7 @@ def test_a_stream_answers_as_the_engine_did_and_holds_no_large_value(tmp_path: P
     ((seen,),) = again.step(NS(step=1), (), (), ())
     assert seen == LAUNCH and seen.grid == (2,) and type(seen.constants["n"]) is int
     assert (again.read(0, 0, "slots", False) == np.arange(6, dtype=np.int32).reshape(2, 3)).all()
+    assert (again.read(0, 0, "padded", False) == -1).all() and path.read_text().count('"padded"') == 1
     for argument, detail in (("big", "more than the stream holds of one value"), ("absent", "not kept"),
                              ("other", "not in the stream")):
         with pytest.raises(Refused, match=detail):

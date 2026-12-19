@@ -60,6 +60,7 @@ def test_every_entry_loads(name: str) -> None:
     sheet = tomllib.loads((C.CARDS / f"{c.card.sku}.toml").read_text())
     assert (c.name, c.card.arch, c.card.sms) == (name, sheet["arch"], sheet["sm"]["count"]["value"])
     assert c.card.drivers == tuple(d["value"] for d in sheet["driver"])
+    assert c.card.memory == sheet["store"]["dram"]["value"]
     assert c.world >= 1 and list(c.capture_sizes) == sorted(set(c.capture_sizes))
 
 
@@ -70,27 +71,58 @@ def test_every_entry_states_a_kv_block_size_the_sparse_indexers_backend_takes(na
     assert C.load(name).engine["block_size"] in attention.INDEXER_KV_BLOCKS
 
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "configs"
+CONFIGS = {"glm53-fp8-b300-tp8-mtp5": "GLM53.config.json", "glm53-7l-fp8-b300-tp1-mtp5": "GLM53-7l-tp1.config.json"}
+
+
+def model(name: str, rank: int = 0) -> Any:
+    from verity_vllm.compiler.programs import BLOCKS
+    from verity_vllm.model.architectures import ARCHITECTURES
+    from verity_vllm.model.describe import describe
+
+    c = C.load(name)
+    return describe((FIXTURES / CONFIGS[name]).read_bytes(), c.checkpoint, c.world, rank, ARCHITECTURES,
+                    {k: b.describe for k, b in BLOCKS.items()})
+
+
+@pytest.mark.parametrize("name", sorted(CONFIGS))
+def test_every_entry_serves_its_model_s_whole_context(name: str) -> None:
+    assert C.load(name).engine["max_model_len"] == model(name).rope.positions == 1 << 20
+
+
 @pytest.mark.parametrize("name", sorted(SUPPORTED))
-def test_every_entry_keeps_the_indexers_decode_logits_inside_what_vllm_profiles(name: str) -> None:
-    from verity_vllm.kernels import attention
+def test_every_entry_states_a_kv_pool_of_one_whole_request_with_its_drafts(name: str) -> None:
+    # Stated, not measured: the replay's eager engine profiles no CUDA graphs and would size another pool than the
+    # served one, which `VllmApi.restore` refuses. One block more is vLLM's null block.
+    c = C.load(name)
+    e, drafted = c.engine, c.drafting.tokens if c.drafting else 0
+    assert e["num_gpu_blocks_override"] == -(-(e["max_model_len"] + drafted) // e["block_size"]) + 1
 
-    assert attention.decode_logits(C.load(name)) <= attention.MAX_LOGITS
+
+def test_the_full_model_s_allocations_at_its_whole_context() -> None:
+    from verity_vllm.replay.engine import allocations
+
+    held = allocations(C.load("glm53-fp8-b300-tp8-mtp5"), model("glm53-fp8-b300-tp8-mtp5"))
+    # a token's caches: 78 layers and the draft's of 576 fp8 latent bytes, 22 indexers of 128 fp8 keys and a f32 scale
+    assert held["KV pool"] == 16386 * 64 * (79 * 576 + 22 * 132)
+    assert held["indexer decode logits"] == 24 << 30 and held["indexer prefill keys"] == 40 * (1 << 20) * 132
+    assert held["top-k buffers"] == 2 * 16384 * 2048 * 4
 
 
-def test_the_model_s_own_length_makes_the_indexer_ask_for_24_gib() -> None:
-    from verity_vllm.kernels import attention
+@pytest.mark.parametrize("name", sorted(CONFIGS))
+def test_every_entry_s_stated_allocations_fit_its_card(name: str) -> None:
+    from verity_vllm.replay.engine import fit
+
+    fit(C.load(name), (FIXTURES / CONFIGS[name]).read_bytes())
+
+
+def test_allocations_past_the_card_are_refused_with_their_numbers() -> None:
+    from verity_vllm.replay.engine import fit
 
     c = C.load("glm53-7l-fp8-b300-tp1-mtp5")
-    served = dataclasses.replace(c, engine={**c.engine, "max_model_len": 1 << 20})
-    assert (attention.decode_logits(c), 4 * attention.decode_logits(served)) == (6144 * 16384, 24 << 30)
-
-
-@pytest.mark.parametrize("name", sorted(SUPPORTED))
-def test_every_entry_states_a_kv_pool_holding_a_request_of_its_length(name: str) -> None:
-    # Stated, not measured: the replay's eager engine profiles no CUDA graphs and would size another pool than the
-    # served one, which `VllmApi.restore` refuses.
-    e = C.load(name).engine
-    assert e["num_gpu_blocks_override"] > -(-e["max_model_len"] // e["block_size"])
+    e = refused("memory-exceeded", fit, dataclasses.replace(c, engine={**c.engine, "num_gpu_blocks_override": 1 << 20}),
+                (FIXTURES / CONFIGS[c.name]).read_bytes())
+    assert f"KV pool {(1 << 26) * 5268} B" in e.detail and f"b300-sxm-270gb's {c.card.memory} B" in e.detail
 
 
 def test_the_glm53_entry() -> None:
@@ -221,6 +253,8 @@ def test_a_card_is_read_from_its_data_sheet(tmp_path: Path) -> None:
     (lambda sheet: sheet.update(driver=[{"source": "a data sheet"}]), "driver"),
     (lambda sheet: sheet.update(sm=148), "sm"),
     (lambda sheet: sheet["sm"].update(count=148), "sm.count"),
+    (lambda sheet: sheet.pop("store"), "store"),
+    (lambda sheet: sheet["store"]["dram"].update(value=2.5e11), "store.dram"),
 ])
 def test_a_malformed_data_sheet_is_refused_by_name(tmp_path: Path, edit: Any, named: str) -> None:
     sku = SUPPORTED[NAME]["card"]
