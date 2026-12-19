@@ -1,5 +1,5 @@
 """`MultiHeadAttentionPrefill_v1`: its reference against the word Definitions it replaces, its gates against its reference in
-each rope layout, and its units' lowering against the replaced Definitions' on bits (`lowering_compare.deep_sigma`)."""
+each rope layout, and its units' lowering against the replaced Definitions' on bits (`lowering_compare.sigma`)."""
 from __future__ import annotations
 
 import numpy as np

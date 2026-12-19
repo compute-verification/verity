@@ -14,7 +14,6 @@ import ast
 import re
 import resource
 import sys
-import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,7 +25,6 @@ class Lowering:
     target: str
     ands: int
     type: str
-    seconds: float
 
 
 def registry():
@@ -119,7 +117,6 @@ def lower(target: Any, label: str = "") -> Lowering:
     from verity_flock import gf2
     from verity_flock import ir_lower as IL
 
-    t0 = time.perf_counter()
     t = resolve(target)
     params = t.signature()[0] if hasattr(t, "signature") else t.params
     widths = [w for _n, pt in params for w in pt.leaf_widths()]
@@ -127,7 +124,7 @@ def lower(target: Any, label: str = "") -> Lowering:
     outs = IL.lower(C, t, [C.input(f"in{j}", w) for j, w in enumerate(widths)])
     for k, o in enumerate(outs):
         C.output(f"out{k}", o)
-    return Lowering(label or t.id, C.counts()["ands"], lowering_type(C), time.perf_counter() - t0)
+    return Lowering(label or t.id, C.counts()["ands"], lowering_type(C))
 
 
 def compare(old: str, new: str) -> tuple[Lowering, Lowering]:
@@ -142,7 +139,7 @@ def main(argv: list[str]) -> int:
     table = registry()
     got = [lower(parse(a, table), a) for a in argv]
     for g in got:
-        print(f"{g.target}: and={g.ands} type={g.type[:32]} ({g.seconds:.1f}s)")
+        print(f"{g.target}: and={g.ands} type={g.type[:32]}")
     print(f"peak {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.2f} GiB")
     if len(got) == 2:
         same = got[0].type == got[1].type
