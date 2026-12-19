@@ -119,3 +119,38 @@ def test_a_timed_view_pairs_each_record_with_its_time_and_is_timed_once(monkeypa
         with pytest.raises(D.Refused) as e:
             again.timed("at-once")
         assert (e.value.name, str(e.value)) == ("timed-twice", f"{again.identity} is timed already: time the dataset it was timed from")
+
+
+TOKENS = """kind = "completion-requests"
+[generated]
+generator = "token-requests"
+version = 1
+seed = {seed}
+[generated.parameters]
+count = 6
+token_ids = [5, 9]
+prompt_tokens = [{prompt}]
+output_tokens = [2, 4]
+sampling = {{ temperature = 0.5, top_p = 0.9 }}
+"""
+
+
+def test_token_requests_draw_lengths_and_ids_in_their_ranges_from_the_seed(monkeypatch, tmp_path):
+    _define(monkeypatch, tmp_path, a=TOKENS.format(seed=1, prompt="3, 7"), b=TOKENS.format(seed=2, prompt="3, 7"),
+            bad=TOKENS.format(seed=1, prompt="7, 3"))
+    records = list(D.open("a"))
+    assert records == list(D.open("a")) and records != list(D.open("b")) and len(records) == 6
+    for r in records:
+        assert set(r) == {"prompt", "max_tokens", "seed", "temperature", "top_p"} and (r["temperature"], r["top_p"]) == (0.5, 0.9)
+        assert 3 <= len(r["prompt"]) <= 7 and set(r["prompt"]) <= set(range(5, 9)) and 2 <= r["max_tokens"] <= 4
+    assert len({len(r["prompt"]) for r in records}) > 1
+    with pytest.raises(ValueError, match="prompt_tokens \\[7, 3\\]"):
+        list(D.open("bad"))
+
+
+def test_the_smallest_glm53_load_is_one_greedy_request_of_eight_ids_and_two_outputs():
+    ds = D.open("glm53_requests_1_8_2")
+    [record] = list(ds)
+    assert ds.kind == "completion-requests" and ds.identity.startswith("generated:token-requests/v1:seed=0:")
+    assert (len(record["prompt"]), record["max_tokens"], record["temperature"], record["ignore_eos"]) == (8, 2, 0.0, True)
+    assert all(0 <= t < 154820 for t in record["prompt"])
