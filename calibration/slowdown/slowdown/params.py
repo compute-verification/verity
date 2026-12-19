@@ -228,7 +228,7 @@ def _k_range() -> tuple[float, float]:
 def _policies() -> list[Param]:
     cal = entry(CALIBRATIONS, CALIBRATION)
     low, high = _k_range()
-    where = f"benchmarks/slowdown/data/calibrations.json {CALIBRATION}"
+    where = f"calibration/slowdown/data/calibrations.json {CALIBRATION}"
     return [
         Param(f"policy.{CALIBRATION}.gamma", cal["Gamma"], "FLOP", status="declared",
               source=f"{where} Gamma: 1M tokens x 2 x 32B active"),

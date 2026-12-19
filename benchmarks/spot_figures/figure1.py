@@ -96,7 +96,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(__file__).resolve().parents[2]
 ADVERSARY, DEPLOYMENTS, HARDWARE = ("calibration/census/adversary.json", "calibration/census/deployments.json",
                                     "calibration/census/hardware.json")
-SLOWDOWN, SLOWDOWN_HARDWARE = "benchmarks/slowdown/data/reference.toml", "benchmarks/slowdown/data/hardware.toml"
+SLOWDOWN, SLOWDOWN_HARDWARE = "calibration/slowdown/data/reference.toml", "calibration/slowdown/data/hardware.toml"
 WORLD, DATACENTER, CENSUS_WORLD = "world-h200", "dc-12500-machines-600s", "world-inference-2027"
 #: the H200's dense FP8 peak is the H100 SXM5's (one die, one clock)
 PEAK, READING = "h100-sxm-80gb-sm/e4m3", "datasheet"

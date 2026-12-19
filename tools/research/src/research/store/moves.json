@@ -6089,6 +6089,12 @@
         "benchmarks/serve_tax/": "benchmarks/recording_overhead/",
         "tests/benchmarks/serve_tax/": "tests/benchmarks/recording_overhead/"
       }
+    },
+    {
+      "paths": {
+        "benchmarks/slowdown/": "calibration/slowdown/",
+        "tests/benchmarks/slowdown/": "tests/calibration/slowdown/"
+      }
     }
   ]
 }

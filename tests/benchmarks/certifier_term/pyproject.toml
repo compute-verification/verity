@@ -48,6 +48,6 @@ inputs = ["verity/lean_process.py", "benchmarks/certifier_term", "benchmarks/net
     "verity/protocol.py",
     "verity/protocols/accounting/network",
     "verity/protocols/proof/spot",
-    "benchmarks/slowdown/data/reference.toml",
-    "benchmarks/slowdown/data/hardware.toml",
+    "calibration/slowdown/data/reference.toml",
+    "calibration/slowdown/data/hardware.toml",
 ]
