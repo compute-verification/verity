@@ -272,7 +272,8 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launche
 def _by_value(plan: StepPlan, rank: int, k: int, place: Argument, rows: range | None, pieces: tuple[Source, ...],
               reader: Reader) -> None:
     """Hold a carried port (`Argument.carried`) row by row: each output piece of this step and rank, as its writer's
-    port held it as that launch ended, its prompt tokens and advised rows passed over."""
+    port held it as that launch ended, element for element, the wider's high bits zero; its prompt tokens and advised
+    rows passed over."""
     if place.rows is not Rows.PER_TOKEN or rows is None:
         raise Refused("launch-diverged", f"carried {place.argument} is not one row a token")
     got = reader.read(rank, k, place.argument, False)
@@ -298,14 +299,17 @@ def _by_value(plan: StepPlan, rank: int, k: int, place: Argument, rows: range | 
             value = value.reshape(len(value), -1)[writer.rows.start:writer.rows.stop]
         if piece.rows is not None:
             value = value[piece.rows.start:piece.rows.stop]
-        bits = min(out.bits or value.dtype.itemsize * 8, got.dtype.itemsize * 8)
-        mask = np.uint64((1 << bits) - 1)
         mine = got[at:at + len(value)]
-        if mine.shape != value.shape or not np.array_equal(mine.astype(np.uint64) & mask, value.astype(np.uint64) & mask):
+        if mine.shape != value.shape or not np.array_equal(_unsigned(mine), _unsigned(value)):
             raise Refused("launch-diverged", f"rows {at}:{at + len(value)} of carried {place.argument} hold "
                                              f"{mine.ravel().tolist()[:8]}, where {piece.port} of {c} is "
                                              f"{value.ravel().tolist()[:8]}")
         at += len(value)
+
+
+def _unsigned(value: np.ndarray) -> np.ndarray:
+    """Each element's bits as an unsigned integer."""
+    return np.ascontiguousarray(value).view(f"u{value.dtype.itemsize}").astype(np.uint64)
 
 
 def _gathered(g: Gather, op: Observed, slots: Slots) -> list[_Write]:
@@ -656,16 +660,17 @@ def _live(got: Storage, want: Storage, piece: Output, log: list[_Write]) -> None
 
 
 def _copied_box(s: Storage, entry: _Write) -> Storage:
-    """Where the copy ``entry`` read ``s``, all of its destination or a box of it (its dimensions of more than one
-    index each one of the destination's, at its stride, from some index): the same box of its source."""
+    """Where the copy ``entry`` read ``s``, all of its destination or a box of it (elements of the destination's size,
+    its dimensions of more than one index each one of the destination's, at its stride, from some index): the same box
+    of its source."""
     dest, source = entry.storage, entry.source
     assert source is not None
     if _canonical(s) == _canonical(dest):
         return source
     other = Refused("launch-diverged", f"reads part of a copy ({entry.what}) other than a box of it")
     dims = [d for d in range(len(dest.shape)) if dest.shape[d] > 1]
-    if source.shape != dest.shape or len({dest.strides[d] for d in dims}) != len(dims) or \
-            any(dest.strides[d] <= 0 for d in dims):
+    if source.shape != dest.shape or _itemsize(s.dtype) != _itemsize(dest.dtype) or \
+            len({dest.strides[d] for d in dims}) != len(dims) or any(dest.strides[d] <= 0 for d in dims):
         raise other
     at, left = [0] * len(dest.shape), s.offset - dest.offset
     for d in sorted(dims, key=lambda d: -dest.strides[d]):
