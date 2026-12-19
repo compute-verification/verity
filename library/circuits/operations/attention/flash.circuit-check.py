@@ -1,6 +1,6 @@
 """circuit-check's bindings of `operations.attention.flash`, at the smallest statics that run each arm: a first tile alone; one
 head of 17 keys (a full tile, then a tile of one key) under each routine, its first tile unchecked; each routine's split end
-and combine (fa3's with its lse); and the merge of two heads."""
+and combine (fa3's with its lse); the merge of two heads; and the LUT attention over three keys with its pieces."""
 from __future__ import annotations
 
 from typing import Any
@@ -23,4 +23,8 @@ def _boolean_roots() -> list[Any]:
         bind(F.FlashAttentionCombine, splits=2, head_size=16, routine="fa2", lse=False),
         bind(F.FlashAttentionCombine, splits=2, head_size=16, routine="fa3", lse=True),
         bind(F.MergeAttentionStates, heads=2, head_size=8),
+        bind(F.LutAttentionSoftmax, keys=3),
+        bind(F.LutAttentionOutput),
+        bind(F.LutAttentionScale),
+        bind(F.LutAttention, head_size=32, keys=3),
     ]

@@ -19,8 +19,17 @@ is `flash_reference`.
     MergeAttentionStates_v1{heads, head_size}
         (prefix: heads x head_size bf16, prefix_lse: heads f32, suffix, suffix_lse) -> heads x head_size bf16
 
-merges two partial attentions of each head by their lse (vLLM's `merge_attn_states`, IEEE without flush to zero)."""
+merges two partial attentions of each head by their lse (vLLM's `merge_attn_states`, IEEE without flush to zero).
+
+    LutAttention_v1{head_size, keys}
+        (q: head_size bf16, k, v: keys x head_size s8, k_scale: f32, v_scales, v_first: head_size f32, scale: f64)
+        -> head_size bf16
+
+is one query row over int8 codes with an integer LUT softmax (`LutAttentionScale_v1`, `LutAttentionSoftmax_v1`,
+`LutAttentionOutput_v1`), key 0 its own sink."""
 from __future__ import annotations
+
+from types import SimpleNamespace
 
 from verity.circuits import boolean as BL
 from verity.circuits.boolean.forms import const_bits
@@ -34,7 +43,7 @@ from verity.circuits.refs import Coll, Explicit, array_of, broadcast, concat, st
 from verity.circuits.types import Array, Tuple
 
 __all__ = ["INSTRUCTIONS", "ROUTINES", "FlashAttention", "FlashAttentionCombine", "FlashAttentionInverse", "FlashAttentionRow",
-           "FlashAttentionSplitEnd", "FlashAttentionStep",
+           "FlashAttentionSplitEnd", "LutAttention", "LutAttentionOutput", "LutAttentionScale", "LutAttentionSoftmax", "FlashAttentionStep",
            "FlashAttentionStepShared", "FlashAttentionTile", "MergeAttentionStates", "MergeAttentionStatesRow",
            "launch"]
 
@@ -572,3 +581,109 @@ def _merge(B, S, p, p_lse, s, s_lse):
 
 MergeAttentionStates = CompositeDefinition("MergeAttentionStates", 1, ("heads", "head_size"), _merge_signature, _merge,
                                            doc=_merge.__doc__, conformance="exact-model-tested")
+
+
+# --- attention with a LUT softmax over int8 codes ------------------------------------------------------------------------------
+
+def _on_bits(word):
+    """The Boolean Definition computing the word Definition ``word``, the integer and quantisation operations' own."""
+    from verity.circuits.ops.boolean.versions import boolean_version
+
+    return boolean_version(word)
+
+
+def _int8():
+    from verity.circuits.ops import prims as CP
+    from verity.circuits.ops import s8 as S8
+    from verity.circuits.ops import scalar as SC
+
+    from op_circuits.registry import int8_exact as IE
+    from op_circuits.registry import prims as P
+
+    return SimpleNamespace(IE=IE, P=P, S8=S8, SC=SC, CP=CP)
+
+
+CODE = Array(8, BL.BIT)
+F64 = Array(64, BL.BIT)
+
+
+def _lut_scale(B, S, sq, sk, scale):
+    """A = min(rint(RN64(RN64(RN64(RN64(s_q s_k) scale) log2 e) 16) 2^32), 2^32 - 1), left to right; scale an f64 word."""
+    W = _int8()
+    x = B.call(_on_bits(W.IE.F32MulWide), sq, sk)
+    x = B.call(_on_bits(W.IE.F64Mul), x, scale)
+    for c in (W.IE.C_LOG2E, W.IE.C_16, W.IE.C_2_32):
+        x = B.call(_on_bits(W.IE.F64Mul), x, B.call(_on_bits(c)))
+    return B.call(_on_bits(W.IE.F64ToU32RniSat), x)
+
+
+LutAttentionScale = CompositeDefinition("LutAttentionScale", 1, (), lambda S: ((("sq", F32), ("sk", F32), ("scale", F64)), F32),
+                                        _lut_scale, doc=_lut_scale.__doc__, conformance="exact-model-tested")
+
+
+def _lut_softmax(B, S, sc, a):
+    """m = max scores, e_j = LUT[min(((m - s_j) A) >> 32, 255)], LUT[t] = rint(127 2^(-t/16)); L = sum e, r = RN32(1 / L),
+    z = RN32(e_0 / L), P = (0, e_1, .., e_{keys-1}) as s8 codes (key 0 its own sink)."""
+    W = _int8()
+    sel, le, sub_, add_ = (_on_bits(d) for d in (W.SC.SelectI32, W.SC.I32Le, W.IE.I32Sub, W.SC.I32Add))
+    m = sc[0]
+    for j in range(1, S.keys):
+        m = B.call(sel, B.call(le, m, sc[j]), sc[j], m)
+    e = [B.call(_on_bits(W.IE.Exp2Lut127), B.call(_on_bits(W.IE.LutIndex), B.call(sub_, m, sc[j]), a)) for j in range(S.keys)]
+    total = e[0]
+    for j in range(1, S.keys):
+        total = B.call(add_, total, e[j])
+    to_f32, div = _on_bits(W.IE.I32ToF32), _on_bits(W.P.F32Div)
+    lf = B.call(to_f32, total)
+    r = B.call(div, B.call(_on_bits(W.IE.C_ONE)), lf)
+    z = B.call(div, lf if S.keys == 1 else B.call(to_f32, e[0]), lf)
+    p = [B.call(_on_bits(W.IE.ZERO8))] + [B.call(_on_bits(W.S8.S32LowByte), e[j]) for j in range(1, S.keys)]
+    return tuple_of(Coll(Array(S.keys, CODE), concat([c.refs for c in p])), r, z)
+
+
+LutAttentionSoftmax = CompositeDefinition(
+    "LutAttentionSoftmax", 1, ("keys",), lambda S: ((("scores", Array(S.keys, F32)), ("a", F32)), Tuple(Array(S.keys, CODE), F32, F32)),
+    _lut_softmax, doc=_lut_softmax.__doc__, conformance="exact-model-tested")
+
+
+def _lut_output(B, S, y, r, z, v0, sv):
+    """bf16(RN32(RN32(RN32(RN32(y) r) + RN32(z v0)) s_v))."""
+    W = _int8()
+    mul = _on_bits(W.P.F32Mul)
+    yr = B.call(mul, B.call(_on_bits(W.IE.I32ToF32), y), r)
+    return B.call(_on_bits(W.P.F32ToBf16Rn), B.call(mul, B.call(_on_bits(W.P.F32Add), yr, B.call(mul, z, v0)), sv))
+
+
+LutAttentionOutput = CompositeDefinition(
+    "LutAttentionOutput", 1, (), lambda S: ((("y", F32), ("r", F32), ("z", F32), ("v0", F32), ("sv", F32)), BF16), _lut_output,
+    doc=_lut_output.__doc__, conformance="exact-model-tested")
+
+
+def _lut_signature(S):
+    if S.head_size < 32 or S.head_size % 32 or S.keys < 1:
+        raise ValueError(f"LutAttention: head_size {S.head_size} a positive multiple of 32, keys {S.keys} >= 1")
+    D, K = S.head_size, S.keys
+    return ((("q", Array(D, BF16)), ("k", Array(K, Array(D, CODE))), ("k_scale", F32), ("v", Array(K, Array(D, CODE))),
+             ("v_scales", Array(D, F32)), ("v_first", Array(D, F32)), ("scale", F64)), Array(D, BF16))
+
+
+def _lut_attention(B, S, q, kq, sk, vq, sv, v0, scale):
+    """Q' = the row-quantised query, the scores Q' . K' (s8 matmul), A (`LutAttentionScale_v1`), the softmax
+    (`LutAttentionSoftmax_v1`), P . V' over the keys zero-padded to a multiple of 32, then `LutAttentionOutput_v1` per channel."""
+    from op_circuits.registry.boolean_int8 import Int8RowQuantV2
+
+    W = _int8()
+    D, K = S.head_size, S.keys
+    qq = B.call(bind(Int8RowQuantV2, K=D), q)
+    sc = B.call(_on_bits(bind(W.S8.S8Matmul, **W.IE.plain_arm(D, K))), qq[0], kq)
+    soft = B.call(bind(LutAttentionSoftmax, keys=K), sc, B.call(LutAttentionScale, qq[1], sk, scale))
+    pad, zero = W.IE.padded(K) - K, B.call(_on_bits(W.IE.ZERO8)).refs
+    p = Coll(Array(W.IE.padded(K), CODE), concat([soft[0].refs] + [zero] * pad))
+    cols = [Coll(Array(K, CODE), concat([vq[j][c].refs for j in range(K)])) for c in range(D)]
+    v = Coll(Array(D, Array(W.IE.padded(K), CODE)), concat([x for c in cols for x in [c.refs] + [zero] * pad]))
+    y = B.call(_on_bits(bind(W.S8.S8Matmul, **W.IE.plain_arm(W.IE.padded(K), D, (0, W.IE.TOP)))), p, v)
+    return B.batch(LutAttentionOutput, y, soft[1], soft[2], v0, sv, axes=(0, None, None, 0, 0))
+
+
+LutAttention = CompositeDefinition("LutAttention", 1, ("head_size", "keys"), _lut_signature, _lut_attention,
+                                   doc=_lut_attention.__doc__, conformance="exact-model-tested")

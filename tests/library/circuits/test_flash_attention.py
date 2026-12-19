@@ -308,3 +308,32 @@ def test_mla_gather_reference_is_the_replaced_word_definition():
     for r in range(4):
         want = evaluate(bind(FP.FlashMlaGatherRow, DN=16, DR=16, QT=8), nope[r].tolist(), scales[r].tolist(), rope[r].tolist())
         assert list(want) == MR.gather_row(nope[r], scales[r], rope[r], 8)
+
+
+def _lut_case(D: int = 32, K: int = 5):
+    import struct
+
+    q = _bf16((D,))
+    k, v = RNG.integers(0, 256, (K, D)).astype(np.uint8), RNG.integers(0, 256, (K, D)).astype(np.uint8)
+    sk, sv = _f32(0.02), RNG.uniform(0.001, 0.05, D).astype(np.float32).view(np.uint32)
+    v0 = np.array([_f32(float(c)) for c in v[0].astype(np.int8)], np.uint32)
+    return q, k, sk, v, sv, v0, struct.unpack("<Q", struct.pack("<d", D ** -0.5))[0]
+
+
+def test_lut_reference_is_the_replaced_word_definition_and_its_gates():
+    from op_circuits.registry import int8_exact as IE
+
+    q, k, sk, v, sv, v0, scale = _lut_case()
+    want = evaluate(bind(IE.Int8LutAttentionRow, D=32, S=5, SCALE=32 ** -0.5), q.tolist(), k.ravel().tolist(), sk,
+                    v.ravel().tolist(), sv.tolist(), v0.tolist())
+    ref = R.lut_attention(q, k, sk, v, sv, v0, scale)
+    assert list(want) == ref.tolist()
+    got = evaluate_words(bind(F.LutAttention, head_size=32, keys=5), q[None], k[None], np.array([sk], np.uint32), v[None],
+                         sv[None], v0[None], np.array([scale], np.uint64))[0]
+    assert np.array_equal(got, ref)
+
+
+@pytest.mark.parametrize("key,new", [("Int8LutSoftmax_v3{S=3}", dict(keys=3)), ("Int8AttnOut_v2", None)])
+def test_lut_pieces_lower_as_the_replaced_definitions(key, new):
+    got = L.lower(bind(F.LutAttentionSoftmax, **new) if new else bind(F.LutAttentionOutput))
+    assert (got.ands, got.type) == (_pin("boolean_int8", key)["and"], _pin("boolean_int8", key)["type"])

@@ -208,3 +208,47 @@ def merge_attention_states(p: np.ndarray, p_lse: np.ndarray, s: np.ndarray, s_ls
         ps, ss = div(p_se, tot), div(s_se, tot)
         out.append([bf16(fma_(W.bf16_to_f32_bits(int(a)), ps, mul_(W.bf16_to_f32_bits(int(b)), ss))) for a, b in zip(p[h], s[h])])
     return np.array(out, dtype=np.uint16)
+
+
+def _f32w(u: int) -> np.float32:
+    return np.array([u], np.uint32).view(np.float32)[0]
+
+
+def _w32(x) -> int:
+    return int(np.array([x], np.float32).view(np.uint32)[0])
+
+
+def _row_quant(x_bf16) -> tuple[list[int], int]:
+    """The row's s8 codes and f32 scale: s = RN32(max(max |x|, RN32(1e-30)) / 127), X = clamp(rint(RN32(x / s)), -127, 127)."""
+    x = np.array([_f32w(W.bf16_to_f32_bits(int(b))) for b in x_bf16], np.float32)
+    s = np.float32(max(np.max(np.abs(x)), np.float32(1e-30)) / np.float32(127))
+    codes = [int(np.clip(np.rint(np.float32(v / s)), -127, 127)) for v in x]
+    return codes, _w32(s)
+
+
+def lut_attention(q, k, k_scale: int, v, v_scales, v_first, scale: int) -> np.ndarray:
+    """q: D bf16; k, v: keys x D s8 codes; k_scale, v_scales, v_first f32 words; scale the f64 softmax scale's word. Returns D
+    bf16 words."""
+    from verity.circuits.ops import prims as CP
+
+    lut = [int(np.rint(127 * 2.0 ** (-t / 16))) for t in range(256)]
+    qq, sq = _row_quant(q)
+    k, v = np.asarray(k, np.int64), np.asarray(v, np.int64)
+    k, v = np.where(k > 127, k - 256, k), np.where(v > 127, v - 256, v)
+    scores = [int(np.dot(qq, k[j])) for j in range(len(k))]
+    f64 = np.array([scale], np.uint64).view(np.float64)[0]
+    x = np.float64(_f32w(sq)) * np.float64(_f32w(k_scale))
+    for c in (f64, np.array([0x3FF71547652B82FE], np.uint64).view(np.float64)[0], np.float64(16), np.float64(2.0 ** 32)):
+        x = np.float64(x * c)
+    a = int(min(np.rint(x), 2 ** 32 - 1)) if x > 0 else 0
+    m = max(scores)
+    e = [int(lut[min(((m - s_) * a) >> 32, 255)]) for s_ in scores]
+    total = np.float32(sum(e))
+    r, z = np.float32(np.float32(1) / total), np.float32(np.float32(e[0]) / total)
+    p = [0] + e[1:]
+    out = []
+    for c in range(len(qq)):
+        y = np.float32(sum(pj * int(v[j][c]) for j, pj in enumerate(p)))
+        t = np.float32(np.float32(np.float32(y * r) + np.float32(z * _f32w(int(v_first[c])))) * _f32w(int(v_scales[c])))
+        out.append(CP.F32ToBf16Rn.evaluate(_w32(t)))
+    return np.array(out, dtype=np.uint16)
