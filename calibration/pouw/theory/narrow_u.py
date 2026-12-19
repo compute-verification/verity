@@ -25,7 +25,7 @@ and U's parity varies (the odd top weight, as checked_strip.py's 65). For each N
   own extracting writer, or halfword fields), where design A's four chunks fit one byte.
 
 Run from the repository root: `uv run --no-project --with numpy --with python-sat --with-editable
-benchmarks/pouw/exact_kit python -B calibration/pouw/theory/narrow_u.py --mutations`.
+calibration/pouw/exact_kit python -B calibration/pouw/theory/narrow_u.py --mutations`.
 """
 from __future__ import annotations
 

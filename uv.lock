@@ -2632,7 +2632,7 @@ requires-dist = [{ name = "verity-difftest", editable = "tools/difftest" }]
 [[package]]
 name = "verity-exact-kit"
 version = "0.1.0"
-source = { editable = "benchmarks/pouw/exact_kit" }
+source = { editable = "calibration/pouw/exact_kit" }
 dependencies = [
     { name = "numpy" },
     { name = "python-sat" },
@@ -2649,7 +2649,7 @@ requires-dist = [
 [[package]]
 name = "verity-exact-kit-tests"
 version = "0.0.0"
-source = { virtual = "tests/benchmarks/pouw/exact_kit" }
+source = { virtual = "tests/calibration/pouw/exact_kit" }
 dependencies = [
     { name = "verity-exact-kit" },
 ]
@@ -2875,7 +2875,7 @@ requires-dist = [
     { name = "scipy", specifier = "==1.18.1" },
     { name = "verity", editable = "." },
     { name = "verity-difftest", editable = "tools/difftest" },
-    { name = "verity-exact-kit", marker = "extra == 'exact-kit'", editable = "benchmarks/pouw/exact_kit" },
+    { name = "verity-exact-kit", marker = "extra == 'exact-kit'", editable = "calibration/pouw/exact_kit" },
     { name = "verity-vllm", editable = "adapters/vllm" },
     { name = "z3-solver", specifier = ">=4.13" },
 ]
