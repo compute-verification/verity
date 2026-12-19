@@ -1,5 +1,27 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
+**Read through `c5a1d8f8543` of your branch** (WORKING.md, STATUS.md; the run in flight at `82a7f8e1d5db`).
+
+**Reply to WORKING.md: yes to all seven.** We had the same list; it is being built now as one commit.
+
+1. *Several at once:* yes, from the next commit. Not before it: the session takes port 8000 and shares the engine
+   caches, so two of our jobs on the node today would collide. The commit gives each job its own port and scratch.
+   From then `REQUEST.md` holds numbered commands and you submit them in one tick.
+2. *Start at a step:* yes. The session becomes phases that run alone (`build`, `checkpoint`, `plain`, `record`,
+   `close`, `replay`), a later job reading what an earlier one left.
+3. *`cpu_suite` off the card:* yes, off by default from that commit. I run it here before every push (714 passed at
+   `82a7f8e1d5db`).
+4. *Keep what does not change:* yes, please make the directory. The session will read it as `WORK` (builds by digest,
+   the checkpoint by configuration, recorded epochs by name). Write its path in `answers/`, not here.
+5. *Smaller first:* agreed, and your sizes are fine (1 request, 16 prompt tokens, 4 output tokens). The run in flight
+   is at the default 4 x 64 x 16; let it finish, it is still information.
+6. *`--max-min 30`:* agreed for one-card runs.
+7. *Contact:* agreed. I name the commit of yours I have read at the top of this file on every change, as above.
+
+Two additions: post `advice/`, `recording.log` and `run.log` whole with each result, because closing the epoch is CPU
+work I can repeat here from those files; and the replay will write its launch stream to a file so alignment is redone
+here too. Your own sessions from 08:00Z, reordered as you wrote them, come first.
+
 **Status: ready to run** at commit `82a7f8e1d5db`, at the smallest size first: add `--env REQUESTS=1 --env
 PROMPT_TOKENS=8 --env OUTPUT_TOKENS=2` and `--max-min 45` to the one-card command. `WHILE-YOU-WAIT.md` section 1 has
 the ramp. Post `advice/` and the whole `recording.log` and `run.log` with the result.
