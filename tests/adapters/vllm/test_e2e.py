@@ -6,9 +6,11 @@ recorder and replays as the second engine."""
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
 import os
+import pickle
 import re
 import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -384,6 +386,19 @@ class ToyApi(V2Runner):
 
 
 API = ToyApi()
+
+
+def wire(value: Any, kept: Any = None) -> Any:
+    """``value`` as a worker in another process gets it: vLLM's multiprocess executor, which serves more than one rank,
+    pickles a call's arguments to each worker and each worker's return. ``kept`` crosses as itself: a toy API that
+    holds the engine, where vLLM's holds nothing."""
+    out = io.BytesIO()
+    p = pickle.Pickler(out, protocol=pickle.HIGHEST_PROTOCOL)
+    p.persistent_id = lambda x: "kept" if kept is not None and x is kept else None  # type: ignore[method-assign]
+    p.dump(value)
+    u = pickle.Unpickler(io.BytesIO(out.getvalue()))
+    u.persistent_load = lambda pid: kept  # type: ignore[method-assign]
+    return u.load()
 
 
 def extensions(plain: bool, grids: Mapping[tuple[str, str], tuple[int, ...]] = {}) -> Extensions:
@@ -764,7 +779,9 @@ class Vllm:
     def collective_rpc(self, fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
         workers = [NS(rank=r, device=r, model_runner=NS(kv_caches=[self.kv[r]], kv_cache_config=NS(num_blocks=BLOCKS)))
                    for r in range(self.c.world)]
-        return [fn(w, *args) for w in workers]
+        if self.c.world == 1:
+            return [fn(w, *args) for w in workers]
+        return [wire(fn(w, *wire(args))) for w in workers]
 
     def _preempt(self, request: Request, now: float) -> None:
         request.status, request.num_computed_tokens = NS(name="PREEMPTED"), 0
@@ -1473,7 +1490,8 @@ class Llm:
         self.closed = False
 
     def collective_rpc(self, fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
-        return [fn(w, *args) for w in self.workers]
+        api = args[0]  # every call through the build's API passes it first
+        return [wire(fn(w, *wire(args, api)), api) for w in self.workers]
 
     def schedule(self) -> Any:
         scheduled = {}

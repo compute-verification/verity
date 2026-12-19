@@ -268,6 +268,15 @@ def test_a_server_whose_engine_dies_is_refused_at_once_naming_the_engines_error(
     assert Hung.signals and killed == [4242] and polls == []
 
 
+def test_a_tensor_parallel_workers_traceback_is_read_through_its_prefix(tmp_path: Path) -> None:
+    """Past one rank each worker is a process vLLM names by its rank (``Worker_TP3``) in its log prefix."""
+    log = tmp_path / "record.log"
+    log.write_text("(Worker_TP3 pid=9) ERROR 12-19 04:37:49 [multiproc_executor.py:880] Traceback (most recent call last):\n"
+                   '(Worker_TP3 pid=9) ERROR 12-19 04:37:49 [multiproc_executor.py:880]   File "/v/x.py", line 5, in f\n'
+                   "(Worker_TP3 pid=9) ERROR 12-19 04:37:49 [multiproc_executor.py:880] ValueError: rank 3's own\n")
+    assert R.first_error(log) == "ValueError: rank 3's own (at x.py:5 in f)"
+
+
 def test_the_command_refuses_an_arm_with_no_driver(tmp_path: Path) -> None:
     """`verity bench serving` runs bench.py as a module: a refusal raised in the benchmark is the command's exit 2."""
     import subprocess

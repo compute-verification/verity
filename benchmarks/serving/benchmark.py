@@ -329,7 +329,7 @@ def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: in
 
 #: what vLLM's engine core logs as it dies starting (vllm/v1/engine/core.py run_engine_core)
 ENGINE_DIED = "EngineCore failed to start"
-_PREFIX = re.compile(r"^(\([A-Za-z]+ pid=\d+\)\s*)?([A-Z]+ \S+ \S+ \[[^]]+\]\s?)?")
+_PREFIX = re.compile(r"^(\(\w+ pid=\d+\)\s*)?([A-Z]+ \S+ \S+ \[[^]]+\]\s?)?")
 _RAISED = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception|Interrupt|Exit)\b(:.*)?$")
 _FRAME = re.compile(r'^\s*File "([^"]+)", line (\d+), in (\S+)')
 
