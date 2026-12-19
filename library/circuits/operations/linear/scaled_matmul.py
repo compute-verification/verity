@@ -260,18 +260,18 @@ ScaledMatmul = CompositeDefinition("ScaledMatmul", 1, ("depth", "width", "format
 # --- the linear: a bf16 row quantised, then the GEMM ---------------------------------------------------------------------------
 
 def _quantizer(name: str, K: int, G):
-    """The row quantiser's Definition, owned by the quantisation family."""
-    from op_circuits.registry import boolean_deepgemm as BDG
-    from op_circuits.registry import boolean_fp8 as BF8
-    from op_circuits.registry import boolean_int8 as BI8
+    """The row quantiser's Definition, `operations.quant`'s Quantize."""
+    from operations.quant.quantize import Quantize
 
-    return {
-        ("e4m3", "absmax"): lambda: bind(BF8.Fp8ActQuantV2, K=K),
-        ("e4m3", "ue8m0"): lambda: bind(BDG.Fp8GroupQuantUe8m0V2, K=K, G=G),
-        ("e4m3", "flashinfer"): lambda: bind(BDG.FlashInferFp8Quant1x128V2, K=K),
-        ("mxf8", "ue8m0"): lambda: bind(BDG.Fp8GroupQuantUe8m0ByteV2, K=K),
-        ("int8", "absmax"): lambda: bind(BI8.Int8RowQuantV2, K=K),
-    }[name]()
+    group, scaling, routine, scale_format = {
+        ("e4m3", "absmax"): (K, "absmax", "per_token", "f32"),
+        ("e4m3", "ue8m0"): (G, "power_of_two", "per_group", "f32"),
+        ("e4m3", "flashinfer"): (128, "absmax", "flashinfer", "f32"),
+        ("mxf8", "ue8m0"): (128, "power_of_two", "per_group", "ue8m0"),
+        ("int8", "absmax"): (K, "absmax", "int8_exact", "f32"),
+    }[name]
+    return bind(Quantize, width=K, group_size=group, format="int8" if name[0] == "int8" else "e4m3", scaling=scaling,
+                routine=routine, scale_format=scale_format)
 
 
 #: (format, quantization) -> whether the quantised row and its scales leave the kernel
@@ -298,8 +298,9 @@ def _linear_signature(S):
 def _linear(B, S, x, w, sw, *bias):
     """The row quantiser (`QUANTIZERS`), then `ScaledMatmul_v1` over its words and scales."""
     q = B.call(_quantizer((S.format, S.quantization), S.depth, S.group_size), x)
-    y = B.call(_gemm(S), q[0], q[1], w, sw, *bias)
-    return tuple_of(q[0], q[1], y) if QUANTIZERS[(S.format, S.quantization)] else y
+    scale = q[1].reshape(dict(_gemm(S).signature()[0])["x_scale"])
+    y = B.call(_gemm(S), q[0], scale, w, sw, *bias)
+    return tuple_of(q[0], scale, y) if QUANTIZERS[(S.format, S.quantization)] else y
 
 
 ScaledLinear = CompositeDefinition("ScaledLinear", 1, ("depth", "width", "format", "group_size", "scales", "scale_order", "step", "bias", "quantization"),
