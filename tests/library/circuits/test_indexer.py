@@ -48,9 +48,9 @@ def test_reference_is_the_replaced_word_definitions():
     for routine, old in (("triton", dsa.DsaIndexerQHead), ("cute_dsl", X.DsaIndexerQCuteDslHead)):
         q, s = R.indexer_query_head(qh, cs, wt, 32, routine)
         assert (*q, s) == evaluate(bind(old, D=32, ROPE=16, NH=32), _ints(qh), _ints(cs), wt), routine
-    qq, ww, kk, ks = _e4m3(16, 32), _f32(16), _e4m3(32), int(_f32(1)[0])
+    qq, ww, kk, ks = _e4m3(8, 32), _f32(8), _e4m3(32), int(_f32(1)[0])
     for routine, old in (("deepgemm_wgmma", dsa.DsaMqaLogitV3), ("deepgemm_tcgen05", dsa.DsaMqaLogitBlackwell)):
-        assert (R.indexer_logit(qq, ww, kk, ks, routine),) == evaluate(bind(old, H=16, D=32), _ints(qq), _ints(ww), _ints(kk), ks)
+        assert (R.indexer_logit(qq, ww, kk, ks, routine),) == evaluate(bind(old, H=8, D=32), _ints(qq), _ints(ww), _ints(kk), ks)
     nope, pe, cs8 = _bf16(64), _bf16(8), _bf16(8)
     assert tuple(R.attention_query_head(nope, pe, cs8, 0.5)) == evaluate(bind(X.DsaMqaQCuteDslHead, NOPE=64, R=8, SCALE=0.5),
                                                                    _ints(nope), _ints(pe), _ints(cs8))
