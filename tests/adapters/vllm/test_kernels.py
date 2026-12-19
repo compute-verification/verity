@@ -281,6 +281,25 @@ def test_the_sparse_attention_maps_its_selection_to_slots_and_absorbs_into_the_l
                                                                                               ("out",), "out")
 
 
+def test_the_routed_experts_state_what_vllm_passes_flashinfer() -> None:
+    """`trtllm_fp8_block_scale_moe`'s constants on GLM-5.3 as a B300 launched them, and the router's f32 output."""
+    at = dataclasses.replace(shape((0, 6)), layer=3, module="model.layers.3.mlp")
+    moe = DISPATCH.kernel(("routed_experts", "fp8_block128")).launches(at, MODEL, C8)[-1].signature
+    assert dict(moe.constants) == {
+        "activation_type": 3, "do_finalize": True, "fp8_quantization_type": 1, "intermediate_size": 256,
+        "local_expert_offset": 0, "local_num_experts": 256, "n_group": 1, "norm_topk_prob": True, "num_experts": 256,
+        "routed_scaling_factor": "2.5", "routing_method_type": 2, "top_k": 8, "topk_group": 1,
+        "tune_max_num_tokens": 16384, "use_shuffled_weight": True, "weight_layout": 2}
+
+
+def test_a_cuda_norm_states_the_models_epsilon() -> None:
+    from verity_vllm.kernels.single_launch import ADD_RMSNORM_CUDA, RMSNORM_CUDA
+
+    for kernel in (ADD_RMSNORM_CUDA, RMSNORM_CUDA):
+        (launch,) = kernel.launches(shape((0, 6)), MODEL, C8)
+        assert launch.signature.constants == {"epsilon": "1e-05"}
+
+
 def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.collectives import AllReduce

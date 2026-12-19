@@ -4,7 +4,7 @@ names them, a Triton or Python launch's as its parameters; a launch's symbol is 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
 from op_circuits.registry import (act, b1, b1_tp2, bf16_gemm_check, cublas_bf16, cuda_rmsnorm, deepgemm, dsa_norm, mtp_draft,
@@ -65,10 +65,17 @@ def transposed(argument: str, k: int, n: int) -> Argument:
 
 
 def single_launch(signature: Signature, definition: FunctionDefinition, statics: Statics, inputs: Mapping[str, Argument],
-           outputs: Mapping[str, Argument], over: CallRows = CallRows.LAUNCH, scales: ScaleLayout | None = None) -> SingleLaunch:
+           outputs: Mapping[str, Argument], over: CallRows = CallRows.LAUNCH, scales: ScaleLayout | None = None,
+           constants: Callable[[Invocation, Model, Configuration], Mapping[str, int | bool | str]] | None = None
+           ) -> SingleLaunch:
     grid = (lambda s: (s.launch_tokens,)) if signature.entry is T else None
     return SingleLaunch(signature=signature, definition=definition, statics=statics, inputs=inputs, outputs=outputs, over=over,
-                  grid=grid, scales=scales)
+                  grid=grid, scales=scales, constants=constants)
+
+
+def epsilon(s: Invocation, m: Model, c: Configuration) -> dict[str, str]:
+    """A `_C` norm's ``epsilon``, the model's, a float as the observer spells it."""
+    return {"epsilon": repr(float(m.eps))}
 
 
 def cublas_route(phase: str, invocation: Invocation, configuration: Configuration, k: int, n: int) -> tuple[str, dict[str, int]]:
@@ -91,13 +98,13 @@ RMSNORM_CUDA = single_launch(
     Signature("_C.rms_norm.default", D, writes=("result",)), cuda_rmsnorm.RMSNormCudaVector8,
     lambda s, m, c: {"N": s.features[0], "EPS": m.eps,
                      "BLOCK": cuda_rmsnorm.launch_block(s.launch_tokens, s.features[0], fused=False)},
-    {"x": operand("input", "x"), "w": parameter("weight", "weight")}, {"out": operand("result", "y")})
+    {"x": operand("input", "x"), "w": parameter("weight", "weight")}, {"out": operand("result", "y")}, constants=epsilon)
 
 ADD_RMSNORM_CUDA = single_launch(
     Signature("_C.fused_add_rms_norm.default", D, writes=("input", "residual")), cuda_rmsnorm.RMSNormFusedCudaVector8,
     lambda s, m, c: {"N": m.hidden, "EPS": m.eps, "BLOCK": cuda_rmsnorm.launch_block(s.launch_tokens, m.hidden, fused=True)},
     {"x": operand("input", "x"), "res": operand("residual", "residual"), "w": parameter("weight", "weight")},
-    {"out": operand("input", "y"), "res": operand("residual", "residual")})
+    {"out": operand("input", "y"), "res": operand("residual", "residual")}, constants=epsilon)
 
 RMSNORM_TRITON = single_launch(
     Signature(RMS_NORM_INVARIANT, T, writes=("output_ptr",), constants={"BLOCK_SIZE": 1024, "HAS_WEIGHT": True}, warps=4),
@@ -108,7 +115,7 @@ ADD_RMSNORM_INVARIANT = single_launch(
     Signature("_C.fused_add_rms_norm.default", D, writes=("input", "residual")), b1.RMSNormFusedCuda,
     lambda s, m, c: {"N": m.hidden, "EPS": m.eps},
     {"x": operand("input", "x"), "res": operand("residual", "residual"), "w": parameter("weight", "weight")},
-    {"out": operand("input", "y"), "res": operand("residual", "residual")})
+    {"out": operand("input", "y"), "res": operand("residual", "residual")}, constants=epsilon)
 
 # ---- embedding, activation, add ----------------------------------------------------------------------------------------
 
