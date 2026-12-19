@@ -51,9 +51,9 @@ untraced = [
 # machine_model are suites of their own, which this suite's tests read (test_opcode_probe), so they're named here. The
 # theory scripts (`theory/`) import the exact kit's package.
 # pouw_h1 imports its table commits' module and pouw_h1_served its word encodings' module, each named at its path
-# before and after vllm's layout move. bench_arm's live coins open their session through verity_vllm.pipeline.commit_coins.
-# test_pearl_c_sm90_overhead_arm reads the overhead door's schemes and linears (verity_bench's overhead.py), which name
-# pearl_c_sm90's arm, and the kernel scheme Pearl+ declares on a card (verity_bench's schemes.py, over the declarations).
+# before and after vllm's layout move.
+# test_pearl_c_sm90_overhead_arm reads the benchmark's linears (harness/shapes.py) and the kernel scheme Pearl+ declares
+# on a card (verity_bench's schemes.py, over the declarations).
 # test_pearl_c_sm90_grouped imports verity_torch.pouw's packages and its Pearl-C device run (run_device, lanes_device,
 # served_y_device); hidden_zk's stage.py imports verity.protocols.experimental's package files above the modules named below.
 # test_salt_bind's served window reads vLLM's registered Definitions (op_circuits) whole.
