@@ -1,0 +1,44 @@
+{
+ "definitions": {
+  "GatedActStepF32_v1{ACT='silu',MATH='triton'}": {
+   "and": 13334,
+   "type": "d2e3581314df7853ccf5242703cb795037ab699cda393a0c77e397fd1a6bd9a2e68a6bf1b18e2af1cfcfa5496e0f58510efb2cceaf170d07a9924c312e80e77a"
+  },
+  "GatedActStepFp8_v1{ACT='silu',MATH='trtllm'}": {
+   "and": 12241,
+   "type": "23e36a7142db90992e47d3eba2468129d217113733a45ea400b2be74b48d2a3b59e9fb77159d2e3144a127b2eaedab478da4fc66ca50dce9712b3165b0c760a3"
+  },
+  "GatedActStep_v1{ACT='gelu_erf',MATH='cuda',UP=False}": {
+   "and": 545,
+   "type": "5f9de3a66fbdc65862404360df3ffd9b311718dde621155a1a9623abd2b2be997e192c04ed0453c2e05e6b3659000a1c484b19154b58e74014dac6a869c7e26c"
+  },
+  "GatedActStep_v1{ACT='gelu_tanh',MATH='cuda',UP=True}": {
+   "and": 15616,
+   "type": "ba7cac7b1b6c6647e8abbe48311d1cfa45106ab68d08bae15f1b1feb8605df8b3aa3919b4f028a174ada890b8592d9244cd6f4ee8a539c4af885e2c897695dba"
+  },
+  "GatedActStep_v1{ACT='silu',MATH='expf',UP=True}": {
+   "and": 1380,
+   "type": "e37c82831d93fadb44233f8cca602000af6e05939824bb659540f0bceb49254654db687a8748f44e277fb3391a7a2c66fed99b65d4c128046e4afb071bf45d79"
+  },
+  "GatedActStep_v1{ACT='silu',MATH='rn',UP=True}": {
+   "and": 1372,
+   "type": "7a1074354fceaa60c0b449fa5a799c30867766cab8017904092e7125a082c4d527137fcc2d045b3f3bb2e0d65dcd0aa05fd7d360157d257e58afa55f868a55b9"
+  },
+  "GatedAct_v1{I=1,ACT='gelu_tanh',MATH='cuda',UP=True,QUANT=None}": {
+   "and": 15616,
+   "type": "ba7cac7b1b6c6647e8abbe48311d1cfa45106ab68d08bae15f1b1feb8605df8b3aa3919b4f028a174ada890b8592d9244cd6f4ee8a539c4af885e2c897695dba"
+  },
+  "GatedAct_v1{I=8,ACT='gelu_erf',MATH='cuda',UP=False,QUANT=None}": {
+   "and": 4360,
+   "type": "5b525d62193bf8cbe88768d45b6b0fdf580a7adb772231c080a1859c509cb271e2406919dc2e0d40581856c9e0c64acf8303bf02e464ee0b66e35934ba4f7e58"
+  },
+  "GatedAct_v1{I=8,ACT='silu',MATH='expf',UP=True,QUANT=None}": {
+   "and": 11040,
+   "type": "b789522907c68b32e762c171991f3b32f333015f85df83ca611ee4c6536f7e56fd01e63c9d2b2fd409a63c9d18f49e52c74c8a9900ae254a3b75c8f2bd1e1a4f"
+  },
+  "GatedAct_v1{I=8,ACT='silu',MATH='rn',UP=True,QUANT=None}": {
+   "and": 10976,
+   "type": "067effc261bdf138e2aed8f36edfe6cf84206ce0ef2fa0ec3ff7fa6f56c2661c685aad2accc92f63b0eb81d958d5397f0818818221a40c55577fbc56b894193b"
+  }
+ }
+}
