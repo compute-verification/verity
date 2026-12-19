@@ -1,0 +1,163 @@
+# The tests that stood in tests/benchmarks/pouw and were never the benchmark's: the PoUW kernels'
+# (verity/protocols/accounting/compute/pouw/prover/kernels), calibration/pouw's, and unplaced/pouw's scripts'.
+# unplaced/README.md says where each goes. Not a package: the tests run here as a suite.
+[tool.verity.tests]
+# test files that start a program the read guard can't trace (git, lake, a compiler, a shell): keyed on the suite's whole tree
+untraced = [
+    "test_pearl_c_hash_decode.py",
+    "test_pearl_c_hash_host.py",
+    "test_pearl_c_hash_wide.py",
+    "test_pearl_c_sm120.py",
+    "test_pearl_c_sm90.py",
+    "test_pearl_c_sm90_prefill.py",
+    "test_salt_bind.py",
+    "test_sass_census_dump.py",
+    "test_theory_fold_wide3.py",
+]
+# test_lean_headline compares the headline instances' Lean data (security/Definitions/Pouw/Headline) with what
+# lean_headline.py writes, and test_lean_headline_dc the data-centre ones' (security/Definitions/Pouw/HeadlineDc)
+# with what lean_headline_dc.py writes, and each statement's ε literal in Models' HeadlineDc.lean against the export's
+# ε/B_♭ pair.
+# Test-only: test_hidden_zk_stage runs ../../../unplaced/pouw/hidden_zk/stage.py, which stages through Flock's Python; ../../../unplaced/pouw/harness/price_twins.py
+# reads the lifted PoUW guarantees' sources (Definitions/Pouw/Guarantees) and Security's lock, and its
+# `repository_names` every Lean file of the audit's trees' Pouw/ (Definitions, Proofs, Proofs/Properties), so those are
+# inputs whole . Of `verity`, the
+# difftest harness, vLLM's integration and `research`, what the
+# tests import, in place of those trees; the Lean the served challenger's `lake build` reads is keyed by the binaries it
+# builds (`artifacts`), and the C++ the tests compile is this suite's own but for the SHA-512 pearl_c/sha512.cuh includes
+# (verity/commitments/cuda/sha512.cuh). verity/protocols/accounting/compute/pouw/verifier/receipts, filler and
+# machine_model are suites of their own, which this suite's tests read (test_opcode_probe), so they're named here. The
+# theory scripts (`theory/`) import the exact kit's package.
+# pouw_h1 imports its table commits' module and pouw_h1_served its word encodings' module, each named at its path
+# before and after vllm's layout move.
+# test_pearl_c_sm90_grouped imports verity_torch.pouw's packages and its Pearl-C device run (run_device, lanes_device,
+# served_y_device); hidden_zk's stage.py imports verity.protocols.experimental's package files above the modules named below.
+# test_salt_bind's served window reads vLLM's registered Definitions (op_circuits) whole.
+inputs_only = true
+inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py", "verity/errors.py", 
+          "verity/protocols/proof/spot/verifier/profile.py", "verity/protocols/accounting/compute/pouw/verifier", "verity/protocols/proof/spot",
+          "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/network/prover",
+          "verity/protocols/accounting/network",
+          "tools/difftest", "verity/circuits", "verity/commitments", "verity/commitments/crypto",
+          "verity/circuits/kernels", "verity/commitments/randomness", "verity/protocols/proof/flock/prover/python", "verity/commitments/periods",
+          "calibration/hardware/cards", "calibration/hardware/architectures",
+          "tools/config/verity_config",
+          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/protocol_set.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/models/workloads.py", "adapters/vllm/verity_vllm/base/options.py",
+ "verity/commitments/periods/hiding.py",
+          "verity/commitments/periods/rows.py", "adapters/vllm/verity_vllm/base/errors.py",
+          "adapters/vllm/verity_vllm/recorder", "adapters/vllm/verity_vllm/replay", "adapters/vllm/verity_vllm/dispatch", "adapters/vllm/verity_vllm/models", "adapters/vllm/verity_vllm/base/__init__.py", "adapters/vllm/verity_vllm/compiler/__init__.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/credit_gate.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/device.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/coins/sample.py",
+          "adapters/torch/verity_torch/pouw/credit_gate_device.py",
+          "adapters/torch/verity_torch/pouw/row_table_device.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/coins/requests.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/coins/window.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/passes.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/__init__.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/graphs.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/grouped.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/host.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/kernel.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/lanes.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/manifest.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/ends.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/screen.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/screen_kernels.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/served_y.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/whole.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/whole_calls.py",
+          "adapters/torch/verity_torch/__init__.py", "adapters/torch/verity_torch/pouw/__init__.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/__init__.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/lanes_device.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/run_device.py",
+          "adapters/torch/verity_torch/pouw/pearl_c/served_y_device.py",
+          "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/window.py",
+          "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda",
+ "adapters/vllm/verity_vllm/base/record_fields.py", "adapters/vllm/verity_vllm/base/schema_ids.py", "adapters/vllm/verity_vllm/replay/logits_capture.py",
+          "adapters/torch/verity_torch/frontend/correspond.py",
+          "adapters/vllm/verity_vllm/dispatch/kernel_readback.py",
+          "adapters/torch/verity_torch/frontend/provenance.py",
+          "adapters/torch/verity_torch/frontend/errors.py",
+          "adapters/torch/verity_torch/frontend/program_identity.py",
+          "adapters/torch/verity_torch/frontend/strided_views.py",
+          "adapters/torch/verity_torch/frontend/value_types.py",
+          "tools/research/src/research/__init__.py", "tools/research/src/research/env.py", "tools/research/src/research/record.py",
+          "tools/research/src/research/result.py", "tools/research/src/research/secret_hint.py",
+          "tools/research/src/research/store", "tools/research/src/research/store/private_names.json", "tools/research/src/research/telemetry",
+          "security/Definitions/Pouw", "security/Proofs/Pouw", "security/Proofs/Properties/Pouw", "security/lean-audit.json",
+          "security/Proofs/ResourceAccounting/Gates/Rows.lean",
+          "calibration/pouw/exact_kit/exact_kit", "verity/protocols/accounting/compute/pouw/verifier/receipts", "verity/protocols/accounting/compute/pouw/prover/kernels/filler",
+          "calibration/machine_model",
+          # ../../../unplaced/pouw/hidden_zk/stage.py loads Pearl-C4's scheme and circuit
+          "verity/protocols/experimental/pearl_c4", "verity/protocols/experimental/__init__.py",
+          "benchmarks/harness/verity_bench/overhead.py", "benchmarks/harness/verity_bench/kit.py", "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",
+          "verity/circuits/ops", "verity/circuits/silicon", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py",
+          "verity/protocols/accounting/compute/pouw/__init__.py",
+          "verity/protocols/registration/__init__.py", "verity/protocols/registration/verifier/__init__.py",
+          "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
+          "verity/protocols/accounting/memory/poub/__init__.py", "verity/site/__init__.py", "verity/site/device.py",
+          "verity/channel.py", "library/circuits/op_circuits",
+          "benchmarks/harness/verity_bench/__init__.py", "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
+          "verity/protocols/accounting/compute/pouw/prover/clear/clear_work.py",
+          "verity/protocols/accounting/compute/pouw/prover/clear/__init__.py",
+          "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py",
+          "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py",
+          "verity/circuits/ops/boolean/versions.py", "unplaced/pouw", "benchmarks/pouw/pearlc_census.py", "calibration/pouw",
+          "benchmarks/harness/verity_bench/schemes.py", "verity/protocols/run/__init__.py",
+          "verity/protocols/run/schemes.py", "verity/protocols/accounting/scheme.py",
+          "verity/protocols/accounting/compute/pouw/scheme.py", "verity/hooks.py", "verity/protocol.py",
+          # Pearl+'s declaration imports the adapters' pearl_plus_op and messages
+          "verity/build.py", "verity/runtime/__init__.py", "verity/runtime/loop.py", "verity/party.py", "verity/release.py",
+          "verity/protocols/experimental/dither",
+          "verity/protocols/accounting/memory/poub/scheme.py", "verity/protocols/accounting/memory/poub/verifier",
+          "verity/protocols/accounting/memory/pous",
+          "verity/protocols/policy/__init__.py", "verity/protocols/policy/training_detection/__init__.py",
+          "verity/protocols/policy/training_detection/inference_only/__init__.py",
+          "verity/protocols/policy/training_detection/inference_only/scheme.py",
+          "adapters/torch/verity_torch/pouw/pearl_plus_op.py", "adapters/vllm/verity_vllm/base/messages.py"]
+parallel = true
+worker_gb = 4
+typical_worker_gb = 2
+workers = 8
+# one process: 2,100 s beside a loaded check, too near suites.py's SUITE_TIMEOUT_S
+timeout_s = 7200
+# check runs it as three parts by test id (`suites.py`'s `id_part_of`), each
+# collecting every file and running the tests whose node id hashes to K, so that ci.toml's plans spread it over three shards
+parts = 3
+# Build outputs the served challenger's checks of record run or skip on (`check` runs this suite after its Lean steps).
+artifacts = ["verity/protocols/accounting/compute/pouw/verifier/lean/check/.lake/build/bin/pouw-verifier",
+             "verity/protocols/accounting/compute/pouw/verifier/lean/check/.lake/build/bin/pouw-verifier-difftest",
+             "verity/protocols/proof/spot/verifier/lean/.lake/build/bin/spot-difftest"]
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
+
+# What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
+# what a program it starts reads): the graph's test-file tasks are keyed on it.
+
+[[tool.verity.tests.reads]]
+tests = ["test_facet_break.py"]
+paths = ["calibration/machine_model/verity_machine_model", "calibration/pouw/opcode_probe"]
+
+[[tool.verity.tests.reads]]
+tests = ["test_pearl_c_sm120.py", "test_pearl_c_sm90.py"]
+paths = ["tests/verity/protocols/accounting/compute/pouw/verifier", "verity/circuits/kernels"]
+
+[[tool.verity.tests.reads]]
+tests = ["test_pearl_c_sm90_grouped.py"]
+paths = ["tests/verity/protocols/accounting/compute/pouw/verifier"]
+
+[[tool.verity.tests.reads]]
+tests = ["test_pearl_c_sm90_prefill.py"]
+paths = ["verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm120"]
+
+[[tool.verity.tests.reads]]
+tests = ["test_salt_bind.py"]
+paths = ["tests/verity/protocols/accounting/compute/pouw/verifier/lean/check", "tests/verity/protocols/accounting/compute/pouw/verifier"]
+
+[[tool.verity.tests.reads]]
+tests = ["test_theory_cpw.py"]
+paths = ["verity/protocols/accounting/compute/pouw/verifier", "verity/circuits", "verity/circuits/kernels"]

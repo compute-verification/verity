@@ -19,8 +19,8 @@ SRC=$(pwd)
 CFG=${FF_CONFIG:-hidden:256}
 export HZ_CONFIGS=$CFG HZ_N=${FF_N:-1} HZ_MEM_GB=${HZ_MEM_GB:-48}
 export HZ_CACHE=${HZ_CACHE:-/workspace/research/cache/pouw-hidden-zk}
-# shellcheck source=../../../../../../benchmarks/pouw/hidden_zk/job.sh
-source "$SRC/benchmarks/pouw/hidden_zk/job.sh"
+# shellcheck source=../../../../../../unplaced/pouw/hidden_zk/job.sh
+source "$SRC/unplaced/pouw/hidden_zk/job.sh"
 setup
 ZK_SERVER=${LEAN%/verity-verify-proof}/flock-zk-server
 [ -x "$ZK_SERVER" ] || { log "missing: $ZK_SERVER"; exit 1; }

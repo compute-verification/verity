@@ -32,8 +32,8 @@ ALLOWED = {
     # stock engines a benchmark builds and drives beside the integration's
     "unplaced/memory/session/engine.py": "memory-accounting: an in-process LLMEngine under PoUB's binder",
     # the stock kernels a benchmark times or gates against
-    "benchmarks/pouw/harness/torch_baselines.py":
-        "compute-accounting: the FP8 GEMMs vLLM serves with (cutlass_scaled_mm, DeepGEMM, fp8_utils) as Pearl-C's baselines",
+    "benchmarks/pouw/benchmark.py":
+        "compute-accounting: the FP8 GEMM vLLM serves a linear with (cutlass_scaled_mm), the PoUW benchmark's stock baseline",
     "benchmarks/serving/ties.py": "the canonical DSA top-k tie-checked against vLLM's own selectors, which the import registers",
 }
 

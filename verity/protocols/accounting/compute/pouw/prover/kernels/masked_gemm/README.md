@@ -19,7 +19,7 @@ buffers, `mref.py` recomputes each bit on the CPU, and `mtable.py` prints each a
 Without a GPU, run the table on made-up bench and gate files:
 
 ~~~sh
-uv run pytest tests/benchmarks/pouw/test_masked_gemm_tables.py -q
+uv run pytest tests/unplaced/pouw/test_masked_gemm_tables.py -q
 ~~~
 
 It prints `1 passed`.

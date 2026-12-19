@@ -1,188 +1,190 @@
-"""What share of the honest developer's GPU effort stays useful work under a PoUW scheme: one model layer's linears
-timed by the PoUW harness as the fastest stock kernel and as the scheme's arm, with a stock kernel against its own twin
-as the control, each traced pass's busy SM-time read from Nsight Systems' "SMs Active" metric."""
+"""What share of the honest developer's GPU effort stays useful work under PoUW: one linear served by the PoUW kernel
+(`PearlCDeviceRun.gemm`, a pass of calls with its commitment) timed against the stock FP8 GEMM vLLM serves it with, each
+to completion on an otherwise idle card, so a side's GPU effort is its time."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
-import statistics
-import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..bench import Benchmark, Guard, Measured, Number, Parameter, Refused, commit, digests, machine
+from ..bench import Benchmark, Guard, Measured, Number, Parameter, Refused, commit, digests
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "AGENTS.md").is_file())
-HARNESS = ROOT / "benchmarks/pouw/harness"
+PROVER = ROOT / "verity/protocols/accounting/compute/pouw/prover"
+CONFIGURATIONS = ("pearl-plus",)
+NEEDS = ("pouw needs a card a kernel build runs on, visible to nvidia-smi, and that build's cubin (--cubin, made by its "
+         f"build.sh under {PROVER.relative_to(ROOT)}/kernels)")
+E4M3_MAX = 448
+
+
+def build(arch: str) -> Path:
+    """An architecture's build of the kernels (`sm_90a`: pearl_c_sm90), whose build.sh makes the cubin."""
+    return PROVER / "kernels" / f"pearl_c_{arch.replace('_', '').removesuffix('a')}"
 
 
 @dataclass(frozen=True)
-class Scheme:
-    """A scheme's arm in the PoUW harness (``module:Class`` under ``path``, as ``bench.py --arm`` and ``--arm-path``
-    take them) and the stock scaling its useful output matches, which its stock arm and the control are timed in."""
+class Card:
+    """The one seam that needs the GPU: the kernel loaded from its cubin, the kernel scheme the configuration runs on this
+    card, the device the operands live on, the stock GEMM prepared on two operands, and the seconds a call takes to
+    complete on the device."""
 
-    arm: str
-    path: str
-    family: str
-
-
-SCHEMES = {"pearl-plus": Scheme("overhead_arm:PearlPlus", "benchmarks/pouw/pearl_c_sm90", "fp8-e4m3-rowwise")}
-NEEDS = ("an sm_90 card (H100 or H200) visible to nvidia-smi, Nsight Systems (nsys) and the CUDA toolkit on PATH, the "
-         "harness's libpouw_harness.so built, and the scheme's cubin (--cubin)")
-CUBIN = "VERITY_BENCH_CUBIN"
-NSYS = ("profile", "--trace=cuda,nvtx", "--cuda-graph-trace=node", "--gpu-metrics-devices=cuda-visible",
-        "--gpu-metrics-frequency=10000", "--capture-range=cudaProfilerApi", "--capture-range-end=repeat",
-        "--force-overwrite=true")
-
-
-@dataclass(frozen=True)
-class Traced:
-    """The harness's result (``bench.py --traced --twins``, with ``verify.py``'s ``verification``), each traced
-    item's busy SM-time by its range text ``item <index in traced_items>``, and the binaries the run loaded."""
-
-    result: Mapping[str, Any]
-    busy: Mapping[str, Mapping[str, Any]]
+    kernel: Any
+    scheme: str
+    device: Any
+    stock: Callable[[Any, Any], Callable[[], Any]]
+    seconds: Callable[[Callable[[], Any]], float]
     binaries: Mapping[str, str]
 
 
-def traced(scheme: Scheme, p: Mapping[str, Parameter], out: Path) -> Traced:
-    """The one seam that needs the GPU: the harness under nsys, each report's busy SM-time, then the arm's verifier."""
-    if not (shutil.which("nvidia-smi") and shutil.which("nsys")) or not p["cubin"]:
-        raise Refused(f"pouw needs {NEEDS}")
-    from verity_bench import nsys
-
-    nsys_out, passes = out / "nsys", out.parent / f"{out.name}-passes"
-    nsys_out.mkdir(parents=True, exist_ok=True)
-    passes.mkdir(mode=0o700, parents=True, exist_ok=True)
-    bench_json = out / "bench.json"
-    argv = ["nsys", *NSYS, "-o", str(nsys_out / "prof"), sys.executable, str(HARNESS / "bench.py"), "--gpu",
-            str(p["gpu"]), "--pod", "--shapes", *str(p["shapes"]).split(","), "--families", scheme.family,
-            "--reps", str(p["reps"]), "--methods", "graph", "burst", "--decode-method", "independent", "--traced",
-            "--twins", "--arm", scheme.arm, "--arm-path", str(ROOT / scheme.path), "--out", str(bench_json),
-            "--passes", str(passes)]
-    with (out / "bench.log").open("w") as log:
-        subprocess.run(argv, env={**os.environ, CUBIN: str(p["cubin"])}, stdout=log, stderr=subprocess.STDOUT,
-                       check=True)
-    busy: dict[str, Mapping[str, Any]] = {}
-    for report in sorted(nsys_out.glob("prof*.nsys-rep")):
-        sqlite = report.with_suffix(".sqlite")
-        subprocess.run(["nsys", "export", "--type", "sqlite", "--force-overwrite", "true", "-o", str(sqlite),
-                        str(report)], check=True, capture_output=True)
-        busy |= nsys.report(sqlite, _Card(sms(int(p["gpu"]))), "item ")["busy"]
-    with (out / "verify.log").open("w") as log:
-        subprocess.run([sys.executable, str(HARNESS / "verify.py"), str(bench_json), "--every-row", "--no-ledger",
-                        "--run-id", out.name, "--commit", commit()[0]], stdout=log, stderr=subprocess.STDOUT,
-                       check=False)
-    return Traced(json.loads(bench_json.read_text()), busy, digests([*Path(p["cubin"]).parent.glob("*.cubin"),
-                                                                     *HARNESS.rglob("*.so")]))
-
-
-@dataclass(frozen=True)
-class _Card:
-    sms: int
-
-
-def sms(index: int) -> int:
-    """The SM count stated by the card file of GPU ``index`` as nvidia-smi names it."""
+def card(configuration: str, p: Mapping[str, Parameter]) -> Card:
+    if not shutil.which("nvidia-smi") or not p["cubin"]:
+        raise Refused(NEEDS)
+    import torch
+    from verity.protocols.accounting.compute.pouw.prover import schemes
+    from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c import Kernel
+    from verity.protocols.run import schemes as declared
     from verity.site.device import gpu_card_reporting
 
-    card = gpu_card_reporting(machine().gpus[index], directory=ROOT / "calibration/hardware/cards")
-    return int(card["sm"]["count"]["value"])
+    sheet = gpu_card_reporting(torch.cuda.get_device_name(0), directory=ROOT / "calibration/hardware/cards")
+    try:
+        runs = schemes.of(declared.get(configuration), sheet["short"], pinned=True, arch=sheet["arch"])
+    except LookupError as e:
+        raise Refused(str(e)) from e
+    cubin = Path(str(p["cubin"]))
+
+    def seconds(call: Callable[[], Any]) -> float:
+        torch.cuda.synchronize()
+        start = time.perf_counter()
+        call()
+        torch.cuda.synchronize()
+        return time.perf_counter() - start
+
+    return Card(Kernel.load(str(build(sheet["arch"])), str(cubin)), runs.name,
+                torch.device("cuda"), stock, seconds, digests([cubin]))
 
 
-Rep = dict[int, float]
+def stock(x: Any, weight: Any) -> Callable[[], Any]:
+    """vLLM's FP8 GEMM (`cutlass_scaled_mm`) of x by weight's transpose, each as E4M3 codes under a scale a row, the
+    scaling of the kernel's useful product. The codes are made here, once, so the call is the GEMM alone."""
+    import torch
+    from vllm import _custom_ops  # noqa: F401 - registers torch.ops._C
+
+    def codes(t: Any) -> tuple[Any, Any]:
+        scale = t.float().abs().amax(dim=1, keepdim=True).clamp_min(1e-12) / E4M3_MAX
+        return (t.float() / scale).to(torch.float8_e4m3fn), scale
+
+    (a, scale_a), (b, scale_b) = codes(x), codes(weight)
+    y = torch.empty((x.shape[0], weight.shape[0]), dtype=torch.bfloat16, device=x.device)
+    b, scale_b = b.t(), scale_b.t().contiguous()
+    return lambda: torch.ops._C.cutlass_scaled_mm(y, a, b, scale_a, scale_b, None)
 
 
-def sides(result: Mapping[str, Any], busy: Mapping[str, Mapping[str, Any]], family: str,
-          shapes: Sequence[str]) -> dict[str, Rep]:
-    """Each side's busy SM-seconds a call, summed over ``shapes``, by repetition: ``stock``, each shape's fastest
-    ``family`` kernel by the timed pass's graph median; ``arm``, the scheme's call; ``twin`` and ``original``, the
-    control's kernel twice. A repetition is kept only where every shape has it on every side."""
-    cost: dict[tuple, dict[int, float]] = {}
-    for i, item in enumerate(result.get("traced_items") or []):
-        sm_ns = (busy.get(f"item {i}") or {}).get("sm_ns")
-        if sm_ns is not None:
-            cost.setdefault(tuple(item["key"]), {})[item["rep"]] = sm_ns * 1e-9 / item["burst"]
-    graph: dict[tuple, list[float]] = {}
-    for item in result.get("items") or []:
-        if item["method"] == "graph":
-            graph.setdefault(tuple(item["key"]), []).append(item["ms_per_call"])
-    arm = next(iter(result.get("arms") or {}), None)
-    keys: dict[str, list[tuple]] = {"stock": [], "arm": [], "twin": [], "original": []}
-    missing = []
-    for shape in shapes:
-        timed = sorted(k for k in graph if k[:3] == ("baseline", shape, family) and k in cost)
-        twin = next((k for k in sorted(cost) if k[:3] == ("twin", shape, family) and ("baseline", *k[1:]) in cost), None)
-        chosen = {"stock": min(timed, key=lambda k: (statistics.median(graph[k]), k)) if timed else None,
-                  "arm": ("arm", shape, arm, "hash") if ("arm", shape, arm, "hash") in cost else None,
-                  "twin": twin, "original": ("baseline", *twin[1:]) if twin else None}
-        for side, key in chosen.items():
-            if key is None:
-                missing.append(f"{shape}: no traced {side}")
-            else:
-                keys[side].append(key)
-    if missing:
-        raise RuntimeError(f"the harness's run lacks a side: {'; '.join(missing)}")
-    reps = set.intersection(*(set(cost[k]) for ks in keys.values() for k in ks))
-    return {side: {r: sum(cost[k][r] for k in ks) for r in sorted(reps)} for side, ks in keys.items()}
+def served(c: Card, weight: Any, tiles: int, rows: int) -> Any:
+    """The served run of one linear whose weight is ``weight``, on an epoch of its own: a pass holds ``tiles`` tiles
+    and ``rows`` rows."""
+    from verity.protocols.accounting.compute.pouw.prover import schemes
+    from verity.protocols.accounting.compute.pouw.verifier.audit import weights_root
+    from verity.protocols.accounting.compute.pouw.verifier.coins import Challenger
+    from verity_torch.pouw.pearl_c import run_device
+
+    weights = {0: weight}
+    salts = run_device.fresh_weight_salts(weights)
+    roots = run_device.weight_roots(c.kernel, weights, c.scheme, weight_salts=salts)
+    challenger = Challenger(0, os.urandom)
+    return run_device.PearlCDeviceRun(
+        schemes.get(c.scheme), f"pouw:{c.scheme}", c.kernel, weights, roots, challenger.commitment,
+        challenger.open("salt", weights_root(roots)), capacity=tiles, flag_rows=rows, weight_salts=salts)
 
 
-def useful(s: Mapping[str, Rep]) -> list[float]:
-    """Useful work's share of the arm's GPU effort, one a repetition: the stock kernel's busy SM-time over the arm's."""
-    return [s["stock"][r] / s["arm"][r] for r in s["arm"]]
+def reference() -> Any:
+    """Pearl+'s reference replay, a script loaded from its path."""
+    name = "pouw_reference_replay"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, PROVER / "clear/verify_run.py")
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    return sys.modules[name]
 
 
-def control(s: Mapping[str, Rep]) -> float:
-    """The median of the control's twin over its original, repetition by repetition: one where the method resolves."""
-    return statistics.median(s["twin"][r] / s["original"][r] for r in s["twin"])
+def replayed(run: Any, x: Any, weight: Any, out: Path, draws: int) -> Guard:
+    """Whether the reference replay accepts a pass of one call that ``run`` retains under ``out``, at ``draws`` tiles
+    sampled on this process's coins."""
+    kept = out / "pass"
+    run.begin(retain=str(kept))
+    run.gemm(0, x, weight, None)
+    run.end()
+    (kept / "coins.json").write_text(json.dumps(run.coins.to_json()) + "\n")
+    replay = reference()
+    verdict = replay.verify(kept / "manifest.json", draws, os.cpu_count() or 1, commit()[0], source=os.urandom(32),
+                            fast=True, coins=replay.epoch_coins(kept / "coins.json"))
+    return Guard(bool(verdict["accepted"]), f"Pearl+'s reference replay of a retained pass of the timed call: "
+                                            f"{verdict['line']}")
 
 
-def guard(result: Mapping[str, Any], aa: float, tolerance: float) -> Guard:
-    """Held where the arm's verifier accepted every shape's transcript and the control is within ``tolerance`` of one."""
-    v = result.get("verification") or {}
-    rows = v.get("rows") or []
-    if not v.get("ok") or not rows:
-        why = next((f"{r['shape']}: {r.get('why')}" for r in rows if not r.get("accepted")), "no row verified")
-        return Guard(False, f"the arm's verifier did not accept the transcript: {why}")
-    if abs(aa - 1) > tolerance:
-        return Guard(False, f"the stock-against-stock control is {aa:.4f}, beyond {tolerance:g} of one: the method does "
-                            "not resolve the arm")
-    return Guard(True, f"the arm's verifier accepted {len(rows)} transcripts ({rows[0].get('accept_line')}); the "
-                       f"stock-against-stock control is {aa:.4f}")
-
-
-PARAMETERS: dict[str, Parameter] = {
-    "shapes": "m2048-n10240-k8192,m2048-n8192-k8192,m2048-n57344-k8192,m2048-n8192-k28672", "reps": 20, "gpu": "0",
-    "cubin": "", "tolerance": 0.02}
+PARAMETERS: dict[str, Parameter] = {"m": 2048, "n": 8192, "k": 8192, "calls": 8, "reps": 20, "draws": 3, "cubin": ""}
 
 
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
-    """The scheme ``configuration``'s arm against stock; the sides by repetition and the control in ``out``/parts.json."""
-    if configuration not in SCHEMES:
-        raise Refused(f"--configuration {configuration}: a scheme, one of {', '.join(SCHEMES)}")
-    if int(p["reps"]) < 2:
+    """An m x k activation through one n x k linear: each repetition a pass of ``calls`` calls on each side in turn."""
+    if configuration not in CONFIGURATIONS:
+        raise Refused(f"--configuration {configuration}: a PoUW scheme, one of {', '.join(CONFIGURATIONS)}")
+    m, n, k, calls, reps, draws = (int(p[name]) for name in ("m", "n", "k", "calls", "reps", "draws"))
+    if reps < 2:
         raise Refused("--reps: at least 2, for an interval")
-    scheme, shapes = SCHEMES[configuration], str(p["shapes"]).split(",")
-    t = traced(scheme, p, out)
-    s = sides(t.result, t.busy, scheme.family, shapes)
-    aa = control(s)
-    (out / "parts.json").write_text(json.dumps({"sides": s, "control": aa}, indent=1, sort_keys=True) + "\n")
-    return Measured({"useful_share": useful(s)}, guard(t.result, aa, float(p["tolerance"])), t.binaries)
+    c = card(configuration, p)
+    import torch
+    from verity.protocols.accounting.compute.pouw.prover.serving import pearl_c
+
+    if calls not in range(1, pearl_c.CALL_CAPACITY + 1):
+        raise Refused(f"--calls: 1 to {pearl_c.CALL_CAPACITY}, the calls one pass holds")
+    if bad := pearl_c.refusals(c.scheme, {0: (n, k)}):
+        raise Refused(f"{c.scheme} takes no {n} x {k} linear: {'; '.join(bad)}")
+    drawn = torch.Generator().manual_seed(0)
+    weight = (torch.randn(n, k, generator=drawn) / k ** 0.5).to(torch.bfloat16).to(c.device)
+    x = torch.randn(m, k, generator=drawn).to(torch.bfloat16).to(c.device)
+    kernel = c.kernel.run
+    run = served(c, weight, calls * kernel.cdiv(-(-m // pearl_c.ROW_ALIGN) * pearl_c.ROW_ALIGN, kernel.TILE)
+                 * (n // kernel.TILE), calls * m)
+    gemm = c.stock(x, weight)
+
+    def stock_pass() -> None:
+        for _ in range(calls):
+            gemm()
+
+    def pouw_pass() -> None:
+        for _ in range(calls):
+            run.gemm(0, x, weight, None)
+        run.end()
+
+    stock_pass()
+    pouw_pass()
+    took: list[tuple[float, float]] = []
+    for _ in range(reps):
+        run.begin()
+        took.append((c.seconds(stock_pass), c.seconds(pouw_pass)))
+    guard = replayed(run, x, weight, out, draws)
+    run.finish()
+    return Measured({"useful_share": [s / q for s, q in took], "slowdown": [q / s for s, q in took]}, guard, c.binaries)
 
 
 BENCHMARK = Benchmark(
-    question="What share of the honest developer's GPU effort stays useful work under PoUW?",
-    numbers=(Number("useful_share", "busy SM-time, the fastest stock kernel's over the scheme's arm's (the design "
-                    "rule's floor is 0.5)", "higher"),),
-    baseline="the fastest stock kernel of the scheme's scaling on each of one model layer's linears, by wall time, "
-             "paired repetition by repetition; the control is that kernel against its own twin",
-    guard="the arm's verifier accepts every shape's transcript, and the stock-against-stock control is within the "
-          "tolerance of one",
+    question="What share of the honest developer's GPU effort stays useful work under PoUW, and how much slower is a "
+             "served linear?",
+    numbers=(Number("useful_share", "the stock GEMM's time over the PoUW kernel's, its commitments included (the design "
+                    "rule's floor is 0.5)", "higher"),
+             Number("slowdown", "the PoUW kernel's time over the stock GEMM's", "lower")),
+    baseline="vLLM's FP8 GEMM (cutlass_scaled_mm) on the same operands as E4M3 codes under a scale a row, on the same "
+             "card, pass by pass in turn",
+    guard="Pearl+'s reference replay (verify_run.py) accepts a retained pass of the timed call: each sampled tile's "
+          "product recomputed exactly, every opening held to the committed roots",
     parameters=PARAMETERS,
     measure=measure,
 )

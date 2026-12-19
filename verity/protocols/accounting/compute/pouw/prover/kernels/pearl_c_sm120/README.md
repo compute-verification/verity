@@ -8,12 +8,12 @@ build's tests share. The subsystem is [`../README.md`](../README.md).
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/pouw/test_pearl_c_sm120.py -q
+uv run pytest tests/unplaced/pouw/test_pearl_c_sm120.py -q
 ~~~
 
 It runs `run.py` on the stand-in driver library, with no GPU; the test that builds the cubin runs only where
 `VERITY_POUW_NVCC` names a toolkit.
 
-On the card: `bash benchmarks/pouw/pearl_c_sm120/ship.sh [OUT]` off it, then `python3 run.py [check.json]` in the built
-tree (`benchmarks/pouw/pearl_c_sm120/card.sh` does both under `research run`). `run.py` exits 3 on a GPU other than the
+On the card: `bash unplaced/pouw/pearl_c_sm120/ship.sh [OUT]` off it, then `python3 run.py [check.json]` in the built
+tree (`unplaced/pouw/pearl_c_sm120/card.sh` does both under `research run`). `run.py` exits 3 on a GPU other than the
 expected one and 4 on a failed check.

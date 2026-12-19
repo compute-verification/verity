@@ -1156,7 +1156,7 @@ class UnitStager:
     `unit_lowering`'s ``public`` (with ``packed``, its packed layout). ``circuit``: where circuit.txt is written, once, as it is composed (`circuit.compose_to`: the
     stager never holds it, and ``text`` reads it back); else `stage` writes it beside each round's files, and ``pin`` and
     ``class_sha512`` (`circuit.digest`, `circuit.class_digest`) are computed on first read: `stage` reads them after writing
-    circuit.txt, so a streamed circuit (``benchmarks/pouw/hidden_zk/fast_stage.py``) is hashed in the pass that writes it. ``bind`` (``{"partition", "program"}``, `circuit.compose`'s): the statement bound to a partition of another
+    circuit.txt, so a streamed circuit (``unplaced/pouw/hidden_zk/fast_stage.py``) is hashed in the pass that writes it. ``bind`` (``{"partition", "program"}``, `circuit.compose`'s): the statement bound to a partition of another
     Program, a template query's that lists ``definition``, which META ``program_digests`` then names as the circuit's template
     (as `_shims`' does with a ``definition``); `stage` then takes each instance's global unit index (``indices``). The class
     (`circuit.class_digest`) is the unbound stager's. ``layout`` (a layout mode, ``iv/hybrid/4``): the templated statement

@@ -16,5 +16,5 @@ uv run python benchmarks/pouw/pearl_c_sm90/glm53.py
 It prints one line for each linear one rank serves: its shape, the kernel vLLM serves it with, and either the
 advantage ε at the H100 record, at both readings of the FP32 add's price, or why the kernels refuse it.
 
-On the card: `bash benchmarks/pouw/pearl_c_sm90/ship.sh [OUT]` off it, then `python3 run.py [check.json]` in the built
+On the card: `bash unplaced/pouw/pearl_c_sm90/ship.sh [OUT]` off it, then `python3 run.py [check.json]` in the built
 tree (`benchmarks/pouw/pearl_c_sm90/h200.sh` does both under `research run`).

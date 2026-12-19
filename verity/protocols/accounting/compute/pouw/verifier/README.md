@@ -117,7 +117,7 @@ it to `"python"` is the one line that undoes those.
 ### Verdicts of record
 
 No function here returns a verdict of its own. A Pearl+ run's verdict is `pouw-pearlplus`'s, which
-`benchmarks/pouw/pearl_c_vllm/served_passes.py lean` runs (the table's last row). Each other verdict PoUW acts on comes
+`unplaced/pouw/pearl_c_vllm/served_passes.py lean` runs (the table's last row). Each other verdict PoUW acts on comes
 from one of two places. Some come from
 its Lean check: `verifier.of_record` for a `pouw-verifier-difftest` function, or `verifier.serve_of_record` for a core
 protocol's `serve`. The Lean's answer is the verdict, and no answer from the Lean is the refusal `no-answer`

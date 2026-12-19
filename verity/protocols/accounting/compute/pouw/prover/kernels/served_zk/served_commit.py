@@ -15,7 +15,7 @@ judged through the proof system (`spot.service`, P1: a `Stream`'s `register`, `s
   python served_commit.py check PARAMS REGISTRATION DRAW UNIT PUB OPENING     the verifier: the proof's rows are the unit's
   python served_commit.py shape DIR DIR                                       two staged units' proofs have one shape
 
-Each command runs as `benchmarks/pouw/served_zk/served_commit_run.py COMMAND ...`, which passes `main` the checks of
+Each command runs as `unplaced/pouw/served_zk/served_commit_run.py COMMAND ...`, which passes `main` the checks of
 record's Lean side (`of_record_lean.Record`) and the commit's batch tile checks (`fast_tile.install`), neither of which
 verity imports; run from this file, the commands that reach either refuse (NotImplementedError).
 
@@ -325,14 +325,14 @@ NEEDS_BENCHMARK = ("{} is benchmark-side code, which verity does not import (com
 def install_tiles(scheme: Any) -> Callable[[], None]:
     """The batch forms of `scheme`'s tile checks installed for one commit, and what undoes them
     (`verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py`'s `install`), which `main` takes as `tiles`."""
-    raise NotImplementedError(NEEDS_BENCHMARK.format("fast_tile.install", "benchmarks/pouw/served_zk/served_commit_run.py"))
+    raise NotImplementedError(NEEDS_BENCHMARK.format("fast_tile.install", "unplaced/pouw/served_zk/served_commit_run.py"))
 
 
 def lean_record() -> OR.Record:
-    """The checks of record with their Lean side (`benchmarks/pouw/served_zk/of_record_lean.py`'s `Record`), which
+    """The checks of record with their Lean side (`unplaced/pouw/served_zk/of_record_lean.py`'s `Record`), which
     `main` takes as `record`: `of_record.Record` alone refuses its first check."""
     raise NotImplementedError(NEEDS_BENCHMARK.format("of_record_lean.Record",
-                                                     "benchmarks/pouw/served_zk/served_commit_run.py"))
+                                                     "unplaced/pouw/served_zk/served_commit_run.py"))
 
 
 def pinned_challenger_key(record: Path) -> Ch.ChallengerKey:
@@ -1739,7 +1739,7 @@ def main(argv=None, *, record: Callable[..., OR.Record] = lean_record,
          tiles: Callable[[Any], Callable[[], None]] = install_tiles) -> int:
     """The commands below; `record` makes the checks of record the challenger, `replay` and `check` take (`lean_record`:
     `of_record_lean.Record`), and `tiles` installs a commit's batch tile checks (`install_tiles`):
-    `benchmarks/pouw/served_zk/served_commit_run.py` passes both."""
+    `unplaced/pouw/served_zk/served_commit_run.py` passes both."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("params")

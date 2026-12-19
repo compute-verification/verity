@@ -9,7 +9,7 @@ h0 is `PearlTileDigest`'s on honest and edge tiles, its units' rows are their po
 one unit, no unit of a deployed tile has more rows than Flock's block holds, a sampled tile's closure holds its strip,
 every word, its rows' digests and sums and its tally, and a short last tile row is refused.  The per-row cap (v2,
 ``row_rho``) is v1's verdict and each admitted row's own inertBoundOK at ρr, in one unit and split, and `inert_bound.served` binds the
-scheme's ρr (`tests/benchmarks/pouw/test_pearlc_inert_bound_agreement.py` holds it to the clear path's)."""
+scheme's ρr (`tests/unplaced/pouw/test_pearlc_inert_bound_agreement.py` holds it to the clear path's)."""
 from __future__ import annotations
 
 import itertools
