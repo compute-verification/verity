@@ -1,7 +1,7 @@
 """Two Definitions' Flock lowerings compared: each lowered whole (`verity_flock.ir_lower.lower`) to a flat gf2 circuit, then its
 AND count and its circuit-type digest, circuit-check's pinned ``type`` (`circuit_check.checks.lowering_type`), which reads no name.
 
-    python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedAct_v1{I=8,ACT="silu",MATH="expf"}'
+    python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedActivation_v1{width=8,activation="silu",routine="cuda_expf",gated=True,quantization=None}'
 
 A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; with one target it prints that
 target's lowering.  Exit 0 when the two digests are equal.
