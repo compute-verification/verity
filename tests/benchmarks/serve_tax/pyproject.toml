@@ -1,6 +1,0 @@
-# The serve tax's arithmetic and argument handling; its engine launch needs vLLM on a GPU and is not run here.
-[tool.pytest.ini_options]
-testpaths = ["."]
-
-[tool.verity.tests]
-inputs = ["benchmarks/serve_tax"]

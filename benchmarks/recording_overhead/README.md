@@ -1,10 +1,10 @@
-# serve_tax
+# recording_overhead
 
 What recording costs: one supported configuration served twice on the same requests and seed, once plain and once with
 the vLLM adapter's recorder on.
 
 ~~~sh
-verity bench serve_tax --configuration glm53-fp8-b300-tp8-mtp5 --checkpoint DIR --out OUT
+verity bench recording_overhead --configuration glm53-fp8-b300-tp8-mtp5 --checkpoint DIR --out OUT
 ~~~
 
 It writes `OUT/result.json`: each arm's throughput and latencies, their ratio, and how long the recorded epoch took to
@@ -14,7 +14,7 @@ tree's `verity-vllm` installed.
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/serve_tax
+uv run pytest tests/benchmarks/recording_overhead
 ~~~
 
 The arithmetic and the arguments, with no GPU.

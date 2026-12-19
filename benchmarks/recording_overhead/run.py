@@ -1,5 +1,6 @@
-"""The serve tax: one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the
-same requests and seed; then the recorded epoch closed, the blocks asked for materialized and the values released."""
+"""What recording costs: one supported configuration served by vLLM's OpenAI server plain and with the adapter
+recording, on the same requests and seed; then the recorded epoch closed, the blocks asked for materialized and the
+values released."""
 
 from __future__ import annotations
 

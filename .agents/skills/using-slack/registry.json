@@ -117,7 +117,7 @@
         "verity/",
         "verity/protocols/proof/spot/",
         "benchmarks/one_stage/",
-        "benchmarks/serve_tax/",
+        "benchmarks/recording_overhead/",
         "verity/protocols/run/verifier/live_challenger/",
         "benchmarks/commitments/",
         "benchmarks/verifier_cost/",

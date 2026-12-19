@@ -397,8 +397,8 @@ def test_a_row_under_calibration_is_found_and_held_to_the_same_rules(tmp_path: P
 
 
 def test_a_row_in_a_file_another_handle_owns_is_refused() -> None:
-    f = "benchmarks/serve_tax/metrics.toml"
-    reg = {"handles": [{"handle": "proofs", "owns": ["benchmarks/serve_tax/"]},
+    f = "benchmarks/recording_overhead/metrics.toml"
+    reg = {"handles": [{"handle": "proofs", "owns": ["benchmarks/recording_overhead/"]},
                        {"handle": "vllm", "owns": ["benchmarks/demo_minutes/"]}]}
     fix = f"add {f!r} to @vllm's `owns` there"
     assert _unowned(f, {"owner": "proofs"}, reg) == []

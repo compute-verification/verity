@@ -1,4 +1,4 @@
-"""The serve tax's pure parts: the arguments, the server's flags and environment, the workload and the figures."""
+"""The recording overhead's pure parts: the arguments, the server's flags and environment, the workload and the figures."""
 from __future__ import annotations
 
 import importlib.util
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-spec = importlib.util.spec_from_file_location("serve_tax_run", Path(__file__).resolve().parents[3] / "benchmarks/serve_tax/run.py")
+spec = importlib.util.spec_from_file_location("recording_overhead_run", Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/run.py")
 R = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(R)
 

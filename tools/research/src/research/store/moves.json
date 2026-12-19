@@ -6083,6 +6083,12 @@
         "tests/adapters/vllm/tests/program/trtllm_mla_model.py": "tests/adapters/vllm/tests/circuits/trtllm_mla_model.py",
         "tests/adapters/vllm/tests/records/test_logits_capture.py": "tests/adapters/vllm/tests/base/test_logits_capture.py"
       }
+    },
+    {
+      "paths": {
+        "benchmarks/serve_tax/": "benchmarks/recording_overhead/",
+        "tests/benchmarks/serve_tax/": "tests/benchmarks/recording_overhead/"
+      }
     }
   ]
 }
