@@ -8,7 +8,7 @@
 | `overhead/` | benchmarks | γ of a PoUW scheme over stock at a card's operating points | `verity bench overhead` |
 | `served_commit/` | circuits | what committing every step's values adds to served vLLM | `verity bench served_commit` |
 | `runs/` | vllm | the configurations ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
-| `dsa_topk/` | proofs | the DSA indexer's top-k as a function of its logits: determinism and cost | `verity bench dsa_topk` |
+| `dsa_topk/` | proofs | the stress of the canonical DSA top-k and its units, which the serving benchmark runs | `stress.py` |
 | `recording_overhead/` | vllm | the vLLM adapter on a supported configuration: what recording costs over plain vLLM, the launches its replay aligns, the reads Verity's circuit form cannot state | `verity bench recording_overhead` |
 | `next/` | vllm | the one interface (`bench.py`): `serving`, what an arm of Verity costs vLLM's serving; `profile`, what an honest epoch's Program looks like to Verity: each block's unregistered input by kind, its description and what crosses blocks | `verity bench serving`, `verity bench profile` |
 | `slowdown/` | training | the min-cut bound, the physical model and the registry the training and inference-only benchmarks price a policy with | its modules |
