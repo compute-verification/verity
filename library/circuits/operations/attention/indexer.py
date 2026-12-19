@@ -193,6 +193,10 @@ def _check_row(width: int, rope_width: int) -> None:
                          f"rope_width={rope_width})")
 
 
+#: the widest key traced as one circuit; a wider one is its Calls, whose whole trace outgrows a worker's memory
+TRACED_KEY_WIDTH = 32
+
+
 def _key_sig(S):
     return ((("key", Array(S.width, BF16)), ("weight", Array(S.width, F32)), ("bias", Array(S.width, F32)),
              ("rotary", Array(S.rope_width, BF16))), Tuple(Array(S.width, E4M3), F32))
@@ -222,7 +226,8 @@ def _key(B, S, key, weight, bias, rotary):
     return B.call(bind(o._steps["ue8m0"], N=S.width), _row(S.width, rotate(o, normed, rotary, S.rope_width)))
 
 
-IndexerKey = _definition("IndexerKey", ("width", "rope_width", "epsilon"), _key_sig, _key, lambda S: True, _key.__doc__)
+IndexerKey = _definition("IndexerKey", ("width", "rope_width", "epsilon"), _key_sig, _key, lambda S: S.width <= TRACED_KEY_WIDTH,
+                         _key.__doc__)
 
 
 # --- the query ---------------------------------------------------------------------------------------------------------------

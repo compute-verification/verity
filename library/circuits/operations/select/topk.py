@@ -36,7 +36,7 @@ from operations.select import topk_reference as R
 from operations.select.gather import prefix_counts
 
 __all__ = ["TopK", "TopKAscending", "TopKKey", "TopKOneHot", "TopKRadixPass", "TopKRadixTies", "TopKRowValid", "TopKShortRow",
-           "TopKVerdict", "launch"]
+           "TopKVerdict", "launch", "mask_cut"]
 
 BIT = BL.BIT
 F32 = I32 = Array(32, BIT)
@@ -286,6 +286,24 @@ def _body(B, S, *ports):
 
 TopK = CompositeDefinition("TopK", 1, ("keys", "k", "output", "counted"), _signature, _body, refuse=_refuse,
                            doc="The top-k set of a row's scores, as ``output`` says.")
+
+
+def mask_cut(t) -> list | None:
+    """The units a counted mask `TopK_v1{keys, k, "mask", True}` past `dsa_topk_mask_cut.WHOLE_MAX` keys is cut into, each
+    Definition bound and how many of it: its threshold in digit rounds over blocks of keys, and its mask a block a unit
+    (`dsa_topk_mask_cut.plan`, whose units compute this mask); None for any other binding, which is one unit."""
+    from collections import Counter
+
+    from op_circuits.registry import dsa_topk_mask_cut as X
+
+    S = t.bindings
+    if S["output"] != "mask" or not S["counted"] or int(S["keys"]) <= X.WHOLE_MAX:
+        return None
+    return list(Counter(u.defn for u in X.plan(int(S["keys"]), int(S["k"]))).items())
+
+
+#: serving stages a long counted mask as its cut (`mask_cut`), which circuit-check holds to the block in the Call's place
+CUTS = {"TopK_v1": mask_cut}
 
 
 # --- the launch rule ------------------------------------------------------------------------------------------------------------

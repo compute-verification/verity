@@ -26,7 +26,7 @@ from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import mufu as MU
 from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.ops.prims import const
-from verity.circuits.refs import Coll, Explicit, array_of, coll_concat, strided_view, tuple_of
+from verity.circuits.refs import Coll, Explicit, array_of, coll_concat, concat, strided_view, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
@@ -515,17 +515,17 @@ def _layout(block: int, threads: int) -> list[list[int]]:
     return [[(k // V) * threads * V + V * t + k % V for k in range(E)] for t in range(threads)]
 
 
-def _live_registers(N: int, block: int, warps) -> list[bool]:
-    """Whether each register holds a live column, the same in every thread; else a ValueError."""
+def _live_registers(N: int, block: int, warps) -> list[bool | None]:
+    """Whether each register holds a live column in every thread (True), in none (False) or in some (None); a ValueError
+    unless the first two are live in every thread."""
     if not (isinstance(warps, int) and warps > 0 and warps & (warps - 1) == 0 and block >= 2 * WARP * warps
             and block & (block - 1) == 0 and 0 < N <= block):
         raise ValueError(f"RmsNorm: a Triton block is a power of two of at least two columns a thread on a power-of-two warp "
                          f"count, holding the row (width={N}, block={block}, warps={warps})")
     regs = _layout(block, WARP * warps)
-    live = [regs[-1][k] < N for k in range(len(regs[0]))]
-    if any((regs[0][k] < N) != live[k] for k in range(len(live))) or not (live[0] and live[1]):
-        raise ValueError(f"RmsNorm: width={N} leaves a register of block={block} on {warps} warps live in some threads and masked "
-                         "in others")
+    live = [True if regs[-1][k] < N else False if regs[0][k] >= N else None for k in range(len(regs[0]))]
+    if not (live[0] and live[1]):
+        raise ValueError(f"RmsNorm: width={N} leaves a thread's first two registers of block={block} on {warps} warps masked")
     return live
 
 
@@ -602,7 +602,7 @@ RmsNormBlockApply = CompositeDefinition("RmsNormBlockApply", 1, ("width",),
 
 def _block_scale(B, S, x, eps):
     """The row's scale: register k of every thread one row of a batch of `RmsNormRegisterSquares_v1` (k = 0, 1) or
-    `RmsNormRegisterSquareAccumulate_v1` (+0 where masked), each warp's xor butterfly and the warp sums' as halving trees,
+    `RmsNormRegisterSquareAccumulate_v1` (+0 where masked, in every thread or in some), each warp's xor butterfly and the warp sums' as halving trees,
     then `RmsNormBlockScale_v1`."""
     threads = WARP * S.warps
     live = _live_registers(S.width, S.block, S.warps)
@@ -617,6 +617,10 @@ def _block_scale(B, S, x, eps):
     for k in range(2, len(live)):
         if live[k]:
             s = B.batch(RmsNormRegisterSquareAccumulate, register(k), s, axes=(0, 0))
+        elif live[k] is None:
+            plus0 = plus0 or B.call(boolean_version(const(16, 0)))
+            words = [x[regs[t][k]].refs if regs[t][k] < S.width else plus0.refs for t in range(threads)]
+            s = B.batch(RmsNormRegisterSquareAccumulate, Coll(Array(threads, BF16), concat(words)), s, axes=(0, 0))
         else:
             plus0 = plus0 or B.call(boolean_version(const(16, 0)))
             s = B.batch(RmsNormRegisterSquareAccumulate, plus0, s, axes=(None, 0))

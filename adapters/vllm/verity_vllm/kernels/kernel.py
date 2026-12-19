@@ -373,13 +373,14 @@ class Builder:
         self.launches: list[Launch] = []
 
     def add(self, launches: tuple[Launch, ...], wires: Mapping[str, Wired] | None = None) -> dict[str, Wired]:
-        """Appends ``launches``, every input of theirs named in ``wires`` read from there; their own `Wired` inputs are
-        shifted past the launches before them. Returns each output port's place: every call of the last launch that
-        writes it."""
+        """Appends ``launches``, every input of theirs named in ``wires`` read from there, unless it is already wired
+        within them (a chain's later part reading an earlier one); their own `Wired` inputs are shifted past the launches
+        before them. Returns each output port's place: every call of the last launch that writes it."""
         base, made = len(self.launches), {}
         for i, launch in enumerate(launches):
             moved = shifted(launch, base)
-            calls = tuple(replace(c, inputs={n: wires[n] if wires and n in wires else v for n, v in c.inputs.items()})
+            calls = tuple(replace(c, inputs={n: wires[n] if wires and n in wires and not isinstance(v, Wired) else v
+                                             for n, v in c.inputs.items()})
                           for c in moved.calls)
             self.launches.append(replace(moved, calls=calls))
             for p in dict.fromkeys(p for c in calls for p in c.outputs):

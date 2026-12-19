@@ -98,13 +98,13 @@ def _norm(model: Model, module: str, layer: int | None, x: str | None, summed: b
         _no_program(f"a {model.norm} norm")
     h = (model.hidden, model.hidden)
     if x is None:
-        return Op(operation="rmsnorm", module=module, format=BF16, features=h, layer=layer, reads={"x": _r("hidden")},
-                  writes={"y": "x"})
+        return Op(operation="rmsnorm", module=module, format=BF16, features=h, layer=layer,
+                  reads={"x": _r("hidden"), "eps": _r("eps")}, writes={"y": "x"})
     if model.world > 1 and not summed:
         return Op(operation="all_reduce_rmsnorm", module=module, format=BF16, features=h, layer=layer,
-                  reads={"x": Gathered(key=x), "residual": _r("hidden")}, writes={"y": "x", "residual": "hidden"})
+                  reads={"x": Gathered(key=x), "residual": _r("hidden"), "eps": _r("eps")}, writes={"y": "x", "residual": "hidden"})
     return Op(operation="add_rmsnorm", module=module, format=BF16, features=h, layer=layer,
-              reads={"x": _r(x), "residual": _r("hidden")}, writes={"y": "x", "residual": "hidden"})
+              reads={"x": _r(x), "residual": _r("hidden"), "eps": _r("eps")}, writes={"y": "x", "residual": "hidden"})
 
 
 def _sparse_mla(model: Model, at: Pass) -> list[Op]:
@@ -121,7 +121,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
 
     rope = _r("rope")
     ops = [_op(at, "linear", _in(model, at, "qkv_a"), wf, (H, QL + W), {"x": _r("x")}, {"y": "qkv"})]
-    norm_reads: dict[str, Read | Gathered | Cache] = {"qkv": _r("qkv"), "rope": rope}
+    norm_reads: dict[str, Read | Gathered | Cache] = {"qkv": _r("qkv"), "rope": rope, "eps": _r("eps")}
     norm_writes: dict[str, str | Cache] = {"qa": "qa", "latent": "latent", "kv": Cache(name="kv")}
     query_reads: dict[str, Read | Gathered | Cache] = {"ql": _r("ql"), "q": _r("q"), "rope": rope}
     query_writes: dict[str, str | Cache] = {"mq": "mq"}
@@ -281,7 +281,7 @@ def _mtp_pass(model: Model, at: Pass) -> list[Op]:
                                            features=(1, 1), layer=None, reads={"positions": _r("positions")}, writes={})]
     ops += _embedding(model, "embedded")
     ops += [_op(at, "draft_norm", _parent(_module(model, "enorm", n)), BF16, (2 * H, 2 * H),
-                {"e": _r("embedded"), "h": _r("previous"), "positions": _r("positions")}, {"y": "eh"}),
+                {"e": _r("embedded"), "h": _r("previous"), "positions": _r("positions"), "eps": _r("eps")}, {"y": "eh"}),
             _op(at, "linear", _module(model, "eh_proj", n), BF16, (2 * H, H), {"x": _r("eh")}, {"y": "hidden"})]
     ops += at.program("layer")(model, at)
     return ops + [_norm(model, _module(model, "head_norm", n), n, "ffn", model.draft.ffn.reduces)]
@@ -342,7 +342,7 @@ class Mtp:
             return [Advised(rows=1) if i in stale else x for i, x in enumerate(v)]
 
         env: dict[str, PassValue] = {"tokens": [shift(i, r) for i, r in enumerate(rows)], "positions": kept("positions"),
-                                 "lengths": kept("lengths"), "rope": kept("rope"), "seeds": target["seeds"], "previous": target["x"]}
+                                 "lengths": kept("lengths"), "rope": kept("rope"), "eps": target["eps"], "seeds": target["seeds"], "previous": target["x"]}
         order = list(cont)
         heads = [cont[r][0] for r in order]
         current: list[LaunchRow] = list(rows)

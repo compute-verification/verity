@@ -76,3 +76,19 @@ def test_position_mask_is_the_replaced_definition():
     assert got.tolist() == [list(evaluate(bind(M.MtpEhZero, H=4), int(p[0]), [int(v) for v in r])) for p, r in zip(pos, x)]
     old, new = L.lower(bind(L.sigma(bind(M.MtpEhZero, H=4)))), L.lower(bind(E.EmbeddingPositionMask, width=4))
     assert (old.ands, old.type) == (new.ands, new.type)
+
+
+def test_draft_norm_is_the_replaced_definition():
+    from verity.circuits.evaluation import evaluate
+    from verity.circuits.ops import fp32 as W
+
+    from op_circuits.registry import mtp_draft as M
+
+    rng, eps = np.random.default_rng(3), 1e-5
+    pos = np.array([[0], [1], [1 << 63], [7]], np.uint64)
+    e, p, ew, hw = ((rng.standard_normal((4, 64)).astype(np.float32).view(np.uint32) >> 16).astype(np.uint64) for _ in range(4))
+    eps_words = np.full((4, 1), W.bits_of(np.float32(eps)), np.uint64)
+    got = evaluate_words(bind(E.DraftEmbeddingNorm, width=64, block=64, warps=1), pos, e, p, ew, hw, eps_words)
+    old = bind(M.MtpEhNorm, H=64, BLOCK=64, WARPS=1, EPS=eps)
+    assert np.asarray(got).tolist() == [list(evaluate(old, int(pos[i, 0]), *([int(v) for v in a[i]] for a in (e, p, ew, hw))))
+                                         for i in range(4)]

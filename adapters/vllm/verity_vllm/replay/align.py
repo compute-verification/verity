@@ -532,6 +532,10 @@ def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tu
             chosen = list(written[piece.rows.start * n:piece.rows.stop * n])
         else:
             chosen = list(written) if piece.rows is None else _rows(written, piece.rows.start, piece.rows.stop)
+        if piece.columns is not None and place.rows is Rows.WHOLE:
+            # a call over the whole output holds it as one row, which the cut's runs span
+            chosen = [replace(s, shape=(1, _numel(s)), strides=(_numel(s), 1)) if _laid_out(s, ViewRule.CONTIGUOUS)
+                      else s for s in chosen]
         out.extend((_columns(s, piece.columns), piece) for s in chosen)
     return out
 

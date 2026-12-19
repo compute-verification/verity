@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -67,10 +68,10 @@ def test_every_called_definition_is_one_the_circuit_library_binds_as_served() ->
     library's package sidecar (`_vocabulary_bindings`): a kernel calling a Definition it doesn't name would go unheld."""
     import importlib.util
 
-    import op_circuits
+    import operations
 
-    spec = importlib.util.spec_from_file_location("op_circuits_circuit_check",
-                                                  Path(op_circuits.__file__).with_name("__init__.circuit-check.py"))
+    spec = importlib.util.spec_from_file_location("operations_circuit_check",
+                                                  Path(operations.__file__).with_name("__init__.circuit-check.py"))
     assert spec is not None and spec.loader is not None
     sidecar = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sidecar)
@@ -80,17 +81,30 @@ def test_every_called_definition_is_one_the_circuit_library_binds_as_served() ->
     assert {call.definition.id for call in calls} - served == set()
 
 
-def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> None:
-    """The Definitions and statics equal what the old compiler planned for this step but for the later draft passes,
-    which this plan launches at two rows (no capture sizes), so their router takes the dot-product tier, and whose
-    positions past the step's rows the old compiler did not plan; a row short of its size class, whose mask counts
-    its keys; and the draft passes' token, which they select by torch's argmax."""
-    ours = {bind(call.definition, **call.statics).id for call in CALLS}
-    only_ours = {i for i in ours - OLD if not i.startswith(("DsaButterflyRowsPad_v1", "LlBf16DotprodGemm_v1",
-                                                            "DsaTopKMaskCounted_v1", "TokenSelectNanFirst_v1"))}
-    only_old = {i for i in OLD - ours if not i.startswith(("LlBf16SplitKGemm_v1", "DsaTopKMask_v1"))}
-    assert only_ours == set() and only_old == set()
-    assert len(ours & OLD) == 76
+FAMILIES = {"Accept_v1": "SpeculativeAccept_v1", "AllGather_v1": "AllGather_v1", "AllReduce_v2": "AllReduce_v1",
+            "AllReduceRmsNormTrtllm_v1": "AllReduce_v1", "BatchedGemm_v1": "Matmul_v1", "CublasSplitKGemm_v1": "Matmul_v1",
+            "LlBf16SplitKGemm_v1": "Matmul_v1", "DsaButterflyRowsPad_v1": "GatherRows_v1",
+            "DsaButterflySettings_v1": "GatherSettings_v1", "DsaIndexerKRow_v1": "IndexerKey_v1",
+            "DsaIndexerQCuteDsl_v1": "IndexerQuery_v1", "DsaLatentRowFp8_v1": "LatentCacheRow_v1",
+            "DsaMqaLogitsBlackwell_v1": "IndexerLogits_v1", "DsaMqaQCuteDsl_v1": "SparseMlaAttentionQuery_v1",
+            "DsaRMSNorm_v1": "RmsNorm_v1", "RMSNormCudaVector8_v1": "RmsNorm_v1", "DsaTopKMask_v1": "TopK_v1",
+            "DsaTopKRow_v1": "TopK_v1", "EmbeddingShard_v1": "TokenEmbedding_v1", "Fp8GroupQuantUe8m0_v1": "Quantize_v1",
+            "Fp8GroupQuantUe8m0Byte_v1": "Quantize_v1", "MoeFfnTrtllm_v1": "ExpertFfn_v1",
+            "MtpEhNorm_v1": "DraftEmbeddingNorm_v1", "ResidualAdd_v1": "Pointwise_v1",
+            "ScaledMmMxf8Rows_v1": "ScaledMatmul_v1", "SiluMul_v2": "GatedActivation_v1",
+            "SparseMlaE4m3Trtllm_v1": "SparseMlaAttention_v1", "TokenSelect_v1": "ArgmaxIndex_v1"}
+"""The old compiler's Definition families and the library's that take their place."""
+
+
+def test_the_calls_are_the_old_compilers_family_by_family_but_for_named_differences() -> None:
+    """Each family the old compiler planned for this step has the library's in its place, with as many bindings, but
+    for the later draft passes, which this plan launches at two rows (no capture sizes), and whose positions past the
+    step's rows the old compiler did not plan, so the gathers of their rows short of the size class are more; and the
+    draft passes' token, which they select by torch's argmax."""
+    ours = Counter(bind(call.definition, **call.statics).id.split("{")[0]
+                   for call in {bind(c.definition, **c.statics).id: c for c in CALLS}.values())
+    theirs = Counter(FAMILIES[i.split("{")[0]] for i in OLD)
+    assert ours - theirs == Counter({"GatherRows_v1": 6, "ArgmaxIndex_v1": 1}) and theirs - ours == Counter()
 
 
 def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
@@ -124,7 +138,7 @@ def test_one_rank_gathers_and_norms_each_embedding_in_one_launch() -> None:
     fused = [x.launch for x in one.launches[0] if "fused_embed" in x.launch.signature.symbol]
     assert [x.signature.symbol.rsplit(".", 1)[1] for x in fused[:2]] == ["_fused_embed_norm_kernel",
                                                                           "_fused_embed_eh_norm_kernel"]
-    assert all([c.definition.id for c in x.calls][0] == "Embedding_v1" for x in fused)
+    assert all([c.definition.id for c in x.calls][0] == "TokenEmbedding_v1" for x in fused)
 
 
 def test_the_dispatch_names_the_pins_its_kernels_need() -> None:
@@ -318,7 +332,7 @@ def test_a_draft_pass_selects_its_token_by_torchs_argmax() -> None:
     assert len(selects) == 5
     for p in selects:
         assert (p.launch.signature.symbol, p.launch.signature.constants) == ("aten.argmax.default", {"dim": -1})
-        assert [c.definition.name for c in p.launch.calls] == ["TokenSelectNanFirst"]
+        assert [(c.definition.name, c.statics["nan"]) for c in p.launch.calls] == [("ArgmaxIndex", "selected")]
 
 
 def test_the_passes_name_the_engines_wiring_launches_where_vllm_makes_them() -> None:
@@ -341,16 +355,16 @@ def test_the_passes_name_the_engines_wiring_launches_where_vllm_makes_them() -> 
 
 
 def test_the_rejection_sampler_states_each_rows_token_and_each_requests_acceptance_where_v2_holds_them() -> None:
-    """V2's eight launches; a request's TokenSelect reads the logits at the statistics kernel and writes its slots of
-    `sampled` at the insertion, the low word of each int64, live up to `num_sampled`; its Accept reads the drafts at the
+    """V2's eight launches; a request's argmax reads the logits at the statistics kernel and writes its slots of
+    `sampled` at the insertion, the low word of each int64, live up to `num_sampled`; its acceptance reads the drafts at the
     rejection kernel, its count accepted there, and keeps no verdict."""
     group = [(k, p) for k, p in enumerate(PLAN.launches[0]) if p.operation == "accept"]
     assert [p.launch.signature.symbol.rsplit(".", 1)[-1] for _, p in group] == [
         "Tensor", "Tensor", "Tensor", "_compute_local_logits_stats_kernel", "_rejection_kernel", "_resample_kernel",
         "_insert_resampled_kernel", "_get_num_sampled_and_rejected_kernel"]
     (first, _), (insert, selects), (_, accepts) = group[0], group[6], group[7]
-    assert [c.definition.name for c in selects.launch.calls] == ["TokenSelect"] * 2
-    assert [c.definition.name for c in accepts.launch.calls] == ["Accept"] * 2
+    assert [c.definition.name for c in selects.launch.calls] == ["ArgmaxIndex"] * 2
+    assert [c.definition.name for c in accepts.launch.calls] == ["SpeculativeAccept"] * 2
     for call in selects.launch.calls:
         logits, token = call.inputs["logits"], call.outputs["token"]
         assert isinstance(logits, Argument) and (logits.argument, logits.launch) == ("target_logits_ptr", first + 3)

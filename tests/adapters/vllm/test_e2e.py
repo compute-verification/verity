@@ -121,20 +121,20 @@ definition("ToyU16Live", 2, lambda C, live, x: mux(C, or_reduce(C, live), list(x
 
 
 def _accept_signature(S: Any) -> Any:
-    return ((("cand", _port(S.K, 1)), ("argmax", _port(S.K + 1, 1))),
+    return ((("drafts", _port(S.K, 1)), ("target", _port(S.K + 1, 1))),
             RecordType(("verdict", _port(S.K, 1)), ("accepted", _port(1, 1)), ("appended", _port(S.K + 1, 1))))
 
 
 @composite("ToyAccept", 1, ["K"], _accept_signature)
-def ToyAccept(B: Any, S: Any, cand: Any, argmax: Any) -> Any:
+def ToyAccept(B: Any, S: Any, drafts: Any, target: Any) -> Any:
     """`spec.Accept` on the toy's tokens: draft ``p`` is accepted while it and every draft before it is its row's
     token; ``appended`` is each row's token up to the first rejection and the one after it, then every bit set."""
     live = B.call(const(16, 1))
-    verdict, appended = [], [B.call(ToyU16Live, live, argmax[0][0])]
+    verdict, appended = [], [B.call(ToyU16Live, live, target[0][0])]
     for p in range(S.K):
-        live = B.call(ToyU16And, live, B.call(ToyU16Eq, cand[p][0], argmax[p][0]))
+        live = B.call(ToyU16And, live, B.call(ToyU16Eq, drafts[p][0], target[p][0]))
         verdict.append(live)
-        appended.append(B.call(ToyU16Live, live, argmax[p + 1][0]))
+        appended.append(B.call(ToyU16Live, live, target[p + 1][0]))
     accepted = verdict[0]
     for v in verdict[1:]:
         accepted = B.call(U16Add, accepted, v)
@@ -1866,14 +1866,14 @@ def test_a_stored_output_that_disagrees_with_its_definition_is_read_not_computed
 
 def test_the_acceptance_reads_each_rows_selection_in_the_program(tmp_path: Path) -> None:
     """In the verifying step's Program, the selection over a request's rows is an application a row, and the
-    acceptance's ``argmax`` reads those applications' tokens, each row's selection in row order."""
+    acceptance's ``target`` reads those applications' tokens, each row's selection in row order."""
     e = verifying(tmp_path, VERIFY).circuit()
     w = Wiring(e)
     selects = {a.path: a for a in e.applications if '"select"' in a.definition}
     accepts = [a for a in e.applications if a.definition.startswith("ToyAccept")]
     assert accepts and {a.row for a in selects.values()} >= {0, 1, 2}
     for a in accepts:
-        port = [n for n, _ in w.scope(a.path).spec.body.params].index("argmax")
+        port = [n for n, _ in w.scope(a.path).spec.body.params].index("target")
         rows = [selects[src].row for src, _, _ in w.port(a.path, port)]
         assert rows == sorted(rows) and len(rows) == 3
 

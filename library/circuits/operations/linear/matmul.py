@@ -40,7 +40,7 @@ from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.ops.scalar import U32Hi16
-from verity.circuits.refs import Coll, array_of, broadcast, concat, tuple_of
+from verity.circuits.refs import Affine, Coll, Strided, array_of, broadcast, concat, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
@@ -277,12 +277,22 @@ def _add(B, a, b):
     return B.batch(EW.F32Add, a, b, axes=(0, 0))
 
 
+def _columns(w: Coll, n: int, k: int, lo: int, length: int) -> Coll:
+    """Words lo..lo + length of each of the n rows of k bf16 words of ``w``: one strided run where ``w``'s rows lie at one
+    stride, so a view over every row costs no reference a row."""
+    r, t = w.refs, Array(n, Array(length, BF16))
+    if isinstance(r, Affine):
+        return Coll(t, Strided(r.space, r.idx, r.base + 16 * lo, 16 * length, 16 * k, 1, 16 * length * n))
+    if isinstance(r, Strided) and r.inner_stride == 1 and r.inner == 16 * k:
+        return Coll(t, Strided(r.space, r.idx, r.base + 16 * lo, 16 * length, r.outer_stride, 1, 16 * length * n))
+    return array_of([w[i][lo:lo + length] for i in range(n)])
+
+
 def _chain(B, step, x, w, k: int, n: int):
     """The step chain from +0 over k of every weight row, each step over the rows at once."""
-    blocks = w.reshape(Array(n, Array(k // 16, Array(16, BF16))))
     acc = None
     for s in range(k // 16):
-        acc = _step(B, step, acc, x[16 * s:16 * s + 16], blocks.take(1, s))
+        acc = _step(B, step, acc, x[16 * s:16 * s + 16], _columns(w, n, k, 16 * s, 16))
     return acc
 
 
@@ -290,7 +300,7 @@ def _chunks(B, S, x, w):
     """The split's chunks of x and of each weight row, (length, x's chunk, the weight's), residue tile first under align."""
     if len(S.routine) == 3:
         for lo, hi in split_bounds(S.depth, S.routine[1]):
-            yield hi - lo, x[lo:hi], array_of([w[r][lo:hi] for r in range(S.width)])
+            yield hi - lo, x[lo:hi], _columns(w, S.width, S.depth, lo, hi - lo)
         return
     _, splits, _, align, tile = S.routine
     leaf = None

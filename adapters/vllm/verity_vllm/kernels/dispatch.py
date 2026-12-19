@@ -6,8 +6,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from op_circuits.registry import b1, cublas_bf16, dsa, spec
-from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
+from operations.sample import argmax, speculative
+from verity.circuits.ops.boolean.gemm import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
 
 from ..configuration import Mode
 from . import single_launch as S
@@ -75,8 +75,8 @@ BF16, FP8_BLOCK, FP8, KV_BF16 = "bfloat16", "fp8_block128", "fp8", "bf16"
 
 BF16_LINEAR = S.cublas_linear(HopperBF16WgmmaDot16)
 ALL_REDUCE_RMSNORM = AllReduceRmsNorm(add_norm=S.ADD_RMSNORM_CUDA)
-BATCHED_W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UK_T")
-BATCHED_W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV", into=True)
+BATCHED_W_UK_T = BatchedLinear(dot=HopperBF16WgmmaDot16, parameter="W_UK_T")
+BATCHED_W_UV = BatchedLinear(dot=HopperBF16WgmmaDot16, parameter="W_UV", into=True)
 
 NO_GQA_CIRCUIT = NoKernel(why="FlashAttention's per-row statics have no circuit in this package")
 NO_NEOX_RECORDING = NoKernel(why="`_C.rotary_embedding`'s NeoX instantiation (`attention.Rotary`) has no difftest at this "
@@ -88,9 +88,11 @@ NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch i
 NO_SEEDED_SAMPLER = NoKernel(why="V2 samples a seeded request through the greedy sampler's launches with Gumbel noise, and "
                                  "verifies its drafts by a probability test: no op circuit states those launches")
 
-SELECT = Stage(definition=b1.TokenSelect, statics=lambda n, m: {"V": m.vocab})
+SELECT = Stage(definition=argmax.ArgmaxIndex,
+               statics=lambda n, m: {"width": m.vocab, "format": "bf16", "nan": "skipped", "reduction": "tree"})
 GREEDY_SAMPLE = GumbelSample(select=SELECT)
-GREEDY_VERIFY = Verify(select=SELECT, accept=Stage(definition=spec.Accept, statics=lambda k, m: {"K": k}))
+GREEDY_VERIFY = Verify(select=SELECT, accept=Stage(definition=speculative.SpeculativeAccept,
+                                                       statics=lambda k, m: {"draft_count": k, "mode": "greedy", "width": None}))
 
 TRITON_MOE_TILES: Mapping[tuple[str, int, int], Mapping[int, Tile]] = {
     ("NVIDIA H200", 256, 256): {
@@ -208,7 +210,7 @@ def _blackwell_datacenter(arch: str) -> tuple[Table, ...]:
         **_shared(DEFAULT), ("linear", BF16): BF16_LINEAR, ("logits", BF16): BF16_LINEAR, ("linear", FP8_BLOCK): S.MXF8_LINEAR,
         ("all_reduce_rmsnorm", BF16): ALL_REDUCE_RMSNORM, ("batched_linear", BF16): BATCHED_W_UK_T,
         ("norm_rope", FP8): NormRope(), ("query", FP8): FusedQ(),
-        ("indexer", FP8): SparseMlaIndexer(logits=dsa.DsaMqaLogitsBlackwell),
+        ("indexer", FP8): SparseMlaIndexer(logits="deepgemm_tcgen05"),
         ("sparse_mla", FP8): SparseMla(batched=BATCHED_W_UV, kv_dot=BlackwellE4m3QmmaDot32, linear=S.MXF8_LINEAR,
                                        dot=HopperBF16WgmmaDot16),
         ("router", BF16): Router(tier="sm100f", dot=HopperBF16WgmmaDot16), ("routed_experts", FP8_BLOCK): RoutedExperts(),

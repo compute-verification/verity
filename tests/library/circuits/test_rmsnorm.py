@@ -60,7 +60,7 @@ def test_reference_is_the_replaced_word_definitions(routine, n, block, residual)
     assert all(np.array_equal(a, b) for a, b in zip(got, old))
 
 
-@pytest.mark.parametrize("n,block,warps", [(256, 256, 4), (512, 512, 4), (768, 1024, 4), (1536, 2048, 8)])
+@pytest.mark.parametrize("n,block,warps", [(256, 256, 4), (512, 512, 4), (768, 1024, 4), (1536, 2048, 8), (384, 512, 1)])
 def test_block_reference_is_the_replaced_word_definitions(n, block, warps):
     from op_circuits.registry import dsa_norm as DN
 
@@ -71,7 +71,7 @@ def test_block_reference_is_the_replaced_word_definitions(n, block, warps):
 
 
 @pytest.mark.parametrize("routine,n,block,residual", [
-    ("triton_block", 64, 64, None),
+    ("triton_block", 64, 64, None), ("triton_block", 384, 512, None),
     ("cuda_scalar", 16, 16, "add"), ("cuda_scalar", 16, 4, None), ("cuda_vector", 16, 2, None), ("cuda_vector", 16, 2, "add"),
     ("triton_chunked", 16, 1024, None),
 ])

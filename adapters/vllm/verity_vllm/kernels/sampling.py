@@ -92,7 +92,7 @@ class Verify:
     count accepted), the bonus row's resampling and its insertion, then the counts.
 
     ``select`` is a request's rows' tokens, read from the logits the statistics kernel reads, at the slots of its row of
-    ``sampled`` the insertion leaves; ``accept`` (``cand``, ``argmax``) -> (``verdict``, ``accepted``, ``appended``)
+    ``sampled`` the insertion leaves; ``accept`` (``drafts``, ``target``) -> (``verdict``, ``accepted``, ``appended``)
     its acceptance. The engine writes only a request's first ``num_sampled`` slots, the accepted drafts and one argmax:
     a row's token past them, ``appended`` where a draft is rejected, and ``verdict``, which it keeps nowhere, are
     refused when read."""
@@ -118,8 +118,8 @@ class Verify:
             if s.length > 1:
                 accepts.append(Call(
                     definition=self.accept.definition, statics=self.accept.statics(s.length - 1, model),
-                    inputs={"cand": _row("draft_sampled_ptr", "drafts", 4, self.bits),
-                            "argmax": Wired(launch=6, calls=(len(selects) - 1,), port="token")},
+                    inputs={"drafts": _row("draft_sampled_ptr", "drafts", 4, self.bits),
+                            "target": Wired(launch=6, calls=(len(selects) - 1,), port="token")},
                     outputs={"verdict": Argument(argument="verdict", rows=Rows.WHOLE, view=ViewRule.UNSTORED,
                                                  holds=Operand(name="verdict")),
                              "accepted": _slots("rejected_steps_ptr", "accepted", r, 0, 4, None, None),

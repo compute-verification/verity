@@ -5,8 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from op_circuits.registry import act, b1, bf16_gemm_check, cublas_bf16, deepgemm, fp8_moe, fp8_moe_experts, ll_bf16, moe
-from op_circuits.registry import trtllm_moe_routed
+from op_circuits.registry import bf16_gemm_check
+from operations.activation import gated
+from operations.linear import matmul
+from operations.moe import combine, experts, ffn, router
+from operations.quant import quantize
 from verity.circuits.defs import FunctionDefinition, StaticValue
 
 from ..configuration import Configuration, Mode
@@ -32,7 +35,7 @@ from .kernel import (
     relabel,
     tokens,
 )
-from .single_launch import cublas_route, transposed
+from .single_launch import cublas_statics, column_runs, silu_mul, transposed
 
 D, T, P = Entry.DISPATCHER, Entry.TRITON, Entry.PYTHON
 FUSED_MOE = "vllm.model_executor.layers.fused_moe.fused_moe.fused_moe_kernel"
@@ -92,8 +95,9 @@ class PersistentLinear:
         constants = {"BLOCK_SIZE_M": 128, "BLOCK_SIZE_N": 128, "BLOCK_SIZE_K": 64, "GROUP_SIZE_M": 8, "HAS_BIAS": False,
                      "NUM_SMS": sms, "A_LARGE": m * k > 2**31, "B_LARGE": k * n > 2**31, "C_LARGE": m * n > 2**31}
         grid = (min(sms, ceil_div(m, 128) * ceil_div(n, 128)),)
-        return (_launch(Signature(PERSISTENT, T, writes=("c_ptr",), constants=constants, warps=8, grid=grid), b1.GemmV2,
-                        {"K": k, "N": n, "DOT": self.dot}, {"x": _token("a_ptr", "x"), "w": transposed("b_ptr", k, n)},
+        return (_launch(Signature(PERSISTENT, T, writes=("c_ptr",), constants=constants, warps=8, grid=grid), matmul.Matmul,
+                        matmul.launch_statics({"kernel": "nosplit"}, depth=k, width=n, step=self.dot),
+                        {"x": _token("a_ptr", "x"), "weight": transposed("b_ptr", k, n)},
                         {"out": _token("c_ptr", "y")}, range(m)),)
 
 
@@ -110,18 +114,17 @@ class Router:
         dispatch = {"sm90": bf16_gemm_check.dispatch_sm90, "sm100f": bf16_gemm_check.dispatch_sm100f}[self.tier]
         kind, statics = dispatch(m, k, n)
         if kind == "cublas":
-            kind, statics = cublas_route("router", invocation, configuration, k, n)
-            definition = cublas_bf16.CublasSplitKGemmF32OutWord if kind == "splitk" else cublas_bf16.GemmF32OutWord
-            return (_launch(Signature("aten.mm.dtype", D, writes=(), constants={"out_dtype": "float32"}),
-                            definition, {"K": k, "N": n, **statics, "DOT": self.dot},
-                            {"x": _token("self", "x"), "w": transposed("mat2", k, n)}, {"out": _token("return", "y")},
+            return (_launch(Signature("aten.mm.dtype", D, writes=(), constants={"out_dtype": "float32"}), matmul.Matmul,
+                            cublas_statics("router", invocation, configuration, k, n, self.dot, "f32"),
+                            {"x": _token("self", "x"), "weight": transposed("mat2", k, n)}, {"out": _token("return", "y")},
                             range(m)),)
         if kind == "dotprod":
-            definition, statics = ll_bf16.LlBf16DotprodGemmWord, {**statics, "FMA": bf16_gemm_check.DEFAULT_LL_BF16_FMA}
+            statics = matmul.launch_statics({"kernel": "dotprod", **statics, "FMA": bf16_gemm_check.DEFAULT_LL_BF16_FMA},
+                                            depth=k, width=n, output="f32")
         else:
-            definition, statics = ll_bf16.LlBf16SplitKGemmWord, {**statics, "DOT": self.dot}
-        return (_launch(Signature(LL_BF16, P, writes=(), constants={"output_dtype": "float32"}), definition, {"N": n, "K": k, **statics},
-                        {"x": _token("hidden_states", "x"), "w": _param("router_weight", "weight")},
+            statics = matmul.launch_statics({"kernel": "ll_splitk", **statics}, depth=k, width=n, step=self.dot, output="f32")
+        return (_launch(Signature(LL_BF16, P, writes=(), constants={"output_dtype": "float32"}), matmul.Matmul, statics,
+                        {"x": _token("hidden_states", "x"), "weight": _param("router_weight", "weight")},
                         {"out": _token("return", "y")}, range(m)),)
 
 
@@ -145,7 +148,8 @@ class SharedExperts:
             return relabel(kernel.launches(replace(invocation, features=features), model, configuration), prefix, operands)
         built = Builder()
         up = built.add(part(self.linear, (h, 2 * w), "gate_up_proj.", {"y": "gate_up"}))
-        mid = built.add(part(self.activation, (2 * w, w), "", {"y": "act"}), {"gu": up["out"]})
+        mid = built.add(part(self.activation, (2 * w, w), "", {"y": "act"}),
+                        {"gate": replace(up["out"], columns=column_runs(0, w)), "up": replace(up["out"], columns=column_runs(w, w))})
         built.add(part(self.linear, (w, h), "down_proj.", {}), {"x": mid["out"]})
         return built.done()
 
@@ -156,7 +160,8 @@ def _quant(k: int, ue8m0: bool, x: Argument | Wired, rows: range | None) -> Laun
                  "dummy_is_scale_transposed": False, "dummy_is_tma_aligned": False}
     out = _token if rows is not None else _whole
     return _launch(Signature("_C.per_token_group_fp8_quant.default", D, writes=("output_q", "output_s"),
-                             constants=constants), deepgemm.Fp8GroupQuantUe8m0, {"K": k, "G": QUANT_GROUP}, {"x": x},
+                             constants=constants), quantize.Quantize,
+                   quantize.launch_statics("_C.per_token_group_fp8_quant", k, {"group_size": QUANT_GROUP, "scale_ue8m0": ue8m0}), {"x": x},
                    {"o0": out("output_q", "xq"), "o1": out("output_s", "sx")}, rows)
 
 
@@ -168,16 +173,16 @@ class RoutedExperts:
         f, h, rows = _moe(invocation, model), model.hidden, range(invocation.launch_tokens)
         if f.router != "sigmoid_bias":
             raise Refused("kernel-missing", f"{invocation.module}: TRT-LLM's MoE routes as DeepSeek-V3 does, not by {f.router}")
-        statics = {"E": f.experts, "TOPK": f.topk, "SCALE": f.scale, "H": h, "I": f.width}
+        statics = {"experts": f.experts, "k": f.topk, "scale": f.scale, "depth": h, "width": f.width, "routine": "trtllm"}
         inputs: dict[str, Argument | Wired] = {
             "logits": _token("routing_logits", "router"), "bias": _param("routing_bias", "gate.e_score_correction_bias"),
-            "x": Wired(launch=0, calls=(0,), port="o0"), "sx": Wired(launch=0, calls=(0,), port="o1"),
+            "x": Wired(launch=0, calls=(0,), port="o0"), "x_scale": Wired(launch=0, calls=(0,), port="o1"),
             **{p: _param(a, EXPERTS + n) for p, a, n in (
                 ("w13", "gemm1_weights", "w13_weight"), ("s13", "gemm1_weights_scale", "w13_weight_scale_inv"),
                 ("w2", "gemm2_weights", "w2_weight"), ("s2", "gemm2_weights_scale", "w2_weight_scale_inv"))}}
         return (_quant(h, True, _token("input", "x"), rows),
                 _launch(Signature(TRTLLM_MOE, P, writes=(), constants=trtllm_moe_constants(f, configuration)),
-                        trtllm_moe_routed.MoeFfnTrtllm, statics, inputs, {"out": _token("return", "y")}, rows))
+                        ffn.ExpertFfn, statics, inputs, {"out": _token("return", "y")}, rows))
 
 
 TRTLLM_MOE_DEFAULTS: Mapping[str, int | bool | str] = {"activation_type": 3, "do_finalize": True, "norm_topk_prob": True}
@@ -218,12 +223,9 @@ class TritonExperts:
         padded = pairs + e * (tile.m - 1)
         em = pairs * tile.m if naive or (pairs < e and pairs * tile.m < padded) else padded
         swap = bool(g) and c.card.capability == (9, 0) and tile.m < 64 and tile.n >= 64
-        statics: dict[str, StaticValue] = {"E": e}
-        if g:
-            dot = fp8_moe.launch_dot(c.card.capability[0], tile.m, tile.n, tile.warps, swap)
-            statics |= {"G": g, "KB": min(tile.k, g), "SWAP": swap, "DOT": dot}
-        else:
-            statics["DOT"] = self.dot
+        def statics(k: int, n: int, down: bool) -> dict[str, StaticValue]:
+            return experts.launch(routine="triton", capability=c.card.capability, experts=e, depth=k, width=n, block=g or None,
+                                  routed_weight=down, tile=(tile.m, tile.n, tile.k, tile.warps), step=None if g else self.dot)
 
         launches: list[Launch] = []
 
@@ -237,23 +239,20 @@ class TritonExperts:
                          "top_k": 1 if down else topk, "SWAP_AB": swap, "USE_TD": False, "compute_type": "bf16",
                          "group_k": g, "group_n": g, "naive_block_assignment": naive, "per_channel_quant": False,
                          "use_fp8_w8a8": bool(g), "use_int8_w8a16": False, "use_int8_w8a8": False}
-            weights = {"w": _param("b_ptr", EXPERTS + weight)}
+            weights = {"weight": _param("b_ptr", EXPERTS + weight)}
             if g:
-                weights["ws"] = _param("b_scale_ptr", EXPERTS + weight + "_scale_inv")
-                definition = fp8_moe_experts.MoeExpertFp8GemmW if down else fp8_moe_experts.MoeExpertFp8Gemm
-            else:
-                definition = moe.MoeExpertGemmWV2 if down else moe.MoeExpertGemmV2
+                weights["weight_scale"] = _param("b_scale_ptr", EXPERTS + weight + "_scale_inv")
             grid = (ceil_div(em, tile.m) * ceil_div(n, tile.n),)
             return add(_launch(Signature(FUSED_MOE, T, writes=("c_ptr",), constants=constants, warps=tile.warps, grid=grid),
-                               definition, {**statics, "K": k, "N": n}, {**inputs, **weights},
+                               experts.ExpertMatmul, statics(k, n, down), {**inputs, **weights},
                                {"out": _whole("c_ptr", "pairs")}, None))
 
         route = add(_route(invocation, f, c))
-        ids, weights = Wired(launch=route, calls=(0,), port="o1"), Wired(launch=route, calls=(0,), port="o0")
+        ids, pair_weights = Wired(launch=route, calls=(0,), port="o1"), Wired(launch=route, calls=(0,), port="o0")
         if g:
             first = add(_quant(h, True, _token("input", "x"), range(m)))
-            x: Mapping[str, Argument | Wired] = {"xq": Wired(launch=first, calls=(0,), port="o0"),
-                                             "sx": Wired(launch=first, calls=(0,), port="o1")}
+            x: Mapping[str, Argument | Wired] = {"x": Wired(launch=first, calls=(0,), port="o0"),
+                                             "x_scale": Wired(launch=first, calls=(0,), port="o1")}
         else:
             x = {"x": Argument(argument="a_ptr", rows=(Window(start=(0, 0), size=(m, h), order=(0, 1), repeat=topk),),
                           view=ViewRule.ROW_MAJOR, holds=Operand(name="x"))}
@@ -261,16 +260,18 @@ class TritonExperts:
             add(Launch(signature=Signature("_moe_C.moe_align_block_size.default", D,
                                            writes=("sorted_token_ids", "experts_ids", "num_tokens_post_pad"),
                                            constants={"block_size": tile.m, "num_experts": e}), calls=()))
-        up = gemm(h, 2 * w, {**x, "e": ids}, "w13_weight", False)
-        silu = add(_launch(Signature("_C.silu_and_mul.default", D, writes=("result",)), act.SiluMul, {"I": w},
-                           {"gu": Wired(launch=up, calls=(0,), port="out")}, {"out": _whole("result", "act")}, None))
+        up = gemm(h, 2 * w, {**x, "expert": ids}, "w13_weight", False)
+        silu = add(_launch(Signature("_C.silu_and_mul.default", D, writes=("result",)), gated.GatedActivation, silu_mul(w),
+                           {"gate": Wired(launch=up, calls=(0,), port="out", columns=column_runs(0, w, 2 * w, pairs)),
+                            "up": Wired(launch=up, calls=(0,), port="out", columns=column_runs(w, w, 2 * w, pairs))},
+                           {"out": _whole("result", "act")}, None))
         x = {"x": Wired(launch=silu, calls=(0,), port="out")}
         if g:
             second = add(_quant(w, True, x["x"], None))
-            x = {"xq": Wired(launch=second, calls=(0,), port="o0"), "sx": Wired(launch=second, calls=(0,), port="o1")}
-        down = gemm(w, h, {**x, "e": ids, "g": weights}, "w2_weight", True)
-        add(_launch(Signature("_moe_C.moe_sum.default", D, writes=("output",)), moe.MoeSum, {"TOPK": topk, "H": h},
-                    {"y": Wired(launch=down, calls=(0,), port="out")}, {"out": _token("output", "y")}, range(m)))
+            x = {"x": Wired(launch=second, calls=(0,), port="o0"), "x_scale": Wired(launch=second, calls=(0,), port="o1")}
+        down = gemm(w, h, {**x, "expert": ids, "routed_weight": pair_weights}, "w2_weight", True)
+        add(_launch(Signature("_moe_C.moe_sum.default", D, writes=("output",)), combine.ExpertCombine,
+                    {"k": topk, "width": h, "routine": "vllm"}, {"parts": Wired(launch=down, calls=(0,), port="out")}, {"out": _token("output", "y")}, range(m)))
         return tuple(launches)
 
     def tile(self, c: Configuration, e: int, n: int, m: int, g: int) -> Tile:
@@ -318,21 +319,22 @@ def _route(invocation: Invocation, f: MoE, c: Configuration) -> Launch:
         if m > tokens(invocation):
             raise Refused("kernel-missing", f"{invocation.module}: topk_softmax routes the {m - tokens(invocation)} padding rows by "
                                        "its is_padding mask, which no Definition computes")
-        per = min(16, 2 * f.experts) // 2
-        definition = moe.MoeRouterTopKOrderedNorm if f.renormalize else moe.MoeRouterTopKOrdered
         return _launch(Signature("_moe_C.topk_softmax.default", D,
                                  writes=("topk_weights", "topk_indices", "token_expert_indices"),
-                                 constants={"renormalize": f.renormalize}), definition,
-                       {"E": f.experts, "TOPK": f.topk, "VPT": max(1, f.experts // (per * 32)) * per},
+                                 constants={"renormalize": f.renormalize}), router.ExpertRouter,
+                       router.router_launch("topk_softmax", f.experts, m, f.topk, f.renormalize),
                        {"logits": _token("gating_output", "router")}, outputs, rows)
     fused = c.environment.get("VLLM_USE_FUSED_MOE_GROUPED_TOPK")
-    kernel = moe.router_kernel(f.experts, m, f.topk)
-    if fused != "1" or not f.renormalize or kernel is None:
+    try:
+        statics = router.router_launch("grouped_topk", f.experts, m, f.topk, f.renormalize, f.scale)
+    except ValueError:
+        statics = None
+    if fused != "1" or statics is None:
         raise Refused("kernel-missing", f"{invocation.module}: the sigmoid router has a circuit only as the fused, renormalizing "
                                    f"grouped_topk at a pinned kernel; VLLM_USE_FUSED_MOE_GROUPED_TOPK is {fused!r}")
     constants: dict[str, int | bool | str] = {"n_group": 1, "topk_group": 1, "topk": f.topk, "renormalize": True,
                  "routed_scaling_factor": str(f.scale), "scoring_func": 1}
-    return _launch(Signature("_moe_C.grouped_topk.default", D, writes=(), constants=constants), moe.MoeRouterSigmoidBias,
-                   {"E": f.experts, "TOPK": f.topk, "SCALE": f.scale, "KERNEL": kernel},
+    return _launch(Signature("_moe_C.grouped_topk.default", D, writes=(), constants=constants), router.ExpertRouter,
+                   statics,
                    {"logits": _token("scores", "router"), "bias": _param("bias", "gate.e_score_correction_bias")},
                    outputs, rows)

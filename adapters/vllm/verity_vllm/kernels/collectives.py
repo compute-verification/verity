@@ -5,9 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from op_circuits.registry import b1_tp2
 from op_circuits.registry import tp_allreduce as AR
-from op_circuits.registry import tp_allreduce_trtllm as TT
+from operations.collective import all_reduce
 
 from ..configuration import Configuration
 from ..errors import Refused
@@ -40,11 +39,28 @@ class AllReduce:
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-reduce")
-        f = b1_tp2.all_reduce(world, model.hidden)
+        statics = all_reduce.launch("nccl_tree", world, 1, model.hidden, node={"chain": tuple(range(world))})
         return (Launch(signature=Signature("vllm.all_reduce.default", Entry.DISPATCHER, writes=(),
                                            constants={"group_name": TP_GROUP}), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": operand("tensor", "x")}, outputs={"out": operand("return", "y")},
+            Call(definition=all_reduce.AllReduce, statics=statics, inputs={"x": operand("tensor", "x")},
+                 outputs={"out": operand("return", "y")},
                  rows=range(tokens(invocation))),)),)
+
+
+FUSED_ROUTINES = {"AllReduceRmsNormMnnvl_v1": "mnnvl", "AllReduceRmsNormTrtllm_v1": "trtllm"}
+"""The library's captured fused route, by the Definition it records, and `AllReduce_v1`'s routine for it."""
+
+
+def fused_statics(found: AR.Captured, world: int, rows: int, hidden: int, eps: float, sms: int) -> dict:
+    """`AllReduce_v1`'s statics for one row of a captured fused all-reduce norm of ``rows`` rows: MNNVL's, or trtllm's at
+    the cluster its capture states, at the route's FMA."""
+    routine = FUSED_ROUTINES.get(found.definition)
+    if found.route != "fused" or routine is None:
+        raise Refused("kernel-missing", f"fused all-reduce norm: no circuit of the captured {found.definition}")
+    node = {"fma": bool(found.statics["FMA"])}
+    if routine == "trtllm":
+        node["cluster"] = int(found.statics["CLUSTER"])
+    return all_reduce.launch(routine, world, rows, hidden, rows=1, node=node, fused="rms_norm", eps=eps, sm_count=sms)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -68,11 +84,12 @@ class AllReduceRmsNorm:
         if found is None:
             raise Refused("kernel-missing", f"fused all-reduce norm of {m} rows of {h} over {world} ranks: no capture on "
                                        f"{configuration.card.sku} in mode {configuration.mode.value}")
-        definition, statics = TT.fused_binding(found, world, m, h, model.eps, configuration.card.sms)
+        statics = fused_statics(found, world, m, h, model.eps, configuration.card.sms)
         return (Launch(signature=Signature("vllm.flashinfer_trtllm_fused_allreduce_norm.default", Entry.DISPATCHER,
                                            writes=("allreduce_in", "norm_out")), calls=(
-            Call(definition=definition, statics=statics,
-                 inputs={"parts": operand("allreduce_in", "x"), "res": operand("residual", "residual"), "w": parameter("rms_gamma", "weight")},
+            Call(definition=all_reduce.AllReduce, statics=statics,
+                 inputs={"x": operand("allreduce_in", "x"), "residual": operand("residual", "residual"),
+                         "weight": parameter("rms_gamma", "weight")},
                  outputs={"out": operand("norm_out", "y"), "res": operand("allreduce_in", "residual")}, rows=range(tokens(invocation))),)),)
 
 
@@ -84,8 +101,8 @@ class AllGather:
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-gather")
-        f = b1_tp2.all_gather(world, model.vocab_rows)
         return (Launch(signature=Signature("vllm.all_gather.default", Entry.DISPATCHER, writes=(),
                                            constants={"dim": -1, "group_name": TP_GROUP, "world_size": world}), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": operand("tensor", "x")}, outputs={"out": operand("return", "y")},
+            Call(definition=all_reduce.AllGather, statics={"world": world, "width": model.vocab_rows, "tail": None},
+                 inputs={"x": operand("tensor", "x")}, outputs={"out": operand("return", "y")},
                  rows=range(tokens(invocation))),)),)

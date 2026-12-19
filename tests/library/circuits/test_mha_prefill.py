@@ -98,6 +98,9 @@ def test_gates_are_the_reference(routine, context, layout):
      "MultiHeadAttentionPrefillTile_v1{routine='trtllm',visible=5,first=True,tile=16,scale=0.0625}"),
     ("MaskedMhaEndFa4_v1{DV=16,SCALE=0.0625,LSE=False}",
      "MultiHeadAttentionPrefillRow_v1{routine='flash_attention_4',value_width=16,scale=0.0625,lse=False}"),
+    ("RaggedMhaPartsTrtllm_v1{T=1,NH=1,DN=16,DR=16,DV=16,BN=128,DOT=HopperBF16WgmmaDot16_v1,SCALE=0.0625,LSE=False}",
+     "MultiHeadAttentionPrefill_v1{routine='trtllm',context=None,keys=1,heads=1,lse=False,rope_layout='separate',"
+     "nope_width=16,rope_width=16,value_width=16,tile=128,step=HopperBF16WgmmaDot16_v2,scale=0.0625}"),
 ])
 def test_lowering_is_the_replaced_definitions(old, new):
     a, b = L.compare(f"sigma({old})", new)
