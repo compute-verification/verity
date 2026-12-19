@@ -41,6 +41,9 @@ _SPLIT_MAX = 32       # vLLM's `_SPLIT_MAX_SPLITS`
 _BRANCH = "if forward_context.attn_metadata is None or self.use_pcp:"
 _GATHER = "topk_indices_buffer[:num_slots]"
 _PINNED = "verity_nccl_pinned"
+_STAGED = "return buf.uva[:n]"
+# the worker's current CUDA device
+STAGING_DEVICE = "cuda"
 
 # the directory `build_ext.py --out` wrote: the canonical top-k selectors' builds, each entered in its manifest.json
 SELECTORS = "VERITY_VLLM_SELECTORS"
@@ -274,6 +277,30 @@ def nccl_algorithm(configuration: Configuration) -> Mapping[str, Callable[[Any],
         return all_reduce
 
     return {"nccl-communicator": communicator, "nccl-all-reduce": all_reduce}
+
+
+def device_staged_inputs(configuration: Configuration) -> Mapping[str, Callable[[Any], Any]]:
+    """Each `UvaBuffer`'s ``uva`` a tensor on `STAGING_DEVICE` in place of a device view of its pinned ``cpu``; each
+    pooled staging, once vLLM has written the pinned buffer, copies the rows it wrote to that tensor, non-blocking on
+    the current stream. Refused ``hook-site-missing`` where the staging does not return the buffer's ``uva`` rows."""
+    def buffer(original: Any) -> Any:
+        def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+            import torch
+
+            original(self, *args, **kwargs)
+            self.uva = torch.zeros_like(self.cpu, device=STAGING_DEVICE)
+        return __init__
+
+    def pool(original: Any) -> Any:
+        if _STAGED not in inspect.getsource(original):
+            raise Refused("hook-site-missing", f"UvaBufferPool.copy_to_uva does not `{_STAGED}`")
+
+        def copy_to_uva(self: Any, x: Any) -> Any:
+            staged = original(self, x)
+            return staged.copy_(self._uva_bufs[self._curr].cpu[:staged.shape[0]], non_blocking=True)
+        return copy_to_uva
+
+    return {"uva-buffer": buffer, "uva-buffer-pool": pool}
 
 
 def canonical_dsa_topk(configuration: Configuration) -> Mapping[str, Callable[[Any], Any]]:

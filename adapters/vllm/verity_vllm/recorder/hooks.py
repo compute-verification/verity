@@ -33,6 +33,7 @@ _CORE = "vllm.v1.engine.core"
 _SCHEDULER = "vllm.v1.core.sched.scheduler"
 _DSA = "vllm.models.deepseek_v32.attention"
 _RUNNER = "vllm.v1.worker.gpu.model_runner"
+_BUFFERS = "vllm.v1.worker.gpu.buffer_utils"
 _ATTENTION = "vllm.model_executor.layers.attention.attention"
 _MOE = "vllm.model_executor.layers.fused_moe.runner.moe_runner"
 # imports the extension that registers the `_C` ops, so its `torch.ops._C` holds them once it has run
@@ -65,6 +66,8 @@ SITES: tuple[HookSite, ...] = (
     _at("dsa-eager", _DSA, "DeepseekV32Attention._sparse_indexer_and_attn", "pin"),
     _at("dsa-draft-topk", "vllm.models.deepseek_v32.nvidia.mtp", "DeepseekV32MultiTokenPredictor.compact_topk_indices",
         "pin"),
+    _at("uva-buffer", _BUFFERS, "UvaBuffer.__init__", "pin"),
+    _at("uva-buffer-pool", _BUFFERS, "UvaBufferPool.copy_to_uva", "pin"),
     _at("forward", _RUNNER, "GPUModelRunner.execute_model", "phase"),
     _at("sample-and-draft", _RUNNER, "GPUModelRunner.sample_tokens", "phase"),
     _at("vllm.unified_attention_with_output", _ATTENTION, "unified_attention_with_output", "reenter"),
@@ -94,23 +97,31 @@ def install(sites: Sequence[HookSite], wrappers: Mapping[str, Callable[[Any], An
     """Replace the site among one build's ``sites`` of each role of ``wrappers`` with ``wrappers[role](original)``; the
     returned function restores them. A site's module that is not yet imported is wrapped when it is, before any of its callers
     runs. Refused ``hook-site-missing`` naming the module and attribute: before anything is wrapped for an imported
-    module, at its import for one imported later. Nothing is hooked at import of this module."""
+    module, at its import for one imported later. A wrapper's own refusal undoes what was wrapped. Nothing is hooked at
+    import of this module."""
     found = [site(sites, role) for role in wrappers]
     for s in found:
         if s.module in sys.modules:
             _owner(sys.modules[s.module], s)
     undo: list[Callable[[], None]] = []
-    for s in found:
-        if s.module in sys.modules:
-            undo.append(_wrap(sys.modules[s.module], s, wrappers[s.role]))
-        else:
-            finder = _OnImport(s, wrappers[s.role], undo)
-            sys.meta_path.insert(0, finder)
-            undo.append(finder.disarm)
 
     def restore() -> None:
         while undo:
             undo.pop()()
+    later: dict[str, list[tuple[HookSite, Callable[[Any], Any]]]] = {}
+    try:
+        for s in found:
+            if s.module in sys.modules:
+                undo.append(_wrap(sys.modules[s.module], s, wrappers[s.role]))
+            else:
+                later.setdefault(s.module, []).append((s, wrappers[s.role]))
+    except Refused:
+        restore()
+        raise
+    for module, each in later.items():
+        finder = _OnImport(module, each, undo)
+        sys.meta_path.insert(0, finder)
+        undo.append(finder.disarm)
     return restore
 
 
@@ -124,7 +135,7 @@ def in_force(sites: Sequence[HookSite], roles: Iterable[str]) -> bool:
             owner, name = _owner(module, s)
             if getattr(getattr(owner, name), "verity_role", None) != role:
                 return False
-        elif not any(isinstance(f, _OnImport) and f.site == s for f in sys.meta_path) \
+        elif not any(isinstance(f, _OnImport) and s in f.sites for f in sys.meta_path) \
                 or importlib.util.find_spec(s.module) is None:
             return False
     return True
@@ -159,13 +170,15 @@ _ABSENT = object()
 
 
 class _OnImport(importlib.abc.MetaPathFinder):
-    """Finds ``site``'s module as the path finder would and wraps the site once the module's own code has run."""
+    """Finds ``module`` as the path finder would and wraps each of its sites once the module's own code has run."""
 
-    def __init__(self, site: HookSite, make: Callable[[Any], Any], undo: list[Callable[[], None]]) -> None:
-        self.site, self.make, self.undo = site, make, undo
+    def __init__(self, module: str, each: Sequence[tuple[HookSite, Callable[[Any], Any]]],
+                 undo: list[Callable[[], None]]) -> None:
+        self.module, self.each, self.undo = module, tuple(each), undo
+        self.sites = tuple(s for s, _ in each)
 
     def find_spec(self, name: str, path: Any = None, target: Any = None) -> importlib.machinery.ModuleSpec | None:
-        if name != self.site.module:
+        if name != self.module:
             return None
         spec = importlib.machinery.PathFinder.find_spec(name, path)
         if spec is None or spec.loader is None or not hasattr(spec.loader, "exec_module"):
@@ -176,7 +189,8 @@ class _OnImport(importlib.abc.MetaPathFinder):
             run(module)
             if self in sys.meta_path:       # a spec found and never executed (`importlib.util.find_spec`) wraps nothing
                 self.disarm()
-                self.undo.append(_wrap(module, self.site, self.make))
+                for s, make in self.each:
+                    self.undo.append(_wrap(module, s, make))
         spec.loader.exec_module = exec_module  # type: ignore[method-assign]
         return spec
 
