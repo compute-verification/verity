@@ -189,7 +189,34 @@ class NormRope:
                                 "ks": operand("indexer_cache_scale_ptr", "key_scales", TOKEN, UNLOCATED)}, every))
             writes += ["indexer_cache_ptr", "indexer_cache_scale_ptr"]
         return (Launch(signature=Signature(NORM_ROPE, Entry.TRITON, writes=tuple(writes), grid=(invocation.launch_tokens, 4), warps=4,
-                                      constants={"INDEX_ROPE_INTERLEAVE": a.indexer.interleaved}), calls=tuple(calls)),)
+                                      constants=norm_rope_constants(a, model, configuration, "wk" in invocation.operands,
+                                                                    invocation.launch_tokens),
+                                      scratch=("topk_indices_ptr",) if "wk" in invocation.operands else ()),
+                       calls=tuple(calls)),)
+
+
+def norm_rope_constants(a: SparseMLA, model: Model, configuration: Configuration, indexer: bool, rows: int
+                        ) -> dict[str, int | bool | str]:
+    """`fused_norm_rope`'s arguments to the kernel other than tensors, on the fp8 latent cache: a layer without the
+    indexer passes one-element dummies for its keys and no indexer cache. Each output is a fresh `empty_like` of its
+    input, a column slice of the joined latent projection, which keeps the input's row stride at one row only."""
+    ix, joined, entry = a.indexer, a.q_latent + a.kv_latent + a.rope, a.kv_latent + a.rope
+    block = int(configuration.engine["block_size"])
+    k_dim = ix.dim if indexer else 1
+    out = joined if rows == 1 else None
+    return {"HAS_INDEXER": indexer, "INDEX_ROPE_INTERLEAVE": ix.interleaved, "USE_PDL": configuration.card.capability[0] >= 9,
+            "Q_DIM": a.q_latent, "Q_BLOCK_SIZE": 1 << (a.q_latent - 1).bit_length(), "KV_DIM": a.kv_latent,
+            "KPE_HALF_ROT_DIM": a.rope // 2, "INDEX_K_HALF_ROT_DIM": a.rope // 2, "INDEX_K_DIM": k_dim,
+            "INDEX_K_BLOCK_SIZE": 1 << (k_dim - 1).bit_length(), "MLA_CACHE_BLOCK_SIZE": block, "MLA_CACHE_FP8": True,
+            "MLA_CACHE_DS_MLA": False, "MLA_NUM_TILES": 1, "MLA_TILE_DIM": 1, "TOPK": ix.topk, "TOPK_BLOCK_SIZE": 1024,
+            "q_rms_eps": repr(float(model.eps)), "kv_rms_eps": repr(float(model.eps)),
+            "index_k_layer_norm_eps": repr(float(ix.eps if indexer else 1e-6)),
+            "q_c_stride": joined, "kv_stride": joined, "kpe_stride": joined, "q_c_out_stride": out or a.q_latent,
+            "kv_out_stride": out or a.kv_latent, "kpe_out_stride": out or a.rope, "index_k_out_stride": 0,
+            "index_k_stride": ix.dim + ix.heads if indexer else 1, "kpe_rope_cos_sin_cache_stride": a.rope,
+            "index_k_rope_cos_sin_cache_stride": a.rope, "indexer_cache_block_size": block if indexer else 1,
+            "indexer_cache_stride": ix.dim + ix.dim // 128 * 4 if indexer else 0, "mla_cache_entry_stride": entry,
+            "mla_cache_block_stride": block * entry, "topk_indices_stride": ix.topk}
 
 
 @dataclass(frozen=True, kw_only=True)

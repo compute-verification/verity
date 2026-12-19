@@ -193,6 +193,35 @@ def test_a_launch_the_kernel_has_no_circuit_for_is_refused(kernel: tuple[str, st
         DISPATCH.kernel(kernel).launches(at, model, c)
 
 
+NORM_ROPE_SEEN = {
+    "HAS_INDEXER": True, "INDEX_K_BLOCK_SIZE": 128, "INDEX_K_DIM": 128, "INDEX_K_HALF_ROT_DIM": 32,
+    "INDEX_ROPE_INTERLEAVE": True, "KPE_HALF_ROT_DIM": 32, "KV_DIM": 512, "MLA_CACHE_BLOCK_SIZE": 64,
+    "MLA_CACHE_DS_MLA": False, "MLA_CACHE_FP8": True, "MLA_NUM_TILES": 1, "MLA_TILE_DIM": 1, "Q_BLOCK_SIZE": 2048,
+    "Q_DIM": 2048, "TOPK": 2048, "TOPK_BLOCK_SIZE": 1024, "USE_PDL": True, "index_k_layer_norm_eps": "1e-06",
+    "index_k_out_stride": 0, "index_k_rope_cos_sin_cache_stride": 64, "index_k_stride": 160,
+    "indexer_cache_block_size": 64, "indexer_cache_stride": 132, "kpe_out_stride": 64,
+    "kpe_rope_cos_sin_cache_stride": 64, "kpe_stride": 2624, "kv_out_stride": 512, "kv_rms_eps": "1e-05",
+    "kv_stride": 2624, "mla_cache_block_stride": 36864, "mla_cache_entry_stride": 576, "q_c_out_stride": 2048,
+    "q_c_stride": 2624, "q_rms_eps": "1e-05", "topk_indices_stride": 2048}
+SHARED = {"HAS_INDEXER": False, "INDEX_K_BLOCK_SIZE": 1, "INDEX_K_DIM": 1, "index_k_stride": 1,
+          "indexer_cache_block_size": 1, "indexer_cache_stride": 0}
+
+
+@pytest.mark.parametrize(("operands", "rows", "differs"), [
+    pytest.param({"wk"}, 8, {}, id="indexer"),
+    pytest.param(set(), 8, SHARED, id="shared-indexer"),
+    pytest.param(set(), 1, {**SHARED, "q_c_out_stride": 2624, "kv_out_stride": 2624, "kpe_out_stride": 2624},
+                 id="one-row"),
+])
+def test_the_norm_rope_launch_states_the_constants_vllm_passes(operands: set[str], rows: int, differs: dict) -> None:
+    """GLM-5.3's three forms of `_fused_norm_rope_kernel` as a B300 launched them."""
+    from verity_vllm.kernels.attention import NormRope
+
+    at = dataclasses.replace(shape((0, rows)), operands=frozenset(operands))
+    (launch,) = NormRope().launches(at, MODEL, C8)
+    assert dict(launch.signature.constants) == NORM_ROPE_SEEN | differs
+
+
 def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.collectives import AllReduce
