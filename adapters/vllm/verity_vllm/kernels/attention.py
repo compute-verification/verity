@@ -57,9 +57,6 @@ CACHE_BITS = 8
 TILE_KV = 128
 """The TRT-LLM-gen kernels' key tile."""
 MAX_LOGITS_MB = "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"
-MAX_LOGITS = 512 * 1024 * 1024 // 4
-"""vLLM's indexer prefill logits budget in f32 words, `MAX_LOGITS_MB` unset: 512 MiB, which its memory profile reserves
-and past which it splits a prefill (`prefill_chunks`)."""
 GATHERED = 40
 """vLLM's indexer prefill workspace in keys a ``max_model_len`` (`get_max_prefill_buffer_size`)."""
 INDEXER_SCALE_BLOCK = 128
@@ -92,21 +89,29 @@ def kv_bytes(a: Attention | SparseMLA, kv_format: str) -> int:
     return (a.kv_latent + a.rope) * width + (indexer_key_bytes(a.indexer) if a.indexer.own else 0)
 
 
+def logits_budget(configuration: Configuration) -> int:
+    """vLLM's indexer prefill logits budget in f32 words: `MAX_LOGITS_MB` mebibytes, 512 where the configuration's
+    environment leaves it unset. Its memory profile reserves it, and past it it splits a prefill (`prefill_chunks`)."""
+    return int(configuration.environment.get(MAX_LOGITS_MB, "512")) * 1024 * 1024 // 4
+
+
 def prefill_chunks(rows: Split, configuration: Configuration) -> list[tuple[range, range]]:
-    """vLLM's chunks of a step's indexer prefills (`split_indexer_prefill_chunks`): each the prefills it gathers keys
-    for, by index into ``rows.prefills``, and its query rows among theirs; a chunk's rows times its keys stay within
-    `MAX_LOGITS` and its keys within the workspace, a prefill past them alone, its rows cut."""
-    workspace = GATHERED * int(configuration.engine["max_model_len"])
+    """vLLM's launches of a step's indexer prefills (`split_indexer_prefill_chunks`), in order: each the prefills whose
+    keys its logits read, by index into ``rows.prefills``, and its query rows among theirs. Prefills join a chunk while
+    its keys stay within the workspace and its rows times its keys within `logits_budget`; a prefill past either is a
+    chunk alone; and a chunk's rows are cut into launches of the most rows whose logits over its keys the budget holds,
+    one at least."""
+    workspace, budget = GATHERED * int(configuration.engine["max_model_len"]), logits_budget(configuration)
     out: list[tuple[range, range]] = []
     spans, end = rows.prefills, 0
     while end < len(spans):
         start, m, n = end, 0, 0
         while end < len(spans) and n + spans[end].start + spans[end].length <= workspace and \
-                (m + spans[end].length) * (n + spans[end].start + spans[end].length) <= MAX_LOGITS:
+                (m + spans[end].length) * (n + spans[end].start + spans[end].length) <= budget:
             m, n, end = m + spans[end].length, n + spans[end].start + spans[end].length, end + 1
         if end == start:
             m, n, end = spans[end].length, spans[end].start + spans[end].length, end + 1
-        step = max(1, MAX_LOGITS // n) if n else max(1, m)
+        step = max(1, budget // n)
         out += [(range(start, end), range(q, min(q + step, m))) for q in range(0, m, step)]
     return out
 
@@ -358,78 +363,86 @@ class FusedQ:
 @dataclass(frozen=True, kw_only=True)
 class SparseMlaIndexer:
     """The indexer: each token's logits over its keys, and its top-k; for a row past top-k keys, the mask at its size
-    class and the concentrator's settings, which are the selection the attention reads. ``logits`` is the routine of
-    `IndexerLogits_v1` that DeepGEMM's logits run on the card."""
+    class and the concentrator's settings, which are the selection the attention reads. The prefills first, in vLLM's
+    launches of them (`prefill_chunks`), then the decodes. ``logits`` is the routine of `IndexerLogits_v1` that
+    DeepGEMM's logits run on the card."""
 
     logits: str
     PINS: ClassVar[tuple[Pin, ...]] = (CANONICAL_DSA_TOPK,)
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        if MAX_LOGITS_MB in configuration.environment:
-            raise Refused("kernel-missing", f"layer {invocation.layer}: {MAX_LOGITS_MB} is set; the plan splits at its default")
         a = sparse_mla(model, invocation, configuration)
         ix = a.indexer
         attention, dense = attention_split(a, invocation, configuration)
         if dense and not attention.decode and invocation.layer != len(model.layers):
             return ()  # the dense prefill reads no selection; vLLM skips the indexer for it but on the draft layer
         rows = indexer_split(invocation, configuration)
+        block = int(configuration.engine["block_size"])
         b = Builder()
-        decode, prefill = range(rows.decode), range(rows.decode, len(rows.keys))
-        for part, (logits, topk) in ((prefill, (MQA_LOGITS, "top_k_per_row_prefill")),
-                                     (decode, (PAGED_MQA_LOGITS, "persistent_topk"))):
-            if not part:
-                continue
-            out = "indices" if part is prefill else "output"
-            if part is prefill:
-                if len(chunks := prefill_chunks(rows, configuration)) > 1:
-                    raise Refused("kernel-missing", f"layer {invocation.layer}: vLLM splits the indexer's prefill into "
-                                                    f"{len(chunks)} launches, their logits past {MAX_LOGITS} words")
-                block = int(configuration.engine["block_size"])
-                gathers = tuple(Gather(cache="kv_cache", into=into, table="block_table", starts="cu_seq_lens", start=start,
-                                       stride=stride) for into, start, stride in (("dst_k", 0, ix.dim),
-                                                                                  ("dst_scale", block * ix.dim, 4)))
-                b.add((Launch(signature=Signature(GATHER_KEYS, Entry.DISPATCHER, writes=("dst_k", "dst_scale")), calls=(),
-                              copies=gathers),))
-                first = _gathered_rows(rows)
-                ports = {t: ({"keys": _rows_of("kv.0", "keys", first[t], rows.keys[t], ix.dim),
-                              "scales": _rows_of("kv.1", "key_scales", first[t], rows.keys[t], None)},
-                             _rows_of("return", "logits", t, 1, (first[t], rows.keys[t]))) for t in part}
-                constants = {"clean_logits": False}
-            else:
-                block = int(configuration.engine["block_size"])
-                ports = {t: ({"keys": _paged(t, rows.keys[t], ix.dim, 0, ix.dim, "keys", "float8_e4m3fn"),
-                              "scales": _paged(t, rows.keys[t], 1, block * ix.dim // 4, 1, "key_scales", "float32")},
-                             _rows_of("return", "logits", t, 1, (0, rows.keys[t]))) for t in part}
-                constants = {"clean_logits": False, "max_model_len": int(configuration.engine["max_model_len"])}
-            scores = Launch(signature=Signature(logits, Entry.PYTHON, writes=(), constants=constants), calls=tuple(
-                _call(index_ops.IndexerLogits, {"keys": rows.keys[t], "heads": ix.heads, "width": ix.dim, "routine": self.logits},
-                      {"query": operand("q.0", "iq_fp8"), "weights": operand("weights", "iw"), **ports[t][0]},
-                      {"logits": ports[t][1]}, range(t, t + 1)) for t in part))
-            calls: list[Call] = []
-            # the prefill's selector derives a row's length from its starts and ends: the plan's constant
-            length = operand("lengths", "lengths", view=ViewRule.UNSTORED if part is prefill else ViewRule.ROW_MAJOR)
-            for i, t in enumerate(part):
-                calls += _select(ix.topk, rows.keys[t], t, Wired(launch=0, calls=(i,), port="logits"),
-                                 Wired(launch=1, calls=(len(calls) + 1,), port="mask"), out, length)
-            if part is decode:
-                selected = {"k": ix.topk, "max_seq_len": int(configuration.engine["max_model_len"])}
-                strides = {}
-            else:
-                selected = {"numRows": len(part), "topK": ix.topk}
-                strides = {"stride0": ("logits", 0), "stride1": ("logits", 1)}
-            b.add((scores, Launch(signature=Signature(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, writes=(out,),
-                                                      constants=selected, strides=strides), calls=tuple(calls))))
+        for requests, queries in prefill_chunks(rows, configuration):
+            if not queries.start:
+                b.add((_gather_keys(ix, block),))
+            b.add(self._prefill(ix, rows, requests, queries))
+        if rows.decode:
+            ports = {t: ({"query": operand("q.0", "iq_fp8"), "weights": operand("weights", "iw"),
+                          "keys": _paged(t, rows.keys[t], ix.dim, 0, ix.dim, "keys", "float8_e4m3fn"),
+                          "scales": _paged(t, rows.keys[t], 1, block * ix.dim // 4, 1, "key_scales", "float32")},
+                         _rows_of("return", "logits", t, 1, (0, rows.keys[t]))) for t in range(rows.decode)}
+            max_model_len = int(configuration.engine["max_model_len"])
+            b.add(self._scored(
+                ix, rows, ports, Signature(PAGED_MQA_LOGITS, Entry.PYTHON, writes=(),
+                                           constants={"clean_logits": False, "max_model_len": max_model_len}),
+                Signature("verity_dsa_topk.persistent_topk.default", Entry.DISPATCHER, writes=("output",),
+                          constants={"k": ix.topk, "max_seq_len": max_model_len}),
+                {t: operand("output", "selection") for t in ports}, operand("lengths", "lengths")))
         return b.done()
 
+    def _prefill(self, ix: Indexer, rows: Split, requests: range, queries: range) -> tuple[Launch, Launch]:
+        """One of vLLM's launches of the prefills ``requests`` (`prefill_chunks`), over the query rows ``queries`` among
+        theirs: it reads their keys where the chunk's first launch gathered them, request by request from the
+        workspace's first row, and its query, weights, logits and selection are its own rows, counted from its first."""
+        first = rows.decode + sum(s.length for s in rows.prefills[:requests.start])
+        part = range(first + queries.start, first + queries.stop)
+        gathered, t, at = {}, first, 0
+        for s in rows.prefills[requests.start:requests.stop]:
+            gathered.update(dict.fromkeys(range(t, t + s.length), at))
+            t, at = t + s.length, at + s.start + s.length
+        ports = {t: ({"query": _row("q.0", "iq_fp8", t - part.start, ix.heads, ix.dim),
+                      "weights": _row("weights", "iw", t - part.start, ix.heads),
+                      "keys": _rows_of("kv.0", "keys", gathered[t], rows.keys[t], ix.dim),
+                      "scales": _rows_of("kv.1", "key_scales", gathered[t], rows.keys[t], None)},
+                     _rows_of("return", "logits", t - part.start, 1, (gathered[t], rows.keys[t]))) for t in part}
+        return self._scored(
+            ix, rows, ports, Signature(MQA_LOGITS, Entry.PYTHON, writes=(), constants={"clean_logits": False}),
+            Signature("verity_dsa_topk.top_k_per_row_prefill.default", Entry.DISPATCHER, writes=("indices",),
+                      constants={"numRows": len(part), "topK": ix.topk},
+                      strides={"stride0": ("logits", 0), "stride1": ("logits", 1)}),
+            {t: _row("indices", "selection", t - part.start, ix.topk) for t in part},
+            # the prefill's selector derives a row's length from its starts and ends: the plan's constant
+            operand("lengths", "lengths", view=ViewRule.UNSTORED))
 
-def _gathered_rows(rows: Split) -> dict[int, int]:
-    """Each prefill token's request's first row in the indexer's gathered keys: the prefills' keys, request by request."""
-    out, at, t = {}, 0, rows.decode
-    for s in rows.prefills:
-        for _ in range(s.length):
-            out[t], t = at, t + 1
-        at += s.start + s.length
-    return out
+    def _scored(self, ix: Indexer, rows: Split, ports: Mapping[int, tuple[Mapping[str, Place], Argument]],
+                logits: Signature, selector: Signature, selected: Mapping[int, Argument], length: Argument
+                ) -> tuple[Launch, Launch]:
+        """A logits launch and its selector: of each token of ``ports``, its logits from its input ports into its
+        output's, and its selection into ``selected``'s place of the selector."""
+        scores = Launch(signature=logits, calls=tuple(
+            _call(index_ops.IndexerLogits, {"keys": rows.keys[t], "heads": ix.heads, "width": ix.dim, "routine": self.logits},
+                  inputs, {"logits": out}, range(t, t + 1)) for t, (inputs, out) in ports.items()))
+        calls: list[Call] = []
+        for i, t in enumerate(ports):
+            calls += _select(ix.topk, rows.keys[t], t, Wired(launch=0, calls=(i,), port="logits"),
+                             Wired(launch=1, calls=(len(calls) + 1,), port="mask"), selected[t], length)
+        return scores, Launch(signature=selector, calls=tuple(calls))
+
+
+def _gather_keys(ix: Indexer, block: int) -> Launch:
+    """A prefill chunk's copy of its requests' keys and scales out of the paged cache, request by request."""
+    gathers = tuple(Gather(cache="kv_cache", into=into, table="block_table", starts="cu_seq_lens", start=start,
+                           stride=stride) for into, start, stride in (("dst_k", 0, ix.dim),
+                                                                      ("dst_scale", block * ix.dim, 4)))
+    return Launch(signature=Signature(GATHER_KEYS, Entry.DISPATCHER, writes=("dst_k", "dst_scale")), calls=(),
+                  copies=gathers)
 
 
 def _paged(t: int, keys: int, width: int, start: int, stride: int, name: str, dtype: str) -> Argument:
@@ -453,24 +466,30 @@ def _rows_of(argument: str, name: str, first: int, count: int, columns: int | tu
     return Argument(argument=argument, rows=(box,), view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
 
 
+def _row(argument: str, name: str, row: int, *shape: int) -> Argument:
+    """Row ``row`` of ``argument``, a row of ``shape``."""
+    box = Window(start=(row, *(0 for _ in shape)), size=(1, *shape), order=tuple(range(1 + len(shape))), repeat=1)
+    return Argument(argument=argument, rows=(box,), view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
+
+
 def _topk(keys: int, k: int, output: str, counted: bool = False) -> dict[str, object]:
     return {"keys": keys, "k": k, "output": output, "counted": counted}
 
 
-def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: str, n: Argument) -> tuple[Call, ...]:
-    """Token ``t``'s selection into the selector's argument ``out``; a row past ``topk`` keys is also masked at its size
+def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: Argument, n: Argument) -> tuple[Call, ...]:
+    """Token ``t``'s selection into its place ``out`` of the selector's output; a row past ``topk`` keys is also masked at its size
     class and its settings read from the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
     size class the mask counts them, and the scores past them are advice."""
     one = range(t, t + 1)
     if keys <= topk:
-        return (_call(top_k.TopK, _topk(topk, topk, "short_row"), {"length": n}, {"indices": operand(out, "selection")}, one),)
+        return (_call(top_k.TopK, _topk(topk, topk, "short_row"), {"length": n}, {"indices": out}, one),)
     size = long_row_keys(keys, topk)
     masked = _call(top_k.TopK, _topk(size, topk, "mask"), {"x": logits},
                    {"mask": operand("workspace", "mask")}, one) if keys == size else \
         _call(top_k.TopK, _topk(size, topk, "mask", counted=True), {"x": replace(logits, rest=Advice()), "x_length": n},
               {"mask": operand("workspace", "mask")}, one)
     return (_call(top_k.TopK, _topk(keys, topk, "row"), {"x": logits},
-                  {"indices": operand(out, "indices")}, one),
+                  {"indices": replace(out, holds=Operand(name="indices"))}, one),
             masked,
             _call(gather.GatherSettings, {"size": size, "k": topk}, {"mask": mask},
                   {"settings": operand("workspace", "selection")}, one))

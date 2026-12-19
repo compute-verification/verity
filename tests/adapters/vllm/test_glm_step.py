@@ -132,8 +132,9 @@ def test_every_input_has_one_role_its_bits_the_parameters_and_the_advice_the_epo
     assert step.advice_bits == sum(i.bits for i in step.inputs if i.role == "advice") == canonical + 1_384_960
 
 
-def prefill(prompt: int, requests: int) -> StepPlan:
+def prefill(prompt: int, requests: int, **environment: str) -> StepPlan:
     c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    c = dataclasses.replace(c, environment={**c.environment, **environment})
     arrive = {r: A.Arrive(request=r, before_step=0, prompt_tokens=prompt, sampling=A.Sampling.GREEDY, seed=None)
               for r in range(requests)}
     record = A.Step(step=0, spans=tuple(A.Span(request=r, start=0, length=prompt) for r in arrive), cached={},
@@ -187,6 +188,19 @@ def test_a_dense_prefill_states_vllms_constants_and_runs_the_indexer_on_the_draf
         1, 129, 129, "0.0625")
     gathers = {p.layer for p in plan.launches[0] if p.launch.signature.symbol.endswith("cp_gather_indexer_k_quant_cache.default")}
     assert gathers == {7}
+
+
+def test_a_prefill_past_the_logits_budget_is_planned_in_vllms_launches() -> None:
+    """At a budget of 1 MiB the draft layer's indexer scores a 600-token prompt in launches of 436 and 164 rows over
+    one gather; the second launch's first row is the step's row 436."""
+    plan = prefill(600, 1, VLLM_SPARSE_INDEXER_MAX_LOGITS_MB="1")
+    indexer = [p for p in plan.launches[0] if p.layer == 7 and p.launch.signature.symbol.rsplit(".", 2)[-2] in (
+        "cp_gather_indexer_k_quant_cache", "sparse_attn_indexer", "top_k_per_row_prefill")]
+    assert [len(p.launch.calls) for p in indexer] == [0, 436, 436, 164, 164]
+    logits, selector = indexer[3:]
+    assert [o.rows for o in logits.sources[0]["query"]] == [Slice(start=436, stop=437)]
+    assert selector.launch.calls[0].rows == range(436, 437)
+    assert selector.launch.signature.constants["numRows"] == 164
 
 
 def test_a_recorded_epoch_of_an_eight_token_prompt_closes() -> None:
