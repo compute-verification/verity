@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 NAN_F2FP = 0x7FFF
+SHOTS = {None: None, "one_shot": 1, "two_shot": 2}
 
 
 def widen(x: np.ndarray) -> np.ndarray:
@@ -30,7 +31,7 @@ def _add(a, b, ftz: bool):
 
 def element(col: np.ndarray, reduction: str, tree, ftz: bool, shot) -> np.ndarray:
     """`AllReduceElement_v1` on a [WORLD, ...] array of bf16 words, every trailing position alike."""
-    col = np.asarray(col, np.uint16)
+    col, shot = np.asarray(col, np.uint16), SHOTS[shot]
     if reduction == "lamport" or shot == 1:
         col = np.where(col == 0x8000, np.uint16(0), col)
     if reduction == "lamport":
@@ -70,7 +71,7 @@ def rmsnorm(r: np.ndarray, w: np.ndarray, reduction: str, shot: int, cluster: in
     """The fused kernel's normed row of r (one token), on the word primitives' evaluators."""
     from op_circuits.registry import prims as P
 
-    N = len(r)
+    N, shot = len(r), SHOTS[shot]
     warps = N // (8 * cluster) // 32
     lamport = reduction == "lamport"
     rf = [P.Bf16ToF32.evaluate(int(x)) for x in r]

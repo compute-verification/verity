@@ -1,20 +1,20 @@
-"""The all-reduce of WORLD ranks' bf16 vectors (optionally fused with the residual add and RMS norm after it) and the all-gather.
+"""The all-reduce of world ranks' bf16 vectors (optionally fused with the residual add and RMS norm after it) and the all-gather.
 
-    AllReduce_v1{WORLD, N, REDUCTION, ORDER, FTZ, SHOT, FUSED}
-        FUSED None:                    (parts: WORLD x N bf16) -> N bf16
-        FUSED "residual":              (parts, res: N bf16) -> r
-        FUSED ("residual", ROW, AT):   (parts, res: ROW bf16) -> r, the chunk AT of N elements of a residual row read whole
-        FUSED ("rmsnorm", CLUSTER, EPS, FMA): (parts, res, w: N bf16) -> (y, r)
-    AllReduceElement_v1{WORLD, REDUCTION, TREE, FTZ, SHOT}   (col: WORLD bf16) -> bf16
-    AllGather_v1{WORLD, N, TAIL}       (parts: WORLD x N bf16[, tail: TAIL rows]) -> WORLD * N (+ tail) bf16, no gate
+    AllReduce_v1{world, width, reduction, order, flush_subnormals, shot, fusion}
+        fusion None:                   (x: world x width bf16) -> width bf16
+        fusion "residual":             (x, residual: width bf16) -> r
+        fusion ("residual", row, at):  (x, residual: row bf16) -> r, the chunk at of width elements of a residual row read whole
+        fusion ("rms_norm", cluster, eps, fma): (x, residual, weight: width bf16) -> (out, r)
+    AllReduceElement_v1{world, reduction, tree, flush_subnormals, shot}   (x: world bf16) -> bf16
+    AllGather_v1{world, width, tail}   (x: world x width bf16[, tail: tail rows]) -> world * width (+ tail) bf16, no gate
 
-``REDUCTION`` is what each add does: ``bf16`` rounds every sum to bf16 (NCCL's ``__hadd2``; FlashInfer's trtllm kernel without
+``reduction`` is what each add does: ``bf16`` rounds every sum to bf16 (NCCL's ``__hadd2``; FlashInfer's trtllm kernel without
 fp32 accumulation), ``f32`` adds in f32 and rounds once (vLLM's custom kernel, the NVSwitch's multimem reduction, trtllm with
 fp32 accumulation), ``lamport`` is FlashInfer's MNNVL sum (payloads with -0 written as +0, an f32 sum from +0 in rank order,
-SHOT 2 adding it to +0 once more). ``FTZ``: every add flushes subnormals (FADD.FTZ). ``SHOT``: FlashInfer's one-shot (1) or
-two-shot (2) kernel, None for the others; under ``bf16`` and ``f32`` the one-shot writes each rank's -0 as +0. ``ORDER``: runs
-``((count, tree), ...)`` covering N, each element of a run reduced by its tree of adds over the ranks (an int a rank, a pair one
-add of its two subtrees, left operand first). `launch` binds them from a GPU launch.
+two_shot adding it to +0 once more). ``flush_subnormals``: every add flushes subnormals (FADD.FTZ). ``shot``: FlashInfer's
+``one_shot`` or ``two_shot`` kernel, None for the others; under ``bf16`` and ``f32`` the one-shot writes each rank's -0 as +0.
+``order``: runs ``((count, tree), ...)`` covering width, each element of a run reduced by its tree of adds over the ranks (an
+int a rank, a pair one add of its two subtrees, left operand first). `launch` binds them from a GPU launch.
 """
 from __future__ import annotations
 
@@ -32,10 +32,11 @@ from verity.circuits.refs import Coll, array_of, coll_concat, concat, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-__all__ = ["AllGather", "AllReduce", "AllReduceElement", "REDUCTIONS", "launch"]
+__all__ = ["AllGather", "AllReduce", "AllReduceElement", "REDUCTIONS", "ROUTINES", "SHOTS", "launch"]
 
 BF16 = Array(16, BL.BIT)
 REDUCTIONS = ("bf16", "f32", "lamport")
+SHOTS = {"one_shot": 1, "two_shot": 2}
 WARP = 32
 
 
@@ -46,15 +47,15 @@ def leaves(t) -> list[int]:
 
 
 def tree(t, world: int):
-    """``t`` as a tree of adds over ranks 0..WORLD-1, each once."""
+    """``t`` as a tree of adds over ranks 0..world-1, each once."""
     def check(x):
         if isinstance(x, bool) or not isinstance(x, (int, tuple, list)) or (not isinstance(x, int) and len(x) != 2):
-            raise ValueError(f"TREE {t!r}: a node is a rank or a pair of nodes, not {x!r}")
+            raise ValueError(f"tree {t!r}: a node is a rank or a pair of nodes, not {x!r}")
         return x if isinstance(x, int) else (check(x[0]), check(x[1]))
 
     c = check(t)
     if sorted(leaves(c)) != list(range(world)):
-        raise ValueError(f"TREE {t!r}: its leaves are the ranks 0..{world - 1}, each once")
+        raise ValueError(f"tree {t!r}: its leaves are the ranks 0..{world - 1}, each once")
     return c
 
 
@@ -102,67 +103,72 @@ def _lamport(C, S, col):
     acc = _plus_zero(C, col[0])
     for x in col[1:]:
         acc = flush(C, fp.f32_add(C, acc, _sanitized(C, x), nan_word=W.F32_NAN_PTX))
-    if S.SHOT == 2:
+    if S.shot == 2:
         acc = list(acc[:31]) + [C.AND(acc[31], or_reduce(C, acc[23:31]))]
     return fp.f32_to_bf16(C, acc, W.BF16_NAN_F2FP)
 
 
 def _tree_sum(C, S, col):
-    """The adds of TREE; a leaf as an add reads it (FTZ: flushed; SHOT 1: -0 as +0 too), each sum rounded to bf16 under
+    """The adds of tree; a leaf as an add reads it (flushed under FTZ; one-shot: -0 as +0 too), each sum rounded to bf16 under
     ``bf16`` (F2FP's NaN), once at the end under ``f32``."""
     def leaf(x):
-        return _sanitized(C, x) if S.SHOT == 1 else _flushed(C, x) if S.FTZ else fp.bf16_to_f32(x)
+        return _sanitized(C, x) if S.shot == 1 else _flushed(C, x) if S.flush_subnormals else fp.bf16_to_f32(x)
 
     def add(a, b):
-        s = fp.f32_add(C, a, b, nan_word=W.F32_NAN_PTX) if S.FTZ or S.REDUCTION == "f32" else fp.f32_add(C, a, b)
-        return flush(C, s) if S.FTZ else s
+        s = fp.f32_add(C, a, b, nan_word=W.F32_NAN_PTX) if S.flush_subnormals or S.reduction == "f32" else fp.f32_add(C, a, b)
+        return flush(C, s) if S.flush_subnormals else s
 
     def value(t):
         if isinstance(t, int):
             return leaf(col[t])
         s = add(value(t[0]), value(t[1]))
-        return fp.bf16_to_f32(fp.f32_to_bf16(C, s, W.BF16_NAN_F2FP)) if S.REDUCTION == "bf16" and t is not S.TREE else s
+        return fp.bf16_to_f32(fp.f32_to_bf16(C, s, W.BF16_NAN_F2FP)) if S.reduction == "bf16" and t is not S.tree else s
 
-    if S.REDUCTION == "bf16" and not S.FTZ and S.SHOT is None:
+    if S.reduction == "bf16" and not S.flush_subnormals and S.shot is None:
         def plain(t):
             return list(col[t]) if isinstance(t, int) else EW.bf16_add_f2fp(C, plain(t[0]), plain(t[1]))
-        return plain(S.TREE)
-    return fp.f32_to_bf16(C, value(S.TREE), W.BF16_NAN_F2FP)
+        return plain(S.tree)
+    return fp.f32_to_bf16(C, value(S.tree), W.BF16_NAN_F2FP)
+
+
+def _shot(shot) -> int | None:
+    if shot is not None and shot not in SHOTS:
+        raise ValueError(f"shot={shot!r}: FlashInfer's {' or '.join(SHOTS)} kernel, or None")
+    return None if shot is None else SHOTS[shot]
 
 
 def _check(S, world: int) -> None:
-    if S.REDUCTION not in REDUCTIONS:
-        raise ValueError(f"REDUCTION={S.REDUCTION!r}: one of {REDUCTIONS}")
-    if S.SHOT not in (None, 1, 2):
-        raise ValueError(f"SHOT={S.SHOT!r}: FlashInfer's one-shot (1) or two-shot (2) kernel, or None")
-    if S.REDUCTION == "lamport" and (S.SHOT is None or not S.FTZ):
-        raise ValueError("REDUCTION='lamport' is FlashInfer's MNNVL kernel: FTZ adds at SHOT 1 or 2")
-    if S.SHOT == 1 and not S.FTZ:
-        raise ValueError("SHOT=1 writes -0 as +0 before FTZ adds: FTZ")
+    if S.reduction not in REDUCTIONS:
+        raise ValueError(f"reduction={S.reduction!r}: one of {REDUCTIONS}")
+    shot = _shot(S.shot)
+    if S.reduction == "lamport" and (shot is None or not S.flush_subnormals):
+        raise ValueError("reduction='lamport' is FlashInfer's MNNVL kernel: FTZ adds, one_shot or two_shot")
+    if shot == 1 and not S.flush_subnormals:
+        raise ValueError("shot='one_shot' writes -0 as +0 before FTZ adds: flush_subnormals")
 
 
 def _element_signature(S):
-    world = int(S.WORLD)
+    world = int(S.world)
     if world < 2:
-        raise ValueError(f"WORLD={world}: an all-reduce needs at least two ranks")
+        raise ValueError(f"world={world}: an all-reduce needs at least two ranks")
     _check(S, world)
-    t = tree(S.TREE, world)
-    if S.REDUCTION == "lamport" and t != chain(tuple(range(world))):
-        raise ValueError(f"TREE {S.TREE!r}: FlashInfer's MNNVL sum adds the ranks in order, {chain(tuple(range(world)))}")
-    return (("col", Array(world, BF16)),), BF16
+    t = tree(S.tree, world)
+    if S.reduction == "lamport" and t != chain(tuple(range(world))):
+        raise ValueError(f"tree {S.tree!r}: FlashInfer's MNNVL sum adds the ranks in order, {chain(tuple(range(world)))}")
+    return (("x", Array(world, BF16)),), BF16
 
 
 def _element(S):
-    S = SimpleNamespace(WORLD=int(S.WORLD), REDUCTION=S.REDUCTION, TREE=tree(S.TREE, int(S.WORLD)), FTZ=bool(S.FTZ), SHOT=S.SHOT)
+    S = SimpleNamespace(reduction=S.reduction, tree=tree(S.tree, int(S.world)), flush_subnormals=bool(S.flush_subnormals), shot=_shot(S.shot))
 
     def build(C, *col):
-        return _lamport(C, S, col) if S.REDUCTION == "lamport" else _tree_sum(C, S, col)
+        return _lamport(C, S, col) if S.reduction == "lamport" else _tree_sum(C, S, col)
     return build
 
 
 AllReduceElement = EW.specialized(
-    "AllReduceElement", 1, ["WORLD", "REDUCTION", "TREE", "FTZ", "SHOT"], _element, _element_signature,
-    doc="One element of the all-reduce: the bf16 words of WORLD ranks reduced by TREE's adds under REDUCTION, FTZ and SHOT.")
+    "AllReduceElement", 1, ["world", "reduction", "tree", "flush_subnormals", "shot"], _element, _element_signature,
+    doc="One element of the all-reduce: the bf16 words of world ranks reduced by tree's adds under reduction.")
 
 
 # --- the fused residual add and RMS norm ----------------------------------------------------------------------------------------
@@ -269,131 +275,131 @@ def _apply(B, order: int, zero, rf, w, rs):
     return _batch(B, P.F2fpBf16, y, axes=(0,))
 
 
-def _residual(B, S, a, res):
-    """r = a + res: ``__hadd`` after the MNNVL sum, FADD.FTZ rounded once after trtllm's."""
+def _residual(B, S, a, residual):
+    """r = a + residual: ``__hadd`` after the MNNVL sum, FADD.FTZ rounded once after trtllm's."""
     P = _word()
-    if S.REDUCTION == "lamport":
-        return _batch(B, P.Bf16AddF2fp, a, res, axes=(0, 0))
-    total = _batch(B, P.F32AddFtzV2, _batch(B, P.Bf16ToF32, a, axes=(0,)), _batch(B, P.Bf16ToF32, res, axes=(0,)), axes=(0, 0))
+    if S.reduction == "lamport":
+        return _batch(B, P.Bf16AddF2fp, a, residual, axes=(0, 0))
+    total = _batch(B, P.F32AddFtzV2, _batch(B, P.Bf16ToF32, a, axes=(0,)), _batch(B, P.Bf16ToF32, residual, axes=(0,)), axes=(0, 0))
     return _batch(B, P.F2fpBf16, total, axes=(0,))
 
 
 # --- the operation ----------------------------------------------------------------------------------------------------------
 
 def _order(S) -> tuple[tuple[int, object], ...]:
-    world = int(S.WORLD)
-    runs = tuple((int(n), tree(t, world)) for n, t in S.ORDER)
-    if any(n < 1 for n, _ in runs) or sum(n for n, _ in runs) != int(S.N):
-        raise ValueError(f"ORDER {S.ORDER!r}: runs of at least one element covering the N={S.N} elements")
+    world = int(S.world)
+    runs = tuple((int(n), tree(t, world)) for n, t in S.order)
+    if any(n < 1 for n, _ in runs) or sum(n for n, _ in runs) != int(S.width):
+        raise ValueError(f"order {S.order!r}: runs of at least one element covering the width={S.width} elements")
     return runs
 
 
 def _fused(S) -> tuple:
-    f = S.FUSED
+    f = S.fusion
     if f is None or f == "residual":
         return (f,)
     if isinstance(f, tuple) and f and f[0] == "residual" and len(f) == 3:
         row, at = int(f[1]), int(f[2])
-        if not (row % int(S.N) == 0 and 0 <= at < row // int(S.N)):
-            raise ValueError(f"FUSED {f!r}: chunk AT of the ROW // N whole chunks of N={S.N}")
+        if not (row % int(S.width) == 0 and 0 <= at < row // int(S.width)):
+            raise ValueError(f"fusion {f!r}: chunk at of the row // width whole chunks of width={S.width}")
         return ("residual", row, at)
-    if isinstance(f, tuple) and f and f[0] == "rmsnorm" and len(f) == 4:
-        _geometry(int(S.N), int(f[1]))
+    if isinstance(f, tuple) and f and f[0] == "rms_norm" and len(f) == 4:
+        _geometry(int(S.width), int(f[1]))
         _eps_bits(f[2])
-        return ("rmsnorm", int(f[1]), f[2], bool(f[3]))
-    raise ValueError(f"FUSED={f!r}: None, 'residual', ('residual', ROW, AT) or ('rmsnorm', CLUSTER, EPS, FMA)")
+        return ("rms_norm", int(f[1]), f[2], bool(f[3]))
+    raise ValueError(f"fusion={f!r}: None, 'residual', ('residual', row, at) or ('rms_norm', cluster, eps, fma)")
 
 
 def _signature(S):
-    world, N = int(S.WORLD), int(S.N)
+    world, N = int(S.world), int(S.width)
     _check(S, world)
     _order(S)
     fused = _fused(S)
-    parts = ("parts", Array(world, Array(N, BF16)))
+    x = ("x", Array(world, Array(N, BF16)))
     if fused[0] is None:
-        return (parts,), Array(N, BF16)
-    if S.SHOT is None:
-        raise ValueError(f"FUSED={S.FUSED!r}: only FlashInfer's kernels (SHOT 1 or 2) fuse the residual add")
+        return (x,), Array(N, BF16)
+    if S.shot is None:
+        raise ValueError(f"fusion={S.fusion!r}: only FlashInfer's kernels (a shot) fuse the residual add")
     if fused[0] == "residual":
-        return (parts, ("res", Array(fused[1] if len(fused) == 3 else N, BF16))), Array(N, BF16)
-    if S.REDUCTION == "bf16":
-        raise ValueError("FUSED rmsnorm: trtllm's fused kernel accumulates in f32 (REDUCTION='f32')")
-    return (parts, ("res", Array(N, BF16)), ("w", Array(N, BF16))), Tuple(Array(N, BF16), Array(N, BF16))
+        return (x, ("residual", Array(fused[1] if len(fused) == 3 else N, BF16))), Array(N, BF16)
+    if S.reduction == "bf16":
+        raise ValueError("fusion rms_norm: trtllm's fused kernel accumulates in f32 (reduction='f32')")
+    return (x, ("residual", Array(N, BF16)), ("weight", Array(N, BF16))), Tuple(Array(N, BF16), Array(N, BF16))
 
 
-def _sum(B, S, parts):
-    """Each run of ORDER one `AllReduceElement_v1` per element."""
-    world, N = int(S.WORLD), int(S.N)
+def _sum(B, S, x):
+    """Each run of order one `AllReduceElement_v1` per element."""
+    world, N = int(S.world), int(S.width)
     runs, outs, lo = _order(S), [], 0
     for n, t in runs:
-        element = bind(AllReduceElement, WORLD=world, REDUCTION=S.REDUCTION, TREE=t, FTZ=bool(S.FTZ), SHOT=S.SHOT)
-        cols = parts if len(runs) == 1 else array_of([parts[r][lo:lo + n] for r in range(world)])
+        element = bind(AllReduceElement, world=world, reduction=S.reduction, tree=t, flush_subnormals=bool(S.flush_subnormals), shot=S.shot)
+        cols = x if len(runs) == 1 else array_of([x[r][lo:lo + n] for r in range(world)])
         outs.append(B.batch(element, cols, axes=(1,)))
         lo += n
     return outs[0] if len(outs) == 1 else coll_concat(Array(N, BF16), outs)
 
 
-def _body(B, S, parts, res=None, w=None):
-    """The sum of ORDER's elements; fused, r = sum + res, and under rmsnorm the normed row of r."""
+def _body(B, S, x, residual=None, weight=None):
+    """The sum of order's elements; fused, r = sum + residual, and under rms_norm the normed row of r."""
     fused = _fused(S)
     if fused[0] is None:
-        return _sum(B, S, parts)
-    plain = dict(WORLD=S.WORLD, N=S.N, REDUCTION=S.REDUCTION, ORDER=S.ORDER, FTZ=S.FTZ, SHOT=S.SHOT)
+        return _sum(B, S, x)
+    plain = dict(world=S.world, width=S.width, reduction=S.reduction, order=S.order, flush_subnormals=S.flush_subnormals, shot=S.shot)
     if fused[0] == "residual" and len(fused) == 3:
-        N, at = int(S.N), fused[2]
-        return B.call(bind(AllReduce, **plain, FUSED="residual"), parts, res[at * N:(at + 1) * N])
-    zero = _zero(B) if fused[0] == "rmsnorm" else None
-    a = B.call(bind(AllReduce, **plain, FUSED=None), parts)
-    r = _residual(B, S, a, res)
+        N, at = int(S.width), fused[2]
+        return B.call(bind(AllReduce, **plain, fusion="residual"), x, residual[at * N:(at + 1) * N])
+    zero = _zero(B) if fused[0] == "rms_norm" else None
+    a = B.call(bind(AllReduce, **plain, fusion=None), x)
+    r = _residual(B, S, a, residual)
     if fused[0] == "residual":
         return r
     _, cluster, eps, fma = fused
     P = _word()
-    lamport = S.REDUCTION == "lamport"
+    lamport = S.reduction == "lamport"
     rf = _batch(B, P.Bf16ToF32, r, axes=(0,))
-    rs = _scale(B, int(S.N), cluster, eps, fma, S.SHOT == 2 if lamport else True, zero, r, None if lamport else rf)
-    return tuple_of(_apply(B, S.SHOT if lamport else 1, zero, rf, w, rs), r)
+    rs = _scale(B, int(S.width), cluster, eps, fma, _shot(S.shot) == 2 if lamport else True, zero, r, None if lamport else rf)
+    return tuple_of(_apply(B, _shot(S.shot) if lamport else 1, zero, rf, weight, rs), r)
 
 
-AllReduce = CompositeDefinition("AllReduce", 1, ("WORLD", "N", "REDUCTION", "ORDER", "FTZ", "SHOT", "FUSED"), _signature, _body,
+AllReduce = CompositeDefinition("AllReduce", 1, ("world", "width", "reduction", "order", "flush_subnormals", "shot", "fusion"), _signature, _body,
                                 doc=_body.__doc__, conformance="exact-model-tested")
 
 
 def _gather_signature(S):
-    world, N = int(S.WORLD), int(S.N)
+    world, N = int(S.world), int(S.width)
     if world < 2:
-        raise ValueError(f"WORLD={world}: an all-gather needs at least two ranks")
-    parts = ("parts", Array(world, Array(N, BF16)))
-    if S.TAIL is None:
-        return (parts,), Array(world * N, BF16)
-    rows, width = (int(x) for x in S.TAIL)
-    return (parts, ("tail", Array(rows, Array(width, BF16)))), Array(world * N + rows * width, BF16)
+        raise ValueError(f"world={world}: an all-gather needs at least two ranks")
+    x = ("x", Array(world, Array(N, BF16)))
+    if S.tail is None:
+        return (x,), Array(world * N, BF16)
+    rows, width = (int(v) for v in S.tail)
+    return (x, ("tail", Array(rows, Array(width, BF16)))), Array(world * N + rows * width, BF16)
 
 
-def _gather(B, S, parts, tail=None):
-    """The ranks' rows in rank order as one row, then TAIL's rows: a copy, no gate."""
+def _gather(B, S, x, tail=None):
+    """The ranks' rows in rank order as one row, then the tail's rows: a copy, no gate."""
     t = _gather_signature(S)[1]
-    return Coll(t, parts.refs if tail is None else concat([parts.refs, tail.refs]))
+    return Coll(t, x.refs if tail is None else concat([x.refs, tail.refs]))
 
 
-AllGather = CompositeDefinition("AllGather", 1, ("WORLD", "N", "TAIL"), _gather_signature, _gather, doc=_gather.__doc__,
+AllGather = CompositeDefinition("AllGather", 1, ("world", "width", "tail"), _gather_signature, _gather, doc=_gather.__doc__,
                                 conformance="exact-model-tested", register=False)
 
 
 # --- the launch rule ----------------------------------------------------------------------------------------------------------
 
-#: FlashInfer MNNVL's one-shot kernel up to this many bytes of M * N * WORLD
+#: FlashInfer MNNVL's one-shot kernel up to this many bytes of M * N * world
 MNNVL_ONE_SHOT_BYTES = 64 * 1024 * 8 * 2
 #: vLLM's fused trtllm call is one-shot up to M * N * 2 bytes (cc 10.3, 8 ranks)
 TRTLLM_FUSED_ONE_SHOT_BYTES = 2 * 1024 * 1024
-#: FlashInfer's standalone trtllm all-reduce is one-shot up to M * N * 2 bytes * WORLD * 2 (8 ranks)
+#: FlashInfer's standalone trtllm all-reduce is one-shot up to M * N * 2 bytes * world * 2 (8 ranks)
 TRTLLM_ONE_SHOT_BYTES = 42 * 1024 * 1024
 #: one ``multimem.ld_reduce`` reduces one 16-byte vector; an owner's slice is whole vectors
 MULTIMEM_BYTES = 16
 #: NCCL 2.29.7 SIMPLE: a ring chunk of NCCL_BUFFSIZE / NCCL_STEPS * ALLREDUCE_CHUNKSTEPS bytes, a cell of 16 KiB of data
 NCCL_RING_CHUNK_BYTES = (1 << 22) // 8 * 4
 NCCL_CELL_BYTES = 16 * 1024
-KERNELS = ("nccl_tree", "nccl_ring", "custom", "multimem", "mnnvl", "trtllm")
+ROUTINES = ("nccl_tree", "nccl_ring", "custom", "multimem", "mnnvl", "trtllm")
 
 
 def _cdiv(a: int, b: int) -> int:
@@ -417,7 +423,7 @@ def custom_stage(world: int, nbytes: int) -> int:
 
 def _custom_runs(world: int, size: int, stage: int) -> list[tuple[int, int, object]]:
     """The 2-stage kernel's rank r owns packs r * part .. (r + 1) * part of the size / 8 packs, the last rank to the end, and
-    sums each from its owner: owner, owner + 1, ... mod WORLD; the 1-stage kernel sums every element from rank 0."""
+    sums each from its owner: owner, owner + 1, ... mod world; the 1-stage kernel sums every element from rank 0."""
     if size % 8:
         raise ValueError(f"{size} elements: vLLM's custom all-reduce takes whole 16-byte packs")
     order = lambda s: chain(tuple((s + i) % world for i in range(world)))  # noqa: E731
@@ -429,7 +435,7 @@ def _custom_runs(world: int, size: int, stage: int) -> list[tuple[int, int, obje
 
 
 def _multimem_runs(world: int, size: int, trees) -> list[tuple[int, int, object]]:
-    """torch's ``multimem_all_reduce_``: rank r reduces ``round_up(size, 16 * WORLD) / WORLD`` elements by its tree."""
+    """torch's ``multimem_all_reduce_``: rank r reduces ``round_up(size, 16 * world) / world`` elements by its tree."""
     v = MULTIMEM_BYTES // 2
     if size % v:
         raise ValueError(f"{size} elements: torch's multimem all-reduce takes whole {v}-element vectors")
@@ -464,7 +470,7 @@ def _ring_parts(size: int, channels: int) -> list[tuple[int, int]]:
 
 
 def _ring_runs(world: int, size: int, ring, channels: int) -> list[tuple[int, int, object]]:
-    """In each channel's part, loops of WORLD chunks, chunk c finished by ring position c: the chain ring[c + 1], ..., ring[c]
+    """In each channel's part, loops of world chunks, chunk c finished by ring position c: the chain ring[c + 1], ..., ring[c]
     adding in turn (`all_reduce.h` `runRing`), each hop ``__hadd2``."""
     if sorted(ring) != list(range(world)):
         raise ValueError(f"ring {ring!r}: the ranks 0..{world - 1}, each once")
@@ -484,7 +490,7 @@ def _ring_runs(world: int, size: int, ring, channels: int) -> list[tuple[int, in
 
 
 def _window(runs, lo: int, hi: int) -> tuple[tuple[int, object], ...]:
-    """The runs [(a, b, tree)] cut to elements lo..hi, as ORDER, equal neighbours merged."""
+    """The runs [(a, b, tree)] cut to elements lo..hi, as order, equal neighbours merged."""
     out: list[list] = []
     for a, b, t in runs:
         a, b = max(a, lo), min(b, hi)
@@ -497,50 +503,50 @@ def _window(runs, lo: int, hi: int) -> tuple[tuple[int, object], ...]:
     return tuple((n, t) for n, t in out)
 
 
-def launch(kernel: str, world: int, tokens: int, hidden: int, *, first: int = 0, rows: int | None = None, node: dict | None = None,
+def launch(routine: str, world: int, tokens: int, hidden: int, *, first: int = 0, rows: int | None = None, node: dict | None = None,
            fused: str | None = None, eps: float | None = None, sm_count: int | None = None) -> dict:
     """`AllReduce_v1`'s statics for the call over rows first..first + rows of a launch of `tokens` rows of `hidden` bf16 over
-    `world` ranks on `kernel` (`KERNELS`). `node` holds what the node decides: ``chain`` (NCCL's tree, root first), ``ring`` and
-    ``channels`` (NCCL's ring), ``trees`` (one multimem tree per owner) and ``ftz``, ``stage`` (vLLM's custom kernel, else by
-    size), ``fma`` and, for trtllm's fused kernel, ``cluster``. ``fused`` ("residual" or "rmsnorm") is one row of FlashInfer's
+    `world` ranks by `routine` (`ROUTINES`). `node` holds what the node decides: ``chain`` (NCCL's tree, root first), ``ring`` and
+    ``channels`` (NCCL's ring), ``trees`` (one multimem tree per owner) and ``flush_subnormals``, ``stage`` (vLLM's custom kernel, else by
+    size), ``fma`` and, for trtllm's fused kernel, ``cluster``. ``fused`` ("residual" or "rms_norm") is one row of FlashInfer's
     fused kernel: the norm reads ``eps`` and MNNVL's cluster ``sm_count``."""
     node = dict(node or {})
     rows = tokens - first if rows is None else rows
     if world < 2 or not 0 <= first < first + rows <= tokens:
         raise ValueError(f"world {world}, rows {first}..{first + rows} of {tokens}: at least two ranks, rows of the launch")
-    if fused is not None and (kernel not in ("mnnvl", "trtllm") or rows != 1):
+    if fused is not None and (routine not in ("mnnvl", "trtllm") or rows != 1):
         raise ValueError(f"fused={fused!r}: one row of FlashInfer's fused kernel (mnnvl or trtllm)")
     size, lo, hi = tokens * hidden, first * hidden, (first + rows) * hidden
-    statics = dict(WORLD=world, N=rows * hidden, FTZ=False, SHOT=None, FUSED=None)
-    if kernel == "nccl_tree":
+    statics = dict(world=world, width=rows * hidden, flush_subnormals=False, shot=None, fusion=None)
+    if routine == "nccl_tree":
         runs = [(0, size, nested(tuple(node["chain"])))]
-        statics.update(REDUCTION="bf16")
-    elif kernel == "nccl_ring":
+        statics.update(reduction="bf16")
+    elif routine == "nccl_ring":
         runs = _ring_runs(world, size, tuple(node["ring"]), int(node["channels"]))
-        statics.update(REDUCTION="bf16")
-    elif kernel == "custom":
+        statics.update(reduction="bf16")
+    elif routine == "custom":
         runs = _custom_runs(world, size, int(node.get("stage") or custom_stage(world, size * 2)))
-        statics.update(REDUCTION="f32")
-    elif kernel == "multimem":
+        statics.update(reduction="f32")
+    elif routine == "multimem":
         runs = _multimem_runs(world, size, tuple(node["trees"]))
-        statics.update(REDUCTION="f32", FTZ=bool(node["ftz"]))
-    elif kernel == "mnnvl":
+        statics.update(reduction="f32", flush_subnormals=bool(node["flush_subnormals"]))
+    elif routine == "mnnvl":
         runs = [(0, size, chain(tuple(range(world))))]
-        statics.update(REDUCTION="lamport", FTZ=True, SHOT=1 if tokens * hidden * world * 2 <= MNNVL_ONE_SHOT_BYTES else 2)
-    elif kernel == "trtllm":
+        statics.update(reduction="lamport", flush_subnormals=True, shot="one_shot" if tokens * hidden * world * 2 <= MNNVL_ONE_SHOT_BYTES else "two_shot")
+    elif routine == "trtllm":
         if world != 8:
             raise ValueError(f"world {world}: trtllm's one-shot sizes are stated at 8 ranks")
         one = tokens * hidden * 2 <= TRTLLM_FUSED_ONE_SHOT_BYTES if fused else tokens * hidden * 2 * world * 2 <= TRTLLM_ONE_SHOT_BYTES
         runs = [(0, size, chain(tuple(range(world))))]
-        statics.update(REDUCTION="f32" if fused else "bf16", FTZ=True, SHOT=1 if one else 2)
+        statics.update(reduction="f32" if fused else "bf16", flush_subnormals=True, shot="one_shot" if one else "two_shot")
     else:
-        raise ValueError(f"kernel {kernel!r}: one of {KERNELS}")
-    statics["ORDER"] = _window(runs, lo, hi)
-    if fused == "rmsnorm":
-        cluster = int(node["cluster"]) if kernel == "trtllm" else mnnvl_cluster(tokens, hidden, sm_count)
-        statics["FUSED"] = ("rmsnorm", cluster, eps, bool(node["fma"]))
+        raise ValueError(f"routine {routine!r}: one of {ROUTINES}")
+    statics["order"] = _window(runs, lo, hi)
+    if fused == "rms_norm":
+        cluster = int(node["cluster"]) if routine == "trtllm" else mnnvl_cluster(tokens, hidden, sm_count)
+        statics["fusion"] = ("rms_norm", cluster, eps, bool(node["fma"]))
     elif fused is not None:
-        statics["FUSED"] = fused
+        statics["fusion"] = fused
     return statics
 
 

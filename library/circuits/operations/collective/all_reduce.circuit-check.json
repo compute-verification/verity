@@ -1,134 +1,134 @@
 {
  "definitions": {
-  "AllGather_v1{WORLD=2,N=2,TAIL=None}": {
+  "AllGather_v1{world=2,width=2,tail=None}": {
    "and": 0,
    "type": "faf79c7020566fe2871194635a886663207f990f51c6f150ae79eb339018a115c0dc2251b61427e9841fa01c6c503df4f615cc2e9f6ee3174ead7ecbc4f06c3a"
   },
-  "AllReduceElement_v1{WORLD=2,REDUCTION='lamport',TREE=(0,1),FTZ=True,SHOT=1}": {
+  "AllReduceElement_v1{world=2,reduction='lamport',tree=(0,1),flush_subnormals=True,shot='one_shot'}": {
    "and": 766,
    "type": "a4950d177af8d918280ca0e44d4b7349c037a0afa7ed1ae07d3f5693a7b900662efe2a1c5e454a661cc6290591ebc8a6c1459844abcf40893f4eaf5d304f9808"
   },
-  "AllReduceElement_v1{WORLD=4,REDUCTION='bf16',TREE=(0,(1,(2,3))),FTZ=False,SHOT=None}": {
+  "AllReduceElement_v1{world=4,reduction='bf16',tree=(0,(1,(2,3))),flush_subnormals=False,shot=None}": {
    "and": 2151,
    "type": "062631086f38d00324f5b442a883a08f26d44ab7a6254254abec962bab1c7421f47b4fac2497e6b585465ac41af2c0486afb964bd05dfe85f71d8994ba71f397"
   },
-  "AllReduceElement_v1{WORLD=4,REDUCTION='bf16',TREE=(2,(0,(3,1))),FTZ=False,SHOT=None}": {
+  "AllReduceElement_v1{world=4,reduction='bf16',tree=(2,(0,(3,1))),flush_subnormals=False,shot=None}": {
    "and": 2151,
    "type": "1b486045b6ca29687fa914b1766bee78b30cc7dc88fe5248cce8ea2c327636a2c4463e1348db0dd1789c81dae6947c7c6156d93f9db336eef16fbb8d5cb83ab7"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='bf16',TREE=(((((((0,1),2),3),4),5),6),7),FTZ=True,SHOT=1}": {
+  "AllReduceElement_v1{world=8,reduction='bf16',tree=(((((((0,1),2),3),4),5),6),7),flush_subnormals=True,shot='one_shot'}": {
    "and": 5321,
    "type": "1ca762650d6deeba84eadacc54335b67a0f2a3c3449ef5de13077c03d16f6bfd4e9ae5c07d56d9ea4ca5441820b529eb6225c2f76e39cf7340b4fcf7f125636e"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='bf16',TREE=(((((((0,1),2),3),4),5),6),7),FTZ=True,SHOT=2}": {
+  "AllReduceElement_v1{world=8,reduction='bf16',tree=(((((((0,1),2),3),4),5),6),7),flush_subnormals=True,shot='two_shot'}": {
    "and": 5257,
    "type": "ed94e1d1d97535ea76281102e0e09e98c28c35f482efadd7f250fa1fa2461181da197f50d6ee13d34b580948b5c8009288628ce07545154b2c3629a43fa71202"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='bf16',TREE=(0,(1,(2,(3,(4,(5,(6,7))))))),FTZ=False,SHOT=None}": {
+  "AllReduceElement_v1{world=8,reduction='bf16',tree=(0,(1,(2,(3,(4,(5,(6,7))))))),flush_subnormals=False,shot=None}": {
    "and": 5019,
    "type": "de9ea6153b9671040b8a8b7cc4f6bc2062f288c1f00a3ea3a88b123f676ca15cb262a7502d97fabd25b6eb58d4e234fe48e32a383f26bdeeae977fe31963add8"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='f32',TREE=(((((((0,1),2),3),4),5),6),7),FTZ=True,SHOT=1}": {
+  "AllReduceElement_v1{world=8,reduction='f32',tree=(((((((0,1),2),3),4),5),6),7),flush_subnormals=True,shot='one_shot'}": {
    "and": 5495,
    "type": "289198417c9e8070d719f6d4a417fde45a5554fb622199acac1111abf38a1450e59d027163f995d788f45a0ef59db36f66d8b06adaa658345528dd73b194ebff"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='f32',TREE=(((((((0,1),2),3),4),5),6),7),FTZ=True,SHOT=2}": {
+  "AllReduceElement_v1{world=8,reduction='f32',tree=(((((((0,1),2),3),4),5),6),7),flush_subnormals=True,shot='two_shot'}": {
    "and": 5431,
    "type": "de84e01e963308fa4d90eb1cbc2c9583cc11c726098357de7d7c15368aea044354ab043b904a486e5f46bc5b801e59cb64c67bb07081fdf173559dfaac9f8827"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='f32',TREE=((((((0,(1,2)),3),5),6),4),7),FTZ=False,SHOT=None}": {
+  "AllReduceElement_v1{world=8,reduction='f32',tree=((((((0,(1,2)),3),5),6),4),7),flush_subnormals=False,shot=None}": {
    "and": 5226,
    "type": "477cd10674ffbdae09ca9102d674c8808d1e70fe3207256556942fa2dd12c533c115623ec6655fb4adf68f990aadbcb068ee89a2a6614ac437352eb915d9d978"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='f32',TREE=(((0,1),(2,3)),((4,5),(6,7))),FTZ=True,SHOT=None}": {
+  "AllReduceElement_v1{world=8,reduction='f32',tree=(((0,1),(2,3)),((4,5),(6,7))),flush_subnormals=True,shot=None}": {
    "and": 5233,
    "type": "beb62b3062cce8de0fd66fc384b1bca879f317744e76dde01b1cc78b6d181d25ffd8a48779faa1306a09e768a30a2f0dcba4b6ad3aaa5d4801b939d4ef526d7f"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='lamport',TREE=(((((((0,1),2),3),4),5),6),7),FTZ=True,SHOT=1}": {
+  "AllReduceElement_v1{world=8,reduction='lamport',tree=(((((((0,1),2),3),4),5),6),7),flush_subnormals=True,shot='one_shot'}": {
    "and": 5488,
    "type": "f390dec7897eb3eb967990bf406e46f9b4e1b9792898e6133cb88ce583b67ed1dcc1142d2a545fd81a04d9410e28428526a64a5c4cabf533e7da4cd9ee0c5074"
   },
-  "AllReduceElement_v1{WORLD=8,REDUCTION='lamport',TREE=(((((((0,1),2),3),4),5),6),7),FTZ=True,SHOT=2}": {
+  "AllReduceElement_v1{world=8,reduction='lamport',tree=(((((((0,1),2),3),4),5),6),7),flush_subnormals=True,shot='two_shot'}": {
    "and": 5489,
    "type": "9872664bb7cda490a15533e4e062463431b3aa316bf14f536904756b2ddf542d1f27f2a9a3202aa364f0aca79267a89e01137d57140e556e435622b6a249bb58"
   },
-  "AllReduce_v1{WORLD=2,N=2,REDUCTION='lamport',ORDER=((2,(0,1))),FTZ=True,SHOT=1,FUSED='residual'}": {
+  "AllReduce_v1{world=2,width=2,reduction='lamport',order=((2,(0,1))),flush_subnormals=True,shot='one_shot',fusion='residual'}": {
    "and": 2966,
    "type": "4f02775884eea008d5b4155163d8c0a41f2c3d6f415be28bf9d1151caa56fb81c795af0927f58b097841e42445c3debc7ad875d361e5286ac1562a1c12402a9d"
   },
-  "AllReduce_v1{WORLD=2,N=2,REDUCTION='lamport',ORDER=((2,(0,1))),FTZ=True,SHOT=1,FUSED=None}": {
+  "AllReduce_v1{world=2,width=2,reduction='lamport',order=((2,(0,1))),flush_subnormals=True,shot='one_shot',fusion=None}": {
    "and": 1532,
    "type": "3784e860a10e8c92d79c0201d1ba8d45467d4252a3e36d3b716f14476a2ca48e511c991940b8e9c990c6fbfde4ce33ce1d008ed9b576628dfc07291632aaadd2"
   },
-  "AllReduce_v1{WORLD=4,N=8,REDUCTION='bf16',ORDER=((8,(0,(1,(2,3))))),FTZ=False,SHOT=None,FUSED=None}": {
+  "AllReduce_v1{world=4,width=8,reduction='bf16',order=((8,(0,(1,(2,3))))),flush_subnormals=False,shot=None,fusion=None}": {
    "and": 17208,
    "type": "82be889b830120b2a5ab7e047712d42470b53a82725d60afec888ca5e3eb6bbe86bdcec99d1974d2dacec24277f2ee70a9241c143bbb8ac160d97d0d8fc0a28a"
   },
-  "AllReduce_v1{WORLD=4,N=8,REDUCTION='bf16',ORDER=((8,(2,(0,(3,1))))),FTZ=False,SHOT=None,FUSED=None}": {
+  "AllReduce_v1{world=4,width=8,reduction='bf16',order=((8,(2,(0,(3,1))))),flush_subnormals=False,shot=None,fusion=None}": {
    "and": 17208,
    "type": "57093b9966ba7a4f31bcda617eb1472ccadc84ceb502d47619ee3c44e6f5772fa7f68eb6cd1aa050e399be3daa220dd3acd93a9d92beed816378941b0fb6b583"
   },
-  "AllReduce_v1{WORLD=8,N=1,REDUCTION='lamport',ORDER=((1,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=1,FUSED='residual'}": {
+  "AllReduce_v1{world=8,width=1,reduction='lamport',order=((1,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='one_shot',fusion='residual'}": {
    "and": 6205,
    "type": "8269eacf2aa4079fedf1929d82ec01c4e1b7a1420e746e257de7e3ba00c311e10b99063426a1e741ec7212e0240f548355e10bd282da0fe2d854fee802be99b6"
   },
-  "AllReduce_v1{WORLD=8,N=1,REDUCTION='lamport',ORDER=((1,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=1,FUSED=None}": {
+  "AllReduce_v1{world=8,width=1,reduction='lamport',order=((1,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='one_shot',fusion=None}": {
    "and": 5488,
    "type": "f390dec7897eb3eb967990bf406e46f9b4e1b9792898e6133cb88ce583b67ed1dcc1142d2a545fd81a04d9410e28428526a64a5c4cabf533e7da4cd9ee0c5074"
   },
-  "AllReduce_v1{WORLD=8,N=1,REDUCTION='lamport',ORDER=((1,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=2,FUSED='residual'}": {
+  "AllReduce_v1{world=8,width=1,reduction='lamport',order=((1,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='two_shot',fusion='residual'}": {
    "and": 6206,
    "type": "01f6260ede11c14ebe89a2471a274ce7a65535e706d3a071b2e63ed6725a73b9910679a88de1bdffb105e5a7b6adf3f0a169ca7dfdc9e0492cadde83c1058c9f"
   },
-  "AllReduce_v1{WORLD=8,N=1,REDUCTION='lamport',ORDER=((1,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=2,FUSED=None}": {
+  "AllReduce_v1{world=8,width=1,reduction='lamport',order=((1,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='two_shot',fusion=None}": {
    "and": 5489,
    "type": "9872664bb7cda490a15533e4e062463431b3aa316bf14f536904756b2ddf542d1f27f2a9a3202aa364f0aca79267a89e01137d57140e556e435622b6a249bb58"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='bf16',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=1,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='bf16',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='one_shot',fusion=None}": {
    "and": 42568,
    "type": "6d7ec1c27e153e682e257c4d5d6d0363e228115ed4f4dae8295f801835ba8dd08e91332ef5fe08d61b170272dcc0b2efad6c3e5e519d9deb019d086f14671a9a"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='bf16',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=2,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='bf16',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='two_shot',fusion=None}": {
    "and": 42056,
    "type": "f2af42de372875024f857fb0538fc335ae3740c5298e78bea46d0be553462b8405d36972c0a7b3de3947ba94a2b90f8bb598cea9adc33a0ca6c640e6f829513b"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='f32',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=1,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='f32',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='one_shot',fusion=None}": {
    "and": 43960,
    "type": "b1219d1be8e613f257003eddfb8d4c91a042cfcca661e2411cbf985e7c265525cad878008f15b9f73ef383e737ff9a89131f9b02527e12e5f8e5ce69bbb9119b"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='f32',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=2,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='f32',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='two_shot',fusion=None}": {
    "and": 43448,
    "type": "eeea0dd205aecfccd252e9e57e8d32deae173dc9f96abe2f1dc29b2be21102fa4cbaeb053934129bef4b44a2dacf221752a577393184cb9bd7f15238b106bc59"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='f32',ORDER=((8,((((((0,(1,2)),3),5),6),4),7))),FTZ=False,SHOT=None,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='f32',order=((8,((((((0,(1,2)),3),5),6),4),7))),flush_subnormals=False,shot=None,fusion=None}": {
    "and": 41808,
    "type": "858e3af738a9229f5da129c85964cd852616c79f17e6102d419b194af910f721dd0a0c38aa2275d06bc422d40a277687b7fa103ac9210370a4998d83b99c2e36"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='f32',ORDER=((8,(((0,1),(2,3)),((4,5),(6,7))))),FTZ=True,SHOT=None,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='f32',order=((8,(((0,1),(2,3)),((4,5),(6,7))))),flush_subnormals=True,shot=None,fusion=None}": {
    "and": 41864,
    "type": "066def656ec91590a4084f5e18f837ebfc3d18a0b82fa183d7d84a0fb828fbebafbae7a9e582622e7549f1b9d8cb6fd0fa5d4f4ac3256e3d01df1702ba059821"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='lamport',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=1,FUSED='residual'}": {
+  "AllReduce_v1{world=8,width=8,reduction='lamport',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='one_shot',fusion='residual'}": {
    "and": 49640,
    "type": "6befd321e7f41b766ce0f7ffb240a149e68a7fe0d300c03c94c47eb56e9bbf7272301c1737a25b332cc3ba5ac2ccddd0e7924fd8219e36c53e0c90c30dd67293"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='lamport',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=1,FUSED=('residual',32,2)}": {
+  "AllReduce_v1{world=8,width=8,reduction='lamport',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='one_shot',fusion=('residual',32,2)}": {
    "and": 49640,
    "type": "5450cee66bd1bc0208c4fbb875626314145d51d17dabb2686d0ccce93e89cee46f7e79b0bf801d02e5689f1e2cfb47f3dfa783b187d489a23f651631fc5cd0ec"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='lamport',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=1,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='lamport',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='one_shot',fusion=None}": {
    "and": 43904,
    "type": "38ff664a634ad47690ac61a62ecd01346af1c74aaa48c157ac43ef4c3667474927064da6d54900c707e993f6836b3d742522be2c821279661e480c805fe81b2f"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='lamport',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=2,FUSED='residual'}": {
+  "AllReduce_v1{world=8,width=8,reduction='lamport',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='two_shot',fusion='residual'}": {
    "and": 49648,
    "type": "9baf3a251445f347aa950c8ae882910439e9753c373867298a0dad6767ed7b7847f7c9d55c80e8b650d7200c9590be8f7f65d48b7bf9e1cddfa61d64311db80d"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='lamport',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=2,FUSED=('residual',32,3)}": {
+  "AllReduce_v1{world=8,width=8,reduction='lamport',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='two_shot',fusion=('residual',32,3)}": {
    "and": 49648,
    "type": "341fe1a80bc1ec02d7399ff62d9b3b62de423a8a414e75b6ae17b03f1022a96ad40225904f9c832bc00baef1f0209c923916b849d4ffe95929825c5f5ac7cefa"
   },
-  "AllReduce_v1{WORLD=8,N=8,REDUCTION='lamport',ORDER=((8,(((((((0,1),2),3),4),5),6),7))),FTZ=True,SHOT=2,FUSED=None}": {
+  "AllReduce_v1{world=8,width=8,reduction='lamport',order=((8,(((((((0,1),2),3),4),5),6),7))),flush_subnormals=True,shot='two_shot',fusion=None}": {
    "and": 43912,
    "type": "ee22d71d0eccea5913bd95bfe2a315fec30dfe90777cc8dea4bb0d8a001e935ae8d727f2204bfa5d6cb9ae8397161014a4b9e1cd0995c51c03386cb8fecee573"
   }
