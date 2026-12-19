@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from op_circuits.registry import bf16_gemm_check
 from operations.sample import argmax, speculative
 from verity.circuits.ops.boolean.gemm import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
 
@@ -213,7 +214,7 @@ def _blackwell_datacenter(arch: str) -> tuple[Table, ...]:
         ("indexer", FP8): SparseMlaIndexer(logits="deepgemm_tcgen05"),
         ("sparse_mla", FP8): SparseMla(batched=BATCHED_W_UV, kv_dot=BlackwellE4m3QmmaDot32, linear=S.MXF8_LINEAR,
                                        dot=HopperBF16WgmmaDot16),
-        ("router", BF16): Router(tier="sm100f", dot=HopperBF16WgmmaDot16), ("routed_experts", FP8_BLOCK): RoutedExperts(),
+        ("router", BF16): Router(table=bf16_gemm_check.dispatch_sm100f, dot=HopperBF16WgmmaDot16), ("routed_experts", FP8_BLOCK): RoutedExperts(),
         ("routed_experts", BF16): NoKernel(why="no capture of the bf16 fused_moe_kernel admits a Definition"),
         ("shared_experts", FP8_BLOCK): SharedExperts(linear=S.MXF8_LINEAR, activation=S.SILU_MUL),
         ("shared_experts", BF16): SharedExperts(linear=BF16_LINEAR, activation=S.SILU_MUL)}
@@ -229,7 +230,7 @@ def _hopper(arch: str) -> tuple[Table, ...]:
     default = {
         **_shared(DEFAULT), ("linear", BF16): BF16_LINEAR, ("logits", BF16): BF16_LINEAR,
         ("linear", FP8_BLOCK): S.FLASHINFER_FP8_LINEAR, ("all_reduce_rmsnorm", BF16): ALL_REDUCE_RMSNORM,
-        ("router", BF16): Router(tier="sm90", dot=HopperBF16WgmmaDot16),
+        ("router", BF16): Router(table=bf16_gemm_check.dispatch_sm90, dot=HopperBF16WgmmaDot16),
         ("routed_experts", FP8_BLOCK): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES),
         ("routed_experts", BF16): NoKernel(why="the Triton fused_moe_kernel's default tiles for bf16 experts have no "
                                                "circuit in this package"),

@@ -12,10 +12,11 @@ from dataclasses import dataclass, replace
 from verity.circuits.defs import FunctionDefinition, StaticValue
 
 from ..configuration import Configuration
+from ..errors import Refused
 from ..model.describe import Model
 from ..model.weights import ceil_div
-from .kernel import (Argument, Call, Copied, Entry, Indexed, Invocation, Launch, Operand, Rows, Signature, ViewRule, Window, Wired,
-                     tokens)
+from .kernel import (Argument, Builder, Call, Copied, Entry, Indexed, Invocation, Launch, Operand, Rows, Signature, ViewRule,
+                     Window, Wired, operand, tokens)
 
 GPU = "vllm.v1.worker.gpu."
 REJECTION = GPU + "spec_decode.rejection_sampler_utils."
@@ -35,11 +36,6 @@ class Stage:
 
     definition: FunctionDefinition
     statics: Callable[[int, Model], Mapping[str, StaticValue]]
-
-
-def _row(argument: str, name: str, launch: int, bits: int | None = None) -> Argument:
-    return Argument(argument=argument, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name=name),
-                    launch=launch, bits=bits)
 
 
 def _slots(argument: str, name: str, request: int, n: int, launch: int, live: str | None, bits: int | None) -> Argument:
@@ -70,18 +66,21 @@ class GumbelSample:
                   "logits_cache_stride_1": 0, "logits_stride": model.vocab_rows * model.world, "vocab_size": model.vocab,
                   "BLOCK_SIZE": GUMBEL_BLOCK, "IS_DRAFTING": False, "APPLY_TEMPERATURE": False, "USE_FP64": False,
                   "PER_TOKEN_COL": False}
+        b = Builder()
+        b.place(_index())
+        b.place(_index())
+        kernel = b.place(Launch(signature=Signature(GPU + "sample.gumbel._gumbel_sample_kernel", Entry.TRITON,
+                                                    writes=("local_argmax_ptr", "local_max_ptr"), constants=gumbel,
+                                                    warps=TRITON_WARPS, grid=(n, blocks)), calls=()))
+        b.place(Launch(signature=Signature("aten.argmax.default", Entry.DISPATCHER, writes=(),
+                                           constants={"dim": -1, "keepdim": True}), calls=()))
         select = Call(definition=self.select.definition, statics=self.select.statics(1, model),
-                      inputs={"logits": _row("logits_ptr", "logits", 2)},
-                      outputs={"token": _row("return", "tokens", 4, self.bits)}, rows=range(n))
-        return (_index(), _index(),
-                Launch(signature=Signature(GPU + "sample.gumbel._gumbel_sample_kernel", Entry.TRITON,
-                                           writes=("local_argmax_ptr", "local_max_ptr"), constants=gumbel,
-                                           warps=TRITON_WARPS, grid=(n, blocks)), calls=()),
-                Launch(signature=Signature("aten.argmax.default", Entry.DISPATCHER, writes=(),
-                                           constants={"dim": -1, "keepdim": True}), calls=()),
-                Launch(signature=Signature("aten.gather.default", Entry.DISPATCHER, writes=(), constants={"dim": -1}),
-                       calls=(select,)),
-                _counts(len(invocation.spans), ()))
+                      inputs={"logits": operand("logits_ptr", "logits", launch=kernel)},
+                      outputs={"token": operand("return", "tokens", launch=b.next, bits=self.bits)}, rows=range(n))
+        b.place(Launch(signature=Signature("aten.gather.default", Entry.DISPATCHER, writes=(), constants={"dim": -1}),
+                       calls=(select,)))
+        b.place(_counts(len(invocation.spans), ()))
+        return b.done()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -102,56 +101,62 @@ class Verify:
     bits: int | None = TOKEN_BITS
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        assert configuration.drafting is not None
+        if configuration.drafting is None:
+            raise Refused("kernel-missing", f"{invocation.module}: the rejection sampler verifies drafts, and the "
+                                            "configuration drafts none")
         logits, requests, k = tokens(invocation), len(invocation.spans), configuration.drafting.tokens
         stats, resample = ceil_div(model.vocab, VOCAB_BLOCK), ceil_div(model.vocab, RESAMPLE_BLOCK)
         padded = model.vocab_rows * model.world
+        none = {"draft_logits_stride_0": 0, "draft_logits_stride_1": 0}
+        b = Builder()
+        b.place(_index())
+        b.place(_index())
+        b.place(Launch(signature=Signature("aten.sub.Tensor", Entry.DISPATCHER, writes=(), constants={"other": 0}), calls=()))
+        statistics = b.place(_triton("_compute_local_logits_stats_kernel", ("target_local_argmax_ptr", "target_local_max_ptr"), {
+            "target_local_argmax_stride": stats, "target_local_max_stride": stats, "target_local_sumexp_stride": stats,
+            "draft_local_max_stride": stats, "draft_local_sumexp_stride": stats, "target_logits_stride": padded,
+            **none, "vocab_size": model.vocab, "num_speculative_steps": k, "BLOCK_SIZE": VOCAB_BLOCK,
+            "HAS_DRAFT_LOGITS": False}, TRITON_WARPS, (logits, stats)))
+        rejection = b.place(_triton("_rejection_kernel", (
+            "sampled_ptr", "rejected_steps_ptr", "target_rejected_logsumexp_ptr", "draft_rejected_logsumexp_ptr"), {
+            "sampled_stride": k + 1, "target_logits_stride": padded, "target_local_argmax_stride": stats,
+            "target_local_max_stride": stats, "target_local_sumexp_stride": stats, **none,
+            "draft_local_max_stride": stats, "draft_local_sumexp_stride": stats, "local_residual_mass_stride": 0,
+            "vocab_num_blocks": stats, "PADDED_VOCAB_NUM_BLOCKS": _pow2(stats), "HAS_DRAFT_LOGITS": False,
+            "SYNTHETIC_MODE": False, "USE_BLOCK_VERIFICATION": False}, 1, (requests,)))
+        b.place(_triton("_resample_kernel", ("resampled_local_argmax_ptr", "resampled_local_max_ptr"), {
+            "resampled_local_argmax_stride": resample, "resampled_local_max_stride": resample,
+            "target_logits_stride": padded, **none, "vocab_size": model.vocab, "BLOCK_SIZE": RESAMPLE_BLOCK,
+            "HAS_DRAFT_LOGITS": False, "USE_FP64": False, "USE_BLOCK_VERIFICATION": False}, TRITON_WARPS,
+            (requests, resample)))
+        insertion = b.next
         selects: list[Call] = []
         accepts: list[Call] = []
         row = 0
         for r, s in enumerate(invocation.spans):
             selects.append(Call(definition=self.select.definition, statics=self.select.statics(1, model),
-                                inputs={"logits": _row("target_logits_ptr", "logits", 3)},
-                                outputs={"token": _slots("sampled_ptr", "tokens", r, s.length, 6, "num_sampled_ptr",
-                                                         self.bits)},
+                                inputs={"logits": operand("target_logits_ptr", "logits", launch=statistics)},
+                                outputs={"token": _slots("sampled_ptr", "tokens", r, s.length, insertion,
+                                                         "num_sampled_ptr", self.bits)},
                                 rows=range(row, row + s.length)))
             if s.length > 1:
                 accepts.append(Call(
                     definition=self.accept.definition, statics=self.accept.statics(s.length - 1, model),
-                    inputs={"drafts": _row("draft_sampled_ptr", "drafts", 4, self.bits),
-                            "target": Wired(launch=6, calls=(len(selects) - 1,), port="token")},
+                    inputs={"drafts": operand("draft_sampled_ptr", "drafts", launch=rejection, bits=self.bits),
+                            "target": Wired(launch=insertion, calls=(len(selects) - 1,), port="token")},
                     outputs={"verdict": Argument(argument="verdict", rows=Rows.WHOLE, view=ViewRule.UNSTORED,
                                                  holds=Operand(name="verdict")),
-                             "accepted": _slots("rejected_steps_ptr", "accepted", r, 0, 4, None, None),
-                             "appended": _slots("sampled_ptr", "appended", r, s.length, 6, "num_sampled_ptr", self.bits)},
+                             "accepted": _slots("rejected_steps_ptr", "accepted", r, 0, rejection, None, None),
+                             "appended": _slots("sampled_ptr", "appended", r, s.length, insertion, "num_sampled_ptr",
+                                                self.bits)},
                     rows=range(row + 1, row + s.length), per_row=False))
             row += s.length
-        none = {"draft_logits_stride_0": 0, "draft_logits_stride_1": 0}
-        return (
-            _index(), _index(),
-            Launch(signature=Signature("aten.sub.Tensor", Entry.DISPATCHER, writes=(), constants={"other": 0}), calls=()),
-            _triton("_compute_local_logits_stats_kernel", ("target_local_argmax_ptr", "target_local_max_ptr"), {
-                "target_local_argmax_stride": stats, "target_local_max_stride": stats, "target_local_sumexp_stride": stats,
-                "draft_local_max_stride": stats, "draft_local_sumexp_stride": stats, "target_logits_stride": padded,
-                **none, "vocab_size": model.vocab, "num_speculative_steps": k, "BLOCK_SIZE": VOCAB_BLOCK,
-                "HAS_DRAFT_LOGITS": False}, TRITON_WARPS, (logits, stats)),
-            _triton("_rejection_kernel", ("sampled_ptr", "rejected_steps_ptr", "target_rejected_logsumexp_ptr",
-                                          "draft_rejected_logsumexp_ptr"), {
-                "sampled_stride": k + 1, "target_logits_stride": padded, "target_local_argmax_stride": stats,
-                "target_local_max_stride": stats, "target_local_sumexp_stride": stats, **none,
-                "draft_local_max_stride": stats, "draft_local_sumexp_stride": stats, "local_residual_mass_stride": 0,
-                "vocab_num_blocks": stats, "PADDED_VOCAB_NUM_BLOCKS": _pow2(stats), "HAS_DRAFT_LOGITS": False,
-                "SYNTHETIC_MODE": False, "USE_BLOCK_VERIFICATION": False}, 1, (requests,)),
-            _triton("_resample_kernel", ("resampled_local_argmax_ptr", "resampled_local_max_ptr"), {
-                "resampled_local_argmax_stride": resample, "resampled_local_max_stride": resample,
-                "target_logits_stride": padded, **none, "vocab_size": model.vocab, "BLOCK_SIZE": RESAMPLE_BLOCK,
-                "HAS_DRAFT_LOGITS": False, "USE_FP64": False, "USE_BLOCK_VERIFICATION": False}, TRITON_WARPS,
-                (requests, resample)),
-            _triton("_insert_resampled_kernel", ("sampled_ptr", "num_sampled_ptr"), {
-                "sampled_stride": k + 1, "resampled_local_argmax_stride": resample,
-                "resampled_local_max_stride": resample, "resample_num_blocks": resample,
-                "PADDED_RESAMPLE_NUM_BLOCKS": _pow2(resample)}, TRITON_WARPS, (requests,), tuple(selects)),
-            _counts(requests, tuple(accepts)))
+        b.place(_triton("_insert_resampled_kernel", ("sampled_ptr", "num_sampled_ptr"), {
+            "sampled_stride": k + 1, "resampled_local_argmax_stride": resample,
+            "resampled_local_max_stride": resample, "resample_num_blocks": resample,
+            "PADDED_RESAMPLE_NUM_BLOCKS": _pow2(resample)}, TRITON_WARPS, (requests,), tuple(selects)))
+        b.place(_counts(requests, tuple(accepts)))
+        return b.done()
 
 
 def _index() -> Launch:
@@ -196,7 +201,8 @@ class DraftInputs:
     last pass's copies nothing (`_update_draft_inputs_kernel` returns at the last step), its output width 0."""
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        assert configuration.drafting is not None
+        if configuration.drafting is None:
+            raise Refused("kernel-missing", f"{invocation.module}: a draft pass's inputs, and the configuration drafts none")
         k, H = configuration.drafting.tokens, model.hidden
         copies = (Copied(source="hidden_states_ptr", into="next_input_hidden_states_ptr", rows=tokens(invocation)),)
         return (Launch(signature=Signature(SPECULATOR + "_update_draft_inputs_kernel", Entry.TRITON, writes=(

@@ -142,6 +142,23 @@ def test_one_rank_gathers_and_norms_each_embedding_in_one_launch() -> None:
 
 def test_the_dispatch_names_the_pins_its_kernels_need() -> None:
     assert DISPATCH.pins == {pins.NCCL_ALGORITHM, pins.CANONICAL_DSA_TOPK}
+    assert not DISPATCH.pins & set(pins.ENGINE) and DISPATCH.pins | set(pins.ENGINE) == set(pins.PINS)
+
+
+def test_a_kernel_declares_its_own_and_its_held_kernels_pins_variables_and_layouts() -> None:
+    from verity_vllm.kernels import kernel as K
+    from verity_vllm.kernels import moe
+    from verity_vllm.kernels.collectives import AllGather, AllReduceRmsNorm
+    from verity_vllm.kernels.single_launch import ADD_RMSNORM_CUDA, EMBEDDING, MXF8_LINEAR, SILU_MUL, UE8M0_ROWS
+    from verity_vllm.model.weights import F32_BLOCKS
+
+    fused = AllReduceRmsNorm(add_norm=ADD_RMSNORM_CUDA)
+    assert K.pins(fused) == {pins.NCCL_ALGORITHM} and not K.pins(dataclasses.replace(fused, reduce=ADD_RMSNORM_CUDA))
+    assert not K.pins(AllGather())
+    shared = moe.SharedExperts(linear=MXF8_LINEAR, activation=SILU_MUL)
+    assert K.variables(shared) == {moe.SHARED_STREAM} and K.layouts(shared) == {UE8M0_ROWS}
+    assert K.layouts(moe.RoutedExperts()) == {F32_BLOCKS} and not K.reuses(shared)
+    assert list(K.within(EMBEDDING))[1:] == list(EMBEDDING.among)
 
 
 
