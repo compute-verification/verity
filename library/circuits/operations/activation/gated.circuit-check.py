@@ -10,10 +10,10 @@ def _boolean_roots() -> list[Any]:
     from operations.activation import gated as G
 
     return [
-        bind(G.GatedAct, I=8, ACT="silu", MATH="expf", UP=True, QUANT=None),
-        bind(G.GatedAct, I=8, ACT="silu", MATH="rn", UP=True, QUANT=None),
-        bind(G.GatedAct, I=1, ACT="gelu_tanh", MATH="cuda", UP=True, QUANT=None),
-        bind(G.GatedAct, I=8, ACT="gelu_erf", MATH="cuda", UP=False, QUANT=None),
-        bind(G.GatedAct, I=8, ACT="silu", MATH="triton", UP=True, QUANT=("e4m3", 4, "triton")),
-        bind(G.GatedAct, I=8, ACT="silu", MATH="trtllm", UP=True, QUANT=("e4m3", 4, "trtllm")),
+        bind(G.GatedActivation, width=8, activation="silu", routine="cuda_expf", gated=True, quantization=None),
+        bind(G.GatedActivation, width=8, activation="silu", routine="correctly_rounded", gated=True, quantization=None),
+        bind(G.GatedActivation, width=1, activation="gelu_tanh", routine="cuda", gated=True, quantization=None),
+        bind(G.GatedActivation, width=8, activation="gelu_erf", routine="cuda", gated=False, quantization=None),
+        bind(G.GatedActivation, width=8, activation="silu", routine="triton", gated=True, quantization=("e4m3", 4, "triton")),
+        bind(G.GatedActivation, width=8, activation="silu", routine="trtllm", gated=True, quantization=("e4m3", 4, "trtllm")),
     ]
