@@ -14,10 +14,6 @@ untraced = [
     "test_sass_census_dump.py",
     "test_theory_fold_wide3.py",
 ]
-# test_lean_headline compares the headline instances' Lean data (security/Definitions/Pouw/Headline) with what
-# lean_headline.py writes, and test_lean_headline_dc the data-centre ones' (security/Definitions/Pouw/HeadlineDc)
-# with what lean_headline_dc.py writes, and each statement's ε literal in Models' HeadlineDc.lean against the export's
-# ε/B_♭ pair.
 # Test-only: test_hidden_zk_stage runs ../../../unplaced/pouw/hidden_zk/stage.py, which stages through Flock's Python; ../../../unplaced/pouw/harness/price_twins.py
 # reads the lifted PoUW guarantees' sources (Definitions/Pouw/Guarantees) and Security's lock, and its
 # `repository_names` every Lean file of the audit's trees' Pouw/ (Definitions, Proofs, Proofs/Properties), so those are
@@ -92,20 +88,20 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "calibration/machine_model",
           # ../../../unplaced/pouw/hidden_zk/stage.py loads Pearl-C4's scheme and circuit
           "verity/protocols/experimental/pearl_c4", "verity/protocols/experimental/__init__.py",
-          "benchmarks/harness/verity_bench/overhead.py", "benchmarks/harness/verity_bench/kit.py", "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",
+          "tools/measure",
           "verity/circuits/ops", "verity/circuits/silicon", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py",
           "verity/protocols/accounting/compute/pouw/__init__.py",
           "verity/protocols/registration/__init__.py", "verity/protocols/registration/verifier/__init__.py",
           "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
           "verity/protocols/accounting/memory/poub/__init__.py", "verity/site/__init__.py", "verity/site/device.py",
           "verity/channel.py", "library/circuits/op_circuits",
-          "benchmarks/harness/verity_bench/__init__.py", "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
+          "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/clear_work.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/__init__.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py",
           "verity/circuits/ops/boolean/versions.py", "unplaced/pouw", "benchmarks/pouw/pearlc_census.py", "calibration/pouw",
-          "benchmarks/harness/verity_bench/schemes.py", "verity/protocols/run/__init__.py",
+          "verity/protocols/run/__init__.py",
           "verity/protocols/run/schemes.py", "verity/protocols/accounting/scheme.py",
           "verity/protocols/accounting/compute/pouw/scheme.py", "verity/hooks.py", "verity/protocol.py",
           # Pearl+'s declaration imports the adapters' pearl_plus_op and messages

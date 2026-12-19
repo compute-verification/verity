@@ -263,20 +263,18 @@ def test_record_counts_each_censused_familys_unpriced_opcodes_and_a_failed_binar
     (tmp_path / "census.json").write_text(json.dumps(census()))
     assert diff_menu.main(["record", str(tmp_path)]) == 0
     doc = json.loads((tmp_path / "result.json").read_text())
-    [m] = doc["measurements"]
+    [m] = doc["numbers"]
     want = {f: sum(r["bucket"] in diff_menu.UNPRICED for r in diff_menu.diff(f, census(), False)["rows"])
             for f in ("sm_100", "sm_90")}
-    assert doc["validation"]["status"] == "passed" and want["sm_90"] and want["sm_100"]
-    assert {f: sum(c.values()) for f, c in m["by_family"].items()} == want and m["value"] == sum(want.values())
-    assert (m["name"], m["unit"], m["mark"], m["host"]["card"]) == (diff_menu.METRIC, "opcodes", "measured", "none")
-    assert m["from_cache"] == []
+    assert doc["guard"]["held"] and want["sm_90"] and want["sm_100"] and m["value"] == sum(want.values())
+    assert (m["name"], m["unit"], doc["machine"]["gpus"]) == (diff_menu.METRIC, "opcodes", [])
+    assert doc["parameters"] == {"binaries": 1, "from_cache": 0}
     (tmp_path / "result.json").unlink()
     (tmp_path / "cached.tsv").write_text("abc\t/lib/libtest.so\n")
     assert diff_menu.main(["record", str(tmp_path)]) == 0
-    [m] = json.loads((tmp_path / "result.json").read_text())["measurements"]
-    assert m["from_cache"] == ["libtest.so@abc"]
+    assert json.loads((tmp_path / "result.json").read_text())["parameters"]["from_cache"] == 1
     (tmp_path / "result.json").unlink()
     (tmp_path / "failed.txt").write_text("abc\tlibtest.so\n")
     assert diff_menu.main(["record", str(tmp_path)]) == 1
     doc = json.loads((tmp_path / "result.json").read_text())
-    assert doc["validation"]["status"] == "failed" and doc["measurements"] == []
+    assert not doc["guard"]["held"] and doc["numbers"] == []

@@ -208,22 +208,23 @@ def test_record_writes_the_largest_load_and_a_failed_gate_or_no_program_writes_n
         out = tmp_path / name
         assert loads.main(["summary", str(path), "--epoch", EPOCH, "--json", "--record", str(out), *args]) == rc
         doc = json.loads((out / "result.json").read_text())
-        assert doc["validation"]["status"] == ("passed" if name == "ok" else "failed")
-    [m] = json.loads((tmp_path / "ok" / "result.json").read_text())["measurements"]
-    assert (m["name"], m["unit"], m["mark"], m["row"], m["programs"], m["member"], m["host"]["card"]) == (
-        loads.METRIC, "load", "measured", "KFFMA0", 3, "rtx-pro-6000", RTX)
+        assert doc["guard"]["held"] == (name == "ok")
+    doc = json.loads((tmp_path / "ok" / "result.json").read_text())
+    [m] = doc["numbers"]
+    assert (m["name"], m["unit"], doc["parameters"]["row"], doc["parameters"]["programs"], doc["configuration"],
+            doc["machine"]["gpus"]) == (loads.METRIC, "load", "KFFMA0", 3, "rtx-pro-6000", [RTX])
     assert m["value"] == pytest.approx(1.0296, abs=1e-4)
     for name, why in ((H100, "the loads are priced on sm_120's census, of the rtx-pro-6000, and the run's card is the "
                        "h100"), (UNKNOWN, repr(UNKNOWN))):
         stamp_card(name)
         assert loads.main(["summary", str(path), "--epoch", EPOCH, "--record", str(tmp_path / name)]) == 1
-        [m] = json.loads((tmp_path / name / "result.json").read_text())["measurements"]
-        assert m["value"] is None and why in m["why"]
-    assert json.loads((tmp_path / "gate" / "result.json").read_text())["measurements"] == []
+        doc = json.loads((tmp_path / name / "result.json").read_text())
+        assert doc["numbers"] == [] and why in doc["guard"]["checked"]
+    assert json.loads((tmp_path / "gate" / "result.json").read_text())["numbers"] == []
     empty, out = _records(tmp_path / "empty"), tmp_path / "none"
     assert loads.main(["summary", str(empty), "--epoch", EPOCH, "--record", str(out)]) == 2
     doc = json.loads((out / "result.json").read_text())
-    assert doc["validation"]["detail"] == "no program was timed" and doc["measurements"] == []
+    assert doc["guard"]["checked"] == "no program was timed" and doc["numbers"] == []
 
 
 def test_refit_is_the_hull_at_the_margin(tmp_path, capsys):

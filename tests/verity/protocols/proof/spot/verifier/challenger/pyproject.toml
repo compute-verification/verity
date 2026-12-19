@@ -13,7 +13,7 @@ artifacts = [
     "verity/protocols/proof/flock/verifier/.lake/build/bin/verity-verify-proof",
     "verity/protocols/proof/flock/verifier/.lake/build/bin/flock-zk-server",
 ]
-# The scripts under `benchmarks/` the moved audit commands still load off `sys.path`, and what their `benchmarks/` suites read
+# The scripts under `unplaced/` and `benchmarks/one_stage` the moved audit commands still load off `sys.path`, and what their suites read
 inputs = [
     "verity",
     "tests/verity/circuits/stand_in.py",
@@ -22,11 +22,10 @@ inputs = [
     "tools/config/verity_config",
     "verity/protocols/accounting/compute/pouw/prover/clear",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c",
-    "benchmarks/pouw/pearl_c_sm90",
-    "benchmarks/pouw/pearl_c_vllm",
+    "unplaced/pouw/pearl_c_sm90",
+    "unplaced/pouw/pearl_c_vllm",
     "tests/unplaced/pouw/test_pearl_c_hash_decode.py",
     "tests/unplaced/pouw/test_pearl_c_sm90_prefill.py",
-    "benchmarks/pouw/run_result.py",
     "unplaced/pouw/settings.py",
     "calibration/hardware/cards",
     "verity/protocols/proof/spot/verifier/lean/lakefile.toml",

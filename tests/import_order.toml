@@ -49,6 +49,7 @@ order = [
     ["library/circuits"],
     ["adapters"],
     ["tools"],
+    ["unplaced"],
     ["benchmarks", "calibration"],
     [".", "tests"],
     ["infra"],
@@ -97,7 +98,7 @@ owner = "compute-accounting"
 [[distribution]]
 directory = "verity/protocols/accounting/compute/pouw/prover/lowering"
 owner = "compute-accounting"
-reason = "H1's lowering (`h1unit.py`) runs Flock's staging (`verity_flock`) for the KnownRows difftest's writer (`benchmarks/pouw/h1_lanes/leaf.py`); goes with H1's Lean change"
+reason = "H1's lowering (`h1unit.py`) runs Flock's staging (`verity_flock`) for the KnownRows difftest's writer (`unplaced/pouw/h1_lanes/leaf.py`); goes with H1's Lean change"
 
 [[distribution]]
 directory = "verity/protocols/accounting/compute/pouw/verifier/receipts"
@@ -133,7 +134,7 @@ files = [
 
 [[against]]
 loader = "verity/protocols/proof/flock"
-loaded = "benchmarks"
+loaded = "unplaced"
 files = [
     "verity/protocols/proof/flock/prover/pod/read_gadget.py",
     "verity/protocols/proof/flock/prover/python/verity_flock/circuit_bench.py",
@@ -152,6 +153,13 @@ loader = "tools"
 loaded = "calibration"
 files = [
     "tools/research/src/research/store/tools_registry.py",
+]
+
+[[against]]
+loader = "unplaced"
+loaded = "calibration"
+files = [
+    "unplaced/memory/session/sheets.py",
 ]
 
 # Which folder may import which: the places of `verity`'s own Python.  A place is the directories and files its `paths`

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 import tensor_kinds as TK
-from verity_bench import kit
+from verity_measure import hardware
 
 
 def test_kernel_key_reads_the_struct_by_its_length():
@@ -111,12 +111,6 @@ IMMA = ["IMMA.16832.S8.S8 R8, R4.ROW, R2.COL, R8"] * 8 + ["IADD3 R0, R0, 0x1, RZ
 MIX = ["IADD3 R3, R3, R4, RZ", "FFMA R5, R5, R6, 1"] * 16 + ["IADD3 R0, R0, 0x1, RZ", "ISETP.GE.AND P0, PT, R0, R9, PT"]
 
 
-def _on(monkeypatch: pytest.MonkeyPatch, card: str) -> None:
-    from verity_bench import kit
-
-    monkeypatch.setattr(kit, "host_stamp", lambda: {"card": card, "gpus": [], "node": "n", "commit": None})
-
-
 def _built_for(out: Path, sm: int) -> None:
     rows = [json.loads(x) for x in (out / "tensor_kinds.jsonl").read_text().splitlines()]
     groups = {120: [-1], 90: [0, 1]}[sm]
@@ -136,7 +130,7 @@ def test_a_card_no_record_holds_or_an_arch_with_no_forms_refuses(tmp_path: Path)
         TK.target("NVIDIA L40S")
     with pytest.raises(SystemExit, match="have 'NVIDIA H200, NVIDIA H100 80GB HBM3'"):
         TK.target("NVIDIA H200, NVIDIA H100 80GB HBM3")
-    text = (kit.cards_directory() / "h200-sxm-141gb.toml").read_text()
+    text = (hardware.cards_directory() / "h200-sxm-141gb.toml").read_text()
     (tmp_path / "h200-sxm-141gb.toml").write_text(text.replace('arch = "sm_90a"', 'arch = "sm_80"'))
     with pytest.raises(SystemExit, match="the h200 card's arch is 'sm_80'"):
         TK.target("NVIDIA H200", tmp_path)
@@ -144,42 +138,41 @@ def test_a_card_no_record_holds_or_an_arch_with_no_forms_refuses(tmp_path: Path)
 
 @pytest.mark.parametrize(("card", "short", "sm"), [("NVIDIA H200", "h200", 90),
                                                    ("NVIDIA RTX PRO 6000 Blackwell Server Edition", "rtx-pro-6000", 120)])
-def test_record_writes_the_eight_bit_forms_issue_cost_as_its_cards_member(tmp_path: Path, monkeypatch, card, short, sm):
-    _on(monkeypatch, card)
+def test_record_writes_the_eight_bit_forms_issue_cost_as_its_cards_member(tmp_path: Path, stamp_card, card, short, sm):
+    stamp_card(card)
     _write(tmp_path, [_opalone(1000, 8 * 67 / 0.98),
                       _case("spec", "imma_s8_m16n8k32", "ImmaS8k32", 32, 1000, 16000 * 8.115 + 76000, IMMA, MIX)])
     _built_for(tmp_path, sm)
     assert TK.main(["tensor_kinds.py", str(tmp_path), "--record"]) == 0
     doc = json.loads((tmp_path / "result.json").read_text())
-    [m] = doc["measurements"]
-    assert doc["validation"]["status"] == "passed"
-    assert (m["name"], m["unit"], m["mark"], m["form"], m["member"], m["host"]["card"]) == (
-        TK.METRIC, "issue cycles a MMA", "measured", "imma_s8_m16n8k32", short, card)
+    [m] = doc["numbers"]
+    assert doc["guard"]["held"] and (doc["configuration"], doc["parameters"]["form"]) == (short, "imma_s8_m16n8k32")
+    assert (m["name"], m["unit"], doc["machine"]["gpus"]) == (TK.METRIC, "issue cycles a MMA", [card])
     assert abs(m["value"] - 8.115) < 1e-9
 
 
-def test_a_failed_gate_an_unknown_card_or_another_cards_build_writes_no_point(tmp_path: Path, monkeypatch, no_gpu):
+def test_a_failed_gate_an_unknown_card_or_another_cards_build_writes_no_point(tmp_path: Path, stamp_card):
     bad, none, other = tmp_path / "bad", tmp_path / "none", tmp_path / "other"
     for d in (bad, none, other):
         d.mkdir()
     _write(bad, [_opalone(1000, 8 * 67 / 0.52)])
     assert TK.main(["tensor_kinds.py", str(bad), "--record"]) == 3
     doc = json.loads((bad / "result.json").read_text())
-    assert doc["validation"]["status"] == "failed" and "below 0.9" in doc["validation"]["detail"]
-    assert doc["measurements"] == []
+    assert not doc["guard"]["held"] and "below 0.9" in doc["guard"]["checked"]
+    assert doc["numbers"] == []
     good = [_opalone(1000, 8 * 67 / 0.98),
             _case("spec", "imma_s8_m16n8k32", "ImmaS8k32", 32, 1000, 16000 * 8.115 + 76000, IMMA, MIX)]
     _write(none, good)
     TK.main(["tensor_kinds.py", str(none), "--record"])
     doc = json.loads((none / "result.json").read_text())
-    assert doc["validation"]["status"] == "failed" and "'none'" in doc["validation"]["detail"]
-    assert doc["measurements"] == []
-    _on(monkeypatch, "NVIDIA H200")
+    assert not doc["guard"]["held"] and "'none'" in doc["guard"]["checked"]
+    assert doc["numbers"] == []
+    stamp_card("NVIDIA H200")
     _write(other, good)
     TK.main(["tensor_kinds.py", str(other), "--record"])
     doc = json.loads((other / "result.json").read_text())
-    assert doc["validation"]["detail"] == "the binaries are sm_120's, and the h200 card is sm_90"
-    assert doc["measurements"] == []
+    assert doc["guard"]["checked"] == "the binaries are sm_120's, and the h200 card is sm_90"
+    assert doc["numbers"] == []
 
 
 def test_the_reference_must_be_one_imma_s8_k32_a_ptx_mma(tmp_path: Path):

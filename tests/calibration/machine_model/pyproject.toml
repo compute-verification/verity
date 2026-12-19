@@ -22,7 +22,9 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # θ reads the card files through the Site's readers (`verity.site.device`, which imports the wire, `verity.channel`), which
 # the workspace environment brings; the opcode table reads them so too.
 # run.py writes its metric with the measurement record's writer (`tools/measure`, which reads `verity_config`).
-inputs = ["calibration/perplexity/specs", "security/Definitions/Registration/Sheets",
+# test_lean_headline_dc holds the data-centre headline instances in Lean (security/Definitions/Pouw) to what
+# lean_headline_dc.py writes.
+inputs = ["calibration/perplexity/specs", "security/Definitions/Registration/Sheets", "security/Definitions/Pouw",
           "verity/__init__.py", "verity/errors.py", "calibration/hardware/cards", "verity/site/__init__.py", "verity/site/device.py",
           "verity/channel.py", "tools/measure",
           

@@ -98,11 +98,11 @@ def load_name(file: str | Path) -> str:
 
 @pytest.fixture
 def no_gpu(monkeypatch):
-    """A host whose harness-kit stamp names no card (``"none"``), whatever GPUs the test's host has."""
-    from verity_bench import kit
+    """A host whose result names no GPU, whatever GPUs the test's host has."""
+    from verity_measure import hardware, result
 
-    monkeypatch.delenv("GPU_LEASE_UUID", raising=False)
-    monkeypatch.setattr(kit.shutil, "which", lambda name: None)
+    for module in (hardware, result):
+        monkeypatch.setattr(module, "gpus", lambda: ((), None))
 
 
 #: the names nvidia-smi gives the cards of three data sheets, and one no data sheet holds
@@ -112,13 +112,12 @@ H100, H200, RTX, UNKNOWN = ("NVIDIA H100 80GB HBM3", "NVIDIA H200", "NVIDIA RTX 
 
 @pytest.fixture
 def stamp_card(no_gpu, monkeypatch):
-    """``stamp_card(name)``: the harness-kit stamp names ``name`` as its card, as nvidia-smi would."""
-    from verity_bench import kit
-
-    stamp = kit.host_stamp
+    """``stamp_card(name)``: the host's one GPU is ``name``, as nvidia-smi would give it."""
+    from verity_measure import hardware, result
 
     def named(name: str) -> None:
-        monkeypatch.setattr(kit, "host_stamp", lambda: {**stamp(), "card": name})
+        for module in (hardware, result):
+            monkeypatch.setattr(module, "gpus", lambda: ((name,), None))
     return named
 
 
@@ -152,7 +151,7 @@ def _outside_any_run(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_run_result(monkeypatch):
     """No test writes into a research run's result: under `research run` a test inherits `RESEARCH_RUN_DIR` and `OUT`,
-    where the kit writes the run's measurements whatever directory its caller names, so each test starts with both
-    unset, and a test that writes as a run sets its own (`tests/test_tests_write_no_measurement.py`)."""
+    where a command a test starts writes the run's measurements whatever directory its caller names, so each test
+    starts with both unset, and a test that writes as a run sets its own."""
     for name in ("RESEARCH_RUN_DIR", "OUT"):
         monkeypatch.delenv(name, raising=False)

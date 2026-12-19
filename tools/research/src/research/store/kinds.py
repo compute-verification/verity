@@ -82,7 +82,7 @@ KINDS: dict[str, str] = {
                         "canonical JSON of that schema (every lock guarantee proved, resting on named assumptions or unknown, the "
                         "locks' assumptions, the results of record); meta {commit}; refs.facts = the run record whose Lean audit "
                         "facts it read",
-    "kernel-attempt/v1": "one PoUW kernel attempt at one shape (benchmarks/pouw/harness/ledger.py, written by verify.py): meta = the "
+    "kernel-attempt/v1": "one PoUW kernel attempt at one shape (a kernel harness's ledger): meta = the "
                          "variant id, parent, tier, harness commit and gate version, metrics and step times, gamma at both FP32 prices, "
                          "the verifier's lines, the hypothesis; refs.parent = the attempt it changes; labels kernel_outcome, kernel_reason",
     "approach/v1": "one approach of the registry (research.approaches): meta {campaign, slug} and nothing else, so the id is a function of "

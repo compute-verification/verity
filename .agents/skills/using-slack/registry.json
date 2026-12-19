@@ -421,7 +421,7 @@
         "calibration/pouw/dc/",
         "calibration/pouw/theory/",
         "tests/benchmarks/pouw/test_lean_headline.py",
-        "tests/unplaced/pouw/test_lean_headline_dc.py",
+        "tests/calibration/machine_model/test_lean_headline_dc.py",
         "calibration/tensor_duty/",
         "security/Definitions/ResourceAccounting/Actual.lean",
         "security/Definitions/ResourceAccounting/Actual/",
