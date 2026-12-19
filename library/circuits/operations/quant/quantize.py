@@ -1,14 +1,14 @@
 """A row quantised to a narrow format with its scales, and an e4m3 row dequantised.
 
-    Quantize_v1{K, G, FORMAT, SCALE, ROUTINE, SCALE_OUT}
-        SCALE "absmax" or "ue8m0":  (x: K bf16) -> (q: K FORMAT, scale: K/G f32)     ROUTINE "triton": x is K f32
-                                    SCALE_OUT "byte": scale is K/G UE8M0 bytes
-        SCALE "static":             (x: K bf16, scale: f32) -> q: K FORMAT
-        FORMAT "e2m1":              (x: K bf16, global_scale: f32) -> (q: K e2m1, scale: K/G UE4M3 bytes)
-    Dequantize_v1{K, G, FORMAT}:    (q: K e4m3, scale: K/G f32) -> K bf16
+    Quantize_v1{width, group_size, format, scaling, routine, scale_format}
+        scaling absmax, power_of_two: (x: width bf16) -> (q: width format, scale: width/group_size f32)
+                                      routine triton: x is width f32; scale_format ue8m0: scale is UE8M0 bytes
+        scaling given:                (x: width bf16, scale: f32) -> q: width format
+        format e2m1:                  (x: width bf16, global_scale: f32) -> (q: width e2m1, scale: width/16 UE4M3 bytes)
+    Dequantize_v1{width, group_size, format}: (q: width e4m3, scale: width/group_size f32) -> width bf16
 
-Each group of G columns has one scale. ``SCALE`` is how a group's scale is formed (its absmax over the format's largest value,
-that rounded up to a power of two, or given), ``ROUTINE`` the kernel whose arithmetic computes it (`ROUTINES`). The groups of
+Each group of group_size columns has one scale. ``scaling`` is how a group's scale is formed (its absmax over the format's
+largest value, that rounded up to a power of two, or given), ``routine`` the code whose arithmetic computes it (`ROUTINES`). The groups of
 the ``TRACED`` routines are each one `QuantizeGroup_v1` traced as one circuit (shared decodings and constants once); the others
 call the arithmetic's Boolean Definitions directly. `quantize_reference` is the numpy reference; `launch_statics` binds the
 statics from a launch.
@@ -35,29 +35,31 @@ BF16, F32, E4M3, BYTE = Array(16, BL.BIT), Array(32, BL.BIT), Array(8, BL.BIT), 
 E2M1 = Array(4, BL.BIT)
 FORMATS = {"e4m3": E4M3, "int8": BYTE, "e2m1": E2M1}
 
-#: (FORMAT, SCALE, ROUTINE) the operation computes: what each routine is
+#: (format, scaling, routine) the operation computes: what each routine is
 ROUTINES = {
-    ("e4m3", "absmax", "token"): "one scale a row: a 256-thread fmaxf fold from +0, fmaxf(absmax / 448, 1 / (448 * 512)), "
+    ("e4m3", "absmax", "per_token"): "one scale a row: a 256-thread fmaxf fold from +0, fmaxf(absmax / 448, 1 / (448 * 512)), "
                                  "q = e4m3(fmaxf(-448, fminf(x / s, 448)))",
-    ("e4m3", "absmax", "group"): "an fmaxf fold from 1e-10 over the group, s = absmax / 448, q = e4m3(fminf(fmaxf(x / s, -448), 448))",
-    ("e4m3", "ue8m0", "group"): "the group's absmax scale rounded up to a power of two, (bits + 0x7FFFFF) & 0xFF800000",
+    ("e4m3", "absmax", "per_group"): "an fmaxf fold from 1e-10 over the group, s = absmax / 448, q = e4m3(fminf(fmaxf(x / s, -448), 448))",
+    ("e4m3", "power_of_two", "per_group"): "the group's absmax scale rounded up to a power of two, (bits + 0x7FFFFF) & 0xFF800000",
     ("e4m3", "absmax", "flashinfer"): "G = 128 a warp, fast math: four elements a lane, a setp.lt.ftz tree, s = rcp(amax) * 448, "
                                       "q = e4m3(s * x), the stored scale rcp(s)",
-    ("e4m3", "ue8m0", "triton"): "f32 x, a halving fmaxf tree, s = ex2(ceil(log2f(max(amax, 1e-4) / 448))), q = e4m3(x / s)",
-    ("e4m3", "static", "cuda"): "q = e4m3(fmaxf(-448, fminf(x * (1 / s), 448)))",
-    ("e4m3", "static", "rcp"): "q = e4m3(x * (scale_a(1, s) * rcp(s)))",
+    ("e4m3", "power_of_two", "triton"): "f32 x, a halving fmaxf tree, s = ex2(ceil(log2f(max(amax, 1e-4) / 448))), q = e4m3(x / s)",
+    ("e4m3", "given", "static_cuda"): "q = e4m3(fmaxf(-448, fminf(x * (1 / s), 448)))",
+    ("e4m3", "given", "static_div_full"): "q = e4m3(x * (scale_a(1, s) * rcp(s)))",
     ("e2m1", "absmax", "nvfp4"): "G = 16, under a global scale g: the group's UE4M3 scale sf = e4m3(g * (absmax * rcp(6))), "
                                  "q = e2m1(x * rcp(f32(sf) * rcp(g))), 0 where sf is 0",
-    ("int8", "absmax", "token"): "one scale a row: s = max(absmax, 1e-30) / 127, q = s8(clamp(rint(x / s), -127, 127))",
-    ("int8", "static", "token"): "q = s8(clamp(rint(x / s), -127, 127))",
+    ("int8", "absmax", "int8_exact"): "one scale a row: s = max(absmax, 1e-30) / 127, q = s8(clamp(rint(x / s), -127, 127))",
+    ("int8", "given", "int8_exact"): "q = s8(clamp(rint(x / s), -127, 127))",
 }
 #: the routines whose groups are each one traced circuit
-TRACED = {("ue8m0", "group"), ("absmax", "flashinfer"), ("ue8m0", "triton")}
+#: the routines with one scale a row
+ROW_ROUTINES = ("per_token", "int8_exact")
+TRACED = {("power_of_two", "per_group"), ("absmax", "flashinfer"), ("power_of_two", "triton")}
 
 F_ONE, F_NEG_ONE, F_448, F_NEG_448, F_127, F_NEG_127 = 0x3F800000, 0xBF800000, 0x43E00000, 0xC3E00000, 0x42FE0000, 0xC2FE0000
 F_6 = 0x40C00000
 F_1EM10, F_1EM4, F_1EM30 = 0x2EDBE6FF, 0x38D1B717, 0x0DA24260
-#: 1 / (448 * 512), the token routine's least scale
+#: 1 / (448 * 512), the per_token routine's least scale
 F_MIN_SCALE = 0x36924925
 #: the ue8m0 rounding: adding the mantissa mask carries into the exponent unless the mantissa is zero, the mask keeps the exponent
 UE8M0_ROUND, UE8M0_KEEP = 0x007FFFFF, 0xFF800000
@@ -65,7 +67,7 @@ UE8M0_ROUND, UE8M0_KEEP = 0x007FFFFF, 0xFF800000
 LOG2F_OFFSET, LOG2F_MASK = 0xC0CAFB0D, 0xFF800000
 LOG2F_POLY = (0x3DC6B27F, 0xBE2C7F30, 0x3E2FCF2A, 0xBE374E43, 0x3E520BF4, 0xBE763C8B, 0x3E93BF99, 0xBEB8AA49, 0x3EF6384A, 0xBF38AA3B)
 F_LOG2E, F_2M23 = 0x3FB8AA3B, 0x34000000
-#: the token routine's launch: 256 threads, 8-element vectors, 32-thread warps
+#: the per_token routine's launch: 256 threads, 8-element vectors, 32-thread warps
 THREADS, VECTOR, WARP = 256, 8, 32
 FLASHINFER_G, FLASHINFER_LANES = 128, 32
 NVFP4_G = 16
@@ -176,12 +178,12 @@ def _int8(o, xe, s):
     return o.s8(o.fminf(o.fmaxf(r, o.word(F_NEG_127)), o.word(F_127)))
 
 
-def group_words(o, x: list, scale: str, routine: str):
+def group_words(o, x: list, scaling: str, routine: str):
     """(q, s) of one group ``x`` of a grouped routine: its words and its scale."""
     G = len(x)
-    if routine == "group":
+    if routine == "per_group":
         s = o.div(_fold(o, x, F_1EM10), o.word(F_448))
-        if scale == "ue8m0":
+        if scaling == "power_of_two":
             s = _ue8m0(o, s)
         return [_e4m3_clamped(o, o.div(o.cvt(x[e]), s)) for e in range(G)], s
     if routine == "flashinfer":
@@ -219,7 +221,7 @@ def static_words(o, x: list, scale, fmt: str, routine: str) -> list:
     """q of the row ``x`` under the given scale; the e4m3 routines take each step across the row before the next."""
     if fmt == "int8":
         return [_int8(o, xe, scale) for xe in x]
-    if routine == "cuda":
+    if routine == "static_cuda":
         r = o.div(o.word(F_ONE), scale)
         y = [o.mul4(f, r) for f in [o.cvt(xe) for xe in x]]
         lo = o.word(F_NEG_448)
@@ -244,32 +246,33 @@ def dequantize_words(o, q: list, scale: list) -> list:
 
 
 def _check(S) -> None:
-    if (S.FORMAT, S.SCALE, S.ROUTINE) not in ROUTINES:
-        raise ValueError(f"Quantize: no routine {(S.FORMAT, S.SCALE, S.ROUTINE)!r} (routines: {sorted(ROUTINES)})")
-    if not (S.G > 0 and S.K > 0 and S.K % S.G == 0):
-        raise ValueError(f"Quantize: the group size divides the row (K={S.K}, G={S.G})")
-    if S.SCALE_OUT not in ("f32", "byte") or (S.SCALE_OUT == "byte" and S.SCALE != "ue8m0"):
-        raise ValueError(f"Quantize: a scale is stored as f32, or as its byte when it is a power of two (SCALE_OUT={S.SCALE_OUT!r})")
-    if S.ROUTINE == "token" and S.G != S.K:
-        raise ValueError(f"Quantize: the token routine has one scale a row (G={S.G}, K={S.K})")
-    if (S.FORMAT, S.ROUTINE) == ("e4m3", "token") and not (S.K % VECTOR == 0 and S.K >= THREADS):
-        raise ValueError(f"Quantize: the e4m3 token routine reads whole vectors of {VECTOR} over {THREADS} threads (K={S.K})")
-    if S.ROUTINE == "flashinfer" and S.G != FLASHINFER_G:
-        raise ValueError(f"Quantize: FlashInfer's routine quantises groups of {FLASHINFER_G} (G={S.G})")
-    if (S.FORMAT, S.ROUTINE) == ("e2m1", "nvfp4") and S.G != NVFP4_G:
-        raise ValueError(f"Quantize: the nvfp4 routine quantises groups of {NVFP4_G} (G={S.G})")
-    if S.ROUTINE == "triton" and S.G & (S.G - 1):
-        raise ValueError(f"Quantize: the triton routine's max tree takes a power-of-two group (G={S.G})")
+    if (S.format, S.scaling, S.routine) not in ROUTINES:
+        raise ValueError(f"Quantize: no routine {(S.format, S.scaling, S.routine)!r} (routines: {sorted(ROUTINES)})")
+    if not (S.group_size > 0 and S.width > 0 and S.width % S.group_size == 0):
+        raise ValueError(f"Quantize: the group size divides the row (width={S.width}, group_size={S.group_size})")
+    if S.scale_format not in ("f32", "ue8m0") or (S.scale_format == "ue8m0" and S.scaling != "power_of_two"):
+        raise ValueError(f"Quantize: a scale is stored as f32, or as its UE8M0 byte when it is a power of two "
+                         f"(scale_format={S.scale_format!r})")
+    if S.routine in ROW_ROUTINES and S.group_size != S.width:
+        raise ValueError(f"Quantize: {S.routine} has one scale a row (group_size={S.group_size}, width={S.width})")
+    if S.routine == "per_token" and not (S.width % VECTOR == 0 and S.width >= THREADS):
+        raise ValueError(f"Quantize: per_token reads whole vectors of {VECTOR} over {THREADS} threads (width={S.width})")
+    if S.routine == "flashinfer" and S.group_size != FLASHINFER_G:
+        raise ValueError(f"Quantize: FlashInfer's routine quantises groups of {FLASHINFER_G} (group_size={S.group_size})")
+    if (S.format, S.routine) == ("e2m1", "nvfp4") and S.group_size != NVFP4_G:
+        raise ValueError(f"Quantize: the nvfp4 routine quantises groups of {NVFP4_G} (group_size={S.group_size})")
+    if S.routine == "triton" and S.group_size & (S.group_size - 1):
+        raise ValueError(f"Quantize: the triton routine's max tree takes a power-of-two group (group_size={S.group_size})")
 
 
 def _group_signature(S):
-    if (S.SCALE, S.ROUTINE) not in TRACED:
-        raise ValueError(f"QuantizeGroup: no traced routine {(S.SCALE, S.ROUTINE)!r} (routines: {sorted(TRACED)})")
-    return (("x", Array(S.G, F32 if S.ROUTINE == "triton" else BF16)),), Tuple(Array(S.G, E4M3), F32)
+    if (S.scaling, S.routine) not in TRACED:
+        raise ValueError(f"QuantizeGroup: no traced routine {(S.scaling, S.routine)!r} (routines: {sorted(TRACED)})")
+    return (("x", Array(S.group_size, F32 if S.routine == "triton" else BF16)),), Tuple(Array(S.group_size, E4M3), F32)
 
 
 def _group_body(B, S, x):
-    q, s = group_words(Ops(B), [x[e] for e in range(S.G)], S.SCALE, S.ROUTINE)
+    q, s = group_words(Ops(B), [x[e] for e in range(S.group_size)], S.scaling, S.routine)
     return tuple_of(_row(q, E4M3), s)
 
 
@@ -279,7 +282,7 @@ def _replayed(inner: CompositeDefinition, statics, signature):
     return replayed(inner, statics, signature)
 
 
-_GROUP_STATICS = ("G", "SCALE", "ROUTINE")
+_GROUP_STATICS = ("group_size", "scaling", "routine")
 _group_inner = CompositeDefinition("QuantizeGroup", 1, _GROUP_STATICS, _group_signature, _group_body, register=False)
 QuantizeGroup = RO.rolled("QuantizeGroup", 1, _GROUP_STATICS, lambda S: _replayed(_group_inner, _GROUP_STATICS, _group_signature)(S),
                           _group_signature, doc="One group of a traced routine as one circuit: (its e4m3 words, its scale).")
@@ -289,80 +292,83 @@ QuantizeGroup = RO.rolled("QuantizeGroup", 1, _GROUP_STATICS, lambda S: _replaye
 
 def _signature(S):
     _check(S)
-    q = Array(S.K, FORMATS[S.FORMAT])
-    x = ("x", Array(S.K, F32 if S.ROUTINE == "triton" else BF16))
-    if S.SCALE == "static":
+    q = Array(S.width, FORMATS[S.format])
+    x = ("x", Array(S.width, F32 if S.routine == "triton" else BF16))
+    if S.scaling == "given":
         return (x, ("scale", F32)), q
-    if S.FORMAT == "e2m1":
-        return (x, ("global_scale", F32)), Tuple(q, Array(S.K // S.G, BYTE))
-    return (x,), Tuple(q, Array(S.K // S.G, BYTE if S.SCALE_OUT == "byte" else F32))
+    if S.format == "e2m1":
+        return (x, ("global_scale", F32)), Tuple(q, Array(S.width // S.group_size, BYTE))
+    return (x,), Tuple(q, Array(S.width // S.group_size, BYTE if S.scale_format == "ue8m0" else F32))
 
 
 def _body(B, S, x, scale=None):
-    """q[e] is x[e] under its group's scale; group g is columns gG..(g+1)G."""
-    o, K, G, t = Ops(B), S.K, S.G, FORMATS[S.FORMAT]
+    """q[e] is x[e] under its group's scale; group g is columns g group_size .. (g + 1) group_size."""
+    o, K, G, t = Ops(B), S.width, S.group_size, FORMATS[S.format]
     xs = [x[e] for e in range(K)]
-    if S.SCALE == "static":
-        return _row(static_words(o, xs, scale, S.FORMAT, S.ROUTINE), t)
-    if S.FORMAT == "e2m1":
+    if S.scaling == "given":
+        return _row(static_words(o, xs, scale, S.format, S.routine), t)
+    if S.format == "e2m1":
         parts = [nvfp4_words(o, xs[g * G:(g + 1) * G], scale) for g in range(K // G)]
         return tuple_of(_row([w for q, _ in parts for w in q], t), _row([sf for _, sf in parts], BYTE))
-    if (S.SCALE, S.ROUTINE) in TRACED:
-        group = bind(QuantizeGroup, G=G, SCALE=S.SCALE, ROUTINE=S.ROUTINE)
+    if (S.scaling, S.routine) in TRACED:
+        group = bind(QuantizeGroup, group_size=G, scaling=S.scaling, routine=S.routine)
         parts = [B.call(group, x[g * G:(g + 1) * G]) for g in range(K // G)]
         q, s = Coll(Array(K, t), concat([p[0].refs for p in parts])), _row([p[1] for p in parts], F32)
-        return tuple_of(q, B.batch(leaves()["byte"], s, axes=(0,)) if S.SCALE_OUT == "byte" else s)
-    if S.ROUTINE == "token":
-        q, s = token_words(o, xs, S.FORMAT)
+        return tuple_of(q, B.batch(leaves()["byte"], s, axes=(0,)) if S.scale_format == "ue8m0" else s)
+    if S.routine in ROW_ROUTINES:
+        q, s = token_words(o, xs, S.format)
         return tuple_of(_row(q, t), _row([s], F32))
     qs, ss = [], []
     for g in range(K // G):
-        q, s = group_words(o, xs[g * G:(g + 1) * G], S.SCALE, S.ROUTINE)
+        q, s = group_words(o, xs[g * G:(g + 1) * G], S.scaling, S.routine)
         qs += q
         ss.append(s)
     return tuple_of(_row(qs, t), _row(ss, F32))
 
 
-Quantize = CompositeDefinition("Quantize", 1, ("K", "G", "FORMAT", "SCALE", "ROUTINE", "SCALE_OUT"), _signature, _body,
+Quantize = CompositeDefinition("Quantize", 1, ("width", "group_size", "format", "scaling", "routine", "scale_format"), _signature, _body,
                                doc=_body.__doc__, conformance="exact-model-tested")
 
 
 def _dequantize_signature(S):
-    if S.FORMAT != "e4m3" or not (S.G > 0 and S.K > 0 and S.K % S.G == 0):
-        raise ValueError(f"Dequantize: an e4m3 row whose group size divides it (FORMAT={S.FORMAT!r}, K={S.K}, G={S.G})")
-    return (("q", Array(S.K, E4M3)), ("scale", Array(S.K // S.G, F32))), Array(S.K, BF16)
+    if S.format != "e4m3" or not (S.group_size > 0 and S.width > 0 and S.width % S.group_size == 0):
+        raise ValueError(f"Dequantize: an e4m3 row whose group size divides it (format={S.format!r}, width={S.width}, group_size={S.group_size})")
+    return (("q", Array(S.width, E4M3)), ("scale", Array(S.width // S.group_size, F32))), Array(S.width, BF16)
 
 
 def _dequantize(B, S, q, scale):
-    """x[e] = bf16(f32(q[e]) * scale[e / G]), the product rounded once, the bf16 store F2FP's."""
+    """x[e] = bf16(f32(q[e]) * scale[e / group_size]), the product rounded once, the bf16 store F2FP's."""
     f = B.batch(SC.E4m3ToF32, q, axes=(0,))
-    y = [B.batch(EW.F32MulV4, f[S.G * g:S.G * (g + 1)], scale[g], axes=(0, None)) for g in range(S.K // S.G)]
-    return B.batch(BG.F2fpBf16, Coll(Array(S.K, F32), concat([p.refs for p in y])), axes=(0,))
+    y = [B.batch(EW.F32MulV4, f[S.group_size * g:S.group_size * (g + 1)], scale[g], axes=(0, None)) for g in range(S.width // S.group_size)]
+    return B.batch(BG.F2fpBf16, Coll(Array(S.width, F32), concat([p.refs for p in y])), axes=(0,))
 
 
-Dequantize = CompositeDefinition("Dequantize", 1, ("K", "G", "FORMAT"), _dequantize_signature, _dequantize, doc=_dequantize.__doc__,
+Dequantize = CompositeDefinition("Dequantize", 1, ("width", "group_size", "format"), _dequantize_signature, _dequantize, doc=_dequantize.__doc__,
                                  conformance="exact-model-tested")
 
 
 # --- the launch rule ------------------------------------------------------------------------------------------------------------
 
-def launch_statics(op: str, K: int, constants: Mapping[str, object] | None = None) -> dict:
-    """The statics of the Quantize or Dequantize a launch of ``op`` computes on rows of K values, ``constants`` its scalar
+def launch_statics(op: str, width: int, constants: Mapping[str, object] | None = None) -> dict:
+    """The statics of the Quantize or Dequantize a launch of ``op`` computes on rows of ``width`` values, ``constants`` its scalar
     arguments. FlashInfer's block-scaled GEMM quantises its input itself (`fp8_blockscale_gemm`)."""
     c = dict(constants or {})
-    G = int(c.get("group_size", 128))
+    group = int(c.get("group_size", 128))
+
+    def q(group_size, scaling, routine, fmt="e4m3", scale_format="f32"):
+        return dict(width=width, group_size=group_size, format=fmt, scaling=scaling, routine=routine, scale_format=scale_format)
     if op == "_C.per_token_group_fp8_quant":
-        return dict(K=K, G=G, FORMAT="e4m3", SCALE="ue8m0" if c.get("scale_ue8m0") else "absmax", ROUTINE="group", SCALE_OUT="f32")
+        return q(group, "power_of_two" if c.get("scale_ue8m0") else "absmax", "per_group")
     if op == "_C.per_token_group_fp8_quant_packed":
-        return dict(K=K, G=G, FORMAT="e4m3", SCALE="ue8m0", ROUTINE="group", SCALE_OUT="byte")
+        return q(group, "power_of_two", "per_group", scale_format="ue8m0")
     if op == "fp8_blockscale_gemm":
-        return dict(K=K, G=FLASHINFER_G, FORMAT="e4m3", SCALE="absmax", ROUTINE="flashinfer", SCALE_OUT="f32")
+        return q(FLASHINFER_G, "absmax", "flashinfer")
     if op == "_C.dynamic_per_token_scaled_fp8_quant":
-        return dict(K=K, G=K, FORMAT="e4m3", SCALE="absmax", ROUTINE="token", SCALE_OUT="f32")
+        return q(width, "absmax", "per_token")
     if op == "_C.static_scaled_fp8_quant":
-        return dict(K=K, G=K, FORMAT="e4m3", SCALE="static", ROUTINE="cuda", SCALE_OUT="f32")
+        return q(width, "given", "static_cuda")
     if op == "_C.scaled_fp4_quant":
-        return dict(K=K, G=NVFP4_G, FORMAT="e2m1", SCALE="absmax", ROUTINE="nvfp4", SCALE_OUT="f32")
+        return q(NVFP4_G, "absmax", "nvfp4", fmt="e2m1")
     if op == "_C_cache_ops.gather_and_maybe_dequant_cache":
-        return dict(K=K, G=K, FORMAT="e4m3")
+        return dict(width=width, group_size=width, format="e4m3")
     raise ValueError(f"launch_statics: {op!r} launches no quantisation this file knows")

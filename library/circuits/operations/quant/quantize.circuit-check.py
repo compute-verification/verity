@@ -9,20 +9,21 @@ def _boolean_roots() -> list[Any]:
 
     from operations.quant import quantize as Q
 
-    def q(K, G, fmt, scale, routine, out="f32"):
-        return bind(Q.Quantize, K=K, G=G, FORMAT=fmt, SCALE=scale, ROUTINE=routine, SCALE_OUT=out)
+    def q(width, group_size, fmt, scaling, routine, scale_format="f32"):
+        return bind(Q.Quantize, width=width, group_size=group_size, format=fmt, scaling=scaling, routine=routine,
+                    scale_format=scale_format)
 
     return [
-        q(32, 32, "e4m3", "ue8m0", "group"),
-        q(32, 32, "e4m3", "ue8m0", "group", "byte"),
-        q(32, 32, "e4m3", "absmax", "group"),
+        q(32, 32, "e4m3", "power_of_two", "per_group"),
+        q(32, 32, "e4m3", "power_of_two", "per_group", "ue8m0"),
+        q(32, 32, "e4m3", "absmax", "per_group"),
         q(128, 128, "e4m3", "absmax", "flashinfer"),
-        q(4, 4, "e4m3", "ue8m0", "triton"),
-        q(256, 256, "e4m3", "absmax", "token"),
-        q(4, 4, "e4m3", "static", "rcp"),
-        q(4, 4, "e4m3", "static", "cuda"),
-        q(4, 4, "int8", "absmax", "token"),
-        q(4, 4, "int8", "static", "token"),
+        q(4, 4, "e4m3", "power_of_two", "triton"),
+        q(256, 256, "e4m3", "absmax", "per_token"),
+        q(4, 4, "e4m3", "given", "static_div_full"),
+        q(4, 4, "e4m3", "given", "static_cuda"),
+        q(4, 4, "int8", "absmax", "int8_exact"),
+        q(4, 4, "int8", "given", "int8_exact"),
         q(16, 16, "e2m1", "absmax", "nvfp4"),
-        bind(Q.Dequantize, K=4, G=4, FORMAT="e4m3"),
+        bind(Q.Dequantize, width=4, group_size=4, format="e4m3"),
     ]

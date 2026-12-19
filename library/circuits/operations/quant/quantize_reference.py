@@ -35,31 +35,32 @@ def _words(cols: list, dtype) -> np.ndarray:
     return np.stack([np.broadcast_to(np.asarray(c, dtype=object), cols[0].shape) for c in cols], axis=1).astype(dtype)
 
 
-def quantize(x: np.ndarray, *, K: int, G: int, FORMAT: str, SCALE: str, ROUTINE: str, SCALE_OUT: str = "f32",
+def quantize(x: np.ndarray, *, width: int, group_size: int, format: str, scaling: str, routine: str, scale_format: str = "f32",
              scale: np.ndarray | None = None):
-    """x (M, K) bf16 words (f32 words under the triton routine) -> (q (M, K) bytes, scales (M, K/G) f32 words or bytes); under
-    SCALE "static", ``scale`` (M,) f32 words -> q; under FORMAT "e2m1", ``scale`` (M,) the global scales' f32 words."""
-    o, xs = NumpyOps(), _cols(np.atleast_2d(x))
-    if SCALE == "static":
-        return _words(Q.static_words(o, xs, np.asarray(scale).astype(object), FORMAT, ROUTINE), np.uint8)
-    if FORMAT == "e2m1":
-        parts = [Q.nvfp4_words(o, xs[g * G:(g + 1) * G], np.asarray(scale).astype(object)) for g in range(K // G)]
+    """x (M, width) bf16 words (f32 words under the triton routine) -> (q (M, width) bytes, scales (M, width/group_size) f32
+    words or bytes); under scaling "given", ``scale`` (M,) f32 words -> q; under format "e2m1", ``scale`` (M,) the global
+    scales' f32 words."""
+    o, xs, G = NumpyOps(), _cols(np.atleast_2d(x)), group_size
+    if scaling == "given":
+        return _words(Q.static_words(o, xs, np.asarray(scale).astype(object), format, routine), np.uint8)
+    if format == "e2m1":
+        parts = [Q.nvfp4_words(o, xs[g * G:(g + 1) * G], np.asarray(scale).astype(object)) for g in range(width // G)]
         return _words([w for q, _ in parts for w in q], np.uint8), _words([sf for _, sf in parts], np.uint8)
-    if ROUTINE == "token":
-        q, s = Q.token_words(o, xs, FORMAT)
+    if routine in Q.ROW_ROUTINES:
+        q, s = Q.token_words(o, xs, format)
         ss = [s]
     else:
         q, ss = [], []
-        for g in range(K // G):
-            qg, sg = Q.group_words(o, xs[g * G:(g + 1) * G], SCALE, ROUTINE)
+        for g in range(width // G):
+            qg, sg = Q.group_words(o, xs[g * G:(g + 1) * G], scaling, routine)
             q += qg
             ss.append(sg)
     s = _words(ss, np.uint32)
-    if SCALE_OUT == "byte":
+    if scale_format == "ue8m0":
         s = _step("byte")(s).astype(np.uint8)
     return _words(q, np.uint8), s
 
 
-def dequantize(q: np.ndarray, scale: np.ndarray, *, K: int, G: int, FORMAT: str = "e4m3") -> np.ndarray:
-    """q (M, K) e4m3 bytes, scale (M, K/G) f32 words -> (M, K) bf16 words."""
+def dequantize(q: np.ndarray, scale: np.ndarray, *, width: int, group_size: int, format: str = "e4m3") -> np.ndarray:
+    """q (M, width) e4m3 bytes, scale (M, width/group_size) f32 words -> (M, width) bf16 words."""
     return _words(Q.dequantize_words(NumpyOps(), _cols(np.atleast_2d(q)), _cols(np.atleast_2d(scale))), np.uint16)

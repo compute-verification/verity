@@ -29,13 +29,13 @@ def _rows(m: int, k: int, seed: int = 3) -> np.ndarray:
     return x
 
 
-def _q(K, G, fmt, scale, routine, out="f32"):
-    return dict(K=K, G=G, FORMAT=fmt, SCALE=scale, ROUTINE=routine, SCALE_OUT=out)
+def _q(width, group_size, fmt, scaling, routine, scale_format="f32"):
+    return dict(width=width, group_size=group_size, format=fmt, scaling=scaling, routine=routine, scale_format=scale_format)
 
 
 def _split(words, S: dict) -> tuple[np.ndarray, np.ndarray]:
     words = np.asarray(words)
-    return words[:, :S["K"]].astype(np.uint8), words[:, S["K"]:]
+    return words[:, :S["width"]].astype(np.uint8), words[:, S["width"]:]
 
 
 def _same(got, q, s) -> bool:
@@ -43,22 +43,22 @@ def _same(got, q, s) -> bool:
 
 
 @pytest.mark.parametrize("old,S", [
-    ("Fp8ActQuant_v2{K=256}", _q(256, 256, "e4m3", "absmax", "token")),
-    ("Fp8GroupQuant_v2{K=64,G=32}", _q(64, 32, "e4m3", "absmax", "group")),
-    ("Fp8GroupQuantUe8m0_v2{K=64,G=32}", _q(64, 32, "e4m3", "ue8m0", "group")),
-    ("Int8RowQuant_v2{K=64}", _q(64, 64, "int8", "absmax", "token")),
+    ("Fp8ActQuant_v2{K=256}", _q(256, 256, "e4m3", "absmax", "per_token")),
+    ("Fp8GroupQuant_v2{K=64,G=32}", _q(64, 32, "e4m3", "absmax", "per_group")),
+    ("Fp8GroupQuantUe8m0_v2{K=64,G=32}", _q(64, 32, "e4m3", "power_of_two", "per_group")),
+    ("Int8RowQuant_v2{K=64}", _q(64, 64, "int8", "absmax", "int8_exact")),
 ])
 def test_reference_is_the_replaced_definitions(old, S):
-    x = _rows(6, S["K"])
+    x = _rows(6, S["width"])
     assert _same(R.quantize(x, **S), *_split(evaluate_words(L.parse(old), x), S))
 
 
-@pytest.mark.parametrize("routine,old", [("rcp", "quant_rows"), ("cuda", "quant_cuda_rows")])
+@pytest.mark.parametrize("routine,old", [("static_div_full", "quant_rows"), ("static_cuda", "quant_cuda_rows")])
 def test_static_reference_is_the_replaced_rows(routine, old):
     from op_circuits.registry import fp8_static as FS
 
     x = _rows(6, 64)
-    assert np.array_equal(R.quantize(x, scale=SCALES, **_q(64, 64, "e4m3", "static", routine)), getattr(FS, old)(x, SCALES)[0])
+    assert np.array_equal(R.quantize(x, scale=SCALES, **_q(64, 64, "e4m3", "given", routine)), getattr(FS, old)(x, SCALES)[0])
 
 
 def test_nvfp4_reference_is_the_replaced_definition():
@@ -74,17 +74,17 @@ def test_dequantize_reference_is_the_replaced_rows():
     from op_circuits.registry import fp8_static as FS
 
     q = np.random.default_rng(5).integers(0, 256, size=(6, 64), dtype=np.uint8)
-    assert np.array_equal(R.dequantize(q, SCALES[:, None], K=64, G=64), FS.dequant_rows(q, SCALES)[0])
+    assert np.array_equal(R.dequantize(q, SCALES[:, None], width=64, group_size=64), FS.dequant_rows(q, SCALES)[0])
 
 
-@pytest.mark.parametrize("S", [_q(32, 32, "e4m3", "ue8m0", "group"), _q(8, 8, "int8", "absmax", "token")], ids=["ue8m0", "int8"])
+@pytest.mark.parametrize("S", [_q(32, 32, "e4m3", "power_of_two", "per_group"), _q(8, 8, "int8", "absmax", "int8_exact")], ids=["ue8m0", "int8"])
 def test_gates_are_the_reference(S):
-    x = _rows(8, S["K"])
+    x = _rows(8, S["width"])
     assert _same(R.quantize(x, **S), *_split(evaluate_words(bind(Q.Quantize, **S), x), S))
 
 
 def test_static_gates_are_the_reference():
-    S, x = _q(8, 8, "e4m3", "static", "cuda"), _rows(6, 8)
+    S, x = _q(8, 8, "e4m3", "given", "static_cuda"), _rows(6, 8)
     assert np.array_equal(np.asarray(evaluate_words(bind(Q.Quantize, **S), x, SCALES), np.uint8), R.quantize(x, scale=SCALES, **S))
 
 
@@ -94,8 +94,8 @@ def _pin(module: str, key: str) -> tuple[int, str]:
 
 
 @pytest.mark.parametrize("key,S", [
-    ("Int8RowQuant_v2{K=4}", _q(4, 4, "int8", "absmax", "token")),
-    ("Int8StaticQuant_v2{K=4}", _q(4, 4, "int8", "static", "token")),
+    ("Int8RowQuant_v2{K=4}", _q(4, 4, "int8", "absmax", "int8_exact")),
+    ("Int8StaticQuant_v2{K=4}", _q(4, 4, "int8", "given", "int8_exact")),
 ])
 def test_lowering_is_the_replaced_definitions(key, S):
     got = L.lower(bind(Q.Quantize, **S))
@@ -104,6 +104,6 @@ def test_lowering_is_the_replaced_definitions(key, S):
 
 def test_launch_rule():
     assert Q.launch_statics("_C.per_token_group_fp8_quant", 6144, {"group_size": 128, "scale_ue8m0": True}) == \
-        _q(6144, 128, "e4m3", "ue8m0", "group")
-    assert Q.launch_statics("fp8_blockscale_gemm", 6144)["ROUTINE"] == "flashinfer"
-    assert Q.launch_statics("_C.per_token_group_fp8_quant_packed", 7168)["SCALE_OUT"] == "byte"
+        _q(6144, 128, "e4m3", "power_of_two", "per_group")
+    assert Q.launch_statics("fp8_blockscale_gemm", 6144)["routine"] == "flashinfer"
+    assert Q.launch_statics("_C.per_token_group_fp8_quant_packed", 7168)["scale_format"] == "ue8m0"
