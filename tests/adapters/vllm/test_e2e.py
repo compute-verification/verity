@@ -337,8 +337,8 @@ def v2_launches(op: str, rows: int, requests: int, vocab: int, padded: int, draf
 
 def config_json(world: int) -> bytes:
     return json.dumps({
-        "model_type": "llama", "architectures": ["LlamaForCausalLM"], "hidden_size": 96, "head_dim": 64, "num_hidden_layers": 1,
-        "num_attention_heads": 3, "num_key_value_heads": 3, "intermediate_size": 192, "vocab_size": 192,
+        "model_type": "llama", "architectures": ["LlamaForCausalLM"], "hidden_size": 48, "head_dim": 16, "num_hidden_layers": 1,
+        "num_attention_heads": 3, "num_key_value_heads": 3, "intermediate_size": 48, "vocab_size": 192,
         "rms_norm_eps": 1e-5, "rope_theta": 10000.0, "max_position_embeddings": 8, "tie_word_embeddings": True,
         "dtype": "bfloat16", "hidden_act": "silu"}, sort_keys=True).encode()
 

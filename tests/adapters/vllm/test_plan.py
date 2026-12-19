@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from test_advice import header
+from test_circuit import walk_once
 from verity_vllm import advice as A
 from verity_vllm.compiler import epoch
 from verity_vllm.compiler.plan import (
@@ -342,7 +343,8 @@ def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close
         compiler.feed(REQUESTS[1])
 
 
-def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
+def test_the_digest_covers_the_compilers_source_and_its_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    walk_once(monkeypatch)
     d = epoch.digest(DEFAULT.resolve(C, GLM.read_bytes()))
     assert len(d) == 128 and d == epoch.digest(DEFAULT.resolve(C, GLM.read_bytes()))
     assert d != epoch.digest(DEFAULT.resolve(dataclasses.replace(C, world=4), GLM.read_bytes()))
@@ -469,8 +471,9 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
     assert bound == sum(len(p.launch.calls) for p in plan.launches[0] if p.operation != "attention")
 
 
-def test_the_digest_covers_the_source_of_entries_given_from_outside() -> None:
+def test_the_digest_covers_the_source_of_entries_given_from_outside(monkeypatch: pytest.MonkeyPatch) -> None:
     """An entry defined in this file puts this file's source in the digest: a changed entry is a changed compiler."""
+    walk_once(monkeypatch)
     given, data = DEFAULT.with_(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], program=lambda model, at: BLOCKS["mlp"].program(model, at))}), GLM.read_bytes()
     assert epoch.digest(given.resolve(C, data)) != epoch.digest(DEFAULT.resolve(C, data))
     assert epoch.digest(given.resolve(C, data)) == epoch.digest(given.with_().resolve(C, data))
