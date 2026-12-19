@@ -1,5 +1,5 @@
 """`TokenEmbeddingGradient_v1`: its reference against the kernels' model it replaces, its gates against its reference on both
-formats and routines, its Calls' lowerings against the replaced Boolean Definitions' pinned digests, the training forward as
+formats and routines, its Calls' lowerings against the replaced Boolean Definitions' pinned digests, the forward as
 `TokenEmbedding_v1` on each token, and the launch rule."""
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from verity.circuits.evaluation import evaluate_batch
 from verity.circuits.evaluation.bits import evaluate_words
 from verity.circuits.types import Array
 
-from operations.training import embedding as E
-from operations.training import embedding_reference as R
+from operations import embedding_backward as E
+from operations import embedding_backward_reference as R
 from tests.library.circuits import lowering_compare as L
 
 OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
