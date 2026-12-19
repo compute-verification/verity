@@ -98,13 +98,12 @@ FAMILIES = {"Accept_v1": "SpeculativeAccept_v1", "AllGather_v1": "AllGather_v1",
 
 def test_the_calls_are_the_old_compilers_family_by_family_but_for_named_differences() -> None:
     """Each family the old compiler planned for this step has the library's in its place, with as many bindings, but
-    for the later draft passes, which this plan launches at two rows (no capture sizes), and whose positions past the
-    step's rows the old compiler did not plan, so the gathers of their rows short of the size class are more; and the
-    draft passes' token, which they select by torch's argmax."""
+    for the draft passes' token, which they select by torch's argmax. The later draft passes attend to the keys the
+    first pass selected, so their gathers are the step's rows' own."""
     ours = Counter(bind(call.definition, **call.statics).id.split("{")[0]
                    for call in {bind(c.definition, **c.statics).id: c for c in CALLS}.values())
     theirs = Counter(FAMILIES[i.split("{")[0]] for i in OLD)
-    assert ours - theirs == Counter({"GatherRows_v1": 6, "ArgmaxIndex_v1": 1}) and theirs - ours == Counter()
+    assert ours - theirs == Counter({"ArgmaxIndex_v1": 1}) and theirs - ours == Counter()
 
 
 def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
