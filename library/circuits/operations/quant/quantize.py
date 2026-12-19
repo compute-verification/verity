@@ -80,18 +80,18 @@ NVFP4_G = 16
 
 @lru_cache(maxsize=None)
 def leaves() -> dict:
-    """Each step's Boolean Definition by name: core's, and the int8 casts, the integer steps and the UE8M0 byte other families
-    register."""
-    from op_circuits.registry.boolean_deepgemm import F32LtFtzV2
-    from op_circuits.registry.boolean_dsa import F32CeilFtzV2, I32SubV2, I32ToF32V2, U32AndV2
-    from op_circuits.registry.boolean_gate_ops import Ue8m0CeilByteV2
-    from op_circuits.registry.boolean_int8 import F32Rint, F32ToS8Rzi
+    """Each step's Boolean Definition by name."""
+    from operations.math import float as MF
+    from operations.math import int as MI
 
     return dict(cvt=SC.Bf16ToF32, fabs=SC.F32Fabs, fmaxf=SC.F32Fmaxf, fminf=SC.F32Fminf, div=SC.F32Div, add=SC.F32Add,
-                mul=SC.F32Mul, mul_rn=EW.F32Mul, e4m3=SC.F32ToE4m3Sat, isel=SC.SelectI32, bf16_gt=SC.Bf16GtStrict, iadd=EW.I32Add, mul4=EW.F32MulV4,
-                mul_ftz=BA.F32MulFtz, fma_ftz=BA.F32FmaFtz, rcp_ftz=BM.MufuRcpFtz, ex2=BM.MufuEx2Ftz, rcp=BM.DivFullRcp,
-                scale_a=BM.DivFullScaleA, f2bf16=BG.F2fpBf16, e4m3_f32=SC.E4m3ToF32, e2m1=SC.F32ToE2m1Sat, feq=SC.F32Eq, fsel=SC.SelectF32, rint=F32Rint, s8=F32ToS8Rzi,
-                iand=U32AndV2, isub=I32SubV2, i2f=I32ToF32V2, ceil=F32CeilFtzV2, lt_ftz=F32LtFtzV2, byte=Ue8m0CeilByteV2)
+                mul=SC.F32Mul, mul_rn=EW.F32Mul, e4m3=SC.F32ToE4m3Sat, isel=SC.SelectI32, bf16_gt=SC.Bf16GtStrict, iadd=EW.I32Add,
+                mul4=EW.F32MulV4, mul_ftz=BA.F32MulFtz, fma_ftz=BA.F32FmaFtz, rcp_ftz=BM.MufuRcpFtz, ex2=BM.MufuEx2Ftz,
+                rcp=BM.DivFullRcp, scale_a=BM.DivFullScaleA, f2bf16=BG.F2fpBf16, e4m3_f32=SC.E4m3ToF32, e2m1=SC.F32ToE2m1Sat,
+                feq=SC.F32Eq, fsel=SC.SelectF32, rint=bind(MF.RintF32), s8=bind(MF.ConvertF32ToS8, routine="toward_zero"),
+                iand=bind(MI.BitwiseAnd, width=32), isub=bind(MI.IntegerSubtract, width=32), i2f=bind(MI.SignedToF32, width=32),
+                ceil=bind(MF.CeilF32, flush_to_zero=True), lt_ftz=bind(MF.LessThanF32, flush_to_zero=True),
+                byte=bind(MF.PowerOfTwoCeilExponentF32))
 
 
 class Ops:

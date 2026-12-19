@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
+from verity.circuits.evaluation import evaluate
 
 from operations.quant import quantize as Q
 from operations.quant import quantize_reference as R
@@ -62,7 +63,6 @@ def test_static_reference_is_the_replaced_rows(routine, old):
 
 
 def test_nvfp4_reference_is_the_replaced_definition():
-    from verity.circuits.evaluation import evaluate
 
     x, S = _rows(6, 32), _q(32, 16, "e2m1", "absmax", "nvfp4")
     old = L.parse("Nvfp4ActQuant_v1{K=32}")
@@ -81,6 +81,16 @@ def test_dequantize_reference_is_the_replaced_rows():
 def test_gates_are_the_reference(S):
     x = _rows(8, S["width"])
     assert _same(R.quantize(x, **S), *_split(evaluate_words(bind(Q.Quantize, **S), x), S))
+
+
+def test_ds_mla_tile_is_the_replaced_definition_and_its_gates():
+    from op_circuits.registry import dsa_ds_mla as M
+
+    S = _q(32, 32, "e4m3", "absmax", "ds_mla")
+    x = (_rows(4, 32).astype(np.uint32) << 16) | np.random.default_rng(6).integers(0, 1 << 16, size=(4, 32), dtype=np.uint32)
+    q, s = R.quantize(x, **S)
+    assert np.array_equal(np.hstack([q, s]), np.array([evaluate(bind(M.DsMlaFp8Tile, T=32), [int(v) for v in r]) for r in x]))
+    assert _same((q, s), *_split(evaluate_words(bind(Q.Quantize, **S), x), S))
 
 
 def test_static_gates_are_the_reference():

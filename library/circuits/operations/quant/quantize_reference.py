@@ -1,20 +1,28 @@
 """`quantize.Quantize_v1` and `Dequantize_v1` on rows of words in numpy: the routines' arithmetic (`quantize`'s ``*_words``) with
-each step the word function of its Boolean Definition, element by element over every row at once."""
+each step its Boolean Definition evaluated on every row at once."""
 from __future__ import annotations
 
 from functools import lru_cache
 
 import numpy as np
 
-from verity.circuits.boolean.trace import word_of
+from verity.circuits.evaluation.bits import evaluate_words
 
 from operations.quant import quantize as Q
 
 
 @lru_cache(maxsize=None)
 def _step(name: str):
-    word = word_of(Q.leaves()[name])
-    return np.frompyfunc(lambda *a: word.evaluate(*(int(v) for v in a)), len(word.signature()[0]), 1)
+    step = Q.leaves()[name]
+
+    def run(*args):
+        rows = [v for v in args if isinstance(v, np.ndarray) and v.ndim]
+        if not rows:
+            return int(evaluate_words(step, *(np.array([[int(v)]], np.uint64) for v in args))[0])
+        n = len(rows[0])
+        cols = [np.broadcast_to(np.asarray(v, dtype=object), (n,)).astype(np.uint64) for v in args]
+        return evaluate_words(step, *cols).reshape(n).astype(object)
+    return run
 
 
 class NumpyOps:
