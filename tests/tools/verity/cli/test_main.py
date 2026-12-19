@@ -73,3 +73,11 @@ def test_bench_runs_the_benchmarks_interface_for_its_names_and_the_old_runner_fo
         assert started.pop() == [sys.executable, "-m", module, *args]
     assert verity_cli.main(["bench", "old", "--x"]) == 0
     assert started.pop() == ["bash", str(tmp_path / "benchmarks/old/run.sh"), "--x"]
+
+
+def test_figures_runs_the_figures_module_of_the_tree(monkeypatch):
+    assert (verity_cli.FIGURES / "__main__.py").is_file()
+    started: list[list[str]] = []
+    monkeypatch.setattr(verity_cli, "_run", lambda argv: started.append(argv) or 0)
+    assert verity_cli.main(["figures", "spot-crypto-error", "--json"]) == 0
+    assert started == [[sys.executable, "-m", "tools.verity.figures", "spot-crypto-error", "--json"]]
