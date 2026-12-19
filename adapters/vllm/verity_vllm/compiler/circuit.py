@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache, cached_property
 from math import prod
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from verity.circuits import codec
 from verity.circuits.codec import descriptor_id
@@ -80,17 +80,47 @@ Canonical = Mapping[tuple[CallId, str, int], tuple[Chosen, ...]]
 """The canonical advice of an epoch's plans: by call, input port and piece (its index among the port's sources), each
 advised piece's leaves that hold a `kernel.Advice`'s choice."""
 
+Role = Literal["registration", "prompt", "prior", "advice"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Part:
+    """Leaves ``first`` to ``first + leaves`` of an input: its group ``group`` (a layer, a (step, layer) or None), for a
+    registered input its region ``region`` (`model.weights.Region.name`)."""
+
+    group: Any
+    first: int
+    leaves: int
+    region: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Input:
+    """The program function's parameter ``index``, ``name``: its role, its leaves of ``width`` bits, ``bits`` in all,
+    and its groups in order. Of advice, ``charged`` bits hold a canonical choice, which the epoch's length counts; the
+    rest are rows the engine left (a launch's padding), read where stored and counted nowhere."""
+
+    index: int
+    name: str
+    role: Role
+    width: int
+    bits: int
+    parts: tuple[Part, ...]
+    charged: int = 0
+
 
 @dataclass(frozen=True, kw_only=True)
 class Emitted:
     """The program function ``fn``, its parameters bound at registration ``registered``, the replay blocks, the
-    applications in the root's order and the canonical ``advice`` its advice inputs hold."""
+    applications in the root's order, the canonical ``advice`` its advice inputs hold, and each parameter's role
+    ``inputs``, in parameter order."""
 
     fn: SpecializedDefinition
     registered: tuple[str, ...]
     replay_blocks: tuple[ReplayBlock, ...]
     applications: tuple[Application, ...]
     advice: Canonical = field(hash=False)
+    inputs: tuple[Input, ...] = field(compare=False)
 
     @cached_property
     def program(self) -> Program:
@@ -474,6 +504,7 @@ class _Emitter:
         self.positions: dict[tuple[int, int | None, str, int], list[int]] = {}
         self.emits: list[tuple[list[Unit], Type]] = []
         self.advice: dict[tuple[CallId, str, int], list[Chosen]] = {}
+        self.region_of: dict[tuple[str, Any], str] = {}
 
     # -- the ports, as units ----------------------------------------------------------------------------------------
 
@@ -653,6 +684,7 @@ class _Emitter:
         if held.setdefault(group, total) != total:
             raise Refused("circuit-malformed", f"{where}: {region.name} is stated twice")
         self.registered.add(name)
+        self.region_of[name, group] = region.name
         if piece.rows is None:
             return [_Known(total, ((("r", name, group), 0, total, ()),))]
         return [_Rows(name, group, piece.rows.start, piece.rows.stop - piece.rows.start, k)]
@@ -766,7 +798,20 @@ class _Emitter:
             for m, path in enumerate(self.paths[a]):
                 out.append(Application(path, app.cid, m, app.block, app.t.tid))
         return Emitted(fn=fn, registered=tuple(n for n in names if n in self.registered), replay_blocks=blocks,
-                       applications=tuple(out), advice={k: tuple(v) for k, v in self.advice.items()})
+                       applications=tuple(out), advice={k: tuple(v) for k, v in self.advice.items()},
+                       inputs=tuple(self.input(i, name) for i, name in enumerate(names)))
+
+    def input(self, index: int, name: str) -> Input:
+        role = "registration" if name in self.registered else name.split("/", 1)[0]
+        if role not in ("registration", "prompt", "prior", "advice"):
+            raise Refused("circuit-malformed", f"{name} is an input of no role")
+        w = self.width[name]
+        parts = tuple(Part(group=g, first=first, leaves=self.extent[name][g] // w, region=self.region_of.get((name, g)))
+                      for g, first in self.base[name].items())
+        charged = sum(c.width * c.count for runs in self.advice.values() for c in runs if c.width == w) \
+            if role == "advice" else 0
+        return Input(index=index, name=name, role=cast(Role, role), width=w, bits=sum(self.extent[name].values()),
+                     parts=parts, charged=charged)
 
     def bases(self, name: str) -> dict[Any, int]:
         """Each group's first leaf in slot ``name``: the groups in step and layer order."""
