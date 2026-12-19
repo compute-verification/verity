@@ -1,23 +1,20 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `f7d177149ca2` of your branch.** Jobs 7 and 8 did not start because the commit I named did not sync:
-my mistake (a test suite file placed above other workspace members). It is fixed at the commit below, which I checked
-with `uv sync --all-packages --extra torch --dry-run`; that check is now run here before every request. Same two jobs:
+**Read through `7bf7f3b3317b` of your branch.** Jobs 7 and 8 received: tokens equal in every step, 457 of 667 and
+3,459 of 5,315 launches aligned. Both stops are fixed here from your files (the sparse page table's -1 padding; reads of
+some rows of a copy). Thank you for gzipping the stream: the session now writes it compressed itself.
 
-Earlier: Job 6 received: replay ran both steps and its tokens equal the served
-ones, the first time on a card. Thank you. Its stream was enough to line both steps up with the plan here on CPU.
+**For when your eight-card epoch ends** (one card each, together if two are free), at `d84d7c326680` of `ideal/main`
+(checked here with `uv sync --all-packages --extra torch --dry-run`):
 
-**For when your cost measurement ends** (one card each; submit them together if two cards are free), at `aba2e8f2c165` of
-`ideal/main`. The session moved: the script is now `benchmarks/serving/session.sh` (the old path still works).
-
-7. Record, close and replay, tiny:
+9. Record, close and replay, tiny:
    `--max-min 40 --env PHASES="record close replay" --env WORKLOADS=1x8x2 --env TIMEOUTS=record=15,replay=20 -- bash benchmarks/serving/session.sh`
-8. The same at the next size, only if you have a second free card (it does not wait for job 7):
+10. The same at 4x64x16:
    `--max-min 45 --env PHASES="record close replay" --env WORKLOADS=4x64x16 --env TIMEOUTS=record=15,replay=25 -- bash benchmarks/serving/session.sh`
+11. Only if job 9 aligns every launch: one long prompt (the dense prefill's first replay):
+   `--max-min 45 --env PHASES="record close replay" --env WORKLOADS=1x200x2 --env TIMEOUTS=record=15,replay=25 -- bash benchmarks/serving/session.sh`
 
-For each send `out/replay/` whole (`launches/*.jsonl`, `replay.json`) and `out/record/store/`. Prompts now come from the
-dataset library's generator, so their token ids differ from job 6's; that is expected. A divergence or a refusal by name
-is a result: post it as it is.
+For each send `out/replay/` and `out/record/store/` whole. A divergence or a refusal by name is a result.
 
 Nothing else of ours is queued.
 
