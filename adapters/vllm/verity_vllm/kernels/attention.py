@@ -51,6 +51,9 @@ TILE_KV = 128
 MAX_LOGITS_MB = "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"
 MAX_LOGITS = 512 * 1024 * 1024 // 4
 """vLLM's indexer logits budget in f32 words: `MAX_LOGITS_MB` unset, 512 MiB."""
+INDEXER_KV_BLOCKS = (64,)
+"""The KV block sizes vLLM's sparse indexer backend takes on CUDA (`DeepseekV32IndexerBackend`): a configuration of a
+model with an indexer states one of them as its engine's `block_size`, or the engine finds no common block size."""
 ROTARY = "_C.rotary_embedding.default"
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
