@@ -2075,8 +2075,6 @@ AFTER_LEAN = SUITES.AFTER_LEAN
 OPT_IN = {
     "library/circuits": {"VERITY_ML_DEFINITIONS_SLOW": (
         "test_dsa_topk_reads.py::test_the_served_merge_with_ports_a_block_is_the_one_port_merge_gate_for_gate",)},
-    "benchmarks/spot_figures": {"VERITY_SPOT_FIGURES_SLOW": (
-        "test_figures.py::test_figures_writes_every_figure",)},
     # one honest run that remote's Lean verifier accepts, every case a served run's programs' own
     "benchmarks/one_stage": {"VERITY_SLOW": (
         "test_remote_smoke.py::test_remotes_lean_verifier_accepts_one_honest_run",)},

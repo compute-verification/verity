@@ -28,7 +28,7 @@
 | `proof_throughput/` | proofs | proof blocks a second Flock proves and the Lean verifier accepts, by provers | `verity bench proof_throughput` |
 | `commitments/` | proofs | the commitment schemes' cost: leaves, trees, hiding leaves, row tables | `tool.py` |
 | `../calibration/sampling_plan/` | — | a served workload's sampling plan: ε at δ over verification overhead (a model) | `glm53.py` |
-| `spot_figures/` | — | the SPOT post's figures from a model's cards and SPOT's planner (a model) | `figures.py` |
+| `spot_figures/` | — | the hash card the figures command (`tools/verity/figures`) reads (`cards/commitment.all.json`) | none |
 | `exfiltration/` | benchmarks | GLM-5.3's exfiltration capacity in GB over a monitoring period | `verity bench exfiltration` |
 | `verifier_cost/` | proofs | a verifier's time against the size of the circuit it reads | `verity bench verifier_cost` |
 | `recursion_e2e/` | benchmarks | refuses by name: the old recursion's benchmark is gone; its metrics keep their readings | `verity bench recursion_e2e` |
