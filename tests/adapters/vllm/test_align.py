@@ -424,7 +424,7 @@ R = dataclasses.replace
                  id="partly-overwritten"),
     pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(256, 256), strides=(256, 1)),
                                    R(LOGITS, shape=(256, 256), strides=(256, 1)))),
-                 r"reads part of a copy \(aten.copy_.default\) other than rows of it", id="part-of-a-copy"),
+                 r"reads part of a copy \(aten.copy_.default\) other than a box of it", id="part-of-a-copy"),
     pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(512, 128)), R(LOGITS, shape=(512, 128)))),
                  "holds nothing a planned call or a copy wrote", id="rows-of-a-copy-of-nothing"),
     pytest.param(before(TOPK, copy(R(LOGITS, strides=(1, 256)), LOGITS)), "reads .*, where out of .* is",
@@ -575,6 +575,22 @@ def test_a_joined_port_reads_each_row_from_its_arguments_in_turn() -> None:
     assert all(_canonical(a) == _canonical(b) for a, b, _ in _zip(got, [(want, None)]))
     with pytest.raises(Refused, match="no rows of one row a token"):
         _place(place, range(3), op, NO_SLOTS, repeat=False)
+
+
+def test_columns_of_a_joined_row_are_read_from_the_arguments_that_hold_them() -> None:
+    """The dense prefill's kv_b projection reads the latent's first 512 columns and its attention the last 64, of the
+    norm-rope kernel's joined `kv_out_ptr` and `kpe_out_ptr` row; a cut across the two is read from both."""
+    from verity_vllm.kernels.kernel import column_runs
+    from verity_vllm.replay.align import _joined_columns
+
+    kv = Storage(allocation=1, offset=0, shape=(1, 4), strides=(4, 1), dtype="bfloat16")
+    kpe = R(kv, allocation=2, shape=(1, 2), strides=(2, 1))
+    parts = [kv, kpe, R(kv, offset=4), R(kpe, offset=2)]
+    assert _joined_columns(parts, 2, column_runs(0, 4)) == [kv, R(kv, offset=4)]
+    assert _joined_columns(parts, 2, column_runs(4, 2)) == [kpe, R(kpe, offset=2)]
+    assert _joined_columns(parts[:2], 2, column_runs(3, 2)) == [R(kv, offset=3, shape=(1, 1)), R(kpe, shape=(1, 1))]
+    with pytest.raises(Refused, match="columns 5..7 of a joined row of 6"):
+        _joined_columns(parts[:2], 2, column_runs(5, 2))
 
 
 def test_a_port_whose_rows_are_not_its_arguments_first_dimension_is_read_with_them_first() -> None:
@@ -769,16 +785,23 @@ def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:
         align(p, 0, ops, Reader())
 
 
-def test_rows_of_a_copy_are_the_same_rows_of_its_source() -> None:
+def test_a_box_of_a_copy_is_the_same_box_of_its_source() -> None:
     """The speculator's `hidden_states[:num_reqs] = sample_hidden_states`, one copy of every request's row, which the
-    next draft pass's embedding reads a row a call."""
-    from verity_vllm.replay.align import _copied_rows, _Write
+    next draft pass's embedding reads a row a call; and the dense prefill's key, whose rope part is the latent's rope
+    row copied to every head, which the attention reads at head 0."""
+    from verity_vllm.replay.align import _copied_box, _Write
 
     source = Storage(allocation=1, offset=0, shape=(4, 6), strides=(6, 1), dtype="bfloat16")
     dest = Storage(allocation=2, offset=12, shape=(4, 6), strides=(6, 1), dtype="bfloat16")
     entry = _Write(dest, None, "", source, "aten.copy_.default")
-    assert _copied_rows(R(dest, offset=24, shape=(1, 6)), entry) == R(source, offset=12, shape=(1, 6))
-    assert _copied_rows(R(dest, shape=(24,), strides=(1,)), entry) == source
-    for part in (R(dest, offset=27, shape=(1, 3)), R(dest, offset=30, shape=(2, 6))):
-        with pytest.raises(Refused, match="other than rows of it"):
-            _copied_rows(part, entry)
+    assert _copied_box(R(dest, offset=24, shape=(1, 6)), entry) == R(source, offset=12, shape=(1, 6))
+    assert _copied_box(R(dest, shape=(24,), strides=(1,)), entry) == source
+    assert _copied_box(R(dest, offset=27, shape=(1, 3)), entry) == R(source, offset=15, shape=(1, 3))
+    for part in (R(dest, offset=30, shape=(2, 6)), R(dest, shape=(2, 6), strides=(12, 1))):
+        with pytest.raises(Refused, match="other than a box of it"):
+            _copied_box(part, entry)
+    rope = Storage(allocation=3, offset=0, shape=(5, 8, 4), strides=(4, 0, 1), dtype="bfloat16")
+    key = Storage(allocation=4, offset=12, shape=(5, 8, 4), strides=(128, 16, 1), dtype="bfloat16")
+    head0 = R(key, offset=12 + 2 * 128, shape=(3, 4), strides=(128, 1))
+    assert _copied_box(head0, _Write(key, None, "", rope, "aten.copy_.default")) == R(rope, offset=8, shape=(3, 4),
+                                                                                       strides=(4, 1))

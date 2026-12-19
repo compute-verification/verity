@@ -18,6 +18,7 @@ from op_circuits.registry.ragged_mha_trtllm import RaggedMhaPartsTrtllm
 from verity_vllm.compiler.plan import EMPTY, Carry, Constant, Planned, Slice, StepPlan, plan_step
 from verity_vllm.configuration import load
 from verity_vllm.extensions import DEFAULT
+from verity_vllm.kernels.kernel import ViewRule
 
 START, ROWS, LAUNCH, PROMPT, KEYS = 4096, 6, 8, 64, 4097
 CONFIG = Path(__file__).parent / "fixtures/configs/GLM53-7l-tp1.config.json"
@@ -156,6 +157,22 @@ def test_a_prompt_longer_than_a_decodes_rows_is_prefilled_by_ragged_mha() -> Non
     assert s["k_nope"][0].call == s["v"][0].call and s["k_rope"][0].port == "latent"
     assert [(c.offset, c.width) for c in (s["k_nope"][0].columns, s["v"][0].columns, s["k_rope"][0].columns)] == [
         (0, 192), (192, 256), (512, 64)]
+
+
+def test_a_dense_prefill_states_vllms_constants_and_runs_the_indexer_on_the_draft_layer_alone() -> None:
+    """`_C.rotary_embedding` takes the rope part's head size and GPT-J pairing and reads the query's strided rope
+    columns in place; the ragged MHA takes the step's prefills, their longest length and the softmax scale; vLLM skips
+    the indexer for a dense prefill on the model's layers, not on the draft layer."""
+    plan = prefill(129, 1)
+    rotary = [p for p in plan.launches[0] if p.launch.signature.symbol == "_C.rotary_embedding.default"]
+    assert {p.launch.signature.constants["head_size"] for p in rotary} == {64}
+    assert not any(p.launch.signature.constants["is_neox"] for p in rotary)
+    assert {rotary[0].launch.calls[0].inputs["x"].view, rotary[0].launch.calls[0].outputs["out"].view} == {ViewRule.STRIDED}
+    constants = ragged(plan)[0].launch.signature.constants
+    assert (constants["batch_size"], constants["max_q_len"], constants["max_kv_len"], constants["bmm1_scale"]) == (
+        1, 129, 129, "0.0625")
+    gathers = {p.layer for p in plan.launches[0] if p.launch.signature.symbol.endswith("cp_gather_indexer_k_quant_cache.default")}
+    assert gathers == {7}
 
 
 def test_a_recorded_epoch_of_an_eight_token_prompt_closes() -> None:
