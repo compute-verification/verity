@@ -754,7 +754,7 @@ def test_an_input_kept_in_no_argument_is_its_constants() -> None:
 
 def test_a_carried_port_holds_each_output_row_by_value() -> None:
     """A draft pass's token ids reach its embedding through launches outside the passes; its rows hold the prompt's
-    tokens, then the token the step sampled, its low word."""
+    tokens, then the token the step sampled, whatever each argument's width."""
     from types import SimpleNamespace
 
     from verity_vllm.compiler.plan import Tokens
@@ -769,15 +769,16 @@ def test_a_carried_port_holds_each_output_row_by_value() -> None:
                      columns=None))
 
     class Reader:
-        def __init__(self, third: int) -> None:
-            self.third = third
+        def __init__(self, sampled: int) -> None:
+            self.sampled = sampled
 
         def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
-            return np.array([7, 8, self.third]) if argument == "ids" else np.array([5, 9 + (1 << 32)], np.int64)
+            return np.array([7, 8, 9], np.int32) if argument == "ids" else np.array([5, self.sampled], np.int64)
 
     _by_value(plan, 0, 1, ids, range(3), pieces, Reader(9))
-    with pytest.raises(Refused, match="rows 2:3 of carried ids hold"):
-        _by_value(plan, 0, 1, ids, range(3), pieces, Reader(5))
+    for other in (5, 9 + (1 << 32)):
+        with pytest.raises(Refused, match="rows 2:3 of carried ids hold"):
+            _by_value(plan, 0, 1, ids, range(3), pieces, Reader(other))
 
 
 def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:
@@ -824,7 +825,8 @@ def test_a_box_of_a_copy_is_the_same_box_of_its_source() -> None:
     assert _copied_box(R(dest, offset=24, shape=(1, 6)), entry) == R(source, offset=12, shape=(1, 6))
     assert _copied_box(R(dest, shape=(24,), strides=(1,)), entry) == source
     assert _copied_box(R(dest, offset=27, shape=(1, 3)), entry) == R(source, offset=15, shape=(1, 3))
-    for part in (R(dest, offset=30, shape=(2, 6)), R(dest, shape=(2, 6), strides=(12, 1))):
+    for part in (R(dest, offset=30, shape=(2, 6)), R(dest, shape=(2, 6), strides=(12, 1)),
+                 R(dest, offset=24, shape=(1, 6), dtype="uint8")):
         with pytest.raises(Refused, match="other than a box of it"):
             _copied_box(part, entry)
     rope = Storage(allocation=3, offset=0, shape=(5, 8, 4), strides=(4, 0, 1), dtype="bfloat16")

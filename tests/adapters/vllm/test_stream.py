@@ -10,7 +10,7 @@ import pytest
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.kernel import Entry
 from verity_vllm.replay.align import Observed, Storage
-from verity_vllm.replay.stream import READ_LIMIT, Recording, Replayed
+from verity_vllm.replay.stream import READ_LIMIT, Recorded, Replayed
 
 LAUNCH = Observed(symbol="toy.rms_norm.default", entry=Entry.DISPATCHER, constants={"eps": "1e-05", "n": np.int64(3)},
                   warps=None, grid=(np.int64(2),), arguments={"x": Storage(allocation=7, offset=0, shape=(2, 4),
@@ -34,6 +34,8 @@ class Engine:
             return np.full(4 * READ_LIMIT, -1, np.int32)
         if argument == "absent":
             raise Refused("values-unavailable", "not kept")
+        if argument == "unlocated":
+            raise Refused("kernel-missing", "no slots")
         return np.arange(6, dtype=np.int32).reshape(2, 3)
 
     def close(self) -> None:
@@ -44,15 +46,16 @@ def test_a_stream_answers_as_the_engine_did_and_holds_no_large_value(tmp_path: P
     """A read is held compressed, once a step: a large table of padding is held, random bytes past the limit are not."""
     path = tmp_path / "0.jsonl"
     with path.open("w") as f:
-        live = Recording(Engine(), f)
+        live = Recorded(Engine(), f)
         live.restore(None, NS(boundary=0), ())
         assert live.step(NS(step=1), (), (), ()) == ((LAUNCH,),)
         live.read(0, 0, "slots", False)
         live.read(0, 0, "big", True)
         live.read(0, 0, "padded", False)
         live.read(0, 0, "padded", False)
-        with pytest.raises(Refused):
-            live.read(0, 0, "absent", True)
+        for argument in ("absent", "unlocated"):
+            with pytest.raises(Refused):
+                live.read(0, 0, argument, True)
         with pytest.raises(Refused):
             live.step(NS(step=2), (), (), ())
     again = Replayed(path)
@@ -62,7 +65,7 @@ def test_a_stream_answers_as_the_engine_did_and_holds_no_large_value(tmp_path: P
     assert (again.read(0, 0, "slots", False) == np.arange(6, dtype=np.int32).reshape(2, 3)).all()
     assert (again.read(0, 0, "padded", False) == -1).all() and path.read_text().count('"padded"') == 1
     for argument, detail in (("big", "more than the stream holds of one value"), ("absent", "not kept"),
-                             ("other", "not in the stream")):
+                             ("unlocated", "kernel-missing: no slots"), ("other", "not in the stream")):
         with pytest.raises(Refused, match=detail):
             again.read(0, 0, argument, True)
     with pytest.raises(Refused, match="launch-diverged: step 2: scheduled otherwise"):

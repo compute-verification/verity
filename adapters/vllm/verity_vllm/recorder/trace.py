@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.metadata
-import struct
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
@@ -11,7 +10,7 @@ from .. import advice
 from ..advice import Arrive, Boundary, Close, Device, Finish, Header, Span, Step
 from ..configuration import Configuration, Mode
 from ..errors import Refused
-from ..store import Layout
+from ..store import Layout, emitted_pairs
 from . import arming
 
 if TYPE_CHECKING:
@@ -67,12 +66,6 @@ def _mode(environ: Mapping[str, str]) -> Mode:
     return Mode.BATCH_INVARIANT if value == "1" else Mode.DEFAULT
 
 
-def words(values: Iterable[int]) -> bytes:
-    """``values`` as the store holds them: 32-bit little-endian words."""
-    values = list(values)
-    return struct.pack(f"<{len(values)}I", *values)
-
-
 class Trace:
     """One epoch of scheduler ``scheduler``: its advice written to ``out`` a line a record from ``first``, the header,
     and its request values to the files ``layout`` names. It numbers requests in order of arrival and steps in order of
@@ -100,8 +93,8 @@ class Trace:
         record = Arrive(request=len(self.requests), before_step=self.scheduled, prompt_tokens=len(a.tokens),
                         sampling=a.sampling, seed=a.seed)
         self.requests[a.request_id] = record.request
-        self.layout.prompt(record.request).write_bytes(words(a.tokens))
-        self.layout.sampling(record.request).write_bytes(struct.pack("<fiff", a.temperature, a.top_k, a.top_p, a.min_p))
+        self.layout.write_prompt(record.request, a.tokens)
+        self.layout.write_sampling(record.request, a.temperature, a.top_k, a.top_p, a.min_p)
         self._emitted[record.request] = open(self.layout.emitted(record.request), "ab")
         return self._after(record.before_step, record)
 
@@ -154,7 +147,7 @@ class Trace:
 
     def emit(self, step: int, request: str, tokens: Iterable[int]) -> None:
         """vLLM's request ``request`` emitted ``tokens`` at step ``step``."""
-        self._emitted[self.requests[request]].write(words(x for t in tokens for x in (step, t)))
+        self._emitted[self.requests[request]].write(emitted_pairs(step, tokens))
 
     def finish(self, request: str, after_step: int, reason: Literal["stop", "length", "abort"] | None) -> Finish:
         """vLLM's request ``request`` finished after step ``after_step`` for ``reason``, None for one the advice
