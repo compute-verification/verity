@@ -97,7 +97,7 @@ def test_the_dispatch_names_the_pins_its_kernels_need() -> None:
 
 
 
-def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_route_kind_without_a_circuit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     from verity_vllm.kernels import single_launch
 
     monkeypatch.setattr(single_launch.bf16_gemm_check, "default_cublas_route", lambda *a: ("streamk", {}))
@@ -156,7 +156,7 @@ def topk(n: int) -> Model:
                  dataclasses.replace(C8, card=dataclasses.replace(C8.card, sms=1)), "no capture on b300",
                  id="no-capture"),
 ])
-def test_a_launch_the_kernel_does_not_lift_is_refused(kernel: tuple[str, str], at: Invocation, model: Model,
+def test_a_launch_the_kernel_has_no_circuit_for_is_refused(kernel: tuple[str, str], at: Invocation, model: Model,
                                                       c: Configuration, match: str) -> None:
     with pytest.raises(Refused, match=f"kernel-missing: .*{match}"):
         DISPATCH.kernel(kernel).launches(at, model, c)

@@ -288,7 +288,7 @@ def _settled(invocation: Invocation, c: Configuration, fp8: bool) -> None:
                                    f"scales; each must be stated 0 or 1 (are {deep_gemm!r}, {e8m0!r})")
     if deep_gemm != "1" or e8m0 != "1" or "deep_gemm" not in c.build.libraries:
         raise Refused("kernel-missing", f"{invocation.module}: without DeepGEMM's UE8M0 scales vLLM fuses the activation with its "
-                                   "quantization, and that fused activation quantization is not lifted")
+                                   "quantization, and that fused activation quantization has no circuit")
 
 
 def _route(invocation: Invocation, f: MoE, c: Configuration) -> Launch:
@@ -312,7 +312,7 @@ def _route(invocation: Invocation, f: MoE, c: Configuration) -> Launch:
     fused = c.environment.get("VLLM_USE_FUSED_MOE_GROUPED_TOPK")
     kernel = moe.router_kernel(f.experts, m, f.topk)
     if fused != "1" or not f.renormalize or kernel is None:
-        raise Refused("kernel-missing", f"{invocation.module}: the sigmoid router is lifted only as the fused, renormalizing "
+        raise Refused("kernel-missing", f"{invocation.module}: the sigmoid router has a circuit only as the fused, renormalizing "
                                    f"grouped_topk at a pinned kernel; VLLM_USE_FUSED_MOE_GROUPED_TOPK is {fused!r}")
     constants: dict[str, int | bool | str] = {"n_group": 1, "topk_group": 1, "topk": f.topk, "renormalize": True,
                  "routed_scaling_factor": str(f.scale), "scoring_func": 1}

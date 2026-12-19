@@ -171,12 +171,12 @@ class ToyAttention:
         return Launch(signature=_sig("cache"), calls=(write,)), Launch(signature=_sig("attend"), calls=(attend,))
 
 
-def kernels(statable: bool) -> dict[tuple[str, str], Any]:
-    """The toy model's kernels. ``statable``: the rope reads only its table's rows at the positions, and no kernel
+def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
+    """The toy model's kernels. ``expressible``: the rope reads only its table's rows at the positions, and no kernel
     reads a column cut of qkv, so every read is one Core's circuit states."""
     x = ("x", rows_in)
     rope_in: dict[str, tuple[Argument, Dims]] = {"table": (_o("cos_sin_cache", "rope"), lambda s, m: (_n(s), m.rope.dim))}
-    if not statable:
+    if not expressible:
         rope_in = {"q": (_o("query", "q"), rows_in), "k": (_o("key", "k"), rows_out), **rope_in}
     out = {
         ("embedding", "bfloat16"): single_launch("embedding", {"tok": (_o("input_ids", "tokens"), lambda s, m: (_n(s), 1)),
@@ -198,7 +198,7 @@ def kernels(statable: bool) -> dict[tuple[str, str], Any]:
                                            {"y": (_o("result", "y"), rows_out)}),
         ("rope", "bfloat16"): single_launch("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
                                                        "k": (_o("key_out", "k"), rows_out)}),
-        ("attention", "bf16"): ToyAttention(value=not statable),
+        ("attention", "bf16"): ToyAttention(value=not expressible),
         ("sample", "greedy"): single_launch("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
                                                 "positions": (_o("positions", "positions"), lambda s, m: (_n(s), 4))},
                                      {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))}),
@@ -265,10 +265,10 @@ class ToyApi(V2Runner):
 API = ToyApi()
 
 
-def extensions(statable: bool) -> Extensions:
+def extensions(expressible: bool) -> Extensions:
     """The package's registries with the toy card's kernels and the toy build's API."""
     return DEFAULT.with_(choices=tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, f),), kernel=k,
-                                                evidence=()) for (op, f), k in kernels(statable).items()),
+                                                evidence=()) for (op, f), k in kernels(expressible).items()),
                          builds={BUILD: API})
 
 
@@ -713,7 +713,7 @@ def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | No
 
 
 def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
-    """The statable toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
+    """The expressible toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
     second: list[Second] = []
     c, a = adapter(tmp_path, world, extensions(True), second)
     epoch = a.begin_epoch()
@@ -949,10 +949,10 @@ def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: 
         adapter(tmp_path / "a", 1, DEFAULT.with_(choices=toy.choices))
     assert e.value.reason == "hook-site-missing" and BUILD in e.value.detail
     gap = D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("embedding", "bfloat16"),),
-                   kernel=D.NoKernel(why="the toy embedding is not lifted"), evidence=())
+                   kernel=D.NoKernel(why="the toy embedding has no circuit"), evidence=())
     with pytest.raises(Refused) as e:
         adapter(tmp_path / "b", 1, toy.with_(choices=(gap,)))
-    assert e.value.reason == "kernel-missing" and "the toy embedding is not lifted" in e.value.detail
+    assert e.value.reason == "kernel-missing" and "the toy embedding has no circuit" in e.value.detail
     c, checkpoint = configuration(tmp_path / "c", 1)
     (checkpoint / "config.json").unlink()
     with pytest.raises(Refused) as e:

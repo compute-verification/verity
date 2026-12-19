@@ -74,7 +74,7 @@ def cublas_route(phase: str, invocation: Invocation, configuration: Configuratio
         if route is not None and route[0] in ("splitk", "non_split"):
             return route
         if route is not None:
-            raise Refused("kernel-missing", f"cuBLAS {phase}: route kind {route[0]!r} is none this package lifts")
+            raise Refused("kernel-missing", f"cuBLAS {phase}: route kind {route[0]!r} has no circuit in this package")
     raise Refused("kernel-missing", f"cuBLAS {phase} {invocation.launch_tokens}x{k}x{n}: no recorded route on {configuration.card.sku}")
 
 

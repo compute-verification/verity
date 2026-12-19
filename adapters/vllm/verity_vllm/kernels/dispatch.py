@@ -79,11 +79,11 @@ ALL_REDUCE_RMSNORM = AllReduceRmsNorm(add_norm=S.ADD_RMSNORM_CUDA)
 BATCHED_W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UK_T")
 BATCHED_W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV")
 
-NO_GQA_CIRCUIT = NoKernel(why="FlashAttention's per-row statics are not lifted into this package")
+NO_GQA_CIRCUIT = NoKernel(why="FlashAttention's per-row statics have no circuit in this package")
 NO_NEOX_RECORDING = NoKernel(why="`_C.rotary_embedding`'s NeoX instantiation (`attention.Rotary`) has no difftest at this "
                                 "build, only its is_neox=False instantiation")
 NO_STEP_RECORDING = NoKernel(why="no evidence run or device pin at this compute capability fixes its tensor-core step")
-NO_PERSISTENT_MATMUL_CIRCUIT = NoKernel(why="the Triton persistent matmul's launch table is not lifted into this package")
+NO_PERSISTENT_MATMUL_CIRCUIT = NoKernel(why="the Triton persistent matmul's launch table has no circuit in this package")
 NO_FP8_INVARIANT = NoKernel(why="no block-FP8 linear is batch invariant")
 NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch invariance")
 NO_SEEDED_SAMPLER = NoKernel(why="no op circuit computes the seeded sampler's temperature, top-k, top-p and Gumbel chain")
@@ -209,46 +209,46 @@ def _blackwell_datacenter(arch: str) -> tuple[Table, ...]:
         ("routed_experts", BF16): NoKernel(why="no capture of the bf16 fused_moe_kernel admits a Definition"),
         ("shared_experts", FP8_BLOCK): SharedExperts(linear=S.MXF8_LINEAR, activation=S.SILU_MUL),
         ("shared_experts", BF16): SharedExperts(linear=BF16_LINEAR, activation=S.SILU_MUL)}
-    unlifted_bf16_cache = NoKernel(why="the sparse MLA over a bf16 latent cache is not lifted into this package")
+    no_bf16_cache_circuit = NoKernel(why="the sparse MLA over a bf16 latent cache has no circuit in this package")
     invariant = NoKernel(why=f"no batch-invariant launch on {arch} has a correspondence run, and vLLM has no sparse-MLA "
                              "backend under batch invariance there")
-    return ((arch, DEFAULT, default, unlifted_bf16_cache, BLACKWELL_DATACENTER_EVIDENCE.get(arch, {})),
+    return ((arch, DEFAULT, default, no_bf16_cache_circuit, BLACKWELL_DATACENTER_EVIDENCE.get(arch, {})),
             (arch, INVARIANT, {}, invariant, {}))
 
 
 def _hopper(arch: str) -> tuple[Table, ...]:
-    """FlashInfer's block-FP8 linears; the Triton MoE and the sparse MLA backends here are not lifted."""
+    """FlashInfer's block-FP8 linears; the Triton MoE and the sparse MLA backends here have no circuit."""
     default = {
         **_shared(DEFAULT), ("linear", BF16): BF16_LINEAR, ("logits", BF16): BF16_LINEAR,
         ("linear", FP8_BLOCK): S.FLASHINFER_FP8_LINEAR, ("all_reduce_rmsnorm", BF16): ALL_REDUCE_RMSNORM,
         ("router", BF16): Router(tier="sm90", dot=HopperBF16WgmmaDot16),
         ("routed_experts", FP8_BLOCK): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES),
-        ("routed_experts", BF16): NoKernel(why="the Triton fused_moe_kernel's default tiles for bf16 experts are not "
-                                               "lifted into this package"),
+        ("routed_experts", BF16): NoKernel(why="the Triton fused_moe_kernel's default tiles for bf16 experts have no "
+                                               "circuit in this package"),
         ("shared_experts", FP8_BLOCK): SharedExperts(linear=S.FLASHINFER_FP8_LINEAR, activation=S.SILU_MUL),
         ("shared_experts", BF16): SharedExperts(linear=BF16_LINEAR, activation=S.SILU_MUL)}
-    unlifted = NoKernel(why="FlashMLA's and FlashAttention 3's sparse MLA are not lifted into this package")
-    return (arch, DEFAULT, default, unlifted, HOPPER_EVIDENCE), _invariant(arch, {}, {})
+    no_sparse_mla_circuit = NoKernel(why="FlashMLA's and FlashAttention 3's sparse MLA have no circuit in this package")
+    return (arch, DEFAULT, default, no_sparse_mla_circuit, HOPPER_EVIDENCE), _invariant(arch, {}, {})
 
 
 def _consumer(arch: str) -> tuple[Table, ...]:
     """The persistent matmul at its default tile (no tuned table for the family), which every unquantized linear,
     the router's gate and the logits alike, runs under batch invariance; and the Triton experts."""
     persistent = PersistentLinear(dot=HopperBF16WgmmaDot16)
-    lifted: dict[OperationKey, Kernel] = {
+    own: dict[OperationKey, Kernel] = {
         ("linear", BF16): persistent, ("router", BF16): persistent, ("logits", BF16): persistent,
         ("routed_experts", BF16): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES)}
     return ((arch, DEFAULT, {}, NoKernel(why=f"no default-mode serving on {arch} is recorded or asserted"), {}),
-            _invariant(arch, lifted, CONSUMER_EVIDENCE))
+            _invariant(arch, own, CONSUMER_EVIDENCE))
 
 
-def _invariant(arch: str, lifted: Mapping[OperationKey, Kernel], evidence: Mapping[OperationKey, tuple[Evidence, ...]]) -> Table:
+def _invariant(arch: str, own: Mapping[OperationKey, Kernel], evidence: Mapping[OperationKey, tuple[Evidence, ...]]) -> Table:
     """Batch-invariant mode: the Triton norms and every all-reduce by NCCL; FlashInfer's fused all-reduce off; no sparse
-    MLA; ``lifted`` the architecture's own kernels."""
+    MLA; ``own`` the architecture's own kernels."""
     given = {**_shared(INVARIANT), ("linear", FP8_BLOCK): NO_FP8_INVARIANT, ("shared_experts", FP8_BLOCK): NO_FP8_INVARIANT,
              ("routed_experts", FP8_BLOCK): NO_FP8_INVARIANT,
              ("routed_experts", BF16): NoKernel(why="the Triton experts' Definitions are recorded on no other card"),
-             **lifted, ("all_reduce_rmsnorm", BF16): NoKernel(why="batch invariance turns FlashInfer's fused all-reduce off"),
+             **own, ("all_reduce_rmsnorm", BF16): NoKernel(why="batch invariance turns FlashInfer's fused all-reduce off"),
              **{(op, f): NO_SPARSE_INVARIANT for op in ("norm_rope", "query", "indexer", "sparse_mla") for f in (FP8, KV_BF16)}}
     return arch, INVARIANT, given, NO_PERSISTENT_MATMUL_CIRCUIT, evidence
 

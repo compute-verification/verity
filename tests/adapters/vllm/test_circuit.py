@@ -102,7 +102,7 @@ def test_the_description_does_not_grow_with_its_members() -> None:
     ({"w": (Weights(region="r0/down", rows=None),)}, "registered-width"),
     ({"parts": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=None, columns=None),)}, "partial"),
 ])
-def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind: str) -> None:
+def test_each_inexpressible_form_is_refused_by_name_with_its_count(edit: dict, kind: str) -> None:
     """A form Core cannot state is refused before any circuit is built, naming the kind and how many port reads."""
     with pytest.raises(Refused) as e:
         C.circuit("epoch", plans(1, **edit),

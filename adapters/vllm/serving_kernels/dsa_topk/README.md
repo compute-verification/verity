@@ -1,6 +1,6 @@
 # The canonical DSA top-k
 
-Makes the sparse-attention indexer's top-k a function of its logits.
+Makes the indexer's top-k of DeepSeek Sparse Attention (DSA) a function of its logits.
 
 vLLM's selectors place a row of more than `k` keys by shared-memory atomics, so its order varies run to run, and at a
 tie at the k-th key so does its set. These write the registered selection (`op_circuits.registry.dsa_topk`) in

@@ -269,7 +269,7 @@ def test_a_shared_stream_left_on_is_refused() -> None:
     ({"moe_backend": "triton"}, {"VLLM_USE_DEEP_GEMM_E8M0": None}, "each must be stated 0 or 1"),
     ({"moe_backend": "triton"}, {"VLLM_USE_FUSED_MOE_GROUPED_TOPK": None}, "VLLM_USE_FUSED_MOE_GROUPED_TOPK is None"),
     ({"moe_backend": "triton"}, {"VLLM_TUNED_CONFIG_FOLDER": "/tables"}, "VLLM_TUNED_CONFIG_FOLDER is set"),
-    ({"moe_backend": "triton"}, {"VLLM_USE_DEEP_GEMM": "0"}, "fused activation quantization is not lifted"),
+    ({"moe_backend": "triton"}, {"VLLM_USE_DEEP_GEMM": "0"}, "fused activation quantization has no circuit"),
     ({"moe_backend": "triton"}, {"VLLM_MOE_ROUTING_SIMULATION_STRATEGY": "uniform_random"}, "replaces the routing"),
 ])
 def test_what_the_triton_experts_cannot_decide_is_refused(engine: dict, environment: dict, match: str) -> None:
