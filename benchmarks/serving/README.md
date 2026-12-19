@@ -15,7 +15,8 @@ python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.j
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
 --stock-topk BUILD]` serves each of N passes of one workload three times, interleaved and each first in turn: stock,
 the arm, and stock again as the control. It reports `throughput_ratio` and `latency_p90_ratio` (the arm's over stock's,
-a sample a pass) where its guard holds; the guard states the control's ratios (also `OUT/control.json`). Arms (`ARMS`):
+a sample a pass) where its guard holds; the guard states the control's ratios, and `OUT/parts.json` holds each
+run's passes (what `verity bench proving --served OUT` reads). Arms (`ARMS`):
 `stock` (the control alone); `recording` (each recorded pass its own epoch, then closed and replayed: the guard also asks
 each epoch closed and its replay over a planned launch); `commitments`, `pouw`, `memory`, `attester` and `all`, which
 refuse by name with what each needs (`REFUSED`).

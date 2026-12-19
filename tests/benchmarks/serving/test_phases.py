@@ -181,8 +181,9 @@ def test_the_benchmark_interleaves_stock_the_arm_and_the_control_and_records_eac
     recorded = [r["epoch"] for r in json.loads((tmp_path / "store" / "record.json").read_text())["workloads"]]
     assert len(recorded) == 2 and [r["epoch"] for r in json.loads((tmp_path / "close" / "close.json").read_text())[
         "epochs"]] == recorded
-    assert {k: len(v) for k, v in json.loads((tmp_path / "control.json").read_text()).items()} == {
-        "throughput_ratio": 2, "latency_p90_ratio": 2}
+    parts = json.loads((tmp_path / "parts.json").read_text())
+    assert {k: len(v) for k, v in parts.items()} == {"stock": 2, "recording": 2, "control": 2}
+    assert all(s["wall_s"] > 0 for s in parts["recording"])
     assert "stock against stock" in m.guard.checked
     assert m.dataset.startswith("generated:token-requests/v1:seed=0:")
 

@@ -1003,7 +1003,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     ok = all(r["pass"] for r in every)
     control = samples([r["served"] for r in runs["stock"]], [r["served"] for r in runs["control"]]) if ok else \
         {"throughput_ratio": [], "latency_p90_ratio": []}
-    write_json(out / "control.json", control)
+    write_json(out / "parts.json", {run: [r.get("served") for r in rs] for run, rs in runs.items()})
     held = guard(every, rows("close") if recording else None, rows("replay"), control)
     measured = runs["control" if arm == "stock" else arm]
     numbers = samples([r["served"] for r in runs["stock"]], [r["served"] for r in measured]) if held.held else \
