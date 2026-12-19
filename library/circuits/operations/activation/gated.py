@@ -1,16 +1,15 @@
-"""The gated activation ``y = act(gate) * up`` (and the ungated ``y = act(x)``), optionally quantised to FP8 by blocks.
+"""The gated activation ``y = activation(gate) * up`` (ungated: ``y = activation(gate)``), optionally quantised to FP8 by groups.
 
-    GatedAct_v1{I, ACT, MATH, UP, QUANT}
-        QUANT None:            (gate: I bf16, up: I bf16) -> I bf16          (UP False: (gate: I bf16) -> I bf16)
-        QUANT ("e4m3", G, IMPL): (gate, up: I bf16) -> (q: I e4m3, scale: I/G f32)
-        MATH "trtllm":           (gate, up: I e4m3, gate_scale, up_scale: I/G f32) -> (q: I e4m3, scale: I/G f32)
+    GatedActivation_v1{width, activation, routine, gated, quantization}
+        quantization None:                 (gate, up: width bf16) -> width bf16      (gated False: (gate) -> width bf16)
+        quantization ("e4m3", G, routine): (gate, up: width bf16) -> (q: width e4m3, scale: width/G f32)
+        routine "trtllm":                  (gate, up: width e4m3, gate_scale, up_scale: width/G f32) -> (q, scale)
 
-``ACT`` is silu, gelu_tanh or gelu_erf; ``MATH`` the routine that computes it (`MATHS`); ``QUANT`` the fused block
-quantisation, its group size and routine. Each element is one `GatedActStep_v1{ACT, MATH, UP}`, traced from its builder; under
-QUANT each group is one `GatedActGroup_v1{ACT, MATH, QUANT}` over the f32 products of `GatedActStepF32_v1{ACT, MATH}` (e4m3
-inputs: `GatedActGroupFp8_v1` over `GatedActStepFp8_v1`). The reference is `gated_eval`; each band table below is that
-reference's own words on the band.
-"""
+``activation`` is silu, gelu_tanh or gelu_erf; ``routine`` the code that computes it (`ROUTINES`); ``quantization`` the fused
+group quantisation: its format, group size and routine. Each element is one `GatedActivationElement_v1`, traced from its
+builder; under quantization each group is one `GatedActivationGroup_v1` over `GatedActivationElementF32_v1` (e4m3 inputs:
+`GatedActivationGroupE4m3_v1` over `GatedActivationElementE4m3_v1`). The reference is `gated_reference`; each band table
+below is that reference's own words on the band."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -44,17 +43,18 @@ from verity.circuits.refs import Coll, Explicit, concat, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from operations.activation import gated_eval as R
+from operations.activation import gated_reference as R
 
-__all__ = ["GatedAct", "GatedActGroup", "GatedActGroupFp8", "GatedActStep", "GatedActStepF32", "GatedActStepFp8", "MATHS"]
+__all__ = ["ROUTINES", "GatedActivation", "GatedActivationElement", "GatedActivationElementE4m3", "GatedActivationElementF32",
+           "GatedActivationGroup", "GatedActivationGroupE4m3"]
 
 BF16 = Array(16, BL.BIT)
 F32 = Array(32, BL.BIT)
 E4M3 = Array(8, BL.BIT)
 
 #: the routines that compute each activation
-MATHS = {
-    "silu": ("rn", "expf", "triton", "trtllm"),
+ROUTINES = {
+    "silu": ("correctly_rounded", "cuda_expf", "triton", "trtllm"),
     "gelu_tanh": ("cuda",),
     "gelu_erf": ("cuda",),
 }
@@ -133,25 +133,25 @@ def _set(bits, word: int, flag):
 SILU_BAND = (118, (129, 133))
 
 
-def silu_rn(C, g):
+def silu_correctly_rounded(C, g):
     """``bf16_rn(RN32(g / (1 + e^-g)))``: NaN 0x7FC0, -inf and -0 to +-0 by the limit."""
     m, e, s = list(g[:7]), list(g[7:15]), g[15]
     e_nz, m_nz = or_reduce(C, e), or_reduce(C, m)
     nan = C.AND(and_reduce(C, e), m_nz)
     keep, low, high, half_low, half_high = _silu_off_band(C, m, e, s, nan)
     mag = [x ^ C.AND(low, y) ^ C.AND(high, z) ^ C.AND(keep, w)
-           for x, y, z, w in zip(_on_band(C, g, "silu", "rn", *SILU_BAND), half_low + [ZERO] * 7, half_high, g[:15])]
+           for x, y, z, w in zip(_on_band(C, g, "silu", "correctly_rounded", *SILU_BAND), half_low + [ZERO] * 7, half_high, g[:15])]
     mag = _set(mag, R.NAN_TORCH, nan)
     return mag + [C.AND(s, NOT(nan ^ NOT(OR(C, e_nz, m_nz))))]
 
 
-def silu_expf(C, g):
+def silu_cuda_expf(C, g):
     """``bf16_rn(f / (1.0f + expf(-f)))``: NaN and -inf 0x7FFF, -0 kept, gates whose expf(-g) overflows -0."""
     m, e, s = list(g[:7]), list(g[7:15]), g[15]
     nan = C.AND(and_reduce(C, e), OR(C, or_reduce(C, m), s))
     keep, low, high, half_low, half_high = _silu_off_band(C, m, e, s, nan)
     mag = [x ^ C.AND(low, y) ^ C.AND(high, z) ^ C.AND(keep, w)
-           for x, y, z, w in zip(_on_band(C, g, "silu", "expf", *SILU_BAND), half_low + [ZERO] * 7, half_high, g[:15])]
+           for x, y, z, w in zip(_on_band(C, g, "silu", "cuda_expf", *SILU_BAND), half_low + [ZERO] * 7, half_high, g[:15])]
     mag = _set(mag, R.NAN_F2FP, nan)
     return mag + [C.AND(s, NOT(nan))]
 
@@ -323,32 +323,32 @@ def gelu_tanh(C, g):
 
 # --- one element ---------------------------------------------------------------------------------------------------------------
 
-#: (ACT, MATH) -> (the activation's builder, whether the up word passes `+ 0.0f`, the product's NaN word)
+#: (activation, routine) -> (the activation's builder, whether the up word passes `+ 0.0f`, the product's NaN word)
 _ELEMENT = {
-    ("silu", "rn"): (silu_rn, False, R.NAN_TORCH),
-    ("silu", "expf"): (silu_expf, True, R.NAN_F2FP),
+    ("silu", "correctly_rounded"): (silu_correctly_rounded, False, R.NAN_TORCH),
+    ("silu", "cuda_expf"): (silu_cuda_expf, True, R.NAN_F2FP),
     ("gelu_tanh", "cuda"): (gelu_tanh, True, R.NAN_F2FP),
     ("gelu_erf", "cuda"): (gelu_erf, True, R.NAN_F2FP),
 }
 
 
 def _step_signature(S):
-    if (S.ACT, S.MATH) not in _ELEMENT:
-        raise ValueError(f"GatedActStep: no element routine {S.MATH!r} of {S.ACT!r} (routines: {sorted(_ELEMENT)})")
-    return ((("g", BF16), ("u", BF16)) if S.UP else (("g", BF16),)), BF16
+    if (S.activation, S.routine) not in _ELEMENT:
+        raise ValueError(f"GatedActivationElement: no element routine {S.routine!r} of {S.activation!r} (routines: {sorted(_ELEMENT)})")
+    return ((("gate", BF16), ("up", BF16)) if S.gated else (("gate", BF16),)), BF16
 
 
 def _step(C, S, g, u=None):
-    act, plus_zero, nan = _ELEMENT[(S.ACT, S.MATH)]
+    act, plus_zero, nan = _ELEMENT[(S.activation, S.routine)]
     a = act(C, g)
-    if not S.UP:
+    if not S.gated:
         return a
     if plus_zero:
         u = list(u[:15]) + [C.AND(u[15], or_reduce(C, u[:15]))]
     return fp.f32_to_bf16(C, fp.f32_mul(C, fp.bf16_to_f32(a), fp.bf16_to_f32(u)), nan)
 
 
-GatedActStep = part("GatedActStep", ("ACT", "MATH", "UP"), _step_signature, _step,
+GatedActivationElement = part("GatedActivationElement", ("activation", "routine", "gated"), _step_signature, _step,
                     "One element: bf16_rn(f32(act(g)) * f32(u)), or act(g) without up.")
 
 
@@ -371,8 +371,8 @@ class _Consts:
 
 
 def _f32_signature(S):
-    if (S.ACT, S.MATH) != ("silu", "triton"):
-        raise ValueError(f"GatedActStepF32: no f32 routine {S.MATH!r} of {S.ACT!r}")
+    if (S.activation, S.routine) != ("silu", "triton"):
+        raise ValueError(f"GatedActivationElementF32: no f32 routine {S.routine!r} of {S.activation!r}")
     return (("gate", BF16), ("up", BF16)), F32
 
 
@@ -386,7 +386,7 @@ def _f32_step(B, S, gate, up):
     return B.call(SC.F32Mul, B.call(SC.F32Mul, g, sig), B.call(SC.Bf16ToF32, up))
 
 
-GatedActStepF32 = CompositeDefinition("GatedActStepF32", 1, ("ACT", "MATH"), _f32_signature, _f32_step,
+GatedActivationElementF32 = CompositeDefinition("GatedActivationElementF32", 1, ("activation", "routine"), _f32_signature, _f32_step,
                                       doc=_f32_step.__doc__, conformance="exact-model-tested")
 
 
@@ -409,21 +409,21 @@ def _trtllm_step(B, S, up, su, gate, sg):
     return B.call(AT.F32MulFtzV4, x1, B.call(AT.F32MulFtzV4, x2, B.call(MU.MufuRcpFtz, d)))
 
 
-GatedActStepFp8 = CompositeDefinition("GatedActStepFp8", 1, ("ACT", "MATH"), _trtllm_signature, _trtllm_step,
+GatedActivationElementE4m3 = CompositeDefinition("GatedActivationElementE4m3", 1, ("activation", "routine"), _trtllm_signature, _trtllm_step,
                                       doc=_trtllm_step.__doc__, conformance="exact-model-tested")
 
 
 def _trtllm_group_signature(S):
-    G = S.QUANT[1]
+    G = S.quantization[1]
     return (("up", Array(G, E4M3)), ("su", F32), ("gate", Array(G, E4M3)), ("sg", F32)), Tuple(Array(G, E4M3), F32)
 
 
 def _trtllm_group(B, S, up, su, gate, sg):
     """One group: r = the products, amax the fmaxf fold of |r| in column order, s = fmaxf(amax * (1/448), FLT_MIN),
     q = e4m3_sat(rcp(s) * r)."""
-    G = S.QUANT[1]
+    G = S.quantization[1]
     c = _Consts(B)
-    step = bind(GatedActStepFp8, ACT=S.ACT, MATH=S.MATH)
+    step = bind(GatedActivationElementE4m3, activation=S.activation, routine=S.routine)
     r = [B.call(step, up[e], su, gate[e], sg) for e in range(G)]
     amax = B.call(SC.F32Fabs, r[0])
     for e in range(1, G):
@@ -434,29 +434,30 @@ def _trtllm_group(B, S, up, su, gate, sg):
     return tuple_of(Coll(Array(G, E4M3), concat([w.refs for w in q])), s)
 
 
-GatedActGroupFp8 = CompositeDefinition("GatedActGroupFp8", 1, ("ACT", "MATH", "QUANT"), _trtllm_group_signature, _trtllm_group,
+GatedActivationGroupE4m3 = CompositeDefinition("GatedActivationGroupE4m3", 1, ("activation", "routine", "quantization"), _trtllm_group_signature, _trtllm_group,
                                        doc=_trtllm_group.__doc__, conformance="exact-model-tested")
 
 
 def _check_quant(S) -> tuple[str, int, str]:
-    fmt, G, impl = S.QUANT
-    if fmt != "e4m3" or impl not in QUANTS or QUANTS[impl] != (S.ACT, S.MATH):
-        raise ValueError(f"GatedAct: no quantisation {S.QUANT!r} after {S.MATH!r} {S.ACT!r} (routines: {QUANTS})")
-    if not (G > 0 and G & (G - 1) == 0 and S.I > 0 and S.I % G == 0):
-        raise ValueError(f"GatedAct: the group size is a power of two dividing I (I={S.I}, G={G})")
+    fmt, G, impl = S.quantization
+    if fmt != "e4m3" or impl not in QUANTS or QUANTS[impl] != (S.activation, S.routine):
+        raise ValueError(f"GatedActivation: no quantisation {S.quantization!r} after {S.routine!r} {S.activation!r} (routines: {QUANTS})")
+    if not (G > 0 and G & (G - 1) == 0 and S.width > 0 and S.width % G == 0):
+        raise ValueError(f"GatedActivation: the group size is a power of two dividing I (I={S.width}, G={G})")
     return fmt, G, impl
 
 
 def _group_signature(S):
-    _fmt, G, _impl = _check_quant(SimpleNamespace(I=S.QUANT[1], ACT=S.ACT, MATH=S.MATH, QUANT=S.QUANT))
+    _fmt, G, _impl = _check_quant(SimpleNamespace(width=S.quantization[1], activation=S.activation, routine=S.routine,
+                                                     quantization=S.quantization))
     return (("gate", Array(G, BF16)), ("up", Array(G, BF16))), Tuple(Array(G, E4M3), F32)
 
 
 def _group(B, S, gate, up):
     """One group of G: r = the f32 products, s = the e4m3 scale of the tree max of |r|, q = e4m3_sat(clamp(r / s, +-448))."""
-    G = S.QUANT[1]
+    G = S.quantization[1]
     c = _Consts(B)
-    step = bind(GatedActStepF32, ACT=S.ACT, MATH=S.MATH)
+    step = bind(GatedActivationElementF32, activation=S.activation, routine=S.routine)
     r = [B.call(step, gate[e], up[e]) for e in range(G)]
     vals = [B.call(SC.F32Fabs, x) for x in r]
     while len(vals) > 1:
@@ -468,7 +469,7 @@ def _group(B, S, gate, up):
     return tuple_of(Coll(Array(G, E4M3), concat([w.refs for w in q])), s)
 
 
-GatedActGroup = CompositeDefinition("GatedActGroup", 1, ("ACT", "MATH", "QUANT"), _group_signature, _group,
+GatedActivationGroup = CompositeDefinition("GatedActivationGroup", 1, ("activation", "routine", "quantization"), _group_signature, _group,
                                     doc=_group.__doc__, conformance="exact-model-tested")
 
 
@@ -489,37 +490,37 @@ def _row_scale():
 # --- the operation ---------------------------------------------------------------------------------------------------------------
 
 def _signature(S):
-    if S.ACT not in MATHS or S.MATH not in MATHS[S.ACT]:
-        raise ValueError(f"GatedAct: no routine {S.MATH!r} of {S.ACT!r} (routines: {MATHS})")
-    if S.MATH in FP8_IN:
+    if S.activation not in ROUTINES or S.routine not in ROUTINES[S.activation]:
+        raise ValueError(f"GatedActivation: no routine {S.routine!r} of {S.activation!r} (routines: {ROUTINES})")
+    if S.routine in FP8_IN:
         _fmt, G, _impl = _check_quant(S)
-        n = S.I // G
-        return ((("gate", Array(S.I, E4M3)), ("up", Array(S.I, E4M3)), ("gate_scale", Array(n, F32)), ("up_scale", Array(n, F32))),
-                Tuple(Array(S.I, E4M3), Array(n, F32)))
-    ins = (("gate", Array(S.I, BF16)), ("up", Array(S.I, BF16))) if S.UP else (("gate", Array(S.I, BF16)),)
-    if S.QUANT is None:
-        return ins, Array(S.I, BF16)
-    if not S.UP:
-        raise ValueError("GatedAct: a quantised activation is gated")
+        n = S.width // G
+        return ((("gate", Array(S.width, E4M3)), ("up", Array(S.width, E4M3)), ("gate_scale", Array(n, F32)), ("up_scale", Array(n, F32))),
+                Tuple(Array(S.width, E4M3), Array(n, F32)))
+    ins = (("gate", Array(S.width, BF16)), ("up", Array(S.width, BF16))) if S.gated else (("gate", Array(S.width, BF16)),)
+    if S.quantization is None:
+        return ins, Array(S.width, BF16)
+    if not S.gated:
+        raise ValueError("GatedActivation: a quantised activation is gated")
     _fmt, G, _impl = _check_quant(S)
-    return ins, Tuple(Array(S.I, E4M3), Array(S.I // G, F32))
+    return ins, Tuple(Array(S.width, E4M3), Array(S.width // G, F32))
 
 
 def _body(B, S, gate, up=None, gate_scale=None, up_scale=None):
-    """y[i] = `GatedActStep_v1`(gate[i], up[i]); under QUANT, group g is `GatedActGroup_v1` over columns gG..(g+1)G."""
-    if S.QUANT is None:
-        step = bind(GatedActStep, ACT=S.ACT, MATH=S.MATH, UP=S.UP)
-        return B.batch(step, gate, up, axes=(0, 0)) if S.UP else B.batch(step, gate, axes=(0,))
-    G = S.QUANT[1]
-    if S.MATH in FP8_IN:
-        group = bind(GatedActGroupFp8, ACT=S.ACT, MATH=S.MATH, QUANT=S.QUANT)
-        parts = [B.call(group, up[g * G:(g + 1) * G], up_scale[g], gate[g * G:(g + 1) * G], gate_scale[g]) for g in range(S.I // G)]
+    """y[i] = `GatedActivationElement_v1`(gate[i], up[i]); quantised, group g is `GatedActivationGroup_v1` over columns gG..(g+1)G."""
+    if S.quantization is None:
+        step = bind(GatedActivationElement, activation=S.activation, routine=S.routine, gated=S.gated)
+        return B.batch(step, gate, up, axes=(0, 0)) if S.gated else B.batch(step, gate, axes=(0,))
+    G = S.quantization[1]
+    if S.routine in FP8_IN:
+        group = bind(GatedActivationGroupE4m3, activation=S.activation, routine=S.routine, quantization=S.quantization)
+        parts = [B.call(group, up[g * G:(g + 1) * G], up_scale[g], gate[g * G:(g + 1) * G], gate_scale[g]) for g in range(S.width // G)]
     else:
-        group = bind(GatedActGroup, ACT=S.ACT, MATH=S.MATH, QUANT=S.QUANT)
-        parts = [B.call(group, gate[g * G:(g + 1) * G], up[g * G:(g + 1) * G]) for g in range(S.I // G)]
-    return tuple_of(Coll(Array(S.I, E4M3), concat([p[0].refs for p in parts])),
-                    Coll(Array(S.I // G, F32), concat([p[1].refs for p in parts])))
+        group = bind(GatedActivationGroup, activation=S.activation, routine=S.routine, quantization=S.quantization)
+        parts = [B.call(group, gate[g * G:(g + 1) * G], up[g * G:(g + 1) * G]) for g in range(S.width // G)]
+    return tuple_of(Coll(Array(S.width, E4M3), concat([p[0].refs for p in parts])),
+                    Coll(Array(S.width // G, F32), concat([p[1].refs for p in parts])))
 
 
-GatedAct = CompositeDefinition("GatedAct", 1, ("I", "ACT", "MATH", "UP", "QUANT"), _signature, _body, doc=_body.__doc__,
+GatedActivation = CompositeDefinition("GatedActivation", 1, ("width", "activation", "routine", "gated", "quantization"), _signature, _body, doc=_body.__doc__,
                                conformance="exact-model-tested")

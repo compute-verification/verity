@@ -1,4 +1,4 @@
-"""`gated.GatedAct`'s reference on bf16 words in numpy: each routine's activation as a 65,536-word table of the gate word, then
+"""`gated.GatedActivation`'s reference on bf16 words in numpy: each routine's activation as a 65,536-word table of the gate word, then
 ``bf16_rn(f32(a) * f32(u))``."""
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ NAN_F2FP = W.BF16_NAN_F2FP
 LN_F32_OVERFLOW = math.log((2.0 - 2.0 ** -24) * 2.0 ** 127)
 
 
-def _silu_expf_f32(g: int) -> int:
+def _silu_cuda_expf_f32(g: int) -> int:
     """``f / (1.0f + expf(-f))`` on an f32 word: NaN and -inf NaN, -0 kept, -0 where expf(-f) overflows."""
     c, v = W.f32_decode(g)
     if c in (2, -1):
@@ -29,7 +29,7 @@ def _silu_expf_f32(g: int) -> int:
     return W.f32_silu_bits(g)
 
 
-def _silu_rn_f32(g: int) -> int:
+def _silu_correctly_rounded_f32(g: int) -> int:
     c, v = W.f32_decode(g)
     if c == 0 and v == 0:
         return 0
@@ -37,21 +37,21 @@ def _silu_rn_f32(g: int) -> int:
 
 
 _ACTIVATIONS = {
-    ("silu", "rn"): lambda g: W.f32_to_bf16_rn_bits(_silu_rn_f32(W.bf16_to_f32_bits(g)), NAN_TORCH),
-    ("silu", "expf"): lambda g: W.f32_to_bf16_rn_bits(_silu_expf_f32(W.bf16_to_f32_bits(g)), NAN_F2FP),
+    ("silu", "correctly_rounded"): lambda g: W.f32_to_bf16_rn_bits(_silu_correctly_rounded_f32(W.bf16_to_f32_bits(g)), NAN_TORCH),
+    ("silu", "cuda_expf"): lambda g: W.f32_to_bf16_rn_bits(_silu_cuda_expf_f32(W.bf16_to_f32_bits(g)), NAN_F2FP),
     ("gelu_tanh", "cuda"): W.bf16_gelu_tanh_bits,
 }
-#: (ACT, MATH) -> (the up word passes `+ 0.0f`, the product's NaN word)
-_PRODUCT = {("silu", "rn"): (False, NAN_TORCH), ("silu", "expf"): (True, NAN_F2FP), ("gelu_tanh", "cuda"): (True, NAN_F2FP),
+#: (activation, routine) -> (the up word passes `+ 0.0f`, the product's NaN word)
+_PRODUCT = {("silu", "correctly_rounded"): (False, NAN_TORCH), ("silu", "cuda_expf"): (True, NAN_F2FP), ("gelu_tanh", "cuda"): (True, NAN_F2FP),
             ("gelu_erf", "cuda"): (True, NAN_F2FP)}
 
 
 @lru_cache(maxsize=None)
-def activation_words(act: str, math_: str) -> np.ndarray:
+def activation_words(act: str, routine: str) -> np.ndarray:
     """The activation's bf16 word for each of the 65,536 bf16 gate words."""
-    if (act, math_) == ("gelu_erf", "cuda"):
+    if (act, routine) == ("gelu_erf", "cuda"):
         return gelu_erf_words()
-    f = _ACTIVATIONS[(act, math_)]
+    f = _ACTIVATIONS[(act, routine)]
     out = np.fromiter((f(g) for g in range(1 << 16)), dtype=np.uint16, count=1 << 16)
     out.flags.writeable = False
     return out
@@ -63,12 +63,12 @@ def _bf16_rn(x: np.ndarray, nan: int) -> np.ndarray:
     return np.where(np.isnan(x), np.uint16(nan), r)
 
 
-def gated_act(act: str, math_: str, gate: np.ndarray, up: np.ndarray | None = None) -> np.ndarray:
-    """``GatedAct_v1{ACT=act, MATH=math_, QUANT=None}`` on bf16 words (uint16 arrays of one shape); without up, act(gate)."""
-    a = activation_words(act, math_)[np.asarray(gate, dtype=np.uint16)]
+def gated_activation(act: str, routine: str, gate: np.ndarray, up: np.ndarray | None = None) -> np.ndarray:
+    """``GatedActivation_v1{activation, routine, quantization=None}`` on bf16 words (uint16 arrays of one shape); without up, act(gate)."""
+    a = activation_words(act, routine)[np.asarray(gate, dtype=np.uint16)]
     if up is None:
         return a
-    plus_zero, nan = _PRODUCT[(act, math_)]
+    plus_zero, nan = _PRODUCT[(act, routine)]
     u = np.asarray(up, dtype=np.uint16)
     if plus_zero:
         u = np.where(u == 0x8000, np.uint16(0), u)
