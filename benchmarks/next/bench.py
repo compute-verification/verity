@@ -240,5 +240,6 @@ def main(argv: Sequence[str] | None = None, benchmarks: Callable[[], Mapping[str
     return 0 if r.guard.held else 1
 
 
-if __name__ == "__main__":  # the benchmarks import this module by its name, so run that one, not __main__
-    sys.exit(importlib.import_module(__spec__.name).main())
+if __name__ == "__main__":  # the benchmarks import this module by its package name, so run that one, not __main__
+    sys.path.insert(0, str(HERE.parents[1]))
+    sys.exit(importlib.import_module("benchmarks.next.bench").main())

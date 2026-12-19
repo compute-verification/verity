@@ -71,3 +71,14 @@ def test_the_command_lists_and_runs(tmp_path: Path, capsys: pytest.CaptureFixtur
 
 def test_the_registry_holds_every_benchmark_directory() -> None:
     assert set(B.registry()) == {d.name for d in B.HERE.iterdir() if (d / "benchmark.py").is_file()}
+
+
+def test_the_file_run_as_a_script_reaches_the_registry(tmp_path: Path) -> None:
+    """`python benchmarks/next/bench.py`, from anywhere, lists what `verity bench` lists."""
+    import subprocess
+    import sys
+
+    p = subprocess.run([sys.executable, str(B.HERE / "bench.py")], cwd=tmp_path, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert [line.split(":")[0] for line in p.stdout.splitlines()
+            if line and not line.startswith(" ")] == list(B.registry())
