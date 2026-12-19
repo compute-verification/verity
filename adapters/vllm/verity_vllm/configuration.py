@@ -38,12 +38,30 @@ class Card:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Checkpoint:
-    """The served weights: ``revision`` is the repository's full commit, ``config_sha512`` its config.json's digest."""
+class Hub:
+    """A hub repository at its full commit ``revision``."""
 
     repo: str
     revision: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Generated:
+    """Weights drawn from ``seed`` in the formats of the configuration ``base``'s checkpoint: its config.json with
+    ``sizes``' keys replaced and its lists of one entry a layer cut with them, and its tokenizer."""
+
+    base: str
+    seed: int
+    sizes: Mapping[str, int]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Checkpoint:
+    """The served weights: a directory whose config.json's digest is ``config_sha512``, which vLLM loads; ``source``
+    is what wrote it."""
+
     config_sha512: str
+    source: Hub | Generated
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -97,16 +115,12 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
     entry = _table(entries, name, name)
     _keys(entry, name, ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting", "capture_sizes",
                         "engine", "environment"))
-    checkpoint = _table(entry, "checkpoint", name)
-    _keys(checkpoint, f"{name}.checkpoint", ("repo", "revision", "config_sha512"))
     build = _table(entry, "build", name)
     built = _table(build, "extensions", f"{name}.build")
     _keys(build, f"{name}.build", ("vllm", "libraries", "extensions"))
     return Configuration(
         name=name,
-        checkpoint=Checkpoint(repo=_str(checkpoint, "repo", f"{name}.checkpoint"),
-                              revision=_hex(checkpoint, "revision", 40, f"{name}.checkpoint"),
-                              config_sha512=_hex(checkpoint, "config_sha512", 128, f"{name}.checkpoint")),
+        checkpoint=_checkpoint(_table(entry, "checkpoint", name), f"{name}.checkpoint"),
         card=card(_str(entry, "card", name), cards),
         build=Build(vllm=_hex(build, "vllm", 40, f"{name}.build"),
                     libraries=_strings(_table(build, "libraries", f"{name}.build"), f"{name}.build.libraries"),
@@ -140,6 +154,19 @@ def card(sku: str, cards: Path) -> Card:
         raise Refused("configuration-malformed", f"{where}.arch: sm_<major><minor>, then a or f, not {arch!r}")
     return Card(sku=sku, arch=arch, capability=(int(m[1]), int(m[2])), sms=_positive(count, "value", f"{where}.sm.count"),
                 drivers=tuple(d["value"] for d in drivers))
+
+
+def _checkpoint(table: Mapping[str, Any], where: str) -> Checkpoint:
+    source: Hub | Generated
+    if "base" in table:
+        _keys(table, where, ("config_sha512", "base", "seed", "sizes"))
+        sizes = _table(table, "sizes", where)
+        source = Generated(base=_str(table, "base", where), seed=_natural(table, "seed", where),
+                           sizes=MappingProxyType({k: _positive(sizes, k, f"{where}.sizes") for k in sizes}))
+    else:
+        _keys(table, where, ("config_sha512", "repo", "revision"))
+        source = Hub(repo=_str(table, "repo", where), revision=_hex(table, "revision", 40, where))
+    return Checkpoint(config_sha512=_hex(table, "config_sha512", 128, where), source=source)
 
 
 def _toml(path: Path) -> dict[str, Any]:
@@ -182,6 +209,13 @@ def _positive(table: Mapping[str, Any], key: str, where: str) -> int:
     value = table.get(key)
     if type(value) is not int or value < 1:
         raise Refused("configuration-malformed", f"{where}.{key}: a positive integer")
+    return value
+
+
+def _natural(table: Mapping[str, Any], key: str, where: str) -> int:
+    value = table.get(key)
+    if type(value) is not int or value < 0:
+        raise Refused("configuration-malformed", f"{where}.{key}: a natural number")
     return value
 
 

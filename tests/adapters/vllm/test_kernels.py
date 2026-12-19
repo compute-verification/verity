@@ -14,13 +14,19 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm import advice as A
 from verity_vllm.compiler.plan import EMPTY, Carry, Constant, plan_step
-from verity_vllm.configuration import Checkpoint, Configuration, load
+from verity_vllm.configuration import Checkpoint, Configuration, Hub, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm import pins
 from verity_vllm.kernels.kernel import Argument, Invocation
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import Model, describe
+
+
+def pinned(data: bytes) -> Checkpoint:
+    """A hub checkpoint whose config.json is ``data``."""
+    return Checkpoint(config_sha512=hashlib.sha512(data).hexdigest(), source=Hub(repo="r", revision="0" * 40))
+
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 OLD = set(json.loads((FIXTURES / "kernels.json").read_text()))
@@ -132,7 +138,7 @@ def shape(*spans: tuple[int, int]) -> Invocation:
 
 def llama(**rope: object) -> Model:
     data = (FIXTURES / "configs" / "LLAMA32_1B.config.json").read_bytes()
-    m = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0,
+    m = describe(data, pinned(data), 1, 0,
                  ARCHITECTURES, {kind: b.describe for kind, b in DEFAULT.blocks.items()})
     return dataclasses.replace(m, rope=dataclasses.replace(m.rope, **rope))
 
