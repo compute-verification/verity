@@ -115,8 +115,10 @@ class Engine:
             self._add(arrive, [])
         self._each(_open, self._sites, [tuple(k) for k in keep], step.launch_tokens)
         self._scheduled = {}
-        self._api.step(self._llm)
-        taken = self._each(_take)
+        try:
+            self._api.step(self._llm)
+        finally:
+            taken = self._each(_take)
         want = {s.request: (s.start, s.length) for s in step.spans}
         if self._scheduled != want:
             raise Refused("launch-diverged", f"step {step.step}: the second engine scheduled {self._scheduled} "
