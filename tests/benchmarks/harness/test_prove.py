@@ -19,7 +19,6 @@ it prints from the store's records of record."""
 
 from __future__ import annotations
 
-import ast
 from dataclasses import replace
 
 import pytest
@@ -29,7 +28,6 @@ from prove_helpers import (
     GEMM32,
     GEMM64,
     NORM,
-    REPO,
     SESSIONS,
     _outside_a_research_run,  # noqa: F401  (autouse)
     plan,
@@ -238,31 +236,6 @@ def test_a_types_row_names_the_definition_that_priced_it_and_which_form_of_the_t
     cells = [{"block": name, "type": "", "taken": 1.0} for name in defs]
     spot = P.Spot(flock, plan(cells), P.Serving(0.5, 4.0, "stated")).table(census)
     assert [(r.cost.definition, r.cost.note) for r in spot.rows] == [(c.definition, c.note) for c in by.values()]
-
-
-def test_the_steady_rows_are_the_types_measured_at_steady_state_as_the_planner_reads_them():
-    """`--steady-rows`' file holds a row for each block type its own steady-state row measures, by its census name, with
-    the statement's GPU-seconds and blocks that row timed, and none for a type priced from its family's row, a single
-    session or the k_log model; every row has the fields the break-even planner's reader requires."""
-
-    defs = {'Head_v1{K=4,DOT={"fn":"Dot_v1"},FIRST=false}': 20, 'Head_v1{K=4,DOT={"fn":"Dot_v1"},FIRST=true}': 20,
-            "Head_v1{K=4,LAYER=9}": 21, "Head_v1{K=8,FIRST=false}": 20}
-    census = P.Census.of({"tokens": {"prefill": 1, "decode": 0}, "per_request": {"circuit_macs": 1, "macs": 1}, "definitions": {
-        name: {"k_log": k, "of": {"Head_v1": "row"}, "prefill": 1, "decode": 0} for name, k in defs.items()}})
-    rows = (steady("head", "Head_v1{K=4,DOT=Dot_v1,FIRST=False}", "r20260101-000000-0001", 8, 12.0),
-            steady("head-first", "Head_v1{K=4,DOT=Dot_v1,FIRST=True}", "r20260101-000000-0002", 4, 16.0, provers=1, cores=24,
-                   art="art:" + "ab" * 32))
-    doc = P.report(PF.Flock(rows, SESSIONS, "art:card").table(census), 1.0)
-    assert [r["source"] for r in sorted(doc["rows"], key=lambda r: list(defs).index(r["block"]))] == [
-        P.STEADY, P.STEADY, P.FAMILY, P.MODELED]
-    first, later = list(defs)[1], list(defs)[0]
-    assert P.steady_rows(doc) == {"rows": [
-        {"block": first, "statement_seconds": 16.0, "blocks": 4, "provers": 1, "cores": 24, "record": "art:" + "ab" * 32},
-        {"block": later, "statement_seconds": 12.0, "blocks": 8, "provers": 1, "cores": 10, "record": "r20260101-000000-0001"}]}
-    reader = ast.parse((REPO / "benchmarks" / "spot_figures" / "breakeven" / "reprice.py").read_text())
-    fields = next(ast.literal_eval(n.value) for n in reader.body
-                  if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "STEADY_FIELDS")
-    assert fields and all(set(fields) <= set(r) for r in P.steady_rows(doc)["rows"])
 
 
 def test_a_type_is_priced_at_the_stated_prover_count_from_rows_at_that_count_only():

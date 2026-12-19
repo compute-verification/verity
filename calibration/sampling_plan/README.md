@@ -99,7 +99,7 @@ uv run python calibration/sampling_plan/glm53.py [--requests N] [--stop T [--del
 uv run python calibration/sampling_plan/cpu_budget.py --plan PLAN.json --slots 17 --hours 2.5 --out DIR
 ```
 
-- `recursion.py`: one recursive session's cost per monitoring period. It reads a `benchmarks/recursion_e2e` result's
+- `recursion.py`: one recursive session's cost per monitoring period. It reads a recursive session's result's
   measured parts (the inner run, V*'s staging, V*'s ZK-served releases and the Lean step), with the same proof blocks'
   non-recursive `--zk` session beside them, and scales them to every machine-window of the census's datacenter
   (`dc-12500-machines-600s`) and of the world (`calibration/slowdown`'s `world-h200` fleet, in the datacenter's windows,
@@ -117,10 +117,10 @@ Each with its source and status, measured or assumed:
 - `inputs.json`: the models' shapes (Llama-3.1-8B, Qwen3-8B); the rows' inputs (price ratio, rounds, throughput, a request's context, commitment speeds, PoUB's receipts
   and passes, decode's step and its compression latency), each with a low and a
   high; and the observations the cost model is fitted from,
-  Flock's zero-knowledge sessions on sm_120 (`benchmarks/one_stage/zk_cost.py`'s of s8 coordinates, and A8's of PoUB's
+  Flock's zero-knowledge sessions on sm_120 (of s8 coordinates, and of PoUB's
   opening proof block, `BlockOpeningCheck_v1`, at twice their ANDs, its proving only), with the builds and
   hardware they key; and the `h200` card: the deployed prover's sessions on GLM-5.3's proof blocks on one
-  H200 (`zk_cost.py`'s served types, arm dev), in H200 GPU-seconds at that card's price ratio.
+  H200 (its served types, arm dev), in H200 GPU-seconds at that card's price ratio.
 
 This directory's suite (`tests/calibration/sampling_plan/`) tests the cost model's rows against these inputs.
 

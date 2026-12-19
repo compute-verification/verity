@@ -70,7 +70,7 @@ def test_every_suite_that_reaches_the_kit_starts_each_test_outside_a_run():
 def test_the_rule_finds_a_suite_by_its_inputs_and_a_fixture_by_what_it_deletes():
     assert holds(["benchmarks/harness"]) and holds(["benchmarks/harness/verity_bench/kit.py"])
     assert not holds(["benchmarks/harness/specs", "benchmarks/harness/README.md", "verity", "."])
-    assert {"tests", "tests/benchmarks/harness", "tests/benchmarks/compute"} <= set(reaching())
+    assert {"tests", "tests/benchmarks/harness", "tests/calibration/perplexity"} <= set(reaching())
     assert unsets_both("import pytest\n\n" + FIX)
     assert not unsets_both("import pytest\n\n" + FIX.replace("(autouse=True)", ""))
     assert not unsets_both("import pytest\n\n" + FIX.replace('"OUT"', '"ELSE"'))

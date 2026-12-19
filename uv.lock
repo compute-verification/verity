@@ -33,7 +33,6 @@ members = [
     "verity",
     "verity-attester-timing",
     "verity-bench",
-    "verity-bench-specs",
     "verity-bench-tests",
     "verity-check",
     "verity-check-tests",
@@ -60,8 +59,6 @@ members = [
     "verity-machine-model",
     "verity-machine-model-tests",
     "verity-native-peak",
-    "verity-network-e2e",
-    "verity-network-traces",
     "verity-numerical",
     "verity-numerical-tests",
     "verity-ops",
@@ -69,8 +66,6 @@ members = [
     "verity-pouw-benchmarks",
     "verity-pouw-verifier-difftest",
     "verity-pouw-window-difftest",
-    "verity-proof-throughput",
-    "verity-proof-throughput-tests",
     "verity-slack-events",
     "verity-tc-probe",
     "verity-tc-probe-fp4",
@@ -2356,7 +2351,6 @@ dev = [
     { name = "verity-flock" },
     { name = "verity-numerical" },
     { name = "verity-ops" },
-    { name = "verity-proof-throughput" },
     { name = "verity-vllm" },
 ]
 
@@ -2388,7 +2382,6 @@ dev = [
     { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
     { name = "verity-numerical", editable = "benchmarks/numerical" },
     { name = "verity-ops", editable = "infra/ops" },
-    { name = "verity-proof-throughput", editable = "benchmarks/proof_throughput" },
     { name = "verity-vllm", editable = "adapters/vllm" },
 ]
 
@@ -2423,11 +2416,6 @@ requires-dist = [
     { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
     { name = "verity-vllm", editable = "adapters/vllm" },
 ]
-
-[[package]]
-name = "verity-bench-specs"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/harness/specs" }
 
 [[package]]
 name = "verity-bench-tests"
@@ -2770,28 +2758,6 @@ requires-dist = [
 provides-extras = ["torch"]
 
 [[package]]
-name = "verity-network-e2e"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/network_e2e" }
-dependencies = [
-    { name = "verity" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "verity", editable = "." }]
-
-[[package]]
-name = "verity-network-traces"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/network_traces" }
-dependencies = [
-    { name = "verity" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "verity", editable = "." }]
-
-[[package]]
 name = "verity-numerical"
 version = "0.1.0"
 source = { editable = "benchmarks/numerical" }
@@ -2890,38 +2856,6 @@ source = { virtual = "tests/verity/protocols/accounting/compute/pouw/verifier/le
 name = "verity-pouw-window-difftest"
 version = "0.0.0"
 source = { virtual = "tests/verity/protocols/accounting/compute/pouw/verifier/lean/window" }
-
-[[package]]
-name = "verity-proof-throughput"
-version = "0.1.0"
-source = { editable = "benchmarks/proof_throughput" }
-dependencies = [
-    { name = "numpy" },
-    { name = "research" },
-    { name = "verity" },
-    { name = "verity-flock" },
-    { name = "verity-numerical" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "numpy" },
-    { name = "research", editable = "tools/research" },
-    { name = "verity", editable = "." },
-    { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
-    { name = "verity-numerical", editable = "benchmarks/numerical" },
-]
-
-[[package]]
-name = "verity-proof-throughput-tests"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/proof_throughput" }
-dependencies = [
-    { name = "verity-proof-throughput" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "verity-proof-throughput", editable = "benchmarks/proof_throughput" }]
 
 [[package]]
 name = "verity-slack-events"

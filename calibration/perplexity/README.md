@@ -27,15 +27,15 @@ verity bench ppl tables [steps|arms|windows|models|baseline]...                 
 verity bench ppl metrics DIR/results.json                                         # its metrics, through the kit
 ~~~
 
-**On one H200**, from a clone, Llama 3.2 1B (the compute benchmark's model) on C4 at 2048, as shipped and with its
+**On one H200**, from a clone, Llama 3.2 1B on C4 at 2048, as shipped and with its
 linears as Pearl-C's served kernel computes them (`pearl-c-linears`), reported as `metrics.toml`'s three metrics:
 
 ~~~text
 research run --on NODE --gpus 1 --project verity --source . --cwd source --timeout 90m -- env WORK=/workspace bash calibration/perplexity/h200.sh
 ~~~
 
-`h200.sh` takes an idle H100 or H200 (under `gpu-lease` where the node has it), the venv and HF cache
-`benchmarks/compute/serve.sh` uses (`$WORK/venv312`, bootstrapped as serve.sh does when absent; `$WORK/hf`, where the
+`h200.sh` takes an idle H100 or H200 (under `gpu-lease` where the node has it), its venv and HF cache
+(`$WORK/venv312`, bootstrapped when absent; `$WORK/hf`, where the
 checkpoint is fetched once, 2.5 GB), builds the sm_90a cubin (`benchmarks/harness/setup/pearl_c_sm90.sh`) and, for
 `pearl-c-linears`, whose salt is the in-process challenger's coin, `pouw-verifier-difftest` with elan's `lake`, fetches the
 C4 shard from the hub into the same cache (its sha256 held to `datasets.json`'s), runs `run.py eval ... pearl-c-linears`
@@ -47,16 +47,14 @@ e.g. `fp8-linears`, the same linears in plain E4M3 with no noise, and `PPL_OUT` 
 C4 at 2048, `metrics.toml`'s axis, writes the metrics: `run.py metrics` refuses another set, and `SET=wikitext2` writes
 its table alone.
 
-`pearl-c-linears` is the compute benchmark's served arithmetic (`pearl-c-h100-v1-h3` in
-`benchmarks/harness/specs/llama32-1b-1gpu-pouw-protocol-served.toml`): its one step, `linear.pearl_c`, calls the
+`pearl-c-linears` is the compute benchmark's served arithmetic (Pearl-C's `pearl-c-h100-v1-h3`): its one step, `linear.pearl_c`, calls the
 served engine's own kernel, `verity_torch.pouw.PearlCDeviceRun.gemm` on the sm_90a cubin, with x and W in BF16, so
 every decoder linear is the FP8 E4M3 forming with Pearl's noise, the K32 chain and the noise peeled off that serving
 runs; `lm_head` and attention stay bf16, as served (PoUW's executor sits at vLLM's `LinearBase` only). The bench keeps
 q, k and v, and gate and up, as separate products, where vLLM fuses them: each output column's arithmetic is the same,
 and the noise's seeds differ. No quantizer here is reused for it: the `fp` and `pc-fp8-*` arms scale by amax / 448 with
 no noise and no peel, which is not Pearl-C. Its gate, `pearl_c`, holds every call of `linear.pearl_c` to the served
-kernel's y being finite. `llama-3.2-1b` is `benchmarks/compute/load.toml`'s model at its revision, which a test holds
-it to.
+kernel's y being finite.
 
 `run.py metrics RESULTS.json` (`report.metrics`) reports a passed run of `pearl-c-linears` through the benchmark kit:
 `ppl.json`, and in the run's `result.json` `compute-accounting/perplexity-shipped` (the bf16 reference),

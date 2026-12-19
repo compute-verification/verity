@@ -1,6 +1,4 @@
 import json
-import tomllib
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,7 +11,6 @@ import run
 import spec
 import steps
 
-ROOT = Path(__file__).resolve().parents[3]
 LINEARS = ("self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_attn.o_proj", "mlp.gate_proj",
            "mlp.up_proj", "mlp.down_proj")
 BENCH = "r20000101-000001-pppp"
@@ -41,12 +38,6 @@ def test_the_arm_is_pearl_c_on_the_decoder_linears_alone():
     assert step.defn.name == "pearl_c" and not arm.attention
     assert all(step.applies(li, "linear", n) for li in (0, 15) for n in LINEARS)
     assert not step.applies(16, "linear", spec.HEAD)
-
-
-def test_the_model_is_the_one_the_compute_benchmark_serves():
-    load = tomllib.loads((ROOT / "benchmarks/compute/load.toml").read_text())
-    m = models.get("llama-3.2-1b")
-    assert (m["repo"], m["revision"], m["tokenizer"], m["gpus"]) == (load["model"], load["revision"], "llama3", 1)
 
 
 def test_each_seed_layer_and_linear_has_its_own_run_and_each_call_its_own_pass(llama, ids, monkeypatch):

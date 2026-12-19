@@ -41,7 +41,6 @@ Stdlib and ``verity_config.verity_settings`` only.  Outside the vLLM integration
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import sys
 from collections.abc import Iterable
@@ -92,8 +91,6 @@ SHARED = Registry(__file__, (), *(Setting(*a) for a in (
     ("PYTHONPATH", paths, (), WHERE, "Python's import roots (research's runner sets them from the workspace)"),
     ("OMP_NUM_THREADS", int, None, WHERE, "the threads of a CPU reference's BLAS: how fast it runs, not what it computes"),
     ("FILL_JOB", str, None, WHERE, "the fill job a process runs as (research's fill runner sets it): it names a run's outputs"),
-    ("DITHER_NUMA_RECORD", json.loads, None, WHERE, "the NUMA binding benchmarks/kernels/numabind/numabind.py started the process "
-                                                    "under, as JSON (it sets it): where the process ran, which a run records"),
 )), shared=False)
 
 

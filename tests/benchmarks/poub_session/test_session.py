@@ -874,51 +874,6 @@ def test_a_k_1_paced_root_asks_the_challenger_for_its_two_coins_in_one_round_tri
     assert row["agree"] and row["lean"]["outcome"] == "accepted" and row["lean"]["refused"] == 0, row
 
 
-def test_the_auditor_line_reads_each_groups_coin_and_last_root_off_the_challengers_log():
-    """`auditor_line.auditor_seen`: group g's coin at challenge coin g's release, and its last root at the first request
-    on the challenger's log that names the root sample g's coins were asked after. On a log that is the verifier's stamps
-    shifted, the line's groups are the verifier's; a later openings request lengthens them by as much; and an earlier
-    request naming that root, chal_(g+2)'s at k = 1, is the one read."""
-    import json
-
-    import auditor_line as al
-
-    got = {}
-    (r,), _ = run("honest", paces=[verifier.pace_of("1:4:40:2", 1.0)],
-                  then=lambda v: got.update(reg=wire.registration_json(v.registration)))
-    seen = r["windows_seen"]
-    n, R, A = len(seen), [w["released_ns"] for w in seen], [w["arrivals_ns"][-1] for w in seen]
-
-    def log(late: int, named: bool) -> list[str]:
-        lines = [json.dumps({"event": "commitment", "root": "0" * 128})]
-        for g in range(n):
-            for label, after, at in (("poub/challenge", f"{g - 2:0128x}" if named and g >= 2 else "f" * 128, R[g] - 1),
-                                     ("poub/sample", f"{g:0128x}", A[g] + late)):
-                lines.append(json.dumps({"event": "root", "label": label, "index": g, "root": after,
-                                         "received_at": at + 100}))
-                lines.append(json.dumps({"event": "release", "label": label, "index": g, "after": after,
-                                         "released_at": at + 101}))
-        return lines
-
-    def lmax(s: dict) -> list[int]:
-        paced = verifier.recorded_paced(s, got["reg"], figures=FIGURES, host_bytes=0)
-        return [x["l_max_ns"] for x in paced["stretches"]]
-
-    shifted, how = al.auditor_seen(log(0, False), seen)
-    assert [w["released_ns"] for w in shifted] == [x + 100 for x in R]
-    assert [w["arrivals_ns"] for w in shifted] == [[x + 100] for x in A]
-    assert how == {"last_root_first_named_by": {"poub/sample": n}}
-    assert al.group_l(shifted) == al.group_l(seen) and lmax({**r, "windows_seen": shifted}) == lmax(r)
-    late, _ = al.auditor_seen(log(3, False), seen)
-    assert al.group_l(late) == [max(A[g] + 103, R[g + 1] + 100) - R[g] - 100 for g in range(n - 1)]
-    named, how = al.auditor_seen(log(3, True), seen)
-    assert [w["arrivals_ns"] for w in named] == ([[R[g + 2] + 99] for g in range(n - 2)]
-                                                 + [[A[g] + 103] for g in (n - 2, n - 1)])
-    assert how == {"last_root_first_named_by": {"poub/challenge": n - 2, "poub/sample": 2}}
-    with pytest.raises(ValueError, match="not one of each for each of"):
-        al.auditor_seen(log(0, False)[:-4], seen)
-
-
 def test_the_line_of_record_reads_the_lean_verifiers_record_of_the_session():
     """`verifier.recorded_inputs`: the line's groups' passes, windows and registered blocks are the Lean verifier's
     record of the session (`lean_record`, which a run from before sessions kept it reads back from its `record` and
@@ -989,28 +944,6 @@ def test_the_line_of_record_deducts_at_least_the_auditors_s_chip():
     assert larger_inputs["chip_bytes"] == larger
     larger_paced = verifier.recorded_paced(at(larger), got["reg"], figures=FIGURES, host_bytes=0)
     assert larger_paced["chip_blocks"] == -(-larger // b)
-
-
-def test_the_auditor_line_reads_a_last_root_by_its_request_not_by_its_value():
-    """A prover that repeats a root doesn't make a group's last root early on the challenger's clock: window 2's last
-    root is also its boundary chal_3's (asked before it came), and window 4's is window 1's, but `auditor_seen` reads
-    each at its openings request, so every L is the honest 1.5 coin intervals."""
-    import json
-
-    import auditor_line as al
-
-    n, X, Y = 6, "a" * 128, "b" * 128
-    seen = [{"released_ns": 1000 * g + 1000, "arrivals_ns": [1000 * g + 2500]} for g in range(n)]
-    lines = [json.dumps({"event": "commitment", "root": "0" * 128})]
-    for g in range(n):
-        for label, after, at in (("poub/challenge", X if g == 3 else f"{2 * g:0128x}", 1000 * g + 999),
-                                 ("poub/sample", {2: X, 4: Y, 1: Y}.get(g, f"{2 * g + 1:0128x}"), 1000 * g + 2500)):
-            lines.append(json.dumps({"event": "root", "label": label, "index": g, "root": after, "received_at": at}))
-            lines.append(json.dumps({"event": "release", "label": label, "index": g, "after": after,
-                                     "released_at": at + 1}))
-    got, how = al.auditor_seen(lines, seen)
-    assert [w["arrivals_ns"] for w in got] == [[1000 * g + 2500] for g in range(n)]
-    assert al.group_l(got) == [1500] * (n - 1) and how == {"last_root_first_named_by": {"poub/sample": n}}
 
 
 def test_a_paced_session_whose_openings_come_beside_its_passes_gets_the_same_verdicts_from_both_verifiers():
@@ -1730,15 +1663,6 @@ def test_a_reader_apart_hands_on_each_frame_in_order_and_ends_with_the_stream_or
 @pytest.mark.parametrize("name", ["p1024/k3/masked", "p1024/k2/masked", "p512/k2"])
 def test_codec_names_round_trip(name):
     assert wire.codec_named(name).name == name
-
-
-def test_the_predicted_rate_is_the_samples_chance_to_miss_every_dropped_receipt():
-    import summary
-
-    assert summary.miss(100, 0, 10) == 1.0 and summary.miss(10, 1, 10) == 0.0
-    assert summary.miss(20, 2, 2) == pytest.approx(18 / 20 * 17 / 19)
-    U, f, s = 68 << 22, 2.0 ** -14, 2773
-    assert summary.miss(U, round(f * U), s) == pytest.approx((1 - f) ** s, rel=1e-4)
 
 
 @pytest.mark.parametrize("module", ["prover", "node"])

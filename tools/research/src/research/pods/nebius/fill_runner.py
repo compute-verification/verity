@@ -140,7 +140,7 @@ FENCE_MAX_CPUS, FENCE_MAX_H = 8, 4
 # whole cores here alone, which only a top-level slice reaches while user.slice and system.slice are confined to 0-123
 TIMING_CPU_SET = os.environ.get("FILL_TIMING_CPU_SET", "124-191")
 TIMING_SLICE = os.environ.get("FILL_TIMING_SLICE", "vy-timing.slice")
-# a chunk is 55 min plus its startup (benchmarks/network_traces/run.sh leases --max-min 60); booked windows still bound it
+# a chunk is 55 min plus its startup (a timing job leases --max-min 60); booked windows still bound it
 TIMING_MAX_MIN = int(os.environ.get("FILL_TIMING_MAX_MIN", "60"))
 # how far past its max_min a timing job may hold its GPU: gpu-lease's SIGKILL 20 s after it, a tick to see what outlived the
 # job, and the stop's 20 s to SIGKILL

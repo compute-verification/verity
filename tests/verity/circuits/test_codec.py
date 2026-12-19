@@ -236,7 +236,7 @@ def test_decode_refuses_a_record_its_registered_composite_refuses():
     lookalike = json.loads(text.replace("FIRST=true", "FIRST=1").replace('"FIRST":true', '"FIRST":1'))
 
     class Lookup:
-        """A registry as the decoder reads one, through `in` and `[]` alone (benchmarks/one_stage/replay.py's stand-ins)."""
+        """A registry as the decoder reads one, through `in` and `[]` alone."""
 
         def __contains__(self, fid: str) -> bool:
             return fid in REGISTRY

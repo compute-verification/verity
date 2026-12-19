@@ -473,7 +473,7 @@ def test_a_run_through_the_stub_verifier_leaves_verifier_pys_record_which_fetch_
         svc, tmp_path):
     """The one test that runs a session (with the Lean verdict, so it builds the Lean verifier and the difftest): what
     the cheaper tests can't show is that the runner's out/ is the one `replay.py` reads, from a real transcript, gzipped,
-    summed and shipped (that `auditor_line.py` reads it is `tests/benchmarks/poub_session/test_live_verifier_host.py`'s)."""
+    summed and shipped."""
     units = Units()
     rc, out = call(svc, [*BASE, "--paced", "2:8:40:2"], units)
     assert rc == 0, out

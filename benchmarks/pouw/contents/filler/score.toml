@@ -1,3 +1,0 @@
-order = 40
-tool = "The locked scorer (filler-scorer/v5, SCORE-TP) and the arm contract with its baseline arm (`idle`)"
-files = "`score.py`, `scoring.py`, `arms.py`, `dscore.cu`, `rounds.cuh`"
