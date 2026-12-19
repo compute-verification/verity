@@ -1,6 +1,5 @@
 {
  "card_names_in_code": {
-  "benchmarks/memory/vcf_job.sh": 5,
   "benchmarks/poub_session/host_read.sh": 5,
   "benchmarks/poub_session/rows.sh": 6,
   "benchmarks/poub_session/sass_gate.py": 2,
@@ -57,8 +56,6 @@
   "ValueProduced": 1
  },
  "scheme_name_tables": {
-  "benchmarks/datacenter/datacenter/binding.py": 1,
-  "benchmarks/datacenter/datacenter/physical.py": 2,
   "benchmarks/numerical/python/verity_numerical/bench/placement.py": 1,
   "calibration/attester_timing/parties.py": 6,
   "calibration/attester_timing/run.py": 9,
@@ -69,8 +66,6 @@
   "verity/site/device.py": 1
  },
  "scheme_package_imports": {
-  "benchmarks/datacenter/datacenter/memory.py": 1,
-  "benchmarks/memory/run.py": 2,
   "benchmarks/numerical/python/verity_numerical/bench/unit_costs.py": 1,
   "benchmarks/poub_session/auditor_line.py": 6,
   "benchmarks/poub_session/gate_whatif.py": 1,

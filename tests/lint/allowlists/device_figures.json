@@ -8,7 +8,6 @@
     {"file": "library/circuits/op_circuits/registry/device_pins/NVIDIA_RTX_PRO_6000_Blackwell_Server_Edition.json", "count": 1, "lane": "proofs"},
     {"file": "library/circuits/op_circuits/registry/sparse_mla_split.py", "count": 1, "lane": "proofs"},
     {"file": "library/circuits/op_circuits/registry/tp_allreduce_nodes.json", "count": 2, "lane": "proofs"},
-    {"file": "benchmarks/datacenter/datacenter/examples.py", "count": 1, "lane": "network-accounting"},
     {"file": "benchmarks/numerical/bench-instances/v1/manifest.json", "count": 1, "lane": "compute-accounting"},
     {"file": "benchmarks/poub_session/auditor_line.py", "count": 1, "lane": "memory-accounting"},
     {"file": "benchmarks/pouw/filler/arms.py", "count": 1, "lane": "compute-accounting"},

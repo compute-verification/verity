@@ -609,8 +609,6 @@ KNOWN: dict[str, str] = {
     # benchmarks/
     "calibration/circuit_properties/circuit_properties/ops.py::Site":
         "homonym, an op's site in a Definition: rename (training)",
-    "benchmarks/datacenter/datacenter/observe.py::Trace":
-        "homonym, what a datacenter run leaves behind, all of it witness: rename (network-accounting)",
     "benchmarks/harness/verity_bench/served_table.py::Protocol":
         "homonym, a protocol's served benchmark results: rename (benchmarks)",
     "verity/protocols/proof/flock/prover/python/verity_flock/lowerings.py::Registry":

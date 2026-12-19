@@ -20,7 +20,7 @@
 | `../calibration/native_peak/` | — | a card's measured dense-GEMM throughput for one datatype | `verity calibrate native_peak` |
 | `../calibration/tensor_duty/` | compute-research | the H200 tensor clock's falsification test by duty cycle | `verity calibrate tensor_duty` |
 | `one_stage/` | — | the one-stage audit's runs, to the audit record, with its negatives | its scripts' headers |
-| `served_units/` | circuits | a served model's proof blocks proved a type at a time from synthetic values | `verity bench served_units` |
+| `served_units/` | circuits | the stager the harness's steady-state rows stage a served proof-block type with | `stage.py` |
 | `spot_proved/` | — | a replayed served step's values proved and audited end to end | `stage.py` |
 | `flock_s8_block/` | proofs | Flock --zk's price for a block of one int8 GEMM output row | `verity bench flock_s8_block` |
 | `prove/` | benchmarks | a proof system's prover cost on a workload, from the store's labelled records | `verity bench prove` |
@@ -34,14 +34,11 @@
 | `compile_cost/` | circuits | what compiling a class-G window's Programs costs, by phase | `verity bench compile_cost` |
 | `../calibration/circuit_properties/` | training | structural properties of a Boolean circuit's counted operations | `verity calibrate circuit_properties` |
 | `route_capture/` | — | what a served model executes: launch-shape classes and uncovered (route, statics) pairs | `verity bench route_capture` |
-| `compute/` | compute-accounting | the compute audit's number: the share of a served model's MACs Pearl+ credits | `verity bench compute` |
 | `../calibration/machine_model/` | compute-accounting | the ACCEL model of each measured card and a design's ε | `verity calibrate machine_model` |
 | `../calibration/attester_timing/` | network-accounting | the bits an interval moves through when the attester releases bytes | `verity calibrate attester_timing` |
 | `mempool/` | — | vLLM's page pool as memory-checked RAM, held to vLLM's own pool | `difftest.py` |
-| `datacenter/` | — | a datacenter as Verity accounts for it, as a small Python API | its README |
 | `../calibration/bandwidth/` | memory-accounting | the device ceilings PoUB's timing cites, and a node's interface report | `verity calibrate bandwidth` |
 | `poub_session/` | — | PoUB's session harness: verifier and prover over TCP, end to end | `verity bench poub_session` |
-| `memory/` | memory-accounting | the memory audit's number: the share of a node's read rate left uncertified | `verity bench memory` |
 | `kv_filler/` | — | the filler top-up beside vLLM serving, and its cost to inference | `bench.py` |
 | `../calibration/rate_squaring/` | memory-accounting | squaring rates modulo the codec's primes on the GPU and host IFMA | `verity calibrate rate_squaring` |
 | `ppl/` | compute-accounting | the perplexity an intervention on served matmuls or attention costs | `verity bench ppl` |

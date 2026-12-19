@@ -27,15 +27,15 @@ verity bench ppl tables [steps|arms|windows|models|baseline]...                 
 verity bench ppl metrics DIR/results.json                                         # its metrics, through the kit
 ~~~
 
-**On one H200**, from a clone, Llama 3.2 1B (the compute benchmark's model) on C4 at 2048, as shipped and with its
+**On one H200**, from a clone, Llama 3.2 1B on C4 at 2048, as shipped and with its
 linears as Pearl-C's served kernel computes them (`pearl-c-linears`), reported as `metrics.toml`'s three metrics:
 
 ~~~text
 research run --on NODE --gpus 1 --project verity --source . --cwd source --timeout 90m -- env WORK=/workspace bash calibration/perplexity/h200.sh
 ~~~
 
-`h200.sh` takes an idle H100 or H200 (under `gpu-lease` where the node has it), the venv and HF cache
-`benchmarks/compute/serve.sh` uses (`$WORK/venv312`, bootstrapped as serve.sh does when absent; `$WORK/hf`, where the
+`h200.sh` takes an idle H100 or H200 (under `gpu-lease` where the node has it), its venv and HF cache
+(`$WORK/venv312`, bootstrapped when absent; `$WORK/hf`, where the
 checkpoint is fetched once, 2.5 GB), builds the sm_90a cubin (`benchmarks/harness/setup/pearl_c_sm90.sh`) and, for
 `pearl-c-linears`, whose salt is the in-process challenger's coin, `pouw-verifier-difftest` with elan's `lake`, fetches the
 C4 shard from the hub into the same cache (its sha256 held to `datasets.json`'s), runs `run.py eval ... pearl-c-linears`
@@ -55,8 +55,7 @@ runs; `lm_head` and attention stay bf16, as served (PoUW's executor sits at vLLM
 q, k and v, and gate and up, as separate products, where vLLM fuses them: each output column's arithmetic is the same,
 and the noise's seeds differ. No quantizer here is reused for it: the `fp` and `pc-fp8-*` arms scale by amax / 448 with
 no noise and no peel, which is not Pearl-C. Its gate, `pearl_c`, holds every call of `linear.pearl_c` to the served
-kernel's y being finite. `llama-3.2-1b` is `benchmarks/compute/load.toml`'s model at its revision, which a test holds
-it to.
+kernel's y being finite.
 
 `run.py metrics RESULTS.json` (`report.metrics`) reports a passed run of `pearl-c-linears` through the benchmark kit:
 `ppl.json`, and in the run's `result.json` `compute-accounting/perplexity-shipped` (the bf16 reference),
