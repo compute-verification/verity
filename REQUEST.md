@@ -1,10 +1,23 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Status: on hold.** The plain arm cannot serve on a B300 (your `runs/f55ea6badd/RESULT.md`); the fix is being
-built and this request will move to its commit. Meanwhile see `WHILE-YOU-WAIT.md` beside this file.
+**Status: ready to run** at commit `82a7f8e1d5db`.
+
+Fixed from your `runs/f55ea6badd/RESULT.md` and read ahead of the node:
+
+- **The plain arm's baseline.** Stock vLLM has no `cooperative_topk` image for this card, as you found. The session
+  now also builds vLLM's own `cooperative_topk.cu`, unpatched, for the card (`build_ext.py --stock`, its own digest),
+  and the plain arm routes that one op to it and nothing else. `build_selectors` therefore compiles two extensions.
+  If the stock build fails to compile for sm_103a, send `build_selectors.log`.
+- **A dead engine** now stops the launch at once and the error names the engine's first exception.
+- **`stage_checkpoint`** records the seconds the staging took.
+- **The recording arm refused every request** (`sampling-unrecorded`): vLLM turns an unset `bad_words` into `[]`.
+  Fixed; the node had not reached it yet.
+- **Replay** now computes the outputs vLLM never stores and supplies the advice inputs, so `replay_figure` should get
+  further than a first `values-unavailable`.
+- If any serve log says `no kernel image`, send the op's name and the traceback: your answer 2 lists the candidates.
 
 Same run as the first version of this request; this replaces it. Run the one-card command below at commit
-`f55ea6badda5` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
+`82a7f8e1d5db` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
 the reservation.
 
 - `VERITY_BENCH_VENV`, `CC_SHIM` and `CUDA_HOME`: the `/users` copies your answers 2 and 3 name (`venv312`,
@@ -27,7 +40,7 @@ the reservation.
   `close_epoch` and `precheck_figure` exercise that emitter. `summary.json` reports its nodes and bytes.
 - The requests are synthetic (random token ids from a seed), so nothing in `out/` is anyone's prompt. Send
   `summary.json`, `steps.jsonl`, `stages.jsonl`, `node.txt`, `result.json`, each `<step>.log`, `run.log`, and the last
-  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/f55ea6badd/` on
+  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/82a7f8e1d5/` on
   `cursor/ideal-runs`. Leave `advice/` and `ties/` out.
 - Open questions 2 to 8 below are answered by your ANSWERS.md; ignore them. Question 1 is what this run answers.
 - Do not run the eight-card or full-model commands yet; each will be its own request.
