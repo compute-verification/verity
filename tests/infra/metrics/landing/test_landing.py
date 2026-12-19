@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parents[3]
 sys.path.insert(0, str(ROOT))
 
-from benchmarks.landing import landing as L  # noqa: E402
+from infra.metrics.landing import landing as L  # noqa: E402
 
 RUN = "r20000101-000000-aaaa"
 STAMP = {"card": "none", "gpus": [], "driver": None, "cuda": None, "node": "test", "commit": "d" * 40}

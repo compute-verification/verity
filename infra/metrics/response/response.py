@@ -4,7 +4,7 @@ answer are), the 90th percentile of minutes to the answer, an open ask at its ag
 `top/lead-response-p90-minutes`; and the count of those asks open now for over 30 minutes, as
 `top/lead-asks-open-over-30-min`. Lower is better: the targets are 30 minutes and none.
 
-    research run --project verity --cwd source -- uv run python benchmarks/communication/response.py
+    research run --project verity --cwd source -- uv run python infra/metrics/response/response.py
 
 It reads Linear with the app's LINEAR_CLIENT_ID and LINEAR_CLIENT_SECRET (else LINEAR_API_KEY), which the control pod,
 where its rows run (`runs = "control"`), holds, as does an agent VM with the team's keys, and writes the result and
@@ -45,7 +45,7 @@ def main() -> int:
     w.measurement(P90, narrow["p90"], "minutes", target=30, mark="measured",
                   why=None if narrow["received"] else "no ask was rung in the window")
     w.measurement(OPEN, sum(not r["wide"] for r in rep["open_over"]), "asks", target=0, mark="measured")
-    w.validation("passed", "benchmarks/communication/response.py",
+    w.validation("passed", "infra/metrics/response/response.py",
                  f"read {len(comments)} comments since {rep['since']}: {narrow['received']} asks to at most "
                  f"{response.MAX_HANDLES} handles, {narrow['open']} open", evidence=["response.json"])
     return 0
