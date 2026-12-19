@@ -30,6 +30,8 @@ Registered functions (all `Name_v1`):
                                                         and its lse)
   RaggedMhaTrtllm{T,NH,DN,DR,DV,BN,DOT,SCALE,LSE}       (q: NH x (DN+DR), k: T x NH x (DN+DR), v: T x NH x DV) -> NH x DV (LSE:
                                                         and NH lse): one query token's heads
+  RaggedMhaPartsTrtllm{T,NH,DN,DR,DV,BN,DOT,SCALE,LSE}  (q_nope: NH x DN, q_rope: NH x DR, k_nope: T x NH x DN, k_rope: T x DR,
+                                                        v) -> as RaggedMhaTrtllm: the query and keys in the parts vLLM joins
   RaggedMhaContextTrtllm{C,T,NH,DN,DR,DV,BN,DOT,SCALE}  (q, kc: C x NH x (DN+DR), vc: C x NH x DV, k, v) -> NH x DV: a
                                                         token with C keys of context (none at C = 0) in a step with context
 """
@@ -229,6 +231,29 @@ def RaggedMhaTrtllm(B, S, q, k, v):
     return tuple_of(*r) if S.LSE else r
 
 
+def parts_type(S, bf16=BF16, f32=F32):
+    """A query token's signature with its query and keys in their no-rope and rope parts, the rope part of a key one row
+    every head shares."""
+    _, out = token_type(S, bf16=bf16, f32=f32)
+    return ((("q_nope", Array(S.NH, Array(S.DN, bf16))), ("q_rope", Array(S.NH, Array(S.DR, bf16))),
+             ("k_nope", Array(S.T, Array(S.NH, Array(S.DN, bf16)))), ("k_rope", Array(S.T, Array(S.DR, bf16))),
+             ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16))))), out)
+
+
+@composite("RaggedMhaPartsTrtllm", 1, ["T", "NH"] + HEAD_STATICS[1:], parts_type, conformance=_CONF)
+def RaggedMhaPartsTrtllm(B, S, q_nope, q_rope, k_nope, k_rope, v):
+    """`RaggedMhaTrtllm_v1` of the query [q_nope | q_rope] and the keys [k_nope | k_rope], as vLLM's dense prefill joins them
+    (`torch.cat` of the query's parts, `_concat_k_nope_k_pe` broadcasting a key's rope part to every head) before the kernel
+    reads them: head h's `RaggedMhaHeadTrtllm_v1` over the joined rows, the join wiring alone."""
+    NH, DN, DR, D, T = S.NH, S.DN, S.DR, S.DN + S.DR, S.T
+    q = Coll(Array(NH, Array(D, BF16)), concat([part for h in range(NH) for part in (
+        q_nope.refs.slice(h * DN, (h + 1) * DN), q_rope.refs.slice(h * DR, (h + 1) * DR))]))
+    k = Coll(Array(T, Array(NH, Array(D, BF16))), concat([part for t in range(T) for h in range(NH) for part in (
+        k_nope.refs.slice((t * NH + h) * DN, (t * NH + h + 1) * DN), k_rope.refs.slice(t * DR, (t + 1) * DR))]))
+    r = heads(B, S, RaggedMhaHeadTrtllm, T, S.LSE, q, k, v)
+    return tuple_of(*r) if S.LSE else r
+
+
 def context_type(S, mask=(), bf16=BF16):
     """A token-with-context's signature, `mask`'s parameters after v."""
     D = S.DN + S.DR
@@ -298,13 +323,16 @@ def chain(row, family: tuple, softmax, end) -> list[tuple[object, int]]:
 
 def head_chain(row) -> list[tuple[object, int]]:
     """The units a `RaggedMhaTrtllm*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many (LSE:
-    the end with the lse)."""
+    the end with the lse); a `RaggedMhaPartsTrtllm_v1` binding's are its `RaggedMhaTrtllm_v1` twin's."""
+    if getattr(row, "defn", None) is RaggedMhaPartsTrtllm:
+        row = bind(RaggedMhaTrtllm, **row.bindings)
     return chain(row, (RaggedMhaHeadTrtllm, RaggedMhaTrtllm, RaggedMhaContextTrtllm), RaggedMhaSoftmaxTrtllm,
                  lambda S, with_lse: (bind(RaggedMhaLseEndTrtllm, DV=int(S["DV"]), SCALE=S["SCALE"]) if with_lse else
                                       bind(X.SparseMlaEndTrtllm, NL=1, DV=int(S["DV"]))))
 
 
 RAGGED_MHA_TRTLLM_COMPOSITES = [RaggedMhaSoftmaxTrtllm, RaggedMhaLseEndTrtllm, RaggedMhaHeadTrtllm, RaggedMhaTrtllm,
-                                   RaggedMhaContextTrtllm]
+                                   RaggedMhaPartsTrtllm, RaggedMhaContextTrtllm]
 #: each family serving stages as its cut, never whole (circuit-check's ``block`` holds each unit to the Flock block)
-CUTS = {"RaggedMhaHeadTrtllm_v1": head_chain, "RaggedMhaTrtllm_v1": head_chain, "RaggedMhaContextTrtllm_v1": head_chain}
+CUTS = {"RaggedMhaHeadTrtllm_v1": head_chain, "RaggedMhaTrtllm_v1": head_chain, "RaggedMhaPartsTrtllm_v1": head_chain,
+        "RaggedMhaContextTrtllm_v1": head_chain}

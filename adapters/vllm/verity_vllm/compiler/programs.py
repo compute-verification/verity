@@ -145,6 +145,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
                        {"selection": "selection"}))
     ops += [_op(at, "sparse_mla", p, kv, (NH * W, NH * a.v_head),
                 {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "latent": _r("latent"),
+                 "k_pe": Read(key="latent", columns=column_runs(a.kv_latent, R), prefix=True),
                  "selection": _r("selection"), "rope": rope}, {"o": "o"}),
             _op(at, "linear", o_proj, wf, (NH * a.v_head, H), {"x": _r("o")}, {"y": "attn"})]
     return ops + _summed(model, at, a.reduces, o_proj, "attn")

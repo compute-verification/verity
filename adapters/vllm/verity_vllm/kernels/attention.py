@@ -1,6 +1,6 @@
 """The attention kernels: grouped-query attention's rotation; and the sparse latent attention kernels on the fp8
-latent cache: the cache write, the indexer's keys, the query's absorption and rope, the indexer, and the
-attention."""
+latent cache: the cache write, the indexer's keys, the query's absorption and rope, the indexer, and the attention with
+its dense prefills."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 
 from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_norm, dsa_topk_mask
-from op_circuits.registry.boolean_rope import RoPE
+from op_circuits.registry.boolean_rope import RoPE, RoPEGptJV2
+from op_circuits.registry.ragged_mha_trtllm import RaggedMhaPartsTrtllm
 from op_circuits.registry.sparse_mla_trtllm import SparseMlaE4m3Trtllm, ctas_kv
 from verity.circuits.defs import FunctionDefinition
 
@@ -22,6 +23,7 @@ from ..pins import CANONICAL_DSA_TOPK, Pin
 from .kernel import (
     Advice,
     Argument,
+    Columns,
     Builder,
     Call,
     Entry,
@@ -30,12 +32,16 @@ from .kernel import (
     Place,
     Rows,
     Invocation,
+    Kernel,
+    Operand,
     Signature,
     ViewRule,
+    Window,
     Wired,
     column_runs,
     layer,
     relabel,
+    shifted,
     tokens,
 )
 from .single_launch import operand, parameter
@@ -106,28 +112,43 @@ def sparse_mla(model: Model, invocation: Invocation, configuration: Configuratio
     return attention
 
 
+DECODE_ROWS = {8: 128, 16: 128, 32: 128, 64: 256, 128: 1024}
+"""vLLM's FlashInfer sparse MLA backend's most rows of a decode, by the rank's heads (1024 at any other count), raised to a
+verify step's rows where those are more: the attention's split of a step, which the indexer does not share."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class Split:
-    """A pass's tokens as sparse MLA splits them: ``keys`` each token's key count, the first ``sparse`` of them read
-    through the indexer's selection and the rest prefills, ``prefills``, run densely."""
+    """A pass's tokens as one part of sparse MLA splits them: ``keys`` each token's key count, the first ``decode`` of
+    them its decodes' and the rest its ``prefills``'."""
 
     keys: tuple[int, ...]
-    sparse: int
+    decode: int
     prefills: tuple[Span, ...]
 
 
-def split(invocation: Invocation, configuration: Configuration, topk: int) -> Split:
-    """vLLM runs a step's decodes first and a prefill (a span longer than a decode's drafted rows plus one) densely
-    where every prefill row has at most ``topk`` keys; refused for a prefill before a decode."""
-    widest = 1 + (configuration.drafting.tokens if configuration.drafting else 0)
+def split(invocation: Invocation, rows: int) -> Split:
+    """vLLM's split of a step at ``rows``, a decode's most rows: the requests from the first one longer are prefills.
+    Refused for a prefill before a decode, which the batch's order never makes."""
     keys = tuple(s.start + i + 1 for s in invocation.spans for i in range(s.length))
-    long = [i for i, s in enumerate(invocation.spans) if s.length > widest]
-    if long and any(s.length <= widest for s in invocation.spans[long[0]:]):
+    long = [i for i, s in enumerate(invocation.spans) if s.length > rows]
+    if long and any(s.length <= rows for s in invocation.spans[long[0]:]):
         raise Refused("kernel-missing", f"step at layer {invocation.layer}: a prefill before a decode in the batch's order")
-    prefills = tuple(invocation.spans[i] for i in long)
-    if prefills and max(s.start + s.length for s in prefills) <= topk:
-        return Split(keys=keys, sparse=len(keys) - sum(s.length for s in prefills), prefills=prefills)
-    return Split(keys=keys, sparse=len(keys), prefills=())
+    prefills = invocation.spans[long[0]:] if long else ()
+    return Split(keys=keys, decode=len(keys) - sum(s.length for s in prefills), prefills=prefills)
+
+
+def indexer_split(invocation: Invocation, configuration: Configuration) -> Split:
+    """The indexer's split: past a verify step's rows, the prefill path, whatever its keys."""
+    return split(invocation, 1 + (configuration.drafting.tokens if configuration.drafting else 0))
+
+
+def attention_split(a: SparseMLA, invocation: Invocation, configuration: Configuration) -> tuple[Split, bool]:
+    """The attention's split, and whether its prefills run dense: each with at most top-k keys. Past them every row runs
+    as a decode; masked MHA, the other route past top-k, never runs on an fp8 cache."""
+    drafted = configuration.drafting.tokens if configuration.drafting else 0
+    rows = split(invocation, max(DECODE_ROWS.get(a.heads, 1024), 1 + drafted))
+    return rows, bool(rows.prefills) and max(s.start + s.length for s in rows.prefills) <= a.indexer.topk
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -213,9 +234,12 @@ class SparseMlaIndexer:
             raise Refused("kernel-missing", f"layer {invocation.layer}: {MAX_LOGITS_MB} is set; the plan splits at its default")
         a = sparse_mla(model, invocation, configuration)
         ix = a.indexer
-        rows = split(invocation, configuration, ix.topk)
+        attention, dense = attention_split(a, invocation, configuration)
+        if dense and not attention.decode:
+            return ()  # the dense prefill reads no selection, and vLLM skips the indexer for it
+        rows = indexer_split(invocation, configuration)
         b = Builder()
-        decode, prefill = range(rows.sparse), range(rows.sparse, len(rows.keys))
+        decode, prefill = range(rows.decode), range(rows.decode, len(rows.keys))
         for part, (logits, topk) in ((prefill, ("vllm.utils.deep_gemm.fp8_fp4_mqa_logits", "top_k_per_row_prefill")),
                                      (decode, ("vllm.utils.deep_gemm.fp8_fp4_paged_mqa_logits", "persistent_topk"))):
             if not part:
@@ -258,30 +282,67 @@ def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired) -> tuple[C
 @dataclass(frozen=True, kw_only=True)
 class SparseMla:
     """The attention: TRT-LLM-gen's sparse MLA of the decode rows over the keys the indexer selects, then the value
-    absorption. ``batched`` is the value absorption, ``kv_dot`` the e4m3 tensor-core step. A dense prefill is refused:
-    vLLM's ragged MHA reads each head's query and keys as their no-rope part joined to their rope part, which no
-    circuit of this package forms."""
+    absorption; or a dense prefill's rotation of the query's rope part, the key and value projection and TRT-LLM-gen's
+    ragged MHA over the parts vLLM joins. ``batched`` is the value absorption, ``kv_dot`` the e4m3 tensor-core step,
+    ``linear`` the kv_b projection's kernel and ``dot`` the ragged MHA's bf16 step."""
 
     batched: BatchedLinear
     kv_dot: FunctionDefinition
+    linear: Kernel
+    dot: FunctionDefinition
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, invocation, configuration)
-        rows = split(invocation, configuration, a.indexer.topk)
-        sparse, dense = range(rows.sparse), range(rows.sparse, len(rows.keys))
-        if sparse and dense:
+        rows, dense = attention_split(a, invocation, configuration)
+        if dense and rows.decode:
             raise Refused("kernel-missing", f"layer {invocation.layer}: decodes beside a dense prefill quantize the query at a "
                                        "static scale no region names")
         if dense:
-            raise Refused("kernel-missing", f"layer {invocation.layer}: a dense prefill of {len(dense)} rows, each with at "
-                                       f"most {a.indexer.topk} keys: vLLM's ragged MHA reads each head's query and keys "
-                                       "as their no-rope part joined to their rope part, which no circuit forms")
+            return self._dense(a, invocation, model, configuration)
         b = Builder()
-        attended = b.add((self._sparse(a, configuration, rows, sparse),))
+        attended = b.add((self._sparse(a, configuration, rows, range(len(rows.keys))),))
         uv = self.batched.launches(replace(invocation, features=(a.heads * a.kv_latent, a.heads * a.v_head)), model,
                                    configuration)
         b.add(relabel(uv, "", {"x": "attended", "y": "o"}), {"x": attended["out"]})
         return b.done()
+
+    def _dense(self, a: SparseMLA, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        """The step's prefills, every row of it, without context: each row's heads over its request's rows up to it, its
+        query's rope part rotated at its position, its keys' rope parts the latent's and their no-rope parts and values
+        the kv_b projection's."""
+        if any(s.start for s in invocation.spans):
+            raise Refused("kernel-missing", f"layer {invocation.layer}: a dense prefill with context, which vLLM reads back "
+                                       "from the fp8 cache and merges, and no plan of this kernel computes")
+        n, NH, DN, DR, DV = tokens(invocation), a.heads, a.nope, a.rope, a.v_head
+        every = range(n)
+        rotate = Launch(signature=Signature(ROTARY, Entry.DISPATCHER, writes=("query",)), calls=(
+            _call(RoPEGptJV2, {"NHEADS": NH, "D": DR}, {"x": operand("query", "q", columns=column_runs(DN, DR, DN + DR, NH)),
+                                                      "cs": operand("cos_sin_cache", "rope")},
+                  {"out": operand("query", "q_pe")}, every),))
+        join = Launch(signature=Signature("aten.cat.default", Entry.DISPATCHER, writes=(), constants={"dim": -1}), calls=())
+        kv = relabel(self.linear.launches(replace(invocation, launch_tokens=n, features=(a.kv_latent, NH * (DN + DV))),
+                                          model, configuration), "kv_b_proj.", {"x": "latent", "y": "kvb"})
+        kv = tuple(shifted(_columns(k, "latent", column_runs(0, a.kv_latent)), 2) for k in kv)
+        projected, calls = 1 + len(kv), []
+        for s, first in zip(invocation.spans, _firsts(invocation.spans)):
+            for i in range(s.length):
+                t, keys = first + i, range(first, first + i + 1)
+                kvb = {"launch": projected, "calls": (0,), "port": "out", "rows": keys}
+                calls.append(_call(
+                    RaggedMhaPartsTrtllm, {"T": i + 1, "NH": NH, "DN": DN, "DR": DR, "DV": DV, "BN": TILE_KV, "DOT": self.dot,
+                                           "SCALE": a.scale, "LSE": False},
+                    {"q_nope": replace(operand("tensors.0", "q", columns=column_runs(0, DN, DN + DR, NH)), launch=1),
+                     "q_rope": Wired(launch=0, calls=(0,), port="out", rows=range(t, t + 1)),
+                     "k_nope": Wired(**kvb, columns=column_runs(0, DN, DN + DV, NH)),
+                     "k_rope": Argument(argument="key", rows=(Window(start=(first, 0, DN), size=(i + 1, 1, DR), order=(0, 1, 2),
+                                                                     repeat=1),),
+                                        view=ViewRule.ROW_MAJOR, holds=Operand(name="k_pe")),
+                     "v": Wired(**kvb, columns=column_runs(DN, DV, DN + DV, NH))},
+                    {"out": operand("out", "o")}, range(t, t + 1)))
+        ragged = Launch(signature=Signature("flashinfer.prefill.trtllm_ragged_attention_deepseek", Entry.PYTHON, writes=("out",),
+                                            constants={"bmm2_scale": 1, "o_sf_scale": 1, "window_left": -1}),
+                        calls=tuple(calls))
+        return (rotate, join, *kv, ragged)
 
     def _sparse(self, a: SparseMLA, configuration: Configuration, rows: Split, sparse: range) -> Launch:
         topk, latent = a.indexer.topk, a.kv_latent + a.rope
@@ -310,3 +371,21 @@ class SparseMla:
                                {"out": operand("out", "attended")}, one))
         return Launch(signature=Signature("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, writes=("out",),
                                      scratch=("workspace_buffer",)), calls=tuple(calls))
+
+
+def _firsts(spans: tuple[Span, ...]) -> list[int]:
+    """Each span's first row of the launch."""
+    out, row = [], 0
+    for s in spans:
+        out.append(row)
+        row += s.length
+    return out
+
+
+def _columns(launch: Launch, operand_name: str, cut: Columns) -> Launch:
+    """``launch`` with every port holding the operand ``operand_name`` reading its columns ``cut``."""
+    def at(v: Place) -> Place:
+        if isinstance(v, Argument) and isinstance(v.holds, Operand) and v.holds.name == operand_name:
+            return replace(v, holds=replace(v.holds, columns=cut))
+        return v
+    return replace(launch, calls=tuple(replace(c, inputs={n: at(v) for n, v in c.inputs.items()}) for c in launch.calls))
