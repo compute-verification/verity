@@ -255,7 +255,12 @@ class FusedQ:
                                 "w": operand("idx_weights", "wk", columns=column_runs(ix.dim, ix.heads))},
                                {"iq": operand("idx_q_fp8", "iq_fp8"), "iw": operand("idx_weights_out", "iw")}, every))
             writes += ["idx_q_fp8", "idx_weights_out"]
-        return (Launch(signature=Signature(FUSED_Q, Entry.PYTHON, writes=tuple(writes)), calls=tuple(calls)),)
+        indexer, ix = "iq" in invocation.operands, a.indexer
+        constants = {"has_indexer": indexer, "index_rope_interleave": ix.interleaved,
+                     "idx_weights_softmax_scale": repr(ix.dim ** -0.5 if indexer else 0.0),
+                     "idx_weights_head_scale": repr(ix.heads ** -0.5 if indexer else 0.0)}
+        return (Launch(signature=Signature(FUSED_Q, Entry.PYTHON, writes=tuple(writes), constants=constants),
+                       calls=tuple(calls)),)
 
 
 @dataclass(frozen=True, kw_only=True)

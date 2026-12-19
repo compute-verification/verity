@@ -222,6 +222,20 @@ def test_the_norm_rope_launch_states_the_constants_vllm_passes(operands: set[str
     assert dict(launch.signature.constants) == NORM_ROPE_SEEN | differs
 
 
+@pytest.mark.parametrize(("operands", "seen"), [
+    pytest.param({"iq"}, {"has_indexer": True, "idx_weights_head_scale": "0.1767766952966369",
+                          "idx_weights_softmax_scale": "0.08838834764831845", "index_rope_interleave": True},
+                 id="indexer"),
+    pytest.param(set(), {"has_indexer": False, "idx_weights_head_scale": "0.0", "idx_weights_softmax_scale": "0.0",
+                         "index_rope_interleave": True}, id="shared-indexer"),
+])
+def test_the_fused_query_entry_states_the_constants_vllm_passes(operands: set[str], seen: dict) -> None:
+    from verity_vllm.kernels.attention import FusedQ
+
+    (launch,) = FusedQ().launches(dataclasses.replace(shape((0, 8)), operands=frozenset(operands)), MODEL, C8)
+    assert dict(launch.signature.constants) == seen
+
+
 def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.collectives import AllReduce
