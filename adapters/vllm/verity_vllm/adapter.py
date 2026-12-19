@@ -1,11 +1,12 @@
-"""The adapter's interface with Core: what is registered, and each epoch's advice, circuit and block values."""
+"""The adapter's interface with Core: what is registered, and each epoch's advice, circuit and block values; and how much
+of an epoch's plans the replay aligns and Core's circuit form states."""
 
 from __future__ import annotations
 
 import fcntl
 import shutil
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,17 +15,17 @@ import numpy as np
 from verity.commitments.periods.interface import Circuit
 
 from .advice import Close, Header, parse
-from .compiler.circuit import Instance, ReplayBlock
+from .compiler.circuit import Expressible, Instance, ReplayBlock
 from .compiler.epoch import Compiler, digest
-from .compiler.plan import CallId
+from .compiler.plan import CallId, StepPlan
 from .configuration import Configuration
-from .errors import Refused
+from .errors import Reason, Refused
 from .extensions import Extensions
 from .model.describe import Model
 from .model.weights import Region
 from .recorder.boundary import INDEX, read_boundary, read_rows
 from .recorder.arming import cover
-from .replay.align import align
+from .replay.align import Observed, align, aligning
 from .replay.engine import SecondEngine
 from .replay.values import Values, emitted, instance_values, keep
 from .store import Layout
@@ -222,27 +223,14 @@ class Epoch:
                 why[i] = str(e)
         if not steps:
             return {}
-        if self._second is None:
-            self._second = self._second_engine(self._compiler.header)
-        engine, world = self._second, self._configuration.world
-        opening = self._compiler.opening(k)
-        engine.restore(self.layout, opening.boundary, opening.waiting)
+        asked = {s: [CallId(step=s, rank=i.rank, launch=i.launch, call=i.call) for i in at] for s, at in steps.items()}
         out: dict[Block, tuple[Values, Values]] = {}
-        for s in range(block.steps.start, max(steps) + 1):
-            scheduled, plan = self._compiler.scheduled(s), self._compiler.plan(s)
-            asked = [CallId(step=s, rank=i.rank, launch=i.launch, call=i.call) for i in steps.get(s, ())]
-            seen = engine.step(scheduled.step, scheduled.joining, scheduled.finished, keep(plan, asked))
-            if len(seen) != world:
-                raise Refused("launch-diverged", f"step {s}: {len(seen)} ranks replayed, the configuration has {world}")
-            aligned = [align(plan, rank, seen[rank], engine) for rank in range(world)]
-            for span in scheduled.step.spans:
-                served = self._served(span.request, s)
-                replayed = emitted(plan, span.request, engine)
-                if replayed[:len(served)] != served:
-                    raise Refused("replay-diverged", f"step {s}: request {span.request} replayed tokens {replayed}, "
-                                                    f"serving emitted {served}")
-            for i in steps.get(s, ()):
-                out[i] = instance_values(i, plan, aligned[i.rank], engine)
+        for plan, seen, engine in _replaying(self, block, range(block.steps.start, max(steps) + 1), asked):
+            alignments = [align(plan, rank, seen[rank], engine) for rank in range(len(seen))]
+            if (diverged := _tokens(self, plan, engine)) is not None:
+                raise Refused("replay-diverged", diverged)
+            for i in steps.get(plan.step, ()):
+                out[i] = instance_values(i, plan, alignments[i.rank], engine)
         return out
 
     def _kv(self, layout: Layout, boundary: int) -> dict[str, np.ndarray]:
@@ -277,6 +265,94 @@ class Epoch:
     def _served(self, request: int, step: int) -> tuple[int, ...]:
         pairs = self._pairs(request)
         return tuple(int(t) for t in pairs[pairs[:, 0] == step, 1])
+
+
+@dataclass(frozen=True, kw_only=True)
+class Aligned:
+    """Rank ``rank``'s launches in step ``step`` of replay block ``replay_block``: ``planned``, and ``aligned`` before
+    the first divergence, its ``reason`` and ``detail`` (None where all aligned); ``tokens``, whether the step's
+    replayed tokens are the served ones (False where they could not be read)."""
+
+    replay_block: int
+    step: int
+    rank: int
+    planned: int
+    aligned: int
+    reason: Reason | None
+    detail: str | None
+    tokens: bool
+
+
+def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
+    """Every replay block of ``epoch`` replayed from its plans alone, as `Epoch.materialize_io` replays it, with no
+    circuit: where the circuit is refused too. A step's refusal outside alignment ends its replay block, each rank of it
+    and of the steps after aligning none. Refused ``epoch-open`` before serving closed the epoch,
+    ``values-unavailable`` once its values are released."""
+    if epoch._released:
+        raise Refused("values-unavailable", "the epoch's values are released")
+    world, out = epoch._configuration.world, []
+    for block in epoch._compiler.replay_blocks:
+        steps = iter(block.steps)
+        try:
+            for plan, seen, engine in _replaying(epoch, block, block.steps, {}):
+                next(steps)
+                try:
+                    tokens = _tokens(epoch, plan, engine) is None
+                except Refused:
+                    tokens = False
+                for rank in range(world):
+                    n, diverged = 0, None
+                    try:
+                        for _ in aligning(plan, rank, seen[rank], engine):
+                            n += 1
+                    except Refused as e:
+                        diverged = e
+                    out.append(_row(block, plan.step, rank, len(plan.launches[rank]), n, diverged, tokens))
+        except Refused as e:
+            out += [_row(block, s, rank, len(epoch._compiler.plan(s).launches[rank]), 0, e, False)
+                    for s in steps for rank in range(world)]
+    return tuple(out)
+
+
+def expressible(epoch: Epoch) -> Expressible:
+    """How much of ``epoch``'s circuit Core's form states, counted where `Epoch.end_epoch` refuses
+    ``wiring-inexpressible``. Refused ``epoch-open`` before serving closed the epoch."""
+    return epoch._compiler.expressible()
+
+
+def _row(block: ReplayBlock, step: int, rank: int, planned: int, n: int, diverged: Refused | None,
+         tokens: bool) -> Aligned:
+    return Aligned(replay_block=block.boundary, step=step, rank=rank, planned=planned, aligned=n,
+                   reason=None if diverged is None else diverged.reason,
+                   detail=None if diverged is None else diverged.detail, tokens=tokens)
+
+
+def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[int, Sequence[CallId]]
+               ) -> Iterator[tuple[StepPlan, tuple[tuple[Observed, ...], ...], SecondEngine]]:
+    """Steps ``steps`` of ``block`` on the epoch's second engine, restored at its boundary: each one's plan and the
+    launches each rank made, the moments of the calls ``asked`` kept. Refused ``launch-diverged`` for a step replayed
+    on another number of ranks than the configuration's."""
+    if epoch._second is None:
+        epoch._second = epoch._second_engine(epoch._compiler.header)
+    engine, world = epoch._second, epoch._configuration.world
+    opening = epoch._compiler.opening(block.boundary)
+    engine.restore(epoch.layout, opening.boundary, opening.waiting)
+    for s in steps:
+        scheduled, plan = epoch._compiler.scheduled(s), epoch._compiler.plan(s)
+        seen = engine.step(scheduled.step, scheduled.joining, scheduled.finished, keep(plan, asked.get(s, ())))
+        if len(seen) != world:
+            raise Refused("launch-diverged", f"step {s}: {len(seen)} ranks replayed, the configuration has {world}")
+        yield plan, seen, engine
+
+
+def _tokens(epoch: Epoch, plan: StepPlan, engine: SecondEngine) -> str | None:
+    """Where the step's replayed tokens differ from those serving emitted, None where they do not."""
+    for span in epoch._compiler.scheduled(plan.step).step.spans:
+        served = epoch._served(span.request, plan.step)
+        replayed = emitted(plan, span.request, engine)
+        if replayed[:len(served)] != served:
+            return f"step {plan.step}: request {span.request} replayed tokens {replayed}, serving emitted {served}"
+    return None
 
 
 def _name(block: Block) -> str:

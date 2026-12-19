@@ -16,7 +16,7 @@ from verity.commitments.periods.interface import Circuit
 
 from ..advice import Arrive, Boundary, Close, Finish, Header, Record, Step, check_served, write
 from ..errors import Refused
-from .circuit import Emitted, Instance, ReplayBlock, circuit
+from .circuit import Emitted, Expressible, Instance, ReplayBlock, circuit, expressible, replay_blocks
 from .plan import EMPTY, Carry, Dispatch, StepPlan, plan_step
 
 PACKAGE = Path(__file__).resolve().parent.parent
@@ -176,17 +176,30 @@ class Compiler:
         self._emit()
         return self._kernels_within.get(_key(block)) == block
 
-    def replay_block(self, boundary: int) -> ReplayBlock:
-        self._emit()
-        if not isinstance(block := self._kernels_within.get(boundary), ReplayBlock):
-            raise Refused("values-unavailable", f"replay block {boundary}")
-        return block
+    @property
+    def replay_blocks(self) -> tuple[ReplayBlock, ...]:
+        """The replay blocks, from the boundaries and plans alone: known where the circuit is refused."""
+        return replay_blocks(self._closed(), self._boundaries)
 
-    def _emit(self) -> Emitted:
+    def replay_block(self, boundary: int) -> ReplayBlock:
+        blocks = self.replay_blocks
+        if not 0 <= boundary < len(blocks):
+            raise Refused("values-unavailable", f"replay block {boundary}")
+        return blocks[boundary]
+
+    def expressible(self) -> Expressible:
+        """How much of the epoch's circuit Core's form states, counted as `circuit` counts before it refuses."""
+        return expressible(self._closed(), self._dispatch.registered)
+
+    def _closed(self) -> list[StepPlan]:
+        """The plans, in step order. Refused ``epoch-open`` before the close is fed."""
         if self._close is None:
             raise Refused("epoch-open", self._configuration.name)
+        return [self._plans[s] for s in sorted(self._plans)]
+
+    def _emit(self) -> Emitted:
+        plans = self._closed()
         if self._emitted is None:
-            plans = [self._plans[s] for s in sorted(self._plans)]
             self._emitted = circuit(self._configuration.name, plans, self._boundaries, self._dispatch.registered)
             blocks: tuple[ReplayBlock | Instance, ...] = (*self._emitted.replay_blocks, *self._emitted.instances)
             self._kernels_within = {_key(b): b for b in blocks}

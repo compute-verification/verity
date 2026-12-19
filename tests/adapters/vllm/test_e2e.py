@@ -269,10 +269,13 @@ class ToyApi(V2Runner):
 API = ToyApi()
 
 
-def extensions(expressible: bool) -> Extensions:
-    """The package's registries with the toy card's kernels and the toy build's API."""
+def extensions(expressible: bool, grids: Mapping[tuple[str, str], tuple[int, ...]] = {}) -> Extensions:
+    """The package's registries with the toy card's kernels and the toy build's API; ``grids``: the signatures of
+    these kernels name these grids, which no launch of the simulated vLLM shows."""
+    ks = {op: replace(k, signature=replace(k.signature, grid=grids[op])) if op in grids else k
+          for op, k in kernels(expressible).items()}
     return DEFAULT.with_(choices=tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, f),), kernel=k,
-                                                evidence=()) for (op, f), k in kernels(expressible).items()),
+                                                evidence=()) for (op, f), k in ks.items()),
                          builds={BUILD: API})
 
 
@@ -941,8 +944,52 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     with pytest.raises(Refused) as e:
         epoch.end_epoch()
     assert e.value.reason == "wiring-inexpressible"
-    counts = dict(part.split(", first")[0].split(": ") for part in e.value.detail.split("; "))
-    assert set(counts) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
+    share = M.expressible(epoch)
+    assert set(share.inexpressible) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
+    for kind, n in share.inexpressible.items():
+        assert f"{kind}: {n}, first" in e.value.detail
+    assert 0 < share.expressible_calls < share.calls and sum(share.inexpressible.values()) <= share.port_reads
+    rows = M.aligned(epoch)
+    assert {(a.replay_block, a.step, a.rank) for a in rows} == {(b, s, q) for b, s in ((0, 0), (0, 1), (0, 2), (1, 3))
+                                                               for q in range(3)}
+    assert all(0 <= a.aligned <= a.planned and (a.reason is None) == (a.aligned == a.planned) for a in rows)
+
+
+@pytest.mark.parametrize("world", [1, 3])
+def test_the_toy_replays_from_its_plans_with_every_launch_aligned_and_its_circuit_expressible(
+        tmp_path: Path, world: int) -> None:
+    """The replay figures come from the plans alone, by the replay `materialize_io` runs, which still supplies every
+    block after them; the expressible share counts every call and port read, none refused."""
+    r = run(tmp_path, world=world)
+    rows = M.aligned(r.epoch)
+    assert [(a.replay_block, a.step, a.rank) for a in rows] == [(b, s, q) for b, s in ((0, 0), (0, 1), (1, 2), (1, 3))
+                                                               for q in range(world)]
+    assert all(a.aligned == a.planned == len(r.vllm.last_plan.launches[0]) and a.reason is None and a.detail is None
+               and a.tokens for a in rows)
+    share = M.expressible(r.epoch)
+    assert share.calls == share.expressible_calls == len(r.epoch.blocks) - 2 and share.inexpressible == {}
+    assert share.port_reads >= share.calls
+    assert set(r.epoch.materialize_io(r.epoch.blocks)) == set(r.epoch.blocks)
+    r.epoch.release_values()
+    with pytest.raises(Refused, match="released"):
+        M.aligned(r.epoch)
+
+
+def test_a_kernel_signature_the_replay_does_not_show_diverges_at_its_launch(tmp_path: Path) -> None:
+    """The adapter's rms_norm names a grid the simulated vLLM's launch does not show: on every step the launches before
+    it align and the first divergence is that launch; the replayed tokens are still the served ones."""
+    c, checkpoint = configuration(tmp_path, 1)
+    a = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf, x: Second(h, conf, extensions(True)),
+                  advice_bits=1 << 20, extensions=extensions(True, {("rmsnorm", "bfloat16"): (2,)}))
+    epoch = a.begin_epoch()
+    vllm = serve(tmp_path, c, extensions(True), lambda: pytest.raises(Refused, epoch.end_epoch))
+    epoch.end_epoch()
+    at = [p.launch.signature.symbol for p in vllm.last_plan.launches[0]].index("toy.rms_norm.default")
+    rows = M.aligned(epoch)
+    assert [a.step for a in rows] == [0, 1, 2, 3] and at > 0
+    for row in rows:
+        assert (row.aligned, row.reason, row.tokens) == (at, "launch-diverged", True)
+        assert row.detail == f"step {row.step} rank 0 launch {at}: grid () where the plan names (2,)"
 
 
 def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: Path) -> None:

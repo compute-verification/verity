@@ -104,12 +104,38 @@ class _Unit:
     rows: int | None
 
 
+@dataclass(frozen=True, kw_only=True)
+class Expressible:
+    """How much of the plans Core's circuit states: ``inexpressible`` counts each form of `INEXPRESSIBLE` (port reads,
+    or calls for ``layout``, ``unfilled`` and ``proof-block``); a call is expressible where nothing of it is counted."""
+
+    calls: int
+    expressible_calls: int
+    port_reads: int
+    inexpressible: Mapping[str, int]
+
+
 def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: Sequence[Region]) -> Emitted:
     """Core's circuit of ``plans``, its registered reads from ``regions`` and its replay blocks cut at ``boundaries``.
-    Refused ``wiring-inexpressible`` with the count of each form Core cannot state (`INEXPRESSIBLE`; port reads, or calls
-    for ``layout``, ``unfilled`` and ``proof-block``), before any coin."""
+    Refused ``wiring-inexpressible`` with the count of each form Core cannot state (`expressible`), before any coin."""
     plans = sorted(plans, key=lambda p: p.step)
-    blocks = _replay_blocks(plans, boundaries)
+    blocks = replay_blocks(plans, boundaries)
+    units, counts, w = _wiring(plans, regions)
+    if w.refused:
+        raise Refused("wiring-inexpressible", "; ".join(f"{k}: {n}, first {w.first[k]}"
+                                                     for k, n in sorted(w.refused.items())))
+    return _assemble(name, plans, blocks, units, counts, w)
+
+
+def expressible(plans: Sequence[StepPlan], regions: Sequence[Region]) -> Expressible:
+    """What `circuit` counts of ``plans`` before it refuses."""
+    units, _, w = _wiring(sorted(plans, key=lambda p: p.step), regions)
+    return Expressible(calls=len(units), expressible_calls=len(units) - len(w.bad), port_reads=w.port_reads,
+                       inexpressible=dict(sorted(w.refused.items())))
+
+
+def _wiring(plans: Sequence[StepPlan], regions: Sequence[Region]
+            ) -> tuple[dict[CallId, _Unit], Counter[tuple[str, int]], _Wiring]:
     templates: dict[int, _Template] = {}
     units: dict[CallId, _Unit] = {}
     counts: Counter[tuple[str, int]] = Counter()
@@ -133,13 +159,11 @@ def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary]
                 I.check_proof_block(t.fn, w.cuts.get(t.tid))
         except ValueError:
             w.refuse("proof-block", sum(n for (tid, _), n in counts.items() if tid == t.tid), t.tid)
-    if w.refused:
-        raise Refused("wiring-inexpressible", "; ".join(f"{k}: {n}, first {w.first[k]}"
-                                                     for k, n in sorted(w.refused.items())))
-    return _assemble(name, plans, blocks, units, counts, w)
+            w.bad.update(at for at, u in units.items() if u.template.tid == t.tid)
+    return units, counts, w
 
 
-def _replay_blocks(plans: Sequence[StepPlan], boundaries: Sequence[Boundary]) -> tuple[ReplayBlock, ...]:
+def replay_blocks(plans: Sequence[StepPlan], boundaries: Sequence[Boundary]) -> tuple[ReplayBlock, ...]:
     """Replay block ``k`` runs from boundary ``k``'s step to the next boundary's, the last to the last step planned.
     Refused ``advice-malformed`` unless the boundaries are numbered in order, every plan is in its block and no step
     is planned twice."""
@@ -191,6 +215,8 @@ class _Wiring:
         self.writers: dict[CallId, set[CallId]] = {}
         self.refused: Counter[str] = Counter()
         self.first: dict[str, str] = {}
+        self.bad: set[CallId] = set()
+        self.port_reads = 0
 
     def refuse(self, kind: str, n: int, where: str) -> None:
         self.refused[kind] += n
@@ -201,14 +227,18 @@ class _Wiring:
         lay = u.template.layout
         if lay is None:
             self.refuse("layout", 1, u.template.tid)
+            self.bad.add(at)
             return
         ports = {p: _Port(p, words, width, outer) for (p, words), width, outer in zip(lay.rows, lay.widths, lay.outer)}
         if set(sources) != set(ports) or not all(sources.values()):
             self.refuse("unfilled", 1, f"{at} {u.template.tid} reads {sorted(sources)} of {sorted(ports)}")
+            self.bad.add(at)
             return
         for p, pieces in sources.items():
+            self.port_reads += 1
             if (kind := self._port(at, u, ports[p], pieces)) is not None:
                 self.refuse(kind, 1, f"{at} {u.template.tid} {p}")
+                self.bad.add(at)
 
     def _port(self, at: CallId, u: _Unit, port: _Port, pieces: tuple[Source, ...]) -> str | None:
         kinds = {type(s) for s in pieces}

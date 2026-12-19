@@ -11,7 +11,7 @@ them."""
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from typing import Protocol
@@ -92,6 +92,17 @@ def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader) -
     """Pair ``seen`` with rank ``rank``'s planned launches in order and hold each as the module docstring says, a paged
     port's slots read from ``reader``. Refused ``launch-diverged`` naming the step, rank and launch of the first
     difference, or a launch left over on either side; ``kernel-missing`` for a port in slots its launch does not locate."""
+    steps = aligning(plan, rank, seen, reader)
+    while True:
+        try:
+            next(steps)
+        except StopIteration as done:
+            return done.value
+
+
+def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
+             ) -> Generator[int, None, Alignment]:
+    """`align`, yielding each planned launch's index as it aligns: what aligned before a refusal is what was yielded."""
     planned = plan.launches[rank]
     log: list[_Write] = []
     ports: dict[CallId, dict[str, tuple[Storage, ...]]] = {}
@@ -107,6 +118,7 @@ def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader) -
             _signature(planned[k], op)
             _bind(plan, rank, k, planned[k], op, partial(_slots, reader, rank, k), log, ports)
         observed.append(index)
+        yield k
     if len(observed) < len(planned):
         k = len(observed)
         raise Refused("launch-diverged", f"step {plan.step} rank {rank} launch {k}: "
