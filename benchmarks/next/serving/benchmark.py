@@ -338,6 +338,9 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         parts["prechecked"] = prechecked(A.prechecked(epoch))
         parts["circuit_refused"] = refused
         if refused is None:
+            nodes, size = A.size(epoch)
+            parts["program"] = {"nodes": nodes, "bytes": size,
+                                "applications": sum(isinstance(b, A.Application) for b in epoch.blocks)}
             epoch.release_values()
     (out / "parts.json").write_text(json.dumps(parts, indent=1, sort_keys=True) + "\n")
     return Measured(samples(parts["stock"], parts[p["arm"]]), guard(closed, replay),

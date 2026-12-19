@@ -14,7 +14,7 @@ adapter = Adapter(load("glm53-fp8-b300-tp8-mtp5"), store, checkpoint, second_eng
 
 epoch = adapter.begin_epoch()                       # vLLM serves; the plugin records
 epoch.end_epoch()                                   # the advice closes and compiles
-epoch.circuit                                       # the circuit's description: templates, instances, slots
+epoch.circuit                                       # the epoch's Program in Verity's circuit language
 values = epoch.materialize_io(epoch.blocks[:2])     # {block: (inputs, outputs)}
 epoch.release_values()
 ~~~
@@ -90,5 +90,3 @@ Verity's.
   eight cards, `glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5`: seven layers, each rank a full-model rank,
   with weights `benchmarks/recording_overhead/checkpoint.py` writes on a CPU.
 - Not yet: nothing has served on a GPU.
-- `compiler/description.py` holds the description's types and its structural check: the one file that changes when
-  Verity holds them.

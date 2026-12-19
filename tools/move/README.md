@@ -7,7 +7,8 @@ commit is generated, anyone can rerun it, so a move lands without a line-by-line
 it by rerunning it on the branch.
 
 Each tool is the standard library and git, run as a file from the repository's root; it refuses a dirty worktree,
-and a second run changes nothing.
+and a second run changes nothing. `definitions.py` only reads, and imports the circuit library, so it runs in the
+workspace's environment.
 
 ## Try one
 
@@ -23,6 +24,7 @@ python3 tools/move/rename.py --help
 | `layout.py` | Moves the paths a layout map names and rewrites every reference to them. |
 | `rename.py` | Renames the words a word map names, in paths, modules, Lean names and prose. |
 | `restack.py` | Carries an open branch across every move `main` has and it lacks, by rerunning each move on it. |
+| `definitions.py` | Snapshots the circuit library's Definitions (module, body hash, pins) and compares two: the certificate that a change only removed or only moved them. |
 | `resolve_renames.py`, `stale_names.py` | After a plain merge of `main`: resolve the conflicts that are only a move's renames, and list the lines still in old names. |
 Each tool's `--help` gives its usage.
 

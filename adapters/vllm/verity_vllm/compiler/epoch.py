@@ -14,8 +14,9 @@ from types import ModuleType
 
 from ..advice import Arrive, Boundary, Close, Finish, Header, Record, Step, check_served, write
 from ..errors import Refused
-from .circuit import Emitted, Held, Prechecked, ReplayBlock, circuit, prechecked, replay_blocks
-from .description import CircuitDescription, Instance
+from verity.circuits.program import Program
+
+from .circuit import Application, Emitted, Held, Prechecked, ReplayBlock, circuit, prechecked, replay_blocks
 from .plan import EMPTY, Carry, Dispatch, Source, StepPlan, plan_step
 
 PACKAGE = Path(__file__).resolve().parent.parent
@@ -65,7 +66,7 @@ class Compiler:
         self._next: int | None = None
         self._close: Close | None = None
         self._emitted: Emitted | None = None
-        self._kernels_within: dict[int | tuple[int, ...], ReplayBlock | Instance] = {}
+        self._kernels_within: dict[int | tuple[tuple[int, int], ...], ReplayBlock | Application] = {}
 
     @property
     def header(self) -> Header:
@@ -157,20 +158,25 @@ class Compiler:
         return Opening(boundary=self._boundaries[boundary], waiting=self._waiting[boundary],
                        requests=tuple(self._live[boundary]), closing=closing)
 
-    def circuit(self) -> CircuitDescription:
-        """The epoch's circuit description. Refused ``epoch-open`` before the close is fed."""
-        return self._emit().description
+    def circuit(self) -> Program:
+        """The epoch's Program. Refused ``epoch-open`` before the close is fed."""
+        return self._emit().program
+
+    def emitted(self) -> Emitted:
+        """The epoch's program function, its replay blocks and applications, without the Program's build."""
+        return self._emit()
 
     @property
-    def blocks(self) -> tuple[ReplayBlock | Instance, ...]:
-        """The replay blocks, then the instances in the description's order."""
+    def blocks(self) -> tuple[ReplayBlock | Application, ...]:
+        """The replay blocks, then the applications in the root's order."""
         self._emit()
         return tuple(self._kernels_within.values())
 
-    def held(self, block: ReplayBlock | Instance) -> bool:
-        """Whether ``block`` is one of the circuit's."""
+    def held(self, block: ReplayBlock | Application) -> ReplayBlock | Application | None:
+        """``block`` as the circuit holds it, None where it holds no such block."""
         self._emit()
-        return self._kernels_within.get(_key(block)) == block
+        found = self._kernels_within.get(_key(block))
+        return found if found == block else None
 
     @property
     def replay_blocks(self) -> tuple[ReplayBlock, ...]:
@@ -199,13 +205,13 @@ class Compiler:
             held = Held(prompts=self._prompts, before=frozenset(a.request for a in self._waiting[0] if self._waiting),
                         written={k: {p: tuple(w) for p, w in v.items()} for k, v in self._written.items()})
             self._emitted = circuit(plans, self._boundaries, self._dispatch.registered, held)
-            blocks: tuple[ReplayBlock | Instance, ...] = (*self._emitted.replay_blocks,
-                                                          *self._emitted.description.instances)
+            blocks: tuple[ReplayBlock | Application, ...] = (*self._emitted.replay_blocks,
+                                                             *self._emitted.applications)
             self._kernels_within = {_key(b): b for b in blocks}
         return self._emitted
 
 
-def _key(block: ReplayBlock | Instance) -> int | tuple[int, ...]:
+def _key(block: ReplayBlock | Application) -> int | tuple[tuple[int, int], ...]:
     return block.boundary if isinstance(block, ReplayBlock) else block.path
 
 

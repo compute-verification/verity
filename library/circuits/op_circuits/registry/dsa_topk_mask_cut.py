@@ -17,7 +17,7 @@ with it must supply (TOPK before round 0).  Round k is
   digit's bits leave.  Round 3's pick returns the threshold's key and, per block, how many of its keys equal to that key the set
   takes: r less those of the blocks before it, at least 0.
 
-Then ``DsaTopKMaskBlock_v1{N,AT,TOPK}``, per block: its keys j < n above the threshold's key and, of those equal to it, the first
+Then ``DsaTopKMaskBlock_v2{N,AT,TOPK}``, per block: its keys j < n above the threshold's key and, of those equal to it, the first
 r_b by index (`DsaRadixTies_v1`), the block's part of `DsaRadixTies_v1`'s mask over the row, since its equal keys come after
 those of the blocks before it.  Every unit reads its own block of the scores and n, the Call's operands; each other input is
 one whole output row of a unit before it (`Unit.wires`), each port's own: the prefix and r of the pick before, a block's counts,
@@ -406,10 +406,6 @@ def _mask(B, S, scores, n, theta, r, ties=BM.DsaRadixTies, valid=_valid):
     return to_words(B, B.call(bind(ties, N=S.N, TOPK=S.TOPK), eq, gt, low(r, _rb(S.TOPK))), S.N)
 
 
-DsaTopKMaskBlock = CompositeDefinition("DsaTopKMaskBlock", 1, ("N", "AT", "TOPK"), _mask_sig, _mask, doc=_mask.__doc__,
-                                       conformance="exact-model-tested")
-
-
 def _mask_calls(B, S, scores, n, theta, r):
     """`DsaTopKMaskBlock_v2{N,AT,TOPK}`: `DsaTopKMaskBlock_v1` with its ties by `DsaRadixTies_v2{N,TOPK}`, the prefix count
     written as Calls, and its keys below n by `DsaRowValid_v2{N}` (`_valid_calls`), a batch a level of the trie."""
@@ -536,8 +532,8 @@ def values(scores, n: int, TOPK: int, block: int = BLOCK) -> dict[tuple, tuple]:
 
 CUT_DEFINITIONS = [DsaRowValidFrom, DsaRowValidOffset, DsaTopKDigitOneHot, DsaTopKPopCount, DsaTopKDigitCount, DsaTopKDigitPick, DsaTopKCountAdd,
                    DsaTopKDigitGe, DsaTopKDigitEdge, DsaTopKDigitTake, DsaTopKDigitBits, DsaTopKDigitLeft, DsaTopKDigitShare,
-                   DsaTopKDigitPickV2, DsaTopKKeyCompare, DsaTopKMaskBlock, DsaTopKMaskBlockV2, DsaTopKMaskWhole, DsaTopKMaskWholeV2]
+                   DsaTopKDigitPickV2, DsaTopKKeyCompare, DsaTopKMaskBlockV2, DsaTopKMaskWhole, DsaTopKMaskWholeV2]
 
 __all__ = ["BLOCK", "WHOLE_MAX", "Unit", "blocks", "plan", "cut", "values", "keys_of", "wide", "words", "low", "to_words",
            "CUT_DEFINITIONS", "DsaRowValidFrom", "DsaRowValidOffset", "DsaTopKDigitOneHot", "DsaTopKPopCount", "DsaTopKDigitCount", "DsaTopKDigitPick",
-           "DsaTopKDigitPickV2", "DsaTopKKeyCompare", "DsaTopKMaskBlock", "DsaTopKMaskBlockV2", "DsaTopKMaskWhole", "DsaTopKMaskWholeV2"]
+           "DsaTopKDigitPickV2", "DsaTopKKeyCompare", "DsaTopKMaskBlockV2", "DsaTopKMaskWhole", "DsaTopKMaskWholeV2"]

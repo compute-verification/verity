@@ -231,5 +231,22 @@ def test_every_configuration_names_the_selector_build_of_the_trees_sources(
     patch.write_bytes(b.PATCH.read_bytes() + b"\n")
     monkeypatch.setattr(b, "PATCH", patch)
     patched = b.digest()
-    monkeypatch.setattr(b, "CUDA_FLAGS", [*b.CUDA_FLAGS, "-lineinfo"])
+    monkeypatch.setattr(b, "CUDA_FLAGS", (*b.CUDA_FLAGS, "-lineinfo"))
     assert len({digest, patched, b.digest()}) == 3
+
+
+def test_a_build_names_the_digest_it_was_asked_for_though_torch_extends_the_flags_it_is_handed(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import torch.utils.cpp_extension as cpp
+
+    b = build_ext()
+    digest = b.digest()
+
+    def load(name: str, extra_ldflags: list[str], build_directory: str, **_: Any) -> None:
+        extra_ldflags += ["-lc10", "-ltorch"]
+        (Path(build_directory) / f"{name}.so").write_bytes(b"built")
+
+    monkeypatch.setattr(cpp, "load", load)
+    monkeypatch.setattr(b, "sources", lambda src, dst: None)
+    entry = b.build(tmp_path, b.card(SUPPORTED[NAME]["card"]), None)
+    assert entry["digest"] == digest == b.digest()

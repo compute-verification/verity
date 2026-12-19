@@ -1,57 +1,169 @@
-"""The samplers: greedy sampling and the selection of a draft pass's tokens, one token a row of logits."""
+"""The samplers as vLLM's V2 model runner launches them: the target's sampler where every request is greedy, and the
+rejection sampler that verifies drafts greedily.
+
+Each states the token a logits row selects by one call of a Definition stating the first maximum. On a row holding
+NaN, V2's token follows its Triton reductions' order, which no Definition states: that row's replay does not verify."""
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+
+from verity.circuits.defs import FunctionDefinition, StaticValue
 
 from ..configuration import Configuration
 from ..model.describe import Model
 from ..model.weights import ceil_div
-from op_circuits.registry import b1, spec
+from .kernel import (Argument, Call, Entry, Invocation, Launch, Operand, Rows, Signature, ViewRule, Window, Wired,
+                     tokens)
 
-from .kernel import Call, Entry, Launch, Rows, Invocation, Signature, Wired, tokens
-from .single_launch import operand
+GPU = "vllm.v1.worker.gpu."
+REJECTION = GPU + "spec_decode.rejection_sampler_utils."
+COUNTS = GPU + "input_batch._get_num_sampled_and_rejected_kernel"
+GUMBEL_BLOCK, VOCAB_BLOCK, RESAMPLE_BLOCK = 1024, 8192, 1024
+"""The vocabulary blocks of the Gumbel kernel, of the rejection sampler's statistics and of its resampling."""
+TRITON_WARPS = 4
+"""A Triton launch's warps where vLLM names none."""
+TOKEN_BITS = 32
+"""The engine stores a token as an int64 whose low word is the Definition's token: a token id is below 2^31."""
 
-REJECTION = "vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils."
-VOCAB_BLOCK, RESAMPLE_BLOCK = 8192, 1024
-"""The rejection sampler's vocabulary blocks: its local statistics' and its resampling's."""
+
+@dataclass(frozen=True, kw_only=True)
+class Stage:
+    """A call's Definition, bound at ``statics`` of its count: a selection is applied to each row alone (count 1), an
+    acceptance once to its request's drafts."""
+
+    definition: FunctionDefinition
+    statics: Callable[[int, Model], Mapping[str, StaticValue]]
+
+
+def _row(argument: str, name: str, launch: int, bits: int | None = None) -> Argument:
+    return Argument(argument=argument, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name=name),
+                    launch=launch, bits=bits)
+
+
+def _slots(argument: str, name: str, request: int, n: int, launch: int, live: str | None, bits: int | None) -> Argument:
+    """Elements 0 to ``n`` of row ``request`` of a ``[requests, n]`` or ``[requests]`` argument."""
+    box = Window(start=(request, 0), size=(1, n), order=(0, 1), repeat=1) if n else \
+        Window(start=(request,), size=(1,), order=(0,), repeat=1)
+    return Argument(argument=argument, rows=(box,), view=ViewRule.ROW_MAJOR, holds=Operand(name=name), launch=launch,
+                    live=live, bits=bits)
+
+
+def _pow2(n: int) -> int:
+    return 1 << (n - 1).bit_length()
+
+
+@dataclass(frozen=True, kw_only=True)
+class GumbelSample:
+    """V2's sampler where every request is greedy (`Sampler.__call__`): the logits rows' positions and input tokens
+    gathered, `gumbel_sample` at temperature 0 (each 1024-token block's first maximum widened to f32 and its index, the
+    argmax over the blocks' maxima, the gather of that block's index), then the counts of sampled and rejected tokens.
+    ``select`` is a row's token, read from the logits the Gumbel kernel reads and written where the gather writes."""
+
+    select: Stage
+    bits: int | None = TOKEN_BITS
+
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        n, blocks = tokens(invocation), ceil_div(model.vocab, GUMBEL_BLOCK)
+        gumbel = {"local_argmax_stride": blocks, "local_max_stride": blocks, "logits_cache_stride_0": 0,
+                  "logits_cache_stride_1": 0, "logits_stride": model.vocab_rows * model.world, "vocab_size": model.vocab,
+                  "BLOCK_SIZE": GUMBEL_BLOCK, "IS_DRAFTING": False, "APPLY_TEMPERATURE": False, "USE_FP64": False,
+                  "PER_TOKEN_COL": False}
+        select = Call(definition=self.select.definition, statics=self.select.statics(1, model),
+                      inputs={"logits": _row("logits_ptr", "logits", 2)},
+                      outputs={"token": _row("return", "tokens", 4, self.bits)}, rows=range(n))
+        return (_index(), _index(),
+                Launch(signature=Signature(GPU + "sample.gumbel._gumbel_sample_kernel", Entry.TRITON,
+                                           writes=("local_argmax_ptr", "local_max_ptr"), constants=gumbel,
+                                           warps=TRITON_WARPS, grid=(n, blocks)), calls=()),
+                Launch(signature=Signature("aten.argmax.default", Entry.DISPATCHER, writes=(),
+                                           constants={"dim": -1, "keepdim": True}), calls=()),
+                Launch(signature=Signature("aten.gather.default", Entry.DISPATCHER, writes=(), constants={"dim": -1}),
+                       calls=(select,)),
+                _counts(len(invocation.spans), ()))
 
 
 @dataclass(frozen=True, kw_only=True)
 class Verify:
-    """vLLM's rejection sampler, the target's sampler in a step that verifies drafts: its statistics, rejection,
-    resampling, insertion and count launches. Each request's argmax over its logits rows, and for a request that
-    verifies drafts the greedy acceptance of its drafts against them, are the rejection launch's calls."""
+    """V2's rejection sampler (`RejectionSampler.__call__`, one chunk) where every request is greedy: the drafts and
+    positions gathered, the chunk's logits offsets, each 8192-token block's first maximum of every row, the rejection
+    kernel (a request's drafts accepted while each is its row's argmax, the argmax stored at the first rejection, the
+    count accepted), the bonus row's resampling and its insertion, then the counts.
+
+    ``select`` is a request's rows' tokens, read from the logits the statistics kernel reads, at the slots of its row of
+    ``sampled`` the insertion leaves; ``accept`` (``cand``, ``argmax``) -> (``verdict``, ``accepted``, ``appended``)
+    its acceptance. The engine writes only a request's first ``num_sampled`` slots, the accepted drafts and one argmax:
+    a row's token past them, ``appended`` where a draft is rejected, and ``verdict``, which it keeps nowhere, are
+    refused when read."""
+
+    select: Stage
+    accept: Stage
+    bits: int | None = TOKEN_BITS
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        logits, requests = tokens(invocation), len(invocation.spans)
-        calls: list[Call] = []
+        assert configuration.drafting is not None
+        logits, requests, k = tokens(invocation), len(invocation.spans), configuration.drafting.tokens
+        stats, resample = ceil_div(model.vocab, VOCAB_BLOCK), ceil_div(model.vocab, RESAMPLE_BLOCK)
+        padded = model.vocab_rows * model.world
+        selects: list[Call] = []
+        accepts: list[Call] = []
         row = 0
-        for s in invocation.spans:
-            every = range(row, row + s.length)
-            calls.append(Call(definition=b1.TokenSelect, statics={"V": model.vocab},
-                              inputs={"logits": operand("target_logits", "logits")}, outputs={"token": operand("sampled", "tokens")},
-                              rows=every))
+        for r, s in enumerate(invocation.spans):
+            selects.append(Call(definition=self.select.definition, statics=self.select.statics(1, model),
+                                inputs={"logits": _row("target_logits_ptr", "logits", 3)},
+                                outputs={"token": _slots("sampled_ptr", "tokens", r, s.length, 6, "num_sampled_ptr",
+                                                         self.bits)},
+                                rows=range(row, row + s.length)))
             if s.length > 1:
-                calls.append(Call(definition=spec.Accept, statics={"K": s.length - 1},
-                                  inputs={"cand": operand("draft_sampled", "drafts"),
-                                          "argmax": Wired(launch=1, calls=(len(calls) - 1,), port="token")},
-                                  outputs={"verdict": operand("sampled", "verdict", Rows.WHOLE),
-                                           "accepted": operand("num_sampled", "accepted", Rows.WHOLE),
-                                           "appended": operand("sampled", "appended", Rows.WHOLE)},
-                                  rows=range(row + 1, row + s.length), per_row=False))
+                accepts.append(Call(
+                    definition=self.accept.definition, statics=self.accept.statics(s.length - 1, model),
+                    inputs={"cand": _row("draft_sampled_ptr", "drafts", 4, self.bits),
+                            "argmax": Wired(launch=6, calls=(len(selects) - 1,), port="token")},
+                    outputs={"verdict": Argument(argument="verdict", rows=Rows.WHOLE, view=ViewRule.UNSTORED,
+                                                 holds=Operand(name="verdict")),
+                             "accepted": _slots("rejected_steps_ptr", "accepted", r, 0, 4, None, None),
+                             "appended": _slots("sampled_ptr", "appended", r, s.length, 6, "num_sampled_ptr", self.bits)},
+                    rows=range(row + 1, row + s.length), per_row=False))
             row += s.length
-        blocks, resample = ceil_div(model.vocab, VOCAB_BLOCK), ceil_div(model.vocab, RESAMPLE_BLOCK)
-        return (_bare("_compute_local_logits_stats_kernel", (logits, blocks)),
-                Launch(signature=Signature(REJECTION + "_rejection_kernel", Entry.TRITON, writes=("sampled", "num_sampled"),
-                                           grid=(requests,)), calls=tuple(calls)),
-                _bare("_resample_kernel", (requests, resample)), _bare("_insert_resampled_kernel", (requests,)),
-                Launch(signature=Signature("vllm.v1.worker.gpu.input_batch._get_num_sampled_and_rejected_kernel",
-                                           Entry.TRITON, writes=("num_sampled_ptr", "num_rejected_ptr"),
-                                           grid=(requests,)), calls=()))
+        none = {"draft_logits_stride_0": 0, "draft_logits_stride_1": 0}
+        return (
+            _index(), _index(),
+            Launch(signature=Signature("aten.sub.Tensor", Entry.DISPATCHER, writes=(), constants={"other": 0}), calls=()),
+            _triton("_compute_local_logits_stats_kernel", ("target_local_argmax_ptr", "target_local_max_ptr"), {
+                "target_local_argmax_stride": stats, "target_local_max_stride": stats, "target_local_sumexp_stride": stats,
+                "draft_local_max_stride": stats, "draft_local_sumexp_stride": stats, "target_logits_stride": padded,
+                **none, "vocab_size": model.vocab, "num_speculative_steps": k, "BLOCK_SIZE": VOCAB_BLOCK,
+                "HAS_DRAFT_LOGITS": False}, TRITON_WARPS, (logits, stats)),
+            _triton("_rejection_kernel", ("sampled_ptr", "rejected_steps_ptr", "target_rejected_logsumexp_ptr",
+                                          "draft_rejected_logsumexp_ptr"), {
+                "sampled_stride": k + 1, "target_logits_stride": padded, "target_local_argmax_stride": stats,
+                "target_local_max_stride": stats, "target_local_sumexp_stride": stats, **none,
+                "draft_local_max_stride": stats, "draft_local_sumexp_stride": stats, "local_residual_mass_stride": 0,
+                "vocab_num_blocks": stats, "PADDED_VOCAB_NUM_BLOCKS": _pow2(stats), "HAS_DRAFT_LOGITS": False,
+                "SYNTHETIC_MODE": False, "USE_BLOCK_VERIFICATION": False}, 1, (requests,)),
+            _triton("_resample_kernel", ("resampled_local_argmax_ptr", "resampled_local_max_ptr"), {
+                "resampled_local_argmax_stride": resample, "resampled_local_max_stride": resample,
+                "target_logits_stride": padded, **none, "vocab_size": model.vocab, "BLOCK_SIZE": RESAMPLE_BLOCK,
+                "HAS_DRAFT_LOGITS": False, "USE_FP64": False, "USE_BLOCK_VERIFICATION": False}, TRITON_WARPS,
+                (requests, resample)),
+            _triton("_insert_resampled_kernel", ("sampled_ptr", "num_sampled_ptr"), {
+                "sampled_stride": k + 1, "resampled_local_argmax_stride": resample,
+                "resampled_local_max_stride": resample, "resample_num_blocks": resample,
+                "PADDED_RESAMPLE_NUM_BLOCKS": _pow2(resample)}, TRITON_WARPS, (requests,), tuple(selects)),
+            _counts(requests, tuple(accepts)))
 
 
-def _bare(kernel: str, grid: tuple[int, ...]) -> Launch:
-    """A launch of the sampler that computes no value a call states: its work is restated by the rejection launch's
-    calls."""
-    return Launch(signature=Signature(REJECTION + kernel, Entry.TRITON, writes=(), grid=grid), calls=())
+def _index() -> Launch:
+    return Launch(signature=Signature("aten.index.Tensor", Entry.DISPATCHER, writes=()), calls=())
+
+
+def _triton(kernel: str, writes: tuple[str, ...], constants: Mapping[str, int | bool], warps: int, grid: tuple[int, ...],
+            calls: tuple[Call, ...] = ()) -> Launch:
+    return Launch(signature=Signature(REJECTION + kernel, Entry.TRITON, writes=writes, constants=constants, warps=warps,
+                                      grid=grid), calls=calls)
+
+
+def _counts(requests: int, calls: tuple[Call, ...]) -> Launch:
+    return Launch(signature=Signature(COUNTS, Entry.TRITON, writes=("num_sampled_ptr", "num_rejected_ptr"),
+                                      warps=TRITON_WARPS, grid=(requests,)), calls=calls)

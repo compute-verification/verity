@@ -18,7 +18,7 @@ import pytest
 
 from verity.circuits.defs import bind
 from verity_vllm.advice import Span
-from verity_vllm.compiler.description import Instance
+from verity_vllm.compiler.circuit import Application
 from verity_vllm.compiler.plan import (Advised, CallId, Constant, Dispatch, Op, Output, Pass, Planned, RankPlanner, Slice,
                                         StepPlan)
 from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
@@ -29,7 +29,7 @@ from verity_vllm.kernels.kernel import Argument, Entry, Operand, Paged, Rows, Si
 from verity_vllm.model.describe import Model, describe
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align, pages
-from verity_vllm.replay.values import emitted, instance_values
+from verity_vllm.replay.values import application_values, emitted
 
 FIXTURES = Path(__file__).with_name("fixtures")
 RECORDINGS = json.loads((FIXTURES / "recordings.json").read_text())
@@ -330,6 +330,10 @@ class Memory:
         return np.zeros(s.shape, dtype={1: np.uint8, 2: np.uint16, 4: np.uint32, 8: np.uint64}[ITEMSIZE[s.dtype]])
 
 
+
+def applied(step: int, launch: int) -> Application:
+    return Application((), call=CallId(step=step, rank=0, launch=launch, call=0), row=0, replay_block=0, definition="t")
+
 def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     """The experts' down GEMM: its inputs in port order without the registered weights, each wired input at its
     writer's end; its output at its launch's end."""
@@ -339,15 +343,13 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     launches = p.launches[rank]
     k = max(i for i, x in enumerate(launches) if x.launch.signature.symbol.endswith("fused_moe_kernel"))
     memory = Memory(observed_, alignment)
-    inputs, outputs = instance_values(Instance(template="t", replay_block=0, step=0, rank=0, launch=k, call=0, row=0, inputs=()),
-                                      p, alignment, memory)
+    inputs, outputs = application_values(applied(0, k), p, alignment, memory)
     assert list(inputs) == ["x", "e", "g"] and list(outputs) == ["out"]
     assert inputs["x"].dtype == np.uint16 and inputs["e"].dtype == np.uint32 and len(inputs["e"]) == 2048
     assert memory.asked == [(k - 1, "result", True), (1, "topk_indices", True), (1, "topk_weights", True),
                             (k, "c_ptr", True)]
     with pytest.raises(Refused, match="values-unavailable"):
-        instance_values(Instance(template="t", replay_block=0, step=1, rank=0, launch=k, call=0, row=0, inputs=()), p,
-                        alignment, memory)
+        application_values(applied(1, k), p, alignment, memory)
     whole = R(p, emits={0: (Output(call=CallId(step=0, rank=0, launch=k, call=0), port="out", rows=None,
                                    columns=None),)})
     with pytest.raises(Refused, match="values-unavailable: step 0: request 0's token is [0-9]+ words"):

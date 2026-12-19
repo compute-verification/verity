@@ -550,36 +550,6 @@ def TokenSelectChunkStep(B, S, carry, x):
     return tuple_of(tuple_of(nb, ni, B.call(P.I32Add, i, B.call(const(32, 1)))), ni)
 
 
-@composite("TokenSelectChunk", 1, ["C"], lambda S: ((("x", Array(S.C, BF16)),), Tuple(BF16, I32)), conformance="model-untested")
-def TokenSelectChunk(B, S, x):
-    """A V-chunk of `TokenSelect_v1`'s scan, `TokenSelectChunkStep_v1` over its C logits from (-inf, 0, 0): (best, its index in
-    the chunk), the first maximum above -inf, a NaN never taken and (-inf, 0) when it has none, for `TokenSelectCombine_v1`."""
-    init = tuple_of(B.call(const(16, NEG_INF_BF16)), B.call(const(32, 0)), B.call(const(32, 0)))
-    step = B.scan(TokenSelectChunkStep, init, xs=(x,))
-    return tuple_of(step[0][0], step[0][1])
-
-
-def _combine_type(S):
-    n = len(chunks(S.V, S.C))
-    return (("x0", BF16), ("best", Array(n, BF16)), ("idx", Array(n, I32))), I32
-
-
-@composite("TokenSelectCombine", 1, ["V", "C"], _combine_type, conformance="model-untested")
-def TokenSelectCombine(B, S, x0, best, idx):
-    """`TokenSelect_v1{V}` from logits[0] (``x0``) and its V-chunks' partials (`chunks`): from (x0, 0), chunk c's (best[c], cC +
-    idx[c]) is taken iff ``Bf16GtStrict(best[c], best)``, as the scan, whose best after chunks 0 .. c-1 is at least each number
-    in them, takes chunk c's first maximum; a NaN x0 is never left, and a chunk of no number above -inf never wins."""
-    n = len(chunks(S.V, S.C))
-    run, run_i = x0, B.call(const(32, 0))
-    for c in range(n):
-        gt = B.call(P.Bf16GtStrict, best[c], run)
-        at = idx[c] if c == 0 else B.call(P.I32Add, idx[c], B.call(const(32, c * S.C)))
-        run_i = B.call(P.SelectI32, gt, at, run_i)
-        if c < n - 1:
-            run = B.call(P.SelectBf16, gt, best[c], run)
-    return run_i
-
-
 # ---------------------------------------------------------------------------------------------------------
 # layer and model
 # ---------------------------------------------------------------------------------------------------------
