@@ -5,26 +5,12 @@ result must say about itself, the input sets results are measured on, and what e
 circuit. Beside them it holds an independent reference for the tensor-core step every expected word comes from, and a
 reference checker of that step.
 
-## Try it
-
-List the package's command-line jobs; none needs a GPU:
-
-~~~sh
-uv run verity bench numerical
-~~~
-
-It prints each job with one line on what it does, and exits 2. `verity bench numerical JOB [ARGS]` runs one, as
-`python -m verity_numerical.<module>` does, and each module's docstring is its manual.
-
 ## What a caller may rely on
 
-**What a caller may import** is each module's `__all__`: every public name a file outside this directory reads is in one,
-the Python inside a shell script counted. A name that starts with an underscore is in no list and is no part of what a
-caller may rely on; one test of Flock's prover calls `bench.contract._check_rates` all the same. `settings` also answers
-each setting it declares as an attribute. The package's readers outside this directory are Flock's prover and pod scripts
-(`bench.contract`, `bench.interaction`, `bench.generate`, `bench.cell`, `bench.instances`) and other benchmarks: `tc_probe/`
-(`bench.contract`, `bench.instances`, `reference.hawkeye_close`) and `proof_throughput/` (`bench.contract`). Several
-benchmarks' scripts start `bench.generate` as a command, so what it prints is read too.
+**What a caller may import** is each module's `__all__`. Its readers outside this directory are Flock's prover and pod
+scripts (`bench.contract`, `bench.interaction`, `bench.generate`) and the tensor-core probe, `calibration/tc_probe/`
+(`bench.contract`, `bench.instances`, `reference.hawkeye_close`). `bench.unit_costs_menu --lean` writes Flock's
+`VStar/Menu/Pinned.lean`, and `checker` stays for the evidence `verity/circuits/silicon/discrepancy_log.json` cites.
 
 **What it never does.** It states no relation of its own: every expected word comes from `verity.circuits.silicon`, and the
 reference and the checker are held to it by tests. It reads the census and the committed input sets and never writes them

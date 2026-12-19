@@ -54,7 +54,7 @@
 | `ppl/` | compute-accounting | the perplexity an intervention on served matmuls or attention costs | `verity bench ppl` |
 | `../calibration/f32_exhaustive/` | — | correctly rounded f32 primitives against MPFR on all 2^32 words | `verity calibrate f32_exhaustive` |
 | `definitions/` | — | GPU probes behind the numerics Definitions: approximate instructions on every input | its scripts |
-| `numerical/` | — | the bench spine Flock and circuit-check import, and the per-unit-type cost inventory | `verity bench numerical` |
+| `numerical/` | — | the bench spine Flock and the tensor-core probe import, and the per-unit-type cost inventory | its modules |
 | `landing/` | ci | mark to main over the last 7 days, by queue class | `verity bench landing` |
 | `communication/` | top | minutes from a Linear comment to each rung lane's answer | `response.py` |
 | `../calibration/census/` | — | data: the fixed quantities benchmarks are computed against | none |
