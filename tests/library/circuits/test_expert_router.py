@@ -41,32 +41,33 @@ def _bias(e: int) -> np.ndarray:
     return (RNG.normal(0, 0.1, size=e).astype(np.float32)).view(np.uint32)
 
 
-def _statics(score, routine, renorm=True, E=8, TOPK=2):
+def _statics(score, routine, renormalize=True):
     if score == "softmax":
-        return dict(E=E, TOPK=TOPK, SCORE=score, RENORM=renorm, SCALE=None, ROUTINE=routine, VPT=4)
-    return dict(E=E, TOPK=TOPK, SCORE=score, RENORM=True, SCALE=2.5, ROUTINE=routine, VPT=None)
+        return dict(experts=8, k=2, score=score, renormalize=renormalize, scale=None, routine=routine, values_per_thread=4)
+    return dict(experts=8, k=2, score=score, renormalize=True, scale=2.5, routine=routine, values_per_thread=None)
 
 
 def _old(st):
     from op_circuits.registry import moe as M
     from op_circuits.registry import trtllm_moe as TM
 
-    if st["SCORE"] == "softmax":
-        d = M.MoeRouterTopKOrderedNorm if st["RENORM"] else M.MoeRouterTopKOrdered
-        return bind(d, E=st["E"], TOPK=st["TOPK"], VPT=st["VPT"])
-    if st["ROUTINE"] == "trtllm":
-        return bind(TM.MoeRouterSigmoidBiasTrtllm, E=st["E"], TOPK=st["TOPK"], SCALE=st["SCALE"])
-    return bind(M.MoeRouterSigmoidBias, E=st["E"], TOPK=st["TOPK"], SCALE=st["SCALE"], KERNEL=st["ROUTINE"])
+    if st["score"] == "softmax":
+        d = M.MoeRouterTopKOrderedNorm if st["renormalize"] else M.MoeRouterTopKOrdered
+        return bind(d, E=st["experts"], TOPK=st["k"], VPT=st["values_per_thread"])
+    if st["routine"] == "trtllm":
+        return bind(TM.MoeRouterSigmoidBiasTrtllm, E=st["experts"], TOPK=st["k"], SCALE=st["scale"])
+    kernel = {"vllm_block": "block", "vllm_warp": "warp"}[st["routine"]]
+    return bind(M.MoeRouterSigmoidBias, E=st["experts"], TOPK=st["k"], SCALE=st["scale"], KERNEL=kernel)
 
 
-CASES = [("softmax", "warp", False), ("softmax", "warp", True), ("sigmoid_bias", "block", True), ("sigmoid_bias", "warp", True),
-         ("sigmoid_bias", "trtllm", True)]
+CASES = [("softmax", "vllm", False), ("softmax", "vllm", True), ("sigmoid_bias", "vllm_block", True),
+         ("sigmoid_bias", "vllm_warp", True), ("sigmoid_bias", "trtllm", True)]
 
 
 def _inputs(st):
-    if st["SCORE"] == "softmax":
-        return (_bf16_logits(ROWS, st["E"]),)
-    return _f32_logits(ROWS, st["E"]), _bias(st["E"])
+    if st["score"] == "softmax":
+        return (_bf16_logits(ROWS, st["experts"]),)
+    return _f32_logits(ROWS, st["experts"]), _bias(st["experts"])
 
 
 def _split(flat: np.ndarray, topk: int) -> tuple[np.ndarray, np.ndarray]:
@@ -74,26 +75,26 @@ def _split(flat: np.ndarray, topk: int) -> tuple[np.ndarray, np.ndarray]:
     return flat[:, :topk], flat[:, topk:]
 
 
-@pytest.mark.parametrize("score,routine,renorm", CASES)
-def test_reference_is_the_replaced_word_definitions(score, routine, renorm):
+@pytest.mark.parametrize("score,routine,renormalize", CASES)
+def test_reference_is_the_replaced_word_definitions(score, routine, renormalize):
     """The TRT-LLM routing's word form is slow to evaluate (its MUFU.TANH per expert), so it reads four rows, the edges among them."""
-    st = _statics(score, routine, renorm)
+    st = _statics(score, routine, renormalize)
     ins = _inputs(st)
     if routine == "trtllm":
         ins = (ins[0][:4], ins[1])
     w, ids = REF.expert_router(*ins, **st)
     args = ins if len(ins) == 1 else (ins[0], np.broadcast_to(ins[1], ins[0].shape))
-    ow, oid = _split(evaluate_batch(_old(st), *args, kernel="reference"), st["TOPK"])
+    ow, oid = _split(evaluate_batch(_old(st), *args, kernel="reference"), st["k"])
     assert np.array_equal(ids, oid.astype(np.int64))
     assert np.array_equal(w.astype(np.uint64), ow.astype(np.uint64))
 
 
-@pytest.mark.parametrize("score,routine,renorm", CASES)
-def test_gates_are_the_reference(score, routine, renorm):
-    st = _statics(score, routine, renorm)
+@pytest.mark.parametrize("score,routine,renormalize", CASES)
+def test_gates_are_the_reference(score, routine, renormalize):
+    st = _statics(score, routine, renormalize)
     ins = _inputs(st)
     args = ins if len(ins) == 1 else (ins[0], np.broadcast_to(ins[1], ins[0].shape))
-    gw, gid = _split(evaluate_words(bind(R.ExpertRouter, **st), *args), st["TOPK"])
+    gw, gid = _split(evaluate_words(bind(R.ExpertRouter, **st), *args), st["k"])
     w, ids = REF.expert_router(*ins, **st)
     assert np.array_equal(gid.astype(np.int64), ids)
     assert np.array_equal(gw.astype(np.uint64), w.astype(np.uint64))
@@ -104,11 +105,11 @@ def _pin(key: str) -> dict:
 
 
 @pytest.mark.parametrize("key,new", [
-    ("MoeRouterShift_v1{E=8,VPT=4}", bind(R.ExpertRouterShift, E=8, VPT=4)),
-    ("MoeRouterSelect_v1{E=8,TOPK=2}", bind(R.ExpertRouterTopK, E=8, TOPK=2, SCORE="softmax", SCALE=None, ROUTINE="warp")),
+    ("MoeRouterShift_v1{E=8,VPT=4}", bind(R.ExpertRouterRowShift, experts=8, values_per_thread=4)),
+    ("MoeRouterSelect_v1{E=8,TOPK=2}", bind(R.ExpertRouterRowSelect, experts=8, k=2, score="softmax", scale=None, routine="vllm")),
     ("MoeRouterBiasTopK_v1{E=8,TOPK=2,SCALE=2.5,KERNEL='warp'}",
-     bind(R.ExpertRouterTopK, E=8, TOPK=2, SCORE="sigmoid_bias", SCALE=2.5, ROUTINE="warp")),
-    ("MoeRouterSigmoidOut_v1", bind(R.ExpertRouterScoreOut, TANH="accurate")),
+     bind(R.ExpertRouterRowSelect, experts=8, k=2, score="sigmoid_bias", scale=2.5, routine="vllm_warp")),
+    ("MoeRouterSigmoidOut_v1", bind(R.ExpertRouterElementOut, routine="cuda_tanhf")),
 ])
 def test_lowering_is_the_replaced_definitions(key, new):
     got = L.lower(new)
@@ -116,10 +117,10 @@ def test_lowering_is_the_replaced_definitions(key, new):
 
 
 def test_launch_rule():
-    assert R.router_launch("topk_softmax", 64, 5, 8, True) == dict(E=64, TOPK=8, SCORE="softmax", RENORM=True, SCALE=None,
-                                                                   ROUTINE="warp", VPT=8)
-    assert R.router_launch("grouped_topk", 256, 1024, 8, True, 2.5)["ROUTINE"] == "block"
-    assert R.router_launch("grouped_topk", 256, 1025, 8, True, 2.5)["ROUTINE"] == "warp"
-    assert R.router_launch("trtllm_routing", 256, 7, 8, True, 2.5)["ROUTINE"] == "trtllm"
+    assert R.router_launch("topk_softmax", 64, 5, 8, True) == dict(experts=64, k=8, score="softmax", renormalize=True,
+                                                                   scale=None, routine="vllm", values_per_thread=8)
+    assert R.router_launch("grouped_topk", 256, 1024, 8, True, 2.5)["routine"] == "vllm_block"
+    assert R.router_launch("grouped_topk", 256, 1025, 8, True, 2.5)["routine"] == "vllm_warp"
+    assert R.router_launch("trtllm_routing", 256, 7, 8, True, 2.5)["routine"] == "trtllm"
     with pytest.raises(ValueError):
         R.router_launch("grouped_topk", 256, 1, 8, False, 2.5)

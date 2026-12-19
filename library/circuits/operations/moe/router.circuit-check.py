@@ -9,8 +9,8 @@ def _boolean_roots() -> list[Any]:
 
     from operations.moe import router as R
 
-    softmax = [bind(R.ExpertRouter, E=8, TOPK=2, SCORE="softmax", RENORM=renorm, SCALE=None, ROUTINE="warp", VPT=4)
-               for renorm in (False, True)]
-    sigmoid = [bind(R.ExpertRouter, E=8, TOPK=2, SCORE="sigmoid_bias", RENORM=True, SCALE=2.5, ROUTINE=routine, VPT=None)
-               for routine in R.ROUTINES["sigmoid_bias"]]
+    softmax = [bind(R.ExpertRouter, experts=8, k=2, score="softmax", renormalize=renormalize, scale=None, routine="vllm",
+                    values_per_thread=4) for renormalize in (False, True)]
+    sigmoid = [bind(R.ExpertRouter, experts=8, k=2, score="sigmoid_bias", renormalize=True, scale=2.5, routine=routine,
+                    values_per_thread=None) for routine in R.ROUTINES["sigmoid_bias"]]
     return [*softmax, *sigmoid]

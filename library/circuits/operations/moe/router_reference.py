@@ -72,7 +72,7 @@ def _lane0_sum(z: list, op) -> np.ndarray:
 
 
 def _select(keys: np.ndarray, topk: int) -> np.ndarray:
-    """Each row's TOPK experts by key descending, then lower expert first."""
+    """Each row's topk experts by key descending, then lower expert first."""
     return np.argsort(-keys.astype(np.int64), axis=-1, kind="stable")[..., :topk]
 
 
@@ -98,13 +98,13 @@ def _probabilities(logits: np.ndarray, vpt: int) -> np.ndarray:
     return np.where((q & U32(0x7F800000)) == U32(0x7F800000), U32(0), q).astype(U32)
 
 
-def _softmax(logits, TOPK, RENORM, VPT):
-    p = _probabilities(logits, VPT)
-    ids = _select(_order_key(p), TOPK)
+def _softmax(logits, topk, renorm, vpt):
+    p = _probabilities(logits, vpt)
+    ids = _select(_order_key(p), topk)
     w = np.take_along_axis(p, ids, axis=-1)
-    if RENORM:
+    if renorm:
         acc = _rn(np.add, _c(0, w[..., 0]), w[..., 0])
-        for k in range(1, TOPK):
+        for k in range(1, topk):
             acc = _rn(np.add, acc, w[..., k])
         pos = DR.as_f32(acc) > 0
         scale = _rn(np.divide, _c(ONE, acc), np.where(pos, acc, U32(ONE)))
@@ -112,48 +112,48 @@ def _softmax(logits, TOPK, RENORM, VPT):
     return w, ids
 
 
-def _sigmoid_bias(logits, bias, TOPK, SCALE, ROUTINE):
+def _sigmoid_bias(logits, bias, topk, scale, routine):
     x, b = np.asarray(logits, U32), np.broadcast_to(np.asarray(bias, U32), np.shape(logits))
     sig = _sigmoid(x).astype(U32)
     biased = _rn(np.add, b, sig)
     biased = np.where((biased & U32(0x7FFFFFFF)) == 0, U32(0), biased)
     finite = ((x & U32(0x7F800000)) != U32(0x7F800000)) & ((b & U32(0x7F800000)) != U32(0x7F800000))
     s = np.where(finite, biased, U32(NEG_INF)).astype(U32)
-    ids = _select(_order_key(s), TOPK)
+    ids = _select(_order_key(s), topk)
     w = np.take_along_axis(s, ids, axis=-1)
-    v = np.take_along_axis(sig if ROUTINE == "block" else b, ids, axis=-1)
+    v = np.take_along_axis(sig if routine == "vllm_block" else b, ids, axis=-1)
     fin = w != U32(NEG_INF)
-    u = v if ROUTINE == "block" else _rn(np.subtract, w, v)
+    u = v if routine == "vllm_block" else _rn(np.subtract, w, v)
     z = np.where(fin, u, U32(0)).astype(U32)
-    total = _rn(np.add, _lane0_sum([z[..., k] for k in range(TOPK)], lambda a, c: _rn(np.add, a, c)), _c(_f32(1e-20), z[..., 0]))
-    q = _rn(np.divide, _c(_f32(SCALE), total), total)
+    total = _rn(np.add, _lane0_sum([z[..., k] for k in range(topk)], lambda a, c: _rn(np.add, a, c)), _c(_f32(1e-20), z[..., 0]))
+    q = _rn(np.divide, _c(_f32(scale), total), total)
     out = np.where(fin, _rn(np.multiply, z, q[..., None]), U32(0))
-    even = _rn(np.divide, np.array([ONE], U32), np.array([_f32(float(TOPK))], U32))[0]
+    even = _rn(np.divide, np.array([ONE], U32), np.array([_f32(float(topk))], U32))[0]
     return np.where(fin.any(axis=-1, keepdims=True), out, even).astype(U32), ids
 
 
-def _trtllm(logits, bias, TOPK, SCALE):
+def _trtllm(logits, bias, topk, scale):
     x, b = np.asarray(logits, U32), np.broadcast_to(np.asarray(bias, U32), np.shape(logits))
     sig = _gpu_nan(DR.fma_ftz(mufu_tanh(_gpu_nan(DR.mul_ftz(x, _c(HALF, x)))), _c(HALF, x), _c(HALF, x)))
     key = _gpu_nan(DR.add_ftz(sig, b))
-    ids = _select(_twiddle_key(key), TOPK)
+    ids = _select(_twiddle_key(key), topk)
     s = np.take_along_axis(sig, ids, axis=-1)
     add = lambda a, c: _gpu_nan(DR.add_ftz(a, c))  # noqa: E731
-    r = DR.mufu_rcp_ftz(add(_lane0_sum([s[..., k] for k in range(TOPK)], add), _c(_f32(1e-20), s[..., 0])))
+    r = DR.mufu_rcp_ftz(add(_lane0_sum([s[..., k] for k in range(topk)], add), _c(_f32(1e-20), s[..., 0])))
     mul = lambda a, c: _gpu_nan(DR.mul_ftz(a, c))  # noqa: E731
-    return DR.f2fp_bf16(mul(mul(s, _c(_f32(SCALE), s)), r[..., None])), ids
+    return DR.f2fp_bf16(mul(mul(s, _c(_f32(scale), s)), r[..., None])), ids
 
 
-def expert_router(logits: np.ndarray, bias: np.ndarray | None = None, *, E: int, TOPK: int, SCORE: str, RENORM: bool,
-                  SCALE: float | None, ROUTINE: str, VPT: int | None) -> tuple[np.ndarray, np.ndarray]:
-    """``ExpertRouter_v1`` on rows of words ([.., E] bf16 logits, or f32 logits and [E] f32 bias): ([.., TOPK] weight words, f32
-    or under "trtllm" bf16; [.., TOPK] ids)."""
-    if np.shape(logits)[-1] != E:
-        raise ValueError(f"expert_router: rows of {np.shape(logits)[-1]} logits, E = {E}")
-    if SCORE == "softmax":
-        w, ids = _softmax(np.asarray(logits, np.uint16), TOPK, RENORM, VPT)
-    elif ROUTINE == "trtllm":
-        w, ids = _trtllm(logits, bias, TOPK, SCALE)
+def expert_router(logits: np.ndarray, bias: np.ndarray | None = None, *, experts: int, k: int, score: str, renormalize: bool,
+                  scale: float | None, routine: str, values_per_thread: int | None) -> tuple[np.ndarray, np.ndarray]:
+    """``ExpertRouter_v1`` on rows of words ([.., experts] bf16 logits, or f32 logits and [experts] f32 bias): ([.., k] weight
+    words, f32 or under "trtllm" bf16; [.., k] ids)."""
+    if np.shape(logits)[-1] != experts:
+        raise ValueError(f"expert_router: rows of {np.shape(logits)[-1]} logits, experts = {experts}")
+    if score == "softmax":
+        w, ids = _softmax(np.asarray(logits, np.uint16), k, renormalize, values_per_thread)
+    elif routine == "trtllm":
+        w, ids = _trtllm(logits, bias, k, scale)
     else:
-        w, ids = _sigmoid_bias(logits, bias, TOPK, SCALE, ROUTINE)
+        w, ids = _sigmoid_bias(logits, bias, k, scale, routine)
     return w, ids.astype(np.int32)

@@ -1,19 +1,20 @@
 """The mixture-of-experts router: one token row's expert ids and their weights, from the router's logits (and a selection bias).
 
-    ExpertRouter_v1{E, TOPK, SCORE, RENORM, SCALE, ROUTINE, VPT}
-        SCORE "softmax":      (logits: E bf16) -> (weights: TOPK f32, ids: TOPK i32)
-        SCORE "sigmoid_bias": (logits: E f32, bias: E f32) -> (weights: TOPK f32, ids: TOPK i32); ROUTINE "trtllm": TOPK bf16 weights
+    ExpertRouter_v1{experts, k, score, renormalize, scale, routine, values_per_thread}
+        score "softmax":      (logits: experts bf16) -> (weight: k f32, ids: k i32)
+        score "sigmoid_bias": (logits: experts f32, bias: experts f32) -> (weight: k f32, ids: k i32); routine "trtllm": k bf16 weights
 
-``SCORE`` is how an expert is scored: "softmax" (`topk_softmax`: an f32 softmax with VPT values a thread, the weights the
-probabilities) or "sigmoid_bias" (the sigmoid, selected by sigmoid + bias, weighted by the sigmoid). ``ROUTINE`` is the kernel:
-"warp" (`topk_softmax`, or `grouped_topk`'s single-group warp kernel, which recovers the sigmoid as score - bias), "block"
-(`grouped_topk`'s block kernel, which reads the sigmoid back) or "trtllm" (FlashInfer's routing under fast math: MUFU.TANH,
-flushed subnormals, keys ordered with -0 below +0 and NaN above +inf). The TOPK slots are the largest keys, value descending,
-then lower expert first. ``RENORM`` divides the weights by their sum; ``SCALE`` then multiplies them (sigmoid_bias only).
+``score`` is how an expert is scored: "softmax" (an f32 softmax with values_per_thread values a thread, the weights the
+probabilities) or "sigmoid_bias" (the sigmoid, selected by sigmoid + bias, weighted by the sigmoid). ``routine`` is the kernel:
+"vllm" (`topk_softmax`), "vllm_warp" (`grouped_topk`'s single-group warp kernel, which recovers the sigmoid as score - bias),
+"vllm_block" (its block kernel, which reads the sigmoid back) or "trtllm" (FlashInfer's routing under fast math: MUFU.TANH,
+flushed subnormals, keys ordered with -0 below +0 and NaN above +inf). The k slots are the largest keys, value descending, then
+lower expert first. ``renormalize`` divides the weights by their sum; ``scale`` then multiplies them (sigmoid_bias only).
 
-The Calls are cut at each MUFU and where a value is read more than once (`ExpertRouterShift_v1`, the exponential `NvExpf_v2`,
-`ExpertRouterNormalize_v1`; `ExpertRouterScoreIn_v1`, the MUFUs, `ExpertRouterScoreOut_v1`), then one `ExpertRouterTopK_v1`
-selects the slots and computes their weights. The reference is `router_reference`.
+The Calls are cut at each MUFU and where a value is read more than once (`ExpertRouterRowShift_v1`, the exponential `NvExpf_v2`,
+`ExpertRouterRowNormalize_v1`; per expert `ExpertRouterElement_v1`: `ExpertRouterElementIn_v1`, the MUFUs,
+`ExpertRouterElementOut_v1`), then one `ExpertRouterRowSelect_v1` selects the slots and computes their weights. The reference is
+`router_reference`.
 """
 from __future__ import annotations
 
@@ -29,15 +30,15 @@ from verity.circuits.refs import array_of, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-__all__ = ["ExpertRouter", "ExpertRouterNormalize", "ExpertRouterRenormalize", "ExpertRouterScore", "ExpertRouterScoreIn", "ExpertRouterScoreMid",
-           "ExpertRouterScoreOut", "ExpertRouterShift", "ExpertRouterTopK", "ROUTINES", "router_launch"]
+__all__ = ["ExpertRouter", "ExpertRouterRowNormalize", "ExpertRouterRowRenormalize", "ExpertRouterElement", "ExpertRouterElementIn", "ExpertRouterElementMid",
+           "ExpertRouterElementOut", "ExpertRouterRowShift", "ExpertRouterRowSelect", "ROUTINES", "router_launch"]
 
 BF16 = Array(16, BL.BIT)
 F32 = I32 = Array(32, BL.BIT)
 FLAGS = Array(4, BL.BIT)
 
 #: the kernels of each score
-ROUTINES = {"softmax": ("warp",), "sigmoid_bias": ("block", "warp", "trtllm")}
+ROUTINES = {"softmax": ("vllm",), "sigmoid_bias": ("vllm_block", "vllm_warp", "trtllm")}
 #: the masked value of a selected expert in `topk_softmax`, -10000.f
 MASKED = 0xC61C4000
 NEG_INF, F32_NAN_PTX = 0xFF800000, 0x7FFFFFFF
@@ -131,13 +132,13 @@ def _fmaxf(C, a, b):
 
 
 def _threads(S, vals: list) -> list[list]:
-    if S.E % S.VPT:
-        raise ValueError(f"ExpertRouter: E must be a multiple of VPT (E={S.E}, VPT={S.VPT})")
-    return [vals[t * S.VPT:(t + 1) * S.VPT] for t in range(S.E // S.VPT)]
+    if S.experts % S.values_per_thread:
+        raise ValueError(f"ExpertRouter: experts must be a multiple of values_per_thread (experts={S.experts}, values_per_thread={S.values_per_thread})")
+    return [vals[t * S.values_per_thread:(t + 1) * S.values_per_thread] for t in range(S.experts // S.values_per_thread)]
 
 
 def _shift(C, S, *logits):
-    """``f32(logits_i) - max``, the max fmaxf's over each thread's VPT values in order, then the warp butterfly."""
+    """``f32(logits_i) - max``, the max fmaxf's over each thread's values_per_thread values in order, then the warp butterfly."""
     x = [fp.bf16_to_f32(h) for h in logits]
     tmax = []
     for vs in _threads(S, x):
@@ -166,10 +167,10 @@ def _normalize(C, S, *ex):
     return out
 
 
-ExpertRouterShift = traced("ExpertRouterShift", ("E", "VPT"), lambda S: ((("logits", Array(S.E, BF16)),), Array(S.E, F32)), _shift,
-                         "topk_softmax's x_i - max: fmaxf in the kernel's geometry, F32 subtraction")
-ExpertRouterNormalize = traced("ExpertRouterNormalize", ("E", "VPT"), lambda S: ((("ex", Array(S.E, F32)),), Array(S.E, F32)),
-                               _normalize, "topk_softmax's probabilities from the exponentials: ex_i * (1 / sum), NaN and Inf 0")
+ExpertRouterRowShift = traced("ExpertRouterRowShift", ("experts", "values_per_thread"),
+                              lambda S: ((("logits", Array(S.experts, BF16)),), Array(S.experts, F32)), _shift, "topk_softmax's x_i - max: fmaxf in the kernel's geometry, F32 subtraction")
+ExpertRouterRowNormalize = traced("ExpertRouterRowNormalize", ("experts", "values_per_thread"),
+                                  lambda S: ((("ex", Array(S.experts, F32)),), Array(S.experts, F32)), _normalize, "topk_softmax's probabilities from the exponentials: ex_i * (1 / sum), NaN and Inf 0")
 
 
 def _renormalize(C, S, *w):
@@ -182,30 +183,30 @@ def _renormalize(C, S, *w):
     return [fp.f32_mul(C, v, scale) for v in w]
 
 
-ExpertRouterRenormalize = traced("ExpertRouterRenormalize", ("TOPK",), lambda S: ((("w", Array(S.TOPK, F32)),), Array(S.TOPK, F32)),
+ExpertRouterRowRenormalize = traced("ExpertRouterRowRenormalize", ("k",), lambda S: ((("w", Array(S.k, F32)),), Array(S.k, F32)),
                                _renormalize, "topk_softmax's renormalisation: each weight times 1 / (their sum, or 1)")
 
 
 # --- the sigmoid scores ---------------------------------------------------------------------------------------------------------
 
-#: each sigmoid's routine: "accurate" (`0.5f * tanhf(0.5f * x) + 0.5f` by MUFU.EX2, MUFU.RCP and tanhf's polynomial),
-#: "mufu" (the same under fast math: MUFU.TANH, FTZ)
-TANHS = {"block": "accurate", "warp": "accurate", "trtllm": "mufu"}
+#: each sigmoid's routine: "cuda_tanhf" (`0.5f * tanhf(0.5f * x) + 0.5f` by MUFU.EX2, MUFU.RCP and tanhf's polynomial),
+#: "mufu_tanh" (the same under fast math: MUFU.TANH, FTZ)
+ELEMENT_ROUTINES = {"vllm_block": "cuda_tanhf", "vllm_warp": "cuda_tanhf", "trtllm": "mufu_tanh"}
 
 
 def _score_in_signature(S):
-    if S.TANH == "accurate":
+    if S.routine == "cuda_tanhf":
         return (("x", F32),), Tuple(F32, F32, FLAGS)
-    if S.TANH == "mufu":
+    if S.routine == "mufu_tanh":
         return (("x", F32),), F32
-    raise ValueError(f"ExpertRouterScoreIn: no routine {S.TANH!r}")
+    raise ValueError(f"ExpertRouterElementIn: no routine {S.routine!r}")
 
 
 def _score_in(C, S, x):
-    """"mufu": ``FMUL.FTZ(x, 0.5)``. "accurate": everything that reads x or ``h = x * 0.5`` before the MUFUs: the ex2 operand
+    """"mufu_tanh": ``FMUL.FTZ(x, 0.5)``. "cuda_tanhf": everything that reads x or ``h = x * 0.5`` before the MUFUs: the ex2 operand
     ``|h| * 2 log2 e``, tanhf's polynomial ``fma(h, q, h)`` and the flags (big: ``0x3F199999 < |h|``, not NaN; saturated:
     ``0x41102CB3 < |h|``; h's sign; x finite)."""
-    if S.TANH == "mufu":
+    if S.routine == "mufu_tanh":
         return SM.f32_mul_ftz_gpu(C, x, _f32(0.5))
     h = fp.f32_mul(C, x, _f32(0.5))
     mag = list(h[:31])
@@ -224,18 +225,18 @@ def _score_mid(C, e):
 
 
 def _score_out_signature(S):
-    if S.TANH == "accurate":
+    if S.routine == "cuda_tanhf":
         return (("r", F32), ("small", F32), ("flags", FLAGS), ("b", F32)), Tuple(F32, F32)
-    if S.TANH == "mufu":
+    if S.routine == "mufu_tanh":
         return (("t", F32), ("b", F32)), Tuple(F32, F32)
-    raise ValueError(f"ExpertRouterScoreOut: no routine {S.TANH!r}")
+    raise ValueError(f"ExpertRouterElementOut: no routine {S.routine!r}")
 
 
 def _score_out(C, S, *args):
-    """(the sigmoid, the selection score). "accurate": ``big = saturated ? 1 : fma(r, -2, 1)`` with h's sign where flagged, else
-    the polynomial, then ``fma(t, 0.5, 0.5)``; the score ``b + sig``, +-0 made +0, -inf unless x and b are finite. "mufu":
+    """(the sigmoid, the selection score). "cuda_tanhf": ``big = saturated ? 1 : fma(r, -2, 1)`` with h's sign where flagged, else
+    the polynomial, then ``fma(t, 0.5, 0.5)``; the score ``b + sig``, +-0 made +0, -inf unless x and b are finite. "mufu_tanh":
     ``FFMA.FTZ(t, 0.5, 0.5)`` and ``FADD.FTZ(sig, b)``."""
-    if S.TANH == "mufu":
+    if S.routine == "mufu_tanh":
         t, b = args
         sig = SM.f32_fma_ftz_gpu(C, t, _f32(0.5), _f32(0.5))
         return [sig, SM.f32_add_ftz_gpu(C, sig, b)]
@@ -250,11 +251,11 @@ def _score_out(C, S, *args):
     return [sig, mux(C, finite, [C.AND(nonzero, v) for v in biased], const_bits(NEG_INF, 32))]
 
 
-ExpertRouterScoreIn = part("ExpertRouterScoreIn", ("TANH",), _score_in_signature, _score_in,
+ExpertRouterElementIn = part("ExpertRouterElementIn", ("routine",), _score_in_signature, _score_in,
                            "The sigmoid before its MUFUs: the ex2 operand, tanhf's polynomial and the flags")
-ExpertRouterScoreMid = part("ExpertRouterScoreMid", (), lambda S: ((("e", F32),), F32), lambda C, S, e: _score_mid(C, e),
+ExpertRouterElementMid = part("ExpertRouterElementMid", (), lambda S: ((("e", F32),), F32), lambda C, S, e: _score_mid(C, e),
                             "The sigmoid between its MUFUs: e + 1")
-ExpertRouterScoreOut = part("ExpertRouterScoreOut", ("TANH",), _score_out_signature, _score_out,
+ExpertRouterElementOut = part("ExpertRouterElementOut", ("routine",), _score_out_signature, _score_out,
                             "The sigmoid after its last MUFU, and the selection score")
 
 
@@ -282,16 +283,16 @@ def _id_word(i, nb: int):
 
 
 def _softmax_topk(C, S, *p):
-    """TOPK rounds on the probabilities p: round 0 the first strict maximum, round k the first maximum among the experts after
+    """k rounds on the probabilities p: round 0 the first strict maximum, round k the first maximum among the experts after
     round k-1's (p, id) in the kernel's order (the others masked to -10000.f), each weight p[id]."""
-    E, nb = S.E, max(1, (S.E - 1).bit_length())
+    E, nb = S.experts, max(1, (S.experts - 1).bit_length())
     masked = const_bits(_key_of(MASKED), 32)
     nan = [_nan(C, v) for v in p]
     key = [_order_key(C, v) for v in p]
     ok = [NOT(n) for n in nan]
     ids = [_argmax(C, E, nb, [[OR(C, nan[0], b) for b in key[0]]] + key[1:], ok)]
     sel = [_pick(C, list(p), ids[0])]
-    for _ in range(1, S.TOPK):
+    for _ in range(1, S.k):
         w, e = sel[-1], ids[-1]
         kw, okw = _order_key(C, w), NOT(_nan(C, w))
         q = [mux(C, C.AND(C.AND(okw, ok[i]), _less(C, key[i], kw, _less(C, e, const_bits(i, nb)))), key[i], masked)
@@ -302,7 +303,7 @@ def _softmax_topk(C, S, *p):
 
 
 def _slots(C, E: int, T: int, nb: int, s, v, key_of):
-    """The TOPK slots by the keys of s, each with (s, v) of its expert: slot k the first maximum among the experts after slot
+    """The k slots by the keys of s, each with (s, v) of its expert: slot k the first maximum among the experts after slot
     k-1's (key, id), the others' keys 0."""
     key = [key_of(C, w) for w in s]
     rows = [list(a) + list(b) for a, b in zip(s, v)]
@@ -317,17 +318,17 @@ def _slots(C, E: int, T: int, nb: int, s, v, key_of):
 
 
 def _sigmoid_topk(C, S, *sv):
-    """`grouped_topk`'s slots and `write_outputs` on the selection scores s and the second values v (the sigmoids, "block"; the
-    biases, "warp", the sigmoid then s - v): ``z_k`` the slot's sigmoid where its score is not -inf, else 0, then
-    ``z_k * (SCALE / (sum + 1e-20))`` (+0 for a slot at -inf), or 1 / TOPK in every slot when none is finite."""
-    E, T, nb = S.E, S.TOPK, max(1, (S.E - 1).bit_length())
+    """`grouped_topk`'s slots and `write_outputs` on the selection scores s and the second values v (the sigmoids, "vllm_block"; the
+    biases, "vllm_warp", the sigmoid then s - v): ``z_k`` the slot's sigmoid where its score is not -inf, else 0, then
+    ``z_k * (scale / (sum + 1e-20))`` (+0 for a slot at -inf), or 1 / k in every slot when none is finite."""
+    E, T, nb = S.experts, S.k, max(1, (S.experts - 1).bit_length())
     ids, picked = _slots(C, E, T, nb, sv[:E], sv[E:], _order_key)
     fin = [NOT(_eq_word(C, w, NEG_INF)) for w, _ in picked]
-    u = [list(vk) if S.ROUTINE == "block" else fp.f32_sub(C, w, vk) for w, vk in picked]
+    u = [list(vk) if S.routine == "vllm_block" else fp.f32_sub(C, w, vk) for w, vk in picked]
     z = [[C.AND(fin[k], b) for b in u[k]] for k in range(T)]
     add_ = lambda C_, a, b: fp.f32_add(C_, a, b, ir_nan=True)  # noqa: E731
     total = fp.f32_add(C, _lane0_sum(C, z, add_), _f32(1e-20), ir_nan=True)
-    q = fp.f32_div(C, _f32(S.SCALE), total, ir_nan=True)
+    q = fp.f32_div(C, _f32(S.scale), total, ir_nan=True)
     any_fin = or_reduce(C, fin)
     even = const_bits(int((np.float32(1.0) / np.float32(T)).view(np.uint32)), 32)
     out = [mux(C, any_fin, [C.AND(fin[k], b) for b in fp.f32_mul(C, z[k], q, ir_nan=True)], even) for k in range(T)]
@@ -335,93 +336,94 @@ def _sigmoid_topk(C, S, *sv):
 
 
 def _trtllm_topk(C, S, *sk):
-    """FlashInfer's routing from the sigmoids and the keys: the slots by ``TwiddleIn(key)``, then ``bf16((sig_k * SCALE) *
+    """FlashInfer's routing from the sigmoids and the keys: the slots by ``TwiddleIn(key)``, then ``bf16((sig_k * scale) *
     rcp(sum + 1e-20))``, the sum the warp butterfly of the slots' sigmoids (FADD.FTZ), MUFU.RCP."""
-    E, T, nb = S.E, S.TOPK, max(1, (S.E - 1).bit_length())
+    E, T, nb = S.experts, S.k, max(1, (S.experts - 1).bit_length())
     ids, picked = _slots(C, E, T, nb, sk[E:], sk[:E], _twiddle_key)
     sig = [vk for _, vk in picked]
     r = MU.mufu_rcp(C, SM.f32_add_ftz_gpu(C, _lane0_sum(C, sig, SM.f32_add_ftz_gpu), _f32(1e-20)))
-    out = [fp.f32_to_bf16(C, SM.f32_mul_ftz_gpu(C, SM.f32_mul_ftz_gpu(C, w, _f32(S.SCALE)), r), 0x7FFF) for w in sig]
+    out = [fp.f32_to_bf16(C, SM.f32_mul_ftz_gpu(C, SM.f32_mul_ftz_gpu(C, w, _f32(S.scale)), r), 0x7FFF) for w in sig]
     return out + [_id_word(i, nb) for i in ids]
 
 
 def _topk_signature(S):
-    if S.SCORE == "softmax":
-        return (("p", Array(S.E, F32)),), Tuple(Array(S.TOPK, F32), Array(S.TOPK, I32))
-    if S.ROUTINE == "trtllm":
-        return (("sig", Array(S.E, F32)), ("key", Array(S.E, F32))), Tuple(Array(S.TOPK, BF16), Array(S.TOPK, I32))
-    return (("s", Array(S.E, F32)), ("v", Array(S.E, F32))), Tuple(Array(S.TOPK, F32), Array(S.TOPK, I32))
+    if S.score == "softmax":
+        return (("p", Array(S.experts, F32)),), Tuple(Array(S.k, F32), Array(S.k, I32))
+    if S.routine == "trtllm":
+        return (("sig", Array(S.experts, F32)), ("key", Array(S.experts, F32))), Tuple(Array(S.k, BF16), Array(S.k, I32))
+    return (("s", Array(S.experts, F32)), ("v", Array(S.experts, F32))), Tuple(Array(S.k, F32), Array(S.k, I32))
 
 
 def _topk(C, S, *args):
-    if S.SCORE == "softmax":
+    if S.score == "softmax":
         return _softmax_topk(C, S, *args)
-    return (_trtllm_topk if S.ROUTINE == "trtllm" else _sigmoid_topk)(C, S, *args)
+    return (_trtllm_topk if S.routine == "trtllm" else _sigmoid_topk)(C, S, *args)
 
 
-ExpertRouterTopK = traced("ExpertRouterTopK", ("E", "TOPK", "SCORE", "SCALE", "ROUTINE"), _topk_signature, _topk,
-                        "The TOPK slots in key order and their weights (softmax: the probabilities; sigmoid_bias: write_outputs)")
+ExpertRouterRowSelect = traced("ExpertRouterRowSelect", ("experts", "k", "score", "scale", "routine"), _topk_signature, _topk,
+                        "The k slots in key order and their weights (softmax: the probabilities; sigmoid_bias: write_outputs)")
 
 
 # --- the operation ---------------------------------------------------------------------------------------------------------------
 
 def _check(S) -> None:
-    if S.SCORE not in ROUTINES or S.ROUTINE not in ROUTINES[S.SCORE]:
-        raise ValueError(f"ExpertRouter: no routine {S.ROUTINE!r} of score {S.SCORE!r} (routines: {ROUTINES})")
-    if not 1 <= S.TOPK <= min(S.E, 32):
-        raise ValueError(f"ExpertRouter: TOPK must be in [1, min(E, 32)] (E={S.E}, TOPK={S.TOPK})")
-    if S.SCORE == "softmax":
-        if S.SCALE is not None or not S.VPT or S.E % S.VPT or (S.E // S.VPT) & (S.E // S.VPT - 1):
-            raise ValueError(f"ExpertRouter: softmax takes no SCALE and VPT dividing E into a power of two of threads "
-                             f"(E={S.E}, VPT={S.VPT}, SCALE={S.SCALE})")
-    elif S.VPT is not None or not S.RENORM or S.SCALE is None:
-        raise ValueError("ExpertRouter: sigmoid_bias renormalises (RENORM=True), takes a SCALE and no VPT")
+    if S.score not in ROUTINES or S.routine not in ROUTINES[S.score]:
+        raise ValueError(f"ExpertRouter: no routine {S.routine!r} of score {S.score!r} (routines: {ROUTINES})")
+    if not 1 <= S.k <= min(S.experts, 32):
+        raise ValueError(f"ExpertRouter: k must be in [1, min(experts, 32)] (experts={S.experts}, k={S.k})")
+    if S.score == "softmax":
+        if S.scale is not None or not S.values_per_thread or S.experts % S.values_per_thread or (S.experts // S.values_per_thread) & (S.experts // S.values_per_thread - 1):
+            raise ValueError(f"ExpertRouter: softmax takes no scale and values_per_thread dividing experts into a power of two of threads "
+                             f"(experts={S.experts}, values_per_thread={S.values_per_thread}, scale={S.scale})")
+    elif S.values_per_thread is not None or not S.renormalize or S.scale is None:
+        raise ValueError("ExpertRouter: sigmoid_bias renormalises (renormalize=True), takes a scale and no values_per_thread")
 
 
 def _signature(S):
     _check(S)
-    if S.SCORE == "softmax":
-        return (("logits", Array(S.E, BF16)),), Tuple(Array(S.TOPK, F32), Array(S.TOPK, I32))
-    w = BF16 if S.ROUTINE == "trtllm" else F32
-    return (("logits", Array(S.E, F32)), ("bias", Array(S.E, F32))), Tuple(Array(S.TOPK, w), Array(S.TOPK, I32))
+    if S.score == "softmax":
+        return (("logits", Array(S.experts, BF16)),), Tuple(Array(S.k, F32), Array(S.k, I32))
+    w = BF16 if S.routine == "trtllm" else F32
+    return (("logits", Array(S.experts, F32)), ("bias", Array(S.experts, F32))), Tuple(Array(S.k, w), Array(S.k, I32))
 
 
 def _score(B, S, x, b):
-    """One expert's (sigmoid, selection score): "accurate", `ExpertRouterScoreIn_v1`, MUFU.EX2, `ExpertRouterScoreMid_v1`,
-    MUFU.RCP, `ExpertRouterScoreOut_v1`; "mufu", `ExpertRouterScoreIn_v1`, MUFU.TANH, `ExpertRouterScoreOut_v1`."""
-    a_in, a_out = bind(ExpertRouterScoreIn, TANH=S.TANH), bind(ExpertRouterScoreOut, TANH=S.TANH)
-    if S.TANH == "mufu":
+    """One expert's (sigmoid, selection score): "cuda_tanhf", `ExpertRouterElementIn_v1`, MUFU.EX2, `ExpertRouterElementMid_v1`,
+    MUFU.RCP, `ExpertRouterElementOut_v1`; "mufu_tanh", `ExpertRouterElementIn_v1`, MUFU.TANH, `ExpertRouterElementOut_v1`."""
+    a_in, a_out = bind(ExpertRouterElementIn, routine=S.routine), bind(ExpertRouterElementOut, routine=S.routine)
+    if S.routine == "mufu_tanh":
         return B.call(a_out, B.call(MU.MufuTanh, B.call(a_in, x)), b)
     a = B.call(a_in, x)
-    return B.call(a_out, B.call(MU.MufuRcpFtz, B.call(ExpertRouterScoreMid, B.call(MU.MufuEx2Ftz, a[0]))), a[1], a[2], b)
+    return B.call(a_out, B.call(MU.MufuRcpFtz, B.call(ExpertRouterElementMid, B.call(MU.MufuEx2Ftz, a[0]))), a[1], a[2], b)
 
 
 def _score_signature(S):
-    if S.TANH not in ("accurate", "mufu"):
-        raise ValueError(f"ExpertRouterScore: no routine {S.TANH!r}")
+    if S.routine not in ("cuda_tanhf", "mufu_tanh"):
+        raise ValueError(f"ExpertRouterElement: no routine {S.routine!r}")
     return (("x", F32), ("b", F32)), Tuple(F32, F32)
 
 
-ExpertRouterScore = CompositeDefinition("ExpertRouterScore", 1, ("TANH",), _score_signature, _score, doc=_score.__doc__,
-                                        conformance="exact-model-tested")
+ExpertRouterElement = CompositeDefinition("ExpertRouterElement", 1, ("routine",), _score_signature, _score, doc=_score.__doc__,
+                                          conformance="exact-model-tested")
 
 
 def _body(B, S, logits, bias=None):
-    """softmax: `ExpertRouterShift_v1`, E `NvExpf_v2`, `ExpertRouterNormalize_v1`, `ExpertRouterTopK_v1`, under RENORM
-    `ExpertRouterRenormalize_v1`; sigmoid_bias: E `ExpertRouterScore_v1`, then `ExpertRouterTopK_v1`."""
-    topk = bind(ExpertRouterTopK, E=S.E, TOPK=S.TOPK, SCORE=S.SCORE, SCALE=S.SCALE, ROUTINE=S.ROUTINE)
-    if S.SCORE == "softmax":
-        d = B.call(bind(ExpertRouterShift, E=S.E, VPT=S.VPT), logits)
-        p = B.call(bind(ExpertRouterNormalize, E=S.E, VPT=S.VPT), B.batch(_nv_expf(), d, axes=(0,)))
+    """softmax: `ExpertRouterRowShift_v1`, `NvExpf_v2` on each expert, `ExpertRouterRowNormalize_v1`, `ExpertRouterRowSelect_v1`,
+    under renormalize `ExpertRouterRowRenormalize_v1`; sigmoid_bias: `ExpertRouterElement_v1` on each expert, then
+    `ExpertRouterRowSelect_v1`."""
+    topk = bind(ExpertRouterRowSelect, experts=S.experts, k=S.k, score=S.score, scale=S.scale, routine=S.routine)
+    if S.score == "softmax":
+        d = B.call(bind(ExpertRouterRowShift, experts=S.experts, values_per_thread=S.values_per_thread), logits)
+        p = B.call(bind(ExpertRouterRowNormalize, experts=S.experts, values_per_thread=S.values_per_thread), B.batch(_nv_expf(), d, axes=(0,)))
         r = B.call(topk, p)
-        if not S.RENORM:
+        if not S.renormalize:
             return r
-        return tuple_of(B.call(bind(ExpertRouterRenormalize, TOPK=S.TOPK), r[0]), r[1])
-    sc = B.batch(bind(ExpertRouterScore, TANH=TANHS[S.ROUTINE]), logits, bias, axes=(0, 0))
-    sig, s = array_of([sc[e][0] for e in range(S.E)]), array_of([sc[e][1] for e in range(S.E)])
-    if S.ROUTINE == "trtllm":
+        return tuple_of(B.call(bind(ExpertRouterRowRenormalize, k=S.k), r[0]), r[1])
+    sc = B.batch(bind(ExpertRouterElement, routine=ELEMENT_ROUTINES[S.routine]), logits, bias, axes=(0, 0))
+    sig, s = array_of([sc[e][0] for e in range(S.experts)]), array_of([sc[e][1] for e in range(S.experts)])
+    if S.routine == "trtllm":
         return B.call(topk, sig, s)
-    return B.call(topk, s, sig if S.ROUTINE == "block" else bias)
+    return B.call(topk, s, sig if S.routine == "vllm_block" else bias)
 
 
 def _nv_expf():
@@ -431,8 +433,8 @@ def _nv_expf():
     return NvExpf
 
 
-ExpertRouter = CompositeDefinition("ExpertRouter", 1, ("E", "TOPK", "SCORE", "RENORM", "SCALE", "ROUTINE", "VPT"), _signature,
-                                   _body, doc=_body.__doc__, conformance="exact-model-tested")
+ExpertRouter = CompositeDefinition("ExpertRouter", 1, ("experts", "k", "score", "renormalize", "scale", "routine",
+                                                     "values_per_thread"), _signature, _body, doc=_body.__doc__, conformance="exact-model-tested")
 
 
 # --- the launch rule ------------------------------------------------------------------------------------------------------------
@@ -446,15 +448,17 @@ def router_launch(op: str, experts: int, tokens: int, topk: int, renormalize: bo
         if experts & (experts - 1) or experts > 512:
             raise ValueError(f"router_launch: topk_softmax over {experts} experts takes another kernel")
         per = min(16, 2 * experts) // 2
-        return dict(E=experts, TOPK=topk, SCORE="softmax", RENORM=renormalize, SCALE=None, ROUTINE="warp",
-                    VPT=max(1, experts // (per * 32)) * per)
+        return dict(experts=experts, k=topk, score="softmax", renormalize=renormalize, scale=None, routine="vllm",
+                    values_per_thread=max(1, experts // (per * 32)) * per)
     if op == "grouped_topk":
         if not renormalize or (topk > 8 and 512 < experts < 1024):
             raise ValueError(f"router_launch: grouped_topk at renormalize={renormalize}, {experts} experts, top {topk}")
-        routine = "block" if experts >= 1024 or (experts >= 256 and tokens <= 1024) else "warp"
-        return dict(E=experts, TOPK=topk, SCORE="sigmoid_bias", RENORM=True, SCALE=float(scale), ROUTINE=routine, VPT=None)
+        routine = "vllm_block" if experts >= 1024 or (experts >= 256 and tokens <= 1024) else "vllm_warp"
+        return dict(experts=experts, k=topk, score="sigmoid_bias", renormalize=True, scale=float(scale), routine=routine,
+                    values_per_thread=None)
     if op == "trtllm_routing":
         if not renormalize:
             raise ValueError("router_launch: FlashInfer's sigmoid routing renormalises")
-        return dict(E=experts, TOPK=topk, SCORE="sigmoid_bias", RENORM=True, SCALE=float(scale), ROUTINE="trtllm", VPT=None)
+        return dict(experts=experts, k=topk, score="sigmoid_bias", renormalize=True, scale=float(scale), routine="trtllm",
+                    values_per_thread=None)
     raise ValueError(f"router_launch: no router {op!r}")

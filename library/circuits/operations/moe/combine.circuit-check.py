@@ -9,5 +9,5 @@ def _boolean_roots() -> list[Any]:
 
     from operations.moe import combine as CB
 
-    return [*[bind(CB.ExpertCombine, TOPK=8, H=8, ROUTINE=routine) for routine in CB.ROUTINES],
-            bind(CB.SharedExpertCombine, H=8, SCALE=1.8)]
+    return [*[bind(CB.ExpertCombine, k=8, width=8, routine=routine) for routine in CB.ROUTINES],
+            bind(CB.SharedExpertCombine, width=8, scale=1.8)]

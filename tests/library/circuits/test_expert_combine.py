@@ -32,20 +32,20 @@ def _pin(module: str, key: str) -> dict:
     return json.loads((OLD / f"{module}.circuit-check.json").read_text())["definitions"][key]
 
 
-def test_sum_reference_is_the_replaced_word_definition():
+def test_vllm_reference_is_the_replaced_word_definition():
     from op_circuits.registry import moe as M
 
     parts = _words(64, 8, 4)
     old = evaluate_batch(bind(M.MoeSum, TOPK=8, H=4), parts, kernel="reference")
-    assert np.array_equal(REF.expert_combine(parts, ROUTINE="add"), np.asarray(old).reshape(64, 4))
+    assert np.array_equal(REF.expert_combine(parts, routine="vllm"), np.asarray(old).reshape(64, 4))
 
 
-def test_fma_reference_is_the_replaced_word_definition():
+def test_trtllm_reference_is_the_replaced_word_definition():
     from op_circuits.registry import trtllm_moe as TM
 
     w, parts = _words(64, 8), _words(64, 8, 1)
     old = evaluate_batch(bind(TM.MoeSumCoordinateWTrtllm, K=8), w, parts[..., 0], kernel="reference")
-    assert np.array_equal(REF.expert_combine(parts, w, ROUTINE="fma")[:, 0], np.asarray(old).reshape(64))
+    assert np.array_equal(REF.expert_combine(parts, w, routine="trtllm")[:, 0], np.asarray(old).reshape(64))
 
 
 def test_shared_reference_is_the_replaced_definition():
@@ -53,26 +53,26 @@ def test_shared_reference_is_the_replaced_definition():
 
     r, s = _words(64, 4), _words(64, 4)[::-1].copy()
     old = evaluate_words(bind(mla.MoeSharedCombine, H=4, RSF=0x3FE66666), r, s)
-    assert np.array_equal(REF.shared_expert_combine(r, s, SCALE=1.8), np.asarray(old).reshape(64, 4))
+    assert np.array_equal(REF.shared_expert_combine(r, s, scale=1.8), np.asarray(old).reshape(64, 4))
 
 
 @pytest.mark.parametrize("routine", CB.ROUTINES)
 def test_gates_are_the_reference(routine):
     parts, w = _words(64, 4, 8), _words(64, 4)
-    t = bind(CB.ExpertCombine, TOPK=4, H=8, ROUTINE=routine)
-    got = evaluate_words(t, w, parts) if routine == "fma" else evaluate_words(t, parts)
-    assert np.array_equal(np.asarray(got).reshape(64, 8), REF.expert_combine(parts, w, ROUTINE=routine))
+    t = bind(CB.ExpertCombine, k=4, width=8, routine=routine)
+    got = evaluate_words(t, w, parts) if routine == "trtllm" else evaluate_words(t, parts)
+    assert np.array_equal(np.asarray(got).reshape(64, 8), REF.expert_combine(parts, w, routine=routine))
 
 
 def test_shared_gates_are_the_reference():
     r, s = _words(64, 8), _words(64, 8)[::-1].copy()
-    got = evaluate_words(bind(CB.SharedExpertCombine, H=8, SCALE=1.8), r, s)
-    assert np.array_equal(np.asarray(got).reshape(64, 8), REF.shared_expert_combine(r, s, SCALE=1.8))
+    got = evaluate_words(bind(CB.SharedExpertCombine, width=8, scale=1.8), r, s)
+    assert np.array_equal(np.asarray(got).reshape(64, 8), REF.shared_expert_combine(r, s, scale=1.8))
 
 
 @pytest.mark.parametrize("module,key,new", [
-    ("boolean_moe", "MoeSumCoordinate_v2{TOPK=8}", bind(CB.ExpertCombineCoordinate, TOPK=8, ROUTINE="add")),
-    ("mla", "MoeSharedCombine_v1{H=8,RSF=1072064102}", bind(CB.SharedExpertCombine, H=8, SCALE=1.8)),
+    ("boolean_moe", "MoeSumCoordinate_v2{TOPK=8}", bind(CB.ExpertCombineElement, k=8, routine="vllm")),
+    ("mla", "MoeSharedCombine_v1{H=8,RSF=1072064102}", bind(CB.SharedExpertCombine, width=8, scale=1.8)),
 ])
 def test_lowering_is_the_replaced_definitions(module, key, new):
     got = L.lower(new)
@@ -80,5 +80,5 @@ def test_lowering_is_the_replaced_definitions(module, key, new):
 
 
 def test_launch_rule():
-    assert CB.combine_launch("moe_sum", 8, 6144) == dict(TOPK=8, H=6144, ROUTINE="add")
-    assert CB.combine_launch("trtllm_finalize", 8, 6144)["ROUTINE"] == "fma"
+    assert CB.combine_launch("moe_sum", 8, 6144) == dict(k=8, width=6144, routine="vllm")
+    assert CB.combine_launch("trtllm_finalize", 8, 6144)["routine"] == "trtllm"

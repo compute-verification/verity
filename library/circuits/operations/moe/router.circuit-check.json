@@ -1,62 +1,62 @@
 {
  "definitions": {
-  "ExpertRouterNormalize_v1{E=8,VPT=4}": {
-   "and": 26738,
-   "type": "f877d64df774b6cd676e9c82871e21434ac456ebf46529addfc23492acafbe174fc4bbdb550ecb12b1d1a9df0fb66c168dda5c4fee430b69ad4b0b1e9f344a98"
-  },
-  "ExpertRouterRenormalize_v1{TOPK=2}": {
-   "and": 7817,
-   "type": "e4f04dcc20c0fbd034dd2dca156ad15f2ae61e88f033895a29b80427bb7d03d92dfb5ab08aa34b1bd6db9c96f68cc05d5253364fc26153a2d60803271886cc33"
-  },
-  "ExpertRouterScoreIn_v1{TANH='accurate'}": {
+  "ExpertRouterElementIn_v1{routine='cuda_tanhf'}": {
    "and": 23369,
    "type": "f5c67a7f4d25addb36a770c53ad9fec215b41c1b4020592537fd224b6e98f871e08a26a5511ae189d6ab40fb46ae8db7478027f4d9d37825726decbbcb7b5f64"
   },
-  "ExpertRouterScoreIn_v1{TANH='mufu'}": {
+  "ExpertRouterElementIn_v1{routine='mufu_tanh'}": {
    "and": 753,
    "type": "48dfc75c3035ce255c2f161dc7eeb3d03a6379aae0feeec633fae96174845404e41f9dd9128e58f79eb350beeff7e0b516b83da41373911da429006b64b17580"
   },
-  "ExpertRouterScoreMid_v1": {
+  "ExpertRouterElementMid_v1": {
    "and": 719,
    "type": "0edd992676c45f8ceb14e59e441e54cbe96f51289643205fd6562a7cec26b9207517db8a15175b8b82b628fcb988840a0ff18bb4c79872fd515dd62e15d2ccc7"
   },
-  "ExpertRouterScoreOut_v1{TANH='accurate'}": {
+  "ExpertRouterElementOut_v1{routine='cuda_tanhf'}": {
    "and": 4776,
    "type": "cc3a33ef423e3e042cde8f2ebc72ea4eac89926bd4475f76a9ceb2710d1d37ba3d5bd38849b9412f36461d254db65dbb2a3febad9b671f745494325761dd7419"
   },
-  "ExpertRouterScoreOut_v1{TANH='mufu'}": {
+  "ExpertRouterElementOut_v1{routine='mufu_tanh'}": {
    "and": 2810,
    "type": "ef6c883cabe955fefbf5ca014a7e2dd0bdf2196bbc4d437f5a0adcf4c4687f97650a4dc5ff96ae63de48d6d055086e4049a94c460a8390c747bd7062d5d47154"
   },
-  "ExpertRouterScore_v1{TANH='accurate'}": {
+  "ExpertRouterElement_v1{routine='cuda_tanhf'}": {
    "and": 30795,
    "type": "539493be73f74930c0f9fb66d1348bcb22a9da7ea97ce5a245c30a991bf9dc6856bc9ec6f662b5f121cddc50b27c0776763f2ff8050161fd3f76ac0c26b41a1d"
   },
-  "ExpertRouterScore_v1{TANH='mufu'}": {
+  "ExpertRouterElement_v1{routine='mufu_tanh'}": {
    "and": 4612,
    "type": "608256aad00b87dac483eb2f46b7634a83fe584c0586bdfb4b1f4c1502cccbd282503c40ed77bb4f59546a2cbb526e8f81f5a88eb76a24679016c95c9f06af0c"
   },
-  "ExpertRouterShift_v1{E=8,VPT=4}": {
-   "and": 6268,
-   "type": "c3eb03fb3c6654569ffc6001173d3a19be22e93fee78791729458e3e2c8e1c4da4505940eac304e23b53d2900164976ef4f6b01951aedb8afd02875c5d631486"
+  "ExpertRouterRowNormalize_v1{experts=8,values_per_thread=4}": {
+   "and": 26738,
+   "type": "f877d64df774b6cd676e9c82871e21434ac456ebf46529addfc23492acafbe174fc4bbdb550ecb12b1d1a9df0fb66c168dda5c4fee430b69ad4b0b1e9f344a98"
   },
-  "ExpertRouterTopK_v1{E=8,TOPK=2,SCORE='sigmoid_bias',SCALE=2.5,ROUTINE='block'}": {
-   "and": 11371,
-   "type": "389b57f106ba8f56be73fc1ce1064c8f00d1de0712a5aec0cb09a62cd339f5ee7c2ccb4bd55ad23bd288e74f3aa1fc0228f12ca1e77e2274fb5c9853d3d3ee83"
+  "ExpertRouterRowRenormalize_v1{k=2}": {
+   "and": 7817,
+   "type": "e4f04dcc20c0fbd034dd2dca156ad15f2ae61e88f033895a29b80427bb7d03d92dfb5ab08aa34b1bd6db9c96f68cc05d5253364fc26153a2d60803271886cc33"
   },
-  "ExpertRouterTopK_v1{E=8,TOPK=2,SCORE='sigmoid_bias',SCALE=2.5,ROUTINE='trtllm'}": {
+  "ExpertRouterRowSelect_v1{experts=8,k=2,score='sigmoid_bias',scale=2.5,routine='trtllm'}": {
    "and": 11110,
    "type": "56b7c5018537f0dd9358931c2bb5df071ef9e0e590ad818c1f2397c962ce2904be59aaf8c7b08abac674ed7555a7115a69798a18af0d18160a2f8b162c833cc6"
   },
-  "ExpertRouterTopK_v1{E=8,TOPK=2,SCORE='sigmoid_bias',SCALE=2.5,ROUTINE='warp'}": {
+  "ExpertRouterRowSelect_v1{experts=8,k=2,score='sigmoid_bias',scale=2.5,routine='vllm_block'}": {
+   "and": 11371,
+   "type": "389b57f106ba8f56be73fc1ce1064c8f00d1de0712a5aec0cb09a62cd339f5ee7c2ccb4bd55ad23bd288e74f3aa1fc0228f12ca1e77e2274fb5c9853d3d3ee83"
+  },
+  "ExpertRouterRowSelect_v1{experts=8,k=2,score='sigmoid_bias',scale=2.5,routine='vllm_warp'}": {
    "and": 12914,
    "type": "a21502c56749a0825b4856fe13bd1464ec445188d1474786f4b65e31ac9c53b61ef00477eed690dd060b989ece2146025e2798e4b8ef7bd0dabf9d2f8d7f7d07"
   },
-  "ExpertRouterTopK_v1{E=8,TOPK=2,SCORE='softmax',SCALE=None,ROUTINE='warp'}": {
+  "ExpertRouterRowSelect_v1{experts=8,k=2,score='softmax',scale=None,routine='vllm'}": {
    "and": 2261,
    "type": "4757f93e922e43e1183861ab59797fc68585539d0ff5d332174cb8678a77ca56efbe8c7e4f65a4d7b3a5751481d0c69211475e9bd00a5d44528a1faedc69620b"
   },
-  "ExpertRouter_v1{E=8,TOPK=2,SCORE='sigmoid_bias',RENORM=True,SCALE=2.5,ROUTINE='trtllm',VPT=None}": {
+  "ExpertRouterRowShift_v1{experts=8,values_per_thread=4}": {
+   "and": 6268,
+   "type": "c3eb03fb3c6654569ffc6001173d3a19be22e93fee78791729458e3e2c8e1c4da4505940eac304e23b53d2900164976ef4f6b01951aedb8afd02875c5d631486"
+  },
+  "ExpertRouter_v1{experts=8,k=2,score='sigmoid_bias',renormalize=True,scale=2.5,routine='trtllm',values_per_thread=None}": {
    "and": 48006,
    "type": "9e83ae09a64ba4201ee99dc4778c6c3c990c984e321794a5f834b74b8f987ab61d2b764c09397f228ffcea81d53ed36541592e59874a83ef8f9e62fbc1fa3804"
   }
