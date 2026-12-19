@@ -26,7 +26,7 @@ def _dot(fmt: str):
 
 
 def _statics(routine: str, fmt: str, T: int, NH: int, BN: int, SPLIT: int) -> dict:
-    return dict(keys=T, heads=NH, block_size=BN, dot=_dot(fmt), routine=routine, format=fmt, split=SPLIT,
+    return dict(keys=T, heads=NH, tile=BN, step=_dot(fmt), routine=routine, format=fmt, split=SPLIT,
                 output_scale=1.75 if fmt == "e4m3" else None, **SMALL)
 
 
@@ -51,12 +51,12 @@ def _old(routine: str, fmt: str):
     from op_circuits.registry import sparse_mla_trtllm as X
 
     if routine == "fa3":
-        return lambda S: bind(W.SparseMlaSplit, T=S["keys"], NS=S["split"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["block_size"],
+        return lambda S: bind(W.SparseMlaSplit, T=S["keys"], NS=S["split"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["tile"],
                               DOT=hopper.HopperBF16WgmmaDot16, INV=hopper.Fa3InvSum, SCALE=S["scale"])
     if fmt == "bf16":
-        return lambda S: bind(X.SparseMlaTrtllm, T=S["keys"], NS=S["split"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["block_size"],
+        return lambda S: bind(X.SparseMlaTrtllm, T=S["keys"], NS=S["split"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["tile"],
                               DOT=hopper.HopperBF16WgmmaDot16, SCALE=S["scale"])
-    return lambda S: bind(X.SparseMlaE4m3Trtllm, T=S["keys"], NS=S["split"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["block_size"],
+    return lambda S: bind(X.SparseMlaE4m3Trtllm, T=S["keys"], NS=S["split"], NH=S["heads"], DR=S["rope_width"], DV=S["latent_width"], BN=S["tile"],
                           DOT=BlackwellE4m3QmmaDot32, SCALE=S["scale"], OSCALE=S["output_scale"])
 
 
@@ -78,8 +78,8 @@ def test_fa3_units_are_the_reference():
     block and the end, which this evaluates."""
     S = _statics("fa3", "bf16", 1, 1, 16, 1)
     qn, qr, rows = _operands(S, 2)
-    blk = bind(M.SparseMlaAttentionBlock, rope_width=16, latent_width=16, visible_keys=1, first=True, block_size=16,
-               dot=_dot("bf16"), scale=0.0625, live=False)
+    blk = bind(M.SparseMlaAttentionBlock, rope_width=16, latent_width=16, visible=1, first=True, tile=16,
+               step=_dot("bf16"), scale=0.0625, live=False)
     state = evaluate_words(blk, qn[:, 0], qr[:, 0], rows)
     end = bind(M.SparseMlaAttentionEnd, latent_width=16, lanes=4, routine="fa3", format="bf16", output_scale=None)
     got = evaluate_words(end, state[:, 1:5], state[:, 5:])
@@ -104,10 +104,10 @@ DOT = "DOT=HopperBF16WgmmaDot16_v2"
 
 
 @pytest.mark.parametrize("key,new", [
-    ("SparseMlaHeadKeysWire_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaAttentionKeyRows, visible_keys=16, columns=16, column_block=0, live=False)),
-    ("SparseMlaHeadKeysWireLive_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaAttentionKeyRows, visible_keys=16, columns=16, column_block=0, live=True)),
+    ("SparseMlaHeadKeysWire_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaAttentionKeyRows, visible=16, columns=16, column_block=0, live=False)),
+    ("SparseMlaHeadKeysWireLive_v2{NVIS=16,W=16,C=0}", bind(M.SparseMlaAttentionKeyRows, visible=16, columns=16, column_block=0, live=True)),
     (f"SparseMlaHeadValues_v2{{NVIS=5,FIRST=True,BN=16,{DOT},G=4,C=0}}",
-     bind(M.SparseMlaAttentionValues, visible_keys=5, first=True, block_size=16, dot=BG.HopperBF16WgmmaDot16, columns=4,
+     bind(M.SparseMlaAttentionValues, visible=5, first=True, tile=16, step=BG.HopperBF16WgmmaDot16, columns=4,
           column_block=0, routine="fa3", format="bf16")),
 ])
 def test_lowering_is_the_replaced_definitions(key, new):
@@ -117,9 +117,9 @@ def test_lowering_is_the_replaced_definitions(key, new):
 
 def test_launch_binds_a_row_per_key_count():
     rows = M.launch("trtllm", "e4m3", [5, 3000], sms=148, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625,
-                    dot=_dot("e4m3"), output_scale=1.0)
+                    step=_dot("e4m3"), output_scale=1.0)
     assert [r["keys"] for r in rows] == [5, 2048] and {r["split"] for r in rows} == {M._trtllm_bound(2, 148, 8, 2048, 128, 512)}
-    fa3 = M.launch("fa3", "bf16", [64, 2048], sms=132, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625, dot=_dot("bf16"))
+    fa3 = M.launch("fa3", "bf16", [64, 2048], sms=132, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625, step=_dot("bf16"))
     assert [r["split"] for r in fa3][0] <= [r["split"] for r in fa3][1] and all(r["output_scale"] is None for r in fa3)
 
 
@@ -128,7 +128,7 @@ def test_launch_is_the_replaced_split_counts():
     from op_circuits.registry import sparse_mla_trtllm as X
 
     valid = [7, 64, 500, 2048, 1300]
-    fa3 = M.launch("fa3", "bf16", valid, sms=132, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625, dot=_dot("bf16"))
+    fa3 = M.launch("fa3", "bf16", valid, sms=132, heads=8, top_k=2048, rope=64, latent=512, scale=0.0625, step=_dot("bf16"))
     assert [r["split"] for r in fa3] == W.launch_num_splits(valid, 132, 2048)
     for batch in (1, 3, 40):
         assert M._trtllm_bound(batch, 148, 8, 2048, 128, 512) == X.ctas_kv(batch, sms=148, heads=8, max_seq_len=2048, top_k=2048)
@@ -168,10 +168,10 @@ def test_chain_is_the_replaced_cut(routine, fmt, T, split, cols):
     from op_circuits.registry import sparse_mla_split as W
     from op_circuits.registry import sparse_mla_trtllm as X
 
-    S = dict(keys=T, heads=8, rope_width=64, latent_width=512, block_size=64 if routine == "fa3" else 128, dot=_dot(fmt),
+    S = dict(keys=T, heads=8, rope_width=64, latent_width=512, tile=64 if routine == "fa3" else 128, step=_dot(fmt),
              routine=routine, format=fmt, split=split, scale=0.0625, output_scale=1.0 if fmt == "e4m3" else None)
     new = M.chain(bind(M.SparseMlaAttention, **S), cols)
-    old_kw = dict(T=T, NS=split, NH=8, DR=64, DV=512, BN=S["block_size"], SCALE=0.0625)
+    old_kw = dict(T=T, NS=split, NH=8, DR=64, DV=512, BN=S["tile"], SCALE=0.0625)
     if routine == "fa3":
         old = W.split_chain(bind(W.SparseMlaSplit, DOT=hopper.HopperBF16WgmmaDot16, INV=hopper.Fa3InvSum, **old_kw), cols)
     elif fmt == "bf16":

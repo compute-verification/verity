@@ -74,7 +74,7 @@ def test_logit_gates_are_the_reference(routine):
 def test_attention_query_gates_are_the_reference():
     n = 4
     x, pe, cs = _bf16(n, 4), _bf16(n, 4), _bf16(n, 4)
-    got = evaluate_words(bind(I.LatentAttentionQueryHead, latent_width=4, rotary_width=4, query_scale=0.5), x, pe, cs)
+    got = evaluate_words(bind(I.LatentAttentionQueryHead, latent_width=4, rope_width=4, query_scale=0.5), x, pe, cs)
     assert got.tolist() == [R.attention_query_head(x[i], pe[i], cs[i], 0.5) for i in range(n)]
 
 
@@ -85,10 +85,10 @@ def test_logits_shared_lowering_is_the_replaced_definition():
 
 
 def test_launch():
-    shape = dict(heads=64, rotary_width=64, latent_width=512, epsilon=1e-5, index_heads=32, index_width=128, index_epsilon=1e-6)
+    shape = dict(heads=64, rope_width=64, latent_width=512, epsilon=1e-5, index_heads=32, index_width=128, index_epsilon=1e-6)
     hopper = I.launch((9, 0), "fp8_ds_mla", **shape)
     assert hopper["IndexerQuery"]["routine"] == "triton" and hopper["IndexerLogits"]["routine"] == "deepgemm_wgmma"
-    assert (hopper["LatentCacheRow"]["format"], hopper["LatentCacheRow"]["tile_size"]) == ("e4m3_tiles", 128)
+    assert (hopper["LatentCacheRow"]["format"], hopper["LatentCacheRow"]["group_size"]) == ("e4m3_tiles", 128)
     blackwell = I.launch((10, 3), "fp8", **shape)
     assert blackwell["IndexerQuery"]["routine"] == "cute_dsl" and blackwell["IndexerLogits"]["routine"] == "deepgemm_tcgen05"
     assert blackwell["LatentCacheRow"]["format"] == "e4m3"

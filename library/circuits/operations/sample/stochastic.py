@@ -389,9 +389,9 @@ def _nucleus(name: str, statics: tuple[str, ...], old: str, renamed: dict, doc: 
 SampleNucleusHead = _nucleus("SampleNucleusHead", ("lanes", "first"), "TopPStatsHead", dict(lanes="N", first="FIRST"),
                              "A stats block of a slice: its max, finite min and any-finite flag folded into the slice's running "
                              "words; first: the slice's first block.")
-SampleNucleusExp = _nucleus("SampleNucleusExp", ("lanes", "per_thread", "part", "last", "first"), "TopPStatsExp",
-                            dict(lanes="N", per_thread="SPT", part="AT", last="LAST", first="FIRST"),
-                            "Part ``part`` of a stats block: exp(x - m) into the block's 256 thread sums (``per_thread`` "
+SampleNucleusExp = _nucleus("SampleNucleusExp", ("lanes", "values_per_thread", "part", "last", "first"), "TopPStatsExp",
+                            dict(lanes="N", values_per_thread="SPT", part="AT", last="LAST", first="FIRST"),
+                            "Part ``part`` of a stats block: exp(x - m) into the block's 256 thread sums (``values_per_thread`` "
                             "registers each); last: the block's sum folded into the slice's.")
 SampleNucleusProbabilities = _nucleus("SampleNucleusProbabilities", ("width", "split_count", "lanes", "head"), "TopPProbs",
                                       dict(width="V", split_count="S", lanes="N", head="HEAD"),
@@ -406,7 +406,7 @@ SampleNucleusSelect = _nucleus("SampleNucleusSelect", ("width", "lanes", "first"
                                "A chunk of the row: every split count's keep bits, those ``splits`` names, the -inf mask, the "
                                "Gumbel noise and the select, carried chunk to chunk; last: the token.")
 _UNITS = {"TopPStatsHead": (SampleNucleusHead, dict(N="lanes", FIRST="first")),
-          "TopPStatsExp": (SampleNucleusExp, dict(N="lanes", SPT="per_thread", AT="part", LAST="last", FIRST="first")),
+          "TopPStatsExp": (SampleNucleusExp, dict(N="lanes", SPT="values_per_thread", AT="part", LAST="last", FIRST="first")),
           "TopPProbs": (SampleNucleusProbabilities, dict(V="width", S="split_count", N="lanes", HEAD="head")),
           "TopPStep": (SampleNucleusStep, dict(V="width", S="split_count", N="lanes", FIRST="first", COMBINE="combine")),
           "GumbelTopPSelect": (SampleNucleusSelect, dict(V="width", N="lanes", FIRST="first", LAST="last"))}

@@ -1,7 +1,7 @@
 """Sparse MLA attention: one query token's heads over the key rows the indexer selected (MLA's one latent KV head), each
 row [kv_c | k_pe], on bits.
 
-    SparseMlaAttention_v1{keys, heads, rope_width, latent_width, block_size, dot, routine, format, split, scale,
+    SparseMlaAttention_v1{keys, heads, rope_width, latent_width, tile, step, routine, format, split, scale,
                           output_scale}
         (query_latent: heads x latent_width, query_rope: heads x rope_width, rows: keys x (latent_width + rope_width))
         -> heads x latent_width bf16
@@ -9,10 +9,10 @@ row [kv_c | k_pe], on bits.
 
 ``routine`` is the kernel: ``fa3`` (FlashAttention 3's sparse MLA on sm_90: key blocks visited last to first, the online
 softmax of four lane sums, ``split`` the token's split count, merged by the combine kernel) or ``trtllm`` (TRT-LLM-gen's
-sparse MLA generation kernels on cc 10.x: tiles ascending, block_size / 4 lane sums, ``split`` the launch's bound on a row's
+sparse MLA generation kernels on cc 10.x: tiles ascending, tile / 4 lane sums, ``split`` the launch's bound on a row's
 CTAs, merged in CTA order).  ``format`` is the words of the query and the rows: ``bf16``, or ``e4m3`` (``trtllm`` only, P
-quantized to e4m3 too, ``output_scale`` the output scale; None elsewhere).  ``dot`` is the tensor-core step.  In the bodies
-T, NH, DR, DV, BN, NVIS and G are keys, heads, rope_width, latent_width, block_size, visible_keys and columns.
+quantized to e4m3 too, ``output_scale`` the output scale; None elsewhere).  ``step`` is the tensor-core step.  In the bodies
+T, NH, DR, DV, BN, NVIS and G are keys, heads, rope_width, latent_width, tile, visible and columns.
 
 Under ``fa3`` a head and a token are each one traced circuit, as are the ends and the merge; the units its chain is cut into
 (`chain`) are Calls: `SparseMlaAttentionBlock_v1`, or that block cut at P, `SparseMlaAttentionBlockScores_v1` and
@@ -198,15 +198,15 @@ def lane(c: int) -> int:
 
 def check_block(DR: int, DV: int, NVIS: int, BN: int) -> None:
     if DR % 16 or DV % 16 or BN % 16 or not 1 <= NVIS <= BN:
-        raise ValueError(f"sparse MLA block: rope_width={DR}, latent_width={DV}, block_size={BN} must be multiples of 16 and 1 <= visible_keys={NVIS} <= BN")
+        raise ValueError(f"sparse MLA block: rope_width={DR}, latent_width={DV}, tile={BN} must be multiples of 16 and 1 <= visible={NVIS} <= BN")
 
 
-def scores(st: Steps, S, dot, q, kv, m_prev=None, l_prev=None):
+def scores(st: Steps, S, step, q, kv, m_prev=None, l_prev=None):
     """A block up to P: S[c] the chain over [q_rope | q_nope] . [k_pe | kv_c], the running max (guarded in the first visited
     block), P = ex2(s * scale - max * scale), the four lane sums, bf16(P) and, past the first block, the rescale."""
-    B, DR, DV, NVIS, FIRST = st.B, S.rope_width, S.latent_width, S.visible_keys, S.first
+    B, DR, DV, NVIS, FIRST = st.B, S.rope_width, S.latent_width, S.visible, S.first
     KW = DR + DV
-    s = [B.call(dot, q, Coll(Array(KW, st.elem), concat([kv[c][DV:KW].refs, kv[c][0:DV].refs]))) for c in range(NVIS)]
+    s = [B.call(step, q, Coll(Array(KW, st.elem), concat([kv[c][DV:KW].refs, kv[c][0:DV].refs]))) for c in range(NVIS)]
     bmax = s[0]
     for c in range(1, NVIS):
         bmax = st.max(bmax, s[c])
@@ -229,9 +229,9 @@ def scores(st: Steps, S, dot, q, kv, m_prev=None, l_prev=None):
 
 def values(st: Steps, S, DOT, p, rows, rescale=None, o_prev=None, g: int | None = None, every_step: bool = False, k: int = 16):
     """P V on columns of O: each column of the O before times the rescale (zero in a first block), then += P kv_c over BN / k
-    ascending k-steps (``dot``).  ``rows`` is the block's BN rows whole, or with ``g`` the keys' kv_c on ``g`` columns.  fa3
+    ascending k-steps (``step``).  ``rows`` is the block's BN rows whole, or with ``g`` the keys' kv_c on ``g`` columns.  fa3
     skips a k-step of masked keys alone; ``every_step`` (trtllm) issues it."""
-    B, NVIS, FIRST, BN, L = st.B, S.visible_keys, S.first, S.block_size, st.elem.leaves
+    B, NVIS, FIRST, BN, L = st.B, S.visible, S.first, S.tile, st.elem.leaves
     KW, g = (S.rope_width + S.latent_width, S.latent_width) if g is None else (g, g)
     o = [st.word(0) for _ in range(g)] if FIRST else [st.mul(o_prev[d], rescale) for d in range(g)]
     for ks in range(BN // k):
@@ -289,18 +289,18 @@ def _state(S):
 
 def _whole_block_type(S):
     KW = S.rope_width + S.latent_width
-    return ((("query", Array(KW, BF16)), ("rows", Array(S.block_size, Array(KW, BF16)))) + _state(S), Tuple(F32, Array(4, F32), Array(S.latent_width, F32)))
+    return ((("query", Array(KW, BF16)), ("rows", Array(S.tile, Array(KW, BF16)))) + _state(S), Tuple(F32, Array(4, F32), Array(S.latent_width, F32)))
 
 
 def _whole_block(B, S, q, rows, m_prev=None, l_prev=None, o_prev=None):
     """One fa3 key block on the head's query and its BN rows (zero-padded): `scores`, then `values` on every column."""
-    check_block(S.rope_width, S.latent_width, S.visible_keys, S.block_size)
+    check_block(S.rope_width, S.latent_width, S.visible, S.tile)
     st = fa3_steps(B)
-    m_new, lanes, p, rescale = scores(st, S, bind(BG.DotBf16, K=S.rope_width + S.latent_width, DOT=S.dot), q, rows, m_prev, l_prev)
-    return tuple_of(m_new, array_of(lanes), array_of(values(st, S, S.dot, p, rows, rescale, o_prev)))
+    m_new, lanes, p, rescale = scores(st, S, bind(BG.DotBf16, K=S.rope_width + S.latent_width, DOT=S.step), q, rows, m_prev, l_prev)
+    return tuple_of(m_new, array_of(lanes), array_of(values(st, S, S.step, p, rows, rescale, o_prev)))
 
 
-_BLOCK_STATICS = ("rope_width", "latent_width", "visible_keys", "first", "block_size", "dot", "scale")
+_BLOCK_STATICS = ("rope_width", "latent_width", "visible", "first", "tile", "step", "scale")
 _WholeBlock = CompositeDefinition("SparseMlaWholeBlock", 1, _BLOCK_STATICS, _whole_block_type,
                                   lambda B, S, *c: emit(_whole_block_gates(S), *_types(_whole_block_type, S), B, *c),
                                   register=False)
@@ -371,14 +371,14 @@ def combine(st: Steps, S, lse, o):
 def _fa3_head(B, S, q_nope, q_rope, rows):
     """fa3: split = 1, the key blocks last to first then the epilogue; else each split's blocks, its partial end, and the
     merge of the non-empty splits."""
-    st, T, BN, KW = fa3_steps(B), S.keys, S.block_size, S.rope_width + S.latent_width
+    st, T, BN, KW = fa3_steps(B), S.keys, S.tile, S.rope_width + S.latent_width
     q = _query(st, KW, q_nope, q_rope)
 
     def chain(b0: int, b1: int):
         m = l = o = None
         for b in range(b1 - 1, b0 - 1, -1):
             lo, hi = b * BN, min(T, (b + 1) * BN)
-            blk = bind(_WholeBlock, rope_width=S.rope_width, latent_width=S.latent_width, visible_keys=hi - lo, first=b == b1 - 1, block_size=BN, dot=S.dot, scale=S.scale)
+            blk = bind(_WholeBlock, rope_width=S.rope_width, latent_width=S.latent_width, visible=hi - lo, first=b == b1 - 1, tile=BN, step=S.step, scale=S.scale)
             rb = padded(st, rows[lo:hi], hi - lo, BN, KW)
             r = B.call(blk, q, rb) if b == b1 - 1 else B.call(blk, q, rb, m, l, o)
             m, l, o = r[0], r[1], r[2]
@@ -408,7 +408,7 @@ def softmax(st: Steps, S, s, m_prev=None, l_prev=None):
     """A trtllm tile's online softmax on its NVIS visible keys' scores: masked keys -FLT_MAX, m_use = m == -FLT_MAX ? 0 : m,
     P = ex2(fma(s, scale_log2, m_use * -scale_log2)) (FTZ for each 32 keys' first eight; e4m3: the offset fma(m_use,
     -scale_log2, log2 448)), the lane sums, bf16(P) or e4m3(P), and past the first tile the correction."""
-    NVIS, FIRST, BN, e4m3 = S.visible_keys, S.first, S.block_size, S.format == "e4m3"
+    NVIS, FIRST, BN, e4m3 = S.visible, S.first, S.tile, S.format == "e4m3"
     neg_max = st.word(NEG_MAX)
     m_new = s[0]
     for c in range(1, NVIS):
@@ -482,7 +482,7 @@ def _trtllm_head(B, S, q_nope, q_rope, rows):
     """trtllm: each CTA's tiles (`cta_tiles`), each its scores units of at most `SCORE_KEYS` keys, its softmax and its values
     units on each column block; on each column block, at split = 1 the end, else each CTA's partial end and the merge."""
     st = trtllm_steps(B, S.format)
-    T, NS, DR, DV, BN = S.keys, S.split, S.rope_width, S.latent_width, S.block_size
+    T, NS, DR, DV, BN = S.keys, S.split, S.rope_width, S.latent_width, S.tile
     G, NL, ctas = trtllm_cols(DV), WARP_LANES * BN // 32, cta_tiles(T, NS, BN)
     nb, fmt, osc = DV // G, S.format, S.output_scale
     unit = dict(routine="trtllm", format=fmt)
@@ -496,12 +496,12 @@ def _trtllm_head(B, S, q_nope, q_rope, rows):
             s = []
             for k in range(lo, hi, SCORE_KEYS):
                 nk = min(hi, k + SCORE_KEYS) - k
-                s += list(B.call(bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DV, keys=nk, dot=S.dot, format=fmt), q_nope, q_rope, rows[k:k + nk]))
-            sm = bind(SparseMlaAttentionTileSoftmax, visible_keys=hi - lo, first=first, block_size=BN, scale=S.scale, format=fmt)
+                s += list(B.call(bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DV, keys=nk, step=S.step, format=fmt), q_nope, q_rope, rows[k:k + nk]))
+            sm = bind(SparseMlaAttentionTileSoftmax, visible=hi - lo, first=first, tile=BN, scale=S.scale, format=fmt)
             r = B.call(sm, array_of(s)) if first else B.call(sm, array_of(s), m, l)
             m, l, p = r[0], r[1], r[2]
             for c in range(nb):
-                vals = bind(SparseMlaAttentionValues, visible_keys=hi - lo, first=first, block_size=BN, dot=S.dot, columns=G, column_block=c, **unit)
+                vals = bind(SparseMlaAttentionValues, visible=hi - lo, first=first, tile=BN, step=S.step, columns=G, column_block=c, **unit)
                 cols = Coll(Array(hi - lo, Array(G, st.elem)), concat([rows[k][c * G:(c + 1) * G].refs for k in range(lo, hi)]))
                 o[c] = B.call(vals, p, cols) if first else B.call(vals, p, cols, r[3], o[c])
         return m, l, o
@@ -535,7 +535,7 @@ def _trtllm_head(B, S, q_nope, q_rope, rows):
 
 # --- the operation -------------------------------------------------------------------------------------------------------------
 
-_HEAD_STATICS = ("keys", "rope_width", "latent_width", "block_size", "dot", "routine", "format", "split", "scale", "output_scale")
+_HEAD_STATICS = ("keys", "rope_width", "latent_width", "tile", "step", "routine", "format", "split", "scale", "output_scale")
 
 
 def _check_head(S, name: str) -> None:
@@ -584,10 +584,10 @@ def _rows_live(S, params):
 
 
 def _key_block_type(S):
-    check_block(S.rope_width, S.latent_width, S.visible_keys, S.block_size)
-    if S.visible_keys != S.block_size and not S.first:
-        raise ValueError(f"SparseMlaAttentionBlock: visible_keys={S.visible_keys} keys of block_size={S.block_size}, and only the first visited block is partial")
-    params = (("query_latent", Array(S.latent_width, BF16)), ("query_rope", Array(S.rope_width, BF16)), ("rows", Array(S.visible_keys, Array(S.rope_width + S.latent_width, BF16))))
+    check_block(S.rope_width, S.latent_width, S.visible, S.tile)
+    if S.visible != S.tile and not S.first:
+        raise ValueError(f"SparseMlaAttentionBlock: visible={S.visible} keys of tile={S.tile}, and only the first visited block is partial")
+    params = (("query_latent", Array(S.latent_width, BF16)), ("query_rope", Array(S.rope_width, BF16)), ("rows", Array(S.visible, Array(S.rope_width + S.latent_width, BF16))))
     return _rows_live(S, params + _state(S)), Tuple(F32, Array(4, F32), Array(S.latent_width, F32))
 
 
@@ -625,7 +625,7 @@ def _key_block(B, S, q_nope, q_rope, rows, *rest):
         zero = _Bits(B).zeros(F32)
         return tuple_of(*(_live_words(B, BSC.SelectF32, zero, live, r[i]) for i in range(3)))
     m_prev, l_prev, o_prev = rest if rest else (None, None, None)
-    DR, DV, NVIS, FIRST, DOT = S.rope_width, S.latent_width, S.visible_keys, S.first, S.dot
+    DR, DV, NVIS, FIRST, DOT = S.rope_width, S.latent_width, S.visible, S.first, S.step
     c, KW = _Bits(B), DR + DV
     kd = B.batch(bind(SparseMlaDotStepB, DOT=DOT), Coll(Array(NVIS * KW, BF16), rows.refs), axes=(0,))
     D = kd.type.elem
@@ -668,20 +668,20 @@ def key_blocks(DR: int, DV: int, G: int) -> int:
 
 
 def _scores_softmax_type(S):
-    check_block(S.rope_width, S.latent_width, S.visible_keys, S.block_size)
-    if S.visible_keys != S.block_size and not S.first:
-        raise ValueError(f"SparseMlaAttentionBlockScores: visible_keys={S.visible_keys} keys of block_size={S.block_size}, and only the first visited block is partial")
-    blocks = tuple((f"rows{c}", Array(S.visible_keys, Array(S.columns, BF16))) for c in range(key_blocks(S.rope_width, S.latent_width, S.columns)))
+    check_block(S.rope_width, S.latent_width, S.visible, S.tile)
+    if S.visible != S.tile and not S.first:
+        raise ValueError(f"SparseMlaAttentionBlockScores: visible={S.visible} keys of tile={S.tile}, and only the first visited block is partial")
+    blocks = tuple((f"rows{c}", Array(S.visible, Array(S.columns, BF16))) for c in range(key_blocks(S.rope_width, S.latent_width, S.columns)))
     state = () if S.first else (("running_max", F32), ("lane_sums", Array(4, F32)))
     return ((("query_latent", Array(S.latent_width, BF16)), ("query_rope", Array(S.rope_width, BF16))) + blocks + state,
-            Tuple(F32, Array(4, F32), Array(S.visible_keys, BF16), *(() if S.first else (F32,))))
+            Tuple(F32, Array(4, F32), Array(S.visible, BF16), *(() if S.first else (F32,))))
 
 
 def _scores_softmax(B, S, q_nope, q_rope, *rest):
     """`SparseMlaAttentionBlock_v1` up to P, its key rows in column blocks of G (``rows<c>``, columns [c G, (c + 1) G) of
     [kv_c | k_pe]; G = DR + DV: the rows whole): each key word's own gates once, S[c] by rows of `SparseMlaDotStep`, the
     online softmax.  (m, lanes, bf16(P), and past the first block the rescale every column of O takes.)"""
-    DR, DV, NVIS, FIRST, DOT = S.rope_width, S.latent_width, S.visible_keys, S.first, S.dot
+    DR, DV, NVIS, FIRST, DOT = S.rope_width, S.latent_width, S.visible, S.first, S.step
     n = key_blocks(DR, DV, S.columns)
     cols, (m_prev, l_prev) = rest[:n], (rest[n:] if not FIRST else (None, None))
     c, KW = _Bits(B), DR + DV
@@ -705,9 +705,9 @@ SparseMlaAttentionBlockScores = CompositeDefinition("SparseMlaAttentionBlockScor
 
 
 def _key_rows_type(S):
-    if S.visible_keys < 1 or S.columns < 1 or S.column_block < 0:
-        raise ValueError(f"SparseMlaAttentionKeyRows: visible_keys={S.visible_keys} and columns={S.columns} must be >= 1 and column_block={S.column_block} >= 0")
-    return _rows_live(S, (("rows", Array(S.visible_keys, Array(S.columns, BF16))),)), Array(S.visible_keys, Array(S.columns, BF16))
+    if S.visible < 1 or S.columns < 1 or S.column_block < 0:
+        raise ValueError(f"SparseMlaAttentionKeyRows: visible={S.visible} and columns={S.columns} must be >= 1 and column_block={S.column_block} >= 0")
+    return _rows_live(S, (("rows", Array(S.visible, Array(S.columns, BF16))),)), Array(S.visible, Array(S.columns, BF16))
 
 
 def _key_rows(B, S, rows, live=None):
@@ -715,34 +715,34 @@ def _key_rows(B, S, rows, live=None):
     each returned bit is a gate of its own): the one writer of those columns, which every head's units read.  live: each
     word selected by bit 0 of ``live``."""
     if S.live:
-        r = B.call(bind(SparseMlaAttentionKeyRows, visible_keys=S.visible_keys, columns=S.columns, column_block=S.column_block, live=False), rows)
+        r = B.call(bind(SparseMlaAttentionKeyRows, visible=S.visible, columns=S.columns, column_block=S.column_block, live=False), rows)
         return _live_words(B, BSC.SelectBf16, _Bits(B).zeros(BF16), live, r)
-    n = 16 * S.visible_keys * S.columns
+    n = 16 * S.visible * S.columns
     zero = B.call(BL.constant(0))
     pairs = Coll(Array(2, Array(n, BIT)), concat([rows.refs, broadcast(*zero.refs[0], n)]))
-    return B.batch(BL.XOR, pairs, axes=(1,)).reshape(Array(S.visible_keys, Array(S.columns, BF16)))
+    return B.batch(BL.XOR, pairs, axes=(1,)).reshape(Array(S.visible, Array(S.columns, BF16)))
 
 
-SparseMlaAttentionKeyRows = CompositeDefinition("SparseMlaAttentionKeyRows", 1, ("visible_keys", "columns", "column_block", "live"), _key_rows_type, _key_rows,
+SparseMlaAttentionKeyRows = CompositeDefinition("SparseMlaAttentionKeyRows", 1, ("visible", "columns", "column_block", "live"), _key_rows_type, _key_rows,
                                        doc=_key_rows.__doc__, conformance=_CONF)
 
 
 # --- the units both kernels have: values, ends and the merge -------------------------------------------------------------------
 
-_VALUES_STATICS = ("visible_keys", "first", "block_size", "dot", "columns", "column_block", "routine", "format")
+_VALUES_STATICS = ("visible", "first", "tile", "step", "columns", "column_block", "routine", "format")
 
 
 def _values_type(S):
     _check(S, "SparseMlaAttentionValues")
     k = 32 if S.format == "e4m3" else 16
-    if S.block_size % k or not 1 <= S.visible_keys <= S.block_size or S.columns < 1 or S.column_block < 0:
-        raise ValueError(f"SparseMlaAttentionValues: block_size={S.block_size} must be a multiple of {k}, 1 <= visible_keys={S.visible_keys} <= BN, columns={S.columns} >= 1 and "
+    if S.tile % k or not 1 <= S.visible <= S.tile or S.columns < 1 or S.column_block < 0:
+        raise ValueError(f"SparseMlaAttentionValues: tile={S.tile} must be a multiple of {k}, 1 <= visible={S.visible} <= BN, columns={S.columns} >= 1 and "
                          f"C={S.column_block} >= 0")
-    if S.routine == "fa3" and S.visible_keys != S.block_size and not S.first:
-        raise ValueError(f"SparseMlaAttentionValues: visible_keys={S.visible_keys} keys of block_size={S.block_size}, and only fa3's first visited block is partial")
+    if S.routine == "fa3" and S.visible != S.tile and not S.first:
+        raise ValueError(f"SparseMlaAttentionValues: visible={S.visible} keys of tile={S.tile}, and only fa3's first visited block is partial")
     e = _ELEM[S.format]
     state = () if S.first else (("rescale", F32), ("accumulator", Array(S.columns, F32)))
-    return ((("probabilities", Array(S.visible_keys, e)), ("rows", Array(S.visible_keys, Array(S.columns, e)))) + state, Array(S.columns, F32))
+    return ((("probabilities", Array(S.visible, e)), ("rows", Array(S.visible, Array(S.columns, e)))) + state, Array(S.columns, F32))
 
 
 def _values(B, S, p, rows, rescale=None, o_prev=None):
@@ -751,9 +751,9 @@ def _values(B, S, p, rows, rescale=None, o_prev=None):
     words, a partial step a row of `AttnDotStep` over zero rows; trtllm: every k16 (e4m3: k32) step issued."""
     if S.routine == "trtllm":
         st = trtllm_steps(B, S.format)
-        return array_of(values(st, S, S.dot, p, padded(st, rows, S.visible_keys, S.block_size, S.columns), rescale, o_prev, S.columns, every_step=True,
+        return array_of(values(st, S, S.step, p, padded(st, rows, S.visible, S.tile, S.columns), rescale, o_prev, S.columns, every_step=True,
                                k=32 if S.format == "e4m3" else 16))
-    NVIS, DOT, G = S.visible_keys, S.dot, S.columns
+    NVIS, DOT, G = S.visible, S.step, S.columns
     c, whole = _Bits(B), NVIS - NVIS % 16
     if whole:
         kd = B.batch(bind(SparseMlaDotStepB, DOT=DOT), Coll(Array(whole * G, BF16), _words(rows, BF16, whole, G, 0, G).refs),
@@ -867,33 +867,33 @@ def _scores_type(S):
 
 def _scores(B, S, q_nope, q_rope, rows):
     """trtllm's scores of NK keys: each the chain over [q_nope | q_rope] . [kv_c | k_pe] from +0, bf16 k16 steps
-    (`DotBf16{K = DV + DR}`) or e4m3 k32 steps of ``dot``."""
+    (`DotBf16{K = DV + DR}`) or e4m3 k32 steps of ``step``."""
     KW = S.rope_width + S.latent_width
     if S.format == "bf16":
         q = Coll(Array(KW, BF16), concat([q_nope.refs, q_rope.refs]))
-        dot = bind(BG.DotBf16, K=KW, DOT=S.dot)
-        return array_of([B.call(dot, q, rows[c]) for c in range(S.keys)])
+        step = bind(BG.DotBf16, K=KW, DOT=S.step)
+        return array_of([B.call(step, q, rows[c]) for c in range(S.keys)])
     q = Coll(Array(KW, E4M3), concat([q_nope.refs, q_rope.refs]))
     zero, out = trtllm_steps(B).word(0), []
     for c in range(S.keys):
         acc = zero
         for s in range(KW // 32):
-            acc = B.call(S.dot, acc, q[32 * s:32 * s + 32], rows[c][32 * s:32 * s + 32])
+            acc = B.call(S.step, acc, q[32 * s:32 * s + 32], rows[c][32 * s:32 * s + 32])
         out.append(acc)
     return array_of(out)
 
 
-SparseMlaAttentionTileScores = CompositeDefinition("SparseMlaAttentionTileScores", 1, ("rope_width", "latent_width", "keys", "dot", "format"), _scores_type, _scores,
+SparseMlaAttentionTileScores = CompositeDefinition("SparseMlaAttentionTileScores", 1, ("rope_width", "latent_width", "keys", "step", "format"), _scores_type, _scores,
                                       doc=_scores.__doc__, conformance=_CONF)
 
 
 def _softmax_type(S):
-    if S.format not in ROUTINES["trtllm"] or S.block_size % 32 or not 1 <= S.visible_keys <= S.block_size:
-        raise ValueError(f"SparseMlaAttentionTileSoftmax: format={S.format!r}, block_size={S.block_size} a multiple of 32 and 1 <= visible_keys={S.visible_keys} <= BN")
-    NL = WARP_LANES * S.block_size // 32
+    if S.format not in ROUTINES["trtllm"] or S.tile % 32 or not 1 <= S.visible <= S.tile:
+        raise ValueError(f"SparseMlaAttentionTileSoftmax: format={S.format!r}, tile={S.tile} a multiple of 32 and 1 <= visible={S.visible} <= BN")
+    NL = WARP_LANES * S.tile // 32
     state = () if S.first else (("running_max", F32), ("lane_sums", Array(NL, F32)))
-    return ((("scores", Array(S.visible_keys, F32)),) + state,
-            Tuple(F32, Array(NL, F32), Array(S.visible_keys, _ELEM[S.format]), *(() if S.first else (F32,))))
+    return ((("scores", Array(S.visible, F32)),) + state,
+            Tuple(F32, Array(NL, F32), Array(S.visible, _ELEM[S.format]), *(() if S.first else (F32,))))
 
 
 def _softmax_body(B, S, s, m_prev=None, l_prev=None):
@@ -902,7 +902,7 @@ def _softmax_body(B, S, s, m_prev=None, l_prev=None):
     return softmax(trtllm_steps(B), S, s, m_prev, l_prev)
 
 
-SparseMlaAttentionTileSoftmax = CompositeDefinition("SparseMlaAttentionTileSoftmax", 1, ("visible_keys", "first", "block_size", "scale", "format"), _softmax_type,
+SparseMlaAttentionTileSoftmax = CompositeDefinition("SparseMlaAttentionTileSoftmax", 1, ("visible", "first", "tile", "scale", "format"), _softmax_type,
                                        _softmax_body, doc=_softmax_body.__doc__, conformance=_CONF)
 
 
@@ -926,8 +926,8 @@ def chain(row, cols: int | None = None) -> list[tuple[object, int]]:
         raise ValueError(f"chain cuts a SparseMlaAttention_v1 or SparseMlaAttentionHead_v1 binding, not {row!r}")
     S = row.bindings
     NH = int(S.get("heads", 1))
-    T, DR, DV, BN, NS = (int(S[k]) for k in ("keys", "rope_width", "latent_width", "block_size", "split"))
-    blk = {k: S[k] for k in ("rope_width", "latent_width", "block_size", "dot", "scale")}
+    T, DR, DV, BN, NS = (int(S[k]) for k in ("keys", "rope_width", "latent_width", "tile", "split"))
+    blk = {k: S[k] for k in ("rope_width", "latent_width", "tile", "step", "scale")}
     out: list[tuple[object, int]] = []
     if S["routine"] == "trtllm":
         fmt, G, NL = S["format"], trtllm_cols(DV), WARP_LANES * BN // 32
@@ -936,10 +936,10 @@ def chain(row, cols: int | None = None) -> list[tuple[object, int]]:
         for t0, t1 in ctas:
             for t in range(t0, t1):
                 lo, hi = t * BN, min(T, (t + 1) * BN)
-                out += [(bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DV, keys=min(hi, k + SCORE_KEYS) - k, dot=S["dot"], format=fmt), NH)
+                out += [(bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DV, keys=min(hi, k + SCORE_KEYS) - k, step=S["step"], format=fmt), NH)
                         for k in range(lo, hi, SCORE_KEYS)]
-                out.append((bind(SparseMlaAttentionTileSoftmax, visible_keys=hi - lo, first=t == t0, block_size=BN, scale=S["scale"], format=fmt), NH))
-                out += [(bind(SparseMlaAttentionValues, visible_keys=hi - lo, first=t == t0, block_size=BN, dot=S["dot"], columns=G, column_block=c, **unit), NH)
+                out.append((bind(SparseMlaAttentionTileSoftmax, visible=hi - lo, first=t == t0, tile=BN, scale=S["scale"], format=fmt), NH))
+                out += [(bind(SparseMlaAttentionValues, visible=hi - lo, first=t == t0, tile=BN, step=S["step"], columns=G, column_block=c, **unit), NH)
                         for c in range(DV // G)]
             if NS > 1 and t0 < t1:
                 out.append((bind(SparseMlaAttentionSplitEnd, latent_width=G, columns=G, column_block=0, lanes=NL, scale=None, output_scale=S["output_scale"],
@@ -954,11 +954,11 @@ def chain(row, cols: int | None = None) -> list[tuple[object, int]]:
     def units(nvis: int, first: bool, blocks: int):
         n = blocks * NH
         if cols is None:
-            return [(bind(SparseMlaAttentionBlock, visible_keys=nvis, first=first, live=False, **blk), n)]
-        return [(bind(SparseMlaAttentionBlockScores, visible_keys=nvis, first=first, columns=G, **blk), n),
-                *((bind(SparseMlaAttentionValues, visible_keys=nvis, first=first, block_size=BN, dot=S["dot"], columns=G, column_block=c, routine="fa3", format="bf16"), n)
+            return [(bind(SparseMlaAttentionBlock, visible=nvis, first=first, live=False, **blk), n)]
+        return [(bind(SparseMlaAttentionBlockScores, visible=nvis, first=first, columns=G, **blk), n),
+                *((bind(SparseMlaAttentionValues, visible=nvis, first=first, tile=BN, step=S["step"], columns=G, column_block=c, routine="fa3", format="bf16"), n)
                   for c in range(DV // G)),
-                *((bind(SparseMlaAttentionKeyRows, visible_keys=nvis, columns=G, column_block=c, live=False), blocks) for c in range(key_blocks(DR, DV, G)))]
+                *((bind(SparseMlaAttentionKeyRows, visible=nvis, columns=G, column_block=c, live=False), blocks) for c in range(key_blocks(DR, DV, G)))]
 
     split = split_blocks(T, NS, BN)
     for _b0, b1 in split:
@@ -1027,10 +1027,10 @@ def _trtllm_bound(batch: int, sms: int, heads: int, top_k: int, BN: int, dv: int
 
 
 def launch(routine: str, fmt: str, valid: list[int], sms: int, heads: int, top_k: int, rope: int, latent: int, scale: float,
-           dot, output_scale: float | None = None, num_splits: int = 0) -> list[dict]:
+           step, output_scale: float | None = None, num_splits: int = 0) -> list[dict]:
     """Each row's statics of one sparse MLA decode launch over one-token rows of ``valid`` selected keys each: ``routine`` and
     ``fmt`` the backend and cache words, ``sms`` the device's SMs, ``heads`` the heads a rank, ``top_k`` the indexer's width
-    (the launch's max key count), ``rope`` and ``latent`` DR and DV, ``dot`` the tensor-core step, ``output_scale`` the e4m3
+    (the launch's max key count), ``rope`` and ``latent`` DR and DV, ``step`` the tensor-core step, ``output_scale`` the e4m3
     cache's k_scale, ``num_splits`` fa3's argument (0: its heuristic)."""
     if routine not in ROUTINES or fmt not in ROUTINES[routine]:
         raise ValueError(f"launch: no routine {routine!r} on {fmt!r} (routines: {ROUTINES})")
@@ -1043,5 +1043,5 @@ def launch(routine: str, fmt: str, valid: list[int], sms: int, heads: int, top_k
         BN = 128
         split = [_trtllm_bound(len(valid), sms, heads, top_k, BN, latent)] * len(valid)
     osc = output_scale if (routine, fmt) == ("trtllm", "e4m3") else None
-    return [dict(keys=t, heads=heads, rope_width=rope, latent_width=latent, block_size=BN, dot=dot, routine=routine, format=fmt, split=ns, scale=scale,
+    return [dict(keys=t, heads=heads, rope_width=rope, latent_width=latent, tile=BN, step=step, routine=routine, format=fmt, split=ns, scale=scale,
                  output_scale=osc) for t, ns in zip(valid, split)]

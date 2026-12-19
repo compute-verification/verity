@@ -25,10 +25,10 @@ def _dot(step, acc: int, a: list[int], b: list[int]) -> int:
     return step(acc, *(a + [0] * (16 - len(a))), *b)
 
 
-def _tiles(q, k, v, scale, b0, b1, tile, instruction, routine, masked_from, softcap):
+def _tiles(q, k, v, scale, b0, b1, tile, step, routine, masked_from, softcap):
     """The running (max, lane sums, o) after tiles b1 - 1 down to b0."""
     T, D = len(k), len(q)
-    step = _DOT[instruction]
+    step = _DOT[step]
     zero_row = [0] * D
     m, lanes, o = 0, [0] * 4, [0] * D
     for b in range(b1 - 1, b0 - 1, -1):
@@ -136,11 +136,11 @@ def combine(lse: list[int], parts: list[list[int]], routine: str, with_lse: bool
     return [bf16(x) for x in acc]
 
 
-def row(q, k, v, scale: int, *, tile: int, instruction: str, routine: str, masked_from: int, softcap: int | None = None,
+def row(q, k, v, scale: int, *, tile: int, step: str, routine: str, masked_from: int, softcap: int | None = None,
         split: tuple[int, int] | None = None, lse: bool = False, softmax_scale: int | None = None):
     """One head's output words (and with ``lse`` its lse): q (D bf16), k and v (T x D bf16) as int lists."""
     nb = -(-len(k) // tile)
-    kw = dict(tile=tile, instruction=instruction, routine=routine, masked_from=masked_from, softcap=softcap)
+    kw = dict(tile=tile, step=step, routine=routine, masked_from=masked_from, softcap=softcap)
     if split is None and not lse:
         m, lanes, o = _tiles(q, k, v, scale, 0, nb, **kw)
         inverse = INVERSES[routine](add(add(lanes[0], lanes[2]), add(lanes[1], lanes[3])))
@@ -163,7 +163,7 @@ def row(q, k, v, scale: int, *, tile: int, instruction: str, routine: str, maske
     return combine(lses, parts, routine, lse)
 
 
-def flash_attention(q: np.ndarray, k: np.ndarray, v: np.ndarray, scale: int, *, tile: int, instruction: str, routine: str,
+def flash_attention(q: np.ndarray, k: np.ndarray, v: np.ndarray, scale: int, *, tile: int, step: str, routine: str,
                     masked_from: int, softcap: int | None = None, split: tuple[int, int] | None = None, lse: bool = False,
                     softmax_scale: int | None = None):
     """q: heads x D, k and v: T x kv_heads x D bf16 words; scale (softcap, softmax_scale) f32 words. Returns heads x D bf16
@@ -171,7 +171,7 @@ def flash_attention(q: np.ndarray, k: np.ndarray, v: np.ndarray, scale: int, *, 
     H, KVH = q.shape[0], k.shape[1]
     G = H // KVH
     out = [row([int(x) for x in q[h]], k[:, h // G].astype(int).tolist(), v[:, h // G].astype(int).tolist(), int(scale),
-               tile=tile, instruction=instruction, routine=routine, masked_from=masked_from,
+               tile=tile, step=step, routine=routine, masked_from=masked_from,
                softcap=None if softcap is None else int(softcap), split=split, lse=lse,
                softmax_scale=None if softmax_scale is None else int(softmax_scale)) for h in range(H)]
     if lse:

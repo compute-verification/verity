@@ -43,8 +43,8 @@ def stage(nope, scales, rope, valid: int, group_size: int, f32_scales: bool = Fa
     return [bsel(valid, w, 0) for w in x]
 
 
-def _split(q, rows, valid, scale: int, tile: int, partial: bool, sink: int | None = None, value_size: int | None = None):
-    D = len(q) if value_size is None else value_size
+def _split(q, rows, valid, scale: int, tile: int, partial: bool, sink: int | None = None, value_width: int | None = None):
+    D = len(q) if value_width is None else value_width
     nm, lanes, o = None, None, None
     for b in range(len(rows) // tile):
         k, kv = rows[b * tile:(b + 1) * tile], valid[b * tile:(b + 1) * tile]
@@ -133,7 +133,7 @@ def mla_decode(q, nope, scales, rope, index, lengths, sink, scale: int, *, split
 
 
 def mla_decode_v32(q, nope, scales, rope, index, scale: int, *, splits, group_size: int, tile: int) -> np.ndarray:
-    """flashmla_v32: q heads x D bf16; nope, scales (f32), rope, index: the rows'. Returns heads x nope_size bf16 words."""
+    """flashmla_v32: q heads x D bf16; nope, scales (f32), rope, index: the rows'. Returns heads x nope_width bf16 words."""
     N, DV = splits[-1] * tile, nope.shape[1]
     valid = [int(int(index[r]) & 0xFFFFFFFF != 0xFFFFFFFF) for r in range(N)]
     rows = [stage(nope[r], scales[r], rope[r], valid[r], group_size, f32_scales=True) for r in range(N)]
@@ -148,12 +148,12 @@ def mla_decode_v32(q, nope, scales, rope, index, scale: int, *, splits, group_si
     return np.array(out, dtype=np.uint16)
 
 
-def mla_decode_triton(q, kv, scale: int, *, nope_size: int) -> np.ndarray:
+def mla_decode_triton(q, kv, scale: int, *, nope_width: int) -> np.ndarray:
     """triton: q heads x (DL + DR), kv keys x (DL + DR) bf16 words, one split. Returns heads x DL bf16 words (the kernel's numpy
     model, the operation's word numerics)."""
     from op_circuits.registry import mla_check
 
-    return mla_check.decode_rows(np.asarray(q, np.uint16), np.asarray(kv, np.uint16), 1, scale, DL=nope_size)["o"]
+    return mla_check.decode_rows(np.asarray(q, np.uint16), np.asarray(kv, np.uint16), 1, scale, DL=nope_width)["o"]
 
 
 def gather_row(nope, scales, rope, group_size: int) -> list[int]:

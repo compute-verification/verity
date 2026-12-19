@@ -1,13 +1,13 @@
 """Multi-head latent attention decode: one decode token's heads over its latent cache rows.
 
-    MlaDecode_v1{routine, heads, keys, splits, window, nope_size, rope_size, group_size, tile, instruction}
-      flashmla:     (q: heads x (nope_size + rope_size) bf16, nope: keys x nope_size e4m3, scales: keys x nope_size/group_size
-                     e8m0, rope: keys x rope_size bf16, index: keys i32, window_length: i32, [extra_length: i32], sink: heads f32,
-                     scale: f32) -> heads x (nope_size + rope_size) bf16
-      flashmla_v32: (q, nope, scales: keys x nope_size/group_size f32, rope, index, scale) -> heads x nope_size bf16
-      triton:       (q, kv: keys x (nope_size + rope_size) bf16, scale) -> heads x nope_size bf16
-      flashmla_prefill: (q, kv: keys x (nope_size + rope_size) bf16, index: keys i32, length: i32, rows: i32, sink: heads f32,
-                     scale: f32) -> heads x (nope_size + rope_size) bf16
+    MlaDecode_v1{routine, heads, keys, splits, window, nope_width, rope_width, group_size, tile, step}
+      flashmla:     (q: heads x (nope_width + rope_width) bf16, nope: keys x nope_width e4m3, scales: keys x nope_width/group_size
+                     e8m0, rope: keys x rope_width bf16, index: keys i32, window_length: i32, [extra_length: i32], sink: heads f32,
+                     scale: f32) -> heads x (nope_width + rope_width) bf16
+      flashmla_v32: (q, nope, scales: keys x nope_width/group_size f32, rope, index, scale) -> heads x nope_width bf16
+      triton:       (q, kv: keys x (nope_width + rope_width) bf16, scale) -> heads x nope_width bf16
+      flashmla_prefill: (q, kv: keys x (nope_width + rope_width) bf16, index: keys i32, length: i32, rows: i32, sink: heads f32,
+                     scale: f32) -> heads x (nope_width + rope_width) bf16
 
 ``routine`` is the kernel. flashmla is FlashMLA's Hopper sparse FP8 decode (non-fast-math libm: exp2f, log2f, __fdividef): the
 token's ``window`` window rows, then its extra rows, each valid against its segment's length, a sink per head, the value the
@@ -118,16 +118,16 @@ MlaDecodeRowValid = definition("MlaDecodeRowValid", 1, _row_valid, (("index", I3
 
 
 def _row_signature(S):
-    if S.routine not in ("flashmla", "flashmla_v32", "flashmla_prefill") or S.nope_size < 1 or S.rope_size < 0 or S.group_size < 1 or S.nope_size % S.group_size:
-        raise ValueError(f"MlaDecodeRow: routine {S.routine!r} of {ROUTINES[:2]}, group_size {S.group_size} divides nope_size "
-                         f"{S.nope_size}, rope_size {S.rope_size} >= 0")
-    D, n = S.nope_size + S.rope_size, S.nope_size // S.group_size
+    if S.routine not in ("flashmla", "flashmla_v32", "flashmla_prefill") or S.nope_width < 1 or S.rope_width < 0 or S.group_size < 1 or S.nope_width % S.group_size:
+        raise ValueError(f"MlaDecodeRow: routine {S.routine!r} of {ROUTINES[:2]}, group_size {S.group_size} divides nope_width "
+                         f"{S.nope_width}, rope_width {S.rope_width} >= 0")
+    D, n = S.nope_width + S.rope_width, S.nope_width // S.group_size
     if S.routine == "flashmla_prefill":
-        return (("nope", Array(S.nope_size, E8)), ("scales", Array(n, E8)), ("rope", Array(S.rope_size, BF16))), Array(D, BF16)
+        return (("nope", Array(S.nope_width, E8)), ("scales", Array(n, E8)), ("rope", Array(S.rope_width, BF16))), Array(D, BF16)
     if S.routine == "flashmla":
-        return ((("nope", Array(S.nope_size, E8)), ("scales", Array(n, E8)), ("rope", Array(S.rope_size, BF16)), ("valid", BIT)),
+        return ((("nope", Array(S.nope_width, E8)), ("scales", Array(n, E8)), ("rope", Array(S.rope_width, BF16)), ("valid", BIT)),
                 Array(D, BF16))
-    return ((("nope", Array(S.nope_size, E8)), ("scales", Array(n, F32)), ("rope", Array(S.rope_size, BF16)), ("index", I32)),
+    return ((("nope", Array(S.nope_width, E8)), ("scales", Array(n, F32)), ("rope", Array(S.rope_width, BF16)), ("index", I32)),
             _staged(D))
 
 
@@ -138,30 +138,30 @@ def _row(B, S, nope, scales, rope, last=None):
     beside it."""
     o = _ops(B)
     if S.routine == "flashmla_prefill":
-        sc = [o.shl(scales[j]) for j in range(S.nope_size // S.group_size)]
-        return array_of([o.bmul(o.cvt(o.e4m3(nope[d])), sc[d // S.group_size]) for d in range(S.nope_size)] +
-                        [rope[d] for d in range(S.rope_size)])
+        sc = [o.shl(scales[j]) for j in range(S.nope_width // S.group_size)]
+        return array_of([o.bmul(o.cvt(o.e4m3(nope[d])), sc[d // S.group_size]) for d in range(S.nope_width)] +
+                        [rope[d] for d in range(S.rope_width)])
     if S.routine == "flashmla":
-        valid, sc = last, [o.e8m0(scales[j]) for j in range(S.nope_size // S.group_size)]
+        valid, sc = last, [o.e8m0(scales[j]) for j in range(S.nope_width // S.group_size)]
     else:
         valid = B.call(BS.BitNot, B.call(BS.I32Eq, last, o.word(M32)))
-        sc = [o.cvt(scales[j]) for j in range(S.nope_size // S.group_size)]
+        sc = [o.cvt(scales[j]) for j in range(S.nope_width // S.group_size)]
     z = o.half(0)
-    x = [o.bsel(valid, o.bmul(o.cvt(o.e4m3(nope[d])), sc[d // S.group_size]), z) for d in range(S.nope_size)]
-    row = array_of(x + [o.bsel(valid, rope[d], z) for d in range(S.rope_size)])
+    x = [o.bsel(valid, o.bmul(o.cvt(o.e4m3(nope[d])), sc[d // S.group_size]), z) for d in range(S.nope_width)]
+    row = array_of(x + [o.bsel(valid, rope[d], z) for d in range(S.rope_width)])
     return row if S.routine == "flashmla" else tuple_of(row, valid)
 
 
-MlaDecodeRow = _routed("MlaDecodeRow", ("routine", "nope_size", "rope_size", "group_size"), _row_signature, _row)
+MlaDecodeRow = _routed("MlaDecodeRow", ("routine", "nope_width", "rope_width", "group_size"), _row_signature, _row)
 
 
 # --- FlashMLA: a tile, a split's end, a split -------------------------------------------------------------------------------------
 
 def _tile_signature(S):
-    if S.head_size % 16 or S.tile % 16 or S.instruction not in INSTRUCTIONS or not 1 <= S.value_size <= S.head_size:
-        raise ValueError(f"MlaDecodeTile: head_size {S.head_size} and tile {S.tile} are multiples of 16, value_size "
-                         f"{S.value_size} in 1..head_size, instruction in {sorted(INSTRUCTIONS)}")
-    D, DV = S.head_size, S.value_size
+    if S.width % 16 or S.tile % 16 or S.step not in INSTRUCTIONS or not 1 <= S.value_width <= S.width:
+        raise ValueError(f"MlaDecodeTile: width {S.width} and tile {S.tile} are multiples of 16, value_width "
+                         f"{S.value_width} in 1..width, step in {sorted(INSTRUCTIONS)}")
+    D, DV = S.width, S.value_width
     if S.routine == "triton":
         if S.tile != TRITON_TILE or not 1 <= S.visible <= S.tile:
             raise ValueError(f"MlaDecodeTile: triton's tile is {TRITON_TILE} keys, 1 <= visible {S.visible} <= tile")
@@ -176,13 +176,13 @@ def _tile_signature(S):
 
 def _tile(B, S, q, k, *rest):
     """FlashMLA: s[c] = valid ? dot(q, k[c]) : -inf; m' = fmaxf(max(s) * scale, m); r = exp2f(m - m'); P = exp2f(s * scale -
-    m'); l = l r + lane sums of P; o = o r + bf16(P) V over the rows' first value_size elements. The state carries -m; a split's
+    m'); l = l r + lane sums of P; o = o r + bf16(P) V over the rows' first value_width elements. The state carries -m; a split's
     first tile starts from m = -1e30, l = o = 0. Triton: `_triton_tile`."""
     if S.routine == "triton":
         return _triton_tile(B, S, q, k, *rest)
     *state, scale = rest
-    o, D, DV, BN = _ops(B), S.head_size, S.value_size, S.tile
-    DOT = INSTRUCTIONS[S.instruction]
+    o, D, DV, BN = _ops(B), S.width, S.value_width, S.tile
+    DOT = INSTRUCTIONS[S.step]
     dot = bind(BG.DotBf16, K=D, DOT=DOT)
     RS = D * 16 + 1
     ninf = o.word(F_NINF)
@@ -226,8 +226,8 @@ def _end(o, partial: bool, nm, l, acc, sink):
 
 
 def _split_end_signature(S):
-    args = (("negative_max", F32), ("l", Array(4, F32)), ("o", Array(S.value_size, F32)))
-    return args, Tuple(Array(S.value_size, F32), F32) if S.partial else Array(S.value_size, BF16)
+    args = (("negative_max", F32), ("l", Array(4, F32)), ("o", Array(S.value_width, F32)))
+    return args, Tuple(Array(S.value_width, F32), F32) if S.partial else Array(S.value_width, BF16)
 
 
 def _split_end(B, S, nm, l, acc):
@@ -236,17 +236,17 @@ def _split_end(B, S, nm, l, acc):
     return _end(o, S.partial, nm, l, acc, None if S.partial else o.word(F_NINF))
 
 
-MlaDecodeSplitEnd = CompositeDefinition("MlaDecodeSplitEnd", 1, ("value_size", "partial"), _split_end_signature, _split_end,
+MlaDecodeSplitEnd = CompositeDefinition("MlaDecodeSplitEnd", 1, ("value_width", "partial"), _split_end_signature, _split_end,
                                         doc=_split_end.__doc__, conformance="exact-model-tested")
 
 
 def _split_signature(S):
     if S.tiles < 1:
         raise ValueError(f"MlaDecodeSplit: {S.tiles} tiles")
-    args = (("q", Array(S.head_size, BF16)), ("k", Array(S.tiles * S.tile, _staged(S.head_size))))
+    args = (("q", Array(S.width, BF16)), ("k", Array(S.tiles * S.tile, _staged(S.width))))
     if S.partial:
-        return args + (("scale", F32),), Tuple(Array(S.head_size, F32), F32)
-    return args + (("sink", F32), ("scale", F32)), Array(S.head_size, BF16)
+        return args + (("scale", F32),), Tuple(Array(S.width, F32), F32)
+    return args + (("sink", F32), ("scale", F32)), Array(S.width, BF16)
 
 
 def _split(B, S, q, k, *rest):
@@ -255,16 +255,16 @@ def _split(B, S, q, k, *rest):
     BN = S.tile
     nm = l = acc = None
     for b in range(S.tiles):
-        tile = bind(MlaDecodeTile, routine="flashmla", head_size=S.head_size, value_size=S.head_size, tile=BN, visible=BN,
-                    first=b == 0, instruction=S.instruction)
+        tile = bind(MlaDecodeTile, routine="flashmla", width=S.width, value_width=S.width, tile=BN, visible=BN,
+                    first=b == 0, step=S.step)
         kb = k[b * BN:(b + 1) * BN]
         res = B.call(tile, q, kb, scale) if b == 0 else B.call(tile, q, kb, nm, l, acc, scale)
         nm, l, acc = res[0], res[1], res[2]
     return _end(_ops(B), S.partial, nm, l, acc, sink[0] if sink else None)
 
 
-_TILE = ("routine", "head_size", "value_size", "tile", "visible", "first", "instruction")
-MlaDecodeSplit = _routed("MlaDecodeSplit", ("tiles", "head_size", "tile", "partial", "instruction"), _split_signature, _split)
+_TILE = ("routine", "width", "value_width", "tile", "visible", "first", "step")
+MlaDecodeSplit = _routed("MlaDecodeSplit", ("tiles", "width", "tile", "partial", "step"), _split_signature, _split)
 
 
 # --- Triton: a tile and its pieces ------------------------------------------------------------------------------------------------
@@ -307,11 +307,11 @@ _SCALED = definition("MlaDecodeScoreScale", 1, lambda C, x, s: fp.f32_mul(C, x, 
 
 def _score(B, S, q, k, scale):
     """RN(dot(q, k) * scale): the k16 steps ascending from zero, then the scale."""
-    return B.call(_SCALED, B.call(bind(BG.DotBf16, K=S.head_size, DOT=INSTRUCTIONS[S.instruction]), q, k), scale)
+    return B.call(_SCALED, B.call(bind(BG.DotBf16, K=S.width, DOT=INSTRUCTIONS[S.step]), q, k), scale)
 
 
-MlaDecodeScore = CompositeDefinition("MlaDecodeScore", 1, ("head_size", "instruction"),
-                                     lambda S: ((("q", Array(S.head_size, BF16)), ("k", Array(S.head_size, BF16)), ("scale", F32)), F32),
+MlaDecodeScore = CompositeDefinition("MlaDecodeScore", 1, ("width", "step"),
+                                     lambda S: ((("q", Array(S.width, BF16)), ("k", Array(S.width, BF16)), ("scale", F32)), F32),
                                      _score, doc=_score.__doc__, conformance="exact-model-tested")
 
 
@@ -329,11 +329,11 @@ class _Memo:
 def _triton_tile(B, S, q, kv, e_max, e_sum, acc, scale):
     """n = max(scores, e_max), re = exp(e_max - n), p = exp(s - n), acc = DOT steps over RN(acc * re), e_sum = fma(e_sum, re,
     the warps' sums of p); masked keys score -inf with value +0."""
-    DL, D, NVIS, BN = S.value_size, S.head_size, S.visible, S.tile
-    DOT = INSTRUCTIONS[S.instruction]
+    DL, D, NVIS, BN = S.value_width, S.width, S.visible, S.tile
+    DOT = INSTRUCTIONS[S.step]
     call = _Memo(B)
     ninf = Coll(F32, concat([B.call(BL.constant(b)).refs for b in ((F_NINF >> i) & 1 for i in range(32))]))
-    s = B.batch(bind(MlaDecodeScore, head_size=D, instruction=S.instruction), q, kv, scale, axes=(None, 0, None))
+    s = B.batch(bind(MlaDecodeScore, width=D, step=S.step), q, kv, scale, axes=(None, 0, None))
     m = s[0]
     for j in range(1, NVIS):
         m = B.call(BS.F32Fmaxf, m, s[j])
@@ -383,9 +383,9 @@ MlaDecodeWorkspaceValid = definition("MlaDecodeWorkspaceValid", 1, _workspace_va
 
 
 def _pair_signature(S):
-    if S.head_size % 32 or S.head_size < 32 or S.tile % 16 or S.instruction not in INSTRUCTIONS:
-        raise ValueError(f"MlaDecodeTilePair: head_size {S.head_size} a multiple of 32 (two halves), tile {S.tile} of 16")
-    D = S.head_size
+    if S.width % 32 or S.width < 32 or S.tile % 16 or S.step not in INSTRUCTIONS:
+        raise ValueError(f"MlaDecodeTilePair: width {S.width} a multiple of 32 (two halves), tile {S.tile} of 16")
+    D = S.width
     state = () if S.first else (("negative_max", F32), ("l_prev", Array(8, F32)), ("o_prev", Array(D, F32)))
     return ((("q", Array(D, BF16)), ("k", Array(2 * S.tile, _staged(D)))) + state + (("scale", F32),),
             Tuple(F32, Array(8, F32), Array(D, F32)))
@@ -403,8 +403,8 @@ def _lane_sums(o, p, BN: int) -> list:
 
 
 def _pv(o, S, acc, pb, k, b: int, cols: range) -> list:
-    B, BN, DOT = o.B, S.tile, INSTRUCTIONS[S.instruction]
-    RS = S.head_size * 16 + 1
+    B, BN, DOT = o.B, S.tile, INSTRUCTIONS[S.step]
+    RS = S.width * 16 + 1
     for ks in range(BN // 16):
         r0 = b * BN + 16 * ks
         prow = Coll(Array(16, BF16), concat([pb[16 * ks + j].refs for j in range(16)]))
@@ -419,9 +419,9 @@ def _pair(B, S, q, k, *rest):
     exp2f(m0 - m1); the lanes' sums of column pairs; o's first half takes tile 0 then, scaled by sf, tile 1, its second half
     tile 1 then tile 0's P scaled by sf. The state carries -m; the first pair starts from m = -1e30, l = o = 0."""
     *state, scale = rest
-    o, D, BN = _ops(B), S.head_size, S.tile
+    o, D, BN = _ops(B), S.width, S.tile
     H = D // 2
-    dot = bind(BG.DotBf16, K=D, DOT=INSTRUCTIONS[S.instruction])
+    dot = bind(BG.DotBf16, K=D, DOT=INSTRUCTIONS[S.step])
     ninf, mul = o.word(F_NINF), o._defs["mul"]
     rot = lambda x: Coll(x.type, concat([x[H:].refs, x[:H].refs]))  # noqa: E731
     qr = rot(q)
@@ -460,7 +460,7 @@ def _pair(B, S, q, k, *rest):
     return tuple_of(nm1, array_of(l0 + l1), array_of(lo + hi))
 
 
-MlaDecodeTilePair = _routed("MlaDecodeTilePair", ("head_size", "tile", "first", "instruction"), _pair_signature, _pair)
+MlaDecodeTilePair = _routed("MlaDecodeTilePair", ("width", "tile", "first", "step"), _pair_signature, _pair)
 
 
 # --- the combines -------------------------------------------------------------------------------------------------------------------
@@ -500,8 +500,8 @@ def _negative_g(o, NS: int, lse, sink=None):
 def _combine_signature(S):
     if S.splits < 2:
         raise ValueError(f"MlaDecodeCombine: {S.splits} splits (one split writes its own output)")
-    return ((("lse", Array(S.splits, F32)), ("partial", Array(S.splits, Array(S.head_size, F32))), ("sink", F32)),
-            Array(S.head_size, BF16))
+    return ((("lse", Array(S.splits, F32)), ("partial", Array(S.splits, Array(S.width, F32))), ("sink", F32)),
+            Array(S.width, BF16))
 
 
 def _combine(B, S, lse, partial, sink):
@@ -514,7 +514,7 @@ def _combine(B, S, lse, partial, sink):
     return B.batch(o._defs["cvt"], res, axes=(0,))
 
 
-MlaDecodeCombine = _routed("MlaDecodeCombine", ("splits", "head_size"), _combine_signature, _combine)
+MlaDecodeCombine = _routed("MlaDecodeCombine", ("splits", "width"), _combine_signature, _combine)
 
 
 def _weights(B, S, lse):
@@ -549,11 +549,11 @@ MlaDecodeCombineValues = CompositeDefinition(
 # --- a head ---------------------------------------------------------------------------------------------------------------------------
 
 def _value_size(S) -> int:
-    return S.head_size if S.routine == "flashmla" else S.value_size
+    return S.width if S.routine == "flashmla" else S.value_width
 
 
 def _head_signature(S):
-    D, DV = S.head_size, _value_size(S)
+    D, DV = S.width, _value_size(S)
     if S.routine == "triton":
         return ((("q", Array(D, BF16)), ("kv", Array(S.keys, Array(D, BF16))), ("scale", F32)), Array(DV, BF16))
     if S.routine == "flashmla_prefill" and (len(S.splits) != 2 or S.splits[1] % 2):
@@ -569,15 +569,15 @@ def _head(B, S, q, k, *rest):
     IEEE. flashmla: one split writing bf16, or each split's partial and lse and the combine. flashmla_v32: each split's tiles
     and end, past one split the weights and the values, `COMBINE_COLUMNS` columns a Call. triton: the tiles ascending from
     (-inf, 0, 0), then each output word."""
-    sp, BN, D, DV = tuple(S.splits), S.tile, S.head_size, _value_size(S)
+    sp, BN, D, DV = tuple(S.splits), S.tile, S.width, _value_size(S)
     if S.routine == "triton":
         (scale,) = rest
         e_max = Coll(F32, concat([B.call(BL.constant(b)).refs for b in ((F_NINF >> i) & 1 for i in range(32))]))
         e_sum, acc = _zeros(B, F32), _zeros(B, Array(DV, F32))
         for lo in range(0, S.keys, BN):
             hi = min(S.keys, lo + BN)
-            tile = bind(MlaDecodeTile, routine="triton", head_size=D, value_size=DV, tile=BN, visible=hi - lo, first=lo == 0,
-                        instruction=S.instruction)
+            tile = bind(MlaDecodeTile, routine="triton", width=D, value_width=DV, tile=BN, visible=hi - lo, first=lo == 0,
+                        step=S.step)
             st = B.call(tile, q, k[lo:hi], e_max, e_sum, acc, scale)
             e_max, e_sum, acc = st[0], st[1], st[2]
         rcp = B.call(BM.DivFullRcp, e_sum)
@@ -588,7 +588,7 @@ def _head(B, S, q, k, *rest):
         o = _ops(B)
         nm = l = acc = None
         for j in range(sp[1] // 2):
-            pair = bind(MlaDecodeTilePair, head_size=D, tile=BN, first=j == 0, instruction=S.instruction)
+            pair = bind(MlaDecodeTilePair, width=D, tile=BN, first=j == 0, step=S.step)
             kj = k[2 * j * BN:2 * (j + 1) * BN]
             res = B.call(pair, q, kj, scale) if j == 0 else B.call(pair, q, kj, nm, l, acc, scale)
             nm, l, acc = res[0], res[1], res[2]
@@ -600,36 +600,36 @@ def _head(B, S, q, k, *rest):
         sink, scale = rest
 
         def split(n, partial):
-            return bind(MlaDecodeSplit, tiles=n, head_size=D, tile=BN, partial=partial, instruction=S.instruction)
+            return bind(MlaDecodeSplit, tiles=n, width=D, tile=BN, partial=partial, step=S.step)
         if len(sp) == 2:
             return B.call(split(sp[1], False), q, k, sink, scale)
         parts = [B.call(split(b - a, True), q, k[a * BN:b * BN], scale) for a, b in zip(sp, sp[1:])]
         partial = Coll(Array(len(parts), Array(D, F32)), concat([p[0].refs for p in parts]))
-        return B.call(bind(MlaDecodeCombine, splits=len(parts), head_size=D), array_of([p[1] for p in parts]), partial, sink)
+        return B.call(bind(MlaDecodeCombine, splits=len(parts), width=D), array_of([p[1] for p in parts]), partial, sink)
     (scale,) = rest
 
     def run(a: int, b: int, partial: bool):
         nm = l = acc = None
         for t in range(a, b):
-            tile = bind(MlaDecodeTile, routine="flashmla_v32", head_size=D, value_size=DV, tile=BN, visible=BN, first=t == a,
-                        instruction=S.instruction)
+            tile = bind(MlaDecodeTile, routine="flashmla_v32", width=D, value_width=DV, tile=BN, visible=BN, first=t == a,
+                        step=S.step)
             kb = k[t * BN:(t + 1) * BN]
             res = B.call(tile, q, kb, scale) if t == a else B.call(tile, q, kb, nm, l, acc, scale)
             nm, l, acc = res[0], res[1], res[2]
-        return B.call(bind(MlaDecodeSplitEnd, value_size=DV, partial=partial), nm, l, acc)
+        return B.call(bind(MlaDecodeSplitEnd, value_width=DV, partial=partial), nm, l, acc)
     if len(sp) == 2:
         return run(0, sp[1], False)
     parts = [run(a, b, True) for a, b in zip(sp, sp[1:])]
     NS, G = len(parts), min(DV, COMBINE_COLUMNS)
     if DV % G:
-        raise ValueError(f"MlaDecodeHead: value_size {DV} is a multiple of {COMBINE_COLUMNS} past it")
+        raise ValueError(f"MlaDecodeHead: value_width {DV} is a multiple of {COMBINE_COLUMNS} past it")
     w = B.call(bind(MlaDecodeCombineWeights, splits=NS), array_of([p[1] for p in parts]))
     cols = [B.call(bind(MlaDecodeCombineValues, splits=NS, columns=G), w,
                    Coll(Array(NS, Array(G, F32)), concat([p[0][c:c + G].refs for p in parts]))) for c in range(0, DV, G)]
     return Coll(Array(DV, BF16), concat([c.refs for c in cols]))
 
 
-MlaDecodeHead = _routed("MlaDecodeHead", ("routine", "keys", "splits", "head_size", "value_size", "tile", "instruction"),
+MlaDecodeHead = _routed("MlaDecodeHead", ("routine", "keys", "splits", "width", "value_width", "tile", "step"),
                         _head_signature, _head)
 
 
@@ -638,12 +638,12 @@ MlaDecodeHead = _routed("MlaDecodeHead", ("routine", "keys", "splits", "head_siz
 def _signature(S):
     if S.routine not in ROUTINES:
         raise ValueError(f"MlaDecode: no routine {S.routine!r} ({ROUTINES})")
-    N, D = S.keys, S.nope_size + S.rope_size
+    N, D = S.keys, S.nope_width + S.rope_width
     q = (("q", Array(S.heads, Array(D, BF16))),)
     if S.routine == "triton":
         if tuple(S.splits) != (0, -(-N // S.tile)) or S.window is not None or S.group_size is not None:
             raise ValueError("MlaDecode: triton runs one split and has no window or scale groups")
-        return q + (("kv", Array(N, Array(D, BF16))), ("scale", F32)), Array(S.heads, Array(S.nope_size, BF16))
+        return q + (("kv", Array(N, Array(D, BF16))), ("scale", F32)), Array(S.heads, Array(S.nope_width, BF16))
     if _check_splits(S.splits) * S.tile != N:
         raise ValueError(f"MlaDecode: keys {N} are the splits' {S.splits[-1]} tiles of {S.tile}")
     if S.routine == "flashmla_prefill":
@@ -651,13 +651,13 @@ def _signature(S):
             raise ValueError("MlaDecode: flashmla_prefill reads gathered rows, with no window or scale groups")
         return q + (("kv", Array(N, Array(D, BF16))), ("index", Array(N, I32)), ("length", I32), ("rows", I32),
                     ("sink", Array(S.heads, F32)), ("scale", F32)), Array(S.heads, Array(D, BF16))
-    rows = (("nope", Array(N, Array(S.nope_size, E8))),
-            ("scales", Array(N, Array(S.nope_size // S.group_size, E8 if S.routine == "flashmla" else F32))),
-            ("rope", Array(N, Array(S.rope_size, BF16))), ("index", Array(N, I32)))
+    rows = (("nope", Array(N, Array(S.nope_width, E8))),
+            ("scales", Array(N, Array(S.nope_width // S.group_size, E8 if S.routine == "flashmla" else F32))),
+            ("rope", Array(N, Array(S.rope_width, BF16))), ("index", Array(N, I32)))
     if S.routine == "flashmla_v32":
         if S.window is not None:
             raise ValueError("MlaDecode: flashmla_v32 has no window")
-        return q + rows + (("scale", F32),), Array(S.heads, Array(S.nope_size, BF16))
+        return q + rows + (("scale", F32),), Array(S.heads, Array(S.nope_width, BF16))
     if S.window % S.tile or not S.tile <= S.window <= N:
         raise ValueError(f"MlaDecode: window {S.window} is a multiple of tile {S.tile} in [tile, {N}]")
     lengths = (("window_length", I32),) + ((("extra_length", I32),) if N > S.window else ())
@@ -665,9 +665,9 @@ def _signature(S):
 
 
 def _head_of(S):
-    return bind(MlaDecodeHead, routine=S.routine, keys=S.keys, splits=tuple(S.splits), head_size=S.nope_size + S.rope_size,
-                value_size=S.nope_size + (S.rope_size if S.routine == "flashmla_prefill" else 0), tile=S.tile,
-                instruction=S.instruction)
+    return bind(MlaDecodeHead, routine=S.routine, keys=S.keys, splits=tuple(S.splits), width=S.nope_width + S.rope_width,
+                value_width=S.nope_width + (S.rope_width if S.routine == "flashmla_prefill" else 0), tile=S.tile,
+                step=S.step)
 
 
 def _body(B, S, q, *rest):
@@ -683,9 +683,9 @@ def _body(B, S, q, *rest):
         z = o.half(0)
         valid = [B.call(MlaDecodeWorkspaceValid, index[r], length, o.word(r), rows_) for r in range(N)]
         masked = [B.batch(o._defs["bsel"], valid[r], kv[r], z, axes=(None, 0, None)) for r in range(N)]
-        staged = Coll(Array(N, _staged(S.nope_size + S.rope_size)), concat([x for r in range(N) for x in (masked[r].refs, valid[r].refs)]))
+        staged = Coll(Array(N, _staged(S.nope_width + S.rope_width)), concat([x for r in range(N) for x in (masked[r].refs, valid[r].refs)]))
         return B.batch(_head_of(S), q, staged, sink, scale, axes=(0, None, 0, None))
-    row = bind(MlaDecodeRow, routine=S.routine, nope_size=S.nope_size, rope_size=S.rope_size, group_size=S.group_size)
+    row = bind(MlaDecodeRow, routine=S.routine, nope_width=S.nope_width, rope_width=S.rope_width, group_size=S.group_size)
     nope, scales, rope, index, *rest = rest
     if S.routine == "flashmla_v32":
         (scale,) = rest
@@ -695,35 +695,35 @@ def _body(B, S, q, *rest):
     valid = [B.call(MlaDecodeRowValid, index[r], lengths[0], o.word(r)) if r < NW else
              B.call(MlaDecodeRowValid, index[r], lengths[1], o.word(r - NW)) for r in range(N)]
     rows = B.batch(row, nope, scales, rope, Coll(Array(N, BIT), concat([v.refs for v in valid])), axes=(0, 0, 0, 0))
-    staged = Coll(Array(N, _staged(S.nope_size + S.rope_size)), concat([x for r in range(N) for x in (rows[r].refs, valid[r].refs)]))
+    staged = Coll(Array(N, _staged(S.nope_width + S.rope_width)), concat([x for r in range(N) for x in (rows[r].refs, valid[r].refs)]))
     return B.batch(_head_of(S), q, staged, sink, scale, axes=(0, None, 0, None))
 
 
-MlaDecode = _routed("MlaDecode", ("routine", "heads", "keys", "splits", "window", "nope_size", "rope_size", "group_size", "tile",
-                                  "instruction"), _signature, _body)
+MlaDecode = _routed("MlaDecode", ("routine", "heads", "keys", "splits", "window", "nope_width", "rope_width", "group_size", "tile",
+                                  "step"), _signature, _body)
 
 
 # --- the launch rule ---------------------------------------------------------------------------------------------------------------
 
-def launch(routine: str, heads: int, keys: int, splits=None, window: int | None = None, nope_size: int = 512,
-           rope_size: int = 64, group_size: int | None = None, tile: int | None = None) -> dict:
+def launch(routine: str, heads: int, keys: int, splits=None, window: int | None = None, nope_width: int = 512,
+           rope_width: int = 64, group_size: int | None = None, tile: int | None = None) -> dict:
     """The statics of one token: FlashMLA's sm90 sparse FP8 decode (its padded window rows and its split boundaries, the
     scheduler's), its V32 instance (the step's split boundaries, every token the same), its sparse prefill (splits (0, 2 NP),
     NP = ceil(ceil(topk_length / 64) / 2) tile pairs), or Triton's MLA decode in one split of 32-key tiles."""
     if routine == "triton":
         tile = TRITON_TILE
-        return dict(routine=routine, heads=heads, keys=keys, splits=(0, -(-keys // tile)), window=None, nope_size=nope_size,
-                    rope_size=rope_size, group_size=None, tile=tile, instruction="hopper_wgmma")
+        return dict(routine=routine, heads=heads, keys=keys, splits=(0, -(-keys // tile)), window=None, nope_width=nope_width,
+                    rope_width=rope_width, group_size=None, tile=tile, step="hopper_wgmma")
     if routine not in ROUTINES:
         raise ValueError(f"no MLA decode rule for {routine!r}")
     tile = 64 if tile is None else tile
     if _check_splits(splits) * tile != keys:
         raise ValueError(f"{keys} keys are not the splits' {splits[-1]} tiles of {tile}")
     if routine == "flashmla_prefill":
-        return dict(routine=routine, heads=heads, keys=keys, splits=tuple(splits), window=None, nope_size=nope_size,
-                    rope_size=rope_size, group_size=None, tile=tile, instruction="hopper_wgmma")
+        return dict(routine=routine, heads=heads, keys=keys, splits=tuple(splits), window=None, nope_width=nope_width,
+                    rope_width=rope_width, group_size=None, tile=tile, step="hopper_wgmma")
     default_group = 64 if routine == "flashmla" else 128
     return dict(routine=routine, heads=heads, keys=keys, splits=tuple(splits), window=window if routine == "flashmla" else None,
-                nope_size=nope_size, rope_size=rope_size, group_size=default_group if group_size is None else group_size, tile=tile,
-                instruction="hopper_wgmma")
+                nope_width=nope_width, rope_width=rope_width, group_size=default_group if group_size is None else group_size, tile=tile,
+                step="hopper_wgmma")
 

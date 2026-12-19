@@ -1,8 +1,8 @@
 """Flash attention of one query token: FlashAttention-2 and -3's online softmax over key tiles, one query row per head.
 
-    FlashAttention_v1{keys, heads, kv_heads, head_size, tile, instruction, routine, masked_from, softcap, split, lse}
-        (q: heads x head_size, k, v: keys x kv_heads x head_size bf16, [softcap: f32], scale: f32, [softmax_scale: f32])
-        -> heads x head_size bf16, and with lse heads f32
+    FlashAttention_v1{keys, heads, kv_heads, width, tile, step, routine, masked_from, softcap, split, lse}
+        (q: heads x width, k, v: keys x kv_heads x width bf16, [softcap: f32], scale: f32, [softmax_scale: f32])
+        -> heads x width bf16, and with lse heads f32
 
 Head h reads KV head h // (heads / kv_heads). A head's row is `FlashAttentionRow_v1`: the ceil(keys / tile) key tiles visited last
 to first, each one `FlashAttentionTile_v1`, then ``bf16(o * inverse((l0 + l2) + (l1 + l3)))``. ``scale`` is the kernel's
@@ -11,19 +11,19 @@ to first, each one `FlashAttentionTile_v1`, then ``bf16(o * inverse((l0 + l2) + 
 `FlashAttentionCombine_v1`; fa2's split end reads ``softmax_scale``, the launch's scale as f32. ``lse`` (fa3) also returns
 each row's log-sum-exp.
 
-``instruction`` is the k16 tensor-core step (`INSTRUCTIONS`); ``routine`` the kernel (`ROUTINES`): its epilogue inverse and its
+``step`` is the k16 tensor-core step (`INSTRUCTIONS`); ``routine`` the kernel (`ROUTINES`): its epilogue inverse and its
 running-max guard. Tiles at or above ``masked_from`` (and a row's first) run ``Check_inf``; under fa2 an unchecked tile rescales
 by the running max as it is, under fa3 it also scales the scores by it. `launch` binds the statics from a launch; the reference
 is `flash_reference`.
 
-    MergeAttentionStates_v1{heads, head_size}
-        (prefix: heads x head_size bf16, prefix_lse: heads f32, suffix, suffix_lse) -> heads x head_size bf16
+    MergeAttentionStates_v1{heads, width}
+        (prefix: heads x width bf16, prefix_lse: heads f32, suffix, suffix_lse) -> heads x width bf16
 
 merges two partial attentions of each head by their lse (vLLM's `merge_attn_states`, IEEE without flush to zero).
 
-    LutAttention_v1{head_size, keys}
-        (q: head_size bf16, k, v: keys x head_size s8, k_scale: f32, v_scales, v_first: head_size f32, scale: f64)
-        -> head_size bf16
+    LutAttention_v1{width, keys}
+        (q: width bf16, k, v: keys x width s8, k_scale: f32, v_scales, v_first: width f32, scale: f64)
+        -> width bf16
 
 is one query row over int8 codes with an integer LUT softmax (`LutAttentionScale_v1`, `LutAttentionSoftmax_v1`,
 `LutAttentionOutput_v1`), key 0 its own sink."""
@@ -54,7 +54,7 @@ A16 = Array(16, BF16)
 FlashAttentionInverse = definition("FlashAttentionInverse", 1, BA.fa3_inv_sum, (("sum", F32),), F32,
                                    doc="FA3's Softmax::finalize: (sum == 0 || sum != sum) ? 0 : MUFU.RCP(sum)")
 
-#: the k16 tensor-core step of each instruction
+#: the k16 tensor-core step of each step
 INSTRUCTIONS = {"ampere_mma": BG.AmpereBF16TcDot16, "hopper_wgmma": BG.HopperBF16WgmmaDot16}
 #: each kernel's epilogue inverse of the row sum
 ROUTINES = {"fa2": BA.Fa2InvSum, "fa3": FlashAttentionInverse}
@@ -78,10 +78,10 @@ def _step_signature(S):
 
 
 def _step(S):
-    if not 1 <= S.width <= 16 or S.instruction not in INSTRUCTIONS:
-        raise ValueError(f"FlashAttentionStep: width {S.width} outside 1..16 or no instruction {S.instruction!r} ({sorted(INSTRUCTIONS)})")
+    if not 1 <= S.width <= 16 or S.step not in INSTRUCTIONS:
+        raise ValueError(f"FlashAttentionStep: width {S.width} outside 1..16 or no step {S.step!r} ({sorted(INSTRUCTIONS)})")
     pad, zero = [const_bits(0, 16)] * (16 - S.width), const_bits(0, 32)
-    dot = INSTRUCTIONS[S.instruction]
+    dot = INSTRUCTIONS[S.step]
     dot = dot.defn.build if isinstance(dot, SpecializedDefinition) else dot.build
 
     def build(C, *els):
@@ -91,13 +91,13 @@ def _step(S):
 
 
 FlashAttentionStepShared, FlashAttentionStep = EW.shared_specialized(
-    ("FlashAttentionStepShared", "FlashAttentionStep"), 1, ("instruction", "width", "accumulate"), _step, _step_signature, 0,
+    ("FlashAttentionStepShared", "FlashAttentionStep"), 1, ("step", "width", "accumulate"), _step, _step_signature, 0,
     ("the gates of the k16 step DOT(acc, a ++ 0^(16 - width), b) that read only a, once per row of steps sharing a",
      "the k16 step DOT(acc, a ++ 0^(16 - width), b) from a's own gates (acc = +0 unless accumulate)"))
 
 
-def _step_row(B, instruction: str, a: Coll, bs: Coll, acc: Coll | None, axis: int = 0) -> Coll:
-    S = {"instruction": instruction, "width": a.type.n, "accumulate": acc is not None}
+def _step_row(B, step: str, a: Coll, bs: Coll, acc: Coll | None, axis: int = 0) -> Coll:
+    S = {"step": step, "width": a.type.n, "accumulate": acc is not None}
     own = B.call(bind(FlashAttentionStepShared, **S), a)
     if acc is None:
         return B.batch(bind(FlashAttentionStep, **S), a, bs, own, axes=(None, axis, None))
@@ -126,14 +126,14 @@ def _lane(c: int) -> int:
 
 
 def _tile_signature(S):
-    if S.tile % 16 or S.head_size % 16 or not 1 <= S.visible <= S.tile:
-        raise ValueError(f"FlashAttentionTile: tile {S.tile} and head_size {S.head_size} are multiples of 16, 1 <= visible "
+    if S.tile % 16 or S.width % 16 or not 1 <= S.visible <= S.tile:
+        raise ValueError(f"FlashAttentionTile: tile {S.tile} and width {S.width} are multiples of 16, 1 <= visible "
                          f"{S.visible} <= tile")
     if S.first and not S.checked:
         raise ValueError("FlashAttentionTile: a row's first tile runs Check_inf")
     if S.routine not in ROUTINES or (S.softcap and S.routine != "fa2"):
         raise ValueError(f"FlashAttentionTile: no routine {S.routine!r}{' with softcap' if S.softcap else ''}")
-    D, BN = S.head_size, S.tile
+    D, BN = S.width, S.tile
     words = (("softcap", F32), ("scale", F32)) if S.softcap else (("scale", F32),)
     return ((("q", Array(D, BF16)), ("k", Array(BN, Array(D, BF16))), ("v", Array(BN, Array(D, BF16))), ("m_prev", F32),
              ("l_prev", Array(4, F32)), ("o_prev", Array(D, F32))) + words, Tuple(F32, Array(4, F32), Array(D, F32)))
@@ -143,14 +143,14 @@ def _tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words):
     """One tile's scores, running max, rescale, P = ex2(s * scale - max * scale), lane sums and o = o * rescale + P V."""
     if S.softcap:
         return _softcap_tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words)
-    D, NVIS, FIRST, check = S.head_size, S.visible, S.first, S.checked
+    D, NVIS, FIRST, check = S.width, S.visible, S.first, S.checked
     guard_max = check or S.routine == "fa2"
     (scale,) = words
     zeros = _bits(B)
     kq = k[0:NVIS].reshape(Array(NVIS, Array(D // 16, A16)))
     acc = None
     for t in range(D // 16):
-        acc = _step_row(B, S.instruction, q[16 * t:16 * t + 16], kq.take(1, t), acc)
+        acc = _step_row(B, S.step, q[16 * t:16 * t + 16], kq.take(1, t), acc)
     s = list(acc)
     bmax = s[0]
     for j in range(1, NVIS):
@@ -178,14 +178,14 @@ def _tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words):
     for k0 in range(0, min(S.tile, NVIS), 16):
         nv = min(16, NVIS - k0)
         prow = Coll(Array(nv, BF16), concat([pb[k0 + j].refs for j in range(nv)]))
-        o = _step_row(B, S.instruction, prow, _transpose(v[k0:k0 + 16], D), o)
+        o = _step_row(B, S.step, prow, _transpose(v[k0:k0 + 16], D), o)
     return tuple_of(m_new, array_of(lanes), o)
 
 
 def _softcap_tile(B, S, q, k, v, m_prev, l_prev, o_prev, softcap, scale):
     """The tile with the scores capped, ``tanh(dot(q, k) * softcap)`` (MUFU.TANH), each score its own whole dot."""
-    D, NVIS, FIRST, check = S.head_size, S.visible, S.first, S.checked
-    DOT = INSTRUCTIONS[S.instruction]
+    D, NVIS, FIRST, check = S.width, S.visible, S.first, S.checked
+    DOT = INSTRUCTIONS[S.step]
     zeros = _bits(B)
     dot = bind(BG.DotBf16, K=D, DOT=DOT)
     s = [B.call(BM.MufuTanh, B.call(BA.F32MulFtz, B.call(dot, q, k[j]), softcap)) for j in range(NVIS)]
@@ -217,7 +217,7 @@ def _softcap_tile(B, S, q, k, v, m_prev, l_prev, o_prev, softcap, scale):
 
 
 FlashAttentionTile = CompositeDefinition(
-    "FlashAttentionTile", 1, ("head_size", "visible", "first", "tile", "instruction", "routine", "checked", "softcap"),
+    "FlashAttentionTile", 1, ("width", "visible", "first", "tile", "step", "routine", "checked", "softcap"),
     _tile_signature, _tile, doc=_tile.__doc__, conformance="exact-model-tested")
 
 
@@ -247,7 +247,7 @@ def _end_signature(S):
     if S.routine not in ROUTINES:
         raise ValueError(f"FlashAttentionSplitEnd: no routine {S.routine!r}")
     scales = (("scale", F32), ("softmax_scale", F32)) if S.routine == "fa2" else (("scale", F32),)
-    return ((("m", F32), ("l", Array(4, F32)), ("o", Array(S.head_size, F32))) + scales, Tuple(Array(S.head_size, F32), F32))
+    return ((("m", F32), ("l", Array(4, F32)), ("o", Array(S.width, F32))) + scales, Tuple(Array(S.width, F32), F32))
 
 
 def _end(B, S, m, l, o, scale, softmax_scale=None):
@@ -261,7 +261,7 @@ def _end(B, S, m, l, o, scale, softmax_scale=None):
     return tuple_of(part, lse)
 
 
-FlashAttentionSplitEnd = _flat("FlashAttentionSplitEnd", ("head_size", "routine"), _end_signature, _end)
+FlashAttentionSplitEnd = _flat("FlashAttentionSplitEnd", ("width", "routine"), _end_signature, _end)
 
 
 def _fa2_geometry(splits: int, D: int) -> tuple[int, int]:
@@ -290,8 +290,8 @@ def _lane_tree(op, lanes: list, keys: list):
 def _combine_signature(S):
     if S.routine == "fa2" and (S.lse or not 2 <= S.splits <= 128) or S.routine == "fa3" and not 1 <= S.splits <= LANES:
         raise ValueError(f"FlashAttentionCombine: {S.splits} splits under {S.routine!r}{' with lse' if S.lse else ''}")
-    out = Array(S.head_size, BF16)
-    return ((("lse", Array(S.splits, F32)), ("o", Array(S.splits, Array(S.head_size, F32)))), Tuple(out, F32) if S.lse else out)
+    out = Array(S.width, BF16)
+    return ((("lse", Array(S.splits, F32)), ("o", Array(S.splits, Array(S.width, F32)))), Tuple(out, F32) if S.lse else out)
 
 
 def _combine(B, S, lse, o):
@@ -299,7 +299,7 @@ def _combine(B, S, lse, o):
     logsum = sum != 0 ? fma(lg2(sum), ln 2, max) : +inf, then acc = fma(ex2((lse_s - logsum) log2 e), o_s, acc) in order.
     fa3 (`FlashAttnFwdCombine`): the warp max over 32 lanes, the scales, the butterfly sum, weights scale * inverse(sum), acc =
     w > 0 ? fma(w, o_s, acc) : acc; with lse also fma(lg2(sum), ln 2, the unguarded max), its NaN the GPU's. Then bf16(acc)."""
-    st, NS, D = _steps(B), S.splits, S.head_size
+    st, NS, D = _steps(B), S.splits, S.width
     log2e, zero, pad = st.word(LOG2E), st.word(0), st.word(0xFF800000)
     if S.routine == "fa3":
         vals, keys = [lse[i] for i in range(NS)] + [pad] * (LANES - NS), list(range(NS)) + ["pad"] * (LANES - NS)
@@ -340,7 +340,7 @@ def _combine(B, S, lse, o):
     return B.batch(st._defs["cvt"], acc, axes=(0,))
 
 
-FlashAttentionCombine = _flat("FlashAttentionCombine", ("splits", "head_size", "routine", "lse"), _combine_signature, _combine)
+FlashAttentionCombine = _flat("FlashAttentionCombine", ("splits", "width", "routine", "lse"), _combine_signature, _combine)
 
 
 # --- one query row of one head ---------------------------------------------------------------------------------------------
@@ -374,7 +374,7 @@ def _row_signature(S):
     if S.split is not None and S.softcap:
         raise ValueError("FlashAttentionRow: no split with softcap")
     _ranges(S)
-    D = S.head_size
+    D = S.width
     out = Array(D, BF16)
     return ((("q", Array(D, BF16)), ("k", Array(S.keys, Array(D, BF16))), ("v", Array(S.keys, Array(D, BF16)))) + _words(S),
             Tuple(out, F32) if S.lse else out)
@@ -384,7 +384,7 @@ def _row(B, S, q, k, v, *words):
     """Each split's tiles last to first (its first visited tile, and tiles from ``masked_from``, checked); unsplit and without
     lse, bf16(o * inverse((l0 + l2) + (l1 + l3))); else each split's `FlashAttentionSplitEnd_v1` and, split,
     `FlashAttentionCombine_v1` (fa2: an empty split's lse -inf and o 0)."""
-    T, D, BN = S.keys, S.head_size, S.tile
+    T, D, BN = S.keys, S.width, S.tile
     zeros = _bits(B)
     tile_words = words[:2] if S.softcap else words[:1]
     ends, parts = [], []
@@ -401,7 +401,7 @@ def _row(B, S, q, k, v, *words):
                 kb = Coll(Array(BN, Array(D, BF16)), concat([kb.refs, pad]))
                 vb = Coll(Array(BN, Array(D, BF16)), concat([vb.refs, pad]))
             first = b == b1 - 1
-            tile = bind(FlashAttentionTile, head_size=D, visible=hi - lo, first=first, tile=BN, instruction=S.instruction,
+            tile = bind(FlashAttentionTile, width=D, visible=hi - lo, first=first, tile=BN, step=S.step,
                         routine=S.routine, checked=first or b >= S.masked_from, softcap=S.softcap)
             if first:
                 m, l, o = zeros(F32), zeros(Array(4, F32)), zeros(Array(D, F32))
@@ -413,16 +413,16 @@ def _row(B, S, q, k, v, *words):
             if S.softcap:
                 return B.batch(BG.F2fpBf16, B.batch(BA.F32MulFtz, o, inverse, axes=(0, None)), axes=(0,))
             return _scale_row(B, o, inverse, bf16=True)
-        end = B.call(bind(FlashAttentionSplitEnd, head_size=D, routine=S.routine), m, l, o, *words)
+        end = B.call(bind(FlashAttentionSplitEnd, width=D, routine=S.routine), m, l, o, *words)
         parts.append(end[0])
         ends.append(end[1])
     if S.split is None:
         return tuple_of(B.batch(BG.F2fpBf16, parts[0], axes=(0,)), ends[0])
-    combine = bind(FlashAttentionCombine, splits=len(parts), head_size=D, routine=S.routine, lse=S.lse)
+    combine = bind(FlashAttentionCombine, splits=len(parts), width=D, routine=S.routine, lse=S.lse)
     return B.call(combine, array_of(ends), array_of(parts))
 
 
-_ROW = ("keys", "head_size", "tile", "instruction", "routine", "masked_from", "softcap", "split", "lse")
+_ROW = ("keys", "width", "tile", "step", "routine", "masked_from", "softcap", "split", "lse")
 FlashAttentionRow = CompositeDefinition("FlashAttentionRow", 1, _ROW, _row_signature, _row, doc=_row.__doc__,
                                         conformance="exact-model-tested")
 
@@ -433,7 +433,7 @@ def _signature(S):
     if S.heads % S.kv_heads:
         raise ValueError(f"FlashAttention: kv_heads {S.kv_heads} does not divide heads {S.heads}")
     _row_signature(S)
-    D = S.head_size
+    D = S.width
     out = Array(S.heads, Array(D, BF16))
     return ((("q", Array(S.heads, Array(D, BF16))), ("k", Array(S.keys, Array(S.kv_heads, Array(D, BF16)))),
              ("v", Array(S.keys, Array(S.kv_heads, Array(D, BF16))))) + _words(S), Tuple(out, Array(S.heads, F32)) if S.lse else out)
@@ -441,7 +441,7 @@ def _signature(S):
 
 def _body(B, S, q, k, v, *words):
     """Head h is `FlashAttentionRow_v1` over KV head h // (heads / kv_heads); every row reads the same words."""
-    T, KVH, D = S.keys, S.kv_heads, S.head_size
+    T, KVH, D = S.keys, S.kv_heads, S.width
     G, W = S.heads // KVH, 16 * D
     row = bind(FlashAttentionRow, **{n: getattr(S, n) for n in _ROW})
     outs = []
@@ -482,7 +482,7 @@ def _fa3_tile(D: int, queries: int, group: int) -> tuple[int, int]:
     raise ValueError(f"FA3 head size {D}: no tile rule")
 
 
-def launch(architecture: str, keys: int, heads: int, kv_heads: int, head_size: int, row: int = 0, queries: int = 1,
+def launch(architecture: str, keys: int, heads: int, kv_heads: int, width: int, row: int = 0, queries: int = 1,
            causal: bool = True, softcap: bool = False, split: tuple[int, int] | None = None, lse: bool = False) -> dict:
     """The statics of query row ``row`` of a sequence of ``queries`` query rows over ``keys`` keys: FA3 on sm90, FA2 on the
     mma.sync of sm80 or, on sm120, its Hopper BF16 pipeline (FA2's one-split align kernel, tile 128 at head size <= 64 else 64;
@@ -490,19 +490,19 @@ def launch(architecture: str, keys: int, heads: int, kv_heads: int, head_size: i
     count gives them; ``lse`` asks for FA3's lse beside the output."""
     if not 0 <= row < queries <= keys:
         raise ValueError(f"row {row} of {queries} query rows over {keys} keys")
-    statics = dict(keys=keys - queries + row + 1, heads=heads, kv_heads=kv_heads, head_size=head_size, softcap=softcap,
+    statics = dict(keys=keys - queries + row + 1, heads=heads, kv_heads=kv_heads, width=width, softcap=softcap,
                    split=split, lse=lse)
     if architecture == "sm90":
         group = heads // kv_heads
-        tile_rows, tile = _fa3_tile(head_size, queries, group)
+        tile_rows, tile = _fa3_tile(width, queries, group)
         if tile_rows % group:
             raise ValueError(f"FA3: {group} query heads per KV head do not divide the tile's {tile_rows} rows")
         T = statics["keys"]
         first_row = (row * group // tile_rows) * tile_rows // group
-        return dict(statics, tile=tile, instruction="hopper_wgmma", routine="fa3", masked_from=(first_row + T - 1 - row) // tile)
+        return dict(statics, tile=tile, step="hopper_wgmma", routine="fa3", masked_from=(first_row + T - 1 - row) // tile)
     if architecture not in ("sm80", "sm120"):
         raise ValueError(f"no flash attention rule on {architecture!r}")
-    tile = (128 if head_size <= 64 else 64) if split is None else (256 if head_size <= 64 else 128 if head_size <= 128 else 64)
+    tile = (128 if width <= 64 else 64) if split is None else (256 if width <= 64 else 128 if width <= 128 else 64)
     nb = -(-keys // tile)
     if causal:
         top = min(nb, -(-((row // FA2_TILE_ROWS + 1) * FA2_TILE_ROWS + keys - queries) // tile))
@@ -511,7 +511,7 @@ def launch(architecture: str, keys: int, heads: int, kv_heads: int, head_size: i
         masked_from = nb - 1
     else:
         raise ValueError(f"FA2: a non-causal launch has one query row, not {queries}")
-    return dict(statics, tile=tile, instruction="ampere_mma" if architecture == "sm80" else "hopper_wgmma", routine="fa2",
+    return dict(statics, tile=tile, step="ampere_mma" if architecture == "sm80" else "hopper_wgmma", routine="fa2",
                 masked_from=masked_from)
 
 
@@ -529,10 +529,10 @@ def _merge_ops():
 
 
 def _merge_row_signature(S):
-    if S.head_size < 8 or S.head_size % 8:
-        raise ValueError(f"MergeAttentionStatesRow: head_size {S.head_size} is a positive multiple of 8 (one 128-bit pack)")
-    return ((("prefix", Array(S.head_size, BF16)), ("prefix_lse", F32), ("suffix", Array(S.head_size, BF16)),
-             ("suffix_lse", F32)), Array(S.head_size, BF16))
+    if S.width < 8 or S.width % 8:
+        raise ValueError(f"MergeAttentionStatesRow: width {S.width} is a positive multiple of 8 (one 128-bit pack)")
+    return ((("prefix", Array(S.width, BF16)), ("prefix_lse", F32), ("suffix", Array(S.width, BF16)),
+             ("suffix_lse", F32)), Array(S.width, BF16))
 
 
 def _merge_row(B, S, p, p_lse, s, s_lse):
@@ -563,7 +563,7 @@ def _word(B, value: int) -> Coll:
     return Coll(F32, Explicit(tuple(bits[(value >> i) & 1] for i in range(32))))
 
 
-MergeAttentionStatesRow = CompositeDefinition("MergeAttentionStatesRow", 1, ("head_size",), _merge_row_signature, _merge_row,
+MergeAttentionStatesRow = CompositeDefinition("MergeAttentionStatesRow", 1, ("width",), _merge_row_signature, _merge_row,
                                               doc=_merge_row.__doc__, conformance="exact-model-tested")
 
 
@@ -576,10 +576,10 @@ def _merge_signature(S):
 
 def _merge(B, S, p, p_lse, s, s_lse):
     """Each head is `MergeAttentionStatesRow_v1`."""
-    return B.batch(bind(MergeAttentionStatesRow, head_size=S.head_size), p, p_lse, s, s_lse, axes=(0, 0, 0, 0))
+    return B.batch(bind(MergeAttentionStatesRow, width=S.width), p, p_lse, s, s_lse, axes=(0, 0, 0, 0))
 
 
-MergeAttentionStates = CompositeDefinition("MergeAttentionStates", 1, ("heads", "head_size"), _merge_signature, _merge,
+MergeAttentionStates = CompositeDefinition("MergeAttentionStates", 1, ("heads", "width"), _merge_signature, _merge,
                                            doc=_merge.__doc__, conformance="exact-model-tested")
 
 
@@ -660,9 +660,9 @@ LutAttentionOutput = CompositeDefinition(
 
 
 def _lut_signature(S):
-    if S.head_size < 32 or S.head_size % 32 or S.keys < 1:
-        raise ValueError(f"LutAttention: head_size {S.head_size} a positive multiple of 32, keys {S.keys} >= 1")
-    D, K = S.head_size, S.keys
+    if S.width < 32 or S.width % 32 or S.keys < 1:
+        raise ValueError(f"LutAttention: width {S.width} a positive multiple of 32, keys {S.keys} >= 1")
+    D, K = S.width, S.keys
     return ((("q", Array(D, BF16)), ("k", Array(K, Array(D, CODE))), ("k_scale", F32), ("v", Array(K, Array(D, CODE))),
              ("v_scales", Array(D, F32)), ("v_first", Array(D, F32)), ("scale", F64)), Array(D, BF16))
 
@@ -673,7 +673,7 @@ def _lut_attention(B, S, q, kq, sk, vq, sv, v0, scale):
     from op_circuits.registry.boolean_int8 import Int8RowQuantV2
 
     W = _int8()
-    D, K = S.head_size, S.keys
+    D, K = S.width, S.keys
     qq = B.call(bind(Int8RowQuantV2, K=D), q)
     sc = B.call(_on_bits(bind(W.S8.S8Matmul, **W.IE.plain_arm(D, K))), qq[0], kq)
     soft = B.call(bind(LutAttentionSoftmax, keys=K), sc, B.call(LutAttentionScale, qq[1], sk, scale))
@@ -685,5 +685,5 @@ def _lut_attention(B, S, q, kq, sk, vq, sv, v0, scale):
     return B.batch(LutAttentionOutput, y, soft[1], soft[2], v0, sv, axes=(0, None, None, 0, 0))
 
 
-LutAttention = CompositeDefinition("LutAttention", 1, ("head_size", "keys"), _lut_signature, _lut_attention,
+LutAttention = CompositeDefinition("LutAttention", 1, ("width", "keys"), _lut_signature, _lut_attention,
                                    doc=_lut_attention.__doc__, conformance="exact-model-tested")

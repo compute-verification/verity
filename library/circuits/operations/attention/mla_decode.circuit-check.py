@@ -11,15 +11,15 @@ def _boolean_roots() -> list[Any]:
 
     from operations.attention import mla_decode as M
 
-    sizes = dict(nope_size=8, rope_size=8, tile=16, instruction="hopper_wgmma")
+    sizes = dict(nope_width=8, rope_width=8, tile=16, step="hopper_wgmma")
     return [
-        bind(M.MlaDecodeRow, routine="flashmla", nope_size=16, rope_size=16, group_size=8),
-        bind(M.MlaDecodeRow, routine="flashmla_v32", nope_size=16, rope_size=16, group_size=8),
-        bind(M.MlaDecodeRow, routine="flashmla_prefill", nope_size=16, rope_size=16, group_size=8),
+        bind(M.MlaDecodeRow, routine="flashmla", nope_width=16, rope_width=16, group_size=8),
+        bind(M.MlaDecodeRow, routine="flashmla_v32", nope_width=16, rope_width=16, group_size=8),
+        bind(M.MlaDecodeRow, routine="flashmla_prefill", nope_width=16, rope_width=16, group_size=8),
         bind(M.MlaDecodeRowValid),
         bind(M.MlaDecodeWorkspaceValid),
-        bind(M.MlaDecodeCombine, splits=2, head_size=1),
-        bind(M.MlaDecodeSplitEnd, value_size=16, partial=True),
+        bind(M.MlaDecodeCombine, splits=2, width=1),
+        bind(M.MlaDecodeSplitEnd, value_width=16, partial=True),
         bind(M.MlaDecodeCombineWeights, splits=2),
         bind(M.MlaDecodeCombineValues, splits=2, columns=4),
         bind(M.MlaDecodeExponent),
@@ -29,7 +29,7 @@ def _boolean_roots() -> list[Any]:
         bind(M.MlaDecode, routine="flashmla", heads=1, keys=32, splits=(0, 1, 2), window=16, group_size=8, **sizes),
         bind(M.MlaDecode, routine="flashmla_v32", heads=1, keys=32, splits=(0, 1, 2), window=None, group_size=8, **sizes),
         bind(M.MlaDecode, routine="flashmla_prefill", heads=1, keys=32, splits=(0, 2), window=None, group_size=None,
-             nope_size=16, rope_size=16, tile=16, instruction="hopper_wgmma"),
-        bind(M.MlaDecode, routine="triton", heads=1, keys=20, splits=(0, 1), window=None, group_size=None, nope_size=16,
-             rope_size=16, tile=32, instruction="hopper_wgmma"),
+             nope_width=16, rope_width=16, tile=16, step="hopper_wgmma"),
+        bind(M.MlaDecode, routine="triton", heads=1, keys=20, splits=(0, 1), window=None, group_size=None, nope_width=16,
+             rope_width=16, tile=32, step="hopper_wgmma"),
     ]
