@@ -11,8 +11,13 @@ from typing import TYPE_CHECKING, Any, Protocol
 import numpy as np
 
 from ..advice import Arrive, Boundary, Header, Step
+from ..compiler.programs import BLOCKS
 from ..configuration import Configuration, Mode
 from ..errors import Refused
+from ..kernels import attention
+from ..model.architectures import ARCHITECTURES
+from ..model.describe import Attention, Model, SparseMLA, describe
+from ..model.weights import F32_BLOCKS, regions
 from ..recorder import boundary as kv
 from ..recorder import arming
 from ..recorder.api import VllmApi
@@ -163,8 +168,53 @@ class Engine:
 
 def arguments(configuration: Configuration, api: VllmApi, checkpoint: Path) -> dict[str, Any]:
     """vLLM's engine arguments for ``configuration`` from the checkpoint in ``checkpoint`` (`VllmApi.arguments`), its
-    generators seeded at `SEED`."""
+    generators seeded at `SEED`. Refused as `fit` refuses."""
+    config = checkpoint / "config.json"
+    if not config.is_file():
+        raise Refused("model-undescribed", f"{checkpoint} holds no config.json")
+    fit(configuration, config.read_bytes())
     return {**api.arguments(configuration, checkpoint), "seed": SEED}
+
+
+def allocations(configuration: Configuration, model: Model) -> dict[str, int]:
+    """The bytes a card of ``model``'s rank holds that ``configuration`` states: the rank's weights (FP8 scales in the
+    checkpoint's layout), the KV pool of ``num_gpu_blocks_override`` blocks and, with a sparse indexer, its decode
+    logits (`attention.decode_logits`, the kernel warm-up's among them), prefill logits, prefill key workspace and
+    top-k buffers. What vLLM measures as it builds (activations, the CUDA-graph pool, the CUDA context) is not among
+    them. Refused ``memory-exceeded`` for an attention whose cache this does not size: a windowed one, or of another
+    kind."""
+    e, c = configuration.engine, configuration
+    layers = (*model.layers, *(() if model.draft is None else (model.draft,)))
+    caches = [x.attention for x in layers if isinstance(x.attention, SparseMLA) or
+              isinstance(x.attention, Attention) and not x.attention.window]
+    if len(caches) < len(layers):
+        raise Refused("memory-exceeded", f"{c.name}: no rule sizes the cache of a windowed or {model.architecture} "
+                                         "attention")
+    held = {
+        "weights": sum(r.leaves * r.leaf_bits // 8 for r in regions(model, lambda _: F32_BLOCKS,
+                                                                       {k: b.regions for k, b in BLOCKS.items()})),
+        "KV pool": int(e["num_gpu_blocks_override"]) * int(e["block_size"]) * sum(
+            attention.kv_bytes(a, c.kv_cache_dtype) for a in caches)}
+    indexers = [x.attention.indexer for x in layers if isinstance(x.attention, SparseMLA)]
+    if indexers:
+        ix = indexers[0]
+        held |= {"indexer decode logits": 4 * attention.decode_logits(c),
+                 "indexer prefill logits": 4 * attention.MAX_LOGITS,
+                 "indexer prefill keys": attention.GATHERED * int(e["max_model_len"]) * attention.indexer_key_bytes(ix),
+                 "top-k buffers": (1 + (model.draft is not None)) * int(e["max_num_batched_tokens"]) * ix.topk * 4}
+    return held
+
+
+def fit(configuration: Configuration, config_json: bytes) -> None:
+    """Refuse ``memory-exceeded`` where a rank's `allocations` for the model ``config_json`` states are more than the
+    configuration's card's memory, naming each."""
+    c = configuration
+    describers = {kind: b.describe for kind, b in BLOCKS.items()}
+    for rank in range(c.world):
+        held = allocations(c, describe(config_json, c.checkpoint, c.world, rank, ARCHITECTURES, describers))
+        if sum(held.values()) > c.card.memory:
+            raise Refused("memory-exceeded", f"{c.name} rank {rank}: {', '.join(f'{k} {v} B' for k, v in held.items())}, "
+                                             f"{sum(held.values())} B in all, past the {c.card.sku}'s {c.card.memory} B")
 
 
 def _words(path: Path, width: int) -> list[tuple[int, ...]]:

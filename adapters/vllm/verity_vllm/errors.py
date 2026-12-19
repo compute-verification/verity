@@ -16,6 +16,7 @@ Reason = Literal[
     "hook-site-missing",
     "model-undescribed",
     "width-indivisible",
+    "memory-exceeded",
     "parameter-unmapped",
     "kernel-missing",
     "program-missing",
@@ -45,6 +46,8 @@ REASONS: Mapping[Reason, str] = {
     "hook-site-missing": "the installed vLLM lacks a site the adapter hooks at this build",
     "model-undescribed": "config.json states a structure no architecture describes, or is not the checkpoint's",
     "width-indivisible": "a width of the model does not divide among the configuration's ranks",
+    "memory-exceeded": "what the configuration states the engine holds on a card (weights, KV pool, indexer buffers) is "
+                       "more than the card's memory",
     "parameter-unmapped": "a checkpoint parameter maps to no region of the registered weights",
     "kernel-missing": "no kernel computes an operation the model needs on this configuration",
     "program-missing": "the plan has no program for a layer of this structure, or no drafter for the drafting method",
