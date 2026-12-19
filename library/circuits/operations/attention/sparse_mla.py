@@ -232,10 +232,12 @@ def scores(st: Steps, S, step, q, kv, m_prev=None, l_prev=None):
     return m_new, lanes, [st.cvt(x) for x in p], rescale
 
 
-def values(st: Steps, S, DOT, p, rows, rescale=None, o_prev=None, g: int | None = None, every_step: bool = False, k: int = 16):
+def values(st: Steps, S, DOT, p, rows, rescale=None, o_prev=None, g: int | None = None, every_step: bool = False, k: int = 16,
+           visible_only: bool = False):
     """P V on columns of O: each column of the O before times the rescale (zero in a first block), then += P kv_c over BN / k
-    ascending k-steps (``step``).  ``rows`` is the block's BN rows whole, or with ``g`` the keys' kv_c on ``g`` columns.  fa3
-    skips a k-step of masked keys alone; ``every_step`` (trtllm) issues it."""
+    ascending k-steps (``step``).  ``rows`` is the block's BN rows whole, or with ``g`` the keys' kv_c on ``g`` columns;
+    with ``visible_only`` its visible rows only, the rest the zero word (`padded`'s rows).  fa3 skips a k-step of masked keys
+    alone; ``every_step`` (trtllm) issues it."""
     B, NVIS, FIRST, BN, L = st.B, S.visible, S.first, S.tile, st.elem.leaves
     KW, g = (S.rope_width + S.latent_width, S.latent_width) if g is None else (g, g)
     o = [st.word(0) for _ in range(g)] if FIRST else [st.mul(o_prev[d], rescale) for d in range(g)]
@@ -244,8 +246,11 @@ def values(st: Steps, S, DOT, p, rows, rescale=None, o_prev=None, g: int | None 
         if k0 >= NVIS and not every_step:
             break  # all-masked k-step: P = 0 exactly, no accumulator change
         prow = Coll(Array(k, st.elem), concat([(p[k0 + j] if k0 + j < NVIS else st.zero()).refs for j in range(k)]))
-        vt = Coll(Array(g, Array(k, st.elem)), concat([strided_view(rows, ((k0 * KW) + d) * L, L, KW * L, 1, k * L)
-                                                       for d in range(g)]))
+        n = max(0, min(k, NVIS - k0)) if visible_only else k
+        # a view of the visible rows and the zero word past them: a view across `padded`'s concatenation is a ref a leaf
+        vt = Coll(Array(g, Array(k, st.elem)), concat([x for d in range(g) for x in
+                                                       ([strided_view(rows, ((k0 * KW) + d) * L, L, KW * L, 1, n * L)] if n else [])
+                                                       + ([st.zero().refs] * (k - n) if n < k else [])]))
         o = list(B.batch(DOT, array_of(o), prow, vt, axes=(0, None, 0)))
     return o
 
@@ -756,8 +761,10 @@ def _values(B, S, p, rows, rescale=None, o_prev=None):
     words, a partial step a row of `AttnDotStep` over zero rows; trtllm: every k16 (e4m3: k32) step issued."""
     if S.routine == "trtllm":
         st = trtllm_steps(B, S.format)
-        return array_of(values(st, S, S.step, p, padded(st, rows, S.visible, S.tile, S.columns), rescale, o_prev, S.columns, every_step=True,
-                               k=32 if S.format == "e4m3" else 16))
+        if S.visible < S.tile:
+            st.zero()  # made where `padded` makes it, before the block's other nodes
+        return array_of(values(st, S, S.step, p, rows, rescale, o_prev, S.columns, every_step=True,
+                               k=32 if S.format == "e4m3" else 16, visible_only=True))
     NVIS, DOT, G = S.visible, S.step, S.columns
     c, whole = _Bits(B), NVIS - NVIS % 16
     if whole:
