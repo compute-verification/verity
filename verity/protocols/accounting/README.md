@@ -25,7 +25,7 @@ Not yet: compilation, which comes first, has no directory and accepts every circ
 
 ## What varies
 
-| implementation | `benchmarks/runs/remote.toml` | `benchmarks/runs/onsite_full.toml` |
+| implementation | `tools/verity/configurations/remote.toml` | `tools/verity/configurations/onsite_full.toml` |
 | --- | --- | --- |
 | `pearl-plus` | exists | exists |
 | `pous` | never written | exists |

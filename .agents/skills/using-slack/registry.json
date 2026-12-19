@@ -833,9 +833,9 @@
         ".agents/skills/",
         "tests/",
         "calibration/",
-        "benchmarks/runs/README.md",
-        "benchmarks/runs/remote.toml",
-        "benchmarks/runs/onsite_full.toml",
+        "tools/verity/configurations/README.md",
+        "tools/verity/configurations/remote.toml",
+        "tools/verity/configurations/onsite_full.toml",
         "benchmarks/communication/",
         "pyproject.toml",
         "uv.lock",
@@ -851,7 +851,7 @@
       "owns": [
         "verity/commitments/periods/",
         "adapters/vllm/",
-        "benchmarks/runs/", "tests/benchmarks/runs/",
+        "tools/verity/configurations/",
         "ruff.toml"
       ],
       "linear": "VLLM",

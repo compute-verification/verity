@@ -7,7 +7,7 @@ it, such as the check, a benchmark's runner, Flock's Lean verifier or a configur
 
 ~~~sh
 uv run verity --help
-uv run verity run benchmarks/runs/onsite_list.toml --dry-run
+uv run verity run tools/verity/configurations/onsite_list.toml --dry-run
 ~~~
 
 The first prints every subcommand with a line each. The second resolves the parties of onsite's list and runs nothing:
@@ -22,7 +22,7 @@ it prints a `PLAN` line for each party and a `DRY` line with what is still unbou
 | `verity tasks`, `verity graph` | The check as a graph of tasks: listed, or one task run here. |
 | `verity bench NAME` | A benchmark's runner. |
 | `verity calibrate NAME` | A calibration's runner. |
-| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. The configurations are in `benchmarks/runs/`: a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own; any other is refused `no-table`, since no table is registered. |
+| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. The configurations are in `tools/verity/configurations/`: a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own; any other is refused `no-table`, since no table is registered. |
 | `verity config` | Writes, checks or hashes a configuration. |
 | `verity verify proof` | Flock's Lean verifier, with its own arguments. |
 | `verity lean try FILE`, `verity lean deployed` | One Lean file elaborated, the edit loop; the deployed guarantees' rows from the locks. |
@@ -32,10 +32,10 @@ docstring (`verity_cli/run.py`).
 
 ## Running a list on the loop
 
-A list's configuration (`benchmarks/runs/remote_list.toml`, `onsite_list.toml`) places the list's own parties and
+A list's configuration (`tools/verity/configurations/remote_list.toml`, `onsite_list.toml`) places the list's own parties and
 states the auditor's parameters of each entry (`[params."ENTRY-ID"]`), and its bindings give each party's device, its
 subparties and the rest of the run's parameters, which the lists benchmark writes beside the epoch it makes. Each role
 here listens on a socket `verity run` binds at its address and hands its process, so an address may be port 0:
 
     verity bench lists remote --apart --out OUT
-    verity run benchmarks/runs/remote_list.toml --here --bindings OUT/bindings.toml --state STATE
+    verity run tools/verity/configurations/remote_list.toml --here --bindings OUT/bindings.toml --state STATE

@@ -489,8 +489,8 @@ The min-cut bound, `Slowdown.Cut.Guarantees.CountHE`:
 ## The configuration
 
 **No run of record of the remote verifier yet:** `remote-v1 check` (to be `verity verify remote`) has none. Remote's configurations
-are `benchmarks/runs/remote.toml` (`benchmarks/runs/README.md`), the served period's, which `verity run` refuses (no table
-declares its workload), and `benchmarks/runs/remote_list.toml`, the list's; `verity bench lists remote` runs remote's list on the loop at
+are `tools/verity/configurations/remote.toml` (`tools/verity/configurations/README.md`), the served period's, which `verity run` refuses (no table
+declares its workload), and `tools/verity/configurations/remote_list.toml`, the list's; `verity bench lists remote` runs remote's list on the loop at
 cheap public parameters (`benchmarks/lists/README.md`). The vLLM served
 run runs both halves on one served run, PoUW's as a development run:
 

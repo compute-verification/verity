@@ -39,7 +39,7 @@ Fixed for every implementation: the three subprotocols and their ids, and the ti
   record the policy and SPOT commit to (`V1.tied`) and Pearl+'s run names (`V1.run`); `window`, the window record W
   Pearl+'s passes are held to, which the policy's record is chained right after (`V1.executionPhase`); each entry's
   public outputs; and what serving made, which the policy takes (`policyTakes`) and SPOT takes (`sampledTakes`).
-- From the configuration: each entry's auditor parameters (`[params."ID"]` in `benchmarks/runs/remote_list.toml`).
+- From the configuration: each entry's auditor parameters (`[params."ID"]` in `tools/verity/configurations/remote_list.toml`).
 - It gives: the verifier's bit, and each entry's verdict by its id (`verity run`'s `VERDICT` line).
 
 ## Try it

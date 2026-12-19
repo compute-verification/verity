@@ -13,7 +13,7 @@ from verity.protocol import MONITORING_PERIODS
 from .figure import ROOT, Figure, Param, Scope, scopes
 
 GUARANTEE = "Verity.Sampled.remote_soundness_deployedReady"
-CONFIGURATION = ROOT / "benchmarks" / "runs" / "remote.toml"
+CONFIGURATION = ROOT / "tools" / "verity" / "configurations" / "remote.toml"
 HASH_CARD = ROOT / "tools" / "verity" / "figures" / "commitment.all.json"
 FLOCK = "verity/protocols/proof/flock/verifier/Flock"
 S = "security/Proofs/Properties/Verity/Sampled.lean"
