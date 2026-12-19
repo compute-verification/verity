@@ -296,7 +296,7 @@ def aligned(rows: Sequence[Any]) -> dict[str, Any]:
     (`verity_vllm.adapter.Aligned`) and the first that diverged."""
     planned, done = sum(r.planned for r in rows), sum(r.aligned for r in rows)
     first = next((dict(vars(r)) for r in rows if r.reason is not None), None)
-    return {"ratio": done / planned if planned else 1.0, "aligned": done, "planned": planned,
+    return {"ratio": done / planned if planned else 0.0, "aligned": done, "planned": planned,
             "steps": len({(r.replay_block, r.step) for r in rows}),
             "steps_tokens_equal": len({(r.replay_block, r.step) for r in rows if r.tokens}),
             "first_divergence": first, "rows": [dict(vars(r)) for r in rows]}
@@ -305,7 +305,7 @@ def aligned(rows: Sequence[Any]) -> dict[str, Any]:
 def prechecked(share: Any) -> dict[str, Any]:
     """Calls whose template the precheck accepts over calls, with the calls refused by each condition and each refused
     template's message (`verity_vllm.compiler.circuit.Prechecked`)."""
-    return {"ratio": share.accepted / share.calls if share.calls else 1.0, "accepted": share.accepted,
+    return {"ratio": share.accepted / share.calls if share.calls else 0.0, "accepted": share.accepted,
             "calls": share.calls, "refused": dict(share.refused), "messages": dict(share.messages)}
 
 
@@ -703,11 +703,32 @@ def close(a: argparse.Namespace) -> int:
         write_json(a.out / "close.json", result)
     write_json(a.out / "close.json", result)
     write_json(a.store / "close.json", result)
-    return 0 if all(r["pass"] for r in rows) else 1
+    return verdict(rows, f"{a.store} holds no epoch serving closed")
 
 
-def alignment(epoch: Any) -> tuple[dict[str, Any], tuple[str, str] | None]:
-    """The epoch's `aligned` figure and its first failure: a divergence, else a step whose tokens differ."""
+NO_EVIDENCE = "no-evidence"
+"""A replay that shows nothing: no epoch, no step, a rank absent from a step or a rank with no planned launch."""
+
+
+def unshown(rows: Sequence[Any], world: int) -> str | None:
+    """What ``rows`` (`verity_vllm.adapter.Aligned`) leave unshown of a replay on ``world`` ranks, None where every
+    step has each rank's row and each row a planned launch."""
+    if not rows:
+        return "the replay aligned no step"
+    by: dict[tuple[int, int], set[int]] = {}
+    for r in rows:
+        by.setdefault((r.replay_block, r.step), set()).add(r.rank)
+        if r.planned < 1:
+            return f"block {r.replay_block} step {r.step} rank {r.rank} planned no launch"
+    for (block, step), ranks in by.items():
+        if missing := sorted(set(range(world)) - ranks):
+            return f"block {block} step {step} has no row of ranks {missing}"
+    return None
+
+
+def alignment(epoch: Any, world: int) -> tuple[dict[str, Any], tuple[str, str] | None]:
+    """The epoch's `aligned` figure and its first failure: a divergence, else a step whose tokens differ, else what
+    the replay leaves `unshown` on ``world`` ranks."""
     from verity_vllm import adapter as A
 
     rows = A.aligned(epoch)
@@ -716,7 +737,16 @@ def alignment(epoch: Any) -> tuple[dict[str, Any], tuple[str, str] | None]:
         return got, (first["reason"], f"step {first['step']} rank {first['rank']}: {first['detail']}")
     if wrong := [r for r in rows if not r.tokens]:
         return got, ("replay-diverged", f"step {wrong[0].step}: the replayed tokens are not the served ones")
+    if (missing := unshown(rows, world)) is not None:
+        return got, (NO_EVIDENCE, missing)
     return got, None
+
+
+def verdict(rows: Sequence[Mapping[str, Any]], what: str) -> int:
+    """A phase's exit over its epochs' rows: 0 where there is one and every one passed; none is a failure, said."""
+    if not rows:
+        print(f"{NO_EVIDENCE}: {what}", file=sys.stderr)
+    return 0 if rows and all(r["pass"] for r in rows) else 1
 
 
 def replay(a: argparse.Namespace) -> int:
@@ -761,7 +791,7 @@ def replay(a: argparse.Namespace) -> int:
                 stream.append(f)
                 try:
                     with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits) as (epoch, refused):
-                        more["aligned"], failed = alignment(epoch)
+                        more["aligned"], failed = alignment(epoch, configuration.world)
                         if refused is None:
                             more["materialize"] = materialize(epoch, a.blocks)
                             failed = failed or next(((m["reason"], f"block {m['name']}: {m['detail']}")
@@ -780,7 +810,7 @@ def replay(a: argparse.Namespace) -> int:
             shared[0].close()
     write_json(a.out / "replay.json", result)
     write_json(a.store / "replay.json", result)
-    return 0 if all(r["pass"] for r in rows) else 1
+    return verdict(rows, f"{a.store} holds none of the epochs asked for")
 
 
 def second_engine(*a: Any) -> Any:
@@ -817,7 +847,7 @@ def align_again(a: argparse.Namespace) -> int:
     start, more, failed = time.monotonic(), {}, None
     try:
         with closing(a.store, n, configuration, a.store, lambda *x: Replayed(a.launches), a.advice_bits) as (epoch, _):
-            more["aligned"], failed = alignment(epoch)
+            more["aligned"], failed = alignment(epoch, configuration.world)
     except Refused as e:
         failed = (e.reason, e.detail)
     out = row(str(n), failed is None, *(failed or (None, None)), time.monotonic() - start, epoch=n, **more)
@@ -992,6 +1022,8 @@ def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, An
     if not closed_ or (bad := next((r for r in closed_ if not r["pass"]), None)):
         return Guard(False, "no recorded epoch closed" if not closed_ else
                      f"epoch {bad['epoch']} did not close: {bad['reason']}: {bad['detail']}")
+    if bad := next((r for r in replayed if not r["pass"]), None):
+        return Guard(False, f"epoch {bad['epoch']}'s replay failed: {bad['reason']}: {bad['detail']}")
     figures_ = [r.get("aligned") for r in replayed]
     if len(figures_) != len(closed_) or not all(f and f["planned"] for f in figures_):
         return Guard(False, "a closed epoch's replay planned no launch")

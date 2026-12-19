@@ -43,7 +43,9 @@ def test_the_numbers_one_sample_a_pass_and_the_guard() -> None:
         True, "1 recorded epochs closed and their replay aligned 33 of 40 planned launches; 2 of 2 steps replayed the "
               f"served tokens; {said}")
     assert R.guard(served, None, [], control) == B.Guard(True, f"every pass served by every run; {said}")
-    assert not R.guard(served, closed, [R.row("w", False, aligned={**figure, "planned": 0})], control).held
+    assert R.guard(served, closed, [R.row("w", False, "no-evidence", "why", epoch=0, aligned=figure)], control) == \
+        B.Guard(False, "epoch 0's replay failed: no-evidence: why")
+    assert not R.guard(served, closed, [R.row("w", True, aligned={**figure, "planned": 0})], control).held
     assert not R.guard(served, closed, [], control).held and not R.guard(served, [], [], control).held
     assert R.guard(served, [R.row("w", False, "circuit-malformed", "why", epoch=0)], [], control) == B.Guard(
         False, "epoch 0 did not close: circuit-malformed: why")
@@ -148,7 +150,8 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     a = R.aligned(rows)
     assert (a["ratio"], a["aligned"], a["planned"], a["steps"], a["steps_tokens_equal"]) == (0.825, 33, 40, 2, 2)
     assert a["first_divergence"] == {**vars(rows[1])} and len(a["rows"]) == 4
-    assert R.aligned([])["ratio"] == 1.0 and R.aligned([])["first_divergence"] is None
+    assert R.aligned([])["ratio"] == 0.0 and R.aligned([])["first_divergence"] is None
+    assert R.prechecked(SimpleNamespace(calls=0, accepted=0, refused={}, messages={}))["ratio"] == 0.0
     e = R.prechecked(SimpleNamespace(calls=8, accepted=3, refused={"size": 3, "small": 2}, messages={"t": "why"}))
     assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
     served = R.summary([(1.0, 10)], 1.0)
@@ -306,3 +309,15 @@ def test_the_command_refuses_an_arm_with_no_driver(tmp_path: Path) -> None:
     p = subprocess.run([sys.executable, "-m", module, "serving", "--configuration", "c", "--arm", "memory", "--out",
                         str(tmp_path)], cwd=root, capture_output=True, text=True)
     assert (p.returncode, p.stderr) == (2, f"verity bench serving: refused: --arm memory needs {R.REFUSED['memory']}\n")
+
+
+def test_a_replay_that_shows_nothing_is_no_pass(capsys) -> None:
+    def shown(step: int, rank: int, planned: int = 3) -> SimpleNamespace:
+        return SimpleNamespace(replay_block=0, step=step, rank=rank, planned=planned, aligned=planned, reason=None,
+                               detail=None, tokens=True)
+    assert R.unshown([shown(s, r) for s in range(2) for r in range(8)], 8) is None
+    assert R.unshown([], 8) == "the replay aligned no step"
+    assert R.unshown([shown(0, r) for r in range(7)], 8) == "block 0 step 0 has no row of ranks [7]"
+    assert R.unshown([shown(0, 0), shown(0, 1, planned=0)], 2) == "block 0 step 0 rank 1 planned no launch"
+    assert R.verdict([], "the store holds no epoch") == 1 and "no-evidence: the store holds no epoch" in capsys.readouterr().err
+    assert R.verdict([R.row("e", True)], "") == 0 and R.verdict([R.row("e", True), R.row("f", False, "x")], "") == 1

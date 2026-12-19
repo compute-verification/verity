@@ -452,14 +452,19 @@ class Job:
     def summary(self) -> dict[str, Any]:
         rows = [self.rows.get(p, benchmark().row(p, None)) for p in self.phases]
         s = {"configuration": self.configuration, "job": self.name, "work": str(self.work) if self.work else None,
-             "phases": rows, "ok": all(r["pass"] for r in rows)}
+             "phases": rows, "ok": bool(rows) and all(r["pass"] is True for r in rows)}
         benchmark().write_json(self.out / "summary.json", s)
         return s
 
     def __call__(self, env: Mapping[str, str]) -> int:
         try:
+            ended: str | None = None
             for name in self.phases:
-                self.rows[name] = self.go(name, env)
+                # a phase after a failed one would spend the node on inputs that are missing or wrong
+                self.rows[name] = self.go(name, env) if ended is None else \
+                    benchmark().row(name, None, "not run", f"{ended} failed")
+                if self.rows[name]["pass"] is False:
+                    ended = name
                 self.summary()
         except Killed:
             print(last(self.summary(), self.out))

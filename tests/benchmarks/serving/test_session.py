@@ -152,23 +152,23 @@ def test_a_job_reads_its_own_record_and_plain_rows_or_the_named_jobs_never_anoth
     assert job(tmp_path, [], plain_job="j0").plain() == tmp_path / "work" / "plain" / "j0" / "plain.json"
 
 
-def test_a_phase_whose_inputs_no_job_left_is_unmet_and_the_rest_run(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_a_phase_whose_inputs_no_job_left_is_unmet_and_ends_the_job(tmp_path: Path, monkeypatch, capsys) -> None:
     ran: list[str] = []
     monkeypatch.setattr(F, "RUN", lambda argv, log, seconds, env: ran.append(argv[2]) or 0)
     monkeypatch.setattr(F, "digests", lambda: {"selectors": "a" * 128, "stock": "b" * 128})
-    j = job(tmp_path, ["ties", "record", "close", "figures"])
+    j = job(tmp_path, ["figures", "ties", "record", "close"])
     assert j({}) == 1
     s = json.loads((tmp_path / "out" / "summary.json").read_text())
     assert [(r["name"], r["pass"], r["reason"]) for r in s["phases"]] == [
-        ("ties", False, "unmet"), ("record", False, "unmet"), ("close", False, "unmet"), ("figures", True, None)]
-    assert "the selectors' build (phase build)" in s["phases"][0]["detail"]
-    assert "the checkpoint at" in s["phases"][1]["detail"] and ran == ["figures"]
+        ("figures", True, None), ("ties", False, "unmet"), ("record", None, "not run"), ("close", None, "not run")]
+    assert "the selectors' build (phase build)" in s["phases"][1]["detail"] and ran == ["figures"]
+    assert s["phases"][2]["detail"] == "ties failed" and s["ok"] is False
     assert capsys.readouterr().out.splitlines()[-1].startswith("session: FAILED ties: unmet: needs the selectors'")
 
 
 def test_a_phase_past_its_time_box_is_killed_and_named_and_a_failed_items_refusal_is_the_phases(
         tmp_path: Path, monkeypatch, capsys) -> None:
-    j = job(tmp_path, ["close", "replay"], minutes={"close": 0.5}, checkpoint=tmp_path / "ck")
+    j = job(tmp_path, ["replay", "close", "figures"], minutes={"close": 0.5}, checkpoint=tmp_path / "ck")
     (tmp_path / "ck").mkdir()
     (tmp_path / "ck" / "config.json").write_text("{}")
     monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
@@ -187,10 +187,17 @@ def test_a_phase_past_its_time_box_is_killed_and_named_and_a_failed_items_refusa
     monkeypatch.setattr(F, "RUN", run)
     assert j({}) == 1
     s = json.loads((tmp_path / "out" / "summary.json").read_text())
-    assert asked == [30.0, F.MINUTES["replay"] * 60]
-    assert [(r["name"], r["reason"]) for r in s["phases"]] == [("close", "timeout"), ("replay", "launch-diverged")]
-    assert s["phases"][1]["detail"] == "4x64x16@4/256: step 3 rank 0: grid" and len(s["phases"][1]["items"]) == 2
-    assert capsys.readouterr().out.splitlines()[-1] == "session: FAILED close: timeout: over 0.5 min"
+    assert asked == [F.MINUTES["replay"] * 60]
+    assert [(r["name"], r["reason"]) for r in s["phases"]] == [
+        ("replay", "launch-diverged"), ("close", "not run"), ("figures", "not run")]
+    assert s["phases"][0]["detail"] == "4x64x16@4/256: step 3 rank 0: grid" and len(s["phases"][0]["items"]) == 2
+    assert capsys.readouterr().out.splitlines()[-1] == \
+        "session: FAILED replay: launch-diverged: 4x64x16@4/256: step 3 rank 0: grid"
+    asked.clear()
+    assert job(tmp_path, ["close", "replay"], minutes={"close": 0.5}, checkpoint=tmp_path / "ck")({}) == 1
+    s = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert asked == [30.0] and [(r["name"], r["reason"]) for r in s["phases"]] == [
+        ("close", "timeout"), ("replay", "not run")]
 
 
 def test_a_job_asked_to_end_marks_its_phase_killed(tmp_path: Path, monkeypatch) -> None:

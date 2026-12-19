@@ -267,3 +267,15 @@ def test_a_second_engine_that_does_not_build_is_tried_once_and_names_its_refusal
                    str(tmp_path / "replay")]) == 1
     rows = json.loads((tmp_path / "replay" / "replay.json").read_text())["epochs"]
     assert tried == [1] and [(r["epoch"], r["reason"]) for r in rows] == [(0, "pin-missing"), (1, "pin-missing")]
+
+
+def test_close_and_replay_of_a_store_with_no_closed_epoch_fail(toy, tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    store.mkdir()
+    (store / "record.json").write_text(json.dumps({"configuration": "toy", "workloads": []}))
+    assert R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")]) == 1
+    assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]), "--out",
+                   str(tmp_path / "replay")]) == 1
+    record(toy, tmp_path / "out", tmp_path / "recorded", "1x1x2")
+    assert R.main(["replay", "--store", str(tmp_path / "recorded"), "--checkpoint", str(toy["checkpoint"]), "--epochs",
+                   "7", "--out", str(tmp_path / "none")]) == 1
