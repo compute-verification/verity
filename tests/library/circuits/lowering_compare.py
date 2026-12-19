@@ -3,8 +3,8 @@ AND count and its circuit-type digest, circuit-check's pinned ``type`` (`circuit
 
     python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedAct_v1{I=8,ACT="silu",MATH="expf"}'
 
-A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; with one target it prints that
-target's lowering.  Exit 0 when the two digests are equal.
+A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id, or ``sigma(Name_vN){...}``, the
+word Definition's body on bits (`sigma_lift`); with one target it prints that target's lowering.  Exit 0 when the two digests are equal.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-_TARGET = re.compile(r"^(?P<id>[A-Za-z0-9_]+_v\d+)(?:\{(?P<statics>.*)\})?$")
+_TARGET = re.compile(r"^(?P<sigma>sigma\()?(?P<id>[A-Za-z0-9_]+_v\d+)(?(sigma)\))(?:\{(?P<statics>.*)\})?$")
 
 
 @dataclass(frozen=True)
@@ -71,6 +71,10 @@ def parse(spec: str, table=None) -> Any:
     d = table.resolve(m["id"])
     if d is None:
         raise KeyError(f"{m['id']}: not registered")
+    if m["sigma"]:
+        from verity.circuits.ops.boolean.versions import sigma_lift
+
+        d = sigma_lift(getattr(d, "defn", d), 0, register=False)
     if m["statics"] is None:
         return bind(d) if getattr(d, "statics", ()) == () and hasattr(d, "body") else d
     kw = dict(kv.split("=", 1) for kv in _split(m["statics"]))
