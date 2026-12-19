@@ -3,8 +3,9 @@ AND count and its circuit-type digest, circuit-check's pinned ``type`` (`circuit
 
     python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedAct_v1{I=8,ACT="silu",MATH="expf"}'
 
-A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; with one target it prints that
-target's lowering.  Exit 0 when the two digests are equal.
+A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id, or ``sigma(target)``: a word
+Definition on bits with each Call the Boolean version of its Definition and, where it has none, that Definition likewise
+(`deep_sigma`).  With one target it prints that target's lowering.  Exit 0 when the two digests are equal.
 """
 from __future__ import annotations
 
@@ -60,12 +61,43 @@ def _value(text: str, table) -> Any:
     return ast.literal_eval(text)
 
 
+def deep_sigma(fn: Any, memo: dict | None = None) -> Any:
+    """The word Definition ``fn`` on bits: each Call the Boolean version of its Definition, and a composite that has none
+    lifted the same way, once per descriptor id."""
+    from verity.circuits import boolean as BL
+    from verity.circuits.defs import CompositeDefinition, bind
+    from verity.circuits.codec import descriptor_id
+    from verity.circuits.ops.boolean.versions import NoBooleanVersion, boolean_version, lift
+
+    memo = {} if memo is None else memo
+    fn = bind(fn) if isinstance(fn, CompositeDefinition) else fn
+
+    def callee(f: Any) -> Any:
+        if BL.is_boolean(f):
+            return None
+        try:
+            boolean_version(f)
+            return None
+        except NoBooleanVersion:
+            if not hasattr(f, "body"):
+                raise
+        fid = descriptor_id(f)
+        if fid not in memo:
+            memo[fid] = lift(f, callee)
+        return memo[fid]
+
+    return lift(fn, callee)
+
+
 def parse(spec: str, table=None) -> Any:
     """The Definition ``spec`` names, bound at its statics."""
     from verity.circuits.defs import bind
 
     table = table or registry()
-    m = _TARGET.match(spec.replace(" ", ""))
+    spec = spec.replace(" ", "")
+    if spec.startswith("sigma(") and spec.endswith(")"):
+        return deep_sigma(parse(spec[6:-1], table))
+    m = _TARGET.match(spec)
     if not m:
         raise ValueError(f"{spec!r}: a target is Name_vN or Name_vN{{K=V,...}}")
     d = table.resolve(m["id"])
