@@ -63,12 +63,15 @@ def test_launch_binds_the_statics():
 def _sigma(word):
     """σ of an old word form, its inner lane's σ registered once (the old temperature has no Boolean version)."""
     from verity.circuits.defs import REGISTRY
+    from verity.circuits.ops.boolean import versions
     from verity.circuits.ops.boolean.versions import sigma_lift
 
     from op_circuits.registry import sampling as SM
 
     if REGISTRY.resolve("TemperatureLane_v2") is None:
         sigma_lift(SM.TemperatureLane, 2)
+        versions._TABLE.clear()  # a lookup made before it cached the table without it
+        versions._VERSIONS.clear()
     return sigma_lift(word, 2, register=False)
 
 
