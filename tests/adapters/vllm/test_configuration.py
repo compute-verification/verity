@@ -125,6 +125,35 @@ def test_allocations_past_the_card_are_refused_with_their_numbers() -> None:
     assert f"KV pool {(1 << 26) * 5268} B" in e.detail and f"b300-sxm-270gb's {c.card.memory} B" in e.detail
 
 
+def test_one_card_s_stated_allocations_leave_the_card_to_what_vllm_measures() -> None:
+    from verity_vllm.replay.engine import allocations
+
+    c = C.load("glm53-7l-fp8-b300-tp1-mtp5")
+    held = allocations(c, model(c.name))
+    assert held["KV pool"] == 16386 * 64 * 5268 and held["indexer decode logits"] == 24 << 30
+    assert 44 << 30 < sum(held.values()) < 45 << 30 and c.card.memory == 270 << 30
+
+
+def test_an_engine_with_no_stated_pool_is_refused_where_its_decode_logits_pass_what_the_profile_leaves() -> None:
+    from verity_vllm.replay.engine import fit
+
+    c = C.load("glm53-7l-fp8-b300-tp1-mtp5")
+    config = (FIXTURES / CONFIGS[c.name]).read_bytes()
+
+    def unstated(length: int) -> C.Configuration:
+        return dataclasses.replace(c, engine={k: v for k, v in {**c.engine, "max_model_len": length}.items()
+                                              if k != "num_gpu_blocks_override"})
+
+    # vLLM budgets ceil(0.92 x 270 GiB) and its run holds 512 MiB of indexer logits: 6144 rows of f32 fit beside the
+    # pool while they are within 512 MiB + 21.6 GiB, 965,563 columns
+    e = refused("memory-exceeded", fit, unstated(1 << 20), config)
+    assert f"the decode logits are {(24 << 30) - (512 << 20)} B past them" in e.detail
+    assert f"the card's rest {(270 << 30) - -(-(270 << 30) * 92 // 100)} B" in e.detail
+    assert "state num_gpu_blocks_override" in e.detail and "KV pool" not in e.detail.split(", and no ")[0]
+    refused("memory-exceeded", fit, unstated(965_564), config)
+    fit(unstated(965_563), config)
+
+
 def test_the_glm53_entry() -> None:
     c = C.load(NAME)
     assert (c.mode, c.world, c.kv_cache_dtype, c.drafting) == (C.Mode.DEFAULT, 8, "fp8", C.Drafting(method="mtp", tokens=5))

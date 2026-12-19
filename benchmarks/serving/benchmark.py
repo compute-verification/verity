@@ -173,12 +173,16 @@ def serving(arguments: Mapping[str, Any], capture_sizes: Sequence[int]) -> dict[
     return {**arguments, "compilation_config": {**compilation, "cudagraph_capture_sizes": list(capture_sizes)}}
 
 
-STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed")
-"""The engine arguments the plain arm serves with: the model's own, every other setting vLLM's default."""
+STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed",
+         "max_model_len", "block_size", "num_gpu_blocks_override", "max_num_seqs", "max_num_batched_tokens")
+"""The engine arguments the plain arm serves with: the model's own and the sizes the adapter's memory rule reads
+(`verity_vllm.replay.engine.SIZES`), every other setting vLLM's default. With the sizes left to vLLM its memory profile
+gives the KV pool the card and its warm-up's indexer logits find no room."""
 
 
 def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The plain arm's engine arguments: what a developer serves without Verity, ``arguments``' `STOCK` alone."""
+    """The plain arm's engine arguments: what a developer serves without Verity on a card it fits, ``arguments``'
+    `STOCK` alone."""
     return {k: arguments[k] for k in STOCK if k in arguments}
 
 
@@ -1016,8 +1020,9 @@ BENCHMARK = Benchmark(
     question="What does an arm of Verity cost vLLM's serving of a supported configuration?",
     numbers=(Number("throughput_ratio", "output tokens a second, the arm's over stock's", "higher"),
              Number("latency_p90_ratio", "a request's 90th-percentile latency, the arm's over stock's", "lower")),
-    baseline="stock vLLM at the configuration's pinned build: the model's own engine arguments and vLLM's defaults "
-             "for the rest, none of the adapter's environment, pins or plugin; the same requests and seed",
+    baseline="stock vLLM at the configuration's pinned build: the model's own engine arguments, the configuration's "
+             "context length, KV pool and step sizes and vLLM's defaults for the rest, none of the adapter's "
+             "environment, pins or plugin; the same requests and seed",
     guard="every pass is served by stock, the arm and stock again, interleaved, with the stock-against-stock ratios "
           "stated; for recording, each recorded epoch closes and its replay figure is produced over at least one "
           "planned launch",

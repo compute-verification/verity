@@ -33,8 +33,10 @@ files `close` and `align` read (advice, emitted tokens, each following boundary 
 `figures` writes each workload's figures to `OUT/result.json`; each is 1 at its best.
 
 The plain arm is stock vLLM: the configuration's build and checkpoint with the model's own arguments (tensor
-parallel size, KV dtype, drafting) and vLLM's defaults for the rest, with none of the adapter's environment, engine
-settings, pins or plugin. With `--stock-topk DIR` its `cooperative_topk` is vLLM's own, unmodified, compiled for the
+parallel size, KV dtype, drafting), the configuration's sizes the memory rule reads (context length, KV block size
+and pool, requests and tokens a step: with the pool left to vLLM's memory profile the engine's warm-up finds no room
+for the indexer's decode logits) and vLLM's defaults for the rest, with none of the adapter's environment, other
+engine settings, pins or plugin. With `--stock-topk DIR` its `cooperative_topk` is vLLM's own, unmodified, compiled for the
 card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned wheel holds no image of it for a B300
 (compute capability 10.3), on which stock vLLM's engine dies in its warm-up.
 

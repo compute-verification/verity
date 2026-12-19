@@ -35,6 +35,14 @@ SEED = 0
 """The seed each rank's own generators restart from at a boundary: no seeded request's token reads what they make, and
 every replay of a block makes the same."""
 
+SIZES = ("max_model_len", "block_size", "num_gpu_blocks_override", "max_num_seqs", "max_num_batched_tokens")
+"""The engine settings `allocations` reads: an engine served with a configuration's holds what `fit` accepted of it,
+whatever else it leaves to vLLM's defaults."""
+
+UTILIZATION = (92, 100)
+"""vLLM's default ``gpu_memory_utilization`` as a fraction: the share of a card its memory profile budgets, the rest
+left outside it (`request_memory`)."""
+
 REPLAY: Mapping[str, Any] = {"enforce_eager": True, "async_scheduling": False}
 """Engine settings the replay holds whatever served: no CUDA graph, so every launch is observed, and one step in flight,
 so each is observed alone. Eager is also no torch.compile, which is what serves under the configuration's
@@ -178,11 +186,11 @@ def arguments(configuration: Configuration, api: VllmApi, checkpoint: Path) -> d
 
 def allocations(configuration: Configuration, model: Model) -> dict[str, int]:
     """The bytes a card of ``model``'s rank holds that ``configuration`` states: the rank's weights (FP8 scales in the
-    checkpoint's layout), the KV pool of ``num_gpu_blocks_override`` blocks and, with a sparse indexer, its decode
-    logits (`attention.decode_logits`, the kernel warm-up's among them), prefill logits, prefill key workspace and
-    top-k buffers. What vLLM measures as it builds (activations, the CUDA-graph pool, the CUDA context) is not among
-    them. Refused ``memory-exceeded`` for an attention whose cache this does not size: a windowed one, or of another
-    kind."""
+    checkpoint's layout), the KV pool of ``num_gpu_blocks_override`` blocks where the engine states one and, with a
+    sparse indexer, its decode logits (`attention.decode_logits`, the kernel warm-up's among them: the target's and
+    the drafter's indexers allocate them in turn, never together), prefill logits, prefill key workspace and top-k
+    buffers. What vLLM measures as it builds (activations, the CUDA-graph pool, the CUDA context) is not among them.
+    Refused ``memory-exceeded`` for an attention whose cache this does not size: a windowed one, or of another kind."""
     e, c = configuration.engine, configuration
     layers = (*model.layers, *(() if model.draft is None else (model.draft,)))
     caches = [x.attention for x in layers if isinstance(x.attention, SparseMLA) or
@@ -190,11 +198,11 @@ def allocations(configuration: Configuration, model: Model) -> dict[str, int]:
     if len(caches) < len(layers):
         raise Refused("memory-exceeded", f"{c.name}: no rule sizes the cache of a windowed or {model.architecture} "
                                          "attention")
-    held = {
-        "weights": sum(r.leaves * r.leaf_bits // 8 for r in regions(model, lambda _: F32_BLOCKS,
-                                                                       {k: b.regions for k, b in BLOCKS.items()})),
-        "KV pool": int(e["num_gpu_blocks_override"]) * int(e["block_size"]) * sum(
-            attention.kv_bytes(a, c.kv_cache_dtype) for a in caches)}
+    held = {"weights": sum(r.leaves * r.leaf_bits // 8 for r in regions(model, lambda _: F32_BLOCKS,
+                                                                          {k: b.regions for k, b in BLOCKS.items()}))}
+    if "num_gpu_blocks_override" in e:
+        held["KV pool"] = int(e["num_gpu_blocks_override"]) * int(e["block_size"]) * sum(
+            attention.kv_bytes(a, c.kv_cache_dtype) for a in caches)
     indexers = [x.attention.indexer for x in layers if isinstance(x.attention, SparseMLA)]
     if indexers:
         ix = indexers[0]
@@ -207,14 +215,27 @@ def allocations(configuration: Configuration, model: Model) -> dict[str, int]:
 
 def fit(configuration: Configuration, config_json: bytes) -> None:
     """Refuse ``memory-exceeded`` where a rank's `allocations` for the model ``config_json`` states are more than the
-    configuration's card's memory, naming each."""
+    configuration's card's memory, naming each. An engine that states no ``num_gpu_blocks_override`` leaves the pool
+    to vLLM's memory profile, which fills `UTILIZATION` of the card with the pool and what its run held, of the
+    indexer's logits `attention.MAX_LOGITS` alone: refused where the decode logits past those are more than the rest
+    of the card."""
     c = configuration
     describers = {kind: b.describe for kind, b in BLOCKS.items()}
     for rank in range(c.world):
         held = allocations(c, describe(config_json, c.checkpoint, c.world, rank, ARCHITECTURES, describers))
+        said = ", ".join(f"{k} {v} B" for k, v in held.items())
         if sum(held.values()) > c.card.memory:
-            raise Refused("memory-exceeded", f"{c.name} rank {rank}: {', '.join(f'{k} {v} B' for k, v in held.items())}, "
-                                             f"{sum(held.values())} B in all, past the {c.card.sku}'s {c.card.memory} B")
+            raise Refused("memory-exceeded", f"{c.name} rank {rank}: {said}, {sum(held.values())} B in all, past the "
+                                             f"{c.card.sku}'s {c.card.memory} B")
+        share, of = UTILIZATION
+        outside = c.card.memory - -(-c.card.memory * share // of)
+        unprofiled = held.get("indexer decode logits", 0) - held.get("indexer prefill logits", 0)
+        if "KV pool" not in held and unprofiled > outside:
+            raise Refused("memory-exceeded", f"{c.name} rank {rank}: {said}, and no num_gpu_blocks_override, so vLLM "
+                                             f"sizes the KV pool to fill {share}/{of} of the {c.card.sku}'s "
+                                             f"{c.card.memory} B around a run that held indexer prefill logits alone: "
+                                             f"the decode logits are {unprofiled} B past them, the card's rest "
+                                             f"{outside} B; state num_gpu_blocks_override")
 
 
 def _words(path: Path, width: int) -> list[tuple[int, ...]]:
