@@ -1,0 +1,3 @@
+session: record (at most 15 min)
+session: close (at most 20 min)
+session: every phase passed (record, close); /users/daniel_reuter/verity-jobs/r20261219-081541-1e17-20261219T081556Z/result/runs/r20261219-081541-1e17/out
