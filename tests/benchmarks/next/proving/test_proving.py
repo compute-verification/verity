@@ -59,6 +59,7 @@ def test_a_refused_session_writes_no_number(tmp_path: Path, monkeypatch: pytest.
 @pytest.mark.parametrize(("parameters", "refusal"), [
     ({}, "--served: a serving run's output directory"),
     ({"served": "x", "reps": 0}, "--gpus and --reps: positive integers"),
+    ({"served": "/nowhere"}, "--served /nowhere: no parts.json there"),
     ({"served": "SERVED"}, "proving needs the Flock prover's stager"),
 ])
 def test_a_missing_run_and_the_missing_stager_are_refused_by_name(tmp_path: Path, parameters: dict,

@@ -115,6 +115,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     if int(p["gpus"]) < 1 or int(p["reps"]) < 1:
         raise Refused("--gpus and --reps: positive integers")
     served = Path(str(p["served"]))
+    if not (served / "parts.json").is_file():
+        raise Refused(f"--served {served}: no parts.json there, so no serving run's output")
     served_s = served_gpu_s(json.loads((served / "parts.json").read_text()), int(p["gpus"]))
     statements = stage(served / "store", out / "statements")
     parts: dict[str, list[float]] = {s.name: [] for s in statements}
