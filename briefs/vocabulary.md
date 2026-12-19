@@ -35,6 +35,38 @@ ConvertF32ToBf16 routine once its digest is checked there); `reference_numpy.py`
 `scale_order` ("activation_first" | "weight_first", None where the routine fixes it): which operand's scale multiplies
 the accumulator first, in ScaledMatmul and ExpertMatmul (ExpertMatmul's was the bool swap_operands).
 
+## Gradients (beside their operations)
+There is no training area: a backward pass lives beside its operation, as `<operation>_backward.py` with
+`<Operation>Backward_v1` and its parts `<Operation>Backward<Part>_v1`; a forward is the operation's own name, with no
+"Forward".
+
+| static | meaning | values | used by |
+|---|---|---|---|
+| `contraction` | nvcc's contraction of a multiply and an add (was math) | "fma", "mul_add" | GatedActivationBackward*, AdamWStep |
+| `aggregation` | how a loss folds its rows (was reduction) | "mean", "sum" | NegativeLogLikelihood, NegativeLogLikelihoodBackward |
+| `splits` | the CTAs a column is split over (was blocks) | int | RmsNormBackwardWeight |
+| `routine` "aten" | PyTorch's eager ATen kernel | "aten" | RmsNorm, RotaryEmbeddingHead |
+| `operation` | a warp's butterfly fold | "add", "max" | WarpReduceF32 |
+
+- One softmax: `Softmax_v1{width}` (softmax.py) is torch's warp kernel up to 2048 words and its block kernel from 12256
+  words on a multiple of 4; the widths between are refused. `SoftmaxBackward_v1{width}` (softmax_backward.py) is its
+  warp backward. Eager attention's rows and the stochastic sampler call these.
+- One warp reduction: `WarpReduceF32_v1{operation}` (math/float.py); `fmaxf` is math/float.py's.
+- Epsilon is an input port in LayerNorm and in RmsNorm's "aten" routine, and a static elsewhere: different by design
+  (aten reads it at run time).
+- `FlashAttentionHead_v1` (a causal head of queries, with lse) and `FlashAttention_v1` (one decode row a head) are two
+  operations: q's role differs.
+- Renamed: TokenEmbeddingGradient* -> TokenEmbeddingBackward*; CrossEntropyRowBackward, TileBackward, ElementBackward,
+  Targets -> CrossEntropyBackwardRow, Tile, Element, Targets; NllLoss -> NegativeLogLikelihood, NllLossBackward ->
+  NegativeLogLikelihoodBackward; RmsNormWeightGradient{rows, blocks} -> RmsNormBackwardWeight{rows, splits};
+  SiluBackward* -> GatedActivationBackward*; RmsNormForward -> RmsNorm{routine="aten"}; RotaryEmbeddingForward ->
+  RotaryEmbeddingHead{routine="aten"} (its bf16 part RotaryEmbeddingHeadBf16); RotaryEmbeddingBackward ->
+  RotaryEmbeddingHeadBackward; CausalAttention* -> FlashAttentionHead* and EagerAttention*; SoftmaxWarpBackward ->
+  SoftmaxBackward; WarpReduceMax, WarpReduceSum -> WarpReduceF32{operation}.
+- Left, noted: `reduction` stays AllReduce's (the word format of a sum) and ArgmaxIndex's, serving names; launch
+  keywords keep aten's own `reduction` (1 mean, 2 sum). Matmul's `step` takes "fma"/"mul_add" for the same choice
+  `contraction` names.
+
 ## Every Definition and its statics (values: those its pins bind)
 - `GatedActivationElement_v1` (activation.gated)
   - `activation`: pinned at 'gelu_erf', 'gelu_tanh', 'silu'
