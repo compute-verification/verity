@@ -34,14 +34,19 @@ def test_serving_captures_graphs_at_the_configurations_sizes_or_runs_eager() -> 
     assert R.serving(base, ())["enforce_eager"] is True and base == {"model": "m", "compilation_config": {"mode": "NONE"}}
 
 
-def test_only_the_recording_arm_sets_the_plugins_variable() -> None:
-    base = {"PATH": "/bin", "REC": "left over"}
-    plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None)
-    recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", R.recording("c", Path("/s"), 64))
-    assert plain == {"PATH": "/bin", "V": "1", "BI": "0"}
+def test_the_plain_arm_is_stock_vllm_and_only_the_recording_arm_has_the_adapters_settings() -> None:
+    """The plain arm: the launch's environment with no plugin, and the model's own engine arguments alone."""
+    base = {"PATH": "/bin", "REC": "left over", "PYTHONPATH": "/tree"}
+    plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None, "/site")
+    recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", R.recording("c", Path("/s"), 64), "/site")
+    assert plain == {"PATH": "/bin", "PYTHONPATH": "/tree"}
     assert json.loads(recording.pop("REC")) == {"configuration": "c", "store": "/s", "every_steps": 64,
                                                  "extensions": "verity_vllm.extensions:DEFAULT"}
-    assert recording == plain
+    assert recording == {"PATH": "/bin", "V": "1", "BI": "0", "PYTHONPATH": "/site:/tree"}
+    served = {"model": "/ck", "revision": "r", "tensor_parallel_size": 8, "kv_cache_dtype": "fp8", "seed": 0,
+              "speculative_config": {"method": "mtp"}, "async_scheduling": True, "block_size": 32,
+              "compilation_config": {"mode": "NONE"}}
+    assert R.stock(served) == {k: served[k] for k in R.STOCK}
 
 
 def test_both_arms_send_the_same_requests_for_one_seed() -> None:
