@@ -1,6 +1,6 @@
 # serving
 
-What recording costs vLLM's serving of a supported configuration, by three figures, one command a phase
+What an arm of Verity costs vLLM's serving of a supported configuration; recording's three figures, one command a phase
 (`benchmark.py`, run from the tree's root with the tree on `PYTHONPATH`):
 
 ~~~sh
@@ -12,10 +12,13 @@ python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --
 python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --out OUT
 ~~~
 
-`verity bench serving --configuration C --checkpoint DIR [--workload W --passes N --selectors BUILD --stock-topk BUILD]`
-runs plain, record, close and replay over `N` passes of one workload, each pass its own epoch, and reports
-`throughput_ratio` and `latency_p90_ratio` (the recording arm's over the plain arm's, a sample a pass) where its guard
-holds: every pass served by both arms, each epoch closed, and its replay figure produced over a planned launch.
+`verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
+--stock-topk BUILD]` serves each of N passes of one workload three times, interleaved and each first in turn: stock,
+the arm, and stock again as the control. It reports `throughput_ratio` and `latency_p90_ratio` (the arm's over stock's,
+a sample a pass) where its guard holds; the guard states the control's ratios (also `OUT/control.json`). Arms (`ARMS`):
+`stock` (the control alone); `recording` (each recorded pass its own epoch, then closed and replayed: the guard also asks
+each epoch closed and its replay over a planned launch); `commitments`, `pouw`, `memory`, `attester` and `all`, which
+refuse by name with what each needs (`REFUSED`).
 
 `plain` and `record` serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
 token-requests dataset of R requests of P prompt tokens decoding O, read through `benchmarks/workload.py`;

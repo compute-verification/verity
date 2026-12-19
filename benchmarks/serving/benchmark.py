@@ -4,7 +4,8 @@ start each, the plain arm stock vLLM and the recording arm with the adapter, eac
 compiles each recorded epoch from the store's files alone; ``replay`` replays and aligns each on a second engine, writing
 its launch stream, which ``align`` aligns again with no engine; ``figures`` puts them together. Each writes
 ``OUT/<command>.json``, a row a workload or epoch: ran, pass, reason, detail, seconds; it continues past a refused one,
-and exits 1 where any was. `BENCHMARK` runs plain, record, close and replay in turn for `verity bench serving`."""
+and exits 1 where any was. `BENCHMARK` is `verity bench serving`: each pass served by stock, an arm (`ARMS`) and
+stock again, interleaved, then close and replay over the recorded passes."""
 
 from __future__ import annotations
 
@@ -880,23 +881,48 @@ def main(argv: Sequence[str] | None = None) -> int:
     return {"close": close, "replay": replay, "align": align_again, "figures": figures}[a.command](a)
 
 
-ARMS = ("recording", "commitment", "pouw", "poub", "attester")
-"""The arms serving is measured with; each but recording is refused until its driver exists."""
-DRIVEN = ("recording",)
+ARMS = ("stock", "recording", "commitments", "pouw", "memory", "attester", "all")
+"""Stock vLLM, the baseline, and each arm: the baseline plus one part of Verity, or all of them."""
+REFUSED = {
+    "commitments": "a driver that commits each epoch's values crossing a block boundary under a verity.commitments "
+                   "scheme while vLLM serves: the adapter records them and commits none",
+    "pouw": "PoUW's kernels in the served engine under live coins: `verity bench pouw` times a scheme on one layer's "
+            "linears alone",
+    "memory": "PoUB's prover beside the served engine under its verifier's live coins, driven from this benchmark: "
+              "`verity bench memory` runs PoUB's session harness on its own",
+    "attester": "a network attester in front of the server stamping each request at ingress, and a driver that sends "
+                "the requests through it",
+    "all": "every arm driven: commitments, pouw, memory and attester are not",
+}
+"""Each arm nothing drives yet, and what it needs."""
+PHASE = {"stock": "plain", "recording": "record"}
+"""The phase that serves each driven arm."""
 
 
 def samples(base: Sequence[Mapping[str, float]], arm: Sequence[Mapping[str, float]]) -> dict[str, list[float]]:
-    """The two numbers, one sample a pass: the arm's pass over the plain pass of the same index."""
+    """The two numbers, one sample a pass: the arm's pass over the stock pass of the same index."""
     return {"throughput_ratio": [a["tokens_per_s"] / b["tokens_per_s"] for b, a in zip(base, arm, strict=True)],
             "latency_p90_ratio": [a["latency_p90_s"] / b["latency_p90_s"] for b, a in zip(base, arm, strict=True)]}
 
 
-def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, Any]],
-          replayed: Sequence[Mapping[str, Any]]) -> Guard:
-    """Held where every pass was served by both arms, every recorded epoch closed, and each epoch's replay figure was
-    produced over at least one planned launch."""
+def order(arm: str, passes: int) -> list[tuple[int, str]]:
+    """Each pass's serves, (pass, run): stock, the arm and stock again as the control (stock's arm is its control),
+    rotated by one a pass so that no run is always first."""
+    runs = ["stock", "control"] if arm == "stock" else ["stock", arm, "control"]
+    return [(i, runs[(i + k) % len(runs)]) for i in range(passes) for k in range(len(runs))]
+
+
+def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, Any]] | None,
+          replayed: Sequence[Mapping[str, Any]], control: Mapping[str, Sequence[float]]) -> Guard:
+    """Held where every pass was served by every run and, for the recording arm (``closed_`` not None), every recorded
+    epoch closed and each epoch's replay figure was produced over at least one planned launch; the stock-against-stock
+    control's ratios are stated."""
     if bad := next((r for r in served if not r["pass"]), None):
         return Guard(False, f"pass {bad['name']} was not served: {bad['reason']}: {bad['detail']}")
+    said = "stock against stock: throughput ratio " + ", ".join(f"{x:.4g}" for x in control["throughput_ratio"]) + \
+           "; latency p90 ratio " + ", ".join(f"{x:.4g}" for x in control["latency_p90_ratio"])
+    if closed_ is None:
+        return Guard(True, f"every pass served by every run; {said}")
     if not closed_ or (bad := next((r for r in closed_ if not r["pass"]), None)):
         return Guard(False, "no recorded epoch closed" if not closed_ else
                      f"epoch {bad['epoch']} did not close: {bad['reason']}: {bad['detail']}")
@@ -906,7 +932,7 @@ def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, An
     done, planned = sum(f["aligned"] for f in figures_), sum(f["planned"] for f in figures_)
     equal, steps = sum(f["steps_tokens_equal"] for f in figures_), sum(f["steps"] for f in figures_)
     return Guard(True, f"{len(closed_)} recorded epochs closed and their replay aligned {done} of {planned} planned "
-                       f"launches; {equal} of {steps} steps replayed the served tokens")
+                       f"launches; {equal} of {steps} steps replayed the served tokens; {said}")
 
 
 def binaries(directories: Sequence[str]) -> dict[str, str]:
@@ -926,12 +952,12 @@ all of a pass's requests at once."""
 
 
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
-    """The phases plain, record, close and replay over ``passes`` passes of the workload, each pass its own epoch;
-    their outputs under ``out``."""
+    """``passes`` passes of the workload, each served by stock, the arm and stock again in `order`, one engine start a
+    serve, each recorded pass its own epoch; then close and replay over the recorded epochs; outputs under ``out``."""
     if p["arm"] not in ARMS:
         raise Refused(f"--arm {p['arm']}: one of {', '.join(ARMS)}")
-    if p["arm"] not in DRIVEN:
-        raise Refused(f"--arm {p['arm']}: its driver does not exist yet; serving measures {', '.join(DRIVEN)}")
+    if p["arm"] in REFUSED:
+        raise Refused(f"--arm {p['arm']} needs {REFUSED[str(p['arm'])]}")
     if not p["checkpoint"]:
         raise Refused("--checkpoint: the configuration's checkpoint directory")
     if bad := [k for k in ("passes", "every_steps", "advice_bits") if int(p[k]) < 1]:
@@ -940,38 +966,50 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         raise Refused(f"--timing {p['timing']}: serving sends each pass's requests at once, --concurrency at a time")
     one = f"{p['dataset']}{':' + str(p['split']) if p['split'] else ''}" \
           f"{'@' + str(p['concurrency']) if int(p['concurrency']) > 0 else ''}/{p['every_steps']}"
-    listed = ",".join([one] * int(p["passes"]))
     try:
-        workloads(listed)
+        workloads(one)
     except ValueError as e:
         raise Refused(f"--dataset {p['dataset']} --split {p['split']!r}: {e}") from e
     if p["selectors"]:
         from verity_vllm.recorder.arming import SELECTORS
 
         os.environ[SELECTORS] = str(p["selectors"])
-    store, checkpoint, bits = out / "store", str(p["checkpoint"]), ["--advice-bits", str(p["advice_bits"])]
-    served = ["--configuration", configuration, "--checkpoint", checkpoint, "--workloads", listed, "--seed",
+    arm, store, checkpoint = str(p["arm"]), out / "store", str(p["checkpoint"])
+    bits = ["--advice-bits", str(p["advice_bits"])]
+    served = ["--configuration", configuration, "--checkpoint", checkpoint, "--workloads", one, "--seed",
               str(p["seed"]), "--startup-s", str(p["startup_s"]), *bits]
-    main(["plain", *served, *(["--stock-topk", str(p["stock_topk"])] if p["stock_topk"] else []), "--out",
-          str(out / "plain")])
-    main(["record", *served, "--store", str(store), "--out", str(out / "record")])
-    main(["close", "--store", str(store), "--out", str(out / "close"), *bits])
-    main(["replay", "--store", str(store), "--checkpoint", checkpoint, "--blocks", str(p["blocks"]), "--out",
-          str(out / "replay"), *bits])
+    topk = ["--stock-topk", str(p["stock_topk"])] if p["stock_topk"] else []
+    runs: dict[str, list[dict[str, Any]]] = {}
+    for i, run in order(arm, int(p["passes"])):
+        phase = PHASE.get(run, "plain")
+        more = ["--store", str(store)] if phase == "record" else topk
+        main([phase, *served, *more, "--out", str(out / f"{run}-{i}")])
+        path = out / f"{run}-{i}" / f"{phase}.json"
+        got = json.loads(path.read_text())["workloads"] if path.is_file() else []
+        runs.setdefault(run, []).append(got[0] if got else row(f"{run} {i}", False, "not served", "no row written"))
+    recording = arm == "recording"
+    if recording:
+        recorded = json.loads((store / "record.json").read_text()) if (store / "record.json").is_file() else {}
+        write_json(store / "record.json", {**recorded, "workloads": runs[arm]})
+        main(["close", "--store", str(store), "--out", str(out / "close"), *bits])
+        main(["replay", "--store", str(store), "--checkpoint", checkpoint, "--blocks", str(p["blocks"]), "--out",
+              str(out / "replay"), *bits])
 
-    def rows(phase: str, key: str) -> list[dict[str, Any]]:
+    def rows(phase: str) -> list[dict[str, Any]]:
         path = out / phase / f"{phase}.json"
-        return json.loads(path.read_text())[key] if path.is_file() else []
+        return json.loads(path.read_text())["epochs"] if path.is_file() else []
 
-    plain, record = rows("plain", "workloads"), rows("record", "workloads")
-    held = guard([*plain, *record] if len(plain) == len(record) == int(p["passes"]) else
-                 [row("passes", False, "not served", f"{len(plain)} plain and {len(record)} recorded of "
-                                                     f"{p['passes']}")],
-                 rows("close", "epochs"), rows("replay", "epochs"))
-    numbers = samples([r["served"] for r in plain], [r["served"] for r in record]) if held.held else \
+    every = [r for rs in runs.values() for r in rs]
+    ok = all(r["pass"] for r in every)
+    control = samples([r["served"] for r in runs["stock"]], [r["served"] for r in runs["control"]]) if ok else \
+        {"throughput_ratio": [], "latency_p90_ratio": []}
+    write_json(out / "control.json", control)
+    held = guard(every, rows("close") if recording else None, rows("replay"), control)
+    measured = runs["control" if arm == "stock" else arm]
+    numbers = samples([r["served"] for r in runs["stock"]], [r["served"] for r in measured]) if held.held else \
         {"throughput_ratio": [], "latency_p90_ratio": []}
     return Measured(numbers, held, binaries([str(p["selectors"]), str(p["stock_topk"])]),
-                    next((r["dataset"] for r in record if r.get("dataset")), ""))
+                    next((r["dataset"] for r in every if r.get("dataset")), ""))
 
 
 BENCHMARK = Benchmark(
@@ -980,8 +1018,9 @@ BENCHMARK = Benchmark(
              Number("latency_p90_ratio", "a request's 90th-percentile latency, the arm's over stock's", "lower")),
     baseline="stock vLLM at the configuration's pinned build: the model's own engine arguments and vLLM's defaults "
              "for the rest, none of the adapter's environment, pins or plugin; the same requests and seed",
-    guard="every pass is served by both arms, each recorded epoch closes, and its replay figure is produced over at "
-          "least one planned launch",
+    guard="every pass is served by stock, the arm and stock again, interleaved, with the stock-against-stock ratios "
+          "stated; for recording, each recorded epoch closes and its replay figure is produced over at least one "
+          "planned launch",
     parameters=PARAMETERS,
     measure=measure,
 )

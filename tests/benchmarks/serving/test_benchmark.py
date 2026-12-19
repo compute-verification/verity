@@ -13,9 +13,8 @@ from benchmarks.serving import benchmark as R
 
 
 @pytest.mark.parametrize(("parameters", "refusal"), [
-    ({"arm": "pouw"}, "--arm pouw: its driver does not exist yet"),
-    ({"arm": "attester"}, "--arm attester: its driver does not exist yet"),
-    ({"arm": "nothing"}, "--arm nothing: one of recording, commitment, pouw, poub, attester"),
+    *(({"arm": arm}, f"--arm {arm} needs {R.REFUSED[arm]}") for arm in R.REFUSED),
+    ({"arm": "nothing"}, "--arm nothing: one of stock, recording, commitments, pouw, memory, attester, all"),
     ({}, "--checkpoint"),
     ({"checkpoint": "/ck", "passes": 0}, "--passes: a positive integer"),
     ({"checkpoint": "/ck", "dataset": "8x2"}, "--dataset 8x2 --split '': workload '8x2/256'"),
@@ -38,15 +37,25 @@ def test_the_numbers_one_sample_a_pass_and_the_guard() -> None:
     assert set(s) == {n.name for n in R.BENCHMARK.numbers}
     figure = {"aligned": 33, "planned": 40, "steps": 2, "steps_tokens_equal": 2}
     served, closed = [R.row("w", True)], [R.row("w", True, epoch=0)]
-    assert R.guard(served, closed, [R.row("w", True, aligned=figure)]) == B.Guard(
+    control = {"throughput_ratio": [1.0, 0.98], "latency_p90_ratio": [1.01, 1.0]}
+    said = "stock against stock: throughput ratio 1, 0.98; latency p90 ratio 1.01, 1"
+    assert R.guard(served, closed, [R.row("w", True, aligned=figure)], control) == B.Guard(
         True, "1 recorded epochs closed and their replay aligned 33 of 40 planned launches; 2 of 2 steps replayed the "
-              "served tokens")
-    assert not R.guard(served, closed, [R.row("w", False, aligned={**figure, "planned": 0})]).held
-    assert not R.guard(served, closed, []).held and not R.guard(served, [], []).held
-    assert R.guard(served, [R.row("w", False, "circuit-malformed", "why", epoch=0)], []) == B.Guard(
+              f"served tokens; {said}")
+    assert R.guard(served, None, [], control) == B.Guard(True, f"every pass served by every run; {said}")
+    assert not R.guard(served, closed, [R.row("w", False, aligned={**figure, "planned": 0})], control).held
+    assert not R.guard(served, closed, [], control).held and not R.guard(served, [], [], control).held
+    assert R.guard(served, [R.row("w", False, "circuit-malformed", "why", epoch=0)], [], control) == B.Guard(
         False, "epoch 0 did not close: circuit-malformed: why")
-    assert R.guard([R.row("w", False, "engine died", "log")], closed, []).checked == \
+    assert R.guard([R.row("w", False, "engine died", "log")], closed, [], control).checked == \
         "pass w was not served: engine died: log"
+
+
+def test_each_pass_serves_stock_the_arm_and_stock_again_each_first_in_turn() -> None:
+    assert R.order("recording", 3) == [(0, "stock"), (0, "recording"), (0, "control"), (1, "recording"),
+                                       (1, "control"), (1, "stock"), (2, "control"), (2, "stock"), (2, "recording")]
+    assert R.order("stock", 2) == [(0, "stock"), (0, "control"), (1, "control"), (1, "stock")]
+    assert set(R.ARMS) == {*R.PHASE, *R.REFUSED}
 
 
 
@@ -266,7 +275,6 @@ def test_the_command_refuses_an_arm_with_no_driver(tmp_path: Path) -> None:
 
     root = Path(__file__).resolve().parents[3]
     module = ".".join(B.HERE.relative_to(root).parts) + ".bench"
-    p = subprocess.run([sys.executable, "-m", module, "serving", "--configuration", "c", "--arm", "poub", "--out",
+    p = subprocess.run([sys.executable, "-m", module, "serving", "--configuration", "c", "--arm", "memory", "--out",
                         str(tmp_path)], cwd=root, capture_output=True, text=True)
-    assert (p.returncode, p.stderr) == (2, "verity bench serving: refused: --arm poub: its driver does not exist yet; "
-                                           "serving measures recording\n")
+    assert (p.returncode, p.stderr) == (2, f"verity bench serving: refused: --arm memory needs {R.REFUSED['memory']}\n")

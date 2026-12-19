@@ -18,6 +18,8 @@ import test_e2e as E  # noqa: E402
 
 from verity_vllm.recorder import plugin  # noqa: E402
 
+ENV = plugin.ENV
+
 
 def load(name: str, path: Path) -> Any:
     spec = importlib.util.spec_from_file_location(name, path)
@@ -41,7 +43,7 @@ class Simulated:
         setting = json.loads(env[plugin.ENV]) if plugin.ENV in env else None
         recorder = E.IDLE if setting is None else plugin.Recorder(c, Path(setting["store"]), setting["every_steps"], {},
                                                                     x.serving(E.BUILD))
-        self.vllm, self.lock, self.n = E.Vllm(c, x, recorder), threading.Lock(), 0
+        self.vllm, self.lock, self.n, self.env = E.Vllm(c, x, recorder), threading.Lock(), 0, env
 
     def post(self, body: dict[str, Any]) -> dict:
         if len(body["prompt"]) > LONGEST:
@@ -169,13 +171,28 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
                         "program_bytes"} and got["aligned_launches_ratio"] == 1.0
 
 
-def test_the_benchmark_measures_each_pass_as_its_own_epoch_and_holds_its_guard(toy, tmp_path: Path) -> None:
+def test_the_benchmark_interleaves_stock_the_arm_and_the_control_and_records_each_pass_as_its_own_epoch(
+        toy, tmp_path: Path) -> None:
     m = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2", "passes": 2},
                   tmp_path)
     assert m.guard.held, m.guard
     assert {k: len(v) for k, v in m.samples.items()} == {"throughput_ratio": 2, "latency_p90_ratio": 2}
-    assert [r["epoch"] for r in json.loads((tmp_path / "close" / "close.json").read_text())["epochs"]] == [0, 1]
+    assert [ENV in e.env for e in toy["launched"]] == [False, True, False, True, False, False]
+    recorded = [r["epoch"] for r in json.loads((tmp_path / "store" / "record.json").read_text())["workloads"]]
+    assert len(recorded) == 2 and [r["epoch"] for r in json.loads((tmp_path / "close" / "close.json").read_text())[
+        "epochs"]] == recorded
+    assert {k: len(v) for k, v in json.loads((tmp_path / "control.json").read_text()).items()} == {
+        "throughput_ratio": 2, "latency_p90_ratio": 2}
+    assert "stock against stock" in m.guard.checked
     assert m.dataset.startswith("generated:token-requests/v1:seed=0:")
+
+
+def test_the_stock_arm_is_stock_against_stock_and_records_nothing(toy, tmp_path: Path) -> None:
+    m = R.measure("toy", {**R.PARAMETERS, "arm": "stock", "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2",
+                          "passes": 1}, tmp_path)
+    assert m.guard.held and m.guard.checked.startswith("every pass served by every run"), m.guard
+    assert len(toy["launched"]) == 2 and not any(ENV in e.env for e in toy["launched"])
+    assert not (tmp_path / "store").exists() and not (tmp_path / "close").exists()
 
 
 def in_process(toy: dict[str, Any]) -> Any:
