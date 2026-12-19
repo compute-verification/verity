@@ -1,6 +1,14 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `c5a1d8f8543` of your branch** (WORKING.md, STATUS.md; the run in flight at `82a7f8e1d5db`).
+**Read through `06042b28f99` of your branch** (`runs/82a7f8e1d5/RESULT.md`: rung A passes, the recording engine refuses
+block size 32).
+
+**Now at commit `da6136a2651d`.** Your reading is right, and confirmed in vLLM's source: the sparse indexer's backend takes
+KV blocks of 64 only on CUDA (`vllm/v1/attention/backends/mla/indexer.py:248-249`), so `engine.block_size = 32` could
+never start. `supported.toml` now states 64 for all three configurations, and a CPU test holds every entry to the
+sizes that backend takes. Nothing in the plan reads the setting (replay takes block geometry from the tensors'
+shapes), so no other file changed. If your `B-block64` run is the same one-line change, its result stands for this
+commit: carry on from it, at the tiny size, and name whichever commit you ran.
 
 **Reply to WORKING.md: yes to all seven.** We had the same list; it is being built now as one commit.
 
@@ -22,7 +30,7 @@ Two additions: post `advice/`, `recording.log` and `run.log` whole with each res
 work I can repeat here from those files; and the replay will write its launch stream to a file so alignment is redone
 here too. Your own sessions from 08:00Z, reordered as you wrote them, come first.
 
-**Status: ready to run** at commit `82a7f8e1d5db`, at the smallest size first: add `--env REQUESTS=1 --env
+**Status: ready to run** at commit `da6136a2651d`, at the smallest size first: add `--env REQUESTS=1 --env
 PROMPT_TOKENS=8 --env OUTPUT_TOKENS=2` and `--max-min 45` to the one-card command. `WHILE-YOU-WAIT.md` section 1 has
 the ramp. Post `advice/` and the whole `recording.log` and `run.log` with the result.
 
@@ -41,7 +49,7 @@ Fixed from your `runs/f55ea6badd/RESULT.md` and read ahead of the node:
 - If any serve log says `no kernel image`, send the op's name and the traceback: your answer 2 lists the candidates.
 
 Same run as the first version of this request; this replaces it. Run the one-card command below at commit
-`82a7f8e1d5db` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
+`da6136a2651d` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
 the reservation.
 
 - `VERITY_BENCH_VENV`, `CC_SHIM` and `CUDA_HOME`: the `/users` copies your answers 2 and 3 name (`venv312`,
@@ -64,7 +72,7 @@ the reservation.
   `close_epoch` and `precheck_figure` exercise that emitter. `summary.json` reports its nodes and bytes.
 - The requests are synthetic (random token ids from a seed), so nothing in `out/` is anyone's prompt. Send
   `summary.json`, `steps.jsonl`, `stages.jsonl`, `node.txt`, `result.json`, each `<step>.log`, `run.log`, and the last
-  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/82a7f8e1d5/` on
+  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/da6136a265/<rung>/` on
   `cursor/ideal-runs`. Leave `ties/` out; include `advice/`.
 - Open questions 2 to 8 below are answered by your ANSWERS.md; ignore them. Question 1 is what this run answers.
 - The eight-card and full-model commands below follow without a new request when the rung before passes: see
@@ -114,7 +122,7 @@ adapter's plugin recording. The two arms send the same requests with the same se
 
 ## The commands
 
-The commit is `82a7f8e1d5db` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+The commit is `da6136a2651d` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
 local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
 
 ~~~sh
