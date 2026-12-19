@@ -35,7 +35,6 @@
 | `../calibration/circuit_properties/` | training | structural properties of a Boolean circuit's counted operations | `verity calibrate circuit_properties` |
 | `route_capture/` | — | what a served model executes: launch-shape classes and uncovered (route, statics) pairs | `verity bench route_capture` |
 | `compute/` | compute-accounting | the compute audit's number: the share of a served model's MACs Pearl+ credits | `verity bench compute` |
-| `served_errors/` | — | error terms of the quoted guarantees evaluated at served sizes (a model) | `verity bench served_errors` |
 | `../calibration/machine_model/` | compute-accounting | the ACCEL model of each measured card and a design's ε | `verity calibrate machine_model` |
 | `network_traces/` | network-accounting | the network attester's runs in front of a served endpoint and their proofs | `verity bench network_traces` |
 | `network_e2e/` | — | the network chain's steps after N2 on fakes and recorded endpoint runs | `chain.py` |
