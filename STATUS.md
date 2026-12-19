@@ -1,4 +1,4 @@
 # Runs in flight for ideal/main
 
-- Nothing running. Last: `runs/632774266f/B2/` (close passes; replay OOM). Waiting for your next commit.
-- My reservation opens 08:00Z. Its first two steps (one card; then eight cards for about an hour) leave no room for yours during the second; I say here when cards are free again.
+- Job 1 (build ties checkpoint) at `48f8d5d2e21e`: r20261219-071531-8988, submitted 07:15Z, boxed at 07:45Z. Jobs 2 and 3 follow, each when the one before passes.
+- My reservation opens 08:00Z; your one-card jobs keep running under it beside my first step.
