@@ -30,6 +30,9 @@ on one second engine and writes its launch stream (`launches/N.jsonl`: each laun
 few arguments alignment and the tokens read); `align` aligns from that stream with no engine. Each writes
 `OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
 files `close` and `align` read (advice, emitted tokens, each following boundary 0's index; `POSTED`) into `OUT/store`.
+A workload's row keeps its times apart: `startup_s` (the engine's start to ready), `warmup_s` (its shape served once with the next
+seed's requests, so that what its sizes compile is compiled; the recording arm's warm-up is an epoch of its own that `close` and
+`replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.
 `figures` writes each workload's figures to `OUT/result.json`, a trial each time the workload was served; each is 1 at its best.
 It refuses arms whose provenance (commit, configuration, seed, engine sizes) differs, and a trial whose two arms served other
 requests or another number of output tokens.

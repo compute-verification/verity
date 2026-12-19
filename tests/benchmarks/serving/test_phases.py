@@ -86,10 +86,22 @@ def toy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return {"c": c, "checkpoint": checkpoint, "launched": launched}
 
 
-def record(toy: dict[str, Any], out: Path, store: Path, listed: str) -> tuple[int, dict]:
+def record(toy: dict[str, Any], out: Path, store: Path, listed: str, warmup: bool = False) -> tuple[int, dict]:
     rc = R.main(["record", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--store", str(store),
-                 "--workloads", listed, "--out", str(out)])
+                 "--workloads", listed, "--out", str(out), "--warmup" if warmup else "--no-warmup"])
     return rc, json.loads((out / "record.json").read_text())
+
+
+def test_a_warmed_workload_is_timed_in_the_epoch_after_its_warm_up_which_close_and_replay_leave_out(
+        toy, tmp_path: Path) -> None:
+    rc, got = record(toy, tmp_path / "out", tmp_path / "store", "1x1x2,1x1x3", warmup=True)
+    assert rc == 0 and got["warmups"] == [0, 2] and [r["epoch"] for r in got["workloads"]] == [1, 3]
+    assert all({"startup_s", "warmup_s", "close_s", "served"} <= set(r) for r in got["workloads"])
+    assert got["provenance"]["warmup"] is True
+    assert [r["served"]["output_tokens"] for r in got["workloads"]] == [2, 3]
+    assert [n for n, _ in R.epochs(tmp_path / "store")] == [1, 3]
+    assert R.main(["close", "--store", str(tmp_path / "store"), "--out", str(tmp_path / "close")]) == 0
+    assert [r["epoch"] for r in json.loads((tmp_path / "close" / "close.json").read_text())["epochs"]] == [1, 3]
 
 
 def test_the_list_runs_each_workload_as_its_own_epoch_on_one_engine_per_boundary_interval(toy, tmp_path: Path) -> None:
@@ -159,7 +171,7 @@ def test_align_from_a_stream_names_a_wrong_signature_as_the_replay_does(toy, tmp
 
 def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None:
     store = tmp_path / "store"
-    record(toy, tmp_path / "out", store, "1x1x2")
+    record(toy, tmp_path / "out", store, "1x1x2", warmup=True)
     R.main(["plain", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--workloads", "1x1x2",
             "--out", str(tmp_path / "plain")])
     R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")])
@@ -232,7 +244,7 @@ def test_two_jobs_share_a_work_directory_each_its_own_record(toy, tmp_path: Path
     for s, name in ((one, "r1"), (two, "r2")):
         assert s["ok"], s
         assert s["phases"][0]["left"] == [str(work / "records" / name / "store")]
-        assert s["phases"][1]["items"][0]["epoch"] == 0
+        assert s["phases"][1]["items"][0]["epoch"] == 1
     third = job("r3", ["close", "replay"], record="r1")
     assert third["ok"] and json.loads((tmp_path / "r3" / "close" / "close.json").read_text())["store"] == \
         str(work / "records" / "r1" / "store")

@@ -186,13 +186,14 @@ def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
     return {k: arguments[k] for k in STOCK if k in arguments}
 
 
-def provenance(configuration: str, arguments: Mapping[str, Any], seed: int) -> dict[str, Any]:
+def provenance(configuration: str, arguments: Mapping[str, Any], seed: int, warmup: bool) -> dict[str, Any]:
     """What two arms must share for one's figures to be set against the other's: the commit, the configuration, the
-    requests' seed and every engine argument both serve with but the checkpoint's path."""
+    requests' seed, whether each workload was warmed first, and every engine argument both serve with but the
+    checkpoint's path."""
     from verity_measure.result import commit
 
     head, dirty = commit()
-    return {"commit": head, "dirty": dirty, "configuration": configuration, "seed": seed,
+    return {"commit": head, "dirty": dirty, "configuration": configuration, "seed": seed, "warmup": warmup,
             "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
 
 
@@ -490,7 +491,11 @@ def first_free(store: Path) -> int:
 def serve(arm: str, a: argparse.Namespace) -> int:
     """``a.workloads`` served by arm ``arm``, each its own row: on one engine start (the recording arm: one a boundary
     interval, in the list's order), the recording arm's each its own epoch, closed by serving before the next. A
-    refused workload leaves the rest to run; an engine that died or did not close an epoch ends the list."""
+    refused workload leaves the rest to run; an engine that died or did not close an epoch ends the list.
+
+    A row's times are apart: ``startup_s`` (its engine's start to ready), ``warmup_s`` (the workload's shape served
+    once with the next seed's requests, which compiles what its sizes compile, the recording arm's as an epoch of its
+    own that `epochs` leaves out), ``served`` (the timed pass) and ``close_s`` (serving closing the timed epoch)."""
     from verity_vllm.configuration import Mode
     from verity_vllm.recorder.arming import BATCH_INVARIANT
     from verity_vllm.recorder.plugin import ENV
@@ -504,8 +509,10 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
     listed = workloads(a.workloads)
     rows: list[dict[str, Any]] = []
+    warmups: list[int] = []
     result: dict[str, Any] = {"configuration": configuration.name, "arm": arm,
-                              "provenance": provenance(configuration.name, served, a.seed), "workloads": rows}
+                              "provenance": provenance(configuration.name, served, a.seed, a.warmup),
+                              "warmups": warmups, "workloads": rows}
     store: Path | None = None
     if arm == "record":
         store = a.store
@@ -542,6 +549,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             ended = "an earlier engine did not start"
             save()
             continue
+        startup_s = round(time.monotonic() - start, 1)
         n = first_free(store) if store is not None else None
         try:
             for w in group:
@@ -550,8 +558,18 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                     continue
                 identity, requests = w.requests(served["model"], vocab_size, a.seed)
                 at = log.stat().st_size if log.exists() else 0
-                start, failed, more = time.monotonic(), None, {"dataset": identity}
+                start, failed, more = time.monotonic(), None, {"dataset": identity, "startup_s": startup_s}
                 try:
+                    if a.warmup:
+                        t = time.monotonic()
+                        warm = w.requests(served["model"], vocab_size, a.seed + 1)[1]
+                        drive(server, warm, w.concurrency)
+                        if store is not None and n is not None and Layout(store / str(n)).advice.exists():
+                            served_close(server, Layout(store / str(n)), Layout(store / str(n + 1)),
+                                         {**warm[0], "prompt": warm[0]["prompt"][:1], "max_tokens": 1})
+                            warmups.append(n)
+                            n += 1
+                        more["warmup_s"] = round(time.monotonic() - t, 1)
                     more["served"] = drive(server, requests, w.concurrency)
                 except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
                     told = refusal(log, 1, at)
@@ -617,13 +635,14 @@ def view(store: Path, n: int) -> Iterator[Path]:
 
 
 def epochs(store: Path) -> list[tuple[int, str | None]]:
-    """The store's epochs serving closed, each with the workload record.json names for it."""
-    names = {}
+    """The store's epochs serving closed, each with the workload record.json names for it; no warm-up's."""
+    names, warm = {}, set()
     if (store / "record.json").is_file():
-        names = {r["epoch"]: r["name"] for r in json.loads((store / "record.json").read_text())["workloads"]
-                 if r.get("epoch") is not None}
+        doc = json.loads((store / "record.json").read_text())
+        names = {r["epoch"]: r["name"] for r in doc["workloads"] if r.get("epoch") is not None}
+        warm = set(doc.get("warmups", ()))
     found = sorted(int(p.parent.name) for p in store.glob("*/stop") if p.parent.name.isdigit())
-    return [(n, names.get(n)) for n in found if (store / str(n) / "advice").is_file()]
+    return [(n, names.get(n)) for n in found if n not in warm and (store / str(n) / "advice").is_file()]
 
 
 def configuration_of(store: Path, name: str | None) -> str:
@@ -881,6 +900,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s.add_argument("--workloads", default=WORKLOADS, help="DATASET[:SPLIT][@C][/E],...: an input dataset, or RxPxO "
                        "(requests x prompt tokens x output tokens), @ concurrency, / steps between boundaries")
         s.add_argument("--seed", type=int, default=0)
+        s.add_argument("--warmup", action=argparse.BooleanOptionalAction, default=True,
+                       help="serve each workload's shape once, with the next seed's requests, before its timed pass")
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
         if arm == "plain":
@@ -1025,17 +1046,20 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
               str(p["seed"]), "--startup-s", str(p["startup_s"]), *bits]
     topk = ["--stock-topk", str(p["stock_topk"])] if p["stock_topk"] else []
     runs: dict[str, list[dict[str, Any]]] = {}
+    warm: list[int] = []
     for i, run in order(arm, int(p["passes"])):
         phase = PHASE.get(run, "plain")
         more = ["--store", str(store)] if phase == "record" else topk
         main([phase, *served, *more, "--out", str(out / f"{run}-{i}")])
         path = out / f"{run}-{i}" / f"{phase}.json"
-        got = json.loads(path.read_text())["workloads"] if path.is_file() else []
+        doc = json.loads(path.read_text()) if path.is_file() else {}
+        got = doc.get("workloads", [])
+        warm += doc.get("warmups", []) if phase == "record" else []
         runs.setdefault(run, []).append(got[0] if got else row(f"{run} {i}", False, "not served", "no row written"))
     recording = arm == "recording"
     if recording:
         recorded = json.loads((store / "record.json").read_text()) if (store / "record.json").is_file() else {}
-        write_json(store / "record.json", {**recorded, "workloads": runs[arm]})
+        write_json(store / "record.json", {**recorded, "warmups": warm, "workloads": runs[arm]})
         main(["close", "--store", str(store), "--out", str(out / "close"), *bits])
         main(["replay", "--store", str(store), "--checkpoint", checkpoint, "--blocks", str(p["blocks"]), "--out",
               str(out / "replay"), *bits])
