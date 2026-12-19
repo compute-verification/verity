@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_bench import jobs, kit
+from verity_bench.kit import SUPERSEDED_BY
 from verity_bench.kit_report import checked_by_of
 from verity_bench.vllm import result as result_format
 from verity_bench.vllm.presets import (SOURCE_ROOT, SPEC_ROOT, expand_sweep, load_spec, resolve_spec, spec_file,
@@ -38,7 +39,6 @@ SERVED = "stock-fp8@compiled"
 PER_OUTPUT, PER_DECODE = "time_per_output_token_s", "decode_time_per_token_s"
 CAVEAT_KEYS = ("label", "note")
 LIVE_CAVEAT_KEYS = ("label", "row", "note")
-SUPERSEDED_BY = "superseded_by"
 RUN_OF_RECORD = "run_of_record"
 #: a run's `SPEC@CARD` where its record names its spec by a path or id it no longer has
 SPEC_LABEL = "spec"
