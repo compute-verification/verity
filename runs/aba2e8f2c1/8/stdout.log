@@ -1,0 +1,4 @@
+session: record (at most 15 min)
+session: close (at most 20 min)
+session: replay (at most 25 min)
+session: FAILED replay: launch-diverged: 4x64x16@4/256: step 0 rank 0: step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)

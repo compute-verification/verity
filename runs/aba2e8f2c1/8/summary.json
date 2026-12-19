@@ -1,0 +1,322 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "job": "r20261219-121559-0752",
+ "ok": false,
+ "phases": [
+  {
+   "detail": null,
+   "items": [
+    {
+     "close_s": 0.1,
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=e60835c0347da9e841cd34f97647e4f503692e0ce80410bf62db3a469782581b|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "epoch": 0,
+     "name": "4x64x16@4/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.8,
+     "served": {
+      "latency_max_s": 0.7204141430556774,
+      "latency_p50_s": 0.719579154450912,
+      "latency_p90_s": 0.7203684752341359,
+      "output_tokens": 64,
+      "requests": 4,
+      "tokens_per_s": 88.08185746596068,
+      "wall_s": 0.7265968479914591
+     },
+     "workload": {
+      "concurrency": 4,
+      "dataset": "4x64x16",
+      "every_steps": 256,
+      "split": ""
+     }
+    }
+   ],
+   "left": [
+    "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-121559-0752/store"
+   ],
+   "name": "record",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 329.7
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "circuit_refused": null,
+     "detail": null,
+     "epoch": 0,
+     "name": "4x64x16@4/256",
+     "pass": true,
+     "prechecked": {
+      "accepted": 14160,
+      "calls": 16425,
+      "messages": {
+       "Accept_v1{K=5}": "Accept_v1{K=5}: cand 20 B, argmax 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+       "BatchedGemm_v1{B=8,K=192,N=512,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "BatchedGemm_v1{B=8,K=192,N=512,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: x 3072 B, w 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "BatchedGemm_v1{B=8,K=512,N=256,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "BatchedGemm_v1{B=8,K=512,N=256,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: x 8192 B, w 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "CublasSplitKGemmF32Out_v1{K=6144,N=256,SPLIT_K=3,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "CublasSplitKGemmF32Out_v1{K=6144,N=256,SPLIT_K=3,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: x 12288 B, w 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "CublasSplitKGemm_v1{K=12288,N=6144,SPLIT_K=3,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "CublasSplitKGemm_v1{K=12288,N=6144,SPLIT_K=3,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "CublasSplitKGemm_v1{K=6144,N=154880,SPLIT_K=2,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "CublasSplitKGemm_v1{K=6144,N=154880,SPLIT_K=2,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "CublasSplitKGemm_v1{K=6144,N=160,SPLIT_K=3,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "CublasSplitKGemm_v1{K=6144,N=160,SPLIT_K=3,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: x 12288 B, w 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Embedding_v1{V=154880,H=6144}": "Embedding_v1{V=154880,H=6144}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "Gemm_v2{K=12288,N=6144,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "Gemm_v2{K=12288,N=6144,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "Gemm_v2{K=6144,N=154880,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}": "Gemm_v2{K=6144,N=154880,DOT={\"fn\":\"HopperBF16WgmmaDot16_v1\"}}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "LlBf16DotprodGemm_v1{N=256,K=6144,BS=256,VEC=8,FMA=1}": "LlBf16DotprodGemm_v1{N=256,K=6144,BS=256,VEC=8,FMA=1}: x 12288 B, w 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "MoeFfnTrtllm_v1{E=256,TOPK=8,SCALE={\"f64\":\"0x1.4000000000000p+1\"},H=6144,I=256}": "MoeFfnTrtllm_v1{E=256,TOPK=8,SCALE={\"f64\":\"0x1.4000000000000p+1\"},H=6144,I=256}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+       "ScaledMmMxf8Rows_v1{K=1536,N=6144}": "ScaledMmMxf8Rows_v1{K=1536,N=6144}: xq 1536 B, sx 12 B, w 9437184 B, ws 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMmMxf8Rows_v1{K=2048,N=2048}": "ScaledMmMxf8Rows_v1{K=2048,N=2048}: xq 2048 B, sx 16 B, w 4194304 B, ws 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMmMxf8Rows_v1{K=2048,N=4096}": "ScaledMmMxf8Rows_v1{K=2048,N=4096}: xq 2048 B, sx 16 B, w 8388608 B, ws 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMmMxf8Rows_v1{K=2048,N=6144}": "ScaledMmMxf8Rows_v1{K=2048,N=6144}: xq 2048 B, sx 16 B, w 12582912 B, ws 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMmMxf8Rows_v1{K=256,N=6144}": "ScaledMmMxf8Rows_v1{K=256,N=6144}: xq 256 B, sx 2 B, w 1572864 B, ws 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMmMxf8Rows_v1{K=6144,N=2624}": "ScaledMmMxf8Rows_v1{K=6144,N=2624}: xq 6144 B, sx 48 B, w 16121856 B, ws 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMmMxf8Rows_v1{K=6144,N=3072}": "ScaledMmMxf8Rows_v1{K=6144,N=3072}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+       "ScaledMmMxf8Rows_v1{K=6144,N=512}": "ScaledMmMxf8Rows_v1{K=6144,N=512}: xq 6144 B, sx 48 B, w 3145728 B, ws 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "TokenSelectNanFirst_v1{V=154880}": "TokenSelectNanFirst_v1{V=154880}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "TokenSelect_v1{V=154880}": "TokenSelect_v1{V=154880}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes"
+      },
+      "ratio": 0.8621004566210045,
+      "refused": {
+       "size": 2205,
+       "small": 60
+      }
+     },
+     "program": {
+      "applications": 139548,
+      "blocks": 139549,
+      "bytes": 6496740,
+      "nodes": 6859
+     },
+     "ran": true,
+     "reason": null,
+     "seconds": 36.5
+    }
+   ],
+   "left": [
+    "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-121559-0752/store/close.json"
+   ],
+   "name": "close",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 42.7
+  },
+  {
+   "detail": "4x64x16@4/256: step 0 rank 0: step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)",
+   "items": [
+    {
+     "aligned": {
+      "aligned": 3459,
+      "first_divergence": {
+       "aligned": 219,
+       "detail": "step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)",
+       "planned": 335,
+       "rank": 0,
+       "reason": "launch-diverged",
+       "replay_block": 0,
+       "step": 0,
+       "tokens": true
+      },
+      "planned": 5315,
+      "ratio": 0.650799623706491,
+      "rows": [
+       {
+        "aligned": 219,
+        "detail": "step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 335,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 1 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 2 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 2,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 3 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 3,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 4 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 4,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 5 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 5,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 6 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 6,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 7 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 7,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 8 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 8,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 9 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 9,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 10 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 10,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 11 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 11,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 12 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 12,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 13 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 13,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 14 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 14,
+        "tokens": true
+       },
+       {
+        "aligned": 216,
+        "detail": "step 15 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+        "planned": 332,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 15,
+        "tokens": true
+       }
+      ],
+      "steps": 16,
+      "steps_tokens_equal": 16
+     },
+     "detail": "step 0 rank 0: step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)",
+     "epoch": 0,
+     "launches": "/users/daniel_reuter/verity-jobs/r20261219-121559-0752-20261219T121613Z/result/runs/r20261219-121559-0752/out/replay/launches/0.jsonl",
+     "materialize": [
+      {
+       "detail": null,
+       "name": "0",
+       "pass": true,
+       "ran": true,
+       "reason": null,
+       "seconds": 0.0
+      }
+     ],
+     "name": "4x64x16@4/256",
+     "pass": false,
+     "ran": true,
+     "reason": "launch-diverged",
+     "seconds": 628.0
+    }
+   ],
+   "left": [
+    "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-121559-0752/store/replay.json"
+   ],
+   "name": "replay",
+   "pass": false,
+   "ran": true,
+   "reason": "launch-diverged",
+   "seconds": 645.6
+  }
+ ],
+ "work": "/scratch/daniel_reuter/verity-b300/ideal-cache"
+}

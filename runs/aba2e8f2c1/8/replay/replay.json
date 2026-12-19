@@ -1,0 +1,205 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 3459,
+    "first_divergence": {
+     "aligned": 219,
+     "detail": "step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)",
+     "planned": 335,
+     "rank": 0,
+     "reason": "launch-diverged",
+     "replay_block": 0,
+     "step": 0,
+     "tokens": true
+    },
+    "planned": 5315,
+    "ratio": 0.650799623706491,
+    "rows": [
+     {
+      "aligned": 219,
+      "detail": "step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 335,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 1 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 2 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 3 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 3,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 4 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 4,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 5 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 5,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 6 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 6,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 7 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 7,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 8 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 8,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 9 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 9,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 10 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 10,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 11 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 11,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 12 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 12,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 13 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 13,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 14 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 14,
+      "tokens": true
+     },
+     {
+      "aligned": 216,
+      "detail": "step 15 rank 0 launch 216: call 1 port p: reads part of a copy (aten.copy_.default)",
+      "planned": 332,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 15,
+      "tokens": true
+     }
+    ],
+    "steps": 16,
+    "steps_tokens_equal": 16
+   },
+   "detail": "step 0 rank 0: step 0 rank 0 launch 219: call 1 port p: reads part of a copy (aten.copy_.default)",
+   "epoch": 0,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-121559-0752-20261219T121613Z/result/runs/r20261219-121559-0752/out/replay/launches/0.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "4x64x16@4/256",
+   "pass": false,
+   "ran": true,
+   "reason": "launch-diverged",
+   "seconds": 628.0
+  }
+ ],
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-121559-0752/store"
+}
