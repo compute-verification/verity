@@ -1,5 +1,5 @@
-"""The token embedding in training: its forward is `operations.embedding.TokenEmbedding_v1` on each token, and its backward the
-weight's gradient, ``embedding_dense_backward`` on CUDA (``padding_idx`` -1, no ``scale_grad_by_freq``).
+"""The token embedding's backward, the table's gradient (its forward is `embedding.TokenEmbedding_v1` on each token):
+``embedding_dense_backward`` on CUDA (``padding_idx`` -1, no ``scale_grad_by_freq``).
 
     TokenEmbeddingGradient_v1{tokens, rows, width, format, routine}
         (token: tokens x 32 bits, gradient: tokens x width words) -> rows x width words
@@ -10,7 +10,7 @@ outside [0, rows) adds nothing. ``format`` is the gradient's word, "bf16" (Boole
 "feature_kernel" (``embedding_backward_feature_kernel``, at most 3072 tokens: in each chunk of 32 consecutive positions an id's
 tokens are summed in f32 from the first one's gradient in position order, then ``grad_weight += scalar_t(sum)``) or
 "partial_sums" (above 3072: the ids stable-sorted, partials of 10 of an id's tokens summed from +0 in position order, then the
-partials from +0, stored as ``scalar_t``). The reference is `embedding_reference`.
+partials from +0, stored as ``scalar_t``). The reference is `embedding_backward_reference`.
 
 The circuit sorts the tokens' rows once by (id, position) (`sort_network`, each comparator a Swap, an id outside [0, rows) as
 rows, so it lands in no row), scans the sorted ids once for each token's flags (Flags: seg, its id's first; start, a partial's

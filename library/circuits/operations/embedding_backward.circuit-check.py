@@ -1,4 +1,4 @@
-"""circuit-check's bindings of `operations.training.embedding`: the bf16 gradient's inner Calls at both routines, whose bodies
+"""circuit-check's bindings of `operations.embedding_backward`: the bf16 gradient's inner Calls at both routines, whose bodies
 reach every bf16 Call, and the f32 gradient on each routine (feature_kernel at 40 tokens of 9 rows and 3 features, partial_sums
 at the least token count it runs at, 3073 tokens of 2 rows and 1 feature), whose bodies reach every F32 Call."""
 from __future__ import annotations
@@ -9,7 +9,7 @@ from typing import Any, Callable
 def _boolean_roots() -> list[Any]:
     from verity.circuits.defs import bind
 
-    from operations.training import embedding as E
+    from operations import embedding_backward as E
 
     return [
         bind(E.TokenEmbeddingGradientSort, tokens=40, rows=9, width=3),
@@ -29,7 +29,7 @@ def _boolean_roots() -> list[Any]:
 def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     from verity.circuits.defs import bind
 
-    from operations.training import embedding as E
+    from operations import embedding_backward as E
 
     return [
         ("TokenEmbeddingGradient_v1/f32", lambda: bind(E.TokenEmbeddingGradient, tokens=40, rows=9, width=3, format="f32",

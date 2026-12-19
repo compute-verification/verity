@@ -1,4 +1,4 @@
-"""`embedding.TokenEmbeddingGradient`'s reference on words in numpy."""
+"""`embedding_backward.TokenEmbeddingGradient`'s reference on words in numpy."""
 from __future__ import annotations
 
 import numpy as np
