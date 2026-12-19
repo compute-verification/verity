@@ -1,6 +1,7 @@
-"""What recording costs: one supported configuration served by vLLM's OpenAI server plain and with the adapter
-recording, on the same requests and seed; then the recorded epoch closed, the blocks asked for materialized and the
-values released."""
+"""What recording costs, how much of the replay aligns with the plan, and how much of the circuit Verity's form states:
+one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the same requests
+and seed; then the recorded epoch closed, every replay block replayed and aligned against its plans, the circuit's
+expressible share counted, the blocks asked for materialized where the circuit is stated, and the values released."""
 
 from __future__ import annotations
 
@@ -79,10 +80,18 @@ def environment(base: Mapping[str, str], configured: Mapping[str, str], invarian
     return env if record is None else {**env, plugin: record}
 
 
+EXTENSIONS = "verity_vllm.extensions:DEFAULT"
+
+
 def recording(configuration: str, store: Path, every_steps: int) -> str:
     """The recorder plugin's setting."""
     return json.dumps({"configuration": configuration, "store": str(store), "every_steps": every_steps,
-                       "extensions": "verity_vllm.extensions:DEFAULT"}, sort_keys=True)
+                       "extensions": EXTENSIONS}, sort_keys=True)
+
+
+def replaying(configuration: str) -> str:
+    """The second engine's setting, which its processes arm their pins from as they start."""
+    return json.dumps({"configuration": configuration, "extensions": EXTENSIONS}, sort_keys=True)
 
 
 def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab: int, seed: int) -> list[dict]:
@@ -117,6 +126,31 @@ def cost(plain: Mapping[str, float], recorded: Mapping[str, float]) -> dict[str,
             "latency_p50_ratio": recorded["latency_p50_s"] / plain["latency_p50_s"],
             "latency_p90_ratio": recorded["latency_p90_s"] / plain["latency_p90_s"],
             "extra_percent": 100.0 * (plain["tokens_per_s"] / recorded["tokens_per_s"] - 1.0)}
+
+
+def aligned(rows: Sequence[Any]) -> dict[str, Any]:
+    """Launches aligned before each (replay block, step, rank)'s first divergence over those planned, with every row
+    (`verity_vllm.adapter.Aligned`) and the first that diverged."""
+    planned, done = sum(r.planned for r in rows), sum(r.aligned for r in rows)
+    first = next((dict(vars(r)) for r in rows if r.reason is not None), None)
+    return {"ratio": done / planned if planned else 1.0, "aligned": done, "planned": planned,
+            "steps": len({(r.replay_block, r.step) for r in rows}),
+            "steps_tokens_equal": len({(r.replay_block, r.step) for r in rows if r.tokens}),
+            "first_divergence": first, "rows": [dict(vars(r)) for r in rows]}
+
+
+def expressible(share: Any) -> dict[str, Any]:
+    """The reads and calls Verity's circuit form cannot state, in all and by kind, beside the calls
+    (`verity_vllm.compiler.circuit.Expressible`)."""
+    return {"inexpressible": sum(share.inexpressible.values()), "calls": share.calls,
+            "kinds": dict(share.inexpressible)}
+
+
+def figures(result: Mapping[str, Any]) -> dict[str, float]:
+    """The three figures a run is tracked by."""
+    return {"recording_throughput_ratio": result["cost"]["throughput_ratio"],
+            "aligned_launches_ratio": result["aligned"]["ratio"],
+            "inexpressible": result["expressible"]["inexpressible"]}
 
 
 def chosen(text: str, count: int) -> list[int]:
@@ -183,15 +217,18 @@ def stop(server: subprocess.Popen, grace_s: float = 120.0) -> None:
         os.killpg(server.pid, signal.SIGKILL)
 
 
-def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> None:
-    """End the epoch: serving closes it at its next step, so one request is sent each time it is still open."""
+def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> bool:
+    """End the epoch: serving closes it at its next step, so one request is sent each time it is still open. Whether
+    its circuit is stated: False where it is refused ``wiring-inexpressible``, which leaves the plans measurable."""
     from verity_vllm.errors import Refused
 
     for _ in range(tries):
         try:
             end_epoch()
-            return
+            return True
         except Refused as e:
+            if e.reason == "wiring-inexpressible":
+                return False
             if e.reason != "epoch-open":
                 raise
         step()
@@ -201,9 +238,10 @@ def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int 
 def main(argv: Sequence[str] | None = None) -> int:
     a = parse(sys.argv[1:] if argv is None else argv)
     from verity_vllm import Adapter
+    from verity_vllm import adapter as A
     from verity_vllm.configuration import Mode, load
     from verity_vllm.extensions import DEFAULT
-    from verity_vllm.recorder.arming import BATCH_INVARIANT
+    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY
     from verity_vllm.recorder.plugin import ENV
     from verity_vllm.replay.engine import Engine, arguments
 
@@ -217,6 +255,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     epoch = adapter.begin_epoch()
     result: dict[str, Any] = {"configuration": configuration.name, "workload": {
         k: getattr(a, k) for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "seed")}}
+    stated = False
     for arm in ARMS:
         record = None if arm == "plain" else recording(configuration.name, store, a.every_steps)
         env = environment(os.environ, configuration.environment, invariant, ENV, record)
@@ -225,19 +264,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             result[arm] = drive(a.port, requests, a.concurrency)
             if arm == "recording":
                 start = time.monotonic()
-                close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
+                stated = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
                 result["end_epoch_s"] = time.monotonic() - start
         finally:
             stop(server)
     result["cost"] = cost(result["plain"], result["recording"])
-    blocks = epoch.blocks
-    picked = [blocks[i] for i in chosen(a.blocks, len(blocks))]
-    start = time.monotonic()
-    epoch.materialize_io(picked)
-    result["materialize"] = {"blocks": len(blocks), "materialized": len(picked), "seconds": time.monotonic() - start}
-    epoch.release_values()
+    os.environ[REPLAY] = replaying(configuration.name)
+    result["aligned"] = aligned(A.aligned(epoch))
+    result["expressible"] = expressible(A.expressible(epoch))
+    if stated:
+        blocks = epoch.blocks
+        picked = [blocks[i] for i in chosen(a.blocks, len(blocks))]
+        start = time.monotonic()
+        epoch.materialize_io(picked)
+        result["materialize"] = {"blocks": len(blocks), "materialized": len(picked), "seconds": time.monotonic() - start}
+        epoch.release_values()
+    result["figures"] = figures(result)
     (a.out / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
-    print(json.dumps(result["cost"], sort_keys=True))
+    print(json.dumps(result["figures"], sort_keys=True))
     return 0
 
 

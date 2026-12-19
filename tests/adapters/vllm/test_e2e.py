@@ -948,7 +948,7 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     assert set(share.inexpressible) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
     for kind, n in share.inexpressible.items():
         assert f"{kind}: {n}, first" in e.value.detail
-    assert 0 < share.expressible_calls < share.calls and sum(share.inexpressible.values()) <= share.port_reads
+    assert share.calls == 216
     rows = M.aligned(epoch)
     assert {(a.replay_block, a.step, a.rank) for a in rows} == {(b, s, q) for b, s in ((0, 0), (0, 1), (0, 2), (1, 3))
                                                                for q in range(3)}
@@ -959,7 +959,7 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
 def test_the_toy_replays_from_its_plans_with_every_launch_aligned_and_its_circuit_expressible(
         tmp_path: Path, world: int) -> None:
     """The replay figures come from the plans alone, by the replay `materialize_io` runs, which still supplies every
-    block after them; the expressible share counts every call and port read, none refused."""
+    block after them; the expressible share counts every call, none refused."""
     r = run(tmp_path, world=world)
     rows = M.aligned(r.epoch)
     assert [(a.replay_block, a.step, a.rank) for a in rows] == [(b, s, q) for b, s in ((0, 0), (0, 1), (1, 2), (1, 3))
@@ -967,8 +967,7 @@ def test_the_toy_replays_from_its_plans_with_every_launch_aligned_and_its_circui
     assert all(a.aligned == a.planned == len(r.vllm.last_plan.launches[0]) and a.reason is None and a.detail is None
                and a.tokens for a in rows)
     share = M.expressible(r.epoch)
-    assert share.calls == share.expressible_calls == len(r.epoch.blocks) - 2 and share.inexpressible == {}
-    assert share.port_reads >= share.calls
+    assert share.calls == len(r.epoch.blocks) - 2 and share.inexpressible == {}
     assert set(r.epoch.materialize_io(r.epoch.blocks)) == set(r.epoch.blocks)
     r.epoch.release_values()
     with pytest.raises(Refused, match="released"):

@@ -66,6 +66,9 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | a torch operation that computes nothing | a row of `replay/torch_ops.py` | `launch-diverged` |
 | a card, a configuration or a KV format | a card file, a table in `supported.toml`, a `KvFormat` | `configuration-malformed`, `card-mismatch` |
 
+An entry moves three figures, which `benchmarks/recording_overhead` measures on the cards: what recording costs, the
+launches the replay aligns, and the reads Verity's circuit form cannot state.
+
 Entries from outside the package go in one value, which the adapter and vLLM's processes all read. `DEFAULT` is
 `verity_vllm.extensions:DEFAULT`.
 

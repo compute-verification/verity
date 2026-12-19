@@ -106,12 +106,10 @@ class _Unit:
 
 @dataclass(frozen=True, kw_only=True)
 class Expressible:
-    """How much of the plans Core's circuit states: ``inexpressible`` counts each form of `INEXPRESSIBLE` (port reads,
-    or calls for ``layout``, ``unfilled`` and ``proof-block``); a call is expressible where nothing of it is counted."""
+    """The plans' ``calls``, and the count of each form of `INEXPRESSIBLE` Core's circuit cannot state (port reads, or
+    calls for ``layout``, ``unfilled`` and ``proof-block``)."""
 
     calls: int
-    expressible_calls: int
-    port_reads: int
     inexpressible: Mapping[str, int]
 
 
@@ -130,8 +128,7 @@ def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary]
 def expressible(plans: Sequence[StepPlan], regions: Sequence[Region]) -> Expressible:
     """What `circuit` counts of ``plans`` before it refuses."""
     units, _, w = _wiring(sorted(plans, key=lambda p: p.step), regions)
-    return Expressible(calls=len(units), expressible_calls=len(units) - len(w.bad), port_reads=w.port_reads,
-                       inexpressible=dict(sorted(w.refused.items())))
+    return Expressible(calls=len(units), inexpressible=dict(sorted(w.refused.items())))
 
 
 def _wiring(plans: Sequence[StepPlan], regions: Sequence[Region]
@@ -159,7 +156,6 @@ def _wiring(plans: Sequence[StepPlan], regions: Sequence[Region]
                 I.check_proof_block(t.fn, w.cuts.get(t.tid))
         except ValueError:
             w.refuse("proof-block", sum(n for (tid, _), n in counts.items() if tid == t.tid), t.tid)
-            w.bad.update(at for at, u in units.items() if u.template.tid == t.tid)
     return units, counts, w
 
 
@@ -215,8 +211,6 @@ class _Wiring:
         self.writers: dict[CallId, set[CallId]] = {}
         self.refused: Counter[str] = Counter()
         self.first: dict[str, str] = {}
-        self.bad: set[CallId] = set()
-        self.port_reads = 0
 
     def refuse(self, kind: str, n: int, where: str) -> None:
         self.refused[kind] += n
@@ -227,18 +221,14 @@ class _Wiring:
         lay = u.template.layout
         if lay is None:
             self.refuse("layout", 1, u.template.tid)
-            self.bad.add(at)
             return
         ports = {p: _Port(p, words, width, outer) for (p, words), width, outer in zip(lay.rows, lay.widths, lay.outer)}
         if set(sources) != set(ports) or not all(sources.values()):
             self.refuse("unfilled", 1, f"{at} {u.template.tid} reads {sorted(sources)} of {sorted(ports)}")
-            self.bad.add(at)
             return
         for p, pieces in sources.items():
-            self.port_reads += 1
             if (kind := self._port(at, u, ports[p], pieces)) is not None:
                 self.refuse(kind, 1, f"{at} {u.template.tid} {p}")
-                self.bad.add(at)
 
     def _port(self, at: CallId, u: _Unit, port: _Port, pieces: tuple[Source, ...]) -> str | None:
         kinds = {type(s) for s in pieces}

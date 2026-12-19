@@ -1,23 +1,31 @@
 # recording_overhead
 
-What recording costs: one supported configuration served twice on the same requests and seed, once plain and once with
-the vLLM adapter's recorder on.
+The vLLM adapter on a supported configuration, by three figures:
 
 ~~~sh
 verity bench recording_overhead --configuration glm53-fp8-b300-tp8-mtp5 --checkpoint DIR --out OUT
 ~~~
 
-It writes `OUT/result.json`: each arm's throughput and latencies, their ratio, and how long the recorded epoch took to
-close and to materialize the blocks asked for (`--blocks`). It needs vLLM on the configuration's cards with this
-tree's `verity-vllm` installed.
+It prints the three and writes them, each with its parts, to `OUT/result.json`; the ratios are 1 at their best, the
+count 0.
+
+| figure | is | its parts in `OUT/result.json` |
+| --- | --- | --- |
+| `recording_throughput_ratio` | tokens a second recording, over tokens a second plain, on the same requests and seed | `plain`, `recording`, `cost` |
+| `aligned_launches_ratio` | launches the second engine made as planned, before each step and rank's first divergence, over launches planned | `aligned`: each (replay block, step, rank) with its first divergence and whether its tokens are the served ones |
+| `inexpressible` | port reads and calls Verity's circuit form cannot state | `expressible`: the calls, and the count of each inexpressible kind |
+
+The replay is measured from the plans alone (`verity_vllm.adapter.aligned`), so it runs where the circuit is refused
+`wiring-inexpressible`; the blocks asked for (`--blocks`) are materialized only where it is not. It needs vLLM on the
+configuration's cards with this tree's `verity-vllm` installed.
 
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/recording_overhead
+uv run pytest tests/benchmarks/recording_overhead tests/adapters/vllm/test_e2e.py
 ~~~
 
-The arithmetic and the arguments, with no GPU.
+The figures' arithmetic, and the same measurement on the simulated vLLM, with no GPU.
 
 ## Status
 

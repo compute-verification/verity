@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -64,3 +65,22 @@ def test_blocks_are_chosen_by_index() -> None:
     assert R.chosen("all", 3) == [0, 1, 2] and R.chosen("2,0", 3) == [2, 0]
     with pytest.raises(ValueError, match="3 blocks"):
         R.chosen("3", 3)
+
+
+def test_the_replay_and_expressible_figures_with_their_parts() -> None:
+    def row(step: int, rank: int, planned: int, done: int, reason: str | None = None, tokens: bool = True) -> SimpleNamespace:
+        return SimpleNamespace(replay_block=0, step=step, rank=rank, planned=planned, aligned=done, reason=reason,
+                               detail=None if reason is None else "launch 3", tokens=tokens)
+    rows = [row(0, 0, 10, 10), row(0, 1, 10, 3, "launch-diverged"), row(1, 0, 10, 10, tokens=False), row(1, 1, 10, 10)]
+    a = R.aligned(rows)
+    assert (a["ratio"], a["aligned"], a["planned"], a["steps"], a["steps_tokens_equal"]) == (0.825, 33, 40, 2, 2)
+    assert a["first_divergence"] == {**vars(rows[1])} and len(a["rows"]) == 4
+    assert R.aligned([])["ratio"] == 1.0 and R.aligned([])["first_divergence"] is None
+    e = R.expressible(SimpleNamespace(calls=8, inexpressible={"carried": 3, "partial": 2}))
+    assert e == {"inexpressible": 5, "calls": 8, "kinds": {"carried": 3, "partial": 2}}
+    assert R.figures({"cost": {"throughput_ratio": 0.9}, "aligned": a, "expressible": e}) == {
+        "recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825, "inexpressible": 5}
+
+
+def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
+    assert json.loads(R.replaying("c")) == {"configuration": "c", "extensions": json.loads(R.recording("c", Path("/s"), 1))["extensions"]}
