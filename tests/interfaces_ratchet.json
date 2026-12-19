@@ -49,7 +49,6 @@
   "ValueProduced": 1
  },
  "scheme_name_tables": {
-  "benchmarks/numerical/python/verity_numerical/bench/placement.py": 1,
   "calibration/attester_timing/parties.py": 6,
   "calibration/attester_timing/run.py": 9,
   "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/served_commit.py": 1,
