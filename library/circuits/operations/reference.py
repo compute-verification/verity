@@ -3,8 +3,8 @@ definition (no GPU computes them). Arithmetic is f32; a ``format`` rounding (``b
 materialises a tensor of that format, and with ``format="f32"`` it is the identity. Every reduction is sequential, ascending,
 from +0. The numpy reference is `reference_numpy`.
 
-    ReferenceDot_v1{width}                                     (x, weight: width f32) -> f32
-    ReferenceLinear_v1{width, outputs, format, bias}           (x, weight: outputs x width, [bias: outputs]) -> outputs
+    ReferenceDot_v1{depth}                                     (x, weight: depth f32) -> f32
+    ReferenceLinear_v1{depth, width, format, bias}             (x, weight: width x depth, [bias: width]) -> width
     ReferencePointwise_v1{width, format, operation}            add, multiply: (x, y) -> width; relu, silu, gelu_tanh: (x) -> width
     ReferenceRmsNorm_v1{width, format}                         (x, weight, epsilon: f32) -> width
     ReferenceLayerNorm_v1{width, format}                       (x, weight, bias, epsilon: f32) -> width
@@ -12,8 +12,8 @@ from +0. The numpy reference is `reference_numpy`.
     ReferenceRotaryEmbedding_v1{heads, width, format}          (x: heads x width, cos, sin: width) -> heads x width
     ReferenceAttention_v1{keys, heads, kv_heads, width, format, scale}
                                                                (query: heads x width, key, value: keys x kv_heads x width) -> heads x width
-    ReferenceEmbedding_v1{vocabulary, width, format}           (token: i32, table: vocabulary x width) -> width
-    ReferenceArgmax_v1{vocabulary, format}                     (logits: vocabulary) -> token: i32
+    ReferenceEmbedding_v1{rows, width, format}                 (token: i32, table: rows x width) -> width
+    ReferenceArgmax_v1{width, format}                          (logits: width) -> token: i32
 """
 from __future__ import annotations
 
@@ -76,32 +76,32 @@ def _definition(name: str, statics: tuple[str, ...], signature, body) -> Composi
 def _dot(B, S, x, weight):
     """``acc = +0; acc = fma(x[k], weight[k], acc)`` for k ascending; no final rounding."""
     acc = B.call(b1.ZERO32)
-    for k in range(S.width):
+    for k in range(S.depth):
         acc = B.call(P.F32Fma, x[k], weight[k], acc)
     return acc
 
 
-ReferenceDot = _definition("ReferenceDot", ("width",),
-                           lambda S: ((("x", Array(S.width, F32)), ("weight", Array(S.width, F32))), F32), _dot)
+ReferenceDot = _definition("ReferenceDot", ("depth",),
+                           lambda S: ((("x", Array(S.depth, F32)), ("weight", Array(S.depth, F32))), F32), _dot)
 
 
 def _linear_signature(S):
     t = _word(S.format)
-    ports = [("x", Array(S.width, t)), ("weight", Array(S.outputs, Array(S.width, t)))]
+    ports = [("x", Array(S.depth, t)), ("weight", Array(S.width, Array(S.depth, t)))]
     if S.bias:
-        ports.append(("bias", Array(S.outputs, t)))
-    return tuple(ports), Array(S.outputs, t)
+        ports.append(("bias", Array(S.width, t)))
+    return tuple(ports), Array(S.width, t)
 
 
 def _linear(B, S, x, weight, bias=None):
     """``y[n] = format(ReferenceDot(x, weight[n]) (+ bias[n]))``: the bias joins the f32 accumulator before the one rounding."""
-    acc = B.batch(bind(ReferenceDot, width=S.width), _widen(B, x, S.format), _widen(B, weight, S.format), axes=(None, 0))
+    acc = B.batch(bind(ReferenceDot, depth=S.depth), _widen(B, x, S.format), _widen(B, weight, S.format), axes=(None, 0))
     if S.bias:
         acc = B.batch(P.F32Add, acc, _widen(B, bias, S.format), axes=(0, 0))
     return _narrow(B, acc, S.format)
 
 
-ReferenceLinear = _definition("ReferenceLinear", ("width", "outputs", "format", "bias"), _linear_signature, _linear)
+ReferenceLinear = _definition("ReferenceLinear", ("depth", "width", "format", "bias"), _linear_signature, _linear)
 
 
 # --- element-wise ---------------------------------------------------------------------------------------------------------------
@@ -257,14 +257,14 @@ def _attention_head(B, S, query, key, value):
         raise ValueError(f"ReferenceAttention: scale is one of {SCALES}, got {S.scale!r}")
     T, D, f = S.keys, S.width, S.format
     qf, kf, vf = _widen(B, query, f), _widen(B, key, f), _widen(B, value, f)
-    s = _widen(B, _narrow(B, B.batch(bind(ReferenceDot, width=D), qf, kf, axes=(None, 0)), f), f)
+    s = _widen(B, _narrow(B, B.batch(bind(ReferenceDot, depth=D), qf, kf, axes=(None, 0)), f), f)
     if S.scale == "multiply":
         t = B.batch(P.F32Mul, s, B.call(b1.f32c(float(D) ** -0.5)), axes=(0, None))
     else:
         t = B.batch(P.F32Div, s, B.call(b1.f32c(float(D) ** 0.5)), axes=(0, None))
     p = _widen(B, B.call(bind(ReferenceSoftmax, width=T, format=f), _narrow(B, t, f)), f)
     columns = Coll(Array(D, Array(T, F32)), strided_view(vf, 0, T, 1, D, T * D))
-    return _narrow(B, B.batch(bind(ReferenceDot, width=T), p, columns, axes=(None, 0)), f)
+    return _narrow(B, B.batch(bind(ReferenceDot, depth=T), p, columns, axes=(None, 0)), f)
 
 
 def _attention_head_signature(S):
@@ -305,14 +305,14 @@ ReferenceAttention = _definition("ReferenceAttention", ("keys", "heads", "kv_hea
 def _embedding(B, S, token, table):
     """``y[j] = table[token][j]``, one gather per column; a token out of range gives the format's NaN word."""
     t = _word(S.format)
-    columns = Coll(Array(S.width, Array(S.vocabulary, t)), strided_view(table, 0, S.vocabulary, 1, S.width, S.vocabulary * S.width))
-    gather = P.gather_bf16(S.vocabulary) if S.format == "bf16" else W.gather_f32(S.vocabulary)
+    columns = Coll(Array(S.width, Array(S.rows, t)), strided_view(table, 0, S.rows, 1, S.width, S.rows * S.width))
+    gather = P.gather_bf16(S.rows) if S.format == "bf16" else W.gather_f32(S.rows)
     return B.batch(gather, token, columns, axes=(None, 0))
 
 
 ReferenceEmbedding = _definition(
-    "ReferenceEmbedding", ("vocabulary", "width", "format"),
-    lambda S: ((("token", I32), ("table", Array(S.vocabulary, Array(S.width, _word(S.format))))), Array(S.width, _word(S.format))),
+    "ReferenceEmbedding", ("rows", "width", "format"),
+    lambda S: ((("token", I32), ("table", Array(S.rows, Array(S.width, _word(S.format))))), Array(S.width, _word(S.format))),
     _embedding)
 
 
@@ -320,11 +320,11 @@ def _argmax(B, S, logits):
     """The lowest index among the maxima: a scan taking (x, i) only where x is strictly greater; a NaN never wins."""
     step = b1.ArgmaxStep if S.format == "bf16" else W.ArgmaxStepF32
     init = tuple_of(logits[0], B.call(b1.const(32, 0)), B.call(b1.const(32, 1)))
-    return B.scan(step, init, xs=(logits[1:S.vocabulary],))[0][1]
+    return B.scan(step, init, xs=(logits[1:S.width],))[0][1]
 
 
-ReferenceArgmax = _definition("ReferenceArgmax", ("vocabulary", "format"),
-                              lambda S: ((("logits", Array(S.vocabulary, _word(S.format))),), I32), _argmax)
+ReferenceArgmax = _definition("ReferenceArgmax", ("width", "format"),
+                              lambda S: ((("logits", Array(S.width, _word(S.format))),), I32), _argmax)
 
 
 # --- the launch rule -------------------------------------------------------------------------------------------------------------
@@ -337,9 +337,9 @@ def launch(operation: str, dtype: str, shape: tuple[int, ...], **options):
     f = {"bfloat16": "bf16", "float32": "f32", "bf16": "bf16", "f32": "f32"}[dtype]
     width = shape[-1]
     if operation == "dot":
-        return bind(ReferenceDot, width=width)
+        return bind(ReferenceDot, depth=width)
     if operation == "linear":
-        return bind(ReferenceLinear, width=width, outputs=options["outputs"], format=f, bias=bool(options.get("bias", False)))
+        return bind(ReferenceLinear, depth=width, width=options["outputs"], format=f, bias=bool(options.get("bias", False)))
     if operation in POINTWISE:
         return bind(ReferencePointwise, width=width, format=f, operation=operation)
     if operation == "rms_norm":
@@ -354,7 +354,7 @@ def launch(operation: str, dtype: str, shape: tuple[int, ...], **options):
         return bind(ReferenceAttention, keys=options["keys"], heads=options["heads"], kv_heads=options["kv_heads"], width=width,
                     format=f, scale=options.get("scale", "multiply"))
     if operation == "embedding":
-        return bind(ReferenceEmbedding, vocabulary=shape[-2], width=width, format=f)
+        return bind(ReferenceEmbedding, rows=shape[-2], width=width, format=f)
     if operation == "argmax":
-        return bind(ReferenceArgmax, vocabulary=width, format=f)
+        return bind(ReferenceArgmax, width=width, format=f)
     raise ValueError(f"no reference operation {operation!r}")

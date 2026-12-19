@@ -15,7 +15,7 @@ from tests.library.circuits import lowering_compare as L
 RNG = np.random.default_rng(5)
 SCALE = 0.0625
 DN, DR, DV = 16, 16, 16
-SMALL = {"heads": 2, "nope_width": DN, "rope_width": DR, "value_width": DV, "tile": 128, "dot": HopperBF16WgmmaDot16,
+SMALL = {"heads": 2, "nope_width": DN, "rope_width": DR, "value_width": DV, "tile": 128, "step": HopperBF16WgmmaDot16,
          "scale": SCALE}
 
 

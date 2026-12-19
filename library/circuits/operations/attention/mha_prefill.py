@@ -1,6 +1,6 @@
 """Dense multi-head attention of a prefill's query token over its row's keys, as a B300's prefill kernels compute it.
 
-    MultiHeadAttentionPrefill_v1{routine, context, keys, heads, nope_width, rope_width, value_width, tile, dot, scale, lse,
+    MultiHeadAttentionPrefill_v1{routine, context, keys, heads, nope_width, rope_width, value_width, tile, step, scale, lse,
                                  rope_layout}
         rope_layout "joined":   (query: heads x (nope + rope), key: keys x heads x (nope + rope), value: keys x heads x value[,
                                 mask: keys bits]) -> heads x value bf16 (lse: and heads lse f32)
@@ -15,7 +15,7 @@ context kernel, over the row's keys; "flash_attention_4", FA4's masked forward, 
 parts as separate ports with one rope part a key that every head shares (the dense MHA prefill of a sparse-attention model);
 a head reads [nope | rope] either way. ``context`` c is a token with c keys of context: its heads over the context (the
 prefix, with lse) and over its new keys (the suffix, with lse), merged by vLLM's `merge_attn_states`; at c = 0 the prefix
-is (+0, -inf). ``tile`` is the kernel's key tile, ``dot`` the k16 tensor-core step of the scores and the values, ``scale``
+is (+0, -inf). ``tile`` is the kernel's key tile, ``step`` the k16 tensor-core step of the scores and the values, ``scale``
 the softmax scale.
 
 A head is `MultiHeadAttentionPrefillHead_v1`: per tile of keys, in order, the scores (`SparseMlaDotsTrtllm_v1`'s units of 16
@@ -321,7 +321,7 @@ MultiHeadAttentionPrefillRow = CompositeDefinition(
 
 # --- a head, a token -----------------------------------------------------------------------------------------------------------
 
-HEAD_STATICS = ("routine", "keys", "nope_width", "rope_width", "value_width", "tile", "dot", "scale", "lse")
+HEAD_STATICS = ("routine", "keys", "nope_width", "rope_width", "value_width", "tile", "step", "scale", "lse")
 
 
 def _head_signature(S):
@@ -348,12 +348,12 @@ def _head(B, S, q, k, v, mask=None):
         s = []
         for c in range(lo, hi, DOT_KEYS):
             nk = min(hi, c + DOT_KEYS) - c
-            s += list(B.call(_dots(DR, DN, nk, S.dot), q_nope, q_rope, k[c:c + nk]))
+            s += list(B.call(_dots(DR, DN, nk, S.step), q_nope, q_rope, k[c:c + nk]))
         sm = bind(MultiHeadAttentionPrefillTile, routine=S.routine, visible=hi - lo, first=first, tile=BN, scale=S.scale)
         bits = () if mask is None else (mask[lo:hi],)
         r = B.call(sm, array_of(s), *bits) if first else B.call(sm, array_of(s), *bits, m, l)
         m, l = r[0], r[1]
-        vals = _values(hi - lo, first, BN, S.dot, DV)
+        vals = _values(hi - lo, first, BN, S.step, DV)
         o = B.call(vals, r[2], v[lo:hi]) if first else B.call(vals, r[2], v[lo:hi], r[3], o)
     if S.routine == "trtllm" and not S.lse:
         return B.call(_end_trtllm(DV), array_of([l]), o)
@@ -377,7 +377,7 @@ def _per_head(S, n: int, key) -> list:
 def _heads(B, S, n: int, lse: bool, query, key, value, *mask):
     H, DV, L = S.heads, S.value_width, BF16.leaves
     hd = bind(MultiHeadAttentionPrefillHead, routine=S.routine, keys=n, nope_width=S.nope_width, rope_width=S.rope_width,
-              value_width=DV, tile=S.tile, dot=S.dot, scale=S.scale, lse=lse)
+              value_width=DV, tile=S.tile, step=S.step, scale=S.scale, lse=lse)
     D = S.nope_width + S.rope_width
     if S.rope_layout == "joined":
         queries = [query[h] for h in range(H)]
@@ -448,17 +448,17 @@ def _body(B, S, *ports):
 
 MultiHeadAttentionPrefill = CompositeDefinition(
     "MultiHeadAttentionPrefill", 1, ("routine", "context", "keys", "heads", "nope_width", "rope_width", "value_width", "tile",
-                                     "dot", "scale", "lse", "rope_layout"),
+                                     "step", "scale", "lse", "rope_layout"),
     _signature, _body, doc=_body.__doc__, conformance="exact-model-tested")
 
 
 def launch(masked: bool, separate_rope: bool, start: int, position: int, heads: int, nope: int, rope: int, value: int, tile: int,
-           dot, scale: float) -> dict:
+           step, scale: float) -> dict:
     """The statics of a prefill launch's query token at ``position`` of its new keys, with ``start`` keys of context before them:
     FA4's masked forward when the step's prefills run masked, else TRT-LLM-gen's ragged kernel; ``separate_rope`` when the
     launch takes the query's and the keys' rope parts apart from their no-rope parts."""
     return {"routine": "flash_attention_4" if masked else "trtllm", "context": start or None, "keys": position + 1,
-            "heads": heads, "nope_width": nope, "rope_width": rope, "value_width": value, "tile": tile, "dot": dot,
+            "heads": heads, "nope_width": nope, "rope_width": rope, "value_width": value, "tile": tile, "step": step,
             "scale": scale, "lse": False, "rope_layout": "separate" if separate_rope else "joined"}
 
 
@@ -469,7 +469,7 @@ def units(row) -> list[tuple[object, int]]:
     S = row.bindings
     head = row.defn is MultiHeadAttentionPrefillHead
     NH, C = (1, None) if head else (int(S["heads"]), S["context"])
-    impl, dot = S["routine"], S["dot"]
+    impl, dot = S["routine"], S["step"]
     DN, DR, DV, BN = (int(S[n]) for n in ("nope_width", "rope_width", "value_width", "tile"))
     calls = [(int(S["keys"]), C is not None or bool(S["lse"]))] + ([(int(C), True)] if C else [])
     out: dict[str, list] = {}

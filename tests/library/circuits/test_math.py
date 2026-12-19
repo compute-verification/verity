@@ -69,7 +69,7 @@ CASES = [
     *((D.LogF32, DR, dict(routine=r)) for r in D.LOG_ROUTINES),
     *((D.Log2F32, DR, dict(routine=r)) for r in ("cuda_log2f", "special_function")),
     (D.SpecialFunctionLog2MantissaF32, DR, {}), (D.ReciprocalF32, DR, dict(routine="cuda_fdividef")),
-    (D.TanhF32, DR, dict(routine="correctly_rounded")), (D.TanhBfloat16, DR, dict(routine="correctly_rounded")),
+    (D.TanhF32, DR, dict(routine="correctly_rounded")), (D.TanhBf16, DR, dict(routine="correctly_rounded")),
     *((D.SigmoidF32, DR, dict(routine=r)) for r in D.SIGMOID_ROUTINES),
     (D.ExpDifferenceF32, DR, dict(routine="triton")), (D.SqrtF32ToBf16, DR, {}), (D.Exp2Table, DR, {}),
 ]

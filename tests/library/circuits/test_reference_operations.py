@@ -56,7 +56,7 @@ def test_gelu_tanh():
 def test_linear(format, bias):
     x, w, b = _words(format, 5), _words(format, 3, 5), _words(format, 3)
     args = (x, w, b) if bias else (x, w)
-    _same(bind(OLD.LinearRef, K=5, N=3, DT=format, BIAS=bias), bind(R.ReferenceLinear, width=5, outputs=3, format=format, bias=bias),
+    _same(bind(OLD.LinearRef, K=5, N=3, DT=format, BIAS=bias), bind(R.ReferenceLinear, depth=5, width=3, format=format, bias=bias),
           N.linear(x, w, b if bias else None, format), *args)
 
 
@@ -92,20 +92,20 @@ def test_attention(format, scale):
 def test_embedding_and_argmax(format):
     table = _words(format, 8, 3)
     for token in (0, 5, 8, 0xFFFFFFFF):
-        _same(bind(OLD.EmbeddingRef, V=8, H=3, DT=format), bind(R.ReferenceEmbedding, vocabulary=8, width=3, format=format),
+        _same(bind(OLD.EmbeddingRef, V=8, H=3, DT=format), bind(R.ReferenceEmbedding, rows=8, width=3, format=format),
               N.embedding(token, table, format), token, table)
     logits = _words(format, 8)
     logits[5] = logits[2] = logits[np.argmax(N._f(N.widen(logits, format)))]
-    _same(bind(OLD.ArgmaxRef, V=8, DT=format), bind(R.ReferenceArgmax, vocabulary=8, format=format), N.argmax(logits, format), logits)
+    _same(bind(OLD.ArgmaxRef, V=8, DT=format), bind(R.ReferenceArgmax, width=8, format=format), N.argmax(logits, format), logits)
 
 
 @pytest.mark.parametrize("old,new", [
-    ('DotRef_v1{K=4}', 'ReferenceDot_v1{width=4}'),
+    ('DotRef_v1{K=4}', 'ReferenceDot_v1{depth=4}'),
     ('AddRef_v1{N=2,DT="bf16"}', 'ReferencePointwise_v1{width=2,format="bf16",operation="add"}'),
     ('ReluRef_v1{N=2,DT="f32"}', 'ReferencePointwise_v1{width=2,format="f32",operation="relu"}'),
     ('RoPERef_v1{D=4,DT="bf16"}', 'ReferenceRotaryEmbeddingHead_v1{width=4,format="bf16"}'),
-    ('EmbeddingRef_v1{V=8,H=4,DT="bf16"}', 'ReferenceEmbedding_v1{vocabulary=8,width=4,format="bf16"}'),
-    ('ArgmaxRef_v1{V=8,DT="f32"}', 'ReferenceArgmax_v1{vocabulary=8,format="f32"}'),
+    ('EmbeddingRef_v1{V=8,H=4,DT="bf16"}', 'ReferenceEmbedding_v1{rows=8,width=4,format="bf16"}'),
+    ('ArgmaxRef_v1{V=8,DT="f32"}', 'ReferenceArgmax_v1{width=8,format="f32"}'),
 ])
 def test_lowering_is_the_replaced_definitions(old, new):
     a, b = L.compare(old, new)
@@ -113,6 +113,6 @@ def test_lowering_is_the_replaced_definitions(old, new):
 
 
 def test_launch():
-    assert R.launch("linear", "bfloat16", (5,), outputs=3, bias=True) == bind(R.ReferenceLinear, width=5, outputs=3, format="bf16", bias=True)
+    assert R.launch("linear", "bfloat16", (5,), outputs=3, bias=True) == bind(R.ReferenceLinear, depth=5, width=3, format="bf16", bias=True)
     assert R.launch("rotary_embedding", "float32", (2, 4)) == bind(R.ReferenceRotaryEmbedding, heads=2, width=4, format="f32")
-    assert R.launch("argmax", "float32", (8,)) == bind(R.ReferenceArgmax, vocabulary=8, format="f32")
+    assert R.launch("argmax", "float32", (8,)) == bind(R.ReferenceArgmax, width=8, format="f32")

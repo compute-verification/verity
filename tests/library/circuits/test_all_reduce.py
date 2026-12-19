@@ -39,8 +39,8 @@ def _parts(n: int, world: int, N: int) -> np.ndarray:
     return w
 
 
-def _statics(world, width, reduction, order, flush_subnormals=False, shot=None, fusion=None):
-    return dict(world=world, width=width, reduction=reduction, order=order, flush_subnormals=flush_subnormals, shot=shot,
+def _statics(world, width, reduction, order, flush_to_zero=False, shot=None, fusion=None):
+    return dict(world=world, width=width, reduction=reduction, order=order, flush_to_zero=flush_to_zero, shot=shot,
                 fusion=fusion)
 
 
@@ -52,7 +52,7 @@ def _cases():
     out = [(bind(TA.AllReduceMnnvl, WORLD=8, N=16, SHOT=s), A.launch("mnnvl", 8, 1 if s == 1 else 4096, 16, first=0, rows=1)) for s in (1, 2)]
     out += [(bind(TA.AllReduceNcclTree, WORLD=4, SIZE=16, CHAIN=(2, 0, 3, 1)), A.launch("nccl_tree", 4, 1, 16, node={"chain": (2, 0, 3, 1)}))]
     out += [(bind(TA.AllReduceCustom, WORLD=8, SIZE=64, STAGE=2), A.launch("custom", 8, 1, 64, node={"stage": 2}))]
-    out += [(bind(TA.AllReduceMultimem, WORLD=8, SIZE=128, TREES=TREES, FTZ=f), A.launch("multimem", 8, 1, 128, node={"trees": TREES, "flush_subnormals": f}))
+    out += [(bind(TA.AllReduceMultimem, WORLD=8, SIZE=128, TREES=TREES, FTZ=f), A.launch("multimem", 8, 1, 128, node={"trees": TREES, "flush_to_zero": f}))
             for f in (False, True)]
     out += [(bind(TR.AllReduceNcclRing, WORLD=4, SIZE=64, RING=(1, 3, 0, 2), CHANNELS=2),
              A.launch("nccl_ring", 4, 1, 64, node={"ring": (1, 3, 0, 2), "channels": 2}))]
@@ -66,7 +66,7 @@ def test_reference_is_the_replaced_word_definitions(old, statics):
     parts = _parts(6, statics["world"], statics["width"])
     for p in parts:
         want = np.array(evaluate(old, [int(x) for x in p.reshape(-1)]), np.uint16)
-        assert np.array_equal(R.all_reduce(p, statics["reduction"], statics["order"], statics["flush_subnormals"], statics["shot"]), want)
+        assert np.array_equal(R.all_reduce(p, statics["reduction"], statics["order"], statics["flush_to_zero"], statics["shot"]), want)
 
 
 def test_reference_is_the_served_chain_but_for_nan():
@@ -112,7 +112,7 @@ def test_fused_trtllm_reference_is_the_replaced_word_definition():
 def test_gates_are_the_reference(statics):
     parts = _parts(64, statics["world"], statics["width"])
     got = evaluate_words(bind(A.AllReduce, **statics), parts)
-    want = np.stack([R.all_reduce(p, statics["reduction"], statics["order"], statics["flush_subnormals"], statics["shot"]) for p in parts])
+    want = np.stack([R.all_reduce(p, statics["reduction"], statics["order"], statics["flush_to_zero"], statics["shot"]) for p in parts])
     assert np.array_equal(got, want)
 
 
@@ -124,7 +124,7 @@ def test_gather_gates_are_the_reference():
 
 @pytest.mark.parametrize("module,key,target", [
     ("boolean_tp_allreduce", "AllReduceNcclTreeCoordinate_v2{WORLD=8,CHAIN=(0,1,2,3,4,5,6,7)}",
-     lambda: bind(A.AllReduceElement, world=8, reduction="bf16", tree=A.nested(tuple(range(8))), flush_subnormals=False, shot=None)),
+     lambda: bind(A.AllReduceElement, world=8, reduction="bf16", tree=A.nested(tuple(range(8))), flush_to_zero=False, shot=None)),
     ("boolean_tp_allreduce", "AllReduceNcclTree_v2{WORLD=4,SIZE=8,CHAIN=(2,0,3,1)}",
      lambda: bind(A.AllReduce, **A.launch("nccl_tree", 4, 1, 8, node={"chain": (2, 0, 3, 1)}))),
     ("boolean_tp_combine", "AllReduceResidualMnnvlCoordinate_v2{WORLD=8,SHOT=2}",

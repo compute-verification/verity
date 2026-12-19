@@ -92,7 +92,7 @@
    "and": 1003,
    "type": "b5165bd4ccfa95fa03867f25272bc615fa709b1ff9d987d2b3f26f1badc308153e7e8c48001415004dbfa5be67f77c9b461f0d3309e339c0e728bdf8ec663968"
   },
-  "TanhBfloat16_v1{routine='correctly_rounded'}": {
+  "TanhBf16_v3{routine='correctly_rounded'}": {
    "and": 391,
    "type": "9efa1764d842384a201d9961564c12ceda909653d7bcbdd6b3eae99aa335f4b9f9748d77fc6ebb022793992076ff63c7a311cda6b8e52c56dc978c2f51fd404b"
   },

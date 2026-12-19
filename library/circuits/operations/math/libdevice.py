@@ -10,7 +10,7 @@
     SpecialFunctionLog2F32_v1       (x: f32) -> f32         lg2.approx.ftz.f32: MUFU.LG2's interpolator
     SpecialFunctionLog2MantissaF32_v1  (x: f32) -> f32      MUFU.LG2's interpolant of the mantissa alone
     ReciprocalF32_v1{routine}       (x: f32) -> f32         cuda_fdividef: __fdividef(1, x)
-    TanhF32_v1{routine}, TanhBfloat16_v1{routine}               correctly_rounded (bf16: of the f32 rounding)
+    TanhF32_v1{routine}, TanhBf16_v3{routine}               correctly_rounded (bf16: of the f32 rounding)
     SigmoidF32_v1{routine}          (x: f32) -> f32         0.5 tanh(0.5 x) + 0.5: cuda_accurate, tanh_approx
     ExpDifferenceF32_v1{routine}    (x, m: f32) -> f32      exp(x - m): triton, ex2.approx(RN(RN(x - m) log2 e))
     SqrtF32ToBf16_v1                (s: f32) -> bf16        bf16(sqrt.rn(s))
@@ -58,7 +58,7 @@ from operations.math.routines import body, build, choose, gates, routines
 
 __all__ = ["Exp2F32", "Exp2F32Reduction", "Exp2F32Scale", "Exp2Table", "ExpDifferenceF32", "ExpF32", "ExpF32Reduction",
            "ExpF32Scale", "LOG_ROUTINES", "Log2F32", "LogF32", "PowHalfF64", "ReciprocalF32", "SIGMOID_ROUTINES", "SigmoidF32",
-           "SpecialFunctionLog2F32", "SpecialFunctionLog2MantissaF32", "SqrtF32ToBf16", "TanhBfloat16", "TanhF32"]
+           "SpecialFunctionLog2F32", "SpecialFunctionLog2MantissaF32", "SqrtF32ToBf16", "TanhBf16", "TanhF32"]
 
 BIT = BL.BIT
 U8 = Array(8, BIT)
@@ -77,9 +77,10 @@ def _plain(name: str, params, ret, f, doc: str):
     return routines(name, (), _sig(params, ret), lambda S: build(lambda C, S, *e: f(C, *e)), doc)
 
 
-def _routine(name: str, params, ret, table: dict, doc: str, *, builder: bool = True):
+def _routine(name: str, params, ret, table: dict, doc: str, *, builder: bool = True, version: int = 1):
     """``name{routine}``, ``table`` its routines by value."""
-    return routines(name, ("routine",), _sig(params, ret), lambda S: choose(S, "routine", table), doc, builder=builder)
+    return routines(name, ("routine",), _sig(params, ret), lambda S: choose(S, "routine", table), doc, builder=builder,
+                    version=version)
 
 
 def _flat(body_, params, ret):
@@ -161,8 +162,9 @@ ReciprocalF32 = _routine("ReciprocalF32", _X, F32, {"cuda_fdividef": gates(_flat
                          "1 / x as __fdividef(1.0f, x): MUFU.RCP, 0 for |x| beyond 2^126", builder=False)
 TanhF32 = _routine("TanhF32", _X, F32, {"correctly_rounded": build(lambda C, S, x: tanh_f32(C, x, *TANH_FN))},
                    "RN(tanh(x)) by fixed-point exp and division, NaN 0x7FC00000")
-TanhBfloat16 = _routine("TanhBfloat16", (("x", BF16),), BF16, {"correctly_rounded": build(lambda C, S, x: tanh_bf16(C, x))},
-                    "bf16(RN32(tanh(f32(x)))), NaN 0x7FFF")
+# v3: op_circuits registers TanhBf16_v1 and _v2 until it goes.
+TanhBf16 = _routine("TanhBf16", (("x", BF16),), BF16, {"correctly_rounded": build(lambda C, S, x: tanh_bf16(C, x))},
+                    "bf16(RN32(tanh(f32(x)))), NaN 0x7FFF", version=3)
 
 #: `SigmoidF32`'s routines, each a word body
 SIGMOID_ROUTINES = {"cuda_accurate": MOE.NvSigmoid, "tanh_approx": TM.SigmoidMufuTanh}

@@ -12,7 +12,7 @@ def _boolean_roots() -> list[Any]:
 
     from operations.attention import mha_prefill as M
 
-    S = {"nope_width": 192, "rope_width": 64, "value_width": 256, "tile": 128, "dot": HopperBF16WgmmaDot16, "scale": 0.0625}
+    S = {"nope_width": 192, "rope_width": 64, "value_width": 256, "tile": 128, "step": HopperBF16WgmmaDot16, "scale": 0.0625}
     roots = []
     for routine in M.ROUTINES:
         roots += [

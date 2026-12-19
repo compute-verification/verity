@@ -64,7 +64,7 @@ ROUTINES = {
     "SpecialFunctionLog2MantissaF32": _of("MufuLg2Mantissa_v1"),
     "ReciprocalF32": _routine({"cuda_fdividef": _of("NvFdividefRcp_v1")}),
     "TanhF32": _routine({"correctly_rounded": _map(lambda S, x: f32_tanh_rn_bits(x))}),
-    "TanhBfloat16": _routine({"correctly_rounded": _map(lambda S, x: _tanh_bf16(x))}),
+    "TanhBf16": _routine({"correctly_rounded": _map(lambda S, x: _tanh_bf16(x))}),
     "SigmoidF32": _routine({"cuda_accurate": _of("NvSigmoid_v1"), "tanh_approx": _of("SigmoidMufuTanh_v1")}),
     "ExpDifferenceF32": _routine({"triton": lambda S, x, m: _of("Ex2Approx_v1")(
         S, _map(lambda S, a, b: W.f32_mul_bits(W.f32_sub_bits(a, b), 0x3FB8AA3B) | (0x400000 if is_nan(a) or is_nan(b) else 0))(

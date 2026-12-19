@@ -41,8 +41,8 @@ def choose(S, static: str, table: dict):
 
 
 def routines(name: str, statics: tuple[str, ...], signature: Callable, table: Callable, doc: str, *,
-             builder: bool = True) -> CompositeDefinition:
-    """The Definition ``name_v1{statics}``; ``table(S)`` its routine at S. With ``builder`` its routines are build or body
+             builder: bool = True, version: int = 1) -> CompositeDefinition:
+    """The Definition ``name_v{version}{statics}``; ``table(S)`` its routine at S. With ``builder`` its routines are build or body
     forms and a lowering runs the build forms' builders; without, gates or body forms."""
 
     def types(S):
@@ -67,7 +67,7 @@ def routines(name: str, statics: tuple[str, ...], signature: Callable, table: Ca
             return f(B, S, *colls)
         return emit(traced(tuple(getattr(S, k) for k in statics)), *types(S), B, *colls)
 
-    d = CompositeDefinition(name, 1, statics, signature, body_, doc=doc, conformance="exact-model-tested")
+    d = CompositeDefinition(name, version, statics, signature, body_, doc=doc, conformance="exact-model-tested")
     d.traced = lambda *key: traced(tuple(key))  # type: ignore[attr-defined]
     if builder:
         def build_(C, S, *elements):

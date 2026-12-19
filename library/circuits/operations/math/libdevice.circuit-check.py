@@ -13,6 +13,6 @@ def _boolean_roots() -> list[Any]:
              D.SpecialFunctionLog2MantissaF32, D.SqrtF32ToBf16, D.Exp2Table)
     routines = {D.ExpF32: ("correctly_rounded", "cuda_expf"), D.Exp2F32: ("cuda_exp2f", "ex2_approx", "polynomial"),
                 D.LogF32: tuple(D.LOG_ROUTINES), D.Log2F32: ("cuda_log2f", "special_function"),
-                D.ReciprocalF32: ("cuda_fdividef",), D.TanhF32: ("correctly_rounded",), D.TanhBfloat16: ("correctly_rounded",),
+                D.ReciprocalF32: ("cuda_fdividef",), D.TanhF32: ("correctly_rounded",), D.TanhBf16: ("correctly_rounded",),
                 D.SigmoidF32: tuple(D.SIGMOID_ROUTINES), D.ExpDifferenceF32: ("triton",), D.PowHalfF64: ("glibc",)}
     return [bind(d) for d in fixed] + [bind(d, routine=r) for d, rs in routines.items() for r in rs]
