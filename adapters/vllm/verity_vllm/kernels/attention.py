@@ -82,7 +82,7 @@ FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
 TO_SLOTS = "vllm.v1.attention.backends.mla.sparse_utils.ConvertReqIndexToGlobalIndexKernel.kernel"
 
 TOKEN, WHOLE = Rows.PER_TOKEN, Rows.WHOLE
-UNLOCATED = ViewRule.UNLOCATED
+UNLOCATED, STRIDED = ViewRule.UNLOCATED, ViewRule.STRIDED
 SLOTS = "slot_mapping_ptr"
 
 
@@ -90,6 +90,12 @@ def _slot_rows(width: int) -> Paged:
     """A cache whose slots hold ``width`` elements each from a block's first, written at the fused norm-rope kernel's
     slot mapping: its ``slot_idx // block_size`` block at ``slot_idx % block_size`` entries."""
     return Paged(slots=SLOTS, dim=1, start=0, stride=width, width=width, tables=())
+
+
+def _slot_scales(block: int, width: int) -> Paged:
+    """The indexer cache's f32 key scales, seen as f32: in a block, after its ``block`` slots of ``width`` fp8 keys,
+    one a slot."""
+    return Paged(slots=SLOTS, dim=1, start=block * width // 4, stride=1, width=1, tables=())
 
 
 def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: Mapping[str, Place],
@@ -181,9 +187,9 @@ class NormRope:
                        {"x": operand("q_c_ptr", "qkv", columns=column_runs(0, ql)), "w": parameter("q_rms_norm_w_ptr", "q_a_layernorm.weight")},
                        {"out": operand("q_c_out_ptr", "qa")}, every),
                  _call(dsa_ds_mla.DsaLatentRowFp8, {"KVL": a.kv_latent, "R": a.rope, "EPS": model.eps},
-                       {"kv": operand("kv_ptr", "qkv", columns=column_runs(ql, w)), "w": parameter("kv_rms_norm_w_ptr", "kv_a_layernorm.weight"),
+                       {"kv": replace(operand("kv_ptr", "qkv", columns=column_runs(ql, w)), joined=("kpe_ptr",)), "w": parameter("kv_rms_norm_w_ptr", "kv_a_layernorm.weight"),
                         "cs": operand("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": parameter("mla_cache_scale_ptr", "_k_scale")},
-                       {"latent": operand("kv_out_ptr", "latent"), "cache": operand("mla_cache_ptr", "kv", TOKEN, _slot_rows(w))}, every)]
+                       {"latent": replace(operand("kv_out_ptr", "latent"), joined=("kpe_out_ptr",)), "cache": operand("mla_cache_ptr", "kv", TOKEN, _slot_rows(w))}, every)]
         writes = ["q_c_out_ptr", "kv_out_ptr", "kpe_out_ptr", "mla_cache_ptr"]
         if "wk" in invocation.operands:
             ix = a.indexer
@@ -193,7 +199,8 @@ class NormRope:
                                 "b": parameter("index_k_layer_norm_bias_ptr", "indexer.k_norm.bias"),
                                 "cs": operand("index_k_rope_cos_sin_cache_ptr", "rope")},
                                {"k": operand("indexer_cache_ptr", "keys", TOKEN, _slot_rows(ix.dim)),
-                                "ks": operand("indexer_cache_scale_ptr", "key_scales", TOKEN, UNLOCATED)}, every))
+                                "ks": operand("indexer_cache_scale_ptr", "key_scales", TOKEN,
+                                              _slot_scales(int(configuration.engine["block_size"]), ix.dim))}, every))
             writes += ["indexer_cache_ptr", "indexer_cache_scale_ptr"]
         return (Launch(signature=Signature(NORM_ROPE, Entry.TRITON, writes=tuple(writes), grid=(invocation.launch_tokens, 4), warps=4,
                                       constants=norm_rope_constants(a, model, configuration, "wk" in invocation.operands,
@@ -242,7 +249,8 @@ class BatchedLinear:
         symbol, out = ("aten.bmm.out", "out") if self.into else ("aten.bmm.default", "return")
         return (Launch(signature=Signature(symbol, Entry.DISPATCHER, writes=(out,) if self.into else ()), calls=(
             _call(self.batched, {"B": heads, "K": k // heads, "N": n // heads, "DOT": self.dot},
-                  {"x": operand("self", "x"), "w": parameter("mat2", self.parameter)}, {"out": operand(out, "y")},
+                  {"x": replace(operand("self", "x", view=STRIDED), rows_dim=1), "w": parameter("mat2", self.parameter, STRIDED)},
+                  {"out": replace(operand(out, "y", view=STRIDED), rows_dim=1)},
                   range(tokens(invocation))),)),)
 
 
@@ -255,7 +263,7 @@ class FusedQ:
         a = sparse_mla(model, invocation, configuration)
         every, d = range(tokens(invocation)), a.nope + a.rope
         calls = [_call(dsa_e4m3.DsaMqaQCuteDsl, {"NH": a.heads, "NOPE": a.kv_latent, "R": a.rope, "SCALE": Q_SCALE},
-                       {"x": operand("ql_nope", "ql"), "pe": operand("q_pe", "q", columns=column_runs(a.nope, a.rope, d, a.heads)),
+                       {"x": operand("ql_nope", "ql", view=STRIDED), "pe": operand("q_pe", "q", view=STRIDED, columns=column_runs(a.nope, a.rope, d, a.heads)),
                         "cs": operand("rope_cache", "rope")}, {"q": operand("mqa_output", "mq")}, every)]
         writes = ["mqa_output"]
         if "iq" in invocation.operands:

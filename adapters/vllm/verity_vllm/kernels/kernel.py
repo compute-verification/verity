@@ -130,7 +130,10 @@ class Argument:
     is read there as that launch began, an output as it ended. ``live``: an argument of that launch, read at the same
     moment, whose element at each window's first index counts the window's leading elements the engine wrote; the
     replay computes an output's elements past them from the call's inputs. ``bits``: each element's low ``bits`` bits
-    are the port's element and the rest are zero, which reading it holds."""
+    are the port's element and the rest are zero, which reading it holds. ``joined``: arguments whose rows continue each
+    row of ``argument``'s, in order, where the launch takes one row-wise port's column slices as separate arguments.
+    ``rows_dim``: the argument's dimension that counts the port's rows, where not its first; the argument is read with
+    it moved first."""
 
     argument: str
     rows: Rows | tuple[Window, ...]
@@ -140,6 +143,8 @@ class Argument:
     launch: int | None = None
     live: str | None = None
     bits: int | None = None
+    joined: tuple[str, ...] = ()
+    rows_dim: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)

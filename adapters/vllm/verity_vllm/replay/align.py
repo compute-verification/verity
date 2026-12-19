@@ -261,12 +261,18 @@ def _place(place: Argument, rows: range | None, op: Observed, slots: Slots, *, r
     if place.view is ViewRule.UNSTORED:
         return ()
     s = _need(op.arguments, place.argument, op)
+    if place.rows_dim:
+        if place.rows_dim >= len(s.shape):
+            raise Refused("launch-diverged", f"{place.argument} ({s}) has no dimension {place.rows_dim}")
+        s = replace(s, shape=_first(s.shape, place.rows_dim), strides=_first(s.strides, place.rows_dim))
     if place.live is not None:
         _need(op.arguments, place.live, op)
     if isinstance(place.view, Paged):
         out = []
         for block, lo, hi in pages(place, rows, s.shape, slots(place.view.slots)):
             inside = replace(s, offset=s.offset + block * s.strides[0], shape=s.shape[1:], strides=s.strides[1:])
+            if _laid_out(inside, ViewRule.CONTIGUOUS):
+                inside = replace(inside, shape=(_numel(inside),), strides=(1,))
             row = _sub(inside, lo, hi)
             if row is None:
                 raise Refused("launch-diverged", f"a row of {place.argument} is no strided view")
@@ -274,6 +280,8 @@ def _place(place: Argument, rows: range | None, op: Observed, slots: Slots, *, r
         return tuple(out)
     if place.view is ViewRule.UNLOCATED:
         raise Refused("kernel-missing", f"{place.argument} is a KV cache whose slots the launch does not locate")
+    if place.joined:
+        return _joined(place, rows, op)
     if isinstance(place.rows, tuple):
         chosen = [(_window(s, w), w.repeat) for w in place.rows]
     elif place.rows is Rows.PER_TOKEN and rows is not None:
@@ -328,6 +336,23 @@ def pages(place: Argument, rows: range | None, shape: Sequence[int], slots: np.n
     return out
 
 
+def _first(xs: tuple[int, ...], dim: int) -> tuple[int, ...]:
+    return (xs[dim], *xs[:dim], *xs[dim + 1:])
+
+
+def _joined(place: Argument, rows: range | None, op: Observed) -> tuple[Storage, ...]:
+    """A joined port's storages (`Argument.joined`): each of its rows, one storage of one row an argument in order."""
+    if place.rows is not Rows.PER_TOKEN or place.view is not ViewRule.ROW_MAJOR or rows is None or rows.step != 1:
+        raise Refused("launch-diverged", f"{place.argument} joined to {place.joined} is not one row a token")
+    parts = []
+    for name in (place.argument, *place.joined):
+        s = _need(op.arguments, name, op)
+        if len(s.shape) != 2 or rows.stop > s.shape[0] or not _laid_out(s, ViewRule.ROW_MAJOR):
+            raise Refused("launch-diverged", f"rows {rows} of {name} ({s}) are no rows of one row a token")
+        parts.append(s)
+    return tuple(replace(s, offset=s.offset + r * s.strides[0], shape=(1, s.shape[1])) for r in rows for s in parts)
+
+
 def _laid_out(s: Storage, view: ViewRule) -> bool:
     if view is ViewRule.STRIDED:
         return True
@@ -366,7 +391,7 @@ def _local(piece: Source, plan: StepPlan, rank: int) -> bool:
     return isinstance(piece, Output) and (piece.call.step, piece.call.rank) == (plan.step, rank)
 
 
-def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]]
+def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]], plan: StepPlan
               ) -> list[tuple[Storage, Output]]:
     """What each local `Output` piece names: its writer's storages, row-sliced, in order."""
     out: list[tuple[Storage, Output]] = []
@@ -375,7 +400,15 @@ def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tu
         written = ports.get(piece.call, {}).get(piece.port)
         if written is None:
             raise Refused("launch-diverged", f"reads {piece.port} of {piece.call}, which no aligned call wrote")
-        chosen = list(written) if piece.rows is None else _rows(written, piece.rows.start, piece.rows.stop)
+        c = piece.call
+        place = plan.launches[c.rank][c.launch].launch.calls[c.call].outputs[piece.port]
+        if place.joined and piece.rows is not None:
+            if piece.columns is not None:
+                raise Refused("launch-diverged", f"reads columns of {piece.port} of {piece.call}, which is joined")
+            n = 1 + len(place.joined)
+            chosen = list(written[piece.rows.start * n:piece.rows.stop * n])
+        else:
+            chosen = list(written) if piece.rows is None else _rows(written, piece.rows.start, piece.rows.stop)
         out.extend((_columns(s, piece.columns), piece) for s in chosen)
     return out
 
@@ -398,7 +431,7 @@ def _wired(pieces: tuple[Source, ...], plan: StepPlan, rank: int,
     written = tuple(p for p in pieces if not isinstance(p, Advised))
     if not written or not all(_local(p, plan, rank) for p in written):
         raise Refused("launch-diverged", "a wired port reads no output of this step and rank")
-    return tuple(s for s, _ in _expected(written, ports))
+    return tuple(s for s, _ in _expected(written, ports, plan))
 
 
 def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan, rank: int, log: list[_Write],
@@ -421,7 +454,7 @@ def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan
         for piece in pieces:
             assert isinstance(piece, Output)
             if _local(piece, plan, rank):
-                mine = _expected((piece,), ports)
+                mine = _expected((piece,), ports, plan)
                 want.extend(mine)
                 width = sum(_numel(x) for x, _ in mine) // _rows_of(plan, piece)
             else:
@@ -432,7 +465,7 @@ def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan
         for got, w, piece in _zip(views, [x if isinstance(x, tuple) else x * width for x in want]):
             _live(got, w, piece, log)
         return
-    for w, piece in _expected(tuple(local), ports):
+    for w, piece in _expected(tuple(local), ports, plan):
         if not _contains(_union([_runs(v) for v in views if v.allocation == w.allocation]), _runs(w)):
             raise Refused("launch-diverged", f"{piece.port} of {piece.call} is not among the storage read")
         _live(w, w, piece, log)

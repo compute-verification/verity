@@ -498,10 +498,11 @@ def paged(rows, width: int = 4, stride: int = 4, tables: tuple[int, ...] = ()) -
 
 
 def test_a_paged_row_no_strided_view_holds_diverges() -> None:
-    """Slot 1's six elements cross a row of the router's input, seen as blocks of sixteen slots of eight elements."""
+    """Slot 1's six elements cross a row of the router's input, seen as blocks of sixteen slots of eight elements each
+    padded to nine."""
     p, rank = plan(Q30, 0)
     logits = p.launches[rank][1].launch.calls[0].inputs["logits"]
-    ops = argument(TOPK, "gating_output", R(LOGITS, shape=(256, 16, 8), strides=(128, 8, 1)))
+    ops = argument(TOPK, "gating_output", R(LOGITS, shape=(256, 16, 8), strides=(144, 9, 1)))
     with pytest.raises(Refused, match="a row of gating_output is no strided view"):
         align(call_changed(p, rank, 1, "logits", place=R(logits, view=R(paged(Rows.PER_TOKEN, 6, 6).view))), rank,
               ops, Slots(np.ones(256, dtype=np.int64)))
@@ -535,3 +536,67 @@ def test_the_block_fp8_gemm_reads_its_weights_packed_scales_column_by_column() -
     s = Storage(allocation=1, offset=0, shape=(8, 3), strides=(1, 8), dtype="int32")
     op = Observed(symbol="", entry=Entry.DISPATCHER, constants={}, warps=0, grid=(), arguments={place.argument: s})
     assert _place(place, range(8), op, NO_SLOTS, repeat=False)[0].strides == (1, 8)
+
+
+def test_a_paged_row_across_a_contiguous_blocks_rows_is_one_run() -> None:
+    """The indexer cache seen as blocks of 64 slots of 132 bytes, where a slot's 128 key bytes follow each other from
+    the block's first and its scales follow all of them (`_fp8_quant_and_cache_write`)."""
+    from verity_vllm.kernels.attention import _slot_rows, _slot_scales
+    from verity_vllm.replay.align import _place
+
+    cache = Storage(allocation=1, offset=0, shape=(4, 64, 132), strides=(8448, 132, 1), dtype="float8_e4m3fn")
+    scales = Storage(allocation=1, offset=0, shape=(4, 64, 33), strides=(2112, 33, 1), dtype="float32")
+    op = Observed(symbol="", entry=Entry.TRITON, constants={}, warps=4, grid=(), arguments={"k": cache, "s": scales})
+    slots = Slots(np.array([64 + 3]))
+    keys = Argument(argument="k", rows=Rows.PER_TOKEN, view=_slot_rows(128), holds=Operand(name="k"))
+    got = _place(keys, range(1), op, lambda _: slots.slots, repeat=False)
+    assert [(s.offset, s.shape, s.strides) for s in got] == [(8448 + 3 * 128, (1, 128), (0, 1))]
+    ks = Argument(argument="s", rows=Rows.PER_TOKEN, view=_slot_scales(64, 128), holds=Operand(name="ks"))
+    got = _place(ks, range(1), op, lambda _: slots.slots, repeat=False)
+    assert [(s.offset, s.shape) for s in got] == [(2112 + 2048 + 3, (1, 1))]
+
+
+def test_a_joined_port_reads_each_row_from_its_arguments_in_turn() -> None:
+    """The fused norm-rope kernel's latent row is its `kv_ptr` row then its `kpe_ptr` row, two column slices of one
+    projection, which a source's column cut of that projection holds."""
+    from verity_vllm.replay.align import _canonical, _place, _zip
+
+    qkv = Storage(allocation=1, offset=0, shape=(2, 10), strides=(10, 1), dtype="bfloat16")
+    kv, kpe = R(qkv, offset=4, shape=(2, 4)), R(qkv, offset=8, shape=(2, 2))
+    op = Observed(symbol="", entry=Entry.TRITON, constants={}, warps=4, grid=(), arguments={"kv": kv, "kpe": kpe})
+    place = Argument(argument="kv", rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name="kv"),
+                     joined=("kpe",))
+    got = _place(place, range(2), op, NO_SLOTS, repeat=False)
+    assert [s.offset for s in got] == [4, 8, 14, 18]
+    want = R(qkv, offset=4, shape=(2, 6))
+    assert all(_canonical(a) == _canonical(b) for a, b, _ in _zip(got, [(want, None)]))
+    with pytest.raises(Refused, match="no rows of one row a token"):
+        _place(place, range(3), op, NO_SLOTS, repeat=False)
+
+
+def test_a_port_whose_rows_are_not_its_arguments_first_dimension_is_read_with_them_first() -> None:
+    """`torch.bmm` of each head's tokens: its input and output are heads first, a token's row its heads' columns."""
+    from verity_vllm.replay.align import _place
+
+    x = Storage(allocation=1, offset=0, shape=(3, 2, 4), strides=(8, 24, 1), dtype="bfloat16")
+    op = Observed(symbol="", entry=Entry.DISPATCHER, constants={}, warps=None, grid=(), arguments={"self": x})
+    place = Argument(argument="self", rows=Rows.PER_TOKEN, view=ViewRule.STRIDED, holds=Operand(name="x"), rows_dim=1)
+    (got,) = _place(place, range(1, 2), op, NO_SLOTS, repeat=False)
+    assert (got.offset, got.shape, got.strides) == (24, (1, 3, 4), (24, 8, 1))
+
+
+def test_the_replay_reads_a_joined_or_heads_first_port_as_alignment_places_it() -> None:
+    from verity_vllm.replay.values import _moments, _port
+
+    class Reader:
+        def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+            return {"kv": np.arange(8).reshape(2, 4), "kpe": 10 + np.arange(4).reshape(2, 2),
+                    "self": np.arange(24).reshape(3, 2, 4)}[argument]
+
+    joined = Argument(argument="kv", rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name="kv"),
+                      joined=("kpe",))
+    assert _port(Reader(), 0, (5, "kv", False), joined, range(2)).tolist() == [[0, 1, 2, 3, 10, 11], [4, 5, 6, 7, 12, 13]]
+    assert _moments(joined, (5, "kv", False)) == {(5, "kv", False), (5, "kpe", False)}
+    heads = Argument(argument="self", rows=Rows.PER_TOKEN, view=ViewRule.STRIDED, holds=Operand(name="x"), rows_dim=1)
+    assert _port(Reader(), 0, (5, "self", False), heads, range(1, 2)).tolist() == [[[4, 5, 6, 7], [12, 13, 14, 15],
+                                                                                  [20, 21, 22, 23]]]

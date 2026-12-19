@@ -255,7 +255,8 @@ def _moments(place: Argument, moment: Moment) -> set[Moment]:
     """``moment`` and its count of written rows, of a port the engine stores."""
     if place.view is ViewRule.UNSTORED:
         return set()
-    return {moment} | ({(moment[0], place.live, moment[2])} if place.live is not None else set())
+    joined = {(moment[0], name, moment[2]) for name in place.joined}
+    return {moment} | joined | ({(moment[0], place.live, moment[2])} if place.live is not None else set())
 
 
 def _moment(plan: StepPlan, piece: Output) -> tuple[int, set[Moment]]:
@@ -367,6 +368,8 @@ def _port(reader: Reader, rank: int, moment: Moment, place: Argument, rows: rang
     """The elements of ``moment`` on rank ``rank`` that ``place`` names, as `align` places them: its windows
     concatenated by rows; a paged port's rows each a row."""
     argument = reader.read(rank, *moment)
+    if place.rows_dim:
+        argument = np.moveaxis(argument, place.rows_dim, 0)
     if isinstance(place.view, Paged):
         slots = reader.read(rank, moment[0], place.view.slots, False)
         with where(f"rank {rank} launch {moment[0]} {place.argument}"):
@@ -380,6 +383,9 @@ def _port(reader: Reader, rank: int, moment: Moment, place: Argument, rows: rang
             parts.append(box.reshape([n for n in box.shape if n != 1]))
         return np.atleast_1d(parts[0]) if len(parts) == 1 else np.concatenate([q.ravel() for q in parts])
     if place.rows is Rows.PER_TOKEN and rows is not None:
+        if place.joined:
+            parts = [argument, *(reader.read(rank, moment[0], name, moment[2]) for name in place.joined)]
+            return np.concatenate([p[rows.start:rows.stop].reshape(len(rows), -1) for p in parts], axis=1)
         return argument[rows.start:rows.stop]
     return argument
 
