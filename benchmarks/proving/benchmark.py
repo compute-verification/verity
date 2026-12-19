@@ -47,10 +47,10 @@ def served_gpu_s(parts: Mapping, gpus: int) -> float:
 
 
 def stage(store: Path, out: Path) -> list[Statement]:
-    """Every proof block of the epoch in ``store`` as Flock statements: the Flock prover's stager, which does not exist
-    yet; it is to read the epoch's blocks and their committed values (`verity_vllm` `Epoch.blocks`, `materialize_io`)."""
-    raise Refused("proving needs the Flock prover's stager from an epoch's blocks to Flock statements "
-                  "(verity_flock), which does not exist yet")
+    """Every proof block of the epoch in ``store`` as Flock statements."""
+    raise Refused("proving needs one function that does not exist: from a recorded epoch's block (`verity_vllm` "
+                  "`Adapter.blocks`, its values from `Adapter.materialize_io`) to the Lowering and input set "
+                  "`verity_flock.circuit.stage` takes; Flock's stager and its CUDA prover exist, the bridge does not")
 
 
 def prove(s: Statement, p: Mapping[str, Parameter], out: Path) -> Proved:
