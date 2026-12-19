@@ -1,4 +1,4 @@
-"""`experts.Experts`'s reference in numpy on whole batches of pairs: each tensor-core step by its silicon model
+"""`experts.ExpertMatmul`'s reference in numpy on whole batches of pairs: each tensor-core step by its silicon model
 (`group_sum_total_batch`), each f32 step by the word operation it is, elementwise."""
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def _mmav2(acc, a, b):
     return acc
 
 
-#: each DOT's step by its name: (k, the step on (acc, a, b))
+#: each dot's step by its name: (k, the step on (acc, a, b))
 STEPS = {
     "HopperBF16WgmmaDot16": (16, lambda acc, a, b: _step(M.HOPPER_BF16_WGMMA_K16, acc, a, b)),
     "AmpereBF16TcDot16": (16, lambda acc, a, b: _step(M.AMPERE_BF16_M16N8K16, acc, a, b)),
@@ -68,19 +68,19 @@ def _gather(stack: np.ndarray, expert: np.ndarray, fmt: str) -> np.ndarray:
 
 
 def _triton_e4m3(S, x, x_scale, weight, weight_scale):
-    k_step, step = STEPS[S["DOT"]]
+    k_step, step = STEPS[S["dot"]]
     o = _ops()
     P, N, K = weight.shape
-    rows = np.arange(N) // S["G"]
+    rows = np.arange(N) // S["group_size"]
     acc = np.zeros((P, N), dtype=np.uint32)
-    for t in range(K // S["KB"]):
+    for t in range(K // S["k_tile"]):
         d = np.zeros((P, N), dtype=np.uint32)
-        for st in range(S["KB"] // k_step):
-            lo = t * S["KB"] + k_step * st
+        for st in range(S["k_tile"] // k_step):
+            lo = t * S["k_tile"] + k_step * st
             d = step(d, x[:, None, lo:lo + k_step], weight[:, :, lo:lo + k_step])
-        kb = t * S["KB"] // S["G"]
+        kb = t * S["k_tile"] // S["group_size"]
         a, b = np.broadcast_to(x_scale[:, kb, None], (P, N)), weight_scale[:, rows, kb]
-        first, second = (b, a) if S["SWAP"] else (a, b)
+        first, second = (b, a) if S["swap_operands"] else (a, b)
         acc = o["fma"](o["mul"](d, first), second, acc)
     return acc
 
@@ -122,25 +122,25 @@ def quantize_groups(acc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def experts(S: dict, *ports: np.ndarray):
-    """`Experts_v1` at statics ``S`` on P pairs, each port an array with the pairs on its first axis (words: uint16 bf16,
-    uint8 e4m3, uint32 f32 and i32): (P, N) bf16, or under QUANTIZATION ((P, N) e4m3, (P, N/128) f32)."""
+    """`ExpertMatmul_v1` at statics ``S`` on P pairs, each port an array with the pairs on its first axis (words: uint16 bf16,
+    uint8 e4m3, uint32 f32 and i32): (P, N) bf16, or under quantization ((P, N) e4m3, (P, N/128) f32)."""
     ports = list(ports)
     x = np.asarray(ports.pop(0))
-    x_scale = np.asarray(ports.pop(0), dtype=np.uint32) if S["FORMAT"] == "e4m3" else None
-    expert = np.asarray(ports.pop(0)) if S["E"] is not None else None
-    g = np.asarray(ports.pop(0), dtype=np.uint32) if S["ROUTED_WEIGHT"] else None
+    x_scale = np.asarray(ports.pop(0), dtype=np.uint32) if S["format"] == "e4m3" else None
+    expert = np.asarray(ports.pop(0)) if S["experts"] is not None else None
+    g = np.asarray(ports.pop(0), dtype=np.uint32) if S["routed_weight"] else None
     weight = np.asarray(ports.pop(0))
-    weight_scale = np.asarray(ports.pop(0), dtype=np.uint32) if S["FORMAT"] == "e4m3" else None
+    weight_scale = np.asarray(ports.pop(0), dtype=np.uint32) if S["format"] == "e4m3" else None
     if expert is not None:
-        weight = _gather(weight, expert, S["FORMAT"])
+        weight = _gather(weight, expert, S["format"])
         if weight_scale is not None:
             weight_scale = _gather(weight_scale, expert, "f32")
     o = _ops()
-    if S["ROUTINE"] == "trtllm":
+    if S["routine"] == "trtllm":
         acc = _trtllm(S, x, x_scale, weight, weight_scale)
-        return quantize_groups(acc) if S["QUANTIZATION"] else satfinite(acc)
-    if S["FORMAT"] == "bf16":
-        k_step, step = STEPS[S["DOT"]]
+        return quantize_groups(acc) if S["quantization"] else satfinite(acc)
+    if S["format"] == "bf16":
+        k_step, step = STEPS[S["dot"]]
         acc = np.zeros(weight.shape[:2], dtype=np.uint32)
         for lo in range(0, weight.shape[2], k_step):
             acc = step(acc, x[:, None, lo:lo + k_step], weight[:, :, lo:lo + k_step])
