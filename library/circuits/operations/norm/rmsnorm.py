@@ -4,11 +4,15 @@
         residual None:  (x: width bf16, weight: width bf16, eps: f32) -> y: width bf16
         residual "add": (x, weight, eps, residual: width bf16) -> (y, residual': width bf16),
                         residual' = bf16(x + residual) the row normed
+        routine "aten": (x, weight, eps) -> (y, normed: width bf16, rstd: f32), what the gradients read
 
 ``routine`` is the kernel family, which fixes the order of the sum of squares and the epilogue (`ROUTINES`); ``block`` its launch's block,
 threads for CUDA, columns for Triton; ``warps`` a Triton launch's warps (None for CUDA); `launch` binds them. The pieces are Calls a served Program can
 hold: one lane per thread (its squares, and each element's decode for the output, so no element is decoded twice), the
-warps' shuffles, the warp sums with ``eps``, the MUFU, then the output row. The reference is `rmsnorm_reference`.
+warps' shuffles, the warp sums with ``eps``, the MUFU, then the output row. ``"aten"`` is torch's eager chain of ATen
+kernels, ``block`` the lanes of `Reduce.cuh`'s float4 sum of squares (`RmsNormMeanSquare_v1`, with the mean's factor
+RN(1 / width) and eps), ``rsqrt.approx``, then ``normed = bf16(f32(x) * rstd)`` and ``y = bf16(f32(weight) * f32(normed))``
+(`RmsNormNormed_v1`). The gradients are `rmsnorm_backward`'s. The reference is `rmsnorm_reference`.
 """
 from __future__ import annotations
 
@@ -33,7 +37,8 @@ from verity.circuits.types import Array, Tuple
 from op_circuits.registry.boolean_dsa import bit_ops
 from operations.replay import own_gates, replay_traced, replayed, split
 
-__all__ = ["ROUTINES", "RmsNorm", "RmsNormApply", "RmsNormBlockApply", "RmsNormScale", "launch"]
+__all__ = ["ROUTINES", "RmsNorm", "RmsNormApply", "RmsNormBlockApply", "RmsNormMeanSquare", "RmsNormNormed", "RmsNormScale",
+           "launch", "reduce_lanes"]
 
 BIT = BL.BIT
 F32 = Array(32, BIT)
@@ -50,7 +55,10 @@ ROUTINES = {
     "cuda_vector": ("cuda", VECTOR, (None, "add")),
     "triton_chunked": ("triton", TRITON_COLUMNS, (None,)),
     "triton_block": ("block", 1, (None,)),
+    "aten": ("aten", 4, (None,)),
 }
+#: the sum of squares' threads under "aten": `Reduce.cuh`'s largest block, and its rows from this width vectorize along input
+ATEN_THREADS, ATEN_WIDTH = 512, 128
 
 
 def launch(routine: str, tokens: int, n: int, residual: str | None, warps: int | None = None) -> dict:
@@ -60,7 +68,9 @@ def launch(routine: str, tokens: int, n: int, residual: str | None, warps: int |
     on the launch's ``warps``."""
     if routine not in ROUTINES or tokens < 1 or n < 1:
         raise ValueError(f"RmsNorm: no launch of {routine!r} over {tokens} rows of {n}")
-    if routine == "triton_chunked":
+    if routine == "aten":
+        block, warps = reduce_lanes(n, tokens), None
+    elif routine == "triton_chunked":
         block, warps = TRITON_BLOCK, TRITON_THREADS // WARP
     elif routine == "triton_block":
         if warps is None:
@@ -70,6 +80,21 @@ def launch(routine: str, tokens: int, n: int, residual: str | None, warps: int |
         unit = VECTOR if routine == "cuda_vector" and residual is None else 1
         block, warps = min(n // unit, LARGE_BLOCK if routine == "cuda_scalar" or tokens < SMALL_FROM_TOKENS else SMALL_BLOCK), None
     return {"width": n, "routine": routine, "block": block, "warps": warps, "residual": residual}
+
+
+def reduce_lanes(width: int, rows: int) -> int:
+    """`Reduce.cuh`'s block width for an f32 sum over the contiguous last dimension of ``rows`` rows of ``width``: the lanes
+    of one row; refuses a launch that reduces through shared memory or splits a row across warps."""
+    if width < ATEN_WIDTH or width % 4:
+        raise ValueError(f"RmsNorm: width {width}: Reduce.cuh vectorizes along input only from {ATEN_WIDTH} in whole float4s")
+    d0 = min(1 << ((width // 4).bit_length() - 1), ATEN_THREADS)
+    height = min(1 << (rows.bit_length() - 1), ATEN_THREADS, ATEN_THREADS // min(d0, WARP))
+    lanes = min(d0, ATEN_THREADS // height)
+    if lanes > WARP:
+        raise ValueError(f"RmsNorm: width {width} at {rows} rows: a row of {lanes} threads reduces through shared memory first")
+    if -(-width // lanes) >= min(height * 16, 256):
+        raise ValueError(f"RmsNorm: width {width} at {rows} rows: the row is split across warps")
+    return lanes
 
 
 def _f32(x: float) -> int:
@@ -324,6 +349,9 @@ def _check(S) -> tuple[str, int]:
     routine, unit, residuals = ROUTINES[S.routine]
     if S.residual not in residuals:
         raise ValueError(f"RmsNorm: {S.routine} takes residual in {residuals}, not {S.residual!r}")
+    if routine == "aten":
+        _aten_lanes(S)
+        return routine, unit
     if S.width < unit or S.width % unit:
         raise ValueError(f"RmsNorm: {S.routine} reads width in whole steps of {unit} (width={S.width})")
     if routine == "triton" and (S.block, S.warps) != (TRITON_BLOCK, TRITON_THREADS // WARP):
@@ -636,9 +664,11 @@ def _halving_tree(vals: list, op):
 # --- the operation ------------------------------------------------------------------------------------------------------------------
 
 def _signature(S):
-    _check(S)
+    routine, _unit = _check(S)
     row = Array(S.width, BF16)
     ins = (("x", row), ("weight", row), ("eps", F32))
+    if routine == "aten":
+        return ins, Tuple(row, row, F32)
     if S.residual is None:
         return ins, row
     return ins + (("residual", row),), Tuple(row, row)
@@ -649,6 +679,8 @@ def _scale(B, S, x, eps, residual=None) -> tuple[Coll | None, Coll | None, Coll]
     with eps; CUDA's scale is rsqrt.approx of it, the chunked Triton kernel's ``div.full(1, sqrt.approx.ftz(.))`` as its two MUFU
     pieces and their product. A Triton block kernel's is `_block_scale`, with no row or decodes."""
     routine, _unit = _check(S)
+    if routine == "aten":
+        return None, None, B.call(MU.RsqrtApprox, B.call(bind(RmsNormMeanSquare, width=S.width, block=S.block), x, eps))
     if routine == "block":
         return None, None, _block_scale(B, S, x, eps)
     lanes = bind(RmsNormLanes, width=S.width, routine=S.routine, block=S.block, warps=S.warps, residual=S.residual)
@@ -665,12 +697,62 @@ def _scale(B, S, x, eps, residual=None) -> tuple[Coll | None, Coll | None, Coll]
 
 def _body(B, S, x, w, eps, residual=None):
     """The row's scale (`_scale`), then `RmsNormRow_v1` over the row and the decodes its lanes returned; a Triton block
-    kernel's `RmsNormBlockApply_v1` of the row."""
+    kernel's `RmsNormBlockApply_v1` of the row; under "aten", `RmsNormNormed_v1` and (y, normed, rstd)."""
     row, decodes, scale = _scale(B, S, x, eps, residual)
+    if S.routine == "aten":
+        out = B.call(bind(RmsNormNormed, width=S.width), x, w, scale)
+        return tuple_of(out[0], out[1], scale)
     if row is None:
         return B.call(bind(RmsNormBlockApply, width=S.width), x, w, scale)
     y = _output_row_call(B, ROUTINES[S.routine][0], S.width, row, decodes, scale, w)
     return y if residual is None else tuple_of(y, row)
+
+
+# --- torch's eager chain ("aten") ----------------------------------------------------------------------------------------------
+
+def _aten_lanes(S) -> int:
+    if not isinstance(S.width, int) or S.width < ATEN_WIDTH or S.width % 4:
+        raise ValueError(f"RmsNorm: aten's width {S.width} is whole float4s from {ATEN_WIDTH}")
+    if not isinstance(S.block, int) or not 1 <= S.block <= WARP or S.block & (S.block - 1) or S.warps is not None:
+        raise ValueError(f"RmsNorm: aten's block is its lanes, a power of two up to {WARP}, and warps None, not "
+                         f"block={S.block}, warps={S.warps}")
+    return S.block
+
+
+def _mean_square(C, x, eps, lanes: int):
+    from op_circuits.registry import torch_train as TT
+
+    x32 = [fp.bf16_to_f32(v) for v in x]
+    s = TT.row_sum(C, [fp.f32_mul(C, a, a, nan_word=fp.F32_NAN_PTX) for a in x32], lanes)
+    mean = fp.f32_mul(C, s, fp.f32_const(TT.mean_factor(len(x))), nan_word=fp.F32_NAN_PTX)
+    return fp.f32_add(C, mean, list(eps), nan_word=fp.F32_NAN_PTX)
+
+
+def _mean_square_signature(S):
+    _aten_lanes(type("S", (), {"width": S.width, "block": S.block, "warps": None}))
+    return (("x", Array(S.width, BF16)), ("eps", F32)), F32
+
+
+RmsNormMeanSquare = EW.specialized(
+    "RmsNormMeanSquare", 1, ("width", "block"),
+    lambda S: lambda C, *e: [_mean_square(C, e[:S.width], e[S.width], S.block)], _mean_square_signature,
+    doc="RN(RN(sum RN(f32(x)^2) * RN(1 / width)) + eps), the sum in Reduce.cuh's float4 order at block lanes; NaN 0x7FFFFFFF")
+
+
+def _normed(S):
+    from op_circuits.registry import torch_train as TT
+
+    return lambda C, *e: TT.rmsnorm_out(C, e[:S.width], e[S.width:2 * S.width], e[2 * S.width])
+
+
+def _normed_signature(S):
+    row = Array(S.width, BF16)
+    return (("x", row), ("weight", row), ("rstd", F32)), Tuple(row, row)
+
+
+RmsNormNormed = EW.specialized(
+    "RmsNormNormed", 1, ("width",), _normed, _normed_signature,
+    doc="(y, normed): normed = bf16(RN(f32(x) * rstd)), y = bf16(RN(f32(weight) * f32(normed))); NaN 0x7FFF")
 
 
 def _scale_signature(S):
