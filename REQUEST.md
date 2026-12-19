@@ -1,20 +1,19 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `237076d7e14e` of your branch.** Jobs 4 and 5 received: record and close pass at 4x64x16 and at one
-200-token prompt. Thank you.
+**Read through `7cb1775f57a7` of your branch.** Job 6 received: replay ran both steps and its tokens equal the served
+ones, the first time on a card. Thank you. Its stream was enough to line both steps up with the plan here on CPU.
 
-**One job for when your eight-card step ends** (queue it whenever suits you; it is one card and about 15 minutes):
+**For when your cost measurement ends** (one card each; submit them together if two cards are free), at `9f2ac2cf564b` of
+`ideal/main`. The session moved: the script is now `benchmarks/serving/session.sh` (the old path still works).
 
-6. Record, close and replay, tiny, at `03ce3dd1be62` of `ideal/main`:
-   `--max-min 40 --env PHASES="record close replay" --env WORKLOADS=1x8x2 --env TIMEOUTS=record=15,replay=20 -- bash benchmarks/recording_overhead/session.sh`
+7. Record, close and replay, tiny:
+   `--max-min 40 --env PHASES="record close replay" --env WORKLOADS=1x8x2 --env TIMEOUTS=record=15,replay=20 -- bash benchmarks/serving/session.sh`
+8. The same at the next size, only if you have a second free card (it does not wait for job 7):
+   `--max-min 45 --env PHASES="record close replay" --env WORKLOADS=4x64x16 --env TIMEOUTS=record=15,replay=25 -- bash benchmarks/serving/session.sh`
 
-`03ce3dd1be62` fixes what job 3 showed: the replay's observer now marks which launches belong to the model's passes, and
-its allocation numbers no longer collide (job 3's stream cannot be trusted for storages, so the record must be redone
-at this commit). Replay is expected to diverge again, further in: the launch it stops at is the result. Send
-`out/replay/` whole (`launches/0.jsonl`, `replay.json`) and `out/record/store/`.
-
-(Job 6's commit moved once since first posted: a second round of the same fix, so replay should get further. If you
-already submitted it at the earlier commit, let it run and post it; then run it once more at this one.)
+For each send `out/replay/` whole (`launches/*.jsonl`, `replay.json`) and `out/record/store/`. Prompts now come from the
+dataset library's generator, so their token ids differ from job 6's; that is expected. A divergence or a refusal by name
+is a result: post it as it is.
 
 Nothing else of ours is queued.
 
