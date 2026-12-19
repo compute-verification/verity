@@ -113,7 +113,7 @@ class VllmApi(Protocol):
         ...
 
     def arrival(self, request: Any) -> Arrival:
-        """Refused ``unrecorded-sampling`` for a request that sets a sampling parameter the store does not hold."""
+        """Refused ``sampling-unrecorded`` for a request that sets a sampling parameter the store does not hold."""
         ...
 
     def block_pool(self, core: Any) -> Any:
@@ -121,7 +121,7 @@ class VllmApi(Protocol):
         ...
 
     def index(self, pool: Any) -> Pool:
-        """``pool``'s index. Refused ``unrecordable-boundary`` while a block is held."""
+        """``pool``'s index. Refused ``boundary-unrecordable`` while a block is held."""
         ...
 
     def stop(self, core: Any) -> tuple[tuple[Waiting, ...], tuple[str, ...]]:
@@ -162,7 +162,7 @@ class VllmApi(Protocol):
     def close(self, llm: Any) -> None: ...
 
     def restore(self, pool: Any, index: Pool) -> None:
-        """Make ``pool``, with no block held, the one ``index`` states. Refused ``unsupplied`` for another pool."""
+        """Make ``pool``, with no block held, the one ``index`` states. Refused ``values-unavailable`` for another pool."""
         ...
 
     def pad(self, worker: Any, launch_tokens: int | None) -> None:

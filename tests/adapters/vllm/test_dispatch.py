@@ -72,22 +72,22 @@ def test_kernels_of_one_weight_reading_its_scales_in_two_layouts_are_refused() -
     both = dataclasses.replace(MXF8_LINEAR, parts=(dataclasses.replace(MXF8_GEMM, scales=HALVES), MXF8_GEMM))
     d = DEFAULT.with_(choices=[Choice(architecture=c.card.arch, mode=c.mode, ops=(("linear", "fp8_block128"),),
                                               kernel=both, evidence=())]).resolve(c, data)
-    with pytest.raises(Refused, match=r"no-kernel: .*\.weight: the kernels at .* read its scales in \['halves', "
+    with pytest.raises(Refused, match=r"kernel-missing: .*\.weight: the kernels at .* read its scales in \['halves', "
                                       r"'ue8m0_rows'\]"):
         assert d.registered
 
 
 def test_refusals_name_the_operation() -> None:
-    """A choice holding no kernel is refused ``no-kernel`` naming the operation and its reason, at resolution or when
+    """A choice holding no kernel is refused ``kernel-missing`` naming the operation and its reason, at resolution or when
     a step asks for it."""
     c, data = supported()
     with pytest.raises(Refused) as e:
         DEFAULT.resolve(dataclasses.replace(c, mode=Mode.BATCH_INVARIANT), data)
-    assert e.value.reason == "no-kernel" and "batch-invariant" in e.value.detail
+    assert e.value.reason == "kernel-missing" and "batch-invariant" in e.value.detail
     with pytest.raises(Refused) as e:
         DEFAULT.resolve(c, data).kernel(("sample", "seeded"))
-    assert e.value.reason == "no-kernel" and "seeded" in e.value.detail
-    with pytest.raises(Refused, match="no-kernel: sample beam on sm_103a in mode default: no choice"):
+    assert e.value.reason == "kernel-missing" and "seeded" in e.value.detail
+    with pytest.raises(Refused, match="kernel-missing: sample beam on sm_103a in mode default: no choice"):
         DEFAULT.resolve(c, data).kernel(("sample", "beam"))
     assert all(c.why and ";" not in c.why for c in (x.kernel for x in CHOICES) if isinstance(c, NoKernel))
 

@@ -803,7 +803,7 @@ def test_nothing_is_reachable_before_end_epoch(tmp_path: Path) -> None:
 
 def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_path: Path) -> None:
     """Step one: while the closing step's ranks write the following epoch's boundary 0, the closed epoch is still
-    held, so `end_epoch` refuses ``epoch-open``. Step two: once that step returns, `end_epoch` refuses ``unsupplied``
+    held, so `end_epoch` refuses ``epoch-open``. Step two: once that step returns, `end_epoch` refuses ``values-unavailable``
     without that boundary's index, and with it returns, and `begin_epoch` gives the following epoch."""
     x = extensions(True)
     c, a = adapter(tmp_path, 3, x)
@@ -831,23 +831,23 @@ def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_pat
     (following / "index.json").rename(tmp_path / "index.json")
     with pytest.raises(Refused) as e:
         epoch.end_epoch()
-    assert e.value.reason == "unsupplied" and "boundary 0" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "boundary 0" in e.value.detail
     (tmp_path / "index.json").rename(following / "index.json")
     epoch.end_epoch()
     assert a.begin_epoch().layout.directory == following.parents[1]
 
 
 def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path) -> None:
-    """Rather than leave a block out, `materialize_io` refuses ``unsupplied`` naming every one it cannot supply."""
+    """Rather than leave a block out, `materialize_io` refuses ``values-unavailable`` naming every one it cannot supply."""
     epoch = run(tmp_path).epoch
     known = next(b for b in epoch.blocks if isinstance(b, Instance))
     stranger, unplanned = replace(known, unit=999), replace(known, unit=998, replay_block=7)
     with pytest.raises(Refused) as e:
         epoch.materialize_io([known, stranger, unplanned, ReplayBlock(boundary=9, steps=range(9, 10))])
-    assert e.value.reason == "unsupplied"
+    assert e.value.reason == "values-unavailable"
     assert "unit 999" in e.value.detail and "replay block 9" in e.value.detail and f"unit {known.unit} " not in \
         e.value.detail
-    assert "unit 998 (step 0, rank 0): unsupplied: replay block 7" in e.value.detail
+    assert "unit 998 (step 0, rank 0): values-unavailable: replay block 7" in e.value.detail
 
 
 def _token_changed(data: bytes) -> bytes:
@@ -868,7 +868,7 @@ def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, edit: 
     epoch.layout.emitted(0).write_bytes(edit(epoch.layout.emitted(0).read_bytes()))
     with pytest.raises(Refused) as e:
         epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0])
-    assert e.value.reason == "unsupplied" and detail in e.value.detail
+    assert e.value.reason == "values-unavailable" and detail in e.value.detail
 
 
 @pytest.mark.parametrize(("edit", "detail"), [
@@ -885,7 +885,7 @@ def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, monkeypatch: py
     asked = [b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0]
     with pytest.raises(Refused) as e:
         epoch.materialize_io(asked)
-    assert e.value.reason == "unsupplied" and e.value.detail.count(detail) == len(asked)
+    assert e.value.reason == "values-unavailable" and e.value.detail.count(detail) == len(asked)
 
 
 def test_a_store_that_does_not_delete_is_refused(tmp_path: Path) -> None:
@@ -898,11 +898,11 @@ def test_a_store_that_does_not_delete_is_refused(tmp_path: Path) -> None:
     prompts.write_bytes(b"")
     with pytest.raises(Refused) as e:
         epoch.release_values()
-    assert e.value.reason == "unreleased"
+    assert e.value.reason == "values-unreleased"
 
 
 @pytest.mark.parametrize("edit, reason", [
-    (lambda lines: lines[:-1], "unsupplied"),
+    (lambda lines: lines[:-1], "values-unavailable"),
     (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch")])
 def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refused(
         tmp_path: Path, edit: Any, reason: str) -> None:
@@ -936,14 +936,14 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     vllm.step()
     with pytest.raises(Refused) as e:
         epoch.end_epoch()
-    assert e.value.reason == "unstatable-wiring"
+    assert e.value.reason == "wiring-inexpressible"
     counts = dict(part.split(", first")[0].split(": ") for part in e.value.detail.split("; "))
     assert set(counts) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
 
 
 def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: Path) -> None:
     """Without the toy build's API the adapter refuses ``hook-site-missing``; with a toy choice that names no kernel,
-    ``no-kernel`` with its reason."""
+    ``kernel-missing`` with its reason."""
     toy = extensions(True)
     with pytest.raises(Refused) as e:
         adapter(tmp_path / "a", 1, DEFAULT.with_(choices=toy.choices))
@@ -952,12 +952,12 @@ def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: 
                    kernel=D.NoKernel(why="the toy embedding is not lifted"), evidence=())
     with pytest.raises(Refused) as e:
         adapter(tmp_path / "b", 1, toy.with_(choices=(gap,)))
-    assert e.value.reason == "no-kernel" and "the toy embedding is not lifted" in e.value.detail
+    assert e.value.reason == "kernel-missing" and "the toy embedding is not lifted" in e.value.detail
     c, checkpoint = configuration(tmp_path / "c", 1)
     (checkpoint / "config.json").unlink()
     with pytest.raises(Refused) as e:
         M.Adapter(c, tmp_path / "c" / "store", checkpoint, Second, advice_bits=1, extensions=toy)
-    assert e.value.reason == "undescribed-model" and "config.json" in e.value.detail
+    assert e.value.reason == "model-undescribed" and "config.json" in e.value.detail
 
 
 def test_a_second_engine_under_a_build_other_than_the_headers_is_refused(tmp_path: Path) -> None:
@@ -1145,7 +1145,7 @@ def test_a_boundary_the_store_does_not_hold_as_the_advice_states_is_refused(
     p = replayed(tmp_path, monkeypatch)
     with pytest.raises(Refused) as e:
         p.engine().restore(p.layout, *edit(p))
-    assert e.value.reason == "unsupplied" and "boundary 1: the store's KV state is not the advice's" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "boundary 1: the store's KV state is not the advice's" in e.value.detail
 
 
 @pytest.mark.parametrize("edit", [lambda path: path.unlink(), lambda path: path.write_bytes(path.read_bytes()[:4])],
@@ -1156,7 +1156,7 @@ def test_a_waiting_request_without_its_sampling_values_is_refused(tmp_path: Path
     edit(p.layout.sampling(1))
     with pytest.raises(Refused) as e:
         p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
-    assert e.value.reason == "unsupplied" and "request 1's sampling values" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "request 1's sampling values" in e.value.detail
 
 
 def test_emitted_tokens_that_are_not_step_token_pairs_are_refused(tmp_path: Path,
@@ -1165,14 +1165,14 @@ def test_emitted_tokens_that_are_not_step_token_pairs_are_refused(tmp_path: Path
     p.layout.emitted(1).write_bytes(np.arange(3, dtype="<u4").tobytes())
     with pytest.raises(Refused) as e:
         p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
-    assert e.value.reason == "unsupplied" and "3 words, not groups of 2" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "3 words, not groups of 2" in e.value.detail
 
 
 def test_a_kv_buffer_unlike_the_boundarys_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     p = replayed(tmp_path, monkeypatch, kv_bytes=64)
     with pytest.raises(Refused) as e:
         p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
-    assert e.value.reason == "unsupplied" and "rank 0: KV parts of [64] bytes a block" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "rank 0: KV parts of [64] bytes a block" in e.value.detail
 
 
 def test_a_request_that_finishes_but_was_never_added_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1181,7 +1181,7 @@ def test_a_request_that_finishes_but_was_never_added_is_refused(tmp_path: Path, 
     engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
     with pytest.raises(Refused) as e:
         engine.step(p.steps[2], (), {0}, [set()])
-    assert e.value.reason == "unsupplied" and "step 2: requests [0] finish but were not added" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "step 2: requests [0] finish but were not added" in e.value.detail
 
 
 def test_a_request_the_second_engine_was_not_given_is_refused_when_scheduled(
@@ -1222,5 +1222,5 @@ def test_a_moment_the_replay_did_not_keep_is_refused(tmp_path: Path, monkeypatch
     rank, launch, argument, _ = moment
     with pytest.raises(Refused) as e:
         engine.read(*moment)
-    assert e.value.reason == "unsupplied"
+    assert e.value.reason == "values-unavailable"
     assert f"rank {rank}: argument {argument} of launch {launch} at its start was not kept" in e.value.detail

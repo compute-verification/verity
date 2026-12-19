@@ -44,7 +44,7 @@ def activation(mlp: MLP) -> str:
 
 
 def _no_program(what: str) -> NoReturn:
-    raise Refused("no-program", f"the plan has no program for {what}")
+    raise Refused("program-missing", f"the plan has no program for {what}")
 
 
 def _r(key: str, columns: Columns | None = None) -> Read:
@@ -199,7 +199,7 @@ def _moe(model: Model, at: Pass) -> list[Op]:
     wf, H, gate = model.weights.format, model.hidden, _in(model, at, "router")
     p, reduced = _parent(gate), f.reduces and model.world > 1
     if f.shared and reduced:
-        raise Refused("no-kernel", f"{p}: shared experts in a block that sums across ranks itself")
+        raise Refused("kernel-missing", f"{p}: shared experts in a block that sums across ranks itself")
     ops = [_op(at, "router", gate, BF16, (H, f.experts), {"x": _r("x")}, {"y": "router"})]
     if f.shared:
         ops.append(_op(at, "shared_experts", _parent(_in(model, at, "shared_down")), wf, (H, H), {"x": _r("x")},
@@ -218,7 +218,7 @@ def _decoder_layer(model: Model, at: Pass) -> list[Op]:
     kind's program; the residual stream enters the first layer and the draft layer unnormalized."""
     here = layer(model, at.layer)
     if here.norms != 2 or here.parallel:
-        raise Refused("no-program", f"{_parent(_in(model, at, 'ln1'))}: the plan has no program for a layer with "
+        raise Refused("program-missing", f"{_parent(_in(model, at, 'ln1'))}: the plan has no program for a layer with "
                                     f"{here.norms} norms{' and parallel blocks' if here.parallel else ''}")
     assert at.layer is not None
     first = at.layer in (0, len(model.layers))
@@ -264,7 +264,7 @@ def _mtp_pass(model: Model, at: Pass) -> list[Op]:
     """A draft pass of the drafting layer up to its final norm: the layer reads the token embedding beside the previous
     pass's final hidden state ``previous``."""
     if model.draft is None:
-        raise Refused("undescribed-model", "a drafting configuration on a model with no drafting layer")
+        raise Refused("model-undescribed", "a drafting configuration on a model with no drafting layer")
     n, H = len(model.layers), model.hidden
     at = replace(at, layer=n)
     ops = _embedding(model, "embedded")

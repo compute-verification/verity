@@ -27,7 +27,7 @@ TP_GROUP = "tp:0"
 
 def _world(model: Model, what: str) -> int:
     if model.world < 2:
-        raise Refused("no-kernel", f"{what} at one rank")
+        raise Refused("kernel-missing", f"{what} at one rank")
     return model.world
 
 
@@ -66,7 +66,7 @@ class AllReduceRmsNorm:
             return b.done()
         found = AR.covered(SETTING, h, "fused", m, world=world, device=device)
         if found is None:
-            raise Refused("no-kernel", f"fused all-reduce norm of {m} rows of {h} over {world} ranks: no capture on "
+            raise Refused("kernel-missing", f"fused all-reduce norm of {m} rows of {h} over {world} ranks: no capture on "
                                        f"{configuration.card.sku} in mode {configuration.mode.value}")
         definition, statics = TT.fused_binding(found, world, m, h, model.eps, configuration.card.sms)
         return (Launch(signature=Signature("vllm.flashinfer_trtllm_fused_allreduce_norm.default", Entry.DISPATCHER,

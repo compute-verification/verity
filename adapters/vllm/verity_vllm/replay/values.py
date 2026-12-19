@@ -28,11 +28,11 @@ was when that launch began (False) or ended (True): a storage names memory, whic
 def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, reader: Reader) -> tuple[Values, Values]:
     """``instance``'s inputs then outputs, in its Definition's port order; a registered value is no value of the block
     and is left out. An output is read at its launch's end, a wired input at its writer's end, any other input at its
-    launch's start. Refused ``unsupplied`` for an instance ``alignment`` does not cover."""
+    launch's start. Refused ``values-unavailable`` for an instance ``alignment`` does not cover."""
     cid = CallId(step=instance.step, rank=instance.rank, launch=instance.launch, call=instance.call)
     if (plan.step, alignment.step, alignment.rank) != (instance.step, instance.step, instance.rank) or \
             cid not in alignment.ports:
-        raise Refused("unsupplied", f"step {instance.step} rank {instance.rank} launch {instance.launch} call "
+        raise Refused("values-unavailable", f"step {instance.step} rank {instance.rank} launch {instance.launch} call "
                                     f"{instance.call} is not in the alignment of step {alignment.step} rank "
                                     f"{alignment.rank}")
     call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
@@ -71,12 +71,12 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
 
 def emitted(plan: StepPlan, request: int, reader: Reader) -> tuple[int, ...]:
     """The tokens ``plan`` predicts at ``request``'s logits rows, as the replay computed them; the step emits
-    a prefix of them. Refused ``unsupplied`` for a row that is not one token."""
+    a prefix of them. Refused ``values-unavailable`` for a row that is not one token."""
     out = []
     for piece in plan.emits.get(request, ()):
         value = _written(plan, piece, reader)
         if value.size != 1:
-            raise Refused("unsupplied", f"step {plan.step}: request {request}'s token is {value.size} words")
+            raise Refused("values-unavailable", f"step {plan.step}: request {request}'s token is {value.size} words")
         out.append(int(value[0]))
     return tuple(out)
 

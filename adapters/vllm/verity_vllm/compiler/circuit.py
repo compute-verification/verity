@@ -106,7 +106,7 @@ class _Unit:
 
 def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: Sequence[Region]) -> Emitted:
     """Core's circuit of ``plans``, its registered reads from ``regions`` and its replay blocks cut at ``boundaries``.
-    Refused ``unstatable-wiring`` with the count of each form Core cannot state (`UNSTATABLE`; port reads, or calls
+    Refused ``wiring-inexpressible`` with the count of each form Core cannot state (`UNSTATABLE`; port reads, or calls
     for ``layout``, ``unfilled`` and ``proof-block``), before any coin."""
     plans = sorted(plans, key=lambda p: p.step)
     blocks = _replay_blocks(plans, boundaries)
@@ -134,7 +134,7 @@ def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary]
         except ValueError:
             w.refuse("proof-block", sum(n for (tid, _), n in counts.items() if tid == t.tid), t.tid)
     if w.refused:
-        raise Refused("unstatable-wiring", "; ".join(f"{k}: {n}, first {w.first[k]}"
+        raise Refused("wiring-inexpressible", "; ".join(f"{k}: {n}, first {w.first[k]}"
                                                      for k, n in sorted(w.refused.items())))
     return _assemble(name, plans, blocks, units, counts, w)
 
@@ -271,7 +271,7 @@ class _Wiring:
         multiple of the port's words, as Core's read takes them."""
         region = self.regions.get(piece.region)
         if region is None:
-            raise Refused("unmapped-parameter", f"{piece.region} is no region of the registered weights")
+            raise Refused("parameter-unmapped", f"{piece.region} is no region of the registered weights")
         words = region.leaves * region.leaf_bits // 16
         if region.leaf_bits != port.width or (piece.rows is None and words != port.words):
             return "registered-width"

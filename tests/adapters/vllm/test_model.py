@@ -144,23 +144,23 @@ def edited(name: str, **changes: Any) -> bytes:
 
 
 @pytest.mark.parametrize(("name", "data", "world", "reason", "named"), [
-    ("DEEPSEEK_V4.config.json", None, 1, "undescribed-model", "deepseek_v4"),
-    ("QWEN15_AWQ.config.json", None, 1, "undescribed-model", "awq"),
-    ("LLAMA32_1B_INT8.config.json", None, 1, "undescribed-model", "verity_int8"),
-    ("GLM53.config.json", None, 7, "indivisible", "num_attention_heads"),
-    ("GLM53.config.json", edited("GLM53.config.json", n_group=8), 1, "undescribed-model", "n_group"),
-    ("GLM53.config.json", edited("GLM53.config.json", q_lora_rank=None), 1, "undescribed-model", "q_lora_rank"),
-    ("GLM53.config.json", edited("GLM53.config.json", index_topk_freq=2), 1, "undescribed-model", "indexer_types"),
+    ("DEEPSEEK_V4.config.json", None, 1, "model-undescribed", "deepseek_v4"),
+    ("QWEN15_AWQ.config.json", None, 1, "model-undescribed", "awq"),
+    ("LLAMA32_1B_INT8.config.json", None, 1, "model-undescribed", "verity_int8"),
+    ("GLM53.config.json", None, 7, "width-indivisible", "num_attention_heads"),
+    ("GLM53.config.json", edited("GLM53.config.json", n_group=8), 1, "model-undescribed", "n_group"),
+    ("GLM53.config.json", edited("GLM53.config.json", q_lora_rank=None), 1, "model-undescribed", "q_lora_rank"),
+    ("GLM53.config.json", edited("GLM53.config.json", index_topk_freq=2), 1, "model-undescribed", "indexer_types"),
     ("LLAMA32_1B.config.json", edited("LLAMA32_1B.config.json", rope_scaling={"rope_type": "yarn"}), 1,
-     "undescribed-model", "yarn"),
-    ("QWEN3_30B_A3B_FP8.config.json", None, 3, "indivisible", "num_attention_heads"),
-    ("GLM53.config.json", edited("GLM53.config.json", index_share_for_mtp_iteration=False), 1, "undescribed-model",
+     "model-undescribed", "yarn"),
+    ("QWEN3_30B_A3B_FP8.config.json", None, 3, "width-indivisible", "num_attention_heads"),
+    ("GLM53.config.json", edited("GLM53.config.json", index_share_for_mtp_iteration=False), 1, "model-undescribed",
      "index_share_for_mtp_iteration"),
-    ("QWEN3_30B_A3B.config.json", edited("QWEN3_30B_A3B.config.json", rope_theta=None), 1, "undescribed-model",
+    ("QWEN3_30B_A3B.config.json", edited("QWEN3_30B_A3B.config.json", rope_theta=None), 1, "model-undescribed",
      "rope_theta"),
     ("QWEN3_30B_A3B_FP8.config.json", edited("QWEN3_30B_A3B_FP8.config.json", moe_intermediate_size=784), 1,
-     "indivisible", "the experts' width 784 at the rank has no FP8 scale block (gcd 16)"),
-    ("GLM53.config.json", edited("GLM53.config.json", intermediate_size=2000), 1, "indivisible",
+     "width-indivisible", "the experts' width 784 at the rank has no FP8 scale block (gcd 16)"),
+    ("GLM53.config.json", edited("GLM53.config.json", intermediate_size=2000), 1, "width-indivisible",
      "= 2000 is not a whole number of FP8 blocks of 128"),
 ])
 def test_refusals_name_what_is_refused(name: str, data: bytes | None, world: int, reason: str, named: str) -> None:
@@ -175,7 +175,7 @@ def test_only_the_checkpoints_config_describes() -> None:
     pin = Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(b"other").hexdigest())
     with pytest.raises(Refused) as e:
         describe(config("LLAMA32_1B.config.json"), pin, 1, 0, ARCHITECTURES, DESCRIBERS)
-    assert e.value.reason == "undescribed-model"
+    assert e.value.reason == "model-undescribed"
     with pytest.raises(Refused, match="configuration-malformed: rank 1 of 1"):
         at("LLAMA32_1B.config.json", 1, 1)
 

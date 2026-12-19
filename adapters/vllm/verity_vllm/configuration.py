@@ -87,7 +87,7 @@ class Configuration:
 
 def load(name: str) -> Configuration:
     """The configuration ``name`` of supported.toml, its card read from its data sheet. Refused
-    ``unsupported-configuration`` for a name the file lacks, ``configuration-malformed`` naming the field otherwise."""
+    ``configuration-unsupported`` for a name the file lacks, ``configuration-malformed`` naming the field otherwise."""
     return read(name, SUPPORTED, CARDS)
 
 
@@ -95,7 +95,7 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
     """`load` from the file ``supported`` and the data sheets in ``cards``."""
     entries = _toml(supported)
     if name not in entries:
-        raise Refused("unsupported-configuration", f"{name!r}: {supported.name} lists {', '.join(sorted(entries)) or 'none'}")
+        raise Refused("configuration-unsupported", f"{name!r}: {supported.name} lists {', '.join(sorted(entries)) or 'none'}")
     entry = _table(entries, name, name)
     _keys(entry, name, ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting", "capture_sizes",
                         "engine", "environment", "evidence"))

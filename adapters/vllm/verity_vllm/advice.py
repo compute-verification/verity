@@ -50,7 +50,7 @@ class Header:
 @dataclass(frozen=True, kw_only=True)
 class Arrive:
     """Request ``request`` joins before step ``before_step`` with a prompt of ``prompt_tokens``; one that samples
-    carries its ``seed``, and is refused ``unseeded-sampling`` without one."""
+    carries its ``seed``, and is refused ``sampling-unseeded`` without one."""
 
     request: int
     before_step: int
@@ -60,7 +60,7 @@ class Arrive:
 
     def __post_init__(self) -> None:
         if self.sampling is Sampling.RANDOM and self.seed is None:
-            raise Refused("unseeded-sampling", f"request {self.request}")
+            raise Refused("sampling-unseeded", f"request {self.request}")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -121,7 +121,7 @@ def write(record: Record) -> bytes:
 
 def parse(line: bytes) -> Record:
     """The record ``line`` spells. Refused ``advice-malformed`` for anything but `write`'s output, and
-    ``unseeded-sampling`` for a sampling request without a seed."""
+    ``sampling-unseeded`` for a sampling request without a seed."""
     try:
         doc = json.loads(line)
     except ValueError as e:

@@ -107,7 +107,7 @@ def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind
     with pytest.raises(Refused) as e:
         C.circuit("epoch", plans(1, **edit),
                   [Boundary(boundary=0, before_step=0)], REGIONS)
-    assert e.value.reason == "unstatable-wiring" and f"{kind}: " in e.value.detail
+    assert e.value.reason == "wiring-inexpressible" and f"{kind}: " in e.value.detail
     assert kind in C.UNSTATABLE
 
 
@@ -142,7 +142,7 @@ def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refus
                  "numbered from 0", id="boundaries-misnumbered"),
     pytest.param(plans(1) * 2, [Boundary(boundary=0, before_step=0)], REGIONS, "advice-malformed: a step is planned "
                  "twice", id="step-twice"),
-    pytest.param(plans(1), [Boundary(boundary=0, before_step=0)], REGIONS[1:], "unmapped-parameter: r0/up is no "
+    pytest.param(plans(1), [Boundary(boundary=0, before_step=0)], REGIONS[1:], "parameter-unmapped: r0/up is no "
                  "region", id="region-missing"),
 ])
 def test_an_epoch_its_advice_or_weights_cannot_hold_is_refused(steps: list[StepPlan], boundaries: list[Boundary],

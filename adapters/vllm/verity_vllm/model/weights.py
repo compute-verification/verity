@@ -147,7 +147,7 @@ def _walk(model: Model, layout: Callable[[str], ScaleLayout], walkers: Mapping[s
 
     def walker(kind: str) -> Walker:
         if kind not in walkers:
-            raise Refused("unmapped-parameter", f"a {kind} block, whose regions no walker states")
+            raise Refused("parameter-unmapped", f"a {kind} block, whose regions no walker states")
         return walkers[kind]
 
     m, w = model, Walk(model, layout, "")

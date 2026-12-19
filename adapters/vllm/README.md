@@ -55,11 +55,11 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | --- | --- | --- |
 | a launch differs (grid, symbol, writes, rows) | the kernel's `Signature` or its `Arg`s, in `kernels/` | `launch-diverged` names the step, rank and launch |
 | outputs differ from the circuit | the kernel's `definition`, or the Definition in `op_circuits` | the row's evidence test |
-| another kernel on this card or build | a `Kernel` and its `Choice`, in `kernels/dispatch.py` | `no-kernel` |
+| another kernel on this card or build | a `Kernel` and its `Choice`, in `kernels/dispatch.py` | `kernel-missing` |
 | two operations fused into one launch | a fused `Kernel` and a `Choice` over the run | `launch-diverged` |
-| a new model | an `Architecture`, in `model/architectures.py` | `undescribed-model`, `unmapped-parameter` |
-| a new kind of layer block | a `BlockKind`: its description, program and weights | `undescribed-model`, `no-program` |
-| another drafter or pass order | a `Drafter`, a program | `no-program` |
+| a new model | an `Architecture`, in `model/architectures.py` | `model-undescribed`, `parameter-unmapped` |
+| a new kind of layer block | a `BlockKind`: its description, program and weights | `model-undescribed`, `program-missing` |
+| another drafter or pass order | a `Drafter`, a program | `program-missing` |
 | vLLM's API moved | a build's `VllmApi` in `recorder/builds/`, and its `HookSite`s | `hook-site-missing` |
 | a value the hardware decides | a `Pin`, in `pins.py` | `pin-missing`, before serving |
 | a setting that changes what is computed | a variable in `recorder/pins.py`, or the configuration's `environment` | `setting-mismatch` |
@@ -83,4 +83,4 @@ Verity's.
 
 - Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), the one table in `supported.toml`.
 - Not yet: nothing has served on a GPU.
-- Not yet: a real model's circuit is refused `unstatable-wiring` until Verity's circuit form can state its wiring.
+- Not yet: a real model's circuit is refused `wiring-inexpressible` until Verity's circuit form can state its wiring.

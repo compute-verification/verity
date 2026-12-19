@@ -88,7 +88,7 @@ def test_a_configuration_is_frozen() -> None:
 
 
 def test_an_unknown_name_is_refused() -> None:
-    e = refused("unsupported-configuration", C.load, "no-such-configuration")
+    e = refused("configuration-unsupported", C.load, "no-such-configuration")
     assert NAME in e.detail
 
 

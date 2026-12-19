@@ -177,7 +177,7 @@ class Shape:
 
 class Kernel(Protocol):
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        """The launches, in order, that compute this kernel's operation at ``shape``. Refused ``no-kernel`` where the
+        """The launches, in order, that compute this kernel's operation at ``shape``. Refused ``kernel-missing`` where the
         shape or the layer is not one it computes."""
         ...
 
@@ -277,7 +277,7 @@ def layer(model: Model, index: int | None) -> Layer:
         return model.layers[index]
     if index == len(model.layers) and model.draft is not None:
         return model.draft
-    raise Refused("no-kernel", f"layer {index} of a model of {len(model.layers)} layers")
+    raise Refused("kernel-missing", f"layer {index} of a model of {len(model.layers)} layers")
 
 
 class Builder:

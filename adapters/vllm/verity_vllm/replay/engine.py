@@ -50,7 +50,7 @@ class SecondEngine(Protocol):
         ...
 
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
-        """A moment rank ``rank`` kept in the last step. Refused ``unsupplied`` for one not kept."""
+        """A moment rank ``rank`` kept in the last step. Refused ``values-unavailable`` for one not kept."""
         ...
 
     def close(self) -> None:
@@ -97,7 +97,7 @@ class Engine:
         state = kv.read_boundary(layout, boundary.boundary)
         if (state.boundary, state.before_step) != (boundary.boundary, boundary.before_step) or \
                 [h.request for h in state.waiting] != [a.request for a in waiting]:
-            raise Refused("unsupplied", f"boundary {boundary.boundary}: the store's KV state is not the advice's")
+            raise Refused("values-unavailable", f"boundary {boundary.boundary}: the store's KV state is not the advice's")
         self._api.abort(self._llm, self._api.requests(self._core))
         self._vllm, self._number = {}, {}
         self._api.restore(self._api.block_pool(self._core), state.pool)
@@ -108,7 +108,7 @@ class Engine:
     def step(self, step: Step, joining: Sequence[Arrive], finished: Collection[int],
              keep: Sequence[Collection[Moment]]) -> tuple[tuple[Observed, ...], ...]:
         if unknown := sorted(set(finished) - set(self._vllm)):
-            raise Refused("unsupplied", f"step {step.step}: requests {unknown} finish but were not added")
+            raise Refused("values-unavailable", f"step {step.step}: requests {unknown} finish but were not added")
         if finished:
             self._api.abort(self._llm, [self._vllm.pop(r) for r in finished])
         for arrive in joining:
@@ -129,7 +129,7 @@ class Engine:
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
         kept = self._kept[rank].get((launch, argument, end)) if rank < len(self._kept) else None
         if kept is None:
-            raise Refused("unsupplied", f"rank {rank}: argument {argument} of launch {launch} at its "
+            raise Refused("values-unavailable", f"rank {rank}: argument {argument} of launch {launch} at its "
                                         f"{'end' if end else 'start'} was not kept")
         if isinstance(kept, Refused):
             raise kept
@@ -146,7 +146,7 @@ class Engine:
         try:
             sampling = struct.unpack("<fiff", self._layout.sampling(arrive.request).read_bytes())
         except (OSError, struct.error) as e:
-            raise Refused("unsupplied", f"request {arrive.request}'s sampling values: {e}") from e
+            raise Refused("values-unavailable", f"request {arrive.request}'s sampling values: {e}") from e
         internal = self._api.add(self._llm, str(arrive.request), prompt, sampling, arrive.seed, emitted)
         self._vllm[arrive.request], self._number[internal] = internal, arrive.request
 
@@ -167,7 +167,7 @@ def arguments(configuration: Configuration, api: VllmApi) -> dict[str, Any]:
 def _words(path: Path, width: int) -> list[tuple[int, ...]]:
     data = np.fromfile(path, dtype="<u4")
     if data.size % width:
-        raise Refused("unsupplied", f"{path}: {data.size} words, not groups of {width}")
+        raise Refused("values-unavailable", f"{path}: {data.size} words, not groups of {width}")
     return [tuple(int(w) for w in row) for row in data.reshape(-1, width)]
 
 
@@ -200,7 +200,7 @@ def _load_in(worker: Any, api: VllmApi, directory: str, state: kv.KvState) -> No
     rank = api.rank(worker)
     parts = kv.buffer_parts(*api.kv(worker))
     if tuple(int(p.shape[1]) for p in parts) != state.parts:
-        raise Refused("unsupplied", f"rank {rank}: KV parts of {[int(p.shape[1]) for p in parts]} bytes a "
+        raise Refused("values-unavailable", f"rank {rank}: KV parts of {[int(p.shape[1]) for p in parts]} bytes a "
                                     f"block, the boundary's {list(state.parts)}")
     for ids, part, data in kv.read_rows(Layout(Path(directory)), state, rank):
         at = torch.tensor(ids, dtype=torch.long, device=parts[part].device)

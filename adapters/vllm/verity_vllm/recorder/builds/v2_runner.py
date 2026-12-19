@@ -75,7 +75,7 @@ class V2Runner:
         if sp is None:
             raise Refused("setting-mismatch", f"request {request.request_id} has no sampling parameters")
         if moved := [k for k, v in UNRECORDED.items() if getattr(sp, k) != v]:
-            raise Refused("unrecorded-sampling", f"request {request.request_id} sets {', '.join(moved)}")
+            raise Refused("sampling-unrecorded", f"request {request.request_id} sets {', '.join(moved)}")
         return Arrival(request_id=request.request_id, tokens=tuple(map(int, request.all_token_ids)),
                        sampling=Sampling.GREEDY if float(sp.temperature) < GREEDY_BELOW else Sampling.RANDOM,
                        temperature=float(sp.temperature), top_k=int(sp.top_k), top_p=float(sp.top_p),
@@ -173,7 +173,7 @@ class V2Runner:
 
     def index(self, pool: Any) -> Pool:
         if held := [b.block_id for b in pool.blocks if b.ref_cnt and not b.is_null]:
-            raise Refused("unrecordable-boundary", f"{len(held)} blocks are held at a boundary (block {held[0]} first)")
+            raise Refused("boundary-unrecordable", f"{len(held)} blocks are held at a boundary (block {held[0]} first)")
         free, b = [], pool.free_block_queue.fake_free_list_head.next_free_block
         while b is not None and b is not pool.free_block_queue.fake_free_list_tail:
             free.append(b.block_id)
@@ -189,7 +189,7 @@ class V2Runner:
     def stop(self, core: Any) -> tuple[tuple[Waiting, ...], tuple[str, ...]]:
         sched = core.scheduler
         if sched.skipped_waiting:
-            raise Refused("unrecordable-boundary", "requests outside the waiting queue at a boundary")
+            raise Refused("boundary-unrecordable", "requests outside the waiting queue at a boundary")
         now = time.monotonic()
         while sched.running:
             sched._preempt_request(sched.running.pop(), now)
@@ -269,7 +269,7 @@ class V2Runner:
 
         if len(pool.blocks) != index.blocks or pool.null_block.block_id != index.null or \
                 pool.get_num_free_blocks() != len(pool.blocks) - 1:
-            raise Refused("unsupplied", f"the replay's block pool ({len(pool.blocks)} blocks) is not the served one "
+            raise Refused("values-unavailable", f"the replay's block pool ({len(pool.blocks)} blocks) is not the served one "
                                         f"({index.blocks} blocks) with no block held")
         blocks = pool.blocks
         for b in blocks:

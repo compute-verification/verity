@@ -63,7 +63,7 @@ class Adapter:
         try:
             config_json = (checkpoint / "config.json").read_bytes()
         except OSError as e:
-            raise Refused("undescribed-model", f"{checkpoint}: {e}") from e
+            raise Refused("model-undescribed", f"{checkpoint}: {e}") from e
         self._configuration, self._store = configuration, store
         self._second_engine: Callable[[Header], SecondEngine] = \
             lambda header: second_engine(header, configuration, extensions)
@@ -128,7 +128,7 @@ class Epoch:
         """Ask serving to stop at its next boundary and, once it has closed the epoch, compile the advice, the header
         held to the configuration first (`Compiler.feed`). Serving releases the epoch only once the following epoch's
         boundary 0 is written (`Layout`). Refused ``epoch-open`` while serving has not opened or not yet closed the
-        epoch (it closes at its next step; call again), ``unsupplied`` where it ended without a close or without the
+        epoch (it closes at its next step; call again), ``values-unavailable`` where it ended without a close or without the
         following boundary 0."""
         if self._circuit is not None:
             return
@@ -145,16 +145,16 @@ class Epoch:
         *lines, tail = data.split(b"\n")
         records = tuple(parse(line + b"\n") for line in lines)
         if tail or not records or not isinstance(records[-1], Close):
-            raise Refused("unsupplied", f"epoch {self.layout.directory}: serving ended without a close")
+            raise Refused("values-unavailable", f"epoch {self.layout.directory}: serving ended without a close")
         if not (self._following.boundary(0) / INDEX).exists():
-            raise Refused("unsupplied", f"epoch {self._following.directory}: serving ended without its boundary 0")
+            raise Refused("values-unavailable", f"epoch {self._following.directory}: serving ended without its boundary 0")
         for record in records:
             self._compiler.feed(record)
         self._circuit = self._compiler.circuit()
 
     def materialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
         """Each of ``blocks`` with its input and output values: a replay block's from the store, an instance's from a
-        replay of its replay block. Refused ``unsupplied`` naming every block it cannot supply, rather than leave one
+        replay of its replay block. Refused ``values-unavailable`` naming every block it cannot supply, rather than leave one
         out."""
         self.circuit  # noqa: B018 -- refuses before end_epoch
         out: dict[Block, tuple[Values, Values]] = {}
@@ -180,11 +180,11 @@ class Epoch:
             except OSError as e:
                 why.update((i, f"the store: {e}") for i in instances if i not in why)
         if why:
-            raise Refused("unsupplied", "; ".join(f"{_name(b)}: {w}" for b, w in why.items()))
+            raise Refused("values-unavailable", "; ".join(f"{_name(b)}: {w}" for b, w in why.items()))
         return out
 
     def release_values(self) -> None:
-        """Delete the epoch's values and replays; the advice and the circuit stay. Refused ``unreleased`` where the
+        """Delete the epoch's values and replays; the advice and the circuit stay. Refused ``values-unreleased`` where the
         store does not delete them."""
         self.circuit  # noqa: B018 -- refuses before end_epoch
         self._released = True
@@ -196,11 +196,11 @@ class Epoch:
                 if path.exists():
                     shutil.rmtree(path)
             except OSError as e:
-                raise Refused("unreleased", f"{path}: {e}") from e
+                raise Refused("values-unreleased", f"{path}: {e}") from e
 
     def _stored(self, block: ReplayBlock) -> tuple[Values, Values]:
         if not self._compiler.held(block):
-            raise Refused("unsupplied", "not a replay block of this epoch's circuit")
+            raise Refused("values-unavailable", "not a replay block of this epoch's circuit")
         opening = self._compiler.opening(block.boundary)
         closing, requests = opening.closing, opening.requests
         inputs = {**self._kv(self.layout, block.boundary),
@@ -216,7 +216,7 @@ class Epoch:
         for i in instances:
             try:
                 if i.step not in block.steps or not self._compiler.held(i):
-                    raise Refused("unsupplied", "not a unit of this epoch's circuit")
+                    raise Refused("values-unavailable", "not a unit of this epoch's circuit")
                 steps[i.step].append(i)
             except Refused as e:
                 why[i] = str(e)
@@ -261,13 +261,13 @@ class Epoch:
     def _words(self, path: Path) -> np.ndarray:
         data = path.read_bytes()
         if len(data) % WORD.itemsize:
-            raise Refused("unsupplied", f"{path} is not whole words")
+            raise Refused("values-unavailable", f"{path} is not whole words")
         return np.frombuffer(data, WORD)
 
     def _pairs(self, request: int) -> np.ndarray:
         pairs = self._words(self.layout.emitted(request))
         if len(pairs) % 2:
-            raise Refused("unsupplied", f"{self.layout.emitted(request)} is not (step, token) pairs")
+            raise Refused("values-unavailable", f"{self.layout.emitted(request)} is not (step, token) pairs")
         return pairs.reshape(-1, 2)
 
     def _emitted(self, request: int, steps: range) -> np.ndarray:

@@ -91,7 +91,7 @@ class _Write:
 def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader) -> Alignment:
     """Pair ``seen`` with rank ``rank``'s planned launches in order and hold each as the module docstring says, a paged
     port's slots read from ``reader``. Refused ``launch-diverged`` naming the step, rank and launch of the first
-    difference, or a launch left over on either side; ``no-kernel`` for a port in slots its launch does not locate."""
+    difference, or a launch left over on either side; ``kernel-missing`` for a port in slots its launch does not locate."""
     planned = plan.launches[rank]
     log: list[_Write] = []
     ports: dict[CallId, dict[str, tuple[Storage, ...]]] = {}
@@ -210,7 +210,7 @@ def _place(place: Arg, rows: range | None, op: Observed, slots: Slots, *, repeat
             out.append(replace(row, shape=(1, *row.shape), strides=(0, *row.strides)))
         return tuple(out)
     if place.view is ViewRule.UNLOCATED:
-        raise Refused("no-kernel", f"{place.argument} is a KV cache whose slots the launch does not locate")
+        raise Refused("kernel-missing", f"{place.argument} is a KV cache whose slots the launch does not locate")
     if isinstance(place.rows, tuple):
         chosen = [(_window(s, w), w.repeat) for w in place.rows]
     elif place.rows is Rows.PER_TOKEN and rows is not None:

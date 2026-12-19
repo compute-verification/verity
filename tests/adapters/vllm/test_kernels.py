@@ -101,12 +101,12 @@ def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch
     from verity_vllm.kernels import single
 
     monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", lambda *a: ("streamk", {}))
-    with pytest.raises(Refused, match="no-kernel: cuBLAS linear: route kind 'streamk'"):
+    with pytest.raises(Refused, match="kernel-missing: cuBLAS linear: route kind 'streamk'"):
         single.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
 
 
 def test_an_indexer_budget_the_configuration_changes_is_refused() -> None:
-    with pytest.raises(Refused, match="no-kernel: layer 0: VLLM_SPARSE_INDEXER_MAX_LOGITS_MB is set"):
+    with pytest.raises(Refused, match="kernel-missing: layer 0: VLLM_SPARSE_INDEXER_MAX_LOGITS_MB is set"):
         plan(layers=4, environment={"VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "1024"})
 
 
@@ -116,7 +116,7 @@ def test_a_card_with_no_recorded_route_is_refused(monkeypatch: pytest.MonkeyPatc
     def unrecorded(*a: object) -> None:
         raise KeyError(a)
     monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", unrecorded)
-    with pytest.raises(Refused, match="no-kernel: cuBLAS linear 1x1x1: no recorded route on b300"):
+    with pytest.raises(Refused, match="kernel-missing: cuBLAS linear 1x1x1: no recorded route on b300"):
         single.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
 
 
@@ -158,7 +158,7 @@ def topk(n: int) -> Model:
 ])
 def test_a_launch_the_kernel_does_not_lift_is_refused(kernel: tuple[str, str], at: Shape, model: Model,
                                                       c: Configuration, match: str) -> None:
-    with pytest.raises(Refused, match=f"no-kernel: .*{match}"):
+    with pytest.raises(Refused, match=f"kernel-missing: .*{match}"):
         DISPATCH.kernel(kernel).launches(at, model, c)
 
 
@@ -169,5 +169,5 @@ def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
     one = dataclasses.replace(shape((0, 1)), module="model.layers.0.self_attn.rotary_emb")
     with pytest.raises(Refused, match="a rotation of 64 of 64 dimensions pairing adjacent ones"):
         Rotary().launches(one, llama(interleaved=True), C8)
-    with pytest.raises(Refused, match="no-kernel: an all-reduce at one rank"):
+    with pytest.raises(Refused, match="kernel-missing: an all-reduce at one rank"):
         AllReduce().launches(one, llama(), C8)

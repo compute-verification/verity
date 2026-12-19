@@ -94,10 +94,10 @@ class Observer:
 
     def read(self, launch: int, argument: str, end: bool) -> np.ndarray:
         """Argument ``argument`` of launch ``launch`` as it was when the launch began (``end`` False) or ended: words of
-        its element's width, in its shape. Refused ``unsupplied`` for a moment not kept."""
+        its element's width, in its shape. Refused ``values-unavailable`` for a moment not kept."""
         kept = self._kept.get((launch, argument, end))
         if kept is None:
-            raise Refused("unsupplied", f"rank {self._rank}: argument {argument} of launch {launch} at its "
+            raise Refused("values-unavailable", f"rank {self._rank}: argument {argument} of launch {launch} at its "
                                         f"{'end' if end else 'start'} was not kept")
         return kept
 

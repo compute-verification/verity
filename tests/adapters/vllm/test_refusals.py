@@ -43,5 +43,5 @@ def test_every_refusal_names_a_listed_reason() -> None:
 def test_an_unlisted_reason_is_no_refusal() -> None:
     with pytest.raises(ValueError):
         Refused("not-a-reason", "x")  # type: ignore[arg-type]
-    e = Refused("no-kernel", "linear at fp8")
-    assert (e.reason, e.detail, str(e)) == ("no-kernel", "linear at fp8", "no-kernel: linear at fp8")
+    e = Refused("kernel-missing", "linear at fp8")
+    assert (e.reason, e.detail, str(e)) == ("kernel-missing", "linear at fp8", "kernel-missing: linear at fp8")

@@ -65,7 +65,7 @@ class Block(Protocol):
     def unquantized(self) -> tuple[str, ...]: ...
 
     def fp8(self, block: int, world: int, hidden: int) -> None:
-        """Refused ``indivisible`` where vLLM's FP8 block rule (`whole_blocks`) fails at ``world`` ranks."""
+        """Refused ``width-indivisible`` where vLLM's FP8 block rule (`whole_blocks`) fails at ``world`` ranks."""
         ...
 
 
@@ -85,14 +85,14 @@ def whole_blocks(block: int, world: int, rows: Mapping[str, int], parts: Mapping
                  replicated: tuple[str, ...] = ()) -> None:
     """vLLM's FP8 block rule: a row-split linear's input at the rank (``rows``), and each output part of a column-split
     linear (``parts``), or of a merged unsplit one (``replicated`` or ``world`` 1) but its last, is a whole number of
-    blocks. Refused ``indivisible`` else."""
+    blocks. Refused ``width-indivisible`` else."""
     split = world > 1
     checked = [(f"{name}'s input at the rank", width) for name, width in rows.items() if split]
     checked += [(f"{name}'s output part", width) for name, sizes in parts.items()
                 for width in (sizes if split and name not in replicated else sizes[:-1])]
     for what, width in checked:
         if width % block:
-            raise Refused("indivisible", f"{what} = {width} is not a whole number of FP8 blocks of {block}")
+            raise Refused("width-indivisible", f"{what} = {width} is not a whole number of FP8 blocks of {block}")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -240,11 +240,11 @@ class Model:
 
 
 def _refuse(detail: str) -> NoReturn:
-    raise Refused("undescribed-model", detail)
+    raise Refused("model-undescribed", detail)
 
 
 class Reader:
-    """config.json read through an architecture's keys, each read refused ``undescribed-model`` naming the key."""
+    """config.json read through an architecture's keys, each read refused ``model-undescribed`` naming the key."""
 
     def __init__(self, config: Mapping[str, object], arch: Architecture) -> None:
         self.config, self.arch = config, arch
@@ -289,19 +289,19 @@ _DTYPES: Mapping[object, Literal["bfloat16", "float16"]] = {"bfloat16": "bfloat1
 
 
 def split(total: int, world: int, what: str) -> int:
-    """``total`` among ``world`` ranks. Refused ``indivisible`` naming ``what`` where it does not divide."""
+    """``total`` among ``world`` ranks. Refused ``width-indivisible`` naming ``what`` where it does not divide."""
     if total % world:
-        raise Refused("indivisible", f"{what} = {total} among {world} ranks")
+        raise Refused("width-indivisible", f"{what} = {total} among {world} ranks")
     return total // world
 
 
 def expert_block(block: int, width: int, hidden: int) -> int:
     """The block of a rank's FP8 expert scales, vLLM's refine_fp8_moe_block_shape: the checkpoint's where it divides
-    the expert width at the rank, else gcd(block, width, hidden) when at least 32. Refused ``indivisible`` else."""
+    the expert width at the rank, else gcd(block, width, hidden) when at least 32. Refused ``width-indivisible`` else."""
     if width % block == 0:
         return block
     if (g := math.gcd(block, width, hidden)) < 32:
-        raise Refused("indivisible", f"the experts' width {width} at the rank has no FP8 scale block (gcd {g})")
+        raise Refused("width-indivisible", f"the experts' width {width} at the rank has no FP8 scale block (gcd {g})")
     return g
 
 
@@ -457,8 +457,8 @@ def _blocks(r: Reader, world: int, layers: int, kinds: tuple[str, ...], describe
 def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int,
              architectures: Mapping[str, Architecture], describers: Mapping[str, Describer]) -> Model:
     """The model ``config_json`` states, at ``rank`` of ``world``, as ``architectures`` describe each model type and
-    ``describers`` each block kind. Refused ``undescribed-model`` for a config.json that is not ``checkpoint``'s or
-    that no architecture describes, naming the key, and ``indivisible`` naming the width."""
+    ``describers`` each block kind. Refused ``model-undescribed`` for a config.json that is not ``checkpoint``'s or
+    that no architecture describes, naming the key, and ``width-indivisible`` naming the width."""
     if hashlib.sha512(config_json).hexdigest() != checkpoint.config_sha512:
         _refuse(f"config.json is not {checkpoint.repo}'s at {checkpoint.revision}")
     if not 0 <= rank < world:

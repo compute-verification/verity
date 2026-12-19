@@ -281,7 +281,7 @@ def test_a_kernel_reading_an_operand_its_operation_lacks_is_refused(monkeypatch:
     monkeypatch.setitem(STAND_INS, "add", (("a", "c"), (), ("y",), False))
     with pytest.raises(Refused) as e:
         plan_step(D, REQUESTS, PREFILL, 0, EMPTY)
-    assert e.value.reason == "no-kernel" and "'c'" in e.value.detail
+    assert e.value.reason == "kernel-missing" and "'c'" in e.value.detail
 
 
 def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header() -> None:
@@ -293,12 +293,12 @@ def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header(
     assert compiler.plan(1).launches == SECOND.launches
     charged = 8 * sum(len(A.write(r)) for r in records[1:])
     capped = epoch.Compiler(D, (), charged - 1)
-    with pytest.raises(Refused, match="advice-over-cap"):
+    with pytest.raises(Refused, match="advice-too-long"):
         for r in records:
             capped.feed(r)
-    with pytest.raises(Refused, match="unsupplied: step 2 was not fed"):
+    with pytest.raises(Refused, match="values-unavailable: step 2 was not fed"):
         compiler.plan(2)
-    with pytest.raises(Refused, match="unsupplied: the advice has no boundary 1"):
+    with pytest.raises(Refused, match="values-unavailable: the advice has no boundary 1"):
         compiler.opening(1)
 
 
@@ -331,7 +331,7 @@ def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close
     compiler.feed(REQUESTS[0])
     with pytest.raises(Refused, match="epoch-open"):
         compiler.circuit()
-    with pytest.raises(Refused, match="advice-over-cap"):
+    with pytest.raises(Refused, match="advice-too-long"):
         compiler.feed(REQUESTS[1])
 
 
@@ -382,13 +382,13 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
     with pytest.raises(Refused) as e:
         for r in [header(C, ()), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
             compiler.feed(r)
-    assert e.value.reason == "unstatable-wiring" and "request 2" in e.value.detail
+    assert e.value.reason == "wiring-inexpressible" and "request 2" in e.value.detail
 
 
 def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None:
     m = MODELS[0]
     m = dataclasses.replace(m, layers=(dataclasses.replace(m.layers[0], norms=4), *m.layers[1:]))
-    with pytest.raises(Refused, match="no-program: model.layers.0: the plan has no program for a layer with 4 norms"):
+    with pytest.raises(Refused, match="program-missing: model.layers.0: the plan has no program for a layer with 4 norms"):
         PROGRAMS["layer"](m, at(C, layer=0))
 
 
@@ -398,12 +398,12 @@ def test_shared_experts_in_a_block_that_sums_itself_are_refused() -> None:
     assert isinstance(moe, MoE) and moe.shared
     m = dataclasses.replace(m, layers=(*m.layers[:3], dataclasses.replace(m.layers[3], ffn=dataclasses.replace(
         moe, reduces=True)), *m.layers[4:]))
-    with pytest.raises(Refused, match="no-kernel: model.layers.3.mlp: shared experts in a block that sums across ranks"):
+    with pytest.raises(Refused, match="kernel-missing: model.layers.3.mlp: shared experts in a block that sums across ranks"):
         BLOCKS["moe"].program(m, at(C, layer=3))
 
 
 def test_a_drafting_pass_of_a_model_with_no_drafting_layer_is_refused() -> None:
-    with pytest.raises(Refused, match="undescribed-model: a drafting configuration on a model with no drafting layer"):
+    with pytest.raises(Refused, match="model-undescribed: a drafting configuration on a model with no drafting layer"):
         PROGRAMS["mtp"](dataclasses.replace(MODELS[0], draft=None), at(C))
 
 
@@ -426,7 +426,7 @@ def dense(world: int) -> tuple[Configuration, bytes]:
 def test_a_dense_decoder_is_refused_for_exactly_the_rows_no_evidence_fixes(world: int) -> None:
     with pytest.raises(Refused) as e:
         DEFAULT.resolve(*dense(world))
-    assert e.value.reason == "no-kernel"
+    assert e.value.reason == "kernel-missing"
     assert [x.split(" on ")[0] for x in e.value.detail.split("; ")] == ["rope bfloat16", "attention bf16"]
 
 
@@ -496,7 +496,7 @@ def test_a_fused_kernel_reading_unwired_what_its_run_computes_is_refused() -> No
     from verity_vllm.kernels.kernel import Joined
 
     fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {}))
-    with pytest.raises(Refused, match="no-kernel: .*mlp.act_fn: .*which an earlier operation of its run writes"):
+    with pytest.raises(Refused, match="kernel-missing: .*mlp.act_fn: .*which an earlier operation of its run writes"):
         layer_ops(dense_dispatch((GATE_UP, fused)))
 
 
@@ -539,16 +539,16 @@ STRIDED = Columns(offset=0, width=8, stride=16, count=2)
 
 
 @pytest.mark.parametrize(("kernel", "given", "match"), [
-    pytest.param(Edited(first_row), {}, "unstatable-wiring: step 0: model.layers.0.mlp.down_proj reads rows of 'm' no "
+    pytest.param(Edited(first_row), {}, "wiring-inexpressible: step 0: model.layers.0.mlp.down_proj reads rows of 'm' no "
                  "call computed", id="rows-no-call-computed"),
     pytest.param(Edited(lambda x, model: x * (1 + model.rank)), {"world": 2},
-                 "unstatable-wiring: step 0: the ranks' kernels predict different launch counts", id="launch-counts"),
-    pytest.param(StandIn("activation", part=1), {}, "no-kernel: model.layers.0.mlp.act_fn: a port of part 1 of a run "
+                 "wiring-inexpressible: step 0: the ranks' kernels predict different launch counts", id="launch-counts"),
+    pytest.param(StandIn("activation", part=1), {}, "kernel-missing: model.layers.0.mlp.act_fn: a port of part 1 of a run "
                  "of 1 operations", id="part-outside-its-run"),
     pytest.param(StandIn("activation"), {"blocks": {"mlp": dataclasses.replace(BLOCKS["mlp"], program=unwritten)}},
-                 "unstatable-wiring: step 0: model.layers.0.mlp.act_fn reads 'nowhere', which no operation", id="unwritten"),
+                 "wiring-inexpressible: step 0: model.layers.0.mlp.act_fn reads 'nowhere', which no operation", id="unwritten"),
     pytest.param(Edited(columns_of), {"blocks": {"mlp": dataclasses.replace(BLOCKS["mlp"], program=cut_read(STRIDED))}},
-                 "unstatable-wiring: model.layers.0.mlp.act_fn: a column cut of a strided cut", id="cut-of-a-strided-cut"),
+                 "wiring-inexpressible: model.layers.0.mlp.act_fn: a column cut of a strided cut", id="cut-of-a-strided-cut"),
 ])
 def test_a_step_the_plan_cannot_wire_is_refused(kernel: Any, given: dict[str, Any], match: str) -> None:
     with pytest.raises(Refused, match=match):
@@ -557,7 +557,7 @@ def test_a_step_the_plan_cannot_wire_is_refused(kernel: Any, given: dict[str, An
 
 def test_a_parameter_no_region_holds_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(STAND_INS, "activation", (("x",), ("bias",), ("y",), False))
-    with pytest.raises(Refused, match="unmapped-parameter: model.layers.0.mlp.act_fn.bias"):
+    with pytest.raises(Refused, match="parameter-unmapped: model.layers.0.mlp.act_fn.bias"):
         layer_ops(dense_dispatch(((GATE_UP[1],), StandIn("activation"))))
 
 
@@ -571,7 +571,7 @@ def test_a_program_given_from_outside_plans_its_operations() -> None:
 
 
 def test_a_program_naming_a_program_there_is_none_of_is_refused() -> None:
-    with pytest.raises(Refused, match="no-program: the plan has no program 'swiglu'"):
+    with pytest.raises(Refused, match="program-missing: the plan has no program 'swiglu'"):
         dense_dispatch(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], program=lambda model, at: at.program("swiglu")(model, at))})
 
 
@@ -606,7 +606,7 @@ def test_a_drafter_given_from_outside_drafts() -> None:
 
 
 def test_a_drafting_method_no_drafter_is_is_refused() -> None:
-    with pytest.raises(Refused, match="no-program: drafting by 'eagle', which no drafter is"):
+    with pytest.raises(Refused, match="program-missing: drafting by 'eagle', which no drafter is"):
         DEFAULT.resolve(repeating("eagle"), dense(1)[1])
 
 
@@ -622,7 +622,7 @@ def test_a_walker_given_from_outside_states_its_blocks_regions() -> None:
 
 
 def test_a_block_whose_regions_no_walker_states_is_refused() -> None:
-    with pytest.raises(Refused, match="unmapped-parameter: a gqa block, whose regions no walker states"):
+    with pytest.raises(Refused, match="parameter-unmapped: a gqa block, whose regions no walker states"):
         assert dataclasses.replace(dense_dispatch(), blocks={}).registered
 
 
@@ -651,7 +651,7 @@ def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str
     model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0, ARCHITECTURES, DESCRIBERS)
     with pytest.raises(Refused) as e:
         PROGRAMS["target"](model, at(C))
-    assert e.value.reason == "no-program" and what in e.value.detail
+    assert e.value.reason == "program-missing" and what in e.value.detail
 
 
 def test_glm_plans_its_first_step_as_before() -> None:

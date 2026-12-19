@@ -346,12 +346,12 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     assert inputs["x"].dtype == np.uint16 and inputs["e"].dtype == np.uint32 and len(inputs["e"]) == 2048
     assert memory.asked == [(k - 1, "result", True), (1, "topk_indices", True), (1, "topk_weights", True),
                             (k, "c_ptr", True)]
-    with pytest.raises(Refused, match="unsupplied"):
+    with pytest.raises(Refused, match="values-unavailable"):
         instance_values(Instance(template="t", unit=0, replay_block=0, step=1, rank=0, launch=k, call=0), p,
                         alignment, memory)
     whole = R(p, emits={0: (Output(call=CallId(step=0, rank=0, launch=k, call=0), port="out", rows=None,
                                    columns=None),)})
-    with pytest.raises(Refused, match="unsupplied: step 0: request 0's token is [0-9]+ words"):
+    with pytest.raises(Refused, match="values-unavailable: step 0: request 0's token is [0-9]+ words"):
         emitted(whole, 0, memory)
 
 

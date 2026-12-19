@@ -64,7 +64,7 @@ def _launch(signature: Signature, definition: FunctionDefinition, statics: Mappi
 def _moe(shape: Shape, model: Model) -> MoE:
     ffn = layer(model, shape.layer).ffn
     if not isinstance(ffn, MoE):
-        raise Refused("no-kernel", f"{shape.module}: layer {shape.layer} has no MoE block")
+        raise Refused("kernel-missing", f"{shape.module}: layer {shape.layer} has no MoE block")
     return ffn
 
 
@@ -135,7 +135,7 @@ class SharedExperts:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         stream = configuration.environment.get("VLLM_DISABLE_SHARED_EXPERTS_STREAM")
         if stream != "1":
-            raise Refused("no-kernel", f"{shape.module}: VLLM_DISABLE_SHARED_EXPERTS_STREAM {stream or 'unset'}; the "
+            raise Refused("kernel-missing", f"{shape.module}: VLLM_DISABLE_SHARED_EXPERTS_STREAM {stream or 'unset'}; the "
                                        "shared experts' own stream leaves their order against the routed experts' launches "
                                        "to the hardware")
         f, h = _moe(shape, model), model.hidden
@@ -167,7 +167,7 @@ class RoutedExperts:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         f, h, rows = _moe(shape, model), model.hidden, range(shape.launch_tokens)
         if f.router != "sigmoid_bias":
-            raise Refused("no-kernel", f"{shape.module}: TRT-LLM's MoE routes as DeepSeek-V3 does, not by {f.router}")
+            raise Refused("kernel-missing", f"{shape.module}: TRT-LLM's MoE routes as DeepSeek-V3 does, not by {f.router}")
         statics = {"E": f.experts, "TOPK": f.topk, "SCALE": f.scale, "H": h, "I": f.width}
         inputs: dict[str, Arg | Wired] = {
             "logits": _token("routing_logits", "router"), "bias": _param("routing_bias", "gate.e_score_correction_bias"),
@@ -263,11 +263,11 @@ class TritonExperts:
         if c.mode is Mode.BATCH_INVARIANT:
             return INVARIANT_TILE
         if c.environment.get("VLLM_TUNED_CONFIG_FOLDER") is not None:
-            raise Refused("no-kernel", "VLLM_TUNED_CONFIG_FOLDER is set: the fused_moe tiles are a file this package "
+            raise Refused("kernel-missing", "VLLM_TUNED_CONFIG_FOLDER is set: the fused_moe tiles are a file this package "
                                        "does not read")
         table = next((self.tiles[(d, e, n)] for d in c.card.drivers if (d, e, n) in self.tiles), None)
         if table is None or g != QUANT_GROUP:
-            raise Refused("no-kernel", f"no tuned fused_moe table of block-FP8 [128, 128] experts at E={e}, N={n} on "
+            raise Refused("kernel-missing", f"no tuned fused_moe table of block-FP8 [128, 128] experts at E={e}, N={n} on "
                                        f"{c.card.sku}")
         return table[min(table, key=lambda size: abs(size - m))]
 
@@ -276,18 +276,18 @@ def _settled(shape: Shape, c: Configuration, fp8: bool) -> None:
     """Refused where the configuration leaves the Triton experts' backend, routing or scales to vLLM's defaults."""
     backend = c.engine.get("moe_backend")
     if backend != "triton" and (fp8 or c.mode is not Mode.BATCH_INVARIANT or backend is not None):
-        raise Refused("no-kernel", f"{shape.module}: the experts' backend is vLLM's choice: moe_backend is {backend!r}, "
+        raise Refused("kernel-missing", f"{shape.module}: the experts' backend is vLLM's choice: moe_backend is {backend!r}, "
                                    "not 'triton'")
     if "VLLM_MOE_ROUTING_SIMULATION_STRATEGY" in c.environment:
-        raise Refused("no-kernel", f"{shape.module}: VLLM_MOE_ROUTING_SIMULATION_STRATEGY replaces the routing")
+        raise Refused("kernel-missing", f"{shape.module}: VLLM_MOE_ROUTING_SIMULATION_STRATEGY replaces the routing")
     if not fp8:
         return
     deep_gemm, e8m0 = (c.environment.get(k) for k in ("VLLM_USE_DEEP_GEMM", "VLLM_USE_DEEP_GEMM_E8M0"))
     if deep_gemm not in ("0", "1") or e8m0 not in ("0", "1"):
-        raise Refused("no-kernel", f"{shape.module}: VLLM_USE_DEEP_GEMM and VLLM_USE_DEEP_GEMM_E8M0 decide the activation "
+        raise Refused("kernel-missing", f"{shape.module}: VLLM_USE_DEEP_GEMM and VLLM_USE_DEEP_GEMM_E8M0 decide the activation "
                                    f"scales; each must be stated 0 or 1 (are {deep_gemm!r}, {e8m0!r})")
     if deep_gemm != "1" or e8m0 != "1" or "deep_gemm" not in c.build.libraries:
-        raise Refused("no-kernel", f"{shape.module}: without DeepGEMM's UE8M0 scales vLLM fuses the activation with its "
+        raise Refused("kernel-missing", f"{shape.module}: without DeepGEMM's UE8M0 scales vLLM fuses the activation with its "
                                    "quantization, and that fused activation quantization is not lifted")
 
 
@@ -298,9 +298,9 @@ def _route(shape: Shape, f: MoE, c: Configuration) -> Launch:
     outputs = {"o0": _token(outs[0], "weights"), "o1": _token(outs[1], "ids")}
     if f.router == "softmax":
         if f.experts & (f.experts - 1) or f.experts > 512:
-            raise Refused("no-kernel", f"{shape.module}: topk_softmax over {f.experts} experts takes another kernel")
+            raise Refused("kernel-missing", f"{shape.module}: topk_softmax over {f.experts} experts takes another kernel")
         if m > tokens(shape):
-            raise Refused("no-kernel", f"{shape.module}: topk_softmax routes the {m - tokens(shape)} padding rows by "
+            raise Refused("kernel-missing", f"{shape.module}: topk_softmax routes the {m - tokens(shape)} padding rows by "
                                        "its is_padding mask, which no Definition computes")
         per = min(16, 2 * f.experts) // 2
         definition = moe.MoeRouterTopKOrderedNorm if f.renormalize else moe.MoeRouterTopKOrdered
@@ -312,7 +312,7 @@ def _route(shape: Shape, f: MoE, c: Configuration) -> Launch:
     fused = c.environment.get("VLLM_USE_FUSED_MOE_GROUPED_TOPK")
     kernel = moe.router_kernel(f.experts, m, f.topk)
     if fused != "1" or not f.renormalize or kernel is None:
-        raise Refused("no-kernel", f"{shape.module}: the sigmoid router is lifted only as the fused, renormalizing "
+        raise Refused("kernel-missing", f"{shape.module}: the sigmoid router is lifted only as the fused, renormalizing "
                                    f"grouped_topk at a pinned kernel; VLLM_USE_FUSED_MOE_GROUPED_TOPK is {fused!r}")
     constants: dict[str, int | bool | str] = {"n_group": 1, "topk_group": 1, "topk": f.topk, "renormalize": True,
                  "routed_scaling_factor": str(f.scale), "scoring_func": 1}

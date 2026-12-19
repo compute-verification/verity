@@ -99,13 +99,13 @@ class Boundaries:
             self.written.update(self.copied)
             self.copied = {}
         if unseen := [b for b in cached if b not in self.written and b not in self.copied]:
-            raise Refused("unrecordable-boundary", f"boundary {boundary}: cached block {unseen[0]} was never handed out")
+            raise Refused("boundary-unrecordable", f"boundary {boundary}: cached block {unseen[0]} was never handed out")
         new = [b for b in cached if b in self.written]
         where = layout.boundary(boundary)
         where.mkdir(parents=True)
         parts = {tuple(p) for p in self.api.ranks(self.core, copy_rank, self.api, str(where), new)}
         if len(parts) != 1:
-            raise Refused("unrecordable-boundary",
+            raise Refused("boundary-unrecordable",
                           f"boundary {boundary}: the ranks' KV buffers differ in layout: {sorted(parts)}")
         self.copied = {b: boundary if b in self.written else self.copied[b] for b in cached}
         self.written.clear()
@@ -129,7 +129,7 @@ def copy_rank(worker: Any, api: VllmApi, directory: str, ids: Sequence[int]) -> 
 def copy_out(caches: Sequence[torch.Tensor], blocks: int, ids: Sequence[int], stem: Path) -> tuple[int, ...]:
     """Write the rows of blocks ``ids`` (ascending) of the ``blocks``-block KV buffer the layers' ``caches`` view to
     ``stem``.bin, part after part, and ``stem``.json once it is whole; the bytes a block of each part. Refused
-    ``unsupplied`` where the views are of several allocations or leave bytes of it to no block."""
+    ``values-unavailable`` where the views are of several allocations or leave bytes of it to no block."""
     import torch
 
     parts = buffer_parts(caches, blocks)
@@ -153,12 +153,12 @@ def buffer_parts(caches: Sequence[torch.Tensor], blocks: int) -> list[torch.Tens
     import torch
 
     if not caches:
-        raise Refused("unrecordable-boundary", "the model runner holds no KV")
+        raise Refused("boundary-unrecordable", "the model runner holds no KV")
     storage = caches[0].untyped_storage()
     spans = set()
     for c in caches:
         if c.untyped_storage().data_ptr() != storage.data_ptr():
-            raise Refused("unrecordable-boundary", "the layers' KV are views of several allocations")
+            raise Refused("boundary-unrecordable", "the layers' KV are views of several allocations")
         each, step = c.shape[0] // blocks, c.stride(0) * c.element_size()
         last = sum((size - 1) * stride for size, stride in zip(c.shape[1:], c.stride()[1:]))
         spans.add((step * each, c.data_ptr() - storage.data_ptr(), step * (each - 1) + (last + 1) * c.element_size()))
@@ -169,7 +169,7 @@ def buffer_parts(caches: Sequence[torch.Tensor], blocks: int) -> list[torch.Tens
         else:
             joined.append([stride, at, width])
     if any(width > stride for stride, _, width in joined) or blocks * sum(p[2] for p in joined) != storage.nbytes():
-        raise Refused("unrecordable-boundary", f"the layers' KV cover {sum(p[2] for p in joined)} bytes a block of a "
+        raise Refused("boundary-unrecordable", f"the layers' KV cover {sum(p[2] for p in joined)} bytes a block of a "
                                                f"{storage.nbytes()}-byte buffer of {blocks} blocks")
     raw = torch.empty(0, dtype=torch.uint8, device=caches[0].device).set_(storage)
     return [torch.as_strided(raw, (blocks, width), (stride, 1), at)
@@ -177,7 +177,7 @@ def buffer_parts(caches: Sequence[torch.Tensor], blocks: int) -> list[torch.Tens
 
 
 def read_boundary(layout: Layout, boundary: int) -> KvState:
-    """The state boundary ``boundary`` of ``layout``'s epoch holds. Refused ``unsupplied`` for an index that is not
+    """The state boundary ``boundary`` of ``layout``'s epoch holds. Refused ``values-unavailable`` for an index that is not
     one whole."""
     path = layout.boundary(boundary) / INDEX
     try:
@@ -193,12 +193,12 @@ def read_boundary(layout: Layout, boundary: int) -> KvState:
             preempted=tuple(doc["preempted"]), rows={int(b): k for b, k in doc["rows"].items()},
             parts=tuple(doc["parts"]))
     except (OSError, ValueError, KeyError, TypeError) as e:
-        raise Refused("unsupplied", f"{path}: {e!r}") from e
+        raise Refused("values-unavailable", f"{path}: {e!r}") from e
 
 
 def read_rows(layout: Layout, state: KvState, rank: int) -> Iterator[tuple[tuple[int, ...], int, bytes]]:
     """Rank ``rank``'s rows of every cached block of ``state``, from the boundary that copied each: the blocks' ids,
-    the part, and their bytes of it, a row a block. Refused ``unsupplied`` where a file does not hold its blocks."""
+    the part, and their bytes of it, a row a block. Refused ``values-unavailable`` where a file does not hold its blocks."""
     by: dict[int, list[int]] = {}
     for b, k in sorted(state.rows.items()):
         by.setdefault(k, []).append(b)
@@ -209,10 +209,10 @@ def read_rows(layout: Layout, state: KvState, rank: int) -> Iterator[tuple[tuple
             with open(stem.with_suffix(".bin"), "rb") as f:
                 data = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) if os.fstat(f.fileno()).st_size else b""
         except (OSError, ValueError) as e:
-            raise Refused("unsupplied", f"{stem}: {e!r}") from e
+            raise Refused("values-unavailable", f"{stem}: {e!r}") from e
         at = {b: i for i, b in enumerate(meta["blocks"])}
         if tuple(meta["parts"]) != state.parts or len(data) != len(at) * sum(state.parts) or any(b not in at for b in want):
-            raise Refused("unsupplied", f"{stem}: not the rows of blocks {want[:4]} in parts of {state.parts} bytes")
+            raise Refused("values-unavailable", f"{stem}: not the rows of blocks {want[:4]} in parts of {state.parts} bytes")
         start = 0
         for part, width in enumerate(state.parts):
             yield tuple(want), part, b"".join(data[start + at[b] * width:start + (at[b] + 1) * width] for b in want)

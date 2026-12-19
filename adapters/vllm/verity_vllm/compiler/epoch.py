@@ -77,7 +77,7 @@ class Compiler:
     def feed(self, record: Record) -> None:
         """Plan the record's step, if it is one. Refused before any coin: ``advice-malformed`` for a record out of
         order, ``setting-mismatch``, ``card-mismatch``, ``build-mismatch`` or ``pin-missing`` for a header that is not
-        the configuration's, ``advice-over-cap`` past ``advice_bits``."""
+        the configuration's, ``advice-too-long`` past ``advice_bits``."""
         if self._close is not None:
             raise Refused("advice-malformed", "a record after the close")
         if isinstance(record, Header):
@@ -90,7 +90,7 @@ class Compiler:
             raise Refused("advice-malformed", f"a {type(record).__name__.lower()} record before the header")
         self._bits += 8 * len(write(record))
         if self._bits > self._cap:
-            raise Refused("advice-over-cap", f"{self._bits} bits of advice, the cap is {self._cap}")
+            raise Refused("advice-too-long", f"{self._bits} bits of advice, the cap is {self._cap}")
         if isinstance(record, Boundary):
             self._at(record.before_step, "boundary")
             if record.boundary != len(self._boundaries):
@@ -136,7 +136,7 @@ class Compiler:
         for request, n in step.cached.items():
             arrive = self._open.get(request)
             if n and arrive is not None and arrive.before_step > start and n > self._computed.get(request, 0):
-                raise Refused("unstatable-wiring", f"step {step.step}: request {request}'s first {n} positions are a "
+                raise Refused("wiring-inexpressible", f"step {step.step}: request {request}'s first {n} positions are a "
                                                   f"prefix-cache hit on rows another request computed")
 
     def _at(self, step: int, what: str) -> None:
@@ -144,9 +144,9 @@ class Compiler:
             raise Refused("advice-malformed", f"a {what} before step {step}, where step {self._next} is next")
 
     def plan(self, step: int) -> StepPlan:
-        """The plan of step ``step``, which the replay aligns against. Refused ``unsupplied`` for a step not fed."""
+        """The plan of step ``step``, which the replay aligns against. Refused ``values-unavailable`` for a step not fed."""
         if step not in self._plans:
-            raise Refused("unsupplied", f"step {step} was not fed")
+            raise Refused("values-unavailable", f"step {step} was not fed")
         return self._plans[step]
 
     def scheduled(self, step: int) -> Scheduled:
@@ -154,9 +154,9 @@ class Compiler:
         return self._scheduled[step]
 
     def opening(self, boundary: int) -> Opening:
-        """Refused ``unsupplied`` for a boundary not fed."""
+        """Refused ``values-unavailable`` for a boundary not fed."""
         if not 0 <= boundary < len(self._boundaries):
-            raise Refused("unsupplied", f"the advice has no boundary {boundary}")
+            raise Refused("values-unavailable", f"the advice has no boundary {boundary}")
         closing = boundary + 1 if boundary + 1 < len(self._boundaries) else None
         return Opening(boundary=self._boundaries[boundary], waiting=self._waiting[boundary],
                        requests=tuple(self._live[boundary]), closing=closing)
@@ -179,7 +179,7 @@ class Compiler:
     def replay_block(self, boundary: int) -> ReplayBlock:
         self._emit()
         if not isinstance(block := self._held.get(boundary), ReplayBlock):
-            raise Refused("unsupplied", f"replay block {boundary}")
+            raise Refused("values-unavailable", f"replay block {boundary}")
         return block
 
     def _emit(self) -> Emitted:

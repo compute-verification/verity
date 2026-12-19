@@ -205,10 +205,10 @@ class Pass:
     sampling: str
 
     def program(self, name: str) -> Program:
-        """Refused ``no-program`` where ``programs`` has none of ``name``."""
+        """Refused ``program-missing`` where ``programs`` has none of ``name``."""
         found = self.programs.get(name) or (self.blocks[name].program if name in self.blocks else None)
         if found is None:
-            raise Refused("no-program", f"the plan has no program {name!r}")
+            raise Refused("program-missing", f"the plan has no program {name!r}")
         return found
 
 
@@ -242,20 +242,20 @@ class Dispatch:
     @classmethod
     def of(cls, configuration: Configuration, models: Sequence[Model], *, choices: Sequence[Choice],
            programs: Mapping[str, Program], drafters: Mapping[str, Drafter], blocks: Mapping[str, BlockKind]) -> Dispatch:
-        """The registries of an `Extensions` resolved for ``configuration``. Refused ``no-program`` for a drafting
-        method no drafter is, and ``no-kernel``, naming every operation or run without a kernel, unless every run of
+        """The registries of an `Extensions` resolved for ``configuration``. Refused ``program-missing`` for a drafting
+        method no drafter is, and ``kernel-missing``, naming every operation or run without a kernel, unless every run of
         operations the programs give the model has one."""
         arch, mode = configuration.card.arch, configuration.mode
         drafter = None
         if configuration.drafting is not None:
             drafter = drafters.get(configuration.drafting.method)
             if drafter is None:
-                raise Refused("no-program", f"drafting by {configuration.drafting.method!r}, which no drafter is")
+                raise Refused("program-missing", f"drafting by {configuration.drafting.method!r}, which no drafter is")
         d = cls(configuration=configuration, models=tuple(models), programs=programs, drafter=drafter, blocks=blocks,
                 kernels={c.ops: c.kernel for c in choices if (c.architecture, c.mode) == (arch, mode)})
         missing = [k.detail for _, k in d.runs(d.models[0]) if isinstance(k, Refused)]
         if missing:
-            raise Refused("no-kernel", "; ".join(dict.fromkeys(missing)))
+            raise Refused("kernel-missing", "; ".join(dict.fromkeys(missing)))
         return d
 
     def runs(self, model: Model) -> Iterator[tuple[Sequence[Op], Kernel | Refused]]:
@@ -282,7 +282,7 @@ class Dispatch:
     @cached_property
     def regions(self) -> tuple[Mapping[str, Region], ...]:
         """Each rank's regions by parameter, an FP8 weight's scales in the layout the kernels at the innermost module
-        holding its parameter read them in, the checkpoint's where they state none. Refused ``no-kernel`` where two
+        holding its parameter read them in, the checkpoint's where they state none. Refused ``kernel-missing`` where two
         layouts differ."""
         return tuple(MappingProxyType({r.parameter: r for r in self._regions(model)}) for model in self.models)
 
@@ -298,7 +298,7 @@ class Dispatch:
             module = max((m for m in held if name.startswith(m + ".")), key=len, default="")
             found = held.get(module, set())
             if len(found) > 1:
-                raise Refused("no-kernel", f"{name}: the kernels at {module} read its scales in "
+                raise Refused("kernel-missing", f"{name}: the kernels at {module} read its scales in "
                                            f"{sorted(x.name for x in found)}")
             return next(iter(found), F32_BLOCKS)
 
@@ -315,14 +315,14 @@ class Dispatch:
         return frozenset().union(*(pins(k) for k in self.kernels.values() if not isinstance(k, NoKernel)))
 
     def kernel(self, *ops: Key) -> Kernel:
-        """The kernel of the run ``ops``. Refused ``no-kernel`` where its row holds none, or there is no row."""
+        """The kernel of the run ``ops``. Refused ``kernel-missing`` where its row holds none, or there is no row."""
         found = self.kernels.get(ops)
         where = " + ".join(" ".join(k) for k in ops)
         where += f" on {self.configuration.card.arch} in mode {self.configuration.mode.value}"
         if found is None:
-            raise Refused("no-kernel", f"{where}: no choice")
+            raise Refused("kernel-missing", f"{where}: no choice")
         if isinstance(found, NoKernel):
-            raise Refused("no-kernel", f"{where}: {found.why}")
+            raise Refused("kernel-missing", f"{where}: {found.why}")
         return found
 
     def match(self, program: Sequence[Op], i: int) -> tuple[Kernel, int]:
@@ -388,7 +388,7 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
             dispatch.drafter.draft(p, at, rows, requests, env, cont, tokens)
         planned.append(tuple(p.planned))
     if len({len(x) for x in planned}) > 1:
-        raise Refused("unstatable-wiring", f"step {step.step}: the ranks' kernels predict different launch counts")
+        raise Refused("wiring-inexpressible", f"step {step.step}: the ranks' kernels predict different launch counts")
     plan = StepPlan(step=step.step, replay_block=replay_block, launches=tuple(planned), emits=MappingProxyType(emits))
     return plan, Carry(tokens=MappingProxyType({k: MappingProxyType(v) for k, v in tokens.items()}),
                        caches=MappingProxyType({k: MappingProxyType(v) for k, v in caches.items()}))
@@ -515,14 +515,14 @@ class Rank:
         if isinstance(arg.holds, Parameter):
             name = f"{op.module}.{arg.holds.name}"
             if name not in self.regions:
-                raise Refused("unmapped-parameter", name)
+                raise Refused("parameter-unmapped", name)
             return (Weights(region=self.regions[name].name, rows=None),)
         read = op.reads.get(arg.holds.name)
         if read is None:
-            raise Refused("no-kernel", f"{op.module}: the kernel reads {arg.holds.name!r}, which "
+            raise Refused("kernel-missing", f"{op.module}: the kernel reads {arg.holds.name!r}, which "
                                        f"{op.operation} does not have")
         if not isinstance(read, Cache) and any(read.key in o.writes.values() for o in run[:arg.part]):
-            raise Refused("no-kernel", f"{op.module}: the kernel reads {read.key!r} as an operand of {op.operation}, "
+            raise Refused("kernel-missing", f"{op.module}: the kernel reads {read.key!r} as an operand of {op.operation}, "
                                        "which an earlier operation of its run writes: it wires it")
         if isinstance(read, Cache):
             ends: dict[int, int] = {}
@@ -543,13 +543,13 @@ class Rank:
         """``key`` at the rows ``span``; a padding row no call computed holds what the engine left there."""
         v = env.get(key)
         if v is None:
-            raise Refused("unstatable-wiring", f"step {self.step}: {op.module} reads {key!r}, which no operation of "
+            raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads {key!r}, which no operation of "
                                                "the pass computed")
         if isinstance(v, Output):
             return (replace(v, columns=columns),)
         pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
         if any(x is None for x in pieces):
-            raise Refused("unstatable-wiring", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
+            raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
         return tuple(_merge([replace(x, columns=columns) if isinstance(x, Output) else x for x in pieces if x is not None]))
 
     def cache(self, op: Op, name: str, request: int, end: int) -> list[Source]:
@@ -596,13 +596,13 @@ def _within(outer: Columns | None, inner: Columns | None, op: Op) -> Columns | N
     if outer is None or inner is None:
         return inner or outer
     if outer.count != 1:
-        raise Refused("unstatable-wiring", f"{op.module}: a column cut of a strided cut of a value")
+        raise Refused("wiring-inexpressible", f"{op.module}: a column cut of a strided cut of a value")
     return Columns(offset=outer.offset + inner.offset, width=inner.width, stride=inner.stride, count=inner.count)
 
 
 def _part(run: Sequence[Op], arg: Arg) -> Op:
     if not 0 <= arg.part < len(run):
-        raise Refused("no-kernel", f"{run[0].module}: a port of part {arg.part} of a run of {len(run)} operations")
+        raise Refused("kernel-missing", f"{run[0].module}: a port of part {arg.part} of a run of {len(run)} operations")
     return run[arg.part]
 
 

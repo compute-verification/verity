@@ -82,9 +82,9 @@ class Rotary:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = layer(model, shape.layer).attention
         if not isinstance(a, Attention):
-            raise Refused("no-kernel", f"layer {shape.layer} is not grouped-query attention")
+            raise Refused("kernel-missing", f"layer {shape.layer} is not grouped-query attention")
         if model.rope.interleaved or model.rope.dim != a.head_dim:
-            raise Refused("no-kernel", f"{shape.module}: a rotation of {model.rope.dim} of {a.head_dim} dimensions"
+            raise Refused("kernel-missing", f"{shape.module}: a rotation of {model.rope.dim} of {a.head_dim} dimensions"
                                        f"{' pairing adjacent ones' if model.rope.interleaved else ''}")
         every, cs = range(shape.launch_tokens), o("cos_sin_cache", "rope")
         return (Launch(signature=Signature(ROTARY, Entry.DISPATCHER, writes=("query", "key")), calls=tuple(
@@ -96,9 +96,9 @@ class Rotary:
 def sparse_mla(model: Model, shape: Shape, configuration: Configuration) -> SparseMLA:
     attention = layer(model, shape.layer).attention
     if not isinstance(attention, SparseMLA):
-        raise Refused("no-kernel", f"layer {shape.layer} is not sparse MLA")
+        raise Refused("kernel-missing", f"layer {shape.layer} is not sparse MLA")
     if configuration.kv_cache_dtype != "fp8":
-        raise Refused("no-kernel", f"sparse MLA over a {configuration.kv_cache_dtype} latent cache")
+        raise Refused("kernel-missing", f"sparse MLA over a {configuration.kv_cache_dtype} latent cache")
     return attention
 
 
@@ -119,7 +119,7 @@ def split(shape: Shape, configuration: Configuration, topk: int) -> Split:
     keys = tuple(s.start + i + 1 for s in shape.spans for i in range(s.length))
     long = [i for i, s in enumerate(shape.spans) if s.length > widest]
     if long and any(s.length <= widest for s in shape.spans[long[0]:]):
-        raise Refused("no-kernel", f"step at layer {shape.layer}: a prefill before a decode in the batch's order")
+        raise Refused("kernel-missing", f"step at layer {shape.layer}: a prefill before a decode in the batch's order")
     prefills = tuple(shape.spans[i] for i in long)
     if prefills and max(s.start + s.length for s in prefills) <= topk:
         return Split(keys=keys, sparse=len(keys) - sum(s.length for s in prefills), prefills=prefills)
@@ -206,7 +206,7 @@ class SparseMlaIndexer:
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         if MAX_LOGITS_MB in configuration.environment:
-            raise Refused("no-kernel", f"layer {shape.layer}: {MAX_LOGITS_MB} is set; the plan splits at its default")
+            raise Refused("kernel-missing", f"layer {shape.layer}: {MAX_LOGITS_MB} is set; the plan splits at its default")
         a = sparse_mla(model, shape, configuration)
         ix = a.indexer
         rows = split(shape, configuration, ix.topk)
@@ -217,7 +217,7 @@ class SparseMlaIndexer:
             if not part:
                 continue
             if part is prefill and sum(rows.keys[t] for t in part) > MAX_LOGITS:
-                raise Refused("no-kernel", f"layer {shape.layer}: prefill logits past one launch's budget")
+                raise Refused("kernel-missing", f"layer {shape.layer}: prefill logits past one launch's budget")
             at = len(b.launches)
             b.add((Launch(signature=Signature(logits, Entry.PYTHON, writes=("logits",)), calls=tuple(
                 _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
@@ -291,7 +291,7 @@ class SparseMla:
         rows = split(shape, configuration, a.indexer.topk)
         sparse, dense = range(rows.sparse), range(rows.sparse, len(rows.keys))
         if sparse and dense:
-            raise Refused("no-kernel", f"layer {shape.layer}: decodes beside a dense prefill quantize the query at a "
+            raise Refused("kernel-missing", f"layer {shape.layer}: decodes beside a dense prefill quantize the query at a "
                                        "static scale no region names")
         b = Builder()
         if sparse:

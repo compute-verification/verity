@@ -94,12 +94,12 @@ def test_a_block_kind_given_from_outside_is_described_planned_and_registered() -
 
 def test_a_block_kind_no_entry_describes_is_refused() -> None:
     c, data = toy()
-    with pytest.raises(Refused, match="undescribed-model: a relu_mlp block, which no block kind describes"):
+    with pytest.raises(Refused, match="model-undescribed: a relu_mlp block, which no block kind describes"):
         extensions(c, {}).resolve(c, data)
 
 
 def test_a_block_kind_describing_blocks_of_another_kind_is_refused() -> None:
     c, data = toy()
     wrong = dataclasses.replace(RELU, describe=DEFAULT.blocks["mlp"].describe)
-    with pytest.raises(Refused, match="undescribed-model: the relu_mlp block kind describes a mlp block"):
+    with pytest.raises(Refused, match="model-undescribed: the relu_mlp block kind describes a mlp block"):
         extensions(c, {"relu_mlp": wrong}).resolve(c, data)

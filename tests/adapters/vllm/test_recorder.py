@@ -207,7 +207,7 @@ def test_scheduler_calls_become_advice_that_reads_back(tmp_path: Path) -> None:
 def test_a_request_that_sets_an_unrecorded_sampling_parameter_is_refused(tmp_path: Path) -> None:
     _, _, trace = epoch(tmp_path)
     s = Scheduler(trace)
-    with pytest.raises(Refused, match="unrecorded-sampling: request a sets repetition_penalty"):
+    with pytest.raises(Refused, match="sampling-unrecorded: request a sets repetition_penalty"):
         s.add(s, request("a", [1], repetition_penalty=1.1))
 
 
@@ -346,22 +346,22 @@ def test_a_kv_buffer_a_boundary_cannot_copy_out_is_refused() -> None:
     for caches, refusal in (([], "the model runner holds no KV"),
                             ([halves[0], torch.zeros(blocks, 8, dtype=torch.uint8)], "views of several allocations"),
                             (halves[:1], "the layers' KV cover 8 bytes a block of a 96-byte buffer of 6 blocks")):
-        with pytest.raises(Refused, match=f"unrecordable-boundary: .*{refusal}"):
+        with pytest.raises(Refused, match=f"boundary-unrecordable: .*{refusal}"):
             B.buffer_parts(caches, blocks)
 
 
 def test_a_boundary_the_store_does_not_hold_whole_is_refused(tmp_path: Path) -> None:
     layout = Layout(tmp_path / "0")
-    with pytest.raises(Refused, match="unsupplied: .*index.json"):
+    with pytest.raises(Refused, match="values-unavailable: .*index.json"):
         B.read_boundary(layout, 0)
     state = B.KvState(boundary=0, before_step=0, waiting=(), pool=B.Pool(blocks=2, null=0, hashes={}, cache=(), more={},
                                                                          free=()), preempted=(), rows={1: 0}, parts=(8,))
-    with pytest.raises(Refused, match="unsupplied: .*rank-0"):
+    with pytest.raises(Refused, match="values-unavailable: .*rank-0"):
         list(B.read_rows(layout, state, 0))
     layout.boundary(0).mkdir(parents=True)
     (layout.boundary(0) / "rank-0.json").write_text(json.dumps({"blocks": [1], "parts": [4, 4]}))
     (layout.boundary(0) / "rank-0.bin").write_bytes(bytes(8))
-    with pytest.raises(Refused, match=r"unsupplied: .*rank-0: not the rows of blocks \[1\] in parts of \(8,\) bytes"):
+    with pytest.raises(Refused, match=r"values-unavailable: .*rank-0: not the rows of blocks \[1\] in parts of \(8,\) bytes"):
         list(B.read_rows(layout, state, 0))
 
 
@@ -374,11 +374,11 @@ def boundaries(cache: tuple[tuple[str, int], ...], parts: list[list[int]]) -> B.
 
 
 def test_a_boundary_whose_cache_or_ranks_it_cannot_account_for_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(Refused, match="unrecordable-boundary: boundary 0: cached block 5 was never handed out"):
+    with pytest.raises(Refused, match="boundary-unrecordable: boundary 0: cached block 5 was never handed out"):
         boundaries((("ab", 5),), [[16]]).take(Layout(tmp_path / "a"), NS(requests=()), 0)  # type: ignore[arg-type]
     b = boundaries((("ab", 5),), [[16], [8, 8]])
     b.handed_out(b.pool, [5])
-    with pytest.raises(Refused, match=r"unrecordable-boundary: boundary 0: the ranks' KV buffers differ in layout"):
+    with pytest.raises(Refused, match=r"boundary-unrecordable: boundary 0: the ranks' KV buffers differ in layout"):
         b.take(Layout(tmp_path / "b"), NS(requests=()), 0)  # type: ignore[arg-type]
 
 
@@ -410,7 +410,7 @@ def test_a_vllm_whose_build_or_engine_the_runner_cannot_state_is_refused(monkeyp
     core = NS(scheduler=sched, vllm_config=NS(parallel_config=NS(data_parallel_size=1)))
     with pytest.raises(Refused, match="setting-mismatch: a boundary requeues .* the FCFS policy"):
         API.block_pool(core)
-    with pytest.raises(Refused, match="unrecordable-boundary: requests outside the waiting queue"):
+    with pytest.raises(Refused, match="boundary-unrecordable: requests outside the waiting queue"):
         API.stop(core)
 
 
@@ -418,7 +418,7 @@ def test_a_replay_unlike_its_serving_is_refused(monkeypatch: pytest.MonkeyPatch)
     stub(monkeypatch, "vllm.v1.core.block_pool", BlockHashToBlockMap=dict)
     stub(monkeypatch, "vllm.v1.core.kv_cache_utils", FreeKVCacheBlockQueue=list)
     pool = NS(blocks=[NS(), NS()], null_block=NS(block_id=0), get_num_free_blocks=lambda: 1)
-    with pytest.raises(Refused, match=r"unsupplied: the replay's block pool \(2 blocks\) is not the served one \(3"):
+    with pytest.raises(Refused, match=r"values-unavailable: the replay's block pool \(2 blocks\) is not the served one \(3"):
         API.restore(pool, B.Pool(blocks=3, null=0, hashes={}, cache=(), more={}, free=()))
     stub(monkeypatch, "vllm.config", CUDAGraphMode=NS(NONE="NONE"))
     stub(monkeypatch, "vllm.v1.worker.gpu.cudagraph_utils", BatchExecutionDescriptor=NS)
@@ -634,5 +634,5 @@ def test_a_finish_inside_the_update_is_written_once(tmp_path: Path) -> None:
 
 def test_a_boundary_with_a_block_held_is_refused() -> None:
     held = NS(block_id=3, ref_cnt=1, is_null=False)
-    with pytest.raises(Refused, match="unrecordable-boundary: 1 blocks are held"):
+    with pytest.raises(Refused, match="boundary-unrecordable: 1 blocks are held"):
         API.index(NS(blocks=[NS(block_id=0, ref_cnt=0, is_null=True), held]))

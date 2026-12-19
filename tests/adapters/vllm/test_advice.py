@@ -109,10 +109,10 @@ def test_any_other_line_is_refused(line: bytes) -> None:
 def test_a_sampling_request_carries_its_seed() -> None:
     with pytest.raises(Refused) as e:
         A.Arrive(request=4, before_step=0, prompt_tokens=1, sampling=A.Sampling.RANDOM, seed=None)
-    assert (e.value.reason, e.value.detail) == ("unseeded-sampling", "request 4")
+    assert (e.value.reason, e.value.detail) == ("sampling-unseeded", "request 4")
     with pytest.raises(Refused) as e:
         A.parse(respelled(A.write(RECORDS[3]), lambda d: d.update(seed=None)))
-    assert e.value.reason == "unseeded-sampling"
+    assert e.value.reason == "sampling-unseeded"
 
 
 def test_its_header_is_served() -> None:

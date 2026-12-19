@@ -86,7 +86,7 @@ def test_keeps_the_moments_asked(fixture: types.ModuleType) -> None:
     assert before.dtype == np.uint32 and before.shape == (4,)
     assert np.array_equal(before.view(np.float32), np.full(4, 3.0, np.float32))
     assert np.array_equal(after.view(np.float32), np.full(4, 4.0, np.float32))
-    with pytest.raises(Refused, match="unsupplied"):
+    with pytest.raises(Refused, match="values-unavailable"):
         o.read(0, "return", True)
 
 
