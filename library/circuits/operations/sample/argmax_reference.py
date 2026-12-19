@@ -1,4 +1,4 @@
-"""`argmax.Argmax`'s reference in numpy, on rows of bf16 (uint16) or f32 (uint32) words."""
+"""`argmax.ArgmaxIndex`'s reference in numpy, on rows of bf16 (uint16) or f32 (uint32) words."""
 from __future__ import annotations
 
 import numpy as np
@@ -13,7 +13,7 @@ def values(words: np.ndarray, fmt: str) -> np.ndarray:
 
 
 def argmax(logits: np.ndarray, fmt: str, nan: str) -> np.ndarray:
-    """`Argmax_v1{FORMAT=fmt, NAN=nan}` on each row (the last axis) of ``logits``: the first index of the maximum, +0 = -0;
+    """`ArgmaxIndex_v1{FORMAT=fmt, NAN=nan}` on each row (the last axis) of ``logits``: the first index of the maximum, +0 = -0;
     "never": index 0 when logits[0] is a NaN, no other NaN taken; "first": the first NaN when the row holds one."""
     f = values(logits, fmt)
     isnan = np.isnan(f)

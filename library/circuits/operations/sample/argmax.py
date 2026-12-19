@@ -1,6 +1,6 @@
 """Greedy token selection: the index of the largest logit of a row, the first on ties, +0 and -0 equal.
 
-    Argmax_v1{V, FORMAT, NAN, REDUCTION}    (logits: V FORMAT words) -> token: i32
+    ArgmaxIndex_v1{V, FORMAT, NAN, REDUCTION}    (logits: V FORMAT words) -> token: i32
 
 ``FORMAT`` is bf16 or f32. ``NAN`` is "never": a NaN is never taken unless it is logits[0], which then is the token (the
 strict-greater scan from logits[0], vLLM's greedy select); or "first": the first NaN when the row holds one (ATen's argmax,
@@ -18,10 +18,12 @@ from verity.circuits.boolean.forms import NOT, ONE, OR, ZERO, add
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.ops.boolean.scalar import bf16_key, f32_key, gt_u, select
+from verity.circuits.ops.boolean.versions import boolean_version
+from verity.circuits.ops.prims import const
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array, Tuple
 
-__all__ = ["Argmax", "ArgmaxScanStep", "ArgmaxTreeLeaf", "ArgmaxTreeMerge", "FORMATS", "GROUP", "NANS", "REDUCTIONS", "launch",
+__all__ = ["ArgmaxIndex", "ArgmaxScanStep", "ArgmaxTreeLeaf", "ArgmaxTreeMerge", "FORMATS", "GROUP", "NANS", "REDUCTIONS", "launch",
            "levels"]
 
 BIT = BL.BIT
@@ -37,7 +39,7 @@ GROUP = 1 << GROUP_BITS
 
 def _format(S):
     if S.FORMAT not in FORMATS:
-        raise ValueError(f"Argmax: FORMAT is one of {tuple(FORMATS)}, not {S.FORMAT!r}")
+        raise ValueError(f"ArgmaxIndex: FORMAT is one of {tuple(FORMATS)}, not {S.FORMAT!r}")
     return FORMATS[S.FORMAT]
 
 
@@ -96,7 +98,7 @@ def _merge(S):
 
 def _group(S) -> None:
     if not 1 <= S.G <= GROUP or not isinstance(S.FINAL, bool):
-        raise ValueError(f"Argmax: a group has 1..{GROUP} members and FINAL a bool, not G={S.G!r}, FINAL={S.FINAL!r}")
+        raise ValueError(f"ArgmaxIndex: a group has 1..{GROUP} members and FINAL a bool, not G={S.G!r}, FINAL={S.FINAL!r}")
 
 
 def _cand(S, index_bits: int) -> Tuple:
@@ -107,7 +109,7 @@ def _cand(S, index_bits: int) -> Tuple:
 def _leaf_sig(S):
     _group(S)
     if S.NAN not in NANS or not isinstance(S.FIRST, bool) or (S.FIRST and S.NAN == "first"):
-        raise ValueError(f"Argmax: NAN in {NANS} and FIRST a bool, FIRST only under 'never', not {S.NAN!r}, {S.FIRST!r}")
+        raise ValueError(f"ArgmaxIndex: NAN in {NANS} and FIRST a bool, FIRST only under 'never', not {S.NAN!r}, {S.FIRST!r}")
     word, _ = _format(S)
     return (("logits", Array(S.G, word)),), (I32 if S.FINAL else _cand(S, GROUP_BITS))
 
@@ -115,7 +117,7 @@ def _leaf_sig(S):
 def _merge_sig(S):
     _group(S)
     if not isinstance(S.LEVEL, int) or not 1 <= S.LEVEL <= 5:
-        raise ValueError(f"Argmax: a merge's LEVEL is 1..5 (its candidates' index an i32), not {S.LEVEL!r}")
+        raise ValueError(f"ArgmaxIndex: a merge's LEVEL is 1..5 (its candidates' index an i32), not {S.LEVEL!r}")
     return (("candidates", Array(S.G, _cand(S, GROUP_BITS * S.LEVEL))),), \
         (I32 if S.FINAL else _cand(S, GROUP_BITS * (S.LEVEL + 1)))
 
@@ -192,9 +194,6 @@ ArgmaxScanStep = _builder(specialized(
 
 
 def _scan(B, S, logits):
-    from verity.circuits.ops.boolean.versions import boolean_version
-    from verity.circuits.ops.prims import const
-
     init = Coll(Tuple(_format(S)[0], I32, I32),
                 concat([logits[0].refs, B.call(boolean_version(const(32, 0))).refs, B.call(boolean_version(const(32, 1))).refs]))
     return B.scan(bind(ArgmaxScanStep, FORMAT=S.FORMAT), init, xs=(logits[1:S.V],))[0][1]
@@ -205,12 +204,12 @@ def _scan(B, S, logits):
 def _signature(S):
     word, _ = _format(S)
     if S.NAN not in NANS or S.REDUCTION not in REDUCTIONS or (S.REDUCTION, S.NAN) == ("scan", "first"):
-        raise ValueError(f"Argmax: NAN in {NANS}, REDUCTION in {REDUCTIONS} (the scan's NAN 'never'), not {S.NAN!r}, "
+        raise ValueError(f"ArgmaxIndex: NAN in {NANS}, REDUCTION in {REDUCTIONS} (the scan's NAN 'never'), not {S.NAN!r}, "
                          f"{S.REDUCTION!r}")
     if not isinstance(S.V, int) or not 1 <= S.V <= 1 << 30:
-        raise ValueError(f"Argmax: V is a row's logits, 1..2^30 (its index an i32 of at most five levels), not {S.V!r}")
+        raise ValueError(f"ArgmaxIndex: V is a row's logits, 1..2^30 (its index an i32 of at most five levels), not {S.V!r}")
     if S.REDUCTION == "scan" and S.V < 2:
-        raise ValueError("Argmax: the scan reads logits[1:], V >= 2")
+        raise ValueError("ArgmaxIndex: the scan reads logits[1:], V >= 2")
     return (("logits", Array(S.V, word)),), I32
 
 
@@ -219,20 +218,20 @@ def _body(B, S, logits):
     return _tree(B, S, logits) if S.REDUCTION == "tree" else _scan(B, S, logits)
 
 
-Argmax = CompositeDefinition("Argmax", 1, ("V", "FORMAT", "NAN", "REDUCTION"), _signature, _body, doc=_body.__doc__,
+ArgmaxIndex = CompositeDefinition("ArgmaxIndex", 1, ("V", "FORMAT", "NAN", "REDUCTION"), _signature, _body, doc=_body.__doc__,
                              conformance="exact-model-tested")
 
 
 # --- the launch rule ---------------------------------------------------------------------------------------------------------
 
 def launch(op: str, V: int, dtype: str) -> dict:
-    """`Argmax_v1`'s statics from a launch: ``op`` "aten.argmax" (torch's argmax, a NaN first) or "greedy_sample" (the
+    """`ArgmaxIndex_v1`'s statics from a launch: ``op`` "aten.argmax" (torch's argmax, a NaN first) or "greedy_sample" (the
     sampler's greedy select, its strict-greater scan from logits[0]), over a row of V ``dtype`` ("bfloat16", "float32")."""
     fmt = {"bfloat16": "bf16", "float32": "f32"}.get(dtype)
     if fmt is None:
-        raise ValueError(f"Argmax: no circuit for {dtype!r} logits")
+        raise ValueError(f"ArgmaxIndex: no circuit for {dtype!r} logits")
     if op == "aten.argmax":
         return {"V": V, "FORMAT": fmt, "NAN": "first", "REDUCTION": "tree"}
     if op == "greedy_sample":
         return {"V": V, "FORMAT": fmt, "NAN": "never", "REDUCTION": "scan" if V > 1 else "tree"}
-    raise ValueError(f"Argmax: no launch {op!r} (aten.argmax, greedy_sample)")
+    raise ValueError(f"ArgmaxIndex: no launch {op!r} (aten.argmax, greedy_sample)")
