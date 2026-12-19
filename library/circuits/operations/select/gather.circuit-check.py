@@ -10,15 +10,15 @@ def _boolean_roots() -> list[Any]:
     from operations.select import gather as G
 
     return [
-        bind(G.GatherRows, T=9, N=9, K=8, W=3, E=16, NETWORK="butterfly"),
-        bind(G.GatherRows, T=20, N=20, K=16, W=1, E=32, NETWORK="butterfly"),
-        bind(G.GatherRows, T=9, N=16, K=8, W=4, E=8, NETWORK="butterfly"),
-        bind(G.GatherRows, T=9, N=9, K=8, W=3, E=16, NETWORK="waksman"),
-        bind(G.GatherRows, T=7, N=7, K=5, W=4, E=8, NETWORK="waksman"),
-        bind(G.GatherRows, T=6, N=6, K=3, W=2, E=16, NETWORK="waksman"),
-        bind(G.GatherSwitch, W=576, E=16, TWO=True),
-        bind(G.GatherSwitch, W=576, E=8, TWO=True),
-        bind(G.GatherSettings, N=9, K=8),
-        bind(G.GatherSettings, N=20, K=16),
-        bind(G.GatherSettings, N=33, K=8),
+        bind(G.GatherRows, rows=9, size=9, k=8, width=3, word_bits=16, network="butterfly"),
+        bind(G.GatherRows, rows=20, size=20, k=16, width=1, word_bits=32, network="butterfly"),
+        bind(G.GatherRows, rows=9, size=16, k=8, width=4, word_bits=8, network="butterfly"),
+        bind(G.GatherRows, rows=9, size=9, k=8, width=3, word_bits=16, network="waksman"),
+        bind(G.GatherRows, rows=7, size=7, k=5, width=4, word_bits=8, network="waksman"),
+        bind(G.GatherRows, rows=6, size=6, k=3, width=2, word_bits=16, network="waksman"),
+        bind(G.GatherSwitch, width=576, word_bits=16, swap=True),
+        bind(G.GatherSwitch, width=576, word_bits=8, swap=True),
+        bind(G.GatherSettings, size=9, k=8),
+        bind(G.GatherSettings, size=20, k=16),
+        bind(G.GatherSettings, size=33, k=8),
     ]

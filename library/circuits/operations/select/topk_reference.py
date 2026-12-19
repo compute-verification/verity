@@ -43,7 +43,7 @@ def row(scores, K: int) -> np.ndarray:
     m = mask(scores, K)
     N = m.shape[-1]
     idx = np.broadcast_to(np.arange(N, dtype=np.uint32)[:, None], (*m.shape, 1))
-    return G.gather_rows(G.gather_settings(m, K), idx, N=N, K=K, network="butterfly")[..., 0]
+    return G.gather_rows(G.gather_settings(m, K), idx, size=N, k=K, network="butterfly")[..., 0]
 
 
 def short_row(length, K: int) -> np.ndarray:

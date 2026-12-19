@@ -58,7 +58,7 @@ def test_reference_is_the_replaced_definitions():
 def test_gates_are_the_reference(out, counted):
     N, K, rows = 12, 5, 24
     s = _scores(rows, N)
-    t = bind(T.TopK, N=N, K=K, OUT=out, COUNTED=counted)
+    t = bind(T.TopK, keys=N, k=K, output=out, counted=counted)
     if out == "mask" and counted:
         n = RNG.integers(0, N + 2, size=rows).astype(np.uint32)
         assert np.array_equal(evaluate_words(t, s, n).reshape(-1), _bits(R.mask(s, K, n)))
@@ -75,15 +75,15 @@ def test_gates_are_the_reference(out, counted):
 
 def test_short_row_gates_are_the_reference():
     lengths = np.array([0, 1, 3, 8, 9, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF], np.uint32)
-    got = evaluate_words(bind(T.TopK, N=8, K=8, OUT="short_row", COUNTED=False), lengths)
+    got = evaluate_words(bind(T.TopK, keys=8, k=8, output="short_row", counted=False), lengths)
     assert np.array_equal(got, R.short_row(lengths, 8))
 
 
 @pytest.mark.parametrize("module,key,statics", [
-    ("boolean_dsa_topk_mask", "DsaTopKMaskCounted_v2{N=20,TOPK=16}", dict(N=20, K=16, OUT="mask", COUNTED=True)),
-    ("boolean_dsa_topk_mask", "DsaTopKRow_v2{N=20,TOPK=16}", dict(N=20, K=16, OUT="row", COUNTED=False)),
-    ("boolean_dsa", "DsaTopKShortRow_v2{TOPK=16}", dict(N=16, K=16, OUT="short_row", COUNTED=False)),
-    ("boolean_dsa_topk", "DsaTopKLongRow_v2{N=20,TOPK=16}", dict(N=20, K=16, OUT="check", COUNTED=False)),
+    ("boolean_dsa_topk_mask", "DsaTopKMaskCounted_v2{N=20,TOPK=16}", dict(keys=20, k=16, output="mask", counted=True)),
+    ("boolean_dsa_topk_mask", "DsaTopKRow_v2{N=20,TOPK=16}", dict(keys=20, k=16, output="row", counted=False)),
+    ("boolean_dsa", "DsaTopKShortRow_v2{TOPK=16}", dict(keys=16, k=16, output="short_row", counted=False)),
+    ("boolean_dsa_topk", "DsaTopKLongRow_v2{N=20,TOPK=16}", dict(keys=20, k=16, output="check", counted=False)),
 ])
 def test_lowering_is_the_replaced_definitions(module, key, statics):
     got = L.lower(bind(T.TopK, **statics))
@@ -91,7 +91,7 @@ def test_lowering_is_the_replaced_definitions(module, key, statics):
 
 
 def test_launch():
-    assert T.launch(2048, 2048) == (dict(N=2048, K=2048, OUT="short_row", COUNTED=False),)
-    assert T.launch(5000, 2048) == (dict(N=5000, K=2048, OUT="row", COUNTED=False),
-                                    dict(N=6144, K=2048, OUT="mask", COUNTED=True))
-    assert T.launch(4096, 2048)[1] == dict(N=4096, K=2048, OUT="mask", COUNTED=False)
+    assert T.launch(2048, 2048) == (dict(keys=2048, k=2048, output="short_row", counted=False),)
+    assert T.launch(5000, 2048) == (dict(keys=5000, k=2048, output="row", counted=False),
+                                    dict(keys=6144, k=2048, output="mask", counted=True))
+    assert T.launch(4096, 2048)[1] == dict(keys=4096, k=2048, output="mask", counted=False)

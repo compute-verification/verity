@@ -1,24 +1,27 @@
-"""Rows gathered through a routing network: K rows out of N, each output the row its switches' settings route to it.
+"""Rows gathered through a routing network: k rows out of ``size``, each output the row its switches' settings route to it.
 
-    GatherRows_v1{T, N, K, W, E, NETWORK}
-        (settings: switches(N, K, NETWORK) bits, rows: T x W x E bits[, pad: (N - T) x W x E bits when T < N]) -> K x W x E bits
-    GatherSettings_v1{N, K}
-        (mask: N bits) -> switches(N, K, "butterfly") bits
+    GatherRows_v1{rows, size, k, width, word_bits, network}
+        (settings: switches(size, k, network) bits, x: rows x width words of word_bits[, x_pad: size - rows such rows when
+         rows < size]) -> k such rows
+    GatherSettings_v1{size, k}
+        (mask: size bits) -> switches(size, k, "butterfly") bits
 
-``NETWORK`` "butterfly" is an order-preserving concentrator, the inverse butterfly over P = 2^ceil(log2 N) positions, position
-j < N holding row j: stage t has a switch over each pair (p, p + 2^t), p's bit t zero, crossed when its setting bit is 1, and an
-empty position is a zero row. At `GatherSettings_v1` of a mask of K members, output s is the s-th member's row: each member's
-tag (valid, its rank mod 2^kb) travels through the switches as they are set, a switch's setting being the lower tag's rank bit
-t when the lower is valid, else the upper valid and its rank bit t zero, and past the rank bits the upper valid. Two members
-j < j' never contend for one output, since 0 < r_j' - r_j <= j' - j. The network is pruned (`gather_reference.butterfly_plan`).
+``network`` "butterfly" is an order-preserving concentrator, the inverse butterfly over P = 2^ceil(log2 size) positions,
+position j < size holding row j: stage t has a switch over each pair (p, p + 2^t), p's bit t zero, crossed when its setting
+bit is 1, and an empty position is a zero row. At `GatherSettings_v1` of a mask of k members, output s is the s-th member's
+row: each member's tag (valid, its rank mod 2^rank_bits) travels through the switches as they are set, a switch's setting
+being the lower tag's rank bit t when the lower is valid, else the upper valid and its rank bit t zero, and past the rank
+bits the upper valid. Two members j < j' never contend for one output, since 0 < r_j' - r_j <= j' - j. The network is
+pruned (`gather_reference.butterfly_plan`).
 
-``NETWORK`` "waksman" is the arbitrary-size Waksman permutation network with its outputs past K pruned; at
-`gather_reference.waksman_settings`(order, N) output s is rows[order[s]]. Of n >= 3 rows, h = n // 2: an input column of h
-switches over rows (2i, 2i + 1), a top subnetwork of h rows and a bottom one of n - h (an odd n's last row enters the bottom
-unswitched), and an output column of switches over the subnetworks' outputs j.
+``network`` "waksman" is the arbitrary-size Waksman permutation network with its outputs past k pruned; at
+`gather_reference.waksman_settings`(order, size) output s is x[order[s]]. Of n >= 3 rows, h = n // 2: an input column of h
+switches over rows (2i, 2i + 1), a top subnetwork of h rows and a bottom one of n - h (an odd n's last row enters the
+bottom unswitched), and an output column of switches over the subnetworks' outputs j.
 
 A switch is ``mux(s, b, a)`` a bit for its lower output and ``a ^ b ^ lower`` for its upper: one AND a bit
-(`GatherSwitch_v1`). The rows are the T given and then the N - T of the pad, a row of T keys gathered at its size class N.
+(`GatherSwitch_v1`, ``swap`` False keeping the lower output only). The rows are the ``rows`` given and then the pad, a row
+of ``rows`` keys gathered at its size class ``size``.
 """
 from __future__ import annotations
 
@@ -39,14 +42,14 @@ WORDS = (8, 16, 32)
 
 
 def _row(S):
-    return Array(S.W, Array(S.E, BIT))
+    return Array(S.width, Array(S.word_bits, BIT))
 
 
 def _refuse_row(b: dict) -> str | None:
-    if b.get("E") is not None and b["E"] not in WORDS:
-        return f"rows of 8-, 16- or 32-bit words (E={b['E']})"
-    if b.get("W") is not None and b["W"] < 1:
-        return f"rows of W >= 1 words (W={b['W']})"
+    if b.get("word_bits") is not None and b["word_bits"] not in WORDS:
+        return f"rows of 8-, 16- or 32-bit words (word_bits={b['E']})"
+    if b.get("width") is not None and b["width"] < 1:
+        return f"rows of W >= 1 words (width={b['W']})"
     return None
 
 
@@ -54,19 +57,19 @@ def _refuse_row(b: dict) -> str | None:
 
 def _switch_signature(S):
     X = _row(S)
-    return (("s", BIT), ("a", X), ("b", X)), Array(2, X) if S.TWO else X
+    return (("s", BIT), ("a", X), ("b", X)), Array(2, X) if S.swap else X
 
 
 def _switch(C, S, s, *words):
-    a, b = words[:S.W], words[S.W:]
+    a, b = words[:S.width], words[S.width:]
     out = [mux(C, s[0], list(v), list(w)) for w, v in zip(a, b)]
-    if not S.TWO:
+    if not S.swap:
         return out
     return out + [[x ^ y ^ z for x, y, z in zip(w, v, u)] for w, v, u in zip(a, b, out)]
 
 
-GatherSwitch = part("GatherSwitch", ("W", "E", "TWO"), _switch_signature, _switch,
-                    "One switch over two rows: (a, b) when s is 0, (b, a) when 1; only the first output when not TWO.")
+GatherSwitch = part("GatherSwitch", ("width", "word_bits", "swap"), _switch_signature, _switch,
+                    "One switch over two rows: (a, b) when s is 0, (b, a) when 1; only the first output when not ``swap``.")
 
 
 # --- the networks' wiring ------------------------------------------------------------------------------------------------------
@@ -145,47 +148,47 @@ def waksman(B, N: int, K: int, X, sw, rows, switch, sub) -> Coll:
 # --- GatherRows ----------------------------------------------------------------------------------------------------------------
 
 def _refuse(b: dict) -> str | None:
-    N, K, T, net = b.get("N"), b.get("K"), b.get("T"), b.get("NETWORK")
+    N, K, T, net = b.get("size"), b.get("k"), b.get("rows"), b.get("network")
     if None not in (N, K, net):
         try:
             R.check(N, K, net)
         except ValueError as e:
             return str(e)
     if isinstance(T, int) and isinstance(N, int) and not 1 <= T <= N:
-        return f"T <= N rows, the rest of N pad (T={T}, N={N})"
+        return f"T <= N rows, the rest of N pad (rows={T}, size={N})"
     return _refuse_row(b)
 
 
 def _signature(S):
     X = _row(S)
-    ports = [("settings", Array(R.switches(S.N, S.K, S.NETWORK), BIT)), ("rows", Array(S.T, X))]
-    if S.T < S.N:
-        ports.append(("pad", Array(S.N - S.T, X)))
-    return tuple(ports), Array(S.K, X)
+    ports = [("settings", Array(R.switches(S.size, S.k, S.network), BIT)), ("x", Array(S.rows, X))]
+    if S.rows < S.size:
+        ports.append(("x_pad", Array(S.size - S.rows, X)))
+    return tuple(ports), Array(S.k, X)
 
 
 def _body(B, S, settings, rows, pad=None):
     X = _row(S)
     if pad is not None:
-        rows = Coll(Array(S.N, X), concat([rows.refs, pad.refs]))
-        return B.call(bind(GatherRows, T=S.N, N=S.N, K=S.K, W=S.W, E=S.E, NETWORK=S.NETWORK), settings, rows)
+        rows = Coll(Array(S.size, X), concat([rows.refs, pad.refs]))
+        return B.call(bind(GatherRows, rows=S.size, size=S.size, k=S.k, width=S.width, word_bits=S.word_bits, network=S.network), settings, rows)
 
     def switch(two: bool):
-        return bind(GatherSwitch, W=S.W, E=S.E, TWO=two)
+        return bind(GatherSwitch, width=S.width, word_bits=S.word_bits, swap=two)
 
-    if S.NETWORK == "waksman":
-        return waksman(B, S.N, S.K, X, settings, rows, switch,
-                       lambda n, k: bind(GatherRows, T=n, N=n, K=k, W=S.W, E=S.E, NETWORK="waksman"))
+    if S.network == "waksman":
+        return waksman(B, S.size, S.k, X, settings, rows, switch,
+                       lambda n, k: bind(GatherRows, rows=n, size=n, k=k, width=S.width, word_bits=S.word_bits, network="waksman"))
 
     def stage(t, i, n, two, lo, hi):
         out = B.batch(switch(two), settings[i:i + n], lo, hi, axes=(0, 0, 0))
         return out, (2 if two else 1) * X.leaves, 0, X.leaves if two else None
 
-    return butterfly(S.N, S.K, X, rows, B.call(BL.constant(0)), stage)
+    return butterfly(S.size, S.k, X, rows, B.call(BL.constant(0)), stage)
 
 
-GatherRows = CompositeDefinition("GatherRows", 1, ("T", "N", "K", "W", "E", "NETWORK"), _signature, _body, refuse=_refuse,
-                                 doc="The K rows the network routes to its outputs at ``settings``, of the T rows then the pad.")
+GatherRows = CompositeDefinition("GatherRows", 1, ("rows", "size", "k", "width", "word_bits", "network"), _signature, _body, refuse=_refuse,
+                                 doc="The k rows the network routes to its outputs at ``settings``, of the given rows then the pad.")
 
 
 # --- GatherSettings ------------------------------------------------------------------------------------------------------------
@@ -216,63 +219,63 @@ def _tag(K: int):
 
 
 def _tags(S):
-    return lambda C, mask: [[m, *c] for m, c in zip(mask, prefix_counts(C, list(mask), R.rank_bits(S.K)))]
+    return lambda C, mask: [[m, *c] for m, c in zip(mask, prefix_counts(C, list(mask), R.rank_bits(S.k)))]
 
 
 #: traced whole, with no builder of its own: Flock's lowering then reads its traced gates, as the replaced Definition's did
-GatherTags = EW.specialized("GatherTags", 1, ["N", "K"], _tags,
-                            lambda S: ((("mask", Array(S.N, BIT)),), Array(S.N, _tag(S.K))),
+GatherTags = EW.specialized("GatherTags", 1, ["size", "k"], _tags,
+                            lambda S: ((("mask", Array(S.size, BIT)),), Array(S.size, _tag(S.k))),
                             doc="Each key's tag: its mask bit and the members before it mod 2^kb.")
 
 
 def _route_signature(S):
-    X = Array(1 + S.KB, BIT)
-    return (("lo", X), ("hi", X)), Tuple(BIT, X, X) if S.TWO else Tuple(BIT, X)
+    X = Array(1 + S.rank_bits, BIT)
+    return (("lo", X), ("hi", X)), Tuple(BIT, X, X) if S.swap else Tuple(BIT, X)
 
 
 def _route(C, S, lo, hi):
-    s = mux(C, lo[0], [lo[1 + S.T]], [C.AND(hi[0], NOT(hi[1 + S.T]))])[0] if S.T < S.KB else hi[0]
-    low, high = [ZERO] * (1 + S.KB), [ZERO] * (1 + S.KB)
-    for i in [0, *range(2 + S.T, 1 + S.KB)]:
+    s = mux(C, lo[0], [lo[1 + S.stage]], [C.AND(hi[0], NOT(hi[1 + S.stage]))])[0] if S.stage < S.rank_bits else hi[0]
+    low, high = [ZERO] * (1 + S.rank_bits), [ZERO] * (1 + S.rank_bits)
+    for i in [0, *range(2 + S.stage, 1 + S.rank_bits)]:
         low[i] = mux(C, s, [hi[i]], [lo[i]])[0]
         high[i] = lo[i] ^ hi[i] ^ low[i]
-    return [[s], low, high] if S.TWO else [[s], low]
+    return [[s], low, high] if S.swap else [[s], low]
 
 
-GatherRoute = part("GatherRoute", ("T", "KB", "TWO"), _route_signature, _route,
-                   "A stage-T switch over two tags: its setting, and the tags routed through it (the valid bit and the rank "
-                   "bits past T, the rest 0).")
+GatherRoute = part("GatherRoute", ("stage", "rank_bits", "swap"), _route_signature, _route,
+                   "A switch of stage ``stage`` over two tags: its setting, and the tags routed through it (the valid bit and the rank "
+                   "bits past the stage, the rest 0).")
 
 
 def _settings_signature(S):
-    return (("mask", Array(S.N, BIT)),), Array(R.switches(S.N, S.K, "butterfly"), BIT)
+    return (("mask", Array(S.size, BIT)),), Array(R.switches(S.size, S.k, "butterfly"), BIT)
 
 
 def _settings(B, S, mask):
-    kb = R.rank_bits(S.K)
-    tags = B.call(bind(GatherTags, N=S.N, K=S.K), mask)
-    X, sw = _tag(S.K), []
+    kb = R.rank_bits(S.k)
+    tags = B.call(bind(GatherTags, size=S.size, k=S.k), mask)
+    X, sw = _tag(S.k), []
 
     def stage(t, i, n, two, lo, hi):
-        out = B.batch(bind(GatherRoute, T=t, KB=kb, TWO=int(two)), lo, hi, axes=(0, 0))
+        out = B.batch(bind(GatherRoute, stage=t, rank_bits=kb, swap=two), lo, hi, axes=(0, 0))
         m = 1 + (2 if two else 1) * X.leaves
         sw.append(strided_view(out, 0, 1, m, 1, n))
         return out, m, 1, 1 + X.leaves if two else None
 
-    butterfly(S.N, S.K, X, tags, B.call(BL.constant(0)), stage)
-    return Coll(Array(R.switches(S.N, S.K, "butterfly"), BIT), concat(sw))
+    butterfly(S.size, S.k, X, tags, B.call(BL.constant(0)), stage)
+    return Coll(Array(R.switches(S.size, S.k, "butterfly"), BIT), concat(sw))
 
 
 def _refuse_settings(b: dict) -> str | None:
-    if b.get("N") is not None and b.get("K") is not None:
+    if b.get("size") is not None and b.get("k") is not None:
         try:
-            R.check(b["N"], b["K"], "butterfly")
+            R.check(b["size"], b["k"], "butterfly")
         except ValueError as e:
             return str(e)
     return None
 
 
-GatherSettings = CompositeDefinition("GatherSettings", 1, ("N", "K"), _settings_signature, _settings, refuse=_refuse_settings,
+GatherSettings = CompositeDefinition("GatherSettings", 1, ("size", "k"), _settings_signature, _settings, refuse=_refuse_settings,
                                      doc="The butterfly's settings that list a mask's members in index order.")
 
 
@@ -285,4 +288,4 @@ def launch(keys: int, topk: int, width: int, bits: int) -> tuple[dict, dict]:
     if keys <= topk:
         raise ValueError(f"a row of {keys} keys reads its {topk} slots directly, with no network")
     size = -(-keys // topk) * topk
-    return dict(N=size, K=topk), dict(T=keys, N=size, K=topk, W=width, E=bits, NETWORK="butterfly")
+    return dict(size=size, k=topk), dict(rows=keys, size=size, k=topk, width=width, word_bits=bits, network="butterfly")

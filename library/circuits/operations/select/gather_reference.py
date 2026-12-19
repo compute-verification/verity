@@ -192,9 +192,10 @@ def _waksman(sw: np.ndarray, x: np.ndarray, k: int) -> np.ndarray:
     return np.stack(out[:k], axis=1)
 
 
-def gather_rows(settings, rows, pad=None, *, N: int, K: int, network: str) -> np.ndarray:
-    """`GatherRows_v1`: settings (..., switches) bits, rows (..., T, W) words and the pad (..., N - T, W) -> (..., K, W) words;
-    an empty butterfly position is a zero row."""
+def gather_rows(settings, rows, pad=None, *, size: int, k: int, network: str) -> np.ndarray:
+    """`GatherRows_v1`: settings (..., switches) bits, rows (..., rows, width) words and the pad (..., size - rows, width) ->
+    (..., k, width) words; an empty butterfly position is a zero row."""
+    N, K = size, k
     check(N, K, network)
     x = np.asarray(rows)
     lead, T, W = x.shape[:-2], x.shape[-2], x.shape[-1]

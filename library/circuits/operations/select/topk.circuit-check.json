@@ -1,6 +1,6 @@
 {
  "definitions": {
-  "TopKAscending_v1{K=16}": {
+  "TopKAscending_v1{k=16}": {
    "and": 494,
    "type": "9da78ea0e66d1fddbd3dcef282946e2a1ae53601843242c73c65084fa4c850c645cfa9e8a705e753861bf266ac8f14fa82f493f3dc907ae6ad494916f6c71367"
   },
@@ -8,47 +8,47 @@
    "and": 0,
    "type": "a2bf9d5b39727f2ec3d842582d10fa3867182b7b40ee350bb39c112b5ef395206655de01023cb3103d60c0e890757ec24be2ccfdcf8d19bd581fc31b88aa645b"
   },
-  "TopKOneHot_v1{N=20}": {
+  "TopKOneHot_v1{keys=20}": {
    "and": 60,
    "type": "4cc1d934733c8c42d9c57ea79095ec820b81c270b7d2d894a6800781be0af175b91a380a18cc290976efb31eaf4ef119828d91baca1dd99ca9c4b87c190235bc"
   },
-  "TopKRadixPass_v1{N=20,K=16}": {
+  "TopKRadixPass_v1{keys=20,k=16}": {
    "and": 92,
    "type": "08316b0bc4df9de4adde5d96ca9e626baa7f95bc01a8b3eb594f34333088f1bea6115890ac40acd95aeb5886f1bd917021851708217066665d322ad8d9771b02"
   },
-  "TopKRadixTies_v1{N=20,K=16}": {
+  "TopKRadixTies_v1{keys=20,k=16}": {
    "and": 198,
    "type": "450d49cd829e682948d877aaafa5215622798f2dd1cabf392c6a040e7da5e32cbd4d6a2b089b1dea96fe81217bc5d13d3e80b6c38240452b6fea42da0644da37"
   },
-  "TopKRowValid_v1{N=20}": {
+  "TopKRowValid_v1{keys=20}": {
    "and": 47,
    "type": "43832c10de62e9838c0d7bf049c1c58d6cff059e32aa2c4a7aef50c4440c330faae28ea285696774765de626348e6db0438ad444b50717c358dc39313cc84bd5"
   },
-  "TopKShortRow_v1{K=16}": {
+  "TopKShortRow_v1{k=16}": {
    "and": 469,
    "type": "8790a48daadc23fa42f57a70ee70e74233e7c75b3c951317f923fa2066179fed4695f29209cf1b6268a93864bdf5d8d80a5323ed03791fd6ad154c8e5d5fa982"
   },
-  "TopKVerdict_v1{N=20,K=16}": {
+  "TopKVerdict_v1{keys=20,k=16}": {
    "and": 2328,
    "type": "52ffff0b5a365f88be2d03b088dcaf6e432aa972481dcda83aa052286ede95ac0939038d4a95620254b29d38476db3962e9eb3cf689062bbee39978c1d1ba9c9"
   },
-  "TopK_v1{N=16,K=16,OUT='short_row',COUNTED=False}": {
+  "TopK_v1{keys=16,k=16,output='short_row',counted=False}": {
    "and": 469,
    "type": "8790a48daadc23fa42f57a70ee70e74233e7c75b3c951317f923fa2066179fed4695f29209cf1b6268a93864bdf5d8d80a5323ed03791fd6ad154c8e5d5fa982"
   },
-  "TopK_v1{N=20,K=16,OUT='check',COUNTED=False}": {
+  "TopK_v1{keys=20,k=16,output='check',counted=False}": {
    "and": 3783,
    "type": "6a2d22ab6c9d0af1763d95aef66323a7967981e1d1dcd65407a55f54ca3578c6718938bd0f557d2b8d0d3e05b15e5fd800f41f243e04cbf9d5901ff03071390f"
   },
-  "TopK_v1{N=20,K=16,OUT='mask',COUNTED=False}": {
+  "TopK_v1{keys=20,k=16,output='mask',counted=False}": {
    "and": 3096,
    "type": "a744206a8658da58533741295e0cd1e6dfff50772a5a06af01809d1ba5f5f4be9a3bda43c7116bc84ebcf6c3cf7a7716a87af0f8f488a1c8e76b8270f20f0267"
   },
-  "TopK_v1{N=20,K=16,OUT='mask',COUNTED=True}": {
+  "TopK_v1{keys=20,k=16,output='mask',counted=True}": {
    "and": 3183,
    "type": "7b7fe05b0bd6114b638a1233de981045dd5216470ce6c5f1811a22094aa9091b576cfa65522c251e1217583a91270db14804d48dc87074321a38db18ff23a8e4"
   },
-  "TopK_v1{N=20,K=16,OUT='row',COUNTED=False}": {
+  "TopK_v1{keys=20,k=16,output='row',counted=False}": {
    "and": 3505,
    "type": "6e13f6fcdc209a61769af56427986febd5297a64a4fec32e6943f42b7fd45b956012e495becc9ff8af4f3d55c19936ae5afb4648428c641b049f02d7f1abab7a"
   }

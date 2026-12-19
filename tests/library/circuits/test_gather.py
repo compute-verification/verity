@@ -34,7 +34,7 @@ def test_reference_is_the_replaced_definitions(N, K):
     masks = RNG.integers(0, 2, size=(16, N))
     sw = R.gather_settings(masks, K)
     rows = RNG.integers(0, 1 << 16, size=(16, N, 2))
-    got = R.gather_rows(sw, rows, N=N, K=K, network="butterfly")
+    got = R.gather_rows(sw, rows, size=N, k=K, network="butterfly")
     assert R.switches(N, K, "butterfly") == M.butterfly_switches(N, K)
     for i in range(16):
         assert list(sw[i]) == M.butterfly_settings(list(masks[i]), K)
@@ -42,7 +42,7 @@ def test_reference_is_the_replaced_definitions(N, K):
         order = RNG.permutation(N)[:K]
         ws = R.waksman_settings(order, N)
         assert ws == T.waksman_settings(order, N)
-        assert R.gather_rows(np.array(ws), rows[i], N=N, K=K, network="waksman").tolist() == rows[i][order].tolist()
+        assert R.gather_rows(np.array(ws), rows[i], size=N, k=K, network="waksman").tolist() == rows[i][order].tolist()
 
 
 @pytest.mark.parametrize("network,T_,N,K,W,E", [("butterfly", 9, 9, 8, 2, 16), ("butterfly", 6, 9, 4, 1, 32),
@@ -51,25 +51,25 @@ def test_rows_gates_are_the_reference(network, T_, N, K, W, E):
     n, s = 16, R.switches(N, K, network)
     sw = RNG.integers(0, 2, size=(n, s))
     rows = RNG.integers(0, 1 << E, size=(n, N, W), dtype=np.uint64)
-    t = bind(G.GatherRows, T=T_, N=N, K=K, W=W, E=E, NETWORK=network)
+    t = bind(G.GatherRows, rows=T_, size=N, k=K, width=W, word_bits=E, network=network)
     args = (rows[:, :T_], rows[:, T_:]) if T_ < N else (rows,)
     got = evaluate_words(t, _word(sw)[:, None], *args)
-    assert np.array_equal(got.reshape(n, K, W), R.gather_rows(sw, *args, N=N, K=K, network=network))
+    assert np.array_equal(got.reshape(n, K, W), R.gather_rows(sw, *args, size=N, k=K, network=network))
 
 
 def test_settings_gates_are_the_reference():
     N, K = 9, 4
     masks = RNG.integers(0, 2, size=(32, N))
-    got = evaluate_words(bind(G.GatherSettings, N=N, K=K), _word(masks)[:, None])
+    got = evaluate_words(bind(G.GatherSettings, size=N, k=K), _word(masks)[:, None])
     assert np.array_equal(got.reshape(-1), _word(R.gather_settings(masks, K)))
 
 
 @pytest.mark.parametrize("module,key,target", [
     ("boolean_dsa_topk_mask", "DsaButterflyRowsPad_v2{T=9,N=16,K=8,W=4,E=8}",
-     lambda: bind(G.GatherRows, T=9, N=16, K=8, W=4, E=8, NETWORK="butterfly")),
+     lambda: bind(G.GatherRows, rows=9, size=16, k=8, width=4, word_bits=8, network="butterfly")),
     ("boolean_dsa_topk", "DsaWaksmanRows_v2{N=9,K=8,W=3,E=16}",
-     lambda: bind(G.GatherRows, T=9, N=9, K=8, W=3, E=16, NETWORK="waksman")),
-    ("boolean_dsa_topk_mask", "DsaButterflySettings_v2{N=33,K=8}", lambda: bind(G.GatherSettings, N=33, K=8)),
+     lambda: bind(G.GatherRows, rows=9, size=9, k=8, width=3, word_bits=16, network="waksman")),
+    ("boolean_dsa_topk_mask", "DsaButterflySettings_v2{N=33,K=8}", lambda: bind(G.GatherSettings, size=33, k=8)),
 ])
 def test_lowering_is_the_replaced_definitions(module, key, target):
     got = L.lower(target())
@@ -77,4 +77,4 @@ def test_lowering_is_the_replaced_definitions(module, key, target):
 
 
 def test_launch():
-    assert G.launch(5000, 2048, 576, 8) == (dict(N=6144, K=2048), dict(T=5000, N=6144, K=2048, W=576, E=8, NETWORK="butterfly"))
+    assert G.launch(5000, 2048, 576, 8) == (dict(size=6144, k=2048), dict(rows=5000, size=6144, k=2048, width=576, word_bits=8, network="butterfly"))

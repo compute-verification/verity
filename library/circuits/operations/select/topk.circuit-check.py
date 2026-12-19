@@ -10,9 +10,9 @@ def _boolean_roots() -> list[Any]:
     from operations.select import topk as T
 
     return [
-        bind(T.TopK, N=20, K=16, OUT="mask", COUNTED=False),
-        bind(T.TopK, N=20, K=16, OUT="mask", COUNTED=True),
-        bind(T.TopK, N=20, K=16, OUT="row", COUNTED=False),
-        bind(T.TopK, N=16, K=16, OUT="short_row", COUNTED=False),
-        bind(T.TopK, N=20, K=16, OUT="check", COUNTED=False),
+        bind(T.TopK, keys=20, k=16, output="mask", counted=False),
+        bind(T.TopK, keys=20, k=16, output="mask", counted=True),
+        bind(T.TopK, keys=20, k=16, output="row", counted=False),
+        bind(T.TopK, keys=16, k=16, output="short_row", counted=False),
+        bind(T.TopK, keys=20, k=16, output="check", counted=False),
     ]
