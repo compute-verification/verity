@@ -54,7 +54,8 @@ class Simulated:
         while True:
             with self.lock:
                 if rid not in self.vllm.requests:
-                    return {"usage": {"completion_tokens": body["max_tokens"]}}
+                    return {"usage": {"completion_tokens": body["max_tokens"]},
+                            "choices": [{"text": f"{sum(body['prompt'])}:{body['max_tokens']}"}]}
                 self.vllm.step()
 
     def alive(self) -> bool:
@@ -180,9 +181,10 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
                    str(tmp_path)]) == 0
     got = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]
     (trial,) = got["trials"]
-    assert set(trial) == {"recording_throughput_ratio", "aligned_launches_ratio", "prechecked_calls_ratio",
-                          "program_bytes"} and trial["aligned_launches_ratio"] == 1.0
-    assert got["recording_throughput_ratio"] == trial["recording_throughput_ratio"]
+    assert got["recording_throughput_ratio"] == trial.pop("recording_throughput_ratio")
+    assert (trial.pop("outputs_equal"), trial.pop("first_output_mismatch")) == (True, None)
+    assert set(trial) == {"aligned_launches_ratio", "prechecked_calls_ratio", "program_bytes"} and \
+        trial["aligned_launches_ratio"] == 1.0
     R.main(["plain", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--workloads", "1x1x2",
             "--seed", "1", "--out", str(tmp_path / "other")])
     assert R.main(["figures", "--store", str(store), "--plain", str(tmp_path / "other" / "plain.json"), "--out",

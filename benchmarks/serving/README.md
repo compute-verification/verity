@@ -34,6 +34,7 @@ A workload's row keeps its times apart: `startup_s` (the engine's start to ready
 seed's requests, so that what its sizes compile is compiled; the recording arm's warm-up is an epoch of its own that `close` and
 `replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.
 `figures` writes each workload's figures to `OUT/result.json`, a trial each time the workload was served; each is 1 at its best.
+Each trial says whether every request's completion is the same text in both arms (`outputs_equal`, `first_output_mismatch`).
 It refuses arms whose provenance (commit, configuration, seed, engine sizes) differs, and a trial whose two arms served other
 requests or another number of output tokens.
 

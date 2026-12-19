@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -330,16 +331,19 @@ def post(port: int, body: Mapping[str, Any]) -> dict:
         return json.loads(r.read())
 
 
-def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: int) -> dict[str, float]:
-    def one(body: Mapping[str, Any]) -> tuple[float, int]:
+def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: int) -> tuple[dict[str, float], list[str]]:
+    """The pass's `summary`, and each request's output as the SHA-256 of its completion's text, in the requests'
+    order: what two arms' outputs are compared by."""
+    def one(body: Mapping[str, Any]) -> tuple[float, int, str]:
         start = time.monotonic()
-        tokens = server.post(body)["usage"]["completion_tokens"]
-        return time.monotonic() - start, tokens
+        got = server.post(body)
+        text = "".join(str(c.get("text", "")) for c in got.get("choices", ()))
+        return time.monotonic() - start, got["usage"]["completion_tokens"], hashlib.sha256(text.encode()).hexdigest()
 
     start = time.monotonic()
     with ThreadPoolExecutor(concurrency) as pool:
         served = list(pool.map(one, requests))
-    return summary(served, time.monotonic() - start)
+    return summary([s[:2] for s in served], time.monotonic() - start), [s[2] for s in served]
 
 
 #: what vLLM's engine core logs as it dies starting (vllm/v1/engine/core.py run_engine_core)
@@ -570,7 +574,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                             warmups.append(n)
                             n += 1
                         more["warmup_s"] = round(time.monotonic() - t, 1)
-                    more["served"] = drive(server, requests, w.concurrency)
+                    more["served"], more["outputs"] = drive(server, requests, w.concurrency)
                 except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
                     told = refusal(log, 1, at)
                     failed = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
@@ -872,7 +876,8 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                replayed: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
     """Each workload's figures from what the phases wrote, a trial each time it was served: the cost where both arms
     served that trial, the replay's and the precheck's ratios and the Program's bytes of the trial's epoch.
-    ``recording_throughput_ratio`` is the trials' median. `Unmatched` where the arms' provenance differs, or a trial's
+    ``recording_throughput_ratio`` is the trials' median; ``outputs_equal`` says whether each request's completion is
+    the same text in both arms, ``first_output_mismatch`` the first request where it is not. `Unmatched` where the arms' provenance differs, or a trial's
     two arms served other requests or another number of output tokens."""
     if plain and record and (plain.get("provenance") is None or plain.get("provenance") != record.get("provenance")):
         raise Unmatched(f"plain's provenance {plain.get('provenance')} is not record's {record.get('provenance')}")
@@ -892,6 +897,9 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 if same:
                     raise Unmatched(f"{name} trial {i}: plain and record differ in {', '.join(same)}")
                 f["recording_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
+                differ = [k for k, (a, b) in enumerate(zip(p.get("outputs", ()), r.get("outputs", ()), strict=True))
+                          if a != b]
+                f["outputs_equal"], f["first_output_mismatch"] = not differ, differ[0] if differ else None
             if x and x.get("aligned"):
                 f["aligned_launches_ratio"] = x["aligned"]["ratio"]
             if c and c.get("prechecked"):
