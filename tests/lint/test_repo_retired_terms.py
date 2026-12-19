@@ -333,7 +333,6 @@ OWN_CAPS = {
     "tests/verity/protocols/accounting/compute/pouw/verifier/lean/window/": "`window.py`'s session cap in its Lean port's tests",
     "verity/protocols/proof/flock/": "Flock's caps (a Merkle cap, the nodes a proof's rows open to; its bounds on runs and tables)",
     "verity/protocols/proof/recursion/": "Flock's Merkle caps, as the recursion's verifier checks them",
-    "benchmarks/recursion_e2e/": "Flock's Merkle caps, the V* statements the recursion's benchmark proves and times",
     "security/Proofs/Flock/": "Flock's caps in its proofs: the Merkle cap, and its bounds on runs, tables and samples",
     "security/Definitions/Claims/": "the bound on an extractor's reruns that Flock's claims state (`Deploy.cap`, `Arg.cap`)",
     **dict.fromkeys(LIVE_CAPS, "the live proof block's caps, its requests' public `max_tokens`; a session's cap"),
@@ -1292,7 +1291,7 @@ def test_network_attestation_s_period_keeps_the_word_and_a_bare_one_does_not() -
 ARM_KEYS = ('bound_arm, _control = resolve_arms("sampled-proofs:hm96,stock-fp8")\n'
             'assert build_bound(bound_arm) == ("sampled-proofs:hm96",)\n'
             'live = _pearl_c_gate(Run(exact_y, coin_source="challenger", session=session, pass_index=0))\n')
-RECURSION = "benchmarks/recursion_e2e/"
+DIRECTORY = "benchmarks/next/"
 HARNESS = "benchmarks/harness/"
 SPEC = HARNESS + "specs/llama31-8b-fp8-1gpu-commit-served.toml"
 CHALLENGER = "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py"
@@ -1340,8 +1339,8 @@ def test_a_held_key_that_no_longer_stands_in_a_file_its_entry_names_is_refused_a
     reason = "reads a stored recursion run, benchmarks'"
     gone = stale({"flock_firewall": ((HARNESS + "verity_bench/vllm/runner.py",), reason)})
     assert len(gone) == 1 and "no longer stands held in" in gone[0], gone
-    assert "never a directory" in stale({"flock_firewall": ((RECURSION,), reason)})[0]
-    assert "the reason" in stale({"flock_firewall": ((RECURSION + "rec_profile.py",), "")})[0]
+    assert "never a directory" in stale({"flock_firewall": ((DIRECTORY,), reason)})[0]
+    assert "the reason" in stale({"flock_firewall": ((DIRECTORY + "bench.py",), "")})[0]
 
 
 def test_it_reads_what_lane_text_reads_and_skips_what_it_says() -> None:

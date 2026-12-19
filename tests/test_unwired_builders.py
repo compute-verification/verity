@@ -21,7 +21,6 @@ KINDS = {
 
 CALLERS: dict[str, str] = {
     "adapters/vllm/verity_vllm/pipeline/boundary_rows.py": "new-run",
-    "benchmarks/flock_s8_block/program.py": "new-run",
     "verity/circuits/ops/boolean/gemm.circuit-check.py": "check",
     "verity/circuits/population.circuit-check.py": "check",
     "verity/commitments/periods/population.py": "new-run",

@@ -5,7 +5,6 @@
 | directory | owner | what it measures | command |
 | --- | --- | --- | --- |
 | `harness/` | benchmarks | verity-bench: specs, recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
-| `overhead/` | benchmarks | γ of a PoUW scheme over stock at a card's operating points | `verity bench overhead` |
 | `served_commit/` | circuits | what committing every step's values adds to served vLLM | `verity bench served_commit` |
 | `runs/` | vllm | the configurations ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
 | `dsa_topk/` | proofs | the stress of the canonical DSA top-k and its units, which the serving benchmark runs | `stress.py` |
@@ -22,15 +21,11 @@
 | `one_stage/` | — | the one-stage audit's runs, to the audit record, with its negatives | its scripts' headers |
 | `served_units/` | circuits | the stager the harness's steady-state rows stage a served proof-block type with | `stage.py` |
 | `spot_proved/` | — | a replayed served step's values proved and audited end to end | `stage.py` |
-| `flock_s8_block/` | proofs | Flock --zk's price for a block of one int8 GEMM output row | `verity bench flock_s8_block` |
-| `prove/` | benchmarks | a proof system's prover cost on a workload, from the store's labelled records | `verity bench prove` |
 | `proof_throughput/` | proofs | the GEMM coordinate hillclimb and its slowdown, which Flock's GEMM pods run | `gemm_hill.py`, `gemm_slowdown.py` |
 | `commitments/` | proofs | the commitment schemes' cost: leaves, trees, hiding leaves, row tables | `tool.py` |
 | `../calibration/sampling_plan/` | — | a served workload's sampling plan: ε at δ over verification overhead (a model) | `glm53.py` |
 | `spot_figures/` | — | the hash card the figures command (`tools/verity/figures`) reads (`cards/commitment.all.json`) | none |
-| `exfiltration/` | benchmarks | GLM-5.3's exfiltration capacity in GB over a monitoring period | `verity bench exfiltration` |
 | `verifier_cost/` | proofs | a verifier's time against the size of the circuit it reads | `verity bench verifier_cost` |
-| `recursion_e2e/` | benchmarks | refuses by name: the old recursion's benchmark is gone; its metrics keep their readings | `verity bench recursion_e2e` |
 | `compile_cost/` | circuits | what compiling a class-G window's Programs costs, by phase | `verity bench compile_cost` |
 | `../calibration/circuit_properties/` | training | structural properties of a Boolean circuit's counted operations | `verity calibrate circuit_properties` |
 | `route_capture/` | — | what a served model executes: launch-shape classes and uncovered (route, statics) pairs | `verity bench route_capture` |
@@ -43,7 +38,6 @@
 | `../calibration/rate_squaring/` | memory-accounting | squaring rates modulo the codec's primes on the GPU and host IFMA | `verity calibrate rate_squaring` |
 | `ppl/` | compute-accounting | the perplexity an intervention on served matmuls or attention costs | `verity bench ppl` |
 | `../calibration/f32_exhaustive/` | — | correctly rounded f32 primitives against MPFR on all 2^32 words | `verity calibrate f32_exhaustive` |
-| `definitions/` | — | GPU probes behind the numerics Definitions: approximate instructions on every input | its scripts |
 | `numerical/` | — | the bench spine Flock and the tensor-core probe import, and the per-unit-type cost inventory | its modules |
 | `landing/` | ci | mark to main over the last 7 days, by queue class | `verity bench landing` |
 | `communication/` | top | minutes from a Linear comment to each rung lane's answer | `response.py` |
