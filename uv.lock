@@ -33,7 +33,6 @@ members = [
     "verity",
     "verity-attester-timing",
     "verity-bench",
-    "verity-bench-specs",
     "verity-bench-tests",
     "verity-check",
     "verity-check-tests",
@@ -2417,11 +2416,6 @@ requires-dist = [
     { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
     { name = "verity-vllm", editable = "adapters/vllm" },
 ]
-
-[[package]]
-name = "verity-bench-specs"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/harness/specs" }
 
 [[package]]
 name = "verity-bench-tests"

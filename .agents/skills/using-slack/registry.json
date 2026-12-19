@@ -871,7 +871,6 @@
       "linear": "BENCH",
       "owns": [
         "benchmarks/harness/",
-        "benchmarks/harness/specs/",
         "infra/cluster/kinds/benchmarks.toml",
         "benchmarks/README.md"
       ],

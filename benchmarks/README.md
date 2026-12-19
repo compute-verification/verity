@@ -4,7 +4,7 @@
 
 | directory | owner | what it measures | command |
 | --- | --- | --- | --- |
-| `harness/` | benchmarks | verity-bench: specs, recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
+| `harness/` | benchmarks | verity-bench: recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
 | `runs/` | vllm | the configurations `verity run` reads ([`runs/`](runs/README.md)) | `verity run CONFIG` |
 | `dsa_topk/` | proofs | the stress of the canonical DSA top-k and its units, which the serving benchmark runs | `stress.py` |
 | `recording_overhead/` | vllm | the vLLM adapter on a supported configuration: what recording costs over plain vLLM, the launches its replay aligns, the reads Verity's circuit form cannot state | `verity bench recording_overhead` |

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -51,7 +50,7 @@ def test_every_prefixed_name_the_member_spells_is_declared() -> None:
                 names.setdefault(n, set()).add(str(rel))
     bad = {n: sorted(f) for n, f in names.items() if not settings.REGISTRY.known(n)}
     assert not bad, f"declare it in {REGISTRY_FILE}, or name it as read elsewhere: {bad}"
-    assert {"VERITY_BENCH_VENV", "VERITY_BENCH_SETUP", "VERITY_BENCH_LIB_CACHE"} <= set(names)
+    assert {"VERITY_BENCH_VENV", "VERITY_BENCH_SETUP"} <= set(names)
 
 
 def test_direct_environment_uses_only_shrink() -> None:
@@ -89,28 +88,3 @@ def test_a_point_writes_its_settings_record_beside_its_result(tmp_path: Path, mo
     assert record == settings.record() and record["values"] == {"RESEARCH_SOURCE_SHA": "a" * 40}
     envelope = json.loads((tmp_path / "result.json").read_text())
     assert envelope["run_id"] == "r20261027-000000-0000" and "out/settings.json" in envelope["artifacts"]
-
-
-@pytest.mark.parametrize("steady, says", [("spec", "is a steady-state spec"), ("point", "is a steady-state point")])
-def test_a_point_refuses_a_steady_state_spec_or_point(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, steady: str,
-                                                      says: str) -> None:
-    """`_vllm-point` runs a vLLM spec's points: a steady-state spec's plan, or a steady-state point in a plan, is
-    `steady_plan`'s, and is refused with TypeError before anything runs."""
-    from verity_bench import cli, steady_plan
-
-    root = Path(__file__).resolve().parents[3]
-    held = steady_plan.make_plan("glm53-flock-steady-head-block", root=root,
-                                 lookup=lambda spec, item, identity: (None, None))
-    plan = held
-    if steady == "point":
-        served = jobs.make_plan("llama31-8b-fp8-1gpu", root=root, commit="a" * 40, lookup=lambda identity, commit: None)
-        plan = replace(served, points=(replace(served.points[0], point=held.points[0].point),))
-    item = plan.points[0]
-    monkeypatch.setenv("RESEARCH_RUN_DIR", str(tmp_path))
-    monkeypatch.setenv("RESEARCH_SOURCE_SHA", "a" * 40)
-    monkeypatch.setenv("RESEARCH_RUN_ID", "r20261027-000000-0000")
-    monkeypatch.chdir(root)
-    monkeypatch.setattr(jobs, "make_plan", lambda *a, **k: plan)
-    monkeypatch.setattr(cli, "run_benchmark", lambda *a, **k: pytest.fail("the point ran"))
-    with pytest.raises(TypeError, match=says):
-        cli.main(["_vllm-point", "--spec", "s", "--point", item.point.id, "--identity", item.identity])
