@@ -10,8 +10,7 @@ import numpy as np
 
 from verity.circuits.defs import FunctionDefinition, bind
 
-from ..compiler.circuit import applications
-from ..compiler.description import Instance
+from ..compiler.circuit import Application, applications
 from ..compiler.plan import CallId, Output, StepPlan, Weights
 from ..errors import Refused, where
 from ..kernels.kernel import Argument, Paged, Rows, Wired
@@ -26,22 +25,21 @@ Moment = tuple[int, str, bool]
 was when that launch began (False) or ended (True): a storage names memory, which a step reuses and rewrites."""
 
 
-def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, reader: Reader) -> tuple[Values, Values]:
-    """``instance``'s inputs then outputs, in its Definition's port order; a registered value is no value of the block
-    and is left out. An output is read at its launch's end, a wired input at its writer's end, any other input at its
-    launch's start; of a per-row call, a row-wise port's row ``instance.row``. Refused ``values-unavailable`` for an
-    instance ``alignment`` does not cover."""
-    cid = CallId(step=instance.step, rank=instance.rank, launch=instance.launch, call=instance.call)
-    if (plan.step, alignment.step, alignment.rank) != (instance.step, instance.step, instance.rank) or \
-            cid not in alignment.ports:
-        raise Refused("values-unavailable", f"step {instance.step} rank {instance.rank} launch {instance.launch} call "
-                                    f"{instance.call} is not in the alignment of step {alignment.step} rank "
-                                    f"{alignment.rank}")
+def application_values(application: Application, plan: StepPlan, alignment: Alignment,
+                       reader: Reader) -> tuple[Values, Values]:
+    """``application``'s inputs then outputs, in its Definition's port order; a registered value is no value of the
+    block and is left out. An output is read at its launch's end, a wired input at its writer's end, any other input at
+    its launch's start; of a per-row call, a row-wise port's row ``application.row``. Refused ``values-unavailable`` for
+    an application ``alignment`` does not cover."""
+    cid = application.call
+    if (plan.step, alignment.step, alignment.rank) != (cid.step, cid.step, cid.rank) or cid not in alignment.ports:
+        raise Refused("values-unavailable", f"step {cid.step} rank {cid.rank} launch {cid.launch} call {cid.call} is "
+                                            f"not in the alignment of step {alignment.step} rank {alignment.rank}")
     call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
     n = applications(call)
 
     def row(value: np.ndarray, place: Argument | None) -> np.ndarray:
-        return value.reshape(n, -1)[instance.row] if n > 1 and (place is None or place.rows is Rows.PER_TOKEN) else value
+        return value.reshape(n, -1)[application.row] if n > 1 and (place is None or place.rows is Rows.PER_TOKEN) else value
 
     inputs: dict[str, np.ndarray] = {}
     for port, read in _reads(plan, cid).items():
@@ -58,7 +56,7 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
 
 
 def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], ...]:
-    """By rank, the moments `instance_values` reads for the ``asked`` calls of ``plan``, those `emitted` reads, and
+    """By rank, the moments `application_values` reads for the ``asked`` calls of ``plan``, those `emitted` reads, and
     every paged view's slots, which alignment reads: what the second engine keeps of the step."""
     out: list[set[Moment]] = [set() for _ in plan.launches]
     for cid in asked:

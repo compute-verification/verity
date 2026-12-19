@@ -56,8 +56,8 @@ REASONS: Mapping[Reason, str] = {
                             "cut of a strided cut, ranks predicting different launches, or a registered region read at "
                             "another leaf width, which needs a conversion",
     "prefix-unattributed": "a prefix-cache hit reads cache rows another request computed, which the advice does not name",
-    "circuit-malformed": "the circuit description the plan gives fails its structural check: a port's slices do not make "
-                         "its bit length, or read outside their source, an undeclared slot or no earlier instance",
+    "circuit-malformed": "the plan's Program fails the language's check: a port's sources do not make its type, or read "
+                         "no earlier call",
     "launch-diverged": "a launch the second engine made differs from the one the plan names at that place",
     "replay-diverged": "the second engine emitted tokens serving did not",
     "boundary-unrecordable": "serving reached a boundary whose KV state the store cannot hold",

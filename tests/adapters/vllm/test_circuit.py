@@ -1,14 +1,25 @@
 """`compiler.circuit` on hand-built plans: two ranks, each step two GEMMs of a prompt's tokens, their outputs
-normed together, and a GEMM of half the norm's output that emits the step's token."""
+normed together, and a GEMM of half the norm's output that emits the step's token. Each application's ports are read
+back through the Program's own gate layout."""
 
 from __future__ import annotations
 
 import importlib.machinery
+import json
 import importlib.util
+from bisect import bisect_right
+from collections.abc import Hashable
 from dataclasses import replace
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+from verity.circuits import codec
+from verity.circuits.defs import REGISTRY
+from verity.circuits.layout import Circuit, FunctionCall, param_leaf
+from verity.circuits.program import _lower_root
 
 from verity.circuits.ops import gemm as G
 from verity.commitments.periods import interface as I
@@ -16,7 +27,6 @@ from op_circuits.registry import tp_allreduce as AR
 
 from verity_vllm.advice import Boundary
 from verity_vllm.compiler import circuit as C
-from verity_vllm.compiler import description as D
 from verity_vllm.compiler import epoch
 from verity_vllm.compiler.plan import (Advised, CallId, Carried, Constant, Output, Planned, Slice, Source, StepPlan,
                                        Tokens, Weights)
@@ -74,99 +84,198 @@ def emit(steps: list[StepPlan], held: C.Held = HELD, regions: tuple[Region, ...]
     return C.circuit(steps, [Boundary(boundary=b, before_step=b) for b in range(len(steps))], regions, held)
 
 
-def port(e: C.Emitted, path: tuple[int, ...], k: int) -> D.Port:
-    return next(x.inputs[k] for x in e.description.instances if x.path == path)
+Run = tuple[Hashable, int, int]
+"""Leaves ``first`` to ``first + count`` of a source: an application's output by its path, an input node's parameter by
+name, or a constant by its primitive's name."""
 
 
-def test_each_plan_source_is_a_slice_of_its_slot_or_its_producer_and_every_slot_has_its_origin() -> None:
-    """Tokens read a prompt's ingress slot, Weights a region whole, an Output its producer's output (a column run of
-    it, a bit range), and the step's emitted tokens are the description's outputs; instances run in replay blocks."""
+class Wiring:
+    """An emitted Program's gate layout, the root lowered as the Program lowers it but without the Program's Boolean
+    map, which no wire reads: each application's ports as the runs of leaves they read."""
+
+    def __init__(self, e: C.Emitted) -> None:
+        lowered = _lower_root(e.fn)
+        self.layout = Circuit(lowered)
+        self.regions: list[tuple[int, int, Hashable, Any]] = []
+        for pi, (name, _) in enumerate(e.fn.signature()[0]):
+            refs = lowered.input_colls[pi].refs
+            self.regions.append((refs.base, refs.base + refs.count, name, None))
+        self.calls: dict[tuple, FunctionCall] = {}
+        for a in e.applications:
+            scope = self.layout.root_scope
+            for node, member in a.path[:-1]:
+                scope = scope.child(node, member)
+            call = self.calls[a.path] = FunctionCall(self.layout, scope, *a.path[-1])
+            self.regions.append((call.lo, call.hi, a.path, call))
+        self.regions.sort(key=lambda r: r[0])
+        self.starts = [r[0] for r in self.regions]
+
+    @cache  # noqa: B019 -- one Wiring an emitted Program, held for the module
+    def returned(self, path: tuple) -> dict[int, int]:
+        out: dict[int, int] = {}
+        for j, g in enumerate(self.calls[path].returns):
+            out.setdefault(g, j)
+        return out
+
+    def owner(self, g: int) -> tuple[Hashable, int]:
+        k = bisect_right(self.starts, g) - 1
+        lo, hi, source, call = self.regions[k] if k >= 0 else (0, 0, None, None)
+        if not lo <= g < hi:
+            return self.layout.gate(g).prim.name, -1
+        return (source, g - lo) if call is None else (source, self.returned(source)[g])
+
+    def port(self, path: tuple, k: int) -> tuple[Run, ...]:
+        """Port ``k``'s runs, each found by its ends: a run is extended while the leaf ``m`` on is its source's leaf
+        ``m`` on, doubling then halving the step."""
+        call = self.calls[path]
+        scope, n = call.scope(), call.arg_types()[k].leaves
+
+        def leaf(j: int) -> tuple[Hashable, int]:
+            return self.owner(param_leaf(scope, k, j))
+
+        def same(i: int, m: int, src: tuple[Hashable, int]) -> bool:
+            got = leaf(i + m)
+            return got[0] == src[0] and got[1] == (src[1] + m if src[1] >= 0 else -1)
+
+        out, i = [], 0
+        while i < n:
+            src, m = leaf(i), 1
+            while i + 2 * m - 1 < n and same(i, 2 * m - 1, src):
+                m *= 2
+            lo, hi = m, min(2 * m, n - i)
+            while lo < hi:
+                mid = (lo + hi) // 2
+                lo, hi = (mid + 1, hi) if same(i, mid, src) else (lo, mid)
+            out.append((src[0], max(src[1], 0), lo))
+            i += lo
+        return tuple(out)
+
+
+@cache
+def wiring(e: C.Emitted) -> Wiring:
+    return Wiring(e)
+
+
+def at(e: C.Emitted, step: int, rank: int, launch: int, call: int = 0, row: int = 0) -> C.Application:
+    return next(a for a in e.applications if a.call == CallId(step=step, rank=rank, launch=launch, call=call)
+                and a.row == row)
+
+
+def port(e: C.Emitted, application: C.Application, k: int) -> tuple[Run, ...]:
+    return wiring(e).port(application.path, k)
+
+
+def test_each_plan_source_is_a_run_of_its_input_node_or_its_producer() -> None:
+    """Tokens read a prompt's input node, Weights a region's leaves of its registered input node, an Output its
+    producer's output (a column run of it), and the step's emitted tokens are the program function's outputs."""
     e = emit(plans(2))
-    d = e.description
-    assert len(d.instances) == 2 * 2 * 4 and [x.replay_block for x in d.instances] == [0] * 8 + [1] * 8
-    assert port(e, (1, 0, 0, 1, 0), 0) == (D.Slice(source="prompt/0", start=256, bits=256),)
-    assert port(e, (1, 0, 0, 1, 0), 1) == (D.Slice(source="r0/up", start=0, bits=65536),)
-    assert port(e, (0, 1, 1, 0, 0), 0) == (D.Slice(source=D.Output(instance=(0, 1, 0, 0, 0), port=0), start=0, bits=4096),
-                                           D.Slice(source=D.Output(instance=(0, 1, 0, 1, 0), port=0), start=0, bits=4096))
-    assert port(e, (0, 1, 2, 0, 0), 0) == (D.Slice(source=D.Output(instance=(0, 1, 1, 0, 0), port=0), start=0, bits=4096),)
-    assert d.outputs == tuple((D.Slice(source=D.Output(instance=(s, 0, 2, 0, 0), port=0), start=0, bits=128),)
-                              for s in range(2))
-    assert dict(d.inputs) == {"prompt/0": 4 * 256} | {g.name: g.leaves * 16 for g in REGIONS if "table" not in g.name}
-    assert d.origins == {"prompt/0": D.Origin.INGRESS} | {g.name: D.Origin.REGISTERED for g in REGIONS
-                                                          if "table" not in g.name}
+    assert len(e.applications) == 2 * 2 * 4 and [a.replay_block for a in e.applications].count(1) == 8
+    assert {p for p, _ in e.fn.signature()[0]} == {"prompt/0", *(g.name for g in REGIONS if "table" not in g.name)}
+    assert set(e.registered) == {g.name for g in REGIONS if "table" not in g.name}
+    assert port(e, at(e, 1, 0, 0, 1), 0) == (("prompt/0", 16, 16),)
+    assert port(e, at(e, 1, 0, 0, 1), 1) == (("r0/up", 0, 4096),)
+    assert port(e, at(e, 0, 1, 1), 0) == ((at(e, 0, 1, 0, 0).path, 0, 256), (at(e, 0, 1, 0, 1).path, 0, 256))
+    assert port(e, at(e, 0, 1, 2), 0) == ((at(e, 0, 1, 1).path, 0, 256),)
     assert [(b.boundary, b.steps) for b in e.replay_blocks] == [(0, range(0, 1)), (1, range(1, 2))]
 
 
-def test_a_strided_column_cut_is_one_slice_with_an_axis() -> None:
+SQUARE = (G.Gemm, {"K": 16, "N": 16, **G.GEMM_AMPERE})
+LAYERS = tuple(Region(name=f"layers.{n}.w", rank=0, parameter="w", leaf_bits=16, leaves=256) for n in range(5))
+
+
+def layered(layers: int, rows: int) -> list[StepPlan]:
+    """One step of ``layers`` layers, each a GEMM over ``rows`` tokens of the layer before's output and its weights."""
+    launches = tuple(replace(planned("linear", SQUARE, {
+        "x": (Tokens(request=0, rows=Slice(start=0, stop=rows)),) if n == 0 else (out(0, 0, n - 1),),
+        "w": (Weights(region=f"layers.{n}.w", rows=None),)}, rows=range(rows)), layer=n) for n in range(layers))
+    return [StepPlan(step=0, replay_block=0, launches=(launches,), emits={0: (out(0, 0, layers - 1),)})]
+
+
+def test_layers_of_one_shape_are_one_scan_and_rows_one_batch() -> None:
+    """The layers after the first are one scan over a step Definition, their weights one registered input node a
+    layer's leaves apart, and a call's rows one batch: the Program's nodes do not grow with either, and layer 3 reads
+    layer 2's output and its own weights."""
+    sizes = {(n, r): C.size(emit(layered(n, r), regions=LAYERS)) for n in (3, 5) for r in (1, 4)}
+    assert len({nodes for nodes, _ in sizes.values()}) == 1
+    e = emit(layered(5, 4), regions=LAYERS)
+    assert [(x.form, x.n) for x in e.fn.body.nodes] == [("batch", 4), ("scan", 4)] and len(e.applications) == 20
+    assert e.registered == ("layers.*.w",)
+    assert port(e, at(e, 0, 0, 3, row=1), 0) == ((at(e, 0, 0, 2, row=1).path, 0, 16),)
+    assert port(e, at(e, 0, 0, 3, row=1), 1) == (("layers.*.w", 3 * 256, 256),)
+
+
+def test_the_language_decodes_the_program_to_the_same_program() -> None:
+    """The Program the adapter states is a descriptor the verifier's decoder takes back, from its canonical bytes alone."""
+    program = emit(layered(3, 2), regions=LAYERS).program
+    desc = json.loads(codec.canonical_json(codec.encode_program(program)))
+    assert codec.program_digest(codec.decode_program(desc, REGISTRY)) == codec.program_digest(program)
+
+
+def test_a_strided_column_cut_reads_every_other_run() -> None:
     e = emit(plans(1, ranks={0: {"down": out(0, 0, 1, columns=column_runs(0, 128, 256, 2))}}))
-    assert port(e, (0, 0, 2, 0, 0), 0) == (D.Slice(source=D.Output(instance=(0, 0, 1, 0, 0), port=0), start=0,
-                                                    bits=2048, axes=((2, 4096),)),)
+    norm = at(e, 0, 0, 1).path
+    assert port(e, at(e, 0, 0, 2), 0) == ((norm, 0, 128), (norm, 256, 128))
 
 
-def test_a_row_read_of_a_region_and_another_ranks_output_are_slices() -> None:
-    """The norm's weights read as row 2 of a four-row table are that row's bits; the residual read from the other
-    rank's GEMM is its instance's output."""
+def test_a_row_read_of_a_region_and_another_ranks_output_are_runs() -> None:
+    """The norm's weights read as row 2 of a four-row table are that row's leaves; the residual read from the other
+    rank's GEMM is its application's output."""
     e = emit(plans(1, ranks={r: {"w": (Weights(region=f"r{r}/table", rows=Slice(start=2, stop=3)),),
                                  "res": (out(0, 1 - r, 0, 1),)} for r in range(2)}))
     for r in range(2):
-        assert port(e, (0, r, 1, 0, 0), 2) == (D.Slice(source=f"r{r}/table", start=2 * 4096, bits=4096),)
-        assert port(e, (0, r, 1, 0, 0), 1) == (D.Slice(source=D.Output(instance=(0, 1 - r, 0, 1, 0), port=0), start=0,
-                                                        bits=4096),)
-    assert dict(e.description.inputs)["r0/table"] == 4 * 4096
+        assert port(e, at(e, 0, r, 1), 2) == ((f"r{r}/table", 2 * 256, 256),)
+        assert port(e, at(e, 0, r, 1), 1) == ((at(e, 0, 1 - r, 0, 1).path, 0, 256),)
 
 
-def test_a_constant_is_a_literal_and_each_advised_piece_is_its_own_advice_slot() -> None:
+def test_a_constant_is_a_constant_node_and_advice_is_an_input_node_of_its_width() -> None:
     e = emit(plans(1, res=(Constant(words=tuple(range(256)), bits=16),)))
-    assert port(e, (0, 0, 1, 0, 0), 1) == (D.Slice(source=D.Literal(bits=4096, value=sum(w << 16 * w for w in range(256))),
-                                                    start=0, bits=4096),)
+    assert [r[0] for r in port(e, at(e, 0, 0, 1), 1)] == [f"Const16[0x{w:04x}]" for w in range(256)]
     e = emit(plans(1, res=(Advised(rows=1),)))
-    assert port(e, (0, 1, 1, 0, 0), 1) == (D.Slice(source="advice/0.1.1.0.0/res/0", start=0, bits=4096),)
-    advice = {n: b for n, b in e.description.inputs if e.description.origins[n] is D.Origin.ADVICE}
-    assert advice == {f"advice/0.{r}.1.0.0/res/0": 4096 for r in range(2)}
+    assert {port(e, at(e, 0, r, 1), 1)[0][0] for r in range(2)} == {"advice/16"}
+    assert "advice/16" not in e.registered
 
 
 def test_a_carried_row_is_its_last_writer_in_an_earlier_replay_block_else_the_state_before_the_epoch() -> None:
-    """Rank r's step-0 GEMM wrote KV row 0 in replay block 0: step 1 reads that instance's output, and step 0, which
-    has no earlier writer, the prior-state slot of a request open before the epoch."""
+    """Rank r's step-0 GEMM wrote KV row 0 in replay block 0: step 1 reads that application's output, and step 0, which
+    has no earlier writer, the prior-state input node of a request open before the epoch."""
     written = {(r, 0, "kv", 0): {0: ((0, out(0, r, 0, 1)),)} for r in range(2)}
     e = emit([StepPlan(step=s, replay_block=s, emits={}, launches=tuple(
         rank_plan(s, r, res=(Carried(cache="kv", rank=r, layer=0, request=0, rows=Slice(start=0, stop=1)),))
         for r in range(2))) for s in range(2)], replace(HELD, written=written))
-    assert port(e, (1, 1, 1, 0, 0), 1) == (D.Slice(source=D.Output(instance=(0, 1, 0, 1, 0), port=0), start=0, bits=4096),)
-    assert port(e, (0, 1, 1, 0, 0), 1) == (D.Slice(source="prior/r1/kv/0/0", start=0, bits=4096),)
-    assert e.description.origins["prior/r1/kv/0/0"] is D.Origin.PRIOR
+    assert port(e, at(e, 1, 1, 1), 1) == ((at(e, 0, 1, 0, 1).path, 0, 256),)
+    assert port(e, at(e, 0, 1, 1), 1) == (("prior/r1/kv/0", 0, 256),)
     with pytest.raises(Refused, match="prefix-unattributed: .* request 0's kv rows 0 to 1 at layer 0"):
         emit(plans(1, res=(Carried(cache="kv", rank=0, layer=0, request=0, rows=Slice(start=0, stop=1)),)),
              replace(HELD, before=frozenset()))
 
 
-def test_a_per_row_call_is_an_instance_a_row_each_reading_its_own_row() -> None:
-    """A per-row GEMM over two tokens is two instances, each port of a token's row its own; a reader of its second
-    row reads the second instance; rows that do not match the applications are refused."""
+def test_a_per_row_call_is_an_application_a_row_each_reading_its_own_row() -> None:
+    """A per-row GEMM over two tokens is two applications, each port of a token's row its own; a reader of its second
+    row reads the second application; rows that do not match the applications are refused."""
     rows = {"x": (Tokens(request=0, rows=Slice(start=0, stop=2)),), "w": (Weights(region="r0/up", rows=None),)}
     step = StepPlan(step=0, replay_block=0, launches=((planned("linear", GEMM16, rows, rows=range(2)),
                                                        planned("linear", GEMM16, rows, rows=range(2))),), emits={
         0: (out(0, 0, 0, rows=Slice(start=1, stop=2)),)})
     e = emit([step])
-    assert [x.path for x in e.description.instances] == [(0, 0, 0, 0, 0), (0, 0, 0, 0, 1), (0, 0, 1, 0, 0), (0, 0, 1, 0, 1)]
-    assert port(e, (0, 0, 0, 0, 1), 0) == (D.Slice(source="prompt/0", start=256, bits=256),)
-    assert e.description.outputs == ((D.Slice(source=D.Output(instance=(0, 0, 0, 0, 1), port=0), start=0, bits=4096),),)
+    assert [(a.call.launch, a.row) for a in e.applications] == [(0, 0), (0, 1), (1, 0), (1, 1)]
+    assert port(e, at(e, 0, 0, 0, row=1), 0) == (("prompt/0", 16, 16),)
     three = {**rows, "x": (Tokens(request=0, rows=Slice(start=0, stop=3)),)}
     with pytest.raises(Refused, match=r"circuit-malformed: .* x: pieces of \[3\] rows for 2 applications"):
         emit([replace(step, launches=((planned("linear", GEMM16, three, rows=range(2)),),), emits={})])
 
 
 @pytest.mark.parametrize(("edit", "match"), [
-    pytest.param({"res": (Tokens(request=0, rows=Slice(start=0, stop=2)),)}, "prompt/0 read in rows of 2048 bits and of 256",
-                 id="two-widths"),
-    pytest.param({"parts": (out(0, 0, 0),)}, "port 0: 4096 bits, the template's 8192", id="port-bits"),
-    pytest.param({"res": (out(0, 0, 7),)}, "launch=7.* no planned call", id="no-call"),
-    pytest.param({"res": (Tokens(request=5, rows=Slice(start=0, stop=1)),)}, "request 5, which never arrived",
-                 id="no-prompt"),
-    pytest.param({"res": (Advised(rows=3),)}, "3 rows of no stated width beside 0 bits", id="width"),
+    pytest.param({"res": (Tokens(request=0, rows=Slice(start=0, stop=2)),)},
+                 "circuit-malformed: .*prompt/0 read in rows of 2048 bits and of 256", id="two-widths"),
+    pytest.param({"parts": (out(0, 0, 0),)}, "circuit-malformed: .*4096 bits, the port's 8192", id="port-bits"),
+    pytest.param({"res": (out(0, 0, 7),)}, "circuit-malformed: .*launch=7.* no planned call", id="no-call"),
+    pytest.param({"res": (Tokens(request=5, rows=Slice(start=0, stop=1)),)},
+                 "circuit-malformed: .*request 5, which never arrived", id="no-prompt"),
+    pytest.param({"res": (Advised(rows=3),)}, "circuit-malformed: .*3 rows of no stated width beside 0 bits",
+                 id="width"),
 ])
-def test_a_plan_the_description_cannot_state_is_refused_circuit_malformed(edit: dict, match: str) -> None:
-    with pytest.raises(Refused, match=f"circuit-malformed: .*{match}"):
+def test_a_plan_the_language_cannot_state_is_refused(edit: dict, match: str) -> None:
+    with pytest.raises(Refused, match=match):
         emit(plans(1, ranks={0: edit}))
 
 
@@ -176,46 +285,10 @@ def test_a_region_read_as_leaves_of_another_width_is_a_conversion_refused_by_nam
         emit(plans(1), regions=narrow)
 
 
-T = D.CircuitTemplate(inputs=(8,), outputs=(8,))
-SLOT = D.Slice(source="s", start=0, bits=8)
-
-
-def described(*instances: D.Instance, inputs: tuple = (("s", 8),), outputs: tuple = ()) -> D.CircuitDescription:
-    return D.CircuitDescription(inputs=inputs, origins={n: D.Origin.INGRESS for n, _ in inputs}, instances=instances,
-                                outputs=outputs)
-
-
-def at(call: int, *port: D.Slice, block: int = 0, template: str = "t") -> D.Instance:
-    return D.Instance(template=template, replay_block=block, step=0, rank=0, launch=0, call=call, row=0, inputs=(port,))
-
-
-@pytest.mark.parametrize(("d", "match"), [
-    pytest.param(described(at(0, SLOT), inputs=(("s", 8), ("s", 8))), "a name twice", id="slot-twice"),
-    pytest.param(D.CircuitDescription(inputs=(("s", 8),), origins={}, instances=(), outputs=()), "without its origin",
-                 id="no-origin"),
-    pytest.param(described(at(0)), "port 0: no slice", id="empty-port"),
-    pytest.param(described(at(0, D.Slice(source=D.Literal(bits=2, value=4), start=0, bits=2), SLOT)),
-                 "literal 4 of 2 bits", id="literal"),
-    pytest.param(described(at(0, D.Slice(source=D.Output(instance=(0, 0, 0, 1, 0), port=0), start=0, bits=8)),
-                           at(1, SLOT)), "no earlier instance's", id="forward"),
-    pytest.param(described(at(0, D.Slice(source="t", start=0, bits=8))), "'t' is no input slot", id="undeclared"),
-    pytest.param(described(at(0, D.Slice(source="s", start=4, bits=8))), "bits to 12 of a source of 8", id="range"),
-    pytest.param(described(at(0, SLOT), at(0, SLOT)), "an address twice", id="path-twice"),
-    pytest.param(described(at(0, SLOT), at(1, SLOT, block=2)), "replay block 2 after 0", id="block-skipped"),
-    pytest.param(described(at(0, SLOT, template="u")), "no such template", id="template"),
-    pytest.param(described(at(0, D.Slice(source="s", start=0, bits=4))), "4 bits, the template's 8", id="bits"),
-    pytest.param(described(outputs=((D.Slice(source="s", start=0, bits=4, axes=((3, 4),)),),)), "bits to 12",
-                 id="output-axis"),
-])
-def test_the_structural_check_refuses_each_malformed_description(d: D.CircuitDescription, match: str) -> None:
-    with pytest.raises(Refused, match=f"circuit-malformed: .*{match}"):
-        D.check(d, {"t": T})
-
-
 def test_the_precheck_reports_each_call_and_refuses_nothing() -> None:
     p = C.prechecked(plans(2))
     assert p.calls == 16 == p.accepted + sum(p.refused.values()) and set(p.refused) <= set(C.REFUSED)
-    assert set(p.messages) <= {x.template for x in emit(plans(2)).description.instances}
+    assert set(p.messages) <= {a.definition for a in emit(plans(2)).applications}
 
 
 def test_a_step_outside_its_replay_block_is_refused() -> None:
