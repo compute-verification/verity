@@ -1,4 +1,4 @@
-"""first_run.sh's Python: the checkpoint's staging, the selector build's digest, run.py with its stages marked, and
+"""session.sh's Python: the checkpoint's staging, the selector build's digest, run.py with its stages marked, and
 the summary of every step from the step rows and the marks."""
 
 from __future__ import annotations
@@ -210,8 +210,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         (a.out / "summary.json").write_text(json.dumps(s, indent=1) + "\n")
         failed = next((r for r in s["steps"] if r["pass"] is False), None)
         if a.report:
-            print(f"first_run: FAILED {failed['step']}: {failed['reason']}: {failed['detail']}" if failed else
-                  f"first_run: {'every step passed' if s['ok'] else 'stopped before every step ran'}; {a.out}")
+            print(f"session: FAILED {failed['step']}: {failed['reason']}: {failed['detail']}" if failed else
+                  f"session: {'every step passed' if s['ok'] else 'stopped before every step ran'}; {a.out}")
     elif a.command == "stage":
         stage(a.directory, a.configuration, a.present)
     elif a.command == "configuration":

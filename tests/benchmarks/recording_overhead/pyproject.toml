@@ -1,10 +1,10 @@
-# The recording overhead's arithmetic, argument handling and first_run.sh's Python; its engine launch needs vLLM on a GPU
+# The recording overhead's arithmetic, argument handling and session.sh's Python; its engine launch needs vLLM on a GPU
 # and is not run here.
 [tool.pytest.ini_options]
 testpaths = ["."]
 
 [tool.verity.tests]
-# the plugin site reads the adapter's pyproject.toml; first_run.py reads supported.toml, the checkpoints' pins and the
+# the plugin site reads the adapter's pyproject.toml; session.py reads supported.toml, the checkpoints' pins and the
 # adapter's refusal reasons
 inputs = ["benchmarks/recording_overhead", "adapters/vllm/pyproject.toml", "adapters/vllm/supported.toml",
           "adapters/vllm/manifests/checkpoints.json", "adapters/vllm/verity_vllm/__init__.py",

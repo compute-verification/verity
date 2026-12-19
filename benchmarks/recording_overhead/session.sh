@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The vLLM adapter's first run on its configuration's node, from the tree's root under `research run --cwd source`:
+# One session of the vLLM adapter on its configuration's node, from the tree's root under `research run --cwd source`:
 # the adapter's CPU suite, the canonical selectors built and tie-checked on the card, the checkpoint staged and checked,
 # then run.py (the adapter, both arms served, the epoch closed, the replay and circuit figures). It stops at the first
 # step that fails and keeps $RESEARCH_RUN_DIR/out/summary.json: each step's ran, pass, reason, detail and seconds.
@@ -18,16 +18,16 @@ CACHE=$VENV/cache
 export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE=${FLASHINFER_WORKSPACE_BASE:-$CACHE} \
   TRTLLM_DG_CACHE_DIR=${TRTLLM_DG_CACHE_DIR:-$CACHE/tensorrt_llm} DG_JIT_CACHE_DIR=${DG_JIT_CACHE_DIR:-$CACHE/deep_gemm} \
   TRITON_CACHE_DIR=${TRITON_CACHE_DIR:-$CACHE/triton} PYTHONHASHSEED=0 TOKENIZERS_PARALLELISM=false
-helper() { "$SYS_PY" benchmarks/recording_overhead/first_run.py "$@"; }
+helper() { "$SYS_PY" benchmarks/recording_overhead/session.py "$@"; }
 CONF=$(helper configuration "${CONFIGURATION:-}") || exit 2
-SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/verity-first-run.XXXXXX"); made=("$SCRATCH")
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/verity-session.XXXXXX"); made=("$SCRATCH")
 SEL=$SCRATCH/selectors; STEPS=$OUT/steps.jsonl; : > "$STEPS"; CURRENT='' RC='' stagep=''
 
 summary() { helper summary "$STEPS" "$OUT" "$CONF" --current "$CURRENT" ${RC:+--rc "$RC"} "$@"; }
 cleanup() { [ -z "$stagep" ] || kill "$stagep" 2>/dev/null; summary --report; rm -rf "${made[@]}"; }
 trap cleanup EXIT; trap 'exit 143' TERM INT
 step() {  # NAME CMD...: CMD into $OUT/NAME.log, its row recorded; the job stops where it fails
-  local name=$1 t0=$SECONDS rc; shift; CURRENT=$name; echo "first_run: $name"
+  local name=$1 t0=$SECONDS rc; shift; CURRENT=$name; echo "session: $name"
   "$@" > "$OUT/$name.log" 2>&1; rc=$?
   helper record "$STEPS" "$name" $rc "$OUT/$name.log" $((SECONDS - t0)); CURRENT=; summary
   [ $rc = 0 ] || exit 1
@@ -38,10 +38,10 @@ step() {  # NAME CMD...: CMD into $OUT/NAME.log, its row recorded; the job stops
 
 if [ -z "${CHECKPOINT:-}" ]; then   # staged while the selectors build
   CHECKPOINT=$(mktemp -d "${CHECKPOINT_STAGE:-/dev/shm}/verity-checkpoint.XXXXXX") || exit 2; made+=("$CHECKPOINT")
-  "$PY" benchmarks/recording_overhead/first_run.py stage "$CHECKPOINT" "$CONF" > "$SCRATCH/stage.log" 2>&1 & stagep=$!
+  "$PY" benchmarks/recording_overhead/session.py stage "$CHECKPOINT" "$CONF" > "$SCRATCH/stage.log" 2>&1 & stagep=$!
 fi
 staged() {
-  if [ -z "$stagep" ]; then "$PY" benchmarks/recording_overhead/first_run.py stage --present "$CHECKPOINT" "$CONF"; return; fi
+  if [ -z "$stagep" ]; then "$PY" benchmarks/recording_overhead/session.py stage --present "$CHECKPOINT" "$CONF"; return; fi
   local rc; wait "$stagep"; rc=$?; stagep=; cat "$SCRATCH/stage.log"; return "$rc"
 }
 build_selectors() {  # from the installed vLLM's own sources where it has them, else build_ext.py fetches them
@@ -56,8 +56,8 @@ step selector_ties "$PY" benchmarks/dsa_topk/stress.py ties --out "$OUT/ties" --
 step stage_checkpoint staged
 
 export VERITY_VLLM_SELECTORS=$SEL HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
-CURRENT=run; echo "first_run: run.py"
-"$PY" benchmarks/recording_overhead/first_run.py serve "$OUT/stages.jsonl" -- --configuration "$CONF" \
+CURRENT=run; echo "session: run.py"
+"$PY" benchmarks/recording_overhead/session.py serve "$OUT/stages.jsonl" -- --configuration "$CONF" \
   --checkpoint "$CHECKPOINT" --out "$SCRATCH/overhead" --requests "${REQUESTS:-4}" --concurrency "${REQUESTS:-4}" \
   --prompt-tokens "${PROMPT_TOKENS:-64}" --output-tokens "${OUTPUT_TOKENS:-16}" --every-steps "${EVERY_STEPS:-256}" \
   > "$OUT/run.log" 2>&1

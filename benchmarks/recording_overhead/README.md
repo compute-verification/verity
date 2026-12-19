@@ -25,7 +25,7 @@ The replay is measured from the plans alone (`verity_vllm.adapter.aligned`), so 
 (`benchmarks/harness/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
 recording arm whose engine core ran no recorder is refused.
 
-On the configuration's node, `first_run.sh` runs every step of a first session and stops at the first that fails: the
+On the configuration's node, `session.sh` runs every step of a session on the node and stops at the first that fails: the
 adapter's CPU suite, the canonical selectors built (from the installed vLLM's sources where it has them) and
 tie-checked, the checkpoint staged and checked (or `CHECKPOINT`'s), then `run.py`. Its header lists its inputs;
 `OUT/summary.json` holds each step's pass or refusal.
@@ -40,4 +40,4 @@ The figures' arithmetic, and the same measurement on the simulated vLLM, with no
 
 ## Status
 
-- Not yet: the launch path and `first_run.sh` have never run.
+- Not yet: the launch path and `session.sh` have never run.

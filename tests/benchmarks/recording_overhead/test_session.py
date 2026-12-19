@@ -1,4 +1,4 @@
-"""first_run.sh's Python on fake logs and marks: each step's row, the refusal it names, and the summary."""
+"""session.sh's Python on fake logs and marks: each step's row, the refusal it names, and the summary."""
 from __future__ import annotations
 
 import importlib.util
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-spec = importlib.util.spec_from_file_location("first_run", Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/first_run.py")
+spec = importlib.util.spec_from_file_location("session", Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.py")
 F = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(F)
 
