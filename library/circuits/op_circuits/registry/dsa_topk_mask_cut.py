@@ -406,10 +406,6 @@ def _mask(B, S, scores, n, theta, r, ties=BM.DsaRadixTies, valid=_valid):
     return to_words(B, B.call(bind(ties, N=S.N, TOPK=S.TOPK), eq, gt, low(r, _rb(S.TOPK))), S.N)
 
 
-DsaTopKMaskBlock = CompositeDefinition("DsaTopKMaskBlock", 1, ("N", "AT", "TOPK"), _mask_sig, _mask, doc=_mask.__doc__,
-                                       conformance="exact-model-tested")
-
-
 def _mask_calls(B, S, scores, n, theta, r):
     """`DsaTopKMaskBlock_v2{N,AT,TOPK}`: `DsaTopKMaskBlock_v1` with its ties by `DsaRadixTies_v2{N,TOPK}`, the prefix count
     written as Calls, and its keys below n by `DsaRowValid_v2{N}` (`_valid_calls`), a batch a level of the trie."""
@@ -536,8 +532,8 @@ def values(scores, n: int, TOPK: int, block: int = BLOCK) -> dict[tuple, tuple]:
 
 CUT_DEFINITIONS = [DsaRowValidFrom, DsaRowValidOffset, DsaTopKDigitOneHot, DsaTopKPopCount, DsaTopKDigitCount, DsaTopKDigitPick, DsaTopKCountAdd,
                    DsaTopKDigitGe, DsaTopKDigitEdge, DsaTopKDigitTake, DsaTopKDigitBits, DsaTopKDigitLeft, DsaTopKDigitShare,
-                   DsaTopKDigitPickV2, DsaTopKKeyCompare, DsaTopKMaskBlock, DsaTopKMaskBlockV2, DsaTopKMaskWhole, DsaTopKMaskWholeV2]
+                   DsaTopKDigitPickV2, DsaTopKKeyCompare, DsaTopKMaskBlockV2, DsaTopKMaskWhole, DsaTopKMaskWholeV2]
 
 __all__ = ["BLOCK", "WHOLE_MAX", "Unit", "blocks", "plan", "cut", "values", "keys_of", "wide", "words", "low", "to_words",
            "CUT_DEFINITIONS", "DsaRowValidFrom", "DsaRowValidOffset", "DsaTopKDigitOneHot", "DsaTopKPopCount", "DsaTopKDigitCount", "DsaTopKDigitPick",
-           "DsaTopKDigitPickV2", "DsaTopKKeyCompare", "DsaTopKMaskBlock", "DsaTopKMaskBlockV2", "DsaTopKMaskWhole", "DsaTopKMaskWholeV2"]
+           "DsaTopKDigitPickV2", "DsaTopKKeyCompare", "DsaTopKMaskBlockV2", "DsaTopKMaskWhole", "DsaTopKMaskWholeV2"]

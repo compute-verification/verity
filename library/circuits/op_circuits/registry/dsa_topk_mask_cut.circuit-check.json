@@ -128,14 +128,6 @@
    "and": 65,
    "type": "738cf0e686b34a228d8364d690f7057877204a8e01d2005a6cd7a94ead91005feafcc12ad785353a47885d75d1594550e946299c205f53d3c52e3354c14eef2d"
   },
-  "DsaTopKMaskBlock_v1{N=6,AT=8,TOPK=4}": {
-   "and": 515,
-   "type": "25fc3a52add339ace5fb9542122093b60d90b984c05236f88d85bdecdc7675c9d836eeda7d7365ff833f14de867af1359796bab8e7b2913e2bfc4b91fa6bd0cf"
-  },
-  "DsaTopKMaskBlock_v1{N=8,AT=0,TOPK=4}": {
-   "and": 599,
-   "type": "bf4b760dd77984dddf3e9b3daf569ba35d5e2686fd02c8fdae0e2422deff2d377b2769f426023b508e1368698ac93ab32c6922effceec6f223a459a7e4a117ea"
-  },
   "DsaTopKMaskBlock_v2{N=6,AT=8,TOPK=4}": {
    "and": 519,
    "type": "d6c9cf5e216bc6c26cc1b46d67b3d5254654f2a03e2bfd585bef36e7108bfe7a61d284cb62b9c9147fa1b7f2d55136af8a9cfe90e9d6a73c8a9f1feb87489a15"

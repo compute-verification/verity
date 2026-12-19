@@ -35,8 +35,6 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         ("DsaTopKDigitPick_v1", lambda: bind(X.DsaTopKDigitPick, M=2, K=0, TOPK=4)),
         ("DsaTopKDigitPick_v1-read", lambda: bind(X.DsaTopKDigitPick, M=2, K=1, TOPK=4)),
         ("DsaTopKDigitPick_v1-last", lambda: bind(X.DsaTopKDigitPick, M=2, K=3, TOPK=4)),
-        ("DsaTopKMaskBlock_v1", lambda: bind(X.DsaTopKMaskBlock, N=8, AT=0, TOPK=4)),
-        ("DsaTopKMaskBlock_v1-at", lambda: bind(X.DsaTopKMaskBlock, N=6, AT=8, TOPK=4)),
         ("DsaTopKMaskWhole_v1", lambda: bind(X.DsaTopKMaskWhole, N=14, TOPK=4)),
     ]
 

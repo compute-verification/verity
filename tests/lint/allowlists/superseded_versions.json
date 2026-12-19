@@ -131,7 +131,6 @@
     {"file": "library/circuits/op_circuits/registry/dense.py", "kind": "superseded", "symbol": "Bf16MulScalar", "detail": "Bf16MulScalar_v1"},
     {"file": "library/circuits/op_circuits/registry/dsa.py", "kind": "superseded", "symbol": "DsaMqaLogit", "detail": "DsaMqaLogit_v1"},
     {"file": "library/circuits/op_circuits/registry/dsa_topk_mask_cut.py", "kind": "superseded", "symbol": "DsaTopKDigitPick", "detail": "DsaTopKDigitPick_v1"},
-    {"file": "library/circuits/op_circuits/registry/dsa_topk_mask_cut.py", "kind": "superseded", "symbol": "DsaTopKMaskBlock", "detail": "DsaTopKMaskBlock_v1"},
     {"file": "library/circuits/op_circuits/registry/dsa_topk_mask_cut.py", "kind": "superseded", "symbol": "DsaTopKMaskWhole", "detail": "DsaTopKMaskWhole_v1"},
     {"file": "library/circuits/op_circuits/registry/dsa_topk_reads.py", "kind": "superseded", "symbol": "DsaMaskPositions", "detail": "DsaMaskPositions_v1"},
     {"file": "library/circuits/op_circuits/registry/dsa_topk_reads.py", "kind": "superseded", "symbol": "DsaPositionsMerge", "detail": "DsaPositionsMerge_v1"},
