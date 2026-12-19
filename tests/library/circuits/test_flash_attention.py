@@ -69,7 +69,7 @@ def test_reference_is_the_replaced_word_definitions(routine, softcap):
 def test_gates_are_the_reference(routine, instruction, softcap):
     n, T, NH = 2, 18, 2
     t = bind(F.FlashAttention, keys=T, heads=NH, kv_heads=1, head_size=D, tile=16, instruction=instruction, routine=routine,
-             masked_from=1, softcap=softcap)
+             masked_from=1, softcap=softcap, split=None, lse=False)
     q, k, v = _bf16((n, NH, D)), _bf16((n, T, 1, D)), _bf16((n, T, 1, D))
     scale, cap = (_f32(50 * LOG2E), _f32(D ** -0.5 / 50)) if softcap else (_f32(D ** -0.5 * LOG2E), None)
     words = [np.full(n, w, np.uint32) for w in ((cap, scale) if softcap else (scale,))]
@@ -134,10 +134,93 @@ def test_launch_is_the_replaced_rules(keys, queries, row, head_size):
 
 def test_launch_binds_each_architecture():
     assert F.launch("sm90", keys=300, heads=8, kv_heads=1, head_size=256, row=299, queries=300) == dict(
-        keys=300, heads=8, kv_heads=1, head_size=256, softcap=False, tile=80, instruction="hopper_wgmma", routine="fa3",
+        keys=300, heads=8, kv_heads=1, head_size=256, softcap=False, split=None, lse=False, tile=80, instruction="hopper_wgmma", routine="fa3",
         masked_from=3)
     assert F.launch("sm120", keys=200, heads=4, kv_heads=1, head_size=128, causal=False)["masked_from"] == 3
     assert F.launch("sm80", keys=200, heads=4, kv_heads=1, head_size=64, queries=200, row=199)["instruction"] == "ampere_mma"
     assert M.launch(16, (0, 3, 5), 128)["splits"] == (0, 3, 5)
     with pytest.raises(ValueError, match="no flash attention rule"):
         F.launch("sm70", keys=4, heads=1, kv_heads=1, head_size=64)
+
+
+def _lse(n: int) -> np.ndarray:
+    x = (RNG.standard_normal(n) * 4).astype(np.float32).view(np.uint32)
+    x[:3] = [0xFF800000, 0x7F800000, 0x7FC00000][: len(x[:3])]
+    return x
+
+
+def test_merge_reference_is_the_replaced_word_definition():
+    from op_circuits.registry import merge_attn_states as MA
+
+    NH, D = 6, 8
+    p, s, p_lse, s_lse = _bf16((NH, D)), _bf16((NH, D)), _lse(NH), _lse(NH)[::-1].copy()
+    want = evaluate(bind(MA.MergeAttnStates, NH=NH, D=D), p.ravel().tolist(), p_lse.tolist(), s.ravel().tolist(), s_lse.tolist())
+    assert np.array_equal(np.array(want, np.uint16).reshape(NH, D), R.merge_attention_states(p, p_lse, s, s_lse))
+
+
+def test_merge_gates_are_the_reference():
+    n, NH, D = 4, 3, 8
+    p, s = _bf16((n, NH, D)), _bf16((n, NH, D))
+    p_lse, s_lse = _lse(n * NH).reshape(n, NH), _lse(n * NH)[::-1].reshape(n, NH).copy()
+    got = evaluate_words(bind(F.MergeAttentionStates, heads=NH, head_size=D), p, p_lse, s, s_lse)
+    want = np.stack([R.merge_attention_states(p[i], p_lse[i], s[i], s_lse[i]) for i in range(n)])
+    assert np.array_equal(got, want)
+
+
+def test_merge_lowers_as_the_lifted_word_definition():
+    from verity.circuits.ops.boolean.versions import sigma_lift
+
+    from op_circuits.registry import merge_attn_states as MA
+
+    L.registry()
+    old = L.lower(bind(sigma_lift(MA.MergeAttnStatesHead, 2, register=False), D=8))
+    new = L.lower(bind(F.MergeAttentionStatesRow, head_size=8))
+    assert (new.ands, new.type) == (old.ands, old.type)
+
+
+def _split_case(T: int, routine: str, split, lse: bool):
+    from verity.circuits.ops import mufu as MU
+    from verity.circuits.ops import prims as P
+
+    from op_circuits.registry import fa2_split, fa3_split, hopper
+
+    if routine == "fa2":
+        return bind(fa2_split.Fa2AttentionSplit, T=T, NS=split[0], NH=1, KVH=1, D=D, BN=16, DOT=P.HopperBF16WgmmaDot16,
+                    INV=MU.Fa2InvSum, MASKED_FROM=1)
+    kw = dict(T=T, D=D, BN=16, MASKED_FROM=1, DOT=P.HopperBF16WgmmaDot16, INV=hopper.Fa3InvSum)
+    if split is None:
+        return bind(fa3_split.AttentionHeadLse, **kw)
+    return bind(fa3_split.AttentionHeadSplitLse if lse else fa3_split.AttentionHeadSplit, PER=split[1], **kw)
+
+
+SPLITS = [("fa2", (4, 1), False), ("fa3", (2, 2), False), ("fa3", (3, 1), True), ("fa3", None, True)]
+
+
+@pytest.mark.parametrize("routine,split,lse", SPLITS)
+def test_split_reference_is_the_replaced_word_definitions(routine, split, lse):
+    from op_circuits.registry import b1
+
+    T = 40
+    q, k, v = _bf16((1, D)), _bf16((T, 1, D)), _bf16((T, 1, D))
+    want = evaluate(_split_case(T, routine, split, lse), q.ravel().tolist(), k.ravel().tolist(), v.ravel().tolist())
+    got = R.flash_attention(q, k, v, b1.scale_log2_bits(D), tile=16, instruction="hopper_wgmma", routine=routine, masked_from=1,
+                            split=split, lse=lse, softmax_scale=_f32(D ** -0.5))
+    assert list(want) == (np.concatenate([got[0].ravel(), got[1]]).tolist() if lse else got.ravel().tolist())
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("routine,split,lse", [("fa2", (3, 1), False), ("fa3", (3, 1), True)])
+def test_split_gates_are_the_reference(routine, split, lse):
+    n, T = 2, 33
+    t = bind(F.FlashAttention, keys=T, heads=1, kv_heads=1, head_size=D, tile=16, instruction="hopper_wgmma", routine=routine,
+             masked_from=1, softcap=False, split=split, lse=lse)
+    q, k, v = _bf16((n, 1, D)), _bf16((n, T, 1, D)), _bf16((n, T, 1, D))
+    scale, sm = _f32(D ** -0.5 * LOG2E), _f32(D ** -0.5)
+    words = [np.full(n, scale, np.uint32)] + ([np.full(n, sm, np.uint32)] if routine == "fa2" else [])
+    got = evaluate_words(t, q, k, v, *words)
+    want = [R.flash_attention(q[i], k[i], v[i], scale, tile=16, instruction="hopper_wgmma", routine=routine, masked_from=1,
+                              split=split, lse=lse, softmax_scale=sm) for i in range(n)]
+    if lse:
+        assert np.array_equal(got, np.stack([np.concatenate([w[0].ravel(), w[1]]) for w in want]))
+    else:
+        assert np.array_equal(got, np.stack(want))

@@ -1,5 +1,6 @@
-"""circuit-check's bindings of `operations.attention.flash`, at the smallest statics that run each arm: a first tile alone, and
-one head of 17 keys (a full tile, then a tile of one key) under each routine, its first tile unchecked."""
+"""circuit-check's bindings of `operations.attention.flash`, at the smallest statics that run each arm: a first tile alone; one
+head of 17 keys (a full tile, then a tile of one key) under each routine, its first tile unchecked; each routine's split end
+and combine (fa3's with its lse); and the merge of two heads."""
 from __future__ import annotations
 
 from typing import Any
@@ -14,7 +15,12 @@ def _boolean_roots() -> list[Any]:
     return [
         bind(F.FlashAttentionTile, head_size=16, visible=1, first=True, tile=16, instruction="ampere_mma", routine="fa2",
              checked=True, softcap=False),
-        bind(F.FlashAttention, **row, instruction="hopper_wgmma", routine="fa3", masked_from=1, softcap=False),
-        bind(F.FlashAttention, **row, instruction="ampere_mma", routine="fa2", masked_from=1, softcap=False),
-        bind(F.FlashAttention, **row, instruction="hopper_wgmma", routine="fa2", masked_from=1, softcap=True),
+        bind(F.FlashAttention, **row, instruction="hopper_wgmma", routine="fa3", masked_from=1, softcap=False, split=None, lse=False),
+        bind(F.FlashAttention, **row, instruction="ampere_mma", routine="fa2", masked_from=1, softcap=False, split=None, lse=False),
+        bind(F.FlashAttention, **row, instruction="hopper_wgmma", routine="fa2", masked_from=1, softcap=True, split=None, lse=False),
+        bind(F.FlashAttentionSplitEnd, head_size=16, routine="fa2"),
+        bind(F.FlashAttentionSplitEnd, head_size=16, routine="fa3"),
+        bind(F.FlashAttentionCombine, splits=2, head_size=16, routine="fa2", lse=False),
+        bind(F.FlashAttentionCombine, splits=2, head_size=16, routine="fa3", lse=True),
+        bind(F.MergeAttentionStates, heads=2, head_size=8),
     ]
