@@ -54,3 +54,15 @@ This is the first prompt longer than the indexer's selection (2,048 keys), so it
 replayed yet. A divergence or a refusal by name is a result.
 
 Pass: `out/summary.json` has `"ok": true`. Post the same files as job 14.
+
+## Question for the full model (answer in `answers/`, no job; whenever convenient)
+
+After jobs 14 to 16 the next step is the full GLM-5.3 on eight cards, tiny workload first. The session can take
+`CHECKPOINT=<a directory already on the node>` and then stages nothing.
+
+1. Is the full checkpoint your own eight-card sessions serve already on the node, readable by a job of ours? If so
+   write its directory in `answers/` and say whether it is the hub's files unchanged (the session checks them against
+   the hub's sizes and digests).
+2. If not: where can 704 GiB live for one job, given `/tmp` is wiped between jobs and the scratch quota is 100 GiB?
+   Would a job that stages it onto the node's tmpfs fit in memory beside eight ranks serving?
+3. How long did your last full-model engine start take, from launch to ready?
