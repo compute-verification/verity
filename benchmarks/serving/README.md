@@ -1,0 +1,71 @@
+# serving
+
+What recording costs vLLM's serving of a supported configuration, by three figures, one command a phase
+(`benchmark.py`, run from the tree's root with the tree on `PYTHONPATH`):
+
+~~~sh
+python benchmarks/serving/benchmark.py plain  --configuration C --checkpoint DIR --stock-topk BUILD --out OUT
+python benchmarks/serving/benchmark.py record --configuration C --checkpoint DIR --store STORE --out OUT [--workloads LIST]
+python benchmarks/serving/benchmark.py close  --store STORE --out OUT              # no GPU
+python benchmarks/serving/benchmark.py replay --store STORE --checkpoint DIR --out OUT [--blocks I,J|all]
+python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --store STORE --out OUT   # no GPU
+python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --out OUT
+~~~
+
+`verity bench serving --configuration C --checkpoint DIR [--workload W --passes N --selectors BUILD --stock-topk BUILD]`
+runs plain, record, close and replay over `N` passes of one workload, each pass its own epoch, and reports
+`throughput_ratio` and `latency_p90_ratio` (the recording arm's over the plain arm's, a sample a pass) where its guard
+holds: every pass served by both arms, each epoch closed, and its replay figure produced over a planned launch.
+
+`plain` and `record` serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
+token-requests dataset of R requests of P prompt tokens decoding O, read through `benchmarks/workload.py`;
+concurrency, all of its requests by default; steps between recorder boundaries; default smallest first, `1x8x2,...`)
+on one engine start, the recording arm one a
+boundary interval, each workload its own epoch closed by serving before the next; a refused workload leaves the rest to
+run, an engine that died ends the list. `close` compiles each epoch from the store's files alone; `replay` replays each
+on one second engine and writes its launch stream (`launches/N.jsonl`: each launch's signature and storages, and the
+few arguments alignment and the tokens read); `align` aligns from that stream with no engine. Each writes
+`OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
+files `close` and `align` read (advice, emitted tokens, each following boundary 0's index; `POSTED`) into `OUT/store`.
+`figures` writes each workload's figures to `OUT/result.json`; each is 1 at its best.
+
+The plain arm is stock vLLM: the configuration's build and checkpoint with the model's own arguments (tensor
+parallel size, KV dtype, drafting) and vLLM's defaults for the rest, with none of the adapter's environment, engine
+settings, pins or plugin. With `--stock-topk DIR` its `cooperative_topk` is vLLM's own, unmodified, compiled for the
+card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned wheel holds no image of it for a B300
+(compute capability 10.3), on which stock vLLM's engine dies in its warm-up.
+
+| figure | is | its parts in `OUT/result.json` |
+| --- | --- | --- |
+| `recording_throughput_ratio` | tokens a second recording, over tokens a second plain, on the same requests and seed | `plain`, `recording`, `cost` |
+| `aligned_launches_ratio` | launches the second engine made as planned, before each step and rank's first divergence, over launches planned | `aligned`: each (replay block, step, rank) with its first divergence and whether its tokens are the served ones |
+| `prechecked_calls_ratio` | calls whose template the proof backend's precheck accepts, over calls | `prechecked`: the calls refused by each condition, and each refused template's message |
+
+The replay and the precheck are measured from the plans alone (`verity_vllm.adapter.aligned`, `prechecked`), so they
+run where the circuit is refused (`circuit_refused`); the blocks asked for (`--blocks`) are materialized, each alone,
+only where it is not. It needs vLLM on the configuration's cards and the tree on `PYTHONPATH`
+(`benchmarks/harness/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
+recording arm whose engine core ran no recorder is refused.
+
+On the configuration's node, `session.sh` runs the phases `PHASES` names (`cpu build ties checkpoint plain record close
+replay figures`; unset, all but `cpu`), each in its own process and time box (`TIMEOUTS`), over `WORK`, a directory
+kept between jobs: the two builds (the canonical selectors and the plain arm's top-k) by their sources' digest and
+card, reused while their manifest and library match and rebuilt saying why where not; the checkpoint by configuration,
+reused while it passes its check (a generated one is written by `checkpoint.py`, of its base fetching only config.json
+and the tokenizer files); each job's record as `records/<job>/store`. A phase reads what an earlier job left, so one
+job can run one phase (`RECORD` names the record to close or replay; default the newest). Jobs side by side share
+`WORK`: each serves on a free port, records under its own name, and makes a build or the checkpoint under a lock,
+beside its place, then renames it there. Without `WORK` all of it is the job's and removed. Its header lists its
+inputs; `OUT/summary.json` holds each phase's row with its workloads' or epochs', and what it left in `WORK`.
+
+## Try it
+
+~~~sh
+uv run pytest tests/benchmarks/serving tests/adapters/vllm/test_e2e.py
+~~~
+
+The figures' arithmetic, and the same measurement on the simulated vLLM, with no GPU.
+
+## Status
+
+- Not yet: the launch path and `session.sh` have never run on a GPU.

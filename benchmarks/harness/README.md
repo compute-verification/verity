@@ -42,4 +42,4 @@ Fixed for every benchmark: one record per run; the card is read from the machine
 - From the store: the runs and labels `plan`, `check`, `served-table`, `prove` and `exfiltration` read.
 - It gives: a measurement in the run's `result.json`, and a point on the dashboard through its registry row.
 
-`verity-bench --help` lists the commands; `benchmarks/next/` is what runs the benchmarks.
+`verity-bench --help` lists the commands; `verity bench` (`benchmarks/bench.py`) is what runs the benchmarks.

@@ -7,7 +7,7 @@
 | `harness/` | benchmarks | verity-bench: recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
 | `runs/` | vllm | the configurations `verity run` reads ([`runs/`](runs/README.md)) | `verity run CONFIG` |
 | `dsa_topk/` | proofs | the stress of the canonical DSA top-k and its units, which the serving benchmark runs | `stress.py` |
-| `next/` | vllm | the one interface (`bench.py`): `serving`, what an arm of Verity costs vLLM's serving, with the vLLM adapter's node session (`serving/session.sh`): what recording costs over plain vLLM and the launches its replay aligns; `profile`, what an honest epoch's Program looks like to Verity: each block's unregistered input by kind, its description and what crosses blocks | `verity bench serving`, `verity bench profile` |
+| `bench.py`, `workload.py`, `serving/`, `profile/`, `quality/`, `verifier/`, `proving/`, `memory/`, `pouw/benchmark.py` | vllm | the one interface (`bench.py`) and its rows, each a directory with a `benchmark.py`; serving holds the vLLM adapter's node session (`serving/session.sh`) | `verity bench NAME` |
 | `../calibration/training/` | training | a training step's matrix products and circuit size beside its slowdown trace | `verity calibrate training` |
 | `kernels/` | kernels | the ship frame every build sources (`ship.sh`) and the machine's record the builds and the kit read (`machine.py`) | each script's header |
 | `pouw/` | — | the PoUW benchmark's harness (`harness/`), the Pearl-C arms the served overhead reads, the hidden-ZK and served-ZK controls Flock's agreement runs, and H1's known-rows writer | each script's header |

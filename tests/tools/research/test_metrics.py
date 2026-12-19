@@ -20,7 +20,7 @@ from research.jobs import client
 from research.slack import RouteError
 
 COST = {"id": "vllm/serving-cost-glm53", "title": "GLM-5.3's serving cost over stock vLLM", "owner": "vllm",
-        "unit": "percent of stock's serving compute", "better": "lower", "command": "bash benchmarks/next/serving/run.sh",
+        "unit": "percent of stock's serving compute", "better": "lower", "command": "bash benchmarks/serving/run.sh",
         "every": "7d", "floor": None, "pastFloor": None, "stale": False, "ageMs": 2 * 86_400_000,
         "change7d": -0.4, "change30d": None,
         "latest": {"value": 2.0, "ci95": [1.8, 2.2], "verdict": "meets", "target": 2.05, "run": "r20261109-000000-abcd",
@@ -315,7 +315,7 @@ def test_the_registry_gives_each_row_its_version_by_its_id_and_its_former_ids(tm
 
 
 PART = {**LAND, "id": "vllm/serving-cost-glm53-commit", "title": "Commit's part of the cost", "owner": "vllm",
-        "command": "bash benchmarks/next/serving/run.sh", "under": "vllm/serving-cost-glm53"}
+        "command": "bash benchmarks/serving/run.sh", "under": "vllm/serving-cost-glm53"}
 
 
 def test_show_prints_each_breakdown_indented_under_its_main_number(capsys):
@@ -328,7 +328,7 @@ def test_show_prints_each_breakdown_indented_under_its_main_number(capsys):
         "  2 [1.8, 2.2] percent of stock's serving compute  7d -0.4  30d —  age 2 d (every 7d)  meets (target 2.05)",
         "  run r20261109-000000-abcd at dddddddddddd",
         "    vllm/serving-cost-glm53-commit  @vllm  Commit's part of the cost",
-        "      not recorded yet; measured by: bash benchmarks/next/serving/run.sh",
+        "      not recorded yet; measured by: bash benchmarks/serving/run.sh",
     ]
     assert metrics.main(["show", "vllm/serving-cost-glm53-commit"], Fake(report)) == 0
     assert capsys.readouterr().out.splitlines()[0] == (

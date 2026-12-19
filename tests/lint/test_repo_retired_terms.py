@@ -1286,7 +1286,7 @@ def test_network_attestation_s_period_keeps_the_word_and_a_bare_one_does_not() -
 ARM_KEYS = ('bound_arm, _control = resolve_arms("sampled-proofs:hm96,stock-fp8")\n'
             'assert build_bound(bound_arm) == ("sampled-proofs:hm96",)\n'
             'live = _pearl_c_gate(Run(exact_y, coin_source="challenger", session=session, pass_index=0))\n')
-DIRECTORY = "benchmarks/next/"
+DIRECTORY = "benchmarks/"
 HARNESS = "benchmarks/harness/"
 CHALLENGER = "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py"
 

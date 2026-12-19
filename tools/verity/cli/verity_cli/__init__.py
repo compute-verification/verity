@@ -79,7 +79,7 @@ MOVED = re.compile(r"^research: run \S+ left its line without starting \S+; its 
 #: build` writes there, whose name the package's lakefile gives (`verify_proof_exe`)
 VERIFIER = "verity/protocols/proof/flock/verifier"
 #: the benchmarks' interface, run as a module from the root; a benchmark is a directory beside it with a benchmark.py
-BENCH = ROOT / "benchmarks" / "next" / "bench.py"
+BENCH = ROOT / "benchmarks" / "bench.py"
 VERIFY_PROOF_ROOT = "FlockVerify"
 #: the figures, run as a module from the root
 FIGURES = ROOT / "tools" / "verity" / "figures"

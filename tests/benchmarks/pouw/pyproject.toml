@@ -58,7 +58,7 @@ untraced = [
 # served_y_device); hidden_zk's stage.py imports verity.protocols.experimental's package files above the modules named below.
 # test_salt_bind's served window reads vLLM's registered Definitions (op_circuits) whole.
 inputs_only = true
-inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py", "verity/errors.py", 
+inputs = ["benchmarks/bench.py", "verity/lean_process.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py", "verity/errors.py", 
           "verity/protocols/proof/spot/verifier/profile.py", "verity/protocols/accounting/compute/pouw/verifier", "verity/protocols/proof/spot",
           "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/network/prover",
           "verity/protocols/accounting/network",
@@ -157,6 +157,7 @@ artifacts = ["verity/protocols/accounting/compute/pouw/verifier/lean/check/.lake
 
 [tool.pytest.ini_options]
 testpaths = ["."]
+pythonpath = ["../../.."]   # the repository root, for the row (`benchmarks.pouw.benchmark`)
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,

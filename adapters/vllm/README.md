@@ -68,7 +68,7 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | a torch operation that computes nothing | a row of `replay/torch_ops.py` | `launch-diverged` |
 | a card, a configuration or a KV format | a card file, a table in `supported.toml`, a `KvFormat` | `configuration-malformed`, `card-mismatch` |
 
-An entry moves three figures, which `benchmarks/next/serving` measures on the cards: what recording costs, the
+An entry moves three figures, which `benchmarks/serving` measures on the cards: what recording costs, the
 launches the replay aligns, and the calls whose template the proof backend's precheck accepts.
 
 Entries from outside the package go in one value, which the adapter and vLLM's processes all read. `DEFAULT` is
@@ -90,5 +90,5 @@ Verity's.
 
 - Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), and a small GLM-5.3 on one and on
   eight cards, `glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5`: seven layers, each rank a full-model rank,
-  with weights `benchmarks/next/serving/checkpoint.py` writes on a CPU.
+  with weights `benchmarks/serving/checkpoint.py` writes on a CPU.
 - Not yet: nothing has served on a GPU.
