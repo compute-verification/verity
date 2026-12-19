@@ -1,0 +1,12 @@
+{
+ "definitions": {
+  "MhaPrefillSoftmax_v1{IMPL='fa4_masked',NVIS=1,FIRST=False,BN=128,SCALE=0.0625}": {
+   "and": 16888,
+   "type": "6eee68988048328918b3c50bc6a44d9b31d435d9e5625ab6b1f5b86df36764bf2f4107378dfc4b5b7993edba822816dd43e3a83f51f53de06f906c3fbbc70ef3"
+  },
+  "MhaPrefillSoftmax_v1{IMPL='trtllm_ragged',NVIS=1,FIRST=False,BN=128,SCALE=0.0625}": {
+   "and": 16676,
+   "type": "37d94fb961aa0cf079d585ff95bd7c6ce919606ef6d2ee02ee39fd53ee7f0ab7c8bd1a7e69c9f575a32e54f8fd5e05d11cb26089bb7a86075fb2a205ccf769ee"
+  }
+ }
+}
