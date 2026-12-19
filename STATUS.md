@@ -1,5 +1,6 @@
 # Runs in flight for ideal/main
 
-- Read `fb50562964ae` of `ideal/run-requests`.
-- Jobs 12 and 13: RETURNED, both stopped by `[Errno 122] Disk quota exceeded` under `WORK` on /scratch (`runs/eacddadf19/12/`, `runs/423f6b54bd/13/`). Not the code's fault. A probe of the quota is running; I rerun both unchanged as soon as there is room, and say here if `WORK` moves.
-- The node's eight cards are free of my sessions for now.
+- Read `8c8ab554f701` of `ideal/run-requests`. The quota: `answers/quota.md`.
+- Job 13 at `423f6b54bda4`, rerun unchanged: r20261219-190413-7d4a, running since 19:04Z -> `runs/423f6b54bd/13b/`.
+- Job 12 at `eacddadf190a`, rerun with `WORK=/tmp/ideal-work` (nothing else changed): r20261219-190447-4b18, starts when job 13 frees its card -> `runs/eacddadf19/12b/`.
+- No eight-card session of mine is queued: requests run as they arrive.
