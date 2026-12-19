@@ -1,10 +1,11 @@
-"""The plugin serves the `Extensions` its setting names: a pin, a site and a build given from outside are armed and
-hooked in vLLM's process, and a name that is no importable `Extensions` is refused before anything is armed."""
+"""The plugin serves and replays the `Extensions` its settings name: a pin, a site and a build given from outside are
+armed and hooked in vLLM's process, and a name that is no importable `Extensions` is refused before anything is armed."""
 
 from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import tomllib
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -17,7 +18,7 @@ from verity_vllm.configuration import Configuration
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.pins import Pin
-from verity_vllm.recorder import plugin
+from verity_vllm.recorder import arming, plugin
 from verity_vllm.recorder.api import Recording
 from verity_vllm.recorder.builds.v2_runner import V2Runner
 from verity_vllm.recorder.hooks import HookSite
@@ -70,4 +71,24 @@ def test_the_plugin_arms_and_hooks_the_extensions_its_setting_names(tmp_path: Pa
 def test_extensions_that_are_not_an_importable_extensions_are_refused(tmp_path: Path, name: str) -> None:
     with pytest.raises(Refused, match="configuration-malformed: VERITY_VLLM_RECORD: extensions"):
         plugin.record(setting(tmp_path, name))
+    assert Thing().pinned(1) == 2
+
+
+def test_a_second_engines_process_arms_the_extensions_its_setting_names_and_records_nothing(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    name = next(iter(tomllib.loads(C.SUPPORTED.read_text())))
+    monkeypatch.setenv(arming.REPLAY, json.dumps({"configuration": name, "extensions": f"{__name__}:OUTSIDE"}))
+    disarm = arming.replay(os.environ)
+    assert disarm is not None
+    try:
+        assert (Thing().pinned(1), Thing().recorded(1)) == (6, 2)
+        arming.replaying(os.environ, C.load(name), OUTSIDE)
+        with pytest.raises(Refused, match="setting-mismatch: VERITY_VLLM_REPLAY names"):
+            arming.replaying(os.environ, C.load(name), DEFAULT)
+    finally:
+        disarm()
+    assert Thing().pinned(1) == 2 and arming.replay({}) is None
+    monkeypatch.setenv(plugin.ENV, setting(tmp_path, f"{__name__}:OUTSIDE")[plugin.ENV])
+    with pytest.raises(Refused, match="configuration-malformed: VERITY_VLLM_RECORD beside VERITY_VLLM_REPLAY"):
+        plugin.register()
     assert Thing().pinned(1) == 2

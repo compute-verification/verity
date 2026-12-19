@@ -39,7 +39,7 @@ REASONS: Mapping[Reason, str] = {
     "build-mismatch": "the vLLM build or a kernel library that served is not the configuration's",
     "setting-mismatch": "the mode, ranks, KV format, drafting, capture sizes, an engine setting or the environment that served "
                         "differs from the configuration's",
-    "pin-missing": "an engine pin the configuration needs was not armed while serving",
+    "pin-missing": "an engine pin the configuration needs was not armed while serving, or in the replay",
     "hook-site-missing": "the installed vLLM lacks a site the adapter hooks at this build",
     "model-undescribed": "config.json states a structure no architecture describes, or is not the checkpoint's",
     "width-indivisible": "a width of the model does not divide among the configuration's ranks",

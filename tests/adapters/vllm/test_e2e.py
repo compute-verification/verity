@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Collection, Mapping, Sequence
+import os
+import sys
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -30,6 +32,7 @@ from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span,
 from verity_vllm.compiler.circuit import Instance, ReplayBlock
 from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step)
+from verity_vllm import configuration as C
 from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
@@ -42,6 +45,7 @@ from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
 from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner
 from verity_vllm.recorder.hooks import HookSite
+from verity_vllm.recorder import arming
 from verity_vllm.recorder.arming import BATCH_INVARIANT
 from verity_vllm.replay.align import Observed, Storage
 from verity_vllm.replay.engine import Engine
@@ -241,7 +245,7 @@ def configuration(tmp_path: Path, world: int) -> tuple[Configuration, Path]:
     engine = ", ".join(f"{k} = {json.dumps(v) if not isinstance(v, dict) else _inline(v)}" for k, v in ENGINE.items())
     (tmp_path / "supported.toml").write_text(
         f'[toy]\ncard = "toy"\nmode = "default"\nworld = {world}\nkv_cache_dtype = "bf16"\ndrafting = "none"\n'
-        f'capture_sizes = []\nevidence = []\nengine = {{ {engine} }}\nenvironment = {{}}\n'
+        f'capture_sizes = []\nengine = {{ {engine} }}\nenvironment = {{}}\n'
         f'[toy.checkpoint]\nrepo = "toy/llama"\nrevision = "{BUILD}"\n'
         f'config_sha512 = "{hashlib.sha512(config_json(world)).hexdigest()}"\n'
         f'[toy.build]\nvllm = "{BUILD}"\nlibraries = {{}}\nextensions = {{}}\n')
@@ -1028,11 +1032,13 @@ class ReplayApi(ToyApi):
     def __init__(self, kv: Sequence[torch.Tensor]) -> None:
         self.kv_buffers = kv
         self.llm: Llm | None = None
+        self.disarm: Callable[[], None] | None = None
 
     def arguments(self, configuration: Configuration) -> dict[str, Any]:
         return dict(configuration.engine)
 
     def engine(self, arguments: Mapping[str, Any]) -> Any:
+        self.disarm = arming.replay(os.environ)         # vLLM loads its plugins in a process before it builds anything
         self.llm = Llm(self.kv_buffers)
         return self.llm
 
@@ -1064,6 +1070,8 @@ class ReplayApi(ToyApi):
 
     def close(self, llm: Any) -> None:
         llm.closed = True
+        if self.disarm is not None:
+            self.disarm()
 
     def pad(self, worker: Any, launch_tokens: int | None) -> None:
         worker.model_runner.pads.append(launch_tokens)
@@ -1097,8 +1105,12 @@ def replayed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kv_bytes: int | No
     api = ReplayApi(kv)
     records = [parse(line) for line in r.epoch.layout.advice.read_bytes().splitlines(keepends=True)]
     (header,) = [x for x in records if isinstance(x, Header)]
-    return Replayed(configuration=read("toy", tmp_path / "supported.toml", tmp_path / "cards"),
-                    extensions=extensions(True).with_(sites=(PHASE,), builds={BUILD: api}), api=api,
+    x = extensions(True).with_(sites=(PHASE,), builds={BUILD: api})
+    monkeypatch.setattr(sys.modules[__name__], "REPLAYING", x, raising=False)
+    monkeypatch.setattr(C, "SUPPORTED", tmp_path / "supported.toml")
+    monkeypatch.setattr(C, "CARDS", tmp_path / "cards")
+    monkeypatch.setenv(arming.REPLAY, json.dumps({"configuration": "toy", "extensions": f"{__name__}:REPLAYING"}))
+    return Replayed(configuration=read("toy", tmp_path / "supported.toml", tmp_path / "cards"), extensions=x, api=api,
                     layout=r.epoch.layout, header=header,
                     boundaries={x.boundary: x for x in records if isinstance(x, Boundary)},
                     arrivals={x.request: x for x in records if isinstance(x, Arrive)},
@@ -1126,6 +1138,25 @@ def test_the_second_engine_reruns_sampled_steps_and_hands_on_their_launches(tmp_
     assert llm.workers[0].model_runner.pads == [1, None, 1, None]
     engine.close()
     assert llm.closed
+
+
+def test_a_second_engine_whose_process_does_not_arm_as_it_starts_is_refused_before_vllm_is_built(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pin armed after vLLM is built misses what was built before it, so the setting vLLM's processes arm from is
+    held to the engine's configuration and extensions first."""
+    p = replayed(tmp_path, monkeypatch)
+    setting = os.environ[arming.REPLAY]
+    monkeypatch.delenv(arming.REPLAY)
+    with pytest.raises(Refused) as e:
+        p.engine()
+    assert e.value.reason == "pin-missing" and arming.REPLAY in e.value.detail and p.api.llm is None
+    monkeypatch.setenv(arming.REPLAY, json.dumps({**json.loads(setting), "extensions": "verity_vllm.extensions:DEFAULT"}))
+    with pytest.raises(Refused) as e:
+        p.engine()
+    assert e.value.reason == "setting-mismatch" and p.api.llm is None
+    monkeypatch.setenv(arming.REPLAY, '{"configuration": "toy"}')
+    with pytest.raises(Refused, match="configuration-malformed"):
+        p.engine()
 
 
 def test_a_pin_the_header_states_that_does_not_arm_in_the_replay_is_refused(tmp_path: Path,

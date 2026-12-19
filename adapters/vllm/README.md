@@ -66,12 +66,14 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | a torch operation that computes nothing | a row of `replay/torch_ops.py` | `launch-diverged` |
 | a card, a configuration or a KV format | a card file, a table in `supported.toml`, a `KvFormat` | `configuration-malformed`, `card-mismatch` |
 
-Entries from outside the package go in one value, which the adapter and vLLM's process both read:
+Entries from outside the package go in one value, which the adapter and vLLM's processes all read. `DEFAULT` is
+`verity_vllm.extensions:DEFAULT`.
 
 ~~~py
 MINE = DEFAULT.with_(choices=[row], pins=[pin], blocks={"conv": kind})   # in your module
 Adapter(configuration, store, checkpoint, second_engine, advice_bits, MINE)
-# and in vLLM's process: VERITY_VLLM_RECORD='{..., "extensions": "your.module:MINE"}'
+# where vLLM serves:   VERITY_VLLM_RECORD='{..., "extensions": "your.module:MINE"}'
+# where it replays:    VERITY_VLLM_REPLAY='{"configuration": "...", "extensions": "your.module:MINE"}'
 ~~~
 
 These are edits to the core, on purpose: the advice format (a new recorded field, a request's sampling values, the

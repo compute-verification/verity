@@ -74,7 +74,7 @@ def configuration(name: str) -> Configuration:
     mode = Mode.BATCH_INVARIANT if h["environment"]["VLLM_BATCH_INVARIANT"] == "1" else Mode.DEFAULT
     return dataclasses.replace(
         PINNED, name=name, card=card(sku, CARDS), mode=mode, world=h["world"], kv_cache_dtype="bf16", drafting=None,
-        capture_sizes=(), engine=h["engine"], environment={**h["environment"], **environment}, evidence=(),
+        capture_sizes=(), engine=h["engine"], environment={**h["environment"], **environment},
         build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries},
                     extensions=PINNED.build.extensions),
         checkpoint=dataclasses.replace(PINNED.checkpoint, repo=h["model"],

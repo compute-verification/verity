@@ -18,7 +18,7 @@ from types import ModuleType
 from typing import Any
 
 from ..errors import Refused
-from ..configuration import Configuration
+from ..configuration import Configuration, load
 from ..pins import CANONICAL_DSA_TOPK, Pin
 from . import hooks
 from .api import VllmApi, api_for
@@ -107,6 +107,63 @@ def armed(serving: Serving) -> tuple[str, ...]:
     """``serving``'s pins in force in this process: their sites wrapped (`hooks.in_force`), their variables set."""
     return tuple(p.name for p in serving.pins if hooks.in_force(serving.sites, p.roles)
                  and all(os.environ.get(k) == v for k, v in p.environment))
+
+
+# a second engine's setting, in the environment of every one of its processes: a JSON object of the configuration's name
+# and the `Extensions` it replays with, as ``module:attribute``
+REPLAY = "VERITY_VLLM_REPLAY"
+
+
+def named(setting: str, name: str) -> Any:
+    """The `Extensions` at ``name``, ``module:attribute``. Refused ``configuration-malformed`` naming ``setting`` where
+    it is not an importable one."""
+    module, _, attribute = name.partition(":")
+    try:
+        found = getattr(importlib.import_module(module), attribute)
+    except (ImportError, AttributeError, ValueError) as e:
+        raise Refused("configuration-malformed", f"{setting}: extensions {name!r}: {e!r}") from e
+    if not callable(getattr(found, "serving", None)):
+        raise Refused("configuration-malformed", f"{setting}: extensions {name!r} is not an Extensions")
+    return found
+
+
+def replay(environ: Mapping[str, str]) -> Callable[[], None] | None:
+    """Nothing where ``environ`` does not set `REPLAY`, else `arm` the pins of the configuration and `Extensions` it
+    names, as this process starts: a pin armed later misses what vLLM built before it."""
+    doc = _replay(environ)
+    if doc is None:
+        return None
+    configuration = load(doc["configuration"])
+    return arm(configuration, named(REPLAY, doc["extensions"]).serving(configuration.build.vllm))
+
+
+def replaying(environ: Mapping[str, str], configuration: Configuration, extensions: Any) -> None:
+    """Refuse a second engine before it builds vLLM: ``pin-missing`` where ``environ`` does not set `REPLAY`,
+    ``setting-mismatch`` where it names another configuration or other `Extensions` than these."""
+    doc = _replay(environ)
+    if doc is None:
+        raise Refused("pin-missing", f"{REPLAY} is not set: start the replay's process with {REPLAY}="
+                                     f"'{{\"configuration\": \"{configuration.name}\", \"extensions\": "
+                                     f"\"module:attribute\"}}' naming the Extensions it replays with, so every vLLM "
+                                     f"process arms its pins as it starts")
+    if doc["configuration"] != configuration.name or named(REPLAY, doc["extensions"]) != extensions:
+        raise Refused("setting-mismatch", f"{REPLAY} names {doc['configuration']} and {doc['extensions']}, not "
+                                          f"{configuration.name} and the Extensions the second engine was given")
+
+
+def _replay(environ: Mapping[str, str]) -> dict[str, str] | None:
+    value = environ.get(REPLAY)
+    if value is None:
+        return None
+    try:
+        doc = json.loads(value)
+        if not isinstance(doc, dict) or sorted(doc) != ["configuration", "extensions"] \
+                or not all(isinstance(v, str) for v in doc.values()):
+            raise ValueError(value)
+    except ValueError as e:
+        raise Refused("configuration-malformed", f"{REPLAY}: a JSON object of configuration and extensions "
+                                                 f"(module:attribute): {e}") from e
+    return doc
 
 
 def _factory(pin: Pin) -> Callable[[Configuration], Mapping[str, Callable[[Any], Any]]]:

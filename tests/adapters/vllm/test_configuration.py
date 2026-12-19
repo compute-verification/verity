@@ -63,12 +63,6 @@ def test_every_entry_loads(name: str) -> None:
     assert c.world >= 1 and list(c.capture_sizes) == sorted(set(c.capture_sizes))
 
 
-@pytest.mark.parametrize("name", sorted(SUPPORTED))
-def test_evidence_is_registered_fixtures(name: str) -> None:
-    registry = json.loads((ROOT / "artifacts.json").read_text())
-    assert set(C.load(name).evidence) <= set(registry)
-
-
 def test_the_glm53_entry() -> None:
     c = C.load(NAME)
     assert (c.mode, c.world, c.kv_cache_dtype, c.drafting) == (C.Mode.DEFAULT, 8, "fp8", C.Drafting(method="mtp", tokens=5))
@@ -128,8 +122,8 @@ def test_an_unknown_field_is_refused_by_name(tmp_path: Path, table: str) -> None
 
 @pytest.mark.parametrize(("field", "value"), [
     ("world", 0), ("world", "8"), ("world", True), ("mode", "eager"), ("kv_cache_dtype", "auto"), ("card", "no-such-card"),
-    ("capture_sizes", [12, 6]), ("capture_sizes", [6, 6]), ("capture_sizes", [0]), ("evidence", ["a", "a"]),
-    ("evidence", "a"), ("drafting", None), ("drafting", {"method": "", "tokens": 3}),
+    ("capture_sizes", [12, 6]), ("capture_sizes", [6, 6]), ("capture_sizes", [0]),
+    ("drafting", None), ("drafting", {"method": "", "tokens": 3}),
     ("drafting", {"method": "mtp", "tokens": 0}), ("checkpoint.revision", "aca966e4"),
     ("checkpoint.config_sha512", "D7" * 64), ("build.vllm", "d9105ea80"), ("build.libraries", {"torch": 2}),
     ("build.extensions", {"canonical-dsa-topk": "2A" * 64}),

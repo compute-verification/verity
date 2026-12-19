@@ -62,8 +62,9 @@ class Engine:
     ``configuration``'s build, settings and environment through the build's API of ``extensions``, run without CUDA
     graphs at the launch sizes serving reported. It names a request by the advice's number; vLLM's own id for it is
     kept in `_add` alone. Refused ``build-mismatch`` where the installed vLLM or a library is not the header's,
-    ``configuration-malformed`` for an engine setting vLLM has no argument for, ``pin-missing`` where a pin the header
-    states does not arm here."""
+    ``configuration-malformed`` for an engine setting vLLM has no argument for, ``pin-missing`` where the process does not
+    set `arming.REPLAY` or a rank has not armed a pin the header states, ``setting-mismatch`` where `arming.REPLAY`
+    names another configuration or other extensions."""
 
     def __init__(self, header: Header, configuration: Configuration, extensions: Extensions) -> None:
         serving = extensions.serving(configuration.build.vllm)
@@ -73,6 +74,7 @@ class Engine:
                                                                                       dict(header.libraries)):
             raise Refused("build-mismatch", f"installed {dict(installed)}, the header's vLLM {header.vllm} with "
                                             f"{dict(header.libraries)}")
+        arming.replaying(os.environ, configuration, extensions)
         os.environ.update(configuration.environment)
         os.environ[arming.BATCH_INVARIANT] = "1" if configuration.mode is Mode.BATCH_INVARIANT else "0"
         self._llm = self._api.engine({**arguments(configuration, self._api), **REPLAY})
@@ -81,7 +83,7 @@ class Engine:
         self._kept: tuple[Mapping[Moment, np.ndarray | Refused], ...] = ()
         self._vllm: dict[int, str] = {}
         self._number: dict[str, int] = {}
-        for rank, names in enumerate(self._each(_prepare, configuration, serving)):
+        for rank, names in enumerate(self._each(_armed, serving)):
             if missing := sorted(set(header.pins) - set(names)):
                 raise Refused("pin-missing", f"rank {rank}: {', '.join(missing)} not armed in the replay")
         self._scheduled: dict[int, tuple[int, int]] = {}
@@ -186,9 +188,8 @@ def _worker(run: Callable[..., Any]) -> Callable[..., tuple[int, Refused | None,
     return wrapped
 
 
-def _prepare_in(worker: Any, api: VllmApi, configuration: Configuration, serving: arming.Serving) -> tuple[str, ...]:
-    """Arm ``serving``'s pins in this rank's process (`arming.arm`); those in force."""
-    arming.arm(configuration, serving)
+def _armed_in(worker: Any, api: VllmApi, serving: arming.Serving) -> tuple[str, ...]:
+    """``serving``'s pins in force in this rank's process, which armed them as it started (`arming.replay`)."""
     return arming.armed(serving)
 
 
@@ -233,4 +234,4 @@ def _take_in(worker: Any, api: VllmApi) -> tuple[tuple[Observed, ...], dict[Mome
     return observer.launches(), kept
 
 
-_prepare, _load, _open, _take = (_worker(f) for f in (_prepare_in, _load_in, _open_in, _take_in))
+_armed, _load, _open, _take = (_worker(f) for f in (_armed_in, _load_in, _open_in, _take_in))

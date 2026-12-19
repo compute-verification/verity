@@ -418,7 +418,7 @@ def dense(world: int) -> tuple[Configuration, bytes]:
     pin = Checkpoint(repo="meta-llama/Llama-3.2-1B", revision="0" * 40, config_sha512=hashlib.sha512(data).hexdigest())
     c = dataclasses.replace(load("glm53-fp8-b300-tp8-mtp5"), name="llama", checkpoint=pin,
                             card=card("rtx-pro-6000-server", CARDS), mode=Mode.BATCH_INVARIANT, world=world,
-                            kv_cache_dtype="bf16", drafting=None, capture_sizes=(), evidence=())
+                            kv_cache_dtype="bf16", drafting=None, capture_sizes=())
     return c, data
 
 

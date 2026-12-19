@@ -68,8 +68,7 @@ class Drafting:
 @dataclass(frozen=True, kw_only=True)
 class Configuration:
     """``capture_sizes`` are the token counts CUDA graphs are captured at, () for eager serving; ``engine`` the engine
-    settings and ``environment`` the variables that change what vLLM computes; ``evidence`` the fixture ids in
-    artifacts.json of the recordings this configuration's support rests on."""
+    settings and ``environment`` the variables that change what vLLM computes."""
 
     name: str
     checkpoint: Checkpoint
@@ -82,7 +81,6 @@ class Configuration:
     capture_sizes: tuple[int, ...]
     engine: Mapping[str, Setting]
     environment: Mapping[str, str]
-    evidence: tuple[str, ...]
 
 
 def load(name: str) -> Configuration:
@@ -98,7 +96,7 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
         raise Refused("configuration-unsupported", f"{name!r}: {supported.name} lists {', '.join(sorted(entries)) or 'none'}")
     entry = _table(entries, name, name)
     _keys(entry, name, ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting", "capture_sizes",
-                        "engine", "environment", "evidence"))
+                        "engine", "environment"))
     checkpoint = _table(entry, "checkpoint", name)
     _keys(checkpoint, f"{name}.checkpoint", ("repo", "revision", "config_sha512"))
     build = _table(entry, "build", name)
@@ -119,8 +117,7 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
         drafting=_drafting(entry, name),
         capture_sizes=_sizes(entry, name),
         engine=_settings(_table(entry, "engine", name), f"{name}.engine"),
-        environment=_strings(_table(entry, "environment", name), f"{name}.environment"),
-        evidence=_evidence(entry, name))
+        environment=_strings(_table(entry, "environment", name), f"{name}.environment"))
 
 
 def card(sku: str, cards: Path) -> Card:
@@ -237,10 +234,3 @@ def _settings(table: Mapping[str, Any], where: str) -> Mapping[str, Setting]:
         raise Refused("configuration-malformed", f"{where}: {', '.join(bad)} not an integer, string, boolean or table "
                                                  f"of strings")
     return MappingProxyType({k: MappingProxyType(v) if isinstance(v, dict) else v for k, v in table.items()})
-
-
-def _evidence(entry: Mapping[str, Any], where: str) -> tuple[str, ...]:
-    value = entry.get("evidence")
-    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value) or len(set(value)) != len(value):
-        raise Refused("configuration-malformed", f"{where}.evidence: a list of distinct fixture ids")
-    return tuple(value)

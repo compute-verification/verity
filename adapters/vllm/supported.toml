@@ -1,5 +1,4 @@
-# Each supported configuration: what is served, all stated, and in `evidence` the fixture ids (artifacts.json) of the
-# recordings that show it runs as its plan says. A configuration whose evidence is empty is not yet supported.
+# Each supported configuration: what is served, all stated.
 
 [glm53-fp8-b300-tp8-mtp5]
 card = "b300-sxm-270gb"
@@ -12,7 +11,6 @@ capture_sizes = [
   480, 496, 512, 528, 544, 560, 576, 592, 608, 624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816, 832,
   848, 864, 880, 896, 912, 928, 944, 960, 976, 992, 1008, 1024,
 ]
-evidence = []
 
 [glm53-fp8-b300-tp8-mtp5.checkpoint]
 repo = "zai-org/GLM-5.3"

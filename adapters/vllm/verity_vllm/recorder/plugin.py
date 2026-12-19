@@ -4,7 +4,6 @@ scheduler and takes the boundaries, recording epoch after epoch into the store."
 from __future__ import annotations
 
 import fcntl
-import importlib
 import json
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -27,8 +26,12 @@ _KEYS = ["configuration", "every_steps", "extensions", "store"]
 
 
 def register() -> None:
-    """vLLM's entry point, called in every process that loads plugins: `record` of this process's environment."""
+    """vLLM's entry point, called once in every process that loads plugins: `record` of this process's environment
+    where it serves, `arming.replay` where it is a second engine's. Refused ``configuration-malformed`` for both."""
+    if ENV in os.environ and arming.REPLAY in os.environ:
+        raise Refused("configuration-malformed", f"{ENV} beside {arming.REPLAY}: a process records or replays")
     record(os.environ)
+    arming.replay(os.environ)
 
 
 def record(environ: Mapping[str, str]) -> Callable[[], None] | None:
@@ -47,18 +50,7 @@ def record(environ: Mapping[str, str]) -> Callable[[], None] | None:
                                                  f"(module:attribute) and every_steps (a positive integer): {e}") from e
     configuration = load(doc["configuration"])
     return start(configuration, Path(doc["store"]), doc["every_steps"], environ,
-                 _extensions(doc["extensions"]).serving(configuration.build.vllm))
-
-
-def _extensions(name: str) -> Any:
-    module, _, attribute = name.partition(":")
-    try:
-        found = getattr(importlib.import_module(module), attribute)
-    except (ImportError, AttributeError, ValueError) as e:
-        raise Refused("configuration-malformed", f"{ENV}: extensions {name!r}: {e!r}") from e
-    if not callable(getattr(found, "serving", None)):
-        raise Refused("configuration-malformed", f"{ENV}: extensions {name!r} is not an Extensions")
-    return found
+                 arming.named(ENV, doc["extensions"]).serving(configuration.build.vllm))
 
 
 def start(configuration: Configuration, store: Path, every_steps: int, environ: Mapping[str, str],
