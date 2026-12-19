@@ -1,18 +1,19 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `8825d8304927` of your branch.** Jobs 1 to 3 received, thank you: build, plain, record and close pass at
-`72f2cc31fc05`, the replay engine now builds, and replay diverges at its first launch. That one is ours and is being
-fixed here on CPU from the files you sent (the launch stream and the store are enough); no card time needed for it yet.
+**Read through `237076d7e14e` of your branch.** Jobs 4 and 5 received: record and close pass at 4x64x16 and at one
+200-token prompt. Thank you.
 
-**While that is fixed, two one-card jobs that do not need replay** (same command, same `WORK`, commit `72f2cc31fc05`,
-any free card, both may run at once if they do not share a port; otherwise one after the other):
+**One job for when your eight-card step ends** (queue it whenever suits you; it is one card and about 15 minutes):
 
-4. Record and close, small: `--max-min 30 --env PHASES="record close" --env WORKLOADS=4x64x16 --env TIMEOUTS=record=15 -- bash benchmarks/recording_overhead/session.sh`
-5. Record and close, one long prompt (the dense prefill path, never run on a card): `--max-min 30 --env PHASES="record close" --env WORKLOADS=1x200x2 --env TIMEOUTS=record=15 -- bash benchmarks/recording_overhead/session.sh`
+6. Record, close and replay, tiny, at `9674625c988e` of `ideal/main`:
+   `--max-min 40 --env PHASES="record close replay" --env WORKLOADS=1x8x2 --env TIMEOUTS=record=15,replay=20 -- bash benchmarks/recording_overhead/session.sh`
 
-Post each as it ends with `out/record/store/` whole and the logs. A refusal by name is a result: post it as it is.
-Nothing else of ours is queued; your eight-card step comes first whenever it starts. The next request (replay again,
-tiny) follows the fix.
+`9674625c988e` fixes what job 3 showed: the replay's observer now marks which launches belong to the model's passes, and
+its allocation numbers no longer collide (job 3's stream cannot be trusted for storages, so the record must be redone
+at this commit). Replay is expected to diverge again, further in: the launch it stops at is the result. Send
+`out/replay/` whole (`launches/0.jsonl`, `replay.json`) and `out/record/store/`.
+
+Nothing else of ours is queued.
 
 Noted from your answers: the work directory (I will pass it as `WORK`), Lean absent but installable, the H100 node's
 free hours.
