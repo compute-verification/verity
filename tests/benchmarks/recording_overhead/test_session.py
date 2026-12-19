@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ spec = importlib.util.spec_from_file_location("session", Path(__file__).resolve(
 F = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(F)
 
+BASE = Path(__file__).resolve().parents[3] / "tests/adapters/vllm/fixtures/configs/GLM53.config.json"
 TRACEBACK = """INFO starting
 Traceback (most recent call last):
   File "run.py", line 9, in main
@@ -97,22 +100,55 @@ def test_a_stage_marks_its_refusal_and_raises_it(tmp_path: Path) -> None:
         ("start", None, None), ("failed", "epoch-open", None), ("start", None, None), ("end", None, "why")]
 
 
+def generated(name: str) -> bool:
+    return "base" in F.supported()[name]["checkpoint"]
+
+
+HUB = next(n for n in sorted(F.supported()) if not generated(n))
+SMALL = next(n for n in sorted(F.supported()) if generated(n))
+
+
 def test_the_configuration_and_its_selector_build(tmp_path: Path) -> None:
     names = sorted(F.supported())
-    name = names[0]
-    assert F.configuration(name) == name and (len(names) > 1 or F.configuration("") == name)
+    assert F.configuration(HUB) == HUB and (len(names) > 1 or F.configuration("") == HUB)
     with pytest.raises(SystemExit, match="name one of"):
         F.configuration("no-such")
     manifest = tmp_path / "manifest.json"
-    want = F.supported()[name]["build"]["extensions"]["canonical-dsa-topk"]
+    want = F.supported()[HUB]["build"]["extensions"]["canonical-dsa-topk"]
     manifest.write_text(json.dumps({"builds": {"cc10.3": {"digest": want}}}))
-    F.selectors(manifest, name)
+    for name in (HUB, SMALL):
+        F.selectors(manifest, name)
     manifest.write_text(json.dumps({"builds": {"cc10.3": {"digest": "0" * 128}}}))
     with pytest.raises(SystemExit, match="cc10.3 build is of sources 000"):
-        F.selectors(manifest, name)
+        F.selectors(manifest, SMALL)
 
 
 def test_a_checkpoint_directory_without_the_pins_shards_is_refused(tmp_path: Path) -> None:
-    name = sorted(F.supported())[0]
     with pytest.raises(SystemExit, match="shards not the pin's: \\['model-00001-of-"):
-        F.stage(tmp_path, name, present=True)
+        F.stage(tmp_path, HUB, present=True)
+
+
+def test_a_generated_checkpoint_fetches_only_its_bases_config_and_tokenizer(tmp_path: Path, monkeypatch) -> None:
+    """The base's files the generator reads are the only ones fetched; the written checkpoint passes ``--present``
+    and a cut shard does not."""
+    fetched: list[list[str]] = []
+
+    def snapshot_download(repo: str, revision: str, local_dir: Path, allow_patterns: list[str]) -> None:
+        fetched.append(allow_patterns)
+        (Path(local_dir) / "config.json").write_bytes(BASE.read_bytes())
+        (Path(local_dir) / "tokenizer.json").write_text("{}")
+
+    monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(snapshot_download=snapshot_download))
+    monkeypatch.setattr(F.generator(), "tensors", lambda cfg: iter([("lm_head.weight", "BF16", (4, 8)),
+                                                                    ("model.norm.weight", "BF16", (8,))]))
+    out = tmp_path / "stage"
+    out.mkdir()
+    F.stage(out, SMALL, present=False)
+    assert fetched == [["config.json", *F.generator().COPIED]]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stage"]
+    assert (out / "tokenizer.json").read_text() == "{}"
+    F.stage(out, SMALL, present=True)
+    shard = next(out.glob("model-*.safetensors"))
+    shard.write_bytes(shard.read_bytes()[:-1])
+    with pytest.raises(SystemExit, match=f"{SMALL}: "):
+        F.stage(out, SMALL, present=True)

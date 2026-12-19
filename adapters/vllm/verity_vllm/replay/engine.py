@@ -59,16 +59,14 @@ class SecondEngine(Protocol):
 
 class Engine:
     """vLLM, built from the header ``header`` (held to ``configuration`` when its advice was compiled) with
-    ``configuration``'s build, settings and environment through the build's API of ``extensions``, serving the
-    checkpoint directory ``checkpoint`` as serving did (`arguments`), run without CUDA graphs at the launch sizes serving
-    reported. It names a request by the advice's number; vLLM's own id for it is
+    ``configuration``'s build, settings and environment through the build's API of ``extensions``, loading the
+    checkpoint in ``checkpoint``, run without CUDA graphs at the launch sizes serving reported. It names a request by the advice's number; vLLM's own id for it is
     kept in `_add` alone. Refused ``build-mismatch`` where the installed vLLM or a library is not the header's,
     ``configuration-malformed`` for an engine setting vLLM has no argument for, ``pin-missing`` where the process does not
     set `arming.REPLAY` or a rank has not armed a pin the header states, ``setting-mismatch`` where `arming.REPLAY`
     names another configuration or other extensions."""
 
-    def __init__(self, header: Header, configuration: Configuration, extensions: Extensions, *,
-                 checkpoint: Path) -> None:
+    def __init__(self, header: Header, configuration: Configuration, checkpoint: Path, extensions: Extensions) -> None:
         serving = extensions.serving(configuration.build.vllm)
         self._api, self._sites = serving.api, serving.sites
         installed = versions(configuration, self._api)
@@ -164,9 +162,9 @@ class Engine:
 
 
 def arguments(configuration: Configuration, api: VllmApi, checkpoint: Path) -> dict[str, Any]:
-    """vLLM's engine arguments for ``configuration`` (`VllmApi.arguments`) serving the checkpoint directory
-    ``checkpoint``, its generators seeded at `SEED`: serving and the second engine both build vLLM from these."""
-    return {**api.arguments(configuration), "model": str(checkpoint), "seed": SEED}
+    """vLLM's engine arguments for ``configuration`` from the checkpoint in ``checkpoint`` (`VllmApi.arguments`), its
+    generators seeded at `SEED`."""
+    return {**api.arguments(configuration, checkpoint), "seed": SEED}
 
 
 def _words(path: Path, width: int) -> list[tuple[int, ...]]:

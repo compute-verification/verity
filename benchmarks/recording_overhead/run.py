@@ -19,7 +19,6 @@ import tomllib
 import urllib.request
 from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -73,7 +72,7 @@ def serving(arguments: Mapping[str, Any], capture_sizes: Sequence[int]) -> dict[
     return {**arguments, "compilation_config": {**compilation, "cudagraph_capture_sizes": list(capture_sizes)}}
 
 
-STOCK = ("model", "revision", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed")
+STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed")
 """The engine arguments the plain arm serves with: the model's own, every other setting vLLM's default."""
 
 
@@ -307,7 +306,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
     requests = bodies(served["model"], a.requests, a.prompt_tokens, a.output_tokens, vocab(a.checkpoint), a.seed)
     store = a.out / "store"
-    adapter = Adapter(configuration, store, a.checkpoint, partial(Engine, checkpoint=a.checkpoint), a.advice_bits,
+    adapter = Adapter(configuration, store, a.checkpoint, Engine, a.advice_bits,
                       DEFAULT)
     epoch = adapter.begin_epoch()
     result: dict[str, Any] = {"configuration": configuration.name, "workload": {

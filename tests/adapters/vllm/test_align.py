@@ -22,7 +22,7 @@ from verity_vllm.compiler.description import Instance
 from verity_vllm.compiler.plan import (Advised, CallId, Constant, Dispatch, Op, Output, Pass, Planned, RankPlanner, Slice,
                                         StepPlan)
 from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
-from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
+from verity_vllm.configuration import CARDS, Build, Checkpoint, Configuration, Hub, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES
 from verity_vllm.kernels.kernel import Argument, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
@@ -77,8 +77,7 @@ def configuration(name: str) -> Configuration:
         capture_sizes=(), engine=h["engine"], environment={**h["environment"], **environment},
         build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries},
                     extensions=PINNED.build.extensions),
-        checkpoint=dataclasses.replace(PINNED.checkpoint, repo=h["model"],
-                                       config_sha512=hashlib.sha512(data).hexdigest()))
+        checkpoint=Checkpoint(config_sha512=hashlib.sha512(data).hexdigest(), source=Hub(repo=h["model"], revision="0" * 40)))
 
 
 def at(c: Configuration, layer: int | None, tokens: int) -> Pass:

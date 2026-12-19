@@ -33,7 +33,7 @@ from verity_vllm.compiler.plan import (
     plan_step,
 )
 from verity_vllm.compiler.programs import BLOCKS, DRAFTERS, PROGRAMS
-from verity_vllm.configuration import Checkpoint, Configuration, load
+from verity_vllm.configuration import Checkpoint, Configuration, Hub, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.kernels.kernel import (
@@ -51,6 +51,12 @@ from verity_vllm.kernels.kernel import (
 )
 from verity_vllm.model.describe import Model, MoE, describe
 from verity_vllm.model.architectures import ARCHITECTURES
+
+
+def pinned(data: bytes) -> Checkpoint:
+    """A hub checkpoint whose config.json is ``data``."""
+    return Checkpoint(config_sha512=hashlib.sha512(data).hexdigest(), source=Hub(repo="r", revision="0" * 40))
+
 
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
 WORLD = 2
@@ -418,7 +424,7 @@ def dense(world: int) -> tuple[Configuration, bytes]:
     from verity_vllm.configuration import CARDS, Mode, card
 
     data = json.dumps(json.loads(LLAMA.read_bytes()) | {"num_hidden_layers": 2}).encode()
-    pin = Checkpoint(repo="meta-llama/Llama-3.2-1B", revision="0" * 40, config_sha512=hashlib.sha512(data).hexdigest())
+    pin = pinned(data)
     c = dataclasses.replace(load("glm53-fp8-b300-tp8-mtp5"), name="llama", checkpoint=pin,
                             card=card("rtx-pro-6000-server", CARDS), mode=Mode.BATCH_INVARIANT, world=world,
                             kv_cache_dtype="bf16", drafting=None, capture_sizes=())
@@ -651,7 +657,7 @@ def test_a_stale_read_is_advice_at_its_rows() -> None:
                                         ("B1", "biased attention projections")])
 def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str, what: str) -> None:
     data = GLM.with_name(f"{name}.config.json").read_bytes()
-    model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0, ARCHITECTURES, DESCRIBERS)
+    model = describe(data, pinned(data), 1, 0, ARCHITECTURES, DESCRIBERS)
     with pytest.raises(Refused) as e:
         PROGRAMS["target"](model, at(C))
     assert e.value.reason == "program-missing" and what in e.value.detail

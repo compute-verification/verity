@@ -403,7 +403,7 @@ def test_a_vllm_whose_build_or_engine_the_runner_cannot_state_is_refused(monkeyp
         model: str = ""
     stub(monkeypatch, "vllm.engine.arg_utils", EngineArgs=EngineArgs)
     with pytest.raises(Refused, match="configuration-malformed: .*engine: .*: no vLLM engine argument"):
-        API.arguments(CONFIGURATION)
+        API.arguments(CONFIGURATION, Path("checkpoint"))
     with pytest.raises(Refused, match="setting-mismatch: request a has no sampling parameters"):
         API.arrival(NS(request_id="a", sampling_params=None))
     sched = NS(scheduler_config=NS(policy="priority"), connector=None, skipped_waiting=[NS()])

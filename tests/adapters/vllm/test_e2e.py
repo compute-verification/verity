@@ -631,7 +631,7 @@ class Second:
     """The simulated vLLM as the second engine: restored at a boundary, stepped as the advice says, its launches
     observed and every moment kept."""
 
-    def __init__(self, header: Header, c: Configuration, x: Extensions) -> None:
+    def __init__(self, header: Header, c: Configuration, checkpoint: Path, x: Extensions) -> None:
         self.c, self.x = c, x
         self.vllm: Vllm | None = None
         self.closed = False
@@ -778,8 +778,8 @@ def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | No
     ``second``."""
     c, checkpoint = configuration(tmp_path, world=world)
 
-    def engine(header: Header, conf: Configuration, x: Extensions) -> Second:
-        made = Second(header, conf, x)
+    def engine(header: Header, conf: Configuration, checkpoint: Path, x: Extensions) -> Second:
+        made = Second(header, conf, checkpoint, x)
         (second if second is not None else []).append(made)
         return made
 
@@ -1047,7 +1047,7 @@ def test_a_kernel_signature_the_replay_does_not_show_diverges_at_its_launch(tmp_
     """The adapter's rms_norm names a grid the simulated vLLM's launch does not show: on every step the launches before
     it align and the first divergence is that launch; the replayed tokens are still the served ones."""
     c, checkpoint = configuration(tmp_path, 1)
-    a = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf, x: Second(h, conf, extensions(True)),
+    a = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf, at, x: Second(h, conf, at, extensions(True)),
                   advice_bits=1 << 20, extensions=extensions(True, {("rmsnorm", "bfloat16"): (2,)}))
     epoch = a.begin_epoch()
     vllm = serve(tmp_path, c, extensions(True), lambda: pytest.raises(Refused, epoch.end_epoch))
@@ -1084,7 +1084,7 @@ def test_a_second_engine_under_a_build_other_than_the_headers_is_refused(tmp_pat
     served = Header(configuration=c.name, vllm="f" * 40, libraries={}, devices=(), mode=c.mode,
                     kv_cache_dtype=c.kv_cache_dtype, drafting=None, capture_sizes=(), engine={}, environment={}, pins=())
     with pytest.raises(Refused, match="build-mismatch"):
-        Engine(served, c, extensions(True), checkpoint=tmp_path / "checkpoint")
+        Engine(served, c, tmp_path / "checkpoint", extensions(True))
 
 
 # ---- the second engine through the build's API ----------------------------------------------------------------------
@@ -1150,9 +1150,8 @@ class ReplayApi(ToyApi):
         self.llm: Llm | None = None
         self.disarm: Callable[[], None] | None = None
 
-    def arguments(self, configuration: Configuration) -> dict[str, Any]:
-        return {**configuration.engine, "model": configuration.checkpoint.repo,
-                "revision": configuration.checkpoint.revision}
+    def arguments(self, configuration: Configuration, checkpoint: Path) -> dict[str, Any]:
+        return {**configuration.engine, "model": str(checkpoint)}
 
     def engine(self, arguments: Mapping[str, Any]) -> Any:
         self.built = dict(arguments)
@@ -1210,7 +1209,7 @@ class Replayed:
     steps: dict[int, Step]
 
     def engine(self) -> Engine:
-        return Engine(self.header, self.configuration, self.extensions, checkpoint=self.checkpoint)
+        return Engine(self.header, self.configuration, self.checkpoint, self.extensions)
 
 
 def replayed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kv_bytes: int | None = None) -> Replayed:
@@ -1245,7 +1244,7 @@ def test_the_second_engine_reruns_sampled_steps_and_hands_on_their_launches(tmp_
     p = replayed(tmp_path, monkeypatch)
     engine = p.engine()
     assert p.api.built == {**arguments(p.configuration, p.api, p.checkpoint), **REPLAY}
-    assert (p.api.built["model"], p.api.built["revision"]) == (str(p.checkpoint), p.configuration.checkpoint.revision)
+    assert p.api.built["model"] == str(p.checkpoint) and "revision" not in p.api.built
     engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
     assert p.api.llm is not None
     llm = p.api.llm
@@ -1285,7 +1284,7 @@ def test_a_pin_the_header_states_that_does_not_arm_in_the_replay_is_refused(tmp_
                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
     p = replayed(tmp_path, monkeypatch)
     with pytest.raises(Refused) as e:
-        Engine(replace(p.header, pins=("topp-splits",)), p.configuration, p.extensions, checkpoint=p.checkpoint)
+        Engine(replace(p.header, pins=("topp-splits",)), p.configuration, p.checkpoint, p.extensions)
     assert e.value.reason == "pin-missing" and "rank 0: topp-splits not armed" in e.value.detail
 
 

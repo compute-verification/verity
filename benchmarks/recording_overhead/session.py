@@ -1,14 +1,17 @@
-"""session.sh's Python: the checkpoint's staging, the selector build's digest, run.py with its stages marked, and
+"""session.sh's Python: the checkpoint's staging or generation, the selector build's digest, run.py with its stages marked, and
 the summary of every step from the step rows and the marks."""
 
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import importlib.util
 import json
 import re
+import shutil
 import sys
+import tempfile
 import time
 import tomllib
 from collections.abc import Callable, Sequence
@@ -102,19 +105,47 @@ def summary(steps: Path, out: Path, configuration: str, current: str, rc: int | 
     return {"configuration": configuration, "steps": rows, "ok": all(r["pass"] for r in rows)}
 
 
+@functools.cache
+def generator() -> Any:
+    """checkpoint.py, which writes a generated checkpoint."""
+    spec = importlib.util.spec_from_file_location("recording_overhead_checkpoint", HERE / "checkpoint.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def pin(repo: str, revision: str) -> dict[str, Any]:
+    """adapters/vllm/manifests/checkpoints.json's entry for ``repo`` at ``revision``; exits where it has none."""
+    found = next((c for c in json.loads((ROOT / "adapters/vllm/manifests/checkpoints.json").read_text())["checkpoints"]
+                  if (c["repo"], c["revision"]) == (repo, revision)), None)
+    if found is None:
+        sys.exit(f"adapters/vllm/manifests/checkpoints.json pins no {repo}@{revision}")
+    return found
+
+
 def stage(directory: Path, name: str, present: bool) -> None:
-    """The checkpoint of configuration ``name`` into ``directory``, or ``present`` there, each shard held to its
-    sha256 in adapters/vllm/manifests/checkpoints.json."""
+    """The checkpoint of configuration ``name`` into ``directory``, or ``present`` there, and checked. A hub
+    checkpoint's shards are each held to their sha256 in adapters/vllm/manifests/checkpoints.json. A generated one is
+    written by checkpoint.py from its base's config.json and tokenizer files, the only files fetched of the base, and
+    its shards held to the lengths its tensors make."""
+    from verity_vllm.configuration import Generated, Hub, load
+
     start = time.monotonic()
-    want = supported()[name]["checkpoint"]
-    pin = next((c for c in json.loads((ROOT / "adapters/vllm/manifests/checkpoints.json").read_text())["checkpoints"]
-                if (c["repo"], c["revision"]) == (want["repo"], want["revision"])), None)
-    if pin is None:
-        sys.exit(f"adapters/vllm/manifests/checkpoints.json pins no {want['repo']}@{want['revision']}")
+    c = load(name)
+    if isinstance(c.checkpoint.source, Generated):
+        try:
+            generated(directory, c, present)
+        except (ValueError, OSError) as e:
+            sys.exit(f"{name}: {e}")
+        print(f"{directory}: generated from {c.checkpoint.source.base}'s config.json, in {time.monotonic() - start:.0f} s")
+        return
+    assert isinstance(c.checkpoint.source, Hub)
+    want = pin(c.checkpoint.source.repo, c.checkpoint.source.revision)
     if not present:
         from huggingface_hub import snapshot_download
 
-        snapshot_download(pin["repo"], revision=pin["revision"], local_dir=directory,
+        snapshot_download(want["repo"], revision=want["revision"], local_dir=directory,
                           allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model", "*.py", "*.jinja"])
 
     def wrong(shard: str) -> str | None:
@@ -124,17 +155,43 @@ def stage(directory: Path, name: str, present: bool) -> None:
         with (directory / shard).open("rb") as f:
             while chunk := f.read(1 << 24):
                 h.update(chunk)
-        return None if h.hexdigest() == pin["safetensors_sha256"][shard] else shard
+        return None if h.hexdigest() == want["safetensors_sha256"][shard] else shard
 
     with ThreadPoolExecutor(16) as pool:
-        if bad := [n for n in pool.map(wrong, pin["safetensors_sha256"]) if n]:
+        if bad := [n for n in pool.map(wrong, want["safetensors_sha256"]) if n]:
             sys.exit(f"shards not the pin's: {bad}")
-    print(f"{directory}: {len(pin['safetensors_sha256'])} shards the pin's, in {time.monotonic() - start:.0f} s")
+    print(f"{directory}: {len(want['safetensors_sha256'])} shards the pin's, in {time.monotonic() - start:.0f} s")
+
+
+def generated(directory: Path, c: Any, present: bool) -> None:
+    """``c``'s generated checkpoint written into ``directory``, or ``present`` there, and checked; ValueError where not."""
+    from verity_vllm.configuration import Hub, load
+
+    k = generator()
+    if not present:
+        base = load(c.checkpoint.source.base).checkpoint.source
+        assert isinstance(base, Hub)
+        want = pin(base.repo, base.revision)
+        from huggingface_hub import snapshot_download
+
+        fetched = Path(tempfile.mkdtemp(prefix="base.", dir=directory.parent))
+        try:
+            snapshot_download(want["repo"], revision=want["revision"], local_dir=fetched,
+                              allow_patterns=["config.json", *k.COPIED])
+            k.generate(c.name, fetched, directory)
+        finally:
+            shutil.rmtree(fetched)
+    data = (directory / "config.json").read_bytes()
+    if hashlib.sha512(data).hexdigest() != c.checkpoint.config_sha512:
+        raise ValueError(f"{directory}/config.json is not {c.name}'s")
+    k.check(json.loads(data), directory)
 
 
 def selectors(manifest: Path, configuration: str) -> None:
     """Refuse a selector build in ``manifest`` whose sources' digest is not the one the configuration names."""
-    want = supported()[configuration]["build"]["extensions"]["canonical-dsa-topk"]
+    from verity_vllm.configuration import load
+
+    want = load(configuration).build.extensions["canonical-dsa-topk"]
     for key, build in json.loads(manifest.read_text())["builds"].items():
         if build["digest"] != want:
             sys.exit(f"the {key} build is of sources {build['digest']}, supported.toml names {want}")

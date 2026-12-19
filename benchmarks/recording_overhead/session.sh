@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # One session of the vLLM adapter on its configuration's node, from the tree's root under `research run --cwd source`:
-# the adapter's CPU suite, the canonical selectors built and tie-checked on the card, the checkpoint staged and checked,
+# the adapter's CPU suite, the canonical selectors built and tie-checked on the card, the checkpoint staged (a generated
+# one written from its base's config.json and tokenizer files) and checked,
 # then run.py (the adapter, both arms served, the epoch closed, the replay and circuit figures). It stops at the first
 # step that fails and keeps $RESEARCH_RUN_DIR/out/summary.json: each step's ran, pass, reason, detail and seconds.
-# Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment) and CUDA_HOME, required; CONFIGURATION (default:
-# supported.toml's one); CC_SHIM (a directory put first on PATH); CHECKPOINT (a checkpoint directory already there, else
+# Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a supported.toml entry),
+# required; CC_SHIM (a directory put first on PATH); CHECKPOINT (a checkpoint directory already there, else
 # one is staged under CHECKPOINT_STAGE, default /dev/shm, and removed at the end); REQUESTS, PROMPT_TOKENS,
 # OUTPUT_TOKENS, EVERY_STEPS.
 set -uo pipefail

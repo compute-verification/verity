@@ -26,7 +26,8 @@ vLLM, and a recording arm whose engine core ran no recorder is refused.
 
 On the configuration's node, `session.sh` runs every step of a session and stops at the first that fails: the
 adapter's CPU suite, the canonical selectors built (from the installed vLLM's sources where it has them) and
-tie-checked, the checkpoint staged and checked (or `CHECKPOINT`'s), then `run.py`. Its header lists its inputs;
+tie-checked, the checkpoint staged and checked (or `CHECKPOINT`'s), then `run.py`. A generated checkpoint is written
+there by `checkpoint.py`, of its base fetching only config.json and the tokenizer files. Its header lists its inputs;
 `OUT/summary.json` holds each step's pass or refusal.
 
 ## Try it

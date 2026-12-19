@@ -43,7 +43,7 @@ class RegistrationInputs:
     regions: tuple[Region, ...]
 
 
-SecondEngineFactory = Callable[[Header, Configuration, Extensions], SecondEngine]
+SecondEngineFactory = Callable[[Header, Configuration, Path, Extensions], SecondEngine]
 
 
 class Adapter:
@@ -66,7 +66,7 @@ class Adapter:
             raise Refused("model-undescribed", f"{checkpoint}: {e}") from e
         self._configuration, self._store = configuration, store
         self._second_engine: Callable[[Header], SecondEngine] = \
-            lambda header: second_engine(header, configuration, extensions)
+            lambda header: second_engine(header, configuration, checkpoint, extensions)
         self._advice_bits = advice_bits
         self._dispatch = extensions.resolve(configuration, config_json)
         self.models = self._dispatch.models
