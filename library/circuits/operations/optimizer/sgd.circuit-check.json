@@ -1,0 +1,16 @@
+{
+ "definitions": {
+  "SgdStepScalar_v1": {
+   "and": 1403,
+   "type": "a7dccf274e705572be786664760433e2ff1ec4175fe76830782cd62b1198023535fe1c330621c64a8f80b1e344c9089c155eba13a69eaacdc3841f63d54463d1"
+  },
+  "SgdStep_v1{width=4,contraction='fma'}": {
+   "and": 17346,
+   "type": "699ac5f694d778cc92538aaf38d1a25f25fb9393f6206d2cae03410ba5eb908d98f06c1503da26c5588b86529226fc0bee22a2303ffdf6877c2130bc3cf85bf4"
+  },
+  "SgdStep_v1{width=4,contraction='mul_add'}": {
+   "and": 12614,
+   "type": "5ca95d9d22e5e01217bf1ceaf9269fcee03243c9305269489531a6538959363295050ebe008aea32e6c78fbf29eb5f611ea9a247db0372c9e6627c271598cea5"
+  }
+ }
+}
