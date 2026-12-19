@@ -3,8 +3,9 @@ AND count and its circuit-type digest, circuit-check's pinned ``type`` (`circuit
 
     python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedActivation_v1{width=8,activation="silu",routine="cuda_expf",gated=True,quantization=None}'
 
-A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; with one target it prints that
-target's lowering.  Exit 0 when the two digests are equal.
+A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; ``sigma:`` before it names σ of
+that word Definition (`sigma_lift`), for one with no Boolean version.  With one target it prints that target's lowering.  Exit
+0 when the two digests are equal.
 """
 from __future__ import annotations
 
@@ -65,12 +66,18 @@ def parse(spec: str, table=None) -> Any:
     from verity.circuits.defs import bind
 
     table = table or registry()
-    m = _TARGET.match(spec.replace(" ", ""))
+    spec = spec.replace(" ", "")
+    sigma = spec.startswith("sigma:")
+    m = _TARGET.match(spec.removeprefix("sigma:"))
     if not m:
         raise ValueError(f"{spec!r}: a target is Name_vN or Name_vN{{K=V,...}}")
     d = table.resolve(m["id"])
     if d is None:
         raise KeyError(f"{m['id']}: not registered")
+    if sigma:
+        from verity.circuits.ops.boolean.versions import sigma_lift
+
+        d = sigma_lift(d, d.version, register=False)
     if m["statics"] is None:
         return bind(d) if getattr(d, "statics", ()) == () and hasattr(d, "body") else d
     kw = dict(kv.split("=", 1) for kv in _split(m["statics"]))
