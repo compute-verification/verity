@@ -1,0 +1,3 @@
+session: cpu_suite
+session: build_selectors
+session: FAILED build_selectors: exit 1: the cc10.3 build is of sources e0ae2c694e18e1470b73805325d592cecc475326507317401509ed1c5ff33e1b67fa6db618ada4b48dd1a8fd81539dfef4c7062b2ce9c6dc1b2bb5feb2448ae4, supported.toml names 2a67e2a623abf78ad506f6cd8354a82409f43cb095b10f82b1d8d5881e255bdc6e09152e957f49dffc0226b41af46b3813ab39f3653844bfeb724d2d7bcdfbf0

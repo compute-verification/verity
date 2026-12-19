@@ -1,0 +1,34 @@
+[1/4] c++ -MMD -MF verity_topk_bindings.o.d -DTORCH_EXTENSION_NAME=verity_dsa_topk -DTORCH_API_INCLUDE_EXTENSION_H -I/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc -I/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable -isystem /users/daniel_reuter/verity-b300/venv312/lib/python3.12/site-packages/torch/include -isystem /users/daniel_reuter/verity-b300/venv312/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /users/daniel_reuter/verity-b300/cuda-12.9/include -isystem /users/daniel_reuter/verity-b300/python/cpython-3.12.16-linux-x86_64-gnu/include/python3.12 -fPIC -std=c++20 -O3 -std=c++17 -DUSE_CUDA -DTORCH_TARGET_VERSION=0x020B000000000000ULL -c /tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/verity_topk_bindings.cpp -o verity_topk_bindings.o 
+[2/4] /users/daniel_reuter/verity-b300/cuda-12.9/bin/nvcc -MD -MF sampler.cuda.o.d -DTORCH_EXTENSION_NAME=verity_dsa_topk -DTORCH_API_INCLUDE_EXTENSION_H -I/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc -I/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable -isystem /users/daniel_reuter/verity-b300/venv312/lib/python3.12/site-packages/torch/include -isystem /users/daniel_reuter/verity-b300/venv312/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /users/daniel_reuter/verity-b300/cuda-12.9/include -isystem /users/daniel_reuter/verity-b300/python/cpython-3.12.16-linux-x86_64-gnu/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -std=c++17 -gencode=arch=compute_103a,code=sm_103a --expt-relaxed-constexpr -DUSE_CUDA -DTORCH_TARGET_VERSION=0x020B000000000000ULL -c /tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/sampler.cu -o sampler.cuda.o 
+/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/sampler.cu(576): warning #128-D: loop is not reachable
+    for (int i = threadIdx.x; i < topK; i += kNumThreadsPerBlock) {
+    ^
+          detected during:
+            instantiation of "void vllm::topKPerRowJob<kNumThreadsPerBlock,kNumBins,useRadixSort,multipleBlocksPerRow,mergeBlocks,deviceLengthAware>(const int *, const float *, int, int, int *, float *, int, int, int) [with kNumThreadsPerBlock=512, kNumBins=2048, useRadixSort=false, multipleBlocksPerRow=false, mergeBlocks=false, deviceLengthAware=false]" at line 662
+            instantiation of "void vllm::topKPerRowDecode<kNumThreadsPerBlock,useRadixSort,multipleBlocksPerRow,mergeBlocks>(const float *, const int *, int *, int, int, int, int, int, float *, int, const int *) [with kNumThreadsPerBlock=512, useRadixSort=false, multipleBlocksPerRow=false, mergeBlocks=false]" at line 780
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/sampler.cu(576): warning #128-D: loop is not reachable
+    for (int i = threadIdx.x; i < topK; i += kNumThreadsPerBlock) {
+    ^
+          detected during:
+            instantiation of "void vllm::topKPerRowJob<kNumThreadsPerBlock,kNumBins,useRadixSort,multipleBlocksPerRow,mergeBlocks,deviceLengthAware>(const int *, const float *, int, int, int *, float *, int, int, int) [with kNumThreadsPerBlock=512, kNumBins=2048, useRadixSort=true, multipleBlocksPerRow=false, mergeBlocks=false, deviceLengthAware=false]" at line 662
+            instantiation of "void vllm::topKPerRowDecode<kNumThreadsPerBlock,useRadixSort,multipleBlocksPerRow,mergeBlocks>(const float *, const int *, int *, int, int, int, int, int, float *, int, const int *) [with kNumThreadsPerBlock=512, useRadixSort=true, multipleBlocksPerRow=false, mergeBlocks=false]" at line 788
+
+/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/sampler.cu(670): warning #177-D: variable "vllm::kGfx950C4AShortRowNumBlocks" was declared but never referenced
+  constexpr int kGfx950C4AShortRowNumBlocks = 3;
+                ^
+
+/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/sampler.cu(671): warning #177-D: variable "vllm::kGfx950C4ALongRowNumBlocks" was declared but never referenced
+  constexpr int kGfx950C4ALongRowNumBlocks = 2;
+                ^
+
+/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/sampler.cu(672): warning #177-D: variable "vllm::kGfx950C4ATwoSplitMinRowLength" was declared but never referenced
+  constexpr int kGfx950C4ATwoSplitMinRowLength = 64 * 1024;
+                ^
+
+[3/4] /users/daniel_reuter/verity-b300/cuda-12.9/bin/nvcc -MD -MF topk.cuda.o.d -DTORCH_EXTENSION_NAME=verity_dsa_topk -DTORCH_API_INCLUDE_EXTENSION_H -I/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc -I/tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable -isystem /users/daniel_reuter/verity-b300/venv312/lib/python3.12/site-packages/torch/include -isystem /users/daniel_reuter/verity-b300/venv312/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /users/daniel_reuter/verity-b300/cuda-12.9/include -isystem /users/daniel_reuter/verity-b300/python/cpython-3.12.16-linux-x86_64-gnu/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -std=c++17 -gencode=arch=compute_103a,code=sm_103a --expt-relaxed-constexpr -DUSE_CUDA -DTORCH_TARGET_VERSION=0x020B000000000000ULL -c /tmp/verity-session.wRZILL/selectors/cc10.3/src/csrc/libtorch_stable/topk.cu -o topk.cuda.o 
+[4/4] c++ topk.cuda.o sampler.cuda.o verity_topk_bindings.o -shared -Wl,-Bsymbolic -L/users/daniel_reuter/verity-b300/venv312/lib/python3.12/site-packages/torch/lib -lc10 -lc10_cuda -ltorch_cpu -ltorch_cuda -ltorch -ltorch_python -L/users/daniel_reuter/verity-b300/cuda-12.9/lib64 -lcudart -o verity_dsa_topk.so
+BUILD-OK /tmp/verity-session.wRZILL/selectors/cc10.3/verity_dsa_topk.so 11c1cbcf755ce3bd90bb6fed2755a22da5c8d85f18f57b9a90f8d6788b3acd61 arch=compute_103a,code=sm_103a (39.2 s)
+the cc10.3 build is of sources e0ae2c694e18e1470b73805325d592cecc475326507317401509ed1c5ff33e1b67fa6db618ada4b48dd1a8fd81539dfef4c7062b2ce9c6dc1b2bb5feb2448ae4, supported.toml names 2a67e2a623abf78ad506f6cd8354a82409f43cb095b10f82b1d8d5881e255bdc6e09152e957f49dffc0226b41af46b3813ab39f3653844bfeb724d2d7bcdfbf0
