@@ -1,0 +1,128 @@
+"""`mla_decode.MlaDecode`'s reference on words: the decode's steps on the word operations, head by head."""
+from __future__ import annotations
+
+from functools import cache
+
+import numpy as np
+
+from verity.circuits.defs import bind
+from verity.circuits.evaluation.reference import evaluate
+from verity.circuits.ops import prims as P
+
+from operations.attention.mla_decode import F_MAX_INIT, F_NINF, F_ONE, F_PINF, L2E
+
+
+@cache
+def _op(name: str):
+    """The word operation ``name`` (the libm pieces are the math operations' word Definitions)."""
+    from op_circuits.registry import flashmla as F
+
+    d = F.WORD[name]
+    if hasattr(d, "evaluate"):
+        return d.evaluate
+    return lambda *a: evaluate(bind(d), *a)[0]
+
+
+def _f(name):
+    return lambda *a: _op(name)(*a)
+
+
+add, mul, fma, fmax, eq, sel = _f("add"), _f("mul"), _f("fma"), _f("fmax"), _f("eq"), _f("sel")
+ex2f, log2f, rcp1, cvt, guard = _f("exp2"), _f("log2"), _f("rcp1"), _f("cvt"), _f("guard")
+e4m3, e8m0, bmul, bsel = _f("e4m3"), _f("e8m0"), _f("bmul"), _f("bsel")
+
+
+def neg(x: int) -> int:
+    return x ^ 0x80000000
+
+
+def stage(nope, scales, rope, valid: int, group_size: int) -> list[int]:
+    x = [bmul(cvt(e4m3(int(n))), e8m0(int(scales[d // group_size]))) for d, n in enumerate(nope)] + [int(r) for r in rope]
+    return [bsel(valid, w, 0) for w in x]
+
+
+def _split(q, rows, valid, scale: int, tile: int, partial: bool, sink: int | None = None):
+    D = len(q)
+    nm, lanes, o = None, None, None
+    for b in range(len(rows) // tile):
+        k, kv = rows[b * tile:(b + 1) * tile], valid[b * tile:(b + 1) * tile]
+        s = []
+        for c in range(tile):
+            acc = 0
+            for t in range(0, D, 16):
+                acc = P.HopperBF16WgmmaDot16.evaluate(acc, *q[t:t + 16], *k[c][t:t + 16])
+            s.append(sel(kv[c], acc, F_NINF))
+        bmax = F_NINF
+        for x in s:
+            bmax = fmax(bmax, x)
+        m_old = F_MAX_INIT if b == 0 else neg(nm)
+        nm = neg(fmax(mul(bmax, scale), m_old))
+        r = None if b == 0 else ex2f(add(m_old, nm))
+        p = [ex2f(fma(x, scale, nm)) for x in s]
+        new = []
+        for t in range(4):
+            cols = [c for c in range(tile) if (c % 8) // 2 == t]
+            acc = p[cols[0]]
+            for c in cols[1:]:
+                acc = add(acc, p[c])
+            new.append(acc if b == 0 else fma(lanes[t], r, acc))
+        o = [0] * D if b == 0 else [mul(x, r) for x in o]
+        pb = [cvt(x) for x in p]
+        for k0 in range(0, tile, 16):
+            o = [P.HopperBF16WgmmaDot16.evaluate(o[d], *pb[k0:k0 + 16], *[k[k0 + j][d] for j in range(16)]) for d in range(D)]
+        lanes = new
+    total = add(add(lanes[0], lanes[1]), add(lanes[2], lanes[3]))
+    empty = eq(total, 0)
+    if not partial:
+        weight = sel(empty, 0, rcp1(add(total, ex2f(add(mul(sink, L2E), nm)))))
+        return [cvt(mul(x, weight)) for x in o]
+    weight = sel(empty, 0, rcp1(total))
+    return [mul(x, weight) for x in o], sel(empty, F_NINF, add(log2f(total), neg(nm)))
+
+
+def _combine(lse: list[int], parts: list[list[int]], sink: int) -> list[int]:
+    mx = F_NINF
+    for x in lse:
+        mx = fmax(mx, x)
+    mx = guard(mx)
+    e = [ex2f(add(x, neg(mx))) for x in lse]
+    lanes = []
+    for ln in range(32):
+        acc = None
+        for s in range(ln, len(lse), 32):
+            acc = e[s] if acc is None else add(acc, e[s])
+        lanes.append(acc)
+    while len(lanes) > 1:
+        h = len(lanes) // 2
+        lanes = [a if b is None else b if a is None else add(a, b) for a, b in zip(lanes[:h], lanes[h:])]
+    total = lanes[0]
+    g = sel(eq(total, 0), F_PINF, add(log2f(total), mx))
+    g_sink = add(g, log2f(add(F_ONE, ex2f(fma(sink, L2E, neg(g))))))
+    g_none = sel(eq(sink, F_NINF), F_PINF, mul(sink, L2E))
+    ng = neg(sel(eq(g, F_PINF), g_none, g_sink))
+    res = [0] * len(parts[0])
+    for s, part in enumerate(parts):
+        w = ex2f(add(lse[s], ng))
+        res = [fma(w, x, r) for x, r in zip(part, res)]
+    return [cvt(x) for x in res]
+
+
+def mla_decode(q, nope, scales, rope, index, lengths, sink, scale: int, *, splits, window: int, group_size: int,
+               tile: int) -> np.ndarray:
+    """q: heads x D bf16; nope, scales, rope, index: the N rows'; lengths: (window_length[, extra_length]); sink: heads f32."""
+    N = splits[-1] * tile
+    valid = []
+    for r in range(N):
+        idx, n, pos = int(index[r]) & 0xFFFFFFFF, int(lengths[0] if r < window else lengths[1]), r if r < window else r - window
+        valid.append(int(idx != 0xFFFFFFFF and np.int32(np.uint32(pos)) < np.int32(np.uint32(n))))
+    rows = [stage(nope[r], scales[r], rope[r], valid[r], group_size) for r in range(N)]
+    out = []
+    for h in range(len(q)):
+        qh = [int(x) for x in q[h]]
+        sp = tuple(splits)
+        if len(sp) == 2:
+            out.append(_split(qh, rows, valid, scale, tile, False, int(sink[h])))
+            continue
+        parts = [_split(qh, rows[a * tile:b * tile], valid[a * tile:b * tile], scale, tile, True) for a, b in zip(sp, sp[1:])]
+        out.append(_combine([p[1] for p in parts], [p[0] for p in parts], int(sink[h])))
+    return np.array(out, dtype=np.uint16)
