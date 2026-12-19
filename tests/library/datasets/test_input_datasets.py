@@ -154,3 +154,11 @@ def test_the_smallest_glm53_load_is_one_greedy_request_of_eight_ids_and_two_outp
     assert ds.kind == "completion-requests" and ds.identity.startswith("generated:token-requests/v1:seed=0:")
     assert (len(record["prompt"]), record["max_tokens"], record["temperature"], record["ignore_eos"]) == (8, 2, 0.0, True)
     assert all(0 <= t < 154820 for t in record["prompt"])
+
+
+def test_a_generated_table_given_in_place_reads_as_the_definition_holding_it():
+    import tomllib
+
+    d = tomllib.loads((D.DEFINITIONS / "glm53_requests_1_8_2.toml").read_text())
+    ds = D.generated(d["kind"], d["generated"])
+    assert (ds.kind, ds.identity, list(ds)) == (lambda n: (n.kind, n.identity, list(n)))(D.open("glm53_requests_1_8_2"))

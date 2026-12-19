@@ -3,14 +3,15 @@
 # phases PHASES names, in order, each in its own process and time box (session.py), over WORK. Phases: cpu (the
 # adapter's CPU suite), build (the canonical selectors and the plain arm's vLLM cooperative top-k, reused by digest),
 # ties (the selectors tie-checked), checkpoint (staged or reused, and checked), plain, record, close, replay and figures
-# (benchmark.py); PHASES unset: all but cpu. A phase reads what an earlier job left in WORK, so a job can run one phase. Each
-# phase's row, and each workload's or epoch's, is in $RESEARCH_RUN_DIR/out/summary.json; the last line names the first
-# failure. Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a supported.toml
-# entry), required; WORK (a directory on the node's shared filesystem kept between jobs; unset, everything is the job's
-# and removed); PHASES; WORKLOADS (benchmark.py's list, RxPxO[@C][/E],...); RECORD (the record in WORK close, replay and
-# figures read, by the job name record printed; default this job's, else the newest); BLOCKS (replay's, I,J or all);
-# TIMEOUTS (phase=minutes,...); CHECKPOINT (a checkpoint directory already there); CHECKPOINT_STAGE (where a job with no
-# WORK stages one, default /dev/shm); CC_SHIM (a directory put first on PATH).
+# (benchmark.py); PHASES unset: all but cpu. A phase reads what an earlier job left in WORK, so a job can run one phase.
+# Each phase's row, and each workload's or epoch's, is in $RESEARCH_RUN_DIR/out/summary.json; the last line names the
+# first failure. Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a
+# supported.toml entry), required; WORK (a directory on the node's shared filesystem kept between jobs; unset,
+# everything is the job's and removed); PHASES; WORKLOADS (benchmark.py's list, DATASET[:SPLIT][@C][/E],...; DATASET a
+# name or RxPxO); RECORD (the record in WORK close, replay and figures read, by the job name record printed; default
+# this job's, else the newest); BLOCKS (replay's, I,J or all); TIMEOUTS (phase=minutes,...); CHECKPOINT (a checkpoint
+# directory already there); CHECKPOINT_STAGE (where a job with no WORK stages one, default /dev/shm); CC_SHIM (a
+# directory put first on PATH).
 set -uo pipefail
 OUT=${RESEARCH_RUN_DIR:?run under research run}/out; mkdir -p "$OUT"
 : "${VERITY_BENCH_VENV:?pass --env VERITY_BENCH_VENV=the pinned vLLM environment}"

@@ -17,8 +17,10 @@ runs plain, record, close and replay over `N` passes of one workload, each pass 
 `throughput_ratio` and `latency_p90_ratio` (the recording arm's over the plain arm's, a sample a pass) where its guard
 holds: every pass served by both arms, each epoch closed, and its replay figure produced over a planned launch.
 
-`plain` and `record` serve a list of workloads (`RxPxO[@C][/E]`: requests, prompt tokens, output tokens, concurrency,
-steps between recorder boundaries; default smallest first, `1x8x2,...`) on one engine start, the recording arm one a
+`plain` and `record` serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
+token-requests dataset of R requests of P prompt tokens decoding O, read through `benchmarks/next/workload.py`;
+concurrency, all of its requests by default; steps between recorder boundaries; default smallest first, `1x8x2,...`)
+on one engine start, the recording arm one a
 boundary interval, each workload its own epoch closed by serving before the next; a refused workload leaves the rest to
 run, an engine that died ends the list. `close` compiles each epoch from the store's files alone; `replay` replays each
 on one second engine and writes its launch stream (`launches/N.jsonl`: each launch's signature and storages, and the

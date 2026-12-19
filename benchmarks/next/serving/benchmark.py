@@ -14,7 +14,6 @@ import fcntl
 import json
 import math
 import os
-import random
 import re
 import shutil
 import signal
@@ -30,9 +29,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from benchmarks.next import workload as W
 from benchmarks.next.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
-WORKLOAD = re.compile(r"(\d+)x(\d+)x(\d+)(?:@(\d+))?(?:/(\d+))?")
+WORKLOAD = re.compile(r"(\w+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
 WORKLOADS = "1x8x2,4x64x16,2x16x24/8,8x64x128@8"
 """The default list, smallest first: one request of 8 prompt tokens decoding 2; four of 64 decoding 16; two crossing
 recorder boundaries every 8 steps; eight at once decoding 128."""
@@ -40,30 +40,48 @@ EVERY_STEPS = 256
 
 
 class Workload(NamedTuple):
-    """``requests`` completions of ``prompt_tokens`` token ids each decoding ``output_tokens``, ``concurrency`` at a
-    time, recorded with a boundary every ``every_steps`` steps; written ``RxPxO[@C][/E]``."""
+    """An input dataset's requests (``dataset``, its ``split`` or all of it; `W.SPELLED` ``RxPxO`` for R token requests
+    of P prompt tokens decoding O), ``concurrency`` at a time, recorded with a boundary every ``every_steps`` steps;
+    written ``DATASET[:SPLIT][@C][/E]``."""
 
-    requests: int
-    prompt_tokens: int
-    output_tokens: int
+    dataset: str
+    split: str
     concurrency: int
     every_steps: int
 
     @property
     def name(self) -> str:
-        return f"{self.requests}x{self.prompt_tokens}x{self.output_tokens}@{self.concurrency}/{self.every_steps}"
+        return f"{self.dataset}{':' + self.split if self.split else ''}@{self.concurrency}/{self.every_steps}"
+
+    def requests(self, model: str, vocabulary: int, seed: int) -> tuple[str, list[dict[str, Any]]]:
+        """The dataset's identity and its requests' bodies for ``model``; a spelled one's ids below ``vocabulary``
+        drawn from ``seed``."""
+        w = W.workload({**W.PARAMETERS, "dataset": self.dataset, "split": self.split}, vocabulary, seed)
+        return w.identity, [{**body, "model": model} for _, body in w.requests]
 
 
 def workloads(text: str) -> list[Workload]:
-    """The comma-separated list ``text``; ValueError naming an entry that is not ``RxPxO[@C][/E]`` of positive
-    integers."""
+    """The comma-separated list ``text``, each entry's concurrency by default all its requests; ValueError naming an
+    entry that is not ``DATASET[:SPLIT][@C][/E]`` of an input dataset or `W.SPELLED` and positive integers."""
+    import input_datasets
+
     out = []
     for item in text.split(","):
         m = WORKLOAD.fullmatch(item.strip())
-        if m is None or not all(int(g) > 0 for g in m.groups() if g is not None):
-            raise ValueError(f"workload {item!r}: REQUESTSxPROMPTxOUTPUT[@CONCURRENCY][/EVERY_STEPS], positive integers")
-        r, p, o, c, e = m.groups()
-        out.append(Workload(int(r), int(p), int(o), int(c or r), int(e or EVERY_STEPS)))
+        if m is None or not all(int(g) > 0 for g in m.groups()[2:] if g is not None):
+            raise ValueError(f"workload {item!r}: DATASET[:SPLIT][@CONCURRENCY][/EVERY_STEPS], a dataset's name or "
+                             "REQUESTSxPROMPTxOUTPUT, and positive integers")
+        name, split, c, e = m.groups()
+        if (s := W.SPELLED.fullmatch(name)) is not None and split is None:
+            count = int(s[1])
+        elif "x" in name and name.replace("x", "").isdigit():
+            raise ValueError(f"workload {item!r}: REQUESTSxPROMPTxOUTPUT of positive integers, with no split")
+        else:
+            try:
+                count = len(input_datasets.open(name, split))
+            except input_datasets.Refused as err:
+                raise ValueError(f"workload {item!r}: {err}") from err
+        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS)))
     return out
 
 
@@ -230,15 +248,6 @@ def recording(configuration: str, store: Path, every_steps: int) -> str:
 def replaying(configuration: str) -> str:
     """The second engine's setting, which its processes arm their pins from as they start."""
     return json.dumps({"configuration": configuration, "extensions": EXTENSIONS}, sort_keys=True)
-
-
-def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab: int, seed: int) -> list[dict]:
-    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids generated from ``seed``, each decoding
-    exactly ``output_tokens`` greedily under its own seed."""
-    rng = random.Random(seed)
-    return [{"model": model, "prompt": [rng.randrange(vocab) for _ in range(prompt_tokens)],
-             "max_tokens": output_tokens, "ignore_eos": True, "temperature": 0.0,
-             "seed": seed + i} for i in range(count)]
 
 
 def quantile(xs: Sequence[float], q: float) -> float:
@@ -523,9 +532,9 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                 if ended is not None:
                     rows.append(row(w.name, None, "not run", ended, workload=w._asdict()))
                     continue
-                requests = bodies(served["model"], w.requests, w.prompt_tokens, w.output_tokens, vocab_size, a.seed)
+                identity, requests = w.requests(served["model"], vocab_size, a.seed)
                 at = log.stat().st_size if log.exists() else 0
-                start, failed, more = time.monotonic(), None, {}
+                start, failed, more = time.monotonic(), None, {"dataset": identity}
                 try:
                     more["served"] = drive(server, requests, w.concurrency)
                 except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
@@ -823,8 +832,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s = sub.add_parser(arm, help=f"serve the workloads {'stock' if arm == 'plain' else 'recording'}")
         s.add_argument("--configuration", required=True, help="a name in adapters/vllm/supported.toml")
         s.add_argument("--checkpoint", type=Path, required=True, help="the configuration's checkpoint directory")
-        s.add_argument("--workloads", default=WORKLOADS, help="RxPxO[@C][/E],...: requests x prompt tokens x output "
-                                                               "tokens, @ concurrency, / steps between boundaries")
+        s.add_argument("--workloads", default=WORKLOADS, help="DATASET[:SPLIT][@C][/E],...: an input dataset, or RxPxO "
+                       "(requests x prompt tokens x output tokens), @ concurrency, / steps between boundaries")
         s.add_argument("--seed", type=int, default=0)
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
@@ -910,12 +919,14 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "arm": "recording", "checkpoint": "", "selectors": "", "stock_topk": "", "workload": "4x64x16", "passes": 3,
-    "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
+    "arm": "recording", "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS, "concurrency": 0,
+    "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
+"""``dataset`` is an input dataset's name or `W.SPELLED`, whose ids are drawn from ``seed``; ``concurrency`` 0 sends
+all of a pass's requests at once."""
 
 
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
-    """The phases plain, record, close and replay over ``passes`` passes of ``workload``, each pass its own epoch;
+    """The phases plain, record, close and replay over ``passes`` passes of the workload, each pass its own epoch;
     their outputs under ``out``."""
     if p["arm"] not in ARMS:
         raise Refused(f"--arm {p['arm']}: one of {', '.join(ARMS)}")
@@ -923,13 +934,17 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         raise Refused(f"--arm {p['arm']}: its driver does not exist yet; serving measures {', '.join(DRIVEN)}")
     if not p["checkpoint"]:
         raise Refused("--checkpoint: the configuration's checkpoint directory")
-    if bad := [k for k in ("passes", "advice_bits") if int(p[k]) < 1]:
+    if bad := [k for k in ("passes", "every_steps", "advice_bits") if int(p[k]) < 1]:
         raise Refused(f"{', '.join('--' + k.replace('_', '-') for k in bad)}: a positive integer")
-    listed = ",".join([str(p["workload"])] * int(p["passes"]))
+    if p["timing"] != "at-once":
+        raise Refused(f"--timing {p['timing']}: serving sends each pass's requests at once, --concurrency at a time")
+    one = f"{p['dataset']}{':' + str(p['split']) if p['split'] else ''}" \
+          f"{'@' + str(p['concurrency']) if int(p['concurrency']) > 0 else ''}/{p['every_steps']}"
+    listed = ",".join([one] * int(p["passes"]))
     try:
         workloads(listed)
     except ValueError as e:
-        raise Refused(f"--workload: {e}") from e
+        raise Refused(f"--dataset {p['dataset']} --split {p['split']!r}: {e}") from e
     if p["selectors"]:
         from verity_vllm.recorder.arming import SELECTORS
 
@@ -955,7 +970,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
                  rows("close", "epochs"), rows("replay", "epochs"))
     numbers = samples([r["served"] for r in plain], [r["served"] for r in record]) if held.held else \
         {"throughput_ratio": [], "latency_p90_ratio": []}
-    return Measured(numbers, held, binaries([str(p["selectors"]), str(p["stock_topk"])]))
+    return Measured(numbers, held, binaries([str(p["selectors"]), str(p["stock_topk"])]),
+                    next((r["dataset"] for r in record if r.get("dataset")), ""))
 
 
 BENCHMARK = Benchmark(

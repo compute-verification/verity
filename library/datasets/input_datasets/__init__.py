@@ -127,6 +127,13 @@ def _generated(name: str, g: Mapping[str, Any]) -> tuple[str, Callable[[], list[
             lambda: fn(seed, params))
 
 
+def generated(kind: str, generation: Mapping[str, Any]) -> Dataset:
+    """The dataset a definition holding ``kind`` and the ``[generated]`` table ``generation`` reads, with that
+    definition's identity, for a dataset spelled by its parameters rather than named."""
+    identity, read = _generated(str(generation["generator"]), generation)
+    return Dataset(kind, identity, read)
+
+
 def open(name: str, split: str | None = None) -> Dataset:
     """The input dataset ``name`` (a file ``definitions/NAME.toml``), or its split ``split``."""
     if name not in _names():

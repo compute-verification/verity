@@ -13,6 +13,8 @@ any dataset.
 ## API
 
 - `open(name, split=None)`: the dataset `definitions/NAME.toml`, or its split.
+- `generated(kind, generation)`: the dataset a definition of `kind` and the `[generated]` table `generation` would
+  read, with its identity, where a caller spells a dataset by its parameters.
 - `Dataset.kind`: one word, what a record is (nothing checks a record against it).
 - `Dataset.identity`: a string that pins what is read: `recorded:sha256=HEX:FORMAT`, or
   `generated:GENERATOR/vVERSION:seed=SEED:parameters-sha256=HEX`; a split, a sample or a shuffle appends

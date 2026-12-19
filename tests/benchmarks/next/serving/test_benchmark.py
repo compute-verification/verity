@@ -18,7 +18,9 @@ from benchmarks.next.serving import benchmark as R
     ({"arm": "nothing"}, "--arm nothing: one of recording, commitment, pouw, poub, attester"),
     ({}, "--checkpoint"),
     ({"checkpoint": "/ck", "passes": 0}, "--passes: a positive integer"),
-    ({"checkpoint": "/ck", "workload": "8x2"}, "--workload: workload '8x2'"),
+    ({"checkpoint": "/ck", "dataset": "8x2"}, "--dataset 8x2 --split '': workload '8x2/256'"),
+    ({"checkpoint": "/ck", "dataset": "nope"}, "--dataset nope --split '': workload 'nope/256': no input dataset"),
+    ({"checkpoint": "/ck", "timing": "rate"}, "--timing rate: serving sends each pass's requests at once"),
 ])
 def test_an_arm_with_no_driver_and_a_missing_or_empty_size_are_refused_by_name(
         tmp_path: Path, parameters: dict, refusal: str) -> None:
@@ -52,10 +54,14 @@ def test_the_arguments_and_the_workload_list() -> None:
     a = R.parse(["record", "--configuration", "c", "--checkpoint", "/ck", "--store", "/s", "--out", "/o"])
     assert (a.configuration, a.checkpoint, a.store, a.port) == ("c", Path("/ck"), Path("/s"), 0)
     assert [w.name for w in R.workloads(a.workloads)][:2] == ["1x8x2@1/256", "4x64x16@4/256"]
-    assert R.workloads("2x16x24@1/8") == [R.Workload(2, 16, 24, 1, 8)]
+    assert R.workloads("2x16x24@1/8") == [R.Workload("2x16x24", "", 1, 8)]
+    assert R.workloads("glm53_requests_1_8_2,glm53_requests_64_512_128@16") == [
+        R.Workload("glm53_requests_1_8_2", "", 1, 256), R.Workload("glm53_requests_64_512_128", "", 16, 256)]
     assert R.parse(["replay", "--store", "/s", "--checkpoint", "/ck", "--out", "/o", "--epochs", "0,2"]).epochs == [0, 2]
     for argv in ([], ["plain", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "0x8x2"],
-                 ["record", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "8x2"]):
+                 ["record", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "8x2"],
+                 ["record", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "1x8x2:head"],
+                 ["plain", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "nope@2"]):
         with pytest.raises(SystemExit):
             R.parse(argv)
 
@@ -88,11 +94,16 @@ def test_the_plain_arm_is_stock_vllm_and_only_the_recording_arm_has_the_adapters
     assert R.stock(served) == {k: served[k] for k in R.STOCK}
 
 
-def test_both_arms_send_the_same_requests_for_one_seed() -> None:
-    one, two = R.bodies("m", 3, 5, 7, 100, 1), R.bodies("m", 3, 5, 7, 100, 1)
-    assert one == two and one != R.bodies("m", 3, 5, 7, 100, 2)
-    assert [b["seed"] for b in one] == [1, 2, 3]
-    assert all(len(b["prompt"]) == 5 and max(b["prompt"]) < 100 and b["max_tokens"] == 7 and b["ignore_eos"] and "min_tokens" not in b for b in one)
+def test_both_arms_send_the_same_requests_for_one_seed_a_spelled_workload_a_token_requests_dataset() -> None:
+    (w,) = R.workloads("3x5x7")
+    (identity, one), (_, two) = w.requests("m", 100, 1), w.requests("m", 100, 1)
+    assert one == two and one != w.requests("m", 100, 2)[1]
+    assert identity.startswith("generated:token-requests/v1:seed=1:")
+    assert all(len(b["prompt"]) == 5 and max(b["prompt"]) < 100 and b["max_tokens"] == 7 and b["ignore_eos"]
+               and b["temperature"] == 0.0 and b["model"] == "m" for b in one)
+    (named,) = R.workloads("glm53_requests_1_8_2")
+    (spelled,) = R.workloads("1x8x2")
+    assert named.requests("m", 154820, 0) == spelled.requests("m", 154820, 0)
 
 
 def test_the_figures_and_the_cost() -> None:

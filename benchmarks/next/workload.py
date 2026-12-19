@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -25,11 +26,32 @@ class Workload:
     requests: tuple[tuple[float, dict[str, Any]], ...]
 
 
-def workload(p: Mapping[str, Parameter]) -> Workload:
-    """The workload ``p``'s `PARAMETERS` name. Refused, naming the parameter, where the dataset, split or rule is not
-    one."""
+SPELLED = re.compile(r"([1-9]\d*)x([1-9]\d*)x([1-9]\d*)")
+"""A token-requests dataset spelled by its sizes, ``RxPxO``: R requests of P prompt token ids each decoding exactly O,
+greedily."""
+
+
+def spelled(text: str, vocabulary: int, seed: int) -> input_datasets.Dataset | None:
+    """The dataset ``text`` spells (`SPELLED`), its token ids below ``vocabulary`` drawn from ``seed``; None where it
+    spells none."""
+    m = SPELLED.fullmatch(text)
+    if m is None:
+        return None
+    r, p, o = map(int, m.groups())
+    return input_datasets.generated("completion-requests", {
+        "generator": "token-requests", "version": 1, "seed": seed, "parameters": {
+            "count": r, "token_ids": [0, vocabulary], "prompt_tokens": [p, p], "output_tokens": [o, o],
+            "sampling": {"temperature": 0.0, "top_p": 1.0, "ignore_eos": True}}})
+
+
+def workload(p: Mapping[str, Parameter], vocabulary: int | None = None, seed: int = 0) -> Workload:
+    """The workload ``p``'s `PARAMETERS` name: a dataset by its name, or `SPELLED` where ``vocabulary`` is given.
+    Refused, naming the parameter, where the dataset, split or rule is not one."""
     try:
-        dataset = input_datasets.open(str(p["dataset"]), str(p["split"]) or None)
+        dataset = spelled(str(p["dataset"]), vocabulary, seed) if vocabulary is not None else None
+        if dataset is not None and p["split"]:
+            raise input_datasets.Refused("unknown-split", f"a spelled dataset has no split {p['split']!r}")
+        dataset = dataset or input_datasets.open(str(p["dataset"]), str(p["split"]) or None)
     except input_datasets.Refused as e:
         raise Refused(f"--dataset {p['dataset']} --split {p['split']!r}: {e}") from e
     if p["timing"] == "at-once":

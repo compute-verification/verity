@@ -95,8 +95,8 @@ def test_the_list_runs_each_workload_as_its_own_epoch_on_one_engine_per_boundary
     assert rc == 0 and len(toy["launched"]) == 2
     assert [(r["name"], r["pass"], r["epoch"], r["engine"]) for r in got["workloads"]] == [
         ("1x1x2@1/256", True, 0, 0), ("2x2x3@2/256", True, 1, 0), ("1x1x4@1/2", True, 3, 1)]
-    assert all(r["served"]["output_tokens"] == r["workload"]["requests"] * r["workload"]["output_tokens"]
-               for r in got["workloads"])
+    assert [r["served"]["output_tokens"] for r in got["workloads"]] == [2, 6, 4]
+    assert all(r["dataset"].startswith("generated:token-requests/v1:seed=0:") for r in got["workloads"])
     store = tmp_path / "store"
     assert [n for n, _ in R.epochs(store)] == [0, 1, 3]
     assert json.loads((store / "record.json").read_text()) == got
@@ -170,11 +170,12 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
 
 
 def test_the_benchmark_measures_each_pass_as_its_own_epoch_and_holds_its_guard(toy, tmp_path: Path) -> None:
-    m = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "workload": "1x1x2", "passes": 2},
+    m = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2", "passes": 2},
                   tmp_path)
     assert m.guard.held, m.guard
     assert {k: len(v) for k, v in m.samples.items()} == {"throughput_ratio": 2, "latency_p90_ratio": 2}
     assert [r["epoch"] for r in json.loads((tmp_path / "close" / "close.json").read_text())["epochs"]] == [0, 1]
+    assert m.dataset.startswith("generated:token-requests/v1:seed=0:")
 
 
 def in_process(toy: dict[str, Any]) -> Any:

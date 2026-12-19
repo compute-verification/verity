@@ -45,3 +45,12 @@ def test_the_result_record_carries_the_identity_read(tmp_path: Path) -> None:
     r = B.run("fake", b, "c", {}, tmp_path)
     assert r.dataset == W.workload(W.PARAMETERS).identity
     assert B.Result.from_json((tmp_path / "result.json").read_text()) == r
+
+
+def test_a_spelled_dataset_reads_as_the_definition_of_the_same_parameters() -> None:
+    assert W.workload({**W.PARAMETERS, "dataset": "1x8x2"}, 154820, 0) == W.workload(W.PARAMETERS)
+    assert len(W.workload({**W.PARAMETERS, "dataset": "3x5x7"}, 100, 1).requests) == 3
+    with pytest.raises(B.Refused, match="no input dataset '1x8x2'"):
+        W.workload({**W.PARAMETERS, "dataset": "1x8x2"})
+    with pytest.raises(B.Refused, match="a spelled dataset has no split 'head'"):
+        W.workload({**W.PARAMETERS, "dataset": "1x8x2", "split": "head"}, 100)
