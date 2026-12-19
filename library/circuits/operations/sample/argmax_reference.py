@@ -13,11 +13,11 @@ def values(words: np.ndarray, fmt: str) -> np.ndarray:
 
 
 def argmax(logits: np.ndarray, fmt: str, nan: str) -> np.ndarray:
-    """`ArgmaxIndex_v1{FORMAT=fmt, NAN=nan}` on each row (the last axis) of ``logits``: the first index of the maximum, +0 = -0;
-    "never": index 0 when logits[0] is a NaN, no other NaN taken; "first": the first NaN when the row holds one."""
+    """`ArgmaxIndex_v1{format=fmt, nan=nan}` on each row (the last axis) of ``logits``: the first index of the maximum, +0 = -0;
+    "skipped": index 0 when logits[0] is a NaN, no other NaN taken; "selected": the first NaN when the row holds one."""
     f = values(logits, fmt)
     isnan = np.isnan(f)
     best = np.argmax(np.where(isnan, -np.inf, f), axis=-1)
-    if nan == "first":
+    if nan == "selected":
         return np.where(isnan.any(axis=-1), np.argmax(isnan, axis=-1), best).astype(np.int32)
     return np.where(isnan[..., 0], 0, best).astype(np.int32)

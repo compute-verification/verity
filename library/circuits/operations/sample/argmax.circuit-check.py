@@ -12,8 +12,8 @@ def _boolean_roots() -> list[Any]:
     from operations.sample import argmax as A
 
     return [
-        *(bind(A.ArgmaxIndex, V=v, FORMAT="bf16", NAN="never", REDUCTION="tree") for v in (50, 200, 4161)),
-        *(bind(A.ArgmaxIndex, V=v, FORMAT="f32", NAN="never", REDUCTION="tree") for v in (2, 200)),
-        *(bind(A.ArgmaxIndex, V=v, FORMAT=f, NAN="first", REDUCTION="tree") for f in ("bf16", "f32") for v in (1, 64, 130)),
-        *(bind(A.ArgmaxIndex, V=16, FORMAT=f, NAN="never", REDUCTION="scan") for f in ("bf16", "f32")),
+        *(bind(A.ArgmaxIndex, width=v, format="bf16", nan="skipped", reduction="tree") for v in (50, 200, 4161)),
+        *(bind(A.ArgmaxIndex, width=v, format="f32", nan="skipped", reduction="tree") for v in (2, 200)),
+        *(bind(A.ArgmaxIndex, width=v, format=f, nan="selected", reduction="tree") for f in ("bf16", "f32") for v in (1, 64, 130)),
+        *(bind(A.ArgmaxIndex, width=16, format=f, nan="skipped", reduction="scan") for f in ("bf16", "f32")),
     ]

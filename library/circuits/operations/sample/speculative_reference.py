@@ -9,12 +9,12 @@ M32 = 0xFFFFFFFF
 
 
 def greedy(drafts: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """`SpeculativeAccept_v1{MODE=greedy, V=None}`: (verdicts, accepted, tokens), i32 words; target rows of V bf16 logits
+    """`SpeculativeAccept_v1{mode=greedy, width=None}`: (verdicts, accepted, tokens), i32 words; target rows of bf16 logits
     are first reduced by `argmax`."""
     drafts = np.asarray(drafts, np.int64) & M32
     target = np.asarray(target)
     if target.dtype == np.uint16:
-        target = argmax(target, "bf16", "never")
+        target = argmax(target, "bf16", "skipped")
     target = target.astype(np.int64) & M32
     K = drafts.shape[-1]
     verdicts = np.cumprod(drafts == target[..., :K], axis=-1).astype(np.int64)
@@ -32,7 +32,7 @@ def at_index(rows: np.ndarray, d: np.ndarray) -> np.ndarray:
 
 
 def rejection(target: np.ndarray, uniforms: np.ndarray, drafts: np.ndarray, recovered: np.ndarray, bonus: np.ndarray) -> np.ndarray:
-    """`SpeculativeAccept_v1{MODE=rejection}`: the K + 1 i32 tokens; target K f32 words, or K rows of V read at the drafts."""
+    """`SpeculativeAccept_v1{mode=rejection}`: the K + 1 i32 tokens; target K f32 words, or K rows read at the drafts."""
     target = np.asarray(target, np.uint32)
     if target.ndim == np.asarray(drafts).ndim + 1:
         target = at_index(target, drafts)
@@ -62,4 +62,4 @@ def recovered_token(target: np.ndarray, inverse_noise: np.ndarray, draft: np.nda
     t[rows, d[rows]] = 0
     with np.errstate(all="ignore"):
         s = t.view(np.float32) * np.asarray(inverse_noise, np.uint32).view(np.float32)
-    return argmax(s.view(np.uint32), "f32", "first")
+    return argmax(s.view(np.uint32), "f32", "selected")

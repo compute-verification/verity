@@ -46,27 +46,27 @@ def test_reference_is_the_replaced_definitions(V):
     from op_circuits.registry import b1, ref_prims, token_select_nan_first, torch_sampler
 
     x, y = _rows(48, V, "bf16"), _rows(48, V, "f32")
-    assert _eq(evaluate_batch(bind(token_select_nan_first.TokenSelectNanFirst, V=V), x), R.argmax(x, "bf16", "first"))
-    assert _eq(evaluate_words(bind(torch_sampler.F32ArgmaxNanFirst, V=V), y), R.argmax(y, "f32", "first"))
+    assert _eq(evaluate_batch(bind(token_select_nan_first.TokenSelectNanFirst, V=V), x), R.argmax(x, "bf16", "selected"))
+    assert _eq(evaluate_words(bind(torch_sampler.F32ArgmaxNanFirst, V=V), y), R.argmax(y, "f32", "selected"))
     if V > 1:
-        assert _eq(evaluate_batch(bind(b1.TokenSelect, V=V), x), R.argmax(x, "bf16", "never"))
-        assert _eq(evaluate_batch(bind(ref_prims.ArgmaxRef, V=V, DT="f32"), y), R.argmax(y, "f32", "never"))
+        assert _eq(evaluate_batch(bind(b1.TokenSelect, V=V), x), R.argmax(x, "bf16", "skipped"))
+        assert _eq(evaluate_batch(bind(ref_prims.ArgmaxRef, V=V, DT="f32"), y), R.argmax(y, "f32", "skipped"))
 
 
-@pytest.mark.parametrize("fmt,nan,red", [("bf16", "never", "tree"), ("bf16", "first", "tree"), ("f32", "never", "tree"),
-                                         ("f32", "first", "tree"), ("bf16", "never", "scan"), ("f32", "never", "scan")])
+@pytest.mark.parametrize("fmt,nan,red", [("bf16", "skipped", "tree"), ("bf16", "selected", "tree"), ("f32", "skipped", "tree"),
+                                         ("f32", "selected", "tree"), ("bf16", "skipped", "scan"), ("f32", "skipped", "scan")])
 def test_gates_are_the_reference(fmt, nan, red):
     for V in (2, 70):
         x = _rows(32, V, fmt)
-        assert _eq(evaluate_words(bind(A.ArgmaxIndex, V=V, FORMAT=fmt, NAN=nan, REDUCTION=red), x), R.argmax(x, fmt, nan))
+        assert _eq(evaluate_words(bind(A.ArgmaxIndex, width=V, format=fmt, nan=nan, reduction=red), x), R.argmax(x, fmt, nan))
 
 
 @pytest.mark.parametrize("old,statics", [
-    ("ArgmaxStep_v2", dict(d="ArgmaxScanStep", FORMAT="bf16")),
-    ("ArgmaxLeaf_v1{G=8,FIRST=0,FINAL=0}", dict(d="ArgmaxTreeLeaf", G=8, FORMAT="bf16", NAN="never", FIRST=False, FINAL=False)),
-    ("ArgmaxMerge_v1{G=4,IW=6,FINAL=1}", dict(d="ArgmaxTreeMerge", G=4, LEVEL=1, FORMAT="bf16", FINAL=True)),
-    ("F32ArgmaxLeaf_v1{G=2,FIRST=1,FINAL=1}", dict(d="ArgmaxTreeLeaf", G=2, FORMAT="f32", NAN="never", FIRST=True, FINAL=True)),
-    ("TokenSelect_v2{V=50}", dict(d="ArgmaxIndex", V=50, FORMAT="bf16", NAN="never", REDUCTION="tree")),
+    ("ArgmaxStep_v2", dict(d="ArgmaxIndexElement", format="bf16")),
+    ("ArgmaxLeaf_v1{G=8,FIRST=0,FINAL=0}", dict(d="ArgmaxIndexGroup", size=8, level=0, format="bf16", nan="skipped", first=False, final=False)),
+    ("ArgmaxMerge_v1{G=4,IW=6,FINAL=1}", dict(d="ArgmaxIndexGroup", size=4, level=1, format="bf16", nan=None, first=False, final=True)),
+    ("F32ArgmaxLeaf_v1{G=2,FIRST=1,FINAL=1}", dict(d="ArgmaxIndexGroup", size=2, level=0, format="f32", nan="skipped", first=True, final=True)),
+    ("TokenSelect_v2{V=50}", dict(d="ArgmaxIndex", width=50, format="bf16", nan="skipped", reduction="tree")),
 ])
 def test_lowering_is_the_replaced_definitions(old, statics):
     d = getattr(A, statics.pop("d"))
@@ -77,15 +77,15 @@ def test_lowering_is_the_replaced_definitions(old, statics):
 
 #: each replaced Boolean Definition's pin -> the new pin of the same circuit
 SAME = {
-    "ArgmaxStep_v2": "ArgmaxScanStep_v1{FORMAT='bf16'}",
-    "TokenSelect_v2{V=50}": "ArgmaxIndex_v1{V=50,FORMAT='bf16',NAN='never',REDUCTION='tree'}",
-    "TokenSelect_v2{V=200}": "ArgmaxIndex_v1{V=200,FORMAT='bf16',NAN='never',REDUCTION='tree'}",
-    "ArgmaxLeaf_v1{G=50,FIRST=1,FINAL=1}": "ArgmaxTreeLeaf_v1{G=50,FORMAT='bf16',NAN='never',FIRST=True,FINAL=True}",
-    "ArgmaxLeaf_v1{G=64,FIRST=1,FINAL=0}": "ArgmaxTreeLeaf_v1{G=64,FORMAT='bf16',NAN='never',FIRST=True,FINAL=False}",
-    "ArgmaxLeaf_v1{G=64,FIRST=0,FINAL=0}": "ArgmaxTreeLeaf_v1{G=64,FORMAT='bf16',NAN='never',FIRST=False,FINAL=False}",
-    "ArgmaxMerge_v1{G=4,IW=6,FINAL=1}": "ArgmaxTreeMerge_v1{G=4,LEVEL=1,FORMAT='bf16',FINAL=True}",
-    "ArgmaxMerge_v1{G=2,IW=12,FINAL=1}": "ArgmaxTreeMerge_v1{G=2,LEVEL=2,FORMAT='bf16',FINAL=True}",
-    "F32ArgmaxLeaf_v1{G=2,FIRST=1,FINAL=1}": "ArgmaxTreeLeaf_v1{G=2,FORMAT='f32',NAN='never',FIRST=True,FINAL=True}",
+    "ArgmaxStep_v2": "ArgmaxIndexElement_v1{format='bf16'}",
+    "TokenSelect_v2{V=50}": "ArgmaxIndex_v1{width=50,format='bf16',nan='skipped',reduction='tree'}",
+    "TokenSelect_v2{V=200}": "ArgmaxIndex_v1{width=200,format='bf16',nan='skipped',reduction='tree'}",
+    "ArgmaxLeaf_v1{G=50,FIRST=1,FINAL=1}": "ArgmaxIndexGroup_v1{size=50,level=0,format='bf16',nan='skipped',first=True,final=True}",
+    "ArgmaxLeaf_v1{G=64,FIRST=1,FINAL=0}": "ArgmaxIndexGroup_v1{size=64,level=0,format='bf16',nan='skipped',first=True,final=False}",
+    "ArgmaxLeaf_v1{G=64,FIRST=0,FINAL=0}": "ArgmaxIndexGroup_v1{size=64,level=0,format='bf16',nan='skipped',first=False,final=False}",
+    "ArgmaxMerge_v1{G=4,IW=6,FINAL=1}": "ArgmaxIndexGroup_v1{size=4,level=1,format='bf16',nan=None,first=False,final=True}",
+    "ArgmaxMerge_v1{G=2,IW=12,FINAL=1}": "ArgmaxIndexGroup_v1{size=2,level=2,format='bf16',nan=None,first=False,final=True}",
+    "F32ArgmaxLeaf_v1{G=2,FIRST=1,FINAL=1}": "ArgmaxIndexGroup_v1{size=2,level=0,format='f32',nan='skipped',first=True,final=True}",
 }
 
 
@@ -96,9 +96,9 @@ def test_pins_are_the_replaced_pins():
 
 
 def test_launch():
-    assert A.launch("aten.argmax", 154880, "bfloat16") == dict(V=154880, FORMAT="bf16", NAN="first", REDUCTION="tree")
-    assert A.launch("greedy_sample", 151936, "bfloat16") == dict(V=151936, FORMAT="bf16", NAN="never", REDUCTION="scan")
+    assert A.launch("aten.argmax", 154880, "bfloat16") == dict(width=154880, format="bf16", nan="selected", reduction="tree")
+    assert A.launch("greedy_sample", 151936, "bfloat16") == dict(width=151936, format="bf16", nan="skipped", reduction="scan")
     with pytest.raises(ValueError):
         A.launch("aten.argmax", 16, "float16")
     with pytest.raises(ValueError):
-        bind(A.ArgmaxIndex, V=16, FORMAT="bf16", NAN="first", REDUCTION="scan").signature()
+        bind(A.ArgmaxIndex, width=16, format="bf16", nan="selected", reduction="scan").signature()

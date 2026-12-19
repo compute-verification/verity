@@ -12,8 +12,8 @@ def _boolean_roots() -> list[Any]:
     from operations.sample import speculative as P
 
     return [
-        *(bind(P.SpeculativeAccept, K=k, MODE=m, V=None) for m in ("greedy", "rejection") for k in (1, 3)),
-        *(bind(P.SpeculativeAccept, K=3, MODE=m, V=200) for m in ("greedy", "rejection")),
-        bind(P.SpeculativeRecoveredToken, V=200),
-        *(bind(P.RecoveredScoreGroup, G=g) for g in (8, 64)),
+        *(bind(P.SpeculativeAccept, draft_count=k, mode=m, width=None) for m in ("greedy", "rejection") for k in (1, 3)),
+        *(bind(P.SpeculativeAccept, draft_count=3, mode=m, width=200) for m in ("greedy", "rejection")),
+        bind(P.SpeculativeRecoveredToken, width=200),
+        *(bind(P.SpeculativeRecoveredTokenGroup, size=g) for g in (8, 64)),
     ]
