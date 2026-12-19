@@ -1,11 +1,15 @@
-"""`flash.FlashAttention`'s reference on bf16 and f32 words in numpy: each tile's steps on the word operations, row by row."""
+"""`flash.FlashAttention`'s and `flash.FlashAttentionHead`'s reference on bf16 and f32 words in numpy: each tile's steps on
+the word operations, row by row."""
 from __future__ import annotations
+
+from types import SimpleNamespace
 
 import numpy as np
 
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops import mufu as M
 from verity.circuits.ops import prims as P
+from verity.circuits.ops import scalar as SC
 
 _DOT = {"ampere_mma": P.AmpereBF16TcDot16.evaluate, "hopper_wgmma": P.HopperBF16WgmmaDot16.evaluate}
 mul, sub, add = W.F32MulFtz.evaluate, W.F32SubFtz.evaluate, W.F32AddFtz.evaluate
@@ -252,3 +256,132 @@ def lut_attention(q, k, k_scale: int, v, v_scales, v_first, scale: int) -> np.nd
         t = np.float32(np.float32(np.float32(y * r) + np.float32(z * _f32w(int(v_first[c])))) * _f32w(int(v_scales[c])))
         out.append(CP.F32ToBf16Rn.evaluate(_w32(t)))
     return np.array(out, dtype=np.uint16)
+
+
+# --- FlashAttentionHead: one causal head without flush to zero ----------------------------------------------------------------
+
+def _head_routine(name: str, routine: str):
+    from operations.math.libdevice_reference import ROUTINES
+
+    run, S = ROUTINES[name], SimpleNamespace(routine=routine)
+    return lambda xs: [int(x) for x in run(S, np.asarray(xs, dtype=np.uint64))]
+
+
+#: the word operations without flush to zero, every NaN the GPU's
+I = SimpleNamespace(
+    add=W.F32AddV2.evaluate, mul=W.F32MulV2.evaluate, fma=W.F32FmaV2.evaluate, div=W.F32DivV2.evaluate,
+    add_ftz=W.F32AddFtzV2.evaluate, neg=SC.F32Neg.evaluate, fmax=SC.F32Fmaxf.evaluate, guard=W.GuardNegInfZero.evaluate,
+    bf16=P.F2fpBf16.evaluate, f32=P.Bf16ToF32.evaluate, step=P.HopperBF16WgmmaDot16.evaluate,
+    ex2=_head_routine("Exp2F32", "ex2_approx"), exp=_head_routine("ExpF32", "cuda_expf"),
+    log=_head_routine("LogF32", "cuda_logf"), lg2=_head_routine("Log2F32", "special_function"))
+POS_INF, ONE = 0x7F800000, 0x3F800000
+
+
+def _head_word(x: float) -> int:
+    return int(np.array([x], np.float32).view(np.uint32)[0])
+
+
+def _head_value(u: int) -> np.float32:
+    return np.array([u], np.uint32).view(np.float32)[0]
+
+
+def head_scale(D: int) -> int:
+    return _head_word(D ** -0.5)
+
+
+def head_scale_log2(D: int) -> int:
+    return _head_word(float(np.float32(D ** -0.5)) * 1.4426950408889634)
+
+
+def head_dot(q, k) -> int:
+    """The scores' chain: k16 steps over the width from +0."""
+    acc = 0
+    for t in range(0, len(q), 16):
+        acc = I.step(acc, *q[t:t + 16], *k[t:t + 16])
+    return acc
+
+
+def _head_bad(x: int) -> bool:
+    return x & 0x7FFFFFFF == 0 or W.f32_is_nan(x)
+
+
+def _head_lane(c: int) -> int:
+    return (c % 8) // 2
+
+
+def head_tile(q, k, v, visible: int, state=None):
+    """One key tile: (m, four lane sums, o) from ``state`` (None at a row's first tile)."""
+    BN, D = len(k), len(q)
+    L = head_scale_log2(D)
+    s = [head_dot(q, k[c]) for c in range(visible)]
+    tmax = s[0]
+    for x in s[1:]:
+        tmax = I.fmax(tmax, x)
+    if visible < BN:
+        tmax = I.fmax(tmax, NEG_INF)
+    m = tmax if state is None else I.fmax(state[0], tmax)
+    ms = I.mul(I.guard(m), L)
+    p = I.ex2([I.add(I.mul(x, L), I.neg(ms)) for x in s])
+    if state is not None:
+        f = I.ex2([I.mul(I.add(state[0], I.neg(m)), L)])[0]
+    lanes = []
+    for ln in range(4):
+        cols = [c for c in range(visible) if _head_lane(c) == ln]
+        acc = I.fma(state[1][ln], f, p[cols[0]]) if state is not None else p[cols[0]] if cols else 0
+        for c in cols[1:]:
+            acc = I.add(acc, p[c])
+        lanes.append(acc)
+    pb = [I.bf16(x) for x in p] + [0] * (BN - visible)
+    o = [0] * D if state is None else [I.mul(x, f) for x in state[2]]
+    for k0 in range(0, BN, 16):
+        o = [I.step(o[d], *pb[k0:k0 + 16], *[v[k0 + j][d] for j in range(16)]) for d in range(D)]
+    return m, lanes, o
+
+
+def head_end(state, D: int, bad_word: int):
+    """(o / total, LSE): the inverse 1 and the LSE ``bad_word`` at a total of 0 or NaN."""
+    m, l, o = state
+    tot = I.add(I.add(l[0], l[2]), I.add(l[1], l[3]))
+    inv = ONE if _head_bad(tot) else I.div(ONE, tot)
+    lse = bad_word if _head_bad(tot) else I.fma(m, head_scale(D), I.mul(I.lg2([tot])[0], LN2))
+    return [I.mul(x, inv) for x in o], lse
+
+
+def head_combine(o, lse):
+    """The four splits' O (f32) and LSE -> the row's O (bf16) and LSE."""
+    lmax = lse[0]
+    for x in lse[1:]:
+        lmax = I.fmax(lmax, x)
+    lmax = I.guard(lmax)
+    e = I.exp([I.add(x, I.neg(lmax)) for x in lse])
+    lsum = I.add(I.add(e[0], e[2]), I.add(e[1], e[3]))
+    logsum = POS_INF if _head_bad(lsum) else I.add(I.log([lsum])[0], lmax)
+    w = I.exp([I.add(x, I.neg(logsum)) for x in lse])
+    acc = [0] * len(o[0])
+    for s in range(len(lse)):
+        acc = [I.fma(w[s], o[s][d], acc[d]) for d in range(len(acc))]
+    return [I.bf16(x) for x in acc], logsum
+
+
+def head_row(q, k, v, r: int, tile_keys: int, split: bool):
+    """Query row r of a head over its keys k, v (at least the tiles through r's): O (bf16) and the LSE."""
+    BN, D = tile_keys, len(q)
+    n, visible = r // BN + 1, r % BN + 1
+
+    def block(b):
+        return k[b * BN:(b + 1) * BN], v[b * BN:(b + 1) * BN]
+    if split:
+        parts = [head_end(head_tile(q, *block(s), visible if s == n - 1 else BN), D, NEG_INF) for s in range(n)]
+        parts += [([0] * D, NEG_INF)] * (4 - n)
+        return head_combine([p[0] for p in parts], [p[1] for p in parts])
+    st = head_tile(q, *block(n - 1), visible)
+    for b in range(n - 2, -1, -1):
+        st = head_tile(q, *block(b), BN, st)
+    o, lse = head_end(st, D, POS_INF)
+    return [I.bf16(x) for x in o], lse
+
+
+def flash_attention_head(q, k, v, tile_keys: int, split: bool = False):
+    """A head's causal attention: O (keys x width bf16) and the LSE (keys f32)."""
+    rows = [head_row(q[r], k, v, r, tile_keys, split) for r in range(len(q))]
+    return np.array([o for o, _ in rows], np.uint64), np.array([lse for _, lse in rows], np.uint64)
