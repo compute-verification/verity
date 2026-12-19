@@ -66,7 +66,7 @@ lowrisk_lane = true
 # devices pin beside them and run or read as `auditor`: the challenger's (the checkpoint manifest its model registry
 # reads) and the verifier's (benchmarks/one_stage/, which its compose
 # gate's `served_verdicts.sh compose` runs with that directory on sys.path; the fixture registration `bw_party --fixture`
-# holds), with the memory line of record computed from the verifier's runs (auditor_line.py); and the guards that hold
+# holds); and the guards that hold
 # everything else to those rules: the Lean check (tools/verity/lean/), the
 # whole-tree invariants (root tests/: the import order and its listing, verifier cost), the check and this file
 # (tools/check/), the graph
@@ -86,7 +86,7 @@ lowrisk_excludes = ["*.lean", "lean-audit.json", "lakefile.*", "lean-toolchain",
                     "verity/protocols/registration/verifier/", "verity/protocols/run/verifier/", "verity/protocols/remote/verifier/", "verity/protocols/onsite/verifier/", "verity/protocols/accounting/verifier/", "verity/site/",
                     "verity/party.py", "verity/protocol.py", "verity/build.py", "verity/channel.py", "verity/site/device.py", "verity/errors.py", "tests/verity/", "calibration/hardware/",
                     "verity/protocols/accounting/memory/poub/attester/", "adapters/vllm/manifests/checkpoints-int8.json",
-                    "benchmarks/one_stage/", "verity/protocols/accounting/memory/poub/verifier/bandwidth-mem69-v2.json", "benchmarks/poub_session/auditor_line.py",
+                    "benchmarks/one_stage/", "verity/protocols/accounting/memory/poub/verifier/bandwidth-mem69-v2.json",
                     "__init__.py",
                     "verity/circuits/", "verity/circuits/ops/", "verity/circuits/silicon/", "verity/circuits/kernels/", "verity/commitments/", "verity/commitments/crypto/", "verity/commitments/randomness/",
                     "tools/verity/lean/", "tests/", "tools/check/", "tools/verity/graph/", ".gitattributes",
@@ -107,7 +107,7 @@ verdict_excludes = ["verity/protocols/run/verifier/", "verity/protocols/remote/v
 # `verdict_excludes` and a duplicate. Together they free no file under a `verifier/` or `attester/` directory, of a trusted
 # place or the soundness path (tests/import_order.toml), no Lean, lock or Lake file, nothing under tools/verity/lean/, and
 # none of the code an auditor's device runs outside an `attester/` or `verifier/` directory (tests/test_lowrisk_excludes.py):
-# benchmarks/one_stage/ and benchmarks/poub_session/auditor_line.py stay on the whole check with
+# benchmarks/one_stage/ stays on the whole check with
 # the devices. The quick tier runs the root's suite on every
 # change, a changed test module's slow tests too; `main`'s whole check after the landing runs every suite with its slow tests,
 # the Lean steps, circuit-check and Flock's Rust build, and a red there reverts the PR it names

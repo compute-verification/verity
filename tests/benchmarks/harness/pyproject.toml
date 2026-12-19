@@ -113,7 +113,7 @@ inputs = [
     # the harness and the benchmarks whose doors it runs import the vLLM adapter through its public interface only, which a
     # test checks against the interface's list of public modules
     "benchmarks/overhead", "benchmarks/prove", "benchmarks/exfiltration", "benchmarks/recursion_e2e",
-    "benchmarks/poub_session/summary.py", "verity/protocol.py",
+    "verity/protocol.py",
     "verity/channel.py", "verity/site/__init__.py", "verity/site/device.py", "verity/errors.py", "verity/party.py", "verity/runtime/__init__.py",
     "verity/runtime/handshake.py", "verity/runtime/framing.py", "tools/config/verity_config",
     # and `verity bench inference_only --stated-only`, run as its own process, prices the stated policy with the

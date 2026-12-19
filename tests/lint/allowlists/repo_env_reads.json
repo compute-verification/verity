@@ -22,7 +22,6 @@
     {"file": "infra/slack-events/service/slack_events/router.py", "count": 1},
     {"file": "library/circuits/op_circuits/numerics/_jit.py", "count": 3},
     {"file": "library/circuits/op_circuits/numerics/dense_rows.py", "count": 1},
-    {"file": "tests/benchmarks/poub_session/test_gate.py", "count": 2},
     {"file": "tests/benchmarks/poub_session/test_lease.py", "count": 1},
     {"file": "tests/benchmarks/pouw/test_pearl_c_sm120.py", "count": 1},
     {"file": "tests/benchmarks/pouw/test_pearl_c_sm90.py", "count": 1},

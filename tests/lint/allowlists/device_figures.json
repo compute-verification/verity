@@ -9,7 +9,6 @@
     {"file": "library/circuits/op_circuits/registry/sparse_mla_split.py", "count": 1, "lane": "proofs"},
     {"file": "library/circuits/op_circuits/registry/tp_allreduce_nodes.json", "count": 2, "lane": "proofs"},
     {"file": "benchmarks/numerical/bench-instances/v1/manifest.json", "count": 1, "lane": "compute-accounting"},
-    {"file": "benchmarks/poub_session/auditor_line.py", "count": 1, "lane": "memory-accounting"},
     {"file": "calibration/census/workloads.json", "count": 2, "lane": "compute-accounting"},
     {"file": "calibration/machine_model/data/devices/sm_100/sheet.toml", "count": 1, "lane": "compute-accounting"},
     {"file": "calibration/machine_model/data/devices/sm_90/sheet.toml", "count": 1, "lane": "compute-accounting"},
