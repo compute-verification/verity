@@ -323,10 +323,7 @@ OWN_CAPS = {
     **dict.fromkeys(("security/Definitions/ResourceAccounting/Gates", "security/Definitions/ResourceAccounting/Guarantees/Gates.lean",
                      "security/Proofs/ResourceAccounting/Gates"),
                     "the stacking gates' caps, what a block's outputs cap in units; Pearl's is PoUW's"),
-    **dict.fromkeys(tuple(f"benchmarks/{b}/"
-                          for b in ("pous", "poub_session", "vllm_encoded", "kv_filler", "codec_tensor")),
-                    "PoUS's and PoUB's benchmarks' caps (an RTT allowance, a period's cap, a buffer's rows, a fill's "
-                    "CTAs); Pearl's is PoUW's"),
+    "benchmarks/poub_session/": "PoUB's benchmark's caps (an RTT allowance, a period's cap); Pearl's is PoUW's",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda/row_table": "a row table's `cap` counts its leaves",
     "verity/protocols/accounting/compute/pouw/verifier/window.py": "a session's cap, the most tile instances one session holds",
     "verity/protocols/accounting/compute/pouw/verifier/lean/window/": "`window.py`'s session cap in its Lean port",

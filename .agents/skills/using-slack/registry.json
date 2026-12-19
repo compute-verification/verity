@@ -458,7 +458,6 @@
         "security/Definitions/Pous/",
         "security/Proofs/Pous/",
         "calibration/bandwidth/",
-        "benchmarks/kv_filler/",
         "verity/protocols/accounting/memory/poub/attester/live_verifier/",
         "benchmarks/poub_session/",
         "calibration/rate_squaring/",
