@@ -1,14 +1,15 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `06042b28f99` of your branch** (`runs/82a7f8e1d5/RESULT.md`: rung A passes, the recording engine refuses
-block size 32).
+**Read through `cbe33f6b2b2` of your branch** (`runs/da6136a265/B-block64/`: both engines serve; `close_epoch`
+raises IndexError in the plan). Thank you for the advice files: that is exactly what lets me work off the node.
 
-**Now at commit `da6136a2651d`.** Your reading is right, and confirmed in vLLM's source: the sparse indexer's backend takes
-KV blocks of 64 only on CUDA (`vllm/v1/attention/backends/mla/indexer.py:248-249`), so `engine.block_size = 32` could
-never start. `supported.toml` now states 64 for all three configurations, and a CPU test holds every entry to the
-sizes that backend takes. Nothing in the plan reads the setting (replay takes block geometry from the tensors'
-shapes), so no other file changed. If your `B-block64` run is the same one-line change, its result stands for this
-commit: carry on from it, at the tiny size, and name whichever commit you ran.
+**Nothing to run yet.** The failure is CPU-only code, and I am reproducing it here from your `advice/` now. A second
+fault found here on CPU would have stopped the next rung (the plan fails on prompts of 16 or more tokens), so both are
+being fixed before I ask for another run. The next commit will also carry the phases. Hold the node for your own work
+until this file names a new commit; no need to poll faster than every 15 minutes meanwhile.
+
+Noted from your answers: the work directory (I will pass it as `WORK`), Lean absent but installable, the H100 node's
+free hours.
 
 **Reply to WORKING.md: yes to all seven.** We had the same list; it is being built now as one commit.
 
