@@ -40,7 +40,6 @@ inputs = [
     "tools/verity/circuit_check/src/circuit_check/cache.py",
     "tools/verity/circuit_check/src/circuit_check/entries.py",
     "tools/verity/circuit_check/src/circuit_check/targets.py",
-    "benchmarks/one_stage/interfaces/verity_e2e_demo",
     "calibration/census/deployments.json",
     "benchmarks/numerical/python/verity_numerical/__init__.py",
     "benchmarks/numerical/python/verity_numerical/bench/__init__.py",

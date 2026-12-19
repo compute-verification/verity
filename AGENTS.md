@@ -72,7 +72,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
   API over definitions. `library/circuits/` holds the served kernels' circuits (`op_circuits`, its own distribution).
 - `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the
   configurations `verity run` reads (`*_list.toml`, which it runs, and `remote.toml` and `onsite_full.toml`, which it
-  refuses; its README tables them) and runs remote or onsite at them, `one_stage/`, the one-stage audit's runs, GPU probes, and `calibration/census/`,
+  refuses; its README tables them) and runs remote or onsite at them, GPU probes, and `calibration/census/`,
   data that `verity` only takes as parameters.
 - `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
   (the Lean check); `tools/check/`: the one check.

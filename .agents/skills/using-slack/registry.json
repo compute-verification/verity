@@ -132,7 +132,6 @@
         "security/Definitions/Hash/",
         "security/Proofs/Hash/",
         "verity/protocols/registration/verifier/registration.py",
-        "tests/benchmarks/one_stage/settings.py",
         "benchmarks/definitions/numerics/cuda/",
         "verity/protocols/interface/",
         "security/Properties/Challenger.lean",

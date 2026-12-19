@@ -40,7 +40,6 @@ POUW = tuple(f"lean-suites:verity-pouw-benchmarks:{k}/3" for k in (1, 2, 3))
 ATTESTER = tuple(f"lean-suites:verity/protocols/accounting/network/verifier:{k}/3" for k in (1, 2, 3))
 VLLM = tuple(f"lean-suites:verity-vllm:{k}/3" for k in (1, 2, 3))
 FLOCK = tuple(f"lean-suites:verity-flock:{k}/6" for k in range(1, 7))
-ONE_STAGE = tuple(f"lean-suites:benchmarks/one_stage:{k}/7" for k in range(1, 8))
 #: the one-process suites in three parts, part K in group K; the network attester's, in three parts too, puts 3 beside the audit,
 #: 1 beside lean-build and 2 with the Rust build
 ONE_PROCESS = ("verity-pouw-verifier-difftest", "verity-lean-audit")
@@ -48,10 +47,10 @@ THIRDS = tuple(tuple(f"lean-suites:{s}:{k}/3" for s in ONE_PROCESS) for k in (1,
 #: the suites in parts, each its parts
 SPLIT = {"verity-core-composition": COMPOSITION, "verity-pouw-benchmarks": POUW, "verity-vllm": VLLM, "verity-flock": FLOCK,
          "verity/protocols/accounting/network/verifier": ATTESTER,
-         **{s: tuple(t[i] for t in THIRDS) for i, s in enumerate(ONE_PROCESS)}, "benchmarks/one_stage": ONE_STAGE}
+         **{s: tuple(t[i] for t in THIRDS) for i, s in enumerate(ONE_PROCESS)}}
 #: the lean-suites every plan runs beside the security analysis's audit, and beside lean-build; the rest go with the Rust build
 BESIDE_AUDIT = (VLLM[0], *FLOCK[:2], "lean-suites:verity-core-evaluate", "lean-suites:pous-verifier", ATTESTER[2], *THIRDS[0],
-                COMPOSITION[2], POUW[2], ONE_STAGE[4])
+                COMPOSITION[2], POUW[2])
 BESIDE_BUILD = (*FLOCK[2:], "lean-suites:verity/protocols/proof/recursion/verifier/vstar_cli", ATTESTER[0], *THIRDS[1],
                 COMPOSITION[0], POUW[1], VLLM[2])
 WITH_RUST = (COMPOSITION[1], POUW[0], VLLM[1], ATTESTER[1], *THIRDS[2], "lean-suites:*")
@@ -152,12 +151,11 @@ def test_every_plan_runs_each_suite_in_parts_on_more_than_one_shard(n):
     """The suites that declare parts by test id: lean-suites' parts are its suites with each of those as its parts, and every
     plan's shards, gated and after landing, hold each part once and no shard all of a suite's, so no shard runs one whole:
     the one-process suites (two parts of one on a shard run in one process), the composition and PoUW suites one part on
-    each of three shards, vLLM's too, Flock's two beside the audit and four beside lean-build, and the one-stage
-    benchmark's part holding its longest test beside the audit and its other six with the Rust build."""
+    each of three shards, vLLM's too, and Flock's two beside the audit and four beside lean-build."""
     assert CHECK.suite_parts() == {s: len(parts) for s, parts in SPLIT.items()}
     assert SUITES == [x for s in CHECK.AFTER_LEAN
                       for x in ([p.removeprefix("lean-suites:") for p in SPLIT[s]] if s in SPLIT else [s])]
-    most = {"verity-flock": 4, "benchmarks/one_stage": 6}
+    most = {"verity-flock": 4}
     for gated in (True, False):
         shards = [CHECK.shard(f"{k}/{n}", gated)["parts"] for k in range(1, n + 1)]
         for suite, parts in SPLIT.items():
@@ -169,8 +167,6 @@ def test_every_plan_runs_each_suite_in_parts_on_more_than_one_shard(n):
         rust = next(s for s in shards if "flock-circuit-build" in s)
         assert [[p for p in s if p in VLLM] for s in (audit, rust, build)] == [[p] for p in VLLM]
         assert [p for p in audit if p in FLOCK] == list(FLOCK[:2]) and [p for p in build if p in FLOCK] == list(FLOCK[2:])
-        assert [p for p in audit if p in ONE_STAGE] == [ONE_STAGE[4]]
-        assert [p for p in rust if p in ONE_STAGE] == [p for p in ONE_STAGE if p != ONE_STAGE[4]]
 
 
 @pytest.mark.parametrize("n", sorted(D.plans()))
@@ -205,20 +201,6 @@ def test_every_shard_runs_lean_suites_after_the_lean_build_they_need(tmp_path, n
                 f"shard {k}/{n} runs lean-suites with no lean-build before it ({ran}): keep lean-build in "
                 f"`DECLARATION.needed`'s closure of the shard's jobs (`check.groups`), or name it in that shard of "
                 f"tools/check/ci.toml's {n}-pod plan")
-
-
-def test_the_one_stage_audits_longest_test_runs_on_its_part():
-    """The one-stage audit's longest test, served_cases' inference-only case on the 4,32,4 class (benchmarks/one_stage),
-    is most of its suite's time. By test id it hashes to its part 5 of seven, which every plan runs beside the security
-    analysis's audit; a rename that moves it fails here, and the plans are placed again."""
-    GUARD = _module("verity_suite_guard_for_shards", ROOT / "tools" / "check" / "guard" / "verity_suite_guard.py")
-    suite, m, part, nodeid = ("tests/benchmarks/one_stage", 7, ONE_STAGE[4],
-                              "test_served_cases.py::test_the_inference_only_case_on_the_4_32_4_class_is_accepted_at_its_budgets")
-    path, _, name = nodeid.partition("::")
-    assert f"def {name}(" in (ROOT / suite / path).read_text(), nodeid
-    assert part.endswith(f":{GUARD.id_part(nodeid, m)}/{m}"), (nodeid, part)
-    for n in sorted(D.plans()):
-        assert sum(part in CHECK.shard(f"{k}/{n}", False)["parts"] for k in range(1, n + 1)) == 1, n
 
 
 @pytest.mark.parametrize("n", sorted(D.plans()))
