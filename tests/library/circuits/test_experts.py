@@ -149,3 +149,19 @@ def test_launch_rule_is_the_adapters(major, tile, swap, dot):
     assert (S["scale_order"], S["step"].name, S["depth_tile"]) == (ORDER[swap], dot, 128)
     assert fp8_moe.launch_dot(major, tile[0], tile[1], tile[3], swap).name == dot
     bind(X.ExpertMatmul, **S).signature()
+
+
+@pytest.mark.slow
+def test_ffn_gates_are_the_replaced_kernel():
+    """`ExpertFfn_v1` (trtllm) on one token against the replaced `MoeFfnTrtllm_v1`'s kernel, which chains the trtllm twins; about
+    14 s at the smallest statics the routine takes (depth and width 128)."""
+    from op_circuits.registry import trtllm_moe_routed as OLDF
+
+    from operations.moe import ffn as FF
+
+    E, K, H, NI = 2, 1, 128, 128
+    ports = [_f32((1, E), -2, 2), _f32((1, E), 0, .1), _e4m3((1, H)), _f32((1, 1), 0, .1), _e4m3((1, E, 2 * NI, H)),
+             _f32((1, E, 2, 1), 0, .1), _e4m3((1, E, H, NI)), _f32((1, E, 1, 1), 0, .1)]
+    got = evaluate_words(bind(FF.ExpertFfn, experts=E, k=K, scale=2.5, depth=H, width=NI, routine="trtllm"), *ports)
+    want, _ = OLDF.routed_rows(*ports, E=E, TOPK=K, SCALE=2.5, H=H, I=NI)
+    assert np.array_equal(np.asarray(got).reshape(1, H), want)

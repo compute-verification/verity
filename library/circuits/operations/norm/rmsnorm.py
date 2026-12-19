@@ -30,8 +30,8 @@ from verity.circuits.refs import Coll, Explicit, array_of, coll_concat, strided_
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry.boolean_dsa import bit_ops, own_gates, replayed
-from op_circuits.registry.traced_parts import replay, split
+from op_circuits.registry.boolean_dsa import bit_ops
+from operations.replay import own_gates, replay_traced, replayed, split
 
 __all__ = ["ROUTINES", "RmsNorm", "RmsNormApply", "RmsNormBlockApply", "RmsNormScale", "launch"]
 
@@ -221,12 +221,12 @@ RmsNormApply = CompositeDefinition("RmsNormApply", 1, ("width", "residual"), _ap
 
 def _square(C, z):
     zf = fp.bf16_to_f32(z)
-    return [fp.f32_mul(C, zf, zf, ir_nan=True), replay(_output_parts("cuda")[1], C, z)]
+    return [fp.f32_mul(C, zf, zf, ir_nan=True), replay_traced(_output_parts("cuda")[1], C, z)]
 
 
 def _square_accumulate(C, z, acc):
     zf = fp.bf16_to_f32(z)
-    return [fp.f32_fma(C, zf, zf, acc), replay(_output_parts("cuda")[1], C, z)]
+    return [fp.f32_fma(C, zf, zf, acc), replay_traced(_output_parts("cuda")[1], C, z)]
 
 
 def _eight_squares(C, *x):
@@ -234,7 +234,7 @@ def _eight_squares(C, *x):
     acc = fp.f32_fma(C, xf[0], xf[0], fp.f32_mul(C, xf[1], xf[1], ir_nan=True))
     for j in range(2, TRITON_COLUMNS):
         acc = fp.f32_fma(C, xf[j], xf[j], acc)
-    return [acc] + [replay(_output_parts("triton")[1], C, v) for v in x]
+    return [acc] + [replay_traced(_output_parts("triton")[1], C, v) for v in x]
 
 
 def _square_return(S=None):

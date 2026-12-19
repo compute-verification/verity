@@ -1,5 +1,33 @@
 {
  "definitions": {
+  "GatherIndex_v1{rows=1024,index_bits=10,format='f32'}": {
+   "and": 32736,
+   "type": "ab2909f567dbfd40a755674b48e249e5639bcfe60b78a5e70215cb82ed86eb8d97d5f7e146e1f1d85c8dc0cd7468799a9001db64ac13d8619f70e990053b1c2a"
+  },
+  "GatherIndex_v1{rows=2,index_bits=22,format='f32'}": {
+   "and": 704,
+   "type": "fb701309ba230174dbf31cc26eed2ce41886e68b1027f332836e775e28f3d308ad752c1a2d4c03359029646ebe4c1553fff51f5921f193b073ddf101ff2f888d"
+  },
+  "GatherIndex_v1{rows=7,index_bits=32,format='bf16'}": {
+   "and": 576,
+   "type": "76a1e3cdf24a7a381102d7582b420f52af9bc9f7c808cfbe470c417fe5fe6b7cb109e62a02719914a52cae1ade08ca2faa9882a2be28d365e6310915e05e4a75"
+  },
+  "GatherIndex_v1{rows=7,index_bits=32,format='e4m3'}": {
+   "and": 288,
+   "type": "906fd3debc941ab986a01ac03b3d1eb96c334a80999efe330b5b0b8b0e32140a236884f646617d5fdb7708fe937b34e928ee8214b65b1dcfb19199b15ba620bb"
+  },
+  "GatherIndex_v1{rows=7,index_bits=32,format='f32'}": {
+   "and": 1152,
+   "type": "390f721032f4da705517d1af8541066172d56c83a1bdfc7f2ae3bf2f1c489e825082edce244ba1a2106ef8182f595902c51ee67d3c104fca11ae4c817a64c5b6"
+  },
+  "GatherIndex_v1{rows=7,index_bits=32,format='i32'}": {
+   "and": 1152,
+   "type": "d45a9b4b8671a038941e693a5f21a986470ec92e5fe7e30577e266aa4df3f1dfd5b728149f0d1e09d7c7acb3336d3d2d259101bc79942889ddc0221bae456c66"
+  },
+  "GatherIndex_v1{rows=76,index_bits=10,format='f32'}": {
+   "and": 2592,
+   "type": "93c55e61dffa3aa82d85251d7d6008a0fa2c1b061572f6de942aa1e51370fe1fd1894daf36b96dc56e53d77935e83e972532fca7b0c690dd3a83caa9bfd3b5f7"
+  },
   "GatherRoute_v1{stage=0,rank_bits=3,swap=True}": {
    "and": 5,
    "type": "1bf51c8cb05e0cafbf2af7dbed14e49e9eac5f51810b4f559a2534c15d29f43088a4a93b49b457e6a7658d3d6096b14bfbcdfafbec0c50367d2ac97884158770"
@@ -179,6 +207,26 @@
   "GatherTags_v1{size=9,k=8}": {
    "and": 18,
    "type": "83f44a4b17838ba10425dec864c9d0144c0e075fbbe87c938f378b89f0e13c41e23004183a40dfe1c3b8941f330a9c7c1ec4dc1ce391e2e9c2a0089c3edd9293"
+  },
+  "Gather_v1{rows=1100,format='f32'}": {
+   "and": 36032,
+   "type": "6362d427bdad8184a992f55c6139224d22ae22560ec9c43e9d2ef79458ed7f99992d65bab0901640d795683163a993cfa3bc0b2f4991e8a09cb650909282bc55"
+  },
+  "Gather_v1{rows=7,format='bf16'}": {
+   "and": 576,
+   "type": "76a1e3cdf24a7a381102d7582b420f52af9bc9f7c808cfbe470c417fe5fe6b7cb109e62a02719914a52cae1ade08ca2faa9882a2be28d365e6310915e05e4a75"
+  },
+  "Gather_v1{rows=7,format='e4m3'}": {
+   "and": 288,
+   "type": "906fd3debc941ab986a01ac03b3d1eb96c334a80999efe330b5b0b8b0e32140a236884f646617d5fdb7708fe937b34e928ee8214b65b1dcfb19199b15ba620bb"
+  },
+  "Gather_v1{rows=7,format='f32'}": {
+   "and": 1152,
+   "type": "390f721032f4da705517d1af8541066172d56c83a1bdfc7f2ae3bf2f1c489e825082edce244ba1a2106ef8182f595902c51ee67d3c104fca11ae4c817a64c5b6"
+  },
+  "Gather_v1{rows=7,format='i32'}": {
+   "and": 1152,
+   "type": "d45a9b4b8671a038941e693a5f21a986470ec92e5fe7e30577e266aa4df3f1dfd5b728149f0d1e09d7c7acb3336d3d2d259101bc79942889ddc0221bae456c66"
   }
  }
 }

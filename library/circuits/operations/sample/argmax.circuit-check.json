@@ -104,6 +104,10 @@
    "and": 746,
    "type": "aeae9ab2bb556ca744da820de6bdb6810135e661a862d6cb1efe53c880746f1dda684565560991fecbd253850cdb61c1ad7a81678da1d62a827c4f1948b8b10f"
   },
+  "ArgmaxIndexStep_v1": {
+   "and": 247,
+   "type": "fb3ab78ab108e1dd515c6c5294f757f6447226dfcc96946b5a094637e2d6afa48ba6180876c58f9303a756efd8f65870b5cd971be6aefe7eb796f21975fe9766"
+  },
   "ArgmaxIndex_v1{width=1,format='bf16',nan='selected',reduction='tree'}": {
    "and": 0,
    "type": "748680fed566d73dedb7f889c2f7729306950464a22cd91d3bd73f369a2def10ad46d39239cbe681fbc3cefbe1eee3eb410c5842c3db7f1813e14fd3c098407b"

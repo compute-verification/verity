@@ -4,7 +4,7 @@
     EmbeddingPositionMask_v1{width}         (position: i64, x: width bf16) -> width bf16
 
 start None: the table is the whole vocabulary, and a token outside [0, rows) (a negative one included) selects 0x7FFF in every
-column, `GatherBf16x{rows}_v2`'s fill. start s: the table is rows s .. s + rows - 1 of a vocabulary split over ranks, and a
+column, `Gather_v1{rows, "bf16"}`'s fill. start s: the table is rows s .. s + rows - 1 of a vocabulary split over ranks, and a
 token outside them selects +0, the row another rank holds; an all-reduce of the ranks' rows is the whole row. The reference is
 `embedding_reference`. `EmbeddingPositionMask_v1` is x with every word +0 where the token's position is 0 (the MTP draft's
 embedding of the first token), the whole i64 compared: signed position <= 0 and 0 <= position.
@@ -18,6 +18,8 @@ from verity.circuits.ops.boolean import scalar as SC
 from verity.circuits.refs import Coll, concat, strided_view
 from verity.circuits.types import Array
 
+from operations.select.gather import Gather
+
 __all__ = ["EmbeddingPositionMask", "TokenEmbedding", "launch"]
 
 BF16 = Array(16, BL.BIT)
@@ -25,10 +27,7 @@ TOKEN = Array(32, BL.BIT)
 
 
 def _gather(V: int):
-    """`GatherBf16x{V}_v2`, the gather's Definition."""
-    from op_circuits.registry.boolean_gather import gather_bf16
-
-    return gather_bf16(V)
+    return bind(Gather, rows=V, format="bf16")
 
 
 def _signature(S):
@@ -38,7 +37,7 @@ def _signature(S):
 
 
 def _body(B, S, token, table):
-    """Column j is `GatherBf16x{rows}_v2` of column j of the table by the token (start s: by token - s, and +0 unless
+    """Column j is `Gather_v1{rows, "bf16"}` of column j of the table by the token (start s: by token - s, and +0 unless
     s <= token <= s + rows - 1)."""
     L, V, H = BF16.leaves, S.rows, S.width
     cols = Coll(Array(H, Array(V, BF16)), concat([strided_view(table, L * j, L, L * H, 1, L * V) for j in range(H)]))

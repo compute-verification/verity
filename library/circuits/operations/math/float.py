@@ -62,7 +62,7 @@ from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
 from op_circuits.registry.boolean_deepgemm import _ceil as _power_of_two_ceil_body
-from op_circuits.registry.boolean_dsa import replayed
+from operations.replay import replayed
 from op_circuits.registry.token_select_nan_first import Bf16IsNan as _is_nan_bf16_words
 from operations.math.routines import body, build, choose, gates, routines
 

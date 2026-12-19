@@ -1,4 +1,13 @@
-"""Rows gathered through a routing network: k rows out of ``size``, each output the row its switches' settings route to it.
+"""One word gathered by an index, and rows gathered through a routing network.
+
+    Gather_v1{rows, format}
+        (index: i32, column: rows words of format) -> column[index] for 0 <= index < rows (unsigned), else the format's fill
+
+``format`` is "bf16" (fill 0x7FFF), "f32" (0x7FC00000), "e4m3" (0x7F) or "i32" (0xFFFFFFFF). The gather is the multiplexer
+tree over the index's bits (`GatherIndex_v1`); past 1024 words, the chunks of 1024 by the index's low 10 bits, then their
+words by the rest.
+
+Rows gathered through a routing network: k rows out of ``size``, each output the row its switches' settings route to it.
 
     GatherRows_v1{rows, size, k, width, word_bits, network}
         (settings: switches(size, k, network) bits, x: rows x width words of word_bits[, x_pad: size - rows such rows when
@@ -27,6 +36,7 @@ from __future__ import annotations
 
 from verity.circuits import boolean as BL
 from verity.circuits.boolean.forms import NOT, ZERO, add, mux
+from verity.circuits.boolean.gather import gather
 from verity.circuits.boolean.trace import part
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops.boolean import elementwise as EW
@@ -35,7 +45,7 @@ from verity.circuits.types import Array, Tuple
 
 from operations.select import gather_reference as R
 
-__all__ = ["GatherRoute", "GatherRows", "GatherSettings", "GatherSwitch", "GatherTags", "launch"]
+__all__ = ["Gather", "GatherIndex", "GatherRoute", "GatherRows", "GatherSettings", "GatherSwitch", "GatherTags", "launch"]
 
 BIT = BL.BIT
 WORDS = (8, 16, 32)
@@ -51,6 +61,55 @@ def _refuse_row(b: dict) -> str | None:
     if b.get("width") is not None and b["width"] < 1:
         return f"rows of W >= 1 words (width={b['W']})"
     return None
+
+
+# --- one word by an index ------------------------------------------------------------------------------------------------------
+
+#: format -> (its word's bits, the word an index past the column selects)
+FORMATS = {"bf16": (16, 0x7FFF), "f32": (32, 0x7FC00000), "e4m3": (8, 0x7F), "i32": (32, 0xFFFFFFFF)}
+CHUNK_BITS = 10
+CHUNK = 1 << CHUNK_BITS
+
+
+def _index_signature(S):
+    if S.format not in FORMATS or not 1 <= S.rows <= 1 << S.index_bits:
+        raise ValueError(f"GatherIndex: {S.rows} {S.format} words by a {S.index_bits}-bit index")
+    word = Array(FORMATS[S.format][0], BIT)
+    return (("index", Array(S.index_bits, BIT)), ("column", Array(S.rows, word))), word
+
+
+GatherIndex = part("GatherIndex", ("rows", "index_bits", "format"), _index_signature,
+                   lambda C, S, index, *column: gather(C, index, list(column), FORMATS[S.format][1]),
+                   "column[index] by an unsigned index, the format's fill past rows: the multiplexer tree over its bits.")
+
+
+def _gather_signature(S):
+    if S.format not in FORMATS or S.rows < 1:
+        raise ValueError(f"Gather: {S.rows} words of format {S.format!r} (one of {sorted(FORMATS)})")
+    word = Array(FORMATS[S.format][0], BIT)
+    return (("index", Array(32, BIT)), ("column", Array(S.rows, word))), word
+
+
+def _gather(B, S, index, column):
+    n, f = S.rows, S.format
+    if n <= CHUNK:
+        return B.call(bind(GatherIndex, rows=n, index_bits=32, format=f), index, column)
+    word = Array(FORMATS[f][0], BIT)
+    full, r = divmod(n, CHUNK)
+    lo = index[0:CHUNK_BITS]
+    words = []
+    if full:
+        chunks = Coll(Array(full, Array(CHUNK, word)), column.refs.slice(0, full * CHUNK * word.leaves))
+        words.append(B.batch(bind(GatherIndex, rows=CHUNK, index_bits=CHUNK_BITS, format=f), lo, chunks, axes=(None, 0)).refs)
+    if r:
+        words.append(B.call(bind(GatherIndex, rows=r, index_bits=CHUNK_BITS, format=f), lo, column[full * CHUNK:n]).refs)
+    m = full + (1 if r else 0)
+    return B.call(bind(GatherIndex, rows=m, index_bits=32 - CHUNK_BITS, format=f), index[CHUNK_BITS:32],
+                  Coll(Array(m, word), concat(words)))
+
+
+Gather = CompositeDefinition("Gather", 1, ("rows", "format"), _gather_signature, _gather, conformance="exact-model-tested",
+                             doc="column[index] for 0 <= index < rows, else the format's fill (the module's doc).")
 
 
 # --- the switch ----------------------------------------------------------------------------------------------------------------

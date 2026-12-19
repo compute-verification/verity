@@ -42,6 +42,8 @@ from verity.circuits.ops.boolean import scalar as SC
 from verity.circuits.refs import Coll, Explicit, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
+from operations.select.gather import Gather
+
 __all__ = ["ExpertMatmul", "ExpertMatmulElementF32", "ExpertMatmulTileE4m3", "ExpertMatmulElement", "ExpertMatmulTile",
            "ExpertMatmulGroupE4m3", "ExpertMatmulRow", "F32ToBf16Satfinite", "launch"]
 
@@ -78,10 +80,6 @@ def _blocks(n: int, g: int) -> int:
     return -(-n // g)
 
 
-def _gathers():
-    from op_circuits.registry import boolean_fp8_moe, boolean_gather
-
-    return {"bf16": boolean_gather.gather_bf16, "e4m3": boolean_fp8_moe.gather_e4m3, "f32": boolean_gather.gather_f32}
 
 
 def _columns(stack: Coll, E: int, K: int, word) -> Coll:
@@ -108,7 +106,7 @@ def _row_signature(S):
 
 def _row(B, S, expert, stack):
     """``row[k] = stack[expert][k]``: one gather over the experts' words per k."""
-    return B.batch(_gathers()[S.format](S.experts), expert, _columns(stack, S.experts, S.depth, WORDS[S.format]), axes=(None, 0))
+    return B.batch(bind(Gather, rows=S.experts, format=S.format), expert, _columns(stack, S.experts, S.depth, WORDS[S.format]), axes=(None, 0))
 
 
 ExpertMatmulRow = CompositeDefinition("ExpertMatmulRow", 1, ("experts", "depth", "format"), _row_signature, _row, doc=_row.__doc__,

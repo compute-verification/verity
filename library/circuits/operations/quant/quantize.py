@@ -295,7 +295,7 @@ def _group_body(B, S, x):
 
 
 def _replayed(inner: CompositeDefinition, statics, signature):
-    from op_circuits.registry.boolean_dsa import replayed
+    from operations.replay import replayed
 
     return replayed(inner, statics, signature)
 

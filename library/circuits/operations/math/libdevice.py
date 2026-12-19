@@ -42,7 +42,7 @@ from op_circuits.registry import masked_mha_fa4 as FA4
 from op_circuits.registry import moe as MOE
 from op_circuits.registry import trtllm_moe as TM
 from op_circuits.registry.boolean_activation import tanh_bf16
-from op_circuits.registry.boolean_dsa import replay, replayed
+from operations.replay import replay, replayed
 from op_circuits.registry.boolean_flashmla import _exp2, _log2, _rcp1
 from op_circuits.registry.boolean_gate_ops import mufu_lg2_mantissa
 from op_circuits.registry.boolean_moe import ex2_approx_in, ex2_approx_out, nv_expf_in, nv_expf_out

@@ -87,7 +87,7 @@ def _ops(B):
 def _routed(name: str, statics: tuple, signature, body, flat: tuple = ("flashmla", "flashmla_prefill")) -> CompositeDefinition:
     """The Definition whose circuit, under a routine in ``flat``, is ``body`` traced as one circuit per binding, and otherwise
     ``body``'s Calls."""
-    from op_circuits.registry.boolean_dsa import replayed
+    from operations.replay import replayed
 
     inner = CompositeDefinition(name, 1, statics, signature, body, doc=body.__doc__ or "", register=False)
     traced = EW.specialized(name, 1, statics, replayed(inner, statics, signature), signature, register=False)

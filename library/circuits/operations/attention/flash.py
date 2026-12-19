@@ -249,7 +249,7 @@ def _steps(B):
 
 def _flat(name: str, statics: tuple, signature, body) -> CompositeDefinition:
     """``body`` traced as one circuit per binding."""
-    from op_circuits.registry.boolean_dsa import replayed
+    from operations.replay import replayed
 
     inner = CompositeDefinition(name, 1, statics, signature, body, doc=body.__doc__ or "", register=False)
     return EW.specialized(name, 1, statics, replayed(inner, statics, signature), signature, doc=body.__doc__ or "")

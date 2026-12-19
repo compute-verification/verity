@@ -1,4 +1,4 @@
-"""`GatherRows_v1` and `GatherSettings_v1`: their reference against the Definitions they replace, their gates against their
+"""`Gather_v1`, `GatherRows_v1` and `GatherSettings_v1`: their reference against the Definitions they replace, their gates against their
 reference, and their lowering against the replaced Boolean Definitions' pinned digests."""
 from __future__ import annotations
 
@@ -78,3 +78,13 @@ def test_lowering_is_the_replaced_definitions(module, key, target):
 
 def test_launch():
     assert G.launch(5000, 2048, 576, 8) == (dict(size=6144, k=2048), dict(rows=5000, size=6144, k=2048, width=576, word_bits=8, network="butterfly"))
+
+
+@pytest.mark.parametrize("format,rows", [("bf16", 7), ("bf16", 1030), ("f32", 5), ("e4m3", 3), ("i32", 6)])
+def test_gather_lowers_as_the_replaced_gathers(format, rows):
+    from op_circuits.registry import boolean_fp8_moe as BF
+    from op_circuits.registry import boolean_gather as BGA
+
+    old = {"bf16": BGA.gather_bf16, "f32": BGA.gather_f32, "e4m3": BF.gather_e4m3, "i32": BGA.gather_i32}[format](rows)
+    a, b = L.lower(old), L.lower(bind(G.Gather, rows=rows, format=format))
+    assert (a.ands, a.type) == (b.ands, b.type)

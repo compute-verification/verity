@@ -1,4 +1,5 @@
-"""circuit-check's bindings of `operations.select.gather`, at small statics of each network, word width and pad."""
+"""circuit-check's bindings of `operations.select.gather`, at small statics of each network, word width and pad, and the
+one-word gather of each format, past 1024 words once."""
 from __future__ import annotations
 
 from typing import Any
@@ -21,4 +22,6 @@ def _boolean_roots() -> list[Any]:
         bind(G.GatherSettings, size=9, k=8),
         bind(G.GatherSettings, size=20, k=16),
         bind(G.GatherSettings, size=33, k=8),
+        *[bind(G.Gather, rows=7, format=f) for f in ("bf16", "f32", "e4m3", "i32")],
+        bind(G.Gather, rows=1100, format="f32"),
     ]

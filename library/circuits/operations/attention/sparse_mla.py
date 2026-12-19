@@ -50,7 +50,7 @@ from op_circuits.registry import prims as P
 
 from operations.attention import indexer as IX
 from op_circuits.registry.boolean_attention import AttnDotStepA, Fa3InvSum, _Bits, _scale_row, _softmax, _step_row
-from op_circuits.registry.boolean_dsa import replay
+from operations.replay import replay
 from op_circuits.registry.boolean_sparse_mla import SparseMlaDotStep, SparseMlaDotStepB
 from op_circuits.registry.boolean_sparse_mla_split import F32GtZeroFtz, F32NeZeroFtz, MufuLg2Ftz
 
