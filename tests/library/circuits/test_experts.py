@@ -40,7 +40,7 @@ def _ids(E: int) -> np.ndarray:
 
 
 def _statics(**s) -> dict:
-    return dict(dict(experts=None, routed_weight=False, group_size=None, depth_tile=None, swap_operands=None, quantization=None, routine="triton"), **s)
+    return dict(dict(experts=None, routed_weight=False, group_size=None, depth_tile=None, scale_order=None, quantization=None, routine="triton"), **s)
 
 
 def _bind(S: dict, d=X.ExpertMatmul):
@@ -58,7 +58,7 @@ def test_bf16_gates_are_the_reference():
 @pytest.mark.parametrize("dot,swap", [("HopperE4m3MmaV2Dot32", True), ("BlackwellE4m3QmmaDot32", False),
                                       ("HopperE4m3QgmmaDot32", True)])
 def test_e4m3_gates_are_the_reference(dot, swap):
-    S = _statics(experts=3, depth=64, width=3, format="e4m3", routed_weight=True, step=dot, group_size=32, depth_tile=32, swap_operands=swap)
+    S = _statics(experts=3, depth=64, width=3, format="e4m3", routed_weight=True, step=dot, group_size=32, depth_tile=32, scale_order=ORDER[swap])
     ports = [_e4m3((P, 64)), _f32((P, 2), 0, .1), _ids(3), _f32((P,), 0, 1), _e4m3((P, 3, 3, 64)), _f32((P, 3, 1, 2), 0, .1)]
     assert np.array_equal(evaluate_words(_bind(S), *ports), R.experts(S, *ports))
 
@@ -89,7 +89,7 @@ def test_reference_is_the_replaced_numerics():
 
     xq, sx, wq, ws, g = _e4m3((1, 128)), _f32((1, 2), 0, .1), _e4m3((1, 40, 128)), _f32((1, 1, 2), 0, .1), _f32((1,), 0, 1)
     for dot, twin in (("HopperE4m3MmaV2Dot32", "mmav2"), ("BlackwellE4m3QmmaDot32", "blackwell"), ("HopperE4m3QgmmaDot32", "hopper")):
-        S = _statics(depth=128, width=40, format="e4m3", routed_weight=True, step=dot, group_size=64, depth_tile=32, swap_operands=True)
+        S = _statics(depth=128, width=40, format="e4m3", routed_weight=True, step=dot, group_size=64, depth_tile=32, scale_order="weight_first")
         want, _nf = FR.moe_expert_fp8_block_row(xq[0], sx[0], wq[0], ws[0], G=64, KB=32, swap=True, g=int(g[0]), dot=twin)
         assert np.array_equal(R.experts(S, xq, sx, g, wq, ws)[0], want), dot
 
@@ -106,6 +106,7 @@ def _pin(module: str, key: str) -> dict:
     return json.loads((OLD / f"{module}.circuit-check.json").read_text())["definitions"][key]
 
 
+ORDER = {False: "activation_first", True: "weight_first"}
 E4M3 = dict(experts=None, width=1, format="e4m3")
 PINS = [
     ("boolean_sigma", "MoeExpertGemm_v3{E=2,K=16,N=2,DOT=HopperBF16WgmmaDot16_v2}",
@@ -113,11 +114,11 @@ PINS = [
     ("boolean_sigma", "MoeExpertGemmW_v3{E=2,K=16,N=2,DOT=HopperBF16WgmmaDot16_v2}",
      _statics(experts=2, depth=16, width=2, format="bf16", routed_weight=True, step="HopperBF16WgmmaDot16")),
     ("boolean_fp8_moe", "MoeExpertFp8BlockCoordinate_v4{K=64,G=32,KB=32,SWAP=False,DOT=BlackwellE4m3QmmaDot32_v2}",
-     _statics(depth=64, step="BlackwellE4m3QmmaDot32", group_size=32, depth_tile=32, swap_operands=False, **E4M3)),
+     _statics(depth=64, step="BlackwellE4m3QmmaDot32", group_size=32, depth_tile=32, scale_order="activation_first", **E4M3)),
     ("boolean_fp8_moe", "MoeExpertFp8BlockCoordinate_v4{K=64,G=32,KB=32,SWAP=False,DOT=HopperE4m3MmaV2Dot32_v2}",
-     _statics(depth=64, step="HopperE4m3MmaV2Dot32", group_size=32, depth_tile=32, swap_operands=False, **E4M3)),
+     _statics(depth=64, step="HopperE4m3MmaV2Dot32", group_size=32, depth_tile=32, scale_order="activation_first", **E4M3)),
     ("boolean_fp8_moe", "MoeExpertFp8BlockCoordinateW_v4{K=128,G=128,KB=128,SWAP=True,DOT=HopperE4m3MmaV2Dot32_v2}",
-     _statics(depth=128, routed_weight=True, step="HopperE4m3MmaV2Dot32", group_size=128, depth_tile=128, swap_operands=True, **E4M3)),
+     _statics(depth=128, routed_weight=True, step="HopperE4m3MmaV2Dot32", group_size=128, depth_tile=128, scale_order="weight_first", **E4M3)),
 ]
 
 
@@ -131,7 +132,7 @@ def test_lowering_is_the_replaced_definitions(module, key, statics):
 def test_chunk_lowering_is_the_replaced_definitions(G, swap, last):
     key = (f"MoeExpertFp8CoordinateChunk_v2{{E=3,K=64,G={G},KB=32,SWAP={swap},DOT=HopperE4m3MmaV2Dot32_v2,FIRST=False,"
            f"LAST={last}}}")
-    got = L.lower(bind(X.ExpertMatmulTile, experts=3, depth=64, group_size=G, depth_tile=32, swap_operands=swap, step=BG.HopperE4m3MmaV2Dot32, first=False,
+    got = L.lower(bind(X.ExpertMatmulTile, experts=3, depth=64, group_size=G, depth_tile=32, scale_order=ORDER[swap], step=BG.HopperE4m3MmaV2Dot32, first=False,
                        last=last))
     assert (got.ands, got.type) == (_pin("boolean_fp8_moe", key)["and"], _pin("boolean_fp8_moe", key)["type"])
 
@@ -145,6 +146,6 @@ def test_launch_rule_is_the_adapters(major, tile, swap, dot):
     from op_circuits.registry import fp8_moe
 
     S = X.launch(routine="triton", capability=(major, 0), experts=256, depth=6144, width=512, block=128, tile=tile)
-    assert (S["swap_operands"], S["step"].name, S["depth_tile"]) == (swap, dot, 128)
+    assert (S["scale_order"], S["step"].name, S["depth_tile"]) == (ORDER[swap], dot, 128)
     assert fp8_moe.launch_dot(major, tile[0], tile[1], tile[3], swap).name == dot
     bind(X.ExpertMatmul, **S).signature()

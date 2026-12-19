@@ -80,7 +80,7 @@ def _triton_e4m3(S, x, x_scale, weight, weight_scale):
             d = step(d, x[:, None, lo:lo + k_step], weight[:, :, lo:lo + k_step])
         kb = t * S["depth_tile"] // S["group_size"]
         a, b = np.broadcast_to(x_scale[:, kb, None], (P, N)), weight_scale[:, rows, kb]
-        first, second = (b, a) if S["swap_operands"] else (a, b)
+        first, second = (b, a) if S["scale_order"] == "weight_first" else (a, b)
         acc = o["fma"](o["mul"](d, first), second, acc)
     return acc
 

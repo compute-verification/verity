@@ -1,7 +1,7 @@
 """The routed experts' matmul on one (token, slot) pair: ``out = x @ weight[expert]^T``, the expert's rows gathered from the
 stack by the pair's expert id (or given), in bf16 or in e4m3 with block scales.
 
-    ExpertMatmul_v1{experts, depth, width, format, routine, routed_weight, step, group_size, depth_tile, swap_operands,
+    ExpertMatmul_v1{experts, depth, width, format, routine, routed_weight, step, group_size, depth_tile, scale_order,
                     quantization}
         format "bf16":  (x: depth bf16, [expert: i32], [routed_weight: f32], weight: [experts x] width x depth bf16)
                         -> width bf16
@@ -17,10 +17,10 @@ bf16 conversion. ``routine`` is the kernel:
 
 * "triton", `fused_moe_kernel`: bf16, an ascending chain of ``step`` k16 steps from +0, then RN to bf16; e4m3, per K tile of
   ``depth_tile`` a fresh chain of depth_tile/32 ``step`` k32 steps, promoted as ``acc = FFMA(FMUL(d, x_scale), weight_scale, acc)``
-  (the two scales in the other order under ``swap_operands``).
+  (the two scales in the other order under ``scale_order`` "weight_first"); ``scale_order`` "activation_first" is the order above.
 * "trtllm", the trtllm-gen block-scaled batched GEMM (e4m3, group_size 128): per 128-wide K block four k32 steps at unit
   scales from +0, promoted as ``acc = FFMA(FMUL.FTZ(weight_scale, x_scale), d, acc)``; then the saturating bf16 conversion,
-  or under quantization the GEMM's own e4m3 epilogue. ``step``, ``depth_tile`` and ``swap_operands`` are None: the routine fixes
+  or under quantization the GEMM's own e4m3 epilogue. ``step``, ``depth_tile`` and ``scale_order`` are None: the routine fixes
   them.
 
 Each output word is one `ExpertMatmulElement_v1` (with experts, its row gathered by `ExpertMatmulRow_v1`, then the element
@@ -53,6 +53,7 @@ WORDS = {"bf16": BF16, "e4m3": E4M3, "f32": F32}
 
 ROUTINES = {"triton": ("bf16", "e4m3"), "trtllm": ("e4m3",)}
 #: the trtllm-gen GEMM's scale block and K block
+SCALE_ORDERS = ("activation_first", "weight_first")
 TRTLLM_BLOCK = 128
 
 F32_INF, F32_SIGN_MASK = 0x7F800000, 0xFFFFFFFF
@@ -124,8 +125,8 @@ def _check(S, coordinate: bool = False) -> None:
         raise ValueError(f"ExpertMatmul: experts is a number of experts or None, not {S.experts!r}")
     quantization = None if coordinate else S.quantization
     if S.routine == "trtllm":
-        if (S.step, S.depth_tile, S.swap_operands, S.routed_weight) != (None, None, None, False) or S.group_size != TRTLLM_BLOCK:
-            raise ValueError(f"ExpertMatmul: the trtllm routine fixes step, depth_tile and swap_operands (None), group_size = {TRTLLM_BLOCK} and weighs no output")
+        if (S.step, S.depth_tile, S.scale_order, S.routed_weight) != (None, None, None, False) or S.group_size != TRTLLM_BLOCK:
+            raise ValueError(f"ExpertMatmul: the trtllm routine fixes step, depth_tile and scale_order (None), group_size = {TRTLLM_BLOCK} and weighs no output")
         if not (S.depth > 0 and S.depth % TRTLLM_BLOCK == 0) or (not coordinate and S.width % TRTLLM_BLOCK):
             raise ValueError(f"ExpertMatmul: the trtllm routine needs depth and width multiples of {TRTLLM_BLOCK} (depth={S.depth}, width={S.width})")
         if quantization not in (None, "e4m3"):
@@ -136,12 +137,12 @@ def _check(S, coordinate: bool = False) -> None:
     if not isinstance(S.routed_weight, bool):
         raise ValueError(f"ExpertMatmul: routed_weight is a boolean, not {S.routed_weight!r}")
     if S.format == "bf16":
-        if (S.group_size, S.depth_tile, S.swap_operands) != (None, None, None) or S.depth % 16:
-            raise ValueError(f"ExpertMatmul: bf16 takes no group_size, depth_tile or swap_operands and depth a multiple of 16 (depth={S.depth})")
+        if (S.group_size, S.depth_tile, S.scale_order) != (None, None, None) or S.depth % 16:
+            raise ValueError(f"ExpertMatmul: bf16 takes no group_size, depth_tile or scale_order and depth a multiple of 16 (depth={S.depth})")
         return
-    if not (isinstance(S.swap_operands, bool) and S.depth_tile and S.depth_tile % 32 == 0 and S.group_size and S.group_size % S.depth_tile == 0 and S.depth % S.group_size == 0):
-        raise ValueError(f"ExpertMatmul: e4m3 needs depth_tile % 32 == 0, group_size % depth_tile == 0, depth % group_size == 0 and swap_operands a boolean "
-                         f"(depth={S.depth}, group_size={S.group_size}, depth_tile={S.depth_tile}, swap_operands={S.swap_operands!r})")
+    if not (S.scale_order in SCALE_ORDERS and S.depth_tile and S.depth_tile % 32 == 0 and S.group_size and S.group_size % S.depth_tile == 0 and S.depth % S.group_size == 0):
+        raise ValueError(f"ExpertMatmul: e4m3 needs depth_tile % 32 == 0, group_size % depth_tile == 0, depth % group_size == 0 and scale_order one of SCALE_ORDERS "
+                         f"(depth={S.depth}, group_size={S.group_size}, depth_tile={S.depth_tile}, scale_order={S.scale_order!r})")
 
 
 def _routed(S) -> tuple:
@@ -158,7 +159,7 @@ def _stacked(S, t):
 
 # --- one output word ------------------------------------------------------------------------------------------------------------
 
-ELEMENT_STATICS = ("experts", "depth", "format", "routine", "routed_weight", "step", "group_size", "depth_tile", "swap_operands")
+ELEMENT_STATICS = ("experts", "depth", "format", "routine", "routed_weight", "step", "group_size", "depth_tile", "scale_order")
 
 
 def _coordinate_signature(S):
@@ -175,7 +176,7 @@ def _coordinate_signature(S):
 
 def _triton_accumulator(B, S, x, x_scale, row, row_scale, acc=None):
     """Per K tile t ascending: d = depth_tile/32 steps from +0, then ``acc = FFMA(FMUL(d, a), b, acc)`` from +0 (or from ``acc``),
-    (a, b) = (x_scale, row_scale)[kb], swapped under swap_operands, kb = t depth_tile / group_size."""
+    (a, b) = (x_scale, row_scale)[kb], swapped under scale_order "weight_first", kb = t depth_tile / group_size."""
     zero = _Consts(B).word(0, 32)
     acc = zero if acc is None else acc
     for k in range(S.depth // S.depth_tile):
@@ -184,7 +185,7 @@ def _triton_accumulator(B, S, x, x_scale, row, row_scale, acc=None):
             lo = k * S.depth_tile + 32 * st
             d = B.call(S.step, d, x[lo:lo + 32], row[lo:lo + 32])
         kb = k * S.depth_tile // S.group_size
-        first, second = (row_scale[kb], x_scale[kb]) if S.swap_operands else (x_scale[kb], row_scale[kb])
+        first, second = (row_scale[kb], x_scale[kb]) if S.scale_order == "weight_first" else (x_scale[kb], row_scale[kb])
         acc = B.call(SC.F32Fma, B.call(SC.F32Mul, d, first), second, acc)
     return acc
 
@@ -313,7 +314,7 @@ def _triton_e4m3(S):
     from types import SimpleNamespace
 
     return SimpleNamespace(experts=S.experts, depth=S.depth, width=1, format="e4m3", routine="triton", routed_weight=False, step=S.step, group_size=S.group_size, depth_tile=S.depth_tile,
-                           swap_operands=S.swap_operands, quantization=None)
+                           scale_order=S.scale_order, quantization=None)
 
 
 def _chunk(B, S, x, x_scale, expert, *rest):
@@ -326,13 +327,13 @@ def _chunk(B, S, x, x_scale, expert, *rest):
     return B.call(BG.F2fpBf16, acc) if S.last else acc
 
 
-ExpertMatmulTile = CompositeDefinition("ExpertMatmulTile", 1, ("experts", "depth", "group_size", "depth_tile", "swap_operands", "step", "first", "last"),
+ExpertMatmulTile = CompositeDefinition("ExpertMatmulTile", 1, ("experts", "depth", "group_size", "depth_tile", "scale_order", "step", "first", "last"),
                                              _chunk_signature, _chunk, doc=_chunk.__doc__, conformance="exact-model-tested")
 
 
 # --- the operation --------------------------------------------------------------------------------------------------------------
 
-STATICS = ("experts", "depth", "width", "format", "routine", "routed_weight", "step", "group_size", "depth_tile", "swap_operands", "quantization")
+STATICS = ("experts", "depth", "width", "format", "routine", "routed_weight", "step", "group_size", "depth_tile", "scale_order", "quantization")
 
 
 def _signature(S):
@@ -435,7 +436,7 @@ def launch(*, routine: str, capability: tuple[int, int], experts: int | None, de
     (BLOCK_SIZE_M, BLOCK_SIZE_N, BLOCK_SIZE_K, warps), ``block`` the weights' scale block (None: bf16 weights, whose k16 step
     ``step`` is the target's), ``routed_weight`` its MUL_ROUTED_WEIGHT. "trtllm" is a GEMM of the trtllm-gen block-scaled MoE,
     ``quantization`` "e4m3" for the first (its e4m3 epilogue) and None for the second."""
-    S = dict(experts=experts, depth=depth, width=width, routed_weight=routed_weight, depth_tile=None, swap_operands=None,
+    S = dict(experts=experts, depth=depth, width=width, routed_weight=routed_weight, depth_tile=None, scale_order=None,
              quantization=quantization)
     if routine == "trtllm":
         return S | dict(format="e4m3", routine="trtllm", step=None, group_size=TRTLLM_BLOCK)
@@ -448,4 +449,4 @@ def launch(*, routine: str, capability: tuple[int, int], experts: int | None, de
     bm, bn, bk, warps = tile
     swap = capability == (9, 0) and bm < 64 and bn >= 64
     return S | dict(format="e4m3", routine="triton", step=triton_e4m3_dot(capability[0], bm, bn, warps, swap), group_size=block,
-                    depth_tile=min(bk, block), swap_operands=swap)
+                    depth_tile=min(bk, block), scale_order="weight_first" if swap else "activation_first")
