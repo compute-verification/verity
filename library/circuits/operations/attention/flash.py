@@ -25,7 +25,13 @@ merges two partial attentions of each head by their lse (vLLM's `merge_attn_stat
         (q: width bf16, k, v: keys x width s8, k_scale: f32, v_scales, v_first: width f32) -> width bf16
 
 is one query row over int8 codes with an integer LUT softmax (`LutAttentionScale_v1`, `LutAttentionSoftmax_v1`,
-`LutAttentionOutput_v1`), key 0 its own sink; ``scale`` is the softmax scale, folded in as an f64 word."""
+`LutAttentionOutput_v1`), key 0 its own sink; ``scale`` is the softmax scale, folded in as an f64 word.
+
+    FlashAttentionHead_v1{keys, width, tile, split}
+        (q, k, v: keys x width bf16) -> (o: keys x width bf16, lse: keys f32)
+
+is one head's causal attention without flush to zero, as a training step's forward runs it (its section below); its
+backward is `flash_backward`."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -45,10 +51,12 @@ from verity.circuits.types import Array, Tuple
 
 from operations.attention.sparse_mla import f32_bits, lse_scale_bits, scale_log2_bits
 
-__all__ = ["INSTRUCTIONS", "ROUTINES", "FlashAttention", "FlashAttentionCombine", "FlashAttentionInverse", "FlashAttentionRow",
+__all__ = ["HEAD_SPLITS", "INSTRUCTIONS", "ROUTINES", "FlashAttention", "FlashAttentionCombine", "FlashAttentionHead",
+           "FlashAttentionHeadCombine", "FlashAttentionHeadRow", "FlashAttentionHeadSplit", "FlashAttentionHeadTile",
+           "FlashAttentionInverse", "FlashAttentionRow",
            "FlashAttentionSplitEnd", "LutAttention", "LutAttentionOutput", "LutAttentionScale", "LutAttentionSoftmax", "FlashAttentionStep",
            "FlashAttentionStepShared", "FlashAttentionTile", "MergeAttentionStates", "MergeAttentionStatesRow",
-           "launch"]
+           "head_launch", "head_scale", "launch", "minus", "word", "zeros32"]
 
 BF16 = Array(16, BL.BIT)
 F32 = Array(32, BL.BIT)
@@ -706,3 +714,272 @@ def _lut_attention(B, S, q, kq, sk, vq, sv, v0):
 
 LutAttention = CompositeDefinition("LutAttention", 1, ("width", "keys", "scale"), _lut_signature, _lut_attention,
                                    doc=_lut_attention.__doc__, conformance="exact-model-tested")
+
+
+# --- a causal head without flush to zero (a training step's forward) ------------------------------------------------------
+#
+#     FlashAttentionHead_v1{keys, width, tile, split}   (q, k, v: keys x width bf16) -> (o: keys x width bf16, lse: keys f32)
+#
+# torch's FlashAttention-2 forward (`aten._scaled_dot_product_flash_attention`, causal, scale width^-0.5), built without fast math:
+# every f32 operation without flush to zero, ``ex2.approx.f32`` (`Exp2F32_v1{ex2_approx}`), the combine's ``expf`` and ``logf``
+# (`ExpF32_v1{cuda_expf}`, `LogF32_v1{cuda_logf}`) and MUFU.LG2 (`Log2F32_v1{special_function}`). Row r visits its key tiles from
+# its diagonal one down (`FlashAttentionHeadTile_v1`, `FlashAttentionHeadRow_v1`), reading every key row of a visited tile (a
+# masked key's V row meets P = +0); with ``split`` (4, 1) four splits of one tile each run to `FlashAttentionHeadSplit_v1` and
+# merge in `FlashAttentionHeadCombine_v1`. The backward is `flash_backward`; `head_launch` binds the statics.
+
+#: the split forward's splits, one key tile each
+HEAD_SPLITS = 4
+POS_INF, NEG_INF, ONE = 0x7F800000, 0xFF800000, 0x3F800000
+
+
+def _head_math():
+    from operations.math import libdevice as LD
+
+    return (bind(LD.Exp2F32, routine="ex2_approx"), bind(LD.ExpF32, routine="cuda_expf"), bind(LD.LogF32, routine="cuda_logf"),
+            bind(LD.Log2F32, routine="special_function"))
+
+
+def head_scale(D: int) -> int:
+    """float(D^-0.5), the softmax scale's f32 word."""
+    return f32_bits(float(np.float32(D ** -0.5)))
+
+
+def word(B, bits: int, width: int = 32):
+    """The constant ``bits``, a Call of its Boolean Definition."""
+    from verity.circuits.ops.boolean.versions import boolean_version
+    from verity.circuits.ops.prims import const
+
+    return B.call(boolean_version(const(width, bits)))
+
+
+def minus(B, a, b):
+    """a - b: FADD of a and b negated."""
+    from verity.circuits.ops.boolean import scalar as SC
+
+    return B.call(EW.F32AddV4, a, B.call(SC.F32Neg, b))
+
+
+def zeros32(B, n: int, zero=None) -> Coll:
+    z = zero if zero is not None else word(B, 0)
+    return Coll(Array(n, F32), concat([z.refs] * n))
+
+
+def _zero_or_nan(B, x):
+    from verity.circuits.ops.boolean import scalar as SC
+
+    return B.call(SC.BitOr, B.call(SC.F32Eq, x, word(B, 0)), B.call(SC.BitNot, B.call(SC.F32Eq, x, x)))
+
+
+def _multiple(name: str, n, multiple: int) -> str | None:
+    if n is not None and (isinstance(n, bool) or not isinstance(n, int) or n < multiple or n % multiple):
+        return f"{name} = {n!r}: a positive multiple of {multiple}"
+    return None
+
+
+def _head_refuse(b: dict) -> str | None:
+    keys, tile, visible, tiles, split = (b.get(n) for n in ("keys", "tile", "visible", "tiles", "split"))
+    for r in (_multiple("width", b.get("width"), 16), _multiple("tile", tile, 16)):
+        if r:
+            return r
+    if visible is not None and tile is not None and not 1 <= visible <= tile:
+        return f"visible = {visible}: a row's diagonal tile shows 1 to tile = {tile} keys"
+    if split not in (None, (HEAD_SPLITS, 1)):
+        return f"split = {split!r}: None or ({HEAD_SPLITS}, 1), four splits of one tile"
+    if tiles is not None and not 1 <= tiles <= (HEAD_SPLITS if split else tiles):
+        return f"tiles = {tiles}: a row visits 1 to {HEAD_SPLITS if split else 'any'} tiles"
+    if keys is not None and tile is not None and (keys < tile or keys % tile):
+        return f"keys = {keys}: whole tiles of {tile}"
+    if split and keys is not None and tile is not None and keys != HEAD_SPLITS * tile:
+        return f"keys = {keys}: the split head is {HEAD_SPLITS} splits of one tile of {tile}"
+    return None
+
+
+def _head_tile_signature(S):
+    kv = Array(S.tile, Array(S.width, BF16))
+    params = (("q", Array(S.width, BF16)), ("k", kv), ("v", kv))
+    if not S.first:
+        params += (("m_prev", F32), ("l_prev", Array(4, F32)), ("o_prev", Array(S.width, F32)))
+    return params, Tuple(F32, Array(4, F32), Array(S.width, F32))
+
+
+def _head_tile(B, S, q, k, v, m_prev=None, l_prev=None, o_prev=None):
+    """A key tile of a query row: keys 0..visible-1 visible, the rest masked (-inf, and once in the max); P = ex2(s L - guard(m)
+    L), L = D^-0.5 log2 e; lane j of four sums the probabilities of columns c with (c mod 8) div 2 = j in ascending c, past the
+    first tile from fma(l, rescale, p); o += bf16(P) V over the tile's every key."""
+    from verity.circuits.ops.boolean import scalar as SC
+
+    ex2 = _head_math()[0]
+    D, BN, NVIS, first = S.width, S.tile, S.visible, S.first
+    L = word(B, scale_log2_bits(D ** -0.5))
+    dot = bind(BG.DotBf16, K=D, DOT=BG.HopperBF16WgmmaDot16)
+    s = [B.call(dot, q, k[c]) for c in range(NVIS)]
+    tmax = s[0]
+    for c in range(1, NVIS):
+        tmax = B.call(SC.F32Fmaxf, tmax, s[c])
+    if NVIS < BN:
+        tmax = B.call(SC.F32Fmaxf, tmax, word(B, NEG_INF))
+    m = tmax if first else B.call(SC.F32Fmaxf, m_prev, tmax)
+    if not first:
+        f = B.call(ex2, B.call(EW.F32MulV4, minus(B, m_prev, m), L))
+    ms = B.call(EW.F32MulV4, B.call(BA.GuardNegInfZero, m), L)
+    p = [B.call(ex2, minus(B, B.call(EW.F32MulV4, s[c], L), ms)) for c in range(NVIS)]
+    zero = None
+    lanes = []
+    for ln in range(4):
+        cols = [c for c in range(NVIS) if _lane(c) == ln]
+        if not first:
+            acc = B.call(EW.F32FmaV4, l_prev[ln], f, p[cols[0]])
+        elif cols:
+            acc = p[cols[0]]
+        else:
+            zero = zero if zero is not None else word(B, 0)
+            acc = zero
+        for c in cols[1:]:
+            acc = B.call(EW.F32AddV4, acc, p[c])
+        lanes.append(acc)
+    pb = [B.call(BG.F2fpBf16, x) for x in p]
+    if NVIS < BN:
+        pb += [word(B, 0, 16)] * (BN - NVIS)
+    o = zeros32(B, D, zero) if first else B.batch(EW.F32MulV4, o_prev, f, axes=(0, None))
+    for k0 in range(0, BN, 16):
+        prow = Coll(A16, concat([pb[k0 + j].refs for j in range(16)]))
+        o = B.batch(BG.HopperBF16WgmmaDot16, o, prow, _transpose(v[k0:k0 + 16], D), axes=(0, None, 0))
+    return tuple_of(m, array_of(lanes), o)
+
+
+FlashAttentionHeadTile = CompositeDefinition(
+    "FlashAttentionHeadTile", 1, ("width", "tile", "visible", "first"), _head_tile_signature, _head_tile, doc=_head_tile.__doc__,
+    refuse=_head_refuse)
+
+
+def _head_end(B, D: int, st, bad_word: int):
+    """A row's (or a split's) state -> (o / total, LSE); `bad_word` the LSE at a total of 0 or NaN, where the inverse is 1."""
+    from verity.circuits.ops.boolean import scalar as SC
+
+    lg2 = _head_math()[3]
+    m, l, o = st[0], st[1], st[2]
+    tot = B.call(EW.F32AddV4, B.call(EW.F32AddV4, l[0], l[2]), B.call(EW.F32AddV4, l[1], l[3]))
+    bad = _zero_or_nan(B, tot)
+    one = word(B, ONE)
+    inv = B.call(SC.SelectF32, bad, one, B.call(EW.F32DivV4, one, tot))
+    lg = B.call(EW.F32MulV4, B.call(lg2, tot), word(B, LN2))
+    lse = B.call(EW.F32FmaV4, m, word(B, head_scale(D)), lg)
+    return B.batch(EW.F32MulV4, o, inv, axes=(0, None)), B.call(SC.SelectF32, bad, word(B, bad_word), lse)
+
+
+def _head_split(B, S, q, k, v):
+    """One split of one tile: its O normalized, in f32, and its LSE (-inf at a total of 0 or NaN)."""
+    st = B.call(bind(FlashAttentionHeadTile, width=S.width, tile=S.tile, visible=S.visible, first=True), q, k, v)
+    o, lse = _head_end(B, S.width, st, NEG_INF)
+    return tuple_of(o, lse)
+
+
+FlashAttentionHeadSplit = CompositeDefinition(
+    "FlashAttentionHeadSplit", 1, ("width", "tile", "visible"),
+    lambda S: ((("q", Array(S.width, BF16)), ("k", Array(S.tile, Array(S.width, BF16))),
+                ("v", Array(S.tile, Array(S.width, BF16)))), Tuple(Array(S.width, F32), F32)),
+    _head_split, doc=_head_split.__doc__, refuse=_head_refuse)
+
+
+def _head_combine(B, S, o, lse):
+    """The splits' O and LSE -> the row's O (bf16) and LSE: lmax the guarded max of the LSEs; e_s = expf(lse_s - lmax); the
+    LSE logf((e0 + e2) + (e1 + e3)) + lmax (+inf at a sum of 0 or NaN); O the ascending fma chain of expf(lse_s - LSE) o_s."""
+    from verity.circuits.ops.boolean import scalar as SC
+
+    _, exp, log, _ = _head_math()
+    lmax = lse[0]
+    for s in range(1, HEAD_SPLITS):
+        lmax = B.call(SC.F32Fmaxf, lmax, lse[s])
+    lmax = B.call(BA.GuardNegInfZero, lmax)
+    e = [B.call(exp, minus(B, lse[s], lmax)) for s in range(HEAD_SPLITS)]
+    lsum = B.call(EW.F32AddV4, B.call(EW.F32AddV4, e[0], e[2]), B.call(EW.F32AddV4, e[1], e[3]))
+    logsum = B.call(SC.SelectF32, _zero_or_nan(B, lsum), word(B, POS_INF), B.call(EW.F32AddV4, B.call(log, lsum), lmax))
+    acc = zeros32(B, S.width)
+    for s in range(HEAD_SPLITS):
+        acc = B.batch(EW.F32FmaV4, B.call(exp, minus(B, lse[s], logsum)), o[s], acc, axes=(None, 0, 0))
+    return tuple_of(B.batch(BG.F2fpBf16, acc, axes=(0,)), logsum)
+
+
+FlashAttentionHeadCombine = CompositeDefinition(
+    "FlashAttentionHeadCombine", 1, ("width",),
+    lambda S: ((("o", Array(HEAD_SPLITS, Array(S.width, F32))), ("lse", Array(HEAD_SPLITS, F32))),
+               Tuple(Array(S.width, BF16), F32)),
+    _head_combine, doc=_head_combine.__doc__, refuse=_head_refuse)
+
+
+def _head_row(B, S, q, k, v):
+    """A query row over keys 0..tiles*tile-1, ``visible`` of the last tile's keys visible. Unsplit: the last tile first, then
+    tiles - 2 down to 0, then O = bf16(o / total) and the LSE (+inf at a total of 0 or NaN). Split: tile s is split s, the last
+    one's keys ``visible``, the splits past ``tiles`` empty (O 0, LSE -inf), then the combine."""
+    D, BN, n = S.width, S.tile, S.tiles
+    if S.split:
+        parts = [B.call(bind(FlashAttentionHeadSplit, width=D, tile=BN, visible=S.visible if s == n - 1 else BN),
+                        q, k[s * BN:(s + 1) * BN], v[s * BN:(s + 1) * BN]) for s in range(n)]
+        os, ls = [p[0].refs for p in parts], [p[1].refs for p in parts]
+        if n < HEAD_SPLITS:
+            os += [zeros32(B, D).refs] * (HEAD_SPLITS - n)
+            ls += [word(B, NEG_INF).refs] * (HEAD_SPLITS - n)
+        return B.call(bind(FlashAttentionHeadCombine, width=D), Coll(Array(HEAD_SPLITS, Array(D, F32)), concat(os)),
+                      Coll(Array(HEAD_SPLITS, F32), concat(ls)))
+    lo = (n - 1) * BN
+    st = B.call(bind(FlashAttentionHeadTile, width=D, tile=BN, visible=S.visible, first=True), q, k[lo:lo + BN], v[lo:lo + BN])
+    tile = bind(FlashAttentionHeadTile, width=D, tile=BN, visible=BN, first=False)
+    for b in range(n - 2, -1, -1):
+        st = B.call(tile, q, k[b * BN:(b + 1) * BN], v[b * BN:(b + 1) * BN], st[0], st[1], st[2])
+    o, lse = _head_end(B, D, st, POS_INF)
+    return tuple_of(B.batch(BG.F2fpBf16, o, axes=(0,)), lse)
+
+
+FlashAttentionHeadRow = CompositeDefinition(
+    "FlashAttentionHeadRow", 1, ("width", "tile", "tiles", "visible", "split"),
+    lambda S: ((("q", Array(S.width, BF16)), ("k", Array(S.tiles * S.tile, Array(S.width, BF16))),
+                ("v", Array(S.tiles * S.tile, Array(S.width, BF16)))), Tuple(Array(S.width, BF16), F32)),
+    _head_row, doc=_head_row.__doc__, refuse=_head_refuse)
+
+
+def _head(B, S, q, k, v):
+    """Row r is `FlashAttentionHeadRow_v1{tiles = r div tile + 1, visible = r mod tile + 1}` over keys 0..tiles*tile-1."""
+    outs, lses = [], []
+    for r in range(S.keys):
+        n = r // S.tile + 1
+        y = B.call(bind(FlashAttentionHeadRow, width=S.width, tile=S.tile, tiles=n, visible=r % S.tile + 1, split=S.split),
+                   q[r], k[0:n * S.tile], v[0:n * S.tile])
+        outs.append(y[0])
+        lses.append(y[1])
+    return tuple_of(array_of(outs), array_of(lses))
+
+
+def _head_signature(S):
+    if r := _head_refuse({k: getattr(S, k) for k in ("keys", "width", "tile", "split")}):
+        raise ValueError(f"FlashAttentionHead: {r}")
+    rows = Array(S.keys, Array(S.width, BF16))
+    return (("q", rows), ("k", rows), ("v", rows)), Tuple(rows, Array(S.keys, F32))
+
+
+FlashAttentionHead = CompositeDefinition(
+    "FlashAttentionHead", 1, ("keys", "width", "tile", "split"), _head_signature, _head,
+    doc="Causal flash attention of one head's rows without flush to zero: O and each row's LSE", refuse=_head_refuse)
+
+
+def head_launch(shape: tuple[int, int, int, int], dtype: str, *, causal: bool, dropout: float, scale: float | None,
+                sms: int) -> dict:
+    """`FlashAttentionHead_v1`'s statics for a traced ``aten._scaled_dot_product_flash_attention`` on q of ``shape`` [B, H, T, D]
+    (a batch of B H heads) on a card of ``sms`` SMs: four splits of one tile of T / 4 keys where the B H T / 128 tiles fill less
+    than 0.8 of the SMs, else unsplit over tiles of 128. ValueError where the kernels' choice is not known: another head width
+    than 64, a non-causal call, dropout, another scale, another dtype, and a split head at T other than 1,024."""
+    B, H, T, D = shape
+    if dtype != "bfloat16":
+        raise ValueError(f"dtype {dtype}: the kernels are bf16's")
+    if D != 64:
+        raise ValueError(f"head width {D}: the head-width-64 kernels'")
+    if not causal or dropout:
+        raise ValueError("a non-causal call or dropout")
+    if scale is not None and np.float32(scale) != np.float32(D ** -0.5):
+        raise ValueError(f"scale {scale}: the default, D^-0.5")
+    if T % 128:
+        raise ValueError(f"T = {T}: whole tiles of 128")
+    if B * H * T // 128 >= 0.8 * sms:
+        return {"keys": T, "width": D, "tile": 128, "split": None}
+    if T != 1024:
+        raise ValueError(f"T = {T}: the split head's choice is known at T = 1,024")
+    return {"keys": T, "width": D, "tile": T // HEAD_SPLITS, "split": (HEAD_SPLITS, 1)}
