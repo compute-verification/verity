@@ -15,9 +15,9 @@ from ..advice import served
 from ..configuration import Configuration, load
 from ..errors import Refused
 from ..store import Layout
-from . import hooks, pins
+from . import arming, hooks
 from .boundary import Boundaries
-from .pins import Serving
+from .arming import Serving
 from .trace import Trace, header, versions
 
 # the plugin's setting: a JSON object of the configuration's name, the store, the steps between two boundaries and the
@@ -66,7 +66,7 @@ def start(configuration: Configuration, store: Path, every_steps: int, environ: 
     """Arm ``serving``'s pins and hook the engine core through its API, which records its epochs in ``store`` with a
     boundary every ``every_steps`` steps; the returned function undoes both. An engine core refuses a device or build
     that is not the configuration's (`advice.served`)."""
-    disarm = pins.arm(configuration, serving)
+    disarm = arming.arm(configuration, serving)
     recorder = Recorder(configuration, store, every_steps, environ, serving)
     restore = hooks.install(serving.sites, serving.api.wrappers(recorder))
 

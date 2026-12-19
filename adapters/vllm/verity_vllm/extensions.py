@@ -16,7 +16,7 @@ from .pins import PINS, Pin
 from .recorder.api import VllmApi
 from .recorder.builds import BUILDS
 from .recorder.hooks import SITES, HookSite
-from .recorder.pins import Serving
+from .recorder.arming import Serving
 
 
 @dataclass(frozen=True, kw_only=True)

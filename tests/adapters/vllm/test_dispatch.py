@@ -18,7 +18,7 @@ from verity_vllm.configuration import Mode, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES, TENSOR_CORE, Choice, DevicePin, NoKernel, Run
 from verity_vllm.kernels.kernel import layouts
-from verity_vllm.kernels.single import MXF8_GEMM, MXF8_LINEAR, UE8M0_ROWS
+from verity_vllm.kernels.single_launch import MXF8_GEMM, MXF8_LINEAR, UE8M0_ROWS
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.model.weights import ScaleLayout
 

@@ -203,7 +203,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from verity_vllm import Adapter
     from verity_vllm.configuration import Mode, load
     from verity_vllm.extensions import DEFAULT
-    from verity_vllm.recorder.pins import BATCH_INVARIANT
+    from verity_vllm.recorder.arming import BATCH_INVARIANT
     from verity_vllm.recorder.plugin import ENV
     from verity_vllm.replay.engine import Engine, arguments
 

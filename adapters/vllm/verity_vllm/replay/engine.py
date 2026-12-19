@@ -14,7 +14,7 @@ from ..advice import Arrive, Boundary, Header, Step
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..recorder import boundary as kv
-from ..recorder import pins
+from ..recorder import arming
 from ..recorder.api import VllmApi
 from ..recorder.hooks import HookSite
 from ..recorder.trace import versions
@@ -74,7 +74,7 @@ class Engine:
             raise Refused("build-mismatch", f"installed {dict(installed)}, the header's vLLM {header.vllm} with "
                                             f"{dict(header.libraries)}")
         os.environ.update(configuration.environment)
-        os.environ[pins.BATCH_INVARIANT] = "1" if configuration.mode is Mode.BATCH_INVARIANT else "0"
+        os.environ[arming.BATCH_INVARIANT] = "1" if configuration.mode is Mode.BATCH_INVARIANT else "0"
         self._llm = self._api.engine({**arguments(configuration, self._api), **REPLAY})
         self._core = self._api.core(self._llm)
         self._layout: Layout | None = None
@@ -186,10 +186,10 @@ def _worker(run: Callable[..., Any]) -> Callable[..., tuple[int, Refused | None,
     return wrapped
 
 
-def _prepare_in(worker: Any, api: VllmApi, configuration: Configuration, serving: pins.Serving) -> tuple[str, ...]:
-    """Arm ``serving``'s pins in this rank's process (`pins.arm`); those in force."""
-    pins.arm(configuration, serving)
-    return pins.armed(serving)
+def _prepare_in(worker: Any, api: VllmApi, configuration: Configuration, serving: arming.Serving) -> tuple[str, ...]:
+    """Arm ``serving``'s pins in this rank's process (`arming.arm`); those in force."""
+    arming.arm(configuration, serving)
+    return arming.armed(serving)
 
 
 def _load_in(worker: Any, api: VllmApi, directory: str, state: kv.KvState) -> None:

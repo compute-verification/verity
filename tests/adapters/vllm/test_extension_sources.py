@@ -11,7 +11,7 @@ import pytest
 
 from verity_vllm import configuration as C
 from verity_vllm.errors import Refused
-from verity_vllm.recorder import pins as P
+from verity_vllm.recorder import arming as P
 
 NAME = next(iter(tomllib.loads(C.SUPPORTED.read_text())))
 

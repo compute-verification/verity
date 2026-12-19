@@ -32,7 +32,7 @@ from .kernel import (
     relabel,
     tokens,
 )
-from .single import cublas_route, transposed
+from .single_launch import cublas_route, transposed
 
 D, T, P = Entry.DISPATCHER, Entry.TRITON, Entry.PYTHON
 FUSED_MOE = "vllm.model_executor.layers.fused_moe.fused_moe.fused_moe_kernel"

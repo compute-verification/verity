@@ -27,7 +27,7 @@ from verity_vllm.extensions import DEFAULT
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder.api import StepFacts
 from verity_vllm.recorder import hooks as H
-from verity_vllm.recorder import pins as P
+from verity_vllm.recorder import arming as P
 from verity_vllm.recorder import plugin
 from verity_vllm.recorder import trace as T
 from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner

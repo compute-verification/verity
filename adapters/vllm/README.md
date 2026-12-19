@@ -62,8 +62,8 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | another drafter or pass order | a `Drafter`, a program | `program-missing` |
 | vLLM's API moved | a build's `VllmApi` in `recorder/builds/`, and its `HookSite`s | `hook-site-missing` |
 | a value the hardware decides | a `Pin`, in `pins.py` | `pin-missing`, before serving |
-| a setting that changes what is computed | a variable in `recorder/pins.py`, or the configuration's `environment` | `setting-mismatch` |
-| a torch operation that computes nothing | a row of `replay/aten.py` | `launch-diverged` |
+| a setting that changes what is computed | a variable in `recorder/arming.py`, or the configuration's `environment` | `setting-mismatch` |
+| a torch operation that computes nothing | a row of `replay/torch_ops.py` | `launch-diverged` |
 | a card, a configuration or a KV format | a card file, a table in `supported.toml`, a `KvFormat` | `configuration-malformed`, `card-mismatch` |
 
 Entries from outside the package go in one value, which the adapter and vLLM's process both read:

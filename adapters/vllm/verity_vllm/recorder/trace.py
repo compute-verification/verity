@@ -12,7 +12,7 @@ from ..advice import Arrive, Boundary, Close, Device, Finish, Header, Span, Step
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..store import Layout
-from . import pins
+from . import arming
 
 if TYPE_CHECKING:
     from .api import Arrival, StepFacts, VllmApi
@@ -31,14 +31,14 @@ def versions(configuration: Configuration, api: VllmApi) -> Mapping[str, str]:
     return out
 
 
-def rank_facts(worker: Any, serving: pins.Serving) -> tuple[int, Device, tuple[str, ...]]:
+def rank_facts(worker: Any, serving: arming.Serving) -> tuple[int, Device, tuple[str, ...]]:
     """In a worker, through the executor's ``collective_rpc``: its rank, its GPU and ``serving``'s pins in force in its
     process."""
-    return serving.api.rank(worker), serving.api.device(worker), pins.armed(serving)
+    return serving.api.rank(worker), serving.api.device(worker), arming.armed(serving)
 
 
 def header(configuration: Configuration, core: Any, environ: Mapping[str, str], built: Mapping[str, str],
-           serving: pins.Serving) -> Header:
+           serving: arming.Serving) -> Header:
     """The header of engine core ``core`` serving in this process: its build (``built``, `versions`), devices,
     settings and environment as vLLM, the workers and ``environ`` report them, and ``serving``'s pins its workers
     have armed."""
@@ -56,14 +56,14 @@ def header(configuration: Configuration, core: Any, environ: Mapping[str, str], 
         drafting=served.drafting,
         capture_sizes=served.capture_sizes,
         engine=served.engine,
-        environment={k: environ[k] for k in sorted({*configuration.environment, *pins.VARIABLES}) if k in environ},
+        environment={k: environ[k] for k in sorted({*configuration.environment, *arming.VARIABLES}) if k in environ},
         pins=tuple(p.name for p in serving.pins if p.name in armed))
 
 
 def _mode(environ: Mapping[str, str]) -> Mode:
-    value = environ.get(pins.BATCH_INVARIANT, "0")
+    value = environ.get(arming.BATCH_INVARIANT, "0")
     if value not in ("0", "1"):
-        raise Refused("setting-mismatch", f"{pins.BATCH_INVARIANT}={value!r}: the header states 0 or 1")
+        raise Refused("setting-mismatch", f"{arming.BATCH_INVARIANT}={value!r}: the header states 0 or 1")
     return Mode.BATCH_INVARIANT if value == "1" else Mode.DEFAULT
 
 

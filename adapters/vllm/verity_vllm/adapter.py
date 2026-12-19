@@ -23,7 +23,7 @@ from .extensions import Extensions
 from .model.describe import Model
 from .model.weights import Region
 from .recorder.boundary import INDEX, read_boundary, read_rows
-from .recorder.pins import cover
+from .recorder.arming import cover
 from .replay.align import align
 from .replay.engine import SecondEngine
 from .replay.values import Values, emitted, instance_values, keep

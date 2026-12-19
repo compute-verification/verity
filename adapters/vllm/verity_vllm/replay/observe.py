@@ -19,7 +19,7 @@ from ..errors import Refused
 from ..kernels.kernel import Entry
 from ..recorder.hooks import HookSite
 from .align import Observed, Storage, computes
-from .aten import ALLOCATIONS
+from .torch_ops import ALLOCATIONS
 from .values import Moment
 
 _WORDS = {1: np.uint8, 2: np.uint16, 4: np.uint32, 8: np.uint64}

@@ -16,7 +16,7 @@ from verity_vllm.configuration import Checkpoint
 from verity_vllm.errors import Refused
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import MoE, Model, SparseMLA, describe
-from verity_vllm.kernels.single import UE8M0_ROWS
+from verity_vllm.kernels.single_launch import UE8M0_ROWS
 from verity_vllm.compiler.programs import BLOCKS
 from verity_vllm.model.weights import F32_BLOCKS, ScaleLayout, parameter, regions
 

@@ -98,11 +98,11 @@ def test_the_dispatch_names_the_pins_its_kernels_need() -> None:
 
 
 def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from verity_vllm.kernels import single
+    from verity_vllm.kernels import single_launch
 
-    monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", lambda *a: ("streamk", {}))
+    monkeypatch.setattr(single_launch.bf16_gemm_check, "default_cublas_route", lambda *a: ("streamk", {}))
     with pytest.raises(Refused, match="kernel-missing: cuBLAS linear: route kind 'streamk'"):
-        single.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
+        single_launch.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
 
 
 def test_an_indexer_budget_the_configuration_changes_is_refused() -> None:
@@ -111,13 +111,13 @@ def test_an_indexer_budget_the_configuration_changes_is_refused() -> None:
 
 
 def test_a_card_with_no_recorded_route_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from verity_vllm.kernels import single
+    from verity_vllm.kernels import single_launch
 
     def unrecorded(*a: object) -> None:
         raise KeyError(a)
-    monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", unrecorded)
+    monkeypatch.setattr(single_launch.bf16_gemm_check, "default_cublas_route", unrecorded)
     with pytest.raises(Refused, match="kernel-missing: cuBLAS linear 1x1x1: no recorded route on b300"):
-        single.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
+        single_launch.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
 
 
 MODEL, C8 = DISPATCH.models[0], DISPATCH.configuration

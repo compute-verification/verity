@@ -10,7 +10,7 @@ from ..model.weights import cdiv
 from op_circuits.registry import b1, spec
 
 from .kernel import Call, Entry, Launch, Rows, Shape, Signature, Wired, tokens
-from .single import o
+from .single_launch import o
 
 REJECTION = "vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils."
 VOCAB_BLOCK, RESAMPLE_BLOCK = 8192, 1024

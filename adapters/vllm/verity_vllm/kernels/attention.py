@@ -37,7 +37,7 @@ from .kernel import (
     relabel,
     tokens,
 )
-from .single import o, p
+from .single_launch import o, p
 
 Q_SCALE = 1.0
 """The query's quantization scale over the fp8 latent cache."""

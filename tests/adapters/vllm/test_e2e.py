@@ -42,7 +42,7 @@ from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
 from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner
 from verity_vllm.recorder.hooks import HookSite
-from verity_vllm.recorder.pins import BATCH_INVARIANT
+from verity_vllm.recorder.arming import BATCH_INVARIANT
 from verity_vllm.replay.align import Observed, Storage
 from verity_vllm.replay.engine import Engine
 from verity_vllm.replay.values import Moment

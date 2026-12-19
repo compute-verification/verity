@@ -21,7 +21,7 @@ import numpy as np
 from ..compiler.plan import CallId, Output, Planned, Source, StepPlan, Weights
 from ..errors import Refused, where
 from ..kernels.kernel import Arg, Entry, Paged, Rows, ViewRule, Window
-from .aten import ALLOCATIONS, COPIES, FILLS, METADATA, VIEWS
+from .torch_ops import ALLOCATIONS, COPIES, FILLS, METADATA, VIEWS
 
 
 @dataclass(frozen=True, kw_only=True)

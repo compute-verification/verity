@@ -25,7 +25,7 @@ NCCL: tuple[tuple[str, str], ...] = (
     ("NCCL_ALGO", "allreduce:tree"), ("NCCL_NTHREADS", "1"), ("NCCL_SOCKET_NTHREADS", "1"),
 )
 
-_ARM = "verity_vllm.recorder.pins:"
+_ARM = "verity_vllm.recorder.arming:"
 
 TOPP_SPLITS = Pin(
     name="topp-splits", roles=("topp-split",), environment=(), wrappers=f"{_ARM}topp_splits",

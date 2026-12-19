@@ -10,7 +10,7 @@ from op_circuits.registry import cublas_bf16, dsa
 from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
 
 from ..configuration import Mode
-from . import single as S
+from . import single_launch as S
 from .attention import (
     BatchedLinear,
     FusedQ,

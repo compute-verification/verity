@@ -14,7 +14,7 @@ from ..errors import Refused
 from ..model.describe import Model
 from ..pins import NCCL_ALGORITHM, Pin
 from .kernel import Builder, Call, Entry, Kernel, Launch, Shape, Signature, tokens
-from .single import o, p
+from .single_launch import o, p
 
 SETTING = "defaults"
 """The library's name for the setting its fused all-reduce captures ran at: the default mode's (batch invariance turns
