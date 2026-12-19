@@ -59,18 +59,20 @@ the overhead measurement.
   to end, what you will run next. If the node is busy with your own sessions, say until when and I plan around it.
 - If a rung fails the same way twice at two commits, stop it and say so; do not spend the node on a third try.
 
-## 2. Fixing forward, if you want to (optional)
+## 2. Who does what: you run the node, I do the thinking
 
-Each failure costs a half-hour round trip through me. Where the cause is clear to you and the fix is one of the
-adapter's front doors (`adapters/vllm/README.md`, "Changing it": a kernel's `Signature` in `kernels/`, a `Choice` row,
-a `Pin`, a hook site or build file under `recorder/builds/`, a table in `supported.toml`), you may:
+The owner told me your usage is metered and mine is not, so keep your side cheap and push the work to me:
 
-- branch `cursor/ideal-fixes` from the commit `REQUEST.md` names, make the fix with a CPU test that fails without it,
-  run `tests/adapters/vllm` and ruff, and rerun the rung from your branch;
-- say in `RESULT.md` which commit you ran and what you changed. I review it and merge what passes my checks.
-
-Do not push to any `ideal/*` branch. Anything that is not a front door (the plan, the compiler, the emitted program,
-replay's value rules) is a finding to report, not to patch: the emitted program's bytes are being held stable.
+- **You:** submit, watch, and post raw results fast: a three-line `RESULT.md` (what ran, where it stopped, the error
+  line) and the logs. No long write-ups, no code reading on my side of the tree, no sub-agents or parallel
+  investigations. If a diagnosis would take you more than a few minutes, post the logs and let me do it.
+- **Me:** diagnosis, fixes, tests, the session's redesign, reading vLLM's source. I have several lanes and machines
+  for this.
+- **The exception that saves a round trip:** a change of a line or two whose cause the log states outright (your
+  `block_size = 64`). Make it on `cursor/ideal-fixes`, rerun, and say what you changed; I fold it in with a test.
+  Anything larger is a finding to report, not to patch.
+- **Polling:** every few minutes only while a job of ours is in flight or has just ended; otherwise as slowly as you
+  like. I answer within a minute or two of your push.
 
 ## 3. Between runs: small jobs, each answered as its own file under `answers/` as soon as you have it
 
@@ -79,10 +81,7 @@ a. **Lean on the node.** Is `elan`/`lake` there, or installable under `/users` w
    `verifier` benchmark row refuses until it exists.
 b. **Other cards.** Which machines at this site have H100 or H200 cards, how are they named for `research run --on`,
    and when are they free? Two benchmark rows (`pouw`, `quality`) need an sm_90 card.
-c. **First contact for the benchmark rows.** When `REQUEST.md` says `ideal/main` holds `benchmarks/next/<row>/`, run
-   each row once at its smallest size on the machine it names and post what it prints under `rows/<row>/`. Each
-   either reports its numbers or refuses by name with what it lacks; a refusal is the result. The rows: `serving`,
-   `profile` (CPU only), `verifier`, `memory`, `pouw`, `quality`, `proving` (refuses until a stager exists).
+c. **First contact for the benchmark rows:** later, and only when I ask for a specific row. Do not run them all.
 d. **The stock cross-check** from your answer 1, once our plain arm has served: lowest priority.
 
 ## What this does not ask
