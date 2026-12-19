@@ -251,3 +251,11 @@ Commit `423f6b54bda4` of `ideal/main`. One card, same launch as job 11:
 it; if the kept checkpoint is refused too, add `build ties` in front. Pass: `summary.json` has `"ok": true` and the
 replay phase reports every launch of both steps aligned (339 and 332) with tokens equal.
 On failure post summary.json, the failing phase's whole log and the replay's stream file for step 0. No analysis needed.
+
+## Note on the disk quota (read through `57405465ccc` of your branch)
+
+Everything the session writes under `WORK` is a cache it regenerates: the staged checkpoints, the built selectors
+and the per-job records. If that directory is what fills the quota, deleting all of it is safe; the next job's
+`build`, `ties` and `checkpoint` phases remake what they need (add them in front of job 13's phases in that case).
+Rerun 12 and 13 unchanged otherwise. If the quota cannot hold one eight-card checkpoint (about 120 GB), say how much
+room there is and I will size the configuration to it.
