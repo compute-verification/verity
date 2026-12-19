@@ -231,10 +231,10 @@ def replaying(configuration: str) -> str:
 
 
 def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab: int, seed: int) -> list[dict]:
-    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids drawn from ``seed``, each decoding
+    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids generated from ``seed``, each decoding
     exactly ``output_tokens`` greedily under its own seed."""
-    draw = random.Random(seed)
-    return [{"model": model, "prompt": [draw.randrange(vocab) for _ in range(prompt_tokens)],
+    rng = random.Random(seed)
+    return [{"model": model, "prompt": [rng.randrange(vocab) for _ in range(prompt_tokens)],
              "max_tokens": output_tokens, "ignore_eos": True, "temperature": 0.0,
              "seed": seed + i} for i in range(count)]
 
@@ -652,6 +652,8 @@ def close(a: argparse.Namespace) -> int:
             rows.append(row(name or str(n), True, None, note, time.monotonic() - start, epoch=n, **more))
         except Refused as e:
             rows.append(row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n))
+        except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is closed all the same
+            rows.append(row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n))
         write_json(a.out / "close.json", result)
     write_json(a.out / "close.json", result)
     write_json(a.store / "close.json", result)
@@ -690,8 +692,14 @@ def replay(a: argparse.Namespace) -> int:
     stream: list[Any] = []
 
     def second(header: Any, conf: Any, checkpoint: Path, x: Any) -> Any:
+        if shared and isinstance(shared[0], Exception):     # built once: its refusal stands for every epoch
+            raise shared[0]
         if not shared:
-            shared.append(second_engine(header, conf, checkpoint, x))
+            try:
+                shared.append(second_engine(header, conf, checkpoint, x))
+            except Exception as e:
+                shared.append(e)
+                raise
         return Recording(shared[0], stream[-1])
 
     rows: list[dict[str, Any]] = []
@@ -714,13 +722,15 @@ def replay(a: argparse.Namespace) -> int:
                                                      for m in more["materialize"] if not m["pass"]), None)
                 except Refused as e:
                     failed = (e.reason, e.detail)
+                except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is replayed
+                    failed = (type(e).__name__, str(e)[:2000])
             (a.store / "launches").mkdir(exist_ok=True)
             shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
             rows.append(row(names.get(n) or str(n), failed is None, *(failed or (None, None)), time.monotonic() - start,
                             epoch=n, launches=str(launches / f"{n}.jsonl"), **more))
             write_json(a.out / "replay.json", result)
     finally:
-        if shared:
+        if shared and not isinstance(shared[0], Exception):
             shared[0].close()
     write_json(a.out / "replay.json", result)
     write_json(a.store / "replay.json", result)
@@ -839,7 +849,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s.add_argument("--configuration", default=None, help="default: the one record.json names")
     for s in sub.choices.values():
         s.add_argument("--out", type=Path, required=True)
-        s.add_argument("--advice-bits", type=int, default=1 << 32, help="the registered cap on an epoch's advice")
+        s.add_argument("--advice-bits", type=int, default=1 << 32,
+                       help="the registered bound on an epoch's advice, in bits")
     a = ap.parse_args(argv)
     if a.command in ("plain", "record"):
         try:
@@ -851,6 +862,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     a = parse(sys.argv[1:] if argv is None else argv)
+    if argv is None:    # a phase ended from outside still stops the servers it launched, which have their own groups
+        signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(143))
     if a.command in ("plain", "record"):
         return serve(a.command, a)
     return {"close": close, "replay": replay, "align": align_again, "figures": figures}[a.command](a)

@@ -188,3 +188,29 @@ def test_a_job_asked_to_end_marks_its_phase_killed(tmp_path: Path, monkeypatch) 
     assert job(tmp_path, ["figures"])({}) == 143
     s = json.loads((tmp_path / "out" / "summary.json").read_text())
     assert (s["phases"][0]["reason"], s["ok"]) == ("killed", False)
+
+
+def test_two_jobs_building_at_once_build_each_kind_once(tmp_path: Path, builds) -> None:
+    """The second job waits on the first's lock and reuses what it put in WORK."""
+    import threading
+
+    got: list[dict] = []
+    jobs = [threading.Thread(target=lambda i=i: got.append(F.build(tmp_path / "builds", SMALL,
+                                                                    tmp_path / f"build{i}.json", "0.0")))
+            for i in range(2)]
+    for t in jobs:
+        t.start()
+    for t in jobs:
+        t.join()
+    assert sorted(builds) == ["selectors", "stock"]
+    assert sorted(g["stock"]["reused"] for g in got) == [False, True]
+    assert {g["stock"]["path"] for g in got} == {got[0]["stock"]["path"]}
+
+
+def test_the_plain_arm_is_given_vllms_own_top_k_built_for_the_card(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    j = job(tmp_path, ["plain"], checkpoint=tmp_path)
+    (tmp_path / "config.json").write_text("{}")
+    argv, env, _ = j.phase("plain")
+    assert argv[argv.index("--stock-topk") + 1] == str(tmp_path / "stock")
+    assert env["VERITY_VLLM_SELECTORS"] == str(tmp_path / "selectors")

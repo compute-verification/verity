@@ -205,3 +205,20 @@ def test_two_jobs_share_a_work_directory_each_its_own_record(toy, tmp_path: Path
         str(work / "records" / "r1" / "store")
     unmet = job("r4", ["replay"], record="no-such")
     assert unmet["phases"][0]["reason"] == "unmet" and "RECORD=no-such" in unmet["phases"][0]["detail"]
+
+
+def test_a_second_engine_that_does_not_build_is_tried_once_and_names_its_refusal_for_every_epoch(
+        toy, tmp_path: Path, monkeypatch) -> None:
+    from verity_vllm.errors import Refused
+
+    tried: list[int] = []
+
+    def refuse(*a: Any) -> Any:
+        tried.append(1)
+        raise Refused("pin-missing", "rank 0: canonical-dsa-topk not armed in the replay")
+    monkeypatch.setattr(R, "second_engine", refuse)
+    record(toy, tmp_path / "out", tmp_path / "store", "1x1x2,1x1x3")
+    assert R.main(["replay", "--store", str(tmp_path / "store"), "--checkpoint", str(toy["checkpoint"]), "--out",
+                   str(tmp_path / "replay")]) == 1
+    rows = json.loads((tmp_path / "replay" / "replay.json").read_text())["epochs"]
+    assert tried == [1] and [(r["epoch"], r["reason"]) for r in rows] == [(0, "pin-missing"), (1, "pin-missing")]

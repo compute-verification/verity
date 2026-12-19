@@ -1,6 +1,6 @@
 """The second engine's launch stream as a file, so alignment reruns with no engine: each step's observed launches
-(signatures and storages, no tensor values) and the few arguments the replay read (`READ_CAP` bytes at most each: the
-paged views' slots and the emitted tokens), one JSON object a line."""
+(signatures and storages, no tensor values) and the few arguments the replay read (`READ_LIMIT` bytes at most each:
+the paged views' slots and the emitted tokens), one JSON object a line."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .align import Observed, Storage
 from .engine import SecondEngine
 from .values import Moment
 
-READ_CAP = 1 << 16
+READ_LIMIT = 1 << 16
 """The most bytes of one read argument the stream holds; a larger one is noted as not held."""
 
 
@@ -35,6 +35,13 @@ def unobserved(d: Mapping[str, Any]) -> Observed:
                     grid=tuple(d["grid"]), arguments={k: Storage(allocation=a, offset=o, shape=tuple(sh),
                                                                  strides=tuple(st), dtype=dt)
                                                       for k, (a, o, sh, st, dt) in d["arguments"].items()})
+
+
+def _plain(value: Any) -> Any:
+    """A numpy or torch scalar a launch's constants or grid hold, as the Python value it equals."""
+    if hasattr(value, "item"):
+        return value.item()
+    raise TypeError(f"{type(value).__name__} in a launch's signature is not a scalar")
 
 
 def refused(record: Mapping[str, Any]) -> Refused:
@@ -53,7 +60,7 @@ class Recording:
         self._engine, self._out = engine, out
 
     def _write(self, record: Mapping[str, Any]) -> None:
-        self._out.write(json.dumps(record, sort_keys=True) + "\n")
+        self._out.write(json.dumps(record, sort_keys=True, default=_plain) + "\n")
         self._out.flush()
 
     def restore(self, layout: Layout, boundary: Boundary, waiting: Sequence[Arrive]) -> None:
@@ -77,8 +84,9 @@ class Recording:
         except Refused as e:
             self._write({"read": at, "refused": [e.reason, e.detail]})
             raise
-        if value.nbytes > READ_CAP:
-            self._write({"read": at, "refused": ["values-unavailable", f"{value.nbytes} bytes, over the stream's cap"]})
+        if value.nbytes > READ_LIMIT:
+            self._write({"read": at, "refused": ["values-unavailable",
+                                                 f"{value.nbytes} bytes, more than the stream holds of one value"]})
         else:
             self._write({"read": at, "dtype": value.dtype.str, "shape": list(value.shape),
                          "data": base64.b64encode(value.tobytes()).decode()})

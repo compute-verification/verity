@@ -1,0 +1,65 @@
+"""The launch stream: what a second engine observed and what was read of it, written and answered again in order."""
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+
+from verity_vllm.errors import Refused
+from verity_vllm.kernels.kernel import Entry
+from verity_vllm.replay.align import Observed, Storage
+from verity_vllm.replay.stream import READ_LIMIT, Recording, Replayed
+
+LAUNCH = Observed(symbol="toy.rms_norm.default", entry=Entry.DISPATCHER, constants={"eps": "1e-05", "n": np.int64(3)},
+                  warps=None, grid=(np.int64(2),), arguments={"x": Storage(allocation=7, offset=0, shape=(2, 4),
+                                                                           strides=(4, 1), dtype="bfloat16")})
+
+
+class Engine:
+    def restore(self, layout, boundary, waiting) -> None:
+        pass
+
+    def step(self, step, joining, finished, keep):
+        if step.step == 2:
+            raise Refused("launch-diverged", "step 2: scheduled otherwise")
+        return ((LAUNCH,),)
+
+    def read(self, rank, launch, argument, end):
+        if argument == "big":
+            return np.zeros(READ_LIMIT + 1, np.uint8)
+        if argument == "absent":
+            raise Refused("values-unavailable", "not kept")
+        return np.arange(6, dtype=np.int32).reshape(2, 3)
+
+    def close(self) -> None:
+        pass
+
+
+def test_a_stream_answers_as_the_engine_did_and_holds_no_large_value(tmp_path: Path) -> None:
+    path = tmp_path / "0.jsonl"
+    with path.open("w") as f:
+        live = Recording(Engine(), f)
+        live.restore(None, NS(boundary=0), ())
+        assert live.step(NS(step=1), (), (), ()) == ((LAUNCH,),)
+        live.read(0, 0, "slots", False)
+        live.read(0, 0, "big", True)
+        with pytest.raises(Refused):
+            live.read(0, 0, "absent", True)
+        with pytest.raises(Refused):
+            live.step(NS(step=2), (), (), ())
+    again = Replayed(path)
+    again.restore(None, NS(boundary=0), ())
+    ((seen,),) = again.step(NS(step=1), (), (), ())
+    assert seen == LAUNCH and seen.grid == (2,) and type(seen.constants["n"]) is int
+    assert (again.read(0, 0, "slots", False) == np.arange(6, dtype=np.int32).reshape(2, 3)).all()
+    for argument, detail in (("big", "more than the stream holds of one value"), ("absent", "not kept"),
+                             ("other", "not in the stream")):
+        with pytest.raises(Refused, match=detail):
+            again.read(0, 0, argument, True)
+    with pytest.raises(Refused, match="launch-diverged: step 2: scheduled otherwise"):
+        again.step(NS(step=2), (), (), ())
+    with pytest.raises(Refused, match="launch-diverged: step 3: the stream holds nothing here"):
+        again.step(NS(step=3), (), (), ())
+    assert path.stat().st_size < READ_LIMIT

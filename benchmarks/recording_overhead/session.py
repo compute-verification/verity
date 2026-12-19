@@ -32,6 +32,9 @@ DEFAULT = PHASES[1:]
 MINUTES = {"cpu": 15, "build": 40, "ties": 15, "checkpoint": 40, "plain": 60, "record": 60, "close": 20, "replay": 60,
            "figures": 5}
 """Each phase's time box, in minutes, unless TIMEOUTS gives another."""
+GRACE_S = 180.0
+"""How long a phase told to end has to stop the servers it launched (run.py's `stop` gives each 120 s) before its group
+is killed."""
 KINDS = ("selectors", "stock")
 """The two builds: the canonical selectors, and vLLM's own cooperative top-k for the plain arm."""
 
@@ -305,7 +308,7 @@ def run(argv: Sequence[str], log: Path, seconds: float, env: Mapping[str, str]) 
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(p.pid, signal.SIGTERM)
                 try:
-                    p.wait(60)
+                    p.wait(GRACE_S)
                 except subprocess.TimeoutExpired:
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(p.pid, signal.SIGKILL)
@@ -434,7 +437,7 @@ class Job:
         rc = RUN(argv, log, minutes * 60, {**env, **more})
         seconds = time.monotonic() - start
         items = self.items(name)
-        if rc == 0 and name == "plain":
+        if name == "plain" and (self.out / "plain" / "plain.json").is_file():
             shutil.copyfile(self.out / "plain" / "plain.json", self.out / "plain.json")
             run_py().write_json(self.plain(), json.loads((self.out / "plain.json").read_text()))
         left = [str(p) for p in leaves if p.exists() and self.work is not None and p.is_relative_to(self.work)]
