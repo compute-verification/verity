@@ -46,7 +46,6 @@ inputs = [
     "verity/protocols/policy/training_detection/inference_only/verifier/lean/lakefile.toml",
     "adapters/vllm/verity_vllm",
     "adapters/torch/verity_torch",
-    "benchmarks/pous/p2_v1",
     "verity/protocols/accounting/memory/poub/prover/p2_stage/layout.py",
     "verity/protocols/accounting/memory/poub/prover/p2_stage/stage.py",
     "verity/protocols/accounting/memory/poub/attester/live_verifier/host.py",

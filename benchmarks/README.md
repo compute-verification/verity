@@ -43,7 +43,6 @@
 | `../calibration/attester_timing/` | network-accounting | the bits an interval moves through when the attester releases bytes | `verity calibrate attester_timing` |
 | `mempool/` | — | vLLM's page pool as memory-checked RAM, held to vLLM's own pool | `difftest.py` |
 | `datacenter/` | — | a datacenter as Verity accounts for it, as a small Python API | its README |
-| `pous/` | — | every PoUS implementation on one dataset, by effective weight bandwidth | `bench.py` |
 | `../calibration/bandwidth/` | memory-accounting | the device ceilings PoUB's timing cites, and a node's interface report | `verity calibrate bandwidth` |
 | `poub_session/` | — | PoUB's session harness: verifier and prover over TCP, end to end | `verity bench poub_session` |
 | `memory/` | memory-accounting | the memory audit's number: the share of a node's read rate left uncertified | `verity bench memory` |

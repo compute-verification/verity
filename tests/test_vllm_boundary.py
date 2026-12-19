@@ -33,7 +33,6 @@ ALLOWED = {
     **dict.fromkeys(("benchmarks/pouw/pearl_c_vllm/e2e.py", "benchmarks/pouw/pearl_c_vllm/profile_decode.py"),
                     "compute-accounting: Pearl-C served through verity_vllm.LLM, with vLLM's SamplingParams and a stock "
                     "vllm.LLM beside it"),
-    "benchmarks/pous/p2_v1/scale.py": "memory-accounting: P2's store held beside a stock vllm.LLM serving",
     "benchmarks/poub_session/engine.py": "memory-accounting: an in-process LLMEngine under PoUB's binder",
     # the stock kernels a benchmark times or gates against
     "benchmarks/pouw/harness/torch_baselines.py":

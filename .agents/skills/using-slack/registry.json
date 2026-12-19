@@ -467,7 +467,6 @@
         "verity/protocols/accounting/memory/poub/attester/live_verifier/",
         "benchmarks/memory/",
         "benchmarks/poub_session/",
-        "benchmarks/pous/",
         "calibration/rate_squaring/",
         "benchmarks/vllm_encoded/",
         "benchmarks/word_codec/",
