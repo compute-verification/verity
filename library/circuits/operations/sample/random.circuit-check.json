@@ -1,0 +1,96 @@
+{
+ "definitions": {
+  "PhiloxCounters_v1{calls=1}": {
+   "and": 0,
+   "type": "622fc6693937f80c75e429fec4cbb8e94cea7fc108170e5cb0a470f61e783a7e836a70a74618bac9a8d39af72024bd9bd5984e5518b368587c6073e36794a3ff"
+  },
+  "PhiloxCounters_v1{calls=2}": {
+   "and": 61,
+   "type": "cdc99549d90e985bf8c34d8ace35a370f7165ef5891934b98b059afb5d99b1ac2cfa302332aeade37f765404b4232d2fb77158937488e86b04192e0bd07ef187"
+  },
+  "PhiloxElement_v1{distribution='exponential'}": {
+   "and": 3656,
+   "type": "08f225bc4a1f053bbfd7308b545dc69a0a658eeb3cde9c5a6bcc447ab0b63ea3acdb33597dc7c25a73dd3f78478c9b31935eba2427369d4aeebb1e5c96c4f3c3"
+  },
+  "PhiloxElement_v1{distribution='uniform'}": {
+   "and": 1104,
+   "type": "7c1463b4a214a1747e1d7a5ae8057ec32a6cd83a64a93b9e89a9147a3dd70acaf55bb502e1e5c33c64983cddd59489cfc26d9eb91b8e80705877a2667cea2a8c"
+  },
+  "PhiloxElement_v1{distribution='uniform_double'}": {
+   "and": 693,
+   "type": "24709a408ac59a50f5e03e21e5750811cc51097e5008ee7ffe722dc4015d627a0261327c7b06ba2d87aed8aeddb813038e9b9d84c65c20bab621285aef111b35"
+  },
+  "PhiloxElement_v1{distribution='uniform_nonzero'}": {
+   "and": 1043,
+   "type": "4a47d58b3f909b33f90105d949ba6c72588f6f6aeebdbdbcd6db214fc25b70eeafb3b9e22c0f32a37c292bc0489edff2cc8ff17333e4e40df33de2e0ac2183a4"
+  },
+  "PhiloxKeys_v1": {
+   "and": 518,
+   "type": "fcb23295a915e9bf1528e682ffd1a653d7bcd74e5c281fcfcc4f812a23968e6574e21a5b8f80a685d0235ac500ed5f29f67119e8d84e1edda21b0c19d907d351"
+  },
+  "PhiloxOffset_v1{count=1100,distribution='uniform',multiprocessors=1,threads_per_multiprocessor=256}": {
+   "and": 59,
+   "type": "3c7ba405e8bf0eefc999049740de38589d09fa718f5f0a9265d02f24819e5bdd58e928a0532e54c491a6d864334fa3f1de87a566fcca0be429e3ca3e78e15b2f"
+  },
+  "PhiloxOffset_v1{count=1100,distribution='uniform_double',multiprocessors=1,threads_per_multiprocessor=256}": {
+   "and": 60,
+   "type": "5488edab001d9e5d13bf914b7726113ca4895b2140af37167768df28d364908dab973aa69ff3725f28cf640b6174c608b4393cb87a6d1a203e4dcfb85afaf813"
+  },
+  "PhiloxOffset_v1{count=300,distribution='uniform',multiprocessors=4,threads_per_multiprocessor=512}": {
+   "and": 60,
+   "type": "4b5a717275c7bcbe0c3e7d290c10d380d8c966bf38bdb63f44e82ece3775f2bfbfe6ea83515458915574c00f26a7e60f6279b46aef3a9af439ee542553ce45b6"
+  },
+  "PhiloxOffset_v1{count=300,distribution='uniform_double',multiprocessors=4,threads_per_multiprocessor=512}": {
+   "and": 60,
+   "type": "4b5a717275c7bcbe0c3e7d290c10d380d8c966bf38bdb63f44e82ece3775f2bfbfe6ea83515458915574c00f26a7e60f6279b46aef3a9af439ee542553ce45b6"
+  },
+  "PhiloxOffset_v1{count=600,distribution='uniform',multiprocessors=1,threads_per_multiprocessor=256}": {
+   "and": 60,
+   "type": "4b5a717275c7bcbe0c3e7d290c10d380d8c966bf38bdb63f44e82ece3775f2bfbfe6ea83515458915574c00f26a7e60f6279b46aef3a9af439ee542553ce45b6"
+  },
+  "PhiloxOffset_v1{count=600,distribution='uniform_double',multiprocessors=1,threads_per_multiprocessor=256}": {
+   "and": 59,
+   "type": "3c7ba405e8bf0eefc999049740de38589d09fa718f5f0a9265d02f24819e5bdd58e928a0532e54c491a6d864334fa3f1de87a566fcca0be429e3ca3e78e15b2f"
+  },
+  "PhiloxRounds_v1{words=1}": {
+   "and": 9320,
+   "type": "4e7d095ed256317a5a70055e7bf6d6ac3ed87d3fb0650fa3ab32633bb340066ba99ddca5c0ac17cae1a7a20eafd56d69eb32ae7ea8925d5c72e345049aa68a93"
+  },
+  "PhiloxRounds_v1{words=2}": {
+   "and": 9320,
+   "type": "4cad41e54b1c486bb8bc70f4e852715325ab2f5c0d0a2b676e8477e71f1c3eb06ea1371e9a88063f7b6fe1f3ae0a1d59e56cb3a7dc2adcd003b4209402a419f2"
+  },
+  "PhiloxRounds_v1{words=3}": {
+   "and": 10070,
+   "type": "0086cc44f92350c7137d438dc68a99e2291276ad71be28a1bcfd0138aefbfdab72bcb4e2867a4cbbdb8f4a0ff363af0f24ed3963221751dbbc903184ac20869a"
+  },
+  "PhiloxRounds_v1{words=4}": {
+   "and": 10070,
+   "type": "73b23dfe1631ef49a5d182e86e67544b013efa294cf134b0130af8fd5a0630ae02ac5cc6993522d5b3ab788d048e1878ff90541df8885a96e101c8d7c8c7e16b"
+  },
+  "PhiloxStreamKeyHead_v1": {
+   "and": 5559,
+   "type": "42758f3e18ba00b0761be1b2465104d3e32129eb2321f340ebbe97b8d22fd14d77c9616efca2ebe56291b0a80ff820db8a3eb3d288188887e6776548cd057346"
+  },
+  "PhiloxStreamKeyTail_v1": {
+   "and": 4727,
+   "type": "c260f85a417108db994261f155c880d9e762a8ca218c04e5ddb59445869f85fc5d42859a10aef6fb65505c60915e4acab44caf1f2118d60df8f4e517b6d3a530"
+  },
+  "PhiloxStreamKey_v1": {
+   "and": 10286,
+   "type": "f3b57142bdcc4532f256ea4def83eaf0b1d9f95f07e8825768e6b80127b0c8d596bf2c6203dfce78cbaca8c72a366972030f8b6b90105e9332303880c05adc9c"
+  },
+  "Philox_v1{count=2,distribution='exponential',multiprocessors=1,threads_per_multiprocessor=256}": {
+   "and": 25339,
+   "type": "d1a29646c8fae6d20fde552e8d174848414c5d71090dbd91ac6aef9dd3c982092f58e55a4a4c1e40586e7ca90e16235d5fd8229e06542de8fbe2f66520d58856"
+  },
+  "Philox_v1{count=2,distribution='uniform',multiprocessors=1,threads_per_multiprocessor=256}": {
+   "and": 20235,
+   "type": "dea8f7077057adede8d37638ad41c6f15cfb2fcdf5e6b5982bddfc74f5f7ce1768b99f908dda45ae140889ce2b21569fa975dcc16b143ea6f2ad0b1af2966739"
+  },
+  "Philox_v1{count=2,distribution='uniform_double',multiprocessors=1,threads_per_multiprocessor=256}": {
+   "and": 19413,
+   "type": "a2afe283cf6c9fe097da1bddd1b5419358e8eedd9c31d8b3c2a8716f589e05fa1cd7cc9dd5057727bbed88842df4c57e7a73abd8675b30745797cf7f98540cad"
+  }
+ }
+}

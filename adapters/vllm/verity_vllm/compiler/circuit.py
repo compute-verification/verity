@@ -320,6 +320,23 @@ def _fields(ty: Type) -> tuple[tuple[int, int, int | None], ...]:
     return tuple((at, bits(f), f.homogeneous_width()) for at, f in zip(starts, parts))
 
 
+def _column_bits(ty: Type, first: int, leaf: int | None) -> int | None:
+    """The bits of one column of the output of type ``ty`` (its field from bit ``first``, a tuple's) that a column cut
+    counts: a word of a row of words, whatever its leaves; else ``leaf``, the output's leaf width."""
+    if isinstance(ty, Tuple):
+        at = 0
+        for f in ty.fields:
+            if at == first:
+                ty = f
+                break
+            at += bits(f)
+    while isinstance(ty, Array) and isinstance(ty.elem, Array) and isinstance(ty.elem.elem, Array):
+        ty = ty.elem
+    if isinstance(ty, Array) and isinstance(ty.elem, Array) and ty.elem.homogeneous_width() == 1:
+        return bits(ty.elem)
+    return leaf
+
+
 @cache
 def _bit_starts(ty: Tuple | RecordType) -> tuple[int, ...]:
     out = [0]
@@ -735,6 +752,7 @@ class _Emitter:
         if out is None:
             raise Refused("circuit-malformed", f"{c} {piece.port}: no output of {t.tid}")
         j, first, size, e = out
+        e = _column_bits(t.otypes[j], first, e)
         place = call.outputs[piece.port]
         n, apps = (len(call.rows) if call.rows is not None and place.rows is Rows.PER_TOKEN else 1), applications(call)
         if apps == 1 and size % n:

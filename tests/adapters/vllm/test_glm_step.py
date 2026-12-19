@@ -14,7 +14,7 @@ from test_circuit import Run, port
 from verity_vllm import advice as A
 from verity_vllm.compiler import circuit as C
 from verity_vllm.compiler import epoch
-from op_circuits.registry.ragged_mha_trtllm import RaggedMhaPartsTrtllm
+from operations.attention.mha_prefill import MultiHeadAttentionPrefill
 from verity_vllm.compiler.plan import EMPTY, Carry, Constant, Planned, Slice, StepPlan, plan_step
 from verity_vllm.configuration import load
 from verity_vllm.extensions import DEFAULT
@@ -54,54 +54,67 @@ def reads(e: C.Emitted, launch: int, k: int, call: int = 0, row: int = 0) -> tup
     return port(e, at(e, launch, call, row), k)
 
 
+def constant(value: int, bits: int) -> tuple[Run, ...]:
+    """A constant's reads: one run of one-bit leaves per run of equal bits, low bit first."""
+    out: list[Run] = []
+    for b in ((value >> i) & 1 for i in range(bits)):
+        if out and out[-1][0] == f"Const1[0x{b:x}]":
+            out[-1] = (out[-1][0], 0, out[-1][2] + 1)
+        else:
+            out.append((f"Const1[0x{b:x}]", 0, 1))
+    return tuple(out)
+
+
 def test_the_indexer_reads_its_keys_and_their_scales_as_the_fields_of_the_key_row(step: C.Emitted) -> None:
     """The logits of row 0 read the cached keys and, for this step's position, the key row's first field; its scales
     read the cached scales and the row's second field."""
-    row = first(step, "DsaIndexerKRow").path
-    logits = first(step, "DsaMqaLogitsBlackwell").call.launch
-    assert reads(step, logits, 2) == (("prior/r0/indexer/0", 0, START * 128), (row, 0, 128))
-    assert reads(step, logits, 3) == (("prior/r0/indexer_scales/0", 0, START), (row, 128, 1))
+    row = first(step, "IndexerKey").path
+    logits = first(step, "IndexerLogits").call.launch
+    assert reads(step, logits, 2) == (("prior/r0/indexer/0", 0, START * 128 * 8), (row, 0, 128 * 8))
+    assert reads(step, logits, 3) == (("prior/r0/indexer_scales/0", 0, START * 32), (row, 128 * 8, 32))
 
 
 def test_the_top_k_reads_the_logits_launch_and_counts_its_keys_at_the_size_class(step: C.Emitted) -> None:
     """Row 0's top-k reads its logits; its mask at the size class 6144 counts the 4097 keys, the logits buffer's rest
     being advice; its settings read the mask."""
-    logits, top = first(step, "DsaMqaLogitsBlackwell").call.launch, first(step, "DsaTopKRow").call.launch
+    logits = first(step, "IndexerLogits").call.launch
+    top = first(step, "TopK", logits).call.launch
     assert top == logits + 1
     scores = at(step, logits).path
-    assert reads(step, top, 0) == ((scores, 0, KEYS),)
+    assert reads(step, top, 0) == ((scores, 0, KEYS * 32),)
     (counted, (advice, _, rest)) = reads(step, top, 0, call=1)
-    assert counted == (scores, 0, KEYS) and (advice, rest) == ("advice/32", 6144 - KEYS)
-    assert step.advice[at(step, top, call=1).call, "scores", 1] == (C.Chosen(leaf=0, width=32, count=6144 - KEYS),)
-    assert reads(step, top, 1, call=1) == ((f"Const32[0x{KEYS:08x}]", 0, 1),)
+    assert counted == (scores, 0, KEYS * 32) and (advice, rest) == ("advice/1", (6144 - KEYS) * 32)
+    assert step.advice[at(step, top, call=1).call, "x", 1] == (C.Chosen(leaf=0, width=1, count=(6144 - KEYS) * 32),)
+    assert reads(step, top, 1, call=1) == constant(KEYS, 32)
     assert reads(step, top, 0, call=2) == ((at(step, top, call=1).path, 0, 6144),)
 
 
 def test_the_size_class_pad_is_advice_and_the_value_absorption_reads_every_rows_attention(step: C.Emitted) -> None:
     """The pad of row 0 to the size class is advice of the rows past its keys; the value absorption's row r reads row
     r's attention."""
-    pad = first(step, "DsaButterflyRowsPad").call.launch
-    absorb = first(step, "BatchedGemm", pad).call.launch
-    assert reads(step, pad, 2) == (("advice/8", 0, (6144 - KEYS) * 576),)
-    assert step.advice[at(step, pad).call, "pad", 0] == (C.Chosen(leaf=0, width=8, count=(6144 - KEYS) * 576),)
+    pad = first(step, "GatherRows").call.launch
+    absorb = first(step, "Matmul", pad).call.launch
+    ((advice, _, n),) = reads(step, pad, 2)
+    assert (advice, n) == ("advice/1", (6144 - KEYS) * 576 * 8)
+    assert step.advice[at(step, pad).call, "x_pad", 0] == (C.Chosen(leaf=0, width=1, count=(6144 - KEYS) * 576 * 8),)
     for r in range(ROWS):
-        assert reads(step, absorb, 0, row=r) == ((at(step, pad, 2 * r + 1).path, 0, 4096),)
+        assert reads(step, absorb, 0, row=r) == ((at(step, pad, 2 * r + 1).path, 0, 4096 * 16),)
 
 
 def test_a_row_of_at_most_top_k_keys_is_selected_by_its_length() -> None:
     """At position 100 every row's keys are fewer than top-k: its selection reads its keys, the position plus one."""
     e = emitted(100)
-    short = first(e, "DsaTopKShortRow").call.launch
+    short = first(e, "TopK").call.launch
     for r in range(ROWS):
-        assert reads(e, short, 0, call=r) == ((f"Const32[0x{101 + r:08x}]", 0, 1),)
+        assert reads(e, short, 0, call=r) == constant(101 + r, 32)
 
 
 def test_the_acceptance_reads_the_target_token_of_each_row(step: C.Emitted) -> None:
-    """Accept's argmax reads the six rows' TokenSelect applications, a token each, in row order."""
-    accept = first(step, "Accept")
-    rows = {a.path: a.row for a in step.applications if a.definition.startswith("TokenSelect_v")}
+    """The acceptance's target reads the six rows' argmax applications, a 32-bit token each, in row order."""
+    accept = first(step, "SpeculativeAccept")
+    rows = {a.path: a.row for a in step.applications if a.definition.startswith("ArgmaxIndex_v")}
     reads_ = port(step, accept, 1)
-    assert [rows[src] for src, _, _ in reads_] == list(range(ROWS)) and {n for _, _, n in reads_} == {1}
+    assert [rows[src] for src, _, _ in reads_] == list(range(ROWS)) and {n for _, _, n in reads_} == {32}
 
 
 def test_every_input_has_one_role_its_bits_the_parameters_and_the_advice_the_epochs_charge(step: C.Emitted) -> None:
@@ -131,7 +144,7 @@ def prefill(prompt: int, requests: int) -> StepPlan:
 
 
 def ragged(plan: StepPlan) -> list[Planned]:
-    return [p for p in plan.launches[0] if p.launch.calls and p.launch.calls[0].definition is RaggedMhaPartsTrtllm]
+    return [p for p in plan.launches[0] if p.launch.calls and p.launch.calls[0].definition is MultiHeadAttentionPrefill]
 
 
 @pytest.mark.parametrize(("prompt", "requests"), [(8, 1), (16, 2)])
@@ -152,10 +165,11 @@ def test_a_prompt_longer_than_a_decodes_rows_is_prefilled_by_ragged_mha() -> Non
     launches = ragged(prefill(129, 1))
     assert len(launches) == 8 and all(len(p.launch.calls) == 129 for p in launches)
     s = launches[0].sources[5]
-    assert [o.rows for o in (*s["q_nope"], *s["q_rope"])] == [Slice(start=5, stop=6)] * 2
-    assert [o.rows for o in (*s["k_nope"], *s["k_rope"], *s["v"])] == [Slice(start=0, stop=6)] * 3
-    assert s["k_nope"][0].call == s["v"][0].call and s["k_rope"][0].port == "latent"
-    assert [(c.offset, c.width) for c in (s["k_nope"][0].columns, s["v"][0].columns, s["k_rope"][0].columns)] == [
+    assert [o.rows for o in (*s["query_nope"], *s["query_rope"])] == [Slice(start=5, stop=6)] * 2
+    assert [o.rows for o in (*s["key_nope"], *s["key_rope"], *s["value"])] == [Slice(start=0, stop=6)] * 3
+    assert s["key_nope"][0].call == s["value"][0].call and s["key_rope"][0].port == "latent"
+    assert [(c.offset, c.width) for c in (s["key_nope"][0].columns, s["value"][0].columns,
+                                          s["key_rope"][0].columns)] == [
         (0, 192), (192, 256), (512, 64)]
 
 
@@ -200,7 +214,7 @@ def test_a_later_draft_pass_attends_to_the_keys_the_first_selected() -> None:
     row: an eight-token prompt's later drafts attend to positions 0 to 7, not to their own, as vLLM's page table of
     eight valid slots says."""
     attended = [p for p in prefill(8, 1).launches[0] if p.layer == 7 and p.launch.calls
-                and p.launch.calls[0].definition.name.startswith("SparseMlaE4m3Trtllm")]
-    keys = [[c.inputs["kv"].rows[0].size[0] for c in p.launch.calls] for p in attended]
+                and p.launch.calls[0].definition.name == "SparseMlaAttention"]
+    keys = [[c.inputs["rows"].rows[0].size[0] for c in p.launch.calls] for p in attended]
     assert keys == [list(range(1, 9)), [8], [8], [8], [8]]
-    assert all(sum(o.rows.stop - o.rows.start for o in p.sources[0]["kv"]) == 8 for p in attended[1:])
+    assert all(sum(o.rows.stop - o.rows.start for o in p.sources[0]["rows"]) == 8 for p in attended[1:])

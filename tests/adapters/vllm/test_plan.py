@@ -353,7 +353,7 @@ def test_the_digest_covers_the_compilers_source_and_its_configuration(monkeypatc
     assert d != epoch.digest(DEFAULT.resolve(dataclasses.replace(C, world=4), GLM.read_bytes()))
     sources = set(epoch._closure(Path(epoch.__file__).resolve()))
     assert {"compiler/plan.py", "compiler/circuit.py", "kernels/dispatch.py", "model/describe.py",
-            "op_circuits.registry.dsa", "op_circuits.registry.spec", "verity.circuits.defs"} <= sources
+            "operations.attention.indexer", "operations.sample.speculative", "verity.circuits.defs"} <= sources
 
 
 def first_draft(plan: StepPlan, port: str, operation: str = "embedding") -> Any:

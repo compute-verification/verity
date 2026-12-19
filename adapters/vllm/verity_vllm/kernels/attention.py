@@ -9,10 +9,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import ClassVar
 
-from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_norm, dsa_topk_mask
-from op_circuits.registry.boolean_rope import RoPE, RoPEGptJV2
-from op_circuits.registry.ragged_mha_trtllm import RaggedMhaPartsTrtllm
-from op_circuits.registry.sparse_mla_trtllm import SparseMlaE4m3Trtllm, ctas_kv
+from operations.attention import indexer as index_ops, mha_prefill, sparse_mla as sparse_attention
+from operations.linear import matmul
+from operations.norm import rmsnorm
+from operations.position import rope
+from operations.select import gather, topk as top_k
 from verity.circuits.defs import FunctionDefinition
 
 from ..advice import Span
@@ -46,7 +47,7 @@ from .kernel import (
     shifted,
     tokens,
 )
-from .single_launch import operand, parameter
+from .single_launch import epsilon_operand, operand, parameter
 
 Q_SCALE = 1.0
 """The query's quantization scale over the fp8 latent cache."""
@@ -191,7 +192,8 @@ class Rotary:
                                        f"{' pairing adjacent ones' if model.rope.interleaved else ''}")
         every, cs = range(invocation.launch_tokens), operand("cos_sin_cache", "rope")
         return (Launch(signature=rotary(a.head_dim, True, ("query", "key")), calls=tuple(
-            _call(RoPE, {"NHEADS": heads, "D": a.head_dim}, {"x": operand(argument, name, view=STRIDED), "cs": cs},
+            _call(rope.RotaryEmbedding, rope.launch(routine="vllm", heads=heads, head_dim=a.head_dim, rotary_dim=a.head_dim,
+                                                    is_neox=True), {"x": operand(argument, name, view=STRIDED), "cos_sin": cs},
                   {"out": operand(argument, name, view=STRIDED)}, every)
             for argument, name, heads in (("query", "q", a.heads), ("key", "k", a.kv_heads)))),)
 
@@ -252,21 +254,23 @@ class NormRope:
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, invocation, configuration)
         every, ql, w = range(tokens(invocation)), a.q_latent, a.kv_latent + a.rope
-        calls = [_call(dsa_norm.DsaRMSNorm, {"N": ql, "EPS": model.eps},
-                       {"x": operand("q_c_ptr", "qkv", columns=column_runs(0, ql)), "w": parameter("q_rms_norm_w_ptr", "q_a_layernorm.weight")},
+        calls = [_call(rmsnorm.RmsNorm, rmsnorm.launch("triton_block", invocation.launch_tokens, ql, None, warps=4),
+                       {"x": operand("q_c_ptr", "qkv", columns=column_runs(0, ql)),
+                        "weight": parameter("q_rms_norm_w_ptr", "q_a_layernorm.weight"), "eps": epsilon_operand()},
                        {"out": operand("q_c_out_ptr", "qa")}, every),
-                 _call(dsa_ds_mla.DsaLatentRowFp8, {"KVL": a.kv_latent, "R": a.rope, "EPS": model.eps},
-                       {"kv": replace(operand("kv_ptr", "qkv", columns=column_runs(ql, w)), joined=("kpe_ptr",)), "w": parameter("kv_rms_norm_w_ptr", "kv_a_layernorm.weight"),
-                        "cs": operand("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": parameter("mla_cache_scale_ptr", "_k_scale")},
+                 _call(index_ops.LatentCacheRow, {"latent_width": a.kv_latent, "rope_width": a.rope, "epsilon": model.eps,
+                                                "format": "e4m3", "group_size": None},
+                       {"kv": replace(operand("kv_ptr", "qkv", columns=column_runs(ql, w)), joined=("kpe_ptr",)), "weight": parameter("kv_rms_norm_w_ptr", "kv_a_layernorm.weight"),
+                        "rotary": operand("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": parameter("mla_cache_scale_ptr", "_k_scale")},
                        {"latent": replace(operand("kv_out_ptr", "latent"), joined=("kpe_out_ptr",)), "cache": operand("mla_cache_ptr", "kv", TOKEN, _slot_rows(w))}, every)]
         writes = ["q_c_out_ptr", "kv_out_ptr", "kpe_out_ptr", "mla_cache_ptr"]
         if "wk" in invocation.operands:
             ix = a.indexer
-            calls.append(_call(dsa.DsaIndexerKRow, {"D": ix.dim, "ROPE": a.rope, "EPS": ix.eps},
-                               {"k": operand("index_k_ptr", "wk", columns=column_runs(0, ix.dim)),
-                                "w": parameter("index_k_layer_norm_w_ptr", "indexer.k_norm.weight"),
-                                "b": parameter("index_k_layer_norm_bias_ptr", "indexer.k_norm.bias"),
-                                "cs": operand("index_k_rope_cos_sin_cache_ptr", "rope")},
+            calls.append(_call(index_ops.IndexerKey, {"width": ix.dim, "rope_width": a.rope, "epsilon": ix.eps},
+                               {"key": operand("index_k_ptr", "wk", columns=column_runs(0, ix.dim)),
+                                "weight": parameter("index_k_layer_norm_w_ptr", "indexer.k_norm.weight"),
+                                "bias": parameter("index_k_layer_norm_bias_ptr", "indexer.k_norm.bias"),
+                                "rotary": operand("index_k_rope_cos_sin_cache_ptr", "rope")},
                                {"k": operand("indexer_cache_ptr", "keys", TOKEN, _slot_rows(ix.dim)),
                                 "ks": operand("indexer_cache_scale_ptr", "key_scales", TOKEN,
                                               _slot_scales(int(configuration.engine["block_size"]), ix.dim))}, every))
@@ -307,7 +311,6 @@ class BatchedLinear:
     """`aten.bmm` of each token's heads against the latent absorption ``parameter``, ``dot`` the tensor-core step;
     with ``into``, into the caller's buffer (`aten.bmm.out`)."""
 
-    batched: FunctionDefinition
     dot: FunctionDefinition
     parameter: str
     into: bool = False
@@ -317,8 +320,9 @@ class BatchedLinear:
         k, n = invocation.features
         symbol, out = ("aten.bmm.out", "out") if self.into else ("aten.bmm.default", "return")
         return (Launch(signature=Signature(symbol, Entry.DISPATCHER, writes=(out,) if self.into else ()), calls=(
-            _call(self.batched, {"B": heads, "K": k // heads, "N": n // heads, "DOT": self.dot},
-                  {"x": replace(operand("self", "x", view=STRIDED), rows_dim=1), "w": parameter("mat2", self.parameter, STRIDED)},
+            _call(matmul.Matmul, matmul.launch_statics({"kernel": "nosplit"}, depth=k // heads, width=n // heads, step=self.dot,
+                                                       batch=heads),
+                  {"x": replace(operand("self", "x", view=STRIDED), rows_dim=1), "weight": parameter("mat2", self.parameter, STRIDED)},
                   {"out": replace(operand(out, "y", view=STRIDED), rows_dim=1)},
                   range(tokens(invocation))),)),)
 
@@ -331,15 +335,16 @@ class FusedQ:
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, invocation, configuration)
         every, d = range(tokens(invocation)), a.nope + a.rope
-        calls = [_call(dsa_e4m3.DsaMqaQCuteDsl, {"NH": a.heads, "NOPE": a.kv_latent, "R": a.rope, "SCALE": Q_SCALE},
-                       {"x": operand("ql_nope", "ql", view=STRIDED), "pe": operand("q_pe", "q", view=STRIDED, columns=column_runs(a.nope, a.rope, d, a.heads)),
-                        "cs": operand("rope_cache", "rope")}, {"q": operand("mqa_output", "mq")}, every)]
+        calls = [_call(sparse_attention.SparseMlaAttentionQuery,
+                       {"heads": a.heads, "latent_width": a.kv_latent, "rope_width": a.rope, "query_scale": Q_SCALE},
+                       {"nope": operand("ql_nope", "ql", view=STRIDED), "rope": operand("q_pe", "q", view=STRIDED, columns=column_runs(a.nope, a.rope, d, a.heads)),
+                        "rotary": operand("rope_cache", "rope")}, {"q": operand("mqa_output", "mq")}, every)]
         writes = ["mqa_output"]
         if "iq" in invocation.operands:
             ix = a.indexer
-            calls.append(_call(dsa_e4m3.DsaIndexerQCuteDsl, {"H": ix.heads, "D": ix.dim, "ROPE": a.rope},
-                               {"q": operand("idx_q", "iq"), "cs": operand("idx_rope_cache", "rope"),
-                                "w": operand("idx_weights", "wk", columns=column_runs(ix.dim, ix.heads))},
+            calls.append(_call(index_ops.IndexerQuery, {"heads": ix.heads, "width": ix.dim, "rope_width": a.rope, "routine": "cute_dsl"},
+                               {"query": operand("idx_q", "iq"), "rotary": operand("idx_rope_cache", "rope"),
+                                "weights": operand("idx_weights", "wk", columns=column_runs(ix.dim, ix.heads))},
                                {"iq": operand("idx_q_fp8", "iq_fp8"), "iw": operand("idx_weights_out", "iw")}, every))
             writes += ["idx_q_fp8", "idx_weights_out"]
         indexer, ix = "iq" in invocation.operands, a.indexer
@@ -353,10 +358,10 @@ class FusedQ:
 @dataclass(frozen=True, kw_only=True)
 class SparseMlaIndexer:
     """The indexer: each token's logits over its keys, and its top-k; for a row past top-k keys, the mask at its size
-    class and the concentrator's settings, which are the selection the attention reads. ``logits`` is the library's
-    DeepGEMM logits Definition for the card."""
+    class and the concentrator's settings, which are the selection the attention reads. ``logits`` is the routine of
+    `IndexerLogits_v1` that DeepGEMM's logits run on the card."""
 
-    logits: FunctionDefinition
+    logits: str
     PINS: ClassVar[tuple[Pin, ...]] = (CANONICAL_DSA_TOPK,)
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
@@ -386,19 +391,19 @@ class SparseMlaIndexer:
                 b.add((Launch(signature=Signature(GATHER_KEYS, Entry.DISPATCHER, writes=("dst_k", "dst_scale")), calls=(),
                               copies=gathers),))
                 first = _gathered_rows(rows)
-                ports = {t: ({"k": _rows_of("kv.0", "keys", first[t], rows.keys[t], ix.dim),
-                              "ks": _rows_of("kv.1", "key_scales", first[t], rows.keys[t], None)},
+                ports = {t: ({"keys": _rows_of("kv.0", "keys", first[t], rows.keys[t], ix.dim),
+                              "scales": _rows_of("kv.1", "key_scales", first[t], rows.keys[t], None)},
                              _rows_of("return", "logits", t, 1, (first[t], rows.keys[t]))) for t in part}
                 constants = {"clean_logits": False}
             else:
                 block = int(configuration.engine["block_size"])
-                ports = {t: ({"k": _paged(t, rows.keys[t], ix.dim, 0, ix.dim, "keys", "float8_e4m3fn"),
-                              "ks": _paged(t, rows.keys[t], 1, block * ix.dim // 4, 1, "key_scales", "float32")},
+                ports = {t: ({"keys": _paged(t, rows.keys[t], ix.dim, 0, ix.dim, "keys", "float8_e4m3fn"),
+                              "scales": _paged(t, rows.keys[t], 1, block * ix.dim // 4, 1, "key_scales", "float32")},
                              _rows_of("return", "logits", t, 1, (0, rows.keys[t]))) for t in part}
                 constants = {"clean_logits": False, "max_model_len": int(configuration.engine["max_model_len"])}
             scores = Launch(signature=Signature(logits, Entry.PYTHON, writes=(), constants=constants), calls=tuple(
-                _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
-                      {"q": operand("q.0", "iq_fp8"), "w": operand("weights", "iw"), **ports[t][0]},
+                _call(index_ops.IndexerLogits, {"keys": rows.keys[t], "heads": ix.heads, "width": ix.dim, "routine": self.logits},
+                      {"query": operand("q.0", "iq_fp8"), "weights": operand("weights", "iw"), **ports[t][0]},
                       {"logits": ports[t][1]}, range(t, t + 1)) for t in part))
             calls: list[Call] = []
             # the prefill's selector derives a row's length from its starts and ends: the plan's constant
@@ -448,22 +453,26 @@ def _rows_of(argument: str, name: str, first: int, count: int, columns: int | tu
     return Argument(argument=argument, rows=(box,), view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
 
 
+def _topk(keys: int, k: int, output: str, counted: bool = False) -> dict[str, object]:
+    return {"keys": keys, "k": k, "output": output, "counted": counted}
+
+
 def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: str, n: Argument) -> tuple[Call, ...]:
     """Token ``t``'s selection into the selector's argument ``out``; a row past ``topk`` keys is also masked at its size
     class and its settings read from the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
     size class the mask counts them, and the scores past them are advice."""
     one = range(t, t + 1)
     if keys <= topk:
-        return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, {"len": n}, {"indices": operand(out, "selection")}, one),)
+        return (_call(top_k.TopK, _topk(topk, topk, "short_row"), {"length": n}, {"indices": operand(out, "selection")}, one),)
     size = long_row_keys(keys, topk)
-    masked = _call(dsa_topk_mask.DsaTopKMask, {"N": size, "TOPK": topk}, {"scores": logits},
+    masked = _call(top_k.TopK, _topk(size, topk, "mask"), {"x": logits},
                    {"mask": operand("workspace", "mask")}, one) if keys == size else \
-        _call(dsa_topk_mask.DsaTopKMaskCounted, {"N": size, "TOPK": topk}, {"scores": replace(logits, rest=Advice()), "n": n},
+        _call(top_k.TopK, _topk(size, topk, "mask", counted=True), {"x": replace(logits, rest=Advice()), "x_length": n},
               {"mask": operand("workspace", "mask")}, one)
-    return (_call(dsa_topk_mask.DsaTopKRow, {"N": keys, "TOPK": topk}, {"scores": logits},
+    return (_call(top_k.TopK, _topk(keys, topk, "row"), {"x": logits},
                   {"indices": operand(out, "indices")}, one),
             masked,
-            _call(dsa_topk_mask.DsaButterflySettings, {"N": size, "K": topk}, {"mask": mask},
+            _call(gather.GatherSettings, {"size": size, "k": topk}, {"mask": mask},
                   {"settings": operand("workspace", "selection")}, one))
 
 
@@ -510,9 +519,9 @@ class SparseMla:
         n, NH, DN, DR, DV = tokens(invocation), a.heads, a.nope, a.rope, a.v_head
         every = range(n)
         rotate = Launch(signature=rotary(DR, False, ("query",)), calls=(
-            _call(RoPEGptJV2, {"NHEADS": NH, "D": DR}, {"x": operand("query", "q", view=STRIDED,
-                                                                     columns=column_runs(DN, DR, DN + DR, NH)),
-                                                      "cs": operand("cos_sin_cache", "rope")},
+            _call(rope.RotaryEmbedding, rope.launch(routine="vllm", heads=NH, head_dim=DR, rotary_dim=DR, is_neox=False),
+                  {"x": operand("query", "q", view=STRIDED, columns=column_runs(DN, DR, DN + DR, NH)),
+                   "cos_sin": operand("cos_sin_cache", "rope")},
                   {"out": operand("query", "q_pe", view=STRIDED)}, every),))
         join = Launch(signature=Signature("aten.cat.default", Entry.DISPATCHER, writes=(), constants={"dim": -1}), calls=())
         kv = relabel(self.linear.launches(replace(invocation, launch_tokens=n, features=(a.kv_latent, NH * (DN + DV))),
@@ -524,16 +533,17 @@ class SparseMla:
                 t, keys = first + i, range(first, first + i + 1)
                 kvb = {"launch": projected, "calls": (0,), "port": "out", "rows": keys}
                 calls.append(_call(
-                    RaggedMhaPartsTrtllm, {"T": i + 1, "NH": NH, "DN": DN, "DR": DR, "DV": DV, "BN": TILE_KV, "DOT": self.dot,
-                                           "SCALE": a.scale, "LSE": False},
-                    {"q_nope": replace(operand("tensors.0", "q", view=STRIDED, columns=column_runs(0, DN, DN + DR, NH)),
-                                       launch=1),
-                     "q_rope": Wired(launch=0, calls=(0,), port="out", rows=range(t, t + 1)),
-                     "k_nope": Wired(**kvb, columns=column_runs(0, DN, DN + DV, NH)),
-                     "k_rope": Argument(argument="key", rows=(Window(start=(first, 0, DN), size=(i + 1, 1, DR), order=(0, 1, 2),
+                    mha_prefill.MultiHeadAttentionPrefill,
+                    mha_prefill.launch(masked=False, separate_rope=True, start=0, position=i, heads=NH, nope=DN, rope=DR, value=DV,
+                                       tile=TILE_KV, step=self.dot, scale=a.scale),
+                    {"query_nope": replace(operand("tensors.0", "q", view=STRIDED, columns=column_runs(0, DN, DN + DR, NH)),
+                                           launch=1),
+                     "query_rope": Wired(launch=0, calls=(0,), port="out", rows=range(t, t + 1)),
+                     "key_nope": Wired(**kvb, columns=column_runs(0, DN, DN + DV, NH)),
+                     "key_rope": Argument(argument="key", rows=(Window(start=(first, 0, DN), size=(i + 1, 1, DR), order=(0, 1, 2),
                                                                      repeat=1),),
                                         view=ViewRule.ROW_MAJOR, holds=Operand(name="k_pe")),
-                     "v": Wired(**kvb, columns=column_runs(DN, DV, DN + DV, NH))},
+                     "value": Wired(**kvb, columns=column_runs(DN, DV, DN + DV, NH))},
                     {"out": operand("out", "o")}, range(t, t + 1)))
         longest = max(s.length for s in invocation.spans)
         ragged = Launch(signature=Signature("flashinfer.prefill.trtllm_ragged_attention_deepseek", Entry.PYTHON, writes=("out",),
@@ -543,28 +553,26 @@ class SparseMla:
 
     def _sparse(self, a: SparseMLA, configuration: Configuration, rows: Split, sparse: range) -> Launch:
         topk, latent = a.indexer.topk, a.kv_latent + a.rope
-        ns = ctas_kv(len(sparse), sms=configuration.card.sms, heads=a.heads, max_seq_len=topk, top_k=topk,
-                     dim_v=a.kv_latent)
+        attends = sparse_attention.launch("trtllm", "e4m3", [rows.keys[t] for t in sparse], configuration.card.sms, a.heads, topk,
+                                          a.rope, a.kv_latent, a.scale, self.kv_dot, output_scale=K_SCALE)
         calls: list[Call] = []
-        for t in sparse:
+        for t, attend in zip(sparse, attends):
             keys, one = rows.keys[t], range(t, t + 1)
             kv: Argument | Wired = operand("kv_cache", "kv", WHOLE, UNLOCATED) if keys > topk else _selected(t, keys, latent)
             if keys > topk:
                 size = long_row_keys(keys, topk)
                 sw = operand("block_tables", "selection")
-                calls.append(_call(dsa_topk_mask.DsaButterflyRowsPad, {"T": keys, "N": size, "K": topk, "W": latent,
-                                                                       "E": CACHE_BITS},
-                                   {"sw": sw, "rows": kv, "pad": Advice()},  # the counted mask selects no pad row
+                gathered = {"rows": keys, "size": size, "k": topk, "width": latent, "word_bits": CACHE_BITS, "network": "butterfly"}
+                calls.append(_call(gather.GatherRows, gathered,
+                                   {"settings": sw, "x": kv, "x_pad": Advice()},  # the counted mask selects no pad row
                                    {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one) if keys < size else
-                             _call(dsa_topk_mask.DsaButterflyRows, {"N": size, "K": topk, "W": latent, "E": CACHE_BITS},
-                                   {"sw": sw, "rows": kv}, {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one))
+                             _call(gather.GatherRows, gathered,
+                                   {"settings": sw, "x": kv}, {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one))
                 kv = Wired(launch=0, calls=(len(calls) - 1,), port="rows")
-            calls.append(_call(SparseMlaE4m3Trtllm, {"T": min(keys, topk), "NS": ns, "NH": a.heads, "DR": a.rope,
-                                                     "DV": a.kv_latent, "BN": TILE_KV, "DOT": self.kv_dot,
-                                                     "SCALE": a.scale, "OSCALE": K_SCALE},
-                               {"q_nope": _cut(operand("query", "mq", columns=column_runs(0, a.kv_latent, latent, a.heads))),
-                                "q_rope": _cut(operand("query", "mq", columns=column_runs(a.kv_latent, a.rope, latent, a.heads))),
-                                "kv": kv},
+            calls.append(_call(sparse_attention.SparseMlaAttention, attend,
+                               {"query_latent": _cut(operand("query", "mq", columns=column_runs(0, a.kv_latent, latent, a.heads))),
+                                "query_rope": _cut(operand("query", "mq", columns=column_runs(a.kv_latent, a.rope, latent, a.heads))),
+                                "rows": kv},
                                {"out": operand("return", "attended")}, one))
         return Launch(signature=Signature("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, writes=(),
                                      scratch=("workspace_buffer",), constants=sparse_constants(a)), calls=tuple(calls))

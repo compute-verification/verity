@@ -1,0 +1,36 @@
+{
+ "definitions": {
+  "SpeculativeAcceptRow_v1{draft_count=1}": {
+   "and": 607,
+   "type": "326ec06e3e3d7afc8542fd71b56dfe03e3cf79ffcb1af74b73425b8ec0e88d0336e846845d4779fbd13cf3ff7415f1cac1c1d9a7f24b8950d66b8a5e1e328bac"
+  },
+  "SpeculativeAcceptRow_v1{draft_count=3}": {
+   "and": 1825,
+   "type": "d7e08cbd0591b2b54158612220577c9bb7bf04ebc0bb321afe0214753394267d731873de4a5dabb89bacf3f14a783b4dfbcb39bed923cb382a13d8715c9bda91"
+  },
+  "SpeculativeAccept_v1{draft_count=1,mode='greedy',width=None}": {
+   "and": 63,
+   "type": "8a095abdc222718d2e9095bfa658433d7b5435e699206a3428d54028f61ac0f1c2e8e6cda80d69c2ad3978e4982cc94ebe6b578657192ac3b46fff03ead48a3b"
+  },
+  "SpeculativeAccept_v1{draft_count=1,mode='rejection',width=None}": {
+   "and": 607,
+   "type": "326ec06e3e3d7afc8542fd71b56dfe03e3cf79ffcb1af74b73425b8ec0e88d0336e846845d4779fbd13cf3ff7415f1cac1c1d9a7f24b8950d66b8a5e1e328bac"
+  },
+  "SpeculativeAccept_v1{draft_count=3,mode='greedy',width=None}": {
+   "and": 194,
+   "type": "9e8ee15f50939d459bd00eb9e8bab00b2a150fd7b3ab2a3ad0c5622ab252c71bc18ccbd36c5a65b12e15b96e83ea664b023c3e8fffff6d961d27b66363d00805"
+  },
+  "SpeculativeAccept_v1{draft_count=3,mode='rejection',width=200}": {
+   "and": 23035,
+   "type": "a4d27bfc7cb46c9ced4e40dfcbf40e388c26312780e8c786403608ddc75fd14cbbe7492ef65d96c6216001c55ed58a483c6b8d67febad7a65a342e21c845167c"
+  },
+  "SpeculativeAccept_v1{draft_count=3,mode='rejection',width=None}": {
+   "and": 1825,
+   "type": "d7e08cbd0591b2b54158612220577c9bb7bf04ebc0bb321afe0214753394267d731873de4a5dabb89bacf3f14a783b4dfbcb39bed923cb382a13d8715c9bda91"
+  },
+  "SpeculativeRecoveredTokenGroup_v1{size=8}": {
+   "and": 19527,
+   "type": "51bafb252db0ebe2918c77f6df5896aa9b093dccd1967108d92f1a0066e1922bc531dca956ed42a0df9cd44f8190463cb64a31a21a038e4a90bd4d6b6770a00c"
+  }
+ }
+}

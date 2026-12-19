@@ -177,11 +177,31 @@ def same(a, b) -> bool:
     return a[0] == b[0] and a[1] == b[1] and np.array_equal(a[2], b[2])
 
 
+def joined(a, b) -> tuple[tuple[int, ...], str, np.ndarray]:
+    """Two ports' segments as one, their runs in address order."""
+    runs = np.concatenate([a[2], b[2]])
+    runs = runs[np.argsort(runs[:, 0], kind="stable")]
+    keep = np.concatenate([[True], runs[1:, 0] != runs[:-1, 1]])
+    ends = np.concatenate([keep[1:], [True]])
+    return a[0], a[1], np.stack([runs[keep, 0], runs[ends, 1]], axis=1)
+
+
 CASES = [(n, s) for n in RECORDINGS for s in (0, 1)]
+FOLDED = {"CublasSplitKGemmF32Out_v1": "Matmul_v1", "LlBf16DotprodGemm_v1": "Matmul_v1", "Gemm_v2": "Matmul_v1",
+          "DeepGemmFp8Linear_v1": "ScaledLinear_v1", "FlashInferFp8Linear_v1": "ScaledLinear_v1",
+          "Fp8GroupQuantUe8m0_v1": "Quantize_v1", "SiluMul_v2": "GatedActivation_v1",
+          "MoeRouterSigmoidBias_v1": "ExpertRouter_v1", "MoeRouterTopKOrderedNorm_v1": "ExpertRouter_v1",
+          "MoeExpertFp8Gemm_v1": "ExpertMatmul_v1", "MoeExpertFp8GemmW_v1": "ExpertMatmul_v1",
+          "MoeExpertGemm_v2": "ExpertMatmul_v1", "MoeExpertGemmW_v2": "ExpertMatmul_v1", "MoeSum_v1": "ExpertCombine_v1",
+          "ResidualAdd_v1": "Pointwise_v1", "AllReduce_v2": "AllReduce_v1", "AllReduce2_v1": "AllReduce_v1",
+          "AllGather_v1": "AllGather_v1"}
+"""The old fold's Definition families and the library's that this plan calls in their place."""
 
 
 @pytest.mark.parametrize(("name", "step"), CASES)
 def test_alignment_is_total_and_its_calls_are_the_folds(name: str, step: int) -> None:
+    """Each call is the old fold's at its place, one binding for each of its bindings, and reads its operands; the gated
+    activation reads the old fold's one operand as its two halves."""
     p, rank = plan(name, step)
     alignment = align(p, rank, seen(name, step), NO_SLOTS)
     launches = p.launches[rank]
@@ -189,9 +209,16 @@ def test_alignment_is_total_and_its_calls_are_the_folds(name: str, step: int) ->
     fold = RECORDINGS[name]["fold"][str(step)]
     calls = [(k, c, call) for k, x in enumerate(launches) for c, call in enumerate(x.launch.calls)]
     assert len(calls) == len(fold)
+    ours = [bind(call.definition, **call.statics).id for _, _, call in calls]
+    pairs = set(zip((t["id"] for t in fold), ours, strict=True))
+    assert len(pairs) == len({o for o, _ in pairs}) == len({n for _, n in pairs})
     for (k, c, call), theirs in zip(calls, fold, strict=True):
-        assert bind(call.definition, **call.statics).id == theirs["id"]
+        assert call.definition.id == FOLDED[theirs["id"].split("{")[0]]
         ports = alignment.ports[CallId(step=step, rank=rank, launch=k, call=c)]
+        if list(call.inputs) == ["gate", "up"]:
+            (r,) = theirs["inputs"]
+            assert same(joined(segments(ports["gate"]), segments(ports["up"])), recorded(r)), theirs["id"]
+            continue
         assert len(call.inputs) == len(theirs["inputs"])
         for port, r in zip(call.inputs, theirs["inputs"], strict=True):
             if "view" in r:
@@ -233,10 +260,10 @@ def test_a_source_another_call_wrote_diverges() -> None:
     p, rank = plan(Q30, 0)
     launches = p.launches[rank]
     k = next(i for i, x in enumerate(launches) if x.operation == "all_reduce")
-    wrong = dataclasses.replace(launches[k], sources=({"parts": tuple(
+    wrong = dataclasses.replace(launches[k], sources=({"x": tuple(
         dataclasses.replace(x, call=dataclasses.replace(x.call, launch=1), port="weights")
-        for x in launches[k].sources[0]["parts"])},))
-    with pytest.raises(Refused, match=f"launch {k}: call 0 port parts"):
+        for x in launches[k].sources[0]["x"])},))
+    with pytest.raises(Refused, match=f"launch {k}: call 0 port x"):
         align(changed(p, rank, k, wrong), rank, seen(Q30, 0), NO_SLOTS)
 
 
@@ -245,7 +272,7 @@ def test_a_stale_read_is_held_to_nothing() -> None:
     p, rank = plan(Q30, 0)
     launches = p.launches[rank]
     k = next(i for i, x in enumerate(launches) if x.operation == "all_reduce")
-    stale = dataclasses.replace(launches[k], sources=({"parts": (Advised(rows=1),)},))
+    stale = dataclasses.replace(launches[k], sources=({"x": (Advised(rows=1),)},))
     align(changed(p, rank, k, stale), rank, seen(Q30, 0), NO_SLOTS)
 
 
@@ -261,7 +288,7 @@ def test_a_launch_outside_the_passes_is_excluded_and_what_it_writes_is_no_calls(
     ops = seen(Q30, 0)
     weight = ops[0].arguments["self"]
     align(p, rank, [outside("aten.mul.Tensor", dataclasses.replace(weight, allocation=-1)), *ops], NO_SLOTS)
-    with pytest.raises(Refused, match="launch 0: call 0 port w: reads registered weights a launch of this step wrote"):
+    with pytest.raises(Refused, match="launch 0: call 0 port weight: reads registered weights a launch of this step wrote"):
         align(p, rank, [outside("aten.mul.Tensor", weight), *ops], NO_SLOTS)
     with pytest.raises(Refused, match="launch 0: symbol 'aten.mul.Tensor' where the plan names"):
         align(p, rank, [outside("aten.mul.Tensor", weight, marked=False), *ops], NO_SLOTS)
@@ -363,8 +390,8 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     k = max(i for i, x in enumerate(launches) if x.launch.signature.symbol.endswith("fused_moe_kernel"))
     memory = Memory(observed_, alignment)
     inputs, outputs = application_values(applied(0, k), p, alignment, memory, {})
-    assert list(inputs) == ["x", "e", "g"] and list(outputs) == ["out"]
-    assert inputs["x"].dtype == np.uint16 and inputs["e"].dtype == np.uint32 and len(inputs["e"]) == 2048
+    assert list(inputs) == ["x", "expert", "routed_weight"] and list(outputs) == ["out"]
+    assert inputs["x"].dtype == np.uint16 and inputs["expert"].dtype == np.uint32 and len(inputs["expert"]) == 2048
     assert memory.asked == [(k - 1, "result", True), (1, "topk_indices", True), (1, "topk_weights", True),
                             (k, "c_ptr", True)]
     with pytest.raises(Refused, match="values-unavailable"):
@@ -429,7 +456,7 @@ R = dataclasses.replace
                  "holds nothing a planned call or a copy wrote", id="rows-of-a-copy-of-nothing"),
     pytest.param(before(TOPK, copy(R(LOGITS, strides=(1, 256)), LOGITS)), "reads .*, where out of .* is",
                  id="copied-out-of-order"),
-    pytest.param(before(W13, fill(WEIGHTS)), "launch 3: call 0 port w: reads registered weights a launch of this step "
+    pytest.param(before(W13, fill(WEIGHTS)), "launch 3: call 0 port weight: reads registered weights a launch of this step "
                  "wrote", id="weights-written"),
 ])
 def test_a_read_not_where_its_source_was_written_diverges(ops: list[Observed], match: str) -> None:
@@ -456,7 +483,7 @@ def piece(p: StepPlan, rank: int, k: int, port: str, i: int = 0) -> Output:
 def changed_plans() -> list:
     p, rank = plan(Q30, 0)
     x = p.launches[rank][0].launch.calls[0].inputs["x"]
-    logits, parts = piece(p, rank, 1, "logits"), p.launches[rank][7].sources[0]["parts"]
+    logits, parts = piece(p, rank, 1, "logits"), p.launches[rank][7].sources[0]["x"]
     gate = p.launches[rank][1].launch.calls[0].inputs["logits"]
     across = tuple(Window(start=a, size=n, order=(0, 1), repeat=1) for a, n in (((0, 0), (1, 64)), ((1, 0), (255, 128)),
                                                                                 ((0, 64), (1, 64))))
@@ -464,7 +491,7 @@ def changed_plans() -> list:
     return [
         pytest.param(call_changed(p, rank, 0, "x", place=R(x, view=ViewRule.UNLOCATED)), Q30_SEEN,
                      "a KV cache whose slots the launch does not locate", id="unlocated"),
-        pytest.param(call_changed(p, rank, 4, "gu", sources=(Advised(rows=1),)), Q30_SEEN,
+        pytest.param(call_changed(p, rank, 4, "gate", sources=(Advised(rows=1),)), Q30_SEEN,
                      "a wired port reads no output of this step and rank", id="wired-to-advice"),
         pytest.param(call_changed(p, rank, 1, "logits", sources=(R(logits, rows=Slice(start=0, stop=512)),)), Q30_SEEN,
                      "rows 0:512 of a value of 256 rows", id="rows-past-the-writer"),
@@ -472,9 +499,9 @@ def changed_plans() -> list:
                      "reads 32768 elements where its sources hold 16384", id="element-count"),
         pytest.param(call_changed(p, rank, 1, "logits", place=R(gate, rows=across)), Q30_SEEN,
                      "a source's elements are no strided view", id="cut-across-rows"),
-        pytest.param(call_changed(p, rank, 7, "parts", sources=(w2, *parts[1:])), Q30_SEEN,
+        pytest.param(call_changed(p, rank, 7, "x", sources=(w2, *parts[1:])), Q30_SEEN,
                      "a value of no rows, beside others", id="rows-of-no-rows"),
-        pytest.param(call_changed(p, rank, 7, "parts", sources=(parts[0], Advised(rows=256))),
+        pytest.param(call_changed(p, rank, 7, "x", sources=(parts[0], Advised(rows=256))),
                      argument(ALL_REDUCE, "tensor", R(Q30_SEEN[ALL_REDUCE].arguments["tensor"], allocation=-1)),
                      "out of .* is not among the storage read", id="local-piece-not-read"),
     ]
@@ -535,7 +562,7 @@ def test_the_block_fp8_gemm_reads_its_weights_packed_scales_column_by_column() -
     from verity_vllm.kernels.single_launch import MXF8_GEMM
     from verity_vllm.replay.align import _place
 
-    place = MXF8_GEMM.inputs["ws"]
+    place = MXF8_GEMM.inputs["weight_scale"]
     s = Storage(allocation=1, offset=0, shape=(8, 3), strides=(1, 8), dtype="int32")
     op = Observed(symbol="", entry=Entry.DISPATCHER, constants={}, warps=0, grid=(), arguments={place.argument: s})
     assert _place(place, range(8), op, NO_SLOTS, repeat=False)[0].strides == (1, 8)

@@ -3,6 +3,7 @@ replay both read. What each pass computes is data (`compiler.programs`); this is
 
 from __future__ import annotations
 
+import struct
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -76,6 +77,11 @@ class Carried:
     layer: int | None
     request: int
     rows: Slice
+
+
+def f32_bits(x: float) -> int:
+    """``x`` rounded to f32, as its bits."""
+    return struct.unpack("<I", struct.pack("<f", float(x)))[0]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -475,12 +481,14 @@ class RankPlanner:
         return {"tokens": [token(r) for r in rows], "seeds": seeds, **self.positions(rows)}
 
     def positions(self, rows: Sequence[LaunchRow]) -> dict[str, PassValue]:
-        """Each row's position, its request's keys through it, and the rotary table's row at it."""
+        """Each row's position, its request's keys through it, the rotary table's row at it, and the model's norm epsilon
+        as f32, which every row reads, a padding row included."""
         return {"positions": [Advised(rows=1) if r is None else Constant(words=(r[1],), bits=POSITION_BITS)
                               for r in rows],
                 "lengths": [Advised(rows=1) if r is None else Constant(words=(r[1] + 1,), bits=LENGTH_BITS) for r in rows],
                 "rope": [Advised(rows=1) if r is None else
-                         Weights(region=self.rope, rows=Slice(start=r[1], stop=r[1] + 1)) for r in rows]}
+                         Weights(region=self.rope, rows=Slice(start=r[1], stop=r[1] + 1)) for r in rows],
+                "eps": [Constant(words=(f32_bits(self.model.eps),), bits=32) for _ in rows]}
 
     def select(self, env: Mapping[str, PassValue], indices: Sequence[int]) -> dict[str, PassValue]:
         """``env``'s values at the launch rows ``indices``."""

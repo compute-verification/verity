@@ -25,11 +25,11 @@ from ..recorder.hooks import HookSite
 from ..recorder.trace import versions
 from ..store import Layout
 from .align import Observed
-from .observe import Observer
 from .values import Moment
 
 if TYPE_CHECKING:
     from ..extensions import Extensions
+    from .observe import Observer
 
 SEED = 0
 """The seed each rank's own generators restart from at a boundary: no seeded request's token reads what they make, and
@@ -264,6 +264,8 @@ def _load_in(worker: Any, api: VllmApi, directory: str, state: kv.KvState) -> No
 def _open_in(worker: Any, api: VllmApi, sites: Sequence[HookSite], keep: Sequence[Collection[Moment]],
              launch_tokens: int) -> None:
     """Observe this rank's next step, launched at ``launch_tokens`` as serving launched it, with no graph."""
+    from .observe import Observer  # torch's import maps 3 GB: a process that only closes epochs never makes it
+
     rank = api.rank(worker)
     api.pad(worker, launch_tokens)
     observer = Observer(sites, api.triton, rank, keep[rank])

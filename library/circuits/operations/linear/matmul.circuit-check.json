@@ -1,0 +1,100 @@
+{
+ "definitions": {
+  "CreditedLinearInput_v1{width=64,rows=1}": {
+   "and": 0,
+   "type": "ad5171abda11c860b820736b0efcf1ff79503a87d97393d853b1b29e7809c768c110731efeeb78e5decef29787bdc83e9bd222fc548a56dbc2ad8ebc9209641f"
+  },
+  "CreditedLinearOutput_v1{width=2048,row_width=64}": {
+   "and": 0,
+   "type": "35d346e1b9aafbae27a05d5ac68e18a1fb57d52dc80a8df190e4cddfd7541c00763dee9172b921f6c48e340c81218c3d227be95263540670ce86c696f72b2e47"
+  },
+  "MatmulFirstStepShared_v1{step='fma'}": {
+   "and": 50,
+   "type": "ab334f6a190eb355bd1885080f2966a9f683ce33523378fdedf77ff2929a6bff88d3de99ba28797858e49ba919376546fb006ac36bc011fdba835f91817e8e4c"
+  },
+  "MatmulFirstStepShared_v1{step='mul_add'}": {
+   "and": 18,
+   "type": "5c5af312b1cfe126298aaf0b3d110e18f9359a4f90d2edff27a018aad18fb6bcf776240453fe1e4412d36a68a07e1cc055285a969c6add142a42cc9e2aac64af"
+  },
+  "MatmulFirstStepShared_v1{step=HopperBF16WgmmaDot16_v2}": {
+   "and": 784,
+   "type": "bd9559d8b999db8edf5e7e3a5071b1c564e8655c7247569cc21f4ef4b69f50e9929c197a5881a969b27c5103bcd98dc92a04dd8aedcc3ef7ece19c9125c19baa"
+  },
+  "MatmulFirstStepShared_v1{step=HopperBF16WgmmaDot16_v3}": {
+   "and": 320,
+   "type": "977225bcfbe552d570795d69bba4fe1c783139d533cadac435f45b944b41fb62ddd16043953d9084655ac5f74d5c737ed2a9b76020e3d74d3c5804c035cb04b7"
+  },
+  "MatmulFirstStep_v1{step='fma'}": {
+   "and": 1237,
+   "type": "bde3dea256464cdd282386c426e20fc44bb16ab7ed7152f9768418ddab2c6b0fdbf6838c60380eb7fd68cb4db36009675741635e9d6c14335f81d54d3283d9b0"
+  },
+  "MatmulFirstStep_v1{step='mul_add'}": {
+   "and": 1503,
+   "type": "e06a555e2ca7d631751d0977d9dfaa01bb0e5b1de0e5a4475cc3d8da344c693422dcc1705b7baa592b4094fb3a3844aaa40f7b53e6ae1fa3959b27892fb67ea1"
+  },
+  "MatmulFirstStep_v1{step=HopperBF16WgmmaDot16_v2}": {
+   "and": 6789,
+   "type": "87cd277ac88a230b54356f8f36071c9b821b13b7ec443bd9709bccd85ac2ea451c757fbcaeda46c8cde5918ae9365c9c4f6dd821afdbc84754819a2d359452e9"
+  },
+  "MatmulFirstStep_v1{step=HopperBF16WgmmaDot16_v3}": {
+   "and": 6325,
+   "type": "2f582b1a26dbd5ad68a4a12abf07785c23fdaad4ad7131b3a3e37080346e47388203a2fe5320afe1e047f884ea3600c7d934b7d4c5f218725c3c75889caa50a8"
+  },
+  "MatmulRow_v1{depth=16,step=HopperTf32WgmmaDot8_v2,output='f32',bias=False}": {
+   "and": 12750,
+   "type": "f9b5f6df6914e598699fc70b9968b9c4e3ba108e622c1a70487aea69697d79e072502fc055aca169e46880feb86109e7425214c404a868f910e5256227c963ea"
+  },
+  "MatmulRow_v1{depth=32,step=AmpereBF16TcDot16_v3,output='bf16',bias=True}": {
+   "and": 17011,
+   "type": "ae169891475b7d682efdae75c4272340e16f47c4a209bf19115add9fae8fe294ac00e51620a809a12e3c761f3f28ee0f67e730912cd141886caeb48ebf05ef78"
+  },
+  "MatmulRow_v1{depth=40,step=HopperBF16WgmmaDot16_v3,output='bf16',bias=False}": {
+   "and": 17388,
+   "type": "7d36d4074b02467553f273d1f545c4b47d87251305242cd63cc71bda5542b1ed4120808aa9bd159f5208a1af9cf7653f87120f7e7894b537171d722e7ee7df7b"
+  },
+  "MatmulStepShared_v1{step='fma'}": {
+   "and": 50,
+   "type": "ab334f6a190eb355bd1885080f2966a9f683ce33523378fdedf77ff2929a6bff88d3de99ba28797858e49ba919376546fb006ac36bc011fdba835f91817e8e4c"
+  },
+  "MatmulStepShared_v1{step='mul_add'}": {
+   "and": 18,
+   "type": "5c5af312b1cfe126298aaf0b3d110e18f9359a4f90d2edff27a018aad18fb6bcf776240453fe1e4412d36a68a07e1cc055285a969c6add142a42cc9e2aac64af"
+  },
+  "MatmulStepShared_v1{step=HopperBF16WgmmaDot16_v2}": {
+   "and": 784,
+   "type": "bd9559d8b999db8edf5e7e3a5071b1c564e8655c7247569cc21f4ef4b69f50e9929c197a5881a969b27c5103bcd98dc92a04dd8aedcc3ef7ece19c9125c19baa"
+  },
+  "MatmulStepShared_v1{step=HopperBF16WgmmaDot16_v3}": {
+   "and": 320,
+   "type": "977225bcfbe552d570795d69bba4fe1c783139d533cadac435f45b944b41fb62ddd16043953d9084655ac5f74d5c737ed2a9b76020e3d74d3c5804c035cb04b7"
+  },
+  "MatmulStep_v1{step='fma'}": {
+   "and": 2117,
+   "type": "ec010ed57c2a5b693d8eb7be9fe76b339e9d00db26dfbff0eb3b927e250f2720c04bde86025c65790b8b05f23810ece166163d9a43a108c0a8b30897dc1a0e85"
+  },
+  "MatmulStep_v1{step='mul_add'}": {
+   "and": 1543,
+   "type": "1eaf8627dbe26e85e96e31373f2f6352f2c2a9017840ae39d9d833208d173f21a71225225f583d7920228867176dff107e76be2f1a8e442b660aa9703d207703"
+  },
+  "MatmulStep_v1{step=HopperBF16WgmmaDot16_v2}": {
+   "and": 7088,
+   "type": "b5fbf97843f152bfb0e4c14a2b14a6bfdd0ac0daa2902a9abbfd2cef37f2d01f6d5cc637123151f7d0548440b580400f7bec6fdde99000f9101b32ae0c5cc385"
+  },
+  "MatmulStep_v1{step=HopperBF16WgmmaDot16_v3}": {
+   "and": 6567,
+   "type": "030e05a8104135122af176ef3263517ce051d52e2ff9f3cbf3538f0221e0b41e1ee51a79e4dc629f13ff6d44984072a764a476441e1c1650b680d49c8b44cd96"
+  },
+  "Matmul_v1{depth=16,width=2,batch=None,step=HopperTf32WgmmaDot8_v2,routine='tiled',output='f32',bias=False}": {
+   "and": 25500,
+   "type": "38ad79fea8e0baba766f8f5bb9a6dbe55f53e493a40f94d0df6a3d3c233344ae9781d6b9260eb896b88ddf8e9a7994c371d897a934e9ad93e14aba2090cb00a2"
+  },
+  "Matmul_v1{depth=32,width=3,batch=None,step=HopperBF16WgmmaDot16_v2,routine='tiled',output='f32',bias=False}": {
+   "and": 43199,
+   "type": "6fd8f41855d0f75b923967385bf62ccfae1e8391467ce2a09a4af50d476a0a3a0aaabb1a367923f3432617c9dff5ee2791265f3fb4e5fbb9e98fcb7c44e68c28"
+  },
+  "Matmul_v1{depth=32,width=3,batch=None,step=HopperBF16WgmmaDot16_v3,routine='tiled',output='f32',bias=False}": {
+   "and": 39316,
+   "type": "3d8fc61d7f686829d1f7e185a402a4eba81942e0024dfcf67690f5847194fd50bdc49f8d294c9decda2de128cef0ba2911ed14c03b55cec5165cadc69257fe21"
+  }
+ }
+}
