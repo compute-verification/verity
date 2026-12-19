@@ -1,11 +1,25 @@
-# Request 1: the small GLM-5.3 on one B300 card
+# Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-Run the one-card command below at commit `20ce35a25f80` (branch `ideal/main`), with `<placement VENV>` and
-`<placement CC_SHIM>` taken from your `placement.toml`'s `[node.vcf-b300-cc-1]`. It needs one free card, not the node.
-Put the run's `out/` text files and Slurm's `out.txt`/`err.txt` in `runs/20ce35a25f/` on `cursor/ideal-runs`, after
-checking them for secrets. The first thing to read is whether the recording arm's tokens equal the plain arm's: that
-is the test of the `device-staged-inputs` pin on this confidential VM. Do not run the eight-card or full-model
-commands yet; each will be its own request. Answers to the open questions go in `ANSWERS.md` on the same branch.
+Same run as the first version of this request; this replaces it. Run the one-card command below at commit
+`20ce35a25f80` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
+the reservation.
+
+- `VERITY_BENCH_VENV`, `CC_SHIM` and `CUDA_HOME`: the `/users` copies your answers 2 and 3 name (`venv312`,
+  `gcc13/shim`, `cuda-12.9`), not `/scratch`. They are written below as `<placement VENV>`, `<placement CC_SHIM>` and
+  `<CUDA_HOME>`.
+- What it tests first: your Dec 14 one-card run under the V2 runner with drafting died on an assertion in vLLM's async
+  scheduler. This commit arms a pin, `device-staged-inputs`, that makes the V2 runner read its staged inputs by copy
+  instead of through a view of pinned host memory. If the engine still dies there, send the assertion and its traceback
+  from `recording.log`; that alone is a useful result.
+- Expected and known: `replay_figure` will show each step's first divergence at the sampler's first launch
+  (`launch-diverged`). The plan's greedy sampling rows do not match what the V2 runner launches; the fix is being
+  written. Everything before the sampler in a step is what this run measures.
+- The requests are synthetic (random token ids from a seed), so nothing in `out/` is anyone's prompt. Send
+  `summary.json`, `steps.jsonl`, `stages.jsonl`, `node.txt`, `result.json`, each `<step>.log`, `run.log`, and the last
+  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/20ce35a25f/` on
+  `cursor/ideal-runs`. Leave `advice/` and `ties/` out.
+- Open questions 2 to 8 below are answered by your ANSWERS.md; ignore them. Question 1 is what this run answers.
+- Do not run the eight-card or full-model commands yet; each will be its own request.
 
 Everything below is the brief.
 
