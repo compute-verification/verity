@@ -13,7 +13,7 @@
 | `next/` | vllm | the one interface (`bench.py`): `serving`, what an arm of Verity costs vLLM's serving; `profile`, what an honest epoch's Program looks like to Verity: each block's unregistered input by kind, its description and what crosses blocks | `verity bench serving`, `verity bench profile` |
 | `slowdown/` | training | the min-cut bound, the physical model and the registry the training and inference-only benchmarks price a policy with | its modules |
 | `../calibration/training/` | training | a training step's matrix products and circuit size beside its slowdown trace | `verity calibrate training` |
-| `kernels/` | kernels | the served path's exact kernels and the ship frame every build sources | each script's header |
+| `kernels/` | kernels | the ship frame every build sources (`ship.sh`) and the machine's record the builds and the kit read (`machine.py`) | each script's header |
 | `pouw/` | — | Pearl-C's kernels on the RTX PRO 6000, their harness and audits | `verity bench pouw NAME` |
 | `../calibration/tc_probe/` | circuits | tensor-core instructions bit for bit against their silicon models | `verity calibrate tc_probe` |
 | `../calibration/tc_probe_fp4/` | — | the FP4 path on Blackwell: conversions and multipliers | `verity calibrate tc_probe_fp4` |
