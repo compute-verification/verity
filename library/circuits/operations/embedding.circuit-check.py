@@ -14,4 +14,5 @@ def _boolean_roots() -> list[Any]:
         bind(E.TokenEmbedding, rows=64, width=16, start=None),
         bind(E.TokenEmbedding, rows=1100, width=2, start=None),
         bind(E.TokenEmbedding, rows=16, width=2, start=16),
+        bind(E.EmbeddingPositionMask, width=4),
     ]

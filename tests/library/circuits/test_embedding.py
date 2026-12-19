@@ -63,3 +63,16 @@ def test_lowering_is_the_replaced_definitions(module, key, statics):
 def test_launch():
     assert E.launch(1000, 64, 1, 0) == {"rows": 1000, "width": 64, "start": None}
     assert E.launch(500, 64, 2, 1) == {"rows": 500, "width": 64, "start": 500}
+
+
+def test_position_mask_is_the_replaced_definition():
+    from verity.circuits.evaluation import evaluate
+
+    from op_circuits.registry import mtp_draft as M
+
+    pos = np.array([[0], [1], [1 << 63], [(1 << 64) - 1], [1 << 32]], np.uint64)
+    x = np.random.default_rng(2).integers(0, 1 << 16, size=(5, 4), dtype=np.uint64)
+    got = evaluate_words(bind(E.EmbeddingPositionMask, width=4), pos, x)
+    assert got.tolist() == [list(evaluate(bind(M.MtpEhZero, H=4), int(p[0]), [int(v) for v in r])) for p, r in zip(pos, x)]
+    old, new = L.lower(bind(L.sigma(bind(M.MtpEhZero, H=4)))), L.lower(bind(E.EmbeddingPositionMask, width=4))
+    assert (old.ands, old.type) == (new.ands, new.type)
