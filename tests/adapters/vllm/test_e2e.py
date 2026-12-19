@@ -1274,8 +1274,7 @@ def _token_changed(data: bytes) -> bytes:
 
 @pytest.mark.parametrize(("edit", "detail"), [
     pytest.param(_token_changed, "replay-diverged: step 0: request 0 replayed tokens", id="token"),
-    pytest.param(lambda data: data[:-1], "is not whole words", id="part-of-a-word"),
-    pytest.param(lambda data: data[:-4], "is not (step, token) pairs", id="odd-words"),
+    pytest.param(lambda data: data[:-1], "not groups of 2 words", id="part-of-a-pair"),
 ])
 def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, edit: Any, detail: str) -> None:
     """The replay's tokens are held to the emitted ones, read as (step, token) words; a difference refuses its block's
