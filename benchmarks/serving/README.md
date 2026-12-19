@@ -57,8 +57,11 @@ only where it is not. It needs vLLM on the configuration's cards and the tree on
 (`adapters/vllm/ops/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
 recording arm whose engine core ran no recorder is refused.
 
+`close` and `replay` fail where the store holds no epoch to work on, and a replayed epoch fails as `no-evidence` unless every
+step has a row of every rank with at least one planned launch.
+
 On the configuration's node, `session.sh` runs the phases `PHASES` names (`cpu build ties checkpoint plain record close
-replay figures`; unset, all but `cpu`), each in its own process and time box (`TIMEOUTS`), over `WORK`, a directory
+replay figures`; unset, all but `cpu`), each in its own process and time box (`TIMEOUTS`), ending at the first that fails, over `WORK`, a directory
 kept between jobs: the two builds (the canonical selectors and the plain arm's top-k) by their sources' digest and
 card, reused while their manifest and library match and rebuilt saying why where not; the checkpoint by configuration,
 reused while it passes its check (a generated one is written by `checkpoint.py`, of its base fetching only config.json
