@@ -1,6 +1,8 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Status: ready to run** at commit `82a7f8e1d5db`.
+**Status: ready to run** at commit `82a7f8e1d5db`, at the smallest size first: add `--env REQUESTS=1 --env
+PROMPT_TOKENS=8 --env OUTPUT_TOKENS=2` and `--max-min 45` to the one-card command. `WHILE-YOU-WAIT.md` section 1 has
+the ramp. Post `advice/` and the whole `recording.log` and `run.log` with the result.
 
 Fixed from your `runs/f55ea6badd/RESULT.md` and read ahead of the node:
 
@@ -41,7 +43,7 @@ the reservation.
 - The requests are synthetic (random token ids from a seed), so nothing in `out/` is anyone's prompt. Send
   `summary.json`, `steps.jsonl`, `stages.jsonl`, `node.txt`, `result.json`, each `<step>.log`, `run.log`, and the last
   200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/82a7f8e1d5/` on
-  `cursor/ideal-runs`. Leave `advice/` and `ties/` out.
+  `cursor/ideal-runs`. Leave `ties/` out; include `advice/`.
 - Open questions 2 to 8 below are answered by your ANSWERS.md; ignore them. Question 1 is what this run answers.
 - The eight-card and full-model commands below follow without a new request when the rung before passes: see
   `WHILE-YOU-WAIT.md`, section 1. Post each rung under `runs/<commit 10 hex>/<rung>/`.
