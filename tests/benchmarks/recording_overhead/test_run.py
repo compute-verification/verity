@@ -84,3 +84,32 @@ def test_the_replay_and_expressible_figures_with_their_parts() -> None:
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
     assert json.loads(R.replaying("c")) == {"configuration": "c", "extensions": json.loads(R.recording("c", Path("/s"), 1))["extensions"]}
+
+
+def test_the_plugin_site_declares_the_adapters_entry_points_as_its_pyproject_states(tmp_path: Path) -> None:
+    """vLLM finds general plugins by `importlib.metadata`: the site holds the adapter's distribution with the entry
+    points adapters/vllm/pyproject.toml declares."""
+    import importlib.metadata
+    import tomllib
+
+    pyproject = Path(__file__).resolve().parents[3] / "adapters/vllm/pyproject.toml"
+    site = R.plugin_site(tmp_path / "site", pyproject)
+    (dist,) = importlib.metadata.distributions(path=[str(site)])
+    want = tomllib.loads(pyproject.read_text())["project"]
+    assert (dist.metadata["Name"], dist.version) == (want["name"], want["version"])
+    assert {(e.group, e.name, e.value) for e in dist.entry_points} == {
+        (g, k, v) for g, points in want["entry-points"].items() for k, v in points.items()}
+    assert ("vllm.general_plugins", "verity_vllm", "verity_vllm.recorder.plugin:register") in {
+        (e.group, e.name, e.value) for e in dist.entry_points}
+
+
+def test_the_launch_unsets_what_the_header_states_and_refuses_an_arm_that_ran_no_recorder(tmp_path: Path) -> None:
+    environ = {"PATH": "/bin", "NCCL_ALGO": "ring", "VLLM_USE_V2_MODEL_RUNNER": "0"}
+    R.unset(environ, {"NCCL_ALGO", "VLLM_USE_V2_MODEL_RUNNER", "VERITY_VLLM_RECORD"})
+    assert environ == {"PATH": "/bin"}
+    advice = tmp_path / "store" / "0" / "advice"
+    with pytest.raises(RuntimeError, match="no recorder.*did not load the plugin verity_vllm"):
+        R.recorded(advice, tmp_path / "recording.log")
+    advice.parent.mkdir(parents=True)
+    advice.write_bytes(b"")
+    R.recorded(advice, tmp_path / "recording.log")

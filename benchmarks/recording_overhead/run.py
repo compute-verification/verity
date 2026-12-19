@@ -15,9 +15,11 @@ import signal
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -78,6 +80,35 @@ def environment(base: Mapping[str, str], configured: Mapping[str, str], invarian
     env = {**base, **configured, invariant[0]: invariant[1]}
     env.pop(plugin, None)
     return env if record is None else {**env, plugin: record}
+
+
+def plugin_site(directory: Path, pyproject: Path) -> Path:
+    """``directory`` made a site that declares the distribution ``pyproject`` names with its entry points, so vLLM
+    finds the adapter's plugin where the adapter is imported from this tree and not installed."""
+    project = tomllib.loads(pyproject.read_text())["project"]
+    name, version = project["name"], project["version"]
+    info = directory / f"{name.replace('-', '_')}-{version}.dist-info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+    (info / "entry_points.txt").write_text("".join(
+        f"[{group}]\n" + "".join(f"{k} = {v}\n" for k, v in points.items()) + "\n"
+        for group, points in project["entry-points"].items()))
+    return directory
+
+
+def unset(environ: MutableMapping[str, str], variables: Collection[str]) -> None:
+    """Remove ``variables`` from ``environ``: each arm and the second engine set the configuration's own, so the
+    header states those alone."""
+    for k in variables:
+        environ.pop(k, None)
+
+
+def recorded(advice: Path, log: Path) -> None:
+    """Refuse a recording arm whose engine core ran no recorder: the recorder opens the epoch's ``advice`` at its first
+    request."""
+    if not advice.exists():
+        raise RuntimeError(f"the recording arm served with no recorder: no {advice} after its requests, so vLLM did "
+                           f"not load the plugin verity_vllm (vllm.general_plugins; VLLM_PLUGINS) ({log})")
 
 
 EXTENSIONS = "verity_vllm.extensions:DEFAULT"
@@ -237,21 +268,29 @@ def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int 
 
 def main(argv: Sequence[str] | None = None) -> int:
     a = parse(sys.argv[1:] if argv is None else argv)
+    import verity_vllm
     from verity_vllm import Adapter
     from verity_vllm import adapter as A
     from verity_vllm.configuration import Mode, load
     from verity_vllm.extensions import DEFAULT
-    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY
+    from verity_vllm.pins import PINS
+    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, VARIABLES
     from verity_vllm.recorder.plugin import ENV
     from verity_vllm.replay.engine import Engine, arguments
 
+    a.out.mkdir(parents=True, exist_ok=True)
+    site = str(plugin_site(a.out / "site", Path(verity_vllm.__file__).resolve().parents[1] / "pyproject.toml"))
+    sys.path.insert(0, site)
+    os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (site, os.environ.get("PYTHONPATH")) if p)
+    unset(os.environ, {*VARIABLES, *(k for p in PINS for k, _ in p.environment), BATCH_INVARIANT, ENV, REPLAY})
     configuration = load(a.configuration)
-    served = serving(arguments(configuration, DEFAULT.serving(configuration.build.vllm).api), configuration.capture_sizes)
+    served = serving(arguments(configuration, DEFAULT.serving(configuration.build.vllm).api, a.checkpoint),
+                     configuration.capture_sizes)
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
     requests = bodies(served["model"], a.requests, a.prompt_tokens, a.output_tokens, vocab(a.checkpoint), a.seed)
-    a.out.mkdir(parents=True, exist_ok=True)
     store = a.out / "store"
-    adapter = Adapter(configuration, store, a.checkpoint, Engine, a.advice_bits, DEFAULT)
+    adapter = Adapter(configuration, store, a.checkpoint, partial(Engine, checkpoint=a.checkpoint), a.advice_bits,
+                      DEFAULT)
     epoch = adapter.begin_epoch()
     result: dict[str, Any] = {"configuration": configuration.name, "workload": {
         k: getattr(a, k) for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "seed")}}
@@ -263,6 +302,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             result[arm] = drive(a.port, requests, a.concurrency)
             if arm == "recording":
+                recorded(epoch.layout.advice, a.out / f"{arm}.log")
                 start = time.monotonic()
                 stated = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
                 result["end_epoch_s"] = time.monotonic() - start
