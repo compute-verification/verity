@@ -26,7 +26,7 @@ env CHECK_SLOTS=/workspace/research/locks/gpu/slots python3 tools/check/slot.py 
   bash benchmarks/network_e2e/traces/run.sh
 ~~~
 
-It needs the node's pinned vLLM venv and the C4 shard `benchmarks/ppl/datasets.json` pins; `run.sh`'s header has its
+It needs the node's pinned vLLM venv and the C4 shard `calibration/perplexity/datasets.json` pins; `run.sh`'s header has its
 variables and resources. It writes each corpus to `OUT/corpus/<model>-<variant>/`: per trace its `steps.jsonl` and
 `requests.jsonl`, the corpus's `summary.json`, and a README that says what each field is (with `JOIN=0`, `join.sh` summarizes it later on a CPU node). `corpus.py`'s docstring has
 every trace, variant and subcommand, and each script's header has its command. A summarized corpus is published in the

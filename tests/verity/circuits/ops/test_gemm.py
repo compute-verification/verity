@@ -203,7 +203,7 @@ def test_nvfp4_coordinate_replays_every_recorded_rtx5090_vector() -> None:
 
 
 def test_the_s8_coordinate_scales_as_steps_int8_linear_and_the_row_is_its_coordinates() -> None:
-    """`ScaledMmS8Coordinate_v1` is bf16_rn((f32_rn(acc) * sx) * sw) on the exact integer sum, `benchmarks/ppl/steps.py`'s
+    """`ScaledMmS8Coordinate_v1` is bf16_rn((f32_rn(acc) * sx) * sw) on the exact integer sum, `calibration/perplexity/steps.py`'s
     `int8_linear` order (numpy's float32 products), and `ScaledMmS8_v1` is the coordinates over W's rows. Some rows' scales
     are searched for so that `sw` first (CUTLASS c2x's order) rounds to another bf16 word: random scales almost never tell
     the two orders apart."""

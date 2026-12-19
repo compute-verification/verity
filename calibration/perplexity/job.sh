@@ -29,7 +29,7 @@ gpu-lease "${PPL_GPUS:-1}" --wait --max-min "${PPL_MAX_MIN:-120}" -- bash -c '
     exit 2
   fi
   # shellcheck disable=SC2086
-  "$PY" benchmarks/ppl/run.py eval --out "$O" --data "$PPL_DATA" $PPL_ARGS > "$O/stdout.txt" 2> "$O/stderr.txt"
+  "$PY" calibration/perplexity/run.py eval --out "$O" --data "$PPL_DATA" $PPL_ARGS > "$O/stdout.txt" 2> "$O/stderr.txt"
   r=$?
   nvidia-smi --query-gpu=index,clocks.sm,clocks.mem --format=csv -i "$GPU_LEASE_UUID" >> "$O/gpu.txt" 2>&1
   exit $r'

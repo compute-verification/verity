@@ -258,7 +258,7 @@ def submit_command(a: argparse.Namespace, data: Path) -> list[str]:
             "--cwd", "source", "--custody-ttl", "12h", *sends, "--env", f"GPU_LEASE_WHO={who}",
             "--env", f"PPL_GPUS={gpus}", "--env", f"PPL_MAX_MIN={a.max_min}", "--env", f"PPL_ARGS={flags}",
             "--env", f"PPL_CARD={a.card}", "--env", f"PPL_PY={a.python}", "--env", f"PPL_HF_HOME={a.hf_home}",
-            "--", "bash", "benchmarks/ppl/job.sh"]
+            "--", "bash", "calibration/perplexity/job.sh"]
 
 
 def cmd_submit(a: argparse.Namespace) -> int:
@@ -380,7 +380,7 @@ def cmd_tables(a: argparse.Namespace) -> int:
 
 def cmd_selftest(_a: argparse.Namespace) -> int:
     import pytest
-    return pytest.main(["-q", str(HERE.parents[1] / "tests" / "benchmarks" / "ppl")])
+    return pytest.main(["-q", str(HERE.parents[1] / "tests" / "calibration" / "perplexity")])
 
 
 def main(argv: list[str]) -> int:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# From a clone, on one H100 or H200 (README.md):  env WORK=/workspace bash benchmarks/ppl/h200.sh
+# From a clone, on one H100 or H200 (README.md):  env WORK=/workspace bash calibration/perplexity/h200.sh
 set -euo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$SELF")/../.." || exit 3
@@ -60,7 +60,7 @@ fi
 PYTHONPATH=${ARROW:+$ARROW${PYTHONPATH:+:}}${PYTHONPATH:-} "$PY" - "$MODEL" "$DATA" "$SET" <<'EOF'
 import os, sys
 from pathlib import Path
-sys.path.insert(0, "benchmarks/ppl")
+sys.path.insert(0, "calibration/perplexity")
 from huggingface_hub import hf_hub_download, snapshot_download
 import models, windows
 name, data, set_ = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
@@ -81,6 +81,6 @@ windows.dataset_path(set_, data)
 EOF
 
 # shellcheck disable=SC2086
-"$PY" benchmarks/ppl/run.py eval --model "$MODEL" --set "$SET" --ctx "$CTX" --gpus 1 --data "$DATA" --out "$OUT" $ARMS \
+"$PY" calibration/perplexity/run.py eval --model "$MODEL" --set "$SET" --ctx "$CTX" --gpus 1 --data "$DATA" --out "$OUT" $ARMS \
   || { echo "h200.sh: the eval failed or its gates did ($OUT/results.json)" >&2; exit 1; }
-[ "$SET" != c4 ] || "$PY" benchmarks/ppl/run.py metrics "$OUT/results.json" --out "$OUT"
+[ "$SET" != c4 ] || "$PY" calibration/perplexity/run.py metrics "$OUT/results.json" --out "$OUT"

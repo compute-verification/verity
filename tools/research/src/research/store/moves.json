@@ -6101,6 +6101,12 @@
         "benchmarks/pouw/exact_kit/": "calibration/pouw/exact_kit/",
         "tests/benchmarks/pouw/exact_kit/": "tests/calibration/pouw/exact_kit/"
       }
+    },
+    {
+      "paths": {
+        "benchmarks/ppl/": "calibration/perplexity/",
+        "tests/benchmarks/ppl/": "tests/calibration/perplexity/"
+      }
     }
   ]
 }

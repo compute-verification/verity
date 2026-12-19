@@ -53,7 +53,7 @@ NOT_PATHS = {
     ("security/Proofs/Flock/Soundness/assumption-notes/a3-uniform-bytes.md", "random.c"): "the Lean runtime's source",
     ("benchmarks/numerical/README.md", "utils.cpp::bfloat16_to_gfloat_tensor"): "the GPU simulator's source",
     ("benchmarks/pous/README.md", "gmp.h"): "the system's GMP header",
-    ("benchmarks/ppl/README.md", "linears_layerwise.py"): "a harness the bench replaced",
+    ("calibration/perplexity/README.md", "linears_layerwise.py"): "a harness the bench replaced",
     ("tools/verity/lean/README.md", "lakefile.lean"): "the file the package deliberately lacks",
     ("security/Definitions/Pous/Model/BandChain.lean", "SpongeDense.lean"): "the band chain's Lean, outside this tree",
     ("security/Definitions/Pous/Model/BandChain.lean", "BandChainModel.lean"): "the band chain's Lean, outside this tree",

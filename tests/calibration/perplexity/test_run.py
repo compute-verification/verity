@@ -55,7 +55,7 @@ def test_a_run_without_its_machine_or_card_or_with_a_card_no_card_file_holds_is_
 
 def test_submit_is_a_research_run_on_the_node_under_a_lease():
     cmd = submit()
-    assert cmd[:4] == ["research", "run", "--on", "a-node"] and cmd[-3:] == ["--", "bash", "benchmarks/ppl/job.sh"]
+    assert cmd[:4] == ["research", "run", "--on", "a-node"] and cmd[-3:] == ["--", "bash", "calibration/perplexity/job.sh"]
     sent = [cmd[i + 1] for i, x in enumerate(cmd) if x == "--send"]
     assert sent == [str(run.LOCAL_DATA / d["file"]) for d in windows.DATASETS.values()]
     env = dict(cmd[i + 1].split("=", 1) for i, x in enumerate(cmd) if x == "--env")

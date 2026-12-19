@@ -66,7 +66,7 @@ SCHEME_IMPORT = re.compile(r"^\s*(?:from|import)\s+verity\.protocols\.(?:account
                            r"|experimental\.dither)\b")
 SCHEME_IMPORTERS = ("benchmarks/", "calibration/", "tools/")
 #: {file: the scheme names that are another word there}: a rounding mode or a design called dither, a card's memory bandwidth
-NOT_SCHEMES = {"benchmarks/ppl/steps.py": {"dither"}, "calibration/pouw/theory/checked_strip.py": {"dither"},
+NOT_SCHEMES = {"calibration/perplexity/steps.py": {"dither"}, "calibration/pouw/theory/checked_strip.py": {"dither"},
                "verity/site/device.py": {"bandwidth"}}
 #: {ratchet: {file: why it stays}}: a second path kept by a ruling. It is still held from growing, and ``--report`` counts
 #: it apart, so nobody finds it again as a table to remove.
@@ -555,7 +555,7 @@ def _flagged(ratchet: str, files: dict[str, str]) -> dict[str, int]:
                                               'for p in ("pous", "dither"):\n    pass\n', 0),
     ("scheme_name_tables", "benchmarks/a.py", 'P = schemes.get("pous").protocol\nq = run.schemes.get("dither")\n', 0),
     ("scheme_name_tables", "benchmarks/a.py", 'S = declarations.get("pous")\nt = table.get("pous")\n', 1),
-    ("scheme_name_tables", "benchmarks/ppl/steps.py", 'if mode == "dither":\n    pass\nif s == "pous":\n    pass\n', 1),
+    ("scheme_name_tables", "calibration/perplexity/steps.py", 'if mode == "dither":\n    pass\nif s == "pous":\n    pass\n', 1),
     ("scheme_name_tables", "verity/protocols/x/scheme.py", 'if s == "pous":\n    pass\n', 0),
     ("scheme_name_tables", "benchmarks/tests/a.py", 'if s == "pous":\n    pass\n', 0),
     ("scheme_name_tables", "benchmarks/a.sh", '# [ "$p" == "pous" ]\necho "pous"\n', 0),

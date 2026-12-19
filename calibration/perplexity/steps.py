@@ -1361,7 +1361,7 @@ def pearl_c_run(weight: torch.Tensor) -> object:
     cubin = settings.get("PEARLC_CUBIN")
     if not cubin:
         raise SystemExit("pearl_c: PEARLC_CUBIN names no cubin: build it with benchmarks/harness/setup/pearl_c_sm90.sh "
-                         "(benchmarks/ppl/h200.sh sources it)")
+                         "(calibration/perplexity/h200.sh sources it)")
     from verity_bench.schemes import attached
 
     kernel = settings.get("PEARLC_KERNEL") or str(Path(__file__).resolve().parents[2]

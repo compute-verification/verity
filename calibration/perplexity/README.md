@@ -31,7 +31,7 @@ verity bench ppl metrics DIR/results.json                                       
 linears as Pearl-C's served kernel computes them (`pearl-c-linears`), reported as `metrics.toml`'s three metrics:
 
 ~~~text
-research run --on NODE --gpus 1 --project verity --source . --cwd source --timeout 90m -- env WORK=/workspace bash benchmarks/ppl/h200.sh
+research run --on NODE --gpus 1 --project verity --source . --cwd source --timeout 90m -- env WORK=/workspace bash calibration/perplexity/h200.sh
 ~~~
 
 `h200.sh` takes an idle H100 or H200 (under `gpu-lease` where the node has it), the venv and HF cache
@@ -69,7 +69,7 @@ another run is a reprint, which writes none.
 
 This file holds no table: `run.py tables` (`tables.py`) prints each one from the code and data it describes, the
 registered steps, the arms in `specs/`, the window lists, the models and the locked baseline, so a new step, arm,
-model or locked point edits only its own file. `tests/benchmarks/ppl/test_run.py` fails on a table here.
+model or locked point edits only its own file. `tests/calibration/perplexity/test_run.py` fails on a table here.
 
 ## Adding an intervention
 
