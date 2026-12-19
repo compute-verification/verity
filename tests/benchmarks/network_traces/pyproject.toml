@@ -48,7 +48,7 @@ untraced = [
 # block_record derives the record's subprotocols from onsite's configuration
 inputs = ["benchmarks/runs/onsite_full.toml",
           "calibration/hardware/cards", "calibration/census/deployments.json", "calibration/census/adversary.json", "calibration/census/hardware.json",
-          "benchmarks/slowdown/data/reference.toml", "benchmarks/slowdown/data/hardware.toml",
+          "calibration/slowdown/data/reference.toml", "calibration/slowdown/data/hardware.toml",
           "benchmarks/spot_figures/cards", "benchmarks/spot_figures/cards.py", "benchmarks/spot_figures/figure1.py",
           "benchmarks/spot_figures/total_cost.py", "benchmarks/spot_figures/second_stage.py",
           "benchmarks/spot_figures/breakeven",

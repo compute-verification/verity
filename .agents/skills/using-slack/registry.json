@@ -935,7 +935,7 @@
       "usergroup": "S0CA9EAFKED",
       "linear": "TRN",
       "owns": [
-        "benchmarks/slowdown/",
+        "calibration/slowdown/",
         "calibration/circuit_properties/",
         "benchmarks/inference_only/",
         "calibration/training/",

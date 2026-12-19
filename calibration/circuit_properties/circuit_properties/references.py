@@ -10,7 +10,7 @@ products.
   `AttnDotStep`s, activation by activation, and are not counted.
 
 `configs` are the served workloads' configurations (b1's `B0_CONFIG`, `B1_CONFIG`, `SMOL360_CONFIG`) and two shapes with
-no served workload, b1's Definitions bound at Qwen2.5-7B's and Llama-3.1-405B's shapes, which are benchmarks/slowdown's
+no served workload, b1's Definitions bound at Qwen2.5-7B's and Llama-3.1-405B's shapes, which are calibration/slowdown's
 (its `data/models.toml`, read through `slowdown.instances`, imported by path).
 """
 
@@ -38,9 +38,9 @@ def boolean_gemm(K: int, N: int) -> Program:
 
 
 def slowdown_models() -> dict:
-    """benchmarks/slowdown's models by name (`slowdown.instances.models`). Its directory goes last on the path: it holds a `run.py`
+    """calibration/slowdown's models by name (`slowdown.instances.models`). Its directory goes last on the path: it holds a `run.py`
     and a `tests`, as this package's does, and must shadow neither."""
-    calculator = str(Path(__file__).resolve().parents[3] / "benchmarks" / "slowdown")
+    calculator = str(Path(__file__).resolve().parents[2] / "slowdown")
     if calculator not in sys.path:
         sys.path.append(calculator)
     from slowdown import instances

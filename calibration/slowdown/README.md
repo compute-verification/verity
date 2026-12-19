@@ -93,7 +93,7 @@ This package has an import root of its own (`distribution` in `tests/import_orde
 way its suite names what it reads here among its `inputs`, so this lists every loader:
 
 ~~~sh
-git grep -n benchmarks/slowdown -- '*pyproject.toml'
+git grep -n calibration/slowdown -- '*pyproject.toml'
 ~~~
 
 ## Extending

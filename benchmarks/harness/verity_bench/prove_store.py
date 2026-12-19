@@ -59,7 +59,7 @@ LEAN_RECORD = "out/" + L.RECORD
 LEAN_FIELDS = ("block.k_log", "block.blocks", "block.full", "proof.bytes", "verifier.runs", "accepted", "label", "host.node",
                "host.cores", "host.cpu_model")
 #: each fleet's assumed serving MFU
-FLEETS = Path("benchmarks/slowdown/data/reference.toml")
+FLEETS = Path("calibration/slowdown/data/reference.toml")
 #: the scope of the exfiltration run of record's rows that `AT_RECORD` is read over, at `exfiltration.SHARE`: the
 #: planner's world year, `verity bench exfiltration`'s figure
 DESIGN_SCOPE = "world year"

@@ -1,11 +1,11 @@
-"""Measure the registered circuits' structural properties and set them beside benchmarks/slowdown's shape-derived ones.
+"""Measure the registered circuits' structural properties and set them beside calibration/slowdown's shape-derived ones.
 
     uv run --extra torch-cpu verity bench circuit_properties [--models NAME,...] [--T T] [--out DIR]
 
 For each configuration in `references.configs()`, one b1 layer at T positions on bits (`references.layer`) is measured
 (`measure.measure`) under `references.GEMM_PRODUCTS`, and so is the Boolean GEMM `Gemm_v3{K=32,N=4}`. Beside each layer's
 a_out, a_in and |𝒥| per position: the slowdown calculator's `fanout`, `fanin` and active layer products, as recorded for the model in
-benchmarks/slowdown/data/models.toml when it has a row, and as `derived_fanout` / `derived_fanin` derive them from the
+calibration/slowdown/data/models.toml when it has a row, and as `derived_fanout` / `derived_fanin` derive them from the
 config's own matrices (q, k, v, o, gate, up, down) otherwise and always. Each circuit's products are also checked
 whole-in-block (`measure.whole`) under two partitions: one block per root activation, and the gates cut in half. Writes
 DIR/properties.json (DIR defaults to $OUT) and prints one line per circuit; with DIR, a run of every configuration or of
@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "slowdown"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "slowdown"))
 
 from circuit_properties import references as R
 from circuit_properties.measure import Blocks, describe, measure, whole

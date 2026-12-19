@@ -83,7 +83,7 @@ inputs = [
     "calibration/census/deployments.json",
     "calibration/census/adversary.json",
     "calibration/census/hardware.json",
-    "benchmarks/slowdown/data/hardware.toml",
+    "calibration/slowdown/data/hardware.toml",
     "benchmarks/overhead/run.py",
     # a card the door measures on reads its SMs and L2 from its card file through verity.site.device
     "calibration/hardware/cards",
@@ -96,7 +96,7 @@ inputs = [
           "adapters/vllm/verity_vllm/__init__.py", "tools/research/src/research/__init__.py", "tools/research/src/research/store/__init__.py",
     # the proof-system table prices serving at the reference fleet's assumed serving MFU, and `verity bench prove` is the
     # door's runner, which a test runs
-    "benchmarks/slowdown/data/reference.toml",
+    "calibration/slowdown/data/reference.toml",
     "benchmarks/prove/run.py",
     # `verity bench exfiltration` reads the network attester's calculator of K for its term, which its tests run beside
     # fixture rows; the calculator counts the sampling plan's requests, which it reads from the break-even planner (its
@@ -123,7 +123,7 @@ inputs = [
     "verity/runtime/handshake.py", "verity/runtime/framing.py", "tools/config/verity_config",
     # and `verity bench inference_only --stated-only`, run as its own process, prices the stated policy with the
     # slowdown calculator, which reads the census and each name's standing from the locks
- "benchmarks/slowdown", "security/lean-audit.json", "security/Properties/lean-audit.json",
+ "calibration/slowdown", "security/lean-audit.json", "security/Properties/lean-audit.json",
     # the core benchmarks' interface: a test reads each directory that declares itself a core command in its own
     # pyproject.toml ([tool.verity.interface] core), its README and its runner, so a declared directory and its README
     # are listed here, which the test checks

@@ -162,7 +162,7 @@ CENSUS = ROOT / "calibration" / "census"
 #: machine's GPUs, and the served model's workload card
 ADVERSARY, DEPLOYMENTS, HARDWARE = (f"calibration/census/{name}.json"
                                     for name in ("adversary", "deployments", "hardware"))
-SLOWDOWN, SLOWDOWN_HARDWARE = "benchmarks/slowdown/data/reference.toml", "benchmarks/slowdown/data/hardware.toml"
+SLOWDOWN, SLOWDOWN_HARDWARE = "calibration/slowdown/data/reference.toml", "calibration/slowdown/data/hardware.toml"
 WORKLOAD = "benchmarks/spot_figures/cards/workload.glm-5.3.json"
 #: the break-even planner the sampling plan is computed with, and the case of it a request is read on: the proof
 #: server's line at its last step, at the 128k serving plan's request
