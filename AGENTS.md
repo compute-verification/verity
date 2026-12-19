@@ -70,12 +70,12 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
 - `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
   it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
   API over definitions. `library/circuits/` holds the served kernels' circuits (`op_circuits`, its own distribution).
-- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the
-  configurations `verity run` reads (`*_list.toml`, which it runs, and `remote.toml` and `onsite_full.toml`, which it
-  refuses; its README tables them) and runs remote or onsite at them, GPU probes, and `calibration/census/`,
-  data that `verity` only takes as parameters.
-- `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
-  (the Lean check); `tools/check/`: the one check.
+- `benchmarks/`: the measuring side: the benchmarks (serving, PoUW, proving, the verifier, quality, memory and the
+  profile) on `bench.py` and `workload.py`, and what its README lists beside them; `calibration/census/` is data that
+  `verity` only takes as parameters.
+- `tools/verity/`: the `verity` command (`cli/`), `configurations/` (what `verity run` reads: `*_list.toml`, which it
+  runs, and `remote.toml` and `onsite_full.toml`, which it refuses; its README tables them), `circuit_check/`, `graph/`
+  (the check as a graph of tasks) and `lean/` (the Lean check); `tools/check/`: the one check.
 - `artifacts.json`: the fixture registry, every replicated fixture by `art:` id (no root `fixtures/`: each file sits beside
   its reader). `tests/`: invariants of the whole tree. The tree keeps no archive directory: code that is retired is
   deleted, and history keeps every file. The archived proof systems (A-GKR, B-Ligero, D-SP1, the VOLE prover) were
