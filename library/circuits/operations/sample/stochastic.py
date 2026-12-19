@@ -1,14 +1,22 @@
 """A token drawn from a row of logits by its noise: the first maximum of the noisy row.
 
-    Sample_v1{width, noise}
-        noise "gumbel":       (logits: width f32, seed: u64, position: u64, temperature: f32) -> i32
-        noise "exponential":  (logits: width f32, noise: width f32) -> i32
+    Sample_v1{width, noise, temperature, nucleus}
+        gumbel, none, none:     (logits: width f32, seed: u64, position: u64, temperature: f32) -> i32
+        gumbel, divided, none:  (logits: width bf16, seed, position, temperature) -> i32
+        gumbel, divided, split: (logits: width bf16, top_p: f32, seed, position, temperature, splits: i32) -> i32
+        exponential, none, none: (logits: width f32, noise: width f32) -> i32
 
 ``gumbel`` is Triton's Gumbel kernel over already processed f32 logits: the first index of the maximum of ``logits[v] +
 g[v]`` (``add.ftz``), g the stream ``tl.randint(seed, position)``'s `random.PhiloxLane_v1` noise, or of the logits where the
 temperature is zero (only ``temperature != 0`` is read: +0 and -0 are zero, a NaN is not); a NaN never wins and lane 0 a NaN
 gives index 0. ``exponential`` is torch's: ``softmax(logits).div_(noise).argmax()``, ``noise`` the row's
 ``exponential_()`` values (`random.Philox_v1`), `Softmax_v1` then the argmax operation's ``F32DivArgmax``.
+
+``temperature`` "divided" first runs Triton's ``_temperature_kernel`` (`SampleTemperature_v1{width, greedy}`: x / T by
+``div.full.f32``, the widening alone at T 0 or 1; ``greedy`` "given" reads ``temperature == 0`` from a port). ``nucleus``
+"split" is Triton's split top-p pipeline at every split count, ``splits`` naming the launched one: its units
+(`SampleNucleusHead_v1`, `SampleNucleusExp_v1`, `SampleNucleusProbabilities_v1`, `SampleNucleusStep_v1`) and the row's select
+chunks (`SampleNucleusSelect_v1`), each σ of the pipeline's word unit, wired as `topp_stages.plan` lists them.
 
 The Gumbel select is a chain of Calls a partition cuts at any width: `PhiloxStreamKey_v1`, `SampleSetup_v1{offsets}` (every
 value its lanes share), `SampleNoise_v1{width}` (lanes in groups of 64, `SampleGroup_v1{lanes}`, each lane one `SampleLane_v1`
@@ -37,7 +45,9 @@ from verity.circuits.types import Array, Tuple
 from operations.sample import random as P
 from operations.sample.random_reference import KEY_A, KEY_B, ROUND_A, ROUND_B
 
-__all__ = ["NOISES", "Sample", "SampleGroup", "SampleLane", "SampleLaneHead", "SampleLaneRounds", "SampleLaneTail", "SampleNoise",
+__all__ = ["GREEDY", "NOISES", "NUCLEI", "TEMPERATURES", "Sample", "SampleNucleusExp", "SampleNucleusHead",
+           "SampleNucleusProbabilities", "SampleNucleusSelect", "SampleNucleusStep", "SampleTemperature",
+           "SampleTemperatureElement", "SampleGroup", "SampleLane", "SampleLaneHead", "SampleLaneRounds", "SampleLaneTail", "SampleNoise",
            "SampleSetup", "Softmax", "SoftmaxElement", "SoftmaxLane", "SoftmaxStep", "launch"]
 
 BIT = BL.BIT
@@ -294,39 +304,185 @@ def _softmax_signature(S):
 Softmax = CompositeDefinition("Softmax", 1, ("width",), _softmax_signature, _softmax, doc=_softmax.__doc__, conformance=_TORCH)
 
 
+
+# --- temperature ---------------------------------------------------------------------------------------------------------------
+
+BF16 = Array(16, BIT)
+F32_ONE = 0x3F800000
+
+
+def _on_bits(word):
+    from verity.circuits.ops.boolean.versions import boolean_version
+
+    return boolean_version(word)
+
+
+def _word32(B, value: int) -> Coll:
+    return P._thread_words(B, [value])[0]
+
+
+def _temperature_element(B, S, x, temperature, reciprocal, skip):
+    """``div.full.f32(f32(x), T)`` = f32(x) scaled by ``DivFullScaleA`` times ``DivFullRcp(T)``; f32(x) where ``skip``."""
+    from verity.circuits.ops.fp32 import F32Mul
+    from verity.circuits.ops.mufu import DivFullScaleA
+    from verity.circuits.ops.prims import Bf16ToF32
+    from verity.circuits.ops.scalar import SelectF32
+
+    xf = B.call(_on_bits(Bf16ToF32), x)
+    q = B.call(_on_bits(F32Mul), B.call(_on_bits(DivFullScaleA), xf, temperature), reciprocal)
+    return B.call(_on_bits(SelectF32), skip, xf, q)
+
+
+SampleTemperatureElement = CompositeDefinition(
+    "SampleTemperatureElement", 1, (), lambda S: ((("x", BF16), ("temperature", F32), ("reciprocal", F32), ("skip", BIT)), F32),
+    _temperature_element, doc=_temperature_element.__doc__, conformance="exact-model-tested")
+#: how ``temperature == 0`` reaches the scale: computed from the temperature, or given as a port the select also reads
+GREEDY = ("computed", "given")
+
+
+def _temperature_signature(S):
+    if S.greedy not in GREEDY or S.width < 1:
+        raise ValueError(f"SampleTemperature: greedy one of {GREEDY} and width >= 1 (got {S.greedy!r}, {S.width!r})")
+    ins = (("logits", Array(S.width, BF16)), ("temperature", F32))
+    return ins + ((("greedy", BIT),) if S.greedy == "given" else ()), Array(S.width, F32)
+
+
+def _temperature(B, S, logits, temperature, greedy=None):
+    """Triton's ``_temperature_kernel`` on the f32 widening: x / T by ``div.full.f32``, the widening alone where T is 0 or 1
+    (its early return)."""
+    from verity.circuits.ops.mufu import DivFullRcp
+    from verity.circuits.ops.scalar import BitOr, F32Eq
+
+    reciprocal = B.call(_on_bits(DivFullRcp), temperature)
+    if greedy is None:
+        greedy = B.call(_on_bits(F32Eq), temperature, _word32(B, 0))
+    skip = B.call(_on_bits(BitOr), greedy, B.call(_on_bits(F32Eq), temperature, _word32(B, F32_ONE)))
+    return B.batch(SampleTemperatureElement, logits, temperature, reciprocal, skip, axes=(0, None, None, None))
+
+
+SampleTemperature = CompositeDefinition("SampleTemperature", 1, ("width", "greedy"), _temperature_signature, _temperature,
+                                        doc=_temperature.__doc__, conformance="exact-model-tested")
+
+
+# --- the nucleus: Triton's split top-p pipeline --------------------------------------------------------------------------------
+
+def _nucleus(name: str, statics: tuple[str, ...], old: str, renamed: dict, doc: str) -> CompositeDefinition:
+    """A unit of the split top-p pipeline on bits: σ of its word unit (the pipeline's own operations on its lanes, only the
+    gates its outputs read), at the old statics ``renamed`` names."""
+    from verity.circuits.boolean import bit_type
+    from verity.circuits.ops.boolean.versions import lift_body
+
+    def word(S):
+        from op_circuits.registry import boolean_topp_stages  # noqa: F401  (registers the word gates' Boolean versions)
+        from op_circuits.registry import topp_stages as T
+
+        return bind(getattr(T, old), **{renamed[k]: getattr(S, k) for k in statics})
+
+    def signature(S):
+        params, ret = word(S).signature()
+        return tuple((n, bit_type(t)) for n, t in params), bit_type(ret)
+
+    return CompositeDefinition(name, 1, statics, signature, lambda B, S, *a: lift_body(word(S))(B, S, *a), doc=doc,
+                               conformance="exact-model-tested")
+
+
+SampleNucleusHead = _nucleus("SampleNucleusHead", ("lanes", "first"), "TopPStatsHead", dict(lanes="N", first="FIRST"),
+                             "A stats block of a slice: its max, finite min and any-finite flag folded into the slice's running "
+                             "words; first: the slice's first block.")
+SampleNucleusExp = _nucleus("SampleNucleusExp", ("lanes", "per_thread", "part", "last", "first"), "TopPStatsExp",
+                            dict(lanes="N", per_thread="SPT", part="AT", last="LAST", first="FIRST"),
+                            "Part ``part`` of a stats block: exp(x - m) into the block's 256 thread sums (``per_thread`` "
+                            "registers each); last: the block's sum folded into the slice's.")
+SampleNucleusProbabilities = _nucleus("SampleNucleusProbabilities", ("width", "split_count", "lanes", "head"), "TopPProbs",
+                                      dict(width="V", split_count="S", lanes="N", head="HEAD"),
+                                      "A step block's probabilities exp(x - M) / Z; head: first the row's stats, round 0's "
+                                      "state and pivots.")
+SampleNucleusStep = _nucleus("SampleNucleusStep", ("width", "split_count", "lanes", "first", "combine"), "TopPStep",
+                             dict(width="V", split_count="S", lanes="N", first="FIRST", combine="COMBINE"),
+                             "A round's step kernel on a step block; combine = r: round r's combine over every slice's "
+                             "partials, after the last round the mask kernel's row scalars.")
+SampleNucleusSelect = _nucleus("SampleNucleusSelect", ("width", "lanes", "first", "last"), "GumbelTopPSelect",
+                               dict(width="V", lanes="N", first="FIRST", last="LAST"),
+                               "A chunk of the row: every split count's keep bits, those ``splits`` names, the -inf mask, the "
+                               "Gumbel noise and the select, carried chunk to chunk; last: the token.")
+_UNITS = {"TopPStatsHead": (SampleNucleusHead, dict(N="lanes", FIRST="first")),
+          "TopPStatsExp": (SampleNucleusExp, dict(N="lanes", SPT="per_thread", AT="part", LAST="last", FIRST="first")),
+          "TopPProbs": (SampleNucleusProbabilities, dict(V="width", S="split_count", N="lanes", HEAD="head")),
+          "TopPStep": (SampleNucleusStep, dict(V="width", S="split_count", N="lanes", FIRST="first", COMBINE="combine")),
+          "GumbelTopPSelect": (SampleNucleusSelect, dict(V="width", N="lanes", FIRST="first", LAST="last"))}
+
+
+def _nucleus_row(B, S, logits, top_p, seed, position, temperature, splits):
+    """The pipeline's units at every split count, then the row's select chunks (`topp_stages.plan`'s order and wiring)."""
+    from op_circuits.registry import topp_stages as T
+
+    out: dict = {}
+    operands = dict(temp=temperature, seed=seed, pos=position, splits=splits, top_p=top_p)
+    result = None
+    for u in T.plan(S.width):
+        d, names = _UNITS[u.defn.base_id.rsplit("_v", 1)[0]]
+        unit = bind(d, **{names[k]: v for k, v in u.defn.bindings.items()})
+        wired = {p: (out[k] if i == 0 and not isinstance(out[k], tuple) else out[k][i]) for p, k, i in u.wires}
+        args = []
+        for p, _t in unit.signature()[0]:
+            args.append(logits[u.lanes[0]:u.lanes[1]] if p == "logits" else wired[p] if p in wired else operands[p])
+        r = B.call(unit, *args)
+        n = len(unit.signature()[1].fields) if hasattr(unit.signature()[1], "fields") else 0
+        out[u.key] = tuple(r[j] for j in range(n)) if n else r
+        result = r
+    return result
+
 # --- the operation ---------------------------------------------------------------------------------------------------------------
 
+#: how the temperature reaches the logits: already applied (f32 logits) or divided here (bf16 logits, `SampleTemperature_v1`)
+TEMPERATURES = ("none", "divided")
+#: the top-p nucleus: none, or Triton's split pipeline at every split count, ``splits`` naming the launched one
+NUCLEI = ("none", "split")
+
+
 def _signature(S):
-    if S.noise not in NOISES or S.width < 1:
-        raise ValueError(f"Sample: noise one of {NOISES} and width >= 1 (got {S.noise!r}, {S.width!r})")
-    row = ("logits", Array(S.width, F32))
-    if S.noise == "gumbel":
-        return (row, ("seed", U64), ("position", U64), ("temperature", F32)), I32
-    _softmax_signature(S)
-    return (row, ("noise", Array(S.width, F32))), I32
+    if (S.noise not in NOISES or S.temperature not in TEMPERATURES or S.nucleus not in NUCLEI or S.width < 1
+            or (S.noise == "exponential" and (S.temperature, S.nucleus) != ("none", "none"))
+            or (S.nucleus == "split" and S.temperature != "divided")):
+        raise ValueError(f"Sample: noise {NOISES}, temperature {TEMPERATURES}, nucleus {NUCLEI}; exponential takes processed "
+                         f"logits and split divides the temperature (got {S.noise!r}, {S.temperature!r}, {S.nucleus!r})")
+    row = ("logits", Array(S.width, BF16 if S.temperature == "divided" else F32))
+    if S.noise == "exponential":
+        _softmax_signature(S)
+        return (row, ("noise", Array(S.width, F32))), I32
+    gumbel = (("seed", U64), ("position", U64), ("temperature", F32))
+    if S.nucleus == "split":
+        return (row, ("top_p", F32), *gumbel, ("splits", I32)), I32
+    return (row, *gumbel), I32
 
 
 def _body(B, S, logits, *rest):
-    """gumbel: the stream key, `SampleSetup_v1`, `SampleNoise_v1`, the argmax stages; exponential: `Softmax_v1`, then
-    ``F32DivArgmax``."""
+    """gumbel: `SampleTemperature_v1` where divided, then the stream key, `SampleSetup_v1`, `SampleNoise_v1` and the argmax
+    stages; under the split nucleus the pipeline's units and select chunks; exponential: `Softmax_v1`, then ``F32DivArgmax``."""
     if S.noise == "exponential":
         from op_circuits.registry.torch_sampler import F32DivArgmax
 
         return B.call(bind(F32DivArgmax, V=S.width), B.call(bind(Softmax, width=S.width), logits), rest[0])
+    if S.nucleus == "split":
+        return _nucleus_row(B, S, logits, *rest)
     from op_circuits.registry.sampling_boolean import F32ArgmaxStage, argmax_calls
 
     seed, position, temperature = rest
+    if S.temperature == "divided":
+        logits = B.call(bind(SampleTemperature, width=S.width, greedy="computed"), logits, temperature)
     setup = B.call(bind(SampleSetup, offsets=min(S.width, GROUP)), B.call(P.PhiloxStreamKey, seed, position), temperature)
     hi_a, lo_a = lane_products(B.call, S.width)
     y = B.call(bind(SampleNoise, width=S.width), logits, hi_a, lo_a, setup[3], setup[0], setup[1], setup[2])
     return argmax_calls(B.call, y, S.width, F32ArgmaxStage)
 
 
-Sample = CompositeDefinition("Sample", 1, ("width", "noise"), _signature, _body, doc=_body.__doc__,
+Sample = CompositeDefinition("Sample", 1, ("width", "noise", "temperature", "nucleus"), _signature, _body, doc=_body.__doc__,
                              conformance="exact-model-tested")
 
 
-def launch(width: int, generator: str) -> dict:
-    """`Sample_v1`'s statics for a row of ``width`` logits drawn by ``generator``: Triton's Gumbel kernel (``"triton"``) or
-    torch's ``probs.div_(q).argmax()`` (``"torch"``)."""
-    return dict(width=width, noise={"triton": "gumbel", "torch": "exponential"}[generator])
+def launch(width: int, generator: str, temperature_kernel: bool = False, top_p: bool = False) -> dict:
+    """`Sample_v1`'s statics for a row of ``width`` logits drawn by ``generator``: Triton's Gumbel kernel (``"triton"``), after
+    ``_temperature_kernel`` and the split top-p pipeline where they launch, or torch's ``probs.div_(q).argmax()``
+    (``"torch"``)."""
+    return dict(width=width, noise={"triton": "gumbel", "torch": "exponential"}[generator],
+                temperature="divided" if temperature_kernel or top_p else "none", nucleus="split" if top_p else "none")

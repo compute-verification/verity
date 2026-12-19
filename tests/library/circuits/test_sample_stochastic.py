@@ -56,4 +56,32 @@ def test_lowering_is_the_replaced_definitions(module, old, new):
 
 
 def test_launch_binds_the_statics():
-    assert S.launch(151936, "triton") == dict(width=151936, noise="gumbel")
+    assert S.launch(151936, "triton") == dict(width=151936, noise="gumbel", temperature="none", nucleus="none")
+    assert S.launch(64, "triton", top_p=True)["nucleus"] == "split"
+
+
+def _sigma(word):
+    """σ of an old word form, its inner lane's σ registered once (the old temperature has no Boolean version)."""
+    from verity.circuits.defs import REGISTRY
+    from verity.circuits.ops.boolean.versions import sigma_lift
+
+    from op_circuits.registry import sampling as SM
+
+    if REGISTRY.resolve("TemperatureLane_v2") is None:
+        sigma_lift(SM.TemperatureLane, 2)
+    return sigma_lift(word, 2, register=False)
+
+
+@pytest.mark.parametrize("greedy", ["computed", "given"])
+def test_temperature_lowering_is_sigma_of_the_replaced_word_definitions(greedy):
+    from op_circuits.registry import sampling as SM
+
+    old = _sigma(SM.TemperatureScale if greedy == "computed" else SM.TemperatureScaleGivenGreedy)
+    want, got = L.lower(bind(old, V=1)), L.lower(bind(S.SampleTemperature, width=1, greedy=greedy))
+    assert (got.ands, got.type) == (want.ands, want.type)
+
+
+def test_nucleus_lowering_is_the_replaced_definition():
+    got = L.lower(bind(S.SampleNucleusHead, lanes=8, first=False))
+    assert (got.ands, got.type) == (_pin("boolean_topp_stages", "TopPStatsHead_v2{N=8,FIRST=False}")["and"],
+                                    _pin("boolean_topp_stages", "TopPStatsHead_v2{N=8,FIRST=False}")["type"])
