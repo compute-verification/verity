@@ -261,17 +261,17 @@ its process group and its workload's. Its entries now:
 ~~~toml
 [[row]]
 id = "ci/plain-mark-to-main-p90"
-command = "research run --project verity --cwd source -- bash infra/metrics/landing/run.sh"
+command = "research run --project verity --cwd source -- bash benchmarks/landing/run.sh"
 [[row]]
 id = "ci/lean-mark-to-main-p90"
-command = "research run --project verity --cwd source -- bash infra/metrics/landing/run.sh"
+command = "research run --project verity --cwd source -- bash benchmarks/landing/run.sh"
 [[row]]
 id = "top/lead-response-p90-minutes"
-command = "research run --project verity --cwd source -- uv run python infra/metrics/response/response.py"
+command = "research run --project verity --cwd source -- uv run python benchmarks/communication/response.py"
 keys = ["LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET"]
 [[row]]
 id = "top/lead-asks-open-over-30-min"
-command = "research run --project verity --cwd source -- uv run python infra/metrics/response/response.py"
+command = "research run --project verity --cwd source -- uv run python benchmarks/communication/response.py"
 keys = ["LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET"]
 ~~~
 

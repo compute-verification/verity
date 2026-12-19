@@ -27,7 +27,6 @@ Each reaches the nodes, so it needs the team's keys and the nodes' addresses.
 | [`cluster/`](cluster/README.md) | The shared nodes' policy, planner and allocation ledger. |
 | [`control/`](control/README.md) | The control pod, `vy-control-verity`: its loops, its services and how each is deployed. |
 | [`cursor/`](cursor/README.md) | Launching, handing over and archiving the coordinators. |
-| [`metrics/`](metrics/landing/README.md) | The team's numbers about its own process: mark to `main` (`landing/`) and the leads' response time (`response/`). |
 | [`slack-events/`](slack-events/README.md) | The service that routes people's Slack posts to lanes. |
 | `ops/` | The `ops` command: deploys to the nodes and their drift, and each node's keepers. |
 | `dashboard/` | The Metrics dashboard's own number: how many top goals have a number that runs. |

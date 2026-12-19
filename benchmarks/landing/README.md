@@ -22,7 +22,7 @@ its hours and its class. What counts as a landing, a mark and a Lean change, and
 ## Run it
 
 ```sh
-research run --project verity --cwd source -- bash infra/metrics/landing/run.sh
+research run --project verity --cwd source -- bash benchmarks/landing/run.sh
 ```
 
 It reads the control pod's landing log, GitHub and the evidence store's labels, which no CPU node reaches, so its rows say
@@ -34,5 +34,5 @@ Its tests run the computation on a small fixture, with stand-ins for the pod, Gi
 nothing:
 
 ```sh
-uv run pytest tests/infra/metrics/landing/test_landing.py
+uv run pytest tests/benchmarks/landing/test_landing.py
 ```

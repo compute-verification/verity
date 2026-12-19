@@ -569,7 +569,7 @@ def test_a_command_with_no_on_runs_on_the_loops_machine_like_one_on_auto(tmp_pat
     assert state["numbers"]["vllm/gpu"]["reason"] == "plan"
 
 
-LANDING = "research run --project verity --cwd source -- bash infra/metrics/landing/run.sh"
+LANDING = "research run --project verity --cwd source -- bash benchmarks/landing/run.sh"
 
 
 def control(i, command=LANDING, every="12h"):
@@ -600,11 +600,11 @@ def test_a_control_row_runs_on_the_pod_itself_and_nowhere_else(tmp_path, dry_run
     """The landing rows read the pod's own state, GitHub and the store's labels, which no node reaches: `runs = "control"`
     launches them as a local run on the pod, with no `--on` and no pool and its --timeout the pass waits out, and never on
     the loop's node; the pass judges the run by its own record as soon as it ends."""
-    cfg = listed(tmp_path, {"infra/metrics/landing": [control("ci/plain"), control("ci/lean")]})
+    cfg = listed(tmp_path, {"benchmarks/landing": [control("ci/plain"), control("ci/lean")]})
     pod = Pod(out=here, states={run_id(1): ("done", 0, True, {"here": True})})
     state, _ = run(cfg, pod, dry_run=dry_run)
     argv = ["research", "run", "--source", ".", "--timeout", f"{R.CONTROL_S}", "--project", "verity", "--cwd", "source", "--",
-            "bash", "infra/metrics/landing/run.sh"]
+            "bash", "benchmarks/landing/run.sh"]
     if dry_run:
         assert pod.launched == [] and f"would launch ci/plain, ci/lean on control: ci/plain has no reading; ci/lean has no " \
                                       f"reading: {' '.join(argv)}" in pod.lines
@@ -618,7 +618,7 @@ def test_a_control_row_runs_on_the_pod_itself_and_nowhere_else(tmp_path, dry_run
 def test_a_control_rows_bounds_still_hold(tmp_path):
     """A row on the pod is held like any other: once it ran, it waits its every; when it fails it rings and is tried again
     after the hour; and --max and the stop file apply to it."""
-    cfg = listed(tmp_path, {"infra/metrics/landing": [control("ci/plain")],
+    cfg = listed(tmp_path, {"benchmarks/landing": [control("ci/plain")],
                            "benchmarks/compute": [row("compute-accounting/share", CPU, every="1h")]}, max=1)
     pod = Pod(out=lambda n: here(n) if n == 2 else f"research: run {run_id(n)} launched\n",
               states={run_id(2): ("failed", 1, True, {"here": True})})
@@ -636,7 +636,7 @@ def test_a_control_rows_bounds_still_hold(tmp_path):
 def test_a_control_run_that_had_not_ended_when_its_launch_did_never_will(tmp_path):
     """The pass waits for a run on the pod; one whose record still says running once its launch returned lost its runner, and
     is a fault of the launch, launched again after the hour."""
-    cfg = listed(tmp_path, {"infra/metrics/landing": [control("ci/plain")]})
+    cfg = listed(tmp_path, {"benchmarks/landing": [control("ci/plain")]})
     pod = Pod(out=here, states={run_id(1): ("running", None, True, {"here": True})})
     state, _ = run(cfg, pod)
     (e,) = state["launches"]
@@ -649,7 +649,7 @@ def test_a_control_run_that_had_not_ended_when_its_launch_did_never_will(tmp_pat
     ("--store-read", "refuses --store-read"), ("--gpus 1", "refuses --gpus"), ("--cpus 4", "refuses --cpus"),
     (f"--timeout {R.CONTROL_S + 1}", f"may take (--timeout {R.CONTROL_S + 1} over {R.CONTROL_S:g})")])
 def test_a_control_row_takes_no_option_that_places_or_reserves_a_run_elsewhere(tmp_path, option, said):
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain", f"research run {option} -- bash infra/metrics/landing/run.sh")]})
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain", f"research run {option} -- bash benchmarks/landing/run.sh")]})
     pod = Pod(out=here)
     state, _ = run(cfg, pod)
     assert pod.launched == [] and said in pod.lines[-1], pod.lines[-1]
@@ -657,9 +657,9 @@ def test_a_control_row_takes_no_option_that_places_or_reserves_a_run_elsewhere(t
 
 
 def test_a_runs_value_but_control_or_rows_of_one_command_that_disagree_are_refused(tmp_path):
-    cfg = setup(tmp_path, {"infra/metrics/landing": [{**control("ci/plain"), "runs": "gpu"}],
-                           "infra/metrics/landing2": [control("ci/a", "research run -- bash infra/metrics/landing2/run.sh"),
-                                                   row("ci/b", "research run -- bash infra/metrics/landing2/run.sh")]})
+    cfg = setup(tmp_path, {"benchmarks/landing": [{**control("ci/plain"), "runs": "gpu"}],
+                           "benchmarks/landing2": [control("ci/a", "research run -- bash benchmarks/landing2/run.sh"),
+                                                   row("ci/b", "research run -- bash benchmarks/landing2/run.sh")]})
     pod = Pod(out=here)
     run(cfg, pod)
     assert pod.launched == []
@@ -667,7 +667,7 @@ def test_a_runs_value_but_control_or_rows_of_one_command_that_disagree_are_refus
     assert any(ln.startswith("skip ci/a, ci/b: ") and "give runs differently" in ln for ln in pod.lines)
 
 
-COMMUNICATION = "research run --project verity --cwd source -- uv run python infra/metrics/response/response.py"
+COMMUNICATION = "research run --project verity --cwd source -- uv run python benchmarks/communication/response.py"
 #: the entries infra writes in the pod's list for the tree's CONTROL rows
 LINEAR = ("LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET")
 ENTRIES = [("ci/plain-mark-to-main-p90", LANDING), ("ci/lean-mark-to-main-p90", LANDING),
@@ -677,14 +677,14 @@ ENTRIES = [("ci/plain-mark-to-main-p90", LANDING), ("ci/lean-mark-to-main-p90", 
 def the_trees_control_rows(tmp_path, **kw):
     """`setup` with the tree's own CONTROL rows, as their metrics.toml files declare them."""
     tree = tmp_path / "tree"
-    for where in ("infra/metrics/landing", "infra/metrics/response"):
+    for where in ("benchmarks/landing", "benchmarks/communication"):
         (tree / where).mkdir(parents=True)
         (tree / where / "metrics.toml").write_text((ROOT / where / "metrics.toml").read_text())
     return setup(tmp_path, {}, **kw)
 
 
 def test_a_listed_control_row_launches_on_the_pod(tmp_path):
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain")]}, control_rows=write_list(tmp_path, [("ci/plain", LANDING)]))
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain")]}, control_rows=write_list(tmp_path, [("ci/plain", LANDING)]))
     pod = Pod(out=here, states={run_id(1): ("done", 0, True, {"here": True})})
     state, _ = run(cfg, pod)
     assert [e["machine"] for e in state["launches"]] == ["control"] and "--on" not in pod.launched[0]
@@ -694,7 +694,7 @@ def test_a_listed_control_row_launches_on_the_pod(tmp_path):
 def test_a_control_row_the_pods_list_lacks_runs_nowhere_and_rings_its_owner_and_infra_once(tmp_path):
     """The word in a lane's file is not enough: the pod's own list must hold the row, or it is launched nowhere, not even on
     the loop's node, and its owner and infra are rung once with the entry to write."""
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain")]},
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain")]},
                 control_rows=write_list(tmp_path, [("ci/other", LANDING)]))
     pod = Pod(out=here)
     state = None
@@ -705,14 +705,14 @@ def test_a_control_row_the_pods_list_lacks_runs_nowhere_and_rings_its_owner_and_
     assert pod.launched == [] and state["launches"] == []
     assert state["numbers"]["ci/plain"] == {"reason": "control-unlisted", "why": f"ci/plain has no reading; but {line}"}
     assert f"skip ci/plain: ci/plain has no reading; but {line}" in pod.lines
-    key = f"control-unlisted:ci/plain:{R.Job('infra/metrics/landing/metrics.toml', LANDING, (control('ci/plain'),)).declared}"
+    key = f"control-unlisted:ci/plain:{R.Job('benchmarks/landing/metrics.toml', LANDING, (control('ci/plain'),)).declared}"
     assert pod.rang == [(key, "control-unlisted", o, f"metrics-rerun: ci/plain: {line}") for o in ("ci", "infra")]
     assert all(len(r[3]) <= 600 for r in pod.rang), "a doorbell carries 600 characters (slack.DOORBELL_MAX)"
 
 
 def test_a_listed_id_whose_command_changed_is_refused_with_the_command_it_lists(tmp_path):
-    changed = "research run --project verity --cwd source -- bash infra/metrics/landing/run.sh --all"
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain", changed)]},
+    changed = "research run --project verity --cwd source -- bash benchmarks/landing/run.sh --all"
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain", changed)]},
                 control_rows=write_list(tmp_path, [("ci/plain", LANDING)]))
     pod = Pod(out=here)
     state, _ = run(cfg, pod)
@@ -724,7 +724,7 @@ def test_a_listed_id_whose_command_changed_is_refused_with_the_command_it_lists(
 
 
 def test_each_row_of_a_shared_command_must_be_listed(tmp_path):
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain"), control("ci/lean")]},
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain"), control("ci/lean")]},
                 control_rows=write_list(tmp_path, [("ci/plain", LANDING)]))
     pod = Pod(out=here)
     state, _ = run(cfg, pod)
@@ -733,7 +733,7 @@ def test_each_row_of_a_shared_command_must_be_listed(tmp_path):
 
 
 def test_the_fix_for_a_row_whose_listed_sibling_names_keys_names_them_too(tmp_path):
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain"), control("ci/lean")]},
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain"), control("ci/lean")]},
                 control_rows=write_list(tmp_path, [("ci/plain", LANDING, LINEAR)]))
     state, _ = run(cfg, Pod(out=here))
     assert state["numbers"]["ci/lean"]["why"].endswith(
@@ -804,7 +804,7 @@ def test_a_launch_keeps_only_the_pods_keys_its_rows_entries_name():
 def test_a_control_row_whose_entry_names_no_key_gets_none_and_a_node_row_never_does(tmp_path):
     """The keys follow the entry, not the word: a listed row whose entry names none runs with none of the pod's keys, and a
     row a node runs takes none whatever the list says of its id."""
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain")],
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain")],
                            "benchmarks/compute": [row("compute-accounting/share", CPU)]},
                 control_rows=write_list(tmp_path, [("ci/plain", LANDING), ("compute-accounting/share", CPU, LINEAR)]))
     pod = Pod(out=lambda n: here(n) if n == 2 else f"research: run {run_id(n)} launched\n",
@@ -815,7 +815,7 @@ def test_a_control_row_whose_entry_names_no_key_gets_none_and_a_node_row_never_d
 
 
 def test_rows_of_one_command_whose_entries_name_different_keys_run_nowhere(tmp_path):
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain"), control("ci/lean")]},
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain"), control("ci/lean")]},
                 control_rows=write_list(tmp_path, [("ci/plain", LANDING, LINEAR), ("ci/lean", LANDING)]))
     pod = Pod(out=here)
     state, _ = run(cfg, pod)
@@ -834,7 +834,7 @@ def list_of(tmp_path, keys):
 def test_an_entry_may_give_only_the_names_of_entry_keys(tmp_path, name):
     """The pod's site and Slack keys, and every name but the Linear app's two, are no key an entry may give."""
     lst = list_of(tmp_path, ["LINEAR_CLIENT_ID", name])
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain")]}, control_rows=lst)
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain")]}, control_rows=lst)
     pod = Pod(out=here)
     state, _ = run(cfg, pod)
     assert pod.launched == [] and state["numbers"]["ci/plain"]["reason"] == "control-unlisted"
@@ -846,7 +846,7 @@ def test_an_entry_may_give_only_the_names_of_entry_keys(tmp_path, name):
 @pytest.mark.parametrize("keys", [["LINEAR_CLIENT_ID", "LINEAR_CLIENT_ID"], "LINEAR_CLIENT_ID"])
 def test_an_entry_gives_each_name_once_in_a_list(tmp_path, keys):
     lst = list_of(tmp_path, keys)
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain")]}, control_rows=lst)
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain")]}, control_rows=lst)
     pod = Pod(out=here)
     run(cfg, pod)
     assert pod.launched == [] and any(ln.startswith(f"the control pod's list of rows {lst} is unreadable (ValueError: "
@@ -854,7 +854,7 @@ def test_an_entry_gives_each_name_once_in_a_list(tmp_path, keys):
 
 
 def test_an_entry_giving_the_linear_apps_two_names_is_taken(tmp_path):
-    cfg = setup(tmp_path, {"infra/metrics/landing": [control("ci/plain")]}, control_rows=list_of(tmp_path, list(LINEAR)))
+    cfg = setup(tmp_path, {"benchmarks/landing": [control("ci/plain")]}, control_rows=list_of(tmp_path, list(LINEAR)))
     pod = Pod(out=here, states={run_id(1): ("done", 0, True, {"here": True})})
     state, _ = run(cfg, pod)
     assert pod.kept == [list(LINEAR)] and state["launches"][0]["keys"] == list(LINEAR)
@@ -864,8 +864,8 @@ def test_an_entry_giving_the_linear_apps_two_names_is_taken(tmp_path):
 def test_a_failed_control_runs_ring_says_how_it_ended_and_nothing_it_printed(tmp_path):
     """What a run here prints, or its failure's line, may hold what only the pod reads (Linear's asks, the landing log): the
     ring carries how it ended and where its output is, and the pass's log on the pod keeps the rest."""
-    cfg = listed(tmp_path, {"infra/metrics/landing": [control("ci/plain")], "infra/metrics/landing2": [
-        control("ci/lean", "research run -- bash infra/metrics/landing2/run.sh")]})
+    cfg = listed(tmp_path, {"benchmarks/landing": [control("ci/plain")], "benchmarks/landing2": [
+        control("ci/lean", "research run -- bash benchmarks/landing2/run.sh")]})
     pod = Pod(out=lambda n: here(1) if n == 1 else "Traceback: PRIVATE-OUTPUT\n",
               states={run_id(1): ("failed", 1, True, {"here": True, "class": "workload", "why": "PRIVATE-LINE"})})
     state, _ = run(cfg, pod)
@@ -1158,7 +1158,7 @@ def test_the_record_says_each_declared_numbers_reason(tmp_path):
     cfg = setup(tmp_path, {"benchmarks/compute": [row("compute-accounting/a", CPU)],
                            "benchmarks/tree": [row("top/fresh", "research run --on auto -- bash benchmarks/tree/x.sh", "1d"),
                                                row("top/gone", "research run --on auto -- bash benchmarks/tree/y.sh", "1d")],
-                           "infra/metrics/landing": [row("ci/landing", "research run -- bash infra/metrics/landing/run.sh")],
+                           "benchmarks/landing": [row("ci/landing", "research run -- bash benchmarks/landing/run.sh")],
                            "infra/control": [loop]}, max=1)
     pod = Pod(ages={"top/fresh": DAY_MS // 2}, listed=["compute-accounting/a", "top/fresh", "ci/landing", "infra/loop-number"])
     state, _ = run(cfg, pod)
@@ -1180,7 +1180,7 @@ def test_a_number_the_stop_file_stops_before_its_launch_says_so(tmp_path):
 def test_the_census_classifies_each_number_from_the_files_alone(tmp_path):
     """`classify` reads only the declarations: no door, record, plan, clock or network."""
     cfg = setup(tmp_path, {"benchmarks/compute": [row("compute-accounting/a", CPU)],
-                           "infra/metrics/landing": [row("ci/landing", "research run -- bash infra/metrics/landing/run.sh")],
+                           "benchmarks/landing": [row("ci/landing", "research run -- bash benchmarks/landing/run.sh")],
                            "benchmarks/serving_cost": [row("benchmarks/priced", PRICED)],
                            "benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)],
                            "benchmarks/r": [{**row("benchmarks/r", RECURSION, "30d"), "goal": "top/parked"}],

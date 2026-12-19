@@ -727,7 +727,7 @@
         "tools/research/src/research/queue.py",
         "tools/research/src/research/quick_tier.py",
         "tools/research/src/research/merge.py",
-        "infra/metrics/landing/"
+        "benchmarks/landing/"
       ],
       "branch_suffixes": [
         "4292",
@@ -834,7 +834,7 @@
         "tools/verity/configurations/README.md",
         "tools/verity/configurations/remote.toml",
         "tools/verity/configurations/onsite_full.toml",
-        "infra/metrics/response/",
+        "benchmarks/communication/",
         "pyproject.toml",
         "uv.lock",
         ".gitattributes",

@@ -294,9 +294,9 @@ def test_no_row_sits_in_the_retired_shared_file() -> None:
 def test_a_row_that_breaks_a_rule_is_refused() -> None:
     good = {"id": "ci/x", "title": "Serving cost over stock", "owner": "ci", "unit": "s",
             "axis": "Seconds to serve one request.", "better": "lower",
-            "command": "bash infra/metrics/landing/run.sh", "every": "7d"}
-    here = "infra/metrics/landing"
-    assert _problems(good, {"ci"}, here) == ["nothing under infra/metrics/landing/ records a measurement named 'ci/x'"]
+            "command": "bash benchmarks/landing/run.sh", "every": "7d"}
+    here = "benchmarks/landing"
+    assert _problems(good, {"ci"}, here) == ["nothing under benchmarks/landing/ records a measurement named 'ci/x'"]
     assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, here) == []
     bad = {**good, "id": "infra/run-minutes", "better": "smaller", "every": "weekly", "floor": "3", "colour": 1,
            "runs": "node"}
@@ -307,24 +307,24 @@ def test_a_row_that_breaks_a_rule_is_refused() -> None:
         "floor is '3', not a number",
         "runs is 'node', not 'control': give runs = 'control' for a row only the control pod can run, and none for one a "
         "node runs",
-        "nothing under infra/metrics/landing/ records a measurement named 'infra/run-minutes'"]
+        "nothing under benchmarks/landing/ records a measurement named 'infra/run-minutes'"]
     assert _problems({**good, "id": "ci/plain-mark-to-main-p90", "runs": "control"}, {"ci"}, here) == []
     assert _problems({**good, "owner": "nobody", "command": "echo"}, {"ci"}, here) == [
         f"owner 'nobody' is no handle in {HANDLES}",
         "its command names no script under benchmarks/, calibration/, infra/ or tools/"]
-    assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, "infra/metrics/response") == [
-        "nothing under infra/metrics/response/ records a measurement named 'ci/plain-mark-to-main-p90'"]
+    assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, "benchmarks/communication") == [
+        "nothing under benchmarks/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
 
 WORDS = {"title": "Prover GPUs per serving GPU", "unit": "prover GPUs a serving GPU",
          "axis": "GPUs proving for each GPU serving GLM-5.3, under SPOT at its chosen sampling plan."}
 
 
 def test_a_row_without_an_axis_is_refused() -> None:
-    row = {"id": "ci/x", "owner": "ci", "better": "lower", "command": "bash infra/metrics/landing/run.sh",
+    row = {"id": "ci/x", "owner": "ci", "better": "lower", "command": "bash benchmarks/landing/run.sh",
            "every": "7d", **WORDS}
     assert _words(row) == []
     del row["axis"]
-    assert _problems(row, {"ci"}, "infra/metrics/landing")[0] == (
+    assert _problems(row, {"ci"}, "benchmarks/landing")[0] == (
         "lacks axis: add it, as this file's docstring says")
     assert _words(row) == []
 
@@ -362,10 +362,10 @@ def test_an_axis_is_one_sentence() -> None:
 def test_a_row_sits_beside_the_code_that_records_it() -> None:
     row = {"id": "ci/plain-mark-to-main-p90", "title": "Plain mark to main", "owner": "ci", "unit": "minutes",
            "axis": "Minutes from a ready mark to main.", "better": "lower",
-           "command": "research run --cwd source -- bash infra/metrics/landing/run.sh", "every": "1d"}
-    assert _problems(row, {"ci"}, "infra/metrics/landing") == []
-    assert _problems(row, {"ci"}, "infra/metrics/response") == [
-        "nothing under infra/metrics/response/ records a measurement named 'ci/plain-mark-to-main-p90'"]
+           "command": "research run --cwd source -- bash benchmarks/landing/run.sh", "every": "1d"}
+    assert _problems(row, {"ci"}, "benchmarks/landing") == []
+    assert _problems(row, {"ci"}, "benchmarks/communication") == [
+        "nothing under benchmarks/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
 
 
 def test_a_row_a_loop_sends_sits_beside_the_loop_and_may_be_due_in_minutes() -> None:
@@ -374,8 +374,8 @@ def test_a_row_a_loop_sends_sits_beside_the_loop_and_may_be_due_in_minutes() -> 
            "command": "sh infra/control/store_index.sh", "every": "5m"}
     assert _problems(row, {"infra"}, "infra/control") == [
         "nothing under infra/control/ records a measurement named 'infra/no-such-loop-number'"]
-    assert _problems(row, {"infra"}, "infra/metrics/landing") == [
-        "nothing under infra/metrics/landing/ records a measurement named 'infra/no-such-loop-number'"]
+    assert _problems(row, {"infra"}, "benchmarks/landing") == [
+        "nothing under benchmarks/landing/ records a measurement named 'infra/no-such-loop-number'"]
     assert _problems({**row, "every": "30s"}, {"infra"}, "infra/control")[0] == (
         "every is '30s', not a count of minutes, hours or days such as 5m, 12h or 7d")
 
