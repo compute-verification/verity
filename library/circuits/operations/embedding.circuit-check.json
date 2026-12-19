@@ -4,6 +4,10 @@
    "and": 128,
    "type": "a27e54f13926f3612107fe97a341d3450bd001703eb1212c7fe503b854465c6372b4c2799591e2b2c5e98b866797f97260e23d4873c66b7981e681a6d1382079"
   },
+  "EmbeddingPositionMask_v1{width=64}": {
+   "and": 1088,
+   "type": "92cb9b19db12c3ec70e548411e4ad4cf23bb5921d01b211ed80ca5f57236228070377512da69bdea3c792b50fd6fd173e543cfffd9d38dff9abdc8990bdddcbd"
+  },
   "TokenEmbedding_v1{rows=1100,width=2,start=None}": {
    "and": 36032,
    "type": "94c21af42f3e7568bd64b68360212a0e3776484c785ddc51c48f8dae804104bf65ab36153338dfadf50fd2728c7e3b21bad63030204e36f32a113524040910e3"
@@ -15,6 +19,11 @@
   "TokenEmbedding_v1{rows=64,width=16,start=None}": {
    "and": 22784,
    "type": "89b83f7b58b81847ca014c5acd12ce78eeda9d228f5cbf0d41d1ab0476cc4608e893fbff1d7d009ec6e123cf4e0c8a31e14f21cacb2c8dba4c822c80afd78401"
+  }
+ },
+ "digests": {
+  "DraftEmbeddingNorm_v1{width=64,block=64,warps=1}": {
+   "sha512": "a871f94651e2a038b969ddc08ab1c8ad56ee99a05ae264ea93f5864688e065f65db610b403525a407919dd78a7fbf1ab3fdc79e7e0dfd986a3f257145ee973d0"
   }
  }
 }
