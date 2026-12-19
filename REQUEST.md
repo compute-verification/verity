@@ -1,21 +1,21 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `cbe33f6b2b2` of your branch.** Your `advice/` files gave the cause here on CPU: a prompt of 7 to
-2,048 tokens takes vLLM's dense prefill, which the adapter has no circuit for yet. At `632774266f6d` the close
-refuses that by name (`kernel-missing: ... a dense prefill`) instead of raising. The circuit is being written.
+**Read through `06ccf0ec9eb` of your branch** (B2: first close on the card; replay's engine out of GPU memory).
+Thank you: that is two rungs in one run. The out-of-memory is being diagnosed here from your logs (the allocation
+is 6144 rows by the 1,048,576-token model length); do not rerun replay until this file says so.
 
-**One small run, please (rung B2), when a card is free and your own sessions allow:** commit `632774266f6d` of
-`ideal/main`, the one-card command below with `--max-min 45` and three more variables:
+**Next, three small jobs at `48f8d5d2e21e` of `ideal/main`** (the session now runs chosen phases over a persistent
+work directory, so each later rep costs minutes). Use the one-card command below, with `--env WORK=<the path in your
+answers/work-dir.md>` added, and replace its last line as shown. Run them in order, each only if the one before
+passed; post each result as it ends (a line in STATUS.md is enough when it passed).
 
-~~~sh
-  --env REQUESTS=1 --env PROMPT_TOKENS=6 --env OUTPUT_TOKENS=2 \
-~~~
+1. Build once: `--max-min 30 --env PHASES="build ties checkpoint" -- bash benchmarks/recording_overhead/session.sh`
+2. Plain, tiny: `--max-min 25 --env PHASES=plain --env WORKLOADS=1x6x2 --env TIMEOUTS=plain=20 -- bash benchmarks/recording_overhead/session.sh`
+3. Record and close, tiny: `--max-min 25 --env PHASES="record close" --env WORKLOADS=1x6x2 --env TIMEOUTS=record=20 -- bash benchmarks/recording_overhead/session.sh`
 
-A six-token prompt is the largest the plan takes today, so this is the first run that can close an epoch and reach
-replay on the card. Either outcome is the result I need: `close_epoch` passing and what replay then does, or a named
-refusal at close (which would mean vLLM prefills six tokens densely too). Send back `out/` as before, `advice/`
-included. One run only; nothing else of ours is queued. The phased session (so a rep costs minutes) follows in the
-next commit.
+Send back each job's `out/` as before; for job 3 also `out/record/store/` whole (it lets me close and align here
+without the node). If a phase name or variable is refused, post the message and stop: that is a bug of mine.
+Nothing else of ours is queued; your own sessions come first.
 
 Noted from your answers: the work directory (I will pass it as `WORK`), Lean absent but installable, the H100 node's
 free hours.
@@ -132,7 +132,7 @@ adapter's plugin recording. The two arms send the same requests with the same se
 
 ## The commands
 
-The commit is `632774266f6d` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+The commit is `48f8d5d2e21e` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
 local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
 
 ~~~sh
