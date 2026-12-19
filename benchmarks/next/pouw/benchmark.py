@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
+from ..bench import Benchmark, Guard, Measured, Number, Parameter, Refused, commit, digests, machine
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "AGENTS.md").is_file())
 HARNESS = ROOT / "benchmarks/pouw/harness"
@@ -73,10 +73,11 @@ def traced(scheme: Scheme, p: Mapping[str, Parameter], out: Path) -> Traced:
         sqlite = report.with_suffix(".sqlite")
         subprocess.run(["nsys", "export", "--type", "sqlite", "--force-overwrite", "true", "-o", str(sqlite),
                         str(report)], check=True, capture_output=True)
-        busy |= nsys.report(sqlite, _Card(int(p["sms"])), "item ")["busy"]
+        busy |= nsys.report(sqlite, _Card(sms(int(p["gpu"]))), "item ")["busy"]
     with (out / "verify.log").open("w") as log:
         subprocess.run([sys.executable, str(HARNESS / "verify.py"), str(bench_json), "--every-row", "--no-ledger",
-                        "--run-id", out.name], stdout=log, stderr=subprocess.STDOUT, check=False)
+                        "--run-id", out.name, "--commit", commit()[0]], stdout=log, stderr=subprocess.STDOUT,
+                       check=False)
     return Traced(json.loads(bench_json.read_text()), busy, digests([*Path(p["cubin"]).parent.glob("*.cubin"),
                                                                      *HARNESS.rglob("*.so")]))
 
@@ -84,6 +85,14 @@ def traced(scheme: Scheme, p: Mapping[str, Parameter], out: Path) -> Traced:
 @dataclass(frozen=True)
 class _Card:
     sms: int
+
+
+def sms(index: int) -> int:
+    """The SM count stated by the card file of GPU ``index`` as nvidia-smi names it."""
+    from verity.site.device import gpu_card_reporting
+
+    card = gpu_card_reporting(machine().gpus[index], directory=ROOT / "calibration/hardware/cards")
+    return int(card["sm"]["count"]["value"])
 
 
 Rep = dict[int, float]
@@ -149,7 +158,7 @@ def guard(result: Mapping[str, Any], aa: float, tolerance: float) -> Guard:
 
 PARAMETERS: dict[str, Parameter] = {
     "shapes": "m2048-n10240-k8192,m2048-n8192-k8192,m2048-n57344-k8192,m2048-n8192-k28672", "reps": 20, "gpu": "0",
-    "sms": 132, "cubin": "", "tolerance": 0.02}
+    "cubin": "", "tolerance": 0.02}
 
 
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
