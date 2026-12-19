@@ -163,23 +163,16 @@ def llama(**rope: object) -> Model:
     return dataclasses.replace(m, rope=dataclasses.replace(m.rope, **rope))
 
 
-def topk(n: int) -> Model:
-    a = MODEL.layers[0].attention
-    a = dataclasses.replace(a, indexer=dataclasses.replace(a.indexer, topk=n))  # type: ignore[union-attr]
-    return dataclasses.replace(MODEL, layers=(dataclasses.replace(MODEL.layers[0], attention=a), *MODEL.layers[1:]))
-
-
 @pytest.mark.parametrize(("kernel", "at", "model", "c", "match"), [
-    pytest.param(("sparse_mla", "fp8"), shape((100, 1), (0, 64)), MODEL, C8,
+    pytest.param(("sparse_mla", "fp8"), shape((100, 1), (0, 200)), MODEL, C8,
                  "decodes beside a dense prefill quantize the query at a static scale", id="decode-beside-prefill"),
-    pytest.param(("sparse_mla", "fp8"), shape((0, 64), (100, 1)), MODEL, C8,
+    pytest.param(("sparse_mla", "fp8"), shape((0, 200), (100, 1)), MODEL, C8,
                  "a prefill before a decode in the batch's order", id="prefill-before-decode"),
-    pytest.param(("sparse_mla", "fp8"), shape((0, 16)), MODEL, C8,
-                 "a dense prefill of 16 rows, each with at most 2048 keys: vLLM's ragged MHA reads each head's query",
-                 id="dense-prefill"),
+    pytest.param(("sparse_mla", "fp8"), shape((100, 200)), MODEL, C8, "a dense prefill with context",
+                 id="dense-prefill-with-context"),
     pytest.param(("sparse_mla", "fp8"), shape((100, 1)), MODEL, dataclasses.replace(C8, kv_cache_dtype="bf16"),
                  "sparse MLA over a bf16 latent cache", id="bf16-cache"),
-    pytest.param(("indexer", "fp8"), shape((0, 16384)), topk(16384), C8,
+    pytest.param(("indexer", "fp8"), shape((0, 16384)), MODEL, C8,
                  "prefill logits past one launch's budget", id="logits-budget"),
     pytest.param(("all_reduce_rmsnorm", "bfloat16"), shape((0, 1)), MODEL,
                  dataclasses.replace(C8, card=dataclasses.replace(C8.card, sms=1)), "no capture on b300",

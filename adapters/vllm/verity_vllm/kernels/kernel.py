@@ -152,12 +152,15 @@ class Advice:
 @dataclass(frozen=True, kw_only=True)
 class Wired:
     """A port whose value is output ``port`` of the calls ``calls`` of launch ``launch``, concatenated, launches
-    counted within one kernel's prediction; ``rest``: then, to the port's width, advice."""
+    counted within one kernel's prediction, or of each its ``rows`` (counted from the call's first) and ``columns``;
+    ``rest``: then, to the port's width, advice."""
 
     launch: int
     calls: tuple[int, ...]
     port: str
     rest: Advice | None = None
+    rows: range | None = None
+    columns: Columns | None = None
 
 
 Place = Argument | Wired | Advice
