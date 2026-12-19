@@ -8,9 +8,21 @@
    "and": 2966,
    "type": "6acebe0a498db4f5418ab5544c39f329c2d3c09de8ec06b9eb27b99f1e4fe5f099d1edf5c9bbdded6ba78586ded4b5c96ea3e42ed63ffd944eb2e1ae270d18cb"
   },
+  "RotaryEmbeddingHeadBf16_v1{width=16}": {
+   "and": 36464,
+   "type": "ca10425fce04d7e1bf7b13dcfe02d28cad7cf8e0afead78993d9ae8869cb023907a60683eac0e6803fdfa09c23359e535ef84e42a17a184136d390067e778acb"
+  },
+  "RotaryEmbeddingHeadBf16_v1{width=8}": {
+   "and": 18232,
+   "type": "118b0011682e8956abf113e7ff2de004b762ffb60f618e4a5e7e63c00d5ec9b468634b2e78b1730498914f2f7022a566491255749302ccefb9fa5b95d0250ec8"
+  },
   "RotaryEmbeddingHead_v1{width=4,pairing='halves',routine='inductor',norm=None}": {
    "and": 11864,
    "type": "0d94546ef06ec918812afae23054a27d35af95b7f6e591472dfeaa4973f5352dd632d1a6c63701a856bb13008afcb88c1a9681f9da5f59e6d9b801bd4628f82d"
+  },
+  "RotaryEmbeddingHead_v1{width=8,pairing='halves',routine='aten',norm=None}": {
+   "and": 18232,
+   "type": "118b0011682e8956abf113e7ff2de004b762ffb60f618e4a5e7e63c00d5ec9b468634b2e78b1730498914f2f7022a566491255749302ccefb9fa5b95d0250ec8"
   },
   "RotaryEmbeddingHead_v1{width=8,pairing='halves',routine='vllm',norm=None}": {
    "and": 23728,
@@ -23,6 +35,10 @@
   "RotaryEmbedding_v1{heads=1,width=4,pairing='halves',routine='inductor',norm=None}": {
    "and": 11864,
    "type": "0d94546ef06ec918812afae23054a27d35af95b7f6e591472dfeaa4973f5352dd632d1a6c63701a856bb13008afcb88c1a9681f9da5f59e6d9b801bd4628f82d"
+  },
+  "RotaryEmbedding_v1{heads=2,width=8,pairing='halves',routine='aten',norm=None}": {
+   "and": 36464,
+   "type": "d4a1f5b8de561f8528c08479ed0defb501b20180dbc5400a8f3841d1ddff3b61887bf36175f1a33329ea96551f62b6a7771c61aba770a454f4d8d550bbf7bd53"
   },
   "RotaryEmbedding_v1{heads=2,width=8,pairing='halves',routine='vllm',norm=None}": {
    "and": 47456,

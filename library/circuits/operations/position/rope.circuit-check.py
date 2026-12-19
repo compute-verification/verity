@@ -13,5 +13,7 @@ def _boolean_roots() -> list[Any]:
         bind(R.RotaryEmbedding, heads=2, width=8, pairing="halves", routine="vllm", norm=None),
         bind(R.RotaryEmbedding, heads=2, width=8, pairing="interleaved", routine="vllm", norm=None),
         bind(R.RotaryEmbedding, heads=1, width=4, pairing="halves", routine="inductor", norm=None),
+        bind(R.RotaryEmbedding, heads=2, width=8, pairing="halves", routine="aten", norm=None),
+        bind(R.RotaryEmbeddingHeadBf16, width=16),
         bind(R.RotaryEmbedding, heads=1, width=64, pairing="halves", routine="inductor", norm=(1, 64, 1)),
     ]

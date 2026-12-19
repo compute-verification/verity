@@ -16,6 +16,7 @@ def _boolean_roots() -> list[Any]:
         bind(R.RmsNorm, width=16, routine="cuda_vector", block=16, warps=None, residual="add"),
         bind(R.RmsNorm, width=16, routine="triton_chunked", block=1024, warps=4, residual=None),
         bind(R.RmsNorm, width=128, routine="triton_block", block=128, warps=1, residual=None),
+        bind(R.RmsNorm, width=128, routine="aten", block=32, warps=None, residual=None),
         bind(R.RmsNormBlockApply, width=8),
         bind(R.RmsNormApply, width=8, residual=None),
         bind(R.RmsNormApply, width=8, residual="add"),
