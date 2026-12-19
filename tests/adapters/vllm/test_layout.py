@@ -147,7 +147,7 @@ def names() -> set[str]:
         if card.get("kind") == "gpu":
             out |= {card["sku"], card["short"], card["arch"], *(d["value"] for d in card["driver"])}
     for entry in tomllib.loads(C.SUPPORTED.read_text()).values():
-        out |= {entry["checkpoint"]["repo"], entry["build"]["vllm"], entry["build"]["vllm"][:9]}
+        out |= {entry["build"]["vllm"], entry["build"]["vllm"][:9], *([entry["checkpoint"]["repo"]] if "repo" in entry["checkpoint"] else [])}
     for arch in ARCHITECTURES.values():
         out |= {arch.model_type, arch.vllm_class}
     return out
