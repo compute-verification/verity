@@ -623,15 +623,29 @@ def _live(got: Storage, want: Storage, piece: Output, log: list[_Write]) -> None
         at, entry = _latest(held, log, at)
         if entry.source is None:
             break
-        if _canonical(held) != _canonical(entry.storage):
-            raise Refused("launch-diverged", f"reads part of a copy ({entry.what})")
-        held = entry.source
+        held = _copied_rows(held, entry)
     if (entry.call, entry.port) != (piece.call, piece.port):
         wrote = entry.what or f"{entry.port} of {entry.call}"
         raise Refused("launch-diverged", f"reads what {wrote} wrote, where the plan names {piece.port} of "
                                          f"{piece.call}")
     if want.dtype not in (held.dtype, got.dtype) or _canonical(held) != _canonical(want):
         raise Refused("launch-diverged", f"reads {held}, where {piece.port} of {piece.call} is {want}")
+
+
+def _copied_rows(s: Storage, entry: _Write) -> Storage:
+    """Where the copy ``entry`` read ``s``, all of its destination or rows of it: the same rows of its source, of
+    the destination's shape."""
+    dest, source = entry.storage, entry.source
+    assert source is not None
+    if _canonical(s) == _canonical(dest):
+        return source
+    if not s.shape or not dest.shape or not dest.strides[0] or source.shape != dest.shape or s.shape[1:] != dest.shape[1:] or \
+            s.strides[1:] != dest.strides[1:] or (s.shape[0] > 1 and s.strides[0] != dest.strides[0]):
+        raise Refused("launch-diverged", f"reads part of a copy ({entry.what}) other than rows of it")
+    row, left = divmod(s.offset - dest.offset, dest.strides[0])
+    if left or not 0 <= row <= row + s.shape[0] <= dest.shape[0]:
+        raise Refused("launch-diverged", f"reads part of a copy ({entry.what}) other than rows of it")
+    return replace(source, offset=source.offset + row * source.strides[0], shape=s.shape)
 
 
 def _apart(s: Storage, log: list[_Write], before: int) -> bool:

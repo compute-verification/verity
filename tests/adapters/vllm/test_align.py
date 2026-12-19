@@ -422,8 +422,11 @@ R = dataclasses.replace
                  id="overwritten"),
     pytest.param(before(TOPK, fill(R(LOGITS, shape=(1, 64)))), "partly overwritten by aten.zero_.default",
                  id="partly-overwritten"),
+    pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(256, 256), strides=(256, 1)),
+                                   R(LOGITS, shape=(256, 256), strides=(256, 1)))),
+                 r"reads part of a copy \(aten.copy_.default\) other than rows of it", id="part-of-a-copy"),
     pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(512, 128)), R(LOGITS, shape=(512, 128)))),
-                 r"reads part of a copy \(aten.copy_.default\)", id="part-of-a-copy"),
+                 "holds nothing a planned call or a copy wrote", id="rows-of-a-copy-of-nothing"),
     pytest.param(before(TOPK, copy(R(LOGITS, strides=(1, 256)), LOGITS)), "reads .*, where out of .* is",
                  id="copied-out-of-order"),
     pytest.param(before(W13, fill(WEIGHTS)), "launch 3: call 0 port w: reads registered weights a launch of this step "
@@ -764,3 +767,18 @@ def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:
     slots[1] = 3
     with pytest.raises(Refused, match="launch 2: call 0 port kv: reads .* where the plan names kv"):
         align(p, 0, ops, Reader())
+
+
+def test_rows_of_a_copy_are_the_same_rows_of_its_source() -> None:
+    """The speculator's `hidden_states[:num_reqs] = sample_hidden_states`, one copy of every request's row, which the
+    next draft pass's embedding reads a row a call."""
+    from verity_vllm.replay.align import _copied_rows, _Write
+
+    source = Storage(allocation=1, offset=0, shape=(4, 6), strides=(6, 1), dtype="bfloat16")
+    dest = Storage(allocation=2, offset=12, shape=(4, 6), strides=(6, 1), dtype="bfloat16")
+    entry = _Write(dest, None, "", source, "aten.copy_.default")
+    assert _copied_rows(R(dest, offset=24, shape=(1, 6)), entry) == R(source, offset=12, shape=(1, 6))
+    assert _copied_rows(R(dest, shape=(24,), strides=(1,)), entry) == source
+    for part in (R(dest, offset=27, shape=(1, 3)), R(dest, offset=30, shape=(2, 6))):
+        with pytest.raises(Refused, match="other than rows of it"):
+            _copied_rows(part, entry)
