@@ -85,17 +85,17 @@ def _butterfly(op, lanes: list[int]) -> int:
     return lanes[0]
 
 
-def fa3_head(q_nope, q_rope, rows, BN: int, scale: float, splits: int) -> list[int]:
+def fa3_head(q_nope, q_rope, rows, BN: int, scale: float, split: int) -> list[int]:
     T, sl2 = len(rows), scale_log2(scale)
     nb = -(-T // BN)
-    if splits == 1:
+    if split == 1:
         _, l, o = _fa3_chain(q_nope, q_rope, rows, BN, sl2, 0, nb)
         inv = inv_sum(add_ftz(add_ftz(l[0], l[2]), add_ftz(l[1], l[3])))
         return [bf16(mul_ftz(x, inv)) for x in o]
-    per = -(-nb // splits)
+    per = -(-nb // split)
     lse_scale = f32(float(np.array([sl2, LN2], np.uint32).view(np.float32).prod(dtype=np.float32)))
     lses, parts = [], []
-    for s in range(splits):
+    for s in range(split):
         if s * per >= nb:
             continue
         m, l, o = _fa3_chain(q_nope, q_rope, rows, BN, sl2, s * per, min((s + 1) * per, nb))
@@ -123,7 +123,7 @@ def fa3_combine(lses: list[int], parts: list[list[int]]) -> tuple[list[int], int
 
 # --- trtllm ------------------------------------------------------------------------------------------------------------------------
 
-def trtllm_head(q_nope, q_rope, rows, BN: int, scale: float, splits: int, fmt: str, output_scale: float | None) -> list[int]:
+def trtllm_head(q_nope, q_rope, rows, BN: int, scale: float, split: int, fmt: str, output_scale: float | None) -> list[int]:
     T, DV = len(rows), len(q_nope)
     e8 = fmt == "e4m3"
     k = 32 if e8 else 16
@@ -132,7 +132,7 @@ def trtllm_head(q_nope, q_rope, rows, BN: int, scale: float, splits: int, fmt: s
     neg_sl2 = sl2 ^ 0x80000000
     q = list(q_nope) + list(q_rope)
     tiles = -(-T // BN)
-    n = min(tiles, splits)
+    n = min(tiles, split)
     per = -(-tiles // n)
     NL = 8 * BN // 32
     states = []
@@ -183,7 +183,7 @@ def trtllm_head(q_nope, q_rope, rows, BN: int, scale: float, splits: int, fmt: s
         return tot
 
     osc = f32(output_scale) if e8 else None
-    if splits == 1:
+    if split == 1:
         _, l, o = states[0]
         inv = rcp(lane_sum(l))
         if e8:
@@ -216,8 +216,8 @@ def sparse_mla(S: dict, q_nope, q_rope, rows) -> np.ndarray:
     """``SparseMlaAttention_v1``'s output words at statics ``S``: q_nope (NH, DV), q_rope (NH, DR), rows (T, DR + DV)."""
     q_nope, q_rope, rows = (np.asarray(x, dtype=np.int64).tolist() for x in (q_nope, q_rope, rows))
     if S["routine"] == "fa3":
-        heads = [fa3_head(qn, qr, rows, S["block_size"], S["softmax_scale"], S["splits"]) for qn, qr in zip(q_nope, q_rope)]
+        heads = [fa3_head(qn, qr, rows, S["block_size"], S["scale"], S["split"]) for qn, qr in zip(q_nope, q_rope)]
     else:
-        heads = [trtllm_head(qn, qr, rows, S["block_size"], S["softmax_scale"], S["splits"], S["format"], S["output_scale"])
+        heads = [trtllm_head(qn, qr, rows, S["block_size"], S["scale"], S["split"], S["format"], S["output_scale"])
                  for qn, qr in zip(q_nope, q_rope)]
     return np.array(heads, dtype=np.uint16)

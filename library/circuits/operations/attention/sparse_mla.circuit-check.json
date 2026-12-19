@@ -20,15 +20,15 @@
    "and": 4096,
    "type": "e12efde3d78da3e4b03142f84a32763e72219bd7564be8876933cba1faf4375e16f56cf9caafa48c187ce3623d08fe3d7af611423231ea2996daf1833ef3488f"
   },
-  "SparseMlaAttentionSplitEnd_v1{latent_width=16,columns=16,column_block=0,lanes=8,routine='trtllm',format='bf16',softmax_scale=None,output_scale=None}": {
+  "SparseMlaAttentionSplitEnd_v1{latent_width=16,columns=16,column_block=0,lanes=8,routine='trtllm',format='bf16',scale=None,output_scale=None}": {
    "and": 6523,
    "type": "37d6853164daf8d91295e62be6b1180fa367ba9a15c6522536291526e232854b7d252d57917908b4fcdac38687f5e3c0bc91f28faebee93c2d7d161fc197eae9"
   },
-  "SparseMlaAttentionSplitEnd_v1{latent_width=16,columns=16,column_block=0,lanes=8,routine='trtllm',format='e4m3',softmax_scale=None,output_scale=1.0}": {
+  "SparseMlaAttentionSplitEnd_v1{latent_width=16,columns=16,column_block=0,lanes=8,routine='trtllm',format='e4m3',scale=None,output_scale=1.0}": {
    "and": 28827,
    "type": "4ff2d0325a32b1e32f55e04aa3935deada34d2520b19c7cf9b6ea1571f444d1e175ddd1f3417fe2b340930359c6ba7d224a803685dd02bce028e712736229cd7"
   },
-  "SparseMlaAttentionSplitEnd_v1{latent_width=16,columns=8,column_block=1,lanes=4,routine='fa3',format='bf16',softmax_scale=0.0625,output_scale=None}": {
+  "SparseMlaAttentionSplitEnd_v1{latent_width=16,columns=8,column_block=1,lanes=4,routine='fa3',format='bf16',scale=0.0625,output_scale=None}": {
    "and": 29086,
    "type": "89061d6fd757fdfbbd66fd1ea54f19f6c51029639c4bfb9fcaf6eb2a0fcb8146023122d3769a41b317676f91bce2d74edb7941c8d36d7f2cad04dbbd915f7d50"
   },
@@ -36,11 +36,11 @@
    "and": 44040,
    "type": "f58f6ddad68275afd6a8c0940ea680dbe8ccc84f31a8fabb22d9d0bfc19acb9f4b630cabde078ac9ec23e8a4fd3b7cac383e29ea0646ef19e7236e6f97d157e2"
   },
-  "SparseMlaAttentionTileSoftmax_v1{visible_keys=5,first=True,block_size=32,softmax_scale=0.0625,format='bf16'}": {
+  "SparseMlaAttentionTileSoftmax_v1{visible_keys=5,first=True,block_size=32,scale=0.0625,format='bf16'}": {
    "and": 25894,
    "type": "831ad5782864f1d0fe80d1ca3563bef3c2e2b410990ebabae0784f34521fbc1b0a369b4309ae6a812b39d645034da5f7310173eef978c47da0400d9b0fef6ad0"
   },
-  "SparseMlaAttentionTileSoftmax_v1{visible_keys=6,first=True,block_size=32,softmax_scale=0.0625,format='e4m3'}": {
+  "SparseMlaAttentionTileSoftmax_v1{visible_keys=6,first=True,block_size=32,scale=0.0625,format='e4m3'}": {
    "and": 33542,
    "type": "e298e0d9d02ff3b889093f66b1a434bc2b1ffd94a52abd180b48277ddc4eb59476da71f6297c76d05c5c4fb3c8a1c503564f53a9a141c6bc36de01627b2db2f7"
   },

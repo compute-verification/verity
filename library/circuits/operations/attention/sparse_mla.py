@@ -1,15 +1,15 @@
 """Sparse MLA attention: one query token's heads over the key rows the indexer selected (MLA's one latent KV head), each
 row [kv_c | k_pe], on bits.
 
-    SparseMlaAttention_v1{keys, heads, rope_width, latent_width, block_size, dot, routine, format, splits, softmax_scale,
+    SparseMlaAttention_v1{keys, heads, rope_width, latent_width, block_size, dot, routine, format, split, scale,
                           output_scale}
         (query_latent: heads x latent_width, query_rope: heads x rope_width, rows: keys x (latent_width + rope_width))
         -> heads x latent_width bf16
     SparseMlaAttentionHead_v1: one head, the same statics but heads
 
 ``routine`` is the kernel: ``fa3`` (FlashAttention 3's sparse MLA on sm_90: key blocks visited last to first, the online
-softmax of four lane sums, ``splits`` the token's split count, merged by the combine kernel) or ``trtllm`` (TRT-LLM-gen's
-sparse MLA generation kernels on cc 10.x: tiles ascending, block_size / 4 lane sums, ``splits`` the launch's bound on a row's
+softmax of four lane sums, ``split`` the token's split count, merged by the combine kernel) or ``trtllm`` (TRT-LLM-gen's
+sparse MLA generation kernels on cc 10.x: tiles ascending, block_size / 4 lane sums, ``split`` the launch's bound on a row's
 CTAs, merged in CTA order).  ``format`` is the words of the query and the rows: ``bf16``, or ``e4m3`` (``trtllm`` only, P
 quantized to e4m3 too, ``output_scale`` the output scale; None elsewhere).  ``dot`` is the tensor-core step.  In the bodies
 T, NH, DR, DV, BN, NVIS and G are keys, heads, rope_width, latent_width, block_size, visible_keys and columns.
@@ -78,7 +78,7 @@ def f32_bits(x: float) -> int:
 
 
 def scale_log2_bits(scale: float) -> int:
-    """``float(softmax_scale) * M_LOG2E`` in double, narrowed to f32."""
+    """``float(scale) * M_LOG2E`` in double, narrowed to f32."""
     return f32_bits(float(np.float32(scale)) * 1.4426950408889634)
 
 
@@ -212,7 +212,7 @@ def scores(st: Steps, S, dot, q, kv, m_prev=None, l_prev=None):
         bmax = st.max(bmax, s[c])
     m_new = bmax if FIRST else st.max(m_prev, bmax)
     m_use = st.guard(m_new) if FIRST else m_new
-    scale_log2 = st.word(scale_log2_bits(S.softmax_scale))
+    scale_log2 = st.word(scale_log2_bits(S.scale))
     rescale = None if FIRST else st.ex2(st.mul(st.sub(m_prev, m_use), scale_log2))
     max_scaled = st.mul(m_use, scale_log2)
     p = [st.ex2(st.fmasub(s[c], scale_log2, max_scaled)) for c in range(NVIS)]
@@ -274,7 +274,7 @@ def split_blocks(T: int, NS: int, BN: int) -> list[tuple[int, int]]:
 def cta_tiles(T: int, NS: int, BN: int) -> list[tuple[int, int]]:
     """trtllm's tile ranges [t0, t1) of a row's CTAs over its T keys, in CTA order."""
     if T < 1 or NS < 1:
-        raise ValueError(f"sparse MLA: keys={T} keys over splits={NS} CTAs")
+        raise ValueError(f"sparse MLA: keys={T} keys over split={NS} CTAs")
     tiles = -(-T // BN)
     n = min(tiles, NS)
     per = -(-tiles // n)
@@ -300,7 +300,7 @@ def _whole_block(B, S, q, rows, m_prev=None, l_prev=None, o_prev=None):
     return tuple_of(m_new, array_of(lanes), array_of(values(st, S, S.dot, p, rows, rescale, o_prev)))
 
 
-_BLOCK_STATICS = ("rope_width", "latent_width", "visible_keys", "first", "block_size", "dot", "softmax_scale")
+_BLOCK_STATICS = ("rope_width", "latent_width", "visible_keys", "first", "block_size", "dot", "scale")
 _WholeBlock = CompositeDefinition("SparseMlaWholeBlock", 1, _BLOCK_STATICS, _whole_block_type,
                                   lambda B, S, *c: emit(_whole_block_gates(S), *_types(_whole_block_type, S), B, *c),
                                   register=False)
@@ -324,7 +324,7 @@ def partial_end(st: Steps, S, m, l, o):
     lg2(sum) LN2) : -inf."""
     tot = st.add(st.add(l[0], l[2]), st.add(l[1], l[3]))
     part = st.B.batch(st.defs["mul"], o, st.B.call(Fa3InvSum, tot), axes=(0, None))
-    lse = st.sel(st.nez(tot), st.fma(m, st.word(lse_scale_bits(S.softmax_scale)), st.mul(st.lg2(tot), st.word(LN2))), st.word(NEG_INF))
+    lse = st.sel(st.nez(tot), st.fma(m, st.word(lse_scale_bits(S.scale)), st.mul(st.lg2(tot), st.word(LN2))), st.word(NEG_INF))
     return tuple_of(part, lse)
 
 
@@ -345,10 +345,10 @@ def _butterfly(op, lanes: list, keys: list):
 
 
 def combine(st: Steps, S, lse, o):
-    """fa3's combine of splits splits: the warp max of the lse (pads -inf) guarded, scale_i = ex2((lse_i - max) LOG2E), the
+    """fa3's combine of its splits: the warp max of the lse (pads -inf) guarded, scale_i = ex2((lse_i - max) LOG2E), the
     butterfly sum of 0 + scale_i, w_i = scale_i Fa3InvSum(sum), acc = w > 0 ? fma(w, o_s, acc) : acc from +0 in split order,
     bf16(acc); with lse also fma(lg2(sum), LN2, the unguarded max)."""
-    N, DV, B = S.splits, S.latent_width, st.B
+    N, DV, B = S.split, S.latent_width, st.B
     pad = st.word(NEG_INF)
     vals, keys = [lse[i] for i in range(N)] + [pad] * (WARP - N), list(range(N)) + ["pad"] * (WARP - N)
     mx = _butterfly(st.max, vals, keys)
@@ -369,7 +369,7 @@ def combine(st: Steps, S, lse, o):
 
 
 def _fa3_head(B, S, q_nope, q_rope, rows):
-    """fa3: splits = 1, the key blocks last to first then the epilogue; else each split's blocks, its partial end, and the
+    """fa3: split = 1, the key blocks last to first then the epilogue; else each split's blocks, its partial end, and the
     merge of the non-empty splits."""
     st, T, BN, KW = fa3_steps(B), S.keys, S.block_size, S.rope_width + S.latent_width
     q = _query(st, KW, q_nope, q_rope)
@@ -378,22 +378,22 @@ def _fa3_head(B, S, q_nope, q_rope, rows):
         m = l = o = None
         for b in range(b1 - 1, b0 - 1, -1):
             lo, hi = b * BN, min(T, (b + 1) * BN)
-            blk = bind(_WholeBlock, rope_width=S.rope_width, latent_width=S.latent_width, visible_keys=hi - lo, first=b == b1 - 1, block_size=BN, dot=S.dot, softmax_scale=S.softmax_scale)
+            blk = bind(_WholeBlock, rope_width=S.rope_width, latent_width=S.latent_width, visible_keys=hi - lo, first=b == b1 - 1, block_size=BN, dot=S.dot, scale=S.scale)
             rb = padded(st, rows[lo:hi], hi - lo, BN, KW)
             r = B.call(blk, q, rb) if b == b1 - 1 else B.call(blk, q, rb, m, l, o)
             m, l, o = r[0], r[1], r[2]
         return m, l, o
 
-    if S.splits == 1:
+    if S.split == 1:
         _, l, o = chain(0, -(-T // BN))
         return end(st, l, o)
-    pe = bind(SparseMlaAttentionSplitEnd, latent_width=S.latent_width, columns=S.latent_width, column_block=0, lanes=4, routine="fa3", format="bf16", softmax_scale=S.softmax_scale, output_scale=None)
+    pe = bind(SparseMlaAttentionSplitEnd, latent_width=S.latent_width, columns=S.latent_width, column_block=0, lanes=4, routine="fa3", format="bf16", scale=S.scale, output_scale=None)
     lses, parts = [], []
-    for b0, b1 in split_blocks(T, S.splits, BN):
+    for b0, b1 in split_blocks(T, S.split, BN):
         e = B.call(pe, *chain(b0, b1))
         parts.append(e[0])
         lses.append(e[1])
-    mg = bind(SparseMlaAttentionMerge, splits=len(parts), latent_width=S.latent_width, routine="fa3", format="bf16", softmax_scale=None, lse=False)
+    mg = bind(SparseMlaAttentionMerge, split=len(parts), latent_width=S.latent_width, routine="fa3", format="bf16", scale=None, lse=False)
     return B.call(mg, array_of(lses), array_of(parts))
 
 
@@ -419,8 +419,8 @@ def softmax(st: Steps, S, s, m_prev=None, l_prev=None):
         m_new = st.max(m_prev, m_new)
     zero = st.word(0)
     m_use = st.sel(st.eq(m_new, neg_max), zero, m_new)
-    scale = st.word(scale_log2_bits(S.softmax_scale))
-    neg_scale = st.word(scale_log2_bits(S.softmax_scale) ^ 0x80000000)
+    scale = st.word(scale_log2_bits(S.scale))
+    neg_scale = st.word(scale_log2_bits(S.scale) ^ 0x80000000)
     neg_ms = st.fma(m_use, neg_scale, st.word(LOG2_P_MAX)) if e4m3 else st.mul(m_use, neg_scale)
     p = [st.ex2((st.fma_ftz if (c % 32) // 8 == 0 else st.fma)(s[c], scale, neg_ms)) for c in range(NVIS)]
     corr = None if FIRST else st.ex2(st.mul(st.add(m_prev, st.sub_ftz(st.word(0x80000000), m_new)), scale))
@@ -454,11 +454,11 @@ def _scaled(st: Steps, o, f):
 
 
 def merge(st: Steps, S, m, l, o):
-    """trtllm's merge of a row's splits CTAs in CTA order from (-FLT_MAX, +0, +0): m' = max(m_i, m), a = ex2((m - m') scale),
+    """trtllm's merge of a row's CTAs in CTA order from (-FLT_MAX, +0, +0): m' = max(m_i, m), a = ex2((m - m') scale),
     b = ex2((m_i - m') scale), l = fma(a, l, l_i b), acc = fma(o_i, b, acc a); a pad past a multiple of four adds the last
     O at weight +0; bf16(acc rcp(l)), e4m3: bf16(acc ftz(rcp(l) 448))."""
-    B, N, DV = st.B, S.splits, S.latent_width
-    scale, zero = st.word(scale_log2_bits(S.softmax_scale)), st.word(0)
+    B, N, DV = st.B, S.split, S.latent_width
+    scale, zero = st.word(scale_log2_bits(S.scale)), st.word(0)
     mr, lr, acc = st.word(NEG_MAX), zero, array_of([zero] * DV)
     for i in range(N):
         m_new = st.max(m[i], mr)
@@ -480,9 +480,9 @@ def merge(st: Steps, S, m, l, o):
 
 def _trtllm_head(B, S, q_nope, q_rope, rows):
     """trtllm: each CTA's tiles (`cta_tiles`), each its scores units of at most `SCORE_KEYS` keys, its softmax and its values
-    units on each column block; on each column block, at splits = 1 the end, else each CTA's partial end and the merge."""
+    units on each column block; on each column block, at split = 1 the end, else each CTA's partial end and the merge."""
     st = trtllm_steps(B, S.format)
-    T, NS, DR, DV, BN = S.keys, S.splits, S.rope_width, S.latent_width, S.block_size
+    T, NS, DR, DV, BN = S.keys, S.split, S.rope_width, S.latent_width, S.block_size
     G, NL, ctas = trtllm_cols(DV), WARP_LANES * BN // 32, cta_tiles(T, NS, BN)
     nb, fmt, osc = DV // G, S.format, S.output_scale
     unit = dict(routine="trtllm", format=fmt)
@@ -497,7 +497,7 @@ def _trtllm_head(B, S, q_nope, q_rope, rows):
             for k in range(lo, hi, SCORE_KEYS):
                 nk = min(hi, k + SCORE_KEYS) - k
                 s += list(B.call(bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DV, keys=nk, dot=S.dot, format=fmt), q_nope, q_rope, rows[k:k + nk]))
-            sm = bind(SparseMlaAttentionTileSoftmax, visible_keys=hi - lo, first=first, block_size=BN, softmax_scale=S.softmax_scale, format=fmt)
+            sm = bind(SparseMlaAttentionTileSoftmax, visible_keys=hi - lo, first=first, block_size=BN, scale=S.scale, format=fmt)
             r = B.call(sm, array_of(s)) if first else B.call(sm, array_of(s), m, l)
             m, l, p = r[0], r[1], r[2]
             for c in range(nb):
@@ -514,7 +514,7 @@ def _trtllm_head(B, S, q_nope, q_rope, rows):
         e = bind(SparseMlaAttentionEnd, latent_width=G, lanes=NL, output_scale=osc, **unit)
         return out([B.call(e, l, o[c]) for c in range(nb)])
     ms, ls, os = [], [[] for _ in range(nb)], [[] for _ in range(nb)]
-    pe = bind(SparseMlaAttentionSplitEnd, latent_width=G, columns=G, column_block=0, lanes=NL, softmax_scale=None, output_scale=osc, **unit)
+    pe = bind(SparseMlaAttentionSplitEnd, latent_width=G, columns=G, column_block=0, lanes=NL, scale=None, output_scale=osc, **unit)
     for t0, t1 in ctas:
         if t0 == t1:  # a CTA past the row's tiles: (-FLT_MAX, +0, +0)
             ms.append(st.word(NEG_MAX))
@@ -529,19 +529,19 @@ def _trtllm_head(B, S, q_nope, q_rope, rows):
             e = B.call(pe, l, o[c])
             ls[c].append(e[0])
             os[c].append(e[1])
-    mg = bind(SparseMlaAttentionMerge, splits=len(ctas), latent_width=G, softmax_scale=S.softmax_scale, lse=False, **unit)
+    mg = bind(SparseMlaAttentionMerge, split=len(ctas), latent_width=G, scale=S.scale, lse=False, **unit)
     return out([B.call(mg, array_of(ms), array_of(ls[c]), array_of(os[c])) for c in range(nb)])
 
 
 # --- the operation -------------------------------------------------------------------------------------------------------------
 
-_HEAD_STATICS = ("keys", "rope_width", "latent_width", "block_size", "dot", "routine", "format", "splits", "softmax_scale", "output_scale")
+_HEAD_STATICS = ("keys", "rope_width", "latent_width", "block_size", "dot", "routine", "format", "split", "scale", "output_scale")
 
 
 def _check_head(S, name: str) -> None:
     _check(S, name)
-    if S.keys < 1 or S.splits < 1 or (S.routine == "fa3" and S.splits > WARP):
-        raise ValueError(f"{name}: keys={S.keys} keys in splits={S.splits} splits (fa3: at most {WARP})")
+    if S.keys < 1 or S.split < 1 or (S.routine == "fa3" and S.split > WARP):
+        raise ValueError(f"{name}: keys={S.keys} keys in split={S.split} split (fa3: at most {WARP})")
     _unread(S, name, **({} if (S.routine, S.format) == ("trtllm", "e4m3") else {"output_scale": None}))
 
 
@@ -639,7 +639,7 @@ def _key_block(B, S, q_nope, q_rope, rows, *rest):
     sc = None
     for t in range(KW // 16):
         sc = _dot_row(B, c, DOT, q[16 * t:16 * t + 16], *words(NVIS, 16, DV + 16 * t if 16 * t < DR else 16 * t - DR), sc, NVIS, 0)
-    m_new, lanes, p, rescale = _softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, FIRST, FIRST, None, scale_log2_bits(S.softmax_scale))
+    m_new, lanes, p, rescale = _softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, FIRST, FIRST, None, scale_log2_bits(S.scale))
     o = None if FIRST else _scale_row(B, o_prev, rescale)
     for k0 in range(0, NVIS, 16):
         nv = min(16, NVIS - k0)
@@ -696,7 +696,7 @@ def _scores_softmax(B, S, q_nope, q_rope, *rest):
         b, at = divmod(at, G)
         sc = _dot_row(B, c, DOT, q[16 * t:16 * t + 16], _words(cols[b], BF16, NVIS, 16, at, G),
                       _words(kd[b], kd[b].type.elem, NVIS, 16, at, G), sc, NVIS, 0)
-    m_new, lanes, p, rescale = _softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, FIRST, FIRST, None, scale_log2_bits(S.softmax_scale))
+    m_new, lanes, p, rescale = _softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, FIRST, FIRST, None, scale_log2_bits(S.scale))
     return tuple_of(m_new, array_of(lanes), array_of(p), *(() if FIRST else (rescale,)))
 
 
@@ -808,7 +808,7 @@ def _partial_end_type(S):
     if S.routine == "fa3":
         _unread(S, "SparseMlaAttentionSplitEnd", output_scale=None)
         return ((("running_max", F32), ("lane_sums", Array(4, F32)), ("accumulator", Array(S.latent_width, F32))), Tuple(Array(S.columns, F32), F32))
-    _unread(S, "SparseMlaAttentionSplitEnd", columns=S.latent_width, column_block=0, softmax_scale=None, **({} if S.format == "e4m3" else {"output_scale": None}))
+    _unread(S, "SparseMlaAttentionSplitEnd", columns=S.latent_width, column_block=0, scale=None, **({} if S.format == "e4m3" else {"output_scale": None}))
     return (("lane_sums", Array(S.lanes, F32)), ("accumulator", Array(S.latent_width, F32))), Tuple(F32, Array(S.latent_width, BF16))
 
 
@@ -825,20 +825,20 @@ def _partial_end(B, S, *a):
     return tuple_of(lane_sum(st, l), B.batch(st.defs["cvt"], o, axes=(0,)))
 
 
-SparseMlaAttentionSplitEnd = _definition("SparseMlaAttentionSplitEnd", ("latent_width", "columns", "column_block", "lanes", "routine", "format", "softmax_scale", "output_scale"),
+SparseMlaAttentionSplitEnd = _definition("SparseMlaAttentionSplitEnd", ("latent_width", "columns", "column_block", "lanes", "routine", "format", "scale", "output_scale"),
                                   _partial_end_type, _partial_end, lambda S: S.routine == "fa3")
 
 
 def _merge_type(S):
     _check(S, "SparseMlaAttentionMerge")
-    if not 1 <= S.splits <= (WARP if S.routine == "fa3" else 1 << 16):
-        raise ValueError(f"SparseMlaAttentionMerge: splits={S.splits} splits (fa3's warp holds 1 to {WARP})")
+    if not 1 <= S.split <= (WARP if S.routine == "fa3" else 1 << 16):
+        raise ValueError(f"SparseMlaAttentionMerge: split={S.split} split (fa3's warp holds 1 to {WARP})")
     if S.routine == "fa3":
-        _unread(S, "SparseMlaAttentionMerge", softmax_scale=None)
+        _unread(S, "SparseMlaAttentionMerge", scale=None)
         ret = Tuple(Array(S.latent_width, BF16), F32) if S.lse else Array(S.latent_width, BF16)
-        return (("lse", Array(S.splits, F32)), ("partial", Array(S.splits, Array(S.latent_width, F32)))), ret
+        return (("lse", Array(S.split, F32)), ("partial", Array(S.split, Array(S.latent_width, F32)))), ret
     _unread(S, "SparseMlaAttentionMerge", lse=False)
-    return ((("running_max", Array(S.splits, F32)), ("lane_sum", Array(S.splits, F32)), ("partial", Array(S.splits, Array(S.latent_width, BF16)))),
+    return ((("running_max", Array(S.split, F32)), ("lane_sum", Array(S.split, F32)), ("partial", Array(S.split, Array(S.latent_width, BF16)))),
             Array(S.latent_width, BF16))
 
 
@@ -848,7 +848,7 @@ def _merge(B, S, *a):
     return combine(fa3_steps(B), S, *a) if S.routine == "fa3" else merge(trtllm_steps(B, S.format), S, *a)
 
 
-SparseMlaAttentionMerge = _definition("SparseMlaAttentionMerge", ("splits", "latent_width", "routine", "format", "softmax_scale", "lse"), _merge_type, _merge,
+SparseMlaAttentionMerge = _definition("SparseMlaAttentionMerge", ("split", "latent_width", "routine", "format", "scale", "lse"), _merge_type, _merge,
                              lambda S: S.routine == "fa3" and not S.lse)
 
 
@@ -902,7 +902,7 @@ def _softmax_body(B, S, s, m_prev=None, l_prev=None):
     return softmax(trtllm_steps(B), S, s, m_prev, l_prev)
 
 
-SparseMlaAttentionTileSoftmax = CompositeDefinition("SparseMlaAttentionTileSoftmax", 1, ("visible_keys", "first", "block_size", "softmax_scale", "format"), _softmax_type,
+SparseMlaAttentionTileSoftmax = CompositeDefinition("SparseMlaAttentionTileSoftmax", 1, ("visible_keys", "first", "block_size", "scale", "format"), _softmax_type,
                                        _softmax_body, doc=_softmax_body.__doc__, conformance=_CONF)
 
 
@@ -926,8 +926,8 @@ def chain(row, cols: int | None = None) -> list[tuple[object, int]]:
         raise ValueError(f"chain cuts a SparseMlaAttention_v1 or SparseMlaAttentionHead_v1 binding, not {row!r}")
     S = row.bindings
     NH = int(S.get("heads", 1))
-    T, DR, DV, BN, NS = (int(S[k]) for k in ("keys", "rope_width", "latent_width", "block_size", "splits"))
-    blk = {k: S[k] for k in ("rope_width", "latent_width", "block_size", "dot", "softmax_scale")}
+    T, DR, DV, BN, NS = (int(S[k]) for k in ("keys", "rope_width", "latent_width", "block_size", "split"))
+    blk = {k: S[k] for k in ("rope_width", "latent_width", "block_size", "dot", "scale")}
     out: list[tuple[object, int]] = []
     if S["routine"] == "trtllm":
         fmt, G, NL = S["format"], trtllm_cols(DV), WARP_LANES * BN // 32
@@ -938,14 +938,14 @@ def chain(row, cols: int | None = None) -> list[tuple[object, int]]:
                 lo, hi = t * BN, min(T, (t + 1) * BN)
                 out += [(bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DV, keys=min(hi, k + SCORE_KEYS) - k, dot=S["dot"], format=fmt), NH)
                         for k in range(lo, hi, SCORE_KEYS)]
-                out.append((bind(SparseMlaAttentionTileSoftmax, visible_keys=hi - lo, first=t == t0, block_size=BN, softmax_scale=S["softmax_scale"], format=fmt), NH))
+                out.append((bind(SparseMlaAttentionTileSoftmax, visible_keys=hi - lo, first=t == t0, block_size=BN, scale=S["scale"], format=fmt), NH))
                 out += [(bind(SparseMlaAttentionValues, visible_keys=hi - lo, first=t == t0, block_size=BN, dot=S["dot"], columns=G, column_block=c, **unit), NH)
                         for c in range(DV // G)]
             if NS > 1 and t0 < t1:
-                out.append((bind(SparseMlaAttentionSplitEnd, latent_width=G, columns=G, column_block=0, lanes=NL, softmax_scale=None, output_scale=S["output_scale"],
+                out.append((bind(SparseMlaAttentionSplitEnd, latent_width=G, columns=G, column_block=0, lanes=NL, scale=None, output_scale=S["output_scale"],
                                  **unit), NH * (DV // G)))
         last = (bind(SparseMlaAttentionEnd, latent_width=G, lanes=NL, output_scale=S["output_scale"], **unit) if NS == 1 else
-                bind(SparseMlaAttentionMerge, splits=len(ctas), latent_width=G, softmax_scale=S["softmax_scale"], lse=False, **unit))
+                bind(SparseMlaAttentionMerge, split=len(ctas), latent_width=G, scale=S["scale"], lse=False, **unit))
         return _merged(out + [(last, NH * (DV // G))])
     G = DV if cols is None else cols
     if G < 1 or DV % G:
@@ -960,18 +960,18 @@ def chain(row, cols: int | None = None) -> list[tuple[object, int]]:
                   for c in range(DV // G)),
                 *((bind(SparseMlaAttentionKeyRows, visible_keys=nvis, columns=G, column_block=c, live=False), blocks) for c in range(key_blocks(DR, DV, G)))]
 
-    splits = split_blocks(T, NS, BN)
-    for _b0, b1 in splits:
+    split = split_blocks(T, NS, BN)
+    for _b0, b1 in split:
         out += units(min(T, b1 * BN) - (b1 - 1) * BN, True, 1)
-    if later := sum(b1 - b0 - 1 for b0, b1 in splits):
+    if later := sum(b1 - b0 - 1 for b0, b1 in split):
         out += units(BN, False, later)
     if NS == 1:
         return _merged(out + [(bind(SparseMlaAttentionEnd, latent_width=G, lanes=4, routine="fa3", format="bf16", output_scale=None), NH * (DV // G))])
     E = min(MERGE_COLS, DV) if cols is None else G
     out += [(bind(SparseMlaAttentionSplitEnd, latent_width=DV if cols is None else G, columns=E, column_block=c if cols is None else 0, lanes=4, routine="fa3",
-                  format="bf16", softmax_scale=S["softmax_scale"], output_scale=None), NH * len(splits) * (1 if cols is None else DV // G))
+                  format="bf16", scale=S["scale"], output_scale=None), NH * len(split) * (1 if cols is None else DV // G))
             for c in range(DV // E if cols is None else 1)]
-    return _merged(out + [(bind(SparseMlaAttentionMerge, splits=len(splits), latent_width=E, routine="fa3", format="bf16", softmax_scale=None, lse=False),
+    return _merged(out + [(bind(SparseMlaAttentionMerge, split=len(split), latent_width=E, routine="fa3", format="bf16", scale=None, lse=False),
                            NH * (DV // E))])
 
 
@@ -1038,10 +1038,10 @@ def launch(routine: str, fmt: str, valid: list[int], sms: int, heads: int, top_k
     if routine == "fa3":
         BN = 64
         bound = num_splits or _fa3_static_splits(sms, top_k, len(valid), heads, rope, latent, BN)
-        splits = _fa3_splits(valid, sms, bound, BN)
+        split = _fa3_splits(valid, sms, bound, BN)
     else:
         BN = 128
-        splits = [_trtllm_bound(len(valid), sms, heads, top_k, BN, latent)] * len(valid)
+        split = [_trtllm_bound(len(valid), sms, heads, top_k, BN, latent)] * len(valid)
     osc = output_scale if (routine, fmt) == ("trtllm", "e4m3") else None
-    return [dict(keys=t, heads=heads, rope_width=rope, latent_width=latent, block_size=BN, dot=dot, routine=routine, format=fmt, splits=ns, softmax_scale=scale,
-                 output_scale=osc) for t, ns in zip(valid, splits)]
+    return [dict(keys=t, heads=heads, rope_width=rope, latent_width=latent, block_size=BN, dot=dot, routine=routine, format=fmt, split=ns, scale=scale,
+                 output_scale=osc) for t, ns in zip(valid, split)]
