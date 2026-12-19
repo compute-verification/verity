@@ -523,3 +523,15 @@ def test_a_paged_port_outside_its_cache_diverges(place: Argument, rows, shape, s
     with pytest.raises(Refused, match=match) as e:
         pages(place, rows, shape, slots)
     assert e.value.reason == "launch-diverged"
+
+
+def test_the_block_fp8_gemm_reads_its_weights_packed_scales_column_by_column() -> None:
+    """DeepGEMM's packed UE8M0 weight scales (`transform_sf_into_required_layout` at load) lie MN-major: a row's words
+    at the stride of the aligned row count."""
+    from verity_vllm.kernels.single_launch import MXF8_GEMM
+    from verity_vllm.replay.align import _place
+
+    place = MXF8_GEMM.inputs["ws"]
+    s = Storage(allocation=1, offset=0, shape=(8, 3), strides=(1, 8), dtype="int32")
+    op = Observed(symbol="", entry=Entry.DISPATCHER, constants={}, warps=0, grid=(), arguments={place.argument: s})
+    assert _place(place, range(8), op, NO_SLOTS, repeat=False)[0].strides == (1, 8)
