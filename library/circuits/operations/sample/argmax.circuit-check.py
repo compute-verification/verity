@@ -16,4 +16,5 @@ def _boolean_roots() -> list[Any]:
         *(bind(A.ArgmaxIndex, width=v, format="f32", nan="skipped", reduction="tree") for v in (2, 200)),
         *(bind(A.ArgmaxIndex, width=v, format=f, nan="selected", reduction="tree") for f in ("bf16", "f32") for v in (1, 64, 130)),
         *(bind(A.ArgmaxIndex, width=16, format=f, nan="skipped", reduction="scan") for f in ("bf16", "f32")),
+        bind(A.ArgmaxIndexStep),
     ]

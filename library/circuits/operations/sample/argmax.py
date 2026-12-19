@@ -1,6 +1,7 @@
 """Greedy token selection: the index of the largest logit of a row, the first on ties, +0 and -0 equal.
 
     ArgmaxIndex_v1{width, format, nan, reduction}    (logits: width format words) -> i32
+    ArgmaxIndexStep_v1   (carry: (best, its index, i): (f32, i32, i32), x: f32) -> (carry, i32)
 
 ``format`` is bf16 or f32. ``nan`` is "skipped": a NaN is never taken unless it is logits[0], which then is the token (the
 strict-greater scan from logits[0], vLLM's greedy select); or "selected": the first NaN when the row holds one (ATen's argmax,
@@ -9,7 +10,8 @@ level, the root group final; or "scan": `ArgmaxIndexElement_v1` over logits[1:] 
 candidate is (top, key, index): ``key`` an unsigned key whose order is the values' (`scalar.bf16_key`, `scalar.f32_key`),
 ``top`` above it, a merge taking the right candidate iff it is strictly greater, so the left wins ties. Under "skipped"
 ``top`` is the not-NaN bit, and logits[0] a NaN is the top key; under "selected" ``top`` is the NaN bit and a NaN's key 0.
-The reference is `argmax_reference`.
+`ArgmaxIndexStep_v1` is the f32 scan's element as Calls (`GreaterThanF32_v1`, the selects, the i32 add), the shape the router's
+scans take. The reference is `argmax_reference`.
 """
 from __future__ import annotations
 
@@ -20,10 +22,12 @@ from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.ops.boolean.scalar import bf16_key, f32_key, gt_u, select
 from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.ops.prims import const
-from verity.circuits.refs import Coll, concat
+from verity.circuits.ops.boolean import elementwise as EW
+from verity.circuits.ops.boolean import scalar as SC
+from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-__all__ = ["ArgmaxIndex", "ArgmaxIndexElement", "ArgmaxIndexGroup", "FORMATS", "GROUP", "NANS", "REDUCTIONS", "launch", "levels"]
+__all__ = ["ArgmaxIndex", "ArgmaxIndexElement", "ArgmaxIndexGroup", "ArgmaxIndexStep", "FORMATS", "GROUP", "NANS", "REDUCTIONS", "launch", "levels"]
 
 BIT = BL.BIT
 I32 = Array(32, BIT)
@@ -181,6 +185,22 @@ ArgmaxIndexElement = _builder(specialized(
     "ArgmaxIndexElement", 1, ("format",), _element, _element_sig,
     doc="One element of the strict-greater scan over (best, its index, i): take (x, i) iff x > best (the first index wins "
         "ties, a NaN is never taken), then i += 1"), _element)
+
+
+def _step(B, S, carry, x):
+    """Take (x, i) iff x > best (`GreaterThanF32_v1`: a NaN never taken, +0 == -0), then i += 1; y the new best index."""
+    from operations.math.float import GreaterThanF32
+
+    best, best_i, i = carry[0], carry[1], carry[2]
+    gt = B.call(bind(GreaterThanF32), x, best)
+    nb = B.call(SC.SelectF32, gt, x, best)
+    ni = B.call(SC.SelectI32, gt, i, best_i)
+    return tuple_of(tuple_of(nb, ni, B.call(EW.I32Add, i, B.call(boolean_version(const(32, 1))))), ni)
+
+
+ArgmaxIndexStep = CompositeDefinition(
+    "ArgmaxIndexStep", 1, (), lambda S: ((("carry", Tuple(I32, I32, I32)), ("x", I32)), Tuple(Tuple(I32, I32, I32), I32)), _step,
+    doc=_step.__doc__, conformance="exact-model-tested")
 
 
 def _scan(B, S, logits):

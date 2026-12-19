@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.batch import evaluate_batch
+from verity.circuits.evaluation import evaluate
 from verity.circuits.evaluation.bits import evaluate_words
 
 from operations.sample import argmax as A
@@ -102,3 +103,17 @@ def test_launch():
         A.launch("aten.argmax", 16, "float16")
     with pytest.raises(ValueError):
         bind(A.ArgmaxIndex, width=16, format="bf16", nan="selected", reduction="scan").signature()
+
+
+def test_step_is_the_replaced_step():
+    from op_circuits.registry import ref_prims
+
+    got = L.lower(bind(A.ArgmaxIndexStep))
+    assert (got.ands, got.type) == (_pin("boolean_sigma", "ArgmaxStepF32_v2")["and"], _pin("boolean_sigma", "ArgmaxStepF32_v2")["type"])
+    rng = np.random.default_rng(7)
+    carry = rng.integers(0, 1 << 32, size=(64, 3), dtype=np.uint64)
+    x = rng.integers(0, 1 << 32, size=(64, 1), dtype=np.uint64)
+    x[:8, 0], carry[:8, 0] = [0x7FC00000, 0, 0x80000000, 0x3F800000, 0xFF800000, 0x7F800000, 1, 0x80000001], [0, 0x80000000, 0, 0x7FC00000, 0, 0x7F800000, 0x80000001, 1]
+    got = evaluate_words(bind(A.ArgmaxIndexStep), carry, x)
+    want = [list(evaluate(bind(ref_prims.ArgmaxStepF32), [int(v) for v in c], int(e[0]))) for c, e in zip(carry, x)]
+    assert got.tolist() == want
