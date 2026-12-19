@@ -130,7 +130,6 @@
         "benchmarks/verifier_cost/",
         "benchmarks/proof_throughput/",
         "calibration/sampling_plan/",
-        "benchmarks/spot_figures/",
         "benchmarks/dsa_topk/",
         "benchmarks/route_capture/",
         "benchmarks/spot_proved/",

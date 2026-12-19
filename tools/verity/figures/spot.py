@@ -14,7 +14,7 @@ from .figure import ROOT, Figure, Param, Scope, scopes
 
 GUARANTEE = "Verity.Sampled.remote_soundness_deployedReady"
 CONFIGURATION = ROOT / "benchmarks" / "runs" / "remote.toml"
-HASH_CARD = ROOT / "benchmarks" / "spot_figures" / "cards" / "commitment.all.json"
+HASH_CARD = ROOT / "tools" / "verity" / "figures" / "commitment.all.json"
 FLOCK = "verity/protocols/proof/flock/verifier/Flock"
 S = "security/Proofs/Properties/Verity/Sampled.lean"
 INSTANCE = "security/Proofs/Properties/Verity/Sampled/Instance.lean"
