@@ -1,0 +1,8 @@
+# Salesforce/wikitext, wikitext-2-raw-v1, the test split's text column as a JSON array of its 4358 lines: a record a line.
+kind = "text"
+
+[recorded]
+source = "art:9146c691f144f88cf77c498fe2974fe1b4606cbd3cc3bb3854a964e63a61d999"
+path = "fixtures/text/wikitext-2-raw-v1-test.json"
+sha256 = "5c8877eeabb3b8afc09f8ec35194fdac8c55acaa25de738d27000876d7c73e4c"
+format = "json"

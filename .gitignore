@@ -310,3 +310,5 @@ packages/verity/tests/ml/fixtures/tc-total-2026-09-07/a100/cvt_special.json
 packages/verity/tests/ml/fixtures/tc-total-2026-09-07/a100/mma_special.reduced.json.gz
 packages/verity/tests/ml/fixtures/vectors/tc-ampere-bf16-total-hw.json
 packages/verity/tests/ml/fixtures/vectors/tc-ampere-bf16-total.json
+fixtures/text/c4-validation.00000-of-00008.json.gz
+fixtures/text/wikitext-2-raw-v1-test.json

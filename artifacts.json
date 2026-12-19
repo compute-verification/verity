@@ -263,5 +263,7 @@
     "art:fe832ea47edd381c681c33f736b997f7514bd0dd929616369baef8a75407ada1": [
       "art:425f686027a8995ec4a328c617473de659f9c07678d6f7002bd18b3761d0657d"
     ]
-  }
+  },
+  "art:4f1d50dbe8fcd38c898cc0999dfbaf2a824719406ea0243c1496fe8dfe8a501b": "fixtures/text/c4-validation.00000-of-00008.json.gz",
+  "art:9146c691f144f88cf77c498fe2974fe1b4606cbd3cc3bb3854a964e63a61d999": "fixtures/text/wikitext-2-raw-v1-test.json"
 }

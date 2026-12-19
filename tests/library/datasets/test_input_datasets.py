@@ -85,6 +85,20 @@ def test_an_unknown_name_an_unknown_split_and_a_changed_byte_are_refused_by_name
                                                       f"{digest}; fetch it again with `research data fetch-fixtures r.jsonl`")
 
 
+def test_a_gzipped_jsonl_and_a_bare_json_array_read_as_their_records(monkeypatch, tmp_path):
+    import gzip
+
+    (tmp_path / "d.jsonl.gz").write_bytes(gzip.compress(b'{"text": "a"}\n{"text": "b"}\n'))
+    (tmp_path / "l.json").write_bytes(b'["a", "", "b"]')
+    held = {f: hashlib.sha256((tmp_path / f).read_bytes()).hexdigest() for f in ("d.jsonl.gz", "l.json")}
+    _define(monkeypatch, tmp_path,
+            d=f'kind = "text"\n[recorded]\nsource = "art:00"\npath = "d.jsonl.gz"\nsha256 = "{held["d.jsonl.gz"]}"\n'
+              'format = "jsonl.gz"\n',
+            l=f'kind = "text"\n[recorded]\nsource = "art:00"\npath = "l.json"\nsha256 = "{held["l.json"]}"\nformat = "json"\n')
+    assert list(D.open("d")) == [{"text": "a"}, {"text": "b"}] and D.open("d").identity.endswith(":jsonl.gz")
+    assert list(D.open("l")) == ["a", "", "b"] and D.open("l").identity == f"recorded:sha256={held['l.json']}:json"
+
+
 def test_the_recorded_workload_reads_as_its_requests():
     """Through the fixture's fetch: the runner fetches the file, an entry of artifacts.json under the suite's inputs."""
     ds = D.open("qwen05_32x16_1req")

@@ -1,5 +1,6 @@
-"""What Verity's matmul path does to a model's quality: one checkpoint's perplexity on records of an input dataset with
-every decoder linear computed by the path, over its perplexity with every linear computed as shipped."""
+"""What Verity's matmul path does to a model's quality: one checkpoint's perplexity on windows of an input dataset (a
+text dataset's records tokenized as one stream, or records of token ids) with every decoder linear computed by the path,
+over its perplexity with every linear computed as shipped."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ CONFIGURATIONS = ("pearl-c",)
 """The matmul paths: `pearl-c` is PoUW's served Pearl-C kernel on sm_90a, x and W in BF16, y in BF16."""
 
 PARAMETERS: dict[str, Parameter] = {
-    "checkpoint": "", "dataset": "", "split": "", "windows": 16, "context": 2048, "repetitions": 3,
+    "checkpoint": "", "dataset": "wikitext2_test", "split": "", "windows": 16, "context": 2048, "repetitions": 3,
     "tolerance": 1e-3, "kernel": "", "cubin": ""}
 
 
@@ -25,7 +26,7 @@ def tokens(record: Any) -> list[int]:
     ids = record.get("prompt") if isinstance(record, Mapping) else record
     if not isinstance(ids, list) or not all(isinstance(t, int) and not isinstance(t, bool) for t in ids):
         raise Refused("--dataset: its records are not token ids (a list of ints, or a completion request whose prompt "
-                      "is one); perplexity reads a dataset of tokenized windows")
+                      "is one); perplexity reads a dataset of tokenized windows or of text")
     return ids
 
 
@@ -37,6 +38,28 @@ def windows(records: Sequence[Any], n: int, context: int) -> list[list[int]]:
     if short := [i for i, w in enumerate(out) if len(w) < 2]:
         raise Refused(f"--dataset: records {short} hold fewer than two tokens, so score none")
     return out
+
+
+def text(record: Any) -> str:
+    """A text dataset's record: the text itself, or an object holding it under ``text``."""
+    t = record.get("text") if isinstance(record, Mapping) else record
+    if not isinstance(t, str):
+        raise Refused("--dataset: a text dataset's record is a string or an object with a string under \"text\"")
+    return t
+
+
+def cut(records: Sequence[Any], n: int, context: int, encode: Callable[[str], list[int]], bos: int | None,
+        ) -> list[list[int]]:
+    """A text dataset's first ``n`` windows: its records joined by blank lines, encoded without special tokens, cut into
+    consecutive windows of ``context`` tokens, each led by ``bos`` where the tokenizer has one."""
+    lead = [] if bos is None else [bos]
+    body = context - len(lead)
+    if body < 1:
+        raise Refused(f"--context {context}: a window holds the tokenizer's BOS and at least one token")
+    ids = encode("\n\n".join(text(r) for r in records))
+    if n * body > len(ids):
+        raise Refused(f"--windows {n}: the dataset's text holds {len(ids) // body} windows of {context} tokens")
+    return [lead + ids[i * body:(i + 1) * body] for i in range(n)]
 
 
 def nll(logits: Any, ids: Any) -> tuple[float, int]:
@@ -137,6 +160,14 @@ def pearl_c(m: Any, p: Mapping[str, Parameter]) -> Product:
     return product
 
 
+def tokenizer(checkpoint: str) -> tuple[Callable[[str], list[int]], int | None]:
+    """The checkpoint's tokenizer's encoding without special tokens, and its BOS (None where it has none)."""
+    from transformers import AutoTokenizer
+
+    t = AutoTokenizer.from_pretrained(checkpoint)
+    return (lambda s: t(s, add_special_tokens=False)["input_ids"]), t.bos_token_id
+
+
 def load(checkpoint: str) -> Any:
     """The checkpoint in BF16 on the GPU."""
     import torch
@@ -169,7 +200,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     for key in ("checkpoint", "dataset", "cubin"):
         if not p[key]:
             raise Refused({"checkpoint": "--checkpoint: the model's checkpoint directory",
-                           "dataset": "--dataset: an input dataset of tokenized windows (library/datasets)",
+                           "dataset": "--dataset: an input dataset of text or of tokenized windows (library/datasets)",
                            "cubin": "--cubin: Pearl-C's sm_90a cubin, which "
                                     "benchmarks/harness/setup/pearl_c_sm90.sh builds"}[key])
     if bad := [k for k in ("windows", "context", "repetitions") if int(p[k]) < 1]:
@@ -178,9 +209,11 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
 
     try:
         dataset = input_datasets.open(str(p["dataset"]), str(p["split"]) or None)
-        ws = windows(list(dataset), int(p["windows"]), int(p["context"]))
+        records = list(dataset)
     except input_datasets.Refused as e:
         raise Refused(f"--dataset {p['dataset']}: {e}") from e
+    ws = cut(records, int(p["windows"]), int(p["context"]), *tokenizer(str(p["checkpoint"]))) \
+        if dataset.kind == "text" else windows(records, int(p["windows"]), int(p["context"]))
     model = load(str(p["checkpoint"]))
     with replaced(model, shipped):
         stock = perplexity(model, ws)
@@ -196,7 +229,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
          "reference": ref, "path": arms, "states": states}, indent=1, sort_keys=True) + "\n")
     return Measured({"perplexity_ratio": [a / stock for a in arms]},
                     guard(stock, ref, float(p["tolerance"]), states, expected),
-                    digests([Path(str(p["cubin"]))]) if Path(str(p["cubin"])).is_file() else {})
+                    digests([Path(str(p["cubin"]))]) if Path(str(p["cubin"])).is_file() else {}, dataset.identity)
 
 
 BENCHMARK = Benchmark(

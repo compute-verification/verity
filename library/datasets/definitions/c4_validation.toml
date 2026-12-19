@@ -1,0 +1,12 @@
+# allenai/c4, en, the first of the validation split's eight shards (c4-validation.00000-of-00008.json.gz): a record a
+# document, its text under "text". `head` is its first 3000 documents.
+kind = "text"
+
+[recorded]
+source = "art:4f1d50dbe8fcd38c898cc0999dfbaf2a824719406ea0243c1496fe8dfe8a501b"
+path = "fixtures/text/c4-validation.00000-of-00008.json.gz"
+sha256 = "1f25b6af12da84115301d4ee93ea5246c8fea5bb4a2008472794d95b917cc97f"
+format = "jsonl.gz"
+
+[splits]
+head = [0, 3000]
