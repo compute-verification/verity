@@ -67,8 +67,6 @@ members = [
     "verity-pouw-benchmarks",
     "verity-pouw-verifier-difftest",
     "verity-pouw-window-difftest",
-    "verity-proof-throughput",
-    "verity-proof-throughput-tests",
     "verity-slack-events",
     "verity-tc-probe",
     "verity-tc-probe-fp4",
@@ -2354,7 +2352,6 @@ dev = [
     { name = "verity-flock" },
     { name = "verity-numerical" },
     { name = "verity-ops" },
-    { name = "verity-proof-throughput" },
     { name = "verity-vllm" },
 ]
 
@@ -2386,7 +2383,6 @@ dev = [
     { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
     { name = "verity-numerical", editable = "benchmarks/numerical" },
     { name = "verity-ops", editable = "infra/ops" },
-    { name = "verity-proof-throughput", editable = "benchmarks/proof_throughput" },
     { name = "verity-vllm", editable = "adapters/vllm" },
 ]
 
@@ -2866,38 +2862,6 @@ source = { virtual = "tests/verity/protocols/accounting/compute/pouw/verifier/le
 name = "verity-pouw-window-difftest"
 version = "0.0.0"
 source = { virtual = "tests/verity/protocols/accounting/compute/pouw/verifier/lean/window" }
-
-[[package]]
-name = "verity-proof-throughput"
-version = "0.1.0"
-source = { editable = "benchmarks/proof_throughput" }
-dependencies = [
-    { name = "numpy" },
-    { name = "research" },
-    { name = "verity" },
-    { name = "verity-flock" },
-    { name = "verity-numerical" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "numpy" },
-    { name = "research", editable = "tools/research" },
-    { name = "verity", editable = "." },
-    { name = "verity-flock", editable = "verity/protocols/proof/flock/prover" },
-    { name = "verity-numerical", editable = "benchmarks/numerical" },
-]
-
-[[package]]
-name = "verity-proof-throughput-tests"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/proof_throughput" }
-dependencies = [
-    { name = "verity-proof-throughput" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "verity-proof-throughput", editable = "benchmarks/proof_throughput" }]
 
 [[package]]
 name = "verity-slack-events"

@@ -25,7 +25,7 @@
 | `spot_proved/` | — | a replayed served step's values proved and audited end to end | `stage.py` |
 | `flock_s8_block/` | proofs | Flock --zk's price for a block of one int8 GEMM output row | `verity bench flock_s8_block` |
 | `prove/` | benchmarks | a proof system's prover cost on a workload, from the store's labelled records | `verity bench prove` |
-| `proof_throughput/` | proofs | proof blocks a second Flock proves and the Lean verifier accepts, by provers | `verity bench proof_throughput` |
+| `proof_throughput/` | proofs | the GEMM coordinate hillclimb and its slowdown, which Flock's GEMM pods run | `gemm_hill.py`, `gemm_slowdown.py` |
 | `commitments/` | proofs | the commitment schemes' cost: leaves, trees, hiding leaves, row tables | `tool.py` |
 | `../calibration/sampling_plan/` | — | a served workload's sampling plan: ε at δ over verification overhead (a model) | `glm53.py` |
 | `spot_figures/` | — | the hash card the figures command (`tools/verity/figures`) reads (`cards/commitment.all.json`) | none |
