@@ -63,7 +63,6 @@ ALLOWED: dict[str, int] = {
     "tests/tools/check/test_verdicts.py": 2,
     # version numbers the scan reads as addresses
     "calibration/pouw/dc/dc.cuh": 1,
-    "benchmarks/pouw/harness/README.md": 1,
     # links in the locks and data, and the Lean cache's route
     "security/Properties/lean-audit.json": 2,
     "security/lean-audit.json": 1,

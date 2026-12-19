@@ -13,7 +13,7 @@
 | `slowdown/` | training | the min-cut bound, the physical model and the registry the training and inference-only benchmarks price a policy with | its modules |
 | `../calibration/training/` | training | a training step's matrix products and circuit size beside its slowdown trace | `verity calibrate training` |
 | `kernels/` | kernels | the ship frame every build sources (`ship.sh`) and the machine's record the builds and the kit read (`machine.py`) | each script's header |
-| `pouw/` | — | Pearl-C's kernels on the RTX PRO 6000, their harness and audits | `verity bench pouw NAME` |
+| `pouw/` | — | the PoUW benchmark's harness (`harness/`), the Pearl-C arms the served overhead reads, the hidden-ZK and served-ZK controls Flock's agreement runs, and H1's known-rows writer | each script's header |
 | `../calibration/tc_probe/` | circuits | tensor-core instructions bit for bit against their silicon models | `verity calibrate tc_probe` |
 | `../calibration/tc_probe_fp4/` | — | the FP4 path on Blackwell: conversions and multipliers | `verity calibrate tc_probe_fp4` |
 | `../calibration/native_peak/` | — | a card's measured dense-GEMM throughput for one datatype | `verity calibrate native_peak` |

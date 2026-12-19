@@ -30,7 +30,7 @@ ROUTE = ("route the code through verity_vllm's interface (Adapter and Epoch); a 
 #: interface and delete its line.  It only shrinks.
 ALLOWED = {
     # stock engines a benchmark builds and drives beside the integration's
-    **dict.fromkeys(("benchmarks/pouw/pearl_c_vllm/e2e.py", "benchmarks/pouw/pearl_c_vllm/profile_decode.py"),
+    **dict.fromkeys(("benchmarks/pouw/pearl_c_vllm/e2e.py",),
                     "compute-accounting: Pearl-C served through verity_vllm.LLM, with vLLM's SamplingParams and a stock "
                     "vllm.LLM beside it"),
     "benchmarks/poub_session/engine.py": "memory-accounting: an in-process LLMEngine under PoUB's binder",

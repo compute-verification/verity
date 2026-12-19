@@ -25002,7 +25002,6 @@
    },
    "Pouw.PearlC.Assumptions.TTOutTilePearlCH100Rev1S8": {
     "status": "open",
-    "test": "tests/benchmarks/pouw/test_tt_out_tile_h100_rev1.py::test_cross_group_joint_skips_stay_within_the_gap",
     "why": "TT_OUT(1/400) per audit tile at the H100 rev1's tensor-clock record (devH100Tensor), over W1 on the H100 with INT8 at zero SHA-512 and fetch prices (tt-out-tile-pearl-c-h100-rev1); an open premise, not a named assumption. No program beats the bound on the census's known skip classes that its file replays: cross-group joint skips (this test) and the first promotion (test_first_promotion_skip_is_outside_rev1s_credit). TT_OUT rev1 is refuted by the proofs red team's rating."
    },
    "Pouw.PearlC.Assumptions.W1CompleteH100": {

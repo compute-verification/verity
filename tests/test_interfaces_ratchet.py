@@ -103,15 +103,9 @@ KEPT = {"scheme_name_tables": {
         "the variants' registered names, `VARIANT_G`'s keys (top, 18 Nov)",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm90/run.py":
         "the variants' registered names, `VARIANT_G`'s keys (top, 18 Nov)",
-    "benchmarks/pouw/pearl_c_sm120/card.sh": "the variants' registered names (top, 18 Nov)",
-    "benchmarks/pouw/pearl_c_vllm/served_profile.sh": "the variants' registered names (top, 18 Nov)",
-    "benchmarks/pouw/pearl_c_vllm/window.sh": "the variants' registered names (top, 18 Nov)",
     "benchmarks/pouw/harness/native/build.sh":
         "the NVFP4 units and the CUTLASS baselines stating their one target, the block-scaled `mma.sync`, which no "
-        "architecture file states (top, 18 Nov)",
-    "benchmarks/pouw/hidden_zk/registered.sh":
-        "the registered semantics' name its template is generated at, an `INSTRUCTIONS` key of `verity/circuits/silicon` "
-        "(compute-accounting, 18 Nov)"}}
+        "architecture file states (top, 18 Nov)"}}
 #: a toolkit's directory written out: under `/usr/local` or `/opt`, any path to a `cuda-<version>` directory (a file
 #: named so, `cuda-13.3.sh`, is not one), and pip's toolkit under `site-packages` (kernels' pattern, 18 Nov)
 CUDA = re.compile(r"(?<![\w.-])(?:/usr/local/cuda|/opt/cuda)"
