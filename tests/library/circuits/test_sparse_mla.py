@@ -127,3 +127,43 @@ def test_refuses_what_no_kernel_runs():
         bind(M.SparseMlaAttention, **{**_statics("fa3", "bf16", 5, 1, 16, 1), "FORMAT": "e4m3"}).signature()
     with pytest.raises(ValueError):
         bind(M.SparseMlaEnd, DV=16, LANES=4, ROUTINE="fa3", FORMAT="bf16", OUTPUT_SCALE=1.0).signature()
+
+
+_UNIT = {"SparseMlaHeadBlock": "SparseMlaKeyBlock", "SparseMlaHeadScoresCols": "SparseMlaScoresSoftmax",
+         "SparseMlaHeadValues": "SparseMlaValues", "SparseMlaHeadKeysWire": "SparseMlaKeyRows", "SparseMlaHeadEnd": "SparseMlaEnd",
+         "SparseMlaSplitEndCols": "SparseMlaPartialEnd", "SparseMlaSplitEnd": "SparseMlaPartialEnd",
+         "SparseMlaCombine": "SparseMlaMerge", "SparseMlaDotsTrtllm": "SparseMlaScores", "SparseMlaE4m3DotsTrtllm": "SparseMlaScores",
+         "SparseMlaSoftmaxTrtllm": "SparseMlaSoftmax", "SparseMlaE4m3SoftmaxTrtllm": "SparseMlaSoftmax",
+         "SparseMlaValuesTrtllm": "SparseMlaValues", "SparseMlaE4m3ValuesTrtllm": "SparseMlaValues",
+         "SparseMlaEndTrtllm": "SparseMlaEnd", "SparseMlaE4m3EndTrtllm": "SparseMlaEnd",
+         "SparseMlaSplitEndTrtllm": "SparseMlaPartialEnd", "SparseMlaE4m3SplitEndTrtllm": "SparseMlaPartialEnd",
+         "SparseMlaMergeTrtllm": "SparseMlaMerge", "SparseMlaE4m3MergeTrtllm": "SparseMlaMerge"}
+
+
+def _census(units, rename=lambda n: n) -> dict:
+    out: dict = {}
+    for u, n in units:
+        k = rename(u.defn.name)
+        out[k] = (out.get(k, (0, 0))[0] + 1, out.get(k, (0, 0))[1] + n)
+    return out
+
+
+@pytest.mark.parametrize("routine,fmt,T,split,cols", [("fa3", "bf16", 1300, 1, None), ("fa3", "bf16", 1300, 1, 64),
+                                                      ("fa3", "bf16", 1300, 5, None), ("fa3", "bf16", 1300, 5, 64),
+                                                      ("trtllm", "bf16", 1300, 4, None), ("trtllm", "e4m3", 1300, 8, None)])
+def test_chain_is_the_replaced_cut(routine, fmt, T, split, cols):
+    from op_circuits.registry import hopper
+    from op_circuits.registry import sparse_mla_split as W
+    from op_circuits.registry import sparse_mla_trtllm as X
+
+    S = dict(T=T, NH=8, DR=64, DV=512, BN=64 if routine == "fa3" else 128, DOT=_dot(fmt), ROUTINE=routine, FORMAT=fmt,
+             SPLIT=split, SCALE=0.0625, OUTPUT_SCALE=1.0 if fmt == "e4m3" else None)
+    new = M.chain(bind(M.SparseMlaAttention, **S), cols)
+    old_kw = dict(T=T, NS=split, NH=8, DR=64, DV=512, BN=S["BN"], SCALE=0.0625)
+    if routine == "fa3":
+        old = W.split_chain(bind(W.SparseMlaSplit, DOT=hopper.HopperBF16WgmmaDot16, INV=hopper.Fa3InvSum, **old_kw), cols)
+    elif fmt == "bf16":
+        old = X.head_chain(bind(X.SparseMlaTrtllm, DOT=hopper.HopperBF16WgmmaDot16, **old_kw))
+    else:
+        old = X.head_chain(bind(X.SparseMlaE4m3Trtllm, DOT=BlackwellE4m3QmmaDot32, OSCALE=1.0, **old_kw))
+    assert _census(new) == _census(old, lambda n: _UNIT[n])

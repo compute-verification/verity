@@ -279,8 +279,8 @@ def cta_tiles(T: int, NS: int, BN: int) -> list[tuple[int, int]]:
 
 # --- fa3: the traced key block, head and token -----------------------------------------------------------------------------------
 
-def _state(S, f32=F32, dv=None):
-    return () if S.FIRST else (("m_prev", f32), ("l_prev", Array(4, f32)), ("o_prev", Array(S.DV if dv is None else dv, f32)))
+def _state(S):
+    return () if S.FIRST else (("m_prev", F32), ("l_prev", Array(4, F32)), ("o_prev", Array(S.DV, F32)))
 
 
 def _whole_block_type(S):
