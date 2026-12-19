@@ -13,7 +13,7 @@ set -euo pipefail
 : "${CUDA:?the toolkit, which ship_cuda sets}" "${TMPDIR:?which the frame of ship.sh sets}"
 SHIP_NVCC=$(dirname "${BASH_SOURCE[0]}")/ship_nvcc.sh
 arch=${1:?the target of the build, which ship_cuda passes (its ARCH)}
-gencode=$(python3 "$(dirname "${BASH_SOURCE[0]}")/machine.py" gencode "$arch")
+gencode=$(python3 "$(dirname "${BASH_SOURCE[0]}")/../../tools/measure/machine.py" gencode "$arch")
 p=$(mktemp -d "$TMPDIR/ship_probe.XXXXXXXX"); trap 'rm -rf "$p"' EXIT
 places=("$p/as_is" "$p/moved/to_another_depth/under_other_names")
 includes=("probe.cuh" "headers/of_its_own/probe.cuh")
