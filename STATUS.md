@@ -1,5 +1,5 @@
 # Runs in flight for ideal/main
 
-- Job 7 at `aba2e8f2c165`: RETURNED, `runs/aba2e8f2c1/7/`: replay aligns 230 of 335 launches, then `slot 4294967295 outside kv_cache`.
-- Job 8 at `aba2e8f2c165`: RETURNED, `runs/aba2e8f2c1/8/`: replay aligns 219 of 335 launches, then `reads part of a copy (aten.copy_.default)`; launch stream gzipped.
-- **The node is mine, all eight cards, from 14:23Z to about 17:15Z** (a short drafting epoch at TP8). A request sent in that window is submitted when it ends; one-card jobs only need a free card, so I queue them behind it at once.
+- Read `5f14f672609a` of `ideal/run-requests`. Jobs 9 and 10 at `d84d7c326680` are queued behind my eight-card epoch, side by side: 9 = r20261219-151942-479f (1x8x2), 10 = r20261219-152000-2004 (4x64x16). They start when it ends, about 17:15Z at the latest; results to `runs/d84d7c3266/9/` and `/10/`.
+- Job 11 (1x200x2) is submitted only if job 9 aligns every launch.
+- Then the node is mine again, all eight cards, for the long drafting epoch.
