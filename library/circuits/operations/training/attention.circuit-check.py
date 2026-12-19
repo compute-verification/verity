@@ -10,11 +10,15 @@ def _boolean_roots() -> list[Any]:
     query tiles of 16 and key tiles of 32: a row's sums with four threads and with eight (width 64), a row against a tile of which
     it sees 5 keys and all, a key through its first query tile and a later one, a key's end and a row's dQ from five parts in
     two buffers. The eager rows: the softmax and its backward at 6 (one element a lane), the attention row and its backward at
-    width 64, and the head sum of two and three query heads."""
+    width 64, and the head sum of two and three query heads. The operations: flash forward heads of 16 keys (one tile) and of
+    64 (four splits) at width 16, the flash backward of 64 keys at width 32 in two buffers, and the eager forward and backward of
+    16 keys, four query heads on two KV heads of 16."""
     from verity.circuits.defs import bind
 
     from operations.training import attention as A
 
+    flash = dict(routine="flash_attention_2", heads=1, kv_heads=1)
+    eager = dict(routine="eager", keys=16, heads=4, kv_heads=2, width=16)
     return [
         bind(A.CausalAttentionTile, width=16, tile=16, visible=5, first=True),
         bind(A.CausalAttentionTile, width=16, tile=16, visible=16, first=False),
@@ -36,20 +40,6 @@ def _boolean_roots() -> list[Any]:
         bind(A.CausalAttentionBackwardSoftmaxRow, keys=6, width=64),
         bind(A.CausalAttentionBackwardHeadSum, repeats=2, width=16),
         bind(A.CausalAttentionBackwardHeadSum, repeats=3, width=4),
-    ]
-
-
-def _by_calls_roots() -> list[Any]:
-    """The operations, checked by their calls: flash forward heads of 16 keys (one tile) and of 64 (four splits) at width 16,
-    the flash backward of 64 keys at width 32 in two buffers, and the eager forward and backward of 16 keys, four query heads on
-    two KV heads of 16."""
-    from verity.circuits.defs import bind
-
-    from operations.training import attention as A
-
-    flash = dict(routine="flash_attention_2", heads=1, kv_heads=1)
-    eager = dict(routine="eager", keys=16, heads=4, kv_heads=2, width=16)
-    return [
         bind(A.CausalAttention, **flash, keys=16, width=16, tile=16, split=None),
         bind(A.CausalAttention, **flash, keys=64, width=16, tile=16, split=(4, 1)),
         bind(A.CausalAttentionBackward, **flash, keys=64, width=32, query_tile=16, tile=32, buffers=2),
