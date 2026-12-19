@@ -199,7 +199,7 @@ def allocations(configuration: Configuration, model: Model) -> dict[str, int]:
     if indexers:
         ix = indexers[0]
         held |= {"indexer decode logits": 4 * attention.decode_logits(c),
-                 "indexer prefill logits": 4 * attention.MAX_LOGITS,
+                 "indexer prefill logits": 4 * attention.logits_budget(c),
                  "indexer prefill keys": attention.GATHERED * int(e["max_model_len"]) * attention.indexer_key_bytes(ix),
                  "top-k buffers": (1 + (model.draft is not None)) * int(e["max_num_batched_tokens"]) * ix.topk * 4}
     return held

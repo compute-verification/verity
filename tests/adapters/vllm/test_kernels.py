@@ -153,11 +153,6 @@ def test_a_route_kind_without_a_circuit_is_refused(monkeypatch: pytest.MonkeyPat
         single_launch.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
 
 
-def test_an_indexer_budget_the_configuration_changes_is_refused() -> None:
-    with pytest.raises(Refused, match="kernel-missing: layer 0: VLLM_SPARSE_INDEXER_MAX_LOGITS_MB is set"):
-        plan(layers=4, environment={"VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "1024"})
-
-
 def test_a_card_with_no_recorded_route_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     from verity_vllm.kernels import single_launch
 
@@ -185,16 +180,61 @@ def llama(**rope: object) -> Model:
     return dataclasses.replace(m, rope=dataclasses.replace(m.rope, **rope))
 
 
-@pytest.mark.parametrize(("spans", "chunks"), [
-    (((0, 8000), (0, 8000)), [(range(0, 1), range(0, 8000)), (range(1, 2), range(0, 8000))]),
-    (((0, 16384),), [(range(0, 1), range(0, 8192)), (range(0, 1), range(8192, 16384))]),
-    (((1032192, 16384),), [(range(0, 1), range(q, q + 128)) for q in range(0, 16384, 128)]),
+ONE_MIB = dataclasses.replace(C8, environment={**C8.environment, "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "1"})
+"""The indexer's prefill logits budget at its smallest, 262,144 words: a prefill of more than 512 rows is split."""
+
+
+@pytest.mark.parametrize(("spans", "c", "chunks"), [
+    pytest.param(((0, 11585),), C8, [(range(0, 1), range(0, 11585))], id="the-longest-prompt-of-one-launch"),
+    pytest.param(((0, 8000), (0, 8000)), C8, [(range(0, 1), range(0, 8000)), (range(1, 2), range(0, 8000))],
+                 id="a-chunk-a-prefill"),
+    pytest.param(((0, 16384),), C8, [(range(0, 1), range(0, 8192)), (range(0, 1), range(8192, 16384))], id="rows-cut"),
+    pytest.param(((1032192, 16384),), C8, [(range(0, 1), range(q, q + 128)) for q in range(0, 16384, 128)],
+                 id="the-last-rows-of-a-full-context"),
+    pytest.param(((0, 200), (0, 200), (0, 600)), ONE_MIB,
+                 [(range(0, 2), range(0, 400)), (range(2, 3), range(0, 436)), (range(2, 3), range(436, 600))],
+                 id="budget-of-the-environment"),
+    pytest.param(((0, 30), (0, 30)), dataclasses.replace(C8, engine={**C8.engine, "max_model_len": 1}),
+                 [(range(0, 1), range(0, 30)), (range(1, 2), range(0, 30))], id="workspace"),
 ])
-def test_the_indexer_s_prefill_chunks_are_vllm_s(spans: tuple[tuple[int, int], ...],
+def test_the_indexer_s_prefill_chunks_are_vllm_s(spans: tuple[tuple[int, int], ...], c: Configuration,
                                                  chunks: list[tuple[range, range]]) -> None:
     from verity_vllm.kernels.attention import indexer_split, prefill_chunks
 
-    assert prefill_chunks(indexer_split(shape(*spans), C8), C8) == chunks
+    assert prefill_chunks(indexer_split(shape(*spans), c), c) == chunks
+
+
+def test_a_split_prefill_is_planned_as_vllm_launches_it() -> None:
+    """A decode, two prefills of one chunk and a third whose rows are cut: a chunk gathers its prefills' keys once, from
+    the workspace's first row, and each of its launches scores and selects its own rows, counted from its first, over
+    them. The calls are those of the unsplit step."""
+    at = shape((100, 1), (0, 200), (0, 200), (0, 600))
+    launches = DISPATCH.kernel(("indexer", "fp8")).launches(at, MODEL, ONE_MIB)
+    assert [(x.signature.symbol.split(".")[-2], len(x.calls), x.signature.constants.get("numRows")) for x in launches] == [
+        ("cp_gather_indexer_k_quant_cache", 0, None), ("sparse_attn_indexer", 400, None), ("top_k_per_row_prefill", 400, 400),
+        ("cp_gather_indexer_k_quant_cache", 0, None), ("sparse_attn_indexer", 436, None), ("top_k_per_row_prefill", 436, 436),
+        ("sparse_attn_indexer", 164, None), ("top_k_per_row_prefill", 164, 164),
+        ("sparse_attn_indexer", 1, None), ("persistent_topk", 1, None)]
+
+    def places(launch: int, call: int) -> tuple[range, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]]:
+        c = launches[launch].calls[call]
+        return c.rows, {n: (p.rows[0].start, p.rows[0].size) for n, p in (c.inputs | c.outputs).items()
+                        if isinstance(p, Argument) and isinstance(p.rows, tuple)}
+
+    # the first chunk's second prefill, its row 5: the step's token 206, the launch's row 205, keys from row 200
+    assert places(1, 205) == (range(206, 207), {
+        "query": ((205, 0, 0), (1, 32, 128)), "weights": ((205, 0), (1, 32)), "keys": ((200, 0), (6, 128)),
+        "scales": ((200,), (6,)), "logits": ((205, 200), (1, 6))})
+    assert places(2, 205) == (range(206, 207), {"indices": ((205, 0), (1, 2048))})
+    # the third prefill's row 436: the first row of its second launch, its keys from the row its chunk gathered them at
+    assert places(6, 0) == (range(837, 838), {
+        "query": ((0, 0, 0), (1, 32, 128)), "weights": ((0, 0), (1, 32)), "keys": ((0, 0), (437, 128)),
+        "scales": ((0,), (437,)), "logits": ((0, 0), (1, 437))})
+    assert places(7, 0) == (range(837, 838), {"indices": ((0, 0), (1, 2048))})
+
+    def calls(found: tuple) -> list[tuple]:
+        return sorted(((c.rows.start, c.definition.id, sorted(c.statics.items())) for x in found for c in x.calls), key=repr)
+    assert calls(launches) == calls(DISPATCH.kernel(("indexer", "fp8")).launches(at, MODEL, C8))
 
 
 @pytest.mark.parametrize(("kernel", "at", "model", "c", "match"), [
@@ -206,8 +246,6 @@ def test_the_indexer_s_prefill_chunks_are_vllm_s(spans: tuple[tuple[int, int], .
                  id="dense-prefill-with-context"),
     pytest.param(("sparse_mla", "fp8"), shape((100, 1)), MODEL, dataclasses.replace(C8, kv_cache_dtype="bf16"),
                  "sparse MLA over a bf16 latent cache", id="bf16-cache"),
-    pytest.param(("indexer", "fp8"), shape((0, 12000)), MODEL, C8,
-                 "vLLM splits the indexer's prefill into 2 launches", id="logits-budget"),
     pytest.param(("all_reduce_rmsnorm", "bfloat16"), shape((0, 1)), MODEL,
                  dataclasses.replace(C8, card=dataclasses.replace(C8.card, sms=1)), "no capture on b300",
                  id="no-capture"),
