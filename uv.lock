@@ -40,7 +40,6 @@ members = [
     "verity-circuit-check-tests",
     "verity-cli",
     "verity-cli-tests",
-    "verity-commitments-benchmarks",
     "verity-config",
     "verity-config-tests",
     "verity-core-composition",
@@ -2503,31 +2502,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "verity-cli", editable = "tools/verity/cli" }]
-
-[[package]]
-name = "verity-commitments-benchmarks"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/commitments" }
-dependencies = [
-    { name = "blake3" },
-    { name = "numpy" },
-    { name = "research" },
-    { name = "verity" },
-    { name = "verity-bench" },
-    { name = "verity-numerical" },
-    { name = "verity-vllm" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "blake3", specifier = ">=1.0" },
-    { name = "numpy" },
-    { name = "research", editable = "tools/research" },
-    { name = "verity", editable = "." },
-    { name = "verity-bench", editable = "benchmarks/harness" },
-    { name = "verity-numerical", editable = "benchmarks/numerical" },
-    { name = "verity-vllm", editable = "adapters/vllm" },
-]
 
 [[package]]
 name = "verity-config"

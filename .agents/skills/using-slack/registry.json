@@ -126,7 +126,6 @@
         "benchmarks/proving/",
         "benchmarks/memory/",
         "verity/protocols/run/verifier/live_challenger/",
-        "benchmarks/commitments/",
         "benchmarks/verifier_cost/",
         "benchmarks/proof_throughput/",
         "calibration/sampling_plan/",
