@@ -17,7 +17,6 @@
  "memory-accounting/host-squaring-rate": {"version": 1, "unit": "squarings a second"},
  "memory-accounting/host-write-rate": {"version": 1, "unit": "GB a second"},
  "network-accounting/release-timing-bits": {"version": 1, "unit": "bits a release interval"},
- "proofs/verifier-seconds-served-description": {"version": 1, "unit": "s"},
  "top/lead-asks-open-over-30-min": {"version": 1, "unit": "asks"},
  "top/lead-response-p90-minutes": {"version": 1, "unit": "minutes"},
  "training/library-least-slowdown": {"version": 1, "unit": "slowdown factor"},

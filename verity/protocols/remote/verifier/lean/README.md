@@ -26,7 +26,7 @@ names, `Session*` means a run of a subprotocol.
 
 - the remote protocol, this one: `Core.Remote` (`CoreRemote.lean`, its list, and `CoreRemoteComposition.lean`, its older composition; id `verity/remote/v1`; v0 is development);
 - PoUB, an onsite subprotocol whose code names still say "remote": `verity/protocols/accounting/memory/poub/verifier/`, `Poub`,
-  `ResourceAccounting.Remote*`, `verity/remote-bandwidth/v0`, `benchmarks/memory/session/` and serve-openai's `--remote-verifier`;
+  `ResourceAccounting.Remote*`, `verity/remote-bandwidth/v0`, `unplaced/memory/session/` and serve-openai's `--remote-verifier`;
 - `RemoteChallenger` (`verity/protocols/proof/spot/verifier/challenger/remote.py`), a remote challenger's client.
 
 ## Parties

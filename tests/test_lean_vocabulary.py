@@ -631,7 +631,7 @@ KNOWN: dict[str, str] = {
         "duplicate of `parties.Challenger`: becomes a client of it (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/statement.py::Statement":
         "homonym, a benchmark's statement bench: rename (compute-accounting)",
-    "benchmarks/memory/session/serve.py::Trace":
+    "unplaced/memory/session/serve.py::Trace":
         "homonym, the engine's steps as a remote session runs them: rename (memory-accounting)",
     "calibration/slowdown/slowdown/params.py::Registry": "homonym, a table of benchmark parameters: rename (training)",
     # infra/

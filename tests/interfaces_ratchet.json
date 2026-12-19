@@ -1,6 +1,6 @@
 {
  "card_names_in_code": {
-  "benchmarks/memory/session/sheets.py": 2,
+  "unplaced/memory/session/sheets.py": 2,
   "benchmarks/pouw/harness/native/build.sh": 1,
   "calibration/machine_model/verity_machine_model/cover.py": 1,
   "calibration/machine_model/verity_machine_model/lean_headline_dc.py": 2,
@@ -59,9 +59,9 @@
  },
  "scheme_package_imports": {
   "benchmarks/numerical/python/verity_numerical/bench/unit_costs.py": 1,
-  "benchmarks/memory/session/node.py": 2,
-  "benchmarks/memory/session/sheets.py": 1,
-  "benchmarks/memory/session/store_layout.py": 1,
+  "unplaced/memory/session/node.py": 2,
+  "unplaced/memory/session/sheets.py": 1,
+  "unplaced/memory/session/store_layout.py": 1,
   "benchmarks/pouw/harness/ledger.py": 1,
   "benchmarks/pouw/hidden_zk/stage.py": 3,
   "benchmarks/pouw/pearl_c_sm90/overhead_arm.py": 13,
@@ -69,7 +69,6 @@
   "benchmarks/pouw/pearl_c_vllm/volunteer_pass.py": 5,
   "benchmarks/pouw/served_zk/of_record_lean.py": 1,
   "benchmarks/pouw/served_zk/served_commit_run.py": 1,
-  "benchmarks/verifier_cost/ledger_replay/replays.py": 1,
   "calibration/attester_timing/parties.py": 2,
   "calibration/pouw/theory/cpw_floor.py": 1,
   "calibration/pouw/theory/fold_min.py": 1,

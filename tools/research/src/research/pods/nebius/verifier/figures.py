@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """vy-verifier-figures TREE: each peer's figures file of /etc/vy/verifier.json, made as root from TREE's data sheets, which
 vy-verifier-pin runs before `current` moves to TREE. A peer names its node kind (`node`, a node file of
-calibration/hardware/nodes) and `figures`, /etc/vy/figures/NODE.json; the file is what TREE's `benchmarks/memory/session/sheets.py
+calibration/hardware/nodes) and `figures`, /etc/vy/figures/NODE.json; the file is what TREE's `unplaced/memory/session/sheets.py
 NODE` writes, and nothing is written unless, for every peer, the digest TREE's `sheets.py --sha512 NODE` gives is the peer's
 `figures_sha512`."""
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 
 CONFIG = Path("/etc/vy/verifier.json")
 DIR = Path("/etc/vy/figures")
-SHEETS = "benchmarks/memory/session/sheets.py"
+SHEETS = "unplaced/memory/session/sheets.py"
 TEMPLATE = "tools/research/src/research/pods/nebius/verifier/verifier.json"
 KIND = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 

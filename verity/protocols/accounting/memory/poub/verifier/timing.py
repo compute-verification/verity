@@ -653,7 +653,7 @@ if __name__ == "__main__":
 
     if len(sys.argv) != 2:
         sys.exit("usage: python -m verity.protocols.accounting.memory.poub.verifier.timing FIGURES_JSON "
-                 "(a node's figures, `benchmarks/memory/session/sheets.py NODE` writes them)")
+                 "(a node's figures, `unplaced/memory/session/sheets.py NODE` writes them)")
     with open(sys.argv[1]) as f:
         try:
             _grid(Figures.of_json(json.load(f)))

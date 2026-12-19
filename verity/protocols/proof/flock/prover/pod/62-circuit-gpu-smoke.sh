@@ -20,7 +20,7 @@ VER=verity/protocols/proof/flock/verifier
 case $STEP in
 prepare)
   if [ "$GPU" = 1 ]; then
-    . benchmarks/one_stage/toolkit.sh
+    . unplaced/one_stage/toolkit.sh
     ls /usr/local | grep '^cuda' | tr '\n' ' ' | sed 's/^/TOOLKITS /'; echo
     cuda_13_3 "$OUT/toolkit.log" || { cat "$OUT/toolkit.log"; exit 3; }
     echo "CUDA_TK=$CUDA_TK"; "$CUDA_TK/bin/nvcc" --version | tail -1; echo "export CUDA_TK=$CUDA_TK" > "$W/env"
