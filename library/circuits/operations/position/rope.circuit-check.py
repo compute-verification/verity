@@ -1,4 +1,4 @@
-"""circuit-check's bindings of `operations.position.rope`, at the smallest statics that run each kernel and style."""
+"""circuit-check's bindings of `operations.position.rope`, at the smallest statics that run each routine and pairing."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,8 +10,8 @@ def _boolean_roots() -> list[Any]:
     from operations.position import rope as R
 
     return [
-        bind(R.RotaryEmbedding, NH=2, D=8, STYLE="neox", IMPL="vllm", QK_NORM=None),
-        bind(R.RotaryEmbedding, NH=2, D=8, STYLE="gptj", IMPL="vllm", QK_NORM=None),
-        bind(R.RotaryEmbedding, NH=1, D=4, STYLE="neox", IMPL="inductor", QK_NORM=None),
-        bind(R.RotaryEmbedding, NH=1, D=64, STYLE="neox", IMPL="inductor", QK_NORM=(1, 64, 1)),
+        bind(R.RotaryEmbedding, heads=2, width=8, pairing="halves", routine="vllm", norm=None),
+        bind(R.RotaryEmbedding, heads=2, width=8, pairing="interleaved", routine="vllm", norm=None),
+        bind(R.RotaryEmbedding, heads=1, width=4, pairing="halves", routine="inductor", norm=None),
+        bind(R.RotaryEmbedding, heads=1, width=64, pairing="halves", routine="inductor", norm=(1, 64, 1)),
     ]

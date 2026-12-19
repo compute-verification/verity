@@ -22,14 +22,15 @@ def _normed(x: np.ndarray, weight: np.ndarray, eps: int, qk_norm: tuple[int, int
     return DR.mul_rn(DR.mul_rn(xf, rstd[:, None]), DR.bf16_to_f32_words(weight)).reshape(x.shape)
 
 
-def rotary_embedding(x, cos_sin, *, STYLE: str, IMPL: str, QK_NORM=None, weight=None, eps=None) -> np.ndarray:
-    """x (..., NH, D) and cos_sin (..., D) bf16 words, the cache row broadcast over the heads -> (..., NH, D) bf16 words."""
+def rotary_embedding(x, cos_sin, *, pairing: str, routine: str, norm=None, weight=None, eps=None) -> np.ndarray:
+    """x (..., heads, width) and cos_sin (..., width) bf16 words, the cache row broadcast over the heads
+    -> (..., heads, width) bf16 words."""
     x, cs = np.asarray(x, dtype=np.uint16), np.asarray(cos_sin, dtype=np.uint16)
     R = x.shape[-1] // 2
-    xf = DR.bf16_to_f32_words(x) if QK_NORM is None else _normed(x, np.asarray(weight, dtype=np.uint16), eps, QK_NORM)
+    xf = DR.bf16_to_f32_words(x) if norm is None else _normed(x, np.asarray(weight, dtype=np.uint16), eps, norm)
     c, s = DR.bf16_to_f32_words(cs[..., None, :R]), DR.bf16_to_f32_words(cs[..., None, R:])
-    store = STORES[IMPL]
-    if STYLE == "neox":
+    store = STORES[routine]
+    if pairing == "halves":
         a, b = xf[..., :R], xf[..., R:]
         return np.concatenate([store(DR.fma_rn(a, c, DR.mul_rn(b, s) ^ SIGN)), store(DR.fma_rn(b, c, DR.mul_rn(a, s)))], axis=-1)
     a, b = xf[..., 0::2], xf[..., 1::2]
