@@ -94,9 +94,6 @@ tests/verity/protocols/proof/flock/prover/fixtures/rec-coins
 tests/verity/protocols/proof/flock/prover/fixtures/rec-links
 tests/verity/protocols/proof/flock/prover/fixtures/zk-sessions
 tests/adapters/vllm/tests/protocols/fixtures/challenger_periods
-tests/benchmarks/network_e2e/encodings/fixtures
-tests/benchmarks/network_e2e/encodings/fixtures_draft
-tests/benchmarks/network_e2e/data/endpoint_carry/advice_trace.jsonl
 tests/verity/protocols/accounting/network/attester/fixtures/weights-v1-h200-digests.json
 tests/calibration/tc_probe_fp4/fixtures/tc-sm100-f8-2026-10-19.json
 tests/verity/protocols/accounting/network/verifier/fixtures/arith_encode_vectors.json

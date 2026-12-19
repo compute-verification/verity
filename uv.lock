@@ -60,8 +60,6 @@ members = [
     "verity-machine-model",
     "verity-machine-model-tests",
     "verity-native-peak",
-    "verity-network-e2e",
-    "verity-network-traces",
     "verity-numerical",
     "verity-numerical-tests",
     "verity-ops",
@@ -2768,28 +2766,6 @@ requires-dist = [
     { name = "torch", marker = "extra == 'torch'", specifier = ">=2.4" },
 ]
 provides-extras = ["torch"]
-
-[[package]]
-name = "verity-network-e2e"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/network_e2e" }
-dependencies = [
-    { name = "verity" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "verity", editable = "." }]
-
-[[package]]
-name = "verity-network-traces"
-version = "0.0.0"
-source = { virtual = "tests/benchmarks/network_traces" }
-dependencies = [
-    { name = "verity" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "verity", editable = "." }]
 
 [[package]]
 name = "verity-numerical"

@@ -19,7 +19,6 @@ inputs = [
     "tests/verity/circuits/stand_in.py",
     "benchmarks/one_stage",
     "calibration/sampling_plan",
-    "benchmarks/network_traces",
     "tools/config/verity_config",
     "verity/protocols/accounting/compute/pouw/prover/clear",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c",

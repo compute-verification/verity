@@ -37,9 +37,6 @@
 | `route_capture/` | — | what a served model executes: launch-shape classes and uncovered (route, statics) pairs | `verity bench route_capture` |
 | `compute/` | compute-accounting | the compute audit's number: the share of a served model's MACs Pearl+ credits | `verity bench compute` |
 | `../calibration/machine_model/` | compute-accounting | the ACCEL model of each measured card and a design's ε | `verity calibrate machine_model` |
-| `network_traces/` | network-accounting | the network attester's runs in front of a served endpoint and their proofs | `verity bench network_traces` |
-| `network_e2e/` | — | the network chain's steps after N2 on fakes and recorded endpoint runs | `chain.py` |
-| `certifier_term/` | — | the network attester's term for GLM-5.3 at a node, a datacenter and the world | `verity bench certifier_term` |
 | `../calibration/attester_timing/` | network-accounting | the bits an interval moves through when the attester releases bytes | `verity calibrate attester_timing` |
 | `mempool/` | — | vLLM's page pool as memory-checked RAM, held to vLLM's own pool | `difftest.py` |
 | `datacenter/` | — | a datacenter as Verity accounts for it, as a small Python API | its README |

@@ -613,8 +613,6 @@ KNOWN: dict[str, str] = {
         "homonym, what a datacenter run leaves behind, all of it witness: rename (network-accounting)",
     "benchmarks/harness/verity_bench/served_table.py::Protocol":
         "homonym, a protocol's served benchmark results: rename (benchmarks)",
-    "benchmarks/network_e2e/encodings/replay.py::Trace":
-        "homonym, a served run's step trace (`verity-vllm/step-trace/v1`): rename (network-accounting)",
     "verity/protocols/proof/flock/prover/python/verity_flock/lowerings.py::Registry":
         "homonym, a table of benchmark lowerings: rename (compute-accounting)",
     "verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py::Draw":

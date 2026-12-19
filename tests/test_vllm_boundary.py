@@ -42,9 +42,6 @@ ALLOWED = {
                     "memory-accounting: the encoded-weights stack inside vLLM, its linears, attention and KV append in "
                     "place of vLLM's"),
     # vLLM general plugins and the engine-core internals they patch
-    **dict.fromkeys(("benchmarks/network_e2e/traces/vllm_trace_plugin.py",
-                     "benchmarks/network_e2e/traces/vllm_adversarial_plugin.py"),
-                    "network-accounting: general plugins that record the V1 scheduler's steps, or make it hostile"),
     "benchmarks/dsa_topk/stress.py": "proofs: the stress of the canonical DSA top-k (adapters/vllm/serving_kernels) "
                                       "against vLLM's own selectors",
 }

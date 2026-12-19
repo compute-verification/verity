@@ -72,7 +72,7 @@ class Rule:
 
 #: research -> root. Every variable-argument form goes through vy-sudo or vy-seal-runs, which check what sudoers can't.
 ALLOW = (
-    Rule("/usr/local/sbin/vy-sudo", "renice *", "journal n1 926 `renice -n -N -p N` (benchmarks/network_traces/active_replay.py:1115, "
+    Rule("/usr/local/sbin/vy-sudo", "renice *", "journal n1 926 `renice -n -N -p N` ("
          "its own threads); vy-sudo: own pids only"),
     Rule("/usr/local/sbin/vy-sudo", "taskset *", "journal n2 491 + n1 217 `taskset -pc|-apc CPUS PID`; vy-sudo: own pid only"),
     Rule("/usr/local/sbin/vy-sudo", "systemd-run *", "journal n1 43 + n2 31 `systemd-run --scope ... --slice=`, n1 6 `--uid= --pipe` "
