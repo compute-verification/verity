@@ -240,3 +240,14 @@ confidential-computing mode. No analysis needed.
 
 Note: records made before `d0b01c4f77bd` are refused from that commit on (the served context length changed), so
 jobs at this commit or later record afresh.
+
+## Job 13: the dense prefill again, one card (whenever one card is free; before or after job 12)
+
+Commit `423f6b54bda4` of `ideal/main`. One card, same launch as job 11:
+
+    --max-min 60 --env PHASES="checkpoint record close replay" --env WORKLOADS=1x200x2 --env TIMEOUTS=record=15,replay=25 -- bash benchmarks/serving/session.sh
+
+`checkpoint` is included because this commit serves a longer context than job 11's and refuses records made before
+it; if the kept checkpoint is refused too, add `build ties` in front. Pass: `summary.json` has `"ok": true` and the
+replay phase reports every launch of both steps aligned (339 and 332) with tokens equal.
+On failure post summary.json, the failing phase's whole log and the replay's stream file for step 0. No analysis needed.
