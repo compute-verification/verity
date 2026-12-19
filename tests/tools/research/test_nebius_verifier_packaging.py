@@ -53,7 +53,7 @@ def test_pin_sh_runs_no_unpinned_code_and_logs_each_pin_before_current_names_it(
 
 def test_the_pinned_archive_holds_what_the_figures_are_made_from():
     archive = re.search(r"git archive COMMIT (.*?)\|", (PACKAGING / "pin.sh").read_text(), re.S).group(1)
-    assert {"verity", "benchmarks/poub_session", "calibration/hardware", "calibration/rate_squaring/gamma.py"} <= set(archive.replace("#", " ").replace("\\", " ").split())
+    assert {"verity", "benchmarks/memory/session/sheets.py", "calibration/hardware", "calibration/rate_squaring/gamma.py"} <= set(archive.replace("#", " ").replace("\\", " ").split())
 
 
 def test_a_tunnel_key_gets_a_pty_only_while_the_challengers_pinned_client_forces_one():
@@ -86,7 +86,7 @@ def test_the_deployed_verifier_json_has_the_shape_the_gates_tests_run_on_and_the
 
 @pytest.mark.parametrize("peer", sorted(TEMPLATE["peers"]))
 def test_each_peers_figures_sha512_is_the_digest_of_the_figures_this_trees_data_sheets_give(peer):
-    """A change to a data sheet that moves a node kind's figures fails here: run `python benchmarks/poub_session/sheets.py
+    """A change to a data sheet that moves a node kind's figures fails here: run `python benchmarks/memory/session/sheets.py
     NODE`, and put `timing.Figures.of_json(...).sha512()` of what it writes in the template's `figures_sha512`."""
     entry = TEMPLATE["peers"][peer]
     try:

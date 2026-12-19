@@ -36,12 +36,13 @@ its own, at the smallest size; `bench.py`'s and `workload.py`'s are `tests/bench
 
 ## The rest of this directory
 
-Kept because another owner's code runs or reads it: `harness/` (the kit calibration's runners import, the served
-table the research console reads, `env.sh`, and its profiles beside it), `runs/` (`verity run`'s configurations),
-`dsa_topk/` (the top-k stress serving's session runs), `kernels/` (the ship frame the PoUW and PoUS builds source),
-`pouw/` (beside its benchmark, PoUW's harness it runs and the controls Flock's agreement runs), `one_stage/`,
-`served_units/`, `proof_throughput/` and `numerical/` (Flock's pods and bench spine), `commitments/` (the research
-tools' cost scripts), `spot_figures/` (the hash card `verity figures` reads), `verifier_cost/` (the Lean timing mains
-Flock and SPOT name), `poub_session/` (PoUB's session harness the memory benchmark runs), `landing/` and
-`communication/` (ci's metrics), and `recording_overhead/session.sh` (the old path of serving's session, which execs
-it).
+Code another part of the tree runs or reads, which writes through `harness/`'s kit or is named by a Lean file:
+`harness/` (`verity_bench`: the kit and result writer, `env.sh`, the serving profiles of `production.toml`),
+`numerical/` (`verity_numerical`: Flock's bench contract, generator and instances; `VStar/Menu/Pinned.lean` names
+its menu), `pouw/` (beside the benchmark, PoUW's older harness and the controls Flock's agreement runs),
+`kernels/` (`machine.py`, the kit's machine record for a shell, and the ship frame the PoUW and PoUS builds source),
+`one_stage/` (`composite.py`, which `RemoteV1Main.lean` names, the case files and the proof server's rate),
+`served_units/` (the stager the proof server's rate and `verifier_cost/` run), `proof_throughput/` (the GEMM
+hillclimb Flock's pods run, on `verity_numerical`'s contract), `verifier_cost/` (the Lean timing mains Flock and SPOT
+name), `landing/` and `communication/` (ci's metrics, written through the kit), and `recording_overhead/session.sh`
+(the old path of serving's session, which execs it).

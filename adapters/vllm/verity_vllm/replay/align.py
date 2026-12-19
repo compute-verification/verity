@@ -529,10 +529,11 @@ def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tu
         c = piece.call
         place = plan.launches[c.rank][c.launch].launch.calls[c.call].outputs[piece.port]
         if place.joined and piece.rows is not None:
-            if piece.columns is not None:
-                raise Refused("launch-diverged", f"reads columns of {piece.port} of {piece.call}, which is joined")
             n = 1 + len(place.joined)
             chosen = list(written[piece.rows.start * n:piece.rows.stop * n])
+            if piece.columns is not None:
+                out.extend((s, piece) for s in _joined_columns(chosen, n, piece.columns))
+                continue
         else:
             chosen = list(written) if piece.rows is None else _rows(written, piece.rows.start, piece.rows.stop)
         if piece.columns is not None and place.rows is Rows.WHOLE:
@@ -540,6 +541,24 @@ def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tu
             chosen = [replace(s, shape=(1, _numel(s)), strides=(_numel(s), 1)) if _laid_out(s, ViewRule.CONTIGUOUS)
                       else s for s in chosen]
         out.extend((_columns(s, piece.columns), piece) for s in chosen)
+    return out
+
+
+def _joined_columns(parts: list[Storage], n: int, cut: Columns) -> list[Storage]:
+    """The columns ``cut`` of each row of a joined port, whose row is its ``n`` parts' one-row storages in order: each
+    run of the cut, cut again where one part ends and the next begins."""
+    out = []
+    for r in range(0, len(parts), n):
+        for k in range(cut.count):
+            lo, base = cut.offset + k * cut.stride, 0
+            hi = lo + cut.width
+            for s in parts[r:r + n]:
+                a, b = max(lo, base), min(hi, base + s.shape[-1])
+                if a < b:
+                    out.append(_columns(s, Columns(offset=a - base, width=b - a, stride=b - a, count=1)))
+                base += s.shape[-1]
+            if hi > base:
+                raise Refused("launch-diverged", f"columns {lo}..{hi} of a joined row of {base}")
     return out
 
 
@@ -627,7 +646,7 @@ def _live(got: Storage, want: Storage, piece: Output, log: list[_Write]) -> None
         at, entry = _latest(held, log, at)
         if entry.source is None:
             break
-        held = _copied_rows(held, entry)
+        held = _copied_box(held, entry)
     if (entry.call, entry.port) != (piece.call, piece.port):
         wrote = entry.what or f"{entry.port} of {entry.call}"
         raise Refused("launch-diverged", f"reads what {wrote} wrote, where the plan names {piece.port} of "
@@ -636,20 +655,30 @@ def _live(got: Storage, want: Storage, piece: Output, log: list[_Write]) -> None
         raise Refused("launch-diverged", f"reads {held}, where {piece.port} of {piece.call} is {want}")
 
 
-def _copied_rows(s: Storage, entry: _Write) -> Storage:
-    """Where the copy ``entry`` read ``s``, all of its destination or rows of it: the same rows of its source, of
-    the destination's shape."""
+def _copied_box(s: Storage, entry: _Write) -> Storage:
+    """Where the copy ``entry`` read ``s``, all of its destination or a box of it (its dimensions of more than one
+    index each one of the destination's, at its stride, from some index): the same box of its source."""
     dest, source = entry.storage, entry.source
     assert source is not None
     if _canonical(s) == _canonical(dest):
         return source
-    if not s.shape or not dest.shape or not dest.strides[0] or source.shape != dest.shape or s.shape[1:] != dest.shape[1:] or \
-            s.strides[1:] != dest.strides[1:] or (s.shape[0] > 1 and s.strides[0] != dest.strides[0]):
-        raise Refused("launch-diverged", f"reads part of a copy ({entry.what}) other than rows of it")
-    row, left = divmod(s.offset - dest.offset, dest.strides[0])
-    if left or not 0 <= row <= row + s.shape[0] <= dest.shape[0]:
-        raise Refused("launch-diverged", f"reads part of a copy ({entry.what}) other than rows of it")
-    return replace(source, offset=source.offset + row * source.strides[0], shape=s.shape)
+    other = Refused("launch-diverged", f"reads part of a copy ({entry.what}) other than a box of it")
+    dims = [d for d in range(len(dest.shape)) if dest.shape[d] > 1]
+    if source.shape != dest.shape or len({dest.strides[d] for d in dims}) != len(dims) or \
+            any(dest.strides[d] <= 0 for d in dims):
+        raise other
+    at, left = [0] * len(dest.shape), s.offset - dest.offset
+    for d in sorted(dims, key=lambda d: -dest.strides[d]):
+        at[d], left = divmod(left, dest.strides[d])
+    of = {dest.strides[d]: d for d in dims}
+    mapped = [of.get(t) for t in s.strides]
+    used = [d for n, d in zip(s.shape, mapped, strict=True) if n > 1]
+    if left or None in used or len(set(used)) != len(used) or \
+            not all(0 <= at[d] <= at[d] + n <= dest.shape[d] for n, d in zip(s.shape, mapped, strict=True) if n > 1) or \
+            not all(0 <= i < max(m, 1) for i, m in zip(at, dest.shape, strict=True)):
+        raise other
+    return replace(source, offset=source.offset + sum(i * t for i, t in zip(at, source.strides, strict=True)),
+                   shape=s.shape, strides=tuple(0 if d is None else source.strides[d] for d in mapped))
 
 
 def _apart(s: Storage, log: list[_Write], before: int) -> bool:

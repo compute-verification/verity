@@ -31,8 +31,8 @@ configuration, so nothing reads `run_period` but its tests.
 
 | implementation | SPOT | PoUW (Pearl+) | inference-only | PoUS | PoUB | network attester | memory wipe |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `benchmarks/runs/remote.toml` | exists | exists | exists | never written | never written | never written | never written |
-| `benchmarks/runs/onsite_full.toml` | exists | exists | exists | exists | exists | exists | exists |
+| `tools/verity/configurations/remote.toml` | exists | exists | exists | never written | never written | never written | never written |
+| `tools/verity/configurations/onsite_full.toml` | exists | exists | exists | exists | exists | exists | exists |
 
 exists: the configuration lists the protocol; never written: it does not list it. `verity run` refuses both
 (`no-table`): no table declares their workload.
@@ -57,7 +57,7 @@ Fixed for every implementation: the formats `verity/config/v0` and `v1`, and the
 ## Try it
 
 ~~~sh
-uv run verity run benchmarks/runs/remote_list.toml --dry-run
+uv run verity run tools/verity/configurations/remote_list.toml --dry-run
 ~~~
 
 It runs nothing and needs no GPU, but needs the lists' Lean host built (`lake build product`): it prints a `PLAN`

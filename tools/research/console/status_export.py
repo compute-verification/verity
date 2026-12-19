@@ -40,7 +40,7 @@ LOCK = "lean-audit.json"
 ART = re.compile(r"art:[0-9a-f]{64}")
 RUN = re.compile(r"r\d{8}-\d{6}-[0-9a-f]{4}")
 #: a table renderer's path -> {the call naming a row's runs of record: how its `what` reads, from the call's first argument}
-RENDERERS = {"benchmarks/harness/verity_bench/served_table.py": {"Protocol": "{}", "Breakdown": "{}, where its time goes by span"}}
+RENDERERS: dict[str, dict[str, str]] = {}
 
 
 def git(root: Path, *args: str) -> bytes:

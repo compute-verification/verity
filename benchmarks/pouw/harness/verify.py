@@ -81,7 +81,7 @@ def now() -> str:
 
 def panel_rows(result: dict, every: bool = False) -> list[tuple[str, str, dict]]:
     """(arm, shape label, panel block) of every arm row the run reported a panel block for; with `every`, of every arm row,
-    one without a panel block verified into a ``verified`` block of its own (`verity bench overhead`'s rows)."""
+    one without a panel block verified into a ``verified`` block of its own (`verity bench pouw`'s rows)."""
     out = []
     for s in result.get("shapes", []):
         for name, r in (s.get("arms") or {}).items():
@@ -311,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--commit", default=settings.RESEARCH_SOURCE_SHA)
     p.add_argument("--out", type=Path, help="write the result here instead of rewriting RESULT_JSON")
     p.add_argument("--every-row", action="store_true",
-                   help="verify every arm row, not only the panel's (verity bench overhead: a scheme at every shape)")
+                   help="verify every arm row, not only the panel's (verity bench pouw: a scheme at every shape)")
     g = p.add_argument_group("the attempt records (ledger.py)")
     g.add_argument("--tier", choices=L.TIERS, default=settings.POUW_TIER,
                    help="2a: a one-GPU screen (the default); 2b: a timed whole-node window, the panel's measurements")

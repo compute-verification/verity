@@ -170,8 +170,7 @@ def test_a_launch_that_names_no_environment_takes_the_one_the_bootstrap_recorded
     ran = sourced(XDG_STATE_HOME=str(state))
     assert ran.returncode == 2 and f"({tmp_path}/gone)" in ran.stderr
 
-@pytest.mark.parametrize("script", ["benchmarks/harness/overhead_node.sh",
-                                    *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "benchmarks/harness/setup").glob("*.sh"))])
+@pytest.mark.parametrize("script", sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "benchmarks/harness/setup").glob("*.sh")))
 def test_a_point_script_names_no_nodes_directory_and_no_card_by_name(script):
     """The toolkit is the kit's (`machine.py toolkit`), the card's arch its file's (`machine.py arch`), the Python the
     launch's, and a cache the user's: a script that names one of our nodes' paths, or tells a card by its name, refuses

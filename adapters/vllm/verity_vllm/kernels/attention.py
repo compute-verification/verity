@@ -161,6 +161,23 @@ def long_row_keys(keys: int, topk: int) -> int:
     return ceil_div(keys, topk) * topk
 
 
+def rotary(head_size: int, neox: bool, writes: tuple[str, ...]) -> Signature:
+    """`_C.rotary_embedding` over ``writes`` in place, each read and written at its token and head strides; its
+    constants are the rotary embedding's ``head_size`` and ``is_neox`` style (`RotaryEmbedding.forward_cuda`)."""
+    return Signature(ROTARY, Entry.DISPATCHER, writes=writes, constants={"head_size": head_size, "is_neox": neox})
+
+
+def ragged_constants(requests: int, longest: int, scale: float) -> dict[str, int | bool | str]:
+    """`trtllm_ragged_attention_deepseek`'s constants as vLLM's prefill without context calls it
+    (`TrtllmRaggedPrefillBackend.run_prefill_new_tokens`): ``requests`` prefills, its query and key lengths both the
+    ``longest``'s, causal, no log-sum-exp; and FlashInfer's defaults for what vLLM leaves out (its backend, no SAGE
+    blocks)."""
+    return {"backend": "trtllm-gen", "batch_size": requests, "bmm1_scale": repr(float(scale)), "bmm2_scale": "1.0",
+            "enable_pdl": False, "is_causal": True, "max_kv_len": longest, "max_q_len": longest,
+            **{f"num_elts_per_sage_attn_blk.{i}": 0 for i in range(4)}, "o_sf_scale": "1.0", "return_lse": False,
+            "window_left": -1}
+
+
 @dataclass(frozen=True, kw_only=True)
 class Rotary:
     """vLLM's `_C.rotary_embedding` over grouped-query attention's query and key in place: each launch row's heads
@@ -174,10 +191,10 @@ class Rotary:
             raise Refused("kernel-missing", f"{invocation.module}: a rotation of {model.rope.dim} of {a.head_dim} dimensions"
                                        f"{' pairing adjacent ones' if model.rope.interleaved else ''}")
         every, cs = range(invocation.launch_tokens), operand("cos_sin_cache", "rope")
-        return (Launch(signature=Signature(ROTARY, Entry.DISPATCHER, writes=("query", "key")), calls=tuple(
+        return (Launch(signature=rotary(a.head_dim, True, ("query", "key")), calls=tuple(
             _call(rope.RotaryEmbedding, rope.launch(routine="vllm", heads=heads, head_dim=a.head_dim, rotary_dim=a.head_dim,
-                                                    is_neox=True), {"x": operand(argument, name), "cos_sin": cs},
-                  {"out": operand(argument, name)}, every)
+                                                    is_neox=True), {"x": operand(argument, name, view=STRIDED), "cos_sin": cs},
+                  {"out": operand(argument, name, view=STRIDED)}, every)
             for argument, name, heads in (("query", "q", a.heads), ("key", "k", a.kv_heads)))),)
 
 
@@ -353,8 +370,8 @@ class SparseMlaIndexer:
         a = sparse_mla(model, invocation, configuration)
         ix = a.indexer
         attention, dense = attention_split(a, invocation, configuration)
-        if dense and not attention.decode:
-            return ()  # the dense prefill reads no selection, and vLLM skips the indexer for it
+        if dense and not attention.decode and invocation.layer != len(model.layers):
+            return ()  # the dense prefill reads no selection; vLLM skips the indexer for it but on the draft layer
         rows = indexer_split(invocation, configuration)
         b = Builder()
         decode, prefill = range(rows.decode), range(rows.decode, len(rows.keys))
@@ -501,11 +518,11 @@ class SparseMla:
                                        "from the fp8 cache and merges, and no plan of this kernel computes")
         n, NH, DN, DR, DV = tokens(invocation), a.heads, a.nope, a.rope, a.v_head
         every = range(n)
-        rotate = Launch(signature=Signature(ROTARY, Entry.DISPATCHER, writes=("query",)), calls=(
+        rotate = Launch(signature=rotary(DR, False, ("query",)), calls=(
             _call(rope.RotaryEmbedding, rope.launch(routine="vllm", heads=NH, head_dim=DR, rotary_dim=DR, is_neox=False),
-                  {"x": operand("query", "q", columns=column_runs(DN, DR, DN + DR, NH)),
+                  {"x": operand("query", "q", view=STRIDED, columns=column_runs(DN, DR, DN + DR, NH)),
                    "cos_sin": operand("cos_sin_cache", "rope")},
-                  {"out": operand("query", "q_pe")}, every),))
+                  {"out": operand("query", "q_pe", view=STRIDED)}, every),))
         join = Launch(signature=Signature("aten.cat.default", Entry.DISPATCHER, writes=(), constants={"dim": -1}), calls=())
         kv = relabel(self.linear.launches(replace(invocation, launch_tokens=n, features=(a.kv_latent, NH * (DN + DV))),
                                           model, configuration), "kv_b_proj.", {"x": "latent", "y": "kvb"})
@@ -519,7 +536,8 @@ class SparseMla:
                     mha_prefill.MultiHeadAttentionPrefill,
                     mha_prefill.launch(masked=False, separate_rope=True, start=0, position=i, heads=NH, nope=DN, rope=DR, value=DV,
                                        tile=TILE_KV, step=self.dot, scale=a.scale),
-                    {"query_nope": replace(operand("tensors.0", "q", columns=column_runs(0, DN, DN + DR, NH)), launch=1),
+                    {"query_nope": replace(operand("tensors.0", "q", view=STRIDED, columns=column_runs(0, DN, DN + DR, NH)),
+                                           launch=1),
                      "query_rope": Wired(launch=0, calls=(0,), port="out", rows=range(t, t + 1)),
                      "key_nope": Wired(**kvb, columns=column_runs(0, DN, DN + DV, NH)),
                      "key_rope": Argument(argument="key", rows=(Window(start=(first, 0, DN), size=(i + 1, 1, DR), order=(0, 1, 2),
@@ -527,8 +545,9 @@ class SparseMla:
                                         view=ViewRule.ROW_MAJOR, holds=Operand(name="k_pe")),
                      "value": Wired(**kvb, columns=column_runs(DN, DV, DN + DV, NH))},
                     {"out": operand("out", "o")}, range(t, t + 1)))
+        longest = max(s.length for s in invocation.spans)
         ragged = Launch(signature=Signature("flashinfer.prefill.trtllm_ragged_attention_deepseek", Entry.PYTHON, writes=("out",),
-                                            constants={"bmm2_scale": 1, "o_sf_scale": 1, "window_left": -1}),
+                                            constants=ragged_constants(len(invocation.spans), longest, a.scale)),
                         calls=tuple(calls))
         return (rotate, join, *kv, ragged)
 

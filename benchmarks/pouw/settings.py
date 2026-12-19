@@ -77,16 +77,15 @@ REGISTRY = Registry(
     S("REPS", int, 5, VALUE, "each kernel's timed repetitions after a warm-up"),
     # ---------------------------------------------------------------- the vLLM arm (pearl_c_vllm)
     S("PEARLC_KERNEL", str, None, VALUE, "the kernel directory the arm serves with; unset, the tree's of its kernel scheme on "
-                                         "the card (bench_arm.kernel_directory)"),
+                                         "the card"),
     S("PEARLC_CUBIN", str, None, VALUE, "the cubin the arm loads; unset, the kernel directory's build.sh cubin"),
     S("PEARLC_SCHEME", str, None, VALUE, "the kernel scheme served_pearlplus.sh's Pearl-C period names; unset, "
                                          "the one Pearl+ declares (run.schemes pearl-plus option)"),
     S("PEARLC_SCHEDULE", str, "deferred", VALUE, "when the arm's hashes run: deferred (the served schedule) or serial"),
     S("PEARLC_BENCH_EPOCH", int, 20261014, VALUE, "the arm's PoUW epoch"),
-    S("PEARLC_CHALLENGER_GATE", str, None, WHERE, "infra's gate as an ssh command: with PEARLC_CHALLENGER_PEER, the salt coin "
-                                                  "is a live session's on the auditor device"),
+    S("PEARLC_CHALLENGER_GATE", str, None, WHERE, "infra's gate as an ssh command: served_passes.py verify refuses it, "
+                                                  "since no live draw is built"),
     S("PEARLC_CHALLENGER_PEER", str, None, WHERE, "this node's name in the challenger host's peers"),
-    S("PEARLC_CHALLENGER_LANE", str, "vllm", WHERE, "the lane the gate key is registered for"),
     S("PEARLC_PRIVATE", str, None, WHERE, "the directory outside every run output where served_passes.py serve's Pearl+ "
                                           "keeps its salt epoch's number (pouw.scheme.spend_epoch); a live session needs it"),
     S("PEARLC_GPU_UTIL", float, 0.55, VALUE, "vLLM's gpu_memory_utilization under the arm"),
@@ -123,8 +122,7 @@ REGISTRY = Registry(
     S("POUW_LIBNVML", str, "libnvidia-ml.so.1", WHERE, f"NVML, for the harness's clocks and power: {LIB}"),
     S("POUW_TIER", str, "2a", VALUE, "the evidence tier verify.py records a variant at (ledger.TIERS)"),
     S("POUW_LEDGER_PUBLISH", one, False, WHERE, "1: verify.py publishes the variant's record to the ledger"),
-    S("VERITY_BENCH_CUBIN", str, None, WHERE, "the cubin `verity bench overhead run --cubin ART` sent (verity_bench's "
-                                              "overhead_node sets it), which pearl_c_sm90's overhead arm loads; unset, the "
+    S("VERITY_BENCH_CUBIN", str, None, WHERE, "the cubin `verity bench pouw` hands the arm (benchmark.py sets it), which pearl_c_sm90's overhead arm loads; unset, the "
                                               "arm builds one, for development only"),
     S("HZ_STAGE", str, "fast", WHERE, "how a hiding tile is staged: fast (fast_stage's patches) or library, the same bytes"),
     S("HZ_SALTS", str, None, WHERE, "a file of the hiding tile's rows' salts: read when it exists, else written with the "

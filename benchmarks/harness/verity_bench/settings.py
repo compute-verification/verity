@@ -27,21 +27,10 @@ from verity_config.settings import VALUE, WHERE, Registry, Setting
 
 S = Setting
 REGISTRY = Registry(__file__, ("VERITY_BENCH_",),
-    # ---- the dispatcher and a point's job (jobs.py, run_point.sh, env.sh, setup/)
+    # ---- a GPU script's environment (env.sh)
     S("VERITY_BENCH_VENV", str, None, WHERE, "the node's pinned-vLLM Python a point runs under (env.sh), which "
       "the launch gives, else the environment the launch runs in ($VIRTUAL_ENV), else the one pod_bootstrap.sh recorded "
       "(${XDG_STATE_HOME:-$HOME/.local/state}/verity-bench/venv; a point refuses with none): an interpreter, whose vLLM and torch versions the result's identity records"),
-    S("VERITY_BENCH_SETUP", str, None, VALUE, "the spec's setup script, which run_point.sh sources before the point's Python "
-      "(the dispatcher sets it from the spec; a point refuses any other)"),
-    # ---- a steady-state point's node side (steady_point.sh, steady_node.py)
-    S("VERITY_BENCH_STEADY_PY", str, None, WHERE, "the Python (3.12 with numpy and blake3) the spec's setup made on the "
-      "node, which runs a steady-state point's node side, the stager and the script that times the provers"),
-    S("VERITY_BENCH_STEADY_BIN", str, None, WHERE, "the prover the spec's setup built on the node, which a steady-state "
-      "point's provers and verifiers run; its SHA-256 is in the point's record"),
-    S("VERITY_BENCH_STEADY_SCRATCH", str, "/dev/shm", WHERE, "where a steady-state point stages its statement and keeps "
-      "the provers' session files, in a directory of its own that it removes at its end; a spec's setup exports a "
-      "directory on the node's disk where a row's statement is fetched from the store"),
-    S("CUDA_VISIBLE_DEVICES", str, None, WHERE, "the card gpu-lease gave a steady-state point's timed step"),
     S("VERITY_BENCH_TRIAL", str, None, VALUE, "a trial run (a probe from a branch, a study at other settings, a stand-in): "
       "set to anything but 0, the kit's writer writes its measurements to out/trial-measurements.json and none to the "
       "result, which says trial (verity_bench.kit.is_trial)"),
@@ -56,13 +45,9 @@ REGISTRY = Registry(__file__, ("VERITY_BENCH_",),
     # ---- gpu-lease's (the kit's host stamp)
     S("GPU_LEASE_UUID", str, None, WHERE, "the UUIDs of the GPUs gpu-lease leased the job (it sets them), which the host stamp "
       "reads the clocks of; unset, every GPU of the host"),
-    S("GPU_LEASE_ON", str, None, WHERE, "the cards a point's lease is asked of (gpu-lease's --on: a vLLM point's, a list; a "
-      "steady-state point's, one index); unset, any card"),
-    S("GPU_LEASE_CORES", str, None, WHERE, "the CPUs a vLLM point's lease pins it to (gpu-lease's --cores, 34-43); unset, "
-      "none"),
     elsewhere=(
         "VERITY_BENCH_FULL",       # tests/benchmarks/numerical/bench/test_instances.py's opt-in
-        "VERITY_BENCH_CUBIN",      # `verity bench overhead run --cubin`'s file, which overhead_node sets and a scheme's arm loads
+        "VERITY_BENCH_CUBIN",      # the cubin `verity bench pouw` hands the Pearl+ arm (benchmarks/pouw/settings.py)
     ), shared=False)
 del S
 

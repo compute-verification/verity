@@ -125,7 +125,7 @@ means = "what a protocol declares"
 
 [[tree]]
 path = "verity/build.py"
-means = "reads a configuration, the file `verity run CONFIG` takes (a .toml in benchmarks/runs/), and builds the list of its subprotocols, as a spec on the loop"
+means = "reads a configuration, the file `verity run CONFIG` takes (a .toml in tools/verity/configurations/), and builds the list of its subprotocols, as a spec on the loop"
 
 [[tree]]
 path = "verity/errors.py"

@@ -1,6 +1,6 @@
 """One flag name per concept across the workspace's command lines, so an agent who learned one CLI can use the next.
 
-The CLIs (`research`, `cluster`, `ops`, `circuit-check`, `verity`, `verity-bench`, `verity-vllm`) grew separately, and the
+The CLIs (`research`, `cluster`, `ops`, `circuit-check`, `verity`, `verity-vllm`) grew separately, and the
 same idea picked up different flags: the machine a command acts on was `--on`, `--node` or `--machine`; the handle acting was
 `--as`, `--by` or `--handle`, and `--by` also meant a filter or a time bucket. The canonical names:
 

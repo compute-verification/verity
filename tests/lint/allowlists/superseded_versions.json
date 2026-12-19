@@ -200,8 +200,6 @@
     {"file": "library/circuits/op_circuits/registry/value_inputs.py", "kind": "superseded", "symbol": "RMSNormTriton", "detail": "RMSNormTriton_v3"},
     {"file": "verity/circuits/charge/arith_encode.py", "kind": "superseded", "symbol": "ChargeCount", "detail": "ChargeCount_v1"},
     {"file": "verity/circuits/charge/charge_chain.py", "kind": "superseded", "symbol": "ChargeLink", "detail": "ChargeLink_v1"},
-    {"file": "adapters/vllm/verity_vllm/compiler/compile_slice.py", "kind": "superseded", "symbol": "CompileSlice", "detail": "CompileSlice_v1"},
-    {"file": "adapters/vllm/verity_vllm/compiler/compile_slice.py", "kind": "superseded", "symbol": "CompileSliceRowGroups", "detail": "CompileSliceRowGroups_v1"},
     {"file": "verity/protocols/accounting/memory/poub/verifier/commitments/gates/block_check.py", "kind": "superseded", "symbol": "BlockOpeningCheck", "detail": "BlockOpeningCheck_v1"},
     {"file": "verity/protocols/accounting/memory/poub/verifier/commitments/gates/block_check.py", "kind": "superseded", "symbol": "LeafMatch", "detail": "LeafMatch_v1"},
     {"file": "verity/protocols/accounting/compute/pouw/prover/circuit/inert_bound.py", "kind": "superseded", "symbol": "Pc8CallCap", "detail": "Pc8CallCap_v1"},

@@ -7,4 +7,4 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
 inputs = ["benchmarks/bench.py", "benchmarks/workload.py", "benchmarks/memory", "library/datasets", "AGENTS.md",
-          "calibration/hardware/cards", "benchmarks/poub_session"]
+          "calibration/hardware/cards", "benchmarks/memory/session"]

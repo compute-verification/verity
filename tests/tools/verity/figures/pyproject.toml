@@ -11,5 +11,5 @@ pythonpath = ["../../../.."]
 inputs = ["tools/verity/figures", "calibration/census/deployments.json", "calibration/census/adversary.json", "verity",
           "tools/config/verity_config", "security/Proofs/Properties/Verity/Sampled/Instance.lean",
           "security/Proofs/Flock/Claims/NumbersTable.lean", "security/Properties/Verity/Game.lean",
-          "security/Proofs/Flock/Soundness/Discharge/ZkBind/Rate.lean", "benchmarks/runs/remote.toml",
-          "benchmarks/spot_figures/cards/commitment.all.json"]
+          "security/Proofs/Flock/Soundness/Discharge/ZkBind/Rate.lean", "tools/verity/configurations/remote.toml",
+          "tools/verity/figures/commitment.all.json"]

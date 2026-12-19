@@ -567,7 +567,7 @@ owner = "infra"
 # through vy-verifier-gate (verity/protocols/accounting/memory/poub/attester/live_verifier/host.py): once installed, `sudo vy-verifier-setup GATE_KEYS TUNNEL_KEYS --lock`
 # (GATE_KEYS: `LANE TYPE BASE64 [COMMENT]` a line, LANE `-` for a key that reads only; TUNNEL_KEYS: `prover|challenger ADDRESS TYPE
 # BASE64 [COMMENT]`, the audited node's tunnel key and vy-challenger-1's; setup.sh), `sudo systemctl reload ssh`, then
-# `git archive COMMIT verity benchmarks/poub_session calibration/hardware calibration/rate_squaring/gamma.py tools/research/src/research
+# `git archive COMMIT verity benchmarks/memory/session/sheets.py calibration/hardware calibration/rate_squaring/gamma.py tools/research/src/research
 # tools/research/store.pod.toml | ssh vy-admin@HOST sudo vy-verifier-pin COMMIT`. /etc/vy/verifier.json is the host's challenger
 # and each audited node's kind, figures and ingress rate; the store's credential is infra's, in /etc/vy/verifier-store.env
 # (root's, 0600).
@@ -596,7 +596,7 @@ src = "tools/research/src/research/pods/nebius/verifier/figures.py"
 nodes = ["vy-auditor-1", "vy-auditor-2"]
 owner = "infra"
 
-# a peer's figures (verifier.json's `figures`, by its `node`): what the pinned tree's `benchmarks/poub_session/sheets.py NODE`
+# a peer's figures (verifier.json's `figures`, by its `node`): what the pinned tree's `benchmarks/memory/session/sheets.py NODE`
 # writes, made by vy-verifier-figures at each vy-verifier-pin, which refuses the pin when their digest isn't the peer's
 # `figures_sha512`. One entry per node kind the template names
 [[file]]
