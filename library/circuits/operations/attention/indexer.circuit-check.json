@@ -1,6 +1,6 @@
 {
  "definitions": {
-  "MqaLogitsQuery_v1{H=16,D=32}": {
+  "IndexerLogitsShared_v1{heads=16,width=32}": {
    "and": 12096,
    "type": "afaef430ce23bfe65e2fc035e7c01430d3f01cba66b8bdcfec02170502f01d5cac23a12850f981b4935fb3e6dbcf5ff82fdb91e543aa77ea7911c1f8eb478bf2"
   }

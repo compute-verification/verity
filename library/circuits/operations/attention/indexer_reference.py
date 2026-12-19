@@ -94,32 +94,32 @@ def indexer_key(key, weight, bias, rotary, eps: float) -> tuple[list[int], int]:
     return ue8m0(rotate(normed, [int(c) for c in rotary], R))
 
 
-def indexer_query_head(query, rotary, weight: int, H: int, routine: str) -> tuple[list[int], int]:
+def indexer_query_head(query, rotary, weight: int, heads: int, routine: str) -> tuple[list[int], int]:
     """`IndexerQueryHead_v1`: one head's rotation, quantisation and weight."""
     D = len(query)
     x = rotate([cvt(int(v)) for v in query], [int(c) for c in rotary], len(rotary))
     if routine == "triton":
         q, scale = ue8m0(x)
-        return q, mul(bits(H ** -0.5), mul(bits(D ** -0.5), mul(scale, cvt(int(weight)))))
+        return q, mul(bits(heads ** -0.5), mul(bits(D ** -0.5), mul(scale, cvt(int(weight)))))
     amax = fmaxf(F_1EM4, tree([fabs(v) for v in x], fmaxf))
     e = (iadd(mul(amax, F_INV448), 0x007FFFFF)) & 0x7F800000
     inv = (0x7F000000 - e) & M32
-    return [e4m3(mul(v, inv)) for v in x], mul(mul(cvt(int(weight)), e), bits(D ** -0.5 * H ** -0.5))
+    return [e4m3(mul(v, inv)) for v in x], mul(mul(cvt(int(weight)), e), bits(D ** -0.5 * heads ** -0.5))
 
 
-def mqa_logit(query, weights, key, scale: int, architecture: str) -> int:
-    """`MqaLogit_v1`: one query token's logit at one key."""
+def indexer_logit(query, weights, key, scale: int, routine: str) -> int:
+    """`IndexerLogitsElement_v1`: one query token's logit at one key."""
     H, D = len(query), len(key)
-    dot = (P.BlackwellE4m3QmmaDot32 if architecture == "blackwell" else P.HopperE4m3QgmmaDot32).evaluate
+    dot = (P.BlackwellE4m3QmmaDot32 if routine == "deepgemm_tcgen05" else P.HopperE4m3QgmmaDot32).evaluate
     key = [int(v) for v in key]
     acc = []
     for h in range(H):
         a = 0
         for s in range(D // 32):
             a = dot(a, *key[32 * s:32 * s + 32], *[int(v) for v in query[h][32 * s:32 * s + 32]])
-        acc.append(add(a, fabs(a)) if architecture == "blackwell" else fmaxf(a, 0))
+        acc.append(add(a, fabs(a)) if routine == "deepgemm_tcgen05" else fmaxf(a, 0))
     w = [int(v) for v in weights]
-    if architecture == "blackwell":
+    if routine == "deepgemm_tcgen05":
         lanes = []
         for lane in range(4):
             s = 0
@@ -158,8 +158,8 @@ def rms_scale(x: list[int], eps: float) -> int:
     return rsqrt(add(bits(eps), mul(scale_a(total, n), rcp(n))))
 
 
-def latent_row(kv, weight, rotary, eps: float, fmt: str, tile: int | None = None, scale: int | None = None):
-    """`LatentRow_v1`: [bf16(y) | k_pe], y = (r * x) * w the normed row, k_pe its rope; and the cache bytes of ``fmt``."""
+def latent_cache_row(kv, weight, rotary, eps: float, fmt: str, tile: int | None = None, scale: int | None = None):
+    """`LatentCacheRow_v1`: [bf16(y) | k_pe], y = (r * x) * w the normed row, k_pe its rope; and the cache bytes of ``fmt``."""
     R = len(rotary)
     K = len(kv) - R
     x = [cvt(int(v)) for v in kv[:K]]
@@ -194,8 +194,8 @@ def latent_row(kv, weight, rotary, eps: float, fmt: str, tile: int | None = None
     return row, q, scales
 
 
-def mla_query_head(nope, rope, rotary, scale: float) -> list[int]:
-    """`MlaQueryHead_v1`: [e4m3(f32(nope_i) / SCALE) | e4m3(r_j / SCALE)], the division by its reciprocal."""
+def attention_query_head(nope, rope, rotary, scale: float) -> list[int]:
+    """`LatentAttentionQueryHead_v1`: [e4m3(f32(nope_i) / query_scale) | e4m3(r_j / query_scale)], the division by its reciprocal."""
     inv = div(bits(1.0), bits(scale))
     rot = rotate([cvt(int(v)) for v in rope], [int(c) for c in rotary], len(rotary))
     return [e4m3(mul(v, inv)) for v in [cvt(int(v)) for v in nope] + rot]
