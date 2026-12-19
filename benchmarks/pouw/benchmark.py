@@ -114,8 +114,8 @@ def reference() -> Any:
     return sys.modules[name]
 
 
-def replayed(run: Any, x: Any, weight: Any, out: Path, draws: int) -> Guard:
-    """Whether the reference replay accepts a pass of one call that ``run`` retains under ``out``, at ``draws`` tiles
+def replayed(run: Any, x: Any, weight: Any, out: Path, samples: int) -> Guard:
+    """Whether the reference replay accepts a pass of one call that ``run`` retains under ``out``, at ``samples`` tiles
     sampled on this process's coins."""
     kept = out / "pass"
     run.begin(retain=str(kept))
@@ -123,20 +123,20 @@ def replayed(run: Any, x: Any, weight: Any, out: Path, draws: int) -> Guard:
     run.end()
     (kept / "coins.json").write_text(json.dumps(run.coins.to_json()) + "\n")
     replay = reference()
-    verdict = replay.verify(kept / "manifest.json", draws, os.cpu_count() or 1, commit()[0], source=os.urandom(32),
+    verdict = replay.verify(kept / "manifest.json", samples, os.cpu_count() or 1, commit()[0], source=os.urandom(32),
                             fast=True, coins=replay.epoch_coins(kept / "coins.json"))
     return Guard(bool(verdict["accepted"]), f"Pearl+'s reference replay of a retained pass of the timed call: "
                                             f"{verdict['line']}")
 
 
-PARAMETERS: dict[str, Parameter] = {"m": 2048, "n": 8192, "k": 8192, "calls": 8, "reps": 20, "draws": 3, "cubin": ""}
+PARAMETERS: dict[str, Parameter] = {"m": 2048, "n": 8192, "k": 8192, "calls": 8, "reps": 20, "samples": 3, "cubin": ""}
 
 
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
     """An m x k activation through one n x k linear: each repetition a pass of ``calls`` calls on each side in turn."""
     if configuration not in CONFIGURATIONS:
         raise Refused(f"--configuration {configuration}: a PoUW scheme, one of {', '.join(CONFIGURATIONS)}")
-    m, n, k, calls, reps, draws = (int(p[name]) for name in ("m", "n", "k", "calls", "reps", "draws"))
+    m, n, k, calls, reps, samples = (int(p[name]) for name in ("m", "n", "k", "calls", "reps", "samples"))
     if reps < 2:
         raise Refused("--reps: at least 2, for an interval")
     c = card(configuration, p)
@@ -147,9 +147,9 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         raise Refused(f"--calls: 1 to {pearl_c.CALL_CAPACITY}, the calls one pass holds")
     if bad := pearl_c.refusals(c.scheme, {0: (n, k)}):
         raise Refused(f"{c.scheme} takes no {n} x {k} linear: {'; '.join(bad)}")
-    drawn = torch.Generator().manual_seed(0)
-    weight = (torch.randn(n, k, generator=drawn) / k ** 0.5).to(torch.bfloat16).to(c.device)
-    x = torch.randn(m, k, generator=drawn).to(torch.bfloat16).to(c.device)
+    seeded = torch.Generator().manual_seed(0)
+    weight = (torch.randn(n, k, generator=seeded) / k ** 0.5).to(torch.bfloat16).to(c.device)
+    x = torch.randn(m, k, generator=seeded).to(torch.bfloat16).to(c.device)
     kernel = c.kernel.run
     run = served(c, weight, calls * kernel.cdiv(-(-m // pearl_c.ROW_ALIGN) * pearl_c.ROW_ALIGN, kernel.TILE)
                  * (n // kernel.TILE), calls * m)
@@ -170,7 +170,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     for _ in range(reps):
         run.begin()
         took.append((c.seconds(stock_pass), c.seconds(pouw_pass)))
-    guard = replayed(run, x, weight, out, draws)
+    guard = replayed(run, x, weight, out, samples)
     run.finish()
     return Measured({"useful_share": [s / q for s, q in took], "slowdown": [q / s for s, q in took]}, guard, c.binaries)
 

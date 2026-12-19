@@ -15,7 +15,7 @@ torch = pytest.importorskip("torch")
 from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c import Kernel, kernel as loader  # noqa: E402
 
 SCHEME = "pearl-c-h100-v1-h3"
-SMALL = {"m": 16, "n": 128, "k": 1024, "calls": 2, "reps": 3, "draws": 1, "cubin": "pearl_c_sm90.cubin"}
+SMALL = {"m": 16, "n": 128, "k": 1024, "calls": 2, "reps": 3, "samples": 1, "cubin": "pearl_c_sm90.cubin"}
 #: a pass of stock GEMMs and of PoUW calls, in seconds, as the scripted clock gives them
 STOCK, POUW = 2.0, 5.0
 
@@ -80,7 +80,7 @@ def card(monkeypatch: pytest.MonkeyPatch) -> R.Card:
 
 def test_each_repetition_is_a_pass_of_calls_on_each_side(tmp_path: Path, card: R.Card,
                                                          monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(R, "replayed", lambda run, x, weight, out, draws: B.Guard(True, "accepted"))
+    monkeypatch.setattr(R, "replayed", lambda run, x, weight, out, samples: B.Guard(True, "accepted"))
     r = B.run("pouw", R.BENCHMARK, "pearl-plus", SMALL, tmp_path)
     share, slowdown = r.numbers
     assert r.guard.held and (share.value, share.n) == (pytest.approx(STOCK / POUW), 3)
@@ -102,14 +102,14 @@ def test_the_guard_is_the_reference_replays_verdict_on_a_retained_pass_and_a_rej
             return json.loads(path.read_text())
 
         @staticmethod
-        def verify(manifest: Path, draws: int, jobs: int, commit: str, **given) -> dict:
-            asked.update(given, draws=draws, manifest=json.loads(manifest.read_text()))
+        def verify(manifest: Path, samples: int, jobs: int, commit: str, **given) -> dict:
+            asked.update(given, samples=samples, manifest=json.loads(manifest.read_text()))
             return {"accepted": False, "line": "REJECT tile 0"}
 
     monkeypatch.setattr(R, "reference", Replay)
     r = B.run("pouw", R.BENCHMARK, "pearl-plus", SMALL, tmp_path)
     assert not r.guard.held and r.guard.checked.endswith("REJECT tile 0") and r.numbers == ()
-    assert asked["draws"] == SMALL["draws"] and asked["fast"] and len(asked["source"]) == 32
+    assert asked["samples"] == SMALL["samples"] and asked["fast"] and len(asked["source"]) == 32
     assert asked["manifest"]["scheme"] == SCHEME and asked["coins"] == asked["manifest"]["coins"]
 
 

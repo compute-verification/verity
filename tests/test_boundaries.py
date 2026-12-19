@@ -151,7 +151,7 @@ BENCHMARKS_IMPORTERS = {
                                                                        "(`unplaced/pouw/h1_lanes/leaf.py`)",
     "tests/verity/circuits/ops/test_tc_probe_families.py": "circuits: the tensor-core probe's families "
                                                               "(`calibration/tc_probe`)",
-    "unplaced/memory/session/sheets.py": "memory-accounting: each GPU's squaring ceiling "
+    "unplaced/memory/session/sheets.py": "memory-accounting: each GPU's maximum squaring rate "
                                          "(`calibration/rate_squaring/gamma.py`)",
     "tests/unplaced/pouw/test_opcode_probe.py": "compute-accounting: the opcode probe's tests read the machine model "
                                                 "(`calibration/machine_model`)",
