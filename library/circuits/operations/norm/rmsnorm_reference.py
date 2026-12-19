@@ -112,10 +112,41 @@ def _chain_triton(v: list[int]) -> int:
     return acc
 
 
+def row_sum(p: np.ndarray, lanes: int) -> np.ndarray:
+    """`Reduce.cuh`'s float4 sum of each row of p (rows, width) of f32 words at ``lanes`` threads, NaN 0x7FFFFFFF."""
+    from op_circuits.numerics import torch_kernels as TK
+
+    R, H = p.shape
+    sums = []
+    for lane in range(lanes):
+        acc = [np.zeros(R, np.uint32) for _ in range(4)]
+        for v in range(lane, H // 4, lanes):
+            acc = [TK.add(a, p[:, 4 * v + i]) for i, a in enumerate(acc)]
+        sums.append(TK.add(TK.add(TK.add(acc[0], acc[1]), acc[2]), acc[3]))
+    off = lanes // 2
+    while off:
+        sums = [TK.add(sums[i], sums[i + off]) for i in range(off)]
+        off //= 2
+    return sums[0]
+
+
+def _aten(block: int, x: np.ndarray, w: np.ndarray, eps: int):
+    from op_circuits.numerics import torch_kernels as TK
+
+    x32 = TK.f32(x)
+    s = row_sum(TK.mul(x32, x32), block)
+    v = TK.add(TK.mul(s, (np.float32(1) / np.float32(x.shape[1])).view(np.uint32)), np.uint32(eps))
+    rstd = MW.rsqrt_approx_words(v, MW.table("rsq")).astype(np.uint32)
+    normed = TK.bf16(TK.mul(x32, rstd[:, None]))
+    return TK.bf16_mul(np.asarray(w)[None, :], normed).astype(np.uint16), normed.astype(np.uint16), rstd
+
+
 def rms_norm(routine: str, block: int, x: np.ndarray, w: np.ndarray, eps: int, residual: np.ndarray | None = None,
              warps: int | None = None):
     """``RmsNorm_v1{width, routine, block, warps, residual}`` on rows of bf16 words ``x`` (shape (..., width)), the weights ``w``, the f32
-    word ``eps``: y, or (y, residual') with ``residual``."""
+    word ``eps``: y, or (y, residual') with ``residual``; under "aten", rows (rows, width) and (y, normed, rstd)."""
+    if routine == "aten":
+        return _aten(block, np.asarray(x, np.uint16), np.asarray(w, np.uint16), eps)
     x = np.asarray(x, np.uint16)
     rows = x.reshape(-1, x.shape[-1])
     if residual is not None:

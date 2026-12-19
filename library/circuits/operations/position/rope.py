@@ -8,7 +8,9 @@
 
 ``pairing`` pairs coordinate i with i + width/2 (``"halves"``) or 2i with 2i + 1 (``"interleaved"``). ``routine`` is the
 kernel: ``"vllm"`` (`_C.rotary_embedding`, each output word one `RotaryEmbeddingElement_v1` traced from the f32 builders,
-NaN 0x7FC0) or ``"inductor"`` (the generated Triton kernel's conversions, FMUL, FFMA and `F2fpBf16` store, NaN 0x7FFF). Under ``norm`` the
+NaN 0x7FC0), ``"inductor"`` (the generated Triton kernel's conversions, FMUL, FFMA and `F2fpBf16` store, NaN 0x7FFF) or
+``"aten"`` (torch's eager ``x * cos + rotate_half(x) * sin``, each product a bf16 multiply and the sum a bf16 add, NaN 0x7FFF:
+`RotaryEmbeddingHeadBf16_v1`, whose gradient is `rope_backward`'s). Under ``norm`` the
 inductor kernel first RMS-normalises each head by the launch's reduction layout and rotates the unrounded f32 result. Each head
 is one `RotaryEmbeddingHead_v1`, the cache row shared. The reference is `rope_reference`.
 """
@@ -19,12 +21,14 @@ from types import SimpleNamespace
 from verity.circuits import boolean as BL
 from verity.circuits.boolean.trace import part
 from verity.circuits.defs import CompositeDefinition, bind
+from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.refs import Coll, array_of, concat, strided_view
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
-__all__ = ["ROUTINES", "RotaryEmbedding", "RotaryEmbeddingElement", "RotaryEmbeddingHead", "PAIRINGS", "launch"]
+__all__ = ["ROUTINES", "RotaryEmbedding", "RotaryEmbeddingElement", "RotaryEmbeddingHead", "RotaryEmbeddingHeadBf16", "PAIRINGS",
+           "launch"]
 
 BF16 = Array(16, BL.BIT)
 F32 = Array(32, BL.BIT)
@@ -32,7 +36,7 @@ BF16_NAN = 0x7FC0
 
 PAIRINGS = ("halves", "interleaved")
 #: each routine and the pairings it rotates in
-ROUTINES = {"vllm": ("halves", "interleaved"), "inductor": ("halves",)}
+ROUTINES = {"vllm": ("halves", "interleaved"), "inductor": ("halves",), "aten": ("halves",)}
 WARP = 32
 
 
@@ -158,6 +162,26 @@ def _inductor_head(B, S, x, cos, sin, weight=None, eps=None):
     return _inductor_rotate(B, D, lo, hi, cos, sin)
 
 
+# --- torch's eager rotation ---------------------------------------------------------------------------------------------------
+
+def _bf16_signature(S):
+    if not isinstance(S.width, int) or S.width < 2 or S.width % 2:
+        raise ValueError(f"RotaryEmbeddingHeadBf16: the head width {S.width} is even and positive")
+    row = Array(S.width, BF16)
+    return (("x", row), ("cos_sin", row)), row
+
+
+def _bf16_head(S):
+    from op_circuits.registry.torch_attention import rope_hf
+
+    return lambda C, *w: rope_hf(C, w[:S.width], w[S.width:])
+
+
+RotaryEmbeddingHeadBf16 = specialized(
+    "RotaryEmbeddingHeadBf16", 1, ("width",), _bf16_head, _bf16_signature,
+    doc="bf16(f32(bf16(x_j c_j)) + f32(bf16(r_j s_j))), r = cat(-x2, x1); NaN 0x7FFF")
+
+
 # --- the operation ------------------------------------------------------------------------------------------------------------
 
 def _check(S) -> None:
@@ -186,6 +210,8 @@ def _head(B, S, x, *rest):
     cos, sin = cos_sin[0:S.width // 2], cos_sin[S.width // 2:S.width]
     if S.routine == "vllm":
         return _vllm_head(B, S, x, cos, sin)
+    if S.routine == "aten":
+        return B.call(bind(RotaryEmbeddingHeadBf16, width=S.width), x, cos_sin)
     return _inductor_head(B, S, x, cos, sin, *rest[:-1])
 
 
