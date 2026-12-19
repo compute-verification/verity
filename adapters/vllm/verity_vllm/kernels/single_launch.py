@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from op_circuits.registry import act, b1, b1_tp2, bf16_gemm_check, cublas_bf16, cuda_rmsnorm, deepgemm, mtp_draft
+from op_circuits.registry import (act, b1, b1_tp2, bf16_gemm_check, cublas_bf16, cuda_rmsnorm, deepgemm, mtp_draft,
+                                  token_select_nan_first)
 from verity.circuits.defs import FunctionDefinition
 
 from ..configuration import Configuration
@@ -186,3 +187,9 @@ def cublas_linear(dot: FunctionDefinition) -> Kernel:
 TOKEN_SELECT = single_launch(
     Signature("aten.argmax.default", D, writes=()), b1.TokenSelect, lambda s, m, c: {"V": m.vocab},
     {"logits": operand("self", "logits")}, {"token": operand("return", "tokens")}, CallRows.TOKENS)
+
+DRAFT_SELECT = single_launch(
+    Signature("aten.argmax.default", D, writes=(), constants={"dim": -1}), token_select_nan_first.TokenSelectNanFirst,
+    lambda s, m, c: {"V": m.vocab}, {"logits": operand("self", "logits")}, {"token": operand("return", "tokens")},
+    CallRows.TOKENS)
+"""A draft pass's selection: torch's argmax over each row of bf16 logits, the first NaN where a row holds one."""

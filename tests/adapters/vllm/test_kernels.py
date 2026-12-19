@@ -59,9 +59,11 @@ def test_every_call_binds_its_definition_at_its_ports() -> None:
 def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> None:
     """The Definitions and statics equal what the old compiler planned for this step but for the later draft passes,
     which this plan launches at two rows (no capture sizes), so their router takes the dot-product tier, and whose
-    positions past the step's rows the old compiler did not plan."""
+    positions past the step's rows the old compiler did not plan, and for the draft passes' token, which they select
+    by torch's argmax."""
     ours = {bind(call.definition, **call.statics).id for call in CALLS}
-    only_ours = {i for i in ours - OLD if not i.startswith(("DsaButterflyRowsPad_v1", "LlBf16DotprodGemm_v1"))}
+    only_ours = {i for i in ours - OLD
+                 if not i.startswith(("DsaButterflyRowsPad_v1", "LlBf16DotprodGemm_v1", "TokenSelectNanFirst_v1"))}
     only_old = {i for i in OLD - ours if not i.startswith("LlBf16SplitKGemm_v1")}
     assert only_ours == set() and only_old == set()
     assert len(ours & OLD) == 78
@@ -171,3 +173,13 @@ def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
         Rotary().launches(one, llama(interleaved=True), C8)
     with pytest.raises(Refused, match="kernel-missing: an all-reduce at one rank"):
         AllReduce().launches(one, llama(), C8)
+
+
+def test_a_draft_pass_selects_its_token_by_torchs_argmax() -> None:
+    """A draft pass's token is `compute_logits(h).argmax(dim=-1)` over bf16 logits: torch's argmax, which takes a row's
+    first NaN, at the one argument the dispatcher shows."""
+    selects = [p for p in PLAN.launches[0] if p.operation == "draft_select"]
+    assert len(selects) == 5
+    for p in selects:
+        assert (p.launch.signature.symbol, p.launch.signature.constants) == ("aten.argmax.default", {"dim": -1})
+        assert [c.definition.name for c in p.launch.calls] == ["TokenSelectNanFirst"]

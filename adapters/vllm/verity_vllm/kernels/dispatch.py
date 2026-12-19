@@ -86,7 +86,8 @@ NO_STEP_RECORDING = NoKernel(why="no evidence run or device pin at this compute 
 NO_PERSISTENT_MATMUL_CIRCUIT = NoKernel(why="the Triton persistent matmul's launch table has no circuit in this package")
 NO_FP8_INVARIANT = NoKernel(why="no block-FP8 linear is batch invariant")
 NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch invariance")
-NO_SEEDED_SAMPLER = NoKernel(why="no op circuit computes the seeded sampler's temperature, top-k, top-p and Gumbel chain")
+NO_SEEDED_SAMPLER = NoKernel(why="V2 samples a seeded request through the greedy sampler's launches with Gumbel noise, and "
+                                 "verifies its drafts by a probability test: no op circuit states those launches")
 
 TRITON_MOE_TILES: Mapping[tuple[str, int, int], Mapping[int, Tile]] = {
     ("NVIDIA H200", 256, 256): {
@@ -191,7 +192,7 @@ def _shared(mode: Mode) -> dict[OperationKey, Kernel | NoKernel]:
     return {("embedding", BF16): S.EMBEDDING, ("rmsnorm", BF16): rms, ("add_rmsnorm", BF16): add_rms,
             ("activation", SILU_AND_MUL): S.SILU_MUL, ("add", BF16): S.ADD, ("all_reduce", BF16): AllReduce(),
             ("all_gather", BF16): AllGather(), ("draft_norm", BF16): S.DRAFT_NORM, ("sample", "greedy"): S.TOKEN_SELECT,
-            ("sample", "seeded"): NO_SEEDED_SAMPLER, ("draft_select", "greedy"): S.TOKEN_SELECT,
+            ("sample", "seeded"): NO_SEEDED_SAMPLER, ("draft_select", "greedy"): S.DRAFT_SELECT,
             ("accept", "greedy"): Verify(), ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
             ("attention", KV_BF16): NO_GQA_CIRCUIT, ("attention", FP8): NO_GQA_CIRCUIT}
 
