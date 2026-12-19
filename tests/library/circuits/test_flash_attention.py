@@ -90,7 +90,7 @@ def test_first_tile_lowers_as_the_replaced_block():
 
 
 @pytest.mark.parametrize("old,module,new", [
-    ("FlashMlaKvRow_v2{DN=16,DR=16,QT=8}", "boolean_flashmla", bind(M.MlaDecodeRow, nope_size=16, rope_size=16, group_size=8)),
+    ("FlashMlaKvRow_v2{DN=16,DR=16,QT=8}", "boolean_flashmla", bind(M.MlaDecodeRow, routine="flashmla", nope_size=16, rope_size=16, group_size=8)),
     ("FlashMlaRowValid_v2", "boolean_flashmla", bind(M.MlaDecodeRowValid)),
 ])
 def test_mla_rows_lower_as_the_replaced_definitions(old, module, new):
@@ -138,7 +138,8 @@ def test_launch_binds_each_architecture():
         masked_from=3)
     assert F.launch("sm120", keys=200, heads=4, kv_heads=1, head_size=128, causal=False)["masked_from"] == 3
     assert F.launch("sm80", keys=200, heads=4, kv_heads=1, head_size=64, queries=200, row=199)["instruction"] == "ampere_mma"
-    assert M.launch(16, (0, 3, 5), 128)["splits"] == (0, 3, 5)
+    assert M.launch("flashmla", 16, 320, (0, 3, 5), window=128)["splits"] == (0, 3, 5)
+    assert M.launch("triton", 20, 40)["splits"] == (0, 2)
     with pytest.raises(ValueError, match="no flash attention rule"):
         F.launch("sm70", keys=4, heads=1, kv_heads=1, head_size=64)
 
@@ -224,3 +225,55 @@ def test_split_gates_are_the_reference(routine, split, lse):
         assert np.array_equal(got, np.stack([np.concatenate([w[0].ravel(), w[1]]) for w in want]))
     else:
         assert np.array_equal(got, np.stack(want))
+
+
+@pytest.mark.parametrize("splits", [(0, 1), (0, 1, 2)])
+def test_mla_v32_reference_is_the_replaced_word_definition_and_its_gates(splits):
+    from verity.circuits.ops import prims as P
+
+    from op_circuits.registry import flashmla as FM
+    from op_circuits.registry import flashmla_dsv32 as V
+
+    NH, DN, DR, QT, BN = 1, 16, 16, 8, 16
+    N = splits[-1] * BN
+    q, rope = _bf16((NH, DN + DR)), _bf16((N, DR))
+    nope = RNG.integers(0, 0x78, (N, DN)).astype(np.uint8)
+    scales = RNG.uniform(0.5, 2, (N, DN // QT)).astype(np.float32).view(np.uint32)
+    index = RNG.integers(-1, 5, N).astype(np.int64) & 0xFFFFFFFF
+    scale = FM.scale_log2_bits(0.25)
+    old = bind(V.FlashMlaV32Decode, NH=NH, SPLITS=splits, DN=DN, DR=DR, QT=QT, BN=BN, DOT=P.HopperBF16WgmmaDot16, SCALE=0.25)
+    want = evaluate(old, q.ravel().tolist(), nope.ravel().tolist(), scales.ravel().tolist(), rope.ravel().tolist(), index.tolist())
+    ref = MR.mla_decode_v32(q, nope, scales, rope, index, scale, splits=splits, group_size=QT, tile=BN)
+    assert np.array_equal(np.array(want, np.uint16).reshape(NH, DN), ref)
+    t = bind(M.MlaDecode, **M.launch("flashmla_v32", NH, N, splits, nope_size=DN, rope_size=DR, group_size=QT, tile=BN))
+    got = evaluate_words(t, q[None], nope[None], scales[None], rope[None], index[None], np.array([scale], np.uint32))[0]
+    assert np.array_equal(got, ref)
+
+
+@pytest.mark.slow
+def test_mla_triton_reference_is_the_replaced_definition_and_its_gates():
+    from verity.circuits.ops.boolean import gemm as BG
+
+    from op_circuits.registry import mla as TM
+
+    H, T, DL, DR, scale = 2, 40, 32, 16, _f32(0.125)
+    q, kv = _bf16((H, DL + DR)), _bf16((T, DL + DR))
+    old = bind(TM.TritonMlaDecode, H=H, T=T, DL=DL, DR=DR, BN=32, SPLITS=1, SCALE=scale, DOT=BG.HopperBF16WgmmaDot16)
+    ref = MR.mla_decode_triton(q, kv, scale, nope_size=DL)
+    assert np.array_equal(evaluate_words(old, q[None], kv[None])[0], ref)
+    t = bind(M.MlaDecode, **M.launch("triton", heads=H, keys=T, nope_size=DL, rope_size=DR))
+    assert np.array_equal(evaluate_words(t, q[None], kv[None], np.array([scale], np.uint32))[0], ref)
+
+
+@pytest.mark.parametrize("old,new", [
+    ("FlashMlaV32KvRow", dict(routine="flashmla_v32", nope_size=16, rope_size=16, group_size=8)),
+])
+def test_mla_v32_row_lowers_as_the_lifted_word_definition(old, new):
+    from verity.circuits.ops.boolean.versions import sigma_lift
+
+    from op_circuits.registry import flashmla_dsv32 as V
+
+    L.registry()
+    a = L.lower(bind(sigma_lift(getattr(V, old), 2, register=False), DN=16, DR=16, QT=8))
+    b = L.lower(bind(M.MlaDecodeRow, **new))
+    assert (b.ands, b.type) == (a.ands, a.type)

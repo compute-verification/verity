@@ -36,20 +36,21 @@ def neg(x: int) -> int:
     return x ^ 0x80000000
 
 
-def stage(nope, scales, rope, valid: int, group_size: int) -> list[int]:
-    x = [bmul(cvt(e4m3(int(n))), e8m0(int(scales[d // group_size]))) for d, n in enumerate(nope)] + [int(r) for r in rope]
+def stage(nope, scales, rope, valid: int, group_size: int, f32_scales: bool = False) -> list[int]:
+    scale_of = (lambda x: cvt(int(x))) if f32_scales else (lambda x: e8m0(int(x)))
+    x = [bmul(cvt(e4m3(int(n))), scale_of(scales[d // group_size])) for d, n in enumerate(nope)] + [int(r) for r in rope]
     return [bsel(valid, w, 0) for w in x]
 
 
-def _split(q, rows, valid, scale: int, tile: int, partial: bool, sink: int | None = None):
-    D = len(q)
+def _split(q, rows, valid, scale: int, tile: int, partial: bool, sink: int | None = None, value_size: int | None = None):
+    D = len(q) if value_size is None else value_size
     nm, lanes, o = None, None, None
     for b in range(len(rows) // tile):
         k, kv = rows[b * tile:(b + 1) * tile], valid[b * tile:(b + 1) * tile]
         s = []
         for c in range(tile):
             acc = 0
-            for t in range(0, D, 16):
+            for t in range(0, len(q), 16):
                 acc = P.HopperBF16WgmmaDot16.evaluate(acc, *q[t:t + 16], *k[c][t:t + 16])
             s.append(sel(kv[c], acc, F_NINF))
         bmax = F_NINF
@@ -80,7 +81,7 @@ def _split(q, rows, valid, scale: int, tile: int, partial: bool, sink: int | Non
     return [mul(x, weight) for x in o], sel(empty, F_NINF, add(log2f(total), neg(nm)))
 
 
-def _combine(lse: list[int], parts: list[list[int]], sink: int) -> list[int]:
+def _combine(lse: list[int], parts: list[list[int]], sink: int | None) -> list[int]:
     mx = F_NINF
     for x in lse:
         mx = fmax(mx, x)
@@ -97,9 +98,11 @@ def _combine(lse: list[int], parts: list[list[int]], sink: int) -> list[int]:
         lanes = [a if b is None else b if a is None else add(a, b) for a, b in zip(lanes[:h], lanes[h:])]
     total = lanes[0]
     g = sel(eq(total, 0), F_PINF, add(log2f(total), mx))
-    g_sink = add(g, log2f(add(F_ONE, ex2f(fma(sink, L2E, neg(g))))))
-    g_none = sel(eq(sink, F_NINF), F_PINF, mul(sink, L2E))
-    ng = neg(sel(eq(g, F_PINF), g_none, g_sink))
+    if sink is not None:
+        g_sink = add(g, log2f(add(F_ONE, ex2f(fma(sink, L2E, neg(g))))))
+        g_none = sel(eq(sink, F_NINF), F_PINF, mul(sink, L2E))
+        g = sel(eq(g, F_PINF), g_none, g_sink)
+    ng = neg(g)
     res = [0] * len(parts[0])
     for s, part in enumerate(parts):
         w = ex2f(add(lse[s], ng))
@@ -126,3 +129,27 @@ def mla_decode(q, nope, scales, rope, index, lengths, sink, scale: int, *, split
         parts = [_split(qh, rows[a * tile:b * tile], valid[a * tile:b * tile], scale, tile, True) for a, b in zip(sp, sp[1:])]
         out.append(_combine([p[1] for p in parts], [p[0] for p in parts], int(sink[h])))
     return np.array(out, dtype=np.uint16)
+
+
+def mla_decode_v32(q, nope, scales, rope, index, scale: int, *, splits, group_size: int, tile: int) -> np.ndarray:
+    """flashmla_v32: q heads x D bf16; nope, scales (f32), rope, index: the rows'. Returns heads x nope_size bf16 words."""
+    N, DV = splits[-1] * tile, nope.shape[1]
+    valid = [int(int(index[r]) & 0xFFFFFFFF != 0xFFFFFFFF) for r in range(N)]
+    rows = [stage(nope[r], scales[r], rope[r], valid[r], group_size, f32_scales=True) for r in range(N)]
+    out = []
+    for h in range(len(q)):
+        qh, sp = [int(x) for x in q[h]], tuple(splits)
+        if len(sp) == 2:
+            out.append(_split(qh, rows, valid, scale, tile, False, F_NINF, DV))
+            continue
+        parts = [_split(qh, rows[a * tile:b * tile], valid[a * tile:b * tile], scale, tile, True, None, DV) for a, b in zip(sp, sp[1:])]
+        out.append(_combine([p[1] for p in parts], [p[0] for p in parts], None))
+    return np.array(out, dtype=np.uint16)
+
+
+def mla_decode_triton(q, kv, scale: int, *, nope_size: int) -> np.ndarray:
+    """triton: q heads x (DL + DR), kv keys x (DL + DR) bf16 words, one split. Returns heads x DL bf16 words (the kernel's numpy
+    model, the operation's word numerics)."""
+    from op_circuits.registry import mla_check
+
+    return mla_check.decode_rows(np.asarray(q, np.uint16), np.asarray(kv, np.uint16), 1, scale, DL=nope_size)["o"]
