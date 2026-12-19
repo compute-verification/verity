@@ -118,6 +118,15 @@ def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
         bind(call.definition, **call.statics)
 
 
+def test_one_rank_gathers_and_norms_each_embedding_in_one_launch() -> None:
+    """Where the rank holds the whole table, the embedding and the norm after it are one launch, the draft's too."""
+    one, _ = plan(world=1, layers=4)
+    fused = [x.launch for x in one.launches[0] if "fused_embed" in x.launch.signature.symbol]
+    assert [x.signature.symbol.rsplit(".", 1)[1] for x in fused[:2]] == ["_fused_embed_norm_kernel",
+                                                                          "_fused_embed_eh_norm_kernel"]
+    assert all([c.definition.id for c in x.calls][0] == "Embedding_v1" for x in fused)
+
+
 def test_the_dispatch_names_the_pins_its_kernels_need() -> None:
     assert DISPATCH.pins == {pins.NCCL_ALGORITHM, pins.CANONICAL_DSA_TOPK}
 

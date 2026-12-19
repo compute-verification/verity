@@ -248,6 +248,24 @@ def test_a_stale_read_is_held_to_nothing() -> None:
     align(changed(p, rank, k, stale), rank, seen(Q30, 0), NO_SLOTS)
 
 
+def outside(symbol: str, written: Storage, marked: bool = True) -> Observed:
+    return Observed(symbol=symbol, entry=Entry.DISPATCHER, constants={}, warps=None, grid=(),
+                    arguments={"self": written, "return": written}, outside=marked)
+
+
+def test_a_launch_outside_the_passes_is_excluded_and_what_it_writes_is_no_calls() -> None:
+    """A launch the observer marks outside every pass aligns to no planned launch; a planned read of what it wrote is
+    refused, and an unnamed launch inside a pass diverges."""
+    p, rank = plan(Q30, 0)
+    ops = seen(Q30, 0)
+    weight = ops[0].arguments["self"]
+    align(p, rank, [outside("aten.mul.Tensor", dataclasses.replace(weight, allocation=-1)), *ops], NO_SLOTS)
+    with pytest.raises(Refused, match="launch 0: call 0 port w: reads registered weights a launch of this step wrote"):
+        align(p, rank, [outside("aten.mul.Tensor", weight), *ops], NO_SLOTS)
+    with pytest.raises(Refused, match="launch 0: symbol 'aten.mul.Tensor' where the plan names"):
+        align(p, rank, [outside("aten.mul.Tensor", weight, marked=False), *ops], NO_SLOTS)
+
+
 def test_a_launch_left_over_diverges() -> None:
     p, rank = plan(Q30, 1)
     short = dataclasses.replace(p, launches=tuple(x[:-1] if r == rank else x for r, x in enumerate(p.launches)))

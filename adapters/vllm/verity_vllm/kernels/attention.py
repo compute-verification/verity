@@ -175,7 +175,7 @@ class NormRope:
                        {"out": operand("q_c_out_ptr", "qa")}, every),
                  _call(dsa_ds_mla.DsaLatentRowFp8, {"KVL": a.kv_latent, "R": a.rope, "EPS": model.eps},
                        {"kv": operand("kv_ptr", "qkv", columns=column_runs(ql, w)), "w": parameter("kv_rms_norm_w_ptr", "kv_a_layernorm.weight"),
-                        "cs": operand("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": parameter("mla_k_scale_ptr", "_k_scale")},
+                        "cs": operand("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": parameter("mla_cache_scale_ptr", "_k_scale")},
                        {"latent": operand("kv_out_ptr", "latent"), "cache": operand("mla_cache_ptr", "kv", TOKEN, _slot_rows(w))}, every)]
         writes = ["q_c_out_ptr", "kv_out_ptr", "kpe_out_ptr", "mla_cache_ptr"]
         if "wk" in invocation.operands:

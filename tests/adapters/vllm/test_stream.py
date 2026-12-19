@@ -14,7 +14,8 @@ from verity_vllm.replay.stream import READ_LIMIT, Recording, Replayed
 
 LAUNCH = Observed(symbol="toy.rms_norm.default", entry=Entry.DISPATCHER, constants={"eps": "1e-05", "n": np.int64(3)},
                   warps=None, grid=(np.int64(2),), arguments={"x": Storage(allocation=7, offset=0, shape=(2, 4),
-                                                                           strides=(4, 1), dtype="bfloat16")})
+                                                                           strides=(4, 1), dtype="bfloat16")},
+                  outside=True)
 
 
 class Engine:

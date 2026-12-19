@@ -18,14 +18,15 @@ from ..errors import Refused
 class HookSite:
     """Attribute ``attribute`` (dotted within the module) of module ``module`` at vLLM build ``build``, hooked for
     ``role``: wrapped while serving (``around``), replaced by an engine pin (``pin``), or in the replay: a step's part
-    whose launches are observed (``phase``), a Python entry observed as one launch (``entry``), or the registered body
-    of dispatcher op ``role``, re-entered so its launches are observed (``reenter``)."""
+    whose launches are observed (``phase``), a part of a phase whose launches the plan names (``pass``: one of the
+    model's passes, its head's row gather and sampling included), a Python entry observed as one launch (``entry``), or
+    the registered body of dispatcher op ``role``, re-entered so its launches are observed (``reenter``)."""
 
     build: str
     role: str
     module: str
     attribute: str
-    kind: Literal["around", "pin", "phase", "entry", "reenter"]
+    kind: Literal["around", "pin", "phase", "pass", "entry", "reenter"]
 
 
 _D9105EA80 = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
@@ -33,6 +34,7 @@ _CORE = "vllm.v1.engine.core"
 _SCHEDULER = "vllm.v1.core.sched.scheduler"
 _DSA = "vllm.models.deepseek_v32.attention"
 _RUNNER = "vllm.v1.worker.gpu.model_runner"
+_SPECULATOR = "vllm.v1.worker.gpu.spec_decode.autoregressive.speculator"
 _BUFFERS = "vllm.v1.worker.gpu.buffer_utils"
 _ATTENTION = "vllm.model_executor.layers.attention.attention"
 _MOE = "vllm.model_executor.layers.fused_moe.runner.moe_runner"
@@ -40,7 +42,7 @@ _MOE = "vllm.model_executor.layers.fused_moe.runner.moe_runner"
 _CUDA = "vllm.platforms.cuda"
 
 
-def _at(role: str, module: str, attribute: str, kind: Literal["around", "pin", "phase", "entry", "reenter"]) -> HookSite:
+def _at(role: str, module: str, attribute: str, kind: Literal["around", "pin", "phase", "pass", "entry", "reenter"]) -> HookSite:
     return HookSite(build=_D9105EA80, role=role, module=module, attribute=attribute, kind=kind)
 
 
@@ -70,6 +72,10 @@ SITES: tuple[HookSite, ...] = (
     _at("uva-buffer-pool", _BUFFERS, "UvaBufferPool.copy_to_uva", "pin"),
     _at("forward", _RUNNER, "GPUModelRunner.execute_model", "phase"),
     _at("sample-and-draft", _RUNNER, "GPUModelRunner.sample_tokens", "phase"),
+    _at("target-forward", "vllm.models.deepseek_v32.nvidia.model", "DeepseekV32Model.forward", "pass"),
+    _at("target-head", _RUNNER, "GPUModelRunner.sample", "pass"),
+    _at("draft-prefill", _SPECULATOR, "AutoRegressiveSpeculator._prefill", "pass"),
+    _at("draft-decode", _SPECULATOR, "AutoRegressiveSpeculator._generate_draft", "pass"),
     _at("vllm.unified_attention_with_output", _ATTENTION, "unified_attention_with_output", "reenter"),
     _at("vllm.unified_kv_cache_update", _ATTENTION, "unified_kv_cache_update", "reenter"),
     _at("vllm.moe_forward", _MOE, "_moe_forward", "reenter"),
