@@ -35,11 +35,51 @@ means = "the Lean every guarantee is stated and proved in"
 
 [[tree]]
 path = "benchmarks/"
-means = "the measuring side: reproducible workloads and measurements"
+means = "the measuring side: one interface (bench.py), the requests a serving benchmark sends (workload.py) and one directory per experiment, each a `benchmark.py` binding `BENCHMARK`"
+
+[[tree]]
+path = "benchmarks/serving/"
+means = "what recording and committing cost a served run against stock vLLM"
+
+[[tree]]
+path = "benchmarks/pouw/"
+means = "what share of the GPU effort stays useful work under the PoUW kernel, against the stock GEMM"
+
+[[tree]]
+path = "benchmarks/proving/"
+means = "how fast Flock's prover proves sampled proof blocks"
+
+[[tree]]
+path = "benchmarks/verifier/"
+means = "what the Lean verifier costs against the size of the description it reads"
+
+[[tree]]
+path = "benchmarks/quality/"
+means = "whether served outputs keep the model's quality against stock"
+
+[[tree]]
+path = "benchmarks/memory/"
+means = "what the memory audit costs a served run against stock"
+
+[[tree]]
+path = "benchmarks/profile/"
+means = "the shape of a served workload's registered Program"
+
+[[tree]]
+path = "unplaced/"
+means = "protocol code held until its owner places it, at the relative path it had under benchmarks/; README.md has one row a path, and the directory only shrinks"
 
 [[tree]]
 path = "tools/"
 means = "the `verity` command, the check's steps and the test harnesses"
+
+[[tree]]
+path = "tools/measure/"
+means = "the one record of a measurement and the machine it was taken on (`verity_measure`), which benchmarks and calibration write through; machine.py is its shell front"
+
+[[tree]]
+path = "infra/metrics/"
+means = "the team's process metrics: landing and communication"
 
 [[tree]]
 path = "library/"
