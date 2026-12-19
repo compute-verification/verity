@@ -89,7 +89,7 @@ adapter's plugin recording. The two arms send the same requests with the same se
 
 ## The commands
 
-The commit is `f55ea6badda5` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+The commit is `82a7f8e1d5db` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
 local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
 
 ~~~sh
