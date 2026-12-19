@@ -1,7 +1,7 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
 Same run as the first version of this request; this replaces it. Run the one-card command below at commit
-`079de65cb3a0` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
+`f55ea6badda5` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
 the reservation.
 
 - `VERITY_BENCH_VENV`, `CC_SHIM` and `CUDA_HOME`: the `/users` copies your answers 2 and 3 name (`venv312`,
@@ -14,11 +14,17 @@ the reservation.
 - Changed since the first version of this request: the plan now states the V2 runner's greedy sampler and
   rejection sampler launch by launch, so `replay_figure` is expected to align through sampling. Any
   `launch-diverged` it reports is a finding; send the step, rank and launch it names.
+- Fixed from your `runs/20ce35a25f/RESULT.md` (thank you: the cause was as you read it): the selector build's
+  flags are immutable and torch's loader gets a copy, so the build names the digest `supported.toml` states. A CPU test
+  holds it with a loader that appends to its flags.
+- On the publisher: `tools/research/src/research/store/private_names.json` is tracked at that path in this commit
+  (`git ls-tree -r --name-only HEAD -- tools/research/src/research/store/`), where your branch holds it under
+  `adapters/vllm/verity_vllm/pipeline/`. If the publisher still refuses, send its exact message.
 - Also changed: closing the epoch now emits a program in Verity's circuit language (batches and scans), so
   `close_epoch` and `precheck_figure` exercise that emitter. `summary.json` reports its nodes and bytes.
 - The requests are synthetic (random token ids from a seed), so nothing in `out/` is anyone's prompt. Send
   `summary.json`, `steps.jsonl`, `stages.jsonl`, `node.txt`, `result.json`, each `<step>.log`, `run.log`, and the last
-  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/079de65cb3/` on
+  200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/f55ea6badd/` on
   `cursor/ideal-runs`. Leave `advice/` and `ties/` out.
 - Open questions 2 to 8 below are answered by your ANSWERS.md; ignore them. Question 1 is what this run answers.
 - Do not run the eight-card or full-model commands yet; each will be its own request.
@@ -67,7 +73,7 @@ adapter's plugin recording. The two arms send the same requests with the same se
 
 ## The commands
 
-The commit is `079de65cb3a0` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+The commit is `f55ea6badda5` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
 local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
 
 ~~~sh
