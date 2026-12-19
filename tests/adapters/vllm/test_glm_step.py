@@ -88,3 +88,11 @@ def test_a_row_of_at_most_top_k_keys_is_selected_by_its_length() -> None:
     short = first(e, "DsaTopKShortRow").call.launch
     for r in range(ROWS):
         assert reads(e, short, 0, call=r) == ((f"Const32[0x{101 + r:08x}]", 0, 1),)
+
+
+def test_the_acceptance_reads_the_target_token_of_each_row(step: C.Emitted) -> None:
+    """Accept's argmax reads the six rows' TokenSelect applications, a token each, in row order."""
+    accept = first(step, "Accept")
+    rows = {a.path: a.row for a in step.applications if a.definition.startswith("TokenSelect_v")}
+    reads_ = port(step, accept, 1)
+    assert [rows[src] for src, _, _ in reads_] == list(range(ROWS)) and {n for _, _, n in reads_} == {1}
