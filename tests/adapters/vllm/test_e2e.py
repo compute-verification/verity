@@ -34,8 +34,8 @@ from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
-from verity_vllm.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Over, Parameter, Rows, Shape,
-                                         Paged, Signature, Single, ViewRule, Window, layer,
+from verity_vllm.kernels.kernel import (Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
+                                         Paged, Signature, SingleLaunch, ViewRule, Window, layer,
                                          tokens)
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
@@ -91,53 +91,53 @@ def _sig(symbol: str) -> Signature:
     return Signature(f"toy.{symbol}.default", Entry.DISPATCHER, writes=())
 
 
-def _o(argument: str, name: str) -> Arg:
-    return Arg(argument=argument, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
+def _o(argument: str, name: str) -> Argument:
+    return Argument(argument=argument, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
 
 
-def _g(argument: str, name: str) -> Arg:
+def _g(argument: str, name: str) -> Argument:
     """A collective's input: every rank's rows of the operand, which the argument holds whole."""
-    return Arg(argument=argument, rows=Rows.WHOLE, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
+    return Argument(argument=argument, rows=Rows.WHOLE, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
 
 
-def _p(argument: str, name: str) -> Arg:
-    return Arg(argument=argument, rows=Rows.SHARED, view=ViewRule.CONTIGUOUS, holds=Parameter(name=name))
+def _p(argument: str, name: str) -> Argument:
+    return Argument(argument=argument, rows=Rows.SHARED, view=ViewRule.CONTIGUOUS, holds=Parameter(name=name))
 
 
-def _n(shape: Shape) -> int:
+def _n(shape: Invocation) -> int:
     return tokens(shape)
 
 
-def single(symbol: str, inputs: Mapping[str, tuple[Arg, Dims]], outputs: Mapping[str, tuple[Arg, Dims]]) -> Single:
-    def statics(shape: Shape, model: Model, configuration: Configuration) -> Mapping[str, Any]:
+def single_launch(symbol: str, inputs: Mapping[str, tuple[Argument, Dims]], outputs: Mapping[str, tuple[Argument, Dims]]) -> SingleLaunch:
+    def statics(shape: Invocation, model: Model, configuration: Configuration) -> Mapping[str, Any]:
         return {"OP": symbol, "IN": tuple((p, *d(shape, model)) for p, (_, d) in inputs.items()),
                 "OUT": tuple((p, *d(shape, model)) for p, (_, d) in outputs.items())}
-    return Single(signature=_sig(symbol), definition=Toy, statics=statics,
+    return SingleLaunch(signature=_sig(symbol), definition=Toy, statics=statics,
                   inputs={p: a for p, (a, _) in inputs.items()}, outputs={p: a for p, (a, _) in outputs.items()},
-                  over=Over.TOKENS)
+                  over=CallRows.TOKENS)
 
 
-def rows_in(shape: Shape, model: Model) -> tuple[int, int]:
+def rows_in(shape: Invocation, model: Model) -> tuple[int, int]:
     return _n(shape), shape.features[0]
 
 
-def rows_out(shape: Shape, model: Model) -> tuple[int, int]:
+def rows_out(shape: Invocation, model: Model) -> tuple[int, int]:
     return _n(shape), shape.features[1]
 
 
-def norm_weight(shape: Shape, model: Model) -> tuple[int, int]:
+def norm_weight(shape: Invocation, model: Model) -> tuple[int, int]:
     return 1, model.hidden
 
 
-def table(shape: Shape, model: Model) -> tuple[int, int]:
+def table(shape: Invocation, model: Model) -> tuple[int, int]:
     return model.vocab_rows, model.hidden
 
 
-def matrix(shape: Shape, model: Model) -> tuple[int, int]:
+def matrix(shape: Invocation, model: Model) -> tuple[int, int]:
     return shape.features[1], shape.features[0]
 
 
-def gathered(shape: Shape, model: Model) -> tuple[int, int]:
+def gathered(shape: Invocation, model: Model) -> tuple[int, int]:
     return model.world * _n(shape), shape.features[0]
 
 
@@ -149,14 +149,14 @@ class ToyAttention:
 
     value: bool
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, shape: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = layer(model, shape.layer).attention
         width, n = a.kv_heads * a.head_dim, _n(shape)
         keys = sum(s.start + s.length for s in shape.spans)
 
-        def cache(rows: Rows | tuple[Window, ...], slots: str) -> Arg:
+        def cache(rows: Rows | tuple[Window, ...], slots: str) -> Argument:
             tables = tuple(range(len(rows))) if isinstance(rows, tuple) else ()
-            return Arg(argument="key_cache", rows=rows, holds=Operand(name="kv"),
+            return Argument(argument="key_cache", rows=rows, holds=Operand(name="kv"),
                        view=Paged(slots=slots, dim=1, start=0, stride=width, width=width, tables=tables))
 
         every = tuple(Window(start=(0, 0), size=(s.start + s.length, width), order=(0, 1), repeat=1) for s in shape.spans)
@@ -175,40 +175,40 @@ def kernels(statable: bool) -> dict[tuple[str, str], Any]:
     """The toy model's kernels. ``statable``: the rope reads only its table's rows at the positions, and no kernel
     reads a column cut of qkv, so every read is one Core's circuit states."""
     x = ("x", rows_in)
-    rope_in: dict[str, tuple[Arg, Dims]] = {"table": (_o("cos_sin_cache", "rope"), lambda s, m: (_n(s), m.rope.dim))}
+    rope_in: dict[str, tuple[Argument, Dims]] = {"table": (_o("cos_sin_cache", "rope"), lambda s, m: (_n(s), m.rope.dim))}
     if not statable:
         rope_in = {"q": (_o("query", "q"), rows_in), "k": (_o("key", "k"), rows_out), **rope_in}
     out = {
-        ("embedding", "bfloat16"): single("embedding", {"tok": (_o("input_ids", "tokens"), lambda s, m: (_n(s), 1)),
+        ("embedding", "bfloat16"): single_launch("embedding", {"tok": (_o("input_ids", "tokens"), lambda s, m: (_n(s), 1)),
                                                         "table": (_p("weight", "weight"), table)},
                                           {"y": (_o("out", "y"), rows_out)}),
-        ("rmsnorm", "bfloat16"): single("rms_norm", {"x": (_o("input", x[0]), rows_in),
+        ("rmsnorm", "bfloat16"): single_launch("rms_norm", {"x": (_o("input", x[0]), rows_in),
                                                      "w": (_p("weight", "weight"), norm_weight)},
                                         {"y": (_o("result", "y"), rows_out)}),
-        ("add_rmsnorm", "bfloat16"): single("add_rms_norm", {"x": (_o("input", "x"), rows_in),
+        ("add_rmsnorm", "bfloat16"): single_launch("add_rms_norm", {"x": (_o("input", "x"), rows_in),
                                                              "residual": (_o("residual", "residual"), rows_in),
                                                              "w": (_p("weight", "weight"), norm_weight)},
                                             {"y": (_o("result", "y"), rows_out),
                                              "res": (_o("residual_out", "residual"), rows_out)}),
-        ("linear", "bfloat16"): single("linear", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), matrix)},
+        ("linear", "bfloat16"): single_launch("linear", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), matrix)},
                                        {"y": (_o("result", "y"), rows_out)}),
-        ("logits", "bfloat16"): single("logits", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), table)},
+        ("logits", "bfloat16"): single_launch("logits", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), table)},
                                        {"y": (_o("result", "y"), lambda s, m: (_n(s), m.vocab_rows))}),
-        ("activation", "silu_and_mul"): single("silu_and_mul", {"x": (_o("input", "x"), rows_in)},
+        ("activation", "silu_and_mul"): single_launch("silu_and_mul", {"x": (_o("input", "x"), rows_in)},
                                            {"y": (_o("result", "y"), rows_out)}),
-        ("rope", "bfloat16"): single("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
+        ("rope", "bfloat16"): single_launch("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
                                                        "k": (_o("key_out", "k"), rows_out)}),
         ("attention", "bf16"): ToyAttention(value=not statable),
-        ("sample", "greedy"): single("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
+        ("sample", "greedy"): single_launch("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
                                                 "positions": (_o("positions", "positions"), lambda s, m: (_n(s), 4))},
                                      {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))}),
-        ("all_reduce", "bfloat16"): single("all_reduce", {"x": (_g("input", "x"), gathered)},
+        ("all_reduce", "bfloat16"): single_launch("all_reduce", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
-        ("all_reduce_rmsnorm", "bfloat16"): single("all_reduce_rms_norm", {
+        ("all_reduce_rmsnorm", "bfloat16"): single_launch("all_reduce_rms_norm", {
             "x": (_g("input", "x"), gathered), "residual": (_o("residual", "residual"), rows_in),
             "w": (_p("weight", "weight"), norm_weight)},
             {"y": (_o("result", "y"), rows_out), "res": (_o("residual_out", "residual"), rows_out)}),
-        ("all_gather", "bfloat16"): single("all_gather", {"x": (_g("input", "x"), gathered)},
+        ("all_gather", "bfloat16"): single_launch("all_gather", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
     }
     return out
@@ -340,7 +340,7 @@ class Machine:
             flat: list[int] = []
             for port, _ in fn.signature()[0]:
                 place, pieces = call.inputs[port], planned.sources[c][port]
-                assert isinstance(place, Arg)
+                assert isinstance(place, Argument)
                 if isinstance(place.view, Paged):
                     args[place.argument] = s = self.keys[rank][planned.layer]
                     args["block_table"] = self.tensor(np.asarray(self.tables, np.uint16))
@@ -389,7 +389,7 @@ class Machine:
             at += rows * width
         return out
 
-    def argument(self, plan: StepPlan, rank: int, place: Arg, pieces: tuple[Any, ...], dims: tuple[int, int]) -> Storage:
+    def argument(self, plan: StepPlan, rank: int, place: Argument, pieces: tuple[Any, ...], dims: tuple[int, int]) -> Storage:
         """The tensor a port reads: the registered region, the one local output it names whole, or a new tensor its
         pieces are copied or written into."""
         if isinstance(place.holds, Parameter):
@@ -1042,7 +1042,7 @@ class ReplayApi(ToyApi):
     def block_pool(self, core: Any) -> Any:
         return core.pool
 
-    def restore(self, pool: Any, index: B.Pool) -> None:
+    def restore(self, pool: Any, index: B.PoolIndex) -> None:
         pool.index = index
 
     def add(self, llm: Any, request_id: str, prompt: Sequence[int], sampling: tuple[float, int, float, float],

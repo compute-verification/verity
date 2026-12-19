@@ -16,7 +16,7 @@ from op_circuits.registry.bf16_gemm_check import DEVICE_PINS
 from verity_vllm.adapter import Adapter
 from verity_vllm.configuration import Mode, load
 from verity_vllm.errors import Refused
-from verity_vllm.kernels.dispatch import CHOICES, TENSOR_CORE, Choice, DevicePin, NoKernel, Run
+from verity_vllm.kernels.dispatch import CHOICES, TENSOR_CORE, Choice, DevicePin, NoKernel, EvidenceRun
 from verity_vllm.kernels.kernel import layouts
 from verity_vllm.kernels.single_launch import MXF8_GEMM, MXF8_LINEAR, UE8M0_ROWS
 from verity_vllm.extensions import DEFAULT
@@ -118,7 +118,7 @@ def test_every_tensor_core_kernel_names_evidence_at_its_architectures_capability
         cc = (int(digits[1][:-1]), int(digits[1][-1]))
         assert bool(c.evidence) == (any(op in TENSOR_CORE for op, _ in c.ops) and not isinstance(c.kernel, NoKernel)), c
         for e in c.evidence:
-            if isinstance(e, Run):
+            if isinstance(e, EvidenceRun):
                 assert entry(e.property, cc, e.run), (c, e)
             else:
                 assert isinstance(e, DevicePin)

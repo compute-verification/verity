@@ -21,7 +21,7 @@ from ..errors import Refused
 from ..configuration import Configuration
 from ..pins import CANONICAL_DSA_TOPK, Pin
 from . import hooks
-from .api import VllmApi, of
+from .api import VllmApi, api_for
 from .hooks import HookSite
 
 
@@ -65,7 +65,7 @@ class Serving:
         """Refused ``hook-site-missing`` for a build ``builds`` holds no API of."""
         sited = tuple(s for s in sites if s.build == build)
         roles = {s.role for s in sited}
-        return cls(build=build, api=of(build, builds), sites=sited,
+        return cls(build=build, api=api_for(build, builds), sites=sited,
                    pins=tuple(p for p in pins if set(p.roles) <= roles))
 
 

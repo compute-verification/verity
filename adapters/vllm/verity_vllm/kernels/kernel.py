@@ -84,7 +84,7 @@ class Columns:
     count: int
 
 
-def cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
+def column_runs(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
     """``count`` runs of ``width`` elements from ``offset``, ``stride`` apart (``width`` where 0)."""
     return Columns(offset=offset, width=width, stride=stride or width, count=count)
 
@@ -119,7 +119,7 @@ class Window:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Arg:
+class Argument:
     """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``, holding ``holds`` of
     operation ``part`` of the run the kernel computes; ``rows`` a rule, or the windows of it the call reads,
     concatenated. A ``stale`` input reads what the engine left in the argument, advice at the port's width."""
@@ -149,8 +149,8 @@ class Call:
 
     definition: FunctionDefinition
     statics: Mapping[str, StaticValue]
-    inputs: Mapping[str, Arg | Wired]
-    outputs: Mapping[str, Arg]
+    inputs: Mapping[str, Argument | Wired]
+    outputs: Mapping[str, Argument]
     rows: range | None
 
 
@@ -161,7 +161,7 @@ class Launch:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Shape:
+class Invocation:
     """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers; the draft layer
     is ``len(model.layers)``), launched at ``launch_tokens`` tokens, at vLLM's module ``module`` (its full name),
     ``features`` its (input, output) widths at the rank, ``operands`` the names its operations read and write; of a
@@ -176,14 +176,14 @@ class Shape:
 
 
 class Kernel(Protocol):
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        """The launches, in order, that compute this kernel's operation at ``shape``. Refused ``kernel-missing`` where the
-        shape or the layer is not one it computes."""
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        """The launches, in order, that compute this kernel's operation at ``invocation``. Refused ``kernel-missing`` where the
+        invocation or the layer is not one it computes."""
         ...
 
 
-def _held(kernel: Kernel) -> Iterator[Kernel]:
-    """``kernel`` and each kernel it holds in a field. A `Chosen` kernel's choices are a function's, so a pinned kernel
+def _kernels_within(kernel: Kernel) -> Iterator[Kernel]:
+    """``kernel`` and each kernel it holds in a field. A `Selector` kernel's choices are a function's, so a pinned kernel
     or one holding scales is never one of them."""
     yield kernel
     names: list[str] = [f.name for f in fields(kernel)] if is_dataclass(kernel) else []
@@ -191,21 +191,21 @@ def _held(kernel: Kernel) -> Iterator[Kernel]:
         value = getattr(kernel, name)
         for v in value if isinstance(value, tuple) else (value,):
             if hasattr(v, "launches"):
-                yield from _held(v)
+                yield from _kernels_within(v)
 
 
 def pins(kernel: Kernel) -> frozenset[Pin]:
     """Every pin that makes an order ``kernel``'s launches would leave to the hardware canonical: each held kernel's
     class's ``PINS``."""
-    return frozenset(p for k in _held(kernel) for p in getattr(k, "PINS", ()))
+    return frozenset(p for k in _kernels_within(kernel) for p in getattr(k, "PINS", ()))
 
 
 def layouts(kernel: Kernel) -> frozenset[ScaleLayout]:
     """Every layout ``kernel``'s launches read block-FP8 weight scales in, where a held kernel states one."""
-    return frozenset(s for k in _held(kernel) if (s := getattr(k, "scales", None)) is not None)
+    return frozenset(s for k in _kernels_within(kernel) if (s := getattr(k, "scales", None)) is not None)
 
 
-class Over(enum.Enum):
+class CallRows(enum.Enum):
     """The rows a one-launch kernel's call is applied to: every row of the launch, padding included, or the step's
     tokens."""
 
@@ -213,62 +213,62 @@ class Over(enum.Enum):
     TOKENS = "tokens"
 
 
-Statics = Callable[[Shape, Model, Configuration], Mapping[str, StaticValue]]
+Statics = Callable[[Invocation, Model, Configuration], Mapping[str, StaticValue]]
 
 
 @dataclass(frozen=True, kw_only=True)
-class Single:
-    """A kernel that is one launch making one call; ``grid`` its grid at a shape where it is not the signature's, and
+class SingleLaunch:
+    """A kernel that is one launch making one call; ``grid`` its grid at an invocation where it is not the signature's, and
     ``scales`` the layout it reads block-FP8 weight scales in where it is not the checkpoint's."""
 
     signature: Signature
     definition: FunctionDefinition
     statics: Statics
-    inputs: Mapping[str, Arg]
-    outputs: Mapping[str, Arg]
-    over: Over
-    grid: Callable[[Shape], tuple[int, ...]] | None = None
+    inputs: Mapping[str, Argument]
+    outputs: Mapping[str, Argument]
+    over: CallRows
+    grid: Callable[[Invocation], tuple[int, ...]] | None = None
     scales: ScaleLayout | None = None
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        signature = self.signature if self.grid is None else replace(self.signature, grid=self.grid(shape))
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        signature = self.signature if self.grid is None else replace(self.signature, grid=self.grid(invocation))
         return (Launch(signature=signature, calls=(Call(
-            definition=self.definition, statics=self.statics(shape, model, configuration), inputs=self.inputs,
-            outputs=self.outputs, rows=rows(shape, self.over)),)),)
+            definition=self.definition, statics=self.statics(invocation, model, configuration), inputs=self.inputs,
+            outputs=self.outputs, rows=computed_rows(invocation, self.over)),)),)
 
 
 @dataclass(frozen=True, kw_only=True)
-class Chosen:
-    """One of several kernels, ``choose`` picking it from the shape: a library's tier, a route table, the world size."""
+class Selector:
+    """One of several kernels, ``choose`` picking it from the invocation: a library's tier, a route table, the world size."""
 
-    choose: Callable[[Shape, Model, Configuration], Kernel]
+    choose: Callable[[Invocation, Model, Configuration], Kernel]
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        return self.choose(shape, model, configuration).launches(shape, model, configuration)
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return self.choose(invocation, model, configuration).launches(invocation, model, configuration)
 
 
 @dataclass(frozen=True, kw_only=True)
-class Joined:
-    """Kernels launched one after another at one shape: ``wires[i]`` maps an input port of part ``i`` to ``(j, port)``,
+class Chain:
+    """Kernels launched one after another at one invocation: ``wires[i]`` maps an input port of part ``i`` to ``(j, port)``,
     output ``port`` of an earlier part ``j``."""
 
     parts: tuple[Kernel, ...]
     wires: tuple[Mapping[str, tuple[int, str]], ...]
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         built, outs = Builder(), list[dict[str, Wired]]()
         for part, wires in zip(self.parts, self.wires, strict=True):
-            outs.append(built.add(part.launches(shape, model, configuration),
+            outs.append(built.add(part.launches(invocation, model, configuration),
                                   {n: outs[j][p] for n, (j, p) in wires.items()}))
         return built.done()
 
 
-def rows(shape: Shape, over: Over) -> range:
-    return range(shape.launch_tokens if over is Over.LAUNCH else tokens(shape))
+def computed_rows(invocation: Invocation, over: CallRows) -> range:
+    return range(invocation.launch_tokens if over is CallRows.LAUNCH else tokens(invocation))
 
 
-def tokens(shape: Shape) -> int:
-    return sum(s.length for s in shape.spans)
+def tokens(invocation: Invocation) -> int:
+    return sum(s.length for s in invocation.spans)
 
 
 def layer(model: Model, index: int | None) -> Layer:
@@ -302,14 +302,14 @@ class Builder:
         return tuple(self.launches)
 
 
-def _shift(v: Arg | Wired, base: int) -> Arg | Wired:
+def _shift(v: Argument | Wired, base: int) -> Argument | Wired:
     return replace(v, launch=v.launch + base) if isinstance(v, Wired) else v
 
 
 def relabel(launches: tuple[Launch, ...], prefix: str, operands: Mapping[str, str]) -> tuple[Launch, ...]:
     """``launches`` of a kernel run inside another: each parameter read under the submodule ``prefix``, each operand
     renamed by ``operands``."""
-    def arg(a: Arg) -> Arg:
+    def arg(a: Argument) -> Argument:
         if isinstance(a.holds, Parameter):
             return replace(a, holds=Parameter(name=prefix + a.holds.name))
         return replace(a, holds=replace(a.holds, name=operands.get(a.holds.name, a.holds.name)))

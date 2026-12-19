@@ -53,7 +53,7 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 
 | you found | you add | what tells you it is right |
 | --- | --- | --- |
-| a launch differs (grid, symbol, writes, rows) | the kernel's `Signature` or its `Arg`s, in `kernels/` | `launch-diverged` names the step, rank and launch |
+| a launch differs (grid, symbol, writes, rows) | the kernel's `Signature` or its `Argument`s, in `kernels/` | `launch-diverged` names the step, rank and launch |
 | outputs differ from the circuit | the kernel's `definition`, or the Definition in `op_circuits` | the row's evidence test |
 | another kernel on this card or build | a `Kernel` and its `Choice`, in `kernels/dispatch.py` | `kernel-missing` |
 | two operations fused into one launch | a fused `Kernel` and a `Choice` over the run | `launch-diverged` |

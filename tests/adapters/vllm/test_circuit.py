@@ -108,7 +108,7 @@ def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind
         C.circuit("epoch", plans(1, **edit),
                   [Boundary(boundary=0, before_step=0)], REGIONS)
     assert e.value.reason == "wiring-inexpressible" and f"{kind}: " in e.value.detail
-    assert kind in C.UNSTATABLE
+    assert kind in C.INEXPRESSIBLE
 
 
 def test_a_row_read_of_a_region_declares_those_rows_and_another_ranks_output_is_a_join() -> None:

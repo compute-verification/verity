@@ -18,7 +18,7 @@ from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm import pins
-from verity_vllm.kernels.kernel import Arg, Shape
+from verity_vllm.kernels.kernel import Argument, Invocation
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import Model, describe
 
@@ -75,7 +75,7 @@ def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
             signature = planned.launch.signature
             if not signature.writes and not signature.scratch:
                 for call in planned.launch.calls:
-                    assert all(a.argument.startswith("return") for a in call.outputs.values() if isinstance(a, Arg)), \
+                    assert all(a.argument.startswith("return") for a in call.outputs.values() if isinstance(a, Argument)), \
                         signature.symbol
 
 
@@ -123,10 +123,10 @@ def test_a_card_with_no_recorded_route_is_refused(monkeypatch: pytest.MonkeyPatc
 MODEL, C8 = DISPATCH.models[0], DISPATCH.configuration
 
 
-def shape(*spans: tuple[int, int]) -> Shape:
+def shape(*spans: tuple[int, int]) -> Invocation:
     """Layer 0's attention at the requests' spans, each (start, length)."""
     s = tuple(A.Span(request=r, start=start, length=n) for r, (start, n) in enumerate(spans))
-    return Shape(layer=0, spans=s, launch_tokens=sum(n for _, n in spans), module="model.layers.0.self_attn",
+    return Invocation(layer=0, spans=s, launch_tokens=sum(n for _, n in spans), module="model.layers.0.self_attn",
                  features=(MODEL.hidden, MODEL.hidden), operands=frozenset())
 
 
@@ -156,7 +156,7 @@ def topk(n: int) -> Model:
                  dataclasses.replace(C8, card=dataclasses.replace(C8.card, sms=1)), "no capture on b300",
                  id="no-capture"),
 ])
-def test_a_launch_the_kernel_does_not_lift_is_refused(kernel: tuple[str, str], at: Shape, model: Model,
+def test_a_launch_the_kernel_does_not_lift_is_refused(kernel: tuple[str, str], at: Invocation, model: Model,
                                                       c: Configuration, match: str) -> None:
     with pytest.raises(Refused, match=f"kernel-missing: .*{match}"):
         DISPATCH.kernel(kernel).launches(at, model, c)

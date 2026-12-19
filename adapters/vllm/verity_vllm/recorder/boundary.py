@@ -31,7 +31,7 @@ CHUNK = 1 << 28
 
 
 @dataclass(frozen=True, kw_only=True)
-class Pool:
+class PoolIndex:
     """vLLM's block pool with no block held, without its KV: each cached block's hash (hex) and the tokens it covers,
     the hash map in its order (a hash's one block, or its several), a block's further hashes, and the free queue from
     the block reused first."""
@@ -45,7 +45,7 @@ class Pool:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Held:
+class WaitingRequest:
     """A request waiting at a boundary, ``outputs`` of its tokens emitted; ``preempted`` where it had run."""
 
     request: int
@@ -61,8 +61,8 @@ class KvState:
 
     boundary: int
     before_step: int
-    pool: Pool
-    waiting: tuple[Held, ...]
+    pool: PoolIndex
+    waiting: tuple[WaitingRequest, ...]
     preempted: tuple[int, ...]
     rows: Mapping[int, int]
     parts: tuple[int, ...]
@@ -111,7 +111,7 @@ class Boundaries:
         self.written.clear()
         waiting, preempted = self.waiting
         state = KvState(boundary=boundary, before_step=trace.scheduled, pool=pool,
-                        waiting=tuple(Held(request=ids[w.request_id], outputs=w.outputs, preempted=w.preempted)
+                        waiting=tuple(WaitingRequest(request=ids[w.request_id], outputs=w.outputs, preempted=w.preempted)
                                       for w in waiting),
                         preempted=tuple(sorted(ids[r] for r in preempted)), rows=dict(self.copied),
                         parts=parts.pop())
@@ -185,11 +185,11 @@ def read_boundary(layout: Layout, boundary: int) -> KvState:
         pool = doc["pool"]
         return KvState(
             boundary=doc["boundary"], before_step=doc["before_step"],
-            pool=Pool(blocks=pool["blocks"], null=pool["null"],
+            pool=PoolIndex(blocks=pool["blocks"], null=pool["null"],
                       hashes={int(b): (h, n) for b, (h, n) in pool["hashes"].items()},
                       cache=tuple((h, v if isinstance(v, int) else tuple(v)) for h, v in pool["cache"]),
                       more={int(b): tuple(hs) for b, hs in pool["more"].items()}, free=tuple(pool["free"])),
-            waiting=tuple(Held(request=r, outputs=n, preempted=p) for r, n, p in doc["waiting"]),
+            waiting=tuple(WaitingRequest(request=r, outputs=n, preempted=p) for r, n, p in doc["waiting"]),
             preempted=tuple(doc["preempted"]), rows={int(b): k for b, k in doc["rows"].items()},
             parts=tuple(doc["parts"]))
     except (OSError, ValueError, KeyError, TypeError) as e:

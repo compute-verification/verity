@@ -30,7 +30,7 @@ from .replay.values import Values, emitted, instance_values, keep
 from .store import Layout
 
 Block = ReplayBlock | Instance
-WORD = np.dtype("<u4")
+WORD_DTYPE = np.dtype("<u4")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -43,7 +43,7 @@ class RegistrationInputs:
     regions: tuple[Region, ...]
 
 
-SecondEngineOf = Callable[[Header, Configuration, Extensions], SecondEngine]
+SecondEngineFactory = Callable[[Header, Configuration, Extensions], SecondEngine]
 
 
 class Adapter:
@@ -57,7 +57,7 @@ class Adapter:
 
     models: tuple[Model, ...]
 
-    def __init__(self, configuration: Configuration, store: Path, checkpoint: Path, second_engine: SecondEngineOf,
+    def __init__(self, configuration: Configuration, store: Path, checkpoint: Path, second_engine: SecondEngineFactory,
                  advice_bits: int, extensions: Extensions) -> None:
         serving = extensions.serving(configuration.build.vllm)
         try:
@@ -255,14 +255,14 @@ class Epoch:
                 if rank == 0 and part == 0:
                     blocks += ids
                 rows[f"r{rank}/kv/{part}"].append(data)
-        return {"kv/blocks": np.asarray(blocks, WORD),
+        return {"kv/blocks": np.asarray(blocks, WORD_DTYPE),
                 **{name: np.frombuffer(b"".join(data), np.uint8) for name, data in rows.items()}}
 
     def _words(self, path: Path) -> np.ndarray:
         data = path.read_bytes()
-        if len(data) % WORD.itemsize:
+        if len(data) % WORD_DTYPE.itemsize:
             raise Refused("values-unavailable", f"{path} is not whole words")
-        return np.frombuffer(data, WORD)
+        return np.frombuffer(data, WORD_DTYPE)
 
     def _pairs(self, request: int) -> np.ndarray:
         pairs = self._words(self.layout.emitted(request))

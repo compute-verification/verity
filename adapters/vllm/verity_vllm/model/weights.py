@@ -10,11 +10,11 @@ from ..errors import Refused
 from .describe import MLP, Attention, Layer, Model, MoE, SparseMLA, expert_block
 
 Bits = Literal[8, 16, 32]
-Role = tuple[str, int | None, Bits, int]
-"""A region as a walk yields it: its role, its decoder layer (None for the model's own), its leaf bits and leaves."""
+RegionEntry = tuple[str, int | None, Bits, int]
+"""A region as `regions` lists it: its role, its decoder layer (None for the model's own), its leaf bits and leaves."""
 
 
-def cdiv(a: int, b: int) -> int:
+def ceil_div(a: int, b: int) -> int:
     return -(-a // b)
 
 
@@ -28,7 +28,7 @@ class ScaleLayout:
     leaves: Callable[[int, int, int], int]
 
 
-F32_BLOCKS = ScaleLayout(name="f32_blocks", bits=32, leaves=lambda rows, cols, block: cdiv(rows, block) * cdiv(cols, block))
+F32_BLOCKS = ScaleLayout(name="f32_blocks", bits=32, leaves=lambda rows, cols, block: ceil_div(rows, block) * ceil_div(cols, block))
 """The checkpoint's: one f32 a block, which a kernel reads where it states no layout of its own."""
 
 
@@ -44,20 +44,20 @@ class Region:
     leaves: int
 
 
-class Walk:
-    """One rank's regions as a walk yields them: ``layout`` the layout of the scales of the FP8 weight a parameter
+class RankRegions:
+    """One rank's regions, for a block kind's function to list: ``layout`` the layout of the scales of the FP8 weight a parameter
     names; ``prefix`` is ``draft.`` inside the draft layer."""
 
     def __init__(self, model: Model, layout: Callable[[str], ScaleLayout], prefix: str) -> None:
         self.model, self.layout, self.prefix = model, layout, prefix
         self.block = model.weights.block[0] if model.weights.block else 0
 
-    def scales(self, role: str, layer: int, rows: int, cols: int, block: int) -> Role:
+    def scales(self, role: str, layer: int, rows: int, cols: int, block: int) -> RegionEntry:
         """The scales of ``role``'s FP8 weight, in the layout its kernels read them in."""
         s = self.layout(parameter(self.model, self.prefix + role, layer))
         return role + "_scales", layer, s.bits, s.leaves(rows, cols, block)
 
-    def linear(self, role: str, layer: int, rows: int, cols: int, quantized: bool = True) -> Iterator[Role]:
+    def linear(self, role: str, layer: int, rows: int, cols: int, quantized: bool = True) -> Iterator[RegionEntry]:
         if self.block and quantized:
             yield role, layer, 8, rows * cols
             yield self.scales(role, layer, rows, cols, self.block)
@@ -65,11 +65,11 @@ class Walk:
             yield role, layer, 16, rows * cols
 
 
-Walker = Callable[[Walk, int, Any], Iterator[Role]]
+BlockRegions = Callable[[RankRegions, int, Any], Iterator[RegionEntry]]
 """A block kind's regions at decoder layer ``layer``, in a fixed order."""
 
 
-def gqa(w: Walk, i: int, a: Attention) -> Iterator[Role]:
+def gqa(w: RankRegions, i: int, a: Attention) -> Iterator[RegionEntry]:
     h, world = w.model.hidden, w.model.world
     yield from w.linear("qkv", i, (a.heads + 2 * a.kv_heads) * a.head_dim, h)
     if a.bias:
@@ -84,7 +84,7 @@ def gqa(w: Walk, i: int, a: Attention) -> Iterator[Role]:
         yield "o_bias", i, 16, h
 
 
-def sparse_mla(w: Walk, i: int, a: SparseMLA) -> Iterator[Role]:
+def sparse_mla(w: RankRegions, i: int, a: SparseMLA) -> Iterator[RegionEntry]:
     h = w.model.hidden
     yield from w.linear("qkv_a", i, a.q_latent + a.kv_latent + a.rope, h)
     yield "q_a_norm", i, 16, a.q_latent
@@ -103,7 +103,7 @@ def sparse_mla(w: Walk, i: int, a: SparseMLA) -> Iterator[Role]:
         yield from (("index_k_norm", i, 32, x.dim), ("index_k_norm_bias", i, 32, x.dim))
 
 
-def mlp(w: Walk, i: int, f: MLP) -> Iterator[Role]:
+def mlp(w: RankRegions, i: int, f: MLP) -> Iterator[RegionEntry]:
     h = w.model.hidden
     up = 2 * f.width if f.gated else f.width
     yield from w.linear("gate_up" if f.gated else "up", i, up, h)
@@ -114,7 +114,7 @@ def mlp(w: Walk, i: int, f: MLP) -> Iterator[Role]:
         yield "down_bias", i, 16, h
 
 
-def moe(w: Walk, i: int, f: MoE) -> Iterator[Role]:
+def moe(w: RankRegions, i: int, f: MoE) -> Iterator[RegionEntry]:
     h, e, width = w.model.hidden, f.experts, f.width
     yield "router", i, 16, e * h
     if f.router == "sigmoid_bias":
@@ -131,26 +131,26 @@ def moe(w: Walk, i: int, f: MoE) -> Iterator[Role]:
             yield role, i, b, e * leaves
 
 
-def _walk(model: Model, layout: Callable[[str], ScaleLayout], walkers: Mapping[str, Walker]) -> Iterator[Role]:
-    def blocks(i: int, layer: Layer, w: Walk) -> Iterator[Role]:
+def _entries(model: Model, layout: Callable[[str], ScaleLayout], block_regions: Mapping[str, BlockRegions]) -> Iterator[RegionEntry]:
+    def blocks(i: int, layer: Layer, w: RankRegions) -> Iterator[RegionEntry]:
         h, biased = model.hidden, model.norm == "layer"
         yield "ln1", i, 16, h
         if biased:
             yield "ln1_bias", i, 16, h
-        yield from walker(layer.attention.kind)(w, i, layer.attention)
+        yield from regions_of(layer.attention.kind)(w, i, layer.attention)
         yield "ln2", i, 16, h
         if biased:
             yield "ln2_bias", i, 16, h
         if layer.norms == 4:
             yield from (("ln_pre_mlp", i, 16, h), ("ln_post_mlp", i, 16, h))
-        yield from walker(layer.ffn.kind)(w, i, layer.ffn)
+        yield from regions_of(layer.ffn.kind)(w, i, layer.ffn)
 
-    def walker(kind: str) -> Walker:
-        if kind not in walkers:
-            raise Refused("parameter-unmapped", f"a {kind} block, whose regions no walker states")
-        return walkers[kind]
+    def regions_of(kind: str) -> BlockRegions:
+        if kind not in block_regions:
+            raise Refused("parameter-unmapped", f"a {kind} block, whose regions no block kind states")
+        return block_regions[kind]
 
-    m, w = model, Walk(model, layout, "")
+    m, w = model, RankRegions(model, layout, "")
     yield "embed", None, 16, m.vocab_rows * m.hidden
     for i, layer in enumerate(m.layers):
         yield from blocks(i, layer, w)
@@ -165,7 +165,7 @@ def _walk(model: Model, layout: Callable[[str], ScaleLayout], walkers: Mapping[s
     if m.draft is not None:
         n, h = len(m.layers), m.hidden
         yield from (("enorm", n, 16, h), ("hnorm", n, 16, h), ("eh_proj", n, 16, h * 2 * h), ("head_norm", n, 16, h))
-        for role, _, bits, leaves in blocks(n, m.draft, Walk(model, layout, "draft.")):
+        for role, _, bits, leaves in blocks(n, m.draft, RankRegions(model, layout, "draft.")):
             yield "draft." + role, n, bits, leaves
 
 
@@ -184,11 +184,11 @@ def parameter(model: Model, role: str, layer: int | None) -> str:
     return name + "_scale_inv" if role.endswith("_scales") else name
 
 
-def regions(model: Model, layout: Callable[[str], ScaleLayout], walkers: Mapping[str, Walker]) -> tuple[Region, ...]:
-    """Every region of ``model``'s rank, in a fixed order, each block's by its kind's walker in ``walkers``, an FP8
+def regions(model: Model, layout: Callable[[str], ScaleLayout], block_regions: Mapping[str, BlockRegions]) -> tuple[Region, ...]:
+    """Every region of ``model``'s rank, in a fixed order, each block's by its kind's function in ``block_regions``, an FP8
     weight's scales in ``layout`` of the weight's parameter; the same for every epoch."""
     return tuple(Region(name=f"r{model.rank}/{p}", rank=model.rank, parameter=p, leaf_bits=bits, leaves=leaves)
                  for p, bits, leaves in ((parameter(model, role, layer), bits, leaves)
-                                         for role, layer, bits, leaves in _walk(model, layout, walkers)))
+                                         for role, layer, bits, leaves in _entries(model, layout, block_regions)))
 
 

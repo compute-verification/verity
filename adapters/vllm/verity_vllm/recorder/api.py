@@ -14,12 +14,12 @@ from ..errors import Refused
 if TYPE_CHECKING:
     import torch
 
-    from .boundary import Pool
+    from .boundary import PoolIndex
     from .trace import Trace
 
 
 @dataclass(frozen=True, kw_only=True)
-class Served:
+class ServingSettings:
     """What an engine core serves with, as the header states it."""
 
     kv_format: KvFormat
@@ -103,7 +103,7 @@ class VllmApi(Protocol):
         """``run(worker, *args)`` in every worker of engine core ``core``; what each returned."""
         ...
 
-    def served(self, core: Any) -> Served:
+    def serving_settings(self, core: Any) -> ServingSettings:
         """Refused ``setting-mismatch`` for a KV cache format the configuration cannot name."""
         ...
 
@@ -120,7 +120,7 @@ class VllmApi(Protocol):
         """Refused ``setting-mismatch`` where a boundary cannot requeue the core's waiting requests in arrival order."""
         ...
 
-    def index(self, pool: Any) -> Pool:
+    def index(self, pool: Any) -> PoolIndex:
         """``pool``'s index. Refused ``boundary-unrecordable`` while a block is held."""
         ...
 
@@ -161,7 +161,7 @@ class VllmApi(Protocol):
 
     def close(self, llm: Any) -> None: ...
 
-    def restore(self, pool: Any, index: Pool) -> None:
+    def restore(self, pool: Any, index: PoolIndex) -> None:
         """Make ``pool``, with no block held, the one ``index`` states. Refused ``values-unavailable`` for another pool."""
         ...
 
@@ -171,7 +171,7 @@ class VllmApi(Protocol):
         ...
 
 
-def of(build: str, builds: Mapping[str, VllmApi]) -> VllmApi:
+def api_for(build: str, builds: Mapping[str, VllmApi]) -> VllmApi:
     """The API of vLLM ``build``. Refused ``hook-site-missing`` where ``builds`` has none."""
     api = builds.get(build)
     if api is None:

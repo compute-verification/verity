@@ -55,7 +55,7 @@ class Emitted:
 
 
 #: what Core's circuit cannot state, each a kind `circuit` counts before it refuses
-UNSTATABLE: Mapping[str, str] = {
+INEXPRESSIBLE: Mapping[str, str] = {
     "carried": "a value from before the replay block: the KV state at its boundary, or an output of an earlier block",
     "peer": "registered weights another rank holds",
     "partial": "a part of another call's output, or outputs whose rows do not tile the port in equal whole rows",
@@ -106,7 +106,7 @@ class _Unit:
 
 def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: Sequence[Region]) -> Emitted:
     """Core's circuit of ``plans``, its registered reads from ``regions`` and its replay blocks cut at ``boundaries``.
-    Refused ``wiring-inexpressible`` with the count of each form Core cannot state (`UNSTATABLE`; port reads, or calls
+    Refused ``wiring-inexpressible`` with the count of each form Core cannot state (`INEXPRESSIBLE`; port reads, or calls
     for ``layout``, ``unfilled`` and ``proof-block``), before any coin."""
     plans = sorted(plans, key=lambda p: p.step)
     blocks = _replay_blocks(plans, boundaries)

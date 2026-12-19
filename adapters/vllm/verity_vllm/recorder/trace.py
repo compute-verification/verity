@@ -45,7 +45,7 @@ def header(configuration: Configuration, core: Any, environ: Mapping[str, str], 
     api = serving.api
     ranks = sorted(api.ranks(core, rank_facts, serving))
     armed = set.intersection(*(set(r[2]) for r in ranks))
-    served = api.served(core)
+    served = api.serving_settings(core)
     return Header(
         configuration=configuration.name,
         vllm=built["vllm"],

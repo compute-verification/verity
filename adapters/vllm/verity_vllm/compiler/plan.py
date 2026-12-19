@@ -12,10 +12,10 @@ from typing import Protocol
 from ..advice import Arrive, Sampling, Span, Step
 from ..configuration import Configuration
 from ..errors import Refused
-from ..kernels.dispatch import Choice, Key, NoKernel
-from ..kernels.kernel import Arg, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Shape, Wired, layouts, pins
+from ..kernels.dispatch import Choice, OperationKey, NoKernel
+from ..kernels.kernel import Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Invocation, Wired, layouts, pins
 from ..model.describe import Describer, Model
-from ..model.weights import F32_BLOCKS, Region, ScaleLayout, Walker, parameter, regions
+from ..model.weights import F32_BLOCKS, Region, ScaleLayout, BlockRegions, parameter, regions
 from ..pins import Pin
 
 
@@ -186,7 +186,7 @@ class BlockKind:
 
     describe: Describer
     program: Program
-    walker: Walker
+    regions: BlockRegions
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -219,8 +219,8 @@ class Drafter(Protocol):
         """Each draft pass's operations and its head's, at the configuration of ``at``: what serving resolves first."""
         ...
 
-    def draft(self, rank: Rank, at: Pass, rows: Sequence[Row], requests: Mapping[int, Arrive],
-              target: Mapping[str, Value], cont: Mapping[int, tuple[int, int]],
+    def draft(self, rank: RankPlanner, at: Pass, rows: Sequence[LaunchRow], requests: Mapping[int, Arrive],
+              target: Mapping[str, PassValue], cont: Mapping[int, tuple[int, int]],
               tokens: dict[tuple[int, int], dict[int, Source]]) -> None:
         """Plans the draft passes on ``rank`` after the target pass ``at`` over ``rows``, which left ``target``, each
         request continuing from the row and position ``cont`` names; each drafted token goes into ``tokens``."""
@@ -234,13 +234,13 @@ class Dispatch:
 
     configuration: Configuration
     models: tuple[Model, ...]
-    kernels: Mapping[tuple[Key, ...], Kernel | NoKernel]
+    kernels: Mapping[tuple[OperationKey, ...], Kernel | NoKernel]
     programs: Mapping[str, Program]
     drafter: Drafter | None
     blocks: Mapping[str, BlockKind]
 
     @classmethod
-    def of(cls, configuration: Configuration, models: Sequence[Model], *, choices: Sequence[Choice],
+    def resolve(cls, configuration: Configuration, models: Sequence[Model], *, choices: Sequence[Choice],
            programs: Mapping[str, Program], drafters: Mapping[str, Drafter], blocks: Mapping[str, BlockKind]) -> Dispatch:
         """The registries of an `Extensions` resolved for ``configuration``. Refused ``program-missing`` for a drafting
         method no drafter is, and ``kernel-missing``, naming every operation or run without a kernel, unless every run of
@@ -302,7 +302,7 @@ class Dispatch:
                                            f"{sorted(x.name for x in found)}")
             return next(iter(found), F32_BLOCKS)
 
-        return regions(model, layout, {k: b.walker for k, b in self.blocks.items()})
+        return regions(model, layout, {k: b.regions for k, b in self.blocks.items()})
 
     @property
     def registered(self) -> tuple[Region, ...]:
@@ -314,7 +314,7 @@ class Dispatch:
         """Every pin a launch of this configuration's kernels can name, which serving must arm."""
         return frozenset().union(*(pins(k) for k in self.kernels.values() if not isinstance(k, NoKernel)))
 
-    def kernel(self, *ops: Key) -> Kernel:
+    def kernel(self, *ops: OperationKey) -> Kernel:
         """The kernel of the run ``ops``. Refused ``kernel-missing`` where its row holds none, or there is no row."""
         found = self.kernels.get(ops)
         where = " + ".join(" ".join(k) for k in ops)
@@ -338,9 +338,9 @@ class Dispatch:
 # Planning a step: each rank runs the programs over the step's passes, asking each operation's kernel for its launches
 # and wiring every input port of every call to where its value comes from.
 
-Row = tuple[int, int] | None
+LaunchRow = tuple[int, int] | None
 """A launch row: (request, position), or None for padding."""
-Value = list[Source | None] | Output
+PassValue = list[Source | None] | Output
 """A pass's value: one source a launch row (None where no call computed it), or one whole output."""
 
 
@@ -351,7 +351,7 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     ``advice-malformed`` for a span of a request not open, a span past the launch, an input token never generated or
     a verifying span without its accepted count."""
     c = dispatch.configuration
-    rows: list[Row] = []
+    rows: list[LaunchRow] = []
     for s in step.spans:
         if s.request not in requests or s.length < 1:
             raise Refused("advice-malformed", f"step {step.step}: a span of request {s.request}, which is not open")
@@ -369,7 +369,7 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     at = Pass(programs=dispatch.programs, blocks=dispatch.blocks, configuration=c, layer=None, draft_pass=0, launch_tokens=len(rows),
               verifies=verifies, sampling=fmt)
     for rank, model in enumerate(dispatch.models):
-        p = Rank(dispatch, step.step, rank, caches)
+        p = RankPlanner(dispatch, step.step, rank, caches)
         env = p.inputs(rows, requests, tokens)
         p.run(at.program("target")(model, at), env, rows, step.spans)
         h = p.select(env, head)
@@ -415,7 +415,7 @@ def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step) -> tuple[
     return head, cont
 
 
-def spans(rows: Sequence[Row], indices: Sequence[int]) -> tuple[Span, ...]:
+def spans(rows: Sequence[LaunchRow], indices: Sequence[int]) -> tuple[Span, ...]:
     """The spans of the launch rows ``indices``, padding left out."""
     out: list[Span] = []
     for i in indices:
@@ -434,7 +434,7 @@ def output(source: Source | None) -> Output:
     return source
 
 
-class Rank:
+class RankPlanner:
     """One rank's planning of one step: its launches so far and the caches every rank's planning updates."""
 
     def __init__(self, dispatch: Dispatch, step: int, rank: int,
@@ -444,10 +444,10 @@ class Rank:
         self.regions = dispatch.regions[rank]
         self.rope = self.regions[parameter(self.model, "cos_sin", None)].name
 
-    def inputs(self, rows: Sequence[Row], requests: Mapping[int, Arrive],
-               tokens: Mapping[tuple[int, int], Mapping[int, Source]]) -> dict[str, Value]:
+    def inputs(self, rows: Sequence[LaunchRow], requests: Mapping[int, Arrive],
+               tokens: Mapping[tuple[int, int], Mapping[int, Source]]) -> dict[str, PassValue]:
         """The target pass's tokens, positions and seeds, one a launch row."""
-        def token(row: Row) -> Source:
+        def token(row: LaunchRow) -> Source:
             if row is None:
                 return Advised(rows=1)
             request, position = row
@@ -468,28 +468,28 @@ class Rank:
                                       Constant(words=(seed(requests[r[0]]),), bits=POSITION_BITS) for r in rows]
         return {"tokens": [token(r) for r in rows], "seeds": seeds, **self.positions(rows)}
 
-    def positions(self, rows: Sequence[Row]) -> dict[str, Value]:
+    def positions(self, rows: Sequence[LaunchRow]) -> dict[str, PassValue]:
         """Each row's position, and the rotary table's row at it."""
         return {"positions": [Advised(rows=1) if r is None else Constant(words=(r[1],), bits=POSITION_BITS)
                               for r in rows],
                 "rope": [Advised(rows=1) if r is None else
                          Weights(region=self.rope, rows=Slice(start=r[1], stop=r[1] + 1)) for r in rows]}
 
-    def select(self, env: Mapping[str, Value], indices: Sequence[int]) -> dict[str, Value]:
+    def select(self, env: Mapping[str, PassValue], indices: Sequence[int]) -> dict[str, PassValue]:
         """``env``'s values at the launch rows ``indices``."""
         return {k: v if isinstance(v, Output) else pick(v, indices) for k, v in env.items()}
 
-    def run(self, program: Sequence[Op], env: dict[str, Value], rows: Sequence[Row], spans: tuple[Span, ...]) -> None:
+    def run(self, program: Sequence[Op], env: dict[str, PassValue], rows: Sequence[LaunchRow], spans: tuple[Span, ...]) -> None:
         """Plan ``program`` over the launch ``rows``, each run of its operations by the kernel its dispatch row names,
         binding what each operation writes into ``env``."""
         i = 0
         while i < len(program):
             kernel, n = self.dispatch.match(program, i)
             run, i = program[i:i + n], i + n
-            shape = Shape(layer=run[0].layer, spans=spans, launch_tokens=len(rows), module=run[0].module,
+            invocation = Invocation(layer=run[0].layer, spans=spans, launch_tokens=len(rows), module=run[0].module,
                           features=run[0].features, operands=frozenset(k for op in run for k in (*op.reads, *op.writes)))
-            base, written = len(self.planned), dict[str, Value]()
-            for li, launch in enumerate(kernel.launches(shape, self.model, self.dispatch.configuration)):
+            base, written = len(self.planned), dict[str, PassValue]()
+            for li, launch in enumerate(kernel.launches(invocation, self.model, self.dispatch.configuration)):
                 sources = []
                 for ci, call in enumerate(launch.calls):
                     who = CallId(step=self.step, rank=self.rank, launch=base + li, call=ci)
@@ -503,7 +503,7 @@ class Rank:
                                             layer=run[0].layer, sources=tuple(sources)))
             env.update(written)
 
-    def source(self, run: Sequence[Op], call: Call, arg: Arg | Wired, env: Mapping[str, Value], rows: Sequence[Row],
+    def source(self, run: Sequence[Op], call: Call, arg: Argument | Wired, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
                base: int) -> tuple[Source, ...]:
         if isinstance(arg, Wired):
             who = CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=arg.call)
@@ -538,7 +538,7 @@ class Rank:
         return tuple(replace(x, call=replace(x.call, rank=r)) if isinstance(x, Output) else x
                      for r in range(self.model.world) for x in own)
 
-    def value(self, op: Op, key: str, columns: Columns | None, env: Mapping[str, Value], rows: Sequence[Row],
+    def value(self, op: Op, key: str, columns: Columns | None, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
               span: range) -> tuple[Source, ...]:
         """``key`` at the rows ``span``; a padding row no call computed holds what the engine left there."""
         v = env.get(key)
@@ -567,8 +567,8 @@ class Rank:
                                rows=Slice(start=start, stop=end)))
         return _merge(out)
 
-    def bind(self, op: Op, target: str | Cache, who: CallId, port: str, call: Call, out: Arg, rows: Sequence[Row],
-             written: dict[str, Value]) -> None:
+    def bind(self, op: Op, target: str | Cache, who: CallId, port: str, call: Call, out: Argument, rows: Sequence[LaunchRow],
+             written: dict[str, PassValue]) -> None:
         """Bind output ``port`` of call ``who``: into a cache at once, since a later call of the same operation may
         read it; into the pass's values once the operation is planned."""
         first = call.rows.start if call.rows is not None else 0
@@ -600,13 +600,13 @@ def _within(outer: Columns | None, inner: Columns | None, op: Op) -> Columns | N
     return Columns(offset=outer.offset + inner.offset, width=inner.width, stride=inner.stride, count=inner.count)
 
 
-def _part(run: Sequence[Op], arg: Arg) -> Op:
+def _part(run: Sequence[Op], arg: Argument) -> Op:
     if not 0 <= arg.part < len(run):
         raise Refused("kernel-missing", f"{run[0].module}: a port of part {arg.part} of a run of {len(run)} operations")
     return run[arg.part]
 
 
-def pick(v: Value, indices: Sequence[int]) -> Value:
+def pick(v: PassValue, indices: Sequence[int]) -> PassValue:
     """``v`` at the launch rows ``indices``."""
     return v if isinstance(v, Output) else [v[i] for i in indices]
 

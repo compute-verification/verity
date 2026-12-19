@@ -14,7 +14,7 @@ from types import ModuleType
 
 from verity.commitments.periods.interface import Circuit
 
-from ..advice import Arrive, Boundary, Close, Finish, Header, Record, Step, served, write
+from ..advice import Arrive, Boundary, Close, Finish, Header, Record, Step, check_served, write
 from ..errors import Refused
 from .circuit import Emitted, Instance, ReplayBlock, circuit
 from .plan import EMPTY, Carry, Dispatch, StepPlan, plan_step
@@ -65,7 +65,7 @@ class Compiler:
         self._next: int | None = None
         self._close: Close | None = None
         self._emitted: Emitted | None = None
-        self._held: dict[int | tuple[str, int], ReplayBlock | Instance] = {}
+        self._kernels_within: dict[int | tuple[str, int], ReplayBlock | Instance] = {}
 
     @property
     def header(self) -> Header:
@@ -83,7 +83,7 @@ class Compiler:
         if isinstance(record, Header):
             if self._header is not None:
                 raise Refused("advice-malformed", "a second header")
-            served(record, self._configuration, self._pins)
+            check_served(record, self._configuration, self._pins)
             self._header = record
             return
         if self._header is None:
@@ -169,16 +169,16 @@ class Compiler:
     def blocks(self) -> tuple[ReplayBlock | Instance, ...]:
         """The replay blocks, then the units in the circuit's order."""
         self._emit()
-        return tuple(self._held.values())
+        return tuple(self._kernels_within.values())
 
     def held(self, block: ReplayBlock | Instance) -> bool:
         """Whether ``block`` is one of the circuit's."""
         self._emit()
-        return self._held.get(_key(block)) == block
+        return self._kernels_within.get(_key(block)) == block
 
     def replay_block(self, boundary: int) -> ReplayBlock:
         self._emit()
-        if not isinstance(block := self._held.get(boundary), ReplayBlock):
+        if not isinstance(block := self._kernels_within.get(boundary), ReplayBlock):
             raise Refused("values-unavailable", f"replay block {boundary}")
         return block
 
@@ -189,7 +189,7 @@ class Compiler:
             plans = [self._plans[s] for s in sorted(self._plans)]
             self._emitted = circuit(self._configuration.name, plans, self._boundaries, self._dispatch.registered)
             blocks: tuple[ReplayBlock | Instance, ...] = (*self._emitted.replay_blocks, *self._emitted.instances)
-            self._held = {_key(b): b for b in blocks}
+            self._kernels_within = {_key(b): b for b in blocks}
         return self._emitted
 
 

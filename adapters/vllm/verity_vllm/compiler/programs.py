@@ -9,7 +9,7 @@ from typing import NoReturn
 
 from ..advice import Arrive
 from ..errors import Refused
-from ..kernels.kernel import Columns, cols, layer
+from ..kernels.kernel import Columns, column_runs, layer
 from ..model import describe as described
 from ..model import weights
 from ..model.describe import MLP, Attention, Model, MoE, SparseMLA
@@ -23,13 +23,13 @@ from .plan import (
     Op,
     Pass,
     Program,
-    Rank,
+    RankPlanner,
     Read,
-    Row,
+    LaunchRow,
     Slice,
     Source,
     Tokens,
-    Value,
+    PassValue,
     output,
     pick,
     spans,
@@ -134,7 +134,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
     ops += [_op(at, "norm_rope", p, kv, (QL + W, QL + W), norm_reads, norm_writes),
             _op(at, "linear", _in(model, at, "q_b"), wf, (QL, NH * (NOPE + R)), {"x": _r("qa")}, {"y": "q"}),
             _op(at, "batched_linear", p, BF16, (NH * NOPE, NH * a.kv_latent),
-                {"x": _r("q", cols(0, NOPE, NOPE + R, NH))}, {"y": "ql"})]
+                {"x": _r("q", column_runs(0, NOPE, NOPE + R, NH))}, {"y": "ql"})]
     if index:
         ops.append(_op(at, "linear", _in(model, at, "index_wq_b"), wf, (QL, IH * ID), {"x": _r("qa")}, {"y": "iq"}))
     ops.append(_op(at, "query", p, kv, (NH * W, NH * W), query_reads, query_writes))
@@ -160,7 +160,7 @@ def _gqa(model: Model, at: Pass) -> list[Op]:
         _no_program(f"{p}: biased attention projections")
     if a.qk_norm == "head" or (a.qk_norm == "all" and model.world > 1):
         _no_program(f"{p}: a {'per-head' if a.qk_norm == 'head' else 'gathered'} query and key norm")
-    q, k, v = cols(0, a.heads * D), cols(a.heads * D, a.kv_heads * D), cols((a.heads + a.kv_heads) * D,
+    q, k, v = column_runs(0, a.heads * D), column_runs(a.heads * D, a.kv_heads * D), column_runs((a.heads + a.kv_heads) * D,
                                                                                 a.kv_heads * D)
     ops = [_op(at, "linear", _in(model, at, "qkv"), wf, (H, (a.heads + 2 * a.kv_heads) * D), {"x": _r("x")},
                {"y": "qkv"})]
@@ -250,7 +250,7 @@ def _head(model: Model, at: Pass) -> list[Op]:
         ops.append(Op(operation="all_gather", module=_module(model, "lm_head"), format=BF16,
                       features=(V, V * model.world), layer=None, reads={"x": Gathered(key="logits")},
                       writes={"y": "logits"}))
-    cut = None if V * model.world == model.vocab else cols(0, model.vocab)
+    cut = None if V * model.world == model.vocab else column_runs(0, model.vocab)
     reads: dict[str, Read | Gathered | Cache] = {"logits": _r("logits", cut), "seeds": _r("seeds"),
                                                  "positions": _r("positions")}
     if at.verifies:
@@ -279,14 +279,14 @@ PROGRAMS: Mapping[str, Program] = {"target": _target, "head": _head, "layer": _d
 """Every program but the block kinds', by name: the target pass, the head, a decoder layer and each drafter's pass."""
 
 BLOCKS: Mapping[str, BlockKind] = {
-    "gqa": BlockKind(describe=described.gqa, program=_gqa, walker=weights.gqa),
-    "sparse_mla": BlockKind(describe=described.sparse_mla, program=_sparse_mla, walker=weights.sparse_mla),
-    "mlp": BlockKind(describe=described.mlp, program=_mlp, walker=weights.mlp),
-    "moe": BlockKind(describe=described.moe, program=_moe, walker=weights.moe)}
+    "gqa": BlockKind(describe=described.gqa, program=_gqa, regions=weights.gqa),
+    "sparse_mla": BlockKind(describe=described.sparse_mla, program=_sparse_mla, regions=weights.sparse_mla),
+    "mlp": BlockKind(describe=described.mlp, program=_mlp, regions=weights.mlp),
+    "moe": BlockKind(describe=described.moe, program=_moe, regions=weights.moe)}
 """Every block kind, by `Block.kind`."""
 
 
-def _padded(v: Value, pad: int) -> Value:
+def _padded(v: PassValue, pad: int) -> PassValue:
     return v if not isinstance(v, list) else [*v, *[Advised(rows=1)] * pad]
 
 
@@ -304,8 +304,8 @@ class Mtp:
             out += [here.program("mtp")(model, here), here.program("head")(model, here)]
         return out
 
-    def draft(self, rank: Rank, at: Pass, rows: Sequence[Row], requests: Mapping[int, Arrive],
-              target: Mapping[str, Value], cont: Mapping[int, tuple[int, int]],
+    def draft(self, rank: RankPlanner, at: Pass, rows: Sequence[LaunchRow], requests: Mapping[int, Arrive],
+              target: Mapping[str, PassValue], cont: Mapping[int, tuple[int, int]],
               tokens: dict[tuple[int, int], dict[int, Source]]) -> None:
         c = at.configuration
         assert c.drafting is not None
@@ -314,7 +314,7 @@ class Mtp:
         ends = {i: request for request, (i, _) in cont.items()}
         stale = {i for i, r in enumerate(rows) if r is not None and r[1] > cont[r[0]][1]}
 
-        def shift(i: int, r: Row) -> Source | None:
+        def shift(i: int, r: LaunchRow) -> Source | None:
             if r is None or i in stale:
                 return Advised(rows=1)
             request, position = r
@@ -324,16 +324,16 @@ class Mtp:
                 return Tokens(request=request, rows=Slice(start=position + 1, stop=position + 2))
             return tokens[(rank.rank, request)][position + 1]
 
-        def kept(key: str) -> Value:
+        def kept(key: str) -> PassValue:
             v = target[key]
             assert isinstance(v, list)
             return [Advised(rows=1) if i in stale else x for i, x in enumerate(v)]
 
-        env: dict[str, Value] = {"tokens": [shift(i, r) for i, r in enumerate(rows)], "positions": kept("positions"),
+        env: dict[str, PassValue] = {"tokens": [shift(i, r) for i, r in enumerate(rows)], "positions": kept("positions"),
                                  "rope": kept("rope"), "seeds": target["seeds"], "previous": target["x"]}
         order = list(cont)
         heads = [cont[r][0] for r in order]
-        current: list[Row] = list(rows)
+        current: list[LaunchRow] = list(rows)
         for k in range(1, c.drafting.tokens + 1):
             here = replace(at, draft_pass=k, launch_tokens=len(current), verifies=False, sampling="greedy")
             rank.run(here.program("mtp")(rank.model, here), env, current, spans(current, range(len(current))))

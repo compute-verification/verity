@@ -33,7 +33,7 @@ class NoKernel:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Run:
+class EvidenceRun:
     """`op_circuits.evidence`'s run ``run`` of ``property`` on the card of the architecture's compute capability, which
     ``shows`` the row's tensor-core step."""
 
@@ -51,10 +51,10 @@ class DevicePin:
     shows: str
 
 
-Evidence = Run | DevicePin
+Evidence = EvidenceRun | DevicePin
 
 
-Key = tuple[str, str]
+OperationKey = tuple[str, str]
 """An operation and its weight, cache or sampling format."""
 
 
@@ -66,7 +66,7 @@ class Choice:
 
     architecture: str
     mode: Mode
-    ops: tuple[Key, ...]
+    ops: tuple[OperationKey, ...]
     kernel: Kernel | NoKernel
     evidence: tuple[Evidence, ...]
 
@@ -76,17 +76,17 @@ BF16, FP8_BLOCK, FP8, KV_BF16 = "bfloat16", "fp8_block128", "fp8", "bf16"
 
 BF16_LINEAR = S.cublas_linear(HopperBF16WgmmaDot16)
 ALL_REDUCE_RMSNORM = AllReduceRmsNorm(add_norm=S.ADD_RMSNORM_CUDA)
-W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UK_T")
-W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV")
+BATCHED_W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UK_T")
+BATCHED_W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV")
 
-UNLIFTED_GQA = NoKernel(why="FlashAttention's per-row statics are not lifted into this package")
-UNEVIDENCED_NEOX = NoKernel(why="`_C.rotary_embedding`'s NeoX instantiation (`attention.Rotary`) has no difftest at this "
+NO_GQA_CIRCUIT = NoKernel(why="FlashAttention's per-row statics are not lifted into this package")
+NO_NEOX_RECORDING = NoKernel(why="`_C.rotary_embedding`'s NeoX instantiation (`attention.Rotary`) has no difftest at this "
                                 "build, only its is_neox=False instantiation")
-UNEVIDENCED_STEP = NoKernel(why="no evidence run or device pin at this compute capability fixes its tensor-core step")
-UNLIFTED_PERSISTENT = NoKernel(why="the Triton persistent matmul's launch table is not lifted into this package")
+NO_STEP_RECORDING = NoKernel(why="no evidence run or device pin at this compute capability fixes its tensor-core step")
+NO_PERSISTENT_MATMUL_CIRCUIT = NoKernel(why="the Triton persistent matmul's launch table is not lifted into this package")
 NO_FP8_INVARIANT = NoKernel(why="no block-FP8 linear is batch invariant")
 NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch invariance")
-SEEDED = NoKernel(why="no op circuit computes the seeded sampler's temperature, top-k, top-p and Gumbel chain")
+NO_SEEDED_SAMPLER = NoKernel(why="no op circuit computes the seeded sampler's temperature, top-k, top-p and Gumbel chain")
 
 TRITON_MOE_TILES: Mapping[tuple[str, int, int], Mapping[int, Tile]] = {
     ("NVIDIA H200", 256, 256): {
@@ -115,95 +115,95 @@ CUBLAS_PIN = DevicePin(field="cublas", shows="cuBLAS's bf16 routes at the probed
 
 
 
-_B300_CUBLAS = (Run(property="glm53_bf16_gemm_capture", run="default",
+_B300_CUBLAS = (EvidenceRun(property="glm53_bf16_gemm_capture", run="default",
                    shows="cuBLAS's bf16 routes on cc 10.3 at GLM-5.3's linear shapes equal their twins over "
                          "HopperBF16WgmmaDot16 (the device pin's routes)"), CUBLAS_PIN)
-_B300_BF16_STEP = (Run(property="glm53_bf16_gemm_capture", run="default",
+_B300_BF16_STEP = (EvidenceRun(property="glm53_bf16_gemm_capture", run="default",
                        shows="cuBLAS's bf16 k16 step on cc 10.3 is HopperBF16WgmmaDot16"),
-                   Run(property="glm53_dsa_capture", run="default",
+                   EvidenceRun(property="glm53_dsa_capture", run="default",
                        shows="TRT-LLM-gen's bf16 tcgen05 kind::f16 steps on cc 10.3 equal HopperBF16WgmmaDot16"))
-_B300_MXF8 = (Run(property="glm53_block_fp8_capture", run="v4",
+_B300_MXF8 = (EvidenceRun(property="glm53_block_fp8_capture", run="v4",
                   shows="DeepGEMM's cc 10.x fp8 linear equals DeepGemmFp8LinearMxf8_v1 over E4m3Mxf8Dot32 at M 1 to 1024"),)
 
-BLACKWELL_DATACENTER_EVIDENCE: Mapping[str, Mapping[Key, tuple[Evidence, ...]]] = {
+BLACKWELL_DATACENTER_EVIDENCE: Mapping[str, Mapping[OperationKey, tuple[Evidence, ...]]] = {
     "sm_103a": {
         ("linear", BF16): _B300_CUBLAS, ("logits", BF16): _B300_CUBLAS, ("shared_experts", BF16): _B300_CUBLAS,
         ("linear", FP8_BLOCK): _B300_MXF8, ("shared_experts", FP8_BLOCK): _B300_MXF8,
         ("batched_linear", BF16): _B300_BF16_STEP,
         ("sparse_mla", FP8): (
-            Run(property="glm53_fp8_decode_dump", run="default",
+            EvidenceRun(property="glm53_fp8_decode_dump", run="default",
                 shows="TRT-LLM-gen's sparse MLA decode on the fp8 cache equals SparseMlaE4m3Trtllm_v1 over "
                       "BlackwellE4m3QmmaDot32"),
-            Run(property="glm53_b300_prefill_capture", run="default",
+            EvidenceRun(property="glm53_b300_prefill_capture", run="default",
                 shows="TRT-LLM-gen's ragged MHA prefill equals RaggedMhaTrtllm_v1 over HopperBF16WgmmaDot16"),
             *_B300_MXF8, *_B300_BF16_STEP),
-        ("indexer", FP8): (Run(property="glm53_dsa_capture", run="mqa_logits",
+        ("indexer", FP8): (EvidenceRun(property="glm53_dsa_capture", run="mqa_logits",
                                shows="DeepGEMM's cc 10.x fp8 MQA logits equal DsaMqaLogitsBlackwell_v1"),),
         ("router", BF16): (
-            Run(property="glm53_bf16_gemm_capture", run="router",
+            EvidenceRun(property="glm53_bf16_gemm_capture", run="router",
                 shows="the gate's cuteDSL ll_bf16 kernel at M 1 to 16 equals LlBf16DotprodGemm_v1 or LlBf16SplitKGemm_v1"),
-            Run(property="glm53_bf16_gemm_capture", run="router_dispatch",
+            EvidenceRun(property="glm53_bf16_gemm_capture", run="router_dispatch",
                 shows="vLLM's cc 10.x GateLinear table and its dispatch at every M 1 to 16"),
-            Run(property="glm53_bf16_gemm_capture", run="f32",
+            EvidenceRun(property="glm53_bf16_gemm_capture", run="f32",
                 shows="cuBLAS's f32-output routes on cc 10.3 past 16 rows equal their twins over HopperBF16WgmmaDot16"),
             CUBLAS_PIN),
-        ("routed_experts", FP8_BLOCK): (Run(property="glm53_trtllm_moe_capture", run="default",
+        ("routed_experts", FP8_BLOCK): (EvidenceRun(property="glm53_trtllm_moe_capture", run="default",
                                             shows="FlashInfer's TRT-LLM block-FP8 MoE equals the trtllm_moe Definitions"),)},
     "sm_100a": {
         ("linear", BF16): (CUBLAS_PIN,), ("logits", BF16): (CUBLAS_PIN,), ("shared_experts", BF16): (CUBLAS_PIN,)},
 }
 """What fixes each datacenter Blackwell row's tensor-core step, by architecture."""
 
-_H200_CUBLAS = (Run(property="glm53_bf16_gemm_capture", run="default",
+_H200_CUBLAS = (EvidenceRun(property="glm53_bf16_gemm_capture", run="default",
                     shows="cuBLAS's bf16 and f32-output routes on cc 9.0 equal their chains of HopperBF16WgmmaDot16"),
                 CUBLAS_PIN)
-_H200_FP8 = (Run(property="fp8_block_capture", run="default",
+_H200_FP8 = (EvidenceRun(property="fp8_block_capture", run="default",
                  shows="CUTLASS's blockwise FP8 GEMM on cc 9.0 equals ScaledMmFp8BlockSharedScale_v1, whose e4m3 k32 step "
                        "the FlashInfer and DeepGEMM linears' Definitions compose"),)
 
-HOPPER_EVIDENCE: Mapping[Key, tuple[Evidence, ...]] = {
+HOPPER_EVIDENCE: Mapping[OperationKey, tuple[Evidence, ...]] = {
     ("linear", BF16): _H200_CUBLAS, ("logits", BF16): _H200_CUBLAS, ("shared_experts", BF16): _H200_CUBLAS,
     ("linear", FP8_BLOCK): _H200_FP8, ("shared_experts", FP8_BLOCK): _H200_FP8,
-    ("router", BF16): (Run(property="glm53_bf16_gemm_capture", run="default",
+    ("router", BF16): (EvidenceRun(property="glm53_bf16_gemm_capture", run="default",
                            shows="the gate's sm_90 ll_bf16 tier and cuBLAS's f32-output routes on cc 9.0"), CUBLAS_PIN),
-    ("routed_experts", FP8_BLOCK): (Run(property="glm53_block_fp8_capture", run="v4",
+    ("routed_experts", FP8_BLOCK): (EvidenceRun(property="glm53_block_fp8_capture", run="v4",
                                         shows="the fused_moe_kernel at GLM-5.3's wgmma tiles equals the MoeExpertFp8 "
                                               "forms over HopperE4m3QgmmaDot32"),)}
 """What fixes each sm_90a row's tensor-core step."""
 
-_TRITON_SM120 = (Run(property="moe_expert_probe", run="default",
+_TRITON_SM120 = (EvidenceRun(property="moe_expert_probe", run="default",
                      shows="Triton's bf16 tl.dot on cc 12.0 (the fused_moe_kernel) is HopperBF16WgmmaDot16 on every "
                            "output, where the Ampere step differs"),)
 
-CONSUMER_EVIDENCE: Mapping[Key, tuple[Evidence, ...]] = {
+CONSUMER_EVIDENCE: Mapping[OperationKey, tuple[Evidence, ...]] = {
     ("linear", BF16): _TRITON_SM120, ("router", BF16): _TRITON_SM120, ("logits", BF16): _TRITON_SM120,
     ("routed_experts", BF16): _TRITON_SM120}
 """What fixes each batch-invariant sm_120a row's tensor-core step."""
 
 
-Table = tuple[str, Mode, Mapping[Key, Kernel | NoKernel], NoKernel, Mapping[Key, tuple[Evidence, ...]]]
+Table = tuple[str, Mode, Mapping[OperationKey, Kernel | NoKernel], NoKernel, Mapping[OperationKey, tuple[Evidence, ...]]]
 """An architecture's rows in a mode: the kernels it states by key, the reason for any other key, and its evidence."""
 
 
-def _shared(mode: Mode) -> dict[Key, Kernel | NoKernel]:
+def _shared(mode: Mode) -> dict[OperationKey, Kernel | NoKernel]:
     """The choices every architecture makes alike in ``mode``."""
     rms, add_rms = (S.RMSNORM_CUDA, S.ADD_RMSNORM_CUDA) if mode is DEFAULT else (S.RMSNORM_TRITON, S.ADD_RMSNORM_INVARIANT)
     return {("embedding", BF16): S.EMBEDDING, ("rmsnorm", BF16): rms, ("add_rmsnorm", BF16): add_rms,
             ("activation", SILU_AND_MUL): S.SILU_MUL, ("add", BF16): S.ADD, ("all_reduce", BF16): AllReduce(),
             ("all_gather", BF16): AllGather(), ("draft_norm", BF16): S.DRAFT_NORM, ("sample", "greedy"): S.TOKEN_SELECT,
-            ("sample", "seeded"): SEEDED, ("draft_select", "greedy"): S.TOKEN_SELECT,
-            ("accept", "greedy"): Verify(), ("accept", "seeded"): SEEDED, ("rope", BF16): UNEVIDENCED_NEOX,
-            ("attention", KV_BF16): UNLIFTED_GQA, ("attention", FP8): UNLIFTED_GQA}
+            ("sample", "seeded"): NO_SEEDED_SAMPLER, ("draft_select", "greedy"): S.TOKEN_SELECT,
+            ("accept", "greedy"): Verify(), ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
+            ("attention", KV_BF16): NO_GQA_CIRCUIT, ("attention", FP8): NO_GQA_CIRCUIT}
 
 
 def _blackwell_datacenter(arch: str) -> tuple[Table, ...]:
     """TRT-LLM-gen's sparse MLA, DeepGEMM's block-FP8 linears and TRT-LLM's MoE."""
     default = {
         **_shared(DEFAULT), ("linear", BF16): BF16_LINEAR, ("logits", BF16): BF16_LINEAR, ("linear", FP8_BLOCK): S.MXF8_LINEAR,
-        ("all_reduce_rmsnorm", BF16): ALL_REDUCE_RMSNORM, ("batched_linear", BF16): W_UK_T,
+        ("all_reduce_rmsnorm", BF16): ALL_REDUCE_RMSNORM, ("batched_linear", BF16): BATCHED_W_UK_T,
         ("norm_rope", FP8): NormRope(), ("query", FP8): FusedQ(),
         ("indexer", FP8): SparseMlaIndexer(logits=dsa.DsaMqaLogitsBlackwell),
-        ("sparse_mla", FP8): SparseMla(linear=S.MXF8_LINEAR, batched=W_UV, kv_dot=BlackwellE4m3QmmaDot32,
+        ("sparse_mla", FP8): SparseMla(linear=S.MXF8_LINEAR, batched=BATCHED_W_UV, kv_dot=BlackwellE4m3QmmaDot32,
                                        ragged=RaggedAttention(dot=HopperBF16WgmmaDot16)),
         ("router", BF16): Router(tier="sm100f", dot=HopperBF16WgmmaDot16), ("routed_experts", FP8_BLOCK): RoutedExperts(),
         ("routed_experts", BF16): NoKernel(why="no capture of the bf16 fused_moe_kernel admits a Definition"),
@@ -235,14 +235,14 @@ def _consumer(arch: str) -> tuple[Table, ...]:
     """The persistent matmul at its default tile (no tuned table for the family), which every unquantized linear,
     the router's gate and the logits alike, runs under batch invariance; and the Triton experts."""
     persistent = PersistentLinear(dot=HopperBF16WgmmaDot16)
-    lifted: dict[Key, Kernel] = {
+    lifted: dict[OperationKey, Kernel] = {
         ("linear", BF16): persistent, ("router", BF16): persistent, ("logits", BF16): persistent,
         ("routed_experts", BF16): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES)}
     return ((arch, DEFAULT, {}, NoKernel(why=f"no default-mode serving on {arch} is recorded or asserted"), {}),
             _invariant(arch, lifted, CONSUMER_EVIDENCE))
 
 
-def _invariant(arch: str, lifted: Mapping[Key, Kernel], evidence: Mapping[Key, tuple[Evidence, ...]]) -> Table:
+def _invariant(arch: str, lifted: Mapping[OperationKey, Kernel], evidence: Mapping[OperationKey, tuple[Evidence, ...]]) -> Table:
     """Batch-invariant mode: the Triton norms and every all-reduce by NCCL; FlashInfer's fused all-reduce off; no sparse
     MLA; ``lifted`` the architecture's own kernels."""
     given = {**_shared(INVARIANT), ("linear", FP8_BLOCK): NO_FP8_INVARIANT, ("shared_experts", FP8_BLOCK): NO_FP8_INVARIANT,
@@ -250,7 +250,7 @@ def _invariant(arch: str, lifted: Mapping[Key, Kernel], evidence: Mapping[Key, t
              ("routed_experts", BF16): NoKernel(why="the Triton experts' Definitions are recorded on no other card"),
              **lifted, ("all_reduce_rmsnorm", BF16): NoKernel(why="batch invariance turns FlashInfer's fused all-reduce off"),
              **{(op, f): NO_SPARSE_INVARIANT for op in ("norm_rope", "query", "indexer", "sparse_mla") for f in (FP8, KV_BF16)}}
-    return arch, INVARIANT, given, UNLIFTED_PERSISTENT, evidence
+    return arch, INVARIANT, given, NO_PERSISTENT_MATMUL_CIRCUIT, evidence
 
 
 def _rows(tables: Sequence[Table]) -> tuple[Choice, ...]:
@@ -258,9 +258,9 @@ def _rows(tables: Sequence[Table]) -> tuple[Choice, ...]:
     evidence is a gap."""
     keys = dict.fromkeys(key for _, _, given, _, _ in tables for key in given)
 
-    def choice(arch: str, mode: Mode, key: Key, kernel: Kernel | NoKernel, shown: tuple[Evidence, ...]) -> Choice:
+    def choice(arch: str, mode: Mode, key: OperationKey, kernel: Kernel | NoKernel, shown: tuple[Evidence, ...]) -> Choice:
         if key[0] in TENSOR_CORE and not isinstance(kernel, NoKernel) and not shown:
-            kernel = UNEVIDENCED_STEP
+            kernel = NO_STEP_RECORDING
         return Choice(architecture=arch, mode=mode, ops=(key,), kernel=kernel,
                       evidence=() if isinstance(kernel, NoKernel) else shown)
     return tuple(choice(arch, mode, key, given.get(key, rest), evidence.get(key, ()))

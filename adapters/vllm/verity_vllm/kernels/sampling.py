@@ -6,11 +6,11 @@ from dataclasses import dataclass
 
 from ..configuration import Configuration
 from ..model.describe import Model
-from ..model.weights import cdiv
+from ..model.weights import ceil_div
 from op_circuits.registry import b1, spec
 
-from .kernel import Call, Entry, Launch, Rows, Shape, Signature, Wired, tokens
-from .single_launch import o
+from .kernel import Call, Entry, Launch, Rows, Invocation, Signature, Wired, tokens
+from .single_launch import operand
 
 REJECTION = "vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils."
 VOCAB_BLOCK, RESAMPLE_BLOCK = 8192, 1024
@@ -23,25 +23,25 @@ class Verify:
     resampling, insertion and count launches. Each request's argmax over its logits rows, and for a request that
     verifies drafts the greedy acceptance of its drafts against them, are the rejection launch's calls."""
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        logits, requests = tokens(shape), len(shape.spans)
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        logits, requests = tokens(invocation), len(invocation.spans)
         calls: list[Call] = []
         row = 0
-        for s in shape.spans:
+        for s in invocation.spans:
             every = range(row, row + s.length)
             calls.append(Call(definition=b1.TokenSelect, statics={"V": model.vocab},
-                              inputs={"logits": o("target_logits", "logits")}, outputs={"token": o("sampled", "tokens")},
+                              inputs={"logits": operand("target_logits", "logits")}, outputs={"token": operand("sampled", "tokens")},
                               rows=every))
             if s.length > 1:
                 calls.append(Call(definition=spec.Accept, statics={"K": s.length - 1},
-                                  inputs={"cand": o("draft_sampled", "drafts"),
+                                  inputs={"cand": operand("draft_sampled", "drafts"),
                                           "argmax": Wired(launch=1, call=len(calls) - 1, port="token")},
-                                  outputs={"verdict": o("sampled", "verdict", Rows.WHOLE),
-                                           "accepted": o("num_sampled", "accepted", Rows.WHOLE),
-                                           "appended": o("sampled", "appended", Rows.WHOLE)},
+                                  outputs={"verdict": operand("sampled", "verdict", Rows.WHOLE),
+                                           "accepted": operand("num_sampled", "accepted", Rows.WHOLE),
+                                           "appended": operand("sampled", "appended", Rows.WHOLE)},
                                   rows=range(row + 1, row + s.length)))
             row += s.length
-        blocks, resample = cdiv(model.vocab, VOCAB_BLOCK), cdiv(model.vocab, RESAMPLE_BLOCK)
+        blocks, resample = ceil_div(model.vocab, VOCAB_BLOCK), ceil_div(model.vocab, RESAMPLE_BLOCK)
         return (_bare("_compute_local_logits_stats_kernel", (logits, blocks)),
                 Launch(signature=Signature(REJECTION + "_rejection_kernel", Entry.TRITON, writes=("sampled", "num_sampled"),
                                            grid=(requests,)), calls=tuple(calls)),

@@ -116,8 +116,8 @@ def test_a_sampling_request_carries_its_seed() -> None:
 
 
 def test_its_header_is_served() -> None:
-    A.served(header(), CONFIGURATION, PINS)
-    A.served(A.parse(A.write(header())), CONFIGURATION, PINS[:1])
+    A.check_served(header(), CONFIGURATION, PINS)
+    A.check_served(A.parse(A.write(header())), CONFIGURATION, PINS[:1])
 
 
 def device(**edit: Any) -> tuple[A.Device, ...]:
@@ -143,5 +143,5 @@ def device(**edit: Any) -> tuple[A.Device, ...]:
 ])
 def test_another_header_is_refused_by_name(edit: dict[str, Any], reason: str) -> None:
     with pytest.raises(Refused) as e:
-        A.served(header(**edit), CONFIGURATION, PINS)
+        A.check_served(header(**edit), CONFIGURATION, PINS)
     assert e.value.reason == reason, e.value

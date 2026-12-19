@@ -264,9 +264,9 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     built = {"vllm": c.build.vllm, **c.build.libraries}
     got = T.header(c, core, environ, built, serving)  # type: ignore[arg-type]
     assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
-    A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
+    A.check_served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
     with pytest.raises(Refused, match="setting-mismatch"):
-        A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built, serving), c, ())  # type: ignore[arg-type]
+        A.check_served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built, serving), c, ())  # type: ignore[arg-type]
     for dtype in ("fp8_e5m2", "fp8_ds_mla"):
         core.vllm_config.cache_config.cache_dtype = dtype
         with pytest.raises(Refused, match=f"setting-mismatch: KV cache {dtype}"):
@@ -329,8 +329,8 @@ def test_a_boundary_reads_back_as_it_was_copied_out(tmp_path: Path) -> None:
         where = layout.boundary(0)
         where.mkdir(parents=True, exist_ok=True)
         assert B.copy_out(caches, blocks, [1, 4], where / "rank-0") == parts
-        state = B.KvState(boundary=0, before_step=0, waiting=(B.Held(request=0, outputs=2, preempted=True),),
-                          pool=B.Pool(blocks=blocks, null=0, hashes={1: ("ab", 16)}, cache=(("ab", 1), ("cd", (4,))),
+        state = B.KvState(boundary=0, before_step=0, waiting=(B.WaitingRequest(request=0, outputs=2, preempted=True),),
+                          pool=B.PoolIndex(blocks=blocks, null=0, hashes={1: ("ab", 16)}, cache=(("ab", 1), ("cd", (4,))),
                                       more={}, free=(2, 3)), preempted=(0,), rows={1: 0, 4: 0}, parts=parts)
         (where / B.INDEX).write_text(B._index(state))
         assert B.read_boundary(layout, 0) == state
@@ -354,7 +354,7 @@ def test_a_boundary_the_store_does_not_hold_whole_is_refused(tmp_path: Path) -> 
     layout = Layout(tmp_path / "0")
     with pytest.raises(Refused, match="values-unavailable: .*index.json"):
         B.read_boundary(layout, 0)
-    state = B.KvState(boundary=0, before_step=0, waiting=(), pool=B.Pool(blocks=2, null=0, hashes={}, cache=(), more={},
+    state = B.KvState(boundary=0, before_step=0, waiting=(), pool=B.PoolIndex(blocks=2, null=0, hashes={}, cache=(), more={},
                                                                          free=()), preempted=(), rows={1: 0}, parts=(8,))
     with pytest.raises(Refused, match="values-unavailable: .*rank-0"):
         list(B.read_rows(layout, state, 0))
@@ -367,7 +367,7 @@ def test_a_boundary_the_store_does_not_hold_whole_is_refused(tmp_path: Path) -> 
 
 def boundaries(cache: tuple[tuple[str, int], ...], parts: list[list[int]]) -> B.Boundaries:
     pool = object()
-    api = NS(block_pool=lambda core: pool, index=lambda p: B.Pool(blocks=8, null=0, hashes={}, cache=cache, more={},
+    api = NS(block_pool=lambda core: pool, index=lambda p: B.PoolIndex(blocks=8, null=0, hashes={}, cache=cache, more={},
                                                                   free=()),
              ranks=lambda core, run, *args: parts)
     return B.Boundaries(None, api)  # type: ignore[arg-type]
@@ -419,7 +419,7 @@ def test_a_replay_unlike_its_serving_is_refused(monkeypatch: pytest.MonkeyPatch)
     stub(monkeypatch, "vllm.v1.core.kv_cache_utils", FreeKVCacheBlockQueue=list)
     pool = NS(blocks=[NS(), NS()], null_block=NS(block_id=0), get_num_free_blocks=lambda: 1)
     with pytest.raises(Refused, match=r"values-unavailable: the replay's block pool \(2 blocks\) is not the served one \(3"):
-        API.restore(pool, B.Pool(blocks=3, null=0, hashes={}, cache=(), more={}, free=()))
+        API.restore(pool, B.PoolIndex(blocks=3, null=0, hashes={}, cache=(), more={}, free=()))
     stub(monkeypatch, "vllm.config", CUDAGraphMode=NS(NONE="NONE"))
     stub(monkeypatch, "vllm.v1.worker.gpu.cudagraph_utils", BatchExecutionDescriptor=NS)
     worker = NS(rank=1, model_runner=NS(cudagraph_manager=NS()))

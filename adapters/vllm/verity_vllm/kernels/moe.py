@@ -12,9 +12,9 @@ from verity.circuits.defs import FunctionDefinition, StaticValue
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model, MoE, expert_block
-from ..model.weights import cdiv
+from ..model.weights import ceil_div
 from .kernel import (
-    Arg,
+    Argument,
     Builder,
     Call,
     Entry,
@@ -23,7 +23,7 @@ from .kernel import (
     Operand,
     Parameter,
     Rows,
-    Shape,
+    Invocation,
     Signature,
     ViewRule,
     Window,
@@ -43,28 +43,28 @@ EXPERTS = "experts.routed_experts."
 QUANT_GROUP = 128
 
 
-def _token(argument: str, name: str) -> Arg:
-    return Arg(argument=argument, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
+def _token(argument: str, name: str) -> Argument:
+    return Argument(argument=argument, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
 
 
-def _whole(argument: str, name: str) -> Arg:
-    return Arg(argument=argument, rows=Rows.WHOLE, view=ViewRule.CONTIGUOUS, holds=Operand(name=name))
+def _whole(argument: str, name: str) -> Argument:
+    return Argument(argument=argument, rows=Rows.WHOLE, view=ViewRule.CONTIGUOUS, holds=Operand(name=name))
 
 
-def _param(argument: str, name: str) -> Arg:
-    return Arg(argument=argument, rows=Rows.SHARED, view=ViewRule.CONTIGUOUS, holds=Parameter(name=name))
+def _param(argument: str, name: str) -> Argument:
+    return Argument(argument=argument, rows=Rows.SHARED, view=ViewRule.CONTIGUOUS, holds=Parameter(name=name))
 
 
 def _launch(signature: Signature, definition: FunctionDefinition, statics: Mapping[str, StaticValue],
-            inputs: Mapping[str, Arg | Wired], outputs: Mapping[str, Arg], rows: range | None) -> Launch:
+            inputs: Mapping[str, Argument | Wired], outputs: Mapping[str, Argument], rows: range | None) -> Launch:
     return Launch(signature=signature, calls=(Call(definition=definition, statics=statics, inputs=inputs,
                                                    outputs=outputs, rows=rows),))
 
 
-def _moe(shape: Shape, model: Model) -> MoE:
-    ffn = layer(model, shape.layer).ffn
+def _moe(invocation: Invocation, model: Model) -> MoE:
+    ffn = layer(model, invocation.layer).ffn
     if not isinstance(ffn, MoE):
-        raise Refused("kernel-missing", f"{shape.module}: layer {shape.layer} has no MoE block")
+        raise Refused("kernel-missing", f"{invocation.module}: layer {invocation.layer} has no MoE block")
     return ffn
 
 
@@ -87,11 +87,11 @@ class PersistentLinear:
 
     dot: FunctionDefinition
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        (k, n), m, sms = shape.features, shape.launch_tokens, configuration.card.sms
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        (k, n), m, sms = invocation.features, invocation.launch_tokens, configuration.card.sms
         constants = {"BLOCK_SIZE_M": 128, "BLOCK_SIZE_N": 128, "BLOCK_SIZE_K": 64, "GROUP_SIZE_M": 8, "HAS_BIAS": False,
                      "NUM_SMS": sms, "A_LARGE": m * k > 2**31, "B_LARGE": k * n > 2**31, "C_LARGE": m * n > 2**31}
-        grid = (min(sms, cdiv(m, 128) * cdiv(n, 128)),)
+        grid = (min(sms, ceil_div(m, 128) * ceil_div(n, 128)),)
         return (_launch(Signature(PERSISTENT, T, writes=("c_ptr",), constants=constants, warps=8, grid=grid), b1.GemmV2,
                         {"K": k, "N": n, "DOT": self.dot}, {"x": _token("a_ptr", "x"), "w": transposed("b_ptr", k, n)},
                         {"out": _token("c_ptr", "y")}, range(m)),)
@@ -105,12 +105,12 @@ class Router:
     tier: str
     dot: FunctionDefinition
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        (k, n), m = shape.features, shape.launch_tokens
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        (k, n), m = invocation.features, invocation.launch_tokens
         dispatch = {"sm90": bf16_gemm_check.dispatch_sm90, "sm100f": bf16_gemm_check.dispatch_sm100f}[self.tier]
         kind, statics = dispatch(m, k, n)
         if kind == "cublas":
-            kind, statics = cublas_route("router", shape, configuration, k, n)
+            kind, statics = cublas_route("router", invocation, configuration, k, n)
             definition = cublas_bf16.CublasSplitKGemmF32OutWord if kind == "splitk" else cublas_bf16.GemmF32OutWord
             return (_launch(Signature("aten.mm.dtype", D, writes=(), constants={"out_dtype": "torch.float32"}),
                             definition, {"K": k, "N": n, **statics, "DOT": self.dot},
@@ -132,17 +132,17 @@ class SharedExperts:
     linear: Kernel
     activation: Kernel
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         stream = configuration.environment.get("VLLM_DISABLE_SHARED_EXPERTS_STREAM")
         if stream != "1":
-            raise Refused("kernel-missing", f"{shape.module}: VLLM_DISABLE_SHARED_EXPERTS_STREAM {stream or 'unset'}; the "
+            raise Refused("kernel-missing", f"{invocation.module}: VLLM_DISABLE_SHARED_EXPERTS_STREAM {stream or 'unset'}; the "
                                        "shared experts' own stream leaves their order against the routed experts' launches "
                                        "to the hardware")
-        f, h = _moe(shape, model), model.hidden
+        f, h = _moe(invocation, model), model.hidden
         w = f.width * f.shared
 
         def part(kernel: Kernel, features: tuple[int, int], prefix: str, operands: Mapping[str, str]) -> tuple[Launch, ...]:
-            return relabel(kernel.launches(replace(shape, features=features), model, configuration), prefix, operands)
+            return relabel(kernel.launches(replace(invocation, features=features), model, configuration), prefix, operands)
         built = Builder()
         up = built.add(part(self.linear, (h, 2 * w), "gate_up_proj.", {"y": "gate_up"}))
         mid = built.add(part(self.activation, (2 * w, w), "", {"y": "act"}), {"gu": up["out"]})
@@ -150,7 +150,7 @@ class SharedExperts:
         return built.done()
 
 
-def _quant(k: int, ue8m0: bool, x: Arg | Wired, rows: range | None) -> Launch:
+def _quant(k: int, ue8m0: bool, x: Argument | Wired, rows: range | None) -> Launch:
     """vLLM's per-token-group FP8 quantization of rows of width ``k``: ports ``o0`` the values, ``o1`` the scales."""
     constants: dict[str, int | bool | str] = {"group_size": QUANT_GROUP, "eps": "1e-10", "fp8_min": "-448.0", "fp8_max": "448.0", "scale_ue8m0": ue8m0,
                  "dummy_is_scale_transposed": False, "dummy_is_tma_aligned": False}
@@ -164,12 +164,12 @@ def _quant(k: int, ue8m0: bool, x: Arg | Wired, rows: range | None) -> Launch:
 class RoutedExperts:
     """FlashInfer's TRT-LLM block-FP8 MoE, which routes, runs every expert and sums in one call a token."""
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        f, h, rows = _moe(shape, model), model.hidden, range(shape.launch_tokens)
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        f, h, rows = _moe(invocation, model), model.hidden, range(invocation.launch_tokens)
         if f.router != "sigmoid_bias":
-            raise Refused("kernel-missing", f"{shape.module}: TRT-LLM's MoE routes as DeepSeek-V3 does, not by {f.router}")
+            raise Refused("kernel-missing", f"{invocation.module}: TRT-LLM's MoE routes as DeepSeek-V3 does, not by {f.router}")
         statics = {"E": f.experts, "TOPK": f.topk, "SCALE": f.scale, "H": h, "I": f.width}
-        inputs: dict[str, Arg | Wired] = {
+        inputs: dict[str, Argument | Wired] = {
             "logits": _token("routing_logits", "router"), "bias": _param("routing_bias", "gate.e_score_correction_bias"),
             "x": Wired(launch=0, call=0, port="o0"), "sx": Wired(launch=0, call=0, port="o1"),
             **{p: _param(a, EXPERTS + n) for p, a, n in (
@@ -190,12 +190,12 @@ class TritonExperts:
     dot: FunctionDefinition
     tiles: Mapping[tuple[str, int, int], Mapping[int, Tile]]
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        f, c = _moe(shape, model), configuration
-        h, w, e, topk, m = model.hidden, f.width, f.experts, f.topk, shape.launch_tokens
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        f, c = _moe(invocation, model), configuration
+        h, w, e, topk, m = model.hidden, f.width, f.experts, f.topk, invocation.launch_tokens
         block = model.weights.block
         g = 0 if block is None else expert_block(block[0], w, h)
-        _settled(shape, c, bool(g))
+        _settled(invocation, c, bool(g))
         tile = self.tile(c, e, w, m, g)
         pairs = m * topk
         naive = pairs * 4 <= e
@@ -215,7 +215,7 @@ class TritonExperts:
             launches.append(launch)
             return len(launches) - 1
 
-        def gemm(k: int, n: int, inputs: Mapping[str, Arg | Wired], weight: str, down: bool) -> int:
+        def gemm(k: int, n: int, inputs: Mapping[str, Argument | Wired], weight: str, down: bool) -> int:
             constants: dict[str, int | bool | str] = {"BLOCK_SIZE_M": tile.m, "BLOCK_SIZE_N": tile.n, "BLOCK_SIZE_K": min(tile.k, g) if g else tile.k,
                          "GROUP_SIZE_M": tile.group, "SPLIT_K": 1, "HAS_BIAS": False, "MUL_ROUTED_WEIGHT": down,
                          "top_k": 1 if down else topk, "SWAP_AB": swap, "USE_TD": False, "compute_type": "bf16",
@@ -227,19 +227,19 @@ class TritonExperts:
                 definition = fp8_moe_experts.MoeExpertFp8GemmW if down else fp8_moe_experts.MoeExpertFp8Gemm
             else:
                 definition = moe.MoeExpertGemmWV2 if down else moe.MoeExpertGemmV2
-            grid = (cdiv(em, tile.m) * cdiv(n, tile.n),)
+            grid = (ceil_div(em, tile.m) * ceil_div(n, tile.n),)
             return add(_launch(Signature(FUSED_MOE, T, writes=("c_ptr",), constants=constants, warps=tile.warps, grid=grid),
                                definition, {**statics, "K": k, "N": n}, {**inputs, **weights},
                                {"out": _whole("c_ptr", "pairs")}, None))
 
-        route = add(_route(shape, f, c))
+        route = add(_route(invocation, f, c))
         ids, weights = Wired(launch=route, call=0, port="o1"), Wired(launch=route, call=0, port="o0")
         if g:
             first = add(_quant(h, True, _token("input", "x"), range(m)))
-            x: Mapping[str, Arg | Wired] = {"xq": Wired(launch=first, call=0, port="o0"),
+            x: Mapping[str, Argument | Wired] = {"xq": Wired(launch=first, call=0, port="o0"),
                                              "sx": Wired(launch=first, call=0, port="o1")}
         else:
-            x = {"x": Arg(argument="a_ptr", rows=(Window(start=(0, 0), size=(m, h), order=(0, 1), repeat=topk),),
+            x = {"x": Argument(argument="a_ptr", rows=(Window(start=(0, 0), size=(m, h), order=(0, 1), repeat=topk),),
                           view=ViewRule.ROW_MAJOR, holds=Operand(name="x"))}
         if not naive:
             add(Launch(signature=Signature("_moe_C.moe_align_block_size.default", D,
@@ -272,35 +272,35 @@ class TritonExperts:
         return table[min(table, key=lambda size: abs(size - m))]
 
 
-def _settled(shape: Shape, c: Configuration, fp8: bool) -> None:
+def _settled(invocation: Invocation, c: Configuration, fp8: bool) -> None:
     """Refused where the configuration leaves the Triton experts' backend, routing or scales to vLLM's defaults."""
     backend = c.engine.get("moe_backend")
     if backend != "triton" and (fp8 or c.mode is not Mode.BATCH_INVARIANT or backend is not None):
-        raise Refused("kernel-missing", f"{shape.module}: the experts' backend is vLLM's choice: moe_backend is {backend!r}, "
+        raise Refused("kernel-missing", f"{invocation.module}: the experts' backend is vLLM's choice: moe_backend is {backend!r}, "
                                    "not 'triton'")
     if "VLLM_MOE_ROUTING_SIMULATION_STRATEGY" in c.environment:
-        raise Refused("kernel-missing", f"{shape.module}: VLLM_MOE_ROUTING_SIMULATION_STRATEGY replaces the routing")
+        raise Refused("kernel-missing", f"{invocation.module}: VLLM_MOE_ROUTING_SIMULATION_STRATEGY replaces the routing")
     if not fp8:
         return
     deep_gemm, e8m0 = (c.environment.get(k) for k in ("VLLM_USE_DEEP_GEMM", "VLLM_USE_DEEP_GEMM_E8M0"))
     if deep_gemm not in ("0", "1") or e8m0 not in ("0", "1"):
-        raise Refused("kernel-missing", f"{shape.module}: VLLM_USE_DEEP_GEMM and VLLM_USE_DEEP_GEMM_E8M0 decide the activation "
+        raise Refused("kernel-missing", f"{invocation.module}: VLLM_USE_DEEP_GEMM and VLLM_USE_DEEP_GEMM_E8M0 decide the activation "
                                    f"scales; each must be stated 0 or 1 (are {deep_gemm!r}, {e8m0!r})")
     if deep_gemm != "1" or e8m0 != "1" or "deep_gemm" not in c.build.libraries:
-        raise Refused("kernel-missing", f"{shape.module}: without DeepGEMM's UE8M0 scales vLLM fuses the activation with its "
+        raise Refused("kernel-missing", f"{invocation.module}: without DeepGEMM's UE8M0 scales vLLM fuses the activation with its "
                                    "quantization, and that fused activation quantization is not lifted")
 
 
-def _route(shape: Shape, f: MoE, c: Configuration) -> Launch:
+def _route(invocation: Invocation, f: MoE, c: Configuration) -> Launch:
     """The routing: ports ``o0`` each pair's weight, ``o1`` its expert."""
-    m, rows = shape.launch_tokens, range(shape.launch_tokens)
+    m, rows = invocation.launch_tokens, range(invocation.launch_tokens)
     outs = ("topk_weights", "topk_indices") if f.router == "softmax" else ("return.0", "return.1")
     outputs = {"o0": _token(outs[0], "weights"), "o1": _token(outs[1], "ids")}
     if f.router == "softmax":
         if f.experts & (f.experts - 1) or f.experts > 512:
-            raise Refused("kernel-missing", f"{shape.module}: topk_softmax over {f.experts} experts takes another kernel")
-        if m > tokens(shape):
-            raise Refused("kernel-missing", f"{shape.module}: topk_softmax routes the {m - tokens(shape)} padding rows by "
+            raise Refused("kernel-missing", f"{invocation.module}: topk_softmax over {f.experts} experts takes another kernel")
+        if m > tokens(invocation):
+            raise Refused("kernel-missing", f"{invocation.module}: topk_softmax routes the {m - tokens(invocation)} padding rows by "
                                        "its is_padding mask, which no Definition computes")
         per = min(16, 2 * f.experts) // 2
         definition = moe.MoeRouterTopKOrderedNorm if f.renormalize else moe.MoeRouterTopKOrdered
@@ -312,7 +312,7 @@ def _route(shape: Shape, f: MoE, c: Configuration) -> Launch:
     fused = c.environment.get("VLLM_USE_FUSED_MOE_GROUPED_TOPK")
     kernel = moe.router_kernel(f.experts, m, f.topk)
     if fused != "1" or not f.renormalize or kernel is None:
-        raise Refused("kernel-missing", f"{shape.module}: the sigmoid router is lifted only as the fused, renormalizing "
+        raise Refused("kernel-missing", f"{invocation.module}: the sigmoid router is lifted only as the fused, renormalizing "
                                    f"grouped_topk at a pinned kernel; VLLM_USE_FUSED_MOE_GROUPED_TOPK is {fused!r}")
     constants: dict[str, int | bool | str] = {"n_group": 1, "topk_group": 1, "topk": f.topk, "renormalize": True,
                  "routed_scaling_factor": str(f.scale), "scoring_func": 1}

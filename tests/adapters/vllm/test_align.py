@@ -19,13 +19,13 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm.advice import Span
 from verity_vllm.compiler.circuit import Instance
-from verity_vllm.compiler.plan import (Advised, CallId, Constant, Dispatch, Op, Output, Pass, Planned, Rank, Slice,
+from verity_vllm.compiler.plan import (Advised, CallId, Constant, Dispatch, Op, Output, Pass, Planned, RankPlanner, Slice,
                                         StepPlan)
 from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES
-from verity_vllm.kernels.kernel import Arg, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
+from verity_vllm.kernels.kernel import Argument, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
 from verity_vllm.model.describe import Model, describe
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align, pages
@@ -108,7 +108,7 @@ def plan(name: str, step: int) -> tuple[StepPlan, int]:
     model = dispatch.models[rank]
     rows = next(o["arguments"]["output"][2][0] for o in RECORDINGS[name]["steps"][str(step)]["observed"]
                 if o["symbol"] == "_moe_C.moe_sum.default")
-    p = Rank(dispatch, step, rank, {})
+    p = RankPlanner(dispatch, step, rank, {})
     p.run(ffn(model, c, index, rows), {"x": [BEFORE] * rows}, [(0, i) for i in range(rows)],
           (Span(request=0, start=0, length=rows),))
     if "235b" in name:
@@ -241,7 +241,7 @@ def test_a_source_another_call_wrote_diverges() -> None:
 
 
 def test_a_stale_read_is_held_to_nothing() -> None:
-    """A port the plan reads as advice (`Arg.stale`) aligns wherever its argument lies, unlike the read above."""
+    """A port the plan reads as advice (`Argument.stale`) aligns wherever its argument lies, unlike the read above."""
     p, rank = plan(Q30, 0)
     launches = p.launches[rank]
     k = next(i for i, x in enumerate(launches) if x.operation == "all_reduce")
@@ -314,7 +314,7 @@ def plan_with(name: str, c: Configuration, data: bytes | None = None, launch: in
                                                               config_sha512=hashlib.sha512(data).hexdigest()))
     dispatch = rows_of(c, data)
     model = dispatch.models[0]
-    Rank(dispatch, 0, 0, {}).run(ffn(model, c, 3, launch), {"x": [BEFORE] * launch},
+    RankPlanner(dispatch, 0, 0, {}).run(ffn(model, c, 3, launch), {"x": [BEFORE] * launch},
                                  [(0, i) for i in range(launch)], (Span(request=0, start=0, length=4),))
 
 
@@ -472,8 +472,8 @@ class Slots:
         return self.slots
 
 
-def paged(rows, width: int = 4, stride: int = 4, tables: tuple[int, ...] = ()) -> Arg:
-    return Arg(argument="kv", rows=rows, holds=Operand(name="kv"),
+def paged(rows, width: int = 4, stride: int = 4, tables: tuple[int, ...] = ()) -> Argument:
+    return Argument(argument="kv", rows=rows, holds=Operand(name="kv"),
                view=Paged(slots="slot_mapping", dim=1, start=0, stride=stride, width=width, tables=tables))
 
 
@@ -499,7 +499,7 @@ def test_a_paged_row_no_strided_view_holds_diverges() -> None:
     pytest.param(paged(Rows.PER_TOKEN), range(1), (2, 8, 4), np.array([16]), "slot 16 outside kv",
                  id="slot-outside"),
 ])
-def test_a_paged_port_outside_its_cache_diverges(place: Arg, rows, shape, slots: np.ndarray, match: str) -> None:
+def test_a_paged_port_outside_its_cache_diverges(place: Argument, rows, shape, slots: np.ndarray, match: str) -> None:
     with pytest.raises(Refused, match=match) as e:
         pages(place, rows, shape, slots)
     assert e.value.reason == "launch-diverged"

@@ -53,7 +53,7 @@ class Extensions:
         describers = {kind: b.describe for kind, b in self.blocks.items()}
         models = [describe(config_json, configuration.checkpoint, configuration.world, rank, self.architectures, describers)
                   for rank in range(configuration.world)]
-        return Dispatch.of(configuration, models, choices=self.choices, programs=self.programs, drafters=self.drafters,
+        return Dispatch.resolve(configuration, models, choices=self.choices, programs=self.programs, drafters=self.drafters,
                            blocks=self.blocks)
 
     def serving(self, build: str) -> Serving:

@@ -135,7 +135,7 @@ def parse(line: bytes) -> Record:
     return record
 
 
-def served(header: Header, configuration: Configuration, pins: Collection[str]) -> None:
+def check_served(header: Header, configuration: Configuration, pins: Collection[str]) -> None:
     """Refuse a header that is not ``configuration`` served with every one of ``pins`` armed: ``card-mismatch``,
     ``build-mismatch``, ``setting-mismatch`` or ``pin-missing``, naming the first difference."""
     c = configuration

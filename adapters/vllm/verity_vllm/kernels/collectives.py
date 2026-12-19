@@ -13,8 +13,8 @@ from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
 from ..pins import NCCL_ALGORITHM, Pin
-from .kernel import Builder, Call, Entry, Kernel, Launch, Shape, Signature, tokens
-from .single_launch import o, p
+from .kernel import Builder, Call, Entry, Kernel, Launch, Invocation, Signature, tokens
+from .single_launch import operand, parameter
 
 SETTING = "defaults"
 """The library's name for the setting its fused all-reduce captures ran at: the default mode's (batch invariance turns
@@ -38,13 +38,13 @@ class AllReduce:
 
     PINS: ClassVar[tuple[Pin, ...]] = (NCCL_ALGORITHM,)
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-reduce")
         f = b1_tp2.all_reduce(world, model.hidden)
         return (Launch(signature=Signature("vllm.all_reduce.default", Entry.DISPATCHER, writes=(),
                                            constants={"group_name": TP_GROUP}), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
-                 rows=range(tokens(shape))),)),)
+            Call(definition=f.defn, statics=f.bindings, inputs={"parts": operand("tensor", "x")}, outputs={"out": operand("return", "y")},
+                 rows=range(tokens(invocation))),)),)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,13 +56,13 @@ class AllReduceRmsNorm:
     PINS: ClassVar[tuple[Pin, ...]] = (NCCL_ALGORITHM,)
     add_norm: Kernel
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        world, h, m = _world(model, "a fused all-reduce norm"), model.hidden, shape.launch_tokens
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        world, h, m = _world(model, "a fused all-reduce norm"), model.hidden, invocation.launch_tokens
         device = (configuration.card.capability, configuration.card.sms)
         if m > AR.fused_max_tokens(h, world, device):
             b = Builder()
-            reduced = b.add(AllReduce().launches(shape, model, configuration))
-            b.add(self.add_norm.launches(shape, model, configuration), {"x": reduced["out"]})
+            reduced = b.add(AllReduce().launches(invocation, model, configuration))
+            b.add(self.add_norm.launches(invocation, model, configuration), {"x": reduced["out"]})
             return b.done()
         found = AR.covered(SETTING, h, "fused", m, world=world, device=device)
         if found is None:
@@ -72,8 +72,8 @@ class AllReduceRmsNorm:
         return (Launch(signature=Signature("vllm.flashinfer_trtllm_fused_allreduce_norm.default", Entry.DISPATCHER,
                                            writes=("allreduce_in", "norm_out")), calls=(
             Call(definition=definition, statics=statics,
-                 inputs={"parts": o("allreduce_in", "x"), "res": o("residual", "residual"), "w": p("rms_gamma", "weight")},
-                 outputs={"out": o("norm_out", "y"), "res": o("allreduce_in", "residual")}, rows=range(tokens(shape))),)),)
+                 inputs={"parts": operand("allreduce_in", "x"), "res": operand("residual", "residual"), "w": parameter("rms_gamma", "weight")},
+                 outputs={"out": operand("norm_out", "y"), "res": operand("allreduce_in", "residual")}, rows=range(tokens(invocation))),)),)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -82,10 +82,10 @@ class AllGather:
 
     PINS: ClassVar[tuple[Pin, ...]] = (NCCL_ALGORITHM,)
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-gather")
         f = b1_tp2.all_gather(world, model.vocab_rows)
         return (Launch(signature=Signature("vllm.all_gather.default", Entry.DISPATCHER, writes=(),
                                            constants={"dim": -1, "group_name": TP_GROUP, "world_size": world}), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
-                 rows=range(tokens(shape))),)),)
+            Call(definition=f.defn, statics=f.bindings, inputs={"parts": operand("tensor", "x")}, outputs={"out": operand("return", "y")},
+                 rows=range(tokens(invocation))),)),)

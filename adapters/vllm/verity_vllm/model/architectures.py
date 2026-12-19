@@ -17,7 +17,7 @@ class Derived:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Key:
+class ConfigKey:
     """Where `describe` reads one of its fields: the first of ``keys`` config.json states (``a.b`` is ``b`` inside
     ``a``; null counts as absent), else ``fallback``, the value vLLM's class takes; None where vLLM requires the key,
     and ``keys`` empty where vLLM fixes the value. ``source`` is the vLLM path and line at the configuration's build."""
@@ -48,7 +48,7 @@ class Architecture:
     gated: bool
     rope_interleaved: bool
     embed_scale: bool
-    keys: Mapping[str, Key]
+    keys: Mapping[str, ConfigKey]
     requires: Mapping[str, tuple[object, ...]]
     parameters: Mapping[str, str]
     unquantized: tuple[str, ...]
@@ -75,15 +75,15 @@ _DSA_ATTN = "vllm/models/deepseek_v32/attention.py"
 _CFG = "vllm/transformers_utils/config.py (transformers PretrainedConfig)"
 
 
-def _k(*keys: str, fallback: Scalar | Derived | None = None, source: str) -> Key:
-    return Key(keys=keys, fallback=fallback, source=source)
+def _k(*keys: str, fallback: Scalar | Derived | None = None, source: str) -> ConfigKey:
+    return ConfigKey(keys=keys, fallback=fallback, source=source)
 
 
-def _fixed(value: Scalar, source: str) -> Key:
-    return Key(keys=(), fallback=value, source=source)
+def _fixed(value: Scalar, source: str) -> ConfigKey:
+    return ConfigKey(keys=(), fallback=value, source=source)
 
 
-_BASE: dict[str, Key] = {
+_BASE: dict[str, ConfigKey] = {
     "hidden": _k("hidden_size", source=f"{_LLAMA} LlamaModel: config.hidden_size"),
     "layers": _k("num_hidden_layers", source=f"{_LLAMA} LlamaModel: make_layers(config.num_hidden_layers)"),
     "heads": _k("num_attention_heads", source=f"{_LLAMA} LlamaAttention: num_heads"),
@@ -125,7 +125,7 @@ _MOE_PARAMETERS: dict[str, str] = {
     "w13": "mlp.experts.routed_experts.w13_weight", "w2": "mlp.experts.routed_experts.w2_weight",
 }
 
-def _dense(model_type: str, vllm_class: str, keys: Mapping[str, Key], requires: Mapping[str, tuple[object, ...]], *,
+def _dense(model_type: str, vllm_class: str, keys: Mapping[str, ConfigKey], requires: Mapping[str, tuple[object, ...]], *,
            qk_norm: Literal["none", "head"], window: Literal["none", "all"]) -> Architecture:
     return Architecture(model_type=model_type, vllm_class=vllm_class, attention=("gqa",), ffn=("mlp",), norm="rms", norms=2,
                         qk_norm=qk_norm, router=None, window=window, gated=True, rope_interleaved=False,

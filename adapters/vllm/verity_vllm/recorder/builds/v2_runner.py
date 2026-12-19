@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any, Literal
 from ...advice import Device, Sampling
 from ...configuration import Configuration, Drafting, KvFormat, Setting
 from ...errors import Refused
-from ..api import Arrival, Recording, Served, StepFacts, Waiting
-from ..boundary import Pool
+from ..api import Arrival, Recording, ServingSettings, StepFacts, Waiting
+from ..boundary import PoolIndex
 
 if TYPE_CHECKING:
     import torch
@@ -54,10 +54,10 @@ class V2Runner:
     def ranks(self, core: Any, run: Callable[..., Any], *args: Any) -> list[Any]:
         return list(core.collective_rpc(run, args=args))
 
-    def served(self, core: Any) -> Served:
+    def serving_settings(self, core: Any) -> ServingSettings:
         vc = core.vllm_config
         spec, sc, cc = vc.speculative_config, vc.scheduler_config, vc.compilation_config
-        return Served(
+        return ServingSettings(
             kv_format=_kv_format(vc),
             drafting=None if spec is None else Drafting(method=str(spec.method), tokens=int(spec.num_speculative_tokens)),
             capture_sizes=() if cc.cudagraph_mode is None or cc.cudagraph_mode.name == "NONE"
@@ -171,14 +171,14 @@ class V2Runner:
                                               "needs the FCFS policy, no KV connector and one data-parallel engine")
         return sched.kv_cache_manager.block_pool
 
-    def index(self, pool: Any) -> Pool:
+    def index(self, pool: Any) -> PoolIndex:
         if held := [b.block_id for b in pool.blocks if b.ref_cnt and not b.is_null]:
             raise Refused("boundary-unrecordable", f"{len(held)} blocks are held at a boundary (block {held[0]} first)")
         free, b = [], pool.free_block_queue.fake_free_list_head.next_free_block
         while b is not None and b is not pool.free_block_queue.fake_free_list_tail:
             free.append(b.block_id)
             b = b.next_free_block
-        return Pool(blocks=len(pool.blocks), null=pool.null_block.block_id,
+        return PoolIndex(blocks=len(pool.blocks), null=pool.null_block.block_id,
                     hashes={b.block_id: (b._block_hash.hex(), b._block_hash_num_tokens) for b in pool.blocks
                             if b._block_hash is not None},
                     cache=tuple((h.hex(), v.block_id if hasattr(v, "block_id") else tuple(v))
@@ -263,7 +263,7 @@ class V2Runner:
     def close(self, llm: Any) -> None:
         llm.llm_engine.engine_core.shutdown()
 
-    def restore(self, pool: Any, index: Pool) -> None:
+    def restore(self, pool: Any, index: PoolIndex) -> None:
         from vllm.v1.core.block_pool import BlockHashToBlockMap
         from vllm.v1.core.kv_cache_utils import FreeKVCacheBlockQueue
 

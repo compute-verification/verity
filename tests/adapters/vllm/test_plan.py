@@ -37,7 +37,7 @@ from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.kernels.kernel import (
-    Arg,
+    Argument,
     Call,
     Columns,
     Entry,
@@ -45,7 +45,7 @@ from verity_vllm.kernels.kernel import (
     Operand,
     Parameter,
     Rows,
-    Shape,
+    Invocation,
     Signature,
     ViewRule,
 )
@@ -94,13 +94,13 @@ class StandIn:
     operation: str
     part: int = 0
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, shape: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         reads, params, writes, per_row = STAND_INS[self.operation]
         if self.operation in INDEXING and "wk" in shape.operands:
             reads, writes = reads + INDEXING[self.operation][0], writes + INDEXING[self.operation][1]
 
-        def arg(name: str, holds: Operand | Parameter) -> Arg:
-            return Arg(argument=name, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=holds, part=self.part)
+        def arg(name: str, holds: Operand | Parameter) -> Argument:
+            return Argument(argument=name, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=holds, part=self.part)
         inputs = {**{f"in_{n}": arg(n, Operand(name=n)) for n in reads},
                   **{f"w_{n}": arg(n, Parameter(name=n)) for n in params}}
         outputs = {f"out_{n}": arg(n, Operand(name=n)) for n in writes}
@@ -485,17 +485,17 @@ GATE_UP = ("linear", "bfloat16"), ("activation", "silu_and_mul")
 
 
 def test_a_fusion_row_plans_its_run_as_one_kernel() -> None:
-    from verity_vllm.kernels.kernel import Joined
+    from verity_vllm.kernels.kernel import Chain
 
-    fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {"in_x": (0, "out_y")}))
+    fused = Chain(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {"in_x": (0, "out_y")}))
     ops = layer_ops(dense_dispatch((GATE_UP, fused)))
     assert ops[-3:] == ["linear+activation", "linear+activation", "linear"] and "activation" not in ops
 
 
 def test_a_fused_kernel_reading_unwired_what_its_run_computes_is_refused() -> None:
-    from verity_vllm.kernels.kernel import Joined
+    from verity_vllm.kernels.kernel import Chain
 
-    fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {}))
+    fused = Chain(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {}))
     with pytest.raises(Refused, match="kernel-missing: .*mlp.act_fn: .*which an earlier operation of its run writes"):
         layer_ops(dense_dispatch((GATE_UP, fused)))
 
@@ -506,7 +506,7 @@ class Edited:
 
     edit: Any
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, shape: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         return self.edit(StandIn("activation").launches(shape, model, configuration), model)
 
 
@@ -610,19 +610,19 @@ def test_a_drafting_method_no_drafter_is_is_refused() -> None:
         DEFAULT.resolve(repeating("eagle"), dense(1)[1])
 
 
-def test_a_walker_given_from_outside_states_its_blocks_regions() -> None:
+def test_block_regions_given_from_outside_state_its_blocks_regions() -> None:
     def tied(w: Any, i: int, f: Any) -> Any:
-        yield from BLOCKS["mlp"].walker(w, i, f)
+        yield from BLOCKS["mlp"].regions(w, i, f)
         yield "down_bias", i, 16, model.hidden
 
-    d = dense_dispatch(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], walker=tied)})
+    d = dense_dispatch(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], regions=tied)})
     model = d.models[0]
     biases = [r for r in d.registered if r.parameter.endswith("down_proj.bias")]
     assert [(r.leaf_bits, r.leaves) for r in biases] == [(16, model.hidden)] * len(model.layers)
 
 
-def test_a_block_whose_regions_no_walker_states_is_refused() -> None:
-    with pytest.raises(Refused, match="parameter-unmapped: a gqa block, whose regions no walker states"):
+def test_a_block_whose_regions_no_block_kind_states_is_refused() -> None:
+    with pytest.raises(Refused, match="parameter-unmapped: a gqa block, whose regions no block kind states"):
         assert dataclasses.replace(dense_dispatch(), blocks={}).registered
 
 
@@ -630,7 +630,7 @@ def test_a_block_whose_regions_no_walker_states_is_refused() -> None:
 class Leftover:
     """The activation, reading what the engine left in its input."""
 
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+    def launches(self, shape: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         (launch,) = StandIn("activation").launches(shape, model, configuration)
         call = launch.calls[0]
         read = {"in_x": dataclasses.replace(call.inputs["in_x"], stale=True)}  # type: ignore[type-var]

@@ -20,7 +20,7 @@ from verity_vllm.kernels.attention import Rotary
 from verity_vllm.kernels.dispatch import Choice
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import Model, Reader, split
-from verity_vllm.model.weights import Role, Walk, parameter
+from verity_vllm.model.weights import RegionEntry, RankRegions, parameter
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -55,12 +55,12 @@ def relu_program(model: Model, at: Pass) -> list[Op]:
             op("linear", down, fmt, (f.width, h), "m", "ffn")]
 
 
-def relu_regions(w: Walk, layer: int, f: ReluMLP) -> Iterator[Role]:
+def relu_regions(w: RankRegions, layer: int, f: ReluMLP) -> Iterator[RegionEntry]:
     yield from w.linear("up", layer, f.width, w.model.hidden)
     yield from w.linear("down", layer, w.model.hidden, f.width)
 
 
-RELU = BlockKind(describe=describe_relu, program=relu_program, walker=relu_regions)
+RELU = BlockKind(describe=describe_relu, program=relu_program, regions=relu_regions)
 ARCH = dataclasses.replace(ARCHITECTURES["llama"], model_type="toy_relu", vllm_class="ToyReluForCausalLM",
                            ffn=("relu_mlp",), parameters={**ARCHITECTURES["llama"].parameters,
                                                           "up": "mlp.up_proj.weight"})

@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any
 
-from ..advice import served
+from ..advice import check_served
 from ..configuration import Configuration, load
 from ..errors import Refused
 from ..store import Layout
@@ -65,7 +65,7 @@ def start(configuration: Configuration, store: Path, every_steps: int, environ: 
           serving: Serving) -> Callable[[], None]:
     """Arm ``serving``'s pins and hook the engine core through its API, which records its epochs in ``store`` with a
     boundary every ``every_steps`` steps; the returned function undoes both. An engine core refuses a device or build
-    that is not the configuration's (`advice.served`)."""
+    that is not the configuration's (`advice.check_served`)."""
     disarm = arming.arm(configuration, serving)
     recorder = Recorder(configuration, store, every_steps, environ, serving)
     restore = hooks.install(serving.sites, serving.api.wrappers(recorder))
@@ -154,7 +154,7 @@ class Recorder:
             advice.close()
             raise Refused("setting-mismatch", f"{layout.advice} is locked by another engine: {e}") from e
         first = header(self.configuration, self.core, self.environ, versions(self.configuration, self.api), self.serving)
-        served(first, self.configuration, [p.name for p in self.serving.pins])
+        check_served(first, self.configuration, [p.name for p in self.serving.pins])
         self.layout, self.advice, self.boundary_number, self.since = layout, advice, -1, 0
         self.trace = Trace(self.core.scheduler, layout, advice, first)
         return self.trace

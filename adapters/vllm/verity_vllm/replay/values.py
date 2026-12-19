@@ -13,7 +13,7 @@ from verity.circuits.defs import FunctionDefinition, bind
 from ..compiler.circuit import Instance
 from ..compiler.plan import CallId, Output, StepPlan, Weights
 from ..errors import Refused, where
-from ..kernels.kernel import Arg, Paged, Rows
+from ..kernels.kernel import Argument, Paged, Rows
 from .align import Alignment, Reader, pages
 
 Values = Mapping[str, np.ndarray]
@@ -39,7 +39,7 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
     inputs: dict[str, np.ndarray] = {}
     for port, read in _reads(plan, cid).items():
         place = call.inputs[port]
-        inputs[port] = _port(reader, cid.rank, read, place, call.rows) if isinstance(place, Arg) else \
+        inputs[port] = _port(reader, cid.rank, read, place, call.rows) if isinstance(place, Argument) else \
             np.concatenate([_written(plan, p, reader) for p in read])
     outputs = {port: _port(reader, cid.rank, (cid.launch, place.argument, True), place, call.rows).ravel()
                for port, place in call.outputs.items()}
@@ -53,7 +53,7 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
     for cid in asked:
         call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
         for port, read in _reads(plan, cid).items():
-            if isinstance(call.inputs[port], Arg):
+            if isinstance(call.inputs[port], Argument):
                 out[cid.rank].add(read)
             else:
                 for rank, moment in map(partial(_moment, plan), read):
@@ -65,7 +65,7 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
         for k, planned in enumerate(launches):
             out[rank].update((k, a.view.slots, False) for call in planned.launch.calls
                              for a in (*call.inputs.values(), *call.outputs.values())
-                             if isinstance(a, Arg) and isinstance(a.view, Paged))
+                             if isinstance(a, Argument) and isinstance(a.view, Paged))
     return tuple(frozenset(m) for m in out)
 
 
@@ -90,7 +90,7 @@ def _reads(plan: StepPlan, cid: CallId) -> dict[str, Any]:
     for port in _inputs(call.definition, call.statics):
         place, pieces = call.inputs[port], sources[port]
         if not all(isinstance(p, Weights) for p in pieces):
-            out[port] = (cid.launch, place.argument, False) if isinstance(place, Arg) else \
+            out[port] = (cid.launch, place.argument, False) if isinstance(place, Argument) else \
                 tuple(p for p in pieces if isinstance(p, Output))
     return out
 
@@ -110,7 +110,7 @@ def _written(plan: StepPlan, piece: Output, reader: Reader) -> np.ndarray:
     return (value if piece.rows is None else value[piece.rows.start:piece.rows.stop]).ravel()
 
 
-def _port(reader: Reader, rank: int, moment: Moment, place: Arg, rows: range | None) -> np.ndarray:
+def _port(reader: Reader, rank: int, moment: Moment, place: Argument, rows: range | None) -> np.ndarray:
     """The elements of ``moment`` on rank ``rank`` that ``place`` names, as `align` places them: its windows
     concatenated by rows; a paged port's rows each a row."""
     argument = reader.read(rank, *moment)

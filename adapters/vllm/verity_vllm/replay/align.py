@@ -20,7 +20,7 @@ import numpy as np
 
 from ..compiler.plan import CallId, Output, Planned, Source, StepPlan, Weights
 from ..errors import Refused, where
-from ..kernels.kernel import Arg, Entry, Paged, Rows, ViewRule, Window
+from ..kernels.kernel import Argument, Entry, Paged, Rows, ViewRule, Window
 from .torch_ops import ALLOCATIONS, COPIES, FILLS, METADATA, VIEWS
 
 
@@ -178,7 +178,7 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, slo
         for port, place in call.inputs.items():
             with where(f"call {c} port {port}"):
                 pieces = sources[port]
-                if isinstance(place, Arg):
+                if isinstance(place, Argument):
                     _hold(_place(place, call.rows, op, slots, repeat=False), pieces, plan, rank, log, ports)
                     views[port] = _place(place, call.rows, op, slots, repeat=True)
                 else:
@@ -195,7 +195,7 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, slo
         ports[cid] = views
 
 
-def _place(place: Arg, rows: range | None, op: Observed, slots: Slots, *, repeat: bool) -> tuple[Storage, ...]:
+def _place(place: Argument, rows: range | None, op: Observed, slots: Slots, *, repeat: bool) -> tuple[Storage, ...]:
     """The storages of ``place`` in ``op``'s arguments, each held to ``place.view``; a window's rows repeated only
     with ``repeat``, as the port reads them, and once each as its sources name them without; a paged port's a storage
     a row, of one row."""
@@ -225,7 +225,7 @@ def _place(place: Arg, rows: range | None, op: Observed, slots: Slots, *, repeat
     return tuple(_repeat(t, k if repeat else 1) if k else t for t, k in chosen)
 
 
-def pages(place: Arg, rows: range | None, shape: Sequence[int], slots: np.ndarray) -> list[tuple[int, int, int]]:
+def pages(place: Argument, rows: range | None, shape: Sequence[int], slots: np.ndarray) -> list[tuple[int, int, int]]:
     """A paged port's rows (`kernel.Paged`), each ``(block, first, end)``: its elements' range in its block's elements
     in index order, ``slots`` the content of the paged view's slot argument. Refused ``launch-diverged`` for a row
     outside the argument, a slot or table entry outside the cache, or rows of another form."""
