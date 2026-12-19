@@ -25,7 +25,7 @@ from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Checkpoint, Configuration, Hub, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES
-from verity_vllm.kernels.kernel import Argument, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
+from verity_vllm.kernels.kernel import Argument, Call, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
 from verity_vllm.model.describe import Model, describe
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align, pages
@@ -729,3 +729,35 @@ def test_a_carried_port_holds_each_output_row_by_value() -> None:
     _by_value(plan, 0, 1, ids, range(3), pieces, Reader(9))
     with pytest.raises(Refused, match="rows 2:3 of carried ids hold"):
         _by_value(plan, 0, 1, ids, range(3), pieces, Reader(5))
+
+
+def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:
+    """Two launches write one cache row each, at slots 3 and 5; a third reads slot 3, held to the first launch, which
+    the second's write at slot 5 leaves as it was."""
+    from types import SimpleNamespace
+
+    from verity_vllm.kernels.kernel import Launch
+
+    cache = Storage(allocation=1, offset=0, shape=(2, 8, 4), strides=(32, 4, 1), dtype="bfloat16")
+    slots = {0: 3, 1: 5, 2: 3}
+
+    class Reader:
+        def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+            return np.array([slots[launch]])
+
+    def launch(k: int, write: bool) -> Planned:
+        port = paged(Rows.PER_TOKEN)
+        call = Call(definition=SimpleNamespace(name="D"), statics={}, rows=range(1),
+                    inputs={} if write else {"kv": port}, outputs={"kv": port} if write else {})
+        sources = {} if write else {"kv": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="kv",
+                                                  rows=Slice(start=0, stop=1), columns=None),)}
+        sig = Signature(f"k{k}", Entry.TRITON, writes=("kv",) if write else (), warps=4)
+        return Planned(operation="", layer=None, launch=Launch(signature=sig, calls=(call,)), sources=(sources,))
+
+    p = StepPlan(step=0, replay_block=0, launches=((launch(0, True), launch(1, True), launch(2, False)),), emits={})
+    ops = [Observed(symbol=f"k{k}", entry=Entry.TRITON, constants={}, warps=4, grid=(), arguments={"kv": cache})
+           for k in range(3)]
+    assert align(p, 0, ops, Reader()).observed == (0, 1, 2)
+    slots[1] = 3
+    with pytest.raises(Refused, match="launch 2: call 0 port kv: reads .* where the plan names kv"):
+        align(p, 0, ops, Reader())
