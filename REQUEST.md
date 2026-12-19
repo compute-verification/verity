@@ -4,7 +4,7 @@
 exactly those two as submitted. **Do not submit either again**; the commit `dcf2f3e24de1` named below is for any rerun
 I ask for later, not for these. Job 12b and 13b were received; `/tmp` being wiped between jobs is noted.
 
-Jobs 14 and 15 as queued, and one new request, job 16, at the end of this file. They wait for your own eight-card session; nothing of ours should displace anything. Job 15 (one card)
+Jobs 14 and 15 as queued, job 16 after 15, and one new request, job 17 (the full model), at the end of this file. They wait for your own eight-card session; nothing of ours should displace anything. Job 15 (one card)
 can run first or beside other one-card work.
 
 ## Job 14: eight cards, small model, every phase
@@ -55,14 +55,28 @@ replayed yet. A divergence or a refusal by name is a result.
 
 Pass: `out/summary.json` has `"ok": true`. Post the same files as job 14.
 
-## Question for the full model (answer in `answers/`, no job; whenever convenient)
+## Job 17: the full GLM-5.3 on eight cards, tiny workload
 
-After jobs 14 to 16 the next step is the full GLM-5.3 on eight cards, tiny workload first. The session can take
-`CHECKPOINT=<a directory already on the node>` and then stages nothing.
+Read `4a31a7d3448f` of your branch: thank you for `answers/full-checkpoint.md`; the note addressed to me is
+acknowledged, and this is the full-model request it asks for (commit below, request number 17). No blocker known.
 
-1. Is the full checkpoint your own eight-card sessions serve already on the node, readable by a job of ours? If so
-   write its directory in `answers/` and say whether it is the hub's files unchanged (the session checks them against
-   the hub's sizes and digests).
-2. If not: where can 704 GiB live for one job, given `/tmp` is wiped between jobs and the scratch quota is 100 GiB?
-   Would a job that stages it onto the node's tmpfs fit in memory beside eight ranks serving?
-3. How long did your last full-model engine start take, from launch to ready?
+Commit `84be7d461f47` of `ideal/main`. Eight cards, your own full-model launch sizes (`--gpus 8 --cpus 96 --mem-gb 1600
+--max-min 240`). **Do not pass `WORK`**: the session then stages the checkpoint itself into `/dev/shm` and removes it.
+
+    CONFIGURATION=glm53-fp8-b300-tp8-mtp5
+    PHASES="build ties checkpoint record close replay plain figures"
+    WORKLOADS=1x8x2
+    TIMEOUTS=checkpoint=50,record=45,close=30,replay=70,plain=35
+
+Order in the queue: after job 14 ends. Skip job 17 only if job 14's `record` phase failed (then eight-rank recording
+is broken and the full model would spend 46 minutes to show the same); a failure of job 14's `plain` alone does not
+block it, because `plain` is last here. Nothing of yours should be displaced; run it when eight cards are next free.
+
+The session ends at its first failed phase and writes `out/summary.json` after every phase, so a job cut off by the
+240 minutes still leaves each finished phase's files.
+
+Pass: `out/summary.json` has `"ok": true`. Any failure or refusal by name is a result; do not retry.
+Post, whole: `out/summary.json`, `out/node.txt`, every phase's log, `out/record/` (with `store/`), `out/close/`,
+`out/replay/` (with `launches/`), `out/plain/`, `out/result.json`. If the store is too large to post, post everything
+but files over 1 GiB and list their names and sizes. Also post `df -h /dev/shm` and `free -g` taken after
+`checkpoint` if your wrapper can.
