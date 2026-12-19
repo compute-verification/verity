@@ -2800,7 +2800,6 @@
     {"file": "tests/adapters/vllm/tests/records/test_block_counts.py", "count": 2},
     {"file": "tests/adapters/vllm/tests/test_messages.py", "count": 3},
     {"file": "tests/adapters/vllm/tests/tools/test_h100_smoke.py", "count": 5},
-    {"file": "tests/benchmarks/dsa_topk/pyproject.toml", "count": 2},
     {"file": "tests/benchmarks/harness/conftest.py", "count": 1},
     {"file": "tests/benchmarks/harness/exfiltration_helpers.py", "count": 3},
     {"file": "tests/benchmarks/harness/pyproject.toml", "count": 1},

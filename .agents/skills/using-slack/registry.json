@@ -129,7 +129,6 @@
         "benchmarks/verifier_cost/",
         "benchmarks/proof_throughput/",
         "calibration/sampling_plan/",
-        "benchmarks/dsa_topk/",
         "benchmarks/route_capture/",
         "benchmarks/spot_proved/",
         "adapters/vllm/verity_vllm/protocols/spot.py",
