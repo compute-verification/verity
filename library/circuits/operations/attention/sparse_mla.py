@@ -32,27 +32,29 @@ from functools import lru_cache
 
 import numpy as np
 from verity.circuits import boolean as BL
+from verity.circuits.boolean.forms import const_bits
 from verity.circuits.boolean.trace import emit, trace
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.evaluation import bits as BS
+from verity.circuits.ops import fp32 as W
 from verity.circuits.ops.boolean import attention as BA
+from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import mufu as BM
 from verity.circuits.ops.boolean import scalar as BSC
 from verity.circuits.ops.boolean.versions import boolean_version
-from verity.circuits.ops.mufu import DivFullRcp
-from verity.circuits.ops.prims import F32ToE4m3Sat, const
+from verity.circuits.ops.mufu import DivFullRcp, MufuEx2Ftz, MufuRcpFtz
+from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16, F32ToE4m3Sat, const
 from verity.circuits.ops.scalar import I32Eq, SelectF32
 from verity.circuits.refs import Coll, array_of, broadcast, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry import prims as P
+from operations.math.bits import Bits
 
 from operations.attention import indexer as IX
-from op_circuits.registry.boolean_attention import AttnDotStepA, Fa3InvSum, _Bits, _scale_row, _softmax, _step_row
-from operations.replay import replay
-from op_circuits.registry.boolean_sparse_mla import SparseMlaDotStep, SparseMlaDotStepB
-from op_circuits.registry.boolean_sparse_mla_split import F32GtZeroFtz, F32NeZeroFtz, MufuLg2Ftz
+from operations.math import float as MF
+from operations.math import libdevice as ML
+from operations.replay import own_gates, replay
 
 __all__ = ["SparseMlaAttention", "SparseMlaAttentionHead", "SparseMlaAttentionQuery", "SparseMlaAttentionQueryHead", "SparseMlaAttentionBlock", "SparseMlaAttentionBlockScores", "SparseMlaAttentionTileScores",
            "SparseMlaAttentionTileSoftmax", "SparseMlaAttentionValues", "SparseMlaAttentionKeyRows", "SparseMlaAttentionEnd", "SparseMlaAttentionSplitEnd", "SparseMlaAttentionMerge",
@@ -92,6 +94,95 @@ def lse_scale_bits(scale: float) -> int:
     c = np.array([scale_log2_bits(scale), LN2], np.uint32).view(np.float32)
     return f32_bits(float(np.float32(c[0] * c[1])))
 
+# --- the pieces an fa3 block shares with FlashAttention, and its rows cut at the operand they share ---------------------------
+
+def _flash():
+    """`flash`, which reads this module's constants."""
+    from operations.attention import flash
+
+    return flash
+
+
+def _instruction(step) -> str:
+    """`flash`'s name of the k16 step ``step``."""
+    for name, d in _flash().INSTRUCTIONS.items():
+        if d is step:
+            return name
+    raise ValueError(f"fa3's k16 step is one of flash's instructions, not {step.id}")
+
+
+def _step_row(B, step, a: Coll, bs: Coll, acc: Coll | None, axis: int = 0) -> Coll:
+    """One `FlashAttentionStep_v1` per member of a row sharing ``a``, whose own gates are computed once: ``bs`` (along
+    ``axis``) and ``acc`` (None: +0) hold one member each."""
+    S = dict(step=_instruction(step), width=a.type.n, accumulate=acc is not None)
+    own = B.call(bind(_flash().FlashAttentionStepShared, **S), a)
+    if acc is None:
+        return B.batch(bind(_flash().FlashAttentionStep, **S), a, bs, own, axes=(None, axis, None))
+    return B.batch(bind(_flash().FlashAttentionStep, **S), a, bs, acc, own, axes=(None, axis, 0, None))
+
+
+def _full_step(S):
+    return bind(_flash().FlashAttentionStep, step=_instruction(S.step), width=16, accumulate=True)
+
+
+def _full_step_gates(S):
+    c = BS.compile(_full_step(S))
+    return lambda C, *elements: replay(c, C, [f for e in elements for f in e])
+
+
+SparseMlaAttentionStepKey, SparseMlaAttentionStep = EW.shared_specialized(
+    ("SparseMlaAttentionStepKey", "SparseMlaAttentionStep"), 1, ("step",), _full_step_gates, lambda S: _full_step(S).signature(), 1,
+    ("The gates of the k16 step DOT(acc, a, b) that read only one bf16 word of b, once a word whichever steps read it.",
+     "The k16 step DOT(acc, a, b) from a's own gates (`FlashAttentionStepShared_v1`) and each word of b's (keyed)."),
+    by_element=True)
+SparseMlaAttentionStepKey.build = own_gates(SparseMlaAttentionStepKey)  # type: ignore[attr-defined]
+SparseMlaAttentionStep.build = own_gates(SparseMlaAttentionStep)  # type: ignore[attr-defined]
+
+SparseMlaAttentionRescaleShared, SparseMlaAttentionRescale = EW.shared_operand(
+    ("SparseMlaAttentionRescaleShared", "SparseMlaAttentionRescale"), 1, BA.F32MulFtz.build, (("x", F32), ("scale", F32)), F32, 1,
+    ("The gates of FMUL.FTZ(x, scale) that read only the scale, once a row.", "FMUL.FTZ(x, scale) from the scale's own gates."))
+SparseMlaAttentionExponentShared, SparseMlaAttentionExponent = EW.shared_specialized(
+    ("SparseMlaAttentionExponentShared", "SparseMlaAttentionExponent"), 1, ("constant",),
+    lambda S: lambda C, score, maximum: BA.F32FmaSubFtz.build(C, score, const_bits(S.constant, 32), maximum),
+    lambda S: ((("score", F32), ("maximum", F32)), F32), 1,
+    ("The gates of FFMA.FTZ(score, constant, -maximum) that read only the maximum, once a row.",
+     "FFMA.FTZ(score, constant, -maximum), the f32 word constant folded, from the maximum's own gates."))
+SparseMlaAttentionLaneRescaleShared, SparseMlaAttentionLaneRescale = EW.shared_operand(
+    ("SparseMlaAttentionLaneRescaleShared", "SparseMlaAttentionLaneRescale"), 1, BA.F32FmaFtz.build,
+    (("scale", F32), ("lane", F32), ("sum", F32)), F32, 0,
+    ("The gates of FFMA.FTZ(scale, lane, sum) that read only the scale, once a row.",
+     "FFMA.FTZ(scale, lane, sum) from the scale's own gates."))
+
+
+def _scale_row(B, xs: Coll, scale: Coll) -> Coll:
+    return B.batch(SparseMlaAttentionRescale, xs, scale, B.call(SparseMlaAttentionRescaleShared, scale), axes=(0, None, None))
+
+
+def _online_softmax(B, c: Bits, NVIS: int, FIRST: bool, scores: Coll, m_prev, l_prev, K: int):
+    """An fa3 block's online softmax between its scores and its P V steps: the running max (guarded against -inf in a first
+    block only), the rescale ex2((m_prev - max) K) (none in a first block), P = ex2(s K - max K) and the four lane sums, K the
+    f32 word scale log2(e), folded. Returns (the max, the lanes, bf16(P) by column, the rescale or None)."""
+    s = list(scores)
+    bmax = s[0]
+    for j in range(1, NVIS):
+        bmax = B.call(BA.F32Max, bmax, s[j])
+    m_new = bmax if FIRST else B.call(BA.F32Max, m_prev, bmax)
+    by_scale = bind(MF.MulConstantF32, constant=K, flush_to_zero=True)
+    rescale = None if FIRST else B.call(BM.MufuEx2Ftz, B.call(by_scale, B.call(BA.F32SubFtz, m_prev, m_new)))
+    max_scaled = B.call(by_scale, B.call(BA.GuardNegInfZero, m_new) if FIRST else m_new)
+    exponent, own = bind(SparseMlaAttentionExponent, constant=K), bind(SparseMlaAttentionExponentShared, constant=K)
+    p = list(B.batch(BM.MufuEx2Ftz, B.batch(exponent, scores, max_scaled, B.call(own, max_scaled), axes=(0, None, None)),
+                     axes=(0,)))
+    columns = [[j for j in range(NVIS) if (j % 8) // 2 == lane] for lane in range(4)]
+    lanes = [p[cs[0]] if cs else c.zeros(F32) for cs in columns]
+    if not FIRST:
+        lanes = list(B.batch(SparseMlaAttentionLaneRescale, rescale, l_prev, array_of(lanes),
+                             B.call(SparseMlaAttentionLaneRescaleShared, rescale), axes=(None, 0, 0, None)))
+    for lane, cs in enumerate(columns):
+        for j in cs[1:]:
+            lanes[lane] = B.call(BA.F32AddFtz, lanes[lane], p[j])
+    return m_new, lanes, [B.call(BG.F2fpBf16, x) for x in p], rescale
+
 
 # --- the steps -----------------------------------------------------------------------------------------------------------------
 
@@ -120,21 +211,22 @@ class Steps:
 
 
 FA3 = dict(max=BA.F32Max, guard=BA.GuardNegInfZero, ex2=BM.MufuEx2Ftz, mul=BA.F32MulFtz, sub=BA.F32SubFtz,
-           fmasub=BA.F32FmaSubFtz, fma=BA.F32FmaFtz, add=BA.F32AddFtz, cvt=BG.F2fpBf16, lg2=MufuLg2Ftz, nez=F32NeZeroFtz,
-           gtz=F32GtZeroFtz, sel=BSC.SelectI32)
+           fmasub=BA.F32FmaSubFtz, fma=BA.F32FmaFtz, add=BA.F32AddFtz, cvt=BG.F2fpBf16, lg2=bind(ML.SpecialFunctionLog2F32),
+           nez=bind(MF.CompareZeroF32, comparison="not_equal", flush_to_zero=True),
+           gtz=bind(MF.CompareZeroF32, comparison="greater", flush_to_zero=True), sel=BSC.SelectI32)
 
 
 def fa3_steps(B) -> Steps:
-    c = _Bits(B)
+    c = Bits(B)
     return Steps(B, FA3, lambda bits: c.word(bits, 32), lambda: c.word(0, 16), BF16)
 
 
 @lru_cache(maxsize=None)
 def _trtllm_defs() -> dict:
     """The trtllm steps' word Definitions, each read as its Boolean version."""
-    words = dict(max=P.F32Max, ex2=P.MufuEx2Ftz, rcp=P.MufuRcpFtz, eq=I32Eq, sel=SelectF32, cvt=P.F2fpBf16, widen=P.Bf16ToF32,
-                 add=P.F32AddV2, mul=P.F32MulV2, fma=P.F32FmaV2, sub_ftz=P.F32SubFtzV2, mul_ftz=P.F32MulFtzV2,
-                 fma_ftz=P.F32FmaFtzV2, e4m3=F32ToE4m3Sat)
+    words = dict(max=W.F32Max, ex2=MufuEx2Ftz, rcp=MufuRcpFtz, eq=I32Eq, sel=SelectF32, cvt=F2fpBf16, widen=Bf16ToF32,
+                 add=W.F32AddV2, mul=W.F32MulV2, fma=W.F32FmaV2, sub_ftz=W.F32SubFtzV2, mul_ftz=W.F32MulFtzV2,
+                 fma_ftz=W.F32FmaFtzV2, e4m3=F32ToE4m3Sat)
     return {k: boolean_version(v) for k, v in words.items()}
 
 
@@ -323,17 +415,17 @@ def _types(signature, S):
 
 
 def end(st: Steps, l, o):
-    """An fa3 head's epilogue: bf16(o * Fa3InvSum((l0 + l2) + (l1 + l3)))."""
+    """An fa3 head's epilogue: bf16(o * FlashAttentionInverse((l0 + l2) + (l1 + l3)))."""
     B = st.B
-    inv = B.call(Fa3InvSum, st.add(st.add(l[0], l[2]), st.add(l[1], l[3])))
+    inv = B.call(_flash().FlashAttentionInverse, st.add(st.add(l[0], l[2]), st.add(l[1], l[3])))
     return B.batch(st.defs["cvt"], B.batch(st.defs["mul"], o, inv, axes=(0, None)), axes=(0,))
 
 
 def partial_end(st: Steps, S, m, l, o):
-    """An fa3 split's end: sum = (l0 + l2) + (l1 + l3), o * Fa3InvSum(sum), lse = sum != 0 ? fma(m, scale_log2 LN2,
+    """An fa3 split's end: sum = (l0 + l2) + (l1 + l3), o * FlashAttentionInverse(sum), lse = sum != 0 ? fma(m, scale_log2 LN2,
     lg2(sum) LN2) : -inf."""
     tot = st.add(st.add(l[0], l[2]), st.add(l[1], l[3]))
-    part = st.B.batch(st.defs["mul"], o, st.B.call(Fa3InvSum, tot), axes=(0, None))
+    part = st.B.batch(st.defs["mul"], o, st.B.call(_flash().FlashAttentionInverse, tot), axes=(0, None))
     lse = st.sel(st.nez(tot), st.fma(m, st.word(lse_scale_bits(S.scale)), st.mul(st.lg2(tot), st.word(LN2))), st.word(NEG_INF))
     return tuple_of(part, lse)
 
@@ -356,7 +448,7 @@ def _butterfly(op, lanes: list, keys: list):
 
 def combine(st: Steps, S, lse, o):
     """fa3's combine of its splits: the warp max of the lse (pads -inf) guarded, scale_i = ex2((lse_i - max) LOG2E), the
-    butterfly sum of 0 + scale_i, w_i = scale_i Fa3InvSum(sum), acc = w > 0 ? fma(w, o_s, acc) : acc from +0 in split order,
+    butterfly sum of 0 + scale_i, w_i = scale_i FlashAttentionInverse(sum), acc = w > 0 ? fma(w, o_s, acc) : acc from +0 in split order,
     bf16(acc); with lse also fma(lg2(sum), LN2, the unguarded max)."""
     N, DV, B = S.split, S.latent_width, st.B
     pad = st.word(NEG_INF)
@@ -367,7 +459,7 @@ def combine(st: Steps, S, lse, o):
     scale = [st.ex2(st.mul(st.sub(lse[i], cur), log2e)) for i in range(N)]
     pad_scale = st.add(zero, st.ex2(st.mul(st.sub(pad, cur), log2e))) if N < WARP else None
     tot = _butterfly(st.add, [st.add(zero, s) for s in scale] + [pad_scale] * (WARP - N), keys)
-    inv = B.call(Fa3InvSum, tot)
+    inv = B.call(_flash().FlashAttentionInverse, tot)
     acc = array_of([zero] * DV)
     for s in range(N):
         w = st.mul(scale[s], inv)
@@ -375,7 +467,7 @@ def combine(st: Steps, S, lse, o):
     out = B.batch(st.defs["cvt"], acc, axes=(0,))
     if not S.lse:
         return out
-    return tuple_of(out, B.call(boolean_version(P.F32FmaFtzV2), st.lg2(tot), st.word(LN2), mx))
+    return tuple_of(out, B.call(boolean_version(W.F32FmaFtzV2), st.lg2(tot), st.word(LN2), mx))
 
 
 def _fa3_head(B, S, q_nope, q_rope, rows):
@@ -610,12 +702,12 @@ def _live_words(B, select, zero, live, out):
     return B.batch(select, live, Coll(Array(n, zero.type), out.refs), zero, axes=(None, 0, None)).reshape(out.type)
 
 
-def _dot_row(B, c: _Bits, DOT, a: Coll, b: Coll, bd: Coll, acc: Coll | None, n: int, axis: int) -> Coll:
-    """One `SparseMlaDotStep` per member of a row of ``n`` that shares the 16 words ``a`` (their own gates once): member j's
+def _dot_row(B, c: Bits, DOT, a: Coll, b: Coll, bd: Coll, acc: Coll | None, n: int, axis: int) -> Coll:
+    """One `SparseMlaAttentionStep_v1` per member of a row of ``n`` that shares the 16 words ``a`` (their own gates once): member j's
     words of ``b`` and their own gates ``bd`` along ``axis``, from ``acc`` (None: +0)."""
     acc = c.zeros(Array(n, F32)) if acc is None else acc
-    own_a = bind(AttnDotStepA, DOT=DOT, NV=16, FROM_ZERO=False)
-    return B.batch(bind(SparseMlaDotStep, DOT=DOT), a, b, acc, B.call(own_a, a), bd, axes=(None, axis, 0, None, axis))
+    own_a = bind(_flash().FlashAttentionStepShared, step=_instruction(DOT), width=16, accumulate=True)
+    return B.batch(bind(SparseMlaAttentionStep, step=DOT), a, b, acc, B.call(own_a, a), bd, axes=(None, axis, 0, None, axis))
 
 
 def _words(c: Coll, elem, rows: int, n: int, at: int, stride: int) -> Coll:
@@ -625,19 +717,19 @@ def _words(c: Coll, elem, rows: int, n: int, at: int, stride: int) -> Coll:
 
 
 def _key_block(B, S, q_nope, q_rope, rows, *rest):
-    """One fa3 key block of a head's chain on the head's operands, as Calls: S[c] and P V by rows of `SparseMlaDotStep`
+    """One fa3 key block of a head's chain on the head's operands, as Calls: S[c] and P V by rows of `SparseMlaAttentionStep_v1`
     (the query's 16 words of a step decoded once for the NVIS keys, bf16(P)'s once for the DV columns, each key word once
-    for the block), a partial P V step by a row of `AttnDotStep`, and the online softmax, guarded only in the first visited
+    for the block), a partial P V step by a row of `FlashAttentionStep_v1`, and the online softmax, guarded only in the first visited
     block.  live: that block, then each output word selected by bit 0 of ``live``, the last parameter."""
     if S.live:
         *state, live = rest
         r = B.call(bind(SparseMlaAttentionBlock, **{k: getattr(S, k) for k in _BLOCK_STATICS}, live=False), q_nope, q_rope, rows, *state)
-        zero = _Bits(B).zeros(F32)
+        zero = Bits(B).zeros(F32)
         return tuple_of(*(_live_words(B, BSC.SelectF32, zero, live, r[i]) for i in range(3)))
     m_prev, l_prev, o_prev = rest if rest else (None, None, None)
     DR, DV, NVIS, FIRST, DOT = S.rope_width, S.latent_width, S.visible, S.first, S.step
-    c, KW = _Bits(B), DR + DV
-    kd = B.batch(bind(SparseMlaDotStepB, DOT=DOT), Coll(Array(NVIS * KW, BF16), rows.refs), axes=(0,))
+    c, KW = Bits(B), DR + DV
+    kd = B.batch(bind(SparseMlaAttentionStepKey, step=DOT), Coll(Array(NVIS * KW, BF16), rows.refs), axes=(0,))
     D = kd.type.elem
 
     def words(n: int, per_row: int, at: int) -> tuple[Coll, Coll]:
@@ -649,7 +741,7 @@ def _key_block(B, S, q_nope, q_rope, rows, *rest):
     sc = None
     for t in range(KW // 16):
         sc = _dot_row(B, c, DOT, q[16 * t:16 * t + 16], *words(NVIS, 16, DV + 16 * t if 16 * t < DR else 16 * t - DR), sc, NVIS, 0)
-    m_new, lanes, p, rescale = _softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, FIRST, FIRST, None, scale_log2_bits(S.scale))
+    m_new, lanes, p, rescale = _online_softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, scale_log2_bits(S.scale))
     o = None if FIRST else _scale_row(B, o_prev, rescale)
     for k0 in range(0, NVIS, 16):
         nv = min(16, NVIS - k0)
@@ -659,7 +751,7 @@ def _key_block(B, S, q_nope, q_rope, rows, *rest):
             o = _dot_row(B, c, DOT, prow, v, vd, o, DV, 1)
         else:
             v = Coll(Array(16, Array(DV, BF16)), concat([v.refs, c.zeros(Array(16 - nv, Array(DV, BF16))).refs]))
-            o = _step_row(B, DOT, nv, prow, v, o, axis=1)
+            o = _step_row(B, DOT, prow, v, o, axis=1)
     return tuple_of(m_new, array_of(lanes), o)
 
 
@@ -689,16 +781,16 @@ def _scores_softmax_type(S):
 
 def _scores_softmax(B, S, q_nope, q_rope, *rest):
     """`SparseMlaAttentionBlock_v1` up to P, its key rows in column blocks of G (``rows<c>``, columns [c G, (c + 1) G) of
-    [kv_c | k_pe]; G = DR + DV: the rows whole): each key word's own gates once, S[c] by rows of `SparseMlaDotStep`, the
+    [kv_c | k_pe]; G = DR + DV: the rows whole): each key word's own gates once, S[c] by rows of `SparseMlaAttentionStep_v1`, the
     online softmax.  (m, lanes, bf16(P), and past the first block the rescale every column of O takes.)"""
     DR, DV, NVIS, FIRST, DOT = S.rope_width, S.latent_width, S.visible, S.first, S.step
     n = key_blocks(DR, DV, S.columns)
     cols, (m_prev, l_prev) = rest[:n], (rest[n:] if not FIRST else (None, None))
-    c, KW = _Bits(B), DR + DV
+    c, KW = Bits(B), DR + DV
     if S.columns % 16:
         cols = (Coll(Array(NVIS, Array(KW, BF16)), concat([b[k].refs for k in range(NVIS) for b in cols])),)
     G = KW // len(cols)
-    kd = [B.batch(bind(SparseMlaDotStepB, DOT=DOT), Coll(Array(NVIS * G, BF16), kv.refs), axes=(0,)) for kv in cols]
+    kd = [B.batch(bind(SparseMlaAttentionStepKey, step=DOT), Coll(Array(NVIS * G, BF16), kv.refs), axes=(0,)) for kv in cols]
     q = Coll(Array(KW, BF16), concat([q_rope.refs, q_nope.refs]))
     sc = None
     for t in range(KW // 16):
@@ -706,7 +798,7 @@ def _scores_softmax(B, S, q_nope, q_rope, *rest):
         b, at = divmod(at, G)
         sc = _dot_row(B, c, DOT, q[16 * t:16 * t + 16], _words(cols[b], BF16, NVIS, 16, at, G),
                       _words(kd[b], kd[b].type.elem, NVIS, 16, at, G), sc, NVIS, 0)
-    m_new, lanes, p, rescale = _softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, FIRST, FIRST, None, scale_log2_bits(S.scale))
+    m_new, lanes, p, rescale = _online_softmax(B, c, NVIS, FIRST, sc, m_prev, l_prev, scale_log2_bits(S.scale))
     return tuple_of(m_new, array_of(lanes), array_of(p), *(() if FIRST else (rescale,)))
 
 
@@ -726,7 +818,7 @@ def _key_rows(B, S, rows, live=None):
     word selected by bit 0 of ``live``."""
     if S.live:
         r = B.call(bind(SparseMlaAttentionKeyRows, visible=S.visible, columns=S.columns, column_block=S.column_block, live=False), rows)
-        return _live_words(B, BSC.SelectBf16, _Bits(B).zeros(BF16), live, r)
+        return _live_words(B, BSC.SelectBf16, Bits(B).zeros(BF16), live, r)
     n = 16 * S.visible * S.columns
     zero = B.call(BL.constant(0))
     pairs = Coll(Array(2, Array(n, BIT)), concat([rows.refs, broadcast(*zero.refs[0], n)]))
@@ -757,8 +849,8 @@ def _values_type(S):
 
 def _values(B, S, p, rows, rescale=None, o_prev=None):
     """G columns of a block's O, column block C: those columns of the O before times the rescale (zero in a first block),
-    then += P kv_c over the block's k-steps on those columns of its keys.  fa3: rows of `SparseMlaDotStep` sharing P's 16
-    words, a partial step a row of `AttnDotStep` over zero rows; trtllm: every k16 (e4m3: k32) step issued."""
+    then += P kv_c over the block's k-steps on those columns of its keys.  fa3: rows of `SparseMlaAttentionStep_v1` sharing P's 16
+    words, a partial step a row of `FlashAttentionStep_v1` over zero rows; trtllm: every k16 (e4m3: k32) step issued."""
     if S.routine == "trtllm":
         st = trtllm_steps(B, S.format)
         if S.visible < S.tile:
@@ -766,9 +858,9 @@ def _values(B, S, p, rows, rescale=None, o_prev=None):
         return array_of(values(st, S, S.step, p, rows, rescale, o_prev, S.columns, every_step=True,
                                k=32 if S.format == "e4m3" else 16, visible_only=True))
     NVIS, DOT, G = S.visible, S.step, S.columns
-    c, whole = _Bits(B), NVIS - NVIS % 16
+    c, whole = Bits(B), NVIS - NVIS % 16
     if whole:
-        kd = B.batch(bind(SparseMlaDotStepB, DOT=DOT), Coll(Array(whole * G, BF16), _words(rows, BF16, whole, G, 0, G).refs),
+        kd = B.batch(bind(SparseMlaAttentionStepKey, step=DOT), Coll(Array(whole * G, BF16), _words(rows, BF16, whole, G, 0, G).refs),
                      axes=(0,))
     o = None if S.first else _scale_row(B, o_prev, rescale)
     for k0 in range(0, NVIS, 16):
@@ -778,7 +870,7 @@ def _values(B, S, p, rows, rescale=None, o_prev=None):
             o = _dot_row(B, c, DOT, p[k0:k0 + 16], v, _words(kd, kd.type.elem, 16, G, k0 * G, G), o, G, 1)
         else:
             v = Coll(Array(16, Array(G, BF16)), concat([v.refs, c.zeros(Array(16 - nv, Array(G, BF16))).refs]))
-            o = _step_row(B, DOT, nv, p[k0:k0 + nv], v, o, axis=1)
+            o = _step_row(B, DOT, p[k0:k0 + nv], v, o, axis=1)
     return o
 
 
@@ -799,7 +891,7 @@ def _end_type(S):
 
 
 def _end(B, S, l, o):
-    """A head's epilogue on its last state's lanes and O: fa3 bf16(o Fa3InvSum((l0 + l2) + (l1 + l3))); trtllm
+    """A head's epilogue on its last state's lanes and O: fa3 bf16(o FlashAttentionInverse((l0 + l2) + (l1 + l3))); trtllm
     bf16(o rcp(`lane_sum`)), e4m3 bf16(o ftz(rcp(`lane_sum`) output_scale))."""
     if S.routine == "fa3":
         return end(fa3_steps(B), l, o)
@@ -825,7 +917,7 @@ def _partial_end_type(S):
 
 
 def _partial_end(B, S, *a):
-    """A split's end, what the merge reads: fa3 columns [C G, (C + 1) G) of o Fa3InvSum(sum) and the split's lse (`partial_end`);
+    """A split's end, what the merge reads: fa3 columns [C G, (C + 1) G) of o FlashAttentionInverse(sum) and the split's lse (`partial_end`);
     trtllm a CTA's `lane_sum` and bf16(o), e4m3 bf16(o ftz(rcp(448) output_scale))."""
     if S.routine == "fa3":
         m, l, o = a

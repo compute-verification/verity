@@ -5,7 +5,7 @@ import numpy as np
 
 from verity.circuits.ops import fp32 as F
 
-from op_circuits.registry import ref_prims as W
+from operations.math.correctly_rounded import exp_rn, tanh_rn
 
 np.seterr(all="ignore")
 
@@ -56,11 +56,11 @@ def fma(a, b, c):
 
 
 def exp(a):
-    return _apply(W.f32_exp_rn_bits, a)
+    return _apply(exp_rn, a)
 
 
 def tanh(a):
-    return _apply(W.f32_tanh_rn_bits, a)
+    return _apply(tanh_rn, a)
 
 
 def maximum(a, b):

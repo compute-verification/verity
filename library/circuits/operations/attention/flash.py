@@ -34,28 +34,39 @@ is one head's causal attention without flush to zero, as a training step's forwa
 backward is `flash_backward`."""
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import numpy as np
 
 from verity.circuits import boolean as BL
 from verity.circuits.boolean.forms import const_bits
 from verity.circuits.boolean.trace import definition
 from verity.circuits.defs import CompositeDefinition, SpecializedDefinition, bind
+from verity.circuits.ops import fp32 as W
+from verity.circuits.ops import s8 as S8
+from verity.circuits.ops import scalar as WS
 from verity.circuits.ops.boolean import attention as BA
 from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import mufu as BM
+from verity.circuits.ops.boolean import scalar as SC
+from verity.circuits.ops.boolean.versions import boolean_version
+from verity.circuits.ops.prims import F32ToBf16Rn, const
 from verity.circuits.refs import Coll, Explicit, array_of, broadcast, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from operations.attention.sparse_mla import f32_bits, lse_scale_bits, scale_log2_bits
+from operations.attention import sparse_mla as SM
+from operations.attention.sparse_mla import f32_bits, fa3_steps, lse_scale_bits, scale_log2_bits
+from operations.math import float as MF
+from operations.math import int as MI
+from operations.math import libdevice as LD
+from operations.quant.quantize import Quantize
+from operations.replay import replayed
 
 __all__ = ["HEAD_SPLITS", "INSTRUCTIONS", "ROUTINES", "FlashAttention", "FlashAttentionCombine", "FlashAttentionHead",
            "FlashAttentionHeadCombine", "FlashAttentionHeadRow", "FlashAttentionHeadSplit", "FlashAttentionHeadTile",
-           "FlashAttentionInverse", "FlashAttentionRow",
-           "FlashAttentionSplitEnd", "LutAttention", "LutAttentionOutput", "LutAttentionScale", "LutAttentionSoftmax", "FlashAttentionStep",
-           "FlashAttentionStepShared", "FlashAttentionTile", "MergeAttentionStates", "MergeAttentionStatesRow",
+           "FlashAttentionExponent", "FlashAttentionExponentShared", "FlashAttentionInverse", "FlashAttentionOutput",
+           "FlashAttentionOutputShared", "FlashAttentionRow", "FlashAttentionSplitEnd", "FlashAttentionStep",
+           "FlashAttentionStepShared", "FlashAttentionTile", "LutAttention", "LutAttentionOutput", "LutAttentionScale",
+           "LutAttentionSoftmax", "MergeAttentionStates", "MergeAttentionStatesRow",
            "head_launch", "head_scale", "launch", "minus", "word", "zeros32"]
 
 BF16 = Array(16, BL.BIT)
@@ -75,6 +86,14 @@ def _bits(B):
     """The zero bit, called once per body, and zeros of any type over it."""
     zero = B.call(BL.constant(0)).refs[0]
     return lambda t: Coll(t, broadcast(*zero, t.leaves))
+
+
+POS_INF, NEG_INF, ONE = 0x7F800000, 0xFF800000, 0x3F800000
+
+
+def word(B, bits: int, width: int = 32):
+    """The constant ``bits``, a Call of its Boolean Definition."""
+    return B.call(boolean_version(const(width, bits)))
 
 
 def transpose_tile(vblk: Coll, D: int) -> Coll:
@@ -115,18 +134,24 @@ def _step_row(B, step: str, a: Coll, bs: Coll, acc: Coll | None, axis: int = 0) 
     return B.batch(bind(FlashAttentionStep, **S), a, bs, acc, own, axes=(None, axis, 0, None))
 
 
-def _shared():
-    """The pointwise rows a tile shares an operand across, the pointwise operation's Definitions."""
-    from op_circuits.registry import boolean_attention as P
+# --- the rows of a tile that share an operand, beside `sparse_mla`'s (its rescales, and its exponent at a folded scale) -------
 
-    return P
+FlashAttentionExponentShared, FlashAttentionExponent = EW.shared_operand(
+    ("FlashAttentionExponentShared", "FlashAttentionExponent"), 1, BA.F32FmaSubFtz.build,
+    (("score", F32), ("scale_and_maximum", Array(2, F32))), F32, 1,
+    ("the gates of FFMA.FTZ(score, scale, -maximum) that read only (scale, maximum), once per row",
+     "FFMA.FTZ(score, scale, -maximum) from (scale, maximum)'s own gates"))
+FlashAttentionOutputShared, FlashAttentionOutput = EW.shared_operand(
+    ("FlashAttentionOutputShared", "FlashAttentionOutput"), 1,
+    lambda C, x, inverse: BG.F2fpBf16.build(C, BA.F32MulFtz.build(C, x, inverse)), (("x", F32), ("inverse", F32)), BF16, 1,
+    ("the gates of bf16(FMUL.FTZ(x, inverse)) that read only the inverse, once per row",
+     "bf16(FMUL.FTZ(x, inverse)) from the inverse's own gates"))
 
 
 def _scale_row(B, xs: Coll, s: Coll, bf16: bool = False) -> Coll:
-    P = _shared()
-    scalar, element = (P.ScaleRowF32FtzBf16Scalar, P.ScaleRowF32FtzBf16Element) if bf16 else (P.ScaleRowF32FtzScalar,
-                                                                                              P.ScaleRowF32FtzElement)
-    return B.batch(element, xs, s, B.call(scalar, s), axes=(0, None, None))
+    shared, element = (FlashAttentionOutputShared, FlashAttentionOutput) if bf16 else (SM.SparseMlaAttentionRescaleShared,
+                                                                                         SM.SparseMlaAttentionRescale)
+    return B.batch(element, xs, s, B.call(shared, s), axes=(0, None, None))
 
 
 # --- one key tile ----------------------------------------------------------------------------------------------------------------
@@ -158,7 +183,6 @@ def _tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words):
         return _softcap_tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words)
     D, NVIS, FIRST, check = S.width, S.visible, S.first, S.checked
     guard_max = check or S.routine == "fa2"
-    P = _shared()
     K = None if words else scale_log2_bits(S.scale)
     zeros = _bits(B)
     kq = k[0:NVIS].reshape(Array(NVIS, Array(D // 16, A16)))
@@ -173,23 +197,25 @@ def _tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words):
     m_use = B.call(BA.GuardNegInfZero, m_new) if check or guard_max else m_new
 
     def by_scale(x):
-        return B.call(BA.F32MulFtz, x, words[0]) if K is None else B.call(bind(P.F32MulFtzConst, K=K), x)
+        if K is None:
+            return B.call(BA.F32MulFtz, x, words[0])
+        return B.call(bind(MF.MulConstantF32, constant=K, flush_to_zero=True), x)
     rescale = None
     if not FIRST:
         rescale = B.call(BM.MufuEx2Ftz, by_scale(B.call(BA.F32SubFtz, m_prev, m_use if check else m_new)))
     max_scaled = by_scale(m_use if guard_max else m_new)
     if K is None:
         bc = Coll(Array(2, F32), concat([words[0].refs, max_scaled.refs]))
-        args = B.batch(P.FmaSubRowF32FtzElement, acc, bc, B.call(P.FmaSubRowF32FtzScalar, bc), axes=(0, None, None))
+        args = B.batch(FlashAttentionExponent, acc, bc, B.call(FlashAttentionExponentShared, bc), axes=(0, None, None))
     else:
-        sub, own = bind(P.FmaSubRowF32FtzConstElement, K=K), bind(P.FmaSubRowF32FtzConstScalar, K=K)
+        sub, own = bind(SM.SparseMlaAttentionExponent, constant=K), bind(SM.SparseMlaAttentionExponentShared, constant=K)
         args = B.batch(sub, acc, max_scaled, B.call(own, max_scaled), axes=(0, None, None))
     p = list(B.batch(BM.MufuEx2Ftz, args, axes=(0,)))
     cols = [[j for j in range(NVIS) if _lane(j) == ln] for ln in range(4)]
     lanes = [p[cs[0]] if cs else zeros(F32) for cs in cols]
     if not FIRST:
-        lanes = list(B.batch(P.FmaRowF32FtzElement, rescale, l_prev, array_of(lanes), B.call(P.FmaRowF32FtzScalar, rescale),
-                             axes=(None, 0, 0, None)))
+        lanes = list(B.batch(SM.SparseMlaAttentionLaneRescale, rescale, l_prev, array_of(lanes),
+                             B.call(SM.SparseMlaAttentionLaneRescaleShared, rescale), axes=(None, 0, 0, None)))
     for ln, cs in enumerate(cols):
         for j in cs[1:]:
             lanes[ln] = B.call(BA.F32AddFtz, lanes[ln], p[j])
@@ -248,17 +274,8 @@ LN2, LOG2E = 0x3F317218, 0x3FB8AA3B
 LANES, THREADS = 32, 128
 
 
-def _steps(B):
-    """The f32 steps (FTZ, MUFU.LG2, the selects), the pointwise and math operations' Definitions."""
-    from op_circuits.registry.boolean_sparse_mla_split import bit_steps
-
-    return bit_steps(B)
-
-
 def _flat(name: str, statics: tuple, signature, body) -> CompositeDefinition:
     """``body`` traced as one circuit per binding."""
-    from operations.replay import replayed
-
     inner = CompositeDefinition(name, 1, statics, signature, body, doc=body.__doc__ or "", register=False)
     return EW.specialized(name, 1, statics, replayed(inner, statics, signature), signature, doc=body.__doc__ or "")
 
@@ -272,11 +289,11 @@ def _end_signature(S):
 def _end(B, S, m, l, o):
     """sum = (l0 + l2) + (l1 + l3); (o * inverse(sum), sum != 0 ? fma(m, c, lg2(sum) * ln 2) : -inf), c the softmax scale
     under fa2 and its log2 e multiple times ln 2 under fa3, each an f32 word folded in."""
-    st = _steps(B)
+    st = fa3_steps(B)
     tot = st.add(st.add(l[0], l[2]), st.add(l[1], l[3]))
-    part = B.batch(st._defs["mul"], o, B.call(ROUTINES[S.routine], tot), axes=(0, None))
+    part = B.batch(st.defs["mul"], o, B.call(ROUTINES[S.routine], tot), axes=(0, None))
     c = st.word(f32_bits(S.scale) if S.routine == "fa2" else lse_scale_bits(S.scale))
-    lse = st.sel(st.nez(tot), st.fma(m, c, st.mul(st.lg2(tot), st.word(LN2))), st.word(0xFF800000))
+    lse = st.sel(st.nez(tot), st.fma(m, c, st.mul(st.lg2(tot), st.word(LN2))), st.word(NEG_INF))
     return tuple_of(part, lse)
 
 
@@ -318,8 +335,8 @@ def _combine(B, S, lse, o):
     logsum = sum != 0 ? fma(lg2(sum), ln 2, max) : +inf, then acc = fma(ex2((lse_s - logsum) log2 e), o_s, acc) in order.
     fa3 (`FlashAttnFwdCombine`): the warp max over 32 lanes, the scales, the butterfly sum, weights scale * inverse(sum), acc =
     w > 0 ? fma(w, o_s, acc) : acc; with lse also fma(lg2(sum), ln 2, the unguarded max), its NaN the GPU's. Then bf16(acc)."""
-    st, NS, D = _steps(B), S.splits, S.width
-    log2e, zero, pad = st.word(LOG2E), st.word(0), st.word(0xFF800000)
+    st, NS, D = fa3_steps(B), S.splits, S.width
+    log2e, zero, pad = st.word(LOG2E), st.word(0), st.word(NEG_INF)
     if S.routine == "fa3":
         vals, keys = [lse[i] for i in range(NS)] + [pad] * (LANES - NS), list(range(NS)) + ["pad"] * (LANES - NS)
         mx = _lane_tree(st.max, vals, keys)
@@ -331,9 +348,9 @@ def _combine(B, S, lse, o):
         acc = array_of([zero] * D)
         for s in range(NS):
             w = st.mul(scale[s], inv)
-            acc = B.batch(st._defs["sel"], st.gtz(w), B.batch(st._defs["fma"], w, o[s], acc, axes=(None, 0, 0)), acc,
+            acc = B.batch(st.defs["sel"], st.gtz(w), B.batch(st.defs["fma"], w, o[s], acc, axes=(None, 0, 0)), acc,
                           axes=(None, 0, 0))
-        out = B.batch(st._defs["cvt"], acc, axes=(0,))
+        out = B.batch(st.defs["cvt"], acc, axes=(0,))
         return tuple_of(out, B.call(BA.F32FmaFtzV4, st.lg2(tot), st.word(LN2), mx)) if S.lse else out
     R, L = _fa2_geometry(NS, D)
     keys = [tuple(i if i < NS else "pad" for i in range(t, L * R, R)) for t in range(R)]
@@ -351,12 +368,12 @@ def _combine(B, S, lse, o):
     cur = st.guard(_lane_tree(st.max, lanes(st.max, word), keys))
     scaled = {i: st.ex2(st.mul(st.sub(w, cur), log2e)) for i, w in word.items()}
     tot = _lane_tree(st.add, lanes(st.add, scaled), keys)
-    logsum = st.sel(st.nez(tot), st.fma(st.lg2(tot), st.word(LN2), cur), st.word(0x7F800000))
+    logsum = st.sel(st.nez(tot), st.fma(st.lg2(tot), st.word(LN2), cur), st.word(POS_INF))
     acc = array_of([zero] * D)
     for s in range(NS):
         w = st.ex2(st.mul(st.sub(lse[s], logsum), log2e))
-        acc = B.batch(st._defs["fma"], w, o[s], acc, axes=(None, 0, 0))
-    return B.batch(st._defs["cvt"], acc, axes=(0,))
+        acc = B.batch(st.defs["fma"], w, o[s], acc, axes=(None, 0, 0))
+    return B.batch(st.defs["cvt"], acc, axes=(0,))
 
 
 FlashAttentionCombine = _flat("FlashAttentionCombine", ("splits", "width", "routine", "lse"), _combine_signature, _combine)
@@ -413,7 +430,7 @@ def _row(B, S, q, k, v, *words):
     ends, parts = [], []
     for b0, b1 in _ranges(S):
         if b0 >= b1:
-            ends.append(_word(B, 0xFF800000))
+            ends.append(_word(B, NEG_INF))
             parts.append(zeros(Array(D, F32)))
             continue
         for b in range(b1 - 1, b0 - 1, -1):
@@ -544,17 +561,6 @@ def launch(architecture: str, keys: int, heads: int, kv_heads: int, width: int, 
 
 # --- merging two partial attentions by their lse ---------------------------------------------------------------------------------
 
-F_INF, F_NEG_INF = 0x7F800000, 0xFF800000
-
-
-def _merge_ops():
-    """The f32 subtraction and libdevice expf, the math operations' Definitions."""
-    from op_circuits.registry.boolean_moe import NvExpf
-    from op_circuits.registry.boolean_scalar import F32Sub
-
-    return F32Sub, NvExpf
-
-
 def _merge_row_signature(S):
     if S.width < 8 or S.width % 8:
         raise ValueError(f"MergeAttentionStatesRow: width {S.width} is a positive multiple of 8 (one 128-bit pack)")
@@ -565,11 +571,8 @@ def _merge_row_signature(S):
 def _merge_row(B, S, p, p_lse, s, s_lse):
     """lse words of infinite magnitude to -inf, m = fmaxf; the prefix where |m| is infinite, else
     bf16(fma(p, p_se / tot, s * (s_se / tot))), p_se = expf(p_lse - m), s_se likewise, tot = p_se + s_se."""
-    from verity.circuits.ops.boolean import elementwise as E
-    from verity.circuits.ops.boolean import scalar as SC
-
-    sub, expf = _merge_ops()
-    inf, ninf = _word(B, F_INF), _word(B, F_NEG_INF)
+    sub, expf = bind(MF.SubtractF32, nan="gpu"), bind(LD.ExpF32, routine="cuda_expf")
+    inf, ninf = _word(B, POS_INF), _word(B, NEG_INF)
 
     def finite_or_neg_inf(x):
         return B.call(SC.SelectF32, B.call(SC.F32Eq, B.call(SC.F32Fabs, x), inf), ninf, x)
@@ -578,10 +581,10 @@ def _merge_row(B, S, p, p_lse, s, s_lse):
     m = B.call(SC.F32Fmaxf, pl, sl)
     empty = B.call(SC.F32Eq, B.call(SC.F32Fabs, m), inf)
     p_se, s_se = B.call(expf, B.call(sub, pl, m)), B.call(expf, B.call(sub, sl, m))
-    tot = B.call(E.F32AddV4, p_se, s_se)
-    ps, ss = B.call(E.F32DivV4, p_se, tot), B.call(E.F32DivV4, s_se, tot)
-    s_term = B.batch(E.F32MulV4, B.batch(SC.Bf16ToF32, s, axes=(0,)), ss, axes=(0, None))
-    merged = B.batch(E.F32FmaV4, B.batch(SC.Bf16ToF32, p, axes=(0,)), ps, s_term, axes=(0, None, 0))
+    tot = B.call(EW.F32AddV4, p_se, s_se)
+    ps, ss = B.call(EW.F32DivV4, p_se, tot), B.call(EW.F32DivV4, s_se, tot)
+    s_term = B.batch(EW.F32MulV4, B.batch(SC.Bf16ToF32, s, axes=(0,)), ss, axes=(0, None))
+    merged = B.batch(EW.F32FmaV4, B.batch(SC.Bf16ToF32, p, axes=(0,)), ps, s_term, axes=(0, None, 0))
     return B.batch(SC.SelectBf16, empty, p, B.batch(BG.F2fpBf16, merged, axes=(0,)), axes=(None, 0, 0))
 
 
@@ -612,36 +615,24 @@ MergeAttentionStates = CompositeDefinition("MergeAttentionStates", 1, ("heads", 
 
 # --- attention with a LUT softmax over int8 codes ------------------------------------------------------------------------------
 
-def _on_bits(word):
-    """The Boolean Definition computing the word Definition ``word``, the integer and quantisation operations' own."""
-    from verity.circuits.ops.boolean.versions import boolean_version
-
-    return boolean_version(word)
-
-
-def _int8():
-    from verity.circuits.ops import prims as CP
-    from verity.circuits.ops import s8 as S8
-    from verity.circuits.ops import scalar as SC
-
-    from op_circuits.registry import int8_exact as IE
-    from op_circuits.registry import prims as P
-
-    return SimpleNamespace(IE=IE, P=P, S8=S8, SC=SC, CP=CP)
-
-
 CODE = Array(8, BL.BIT)
 F64 = Array(64, BL.BIT)
+#: the largest code magnitude, and the s8 matmul's k step
+TOP, S8_STEP = 127, 32
+
+
+def _s8_matmul(depth: int, width: int, left: tuple[int, int] = (-TOP, TOP)):
+    """The s8 matmul's plain arm, one fresh chain of ``depth``, its left operand's codes in ``left``."""
+    return boolean_version(bind(S8.S8Matmul, **S8.SMOKE_PLAIN | {"K": depth, "L": depth, "N": width, "A": left}))
 
 
 def _lut_scale(B, S, sq, sk):
     """A = min(rint(RN64(RN64(RN64(RN64(s_q s_k) scale) log2 e) 16) 2^32), 2^32 - 1), left to right; scale the softmax scale
     as an f64 word, folded in."""
-    W = _int8()
-    x = B.call(_on_bits(W.IE.F32MulWide), sq, sk)
-    for c in (W.CP.const(64, int(np.float64(S.scale).view(np.uint64))), W.IE.C_LOG2E, W.IE.C_16, W.IE.C_2_32):
-        x = B.call(_on_bits(W.IE.F64Mul), x, B.call(_on_bits(c)))
-    return B.call(_on_bits(W.IE.F64ToU32RniSat), x)
+    x = B.call(bind(MF.MulWideF32), sq, sk)
+    for c in (S.scale, 1.4426950408889634, 16.0, 2.0 ** 32):
+        x = B.call(bind(MF.MulF64), x, word(B, int(np.float64(c).view(np.uint64)), 64))
+    return B.call(bind(MF.ConvertF64ToU32, routine="nearest_even_saturate"), x)
 
 
 LutAttentionScale = CompositeDefinition("LutAttentionScale", 1, ("scale",), lambda S: ((("sq", F32), ("sk", F32)), F32),
@@ -651,20 +642,19 @@ LutAttentionScale = CompositeDefinition("LutAttentionScale", 1, ("scale",), lamb
 def _lut_softmax(B, S, sc, a):
     """m = max scores, e_j = LUT[min(((m - s_j) A) >> 32, 255)], LUT[t] = rint(127 2^(-t/16)); L = sum e, r = RN32(1 / L),
     z = RN32(e_0 / L), P = (0, e_1, .., e_{keys-1}) as s8 codes (key 0 its own sink)."""
-    W = _int8()
-    sel, le, sub_, add_ = (_on_bits(d) for d in (W.SC.SelectI32, W.SC.I32Le, W.IE.I32Sub, W.SC.I32Add))
+    sel, le, add, div = (boolean_version(d) for d in (WS.SelectI32, WS.I32Le, WS.I32Add, W.F32Div))
+    sub, to_f32 = bind(MI.IntegerSubtract, width=32), bind(MI.SignedToF32, width=32)
     m = sc[0]
     for j in range(1, S.keys):
         m = B.call(sel, B.call(le, m, sc[j]), sc[j], m)
-    e = [B.call(_on_bits(W.IE.Exp2Lut127), B.call(_on_bits(W.IE.LutIndex), B.call(sub_, m, sc[j]), a)) for j in range(S.keys)]
+    e = [B.call(bind(LD.Exp2Table), B.call(bind(MI.TableIndex), B.call(sub, m, sc[j]), a)) for j in range(S.keys)]
     total = e[0]
     for j in range(1, S.keys):
-        total = B.call(add_, total, e[j])
-    to_f32, div = _on_bits(W.IE.I32ToF32), _on_bits(W.P.F32Div)
+        total = B.call(add, total, e[j])
     lf = B.call(to_f32, total)
-    r = B.call(div, B.call(_on_bits(W.IE.C_ONE)), lf)
+    r = B.call(div, word(B, ONE), lf)
     z = B.call(div, lf if S.keys == 1 else B.call(to_f32, e[0]), lf)
-    p = [B.call(_on_bits(W.IE.ZERO8))] + [B.call(_on_bits(W.S8.S32LowByte), e[j]) for j in range(1, S.keys)]
+    p = [word(B, 0, 8)] + [B.call(boolean_version(S8.S32LowByte), e[j]) for j in range(1, S.keys)]
     return tuple_of(Coll(Array(S.keys, CODE), concat([c.refs for c in p])), r, z)
 
 
@@ -675,10 +665,9 @@ LutAttentionSoftmax = CompositeDefinition(
 
 def _lut_output(B, S, y, r, z, v0, sv):
     """bf16(RN32(RN32(RN32(RN32(y) r) + RN32(z v0)) s_v))."""
-    W = _int8()
-    mul = _on_bits(W.P.F32Mul)
-    yr = B.call(mul, B.call(_on_bits(W.IE.I32ToF32), y), r)
-    return B.call(_on_bits(W.P.F32ToBf16Rn), B.call(mul, B.call(_on_bits(W.P.F32Add), yr, B.call(mul, z, v0)), sv))
+    mul, add, narrow = (boolean_version(d) for d in (W.F32Mul, W.F32Add, F32ToBf16Rn))
+    yr = B.call(mul, B.call(bind(MI.SignedToF32, width=32), y), r)
+    return B.call(narrow, B.call(mul, B.call(add, yr, B.call(mul, z, v0)), sv))
 
 
 LutAttentionOutput = CompositeDefinition(
@@ -687,28 +676,27 @@ LutAttentionOutput = CompositeDefinition(
 
 
 def _lut_signature(S):
-    if S.width < 32 or S.width % 32 or S.keys < 1:
-        raise ValueError(f"LutAttention: width {S.width} a positive multiple of 32, keys {S.keys} >= 1")
+    if S.width < S8_STEP or S.width % S8_STEP or S.keys < 1:
+        raise ValueError(f"LutAttention: width {S.width} a positive multiple of {S8_STEP}, keys {S.keys} >= 1")
     D, K = S.width, S.keys
     return ((("q", Array(D, BF16)), ("k", Array(K, Array(D, CODE))), ("k_scale", F32), ("v", Array(K, Array(D, CODE))),
              ("v_scales", Array(D, F32)), ("v_first", Array(D, F32))), Array(D, BF16))
 
 
 def _lut_attention(B, S, q, kq, sk, vq, sv, v0):
-    """Q' = the row-quantised query, the scores Q' . K' (s8 matmul), A (`LutAttentionScale_v1`), the softmax
-    (`LutAttentionSoftmax_v1`), P . V' over the keys zero-padded to a multiple of 32, then `LutAttentionOutput_v1` per channel."""
-    from op_circuits.registry.boolean_int8 import Int8RowQuantV2
-
-    W = _int8()
+    """Q' = the query quantised under its row's scale (`Quantize_v1`), the scores Q' . K' (s8 matmul), A (`LutAttentionScale_v1`),
+    the softmax (`LutAttentionSoftmax_v1`), P . V' over the keys zero-padded to a multiple of 32, then `LutAttentionOutput_v1` per
+    channel."""
     D, K = S.width, S.keys
-    qq = B.call(bind(Int8RowQuantV2, K=D), q)
-    sc = B.call(_on_bits(bind(W.S8.S8Matmul, **W.IE.plain_arm(D, K))), qq[0], kq)
-    soft = B.call(bind(LutAttentionSoftmax, keys=K), sc, B.call(bind(LutAttentionScale, scale=S.scale), qq[1], sk))
-    pad, zero = W.IE.padded(K) - K, B.call(_on_bits(W.IE.ZERO8)).refs
-    p = Coll(Array(W.IE.padded(K), CODE), concat([soft[0].refs] + [zero] * pad))
+    padded = -(-K // S8_STEP) * S8_STEP
+    qq = B.call(bind(Quantize, width=D, group_size=D, format="int8", scaling="absmax", routine="int8_exact", scale_format="f32"), q)
+    sc = B.call(_s8_matmul(D, K), qq[0], kq)
+    soft = B.call(bind(LutAttentionSoftmax, keys=K), sc, B.call(bind(LutAttentionScale, scale=S.scale), qq[1][0], sk))
+    zero = [word(B, 0, 8).refs] * (padded - K)
+    p = Coll(Array(padded, CODE), concat([soft[0].refs] + zero))
     cols = [Coll(Array(K, CODE), concat([vq[j][c].refs for j in range(K)])) for c in range(D)]
-    v = Coll(Array(D, Array(W.IE.padded(K), CODE)), concat([x for c in cols for x in [c.refs] + [zero] * pad]))
-    y = B.call(_on_bits(bind(W.S8.S8Matmul, **W.IE.plain_arm(W.IE.padded(K), D, (0, W.IE.TOP)))), p, v)
+    v = Coll(Array(D, Array(padded, CODE)), concat([x for c in cols for x in [c.refs] + zero]))
+    y = B.call(_s8_matmul(padded, D, (0, TOP)), p, v)
     return B.batch(LutAttentionOutput, y, soft[1], soft[2], v0, sv, axes=(0, None, None, 0, 0))
 
 
@@ -729,12 +717,9 @@ LutAttention = CompositeDefinition("LutAttention", 1, ("width", "keys", "scale")
 
 #: the split forward's splits, one key tile each
 HEAD_SPLITS = 4
-POS_INF, NEG_INF, ONE = 0x7F800000, 0xFF800000, 0x3F800000
 
 
 def _head_math():
-    from operations.math import libdevice as LD
-
     return (bind(LD.Exp2F32, routine="ex2_approx"), bind(LD.ExpF32, routine="cuda_expf"), bind(LD.LogF32, routine="cuda_logf"),
             bind(LD.Log2F32, routine="special_function"))
 
@@ -744,18 +729,8 @@ def head_scale(D: int) -> int:
     return f32_bits(float(np.float32(D ** -0.5)))
 
 
-def word(B, bits: int, width: int = 32):
-    """The constant ``bits``, a Call of its Boolean Definition."""
-    from verity.circuits.ops.boolean.versions import boolean_version
-    from verity.circuits.ops.prims import const
-
-    return B.call(boolean_version(const(width, bits)))
-
-
 def minus(B, a, b):
     """a - b: FADD of a and b negated."""
-    from verity.circuits.ops.boolean import scalar as SC
-
     return B.call(EW.F32AddV4, a, B.call(SC.F32Neg, b))
 
 
@@ -765,8 +740,6 @@ def zeros32(B, n: int, zero=None) -> Coll:
 
 
 def _zero_or_nan(B, x):
-    from verity.circuits.ops.boolean import scalar as SC
-
     return B.call(SC.BitOr, B.call(SC.F32Eq, x, word(B, 0)), B.call(SC.BitNot, B.call(SC.F32Eq, x, x)))
 
 
@@ -806,8 +779,6 @@ def _head_tile(B, S, q, k, v, m_prev=None, l_prev=None, o_prev=None):
     """A key tile of a query row: keys 0..visible-1 visible, the rest masked (-inf, and once in the max); P = ex2(s L - guard(m)
     L), L = D^-0.5 log2 e; lane j of four sums the probabilities of columns c with (c mod 8) div 2 = j in ascending c, past the
     first tile from fma(l, rescale, p); o += bf16(P) V over the tile's every key."""
-    from verity.circuits.ops.boolean import scalar as SC
-
     ex2 = _head_math()[0]
     D, BN, NVIS, first = S.width, S.tile, S.visible, S.first
     L = word(B, scale_log2_bits(D ** -0.5))
@@ -854,8 +825,6 @@ FlashAttentionHeadTile = CompositeDefinition(
 
 def _head_end(B, D: int, st, bad_word: int):
     """A row's (or a split's) state -> (o / total, LSE); `bad_word` the LSE at a total of 0 or NaN, where the inverse is 1."""
-    from verity.circuits.ops.boolean import scalar as SC
-
     lg2 = _head_math()[3]
     m, l, o = st[0], st[1], st[2]
     tot = B.call(EW.F32AddV4, B.call(EW.F32AddV4, l[0], l[2]), B.call(EW.F32AddV4, l[1], l[3]))
@@ -884,8 +853,6 @@ FlashAttentionHeadSplit = CompositeDefinition(
 def _head_combine(B, S, o, lse):
     """The splits' O and LSE -> the row's O (bf16) and LSE: lmax the guarded max of the LSEs; e_s = expf(lse_s - lmax); the
     LSE logf((e0 + e2) + (e1 + e3)) + lmax (+inf at a sum of 0 or NaN); O the ascending fma chain of expf(lse_s - LSE) o_s."""
-    from verity.circuits.ops.boolean import scalar as SC
-
     _, exp, log, _ = _head_math()
     lmax = lse[0]
     for s in range(1, HEAD_SPLITS):

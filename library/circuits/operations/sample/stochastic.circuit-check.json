@@ -8,10 +8,6 @@
    "and": 5634,
    "type": "833de2c47a760a3f36c6a0be0d858a4b89acd95433eaf83de88ff2deca22f62296c6cbac51c2eecf040415d69fba9f7802a92f7821a19aaa48fee557f0f8784b"
   },
-  "SampleNucleusHead_v1{lanes=8,first=False}": {
-   "and": 27276,
-   "type": "6c7a0c519c82a4e37b01f02df0b5815d90ea0ffce5cb60ba7a3ce53711d38c8e07bcad0faf77a63d89ac430cacd7817e8b86d8c0d2951d961cdc99bc0a3fc04e"
-  },
   "SampleSetup_v1{offsets=2}": {
    "and": 911,
    "type": "913afa45829ae7616b3311927b385202c27094de7c60882e0251c39b0af334175e89f0677ba35ecaabf3a1e62dba64ee26a81b53486920f198ad61f09516b0f3"

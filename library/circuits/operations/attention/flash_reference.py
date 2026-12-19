@@ -11,11 +11,26 @@ from verity.circuits.ops import mufu as M
 from verity.circuits.ops import prims as P
 from verity.circuits.ops import scalar as SC
 
+from operations.math import float_reference, libdevice_reference
+
 _DOT = {"ampere_mma": P.AmpereBF16TcDot16.evaluate, "hopper_wgmma": P.HopperBF16WgmmaDot16.evaluate}
 mul, sub, add = W.F32MulFtz.evaluate, W.F32SubFtz.evaluate, W.F32AddFtz.evaluate
 fma, fma_sub = W.F32FmaFtz.evaluate, W.F32FmaSubFtz.evaluate
 fmax, guard = W.F32Max.evaluate, W.GuardNegInfZero.evaluate
 ex2, rcp, tanh, bf16 = M.MufuEx2Ftz.evaluate, M.MufuRcpFtz.evaluate, M.MufuTanh.evaluate, P.F2fpBf16.evaluate
+
+
+def math_routine(reference, name: str, **statics):
+    """The math reference's routine ``name`` at ``statics``, on a list of words a port."""
+    run, S = reference.ROUTINES[name], SimpleNamespace(**statics)
+    return lambda *xs: [int(x) for x in run(S, *(np.asarray(x, dtype=np.uint64) for x in xs))]
+
+
+lg2 = math_routine(libdevice_reference, "Log2F32", routine="special_function")
+expf = math_routine(libdevice_reference, "ExpF32", routine="cuda_expf")
+_nonzero = math_routine(float_reference, "CompareZeroF32", comparison="not_equal", flush_to_zero=True)
+_positive = math_routine(float_reference, "CompareZeroF32", comparison="greater", flush_to_zero=True)
+_subtract = math_routine(float_reference, "SubtractF32", nan="gpu")
 
 
 def _fa3_inverse(s: int) -> int:
@@ -71,23 +86,14 @@ def _tiles(q, k, v, scale, b0, b1, tile, step, routine, masked_from, softcap):
     return m, lanes, o
 
 
-LN2, LOG2E, NEG_INF = 0x3F317218, 0x3FB8AA3B, 0xFF800000
-
-
-def _split_ops():
-    """MUFU.LG2, the FTZ zero tests and the GPU-NaN FMA, the math operations' word Definitions."""
-    from op_circuits.registry import prims as WP
-    from op_circuits.registry import sparse_mla_split as SMS
-
-    return SMS.MufuLg2Ftz.evaluate, SMS.F32NeZeroFtz.evaluate, SMS.F32GtZeroFtz.evaluate, WP.F32FmaFtzV2.evaluate
+LN2, LOG2E, NEG_INF, POS_INF = 0x3F317218, 0x3FB8AA3B, 0xFF800000, 0x7F800000
 
 
 def split_end(m, lanes, o, routine: str, scale: int, softmax_scale: int | None = None):
-    lg2, nez, _, _ = _split_ops()
     tot = add(add(lanes[0], lanes[2]), add(lanes[1], lanes[3]))
     inverse = INVERSES[routine](tot)
     c = softmax_scale if routine == "fa2" else mul(scale, LN2)
-    lse = fma(m, c, mul(lg2(tot), LN2)) if nez(tot) else NEG_INF
+    lse = fma(m, c, mul(lg2([tot])[0], LN2)) if _nonzero([tot])[0] else NEG_INF
     return [mul(x, inverse) for x in o], lse
 
 
@@ -100,7 +106,6 @@ def _butterfly(op, lanes):
 
 def combine(lse: list[int], parts: list[list[int]], routine: str, with_lse: bool = False):
     """The splits merged: FA2's `combine_attn_seqk_parallel` or FA3's `FlashAttnFwdCombine` (with its lse)."""
-    lg2, nez, gtz, fma_v2 = _split_ops()
     NS, D = len(lse), len(parts[0])
     if routine == "fa3":
         vals = lse + [NEG_INF] * (32 - NS)
@@ -112,10 +117,10 @@ def combine(lse: list[int], parts: list[list[int]], routine: str, with_lse: bool
         acc = [0] * D
         for s in range(NS):
             w = mul(scales[s], inverse)
-            if gtz(w):
+            if _positive([w])[0]:
                 acc = [fma(w, x, a) for x, a in zip(parts[s], acc)]
         out = [bf16(x) for x in acc]
-        return (out, fma_v2(lg2(tot), LN2, mx)) if with_lse else out
+        return (out, W.F32FmaFtzV2.evaluate(lg2([tot])[0], LN2, mx)) if with_lse else out
     rows = 4 if D % 128 == 0 else 8 if D % 64 == 0 else 16
     most = max(2, 1 << (NS - 1).bit_length())
     R, L = min(128 // rows, most), -(-(most * rows) // 128)
@@ -132,7 +137,7 @@ def combine(lse: list[int], parts: list[list[int]], routine: str, with_lse: bool
         return out
     cur = guard(_butterfly(fmax, lanes(fmax, word)))
     tot = _butterfly(add, lanes(add, lambda i: ex2(mul(sub(word(i), cur), LOG2E))))
-    logsum = fma(lg2(tot), LN2, cur) if nez(tot) else 0x7F800000
+    logsum = fma(lg2([tot])[0], LN2, cur) if _nonzero([tot])[0] else POS_INF
     acc = [0] * D
     for s in range(NS):
         w = ex2(mul(sub(lse[s], logsum), LOG2E))
@@ -183,34 +188,19 @@ def flash_attention(q: np.ndarray, k: np.ndarray, v: np.ndarray, scale: int, *, 
     return np.array(out, dtype=np.uint16)
 
 
-def _merge_ops():
-    """The word f32 operations (GPU NaN) and libdevice expf, the math operations' word Definitions."""
-    from verity.circuits.defs import bind
-    from verity.circuits.evaluation.reference import evaluate
-    from verity.circuits.ops import scalar as SC
-
-    from op_circuits.registry import prims as WP
-    from op_circuits.registry.moe import NvExpf
-
-    expf = bind(NvExpf)
-    return (WP.F32SubV2.evaluate, WP.F32AddV2.evaluate, WP.F32DivV2.evaluate, WP.F32MulV2.evaluate, WP.F32FmaV2.evaluate,
-            SC.F32Fmaxf.evaluate, lambda x: evaluate(expf, x)[0])
-
-
 def merge_attention_states(p: np.ndarray, p_lse: np.ndarray, s: np.ndarray, s_lse: np.ndarray) -> np.ndarray:
     """p, s: heads x D bf16 words; p_lse, s_lse: heads f32 words. Returns heads x D bf16 words."""
-    sub, add_, div, mul_, fma_, fmaxf, expf = _merge_ops()
     out = []
     for h in range(len(p)):
-        pl, sl = (0xFF800000 if int(x) & 0x7FFFFFFF == 0x7F800000 else int(x) for x in (p_lse[h], s_lse[h]))
-        m = fmaxf(pl, sl)
-        if m & 0x7FFFFFFF == 0x7F800000:
+        pl, sl = (NEG_INF if int(x) & 0x7FFFFFFF == POS_INF else int(x) for x in (p_lse[h], s_lse[h]))
+        m = I.fmax(pl, sl)
+        if m & 0x7FFFFFFF == POS_INF:
             out.append([int(x) for x in p[h]])
             continue
-        p_se, s_se = expf(sub(pl, m)), expf(sub(sl, m))
-        tot = add_(p_se, s_se)
-        ps, ss = div(p_se, tot), div(s_se, tot)
-        out.append([bf16(fma_(W.bf16_to_f32_bits(int(a)), ps, mul_(W.bf16_to_f32_bits(int(b)), ss))) for a, b in zip(p[h], s[h])])
+        p_se, s_se = expf(_subtract([pl, sl], [m, m]))
+        tot = I.add(p_se, s_se)
+        ps, ss = I.div(p_se, tot), I.div(s_se, tot)
+        out.append([bf16(I.fma(W.bf16_to_f32_bits(int(a)), ps, I.mul(W.bf16_to_f32_bits(int(b)), ss))) for a, b in zip(p[h], s[h])])
     return np.array(out, dtype=np.uint16)
 
 
@@ -233,8 +223,6 @@ def _row_quant(x_bf16) -> tuple[list[int], int]:
 def lut_attention(q, k, k_scale: int, v, v_scales, v_first, scale: int) -> np.ndarray:
     """q: D bf16; k, v: keys x D s8 codes; k_scale, v_scales, v_first f32 words; scale the f64 softmax scale's word. Returns D
     bf16 words."""
-    from verity.circuits.ops import prims as CP
-
     lut = [int(np.rint(127 * 2.0 ** (-t / 16))) for t in range(256)]
     qq, sq = _row_quant(q)
     k, v = np.asarray(k, np.int64), np.asarray(v, np.int64)
@@ -254,27 +242,20 @@ def lut_attention(q, k, k_scale: int, v, v_scales, v_first, scale: int) -> np.nd
     for c in range(len(qq)):
         y = np.float32(sum(pj * int(v[j][c]) for j, pj in enumerate(p)))
         t = np.float32(np.float32(np.float32(y * r) + np.float32(z * _f32w(int(v_first[c])))) * _f32w(int(v_scales[c])))
-        out.append(CP.F32ToBf16Rn.evaluate(_w32(t)))
+        out.append(P.F32ToBf16Rn.evaluate(_w32(t)))
     return np.array(out, dtype=np.uint16)
 
 
 # --- FlashAttentionHead: one causal head without flush to zero ----------------------------------------------------------------
-
-def _head_routine(name: str, routine: str):
-    from operations.math.libdevice_reference import ROUTINES
-
-    run, S = ROUTINES[name], SimpleNamespace(routine=routine)
-    return lambda xs: [int(x) for x in run(S, np.asarray(xs, dtype=np.uint64))]
-
 
 #: the word operations without flush to zero, every NaN the GPU's
 I = SimpleNamespace(
     add=W.F32AddV2.evaluate, mul=W.F32MulV2.evaluate, fma=W.F32FmaV2.evaluate, div=W.F32DivV2.evaluate,
     add_ftz=W.F32AddFtzV2.evaluate, neg=SC.F32Neg.evaluate, fmax=SC.F32Fmaxf.evaluate, guard=W.GuardNegInfZero.evaluate,
     bf16=P.F2fpBf16.evaluate, f32=P.Bf16ToF32.evaluate, step=P.HopperBF16WgmmaDot16.evaluate,
-    ex2=_head_routine("Exp2F32", "ex2_approx"), exp=_head_routine("ExpF32", "cuda_expf"),
-    log=_head_routine("LogF32", "cuda_logf"), lg2=_head_routine("Log2F32", "special_function"))
-POS_INF, ONE = 0x7F800000, 0x3F800000
+    ex2=math_routine(libdevice_reference, "Exp2F32", routine="ex2_approx"), exp=expf,
+    log=math_routine(libdevice_reference, "LogF32", routine="cuda_logf"), lg2=lg2)
+ONE = 0x3F800000
 
 
 def _head_word(x: float) -> int:

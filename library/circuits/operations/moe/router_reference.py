@@ -2,17 +2,18 @@
 from __future__ import annotations
 
 import numpy as np
+from verity.circuits.ops import mufu
 
-from op_circuits.numerics import derived_rows as DR
-from op_circuits.numerics.moe_twins import nv_expf_bits, nv_sigmoid_bits
-from op_circuits.numerics.softcap_rows import mufu_tanh
+from operations.math import arrays as A
+from operations.math.libdevice_words import nv_expf, sigmoid_accurate
 
 U32 = np.uint32
 ONE, HALF, NEG_INF, NAN_PTX = 0x3F800000, 0x3F000000, 0xFF800000, 0x7FFFFFFF
 WARP_BUTTERFLY = (16, 8, 4, 2, 1)
 
-_expf = np.frompyfunc(nv_expf_bits, 1, 1)
-_sigmoid = np.frompyfunc(nv_sigmoid_bits, 1, 1)
+_expf = np.frompyfunc(nv_expf, 1, 1)
+_sigmoid = np.frompyfunc(sigmoid_accurate, 1, 1)
+_tanh = np.frompyfunc(mufu.MufuTanh.evaluate, 1, 1)
 
 
 def _f32(x: float) -> int:
@@ -31,9 +32,17 @@ def _gpu_nan(u) -> np.ndarray:
     return np.where(_is_nan(u), U32(NAN_PTX), u).astype(U32)
 
 
+def _add_ftz(a, b) -> np.ndarray:
+    return _gpu_nan(A.ftz(A.add_rn(A.ftz(a), A.ftz(b))))
+
+
+def _mul_ftz(a, b) -> np.ndarray:
+    return _gpu_nan(A.ftz(A.mul_rn(A.ftz(a), A.ftz(b))))
+
+
 def _rn(op, a, b) -> np.ndarray:
     with np.errstate(all="ignore"):
-        return DR.as_u32(op(DR.as_f32(np.asarray(a, U32)), DR.as_f32(np.asarray(b, U32))))
+        return A.as_u32(op(A.as_f32(np.asarray(a, U32)), A.as_f32(np.asarray(b, U32))))
 
 
 def _order_key(u) -> np.ndarray:
@@ -49,7 +58,7 @@ def _twiddle_key(u) -> np.ndarray:
 
 
 def _fmaxf(a, b) -> np.ndarray:
-    fa, fb = DR.as_f32(a), DR.as_f32(b)
+    fa, fb = A.as_f32(a), A.as_f32(b)
     na, nb = np.isnan(fa), np.isnan(fb)
     big = np.where(fa > fb, a, np.where(fb > fa, b, np.where((a >> 31) == 0, a, b)))
     return np.where(na & nb, U32(NAN_PTX), np.where(na, b, np.where(nb, a, big))).astype(U32)
@@ -77,7 +86,7 @@ def _select(keys: np.ndarray, topk: int) -> np.ndarray:
 
 
 def _probabilities(logits: np.ndarray, vpt: int) -> np.ndarray:
-    x = DR.bf16_to_f32_words(logits)
+    x = A.bf16_to_f32_words(logits)
     E = x.shape[-1]
     threads = [x[..., t * vpt:(t + 1) * vpt] for t in range(E // vpt)]
     tmax = []
@@ -106,7 +115,7 @@ def _softmax(logits, topk, renorm, vpt):
         acc = _rn(np.add, _c(0, w[..., 0]), w[..., 0])
         for k in range(1, topk):
             acc = _rn(np.add, acc, w[..., k])
-        pos = DR.as_f32(acc) > 0
+        pos = A.as_f32(acc) > 0
         scale = _rn(np.divide, _c(ONE, acc), np.where(pos, acc, U32(ONE)))
         w = _rn(np.multiply, w, scale[..., None])
     return w, ids
@@ -134,14 +143,13 @@ def _sigmoid_bias(logits, bias, topk, scale, routine):
 
 def _trtllm(logits, bias, topk, scale):
     x, b = np.asarray(logits, U32), np.broadcast_to(np.asarray(bias, U32), np.shape(logits))
-    sig = _gpu_nan(DR.fma_ftz(mufu_tanh(_gpu_nan(DR.mul_ftz(x, _c(HALF, x)))), _c(HALF, x), _c(HALF, x)))
-    key = _gpu_nan(DR.add_ftz(sig, b))
+    sig = _gpu_nan(A.fma_ftz(_tanh(_mul_ftz(x, _c(HALF, x))).astype(U32), _c(HALF, x), _c(HALF, x)))
+    key = _add_ftz(sig, b)
     ids = _select(_twiddle_key(key), topk)
     s = np.take_along_axis(sig, ids, axis=-1)
-    add = lambda a, c: _gpu_nan(DR.add_ftz(a, c))  # noqa: E731
-    r = DR.mufu_rcp_ftz(add(_lane0_sum([s[..., k] for k in range(topk)], add), _c(_f32(1e-20), s[..., 0])))
-    mul = lambda a, c: _gpu_nan(DR.mul_ftz(a, c))  # noqa: E731
-    return DR.f2fp_bf16(mul(mul(s, _c(_f32(scale), s)), r[..., None])), ids
+    total = _add_ftz(_lane0_sum([s[..., k] for k in range(topk)], _add_ftz), _c(_f32(1e-20), s[..., 0]))
+    r = A.mufu_rcp_core(total, mufu.table("rcp"))
+    return A.f2fp_bf16(_mul_ftz(_mul_ftz(s, _c(_f32(scale), s)), r[..., None])), ids
 
 
 def expert_router(logits: np.ndarray, bias: np.ndarray | None = None, *, experts: int, k: int, score: str, renormalize: bool,

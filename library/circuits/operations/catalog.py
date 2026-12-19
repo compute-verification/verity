@@ -8,8 +8,13 @@ import operations
 
 
 def load() -> list[str]:
-    """The modules imported, by name."""
-    names = [m.name for m in pkgutil.walk_packages(operations.__path__, "operations.") if m.name != __name__]
-    for name in names:
-        importlib.import_module(name)
-    return names
+    """Imports every module; the ones that failed, each with its error."""
+    errors = []
+    for m in pkgutil.walk_packages(operations.__path__, "operations."):
+        if m.name == __name__:
+            continue
+        try:
+            importlib.import_module(m.name)
+        except Exception as e:  # noqa: BLE001  (named, so a lookup that misses a Definition says which module didn't load)
+            errors.append(f"{m.name}: {type(e).__name__}: {e}")
+    return errors

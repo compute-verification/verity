@@ -18,9 +18,9 @@ prefix, with lse) and over its new keys (the suffix, with lse), merged by vLLM's
 is (+0, -inf). ``tile`` is the kernel's key tile, ``step`` the k16 tensor-core step of the scores and the values, ``scale``
 the softmax scale.
 
-A head is `MultiHeadAttentionPrefillHead_v1`: per tile of keys, in order, the scores (`SparseMlaDotsTrtllm_v1`'s units of 16
-keys), the tile's online softmax (`MultiHeadAttentionPrefillTile_v1`) and O's update (`SparseMlaValuesTrtllm_v1{G = value}`),
-then the row's end (`MultiHeadAttentionPrefillRow_v1`).
+A head is `MultiHeadAttentionPrefillHead_v1`: per tile of keys, in order, the scores (`SparseMlaAttentionTileScores_v1`'s
+units of 16 keys), the tile's online softmax (`MultiHeadAttentionPrefillTile_v1`) and O's update
+(`SparseMlaAttentionValues_v1` on the value's columns), then the row's end (`MultiHeadAttentionPrefillRow_v1`).
 
 trtllm: masked keys -FLT_MAX; m the FMNMX.FTZ fold from the running max (-FLT_MAX at first); P = ex2(fma(s, scale_log2,
 ftz(m * -scale_log2))), FTZ for a tile's first two keys; the tile's sum over four packed accumulators, key pair j into
@@ -30,7 +30,7 @@ ftz(scale_log2 * ln2)), lg2(ftz(l + 0))).
 
 flash_attention_4: a key whose mask bit is 0 is -inf; m = fmaxf over the block from the running max (-inf at first), m_safe =
 m == -inf ? 0 : m; P = ex2(fma(s, scale_log2, (0 - m_safe) * scale_log2)), MUFU.EX2 or, at the places `emulated` names,
-`Ex2Poly3_v1`; corr = ex2(scale_log2 * (m_prev - m_safe)); the block's sum over four accumulators of 32 keys, the first
+`Exp2F32_v1{polynomial}`; corr = ex2(scale_log2 * (m_prev - m_safe)); the block's sum over four accumulators of 32 keys, the first
 seeded (l corr / 2, l corr / 2). The end is bf16(O * (1 / l)), 0 for l zero or NaN, and the lse fma(scale, m, lg2(l) * ln2),
 -inf there. The reference is `mha_prefill_reference`.
 """
@@ -48,6 +48,11 @@ from verity.circuits.ops.boolean import scalar as SC
 from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
+from operations.attention.flash import MergeAttentionStates
+from operations.attention.sparse_mla import SparseMlaAttentionEnd, SparseMlaAttentionTileScores, SparseMlaAttentionValues
+from operations.math import float as MF
+from operations.math import libdevice as LD
+
 __all__ = ["ROPE_LAYOUTS", "ROUTINES", "MultiHeadAttentionPrefill", "MultiHeadAttentionPrefillHead",
            "MultiHeadAttentionPrefillRow", "MultiHeadAttentionPrefillTile", "emulated", "launch", "scale_log2_bits"]
 
@@ -64,24 +69,15 @@ FTZ_KEYS = 2
 ACCS = 4
 #: flash_attention_4: the ex2 emulation's frequency and residue, and its fragment of keys
 EMU_FREQ, EMU_RES, FRAG = 14, 6, 32
-#: the keys of one `SparseMlaDotsTrtllm_v1` unit
+#: the keys of one `SparseMlaAttentionTileScores_v1` unit
 DOT_KEYS = 16
-
-
-def _foreign():
-    """The Boolean Definitions of the scalar routines this module reads from `operations.math`: f32 subtraction, fma rounding
-    down and MUFU.LG2."""
-    from operations.math import float as MF
-    from operations.math import libdevice as MD
-
-    return {"sub": bind(MF.SubtractF32, nan="gpu"), "fma_rm": bind(MF.FmaF32, routine="round_down", nan="gpu"),
-            "lg2": bind(MD.SpecialFunctionLog2F32)}
 
 
 _CALLEES = dict(max=AT.F32Max, ex2=MU.MufuEx2Ftz, rcp=MU.MufuRcpFtz, sel=SC.SelectF32, cvt=GM.F2fpBf16, add=EW.F32AddV4,
                 mul=EW.F32MulV4, fma=EW.F32FmaV4, sub_ftz=AT.F32SubFtzV4, mul_ftz=AT.F32MulFtzV4, fma_ftz=AT.F32FmaFtzV4,
                 add_ftz=AT.F32AddFtzV4, div=EW.F32DivV4, fmax=SC.F32Fmaxf, shl23=SC.F32BitsShl23, iadd=EW.I32Add,
-                feq=SC.F32Eq, ieq=SC.I32Eq, bor=SC.BitOr, bnot=SC.BitNot)
+                feq=SC.F32Eq, ieq=SC.I32Eq, bor=SC.BitOr, bnot=SC.BitNot, sub=bind(MF.SubtractF32, nan="gpu"),
+                lg2=bind(LD.SpecialFunctionLog2F32), ex2_polynomial=bind(LD.Exp2F32, routine="polynomial"))
 
 
 class _Steps:
@@ -101,68 +97,25 @@ class _Steps:
         return self._z16
 
     def __getattr__(self, name: str):
-        d = _CALLEES[name] if name in _CALLEES else _foreign()[name]
+        d = _CALLEES[name]
         return lambda *a: self.B.call(d, *a)
 
 
-_LIFTED: dict = {}
-
-
-def _on_bits(word, **statics):
-    """The word Definition ``word`` of another family at ``statics`` on bits: each Call the Boolean version of its
-    Definition, and one that has none lifted likewise."""
-    from verity.circuits.ops.boolean.versions import NoBooleanVersion, boolean_version, lift
-
-    def callee(f):
-        if BL.is_boolean(f):
-            return None
-        try:
-            boolean_version(f)
-            return None
-        except NoBooleanVersion:
-            if not hasattr(f, "body"):
-                raise
-        fid = descriptor_id(f)
-        if fid not in _LIFTED:
-            _LIFTED[fid] = lift(f, callee)
-        return _LIFTED[fid]
-
-    fn = bind(word, **statics)
-    fid = descriptor_id(fn)
-    if fid not in _LIFTED:
-        _LIFTED[fid] = lift(fn, callee)
-    return _LIFTED[fid]
-
-
 def _dots(DR: int, DN: int, NK: int, DOT):
-    from operations.attention.sparse_mla import SparseMlaAttentionTileScores
-
     return bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DN, keys=NK, step=DOT, format="bf16")
 
 
 def _values(NVIS: int, FIRST: bool, BN: int, DOT, DV: int):
-    from operations.attention.sparse_mla import SparseMlaAttentionValues
-
     return bind(SparseMlaAttentionValues, visible=NVIS, first=FIRST, tile=BN, step=DOT, columns=DV, column_block=0,
                 routine="trtllm", format="bf16")
 
 
 def _end_trtllm(DV: int):
-    from operations.attention.sparse_mla import SparseMlaAttentionEnd
-
     return bind(SparseMlaAttentionEnd, latent_width=DV, lanes=1, routine="trtllm", format="bf16", output_scale=None)
 
 
 def _merge(NH: int, DV: int):
-    from operations.attention.flash import MergeAttentionStates
-
     return bind(MergeAttentionStates, heads=NH, width=DV)
-
-
-def _ex2_polynomial():
-    from op_circuits.registry.masked_mha_fa4 import Ex2Poly3
-
-    return _on_bits(Ex2Poly3)
 
 
 def scale_log2_bits(scale: float) -> int:
@@ -179,7 +132,7 @@ def _ftz_bits(a: int) -> int:
 
 
 def emulated(c: int, BN: int) -> bool:
-    """flash_attention_4: whether the kernel computes the ex2 of place c of a block of BN by `Ex2Poly3_v1` (else MUFU.EX2)."""
+    """flash_attention_4: whether the kernel computes the ex2 of place c of a block of BN by `Exp2F32_v1{polynomial}` (else MUFU.EX2)."""
     j, k = c // FRAG, (c % FRAG) & ~1
     return j < BN // FRAG - 1 and k % EMU_FREQ >= EMU_FREQ - EMU_RES
 
@@ -249,7 +202,7 @@ def _softmax_fa4(st, S, s, mask, m_prev=None, l_prev=None):
     sc = st.word(scale_log2_bits(S.scale))
     minus = st.mul(st.sub(st.word(0), safe), sc)
     x = [st.fma(sm[c], sc, minus) for c in range(NVIS)]
-    p = [st.B.call(_ex2_polynomial(), x[c]) if emulated(c, BN) else st.ex2(x[c]) for c in range(NVIS)]
+    p = [st.ex2_polynomial(x[c]) if emulated(c, BN) else st.ex2(x[c]) for c in range(NVIS)]
     pb = array_of([st.cvt(v) for v in p])
     if FIRST:
         return tuple_of(m, _block_sum(st, p, NVIS, None), pb)
@@ -414,7 +367,7 @@ def _signature(S):
 
 def _body(B, S, *ports):
     """Each head's `MultiHeadAttentionPrefillHead_v1` over the keys (head h reads column h of the keys and values); with context,
-    `MergeAttnStates_v1` of the heads over the context (mask[0:context]) and over the new keys (mask[context:])."""
+    `MergeAttentionStates_v1` of the heads over the context (mask[0:context]) and over the new keys (mask[context:])."""
     ports = list(ports)
     joined = S.rope_layout == "joined"
 

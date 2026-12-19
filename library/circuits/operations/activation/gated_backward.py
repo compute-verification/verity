@@ -18,8 +18,7 @@ from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry import torch_train as TT
-from op_circuits.registry.boolean_moe import nv_expf_in
+from operations.math.exp import nv_expf_in, nv_expf_out
 
 __all__ = ["GatedActivationBackward", "GatedActivationBackwardOutput", "GatedActivationBackwardReduction", "CONTRACTIONS", "ROUTINES",
            "launch"]
@@ -27,6 +26,7 @@ __all__ = ["GatedActivationBackward", "GatedActivationBackwardOutput", "GatedAct
 BF16 = Array(16, BL.BIT)
 F32 = Array(32, BL.BIT)
 BYTE = Array(8, BL.BIT)
+NAN = fp.F32_NAN_PTX
 #: the activations with a gradient and the routines that compute it
 ROUTINES = {"silu": ("cuda_expf",)}
 CONTRACTIONS = ("fma", "mul_add")
@@ -68,9 +68,20 @@ def _output_signature(S):
     return (("gradient", row), ("gate", row), ("exponent", Array(n, F32)), ("scale", Array(n, BYTE))), row
 
 
+def _output(C, gradient, gate, e, scale, fma: bool):
+    one = fp.f32_const(0x3F800000)
+    s = fp.f32_div(C, one, fp.f32_add(C, one, nv_expf_out(C, e, scale), nan_word=NAN), nan_word=NAN)
+    x = fp.bf16_to_f32(gate)
+    rest = fp.f32_sub(C, one, s, nan_word=NAN)
+    t = (fp.f32_fma(C, x, rest, one, nan_word=NAN) if fma
+         else fp.f32_add(C, one, fp.f32_mul(C, x, rest, nan_word=NAN), nan_word=NAN))
+    y = fp.f32_mul(C, fp.f32_mul(C, fp.bf16_to_f32(gradient), s, nan_word=NAN), t, nan_word=NAN)
+    return fp.f32_to_bf16(C, y, 0x7FFF)
+
+
 GatedActivationBackwardOutput = specialized(
     "GatedActivationBackwardOutput", 1, ("width", "contraction"),
-    lambda S: lambda C, *a: [TT.silu_backward_out(C, a[i], a[S.width + i], a[2 * S.width + i], a[3 * S.width + i], _contraction(S))
+    lambda S: lambda C, *a: [_output(C, a[i], a[S.width + i], a[2 * S.width + i], a[3 * S.width + i], _contraction(S))
                              for i in range(S.width)],
     _output_signature, doc="s = RN(1 / RN(1 + e 2^(scale - 127))), bf16(RN(RN(gradient s) (1 + gate RN(1 - s))))")
 

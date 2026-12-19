@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import numpy as np
+from verity.circuits.ops.fp32 import Bf16MulBf16, F32AddFtzV2, F32FmaFtzV2, F32MulFtzV2
+from verity.circuits.ops.mufu import MufuRcpFtz, RsqrtApprox
+from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16
 
 NAN_F2FP = 0x7FFF
 SHOTS = {None: None, "one_shot": 1, "two_shot": 2}
@@ -69,18 +72,16 @@ def residual(a: np.ndarray, res: np.ndarray, reduction: str) -> np.ndarray:
 
 def rmsnorm(r: np.ndarray, w: np.ndarray, reduction: str, shot: int, cluster: int, eps: float, fma: bool) -> np.ndarray:
     """The fused kernel's normed row of r (one token), on the word primitives' evaluators."""
-    from op_circuits.registry import prims as P
-
     N, shot = len(r), SHOTS[shot]
     warps = N // (8 * cluster) // 32
     lamport = reduction == "lamport"
-    rf = [P.Bf16ToF32.evaluate(int(x)) for x in r]
+    rf = [Bf16ToF32.evaluate(int(x)) for x in r]
     if (shot == 2) if lamport else True:
-        step = lambda acc, j: P.F32FmaFtzV2.evaluate(rf[j], rf[j], acc)  # noqa: E731
+        step = lambda acc, j: F32FmaFtzV2.evaluate(rf[j], rf[j], acc)  # noqa: E731
     else:
-        sq = [P.Bf16ToF32.evaluate(P.Bf16MulBf16.evaluate(int(x), int(x))) for x in r]
-        step = lambda acc, j: P.F32AddFtzV2.evaluate(acc, sq[j])  # noqa: E731
-    add = P.F32AddFtzV2.evaluate
+        sq = [Bf16ToF32.evaluate(Bf16MulBf16.evaluate(int(x), int(x))) for x in r]
+        step = lambda acc, j: F32AddFtzV2.evaluate(acc, sq[j])  # noqa: E731
+    add = F32AddFtzV2.evaluate
 
     def butterfly(v):
         m = 16
@@ -106,15 +107,15 @@ def rmsnorm(r: np.ndarray, w: np.ndarray, reduction: str, shot: int, cluster: in
         total = 0
         for s in sums:
             total = add(total, s)
-    rcp = P.MufuRcpFtz.evaluate(int(np.float32(N).view(np.uint32)))
+    rcp = MufuRcpFtz.evaluate(int(np.float32(N).view(np.uint32)))
     e = int(np.float32(eps).view(np.uint32))
-    arg = P.F32FmaFtzV2.evaluate(total, rcp, e) if fma else add(P.F32MulFtzV2.evaluate(total, rcp), e)
-    rs = P.RsqrtApprox.evaluate(arg)
-    mul = P.F32MulFtzV2.evaluate
+    arg = F32FmaFtzV2.evaluate(total, rcp, e) if fma else add(F32MulFtzV2.evaluate(total, rcp), e)
+    rs = RsqrtApprox.evaluate(arg)
+    mul = F32MulFtzV2.evaluate
     out = []
     for x, wi in zip(rf, w):
-        g = add(0, P.Bf16ToF32.evaluate(int(wi)))
-        out.append(P.F2fpBf16.evaluate(mul(mul(x, rs), g) if (shot if lamport else 1) == 1 else mul(mul(g, x), rs)))
+        g = add(0, Bf16ToF32.evaluate(int(wi)))
+        out.append(F2fpBf16.evaluate(mul(mul(x, rs), g) if (shot if lamport else 1) == 1 else mul(mul(g, x), rs)))
     return np.array(out, np.uint16)
 
 

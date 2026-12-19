@@ -29,6 +29,7 @@ from verity.circuits import boolean as BL
 from verity.circuits.boolean.forms import NOT, and_reduce, const_bits, mux, or_reduce, sub
 from verity.circuits.boolean.trace import definition
 from verity.circuits.defs import CompositeDefinition, bind
+from verity.circuits.ops.boolean import attention as BA
 from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import mufu as BM
@@ -37,6 +38,11 @@ from verity.circuits.ops.boolean.softmax import f32_gt
 from verity.circuits.refs import Coll, array_of, broadcast, concat, strided_view, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
+
+from operations.math import float as MF
+from operations.math import libdevice as ML
+from operations.math.bits import Bits
+from operations.replay import replayed
 
 __all__ = ["INSTRUCTIONS", "ROUTINES", "MlaDecode", "MlaDecodeCombine", "MlaDecodeCombineValues", "MlaDecodeCombineWeights",
            "MlaDecodeExponent", "MlaDecodeGate", "MlaDecodeHead", "MlaDecodeOutput", "MlaDecodeRow", "MlaDecodeRowValid",
@@ -76,19 +82,38 @@ def f32_bits(x: float) -> int:
     return int(np.float32(x).view(np.uint32))
 
 
-def _ops(B):
-    """The steps (`flashmla.Ops` over bits, with the IEEE divide and the gather's scale word), the libm pieces and the f32
-    operations being the math operations' Definitions."""
-    from op_circuits.registry import boolean_flashmla_prefill as BP
+#: each step's Boolean Definition
+STEPS = dict(add=EW.F32AddV4, mul=EW.F32MulV4, fma=EW.F32FmaV4, div=EW.F32DivV4, fmax=BS.F32Fmaxf, eq=BS.F32Eq,
+             sel=BS.SelectF32, bsel=BS.SelectBf16, guard=BA.GuardNegInfZero, cvt=BG.F2fpBf16, e4m3=BS.E4m3ToF32,
+             bmul=EW.Bf16MulBf16, e8m0=bind(MF.ConvertE8m0ToBf16, routine="cuda"),
+             shl=bind(MF.ConvertE8m0ToBf16, routine="shift"), exp2=bind(ML.Exp2F32, routine="cuda_exp2f"),
+             log2=bind(ML.Log2F32, routine="cuda_log2f"), rcp1=bind(ML.ReciprocalF32, routine="cuda_fdividef"))
 
-    return BP.bit_ops(B)
+
+class _Ops:
+    """One body's steps: ``o.<step>(*colls)`` a Call of that step's Boolean Definition, ``o.word(bits)`` and ``o.half(bits)``
+    an f32 and a bf16 constant, ``o.neg(x)`` x with its sign bit flipped."""
+
+    def __init__(self, B):
+        self.B, self._defs, self._bits = B, STEPS, Bits(B)
+
+    def word(self, bits: int) -> Coll:
+        return self._bits.word(bits, 32)
+
+    def half(self, bits: int) -> Coll:
+        return self._bits.word(bits, 16)
+
+    def neg(self, x: Coll) -> Coll:
+        return Coll(F32, concat([x.refs.slice(0, 31), self.B.call(BL.NOT, x[31]).refs]))
+
+    def __getattr__(self, name: str):
+        d = self._defs[name]
+        return lambda *a: self.B.call(d, *a)
 
 
 def _routed(name: str, statics: tuple, signature, body, flat: tuple = ("flashmla", "flashmla_prefill")) -> CompositeDefinition:
     """The Definition whose circuit, under a routine in ``flat``, is ``body`` traced as one circuit per binding, and otherwise
     ``body``'s Calls."""
-    from operations.replay import replayed
-
     inner = CompositeDefinition(name, 1, statics, signature, body, doc=body.__doc__ or "", register=False)
     traced = EW.specialized(name, 1, statics, replayed(inner, statics, signature), signature, register=False)
 
@@ -149,7 +174,7 @@ def _row(B, S, nope, scales, rope, last=None):
     (flashmla_v32) or the e8m0 byte shifted into a bf16 exponent (flashmla_prefill's gather, which writes every row), then the
     RoPE elements; +0 when invalid. Under flashmla_v32 the row is valid iff its index is not -1, and the validity is returned
     beside it."""
-    o = _ops(B)
+    o = _Ops(B)
     if S.routine == "flashmla_prefill":
         sc = [o.shl(scales[j]) for j in range(S.nope_width // S.group_size)]
         return array_of([o.bmul(o.cvt(o.e4m3(nope[d])), sc[d // S.group_size]) for d in range(S.nope_width)] +
@@ -193,7 +218,7 @@ def _tile(B, S, q, k, *rest):
     if S.routine == "triton":
         return _triton_tile(B, S, q, k, *rest)
     state = rest
-    o, D, DV, BN = _ops(B), S.width, S.value_width, S.tile
+    o, D, DV, BN = _Ops(B), S.width, S.value_width, S.tile
     scale = o.word(scale_log2_bits(S.scale))
     DOT = INSTRUCTIONS[S.step]
     dot = bind(BG.DotBf16, K=D, DOT=DOT)
@@ -245,7 +270,7 @@ def _split_end_signature(S):
 
 def _split_end(B, S, nm, l, acc):
     """A split's end with no sink (the sink term on the constant -inf)."""
-    o = _ops(B)
+    o = _Ops(B)
     return _end(o, S.partial, nm, l, acc, None if S.partial else o.word(F_NINF))
 
 
@@ -273,7 +298,7 @@ def _split(B, S, q, k, *rest):
         kb = k[b * BN:(b + 1) * BN]
         res = B.call(tile, q, kb) if b == 0 else B.call(tile, q, kb, nm, l, acc)
         nm, l, acc = res[0], res[1], res[2]
-    return _end(_ops(B), S.partial, nm, l, acc, sink[0] if sink else None)
+    return _end(_Ops(B), S.partial, nm, l, acc, sink[0] if sink else None)
 
 
 _TILE = ("routine", "width", "value_width", "tile", "visible", "first", "step", "scale")
@@ -316,10 +341,8 @@ MlaDecodeOutput = definition("MlaDecodeOutput", 1, _output, (("acc", F32), ("e_s
                              doc="one output word: gate ? bf16(div.full(acc, e_sum) + 0) : 0x7FFF, rcp = div.full's 1 / e_sum")
 def _score(B, S, q, k):
     """RN(dot(q, k) * scale): the k16 steps ascending from zero, then the scale's f32 word, folded in, subnormals kept."""
-    from operations.math.float import MulConstantF32
-
     dot = B.call(bind(BG.DotBf16, K=S.width, DOT=INSTRUCTIONS[S.step]), q, k)
-    return B.call(bind(MulConstantF32, constant=f32_bits(S.scale), flush_to_zero=False), dot)
+    return B.call(bind(MF.MulConstantF32, constant=f32_bits(S.scale), flush_to_zero=False), dot)
 
 
 MlaDecodeScore = CompositeDefinition("MlaDecodeScore", 1, ("width", "step", "scale"),
@@ -430,7 +453,7 @@ def _pair(B, S, q, k, *rest):
     exp2f(m0 - m1); the lanes' sums of column pairs; o's first half takes tile 0 then, scaled by sf, tile 1, its second half
     tile 1 then tile 0's P scaled by sf. The state carries -m; the first pair starts from m = -1e30, l = o = 0."""
     state = rest
-    o, D, BN = _ops(B), S.width, S.tile
+    o, D, BN = _Ops(B), S.width, S.tile
     scale = o.word(scale_log2_bits(S.scale))
     H = D // 2
     dot = bind(BG.DotBf16, K=D, DOT=INSTRUCTIONS[S.step])
@@ -518,7 +541,7 @@ def _combine_signature(S):
 
 def _combine(B, S, lse, partial, sink):
     """out = bf16(fma chain over the splits of exp2f(lse[s] - g) partial[s]), g with the sink."""
-    o = _ops(B)
+    o = _Ops(B)
     ng = _negative_g(o, S.splits, lse, sink)
     res = o.word(0)
     for s in range(S.splits):
@@ -531,7 +554,7 @@ MlaDecodeCombine = _routed("MlaDecodeCombine", ("splits", "width"), _combine_sig
 
 def _weights(B, S, lse):
     """Split s's weight exp2f(lse[s] - g), with no sink."""
-    o = _ops(B)
+    o = _Ops(B)
     ng = _negative_g(o, S.splits, lse)
     return array_of([o.exp2(o.add(lse[s], ng)) for s in range(S.splits)])
 
@@ -545,7 +568,7 @@ def _values(B, S, w, partial):
     """``columns`` output columns: from 0 one FFMA a split in split order, then bf16."""
     if S.splits < 2 or S.columns < 1:
         raise ValueError(f"MlaDecodeCombineValues: {S.splits} splits (at least two) over {S.columns} columns")
-    o = _ops(B)
+    o = _Ops(B)
     res = o.word(0)
     for s in range(S.splits):
         res = B.batch(o._defs["fma"], w[s], partial[s], res, axes=(None, 0, None if s == 0 else 0))
@@ -596,7 +619,7 @@ def _head(B, S, q, k, *rest):
         return B.batch(MlaDecodeOutput, acc, e_sum, rcp, gate, axes=(0, None, None, None))
     if S.routine == "flashmla_prefill":
         (sink,) = rest
-        o = _ops(B)
+        o = _Ops(B)
         nm = l = acc = None
         for j in range(sp[1] // 2):
             pair = bind(MlaDecodeTilePair, width=D, tile=BN, first=j == 0, step=S.step, scale=S.scale)
@@ -688,7 +711,7 @@ def _body(B, S, q, *rest):
         return B.batch(_head_of(S), q, kv, axes=(0, None))
     if S.routine == "flashmla_prefill":
         kv, index, length, rows_, sink = rest
-        o, N = _ops(B), S.keys
+        o, N = _Ops(B), S.keys
         z = o.half(0)
         valid = [B.call(MlaDecodeWorkspaceValid, index[r], length, o.word(r), rows_) for r in range(N)]
         masked = [B.batch(o._defs["bsel"], valid[r], kv[r], z, axes=(None, 0, None)) for r in range(N)]
@@ -699,7 +722,7 @@ def _body(B, S, q, *rest):
     if S.routine == "flashmla_v32":
         return B.batch(_head_of(S), q, B.batch(row, nope, scales, rope, index, axes=(0, 0, 0, 0)), axes=(0, None))
     *lengths, sink = rest
-    o, NW, N = _ops(B), S.window, S.keys
+    o, NW, N = _Ops(B), S.window, S.keys
     valid = [B.call(MlaDecodeRowValid, index[r], lengths[0], o.word(r)) if r < NW else
              B.call(MlaDecodeRowValid, index[r], lengths[1], o.word(r - NW)) for r in range(N)]
     rows = B.batch(row, nope, scales, rope, Coll(Array(N, BIT), concat([v.refs for v in valid])), axes=(0, 0, 0, 0))

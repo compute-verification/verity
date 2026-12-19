@@ -1,9 +1,7 @@
-"""The scalar routines of `operations.math`: each one's gates against its reference on edge and random words, and the
-replaced Boolean Definitions' pinned lowerings."""
+"""The scalar routines of `operations.math`: each one's gates against its reference on edge and random words, and a word
+primitive against the Boolean Definition it stands for."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,6 +9,7 @@ import pytest
 from verity.circuits import boolean as BL
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
+from verity.circuits.ops.boolean.versions import boolean_version
 
 from operations.math import float as F
 from operations.math import float_reference as FR
@@ -18,9 +17,8 @@ from operations.math import int as I
 from operations.math import int_reference as IR
 from operations.math import libdevice as D
 from operations.math import libdevice_reference as DR
-from tests.library.circuits import lowering_compare as L
+from operations.math.words import word
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 N = 96
 _EDGE32 = [0, 0x80000000, 0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00001, 0x7FFFFFFF, 0x3F800000, 0xBF800000, 0x00000001,
            0x80000001, 0x007FFFFF, 0x00800000, 0x3F000000, 0x4B000000, 0x4AFFFFFF, 0x7F7F8000, 0x7F7FFFFF, 0xC2FE0000, 0x42B17218]
@@ -92,21 +90,14 @@ def test_gates_are_the_reference(case):
     assert not len(bad), [(tuple(hex(int(a[i])) for a in arrays), hex(int(got[i])), hex(int(want[i]))) for i in bad[:4]]
 
 
-def _pin(module: str, key: str) -> tuple[int, str]:
-    p = json.loads((OLD / f"{module}.circuit-check.json").read_text())["definitions"][key]
-    return p["and"], p["type"]
-
-
-@pytest.mark.parametrize("new,statics,module,key", [
-    (F.SubtractF32, dict(nan="gpu"), "boolean_scalar", "F32Sub_v3"),
-    (F.SubtractF32, dict(nan="canonical"), "boolean_scalar", "F32Sub_v4"),
-    (F.CompareZeroF32, dict(comparison="greater", flush_to_zero=True), "boolean_sparse_mla_split", "F32GtZeroFtz_v2"),
-    (F.PowerOfTwoCeilF32, {}, "boolean_deepgemm", "Fp8Ue8m0Ceil_v2"),
-    (I.SignedToF32, dict(width=32), "boolean_dsa", "I32ToF32_v2"),
-    (I.SignedLessOrEqual, dict(width=64), "boolean_torch_words", "I64Le_v2"),
-    (D.ExpF32Scale, {}, "boolean_moe", "NvExpfOut_v1"),
-    (D.Exp2F32, dict(routine="ex2_approx"), "boolean_moe", "Ex2Approx_v2"),
+@pytest.mark.parametrize("definition,statics", [
+    (F.SubtractF32, dict(nan="gpu")), (F.GreaterThanF32, {}), (I.IntegerSubtract, dict(width=32)),
+    (I.UnsignedGreaterOrEqual, dict(width=32)), (D.ExpF32, dict(routine="cuda_expf")),
 ])
-def test_lowering_is_the_replaced_definition(new, statics, module, key):
-    got = L.lower(bind(new, **statics))
-    assert (got.ands, got.type) == _pin(module, key)
+def test_word_primitive_is_its_boolean_definition(definition, statics):
+    w = word(definition, **statics)
+    assert word(definition, **statics) is w
+    assert boolean_version(w) is bind(definition, **statics)
+    arrays = [_words(t.w, np.random.default_rng(7))[:16] for _, t in w.params]
+    got = [w.evaluate(*(int(a[i]) for a in arrays)) for i in range(16)]
+    assert got == [int(v) for v in np.asarray(evaluate_words(bind(definition, **statics), *arrays)).reshape(16)]

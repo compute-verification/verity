@@ -11,9 +11,12 @@ under a power-of-two scale, the logits of one query token over its keys, and the
     IndexerLogits_v1{keys, heads, width, routine}         the same over keys keys and their scales
     LatentCacheRow_v1{latent_width, rope_width, epsilon, format, group_size}
         (kv: latent_width + rope_width bf16, weight: latent_width bf16, rotary: rope_width bf16[, scale: f32]) -> rows
+    LatentCacheNorm_v1{width, epsilon}    (x, weight: width bf16) -> width bf16      the latent row's RMSNorm
+    LatentCacheScale_v1{width, epsilon}   (x: width bf16) -> f32                     its scale, as Calls
+    LatentCacheScaleTraced_v1{width, epsilon}                                        its scale, one traced circuit
 
 ``rotary`` is the token's rotary cache row, [cos | sin] bf16, each half rope_width / 2; every rotation but the latent row's
-is the interleaved one (`rotate`). The query's ``routine`` is "triton" (the ue8m0 scale of `DsaUe8m0Quant`, the quotient
+is the interleaved one (`rotate`). The query's ``routine`` is "triton" (the ue8m0 scale of `IndexerQuantize_v1`, the quotient
 rounded) or "cute_dsl" (the scale from amax's exponent bits, the value times its inverse). The logits' ``routine`` is DeepGEMM's
 "deepgemm_wgmma" (each lane's first two heads contracted) or "deepgemm_tcgen05" (four lanes of twice the ReLU). ``format`` is
 the latent cache's: "bf16" ([norm | rope] bf16), "e4m3" (every value over the layer's scale) or "e4m3_tiles" (the norm's
@@ -30,10 +33,10 @@ from typing import Any
 import numpy as np
 
 from verity.circuits import boolean as BL
-from verity.circuits.boolean.forms import NOT, ONE, ZERO
 from verity.circuits.boolean.trace import emit, trace
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.evaluation import bits as BS
+from verity.circuits.ops.boolean import attention as BA
 from verity.circuits.ops.boolean import cast as BC
 from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import gemm as BG
@@ -41,13 +44,19 @@ from verity.circuits.ops.boolean import mufu as BM
 from verity.circuits.ops.boolean import scalar as SC
 from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.ops.prims import const
-from verity.circuits.refs import Coll, concat, tuple_of
+from verity.circuits.refs import Coll, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from operations.quant.quantize import QuantizeGroup
+from operations.math import float as MF
+from operations.math import int as MI
+from operations.norm.rmsnorm import RmsNormRegisterSquareAccumulate, RmsNormRegisterSquares
+from operations.position.rope import RotaryEmbeddingHead
+from operations.quant.quantize import QuantizeGroup, _log2_ceil_scale
+from operations.replay import own_gates, replay, replayed
 
 __all__ = ["IndexerKey", "IndexerLogits", "IndexerLogitsElement", "IndexerLogitsKey", "IndexerLogitsShared", "IndexerQuery",
-           "IndexerQueryHead", "LatentCacheRow", "launch"]
+           "IndexerQuantize", "IndexerQuantizeScale", "IndexerQueryHead", "LatentCacheNorm", "LatentCacheRow", "LatentCacheScale", "LatentCacheScaleEnd",
+           "LatentCacheScaleTraced", "launch"]
 
 BIT = BL.BIT
 BF16, F32, E4M3 = Array(16, BIT), Array(32, BIT), Array(8, BIT)
@@ -55,7 +64,8 @@ TRITON, CUTE_DSL, WGMMA, TCGEN05 = "triton", "cute_dsl", "deepgemm_wgmma", "deep
 QUERY_ROUTINES = (TRITON, CUTE_DSL)
 LOGIT_ROUTINES = (WGMMA, TCGEN05)
 FORMATS = ("bf16", "e4m3", "e4m3_tiles")
-WARP = 32
+#: a warp's lanes; the fused norm kernel's threads
+WARP, THREADS = 32, 128
 _CONF = "exact-model-tested"
 
 #: f32(1e-4); f32(1/448), the nearest f32; amax's exponent carry and mask; 2^254 / 2^e's exponent field
@@ -69,27 +79,18 @@ def f32_bits(v: float) -> int:
 
 # --- the steps a body takes -------------------------------------------------------------------------------------------------
 
-def _owned():
-    """The integer and rounding steps, the quantisers and the norm and rope pieces other operations own."""
-    from op_circuits.registry import boolean_dsa as BD
-    from op_circuits.registry import boolean_dsa_norm as BDN
-    from op_circuits.registry import boolean_rope as BR
-
-    return dict(iand=BD.U32AndV2, isub=BD.I32SubV2, i2f=BD.I32ToF32V2, ceil=BD.F32CeilFtzV2, ue8m0=BD.DsaUe8m0QuantV2,
-                norm=BDN.DsaRMSNormV2, sumsq_traced=BDN.DsaRMSNormSumSqV2,
-                sumsq=BDN.DsaRMSNormSumSqV3, rope=BR.RoPEHeadGptJ)
-
-
 STEPS = dict(cvt=BC.Bf16ToF32, add=EW.F32Add, mul=EW.F32Mul, fma=EW.F32Fma, div=EW.F32Div, rcp=BM.DivFullRcp,
              scale_a=BM.DivFullScaleA, rsqrt=BM.RsqrtApprox, fabs=SC.F32Fabs, fmaxf=SC.F32Fmaxf, e4m3=SC.F32ToE4m3Sat,
-             iadd=EW.I32Add, neg=SC.F32Neg, bf16=BG.F2fpBf16)
+             iadd=EW.I32Add, neg=SC.F32Neg, bf16=BG.F2fpBf16, fma_ftz=BA.F32FmaFtz, ex2=BM.MufuEx2Ftz,
+             iand=bind(MI.BitwiseAnd, width=32), isub=bind(MI.IntegerSubtract, width=32), i2f=bind(MI.SignedToF32, width=32),
+             ceil=bind(MF.CeilF32, flush_to_zero=True))
 
 
 class Ops:
     """``o.<step>(*colls)`` a Call of that step's Boolean Definition; ``o.word(bits)`` a 32-bit constant, one Call per word."""
 
     def __init__(self, B, dot=BG.HopperE4m3QgmmaDot32):
-        self.B, self._steps, self._words = B, {**STEPS, **_owned(), "dot": dot}, {}
+        self.B, self._steps, self._words = B, {**STEPS, "dot": dot}, {}
 
     def word(self, bits: int) -> Coll:
         if bits not in self._words:
@@ -113,6 +114,11 @@ def _row(n: int, words: list, t=F32) -> Coll:
     return Coll(Array(n, t), concat([w.refs for w in words]))
 
 
+def _latent_rope(width: int):
+    """The latent row's rotation of its rope words, the interleaved pairing of vLLM's kernel."""
+    return bind(RotaryEmbeddingHead, width=width, pairing="interleaved", routine="vllm", norm=None)
+
+
 def rotate(o: Ops, x: list, rotary, R: int) -> list:
     """The interleaved rotation of the first R of the f32 words x: element i of pair i // 2 becomes
     fma(x[i], cos, mul(+-x[i ^ 1], sin)), the partner negated for even i; the rest pass."""
@@ -128,30 +134,13 @@ def rotate(o: Ops, x: list, rotary, R: int) -> list:
 
 # --- one traced circuit per binding ------------------------------------------------------------------------------------------
 
-def _replay(c: BS.Compiled, C, args: list) -> list:
-    """The compiled body ``c``'s gates on ``C`` over the forms ``args``, its calls inlined: its return's forms."""
-    W = [ZERO, ONE, *args] + [None] * (c.size - 2 - len(args))
-    for step in c.steps:
-        if step[0] == "gates":
-            for kind, out, a, b in step[1]:
-                for o, x, y in zip(out.tolist(), a.tolist(), b.tolist()):
-                    W[o] = C.AND(W[x], W[y]) if kind == 0 else W[x] ^ W[y] if kind == 1 else NOT(W[x])
-        elif step[0] == "call":
-            _, child, members, base, w = step
-            for m, row in enumerate(members.tolist()):
-                W[base + m * w:base + (m + 1) * w] = _replay(child, C, [W[i] for i in row])
-        else:
-            raise TypeError(f"{c.target}: a scan is not inlined")
-    return [W[i] for i in c.ret_idx.tolist()]
-
-
 def _gates(inner: CompositeDefinition, S, ret) -> Callable:
     """``inner`` at S compiled, as a gate builder over its parameters' leaves, returning ``ret``'s elements."""
     c = BS.compile(bind(inner, **{k: getattr(S, k) for k in inner.statics}))
     widths = BL.elements(ret)
 
     def run(C, *elements):
-        out, at = _replay(c, C, [f for e in elements for f in e]), 0
+        out, at = replay(c, C, [f for e in elements for f in e]), 0
         parts = []
         for w in widths:
             parts.append(out[at:at + w])
@@ -185,6 +174,33 @@ def _definition(name: str, statics: tuple[str, ...], signature: Callable, body: 
 
 
 
+def _specialized(name: str, statics: tuple[str, ...], signature: Callable, body: Callable) -> CompositeDefinition:
+    """``name_v1{statics}``: ``body``'s Calls compiled and replayed as one circuit per binding."""
+    inner = CompositeDefinition(name, 1, statics, signature, body, doc=body.__doc__, conformance=_CONF, register=False)
+    return EW.specialized(name, 1, statics, replayed(inner, statics, signature), signature, doc=body.__doc__)
+
+
+def _quantize_scale(B, S, amax):
+    """The ue8m0 scale of a row's largest magnitude, a power of two: ex2.approx.ftz(cvt.rpi.ftz(log2f(max(amax, 1e-4) / 448))),
+    log2f libdevice's inlined polynomial."""
+    return _log2_ceil_scale(Ops(B), amax)
+
+
+IndexerQuantizeScale = _specialized("IndexerQuantizeScale", (), lambda S: ((("amax", F32),), F32), _quantize_scale)
+
+
+def _quantize(B, S, x):
+    """The Triton kernels' ue8m0 quantisation of width f32 words: `IndexerQuantizeScale_v1` of the largest magnitude (a halving
+    tree of fmaxf), then e4m3(x_i / scale); the bytes and the scale."""
+    o = Ops(B)
+    scale = B.call(IndexerQuantizeScale, halving_tree([o.fabs(x[i]) for i in range(S.width)], o.fmaxf))
+    return tuple_of(_row(S.width, [o.e4m3(o.div(x[i], scale)) for i in range(S.width)], E4M3), scale)
+
+
+IndexerQuantize = _specialized("IndexerQuantize", ("width",),
+                               lambda S: ((("x", Array(S.width, F32)),), Tuple(Array(S.width, E4M3), F32)), _quantize)
+
+
 # --- the key -----------------------------------------------------------------------------------------------------------------
 
 def _check_row(width: int, rope_width: int) -> None:
@@ -205,7 +221,7 @@ def _key_sig(S):
 def _key(B, S, key, weight, bias, rotary):
     """One key slot: x = f32(key); its LayerNorm, mean and variance `div.full(sum, width)` over each warp's butterfly then the
     warps' tree, the squares' first level contracted, rstd = rsqrt.approx.ftz(eps + var), n = fma(d * rstd, w, b); the rotation
-    of its first rope_width; then the ue8m0 quantisation (`DsaUe8m0Quant`): the slot's e4m3 bytes and its f32 scale."""
+    of its first rope_width; then the ue8m0 quantisation (`IndexerQuantize_v1`): the slot's e4m3 bytes and its f32 scale."""
     _check_row(S.width, S.rope_width)
     if not float(np.float32(S.epsilon)) >= 2.0 ** -126:
         raise ValueError(f"IndexerKey: epsilon {S.epsilon} below 2^-126, where rsqrt.approx.ftz and RsqrtApprox part")
@@ -223,7 +239,7 @@ def _key(B, S, key, weight, bias, rotary):
     var = o.mul(o.scale_a(halving_tree(sq, o.add), n), rcp)
     rstd = o.rsqrt(o.add(eps, var))
     normed = [o.fma(o.mul(d[i], rstd), weight[i], bias[i]) for i in range(S.width)]
-    return B.call(bind(o._steps["ue8m0"], N=S.width), _row(S.width, rotate(o, normed, rotary, S.rope_width)))
+    return B.call(bind(IndexerQuantize, width=S.width), _row(S.width, rotate(o, normed, rotary, S.rope_width)))
 
 
 IndexerKey = _definition("IndexerKey", ("width", "rope_width", "epsilon"), _key_sig, _key, lambda S: S.width <= TRACED_KEY_WIDTH,
@@ -238,7 +254,7 @@ def _head_sig(S):
 
 
 def _query_head(B, S, query, rotary, weight):
-    """One (token, head): x the rotation of f32(query)'s first rope_width. "triton": `DsaUe8m0Quant`(x) and the weight
+    """One (token, head): x the rotation of f32(query)'s first rope_width. "triton": `IndexerQuantize_v1`(x) and the weight
     f32(heads^-0.5) * (f32(width^-0.5) * (scale * f32(w))). "cute_dsl": amax = fmaxf of 1e-4 and every |x_i|, e = (amax *
     f32(1/448) + 0x7FFFFF) & 0x7F800000 and inv = 0x7F000000 - e as bits, q = e4m3(x_i * inv), the weight (f32(w) * e) *
     f32(width^-0.5 heads^-0.5)."""
@@ -248,7 +264,7 @@ def _query_head(B, S, query, rotary, weight):
     o = Ops(B)
     if S.routine == TRITON:
         x = rotate(o, [o.cvt(query[i]) for i in range(S.width)], rotary, S.rope_width)
-        qs = B.call(bind(o._steps["ue8m0"], N=S.width), _row(S.width, x))
+        qs = B.call(bind(IndexerQuantize, width=S.width), _row(S.width, x))
         w = o.mul(o.word(f32_bits(S.heads ** -0.5)), o.mul(o.word(f32_bits(S.width ** -0.5)), o.mul(qs[1], o.cvt(weight))))
         return tuple_of(qs[0], w)
     x = rotate(o, [o.cvt(query[i]) for i in range(S.width)], rotary, S.rope_width)
@@ -375,6 +391,97 @@ IndexerLogits = CompositeDefinition("IndexerLogits", 1, ("keys", "heads", "width
                                     doc=_logits.__doc__, conformance=_CONF)
 
 
+# --- the latent row's norm ---------------------------------------------------------------------------------------------------
+
+def _norm_row(S) -> Array:
+    if not (S.width >= 2 * THREADS and S.width & (S.width - 1) == 0):
+        raise ValueError(f"the latent norm's {THREADS} threads take a power-of-two row of at least {2 * THREADS} (width={S.width})")
+    if not float(np.float32(S.epsilon)) >= 2.0 ** -126:
+        raise ValueError(f"the latent norm's epsilon {S.epsilon} is below 2^-126, where rsqrt.approx.ftz and RsqrtApprox part")
+    return Array(S.width, BF16)
+
+
+def _registers(width: int) -> list[list[int]]:
+    """Thread t's elements in register order: width / 128 of them, runs of at most 8 contiguous ones a whole round of threads
+    apart."""
+    E = width // THREADS
+    V = min(E, 8)
+    return [[(k // V) * THREADS * V + V * t + k % V for k in range(E)] for t in range(THREADS)]
+
+
+def _mean_rsqrt(o: Ops, S, total) -> Coll:
+    n = o.word(f32_bits(S.width))
+    return o.rsqrt(o.add(o.word(f32_bits(S.epsilon)), o.mul(o.scale_a(total, n), o.rcp(n))))
+
+
+def _scale_words(o: Ops, S, x: list) -> Coll:
+    """The row's scale from its f32 words: each thread's FMA chain over its registers, the first square contracted into the
+    second, each warp's butterfly, the warps' tree, then `_mean_rsqrt`."""
+    lanes = []
+    for registers in _registers(S.width):
+        v = [x[i] for i in registers]
+        s = o.fma(v[0], v[0], o.mul(v[1], v[1]))
+        for e in v[2:]:
+            s = o.fma(e, e, s)
+        lanes.append(s)
+    return _mean_rsqrt(o, S, halving_tree([halving_tree(lanes[WARP * g:WARP * g + WARP], o.add) for g in range(THREADS // WARP)],
+                                          o.add))
+
+
+def _norm(B, S, x, weight):
+    """The fused norm kernel's RMSNorm of one row: r = rsqrt.approx.ftz(epsilon + div.full(sum of squares, width)), the sum each
+    of 128 threads' FMA chain, the warps' butterflies and their tree; y_i = bf16((r * f32(x_i)) * f32(weight_i))."""
+    o = Ops(B)
+    xf = [o.cvt(x[i]) for i in range(S.width)]
+    r = _scale_words(o, S, xf)
+    return _row(S.width, [o.bf16(o.mul(o.mul(r, xf[i]), o.cvt(weight[i]))) for i in range(S.width)], BF16)
+
+
+LatentCacheNorm = _specialized("LatentCacheNorm", ("width", "epsilon"),
+                               lambda S: ((("x", _norm_row(S)), ("weight", _norm_row(S))), _norm_row(S)), _norm)
+
+
+def _scale_end(B, S, total):
+    """rsqrt.approx.ftz(epsilon + div.full(sum, width)), `div.full` its two MUFU pieces and their product, width and epsilon
+    folded."""
+    return _mean_rsqrt(Ops(B), S, total)
+
+
+LatentCacheScaleEnd = _specialized("LatentCacheScaleEnd", ("width", "epsilon"), lambda S: ((("sum", F32),), F32), _scale_end)
+LatentCacheScaleEnd.build = own_gates(LatentCacheScaleEnd)  # type: ignore[attr-defined]
+
+
+def _scale_traced(B, S, x):
+    """`LatentCacheNorm_v1`'s scale r of a row, one traced circuit."""
+    o = Ops(B)
+    return _scale_words(o, S, [o.cvt(x[i]) for i in range(S.width)])
+
+
+LatentCacheScaleTraced = _specialized("LatentCacheScaleTraced", ("width", "epsilon"), lambda S: ((("x", _norm_row(S)),), F32),
+                                       _scale_traced)
+
+
+def _scale(B, S, x):
+    """`LatentCacheNorm_v1`'s scale r of a row, as Calls whose description does not grow with the row: register k of every
+    thread is one row of a batch, `RmsNormRegisterSquares_v1` for the first two and `RmsNormRegisterSquareAccumulate_v1` for
+    each next; the warps' butterflies and their tree are `F32Add`s; then `LatentCacheScaleEnd_v1`."""
+    registers = _registers(S.width)
+    stride = registers[1][0] - registers[0][0]
+
+    def register(k: int) -> Coll:
+        return Coll(Array(THREADS, BF16), strided_view(x, 16 * registers[0][k], 16, 16 * stride, 1, 16 * THREADS))
+    s = B.batch(RmsNormRegisterSquares, register(0), register(1), axes=(0, 0))
+    for k in range(2, len(registers[0])):
+        s = B.batch(RmsNormRegisterSquareAccumulate, register(k), s, axes=(0, 0))
+    add = Ops(B).add
+    warps = [halving_tree([s[t] for t in range(WARP * g, WARP * (g + 1))], add) for g in range(THREADS // WARP)]
+    return B.call(bind(LatentCacheScaleEnd, width=S.width, epsilon=S.epsilon), halving_tree(warps, add))
+
+
+LatentCacheScale = CompositeDefinition("LatentCacheScale", 1, ("width", "epsilon"), lambda S: ((("x", _norm_row(S)),), F32), _scale,
+                                       doc=_scale.__doc__, conformance=_CONF)
+
+
 # --- the latent cache row ----------------------------------------------------------------------------------------------------
 
 def _latent_sig(S):
@@ -403,28 +510,28 @@ def _check_latent(S) -> None:
 
 def _latent(B, S, kv, weight, rotary, scale=None):
     """One token's latent row, [kv_c | k_pe]: r = rsqrt(eps + mean of squares) of kv's first latent_width words
-    (`DsaRMSNormSumSq`), y_i = (r * f32(kv_i)) * f32(w_i), kv_c = bf16(y), k_pe = `RoPEHeadGptJ` of its last rope_width.
-    "bf16": `DsaRMSNorm` and the rope. "e4m3": the cache's bytes e4m3(div.full(v, scale)) of y and of each rotated pair's f32
+    (`LatentCacheScale_v1`), y_i = (r * f32(kv_i)) * f32(w_i), kv_c = bf16(y), k_pe = `_latent_rope` of its last rope_width.
+    "bf16": `LatentCacheNorm_v1` and the rope. "e4m3": the cache's bytes e4m3(div.full(v, scale)) of y and of each rotated pair's f32
     before its rounding, fma(x0, cos, -(x1 sin)) and fma(x0, sin, x1 cos). "e4m3_tiles": `QuantizeGroup` (routine ds_mla) of each tile of y."""
     _check_latent(S)
     o, K, R = Ops(B), S.latent_width, S.rope_width
     if S.format == "bf16":
-        kvc = B.call(bind(o._steps["norm"], N=K, EPS=S.epsilon), kv[0:K], weight)
-        kpe = B.call(bind(o._steps["rope"], D=R), kv[K:K + R], rotary)
+        kvc = B.call(bind(LatentCacheNorm, width=K, epsilon=S.epsilon), kv[0:K], weight)
+        kpe = B.call(_latent_rope(R), kv[K:K + R], rotary)
         return Coll(Array(K + R, BF16), concat([kvc.refs, kpe.refs]))
     tiles = S.format == "e4m3_tiles"
-    r = B.call(bind(o._steps["sumsq_traced" if tiles else "sumsq"], N=K, EPS=S.epsilon), kv[0:K])
+    r = B.call(bind(LatentCacheScaleTraced if tiles else LatentCacheScale, width=K, epsilon=S.epsilon), kv[0:K])
     y = [o.mul(o.mul(r, o.cvt(kv[i])), o.cvt(weight[i])) for i in range(K)]
     if tiles:
         T = S.group_size
         kvc = [o.bf16(v) for v in y]
-        kpe = B.call(bind(o._steps["rope"], D=R), kv[K:K + R], rotary)
+        kpe = B.call(_latent_rope(R), kv[K:K + R], rotary)
         tile = bind(QuantizeGroup, group_size=T, scaling="absmax", routine="ds_mla")
         parts = [B.call(tile, _row(T, y[j * T:(j + 1) * T])) for j in range(K // T)]
         return tuple_of(Coll(Array(K + R, BF16), concat([*(v.refs for v in kvc), kpe.refs])),
                         Coll(Array(K, E4M3), concat([p[0].refs for p in parts])),
                         Coll(Array(K // T, F32), concat([p[1].refs for p in parts])))
-    kpe = B.call(bind(o._steps["rope"], D=R), kv[K:K + R], rotary)
+    kpe = B.call(_latent_rope(R), kv[K:K + R], rotary)
     rot = []
     for i in range(R // 2):
         x0, x1 = o.cvt(kv[K + 2 * i]), o.cvt(kv[K + 2 * i + 1])

@@ -28,6 +28,9 @@ from verity.circuits.ops import fp32 as W
 from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean.softmax import ftz as flush
 from verity.circuits.ops.boolean.versions import boolean_version
+from verity.circuits.ops.fp32 import Bf16AddF2fp, Bf16MulBf16, F32AddFtzV2, F32FmaFtzV2, F32MulFtzV2
+from verity.circuits.ops.mufu import MufuRcpFtz, RsqrtApprox
+from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16
 from verity.circuits.refs import Coll, array_of, coll_concat, concat, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
@@ -173,14 +176,8 @@ AllReduceElement = EW.specialized(
 
 # --- the fused residual add and RMS norm ----------------------------------------------------------------------------------------
 
-def _word():
-    """The word primitives the fused tail is written in; each Call is of its Boolean version."""
-    from op_circuits.registry import prims as P
-
-    return P
-
-
 def _call(B, fn, *args):
+    """The fused tail is written in word primitives; each Call is of its Boolean version."""
     return B.call(boolean_version(fn), *args)
 
 
@@ -232,14 +229,13 @@ def _butterfly(B, add, vals: list):
 def _scale(B, N: int, cluster: int, eps: float, fma: bool, fma_square: bool, zero, r, rf):
     """``rsqrt(sum * rcp(N) + EPS)`` of the sum of r's squares in `blockReduceSum`'s geometry over CLUSTER CTAs, each square
     ``f32(bf16(r * r))`` added or (``fma_square``) an FFMA of r's f32 words; FMA: the scale's multiply and add one FFMA."""
-    P = _word()
     _block, warps = _geometry(N, cluster)
     if fma_square:
-        rf = _batch(B, P.Bf16ToF32, r, axes=(0,)) if rf is None else rf
-        step = lambda acc, j: _call(B, P.F32FmaFtzV2, rf[j], rf[j], acc)  # noqa: E731
+        rf = _batch(B, Bf16ToF32, r, axes=(0,)) if rf is None else rf
+        step = lambda acc, j: _call(B, F32FmaFtzV2, rf[j], rf[j], acc)  # noqa: E731
     else:
-        sq = _batch(B, P.Bf16ToF32, _batch(B, P.Bf16MulBf16, r, r, axes=(0, 0)), axes=(0,))
-        step = lambda acc, j: _call(B, P.F32AddFtzV2, acc, sq[j])  # noqa: E731
+        sq = _batch(B, Bf16ToF32, _batch(B, Bf16MulBf16, r, r, axes=(0, 0)), axes=(0,))
+        step = lambda acc, j: _call(B, F32AddFtzV2, acc, sq[j])  # noqa: E731
     sums = []
     for b in range(cluster):
         warp_sums = []
@@ -251,37 +247,35 @@ def _scale(B, N: int, cluster: int, eps: float, fma: bool, fma_square: bool, zer
                 for i in range(8):
                     acc = step(acc, j0 + i)
                 lanes.append(acc)
-            warp_sums.append(_butterfly(B, P.F32AddFtzV2, lanes))
-        sums.append(_butterfly(B, P.F32AddFtzV2, warp_sums + [zero] * (WARP - warps)))
+            warp_sums.append(_butterfly(B, F32AddFtzV2, lanes))
+        sums.append(_butterfly(B, F32AddFtzV2, warp_sums + [zero] * (WARP - warps)))
     total = sums[0]
     if cluster > 1:
         total = zero
         for s in sums:
-            total = _call(B, P.F32AddFtzV2, total, s)
-    rcp = _call(B, P.MufuRcpFtz, _const(B, int(np.float32(N).view(np.uint32))))
+            total = _call(B, F32AddFtzV2, total, s)
+    rcp = _call(B, MufuRcpFtz, _const(B, int(np.float32(N).view(np.uint32))))
     e = _const(B, _eps_bits(eps))
-    arg = _call(B, P.F32FmaFtzV2, total, rcp, e) if fma else _call(B, P.F32AddFtzV2, _call(B, P.F32MulFtzV2, total, rcp), e)
-    return _call(B, P.RsqrtApprox, arg)
+    arg = _call(B, F32FmaFtzV2, total, rcp, e) if fma else _call(B, F32AddFtzV2, _call(B, F32MulFtzV2, total, rcp), e)
+    return _call(B, RsqrtApprox, arg)
 
 
 def _apply(B, order: int, zero, rf, w, rs):
     """The normed row, g = 0 + f32(w): ``(rf * rs) * g`` in order 1, ``(g * rf) * rs`` in order 2."""
-    P = _word()
-    g = _batch(B, P.F32AddFtzV2, zero, _batch(B, P.Bf16ToF32, w, axes=(0,)), axes=(None, 0))
+    g = _batch(B, F32AddFtzV2, zero, _batch(B, Bf16ToF32, w, axes=(0,)), axes=(None, 0))
     if order == 1:
-        y = _batch(B, P.F32MulFtzV2, _batch(B, P.F32MulFtzV2, rf, rs, axes=(0, None)), g, axes=(0, 0))
+        y = _batch(B, F32MulFtzV2, _batch(B, F32MulFtzV2, rf, rs, axes=(0, None)), g, axes=(0, 0))
     else:
-        y = _batch(B, P.F32MulFtzV2, _batch(B, P.F32MulFtzV2, g, rf, axes=(0, 0)), rs, axes=(0, None))
-    return _batch(B, P.F2fpBf16, y, axes=(0,))
+        y = _batch(B, F32MulFtzV2, _batch(B, F32MulFtzV2, g, rf, axes=(0, 0)), rs, axes=(0, None))
+    return _batch(B, F2fpBf16, y, axes=(0,))
 
 
 def _residual(B, S, a, residual):
     """r = a + residual: ``__hadd`` after the MNNVL sum, FADD.FTZ rounded once after trtllm's."""
-    P = _word()
     if S.reduction == "lamport":
-        return _batch(B, P.Bf16AddF2fp, a, residual, axes=(0, 0))
-    total = _batch(B, P.F32AddFtzV2, _batch(B, P.Bf16ToF32, a, axes=(0,)), _batch(B, P.Bf16ToF32, residual, axes=(0,)), axes=(0, 0))
-    return _batch(B, P.F2fpBf16, total, axes=(0,))
+        return _batch(B, Bf16AddF2fp, a, residual, axes=(0, 0))
+    total = _batch(B, F32AddFtzV2, _batch(B, Bf16ToF32, a, axes=(0,)), _batch(B, Bf16ToF32, residual, axes=(0,)), axes=(0, 0))
+    return _batch(B, F2fpBf16, total, axes=(0,))
 
 
 # --- the operation ----------------------------------------------------------------------------------------------------------
@@ -354,9 +348,8 @@ def _body(B, S, x, residual=None, weight=None):
     if fused[0] == "residual":
         return r
     _, cluster, eps, fma = fused
-    P = _word()
     lamport = S.reduction == "lamport"
-    rf = _batch(B, P.Bf16ToF32, r, axes=(0,))
+    rf = _batch(B, Bf16ToF32, r, axes=(0,))
     rs = _scale(B, int(S.width), cluster, eps, fma, _shot(S.shot) == 2 if lamport else True, zero, r, None if lamport else rf)
     return tuple_of(_apply(B, _shot(S.shot) if lamport else 1, zero, rf, weight, rs), r)
 

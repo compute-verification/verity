@@ -32,7 +32,9 @@ from types import SimpleNamespace
 from typing import Any, Mapping
 
 from verity.circuits import boolean as BL
-from verity.circuits.boolean.forms import const_bits
+from verity.circuits.boolean.forms import OR, add, and_reduce, const_bits, mux, or_reduce
+from verity.circuits.boolean.trace import definition
+from verity.circuits.census import silicon_step
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops import prims as P
 from verity.circuits.ops.boolean import cast as BCAST
@@ -42,11 +44,12 @@ from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.ops.scalar import U32Hi16
 from verity.circuits.refs import Affine, Coll, Strided, array_of, broadcast, concat, tuple_of
 from verity.circuits.silicon import fp
+from verity.circuits.silicon.models import HOPPER_BF16_WGMMA_K16, GroupSum
 from verity.circuits.types import Array, Tuple
 
-__all__ = ["CreditedLinearInput", "CreditedLinearOutput", "Matmul", "MatmulFirstStep", "MatmulFirstStepShared", "MatmulRow",
-           "MatmulStep", "MatmulStepShared", "SHARED_STEPS", "WARP", "aligned_bounds", "lane_order", "launch_statics",
-           "residue_first", "split_bounds"]
+__all__ = ["CreditedLinearInput", "CreditedLinearOutput", "HopperTf32WgmmaDot8", "Matmul", "MatmulFirstStep",
+           "MatmulFirstStepShared", "MatmulRow", "MatmulStep", "MatmulStepShared", "SHARED_STEPS", "TF32_STEP", "TRAINING_STEP",
+           "WARP", "aligned_bounds", "lane_order", "launch_statics", "residue_first", "split_bounds"]
 
 BF16, F32 = Array(16, BL.BIT), Array(32, BL.BIT)
 WARP = 32
@@ -54,6 +57,37 @@ WORKSPACES = ("f32", "bf16", None)
 MATHS = ("fma", "mul_add")
 OUTPUTS = ("f32", "bf16")
 ROUTINES = ("tiled", "split_k", "lanes", "cluster_split_k")
+#: the k16 step of torch's bf16 mm and bmm in a training step: total on every encoding
+TRAINING_STEP = BG.HopperBF16WgmmaDot16V3
+
+
+# --- the TF32 step ---------------------------------------------------------------------------------------------------------
+
+#: the sm_90 ``wgmma.mma_async.sync.aligned.m64nNk8.f32.tf32.tf32`` step's grouped sum: the eight products and acc in one group
+#: through the BF16 step's truncating adder
+TF32_STEP = GroupSum(name="hopper_tf32_wgmma_k8_candidate", arch=HOPPER_BF16_WGMMA_K16.arch, dtype="tf32", operand_bits=19,
+                     groups=(8,), width=26, zero_exponent=-133, validated="a probe on a cc 9.0 GPU fitted this step alone")
+
+
+def _tf32(C, w):
+    """An f32 word rounded to nearest even to TF32's sign, exponent and ten mantissa bits; a NaN stays one."""
+    high = list(w[13:])
+    special = and_reduce(C, w[23:31])
+    nan = C.AND(special, or_reduce(C, w[:23]))
+    inc = C.AND(w[12], OR(C, or_reduce(C, w[:12]), high[0]))
+    rounded = add(C, high, [inc], width=19)
+    kept = list(high)
+    kept[0] = OR(C, kept[0], nan)
+    return mux(C, special, kept, rounded)
+
+
+HopperTf32WgmmaDot8 = silicon_step(definition(
+    "HopperTf32WgmmaDot8", 2,
+    lambda C, acc, *ab: fp.tc_dot_tf32(C, acc, [_tf32(C, x) for x in ab[:8]], [_tf32(C, y) for y in ab[8:16]],
+                                       TF32_STEP.groups, TF32_STEP.width, TF32_STEP.zero_exponent),
+    (("acc", F32), ("a", Array(8, F32)), ("b", Array(8, F32))), F32, register=False,
+    doc="one accumulator coordinate of the k8 TF32 step on f32 operand words: each rounded to TF32, then `TF32_STEP`'s sum"),
+    TF32_STEP)
 
 
 # --- the chain step, cut at x's own gates ----------------------------------------------------------------------------------

@@ -1,0 +1,12 @@
+{
+ "definitions": {
+  "SampleNucleusHead_v1{lanes=8,first=False}": {
+   "and": 27276,
+   "type": "6c7a0c519c82a4e37b01f02df0b5815d90ea0ffce5cb60ba7a3ce53711d38c8e07bcad0faf77a63d89ac430cacd7817e8b86d8c0d2951d961cdc99bc0a3fc04e"
+  },
+  "SampleNucleusKeepCount_v1": {
+   "and": 418,
+   "type": "ec04e520c74a93a42b3068931176deb89e2e5db4f762bf07f75c2660d1e641028a4491538e076bcebc4706dbff479147bf2f8675706e9c4723c89e6a3390a37f"
+  }
+ }
+}

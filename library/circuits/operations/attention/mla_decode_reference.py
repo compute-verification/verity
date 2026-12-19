@@ -1,36 +1,30 @@
 """`mla_decode.MlaDecode`'s reference on words: the decode's steps on the word operations, head by head."""
 from __future__ import annotations
 
-from functools import cache
-
 import numpy as np
-
-from verity.circuits.defs import bind
-from verity.circuits.evaluation.reference import evaluate
+from verity.circuits.kernels.tc import group_sum_total_batch
+from verity.circuits.ops import fp32 as W
+from verity.circuits.ops import mufu as MU
 from verity.circuits.ops import prims as P
+from verity.circuits.ops import scalar as SC
+from verity.circuits.silicon.total import HOPPER_BF16_WGMMA_K16
 
-from operations.attention.mla_decode import F_MAX_INIT, F_NINF, F_ONE, F_PINF, L2E
+from operations.attention.mla_decode import F_MAX_INIT, F_NINF, F_ONE, F_PINF, L2E, TRITON_TILE
+from operations.math import arrays as A
+from operations.math import float as MF
+from operations.math import libdevice_words as LW
+from operations.math.words import word
 
-
-@cache
-def _op(name: str):
-    """The word operation ``name`` (the libm pieces are the math operations' word Definitions)."""
-    from op_circuits.registry import flashmla_prefill as F
-
-    d = F.WORD[name]
-    if hasattr(d, "evaluate"):
-        return d.evaluate
-    return lambda *a: evaluate(bind(d), *a)[0]
-
-
-def _f(name):
-    return lambda *a: _op(name)(*a)
+add, mul, fma, div = W.F32AddV2.evaluate, W.F32MulV2.evaluate, W.F32FmaV2.evaluate, W.F32DivV2.evaluate
+fmax, eq, sel, bsel = SC.F32Fmaxf.evaluate, SC.F32Eq.evaluate, SC.SelectF32.evaluate, SC.SelectBf16.evaluate
+ex2f, log2f, rcp1 = LW.nv_exp2f, LW.nv_log2f, LW.fdividef_reciprocal
+cvt, guard, e4m3, bmul = P.F2fpBf16.evaluate, W.GuardNegInfZero.evaluate, P.E4m3ToF32.evaluate, W.Bf16MulBf16.evaluate
+e8m0 = word(MF.ConvertE8m0ToBf16, routine="cuda").evaluate
 
 
-add, mul, fma, fmax, eq, sel = _f("add"), _f("mul"), _f("fma"), _f("fmax"), _f("eq"), _f("sel")
-ex2f, log2f, rcp1, cvt, guard = _f("exp2"), _f("log2"), _f("rcp1"), _f("cvt"), _f("guard")
-e4m3, e8m0, bmul, bsel = _f("e4m3"), _f("e8m0"), _f("bmul"), _f("bsel")
-div, shl = _f("div"), _f("shl")
+def shl(x: int) -> int:
+    """A UE8M0 scale byte as the bf16 word the prefill gather multiplies by: 2^(x - 127), +0 for 0, +inf for 0xFF."""
+    return (x & 0xFF) << 7
 
 
 def neg(x: int) -> int:
@@ -148,12 +142,71 @@ def mla_decode_v32(q, nope, scales, rope, index, scale: int, *, splits, group_si
     return np.array(out, dtype=np.uint16)
 
 
-def mla_decode_triton(q, kv, scale: int, *, nope_width: int) -> np.ndarray:
-    """triton: q heads x (DL + DR), kv keys x (DL + DR) bf16 words, one split. Returns heads x DL bf16 words (the kernel's numpy
-    model, the operation's word numerics)."""
-    from op_circuits.registry import mla_check
+def _tile_step(acc, a, b):
+    """One k16 step on every lane: acc (...) f32 words, a and b (..., 16) bf16 words."""
+    a, b = np.broadcast_arrays(np.asarray(a, np.uint16), np.asarray(b, np.uint16))
+    r, _ = group_sum_total_batch(HOPPER_BF16_WGMMA_K16, np.asarray(acc, A.U32).reshape(-1), a.reshape(-1, 16), b.reshape(-1, 16))
+    return r.reshape(np.shape(acc))
 
-    return mla_check.decode_rows(np.asarray(q, np.uint16), np.asarray(kv, np.uint16), 1, scale, DL=nope_width)["o"]
+
+def _sub(a, b):
+    return A.as_u32(A.as_f32(a) - A.as_f32(b))
+
+
+def _exp(x):
+    """Triton's `tl.exp`: ex2.approx.f32 of RN(x log2(e)), an argument below -126 halved and its result squared."""
+    t = A.mul_rn(x, A.U32(L2E))
+    small = A.as_f32(t) < np.float32(-126.0)
+    y = MU.mufu_ex2_words(np.where(small, A.mul_rn(t, A.U32(0x3F000000)), t), MU.table("ex2"))
+    return np.where(small, A.mul_rn(y, y), y).astype(A.U32)
+
+
+def _div_full(a, b):
+    a, b = np.broadcast_arrays(np.asarray(a, A.U32), np.asarray(b, A.U32))
+    return A.mul_rn(MU.div_full_scale_a_words(a, b), MU.mufu_rcp_words(MU.div_full_divisor_words(b), MU.table("rcp")))
+
+
+def _tile_sum(p):
+    """A tile's row sum as the kernel's reduction tree takes it: each warp's eight columns, then the four warps."""
+    x = A.as_f32(p)
+    warps = []
+    for w in range(4):
+        c = [x[..., 8 * w + j] for j in range(8)]
+        warps.append(((c[0] + c[1]) + (c[4] + c[5])) + ((c[2] + c[3]) + (c[6] + c[7])))
+    return A.as_u32((warps[0] + warps[2]) + (warps[1] + warps[3]))
+
+
+def mla_decode_triton(q, kv, scale: int, *, nope_width: int) -> np.ndarray:
+    """triton: q heads x (DL + DR), kv keys x (DL + DR) bf16 words, one split. Returns heads x DL bf16 words."""
+    q, kv = np.asarray(q, np.uint16), np.asarray(kv, np.uint16)
+    H, T, DL = q.shape[0], kv.shape[0], nope_width
+    qk = np.zeros((H, T), A.U32)
+    for s in range(0, q.shape[1], 16):
+        qk = _tile_step(qk, q[:, None, s:s + 16], kv[None, :, s:s + 16])
+    qk = A.mul_rn(qk, A.U32(scale))
+    e_max, e_sum, acc = np.full(H, F_NINF, A.U32), np.zeros(H, A.U32), np.zeros((H, DL), A.U32)
+    for n0 in range(0, T, TRITON_TILE):
+        columns = np.arange(n0, n0 + TRITON_TILE)
+        valid, at = columns < T, np.minimum(columns, T - 1)
+        scores = np.where(valid[None, :], qk[:, at], A.U32(F_NINF))
+        values = np.where(valid[:, None], kv[at, :DL], np.uint16(0)).T
+        n = scores[:, 0]
+        for j in range(1, TRITON_TILE):
+            n = A.fmaxf(n, scores[:, j])
+        n = A.fmaxf(n, e_max)
+        rescale, p = _exp(_sub(e_max, n)), _exp(_sub(scores, n[:, None]))
+        acc = A.mul_rn(acc, rescale[:, None])
+        pb = A.f2fp_bf16(p).astype(np.uint16)
+        for s in range(0, TRITON_TILE, 16):
+            acc = _tile_step(acc, pb[:, None, s:s + 16], values[None, :, s:s + 16])
+        e_sum, e_max = A.fma_rn(e_sum, rescale, _tile_sum(p)), n
+    partial = _div_full(acc, e_sum[:, None])
+    log_sum = A.add_rn(e_max, np.array([LW.nv_logf(int(x)) for x in e_sum], A.U32))
+    # the combine of the one split, from the empty state: maximum -inf, sum and output +0
+    n, zero = A.fmaxf(log_sum, A.U32(F_NINF)), np.zeros(H, A.U32)
+    old, weight = _exp(_sub(np.full(H, F_NINF, A.U32), n)), _exp(_sub(log_sum, n))
+    out = A.fma_rn(zero[:, None], old[:, None], A.mul_rn(weight[:, None], partial))
+    return A.f2fp_bf16(_div_full(out, A.fma_rn(zero, old, weight)[:, None])).astype(np.uint16)
 
 
 def gather_row(nope, scales, rope, group_size: int) -> list[int]:

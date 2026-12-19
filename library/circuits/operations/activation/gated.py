@@ -356,6 +356,8 @@ GatedActivationElement = part("GatedActivationElement", ("activation", "routine"
 
 F_ONE = 0x3F800000
 F_448, F_NEG_448 = 0x43E00000, 0xC3E00000
+#: 1 / (448 * 512) in f32, the least e4m3 scale
+F_MIN_SCALE = 0x36924925
 
 
 class _Consts:
@@ -454,7 +456,8 @@ def _group_signature(S):
 
 
 def _group(B, S, gate, up):
-    """One group of G: r = the f32 products, s = the e4m3 scale of the tree max of |r|, q = e4m3_sat(clamp(r / s, +-448))."""
+    """One group of G: r = the f32 products, s = fmaxf(amax / 448, 1 / (448 * 512)) of the tree max amax of |r|,
+    q = e4m3_sat(clamp(r / s, +-448))."""
     G = S.quantization[1]
     c = _Consts(B)
     step = bind(GatedActivationElementF32, activation=S.activation, routine=S.routine)
@@ -463,8 +466,8 @@ def _group(B, S, gate, up):
     while len(vals) > 1:
         h = len(vals) // 2
         vals = [B.call(SC.F32Fmaxf, vals[t], vals[t + h]) for t in range(h)]
-    s = B.call(_row_scale(), vals[0])
     hi, lo = c.word(F_448, 32), c.word(F_NEG_448, 32)
+    s = B.call(SC.F32Fmaxf, B.call(SC.F32Div, vals[0], hi), c.word(F_MIN_SCALE, 32))
     q = [B.call(SC.F32ToE4m3Sat, B.call(SC.F32Fmaxf, lo, B.call(SC.F32Fminf, B.call(SC.F32Div, x, s), hi))) for x in r]
     return tuple_of(Coll(Array(G, E4M3), concat([w.refs for w in q])), s)
 
@@ -478,13 +481,6 @@ def _nv_expf():
     from operations.math import libdevice
 
     return bind(libdevice.ExpF32, routine="cuda_expf")
-
-
-def _row_scale():
-    """The e4m3 scale of an absmax, the FP8 quantisation's Definition."""
-    from op_circuits.registry.boolean_fp8 import Fp8RowScaleV2
-
-    return Fp8RowScaleV2
 
 
 # --- the operation ---------------------------------------------------------------------------------------------------------------

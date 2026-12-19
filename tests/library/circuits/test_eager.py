@@ -1,5 +1,4 @@
-"""`eager.EagerAttention` and `eager_backward.EagerAttentionBackward`: their rows' gates against `eager_reference`, both against
-the replaced blocks with RoPE outside, and their lowering against the replaced Definitions'."""
+"""`eager.EagerAttention` and `eager_backward.EagerAttentionBackward`: their gates, and their rows', against `eager_reference`."""
 from __future__ import annotations
 
 import numpy as np
@@ -10,7 +9,6 @@ from verity.circuits.evaluation.bits import evaluate_words
 from operations.attention import eager as E
 from operations.attention import eager_backward as EB
 from operations.attention import eager_reference as R
-from tests.library.circuits import lowering_compare as L
 
 RNG = np.random.default_rng(12)
 
@@ -44,28 +42,14 @@ def test_the_backward_rows_are_the_reference():
 
 
 @pytest.mark.slow
-def test_eager_attention_is_the_replaced_blocks_with_rope_outside():
-    """The forward on RoPE'd q and k, and the backward with RoPE's backward after it, give every word the replaced blocks give,
-    which apply RoPE inside: the only check of the bmm's, transposes and head sums together."""
-    from op_circuits.registry import torch_attention as TA
-
+def test_eager_attention_and_its_backward_are_the_reference():
+    """The only check of the bmm's, transposes and head sums together."""
     N, NH, KVH, D = 16, 2, 1, 16
-    q, k, v, cs, do = _bf16(1, N * NH * D), _bf16(1, N * KVH * D), _bf16(1, N * KVH * D), _bf16(1, N * D), _bf16(1, N * NH * D)
-    n = np.arange(1, N + 1, dtype=np.uint64).reshape(1, N)
-    old = _ints(evaluate_words(bind(TA.EagerAttentionTorch, N=N, NH=NH, KVH=KVH, D=D), q, k, v, cs, n))
-    a, b, c = N * NH * D, 2 * N * NH * D, 2 * N * NH * D + N * KVH * D
-    qe, ke, saved = np.array([old[a:b]], np.uint64), np.array([old[b:c]], np.uint64), old[c:]
+    q, k, v, do = _bf16(N, NH, D), _bf16(N, KVH, D), _bf16(N, KVH, D), _bf16(N, NH, D)
+    n = np.arange(1, N + 1, dtype=np.uint64)
     statics = dict(keys=N, heads=NH, kv_heads=KVH, width=D)
-    assert _ints(evaluate_words(bind(E.EagerAttention, **statics), qe, ke, v, n)) == old[:a] + saved
-    y, p = np.array([saved[:N * NH * N]], np.uint64), np.array([saved[N * NH * N:]], np.uint64)
-    old = _ints(evaluate_words(bind(TA.EagerAttentionTorchBackward, N=N, NH=NH, KVH=KVH, D=D), do, qe, ke, v, y, p, cs))
-    new = np.asarray(evaluate_words(bind(EB.EagerAttentionBackward, **statics), do, qe, ke, v, y, p)).ravel()
-    rope = bind(TA.RopeHfBackward, D=D)
-    dq = evaluate_words(rope, new[:a].reshape(N * NH, D), np.repeat(cs.reshape(N, D), NH, axis=0))
-    dk = evaluate_words(rope, new[a:a + N * KVH * D].reshape(N * KVH, D), np.repeat(cs.reshape(N, D), KVH, axis=0))
-    assert old == _ints(dq) + _ints(dk) + _ints(new[a + N * KVH * D:])
-
-
-def test_lowering_is_the_replaced_definition():
-    a, b = L.compare("RepeatKvBackward_v1{NREP=3,N=4}", "EagerAttentionBackwardHeadSum_v1{repeats=3,width=4}")
-    assert (a.ands, a.type) == (b.ands, b.type)
+    o, y, p = R.eager_attention(q, k, v, n)
+    got = evaluate_words(bind(E.EagerAttention, **statics), *(a.reshape(1, -1) for a in (q, k, v, n)))
+    assert _ints(got) == _ints(o) + _ints(y) + _ints(p)
+    got = evaluate_words(bind(EB.EagerAttentionBackward, **statics), *(a.reshape(1, -1) for a in (do, q, k, v, y, p)))
+    assert _ints(got) == sum((_ints(g) for g in R.eager_attention_backward(do, q, k, v, y, p)), [])

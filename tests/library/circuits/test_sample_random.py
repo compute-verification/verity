@@ -1,9 +1,5 @@
-"""`Philox_v1` and its pieces: the reference against the replaced twin and word Definitions, the elements' gates against the
-reference, and the lowering against the replaced Boolean Definitions' pinned digests."""
+"""`Philox_v1` and its pieces: the reference's Philox against Random123's known answers, and the gates against the reference."""
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,34 +8,38 @@ from verity.circuits.evaluation.bits import evaluate_words
 
 from operations.sample import random as P
 from operations.sample import random_reference as R
-from tests.library.circuits import lowering_compare as L
-from tests.library.circuits import torch_sampler_twins as TW
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 RNG = np.random.default_rng(5)
 
 
-def _pin(module: str, key: str) -> dict:
-    return json.loads((OLD / f"{module}.circuit-check.json").read_text())["definitions"][key]
+@pytest.mark.parametrize("counter,key,want", [
+    ((0, 0, 0, 0), (0, 0), "6627e8d5 e169c58d bc57ac4c 9b00dbd8"),
+    ((0xFFFFFFFF,) * 4, (0xFFFFFFFF,) * 2, "408f276d 41c83b0e a20bc7c6 6d5451fd"),
+    ((0x243F6A88, 0x85A308D3, 0x13198A2E, 0x03707344), (0xA4093822, 0x299F31D0), "d16cfe09 94fdcceb 5001e420 24126ea1"),
+])
+def test_reference_philox_is_random123s(counter, key, want):
+    assert " ".join(f"{int(w):08x}" for w in R.philox(*counter, *key)) == want
 
 
-@pytest.mark.parametrize("distribution,old", [("uniform", TW.uniform_rows), ("exponential", TW.exponential_rows),
-                                              ("uniform_double", TW.uniform_double_rows)])
-def test_reference_is_the_replaced_twin(distribution, old):
-    for seed, offset, n, sms, tps in [(7, 0, 1100, 1, 256), (2 ** 40 + 3, 12, 300, 4, 512), (0, 2 ** 33, 5000, 2, 1024)]:
-        assert np.array_equal(R.philox_row(seed, offset, n, distribution, sms, tps), old(seed, offset, n, sms, tps))
-        unroll = "uniform_double" if distribution == "uniform_double" else "uniform"
-        want = (TW.offset_after_double if unroll == "uniform_double" else TW.offset_after)(offset, n, sms, tps)
-        assert R.offset(offset, n, distribution, sms, tps) == want
+def test_stream_is_the_reference():
+    seeds, positions = np.array([0, 12345, 2 ** 63 + 5], np.uint64), np.array([0, 7, 2 ** 40], np.uint64)
+    keys = np.asarray(evaluate_words(bind(P.PhiloxStreamKey), seeds, positions)).reshape(-1)
+    assert keys.tolist() == [R.stream_key(int(s), int(p)) for s, p in zip(seeds, positions)]
+    lanes = np.array([0, 5, 151935], np.uint64)
+    noise = np.asarray(evaluate_words(bind(P.PhiloxLane, distribution="gumbel"), keys.astype(np.uint64), lanes)).reshape(-1)
+    assert noise.tolist() == [R.lane(int(k), int(v)) for k, v in zip(keys, lanes)]
 
 
-def test_stream_reference_is_the_replaced_words():
-    from op_circuits.registry import sampling as SM
-
-    for seed, pos in [(0, 0), (12345, 7), (2 ** 63 + 5, 2 ** 40)]:
-        key = R.stream_key(seed, pos)
-        assert key == SM.stream_key(seed, pos)
-        assert [R.lane(key, v) for v in range(8)] == [SM.noise_lane_gpu(key, v) for v in range(8)]
+@pytest.mark.slow
+@pytest.mark.parametrize("distribution", ["uniform", "uniform_double"])
+def test_row_is_the_reference(distribution):
+    """A row's threads, calls and components against the reference's order: about 8 s, and only a row wires them."""
+    statics = dict(count=5, distribution=distribution, multiprocessors=1, threads_per_multiprocessor=256)
+    cases = [(7, 0), (2 ** 40 + 3, 12)]
+    got = evaluate_words(bind(P.Philox, **statics), *(np.array(c, np.uint64) for c in zip(*cases)))
+    want = np.stack([R.philox_row(seed, offset, 5, distribution, 1, 256) for seed, offset in cases])
+    assert np.array_equal(np.asarray(got).astype(np.uint64), want.astype(np.uint64))
+    assert R.offset(12, 5, distribution, 1, 256) == 16
 
 
 @pytest.mark.parametrize("distribution", ["uniform", "uniform_nonzero", "exponential"])
@@ -56,19 +56,6 @@ def test_double_element_is_the_reference():
     x[0], y[0] = 0xFFFFFFFF, 0xFFFFFFFF
     got = np.asarray(evaluate_words(bind(P.PhiloxElement, distribution="uniform_double"), x, y)).reshape(-1)
     assert np.array_equal(got.astype(np.uint64), R.uniform_double(x, y))
-
-
-@pytest.mark.parametrize("old,new", [
-    ("CurandPhiloxKeys_v1", bind(P.PhiloxKeys)),
-    ("CurandCounters_v1{K=2}", bind(P.PhiloxCounters, calls=2)),
-    ("CurandRand_v1", bind(P.PhiloxElement, distribution="uniform")),
-    ("CurandUniformDouble_v1", bind(P.PhiloxElement, distribution="uniform_double")),
-    ("CurandOffsetAfterDouble_v1{N=300,SMS=4,TPS=512}",
-     bind(P.PhiloxOffset, count=300, distribution="uniform_double", multiprocessors=4, threads_per_multiprocessor=512)),
-])
-def test_lowering_is_the_replaced_definitions(old, new):
-    got = L.lower(new)
-    assert (got.ands, got.type) == (_pin("torch_sampler", old)["and"], _pin("torch_sampler", old)["type"])
 
 
 def test_launch_binds_the_statics():

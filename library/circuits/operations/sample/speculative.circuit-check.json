@@ -31,6 +31,22 @@
   "SpeculativeRecoveredTokenGroup_v1{size=8}": {
    "and": 19527,
    "type": "51bafb252db0ebe2918c77f6df5896aa9b093dccd1967108d92f1a0066e1922bc531dca956ed42a0df9cd44f8190463cb64a31a21a038e4a90bd4d6b6770a00c"
+  },
+  "SpeculativeTargetProbabilityGroup_v1{size=64}": {
+   "and": 2260,
+   "type": "7300c917034b14a44355306a70ab87b614f6810ad9754919e6568622c2ebe099467164651928366e8b44f0e571a77022e93286b1049349a1284227baecc25596"
+  },
+  "SpeculativeTargetProbabilityGroup_v1{size=8}": {
+   "and": 343,
+   "type": "0c8cd95ba4a6a603babb6ca87c69625063122c00de3242505a05622246bb0fbe37d10b8df8850530e09032cbd02b5617493a2715a84a1d07bf81b670007bc412"
+  },
+  "SpeculativeTargetProbabilityXor_v1{groups=4}": {
+   "and": 0,
+   "type": "b5723c645aa85fdc7f173176ad917290dde6b2c8277efd5d1f29c1c9d0269f950a87b0805dbec7dd91beaf06fe6be269dc76e550143cd65173aa32dd689f2699"
+  },
+  "SpeculativeTargetProbability_v1{width=200}": {
+   "and": 7070,
+   "type": "b25fbb0472160907439904039af99cb11113b8cad63fbc6585501c08839ad49548d755fe6f59c62716dc8ccd0b2cdd8b36e8ef7ca554ee00f1cc5a37e0400b9f"
   }
  }
 }

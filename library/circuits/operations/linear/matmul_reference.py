@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from verity.circuits.boolean.trace import word_of
 from verity.circuits.kernels import tc as CK
 from verity.circuits.silicon import fp32 as S32
 
@@ -77,7 +76,7 @@ def _tf32(u):
 
 def step(step_, acc, a, b):
     """One step on every coordinate: acc (...), a and b (..., k-step) operand words."""
-    model = word_of(step_).silicon
+    model = step_.silicon
     shape = np.shape(acc)
     a, b = np.broadcast_arrays(a, b)
     width = a.shape[-1]

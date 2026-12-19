@@ -56,16 +56,19 @@ from verity.circuits.ops.boolean import attention as BA
 from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import int8 as I8
 from verity.circuits.ops.boolean import mufu as BM
+from verity.circuits.ops.boolean import scalar as SC
 from verity.circuits.ops.boolean.scalar import f32_key as _key
 from verity.circuits.ops.boolean.scalar import gt_u
 from verity.circuits.ops.boolean.softmax import f32_gt
 from verity.circuits.ops.boolean.sqrt import f32_sqrt_rn
-from verity.circuits.ops.boolean.versions import lift_body
+from verity.circuits.ops.boolean.versions import boolean_version
+from verity.circuits.ops.prims import const
+from verity.circuits.ops.scalar import Bf16GtStrict, BitNot, BitOr
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
-from op_circuits.registry.boolean_deepgemm import _ceil as _power_of_two_ceil_body
-from op_circuits.registry.token_select_nan_first import Bf16IsNan as _is_nan_bf16_words
+from operations.math.bits import Bits
+from operations.math.int import BitwiseAnd
 from operations.math.routines import body, build, choose, gates, routines
 from operations.replay import replayed
 
@@ -74,7 +77,7 @@ __all__ = ["AddZeroF32", "BF16_ROUTINES", "COMPARISONS", "CeilF32", "CompareZero
            "ConvertF32ToU32LowByte", "ConvertF64ToU32", "ConvertOrderKeyToF32", "DivisionScaleF32", "E8M0_ROUTINES", "FLUSH",
            "FmaF32", "GreaterOrEqualUnorderedF32", "GreaterThanF32", "IsNanBf16", "LessThanF32", "MaxF32", "MulConstantF32",
            "MulF64", "MulWideF32", "NANS", "PowerOfTwoCeilExponentF32", "PowerOfTwoCeilF32", "RintF32", "SqrtF32",
-           "SubtractF32", "WARP_OPERATIONS", "WarpReduceF32", "fmaxf", "nan_bit", "unsigned_less",
+           "SubtractF32", "WARP_OPERATIONS", "WarpReduceF32", "fmaxf", "nan_bit", "row_sum", "unsigned_less",
            "zero_merged_key"]
 
 BIT = BL.BIT
@@ -288,7 +291,22 @@ def _order_key(C, x):
     key = [b ^ x[31] for b in x[:31]] + [NOT(x[31])]
     return [OR(C, nan, k) for k in key]
 
-#: `PowerOfTwoCeilF32`'s gates: its word body over Boolean Definitions, compiled and replayed
+def _power_of_two_ceil_body(B, S, y):
+    """Adding the mantissa mask carries into the exponent unless the mantissa is zero; the mask then keeps the exponent."""
+    c = Bits(B)
+    m = B.call(SC.F32Fmaxf, B.call(SC.F32Fabs, y), c.word(W.bits_of(1e-10), 32))
+    return B.call(bind(BitwiseAnd, width=32), B.call(EW.I32Add, m, c.word(0x007FFFFF, 32)), c.word(0xFF800000, 32))
+
+
+def _is_nan_bf16(B, S, x):
+    """A NaN on either side compares false, and every other word is above -inf or below +inf."""
+    gt = boolean_version(Bf16GtStrict)
+    below_inf = B.call(gt, B.call(boolean_version(const(16, 0x7F80))), x)
+    above_neg_inf = B.call(gt, x, B.call(boolean_version(const(16, 0xFF80))))
+    return B.call(boolean_version(BitNot), B.call(boolean_version(BitOr), below_inf, above_neg_inf))
+
+
+#: `PowerOfTwoCeilF32`'s gates: its body over Boolean Definitions, compiled and replayed
 _POWER_OF_TWO_CEIL = replayed(EW.on_bits("PowerOfTwoCeilF32", 1, (), _sig((("y", F32),), F32), _power_of_two_ceil_body, None,
                                          register=False), (), _sig((("y", F32),), F32))
 
@@ -405,7 +423,7 @@ PowerOfTwoCeilExponentF32 = _plain("PowerOfTwoCeilExponentF32", (), _sig((("s", 
                                    "the exponent byte of the power of two at or above a positive s: bits 23..30 of "
                                    "bits(s) + 0x7FFFFF")
 IsNanBf16 = routines("IsNanBf16", (), _sig((("x", BF16),), BIT),
-                     lambda S: body(lambda B, S, x: lift_body(bind(_is_nan_bf16_words))(B, S, x)),
+                     lambda S: body(_is_nan_bf16),
                      "1 iff x is a bf16 NaN: neither below +inf nor above -inf", builder=False)
 
 
@@ -424,6 +442,27 @@ def _warp_reduce(C, S, *v):
         h = len(v) // 2
         v = [op(C, v[lane], v[lane + h]) for lane in range(h)]
     return v[0]
+
+
+def row_sum(C, p, lanes: int):
+    """``Reduce.cuh``'s vectorized sum of the f32 words ``p`` (a multiple of 4) at ``lanes`` threads, from +0: each lane sums
+    its vectors of 4 component-wise, then its components, and the lanes fold by halves; a NaN 0x7FFFFFFF."""
+    def plus(a, b):
+        return fp.f32_add(C, a, b, nan_word=fp.F32_NAN_PTX)
+    sums = []
+    for lane in range(lanes):
+        acc = [fp.f32_const(0)] * 4
+        for v in range(lane, len(p) // 4, lanes):
+            acc = [plus(a, p[4 * v + i]) for i, a in enumerate(acc)]
+        s = acc[0]
+        for a in acc[1:]:
+            s = plus(s, a)
+        sums.append(s)
+    off = lanes // 2
+    while off:
+        sums = [plus(sums[i], sums[i + off]) for i in range(off)]
+        off //= 2
+    return sums[0]
 
 
 WarpReduceF32 = _plain("WarpReduceF32", ("operation",), _sig((("v", Array(32, F32)),), F32), _warp_reduce,

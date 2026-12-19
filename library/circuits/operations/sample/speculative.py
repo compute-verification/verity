@@ -6,12 +6,14 @@
         mode "rejection", width None:  (target: K f32, uniforms: K f64, drafts: K i32, recovered: K i32, bonus: i32) -> K+1 i32
         mode "rejection", width:       (target: K rows of V f32, uniforms, drafts, recovered, bonus) -> the same
     SpeculativeRecoveredToken_v1{width}   (target: V f32, inverse_noise: V f32, draft: i32) -> i32
+    SpeculativeTargetProbability_v1{width}   (target: V f32, draft: i32) -> f32       target[draft], +0 outside 0..V-1
 
 Greedy (temperature 0): draft p is accepted iff every earlier one was and it equals the target token at p (with width, each
 row's `ArgmaxIndex_v1{width, bf16, skipped, tree}`); ``tokens[j]`` is the target's token at the live slots j <= accepted and -1
 at the others, the bonus at ``tokens[accepted]``. Rejection (vLLM's rejection sampler without draft probabilities): draft j is
 taken while every earlier one was, ``drafts[j] >= 0`` and ``f64(target[j]) >= uniforms[j]`` (any NaN false), with width the
-target probability read at the draft (``F32AtIndex_v1``); the first one not taken gives ``recovered[j]`` and ends the row;
+target probability read at the draft (`SpeculativeTargetProbability_v1`: a one-hot of the draft over each group of 64,
+`SpeculativeTargetProbabilityGroup_v1`, the groups' words xored, `SpeculativeTargetProbabilityXor_v1`); the first one not taken gives ``recovered[j]`` and ends the row;
 with none rejected slot K holds the bonus; every other slot -1 (`SpeculativeAcceptRow_v1`). The recovered token is the first
 index of the largest ``target * inverse_noise`` (mul.rn.f32), target +0 at the draft's own token, a NaN first:
 `SpeculativeRecoveredTokenGroup_v1` over each group of 64, then `ArgmaxIndex_v1{width, f32, selected, tree}`. The reference is
@@ -34,7 +36,8 @@ from verity.circuits.types import Array, Tuple
 
 from operations.sample.argmax import GROUP, ArgmaxIndex
 
-__all__ = ["MODES", "SpeculativeRecoveredTokenGroup", "SpeculativeAcceptRow", "SpeculativeAccept", "SpeculativeRecoveredToken", "launch"]
+__all__ = ["MODES", "SpeculativeAccept", "SpeculativeAcceptRow", "SpeculativeRecoveredToken", "SpeculativeRecoveredTokenGroup",
+           "SpeculativeTargetProbability", "SpeculativeTargetProbabilityGroup", "SpeculativeTargetProbabilityXor", "launch"]
 
 BIT = BL.BIT
 I32 = Array(32, BIT)
@@ -125,16 +128,9 @@ SpeculativeAcceptRow = specialized(
         "the draft >= 0 and f64(target) >= uniform (no NaN); the first not taken gives its recovered token; else the bonus")
 
 
-def _at_index():
-    """x[d] of an f32 row, the gather operation's Definition."""
-    from op_circuits.registry.rejection_sampler import F32AtIndex
-
-    return F32AtIndex
-
-
 def _rejection(B, S, target, uniforms, drafts, recovered, bonus):
     if S.width is not None:
-        target = B.batch(bind(_at_index(), V=S.width), target, drafts, axes=(0, 0))
+        target = B.batch(bind(SpeculativeTargetProbability, width=S.width), target, drafts, axes=(0, 0))
     return B.call(bind(SpeculativeAcceptRow, draft_count=S.draft_count), target, uniforms, drafts, recovered, bonus)
 
 
@@ -153,7 +149,7 @@ def _signature(S):
 
 def _body(B, S, *args):
     """Greedy: with width, each target row's `ArgmaxIndex_v1`, then the prefix of agreements; rejection: with width, each
-    draft's target probability by `F32AtIndex_v1`, then `SpeculativeAcceptRow_v1`."""
+    draft's target probability by `SpeculativeTargetProbability_v1`, then `SpeculativeAcceptRow_v1`."""
     if S.mode == "rejection":
         return _rejection(B, S, *args)
     drafts, target = args
@@ -167,7 +163,7 @@ SpeculativeAccept = CompositeDefinition("SpeculativeAccept", 1, ("draft_count", 
                                         conformance="exact-model-tested")
 
 
-# --- the recovered token -----------------------------------------------------------------------------------------------------
+# --- a row's groups ----------------------------------------------------------------------------------------------------------
 
 def _match(C, g: int, d, base) -> list:
     """For i < g, whether d == base + i: d - base has no bit at or above the group's and its low bits are i."""
@@ -177,25 +173,21 @@ def _match(C, g: int, d, base) -> list:
     return [C.AND(inside, and_reduce(C, [b if (i >> j) & 1 else NOT(b) for j, b in enumerate(lo)])) for i in range(g)]
 
 
-def _score(S):
-    def build(C, *xs):
-        p, iq, (d, base) = xs[:S.size], xs[S.size:2 * S.size], xs[2 * S.size:]
-        return [fp.f32_mul(C, [C.AND(NOT(m), b) for b in pi], qi, nan_word=F32_NAN)
-                for m, pi, qi in zip(_match(C, S.size, d, base), p, iq)]
-    return build
+def _group_signature(name: str, *rows: str, ret=None):
+    def signature(S):
+        if not isinstance(S.size, int) or not 1 <= S.size <= GROUP:
+            raise ValueError(f"{name}: a group has 1..{GROUP} members, not size={S.size!r}")
+        return (tuple((r, Array(S.size, F32)) for r in rows) + (("draft", I32), ("base", I32)),
+                Array(S.size, F32) if ret is None else ret)
+    return signature
 
 
-def _score_sig(S):
-    if not isinstance(S.size, int) or not 1 <= S.size <= GROUP:
-        raise ValueError(f"SpeculativeRecoveredTokenGroup: a group has 1..{GROUP} members, not size={S.size!r}")
-    return ((("target", Array(S.size, F32)), ("inverse_noise", Array(S.size, F32)), ("draft", I32), ("base", I32)),
-            Array(S.size, F32))
-
-
-SpeculativeRecoveredTokenGroup = specialized(
-    "SpeculativeRecoveredTokenGroup", 1, ("size",), _score, _score_sig,
-    doc="One group of the recovered token's scores: RN(target_i inverse_noise_i) (mul.rn.f32, every NaN 0x7FFFFFFF), target_i "
-        "+0 where base + i is the draft")
+def _row_signature(name: str, *rows: str, ret):
+    def signature(S):
+        if not isinstance(S.width, int) or not 1 <= S.width <= 1 << 30:
+            raise ValueError(f"{name}: width is a row's logits, 1..2^30, not {S.width!r}")
+        return tuple((r, Array(S.width, F32)) for r in rows) + (("draft", I32),), ret
+    return signature
 
 
 def _groups(V: int) -> list[tuple[int, int]]:
@@ -211,31 +203,96 @@ def _words(B, values) -> Coll:
     return Coll(Array(len(bits) // 32, I32), Explicit(tuple(bit[b] for b in bits)))
 
 
+def _grouped(B, group, width: int, rows: list[Coll], draft: Coll) -> list[Coll]:
+    """``group`` over each group of the rows' ``width`` words, with the draft and the group's base: the full groups one batch."""
+    outs, at = [], 0
+    for g, k in _groups(width):
+        bases = _words(B, range(at, at + k * g, g))
+        if k > 1:
+            outs.append(B.batch(bind(group, size=g), *(Coll(Array(k, Array(g, F32)), r[at:at + k * g].refs) for r in rows), draft,
+                                bases, axes=(0,) * len(rows) + (None, 0)))
+        else:
+            outs.append(B.call(bind(group, size=g), *(r[at:at + g] for r in rows), draft, bases[0]))
+        at += k * g
+    return outs
+
+
+# --- the target probability at the draft ---------------------------------------------------------------------------------------
+
+def _pick(S):
+    def build(C, *xs):
+        x, (d, base) = xs[:S.size], xs[S.size:]
+        out = [ZERO] * 32
+        for m, xi in zip(_match(C, S.size, d, base), x):
+            out = [o ^ C.AND(m, b) for o, b in zip(out, xi)]
+        return out
+    return build
+
+
+def _xor(S):
+    def build(C, *xs):
+        out = [ZERO] * 32
+        for x in xs:
+            out = [o ^ b for o, b in zip(out, x)]
+        return out
+    return build
+
+
+def _xor_signature(S):
+    if not isinstance(S.groups, int) or S.groups < 1:
+        raise ValueError(f"SpeculativeTargetProbabilityXor: groups is a positive int, not {S.groups!r}")
+    return (("words", Array(S.groups, F32)),), F32
+
+
+SpeculativeTargetProbabilityGroup = specialized(
+    "SpeculativeTargetProbabilityGroup", 1, ("size",), _pick, _group_signature("SpeculativeTargetProbabilityGroup", "target", ret=F32),
+    doc="target_i where base + i is the draft, else +0: the xor of the members a one-hot of the draft keeps")
+SpeculativeTargetProbabilityXor = specialized(
+    "SpeculativeTargetProbabilityXor", 1, ("groups",), _xor, _xor_signature, doc="The xor of the groups' 32-bit words")
+
+
+def _probability(B, S, target, draft):
+    """`SpeculativeTargetProbabilityGroup_v1` over each group of 64, then `SpeculativeTargetProbabilityXor_v1` over the groups."""
+    picks = _grouped(B, SpeculativeTargetProbabilityGroup, S.width, [target], draft)
+    n = sum(k for _, k in _groups(S.width))
+    if n == 1:
+        return picks[0]
+    return B.call(bind(SpeculativeTargetProbabilityXor, groups=n), Coll(Array(n, F32), concat([q.refs for q in picks])))
+
+
+SpeculativeTargetProbability = CompositeDefinition(
+    "SpeculativeTargetProbability", 1, ("width",), _row_signature("SpeculativeTargetProbability", "target", ret=F32), _probability,
+    doc=_probability.__doc__, conformance="exact-model-tested")
+
+
+# --- the recovered token -----------------------------------------------------------------------------------------------------
+
+def _score(S):
+    def build(C, *xs):
+        p, iq, (d, base) = xs[:S.size], xs[S.size:2 * S.size], xs[2 * S.size:]
+        return [fp.f32_mul(C, [C.AND(NOT(m), b) for b in pi], qi, nan_word=F32_NAN)
+                for m, pi, qi in zip(_match(C, S.size, d, base), p, iq)]
+    return build
+
+
+SpeculativeRecoveredTokenGroup = specialized(
+    "SpeculativeRecoveredTokenGroup", 1, ("size",), _score,
+    _group_signature("SpeculativeRecoveredTokenGroup", "target", "inverse_noise"),
+    doc="One group of the recovered token's scores: RN(target_i inverse_noise_i) (mul.rn.f32, every NaN 0x7FFFFFFF), target_i "
+        "+0 where base + i is the draft")
+
+
 def _recovered(B, S, target, inverse_noise, draft):
     """`SpeculativeRecoveredTokenGroup_v1` over each group (the full ones one batch), then `ArgmaxIndex_v1{width, f32, selected, tree}`."""
-    outs, at = [], 0
-    for g, k in _groups(S.width):
-        bases = _words(B, range(at, at + k * g, g))
-        group = bind(SpeculativeRecoveredTokenGroup, size=g)
-        if k > 1:
-            outs.append(B.batch(group, Coll(Array(k, Array(g, F32)), target[at:at + k * g].refs),
-                                Coll(Array(k, Array(g, F32)), inverse_noise[at:at + k * g].refs), draft, bases,
-                                axes=(0, 0, None, 0)))
-        else:
-            outs.append(B.call(group, target[at:at + g], inverse_noise[at:at + g], draft, bases[0]))
-        at += k * g
-    scores = Coll(Array(S.width, F32), concat([o.refs for o in outs]))
-    return B.call(bind(ArgmaxIndex, width=S.width, format="f32", nan="selected", reduction="tree"), scores)
-
-
-def _recovered_sig(S):
-    if not isinstance(S.width, int) or not 1 <= S.width <= 1 << 30:
-        raise ValueError(f"SpeculativeRecoveredToken: width is a row's logits, 1..2^30, not {S.width!r}")
-    return (("target", Array(S.width, F32)), ("inverse_noise", Array(S.width, F32)), ("draft", I32)), I32
+    scores = _grouped(B, SpeculativeRecoveredTokenGroup, S.width, [target, inverse_noise], draft)
+    return B.call(bind(ArgmaxIndex, width=S.width, format="f32", nan="selected", reduction="tree"),
+                  Coll(Array(S.width, F32), concat([o.refs for o in scores])))
 
 
 SpeculativeRecoveredToken = CompositeDefinition(
-    "SpeculativeRecoveredToken", 1, ("width",), _recovered_sig, _recovered, doc=_recovered.__doc__, conformance="exact-model-tested")
+    "SpeculativeRecoveredToken", 1, ("width",),
+    _row_signature("SpeculativeRecoveredToken", "target", "inverse_noise", ret=I32), _recovered, doc=_recovered.__doc__,
+    conformance="exact-model-tested")
 
 
 # --- the launch rule ---------------------------------------------------------------------------------------------------------

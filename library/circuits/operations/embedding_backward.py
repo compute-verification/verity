@@ -66,9 +66,9 @@ from verity.circuits.refs import (
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple, Value
 
-from op_circuits.registry.dsa import I32Sub, U32And
-from op_circuits.registry.flashmla import U32Ge
-from op_circuits.registry.torch_attention import transpose, transposes
+from operations.attention.eager import transposes
+from operations.math.int import BitwiseAnd, IntegerSubtract, UnsignedGreaterOrEqual
+from operations.math.words import word
 
 __all__ = ["ROUTINES", "TokenEmbeddingBackward", "launch", "sort_network"]
 
@@ -96,6 +96,8 @@ KEY_BITS = 31
 ROUTINES = ("feature_kernel", "partial_sums")
 FORMATS = ("bf16", "f32")
 _NAN = fp.F32_NAN_PTX
+U32And, I32Sub = word(BitwiseAnd, width=32), word(IntegerSubtract, width=32)
+U32Ge = word(UnsignedGreaterOrEqual, width=32)
 
 
 def position_width(tokens: int) -> int:
@@ -503,7 +505,7 @@ def _gradient_bf16(B, S, t, g):
                    *(c[a:a + n] for c in xs))
         carry = o[0]
         segs.append(o[1])
-    cols = transpose(B, rows, M, H)
+    cols = transposes(B, rows, M, H, (0,), H)[0]
     cw = _sum_carry(F).leaves
     carry, outs = _zeros(B, Array(H, _sum_carry(F))), []
     for k, (a, n) in enumerate(runs):
@@ -554,7 +556,7 @@ def _words_check(S: Any) -> Any:
            refuse=_refuse("tokens", "rows", "width", words=True))
 def TokenEmbeddingBackwardSortF32(B, S, token, gradient):
     """The tokens' gradient rows sorted by (id, position), each with its key id · 2^position_width + position, an id at or
-    above rows (unsigned, `U32Ge_v1`) as rows: SwapF32 on each comparator of sort_network(tokens), a batch a stage."""
+    above rows (unsigned) as rows: SwapF32 on each comparator of sort_network(tokens), a batch a stage."""
     v = _c(B, S.rows)
     k = B.batch(SelectI32, B.batch(U32Ge, token, v, axes=(0, None)), v, token, axes=(0, None, 0))
     for _ in range(position_width(S.tokens)):
@@ -653,7 +655,7 @@ def TokenEmbeddingBackwardMoveF32(B, S, m, pa, sa, xa, pb, sb, xb):
 @composite("TokenEmbeddingBackwardSlotF32", 1, ["width"], lambda S: ((("present", WBIT), ("x", _row(S))), _row(S)),
            refuse=_refuse("width"))
 def TokenEmbeddingBackwardSlotF32(B, S, p, x):
-    """A row's words: x when an item is present, else +0, each word ANDed with p's mask (`U32And_v1`)."""
+    """A row's words: x when an item is present, else +0, each word ANDed with p's mask."""
     return B.batch(U32And, B.call(SelectI32, p, _c(B, M32), _c(B, 0)), x, axes=(None, 0))
 
 

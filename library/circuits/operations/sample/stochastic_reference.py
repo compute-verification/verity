@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from operations.math import arrays
 from operations.sample import random_reference as R
 from operations.softmax_reference import softmax
 
@@ -27,8 +28,6 @@ def gumbel(logits, seed: int, position: int, temperature: int) -> int:
 
 def exponential(logits, noise) -> int:
     """``softmax(logits).div_(noise).argmax()``: the first NaN, else the first maximum (+0 and -0 equal)."""
-    from op_circuits.numerics import torch_kernels as TK
-
-    q = TK.as_f32(TK.div(softmax(logits)[0], np.asarray(noise, U32)))
+    q = arrays.as_f32(arrays.div(softmax(logits)[0], np.asarray(noise, U32)))
     nan = np.isnan(q)
     return int(nan.argmax()) if nan.any() else int(np.argmax(q))

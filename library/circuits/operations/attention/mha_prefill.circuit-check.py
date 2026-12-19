@@ -1,6 +1,7 @@
-"""circuit-check's bindings of `operations.attention.mha_prefill`, for each kernel: a tile's softmax and a row's end with its lse
-at the served statics, and a head, a token in each rope layout and a token with context over 129 keys (two tiles), checked as
-their cut (`units`), the token of one head: eight heads' keys are past circuit-check's input budget."""
+"""circuit-check's bindings of `operations.attention.mha_prefill`, for each kernel: a first tile of five keys and a row's end at
+width 16, whose gates are pinned; a tile's softmax and a row's end with its lse at the served statics; and a head, a token in
+each rope layout and a token with context over 129 keys (two tiles), checked as their cut (`units`), the token of one head:
+eight heads' keys are past circuit-check's input budget."""
 from __future__ import annotations
 
 from typing import Any
@@ -16,6 +17,8 @@ def _boolean_roots() -> list[Any]:
     roots = []
     for routine in M.ROUTINES:
         roots += [
+            bind(M.MultiHeadAttentionPrefillTile, routine=routine, visible=5, first=True, tile=128, scale=S["scale"]),
+            bind(M.MultiHeadAttentionPrefillRow, routine=routine, value_width=16, scale=S["scale"], lse=routine == "trtllm"),
             bind(M.MultiHeadAttentionPrefillTile, routine=routine, visible=128, first=False, tile=128, scale=S["scale"]),
             bind(M.MultiHeadAttentionPrefillRow, routine=routine, value_width=S["value_width"], scale=S["scale"], lse=True),
             bind(M.MultiHeadAttentionPrefillHead, routine=routine, keys=129, lse=True, **S),

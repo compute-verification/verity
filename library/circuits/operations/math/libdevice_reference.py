@@ -1,37 +1,20 @@
-"""`libdevice`'s reference: each routine on arrays of unsigned words, at its statics. A routine the GPU's math library defines
-by its instruction sequence is that sequence's word Definition, evaluated; the rest are written here."""
+"""`libdevice`'s reference: each routine on arrays of unsigned words, at its statics."""
 from __future__ import annotations
 
 import math
 
 import numpy as np
-from verity.circuits.defs import bind
-from verity.circuits.evaluation.batch import evaluate_batch
 from verity.circuits.ops import fp32 as W
 
-from op_circuits.registry.ref_prims import f32_exp_rn_bits, f32_log_rn_bits, f32_tanh_rn_bits
+from operations.math import libdevice_words as LW
+from operations.math.correctly_rounded import exp_rn, log_rn, tanh_rn
+from operations.math.exp import exp2_table_words
 from operations.math.float_reference import _map, _sqrt, is_nan
 
-#: the word Definitions by id, resolved on first use
-_WORDS: dict = {}
 
-
-def _word(id_: str):
-    if not _WORDS:
-        from op_circuits.registry import catalog
-
-        _WORDS["table"] = catalog.load()[0]
-    return _WORDS["table"].resolve(id_)
-
-
-def _of(id_: str):
-    """The word Definition ``id_`` on arrays of words."""
-    def run(S, *arrays):
-        d = _word(id_)
-        t = d if getattr(d, "statics", ()) else bind(d) if hasattr(d, "body") else d
-        return np.asarray(evaluate_batch(t, *(np.asarray(a, dtype=np.uint64) for a in arrays), kernel="reference"),
-                          dtype=np.uint64)
-    return run
+def _of(f):
+    """The word function ``f`` on arrays of words."""
+    return _map(lambda S, *x: f(*x))
 
 
 def _routine(table: dict):
@@ -41,7 +24,12 @@ def _routine(table: dict):
 def _tanh_bf16(x: int) -> int:
     if is_nan(x << 16):
         return W.BF16_NAN_F2FP
-    return W.f32_to_bf16_rn_bits(f32_tanh_rn_bits(x << 16), W.BF16_NAN_F2FP)
+    return W.f32_to_bf16_rn_bits(tanh_rn(x << 16), W.BF16_NAN_F2FP)
+
+
+def _exp_difference(x: int, m: int) -> int:
+    d = W.f32_mul_bits(W.f32_sub_bits(x, m), 0x3FB8AA3B) | (0x400000 if is_nan(x) or is_nan(m) else 0)
+    return LW.ex2_approx(d)
 
 
 def _pow_half(S, x):
@@ -55,21 +43,19 @@ def _pow_half(S, x):
 
 #: each routine at its statics, on word arrays
 ROUTINES = {
-    "ExpF32": _routine({"correctly_rounded": _map(lambda S, x: f32_exp_rn_bits(x)), "cuda_expf": _of("NvExpf_v1")}),
-    "Exp2F32": _routine({"cuda_exp2f": _of("NvExp2f_v1"), "ex2_approx": _of("Ex2Approx_v1"), "polynomial": _of("Ex2Poly3_v1")}),
-    "LogF32": _routine({"correctly_rounded": _map(lambda S, a: f32_log_rn_bits(a)), "cuda_logf": _of("NvLogf_v2"),
-                        "cuda_logf_no_flush": _of("NvLogf_v4"), "cuda_logf_quiet_nan": _of("NvLogf_v1")}),
-    "Log2F32": _routine({"cuda_log2f": _of("NvLog2f_v1"), "special_function": _of("MufuLg2Ftz_v1")}),
-    "SpecialFunctionLog2F32": _of("MufuLg2Ftz_v1"),
-    "SpecialFunctionLog2MantissaF32": _of("MufuLg2Mantissa_v1"),
-    "ReciprocalF32": _routine({"cuda_fdividef": _of("NvFdividefRcp_v1")}),
-    "TanhF32": _routine({"correctly_rounded": _map(lambda S, x: f32_tanh_rn_bits(x))}),
-    "TanhBf16": _routine({"correctly_rounded": _map(lambda S, x: _tanh_bf16(x))}),
-    "SigmoidF32": _routine({"cuda_accurate": _of("NvSigmoid_v1"), "tanh_approx": _of("SigmoidMufuTanh_v1")}),
-    "ExpDifferenceF32": _routine({"triton": lambda S, x, m: _of("Ex2Approx_v1")(
-        S, _map(lambda S, a, b: W.f32_mul_bits(W.f32_sub_bits(a, b), 0x3FB8AA3B) | (0x400000 if is_nan(a) or is_nan(b) else 0))(
-            S, x, m))}),
+    "ExpF32": _routine({"correctly_rounded": _of(exp_rn), "cuda_expf": _of(LW.nv_expf)}),
+    "Exp2F32": _routine({"cuda_exp2f": _of(LW.nv_exp2f), "ex2_approx": _of(LW.ex2_approx), "polynomial": _of(LW.exp2_polynomial)}),
+    "LogF32": _routine({"correctly_rounded": _of(log_rn), "cuda_logf": _of(LW.nv_logf_gpu),
+                        "cuda_logf_no_flush": _of(lambda a: LW.nv_logf_gpu(a, ftz=False)), "cuda_logf_quiet_nan": _of(LW.nv_logf)}),
+    "Log2F32": _routine({"cuda_log2f": _of(LW.nv_log2f), "special_function": _of(LW.mufu_lg2)}),
+    "SpecialFunctionLog2F32": _of(LW.mufu_lg2),
+    "SpecialFunctionLog2MantissaF32": _of(LW.mufu_lg2_mantissa),
+    "ReciprocalF32": _routine({"cuda_fdividef": _of(LW.fdividef_reciprocal)}),
+    "TanhF32": _routine({"correctly_rounded": _of(tanh_rn)}),
+    "TanhBf16": _routine({"correctly_rounded": _of(_tanh_bf16)}),
+    "SigmoidF32": _routine({"cuda_accurate": _of(LW.sigmoid_accurate), "tanh_approx": _of(LW.sigmoid_tanh_approx)}),
+    "ExpDifferenceF32": _routine({"triton": _of(_exp_difference)}),
     "SqrtF32ToBf16": _map(lambda S, s: W.f32_to_bf16_rn_bits(_sqrt(s), W.BF16_NAN_F2FP)),
     "PowHalfF64": _routine({"glibc": _pow_half}),
-    "Exp2Table": _of("Exp2Lut127_v1"),
+    "Exp2Table": _of(lambda t: exp2_table_words()[2 * t] | exp2_table_words()[2 * t + 1] << 16),
 }

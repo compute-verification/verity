@@ -17,16 +17,21 @@ from +0. The numpy reference is `reference_numpy`.
 """
 from __future__ import annotations
 
-from verity.circuits.defs import CompositeDefinition, bind
+from functools import cache
+
+from verity.circuits.defs import CompositeDefinition, PrimitiveDefinition, bind
+from verity.circuits.ops import fp32 as P
+from verity.circuits.ops.fp32 import BF16_NAN_F2FP, F32_NAN
+from verity.circuits.ops.prims import ZERO32, Bf16ToF32, F32ToBf16Rn, const
+from verity.circuits.ops.scalar import Bf16GtStrict, I32Add, SelectBf16, SelectF32, SelectI32
 from verity.circuits.refs import Coll, concat, strided_view, tuple_of
-from verity.circuits.types import Array
+from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry import b1
-from op_circuits.registry import prims as P
-from op_circuits.registry import ref_prims as W
-from op_circuits.registry.prims import BF16, F32, I32
+from operations.math import float as MF
+from operations.math import libdevice as MD
+from operations.math.words import BF16, F32, I32, f32c, word
 
-__all__ = ["FORMATS", "POINTWISE", "SCALES", "ReferenceArgmax", "ReferenceAttention", "ReferenceAttentionHead", "ReferenceDot",
+__all__ = ["FORMATS", "POINTWISE", "SCALES", "ReferenceArgmax", "ReferenceArgmaxStep", "ReferenceAttention", "ReferenceAttentionHead", "ReferenceDot",
            "ReferenceEmbedding", "ReferenceLayerNorm", "ReferenceLinear", "ReferencePointwise", "ReferencePointwiseElement",
            "ReferenceRmsNorm", "ReferenceRotaryEmbedding", "ReferenceRotaryEmbeddingHead", "ReferenceSoftmax", "launch"]
 
@@ -36,6 +41,9 @@ POINTWISE = {"add": 2, "multiply": 2, "relu": 1, "silu": 1, "gelu_tanh": 1}
 #: how attention scales a score: times RN32(width^-1/2), or divided by RN32(sqrt width)
 SCALES = ("multiply", "divide")
 CONFORMANCE = "reference-defined: the evaluator is the definition; torch CPU agrees on a measured domain only"
+
+SUBTRACT, SQRT, MAX = word(MF.SubtractF32, nan="canonical"), word(MF.SqrtF32), word(MF.MaxF32)
+EXP, TANH = word(MD.ExpF32, routine="correctly_rounded"), word(MD.TanhF32, routine="correctly_rounded")
 
 
 def _word(format: str):
@@ -51,17 +59,17 @@ def _shaped(t, leaf):
 def widen(B, x: Coll, format: str) -> Coll:
     if format == "f32":
         return x
-    return B.batch(P.Bf16ToF32, x.reshape(Array(x.type.leaves, BF16)), axes=(0,)).reshape(_shaped(x.type, F32))
+    return B.batch(Bf16ToF32, x.reshape(Array(x.type.leaves, BF16)), axes=(0,)).reshape(_shaped(x.type, F32))
 
 
 def narrow(B, y: Coll, format: str) -> Coll:
     if format == "f32":
         return y
-    return B.batch(P.F32ToBf16Rn, y.reshape(Array(y.type.leaves, F32)), axes=(0,)).reshape(_shaped(y.type, BF16))
+    return B.batch(F32ToBf16Rn, y.reshape(Array(y.type.leaves, F32)), axes=(0,)).reshape(_shaped(y.type, BF16))
 
 
 def sum_f32(B, terms) -> Coll:
-    acc = B.call(b1.ZERO32)
+    acc = B.call(ZERO32)
     for t in terms:
         acc = B.call(P.F32Add, acc, t)
     return acc
@@ -75,7 +83,7 @@ def _definition(name: str, statics: tuple[str, ...], signature, body) -> Composi
 
 def _dot(B, S, x, weight):
     """``acc = +0; acc = fma(x[k], weight[k], acc)`` for k ascending; no final rounding."""
-    acc = B.call(b1.ZERO32)
+    acc = B.call(ZERO32)
     for k in range(S.depth):
         acc = B.call(P.F32Fma, x[k], weight[k], acc)
     return acc
@@ -110,16 +118,16 @@ def _element(B, S, x):
     """One f32 word. silu: ``x / (1 + exp(0 - x))``; gelu_tanh: ``(x * 0.5) * (1 + tanh(β (x + κ x³)))``, left to right, each
     step RN, exp and tanh correctly rounded."""
     if S.operation == "silu":
-        e = B.call(W.F32ExpRn, B.call(W.F32Sub, B.call(b1.ZERO32), x))
-        return B.call(P.F32Div, x, B.call(P.F32Add, B.call(b1.f32c(1.0)), e))
+        e = B.call(EXP, B.call(SUBTRACT, B.call(ZERO32), x))
+        return B.call(P.F32Div, x, B.call(P.F32Add, B.call(f32c(1.0)), e))
     if S.operation != "gelu_tanh":
         raise ValueError(f"ReferencePointwiseElement: no operation {S.operation!r} (silu, gelu_tanh)")
-    half_x = B.call(P.F32Mul, x, B.call(b1.f32c(0.5)))
-    one = B.call(b1.f32c(1.0))
+    half_x = B.call(P.F32Mul, x, B.call(f32c(0.5)))
+    one = B.call(f32c(1.0))
     x3 = B.call(P.F32Mul, B.call(P.F32Mul, x, x), x)
-    kx3 = B.call(P.F32Mul, B.call(b1.f32c(0.044715)), x3)
-    inner = B.call(P.F32Mul, B.call(b1.f32c(0.7978845608028654)), B.call(P.F32Add, x, kx3))
-    return B.call(P.F32Mul, half_x, B.call(P.F32Add, one, B.call(W.F32TanhRn, inner)))
+    kx3 = B.call(P.F32Mul, B.call(f32c(0.044715)), x3)
+    inner = B.call(P.F32Mul, B.call(f32c(0.7978845608028654)), B.call(P.F32Add, x, kx3))
+    return B.call(P.F32Mul, half_x, B.call(P.F32Add, one, B.call(TANH, inner)))
 
 
 ReferencePointwiseElement = _definition("ReferencePointwiseElement", ("operation",), lambda S: ((("x", F32),), F32), _element)
@@ -141,8 +149,8 @@ def _pointwise(B, S, x, y=None):
     if S.operation == "multiply":
         return narrow(B, B.batch(P.F32Mul, widen(B, x, f), widen(B, y, f), axes=(0, 0)), f)
     if S.operation == "relu":
-        zero = B.call(b1.f32c(0.0))
-        return narrow(B, B.batch(W.F32MaxRef, widen(B, x, f), zero, axes=(0, None)), f)
+        zero = B.call(f32c(0.0))
+        return narrow(B, B.batch(MAX, widen(B, x, f), zero, axes=(0, None)), f)
     return narrow(B, B.batch(bind(ReferencePointwiseElement, operation=S.operation), widen(B, x, f), axes=(0,)), f)
 
 
@@ -157,8 +165,8 @@ def _rms_norm(B, S, x, weight, epsilon):
     N, f = S.width, S.format
     xf = widen(B, x, f)
     sq = B.batch(P.F32Mul, xf, xf, axes=(0, 0))
-    mean = B.call(P.F32Div, sum_f32(B, [sq[i] for i in range(N)]), B.call(b1.f32c(float(N))))
-    rs = B.call(P.F32Div, B.call(b1.f32c(1.0)), B.call(W.F32Sqrt, B.call(P.F32Add, mean, epsilon)))
+    mean = B.call(P.F32Div, sum_f32(B, [sq[i] for i in range(N)]), B.call(f32c(float(N))))
+    rs = B.call(P.F32Div, B.call(f32c(1.0)), B.call(SQRT, B.call(P.F32Add, mean, epsilon)))
     h = widen(B, narrow(B, B.batch(P.F32Mul, xf, rs, axes=(0, None)), f), f)
     return narrow(B, B.batch(P.F32Mul, widen(B, weight, f), h, axes=(0, 0)), f)
 
@@ -175,12 +183,12 @@ def _layer_norm(B, S, x, weight, bias, epsilon):
     ``y = format((d * rstd) * weight + bias)``."""
     N, f = S.width, S.format
     xf = widen(B, x, f)
-    n = B.call(b1.f32c(float(N)))
+    n = B.call(f32c(float(N)))
     mean = B.call(P.F32Div, sum_f32(B, [xf[i] for i in range(N)]), n)
-    d = B.batch(W.F32Sub, xf, mean, axes=(0, None))
+    d = B.batch(SUBTRACT, xf, mean, axes=(0, None))
     sq = B.batch(P.F32Mul, d, d, axes=(0, 0))
     var = B.call(P.F32Div, sum_f32(B, [sq[i] for i in range(N)]), n)
-    rstd = B.call(P.F32Div, B.call(b1.f32c(1.0)), B.call(W.F32Sqrt, B.call(P.F32Add, var, epsilon)))
+    rstd = B.call(P.F32Div, B.call(f32c(1.0)), B.call(SQRT, B.call(P.F32Add, var, epsilon)))
     y = B.batch(P.F32Mul, B.batch(P.F32Mul, d, rstd, axes=(0, None)), widen(B, weight, f), axes=(0, 0))
     return narrow(B, B.batch(P.F32Add, y, widen(B, bias, f), axes=(0, 0)), f)
 
@@ -200,9 +208,9 @@ def _softmax(B, S, x):
     xf = widen(B, x, f)
     m = xf[0]
     for i in range(1, N):
-        m = B.call(W.F32MaxRef, m, xf[i])
-    e = B.batch(W.F32ExpRn, B.batch(W.F32Sub, xf, m, axes=(0, None)), axes=(0,))
-    r = B.call(P.F32Div, B.call(b1.f32c(1.0)), sum_f32(B, [e[i] for i in range(N)]))
+        m = B.call(MAX, m, xf[i])
+    e = B.batch(EXP, B.batch(SUBTRACT, xf, m, axes=(0, None)), axes=(0,))
+    r = B.call(P.F32Div, B.call(f32c(1.0)), sum_f32(B, [e[i] for i in range(N)]))
     return narrow(B, B.batch(P.F32Mul, e, r, axes=(0, None)), f)
 
 
@@ -221,7 +229,7 @@ def _rotary_head(B, S, x, cos, sin):
     a = widen(B, narrow(B, B.batch(P.F32Mul, xf, cf, axes=(0, 0)), f), f)
     p = widen(B, narrow(B, B.batch(P.F32Mul, xf[R:D], sf[0:R], axes=(0, 0)), f), f)
     q = widen(B, narrow(B, B.batch(P.F32Mul, xf[0:R], sf[R:D], axes=(0, 0)), f), f)
-    lo = B.batch(W.F32Sub, a[0:R], p, axes=(0, 0))
+    lo = B.batch(SUBTRACT, a[0:R], p, axes=(0, 0))
     hi = B.batch(P.F32Add, a[R:D], q, axes=(0, 0))
     return narrow(B, Coll(Array(D, F32), concat([lo.refs, hi.refs])), f)
 
@@ -259,9 +267,9 @@ def _attention_head(B, S, query, key, value):
     qf, kf, vf = widen(B, query, f), widen(B, key, f), widen(B, value, f)
     s = widen(B, narrow(B, B.batch(bind(ReferenceDot, depth=D), qf, kf, axes=(None, 0)), f), f)
     if S.scale == "multiply":
-        t = B.batch(P.F32Mul, s, B.call(b1.f32c(float(D) ** -0.5)), axes=(0, None))
+        t = B.batch(P.F32Mul, s, B.call(f32c(float(D) ** -0.5)), axes=(0, None))
     else:
-        t = B.batch(P.F32Div, s, B.call(b1.f32c(float(D) ** 0.5)), axes=(0, None))
+        t = B.batch(P.F32Div, s, B.call(f32c(float(D) ** 0.5)), axes=(0, None))
     p = widen(B, B.call(bind(ReferenceSoftmax, width=T, format=f), narrow(B, t, f)), f)
     columns = Coll(Array(D, Array(T, F32)), strided_view(vf, 0, T, 1, D, T * D))
     return narrow(B, B.batch(bind(ReferenceDot, depth=T), p, columns, axes=(None, 0)), f)
@@ -302,12 +310,36 @@ ReferenceAttention = _definition("ReferenceAttention", ("keys", "heads", "kv_hea
 
 # --- embedding and argmax --------------------------------------------------------------------------------------------------------
 
+@cache
+def _gather(rows: int, format: str) -> PrimitiveDefinition:
+    """`ReferenceGather<Format>x<rows>`: (token: i32, column: rows words) -> column[token], the format's NaN word for a token
+    outside [0, rows)."""
+    nan = {"bf16": BF16_NAN_F2FP, "f32": F32_NAN}[format]
+
+    def index(token: int) -> int | None:
+        t = token - (1 << 32) if token & 0x80000000 else token
+        return t if 0 <= t < rows else None
+
+    def evaluate(token: int, *column: int) -> int:
+        t = index(token)
+        return nan if t is None else column[t]
+
+    def evaluate_lazy(get) -> int:
+        t = index(get(0))
+        return nan if t is None else get(1 + t)
+
+    p = PrimitiveDefinition(f"ReferenceGather{format.capitalize()}x{rows}", 1,
+                            (("token", I32), ("column", Array(rows, _word(format)))), _word(format), evaluate,
+                            doc=_gather.__doc__, conformance=CONFORMANCE)
+    p.evaluate_lazy = evaluate_lazy  # type: ignore[attr-defined]
+    return p
+
+
 def _embedding(B, S, token, table):
     """``y[j] = table[token][j]``, one gather per column; a token out of range gives the format's NaN word."""
     t = _word(S.format)
     columns = Coll(Array(S.width, Array(S.rows, t)), strided_view(table, 0, S.rows, 1, S.width, S.rows * S.width))
-    gather = P.gather_bf16(S.rows) if S.format == "bf16" else W.gather_f32(S.rows)
-    return B.batch(gather, token, columns, axes=(None, 0))
+    return B.batch(_gather(S.rows, S.format), token, columns, axes=(None, 0))
 
 
 ReferenceEmbedding = _definition(
@@ -316,10 +348,28 @@ ReferenceEmbedding = _definition(
     _embedding)
 
 
+def _argmax_step(B, S, carry, x):
+    """Over (best, best_index, i): take (x, i) where x > best (so the first index wins a tie and a NaN never wins), then
+    i += 1."""
+    greater, select = (Bf16GtStrict, SelectBf16) if S.format == "bf16" else (word(MF.GreaterThanF32), SelectF32)
+    best, best_index, i = carry[0], carry[1], carry[2]
+    take = B.call(greater, x, best)
+    index = B.call(SelectI32, take, i, best_index)
+    return tuple_of(tuple_of(B.call(select, take, x, best), index, B.call(I32Add, i, B.call(const(32, 1)))), index)
+
+
+def _argmax_step_signature(S):
+    t = _word(S.format)
+    return (("carry", Tuple(t, I32, I32)), ("x", t)), Tuple(Tuple(t, I32, I32), I32)
+
+
+ReferenceArgmaxStep = _definition("ReferenceArgmaxStep", ("format",), _argmax_step_signature, _argmax_step)
+
+
 def _argmax(B, S, logits):
     """The lowest index among the maxima: a scan taking (x, i) only where x is strictly greater; a NaN never wins."""
-    step = b1.ArgmaxStep if S.format == "bf16" else W.ArgmaxStepF32
-    init = tuple_of(logits[0], B.call(b1.const(32, 0)), B.call(b1.const(32, 1)))
+    step = bind(ReferenceArgmaxStep, format=S.format)
+    init = tuple_of(logits[0], B.call(const(32, 0)), B.call(const(32, 1)))
     return B.scan(step, init, xs=(logits[1:S.width],))[0][1]
 
 

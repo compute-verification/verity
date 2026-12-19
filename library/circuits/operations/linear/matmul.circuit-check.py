@@ -8,11 +8,9 @@ def _boolean_roots() -> list[Any]:
     from verity.circuits.defs import bind
     from verity.circuits.ops.boolean import gemm as BG
 
-    from op_circuits.registry.boolean_tf32_wgmma import HopperTf32WgmmaDot8V2 as TF32
-
     from operations.linear import matmul as G
 
-    H2, H3, A = BG.HopperBF16WgmmaDot16, BG.HopperBF16WgmmaDot16V3, BG.AmpereBF16TcDot16
+    H2, H3, A, TF32 = BG.HopperBF16WgmmaDot16, BG.HopperBF16WgmmaDot16V3, BG.AmpereBF16TcDot16, G.HopperTf32WgmmaDot8
 
     def mm(depth, width, step, routine, output, batch=None, bias=False):
         return bind(G.Matmul, depth=depth, width=width, batch=batch, step=step, routine=routine, output=output, bias=bias)

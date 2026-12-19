@@ -1,10 +1,7 @@
-"""`StoppingRule_v1` and `StoppingCheck_v1`: the reference against the Definitions they replace, the gates against the
-reference, and the lowering against the replaced Boolean Definitions' pinned digests."""
+"""`StoppingRule_v1` and `StoppingCheck_v1`: the reference on stated requests and the gates against the reference."""
 from __future__ import annotations
 
-import json
 import random
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,9 +10,7 @@ from verity.circuits.evaluation.bits import evaluate_words
 
 from operations.sample import stop as S
 from operations.sample import stop_reference as R
-from tests.library.circuits import lowering_compare as L
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 RNG = random.Random(11)
 
 
@@ -29,17 +24,17 @@ def _cases(T: int, K: int, n: int = 64) -> list[tuple]:
     return out
 
 
-def test_reference_is_the_replaced_word_definitions():
-    from op_circuits.registry import stop_check as SC
-    from op_circuits.registry import stop_rule as X
-
-    for case in _cases(6, 2):
-        assert R.stop_rule(*case) == X.reference(*case)
-        assert R.stop_packed(*case) == X.reference16(*case)
-    for T, stops, mt, pl, ml, fin in [(4, (2, 7), 16, 3, 64, 1), (3, (), 3, 0, 100, 2), (5, (9,), 100, 60, 64, 3)]:
-        for _ in range(32):
-            ids = [RNG.choice([2, 7, 9, 1]) for _ in range(T)]
-            assert R.stop_check(ids, stops, mt, pl, ml, fin) == SC.reference(ids, stops, mt, pl, ml, fin)
+@pytest.mark.parametrize("ids,max_tokens,stops,prompt_length,model_length,want", [
+    ([1, 2, 7, 1], 16, [7], 3, 64, (3, 1)),      # a stop id ends it
+    ([1, 2, 3, 4], 2, [7], 0, 64, (2, 2)),       # max_tokens does
+    ([1, 2, 3, 4], 100, [7], 61, 64, (3, 3)),    # the model's length does
+    ([1, 2, 3, 4], 16, [7], 0, 64, (4, 0)),      # nothing does within the ids
+])
+def test_reference(ids, max_tokens, stops, prompt_length, model_length, want):
+    assert R.stop_rule(ids, max_tokens, stops, prompt_length, model_length) == want
+    assert R.stop_packed(ids, max_tokens, stops, prompt_length, model_length) == want[0] + (want[1] << R.N_BITS)
+    for finish in (1, 2, 3):
+        assert R.stop_check(ids[:want[0]], tuple(stops), max_tokens, prompt_length, model_length, finish) == (finish == want[1])
 
 
 @pytest.mark.parametrize("output", S.OUTPUTS)
@@ -53,11 +48,9 @@ def test_gates_are_the_reference(output):
     assert np.array_equal(np.asarray(got).reshape(len(cases), -1), want.reshape(len(cases), -1))
 
 
-@pytest.mark.parametrize("old,statics", [
-    ("StopRule_v2{T=5,NSTOP=2}", dict(length=5, stop_count=2, output="pair")),
-    ("StopRule16_v2{T=5,NSTOP=2}", dict(length=5, stop_count=2, output="packed")),
-])
-def test_lowering_is_the_replaced_definitions(old, statics):
-    pin = json.loads((OLD / "boolean_stop_rule.circuit-check.json").read_text())["definitions"][old]
-    got = L.lower(bind(S.StoppingRule, **statics))
-    assert (got.ands, got.type) == (pin["and"], pin["type"])
+def test_check_gates_are_the_reference():
+    statics = dict(length=4, stops=(2, 7), max_tokens=16, prompt_length=3, model_length=64, finish=1)
+    ids = np.array([[RNG.choice([2, 7, 9, 1]) for _ in range(4)] for _ in range(64)], dtype=np.uint64)
+    got = evaluate_words(bind(S.StoppingCheck, **statics), ids)
+    want = [R.stop_check([int(x) for x in row], (2, 7), 16, 3, 64, 1) for row in ids]
+    assert np.asarray(got).reshape(-1).tolist() == want

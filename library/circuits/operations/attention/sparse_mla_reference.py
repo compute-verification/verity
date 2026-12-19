@@ -3,14 +3,13 @@ operations, written from the kernels as `sparse_mla`'s module docstring describe
 from __future__ import annotations
 
 import numpy as np
-from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, F32ToE4m3Sat
+from verity.circuits.ops import fp32 as P
+from verity.circuits.ops.mufu import MufuEx2Ftz, MufuRcpFtz
+from verity.circuits.ops.prims import Bf16ToF32, BlackwellE4m3QmmaDot32, F2fpBf16, F32ToE4m3Sat, HopperBF16WgmmaDot16
 from verity.circuits.ops.scalar import I32Eq, SelectF32, SelectI32
 
-from op_circuits.registry import hopper
-from op_circuits.registry import prims as P
-from op_circuits.registry.sparse_mla_split import F32GtZeroFtz, F32NeZeroFtz, MufuLg2Ftz
-
 from operations.attention import indexer_reference as IR
+from operations.math import libdevice_reference as LR
 
 NEG_INF, NEG_MAX, LN2, LOG2E, P_MAX, LOG2_P_MAX = 0xFF800000, 0xFF7FFFFF, 0x3F317218, 0x3FB8AA3B, 0x43E00000, 0x410CEAED
 
@@ -19,12 +18,32 @@ def _f(d):
     return d.evaluate
 
 
-max_, guard, ex2, rcp = _f(P.F32Max), _f(P.GuardNegInfZero), _f(P.MufuEx2Ftz), _f(P.MufuRcpFtz)
+max_, guard, ex2, rcp = _f(P.F32Max), _f(P.GuardNegInfZero), _f(MufuEx2Ftz), _f(MufuRcpFtz)
 mul_ftz, sub_ftz, fmasub_ftz, fma_ftz, add_ftz = _f(P.F32MulFtz), _f(P.F32SubFtz), _f(P.F32FmaSubFtz), _f(P.F32FmaFtz), _f(P.F32AddFtz)
 add, mul, fma, sub2_ftz, mul2_ftz, fma2_ftz = (_f(P.F32AddV2), _f(P.F32MulV2), _f(P.F32FmaV2), _f(P.F32SubFtzV2), _f(P.F32MulFtzV2),
                                                 _f(P.F32FmaFtzV2))
-bf16, widen, e4m3, inv_sum = _f(P.F2fpBf16), _f(P.Bf16ToF32), _f(F32ToE4m3Sat), _f(hopper.Fa3InvSum)
-lg2, nez, gtz, sel_i, sel_f, eq = _f(MufuLg2Ftz), _f(F32NeZeroFtz), _f(F32GtZeroFtz), _f(SelectI32), _f(SelectF32), _f(I32Eq)
+bf16, widen, e4m3 = _f(F2fpBf16), _f(Bf16ToF32), _f(F32ToE4m3Sat)
+sel_i, sel_f, eq = _f(SelectI32), _f(SelectF32), _f(I32Eq)
+
+
+def lg2(x: int) -> int:
+    """`lg2.approx.ftz.f32`."""
+    return int(LR.ROUTINES["SpecialFunctionLog2F32"](None, [x])[0])
+
+
+def nez(x: int) -> int:
+    """`setp.ne.ftz.f32 x, 0`: neither a zero, a subnormal nor a NaN."""
+    return int(bool(x & 0x7F800000) and not P.f32_is_nan(x))
+
+
+def gtz(x: int) -> int:
+    """`setp.gt.ftz.f32 x, 0`."""
+    return int(not x >> 31 and nez(x))
+
+
+def inv_sum(s: int) -> int:
+    """FA3's `Softmax::finalize`: (sum == 0 || sum != sum) ? 0 : MUFU.RCP(sum)."""
+    return 0 if s & 0x7FFFFFFF == 0 or P.f32_is_nan(s) else rcp(s)
 
 
 def f32(x: float) -> int:
@@ -47,7 +66,7 @@ def _chain(step, k: int, a: list[int], b: list[int]) -> int:
 def _fa3_chain(q_nope, q_rope, rows, BN: int, sl2: int, b0: int, b1: int):
     """Blocks [b0, b1) last to first: (m, the four lanes, O)."""
     DV, T = len(q_nope), len(rows)
-    dot = _f(hopper.HopperBF16WgmmaDot16)
+    dot = _f(HopperBF16WgmmaDot16)
     q = list(q_rope) + list(q_nope)
     m = l = o = None
     for b in range(b1 - 1, b0 - 1, -1):
@@ -129,7 +148,7 @@ def trtllm_head(q_nope, q_rope, rows, BN: int, scale: float, split: int, fmt: st
     T, DV = len(rows), len(q_nope)
     e8 = fmt == "e4m3"
     k = 32 if e8 else 16
-    dot = _f(BlackwellE4m3QmmaDot32 if e8 else hopper.HopperBF16WgmmaDot16)
+    dot = _f(BlackwellE4m3QmmaDot32 if e8 else HopperBF16WgmmaDot16)
     sl2 = scale_log2(scale)
     neg_sl2 = sl2 ^ 0x80000000
     q = list(q_nope) + list(q_rope)

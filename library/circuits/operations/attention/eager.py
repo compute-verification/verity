@@ -6,7 +6,7 @@ width^-0.5, saving what its backward reads.
         -> (o: keys x heads*width bf16, y: keys x heads x keys f32, p: keys x heads x keys bf16)
 
 q and k arrive with the rotary embedding applied. Query head h reads KV head h // (heads / kv_heads). Per query row: the scores'
-bmm over the heads (`BatchedGemm_v2`), `EagerAttentionSoftmaxRow_v1` on each head's row (row i sees n[i] keys): y the f32
+bmm over the heads (a batched `Matmul_v1`), `EagerAttentionSoftmaxRow_v1` on each head's row (row i sees n[i] keys): y the f32
 softmax row, p its bf16 copy; then P's row against Vᵀ (`Transpose_v1` tiles). The row's softmax is `Softmax_v1`'s warp kernel
 (`softmax.softmax_gates`). The backward is `eager_backward`; the reference is `eager_reference`.
 """
@@ -25,9 +25,9 @@ from verity.circuits.refs import Coll, concat, strided_view, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry import cublas_bf16 as CB
 from op_circuits.registry.torch_train import Transpose
 from operations.attention.flash import head_scale
+from operations.linear.matmul import TRAINING_STEP, Matmul
 from operations.softmax import softmax_gates
 
 __all__ = ["EagerAttention", "EagerAttentionSoftmaxRow"]
@@ -46,6 +46,8 @@ BF16_MIN = 0xFF7F
 QNAN = 0x7FC00000
 #: a `Transpose_v1` tile's most rows and columns
 TRANSPOSE_TILE = 128
+#: the bmm's whose rows are width words against keys rows; the others' are keys words against width rows
+OVER_WIDTH = ("qk", "dp")
 NAN = fp.F32_NAN_PTX
 
 
@@ -121,9 +123,9 @@ def transposes(B, x: Coll, R: int, C: int, bases, stride: int) -> list[Coll]:
 
 
 def bmm(op: str, heads: int, N: int, D: int) -> Any:
-    """torch.bmm ``op``'s row over the heads at N tokens: `BatchedGemm_v2{heads, K, N}` on the training k16 step."""
-    k, n = CB.TRAIN_BMM[op][2](N, D)
-    return bind(CB.BatchedGemm, B=heads, K=k, N=n, DOT=CB.TRAIN_DOT)
+    """torch.bmm ``op``'s row over the heads at N tokens: a `Matmul_v1` batched over the heads, on the training k16 step."""
+    depth, width = (D, N) if op in OVER_WIDTH else (N, D)
+    return bind(Matmul, depth=depth, width=width, batch=heads, step=TRAINING_STEP, routine="tiled", output="bf16", bias=False)
 
 
 def heads_of(x: Coll, N: int, NH: int, KVH: int, D: int) -> Coll:
