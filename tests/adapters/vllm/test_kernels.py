@@ -106,7 +106,7 @@ def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
 
 
 def test_the_step_keeps_its_launches_and_calls() -> None:
-    assert (len(PLAN.launches[0]), len(CALLS)) == (2060, 4941)
+    assert (len(PLAN.launches[0]), len(CALLS)) == (2069, 4941)
 
 
 def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
@@ -319,6 +319,23 @@ def test_a_draft_pass_selects_its_token_by_torchs_argmax() -> None:
     for p in selects:
         assert (p.launch.signature.symbol, p.launch.signature.constants) == ("aten.argmax.default", {"dim": -1})
         assert [c.definition.name for c in p.launch.calls] == ["TokenSelectNanFirst"]
+
+
+def test_the_passes_name_the_engines_wiring_launches_where_vllm_makes_them() -> None:
+    """The target's and the first draft pass's row gathers before the logits; the first draft pass's positions before
+    its embedding and its selection's compaction after its token; each later draft pass's input update after its token.
+    None computes: each is wiring."""
+    named = [(p.operation, p.launch.signature.symbol.rsplit(".", 1)[-1]) for p in PLAN.launches[0]
+             if p.operation in ("rows", "draft_positions", "draft_inputs")]
+    assert named == [("rows", "Tensor"), ("draft_positions", "Tensor"), ("draft_positions", "Tensor"),
+                     ("rows", "Tensor"), ("rows", "Tensor"), *[("draft_inputs", "_update_draft_inputs_kernel")] * 4]
+    ops = [p.operation for p in PLAN.launches[0]]
+    assert ops[ops.index("draft_positions") + 2].startswith("embedding")
+    first, logits = ops.index("draft_select"), [k for k, o in enumerate(ops) if o == "logits"]
+    assert all(ops[k - 1] == "rows" for k in logits[:2]) and ops[logits[2] - 1] != "rows"
+    assert ops[first + 1] == "rows"
+    assert all(ops[k - 1] == "draft_select" for k, o in enumerate(ops) if o == "draft_inputs")
+    assert all(not p.launch.calls for p in PLAN.launches[0] if p.operation in ("rows", "draft_positions", "draft_inputs"))
 
 
 def test_the_rejection_sampler_states_each_rows_token_and_each_requests_acceptance_where_v2_holds_them() -> None:

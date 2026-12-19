@@ -167,3 +167,40 @@ def _triton(kernel: str, writes: tuple[str, ...], constants: Mapping[str, int | 
 def _counts(requests: int, calls: tuple[Call, ...]) -> Launch:
     return Launch(signature=Signature(COUNTS, Entry.TRITON, writes=("num_sampled_ptr", "num_rejected_ptr"),
                                       warps=TRITON_WARPS, grid=(requests,)), calls=calls)
+
+
+SPECULATOR = GPU + "spec_decode.autoregressive.speculator."
+
+
+@dataclass(frozen=True)
+class Gather:
+    """An indexing of rows by the engine's own indices (`aten.index`): pure wiring, which no call computes."""
+
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return (_index(),)
+
+
+@dataclass(frozen=True)
+class DraftPositions:
+    """The first draft pass's positions, each continuing row's taken at its last token, and the sampling key one past
+    it: public positions, which no call computes."""
+
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return (_index(), Launch(signature=Signature("aten.add.Tensor", Entry.DISPATCHER, writes=(), constants={"other": 1}),
+                                 calls=()))
+
+
+@dataclass(frozen=True)
+class DraftInputs:
+    """A later draft pass's copy of its drafted tokens and hidden states into the next pass's inputs: pure wiring."""
+
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        assert configuration.drafting is not None
+        k, H = configuration.drafting.tokens, model.hidden
+        return (Launch(signature=Signature(SPECULATOR + "_update_draft_inputs_kernel", Entry.TRITON, writes=(
+            "input_ids_ptr", "next_input_hidden_states_ptr", "output_draft_tokens_ptr", "positions_ptr",
+            "sample_src_positions_ptr", "seq_lens_ptr"), constants={
+                "ADVANCE_DRAFT_POSITIONS": True, "BLOCK_SIZE": 1024, "hidden_size": H, "hidden_states_stride": H,
+                "max_model_len": int(configuration.engine["max_model_len"]), "next_input_hidden_states_stride": H,
+                "num_speculative_steps": k, "output_draft_tokens_stride": k},
+            warps=TRITON_WARPS, grid=(tokens(invocation),)), calls=()),)

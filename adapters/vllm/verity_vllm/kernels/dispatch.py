@@ -21,7 +21,7 @@ from .attention import (
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
 from .kernel import Kernel
 from .moe import PersistentLinear, Router, RoutedExperts, SharedExperts, Tile, TritonExperts
-from .sampling import GumbelSample, Stage, Verify
+from .sampling import DraftInputs, DraftPositions, Gather, GumbelSample, Stage, Verify
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -196,7 +196,9 @@ def _shared(mode: Mode) -> dict[OperationKey, Kernel | NoKernel]:
             ("activation", SILU_AND_MUL): S.SILU_MUL, ("add", BF16): S.ADD, ("all_reduce", BF16): AllReduce(),
             ("all_gather", BF16): AllGather(), ("draft_norm", BF16): S.DRAFT_NORM, ("sample", "greedy"): GREEDY_SAMPLE,
             ("sample", "seeded"): NO_SEEDED_SAMPLER, ("draft_select", "greedy"): S.DRAFT_SELECT,
-            ("accept", "greedy"): GREEDY_VERIFY, ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
+            ("accept", "greedy"): GREEDY_VERIFY,
+            ("rows", BF16): Gather(), ("rows", "int32"): Gather(), ("draft_positions", "int64"): DraftPositions(),
+            ("draft_inputs", BF16): DraftInputs(), ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
             ("attention", KV_BF16): NO_GQA_CIRCUIT, ("attention", FP8): NO_GQA_CIRCUIT}
 
 

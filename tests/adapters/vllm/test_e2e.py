@@ -46,7 +46,7 @@ from verity_vllm.kernels import dispatch as D
 from verity_vllm.kernels.kernel import (Advice, Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
                                          Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
                                          tokens)
-from verity_vllm.kernels.sampling import GumbelSample, Stage, Verify
+from verity_vllm.kernels.sampling import Gather, GumbelSample, Stage, Verify
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
@@ -266,6 +266,7 @@ def kernels(plain: bool) -> dict[tuple[str, str], Any]:
                                                        "k": (_o("key_out", "k"), rows_out)}),
         ("attention", "bf16"): ToyAttention(value=not plain),
         ("sample", "greedy"): GREEDY,
+        ("rows", "bfloat16"): Gather(),
         ("all_reduce", "bfloat16"): single_launch("all_reduce", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
         ("all_reduce_rmsnorm", "bfloat16"): single_launch("all_reduce_rms_norm", {
