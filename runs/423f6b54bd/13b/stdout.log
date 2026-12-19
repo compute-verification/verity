@@ -1,0 +1,5 @@
+session: checkpoint (at most 40 min)
+session: record (at most 15 min)
+session: close (at most 20 min)
+session: replay (at most 25 min)
+session: every phase passed (checkpoint, record, close, replay); /users/daniel_reuter/verity-jobs/r20261219-190413-7d4a-20261219T190428Z/result/runs/r20261219-190413-7d4a/out

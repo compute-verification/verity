@@ -1,0 +1,56 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 671,
+    "first_divergence": null,
+    "planned": 671,
+    "ratio": 1.0,
+    "rows": [
+     {
+      "aligned": 339,
+      "detail": null,
+      "planned": 339,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     }
+    ],
+    "steps": 2,
+    "steps_tokens_equal": 2
+   },
+   "detail": null,
+   "epoch": 0,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-190413-7d4a-20261219T190428Z/result/runs/r20261219-190413-7d4a/out/replay/launches/0.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "1x200x2@1/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 470.9
+  }
+ ],
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-190413-7d4a/store"
+}
