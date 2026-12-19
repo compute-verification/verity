@@ -44,7 +44,7 @@ from verity.circuits.refs import tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry import host_f64 as H
+from operations.math import f64 as H
 from operations.math.libdevice import PowHalfF64
 
 __all__ = ["AdamWStep", "AdamWStepScalars", "AdamWStepScalarsBiasCorrection", "AdamWStepScalarsWords", "CONTRACTIONS",

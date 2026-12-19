@@ -1,30 +1,19 @@
-"""`TokenEmbeddingBackward_v1`: its reference against the kernels' model it replaces, its gates against its reference on both
-formats and routines, its Calls' lowerings against the replaced Boolean Definitions' pinned digests, the forward as
-`TokenEmbedding_v1` on each token, and the launch rule."""
+"""`TokenEmbeddingBackward_v1`: its gates against its reference on both formats and routines, the launch rule and the
+bindings it refuses."""
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
-from verity.circuits.defs import CompositeDefinition, bind
+from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate_batch
 from verity.circuits.evaluation.bits import evaluate_words
-from verity.circuits.types import Array
 
 from operations import embedding_backward as E
 from operations import embedding_backward_reference as R
-from tests.library.circuits import lowering_compare as L
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 SPECIALS = np.array([0x7FC00001, 0xFFFFFFFF, 0x80000000, 0x00000000, 0x7F800000, 0xFF800000, 0x00000001, 0x807FFFFF,
                      0x7F7FFFFF, 0xFF7FFFFF], np.uint32)
 ROUTINES = ("feature_kernel", "partial_sums")
-
-
-def _pin(key: str) -> dict:
-    return json.loads((OLD / "torch_embedding.circuit-check.json").read_text())["definitions"][key]
 
 
 def _case(M: int, V: int, H: int, fmt: str, seed: int):
@@ -41,16 +30,6 @@ def _case(M: int, V: int, H: int, fmt: str, seed: int):
     return t, (g >> 16).astype(np.uint16) if fmt == "bf16" else g
 
 
-@pytest.mark.parametrize("fmt", ["bf16", "f32"])
-@pytest.mark.parametrize("routine", ROUTINES)
-def test_reference_is_the_kernels_model(fmt, routine):
-    from op_circuits.numerics import torch_kernels as TK
-
-    t, g = _case(70, 9, 3, fmt, 1)
-    model = TK.embedding_backward_feature if routine == "feature_kernel" else TK.embedding_backward_sort
-    assert np.array_equal(R.gradient(t, g, 9, routine), model(t, g, range(9)))
-
-
 @pytest.mark.parametrize("routine,M", [("feature_kernel", 70), ("partial_sums", 25)])
 def test_f32_gates_are_the_reference(routine, M):
     t, g = _case(M, 5, 2, "f32", M)
@@ -65,37 +44,6 @@ def test_bf16_gates_are_the_reference(routine, M):
     d = bind(E.TokenEmbeddingBackward, tokens=M, rows=4, width=1, format="bf16", routine=routine)
     got = evaluate_words(d, t[None], g.reshape(1, -1))
     assert np.array_equal(np.asarray(got).reshape(4, 1), R.gradient(t, g, 4, routine))
-
-
-@pytest.mark.parametrize("key,new", [
-    ("EmbeddingBackwardKey_v1{V=9}", (E.TokenEmbeddingBackwardKey, dict(rows=9))),
-    ("EmbeddingBackwardSwap_v1{KB=10,H=3}", (E.TokenEmbeddingBackwardSwap, dict(key_width=10, width=3))),
-    ("EmbeddingBackwardMove_v1{NS=14,H=1,J=11}", (E.TokenEmbeddingBackwardMove, dict(shift_width=14, width=1, bit=11))),
-    ("EmbeddingBackwardSlot_v1{H=3}", (E.TokenEmbeddingBackwardSlot, dict(width=3))),
-    ("EmbeddingBackwardSegmentRun_v1{N=12,V=9,NP=4,FEATURE=0}",
-     (E.TokenEmbeddingBackwardFlags, dict(tokens=12, rows=9, position_width=4, routine="partial_sums"))),
-    ("EmbeddingBackwardSegmentStep_v1{V=9,NP=6,FEATURE=1}",
-     (E.TokenEmbeddingBackwardFlagsElement, dict(rows=9, position_width=6, routine="feature_kernel"))),
-    ("EmbeddingBackwardSortedStep_v1{FEATURE=0}", (E.TokenEmbeddingBackwardSumElement, dict(routine="partial_sums"))),
-    ("EmbeddingBackwardSortedStep_v1{FEATURE=1}", (E.TokenEmbeddingBackwardSumElement, dict(routine="feature_kernel"))),
-    ("EmbeddingBackwardRoute_v1{M=40,V=9,H=3}", (E.TokenEmbeddingBackwardRoute, dict(tokens=40, rows=9, width=3))),
-])
-def test_lowering_is_the_replaced_definitions(key, new):
-    got = L.lower(bind(new[0], **new[1]))
-    assert (got.ands, got.type) == (_pin(key)["and"], _pin(key)["type"]), key
-
-
-def test_forward_is_token_embedding_on_each_token():
-    """`EmbeddingTorch_v1{M=3, V=64, H=4}`'s pin is `TokenEmbedding_v1` batched over the tokens, the table shared."""
-    from operations.embedding import BF16, TOKEN, TokenEmbedding
-
-    M, V, H = 3, 64, 4
-    forward = CompositeDefinition(
-        "TrainingForward", 1, (), lambda S: ((("token", Array(M, TOKEN)), ("table", Array(V, Array(H, BF16)))),
-                                             Array(M, Array(H, BF16))),
-        lambda B, S, t, w: B.batch(bind(TokenEmbedding, rows=V, width=H, start=None), t, w, axes=(0, None)), register=False)
-    got, pin = L.lower(bind(forward)), _pin("EmbeddingTorch_v1{M=3,V=64,H=4}")
-    assert (got.ands, got.type) == (pin["and"], pin["type"])
 
 
 def test_launch():

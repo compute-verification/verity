@@ -19,16 +19,25 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from verity.circuits import boolean as BL
+from verity.circuits.boolean.forms import NOT
 from verity.circuits.boolean.trace import part
 from verity.circuits.defs import CompositeDefinition, bind
-from verity.circuits.ops.boolean.elementwise import specialized
+from verity.circuits.ops import fp32 as W
+from verity.circuits.ops.boolean import cast as BCAST
+from verity.circuits.ops.boolean import elementwise as EW
+from verity.circuits.ops.boolean import gemm as BG
+from verity.circuits.ops.boolean import mufu as MU
+from verity.circuits.ops.boolean import scalar as BS
 from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.refs import Coll, array_of, concat, strided_view
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
-__all__ = ["ROUTINES", "RotaryEmbedding", "RotaryEmbeddingElement", "RotaryEmbeddingHead", "RotaryEmbeddingHeadBf16", "PAIRINGS",
-           "launch"]
+from operations.math.float import DivisionScaleF32
+from operations.math.words import f32c
+
+__all__ = ["PAIRINGS", "ROUTINES", "RotaryEmbedding", "RotaryEmbeddingElement", "RotaryEmbeddingHead", "RotaryEmbeddingHeadBf16",
+           "bf16_add", "bf16_mul", "launch", "negate", "norm_layout"]
 
 BF16 = Array(16, BL.BIT)
 F32 = Array(32, BL.BIT)
@@ -38,6 +47,8 @@ PAIRINGS = ("halves", "interleaved")
 #: each routine and the pairings it rotates in
 ROUTINES = {"vllm": ("halves", "interleaved"), "inductor": ("halves",), "aten": ("halves",)}
 WARP = 32
+#: bf16 columns a thread loads per chunk of the norm's reduction: one 4-, 8- or 16-byte vector
+VECTORS = (2, 4, 8)
 
 
 # --- vLLM's kernel: one output word -----------------------------------------------------------------------------------------
@@ -77,88 +88,77 @@ def _vllm_head(B, S, x, cos, sin):
 
 # --- the inductor kernel ------------------------------------------------------------------------------------------------------
 
-def _p():
-    """The scalar Definitions the inductor kernel's PTX names, the math family's."""
-    from op_circuits.registry import prims as P
-    from verity.circuits.ops.prims import ZERO32
-    from verity.circuits.ops.scalar import F32Neg
-
-    V = boolean_version
-    return dict(cvt=V(P.Bf16ToF32), mul=V(P.F32MulV2), fma=V(P.F32FmaV2), add=V(P.F32AddV2), neg=V(F32Neg),
-                store=V(P.F2fpBf16), div_a=V(P.DivFullScaleAV2), rcp=V(P.DivFullRcp), rsqrt=V(P.RsqrtApprox),
-                zero=V(ZERO32))
-
-
-def _f32_constant(x: float):
-    from op_circuits.registry.b1 import f32c
-
-    return boolean_version(f32c(x))
+def _constant(B, x: float):
+    return B.call(boolean_version(f32c(x)))
 
 
 def _inductor_rotate(B, D, lo, hi, cos, sin):
     """[bf16(fma(lo, cos, -(hi * sin))) | bf16(fma(hi, cos, lo * sin))] on f32 halves."""
-    p = _p()
-    first = B.batch(p["fma"], lo, cos, B.batch(p["neg"], B.batch(p["mul"], hi, sin, axes=(0, 0)), axes=(0,)), axes=(0, 0, 0))
-    second = B.batch(p["fma"], hi, cos, B.batch(p["mul"], lo, sin, axes=(0, 0)), axes=(0, 0, 0))
-    return Coll(Array(D, BF16), concat([B.batch(p["store"], first, axes=(0,)).refs,
-                                        B.batch(p["store"], second, axes=(0,)).refs]))
+    first = B.batch(EW.F32FmaV4, lo, cos, B.batch(BS.F32Neg, B.batch(EW.F32MulV4, hi, sin, axes=(0, 0)), axes=(0,)),
+                    axes=(0, 0, 0))
+    second = B.batch(EW.F32FmaV4, hi, cos, B.batch(EW.F32MulV4, lo, sin, axes=(0, 0)), axes=(0, 0, 0))
+    return Coll(Array(D, BF16), concat([B.batch(BG.F2fpBf16, first, axes=(0,)).refs,
+                                        B.batch(BG.F2fpBf16, second, axes=(0,)).refs]))
 
 
 def norm_layout(D: int, XBLOCK: int, R0_BLOCK: int, NUM_WARPS: int) -> tuple[int, int, int]:
-    """(threads per row, chunks per row, columns per thread per chunk) of the norm's reduction; the reduction family's rule."""
-    from op_circuits.registry.inductor import norm_layout as layout
+    """(threads per row, chunks per row, columns per thread per chunk) of the norm's reduction; refuses a launch that is not
+    one vector (`VECTORS`) a thread over a power-of-two count of threads per row."""
+    threads = WARP * NUM_WARPS // XBLOCK if XBLOCK >= 1 and NUM_WARPS >= 1 and WARP * NUM_WARPS % XBLOCK == 0 else 0
+    vector = R0_BLOCK // threads if threads >= 1 and R0_BLOCK % threads == 0 else 0
+    if threads < 1 or threads & (threads - 1) or vector not in VECTORS or D < 1 or D % vector:
+        raise ValueError(f"RotaryEmbedding: width={D} XBLOCK={XBLOCK} R0_BLOCK={R0_BLOCK} NUM_WARPS={NUM_WARPS} is not one "
+                         f"chunk of {'/'.join(map(str, VECTORS))} columns per thread over a power-of-two count of threads per "
+                         "row")
+    return threads, -(-D // R0_BLOCK), vector
 
-    return layout(D, 1.0, XBLOCK, R0_BLOCK, NUM_WARPS)  # eps is a port here; the layout reads none
 
-
-def _lane0(B, add, vals):
+def _lane0(B, vals):
     while len(vals) > 1:
         o = len(vals) // 2
-        vals = [B.call(add, vals[i], vals[i + o]) for i in range(o)]
+        vals = [B.call(EW.F32AddV4, vals[i], vals[i + o]) for i in range(o)]
     return vals[0]
 
 
 def _rstd(B, S, r, eps):
     """``rsqrt.approx(sum(r^2) / width + eps)``, the sum in the launch's order: FFMA per column slot over the chunks, the slots
     of a thread added in order, then an xor butterfly within each warp and across warps."""
-    p = _p()
     D, (XBLOCK, R0_BLOCK, NUM_WARPS) = S.width, S.norm
     tpr, chunks, vec = norm_layout(D, XBLOCK, R0_BLOCK, NUM_WARPS)
-    zero = B.call(p["zero"])
+    zero = _constant(B, 0.0)
     acc = []
     for c in range(R0_BLOCK):
         a = zero
         for k in range(chunks):
             j = k * R0_BLOCK + c
             if j < D:
-                a = B.call(p["fma"], r[j], r[j], a)
+                a = B.call(EW.F32FmaV4, r[j], r[j], a)
         acc.append(a)
     threads = []
     for t in range(tpr):
         s = acc[vec * t]
         for x in acc[vec * t + 1:vec * t + vec]:
-            s = B.call(p["add"], s, x)
+            s = B.call(EW.F32AddV4, s, x)
         threads.append(s)
     lanes = min(tpr, WARP)
-    total = _lane0(B, p["add"], [_lane0(B, p["add"], threads[i:i + lanes]) for i in range(0, tpr, lanes)])
-    nf = B.call(_f32_constant(float(D)))
-    mean = B.call(p["mul"], B.call(p["div_a"], total, nf), B.call(p["rcp"], nf))
-    return B.call(p["rsqrt"], B.call(p["add"], mean, eps))
+    total = _lane0(B, [_lane0(B, threads[i:i + lanes]) for i in range(0, tpr, lanes)])
+    nf = _constant(B, float(D))
+    mean = B.call(EW.F32MulV4, B.call(DivisionScaleF32, total, nf), B.call(MU.DivFullRcp, nf))
+    return B.call(MU.RsqrtApprox, B.call(EW.F32AddV4, mean, eps))
 
 
 def _inductor_head(B, S, x, cos, sin, weight=None, eps=None):
     R, D = S.width // 2, S.width
-    p = _p()
     if S.norm is None:
-        lo, hi = (B.batch(p["cvt"], a, axes=(0,)) for a in (x[0:R], x[R:D]))
+        lo, hi = (B.batch(BCAST.Bf16ToF32, a, axes=(0,)) for a in (x[0:R], x[R:D]))
     else:
-        xf = B.batch(p["cvt"], x, axes=(0,))
+        xf = B.batch(BCAST.Bf16ToF32, x, axes=(0,))
         r = [xf[j] for j in range(D)]
         rstd = _rstd(B, S, r, eps)
-        wf = B.batch(p["cvt"], weight, axes=(0,))
-        y = B.batch(p["mul"], B.batch(p["mul"], array_of(r), rstd, axes=(0, None)), wf, axes=(0, 0))
+        wf = B.batch(BCAST.Bf16ToF32, weight, axes=(0,))
+        y = B.batch(EW.F32MulV4, B.batch(EW.F32MulV4, array_of(r), rstd, axes=(0, None)), wf, axes=(0, 0))
         lo, hi = y[0:R], y[R:D]
-    cos, sin = (B.batch(p["cvt"], a, axes=(0,)) for a in (cos, sin))
+    cos, sin = (B.batch(BCAST.Bf16ToF32, a, axes=(0,)) for a in (cos, sin))
     return _inductor_rotate(B, D, lo, hi, cos, sin)
 
 
@@ -171,14 +171,29 @@ def _bf16_signature(S):
     return (("x", row), ("cos_sin", row)), row
 
 
-def _bf16_head(S):
-    from op_circuits.registry.torch_attention import rope_hf
+def bf16_mul(C, a, b):
+    """aten's bf16 multiply: the widened words' f32 product rounded to bf16, NaN 0x7FFF."""
+    return fp.f32_to_bf16(C, fp.f32_mul(C, fp.bf16_to_f32(a), fp.bf16_to_f32(b), nan_word=fp.F32_NAN_PTX), W.BF16_NAN_F2FP)
 
-    return lambda C, *w: rope_hf(C, w[:S.width], w[S.width:])
+
+def bf16_add(C, a, b):
+    """aten's bf16 add: the widened words' f32 sum rounded to bf16, NaN 0x7FFF."""
+    return fp.f32_to_bf16(C, fp.f32_add(C, fp.bf16_to_f32(a), fp.bf16_to_f32(b), nan_word=fp.F32_NAN_PTX), W.BF16_NAN_F2FP)
 
 
-RotaryEmbeddingHeadBf16 = specialized(
-    "RotaryEmbeddingHeadBf16", 1, ("width",), _bf16_head, _bf16_signature,
+def negate(w):
+    return list(w[:15]) + [NOT(w[15])]
+
+
+def _bf16_head(C, x, cos_sin):
+    R = len(x) // 2
+    cos, sin = cos_sin[:R], cos_sin[R:]
+    return [bf16_add(C, bf16_mul(C, v, cos[j % R]), bf16_mul(C, negate(x[j + R]) if j < R else x[j - R], sin[j % R]))
+            for j, v in enumerate(x)]
+
+
+RotaryEmbeddingHeadBf16 = EW.specialized(
+    "RotaryEmbeddingHeadBf16", 1, ("width",), lambda S: lambda C, *w: _bf16_head(C, w[:S.width], w[S.width:]), _bf16_signature,
     doc="bf16(f32(bf16(x_j c_j)) + f32(bf16(r_j s_j))), r = cat(-x2, x1); NaN 0x7FFF")
 
 

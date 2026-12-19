@@ -30,6 +30,7 @@ from verity.circuits.refs import Coll, Explicit, concat, strided_view
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
+from operations.math.log import mufu_lg2, nv_log1pf, nv_logf
 from operations.sample import random_reference as R
 
 __all__ = ["DISTRIBUTIONS", "Philox", "PhiloxCounters", "PhiloxElement", "PhiloxKeys", "PhiloxLane", "PhiloxOffset",
@@ -91,8 +92,6 @@ def _uniform(C, w):
 
 
 def _exponential(C, w):
-    from op_circuits.registry.boolean_sparse_mla_split import mufu_lg2
-
     u = _uniform_nonzero(C, w)
     near_one = gt_u(C, u[:31], const_bits(R.ONE_MINUS_HALF_EPS - 1, 31))
     log = fp.f32_mul(C, mufu_lg2(C, u), const_bits(R.LN2, 32), nan_word=_NAN)
@@ -117,8 +116,6 @@ def tl_rand(C, w):
 
 def gumbel(C, u):
     """``-logf(-log1pf(-u))``, libdevice's FTZ logs, every NaN result 0x7FFFFFFF."""
-    from op_circuits.registry.gumbel_boolean import nv_log1pf, nv_logf
-
     return fp.f32_neg(nv_logf(C, fp.f32_neg(nv_log1pf(C, fp.f32_neg(u)))))
 
 

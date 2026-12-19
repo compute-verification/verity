@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from op_circuits.numerics import torch_kernels as TK
+from operations.math import arrays as A
 from operations.loss import log_softmax_reference as LS
 
 U32 = np.uint32
@@ -11,7 +11,7 @@ U32 = np.uint32
 
 def row_end(tile_maxes, tile_sums, x_target) -> np.ndarray:
     """(R, 3): max, logsum, the target's log-probability."""
-    mx, ls = TK.warp_reduce(tile_maxes, TK.max_combine), LS.logf(TK.warp_reduce(tile_sums, TK.add))
+    mx, ls = A.warp_reduce(tile_maxes, A.max_combine), LS.logf(A.warp_reduce(tile_sums, A.add))
     return np.stack([mx, ls, LS.element(x_target, mx, ls)], 1)
 
 

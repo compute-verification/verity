@@ -1,6 +1,5 @@
-"""`RmsNorm_v1{routine="aten"}` and its gradients (`rmsnorm_backward`): the references against the old numpy models and a
-GPU's words, the gates against the references, and the launch rules. Their circuits are the replaced Definitions' at the bindings
-`lowering_compare` compares (none of those is pinned)."""
+"""`RmsNorm_v1{routine="aten"}` and its gradients (`rmsnorm_backward`): the forward's reference against a GPU's words, the
+gates against the references, and the launch rules."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,32 +9,16 @@ import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
 
-from op_circuits.numerics import torch_kernels as TK
-from op_circuits.registry import torch_train as TT
+from operations.math import arrays as A
 from operations.norm import rmsnorm as R
 from operations.norm import rmsnorm_backward as RB
 from operations.norm import rmsnorm_backward_reference as REF
 from operations.norm import rmsnorm_reference as FREF
-from tests.library.circuits import torch_step as NS
 from tests.library.circuits.test_layer_norm import _words
 
 NORMS = Path(__file__).parent / "fixtures" / "torch-training-norm" / "norms.npz"
 EPS = 0x3727C5AC
 U32 = np.uint32
-
-
-def test_references_are_the_old_models():
-    rng = np.random.default_rng(1)
-    x, w, g = _words(rng, 16, 160), _words(rng, 160), _words(rng, 16, 160)
-    y, normed, rstd = FREF.rms_norm("aten", 32, x, w, EPS)
-    old = NS.rms_forward(x, np.broadcast_to(w, x.shape), 32, EPS)
-    assert all(np.array_equal(a, b) for a, b in zip((y, normed, rstd), old))
-    assert np.array_equal(REF.rms_norm_backward(g, x, w, rstd, 32), NS.rms_backward(g, x, np.broadcast_to(w, x.shape), rstd, 32))
-    for rows in (64, 1024, 4096):
-        g, h = _words(rng, 8, rows), _words(rng, 8, rows)
-        splits = RB.column_splits(rows, 576, TT.SM120_SMS, TT.SM120_THREADS)
-        assert splits == TT.column_ctas(rows, 576)
-        assert np.array_equal(REF.rms_norm_weight_gradient(g, h, splits), NS.weight_grad(g, h, rows, 576))
 
 
 def test_forward_reference_is_the_gpu():
@@ -51,8 +34,8 @@ def test_normed_gates_are_the_reference():
     rng = np.random.default_rng(5)
     x, w, r = _words(rng, 16, 8), _words(rng, 16, 8), rng.integers(0, 1 << 32, 16, dtype=np.uint64).astype(U32)
     o = evaluate_words(bind(R.RmsNormNormed, width=8), x, w, r)
-    assert np.array_equal(o[:, 8:], TK.bf16(TK.mul(TK.f32(x), r[:, None])))
-    assert np.array_equal(o[:, :8], TK.bf16_mul(w, o[:, 8:]))
+    assert np.array_equal(o[:, 8:], A.bf16(A.mul(A.f32(x), r[:, None])))
+    assert np.array_equal(o[:, :8], A.bf16_mul(w, o[:, 8:]))
 
 
 def test_weight_gradient_gates_are_the_reference():

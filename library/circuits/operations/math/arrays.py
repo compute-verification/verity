@@ -12,16 +12,20 @@ from verity.circuits.ops.fp32 import F32_NAN
 U32 = np.uint32
 GPU_NAN = 0x7FFFFFFF
 
+
 def as_u32(x: np.ndarray) -> np.ndarray:
     """f32 array -> u32 encodings (bitcast)."""
     return np.ascontiguousarray(x, dtype=np.float32).view(np.uint32)
 
+
 def as_f32(u: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(u, dtype=np.uint32).view(np.float32)
+
 
 def bf16_to_f32_words(w: np.ndarray) -> np.ndarray:
     """bf16 words -> f32 words (exact widening, `Bf16ToF32_v1`)."""
     return np.asarray(w, dtype=np.uint16).astype(np.uint32) << 16
+
 
 def f2fp_bf16(u: np.ndarray) -> np.ndarray:
     """`F2fpBf16_v1` on f32 words: RNE, canonical NaN 0x7FFF."""
@@ -31,20 +35,25 @@ def f2fp_bf16(u: np.ndarray) -> np.ndarray:
     r[nan] = 0x7FFF
     return r
 
+
 def ftz(u: np.ndarray) -> np.ndarray:
     """Flush subnormal f32 encodings to signed zero."""
     u = np.asarray(u, dtype=np.uint32)
     sub = ((u & 0x7F800000) == 0) & ((u & 0x007FFFFF) != 0)
     return np.where(sub, u & 0x80000000, u)
 
+
 def _f32_binop(a: np.ndarray, b: np.ndarray, op) -> np.ndarray:
     return as_u32(op(as_f32(a), as_f32(b)))
+
 
 def add_rn(a, b):
     return _f32_binop(a, b, np.add)
 
+
 def mul_rn(a, b):
     return _f32_binop(a, b, np.multiply)
+
 
 def _round_to_odd64(s: np.ndarray, e: np.ndarray) -> np.ndarray:
     """s (f64) already = RN64(x), e = x - s exactly (f64).  Returns the f64 round-to-odd of x."""
@@ -62,6 +71,7 @@ def _round_to_odd64(s: np.ndarray, e: np.ndarray) -> np.ndarray:
     mag = (si & np.int64((1 << 63) - 1)) + np.where(move, delta, np.int64(0))
     out = np.where(move, sign | mag, si)
     return out.view(np.float64)
+
 
 def fma_rn(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
     """`F32Fma_v1` vectorised: RN32(a * b + c) on f32 word arrays."""
@@ -81,9 +91,11 @@ def fma_rn(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
     out = np.where(nan, U32(F32_NAN), out)
     return out
 
+
 def fma_ftz(a, b, c):
     """`F32FmaFtz_v1`: ftz(RN(ftz(a)*ftz(b) + ftz(c)))."""
     return ftz(fma_rn(ftz(a), ftz(b), ftz(c)))
+
 
 def mufu_ex2_ftz(x: np.ndarray, table: np.ndarray | None = None) -> np.ndarray:
     """`MufuEx2Ftz_v1` (`ex2.approx.ftz.f32`) on f32 words: table T[j] with the fixed-point reduction rule."""
@@ -118,6 +130,7 @@ def mufu_ex2_ftz(x: np.ndarray, table: np.ndarray | None = None) -> np.ndarray:
     out = np.where(nan, np.uint32(0x7FFFFFFF), out)
     return out
 
+
 def mufu_rcp_core(x: np.ndarray, R: np.ndarray) -> np.ndarray:
     """`rcp.approx.ftz.f32` bit rule."""
     x = np.asarray(x, dtype=np.uint32)
@@ -136,50 +149,64 @@ def mufu_rcp_core(x: np.ndarray, R: np.ndarray) -> np.ndarray:
     out = np.where(nan, np.uint32(0x7FFFFFFF), out)
     return out.astype(np.uint32)
 
+
 def canon(u) -> np.ndarray:
     u = np.asarray(u, U32)
     nan = ((u & 0x7F800000) == 0x7F800000) & ((u & 0x007FFFFF) != 0)
     return np.where(nan, U32(GPU_NAN), u)
 
+
 def _op(f, *xs) -> np.ndarray:
     with np.errstate(all="ignore"):
         return canon(as_u32(f(*(as_f32(np.asarray(x, U32)) for x in np.broadcast_arrays(*xs)))))
 
+
 def add(a, b):
     return _op(np.add, a, b)
+
 
 def mul(a, b):
     return _op(np.multiply, a, b)
 
+
 def div(a, b):
     return _op(np.divide, a, b)
+
 
 def fma(a, b, c):
     a, b, c = np.broadcast_arrays(np.asarray(a, U32), np.asarray(b, U32), np.asarray(c, U32))
     return canon(fma_rn(a, b, c))
 
+
 def neg(a):
     return np.asarray(a, U32) ^ U32(0x80000000)
+
 
 def gt(a, b) -> np.ndarray:
     with np.errstate(all="ignore"):
         return as_f32(np.asarray(a, U32)) > as_f32(np.asarray(b, U32))
 
+
 def f32(h) -> np.ndarray:
     return bf16_to_f32_words(h)
+
 
 def bf16(u) -> np.ndarray:
     return f2fp_bf16(np.asarray(u, U32))
 
+
 def bf16_mul(a, b):
     return bf16(mul(f32(a), f32(b)))
+
 
 def bf16_add(a, b):
     return bf16(add(f32(a), f32(b)))
 
+
 def is_nan(u) -> np.ndarray:
     u = np.asarray(u, U32)
     return ((u & 0x7F800000) == 0x7F800000) & ((u & 0x007FFFFF) != 0)
+
 
 def fmaxf(a, b) -> np.ndarray:
     """``fmaxf`` (`F32Fmaxf_v1`): the larger, +0 over -0; a NaN operand yields the other, two NaNs 0x7FFFFFFF."""
@@ -190,9 +217,11 @@ def fmaxf(a, b) -> np.ndarray:
     m = np.where(na, b, np.where(nb, a, m))
     return np.where(na & nb, U32(GPU_NAN), m)
 
+
 def max_combine(a, b) -> np.ndarray:
     """`Max`'s ``a < b ? b : a``."""
     return np.where(gt(b, a), np.asarray(b, U32), np.asarray(a, U32))
+
 
 def warp_reduce(v, op) -> np.ndarray:
     """``cuda_utils::WarpReduce``'s value at lane 0 over the last axis (32): ``s_l = op(s_l, s_{l+h})`` for h = 16 .. 1."""

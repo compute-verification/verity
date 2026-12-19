@@ -19,6 +19,7 @@ from __future__ import annotations
 from functools import cache
 from typing import Callable
 
+import numpy as np
 from verity.circuits import boolean as BL
 from verity.circuits.boolean import trace as TR
 from verity.circuits.defs import CompositeDefinition, bind
@@ -34,8 +35,9 @@ from verity.circuits.refs import Coll, Explicit, array_of, coll_concat, concat, 
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry.boolean_dsa import bit_ops
+from operations.math.float import row_sum
 from operations.replay import own_gates, replay_traced, replayed, split
+from operations.steps import bit_ops
 
 __all__ = ["ROUTINES", "RmsNorm", "RmsNormApply", "RmsNormBlockApply", "RmsNormMeanSquare", "RmsNormNormed", "RmsNormScale",
            "launch", "reduce_lanes"]
@@ -724,11 +726,9 @@ def _aten_lanes(S) -> int:
 
 
 def _mean_square(C, x, eps, lanes: int):
-    from op_circuits.registry import torch_train as TT
-
     x32 = [fp.bf16_to_f32(v) for v in x]
-    s = TT.row_sum(C, [fp.f32_mul(C, a, a, nan_word=fp.F32_NAN_PTX) for a in x32], lanes)
-    mean = fp.f32_mul(C, s, fp.f32_const(TT.mean_factor(len(x))), nan_word=fp.F32_NAN_PTX)
+    s = row_sum(C, [fp.f32_mul(C, a, a, nan_word=fp.F32_NAN_PTX) for a in x32], lanes)
+    mean = fp.f32_mul(C, s, fp.f32_const(int((np.float32(1) / np.float32(len(x))).view(np.uint32))), nan_word=fp.F32_NAN_PTX)
     return fp.f32_add(C, mean, list(eps), nan_word=fp.F32_NAN_PTX)
 
 
@@ -743,10 +743,11 @@ RmsNormMeanSquare = EW.specialized(
     doc="RN(RN(sum RN(f32(x)^2) * RN(1 / width)) + eps), the sum in Reduce.cuh's float4 order at block lanes; NaN 0x7FFFFFFF")
 
 
-def _normed(S):
-    from op_circuits.registry import torch_train as TT
-
-    return lambda C, *e: TT.rmsnorm_out(C, e[:S.width], e[S.width:2 * S.width], e[2 * S.width])
+def _normed(C, x, weight, rstd):
+    normed = [fp.f32_to_bf16(C, fp.f32_mul(C, fp.bf16_to_f32(v), rstd, nan_word=fp.F32_NAN_PTX), W.BF16_NAN_F2FP) for v in x]
+    y = [fp.f32_to_bf16(C, fp.f32_mul(C, fp.bf16_to_f32(a), fp.bf16_to_f32(b), nan_word=fp.F32_NAN_PTX), W.BF16_NAN_F2FP)
+         for a, b in zip(weight, normed, strict=True)]
+    return y + normed
 
 
 def _normed_signature(S):
@@ -755,7 +756,8 @@ def _normed_signature(S):
 
 
 RmsNormNormed = EW.specialized(
-    "RmsNormNormed", 1, ("width",), _normed, _normed_signature,
+    "RmsNormNormed", 1, ("width",),
+    lambda S: lambda C, *e: _normed(C, e[:S.width], e[S.width:2 * S.width], e[2 * S.width]), _normed_signature,
     doc="(y, normed): normed = bf16(RN(f32(x) * rstd)), y = bf16(RN(f32(weight) * f32(normed))); NaN 0x7FFF")
 
 

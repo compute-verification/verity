@@ -18,12 +18,13 @@ adds. Every NaN is 0x7FFF. `launch` binds the statics; the reference is `rmsnorm
 """
 from __future__ import annotations
 
+import numpy as np
 from verity.circuits import boolean as BL
 from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
-from op_circuits.registry import torch_train as TT
+from operations.math.float import row_sum
 from operations.norm.rmsnorm import ATEN_WIDTH, WARP, reduce_lanes
 
 __all__ = ["RmsNormBackward", "RmsNormBackwardWeight", "column_splits", "launch"]
@@ -49,9 +50,29 @@ def _backward_signature(S):
     return (("gradient", row), ("x", row), ("weight", row), ("rstd", F32)), row
 
 
+def _mul(C, a, b):
+    return fp.f32_mul(C, a, b, nan_word=NAN)
+
+
+def _constant(value: float) -> list:
+    return fp.f32_const(int(np.float32(value).view(np.uint32)))
+
+
+def _backward(C, gradient, x, weight, rstd, lanes: int):
+    x32 = [fp.bf16_to_f32(v) for v in x]
+    g = [fp.bf16_to_f32(fp.f32_to_bf16(C, _mul(C, fp.bf16_to_f32(a), fp.bf16_to_f32(b)), BF16_NAN))
+         for a, b in zip(gradient, weight, strict=True)]
+    ga = [_mul(C, gi, rstd) for gi in g]
+    gr = row_sum(C, [_mul(C, gi, xi) for gi, xi in zip(g, x32)], lanes)
+    gv = _mul(C, _mul(C, gr, _constant(-0.5)), _mul(C, _mul(C, rstd, rstd), rstd))
+    gp = _mul(C, gv, _constant(1.0 / len(x)))
+    gb = [_mul(C, gp, _mul(C, xi, _constant(2.0))) for xi in x32]
+    return [fp.f32_to_bf16(C, fp.f32_add(C, a, b, nan_word=NAN), BF16_NAN) for a, b in zip(ga, gb)]
+
+
 RmsNormBackward = specialized(
     "RmsNormBackward", 1, ("width", "block"),
-    lambda S: lambda C, *e: TT.rmsnorm_backward(C, e[:S.width], e[S.width:2 * S.width], e[2 * S.width:3 * S.width],
+    lambda S: lambda C, *e: _backward(C, e[:S.width], e[S.width:2 * S.width], e[2 * S.width:3 * S.width],
                                                 e[3 * S.width], _block(S)),
     _backward_signature,
     doc="g = f32(bf16(gradient * weight)); bf16(RN(g rstd) + RN(RN(RN(RN(gr -0.5) RN(RN(rstd rstd) rstd)) f32(1/width)) "
@@ -67,11 +88,51 @@ def _weight_signature(S):
     return (("gradient", col), ("normed", col)), BF16
 
 
+def column_sum(C, p, splits: int):
+    """`Reduce.cuh`'s sum of one column's f32 words p at ``splits`` CTAs, ``+0`` its identity: thread y of CTA c (y < 4) reads rows
+    y + 4c, then every 4 * splits, into accumulator i of four in turn, combined ((a0 + a1) + a2) + a3; `block_y_reduce` adds y2 to
+    y0 and y3 to y1, then y1 to y0. With CTAs, the last block's thread y adds partials y, y + 4, .. to +0 and reduces again."""
+    M, stride = len(p), 4 * splits
+    zero = fp.f32_const(0)
+
+    def add(a, b):
+        return fp.f32_add(C, a, b, nan_word=NAN)
+
+    def block_y(ys):
+        return add(add(ys[0], ys[2]), add(ys[1], ys[3]))
+
+    parts = []
+    for c in range(splits):
+        ys = []
+        for y in range(4):
+            idx, acc = y + 4 * c, [zero] * 4
+            while idx + 3 * stride < M:
+                acc = [add(a, p[idx + i * stride]) for i, a in enumerate(acc)]
+                idx += 4 * stride
+            for i in range(4):
+                if idx >= M:
+                    break
+                acc[i] = add(acc[i], p[idx])
+                idx += stride
+            ys.append(add(add(add(acc[0], acc[1]), acc[2]), acc[3]))
+        parts.append(block_y(ys))
+    if splits == 1:
+        return parts[0]
+    ys = []
+    for y in range(4):
+        v = zero
+        for j in range(y, splits, 4):
+            v = add(v, parts[j])
+        ys.append(v)
+    return block_y(ys)
+
+
+
 def _weight_build(S):
     def build(C, *e):
-        p = [fp.bf16_to_f32(fp.f32_to_bf16(C, fp.f32_mul(C, fp.bf16_to_f32(a), fp.bf16_to_f32(b), nan_word=NAN), BF16_NAN))
+        p = [fp.bf16_to_f32(fp.f32_to_bf16(C, _mul(C, fp.bf16_to_f32(a), fp.bf16_to_f32(b)), BF16_NAN))
              for a, b in zip(e[:S.rows], e[S.rows:], strict=True)]
-        return fp.f32_to_bf16(C, TT.column_sum(C, p, S.splits), BF16_NAN)
+        return fp.f32_to_bf16(C, column_sum(C, p, S.splits), BF16_NAN)
     return build
 
 

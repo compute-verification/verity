@@ -1,5 +1,5 @@
-"""CPython's float arithmetic on x86-64 Linux as Boolean builders: SSE2's f64 add, subtract and multiply, the FMA3 fused
-multiply-add (round to nearest even, subnormals kept, overflow to infinity), the cast to f32, and glibc 2.39's ``pow`` as its
+"""CPython's float arithmetic on x86-64 Linux as Boolean builders: SSE2's f64 add, subtract, multiply and divide, the FMA3 fused
+multiply-add (round to nearest even, subnormals kept, overflow to infinity), the casts to and from f32, and glibc 2.39's ``pow`` as its
 FMA variant computes it (`__pow_fma`, the ifunc's choice on a CPU with FMA and AVX2), on its main path.
 
 Every NaN result is the canonical 0x7FF8000000000000, and an f32 one 0x7FC00000: no operand's payload or sign is kept.
@@ -14,7 +14,7 @@ one `f64_fma`; the tables `pow_tables`') for x a positive normal and y with ``|y
 """
 from __future__ import annotations
 
-from verity.circuits.boolean.forms import NOT, OR, ZERO, add, and_reduce, const_bits, multiply, mux, sub
+from verity.circuits.boolean.forms import NOT, OR, ZERO, add, and_reduce, const_bits, multiply, mux, or_reduce, sub
 from verity.circuits.silicon import fp
 
 from operations.math import pow_tables as D
@@ -131,6 +131,32 @@ def f64_fma(C, a, b, c):
     return specials(C, r, nan, OR(C, prod_inf, Cc.inf), mux(C, prod_inf, [sp], [Cc.s])[0])
 
 
+def f64_div(C, a, b):
+    """``RN(a / b)`` (divsd): `fp.f32_div` at binary64, the normalized significands' quotient to 56 bits by restoring
+    division, the remainder as sticky."""
+    A, B = unpack(C, a), unpack(C, b)
+    s = A.s ^ B.s
+    ga, lza, _ = fp._normalize_sig(C, A)
+    gb, lzb, _ = fp._normalize_sig(C, B)
+    ga, gb = [ZERO] * (53 - len(ga)) + ga, [ZERO] * (53 - len(gb)) + gb
+    r, q = list(ga) + [ZERO], []
+    for _ in range(56):
+        d, borrow = sub(C, r, gb + [ZERO], 54)
+        q.append(NOT(borrow))
+        r = mux(C, borrow, r, d)
+        r = [ZERO] + r[:53]
+    M = [or_reduce(C, r)] + q[::-1]
+    # a / b = M 2^(Ea - Eb - 56), Ea = e_eff - lz: round_fp's E = Ea - Eb + 1023, carried as E + 2048
+    E_b = add(C, add(C, A.e_eff, const_bits(3071, 14), width=14), lzb, width=14)
+    E_b, _ = sub(C, E_b, add(C, B.e_eff, lza, width=14), 14)
+    word = fp.round_fp(C, s, E_b, 2048, M, s, 11, 52)
+    zero = OR(C, C.AND(B.inf, NOT(A.inf)), C.AND(A.zero, NOT(B.zero)))
+    word = mux(C, zero, [ZERO] * 63 + [s], word)
+    invalid = OR(C, C.AND(A.zero, B.zero), C.AND(A.inf, B.inf))
+    inf = OR(C, invalid, OR(C, C.AND(A.inf, NOT(B.inf)), C.AND(B.zero, NOT(A.zero))))
+    return specials(C, word, OR(C, OR(C, A.nan, B.nan), invalid), inf, s)
+
+
 def f64_to_f32(C, x):
     """``(cvtsd2ss(x), refused)``: x rounded to the nearest f32 (subnormals kept, overflow to infinity), and whether torch's
     ``Scalar::to<float>()`` refuses it, x finite and ``|x| > FLT_MAX`` (`c10::checked_convert`)."""
@@ -139,6 +165,13 @@ def f64_to_f32(C, x):
     r = fp.specials(C, r, X.nan, X.inf, X.s)
     big = NOT(u_less(C, x[:63], F64_FLT_MAX + 1))
     return r, C.AND(big, NOT(X.e_max))
+
+
+def f32_to_f64(C, x):
+    """cvtss2sd: the f32 x as the f64 of equal value (exact)."""
+    X = fp.unpack(C, x)
+    r = fp.round_fp(C, X.s, X.e_eff + [ZERO] * 4, -896, X.sig, X.s, 11, 52, underflow=False)
+    return specials(C, r, X.nan, X.inf, X.s)
 
 
 def s12_to_f64(C, k):

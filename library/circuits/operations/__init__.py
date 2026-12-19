@@ -14,9 +14,13 @@ def _load() -> list[str]:
 
 
 def _families() -> tuple:
-    from operations.math.words import boolean_families
+    import re
 
-    return boolean_families()
+    from operations.math.words import boolean_families
+    from operations.reference import gather_on_bits
+
+    return (*boolean_families(),
+            (re.compile(r"^ReferenceGather(Bf16|F32)x(\d+)_v1$"), lambda m: gather_on_bits(m[1].lower(), int(m[2]))))
 
 
 catalog_loader(_load, _families)

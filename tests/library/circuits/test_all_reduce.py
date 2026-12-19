@@ -1,31 +1,18 @@
-"""`AllReduce_v1` and `AllGather_v1`: the reference against the word Definitions they replace, the gates against the reference,
-the lowering against the replaced Boolean Definitions' pinned digests, and the launch rule against the old dispatch."""
+"""`AllReduce_v1` and `AllGather_v1`: the gates against the reference, and the launch rule."""
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
-from verity.circuits.evaluation.reference import evaluate
 
 from operations.collective import all_reduce as A
 from operations.collective import all_reduce_reference as R
-from tests.library.circuits import lowering_compare as L
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 RNG = np.random.default_rng(11)
 EDGES = np.array([0x0000, 0x8000, 0x0001, 0x8001, 0x007F, 0x807F, 0x7F80, 0xFF80, 0x7FC0, 0x7F7F, 0xFF7F, 0x3F80, 0xBF80], np.uint16)
 H200 = ((((((0, (1, 2)), 3), 5), 6), 4), 7)
 BALANCED = (((0, 1), (2, 3)), ((4, 5), (6, 7)))
-SHOT = {1: "one_shot", 2: "two_shot"}
-TREES = (A.chain(tuple(range(8))),) * 4 + (BALANCED,) * 4
-
-
-def _pin(module: str, key: str) -> dict:
-    return json.loads((OLD / f"{module}.circuit-check.json").read_text())["definitions"][key]
 
 
 def _parts(n: int, world: int, N: int) -> np.ndarray:
@@ -42,63 +29,6 @@ def _parts(n: int, world: int, N: int) -> np.ndarray:
 def _statics(world, width, reduction, order, flush_to_zero=False, shot=None, fusion=None):
     return dict(world=world, width=width, reduction=reduction, order=order, flush_to_zero=flush_to_zero, shot=shot,
                 fusion=fusion)
-
-
-def _cases():
-    from op_circuits.registry import tp_allreduce as TA
-    from op_circuits.registry import tp_allreduce_ring as TR
-    from op_circuits.registry import tp_allreduce_trtllm as TT
-
-    out = [(bind(TA.AllReduceMnnvl, WORLD=8, N=16, SHOT=s), A.launch("mnnvl", 8, 1 if s == 1 else 4096, 16, first=0, rows=1)) for s in (1, 2)]
-    out += [(bind(TA.AllReduceNcclTree, WORLD=4, SIZE=16, CHAIN=(2, 0, 3, 1)), A.launch("nccl_tree", 4, 1, 16, node={"chain": (2, 0, 3, 1)}))]
-    out += [(bind(TA.AllReduceCustom, WORLD=8, SIZE=64, STAGE=2), A.launch("custom", 8, 1, 64, node={"stage": 2}))]
-    out += [(bind(TA.AllReduceMultimem, WORLD=8, SIZE=128, TREES=TREES, FTZ=f), A.launch("multimem", 8, 1, 128, node={"trees": TREES, "flush_to_zero": f}))
-            for f in (False, True)]
-    out += [(bind(TR.AllReduceNcclRing, WORLD=4, SIZE=64, RING=(1, 3, 0, 2), CHANNELS=2),
-             A.launch("nccl_ring", 4, 1, 64, node={"ring": (1, 3, 0, 2), "channels": 2}))]
-    out += [(bind(TT.AllReduceTrtllm, WORLD=8, N=16, SHOT=s, FP32ACC=acc),
-             _statics(8, 16, "f32" if acc else "bf16", ((16, A.chain(tuple(range(8)))),), True, SHOT[s])) for s in (1, 2) for acc in (False, True)]
-    return out
-
-
-@pytest.mark.parametrize("old,statics", _cases(), ids=lambda x: getattr(x, "id", None) and x.id.split("{")[0])
-def test_reference_is_the_replaced_word_definitions(old, statics):
-    parts = _parts(6, statics["world"], statics["width"])
-    for p in parts:
-        want = np.array(evaluate(old, [int(x) for x in p.reshape(-1)]), np.uint16)
-        assert np.array_equal(R.all_reduce(p, statics["reduction"], statics["order"], statics["flush_to_zero"], statics["shot"]), want)
-
-
-def test_reference_is_the_served_chain_but_for_nan():
-    """The served chain's old Definition rounds a NaN to aten's 0x7FC0; NCCL's ``__hadd2`` gives 0x7FFF."""
-    from op_circuits.registry import b1_tp2
-
-    for p in _parts(8, 4, 16):
-        want = np.array(evaluate(bind(b1_tp2.AllReduce, WORLD=4, N=16), [int(x) for x in p.reshape(-1)]), np.uint16)
-        got = R.all_reduce(p, "bf16", ((16, A.nested((0, 1, 2, 3))),))
-        assert np.array_equal(np.where(want == 0x7FC0, np.uint16(0x7FFF), want), got)
-
-
-@pytest.mark.parametrize("shot", (1, 2))
-def test_fused_reference_is_the_replaced_word_definitions(shot):
-    from op_circuits.registry import tp_allreduce as TA
-
-    parts, res, w = _parts(1, 2, 256)[0], _parts(1, 1, 256)[0, 0], _parts(1, 1, 256)[0, 0]
-    old = bind(TA.AllReduceRmsNormMnnvl, WORLD=2, N=256, SHOT=shot, CLUSTER=1, EPS=1e-5, FMA=shot == 2)
-    want = np.array(evaluate(old, [int(x) for x in parts.reshape(-1)], [int(x) for x in res], [int(x) for x in w]), np.uint16)
-    a = R.all_reduce(parts, "lamport", ((256, (0, 1)),), True, SHOT[shot])
-    r = R.residual(a, res, "lamport")
-    assert np.array_equal(np.concatenate([R.rmsnorm(r, w, "lamport", SHOT[shot], 1, 1e-5, shot == 2), r]), want)
-
-
-def test_fused_trtllm_reference_is_the_replaced_word_definition():
-    from op_circuits.registry import tp_allreduce_trtllm as TT
-
-    parts, res, w = _parts(1, 8, 512)[0], _parts(1, 1, 512)[0, 0], _parts(1, 1, 512)[0, 0]
-    old = bind(TT.AllReduceRmsNormTrtllm, WORLD=8, N=512, SHOT=2, CLUSTER=2, EPS=1e-5, FMA=True)
-    want = np.array(evaluate(old, [int(x) for x in parts.reshape(-1)], [int(x) for x in res], [int(x) for x in w]), np.uint16)
-    r = R.residual(R.all_reduce(parts, "f32", ((512, A.chain(tuple(range(8)))),), True, "two_shot"), res, "f32")
-    assert np.array_equal(np.concatenate([R.rmsnorm(r, w, "f32", "two_shot", 2, 1e-5, True), r]), want)
 
 
 @pytest.mark.parametrize("statics", [
@@ -122,47 +52,6 @@ def test_gather_gates_are_the_reference():
     assert np.array_equal(got, np.stack([R.all_gather(p, t) for p, t in zip(parts, tail)]))
 
 
-@pytest.mark.parametrize("module,key,target", [
-    ("boolean_tp_allreduce", "AllReduceNcclTreeCoordinate_v2{WORLD=8,CHAIN=(0,1,2,3,4,5,6,7)}",
-     lambda: bind(A.AllReduceElement, world=8, reduction="bf16", tree=A.nested(tuple(range(8))), flush_to_zero=False, shot=None)),
-    ("boolean_tp_allreduce", "AllReduceNcclTree_v2{WORLD=4,SIZE=8,CHAIN=(2,0,3,1)}",
-     lambda: bind(A.AllReduce, **A.launch("nccl_tree", 4, 1, 8, node={"chain": (2, 0, 3, 1)}))),
-    ("boolean_tp_combine", "AllReduceResidualMnnvlCoordinate_v2{WORLD=8,SHOT=2}",
-     lambda: bind(A.AllReduce, **_statics(8, 1, "lamport", ((1, A.chain(tuple(range(8)))),), True, "two_shot", "residual"))),
-    ("boolean_sigma", "AllReduceResidualMnnvl_v2{WORLD=2,N=2,SHOT=1}",
-     lambda: bind(A.AllReduce, **_statics(2, 2, "lamport", ((2, (0, 1)),), True, "one_shot", "residual"))),
-    ("boolean_sigma", "AllGather_v2{WORLD=2,N=2}", lambda: bind(A.AllGather, world=2, width=2, tail=None)),
-])
-def test_lowering_is_the_replaced_definitions(module, key, target):
-    got = L.lower(target())
-    assert (got.ands, got.type) == (_pin(module, key)["and"], _pin(module, key)["type"]), key
-
-
-def test_launch_is_the_old_dispatch():
-    from op_circuits.registry import tp_allreduce as TA
-    from op_circuits.registry import tp_allreduce_ring as TR
-    from op_circuits.registry import tp_allreduce_trtllm as TT
-
-    for M in (1, 10, 11, 42, 300):
-        assert A.launch("mnnvl", 8, M, 6144, rows=1)["shot"] == SHOT[TA.mnnvl_shot(M, 6144, 8)]
-        assert A.mnnvl_cluster(M, 6144, 132) == TA.mnnvl_grid(M, 6144, 132)[1]
-        for fused in (False, True):
-            assert A.launch("trtllm", 8, M, 6144, rows=1, fused="residual" if fused else None)["shot"] == SHOT[TT.trtllm_shot(M, 6144, 8, fused=fused)]
-    size = 3 * 16384
-    order = A.launch("nccl_ring", 8, 3, 16384, node={"ring": tuple(range(8)), "channels": 4})["order"]
-    old = TR.nccl_ring_runs(8, size, 4)
-    assert sum(n for n, _ in order) == size and len(order) <= len(old)
-    at = 0
-    for n, t in order:
-        assert all(A.nested(TR.nccl_ring_chain(tuple(range(8)), c)) == t for lo, hi, c in old if at <= lo < at + n)
-        at += n
-    for stage in (1, 2):
-        got = A.launch("custom", 8, 4, 16, first=1, rows=1, node={"stage": stage})["order"]
-        want = [(min(hi, 32) - max(lo, 16), A.chain(TA.custom_order(8, s))) for lo, hi, s in TA.custom_owners(8, 64, stage) if lo < 32 and hi > 16]
-        assert list(got) == want
-    assert A.custom_stage(8, 300 * 1024) == 2 and A.custom_stage(4, 300 * 1024) == 1
-
-
 @pytest.mark.parametrize("reduction,shot", [("lamport", "one_shot"), ("lamport", "two_shot"), ("f32", "two_shot")])
 def test_residual_gates_are_the_reference(reduction, shot):
     parts, res = _parts(32, 8, 8), _parts(32, 1, 8)[:, 0]
@@ -170,3 +59,31 @@ def test_residual_gates_are_the_reference(reduction, shot):
     got = evaluate_words(bind(A.AllReduce, **_statics(8, 8, reduction, order, True, shot, "residual")), parts, res)
     want = np.stack([R.residual(R.all_reduce(p, reduction, order, True, shot), r, reduction) for p, r in zip(parts, res)])
     assert np.array_equal(got, want)
+
+
+def test_launch():
+    ranks = tuple(range(8))
+    shots = {m: A.launch("mnnvl", 8, m, 6144, rows=1)["shot"] for m in (1, 10, 11, 42, 300)}
+    assert shots == {1: "one_shot", 10: "one_shot", 11: "two_shot", 42: "two_shot", 300: "two_shot"}
+    assert [A.mnnvl_cluster(m, 6144, 132) for m in (1, 10, 11, 42, 300)] == [8, 8, 8, 2, 1]
+    for fused in (None, "residual"):
+        assert [A.launch("trtllm", 8, m, 6144, rows=1, fused=fused)["shot"] for m in (42, 300)] == ["one_shot", "two_shot"]
+    order = A.launch("nccl_ring", 8, 3, 16384, node={"ring": ranks, "channels": 4})["order"]
+    assert len(order) == 24 and sum(n for n, _ in order) == 3 * 16384
+    assert order[:2] == ((2048, A.nested((0, 7, 6, 5, 4, 3, 2, 1))), (2048, A.nested((1, 0, 7, 6, 5, 4, 3, 2))))
+    assert A.launch("custom", 8, 4, 16, first=1, rows=1, node={"stage": 1})["order"] == ((16, A.chain(ranks)),)
+    assert A.launch("custom", 8, 4, 16, first=1, rows=1, node={"stage": 2})["order"] == (
+        (8, A.chain((2, 3, 4, 5, 6, 7, 0, 1))), (8, A.chain((3, 4, 5, 6, 7, 0, 1, 2))))
+    assert A.custom_stage(8, 300 * 1024) == 2 and A.custom_stage(4, 300 * 1024) == 1
+
+
+@pytest.mark.parametrize("reduction,world,width,shot,cluster,fma", [("lamport", 2, 256, "one_shot", 1, False),
+                                                                   ("lamport", 2, 256, "two_shot", 1, True),
+                                                                   ("f32", 8, 512, "two_shot", 2, True)])
+def test_fused_norm_gates_are_the_reference(reduction, world, width, shot, cluster, fma):
+    parts, res, w = _parts(2, world, width), _parts(2, 1, width)[:, 0], _parts(2, 1, width)[:, 0]
+    order = ((width, A.chain(tuple(range(world)))),)
+    got = evaluate_words(bind(A.AllReduce, **_statics(world, width, reduction, order, True, shot, ("rms_norm", cluster, 1e-5, fma))), parts, res, w)
+    for i in range(len(parts)):
+        r = R.residual(R.all_reduce(parts[i], reduction, order, True, shot), res[i], reduction)
+        assert np.array_equal(np.asarray(got[i]).reshape(-1), np.concatenate([R.rmsnorm(r, w[i], reduction, shot, cluster, 1e-5, fma), r]))

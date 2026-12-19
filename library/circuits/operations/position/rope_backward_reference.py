@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from op_circuits.numerics import torch_kernels as TK
+from operations.math import arrays as A
 
 
 def rotary_embedding_backward(gradient, cos_sin) -> np.ndarray:
@@ -11,6 +11,6 @@ def rotary_embedding_backward(gradient, cos_sin) -> np.ndarray:
     g, cs = np.asarray(gradient, np.uint16), np.asarray(cos_sin, np.uint16)[..., None, :]
     R = g.shape[-1] // 2
     c, s = np.concatenate([cs[..., :R]] * 2, -1), np.concatenate([cs[..., R:]] * 2, -1)
-    a, b = TK.bf16_mul(g, c), TK.bf16_mul(g, s)
-    out = TK.bf16_add(a, np.concatenate([b[..., R:], b[..., :R] ^ np.uint32(0x8000)], -1))
+    a, b = A.bf16_mul(g, c), A.bf16_mul(g, s)
+    out = A.bf16_add(a, np.concatenate([b[..., R:], b[..., :R] ^ np.uint32(0x8000)], -1))
     return np.where(out == 0x8000, 0, out).astype(np.uint16)

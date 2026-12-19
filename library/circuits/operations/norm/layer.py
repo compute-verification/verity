@@ -9,14 +9,20 @@ exact f32 constant. `launch` binds the statics; the reference is `layer_referenc
 """
 from __future__ import annotations
 
-from typing import Any, Sequence
+from typing import Sequence
 
 import numpy as np
 from verity.circuits import boolean as BL
 from verity.circuits.defs import CompositeDefinition
+from verity.circuits.ops.boolean import cast as BCAST
+from verity.circuits.ops.boolean import elementwise as EW
+from verity.circuits.ops.boolean import gemm as BG
+from verity.circuits.ops.boolean import mufu as MU
 from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
+
+from operations.math.words import f32c
 
 __all__ = ["LayerNorm", "launch"]
 
@@ -27,17 +33,7 @@ VECTOR, WARP, WARPS = 4, 32, 4
 THREADS = WARP * WARPS
 
 
-def _p() -> dict[str, Any]:
-    from op_circuits.registry import prims as P
-    from op_circuits.registry.b1 import ZERO32
-
-    return {k: boolean_version(v) for k, v in dict(cvt=P.Bf16ToF32, fma=P.F32Fma, mul=P.F32Mul, add=P.F32Add, div=P.F32Div,
-                                                    rsqrt=P.RsqrtApprox, store=P.F2fpBf16, zero=ZERO32).items()}
-
-
 def _constant(B, x: float) -> Coll:
-    from op_circuits.registry.b1 import f32c
-
     return B.call(boolean_version(f32c(float(np.float32(x)))))
 
 
@@ -48,20 +44,20 @@ class _Welford:
         self.mean, self.sigma2, self.count = mean, sigma2, count
 
 
-def _sub(B, p, a, b):
+def _sub(B, a, b):
     """``a - b`` as fma(b, -1, a): one rounding, FADD's word."""
-    return B.call(p["fma"], b, _constant(B, -1.0), a)
+    return B.call(EW.F32Fma, b, _constant(B, -1.0), a)
 
 
-def _online(B, p, st: _Welford, v) -> _Welford:
+def _online(B, st: _Welford, v) -> _Welford:
     count = st.count + 1
     rcp = _constant(B, np.float32(1.0) / np.float32(count))
-    delta = _sub(B, p, v, st.mean)
-    mean = B.call(p["fma"], delta, rcp, st.mean)
-    return _Welford(mean, B.call(p["fma"], delta, _sub(B, p, v, mean), st.sigma2), count)
+    delta = _sub(B, v, st.mean)
+    mean = B.call(EW.F32Fma, delta, rcp, st.mean)
+    return _Welford(mean, B.call(EW.F32Fma, delta, _sub(B, v, mean), st.sigma2), count)
 
 
-def _combine(B, p, zero, b: _Welford, a: _Welford) -> _Welford:
+def _combine(B, zero, b: _Welford, a: _Welford) -> _Welford:
     """``cuWelfordCombine(b, a)``, the kernel's own operand first; ``nA * mA + nB * mB`` is fma(nA, mA, nB * mB) and the
     variance's last product is fused into its add, as nvcc contracts them."""
     count = a.count + b.count
@@ -69,11 +65,11 @@ def _combine(B, p, zero, b: _Welford, a: _Welford) -> _Welford:
         return _Welford(zero, zero, 0)
     coef = np.float32(1.0) / np.float32(count)
     na, nb = _constant(B, np.float32(a.count) * coef), _constant(B, np.float32(b.count) * coef)
-    delta = _sub(B, p, b.mean, a.mean)
-    mean = B.call(p["fma"], na, a.mean, B.call(p["mul"], nb, b.mean))
-    s = B.call(p["add"], a.sigma2, b.sigma2)
-    ddc = B.call(p["mul"], B.call(p["mul"], delta, delta), _constant(B, a.count))
-    return _Welford(mean, B.call(p["fma"], ddc, nb, s), count)
+    delta = _sub(B, b.mean, a.mean)
+    mean = B.call(EW.F32Fma, na, a.mean, B.call(EW.F32Mul, nb, b.mean))
+    s = B.call(EW.F32Add, a.sigma2, b.sigma2)
+    ddc = B.call(EW.F32Mul, B.call(EW.F32Mul, delta, delta), _constant(B, a.count))
+    return _Welford(mean, B.call(EW.F32Fma, ddc, nb, s), count)
 
 
 def _signature(S):
@@ -85,28 +81,28 @@ def _signature(S):
 
 def _body(B, S, x, weight, bias, eps):
     """Each thread's Welford fold, the warps' and the block's combines, ``rsqrt.approx(var + eps)``, then each output word."""
-    p, N = _p(), S.width
-    xf = B.batch(p["cvt"], x, axes=(0,))
-    zero = B.call(p["zero"])
+    N = S.width
+    xf = B.batch(BCAST.Bf16ToF32, x, axes=(0,))
+    zero = _constant(B, 0.0)
     threads = []
     for t in range(THREADS):
         st = _Welford(zero, zero, 0)
         for i in range(t, N // VECTOR, THREADS):
             for j in range(VECTOR):
-                st = _online(B, p, st, xf[VECTOR * i + j])
+                st = _online(B, st, xf[VECTOR * i + j])
         threads.append(st)
     warps = []
     for w in range(WARPS):
         lanes = threads[WARP * w:WARP * (w + 1)]
         for offset in (16, 8, 4, 2, 1):
-            lanes = [_combine(B, p, zero, lanes[i], lanes[i + offset]) if i + offset < WARP else lanes[i] for i in range(WARP)]
+            lanes = [_combine(B, zero, lanes[i], lanes[i + offset]) if i + offset < WARP else lanes[i] for i in range(WARP)]
         warps.append(lanes[0])
-    top = _combine(B, p, zero, _combine(B, p, zero, warps[0], warps[2]), _combine(B, p, zero, warps[1], warps[3]))
-    var = B.call(p["div"], top.sigma2, _constant(B, N))
-    rstd = B.call(p["rsqrt"], B.call(p["add"], var, eps))
-    wf = B.batch(p["cvt"], weight, axes=(0,))
-    bf = B.batch(p["cvt"], bias, axes=(0,))
-    outs = [B.call(p["store"], B.call(p["fma"], wf[j], B.call(p["mul"], rstd, _sub(B, p, xf[j], top.mean)), bf[j]))
+    top = _combine(B, zero, _combine(B, zero, warps[0], warps[2]), _combine(B, zero, warps[1], warps[3]))
+    var = B.call(EW.F32Div, top.sigma2, _constant(B, N))
+    rstd = B.call(MU.RsqrtApprox, B.call(EW.F32Add, var, eps))
+    wf = B.batch(BCAST.Bf16ToF32, weight, axes=(0,))
+    bf = B.batch(BCAST.Bf16ToF32, bias, axes=(0,))
+    outs = [B.call(BG.F2fpBf16, B.call(EW.F32Fma, wf[j], B.call(EW.F32Mul, rstd, _sub(B, xf[j], top.mean)), bf[j]))
             for j in range(N)]
     return Coll(Array(N, BF16), concat([o.refs for o in outs]))
 

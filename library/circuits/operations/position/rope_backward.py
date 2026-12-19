@@ -11,11 +11,12 @@ reference is `rope_backward_reference`.
 from __future__ import annotations
 
 from verity.circuits import boolean as BL
+from verity.circuits.boolean.forms import or_reduce
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.types import Array
 
-from op_circuits.registry.torch_attention import rope_hf_backward
+from operations.position.rope import bf16_add, bf16_mul, negate
 
 __all__ = ["RotaryEmbeddingBackward", "RotaryEmbeddingHeadBackward"]
 
@@ -29,8 +30,17 @@ def _head_signature(S):
     return (("gradient", row), ("cos_sin", row)), row
 
 
+def _head(C, gradient, cos_sin):
+    R = len(gradient) // 2
+    cos, sin = cos_sin[:R], cos_sin[R:]
+    a = [bf16_mul(C, g, cos[j % R]) for j, g in enumerate(gradient)]
+    b = [bf16_mul(C, g, sin[j % R]) for j, g in enumerate(gradient)]
+    sums = [bf16_add(C, a[j], b[j + R] if j < R else negate(b[j - R])) for j in range(len(gradient))]
+    return [list(w[:15]) + [C.AND(w[15], or_reduce(C, w[:15]))] for w in sums]
+
+
 RotaryEmbeddingHeadBackward = specialized(
-    "RotaryEmbeddingHeadBackward", 1, ("width",), lambda S: lambda C, *w: rope_hf_backward(C, w[:S.width], w[S.width:]),
+    "RotaryEmbeddingHeadBackward", 1, ("width",), lambda S: lambda C, *w: _head(C, w[:S.width], w[S.width:]),
     _head_signature, doc="bf16(gradient * cos) plus rotate_half's transpose of bf16(gradient * sin), -0 as +0")
 
 

@@ -23,7 +23,7 @@ from verity.circuits.refs import Coll, concat, strided_view
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry.boolean_moe import nv_expf_in, nv_expf_out
+from operations.math.exp import nv_expf_in, nv_expf_out
 from operations.math.float import WarpReduceF32, fmaxf
 from operations.sample import random as P
 
@@ -47,7 +47,7 @@ def add_f32(C, a, b):
     return fp.f32_add(C, a, b, nan_word=fp.F32_NAN_PTX)
 
 
-def _warp_expf(C, x):
+def _expf(C, x):
     f, L = nv_expf_in(C, x)
     return nv_expf_out(C, mufu_ex2(C, f), L)
 
@@ -92,7 +92,7 @@ def softmax_gates(C, xs):
     while off:
         m = [mux(C, f32_gt(C, m[l ^ off], m[l])[0], m[l ^ off], m[l]) for l in range(len(m))]
         off //= 2
-    ex = [[_warp_expf(C, add_f32(C, x, fp.f32_neg(m[l]))) for x in e] for l, e in enumerate(el)]
+    ex = [[_expf(C, add_f32(C, x, fp.f32_neg(m[l]))) for x in e] for l, e in enumerate(el)]
     total = lane_sums(C, ex)
     zero = NOT(or_reduce(C, total[:31]))
     ws = len(el)
@@ -122,21 +122,11 @@ _TORCH = ("model-untested: read from torch v2.15.0's SoftMax.cu (cunn_SoftMaxFor
           "word to `stochastic_reference`")
 
 
-def _add(C, a, b):
-    return fp.f32_add(C, a, b, nan_word=fp.F32_NAN_PTX)
-
-
-def _expf(C, x):
-    from op_circuits.registry.torch_attention import nv_expf
-
-    return nv_expf(C, x)
-
-
 def _step(C, S, acc, x, *mx):
     if S.fold == "max":
         acc = fmaxf(C, acc, x)
     else:
-        acc = _add(C, acc, _expf(C, _add(C, x, fp.f32_neg(mx[0]))))
+        acc = add_f32(C, acc, _expf(C, add_f32(C, x, fp.f32_neg(mx[0]))))
     return [acc, acc]
 
 
@@ -150,7 +140,7 @@ SoftmaxStep = part("SoftmaxStep", ("fold",), _step_signature, _step,
                    "One element of a thread's fold: fmaxf(acc, x), or acc + expf(x - max) (FADD, libdevice expf, FADD); twice.",
                    conformance=_TORCH)
 SoftmaxElement = part("SoftmaxElement", (), lambda S: ((("x", F32), ("max", F32), ("sum", F32)), F32),
-                      lambda C, S, x, mx, s: fp.f32_div(C, _expf(C, _add(C, x, fp.f32_neg(mx))), s, nan_word=fp.F32_NAN_PTX),
+                      lambda C, S, x, mx, s: fp.f32_div(C, _expf(C, add_f32(C, x, fp.f32_neg(mx))), s, nan_word=fp.F32_NAN_PTX),
                       "The epilogue on one element: expf(x - max) / sum (div.rn.f32).", conformance=_TORCH)
 
 

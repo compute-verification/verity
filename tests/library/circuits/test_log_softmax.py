@@ -1,9 +1,5 @@
-"""`operations.loss.log_softmax`: its reference against the numpy model and the Definition it replaces, its gates against its
-reference, its lowering against the replaced Boolean Definitions' pinned digests, its launch rule and refusals."""
+"""`operations.loss.log_softmax`: its gates against its reference, its launch rule and refusals."""
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,16 +8,10 @@ from verity.circuits.evaluation.bits import evaluate_words
 
 from operations.loss import log_softmax as L
 from operations.loss import log_softmax_reference as R
-from tests.library.circuits import lowering_compare as LC
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 V = 12288
 F32_SPECIALS = np.array([0, 0x80000000, 1, 0x80000001, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00001,
                          0x3F800000, 0xBF800000], np.uint32)
-
-
-def _pin(key: str) -> dict:
-    return json.loads((OLD / "torch_loss.circuit-check.json").read_text())["definitions"][key]
 
 
 def _f32(a) -> np.ndarray:
@@ -43,29 +33,15 @@ def _ev(d, *args) -> np.ndarray:
     return np.asarray(evaluate_words(d, *args), np.uint64)
 
 
-def test_the_reference_is_the_replaced_numerics():
-    """One row of 12,288 logits: about 4 s, most of it compiling each side's expf."""
-    from op_circuits.numerics import torch_kernels as TK
-
-    x = _logits(np.random.default_rng(1), 1)
-    ts = R.tiles(x)
-    m = np.stack([R.tile_max(ts[:, w]) for w in range(32)], 1)
-    _same(m, TK.log_softmax_maxes(x))
-    _same(np.stack([R.tile_sum_exp(ts[:, w], m) for w in range(32)], 1), TK.log_softmax_forward(x)[4])
-
-
-def test_the_reference_log_softmax_is_the_replaced_definition():
+def test_the_reference_log_softmax_is_its_numpy_reference():
     from verity.circuits.evaluation.reference import evaluate
-
-    from op_circuits.registry import ref_prims
 
     rng = np.random.default_rng(2)
     x = np.concatenate([_f32(rng.normal(0, 3, (3, 16))), rng.choice(F32_SPECIALS, (1, 16))])
     for f, words in (("f32", x), ("bf16", (x >> 16).astype(np.uint16))):
         for r in words:
-            want = evaluate(bind(ref_prims.LogSoftmaxRef, N=16, DT=f), r.tolist())
-            assert evaluate(bind(L.ReferenceLogSoftmax, width=16, format=f), r.tolist()) == want
-            assert tuple(int(v) for v in R.reference_log_softmax(r, f)) == want
+            got = evaluate(bind(L.ReferenceLogSoftmax, width=16, format=f), r.tolist())
+            assert got == tuple(int(v) for v in R.reference_log_softmax(r, f))
 
 
 def test_a_tiles_max_and_an_element_are_the_reference():
@@ -84,13 +60,6 @@ def test_a_tiles_sum_is_the_reference():
     ts = R.tiles(_logits(np.random.default_rng(4), 2))
     m = np.stack([R.tile_max(ts[:, w]) for w in range(32)], 1)
     _same(_ev(bind(L.LogSoftmaxTileSumExp, width=V), ts[:, 7], m).reshape(-1), R.tile_sum_exp(ts[:, 7], m))
-
-
-@pytest.mark.parametrize("old,new", [("LogSoftmaxAt_v1", L.LogSoftmaxElement),
-                                     ("LogSoftmaxLaneMax_v1{KL=3}", bind(L.LogSoftmaxGroupMax, vectors=3))], ids=str)
-def test_lowering_is_the_replaced_definitions(old, new):
-    got = LC.lower(new)
-    assert (got.ands, got.type) == (_pin(old)["and"], _pin(old)["type"]), old
 
 
 def test_the_launch_rule():

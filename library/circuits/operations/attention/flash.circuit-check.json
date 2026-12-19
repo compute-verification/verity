@@ -1,8 +1,24 @@
 {
  "definitions": {
+  "FlashAttentionExponentShared_v1": {
+   "and": 321,
+   "type": "ad600fc18539de200c84bf9181ca23cb21f8212ea5edd77c64d67523de01b90258504562ecefe2a222c11f4723ebd1ed7543ab5c9c5fb3ad3f977e1bef94c939"
+  },
+  "FlashAttentionExponent_v1": {
+   "and": 4263,
+   "type": "10d0aba7871abe641b85851173180943319e843d3fa3cf8c7cf72ef8c18f4f0ab6fe60608846ab4b59e5b054b1ebf7b19c10cccfd8ef6a8e42e59887d887782d"
+  },
   "FlashAttentionInverse_v1": {
    "and": 947,
    "type": "69089fe76484cba1dd1671e3fcb3b48cec76979659f5355751f70e526a48be316687a9d66306c8ad46b2489015fc665278b4e769963243847d78b0e60b863797"
+  },
+  "FlashAttentionOutputShared_v1": {
+   "and": 57,
+   "type": "1d405b1f2cf6f3f32c09fe21ef89702abb1d9a8f03b4eaba6db47acd637debb9ae4c358ba263e5cad1cc4b1529f35bb9432593f9b380962504d71b2b3166aafd"
+  },
+  "FlashAttentionOutput_v1": {
+   "and": 2511,
+   "type": "fa7f11139af925083dde470a473996115c0f161e685314addb5301f94e8f3bd35cf918f35e3ff522c9550ecb2fda3d60e4badf767bc58f1e7227820185f6eb9e"
   },
   "FlashAttentionSplitEnd_v1{width=16,routine='fa2',scale=0.25}": {
    "and": 48678,

@@ -7,7 +7,7 @@ width^-0.5, saving what its backward reads.
 
 q and k arrive with the rotary embedding applied. Query head h reads KV head h // (heads / kv_heads). Per query row: the scores'
 bmm over the heads (a batched `Matmul_v1`), `EagerAttentionSoftmaxRow_v1` on each head's row (row i sees n[i] keys): y the f32
-softmax row, p its bf16 copy; then P's row against Vᵀ (`Transpose_v1` tiles). The row's softmax is `Softmax_v1`'s warp kernel
+softmax row, p its bf16 copy; then P's row against Vᵀ (`TransposeTile_v1` tiles). The row's softmax is `Softmax_v1`'s warp kernel
 (`softmax.softmax_gates`). The backward is `eager_backward`; the reference is `eager_reference`.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ from verity.circuits.refs import Coll, concat, strided_view, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry.torch_train import Transpose
+from operations.transpose import TransposeTile
 from operations.attention.flash import head_scale
 from operations.linear.matmul import TRAINING_STEP, Matmul
 from operations.softmax import softmax_gates
@@ -44,7 +44,7 @@ NEG_INF = 0xFF800000
 BF16_MIN = 0xFF7F
 #: ``quiet_NaN()``, the softmax's output on a zero sum
 QNAN = 0x7FC00000
-#: a `Transpose_v1` tile's most rows and columns
+#: a `TransposeTile_v1` tile's most rows and columns
 TRANSPOSE_TILE = 128
 #: the bmm's whose rows are width words against keys rows; the others' are keys words against width rows
 OVER_WIDTH = ("qk", "dp")
@@ -107,7 +107,7 @@ EagerAttentionSoftmaxRow = EW.specialized(
 
 def transposes(B, x: Coll, R: int, C: int, bases, stride: int) -> list[Coll]:
     """The R x C matrices of bf16 words in x at word offsets ``bases``, each row ``stride`` words past the last, as their C x R
-    transposes, by `Transpose_v1` tiles of at most TRANSPOSE_TILE square: one batch a tile shape."""
+    transposes, by `TransposeTile_v1` tiles of at most TRANSPOSE_TILE square: one batch a tile shape."""
     L, T = BF16.leaves, TRANSPOSE_TILE
     rows = [(r, min(T, R - r)) for r in range(0, R, T)]
     cols = [(c, min(T, C - c)) for c in range(0, C, T)]
@@ -116,7 +116,7 @@ def transposes(B, x: Coll, R: int, C: int, bases, stride: int) -> list[Coll]:
         at = [(m, r, c) for m in range(len(bases)) for r, n in rows for c, k in cols if (n, k) == (rn, cn)]
         tiles = Coll(Array(len(at), Array(rn, Array(cn, BF16))), concat(
             [strided_view(x, L * (bases[m] + r * stride + c), L * cn, L * stride, 1, L * rn * cn) for m, r, c in at]))
-        y = B.batch(bind(Transpose, R=rn, C=cn), tiles, axes=(0,))
+        y = B.batch(bind(TransposeTile, rows=rn, width=cn), tiles, axes=(0,))
         out.update({k: y[i] for i, k in enumerate(at)})
     return [Coll(Array(C, Array(R, BF16)), concat([out[(m, r, j - j % T)][j % T].refs for j in range(C) for r, _ in rows]))
             for m in range(len(bases))]

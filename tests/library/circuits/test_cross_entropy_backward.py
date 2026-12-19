@@ -1,9 +1,5 @@
-"""`operations.loss.cross_entropy_backward`: its reference against the numpy model of the Definition it replaces, its gates
-against its reference, its lowering against the replaced Boolean Definitions' pinned digests, its launch rule and refusals."""
+"""`operations.loss.cross_entropy_backward`: its gates against its reference, its launch rule and refusals."""
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,16 +10,10 @@ from operations.loss import cross_entropy_backward as L
 from operations.loss import cross_entropy_backward_reference as R
 from operations.loss import log_softmax as LS
 from operations.loss import log_softmax_reference as LR
-from tests.library.circuits import lowering_compare as LC
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 V = 12288
 INVALID = 0xFFFFFF9C
 F32_SPECIALS = np.array([0, 0x80000000, 1, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F800000, 0xFF800000, 0x7FC00000, 0x3F800000], np.uint32)
-
-
-def _pin(key: str) -> dict:
-    return json.loads((OLD / "torch_loss.circuit-check.json").read_text())["definitions"][key]
 
 
 def _f32(a) -> np.ndarray:
@@ -43,18 +33,6 @@ def _same(got, want) -> None:
 
 def _ev(d, *args) -> np.ndarray:
     return np.asarray(evaluate_words(d, *args), np.uint64)
-
-
-def test_the_reference_is_the_replaced_numerics():
-    """Two rows of 12,288 logits: about 3 s, most of it compiling each side's expf."""
-    from op_circuits.numerics import torch_blocks as TB
-
-    x = _logits(np.random.default_rng(1), 2)
-    t = np.array([4096 + 128 * 7 + 2, INVALID], np.uint32)
-    mx = np.array([0x40A00000, 0x41000000], np.uint32)
-    ls = np.full(2, 0x41140000, np.uint32)
-    g = np.array([0xB9800000, 0x7FC00000], np.uint32)
-    _same(R.row_backward(x, t, mx, ls, g), TB.row_backward(x, t, mx, ls, g))
 
 
 def test_the_targets_and_an_elements_gradient_are_the_reference():
@@ -84,13 +62,6 @@ def test_a_tiles_gradient_is_the_reference():
     tg = R.targets(t, g, V)
     got = _ev(bind(L.CrossEntropyBackwardTile, width=V), LR.tiles(x)[:, 7], tg[:, 7], mx, ls, tg[:, 32], g)
     _same(got, LR.tiles(R.row_backward(x, t, mx, ls, g))[:, 7])
-
-
-@pytest.mark.parametrize("old,new", [("LogSoftmaxNllSlots_v1{V=12288}", bind(L.CrossEntropyBackwardTargets, width=V)),
-                                     ("LogSoftmaxNllBackwardElem_v1", L.CrossEntropyBackwardElement)], ids=str)
-def test_lowering_is_the_replaced_definitions(old, new):
-    got = LC.lower(new)
-    assert (got.ands, got.type) == (_pin(old)["and"], _pin(old)["type"]), old
 
 
 def test_the_launch_rule():

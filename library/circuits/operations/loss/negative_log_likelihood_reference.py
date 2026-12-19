@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from op_circuits.numerics import torch_kernels as TK
+from operations.math import arrays as A
 
 U32 = np.uint32
 
@@ -17,10 +17,10 @@ def nll_loss(log_probability, target, width: int, aggregation: str) -> np.ndarra
     T = nll_threads(rows)
     sh = np.zeros((R, T), U32)
     for i in range(rows):
-        sh[:, i % T] = np.where(t[:, i] < width, TK.add(sh[:, i % T], TK.neg(lp[:, i])), sh[:, i % T])
+        sh[:, i % T] = np.where(t[:, i] < width, A.add(sh[:, i % T], A.neg(lp[:, i])), sh[:, i % T])
     stride = T // 2
     while stride:
-        sh[:, :stride] = TK.add(sh[:, :stride], sh[:, stride:2 * stride])
+        sh[:, :stride] = A.add(sh[:, :stride], sh[:, stride:2 * stride])
         stride //= 2
     tw = np.asarray((t < width).sum(1), np.float32).view(U32)
-    return np.stack([TK.div(sh[:, 0], tw) if aggregation == "mean" else sh[:, 0], tw], 1)
+    return np.stack([A.div(sh[:, 0], tw) if aggregation == "mean" else sh[:, 0], tw], 1)

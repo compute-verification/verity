@@ -1,5 +1,4 @@
-"""`LayerNorm_v1`: its gates against its reference, and its launch rule. Its circuit is the lift of the old word
-Definition with eps an input (`lowering_compare` 'sigma:LayerNormAten_v2{N=4}' 'LayerNorm_v1{width=4}')."""
+"""`LayerNorm_v1`: its gates against its reference, and its launch rule."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,7 +6,7 @@ import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
 
-from op_circuits.numerics import torch_kernels as TK
+from operations.math import arrays as A
 from operations.norm import layer as L
 from operations.norm import layer_reference as REF
 
@@ -18,7 +17,7 @@ EDGES = np.array([0x0000, 0x8000, 0x7F80, 0xFF80, 0x7FC0, 0xFFC1, 0x3F80, 0xBF80
 def _words(rng, *shape: int, raw: float = 0.02) -> np.ndarray:
     n = int(np.prod(shape))
     v = (rng.standard_normal(n) * np.exp2(rng.integers(-6, 7, n))).astype(np.float32)
-    out = TK.bf16(v.view(np.uint32)).astype(np.uint16)
+    out = A.bf16(v.view(np.uint32)).astype(np.uint16)
     pick = rng.random(n)
     out = np.where(pick < raw / 2, rng.integers(0, 1 << 16, n).astype(np.uint16), out)
     return np.where(pick > 1 - raw / 2, EDGES[rng.integers(0, len(EDGES), n)], out).reshape(shape)

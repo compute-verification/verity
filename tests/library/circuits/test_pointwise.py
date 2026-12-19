@@ -1,9 +1,5 @@
-"""`Pointwise_v1`: its reference against the word primitives the replaced Definitions call, its gates against its reference, its
-lowering against the replaced Boolean Definitions' pinned digests, and its launch rule."""
+"""`Pointwise_v1`: its reference against the core's word primitives, its gates against its reference, and its launch rule."""
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,9 +9,7 @@ from verity.circuits.ops import fp32 as W
 
 from operations import pointwise as P
 from operations import pointwise_reference as R
-from tests.library.circuits import lowering_compare as L
 
-OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 RNG = np.random.default_rng(11)
 N = 256
 EDGES = {np.uint16: [0x0000, 0x8000, 0x7F80, 0xFF80, 0x7FC0, 0xFFC1, 0x7F81, 0x3F80, 0x0001, 0x8001, 0x7F7F, 0x0080],
@@ -29,8 +23,8 @@ def _words(dtype, n: int = N) -> np.ndarray:
     return np.concatenate([edges, w[len(edges):]])
 
 
-def _old(operation, format, operand, output, x: int, y: int | None) -> int:
-    """One element by the word primitives the replaced Definitions call."""
+def _element(operation, format, operand, output, x: int, y: int | None) -> int:
+    """One element by the core's word primitives."""
     widen = (lambda w: w << 16) if format == "bf16" else (lambda w: w)
     if isinstance(operand, tuple):
         y = P.constant_bits(operation, operand[1])
@@ -70,10 +64,10 @@ def _inputs(format, operand, n=N):
 
 
 @pytest.mark.parametrize("operation,format,operand,output", CASES)
-def test_reference_is_the_replaced_word_primitives(operation, format, operand, output):
+def test_reference_is_the_word_primitives(operation, format, operand, output):
     x, y = _inputs(format, operand)
     got = R.pointwise(operation, operand, output, x, y)
-    want = [_old(operation, format, operand, output, int(a), None if y is None else int(b)) for a, b in
+    want = [_element(operation, format, operand, output, int(a), None if y is None else int(b)) for a, b in
             zip(x, x if y is None else y)]
     assert got.tolist() == want
 
@@ -93,24 +87,6 @@ def test_gates_are_the_reference(operation, format, operand, output):
     else:
         got, want = evaluate_words(t, x), R.pointwise(operation, operand, output, x)
     assert np.array_equal(np.asarray(got).reshape(want.shape), want)
-
-
-def _pin(module: str, key: str) -> dict:
-    return json.loads((OLD / f"{module}.circuit-check.json").read_text())["definitions"][key]
-
-
-@pytest.mark.parametrize("module,key,statics", [
-    ("boolean_sigma", "ResidualAdd_v2{N=4}", dict(width=4, operation="add", format="bf16", operand="vector", output="bf16")),
-    ("boolean_dense", "SquareBf16_v2{N=8}", dict(width=8, operation="square", format="bf16", operand=None, output="f32")),
-    ("boolean_dense", "AddScalarF32_v2{N=8,C=1e-06}",
-     dict(width=8, operation="add", format="f32", operand=("constant", 1e-06), output="f32")),
-    ("boolean_dense", "Bf16MulScalarTensor_v2{N=8}",
-     dict(width=8, operation="multiply", format="bf16", operand="bf16_scalar", output="bf16")),
-    ("boolean_dense", "Bf16DivScalar_v4{N=8}", dict(width=8, operation="divide", format="bf16", operand="f32_scalar", output="bf16")),
-])
-def test_lowering_is_the_replaced_definitions(module, key, statics):
-    got = L.lower(bind(P.Pointwise, **statics))
-    assert (got.ands, got.type) == (_pin(module, key)["and"], _pin(module, key)["type"]), key
 
 
 def test_launch_rule():

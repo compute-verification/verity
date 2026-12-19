@@ -219,7 +219,7 @@ ReciprocalF32 = _routine("ReciprocalF32", _X, F32, {"cuda_fdividef": gates(_flat
                          "1 / x as __fdividef(1.0f, x): MUFU.RCP, 0 for |x| beyond 2^126", builder=False)
 TanhF32 = _routine("TanhF32", _X, F32, {"correctly_rounded": build(lambda C, S, x: tanh_f32(C, x, *TANH_FN))},
                    "RN(tanh(x)) by fixed-point exp and division, NaN 0x7FC00000")
-# v3: op_circuits registers TanhBf16_v1 and _v2 until it goes.
+# v3: TanhBf16_v1 and _v2 are the old library's until it is deleted.
 TanhBf16 = _routine("TanhBf16", (("x", BF16),), BF16, {"correctly_rounded": build(lambda C, S, x: tanh_bf16(C, x))},
                     "bf16(RN32(tanh(f32(x)))), NaN 0x7FFF", version=3)
 

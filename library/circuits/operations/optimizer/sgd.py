@@ -19,7 +19,7 @@ from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry import host_f64 as H
+from operations.math import f64 as H
 from operations.optimizer.adamw import STEP_WIDTH, check_contraction, check_width
 
 __all__ = ["SgdStep", "SgdStepScalar", "launch"]

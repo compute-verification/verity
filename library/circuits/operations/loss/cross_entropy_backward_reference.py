@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from op_circuits.numerics import torch_kernels as TK
+from operations.math import arrays as A
 from operations.loss import log_softmax_reference as LS
 
 U32 = np.uint32
@@ -18,12 +18,12 @@ def targets(target, gradient, width: int) -> np.ndarray:
     k, w, c = t >> 12, (t >> 7) & 31, t & 127
     rows = np.nonzero(valid)[0]
     pos[rows, w[rows]] = (128 * k + c)[rows]
-    return np.concatenate([pos, np.where(valid, TK.add(U32(0), g), U32(0))[:, None]], 1)
+    return np.concatenate([pos, np.where(valid, A.add(U32(0), g), U32(0))[:, None]], 1)
 
 
 def element_backward(x, hit, mx, ls, s, g) -> np.ndarray:
     go = np.where(np.asarray(hit, bool), np.asarray(g, U32), U32(0))
-    return TK.bf16(TK.fma(TK.neg(LS.expf(LS.element(x, mx, ls))), s, go))
+    return A.bf16(A.fma(A.neg(LS.expf(LS.element(x, mx, ls))), s, go))
 
 
 def row_backward(x, target, mx, ls, g) -> np.ndarray:

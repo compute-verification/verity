@@ -19,6 +19,9 @@ from __future__ import annotations
 
 from functools import cache
 
+from verity.circuits import boolean as BL
+from verity.circuits.boolean.gather import gather
+from verity.circuits.boolean.trace import definition
 from verity.circuits.defs import CompositeDefinition, PrimitiveDefinition, bind
 from verity.circuits.ops import fp32 as P
 from verity.circuits.ops.fp32 import BF16_NAN_F2FP, F32_NAN
@@ -31,9 +34,11 @@ from operations.math import float as MF
 from operations.math import libdevice as MD
 from operations.math.words import BF16, F32, I32, f32c, word
 
-__all__ = ["FORMATS", "POINTWISE", "SCALES", "ReferenceArgmax", "ReferenceArgmaxStep", "ReferenceAttention", "ReferenceAttentionHead", "ReferenceDot",
-           "ReferenceEmbedding", "ReferenceLayerNorm", "ReferenceLinear", "ReferencePointwise", "ReferencePointwiseElement",
-           "ReferenceRmsNorm", "ReferenceRotaryEmbedding", "ReferenceRotaryEmbeddingHead", "ReferenceSoftmax", "launch"]
+__all__ = ["FORMATS", "POINTWISE", "SCALES", "ReferenceArgmax", "ReferenceArgmaxStep", "ReferenceAttention",
+           "ReferenceAttentionHead", "ReferenceDot", "ReferenceEmbedding", "ReferenceLayerNorm",
+           "ReferenceLinear", "ReferencePointwise", "ReferencePointwiseElement", "ReferenceRmsNorm",
+           "ReferenceRotaryEmbedding", "ReferenceRotaryEmbeddingHead", "ReferenceSoftmax", "gather_on_bits",
+           "launch"]
 
 FORMATS = {"bf16": BF16, "f32": F32}
 #: the element-wise operations: how many operands each takes
@@ -310,11 +315,14 @@ ReferenceAttention = _definition("ReferenceAttention", ("keys", "heads", "kv_hea
 
 # --- embedding and argmax --------------------------------------------------------------------------------------------------------
 
+_NAN = {"bf16": BF16_NAN_F2FP, "f32": F32_NAN}
+
+
 @cache
 def _gather(rows: int, format: str) -> PrimitiveDefinition:
     """`ReferenceGather<Format>x<rows>`: (token: i32, column: rows words) -> column[token], the format's NaN word for a token
     outside [0, rows)."""
-    nan = {"bf16": BF16_NAN_F2FP, "f32": F32_NAN}[format]
+    nan = _NAN[format]
 
     def index(token: int) -> int | None:
         t = token - (1 << 32) if token & 0x80000000 else token
@@ -333,6 +341,16 @@ def _gather(rows: int, format: str) -> PrimitiveDefinition:
                             doc=_gather.__doc__, conformance=CONFORMANCE)
     p.evaluate_lazy = evaluate_lazy  # type: ignore[attr-defined]
     return p
+
+
+@cache
+def gather_on_bits(format: str, rows: int) -> CompositeDefinition:
+    """`_gather`'s Boolean version: a multiplexer tree over the token's bits."""
+    p = _gather(rows, format)
+    bits = BL.bit_type(_word(format))
+    return definition(p.name, 2, lambda C, token, *column: gather(C, token, list(column), _NAN[format]),
+                      (("token", BL.bit_type(I32)), ("column", Array(rows, bits))), bits, word=p,
+                      doc=f"{p.id} on bits", conformance=CONFORMANCE)
 
 
 def _embedding(B, S, token, table):
@@ -354,8 +372,9 @@ def _argmax_step(B, S, carry, x):
     greater, select = (Bf16GtStrict, SelectBf16) if S.format == "bf16" else (word(MF.GreaterThanF32), SelectF32)
     best, best_index, i = carry[0], carry[1], carry[2]
     take = B.call(greater, x, best)
+    value = B.call(select, take, x, best)
     index = B.call(SelectI32, take, i, best_index)
-    return tuple_of(tuple_of(B.call(select, take, x, best), index, B.call(I32Add, i, B.call(const(32, 1)))), index)
+    return tuple_of(tuple_of(value, index, B.call(I32Add, i, B.call(const(32, 1)))), index)
 
 
 def _argmax_step_signature(S):

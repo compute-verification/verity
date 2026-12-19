@@ -32,7 +32,7 @@ from verity.circuits.refs import Coll, array_of, concat, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple, Type
 
-from op_circuits.registry import host_f64 as H
+from operations.math import f64 as H
 from operations.math.float import WarpReduceF32
 from operations.math.libdevice import SqrtF32ToBf16
 from operations.pointwise import Pointwise

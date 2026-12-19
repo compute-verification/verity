@@ -1,5 +1,4 @@
-"""`operations.optimizer.adamw`: its reference against the replaced Definition, its gates against its reference, and its launch
-rule; its pins equal the replaced Definitions' (circuit-check)."""
+"""`operations.optimizer.adamw`: its gates against its reference, and its launch rule."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,14 +6,12 @@ import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
 
-from op_circuits.registry import torch_optim as TO
 from operations.optimizer import adamw as A
 from operations.optimizer import adamw_reference as R
 
 U32, U64 = np.uint32, np.uint64
 SPECIALS = np.array([0, 0x80000000, 1, 0x80000001, 0x007FFFFF, 0x00800000, 0x3F800000, 0xBF800000, 0x3F000000, 0x3EFFFFFF,
                      0xBF000000, 0x7F7FFFFF, 0x7F800000, 0xFF800000, 0x7FC00000, 0x7F800001, 0x7FFFFFFF], U32)
-FLAGS = {"fma": 1, "mul_add": 0}
 
 
 def _words(rng, n: int, scale: float = 1.0) -> np.ndarray:
@@ -39,16 +36,6 @@ def _state(rng, n: int, width: int = 1):
     p, g, m = (_words(rng, n * width, s).reshape(n, width) for s in (0.04, 1e-3, 1e-3))
     v = np.abs(_words(rng, n * width, 1e-3).view(np.float32) ** 2).view(U32).reshape(n, width)
     return p, g, m, v, _scalars(rng, n)
-
-
-@pytest.mark.parametrize("contraction", A.CONTRACTIONS)
-def test_adamw_reference_is_the_replaced_definition(contraction):
-    rng = np.random.default_rng(3)
-    p, g, m, v, k = _state(rng, 300)
-    old = evaluate_words(bind(TO.AdamWForeach, N=1, LERP_FMA=FLAGS[contraction], BF16=1), p, g, m, v, k).reshape(300, 4)
-    want = R.adamw_step(contraction, "bf16", p, g, m, v, k)
-    for j in range(4):
-        assert np.array_equal(old[:, j], want[j].reshape(-1)), j
 
 
 @pytest.mark.parametrize("contraction,copy", [("fma", None), ("mul_add", "bf16")])

@@ -1,5 +1,5 @@
-"""`FlashAttention_v1` and `MlaDecode_v1`: their references against the Definitions they replace, their gates against their
-references, their lowering against the replaced Boolean Definitions', and their launch rules."""
+"""`FlashAttention_v1`, `MergeAttentionStates_v1` and `LutAttention_v1`: their gates against `flash_reference`, and the launch
+rules of `flash` and `mla_decode`."""
 from __future__ import annotations
 
 import numpy as np

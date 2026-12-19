@@ -1,12 +1,24 @@
 {
  "definitions": {
+  "MultiHeadAttentionPrefillRow_v1{routine='flash_attention_4',value_width=16,scale=0.0625,lse=False}": {
+   "and": 41814,
+   "type": "5cf7a04dde18fd729edd39bffd804043243146369bf43d0ad05e22d1f121e70deedd8153a8e11a54b823f113e7584ec8abf94d04762ed42e8117667ae31ebfc9"
+  },
   "MultiHeadAttentionPrefillTile_v1{routine='flash_attention_4',visible=1,first=False,tile=128,scale=0.0625}": {
    "and": 16888,
    "type": "6eee68988048328918b3c50bc6a44d9b31d435d9e5625ab6b1f5b86df36764bf2f4107378dfc4b5b7993edba822816dd43e3a83f51f53de06f906c3fbbc70ef3"
   },
+  "MultiHeadAttentionPrefillTile_v1{routine='flash_attention_4',visible=5,first=True,tile=128,scale=0.0625}": {
+   "and": 31526,
+   "type": "fbdc325f03bed11ea5cff14e8f2047f715ae58a30d69e5d80fda3f1603413e56d85c58d6b26afb59e1ec61118ab9c13266c4b8cb5d472e1a487a097f773a8aab"
+  },
   "MultiHeadAttentionPrefillTile_v1{routine='trtllm',visible=1,first=False,tile=128,scale=0.0625}": {
    "and": 16676,
    "type": "37d94fb961aa0cf079d585ff95bd7c6ce919606ef6d2ee02ee39fd53ee7f0ab7c8bd1a7e69c9f575a32e54f8fd5e05d11cb26089bb7a86075fb2a205ccf769ee"
+  },
+  "MultiHeadAttentionPrefillTile_v1{routine='trtllm',visible=5,first=True,tile=128,scale=0.0625}": {
+   "and": 30389,
+   "type": "e752ebd5b4cae7d02e2393204a1c9623d31b816d47617a2aacd115f8e09226cf9df3dada296a18e7b2b2ccc798a03f73990c6fd461f9c590b86029d872071f36"
   }
  }
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from operations.math import arrays
+from operations.math.libdevice_words import add_ftz
 from operations.sample import random_reference as R
 from operations.softmax_reference import softmax
 
@@ -13,8 +14,6 @@ U32 = np.uint32
 def gumbel(logits, seed: int, position: int, temperature: int) -> int:
     """The first index of the maximum of ``logits[v] + g[v]`` (add.ftz), or of the logits at temperature +-0, by the strict
     ``>``: a NaN never wins, and lane 0 is kept while it is one."""
-    from op_circuits.registry.sampling import add_ftz
-
     key = R.stream_key(seed, position)
     noisy = temperature & 0x7FFFFFFF != 0
     y = [add_ftz(int(x), R.lane(key, v)) if noisy else int(x) for v, x in enumerate(np.asarray(logits, U32))]

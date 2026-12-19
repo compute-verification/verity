@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from operations.math.libdevice_words import mufu_lg2, mul_ftz, nv_log1pf_gpu, nv_logf_gpu
+
 KEY_A, KEY_B = 0x9E3779B9, 0xBB67AE85
 ROUND_A, ROUND_B = 0xD2511F53, 0xCD9E8D57
 F32_ONE, F64_ONE = 0x3F800000, 0x3FF0000000000000
@@ -65,11 +67,9 @@ def uniform(w) -> np.ndarray:
 
 def exponential(w) -> np.ndarray:
     """-log, log = -2^-24 where u >= 1 - 2^-24, else RN(lg2.approx(u) LN2)."""
-    from op_circuits.numerics.sparse_mla_split_twins import mufu_lg2_words
-
     u = uniform_nonzero(w)
     with np.errstate(all="ignore"):
-        log = _u32(_f32(mufu_lg2_words(u)) * np.float32(_f32(LN2)))
+        log = _u32(_f32([mufu_lg2(int(x)) for x in u.ravel()]).reshape(u.shape) * np.float32(_f32(LN2)))
     log = np.where(u >= U32(ONE_MINUS_HALF_EPS), U32(HALF_EPS | 0x80000000), log)
     return log ^ U32(0x80000000)
 
@@ -99,15 +99,11 @@ def stream_key(seed: int, position: int) -> int:
 def tl_rand(w: int) -> int:
     x = w - (1 << 32) if w >> 31 else w
     x = -x - 1 if x < 0 else x
-    from op_circuits.registry.sampling import mul_ftz
-
     u = mul_ftz(int(_u32(np.float32(x))), TL_RAND_SCALE)
     return TL_RAND_MIN if _f32(u) < _f32(TL_RAND_MIN) else u
 
 
 def lane(key: int, lane: int, distribution: str = "gumbel") -> int:
     """`PhiloxLane_v1`'s f32 word: ``-logf(-log1pf(-u))``, u = tl.rand(key, lane), libdevice's FTZ logs."""
-    from op_circuits.registry.sampling import nv_log1pf_gpu, nv_logf_gpu
-
     u = tl_rand(stream_key(key, lane))
     return nv_logf_gpu(nv_log1pf_gpu(u ^ 0x80000000) ^ 0x80000000) ^ 0x80000000

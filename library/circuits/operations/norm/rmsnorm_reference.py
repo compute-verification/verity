@@ -6,6 +6,7 @@ import numpy as np
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops import mufu as MW
 
+from operations.math import arrays as A
 from operations.norm.rmsnorm import ROUTINES, TRITON_COLUMNS, TRITON_THREADS, VECTOR, WARP, _layout
 
 ONE = 0x3F800000
@@ -114,31 +115,27 @@ def _chain_triton(v: list[int]) -> int:
 
 def row_sum(p: np.ndarray, lanes: int) -> np.ndarray:
     """`Reduce.cuh`'s float4 sum of each row of p (rows, width) of f32 words at ``lanes`` threads, NaN 0x7FFFFFFF."""
-    from op_circuits.numerics import torch_kernels as TK
-
     R, H = p.shape
     sums = []
     for lane in range(lanes):
         acc = [np.zeros(R, np.uint32) for _ in range(4)]
         for v in range(lane, H // 4, lanes):
-            acc = [TK.add(a, p[:, 4 * v + i]) for i, a in enumerate(acc)]
-        sums.append(TK.add(TK.add(TK.add(acc[0], acc[1]), acc[2]), acc[3]))
+            acc = [A.add(a, p[:, 4 * v + i]) for i, a in enumerate(acc)]
+        sums.append(A.add(A.add(A.add(acc[0], acc[1]), acc[2]), acc[3]))
     off = lanes // 2
     while off:
-        sums = [TK.add(sums[i], sums[i + off]) for i in range(off)]
+        sums = [A.add(sums[i], sums[i + off]) for i in range(off)]
         off //= 2
     return sums[0]
 
 
 def _aten(block: int, x: np.ndarray, w: np.ndarray, eps: int):
-    from op_circuits.numerics import torch_kernels as TK
-
-    x32 = TK.f32(x)
-    s = row_sum(TK.mul(x32, x32), block)
-    v = TK.add(TK.mul(s, (np.float32(1) / np.float32(x.shape[1])).view(np.uint32)), np.uint32(eps))
+    x32 = A.f32(x)
+    s = row_sum(A.mul(x32, x32), block)
+    v = A.add(A.mul(s, (np.float32(1) / np.float32(x.shape[1])).view(np.uint32)), np.uint32(eps))
     rstd = MW.rsqrt_approx_words(v, MW.table("rsq")).astype(np.uint32)
-    normed = TK.bf16(TK.mul(x32, rstd[:, None]))
-    return TK.bf16_mul(np.asarray(w)[None, :], normed).astype(np.uint16), normed.astype(np.uint16), rstd
+    normed = A.bf16(A.mul(x32, rstd[:, None]))
+    return A.bf16_mul(np.asarray(w)[None, :], normed).astype(np.uint16), normed.astype(np.uint16), rstd
 
 
 def rms_norm(routine: str, block: int, x: np.ndarray, w: np.ndarray, eps: int, residual: np.ndarray | None = None,

@@ -34,10 +34,10 @@ from verity.circuits.refs import Coll, concat, strided_view
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
-from op_circuits.registry import ref_prims as RP
 from operations.math.float import WarpReduceF32, fmaxf
-from operations.math.libdevice import ExpF32Reduction, ExpF32Scale
-from operations.reference import FORMATS, narrow, sum_f32, widen
+from operations.math.libdevice import ExpF32Reduction, ExpF32Scale, LogF32
+from operations.math.words import word
+from operations.reference import EXP, FORMATS, MAX, SUBTRACT, narrow, sum_f32, widen
 
 __all__ = ["LogSoftmaxElement", "LogSoftmaxGroupMax", "LogSoftmaxGroupSumExp", "LogSoftmaxTileMax", "LogSoftmaxTileSumExp",
            "ReferenceLogSoftmax", "launch", "tile_columns", "tiles"]
@@ -182,11 +182,11 @@ def _reference(B, S, x):
     xf = widen(B, x, S.format)
     m = xf[0]
     for i in range(1, S.width):
-        m = B.call(RP.F32MaxRef, m, xf[i])
-    d = B.batch(RP.F32Sub, xf, m, axes=(0, None))
-    e = B.batch(RP.F32ExpRn, d, axes=(0,))
+        m = B.call(MAX, m, xf[i])
+    d = B.batch(SUBTRACT, xf, m, axes=(0, None))
+    e = B.batch(EXP, d, axes=(0,))
     s = sum_f32(B, [e[i] for i in range(S.width)])
-    return narrow(B, B.batch(RP.F32Sub, d, B.call(RP.F32LogRn, s), axes=(0, None)), S.format)
+    return narrow(B, B.batch(SUBTRACT, d, B.call(word(LogF32, routine="correctly_rounded"), s), axes=(0, None)), S.format)
 
 
 def _reference_signature(S):

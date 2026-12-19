@@ -1,4 +1,4 @@
-"""`embedding.TokenEmbedding`'s reference on words in numpy."""
+"""`embedding`'s references on words in numpy."""
 from __future__ import annotations
 
 import numpy as np
@@ -17,3 +17,17 @@ def embedding(token: np.ndarray, table: np.ndarray, start: int | None = None) ->
     inside = (i >= 0) & (i < V)
     rows = table[np.arange(n), np.where(inside, i, 0)]
     return np.where(inside[:, None], rows, np.uint16(FILL if start is None else 0)).astype(np.uint16)
+
+
+def position_mask(position, x: np.ndarray) -> np.ndarray:
+    """``x`` with every word +0 in each row whose i64 ``position`` is 0."""
+    first = np.asarray(position, np.uint64) == 0
+    return np.where(first.reshape(first.shape + (1,) * (np.ndim(x) - first.ndim)), 0, x)
+
+
+def draft_norm(position: int, embedding, previous, embedding_weight, previous_weight, eps: int, *, block: int, warps: int) -> np.ndarray:
+    """One token of `DraftEmbeddingNorm_v1`: the masked embedding and the previous row, each normed with its own weight."""
+    from operations.norm.rmsnorm_reference import rms_norm
+
+    rows = ((position_mask(position, np.asarray(embedding)), embedding_weight), (previous, previous_weight))
+    return np.concatenate([rms_norm("triton_block", block, x, w, eps, warps=warps) for x, w in rows])
