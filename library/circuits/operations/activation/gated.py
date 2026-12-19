@@ -475,9 +475,9 @@ GatedActivationGroup = CompositeDefinition("GatedActivationGroup", 1, ("activati
 
 def _nv_expf():
     """libdevice `expf` on bits, the exp operation's Definition."""
-    from op_circuits.registry.boolean_moe import NvExpf
+    from operations.math import libdevice
 
-    return NvExpf
+    return bind(libdevice.ExpF32, routine="cuda_expf")
 
 
 def _row_scale():

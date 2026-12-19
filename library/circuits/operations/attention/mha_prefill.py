@@ -69,12 +69,13 @@ DOT_KEYS = 16
 
 
 def _foreign():
-    """The Boolean Definitions of the scalar routines this module reads from `op_circuits`: f32 subtraction, fma rounding
+    """The Boolean Definitions of the scalar routines this module reads from `operations.math`: f32 subtraction, fma rounding
     down and MUFU.LG2."""
-    from op_circuits.registry.boolean_scalar import F32FmaRmV4, F32Sub
-    from op_circuits.registry.boolean_sparse_mla_split import MufuLg2Ftz
+    from operations.math import float as MF
+    from operations.math import libdevice as MD
 
-    return {"sub": F32Sub, "fma_rm": F32FmaRmV4, "lg2": MufuLg2Ftz}
+    return {"sub": bind(MF.SubtractF32, nan="gpu"), "fma_rm": bind(MF.FmaF32, routine="round_down", nan="gpu"),
+            "lg2": bind(MD.SpecialFunctionLog2F32)}
 
 
 _CALLEES = dict(max=AT.F32Max, ex2=MU.MufuEx2Ftz, rcp=MU.MufuRcpFtz, sel=SC.SelectF32, cvt=GM.F2fpBf16, add=EW.F32AddV4,

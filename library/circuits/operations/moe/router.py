@@ -428,9 +428,9 @@ def _body(B, S, logits, bias=None):
 
 def _nv_expf():
     """CUDA's `expf` on bits, the exponential's Definition."""
-    from op_circuits.registry.boolean_moe import NvExpf
+    from operations.math import libdevice
 
-    return NvExpf
+    return bind(libdevice.ExpF32, routine="cuda_expf")
 
 
 ExpertRouter = CompositeDefinition("ExpertRouter", 1, ("experts", "k", "score", "renormalize", "scale", "routine",
