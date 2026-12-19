@@ -23,7 +23,7 @@ from verity.circuits.ops.boolean import scalar as SC
 from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from operations.attention.flash import LOG2E, NEG_INF, _transpose, head_scale, word, zeros32
+from operations.attention.flash import LOG2E, NEG_INF, head_scale, transpose_tile, word, zeros32
 from operations.attention.sparse_mla import scale_log2_bits
 from operations.math import libdevice as LD
 
@@ -39,8 +39,8 @@ _EX2 = bind(LD.Exp2F32, routine="ex2_approx")
 def _steps(B, acc: Coll, a: Coll, b: Coll, D: int) -> Coll:
     """acc[d] += sum_i a[i] b[i][d] by k16 steps over i in turn: a is n bf16 words, b n rows of D."""
     for s in range(a.type.n // 16):
-        acc = B.batch(BG.HopperBF16WgmmaDot16, acc, Coll(A16, a[16 * s:16 * s + 16].refs), _transpose(b[16 * s:16 * s + 16], D),
-                      axes=(0, None, 0))
+        acc = B.batch(BG.HopperBF16WgmmaDot16, acc, Coll(A16, a[16 * s:16 * s + 16].refs),
+                      transpose_tile(b[16 * s:16 * s + 16], D), axes=(0, None, 0))
     return acc
 
 

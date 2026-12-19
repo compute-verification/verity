@@ -77,7 +77,7 @@ def _bits(B):
     return lambda t: Coll(t, broadcast(*zero, t.leaves))
 
 
-def _transpose(vblk: Coll, D: int) -> Coll:
+def transpose_tile(vblk: Coll, D: int) -> Coll:
     """``vblk`` (16 keys x D bf16) as D columns of 16 keys."""
     return Coll(Array(D, A16), concat([strided_view(vblk, 16 * d, 16, 16 * D, 1, 256) for d in range(D)]))
 
@@ -198,7 +198,7 @@ def _tile(B, S, q, k, v, m_prev, l_prev, o_prev, *words):
     for k0 in range(0, min(S.tile, NVIS), 16):
         nv = min(16, NVIS - k0)
         prow = Coll(Array(nv, BF16), concat([pb[k0 + j].refs for j in range(nv)]))
-        o = _step_row(B, S.step, prow, _transpose(v[k0:k0 + 16], D), o)
+        o = _step_row(B, S.step, prow, transpose_tile(v[k0:k0 + 16], D), o)
     return tuple_of(m_new, array_of(lanes), o)
 
 
@@ -232,7 +232,7 @@ def _softcap_tile(B, S, q, k, v, m_prev, l_prev, o_prev, softcap, scale):
     o = [zeros(F32) for _ in range(D)] if FIRST else [B.call(BA.F32MulFtz, o_prev[d], rescale) for d in range(D)]
     for k0 in range(0, min(S.tile, NVIS), 16):
         prow = Coll(A16, concat([(pb[k0 + j] if k0 + j < NVIS else zero16).refs for j in range(16)]))
-        o = list(B.batch(DOT, array_of(o), prow, _transpose(v[k0:k0 + 16], D), axes=(0, None, 0)))
+        o = list(B.batch(DOT, array_of(o), prow, transpose_tile(v[k0:k0 + 16], D), axes=(0, None, 0)))
     return tuple_of(m_new, array_of(lanes), array_of(o))
 
 
@@ -843,7 +843,7 @@ def _head_tile(B, S, q, k, v, m_prev=None, l_prev=None, o_prev=None):
     o = zeros32(B, D, zero) if first else B.batch(EW.F32MulV4, o_prev, f, axes=(0, None))
     for k0 in range(0, BN, 16):
         prow = Coll(A16, concat([pb[k0 + j].refs for j in range(16)]))
-        o = B.batch(BG.HopperBF16WgmmaDot16, o, prow, _transpose(v[k0:k0 + 16], D), axes=(0, None, 0))
+        o = B.batch(BG.HopperBF16WgmmaDot16, o, prow, transpose_tile(v[k0:k0 + 16], D), axes=(0, None, 0))
     return tuple_of(m, array_of(lanes), o)
 
 
