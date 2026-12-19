@@ -9,11 +9,14 @@ from pathlib import Path
 
 import pytest
 
+from test_advice import header
 from test_circuit import Run, port
 from verity_vllm import advice as A
 from verity_vllm.compiler import circuit as C
+from verity_vllm.compiler import epoch
 from verity_vllm.compiler.plan import EMPTY, Carry, Constant, plan_step
 from verity_vllm.configuration import load
+from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 
 START, ROWS, LAUNCH, PROMPT, KEYS = 4096, 6, 8, 64, 4097
@@ -113,3 +116,37 @@ def test_every_input_has_one_role_its_bits_the_parameters_and_the_advice_the_epo
     assert {i.role for i in step.inputs} == {"registration", "prior", "advice"}
     canonical = sum(c.width * c.count for runs in step.advice.values() for c in runs)
     assert step.advice_bits == sum(i.bits for i in step.inputs if i.role == "advice") == canonical + 1_778_048
+
+
+@pytest.mark.parametrize(("prompt", "requests"), [(16, 1), (64, 1), (512, 1), (16, 2)])
+def test_a_prompt_prefilled_densely_is_refused_by_name(prompt: int, requests: int) -> None:
+    """A prefill longer than a decode's rows whose keys are at most top-k runs vLLM's dense ragged MHA, which no
+    circuit forms: the plan refuses it as kernel-missing rather than miswiring its query."""
+    c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    arrive = {r: A.Arrive(request=r, before_step=0, prompt_tokens=prompt, sampling=A.Sampling.GREEDY, seed=None)
+              for r in range(requests)}
+    record = A.Step(step=0, spans=tuple(A.Span(request=r, start=0, length=prompt) for r in arrive), cached={},
+                    preempted=(), launch_tokens=prompt * requests, accepted={})
+    tokens = {(r, 0): {q: Constant(words=(0,), bits=32) for q in range(prompt)} for r in arrive}
+    with pytest.raises(Refused, match=f"kernel-missing: layer 0: a dense prefill of {prompt * requests} rows"):
+        plan_step(DEFAULT.resolve(c, CONFIG.read_bytes()), arrive, record, 0, Carry(tokens=tokens, caches=EMPTY.caches))
+
+
+def test_a_recorded_epoch_of_an_eight_token_prompt_refuses_its_dense_prefill_by_name() -> None:
+    """A served epoch's advice, but its header: one request's eight prompt tokens prefilled at once, then a verified
+    token and five drafts. Its close refuses the prefill as kernel-missing instead of failing inside the plan."""
+    c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    records = [header(c, ()),
+               A.Arrive(request=0, before_step=0, prompt_tokens=8, sampling=A.Sampling.GREEDY, seed=0),
+               A.Boundary(boundary=0, before_step=0),
+               A.Step(step=0, spans=(A.Span(request=0, start=0, length=8),), cached={}, preempted=(), launch_tokens=8,
+                      accepted={}),
+               A.Step(step=1, spans=(A.Span(request=0, start=8, length=6),), cached={}, preempted=(), launch_tokens=6,
+                      accepted={0: 0}),
+               A.Finish(request=0, after_step=1, reason="length"),
+               A.Arrive(request=1, before_step=2, prompt_tokens=8, sampling=A.Sampling.GREEDY, seed=0),
+               A.Close(before_step=2)]
+    compiler = epoch.Compiler(DEFAULT.resolve(c, CONFIG.read_bytes()), (), 8 * sum(len(A.write(r)) for r in records[1:]))
+    with pytest.raises(Refused, match="kernel-missing: layer 0: a dense prefill of 8 rows"):
+        for r in records:
+            compiler.feed(r)

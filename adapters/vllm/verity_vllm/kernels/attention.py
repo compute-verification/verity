@@ -1,6 +1,6 @@
 """The attention kernels: grouped-query attention's rotation; and the sparse latent attention kernels on the fp8
-latent cache: the cache write, the indexer's keys, the query's absorption and rope, the indexer, and the attention with
-its dense prefills."""
+latent cache: the cache write, the indexer's keys, the query's absorption and rope, the indexer, and the
+attention."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import ClassVar
 
-from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_norm, dsa_topk_mask, fp8_static, ragged_mha_trtllm
-from op_circuits.registry.boolean_rope import RoPE, RoPEHeadGptJV2
+from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_norm, dsa_topk_mask
+from op_circuits.registry.boolean_rope import RoPE
 from op_circuits.registry.sparse_mla_trtllm import SparseMlaE4m3Trtllm, ctas_kv
 from verity.circuits.defs import FunctionDefinition
 
@@ -25,7 +25,6 @@ from .kernel import (
     Builder,
     Call,
     Entry,
-    Kernel,
     Launch,
     Paged,
     Place,
@@ -257,42 +256,14 @@ def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired) -> tuple[C
 
 
 @dataclass(frozen=True, kw_only=True)
-class RaggedAttention:
-    """TRT-LLM-gen's ragged MHA of each prefill row over its own prompt's rows up to it, with ``dot`` the tensor-core
-    step; a prefill with context also reads its earlier rows back from the fp8 cache."""
-
-    dot: FunctionDefinition
-
-    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        a = sparse_mla(model, invocation, configuration)
-        heads = {"NH": a.heads, "DN": a.nope, "DR": a.rope, "DV": a.v_head, "BN": TILE_KV, "DOT": self.dot, "SCALE": a.scale}
-        calls, row = [], 0
-        for s in invocation.spans:
-            for i in range(s.length):
-                one, ins = range(row, row + 1), {"q": operand("query", "qr"), "k": operand("key", "kvb"), "v": operand("value", "kvb")}
-                if s.start:
-                    calls.append(_call(ragged_mha_trtllm.RaggedMhaContextTrtllm, {"C": s.start, "T": i + 1, **heads},
-                                       {**ins, "kc": operand("key_context", "kc"), "vc": operand("value_context", "kc")},
-                                       {"out": operand("out", "o")}, one))
-                else:
-                    calls.append(_call(ragged_mha_trtllm.RaggedMhaTrtllm, {"T": i + 1, **heads, "LSE": False}, ins,
-                                       {"out": operand("out", "o")}, one))
-                row += 1
-        return (Launch(signature=Signature("flashinfer.prefill.trtllm_ragged_attention_deepseek", Entry.PYTHON, writes=("out",),
-                                      constants={"bmm2_scale": 1, "o_sf_scale": 1, "window_left": -1}),
-                       calls=tuple(calls)),)
-
-
-@dataclass(frozen=True, kw_only=True)
 class SparseMla:
     """The attention: TRT-LLM-gen's sparse MLA of the decode rows over the keys the indexer selects, then the value
-    absorption; a dense prefill's rope, key and value projection and ragged MHA. ``linear`` is the kv_b projection's
-    kernel, ``batched`` the value absorption, ``kv_dot`` the e4m3 tensor-core step."""
+    absorption. ``batched`` is the value absorption, ``kv_dot`` the e4m3 tensor-core step. A dense prefill is refused:
+    vLLM's ragged MHA reads each head's query and keys as their no-rope part joined to their rope part, which no
+    circuit of this package forms."""
 
-    linear: Kernel
     batched: BatchedLinear
     kv_dot: FunctionDefinition
-    ragged: RaggedAttention
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, invocation, configuration)
@@ -301,30 +272,15 @@ class SparseMla:
         if sparse and dense:
             raise Refused("kernel-missing", f"layer {invocation.layer}: decodes beside a dense prefill quantize the query at a "
                                        "static scale no region names")
-        b = Builder()
-        if sparse:
-            attended = b.add((self._sparse(a, configuration, rows, sparse),))
-            uv = self.batched.launches(replace(invocation, features=(a.heads * a.kv_latent, a.heads * a.v_head)), model,
-                                       configuration)
-            b.add(relabel(uv, "", {"x": "attended", "y": "o"}), {"x": attended["out"]})
         if dense:
-            n, latent = len(rows.keys), a.kv_latent + a.rope
-            dense_shape = replace(invocation, spans=rows.prefills)
-            rot = b.add((Launch(signature=Signature(ROTARY, Entry.DISPATCHER, writes=("query",)), calls=(
-                _call(RoPEHeadGptJV2, {"D": a.rope}, {"x": operand("query", "q"), "cs": operand("cos_sin_cache", "rope")},
-                      {"out": operand("query", "qr")}, range(n * a.heads)),)),))
-            kv = self.linear.launches(replace(dense_shape, features=(a.kv_latent, a.heads * (a.nope + a.v_head))),
-                                      model, configuration)
-            kvb = b.add(relabel(kv, "kv_b_proj.", {"x": "latent", "y": "kvb"}))
-            wires = {"q": rot["out"], "k": kvb["out"], "v": kvb["out"]}
-            if any(s.start for s in rows.prefills):
-                dq = b.add((Launch(signature=Signature("_C_cache_ops.gather_and_maybe_dequant_cache.default",
-                                                  Entry.DISPATCHER, writes=("dst",)), calls=(
-                    _call(fp8_static.Fp8KvDequantRow, {"N": latent}, {"cache": operand("src_cache", "kv", WHOLE, UNLOCATED),
-                                                                    "scale": parameter("scale", "_k_scale")},
-                          {"row": operand("dst", "kc")}, range(sum(s.start for s in rows.prefills))),)),))
-                wires |= {"kc": dq["row"], "vc": dq["row"]}
-            b.add(self.ragged.launches(dense_shape, model, configuration), wires)
+            raise Refused("kernel-missing", f"layer {invocation.layer}: a dense prefill of {len(dense)} rows, each with at "
+                                       f"most {a.indexer.topk} keys: vLLM's ragged MHA reads each head's query and keys "
+                                       "as their no-rope part joined to their rope part, which no circuit forms")
+        b = Builder()
+        attended = b.add((self._sparse(a, configuration, rows, sparse),))
+        uv = self.batched.launches(replace(invocation, features=(a.heads * a.kv_latent, a.heads * a.v_head)), model,
+                                   configuration)
+        b.add(relabel(uv, "", {"x": "attended", "y": "o"}), {"x": attended["out"]})
         return b.done()
 
     def _sparse(self, a: SparseMLA, configuration: Configuration, rows: Split, sparse: range) -> Launch:
