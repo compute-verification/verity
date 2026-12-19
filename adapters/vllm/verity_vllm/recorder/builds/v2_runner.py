@@ -66,6 +66,8 @@ class V2Runner:
             engine={"async_scheduling": bool(sc.async_scheduling), "max_num_seqs": int(sc.max_num_seqs),
                     "max_num_batched_tokens": int(sc.max_num_batched_tokens),
                     "max_num_scheduled_tokens": int(sc.max_num_scheduled_tokens),
+                    "max_model_len": int(vc.model_config.max_model_len),
+                    "num_gpu_blocks_override": vc.cache_config.num_gpu_blocks_override,
                     "block_size": int(vc.cache_config.block_size),
                     "enable_prefix_caching": bool(vc.cache_config.enable_prefix_caching),
                     "cudagraph_metrics": bool(vc.observability_config.cudagraph_metrics),

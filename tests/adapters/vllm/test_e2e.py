@@ -345,7 +345,7 @@ def config_json(world: int) -> bytes:
 
 BLOCKS = 4
 ENGINE = {"async_scheduling": False, "max_num_seqs": 4, "max_num_batched_tokens": 64, "max_num_scheduled_tokens": 64,
-          "block_size": 16, "enable_prefix_caching": False, "cudagraph_metrics": True,
+          "max_model_len": 64, "num_gpu_blocks_override": BLOCKS, "block_size": 16, "enable_prefix_caching": False, "cudagraph_metrics": True,
           "compilation_config": {"mode": "NONE", "cudagraph_mode": "NONE"}}
 
 
@@ -733,13 +733,13 @@ class Vllm:
         self.recorder = recorder
         self.batch_queue = None
         self.vllm_config = NS(
-            speculative_config=None, model_config=NS(dtype="torch.bfloat16"),
+            speculative_config=None, model_config=NS(dtype="torch.bfloat16", max_model_len=ENGINE["max_model_len"]),
             compilation_config=NS(cudagraph_mode=NS(name="NONE"), mode=NS(name="NONE"), cudagraph_capture_sizes=[]),
             scheduler_config=NS(async_scheduling=ENGINE["async_scheduling"], max_num_seqs=ENGINE["max_num_seqs"],
                                 max_num_batched_tokens=ENGINE["max_num_batched_tokens"],
                                 max_num_scheduled_tokens=ENGINE["max_num_scheduled_tokens"], policy="fcfs"),
             cache_config=NS(block_size=ENGINE["block_size"], enable_prefix_caching=ENGINE["enable_prefix_caching"],
-                            cache_dtype="auto"),
+                            num_gpu_blocks_override=BLOCKS, cache_dtype="auto"),
             observability_config=NS(cudagraph_metrics=True), parallel_config=NS(data_parallel_size=1))
         self.pool = _pool(BLOCKS)
         self.scheduler = NS(requests=self.requests, waiting=self.waiting, running=self.running, skipped_waiting=[],
