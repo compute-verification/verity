@@ -68,6 +68,7 @@ def test_the_top_k_reads_the_logits_launch_and_counts_its_keys_at_the_size_class
     assert reads(step, top, 0) == ((scores, 0, KEYS),)
     (counted, (advice, _, rest)) = reads(step, top, 0, call=1)
     assert counted == (scores, 0, KEYS) and (advice, rest) == ("advice/32", 6144 - KEYS)
+    assert step.advice[at(step, top, call=1).call, "scores", 1] == (C.Chosen(leaf=0, width=32, count=6144 - KEYS),)
     assert reads(step, top, 1, call=1) == ((f"Const32[0x{KEYS:08x}]", 0, 1),)
     assert reads(step, top, 0, call=2) == ((at(step, top, call=1).path, 0, 6144),)
 
@@ -78,6 +79,7 @@ def test_the_size_class_pad_is_advice_and_the_value_absorption_reads_every_rows_
     pad = first(step, "DsaButterflyRowsPad").call.launch
     absorb = first(step, "BatchedGemm", pad).call.launch
     assert reads(step, pad, 2) == (("advice/8", 0, (6144 - KEYS) * 576),)
+    assert step.advice[at(step, pad).call, "pad", 0] == (C.Chosen(leaf=0, width=8, count=(6144 - KEYS) * 576),)
     for r in range(ROWS):
         assert reads(step, absorb, 0, row=r) == ((at(step, pad, 2 * r + 1).path, 0, 4096),)
 

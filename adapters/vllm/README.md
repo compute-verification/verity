@@ -61,6 +61,8 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | a new kind of layer block | a `BlockKind`: its description, program and weights | `model-undescribed`, `program-missing` |
 | another drafter or pass order | a `Drafter`, a program | `program-missing` |
 | vLLM's API moved | a build's `VllmApi` in `recorder/builds/`, and its `HookSite`s | `hook-site-missing` |
+| an output the engine keeps nowhere | `ViewRule.UNSTORED`, or the `Argument.live` count of its written rows: the replay computes the rest from the call's inputs | the row's evidence test |
+| an input no call computes and the engine keeps nowhere | an `Advice` port, or a `Wired` port's `rest`, with the canonical choice its Definition admits: the epoch's advice holds it and `advice_bits` charges it | `advice-too-long` |
 | a value the hardware decides | a `Pin`, in `pins.py` | `pin-missing`, before serving |
 | a setting that changes what is computed | a variable in `recorder/arming.py`, or the configuration's `environment` | `setting-mismatch` |
 | a torch operation that computes nothing | a row of `replay/torch_ops.py` | `launch-diverged` |

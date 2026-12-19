@@ -20,6 +20,7 @@ from ..model.describe import Attention, Model, SparseMLA
 from ..model.weights import ceil_div
 from ..pins import CANONICAL_DSA_TOPK, Pin
 from .kernel import (
+    Advice,
     Argument,
     Builder,
     Call,
@@ -27,6 +28,7 @@ from .kernel import (
     Kernel,
     Launch,
     Paged,
+    Place,
     Rows,
     Invocation,
     Signature,
@@ -53,7 +55,7 @@ ROTARY = "_C.rotary_embedding.default"
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
 
-TOKEN, SHARED, WHOLE = Rows.PER_TOKEN, Rows.SHARED, Rows.WHOLE
+TOKEN, WHOLE = Rows.PER_TOKEN, Rows.WHOLE
 UNLOCATED = ViewRule.UNLOCATED
 SLOTS = "slot_mapping_ptr"
 
@@ -64,7 +66,7 @@ def _slot_rows(width: int) -> Paged:
     return Paged(slots=SLOTS, dim=1, start=0, stride=width, width=width, tables=())
 
 
-def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: Mapping[str, Argument | Wired],
+def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: Mapping[str, Place],
           outputs: dict[str, Argument], rows: range | None) -> Call:
     return Call(definition=definition, statics=statics, inputs=inputs, outputs=outputs, rows=rows)
 
@@ -235,14 +237,14 @@ class SparseMlaIndexer:
 def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired) -> tuple[Call, ...]:
     """Token ``t``'s selection; a row past ``topk`` keys is also masked at its size class and its settings read from
     the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
-    size class the mask counts them, and the logits buffer's rest is what the engine left there."""
+    size class the mask counts them, and the scores past them are advice."""
     one, n = range(t, t + 1), operand("lengths", "lengths")
     if keys <= topk:
         return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, {"len": n}, {"indices": operand("indices", "selection")}, one),)
     size = long_row_keys(keys, topk)
     masked = _call(dsa_topk_mask.DsaTopKMask, {"N": size, "TOPK": topk}, {"scores": logits},
                    {"mask": operand("workspace", "mask")}, one) if keys == size else \
-        _call(dsa_topk_mask.DsaTopKMaskCounted, {"N": size, "TOPK": topk}, {"scores": replace(logits, rest=True), "n": n},
+        _call(dsa_topk_mask.DsaTopKMaskCounted, {"N": size, "TOPK": topk}, {"scores": replace(logits, rest=Advice()), "n": n},
               {"mask": operand("workspace", "mask")}, one)
     return (_call(dsa_topk_mask.DsaTopKRow, {"N": keys, "TOPK": topk}, {"scores": logits},
                   {"indices": operand("indices", "indices")}, one),
@@ -335,8 +337,7 @@ class SparseMla:
                 sw = operand("block_tables", "selection")
                 calls.append(_call(dsa_topk_mask.DsaButterflyRowsPad, {"T": keys, "N": size, "K": topk, "W": latent,
                                                                        "E": CACHE_BITS},
-                                   {"sw": sw, "rows": kv,  # the counted mask selects no pad row
-                                    "pad": replace(operand("kv_cache", "kv", SHARED, UNLOCATED), stale=True)},
+                                   {"sw": sw, "rows": kv, "pad": Advice()},  # the counted mask selects no pad row
                                    {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one) if keys < size else
                              _call(dsa_topk_mask.DsaButterflyRows, {"N": size, "K": topk, "W": latent, "E": CACHE_BITS},
                                    {"sw": sw, "rows": kv}, {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one))

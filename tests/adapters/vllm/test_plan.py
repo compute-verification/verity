@@ -37,6 +37,7 @@ from verity_vllm.configuration import Checkpoint, Configuration, Hub, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.kernels.kernel import (
+    Advice,
     Argument,
     Call,
     Columns,
@@ -636,21 +637,20 @@ def test_a_block_whose_regions_no_block_kind_states_is_refused() -> None:
 
 
 @dataclasses.dataclass(frozen=True)
-class Leftover:
-    """The activation, reading what the engine left in its input."""
+class Advising:
+    """The activation, its input advice."""
 
     def launches(self, shape: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         (launch,) = StandIn("activation").launches(shape, model, configuration)
         call = launch.calls[0]
-        read = {"in_x": dataclasses.replace(call.inputs["in_x"], stale=True)}  # type: ignore[type-var]
-        return (dataclasses.replace(launch, calls=(dataclasses.replace(call, inputs=read),)),)
+        return (dataclasses.replace(launch, calls=(dataclasses.replace(call, inputs={"in_x": Advice(leaf=1)}),)),)
 
 
-def test_a_stale_read_is_advice_at_its_rows() -> None:
-    d = dense_dispatch(((GATE_UP[1],), Leftover()))
+def test_an_advice_port_is_advice_at_its_rows_holding_its_canonical_choice() -> None:
+    d = dense_dispatch(((GATE_UP[1],), Advising()))
     plan, _ = plan_step(d, REQUESTS, PREFILL, 0, EMPTY)
     activation = next(p for p in plan.launches[0] if p.operation == "activation")
-    assert activation.sources[0]["in_x"] == (Advised(rows=PREFILL.launch_tokens),)
+    assert activation.sources[0]["in_x"] == (Advised(rows=PREFILL.launch_tokens, choice=Advice(leaf=1)),)
 
 
 @pytest.mark.parametrize("name, what", [("QWEN3_06B", "per-head query and key norm"),
