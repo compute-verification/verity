@@ -70,12 +70,17 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
 - `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
   it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
   API over definitions. `library/circuits/` holds the served kernels' circuits (`op_circuits`, its own distribution).
-- `benchmarks/`: the measuring side: the benchmarks (serving, PoUW, proving, the verifier, quality, memory and the
-  profile) on `bench.py` and `workload.py`, and what its README lists beside them; `calibration/census/` is data that
-  `verity` only takes as parameters.
+- `benchmarks/`: the measuring side: seven benchmarks (serving, PoUW, proving, the verifier, quality, memory and the
+  profile), each a directory whose `benchmark.py` binds one `Benchmark` of `bench.py`, with `workload.py`, the requests
+  a serving benchmark sends; its README tables them. `calibration/census/` is data that `verity` only takes as
+  parameters.
+- `unplaced/`: protocol code that stood under `benchmarks/`, held at its old relative path until its owner places it;
+  its README has a row a path, and it only shrinks.
 - `tools/verity/`: the `verity` command (`cli/`), `configurations/` (what `verity run` reads: `*_list.toml`, which it
   runs, and `remote.toml` and `onsite_full.toml`, which it refuses; its README tables them), `circuit_check/`, `graph/`
-  (the check as a graph of tasks) and `lean/` (the Lean check); `tools/check/`: the one check.
+  (the check as a graph of tasks) and `lean/` (the Lean check); `tools/check/`: the one check; `tools/measure/`
+  (`verity_measure`): the one record of a measurement, which benchmarks and calibration write, and the machine's
+  record, with `machine.py` its shell front.
 - `artifacts.json`: the fixture registry, every replicated fixture by `art:` id (no root `fixtures/`: each file sits beside
   its reader). `tests/`: invariants of the whole tree. The tree keeps no archive directory: code that is retired is
   deleted, and history keeps every file. The archived proof systems (A-GKR, B-Ligero, D-SP1, the VOLE prover) were
@@ -231,7 +236,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
   proportion to the descriptor it reads (its Definitions, nodes and references) and never walks every gate, batch member
   or scan iteration: it summarizes once per specialized Definition and multiplies through batches and scans
   (`InferenceOnlyCheck.Desc`). An unrolled walk survives only as a difftest's reference. `tests/test_verifier_cost.py` enforces it
-  (the walks still open are its `ALLOWED`), and `benchmarks/verifier_cost/` measures it.
+  (the walks still open are its `ALLOWED`), and `benchmarks/verifier/` measures it.
 - **PoUW is mostly useful work.** A PoUW scheme leaves the useful work at least half of the honest developer's GPU
   effort, its commitments and checks included. The trivial PoUW, which hashes every product and leaves
   useful work near 1% of that effort, is ruled out as an answer; it stays on main only as a reference. Pearl+ is held

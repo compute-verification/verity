@@ -95,7 +95,7 @@ The compiler is the adapter's, written in the circuit language and registered up
 | **Library** `library/` | What adapters and benchmarks share and Verity never looks at: `datasets/`, the input datasets a workload reads its circuit's inputs from through one read API, timing a view over one; `circuits/`, the served kernels' circuits (`op_circuits`); to come, every other workload circuit Definition in `circuits/`, and `hardware/` (the data sheets). | Definitions of datasets and circuits; it may import `verity`. | Records, circuits and figures, to adapters and benchmarks. | Nothing under `verity/` uses it. |
 | **Security** `security/` | Lean, in three parts: what each protocol guarantees, written to be read; what ties each guarantee to the verifier's own Lean code; and the proofs. A statement never reads a proof. | The verifiers' Lean. | Guarantees, each with its named assumptions and its open premises; one composition theorem for any list of protocols; and the error budget, each failure chance summed over a week, a month and a year (above 1 it prints "no bound at this period"). | Nothing in the system uses it. |
 | **The Lean check and the guarantee record** `tools/`, and one record file beside each Lean package | Has Lean's kernel check every proof again. Refuses a missing proof, an added axiom or a way around the kernel. Records each guarantee's statement and every premise it rests on. | Every Lean file: each protocol's `verifier/`, and `security/`. | Pass or fail, to the check. For each guarantee the deployed system rests on, the open premises still under it, to the dashboard. | What a proof is about. It decides no verdict. |
-| **Benchmarks** `benchmarks/` | Each benchmark is one command that records named numbers, each marked measured or modeled. Each benchmark's directory declares its numbers: name, owner, unit, command, and how often it should run. `runs/` holds remote's and onsite's configurations (their subprotocols, adapter and placement, no code) and runs remote or onsite at them. | The system, as a user. | Numbers, in the evidence store. | It never decides a verdict, and nothing uses a benchmark. |
+| **Benchmarks** `benchmarks/` | Each benchmark is one directory whose `benchmark.py` binds one `Benchmark` (`bench.py`): a question, one or two numbers against a stated baseline, and a guard that the measured path computed the right thing. One command, `verity bench NAME`, runs it and writes one record (`tools/measure`, the format calibration's probes write too); without what it needs it refuses by name and writes nothing. There are seven: serving, PoUW, proving, the verifier, quality, memory and the profile. | The system, as a user. | Numbers, in the evidence store. | It never decides a verdict, and nothing uses a benchmark. |
 | **The training slowdown** its bound in `security/`, its calculator in `calibration/slowdown/` | What an accepted period buys: the least factor by which a training run hidden inside declared inference is slowed. | From the verdict: the policy that held and the compute left uncredited. From `calibration/hardware/`: the data sheets. As stated parameters: the share of hardware that is unregistered, and the reference training run. | The slowdown for a week, a month and a year, with the premises it rests on, to the dashboard. | A model, a value, any protocol's insides. Nothing in the system uses it. |
 | **Dashboard** (the team's website, not this repository) | Shows every maintained benchmark's numbers under its owner: value, unit, measured or modeled, the run and commit, and age. The proofs' status sits beside them. | From `main`, read-only: each benchmark's declared numbers and who owns each. From the evidence store: every run's record, the Lean run's included. | The page to its reader, and the same report to every agent. | Verity's code. It never runs a benchmark or Lean, never computes or edits a number, and nothing in the repository reads it. |
 | **Tools** `tools/` | The `verity` command and the check. The check runs everything that can fail on one commit: every test suite, the Lean build and its proof audit, and the circuit checker. | A commit. | A verdict for each step: pass or fail, and which test failed. | What a change means. It never trusts a developer's word that something passed, and nothing in the system uses it. |
@@ -238,13 +238,15 @@ library/           what adapters and benchmarks share, which Verity never looks 
   circuits/        every workload circuit Definition
   hardware/        data only: one data sheet per GPU or host model
 security/          Lean: what each protocol guarantees, and the proofs
-benchmarks/        every measurement, each one command, each on the dashboard
-  runs/            remote's and onsite's configurations, which `verity run` reads, and a run of remote or onsite at one
+benchmarks/        seven benchmarks, each a directory and one command, on one interface (bench.py)
+unplaced/          protocol code that stood under benchmarks/, held until its owner places it; it only shrinks
+tools/             the verity command, the check, the test harnesses
+  measure/         the one record of a measurement and of the machine it was taken on
+  verity/configurations/  remote's and onsite's configurations, which `verity run` reads
     README.md      one table: the file, what it shows, its command, how far it runs and is proved
     remote.toml    SPOT, PoUW and the inference-only policy
     onsite_full.toml  SPOT, PoUW, the inference-only policy, the network attester, the memory wipe, PoUS and PoUB
     *_list.toml    remote's and onsite's lists on the loop
-tools/             the verity command, the check, the test harnesses
 tests/             the rules of the whole tree, as tests
 ```
 
@@ -262,7 +264,7 @@ The rules that keep the parts apart. A test enforces each that AGENTS.md calls n
 8. A verifier uses no prover code.
 9. Nothing uses a benchmark, and nothing in the repository reads the dashboard. A measurement reaches a guarantee one way only: a person writes it into a data sheet with its source, marked as a measurement, and the guarantee takes the sheet as a parameter.
 10. The tree above is one file in the repository, and a test fails on anything that is not in it. Both are on `main`. The file also lists the places `main` still holds that the tree does not (one, `infra/`), each with its owner and its day, and that list only shrinks.
-11. Outside code uses an adapter through its public interface only. The test is on `main` today (`tests/benchmarks/harness/test_adapter.py`).
+11. Outside code uses an adapter through its public interface only. No test holds it today.
 
 | Written in | What goes there |
 | --- | --- |
@@ -280,15 +282,15 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 | --- | --- | --- |
 | The circuits of served kernels | `library/circuits/` (`op_circuits`), the circuits a protocol names among them | what a protocol names to `verity/circuits/ops/`, the rest to library/circuits/ |
 | The data sheets | `calibration/hardware/` | library/hardware/ |
-| GPU code | 64 directories, 30 of them under `benchmarks/` | each protocol's `prover/`, `verity/commitments/`, the adapter |
-| The compute audit's cost model, and the commands that run an audit on a served run | in SPOT (`prover/audit/`, `verifier/one_stage/`, `verifier/challenger/`) and `calibration/sampling_plan/`, but the audit commands still load scripts under `benchmarks/` (the proof subprotocol, the network attester's pieces, the one-stage replay, the tampered stagings, the bundle's format), and the demo's orchestration script runs them | SPOT's `prover/` and `verifier/`, started from a demo's configuration. The measured proving costs stay recorded under `benchmarks/` and are handed in as data |
+| GPU code | 38 directories: 21 under `verity/`, 14 under `calibration/`, 3 of test fixtures, none under `benchmarks/` | each protocol's `prover/`, `verity/commitments/`, the adapter |
+| The compute audit's cost model, and the commands that run an audit on a served run | in SPOT (`prover/audit/`, `verifier/one_stage/`, `verifier/challenger/`) and `calibration/sampling_plan/`, but the script that composes onsite's or remote's case and asks Lean for its verdict is still `benchmarks/one_stage/composite.py`, which a Lean comment names | SPOT's `prover/` and `verifier/`, started from a demo's configuration. The measured proving costs stay recorded under `benchmarks/` and are handed in as data |
 | Registration | The log's Lean and Python, the site entry's check and both difftests are in `verity/protocols/registration/`. The site log's own types (its entries, refusals and digests, and `Site.ofLog`) are the Site's, `verity/site/lean/CoreSite.lean`; their Python (the log and the site entry's check) is `verity/protocols/registration/verifier/site_log.py` | `verity/protocols/registration/`, a protocol that runs once, over `verity/site/device.py`'s types. Its Lean is cut out of the interface's package, so it is a code change and not in the two chains of moves |
 | The policy's two calculators | `benchmarks/inference_only/` and `calibration/slowdown/` | training renames the slowdown one |
 | The network attester's developer side | Its serving loop and keys are in `attester/`, which the auditor's device starts. Its developer side's zero-knowledge drivers in `prover/` take code `verity` does not load (`proof_drivers`), and nothing in the tree installs it | network attestation's `prover/` |
 | vLLM's scheduler and the advice format, which rule 1 keeps out of `verity/` | The scheduler's steps are restated by the adapter's compiler (`adapters/vllm/verity_vllm/compiler/`). The advice's format is the adapter's (`adapters/vllm/verity_vllm/advice.py`). Its hiding commitment is `verity/commitments/advice.py`, and the three files of its charge are in `verity/circuits/charge/` (`arith_encode.py`, `charge_chain.py`, `window_charge.py`) | The charge's three stay until network attestation takes the advice through an interface: the trusted tie service reads the format, and the charge is mirrored in network attestation's Lean (`AdviceV1`, `WindowCharge`), so moving it changes a Lean statement |
 | The areas of `security/` | named before the carve | each carries its protocol's name, and the accounting area holds one protocol's files |
 | Hardware figures | `verity/site/device.py` holds the data sheets' readers (`load_card`, `load_node`), which read the directory their caller names; `verity` names none | a configuration gives them as public parameters, and nothing under `verity/` reads a data sheet |
-| Security figures | computed by directories under `benchmarks/` | not under `benchmarks/`; where they go is not decided |
+| Security figures | computed by `tools/verity/figures/` (`verity figures`) | not under `benchmarks/`; where they go is not decided |
 
 **Code that has to be written**
 
