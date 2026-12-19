@@ -1,0 +1,8 @@
+# The benchmarks' interface (`bench.py`) on a fake benchmark, and each benchmark's arithmetic and refusals on a CPU.
+[tool.pytest.ini_options]
+testpaths = ["."]
+# the repository root, for `benchmarks.next`
+pythonpath = ["../../.."]
+
+[tool.verity.tests]
+inputs = ["benchmarks/next"]

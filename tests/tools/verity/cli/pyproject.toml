@@ -27,7 +27,7 @@ untraced = ["test_lean_deployed.py", "test_lean_try.py", "test_run.py", "test_ve
 # `verity lean judge` (`tests/test_lean_judge.py`): the fixture package it judges.
 # The check's four scripts the dispatch starts by path (`tests/test_main.py`), which the test only checks exist.
 inputs = ["verity", "tools/difftest/python/verity_difftest", "tools/verity/lean/axiom_probe.py", "tools/verity/lean/siblings.py",
-          "tools/check/check.py", "tools/check/move_check.py", "tools/check/live.py", "tools/check/tasks.py",
+          "benchmarks/next/bench.py", "tools/check/check.py", "tools/check/move_check.py", "tools/check/live.py", "tools/check/tasks.py",
           "tools/verity/lean/headers.py", "tools/verity/lean/check.py", "security/lean-audit.json",
           "security/Properties/lean-audit.json", "security/Proofs/lean-audit.json",
           "benchmarks/runs/remote.toml", "benchmarks/runs/onsite_list.toml", "benchmarks/runs/remote_list.toml",
