@@ -1,0 +1,159 @@
+"""`router.ExpertRouter`'s reference in numpy: rows of logit words in, each row's (weights, ids) out."""
+from __future__ import annotations
+
+import numpy as np
+
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics.moe_twins import nv_expf_bits, nv_sigmoid_bits
+from op_circuits.numerics.softcap_rows import mufu_tanh
+
+U32 = np.uint32
+ONE, HALF, NEG_INF, NAN_PTX = 0x3F800000, 0x3F000000, 0xFF800000, 0x7FFFFFFF
+WARP_BUTTERFLY = (16, 8, 4, 2, 1)
+
+_expf = np.frompyfunc(nv_expf_bits, 1, 1)
+_sigmoid = np.frompyfunc(nv_sigmoid_bits, 1, 1)
+
+
+def _f32(x: float) -> int:
+    return int(np.float32(x).view(U32))
+
+
+def _c(w: int, like) -> np.ndarray:
+    return np.full(np.shape(like), w, dtype=U32)
+
+
+def _is_nan(u) -> np.ndarray:
+    return ((u & U32(0x7F800000)) == U32(0x7F800000)) & ((u & U32(0x7FFFFF)) != 0)
+
+
+def _gpu_nan(u) -> np.ndarray:
+    return np.where(_is_nan(u), U32(NAN_PTX), u).astype(U32)
+
+
+def _rn(op, a, b) -> np.ndarray:
+    with np.errstate(all="ignore"):
+        return DR.as_u32(op(DR.as_f32(np.asarray(a, U32)), DR.as_f32(np.asarray(b, U32))))
+
+
+def _order_key(u) -> np.ndarray:
+    """u's place in f32's order, +0 and -0 at one place."""
+    u = np.asarray(u, U32)
+    neg = ((u >> 31) == 1) & ((u & U32(0x7FFFFFFF)) != 0)
+    return np.where(neg, ~u, u | U32(0x80000000)).astype(U32)
+
+
+def _twiddle_key(u) -> np.ndarray:
+    u = np.asarray(u, U32)
+    return np.where(u >> 31, ~u, u | U32(0x80000000)).astype(U32)
+
+
+def _fmaxf(a, b) -> np.ndarray:
+    fa, fb = DR.as_f32(a), DR.as_f32(b)
+    na, nb = np.isnan(fa), np.isnan(fb)
+    big = np.where(fa > fb, a, np.where(fb > fa, b, np.where((a >> 31) == 0, a, b)))
+    return np.where(na & nb, U32(NAN_PTX), np.where(na, b, np.where(nb, a, big))).astype(U32)
+
+
+def _butterfly(op, lanes: list) -> np.ndarray:
+    mask = len(lanes) // 2
+    while mask >= 1:
+        lanes = [op(lanes[t], lanes[t ^ mask]) for t in range(len(lanes))]
+        mask //= 2
+    return lanes[0]
+
+
+def _lane0_sum(z: list, op) -> np.ndarray:
+    """Lane 0's warp reduction of z (the other lanes +0), an add of a +0 lane dropped."""
+    lanes: list = list(z) + [None] * (32 - len(z))
+    for m in WARP_BUTTERFLY:
+        lanes = [a if b is None else b if a is None else op(a, b) for a, b in ((lanes[t], lanes[t ^ m]) for t in range(32))]
+    return lanes[0]
+
+
+def _select(keys: np.ndarray, topk: int) -> np.ndarray:
+    """Each row's TOPK experts by key descending, then lower expert first."""
+    return np.argsort(-keys.astype(np.int64), axis=-1, kind="stable")[..., :topk]
+
+
+def _probabilities(logits: np.ndarray, vpt: int) -> np.ndarray:
+    x = DR.bf16_to_f32_words(logits)
+    E = x.shape[-1]
+    threads = [x[..., t * vpt:(t + 1) * vpt] for t in range(E // vpt)]
+    tmax = []
+    for th in threads:
+        m = th[..., 0]
+        for j in range(1, vpt):
+            m = _fmaxf(m, th[..., j])
+        tmax.append(m)
+    rmax = _butterfly(_fmaxf, tmax)
+    ex = _expf(_rn(np.subtract, x, rmax[..., None])).astype(U32)
+    tsum = []
+    for t in range(E // vpt):
+        s = _rn(np.add, _c(0, ex[..., 0]), ex[..., t * vpt])
+        for j in range(1, vpt):
+            s = _rn(np.add, s, ex[..., t * vpt + j])
+        tsum.append(s)
+    q = _rn(np.multiply, ex, _rn(np.divide, _c(ONE, tsum[0]), _butterfly(lambda a, b: _rn(np.add, a, b), tsum))[..., None])
+    return np.where((q & U32(0x7F800000)) == U32(0x7F800000), U32(0), q).astype(U32)
+
+
+def _softmax(logits, TOPK, RENORM, VPT):
+    p = _probabilities(logits, VPT)
+    ids = _select(_order_key(p), TOPK)
+    w = np.take_along_axis(p, ids, axis=-1)
+    if RENORM:
+        acc = _rn(np.add, _c(0, w[..., 0]), w[..., 0])
+        for k in range(1, TOPK):
+            acc = _rn(np.add, acc, w[..., k])
+        pos = DR.as_f32(acc) > 0
+        scale = _rn(np.divide, _c(ONE, acc), np.where(pos, acc, U32(ONE)))
+        w = _rn(np.multiply, w, scale[..., None])
+    return w, ids
+
+
+def _sigmoid_bias(logits, bias, TOPK, SCALE, ROUTINE):
+    x, b = np.asarray(logits, U32), np.broadcast_to(np.asarray(bias, U32), np.shape(logits))
+    sig = _sigmoid(x).astype(U32)
+    biased = _rn(np.add, b, sig)
+    biased = np.where((biased & U32(0x7FFFFFFF)) == 0, U32(0), biased)
+    finite = ((x & U32(0x7F800000)) != U32(0x7F800000)) & ((b & U32(0x7F800000)) != U32(0x7F800000))
+    s = np.where(finite, biased, U32(NEG_INF)).astype(U32)
+    ids = _select(_order_key(s), TOPK)
+    w = np.take_along_axis(s, ids, axis=-1)
+    v = np.take_along_axis(sig if ROUTINE == "block" else b, ids, axis=-1)
+    fin = w != U32(NEG_INF)
+    u = v if ROUTINE == "block" else _rn(np.subtract, w, v)
+    z = np.where(fin, u, U32(0)).astype(U32)
+    total = _rn(np.add, _lane0_sum([z[..., k] for k in range(TOPK)], lambda a, c: _rn(np.add, a, c)), _c(_f32(1e-20), z[..., 0]))
+    q = _rn(np.divide, _c(_f32(SCALE), total), total)
+    out = np.where(fin, _rn(np.multiply, z, q[..., None]), U32(0))
+    even = _rn(np.divide, np.array([ONE], U32), np.array([_f32(float(TOPK))], U32))[0]
+    return np.where(fin.any(axis=-1, keepdims=True), out, even).astype(U32), ids
+
+
+def _trtllm(logits, bias, TOPK, SCALE):
+    x, b = np.asarray(logits, U32), np.broadcast_to(np.asarray(bias, U32), np.shape(logits))
+    sig = _gpu_nan(DR.fma_ftz(mufu_tanh(_gpu_nan(DR.mul_ftz(x, _c(HALF, x)))), _c(HALF, x), _c(HALF, x)))
+    key = _gpu_nan(DR.add_ftz(sig, b))
+    ids = _select(_twiddle_key(key), TOPK)
+    s = np.take_along_axis(sig, ids, axis=-1)
+    add = lambda a, c: _gpu_nan(DR.add_ftz(a, c))  # noqa: E731
+    r = DR.mufu_rcp_ftz(add(_lane0_sum([s[..., k] for k in range(TOPK)], add), _c(_f32(1e-20), s[..., 0])))
+    mul = lambda a, c: _gpu_nan(DR.mul_ftz(a, c))  # noqa: E731
+    return DR.f2fp_bf16(mul(mul(s, _c(_f32(SCALE), s)), r[..., None])), ids
+
+
+def expert_router(logits: np.ndarray, bias: np.ndarray | None = None, *, E: int, TOPK: int, SCORE: str, RENORM: bool,
+                  SCALE: float | None, ROUTINE: str, VPT: int | None) -> tuple[np.ndarray, np.ndarray]:
+    """``ExpertRouter_v1`` on rows of words ([.., E] bf16 logits, or f32 logits and [E] f32 bias): ([.., TOPK] weight words, f32
+    or under "trtllm" bf16; [.., TOPK] ids)."""
+    if np.shape(logits)[-1] != E:
+        raise ValueError(f"expert_router: rows of {np.shape(logits)[-1]} logits, E = {E}")
+    if SCORE == "softmax":
+        w, ids = _softmax(np.asarray(logits, np.uint16), TOPK, RENORM, VPT)
+    elif ROUTINE == "trtllm":
+        w, ids = _trtllm(logits, bias, TOPK, SCALE)
+    else:
+        w, ids = _sigmoid_bias(logits, bias, TOPK, SCALE, ROUTINE)
+    return w, ids.astype(np.int32)
