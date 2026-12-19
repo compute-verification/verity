@@ -106,7 +106,7 @@ def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
 
 
 def test_the_step_keeps_its_launches_and_calls() -> None:
-    assert (len(PLAN.launches[0]), len(CALLS)) == (1977, 4941)
+    assert (len(PLAN.launches[0]), len(CALLS)) == (2060, 4941)
 
 
 def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
@@ -264,6 +264,21 @@ def test_the_decodes_selector_states_its_width_and_writes_its_output() -> None:
                                                                                ("output",))
     assert {p.argument for c in selector.calls for p in (*c.inputs.values(), *c.outputs.values())
             if hasattr(p, "argument")} <= {"logits", "lengths", "output", "workspace"}
+
+
+def test_the_sparse_attention_maps_its_selection_to_slots_and_absorbs_into_the_layers_buffer() -> None:
+    """vLLM's FlashInfer sparse backend maps the top-k to cache slots (one tile a row, compacted, counted) before its
+    attention, which returns its output; the value absorption writes into the layer's output (`bmm(..., out=)`)."""
+    launches = DISPATCH.kernel(("sparse_mla", "fp8")).launches(shape((100, 1)), MODEL, C8)
+    slots, attention, absorbed = (x.signature for x in launches)
+    assert (slots.symbol.rsplit(".", 2)[1], slots.grid, slots.warps, launches[0].calls) == (
+        "ConvertReqIndexToGlobalIndexKernel", (1, 1), 8, ())
+    assert {k: slots.constants[k] for k in ("BLOCK_N", "BLOCK_SIZE", "SINGLE_TILE", "bt_stride0")} == {
+        "BLOCK_N": 2048, "BLOCK_SIZE": 64, "SINGLE_TILE": True, "bt_stride0": 256}
+    assert ({k: attention.constants[k] for k in ("bmm1_scale", "max_seq_len", "uses_shared_paged_kv_idx")},
+            attention.writes) == ({"bmm1_scale": "0.0625", "max_seq_len": 2048, "uses_shared_paged_kv_idx": True}, ())
+    assert (absorbed.symbol, absorbed.writes, launches[2].calls[0].outputs["out"].argument) == ("aten.bmm.out",
+                                                                                              ("out",), "out")
 
 
 def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:

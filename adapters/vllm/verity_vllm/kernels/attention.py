@@ -4,6 +4,7 @@ its dense prefills."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import ClassVar
@@ -78,6 +79,7 @@ GATHER_KEYS = "_C_cache_ops.cp_gather_indexer_k_quant_cache.default"
 """The prefill's copy of its requests' indexer keys and scales out of the paged cache, which its logits read."""
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
+TO_SLOTS = "vllm.v1.attention.backends.mla.sparse_utils.ConvertReqIndexToGlobalIndexKernel.kernel"
 
 TOKEN, WHOLE = Rows.PER_TOKEN, Rows.WHOLE
 UNLOCATED = ViewRule.UNLOCATED
@@ -226,18 +228,21 @@ def norm_rope_constants(a: SparseMLA, model: Model, configuration: Configuration
 
 @dataclass(frozen=True, kw_only=True)
 class BatchedLinear:
-    """`aten.bmm` of each token's heads against the latent absorption ``parameter``, ``dot`` the tensor-core step."""
+    """`aten.bmm` of each token's heads against the latent absorption ``parameter``, ``dot`` the tensor-core step;
+    with ``into``, into the caller's buffer (`aten.bmm.out`)."""
 
     batched: FunctionDefinition
     dot: FunctionDefinition
     parameter: str
+    into: bool = False
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         heads = sparse_mla(model, invocation, configuration).heads
         k, n = invocation.features
-        return (Launch(signature=Signature("aten.bmm.default", Entry.DISPATCHER, writes=()), calls=(
+        symbol, out = ("aten.bmm.out", "out") if self.into else ("aten.bmm.default", "return")
+        return (Launch(signature=Signature(symbol, Entry.DISPATCHER, writes=(out,) if self.into else ()), calls=(
             _call(self.batched, {"B": heads, "K": k // heads, "N": n // heads, "DOT": self.dot},
-                  {"x": operand("self", "x"), "w": parameter("mat2", self.parameter)}, {"out": operand("return", "y")},
+                  {"x": operand("self", "x"), "w": parameter("mat2", self.parameter)}, {"out": operand(out, "y")},
                   range(tokens(invocation))),)),)
 
 
@@ -357,6 +362,7 @@ class SparseMla:
         if dense:
             return self._dense(a, invocation, model, configuration)
         b = Builder()
+        b.add((to_slots(a, invocation, configuration),))
         attended = b.add((self._sparse(a, configuration, rows, range(len(rows.keys))),))
         uv = self.batched.launches(replace(invocation, features=(a.heads * a.kv_latent, a.heads * a.v_head)), model,
                                    configuration)
@@ -425,9 +431,41 @@ class SparseMla:
                                {"q_nope": operand("query", "mq", columns=column_runs(0, a.kv_latent, latent, a.heads)),
                                 "q_rope": operand("query", "mq", columns=column_runs(a.kv_latent, a.rope, latent, a.heads)),
                                 "kv": kv},
-                               {"out": operand("out", "attended")}, one))
-        return Launch(signature=Signature("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, writes=("out",),
-                                     scratch=("workspace_buffer",)), calls=tuple(calls))
+                               {"out": operand("return", "attended")}, one))
+        return Launch(signature=Signature("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, writes=(),
+                                     scratch=("workspace_buffer",), constants=sparse_constants(a)), calls=tuple(calls))
+
+
+FLASHINFER_DEFAULTS: Mapping[str, int | bool | str] = {
+    "backend": "auto", "cute_dsl_impl": "auto", "kv_scale_format": "auto", "cp_rank": 0, "cp_world": 1,
+    "enable_dcp": False, "is_var_seq": True, "uses_shared_paged_kv_idx": True}
+"""The arguments of the build's FlashInfer `trtllm_batch_decode_with_kv_cache_mla` that vLLM leaves at their
+defaults."""
+
+
+def sparse_constants(a: SparseMLA) -> dict[str, int | bool | str]:
+    """What vLLM's FlashInfer sparse MLA backend passes the attention: a page table as wide as the top-k, the fp8
+    query's and cache's scales folded into the two scales, no log-sum-exp at one context-parallel rank."""
+    return {**FLASHINFER_DEFAULTS, "qk_nope_head_dim": a.nope, "kv_lora_rank": a.kv_latent, "qk_rope_head_dim": a.rope,
+            "max_seq_len": a.indexer.topk, "sparse_mla_top_k": a.indexer.topk, "return_lse": False,
+            "bmm1_scale": repr(float(a.scale * Q_SCALE * K_SCALE)), "bmm2_scale": repr(float(K_SCALE))}
+
+
+def to_slots(a: SparseMLA, invocation: Invocation, configuration: Configuration) -> Launch:
+    """The sparse backend's map of each token's selected keys to the cache slots its request's block table holds them
+    at, compacted to the front with their count: the attention's paging, a launch of no call, whose circuit reads the
+    keys by the selection itself. One tile a row, the top-k a power of two; the cache a block's rows apart."""
+    block, topk = int(configuration.engine["block_size"]), a.indexer.topk
+    if topk & (topk - 1):
+        raise Refused("kernel-missing", f"layer {invocation.layer}: a top-k of {topk}, which vLLM maps in tiles")
+    align = 128 // math.gcd(128, block)
+    width = ceil_div(ceil_div(int(configuration.engine["max_model_len"]), block), align) * align
+    return Launch(signature=Signature(TO_SLOTS, Entry.TRITON, writes=("out_ptr", "valid_count_ptr"), warps=8,
+                                      grid=(tokens(invocation), 1), constants={
+        "BLOCK_N": topk, "BLOCK_SIZE": block, "BLOCK_STRIDE_ROWS": block, "COMPACT_TO_FRONT": True, "COUNT_VALID": True,
+        "DCP_INTERLEAVE": 1, "DCP_RANK": 0, "DCP_SIZE": 1, "HAS_PREFILL": False, "SINGLE_TILE": True,
+        "bt_stride0": width, "bt_stride1": 1, "max_num_blocks_per_req": width, "out_stride0": topk, "out_stride1": 1,
+        "ti_stride0": topk, "ti_stride1": 1}), calls=())
 
 
 def _firsts(spans: tuple[Span, ...]) -> list[int]:
