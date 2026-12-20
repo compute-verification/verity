@@ -717,18 +717,19 @@ def test_a_cache_passed_as_bytes_is_read_as_its_elements_at_the_slots_its_table_
 
 def test_rows_each_copied_apart_are_held_row_by_row() -> None:
     """`aten.index` copies a row of a gathered tensor at a time; a read of two rows holds each to its own copy."""
-    from verity_vllm.replay.align import _live, _Write
+    from verity_vllm.replay.align import _live, _Write, _Writes
 
     out = Storage(allocation=1, offset=0, shape=(4, 3), strides=(3, 1), dtype="bfloat16")
     into = Storage(allocation=2, offset=0, shape=(2, 3), strides=(3, 1), dtype="bfloat16")
     cid = CallId(step=0, rank=0, launch=0, call=0)
-    log = [_Write(out, cid, "y", None, ""),
-           *(_Write(R(into, offset=3 * i, shape=(1, 3)), None, "", R(out, offset=3 * (i + 1), shape=(1, 3)), "")
-             for i in range(2))]
+    log = _Writes()
+    log.append(_Write(out, cid, "y", None, ""))
+    log.extend(_Write(R(into, offset=3 * i, shape=(1, 3)), None, "", R(out, offset=3 * (i + 1), shape=(1, 3)), "")
+               for i in range(2))
     piece = Output(call=cid, port="y", rows=None, columns=None)
-    _live(into, R(out, offset=3, shape=(2, 3)), piece, log)
+    _live(into, R(out, offset=3, shape=(2, 3)), piece, log, log.mark)
     with pytest.raises(Refused, match="reads"):
-        _live(into, R(out, shape=(2, 3)), piece, log)
+        _live(into, R(out, shape=(2, 3)), piece, log, log.mark)
 
 
 def test_a_column_cut_of_each_row_is_the_port() -> None:
@@ -834,3 +835,44 @@ def test_a_box_of_a_copy_is_the_same_box_of_its_source() -> None:
     head0 = R(key, offset=12 + 2 * 128, shape=(3, 4), strides=(128, 1))
     assert _copied_box(head0, _Write(key, None, "", rope, "aten.copy_.default")) == R(rope, offset=8, shape=(3, 4),
                                                                                        strides=(4, 1))
+
+
+def test_merged_ranges_match_byte_sets() -> None:
+    """Exhaust small layouts, including adjacent rows, interior gaps, and empty views."""
+    from verity_vllm.replay.align import _contains, _merge, _overlaps
+
+    layouts = []
+    for mask in range(1 << 6):
+        cells = {i for i in range(6) if mask & (1 << i)}
+        runs = _merge(np.array([(i, i + 1) for i in cells], dtype=np.int64).reshape(-1, 2))
+        layouts.append((cells, runs))
+    for a, outer in layouts:
+        for b, inner in layouts:
+            assert _overlaps(outer, inner) == bool(a & b)
+            assert _contains(outer, inner) == (a >= b)
+
+
+def test_writer_history_matches_byte_oracle_at_every_prefix() -> None:
+    """A cached query at a copy's mark must survive later overlapping writes to its source."""
+    from verity_vllm.replay.align import _Write, _Writes
+
+    log = _Writes()
+    oracle = {}
+    history = [oracle.copy()]
+    views = []
+    for allocation in (1, 2):
+        for offset in range(4):
+            for stride in (0, 1, 2):
+                storage = Storage(allocation=allocation, offset=offset, shape=(3,), strides=(stride,), dtype="uint8")
+                cells = {(allocation, offset + i * stride) for i in range(3)}
+                views.append((storage, cells))
+    for view, cells in views[::2] + views[1::2]:
+        entry = _Write(view, None, "", None, str(log.mark))
+        oracle.update(dict.fromkeys(cells, (log.mark, entry)))
+        log.append(entry)
+        history.append(oracle.copy())
+        assert log.latest(view, log.mark) == (log.mark - 1, entry)
+    for mark, written in enumerate(history):
+        for view, cells in views:
+            expected = max((written[c] for c in cells if c in written), default=None)
+            assert log.latest(view, mark) == expected

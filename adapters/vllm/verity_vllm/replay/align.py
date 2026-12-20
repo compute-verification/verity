@@ -11,7 +11,7 @@ them."""
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from typing import Protocol
@@ -91,6 +91,43 @@ class _Write:
     what: str
 
 
+class _Writes:
+    """Append-only writer history for one step and rank.
+
+    Only writes to the same allocation can overlap. Keep global ordinals so
+    following a copy to another allocation still sees the source as of the copy.
+    """
+
+    def __init__(self) -> None:
+        self._by_allocation: dict[int, list[tuple[int, _Write]]] = {}
+        self.mark = 0
+        # Attention heads repeatedly read the same rows at a launch boundary.
+        # A prefix never changes. Scope the cache to this rank and step.
+        self._latest: dict[tuple[Storage, int], tuple[int, _Write]] = {}
+
+    def append(self, entry: _Write) -> None:
+        self._by_allocation.setdefault(entry.storage.allocation, []).append((self.mark, entry))
+        self.mark += 1
+
+    def extend(self, entries: Iterable[_Write]) -> None:
+        for entry in entries:
+            self.append(entry)
+
+    def latest(self, s: Storage, before: int) -> tuple[int, _Write] | None:
+        """The last write touching any byte of s strictly before the given mark."""
+        if (found := self._latest.get((s, before))) is not None:
+            return found
+        history = self._by_allocation.get(s.allocation)
+        if not history:
+            return None
+        runs = _runs(s)
+        for i, entry in reversed(history):
+            if i < before and _overlaps(_runs(entry.storage), runs):
+                self._latest[s, before] = i, entry
+                return i, entry
+        return None
+
+
 def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader) -> Alignment:
     """Pair ``seen`` with rank ``rank``'s planned launches in order and hold each as the module docstring says, a paged
     port's slots read from ``reader``. Refused ``launch-diverged`` naming the step, rank and launch of the first
@@ -107,7 +144,7 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
              ) -> Generator[int, None, Alignment]:
     """`align`, yielding each planned launch's index as it aligns: what aligned before a refusal is what was yielded."""
     planned = plan.launches[rank]
-    log: list[_Write] = []
+    log = _Writes()
     ports: dict[CallId, dict[str, tuple[Storage, ...]]] = {}
     observed: list[int] = []
     at: list[tuple[Observed, int]] = []
@@ -123,7 +160,7 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
             if k == len(planned):
                 raise Refused("launch-diverged", f"{op.symbol} is a launch the plan does not name")
             _signature(planned[k], op)
-            at.append((op, len(log)))
+            at.append((op, log.mark))
             _bind(plan, rank, k, planned[k], partial(_launch, reader, rank, at), log, ports, reader)
         observed.append(index)
         yield k
@@ -222,7 +259,7 @@ def _signature(planned: Planned, op: Observed) -> None:
                                              f"{argument}'s stride {dim} ({s})")
 
 
-def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launched, log: list[_Write],
+def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launched, log: _Writes,
           ports: dict[CallId, dict[str, tuple[Storage, ...]]], reader: Reader) -> None:
     """Locate every port of the launch's calls, hold each input to its sources as its launch began, then enter the
     launch's writes, but for an output an earlier launch holds, which is no write of this one. A wired port may read
@@ -239,12 +276,12 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launche
                 pieces = sources[port]
                 if isinstance(place, Argument):
                     there, at_slots, mark = launched(k if place.launch is None else place.launch)
-                    held = log if place.launch in (None, k) else log[:mark]
                     if place.carried:
                         _by_value(plan, rank, k if place.launch is None else place.launch, place, call.rows, pieces,
                                   reader)
                     else:
-                        _hold(_place(place, call.rows, there, at_slots, repeat=False), pieces, plan, rank, held, ports)
+                        _hold(_place(place, call.rows, there, at_slots, repeat=False), pieces, plan, rank, log, mark,
+                              ports)
                     views[port] = _place(place, call.rows, there, at_slots, repeat=True)
                 elif isinstance(place, Wired):
                     views[port] = _wired(pieces, plan, rank, {**ports, **dict(found)})
@@ -587,15 +624,15 @@ def _wired(pieces: tuple[Source, ...], plan: StepPlan, rank: int,
     return tuple(s for s, _ in _expected(written, ports, plan))
 
 
-def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan, rank: int, log: list[_Write],
-          ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]]) -> None:
+def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan, rank: int, log: _Writes,
+          before: int, ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]]) -> None:
     """Hold an input's storages to its pieces: registered weights to no write of the step; where every piece is an
     output, each of this step and rank element by element at its place, in an argument that holds every piece (another
     rank's passed over at its rows) or only this rank's (a collective's own part); else each output piece of this step
     and rank among the storage read."""
     if all(isinstance(p, Weights) for p in pieces):
         for v in views:
-            if any(e.storage.allocation == v.allocation and _overlaps(_runs(e.storage), _runs(v)) for e in log):
+            if log.latest(v, before) is not None:
                 raise Refused("launch-diverged", "reads registered weights a launch of this step wrote")
         return
     local = [p for p in pieces if _local(p, plan, rank)]
@@ -616,12 +653,12 @@ def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan
         if sum(map(_numel, views)) == sum(_numel(x[0]) for x in want if isinstance(x, tuple)):
             want = [x for x in want if isinstance(x, tuple)]
         for got, w, piece in _zip(views, [x if isinstance(x, tuple) else x * width for x in want]):
-            _live(got, w, piece, log)
+            _live(got, w, piece, log, before)
         return
     for w, piece in _expected(tuple(local), ports, plan):
         if not _contains(_union([_runs(v) for v in views if v.allocation == w.allocation]), _runs(w)):
             raise Refused("launch-diverged", f"{piece.port} of {piece.call} is not among the storage read")
-        _live(w, w, piece, log)
+        _live(w, w, piece, log, before)
 
 
 def _rows_of(plan: StepPlan, piece: Output) -> int:
@@ -636,18 +673,24 @@ def _rows_of(plan: StepPlan, piece: Output) -> int:
     return len(rows)
 
 
-def _live(got: Storage, want: Storage, piece: Output, log: list[_Write]) -> None:
+def _live(got: Storage, want: Storage, piece: Output, log: _Writes, before: int) -> None:
     """That ``got`` holds, unchanged since, what ``piece``'s writer wrote at ``want``; row by row where its rows were
     last written apart (a copy a row)."""
-    held, at = got, len(log)
+    held = got
     while True:
-        if _apart(held, log, at) and held.shape[:1] == want.shape[:1]:
+        found = log.latest(held, before)
+        if found is None:
+            raise Refused("launch-diverged", f"{held} holds nothing a planned call or a copy wrote this step")
+        at, entry = found
+        if not _contains(_runs(entry.storage), _runs(held)):
+            if not held.shape or held.shape[0] < 2 or held.shape[:1] != want.shape[:1]:
+                raise Refused("launch-diverged", f"{held} was partly overwritten by {entry.what or entry.call}")
             for r in range(held.shape[0]):
                 mine = replace(held, offset=held.offset + r * held.strides[0], shape=(1, *held.shape[1:]))
                 theirs = replace(want, offset=want.offset + r * want.strides[0], shape=(1, *want.shape[1:]))
-                _live(mine, theirs, piece, log[:at])
+                _live(mine, theirs, piece, log, before)
             return
-        at, entry = _latest(held, log, at)
+        before = at
         if entry.source is None:
             break
         held = _copied_box(held, entry)
@@ -684,33 +727,6 @@ def _copied_box(s: Storage, entry: _Write) -> Storage:
         raise other
     return replace(source, offset=source.offset + sum(i * t for i, t in zip(at, source.strides, strict=True)),
                    shape=s.shape, strides=tuple(0 if d is None else source.strides[d] for d in mapped))
-
-
-def _apart(s: Storage, log: list[_Write], before: int) -> bool:
-    """Whether ``s`` has rows and the last write before ``before`` touching it holds only some of them."""
-    if len(s.shape) < 1 or s.shape[0] < 2:
-        return False
-    runs = _runs(s)
-    for i in range(before - 1, -1, -1):
-        theirs = log[i].storage
-        if theirs.allocation == s.allocation and _overlaps(_runs(theirs), runs):
-            return not _contains(_runs(theirs), runs)
-    return False
-
-
-def _latest(s: Storage, log: list[_Write], before: int) -> tuple[int, _Write]:
-    """The last write before ``before`` touching ``s``, which must hold all of it."""
-    runs = _runs(s)
-    for i in range(before - 1, -1, -1):
-        entry = log[i]
-        if entry.storage.allocation != s.allocation:
-            continue
-        theirs = _runs(entry.storage)
-        if _overlaps(theirs, runs):
-            if not _contains(theirs, runs):
-                raise Refused("launch-diverged", f"{s} was partly overwritten by {entry.what or entry.call}")
-            return i, entry
-    raise Refused("launch-diverged", f"{s} holds nothing a planned call or a copy wrote this step")
 
 
 def _numel(s: Storage) -> int:
@@ -829,6 +845,12 @@ def _union(many: Sequence[np.ndarray]) -> np.ndarray:
 def _overlaps(a: np.ndarray, b: np.ndarray) -> bool:
     if len(a) == 0 or len(b) == 0:
         return False
+    # Rows are sorted, merged half-open intervals. Disjoint rows of the same
+    # allocation dominate the backwards search for a writer.
+    if a[-1, 1] <= b[0, 0] or b[-1, 1] <= a[0, 0]:
+        return False
+    if len(a) == len(b) == 1:
+        return True
     i = np.searchsorted(a[:, 1], b[:, 0], side="right")
     inside = i < len(a)
     return bool(np.any(a[np.minimum(i, len(a) - 1), 0][inside] < b[inside, 1]))
@@ -837,5 +859,7 @@ def _overlaps(a: np.ndarray, b: np.ndarray) -> bool:
 def _contains(outer: np.ndarray, inner: np.ndarray) -> bool:
     if len(inner) == 0:
         return True
+    if len(outer) == 1:
+        return bool(outer[0, 0] <= inner[0, 0] and inner[-1, 1] <= outer[0, 1])
     i = np.searchsorted(outer[:, 0], inner[:, 0], side="right") - 1
     return bool(np.all(i >= 0) and np.all(outer[np.maximum(i, 0), 1] >= inner[:, 1]))
