@@ -217,6 +217,13 @@ A failed check stops new downloads while in-flight transfers finish. An existing
 snapshot is checked offline for missing files before hashing. Both paths require
 every shard digest and a final config check.
 
+Without `WORK` or an explicit `CHECKPOINT`, each Hub job exclusively creates a private
+directory under `CHECKPOINT_STAGE` (default `/dev/shm`). The same user, configuration
+and pinned manifest yield the same model path across sequential jobs. This keeps the
+path component of vLLM's tuning key stable. If the name is occupied, the job uses a
+random directory and leaves the existing entry untouched. The weights are still
+fetched, verified and removed for each job. Generated models keep random staging paths.
+
 ## Try it
 
 ~~~sh
