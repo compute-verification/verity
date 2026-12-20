@@ -28,6 +28,7 @@ import tomllib
 import urllib.request
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple
@@ -189,15 +190,43 @@ def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
     return {k: arguments[k] for k in STOCK if k in arguments}
 
 
-def provenance(configuration: str, arguments: Mapping[str, Any], seed: int, warmup: bool) -> dict[str, Any]:
-    """What two arms must share for one's figures to be set against the other's: the commit, the configuration, the
-    requests' seed, whether each workload was warmed first, and every engine argument both serve with but the
-    checkpoint's path."""
-    from verity_measure.result import commit
+def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Path, seed: int, warmup: bool,
+               prefix_policy: str) -> dict[str, Any]:
+    """The shared launch contract and observations, collected before starting the server.
 
+    Device inventory describes the host or lease. Worker placement is attested separately by the recorder.
+    """
+    from verity_measure.result import commit, gpus
+    from verity_vllm.recorder.trace import versions
+
+    config = (checkpoint / "config.json").read_bytes()
+    digest = hashlib.sha512(config).hexdigest()
+    if digest != configuration.checkpoint.config_sha512:
+        raise ValueError("checkpoint config differs from the serving configuration")
+    api = registries().serving(configuration.build.vllm).api
+    installed = dict(versions(configuration, api))
+    if installed != {"vllm": configuration.build.vllm, **configuration.build.libraries}:
+        raise ValueError(f"installed build differs from the serving configuration: {installed}")
     head, dirty = commit()
-    return {"commit": head, "dirty": dirty, "configuration": configuration, "seed": seed, "warmup": warmup,
+    try:
+        devices, driver = gpus()
+    except (OSError, subprocess.CalledProcessError):
+        devices, driver = (), None
+    return {"commit": head, "dirty": dirty, "configuration": configuration.name, "seed": seed, "warmup": warmup,
+            "prefix_policy": prefix_policy, "config_sha512": digest, "layers": json.loads(config)["num_hidden_layers"],
+            "checkpoint_source": asdict(configuration.checkpoint.source), "installed": installed,
+            "inventory": {"devices": list(devices), "driver": driver},
             "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
+
+
+def request_digest(requests: Sequence[Mapping[str, Any]]) -> str:
+    """Hash ordered wire bodies without the host-local model path. Never publish the prompt bodies."""
+    digest = hashlib.sha256()
+    for body in requests:
+        normalized = {k: v for k, v in body.items() if k != "model"}
+        digest.update(json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode())
+        digest.update(b"\n")
+    return digest.hexdigest()
 
 
 def on_path(environ: Mapping[str, str], site: str) -> str:
@@ -509,8 +538,8 @@ def first_free(store: Path) -> int:
 
 
 def serve(arm: str, a: argparse.Namespace) -> int:
-    """``a.workloads`` served by arm ``arm`` (`SERVED`), each its own row: on one engine start (the recording arm: one a
-    boundary interval, in the list's order), the recording arm's each its own epoch, closed by serving before the next. A
+    """``a.workloads`` served by arm ``arm`` (`SERVED`), each its own row: on one engine start per boundary interval
+    in every arm, the recording arm's each its own epoch, closed by serving before the next. A
     refused workload leaves the rest to run; an engine that died or did not close an epoch ends the list.
 
     A row's times are apart: ``startup_s`` (its engine's start to ready), ``warmup_s`` (the workload's shape served
@@ -530,9 +559,14 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     listed = workloads(a.workloads)
     rows: list[dict[str, Any]] = []
     warmups: list[int] = []
+    arguments = stock(served) if arm == "plain" else served
+    overrides = {} if arm == "plain" else {**configuration.environment, invariant[0]: invariant[1]}
     result: dict[str, Any] = {"configuration": configuration.name, "arm": arm,
-                              "provenance": {**provenance(configuration.name, served, a.seed, a.warmup),
-                                             "prefix_policy": a.prefix_policy},
+                              "provenance": provenance(configuration, served, a.checkpoint, a.seed, a.warmup,
+                                                       a.prefix_policy),
+                              "launch": {"arguments": {k: v for k, v in arguments.items() if k != "model"},
+                                         "environment": overrides,
+                                         "stock_topk_rebuilt": plain is not None},
                               "warmups": warmups, "workloads": rows}
     store: Path | None = None
     if arm == "record":
@@ -542,7 +576,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         result["store"] = str(store)
     groups: dict[int, list[Workload]] = {}
     for w in listed:
-        groups.setdefault(w.every_steps if arm == "record" else 0, []).append(w)
+        groups.setdefault(w.every_steps, []).append(w)
     vocab_size = vocab(a.checkpoint)
 
     def save() -> None:
@@ -565,7 +599,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
         start = time.monotonic()
         try:
-            server = launch(stock(served) if arm == "plain" else served, env, a.port or free_port(), log, a.startup_s)
+            server = launch(arguments, env, a.port or free_port(), log, a.startup_s)
         except Exception as e:  # noqa: BLE001 -- the engine's own refusal, if its log names one, else what launch raised
             told = refusal(log, 1)
             reason, detail = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
@@ -589,13 +623,15 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                     requests = isolate(requests, w.name, repeat, warmup=False)
                 at = log.stat().st_size if log.exists() else 0
                 start, failed = time.monotonic(), None
-                more: dict[str, Any] = {"dataset": identity, "startup_s": startup_s, "repeat": repeat}
+                more: dict[str, Any] = {"dataset": identity, "startup_s": startup_s, "repeat": repeat,
+                                        "requests_sha256": request_digest(requests)}
                 try:
                     if a.warmup:
-                        t = time.monotonic()
                         warm = w.requests(served["model"], vocab_size, a.seed + 1)[1]
                         if a.prefix_policy == "isolated":
                             warm = isolate(warm, w.name, repeat, warmup=True)
+                        more["warmup_sha256"] = request_digest(warm)
+                        t = time.monotonic()
                         drive(server, warm, w.concurrency)
                         more["warmup_s"] = time.monotonic() - t
                         if store is not None and n is not None and Layout(store / str(n)).advice.exists():
@@ -967,8 +1003,9 @@ def trials(doc: Mapping[str, Any] | None, key: str = "workloads") -> dict[str, l
 def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int | None:
     """The first request whose output differs between two served rows of one trial, None where none does. `Unmatched`
     where the rows served other requests or another number of output tokens: ``what`` names them."""
-    apart = [k for k, a, b in (("dataset", plain.get("dataset"), other.get("dataset")), (
-        "output_tokens", plain["served"]["output_tokens"], other["served"]["output_tokens"])) if a != b]
+    apart = [k for k in ("dataset", "requests_sha256", "warmup_sha256") if plain.get(k) != other.get(k)]
+    if plain["served"]["output_tokens"] != other["served"]["output_tokens"]:
+        apart.append("output_tokens")
     if apart:
         raise Unmatched(f"{what} differ in {', '.join(apart)}")
     for row in (plain, other):

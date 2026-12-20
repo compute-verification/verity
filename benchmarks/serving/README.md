@@ -28,7 +28,7 @@ the cost splits in two: plain to settings is what serving replayably costs (the 
 settings and pins, armed as a second engine arms them), settings to record what recording it costs. They serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
 token-requests dataset of R requests of P prompt tokens decoding O, P or O a range `LO-HI` for requests of mixed sizes, read through `benchmarks/workload.py`;
 concurrency, all of its requests by default; steps between recorder boundaries; default smallest first, `1x8x2,...`)
-on one engine start, the recording arm one a boundary interval, each workload its own epoch closed by serving before
+on one engine start per boundary interval in each arm, each workload its own epoch closed by serving before
 the next; a refused workload leaves the rest to run, an engine that died ends the list. `close` compiles each epoch from the store's files alone; `replay` replays each
 on one second engine and writes its launch stream (`launches/N.jsonl`: each launch's signature and storages, and the
 values the replay engine kept for alignment and token checks,
@@ -110,13 +110,17 @@ This reads the phase documents without starting an engine. Exit 1 means no compa
 An excluded workload retains its raw observations and the reasons for exclusion.
 
 For each workload the report pairs repeats by occurrence within each arm. It requires a clean common revision,
-configuration, seed and engine sizes, verified warmup, the same workload and dataset, per-request token ID
+configuration, seed and engine sizes. Each arm checks the installed vLLM commit, pinned libraries and
+checkpoint config before startup. The report requires matching GPU inventories and drivers, ordered request
+hashes for warmup and measurement, matching prior workloads on each server, the same dataset, per-request token ID
 digests and at least two complete pairs. A failed or mismatched repeat excludes that comparison. Medians are
 over paired ratios. A throughput ratio of 0.8 means 20% less throughput and 25% more time per token.
 `record_over_plain` measures the combined serving cost. `settings_over_plain` measures the settings and pins.
 `record_over_settings` measures the incremental recorder cost. Percentages do not add.
 
-The plain arm uses the same capacity limits. Establish how this baseline compares with the fastest stable
+Older runs missing these fields remain available as raw observations. The inventory covers the host or lease.
+Server launch arguments and environment overrides describe requested settings. They do not attest worker
+placement, resolved engine defaults or the contents of the weight shards. The plain arm uses the same capacity limits. Establish how this baseline compares with the fastest stable
 stock configuration before describing the result as overhead against optimized defaults. Startup times can
 repeat across rows sharing an engine. The report keeps warmup and boundary close outside measured serving,
 and reports offline close, replay and circuit precheck separately. A successful serving comparison alone

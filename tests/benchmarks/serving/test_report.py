@@ -11,11 +11,13 @@ from benchmarks.serving.report import report
 
 def publish(root: Path, arm: str, seconds: float, **edit) -> None:
     provenance = {"commit": "a", "dirty": False, "configuration": "toy", "engine": {"seed": 0}, "seed": 0,
-                  "warmup": True}
-    row = {"pass": True, "name": "w", "dataset": "same", "workload": {"concurrency": 1},
+                  "warmup": True, "installed": {"vllm": "abc"}, "layers": 1, "config_sha512": "a" * 128,
+                  "inventory": {"devices": ["toy"], "driver": "1"}, "checkpoint_source": {"seed": 12}}
+    row = {"repeat": 0, "requests_sha256": "a" * 64, "warmup_sha256": "b" * 64,
+           "pass": True, "name": "w", "dataset": "same", "workload": {"concurrency": 1},
            "served": summary([(seconds, 10)], seconds), "outputs": ["tokens:" + "a" * 64],
            "startup_s": 123, "warmup_s": 45, "close_s": 17}
-    write_json(root / arm / f"{arm}.json", {"arm": arm, "provenance": provenance, "workloads": [row, row | edit]})
+    write_json(root / arm / f"{arm}.json", {"arm": arm, "provenance": provenance, "workloads": [row, row | {"repeat": 1} | edit]})
 
 
 def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: Path) -> None:
@@ -32,7 +34,8 @@ def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: P
     assert result["other_phases"]["close"][0]["prechecked"] == {"accepted": 1, "calls": 5}
 
 
-@pytest.mark.parametrize("edit", [{"outputs": []}, {"outputs": ["tokens:" + "b" * 64]}, {"warmup_s": None},
+@pytest.mark.parametrize("edit", [{"requests_sha256": "c" * 64}, {"warmup_sha256": "f" * 64},
+                                  {"engine": 1}, {"outputs": []}, {"outputs": ["tokens:" + "b" * 64]}, {"warmup_s": None},
                                   {"pass": False}, {"dataset": "changed"}, {"served": summary([(1, 10)], 0.5) |
                                    {"tokens_per_s": 5}}])
 def test_one_bad_repeat_disqualifies_the_pair(tmp_path: Path, edit: dict) -> None:
@@ -93,3 +96,18 @@ def test_replay_coverage_binds_the_measured_epoch_to_every_rank_and_step() -> No
     measured[0]["boundary_tokens"] = 1
     assert check(controlled) is None
     assert check(rows)
+
+
+@pytest.mark.parametrize("drivers", [(None, None), ("1", "2")])
+def test_unverified_or_different_driver_preserves_observations_only(tmp_path: Path, drivers) -> None:
+    import json
+
+    for arm, driver in zip(("plain", "record"), drivers, strict=True):
+        publish(tmp_path, arm, 1)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"]["inventory"]["driver"] = driver
+        write_json(path, doc)
+    result = report(tmp_path)
+    assert "excluded" in result["comparisons"]["record_over_plain"]["w"]
+    assert len(result["observations"]["record"]) == 2

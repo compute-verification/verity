@@ -386,3 +386,39 @@ def test_capture_keeps_the_trace_but_fails_a_missing_retained_read(toy, tmp_path
     row = json.loads((out / "capture.json").read_text())["epochs"][0]
     assert not row["pass"] and row["reason"] == "values-unavailable"
     assert "absent sampler" in (out / "launches/0.jsonl").read_text()
+
+
+def test_observed_identity_and_matched_schedule(toy, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("verity_measure.result.gpus", lambda: (("Toy GPU",), "test-driver"))
+    args = ["--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--workloads", "1x1x2,1x1x3/2"]
+    assert R.main(["plain", *args, "--out", str(tmp_path / "plain"), "--warmup"]) == 0
+    plain = json.loads((tmp_path / "plain/plain.json").read_text())
+    rc, recorded = record(toy, tmp_path / "record", tmp_path / "store", args[-1], warmup=True)
+    assert rc == 0
+    identity = plain["provenance"]
+    assert identity == recorded["provenance"]
+    assert identity["inventory"] == {"devices": ["Toy GPU"], "driver": "test-driver"}
+    assert identity["installed"]["vllm"] == E.BUILD and identity["layers"] == 1
+    for doc in (plain, recorded):
+        assert "model" not in doc["launch"]["arguments"]
+        assert [r["engine"] for r in doc["workloads"]] == [0, 1]
+    for a, b in zip(plain["workloads"], recorded["workloads"], strict=True):
+        for key in ("requests_sha256", "warmup_sha256"):
+            assert len(a[key]) == 64 and a[key] == b[key]
+
+
+def test_request_digest_tracks_order_and_payload_only() -> None:
+    one = {"model": "/root/a", "prompt": [9], "max_tokens": 2}
+    two = {"prompt": [1]}
+    digest = R.request_digest([one, two])
+    assert digest == R.request_digest([{"max_tokens": 2, "prompt": [9], "model": "/b"}, two])
+    assert digest != R.request_digest([two, one])
+    assert digest != R.request_digest([one | {"prompt": [8]}, two])
+
+
+def test_changed_config_refused_before_startup(toy, tmp_path: Path) -> None:
+    config = toy["checkpoint"] / "config.json"
+    config.write_bytes(config.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="checkpoint config"):
+        record(toy, tmp_path / "record", tmp_path / "store", "1x1x2")
+    assert not toy["launched"]

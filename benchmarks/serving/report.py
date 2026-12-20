@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -15,6 +16,18 @@ COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"
 TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s")
 
 
+def engine_history(doc: dict, name: str) -> list[tuple]:
+    """Earlier workloads on the same server may populate its prefix cache or compile new shapes."""
+    history: dict[int, list] = {}
+    result = []
+    for row in doc["workloads"]:
+        previous = history.setdefault(row.get("engine", 0), [])
+        if row["name"] == name:
+            result.append(tuple(previous))
+        previous.append(tuple(row.get(k) for k in ("name", "dataset", "pass", "requests_sha256", "warmup_sha256")))
+    return result
+
+
 def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict]) -> dict[str, Any]:
     """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
     issues = []
@@ -23,6 +36,13 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
         issues.append("missing, dirty or different provenance")
     if not all(p.get(key) for key in ("commit", "configuration", "engine")) or "seed" not in p:
         issues.append("incomplete run identity")
+    if engine_history(base, name) != engine_history(arm, name):
+        issues.append("different engine history")
+    inventory = p.get("inventory") or {}
+    if not inventory.get("devices") or not inventory.get("driver"):
+        issues.append("GPU inventory or driver unavailable")
+    if not all(p.get(k) for k in ("installed", "layers", "config_sha512", "checkpoint_source")):
+        issues.append("missing build or checkpoint identity")
     if p.get("warmup") is not True:
         issues.append("warmup unconfirmed")
     if len(left) != len(right) or len(left) < 2:
@@ -30,7 +50,10 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
     samples = []
     for i, (a, b) in enumerate(zip(left, right)):
         label = f"{name} trial {i}"
-        if "prefix_policy" in p and (a.get("repeat") != i or b.get("repeat") != i):
+        if not all(re.fullmatch("[0-9a-f]{64}", str(r.get(k))) for r in (a, b)
+                   for k in ("requests_sha256", "warmup_sha256")):
+            issues.append(f"{label} missing request digest")
+        if a.get("repeat") != i or b.get("repeat") != i:
             issues.append(f"{label} missing, duplicate or reordered repeat")
         if not all(r.get("pass") is True and r.get("served") for r in (a, b)):
             issues.append(f"{label} missing or failed pass")
@@ -102,7 +125,12 @@ def report(root: Path) -> dict[str, Any]:
     engine = (record.get("provenance") or {}).get("engine") or {}
     issue = replay_evidence(record.get("workloads", []), epochs.get("close", []), epochs.get("replay", []),
                             engine.get("tensor_parallel_size"))
-    return {"replay_coverage": {"complete": issue is None, "reason": issue},
+    baseline = None
+    if "plain" in docs:
+        baseline = "capacity-matched stock" if docs["plain"].get("launch") else "unclassified stock"
+    return {"server_launches": {k: d.get("launch") for k, d in docs.items()},
+            "baseline": baseline,
+            "replay_coverage": {"complete": issue is None, "reason": issue},
             "scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
             "comparisons": comparisons, "observations": raw, "other_phases": phases}
 
