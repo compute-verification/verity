@@ -791,9 +791,11 @@ def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:
 
     cache = Storage(allocation=1, offset=0, shape=(2, 8, 4), strides=(32, 4, 1), dtype="bfloat16")
     slots = {0: 3, 1: 5, 2: 3}
+    reads = []
 
     class Reader:
         def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+            reads.append(launch)
             return np.array([slots[launch]])
 
     def launch(k: int, write: bool) -> Planned:
@@ -809,6 +811,8 @@ def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:
     ops = [Observed(symbol=f"k{k}", entry=Entry.TRITON, constants={}, warps=4, grid=(), arguments={"kv": cache})
            for k in range(3)]
     assert align(p, 0, ops, Reader()).observed == (0, 1, 2)
+    # The input is located both for provenance and for the value view. A single read suffices.
+    assert reads == [0, 1, 2]
     slots[1] = 3
     with pytest.raises(Refused, match="launch 2: call 0 port kv: reads .* where the plan names kv"):
         align(p, 0, ops, Reader())

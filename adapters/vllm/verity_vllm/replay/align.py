@@ -161,7 +161,10 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
                 raise Refused("launch-diverged", f"{op.symbol} is a launch the plan does not name")
             _signature(planned[k], op)
             at.append((op, log.mark))
-            _bind(plan, rank, k, planned[k], partial(_launch, reader, rank, at), log, ports, reader)
+            # Paged calls share immutable slot tables. Scope both caches to this
+            # binding so the next launch need not keep its predecessor's tensors.
+            launched = cache(partial(_launch, reader, rank, at))
+            _bind(plan, rank, k, planned[k], launched, log, ports, reader)
         observed.append(index)
         yield k
     if len(observed) < len(planned):
@@ -184,7 +187,7 @@ def _launch(reader: Reader, rank: int, at: Sequence[tuple[Observed, int]], k: in
     if not 0 <= k < len(at):
         raise Refused("launch-diverged", f"a port at launch {k}, which is not this launch or an earlier one")
     op, mark = at[k]
-    return op, partial(_slots, reader, rank, k), mark
+    return op, cache(partial(_slots, reader, rank, k)), mark
 
 
 def computes(op: Observed) -> bool:
