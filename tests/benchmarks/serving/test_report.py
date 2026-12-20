@@ -103,6 +103,9 @@ def test_replay_coverage_binds_the_measured_epoch_to_every_rank_and_step() -> No
     plan.pop()
     plan[0]["by_rank"][:2] = [2, 4]  # same aggregate, different ranks
     assert "step 0 rank 0" in check(rows)
+    # Even if both documents agree on the offsetting errors, the plan is impossible.
+    shifted = [dict(rows[0], planned=2, aligned=2), dict(rows[1], planned=4, aligned=4), *rows[2:]]
+    assert "planned launch count differs across ranks" in check(shifted)
     plan[0]["by_rank"][:2] = [3, 3]
     assert "close plan" in check([r | {"replay_block": 2} for r in rows])
     assert check(rows, plans_only=True)
@@ -335,6 +338,9 @@ def test_single_rank_replay_rejects_boolean_and_fractional_count_types():
     figure = dict(aligned=1, planned=1, steps=1, steps_tokens_equal=1, rows=[row])
     replay = dict(record, aligned=figure)
     assert replay_evidence([record], [close], [replay], 1) is None
+    for bad_figure in (dict(figure, incomplete=True), dict(figure, first_divergence=row),
+                       dict(figure, rows=[None]), dict(figure, rows=[dict(row, divergence_kind="layout")])):
+        assert replay_evidence([record], [close], [dict(replay, aligned=bad_figure)], 1)
     for invalid in (True, 1.0):
         for field in ("aligned", "planned", "steps", "steps_tokens_equal"):
             bad = dict(replay, aligned={**figure, field: invalid})
