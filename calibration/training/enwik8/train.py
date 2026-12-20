@@ -322,9 +322,14 @@ def experiment(train, valid, record, seed_base, trial, sweep):
     if sweep:
         arms += ("vocab",)
     for stream, rate in continuations(sweep, seed):
-        result = dict(record, arms={})
-        if sweep in ("rates", "extension"):
-            result.update(order=stream, rate=rate)
+        result = dict(
+            record,
+            arms={},
+            order=stream,
+            rate=rate,
+            continuation_bytes=extra * batch * length,
+            eval_every=extra // 4,
+        )
         continuation = schedule(cut, len(train), extra, stream)
         for arm in arms:
             torch.manual_seed(seed + 300)
