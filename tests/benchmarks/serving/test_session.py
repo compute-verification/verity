@@ -350,3 +350,47 @@ def test_no_independent_scoring_on_legacy_or_borrowed_arms(tmp_path, monkeypatch
     monkeypatch.setattr(F.Job, "go", lambda self, name, env: R.row(name, name != "close"))
     j = job(tmp_path, ["plain", "record", "close", "figures"], **opts)
     assert j({}) == 1 and j.rows["figures"]["pass"] is None
+
+
+@pytest.mark.parametrize("defect", ["none", "missing", "corrupt", "config", "network"])
+def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatch, defect):
+    from threading import Event
+
+    checked = Event()
+    want = dict(repo="fixture", revision="pinned", config_sha256=hashlib.sha256(b"config").hexdigest(),
+                safetensors_sha256={name: hashlib.sha256(name.encode()).hexdigest()
+                                    for name in ("first.safetensors", "last.safetensors")})
+    monkeypatch.setattr(F, "pin", lambda *args: want)
+
+    def metadata(repo, *, revision, local_dir, allow_patterns):
+        assert repo == "fixture" and revision == "pinned" and "*.safetensors" not in allow_patterns
+        (local_dir / "config.json").write_bytes(b"incorrect" if defect == "config" else b"config")
+
+    def download(repo, *, filename, revision, local_dir):
+        assert repo == "fixture" and revision == "pinned" and filename in want["safetensors_sha256"]
+        if filename == "last.safetensors":
+            assert checked.wait(5), "verification waited for the whole checkpoint"
+            if defect == "network":
+                raise OSError("interrupted")
+            if defect == "missing":
+                return
+        (local_dir / filename).write_bytes(b"bad" if defect == "corrupt" else filename.encode())
+
+    verify = F.check_shard
+
+    def check(path, digest):
+        result = verify(path, digest)
+        if path.name == "first.safetensors":
+            checked.set()
+        return result
+
+    monkeypatch.setattr(F, "check_shard", check)
+    hub = types.SimpleNamespace(snapshot_download=metadata, hf_hub_download=download)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    if defect == "none":
+        F.stage(tmp_path, HUB, present=False)
+        monkeypatch.delitem(sys.modules, "huggingface_hub")
+        F.stage(tmp_path, HUB, present=True)
+    else:
+        with pytest.raises(OSError if defect == "network" else SystemExit):
+            F.stage(tmp_path, HUB, present=False)
