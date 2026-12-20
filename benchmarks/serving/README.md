@@ -381,7 +381,7 @@ telemetry to resolve them.
 ### Compare a grid of offered rates
 
 Run `python -m benchmarks.serving.sweep SESSION_A SESSION_B ... --limits limits.json --out sweep.json`
-from the checkout. Supply separate session directories at distinct rates. The command rechecks
+from the checkout. Supply separate session directories at distinct rates, or [one shared-engine session](#several-offered-loads-per-warm-engine). The command rechecks
 each archive, including recorded emissions. Keep the request list long enough to cover the
 window even at the highest rate. Use the same clock seed, window, request bodies, warmups,
 cache policy, builds, launch settings and hardware. Every rate must reproduce the same
@@ -511,5 +511,19 @@ it before the next. Every rate must cover the whole measurement window. Cache sa
 repeat indices and comparisons use the workload name including its `~rate` suffix.
 The strict figures check binds the rate plan to the requested order. Use the full
 phase report for this mode. A transport that only preserves unsuffixed shape names
-cannot identify each load by name. The cross-session sweep accepts single-rate
-sessions only. This screen alone cannot establish saturated production capacity.
+cannot identify each load by name. For a single warm session, run the same sweep command with one directory.
+
+~~~sh
+python -m benchmarks.serving.sweep SESSION --limits limits.json --out sweep.json
+~~~
+
+Use one workload shape, a common timing seed, isolated cache namespaces and at least three
+repeats at each of two or more rates. Every rate must have the same repeat count. The sweep
+checks ordered output IDs and the timed and warmup content hashes before cache isolation
+and scheduling. Wire hashes must remain distinct across the session. Exact replay, matching
+arms and valid window measurements are still required. Old multi-rate sessions lacking these
+content hashes retain per-rate reports only.
+
+The report preserves the rate order. Alternate or counterbalance the order to expose drift.
+Each point describes the measured session with pauses for warming and draining between passes.
+A bracket does not establish saturation or production capacity.
