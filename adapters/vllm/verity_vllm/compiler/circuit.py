@@ -550,10 +550,11 @@ class _Emitter:
         mapped: list[bool] = []
         for name, ty, size in zip(t.params, t.types, t.inputs):
             group = (at.step, planned.layer)
-            pieces = [self.units(piece, k, plan.replay_block, f"{where} {name}", ty, planned.layer)
-                      for k, piece in enumerate(sources[name])]
             place = call.inputs[name]
-            if n > 1 and (isinstance(place, Wired) or (isinstance(place, Argument) and place.rows is Rows.PER_TOKEN)):
+            per_row = n > 1 and (isinstance(place, Wired) or (isinstance(place, Argument) and place.rows is Rows.PER_TOKEN))
+            pieces = [self.units(piece, k, plan.replay_block, f"{where} {name}", ty, planned.layer, whole=not per_row)
+                      for k, piece in enumerate(sources[name])]
+            if per_row:
                 rows = [[r for u in units for r in _each_row(u)] for units in pieces]
                 if sum(map(len, rows)) == n:
                     per = [[u] for units in rows for u in units]
@@ -676,7 +677,8 @@ class _Emitter:
         found = _LAYER.search(region)
         return int(found[1]) if found else None
 
-    def units(self, piece: Source, k: int, block: int, where: str, ty: Type, layer: int | None) -> list[_Unit]:
+    def units(self, piece: Source, k: int, block: int, where: str, ty: Type, layer: int | None,
+              *, whole: bool = False) -> list[_Unit]:
         """The rows of ``piece``, the ``k``th of a port of type ``ty`` read in replay block ``block``."""
         if isinstance(piece, ZeroPad):
             width = ty.homogeneous_width()
@@ -686,7 +688,7 @@ class _Emitter:
             axes = ((ty.leaves, 0),)
             return [_Known(bits(ty), ((("c", width, 0), 0, width, axes),))]
         if isinstance(piece, Output):
-            return self.produced(piece)
+            return self.produced(piece, whole=whole)
         if isinstance(piece, Constant):
             return [_Known(piece.bits, ((("c", piece.bits, w), 0, piece.bits, ()),)) for w in piece.words]
         if isinstance(piece, Advised):
@@ -750,7 +752,7 @@ class _Emitter:
                                                  f"{stop} at layer {piece.layer}, which no call of it wrote")
         return [_Rows(f"prior/r{piece.rank}/{piece.cache}/{piece.request}", piece.layer, start, stop - start, k)]
 
-    def produced(self, piece: Output) -> list[_Unit]:
+    def produced(self, piece: Output, *, whole: bool = False) -> list[_Unit]:
         """``piece``'s rows: a member's output each, a per-row call's; a row of the one, a call's over rows."""
         c = piece.call
         plan = self.plans.get(c.step)
@@ -777,6 +779,19 @@ class _Emitter:
                                                    f"{len(rows)}")
             rows = rows[piece.rows.start:piece.rows.stop]
         a = self.at[c]
+        # A whole-port reader can use one grid for a contiguous span of full rows.
+        # Keep mapped ports, designated emissions and column cuts on the row path.
+        # A wider slice must never make an individual row that cuts a leaf legal.
+        if whole and piece.columns is None and len(rows) > 1:
+            width = t.otypes[j].homogeneous_width()
+            if width and row % width == 0:
+                count = row * len(rows)
+                if apps == 1:
+                    source = ("a", a, 0, j)
+                    return [_Known(count, ((source, first + rows.start * row, count, ()),))]
+                source = ("a", a, rows.start, j)
+                levels = ((len(rows), t.ret.leaves * width),)
+                return [_Known(count, ((source, first, row, levels),))]
         units: list[_Unit] = []
         for r in rows:
             source = ("a", a, r if apps > 1 else 0, j)

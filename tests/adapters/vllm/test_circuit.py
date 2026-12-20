@@ -360,3 +360,34 @@ def test_a_relative_import_with_no_source_is_refused(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(Path, "read_bytes", lambda p: read(p) + (b"\nfrom .nowhere import x\n" if p == source else b""))
     with pytest.raises(Refused, match=r"build-mismatch: .*epoch.py imports \.nowhere, which has no source"):
         epoch.digest(d)
+
+
+def test_whole_port_reads_the_selected_members_of_a_batch_in_order() -> None:
+    rows = {"x": (Tokens(request=0, rows=Slice(start=0, stop=4)),), "w": (Weights(region="r0/up", rows=None),)}
+    up = planned("linear", GEMM16, rows, rows=range(4))
+    norm = planned("norm", NORM, {"parts": (out(0, 0, 0, rows=Slice(start=1, stop=3)),),
+                                   "res": (out(0, 0, 0, rows=Slice(start=3, stop=4)),),
+                                   "w": (Weights(region="r0/norm", rows=None),)})
+    step = StepPlan(step=0, replay_block=0, launches=((up, norm),), emits={0: (out(0, 0, 1),)})
+    e = emit([step])
+    assert port(e, at(e, 0, 0, 1), 0) == tuple((at(e, 0, 0, 0, row=i).path, 0, 256) for i in (1, 2))
+    assert port(e, at(e, 0, 0, 1), 1) == ((at(e, 0, 0, 0, row=3).path, 0, 256),)
+
+
+@pytest.mark.parametrize("n", [4, 512])
+def test_whole_port_keeps_row_boundaries_of_a_single_application(n: int) -> None:
+    # One 256-leaf result. At 512 rows the boundaries cut leaves, even though
+    # the full read would be aligned if treated as one contiguous slice.
+    up = rank_plan(0, 0)[0]
+    call = replace(up.launch.calls[0], rows=range(n), per_row=False, outputs={"o0": arg(Rows.PER_TOKEN)})
+    up = replace(up, launch=replace(up.launch, calls=(call,)), sources=up.sources[:1])
+    span = out(0, 0, 0, rows=Slice(start=1, stop=3))
+    down = planned("linear", GEMM8, {"x": (span, span) if n == 4 else (out(0, 0, 0),),
+                                    "w": (Weights(region="r0/down", rows=None),)})
+    step = StepPlan(step=0, replay_block=0, launches=((up, down),), emits={0: (out(0, 0, 1),)})
+    if n == 512:
+        with pytest.raises(Refused, match="wiring-inexpressible"):
+            emit([step])
+    else:
+        e = emit([step])
+        assert port(e, at(e, 0, 0, 1), 0) == ((at(e, 0, 0, 0).path, 64, 128),) * 2
