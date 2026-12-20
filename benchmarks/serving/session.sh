@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Experiment defaults for paired streaming at two requests per second. Require every requested pair.
 # One job of the vLLM adapter on its configuration's node, from the tree's root under `research run --cwd source`: the
 # phases PHASES names, in order, each in its own process and time box (session.py), over WORK. Phases: cpu (the
 # adapter's CPU suite), build (the canonical selectors and the plain arm's vLLM cooperative top-k, reused by digest),
@@ -26,10 +27,10 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
 { echo "venv $VENV"; "$PY" -c 'import vllm, torch, importlib.metadata as m; print("vllm", vllm.__version__, "torch",
   torch.__version__, "flashinfer", m.version("flashinfer-python"))'; nvidia-smi -L; nvidia-smi conf-compute -q; } \
   > "$OUT/node.txt" 2>&1
-exec "$PY" benchmarks/serving/session.py job --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
+exec "$PY" benchmarks/serving/session.py job --require-paired --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
   --configuration "${CONFIGURATION:-}" --cpu-python "$SYS_PY" --phases "${PHASES:-}" --blocks "${BLOCKS:-0}" \
   --timeouts "${TIMEOUTS:-}" --checkpoint-stage "${CHECKPOINT_STAGE:-/dev/shm}" ${WORK:+--work "$WORK"} \
-  --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-matched}" \
-  --window "${SERVING_WINDOW:-}" --response-mode "${SERVING_RESPONSE_MODE:-full}" \
-  --rate "${SERVING_RATE:-0}" --timing-seed "${SERVING_TIMING_SEED:-0}" --prefix-policy "${SERVING_PREFIX_POLICY:-shared}" \
+  --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-default}" \
+  --window "${SERVING_WINDOW:-5:35}" --response-mode "${SERVING_RESPONSE_MODE:-stream}" \
+  --rate "${SERVING_RATE:-2}" --timing-seed "${SERVING_TIMING_SEED:-0}" --prefix-policy "${SERVING_PREFIX_POLICY:-isolated}" \
   ${WORKLOADS:+--workloads "$WORKLOADS"} ${RECORD:+--record "$RECORD"} ${PLAIN:+--plain "$PLAIN"} ${CHECKPOINT:+--checkpoint "$CHECKPOINT"}
