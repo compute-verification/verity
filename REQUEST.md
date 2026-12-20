@@ -46,12 +46,14 @@ Pass: `out/summary.json` has `"ok": true`. Post the same files as job 14.
 
 ## Job 16: one card, small model, one long prompt (only after job 15 passes; skip it if job 15 fails)
 
-Commit `7ec73c0fedb4` of `ideal/main`. One card, same launch as job 15, with
+Commit `0f20b7a2ec9e` of `ideal/main` (changed from `7ec73c0fedb4` before this job was submitted: at the old commit its
+`close` phase would have run out of time). One card, same launch as job 15, with
 
-    --max-min 90 --env PHASES="build ties checkpoint record close replay" --env WORKLOADS=1x3000x2 --env TIMEOUTS=record=25,replay=45 -- bash benchmarks/serving/session.sh
+    --max-min 110 --env PHASES="build ties checkpoint record close replay" --env WORKLOADS=1x3000x2 --env TIMEOUTS=record=25,close=35,replay=45 -- bash benchmarks/serving/session.sh
 
 This is the first prompt longer than the indexer's selection (2,048 keys), so its selector takes a path no job has
-replayed yet. A divergence or a refusal by name is a result.
+replayed yet. A divergence or a refusal by name is a result. If you had already submitted job 16 at `7ec73c0fedb4`,
+leave that submission as it is, do not submit it again, and say so in STATUS.
 
 Pass: `out/summary.json` has `"ok": true`. Post the same files as job 14.
 
