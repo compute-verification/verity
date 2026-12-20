@@ -26,15 +26,15 @@ class Learning(unittest.TestCase):
     def test_named_attacks(self):
         listing = invoke("--list")
         self.assertEqual(listing.returncode, 0, listing.stderr)
-        self.assertIn("breadth", listing.stdout)
+        self.assertIn("weight-sharing", listing.stdout)
         self.assertEqual(invoke().stdout, listing.stdout)
         missing = invoke("unknown", "--dry-run")
         self.assertNotEqual(missing.returncode, 0)
-        self.assertIn("--list", missing.stderr)
+        self.assertIn("invalid choice", missing.stderr)
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "output"
-            named = invoke("breadth", "--dry-run", "--output", dest)
-            custom = invoke(HERE / "breadth.toml", "--dry-run", "--output", dest)
+            named = invoke("fixtures", "regression", "--dry-run", "--output", dest)
+            custom = invoke(HERE / "regression.toml", "--dry-run", "--output", dest)
             self.assertEqual(named.returncode, 0, named.stderr)
             self.assertEqual(custom.stdout, named.stdout)
             self.assertIn("192 compatible pairs, 384 rows", named.stdout)
@@ -132,7 +132,7 @@ class Learning(unittest.TestCase):
     def test_two_learners_and_one_witness(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "compare"
-            result = invoke("compare", "--output", root)
+            result = invoke("fixtures", "compare", "--output", root)
             self.assertEqual(result.returncode, 0, result.stderr)
             with (root / "dataset.csv").open() as f:
                 rows = list(csv.DictReader(f))

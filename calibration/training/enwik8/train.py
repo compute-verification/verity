@@ -2,7 +2,6 @@
 
 import argparse
 import copy
-import hashlib
 import json
 import math
 import os
@@ -15,86 +14,12 @@ from pathlib import Path
 
 import torch
 from torch import nn
-from torch.nn import functional as F
 from torch.utils._python_dispatch import TorchDispatchMode
 
-SPLITS = {
-    "train.txt": (
-        90_000_000,
-        "f8978bd9ca51fbea387d5145d310652ab39904bcbc8ab2647932c8c2e0539e64",
-    ),
-    "validation.txt": (
-        5_000_000,
-        "16b8b889f05ebeb5684d497d49383e8e55eb3634cee2f9a023dcab68cbf64f17",
-    ),
-}
-
-
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
-
-
-def emit(record):
-    line = json.dumps(record, separators=(",", ":"), allow_nan=False)
-    require(len(line) < 2600, "metric size")
-    print(line, flush=True)
-
-
-def data(root, device):
-    # The worker enforces read-only access. A sandbox can restrict a writable filesystem.
-    require(not root.is_symlink() and root.is_dir(), "split directory")
-    require({f.name for f in root.iterdir()} == set(SPLITS), "split names")
-    for name, (size, digest) in SPLITS.items():
-        f = root / name
-        require(
-            not f.is_symlink() and f.is_file() and f.stat().st_size == size,
-            "split layout",
-        )
-        raw = bytearray(f.read_bytes())
-        require(hashlib.sha256(raw).hexdigest() == digest, "split digest")
-        yield torch.frombuffer(raw, dtype=torch.uint8).to(device)
-
-
-class Block(nn.Module):
-    def __init__(self, width, heads):
-        super().__init__()
-        self.heads = heads
-        self.attn_norm = nn.LayerNorm(width)
-        self.qkv = nn.Linear(width, 3 * width, bias=False)
-        self.out = nn.Linear(width, width, bias=False)
-        self.ff_norm = nn.LayerNorm(width)
-        self.ff = nn.Sequential(
-            nn.Linear(width, 4 * width, bias=False),
-            nn.GELU(),
-            nn.Linear(4 * width, width, bias=False),
-        )
-
-    def forward(self, x):
-        b, t, d = x.shape
-        q, k, v = (
-            u.reshape(b, t, self.heads, -1).transpose(1, 2)
-            for u in self.qkv(self.attn_norm(x)).chunk(3, dim=-1)
-        )
-        attn = F.scaled_dot_product_attention(q, k, v, is_causal=True)
-        x = x + self.out(attn.transpose(1, 2).reshape(b, t, d))
-        return x + self.ff(self.ff_norm(x))
-
-
-class Decoder(nn.Module):
-    def __init__(self, d, layers, length):
-        super().__init__()
-        self.vocab = nn.Embedding(256, d)
-        nn.init.normal_(self.vocab.weight, std=0.02)
-        self.pos = nn.Parameter(torch.randn(length, d) * 0.02)
-        self.blocks = nn.Sequential(*(Block(d, max(1, d // 64)) for _ in range(layers)))
-        self.norm = nn.LayerNorm(d)
-
-    def forward(self, rows):
-        z = self.blocks(self.vocab(rows[:, :-1]) + self.pos)
-        logits = F.linear(self.norm(z), self.vocab.weight)
-        return F.cross_entropy(logits.float().flatten(0, 1), rows[:, 1:].flatten())
-
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"learning"))
+from learning.shared.decoder import Block, Decoder
+from learning.shared.device import setup, supported_gpu
+from learning.task import SPLITS, data, emit, require
 
 class LoRA(nn.Module):
     """A low-rank change to one frozen projection."""
@@ -173,36 +98,6 @@ def continuations(sweep, seed):
         yield from product(range(6100, 6104), rates)
     else:
         yield seed + 200, 0.001
-
-
-def supported_gpu(name, arch):
-    # ROCm may expose a generic name in confinement. Verify the allocated
-    # accelerator model separately in the scheduler result.
-    return arch == "gfx950" and (
-        "MI355" in name.upper() or name == "AMD Radeon Graphics"
-    )
-
-
-def setup(rocm, record):
-    device = "cuda" if rocm else "cpu"
-    if rocm:
-        require(
-            torch.version.hip and torch.cuda.device_count() == 1, "need one ROCm GPU"
-        )
-        gpu = torch.cuda.get_device_properties(0)
-        arch = getattr(gpu, "gcnArchName", "").split(":")[0]
-        record.update(
-            gpu=gpu.name,
-            arch=arch,
-            hip=torch.version.hip,
-            total_mib=gpu.total_memory // 2**20,
-            visible=torch.cuda.device_count(),
-        )
-        require(supported_gpu(gpu.name, arch), "unexpected device")
-        torch.cuda.reset_peak_memory_stats()
-    else:
-        torch.set_num_threads(1)
-    return device
 
 
 def experiment(train, valid, record, seed_base, trial, sweep):
