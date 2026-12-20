@@ -35,13 +35,16 @@ def test_the_numbers_one_sample_a_pass_and_the_guard() -> None:
     assert s["throughput_ratio"] == [pytest.approx(0.8), 1.0]
     assert s["latency_p90_ratio"] == [pytest.approx(4.2 / 2.8), 1.0]
     assert set(s) == {n.name for n in R.BENCHMARK.numbers}
-    figure = {"aligned": 33, "planned": 40, "steps": 2, "steps_tokens_equal": 2}
+    figure = {"aligned": 40, "planned": 40, "steps": 2, "steps_tokens_equal": 2}
     served, closed = [R.row("w", True)], [R.row("w", True, epoch=0)]
     control = {"throughput_ratio": [1.0, 0.98], "latency_p90_ratio": [1.01, 1.0]}
     said = "stock against stock: throughput ratio 1, 0.98; latency p90 ratio 1.01, 1"
-    assert R.guard(served, closed, [R.row("w", True, aligned=figure)], control) == B.Guard(
-        True, "1 recorded epochs closed and their replay aligned 33 of 40 planned launches; 2 of 2 steps replayed the "
+    assert R.guard(served, closed, [R.row("w", True, epoch=0, aligned=figure)], control) == B.Guard(
+        True, "1 recorded epochs closed and their replay aligned 40 of 40 planned launches; 2 of 2 steps replayed the "
               f"served tokens; {said}")
+    for edit in ({"aligned": 33}, {"steps_tokens_equal": 1}, {"steps": 0, "steps_tokens_equal": 0}):
+        assert not R.guard(served, closed, [R.row("w", True, epoch=0, aligned=figure | edit)], control).held
+    assert not R.guard(served, closed, [R.row("w", True, epoch=1, aligned=figure)], control).held
     assert R.guard(served, None, [], control) == B.Guard(True, f"every pass served by every run; {said}")
     assert R.guard(served, closed, [R.row("w", False, "no-evidence", "why", epoch=0, aligned=figure)], control) == \
         B.Guard(False, "epoch 0's replay failed: no-evidence: why")
@@ -146,31 +149,43 @@ def test_blocks_are_chosen_by_index() -> None:
         R.chosen("3", 3)
 
 
+TOKEN_A, TOKEN_B, TOKEN_C = ("tokens:" + digit * 64 for digit in "abc")
+
+
+def test_incomplete_token_evidence_cannot_establish_equality() -> None:
+    row = {"served": R.summary([(0.1, 2)], 0.1), "dataset": "d"}
+    for outputs in ([], ["text:" + "a" * 64], [TOKEN_A, TOKEN_B], ["tokens:"]):
+        with pytest.raises(R.Unmatched):
+            R.paired(row | {"outputs": outputs}, row | {"outputs": outputs}, "trial")
+    with pytest.raises(R.Unmatched):
+        R.paired(row, row, "trial")
+
+
 def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     def row(step: int, rank: int, planned: int, done: int, reason: str | None = None, tokens: bool = True) -> SimpleNamespace:
         return SimpleNamespace(replay_block=0, step=step, rank=rank, planned=planned, aligned=done, reason=reason,
                                detail=None if reason is None else "launch 3", tokens=tokens)
     rows = [row(0, 0, 10, 10), row(0, 1, 10, 3, "launch-diverged"), row(1, 0, 10, 10, tokens=False), row(1, 1, 10, 10)]
     a = R.aligned(rows)
-    assert (a["ratio"], a["aligned"], a["planned"], a["steps"], a["steps_tokens_equal"]) == (0.825, 33, 40, 2, 2)
+    assert (a["ratio"], a["aligned"], a["planned"], a["steps"], a["steps_tokens_equal"]) == (0.825, 33, 40, 2, 1)
     assert a["first_divergence"] == {**vars(rows[1])} and len(a["rows"]) == 4
     assert R.aligned([])["ratio"] == 0.0 and R.aligned([])["first_divergence"] is None
     assert R.prechecked(SimpleNamespace(calls=0, accepted=0, refused={}, messages={}))["ratio"] == 0.0
     e = R.prechecked(SimpleNamespace(calls=8, accepted=3, refused={"size": 3, "small": 2}, messages={"t": "why"}))
     assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
-    served = R.summary([(1.0, 10)], 1.0)
+    served = R.summary([(1.0, 5), (1.0, 5)], 1.0)
     same = {"commit": "c", "dirty": False, "configuration": "x", "seed": 0, "engine": {"block_size": 64}}
     slow = {**served, "tokens_per_s": 9.0}
-    plain = {"provenance": same, "workloads": [R.row("w", True, served=served, dataset="d", outputs=["a", "b"])] * 2}
+    plain = {"provenance": same, "workloads": [R.row("w", True, served=served, dataset="d", outputs=[TOKEN_A, TOKEN_B])] * 2}
     record = {"provenance": same, "workloads": [
-        R.row("w", True, served=slow, dataset="d", epoch=0, outputs=["a", "b"]),
-        R.row("w", True, served={**slow, "tokens_per_s": 5.0}, dataset="d", epoch=1, outputs=["a", "c"])]}
+        R.row("w", True, served=slow, dataset="d", epoch=0, outputs=[TOKEN_A, TOKEN_B]),
+        R.row("w", True, served={**slow, "tokens_per_s": 5.0}, dataset="d", epoch=1, outputs=[TOKEN_A, TOKEN_C])]}
     got = R.figures_of(plain, record, {"epochs": [R.row("w", True, prechecked=e, program={"bytes": 512}, epoch=0)]},
                        {"epochs": [R.row("w", True, aligned=a, epoch=0)]})
-    assert got == {"w": {"recording_throughput_ratio": 0.7, "trials": [
+    assert got == {"w": {"recording_throughput_ratio": 0.9, "trials": [
         {"recording_throughput_ratio": 0.9, "outputs_equal": True, "first_output_mismatch": None,
          "aligned_launches_ratio": 0.825, "prechecked_calls_ratio": 0.375, "program_bytes": 512},
-        {"recording_throughput_ratio": 0.5, "outputs_equal": False, "first_output_mismatch": 1}]}}
+        {"outputs_equal": False, "first_output_mismatch": 1}]}}
     for other in ({**record, "provenance": {**same, "commit": "d"}}, {**record, "provenance": None},
                   {**record, "workloads": [R.row("w", True, served=slow, dataset="other", epoch=0)]},
                   {**record, "workloads": [R.row("w", True, served={**slow, "output_tokens": 9}, dataset="d", epoch=0)]}):
@@ -187,12 +202,12 @@ def test_the_settings_arm_is_set_against_plain_beside_the_recording_arm() -> Non
     def doc(rate: float, outputs: list[str], **more: int) -> dict:
         return {"provenance": same, "workloads": [R.row("w", True, served={**served, "tokens_per_s": rate}, dataset="d",
                                                         outputs=outputs, **more)]}
-    got = R.figures_of(doc(10.0, ["a"]), doc(6.0, ["a"], epoch=0), None, None, settings=doc(8.0, ["b"]))
-    assert got == {"w": {"settings_throughput_ratio": 0.8, "recording_throughput_ratio": 0.6, "trials": [
-        {"settings_throughput_ratio": 0.8, "settings_outputs_equal": False, "settings_first_output_mismatch": 0,
+    got = R.figures_of(doc(10.0, [TOKEN_A]), doc(6.0, [TOKEN_A], epoch=0), None, None, settings=doc(8.0, [TOKEN_B]))
+    assert got == {"w": {"recording_throughput_ratio": 0.6, "trials": [
+        {"settings_outputs_equal": False, "settings_first_output_mismatch": 0,
          "recording_throughput_ratio": 0.6, "outputs_equal": True, "first_output_mismatch": None}]}}
     with pytest.raises(R.Unmatched, match="settings"):
-        R.figures_of(doc(10.0, ["a"]), None, None, None, settings={**doc(8.0, ["a"]), "provenance": {**same, "seed": 1}})
+        R.figures_of(doc(10.0, [TOKEN_A]), None, None, None, settings={**doc(8.0, [TOKEN_A]), "provenance": {**same, "seed": 1}})
 
 
 def test_a_requests_output_is_its_token_ids_where_the_server_returns_them() -> None:
@@ -202,9 +217,12 @@ def test_a_requests_output_is_its_token_ids_where_the_server_returns_them() -> N
 
         def post(self, body: dict) -> dict:
             return {"usage": {"completion_tokens": 2}, "choices": [self.choice]}
-    ids, other, text = (R.drive(Server(c), [{}], 1)[1][0] for c in (
-        {"text": "ab", "token_ids": [5, 6]}, {"text": "ab", "token_ids": [5, 7]}, {"text": "ab"}))
-    assert ids.startswith("tokens:") and other.startswith("tokens:") and ids != other and text.startswith("text:")
+    ids, other = (R.drive(Server(c), [{}], 1)[1][0] for c in (
+        {"text": "ab", "token_ids": [5, 6]}, {"text": "ab", "token_ids": [5, 7]}))
+    assert ids.startswith("tokens:") and other.startswith("tokens:") and ids != other
+    for choice in ({"text": "ab"}, {"token_ids": [5]}, {"token_ids": [5, False]}):
+        with pytest.raises(ValueError, match="completion token IDs"):
+            R.drive(Server(choice), [{}], 1)
 
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
@@ -349,6 +367,11 @@ def test_a_replay_that_shows_nothing_is_no_pass(capsys) -> None:
         return SimpleNamespace(replay_block=0, step=step, rank=rank, planned=planned, aligned=planned, reason=None,
                                detail=None, tokens=True)
     assert R.unshown([shown(s, r) for s in range(2) for r in range(8)], 8) is None
+    assert R.unshown([shown(0, 0), shown(0, 0)], 1)
+    assert R.unshown([shown(0, 0), shown(0, 1)], 1)
+    partial = shown(0, 0)
+    partial.aligned -= 1
+    assert R.unshown([partial], 1)
     assert R.unshown([], 8) == "the replay aligned no step"
     assert R.unshown([shown(0, r) for r in range(7)], 8) == "block 0 step 0 has no row of ranks [7]"
     assert R.unshown([shown(0, 0), shown(0, 1, planned=0)], 2) == "block 0 step 0 rank 1 planned no launch"

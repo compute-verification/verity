@@ -297,9 +297,11 @@ def aligned(rows: Sequence[Any]) -> dict[str, Any]:
     (`verity_vllm.adapter.Aligned`) and the first that diverged."""
     planned, done = sum(r.planned for r in rows), sum(r.aligned for r in rows)
     first = next((dict(vars(r)) for r in rows if r.reason is not None), None)
+    steps = {(r.replay_block, r.step) for r in rows}
+    unequal = {(r.replay_block, r.step) for r in rows if not r.tokens}
     return {"ratio": done / planned if planned else 0.0, "aligned": done, "planned": planned,
-            "steps": len({(r.replay_block, r.step) for r in rows}),
-            "steps_tokens_equal": len({(r.replay_block, r.step) for r in rows if r.tokens}),
+            "steps": len(steps),
+            "steps_tokens_equal": len(steps - unequal),
             "first_divergence": first, "rows": [dict(vars(r)) for r in rows]}
 
 
@@ -332,24 +334,25 @@ def post(port: int, body: Mapping[str, Any]) -> dict:
 
 
 def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: int) -> tuple[dict[str, float], list[str]]:
-    """The pass's `summary`, and each request's output in the requests' order, which two arms' outputs are compared
-    by: ``tokens:`` and the SHA-256 of its completion's token ids where the server returned them, else ``text:`` and
-    its text's."""
-    def one(body: Mapping[str, Any]) -> tuple[float, int, str]:
+    """Time the requests, then hash each completion's token IDs in request order outside the measured interval."""
+    def one(body: Mapping[str, Any]) -> tuple[float, dict]:
         start = time.monotonic()
         got = server.post(body)
-        choices = got.get("choices", ())
-        if choices and all(isinstance(c.get("token_ids"), list) for c in choices):
-            kind, said = "tokens", json.dumps([c["token_ids"] for c in choices])
-        else:
-            kind, said = "text", "".join(str(c.get("text", "")) for c in choices)
-        return (time.monotonic() - start, got["usage"]["completion_tokens"],
-                f"{kind}:{hashlib.sha256(said.encode()).hexdigest()}")
+        return time.monotonic() - start, got
 
-    start = time.monotonic()
     with ThreadPoolExecutor(concurrency) as pool:
+        start = time.monotonic()
         served = list(pool.map(one, requests))
-    return summary([s[:2] for s in served], time.monotonic() - start), [s[2] for s in served]
+        wall = time.monotonic() - start
+    outputs = []
+    for _, got in served:
+        choices = got.get("choices", ())
+        ids = [c.get("token_ids") for c in choices]
+        if (not ids or any(not isinstance(row, list) or not row or any(type(t) is not int or t < 0 for t in row)
+                           for row in ids) or sum(map(len, ids)) != got["usage"]["completion_tokens"]):
+            raise ValueError("missing or inconsistent completion token IDs")
+        outputs.append("tokens:" + hashlib.sha256(json.dumps(ids).encode()).hexdigest())
+    return summary([(latency, got["usage"]["completion_tokens"]) for latency, got in served], wall), outputs
 
 
 #: what vLLM's engine core logs as it dies starting (vllm/v1/engine/core.py run_engine_core)
@@ -730,7 +733,12 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
         return "the replay aligned no step"
     by: dict[tuple[int, int], set[int]] = {}
     for r in rows:
-        by.setdefault((r.replay_block, r.step), set()).add(r.rank)
+        ranks = by.setdefault((r.replay_block, r.step), set())
+        if not 0 <= r.rank < world or r.rank in ranks:
+            return f"block {r.replay_block} step {r.step} unexpected or repeated rank {r.rank}"
+        ranks.add(r.rank)
+        if r.aligned != r.planned:
+            return f"block {r.replay_block} step {r.step} rank {r.rank} aligned {r.aligned} of {r.planned}"
         if r.planned < 1:
             return f"block {r.replay_block} step {r.step} rank {r.rank} planned no launch"
     for (block, step), ranks in by.items():
@@ -894,7 +902,14 @@ def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int
         "output_tokens", plain["served"]["output_tokens"], other["served"]["output_tokens"])) if a != b]
     if apart:
         raise Unmatched(f"{what} differ in {', '.join(apart)}")
-    return next((k for k, (a, b) in enumerate(zip(plain.get("outputs", ()), other.get("outputs", ()), strict=True))
+    for row in (plain, other):
+        outputs = row.get("outputs")
+        if (not outputs or len(outputs) != row["served"]["requests"] or
+                any(not isinstance(x, str) or not re.fullmatch(r"tokens:[0-9a-f]{64}", x) for x in outputs)):
+            raise Unmatched(f"{what} lack per-request token evidence")
+    if len(plain["outputs"]) != len(other["outputs"]):
+        raise Unmatched(f"{what} differ in request count")
+    return next((k for k, (a, b) in enumerate(zip(plain["outputs"], other["outputs"], strict=True))
                  if a != b), None)
 
 
@@ -925,7 +940,8 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 if not (p and r and p.get("served") and r.get("served")):
                     continue
                 differs = paired(p, r, f"{name} trial {i}: plain and {arm}")
-                f[f"{arm}_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
+                if differs is None:
+                    f[f"{arm}_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
                 prefix = "" if arm == "recording" else "settings_"
                 f[f"{prefix}outputs_equal"], f[f"{prefix}first_output_mismatch"] = differs is None, differs
             r = arms["recording"].get(name, [])[i] if i < len(arms["recording"].get(name, [])) else None
@@ -1052,8 +1068,10 @@ def order(arm: str, passes: int) -> list[tuple[int, str]]:
 def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, Any]] | None,
           replayed: Sequence[Mapping[str, Any]], control: Mapping[str, Sequence[float]]) -> Guard:
     """Held where every pass was served by every run and, for the recording arm (``closed_`` not None), every recorded
-    epoch closed and each epoch's replay figure was produced over at least one planned launch; the stock-against-stock
+    epoch closed and fully replayed with equal tokens and positive launch counts. The stock-against-stock
     control's ratios are stated."""
+    if not served:
+        return Guard(False, "no measured pass")
     if bad := next((r for r in served if not r["pass"]), None):
         return Guard(False, f"pass {bad['name']} was not served: {bad['reason']}: {bad['detail']}")
     said = "stock against stock: throughput ratio " + ", ".join(f"{x:.4g}" for x in control["throughput_ratio"]) + \
@@ -1066,8 +1084,13 @@ def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, An
     if bad := next((r for r in replayed if not r["pass"]), None):
         return Guard(False, f"epoch {bad['epoch']}'s replay failed: {bad['reason']}: {bad['detail']}")
     figures_ = [r.get("aligned") for r in replayed]
-    if len(figures_) != len(closed_) or not all(f and f["planned"] for f in figures_):
+    if len(figures_) != len(closed_) or not all(f and f["planned"] > 0 for f in figures_):
         return Guard(False, "a closed epoch's replay planned no launch")
+    epochs = [r["epoch"] for r in closed_]
+    if len(set(epochs)) != len(epochs) or [r.get("epoch") for r in replayed] != epochs:
+        return Guard(False, "replayed epochs differ from closed epochs")
+    if any(f["aligned"] != f["planned"] or f["steps"] < 1 or f["steps_tokens_equal"] != f["steps"] for f in figures_):
+        return Guard(False, "incomplete launch or token alignment")
     done, planned = sum(f["aligned"] for f in figures_), sum(f["planned"] for f in figures_)
     equal, steps = sum(f["steps_tokens_equal"] for f in figures_), sum(f["steps"] for f in figures_)
     return Guard(True, f"{len(closed_)} recorded epochs closed and their replay aligned {done} of {planned} planned "
@@ -1150,9 +1173,12 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     measured = runs["control" if arm == "stock" else arm]
     if held.held:   # the pairing `figures_of` holds a trial's two arms to
         try:
+            if any(paired(b, c, f"pass {i}: stock and control") is not None
+                   for i, (b, c) in enumerate(zip(runs["stock"], runs["control"], strict=True))):
+                raise Unmatched("stock and control emitted different tokens")
             same = [paired(b, a, f"pass {i}: stock and {arm}") is None
                     for i, (b, a) in enumerate(zip(runs["stock"], measured, strict=True))]
-            held = Guard(True, f"{held.checked}; {sum(same)} of {len(same)} passes' outputs are stock's")
+            held = Guard(all(same), f"{held.checked}; {sum(same)} of {len(same)} passes' outputs are stock's")
         except Unmatched as e:
             held = Guard(False, str(e))
     numbers = samples([r["served"] for r in runs["stock"]], [r["served"] for r in measured]) if held.held else \

@@ -55,7 +55,7 @@ class Simulated:
             with self.lock:
                 if rid not in self.vllm.requests:
                     return {"usage": {"completion_tokens": body["max_tokens"]},
-                            "choices": [{"text": f"{sum(body['prompt'])}:{body['max_tokens']}"}]}
+                            "choices": [{"token_ids": [sum(body["prompt"])] * body["max_tokens"]}]}
                 self.vllm.step()
 
     def alive(self) -> bool:

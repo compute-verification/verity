@@ -39,7 +39,10 @@ seed's requests, so that what its sizes compile is compiled; the recording arm's
 `replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.
 `figures` writes each workload's figures to `OUT/result.json`, a trial each time the workload was served; each is 1 at its best.
 Each trial says whether every request's output is the same in an arm and plain (`outputs_equal`, `first_output_mismatch` for
-record; `settings_outputs_equal`, `settings_first_output_mismatch`): the completion's token ids, which the requests ask for, else its text.
+record; `settings_outputs_equal`, `settings_first_output_mismatch`): the SHA-256 digest of each request's ordered
+completion token IDs. Missing IDs or disagreement with completion counts fail the pass. Client hashing and validation
+follow the timed requests. The benchmark guard requires matching outputs, complete launch alignment and equal replay
+tokens on every step for a recording comparison.
 It refuses arms whose provenance (commit, configuration, seed, engine sizes) differs, and a trial whose two arms served other
 requests or another number of output tokens.
 
