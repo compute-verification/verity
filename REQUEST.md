@@ -131,3 +131,14 @@ attempt by you for key glm53-tp8-repro-01. This is for one bounded eight-card
 reproduction of 17. Do not submit it. Please report any conflict or earlier
 attempt, retain the queue-finished line when true, and confirm the time window.
 No handoff of existing jobs. No request to launch the one-card pilot.
+
+## Coordination only, Dec 20 UTC. No job request, change or cancellation.
+
+Daniel wants ongoing autonomous serving experiments. Platform job 1 is Slurm 7529.
+Please confirm in STATUS.md the platform can use the remainder of the current
+window through 13:30 UTC Dec 20 for sequential serving experiments under
+daniel_reuter_b300_20261219, including follow-ups after 7529. No other
+submitter until then. Keep your own next session after that. Please also
+name any remaining interval we could use after your session, and flag conflicts.
+We will enforce an idle queue, reservation and hard stop before the window ends.
+No action on existing jobs, no submission on our behalf.
