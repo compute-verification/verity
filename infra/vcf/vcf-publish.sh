@@ -9,7 +9,14 @@ RUNS=$(ls -d "$OUT"/result/runs/*/ 2>/dev/null)
 # the local store stays on /data, never the pod's /root
 # with the names custody keeps private, which it reads from the tree (research.store.private's TREE_NAMES)
 NAMES=tree/tools/research/src/research/store/private_names.json
-R=$(mktemp -d -p /data/vcf) && tar -C "$R" -xzf "$SEND" tree/tools/research "$NAMES" || { echo "no tools/research or $NAMES in $SEND" >&2; rm -rf "$R"; exit 6; }
+# GNU tar treats a second selector inside the selected directory as unmatched.
+R=$(mktemp -d -p /data/vcf) || exit 6
+if ! tar -C "$R" -xzf "$SEND" tree/tools/research ||
+   [ ! -f "$R/$NAMES" ] || [ ! -s "$R/$NAMES" ] || [ -L "$R/$NAMES" ]; then
+  echo "missing research tree or invalid $NAMES in $SEND" >&2
+  rm -rf "$R"
+  exit 6
+fi
 rc=0
 for d in $RUNS; do
   if ( set -a; . /root/.config/verity/r2.env; set +a
