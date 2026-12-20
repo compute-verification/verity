@@ -58,6 +58,24 @@ The live runner reads it from the checkpoint. A mismatched file, wrong shape or 
 fails the run. The profile is part of launch provenance. Uniform and readable passes cannot
 form a performance pair.
 
+To test whether repeat drift depends on input content, pass one profile per workload.
+This example runs four conditions in forward then reverse order on one engine per arm.
+Each condition has two timed repeats and two independent warmups. The default profile
+keeps its existing workload name. Readable workloads add `-shipping` before any rate
+suffix, so repeat matching and cache namespaces distinguish them.
+
+~~~sh
+python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokenizer.json \
+  --workloads 1x256x1,8x256x1,1x256x1,8x256x1,8x256x1,1x256x1,8x256x1,1x256x1 \
+  --prompt-profile original,original,shipping,shipping,shipping,shipping,original,original \
+  --prefix-policy isolated --response-mode stream
+~~~
+
+For a live comparison, pass the same plan to the session. Standalone strict figures
+also need the profile plan. Inspect repeat stability within each condition before
+interpreting differences between arms. Two repeats can expose a mismatch. They
+provide little information about its frequency.
+
 ## Interleaved control
 
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
