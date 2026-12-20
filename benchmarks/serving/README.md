@@ -227,6 +227,24 @@ A passing point is a candidate for a subsequent capacity sweep. Random fluctuati
 outstanding counts can make a short trial inconclusive. Use longer windows and server
 telemetry to resolve them.
 
+### Compare a grid of offered rates
+
+Run `python -m benchmarks.serving.sweep SESSION_A SESSION_B ... --limits limits.json --out sweep.json`
+from the checkout. Supply separate session directories at distinct rates. The command rechecks
+each archive, including recorded emissions. Keep the request list long enough to cover the
+window even at the highest rate. Use the same clock seed, window, request bodies, warmups,
+cache policy, builds, launch settings and hardware. Every rate must reproduce the same
+ordered output IDs. A mismatch excludes the sweep. Older runs without separate body hashes
+can still be inspected with the single-session report.
+
+Each workload shows the highest passing **offered requests/s**, its observed median output
+tokens/s and the first attributable latency miss for each arm. An inconclusive point stays
+visible and cannot bound a pass. Exit 0 means every arm has a pass below a miss with no
+conflicting observations. Exit 1 also covers missing bounds and nonmonotonic results.
+Refine a bracket with an intermediate rate or investigate conflicting trials before proceeding.
+These are tested points against capacity-matched stock. Establish optimized stock separately.
+No interpolation or sustained capacity ratio is implied.
+
 ### Warm engines and prefix reuse
 
 The serving phases, session job and interleaved benchmark accept `--prefix-policy shared` (the default)

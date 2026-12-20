@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -176,6 +177,27 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
             "samples": samples}
 
 
+def series_digest(doc: dict) -> str | None:
+    """Ordered requests, cache history and outputs across an arm, independent of offered rate."""
+    rows = doc.get("workloads", [])
+    traffic = (doc.get("provenance") or {}).get("traffic") or {}
+    rate, seed = traffic.get("rate"), traffic.get("timing_seed")
+    if type(rate) not in (int, float) or type(seed) is not int:
+        return None
+    suffix = f"|timed:rate,rate={float(rate)},seed={seed}"
+    if not rows or not all(re.fullmatch("[0-9a-f]{64}", str(row.get(key))) for row in rows
+                           for key in ("bodies_sha256", "warmup_bodies_sha256")):
+        return None
+    keys = ("name", "engine", "workload", "dataset", "repeat", "bodies_sha256", "warmup_bodies_sha256", "outputs")
+    digest = hashlib.sha256()
+    for row in rows:
+        if not str(row.get("dataset")).endswith(suffix):
+            return None
+        untimed = row | {"dataset": row["dataset"].removesuffix(suffix)}
+        digest.update(json.dumps([untimed.get(k) for k in keys], sort_keys=True).encode())
+    return digest.hexdigest()
+
+
 def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
     """A report for one session only. Startup belongs to the engine and may be repeated across its workload rows."""
     docs = {}
@@ -225,6 +247,7 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
         "comparisons": comparisons, "observations": raw, "other_phases": phases,
     }
     if limits is not None:
+        result["series_sha256"] = {arm: series_digest(doc) for arm, doc in docs.items()}
         checks = {}
         for name, paired_result in comparisons.get("record_over_plain", {}).items():
             if "excluded" in paired_result:

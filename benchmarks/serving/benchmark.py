@@ -219,17 +219,24 @@ def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Pat
             "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
 
 
-def request_digest(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None = None) -> str:
+def request_hashes(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None) -> tuple[str, str]:
     """Hash ordered wire bodies without the host-local model path. Never publish the prompt bodies."""
     digest = hashlib.sha256()
+    bodies = digest if arrivals is None else hashlib.sha256()
     if arrivals is not None:
         digest.update(json.dumps(arrivals, allow_nan=False).encode())
         digest.update(b"\n")
     for body in requests:
         normalized = {k: v for k, v in body.items() if k != "model"}
-        digest.update(json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode())
-        digest.update(b"\n")
-    return digest.hexdigest()
+        line = json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        digest.update(line)
+        if arrivals is not None:
+            bodies.update(line)
+    return digest.hexdigest(), bodies.hexdigest()
+
+
+def request_digest(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None = None) -> str:
+    return request_hashes(requests, arrivals)[0]
 
 
 def on_path(environ: Mapping[str, str], site: str) -> str:
@@ -593,12 +600,12 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                 identity, requests, arrivals = prepare(w, repeat, False)
                 at = log.stat().st_size if log.exists() else 0
                 start, failed = time.monotonic(), None
-                more: dict[str, Any] = {"dataset": identity, "startup_s": startup_s, "repeat": repeat,
-                                        "requests_sha256": request_digest(requests, arrivals)}
+                more: dict[str, Any] = {"dataset": identity, "startup_s": startup_s, "repeat": repeat}
+                more["requests_sha256"], more["bodies_sha256"] = request_hashes(requests, arrivals)
                 try:
                     if a.warmup:
                         _, warm, warm_arrivals = prepare(w, repeat, True)
-                        more["warmup_sha256"] = request_digest(warm, warm_arrivals)
+                        more["warmup_sha256"], more["warmup_bodies_sha256"] = request_hashes(warm, warm_arrivals)
                         t = time.monotonic()
                         drive(server, warm, w.concurrency, warm_arrivals)
                         more["warmup_s"] = time.monotonic() - t
