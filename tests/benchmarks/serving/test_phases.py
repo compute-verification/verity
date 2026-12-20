@@ -609,3 +609,48 @@ def test_record_failure_after_complete_response_keeps_a_stable_reason(toy, tmp_p
     row, = doc["workloads"]
     assert rc == 1 and row["served"]["output_tokens"] == 2
     assert row["reason"] == code and "fixture error" in row["detail"]
+
+
+@pytest.mark.parametrize("completed", [0, 1])
+def test_replay_crash_keeps_only_observed_ranks_and_full_plan(toy, tmp_path, monkeypatch, completed):
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x3")[0] == 0
+    assert R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")]) == 0
+    plan = json.loads((store / "close.json").read_text())["epochs"][0]["launch_plan"]
+    step = E.Second.step
+
+    def crash(engine, *args):
+        if len(engine.steps) == completed:
+            raise RuntimeError("simulated failure")
+        return step(engine, *args)
+
+    monkeypatch.setattr(E.Second, "step", crash)
+    assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]),
+                   "--out", str(tmp_path / "r")]) == 1
+    epoch = json.loads((store / "replay.json").read_text())["epochs"][0]
+    assert epoch["pass"] is False and epoch["reason"] == "replay-runtime-error"
+    assert "materialize" not in epoch
+    got = epoch["aligned"]
+    assert got["incomplete"] and got["ratio"] is None
+    assert got["steps"] == len(plan) > completed
+    assert got["planned"] == sum(sum(s["by_rank"]) for s in plan)
+    assert got["steps_tokens_equal"] == len(got["rows"]) == completed
+    assert got["aligned"] == (sum(plan[0]["by_rank"]) if completed else None)
+
+
+def test_interrupted_tp8_step_does_not_count_as_equal(monkeypatch):
+    from verity_vllm import adapter as A
+
+    def interrupted(epoch):
+        for rank in range(7):
+            yield A.Aligned(replay_block=0, step=0, rank=rank, planned=3, aligned=3, reason=None,
+                            detail=None, tokens=True, served_tokens=1)
+        raise KeyError("missing private detail")
+
+    monkeypatch.setattr(A, "iter_aligned", interrupted)
+    monkeypatch.setattr(A, "planned_launches", lambda epoch: [(0, 0, (3,) * 8)])
+    got, failure = R.alignment(None, 8)
+    assert failure[0] == "replay-key-error"
+    assert got["steps_tokens_equal"] == 0 and got["steps"] == 1
+    assert got["aligned"] == 21 and got["planned"] == 24 and got["ratio"] is None
+    assert len(got["rows"]) == 7

@@ -116,6 +116,12 @@ recording arm whose engine core ran no recorder is refused.
 `close` and `replay` fail where the store holds no epoch to work on, and a replayed epoch fails as `no-evidence` unless every
 step has a row of every rank with at least one planned launch.
 
+If an unexpected exception interrupts alignment, the epoch fails and `aligned.incomplete` is true.
+The report retains completed rank checks, gives the full planned counts, and leaves the ratio null.
+With no completed rank, the aligned count is also null. A step counts toward `steps_tokens_equal`
+only after all ranks match. The short reason identifies the exception category. The local detail
+contains the exception text. Materialization skips that interrupted epoch.
+
 On the configuration's node, `session.sh` runs the phases `PHASES` names (`cpu build ties checkpoint plain settings record close
 replay figures`; unset, all but `cpu`), each in its own process and time box (`TIMEOUTS`), ending at the first that fails, over `WORK`, a directory
 kept between jobs: the two builds (the canonical selectors and the plain arm's top-k) by their sources' digest and

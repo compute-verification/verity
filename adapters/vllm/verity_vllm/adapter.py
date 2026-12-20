@@ -344,9 +344,14 @@ def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
     circuit: where the circuit is refused too. A step's refusal outside alignment ends its replay block, each rank of it
     and of the steps after aligning none. Refused ``epoch-open`` before serving closed the epoch,
     ``values-unavailable`` once its values are released."""
+    return tuple(iter_aligned(epoch))
+
+
+def iter_aligned(epoch: Epoch) -> Iterator[Aligned]:
+    """Stream completed rank checks in replay order. An unexpected engine error interrupts the stream."""
     if epoch._released:
         raise Refused("values-unavailable", "the epoch's values are released")
-    world, out = epoch._configuration.world, []
+    world = epoch._configuration.world
     for block in epoch._compiler.replay_blocks:
         steps = iter(block.steps)
         try:
@@ -371,11 +376,11 @@ def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
                             n += 1
                     except Refused as e:
                         diverged = e
-                    out.append(_row(block, plan.step, rank, len(plan.launches[rank]), n, diverged, count, error))
+                    yield _row(block, plan.step, rank, len(plan.launches[rank]), n, diverged, count, error)
         except Refused as e:
-            out += [_row(block, s, rank, len(epoch._compiler.plan(s).launches[rank]), 0, e, 0, e)
-                    for s in steps for rank in range(world)]
-    return tuple(out)
+            for s in steps:
+                for rank in range(world):
+                    yield _row(block, s, rank, len(epoch._compiler.plan(s).launches[rank]), 0, e, 0, e)
 
 
 def prechecked(epoch: Epoch) -> Prechecked:

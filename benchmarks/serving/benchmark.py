@@ -765,12 +765,39 @@ NO_EVIDENCE = "no-evidence"
 """A replay that shows nothing: no epoch, no step, a rank absent from a step or a rank with no planned launch."""
 
 
+def replay_error(error: Exception) -> tuple[str, str]:
+    """Use a bounded public category. Keep exception text in the local detail field."""
+    categories = {RuntimeError: "runtime-error", AssertionError: "assertion", KeyError: "key-error",
+                  IndexError: "index-error", ValueError: "value-error", TypeError: "type-error",
+                  OSError: "io-error", MemoryError: "memory-error"}
+    code = next((name for kind, name in categories.items() if isinstance(error, kind)), "error")
+    return f"replay-{code}", f"{type(error).__name__}: {error}"[:2000]
+
+
 def alignment(epoch: Any, world: int) -> tuple[dict[str, Any], tuple[str, str] | None]:
     """The epoch's `aligned` figure and its first failure: a divergence, else a step whose tokens differ, else what
     the replay leaves `unshown` on ``world`` ranks."""
     from verity_vllm import adapter as A
 
-    rows = A.aligned(epoch)
+    from verity_vllm.errors import Refused
+
+    rows: list[A.Aligned] = []
+    try:
+        rows.extend(A.iter_aligned(epoch))
+    except Refused:
+        raise
+    except Exception as e:  # noqa: BLE001 -- report the verified prefix without scoring an interrupted run
+        got = aligned(rows)
+        plan = list(A.planned_launches(epoch))
+        matching: dict[tuple[int, int], set[int]] = {}
+        for r in rows:
+            if r.tokens:
+                matching.setdefault((r.replay_block, r.step), set()).add(r.rank)
+        ranks = set(range(world))
+        got.update(incomplete=True, ratio=None, aligned=got["aligned"] if rows else None,
+                   planned=sum(sum(counts) for _, _, counts in plan), steps=len(plan),
+                   steps_tokens_equal=sum(matching.get((b, s)) == ranks for b, s, _ in plan))
+        return got, replay_error(e)
     got = aligned(rows)
     if (first := got["first_divergence"]) is not None:
         return got, (first["reason"], f"step {first['step']} rank {first['rank']}: {first['detail']}")
@@ -871,7 +898,7 @@ def second_pass(a: argparse.Namespace) -> int:
                         if capture_only:
                             assert capture is not None
                             failed = capture.first_missing
-                        elif refused is None:
+                        elif refused is None and not more["aligned"].get("incomplete"):
                             reading = time.monotonic()
                             more["materialize"] = materialize(epoch, a.blocks)
                             timings["materialize_s"] = time.monotonic() - reading
@@ -880,7 +907,7 @@ def second_pass(a: argparse.Namespace) -> int:
                 except Refused as e:
                     failed = (e.reason, e.detail)
                 except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is replayed
-                    failed = (type(e).__name__, str(e)[:2000])
+                    failed = replay_error(e)
             if not capture_only:
                 (a.store / "launches").mkdir(exist_ok=True)
                 shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
