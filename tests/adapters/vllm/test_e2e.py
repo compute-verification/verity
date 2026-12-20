@@ -1917,3 +1917,30 @@ def test_a_rejection_sampler_planned_as_one_launch_diverges_at_v2s_first(tmp_pat
     at = [p.operation for p in plan.launches[0]].index("accept")
     with pytest.raises(Refused, match=f"launch-diverged: step 1 rank 0 launch {at}: symbol 'aten.index.Tensor'"):
         align(plan, 0, v.steps[1][0], v.reader(1))
+
+
+def test_rank_one_token_divergence_is_independent_of_rank_zero(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    r = run(tmp_path, world=3)
+    plan = r.epoch._compiler.plan(0)
+    piece = plan.rank_outputs[1][0][0]
+    assert piece.call.rank == 1
+    call = plan.launches[1][piece.call.launch].launch.calls[piece.call.call]
+    place = call.outputs[piece.port]
+    launch = piece.call.launch if place.launch is None else place.launch
+    assert (launch, place.argument, True) in M.keep(plan, ())[1]
+    read = Second.read
+
+    def changed(self, rank, k, argument, end):
+        value = read(self, rank, k, argument, end)
+        if self.steps[-1] == 0 and (rank, k, argument, end) == (1, launch, place.argument, True):
+            return value ^ 1
+        return value
+
+    monkeypatch.setattr(Second, "read", changed)
+    rows = [row for row in M.aligned(r.epoch) if row.step == 0]
+    assert [row.tokens for row in rows] == [True, False, True]
+    assert rows[1].token_reason == "replay-diverged"
+    assert rows[1].token_error and "rank 1" in rows[1].token_error
+    assert all(row.aligned == row.planned > 0 for row in rows)
+    with pytest.raises(Refused, match="rank 1"):
+        r.epoch.materialize_io([next(b for b in r.epoch.blocks if isinstance(b, Application) and b.call.step == 0)])

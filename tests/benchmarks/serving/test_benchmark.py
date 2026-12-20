@@ -365,13 +365,17 @@ def test_the_command_refuses_an_arm_with_no_driver(tmp_path: Path) -> None:
 def test_a_replay_that_shows_nothing_is_no_pass(capsys) -> None:
     def shown(step: int, rank: int, planned: int = 3) -> SimpleNamespace:
         return SimpleNamespace(replay_block=0, step=step, rank=rank, planned=planned, aligned=planned, reason=None,
-                               detail=None, tokens=True)
+                               detail=None, tokens=True, served_tokens=1)
     assert R.unshown([shown(s, r) for s in range(2) for r in range(8)], 8) is None
     assert R.unshown([shown(0, 0), shown(0, 0)], 1)
     assert R.unshown([shown(0, 0), shown(0, 1)], 1)
     partial = shown(0, 0)
     partial.aligned -= 1
     assert R.unshown([partial], 1)
+    chunk = shown(0, 0)
+    chunk.served_tokens = 0
+    assert R.unshown([chunk], 1)
+    assert R.unshown([chunk, shown(1, 0)], 1) is None
     assert R.unshown([], 8) == "the replay aligned no step"
     assert R.unshown([shown(0, r) for r in range(7)], 8) == "block 0 step 0 has no row of ranks [7]"
     assert R.unshown([shown(0, 0), shown(0, 1, planned=0)], 2) == "block 0 step 0 rank 1 planned no launch"

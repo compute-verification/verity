@@ -78,8 +78,9 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
                         todo.append(piece.call)
         for place in call.outputs.values():
             out[cid.rank].update(_moments(place, _at(place, cid.launch, True)))
-    for rank, moments in (_moment(plan, p) for pieces in plan.emits.values() for p in pieces):
-        out[rank].update(moments)
+    for outputs in plan.rank_outputs:
+        for rank, moments in (_moment(plan, p) for pieces in outputs.values() for p in pieces):
+            out[rank].update(moments)
     for rank, launches in enumerate(plan.launches):
         for k, planned in enumerate(launches):
             out[rank].update((k if a.launch is None else a.launch, a.view.slots, False) for call in planned.launch.calls
@@ -99,12 +100,12 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
     return tuple(frozenset(m) for m in out)
 
 
-def emitted(plan: StepPlan, request: int, reader: Reader) -> tuple[int, ...]:
+def emitted(plan: StepPlan, request: int, reader: Reader, rank: int = 0) -> tuple[int, ...]:
     """The tokens ``plan`` predicts at ``request``'s logits rows, as the replay computed them; the step emits
     a prefix of them, up to the first the engine wrote nothing for. Refused ``values-unavailable`` for a row that is
     not one token."""
     out = []
-    for piece in plan.emits.get(request, ()):
+    for piece in plan.rank_outputs[rank].get(request, ()):
         c = piece.call
         writer = _call(plan, c)
         place = writer.outputs[piece.port]

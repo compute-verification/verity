@@ -261,8 +261,9 @@ class Epoch:
         out: dict[Block, tuple[Values, Values]] = {}
         for plan, seen, engine in _replaying(self, block, range(block.steps.start, max(steps) + 1), calls):
             alignments = [align(plan, rank, seen[rank], engine) for rank in range(len(seen))]
-            if (diverged := _tokens(self, plan, engine)) is not None:
-                raise Refused("replay-diverged", diverged)
+            served = _served_step(self, plan)
+            for rank in range(len(seen)):
+                _check_tokens(plan, engine, rank, served)
             for i, held in steps.get(plan.step, ()):
                 out[i] = application_values(held, plan, alignments[held.call.rank], engine, self._closed.advice)
         return out
@@ -292,8 +293,9 @@ class Epoch:
 @dataclass(frozen=True, kw_only=True)
 class Aligned:
     """Rank ``rank``'s launches in step ``step`` of replay block ``replay_block``: ``planned``, and ``aligned`` before
-    the first divergence, its ``reason`` and ``detail`` (None where all aligned); ``tokens``, whether the step's
-    replayed tokens are the served ones (False where they could not be read)."""
+    the first divergence, its ``reason`` and ``detail`` (None where all aligned); ``tokens``, whether this rank's
+    replayed tokens are the served ones (False where they could not be read). ``served_tokens`` is zero on a
+    prefill chunk with no output. The token refusal is separate from the first launch divergence."""
 
     replay_block: int
     step: int
@@ -303,6 +305,9 @@ class Aligned:
     reason: Reason | None
     detail: str | None
     tokens: bool
+    served_tokens: int
+    token_reason: Reason | None = None
+    token_error: str | None = None
 
 
 def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
@@ -318,20 +323,28 @@ def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
         try:
             for plan, seen, engine in _replaying(epoch, block, block.steps, {}):
                 next(steps)
+                served: dict[int, tuple[int, ...]] | Refused
                 try:
-                    tokens = _tokens(epoch, plan, engine) is None
-                except Refused:
-                    tokens = False
+                    served = _served_step(epoch, plan)
+                except Refused as e:
+                    served = e
+                count = 0 if isinstance(served, Refused) else sum(map(len, served.values()))
                 for rank in range(world):
+                    error = served if isinstance(served, Refused) else None
+                    if not isinstance(served, Refused):
+                        try:
+                            _check_tokens(plan, engine, rank, served)
+                        except Refused as e:
+                            error = e
                     n, diverged = 0, None
                     try:
                         for _ in aligning(plan, rank, seen[rank], engine):
                             n += 1
                     except Refused as e:
                         diverged = e
-                    out.append(_row(block, plan.step, rank, len(plan.launches[rank]), n, diverged, tokens))
+                    out.append(_row(block, plan.step, rank, len(plan.launches[rank]), n, diverged, count, error))
         except Refused as e:
-            out += [_row(block, s, rank, len(epoch._compiler.plan(s).launches[rank]), 0, e, False)
+            out += [_row(block, s, rank, len(epoch._compiler.plan(s).launches[rank]), 0, e, 0, e)
                     for s in steps for rank in range(world)]
     return tuple(out)
 
@@ -350,10 +363,12 @@ def size(epoch: Epoch) -> tuple[int, int]:
 
 
 def _row(block: ReplayBlock, step: int, rank: int, planned: int, n: int, diverged: Refused | None,
-         tokens: bool) -> Aligned:
+         count: int, token_error: Refused | None) -> Aligned:
     return Aligned(replay_block=block.boundary, step=step, rank=rank, planned=planned, aligned=n,
                    reason=None if diverged is None else diverged.reason,
-                   detail=None if diverged is None else diverged.detail, tokens=tokens)
+                   detail=None if diverged is None else diverged.detail, tokens=token_error is None, served_tokens=count,
+                   token_reason=None if token_error is None else token_error.reason,
+                   token_error=None if token_error is None else token_error.detail)
 
 
 def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[int, Sequence[CallId]]
@@ -374,14 +389,18 @@ def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[in
         yield plan, seen, engine
 
 
-def _tokens(epoch: Epoch, plan: StepPlan, engine: SecondEngine) -> str | None:
-    """Where the step's replayed tokens differ from those serving emitted, None where they do not."""
-    for span in epoch._compiler.scheduled(plan.step).step.spans:
-        served = epoch._served(span.request, plan.step)
-        replayed = emitted(plan, span.request, engine)
-        if replayed[:len(served)] != served:
-            return f"step {plan.step}: request {span.request} replayed tokens {replayed}, serving emitted {served}"
-    return None
+def _served_step(epoch: Epoch, plan: StepPlan) -> dict[int, tuple[int, ...]]:
+    return {span.request: epoch._served(span.request, plan.step)
+            for span in epoch._compiler.scheduled(plan.step).step.spans}
+
+
+def _check_tokens(plan: StepPlan, engine: SecondEngine, rank: int, served: Mapping[int, tuple[int, ...]]) -> None:
+    """Check this rank against the emitted prefix. Draft candidates beyond a request's stop are not outputs."""
+    for request, tokens in served.items():
+        replayed = emitted(plan, request, engine, rank)
+        if replayed[:len(tokens)] != tokens:
+            raise Refused("replay-diverged", f"step {plan.step}: request {request} replayed tokens {replayed} "
+                                            f"on rank {rank}, serving emitted {tokens}")
 
 
 def _name(block: Block) -> str:

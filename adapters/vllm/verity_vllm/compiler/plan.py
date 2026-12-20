@@ -122,12 +122,18 @@ class Planned:
 class StepPlan:
     """Step ``step``'s launches, ``launches[rank]`` in the order that rank's engine makes them, in replay block
     ``replay_block``; ``emits[request]`` are the target's tokens at that request's logits rows, of which the step emits
-    the first ``accepted`` + 1."""
+    the first ``accepted`` + 1. The circuit emits rank zero's copy. Replay also checks each other rank's
+    independently planned sampler outputs in rank order (``replicas``)."""
 
     step: int
     replay_block: int
     launches: tuple[tuple[Planned, ...], ...]
     emits: Mapping[int, tuple[Output, ...]]
+    replicas: tuple[Mapping[int, tuple[Output, ...]], ...] = ()
+
+    @property
+    def rank_outputs(self) -> tuple[Mapping[int, tuple[Output, ...]], ...]:
+        return (self.emits, *self.replicas)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -377,10 +383,11 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     tokens = {k: dict(v) for k, v in carry.tokens.items()}
     caches = {k: dict(v) for k, v in carry.caches.items()}
     planned: list[tuple[Planned, ...]] = []
-    emits: dict[int, tuple[Output, ...]] = {}
+    outputs: list[Mapping[int, tuple[Output, ...]]] = []
     at = Pass(programs=dispatch.programs, blocks=dispatch.blocks, configuration=c, layer=None, draft_pass=0, launch_tokens=len(rows),
               verifies=verifies, sampling=fmt)
     for rank, model in enumerate(dispatch.models):
+        emits: dict[int, tuple[Output, ...]] = {}
         p = RankPlanner(dispatch, step.step, rank, caches)
         env = p.inputs(rows, requests, tokens)
         p.run(at.program("target")(model, at), env, rows, step.spans)
@@ -394,14 +401,15 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
             request, position = row
             if position <= cont[request][1] and position + 1 >= requests[request].prompt_tokens:
                 tokens.setdefault((rank, request), {})[position + 1] = output(sampled[j])
-            if rank == 0:
-                emits[request] = (*emits.get(request, ()), output(sampled[j]))
+            emits[request] = (*emits.get(request, ()), output(sampled[j]))
+        outputs.append(MappingProxyType(emits))
         if dispatch.drafter is not None:
             dispatch.drafter.draft(p, at, rows, requests, env, cont, tokens)
         planned.append(tuple(p.planned))
     if len({len(x) for x in planned}) > 1:
         raise Refused("wiring-inexpressible", f"step {step.step}: the ranks' kernels predict different launch counts")
-    plan = StepPlan(step=step.step, replay_block=replay_block, launches=tuple(planned), emits=MappingProxyType(emits))
+    plan = StepPlan(step=step.step, replay_block=replay_block, launches=tuple(planned),
+                    emits=outputs[0], replicas=tuple(outputs[1:]))
     return plan, Carry(tokens=MappingProxyType({k: MappingProxyType(v) for k, v in tokens.items()}),
                        caches=MappingProxyType({k: MappingProxyType(v) for k, v in caches.items()}))
 

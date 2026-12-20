@@ -749,6 +749,8 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
     for (block, step), ranks in by.items():
         if missing := sorted(set(range(world)) - ranks):
             return f"block {block} step {step} has no row of ranks {missing}"
+    if {r.rank for r in rows if r.served_tokens > 0} != set(range(world)):
+        return "the replay checked no emitted tokens on one or more ranks"
     return None
 
 
@@ -762,7 +764,8 @@ def alignment(epoch: Any, world: int) -> tuple[dict[str, Any], tuple[str, str] |
     if (first := got["first_divergence"]) is not None:
         return got, (first["reason"], f"step {first['step']} rank {first['rank']}: {first['detail']}")
     if wrong := [r for r in rows if not r.tokens]:
-        return got, ("replay-diverged", f"step {wrong[0].step}: the replayed tokens are not the served ones")
+        row = wrong[0]
+        return got, (row.token_reason or NO_EVIDENCE, f"step {row.step} rank {row.rank}: {row.token_error}")
     if (missing := unshown(rows, world)) is not None:
         return got, (NO_EVIDENCE, missing)
     return got, None
