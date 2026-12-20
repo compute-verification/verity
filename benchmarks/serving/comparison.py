@@ -63,11 +63,11 @@ def _shape_pattern(arms: Sequence[Sequence[dict]], *, isolated: bool) -> str:
     try:
         for stock_row, settings_row, record_row in zip(*arms, strict=True):
             if not stock_row.get("workload") == settings_row.get("workload") == record_row.get("workload"):
-                return "unmatched"
+                return "unpaired"
             paired(stock_row, settings_row, "stock and settings")
             paired(stock_row, record_row, "stock and recording")
     except Unmatched:
-        return "unmatched"
+        return "unpaired"
     changed = "".join(tag for tag, audit in zip("spr", audits, strict=True) if audit.token_changes)
     if changed:
         return "drift" + changed

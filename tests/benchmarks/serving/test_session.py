@@ -415,9 +415,20 @@ def test_three_arm_output_drift_requires_matching_inputs(changed, isolated):
     assert F.output_pattern(*groups, isolated=isolated) == "ids-drift" + changed
     for row in groups[1]:
         row["dataset"] = "other"
-    assert F.output_pattern(*groups, isolated=isolated) == "ids-unmatched"
+    assert F.output_pattern(*groups, isolated=isolated) == "ids-unpaired"
     groups[1][1]["outputs"] = []
     assert F.output_pattern(*groups, isolated=isolated) == "ids-invalid"
     del groups[0][0]["warmup_sha256"]
     assert F.output_pattern(*groups, isolated=isolated) == "ids-missing"
     assert F.output_pattern(*[rows[:1] for rows in groups], isolated=isolated) == "ids-short"
+
+
+def test_four_shape_diagnosis_fits_the_summary_without_dropping_any_shape():
+    def rows(dataset):
+        return [{"name": name, "dataset": dataset, "pass": True, "requests_sha256": "a" * 64,
+                 "warmup_sha256": "b" * 64, "served": {"output_tokens": 1, "requests": 1},
+                 "outputs": ["tokens:" + "a" * 64]} for name in "abcdabcd"]
+
+    reason = F.output_pattern(rows("a"), rows("a"), rows("b"), isolated=False)
+    assert reason == "ids-unpaired-unpaired-unpaired-unpaired"
+    assert len(reason) <= 40

@@ -446,7 +446,7 @@ equality only. It never overrides the failed verdict or establishes a cause.
 | short | Fewer than two repeats |
 | missing | Missing or invalid request fingerprints |
 | invalid | Failed repeats, inconsistent inputs within an arm, or incomplete output evidence |
-| unmatched | Arms have different workloads, requests or counts |
+| unpaired | Arms have different workloads, requests or counts |
 | unstable | Older sessions combined all of these failure modes |
 
 For example, `ids-driftsp-record` means stock and settings each varied across
