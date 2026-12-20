@@ -671,3 +671,34 @@ def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str
 
 def test_glm_plans_its_first_step_as_before() -> None:
     assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1129, 2686)] * WORLD
+
+
+def test_cache_reads_extend_shrink_and_restart_after_a_write() -> None:
+    from verity_vllm.compiler.plan import Cache, CallId, RankPlanner
+
+    planner = RankPlanner(D, 0, 0, {})
+    op = Op(operation="attention", module="fixture", format="bf16", features=(0, 0), layer=1, reads={}, writes={})
+    target = Cache(name="kv")
+    call = dataclasses.replace(FIRST.launches[0][0].launch.calls[0], rows=None)
+    arg = next(iter(call.outputs.values()))
+
+    def read(end: int):
+        return planner.cache(op, target.name, 0, end)
+
+    def carried(start: int, stop: int):
+        return Carried(cache="kv", rank=0, layer=1, request=0, rows=Slice(start=start, stop=stop))
+
+    assert read(1) == (carried(0, 1),)
+    assert read(5) == (carried(0, 5),)
+    first = CallId(step=0, rank=0, launch=0, call=0)
+    planner.bind(op, target, first, "out", call, arg, [(0, 1), (0, 2)], {})
+    written = Output(call=first, port="out", rows=Slice(start=0, stop=2), columns=None)
+    expected = (carried(0, 1), written, carried(3, 5))
+    assert read(5) == expected
+    assert read(2) == (carried(0, 1), dataclasses.replace(written, rows=Slice(start=0, stop=1)))
+    assert read(3) == expected[:2]
+    assert read(5) == expected
+    second = dataclasses.replace(first, launch=1)
+    planner.bind(op, target, second, "out", call, arg, [(0, 1), (0, 2)], {})
+    assert read(5) == (carried(0, 1), dataclasses.replace(written, call=second), carried(3, 5))
+    assert read(0) == ()

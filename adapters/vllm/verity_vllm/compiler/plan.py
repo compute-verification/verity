@@ -4,6 +4,7 @@ replay both read. What each pass computes is data (`compiler.programs`); this is
 from __future__ import annotations
 
 import struct
+from bisect import bisect_left
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -454,6 +455,15 @@ def output(source: Source | None) -> Output:
     return source
 
 
+@dataclass(frozen=True)
+class _CachePrefix:
+    """One cache's ordered writes and last merged read, valid until the next write."""
+
+    positions: tuple[int, ...]
+    end: int = 0
+    sources: tuple[Source, ...] = ()
+
+
 class RankPlanner:
     """One rank's planning of one step: its launches so far and the caches every rank's planning updates."""
 
@@ -461,6 +471,7 @@ class RankPlanner:
                  caches: dict[tuple[int, int | None, str, int], dict[int, Source]]) -> None:
         self.dispatch, self.model, self.step, self.rank, self.caches = dispatch, dispatch.models[rank], step, rank, caches
         self.planned: list[Planned] = []
+        self._prefixes: dict[tuple[int, int | None, str, int], _CachePrefix] = {}
         self.regions = dispatch.regions[rank]
         self.rope = self.regions[parameter(self.model, "cos_sin", None)].name
 
@@ -587,11 +598,20 @@ class RankPlanner:
         return tuple(replace(x, columns=columns) if isinstance(x, Output) else x
                      for x in _merge([x for x in pieces if x is not None], cut=True))
 
-    def cache(self, op: Op, name: str, request: int, end: int) -> list[Source]:
-        held = self.caches.get((self.rank, op.layer, name, request), {})
-        out: list[Source] = []
-        start = 0
-        for position in sorted(p for p in held if p < end):
+    def cache(self, op: Op, name: str, request: int, end: int) -> tuple[Source, ...]:
+        # Causal attention reads growing prefixes. Merge only the new positions
+        # with the previous runs. A shorter read starts over at position zero.
+        key = self.rank, op.layer, name, request
+        held = self.caches.get(key, {})
+        prefix = self._prefixes.get(key)
+        if prefix is None:
+            prefix = _CachePrefix(tuple(sorted(held)))
+        if end == prefix.end:
+            return prefix.sources
+        start = prefix.end if end > prefix.end else 0
+        out = list(prefix.sources) if start else []
+        positions = prefix.positions
+        for position in positions[bisect_left(positions, start):bisect_left(positions, end)]:
             if position > start:
                 out.append(Carried(cache=name, rank=self.rank, layer=op.layer, request=request,
                                    rows=Slice(start=start, stop=position)))
@@ -600,7 +620,9 @@ class RankPlanner:
         if start < end:
             out.append(Carried(cache=name, rank=self.rank, layer=op.layer, request=request,
                                rows=Slice(start=start, stop=end)))
-        return _merge(out)
+        sources = tuple(_merge(out))
+        self._prefixes[key] = _CachePrefix(positions, end, sources)
+        return sources
 
     def bind(self, op: Op, target: str | Cache, who: CallId, port: str, call: Call, out: Argument, rows: Sequence[LaunchRow],
              written: dict[str, PassValue]) -> None:
@@ -613,7 +635,9 @@ class RankPlanner:
                 row = rows[i]
                 if row is not None:
                     request, position = row
-                    self.caches.setdefault((self.rank, op.layer, target.name, request), {})[position] = Output(
+                    key = self.rank, op.layer, target.name, request
+                    self._prefixes.pop(key, None)
+                    self.caches.setdefault(key, {})[position] = Output(
                         call=who, port=port, rows=Slice(start=i - first, stop=i - first + 1), columns=None)
             return
         if out.rows is not Rows.PER_TOKEN and not isinstance(out.rows, tuple):
