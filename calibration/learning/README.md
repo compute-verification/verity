@@ -1,5 +1,7 @@
 # Learning on enwik8
 
+The [Lean argument](../../experimental/Training/README.md) uses the shared [security model](../../experimental/security/Models/Training.lean).
+
 How does sharing weights across depth change the amount of text needed to reach
 4 validation bits per byte? Compare six applications of one block (shared),
 three applications of a two-block sequence (alternating), six independent blocks

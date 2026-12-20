@@ -1,0 +1,68 @@
+# Verity Core
+
+**Resource accounting proves properties of the computation the prover actually ran.** We ask three questions about that computation.
+
+1. **Materialization.** Which values had to appear, where and by when?
+2. **Causality.** Which inputs could those values and transfers depend on?
+3. **Complexity.** Given those constraints, how much computation and communication were necessary?
+
+In the [two-period example](HARDWARE.md#when-can-a-transfer-replace-computation), a chip must produce two salted results. A sender who knows both salts can supply both results directly. If the transfers were fixed before the salts arrived, even unlimited traffic leaves the chip two XORs to compute.
+
+[Security](security/README.md) · [Program and inputs](PROGRAM.md) · [Hardware](HARDWARE.md) · [PoUW](WORK.md) · [One complete period](ENFORCEMENT.md) · [Reference protocol](PROTOCOL.md) · [Checks](#reproduce)
+
+## The argument
+
+Fix the experiment and the sets of feasible, permitted and prohibited computations before interaction. In run ω, unroll the prover program P on the inputs it actually receives to get C and evaluate its gate values τ. When needed, place each gate on a device at a tick. Let X denote these facts about the actual computation. The growing declared circuit Ĉ has claimed trace τ̂. The common evidence e includes both and the choices relevant to the checks. The verifier never has to reconstruct C.
+
+1. **Establish the relations.** A claim Rᵢ(X,e) may concern X alone, Ĉ alone or their correspondence. All claims use the same X and the same e. A conditional claim such as “if these declared blocks are correct, these actual gates carry their values” is useful only where the premise holds.
+2. **Intersect before forgetting the evidence.** The enforced set is 𝓔 = { X ∣ ∃ e, ∀ i, Rᵢ(X,e) }. A different Ĉ for each claim would change the set. In the [matrix construction](Accounting/Enforced.lean), one request derived from the verifier's transcript witnesses every field of `Requirements`.
+3. **Apply the chosen prohibition.** Prove 𝓗 ∩ 𝓔 ∩ 𝒞₋ = ∅ or bound the remaining overlap. [Composition](security/Composition.lean) expresses this step for any prohibited set. Training supplies one possible 𝒞₋. No accounting theorem needs a definition of learning.
+
+For the finite experiment, [Security.joint, sound and compose](security/Composition.lean) give
+
+```text
+# { ⟨P,V⟩ = 1 and X ∈ 𝒞₋ }
+  ≤ ∑ᵢ # { ⟨P,V⟩ = 1 and Rᵢ(X,e) fails }
+     + # { ⟨P,V⟩ = 1 and all Rᵢ(X,e) hold and X ∈ 𝒞₋ }.
+```
+
+Each term counts a subset of the original trials. Divide by the same number of trials to get probabilities. There is no independence assumption. A claim across inputs must specify the whole family and what is fixed there. A per-run witness cannot supply uniform wiring across that family.
+
+## What each check buys
+
+| Check | What follows under its stated assumptions | Where to look |
+|---|---|---|
+| Registration and policy | Exempt inputs match fixed entries of θ. Advice can vary which entries they reference. Grouping limits apply to Ĉ. | [Declared blocks](Accounting/Declared.lean) |
+| SPOT and the child proof | The sampled blocks satisfy their equations on one assignment. A separate sampling argument bounds missed incorrect blocks M. | [SPOT](SPOT.lean) and [the period](Accounting/Enforced.lean) |
+| PoUW | Given identified actual inputs, recover the required tuple. Fixed computed sources across inputs and distinguishable functions justify counting distinct gates. | [Value relations](security/Protocols/PoUW.lean) and [joint cost](Accounting/Compute/Block.lean) |
+| PoUS and PoUB | The actual readout determines the requested bytes. Turning success into storage or bandwidth bounds depends on the challenges, cache and deadlines. | [Fixed replies](Accounting/Fixed.lean) and [fresh probes](Accounting/Memory.lean) |
+| Network | The named port carries the observed traffic. With complete coverage of ingress, it determines what entered the selected devices. | [Port and receiver](Accounting/Network.lean) |
+
+**What counts as work?** In the transparent reference, [the measured frames](Accounting/Enforced.lean) locate every one of the 128 declared value bits at an actual source gate. [All 128 can be primary inputs](Examples/Realized.lean). In a different example, [eight product positions across two periods](Examples/SharedWork.lean) cost exactly two Boolean operations together. The first example separates presence from production. The second explains why we count the joint computation once.
+
+The reference protocols run on a CPU and disclose private values. The production Pearl+ correspondence, concrete device assumptions and calibrated learning bounds remain open.
+
+## Reading the Lean
+
+Start with [the security argument](security/README.md). [Matrix.products_sound](Examples/Security.lean) applies it to four products. The probability of missing an incorrect tile is at most one half under the stated sampler. Relating the declaration to the actual computation and ruling out the chosen prohibited set are separate premises.
+
+* [Program.Realizes](security/Computation.lean) and [Matrix.program_enforces](Accounting/Program.lean) connect a program's messages to its own unrolled trace. [Accounting.by_tick](Accounting/Local.lean) handles changing circuits given a common rule and all extra inputs.
+* [Blocks](security/Models/Hardware.lean) select gates by device and tick. A [pebbling](security/Models/Hardware.lean) says which values are retained or moved, how often and when. [One shared bit](Examples/Blocks.lean) can be external to a chip and internal to a server.
+* [Matrix.receiver_limit and joint_bound](Accounting/Receiver.lean) bound the same actual block in two settings. Each bounds the number of possible assignments to the block’s gates and identifies five bytes recoverable from them. The second requires an additional correspondence for credited operations. [Learning.joint and rule_out](Training/Joint.lean) consume those two facts.
+* [Training](TRAINING.md) defines a prohibited class. See the [finite task](PREDICTION.md), [empirical hypothesis](FRONTIER.md), [calculator](Training.html) and [circuit example](CIRCUIT.md).
+
+## Reproduce
+
+Use Lean 4.34.0 with `leanc` and Bash on Linux. The standalone model needs no Verity checkout. Set `TMPDIR` to storage that permits running compiled binaries. From the extracted directory run
+
+```bash
+sha256sum --quiet -c SHA256SUMS
+bash check.sh --security
+bash check.sh --accounting
+bash check.sh --proofs
+bash check.sh
+```
+
+With Node.js and Python 3.10+ available, `TRAINING_PAGE=1 bash check.sh` also tests the calculator, regenerates the circuit example and compares its gate values and joint weight costs with an independent implementation.
+
+The security build includes only the security layer and its Core dependencies. The accounting build checks the specialized proofs without the workload models, Training or Examples. The full run adds those modules, verifies theorem dependencies, checks fixed memory and two periods and runs the compiled matrix protocols. See [optional interoperability checks](PROTOCOL.md#optional-comparisons) for Flock. Every build treats warnings as errors and permits only `propext`, `Quot.sound` and `Classical.choice` in theorem dependencies.

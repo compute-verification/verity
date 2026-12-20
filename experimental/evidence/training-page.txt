@@ -1,0 +1,5 @@
+base 88 Excluded under these assumptions
+wide 72 Excluded under these assumptions
+bypass 0 Inconclusive
+loose -120 Inconclusive
+Matched Lean budgets and nonnegative shortfalls, plus exact count checks for 64 cases. Invalid credit and inconsistent service controls passed.

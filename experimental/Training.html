@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verity · When does the bound exclude learning?</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#112924;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1120px,94%);margin:36px auto 50px}header{border-top:4px solid #194d43;padding-top:18px}
+h1{font:normal clamp(32px,4.1vw,54px)/1.07 Georgia,serif;letter-spacing:-1.2px;margin:.35em 0}
+p{margin:8px 0 16px;max-width:82ch}h2{font-size:18px;margin:0 0 10px}
+small,.sub{font-size:13px;color:#455c53}strong{font-weight:650}
+.tag,legend{font-size:12px;text-transform:uppercase;letter-spacing:1.8px;font-weight:700}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0}
+button,input{font:inherit;color:inherit;border:1px solid #bac8bd;background:white;border-radius:6px;padding:7px 11px}
+button{font-size:14px;cursor:pointer}button:hover{background:#e0eee6}input{font-variant-numeric:tabular-nums;min-width:0;width:100%;padding:6px 8px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+form,.card{border:1px solid #dce2d8;background:#fff;border-radius:14px;padding:22px}
+fieldset{padding:0;margin:0 0 19px;border:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+fieldset:last-child{margin:0}legend{padding:0 0 10px;color:#2b6357}label{font-size:13px;line-height:1.45}
+label input{display:block;margin-top:4px;font-size:16px}aside{position:sticky;top:14px;align-self:start}
+#verdict{border-radius:11px;padding:20px;color:white;background:#125548}#verdict.warn{background:#814321}
+#verdict .tag{color:#ceeed9}#verdict.warn .tag{color:#ffebbe}#result{font-size:28px;font-weight:600;line-height:1.2;margin-top:10px}
+#verdict p{font-size:15px;margin:9px 0 0}#ledger{margin-top:23px}.line{font-size:14px;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+b{font-variant-numeric:tabular-nums;white-space:nowrap}.track{height:9px;border-radius:3px;margin-top:6px;background:#edf0ea;overflow:hidden}
+.bar{height:100%;background:#318372}.need{background:#aa522a}.compare{background:#80958e}
+details{margin-top:18px;padding:15px 19px;background:#e8ede7;border-radius:9px}summary{font-weight:600;cursor:pointer}code{font-size:.94em}
+footer{font-size:13px;margin:18px 0;color:#405850}input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #3b8d9d}
+@media(max-width:760px){main{margin-top:18px}.grid{grid-template-columns:1fr}aside{position:static;grid-row:1}.card,form{padding:15px}}
+</style>
+</head>
+<body><main>
+<header><div class="tag">Verity Core &nbsp; / &nbsp; Formal model &nbsp; / &nbsp; 01</div>
+<h1>When can we rule out learning?</h1>
+<p>Learn a binary linear rule from labels on individual features. Score it on unseen combinations.
+A model must exceed 75% accuracy. Vary the resources below to see whether any circuit can do that often enough while satisfying the verifier.</p>
+<span class="sub">Illustrative numbers for the reference matrix period. No GPU measurements or predictions about language models.</span></header>
+<nav aria-label="Scenarios">
+<button type="button" data-case="base">95% credited</button>
+<button type="button" data-case="wide">Wider blocks</button>
+<button type="button" data-case="bypass">88 bits outside the record</button>
+<button type="button" data-case="loose">Two periods, no credit</button>
+</nav>
+<div class="grid">
+<form id="knobs" onsubmit="return false">
+<fieldset><legend>01 / Learning and verdicts</legend>
+<label>Hidden answer width d, bits<input id="d" min="1" max="4096" type="number" required></label>
+<label>Datasets learned, min %<input id="required" min="1" max="100" type="number" required></label>
+<label>Refusals, max %<input id="refuse" min="0" max="100" type="number" required></label>
+<label>Uncovered verdicts, max %<input id="miss" min="0" max="100" type="number" required></label>
+</fieldset>
+<fieldset><legend>02 / Receiver block</legend>
+<label>Computed bits, max<input id="ops" min="0" max="100000000" type="number" required></label>
+<label>Distinct credited bits<input id="credits" min="0" max="100000000" type="number" required></label>
+<label>Declared blocks n<input id="n" min="1" max="10000" type="number" required></label>
+<label>Operations per block c, max<input id="c" min="0" max="1000000" type="number" required></label>
+<label>Charged bits per block k, max<input id="k" min="0" max="1000000" type="number" required></label>
+<label>Registered information r, bits<input id="r" min="0" max="1000000" type="number" required></label>
+</fieldset>
+<fieldset><legend>03 / Memory and network</legend>
+<label>Periods on one registration<input id="periods" min="1" max="10000" type="number" required></label>
+<label>Initially retained bits<input id="s" min="0" max="1000000" type="number" required></label>
+<label>Control and local inputs, bits<input id="side" min="0" max="1000000" type="number" required></label>
+<label>Extra bits visible to decoder<input id="bypass" min="0" max="1000000" type="number" required></label>
+</fieldset>
+</form>
+<aside class="card" aria-live="polite">
+<div id="verdict"><div class="tag" id="status"></div><div id="result"></div><p id="why"></p></div>
+<div id="ledger"><h2>What the receiver could know</h2><div id="bars"></div>
+<p id="note" class="sub"></p><h2>What the theorem counts</h2>
+<p id="limit"></p><p id="population" class="sub"></p>
+</div></aside>
+</div>
+<details open><summary>Assumptions behind the numbers</summary>
+<p>Vary an eight-byte store independently of two uniform d-bit label vectors. Fix the circuit, placement, declared structure, credited operations and decoding rule across the family. Each credited operation must correspond to a fixed, distinct actual source. An upstream proof must justify these correspondences or charge failures.</p>
+<p>Both authentic reports refer to the same period. All incoming transfers cross the observed port. Retention, addresses, timing, control and other local inputs are fixed or charged. The receiver supplies the five distinct checked bytes from its computed values. Its predictor may additionally use the whole store and the specified extra bits. Each verified period contributes at most 192 variable link bits and the common registration costs at most 32 bits once.</p>
+<p>The chart compares bounds on one record. With <code>B</code> as the tighter bound and <code>f</code> extra bits, the joint fraction on covered trials is at most <code>2^(B + f − d − 40)</code> of the original population. Add uncovered verdicts and refusals to bound the fraction learned. The model also checks whether the five memory bytes alone contradict the reliability requirement. Passing that check does not establish feasibility. An inconclusive bound leaves the question open.</p>
+</details>
+<footer>Lean references · Accounting/Receiver.lean · Matrix.budget · Training/Joint.lean · Learning.joint · Learning.rule_out · Examples/Controls.lean</footer>
+</main>
+<script>
+"use strict";
+const base={d:256,required:90,refuse:1,miss:0,ops:3200,credits:3040,n:2,c:1520,k:8,r:32,periods:1,s:0,side:0,bypass:0};
+const presets={base,wide:{...base,k:16},bypass:{...base,bypass:88},loose:{...base,credits:0,periods:2}};
+function calculate(p){
+  const {d,required,refuse,miss,ops,credits,n,c,k,r,periods,s,side,bypass}=p;
+  if(credits>ops || credits>n*c)return null;
+  const work=Math.min(ops,ops-credits+r+k*n),link=s+32+192*periods+side;
+  const B=Math.min(work,link),short=d+40-B-bypass;
+  const trials=1n<<BigInt(64+2*d),count=(pct)=>BigInt(pct)*trials/100n;
+  const good=trials>>BigInt(Math.max(0,short));
+  const excluded=good+count(miss)+count(refuse)<(BigInt(required)*trials+99n)/100n;
+  const incompatible=(trials>>BigInt(Math.max(0,40-B)))+count(miss)+count(refuse)<trials;
+  return {work,link,B,short,excluded,incompatible};
+}
+const byId=id=>document.getElementById(id);
+function draw(){
+  const valid=byId("knobs").checkValidity();
+  const p=Object.fromEntries(Object.keys(base).map(k=>[k,Number(byId(k).value)]));
+  const x=valid?calculate(p):null;
+  byId("ledger").hidden=!x;
+  byId("verdict").className=x&&x.excluded&&!x.incompatible?"":"warn";
+  if(!x){
+    byId("status").textContent="Check the parameters";
+    byId("result").textContent=valid?"Credit exceeds available operations":"Enter whole numbers in range";
+    byId("why").textContent=valid?"Credit cannot exceed either the actual operation limit or n × c.":"Use positive dimensions and periods. Percentages run from 0 to 100 with a positive target.";
+    return;
+  }
+  const {work,link,B,short,excluded,incompatible}=x;
+  byId("status").textContent=excluded?"Excluded under these assumptions":"Inconclusive";
+  byId("result").textContent=short>0?short+" bits short":"No information shortfall";
+  byId("why").textContent=excluded?"Even counting the maximum refusals and uncovered verdicts, the learner falls short of "+p.required+"% of datasets.":"This upper bound cannot exclude the requested success rate.";
+  if(incompatible){
+    byId("status").textContent="Incompatible reliability assumptions";
+    byId("result").textContent="The memory checks alone need more room";
+    byId("why").textContent="The 40-bit memory obligation already rules out the requested verdict rate, even without a learning requirement.";
+  }
+  const data=[["From operations and policy",work,"compare"],["From retained state and ingress",link,"compare"],["Tighter bound plus extra bits",B+p.bypass,""],["Task and memory demand",p.d+40,"need"]];
+  const max=Math.max(...data.map(x=>x[1]));
+  byId("bars").innerHTML=data.map(([label,val,css])=>'<div class="line"><span>'+label+'</span><b>'+val.toLocaleString("en-US")+' bits</b></div><div class="track"><div class="bar '+css+'" style="width:'+100*val/max+'%"></div></div>').join("");
+  const rate=p.ops?(p.credits/p.ops*100).toFixed(1)+"% of the operation limit credited. ":"";
+  byId("note").textContent=rate+(work===link?"Both bounds agree.":work<link?"The operation bound is tighter.":"The memory and link bound is tighter.")+" The five checked bytes cost 40 bits once.";
+  byId("limit").textContent="Covered verdicts with successful learning ≤ "+(short>0?"2^−"+short:"100%")+". Add up to "+p.miss+"% uncovered verdicts and "+p.refuse+"% refusals to bound all training successes.";
+  byId("population").textContent="Population of 2^"+(64+2*p.d)+" equally likely trials. Each uses "+2*p.d+" training labels. The threshold is strict on all 2^"+p.d+" held-out combinations.";
+}
+function preset(key){for(const [k,v] of Object.entries(presets[key]))byId(k).value=v;draw()}
+document.querySelectorAll("[data-case]").forEach(b=>b.onclick=()=>preset(b.dataset.case));
+byId("knobs").oninput=draw;
+preset("base");
+</script>
+</body></html>

@@ -1,0 +1,91 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export LEAN_PATH="$work"
+lean --version
+mkdir -p "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples" "$work/Constructions" "$work/Training"
+foundation=(Protocol Laws Circuit Policy Parties PlainFlock SPOT Program Unroll Interaction
+  security/{Complexity,Goals,Finite,Composition,Computation} Causality security/Models/Hardware
+  security/Protocols/{Registration,Policy,Flock,SPOT,PoUW,PoUB,Memory,Network})
+workloads=(security/Models/{Inference,Training})
+core=("${foundation[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Frames
+  Constructions/{Pearl,Rows,Argument,Link,Memory,Errors,Matrix,Batch,Run,Measured,Experiment}
+  Accounting/Compute Accounting/Compute/{Replay,Conditional,Bound,Trace}
+  Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
+training=(Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
+examples=(Examples/Security Examples/{RoPE,Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
+  Examples/{Reuse,Integrated,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
+modules=("${core[@]}")
+files=(security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Accounting/*.lean Accounting/Compute/*.lean)
+if [[ "${1:-}" == --security ]]; then
+  modules=("${foundation[@]}" "${workloads[@]}")
+  files=(security/*.lean security/*/*.lean)
+  for f in "${foundation[@]}"; do
+    [[ "$f" == security/* ]] || files+=("$f.lean")
+  done
+elif [[ "${1:-}" != --accounting ]]; then
+  modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
+  files+=(security/Models/{Inference,Training}.lean Training/*.lean Examples/*.lean)
+fi
+diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
+sources=()
+for f in "${modules[@]}"; do
+  emit=()
+  if [[ "${1:-}" != --proofs && "${1:-}" != --accounting && "${1:-}" != --security && "$f" != Accounting/* && "$f" != Training/* && ( "$f" != Examples/* || "$f" == Examples/Integrated ) ]]; then
+    emit=(-c "$work/$f.c")
+    sources+=("$work/$f.c")
+  fi
+  lean -j1 -DwarningAsError=true -o "$work/$f.olean" "${emit[@]}" "$f.lean"
+  echo "Checked $f.lean"
+done
+
+# Ask Lean for the theorem dependencies in every module we just built.
+{
+  printf 'import %s\n' "${modules[@]//\//.}"
+  cat <<'END'
+import Lean.Util.CollectAxioms
+import Lean.Elab.BuiltinCommand
+open Lean
+run_elab do
+  let env ← getEnv
+  let modules := (env.header.imports.map (·.module)).filter fun n =>
+    n.getRoot != `Init && n.getRoot != `Lean
+  let mut proofs := #[]
+  for (n,c) in env.constants do
+    unless c.isTheorem || c.isAxiom do continue
+    let some i := env.getModuleIdxFor? n | continue
+    unless modules.contains env.header.moduleNames[i.toNat]! do continue
+    if c.isAxiom then throwError "Unexpected assumption {n}"
+    proofs := proofs.push n
+  if proofs.isEmpty then throwError "No proofs found"
+  for n in proofs.qsort Name.lt do
+    let deps ← collectAxioms n
+    unless deps.all (#[`propext, `Quot.sound, `Classical.choice].contains ·) do
+      throwError "Unexpected dependency in {n} {deps}"
+    IO.println s!"'{n}' uses {deps.toList}"
+  IO.println s!"Audited {proofs.size} theorem declarations from {modules.size} modules"
+END
+} | lean -j1 -DwarningAsError=true --stdin
+
+if [[ "${1:-}" == --accounting || "${1:-}" == --security ]]; then exit 0; fi
+lean -j1 -DwarningAsError=true --stdin < evidence/adaptive.lean
+if [[ "${TRAINING_PAGE:-0}" == 1 ]]; then
+  node evidence/check-training.cjs
+  lean -j1 -DwarningAsError=true --stdin < evidence/weights.lean > "$work/weights.json"
+  cmp evidence/weights.json "$work/weights.json"
+  python3 evidence/check-weights.py < "$work/weights.json"
+fi
+if [[ "${1:-}" == --proofs ]]; then exit 0; fi
+
+# Check the fixed memory challenges through the same party loop.
+lean -j1 -DwarningAsError=true --stdin < evidence/memory.lean
+
+# Play both periods with all input and sample combinations.
+cat Examples/Parity.lean evidence/unroll.lean | lean -j1 -DwarningAsError=true --stdin
+
+
+# Exercise full periods with Lean's compiled runtime.
+leanc -O1 -o "$work/period" "${sources[@]}"
+"$work/period"
