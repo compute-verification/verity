@@ -887,6 +887,17 @@ def trials(doc: Mapping[str, Any] | None, key: str = "workloads") -> dict[str, l
     return out
 
 
+def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int | None:
+    """The first request whose output differs between two served rows of one trial, None where none does. `Unmatched`
+    where the rows served other requests or another number of output tokens: ``what`` names them."""
+    apart = [k for k, a, b in (("dataset", plain.get("dataset"), other.get("dataset")), (
+        "output_tokens", plain["served"]["output_tokens"], other["served"]["output_tokens"])) if a != b]
+    if apart:
+        raise Unmatched(f"{what} differ in {', '.join(apart)}")
+    return next((k for k, (a, b) in enumerate(zip(plain.get("outputs", ()), other.get("outputs", ()), strict=True))
+                 if a != b), None)
+
+
 def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None, closed_: Mapping[str, Any] | None,
                replayed: Mapping[str, Any] | None, settings: Mapping[str, Any] | None = None
                ) -> dict[str, dict[str, Any]]:
@@ -913,15 +924,10 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 r = rows.get(name, [])[i] if i < len(rows.get(name, [])) else None
                 if not (p and r and p.get("served") and r.get("served")):
                     continue
-                same = [k for k, a, b in (("dataset", p.get("dataset"), r.get("dataset")), (
-                    "output_tokens", p["served"]["output_tokens"], r["served"]["output_tokens"])) if a != b]
-                if same:
-                    raise Unmatched(f"{name} trial {i}: plain and {arm} differ in {', '.join(same)}")
+                differs = paired(p, r, f"{name} trial {i}: plain and {arm}")
                 f[f"{arm}_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
-                differ = [k for k, (a, b) in enumerate(zip(p.get("outputs", ()), r.get("outputs", ()), strict=True))
-                          if a != b]
                 prefix = "" if arm == "recording" else "settings_"
-                f[f"{prefix}outputs_equal"], f[f"{prefix}first_output_mismatch"] = not differ, differ[0] if differ else None
+                f[f"{prefix}outputs_equal"], f[f"{prefix}first_output_mismatch"] = differs is None, differs
             r = arms["recording"].get(name, [])[i] if i < len(arms["recording"].get(name, [])) else None
             c, x = (by_epoch[k].get(r.get("epoch")) if r else None for k in ("close", "replay"))
             if x and x.get("aligned"):
@@ -1142,6 +1148,13 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     write_json(out / "parts.json", {run: [r.get("served") for r in rs] for run, rs in runs.items()})
     held = guard(every, rows("close") if recording else None, rows("replay"), control)
     measured = runs["control" if arm == "stock" else arm]
+    if held.held:   # the pairing `figures_of` holds a trial's two arms to
+        try:
+            same = [paired(b, a, f"pass {i}: stock and {arm}") is None
+                    for i, (b, a) in enumerate(zip(runs["stock"], measured, strict=True))]
+            held = Guard(True, f"{held.checked}; {sum(same)} of {len(same)} passes' outputs are stock's")
+        except Unmatched as e:
+            held = Guard(False, str(e))
     numbers = samples([r["served"] for r in runs["stock"]], [r["served"] for r in measured]) if held.held else \
         {"throughput_ratio": [], "latency_p90_ratio": []}
     return Measured(numbers, held, binaries([str(p["selectors"]), str(p["stock_topk"])]),
@@ -1156,6 +1169,7 @@ BENCHMARK = Benchmark(
              "context length, KV pool and step sizes and vLLM's defaults for the rest, none of the adapter's "
              "environment, pins or plugin; the same requests and seed",
     guard="every pass is served by stock, the arm and stock again, interleaved, with the stock-against-stock ratios "
+          "stated, the arm's requests and output token count stock's, and how many passes' outputs are stock's "
           "stated; for recording, each recorded epoch closes and its replay figure is produced over at least one "
           "planned launch",
     parameters=PARAMETERS,

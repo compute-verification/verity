@@ -205,7 +205,7 @@ def test_the_settings_arm_arms_the_pins_and_runs_no_recorder(toy, tmp_path: Path
         trial["settings_outputs_equal"]
     m = R.measure("toy", {**R.PARAMETERS, "arm": "settings", "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2",
                           "passes": 1}, tmp_path / "measured")
-    assert m.guard.held, m.guard
+    assert m.guard.held and m.guard.checked.endswith("1 of 1 passes' outputs are stock's"), m.guard
 
 
 def test_the_benchmark_interleaves_stock_the_arm_and_the_control_and_records_each_pass_as_its_own_epoch(
