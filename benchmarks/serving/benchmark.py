@@ -26,6 +26,7 @@ import tempfile
 import time
 import tomllib
 import urllib.request
+from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -75,6 +76,14 @@ class Workload(NamedTuple):
     def requests(self, model: str, vocabulary: int, seed: int) -> tuple[str, list[dict[str, Any]]]:
         w = self.schedule(model, vocabulary, seed, 0, 0)
         return w.identity, [body for _, body in w.requests]
+
+
+def engine_groups(listed: Sequence[Workload]) -> dict[int, list[Workload]]:
+    """Each recorder boundary interval needs its own engine, in first occurrence order."""
+    groups: dict[int, list[Workload]] = {}
+    for w in listed:
+        groups.setdefault(w.every_steps, []).append(w)
+    return groups
 
 
 def workloads(text: str) -> list[Workload]:
@@ -540,9 +549,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         store.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(a.checkpoint / "config.json", store / "config.json")
         result["store"] = str(store)
-    groups: dict[int, list[Workload]] = {}
-    for w in listed:
-        groups.setdefault(w.every_steps, []).append(w)
+    groups = engine_groups(listed)
     # Publish the complete engine order before startup, even if no engine ever returns.
     result["provenance"]["workload_plan"] = [[w.name for w in group] for group in groups.values()]
     write_json(a.out / f"{arm}.json", result)
@@ -990,11 +997,24 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
             if "excluded" in result:
                 summary[f"{label}_excluded"] = result["excluded"]
             else:
+                summary[f"{label}_pairs"] = result["pairs"]
                 for metric in ("throughput_ratio", "delivered_throughput_ratio"):
                     if metric in result["median"]:
                         summary[f"{label}_{metric}"] = result["median"][metric]
         out[name] = summary
     return out
+
+
+def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, Any]]) -> None:
+    """Bind the qualified comparisons to the requested series, even if both arms dropped a workload."""
+    expected = [[w.name for w in group] for group in engine_groups(workloads(spec)).values()]
+    plan = ((plain or {}).get("provenance") or {}).get("workload_plan")
+    if not expected or plan != expected:
+        raise Unmatched("stock workload plan differs from requested series")
+    counts = Counter(name for group in expected for name in group)
+    for name, repeats in counts.items():
+        if result.get(name, {}).get("recording_pairs") != repeats:
+            raise Unmatched(f"{name} lacks a qualified recording comparison")
 
 
 def figures(a: argparse.Namespace) -> int:
@@ -1003,12 +1023,15 @@ def figures(a: argparse.Namespace) -> int:
 
     store = a.store
     try:
-        got = figures_of(read(a.plain), *(read(store / f"{k}.json") if store else None
-                                          for k in ("record", "close", "replay")), settings=read(a.settings))
+        plain = read(a.plain)
+        got = figures_of(plain, *(read(store / f"{k}.json") if store else None
+                                  for k in ("record", "close", "replay")), settings=read(a.settings))
+        write_json(a.out / "result.json", got)
+        if a.require_paired is not None:
+            require_paired(a.require_paired, plain, got)
     except Unmatched as e:
         print(f"figures: {e}", file=sys.stderr)
         return 1
-    write_json(a.out / "result.json", got)
     print(json.dumps(got, sort_keys=True))
     return 0
 
@@ -1048,6 +1071,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s.add_argument("--plans-only", action="store_true", help="diagnose alignment without circuit emission or its advice check")
     s.add_argument("--epoch", type=int, default=None, help="default: the stream's file name")
     s = sub.add_parser("figures", help="each workload's figures from what the phases wrote")
+    s.add_argument("--require-paired", metavar="WORKLOADS", help="require qualified stock and recording pairs for every workload")
     s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")
     s.add_argument("--settings", type=Path, default=None, help="settings' settings.json")
     for name in ("close", "capture", "replay", "align", "figures"):

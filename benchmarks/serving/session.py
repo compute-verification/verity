@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 import tomllib
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -338,6 +339,7 @@ class Job:
     server_metrics: str = "off"
     rate: float = 0.0
     timing_seed: int = 0
+    require_paired: bool = False
     plain_job: str | None = None
     checkpoint: Path | None = None
     stage_dir: Path | None = None
@@ -421,6 +423,7 @@ class Job:
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
                     self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
         return [py, script, "figures", *(["--store", str(store)] if store else []), "--plain", str(self.plain()),
+                *(["--require-paired", self.workloads] if self.require_paired else []),
                 "--settings", str(self.plain("settings")), "--out", str(self.out)], {}, []
 
     def items(self, name: str) -> list[dict[str, Any]]:
@@ -524,6 +527,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--require-paired", action="store_true", help="require every stock and recording series to qualify in figures")
     traffic_arguments(s)
     s.add_argument("--blocks", default="0")
     s.add_argument("--record", default=None)
@@ -561,6 +565,13 @@ def job(a: argparse.Namespace) -> int:
     name = configuration(a.configuration)
     measurement_window(a.window, a.rate, a.response_mode)
     listed = phases(a.phases)
+    workloads = a.workloads or benchmark().WORKLOADS
+    if a.require_paired:
+        if "figures" not in listed:
+            raise SystemExit("--require-paired needs the figures phase")
+        counts = Counter(w.name for w in benchmark().workloads(workloads))
+        if any(count < 2 for count in counts.values()):
+            raise SystemExit("--require-paired needs at least two repeats of each workload")
     scratch = Path(tempfile.mkdtemp(prefix="verity-session."))
     made = [scratch]
     stage_dir = None
@@ -571,8 +582,9 @@ def job(a: argparse.Namespace) -> int:
     signal.signal(signal.SIGINT, ask_to_end)
     try:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
-                   workloads=a.workloads or benchmark().WORKLOADS, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   response_mode=a.response_mode, window=a.window, rate=a.rate, timing_seed=a.timing_seed,
+                   workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
+                   require_paired=a.require_paired, response_mode=a.response_mode, window=a.window,
+                   rate=a.rate, timing_seed=a.timing_seed,
                    prefix_policy=a.prefix_policy, stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)

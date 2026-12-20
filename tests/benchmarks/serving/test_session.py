@@ -254,3 +254,17 @@ def test_job_propagates_stock_policy_to_every_serving_phase(tmp_path, monkeypatc
     for arm in j.phases:
         argv, _, _ = j.phase(arm)
         assert argv[argv.index("--stock-scheduler") + 1] == "default"
+
+
+def test_pair_requirement_only_reaches_figures_and_preserves_the_requested_series(tmp_path: Path) -> None:
+    assert "--require-paired" not in job(tmp_path, ["figures"]).phase("figures")[0]
+    j = job(tmp_path, ["figures"], require_paired=True)
+    j.workloads = "1x8x2,1x8x2,4x8x2,4x8x2"
+    argv = j.phase("figures")[0]
+    assert argv[argv.index("--require-paired") + 1] == j.workloads
+    with pytest.raises(SystemExit, match="needs the figures phase"):
+        F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+                "--phases", "record", "--require-paired"])
+    with pytest.raises(SystemExit, match="at least two"):
+        F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+                "--phases", "plain record figures", "--workloads", "1x8x2,1x8x2,2x8x2", "--require-paired"])

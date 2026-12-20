@@ -136,6 +136,16 @@ both arms change in the same way. Shared-prefix repeats must reuse timed and war
 hashes. Isolated repeats salt the wire requests differently on each pass and still require
 matched hashes between arms at each repeat. A single observation cannot establish repeatability.
 
+For an experiment that requires a complete stock versus recording comparison, pass
+`--require-paired` to `session.py job` and include the `figures` phase. When invoking
+`benchmark.py figures` directly, pass `--require-paired WORKLOADS` with the original workload list.
+This checks the declared engine plan against the requested series and requires a qualified
+pair for every occurrence of every workload. Repeat each shape at least twice. The result
+includes `recording_pairs` only for qualified series. A missing shape, token mismatch or
+excluded series fails the phase. Without this option, figures remain diagnostic and a
+successful exit alone says nothing about token equality. Replay coverage, settings
+comparisons and circuit precheck remain independent.
+
 Before engine startup each arm publishes the planned workload names in execution order, grouped by engine.
 A report requires all planned rows on the declared engines, even when two interrupted runs have identical
 successful prefixes. Archives without a plan retain raw observations and an independent

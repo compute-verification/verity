@@ -265,3 +265,34 @@ def test_figures_and_report_agree_on_the_entire_series(tmp_path: Path, case: str
     else:
         assert compact["recording_excluded"] == full["excluded"]
         assert "recording_throughput_ratio" not in compact
+
+
+@pytest.mark.parametrize("case", ["complete", "token", "missing", "short", "empty", "drift", "missing_shape"])
+def test_required_pairs_bind_figures_to_the_requested_series(tmp_path: Path, case: str) -> None:
+    from benchmarks.serving.benchmark import main
+
+    for arm in ("plain", "record"):
+        if case == "empty" or (case == "missing" and arm == "record"):
+            continue
+        edit = {}
+        if case == "drift" or (arm == "record" and case == "token"):
+            edit["outputs"] = ["tokens:" + "b" * 64]
+        publish(tmp_path, arm, 1, **edit)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        for row in doc["workloads"]:
+            row["name"] = "1x8x10@1/256"
+        doc["provenance"]["workload_plan"] = [[r["name"] for r in doc["workloads"]]]
+        write_json(path, doc)
+    args = ["figures", "--plain", str(tmp_path / "plain/plain.json"), "--store", str(tmp_path / "record"),
+            "--out", str(tmp_path)]
+    spec = "1x8x10,1x8x10"
+    if case == "short":
+        spec += ",1x8x10"
+    if case == "missing_shape":
+        spec += ",2x8x10,2x8x10"
+    assert main([*args, "--require-paired", spec]) == (0 if case == "complete" else 1)
+    result = json.loads((tmp_path / "result.json").read_text())
+    if case in ("drift", "token"):
+        assert result["1x8x10@1/256"]["recording_excluded"]
+    assert main(args) == 0
