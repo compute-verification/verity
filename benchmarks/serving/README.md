@@ -53,13 +53,29 @@ tokens on every step for a recording comparison.
 It refuses arms whose provenance (commit, configuration, seed, engine sizes) differs, and a trial whose two arms served other
 requests or another number of output tokens.
 
-The plain arm is stock vLLM: the configuration's build and checkpoint with the model's own arguments (tensor
+By default the plain arm is stock vLLM: the configuration's build and checkpoint with the model's own arguments (tensor
 parallel size, KV dtype, drafting), the configuration's sizes the memory rule reads (context length, KV block size
 and pool, requests and tokens a step: with the pool left to vLLM's memory profile the engine's warm-up finds no room
 for the indexer's decode logits) and vLLM's defaults for the rest, with none of the adapter's environment, other
 engine settings, pins or plugin. With `--stock-topk DIR` its `cooperative_topk` is vLLM's own, unmodified, compiled for the
 card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned wheel holds no image of it for a B300
 (compute capability 10.3), on which stock vLLM's engine dies in its warm-up.
+
+### Calibrate the stock scheduler
+
+`--stock-scheduler matched` keeps the configured sequence and batched-token limits.
+`--stock-scheduler default` omits both flags for stock and its control, letting the pinned
+vLLM version select them. The session wrapper accepts `SERVING_STOCK_SCHEDULER=default`.
+Specify the same policy on all phases that serve requests. It is part of shared provenance.
+Settings and recording retain their original limits. Both stock policies keep the context
+length, KV block count and size, TP width, dtype, draft method and seed unchanged.
+The [policy](baseline.py) checks requested launch arguments. Collect resolved limits from
+engine startup logs before drawing conclusions about what changed.
+
+Calibrate with the stock-only interleaved arm on separate traffic. Compare repeated
+warmed results and control drift at common latency limits, then freeze the winner for
+held-out workloads. A successful launch with vLLM batch defaults alone establishes no
+speed advantage. The sweep rejects mixed policies.
 
 | figure | is | its parts in `OUT/result.json` |
 | --- | --- | --- |
@@ -242,7 +258,7 @@ tokens/s and the first attributable latency miss for each arm. An inconclusive p
 visible and cannot bound a pass. Exit 0 means every arm has a pass below a miss with no
 conflicting observations. Exit 1 also covers missing bounds and nonmonotonic results.
 Refine a bracket with an intermediate rate or investigate conflicting trials before proceeding.
-These are tested points against capacity-matched stock. Establish optimized stock separately.
+These are tested points against the declared stock policy. Establish optimized stock separately.
 No interpolation or sustained capacity ratio is implied.
 
 ### Warm engines and prefix reuse

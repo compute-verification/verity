@@ -34,6 +34,7 @@ from typing import Any, NamedTuple
 from benchmarks import workload as W
 from benchmarks.serving import emissions
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
+from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials, unshown
 from benchmarks.serving.client import drive, post, quantile
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
@@ -175,19 +176,6 @@ def serving(arguments: Mapping[str, Any], capture_sizes: Sequence[int]) -> dict[
         return {**arguments, "enforce_eager": True}
     compilation = dict(arguments.get("compilation_config") or {})
     return {**arguments, "compilation_config": {**compilation, "cudagraph_capture_sizes": list(capture_sizes)}}
-
-
-STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed",
-         "max_model_len", "block_size", "num_gpu_blocks_override", "max_num_seqs", "max_num_batched_tokens")
-"""The engine arguments the plain arm serves with: the model's own and the sizes the adapter's memory rule reads
-(`verity_vllm.replay.engine.SIZES`), every other setting vLLM's default. With the sizes left to vLLM its memory profile
-gives the KV pool the card and its warm-up's indexer logits find no room."""
-
-
-def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The plain arm's engine arguments: what a developer serves without Verity on a card it fits, ``arguments``'
-    `STOCK` alone."""
-    return {k: arguments[k] for k in STOCK if k in arguments}
 
 
 def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Path, seed: int, warmup: bool,
@@ -516,7 +504,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     listed = workloads(a.workloads)
     rows: list[dict[str, Any]] = []
     warmups: list[int] = []
-    arguments = stock(served) if arm == "plain" else served
+    arguments = stock(served, a.stock_scheduler) if arm == "plain" else served
     overrides = {} if arm == "plain" else {**configuration.environment, invariant[0]: invariant[1]}
     result: dict[str, Any] = {"configuration": configuration.name, "arm": arm,
                               "provenance": provenance(configuration, served, a.checkpoint, a.seed, a.warmup,
@@ -525,6 +513,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                                          "environment": overrides,
                                          "stock_topk_rebuilt": plain is not None},
                               "warmups": warmups, "workloads": rows}
+    result["provenance"]["stock_scheduler"] = a.stock_scheduler
     result["provenance"]["response_mode"] = a.response_mode
     if window is not None:
         result["provenance"]["window"] = asdict(window)
@@ -1142,7 +1131,7 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "window": "", "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
+    "stock_scheduler": "matched", "window": "", "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
     "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
     "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
@@ -1153,6 +1142,8 @@ all of a pass's requests at once."""
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
     """``passes`` passes of the workload, each served by stock, the arm and stock again in `order`, one engine start a
     serve, each recorded pass its own epoch; then close and replay over the recorded epochs; outputs under ``out``."""
+    if p["stock_scheduler"] not in SCHEDULERS:
+        raise Refused(f"--stock-scheduler needs one of {SCHEDULERS}")
     if p["response_mode"] not in RESPONSE_MODES:
         raise Refused("--response-mode needs full or stream")
     if p["prefix_policy"] not in PREFIX_POLICIES:
@@ -1188,7 +1179,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
                          window=str(p["window"]), response_mode=str(p["response_mode"]),
                          rate=rate, timing_seed=int(p["timing_seed"]),
-                         prefix_policy=str(p["prefix_policy"]),
+                         prefix_policy=str(p["prefix_policy"]), stock_scheduler=str(p["stock_scheduler"]),
                          startup_s=float(p["startup_s"]),
                          advice_bits=int(p["advice_bits"]))
     stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None
@@ -1250,7 +1241,7 @@ BENCHMARK = Benchmark(
     numbers=(Number("throughput_ratio", "output tokens a second, the arm's over stock's", "higher"),
              Number("latency_p90_ratio", "a request's 90th-percentile latency, the arm's over stock's", "lower")),
     baseline="stock vLLM at the configuration's pinned build: the model's own engine arguments, the configuration's "
-             "context length, KV pool and step sizes and vLLM's defaults for the rest, none of the adapter's "
+             "context length and KV pool, matched batch limits unless --stock-scheduler default, none of the adapter's "
              "environment, pins or plugin; the same requests and seed",
     guard="every pass is served by stock, the arm and stock again, interleaved, with the stock-against-stock ratios "
           "stated, the arm's requests and output token count stock's, and how many passes' outputs are stock's "

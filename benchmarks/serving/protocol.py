@@ -10,6 +10,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from benchmarks.serving.baseline import SCHEDULERS
+
 
 RESPONSE_MODES = ("full", "stream")
 PREFIX_POLICIES = ("shared", "isolated")
@@ -17,6 +19,8 @@ PREFIX_POLICIES = ("shared", "isolated")
 
 def traffic_arguments(parser: argparse.ArgumentParser) -> None:
     """The same load contract for a session and each of its independent serving phases."""
+    parser.add_argument("--stock-scheduler", choices=SCHEDULERS, default="matched",
+                        help="default leaves stock sequence and batched-token limits to vLLM")
     parser.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
                         help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
     parser.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")
@@ -86,6 +90,7 @@ class ServingTrial:
     warmup: bool = True
     response_mode: str = "full"
     prefix_policy: str = "shared"
+    stock_scheduler: str = "matched"
     window: str = ""
     rate: float = 0.0
     timing_seed: int = 0
@@ -93,12 +98,15 @@ class ServingTrial:
     advice_bits: int = 1 << 32
 
     def __post_init__(self) -> None:
+        if self.stock_scheduler not in SCHEDULERS:
+            raise ValueError(f"unknown stock scheduler policy {self.stock_scheduler!r}")
         measurement_window(self.window, self.rate, self.response_mode)
 
     def command(self, phase: str, out: Path, *, stock: Path | None = None, store: Path | None = None) -> list[str]:
         """Arguments for the phase CLI. Only plain uses stock's kernel and only record writes the store."""
         args = [phase, "--configuration", self.configuration, "--checkpoint", str(self.checkpoint),
                 "--workloads", self.workloads, "--seed", str(self.seed), "--warmup" if self.warmup else "--no-warmup",
+                "--stock-scheduler", self.stock_scheduler,
                 "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
                 "--response-mode", self.response_mode, "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
                 "--advice-bits", str(self.advice_bits), "--out", str(out)]

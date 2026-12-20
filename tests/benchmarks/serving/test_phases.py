@@ -495,3 +495,18 @@ def test_window_longer_than_traffic_refused_before_server_start(toy, tmp_path):
     with pytest.raises(ValueError, match="arrivals"):
         R.main(trial.command("plain", tmp_path / "plain"))
     assert not toy["launched"]
+
+
+def test_default_stock_batching_applies_to_both_controls_only(toy, tmp_path, monkeypatch):
+    engine = {"tensor_parallel_size": 1, "max_num_seqs": 8, "max_num_batched_tokens": 64,
+              "num_gpu_blocks_override": 32, "block_size": 16, "max_model_len": 128}
+    monkeypatch.setattr(R, "setup", lambda name, ck: (toy["c"], {"model": str(ck), **engine}))
+    measured = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2",
+                                 "passes": 1, "stock_scheduler": "default"}, tmp_path)
+    assert measured.guard.held
+    for run, phase in (("stock", "plain"), ("control", "plain"), ("recording", "record")):
+        doc = json.loads((tmp_path / f"{run}-0/{phase}.json").read_text())
+        assert doc["provenance"]["stock_scheduler"] == "default"
+        assert doc["provenance"]["engine"] == engine
+        excluded = {"max_num_seqs", "max_num_batched_tokens"} if phase == "plain" else set()
+        assert doc["launch"]["arguments"] == {k: v for k, v in engine.items() if k not in excluded}

@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from benchmarks.serving.artifacts import write_json
+from benchmarks.serving.baseline import classify
 from benchmarks.serving.load import Limits
 from benchmarks.serving.report import report
 
@@ -54,9 +55,9 @@ def summarize(reports: Sequence[dict]) -> dict:
         if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0 or rate in grid:
             raise ValueError("rates must be positive, finite and distinct")
         launches = {arm: result["server_launches"][arm] for arm in ARMS}
-        if (not all(launches.values()) or launches["plain"].get("arguments") != provenance["engine"]
-                or launches["plain"].get("environment") != {}):
-            raise ValueError("unverified stock launch")
+        if not all(launches.values()):
+            raise ValueError("missing stock or recording launch")
+        baseline = classify(provenance, launches["plain"])
         identity = {"provenance": provenance | {"traffic": traffic}, "launches": launches,
                     "series_sha256": hashes["plain"], "limits": load["limits"], "workloads": sorted(checks)}
         if reference is not None and identity != reference:
@@ -67,7 +68,7 @@ def summarize(reports: Sequence[dict]) -> dict:
     for name in reference["workloads"]:
         points = [dict(rate=rate, **grid[rate][name]) for rate in sorted(grid)]
         workloads[name] = {"points": points, "bounds": {arm: bounds(points, arm) for arm in ARMS}}
-    return {"scope": "observed offered requests/s against capacity-matched stock",
+    return {"scope": f"observed offered requests/s against {baseline}",
             "experiment": reference, "workloads": workloads}
 
 

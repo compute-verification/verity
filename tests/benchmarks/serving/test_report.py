@@ -173,3 +173,23 @@ def test_review_from_checkout_without_site_packages(tmp_path: Path) -> None:
     subprocess.run([sys.executable, "-E", "-S", "-m", "benchmarks.serving.report", str(tmp_path), "--out", str(out)],
                    cwd=Path(__file__).resolve().parents[3], check=True)
     assert json.loads(out.read_text()) == report(tmp_path)
+
+
+def test_stock_policy_checked_against_both_launches(tmp_path):
+    engine = {"seed": 0, "max_num_seqs": 16, "max_num_batched_tokens": 128}
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"].update(engine=engine, stock_scheduler="default")
+        doc["launch"] = {"arguments": {"seed": 0} if arm == "plain" else engine, "environment": {}}
+        write_json(path, doc)
+    result = report(tmp_path)
+    assert result["baseline"] == "stock with vLLM batch defaults"
+    assert result["comparisons"]["record_over_plain"]["w"]["pairs"] == 2
+    for arm in ("plain", "record"):
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        write_json(path, doc | {"launch": {"arguments": engine if arm == "plain" else {"seed": 0}, "environment": {}}})
+        assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+        write_json(path, doc)

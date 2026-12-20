@@ -245,3 +245,12 @@ def test_the_plain_arm_is_given_vllms_own_top_k_built_for_the_card(tmp_path: Pat
     argv, env, _ = j.phase("plain")
     assert argv[argv.index("--stock-topk") + 1] == str(tmp_path / "stock")
     assert env["VERITY_VLLM_SELECTORS"] == str(tmp_path / "selectors")
+
+
+def test_job_propagates_stock_policy_to_every_serving_phase(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    (tmp_path / "config.json").write_text("{}")
+    j = job(tmp_path, ["plain", "settings", "record"], checkpoint=tmp_path, stock_scheduler="default")
+    for arm in j.phases:
+        argv, _, _ = j.phase(arm)
+        assert argv[argv.index("--stock-scheduler") + 1] == "default"

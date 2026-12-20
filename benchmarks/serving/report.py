@@ -13,6 +13,7 @@ from statistics import median
 from typing import Any
 
 from benchmarks.serving.artifacts import write_json
+from benchmarks.serving.baseline import classify, stock
 from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials
 from benchmarks.serving.load import Limits, assess
 from benchmarks.serving.protocol import Window
@@ -90,6 +91,17 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
     """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
     issues = []
     p = base.get("provenance") or {}
+    if base.get("arm") == "plain":
+        try:
+            classify(p, base.get("launch"))
+        except ValueError as e:
+            issues.append(str(e))
+    if "stock_scheduler" in p:
+        for doc in (base, arm):
+            if doc.get("arm") in ("settings", "record"):
+                arguments = (doc.get("launch") or {}).get("arguments")
+                if not isinstance(arguments, dict) or stock(arguments) != p.get("engine"):
+                    issues.append(f"{doc['arm']} launch differs from configured engine")
     if not p or p != arm.get("provenance") or p.get("dirty") is not False:
         issues.append("missing, dirty or different provenance")
     if not all(p.get(key) for key in ("commit", "configuration", "engine")) or "seed" not in p:
@@ -238,7 +250,10 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
                             engine.get("tensor_parallel_size"), store=root / "record" / "store")
     baseline = None
     if "plain" in docs:
-        baseline = "capacity-matched stock" if docs["plain"].get("launch") else "unclassified stock"
+        try:
+            baseline = classify(docs["plain"].get("provenance") or {}, docs["plain"].get("launch"))
+        except ValueError:
+            baseline = "invalid stock launch"
     result = {
         "server_launches": {k: d.get("launch") for k, d in docs.items()},
         "baseline": baseline,
