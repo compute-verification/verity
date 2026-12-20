@@ -1987,3 +1987,47 @@ def test_salted_replay_never_falls_back_to_shared_cache(tmp_path, monkeypatch, c
         p.layout.cache_salt(1).write_bytes(content)
     with pytest.raises(Refused, match="values-unavailable"):
         p.engine().restore(p.layout, p.boundaries[1], (replace(p.arrivals[1], salted=True),))
+
+
+def test_alignment_reads_once_per_active_request_per_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    epoch = run(tmp_path).epoch
+    expected = [(b.boundary, span.request) for b in epoch._compiler.replay_blocks for s in b.steps
+                for span in epoch._compiler.scheduled(s).step.spans]
+    reads = []
+    read = Layout.read_emitted
+
+    def counted(layout: Layout, request: int) -> np.ndarray:
+        reads.append(request)
+        return read(layout, request)
+
+    monkeypatch.setattr(Layout, "read_emitted", counted)
+    rows = M.aligned(epoch)
+    assert rows and all(r.tokens and r.aligned == r.planned > 0 for r in rows)
+    assert len(reads) == len(set(expected)) < len(expected)
+    path = epoch.layout.emitted(0)
+    path.write_bytes(_token_changed(path.read_bytes()))
+    assert any(r.token_reason == "replay-diverged" for r in M.aligned(epoch))
+
+
+def test_block_emissions_handle_restore_gaps_bursts_and_finish(tmp_path: Path) -> None:
+    from verity_vllm.store import emitted_pairs
+
+    layout = Layout(tmp_path)
+    path = layout.emitted(1)
+    path.parent.mkdir()
+    path.write_bytes(emitted_pairs(0, [3]) + emitted_pairs(5, [4, 5]) + emitted_pairs(7, [6]))
+
+    def schedule(step):
+        return NS(finished={1} if step == 8 else set(), step=NS(spans=[] if step == 8 else [NS(request=1)]))
+
+    epoch = NS(layout=layout, _compiler=NS(scheduled=schedule))
+    reader = M._Emissions(epoch)
+    assert [reader.step(NS(step=i)) for i in range(4, 9)] == [{1: ()}, {1: (4, 5)}, {1: ()}, {1: (6,)}, {}]
+    assert not reader.active
+    reader = M._Emissions(epoch)
+    reader.step(NS(step=4))
+    with pytest.raises(Refused, match="skipped emitted step"):
+        reader.step(NS(step=6))
+    path.write_bytes(emitted_pairs(5, [4]) + emitted_pairs(4, [5]))
+    with pytest.raises(Refused, match="out-of-order"):
+        M._Emissions(epoch).step(NS(step=4))

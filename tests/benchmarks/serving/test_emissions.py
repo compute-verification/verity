@@ -52,6 +52,7 @@ def test_offline_checks_no_private_prompt_needed(epoch: Layout) -> None:
     with pytest.raises(ValueError, match="step counts"):
         verify(epoch.directory, record, {0: 1, 1: 2, 2: 2})
     for number, corrupt in ((0, emitted_pairs(1, [7])), (1, emitted_pairs(1, [9, 8])), (2, b"bad"),
+                            (2, emitted_pairs(2, [6]) + emitted_pairs(1, [5])),
                             (3, emitted_pairs(2, [9]))):
         path = epoch.emitted(number)
         original = path.read_bytes()

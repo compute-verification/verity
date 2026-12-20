@@ -262,9 +262,10 @@ class Epoch:
             return {}
         calls = {s: [held.call for _, held in at] for s, at in steps.items()}
         out: dict[Block, tuple[Values, Values]] = {}
+        emissions = _Emissions(self)
         for plan, seen, engine in _replaying(self, block, range(block.steps.start, max(steps) + 1), calls):
             alignments = [align(plan, rank, seen[rank], engine) for rank in range(len(seen))]
-            served = _served_step(self, plan)
+            served = emissions.step(plan)
             for rank in range(len(seen)):
                 _check_tokens(plan, engine, rank, served)
             for i, held in steps.get(plan.step, ()):
@@ -287,10 +288,6 @@ class Epoch:
     def _emitted(self, request: int, steps: range) -> np.ndarray:
         pairs = self.layout.read_emitted(request)
         return pairs[(pairs[:, 0] >= steps.start) & (pairs[:, 0] < steps.stop), 1]
-
-    def _served(self, request: int, step: int) -> tuple[int, ...]:
-        pairs = self.layout.read_emitted(request)
-        return tuple(int(t) for t in pairs[pairs[:, 0] == step, 1])
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -353,13 +350,14 @@ def iter_aligned(epoch: Epoch) -> Iterator[Aligned]:
         raise Refused("values-unavailable", "the epoch's values are released")
     world = epoch._configuration.world
     for block in epoch._compiler.replay_blocks:
+        emissions = _Emissions(epoch)
         steps = iter(block.steps)
         try:
             for plan, seen, engine in _replaying(epoch, block, block.steps, {}):
                 next(steps)
                 served: dict[int, tuple[int, ...]] | Refused
                 try:
-                    served = _served_step(epoch, plan)
+                    served = emissions.step(plan)
                 except Refused as e:
                     served = e
                 count = 0 if isinstance(served, Refused) else sum(map(len, served.values()))
@@ -423,9 +421,36 @@ def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[in
         yield plan, seen, engine
 
 
-def _served_step(epoch: Epoch, plan: StepPlan) -> dict[int, tuple[int, ...]]:
-    return {span.request: epoch._served(span.request, plan.step)
-            for span in epoch._compiler.scheduled(plan.step).step.spans}
+class _Emissions:
+    """One forward pass through a closed replay block. Keep only active requests' packed words."""
+
+    def __init__(self, epoch: Epoch) -> None:
+        self.epoch = epoch
+        self.active: dict[int, tuple[np.ndarray, int]] = {}
+
+    def step(self, plan: StepPlan) -> dict[int, tuple[int, ...]]:
+        scheduled = self.epoch._compiler.scheduled(plan.step)
+        for request in scheduled.finished:
+            self.active.pop(request, None)
+        return {span.request: self._tokens(span.request, plan.step) for span in scheduled.step.spans}
+
+    def _tokens(self, request: int, step: int) -> tuple[int, ...]:
+        if request in self.active:
+            pairs, start = self.active[request]
+            if start < len(pairs) and int(pairs[start, 0]) < step:
+                raise Refused("values-unavailable", f"request {request}: skipped emitted step before {step}")
+        else:
+            pairs = self.epoch.layout.read_emitted(request)
+            steps = pairs[:, 0]
+            if np.any(steps[1:] < steps[:-1]):
+                raise Refused("values-unavailable", f"request {request}: out-of-order emissions")
+            # A later block may restore a request that emitted tokens before its boundary.
+            start = int(steps.searchsorted(step))
+        end = start
+        while end < len(pairs) and int(pairs[end, 0]) == step:
+            end += 1
+        self.active[request] = pairs, end
+        return tuple(pairs[start:end, 1].tolist())
 
 
 def _check_tokens(plan: StepPlan, engine: SecondEngine, rank: int, served: Mapping[int, tuple[int, ...]]) -> None:

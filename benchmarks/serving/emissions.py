@@ -6,6 +6,7 @@ import json
 import struct
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,8 @@ def verify(directory: Path, record: Mapping[str, Any], counts: Mapping[int, int]
         if not raw or len(raw) % 8:
             raise ValueError(f"empty or truncated emissions for request {number}")
         pairs = list(struct.iter_unpack("<II", raw))
+        if any(a[0] > b[0] for a, b in pairwise(pairs)):
+            raise ValueError(f"out-of-order emissions for request {number}")
         if number < controls:
             if len(pairs) != 1 or pairs[0][0] != number:
                 raise ValueError(f"unexpected boundary request {number}")
