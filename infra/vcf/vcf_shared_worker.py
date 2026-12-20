@@ -41,7 +41,7 @@ RECIPE = "vcf-shared-v1"
 NODES = ("h100-sxm-1", "a100-1")
 PARTITION = "main"
 HOME = base.PILOT / "vcf-shared-worker"
-PROBE = {**R.CANARY, "recipe": RECIPE, "key": "train-vcf-shared-01"}
+PROBE = {**R.CANARY, "recipe": RECIPE, "key": "train-vcf-shared-02"}
 SHORTEST_S = G.box_s(1)
 UNRESERVED = "--reservation=none"
 LIMITS = {"gpus": 1, "cpus": 4, "memoryGiB": 32, "minutes": 30}

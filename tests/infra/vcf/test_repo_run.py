@@ -178,7 +178,10 @@ def test_a_canary_imports_nothing_of_the_commit_and_a_job_whose_limits_are_not_s
     code = "import json, os, sys; print(json.dumps([os.getcwd(), os.listdir('.'), sys.flags.safe_path]))"
     (tmp_path / "a").mkdir()
     receipt, result = run(tmp_path / "a", ["python3", "-c", code], source=source.getvalue(), canary=True)
-    assert receipt["exit"] == 0 and json.loads((result / "log.txt").read_text()) == [str(tmp_path / "a" / "work" / "tmp"), [], True]
+    first, last = (result / "log.txt").read_text().splitlines()
+    report = json.loads(first.removeprefix("repo-run: "))
+    assert set(report) == {"devices", "daemon_socket", "cuInit"} and report["daemon_socket"] == "Connection refused"
+    assert receipt["exit"] == 0 and json.loads(last) == [str(tmp_path / "a" / "work" / "tmp"), [], True]
     (tmp_path / "b").mkdir()
     receipt, result = run(tmp_path / "b", ["python3", "-c", "import json"], source=source.getvalue())
     assert receipt["exit"] == 1 and "the commit was imported" in (result / "log.txt").read_text(), "a plain job runs in its tree"

@@ -103,8 +103,8 @@ def test_no_node_but_the_two_named_and_none_a_reservation_reaches_before_the_box
 
 
 def test_the_probe_is_the_reviewed_canary_under_this_recipe_and_key_and_another_recipes_payload_is_no_job():
-    assert S.PROBE == {**R.CANARY, "recipe": "vcf-shared-v1", "key": "train-vcf-shared-01"}
-    assert S.as_repo_run(S.PROBE) == {**R.CANARY, "key": "train-vcf-shared-01"} and R.job_refusal(S.as_repo_run(S.PROBE)) is None
+    assert S.PROBE == {**R.CANARY, "recipe": "vcf-shared-v1", "key": "train-vcf-shared-02"}
+    assert S.as_repo_run(S.PROBE) == {**R.CANARY, "key": "train-vcf-shared-02"} and R.job_refusal(S.as_repo_run(S.PROBE)) is None
     assert R.job_refusal(S.as_repo_run(R.CANARY)) is not None, "a repo-run-v1 payload is not this recipe's"
     assert R.job_refusal(S.as_repo_run({**S.PROBE, "recipe": "glm53-serving-v1"})) is not None and S.as_repo_run("x") == "x"
 
@@ -173,7 +173,7 @@ def test_the_probe_is_submitted_once_unreserved_on_the_picked_node_and_its_limit
     route, body = s.posts[-1]
     doc = json.loads(body["summary"])
     assert route == "31/finish" and body["outcome"] == "passed" and body["lease_token"] == "L31"
-    assert (doc["recipe"], doc["key"], doc["node"], doc["slurm_job"], doc["exit"]) == ("vcf-shared-v1", "train-vcf-shared-01", "h100-sxm-1", "7800", 0)
+    assert (doc["recipe"], doc["key"], doc["node"], doc["slurm_job"], doc["exit"]) == ("vcf-shared-v1", "train-vcf-shared-02", "h100-sxm-1", "7800", 0)
     assert doc["limits"] == {"memory_max": 16 << 30, "cpus": 2, "gpus_open": 1, "gpus_named": 1} and '"after": 1.875' in doc["log_tail"]
 
 
@@ -186,7 +186,7 @@ def test_a_job_over_one_gpu_four_cpus_32_gib_or_30_minutes_is_finished_and_never
     assert s.posts[-1][1]["outcome"] == ("passed" if ok else "failed")
 
 
-@pytest.mark.parametrize("payload", [R.CANARY, {**S.PROBE, "key": "train-vcf-shared-02"}, {**S.PROBE, "gpus": 2}, {**S.PROBE, "argv": ["python", "-c", "pass"]},
+@pytest.mark.parametrize("payload", [R.CANARY, {**S.PROBE, "key": "train-vcf-shared-03"}, {**S.PROBE, "gpus": 2}, {**S.PROBE, "argv": ["python", "-c", "pass"]},
                                      {**S.PROBE, "reservation": "x"}])
 def test_the_probe_mode_submits_no_other_job(tmp_path, monkeypatch, payload):
     monkeypatch.setitem(R.PINNED, "vcf-job-run.sh", hashlib.sha256(b"reviewed\n").hexdigest())

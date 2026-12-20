@@ -262,6 +262,31 @@ def fetch(request: dict, work: str) -> None:
     fetch_github(request["commit"], f"{work}/source.tar.gz")
 
 
+def cuda_report() -> dict:
+    """What the confined process meets on the way to its GPU: each NVIDIA device file with how opening it ends, how a Unix
+    socket's connect ends, and the CUDA driver library's own answer to cuInit (0 is success)."""
+    opened = {}
+    for dev in sorted(glob.glob("/dev/nvidia*")):
+        if os.path.isdir(dev):
+            continue
+        try:
+            os.close(os.open(dev, os.O_RDWR | os.O_CLOEXEC))
+            opened[dev[5:]] = "ok"
+        except OSError as e:
+            opened[dev[5:]] = os.strerror(e.errno)
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect("/run/nvidia-persistenced/socket")
+        daemon = "connected"
+    except OSError as e:
+        daemon = os.strerror(e.errno)
+    try:
+        init = ctypes.CDLL("libcuda.so.1").cuInit(0)
+    except OSError as e:
+        init = f"not loaded: {e}"[:120]
+    return {"devices": opened, "daemon_socket": daemon, "cuInit": init}
+
+
 def child(request: dict, work: str) -> None:
     """Confine this process, then unpack the commit and become its argv. Exits 97 unconfined, 96 with no source, 95 with no
     such program; nothing of the commit is read before the domain and the filter hold."""
@@ -287,6 +312,10 @@ def child(request: dict, work: str) -> None:
         os._exit(96)
     if request.get("canary"):
         env.update(PYTHONSAFEPATH="1", PYTHONNOUSERSITE="1")
+        if os.fork() == 0:  # in a process of its own, so the argv starts with no device open
+            print("repo-run: " + json.dumps(cuda_report(), sort_keys=True), flush=True)
+            os._exit(0)
+        os.wait()
     os.chdir(f"{work}/tmp" if request.get("canary") else f"{work}/tree")
     sys.stdout.flush()
     try:

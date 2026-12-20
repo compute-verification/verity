@@ -58,7 +58,8 @@ The batch script is `repo_run_box.py` with the request written into it; nothing 
   the pod.
 
 Each of the two has a mode that submits one fixed job and no other (`canary`, `probe`): a one-card torch gradient step,
-run outside the commit's tree with `PYTHONSAFEPATH`.
+run outside the commit's tree with `PYTHONSAFEPATH`, after one line of the log that says how each NVIDIA device file
+opened and what the driver's `cuInit` answered inside the box.
 
 ## Try it
 
