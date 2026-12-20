@@ -36,7 +36,7 @@ from benchmarks import workload as W
 from benchmarks.serving import emissions
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
-from benchmarks.serving.evidence import (Unmatched, cost, has_request_digests, paired, repeat_issues,
+from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired, repeat_issues,
                                          replay_evidence, replay_totals, trials, unshown)
 from benchmarks.serving.client import drive
 from benchmarks.serving.transport import Loopback
@@ -913,12 +913,10 @@ is what serving replayably costs, between `settings` and `record` what recording
 def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None, closed_: Mapping[str, Any] | None,
                replayed: Mapping[str, Any] | None, settings: Mapping[str, Any] | None = None
                ) -> dict[str, dict[str, Any]]:
-    """Each workload's figures from what the phases wrote, a trial each time it was served: an arm's cost against
-    plain's where both served that trial (``settings_throughput_ratio``, ``recording_throughput_ratio``, each the
-    median only for a complete, validated series of warmed pairs), the replay's and the precheck's ratios and the Program's bytes of the trial's
-    epoch. ``outputs_equal`` (``settings_outputs_equal``) says whether each request's output is the same in the arm
-    and plain, ``first_output_mismatch`` the first request where it is not. `Unmatched` where an arm's provenance is
-    not plain's, or a trial's two arms served other requests or another number of output tokens."""
+    """Keep per-trial output, alignment, precheck and program diagnostics for each workload.
+    Publish throughput samples and medians together only for complete, validated warmed pairs.
+    Raise Unmatched for incompatible provenance, requests or output counts.
+    """
     arms = {"settings": trials(settings), "recording": trials(record)}
     for arm, doc in (("settings", settings), ("record", record)):
         if plain and doc and (plain.get("provenance") is None or plain.get("provenance") != doc.get("provenance")):
@@ -937,8 +935,6 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 if not (p and r and p.get("pass") is True and r.get("pass") is True and p.get("served") and r.get("served")):
                     continue
                 differs = paired(p, r, f"{name} trial {i}: plain and {arm}")
-                if differs is None:
-                    f[f"{arm}_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
                 prefix = "" if arm == "recording" else "settings_"
                 f[f"{prefix}outputs_equal"], f[f"{prefix}first_output_mismatch"] = differs is None, differs
             r = arms["recording"].get(name, [])[i] if i < len(arms["recording"].get(name, [])) else None
@@ -965,7 +961,10 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 summary[f"{label}_pairs"] = result["pairs"]
                 for metric in ("throughput_ratio", "delivered_throughput_ratio"):
                     if metric in result["median"]:
-                        summary[f"{label}_{metric}"] = result["median"][metric]
+                        key = f"{label}_{metric}"
+                        summary[key] = result["median"][metric]
+                        for i, sample in enumerate(result["samples"]):
+                            each[i][key] = sample[metric]
         out[name] = summary
     return out
 

@@ -137,10 +137,10 @@ A workload's row keeps its times apart: `startup_s` (the engine's start to ready
 seed's requests, so that what its sizes compile is compiled; the recording arm's warm-up is an epoch of its own that `close` and
 `replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.
 `figures` writes each workload's figures to `OUT/result.json`, with one entry per trial.
-Per-trial ratios are diagnostic. Workload medians require at least two warmed pairs, the full declared workload
+Per-trial ratios and workload medians both require at least two warmed pairs, the full declared workload
 plan, matching requests, stable ordered token IDs across repeats and arms, and the same checks as the offline report.
 An ineligible series retains its trials and lists the reasons in `recording_excluded` or `settings_excluded`.
-At a fixed offered rate the median uses `delivered_throughput_ratio` with the arm prefix.
+At a fixed offered rate both use `delivered_throughput_ratio` with the arm prefix.
 Each trial says whether every request's output is the same in an arm and plain (`outputs_equal`, `first_output_mismatch` for
 record; `settings_outputs_equal`, `settings_first_output_mismatch`): the SHA-256 digest of each request's ordered
 completion token IDs. Missing IDs or disagreement with completion counts fail the pass. Client hashing and validation
