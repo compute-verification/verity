@@ -1,0 +1,9 @@
+session: build (at most 40 min)
+session: ties (at most 15 min)
+session: checkpoint (at most 40 min)
+session: plain (at most 20 min)
+session: record (at most 25 min)
+session: close (at most 20 min)
+session: replay (at most 40 min)
+session: figures (at most 5 min)
+session: every phase passed (build, ties, checkpoint, plain, record, close, replay, figures); /users/daniel_reuter/verity-jobs/r20261219-214551-6c94-20261219T214606Z/result/runs/r20261219-214551-6c94/out

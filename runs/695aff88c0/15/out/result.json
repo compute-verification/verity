@@ -1,0 +1,30 @@
+{
+ "1x8x2@1/256": {
+  "recording_throughput_ratio": 0.705818078116768,
+  "trials": [
+   {
+    "aligned_launches_ratio": 1.0,
+    "prechecked_calls_ratio": 0.6661184210526315,
+    "program_bytes": 774857,
+    "recording_throughput_ratio": 0.705818078116768
+   }
+  ]
+ },
+ "4x64x64@4/256": {
+  "recording_throughput_ratio": 0.7959884366009411,
+  "trials": [
+   {
+    "aligned_launches_ratio": 1.0,
+    "prechecked_calls_ratio": 0.8278219930501065,
+    "program_bytes": 72054718,
+    "recording_throughput_ratio": 0.80863700008558
+   },
+   {
+    "aligned_launches_ratio": 1.0,
+    "prechecked_calls_ratio": 0.8278219930501065,
+    "program_bytes": 72054718,
+    "recording_throughput_ratio": 0.7833398731163023
+   }
+  ]
+ }
+}

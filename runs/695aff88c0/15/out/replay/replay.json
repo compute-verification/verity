@@ -1,0 +1,1426 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 997,
+    "first_divergence": null,
+    "planned": 997,
+    "ratio": 1.0,
+    "rows": [
+     {
+      "aligned": 330,
+      "detail": null,
+      "planned": 330,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 335,
+      "detail": null,
+      "planned": 335,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 2,
+      "tokens": true
+     }
+    ],
+    "steps": 3,
+    "steps_tokens_equal": 3
+   },
+   "detail": null,
+   "epoch": 1,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-214551-6c94-20261219T214606Z/result/runs/r20261219-214551-6c94/out/replay/launches/1.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "1x8x2@1/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 379.9
+  },
+  {
+   "aligned": {
+    "aligned": 21581,
+    "first_divergence": null,
+    "planned": 21581,
+    "ratio": 1.0,
+    "rows": [
+     {
+      "aligned": 330,
+      "detail": null,
+      "planned": 330,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 335,
+      "detail": null,
+      "planned": 335,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 2,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 3,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 4,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 5,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 6,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 7,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 8,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 9,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 10,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 11,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 12,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 13,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 14,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 15,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 16,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 17,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 18,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 19,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 20,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 21,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 22,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 23,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 24,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 25,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 26,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 27,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 28,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 29,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 30,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 31,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 32,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 33,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 34,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 35,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 36,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 37,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 38,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 39,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 40,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 41,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 42,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 43,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 44,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 45,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 46,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 47,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 48,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 49,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 50,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 51,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 52,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 53,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 54,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 55,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 56,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 57,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 58,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 59,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 60,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 61,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 62,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 63,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 64,
+      "tokens": true
+     }
+    ],
+    "steps": 65,
+    "steps_tokens_equal": 65
+   },
+   "detail": null,
+   "epoch": 3,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-214551-6c94-20261219T214606Z/result/runs/r20261219-214551-6c94/out/replay/launches/3.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "4x64x64@4/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 691.3
+  },
+  {
+   "aligned": {
+    "aligned": 21581,
+    "first_divergence": null,
+    "planned": 21581,
+    "ratio": 1.0,
+    "rows": [
+     {
+      "aligned": 330,
+      "detail": null,
+      "planned": 330,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 335,
+      "detail": null,
+      "planned": 335,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 2,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 3,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 4,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 5,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 6,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 7,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 8,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 9,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 10,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 11,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 12,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 13,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 14,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 15,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 16,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 17,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 18,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 19,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 20,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 21,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 22,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 23,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 24,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 25,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 26,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 27,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 28,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 29,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 30,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 31,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 32,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 33,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 34,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 35,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 36,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 37,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 38,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 39,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 40,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 41,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 42,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 43,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 44,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 45,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 46,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 47,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 48,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 49,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 50,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 51,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 52,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 53,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 54,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 55,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 56,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 57,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 58,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 59,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 60,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 61,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 62,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 63,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 64,
+      "tokens": true
+     }
+    ],
+    "steps": 65,
+    "steps_tokens_equal": 65
+   },
+   "detail": null,
+   "epoch": 5,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-214551-6c94-20261219T214606Z/result/runs/r20261219-214551-6c94/out/replay/launches/5.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "4x64x64@4/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 704.9
+  }
+ ],
+ "store": "/tmp/ideal-work/records/r20261219-214551-6c94/store"
+}

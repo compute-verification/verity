@@ -1,0 +1,153 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "circuit_refused": null,
+   "detail": null,
+   "epoch": 1,
+   "name": "1x8x2@1/256",
+   "pass": true,
+   "prechecked": {
+    "accepted": 810,
+    "calls": 1216,
+    "messages": {
+     "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}": "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+     "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+     "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 3072 B, weight 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 8192 B, weight 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+     "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"cluster_split_k\",6,256,4],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"cluster_split_k\",6,256,4],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 1536 B, x_scale 12 B, weight 9437184 B, weight_scale 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 4194304 B, weight_scale 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 8388608 B, weight_scale 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 12582912 B, weight_scale 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 256 B, x_scale 2 B, weight 1572864 B, weight_scale 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 16121856 B, weight_scale 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+     "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 3145728 B, weight_scale 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}": "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}: drafts 20 B, target 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+     "TokenEmbedding_v1{rows=154880,width=6144,start=null}": "TokenEmbedding_v1{rows=154880,width=6144,start=null}: its rows alone need a Flock block of 2^41 bits, past 2^27"
+    },
+    "ratio": 0.6661184210526315,
+    "refused": {
+     "size": 405,
+     "small": 1
+    }
+   },
+   "program": {
+    "applications": 3566,
+    "blocks": 3567,
+    "bytes": 774857,
+    "nodes": 1086
+   },
+   "ran": true,
+   "reason": null,
+   "seconds": 264.5
+  },
+  {
+   "circuit_refused": null,
+   "detail": null,
+   "epoch": 3,
+   "name": "4x64x64@4/256",
+   "pass": true,
+   "prechecked": {
+    "accepted": 44310,
+    "calls": 53526,
+    "messages": {
+     "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}": "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+     "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+     "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+     "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 3072 B, weight 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 8192 B, weight 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+     "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+     "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 1536 B, x_scale 12 B, weight 9437184 B, weight_scale 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 4194304 B, weight_scale 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 8388608 B, weight_scale 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 12582912 B, weight_scale 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 256 B, x_scale 2 B, weight 1572864 B, weight_scale 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 16121856 B, weight_scale 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+     "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 3145728 B, weight_scale 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}": "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}: drafts 20 B, target 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+     "TokenEmbedding_v1{rows=154880,width=6144,start=null}": "TokenEmbedding_v1{rows=154880,width=6144,start=null}: its rows alone need a Flock block of 2^41 bits, past 2^27"
+    },
+    "ratio": 0.8278219930501065,
+    "refused": {
+     "size": 8964,
+     "small": 252
+    }
+   },
+   "program": {
+    "applications": 410409,
+    "blocks": 410410,
+    "bytes": 72054718,
+    "nodes": 25135
+   },
+   "ran": true,
+   "reason": null,
+   "seconds": 127.7
+  },
+  {
+   "circuit_refused": null,
+   "detail": null,
+   "epoch": 5,
+   "name": "4x64x64@4/256",
+   "pass": true,
+   "prechecked": {
+    "accepted": 44310,
+    "calls": 53526,
+    "messages": {
+     "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}": "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+     "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+     "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+     "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 3072 B, weight 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 8192 B, weight 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+     "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+     "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 1536 B, x_scale 12 B, weight 9437184 B, weight_scale 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 4194304 B, weight_scale 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 8388608 B, weight_scale 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 12582912 B, weight_scale 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 256 B, x_scale 2 B, weight 1572864 B, weight_scale 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 16121856 B, weight_scale 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+     "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 3145728 B, weight_scale 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+     "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}": "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}: drafts 20 B, target 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+     "TokenEmbedding_v1{rows=154880,width=6144,start=null}": "TokenEmbedding_v1{rows=154880,width=6144,start=null}: its rows alone need a Flock block of 2^41 bits, past 2^27"
+    },
+    "ratio": 0.8278219930501065,
+    "refused": {
+     "size": 8964,
+     "small": 252
+    }
+   },
+   "program": {
+    "applications": 410409,
+    "blocks": 410410,
+    "bytes": 72054718,
+    "nodes": 25135
+   },
+   "ran": true,
+   "reason": null,
+   "seconds": 118.6
+  }
+ ],
+ "store": "/tmp/ideal-work/records/r20261219-214551-6c94/store"
+}

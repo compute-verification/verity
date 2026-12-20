@@ -1,0 +1,1839 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "job": "r20261219-214551-6c94",
+ "ok": true,
+ "phases": [
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/tmp/ideal-work/builds"
+   ],
+   "name": "build",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 64.9
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [],
+   "name": "ties",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 38.9
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/tmp/ideal-work/checkpoints/glm53-7l-fp8-b300-tp1-mtp5"
+   ],
+   "name": "checkpoint",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 54.5
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.2,
+     "served": {
+      "latency_max_s": 0.07626108801923692,
+      "latency_p50_s": 0.07626108801923692,
+      "latency_p90_s": 0.07626108801923692,
+      "output_tokens": 2,
+      "requests": 1,
+      "tokens_per_s": 25.87963490203307,
+      "wall_s": 0.07728084293194115
+     },
+     "startup_s": 429.5,
+     "warmup_s": 0.1,
+     "workload": {
+      "concurrency": 1,
+      "dataset": "1x8x2",
+      "every_steps": 256,
+      "split": ""
+     }
+    },
+    {
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 5.7,
+     "served": {
+      "latency_max_s": 2.407528391107917,
+      "latency_p50_s": 2.402288122975733,
+      "latency_p90_s": 2.406475025077816,
+      "output_tokens": 256,
+      "requests": 4,
+      "tokens_per_s": 106.23540443678858,
+      "wall_s": 2.4097427910892293
+     },
+     "startup_s": 429.5,
+     "warmup_s": 3.3,
+     "workload": {
+      "concurrency": 4,
+      "dataset": "4x64x64",
+      "every_steps": 256,
+      "split": ""
+     }
+    },
+    {
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 4.7,
+     "served": {
+      "latency_max_s": 2.3386838929727674,
+      "latency_p50_s": 2.3376353059429675,
+      "latency_p90_s": 2.3385398848564365,
+      "output_tokens": 256,
+      "requests": 4,
+      "tokens_per_s": 109.25918327209602,
+      "wall_s": 2.343052476993762
+     },
+     "startup_s": 429.5,
+     "warmup_s": 2.3,
+     "workload": {
+      "concurrency": 4,
+      "dataset": "4x64x64",
+      "every_steps": 256,
+      "split": ""
+     }
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/plain/r20261219-214551-6c94/plain.json"
+   ],
+   "name": "plain",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 451.5
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "close_s": 0.1,
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "epoch": 1,
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.4,
+     "served": {
+      "latency_max_s": 0.10875145299360156,
+      "latency_p50_s": 0.10875145299360156,
+      "latency_p90_s": 0.10875145299360156,
+      "output_tokens": 2,
+      "requests": 1,
+      "tokens_per_s": 18.266314168916615,
+      "wall_s": 0.10949116398114711
+     },
+     "startup_s": 144.2,
+     "warmup_s": 0.2,
+     "workload": {
+      "concurrency": 1,
+      "dataset": "1x8x2",
+      "every_steps": 256,
+      "split": ""
+     }
+    },
+    {
+     "close_s": 0.1,
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "epoch": 3,
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 6.1,
+     "served": {
+      "latency_max_s": 2.9769778420450166,
+      "latency_p50_s": 2.9755123925278895,
+      "latency_p90_s": 2.976639997633174,
+      "output_tokens": 256,
+      "requests": 4,
+      "tokens_per_s": 85.90587874664304,
+      "wall_s": 2.980005603050813
+     },
+     "startup_s": 144.2,
+     "warmup_s": 3.0,
+     "workload": {
+      "concurrency": 4,
+      "dataset": "4x64x64",
+      "every_steps": 256,
+      "split": ""
+     }
+    },
+    {
+     "close_s": 0.1,
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "epoch": 5,
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 6.2,
+     "served": {
+      "latency_max_s": 2.987644421053119,
+      "latency_p50_s": 2.9863655324443243,
+      "latency_p90_s": 2.987427050922997,
+      "output_tokens": 256,
+      "requests": 4,
+      "tokens_per_s": 85.58707476115451,
+      "wall_s": 2.9911058499710634
+     },
+     "startup_s": 144.2,
+     "warmup_s": 3.1,
+     "workload": {
+      "concurrency": 4,
+      "dataset": "4x64x64",
+      "every_steps": 256,
+      "split": ""
+     }
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261219-214551-6c94/store"
+   ],
+   "name": "record",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 171.5
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "circuit_refused": null,
+     "detail": null,
+     "epoch": 1,
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "prechecked": {
+      "accepted": 810,
+      "calls": 1216,
+      "messages": {
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}": "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+       "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 3072 B, weight 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 8192 B, weight 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"cluster_split_k\",6,256,4],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"cluster_split_k\",6,256,4],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 1536 B, x_scale 12 B, weight 9437184 B, weight_scale 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 4194304 B, weight_scale 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 8388608 B, weight_scale 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 12582912 B, weight_scale 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 256 B, x_scale 2 B, weight 1572864 B, weight_scale 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 16121856 B, weight_scale 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+       "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 3145728 B, weight_scale 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}": "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}: drafts 20 B, target 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+       "TokenEmbedding_v1{rows=154880,width=6144,start=null}": "TokenEmbedding_v1{rows=154880,width=6144,start=null}: its rows alone need a Flock block of 2^41 bits, past 2^27"
+      },
+      "ratio": 0.6661184210526315,
+      "refused": {
+       "size": 405,
+       "small": 1
+      }
+     },
+     "program": {
+      "applications": 3566,
+      "blocks": 3567,
+      "bytes": 774857,
+      "nodes": 1086
+     },
+     "ran": true,
+     "reason": null,
+     "seconds": 264.5
+    },
+    {
+     "circuit_refused": null,
+     "detail": null,
+     "epoch": 3,
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "prechecked": {
+      "accepted": 44310,
+      "calls": 53526,
+      "messages": {
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}": "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+       "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 3072 B, weight 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 8192 B, weight 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 1536 B, x_scale 12 B, weight 9437184 B, weight_scale 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 4194304 B, weight_scale 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 8388608 B, weight_scale 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 12582912 B, weight_scale 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 256 B, x_scale 2 B, weight 1572864 B, weight_scale 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 16121856 B, weight_scale 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+       "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 3145728 B, weight_scale 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}": "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}: drafts 20 B, target 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+       "TokenEmbedding_v1{rows=154880,width=6144,start=null}": "TokenEmbedding_v1{rows=154880,width=6144,start=null}: its rows alone need a Flock block of 2^41 bits, past 2^27"
+      },
+      "ratio": 0.8278219930501065,
+      "refused": {
+       "size": 8964,
+       "small": 252
+      }
+     },
+     "program": {
+      "applications": 410409,
+      "blocks": 410410,
+      "bytes": 72054718,
+      "nodes": 25135
+     },
+     "ran": true,
+     "reason": null,
+     "seconds": 127.7
+    },
+    {
+     "circuit_refused": null,
+     "detail": null,
+     "epoch": 5,
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "prechecked": {
+      "accepted": 44310,
+      "calls": 53526,
+      "messages": {
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}": "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+       "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 3072 B, weight 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 8192 B, weight 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=154880,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",2,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^41 bits, past 2^27",
+       "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 1536 B, x_scale 12 B, weight 9437184 B, weight_scale 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 4194304 B, weight_scale 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 8388608 B, weight_scale 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 12582912 B, weight_scale 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 256 B, x_scale 2 B, weight 1572864 B, weight_scale 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 16121856 B, weight_scale 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+       "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 3145728 B, weight_scale 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}": "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}: drafts 20 B, target 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+       "TokenEmbedding_v1{rows=154880,width=6144,start=null}": "TokenEmbedding_v1{rows=154880,width=6144,start=null}: its rows alone need a Flock block of 2^41 bits, past 2^27"
+      },
+      "ratio": 0.8278219930501065,
+      "refused": {
+       "size": 8964,
+       "small": 252
+      }
+     },
+     "program": {
+      "applications": 410409,
+      "blocks": 410410,
+      "bytes": 72054718,
+      "nodes": 25135
+     },
+     "ran": true,
+     "reason": null,
+     "seconds": 118.6
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261219-214551-6c94/store/close.json"
+   ],
+   "name": "close",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 528.5
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "aligned": {
+      "aligned": 997,
+      "first_divergence": null,
+      "planned": 997,
+      "ratio": 1.0,
+      "rows": [
+       {
+        "aligned": 330,
+        "detail": null,
+        "planned": 330,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 0,
+        "tokens": true
+       },
+       {
+        "aligned": 335,
+        "detail": null,
+        "planned": 335,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 1,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 2,
+        "tokens": true
+       }
+      ],
+      "steps": 3,
+      "steps_tokens_equal": 3
+     },
+     "detail": null,
+     "epoch": 1,
+     "launches": "/users/daniel_reuter/verity-jobs/r20261219-214551-6c94-20261219T214606Z/result/runs/r20261219-214551-6c94/out/replay/launches/1.jsonl",
+     "materialize": [
+      {
+       "detail": null,
+       "name": "0",
+       "pass": true,
+       "ran": true,
+       "reason": null,
+       "seconds": 0.0
+      }
+     ],
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 379.9
+    },
+    {
+     "aligned": {
+      "aligned": 21581,
+      "first_divergence": null,
+      "planned": 21581,
+      "ratio": 1.0,
+      "rows": [
+       {
+        "aligned": 330,
+        "detail": null,
+        "planned": 330,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 0,
+        "tokens": true
+       },
+       {
+        "aligned": 335,
+        "detail": null,
+        "planned": 335,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 1,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 2,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 3,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 4,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 5,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 6,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 7,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 8,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 9,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 10,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 11,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 12,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 13,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 14,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 15,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 16,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 17,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 18,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 19,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 20,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 21,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 22,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 23,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 24,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 25,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 26,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 27,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 28,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 29,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 30,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 31,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 32,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 33,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 34,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 35,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 36,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 37,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 38,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 39,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 40,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 41,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 42,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 43,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 44,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 45,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 46,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 47,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 48,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 49,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 50,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 51,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 52,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 53,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 54,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 55,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 56,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 57,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 58,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 59,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 60,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 61,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 62,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 63,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 64,
+        "tokens": true
+       }
+      ],
+      "steps": 65,
+      "steps_tokens_equal": 65
+     },
+     "detail": null,
+     "epoch": 3,
+     "launches": "/users/daniel_reuter/verity-jobs/r20261219-214551-6c94-20261219T214606Z/result/runs/r20261219-214551-6c94/out/replay/launches/3.jsonl",
+     "materialize": [
+      {
+       "detail": null,
+       "name": "0",
+       "pass": true,
+       "ran": true,
+       "reason": null,
+       "seconds": 0.0
+      }
+     ],
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 691.3
+    },
+    {
+     "aligned": {
+      "aligned": 21581,
+      "first_divergence": null,
+      "planned": 21581,
+      "ratio": 1.0,
+      "rows": [
+       {
+        "aligned": 330,
+        "detail": null,
+        "planned": 330,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 0,
+        "tokens": true
+       },
+       {
+        "aligned": 335,
+        "detail": null,
+        "planned": 335,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 1,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 2,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 3,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 4,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 5,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 6,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 7,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 8,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 9,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 10,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 11,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 12,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 13,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 14,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 15,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 16,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 17,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 18,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 19,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 20,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 21,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 22,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 23,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 24,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 25,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 26,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 27,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 28,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 29,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 30,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 31,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 32,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 33,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 34,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 35,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 36,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 37,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 38,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 39,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 40,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 41,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 42,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 43,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 44,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 45,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 46,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 47,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 48,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 49,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 50,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 51,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 52,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 53,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 54,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 55,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 56,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 57,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 58,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 59,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 60,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 61,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 62,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 63,
+        "tokens": true
+       },
+       {
+        "aligned": 332,
+        "detail": null,
+        "planned": 332,
+        "rank": 0,
+        "reason": null,
+        "replay_block": 0,
+        "step": 64,
+        "tokens": true
+       }
+      ],
+      "steps": 65,
+      "steps_tokens_equal": 65
+     },
+     "detail": null,
+     "epoch": 5,
+     "launches": "/users/daniel_reuter/verity-jobs/r20261219-214551-6c94-20261219T214606Z/result/runs/r20261219-214551-6c94/out/replay/launches/5.jsonl",
+     "materialize": [
+      {
+       "detail": null,
+       "name": "0",
+       "pass": true,
+       "ran": true,
+       "reason": null,
+       "seconds": 0.0
+      }
+     ],
+     "name": "4x64x64@4/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 704.9
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261219-214551-6c94/store/replay.json"
+   ],
+   "name": "replay",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 1815.0
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [],
+   "name": "figures",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 0.2
+  }
+ ],
+ "work": "/tmp/ideal-work"
+}

@@ -1,0 +1,109 @@
+{
+ "arm": "plain",
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "provenance": {
+  "commit": "695aff88c0c167634bff434bf92982c545af6cb1",
+  "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+  "dirty": false,
+  "engine": {
+   "block_size": 64,
+   "kv_cache_dtype": "fp8",
+   "max_model_len": 1048576,
+   "max_num_batched_tokens": 16384,
+   "max_num_seqs": 1024,
+   "num_gpu_blocks_override": 16386,
+   "seed": 0,
+   "speculative_config": {
+    "method": "mtp",
+    "num_speculative_tokens": 5
+   },
+   "tensor_parallel_size": 1
+  },
+  "seed": 0,
+  "warmup": true
+ },
+ "warmups": [],
+ "workloads": [
+  {
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "name": "1x8x2@1/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 0.2,
+   "served": {
+    "latency_max_s": 0.07626108801923692,
+    "latency_p50_s": 0.07626108801923692,
+    "latency_p90_s": 0.07626108801923692,
+    "output_tokens": 2,
+    "requests": 1,
+    "tokens_per_s": 25.87963490203307,
+    "wall_s": 0.07728084293194115
+   },
+   "startup_s": 429.5,
+   "warmup_s": 0.1,
+   "workload": {
+    "concurrency": 1,
+    "dataset": "1x8x2",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "name": "4x64x64@4/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 5.7,
+   "served": {
+    "latency_max_s": 2.407528391107917,
+    "latency_p50_s": 2.402288122975733,
+    "latency_p90_s": 2.406475025077816,
+    "output_tokens": 256,
+    "requests": 4,
+    "tokens_per_s": 106.23540443678858,
+    "wall_s": 2.4097427910892293
+   },
+   "startup_s": 429.5,
+   "warmup_s": 3.3,
+   "workload": {
+    "concurrency": 4,
+    "dataset": "4x64x64",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "name": "4x64x64@4/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 4.7,
+   "served": {
+    "latency_max_s": 2.3386838929727674,
+    "latency_p50_s": 2.3376353059429675,
+    "latency_p90_s": 2.3385398848564365,
+    "output_tokens": 256,
+    "requests": 4,
+    "tokens_per_s": 109.25918327209602,
+    "wall_s": 2.343052476993762
+   },
+   "startup_s": 429.5,
+   "warmup_s": 2.3,
+   "workload": {
+    "concurrency": 4,
+    "dataset": "4x64x64",
+    "every_steps": 256,
+    "split": ""
+   }
+  }
+ ]
+}
