@@ -1,13 +1,14 @@
 """The second engine's launch stream as a file, so alignment reruns with no engine: each step's observed launches
-(signatures and storages, no tensor values) and the few arguments the replay read (`READ_LIMIT` bytes at most each,
+(signatures and storages, no tensor values) and the arguments retained for alignment or read during replay (`READ_LIMIT` bytes at most each,
 compressed: the paged views' slots and tables and the emitted tokens), each once a step, one JSON object a line."""
 
 from __future__ import annotations
 
 import base64
+import gzip
 import json
 import zlib
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Generator, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any
 
@@ -130,43 +131,43 @@ class Recorded:
         self._engine.close()
 
 
+def _records(path: Path) -> Generator[dict[str, Any], None, None]:
+    with gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb") as stream:
+        for line in stream:
+            if not line.isspace():
+                yield json.loads(line)
+
+
 class Replayed:
     """A second engine that answers from a launch stream ``path`` in its order: each step's launches as observed and
     each read as made. Refused ``launch-diverged`` for a step the stream holds elsewhere, ``values-unavailable`` for a
     read it does not hold, and as the engine was for a step or a read the stream holds refused."""
 
     def __init__(self, path: Path) -> None:
-        self._records = [json.loads(line) for line in path.read_text().splitlines() if line]
-        self._at = 0
+        self._records = _records(path)
+        self._next = next(self._records, None)
         self._reads: dict[tuple[int, int, str, bool], dict[str, Any]] = {}
 
-    def _take(self, kind: str) -> dict[str, Any] | None:
-        """The next record if it is of ``kind``, else None; a step's reads, which follow it, become `_reads`."""
-        if self._at == len(self._records) or kind not in self._records[self._at]:
-            return None
-        record = self._records[self._at]
-        self._at += 1
-        self._reads = {}
-        while self._at < len(self._records) and "read" in self._records[self._at]:
-            self._reads[tuple(self._records[self._at]["read"])] = self._records[self._at]
-            self._at += 1
+    def _take(self, kind: str, index: int) -> dict[str, Any]:
+        """Consume one event and its reads, keeping only one event of lookahead."""
+        record = self._next
+        if record is None or record.get(kind) != index:
+            here = "nothing" if record is None else json.dumps(record)[:200]
+            label = "boundary" if kind == "restore" else kind
+            raise Refused("launch-diverged", f"{label} {index}: the stream holds {here} here")
+        self._reads.clear()
+        self._next = next(self._records, None)
+        while self._next is not None and "read" in self._next:
+            self._reads[tuple(self._next["read"])] = self._next
+            self._next = next(self._records, None)
         return record
 
-    def _here(self) -> str:
-        return "nothing" if self._at == len(self._records) else json.dumps(self._records[self._at])[:200]
-
     def restore(self, layout: Layout, boundary: Boundary, waiting: Sequence[Arrive]) -> None:
-        here = self._here()
-        record = self._take("restore")
-        if record is None or record["restore"] != boundary.boundary:
-            raise Refused("launch-diverged", f"boundary {boundary.boundary}: the stream holds {here} here")
+        self._take("restore", boundary.boundary)
 
     def step(self, step: Step, joining: Sequence[Arrive], finished: Collection[int],
              keep: Sequence[Collection[Moment]]) -> tuple[tuple[Observed, ...], ...]:
-        here = self._here()
-        record = self._take("step")
-        if record is None or record["step"] != step.step:
-            raise Refused("launch-diverged", f"step {step.step}: the stream holds {here} here")
+        record = self._take("step", step.step)
         if "refused" in record:
             raise _refusal(record)
         return tuple(tuple(unobserved(o) for o in rank) for rank in record["launches"])
@@ -181,4 +182,6 @@ class Replayed:
         return np.frombuffer(data, np.dtype(record["dtype"])).reshape(record["shape"])
 
     def close(self) -> None:
-        pass
+        self._records.close()
+        self._next = None
+        self._reads.clear()

@@ -878,12 +878,13 @@ def align_again(a: argparse.Namespace) -> int:
     from verity_vllm.replay.stream import Replayed
 
     configuration = named(configuration_of(a.store, a.configuration))
-    n = a.epoch if a.epoch is not None else int(a.launches.stem)
+    n = a.epoch if a.epoch is not None else int(Path(a.launches.name.removesuffix(".gz")).stem)
     start, more, failed = time.monotonic(), {"plans_only": a.plans_only}, None
     try:
-        with closing(a.store, n, configuration, a.store, lambda *x: Replayed(a.launches), a.advice_bits,
-                     plans_only=a.plans_only) as (epoch, _):
-            more["aligned"], failed = alignment(epoch, configuration.world)
+        with contextlib.closing(Replayed(a.launches)) as trace:
+            with closing(a.store, n, configuration, a.store, lambda *x: trace, a.advice_bits,
+                         plans_only=a.plans_only) as (epoch, _):
+                more["aligned"], failed = alignment(epoch, configuration.world)
     except Refused as e:
         failed = (e.reason, e.detail)
     out = row(str(n), failed is None, *(failed or (None, None)), time.monotonic() - start, epoch=n, **more)

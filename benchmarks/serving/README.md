@@ -35,7 +35,8 @@ values the replay engine kept for alignment and token checks,
 including those an early divergence left unread, or the refusal for a missing or oversized value); `align` aligns from that stream with no engine. Each writes
 `OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
 files `close` and `align` read (advice, emitted tokens, each following boundary 0's index; `POSTED`) into `OUT/store`.
-For a quick offline diagnosis, `align --plans-only` reads the same closed advice and following boundary and checks
+The offline reader accepts both `N.jsonl` and `N.jsonl.gz`. It consumes the stream in order, keeping the current
+step's reads and one following record. For a quick offline diagnosis, `align --plans-only` reads the same closed advice and following boundary and checks
 the same launches and token values. Its row says `plans_only: true`. It skips circuit emission and the additional
 advice charged by emission. Use `close` for those checks and the independent circuit precheck.
 

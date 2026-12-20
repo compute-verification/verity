@@ -3,6 +3,7 @@ the workload list on one engine start, a refused workload, closing and aligning 
 session.py's job running the phases over a work directory shared by two jobs."""
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import json
 import sys
@@ -154,7 +155,9 @@ def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy,
                        str(tmp_path / "align")]) == 0
         (again,) = json.loads((tmp_path / "align" / "align.json").read_text())["epochs"]
         assert again["aligned"] == r["aligned"]
-        assert R.main(["align", "--plans-only", "--launches", str(stream), "--store", str(tmp_path / "posted"),
+        archive = stream.with_suffix(".jsonl.gz")
+        archive.write_bytes(gzip.compress(stream.read_bytes()))
+        assert R.main(["align", "--plans-only", "--launches", str(archive), "--store", str(tmp_path / "posted"),
                        "--out", str(tmp_path / "plans")]) == 0
         (plans,) = json.loads((tmp_path / "plans" / "align.json").read_text())["epochs"]
         assert plans["plans_only"] and plans["aligned"] == again["aligned"]
