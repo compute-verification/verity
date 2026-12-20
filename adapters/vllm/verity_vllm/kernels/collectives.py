@@ -72,7 +72,8 @@ class AllReduceRmsNorm:
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world, h, m = _world(model, "a fused all-reduce norm"), model.hidden, invocation.launch_tokens
         device = (configuration.card.capability, configuration.card.sms)
-        if m > AR.fused_max_tokens(h, world, device):
+        limit = AR.fused_max_tokens(h, world, device)
+        if m > limit:
             b = Builder()
             reduced = b.add(self.reduce.launches(invocation, model, configuration))
             b.add(self.add_norm.launches(invocation, model, configuration), {"x": reduced["out"]})
@@ -83,7 +84,10 @@ class AllReduceRmsNorm:
                                        f"{configuration.card.sku} in mode {configuration.mode.value}")
         statics = fused_statics(found, world, m, h, model.eps, configuration.card.sms)
         return (one_call(Signature("vllm.flashinfer_trtllm_fused_allreduce_norm.default", Entry.DISPATCHER,
-                                   writes=("allreduce_in", "norm_out")), all_reduce.AllReduce, statics,
+                                   writes=("allreduce_in", "norm_out"),
+                                   constants={"fp32_acc": True, "launch_with_pdl": True, "max_token_num": limit,
+                                              "pattern_code": 1, "rms_eps": repr(float(model.eps)), "world_size": world}),
+                         all_reduce.AllReduce, statics,
                          {"x": operand("allreduce_in", "x"), "residual": operand("residual", "residual"),
                           "weight": parameter("rms_gamma", "weight")},
                          {"out": operand("norm_out", "y"), "res": operand("allreduce_in", "residual")},

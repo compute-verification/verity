@@ -229,7 +229,9 @@ DRAFT_NORM = single_launch(
     {"position": operand("pos_ptr", "positions"), "embedding": operand("embeds_ptr", "e"), "previous": operand("prev_ptr", "h"),
      "embedding_weight": parameter("enorm_w_ptr", "enorm.weight"), "previous_weight": parameter("hnorm_w_ptr", "hnorm.weight"),
      "eps": epsilon_operand()}, {"out": operand("out_ptr", "y")},
-    CallRows.TOKENS)
+    CallRows.TOKENS, constants=lambda s, m, c: {
+        "BLOCK": 1 << (m.hidden - 1).bit_length(), "H": m.hidden, "eps": repr(float(m.eps)),
+        "embeds_stride": m.hidden, "prev_stride": m.hidden, "out_stride": 2 * m.hidden})
 
 # ---- linears -----------------------------------------------------------------------------------------------------------
 

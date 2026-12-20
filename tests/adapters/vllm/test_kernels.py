@@ -477,3 +477,16 @@ def test_the_rejection_sampler_states_each_rows_token_and_each_requests_acceptan
         assert (token.argument, token.launch, token.live, token.bits) == ("sampled_ptr", insert, "num_sampled_ptr", 32)
     for call in accepts.launch.calls:
         assert call.outputs["accepted"].launch == first + 4 and call.outputs["verdict"].view.value == "unstored"
+
+
+def test_glm53_tp8_norm_launch_constants() -> None:
+    signatures = {p.launch.signature.symbol: p.launch.signature for p in PLAN.launches[0]}
+    reduce = signatures["vllm.flashinfer_trtllm_fused_allreduce_norm.default"]
+    assert dict(reduce.constants) == {
+        "fp32_acc": True, "launch_with_pdl": True, "max_token_num": 341, "pattern_code": 1,
+        "rms_eps": "1e-05", "world_size": 8,
+    }
+    draft = signatures["vllm.models.deepseek_v32.common.kernels._fused_eh_norm_kernel"]
+    assert dict(draft.constants) == {
+        "BLOCK": 8192, "H": 6144, "embeds_stride": 6144, "eps": "1e-05", "out_stride": 12288, "prev_stride": 6144,
+    }

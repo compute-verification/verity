@@ -8,7 +8,7 @@ from collections.abc import Mapping
 VIEWS = frozenset({
     "aten.view", "aten._unsafe_view", "aten.reshape", "aten.t", "aten.transpose", "aten.permute", "aten.split",
     "aten.split_with_sizes", "aten.slice", "aten.select", "aten.unsqueeze", "aten.squeeze", "aten.expand",
-    "aten.expand_as", "aten.alias", "aten.detach", "aten.narrow", "aten.as_strided", "aten.unbind", "aten.view_as",
+    "aten.expand_as", "aten.alias", "aten.detach", "aten.detach_", "aten.narrow", "aten.as_strided", "aten.unbind", "aten.view_as",
     "aten.flatten", "aten.unflatten", "aten.resolve_conj", "aten.resolve_neg", "aten.movedim", "aten.chunk",
     "aten.numpy_T",
 })

@@ -132,3 +132,13 @@ def test_a_triton_run_without_grid_and_warmup_is_refused(fixture: types.ModuleTy
     fixture.Jit = type("Jit", (), {"run": lambda self, *args, **kwargs: None})
     with pytest.raises(Refused, match="hook-site-missing: .*takes no grid and warmup"):
         observer(triton=(MODULE, "Jit.run")).__enter__()
+
+
+def test_detach_in_place_does_not_shift_the_next_kept_launch() -> None:
+    """Replay dispatch explicitly because CPU autograd can handle detach_ above the dispatch mode."""
+    o = observer(((0, "self", True),))
+    x = torch.ones(2)
+    o._dispatch(torch.ops.aten.detach_.default, (x,), {})
+    o._dispatch(torch.ops.aten.add_.Tensor, (x, torch.ones(2)), {})
+    assert [op.symbol for op in o.launches()] == ["aten.detach_.default", "aten.add_.Tensor"]
+    assert np.array_equal(o.read(0, "self", True).view(np.float32), [2, 2])
