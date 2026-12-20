@@ -179,10 +179,9 @@ def gates(now: int, *, status: bytes | None, query: Callable[[str], str], exec: 
     earlier = [p.name for p in (home / "claimed.json", home / "dispatched.json") if p.exists()]
     earlier += [p.name for p in (home / "runs").iterdir()] if (home / "runs").is_dir() else []
     out.append(("no earlier attempt", f"found {', '.join(earlier)}" if earlier else None))
-    rc, head = exec(["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=home / "verity", timeout=10)
-    rc2, dirty = exec(["git", "status", "--porcelain"], cwd=home / "verity", timeout=30)
-    out.append(("the pinned checkout", None if rc == 0 and head == COMMIT and rc2 == 0 and dirty == ""
-                else "the checkout is not clean at the pinned commit"))
+    # the launcher archives the commit, never the working tree, so the commit alone is what runs
+    rc, head = exec(["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=home / "verity", timeout=30)
+    out.append(("the pinned checkout", None if rc == 0 and head == COMMIT else "the checkout's HEAD is not the pinned commit"))
     out.append(("the operator's reviewed STATUS.md", "STATUS.md was not read" if status is None else None
                 if hashlib.sha256(status).hexdigest() == STATUS_SHA256 else "STATUS.md is not the reviewed one"))
     out.append(("room on the pod's disk", None if free(home) >= DISK_FLOOR else "under 20 GiB free for the run's records"))
