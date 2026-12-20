@@ -1,0 +1,54 @@
+{
+ "arm": "record",
+ "configuration": "glm53-7l-fp8-b300-tp8-mtp5",
+ "provenance": {
+  "commit": "ac4981545efb5d08f6c0aae5afcd6828909225be",
+  "configuration": "glm53-7l-fp8-b300-tp8-mtp5",
+  "dirty": false,
+  "engine": {
+   "block_size": 64,
+   "kv_cache_dtype": "fp8",
+   "max_model_len": 1048576,
+   "max_num_batched_tokens": 16384,
+   "max_num_seqs": 1024,
+   "num_gpu_blocks_override": 16386,
+   "seed": 0,
+   "speculative_config": {
+    "method": "mtp",
+    "num_speculative_tokens": 5
+   },
+   "tensor_parallel_size": 8
+  },
+  "seed": 0
+ },
+ "store": "/tmp/ideal-work/records/r20261219-214622-ebba/store",
+ "workloads": [
+  {
+   "close_s": 0.1,
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "epoch": 0,
+   "name": "1x8x2@1/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 0.3,
+   "served": {
+    "latency_max_s": 0.181151740020141,
+    "latency_p50_s": 0.181151740020141,
+    "latency_p90_s": 0.181151740020141,
+    "output_tokens": 2,
+    "requests": 1,
+    "tokens_per_s": 10.92136943186268,
+    "wall_s": 0.183127217926085
+   },
+   "workload": {
+    "concurrency": 1,
+    "dataset": "1x8x2",
+    "every_steps": 256,
+    "split": ""
+   }
+  }
+ ]
+}

@@ -1,0 +1,410 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp8-mtp5",
+ "job": "r20261219-214622-ebba",
+ "ok": false,
+ "phases": [
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/tmp/ideal-work/builds"
+   ],
+   "name": "build",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 78.0
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [],
+   "name": "ties",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 45.2
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/tmp/ideal-work/checkpoints/glm53-7l-fp8-b300-tp8-mtp5"
+   ],
+   "name": "checkpoint",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 179.8
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.2,
+     "served": {
+      "latency_max_s": 0.22652739600744098,
+      "latency_p50_s": 0.22652739600744098,
+      "latency_p90_s": 0.22652739600744098,
+      "output_tokens": 2,
+      "requests": 1,
+      "tokens_per_s": 8.70492416806163,
+      "wall_s": 0.2297550169751048
+     },
+     "workload": {
+      "concurrency": 1,
+      "dataset": "1x8x2",
+      "every_steps": 256,
+      "split": ""
+     }
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/plain/r20261219-214622-ebba/plain.json"
+   ],
+   "name": "plain",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 854.5
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "close_s": 0.1,
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "epoch": 0,
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.3,
+     "served": {
+      "latency_max_s": 0.181151740020141,
+      "latency_p50_s": 0.181151740020141,
+      "latency_p90_s": 0.181151740020141,
+      "output_tokens": 2,
+      "requests": 1,
+      "tokens_per_s": 10.92136943186268,
+      "wall_s": 0.183127217926085
+     },
+     "workload": {
+      "concurrency": 1,
+      "dataset": "1x8x2",
+      "every_steps": 256,
+      "split": ""
+     }
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261219-214622-ebba/store"
+   ],
+   "name": "record",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 589.0
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "circuit_refused": null,
+     "detail": null,
+     "epoch": 0,
+     "name": "1x8x2@1/256",
+     "pass": true,
+     "prechecked": {
+      "accepted": 4992,
+      "calls": 7256,
+      "messages": {
+       "AllGather_v1{world=8,width=19360,tail=null}": "AllGather_v1{world=8,width=19360,tail=null}: x 309760 B, o0 309760 B: its rows alone need a Flock block of 2^29 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"selected\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}": "ArgmaxIndex_v1{width=154880,format=\"bf16\",nan=\"skipped\",reduction=\"tree\"}: logits 309760 B, o0 4 B: its rows alone need a Flock block of 2^28 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}": "ExpertFfn_v1{experts=256,k=8,scale={\"f64\":\"0x1.4000000000000p+1\"},depth=6144,width=256,routine=\"trtllm\"}: its rows alone need a Flock block of 2^40 bits, past 2^27",
+       "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=12288,width=6144,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",3,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^37 bits, past 2^27",
+       "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=192,width=512,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 3072 B, weight 1572864 B, o0 8192 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}": "Matmul_v1{depth=512,width=256,batch=8,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=\"tiled\",output=\"bf16\",bias=false}: x 8192 B, weight 2097152 B, o0 4096 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=160,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",5,\"f32\"],output=\"bf16\",bias=false}: x 12288 B, weight 1966080 B, o0 320 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=19360,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",6,\"f32\"],output=\"bf16\",bias=false}": "Matmul_v1{depth=6144,width=19360,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"split_k\",6,\"f32\"],output=\"bf16\",bias=false}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step=null,routine=[\"lanes\",256,8,\"fma\"],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"cluster_split_k\",6,256,4],output=\"f32\",bias=false}": "Matmul_v1{depth=6144,width=256,batch=null,step={\"fn\":\"HopperBF16WgmmaDot16_v2\"},routine=[\"cluster_split_k\",6,256,4],output=\"f32\",bias=false}: x 12288 B, weight 3145728 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=1536,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 1536 B, x_scale 12 B, weight 9437184 B, weight_scale 73728 B, o0 12288 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=2048,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 4194304 B, weight_scale 32768 B, o0 4096 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=4096,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 8388608 B, weight_scale 65536 B, o0 8192 B: its rows alone need a Flock block of 2^33 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=2048,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 2048 B, x_scale 16 B, weight 12582912 B, weight_scale 98304 B, o0 12288 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=256,width=6144,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 256 B, x_scale 2 B, weight 1572864 B, weight_scale 24576 B, o0 12288 B: its rows alone need a Flock block of 2^31 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=2624,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 16121856 B, weight_scale 125952 B, o0 5248 B: its rows alone need a Flock block of 2^34 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=3072,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: its rows alone need a Flock block of 2^34 bits, past 2^27",
+       "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}": "ScaledMatmul_v1{depth=6144,width=512,format=\"mxf8\",group_size=128,scales=\"rows\",scale_order=null,step={\"fn\":\"E4m3Mxf8Dot32_v2\"},bias=false,groups=null}: x 6144 B, x_scale 48 B, weight 3145728 B, weight_scale 24576 B, o0 1024 B: its rows alone need a Flock block of 2^32 bits, past 2^27: bind the Definition smaller, so that each unit reads and writes fewer row bytes",
+       "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}": "SpeculativeAccept_v1{draft_count=5,mode=\"greedy\",width=null}: drafts 20 B, target 24 B, o0 20 B, o1 4 B, o2 24 B: no row past 111 B, so none has a compression before its last SHA-512 block and Flock's sha512x3 range, which holds the pin, has no slot: cut its ports fewer ways, or bind the Definition larger",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=0}": "TokenEmbedding_v1{rows=19360,width=6144,start=0}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=116160}": "TokenEmbedding_v1{rows=19360,width=6144,start=116160}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=135520}": "TokenEmbedding_v1{rows=19360,width=6144,start=135520}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=19360}": "TokenEmbedding_v1{rows=19360,width=6144,start=19360}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=38720}": "TokenEmbedding_v1{rows=19360,width=6144,start=38720}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=58080}": "TokenEmbedding_v1{rows=19360,width=6144,start=58080}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=77440}": "TokenEmbedding_v1{rows=19360,width=6144,start=77440}: its rows alone need a Flock block of 2^38 bits, past 2^27",
+       "TokenEmbedding_v1{rows=19360,width=6144,start=96800}": "TokenEmbedding_v1{rows=19360,width=6144,start=96800}: its rows alone need a Flock block of 2^38 bits, past 2^27"
+      },
+      "ratio": 0.6879823594266814,
+      "refused": {
+       "size": 2256,
+       "small": 8
+      }
+     },
+     "program": {
+      "applications": 26288,
+      "blocks": 26289,
+      "bytes": 4302577,
+      "nodes": 5718
+     },
+     "ran": true,
+     "reason": null,
+     "seconds": 265.0
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261219-214622-ebba/store/close.json"
+   ],
+   "name": "close",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 274.5
+  },
+  {
+   "detail": "1x8x2@1/256: step 0 rank 0: step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+   "items": [
+    {
+     "aligned": {
+      "aligned": 0,
+      "first_divergence": {
+       "aligned": 0,
+       "detail": "step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+       "planned": 353,
+       "rank": 0,
+       "reason": "launch-diverged",
+       "replay_block": 0,
+       "step": 0,
+       "tokens": false
+      },
+      "planned": 5624,
+      "ratio": 0.0,
+      "rows": [
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 1 launch 0: constants {'org_vocab_start_index': 19360, 'org_vocab_end_index': 38720, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 1,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 2 launch 0: constants {'org_vocab_start_index': 38720, 'org_vocab_end_index': 58080, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 2,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 3 launch 0: constants {'org_vocab_start_index': 58080, 'org_vocab_end_index': 77440, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 3,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 4 launch 0: constants {'org_vocab_start_index': 77440, 'org_vocab_end_index': 96800, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 4,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 5 launch 0: constants {'org_vocab_start_index': 96800, 'org_vocab_end_index': 116160, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 5,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 6 launch 0: constants {'org_vocab_start_index': 116160, 'org_vocab_end_index': 135520, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 6,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 0 rank 7 launch 0: constants {'org_vocab_start_index': 135520, 'org_vocab_end_index': 154880, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 353,
+        "rank": 7,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 0,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 0,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 1 launch 0: constants {'org_vocab_start_index': 19360, 'org_vocab_end_index': 38720, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 1,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 2 launch 0: constants {'org_vocab_start_index': 38720, 'org_vocab_end_index': 58080, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 2,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 3 launch 0: constants {'org_vocab_start_index': 58080, 'org_vocab_end_index': 77440, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 3,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 4 launch 0: constants {'org_vocab_start_index': 77440, 'org_vocab_end_index': 96800, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 4,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 5 launch 0: constants {'org_vocab_start_index': 96800, 'org_vocab_end_index': 116160, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 5,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 6 launch 0: constants {'org_vocab_start_index': 116160, 'org_vocab_end_index': 135520, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 6,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       },
+       {
+        "aligned": 0,
+        "detail": "step 1 rank 7 launch 0: constants {'org_vocab_start_index': 135520, 'org_vocab_end_index': 154880, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+        "planned": 350,
+        "rank": 7,
+        "reason": "launch-diverged",
+        "replay_block": 0,
+        "step": 1,
+        "tokens": false
+       }
+      ],
+      "steps": 2,
+      "steps_tokens_equal": 0
+     },
+     "detail": "step 0 rank 0: step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+     "epoch": 0,
+     "launches": "/users/daniel_reuter/verity-jobs/r20261219-214622-ebba-20261219T214636Z/result/runs/r20261219-214622-ebba/out/replay/launches/0.jsonl",
+     "materialize": [
+      {
+       "detail": null,
+       "name": "0",
+       "pass": true,
+       "ran": true,
+       "reason": null,
+       "seconds": 0.0
+      }
+     ],
+     "name": "1x8x2@1/256",
+     "pass": false,
+     "ran": true,
+     "reason": "launch-diverged",
+     "seconds": 779.1
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261219-214622-ebba/store/replay.json"
+   ],
+   "name": "replay",
+   "pass": false,
+   "ran": true,
+   "reason": "launch-diverged",
+   "seconds": 813.4
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [],
+   "name": "figures",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 0.2
+  }
+ ],
+ "work": "/tmp/ideal-work"
+}

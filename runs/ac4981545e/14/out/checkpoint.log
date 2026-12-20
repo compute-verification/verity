@@ -1,0 +1,4 @@
+Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 5 files:  20%|██        | 1/5 [00:00<00:00,  6.54it/s]Your IP address has downloaded a large amount without being logged in over the last 30 days. To protect our platform health, once it reaches the max quota for anonymous downloads, downloads will be throttled or blocked. Log in to use your account's own allowance.
+Fetching 5 files: 100%|██████████| 5/5 [00:02<00:00,  2.07it/s]Fetching 5 files: 100%|██████████| 5/5 [00:02<00:00,  2.16it/s]
+/tmp/ideal-work/checkpoints/.tmp-glm53-7l-fp8-b300-tp8-mtp5-2479075: generated from glm53-fp8-b300-tp8-mtp5's config.json, in 180 s

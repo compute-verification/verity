@@ -1,0 +1,9 @@
+session: build (at most 40 min)
+session: ties (at most 15 min)
+session: checkpoint (at most 40 min)
+session: plain (at most 20 min)
+session: record (at most 20 min)
+session: close (at most 20 min)
+session: replay (at most 30 min)
+session: figures (at most 5 min)
+session: FAILED replay: launch-diverged: 1x8x2@1/256: step 0 rank 0: step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}
