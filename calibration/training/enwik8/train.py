@@ -142,7 +142,15 @@ class Meter(TorchDispatchMode):
         return out
 
 
-def run(args, record, *, seed_base=3107, vocab_control=False):
+def run(
+    args,
+    record,
+    *,
+    seed_base=3107,
+    vocab_control=False,
+    continuation_seed=None,
+    continuation_lr=0.001,
+):
     rocm = args.device == "rocm"
     device = "cuda" if rocm else "cpu"
     if rocm:
@@ -284,14 +292,15 @@ def run(args, record, *, seed_base=3107, vocab_control=False):
             arms={},
         )
         require(start < before, "pretraining check")
-        continuation = schedule(cut, len(train), extra, seed + 200)
+        stream = seed + 200 if continuation_seed is None else continuation_seed
+        continuation = schedule(cut, len(train), extra, stream)
         arms = ("full", "last", "rank16", "rank16_vocab")
         if vocab_control:
             arms += ("vocab",)
         for arm in arms:
             torch.manual_seed(seed + 300)
             model = adapt(m, arm)
-            opt2 = optimizer(model, 0.001)
+            opt2 = optimizer(model, continuation_lr)
             times, scores = [], []
             for part in continuation.chunk(4):
                 times.append(fit(model, opt2, part))
