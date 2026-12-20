@@ -316,7 +316,10 @@ class Dispatch:
                     if not isinstance(kernel, Refused):
                         for op in run:
                             held.setdefault(op.module, set()).update(layouts(kernel))
-            module = max((m for m in held if name.startswith(m + ".")), key=len, default="")
+            # Only dot-delimited ancestors can own this parameter. Search innermost first.
+            module = name.rpartition(".")[0]
+            while module and module not in held:
+                module = module.rpartition(".")[0]
             found = held.get(module, set())
             if len(found) > 1:
                 raise Refused("kernel-missing", f"{name}: the kernels at {module} read its scales in "
@@ -338,19 +341,21 @@ class Dispatch:
     def kernel(self, *ops: OperationKey) -> Kernel:
         """The kernel of the run ``ops``. Refused ``kernel-missing`` where its row holds none, or there is no row."""
         found = self.kernels.get(ops)
+        if found is not None and not isinstance(found, NoKernel):
+            return found
         where = " + ".join(" ".join(k) for k in ops)
         where += f" on {self.configuration.card.arch} in mode {self.configuration.mode.value}"
         if found is None:
             raise Refused("kernel-missing", f"{where}: no choice")
-        if isinstance(found, NoKernel):
-            raise Refused("kernel-missing", f"{where}: {found.why}")
-        return found
+        raise Refused("kernel-missing", f"{where}: {found.why}")
 
     def match(self, program: Sequence[Op], i: int) -> tuple[Kernel, int]:
         """The kernel of the longest run of ``program``'s operations from the ``i``th that a row names, and the run's
         length."""
-        keys = [(op.operation, op.format) for op in program[i:]]
-        for n in range(min(len(keys), max(map(len, self.kernels), default=1)), 1, -1):
+        # A kernel cannot fuse more operations than its longest registered run.
+        limit = max(map(len, self.kernels), default=1)
+        keys = [(op.operation, op.format) for op in program[i:i + limit]]
+        for n in range(len(keys), 1, -1):
             if tuple(keys[:n]) in self.kernels:
                 return self.kernel(*keys[:n]), n
         return self.kernel(keys[0]), 1
@@ -599,11 +604,11 @@ class RankPlanner:
             raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads {key!r}, which no operation of "
                                                "the pass computed")
         if isinstance(v, Output):
-            return (replace(v, columns=columns),)
+            return (v if v.columns == columns else replace(v, columns=columns),)
         pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
         if any(x is None for x in pieces):
             raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
-        return tuple(replace(x, columns=columns) if isinstance(x, Output) else x
+        return tuple(replace(x, columns=columns) if isinstance(x, Output) and x.columns != columns else x
                      for x in _merge([x for x in pieces if x is not None], cut=True))
 
     def cache(self, op: Op, name: str, request: int, end: int) -> tuple[Source, ...]:
@@ -717,6 +722,8 @@ def _merge(pieces: Sequence[Source], cut: bool = False) -> list[Source]:
     """Adjacent pieces of one value joined: consecutive rows of one output, one request's prompt or cache, constants
     of one width, padding. With ``cut`` an output's pieces join whatever their columns, which the caller then sets.
     A run is built once, at its end, so joining a value's pieces is linear in them."""
+    if len(pieces) <= 1:
+        return list(pieces)
     out: list[Source] = []
     head: Source | None = None
     n = stop = count = 0
@@ -732,13 +739,15 @@ def _merge(pieces: Sequence[Source], cut: bool = False) -> list[Source]:
         elif isinstance(head, Advised):
             out.append(replace(head, rows=count))
         else:
-            assert head.rows is not None
+            assert not isinstance(head, ZeroPad) and head.rows is not None
             out.append(replace(head, rows=Slice(start=head.rows.start, stop=stop)))
 
     for x in pieces:
+        if isinstance(x, ZeroPad):
+            raise Refused("wiring-inexpressible", "zero padding must occupy a whole port")
         joins = head is not None and _continues(head, x, cut)
         if joins and not isinstance(x, (Constant, Advised)):
-            assert head is not None and not isinstance(head, (Constant, Advised))
+            assert head is not None and not isinstance(head, (Constant, Advised, ZeroPad))
             joins = x.rows is not None and head.rows is not None and x.rows.start == stop
         if not joins:
             end()
