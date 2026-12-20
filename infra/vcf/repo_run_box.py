@@ -11,9 +11,11 @@ disk and runs three children, each confined before it touches a byte of the comm
   job      unpacks the archive and execs the argv, with no shell and nothing interpolated, in an environment made here.
            Files: reads and executes the system's directories and ENVIRONMENT (the node's Python with torch); reads and
            writes its directory, its own /dev/shm and the GPU devices; nothing else, so not the account's home, its
-           scratch or another job's files. Network: none; no TCP (Landlock) and no socket of any family (seccomp), so
-           not the scheduler, another job's server, UDP or a path-named socket. No signal to, and no ptrace or /proc
-           read of, a process outside the domain; no io_uring, mount, namespace, bpf, perf or keyring call.
+           scratch or another job's files. Network: none; no TCP (Landlock), and by seccomp no socket but a Unix
+           stream or sequenced one, and no connect, bind or listen on any: so not the scheduler, another job's server,
+           UDP or a path-named socket, while a library that makes a Unix socket and fails to connect it goes on. No
+           signal to, and no ptrace or /proc read of, a process outside the domain; no io_uring, mount, namespace, bpf,
+           perf or keyring call.
   collect  this file's code alone: lists the regular files under $OUT and copies those within the caps. Reads $OUT and
            writes result/ only.
 
@@ -36,6 +38,7 @@ import re
 import select
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -65,10 +68,12 @@ FS_ALL = (1 << 16) - 1
 FS_FILE = X | W_FILE | R_FILE | TRUNCATE | IOCTL
 READ = X | R_FILE | R_DIR
 BIND, CONNECT = 1, 2
-# x86-64 numbers: socket; ptrace, process_vm_readv/writev, pidfd_getfd, process_madvise; io_uring_setup/enter/register;
+# x86-64 numbers: bind, listen; ptrace, process_vm_readv/writev, pidfd_getfd, process_madvise; io_uring_setup/enter/register;
 # mount, umount2, open_tree, move_mount, fsopen, fsmount, mount_setattr, open_by_handle_at; unshare, setns; bpf,
 # perf_event_open, userfaultfd; add_key, request_key, keyctl; kexec_load
-DENIED = (41, 101, 310, 311, 438, 440, 425, 426, 427, 165, 166, 428, 429, 430, 432, 442, 304, 272, 308, 321, 298, 323, 248, 249, 250, 246)
+DENIED = (49, 50, 101, 310, 311, 438, 440, 425, 426, 427, 165, 166, 428, 429, 430, 432, 442, 304, 272, 308, 321, 298, 323, 248, 249, 250, 246)
+SOCKET, CONNECT_CALL = 41, 42
+EPERM, EAFNOSUPPORT, ECONNREFUSED = 1, 97, 111
 
 
 class _Ruleset(ctypes.Structure):
@@ -77,6 +82,7 @@ class _Ruleset(ctypes.Structure):
 
 class _Path(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = (("access", ctypes.c_uint64), ("fd", ctypes.c_int32))
 
 
@@ -117,6 +123,8 @@ def confine(read: list[str], write: list[str], devices: list[str], ports: dict[i
         try:
             if not os.path.isdir(path):
                 access &= FS_FILE
+            elif access & R_FILE:
+                access |= R_DIR
             _sys(_ADD, rules, 1, ctypes.byref(_Path(access, fd)), ctypes.c_uint32(0))
         finally:
             os.close(fd)
@@ -136,14 +144,21 @@ def confine(read: list[str], write: list[str], devices: list[str], ports: dict[i
 
 
 def deny_calls() -> None:
-    """A seccomp filter for this process and its descendants, for good: DENIED and every x32 call answer EPERM, and a call of
-    another architecture kills. Raises where it was not installed."""
+    """A seccomp filter for this process and its descendants, for good. socket() makes only a Unix stream or sequenced
+    socket (any other answers EAFNOSUPPORT, as a host without that family would); connect() answers ECONNREFUSED, so a
+    library that looks for a local daemon finds none; DENIED and every x32 call answer EPERM; a call of another
+    architecture kills. Without connect, bind or listen a Unix socket reaches nothing but its pair. Raises where the
+    filter was not installed."""
     if os.uname().machine != "x86_64":
         raise OSError("the call filter is written for x86-64 alone")
-    ins = [(0x20, 0, 0, 4), (0x15, 1, 0, 0xC000003E), (0x06, 0, 0, 0x80000000), (0x20, 0, 0, 0), (0x35, 0, 1, 0x40000000), (0x06, 0, 0, 0x00050001)]
+    ret, allow = lambda errno: (0x06, 0, 0, 0x00050000 | errno), (0x06, 0, 0, 0x7FFF0000)
+    ins = [(0x20, 0, 0, 4), (0x15, 1, 0, 0xC000003E), (0x06, 0, 0, 0x80000000), (0x20, 0, 0, 0), (0x35, 0, 1, 0x40000000), ret(EPERM)]
+    family = [(0x20, 0, 0, 16), (0x15, 1, 0, socket.AF_UNIX), ret(EAFNOSUPPORT),
+              (0x20, 0, 0, 24), (0x54, 0, 0, 0xF), (0x15, 2, 0, socket.SOCK_STREAM), (0x15, 1, 0, socket.SOCK_SEQPACKET), ret(EAFNOSUPPORT), allow]
+    ins += [(0x15, 0, len(family), SOCKET), *family, (0x20, 0, 0, 0), (0x15, 0, 1, CONNECT_CALL), ret(ECONNREFUSED)]
     for nr in DENIED:
-        ins += [(0x15, 0, 1, nr), (0x06, 0, 0, 0x00050001)]
-    ins.append((0x06, 0, 0, 0x7FFF0000))
+        ins += [(0x15, 0, 1, nr), ret(EPERM)]
+    ins.append(allow)
     raw = b"".join(struct.pack("HBBI", *i) for i in ins)
     buf = ctypes.create_string_buffer(raw)
 
@@ -356,7 +371,7 @@ def supervise(request: dict, work: str, result: str, spawn, limit_s: float, coll
     except (OSError, subprocess.SubprocessError):
         pass  # the job's child says so: it finds no archive and exits 96
     p = spawn(request, work)
-    why, tail, seen, looked, ended = None, b"", 0, t0, None
+    why, tail, logged, looked, ended = None, b"", 0, t0, None
     with open(f"{result}/log.txt", "wb") as log:
         while True:
             ready, _, _ = select.select([p.stdout], [], [], 1.0)
@@ -364,9 +379,9 @@ def supervise(request: dict, work: str, result: str, spawn, limit_s: float, coll
             if chunk == b"":
                 break
             if chunk:
-                if seen < LOG_CAP:
-                    log.write(chunk[:LOG_CAP - seen])
-                seen += len(chunk)
+                if logged < LOG_CAP:
+                    log.write(chunk[:LOG_CAP - logged])
+                logged += len(chunk)
                 tail = (tail + chunk)[-TAIL_CAP:]
             now = time.monotonic()
             if why is None and now - t0 > limit_s:
@@ -397,8 +412,8 @@ def supervise(request: dict, work: str, result: str, spawn, limit_s: float, coll
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     receipt = {"commit": request["commit"], "exit": rc if rc >= 0 else None, "signal": -rc if rc < 0 else None,
-               "stopped": why, "refused": None, "limits": seen, "seconds": round(time.monotonic() - t0), "landlock_abi": abi(), "log_bytes": seen,
-               "log_truncated": seen > LOG_CAP, "artifacts": artifacts, "slurm_job": os.environ.get("SLURM_JOB_ID"),
+               "stopped": why, "refused": None, "limits": seen, "seconds": round(time.monotonic() - t0), "landlock_abi": abi(), "log_bytes": logged,
+               "log_truncated": logged > LOG_CAP, "artifacts": artifacts, "slurm_job": os.environ.get("SLURM_JOB_ID"),
                "node": os.environ.get("SLURMD_NODENAME")}
     with open(f"{result}/receipt.json", "w") as f:
         json.dump(receipt, f)

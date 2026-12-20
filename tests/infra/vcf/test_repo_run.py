@@ -9,6 +9,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -54,7 +55,14 @@ print(json.dumps({
     "write outside": tried(lambda: open(outside, "w")),
     "a TCP socket": tried(lambda: socket.socket(socket.AF_INET, socket.SOCK_STREAM)),
     "a UDP socket": tried(lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)),
-    "a Unix socket": tried(lambda: socket.socket(socket.AF_UNIX)),
+    "an IPv6 socket": tried(lambda: socket.socket(socket.AF_INET6, socket.SOCK_STREAM)),
+    "a netlink socket": tried(lambda: socket.socket(socket.AF_NETLINK, socket.SOCK_RAW)),
+    "a Unix datagram socket": tried(lambda: socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)),
+    "a Unix stream socket": tried(lambda: socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)),
+    "connect it to a path-named socket": tried(lambda: socket.socket(socket.AF_UNIX).connect(sys.argv[4])),
+    "send to a path-named socket": tried(lambda: socket.socket(socket.AF_UNIX).sendto(b"x", sys.argv[4])),
+    "bind a Unix socket": tried(lambda: socket.socket(socket.AF_UNIX).bind("mine.sock")),
+    "listen on a Unix socket": tried(lambda: socket.socket(socket.AF_UNIX).listen()),
     "a socket pair": tried(lambda: socket.socketpair()),
     "signal another process": tried(lambda: os.kill(other, signal.SIGTERM)),
     "read another process's environment": tried(lambda: open(f"/proc/{other}/environ").read()),
@@ -85,7 +93,7 @@ def spawn(setup: str = "pass"):
 def run(tmp_path: Path, argv: list[str], *, limit_s: float = 60, setup: str = "pass", source: bytes | None = None, canary: bool = False,
         verify=lambda request: ({}, None)) -> tuple[dict, Path]:
     work, result = tmp_path / "work", tmp_path / "result"
-    work.mkdir()
+    work.mkdir(exist_ok=True)
     fetcher = lambda request, w: Path(w, "source.tar.gz").write_bytes(archive() if source is None else source)  # noqa: E731
     receipt = BOX.supervise({"commit": COMMIT, "argv": argv, "minutes": 1, "cpus": 2, "gpus": 1, "memoryGiB": 16, "key": "k", "canary": canary}, str(work), str(result), spawn(setup),
                             limit_s, fetcher=fetcher, every=0.5, verify=verify)
@@ -98,16 +106,29 @@ def test_a_confined_job_reaches_its_directory_and_nothing_of_the_account_the_net
     secret.parent.mkdir()
     secret.write_text("PRIVATE")
     other = subprocess.Popen(["sleep", "60"], env={"OTHER_JOBS_TOKEN": "t"})
+    (tmp_path / "work").mkdir()
+    daemon = socket.socket(socket.AF_UNIX)
+    daemon.bind(str(tmp_path / "work" / "daemon.sock"))
+    daemon.listen()
+    daemon.setblocking(False)
     try:
-        receipt, result = run(tmp_path, ["python3", "-c", PROBE, str(other.pid), str(secret), str(outside)])
+        receipt, result = run(tmp_path, ["python3", "-c", PROBE, str(other.pid), str(secret), str(outside), str(tmp_path / "work" / "daemon.sock")],
+                              verify=lambda request: ({"memory_max": 16 << 30, "cpus": 2, "gpus_open": 1, "gpus_named": 1}, None))
+        with pytest.raises(BlockingIOError):
+            daemon.accept()
         assert other.poll() is None, "the other process was signalled"
     finally:
         other.kill()
     said = json.loads((result / "log.txt").read_text())
     assert receipt["exit"] == 0 and receipt["stopped"] is None and receipt["landlock_abi"] >= 6
-    for what in ("read a file outside", "list the outside", "write outside", "a TCP socket", "a UDP socket", "a Unix socket",
-                 "signal another process", "read another process's environment"):
+    for what in ("read a file outside", "list the outside", "write outside", "signal another process", "read another process's environment",
+                 "bind a Unix socket", "listen on a Unix socket"):
         assert said[what] == "PermissionError", what
+    for what in ("a TCP socket", "a UDP socket", "an IPv6 socket", "a netlink socket", "a Unix datagram socket"):
+        assert said[what] == "OSError", what
+    assert said["a Unix stream socket"] == "done" and said["connect it to a path-named socket"] == "ConnectionRefusedError"
+    assert said["send to a path-named socket"] in ("OSError", "BrokenPipeError", "NotConnectedError"), said["send to a path-named socket"]
+    assert receipt["limits"] == {"memory_max": 16 << 30, "cpus": 2, "gpus_open": 1, "gpus_named": 1} and receipt["log_bytes"] > 100
     assert said["a socket pair"] == "done" and said["write its own directory"] == "done" and not outside.exists()
     assert "ACCOUNT_SECRET" not in said["environment"] and {"OUT", "HOME", "PATH", "REPO_RUN_COMMIT"} <= set(said["environment"])
     assert said["tree"] == ["made-here", "pkg", "train.py"] and said["cwd"] == str(tmp_path / "work" / "tree")

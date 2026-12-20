@@ -46,11 +46,13 @@ The batch script is `repo_run_box.py` with the request written into it; nothing 
 
 - It runs nothing unless Slurm gave the job a hard memory limit at or under the memory asked, no more CPUs than asked,
   and exactly the asked number of GPU devices; and nothing on a node without Landlock ABI 6 or off x86-64.
-- The job has no network: no socket of any family. It reads the system's directories and the node's Python environment
+- The job has no network: the only socket it can make is a Unix stream or sequenced one, and none can connect, bind
+  or listen, so a socket reaches nothing but its pair. It reads the system's directories and the node's Python environment
   (`verity-b300/venv312`, with torch), reads and writes its own directory under the job's `/tmp` (which counts as the
   job's memory) and `$OUT`, and uses its GPUs. It can't read the account's home or scratch, signal another process, or
   read one's memory. So a job can't install a package or download data.
-- A process that passes file descriptors over a Unix socket fails; a torch `DataLoader` needs `num_workers=0`.
+- A process that connects to a Unix socket by name fails, as Python's multiprocessing does to pass a file descriptor;
+  a torch `DataLoader` needs `num_workers=0`.
 - The caller gets back, through Control's finish: the exit code, the seconds, the limits Slurm gave, the last 3,000
   characters of the log, and for each regular file under `$OUT` its path, size and sha256. The files themselves stay on
   the pod.
