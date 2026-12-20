@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks.serving.artifacts import write_json
+from benchmarks.serving.comparison import plan_issue
+from benchmarks.serving.evidence import replay_evidence
 from benchmarks.serving.protocol import ServingTrial, measurement_window, traffic_arguments
 
 HERE = Path(__file__).resolve().parent
@@ -434,6 +436,16 @@ class Job:
         doc = json.loads(path.read_text())
         return doc.get("workloads") or doc.get("epochs") or []
 
+    def replay_issue(self, replayed: list[dict[str, Any]]) -> str | None:
+        """Check the current close against the replay and the same recording before scratch cleanup."""
+        store = self.store()
+        if store is None:
+            return "missing recording after replay"
+        record = json.loads((store / "record.json").read_text())
+        world = benchmark().named(self.configuration).world
+        return plan_issue(record) or replay_evidence(record["workloads"], self.rows["close"]["items"],
+                                                     replayed, world, store=store)
+
     def go(self, name: str, env: Mapping[str, str]) -> dict[str, Any]:
         got = self.phase(name)
         if isinstance(got, str):
@@ -455,6 +467,9 @@ class Job:
         if rc is None:
             return benchmark().row(name, False, "timeout", f"over {minutes:g} min", seconds, items=items, left=left)
         if rc == 0:
+            if name == "replay" and self.rows.get("close", {}).get("pass") is True:
+                if issue := self.replay_issue(items):
+                    return benchmark().row(name, False, benchmark().NO_EVIDENCE, issue, seconds, items=items, left=left)
             return benchmark().row(name, True, None, None, seconds, items=items, left=left)
         bad = next((i for i in items if i["pass"] is False), None)
         if bad is not None:

@@ -570,3 +570,26 @@ def test_interleaved_matching_arms_cannot_hide_drift_across_passes(toy, tmp_path
                                 "dataset": "1x1x2", "passes": 2}, tmp_path)
     assert not result.guard.held and "repeat" in result.guard.checked
     assert not any(result.samples.values())
+
+
+def test_session_rejects_replay_when_the_published_close_plan_disagrees(toy, tmp_path, monkeypatch):
+    run = in_process(toy)
+
+    def change_plan(argv, log, seconds, env):
+        rc = run(argv, log, seconds, env)
+        if argv[2] == "close":
+            path = Path(argv[argv.index("--out") + 1]) / "close.json"
+            doc = json.loads(path.read_text())
+            doc["epochs"][0]["launch_plan"][0]["by_rank"][0] += 1
+            path.write_text(json.dumps(doc))
+        return rc
+
+    monkeypatch.setattr(F, "RUN", change_plan)
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="check", configuration="toy",
+                phases=["record", "close", "replay"], workloads="1x1x2", blocks="0", checkpoint=toy["checkpoint"])
+    assert job({}) == 1
+    replay = job.rows["replay"]
+    assert replay["reason"] == "no-evidence" and "differs from close plan" in replay["detail"]
+    assert replay["items"][0]["pass"] is True

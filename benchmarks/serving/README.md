@@ -34,6 +34,14 @@ observations for `verity bench proving --served OUT`. Paced throughput includes 
 
 ## Serving phases
 
+When a session runs close followed by replay, a successful replay also requires the
+published close plan to agree with every reported rank and step. Before scratch cleanup
+the session checks the recording plan, advice digests, measured epochs and ordered HTTP
+outputs against emitted tokens. The replay phase reports `no-evidence` if this audit fails,
+even when the engine itself returned success. Its epoch rows remain available for diagnosis.
+Standalone replay can run without a published close. Use the offline report to check
+coverage in that case.
+
 `plain`, `settings` and `record` (`SERVED`) each serve with what the one before it serves with and one thing more, so
 the cost splits in two: plain to settings is what serving replayably costs (the configuration's environment, engine
 settings and pins, armed as a second engine arms them), settings to record what recording it costs. They serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
