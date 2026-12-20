@@ -135,11 +135,13 @@ class Recorded:
         self._engine.close()
 
 
-def _records(path: Path) -> Generator[dict[str, Any], None, None]:
+def _records(path: Path) -> Generator[dict[str, Any] | bytes, None, None]:
     with gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb") as stream:
         for line in stream:
             if not line.isspace():
-                yield json.loads(line)
+                # Recorded sorts keys. Keep its large launch event encoded until the
+                # consumer asks for that step. Other key orders still parse normally.
+                yield line if line.startswith(b'{"launches":') else json.loads(line)
 
 
 class Replayed:
@@ -154,15 +156,23 @@ class Replayed:
 
     def _take(self, kind: str, index: int) -> dict[str, Any]:
         """Consume one event and its reads, keeping only one event of lookahead."""
-        record = self._next
-        if record is None or record.get(kind) != index:
-            here = "nothing" if record is None else json.dumps(record)[:200]
+        record = json.loads(self._next) if isinstance(self._next, bytes) else self._next
+        if not isinstance(record, dict) or type(record.get(kind)) is not int or record[kind] != index:
+            here = "nothing" if record is None else "a different event"
             label = "boundary" if kind == "restore" else kind
             raise Refused("launch-diverged", f"{label} {index}: the stream holds {here} here")
         self._reads.clear()
         self._next = next(self._records, None)
-        while self._next is not None and "read" in self._next:
-            self._reads[tuple(self._next["read"])] = self._next
+        while isinstance(self._next, dict) and "read" in self._next:
+            key = self._next["read"]
+            if (not isinstance(key, list) or len(key) != 4 or type(key[0]) is not int or key[0] < 0
+                    or type(key[1]) is not int or key[1] < 0 or not isinstance(key[2], str)
+                    or type(key[3]) is not bool or "step" in self._next or "restore" in self._next):
+                raise Refused("launch-diverged", f"{kind} {index}: invalid read position")
+            position = key[0], key[1], key[2], key[3]
+            if position in self._reads:
+                raise Refused("launch-diverged", f"{kind} {index}: repeated read position")
+            self._reads[position] = self._next
             self._next = next(self._records, None)
         return record
 
