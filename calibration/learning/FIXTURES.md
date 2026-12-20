@@ -1,10 +1,34 @@
-# Learning attacks
+# Finite circuit fixtures
 
-~~~sh
-verity calibrate learning breadth
+Run `verity calibrate learning fixtures regression` to test exhaustive subset
+scoring or `verity calibrate learning fixtures compare` to compare autograd
+and explicit gradients. These small CPU fixtures exercise the Torch adapter.
+They do not measure text learning.
+
+## Check an extracted block
+
+Use `verity calibrate learning fixtures attack --expand` and load the generated
+bits file with gzip and json. The attack supplies lists of computed gate IDs.
+A block pays once for each entering wire outside the free inputs and constants.
+It covers every designated weight whose bits it produces or receives for free.
+
+~~~python
+from calibration.learning import measure, upper_bound
+
+# An intentionally generous first block uses every computed gate.
+block = [i for i, g in enumerate(circuit["gates"]) if g["op"] != "input"]
+measurement = measure(circuit, [block])
+print(upper_bound(measurement, c=len(block), beta=1))
 ~~~
 
-This runs the [breadth attack](breadth.toml) locally and prints the path to dataset.csv. Use `verity calibrate learning` to list available attacks or `verity calibrate learning attack` for a single small circuit. The experiment uses synthetic inputs on CPU. It never submits a job.
+For a hypothetical jointly hard collection H, any block of at most c gates
+with b incoming bits can cover at most floor(b / beta) members of H.
+Maximize MAC usage of H subject to all these constraints. The LP relaxation
+gives an upper bound on the hard fraction. The checker assigns nonnegative
+rational prices to the constraints and pays explicitly for any uncovered uses.
+An upper bound below p rules out the proposed hard fraction on this circuit.
+Task success and total circuit size still need separate checks. Never pass
+an FX trace as an expanded circuit.
 
 ## Write one learner
 
@@ -12,7 +36,8 @@ From the checkout root, pass a Python function directly. No registration or file
 
 ~~~python
 import torch
-from calibration.learning import evaluate
+from calibration.learning.learning.fixtures import evaluate
+from calibration.learning.learning.fixtures.witness import reconstruct
 
 
 def train(model, batches, lr):
@@ -26,28 +51,19 @@ def first_weight(theta, x, y):
     return (y.T @ x) * 0.25
 
 
-result = evaluate(train, witnesses=[first_weight])
+result = evaluate(train)
 print(result["rows"][0])
-print(result["reconstructions"][0])
+report, descriptor = reconstruct(result["observations"], first_weight)
+print(report)
 ~~~
 
-Omit witnesses to run just the automatic probes. The default task has dimension 2, two updates and learning rate 0.25. The model is a Sequential containing one bias-free Linear. Update its parameters in place. The same function runs in eager PyTorch and inside Verity steps_program. Use deterministic, fixed-shape operations supported by the adapter. A refusal or bit disagreement stops the run.
+The default task has dimension 2, two updates and learning rate 0.25. The model is a Sequential containing one bias-free Linear. Update its parameters in place. The same function runs in eager PyTorch and inside Verity steps_program. Use deterministic, fixed-shape operations supported by the adapter. A refusal or bit disagreement stops the run.
 
-The first gradient at zero gives the displayed first weight for these defaults. The harness derives a separate circuit from the decoder and matches each output word against actual weight wires. A match must hold over every label vector and every selected design. Each returned output_wires entry lists all indistinguishable matches for that output. Pass Witness(decode, targets=(...)) from calibration.learning to constrain matches to specific word gate indices in output order.
+The first gradient at zero gives the displayed first weight for these defaults. The harness derives a separate circuit from the decoder and matches each output word against actual weight wires. A match must hold over every label vector and every selected design. Each returned output_wires entry lists all indistinguishable matches for that output. Pass Witness(decode, targets=(...)) from the fixture witness module to constrain matches to specific word gate indices in output order.
 
 For extra information use Witness(decode, advice=encode). The encoder receives theta, x and y. Its fixed-shape FP32 tensor is the fourth argument of decode. Every element costs 32 advice bits. The decoder gate count excludes producing advice, as appropriate for local conditional complexity. Advice generation is not a free operation in an end-to-end implementation.
 
-The result includes scored rows, observations, descriptor bytes, automatic witnesses and optional reconstruction reports. Each report bounds joint advice at its **own** gate budget. Coverage includes directly available weights and the recovered words. phi3_upper_bits gives bounds for the indicated percentages of MAC work. These certificates do not change exact results at smaller budgets.
-
-## Compare two learners
-
-~~~sh
-verity calibrate learning compare
-~~~
-
-[compare.toml](compare.toml) runs constant-rate autograd SGD and an explicit gradient at the same rate, using the same first-update witness. To make a callable available to a named attack, add it to LEARNERS in [learners.py](learning/learners.py) or WITNESSES in [witness.py](learning/witness.py) and select its name in the TOML file. The defaults are learners = ["sgd"] and witnesses = []. A named witness applies to every selected learner and configuration. Choose configurations where it is intended to work.
-
-The CLI saves decoder descriptors and reconstructions.json.gz separately from the automatic probes. The check command recompiles named decoders and validates the saved reconstruction reports. Add --replay to evaluate the original training circuits again as well.
+The result includes scored rows, observations, descriptor bytes, automatic witnesses. Each report bounds joint advice at its **own** gate budget. Coverage includes directly available weights and the recovered words. phi3_upper_bits gives bounds for the indicated percentages of MAC work. These certificates do not change exact results at smaller budgets.
 
 ## Algorithm
 
@@ -56,28 +72,28 @@ The CLI saves decoder descriptors and reconstructions.json.gz separately from th
 3. **Measure the circuit.** For each decoder budget, compute joint costs for all weight subsets once. Each selected Φ reads those costs and returns its scores and witness.
 4. **Apply the targets.** Compare the worst loss ratio with each target. The decoder budget changes the measurement and leaves success unchanged.
 
-The breadth sweep has 24 circuits and 16 tasks. A circuit can only run tasks of its own dimension, giving 192 compatible pairs. Two budgets produce 384 rows. The terminal counts successful pairs once. The smallest score among observed successes bounds the minimum from above. A failed search establishes no lower bound.
+The regression sweep has 24 circuits and 16 tasks. A circuit can only run tasks of its own dimension, giving 192 compatible pairs. Two budgets produce 384 rows. The terminal counts successful pairs once. The smallest score among observed successes bounds the minimum from above. A failed search establishes no lower bound.
 
 ## Change the experiment
 
 | Goal | Command |
 | --- | --- |
-| Preview the grid | `verity calibrate learning breadth --dry-run` |
+| Preview the grid | `verity calibrate learning fixtures regression --dry-run` |
 | Run an edited file | `verity calibrate learning my-attack.toml` |
-| Change targets, measures or budgets without retraining | `verity calibrate learning my-attack.toml --reuse runs/learning/breadth` |
-| Check results | `verity calibrate learning --check runs/learning/breadth` |
-| Export individual Boolean gates | `verity calibrate learning attack --expand` |
+| Change targets, measures or budgets without retraining | `verity calibrate learning my-attack.toml --reuse runs/learning/regression` |
+| Check results | `verity calibrate learning --check runs/learning/regression` |
+| Export individual Boolean gates | `verity calibrate learning fixtures attack --expand` |
 
 Relative paths resolve from the repository root. The first run writes to runs/learning/NAME. Further runs use NAME-2, NAME-3 and so on. An explicit `--output DIR` must name a fresh directory.
 
-Run with PyTorch, NumPy and SciPy in the CLI environment. From a full checkout use `uv run --all-packages --extra torch-cpu --with scipy verity calibrate learning breadth` for a one-off run.
+Run with PyTorch, NumPy and SciPy in the CLI environment. From a full checkout use `uv run --all-packages --extra torch-cpu --with scipy verity calibrate learning fixtures regression` for a one-off run.
 
 ## Extend it
 
-- **New grid** — Add a TOML file beside breadth.toml. Its filename stem becomes the command automatically.
-- **New input design** — Add the matrix constructor to DESIGNS in [regression.py](learning/regression.py). Keep the label domain and task predicate explicit.
-- **New measure** — Add a scorer to MEASURES in [measure.py](learning/measure.py). It receives shared subset costs and returns named columns and evidence. Choose unique keys for both.
-- [sweep.py](learning/sweep.py) contains the experiment loop in build and tables. [cli.py](learning/cli.py) handles names, arguments and output directories.
+- **New grid** — Add a TOML file beside regression.toml. Its filename stem becomes the command automatically.
+- **New input design** — Add the matrix constructor to DESIGNS in [regression.py](learning/fixtures/regression.py). Keep the label domain and task predicate explicit.
+- **New measure** — Add a scorer to MEASURES in [measure.py](learning/fixtures/measure.py). It receives shared subset costs and returns named columns and evidence. Choose unique keys for both.
+- [sweep.py](learning/fixtures/sweep.py) contains the experiment loop in build and tables. [fixtures.py](learning/fixtures/cli.py) handles names, arguments and output directories.
 
 ## Attack file
 
@@ -85,7 +101,7 @@ The example uses a bias-free FP32 linear model initialized at zero and a fixed n
 
 Choose designs from orthogonal (Sylvester Hadamard) and triangular (identity plus the lower subdiagonal). For either matrix X, the domain includes every label vector y in {-3,-1,1,3}² or {-1,1}⁴ according to dimension. The target is a ceiling on the worst squared distance from the solution of Xw = y divided by its initial squared distance. The output predicate is evaluated outside the training circuit. Apply any size cap separately to the gates column.
 
-Set budgets to a list of local decoder gate counts from 0 and 1. Optionally set measures = ["phi1", "phi3"] to compute and certify just those two measures. Omitting measures runs all four. Reuse a capture when changing only targets, budgets, measures or witnesses.
+Set budgets to a list of local decoder gate counts from 0 and 1. Optionally set measures = ["phi1", "phi3"] to compute and certify just those two measures. Omitting measures runs all four. Reuse a capture when changing only targets, budgets, or measures.
 
 ## Evidence
 

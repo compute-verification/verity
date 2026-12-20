@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 HERE = ROOT / "calibration/learning"
 sys.path.insert(0, str(HERE))
-from learning.measure import probe  # noqa: E402
+from learning.fixtures.measure import probe  # noqa: E402
 
 
 def invoke(*args):
@@ -34,7 +34,12 @@ class Learning(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "output"
             named = invoke("fixtures", "regression", "--dry-run", "--output", dest)
-            custom = invoke(HERE / "regression.toml", "--dry-run", "--output", dest)
+            custom = invoke(
+                HERE / "learning/fixtures/regression.toml",
+                "--dry-run",
+                "--output",
+                dest,
+            )
             self.assertEqual(named.returncode, 0, named.stderr)
             self.assertEqual(custom.stdout, named.stdout)
             self.assertIn("192 compatible pairs, 384 rows", named.stdout)
@@ -68,13 +73,18 @@ class Learning(unittest.TestCase):
     def test_run_and_expand(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "result"
-            result = invoke(HERE / "attack.toml", "--output", root, "--expand")
+            result = invoke(
+                HERE / "learning/fixtures/attack.toml", "--output", root, "--expand"
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             with (root / "dataset.csv").open() as f:
                 rows = list(csv.DictReader(f))
             self.assertEqual(len(rows), 8)
             self.assertNotEqual(
-                invoke(HERE / "attack.toml", "--output", root).returncode, 0
+                invoke(
+                    HERE / "learning/fixtures/attack.toml", "--output", root
+                ).returncode,
+                0,
             )
             with gzip.open(root / "observations.json.gz") as f:
                 (record,) = json.load(f)
@@ -112,9 +122,16 @@ class Learning(unittest.TestCase):
                 self.assertEqual(m["weight"], m["right"])
                 self.assertEqual(len(m["gates"]), record["fma_gates"])
             self.assertEqual(len(circuit["macs"]), len(record["macs"]))
+            from learning.conjectures.weights import measure, upper_bound
+
+            # A complete block reconstructs all weights from free inputs.
+            measured = measure(circuit, [range(first, len(values))])
+            self.assertEqual(upper_bound(measured, len(values) - first, 1), 0)
+            self.assertEqual(upper_bound(measured, len(values) - first - 1, 1), 1)
             spec = Path(tmp) / "selection.toml"
             spec.write_text(
-                (HERE / "attack.toml").read_text() + '\nmeasures = ["phi3"]\n'
+                (HERE / "learning/fixtures/attack.toml").read_text()
+                + '\nmeasures = ["phi3"]\n'
             )
             target = Path(tmp) / "rescore"
             res = invoke(spec, "--reuse", root, "--output", target)
@@ -145,19 +162,20 @@ class Learning(unittest.TestCase):
                     [e["output"] for e in a["trials"][design]],
                     [e["output"] for e in b["trials"][design]],
                 )
-            with gzip.open(root / "reconstructions.json.gz") as f:
-                reports = json.load(f)
-            self.assertEqual(len(reports), 2)
-            self.assertEqual(len({r["decoder"] for r in reports.values()}), 1)
-            for report in reports.values():
+            from learning.fixtures.witness import first_update, reconstruct
+
+            self.assertFalse((root / "reconstructions.json.gz").exists())
+            reports = [reconstruct(record, first_update)[0] for record in (a, b)]
+            self.assertEqual(len({r["decoder"] for r in reports}), 1)
+            for report in reports:
                 self.assertEqual(report["advice_bits"], 0)
                 self.assertGreater(report["gates"], 1)
                 for domain in report["domains"].values():
                     self.assertEqual(domain["phi3_upper_bits"]["100"], 0)
 
     def test_python_program_with_advice_and_wrong_decoder(self):
-        from learning import evaluate
-        from learning.witness import Witness, first_update, reconstruct
+        from learning.fixtures import evaluate
+        from learning.fixtures.witness import Witness, first_update, reconstruct
 
         def train(model, batches, lr):
             import torch
@@ -169,8 +187,11 @@ class Learning(unittest.TestCase):
         def decode(theta, x, y, advice):
             return theta + advice
 
-        result = evaluate(train, witnesses=[Witness(decode, advice=first_update)])
-        self.assertEqual(result["reconstructions"][0]["advice_bits"], 64)
+        result = evaluate(train)
+        report, _ = reconstruct(
+            result["observations"], Witness(decode, advice=first_update)
+        )
+        self.assertEqual(report["advice_bits"], 64)
         self.assertEqual(len(result["rows"]), 8)
 
         def wrong(theta, x, y):
@@ -182,3 +203,21 @@ class Learning(unittest.TestCase):
             reconstruct(
                 result["observations"], Witness(first_update, targets=(999, 998))
             )
+
+    def test_weight_cover(self):
+        from fractions import Fraction
+
+        from learning.conjectures.weights import measure, upper_bound
+
+        # Three weights all depend on one nonfree input bit. Each pair costs one.
+        gates = [dict(op="input", sources=[]), dict(op="xor", sources=[0, 0])]
+        gates.extend(dict(op="xor", sources=[1, 0]) for _ in range(3))
+        circuit = dict(gates=gates, macs=[dict(weight=[i]) for i in (2, 3, 4)])
+        m = measure(circuit, [[2, 3], [3, 4], [2, 4]])
+        self.assertEqual(upper_bound(m, 2, 1), Fraction(1, 2))
+        self.assertEqual(upper_bound(m, 1, 1), 1)
+        circuit["macs"].append(dict(weight=[2]))
+        m = measure(circuit, [[1, 2, 2]])
+        self.assertEqual(upper_bound(m, 2, 1), Fraction(1, 2))
+        with self.assertRaises(ValueError):
+            measure(circuit, [[-1]])

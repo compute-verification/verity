@@ -20,11 +20,11 @@ def first_update(theta, x, y):
     return (y.T @ x) * 0.25
 
 
-WITNESSES = {"first_update": Witness(first_update)}
-
-
 def reconstruct(r, witness):
     """Match a single fixed decoder to actual weight wires over the whole input domain."""
+    from .sweep import imports
+
+    imports()
     import torch
     from verity_torch.frontend.derive import derive
     from verity_torch.frontend.rules.training import training_rules
@@ -119,6 +119,7 @@ def reconstruct(r, witness):
             if 100 * t["covered_fmas"] >= q * len(r["macs"])
         }
     return {
+        "circuit": r["id"],
         "decoder": key,
         "gates": gates,
         "advice_bits": advice_bits,

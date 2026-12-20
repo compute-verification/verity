@@ -19,8 +19,6 @@ SPLITS = {
 }
 
 
-
-
 def emit(record):
     line = json.dumps(record, separators=(",", ":"), allow_nan=False)
     require(len(line) < 2600, "metric size")

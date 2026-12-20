@@ -4,10 +4,10 @@ import argparse
 import tempfile
 from pathlib import Path
 
+from ..corpus import destination
 from . import require, sweep
-from .corpus import destination
 
-HERE = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parent
 
 
 def resolve(name):

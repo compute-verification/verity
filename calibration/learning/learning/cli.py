@@ -9,7 +9,7 @@ from pathlib import Path
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and (argv[0] in ("fixtures", "--check") or argv[0].endswith(".toml")):
-        from . import fixtures
+        from .fixtures import cli as fixtures
 
         return fixtures.main(argv[1:] if argv[0] == "fixtures" else argv)
     p = argparse.ArgumentParser(

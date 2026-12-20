@@ -14,11 +14,13 @@ from shutil import copyfile
 from . import regression, require
 from .learners import LEARNERS
 from .measure import MEASURES, probe
-from .witness import WITNESSES, reconstruct
 
 
 def attack(path):
-    return parse(path.read_bytes())
+    # Old captures bundled decoder requests. Only score their finite tables.
+    data = tomllib.loads(path.read_text())
+    data.pop("witnesses", None)
+    return validate(data)
 
 
 def parse(raw):
@@ -29,14 +31,12 @@ def validate(data):
     data = data.copy()
 
     learners = data.pop("learners", ["sgd"])
-    witnesses = data.pop("witnesses", [])
-    for names, known in ((learners, LEARNERS), (witnesses, WITNESSES)):
-        require(
-            isinstance(names, list)
-            and all(isinstance(n, str) and n in known for n in names)
-            and len(names) == len(set(names)),
-            f"expected distinct names from {list(known)}",
-        )
+    require(
+        isinstance(learners, list)
+        and all(isinstance(n, str) and n in LEARNERS for n in learners)
+        and len(set(learners)) == len(learners),
+        "invalid learners",
+    )
     require(learners, "empty learner list")
     measures = data.pop("measures", list(MEASURES))
     require(
@@ -84,7 +84,7 @@ def validate(data):
     )
     for name in ("rates", "targets"):
         data[name] = list(map(float, data[name]))
-    return dict(data, measures=measures, learners=learners, witnesses=witnesses)
+    return dict(data, measures=measures, learners=learners)
 
 
 def grid(spec):
@@ -119,7 +119,7 @@ def descriptor(root, key):
 
 
 def imports():
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     paths = [str(root / p) for p in (".", "adapters/torch", "adapters/vllm")]
     sys.path[:0] = [p for p in paths if p not in sys.path]
 
@@ -228,33 +228,9 @@ def tables(records, spec, certificates=None):
     return rows, certs
 
 
-def manual(root, records, spec, checking=False):
-    if not spec["witnesses"]:
-        return
-    imports()
-    evidence = {}
-    for r, name in product(records, spec["witnesses"]):
-        report, raw = reconstruct(r, WITNESSES[name])
-        evidence[f"{r['id']}/{name}"] = report
-        key = report["decoder"]
-        if checking:
-            require(descriptor(root, key) == raw, "decoder descriptor mismatch")
-        else:
-            (root / (key + ".json.gz")).write_bytes(gzip.compress(raw, mtime=0))
-            print(
-                f"{r.get('learner', 'sgd')} / {name}: {report['gates']} gates, {report['advice_bits']} advice bits"
-            )
-    path = root / "reconstructions.json.gz"
-    if checking:
-        require(read_json(path) == evidence, "reconstruction evidence mismatch")
-    else:
-        write_json(path, evidence)
-
-
 def check(root, replay=False):
     spec = attack(root / "attack.toml")
     records = load(root, spec, replay)
-    manual(root, records, spec, checking=True)
     saved = read_json(root / "witnesses.json.gz")
     rows, certs = tables(records, spec, saved)
     require(saved.keys() == certs.keys(), "unexpected witnesses")
@@ -281,7 +257,6 @@ def build(root, spec, reuse=None, expand=False):
     else:
         records = capture(root, spec)
 
-    manual(root, records, spec)
     rows, certs = tables(records, spec)
     write_csv(root / "dataset.csv", rows)
     write_json(root / "witnesses.json.gz", certs)

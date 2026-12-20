@@ -1,6 +1,4 @@
-"""Evaluate a PyTorch learner and optional operand reconstruction programs."""
+"""Independent measurements on exported Boolean circuits."""
+from .learning.conjectures.weights import measure, upper_bound
 
-from .learning import evaluate
-from .learning.witness import Witness
-
-__all__ = ["Witness", "evaluate"]
+__all__ = ["measure", "upper_bound"]

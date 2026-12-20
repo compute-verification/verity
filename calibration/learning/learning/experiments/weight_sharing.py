@@ -85,7 +85,7 @@ def run(train, valid, seed, root, metadata):
     )
     order = list(ARMS)
     random.Random(seed).shuffle(order)
-    result = dict(
+    config = dict(
         metadata,
         seed=seed,
         width=width,
@@ -93,8 +93,8 @@ def run(train, valid, seed, root, metadata):
         context=length,
         steps=cuts,
         target=TARGET,
-        curves={},
     )
+    result = dict(config, curves={})
     for arm in order:
         row = dict(arm=arm, loss_bpb=[], trace=None)
         try:
@@ -126,9 +126,7 @@ def run(train, valid, seed, root, metadata):
         except Exception as error:
             row.update(ok=False, error=type(error).__name__)
         if root:
-            corpus.append(
-                root, {**{k: v for k, v in result.items() if k != "curves"}, **row}
-            )
+            corpus.append(root, config | row)
         result["curves"][arm] = row
     result["ok"] = all(r["ok"] for r in result["curves"].values())
     return result
