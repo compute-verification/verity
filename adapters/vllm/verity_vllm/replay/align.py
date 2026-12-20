@@ -4,7 +4,8 @@ refused.
 What alignment establishes, rank by rank: each launch is the planned one (symbol, entry, constants, warps, grid); each
 port lies in its argument as its view says; each input piece that is an output of this step and rank is read where its
 writer wrote it, unchanged since (through copies and views); and an input of registered weights is written by no launch
-of the step. It does not compare an input piece of another kind (tokens, constants, padding, carried rows, another rank's
+of the step. Carried ports compare observed output rows even across steps in the same replay block.
+It does not compare an input piece of another kind (tokens, constants, padding, carried rows, another rank's
 outputs) with anything: those values reach a block from the replay's memory, and the emitted tokens are the check on
 them."""
 
@@ -128,11 +129,15 @@ class _Writes:
         return None
 
 
-def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader) -> Alignment:
+PriorRows = Mapping[Output, np.ndarray]
+
+
+def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader,
+          prior: PriorRows | None = None) -> Alignment:
     """Pair ``seen`` with rank ``rank``'s planned launches in order and hold each as the module docstring says, a paged
     port's slots read from ``reader``. Refused ``launch-diverged`` naming the step, rank and launch of the first
     difference, or a launch left over on either side; ``kernel-missing`` for a port in slots its launch does not locate."""
-    steps = aligning(plan, rank, seen, reader)
+    steps = aligning(plan, rank, seen, reader, prior)
     while True:
         try:
             next(steps)
@@ -140,8 +145,8 @@ def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader) -
             return done.value
 
 
-def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
-             ) -> Generator[int, None, Alignment]:
+def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader,
+             prior: PriorRows | None = None) -> Generator[int, None, Alignment]:
     """`align`, yielding each planned launch's index as it aligns: what aligned before a refusal is what was yielded."""
     planned = plan.launches[rank]
     log = _Writes()
@@ -164,7 +169,7 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
             # Paged calls share immutable slot tables. Scope both caches to this
             # binding so the next launch need not keep its predecessor's tensors.
             launched = cache(partial(_launch, reader, rank, at))
-            _bind(plan, rank, k, planned[k], launched, log, ports, reader)
+            _bind(plan, rank, k, planned[k], launched, log, ports, reader, prior)
         observed.append(index)
         yield k
     if len(observed) < len(planned):
@@ -263,7 +268,7 @@ def _signature(planned: Planned, op: Observed) -> None:
 
 
 def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launched, log: _Writes,
-          ports: dict[CallId, dict[str, tuple[Storage, ...]]], reader: Reader) -> None:
+          ports: dict[CallId, dict[str, tuple[Storage, ...]]], reader: Reader, prior: PriorRows | None) -> None:
     """Locate every port of the launch's calls, hold each input to its sources as its launch began, then enter the
     launch's writes, but for an output an earlier launch holds, which is no write of this one. A wired port may read
     an earlier call of the same launch."""
@@ -281,7 +286,7 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launche
                     there, at_slots, mark = launched(k if place.launch is None else place.launch)
                     if place.carried:
                         _by_value(plan, rank, k if place.launch is None else place.launch, place, call.rows, pieces,
-                                  reader)
+                                  reader, prior)
                     else:
                         _hold(_place(place, call.rows, there, at_slots, repeat=False), pieces, plan, rank, log, mark,
                               ports)
@@ -310,8 +315,8 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launche
 
 
 def _by_value(plan: StepPlan, rank: int, k: int, place: Argument, rows: range | None, pieces: tuple[Source, ...],
-              reader: Reader) -> None:
-    """Hold a carried port (`Argument.carried`) row by row: each output piece of this step and rank, as its writer's
+              reader: Reader, prior: PriorRows | None = None) -> None:
+    """Hold a carried port (`Argument.carried`) row by row: each output piece of this rank, as its writer's
     port held it as that launch ended, element for element, the wider's high bits zero; its prompt tokens and advised
     rows passed over."""
     if place.rows is not Rows.PER_TOKEN or rows is None:
@@ -323,28 +328,44 @@ def _by_value(plan: StepPlan, rank: int, k: int, place: Argument, rows: range | 
         if isinstance(piece, (Tokens, Advised)):
             at += piece.rows.stop - piece.rows.start if isinstance(piece, Tokens) else piece.rows
             continue
-        if not isinstance(piece, Output) or not _local(piece, plan, rank) or piece.columns is not None:
-            raise Refused("launch-diverged", f"carried {place.argument} reads {piece}, no prompt tokens, advice or rows "
-                                             "of an output of this step and rank")
+        if not isinstance(piece, Output) or piece.call.rank != rank or piece.columns is not None:
+            raise Refused("launch-diverged", f"unsupported source {piece} of carried {place.argument}")
         c = piece.call
-        writer = plan.launches[rank][c.launch].launch.calls[c.call]
-        out = writer.outputs[piece.port]
-        if writer.rows is None or not (out.rows is Rows.PER_TOKEN or isinstance(out.rows, tuple)):
-            raise Refused("launch-diverged", f"carried {place.argument} reads {piece.port} of {c}, not one row a token")
-        value = reader.read(rank, c.launch if out.launch is None else out.launch, out.argument, True)
-        if isinstance(out.rows, tuple):
-            value = np.concatenate([value[tuple(slice(a, a + n) for a, n in zip(w.start, w.size, strict=True))]
-                                    .transpose(w.order).ravel() for w in out.rows]).reshape(len(writer.rows), -1)
+        if c.step == plan.step:
+            value = writer_rows(plan, piece, reader)
+        elif c.step < plan.step and prior is not None and piece in prior:
+            value = prior[piece]
         else:
-            value = value.reshape(len(value), -1)[writer.rows.start:writer.rows.stop]
-        if piece.rows is not None:
-            value = value[piece.rows.start:piece.rows.stop]
+            raise Refused("values-unavailable", f"no earlier writer for carried {place.argument} from {piece}")
         mine = got[at:at + len(value)]
         if mine.shape != value.shape or not np.array_equal(_unsigned(mine), _unsigned(value)):
             raise Refused("launch-diverged", f"rows {at}:{at + len(value)} of carried {place.argument} hold "
                                              f"{mine.ravel().tolist()[:8]}, where {piece.port} of {c} is "
                                              f"{value.ravel().tolist()[:8]}")
         at += len(value)
+
+
+def writer_rows(plan: StepPlan, piece: Output, reader: Reader) -> np.ndarray:
+    """Read the original writer's rows before advancing the engine. Preserve the full argument width."""
+    c = piece.call
+    rank = c.rank
+    if c.step != plan.step or piece.columns is not None:
+        raise Refused("launch-diverged", f"invalid carried output {piece} for step {plan.step}")
+    writer = plan.launches[rank][c.launch].launch.calls[c.call]
+    out = writer.outputs[piece.port]
+    if writer.rows is None or not (out.rows is Rows.PER_TOKEN or isinstance(out.rows, tuple)):
+        raise Refused("launch-diverged", f"carried output {piece.port} of {c}, not one row a token")
+    value = reader.read(rank, c.launch if out.launch is None else out.launch, out.argument, True)
+    if isinstance(out.rows, tuple):
+        value = np.concatenate([value[tuple(slice(a, a + n) for a, n in zip(w.start, w.size, strict=True))]
+                                .transpose(w.order).ravel() for w in out.rows]).reshape(len(writer.rows), -1)
+    else:
+        value = value.reshape(len(value), -1)[writer.rows.start:writer.rows.stop]
+    if piece.rows is not None:
+        value = value[piece.rows.start:piece.rows.stop]
+    if not len(value) or (piece.rows is not None and len(value) != piece.rows.stop - piece.rows.start):
+        raise Refused("launch-diverged", f"missing writer rows for {piece}")
+    return value
 
 
 def _unsigned(value: np.ndarray) -> np.ndarray:
@@ -724,8 +745,9 @@ def _copied_box(s: Storage, entry: _Write) -> Storage:
     of = {dest.strides[d]: d for d in dims}
     mapped = [of.get(t) for t in s.strides]
     used = [d for n, d in zip(s.shape, mapped, strict=True) if n > 1]
-    if left or None in used or len(set(used)) != len(used) or \
-            not all(0 <= at[d] <= at[d] + n <= dest.shape[d] for n, d in zip(s.shape, mapped, strict=True) if n > 1) or \
+    if left or len(set(used)) != len(used) or \
+            not all(d is not None and 0 <= at[d] <= at[d] + n <= dest.shape[d]
+                    for n, d in zip(s.shape, mapped, strict=True) if n > 1) or \
             not all(0 <= i < max(m, 1) for i, m in zip(at, dest.shape, strict=True)):
         raise other
     return replace(source, offset=source.offset + sum(i * t for i, t in zip(at, source.strides, strict=True)),

@@ -19,7 +19,7 @@ from .advice import Close, Header, parse
 from .compiler.circuit import Application, Emitted, Prechecked, ReplayBlock
 from .compiler.circuit import size as circuit_size
 from .compiler.epoch import Compiler, digest
-from .compiler.plan import CallId, StepPlan
+from .compiler.plan import CallId, Output, StepPlan
 from .configuration import Configuration
 from .errors import Reason, Refused
 from .extensions import Extensions
@@ -27,9 +27,9 @@ from .model.describe import Model
 from .model.weights import Region
 from .recorder.boundary import INDEX, read_boundary, read_rows
 from .recorder.arming import cover
-from .replay.align import Observed, align, aligning
+from .replay.align import Observed, PriorRows, align, aligning, writer_rows
 from .replay.engine import SecondEngine
-from .replay.values import Values, application_values, emitted, keep
+from .replay.values import Values, application_values, carried_outputs, emitted, keep
 from .store import Layout
 
 Block = ReplayBlock | Application
@@ -263,8 +263,8 @@ class Epoch:
         calls = {s: [held.call for _, held in at] for s, at in steps.items()}
         out: dict[Block, tuple[Values, Values]] = {}
         emissions = _Emissions(self)
-        for plan, seen, engine in _replaying(self, block, range(block.steps.start, max(steps) + 1), calls):
-            alignments = [align(plan, rank, seen[rank], engine) for rank in range(len(seen))]
+        for plan, seen, engine, prior in _replaying(self, block, range(block.steps.start, max(steps) + 1), calls):
+            alignments = [align(plan, rank, seen[rank], engine, prior) for rank in range(len(seen))]
             served = emissions.step(plan)
             for rank in range(len(seen)):
                 _check_tokens(plan, engine, rank, served)
@@ -327,7 +327,7 @@ def capture_steps(epoch: Epoch) -> int:
         raise Refused("values-unavailable", "the epoch's values are released")
     count = 0
     for block in epoch._compiler.replay_blocks:
-        for plan, seen, _ in _replaying(epoch, block, block.steps, {}):
+        for plan, seen, _, _ in _replaying(epoch, block, block.steps, {}):
             if not all(seen) or not all(plan.launches):
                 raise Refused("launch-diverged", f"step {plan.step}: empty rank in capture or plan")
             count += 1
@@ -353,7 +353,7 @@ def iter_aligned(epoch: Epoch) -> Iterator[Aligned]:
         emissions = _Emissions(epoch)
         steps = iter(block.steps)
         try:
-            for plan, seen, engine in _replaying(epoch, block, block.steps, {}):
+            for plan, seen, engine, prior in _replaying(epoch, block, block.steps, {}):
                 next(steps)
                 served: dict[int, tuple[int, ...]] | Refused
                 try:
@@ -370,7 +370,7 @@ def iter_aligned(epoch: Epoch) -> Iterator[Aligned]:
                             error = e
                     n, diverged = 0, None
                     try:
-                        for _ in aligning(plan, rank, seen[rank], engine):
+                        for _ in aligning(plan, rank, seen[rank], engine, prior):
                             n += 1
                     except Refused as e:
                         diverged = e
@@ -404,7 +404,7 @@ def _row(block: ReplayBlock, step: int, rank: int, planned: int, n: int, diverge
 
 
 def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[int, Sequence[CallId]]
-               ) -> Iterator[tuple[StepPlan, tuple[tuple[Observed, ...], ...], SecondEngine]]:
+               ) -> Iterator[tuple[StepPlan, tuple[tuple[Observed, ...], ...], SecondEngine, PriorRows]]:
     """Steps ``steps`` of ``block`` on the epoch's second engine, restored at its boundary: each one's plan and the
     launches each rank made, the moments of the calls ``asked`` kept. Refused ``launch-diverged`` for a step replayed
     on another number of ranks than the configuration's."""
@@ -413,12 +413,19 @@ def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[in
     engine, world = epoch._second, epoch._configuration.world
     opening = epoch._compiler.opening(block.boundary)
     engine.restore(epoch.layout, opening.boundary, opening.waiting)
+    needed = carried_outputs(epoch._compiler.plan(s) for s in steps)
+    prior: dict[Output, np.ndarray] = {}
     for s in steps:
         scheduled, plan = epoch._compiler.scheduled(s), epoch._compiler.plan(s)
-        seen = engine.step(scheduled.step, scheduled.joining, scheduled.finished, keep(plan, asked.get(s, ())))
+        seen = engine.step(scheduled.step, scheduled.joining, scheduled.finished,
+                           keep(plan, asked.get(s, ()), needed.get(s, ())))
         if len(seen) != world:
             raise Refused("launch-diverged", f"step {s}: {len(seen)} ranks replayed, the configuration has {world}")
-        yield plan, seen, engine
+        yield plan, seen, engine, prior
+        # Engine storage may be reused at the next step. Copy only live rows, never an entire writer tensor.
+        prior = {p: v for p, v in prior.items() if needed[p.call.step][p] > s}
+        for piece in needed.get(s, ()):
+            prior[piece] = writer_rows(plan, piece, engine).copy()
 
 
 class _Emissions:

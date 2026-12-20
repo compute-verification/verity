@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left
-from collections.abc import Collection, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from itertools import accumulate
 
 import numpy as np
@@ -15,7 +16,7 @@ from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.types import Type
 
 from ..compiler.circuit import Application, Canonical, Template, applications, template
-from ..compiler.plan import Advised, CallId, Constant, Output, Source, StepPlan, Weights, output
+from ..compiler.plan import Advised, CallId, Constant, Output, Planned, Source, StepPlan, Weights, output
 from ..errors import Refused, where
 from ..kernels.kernel import Argument, Call, Columns, Gather, Indexed, Paged, Rows, ViewRule, Wired, ZeroPad
 from .align import ITEMSIZE, Alignment, Reader, pages
@@ -53,11 +54,34 @@ def application_values(application: Application, plan: StepPlan, alignment: Alig
     return step.inputs(cid, application.row, registered=False), step.outputs(cid, application.row)
 
 
-def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], ...]:
+def _carried(planned: Planned) -> Iterator[tuple[Argument, tuple[Source, ...]]]:
+    """Ports whose rows alignment compares by value, with the sources for those rows."""
+    for call, sources in zip(planned.launch.calls, planned.sources, strict=True):
+        for port, a in call.inputs.items():
+            if isinstance(a, Argument) and a.carried:
+                yield a, sources[port]
+
+
+def carried_outputs(plans: Iterable[StepPlan]) -> dict[int, dict[Output, int]]:
+    """Group cross-step carried rows by producer step, with their last consumer in replay order."""
+    needed: dict[int, dict[Output, int]] = defaultdict(dict)
+    for plan in plans:
+        ports = (pieces for launches in plan.launches for planned in launches for _, pieces in _carried(planned))
+        for pieces in ports:
+            for piece in pieces:
+                if isinstance(piece, Output) and piece.call.step < plan.step:
+                    needed[piece.call.step][piece] = plan.step
+    return needed
+
+
+def keep(plan: StepPlan, asked: Collection[CallId], later: Collection[Output] = ()) -> tuple[frozenset[Moment], ...]:
     """By rank, the moments `application_values` reads for the ``asked`` calls of ``plan`` (a call it computes, every
     input of it), those `emitted` reads, and every paged view's slots, copy's indices and carried port, which alignment
-    reads: what the second engine keeps of the step."""
+    reads, including outputs needed by later steps (``later``)."""
     out: list[set[Moment]] = [set() for _ in plan.launches]
+    for retained in later:
+        rank, moments = _moment(plan, retained)
+        out[rank].update(moments)
     todo, seen = list(asked), set()
     while todo:
         cid = todo.pop()
@@ -86,14 +110,12 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
             out[rank].update((k if a.launch is None else a.launch, a.view.slots, False) for call in planned.launch.calls
                              for a in (*call.inputs.values(), *call.outputs.values())
                              if isinstance(a, Argument) and isinstance(a.view, Paged))
-            for call, sources in zip(planned.launch.calls, planned.sources, strict=True):
-                for port, a in call.inputs.items():
-                    if isinstance(a, Argument) and a.carried:
-                        out[rank].add(_at(a, k, False))
-                        for piece in sources[port]:
-                            if isinstance(piece, Output):
-                                writer, moments = _moment(plan, piece)
-                                out[writer].update(moments)
+            for a, pieces in _carried(planned):
+                out[rank].add(_at(a, k, False))
+                for piece in pieces:
+                    if isinstance(piece, Output) and piece.call.step == plan.step:
+                        writer, moments = _moment(plan, piece)
+                        out[writer].update(moments)
             out[rank].update((k, name, False) for c in planned.launch.copies
                              for name in ((c.table, c.starts) if isinstance(c, Gather) else
                                           (c.index,) if isinstance(c, Indexed) else ()))
@@ -292,6 +314,8 @@ def _moments(place: Argument, moment: Moment) -> set[Moment]:
 def _moment(plan: StepPlan, piece: Output) -> tuple[int, set[Moment]]:
     """The rank of ``piece``'s writer, and the moments it is read at."""
     c = piece.call
+    if c.step != plan.step:
+        raise Refused("values-unavailable", f"writer {c} is outside step {plan.step}")
     place = _call(plan, c).outputs[piece.port]
     return c.rank, _moments(place, _at(place, c.launch, True))
 

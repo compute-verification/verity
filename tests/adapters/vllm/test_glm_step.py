@@ -231,3 +231,68 @@ def test_a_later_draft_pass_attends_to_the_keys_the_first_selected() -> None:
     keys = [[c.inputs["rows"].rows[0].size[0] for c in p.launch.calls] for p in attended]
     assert keys == [list(range(1, 9)), [8], [8], [8], [8]]
     assert all(sum(o.rows.stop - o.rows.start for o in p.sources[0]["rows"]) == 8 for p in attended[1:])
+
+
+def test_accepted_draft_reads_its_prefill_writer_before_decode_reuses_storage() -> None:
+    """The shifted embedding reads a draft from prefill. Decode has a different call at that launch."""
+    from types import SimpleNamespace as NS
+
+    import numpy as np
+
+    from verity_vllm.adapter import _replaying
+    from verity_vllm.errors import Refused
+    from verity_vllm.kernels.kernel import Argument
+    from verity_vllm.replay.align import _by_value
+    from verity_vllm.replay.values import carried_outputs
+
+    c = dataclasses.replace(load("glm53-7l-fp8-b300-tp1-mtp5"), capture_sizes=())
+    dispatch = DEFAULT.resolve(c, CONFIG.read_bytes())
+    requests = {0: A.Arrive(request=0, before_step=0, prompt_tokens=16, sampling=A.Sampling.GREEDY, seed=None)}
+    plans, schedule = [], []
+    carry = EMPTY
+    for s, start, length, launched, accepted in [(0, 0, 16, 16, {}), (1, 16, 6, 8, {0: 1})]:
+        record = A.Step(step=s, spans=(A.Span(request=0, start=start, length=length),), cached={}, preempted=(),
+                        launch_tokens=launched, accepted=accepted)
+        plan, carry = plan_step(dispatch, requests, record, 0, carry)
+        plans.append(plan)
+        schedule.append(NS(step=record, joining=(), finished=()))
+    prefill, decode = plans
+    (piece,) = carried_outputs(plans)[0]
+    cid = piece.call
+    out = prefill.launches[0][cid.launch].launch.calls[cid.call].outputs[piece.port]
+    assert piece.port not in decode.launches[0][cid.launch].launch.calls[cid.call].outputs
+    k, ids = next((k, a) for k, p in enumerate(decode.launches[0])
+                  for call, src in zip(p.launch.calls, p.sources, strict=True) for port, a in call.inputs.items()
+                  if isinstance(a, Argument) and a.carried and piece in src[port])
+
+    class Engine:
+        buffer = np.array([37], np.int64)
+
+        def restore(self, *args):
+            pass
+
+        def step(self, step, joining, finished, keep):
+            self.kept = keep[0]
+            self.buffer[0] = 37 if step.step == 0 else 99
+            return ((),)
+
+        def read(self, rank, launch, argument, end):
+            assert rank == 0 and (launch, argument, end) in self.kept
+            if end:
+                assert (launch, argument) == (cid.launch, out.argument)
+                return self.buffer
+            assert (launch, argument) == (k, ids.argument)
+            return np.array([37], np.int32)
+
+    compiler = NS(plan=plans.__getitem__, scheduled=schedule.__getitem__, opening=lambda _: NS(boundary=0, waiting=()))
+    epoch_state = NS(_second=Engine(), _configuration=c, _compiler=compiler, layout=None)
+    first_step, second_step = _replaying(epoch_state, NS(boundary=0), range(2), {})
+    assert not first_step[3]
+    _, _, engine, prior = second_step
+    assert engine.buffer[0] == 99 and prior[piece].item() == 37
+    _by_value(decode, 0, k, ids, range(1), (piece,), engine, prior)
+    with pytest.raises(Refused, match="no earlier writer"):
+        _by_value(decode, 0, k, ids, range(1), (piece,), engine, {})
+    for wrong in (99, 37 + (1 << 32)):
+        with pytest.raises(Refused, match="of carried"):
+            _by_value(decode, 0, k, ids, range(1), (piece,), engine, {piece: np.array([[wrong]], np.int64)})
