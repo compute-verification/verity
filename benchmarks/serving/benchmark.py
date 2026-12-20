@@ -37,7 +37,7 @@ from benchmarks.serving import emissions
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import (Unmatched, cost, has_request_digests, paired, repeat_issues,
-                                         replay_evidence, trials, unshown)
+                                         replay_evidence, replay_totals, trials, unshown)
 from benchmarks.serving.client import drive, post
 from benchmarks.serving.comparison import compare
 from benchmarks.serving.telemetry import DIAGNOSTICS
@@ -69,6 +69,11 @@ def row(name: str, passed: bool | None, reason: str | None = None, detail: str |
     """A phase's, workload's or epoch's outcome: ``passed`` None where it did not run."""
     return {"name": name, "ran": passed is not None, "pass": passed, "reason": reason, "detail": detail,
             "seconds": None if seconds is None else round(seconds, 1), **more}
+
+
+def timed_row(name: str, start: float, failure: tuple[str, str] | None, **more: Any) -> dict[str, Any]:
+    reason, detail = failure or (None, None)
+    return row(name, failure is None, reason, detail, time.monotonic() - start, **more)
 
 
 def free_port() -> int:
@@ -560,8 +565,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                 if ended is None and not server.alive():
                     ended = f"the engine died serving {w.name}"
                     failed = failed or ("engine-died", refusal(log, 1, at)[1])
-                rows.append(row(w.name, failed is None, *(failed or (None, None)), time.monotonic() - start,
-                                workload=w._asdict(), engine=k, **more))
+                rows.append(timed_row(w.name, start, failed, workload=w._asdict(), engine=k, **more))
                 save()
         finally:
             server.stop()
@@ -789,7 +793,8 @@ def second_pass(a: argparse.Namespace) -> int:
     try:
         for n in picked:
             timings: dict[str, float] = {}
-            start, more, failed = time.monotonic(), {"timings": timings}, None
+            start, failed = time.monotonic(), None
+            more: dict[str, Any] = {"timings": timings}
             with (launches / f"{n}.jsonl").open("w") as f:
                 capture = None
                 try:
@@ -826,8 +831,8 @@ def second_pass(a: argparse.Namespace) -> int:
             if not capture_only:
                 (a.store / "launches").mkdir(exist_ok=True)
                 shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
-            rows.append(row(names.get(n) or str(n), failed is None, *(failed or (None, None)), time.monotonic() - start,
-                            epoch=n, launches=str(launches / f"{n}.jsonl"), **more))
+            rows.append(timed_row(names.get(n) or str(n), start, failed, epoch=n,
+                                  launches=str(launches / f"{n}.jsonl"), **more))
             write_json(report_path, result)
     finally:
         if shared and not isinstance(shared[0], Exception):
@@ -878,7 +883,7 @@ def align_again(a: argparse.Namespace) -> int:
                 more["aligned"], failed = alignment(epoch, configuration.world)
     except Refused as e:
         failed = (e.reason, e.detail)
-    out = row(str(n), failed is None, *(failed or (None, None)), time.monotonic() - start, epoch=n, **more)
+    out = timed_row(str(n), start, failed, epoch=n, **more)
     write_json(a.out / "align.json", {"configuration": configuration.name, "store": str(a.store), "epochs": [out]})
     print(json.dumps({k: out[k] for k in ("name", "pass", "reason", "detail")}))
     return 0 if out["pass"] else 1
@@ -954,7 +959,7 @@ def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, An
     """Bind the qualified comparisons to the requested series, even if both arms dropped a workload."""
     expected = [[w.name for w in group] for group in engine_groups(workloads(spec, rates)).values()]
     plan = ((plain or {}).get("provenance") or {}).get("workload_plan")
-    if not expected or plan != expected:
+    if plain is None or not expected or plan != expected:
         raise Unmatched("stock workload plan differs from requested series")
     if rates and (plain["provenance"].get("traffic") or {}).get("rates") != list(rate_plan(spec, rates)):
         raise Unmatched("stock rate plan differs from requested series")
@@ -969,10 +974,13 @@ def figures(a: argparse.Namespace) -> int:
         return json.loads(path.read_text()) if path is not None and path.is_file() else None
 
     store = a.store
+
+    def phase(name: str) -> Any:
+        return read(store / f"{name}.json") if store else None
+
     try:
         plain = read(a.plain)
-        got = figures_of(plain, *(read(store / f"{k}.json") if store else None
-                                  for k in ("record", "close", "replay")), settings=read(a.settings))
+        got = figures_of(plain, phase("record"), phase("close"), phase("replay"), settings=read(a.settings))
         write_json(a.out / "result.json", got)
         if a.require_paired is not None:
             require_paired(a.require_paired, plain, got, a.rates)
@@ -1096,21 +1104,27 @@ def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, An
            "; latency p90 ratio " + ", ".join(f"{x:.4g}" for x in control["latency_p90_ratio"])
     if closed_ is None:
         return Guard(True, f"every pass served by every run; {said}")
-    if not closed_ or (bad := next((r for r in closed_ if not r["pass"]), None)):
-        return Guard(False, "no recorded epoch closed" if not closed_ else
-                     f"epoch {bad['epoch']} did not close: {bad['reason']}: {bad['detail']}")
+    if not closed_:
+        return Guard(False, "no recorded epoch closed")
+    if bad := next((r for r in closed_ if not r["pass"]), None):
+        return Guard(False, f"epoch {bad['epoch']} did not close: {bad['reason']}: {bad['detail']}")
     if bad := next((r for r in replayed if not r["pass"]), None):
         return Guard(False, f"epoch {bad['epoch']}'s replay failed: {bad['reason']}: {bad['detail']}")
-    figures_ = [r.get("aligned") for r in replayed]
-    if len(figures_) != len(closed_) or not all(f and f["planned"] > 0 for f in figures_):
-        return Guard(False, "a closed epoch's replay planned no launch")
-    epochs = [r["epoch"] for r in closed_]
-    if len(set(epochs)) != len(epochs) or [r.get("epoch") for r in replayed] != epochs:
+    figures_ = []
+    for replay in replayed:
+        counts = replay_totals(replay.get("aligned"))
+        if counts is None or not counts.planned:
+            return Guard(False, "missing or invalid replay counts")
+        figures_.append(counts)
+    epochs = [r.get("epoch") for r in closed_]
+    seen = [r.get("epoch") for r in replayed]
+    if (any(type(n) is not int or n < 0 for n in epochs + seen)
+            or len(set(epochs)) != len(epochs) or seen != epochs):
         return Guard(False, "replayed epochs differ from closed epochs")
-    if any(f["aligned"] != f["planned"] or f["steps"] < 1 or f["steps_tokens_equal"] != f["steps"] for f in figures_):
+    if any(f.aligned != f.planned or not f.steps or f.equal != f.steps for f in figures_):
         return Guard(False, "incomplete launch or token alignment")
-    done, planned = sum(f["aligned"] for f in figures_), sum(f["planned"] for f in figures_)
-    equal, steps = sum(f["steps_tokens_equal"] for f in figures_), sum(f["steps"] for f in figures_)
+    done, planned = sum(f.aligned for f in figures_), sum(f.planned for f in figures_)
+    equal, steps = sum(f.equal for f in figures_), sum(f.steps for f in figures_)
     return Guard(True, f"{len(closed_)} recorded epochs closed and their replay aligned {done} of {planned} planned "
                        f"launches; {equal} of {steps} steps replayed the served tokens; {said}")
 

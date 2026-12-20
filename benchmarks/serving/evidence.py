@@ -145,6 +145,26 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
     return None
 
 
+class ReplayTotals(NamedTuple):
+    planned: int
+    aligned: int
+    steps: int
+    equal: int
+
+
+def replay_totals(figure: Any) -> ReplayTotals | None:
+    """Read published counts without numeric coercions such as True == 1."""
+    if not isinstance(figure, Mapping):
+        return None
+    values: list[int] = []
+    for key in ("planned", "aligned", "steps", "steps_tokens_equal"):
+        n = figure.get(key)
+        if type(n) is not int or n < 0:
+            return None
+        values.append(n)
+    return ReplayTotals(*values)
+
+
 def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mapping[str, Any]],
                     replays: Sequence[Mapping[str, Any]], world: int, *, store: Path | None = None) -> str | None:
     """Recheck published rows against the measured epochs, rank count and HTTP output totals.
@@ -159,7 +179,8 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
     epochs = [r.get("epoch") for r in records]
     if not epochs or any(type(n) is not int or n < 0 for n in epochs) or len(set(epochs)) != len(epochs):
         return "missing or duplicate measured epoch"
-    if any([r.get("epoch") for r in rows] != epochs for rows in (closed, replays)):
+    if any(any(type(r.get("epoch")) is not int for r in rows) or [r.get("epoch") for r in rows] != epochs
+           for rows in (closed, replays)):
         return "closed or replayed epochs differ from measured epochs"
     for record, close, replay in zip(records, closed, replays, strict=True):
         label = f"epoch {record['epoch']}"
@@ -169,6 +190,8 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
         if type(total) is not int or total < 1:
             return f"{label} missing measured output count"
         figure = replay.get("aligned") or {}
+        if not isinstance(figure, Mapping):
+            return f"{label} invalid alignment evidence"
         rows = []
         for item in figure.get("rows") or ():
             if (any(type(item.get(k)) is not int or item[k] < 0
@@ -212,7 +235,6 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
             except (OSError, ValueError) as e:
                 return f"{label} {e}"
         launches = sum(r.planned for r in rows)
-        if (figure.get("planned"), figure.get("aligned"), figure.get("steps"), figure.get("steps_tokens_equal")) != (
-                launches, launches, len(steps), len(steps)):
+        if replay_totals(figure) != ReplayTotals(launches, launches, len(steps), len(steps)):
             return f"{label} aggregate differs from rank evidence"
     return None

@@ -43,7 +43,8 @@ def test_the_numbers_one_sample_a_pass_and_the_guard() -> None:
     assert R.guard(served, closed, [R.row("w", True, epoch=0, aligned=figure)], control) == B.Guard(
         True, "1 recorded epochs closed and their replay aligned 40 of 40 planned launches; 2 of 2 steps replayed the "
               f"served tokens; {said}")
-    for edit in ({"aligned": 33}, {"steps_tokens_equal": 1}, {"steps": 0, "steps_tokens_equal": 0}):
+    for edit in ({"aligned": True, "planned": 1}, {"steps": 1, "steps_tokens_equal": True},
+                 {"aligned": 40.0}, {"aligned": 33}, {"steps_tokens_equal": 1}, {"steps": 0, "steps_tokens_equal": 0}):
         assert not R.guard(served, closed, [R.row("w", True, epoch=0, aligned=figure | edit)], control).held
     assert not R.guard(served, closed, [R.row("w", True, epoch=1, aligned=figure)], control).held
     assert R.guard(served, None, [], control) == B.Guard(True, f"every pass served by every run; {said}")
