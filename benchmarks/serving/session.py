@@ -451,16 +451,18 @@ class Job:
                                 stock_scheduler=self.stock_scheduler, server_metrics=self.server_metrics,
                                 response_mode=self.response_mode, window=self.window,
                                 rate=self.rate, rates=self.rates, timing_seed=self.timing_seed)
-            store = self.keep / "records" / self.name / "store"
-            args = trial.command(name, self.out / name, stock=stock, store=store)
-            return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
+            destination = self.keep / "records" / self.name / "store"
+            args = trial.command(name, self.out / name, stock=stock, store=destination)
+            return [py, script, *args], serving, [destination if name == "record" else self.plain(name)]
         store = self.store()
         if store is None and name != "figures":
             return f"a record in {self.keep / 'records'} (phase record{', RECORD=' + self.record if self.record else ''})"
         if name == "close":
+            assert store is not None
             return [py, script, "close", "--store", str(store), "--out", str(self.out / "close")], {}, \
                 [store / "close.json"]
         if name == "replay":
+            assert store is not None
             if selectors is None:
                 return "the selectors' build (phase build)"
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
