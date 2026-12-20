@@ -129,7 +129,9 @@ An excluded workload retains its raw observations and the reasons for exclusion.
 
 Before engine startup each arm publishes the planned workload names in execution order, grouped by engine.
 A report requires all planned rows on the declared engines, even when two interrupted runs have identical
-successful prefixes. Archives without a plan retain raw observations only.
+successful prefixes. Archives without a plan retain raw observations and an independent
+`published_epochs_complete` check on the available replay evidence. They cannot establish coverage
+of the intended run or qualify for serving estimates.
 
 For each workload the report pairs repeats by occurrence within each arm. It requires a clean common revision,
 configuration, seed and engine sizes. Each arm checks the installed vLLM commit, pinned libraries and

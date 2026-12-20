@@ -206,4 +206,6 @@ def test_matching_partial_phases_cannot_qualify(tmp_path, plan):
     result = report(tmp_path)
     assert "workload plan" in result["comparisons"]["record_over_plain"]["w"]["excluded"][0]
     assert "workload plan" in result["replay_coverage"]["reason"]
+    assert "missing tensor parallel size" in result["replay_coverage"]["reason"]
+    assert not result["replay_coverage"]["published_epochs_complete"]
     assert len(result["observations"]["plain"]) == 2

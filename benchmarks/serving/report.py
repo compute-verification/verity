@@ -272,9 +272,10 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
                 phases[phase].append(row)
     record = docs.get("record", {})
     engine = (record.get("provenance") or {}).get("engine") or {}
-    issue = plan_issue(record) or replay_evidence(
+    epoch_issue = replay_evidence(
         record.get("workloads", []), epochs.get("close", []), epochs.get("replay", []),
         engine.get("tensor_parallel_size"), store=root / "record" / "store")
+    issue = ". ".join(filter(None, (plan_issue(record), epoch_issue))) or None
     baseline = None
     if "plain" in docs:
         try:
@@ -284,7 +285,7 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
     result = {
         "server_launches": {k: d.get("launch") for k, d in docs.items()},
         "baseline": baseline,
-        "replay_coverage": {"complete": issue is None, "reason": issue},
+        "replay_coverage": {"complete": issue is None, "reason": issue, "published_epochs_complete": epoch_issue is None},
         "scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
         "comparisons": comparisons, "observations": raw, "other_phases": phases,
     }
