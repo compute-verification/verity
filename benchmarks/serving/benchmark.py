@@ -29,6 +29,7 @@ import urllib.request
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
@@ -1093,6 +1094,53 @@ def order(arm: str, passes: int) -> list[tuple[int, str]]:
     return [(i, runs[(i + k) % len(runs)]) for i in range(passes) for k in range(len(runs))]
 
 
+def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mapping[str, Any]],
+                    replays: Sequence[Mapping[str, Any]], world: int) -> str | None:
+    """Recheck published rows against the measured epochs, rank count and HTTP output totals.
+
+    The replay checks IDs against recorded emissions. This audit checks coverage
+    independently of aggregate pass flags. Circuit precheck is a separate result.
+    """
+    if type(world) is not int or world < 1:
+        return "missing tensor parallel size"
+    epochs = [r.get("epoch") for r in records]
+    if not epochs or any(type(n) is not int or n < 0 for n in epochs) or len(set(epochs)) != len(epochs):
+        return "missing or duplicate measured epoch"
+    if any([r.get("epoch") for r in rows] != epochs for rows in (closed, replays)):
+        return "closed or replayed epochs differ from measured epochs"
+    for record, close, replay in zip(records, closed, replays, strict=True):
+        label = f"epoch {record['epoch']}"
+        if any(r.get("pass") is not True for r in (record, close, replay)) or replay.get("plans_only"):
+            return f"{label} needs successful recording, close and replay"
+        total = (record.get("served") or {}).get("output_tokens")
+        if type(total) is not int or total < 1:
+            return f"{label} missing measured output count"
+        figure = replay.get("aligned") or {}
+        rows = []
+        for item in figure.get("rows") or ():
+            if (any(type(item.get(k)) is not int or item[k] < 0
+                    for k in ("replay_block", "step", "rank", "planned", "aligned", "served_tokens"))
+                    or item.get("tokens") is not True or item.get("reason") or item.get("token_reason")):
+                return f"{label} missing or failed rank evidence"
+            rows.append(SimpleNamespace(**item))
+        if issue := unshown(rows, world):
+            return f"{label} {issue}"
+        steps = {r.step for r in rows}
+        if steps != set(range(len(steps))) or len(rows) != world * len(steps):
+            return f"{label} missing or repeated step"
+        counts = {}
+        for r in rows:
+            if counts.setdefault(r.step, r.served_tokens) != r.served_tokens:
+                return f"{label} emitted token count differs across ranks"
+        if sum(counts.values()) != total:
+            return f"{label} emitted token count differs from serving"
+        launches = sum(r.planned for r in rows)
+        if (figure.get("planned"), figure.get("aligned"), figure.get("steps"), figure.get("steps_tokens_equal")) != (
+                launches, launches, len(steps), len(steps)):
+            return f"{label} aggregate differs from rank evidence"
+    return None
+
+
 def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, Any]] | None,
           replayed: Sequence[Mapping[str, Any]], control: Mapping[str, Sequence[float]]) -> Guard:
     """Held where every pass was served by every run and, for the recording arm (``closed_`` not None), every recorded
@@ -1202,10 +1250,14 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     control = samples([r["served"] for r in runs["stock"]], [r["served"] for r in runs["control"]]) if ok else \
         {"throughput_ratio": [], "latency_p90_ratio": []}
     write_json(out / "parts.json", {run: [r.get("served") for r in rs] for run, rs in runs.items()})
-    held = guard(every, rows("close") if recording else None, rows("replay"), control)
+    closed, replays = (rows("close"), rows("replay")) if recording else (None, [])
+    held = guard(every, closed, replays, control)
     if held.held and (not provenance_rows[0] or any(r != provenance_rows[0] for r in provenance_rows)):
         held = Guard(False, "serving passes lack common provenance")
     measured = runs["control" if arm == "stock" else arm]
+    if closed is not None and held.held:
+        if issue := replay_evidence(measured, closed, replays, named(configuration).world):
+            held = Guard(False, issue)
     if held.held:   # the pairing `figures_of` holds a trial's two arms to
         try:
             if any(paired(b, c, f"pass {i}: stock and control") is not None

@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-from benchmarks.serving.benchmark import Unmatched, cost, paired, trials, write_json
+from benchmarks.serving.benchmark import Unmatched, cost, paired, replay_evidence, trials, write_json
 
 COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
 TIMES = ("startup_s", "warmup_s", "close_s")
@@ -85,19 +85,25 @@ def report(root: Path) -> dict[str, Any]:
             for name in sorted(left.keys() | right.keys())}
     raw = {arm: [{k: row[k] for k in ("name", "engine", "epoch", "pass", "reason", *TIMES, "served") if k in row}
                  for row in doc.get("workloads", [])] for arm, doc in docs.items()}
-    phases = {}
+    phases, epochs = {}, {}
     for phase in ("close", "replay"):
         path = root / phase / f"{phase}.json"
         if path.is_file():
             phases[phase] = []
-            for epoch in json.loads(path.read_text()).get("epochs", []):
+            epochs[phase] = json.loads(path.read_text()).get("epochs", [])
+            for epoch in epochs[phase]:
                 row = {k: epoch.get(k) for k in ("epoch", "pass", "reason", "seconds")}
                 for field, keys in (("aligned", ("planned", "aligned", "steps", "steps_tokens_equal")),
                                     ("prechecked", ("accepted", "calls"))):
                     if field in epoch:
                         row[field] = {k: epoch[field].get(k) for k in keys}
                 phases[phase].append(row)
-    return {"scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
+    record = docs.get("record", {})
+    engine = (record.get("provenance") or {}).get("engine") or {}
+    issue = replay_evidence(record.get("workloads", []), epochs.get("close", []), epochs.get("replay", []),
+                            engine.get("tensor_parallel_size"))
+    return {"replay_coverage": {"complete": issue is None, "reason": issue},
+            "scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
             "comparisons": comparisons, "observations": raw, "other_phases": phases}
 
 

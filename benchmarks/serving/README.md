@@ -133,3 +133,8 @@ or `--prefix-policy isolated`. Both leave the engine's prefix caching settings u
 Keep results separate by policy. Compare like engine lifetimes and workload orders. A phase-batched
 session amortizes engine startup while an interleaved control diagnoses drift. Neither a fresh engine
 nor a new seed alone guarantees that timed requests have no prefix in common with warmup.
+
+`replay_coverage` independently checks the recorded epoch list against close and replay, including per-step
+rank rows, launch totals, sampled ID verdicts and emitted counts against the measured output count. Empty
+evidence, plans-only diagnostics and older captures without rank counts cannot establish coverage. This
+field is independent of the stock comparison and of circuit precheck.

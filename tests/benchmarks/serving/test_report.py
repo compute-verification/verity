@@ -66,3 +66,25 @@ def test_report_rejects_reused_repeat_and_different_prefix_policy(tmp_path: Path
     doc["provenance"]["prefix_policy"] = "shared"
     write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+
+
+def test_replay_coverage_binds_the_measured_epoch_to_every_rank_and_step() -> None:
+    from benchmarks.serving.benchmark import replay_evidence
+
+    measured = [{"epoch": 3, "pass": True, "served": {"output_tokens": 2}}]
+    closed = [{"epoch": 3, "pass": True}]
+    rows = [dict(replay_block=0, step=s, rank=r, aligned=3, planned=3, tokens=True, served_tokens=2 * s)
+            for s in range(2) for r in range(8)]
+
+    def check(items, **changes):
+        figure = dict(steps=2, steps_tokens_equal=2, aligned=48, planned=48, rows=items)
+        return replay_evidence(measured, closed, [{"epoch": 3, "pass": True, "aligned": figure} | changes], 8)
+
+    assert check(rows) is None
+    assert check(rows, plans_only=True)
+    assert check(rows, epoch=4)
+    assert check(rows[:-1])
+    assert check(rows + [rows[0]])
+    assert check([r | {"served_tokens": 1} if r["step"] else r for r in rows])
+    for change in ({"step": 4}, {"rank": 8}, {"aligned": 2}, {"tokens": False}, {"served_tokens": 0}):
+        assert check(rows[:-1] + [rows[-1] | change])
