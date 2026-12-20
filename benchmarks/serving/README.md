@@ -92,6 +92,24 @@ salting. `stock-load-1-2` means its ordered completion changed between those
 conditions. This does not identify the server's internal batch or the cause.
 Use `--require-paired` separately for performance comparisons.
 
+### Diagnose first-token instability
+
+For a local stock server launched by `benchmark.py plain`, add `--probe-margins`
+to a repeated, isolated, unpaced `RxPx1` plan with one boundary interval.
+After all timed trials the same server receives one extra pass per occurrence,
+in the original order. These passes request two top log probabilities, full
+responses and token-ID labels with fresh cache salts. They have no timing rows.
+
+`plain.json` stores the aggregate `margin_probe` by workload. The gap in natural
+log units is the selected log probability minus the largest competing one.
+`changes_from_first_probe` counts changed winners at matching request positions
+relative to the first diagnostic pass. `max_gap_in_changed_pairs` considers both
+sides of those changes. `different_from_timed` compares each diagnostic winner
+to the corresponding timed output. A mismatch limits what the diagnostic can
+explain about the original serving path. Even agreement cannot establish the
+cause of drift. Missing candidate evidence fails the requested probe while
+preserving the timed rows. No probe result qualifies a performance estimate.
+
 ## Interleaved control
 
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD

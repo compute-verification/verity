@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks import workload as W
-from benchmarks.serving import emissions, hook_control
+from benchmarks.serving import emissions, hook_control, margins
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired, repeat_issues,
@@ -596,6 +596,13 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                     failed = failed or ("engine-died", refusal(log, 1, at)[1])
                 rows.append(timed_row(w.name, start, failed, workload=w._asdict(), engine=k, **more))
                 save()
+            if arm == "plain" and a.probe_margins and all(r["pass"] for r in rows):
+                try:
+                    result["margin_probe"] = margins.probe(server, traffic_plan, group, rows)
+                except (ValueError, KeyError, TypeError, OSError, RuntimeError):
+                    result["margin_probe"] = {"error": "incomplete probe"}
+                    save()
+                    return 1
         finally:
             server.stop()
     if deferred and "hook_control" in result:
@@ -1049,6 +1056,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
         if arm == "plain":
+            s.add_argument("--probe-margins", action="store_true", help="untimed one-token top-two probe after stock trials")
             s.add_argument("--stock-topk", type=Path, default=None,
                            help="vLLM's own cooperative top-k built for the card (build_ext.py --stock --out DIR), "
                                 "which the plain arm routes cooperative_topk to: the pin's wheel holds no image of it "
@@ -1089,6 +1097,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         try:
             rate_plan(a.workloads, a.rates, a.rate)
             listed = workloads(a.workloads, a.rates, a.prompt_profile)
+            if a.command == "plain" and a.probe_margins:
+                margins.validate(listed, a.prefix_policy, a.rate)
             if a.command == "record" and a.hook_control:
                 hook_control.validate(listed, a.prefix_policy, a.warmup)
         except ValueError as e:
