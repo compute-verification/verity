@@ -21,12 +21,11 @@ import time
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchmarks.serving import traffic
+from benchmarks.serving import hub, traffic
 from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue, stock_stability
 from benchmarks.serving.evidence import replay_evidence
@@ -226,52 +225,10 @@ def stage(directory: Path, name: str, present: bool) -> None:
         return
     assert isinstance(c.checkpoint.source, Hub)
     want = pin(c.checkpoint.source.repo, c.checkpoint.source.revision)
-    shards = want["safetensors_sha256"]
-    if not shards:
-        sys.exit("empty checkpoint manifest")
-    with ThreadPoolExecutor(16) as checks:
-        if present:
-            pending = [checks.submit(check_shard, directory / shard, digest) for shard, digest in shards.items()]
-        else:
-            pending = fetch_shards(directory, want, checks)
-        fetched = time.monotonic()
-        bad = sorted(shard for f in pending if (shard := f.result()) is not None)
-    if bad:
-        sys.exit(f"shards not the pin's: {bad}")
-    if hashlib.sha256((directory / "config.json").read_bytes()).hexdigest() != want["config_sha256"]:
-        sys.exit("config.json differs from the checkpoint pin")
-    print(f"{directory}: verified {len(shards)} shards in {time.monotonic() - start:.1f} s "
-          f"(fetch {fetched - start:.1f} s, remaining checks {time.monotonic() - fetched:.1f} s)")
-
-
-def check_shard(path: Path, digest: str) -> str | None:
-    if not path.is_file():
-        return path.name
-    with path.open("rb") as f:
-        return None if hashlib.file_digest(f, "sha256").hexdigest() == digest else path.name
-
-
-def fetch_shards(directory: Path, want: Mapping[str, Any], checks: ThreadPoolExecutor) -> list[Future[str | None]]:
-    """Check each complete file while the remaining shards transfer. Keep the Hub's default eight downloads."""
-    from huggingface_hub import hf_hub_download, snapshot_download
-
-    repo, revision = want["repo"], want["revision"]
-    snapshot_download(repo, revision=revision, local_dir=directory,
-                      allow_patterns=["*.json", "*.txt", "*.model", "*.py", "*.jinja"])
-    shards = want["safetensors_sha256"]
-    pending = []
-    with ThreadPoolExecutor(8) as downloads:
-        files = {downloads.submit(hf_hub_download, repo, filename=name, revision=revision, local_dir=directory): name
-                 for name in shards}
-        try:
-            for done in as_completed(files):
-                done.result()
-                name = files[done]
-                pending.append(checks.submit(check_shard, directory / name, shards[name]))
-        finally:
-            for task in files:
-                task.cancel()
-    return pending
+    try:
+        hub.stage(directory, want, present=present)
+    except ValueError as e:
+        sys.exit(str(e))
 
 
 def generated(directory: Path, c: Any, present: bool) -> None:

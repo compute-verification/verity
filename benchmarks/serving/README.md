@@ -211,6 +211,12 @@ job can run one phase (`RECORD` and `PLAIN` name the job whose record and plain 
 beside its place, then renames it there. Without `WORK` all of it is the job's and removed. Its header lists its
 inputs; `OUT/summary.json` holds each phase's row with its workloads' or epochs', and what it left in `WORK`.
 
+For a pinned Hub checkpoint, metadata and the config digest are checked before
+any weights transfer. Up to eight downloads overlap with shard verification.
+A failed check stops new downloads while in-flight transfers finish. An existing
+snapshot is checked offline for missing files before hashing. Both paths require
+every shard digest and a final config check.
+
 ## Try it
 
 ~~~sh
