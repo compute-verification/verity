@@ -207,7 +207,7 @@ def site(query: Callable[[str], str], now: int, c: dict, need_s: int) -> str | N
     try:
         r = base.fields(query(f"TZ=UTC scontrol -o show reservation {c['reservation']}"))
         n = base.fields(query(f"scontrol -o show node {c['node']}"))
-        queued = [ln.split() for ln in query(f"squeue -h -u {c['account']} -o '%i %T %N %j'").splitlines() if ln.strip()]
+        queued = [ln.split("|") for ln in query(f"squeue -h -u {c['account']} -o '%i|%T|%P|%N|%j'").splitlines() if ln.strip()]
     except (ValueError, OSError) as e:
         return f"the scheduler was not read ({e})"
     if (r.get("ReservationName") != c["reservation"] or r.get("State") != "ACTIVE" or r.get("Nodes") != c["node"]
@@ -227,13 +227,16 @@ def site(query: Callable[[str], str], now: int, c: dict, need_s: int) -> str | N
 
 
 SHARED_NODES = ("h100-sxm-1", "a100-1")
+OTHER_PARTITIONS = ("amd",)
 
 
 def shared_placement(row: list[str]) -> bool:
-    """Whether a row of the account's queue (id, state, node, name) is a running job of the shared worker on one of its two
-    nodes, which takes nothing of this worker's node. Any other row, a pending job among them, holds the gate."""
-    return (len(row) == 4 and row[0].isdigit() and row[1] == "RUNNING" and row[2] in SHARED_NODES
-            and re.fullmatch(r"repo-run-[0-9]{1,9}", row[3]) is not None)
+    """Whether a row of the account's queue (id, state, partition, node, name) is a job of the team's other workers that
+    can take nothing of this worker's node: one in a partition this node is not in, in any state, or one running on an
+    ordinary node of the shared worker. Any other row, a pending job of this node's partition among them, holds the gate."""
+    if len(row) != 5 or not row[0].isdigit() or re.fullmatch(r"repo-run-[0-9]{1,9}", row[4]) is None:
+        return False
+    return row[2] in OTHER_PARTITIONS or (row[1] == "RUNNING" and row[3] in SHARED_NODES)
 
 
 def gates(now: int, c: dict, need_s: int = SHORTEST_S, *, status: bytes | None, query: Callable[[str], str], home: Path = HOME,

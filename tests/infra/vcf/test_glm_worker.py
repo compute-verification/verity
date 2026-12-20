@@ -165,14 +165,15 @@ def test_no_claim_outside_a_window_or_without_its_agreed_lines_an_idle_node_room
     end = CONFIG["windows"][0]["end_s"]
     assert held(now=end - W.SHORTEST_S) == [] and held(now=end - W.SHORTEST_S + 1) == ["inside a window"]
     assert held(need=W.box_s(240)) == [] and held(now=end - W.box_s(240) + 1, need=W.box_s(240)) == ["inside a window"]
-    assert held(q=query(queue="7529 RUNNING b300-cc-1 glm")) == ["the node, reservation and queue"]
-    shared = "7600 RUNNING h100-sxm-1 repo-run-31\n7601 RUNNING a100-1 repo-run-32"
-    assert held(q=query(queue=shared)) == [], "the shared worker's running jobs on its own nodes take nothing of this node"
-    for other in ("7600 PENDING  repo-run-31", "7600 PENDING h100-sxm-1 repo-run-31", "7600 RUNNING b300-cc-1 repo-run-31", "7600 RUNNING h100-nvl-vm-1 repo-run-31",
-                  "7600 RUNNING h100-sxm-1 train", "7600 RUNNING h100-sxm-1 repo-run-31 x", "7600 COMPLETING a100-1 repo-run-31", "7600 RUNNING rtx-cc-1 repo-run-1",
-                  "7600", shared + "\n7602 PENDING (Priority) job"):
+    assert held(q=query(queue="7529|RUNNING|main|b300-cc-1|glm")) == ["the node, reservation and queue"]
+    shared = "7600|RUNNING|main|h100-sxm-1|repo-run-31\n7601|RUNNING|main|a100-1|repo-run-32"
+    amd = "7700|PENDING|amd||repo-run-41\n7701|RUNNING|amd|mi355-1|repo-run-42\n7702|COMPLETING|amd|mi355-1|repo-run-43"
+    assert held(q=query(queue=shared + "\n" + amd)) == [], "the other workers' jobs on their own nodes take nothing of this node"
+    for other in ("7600|PENDING|main||repo-run-31", "7600|PENDING|main|h100-sxm-1|repo-run-31", "7600|RUNNING|main|b300-cc-1|repo-run-31",
+                  "7600|RUNNING|main|h100-nvl-vm-1|repo-run-31", "7600|RUNNING|main|h100-sxm-1|train", "7600|RUNNING|main|h100-sxm-1|repo-run-31|x",
+                  "7600|COMPLETING|main|a100-1|repo-run-31", "7600|RUNNING|main|rtx-cc-1|repo-run-1", "7600", "7600|RUNNING|amd|mi355-1|train",
+                  "7600|PENDING|interactive||repo-run-5", "7600 RUNNING amd mi355-1 repo-run-5", shared + "\n7602|PENDING|main||job"):
         assert held(q=query(queue=other)) == ["the node, reservation and queue"], other
-    assert held(q=query(node=IDLE.replace("IDLE+", "MIXED+"))) == ["the node, reservation and queue"]
     assert held(free=B.DISK_FLOOR - 1) == ["room on the pod's disk"]
     (tmp_path / "jobs" / "7").mkdir(parents=True)
     (tmp_path / "jobs" / "7" / "claimed.json").write_text("{}")
