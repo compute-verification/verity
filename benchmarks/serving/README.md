@@ -76,6 +76,17 @@ also need the profile plan. Inspect repeat stability within each condition befor
 interpreting differences between arms. Two repeats can expose a mismatch. They
 provide little information about its frequency.
 
+For a stock-only diagnostic, run `session.py job` with `--require-stable-stock`,
+`--phases "build ties checkpoint plain"`, and at least two passes of each condition.
+The session checks launch arguments, workload order, warmup evidence, request fingerprints
+and ordered completion token digests before removing scratch. With isolated prefixes
+every warmup and timed wire digest must be unique. A failed check such as
+`stock-drift-1-4` means timed outputs varied for the first and fourth distinct
+conditions in engine order. In the example those are random single-request and
+readable eight-request passes. An invalid or incomplete series cannot establish
+drift. A clean run establishes repeatability only for its observed trials.
+Use `--require-paired` separately for performance comparisons.
+
 ## Interleaved control
 
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD

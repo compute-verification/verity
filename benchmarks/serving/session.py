@@ -28,7 +28,7 @@ from typing import Any
 
 from benchmarks.serving import traffic
 from benchmarks.serving.artifacts import write_json
-from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue
+from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue, stock_stability
 from benchmarks.serving.evidence import replay_evidence
 from benchmarks.serving.protocol import ServingTrial, measurement_window, rate_plan, traffic_arguments
 
@@ -384,6 +384,7 @@ class Job:
     rates: str = ""
     timing_seed: int = 0
     require_paired: bool = False
+    require_stable_stock: bool = False
     plain_job: str | None = None
     checkpoint: Path | None = None
     stage_dir: Path | None = None
@@ -507,13 +508,20 @@ class Job:
         rc = RUN(argv, log, minutes * 60, {**env, **more})
         seconds = time.monotonic() - start
         items = self.items(name)
+        doc = {}
         if name in ("plain", "settings") and (self.out / name / f"{name}.json").is_file():
             shutil.copyfile(self.out / name / f"{name}.json", self.out / f"{name}.json")
-            write_json(self.plain(name), json.loads((self.out / f"{name}.json").read_text()))
+            doc = json.loads((self.out / f"{name}.json").read_text())
+            write_json(self.plain(name), doc)
         left = [str(p) for p in leaves if p.exists() and self.work is not None and p.is_relative_to(self.work)]
         if rc is None:
             return benchmark().row(name, False, "timeout", f"over {minutes:g} min", seconds, items=items, left=left)
         if rc == 0:
+            if name == "plain" and self.require_stable_stock:
+                expected = traffic.workloads(self.workloads, self.rates, self.prompt_profile)
+                problem = stock_stability(doc, expected, prefix_policy=self.prefix_policy, scheduler=self.stock_scheduler)
+                if problem:
+                    return benchmark().row(name, False, problem, "stock repeat check failed", seconds, items=items, left=left)
             if name == "replay" and self.rows.get("close", {}).get("pass") is True:
                 if issue := self.replay_issue(items):
                     return benchmark().row(name, False, benchmark().NO_EVIDENCE, issue, seconds, items=items, left=left)
@@ -604,6 +612,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--require-stable-stock", action="store_true", help="check exact repeats in a stock-only session")
     s.add_argument("--require-paired", action="store_true", help="require every stock and recording series to qualify in figures")
     traffic_arguments(s)
     s.add_argument("--blocks", default="0")
@@ -646,12 +655,14 @@ def job(a: argparse.Namespace) -> int:
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     serving = set(listed) & {"plain", "settings", "record"}
     requests = traffic.workloads(workloads, a.rates, a.prompt_profile) if a.require_paired or serving else []
-    if a.require_paired:
-        if "figures" not in listed:
+    if a.require_stable_stock and (serving != {"plain"} or a.require_paired or a.plain):
+        raise SystemExit("--require-stable-stock needs only the current plain serving arm")
+    if a.require_paired or a.require_stable_stock:
+        if a.require_paired and "figures" not in listed:
             raise SystemExit("--require-paired needs the figures phase")
         counts = Counter(w.name for w in requests)
         if any(count < 2 for count in counts.values()):
-            raise SystemExit("--require-paired needs at least two repeats of each workload")
+            raise SystemExit("strict checks need at least two repeats of each workload")
     scratch = Path(tempfile.mkdtemp(prefix="verity-session."))
     made = [scratch]
     stage_dir = None
@@ -663,7 +674,8 @@ def job(a: argparse.Namespace) -> int:
     try:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   require_paired=a.require_paired, response_mode=a.response_mode, window=a.window,
+                   require_paired=a.require_paired, require_stable_stock=a.require_stable_stock,
+                   response_mode=a.response_mode, window=a.window,
                    rate=a.rate, rates=a.rates, timing_seed=a.timing_seed,
                    prefix_policy=a.prefix_policy, prompt_profile=a.prompt_profile,
                    stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,

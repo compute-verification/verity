@@ -5,11 +5,14 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from statistics import median
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from benchmarks.serving.baseline import classify, stock
 from benchmarks.serving.evidence import Unmatched, cost, has_request_digests, paired, repeat_audit, repeat_issues, trials
 from benchmarks.serving.protocol import Window
+
+if TYPE_CHECKING:
+    from benchmarks.serving.traffic import Workload
 from benchmarks.serving.telemetry import DIAGNOSTICS, differences
 
 
@@ -25,6 +28,51 @@ def plan_issue(doc: Mapping[str, Any]) -> str | None:
     if actual != expected or any(type(engine) is not int for engine, _ in actual):
         return f"workload plan mismatch ({len(actual)} rows, expected {len(expected)} in engine order)"
     return None
+
+
+def stock_stability(doc: dict, expected: Sequence[Workload], *, prefix_policy: str, scheduler: str) -> str | None:
+    """Check exact timed repeats before scratch cleanup. No timing comparison or cross-arm claim."""
+    from benchmarks.serving.traffic import engine_groups, passes
+    from benchmarks.workload import SPELLED
+
+    p = doc.get("provenance") or {}
+    groups = engine_groups(expected)
+    if (not groups or doc.get("arm") != "plain" or p.get("warmup") is not True
+            or p.get("prefix_policy") != prefix_policy or p.get("stock_scheduler") != scheduler
+            or p.get("workload_plan") != [[w.name for w in group] for group in groups.values()] or plan_issue(doc)):
+        return "invalid-stock-plan"
+    try:
+        classify(p, doc.get("launch"))
+    except ValueError:
+        return "invalid-stock-launch"
+    wire: set[str] = set()
+    order = (entry for group in groups.values() for entry in passes(group))
+    for row, (w, repeat) in zip(doc["workloads"], order, strict=True):
+        served = row.get("served") or {}
+        if (type(row.get("repeat")) is not int or row["repeat"] != repeat or row.get("workload") != w._asdict()
+                or not row.get("dataset") or not has_request_digests(row) or not _finite(row.get("warmup_s"))
+                or row["warmup_s"] < 0 or not isinstance(row.get("outputs"), list)
+                or not isinstance(served, dict) or not _valid_measurements(served)):
+            return "invalid-stock-evidence"
+        shape = SPELLED.fullmatch(w.dataset)
+        if shape and (served["requests"] != int(shape[1]) or
+                      (not shape[5] and served["output_tokens"] != int(shape[1]) * int(shape[4]))):
+            return "invalid-stock-evidence"
+        wire.update((row["requests_sha256"], row["warmup_sha256"]))
+    isolated = prefix_policy == "isolated"
+    if isolated and len(wire) != 2 * len(expected):
+        return "reused-stock-digest"
+    changed = []
+    for index, rows in enumerate(trials(doc).values(), 1):
+        audit = repeat_audit(rows, isolated=isolated)
+        if len(rows) < 2 or not audit.comparable:
+            return "invalid-stock-repeats"
+        if audit.token_changes:
+            changed.append(str(index))
+    if not changed:
+        return None
+    code = "stock-drift-" + "-".join(changed)
+    return code if len(code) <= 40 else "stock-drift"
 
 
 def pairing_failure(plain: Sequence[dict], record: Sequence[dict], *, isolated: bool) -> str | None:
