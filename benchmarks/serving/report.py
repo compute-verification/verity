@@ -13,7 +13,7 @@ from typing import Any
 from benchmarks.serving.benchmark import Unmatched, cost, paired, replay_evidence, trials, write_json
 
 COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
-TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s")
+TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s", "verify_outputs_s")
 
 
 def engine_history(doc: dict, name: str) -> list[tuple]:
@@ -138,7 +138,7 @@ def report(root: Path) -> dict[str, Any]:
     record = docs.get("record", {})
     engine = (record.get("provenance") or {}).get("engine") or {}
     issue = replay_evidence(record.get("workloads", []), epochs.get("close", []), epochs.get("replay", []),
-                            engine.get("tensor_parallel_size"))
+                            engine.get("tensor_parallel_size"), store=root / "record" / "store")
     baseline = None
     if "plain" in docs:
         baseline = "capacity-matched stock" if docs["plain"].get("launch") else "unclassified stock"

@@ -34,6 +34,7 @@ from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
+from benchmarks.serving import emissions
 from benchmarks.serving.protocol import PREFIX_POLICIES, ServingTrial, check_rate, isolate
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
@@ -410,7 +411,7 @@ def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: in
         if (not ids or any(not isinstance(row, list) or not row or any(type(t) is not int or t < 0 for t in row)
                            for row in ids) or sum(map(len, ids)) != got["usage"]["completion_tokens"]):
             raise ValueError("missing or inconsistent completion token IDs")
-        outputs.append("tokens:" + hashlib.sha256(json.dumps(ids).encode()).hexdigest())
+        outputs.append(emissions.token_digest(ids))
     figures = summary([(http + lag, got["usage"]["completion_tokens"]) for http, lag, got in served], wall)
     if arrivals is not None:
         lags = [lag for _, lag, _ in served]
@@ -700,6 +701,14 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                         except Exception as e:  # noqa: BLE001 -- serving that cannot close ends the list
                             failed = failed or (type(e).__name__, str(e)[:2000])
                             ended = f"serving did not close epoch {n}"
+                        if failed is None:
+                            try:
+                                t = time.monotonic()
+                                more["recorded_requests"] = emissions.bind(layout, requests, more["outputs"],
+                                                                           more["boundary_tokens"])
+                                more["verify_outputs_s"] = time.monotonic() - t
+                            except Exception as e:  # noqa: BLE001 -- evidence failure leaves later epochs usable
+                                failed = ("unmatched emissions", str(e)[:2000])
                     elif failed is None:
                         try:
                             recorded(layout.advice, log)
@@ -1222,11 +1231,13 @@ def order(arm: str, passes: int) -> list[tuple[int, str]]:
 
 
 def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mapping[str, Any]],
-                    replays: Sequence[Mapping[str, Any]], world: int) -> str | None:
+                    replays: Sequence[Mapping[str, Any]], world: int, *, store: Path | None = None) -> str | None:
     """Recheck published rows against the measured epochs, rank count and HTTP output totals.
 
     The replay checks IDs against recorded emissions. This audit checks coverage
-    independently of aggregate pass flags. Circuit precheck is a separate result.
+    independently of aggregate pass flags. Pass the store to check HTTP outputs against
+    emitted sequences as well. Without it the result covers rank rows and counts only.
+    Circuit precheck is a separate result.
     """
     if type(world) is not int or world < 1:
         return "missing tensor parallel size"
@@ -1264,6 +1275,11 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
             return f"{label} invalid boundary token evidence"
         if sum(counts.values()) != total + controls:
             return f"{label} emitted token count differs from serving"
+        if store is not None:
+            try:
+                emissions.verify(store / str(record["epoch"]), record, counts)
+            except (OSError, ValueError) as e:
+                return f"{label} {e}"
         launches = sum(r.planned for r in rows)
         if (figure.get("planned"), figure.get("aligned"), figure.get("steps"), figure.get("steps_tokens_equal")) != (
                 launches, launches, len(steps), len(steps)):
@@ -1389,7 +1405,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         held = Guard(False, "serving passes lack common provenance")
     measured = runs["control" if arm == "stock" else arm]
     if closed is not None and held.held:
-        if issue := replay_evidence(measured, closed, replays, named(configuration).world):
+        if issue := replay_evidence(measured, closed, replays, named(configuration).world, store=store):
             held = Guard(False, issue)
     if held.held:   # the pairing `figures_of` holds a trial's two arms to
         try:

@@ -52,11 +52,12 @@ class Simulated:
         with self.lock:
             rid, self.n = f"r{self.n}", self.n + 1
             self.vllm.add(rid, list(body["prompt"]), body["max_tokens"])
+            request = self.vllm.requests[rid]
         while True:
             with self.lock:
                 if rid not in self.vllm.requests:
                     return {"usage": {"completion_tokens": body["max_tokens"]},
-                            "choices": [{"token_ids": [sum(body["prompt"])] * body["max_tokens"]}]}
+                            "choices": [{"token_ids": request.all_token_ids[request.prompt:]}]}
                 self.vllm.step()
 
     def alive(self) -> bool:
@@ -425,3 +426,19 @@ def test_changed_config_refused_before_startup(toy, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="checkpoint config"):
         record(toy, tmp_path / "record", tmp_path / "store", "1x1x2")
     assert not toy["launched"]
+
+
+def test_record_rejects_changed_http_token_even_at_equal_length(toy, tmp_path: Path, monkeypatch) -> None:
+    original = Simulated.post
+
+    def changed(self, body):
+        result = original(self, body)
+        result["choices"][0]["token_ids"][0] ^= 1
+        return result
+
+    monkeypatch.setattr(Simulated, "post", changed)
+    rc, doc = record(toy, tmp_path / "record", tmp_path / "store", "1x1x2")
+    row, = doc["workloads"]
+    assert rc == 1 and row["reason"] == "unmatched emissions"
+    assert row["served"]["output_tokens"] == 2 and "recorded_requests" not in row
+    assert "differs from emitted IDs" in row["detail"]

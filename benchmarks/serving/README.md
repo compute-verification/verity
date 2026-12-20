@@ -167,6 +167,18 @@ rank rows, launch totals, sampled ID verdicts and emitted counts against the mea
 evidence, plans-only diagnostics and older captures without rank counts cannot establish coverage. This
 field is independent of the stock comparison and of circuit precheck.
 
+After close, the client matches each tokenized prompt to a local recorder request and checks the
+entire emitted sequence against its HTTP token digest. Scheduler arrival order may differ from
+submission order. Identical prompts with identical completions are interchangeable. Different
+completions for the same prompt fail as ambiguous. The current check assumes one completion per
+tokenized prompt. Only the request numbers in HTTP order (`recorded_requests`) and the separate
+`verify_outputs_s` time are added to the row. Prompts stay local.
+
+The report and interleaved guard recheck the posted emission files against those numbers, HTTP
+digests and replay step counts. A closing request can leave an empty file in the prior epoch.
+An extra nonempty sequence, an absent mapping or a changed token prevents verified coverage.
+Offline checks rely on the prompt association established during recording.
+
 A one-token request can wake the engine to close an epoch. The recorder opens the next epoch before
 it schedules that request. Each recorded row lists these leading `boundary_tokens`. They count toward
 replay coverage and stay outside the timed HTTP workload. `warmup_close_s` measures closing warmup
