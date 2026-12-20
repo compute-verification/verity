@@ -11,6 +11,7 @@ from statistics import median
 from typing import Any
 
 from benchmarks.serving.benchmark import Unmatched, cost, paired, replay_evidence, trials, write_json
+from benchmarks.serving.protocol import Window
 
 COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
 TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s", "verify_outputs_s")
@@ -47,6 +48,32 @@ def stream_cost(base: dict, arm: dict) -> dict[str, float]:
         result[name + "_delta_s"] = arm[key] - base[key]
         if base[key] > 0:
             result[name + "_ratio"] = arm[key] / base[key]
+    return result
+
+
+def window_cost(base: dict, arm: dict, window: Window) -> dict[str, float]:
+    """Only compare matching arrival cohorts. Delivery includes tokens from earlier arrivals."""
+    cohorts = []
+    for row in (base, arm):
+        w = {k.removeprefix("window_"): v for k, v in row.items() if k.startswith("window_")}
+        counts = ("arrivals", "completed", "tokens", "outstanding_start", "outstanding_end", "cohort_tokens")
+        if any(type(w.get(k)) is not int or w[k] < 0 for k in counts):
+            raise Unmatched("missing or invalid window counters")
+        if not (0 < w["arrivals"] <= row["requests"] and w["tokens"] <= row["output_tokens"]
+                and w["arrivals"] <= w["cohort_tokens"] <= row["output_tokens"]
+                and w["outstanding_start"] + w["arrivals"] <= row["requests"]
+                and w["outstanding_start"] + w["arrivals"] - w["completed"] == w["outstanding_end"]):
+            raise Unmatched("inconsistent window counters")
+        if (window.end > row["last_arrival_s"] or type(w.get("tokens_per_s")) not in (float, int)
+                or not math.isclose(w["tokens_per_s"] * (window.end - window.start), w["tokens"])):
+            raise Unmatched("inconsistent window delivery rate")
+        cohorts.append(dict(w, requests=w["arrivals"], output_tokens=w["cohort_tokens"], wall_s=row["wall_s"]))
+    left, right = cohorts
+    if any(left[k] != right[k] for k in ("requests", "output_tokens")):
+        raise Unmatched("different scheduled arrival cohorts")
+    result = {"window_" + k: v for k, v in stream_cost(left, right).items()}
+    if left["tokens"]:
+        result["window_delivery_ratio"] = right["tokens"] / left["tokens"]
     return result
 
 
@@ -123,6 +150,16 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
             # Idle time imposed by the arrival process is not serving work.
             del sample["extra_percent"]
             sample["delivered_throughput_ratio"] = sample.pop("throughput_ratio")
+        if "window" in p:
+            if not paced or p.get("response_mode") != "stream":
+                issues.append(f"{label} window requires scheduled streaming")
+                continue
+            try:
+                window = Window(**p["window"])
+                sample.update(window_cost(a["served"], b["served"], window))
+            except (TypeError, ValueError) as e:
+                issues.append(f"{label} {e}")
+                continue
         samples.append(sample)
     if issues:
         return {"excluded": issues}

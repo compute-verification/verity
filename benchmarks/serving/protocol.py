@@ -2,15 +2,64 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 
 RESPONSE_MODES = ("full", "stream")
 PREFIX_POLICIES = ("shared", "isolated")
+
+
+def traffic_arguments(parser: argparse.ArgumentParser) -> None:
+    """The same load contract for a session and each of its independent serving phases."""
+    parser.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
+                        help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
+    parser.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")
+    parser.add_argument("--rate", type=float, default=0.0, help="offered requests/s, zero for unpaced")
+    parser.add_argument("--timing-seed", type=int, default=0)
+    parser.add_argument("--window", default="", help="START:END seconds within scheduled streaming traffic")
+
+
+@dataclass(frozen=True)
+class Window:
+    """Half-open measurement interval, relative to the pass until shifted to the client clock."""
+
+    start: float
+    end: float
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.start < self.end < math.inf:
+            raise ValueError("window needs finite seconds with 0 <= START < END")
+
+    def contains(self, t: float) -> bool:
+        return self.start <= t < self.end
+
+    def check_arrivals(self, arrivals: Sequence[float]) -> None:
+        if not arrivals or arrivals[-1] < self.end or not any(map(self.contains, arrivals)):
+            raise ValueError("measurement window needs arrivals inside and through its end")
+
+    def shifted(self, origin: float) -> Window:
+        return Window(origin + self.start, origin + self.end)
+
+
+def measurement_window(text: str, rate: float, mode: str) -> Window | None:
+    check_rate(rate)
+    if mode not in RESPONSE_MODES:
+        raise ValueError("invalid response mode")
+    if not text:
+        return None
+    if not rate or mode != "stream":
+        raise ValueError("--window needs --response-mode stream and a positive --rate")
+    try:
+        start, end = map(float, text.split(":"))
+    except ValueError as e:
+        raise ValueError("--window needs START:END in seconds") from e
+    return Window(start, end)
 
 
 def isolate(requests: list[dict], workload: str, repeat: int, *, warmup: bool) -> list[dict]:
@@ -37,15 +86,14 @@ class ServingTrial:
     warmup: bool = True
     response_mode: str = "full"
     prefix_policy: str = "shared"
+    window: str = ""
     rate: float = 0.0
     timing_seed: int = 0
     startup_s: float = 3600.0
     advice_bits: int = 1 << 32
 
     def __post_init__(self) -> None:
-        check_rate(self.rate)
-        if self.response_mode not in RESPONSE_MODES:
-            raise ValueError("invalid response mode")
+        measurement_window(self.window, self.rate, self.response_mode)
 
     def command(self, phase: str, out: Path, *, stock: Path | None = None, store: Path | None = None) -> list[str]:
         """Arguments for the phase CLI. Only plain uses stock's kernel and only record writes the store."""
@@ -54,6 +102,8 @@ class ServingTrial:
                 "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
                 "--response-mode", self.response_mode, "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
                 "--advice-bits", str(self.advice_bits), "--out", str(out)]
+        if self.window:
+            args.extend(["--window", self.window])
         if phase == "record":
             if store is None:
                 raise ValueError("record needs a store")

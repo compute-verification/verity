@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from benchmarks.serving.protocol import measurement_window, traffic_arguments
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PHASES = ("cpu", "build", "ties", "checkpoint", "plain", "settings", "record", "close", "replay", "figures")
@@ -328,6 +330,7 @@ class Job:
     workloads: str
     blocks: str
     record: str | None = None
+    window: str = ""
     response_mode: str = "full"
     prefix_policy: str = "shared"
     rate: float = 0.0
@@ -397,7 +400,8 @@ class Job:
                 return "the selectors' build (phase build)"
             trial = benchmark().ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
                                              workloads=self.workloads, prefix_policy=self.prefix_policy,
-                                             response_mode=self.response_mode, rate=self.rate, timing_seed=self.timing_seed)
+                                             response_mode=self.response_mode, window=self.window,
+                                             rate=self.rate, timing_seed=self.timing_seed)
             store = self.keep / "records" / self.name / "store"
             args = trial.command(name, self.out / name, stock=stock, store=store)
             return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
@@ -516,10 +520,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
-    s.add_argument("--response-mode", choices=("full", "stream"), default="full")
-    s.add_argument("--rate", type=float, default=0.0)
-    s.add_argument("--timing-seed", type=int, default=0)
-    s.add_argument("--prefix-policy", choices=("shared", "isolated"), default="shared")
+    traffic_arguments(s)
     s.add_argument("--blocks", default="0")
     s.add_argument("--record", default=None)
     s.add_argument("--plain", default=None)
@@ -554,7 +555,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def job(a: argparse.Namespace) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     name = configuration(a.configuration)
-    benchmark().check_rate(a.rate)
+    measurement_window(a.window, a.rate, a.response_mode)
     listed = phases(a.phases)
     scratch = Path(tempfile.mkdtemp(prefix="verity-session."))
     made = [scratch]
@@ -567,7 +568,8 @@ def job(a: argparse.Namespace) -> int:
     try:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=a.workloads or benchmark().WORKLOADS, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   response_mode=a.response_mode, rate=a.rate, timing_seed=a.timing_seed, prefix_policy=a.prefix_policy,
+                   response_mode=a.response_mode, window=a.window, rate=a.rate, timing_seed=a.timing_seed,
+                   prefix_policy=a.prefix_policy,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)
     finally:

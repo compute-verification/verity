@@ -10,10 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple, Protocol
 
 from benchmarks.serving import emissions, streaming
+from benchmarks.serving.protocol import Window
 
 
 class Transport(Protocol):
-    def post(self, body: Mapping[str, Any]) -> dict: ...
+    def post(self, body: Mapping[str, Any], *, window: Window | None = None) -> dict: ...
 
 
 class Sample(NamedTuple):
@@ -43,15 +44,15 @@ def summary(served: Sequence[tuple[float, int]], wall_s: float) -> dict[str, flo
             "latency_max_s": max(latencies)}
 
 
-def post(port: int, body: Mapping[str, Any]) -> dict:
+def post(port: int, body: Mapping[str, Any], *, window: Window | None = None) -> dict:
     request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(request, timeout=3600) as r:  # noqa: S310
-        return streaming.completion(r) if body.get("stream") else json.loads(r.read())
+        return streaming.completion(r, window=window) if body.get("stream") else json.loads(r.read())
 
 
 def drive(server: Transport, requests: Sequence[Mapping[str, Any]], concurrency: int,
-          arrivals: Sequence[float] | None = None) -> tuple[dict[str, float], list[str]]:
+          arrivals: Sequence[float] | None = None, *, window: Window | None = None) -> tuple[dict[str, float], list[str]]:
     """Under offered load, latency includes waiting for a free client. Never rebase a late request."""
     if not requests:
         raise ValueError("empty serving workload")
@@ -64,15 +65,21 @@ def drive(server: Transport, requests: Sequence[Mapping[str, Any]], concurrency:
     if any(bool(r.get("stream")) != streamed for r in requests):
         raise ValueError("mixed response modes in one pass")
 
+    if window is not None:
+        if not streamed or arrivals is None:
+            raise ValueError("measurement window needs scheduled streaming traffic")
+        window.check_arrivals(arrivals)
+
     def one(i: int) -> Sample:
         due = None if arrivals is None else start + arrivals[i]
         sent = time.monotonic()
-        got = server.post(requests[i])
+        got = server.post(requests[i]) if bounds is None else server.post(requests[i], window=bounds)
         end = time.monotonic()
         return Sample(sent, end, 0.0 if due is None else sent - due, got)
 
     with ThreadPoolExecutor(min(concurrency, len(requests))) as pool:
         start = time.monotonic()
+        bounds = window.shifted(start) if window else None
         if arrivals is None:
             served = list(pool.map(one, range(len(requests))))
         else:
@@ -92,6 +99,8 @@ def drive(server: Transport, requests: Sequence[Mapping[str, Any]], concurrency:
                        dispatch_lag_max_s=max(lags), http_p90_s=quantile([s.end - s.sent for s in served], 0.9))
     if streamed:
         figures.update(stream_metrics(served))
+    if window is not None and arrivals is not None:
+        figures.update(window_metrics(served, arrivals, start, window))
     return figures, outputs
 
 
@@ -122,3 +131,28 @@ def stream_metrics(samples: Sequence[Sample]) -> dict[str, float]:
     if decode:
         result["tpot_p95_s"] = quantile(decode, 0.95)
     return result
+
+
+def window_metrics(samples: Sequence[Sample], arrivals: Sequence[float], origin: float,
+                   window: Window) -> dict[str, float]:
+    """Count events by delivery time and latency by scheduled arrival, including responses finishing late."""
+    bounds = window.shifted(origin)
+    cohort = []
+    delivered = finished = outstanding = 0
+    for sample, arrival in zip(samples, arrivals, strict=True):
+        n = sample.response["stream_timing"].window_tokens
+        if type(n) is not int or not 0 <= n <= sample.tokens:
+            raise ValueError("missing or invalid window token count")
+        delivered += n
+        finished += bounds.contains(sample.end)
+        outstanding += arrival < window.start and sample.end >= bounds.start
+        if window.contains(arrival):
+            cohort.append(sample)
+    if not cohort:
+        raise ValueError("no arrivals in measurement window")
+    duration = window.end - window.start
+    metrics = dict(arrivals=len(cohort), completed=finished, tokens=delivered, tokens_per_s=delivered / duration,
+                   outstanding_start=outstanding, outstanding_end=outstanding + len(cohort) - finished,
+                   dispatch_lag_max_s=max(s.lag for s in cohort), cohort_tokens=sum(s.tokens for s in cohort))
+    metrics.update(stream_metrics(cohort))
+    return {"window_" + k: v for k, v in metrics.items()}

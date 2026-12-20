@@ -333,9 +333,9 @@ def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path
     posted = []
     original = R.drive
 
-    def capture(server, requests, concurrency, arrivals):
+    def capture(server, requests, concurrency, arrivals, *, window=None):
         posted.append(requests)
-        return original(server, requests, concurrency, arrivals)
+        return original(server, requests, concurrency, arrivals, window=window)
 
     monkeypatch.setattr(R, "drive", capture)
     trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads="2x2x1,2x2x1",
@@ -463,7 +463,7 @@ def test_interleaved_streaming_drives_stock_record_control_and_replays(toy, tmp_
 
     original = Simulated.post
 
-    def stream(self, body):
+    def stream(self, body, *, window=None):
         assert body["stream"] and body["return_token_ids"] and body["stream_options"] == {"include_usage": True}
         response = original(self, body)
         ids = response["choices"][0]["token_ids"]
@@ -471,16 +471,27 @@ def test_interleaved_streaming_drives_stock_record_control_and_replays(toy, tmp_
                                 "finish_reason": "length" if i + 1 == len(ids) else None}]}
                   for i, t in enumerate(ids)]
         events.append({"choices": [], "usage": response["usage"]})
-        return completion([b"data: " + json.dumps(e).encode() for e in events] + [b"data: [DONE]"])
+        return completion([b"data: " + json.dumps(e).encode() for e in events] + [b"data: [DONE]"], window=window)
 
     monkeypatch.setattr(Simulated, "post", stream)
     measured = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "dataset": "2x2x3",
-                                 "concurrency": 1, "response_mode": "stream", "passes": 2}, tmp_path)
+                                 "concurrency": 1, "response_mode": "stream", "passes": 2,
+                                 "timing": "rate", "rate": 100., "window": "0:0.025"}, tmp_path)
     assert measured.guard.held, measured.guard
     parts = json.loads((tmp_path / "parts.json").read_text())
     assert set(parts) == {"stock", "recording", "control"}
     for rows in parts.values():
         assert len(rows) == 2
         for row in rows:
+            assert row["window_arrivals"] == 1 and row["window_cohort_tokens"] == 3
+            assert row["window_completed"] + row["window_outstanding_end"] == 1
             assert row["token_chunks"] == 6 and row["tpot_requests"] == 2
             assert 0 < row["ttft_p95_s"] <= row["wall_s"] and row["tpot_p95_s"] >= 0
+
+
+def test_window_longer_than_traffic_refused_before_server_start(toy, tmp_path):
+    trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads="2x2x3",
+                           response_mode="stream", rate=100, window="0:10")
+    with pytest.raises(ValueError, match="arrivals"):
+        R.main(trial.command("plain", tmp_path / "plain"))
+    assert not toy["launched"]

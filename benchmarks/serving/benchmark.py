@@ -35,7 +35,8 @@ from typing import Any, NamedTuple
 from benchmarks import workload as W
 from benchmarks.serving import emissions
 from benchmarks.serving.client import drive, post, quantile
-from benchmarks.serving.protocol import PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, check_rate, isolate
+from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
+                                         measurement_window, traffic_arguments)
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
 WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
@@ -143,8 +144,8 @@ class Server:
     def __init__(self, process: subprocess.Popen, port: int) -> None:
         self.process, self.port = process, port
 
-    def post(self, body: Mapping[str, Any]) -> dict:
-        return post(self.port, body)
+    def post(self, body: Mapping[str, Any], *, window: Window | None = None) -> dict:
+        return post(self.port, body, window=window)
 
     def alive(self) -> bool:
         if self.process.poll() is not None:
@@ -516,7 +517,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     from verity_vllm.store import Layout
 
     a.out.mkdir(parents=True, exist_ok=True)
-    check_rate(a.rate)
+    window = measurement_window(a.window, a.rate, a.response_mode)
     clean_environment()
     configuration, served = setup(a.configuration, a.checkpoint)
     site = adapter_site(a.out)
@@ -535,6 +536,8 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                                          "stock_topk_rebuilt": plain is not None},
                               "warmups": warmups, "workloads": rows}
     result["provenance"]["response_mode"] = a.response_mode
+    if window is not None:
+        result["provenance"]["window"] = asdict(window)
     result["provenance"]["traffic"] = {"rate": a.rate, "timing_seed": a.timing_seed}
 
     def prepare(w: Workload, repeat: int, warmup: bool) -> tuple[str, list[dict], list[float] | None]:
@@ -557,6 +560,11 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     for w in listed:
         groups.setdefault(w.every_steps, []).append(w)
     vocab_size = vocab(a.checkpoint)
+    if window is not None:
+        # Reject undersized datasets before an expensive engine startup.
+        for workload in dict.fromkeys(listed):
+            window.check_arrivals([t for t, _ in workload.schedule(
+                served["model"], vocab_size, a.seed, a.rate, a.timing_seed).requests])
 
     def save() -> None:
         write_json(a.out / f"{arm}.json", result)
@@ -617,7 +625,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                             more["warmup_close_s"] = time.monotonic() - t
                             warmups.append(n)
                             n += 1
-                    more["served"], more["outputs"] = drive(server, requests, w.concurrency, arrivals)
+                    more["served"], more["outputs"] = drive(server, requests, w.concurrency, arrivals, window=window)
                 except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
                     told = refusal(log, 1, at)
                     failed = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
@@ -1084,11 +1092,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s.add_argument("--seed", type=int, default=0)
         s.add_argument("--warmup", action=argparse.BooleanOptionalAction, default=True,
                        help="serve each workload's shape once, with the next seed's requests, before its timed pass")
-        s.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
-                       help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
-        s.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")
-        s.add_argument("--rate", type=float, default=0.0, help="offered requests/s, zero for unpaced")
-        s.add_argument("--timing-seed", type=int, default=0)
+        traffic_arguments(s)
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
         if arm == "plain":
@@ -1288,7 +1292,7 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
+    "window": "", "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
     "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
     "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
@@ -1318,6 +1322,10 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     one = f"{p['dataset']}{':' + str(p['split']) if p['split'] else ''}" \
           f"{'@' + str(p['concurrency']) if int(p['concurrency']) > 0 else ''}/{p['every_steps']}"
     try:
+        measurement_window(str(p["window"]), rate, str(p["response_mode"]))
+    except ValueError as e:
+        raise Refused(str(e)) from e
+    try:
         workloads(one)
     except ValueError as e:
         raise Refused(f"--dataset {p['dataset']} --split {p['split']!r}: {e}") from e
@@ -1328,7 +1336,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     arm, store, checkpoint = str(p["arm"]), out / "store", str(p["checkpoint"])
     bits = ["--advice-bits", str(p["advice_bits"])]
     trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
-                         response_mode=str(p["response_mode"]), rate=rate, timing_seed=int(p["timing_seed"]),
+                         window=str(p["window"]), response_mode=str(p["response_mode"]),
+                         rate=rate, timing_seed=int(p["timing_seed"]),
                          prefix_policy=str(p["prefix_policy"]),
                          startup_s=float(p["startup_s"]),
                          advice_bits=int(p["advice_bits"]))

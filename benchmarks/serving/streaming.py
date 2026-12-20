@@ -6,6 +6,8 @@ import time
 from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
 
+from benchmarks.serving.protocol import Window
+
 
 class Timing(NamedTuple):
     """Client monotonic timestamps for generated IDs. Headers and trailing usage have no token time."""
@@ -13,14 +15,17 @@ class Timing(NamedTuple):
     last: float
     max_gap: float
     chunks: int
+    window_tokens: int | None = None
 
 
-def completion(lines: Iterable[bytes], clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
+def completion(lines: Iterable[bytes], clock: Callable[[], float] = time.monotonic, *,
+               window: Window | None = None) -> dict[str, Any]:
     """Consume the pinned server's single-line SSE events and normalize IDs to the nonstreaming shape."""
     tokens: list[int] = []
     first = last = None
     max_gap = 0.0
     chunks = 0
+    delivered = 0
     finished = False
     usage = None
     for line in lines:
@@ -35,7 +40,7 @@ def completion(lines: Iterable[bytes], clock: Callable[[], float] = time.monoton
                     or usage.get("completion_tokens") != len(tokens)):
                 raise ValueError("incomplete stream or inconsistent completion token IDs")
             return {"choices": [{"token_ids": tokens}], "usage": usage,
-                    "stream_timing": Timing(first, last, max_gap, chunks)}
+                    "stream_timing": Timing(first, last, max_gap, chunks, delivered if window else None)}
         event = json.loads(data)
         choices = event.get("choices")
         if "error" in event or not isinstance(choices, list) or usage is not None:
@@ -58,6 +63,8 @@ def completion(lines: Iterable[bytes], clock: Callable[[], float] = time.monoton
             else:
                 max_gap = max(max_gap, now - last)
             last = now
+            if window is not None and window.contains(now):
+                delivered += len(ids)
             chunks += 1
             tokens.extend(ids)
         reason = choice.get("finish_reason")

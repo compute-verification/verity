@@ -178,6 +178,28 @@ Wall time includes idle gaps and draining after `last_arrival_s`. The paced repo
 benchmark and figures, throughput likewise describes delivery at this offered load. Use the
 unpaced experiment for saturated throughput, after checking the client and concurrency permit it.
 
+### Fixed observation window
+
+For scheduled streaming trials, `--window 10:70` measures client delivery from 10 seconds
+inclusive to 70 seconds exclusive after each pass starts. Set `SERVING_WINDOW` for the shell.
+Choose the interval **before** collecting results. There must be arrivals inside it and the
+schedule must continue through its end. Check these conditions before engine startup.
+The default leaves whole-pass measurements unchanged.
+
+| Statistic | Population |
+|---|---|
+| `window_tokens_per_s` | All generated IDs arriving inside the interval divided by its duration. A burst is counted at its observed time. Includes deliveries from earlier requests. |
+| `window_ttft_p95_s`, `window_tpot_p95_s` | Requests scheduled inside the interval, including ones finishing during drain. |
+| `window_arrivals`, `window_completed` | Scheduled arrivals and HTTP completions occurring inside the interval, respectively. |
+| `window_outstanding_start`, `window_outstanding_end` | Scheduled requests awaiting completion at either edge, including client backlog. |
+| `window_dispatch_lag_max_s` | Largest dispatch delay for a request scheduled inside the interval. |
+
+The paired report adds `window_delivery_ratio` when the baseline delivered tokens. A full
+response is still validated even if all its tokens arrive outside the interval. The interleaved
+driver retains interval metrics in `parts.json`. Its standard ratios continue to describe the
+whole pass. Interval metrics alone do not certify sustainability. Check backlog across repeated
+intervals, stock drift, dispatch lag and server queue depth before interpreting capacity.
+
 ### Warm engines and prefix reuse
 
 The serving phases, session job and interleaved benchmark accept `--prefix-policy shared` (the default)
