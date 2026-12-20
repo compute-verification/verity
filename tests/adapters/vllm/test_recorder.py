@@ -753,3 +753,27 @@ def test_salt_marker_has_one_canonical_spelling():
     for invalid in (b"false", b"1", b"null"):
         with pytest.raises(Refused, match="advice-malformed"):
             A.parse(legacy.replace(b'"sampling"', b'"salted":' + invalid + b',"sampling"'))
+
+
+def test_finish_waits_only_for_steps_that_already_scheduled_the_request(tmp_path: Path) -> None:
+    """Async speculative acceptance can hit the length limit with one more verification in flight."""
+    layout, out, trace = epoch(tmp_path, C.Drafting(method="mtp", tokens=3))
+    s = Scheduler(trace)
+    trace.scheduler = s
+    trace.boundary(0)
+    for r in ("a", "b"):
+        s.add(s, request(r, [1, 2]))
+    both = {"a": 2, "b": 2}
+    prefill = s.schedule(s, output({"a": 0, "b": 0}, {}, both))
+    verify = s.schedule(s, output({}, both, {"a": 4, "b": 4}, drafts={"a": [0] * 3, "b": [0] * 3}))
+    s.update(s, prefill, ran(["a", "b"], [[3], [4]]), emitted(("a", [3], None), ("b", [4], None)))
+    extra = s.schedule(s, output({}, {"a": 6}, {"a": 4}, drafts={"a": [0] * 3}))
+    s.update(s, verify, ran(["a", "b"], [[5, 6, 7], [8]]), emitted(("a", [5, 6, 7], 1), ("b", [8], 1)))
+    # The scheduler discards the output, but the runner still executed the step.
+    s.update(s, extra, ran(["a"], [[9]]), emitted())
+    trace.close()
+    out.close()
+    records = [A.parse(line) for line in layout.advice.read_bytes().splitlines(keepends=True)]
+    assert [(r.request, r.after_step) for r in records if isinstance(r, A.Finish)] == [(1, 1), (0, 2)]
+    assert isinstance(records[-3], A.Step) and records[-3].spans == (A.Span(request=0, start=5, length=4),)
+    assert layout.read_emitted(0).tolist() == [[0, 3], [1, 5], [1, 6], [1, 7]]

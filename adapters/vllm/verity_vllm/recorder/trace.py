@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
 from .. import advice
@@ -66,6 +67,13 @@ def _mode(environ: Mapping[str, str]) -> Mode:
     return Mode.BATCH_INVARIANT if value == "1" else Mode.DEFAULT
 
 
+@dataclass(slots=True)
+class _Pending:
+    step: int
+    scheduled: Mapping[str, int]
+    shifts: dict[str, int] = field(default_factory=dict)
+
+
 class Trace:
     """One epoch of scheduler ``scheduler``: its advice written to ``out`` a line a record from ``first``, the header,
     and its request values to the files ``layout`` names. It numbers requests in order of arrival and steps in order of
@@ -81,7 +89,7 @@ class Trace:
         self.updating = False
         self.closed = False
         self.requests: dict[str, int] = {}
-        self.pending: dict[int, tuple[int, dict[str, int]]] = {}     # a scheduled step's key -> its step, start shifts
+        self.pending: dict[int, _Pending] = {}
         self._emitted: dict[int, BinaryIO] = {}
         for d in (layout.prompt(0), layout.emitted(0), layout.sampling(0)):
             d.parent.mkdir(parents=True)
@@ -100,21 +108,21 @@ class Trace:
         self._emitted[record.request] = open(self.layout.emitted(record.request), "ab")
         return self._after(record.before_step, record)
 
-    def schedule(self, key: int) -> None:
+    def schedule(self, key: int, scheduled: Mapping[str, int]) -> None:
         """The scheduler scheduled the next step, which `ran` names by ``key``."""
-        self.pending[key] = (self.scheduled, {})
+        self.pending[key] = _Pending(self.scheduled, scheduled)
         self.scheduled += 1
 
     def ran(self, key: int, facts: StepFacts) -> int:
         """Step ``key`` ran as ``facts`` say: a step scheduled while it was in flight counted every draft token it
         verifies as accepted, and starts as many positions before the scheduler's count as were not."""
-        step, shifts = self.pending.pop(key)
-        for _, later in self.pending.values():
+        current = self.pending.pop(key)
+        for later in self.pending.values():
             for r, drafts in facts.drafts.items():
                 if facts.sampled.get(r):
-                    later[r] = later.get(r, 0) + drafts - (facts.sampled[r] - 1)
-        self.step(step, facts, shifts)
-        return step
+                    later.shifts[r] = later.shifts.get(r, 0) + drafts - (facts.sampled[r] - 1)
+        self.step(current.step, facts, current.shifts)
+        return current.step
 
     def step(self, step: int, facts: StepFacts, shifts: Mapping[str, int]) -> Step:
         """Step ``step``: its spans in the model runner's order, each starting ``shifts`` positions before the
@@ -158,6 +166,11 @@ class Trace:
             raise Refused("advice-malformed", f"request {request} finished for reason {reason} after step {after_step}")
         number = self.requests[request]
         self._emitted.pop(number).close()
+        # An accepted draft may finish generation while another verification is in flight.
+        # Close emissions immediately, but replay still needs this request for that launch.
+        for pending in self.pending.values():
+            if pending.scheduled.get(request, 0) > 0:
+                after_step = max(after_step, pending.step)
         return self._after(after_step + 1, Finish(request=number, after_step=after_step, reason=reason))
 
     def boundary(self, boundary: int) -> Boundary:

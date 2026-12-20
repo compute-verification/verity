@@ -123,7 +123,7 @@ class V2Runner:
             def schedule(scheduler: Any, *a: Any, **kw: Any) -> Any:
                 output = original(scheduler, *a, **kw)
                 if (trace := recording.trace_of(scheduler)) is not None and output.total_num_scheduled_tokens > 0:
-                    trace.schedule(id(output))
+                    trace.schedule(id(output), output.num_scheduled_tokens)
                 return output
             return schedule
 
