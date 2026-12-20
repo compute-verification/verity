@@ -226,6 +226,18 @@ def test_two_jobs_building_at_once_build_each_kind_once(tmp_path: Path, builds) 
     assert {g["stock"]["path"] for g in got} == {got[0]["stock"]["path"]}
 
 
+def test_the_settings_arm_serves_with_the_selectors_and_leaves_its_rows_beside_plains(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    j = job(tmp_path, ["settings"], checkpoint=tmp_path)
+    (tmp_path / "config.json").write_text("{}")
+    argv, env, leaves = j.phase("settings")
+    assert argv[2] == "settings" and "--stock-topk" not in argv and "--store" not in argv
+    assert env["VERITY_VLLM_SELECTORS"] == str(tmp_path / "selectors")
+    assert leaves == [j.plain().with_name("settings.json")]
+    figures = j.phase("figures")[0]
+    assert figures[figures.index("--settings") + 1] == str(j.plain().with_name("settings.json"))
+
+
 def test_the_plain_arm_is_given_vllms_own_top_k_built_for_the_card(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
     j = job(tmp_path, ["plain"], checkpoint=tmp_path)

@@ -191,6 +191,23 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
                    str(tmp_path / "refused")]) == 1
 
 
+def test_the_settings_arm_arms_the_pins_and_runs_no_recorder(toy, tmp_path: Path) -> None:
+    from verity_vllm.recorder.arming import REPLAY
+
+    served = ["--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--workloads", "1x1x2"]
+    assert R.main(["plain", *served, "--out", str(tmp_path / "plain")]) == 0
+    assert R.main(["settings", *served, "--out", str(tmp_path / "settings")]) == 0
+    assert [(ENV in e.env, REPLAY in e.env) for e in toy["launched"]] == [(False, False), (False, True)]
+    assert R.main(["figures", "--plain", str(tmp_path / "plain" / "plain.json"), "--settings",
+                   str(tmp_path / "settings" / "settings.json"), "--out", str(tmp_path)]) == 0
+    (trial,) = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]["trials"]
+    assert set(trial) == {"settings_throughput_ratio", "settings_outputs_equal", "settings_first_output_mismatch"} and \
+        trial["settings_outputs_equal"]
+    m = R.measure("toy", {**R.PARAMETERS, "arm": "settings", "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2",
+                          "passes": 1}, tmp_path / "measured")
+    assert m.guard.held, m.guard
+
+
 def test_the_benchmark_interleaves_stock_the_arm_and_the_control_and_records_each_pass_as_its_own_epoch(
         toy, tmp_path: Path) -> None:
     m = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2", "passes": 2},

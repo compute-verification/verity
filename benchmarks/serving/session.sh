@@ -2,7 +2,7 @@
 # One job of the vLLM adapter on its configuration's node, from the tree's root under `research run --cwd source`: the
 # phases PHASES names, in order, each in its own process and time box (session.py), over WORK. Phases: cpu (the
 # adapter's CPU suite), build (the canonical selectors and the plain arm's vLLM cooperative top-k, reused by digest),
-# ties (the selectors tie-checked), checkpoint (staged or reused, and checked), plain, record, close, replay and figures
+# ties (the selectors tie-checked), checkpoint (staged or reused, and checked), plain, settings, record, close, replay and figures
 # (benchmark.py); PHASES unset: all but cpu. A phase reads what an earlier job left in WORK, so a job can run one phase.
 # Each phase's row, and each workload's or epoch's, is in $RESEARCH_RUN_DIR/out/summary.json; the last line names the
 # first failure, which ends the job: the phases after it are not run. Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a

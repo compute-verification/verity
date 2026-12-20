@@ -5,23 +5,27 @@ What an arm of Verity costs vLLM's serving of a supported configuration; recordi
 
 ~~~sh
 python benchmarks/serving/benchmark.py plain  --configuration C --checkpoint DIR --stock-topk BUILD --out OUT
+python benchmarks/serving/benchmark.py settings --configuration C --checkpoint DIR --out OUT
 python benchmarks/serving/benchmark.py record --configuration C --checkpoint DIR --store STORE --out OUT [--workloads LIST]
 python benchmarks/serving/benchmark.py close  --store STORE --out OUT              # no GPU
 python benchmarks/serving/benchmark.py replay --store STORE --checkpoint DIR --out OUT [--blocks I,J|all]
 python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --store STORE --out OUT   # no GPU
-python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --out OUT
+python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
 ~~~
 
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
 --stock-topk BUILD]` serves each of N passes of one workload three times, interleaved and each first in turn: stock,
 the arm, and stock again as the control. It reports `throughput_ratio` and `latency_p90_ratio` (the arm's over stock's,
 a sample a pass) where its guard holds; the guard states the control's ratios, and `OUT/parts.json` holds each run's
-passes (what `verity bench proving --served OUT` reads). Arms (`ARMS`): `stock` (the control alone); `recording` (each
+passes (what `verity bench proving --served OUT` reads). Arms (`ARMS`): `stock` (the control alone); `settings` (the
+configuration's settings and pins, no recorder); `recording` (each
 recorded pass its own epoch, then closed and replayed: the guard also asks each epoch closed and its replay over a
 planned launch); `commitments`, `pouw`, `memory`, `attester` and `all`, which refuse by name with what each needs
 (`REFUSED`).
 
-`plain` and `record` serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
+`plain`, `settings` and `record` (`SERVED`) each serve with what the one before it serves with and one thing more, so
+the cost splits in two: plain to settings is what serving replayably costs (the configuration's environment, engine
+settings and pins, armed as a second engine arms them), settings to record what recording it costs. They serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
 token-requests dataset of R requests of P prompt tokens decoding O, read through `benchmarks/workload.py`;
 concurrency, all of its requests by default; steps between recorder boundaries; default smallest first, `1x8x2,...`)
 on one engine start, the recording arm one a boundary interval, each workload its own epoch closed by serving before
@@ -34,7 +38,8 @@ A workload's row keeps its times apart: `startup_s` (the engine's start to ready
 seed's requests, so that what its sizes compile is compiled; the recording arm's warm-up is an epoch of its own that `close` and
 `replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.
 `figures` writes each workload's figures to `OUT/result.json`, a trial each time the workload was served; each is 1 at its best.
-Each trial says whether every request's completion is the same text in both arms (`outputs_equal`, `first_output_mismatch`).
+Each trial says whether every request's output is the same in an arm and plain (`outputs_equal`, `first_output_mismatch` for
+record; `settings_outputs_equal`, `settings_first_output_mismatch`): the completion's token ids, which the requests ask for, else its text.
 It refuses arms whose provenance (commit, configuration, seed, engine sizes) differs, and a trial whose two arms served other
 requests or another number of output tokens.
 
@@ -48,6 +53,7 @@ card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned 
 
 | figure | is | its parts in `OUT/result.json` |
 | --- | --- | --- |
+| `settings_throughput_ratio` | tokens a second under the configuration's settings and pins with no recorder, over tokens a second plain, on the same requests and seed | `plain`, `settings` |
 | `recording_throughput_ratio` | tokens a second recording, over tokens a second plain, on the same requests and seed | `plain`, `recording`, `cost` |
 | `aligned_launches_ratio` | launches the second engine made as planned, before each step and rank's first divergence, over launches planned | `aligned`: each (replay block, step, rank) with its first divergence and whether its tokens are the served ones |
 | `prechecked_calls_ratio` | calls whose template the proof backend's precheck accepts, over calls | `prechecked`: the calls refused by each condition, and each refused template's message |
@@ -61,7 +67,7 @@ recording arm whose engine core ran no recorder is refused.
 `close` and `replay` fail where the store holds no epoch to work on, and a replayed epoch fails as `no-evidence` unless every
 step has a row of every rank with at least one planned launch.
 
-On the configuration's node, `session.sh` runs the phases `PHASES` names (`cpu build ties checkpoint plain record close
+On the configuration's node, `session.sh` runs the phases `PHASES` names (`cpu build ties checkpoint plain settings record close
 replay figures`; unset, all but `cpu`), each in its own process and time box (`TIMEOUTS`), ending at the first that fails, over `WORK`, a directory
 kept between jobs: the two builds (the canonical selectors and the plain arm's top-k) by their sources' digest and
 card, reused while their manifest and library match and rebuilt saying why where not; the checkpoint by configuration,

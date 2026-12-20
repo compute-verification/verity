@@ -27,10 +27,10 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-PHASES = ("cpu", "build", "ties", "checkpoint", "plain", "record", "close", "replay", "figures")
+PHASES = ("cpu", "build", "ties", "checkpoint", "plain", "settings", "record", "close", "replay", "figures")
 DEFAULT = PHASES[1:]
-MINUTES = {"cpu": 15, "build": 40, "ties": 15, "checkpoint": 40, "plain": 60, "record": 60, "close": 20, "replay": 60,
-           "figures": 5}
+MINUTES = {"cpu": 15, "build": 40, "ties": 15, "checkpoint": 40, "plain": 60, "settings": 60, "record": 60, "close": 20,
+           "replay": 60, "figures": 5}
 """Each phase's time box, in minutes, unless TIMEOUTS gives another."""
 GRACE_S = 180.0
 """How long a phase told to end has to stop the servers it launched (benchmark.py's `stop` gives each 120 s) before its group
@@ -358,9 +358,9 @@ class Job:
         store = self.keep / "records" / (self.record or self.name) / "store"
         return store if (store / "record.json").is_file() else None
 
-    def plain(self) -> Path:
-        """Where ``plain`` leaves its rows and ``figures`` reads them: PLAIN's job, else this one's."""
-        return self.keep / "plain" / (self.plain_job or self.name) / "plain.json"
+    def plain(self, arm: str = "plain") -> Path:
+        """Where ``plain`` (``settings``) leaves its rows and ``figures`` reads them: PLAIN's job, else this one's."""
+        return self.keep / "plain" / (self.plain_job or self.name) / f"{arm}.json"
 
     def phase(self, name: str) -> tuple[list[str], dict[str, str], list[Path]] | str:
         """Phase ``name``'s command, its environment beyond the job's and what it leaves in WORK; else what it needs
@@ -384,7 +384,7 @@ class Job:
                 return "the selectors' build (phase build)"
             return [py, str(HERE / "ties.py"), "--out", str(self.out / "ties"), "--ext",
                     str(selectors)], {}, []
-        if not have_checkpoint and name in ("plain", "record", "replay"):
+        if not have_checkpoint and name in ("plain", "settings", "record", "replay"):
             return f"the checkpoint at {checkpoint} (phase checkpoint)"
         if name == "plain":
             if stock is None:
@@ -392,6 +392,11 @@ class Job:
             return [py, script, "plain", "--configuration", self.configuration, "--checkpoint", str(checkpoint),
                     "--stock-topk", str(stock), "--workloads", self.workloads, "--out", str(self.out / "plain")], \
                 serving, [self.plain()]
+        if name == "settings":
+            if selectors is None:
+                return "the selectors' build (phase build)"
+            return [py, script, "settings", "--configuration", self.configuration, "--checkpoint", str(checkpoint),
+                    "--workloads", self.workloads, "--out", str(self.out / "settings")], serving, [self.plain("settings")]
         if name == "record":
             if selectors is None:
                 return "the selectors' build (phase build)"
@@ -411,7 +416,7 @@ class Job:
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
                     self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
         return [py, script, "figures", *(["--store", str(store)] if store else []), "--plain", str(self.plain()),
-                "--out", str(self.out)], {}, []
+                "--settings", str(self.plain("settings")), "--out", str(self.out)], {}, []
 
     def items(self, name: str) -> list[dict[str, Any]]:
         """The rows phase ``name`` wrote, a workload or epoch each."""
@@ -435,9 +440,9 @@ class Job:
         rc = RUN(argv, log, minutes * 60, {**env, **more})
         seconds = time.monotonic() - start
         items = self.items(name)
-        if name == "plain" and (self.out / "plain" / "plain.json").is_file():
-            shutil.copyfile(self.out / "plain" / "plain.json", self.out / "plain.json")
-            benchmark().write_json(self.plain(), json.loads((self.out / "plain.json").read_text()))
+        if name in ("plain", "settings") and (self.out / name / f"{name}.json").is_file():
+            shutil.copyfile(self.out / name / f"{name}.json", self.out / f"{name}.json")
+            benchmark().write_json(self.plain(name), json.loads((self.out / f"{name}.json").read_text()))
         left = [str(p) for p in leaves if p.exists() and self.work is not None and p.is_relative_to(self.work)]
         if rc is None:
             return benchmark().row(name, False, "timeout", f"over {minutes:g} min", seconds, items=items, left=left)

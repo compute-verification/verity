@@ -14,7 +14,7 @@ from benchmarks.serving import benchmark as R
 
 @pytest.mark.parametrize(("parameters", "refusal"), [
     *(({"arm": arm}, f"--arm {arm} needs {R.REFUSED[arm]}") for arm in R.REFUSED),
-    ({"arm": "nothing"}, "--arm nothing: one of stock, recording, commitments, pouw, memory, attester, all"),
+    ({"arm": "nothing"}, "--arm nothing: one of stock, settings, recording, commitments, pouw, memory, attester, all"),
     ({}, "--checkpoint"),
     ({"checkpoint": "/ck", "passes": 0}, "--passes: a positive integer"),
     ({"checkpoint": "/ck", "dataset": "8x2"}, "--dataset 8x2 --split '': workload '8x2/256'"),
@@ -99,6 +99,9 @@ def test_the_plain_arm_is_stock_vllm_and_only_the_recording_arm_has_the_adapters
     assert json.loads(recording.pop("REC")) == {"configuration": "c", "store": "/s", "every_steps": 64,
                                                  "extensions": "verity_vllm.extensions:DEFAULT"}
     assert recording == {"PATH": "/bin", "V": "1", "BI": "0", "PYTHONPATH": "/site:/tree"}
+    settings = R.environment(base, {"V": "1"}, ("BI", "0"), "ARM", R.replaying("c"), "/site")
+    assert json.loads(settings.pop("ARM")) == json.loads(R.replaying("c"))
+    assert settings == {**recording, "REC": "left over"}
     served = {"model": "/ck", "tensor_parallel_size": 8, "kv_cache_dtype": "fp8", "seed": 0,
               "speculative_config": {"method": "mtp"}, "async_scheduling": True, "block_size": 32,
               "compilation_config": {"mode": "NONE"}, "max_model_len": 128, "num_gpu_blocks_override": 5,
@@ -173,6 +176,34 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
         with pytest.raises(R.Unmatched):
             R.figures_of(plain if other["provenance"] else {**plain, "provenance": None}, other, None, None)
     assert R.figures_of(None, {"workloads": [R.row("w", False, "engine died")]}, None, None) == {"w": {"trials": [{}]}}
+
+
+def test_the_settings_arm_is_set_against_plain_beside_the_recording_arm() -> None:
+    """Plain to settings is what serving replayably costs; plain to record adds the recorder."""
+    served = R.summary([(1.0, 10)], 1.0)
+    same = {"commit": "c", "dirty": False, "configuration": "x", "seed": 0, "engine": {"block_size": 64}}
+
+    def doc(rate: float, outputs: list[str], **more: int) -> dict:
+        return {"provenance": same, "workloads": [R.row("w", True, served={**served, "tokens_per_s": rate}, dataset="d",
+                                                        outputs=outputs, **more)]}
+    got = R.figures_of(doc(10.0, ["a"]), doc(6.0, ["a"], epoch=0), None, None, settings=doc(8.0, ["b"]))
+    assert got == {"w": {"settings_throughput_ratio": 0.8, "recording_throughput_ratio": 0.6, "trials": [
+        {"settings_throughput_ratio": 0.8, "settings_outputs_equal": False, "settings_first_output_mismatch": 0,
+         "recording_throughput_ratio": 0.6, "outputs_equal": True, "first_output_mismatch": None}]}}
+    with pytest.raises(R.Unmatched, match="settings"):
+        R.figures_of(doc(10.0, ["a"]), None, None, None, settings={**doc(8.0, ["a"]), "provenance": {**same, "seed": 1}})
+
+
+def test_a_requests_output_is_its_token_ids_where_the_server_returns_them() -> None:
+    class Server:
+        def __init__(self, choice: dict) -> None:
+            self.choice = choice
+
+        def post(self, body: dict) -> dict:
+            return {"usage": {"completion_tokens": 2}, "choices": [self.choice]}
+    ids, other, text = (R.drive(Server(c), [{}], 1)[1][0] for c in (
+        {"text": "ab", "token_ids": [5, 6]}, {"text": "ab", "token_ids": [5, 7]}, {"text": "ab"}))
+    assert ids.startswith("tokens:") and other.startswith("tokens:") and ids != other and text.startswith("text:")
 
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
