@@ -4,6 +4,7 @@ of an epoch's plans the replay aligns and the proof backend's precheck accepts."
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import shutil
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -110,6 +111,7 @@ class Epoch:
         self._circuit: Emitted | None = None
         self._refused: Refused | None = None
         self._second: SecondEngine | None = None
+        self.advice_sha256: str | None = None
         self._planned = False
         self._released = False
         self.closed = False
@@ -181,6 +183,7 @@ class Epoch:
         try:
             for record in records:
                 self._compiler.feed(record)
+            self.advice_sha256 = hashlib.sha256(data).hexdigest()
             self._planned = True
         except Refused as e:
             self._refused = e
@@ -308,6 +311,13 @@ class Aligned:
     served_tokens: int
     token_reason: Reason | None = None
     token_error: str | None = None
+
+
+def planned_launches(epoch: Epoch) -> Iterator[tuple[int, int, tuple[int, ...]]]:
+    """Yield block, step and per-rank launch counts from closed plans, independent of the second engine."""
+    for block in epoch._compiler.replay_blocks:
+        for step in block.steps:
+            yield block.boundary, step, tuple(map(len, epoch._compiler.plan(step).launches))
 
 
 def capture_steps(epoch: Epoch) -> int:

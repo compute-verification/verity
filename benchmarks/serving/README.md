@@ -163,7 +163,10 @@ session amortizes engine startup while an interleaved control diagnoses drift. N
 nor a new seed alone guarantees that timed requests have no prefix in common with warmup.
 
 `replay_coverage` independently checks the recorded epoch list against close and replay, including per-step
-rank rows, launch totals, sampled ID verdicts and emitted counts against the measured output count. Empty
+rank rows, sampled ID verdicts and emitted counts against the measured output count. Close publishes
+the compiler's expected launch counts by replay block, step and rank in `launch_plan`. Each row must
+match, including steps with no emitted tokens. Close and replay must both identify the same posted
+advice bytes by SHA-256. Missing and duplicate explicit epoch selections fail before replay. Empty
 evidence, plans-only diagnostics and older captures without rank counts cannot establish coverage. This
 field is independent of the stock comparison and of circuit precheck.
 

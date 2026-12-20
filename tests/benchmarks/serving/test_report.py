@@ -75,7 +75,8 @@ def test_replay_coverage_binds_the_measured_epoch_to_every_rank_and_step() -> No
     from benchmarks.serving.benchmark import replay_evidence
 
     measured = [{"epoch": 3, "pass": True, "served": {"output_tokens": 2}}]
-    closed = [{"epoch": 3, "pass": True}]
+    plan = [dict(replay_block=0, step=s, by_rank=[3] * 8) for s in range(2)]
+    closed = [{"epoch": 3, "pass": True, "launch_plan": plan}]
     rows = [dict(replay_block=0, step=s, rank=r, aligned=3, planned=3, tokens=True, served_tokens=2 * s)
             for s in range(2) for r in range(8)]
 
@@ -84,6 +85,13 @@ def test_replay_coverage_binds_the_measured_epoch_to_every_rank_and_step() -> No
         return replay_evidence(measured, closed, [{"epoch": 3, "pass": True, "aligned": figure} | changes], 8)
 
     assert check(rows) is None
+    plan.append(dict(replay_block=1, step=2, by_rank=[1] * 8))
+    assert "planned steps" in check(rows)
+    plan.pop()
+    plan[0]["by_rank"][:2] = [2, 4]  # same aggregate, different ranks
+    assert "step 0 rank 0" in check(rows)
+    plan[0]["by_rank"][:2] = [3, 3]
+    assert "close plan" in check([r | {"replay_block": 2} for r in rows])
     assert check(rows, plans_only=True)
     assert check(rows, epoch=4)
     assert check(rows[:-1])

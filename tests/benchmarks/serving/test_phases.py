@@ -143,6 +143,10 @@ def test_a_store_closes_from_its_posted_files_alone(toy, tmp_path: Path) -> None
     strip = lambda rows: [{k: v for k, v in r.items() if k != "seconds"} for r in rows]  # noqa: E731
     assert strip(here) == strip(there) and [r["name"] for r in here] == ["1x1x2@1/256", "2x2x3@2/256"]
     assert all(r["pass"] and r["prechecked"]["calls"] > 0 for r in here)
+    for r in here:
+        assert len(r["advice_sha256"]) == 64
+        assert [s["step"] for s in r["launch_plan"]] == list(range(len(r["launch_plan"])))
+        assert r["launch_plan"] and all(s["by_rank"][0] > 0 for s in r["launch_plan"])
 
 
 def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy, tmp_path: Path) -> None:
@@ -188,11 +192,18 @@ def test_align_from_a_stream_names_a_wrong_signature_as_the_replay_does(toy, tmp
 
 def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None:
     store = tmp_path / "store"
-    record(toy, tmp_path / "out", store, "1x1x2", warmup=True)
+    _, recorded = record(toy, tmp_path / "out", store, "1x1x2", warmup=True)
     R.main(["plain", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--workloads", "1x1x2",
             "--out", str(tmp_path / "plain")])
     R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")])
     R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]), "--out", str(tmp_path / "r")])
+    closed = json.loads((tmp_path / "close/close.json").read_text())["epochs"]
+    replay = json.loads((tmp_path / "r/replay.json").read_text())["epochs"]
+    posted = tmp_path / "out/store"
+    assert R.replay_evidence(recorded["workloads"], closed, replay, 1, store=posted) is None
+    advice = posted / str(closed[0]["epoch"]) / "advice"
+    advice.write_bytes(advice.read_bytes() + b"\n")
+    assert "posted advice" in R.replay_evidence(recorded["workloads"], closed, replay, 1, store=posted)
     assert R.main(["figures", "--store", str(store), "--plain", str(tmp_path / "plain" / "plain.json"), "--out",
                    str(tmp_path)]) == 0
     got = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]
@@ -385,7 +396,10 @@ def test_capture_keeps_the_trace_but_fails_a_missing_retained_read(toy, tmp_path
 
     monkeypatch.setattr(E.Second, "read", missing)
     args = ["capture", "--store", str(store), "--checkpoint", str(toy["checkpoint"]), "--out", str(out)]
-    assert R.main(args + ["--epochs", "0,9"]) == 1
+    for command in ("capture", "replay"):
+        for selection in ("0,9", "0,0"):
+            assert R.main([command, *args[1:], "--epochs", selection]) == 1
+            assert not (out / "launches").exists()
     assert R.main(args) == 1
     row = json.loads((out / "capture.json").read_text())["epochs"][0]
     assert not row["pass"] and row["reason"] == "values-unavailable"

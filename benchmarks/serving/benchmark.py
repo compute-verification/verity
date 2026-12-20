@@ -815,7 +815,10 @@ def close(a: argparse.Namespace) -> int:
         start = time.monotonic()
         try:
             with closing(a.store, n, configuration, a.store, no_engine, a.advice_bits) as (epoch, refused):
-                more: dict[str, Any] = {"circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch))}
+                plan = [{"replay_block": b, "step": s, "by_rank": list(counts)}
+                        for b, s, counts in A.planned_launches(epoch)]
+                more: dict[str, Any] = {"circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch)),
+                                        "launch_plan": plan, "advice_sha256": epoch.advice_sha256}
                 if refused is None:
                     nodes, size = A.size(epoch)
                     more["program"] = {"nodes": nodes, "bytes": size, "blocks": len(epoch.blocks),
@@ -931,8 +934,11 @@ def second_pass(a: argparse.Namespace) -> int:
     if capture_only:
         result["capture_only"] = True
     names = dict(epochs(a.store))
-    if capture_only and a.epochs is not None and set(a.epochs) - names.keys():
-        return verdict([], "requested epoch absent from store")
+    if a.epochs is not None:
+        if missing := sorted(set(a.epochs) - names.keys()):
+            return verdict([], f"requested epochs absent from store: {missing}")
+        if len(a.epochs) != len(set(a.epochs)):
+            return verdict([], "requested an epoch twice")
     picked = [n for n in names if a.epochs is None or n in a.epochs]
     launches.mkdir(exist_ok=not capture_only)
     try:
@@ -945,6 +951,7 @@ def second_pass(a: argparse.Namespace) -> int:
                     opening = time.monotonic()
                     with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits,
                                  plans_only=capture_only) as (epoch, refused):
+                        more["advice_sha256"] = epoch.advice_sha256
                         checking = time.monotonic()
                         timings["planning_s" if capture_only else "reclose_s"] = checking - opening
                         try:
@@ -1022,6 +1029,7 @@ def align_again(a: argparse.Namespace) -> int:
         with contextlib.closing(Replayed(a.launches)) as trace:
             with closing(a.store, n, configuration, a.store, lambda *x: trace, a.advice_bits,
                          plans_only=a.plans_only) as (epoch, _):
+                more["advice_sha256"] = epoch.advice_sha256
                 more["aligned"], failed = alignment(epoch, configuration.world)
     except Refused as e:
         failed = (e.reason, e.detail)
@@ -1266,8 +1274,19 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
         steps = {r.step for r in rows}
         if steps != set(range(len(steps))) or len(rows) != world * len(steps):
             return f"{label} missing or repeated step"
+        plan = close.get("launch_plan")
+        if not isinstance(plan, list) or len(plan) != len(steps):
+            return f"{label} missing close plan or different number of planned steps"
+        for step, expected in enumerate(plan):
+            if (not isinstance(expected, dict) or type(expected.get("step")) is not int or expected["step"] != step
+                    or type(expected.get("replay_block")) is not int or not isinstance(expected.get("by_rank"), list)
+                    or len(expected["by_rank"]) != world or any(type(n) is not int or n < 1 for n in expected["by_rank"])):
+                return f"{label} invalid close plan for step {step}"
         counts = {}
         for r in rows:
+            expected = plan[r.step]
+            if r.replay_block != expected["replay_block"] or r.planned != expected["by_rank"][r.rank]:
+                return f"{label} step {r.step} rank {r.rank} differs from close plan"
             if counts.setdefault(r.step, r.served_tokens) != r.served_tokens:
                 return f"{label} emitted token count differs across ranks"
         controls = record.get("boundary_tokens", 0)
@@ -1277,7 +1296,12 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
             return f"{label} emitted token count differs from serving"
         if store is not None:
             try:
-                emissions.verify(store / str(record["epoch"]), record, counts)
+                directory = store / str(record["epoch"])
+                with (directory / "advice").open("rb") as f:
+                    digest = hashlib.file_digest(f, "sha256").hexdigest()
+                if close.get("advice_sha256") != digest or replay.get("advice_sha256") != digest:
+                    return f"{label} close or replay does not match posted advice"
+                emissions.verify(directory, record, counts)
             except (OSError, ValueError) as e:
                 return f"{label} {e}"
         launches = sum(r.planned for r in rows)
