@@ -1,4 +1,4 @@
-"""One self-contained byte language model experiment. One process, no downloads."""
+"""Train a byte decoder or run a paired CPU sweep. Each output line is one result."""
 
 import argparse
 import copy
@@ -9,6 +9,7 @@ import os
 import signal
 import sys
 import time
+from itertools import product
 from pathlib import Path
 
 import torch
@@ -142,16 +143,26 @@ class Meter(TorchDispatchMode):
         return out
 
 
-def run(
-    args,
-    record,
-    *,
-    seed_base=3107,
-    vocab_control=False,
-    continuation_seed=None,
-    continuation_lr=0.001,
-):
-    rocm = args.device == "rocm"
+def starting_models(args):
+    """Each pair identifies one pretraining run shared by its continuations."""
+    if args.sweep == "vocab":
+        yield from product(range(4100, 4112, 2), range(8))
+    elif args.sweep:
+        for trial, seed in product((2, 6), range(5100, 5106)):
+            yield seed, trial
+    else:
+        yield 3107, args.trial
+
+
+def continuations(sweep, seed):
+    if sweep in ("rates", "extension"):
+        rates = (0.0003, 0.001, 0.003) if sweep == "rates" else (0.0001, 0.006, 0.012)
+        yield from product(range(6100, 6104), rates)
+    else:
+        yield seed + 200, 0.001
+
+
+def setup(rocm, record):
     device = "cuda" if rocm else "cpu"
     if rocm:
         require(
@@ -172,7 +183,13 @@ def run(
         torch.cuda.reset_peak_memory_stats()
     else:
         torch.set_num_threads(1)
-    i = args.trial if args.trial is not None else 0
+    return device
+
+
+def experiment(train, valid, record, seed_base, trial, sweep):
+    device = train.device.type
+    rocm = device == "cuda"
+    i = trial if trial is not None else 0
     seed = seed_base + i % 2
     wide = bool(i & 2)
     late = bool(i & 4)
@@ -180,7 +197,6 @@ def run(
         (512 if wide else 256, 6, 64, 256) if rocm else (64 if wide else 32, 2, 4, 32)
     )
     torch.manual_seed(seed)
-    train, valid = data(args.data, device)
     # Initial and continuation windows use disjoint byte ranges and fixed CPU RNGs.
     cut = 72_000_000
     offsets = torch.arange(length + 1, device=device)
@@ -251,7 +267,7 @@ def run(
     before = score(m)
     record["initial_bpb"] = before
     opt = optimizer(m, 0.001)
-    if args.calibrate:
+    if trial is None:
         warm, n = (32, 128) if rocm else (8, 8)
         starts = schedule(0, cut, warm + 4 * n, seed + 100)
         fit(m, opt, starts[:warm])
@@ -278,34 +294,41 @@ def run(
             gemm_macs=meter.macs,
         )
         require(meter.macs > 0 and after < before, "calibration check")
-    else:
-        age = (2048 if late else 512) if rocm else (32 if late else 16)
-        extra = 256 if rocm else 8
-        pre_s = fit(m, opt, schedule(0, cut, age, seed + 100))
-        start = score(m)
-        record.update(
-            start_bpb=start,
-            age=age,
-            extra=extra,
-            pretrain_s=round(pre_s, 4),
-            examples_s=round(age * batch / pre_s, 2),
-            arms={},
-        )
-        require(start < before, "pretraining check")
-        stream = seed + 200 if continuation_seed is None else continuation_seed
+        yield record
+        return
+
+    age = (2048 if late else 512) if rocm else (32 if late else 16)
+    extra = 256 if rocm else 8
+    pre_s = fit(m, opt, schedule(0, cut, age, seed + 100))
+    start = score(m)
+    record.update(
+        start_bpb=start,
+        age=age,
+        extra=extra,
+        pretrain_s=round(pre_s, 4),
+        examples_s=round(age * batch / pre_s, 2),
+    )
+    require(start < before, "pretraining check")
+    # Each arm starts from an independent copy with a fresh optimizer.
+    # Only the unmodified pretrained decoder is shared across rates and orders.
+    del opt
+    arms = ("full", "last", "rank16", "rank16_vocab")
+    if sweep:
+        arms += ("vocab",)
+    for stream, rate in continuations(sweep, seed):
+        result = dict(record, arms={})
+        if sweep in ("rates", "extension"):
+            result.update(order=stream, rate=rate)
         continuation = schedule(cut, len(train), extra, stream)
-        arms = ("full", "last", "rank16", "rank16_vocab")
-        if vocab_control:
-            arms += ("vocab",)
         for arm in arms:
             torch.manual_seed(seed + 300)
             model = adapt(m, arm)
-            opt2 = optimizer(model, continuation_lr)
+            opt2 = optimizer(model, rate)
             times, scores = [], []
             for part in continuation.chunk(4):
                 times.append(fit(model, opt2, part))
                 scores.append(score(model))
-            record["arms"][arm] = {
+            result["arms"][arm] = {
                 "bpb": scores,
                 "train_s": round(sum(times), 4),
                 "examples_s": round(batch * extra / sum(times), 2),
@@ -314,31 +337,51 @@ def run(
                 ),
             }
             del model, opt2
-    if rocm:
-        record["peak_mib"] = round(torch.cuda.max_memory_allocated() / 2**20, 1)
+        yield result
 
 
 def main():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--device", required=True, choices=["cpu", "rocm"])
-    p.add_argument("--data", type=Path, default=os.environ.get("REPO_RUN_DATA") or None)
+    p.add_argument(
+        "--data", type=Path, default=os.environ.get("REPO_RUN_DATA") or None,
+        help="Directory containing train.txt and validation.txt (default REPO_RUN_DATA).",
+    )
     mode = p.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--calibrate", action="store_true")
-    mode.add_argument("--trial", type=int, choices=range(8))
+    mode.add_argument("--calibrate", action="store_true", help="Time plain and metered training.")
+    mode.add_argument(
+        "--trial", type=int, choices=range(8),
+        help="Compare four update methods. Bits 0, 1 and 2 select seed, width and age.",
+    )
+    mode.add_argument(
+        "--sweep",
+        choices=("vocab", "rates", "extension"),
+        help="CPU only. Compare vocabulary controls or sweep the initial or extended rate grid.",
+    )
     args = p.parse_args()
+    if args.sweep and args.device != "cpu":
+        p.error("sweeps require --device cpu")
     if args.data is None:
         p.error("provide --data or REPO_RUN_DATA")
     start = time.monotonic()
-    signal.alarm(840 if args.calibrate else 3300)
-    record = {
-        "device": args.device,
-        "torch": torch.__version__,
-        "trial": args.trial,
-        "mode": "calibration" if args.calibrate else "matched_exposure",
-    }
+    if not args.sweep:
+        signal.alarm(840 if args.calibrate else 3300)
+    mode_name = args.sweep or ("calibration" if args.calibrate else "matched_exposure")
+    base = dict(device=args.device, torch=torch.__version__, mode=mode_name, trial=args.trial)
+    record = base
     try:
-        run(args, record)
-        record["ok"] = True
+        device = setup(args.device == "rocm", record)
+        train, valid = data(args.data, device)
+        for seed_base, trial in starting_models(args):
+            record = dict(base, trial=trial)
+            for result in experiment(train, valid, record, seed_base, trial, args.sweep):
+                if device == "cuda":
+                    result["peak_mib"] = round(torch.cuda.max_memory_allocated() / 2**20, 1)
+                result["ok"] = True
+                if not args.sweep:
+                    result["wall_s"] = round(time.monotonic() - start, 3)
+                emit(result)
+        return 0
     except Exception as exc:  # noqa: BLE001 - emit only sanitized worker failures
         record.update(ok=False, error=type(exc).__name__)
         if isinstance(exc, ValueError) and exc.__traceback__.tb_next:
@@ -349,7 +392,7 @@ def main():
                 record["reason"] = str(exc)
     record["wall_s"] = round(time.monotonic() - start, 3)
     emit(record)
-    return 0 if record["ok"] else 1
+    return 1
 
 
 if __name__ == "__main__":
