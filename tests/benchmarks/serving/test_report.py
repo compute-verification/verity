@@ -40,6 +40,12 @@ def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: P
 
 @pytest.mark.parametrize("edit", [{"requests_sha256": "c" * 64}, {"warmup_sha256": "f" * 64},
                                   {"engine": 1}, {"outputs": []}, {"outputs": ["tokens:" + "b" * 64]}, {"warmup_s": None},
+                                  {"warmup_s": True}, {"warmup_s": float("inf")}, {"repeat": True},
+                                  {"served": summary([(1, 10)], 1) | {"requests": True}},
+                                  {"served": summary([(1, 10)], 1) | {"output_tokens": 10.0}},
+                                  {"served": summary([(1, 10)], 1) | {"latency_p90_s": True}},
+                                  {"served": summary([(1, 10)], 1) | {"latency_p90_s": 0.5}},
+                                  {"served": summary([(1, 10)], 1) | {"latency_p90_s": 2}},
                                   {"pass": False}, {"dataset": "changed"}, {"served": summary([(1, 10)], 0.5) |
                                    {"tokens_per_s": 5}}])
 def test_one_bad_repeat_disqualifies_the_pair(tmp_path: Path, edit: dict) -> None:

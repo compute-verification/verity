@@ -94,6 +94,18 @@ def window_cost(base: dict, arm: dict, window: Window) -> dict[str, float]:
     return result
 
 
+def _finite(value: Any) -> bool:
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def _valid_measurements(served: Mapping[str, Any]) -> bool:
+    if any(type(served.get(k)) is not int or served[k] <= 0 for k in ("requests", "output_tokens")):
+        return False
+    times = ("wall_s", "latency_p50_s", "latency_p90_s")
+    return (all(_finite(served.get(k)) and served[k] > 0 for k in (*times, "tokens_per_s"))
+            and served["latency_p50_s"] <= served["latency_p90_s"] <= served["wall_s"])
+
+
 def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
             left: list[dict], right: list[dict]) -> dict[str, Any]:
     """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
@@ -140,12 +152,12 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         if not all(re.fullmatch("[0-9a-f]{64}", str(r.get(k))) for r in (a, b)
                    for k in ("requests_sha256", "warmup_sha256")):
             issues.append(f"{label} missing request digest")
-        if a.get("repeat") != i or b.get("repeat") != i:
+        if any(type(r.get("repeat")) is not int or r["repeat"] != i for r in (a, b)):
             issues.append(f"{label} missing, duplicate or reordered repeat")
         if not all(r.get("pass") is True and r.get("served") for r in (a, b)):
             issues.append(f"{label} missing or failed pass")
             continue
-        if not all(isinstance(r.get("warmup_s"), (float, int)) and r["warmup_s"] >= 0 for r in (a, b)):
+        if not all(_finite(r.get("warmup_s")) and r["warmup_s"] >= 0 for r in (a, b)):
             issues.append(f"{label} missing warmup timing")
         if (not a.get("dataset") or a["dataset"] != left[0].get("dataset") or not a.get("workload")
                 or a["workload"] != b.get("workload") or a["workload"] != left[0].get("workload")):
@@ -159,9 +171,7 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         if mismatch is not None:
             issues.append(f"{label} different token IDs at request {mismatch}")
             continue
-        keys = ("tokens_per_s", "output_tokens", "wall_s", "latency_p50_s", "latency_p90_s")
-        if not all(isinstance(r["served"].get(k), (float, int)) and math.isfinite(r["served"][k])
-                   and r["served"][k] > 0 for r in (a, b) for k in keys):
+        if not all(_valid_measurements(r["served"]) for r in (a, b)):
             issues.append(f"{label} invalid measurements")
             continue
         if any(not math.isclose(r["served"]["tokens_per_s"] * r["served"]["wall_s"], r["served"]["output_tokens"])
@@ -182,7 +192,7 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
                 continue
         if paced:
             times = ("last_arrival_s", "dispatch_lag_p90_s", "dispatch_lag_max_s", "http_p90_s")
-            if not all(isinstance(r["served"].get(k), (float, int)) and
+            if not all(_finite(r["served"].get(k)) and
                        0 <= r["served"][k] <= r["served"]["wall_s"] for r in (a, b) for k in times):
                 issues.append(f"{label} invalid paced timings")
                 continue
