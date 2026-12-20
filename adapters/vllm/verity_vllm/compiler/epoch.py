@@ -202,16 +202,18 @@ class Compiler:
             raise Refused("epoch-open", self._configuration.name)
         return [self._plans[s] for s in sorted(self._plans)]
 
+    def _check_inputs(self, input_bits: int) -> None:
+        bits = self._bits + input_bits
+        if bits > self._cap:
+            raise Refused("advice-too-long", f"{bits} bits of advice with its advice inputs, the cap is {self._cap}")
+
     def _emit(self) -> Emitted:
         plans = self._closed()
         if self._emitted is None:
             held = Held(prompts=self._prompts, before=frozenset(a.request for a in self._waiting[0] if self._waiting),
                         written={k: {p: tuple(w) for p, w in v.items()} for k, v in self._written.items()})
-            emitted = circuit(plans, self._boundaries, self._dispatch.registered, held)
-            bits = self._bits + emitted.advice_bits
-            if bits > self._cap:
-                raise Refused("advice-too-long", f"{bits} bits of advice with its advice inputs, the cap is {self._cap}")
-            self._emitted = emitted
+            self._emitted = circuit(plans, self._boundaries, self._dispatch.registered, held,
+                                    check_advice=self._check_inputs)
             blocks: tuple[ReplayBlock | Application, ...] = (*self._emitted.replay_blocks,
                                                              *self._emitted.applications)
             self._kernels_within = {_key(b): b for b in blocks}

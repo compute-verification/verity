@@ -8,7 +8,7 @@ import hashlib
 import re
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache, cached_property
 from math import prod
@@ -107,6 +107,10 @@ class Input:
     parts: tuple[Part, ...]
 
 
+def _advice_bits(inputs: Sequence[Input]) -> int:
+    return sum(i.bits for i in inputs if i.role == "advice")
+
+
 @dataclass(frozen=True, kw_only=True)
 class Emitted:
     """The program function ``fn``, its parameters bound at registration ``registered``, the replay blocks, the
@@ -124,7 +128,7 @@ class Emitted:
     def advice_bits(self) -> int:
         """The bits of its advice inputs, each charged at its width: canonical choices and the rows the engine left (a
         launch's padding) alike."""
-        return sum(i.bits for i in self.inputs if i.role == "advice")
+        return _advice_bits(self.inputs)
 
     @cached_property
     def program(self) -> Program:
@@ -152,11 +156,12 @@ REFUSED: Mapping[str, str] = {
 }
 
 
-def circuit(plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: Sequence[Region], held: Held) -> Emitted:
+def circuit(plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: Sequence[Region], held: Held,
+            *, check_advice: Callable[[int], None] | None = None) -> Emitted:
     """The program function of ``plans``, reading the registered ``regions``, with its replay blocks cut at
     ``boundaries``, its every body checked by the language's builder (`defs.Builder.finish`) before any coin. Refused
     ``circuit-malformed`` for a port its sources do not make, ``wiring-inexpressible`` for a read the language cannot
-    state."""
+    state. If supplied, ``check_advice`` receives the exact input charge in bits before the body is built."""
     plans = sorted(plans, key=lambda p: p.step)
     blocks = replay_blocks(plans, boundaries)
     e = _Emitter(plans, {r.name: r for r in regions}, held)
@@ -168,7 +173,7 @@ def circuit(plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: 
     for p in plans:
         for request, emits in p.emits.items():
             e.emit([u for o in emits for u in e.produced(o)], f"step {p.step} request {request}'s tokens")
-    return e.finish(blocks)
+    return e.finish(blocks, check_advice)
 
 
 def size(e: Emitted) -> tuple[int, int]:
@@ -781,8 +786,14 @@ class _Emitter:
 
     # -- the structure: segments, and scans over runs of equal ones --------------------------------------------------
 
-    def finish(self, blocks: tuple[ReplayBlock, ...]) -> Emitted:
+    def finish(self, blocks: tuple[ReplayBlock, ...], check_advice: Callable[[int], None] | None) -> Emitted:
         self.base = {name: self.bases(name) for name in self.extent}
+        # Every port is known. Charge exactly the inputs the program will use,
+        # before building any of its potentially expensive definition bodies.
+        names = sorted(self.extent)
+        inputs = tuple(self.input(i, name) for i, name in enumerate(names))
+        if check_advice is not None:
+            check_advice(_advice_bits(inputs))
         self.segments = self.segment()
         self.seg_of = [0] * len(self.apps)
         for k, s in enumerate(self.segments):
@@ -803,7 +814,6 @@ class _Emitter:
                         self.in_scan[a] = (sc, m, q)
                         q += 1
         self.mark_exports()
-        names = sorted(self.extent)
         self.params = {name: i for i, name in enumerate(names)}
         ptypes = tuple((name, Array(sum(self.extent[name].values()) // self.width[name], Value(self.width[name])))
                        for name in names)
@@ -821,7 +831,7 @@ class _Emitter:
                 out.append(Application(path, app.cid, m, app.block, app.t.tid))
         return Emitted(fn=fn, registered=tuple(n for n in names if n in self.registered), replay_blocks=blocks,
                        applications=tuple(out), advice={k: tuple(v) for k, v in self.advice.items()},
-                       inputs=tuple(self.input(i, name) for i, name in enumerate(names)))
+                       inputs=inputs)
 
     def input(self, index: int, name: str) -> Input:
         role = "registration" if name in self.registered else name.split("/", 1)[0]

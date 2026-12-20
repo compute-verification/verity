@@ -1152,7 +1152,8 @@ class Advising:
         return Launch(signature=_sig("pad"), calls=(pad,)), Launch(signature=_sig("rest"), calls=(rest,))
 
 
-def test_advice_is_the_epochs_canonical_choice_charged_and_supplied_to_the_block_that_reads_it(tmp_path: Path) -> None:
+def test_advice_is_the_epochs_canonical_choice_charged_and_supplied_to_the_block_that_reads_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An advice port and the rest of a wired port past its writer's output are the epoch's canonical advice, zeros,
     whose bits count against the cap with the records'; the replay supplies those leaves to the blocks that read them,
     whose Definitions applied to them give their outputs."""
@@ -1184,8 +1185,10 @@ def test_advice_is_the_epochs_canonical_choice_charged_and_supplied_to_the_block
         for line in records:
             compiler.feed(parse(line))
         if cap < charged:
-            with pytest.raises(Refused, match=f"advice-too-long: {charged} bits of advice with its advice inputs"):
-                compiler.emitted()
+            with monkeypatch.context() as patch:
+                patch.setattr(CC._Emitter, "root", lambda *args: pytest.fail("built a body over the cap"))
+                with pytest.raises(Refused, match=f"advice-too-long: {charged} bits of advice with its advice inputs"):
+                    compiler.emitted()
         else:
             assert compiler.emitted().advice == e.advice
 
