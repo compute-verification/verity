@@ -15,7 +15,7 @@ import math
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache, partial
-from typing import Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 
@@ -129,6 +129,21 @@ class _Writes:
         return None
 
 
+DivergenceKind = Literal["missing", "extra", "signature", "argument", "layout", "weights", "carried-shape",
+                         "carried-value", "prior-value"]
+
+
+class Divergence(Refused):
+    """A launch mismatch with a stable category separate from the private values in its detail."""
+
+    def __init__(self, kind: DivergenceKind, detail: str) -> None:
+        super().__init__("launch-diverged", detail)
+        self.kind = kind
+
+    def __reduce__(self):
+        return Divergence, (self.kind, self.detail)
+
+
 PriorRows = Mapping[Output, np.ndarray]
 
 
@@ -163,7 +178,7 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
                 log.extend(_bookkeeping(op))
                 continue
             if k == len(planned):
-                raise Refused("launch-diverged", f"{op.symbol} is a launch the plan does not name")
+                raise Divergence("extra", f"{op.symbol} is a launch the plan does not name")
             _signature(planned[k], op)
             at.append((op, log.mark))
             # Paged calls share immutable slot tables. Scope both caches to this
@@ -174,7 +189,7 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
         yield k
     if len(observed) < len(planned):
         k = len(observed)
-        raise Refused("launch-diverged", f"step {plan.step} rank {rank} launch {k}: "
+        raise Divergence("missing", f"step {plan.step} rank {rank} launch {k}: "
                                          f"{planned[k].launch.signature.symbol} was planned and not made")
     return Alignment(step=plan.step, rank=rank, ports=ports, observed=tuple(observed))
 
@@ -248,7 +263,7 @@ def _aliases(op: Observed) -> list[_Write]:
 
 def _need(args: Mapping[str, Storage], key: str, op: Observed) -> Storage:
     if key not in args:
-        raise Refused("launch-diverged", f"{op.symbol} has no tensor argument {key!r}")
+        raise Divergence("argument", f"{op.symbol} has no tensor argument {key!r}")
     return args[key]
 
 
@@ -259,12 +274,12 @@ def _signature(planned: Planned, op: Observed) -> None:
                              ("constants", dict(sig.constants), constants), ("warps", sig.warps, op.warps),
                              ("grid", tuple(sig.grid), tuple(op.grid))):
         if want != got:
-            raise Refused("launch-diverged", f"{field} {got!r} where the plan names {want!r}")
+            raise Divergence("signature", f"{field} {got!r} where the plan names {want!r}")
     for name, (argument, dim) in sig.strides.items():
         s = _need(op.arguments, argument, op)
         if dim >= len(s.strides) or op.constants.get(name) != s.strides[dim]:
-            raise Refused("launch-diverged", f"constant {name} {op.constants.get(name)!r} where the plan names "
-                                             f"{argument}'s stride {dim} ({s})")
+            raise Divergence("signature", f"constant {name} {op.constants.get(name)!r} where the plan names "
+                                          f"{argument}'s stride {dim} ({s})")
 
 
 def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launched, log: _Writes,
@@ -338,10 +353,13 @@ def _by_value(plan: StepPlan, rank: int, k: int, place: Argument, rows: range | 
         else:
             raise Refused("values-unavailable", f"no earlier writer for carried {place.argument} from {piece}")
         mine = got[at:at + len(value)]
-        if mine.shape != value.shape or not np.array_equal(_unsigned(mine), _unsigned(value)):
-            raise Refused("launch-diverged", f"rows {at}:{at + len(value)} of carried {place.argument} hold "
-                                             f"{mine.ravel().tolist()[:8]}, where {piece.port} of {c} is "
-                                             f"{value.ravel().tolist()[:8]}")
+        if mine.shape != value.shape:
+            raise Divergence("carried-shape", f"carried {place.argument} shape {mine.shape} where {piece.port} "
+                                              f"of {c} has shape {value.shape}")
+        if not np.array_equal(_unsigned(mine), _unsigned(value)):
+            raise Divergence("carried-value" if c.step == plan.step else "prior-value",
+                             f"rows {at}:{at + len(value)} of carried {place.argument} hold "
+                             f"{mine.ravel().tolist()[:8]}, where {piece.port} of {c} is {value.ravel().tolist()[:8]}")
         at += len(value)
 
 
@@ -364,7 +382,7 @@ def writer_rows(plan: StepPlan, piece: Output, reader: Reader) -> np.ndarray:
     if piece.rows is not None:
         value = value[piece.rows.start:piece.rows.stop]
     if not len(value) or (piece.rows is not None and len(value) != piece.rows.stop - piece.rows.start):
-        raise Refused("launch-diverged", f"missing writer rows for {piece}")
+        raise Divergence("carried-shape", f"missing writer rows for {piece}")
     return value
 
 
@@ -460,13 +478,13 @@ def _place(place: Argument, rows: range | None, op: Observed, slots: Slots, *, r
         chosen = [(_window(s, w), w.repeat) for w in place.rows]
     elif place.rows is Rows.PER_TOKEN and rows is not None:
         if not s.shape or rows.step != 1 or rows.stop > s.shape[0]:
-            raise Refused("launch-diverged", f"rows {rows} outside {place.argument} ({s})")
+            raise Divergence("layout", f"rows {rows} outside {place.argument} ({s})")
         chosen = [(replace(s, offset=s.offset + rows.start * s.strides[0], shape=(len(rows), *s.shape[1:])), 0)]
     else:
         chosen = [(s, 0)]
     for t, _ in chosen:
         if not _laid_out(t, place.view):
-            raise Refused("launch-diverged", f"{place.argument} is not {place.view.value} ({t})")
+            raise Divergence("layout", f"{place.argument} is not {place.view.value} ({t})")
     if place.cut is not None:
         chosen = [(_columns(t, place.cut), k) for t, k in chosen]
     return tuple(_repeat(t, k if repeat else 1) if k else t for t, k in chosen)
@@ -657,7 +675,7 @@ def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan
     if all(isinstance(p, Weights) for p in pieces):
         for v in views:
             if log.latest(v, before) is not None:
-                raise Refused("launch-diverged", "reads registered weights a launch of this step wrote")
+                raise Divergence("weights", "reads registered weights a launch of this step wrote")
         return
     local = [p for p in pieces if _local(p, plan, rank)]
     if not local:

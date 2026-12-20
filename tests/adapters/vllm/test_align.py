@@ -759,7 +759,7 @@ def test_a_carried_port_holds_each_output_row_by_value() -> None:
     from types import SimpleNamespace
 
     from verity_vllm.compiler.plan import Tokens
-    from verity_vllm.replay.align import _by_value
+    from verity_vllm.replay.align import Divergence, _by_value
 
     out = Argument(argument="sampled", rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name="t"), bits=32)
     writer = SimpleNamespace(rows=range(0, 2), outputs={"token": out})
@@ -778,8 +778,12 @@ def test_a_carried_port_holds_each_output_row_by_value() -> None:
 
     _by_value(plan, 0, 1, ids, range(3), pieces, Reader(9))
     for other in (5, 9 + (1 << 32)):
-        with pytest.raises(Refused, match="rows 2:3 of carried ids hold"):
+        with pytest.raises(Divergence, match="rows 2:3 of carried ids hold") as error:
             _by_value(plan, 0, 1, ids, range(3), pieces, Reader(other))
+        assert error.value.reason == "launch-diverged" and error.value.kind == "carried-value"
+    with pytest.raises(Divergence) as error:
+        _by_value(plan, 0, 1, ids, range(2), pieces, Reader(9))
+    assert error.value.kind == "carried-shape"
 
 
 def test_a_cache_write_leaves_the_caches_other_slots_as_they_were() -> None:

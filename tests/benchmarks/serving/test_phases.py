@@ -189,6 +189,7 @@ def test_align_from_a_stream_names_a_wrong_signature_as_the_replay_does(toy, tmp
                    str(tmp_path / "store"), "--out", str(tmp_path / "align")]) == 1
     (got,) = json.loads((tmp_path / "align" / "align.json").read_text())["epochs"]
     assert got["reason"] == "launch-diverged" and "grid () where the plan names (2,)" in got["detail"]
+    assert got["aligned"]["first_divergence"]["divergence_kind"] == "signature"
 
 
 def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None:
