@@ -141,3 +141,36 @@ check it independently of training. The sweep uses integer beta from 1 to 32
 and five gate budgets. A surviving point only means this search failed to
 exclude it. The evidence concerns one-step tasks, with no extrapolation to
 long runs.
+
+### Joint operand conjecture
+
+~~~sh
+verity calibrate learning operand-bounds RUN
+~~~
+
+Reuse the saved transformer-update run. Fix c and three rates in bits per
+distinct FP32 wire. Choose H among the post-update projection MACs. For every
+subset of their nonfree input wires, require joint advice complexity at least
+the sum of its rates for weights, activations and incoming accumulators.
+Count repeated wires once, taking the highest applicable rate. Zero initial
+accumulators are free. Let p be the fraction of MACs in H. Setting both new
+rates to zero recovers the projection weight bound because each weight has
+the same multiplicity. The CLI reports upper limits on p for trial rates.
+
+The arithmetic control supplies literal operands. Two consecutive hard MACs
+would expose the first FMA's inputs and output. One FMA and 96 bits suffice
+for those wires, or 64 bits at the start of the dot. If the charge exceeds
+this, the pair is forbidden. The checker also tries full-depth tiles with
+r input features, b output columns and t positions. Any h selected MACs
+touch at least ceil(h/t) weights, ceil(h/b) activations and max(0,h-t*b)
+distinct nonzero-position accumulators. The checker verifies the broadcast
+and chains by wire identity. To recover all internal sums, supply t*r
+activations and run t*b*(r-1) FMAs. Supply r*b weights literally or reconstruct
+them using the SGD witness above, including its gate cost. Drop unwanted
+outputs. Each tile caps h at the largest chargeable count within its advice.
+
+The combined column takes the best valid cap per projection group and sums
+across disjoint MACs. Each certificate lists the group cap, rule and tile
+dimensions (zero when unused). Every rule respects c independently.
+This tests an additive conjecture. A smaller cap eliminates more proposed
+hardness values. An enforced circuit-size bound requires a separate argument.

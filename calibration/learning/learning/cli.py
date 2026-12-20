@@ -12,10 +12,12 @@ def main(argv=None):
         from .fixtures import cli as fixtures
 
         return fixtures.main(argv[1:] if argv[0] == "fixtures" else argv)
-    if argv and argv[0] == "weight-bounds":
-        from .conjectures.tiles import analyze
+    if argv and argv[0] in ("weight-bounds", "operand-bounds"):
+        from .conjectures import operands, tiles
 
-        query = argparse.ArgumentParser(prog="verity calibrate learning weight-bounds")
+        analyze = operands.analyze if argv[0] == "operand-bounds" else tiles.analyze
+
+        query = argparse.ArgumentParser(prog=f"verity calibrate learning {argv[0]}")
         query.add_argument("run", type=Path)
         return analyze(query.parse_args(argv[1:]).run)
     if argv and argv[0] == "inspect":
@@ -64,6 +66,7 @@ def main(argv=None):
     if not a.experiment or a.list:
         print("transformer-update    compile and evaluate causal Transformer updates")
         print(
+            "operand-bounds RUN    compare joint operand witnesses on saved updates\n"
             "weight-bounds RUN     search for joint weight witnesses on saved updates"
         )
         print("byte-update       compile one enwik8 SGD update and count Boolean gates")

@@ -10,7 +10,7 @@ from .. import compiler, corpus, require
 BUDGETS = (1_000_000, 4_000_000, 16_000_000, 64_000_000, 256_000_000)
 
 
-def extract(raw, depth, width, t):
+def extract(raw, depth, width, t, *, joint=False):
     """Verify updated projection use and the two shared factors of every gradient."""
     compiler.imports()
     from verity.circuits import codec, count
@@ -69,6 +69,8 @@ def extract(raw, depth, width, t):
                 free_uses += fmas(f.fn) * n_members(n)
     # Group projections which actually share the same left gradient factor.
     groups = defaultdict(list)
+    activations = {}
+    readout_start = FunctionCall(circ, circ.root_scope, indices[0]).lo
     weights = set()
     for node, (r, s) in zip(indices, shapes, strict=True):
         call = FunctionCall(circ, circ.root_scope, node)
@@ -109,7 +111,52 @@ def extract(raw, depth, width, t):
                     "gradient does not factor",
                 )
                 left[i], right[j] = a, b
-        groups[tuple(map(tuple, left))].append((node, s))
+        key = tuple(map(tuple, left))
+        if joint:
+            # Every member has its own activation vector. The batch broadcasts
+            # the same weights. Verify accumulator chains without expanding gates.
+            require(
+                all(w < readout_start for w in broadcast), "weight depends on readout"
+            )
+            signals = []
+            for member in range(t):
+                f = FunctionCall(circ, circ.root_scope, node, member)
+                vector = f.args[:r]
+                require(
+                    all(not free(w) and gate_prim(p, w).ret.w == 32 for w in vector),
+                    "invalid activation",
+                )
+                for j, cursor in enumerate(f.returns):
+                    for i in reversed(range(r)):
+                        a, w, prev = operands(cursor, "F32Fma_v1")
+                        require(
+                            a == vector[i]
+                            and w == broadcast[j * r + i]
+                            and cursor == f.lo + j * (r + 1) + 1 + i,
+                            "unexpected dot",
+                        )
+                        if i:
+                            require(f.lo <= prev < cursor, "invalid accumulator")
+                        cursor = prev
+                    require(
+                        gate_prim(p, cursor).id == "Const32[0x00000000]_v1",
+                        "expected zero initial accumulator",
+                    )
+                # Distinct internal chains follow from disjoint dot intervals.
+                require(
+                    f.size == s * (r + 1) and all(w < f.lo for w in vector + broadcast),
+                    "unexpected input layout",
+                )
+                signals.extend(vector)
+            require(
+                len(set(signals)) == t * r and set(signals).isdisjoint(weights),
+                "overlapping operand roles",
+            )
+            require(
+                activations.setdefault(key, signals) == signals,
+                "different activations in merged group",
+            )
+        groups[key].append((node, s))
         offset += r * s
     require(offset + 1 + t * 256 == len(p.root.body.ret), "unexpected outputs")
     price = prices["F32Sub_v1"] + prices["F32Mul_v1"] + t * prices["F32Fma_v1"]
@@ -122,6 +169,7 @@ def extract(raw, depth, width, t):
         all_fmas=fmas(p.root),
         boolean=costs[codec.descriptor_id(p.root)].gates,
         per_weight=price,
+        **(dict(fma=prices["F32Fma_v1"]) if joint else {}),
         groups=[
             dict(rows=len(left), cols=sum(s for _, s in nodes), nodes=nodes)
             for left, nodes in groups.items()
@@ -180,7 +228,7 @@ def frontier(m):
     return out
 
 
-def analyze(root):
+def measurements(root, *, joint=False):
     records = defaultdict(list)
     for line in (root / "evaluations.jsonl").read_text().splitlines():
         row = json.loads(line)
@@ -196,8 +244,14 @@ def analyze(root):
             first["depth"],
             first["width"],
             first["context"],
+            joint=joint,
         )
         require(all(r["boolean"] == m["boolean"] for r in rows), "gate count mismatch")
+        yield key, rows, m
+
+
+def analyze(root):
+    for key, rows, m in measurements(root):
         table = frontier(m)
         artifact = corpus.store(
             root, "witnesses", dict(circuit=key, measurement=m, frontier=table)
