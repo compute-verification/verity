@@ -276,15 +276,18 @@ def test_pair_requirement_only_reaches_figures_and_preserves_the_requested_serie
     ("tokens", "different-output-ids"), ("requests", "unmatched-trials"),
     ("missing", "missing-request-digest"), ("partial", "incomplete-pairs"), ("unknown", "exit 1"),
 ])
-def test_failed_figures_reports_only_an_observed_pairing_problem(tmp_path, monkeypatch, change, reason):
-    j = job(tmp_path, ["figures"], require_paired=True)
+@pytest.mark.parametrize("base", ["plain", "settings"])
+def test_failed_figures_reports_only_an_observed_pairing_problem(tmp_path, monkeypatch, change, reason, base):
+    j = job(tmp_path, ["figures"], require_paired=base == "plain", require_recorder_pairs=base == "settings")
+    if base == "settings":
+        reason = reason.replace("stock-", "settings-")
     monkeypatch.setattr(F, "RUN", lambda *args: 1)
     row = {"name": "w", "pass": True, "dataset": "d", "requests_sha256": "a" * 64,
            "warmup_sha256": "b" * 64, "served": {"output_tokens": 2, "requests": 1},
            "outputs": ["tokens:" + "c" * 64]}
-    for arm in ("plain", "record"):
+    for arm in (base, "record"):
         rows = [row.copy(), row.copy()]
-        if change == ("stock" if arm == "plain" else "record"):
+        if change == ("stock" if arm == base else "record"):
             rows[1]["outputs"] = ["tokens:" + "d" * 64]
         if arm == "record":
             if change == "partial":
@@ -516,3 +519,23 @@ def test_stock_check_rejects_other_arms_or_singletons_before_launch(tmp_path):
         with pytest.raises(SystemExit, match=error):
             F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
                     "--phases", phases, "--workloads", "1x8x2", "--require-stable-stock"])
+
+
+def test_recorder_comparison_requires_current_phases_and_repeats(tmp_path):
+    j = job(tmp_path, ["settings", "record", "figures"], require_recorder_pairs=True)
+    argv = j.phase("figures")[0]
+    assert argv[argv.index("--require-recorder-pairs") + 1] == j.workloads
+    assert "--require-paired" not in argv and "--plain" not in argv
+    args = ["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL, "--require-recorder-pairs"]
+    for phases in ("settings record", "plain record figures", "record figures settings", "settings figures"):
+        with pytest.raises(SystemExit, match="current settings and record"):
+            F.main([*args, "--phases", phases])
+    with pytest.raises(SystemExit, match="at least two"):
+        F.main([*args, "--phases", "settings record figures", "--workloads", "1x8x2"])
+
+
+def test_recorder_figures_do_not_mask_a_failed_replay(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "go", lambda self, name, env: R.row(name, name != "replay"))
+    j = job(tmp_path, ["settings", "record", "close", "replay", "figures"], require_recorder_pairs=True)
+    assert j({}) == 1
+    assert j.rows["figures"]["pass"] is True and j.summary()["ok"] is False

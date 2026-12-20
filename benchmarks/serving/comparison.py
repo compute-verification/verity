@@ -11,10 +11,15 @@ from typing import TYPE_CHECKING, Any
 from benchmarks.serving.baseline import classify, stock
 from benchmarks.serving.evidence import Unmatched, cost, has_request_digests, paired, repeat_audit, repeat_issues, trials
 from benchmarks.serving.protocol import Window
+from benchmarks.serving.telemetry import DIAGNOSTICS, differences
+
+# Pair order and compact result keys are shared by live figures and offline reports.
+COMPARISONS = {("plain", "record"): "recording", ("plain", "settings"): "settings",
+               ("settings", "record"): "record_over_settings"}
+
 
 if TYPE_CHECKING:
     from benchmarks.serving.traffic import Workload
-from benchmarks.serving.telemetry import DIAGNOSTICS, differences
 
 
 def plan_issue(doc: Mapping[str, Any]) -> str | None:
@@ -112,17 +117,17 @@ def _stock_load_check(conditions: Sequence[Sequence[dict]]) -> str | None:
     return None
 
 
-def pairing_failure(plain: Sequence[dict], record: Sequence[dict], *, isolated: bool) -> str | None:
+def pairing_failure(reference: Sequence[dict], record: Sequence[dict], *, isolated: bool, base: str = "plain") -> str | None:
     """Classify observed mismatches after a failed comparison. Never infer success from silence."""
-    stock_trials = trials({"workloads": plain})
+    reference_trials = trials({"workloads": reference})
     recordings = trials({"workloads": record})
-    if not stock_trials or stock_trials.keys() != recordings.keys():
+    if not reference_trials or reference_trials.keys() != recordings.keys():
         return "incomplete-pairs"
-    for name, left in stock_trials.items():
+    for name, left in reference_trials.items():
         right = recordings[name]
         if len(left) != len(right) or len(left) < 2:
             return "incomplete-pairs"
-        for arm, rows in (("stock", left), ("record", right)):
+        for arm, rows in (("stock" if base == "plain" else base, left), ("record", right)):
             if not all(map(has_request_digests, rows)):
                 return "missing-request-digest"
             if repeat_issues(rows, isolated=isolated):
@@ -267,12 +272,18 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
             classify(p, base.get("launch"))
         except ValueError as e:
             issues.append(str(e))
+    recorder_pair = base.get("arm") == "settings" and arm.get("arm") == "record"
+    if recorder_pair:
+        launch = base.get("launch")
+        if (not isinstance(launch, dict) or not isinstance(launch.get("environment"), dict)
+                or launch != arm.get("launch")):
+            issues.append("missing or different settings and recording launch parameters")
     if "server_metrics" in p:
         mode = p["server_metrics"]
         if not isinstance(mode, str) or mode not in DIAGNOSTICS or any(
                 (doc.get("launch") or {}).get("diagnostics") != DIAGNOSTICS[mode] for doc in (base, arm)):
             issues.append("server diagnostics differ from declared mode")
-    if "stock_scheduler" in p:
+    if recorder_pair or "stock_scheduler" in p:
         for doc in (base, arm):
             if doc.get("arm") in ("settings", "record"):
                 arguments = (doc.get("launch") or {}).get("arguments")

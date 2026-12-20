@@ -22,7 +22,9 @@ def publish(root: Path, arm: str, seconds: float, **edit) -> None:
            "pass": True, "name": "w", "dataset": "same", "workload": {"concurrency": 1},
            "served": summary([(seconds, 10)], seconds), "outputs": ["tokens:" + "a" * 64],
            "startup_s": 123, "warmup_s": 45, "close_s": 17}
-    write_json(root / arm / f"{arm}.json", {"arm": arm, "provenance": provenance, "workloads": [row, row | {"repeat": 1} | edit]})
+    write_json(root / arm / f"{arm}.json", {"arm": arm, "provenance": provenance,
+               "launch": {"arguments": {"seed": 0}, "environment": {}},
+               "workloads": [row, row | {"repeat": 1} | edit]})
 
 
 def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: Path) -> None:
@@ -379,3 +381,47 @@ def test_startup_diagnostics_never_sum_ranks_or_repeats(tmp_path):
     assert before["comparisons"] == after["comparisons"]
     log.write_text(log.read_text() * 2)
     assert report(tmp_path)["startup"] == before["startup"]
+
+
+@pytest.mark.parametrize("case", ["no-stock", "drifting-stock", "settings-drift", "different-ids",
+                                  "different-env", "missing-launch", "different-args", "missing-settings"])
+def test_recorder_cost_has_an_independent_strict_denominator(tmp_path, case):
+    from benchmarks.serving.benchmark import main
+
+    spec = "1x8x10,1x8x10"
+    name = "1x8x10@1/256"
+    for arm, seconds in (("plain", 1), ("settings", 2), ("record", 3)):
+        if (case == "no-stock" and arm == "plain") or (case == "missing-settings" and arm == "settings"):
+            continue
+        publish(tmp_path, arm, seconds)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"].update(workload_plan=[[name, name]], stock_scheduler="matched")
+        doc["launch"] = dict(arguments={"seed": 0}, environment={})
+        for row in doc["workloads"]:
+            row["name"] = name
+            if case == "different-ids" and arm == "record":
+                row["outputs"] = ["tokens:" + "b" * 64]
+        if (case, arm) in (("drifting-stock", "plain"), ("settings-drift", "settings")):
+            doc["workloads"][1]["outputs"] = ["tokens:" + "c" * 64]
+        if case == "different-env" and arm == "record":
+            doc["launch"]["environment"]["FLAG"] = "1"
+        if case == "different-args" and arm == "settings":
+            doc["launch"]["arguments"]["extra"] = 1
+        if case == "missing-launch":
+            del doc["launch"]
+            del doc["provenance"]["stock_scheduler"]
+        write_json(path, doc)
+
+    args = ["figures", "--plain", str(tmp_path / "plain/plain.json"), "--store", str(tmp_path / "record"),
+            "--settings", str(tmp_path / "settings/settings.json"), "--out", str(tmp_path)]
+    accepted = case in ("no-stock", "drifting-stock")
+    assert main([*args, "--require-recorder-pairs", spec]) == (0 if accepted else 1)
+    result = json.loads((tmp_path / "result.json").read_text())[name]
+    if accepted:
+        assert result["record_over_settings_pairs"] == 2
+        assert result["record_over_settings_throughput_ratio"] == pytest.approx(2 / 3)
+        assert "recording_throughput_ratio" not in result
+        assert main([*args, "--require-recorder-pairs", spec, "--require-paired", spec]) == 1
+    else:
+        assert "record_over_settings_throughput_ratio" not in result
