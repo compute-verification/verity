@@ -3,7 +3,6 @@
 from itertools import product
 
 import numpy as np
-import torch
 
 
 def step(model, batch, optimizers):
@@ -15,6 +14,8 @@ def step(model, batch, optimizers):
 
 
 def learner(d, lr):
+    import torch
+
     model = torch.nn.Sequential(torch.nn.Linear(d, 1, bias=False))
     with torch.no_grad():
         model[0].weight.zero_()
@@ -22,17 +23,38 @@ def learner(d, lr):
     return model, opt
 
 
+LABELS = {2: (-3.0, -1.0, 1.0, 3.0), 4: (-1.0, 1.0)}
+
+
+def orthogonal(d):
+    import torch
+
+    x = torch.tensor([[1.0]])
+    while len(x) < d:
+        x = torch.kron(x, torch.tensor([[1.0, 1.0], [1.0, -1.0]]))
+    return x
+
+
+def triangular(d):
+    import torch
+
+    return torch.eye(d) + torch.diag(torch.ones(d - 1), -1)
+
+
+DESIGNS = {"orthogonal": orthogonal, "triangular": triangular}
+
+
 def inputs(d, design):
-    if design == "orthogonal":
-        x = torch.tensor([[1.0]])
-        while len(x) < d:
-            x = torch.kron(x, torch.tensor([[1.0, 1.0], [1.0, -1.0]]))
-    elif design == "triangular":
-        x = torch.eye(d) + torch.diag(torch.ones(d - 1), -1)
-    else:
-        raise ValueError(f"unknown design {design}")
-    for labels in product((-3.0, -1.0, 1.0, 3.0) if d == 2 else (-1.0, 1.0), repeat=d):
+    import torch
+
+    x = DESIGNS[design](d)
+    for labels in product(LABELS[d], repeat=d):
         yield x, torch.tensor(labels).reshape(d, 1)
+
+
+def outcomes(cases):
+    ratios = [e["ratio"] for e in cases]
+    return {"worst_ratio": max(ratios), "mean_ratio": np.mean(ratios)}
 
 
 def ratio(batch, output):
@@ -43,6 +65,8 @@ def ratio(batch, output):
 
 
 def bits(tensor):
+    import torch
+
     return (
         tensor.detach()
         .contiguous()

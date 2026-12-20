@@ -2,10 +2,9 @@
 
 import json
 from collections import Counter
+from dataclasses import dataclass
 from fractions import Fraction
 from itertools import product
-
-import numpy as np
 
 from . import require
 
@@ -42,6 +41,7 @@ def price(k, uses, saved=None):
         return [], [], 0
     masks = range(len(k))
     if saved is None:
+        import numpy as np
         from scipy.optimize import linprog
 
         A = np.array([[(j >> i) & 1 for i in range(len(uses))] for j in masks])
@@ -100,7 +100,71 @@ def halves(work, k, n):
     return peak, a if a & b == 0 else [a, b]
 
 
-def probe(r, design, c, saved=None):
+@dataclass
+class Subsets:
+    """Arrays indexed by a mask of nonfree weight wires."""
+
+    uses: list[int]
+    work: list[int]
+    k: list[int]
+    total: int
+    gate_cost: int
+
+
+def phi1(s, saved):
+    beta, dual, value = price(s.k, s.uses, saved)
+    return {
+        "phi1": str(value * s.gate_cost),
+        "phi1_per_gate": float(value / s.total),
+    }, {"beta": beta, "dual": dual}
+
+
+def phi2(s, saved):
+    best = {}
+    for threshold in (1, 3):
+        feasible = [True] * len(s.k)
+        for j, cost in enumerate(s.k):
+            feasible[j] = cost >= threshold * j.bit_count() and all(
+                feasible[j ^ (1 << i)] for i in range(len(s.uses)) if j >> i & 1
+            )
+        best[threshold] = max(
+            (j for j, ok in enumerate(feasible) if ok), key=s.work.__getitem__
+        )
+    return {f"phi2_b{t}": s.work[j] / s.total for t, j in best.items()}, {
+        "thresholds": best
+    }
+
+
+def phi3(s, saved):
+    free = s.total - sum(s.uses)
+
+    def cheapest(percent):
+        eligible = (
+            j
+            for j, mass in enumerate(s.work)
+            if 100 * (free + mass) >= percent * s.total
+        )
+        return min(eligible, key=s.k.__getitem__)
+
+    ninety = cheapest(90)
+    return {
+        "phi3_half": s.k[cheapest(50)],
+        "phi3_90": s.k[ninety],
+        "phi3_all": s.k[-1],
+    }, {"ninety": ninety}
+
+
+def phi4(s, saved):
+    require(s.total % 2 == 0, "equal halves require an even FMA count")
+    peak, split = halves(s.work, s.k, s.total)
+    return {"phi4_halves": peak}, {"split": split}
+
+
+MEASURES = {"phi1": phi1, "phi2": phi2, "phi3": phi3, "phi4": phi4}
+
+
+def probe(r, design, c, saved=None, *, measures=MEASURES):
+    """Compute joint costs once. Each selected measure reads the same subsets."""
     require(c in (0, 1), "only c=0,1 are exact")
     cases = r["trials"][design]
     free, missing = columns(r, cases)
@@ -108,7 +172,7 @@ def probe(r, design, c, saved=None):
     wires = sorted(missing)
     uses = [freq[w] for w in wires]
     n = len(r["macs"])
-    require(n > 0 and n % 2 == 0, "equal halves require a positive even FMA count")
+    require(n > 0, "expected at least one FMA")
     require(len(wires) <= 14, "exact enumeration limited to 14 nonfree words")
     masks = range(1 << len(wires))
     work = []
@@ -121,54 +185,20 @@ def probe(r, design, c, saved=None):
         work.append(sum(freq[w] for w in chosen))
         k.append(len(need) - bool(gate))
         recipes.append(gate)
-    beta, dual, value = price(k, uses, saved)
-    best = {}
-    for threshold in (1, 3):
-        feasible = [True] * len(k)
-        for j in masks:
-            feasible[j] = k[j] >= threshold * j.bit_count() and all(
-                feasible[j ^ (1 << i)] for i in range(len(wires)) if j >> i & 1
-            )
-        best[threshold] = max((j for j in masks if feasible[j]), key=work.__getitem__)
-    ninety = min(
-        (j for j in masks if 10 * (n - sum(uses) + work[j]) >= 9 * n), key=k.__getitem__
+    subsets = Subsets(uses, work, k, n, r["fma_gates"])
+    cert = {"wires": wires, "uses": uses, "k": k, "gate": recipes}
+    row = {}
+    # Early captures saved all four certificates even with filtered CSV columns.
+    full = (
+        saved is not None
+        and {"beta", "dual", "thresholds", "ninety", "split"} <= saved.keys()
     )
-    half = min(k[j] for j in masks if 2 * (n - sum(uses) + work[j]) >= n)
-    peak, split = halves(work, k, n)
-    ratio = max(e["ratio"] for e in cases)
-    cert = {
-        "wires": wires,
-        "uses": uses,
-        "k": k,
-        "gate": recipes,
-        "beta": beta,
-        "dual": dual,
-        "thresholds": best,
-        "ninety": ninety,
-        "split": split,
-    }
-    row = {
-        "circuit": r["id"],
-        "design": design,
-        "d": r["d"],
-        "updates": r["n"],
-        "lr": r["lr"],
-        "gates": r["boolean"],
-        "ands": r["ands"],
-        "fmas": n,
-        "mac_gates": n * r["fma_gates"],
-        "worst_ratio": ratio,
-        "mean_ratio": np.mean([e["ratio"] for e in cases]),
-        "c": c,
-        "phi1": str(value * r["fma_gates"]),
-        "phi1_per_gate": float(value / n),
-        "phi2_b1": work[best[1]] / n,
-        "phi2_b3": work[best[3]] / n,
-        "phi3_half": half,
-        "phi3_90": k[ninety],
-        "phi3_all": k[-1],
-        "phi4_halves": peak,
-    }
+    for name, score in MEASURES.items():
+        if full or name in measures:
+            values, evidence = score(subsets, saved)
+            if name in measures:
+                row.update(values)
+            cert.update(evidence)
     if saved is not None:
         require(json.loads(json.dumps(cert)) == saved, "invalid subset witness")
     return row, cert

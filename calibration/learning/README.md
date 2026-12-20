@@ -1,25 +1,40 @@
 # Learning attacks
 
-An attack specifies a family of training circuits to try against a task. A successful row gives a candidate for testing a proposed lower bound. The smallest score found in a sweep is an upper bound on the minimum among successful learners.
-
-## Run
-
-From the repository root, use the Verity CLI with CPU PyTorch, NumPy and SciPy in the same environment. With a full checkout, a one-off invocation uses uv.
-
 ~~~sh
-uv run --all-packages --extra torch-cpu --with scipy verity calibrate learning calibration/learning/attack.toml
+verity calibrate learning breadth
 ~~~
 
-With that environment active, the equivalent commands for a fresh run, rescoring and optional replay are
+This runs the [breadth attack](breadth.toml) locally and prints the path to dataset.csv. Use `verity calibrate learning` to list available attacks or `verity calibrate learning attack` for a single small circuit. The experiment uses synthetic inputs on CPU. It never submits a job.
 
-~~~sh
-verity calibrate learning calibration/learning/attack.toml --expand
-verity calibrate learning calibration/learning/attack.toml --reuse runs/learning/attack --output runs/learning/rescored
-verity calibrate learning --check runs/learning/attack --replay
-verity calibrate learning calibration/learning/breadth.toml --dry-run
-~~~
+## Algorithm
 
-Relative paths resolve from the repository root. The default destination is runs/learning/ followed by the attack filename stem. Use a new destination for each run. All execution is local. The example is synthetic and requires no dataset or accelerator.
+1. **Build each learner once.** Cross the specified dimensions, update counts and learning rates. Trace the whole PyTorch computation into a Verity circuit.
+2. **Evaluate the task.** For each compatible input design, evaluate every allowed instance and compare the output words against eager PyTorch. Keep the worst loss ratio.
+3. **Measure the circuit.** For each decoder budget, compute joint costs for all weight subsets once. Each selected Φ reads those costs and returns its scores and witness.
+4. **Apply the targets.** Compare the worst loss ratio with each target. The decoder budget changes the measurement and leaves success unchanged.
+
+The breadth sweep has 24 circuits and 16 tasks. A circuit can only run tasks of its own dimension, giving 192 compatible pairs. Two budgets produce 384 rows. The terminal counts successful pairs once. The smallest score among observed successes bounds the minimum from above. A failed search establishes no lower bound.
+
+## Change the experiment
+
+| Goal | Command |
+| --- | --- |
+| Preview the grid | `verity calibrate learning breadth --dry-run` |
+| Run an edited file | `verity calibrate learning my-attack.toml` |
+| Change targets, measures or budgets without retraining | `verity calibrate learning my-attack.toml --reuse runs/learning/breadth` |
+| Check results | `verity calibrate learning --check runs/learning/breadth` |
+| Export individual Boolean gates | `verity calibrate learning attack --expand` |
+
+Relative paths resolve from the repository root. The first run writes to runs/learning/NAME. Further runs use NAME-2, NAME-3 and so on. An explicit `--output DIR` must name a fresh directory.
+
+Run with PyTorch, NumPy and SciPy in the CLI environment. From a full checkout use `uv run --all-packages --extra torch-cpu --with scipy verity calibrate learning breadth` for a one-off run.
+
+## Extend it
+
+- **New grid** — Add a TOML file beside breadth.toml. Its filename stem becomes the command automatically.
+- **New input design** — Add the matrix constructor to DESIGNS in [regression.py](learning/regression.py). Keep the label domain and task predicate explicit.
+- **New measure** — Add a scorer to MEASURES in [measure.py](learning/measure.py). It receives shared subset costs and returns named columns and evidence. Choose unique keys for both.
+- [sweep.py](learning/sweep.py) contains the experiment loop in build and tables. [cli.py](learning/cli.py) handles names, arguments and output directories.
 
 ## Attack file
 
@@ -27,13 +42,13 @@ The example uses a bias-free FP32 linear model initialized at zero and a fixed n
 
 Choose designs from orthogonal (Sylvester Hadamard) and triangular (identity plus the lower subdiagonal). For either matrix X, the domain includes every label vector y in {-3,-1,1,3}² or {-1,1}⁴ according to dimension. The target is a ceiling on the worst squared distance from the solution of Xw = y divided by its initial squared distance. The output predicate is evaluated outside the training circuit. Apply any size cap separately to the gates column.
 
-Set budgets to a list of local decoder gate counts from 0 and 1. Optionally set measures = ["phi1", "phi3"] to select CSV columns. All four measures are computed and certified by default, and the full certificates are retained even when columns are filtered. Reuse a capture when changing only targets, budgets or measures.
+Set budgets to a list of local decoder gate counts from 0 and 1. Optionally set measures = ["phi1", "phi3"] to compute and certify just those two measures. Omitting measures runs all four. Reuse a capture when changing only targets, budgets or measures.
 
 ## Evidence
 
 Each dataset.csv row joins a task, a circuit and a decoder budget. Its circuit ID is the SHA256 of the uncompressed descriptor. The witness key indexes witnesses.json.gz. The attack and observations.json.gz accompany the table. Repeated thresholds share the same observations. The check command verifies descriptor digests and recomputes scores from saved observations using rational primal and dual certificates. Replay additionally evaluates saved wiring with primitive semantics from a matching trace and compares every instance with eager PyTorch.
 
-Every F32Fma_v1 uses the right multiplicand as the designated weight, including in the backward pass and optimizer. Reuse is by wire index. For a subset of weights, count distinct bit functions across the finite input domain beyond free input bits and constants. At zero gates each such function requires a separate advice bit. With one gate at most one bit can be saved. Try all AND and XOR pairs of the remaining columns and free inputs, including XOR with one for NOT. Exact enumeration supports up to 14 nonfree words and a positive even count of equal-cost FMAs.
+Every F32Fma_v1 uses the right multiplicand as the designated weight, including in the backward pass and optimizer. Reuse is by wire index. For a subset of weights, count distinct bit functions across the finite input domain beyond free input bits and constants. At zero gates each such function requires a separate advice bit. With one gate at most one bit can be saved. Try all AND and XOR pairs of the remaining columns and free inputs, including XOR with one for NOT. Exact enumeration supports up to 14 nonfree words and a positive count of equal-cost FMAs. Only phi4 requires an even count.
 
 - phi1 maximizes the sum of complexity charges weighted by FMA gate mass, subject to every subset's joint advice cost. phi1_per_gate divides by MAC gate count.
 - phi2_b1 and phi2_b3 give the maximum fractions of MAC work simultaneously chargeable at the specified bit threshold.

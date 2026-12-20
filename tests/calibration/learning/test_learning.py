@@ -23,6 +23,23 @@ def invoke(*args):
 
 
 class Learning(unittest.TestCase):
+    def test_named_attacks(self):
+        listing = invoke("--list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn("breadth", listing.stdout)
+        self.assertEqual(invoke().stdout, listing.stdout)
+        missing = invoke("unknown", "--dry-run")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("--list", missing.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "output"
+            named = invoke("breadth", "--dry-run", "--output", dest)
+            custom = invoke(HERE / "breadth.toml", "--dry-run", "--output", dest)
+            self.assertEqual(named.returncode, 0, named.stderr)
+            self.assertEqual(custom.stdout, named.stdout)
+            self.assertIn("192 compatible pairs, 384 rows", named.stdout)
+            self.assertFalse(dest.exists())
+
     def test_one_bit_weight_roles(self):
         # theta, x and a are free. The second MAC uses theta XOR x.
         cases = [
@@ -104,5 +121,10 @@ class Learning(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             with (target / "dataset.csv").open() as f:
                 row = next(csv.DictReader(f))
+            self.assertEqual(invoke("--check", target).returncode, 0)
+            with gzip.open(target / "witnesses.json.gz") as f:
+                for cert in json.load(f).values():
+                    self.assertIn("ninety", cert)
+                    self.assertTrue({"beta", "split", "thresholds"}.isdisjoint(cert))
             self.assertNotIn("phi1", row)
             self.assertEqual(row["phi3_all"], rows[0]["phi3_all"])
