@@ -171,6 +171,12 @@ successful prefixes. Archives without a plan retain raw observations and an inde
 `published_epochs_complete` check on the available replay evidence. They cannot establish coverage
 of the intended run or qualify for serving estimates.
 
+When strict figures fails after both arms completed in the same job, the session checks the
+original trial rows for an actionable cause. The phase reason distinguishes incomplete pairs,
+missing request digests, failed stock or recording repeats, unmatched trials and different
+output IDs. A generic failure remains generic if the rows do not establish a mismatch.
+This diagnostic runs only on the failure path and cannot qualify a comparison.
+
 For each workload the report pairs repeats by occurrence within each arm. It requires a clean common revision,
 configuration, seed and engine sizes. Each arm checks the installed vLLM commit, pinned libraries and
 checkpoint config before startup. The report requires matching GPU inventories and drivers, ordered request

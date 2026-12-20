@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from statistics import median
 from typing import Any
 
 from benchmarks.serving.baseline import classify, stock
-from benchmarks.serving.evidence import Unmatched, cost, has_request_digests, paired, repeat_issues
+from benchmarks.serving.evidence import Unmatched, cost, has_request_digests, paired, repeat_issues, trials
 from benchmarks.serving.protocol import Window
 from benchmarks.serving.telemetry import DIAGNOSTICS, differences
 
@@ -24,6 +24,30 @@ def plan_issue(doc: Mapping[str, Any]) -> str | None:
     actual = [(row.get("engine"), row.get("name")) for row in doc.get("workloads", [])]
     if actual != expected or any(type(engine) is not int for engine, _ in actual):
         return f"workload plan mismatch ({len(actual)} rows, expected {len(expected)} in engine order)"
+    return None
+
+
+def pairing_failure(plain: Sequence[dict], record: Sequence[dict], *, isolated: bool) -> str | None:
+    """Classify observed mismatches after a failed comparison. Never infer success from silence."""
+    stock_trials = trials({"workloads": plain})
+    recordings = trials({"workloads": record})
+    if not stock_trials or stock_trials.keys() != recordings.keys():
+        return "incomplete-pairs"
+    for name, left in stock_trials.items():
+        right = recordings[name]
+        if len(left) != len(right) or len(left) < 2:
+            return "incomplete-pairs"
+        for arm, rows in (("stock", left), ("record", right)):
+            if not all(map(has_request_digests, rows)):
+                return "missing-request-digest"
+            if repeat_issues(rows, isolated=isolated):
+                return f"{arm}-repeat-failed"
+        for a, b in zip(left, right, strict=True):
+            try:
+                if paired(a, b, name) is not None:
+                    return "different-output-ids"
+            except Unmatched:
+                return "unmatched-trials"
     return None
 
 

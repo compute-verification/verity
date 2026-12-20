@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks.serving.artifacts import write_json
-from benchmarks.serving.comparison import plan_issue
+from benchmarks.serving.comparison import pairing_failure, plan_issue
 from benchmarks.serving.evidence import replay_evidence
 from benchmarks.serving.protocol import ServingTrial, measurement_window, traffic_arguments
 
@@ -475,7 +475,12 @@ class Job:
         if bad is not None:
             return benchmark().row(name, False, bad["reason"], f"{bad['name']}: {bad['detail']}", seconds, items=items,
                                 left=left)
-        return benchmark().row(name, False, *benchmark().refusal(log, rc), seconds, items=items, left=left)
+        reason, detail = benchmark().refusal(log, rc)
+        if (name == "figures" and rc == 1 and self.require_paired and not self.record and not self.plain_job
+                and all(self.rows.get(arm, {}).get("pass") is True for arm in ("plain", "record"))):
+            reason = pairing_failure(self.rows["plain"]["items"], self.rows["record"]["items"],
+                                     isolated=self.prefix_policy == "isolated") or reason
+        return benchmark().row(name, False, reason, detail, seconds, items=items, left=left)
 
     def summary(self) -> dict[str, Any]:
         rows = [self.rows.get(p, benchmark().row(p, None)) for p in self.phases]

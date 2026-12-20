@@ -268,3 +268,33 @@ def test_pair_requirement_only_reaches_figures_and_preserves_the_requested_serie
     with pytest.raises(SystemExit, match="at least two"):
         F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
                 "--phases", "plain record figures", "--workloads", "1x8x2,1x8x2,2x8x2", "--require-paired"])
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ("stock", "stock-repeat-failed"), ("record", "record-repeat-failed"),
+    ("tokens", "different-output-ids"), ("requests", "unmatched-trials"),
+    ("missing", "missing-request-digest"), ("partial", "incomplete-pairs"), ("unknown", "exit 1"),
+])
+def test_failed_figures_reports_only_an_observed_pairing_problem(tmp_path, monkeypatch, change, reason):
+    j = job(tmp_path, ["figures"], require_paired=True)
+    monkeypatch.setattr(F, "RUN", lambda *args: 1)
+    row = {"name": "w", "pass": True, "dataset": "d", "requests_sha256": "a" * 64,
+           "warmup_sha256": "b" * 64, "served": {"output_tokens": 2, "requests": 1},
+           "outputs": ["tokens:" + "c" * 64]}
+    for arm in ("plain", "record"):
+        rows = [row.copy(), row.copy()]
+        if change == ("stock" if arm == "plain" else "record"):
+            rows[1]["outputs"] = ["tokens:" + "d" * 64]
+        if arm == "record":
+            if change == "partial":
+                rows.pop()
+            for r in rows:
+                if change == "tokens":
+                    r["outputs"] = ["tokens:" + "e" * 64]
+                elif change == "requests":
+                    r["requests_sha256"] = "f" * 64
+                elif change == "missing":
+                    del r["warmup_sha256"]
+        j.rows[arm] = {"pass": True, "items": rows}
+    result = j.go("figures", {})
+    assert result["pass"] is False and result["reason"] == reason
