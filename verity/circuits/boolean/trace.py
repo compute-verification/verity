@@ -38,7 +38,7 @@ import gc
 import re
 from bisect import bisect_left
 from dataclasses import dataclass
-from functools import lru_cache, partial, wraps
+from functools import cached_property, lru_cache, partial, wraps
 from types import SimpleNamespace
 from typing import Any, Callable, Sequence
 
@@ -151,6 +151,19 @@ def _tog(tab, t, x):
     return _br(tab, p, m, _tog(tab, t.l, x), t.r)
 
 
+class _Table(dict):
+    """Intern nodes and reuse overlapping subtrees within this trace only."""
+
+    @cached_property
+    def overlap(self):
+        # Expert selection repeatedly combines the same large branches. Keep
+        # the cache bounded and avoid allocating it for small circuits.
+        @lru_cache(maxsize=8192)
+        def combine(s, t):
+            return _br(self, s.p, s.m, _xor(self, s.l, t.l), _xor(self, s.r, t.r))
+        return combine
+
+
 def _xor(tab, s, t):
     """The symmetric difference of tries ``s`` and ``t`` (``None``, a leaf or a `_Set`)."""
     if s is None:
@@ -165,6 +178,8 @@ def _xor(tab, s, t):
         return _tog(tab, s, t)
     ps, ms, pt, mt = s.p, s.m, t.p, t.m
     if ms == mt and ps == pt:
+        if ms >= 8:
+            return tab.overlap(s, t)
         return _br(tab, ps, ms, _xor(tab, s.l, t.l), _xor(tab, s.r, t.r))
     if ms > mt and (pt & ~((ms << 1) - 1)) == ps:
         return _br(tab, ps, ms, s.l, _xor(tab, s.r, t)) if pt & ms else _br(tab, ps, ms, _xor(tab, s.l, t), s.r)
@@ -261,7 +276,7 @@ class TracingCircuit(Circuit):
 
     def __init__(self, cse: bool = False):
         super().__init__(cse)
-        self.sets: dict = {}
+        self.sets = _Table()
 
     def _new(self, kind, data):
         if kind not in ("in", "and"):

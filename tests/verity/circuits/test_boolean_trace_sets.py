@@ -43,7 +43,7 @@ def test_xors_of_sets_are_the_frozensets_xors_with_equal_sets_one_object(b, monk
     monkeypatch.setattr(TR, "_SMALL", 3)
     _blocks(monkeypatch, b)
     R = random.Random(20261026)
-    tab: dict = {}
+    tab = TR._Table()
     want = [frozenset(R.sample(KEYS, R.randrange(0, 40))) for _ in range(40)]
     want += [frozenset(range(64 * k, 64 * k + n)) for k, n in ((0, 5), (2, 40), (3, 64))]
     got = [TR._canon(tab, s) for s in want]
@@ -84,3 +84,24 @@ def test_a_trace_is_the_same_with_every_set_shared(case, b, monkeypatch) -> None
     _blocks(monkeypatch, b)
     shared = TR.trace(build, params, ret)
     assert (shared.n_inputs, shared.gates, shared.outputs) == (plain.n_inputs, plain.gates, plain.outputs)
+
+
+def test_repeated_overlaps_share_nodes_only_within_one_trace() -> None:
+    # Every block has both common and exclusive keys. The top-level merge
+    # recurs when a different bit is added above these shared branches.
+    common = frozenset(range(0, 2048, 64))
+    left = common | {k + 1 for k in common}
+    right = common | {k + 2 for k in common}
+    tables = [TR._Table(), TR._Table()]
+    results = []
+    for tab in tables:
+        a, b = TR._canon(tab, left), TR._canon(tab, right)
+        first = TR._sx(tab, a, b)
+        assert frozenset(first) == left ^ right
+        before = tab.overlap.cache_info().hits
+        extra = frozenset({1 << 20})
+        assert frozenset(TR._sx(tab, TR._sx(tab, a, extra), b)) == left ^ right ^ extra
+        assert tab.overlap.cache_info().hits > before
+        assert TR._sx(tab, a, b) is first
+        results.append(first)
+    assert results[0] is not results[1]
