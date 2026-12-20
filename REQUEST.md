@@ -4,7 +4,7 @@
 exactly those two as submitted. **Do not submit either again**; the commit `dcf2f3e24de1` named below is for any rerun
 I ask for later, not for these. Job 12b and 13b were received; `/tmp` being wiped between jobs is noted.
 
-Jobs 14 and 15 as queued, job 16 after 15, and one new request, job 17 (the full model), at the end of this file. They wait for your own eight-card session; nothing of ours should displace anything. Job 15 (one card)
+Jobs 14 and 15 as queued, job 16 after 15 (its commit changed, see there), job 17 (the full model), and one new request, job 18, at the end of this file. They wait for your own eight-card session; nothing of ours should displace anything. Job 15 (one card)
 can run first or beside other one-card work.
 
 ## Job 14: eight cards, small model, every phase
@@ -82,3 +82,30 @@ Post, whole: `out/summary.json`, `out/node.txt`, every phase's log, `out/record/
 `out/replay/` (with `launches/`), `out/plain/`, `out/result.json`. If the store is too large to post, post everything
 but files over 1 GiB and list their names and sizes. Also post `df -h /dev/shm` and `free -g` taken after
 `checkpoint` if your wrapper can.
+
+## Job 18: one card, small model, three arms on real workloads (performance only; after job 16)
+
+Commit `7f04a029ca6f` of `ideal/main`. One card, same launch as job 15 but `--max-min 200`, with
+
+    --env PHASES="build ties checkpoint plain settings record figures" --env WORKLOADS="4x64x64,4x64x64,64x64x256,64x64x256,4x8192x16,1x32768x128,64x64x256/16,256x256x256@64" --env TIMEOUTS=plain=40,settings=40,record=70 -- bash benchmarks/serving/session.sh
+
+New since job 15: a third serving arm, `settings` (the configuration's settings and pins with no recorder), so the
+cost splits into what serving replayably costs and what recording adds; and each request now asks vLLM for its
+completion's token ids (`return_token_ids`), which the arms' outputs are compared by. There is no `close` or `replay`
+here on purpose: these workloads measure serving, and their epochs are larger than `close` handles yet.
+
+The workloads, in order: a small one twice (repeat trials), a saturated decode twice, a long prefill, one long
+context, the saturated decode with a recorder boundary every 16 steps, and a sustained one at concurrency 64. A
+refused workload leaves the rest to run and is a result; an engine that dies ends that arm's list and the job.
+
+Run it only if job 15 passed. Order: after job 16; it can run beside other one-card work.
+
+Pass: `out/summary.json` has `"ok": true`. Post, whole: `out/summary.json`, `out/node.txt`, every phase's log,
+`out/plain/`, `out/settings/`, `out/record/` **without `store/`'s files over 100 MiB** (list their names and sizes
+instead, and post `du -sh` of the store), and `out/result.json`.
+
+## Note on publication (no action on queued jobs)
+
+Every commit named above before `456a71869569` carries a `vcf-publish.sh` that fails to extract the private names
+file although the payload holds it (jobs 14, 15, 16 and 17 are affected; job 18's commit has the fix). Their outputs
+are produced all the same. Do not resubmit or re-queue anything for this; posting the raw files here is enough.
