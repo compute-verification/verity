@@ -1,10 +1,8 @@
 """Client-side scheduling and measurement. No engine, recorder or checkpoint dependencies."""
 from __future__ import annotations
 
-import json
 import math
 import time
-import urllib.request
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple, Protocol
@@ -36,13 +34,6 @@ def summary(served: Sequence[tuple[float, int]], wall_s: float) -> dict[str, flo
     return {"requests": len(served), "output_tokens": tokens, "wall_s": wall_s, "tokens_per_s": tokens / wall_s,
             "latency_p50_s": quantile(latencies, 0.5), "latency_p90_s": quantile(latencies, 0.9),
             "latency_max_s": max(latencies)}
-
-
-def post(port: int, body: Mapping[str, Any], *, window: Window | None = None) -> dict:
-    request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(request, timeout=3600) as r:  # noqa: S310
-        return streaming.completion(r, window=window) if body.get("stream") else json.loads(r.read())
 
 
 def drive(server: Transport, requests: Sequence[Mapping[str, Any]], concurrency: int,
