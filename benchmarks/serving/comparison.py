@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import math
-import re
 from collections.abc import Mapping
 from statistics import median
 from typing import Any
 
 from benchmarks.serving.baseline import classify, stock
-from benchmarks.serving.evidence import Unmatched, cost, paired, repeat_issues
+from benchmarks.serving.evidence import Unmatched, cost, has_request_digests, paired, repeat_issues
 from benchmarks.serving.protocol import Window
 from benchmarks.serving.telemetry import DIAGNOSTICS, differences
 
@@ -149,8 +148,7 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
     samples = []
     for i, (a, b) in enumerate(zip(left, right)):
         label = f"{name} trial {i}"
-        if not all(re.fullmatch("[0-9a-f]{64}", str(r.get(k))) for r in (a, b)
-                   for k in ("requests_sha256", "warmup_sha256")):
+        if not all(map(has_request_digests, (a, b))):
             issues.append(f"{label} missing request digest")
         if any(type(r.get("repeat")) is not int or r["repeat"] != i for r in (a, b)):
             issues.append(f"{label} missing, duplicate or reordered repeat")

@@ -1,7 +1,8 @@
-# serving
+# Comparing vLLM serving with and without recording
 
-What an arm of Verity costs vLLM's serving of a supported configuration; recording's three figures, one command a phase
-(`benchmark.py`, run from the tree's root with the tree on `PYTHONPATH`):
+Run these phases from the repository root with the checkout on `PYTHONPATH`. Use separate
+output directories for each run. Start with the [CPU report](#analyze-a-published-session-on-cpu)
+if the phase files already exist.
 
 ~~~sh
 python benchmarks/serving/benchmark.py plain  --configuration C --checkpoint DIR --stock-topk BUILD --out OUT
@@ -13,15 +14,25 @@ python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --
 python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
 ~~~
 
+## Interleaved control
+
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
---stock-topk BUILD]` serves each of N passes of one workload three times, interleaved and each first in turn: stock,
-the arm, and stock again as the control. It reports `throughput_ratio` and `latency_p90_ratio` (the arm's over stock's,
-a sample a pass) where its guard holds; the guard states the control's ratios, and `OUT/parts.json` holds each run's
-passes (what `verity bench proving --served OUT` reads). Arms (`ARMS`): `stock` (the control alone); `settings` (the
-configuration's settings and pins, no recorder); `recording` (each
-recorded pass its own epoch, then closed and replayed: the guard also asks each epoch closed and its replay over a
-planned launch); `commitments`, `pouw`, `memory`, `attester` and `all`, which refuse by name with what each needs
-(`REFUSED`).
+--stock-topk BUILD]` rotates the order of stock, the selected arm and a second stock control.
+Each run starts a fresh engine. Within each pass, ordered request fingerprints and generated
+token IDs must match across arms. Across passes, each arm must reproduce its own requests and
+outputs, even if both controls drift together. A single pass cannot establish repeatability.
+
+The guard reports control ratios. A passing measurement emits one `throughput_ratio` and
+`latency_p90_ratio` sample per pass, each relative to stock. `OUT/parts.json` retains the
+observations for `verity bench proving --served OUT`. Paced throughput includes scheduled idle time.
+
+- `stock` runs the two stock controls.
+- `settings` adds the configuration's settings and pins.
+- `recording` also records each pass in a separate epoch. The guard checks close, replay,
+  token equality and complete launch coverage on every rank.
+- `commitments`, `pouw`, `memory`, `attester` and `all` report their missing integrations.
+
+## Serving phases
 
 `plain`, `settings` and `record` (`SERVED`) each serve with what the one before it serves with and one thing more, so
 the cost splits in two: plain to settings is what serving replayably costs (the configuration's environment, engine

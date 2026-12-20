@@ -548,3 +548,25 @@ def test_interruption_before_startup_preserves_grouped_plan(toy, tmp_path, monke
     doc = json.loads((out / "record.json").read_text())
     assert doc["workloads"] == []
     assert doc["provenance"]["workload_plan"] == [["1x1x2@1/256", "1x1x2@1/256"], ["1x1x4@1/2"]]
+
+
+@pytest.mark.parametrize("field", ["outputs", "requests_sha256", "warmup_sha256"])
+def test_interleaved_matching_arms_cannot_hide_drift_across_passes(toy, tmp_path, monkeypatch, field):
+    original = R.main
+
+    def alter(argv):
+        rc = original(argv)
+        directory = Path(argv[argv.index("--out") + 1])
+        if directory.name.endswith("-1"):
+            path = directory / "plain.json"
+            doc = json.loads(path.read_text())
+            row = doc["workloads"][0]
+            row[field] = ["tokens:" + "f" * 64] if field == "outputs" else "f" * 64
+            path.write_text(json.dumps(doc))
+        return rc
+
+    monkeypatch.setattr(R, "main", alter)
+    result = R.measure("toy", {**R.PARAMETERS, "arm": "stock", "checkpoint": str(toy["checkpoint"]),
+                                "dataset": "1x1x2", "passes": 2}, tmp_path)
+    assert not result.guard.held and "repeat" in result.guard.checked
+    assert not any(result.samples.values())

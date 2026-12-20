@@ -36,7 +36,8 @@ from benchmarks import workload as W
 from benchmarks.serving import emissions
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
-from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials, unshown
+from benchmarks.serving.evidence import (Unmatched, cost, has_request_digests, paired, repeat_issues,
+                                         replay_evidence, trials, unshown)
 from benchmarks.serving.client import drive, post
 from benchmarks.serving.comparison import compare
 from benchmarks.serving.telemetry import DIAGNOSTICS
@@ -1269,6 +1270,12 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
             held = Guard(False, issue)
     if held.held:   # the pairing `figures_of` holds a trial's two arms to
         try:
+            for run, series in runs.items():
+                if not all(map(has_request_digests, series)):
+                    raise Unmatched(f"{run} missing request digest")
+                # Each pass gets a fresh engine. Even an isolated pass starts with repeat index zero.
+                if issues := repeat_issues(series, isolated=False):
+                    raise Unmatched(f"{run} {issues[0]}")
             if any(paired(b, c, f"pass {i}: stock and control") is not None
                    for i, (b, c) in enumerate(zip(runs["stock"], runs["control"], strict=True))):
                 raise Unmatched("stock and control emitted different tokens")

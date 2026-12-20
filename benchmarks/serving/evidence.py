@@ -23,6 +23,12 @@ def trials(doc: Mapping[str, Any] | None, key: str = "workloads") -> dict[str, l
     return out
 
 
+def has_request_digests(row: Mapping[str, Any]) -> bool:
+    """Missing fingerprints on both arms cannot establish request equality."""
+    return all(isinstance(row.get(k), str) and re.fullmatch("[0-9a-f]{64}", row[k])
+               for k in ("requests_sha256", "warmup_sha256"))
+
+
 def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int | None:
     """The first request whose output differs between two served rows of one trial, None where none does. `Unmatched`
     where the rows served other requests or another number of output tokens: ``what`` names them."""

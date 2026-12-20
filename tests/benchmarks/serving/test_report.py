@@ -296,3 +296,14 @@ def test_required_pairs_bind_figures_to_the_requested_series(tmp_path: Path, cas
     if case in ("drift", "token"):
         assert result["1x8x10@1/256"]["recording_excluded"]
     assert main(args) == 0
+
+
+def test_missing_or_numeric_digests_cannot_match(tmp_path: Path) -> None:
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        for row in doc["workloads"]:
+            row["requests_sha256"] = int("1" * 64)
+        write_json(path, doc)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
