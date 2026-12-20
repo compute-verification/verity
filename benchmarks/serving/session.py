@@ -328,6 +328,7 @@ class Job:
     workloads: str
     blocks: str
     record: str | None = None
+    prefix_policy: str = "shared"
     plain_job: str | None = None
     checkpoint: Path | None = None
     stage_dir: Path | None = None
@@ -391,7 +392,8 @@ class Job:
                 return "vLLM's cooperative top-k built for the card (phase build)"
             if name != "plain" and selectors is None:
                 return "the selectors' build (phase build)"
-            trial = benchmark().ServingTrial(configuration=self.configuration, checkpoint=checkpoint, workloads=self.workloads)
+            trial = benchmark().ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
+                                             workloads=self.workloads, prefix_policy=self.prefix_policy)
             store = self.keep / "records" / self.name / "store"
             args = trial.command(name, self.out / name, stock=stock, store=store)
             return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
@@ -510,6 +512,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--prefix-policy", choices=("shared", "isolated"), default="shared")
     s.add_argument("--blocks", default="0")
     s.add_argument("--record", default=None)
     s.add_argument("--plain", default=None)
@@ -556,7 +559,7 @@ def job(a: argparse.Namespace) -> int:
     try:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=a.workloads or benchmark().WORKLOADS, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
+                   prefix_policy=a.prefix_policy, checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)
     finally:
         for p in made:

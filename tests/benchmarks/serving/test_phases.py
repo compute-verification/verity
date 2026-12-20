@@ -305,3 +305,27 @@ def test_close_and_replay_of_a_store_with_no_closed_epoch_fail(toy, tmp_path: Pa
     record(toy, tmp_path / "out", tmp_path / "recorded", "1x1x2")
     assert R.main(["replay", "--store", str(tmp_path / "recorded"), "--checkpoint", str(toy["checkpoint"]), "--epochs",
                    "7", "--out", str(tmp_path / "none")]) == 1
+
+
+def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path: Path,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    posted = []
+    original = R.drive
+
+    def capture(server, requests, concurrency):
+        posted.append(requests)
+        return original(server, requests, concurrency)
+
+    monkeypatch.setattr(R, "drive", capture)
+    trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads="2x2x1,2x2x1",
+                           prefix_policy="isolated")
+    for phase in ("plain", "settings", "record"):
+        out = tmp_path / phase
+        assert R.main(trial.command(phase, out, store=tmp_path / "store")) == 0
+        doc = json.loads((out / f"{phase}.json").read_text())
+        assert doc["provenance"]["prefix_policy"] == "isolated"
+        assert [r["repeat"] for r in doc["workloads"]] == [0, 1]
+    assert len(posted) == 12 and posted[:4] == posted[4:8] == posted[8:]
+    assert len({batch[0]["cache_salt"] for batch in posted}) == 4
+    assert all(batch[0]["cache_salt"] == batch[1]["cache_salt"] for batch in posted)
+    assert [r["prompt"] for r in posted[1]] == [r["prompt"] for r in posted[3]]

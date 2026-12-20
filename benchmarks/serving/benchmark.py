@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
-from benchmarks.serving.protocol import ServingTrial
+from benchmarks.serving.protocol import PREFIX_POLICIES, ServingTrial, isolate
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
 WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
@@ -525,7 +525,8 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     rows: list[dict[str, Any]] = []
     warmups: list[int] = []
     result: dict[str, Any] = {"configuration": configuration.name, "arm": arm,
-                              "provenance": provenance(configuration.name, served, a.seed, a.warmup),
+                              "provenance": {**provenance(configuration.name, served, a.seed, a.warmup),
+                                             "prefix_policy": a.prefix_policy},
                               "warmups": warmups, "workloads": rows}
     store: Path | None = None
     if arm == "record":
@@ -545,6 +546,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             posted(store, a.out / "store")
 
     ended: str | None = None
+    occurrences: dict[str, int] = {}
     for k, (every, group) in enumerate(groups.items()):
         if ended is not None:
             rows += [row(w.name, None, "not run", ended, workload=w._asdict()) for w in group]
@@ -574,12 +576,19 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                     rows.append(row(w.name, None, "not run", ended, workload=w._asdict()))
                     continue
                 identity, requests = w.requests(served["model"], vocab_size, a.seed)
+                repeat = occurrences.get(w.name, 0)
+                occurrences[w.name] = repeat + 1
+                if a.prefix_policy == "isolated":
+                    requests = isolate(requests, w.name, repeat, warmup=False)
                 at = log.stat().st_size if log.exists() else 0
-                start, failed, more = time.monotonic(), None, {"dataset": identity, "startup_s": startup_s}
+                start, failed = time.monotonic(), None
+                more: dict[str, Any] = {"dataset": identity, "startup_s": startup_s, "repeat": repeat}
                 try:
                     if a.warmup:
                         t = time.monotonic()
                         warm = w.requests(served["model"], vocab_size, a.seed + 1)[1]
+                        if a.prefix_policy == "isolated":
+                            warm = isolate(warm, w.name, repeat, warmup=True)
                         drive(server, warm, w.concurrency)
                         if store is not None and n is not None and Layout(store / str(n)).advice.exists():
                             served_close(server, Layout(store / str(n)), Layout(store / str(n + 1)),
@@ -1003,6 +1012,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s.add_argument("--seed", type=int, default=0)
         s.add_argument("--warmup", action=argparse.BooleanOptionalAction, default=True,
                        help="serve each workload's shape once, with the next seed's requests, before its timed pass")
+        s.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
+                       help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
         if arm == "plain":
@@ -1124,7 +1135,8 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "arm": "recording", "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS, "concurrency": 0,
+    "arm": "recording", "prefix_policy": "shared", "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
+    "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
 """``dataset`` is an input dataset's name or `W.SPELLED`, whose ids are generated from ``seed``; ``concurrency`` 0 sends
 all of a pass's requests at once."""
@@ -1133,6 +1145,8 @@ all of a pass's requests at once."""
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
     """``passes`` passes of the workload, each served by stock, the arm and stock again in `order`, one engine start a
     serve, each recorded pass its own epoch; then close and replay over the recorded epochs; outputs under ``out``."""
+    if p["prefix_policy"] not in PREFIX_POLICIES:
+        raise Refused(f"--prefix-policy {p['prefix_policy']}: one of {', '.join(PREFIX_POLICIES)}")
     if p["arm"] not in ARMS:
         raise Refused(f"--arm {p['arm']}: one of {', '.join(ARMS)}")
     if p["arm"] in REFUSED:
@@ -1156,7 +1170,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     arm, store, checkpoint = str(p["arm"]), out / "store", str(p["checkpoint"])
     bits = ["--advice-bits", str(p["advice_bits"])]
     trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
-                         startup_s=float(p["startup_s"]), advice_bits=int(p["advice_bits"]))
+                         prefix_policy=str(p["prefix_policy"]), startup_s=float(p["startup_s"]),
+                         advice_bits=int(p["advice_bits"]))
     stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None
     provenance_rows = []
     runs: dict[str, list[dict[str, Any]]] = {}

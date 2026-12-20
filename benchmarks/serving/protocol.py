@@ -2,8 +2,26 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
+
+
+PREFIX_POLICIES = ("shared", "isolated")
+
+
+def isolate(requests: list[dict], workload: str, repeat: int, *, warmup: bool) -> list[dict]:
+    """Separate cache namespaces across passes, retaining prefix sharing within each pass.
+
+    The namespace follows the workload and occurrence, independent of the arm,
+    physical engine and scheduling order. Preserve any existing tenant partition.
+    """
+    def salt(body: dict) -> str:
+        key = [workload, repeat, warmup, body.get("cache_salt")]
+        return hashlib.sha256(json.dumps(key).encode()).hexdigest()
+
+    return [dict(body, cache_salt=salt(body)) for body in requests]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -15,6 +33,7 @@ class ServingTrial:
     workloads: str
     seed: int = 0
     warmup: bool = True
+    prefix_policy: str = "shared"
     startup_s: float = 3600.0
     advice_bits: int = 1 << 32
 
@@ -22,7 +41,8 @@ class ServingTrial:
         """Arguments for the phase CLI. Only plain uses stock's kernel and only record writes the store."""
         args = [phase, "--configuration", self.configuration, "--checkpoint", str(self.checkpoint),
                 "--workloads", self.workloads, "--seed", str(self.seed), "--warmup" if self.warmup else "--no-warmup",
-                "--startup-s", str(self.startup_s), "--advice-bits", str(self.advice_bits), "--out", str(out)]
+                "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
+                "--advice-bits", str(self.advice_bits), "--out", str(out)]
         if phase == "record":
             if store is None:
                 raise ValueError("record needs a store")

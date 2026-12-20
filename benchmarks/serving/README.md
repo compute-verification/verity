@@ -117,3 +117,19 @@ stock configuration before describing the result as overhead against optimized d
 repeat across rows sharing an engine. The report keeps warmup and boundary close outside measured serving,
 and reports offline close, replay and circuit precheck separately. A successful serving comparison alone
 establishes neither exact replay nor the cost of proof generation.
+
+### Warm engines and prefix reuse
+
+The serving phases, session job and interleaved benchmark accept `--prefix-policy shared` (the default)
+or `--prefix-policy isolated`. Both leave the engine's prefix caching settings unchanged.
+
+* Shared lets identical prompts reuse blocks from earlier passes on that engine. Named datasets can issue
+  the same prompts during warmup. Repeated generated workloads use the same measured seed each time.
+* Isolated assigns a distinct vLLM `cache_salt` to warmup and each measured repeat. Requests within a pass
+  can still share prefixes. The salt depends on workload name, occurrence, warmup and any existing partition.
+  It is identical across arms even when recording groups workloads by boundary interval. Use this for a
+  warmed engine with fresh traffic and repeatable tokens. It does not measure actual cache hits.
+
+Keep results separate by policy. Compare like engine lifetimes and workload orders. A phase-batched
+session amortizes engine startup while an interleaved control diagnoses drift. Neither a fresh engine
+nor a new seed alone guarantees that timed requests have no prefix in common with warmup.

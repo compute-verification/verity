@@ -30,6 +30,8 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
     samples = []
     for i, (a, b) in enumerate(zip(left, right)):
         label = f"{name} trial {i}"
+        if "prefix_policy" in p and (a.get("repeat") != i or b.get("repeat") != i):
+            issues.append(f"{label} missing, duplicate or reordered repeat")
         if not all(r.get("pass") is True and r.get("served") for r in (a, b)):
             issues.append(f"{label} missing or failed pass")
             continue

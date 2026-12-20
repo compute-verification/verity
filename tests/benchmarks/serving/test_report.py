@@ -43,3 +43,26 @@ def test_one_bad_repeat_disqualifies_the_pair(tmp_path: Path, edit: dict) -> Non
 
 def test_empty_directory_supplies_no_comparison(tmp_path: Path) -> None:
     assert not report(tmp_path)["comparisons"]
+
+
+def test_report_rejects_reused_repeat_and_different_prefix_policy(tmp_path: Path) -> None:
+    import json
+
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"]["prefix_policy"] = "isolated"
+        for i, row in enumerate(doc["workloads"]):
+            row["repeat"] = i
+        write_json(path, doc)
+    assert report(tmp_path)["comparisons"]["record_over_plain"]["w"]["pairs"] == 2
+    path = tmp_path / "record/record.json"
+    doc = json.loads(path.read_text())
+    doc["workloads"][1]["repeat"] = 0
+    write_json(path, doc)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+    doc["workloads"][1]["repeat"] = 1
+    doc["provenance"]["prefix_policy"] = "shared"
+    write_json(path, doc)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]

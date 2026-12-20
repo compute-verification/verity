@@ -393,3 +393,10 @@ def test_all_serving_arms_use_the_same_trial(tmp_path: Path) -> None:
         assert hasattr(args, "store") == (phase == "record")
     with pytest.raises(ValueError, match="store"):
         trial.command("record", tmp_path)
+
+
+def test_prefix_isolation_preserves_existing_partitions() -> None:
+    requests = [{"prompt": [1], "cache_salt": s} for s in ("a", "b", "a")]
+    isolated = R.isolate(requests, "w", 0, warmup=False)
+    assert isolated[0] == isolated[2] != isolated[1]
+    assert requests[0]["cache_salt"] == "a"
