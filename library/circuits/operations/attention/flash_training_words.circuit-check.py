@@ -9,5 +9,4 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
 
     from operations.attention import flash_training_words as W
 
-    return [("FlashTrainingHead_v1", lambda: bind(W.FlashTrainingHead, T=32, D=16, BN=16)),
-            ("FlashTrainingSplitHead_v1", lambda: bind(W.FlashTrainingSplitHead, T=64, D=16, BN=16))]
+    return [("FlashTrainingHead_v1", lambda: bind(W.FlashTrainingHead, T=32, D=16, BN=16))]

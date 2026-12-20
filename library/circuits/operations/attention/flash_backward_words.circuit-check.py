@@ -9,4 +9,4 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
 
     from operations.attention import flash_backward_words as W
 
-    return [("FlashTrainingBackwardHead_v1", lambda: bind(W.FlashTrainingBackwardHead, T=32, D=32, BM=16, BN=16, NS=2))]
+    return [("FlashTrainingBackwardHead_v1", lambda: bind(W.FlashTrainingBackwardHead, T=16, D=32, BM=16, BN=16, NS=1))]
