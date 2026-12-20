@@ -36,7 +36,7 @@ REPO = "compute-verification/verity"
 FIELDS = {"repo", "recipe", "key", "commit", "gpus", "cpus", "memoryGiB", "minutes", "argv"}
 RANGES = {"gpus": (1, 8), "cpus": (1, 16), "memoryGiB": (4, 128), "minutes": (1, 240)}
 HOME = base.PILOT / "repo-worker"
-PINNED = {"vcf-job-run.sh": "359931850daac49e9861e6860246cfea5b25c1b94ec26d618dc052b6a737f61b", "repo_run_box.py": "2d02c808d82b8b74a010877576729f9d95483df8f6acf4e022bede2eef4ccb83"}
+PINNED = {"vcf-job-run.sh": "359931850daac49e9861e6860246cfea5b25c1b94ec26d618dc052b6a737f61b", "repo_run_box.py": "32a61c6392a658e6f47e48b9c920bb3f1411d5144d8a5db5b835ac68e27d9b56"}
 SHORTEST_S = G.box_s(1)
 CANARY = {"repo": REPO, "recipe": RECIPE, "key": "train-smoke-1220-01", "commit": "b2192ad2b295715344efb9395f5b3a5dfc8af5ac",
           "gpus": 1, "cpus": 2, "memoryGiB": 16, "minutes": 5, "argv": ["python", "-c", (
@@ -73,12 +73,12 @@ def job_refusal(p: Any) -> str | None:
     return None
 
 
-def script(p: dict, box: str, canary: bool = False) -> str:
+def script(p: dict, box: str, canary: bool = False, extra: dict | None = None) -> str:
     """The batch script: the box with the request in it as base64, so no byte of the job's meets a shell or a parser."""
     line = 'REQUEST_B64 = ""\n'
     if box.count(line) != 1:
         raise ValueError("the box has no one place for the request")
-    request = {**{k: p[k] for k in ("commit", "argv", "minutes", "cpus", "gpus", "memoryGiB", "key")}, "canary": canary}
+    request = {**{k: p[k] for k in ("commit", "argv", "minutes", "cpus", "gpus", "memoryGiB", "key")}, "canary": canary, **(extra or {})}
     return box.replace(line, f'REQUEST_B64 = "{base64.b64encode(json.dumps(request).encode()).decode()}"\n')
 
 
@@ -136,9 +136,10 @@ def start(argv: list[str], env: dict[str, str], log: Path) -> subprocess.Popen:
 
 def one(post: Callable[[str, dict], tuple[int, Any]], c: dict, answer: dict, *, home: Path, clock: Callable[[], int],
         wait: Callable[[float], None], start: Callable = start, exec: Callable = base.run, tick: float,
-        check: Callable[..., list[tuple[str, str | None]]], only: dict | None = None) -> str:
-    """One lease to its finish; with ``only``, no job but that one is submitted. Raises Stop where the lease, the launch or
-    the finish can't be accounted for."""
+        check: Callable[..., list[tuple[str, str | None]]], only: dict | None = None, extra: dict | None = None) -> str:
+    """One lease to its finish; with ``only``, no job but that one is submitted; ``extra`` is what the worker fixes in the
+    box's request (its GPU's maker, environment and data). Raises Stop where the lease, the launch or the finish can't be
+    accounted for."""
     job, lease = answer.get("job") or {}, answer.get("lease_token")
     if type(job.get("id")) is not int or job["id"] < 1 or not isinstance(lease, str) or not lease:
         raise G.Stop("a claim answered 200 with no job id or lease")
@@ -187,7 +188,7 @@ def one(post: Callable[[str, dict], tuple[int, Any]], c: dict, answer: dict, *, 
         return finish("error", "preflight refused after the claim")
     out = home / "runs" / f"job-{job['id']}"
     jobscript = d / "job.py"
-    jobscript.write_text(script(p, (home / "repo_run_box.py").read_text(), canary=only is not None))
+    jobscript.write_text(script(p, (home / "repo_run_box.py").read_text(), canary=only is not None, extra=extra))
     base.mark(d / "dispatched.json", {"job": job["id"], "key": p["key"], "commit": p["commit"], "out": str(out)})
     end = clock() + (G.PEND_MIN + p["minutes"] + G.COLLECT_MIN) * 60
     proc = start(launch_line(p, job["id"], c, home, jobscript),

@@ -2,15 +2,16 @@
 """The Slurm job of a repo-run-v1 request: runs a public commit's argv with no network, inside a Landlock domain and
 under a seccomp filter, or runs nothing.
 
-repo_worker.py fills REQUEST_B64 and submits this file as the batch script. It runs as the cluster account, which has
+repo_worker.py fills REQUEST_B64 and submits this file as the batch script; the request also names the GPU's maker, the
+Python environment and any read-only data, which the worker fixes and no client does. It runs as the cluster account, which has
 no container runtime and no user namespaces, so two kernel mechanisms are the isolation, and a node that lacks either
 (Landlock under ABI 6, or not x86-64) runs nothing. The supervisor (this process) makes a directory on the node's own
 disk and runs three children, each confined before it touches a byte of the commit:
 
   fetch    this file's code alone: downloads the commit's archive into the directory. TCP to 443; writes there only.
   job      unpacks the archive and execs the argv, with no shell and nothing interpolated, in an environment made here.
-           Files: reads and executes the system's directories and ENVIRONMENT (the node's Python with torch); reads and
-           writes its directory, its own /dev/shm and the GPU devices; nothing else, so not the account's home, its
+           Files: reads and executes the system's directories and the request's environment (a Python with torch),
+           reads its data; reads and writes its directory, its own /dev/shm and the GPU devices; nothing else, so not the account's home, its
            scratch or another job's files. Network: none; no TCP (Landlock), and by seccomp no socket but a Unix
            stream or sequenced one, and no connect, bind or listen on any: so not the scheduler, another job's server,
            UDP or a path-named socket, while a library that makes a Unix socket and fails to connect it goes on. No
@@ -59,7 +60,11 @@ NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
 ENVIRONMENT = ("/users/daniel_reuter/verity-b300/venv312", "/users/daniel_reuter/verity-b300/python")
 SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt", "/proc", "/sys", "/run/systemd/resolve")
 DEVICES = ("/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom", "/dev/tty")
-GPU_ENV = ("CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES", "GPU_DEVICE_ORDINAL", "SLURM_JOB_GPUS")
+GPU_ENV = ("CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES", "GPU_DEVICE_ORDINAL", "SLURM_JOB_GPUS", "ROCR_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES")
+# What differs by the GPU's maker: the device files a job opens, the variable that names its GPUs, and the files it may reach.
+GPUS = {"nvidia": ("/dev/nvidia[0-9]*", "CUDA_VISIBLE_DEVICES", ("/dev/nvidia*", "/dev/nvidia-caps/*")),
+        "amd": ("/dev/dri/renderD*", "ROCR_VISIBLE_DEVICES", ("/dev/kfd", "/dev/dri"))}
+
 
 _libc = ctypes.CDLL(None, use_errno=True)
 _CREATE, _ADD, _RESTRICT = 444, 445, 446
@@ -190,9 +195,9 @@ def _memory_max() -> int | None:
     return min(found) if found else None
 
 
-def _gpus_open() -> int:
+def _gpus_open(pattern: str = GPUS["nvidia"][0]) -> int:
     n = 0
-    for dev in glob.glob("/dev/nvidia[0-9]*"):
+    for dev in glob.glob(pattern):
         try:
             os.close(os.open(dev, os.O_RDWR))
             n += 1
@@ -201,12 +206,13 @@ def _gpus_open() -> int:
     return n
 
 
-def limits_refusal(request: dict, memory_max=_memory_max, cpus=lambda: len(os.sched_getaffinity(0)), gpus_open=_gpus_open,
+def limits_refusal(request: dict, memory_max=_memory_max, cpus=lambda: len(os.sched_getaffinity(0)), gpus_open=None,
                    env=os.environ) -> tuple[dict, str | None]:
     """What Slurm gave this job, and why that is not the request's limits (None where it is): nothing runs otherwise."""
+    pattern, named, _ = GPUS[request.get("gpu", "nvidia")]
     try:
-        seen = {"memory_max": memory_max(), "cpus": cpus(), "gpus_open": gpus_open(),
-                "gpus_named": len([x for x in env.get("CUDA_VISIBLE_DEVICES", "").split(",") if x])}
+        seen = {"memory_max": memory_max(), "cpus": cpus(), "gpus_open": gpus_open() if gpus_open else _gpus_open(pattern),
+                "gpus_named": len([x for x in env.get(named, "").split(",") if x])}
     except (OSError, ValueError) as e:
         return {}, f"the job's limits were not read: {e}"
     if seen["memory_max"] is None or seen["memory_max"] > request["memoryGiB"] << 30:
@@ -245,13 +251,21 @@ def unpack(archive: str, commit: str, tree: str) -> None:
                 tf.extract(m, tree)
 
 
+def places(request: dict) -> tuple[list[str], list[str]]:
+    """The Python environment the job reads and runs, and the data it only reads."""
+    return list(request.get("environment") or ENVIRONMENT), list(request.get("data") or [])
+
+
 def environment(work: str, request: dict) -> dict[str, str]:
     """What the job's processes see: paths inside its directory, its GPUs, and nothing of the account's."""
-    e = {"PATH": f"{ENVIRONMENT[0]}/bin:{work}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": f"{work}/home",
+    env, data = places(request)
+    e = {"PATH": f"{env[0]}/bin:{work}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": f"{work}/home",
          "TMPDIR": f"{work}/tmp", "OUT": f"{work}/out", "XDG_CACHE_HOME": f"{work}/cache", "XDG_DATA_HOME": f"{work}/data",
          "XDG_CONFIG_HOME": f"{work}/config", "UV_CACHE_DIR": f"{work}/uv-cache", "UV_PYTHON_INSTALL_DIR": f"{work}/python",
          "UV_TOOL_DIR": f"{work}/tools", "LANG": "C.UTF-8", "REPO_RUN_COMMIT": request["commit"], "UV_OFFLINE": "1",
-         "PIP_NO_INDEX": "1", "HF_HUB_OFFLINE": "1", "VIRTUAL_ENV": ENVIRONMENT[0], "OMP_NUM_THREADS": str(request["cpus"])}
+         "PIP_NO_INDEX": "1", "HF_HUB_OFFLINE": "1", "VIRTUAL_ENV": env[0], "OMP_NUM_THREADS": str(request["cpus"])}
+    if data:
+        e["REPO_RUN_DATA"] = data[0]
     e.update({k: os.environ[k] for k in GPU_ENV if k in os.environ})
     return e
 
@@ -262,27 +276,37 @@ def fetch(request: dict, work: str) -> None:
     fetch_github(request["commit"], f"{work}/source.tar.gz")
 
 
-def _cu_init(devices: list[str]) -> dict:
+def _gpu_init(request: dict, devices: list[str]) -> dict:
+    """How each of the job's device files opens, and what the GPU's own runtime answers: NVIDIA's cuInit by its driver
+    library (0 is success), or for AMD the provisioned torch's count of devices, in a process that runs nothing else."""
     opened = {}
     for dev in devices:
+        if os.path.isdir(dev):
+            continue
         try:
             os.close(os.open(dev, os.O_RDWR | os.O_CLOEXEC))
             opened[dev[5:]] = "ok"
         except OSError as e:
             opened[dev[5:]] = os.strerror(e.errno)
+    if request.get("gpu", "nvidia") == "nvidia":
+        try:
+            return {"devices": opened, "cuInit": ctypes.CDLL("libcuda.so.1").cuInit(0)}
+        except OSError as e:
+            return {"devices": opened, "cuInit": f"not loaded: {e}"[:120]}
+    env = environment(os.getcwd(), request)
     try:
-        init = ctypes.CDLL("libcuda.so.1").cuInit(0)
-    except OSError as e:
-        init = f"not loaded: {e}"[:120]
-    return {"devices": opened, "cuInit": init}
+        r = subprocess.run([f"{places(request)[0][0]}/bin/python", "-c", "import torch; print(torch.cuda.device_count())"], env=env,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300, check=False)
+        return {"devices": opened, "torch_devices": r.stdout.strip()[-40:] or f"exit {r.returncode}: {r.stderr.strip()[-160:]}"}
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"devices": opened, "torch_devices": f"not run: {e}"[:160]}
 
 
-def cuda_report(work: str, devices: list[str], shm: list[str]) -> dict:
-    """What the driver library's own cuInit answers (0 is success) in a process of its own under each part of the box, run
-    before the job's child confines itself and before anything of the commit is read: nothing but this file and the
-    system's driver library runs in them. `box` is the job's own confinement; the others take one part away or grant
-    /dev/shm, to say which part a failure belongs to."""
-    system = [*SYSTEM, *ENVIRONMENT]
+def gpu_report(request: dict, work: str, read: list[str], devices: list[str], shm: list[str]) -> dict:
+    """What the GPU's runtime answers in a process of its own under each part of the box, run before the job's child
+    confines itself and before anything of the job's source is read: nothing but this file, the system's driver library
+    and the provisioned environment runs in them. `box` is the job's own confinement; the others take one part away or
+    grant /dev/shm, to say which part a failure belongs to."""
     variants = {"unconfined": (None, False), "landlock": ([work, *shm], False), "landlock+shm": ([work, "/dev/shm"], False),
                 "calls": (None, True), "box": ([work, *shm], True), "box+shm": ([work, "/dev/shm"], True)}
     report: dict = {"shm_entries": len(os.listdir("/dev/shm")) if os.path.isdir("/dev/shm") else None, "shm_granted": bool(shm)}
@@ -293,10 +317,10 @@ def cuda_report(work: str, devices: list[str], shm: list[str]) -> dict:
             os.close(r)
             try:
                 if write is not None:
-                    confine(system, write, devices, {})
+                    confine(read, write, devices, {})
                 if calls:
                     deny_calls()
-                out = _cu_init(devices)
+                out = _gpu_init(request, devices)
             except OSError as e:
                 out = {"not confined": str(e)[:120]}
             os.write(w, json.dumps(out).encode())
@@ -321,10 +345,11 @@ def child(request: dict, work: str) -> None:
         os.chdir(work)
         # Slurm's private /dev/shm is empty when the job starts; one that holds files is the node's, shared with other jobs.
         shm = ["/dev/shm"] if os.path.isdir("/dev/shm") and not os.listdir("/dev/shm") else []
-        devices = [*DEVICES, *glob.glob("/dev/nvidia*"), *glob.glob("/dev/nvidia-caps/*")]
+        devices = [*DEVICES, *(d for pattern in GPUS[request.get("gpu", "nvidia")][2] for d in glob.glob(pattern))]
+        read = [*SYSTEM, *(p for group in places(request) for p in group)]
         if request.get("canary"):
-            print("repo-run: " + json.dumps(cuda_report(work, devices, shm), sort_keys=True), flush=True)
-        confine([*SYSTEM, *ENVIRONMENT], [work, *shm], devices, {})
+            print("repo-run: " + json.dumps(gpu_report(request, work, read, devices, shm), sort_keys=True), flush=True)
+        confine(read, [work, *shm], devices, {})
         deny_calls()
     except OSError as e:
         print(f"repo-run: not confined, so nothing is run: {e}", flush=True)

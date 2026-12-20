@@ -25,6 +25,7 @@ writes `STOPPED` and ends it until a person clears it.
 | `glm_worker.py` | `glm53-serving-v1` | B300, in the reservation | `gpus` 1 or 8, `minutes` 15 to 240, `workloads`, `phases` |
 | `repo_worker.py` | `repo-run-v1` | B300, in the reservation | `gpus` 1 to 8, `cpus` 1 to 16, `memoryGiB` 4 to 128, `minutes` 1 to 240, `argv` |
 | `vcf_shared_worker.py` | `vcf-shared-v1` | one free GPU of `h100-sxm-1` or `a100-1`, no reservation | as `repo-run-v1`, at most 1 GPU, 4 CPUs, 32 GiB, 30 minutes |
+| `vcf_amd_worker.py` | `vcf-amd-v1` | one MI355X of `mi355-1`, in the AMD reservation; up to eight slots | as `repo-run-v1`, 1 GPU, at most 8 CPUs, 64 GiB, 120 minutes |
 
 `repo` is `compute-verification/verity` and `commit` a full id of a public commit. `argv` is 1 to 64 strings, each 1 to
 1,024 bytes with no control character; it is run as it is, never by a shell.
@@ -32,15 +33,18 @@ writes `STOPPED` and ends it until a person clears it.
 ### What a worker checks before a claim
 
 - The B300 workers: the time is inside a window of `config.json` whose agreed lines the operator's `STATUS.md` still
-  holds; the reservation is active; the node is idle; the account has no job in the queue on any node, but for the shared
-  worker's running jobs on its own two nodes (a pending job, or one it does not know, holds the claim); the pod's disk
+  holds; the reservation is active; the node is idle; the account has no job in the queue on any node, but for the other
+  workers' jobs in the AMD partition and the shared worker's running jobs on its own two nodes (any other job holds the
+  claim); the pod's disk
   has room. A job whose minutes, pending time and margin pass the window's end is finished `failed`.
+- The AMD worker, in each slot: the reservation is active on the node to the end of the job's box, and the node has a
+  free GPU and the job's CPUs and memory.
 - The shared worker: a node of its two is up, has no `cc` feature, has the free GPU, CPUs and memory, and no reservation
   on it starts before the job's box ends. While a staged B300 worker is a file that reads the account's whole queue, it
   submits only while a job of the account is running on the B300 node with more time left than this job's box, and
   nothing else of the account is queued.
 
-### What a `repo-run-v1` or `vcf-shared-v1` job runs in
+### What a `repo-run-v1`, `vcf-shared-v1` or `vcf-amd-v1` job runs in
 
 The batch script is `repo_run_box.py` with the request written into it; nothing of the commit runs on the pod.
 
@@ -51,6 +55,9 @@ The batch script is `repo_run_box.py` with the request written into it; nothing 
   (`verity-b300/venv312`, with torch), reads and writes its own directory under the job's `/tmp` (which counts as the
   job's memory) and `$OUT`, and uses its GPUs. It can't read the account's home or scratch, signal another process, or
   read one's memory. So a job can't install a package or download data.
+- An AMD job's Python is the ROCm build of torch with numpy, and `$REPO_RUN_DATA` names a read-only directory holding
+  enwik8's first 90,000,000 bytes as `train.txt` and the next 5,000,000 as `validation.txt`; the rest is not on the
+  cluster.
 - A process that connects to a Unix socket by name fails, as Python's multiprocessing does to pass a file descriptor;
   a torch `DataLoader` needs `num_workers=0`.
 - The caller gets back, through Control's finish: the exit code, the seconds, the limits Slurm gave, the last 3,000

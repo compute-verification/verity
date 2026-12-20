@@ -183,6 +183,7 @@ def test_a_canary_imports_nothing_of_the_commit_and_a_job_whose_limits_are_not_s
     assert set(report) == {"shm_entries", "shm_granted", "unconfined", "landlock", "landlock+shm", "calls", "box", "box+shm"}
     assert all(set(report[k]) == {"devices", "cuInit"} for k in ("unconfined", "landlock", "landlock+shm", "calls", "box", "box+shm")), report
     assert report["box"]["devices"]["null"] == "ok" and str(report["box"]["cuInit"]).startswith("not loaded")
+
     assert receipt["exit"] == 0 and json.loads(last) == [str(tmp_path / "a" / "work" / "tmp"), [], True]
     (tmp_path / "b").mkdir()
     receipt, result = run(tmp_path / "b", ["python3", "-c", "import json"], source=source.getvalue())
@@ -191,6 +192,41 @@ def test_a_canary_imports_nothing_of_the_commit_and_a_job_whose_limits_are_not_s
     receipt, result = run(tmp_path / "c", ["python3", "-c", "print('ran')"], verify=lambda r: ({"cpus": 224}, "more CPUs are allowed than were asked"))
     assert receipt["refused"] == "more CPUs are allowed than were asked" and receipt["exit"] is None and not (result / "log.txt").exists()
     assert not (tmp_path / "c" / "work" / "tree").exists()
+
+
+@confined
+def test_a_job_reads_the_data_and_environment_its_request_names_and_writes_neither(tmp_path):
+    data, env = tmp_path / "data", tmp_path / "env"
+    (env / "bin").mkdir(parents=True)
+    data.mkdir()
+    (data / "train.txt").write_text("abc")
+    (tmp_path / "holdout.txt").write_text("SECRET")
+    code = ("import os, json; d = os.environ['REPO_RUN_DATA']\n"
+            "def t(f):\n    try: f(); return 'done'\n    except OSError as e: return type(e).__name__\n"
+            "print(json.dumps([open(d + '/train.txt').read(), t(lambda: open(d + '/train.txt', 'w')), t(lambda: open(d + '/new', 'w')), "
+            "t(lambda: open(os.path.dirname(d) + '/holdout.txt').read()), os.environ['VIRTUAL_ENV'], os.environ['PATH'].split(':')[0], "
+            "os.environ.get('ROCR_VISIBLE_DEVICES')]))")
+    work, result = tmp_path / "work", tmp_path / "result"
+    work.mkdir()
+    request = {"commit": COMMIT, "argv": ["python3", "-c", code], "minutes": 1, "cpus": 2, "gpus": 1, "memoryGiB": 16, "key": "k", "canary": False,
+               "gpu": "amd", "environment": [str(env)], "data": [str(data)]}
+    os.environ["ROCR_VISIBLE_DEVICES"] = "0"
+    try:
+        receipt = BOX.supervise(request, str(work), str(result), spawn(), 60, fetcher=lambda r, w: Path(w, "source.tar.gz").write_bytes(archive()),
+                                verify=lambda r: ({}, None))
+    finally:
+        del os.environ["ROCR_VISIBLE_DEVICES"]
+    assert receipt["exit"] == 0, (result / "log.txt").read_text()
+    assert json.loads((result / "log.txt").read_text()) == ["abc", "PermissionError", "PermissionError", "PermissionError", str(env), f"{env}/bin", "0"]
+
+
+def test_an_amd_jobs_gpus_are_counted_by_its_render_devices_and_its_own_variable():
+    request = {"memoryGiB": 32, "cpus": 4, "gpus": 1, "gpu": "amd"}
+    ok = dict(memory_max=lambda: 32 << 30, cpus=lambda: 4, gpus_open=lambda: 1)
+    assert BOX.limits_refusal(request, env={"ROCR_VISIBLE_DEVICES": "0"}, **ok)[1] is None
+    assert BOX.limits_refusal(request, env={"CUDA_VISIBLE_DEVICES": "0"}, **ok)[1] is not None
+    assert BOX.limits_refusal(request, env={"ROCR_VISIBLE_DEVICES": "0,1"}, **ok)[1] is not None
+    assert BOX.GPUS["amd"][0] == "/dev/dri/renderD*" and BOX.GPUS["amd"][2] == ("/dev/kfd", "/dev/dri")
 
 
 @pytest.mark.parametrize("memory,cpus,opened,named,ok", [
