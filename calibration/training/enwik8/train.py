@@ -1,0 +1,347 @@
+"""One self-contained byte language model experiment. One process, no downloads."""
+
+import argparse
+import copy
+import hashlib
+import json
+import math
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils._python_dispatch import TorchDispatchMode
+
+SPLITS = {
+    "train.txt": (
+        90_000_000,
+        "f8978bd9ca51fbea387d5145d310652ab39904bcbc8ab2647932c8c2e0539e64",
+    ),
+    "validation.txt": (
+        5_000_000,
+        "16b8b889f05ebeb5684d497d49383e8e55eb3634cee2f9a023dcab68cbf64f17",
+    ),
+}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def emit(record):
+    line = json.dumps(record, separators=(",", ":"), allow_nan=False)
+    require(len(line) < 2600, "metric size")
+    print(line, flush=True)
+
+
+def data(root, device):
+    # The worker enforces read-only access. A sandbox can restrict a writable filesystem.
+    require(not root.is_symlink() and root.is_dir(), "split directory")
+    require({f.name for f in root.iterdir()} == set(SPLITS), "split names")
+    for name, (size, digest) in SPLITS.items():
+        f = root / name
+        require(
+            not f.is_symlink() and f.is_file() and f.stat().st_size == size,
+            "split layout",
+        )
+        raw = bytearray(f.read_bytes())
+        require(hashlib.sha256(raw).hexdigest() == digest, "split digest")
+        yield torch.frombuffer(raw, dtype=torch.uint8).to(device)
+
+
+class Block(nn.Module):
+    def __init__(self, width, heads):
+        super().__init__()
+        self.heads = heads
+        self.attn_norm = nn.LayerNorm(width)
+        self.qkv = nn.Linear(width, 3 * width, bias=False)
+        self.out = nn.Linear(width, width, bias=False)
+        self.ff_norm = nn.LayerNorm(width)
+        self.ff = nn.Sequential(
+            nn.Linear(width, 4 * width, bias=False),
+            nn.GELU(),
+            nn.Linear(4 * width, width, bias=False),
+        )
+
+    def forward(self, x):
+        b, t, d = x.shape
+        q, k, v = (
+            u.reshape(b, t, self.heads, -1).transpose(1, 2)
+            for u in self.qkv(self.attn_norm(x)).chunk(3, dim=-1)
+        )
+        attn = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        x = x + self.out(attn.transpose(1, 2).reshape(b, t, d))
+        return x + self.ff(self.ff_norm(x))
+
+
+class Decoder(nn.Module):
+    def __init__(self, d, layers, length):
+        super().__init__()
+        self.vocab = nn.Embedding(256, d)
+        nn.init.normal_(self.vocab.weight, std=0.02)
+        self.pos = nn.Parameter(torch.randn(length, d) * 0.02)
+        self.blocks = nn.Sequential(*(Block(d, max(1, d // 64)) for _ in range(layers)))
+        self.norm = nn.LayerNorm(d)
+
+    def forward(self, rows):
+        z = self.blocks(self.vocab(rows[:, :-1]) + self.pos)
+        logits = F.linear(self.norm(z), self.vocab.weight)
+        return F.cross_entropy(logits.float().flatten(0, 1), rows[:, 1:].flatten())
+
+
+class LoRA(nn.Module):
+    """A rank-16 change to one frozen projection."""
+
+    def __init__(self, base):
+        super().__init__()
+        self.base = base
+        self.a = nn.Linear(base.in_features, 16, bias=False)
+        self.b = nn.Linear(16, base.out_features, bias=False)
+        nn.init.zeros_(self.b.weight)
+
+    def forward(self, x):
+        return self.base(x) + self.b(self.a(x))
+
+
+def adapt(base, arm):
+    m = copy.deepcopy(base)
+    require(arm in ("full", "last", "vocab", "rank16", "rank16_vocab"), "arm")
+    if arm == "vocab":
+        m.requires_grad_(False)
+        m.vocab.requires_grad_(True)
+    elif arm != "full":
+        m.requires_grad_(False)
+        last = m.blocks[-1]
+        if arm == "last":
+            last.requires_grad_(True)
+        else:
+            last.qkv, last.out = LoRA(last.qkv), LoRA(last.out)
+            last.ff[0], last.ff[2] = LoRA(last.ff[0]), LoRA(last.ff[2])
+            if arm == "rank16_vocab":
+                m.vocab.requires_grad_(True)
+    return m.to(base.pos.device)
+
+
+class Meter(TorchDispatchMode):
+    """Python dispatch overhead and executed dense GEMM MACs. Excludes fused attention."""
+
+    def __init__(self):
+        super().__init__()
+        self.macs = 0
+
+    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+        out = func(*args, **(kwargs or {}))
+        op = func._schema.name
+        if op in ("aten::mm", "aten::bmm", "aten::addmm"):
+            self.macs += out.numel() * args[int(op == "aten::addmm")].shape[-1]
+        return out
+
+
+def run(args, record, *, seed_base=3107, vocab_control=False):
+    rocm = args.device == "rocm"
+    device = "cuda" if rocm else "cpu"
+    if rocm:
+        require(
+            torch.version.hip and torch.cuda.device_count() == 1, "need one ROCm GPU"
+        )
+        gpu = torch.cuda.get_device_properties(0)
+        arch = getattr(gpu, "gcnArchName", "").split(":")[0]
+        record.update(
+            gpu=gpu.name,
+            arch=arch,
+            hip=torch.version.hip,
+            total_mib=gpu.total_memory // 2**20,
+            visible=torch.cuda.device_count(),
+        )
+        require(
+            "MI355" in gpu.name.upper() and arch == "gfx950", "unexpected device"
+        )
+        torch.cuda.reset_peak_memory_stats()
+    else:
+        torch.set_num_threads(1)
+    i = args.trial if args.trial is not None else 0
+    seed = seed_base + i % 2
+    wide = bool(i & 2)
+    late = bool(i & 4)
+    d, layers, batch, length = (
+        (512 if wide else 256, 6, 64, 256) if rocm else (64 if wide else 32, 2, 4, 32)
+    )
+    torch.manual_seed(seed)
+    train, valid = data(args.data, device)
+    # Initial and continuation windows use disjoint byte ranges and fixed CPU RNGs.
+    cut = 72_000_000
+    offsets = torch.arange(length + 1, device=device)
+
+    def schedule(start, stop, n, stream):
+        g = torch.Generator().manual_seed(stream)
+        return torch.randint(start, stop - length, (n, batch), generator=g).to(device)
+
+    def rows(corpus, starts):
+        return corpus[starts[:, None] + offsets].long()
+
+    tests = 16 if rocm else 8
+    val = torch.linspace(
+        0, len(valid) - length - 1, tests * batch, dtype=torch.float64
+    ).long()
+    validation = rows(valid, val.to(device)).view(tests, batch, length + 1)
+    m = Decoder(d, layers, length).to(device)
+    record.update(
+        seed=seed,
+        width=d,
+        layers=layers,
+        batch=batch,
+        context=length,
+        validation_bytes=tests * batch * length,
+        params=sum(p.numel() for p in m.parameters()),
+    )
+
+    def loss(model, x):
+        with torch.autocast(device, torch.bfloat16, enabled=rocm, cache_enabled=False):
+            return model(x)
+
+    @torch.no_grad()
+    def score(model):
+        value = torch.stack(
+            [loss(model, x) for x in validation]
+        ).mean().item() / math.log(2)
+        require(math.isfinite(value), "nonfinite validation")
+        return round(value, 6)
+
+    def sync():
+        if rocm:
+            torch.cuda.synchronize()
+
+    def optimizer(model, rate):
+        return torch.optim.AdamW(
+            [p for p in model.parameters() if p.requires_grad],
+            lr=rate,
+            betas=(0.9, 0.95),
+            weight_decay=0.01,
+        )
+
+    def fit(model, opt, indices):
+        sync()
+        start = time.perf_counter()
+        total = torch.zeros((), device=device)
+        for starts in indices:
+            opt.zero_grad(set_to_none=True)
+            obj = loss(model, rows(train, starts))
+            obj.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+            total += obj.detach()
+        sync()
+        seconds = time.perf_counter() - start
+        require(math.isfinite(total.item()), "nonfinite training")
+        return seconds
+
+    before = score(m)
+    record["initial_bpb"] = before
+    opt = optimizer(m, 0.001)
+    if args.calibrate:
+        warm, n = (32, 128) if rocm else (8, 8)
+        starts = schedule(0, cut, warm + 4 * n, seed + 100)
+        fit(m, opt, starts[:warm])
+        elapsed = []
+        meter = Meter()
+        for j, chunk in enumerate(starts[warm:].chunk(4)):
+            if j in (1, 2):
+                with meter:
+                    elapsed.append(fit(m, opt, chunk))
+            else:
+                elapsed.append(fit(m, opt, chunk))
+        plain, metered = elapsed[0] + elapsed[3], elapsed[1] + elapsed[2]
+        count = 2 * n * batch
+        after = score(m)
+        record.update(
+            final_bpb=after,
+            steps=warm + 4 * n,
+            timed_steps_per_mode=2 * n,
+            plain_s=round(plain, 5),
+            meter_s=round(metered, 5),
+            examples_s=round(count / plain, 2),
+            bytes_s=round(count * length / plain),
+            meter_examples_s=round(count / metered, 2),
+            gemm_macs=meter.macs,
+        )
+        require(meter.macs > 0 and after < before, "calibration check")
+    else:
+        age = (2048 if late else 512) if rocm else (32 if late else 16)
+        extra = 256 if rocm else 8
+        pre_s = fit(m, opt, schedule(0, cut, age, seed + 100))
+        start = score(m)
+        record.update(
+            start_bpb=start,
+            age=age,
+            extra=extra,
+            pretrain_s=round(pre_s, 4),
+            examples_s=round(age * batch / pre_s, 2),
+            arms={},
+        )
+        require(start < before, "pretraining check")
+        continuation = schedule(cut, len(train), extra, seed + 200)
+        arms = ("full", "last", "rank16", "rank16_vocab")
+        if vocab_control:
+            arms += ("vocab",)
+        for arm in arms:
+            torch.manual_seed(seed + 300)
+            model = adapt(m, arm)
+            opt2 = optimizer(model, 0.001)
+            times, scores = [], []
+            for part in continuation.chunk(4):
+                times.append(fit(model, opt2, part))
+                scores.append(score(model))
+            record["arms"][arm] = {
+                "bpb": scores,
+                "train_s": round(sum(times), 4),
+                "examples_s": round(batch * extra / sum(times), 2),
+                "trainable": sum(
+                    p.numel() for p in model.parameters() if p.requires_grad
+                ),
+            }
+            del model, opt2
+    if rocm:
+        record["peak_mib"] = round(torch.cuda.max_memory_allocated() / 2**20, 1)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--device", required=True, choices=["cpu", "rocm"])
+    p.add_argument("--data", type=Path, default=os.environ.get("ENWIK8_DIR") or None)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--calibrate", action="store_true")
+    mode.add_argument("--trial", type=int, choices=range(8))
+    args = p.parse_args()
+    if args.data is None:
+        p.error("provide --data or ENWIK8_DIR")
+    start = time.monotonic()
+    signal.alarm(840 if args.calibrate else 3300)
+    record = {
+        "device": args.device,
+        "torch": torch.__version__,
+        "trial": args.trial,
+        "mode": "calibration" if args.calibrate else "matched_exposure",
+    }
+    try:
+        run(args, record)
+        record["ok"] = True
+    except Exception as exc:  # noqa: BLE001 - emit only sanitized worker failures
+        record.update(ok=False, error=type(exc).__name__)
+        if isinstance(exc, ValueError) and exc.__traceback__.tb_next:
+            tb = exc.__traceback__
+            while tb.tb_next:
+                tb = tb.tb_next
+            if tb.tb_frame.f_code is require.__code__:
+                record["reason"] = str(exc)
+    record["wall_s"] = round(time.monotonic() - start, 3)
+    emit(record)
+    return 0 if record["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
