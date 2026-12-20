@@ -1,5 +1,7 @@
 # serving
 
+> Experiment branch. The session shell defaults to streaming responses, isolated prefix salts and the stock scheduler defaults. Explicit overrides still work. Direct Python CLI defaults below are unchanged.
+
 What an arm of Verity costs vLLM's serving of a supported configuration; recording's three figures, one command a phase
 (`benchmark.py`, run from the tree's root with the tree on `PYTHONPATH`):
 

@@ -254,3 +254,40 @@ def test_job_propagates_stock_policy_to_every_serving_phase(tmp_path, monkeypatc
     for arm in j.phases:
         argv, _, _ = j.phase(arm)
         assert argv[argv.index("--stock-scheduler") + 1] == "default"
+
+
+def test_streaming_screen_uses_only_standard_worker_inputs(tmp_path: Path) -> None:
+    """Exercise the branch's shell entry point without importing vLLM or starting a server."""
+    import os
+    import subprocess
+
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    python = tools / "python"
+    python.write_text("""#!/bin/bash
+if [[ "$1" == "-c" ]]; then echo "$PWD"; exit 0; fi
+printf '%s\\n' "$@"
+""")
+    python.chmod(0o755)
+    smi = tools / "nvidia-smi"
+    smi.write_text("#!/bin/bash\nexit 0\n")
+    smi.chmod(0o755)
+    env = {"PATH": os.defpath, "VERITY_BENCH_VENV": str(tmp_path), "CUDA_HOME": str(tmp_path),
+           "RESEARCH_RUN_DIR": str(tmp_path / "run"), "CONFIGURATION": "glm53-fp8-b300-tp8-mtp5",
+           "WORKLOADS": "4x64x16,4x64x16,4x64x16,16x128x64,16x128x64,16x128x64",
+           "PHASES": "build ties checkpoint plain record figures"}
+
+    def arguments(**extra: str) -> dict[str, str]:
+        args = subprocess.check_output(["bash", "benchmarks/serving/session.sh"], env=env | extra,
+                                       cwd=ROOT, text=True).splitlines()
+        assert args[:2] == ["benchmarks/serving/session.py", "job"]
+        return dict(zip(args[2::2], args[3::2], strict=True))
+
+    args = arguments()
+    assert args["--workloads"] == env["WORKLOADS"] and args["--phases"] == env["PHASES"]
+    assert args["--configuration"] == env["CONFIGURATION"]
+    assert args["--stock-scheduler"] == "default"
+    assert args["--response-mode"] == "stream"
+    assert args["--prefix-policy"] == "isolated"
+    override = arguments(SERVING_STOCK_SCHEDULER="matched", SERVING_RESPONSE_MODE="full", SERVING_PREFIX_POLICY="shared")
+    assert override == args | {"--stock-scheduler": "matched", "--response-mode": "full", "--prefix-policy": "shared"}

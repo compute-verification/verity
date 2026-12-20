@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Experiment branch defaults for the six-field serving API. Direct benchmark.py calls retain their normal defaults.
 # One job of the vLLM adapter on its configuration's node, from the tree's root under `research run --cwd source`: the
 # phases PHASES names, in order, each in its own process and time box (session.py), over WORK. Phases: cpu (the
 # adapter's CPU suite), build (the canonical selectors and the plain arm's vLLM cooperative top-k, reused by digest),
@@ -29,7 +30,7 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
 exec "$PY" benchmarks/serving/session.py job --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
   --configuration "${CONFIGURATION:-}" --cpu-python "$SYS_PY" --phases "${PHASES:-}" --blocks "${BLOCKS:-0}" \
   --timeouts "${TIMEOUTS:-}" --checkpoint-stage "${CHECKPOINT_STAGE:-/dev/shm}" ${WORK:+--work "$WORK"} \
-  --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-matched}" \
-  --window "${SERVING_WINDOW:-}" --response-mode "${SERVING_RESPONSE_MODE:-full}" \
-  --rate "${SERVING_RATE:-0}" --timing-seed "${SERVING_TIMING_SEED:-0}" --prefix-policy "${SERVING_PREFIX_POLICY:-shared}" \
+  --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-default}" \
+  --window "${SERVING_WINDOW:-}" --response-mode "${SERVING_RESPONSE_MODE:-stream}" \
+  --rate "${SERVING_RATE:-0}" --timing-seed "${SERVING_TIMING_SEED:-0}" --prefix-policy "${SERVING_PREFIX_POLICY:-isolated}" \
   ${WORKLOADS:+--workloads "$WORKLOADS"} ${RECORD:+--record "$RECORD"} ${PLAIN:+--plain "$PLAIN"} ${CHECKPOINT:+--checkpoint "$CHECKPOINT"}
