@@ -17,6 +17,7 @@ from benchmarks.serving.baseline import classify
 from benchmarks.serving.comparison import compare, plan_issue
 from benchmarks.serving.evidence import repeat_issues, replay_evidence, trials
 from benchmarks.serving.load import Limits, assess
+from benchmarks.serving.startup import engines
 
 COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
 TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s", "verify_outputs_s")
@@ -142,6 +143,7 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
             baseline = "invalid stock launch"
     result = {
         "server_launches": {k: d.get("launch") for k, d in docs.items()},
+        "startup": {arm: engines(root, arm, rows) for arm, rows in raw.items()},
         "baseline": baseline, "repeat_issues": drift,
         "replay_coverage": {"complete": issue is None, "reason": issue, "published_epochs_complete": epoch_issue is None},
         "scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
