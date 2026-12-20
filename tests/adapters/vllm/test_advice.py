@@ -145,3 +145,18 @@ def test_another_header_is_refused_by_name(edit: dict[str, Any], reason: str) ->
     with pytest.raises(Refused) as e:
         A.check_served(header(**edit), CONFIGURATION, PINS)
     assert e.value.reason == reason, e.value
+
+
+def test_warm_schema_preserves_step_bytes_and_checks_each_nested_value(monkeypatch) -> None:
+    def unexpected(cls):
+        pytest.fail(f"resolved {cls} again on the recording path")
+
+    A.parse(STEP)
+    monkeypatch.setattr(typing, "get_type_hints", unexpected)
+    for n in (1, 64, 1024):
+        line = respelled(STEP, lambda d: d["spans"][0].update(start=n))
+        assert A.write(A.parse(line)) == line
+    with pytest.raises(Refused, match="natural number"):
+        A.parse(respelled(STEP, lambda d: d["spans"][0].update(start=False)))
+    with pytest.raises(Refused, match="fields"):
+        A.parse(respelled(STEP, lambda d: d["spans"][0].update(offset=d["spans"][0].pop("start"))))

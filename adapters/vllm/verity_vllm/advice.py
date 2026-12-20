@@ -9,6 +9,7 @@ import types
 import typing
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from functools import cache
 from typing import Any, Literal, get_args, get_origin
 
 from .configuration import Configuration, Drafting, KvFormat, Mode, Setting
@@ -165,11 +166,19 @@ def check_served(header: Header, configuration: Configuration, pins: Collection[
         raise Refused("pin-missing", ", ".join(missing))
 
 
+@cache
+def _fields(tp: type) -> tuple[tuple[str, Any], ...]:
+    """Resolve the fixed advice schema once per class. No record or request data is cached."""
+    hints = typing.get_type_hints(tp)
+    return tuple((f.name, hints[f.name]) for f in dataclasses.fields(tp))
+
+
 def _encode(tp: Any, value: Any) -> Any:
+    if tp is int:
+        return value
     origin, args = get_origin(tp), get_args(tp)
     if dataclasses.is_dataclass(tp):
-        hints = typing.get_type_hints(tp)
-        return {f.name: _encode(hints[f.name], getattr(value, f.name)) for f in dataclasses.fields(tp)}
+        return {name: _encode(hint, getattr(value, name)) for name, hint in _fields(tp)}
     if origin in (types.UnionType, typing.Union):
         return dict(value) if isinstance(value, Mapping) else _encode(type(value), value)
     if isinstance(value, enum.Enum):
@@ -186,13 +195,17 @@ def _encode(tp: Any, value: Any) -> Any:
 
 
 def _decode(tp: Any, value: Any, where: str) -> Any:
+    if tp is int:
+        if type(value) is not int or value < 0:
+            raise Refused("advice-malformed", f"{where}: a natural number")
+        return value
     origin, args = get_origin(tp), get_args(tp)
     if isinstance(tp, type) and dataclasses.is_dataclass(tp):
-        hints = typing.get_type_hints(tp)
-        names = [f.name for f in dataclasses.fields(tp)]
-        if not isinstance(value, dict) or sorted(value) != sorted(names):
-            raise Refused("advice-malformed", f"{where}: the fields {', '.join(names)}")
-        return tp(**{n: _decode(hints[n], value[n], f"{where}.{n}") for n in names})
+        fields = _fields(tp)
+        if not isinstance(value, dict) or len(value) != len(fields) or any(n not in value for n, _ in fields):
+            names = ", ".join(n for n, _ in fields)
+            raise Refused("advice-malformed", f"{where}: the fields {names}")
+        return tp(**{n: _decode(hint, value[n], f"{where}.{n}") for n, hint in fields})
     if origin in (types.UnionType, typing.Union):
         for arm in args:
             try:
@@ -214,10 +227,6 @@ def _decode(tp: Any, value: Any, where: str) -> Any:
             if value == member.value:
                 return member
         raise Refused("advice-malformed", f"{where}: one of {', '.join(m.value for m in tp)}")
-    if tp is int:
-        if type(value) is not int or value < 0:
-            raise Refused("advice-malformed", f"{where}: a natural number")
-        return value
     if tp is str or tp is bool:
         if type(value) is not tp:
             raise Refused("advice-malformed", f"{where}: a {tp.__name__}")
