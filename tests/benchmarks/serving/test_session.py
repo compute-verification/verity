@@ -101,6 +101,7 @@ def test_sources_not_the_configurations_digest_build_nothing(tmp_path: Path, bui
 
 
 def test_a_checkpoint_directory_without_the_pins_shards_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_bytes(BASE.read_bytes())
     with pytest.raises(SystemExit, match="shards not the pin's: \\['model-00001-of-"):
         F.stage(tmp_path, HUB, present=True)
 
@@ -367,6 +368,7 @@ def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatc
         (local_dir / "config.json").write_bytes(b"incorrect" if defect == "config" else b"config")
 
     def download(repo, *, filename, revision, local_dir):
+        assert defect != "config", "invalid metadata must prevent weight transfers"
         assert repo == "fixture" and revision == "pinned" and filename in want["safetensors_sha256"]
         if filename == "last.safetensors":
             assert checked.wait(5), "verification waited for the whole checkpoint"
@@ -376,7 +378,7 @@ def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatc
                 return
         (local_dir / filename).write_bytes(b"bad" if defect == "corrupt" else filename.encode())
 
-    verify = F.check_shard
+    verify = F.hub.check_shard
 
     def check(path, digest):
         result = verify(path, digest)
@@ -384,7 +386,7 @@ def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatc
             checked.set()
         return result
 
-    monkeypatch.setattr(F, "check_shard", check)
+    monkeypatch.setattr(F.hub, "check_shard", check)
     hub = types.SimpleNamespace(snapshot_download=metadata, hf_hub_download=download)
     monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
     if defect == "none":
