@@ -262,29 +262,54 @@ def fetch(request: dict, work: str) -> None:
     fetch_github(request["commit"], f"{work}/source.tar.gz")
 
 
-def cuda_report() -> dict:
-    """What the confined process meets on the way to its GPU: each NVIDIA device file with how opening it ends, how a Unix
-    socket's connect ends, and the CUDA driver library's own answer to cuInit (0 is success)."""
+def _cu_init(devices: list[str]) -> dict:
     opened = {}
-    for dev in sorted(glob.glob("/dev/nvidia*")):
-        if os.path.isdir(dev):
-            continue
+    for dev in devices:
         try:
             os.close(os.open(dev, os.O_RDWR | os.O_CLOEXEC))
             opened[dev[5:]] = "ok"
         except OSError as e:
             opened[dev[5:]] = os.strerror(e.errno)
     try:
-        with socket.socket(socket.AF_UNIX) as s:
-            s.connect("/run/nvidia-persistenced/socket")
-        daemon = "connected"
-    except OSError as e:
-        daemon = os.strerror(e.errno)
-    try:
         init = ctypes.CDLL("libcuda.so.1").cuInit(0)
     except OSError as e:
         init = f"not loaded: {e}"[:120]
-    return {"devices": opened, "daemon_socket": daemon, "cuInit": init}
+    return {"devices": opened, "cuInit": init}
+
+
+def cuda_report(work: str, devices: list[str], shm: list[str]) -> dict:
+    """What the driver library's own cuInit answers (0 is success) in a process of its own under each part of the box, run
+    before the job's child confines itself and before anything of the commit is read: nothing but this file and the
+    system's driver library runs in them. `box` is the job's own confinement; the others take one part away or grant
+    /dev/shm, to say which part a failure belongs to."""
+    system = [*SYSTEM, *ENVIRONMENT]
+    variants = {"unconfined": (None, False), "landlock": ([work, *shm], False), "landlock+shm": ([work, "/dev/shm"], False),
+                "calls": (None, True), "box": ([work, *shm], True), "box+shm": ([work, "/dev/shm"], True)}
+    report: dict = {"shm_entries": len(os.listdir("/dev/shm")) if os.path.isdir("/dev/shm") else None, "shm_granted": bool(shm)}
+    for name, (write, calls) in variants.items():
+        r, w = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            os.close(r)
+            try:
+                if write is not None:
+                    confine(system, write, devices, {})
+                if calls:
+                    deny_calls()
+                out = _cu_init(devices)
+            except OSError as e:
+                out = {"not confined": str(e)[:120]}
+            os.write(w, json.dumps(out).encode())
+            os._exit(0)
+        os.close(w)
+        with os.fdopen(r, "rb") as f:
+            raw = f.read(1 << 16)
+        os.waitpid(pid, 0)
+        try:
+            report[name] = json.loads(raw)
+        except ValueError:
+            report[name] = "no answer"
+    return report
 
 
 def child(request: dict, work: str) -> None:
@@ -296,7 +321,10 @@ def child(request: dict, work: str) -> None:
         os.chdir(work)
         # Slurm's private /dev/shm is empty when the job starts; one that holds files is the node's, shared with other jobs.
         shm = ["/dev/shm"] if os.path.isdir("/dev/shm") and not os.listdir("/dev/shm") else []
-        confine([*SYSTEM, *ENVIRONMENT], [work, *shm], [*DEVICES, *glob.glob("/dev/nvidia*"), *glob.glob("/dev/nvidia-caps/*")], {})
+        devices = [*DEVICES, *glob.glob("/dev/nvidia*"), *glob.glob("/dev/nvidia-caps/*")]
+        if request.get("canary"):
+            print("repo-run: " + json.dumps(cuda_report(work, devices, shm), sort_keys=True), flush=True)
+        confine([*SYSTEM, *ENVIRONMENT], [work, *shm], devices, {})
         deny_calls()
     except OSError as e:
         print(f"repo-run: not confined, so nothing is run: {e}", flush=True)
@@ -312,10 +340,6 @@ def child(request: dict, work: str) -> None:
         os._exit(96)
     if request.get("canary"):
         env.update(PYTHONSAFEPATH="1", PYTHONNOUSERSITE="1")
-        if os.fork() == 0:  # in a process of its own, so the argv starts with no device open
-            print("repo-run: " + json.dumps(cuda_report(), sort_keys=True), flush=True)
-            os._exit(0)
-        os.wait()
     os.chdir(f"{work}/tmp" if request.get("canary") else f"{work}/tree")
     sys.stdout.flush()
     try:

@@ -180,7 +180,9 @@ def test_a_canary_imports_nothing_of_the_commit_and_a_job_whose_limits_are_not_s
     receipt, result = run(tmp_path / "a", ["python3", "-c", code], source=source.getvalue(), canary=True)
     first, last = (result / "log.txt").read_text().splitlines()
     report = json.loads(first.removeprefix("repo-run: "))
-    assert set(report) == {"devices", "daemon_socket", "cuInit"} and report["daemon_socket"] == "Connection refused"
+    assert set(report) == {"shm_entries", "shm_granted", "unconfined", "landlock", "landlock+shm", "calls", "box", "box+shm"}
+    assert all(set(report[k]) == {"devices", "cuInit"} for k in ("unconfined", "landlock", "landlock+shm", "calls", "box", "box+shm")), report
+    assert report["box"]["devices"]["null"] == "ok" and str(report["box"]["cuInit"]).startswith("not loaded")
     assert receipt["exit"] == 0 and json.loads(last) == [str(tmp_path / "a" / "work" / "tmp"), [], True]
     (tmp_path / "b").mkdir()
     receipt, result = run(tmp_path / "b", ["python3", "-c", "import json"], source=source.getvalue())
