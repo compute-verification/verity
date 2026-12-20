@@ -1,6 +1,6 @@
 """torch's flash attention at cc 12.0, forward (`rules.training_attention.FlashSdpa`) and backward (`FlashSdpaBackward`): at each
-shape `fa2_train.TRAIN_SDPA` lists the forward is one batch over the B * H heads of the head torch's kernels compute there, its
-O and LSE each head's in order, and at each shape `fa2_train_bwd.TRAIN_SDPA_BWD` lists the backward, under deterministic
+shape `flash_training_words.CAPTURED` lists the forward is one batch over the B * H heads of the head torch's kernels compute there, its
+O and LSE each head's in order, and at each shape `flash_backward_words.CAPTURED` lists the backward, under deterministic
 algorithms, one batch of its head Definition, its dQ, dK and dV each head's in order; a shape the capture doesn't cover, a
 non-causal call, dropout, another scale and a read of the forward's state outside its own backward are refused, and the backward
 too in a step not under deterministic algorithms and in a variable-length call; only the training rules at the capture's cc
@@ -20,9 +20,9 @@ from torch.fx.experimental.proxy_tensor import make_fx
 from torch.nn.attention import SDPBackend, sdpa_kernel
 from verity.circuits.evaluation.reference import evaluate
 from operations.programs import materialize
-from op_circuits.registry import fa2_train as FT
+from operations.attention import flash_training_words as FT
 from operations.linear.matmul_backward import CAPTURED_CC
-from op_circuits.registry import fa2_train_bwd as FTB
+from operations.attention import flash_backward_words as FTB
 
 from tests.frontend.test_train_step import (
     CC,
@@ -38,6 +38,7 @@ from tests.frontend.test_train_step import (
 from tests.frontend.train_step_lf import ADAMW, meta_step, square_loss
 from verity_torch.frontend.derive_graph import derive_graph
 from verity_torch.frontend.outcomes import Unsupported
+from verity_torch.frontend.rules.training_attention import sms_at
 from verity_torch.frontend.rules.training import training_rules
 from verity_torch.frontend.rules.training_attention import (
     FlashSdpa,
@@ -80,25 +81,25 @@ def _refusal(f, xs, cc=CC, **kw) -> Unsupported:
     return u
 
 
-@pytest.mark.parametrize("shape", [pytest.param(s, marks=pytest.mark.slow) if s == (2, 8, 1024, 64) else s for s in sorted(FT.TRAIN_SDPA)])
+@pytest.mark.parametrize("shape", [pytest.param(s, marks=pytest.mark.slow) if s == (2, 8, 1024, 64) else s for s in sorted(FT.CAPTURED)])
 def test_flash_forward_is_one_batch_of_the_captured_head(shape) -> None:
     prog = _program(_sdpa(0.0, True, scale=0.125), *_meta(shape, shape, shape), rules=training_rules(cc=CC))
-    calls = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
-    assert calls == [(FT.train_sdpa(*shape).id, shape[0] * shape[1])]
+    calls = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("FlashTraining")]
+    assert calls == [(FT.launch(*shape).id, shape[0] * shape[1])]
 
 
 def test_flash_forward_wires_each_heads_o_and_lse(monkeypatch) -> None:
     """At two small shapes made routes for this test, one unsplit and one split, the Program's O and LSE are each head's
     Definition's on that head's q, k and v, in [B, H] order."""
-    monkeypatch.setitem(FT.TRAIN_SDPA, (1, 2, 32, 16), ("unsplit", 16))
-    monkeypatch.setitem(FT.TRAIN_SDPA, (2, 1, 64, 16), ("split", 16))
+    monkeypatch.setitem(FT.CAPTURED, (1, 2, 32, 16), ("unsplit", 16))
+    monkeypatch.setitem(FT.CAPTURED, (2, 1, 64, 16), ("split", 16))
     for seed, shape in enumerate(((1, 2, 32, 16), (2, 1, 64, 16))):
         q, k, v = (_data(*shape, seed=11 + 3 * seed + i).to(torch.bfloat16) for i in range(3))
         prog = _program(_sdpa(0.0, True), q, k, v, rules=training_rules(cc=CC))
         tab = materialize(prog, [_bits(x) for x in (q, k, v)])
         got = [int(tab[g]) for g in prog.circuit.root_outputs()]
         B, H, T, D = shape
-        head = FT.train_sdpa(*shape)
+        head = FT.launch(*shape)
         o, lse = [], []
         for b in range(B):
             for h in range(H):
@@ -132,21 +133,21 @@ def test_the_ops_own_backward_may_read_its_state() -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("shape", sorted(FTB.TRAIN_SDPA_BWD))
+@pytest.mark.parametrize("shape", sorted(FTB.CAPTURED))
 def test_flash_backward_is_one_batch_of_the_captured_head(shape) -> None:
     """At each captured shape (a derivation of about 15 s and 1.5 GB each, the head's whole loop over its key blocks), the
     backward is one batch over the B * H heads of `train_sdpa_backward`'s head, after the forward's."""
     prog = _program(_sdpa_backward(), *_meta(shape, shape, shape, shape), rules=training_rules(cc=CC, deterministic=True))
-    calls = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
-    assert calls == [(FT.train_sdpa(*shape).id, shape[0] * shape[1]), (FTB.train_sdpa_backward(*shape, CAPTURED_CC).id, shape[0] * shape[1])]
+    calls = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("FlashTraining")]
+    assert calls == [(FT.launch(*shape).id, shape[0] * shape[1]), (FTB.launch(*shape, sms_at(CAPTURED_CC)).id, shape[0] * shape[1])]
 
 
 def test_flash_backward_wires_each_heads_dq_dk_dv(monkeypatch) -> None:
     """At a small shape made a route of both kernels for this test, the Program's dQ, dK and dV are each head's backward
     Definition's on that head's upstream gradient, q, k and v and the forward Definition's O and LSE, in [B, H] order. The
     scale is the composite's double 1 / sqrt(D), which differs from D^-0.5 in its last bit at D = 32 and is the same f32."""
-    monkeypatch.setitem(FT.TRAIN_SDPA, SMALL, ("unsplit", 16))
-    monkeypatch.setitem(FTB.TRAIN_SDPA_BWD, SMALL, (16, 16))
+    monkeypatch.setitem(FT.CAPTURED, SMALL, ("unsplit", 16))
+    monkeypatch.setitem(FTB.CAPTURED, SMALL, (16, 16))
     B, H, T, D = SMALL
     scale = 1 / math.sqrt(D)
     assert scale != D ** -0.5
@@ -154,7 +155,7 @@ def test_flash_backward_wires_each_heads_dq_dk_dv(monkeypatch) -> None:
     prog = _program(_sdpa_backward(scale=scale), q, k, v, g, rules=training_rules(cc=CC, deterministic=True))
     tab = materialize(prog, [_bits(x) for x in (q, k, v, g)])
     got = [int(tab[w]) for w in prog.circuit.root_outputs()]
-    forward, backward = FT.train_sdpa(*SMALL), FTB.train_sdpa_backward(*SMALL, CAPTURED_CC)
+    forward, backward = FT.launch(*SMALL), FTB.launch(*SMALL, sms_at(CAPTURED_CC))
     want: list[list[int]] = [[], [], []]
     for b in range(B):
         for h in range(H):
@@ -175,9 +176,9 @@ def test_flash_backward_wires_each_heads_dq_dk_dv(monkeypatch) -> None:
 ])
 def test_flash_backward_refusals(monkeypatch, why, kw, captured, deterministic, reason) -> None:
     """Each is refused at the backward, after the forward lowered."""
-    monkeypatch.setitem(FT.TRAIN_SDPA, SMALL, ("unsplit", 16))
+    monkeypatch.setitem(FT.CAPTURED, SMALL, ("unsplit", 16))
     if captured:
-        monkeypatch.setitem(FTB.TRAIN_SDPA_BWD, SMALL, (16, 16))
+        monkeypatch.setitem(FTB.CAPTURED, SMALL, (16, 16))
     u = _refusal(_sdpa_backward(**kw), _meta(SMALL, SMALL, SMALL, SMALL), deterministic=deterministic)
     assert u.reason == reason and BACKWARD in str(u), (why, u)
 
@@ -351,8 +352,8 @@ def test_tiny_bf16_step_on_sm120_not_under_deterministic_algorithms(monkeypatch)
     assert isinstance(sv, StepSurvey) and sv.census is not None
     assert [h["op"] for h in sv.holes] == [BACKWARD] * 2
     classes = sv.census["classes"]
-    assert classes[FT.train_sdpa(*TINY_SDPA).id]["instances"] == 2 * TINY_SDPA[0] * TINY_SDPA[1]
-    assert not [c for c in classes if c.startswith(("ReferenceLinear_v1", "ReferenceSoftmax_v1", "Fa2TrainBwd"))]
+    assert classes[FT.launch(*TINY_SDPA).id]["instances"] == 2 * TINY_SDPA[0] * TINY_SDPA[1]
+    assert not [c for c in classes if c.startswith(("ReferenceLinear_v1", "ReferenceSoftmax_v1", "FlashTrainingBackward"))]
 
 
 def test_without_a_cc_flash_attention_is_not_lowered() -> None:

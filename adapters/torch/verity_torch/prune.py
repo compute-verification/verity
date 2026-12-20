@@ -171,11 +171,11 @@ def without_dead_units(body: Body, *, consume: bool = False) -> tuple[Body, list
 @cache
 def dead_free_versions() -> dict[str, Any]:
     """`Name_vN` of each Definition with dead gates the registered compiler emits -> its version without them."""
-    from op_circuits.registry import dead_free as DF
     from operations.attention.flash_words import AttentionV18
     from operations.norm.rmsnorm_words import RMSNormTritonV5
+    from operations.sample.select_words import GumbelTopPTokenSelectV3, TokenSelectV4
 
-    return {"RMSNormTriton_v1": RMSNormTritonV5, "TokenSelect_v1": DF.TokenSelectV4, "GumbelTopPTokenSelect_v2": DF.GumbelTopPTokenSelectV3,
+    return {"RMSNormTriton_v1": RMSNormTritonV5, "TokenSelect_v1": TokenSelectV4, "GumbelTopPTokenSelect_v2": GumbelTopPTokenSelectV3,
             "Attention_v5": AttentionV18}
 
 

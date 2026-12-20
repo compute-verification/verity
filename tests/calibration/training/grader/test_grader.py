@@ -30,7 +30,9 @@ from verity.circuits.defs import bind
 from verity.circuits.ops.gemm import DotBf16
 from verity.circuits.ops.prims import HopperBF16WgmmaDot16
 from verity.circuits.program import REGISTRATION, Program, input_prim
-from op_circuits.registry import catalog
+from verity.circuits.defs import REGISTRY
+
+from operations import catalog
 from verity_torch.frontend.train_step import primitives
 
 aten = torch.ops.aten
@@ -231,7 +233,7 @@ def test_the_gpu_steps_linears_are_its_tensor_cores_dots(steps, monkeypatch) -> 
     slowdown code prices a bf16 MAC at (`HopperBF16WgmmaDot16_v2`, its gates over 16): priced at that dot alone, a linear's
     |C| is that price for each k16 step its route takes, a trace's at its gates a MAC but for the zeros a grid.z slice pads
     its residue tile with, and what their full |C| adds rounds and reduces. Attention is the card's flash attention, no bmm:
-    each occurrence's heads (`Fa2TrainHead_v1`, `Fa2TrainBwdHead_v1`) are that price for each k16 step, 1/16 of their
+    each occurrence's heads (`FlashTrainingHead_v1`, `FlashTrainingBackwardHead_v1`) are that price for each k16 step, 1/16 of their
     products' MACs, and a trace's six whole rectangles at the same price a MAC come to the Definitions' MACs over the
     rectangles'."""
     s = steps(torch.bfloat16, CC)
@@ -244,9 +246,9 @@ def test_the_gpu_steps_linears_are_its_tensor_cores_dots(steps, monkeypatch) -> 
     assert all(r["gates"] == k16[r["occ"]] * price["gates"] for r in mm)
     assert not bmm
     padded = [r for r in mm if 16 * k16[r["occ"]] != r["macs"]]
-    assert padded and all(16 * k16[r["occ"]] > r["macs"] and "Aligned" in r["cells"][0] for r in padded)
+    assert padded and all(16 * k16[r["occ"]] > r["macs"] and "split_k" in r["cells"][0] for r in padded)
     fused = [r for r in out["products"] if r["product"]]
-    assert {c.split("{")[0] for a in out["attention"] for c in a["cells"]} == {"Fa2TrainHead_v1", "Fa2TrainBwdHead_v1"}
+    assert {c.split("{")[0] for a in out["attention"] for c in a["cells"]} == {"FlashTrainingHead_v1", "FlashTrainingBackwardHead_v1"}
     assert all(a["gates"] == sum(r["macs"] for r in fused if r["occ"] == a["occ"]) // 16 * price["gates"]
                for a in out["attention"])
     C = G.against(out, _trace(out["products"], 1.0, price["gates"] / 16), CODE)["C"]
@@ -407,12 +409,12 @@ def test_against_a_trace_of_the_cards_attention(steps, unit_prices) -> None:
 
 #: each head Definition `ATTENTION` names at shapes it binds at: one block of keys and several, a split head's four, and a
 #: backward's key blocks one and two of its query blocks
-REGISTRY = catalog.load()[0]
-HEAD_SHAPES = [(REGISTRY["Fa2TrainHead_v1"], {"T": 32, "D": 32, "BN": 16}),
-               (REGISTRY["Fa2TrainHead_v1"], {"T": 48, "D": 64, "BN": 16}),
-               (REGISTRY["Fa2TrainSplitHead_v1"], {"T": 64, "D": 32, "BN": 16}),
-               (REGISTRY["Fa2TrainBwdHead_v1"], {"T": 32, "D": 32, "BM": 16, "BN": 16, "NS": 1}),
-               (REGISTRY["Fa2TrainBwdHead_v1"], {"T": 64, "D": 32, "BM": 16, "BN": 32, "NS": 3})]
+assert not catalog.load()
+HEAD_SHAPES = [(REGISTRY["FlashTrainingHead_v1"], {"T": 32, "D": 32, "BN": 16}),
+               (REGISTRY["FlashTrainingHead_v1"], {"T": 48, "D": 64, "BN": 16}),
+               (REGISTRY["FlashTrainingSplitHead_v1"], {"T": 64, "D": 32, "BN": 16}),
+               (REGISTRY["FlashTrainingBackwardHead_v1"], {"T": 32, "D": 32, "BM": 16, "BN": 16, "NS": 1}),
+               (REGISTRY["FlashTrainingBackwardHead_v1"], {"T": 64, "D": 32, "BM": 16, "BN": 32, "NS": 3})]
 
 
 @pytest.mark.parametrize(("head", "b"), HEAD_SHAPES, ids=lambda x: getattr(x, "name", None) or "-".join(map(str, x.values())))
@@ -473,7 +475,7 @@ def test_inputs_have_no_boolean_price() -> None:
 @pytest.mark.slow
 def test_circuit_size_on_the_tiny_step(steps) -> None:
     """|C| of the tiny f32 step, read off its hand-over as `read` reads it: each root class at its primitives' Boolean prices,
-    the matrix products' LinearRef_v1 rows among them, the primitives with no Boolean version left out by name (but the
+    the matrix products' ReferenceLinear_v1 rows among them, the primitives with no Boolean version left out by name (but the
     inputs', which |C| doesn't count), and the same |C| as the step Program's before it was handed over."""
     s = steps()
     C = G.circuit_size(G.load_handover(s.path).step)

@@ -5,15 +5,17 @@ in a structure derivation (`structure`), each the head Definition at a stand-in 
 from __future__ import annotations
 
 import operator
+from pathlib import Path
 
 import numpy as np
 import torch
 from verity.circuits.defs import bind
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
+from verity.site.device import compute_capability, load_card, skus
 from operations.linear.matmul_backward import CAPTURED_CC
-from op_circuits.registry import fa2_train as FT
-from op_circuits.registry import fa2_train_bwd as FTB
+from operations.attention import flash_backward_words as FTB
+from operations.attention import flash_training_words as FT
 
 from verity_torch.frontend.rules.training_emit import (
     BF16,
@@ -31,6 +33,18 @@ _STATE = 7
 #: a structure derivation's block size, which no capture fits and no cell of which is read: the forward unsplit over key blocks of
 #: 16, the backward over blocks of 16 rows and 16 keys and one dQ buffer (the smallest the heads bind at)
 STAND_IN = 16
+
+
+CARD_FILES = Path(__file__).resolve().parents[5] / "calibration/hardware/cards"
+
+
+def sms_at(cc: tuple[int, int]) -> int:
+    """The SMs of the one GPU card file at compute capability ``cc``; ValueError, naming them, where none or several are at it."""
+    found = [c for c in (load_card(s, directory=CARD_FILES) for s in skus("gpu", directory=CARD_FILES))
+             if compute_capability(c) == tuple(cc)]
+    if len(found) != 1:
+        raise ValueError(f"cc {tuple(cc)}: {len(found)} GPU card files under {CARD_FILES} are at it ({sorted(c['sku'] for c in found)})")
+    return int(found[0]["sm"]["count"]["value"])
 
 
 def _stand_in(defn, **statics):
@@ -51,13 +65,13 @@ def _other_scale(node, D: int) -> str | None:
 
 class FlashSdpa(_TrainRule):
     """`_scaled_dot_product_flash_attention(q, k, v, 0, True)` of bf16 values [B, H, T, D] at the default scale -> one batch over
-    the B * H heads of the head Definition torch's kernels compute at that shape on the capture's GPU (`fa2_train.train_sdpa`:
-    `Fa2TrainHead_v1` unsplit, `Fa2TrainSplitHead_v1` in four splits), O (bf16) and the LSE (f32) of each head.  The rule claims
+    the B * H heads of the head Definition torch's kernels compute at that shape on the capture's GPU (`flash_training_words.launch`:
+    `FlashTrainingHead_v1` unsplit, `FlashTrainingSplitHead_v1` in four splits), O (bf16) and the LSE (f32) of each head.  The rule claims
     every call at ``cc`` and refuses one it can't lower that way, so that no other rule lowers it with torch CPU's arithmetic: a
     shape the capture doesn't cover, a non-causal call, dropout, another scale, a debug mask, an operand that is not a bf16 value
     and a read of the backward's state by anything but the op's backward (which, without dropout, reads none of it).
     `structure`: a structure derivation's, whose cells nothing reads: the head at any shape it binds at with key blocks of
-    `STAND_IN`, unsplit (`Fa2TrainHead_v1{BN=16}`), and no capture read."""
+    `STAND_IN`, unsplit (`FlashTrainingHead_v1{BN=16}`), and no capture read."""
 
     def __init__(self, cc: tuple[int, int], structure: bool = False):
         if tuple(cc) != CAPTURED_CC:
@@ -66,17 +80,17 @@ class FlashSdpa(_TrainRule):
         self.info = _info(f"FlashSdpa_{self.cc}" + ("_structure" if structure else ""),
                           "aten._scaled_dot_product_flash_attention of bf16 values",
                           "q, k and v are bf16 values of one shape [B, H, T, D] that " + (
-                              f"the head binds at with key blocks of {STAND_IN}" if structure else "`fa2_train.TRAIN_SDPA` lists"),
+                              f"the head binds at with key blocks of {STAND_IN}" if structure else "`flash_training_words.CAPTURED` lists"),
                           "causal, no dropout, the default scale, no debug mask; only O and the LSE read, but by the op's backward",
                           "one batch of heads")
 
     def _head(self, B: int, H: int, T: int, D: int):
         if self.structure:
-            return _stand_in(FT.Fa2TrainHead, T=T, D=D, BN=STAND_IN)
-        if (B, H, T, D) not in FT.TRAIN_SDPA:
+            return _stand_in(FT.FlashTrainingHead, T=T, D=D, BN=STAND_IN)
+        if (B, H, T, D) not in FT.CAPTURED:
             return None, (f"numerics_unregistered: no capture fits torch's flash attention forward at [B, H, T, D] = "
-                          f"{[B, H, T, D]} (fa2_train.TRAIN_SDPA: {sorted(FT.TRAIN_SDPA)})")
-        return FT.train_sdpa(B, H, T, D), None
+                          f"{[B, H, T, D]} (flash_training_words.CAPTURED: {sorted(FT.CAPTURED)})")
+        return FT.launch(B, H, T, D), None
 
     def targets(self):
         return {aten._scaled_dot_product_flash_attention.default}
@@ -122,7 +136,7 @@ class FlashSdpa(_TrainRule):
         lse = Coll(_tensor_type([B, H, T], 32), concat([y[i][1].refs for i in range(B * H)]))
         ctx.define(node, [o, lse] + [None] * _STATE)
         ctx.record(self, node, {"B": B, "H": H, "T": T, "D": D,
-                                "route": "stand-in" if self.structure else FT.TRAIN_SDPA[(B, H, T, D)][0]},
+                                "route": "stand-in" if self.structure else FT.CAPTURED[(B, H, T, D)][0]},
                    emitted=f"{head.id} x{B * H}")
 
 
@@ -130,12 +144,12 @@ class FlashSdpaBackward(_TrainRule):
     """`_scaled_dot_product_flash_attention_backward(dO, q, k, v, O, LSE, None, None, T, T, 0, True, ..)` of bf16 values
     [B, H, T, D] and the f32 LSE [B, H, T] at the default scale, in a step under deterministic algorithms -> one batch over the
     B * H heads of the head Definition torch's backward kernels compute at that shape on the capture's GPU
-    (`fa2_train_bwd.train_sdpa_backward`, `Fa2TrainBwdHead_v1`): dQ, dK and dV (bf16) of each head, from the op's own operands.
+    (`flash_backward_words.launch`, `FlashTrainingBackwardHead_v1`): dQ, dK and dV (bf16) of each head, from the op's own operands.
     The rule claims every call at ``cc`` and refuses one it can't lower that way: a step not under deterministic algorithms (the
     kernels then add a row's dQ parts in the order the card schedules its thread blocks, no function of the operands), a shape the
     capture doesn't cover, a variable-length call, a non-causal call, dropout, another scale, and an operand that is not a bf16
     value (the LSE an f32 one). `structure`: a structure derivation's, whose cells nothing reads: the head at any shape it binds
-    at with blocks of `STAND_IN` rows and keys and one dQ buffer (`Fa2TrainBwdHead_v1{BM=16,BN=16,NS=1}`), no capture read and
+    at with blocks of `STAND_IN` rows and keys and one dQ buffer (`FlashTrainingBackwardHead_v1{BM=16,BN=16,NS=1}`), no capture read and
     deterministic algorithms not required."""
 
     def __init__(self, cc: tuple[int, int], deterministic: bool = False, structure: bool = False):
@@ -149,7 +163,7 @@ class FlashSdpaBackward(_TrainRule):
                           + ("_structure" if structure else ""),
                           "aten._scaled_dot_product_flash_attention_backward of bf16 values",
                           "dO, q, k, v and O are bf16 values of one shape [B, H, T, D] that " + (
-                              f"the head binds at with blocks of {STAND_IN}" if structure else "`fa2_train_bwd.TRAIN_SDPA_BWD` lists")
+                              f"the head binds at with blocks of {STAND_IN}" if structure else "`flash_backward_words.CAPTURED` lists")
                           + ", the LSE an f32 value [B, H, T]",
                           "a dense call: causal, no dropout, the default scale",
                           "a structure derivation" if structure else
@@ -158,11 +172,11 @@ class FlashSdpaBackward(_TrainRule):
 
     def _head(self, B: int, H: int, T: int, D: int):
         if self.structure:
-            return _stand_in(FTB.Fa2TrainBwdHead, T=T, D=D, BM=STAND_IN, BN=STAND_IN, NS=1)
-        if (B, H, T, D) not in FTB.TRAIN_SDPA_BWD:
+            return _stand_in(FTB.FlashTrainingBackwardHead, T=T, D=D, BM=STAND_IN, BN=STAND_IN, NS=1)
+        if (B, H, T, D) not in FTB.CAPTURED:
             return None, (f"numerics_unregistered: no capture fits torch's flash attention backward at [B, H, T, D] = "
-                          f"{[B, H, T, D]} (fa2_train_bwd.TRAIN_SDPA_BWD: {sorted(FTB.TRAIN_SDPA_BWD)})")
-        return FTB.train_sdpa_backward(B, H, T, D, self.target), None
+                          f"{[B, H, T, D]} (flash_backward_words.CAPTURED: {sorted(FTB.CAPTURED)})")
+        return FTB.launch(B, H, T, D, sms_at(self.target)), None
 
     def targets(self):
         return {aten._scaled_dot_product_flash_attention_backward.default}

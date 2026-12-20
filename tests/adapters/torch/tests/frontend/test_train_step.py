@@ -33,9 +33,9 @@ from verity.circuits.ops import scalar as SC
 from operations.linear import matmul_backward, matmul_reference
 from operations.linear.matmul import TRAINING_STEP, launch_statics
 from operations.linear.matmul_routine_words import words
-from op_circuits.registry import fa2_train as FT
+from operations.attention import flash_training_words as FT
 from operations.linear.matmul_backward import CAPTURED_CC
-from op_circuits.registry import fa2_train_bwd as FTB
+from operations.attention import flash_backward_words as FTB
 from operations.math.correctly_rounded import log_rn
 from verity.circuits.ops import fp32 as P
 from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16, F32ToBf16Rn
@@ -49,6 +49,7 @@ from verity_torch.frontend.outcomes import Unsupported
 from verity_torch.frontend.program_identity import check_identity
 from verity_torch.frontend.report import DeriveReport
 from verity_torch.frontend.rules import TORCH_RULES
+from verity_torch.frontend.rules.training_attention import sms_at
 from verity_torch.frontend.rules.training import training_rules
 from verity_torch.frontend.rules.training_survey import survey, with_holes
 from verity_torch.frontend.train_step import (
@@ -807,7 +808,7 @@ def test_tiny_bf16_step() -> None:
     bf16 = ["format='bf16'" in nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("ReferenceLinear_v1")]
     mms = sum(n.target is aten.mm.default and n.meta["val"].dtype == torch.bfloat16 for n in ex[0].graph.nodes)
     assert sum(bf16) == mms > 0 and not all(bf16), (sum(bf16), len(bf16), mms)
-    assert not [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
+    assert not [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith("FlashTraining")]
     s = step_report(model, loss_fn, opt, batch, survey=True, exported=export_step(model, loss_fn, opt, batch))
     assert s.unsupported is None and s.holes == [], (s.unsupported, s.holes)
     assert {Bf16ToF32.id, F32ToBf16Rn.id} <= set(s.primitives)
@@ -914,8 +915,8 @@ def _tiny_stand_ins(monkeypatch) -> None:
     """The tiny step's stand-ins on sm_120: its linears' routes (`TINY_STEP_ROUTES`) and its attention's shape (`TINY_SDPA`)."""
     for key, route in TINY_STEP_ROUTES.items():
         monkeypatch.setitem(matmul_backward.ROUTES, key, route)
-    monkeypatch.setitem(FT.TRAIN_SDPA, TINY_SDPA, ("unsplit", 16))
-    monkeypatch.setitem(FTB.TRAIN_SDPA_BWD, TINY_SDPA, (16, 16))
+    monkeypatch.setitem(FT.CAPTURED, TINY_SDPA, ("unsplit", 16))
+    monkeypatch.setitem(FTB.CAPTURED, TINY_SDPA, (16, 16))
 
 
 @contextlib.contextmanager
@@ -947,8 +948,8 @@ def test_tiny_bf16_step_on_sm120(monkeypatch) -> None:
             want[linear_words(role, 32, K, N).id] += linears
     assert got == want
     heads = TINY_SDPA[0] * TINY_SDPA[1]
-    attention = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
-    assert attention == [(FT.train_sdpa(*TINY_SDPA).id, heads)] * 2 + [(FTB.train_sdpa_backward(*TINY_SDPA, CAPTURED_CC).id, heads)] * 2
+    attention = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("FlashTraining")]
+    assert attention == [(FT.launch(*TINY_SDPA).id, heads)] * 2 + [(FTB.launch(*TINY_SDPA, sms_at(CAPTURED_CC)).id, heads)] * 2
     assert not [nd.fn.id for nd in prog.root.body.nodes if nd.fn.id.startswith(("ReferenceLinear_v1", "ReferenceSoftmax_v1"))]
 
 
@@ -968,8 +969,8 @@ def test_tiny_bf16_steps_structure_on_sm120(monkeypatch) -> None:
     ids = [nd.fn.id for nd in prog.root.body.nodes]
     assert any(i.startswith("ReferenceLinear_v1") for i in ids)
     assert not [i for i in ids if i.split("{")[0] in ("Gemm_v2", "CublasSplitKGemmBf16Partials_v1", "CublasSerialSplitKGemm_v1")]
-    forward, backward = (bind(FT.Fa2TrainHead, T=32, D=32, BN=16), bind(FTB.Fa2TrainBwdHead, T=32, D=32, BM=16, BN=16, NS=1))
-    attention = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("Fa2Train")]
+    forward, backward = (bind(FT.FlashTrainingHead, T=32, D=32, BN=16), bind(FTB.FlashTrainingBackwardHead, T=32, D=32, BM=16, BN=16, NS=1))
+    attention = [(nd.fn.id, nd.n) for nd in prog.root.body.nodes if nd.fn.id.startswith("FlashTraining")]
     assert attention == [(forward.id, 6)] * 2 + [(backward.id, 6)] * 2
     _tiny_stand_ins(monkeypatch)
     model, batch = meta_step("tiny", 2, ctx=16, vocab=64, matmul_dtype=torch.bfloat16)

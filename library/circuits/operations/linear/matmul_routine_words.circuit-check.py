@@ -18,5 +18,4 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
             ("MatmulWords_v1-bf16-workspace", row(64, ("split_k", 2, "bf16"))),
             ("MatmulWords_v1-serial", row(48, ("split_k", 3, None))),
             ("MatmulWords_v1-aligned", row(64, ("split_k", 3, "f32", 8, 16))),
-            ("MatmulWords_v1-tf32", row(16, "tiled", M.HopperTf32WgmmaDot8, "f32")),
-            ("HopperTf32WgmmaDot8_v1", lambda: W.HopperTf32WgmmaDot8)]
+            ("MatmulWords_v1-tf32", row(16, "tiled", M.HopperTf32WgmmaDot8, "f32"))]

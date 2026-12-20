@@ -27,13 +27,13 @@ one it reads beside (`CAPTURE`).
 What it reads (`read`, "grader-products/v2"):
 
 - the step's matrix products (`Cells.products`): one row per mm or bmm occurrence, lowered to cells that each compute
-  one row of it (`ROWS`: `LinearRef_v1`, torch CPU's arithmetic, or, derived at a `cc`, the route its cuBLAS takes, each
+  one row of it (`ROWS`: `ReferenceLinear_v1`, torch CPU's arithmetic, or, derived at a `cc`, the route its cuBLAS takes, each
   k16 step the tensor core's dot), and one row per product of a fused attention occurrence (`ATTENTION`: at a `cc`,
   torch's flash attention forward and backward, lowered to a head Definition a head, whose products are the tensor core's
   k16 steps: two on the forward, five on the backward), with its phase (forward, backward or optimizer), MACs, outputs
   and output wires, those of the cells whose two operands depend on θ′ (the start's weights and the optimizer's state and
   scalars: `*_both`), the operands' and outputs' word widths as the circuit wires them, its dims (a fused product's the
-  bmm's it stands for), the tokens' among them, and its cells' |C|; the dots other ops are lowered to (`DotRef_v1`) are
+  bmm's it stands for), the tokens' among them, and its cells' |C|; the dots other ops are lowered to (`ReferenceDot_v1`) are
   rows of their own;
 - each fused attention occurrence's heads and their |C| (`Cells.attention`), which its products share;
 - N, the MACs of the matrix products whose two operands depend on θ′, and O, their output wires (`totals`);
@@ -71,14 +71,12 @@ PACKAGE = "training_slowdown"
 DERIVE = "derive the step with step_program, the training-step frontend"
 #: the key of a Program's `train_step` annotation that marks it the frontend's structure derivation, refused as a step
 STRUCTURE_MARK = "structure"
-#: the matrix products the grader reads, and the cells each must be lowered to, one cell a row of the product (N dots of K,
-#: its bindings `K` and `N`): torch CPU's arithmetic (`CELL`), or a cuBLAS route's Definition on words
-#: (`cublas_bf16.route_gemm`'s word: unsplit, split-K with a bf16 workspace, serial split-K, or split-K over grid.z with a
-#: bf16 workspace, an f32 one or none)
+#: the matrix products the grader reads, and the cells each must be lowered to, one cell a row of the product (width dots
+#: of depth, its bindings `depth` and `width`): torch CPU's arithmetic (`CELL`), or a cuBLAS route's Definition on words
+#: (`MatmulWords_v1` at the route's routine)
 PRODUCTS = ("mm", "bmm")
-CELL = "LinearRef_v1"
-ROWS = (CELL, "Gemm_v2", "CublasSplitKGemmBf16Partials_v1", "CublasSerialSplitKGemm_v1",
-        "CublasSplitKGemmBf16PartialsAligned_v1", "CublasSplitKGemmAligned_v1", "CublasSerialSplitKGemmAligned_v1")
+CELL = "ReferenceLinear_v1"
+ROWS = (CELL, "MatmulWords_v1")
 DIMS = ("batch", "m", "k", "n")
 PHASES = ("forward", "backward", "optimizer")
 
@@ -125,10 +123,10 @@ _BWD = ("do", "q", "k", "v", "o", "lse")
 #: backward's returns 0, 1 and 2: P V, dQ and dK each rounded to bf16 after an elementwise f32 step (the row's total, the split
 #: combine, the scale D^-0.5), dV straight from its accumulator
 ATTENTION = {
-    "_scaled_dot_product_flash_attention": Fused(0, ("Fa2TrainHead_v1", "Fa2TrainSplitHead_v1"), (
+    "_scaled_dot_product_flash_attention": Fused(0, ("FlashTrainingHead_v1", "FlashTrainingSplitHead_v1"), (
         Product("scores", ("T", "D", "T"), lambda b: b["D"] * _visible(b), _visible, (("q",), ("k",))),
         Product("pv", ("T", "T", "D"), lambda b: b["D"] * _visited(b), lambda b: b["T"] * b["D"], (("q", "k"), ("v",)), ret=0))),
-    "_scaled_dot_product_flash_attention_backward": Fused(1, ("Fa2TrainBwdHead_v1",), (
+    "_scaled_dot_product_flash_attention_backward": Fused(1, ("FlashTrainingBackwardHead_v1",), (
         Product("scores", ("T", "D", "T"), lambda b: b["D"] * _visible(b), _visible, (("q",), ("k",))),
         Product("dp", ("T", "D", "T"), lambda b: b["D"] * _visited(b), _visited, (("do",), ("v",))),
         Product("dv", ("T", "T", "D"), lambda b: b["D"] * _visited(b), lambda b: b["T"] * b["D"], (("q", "k", "lse"), ("do",)),
@@ -226,12 +224,13 @@ def load_handover(path: Path) -> Handover:
     digest and annotations against the record, both Programs a frontend step (`step_program`'s annotations), theta as
     registered, and two batch shapes that tell the token dims apart. Raises `Refused` with the fix."""
     from verity.circuits.codec import decode_program, program_digest
-    # the Definitions a decoded step calls by id are the vLLM adapter's catalog, in REGISTRY only once its modules load
-    from op_circuits.registry.catalog import load as load_catalog
+    from verity.circuits.defs import REGISTRY
+    # the Definitions a decoded step calls by id are the circuit library's, in REGISTRY only once its modules load
+    from operations import catalog
     # registers the Definitions the frontend's rules lower to, which a decoded step calls by id
     import verity_torch.frontend.train_step  # noqa: F401
 
-    REGISTRY, catalog_errors = load_catalog()
+    catalog_errors = catalog.load()
 
     path = Path(path)
     path = path / "handover.json" if path.is_dir() else path
@@ -474,9 +473,9 @@ def _product_dims(x: dict, pr: Product) -> dict:
 # -- the step's multiply-add cells, on its circuit -----------------------------------------------------------------------
 
 #: the multiply-add cells a step's circuit computes products with, each instance's MACs and outputs from its bindings: a
-#: row of a matrix product (`ROWS`, `{K, N}`: N dots of K, what every mm and bmm is lowered to), one dot (`DotRef_v1{K}`,
+#: row of a matrix product (`ROWS`, `{K, N}`: N dots of K, what every mm and bmm is lowered to), one dot (`ReferenceDot_v1{K}`,
 #: what other ops' sums of products are lowered to) and a fused attention's head (`HEADS`: its products' together)
-MAC_CELLS = {**dict.fromkeys(ROWS, lambda b: (b["K"] * b["N"], b["N"])), "DotRef_v1": lambda b: (b["K"], 1),
+MAC_CELLS = {**dict.fromkeys(ROWS, lambda b: (b["depth"] * b["width"], b["width"])), "ReferenceDot_v1": lambda b: (b["depth"], 1),
              **{h: (lambda b, f=f: (sum(pr.macs(b) for pr in f.products), sum(pr.outputs(b) for pr in f.products)))
                 for h, f in HEADS.items()}}
 
@@ -529,8 +528,8 @@ def _check_products(p: _Program, code) -> None:
                               f"of those")
             continue
         d = _dims(p, o)
-        bad = sorted({nd.fn.id for nd in cells[o] if nd.fn.base_id not in ROWS or nd.fn.bindings.get("K") != d["k"]
-                      or nd.fn.bindings.get("N") != d["n"]})
+        bad = sorted({nd.fn.id for nd in cells[o] if nd.fn.base_id not in ROWS or nd.fn.bindings.get("depth") != d["k"]
+                      or nd.fn.bindings.get("width") != d["n"]})
         rows = sum(_instances(nd) for nd in cells[o])
         if bad or rows != d["batch"] * d["m"]:
             raise Refused(f"{where}, {d['batch']}x{d['m']}x{d['k']}x{d['n']}, isn't row cells ({', '.join(ROWS)}) of "
@@ -685,7 +684,8 @@ def boolean_prices(prims: dict) -> dict[str, dict]:
     from verity.circuits.evaluation.bits import compile as compile_bits
     from verity.circuits.program import is_input
     from verity.circuits.ops.boolean.versions import boolean_version
-    import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+
+    import operations  # noqa: F401  (registers the circuit library with the Boolean-versions lookup)
 
     out = {}
     for pid, fn in sorted(prims.items()):

@@ -12,7 +12,7 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     from verity_torch import dsa_table
 
     return [
-        ("DsaTopKIndex_v1", lambda: bind(dsa_table.DsaTopKIndex, N=9, TOPK=8)),
-        ("DsaTopKIndex_v1-pick", lambda: bind(dsa_table.DsaTopKIndex, N=33, TOPK=8)),
+        ("DsaTopKIndex_v2", lambda: bind(dsa_table.DsaTopKIndex, N=9, TOPK=8)),
+        ("DsaTopKIndex_v2-pick", lambda: bind(dsa_table.DsaTopKIndex, N=33, TOPK=8)),
         ("DsaHistoryReads_v1", lambda: bind(dsa_table.DsaHistoryReads, V=9, TOPK=8, H=3)),
     ]

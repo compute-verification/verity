@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import numpy as np
 from verity.circuits.boolean.trace import word_of
-from verity.circuits.defs import CompositeDefinition, bind
+from verity.circuits.codec import descriptor_id
+from verity.circuits.defs import CompositeDefinition, SpecializedDefinition, bind
 from verity.circuits.ops.fp32 import F32Add
 from verity.circuits.ops.prims import ZERO32, Bf16ToF32, F2fpBf16, const
 from verity.circuits.refs import Coll, array_of, broadcast, concat
@@ -24,7 +25,7 @@ from operations.linear import matmul_reference
 from operations.math.words import BF16, F32
 from operations.unregistered import primitive
 
-__all__ = ["HopperTf32WgmmaDot8", "MatmulChainWords", "MatmulWords", "words"]
+__all__ = ["HopperTf32WgmmaDot8", "MatmulChainWords", "MatmulWords", "on_bits", "words"]
 
 CONFORMANCE = "exact-model-tested: the words of `Matmul_v1` at the same statics"
 
@@ -132,8 +133,19 @@ MatmulWords = CompositeDefinition("MatmulWords", 1, ("depth", "width", "step", "
                                   doc=_body.__doc__, conformance=CONFORMANCE, refuse=_refuse)
 
 
+#: `MatmulWords_v1`'s descriptor id at each binding `words` made -> `Matmul_v1` at the same statics
+_ON_BITS: dict[str, SpecializedDefinition] = {}
+
+
 def words(statics: dict):
     """`MatmulWords_v1` at `Matmul_v1`'s ``statics`` (`matmul.launch_statics`): one member, no bias."""
     if statics.get("batch") is not None or statics.get("bias"):
         raise ValueError("MatmulWords: one member without a bias")
-    return bind(MatmulWords, **{k: statics[k] for k in MatmulWords.statics})
+    w = bind(MatmulWords, **{k: statics[k] for k in MatmulWords.statics})
+    _ON_BITS[descriptor_id(w)] = bind(M.Matmul, batch=None, bias=False, **w.bindings)
+    return w
+
+
+def on_bits(word_id: str) -> SpecializedDefinition | None:
+    """The Boolean version of the `MatmulWords_v1` binding ``word_id`` names, one `words` made."""
+    return _ON_BITS.get(word_id)

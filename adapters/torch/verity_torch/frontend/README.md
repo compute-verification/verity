@@ -16,7 +16,7 @@ from verity_torch.frontend.derive import derive
 
 model = torch.nn.Sequential(torch.nn.Linear(8, 4), torch.nn.ReLU())
 program = derive(model, [torch.zeros(2, 8)], mode="reference")
-program.annotations["derive"]["applications"][0]["emitted"]    # "LinearRef_v1{K=8,N=4,DT='f32',BIAS=True} x2"
+program.annotations["derive"]["applications"][0]["emitted"]    # "ReferenceLinear_v1{depth=8,width=4,format='f32',bias=True} x2"
 
 derive(lambda x: x if x.sum() > 0 else -x, [torch.zeros(2, 8)], mode="reference").reason    # 'dynamic_control_flow'
 ~~~
