@@ -332,11 +332,13 @@ def test_close_and_replay_of_a_store_with_no_closed_epoch_fail(toy, tmp_path: Pa
 @pytest.mark.parametrize("rate", [0.0, 500.0])
 def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path: Path, rate: float,
                                                               monkeypatch: pytest.MonkeyPatch) -> None:
-    posted = []
+    posted, fingerprints = [], []
     original = R.drive
 
     def capture(server, requests, concurrency, arrivals, *, window=None):
         posted.append(requests)
+        original_bodies = [{k: v for k, v in r.items() if k != "cache_salt"} for r in requests]
+        fingerprints.append(R.request_digest(original_bodies, arrivals))
         return original(server, requests, concurrency, arrivals, window=window)
 
     monkeypatch.setattr(R, "drive", capture)
@@ -350,6 +352,9 @@ def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path
         assert doc["provenance"]["traffic"] == {"rate": rate, "timing_seed": 42}
         assert all(("http_p90_s" in row["served"]) == bool(rate) for row in doc["workloads"])
         assert [r["repeat"] for r in doc["workloads"]] == [0, 1]
+        for key, expected in zip(("warmup", "requests"), fingerprints[-4:-2], strict=True):
+            assert {r[f"{key}_before_isolation_sha256"] for r in doc["workloads"]} == {expected}
+            assert len({r[f"{key}_sha256"] for r in doc["workloads"]}) == 2
     assert len(posted) == 12 and posted[:4] == posted[4:8] == posted[8:]
     assert len({batch[0]["cache_salt"] for batch in posted}) == 4
     salts = {json.loads(p.read_text()) for p in (tmp_path / "store").glob("*/sampling/*.salt")}

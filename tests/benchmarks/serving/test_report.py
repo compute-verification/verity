@@ -18,6 +18,7 @@ def publish(root: Path, arm: str, seconds: float, **edit) -> None:
                   "warmup": True, "installed": {"vllm": "abc"}, "layers": 1, "config_sha512": "a" * 128,
                   "inventory": {"devices": ["toy"], "driver": "1"}, "checkpoint_source": {"seed": 12}}
     row = {"engine": 0, "repeat": 0, "requests_sha256": "a" * 64, "warmup_sha256": "b" * 64,
+           "requests_before_isolation_sha256": "d" * 64, "warmup_before_isolation_sha256": "e" * 64,
            "pass": True, "name": "w", "dataset": "same", "workload": {"concurrency": 1},
            "served": summary([(seconds, 10)], seconds), "outputs": ["tokens:" + "a" * 64],
            "startup_s": 123, "warmup_s": 45, "close_s": 17}
@@ -68,6 +69,8 @@ def test_report_rejects_reused_repeat_and_different_prefix_policy(tmp_path: Path
         doc["provenance"]["prefix_policy"] = "isolated"
         for i, row in enumerate(doc["workloads"]):
             row["repeat"] = i
+            if i:
+                row.update(requests_sha256="c" * 64, warmup_sha256="f" * 64)
         write_json(path, doc)
     assert report(tmp_path)["comparisons"]["record_over_plain"]["w"]["pairs"] == 2
     path = tmp_path / "record/record.json"
@@ -228,7 +231,7 @@ def test_stock_drift_visible_without_record_and_excludes_matching_drift(tmp_path
 
 def test_repeated_arms_cannot_both_change_requests_except_for_isolation(tmp_path: Path) -> None:
     for arm in ("plain", "record"):
-        publish(tmp_path, arm, 1, requests_sha256="c" * 64)
+        publish(tmp_path, arm, 1, requests_sha256="c" * 64, warmup_sha256="f" * 64)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
     for arm in ("plain", "record"):
         path = tmp_path / arm / f"{arm}.json"
@@ -305,5 +308,19 @@ def test_missing_or_numeric_digests_cannot_match(tmp_path: Path) -> None:
         doc = json.loads(path.read_text())
         for row in doc["workloads"]:
             row["requests_sha256"] = int("1" * 64)
+        write_json(path, doc)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+
+
+@pytest.mark.parametrize("edit", [{"requests_before_isolation_sha256": "9" * 64},
+                                  {"warmup_before_isolation_sha256": "1" * 64},
+                                  {"warmup_before_isolation_sha256": None},
+                                  {"requests_sha256": "a" * 64}, {"warmup_sha256": "c" * 64}])
+def test_isolated_repeats_exclude_drift_even_when_both_arms_agree(tmp_path: Path, edit: dict) -> None:
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1, **({"requests_sha256": "c" * 64, "warmup_sha256": "f" * 64} | edit))
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"]["prefix_policy"] = "isolated"
         write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]

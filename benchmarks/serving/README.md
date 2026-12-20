@@ -286,6 +286,10 @@ Repeat the workload in the list for repeated measurements. Each split shuffles 3
 Unique suffixes keep recorder matching unambiguous. Named datasets repeat their prompts
 during warmup. Use `--prefix-policy isolated` to prevent whole-prompt reuse across passes
 while preserving sharing within each pass. Reserve shared mode for an intentional hot-cache test.
+Isolated repeats must have identical timed and warmup request hashes before isolation,
+including tenant partitions and scheduled arrivals. Each pass must have its own wire hash,
+matched across arms. Older isolated archives without both pre-isolation hashes cannot
+establish repeat identity under this check.
 
 These are synthetic lengths and frequencies. The requests have independent random token IDs
 outside shared prefixes and fixed greedy output budgets. They do not reproduce text semantics,

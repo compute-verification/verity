@@ -534,15 +534,24 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         result["provenance"]["window"] = asdict(window)
     result["provenance"]["traffic"] = {"rate": a.rate, "timing_seed": a.timing_seed}
 
-    def prepare(w: Workload, repeat: int, warmup: bool) -> tuple[str, list[dict], list[float] | None]:
+    def prepare(w: Workload, repeat: int, evidence: dict[str, Any], *,
+                warmup: bool) -> tuple[list[dict], list[float] | None]:
         scheduled = w.schedule(served["model"], vocab_size, a.seed + int(warmup), a.rate, a.timing_seed)
         requests = [body for _, body in scheduled.requests]
         if a.response_mode == "stream":
             requests = [dict(body, stream=True, stream_options={"include_usage": True}) for body in requests]
-        if a.prefix_policy == "isolated":
-            requests = isolate(requests, w.name, repeat, warmup=warmup)
         arrivals = [t for t, _ in scheduled.requests] if a.rate else None
-        return scheduled.identity, requests, arrivals
+        if not warmup:
+            evidence["dataset"] = scheduled.identity
+        key = "warmup" if warmup else "requests"
+        if a.prefix_policy == "isolated":
+            # Preserve tenant salts and arrival offsets before adding the repeat namespace.
+            evidence[f"{key}_before_isolation_sha256"] = request_digest(requests, arrivals)
+            requests = isolate(requests, w.name, repeat, warmup=warmup)
+        digest, bodies = request_hashes(requests, arrivals)
+        evidence[f"{key}_sha256"] = digest
+        evidence["warmup_bodies_sha256" if warmup else "bodies_sha256"] = bodies
+        return requests, arrivals
 
     store: Path | None = None
     if arm == "record":
@@ -602,15 +611,13 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                     continue
                 repeat = occurrences.get(w.name, 0)
                 occurrences[w.name] = repeat + 1
-                identity, requests, arrivals = prepare(w, repeat, False)
+                more: dict[str, Any] = {"startup_s": startup_s, "repeat": repeat}
+                requests, arrivals = prepare(w, repeat, more, warmup=False)
                 at = log.stat().st_size if log.exists() else 0
                 start, failed = time.monotonic(), None
-                more: dict[str, Any] = {"dataset": identity, "startup_s": startup_s, "repeat": repeat}
-                more["requests_sha256"], more["bodies_sha256"] = request_hashes(requests, arrivals)
                 try:
                     if a.warmup:
-                        _, warm, warm_arrivals = prepare(w, repeat, True)
-                        more["warmup_sha256"], more["warmup_bodies_sha256"] = request_hashes(warm, warm_arrivals)
+                        warm, warm_arrivals = prepare(w, repeat, more, warmup=True)
                         t = time.monotonic()
                         drive(server, warm, w.concurrency, warm_arrivals)
                         more["warmup_s"] = time.monotonic() - t

@@ -29,10 +29,14 @@ def has_request_digests(row: Mapping[str, Any]) -> bool:
                for k in ("requests_sha256", "warmup_sha256"))
 
 
+_BEFORE_ISOLATION = ("requests_before_isolation_sha256", "warmup_before_isolation_sha256")
+
+
 def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int | None:
     """The first request whose output differs between two served rows of one trial, None where none does. `Unmatched`
     where the rows served other requests or another number of output tokens: ``what`` names them."""
-    apart = [k for k in ("dataset", "requests_sha256", "warmup_sha256") if plain.get(k) != other.get(k)]
+    apart = [k for k in ("dataset", "requests_sha256", "warmup_sha256", *_BEFORE_ISOLATION)
+              if plain.get(k) != other.get(k)]
     if apart:
         raise Unmatched(f"{what} differ in {', '.join(apart)}")
     return _output_mismatch(plain, other, what)
@@ -63,6 +67,16 @@ def repeat_issues(rows: Sequence[Mapping[str, Any]], *, isolated: bool) -> list[
     if len(rows) < 2:
         return issues
     first = rows[0]
+    if isolated:
+        if any(not isinstance(r.get(k), str) or not re.fullmatch("[0-9a-f]{64}", r[k])
+               for r in rows for k in _BEFORE_ISOLATION):
+            issues.append("missing request digest before isolation")
+        elif any(r[k] != first[k] for r in rows for k in _BEFORE_ISOLATION):
+            issues.append("changed timed or warmup requests before isolation")
+        if all(map(has_request_digests, rows)):
+            wire = {r[k] for r in rows for k in ("requests_sha256", "warmup_sha256")}
+            if len(wire) != 2 * len(rows):
+                issues.append("reused isolated request digest")
     for i, row in enumerate(rows[1:], 1):
         if not all(r.get("pass") is True and r.get("served") for r in (first, row)):
             issues.append(f"repeat {i} or reference failed")
