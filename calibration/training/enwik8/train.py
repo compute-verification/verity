@@ -305,7 +305,7 @@ def experiment(train, valid, record, seed_base, trial, sweep):
         return
 
     age = (2048 if late else 512) if rocm else (32 if late else 16)
-    extra = 256 if rocm else 8
+    extra = 256 if rocm or record.get("fine") else 8
     pre_s = fit(m, opt, schedule(0, cut, age, seed + 100))
     start = score(m)
     record.update(
@@ -324,13 +324,13 @@ def experiment(train, valid, record, seed_base, trial, sweep):
     if sweep or matched:
         arms += ("vocab",)
 
-    def adapt_curve(arm, rate, continuation, checks):
+    def adapt_curve(arm, rate, parts):
         torch.manual_seed(seed + 300)
         model = adapt(m, arm)
         opt2 = optimizer(model, rate)
         elapsed, scores = [], []
         total = 0.0
-        for part in continuation.chunk(checks):
+        for part in parts:
             total += fit(model, opt2, part)
             elapsed.append(total)
             scores.append(score(model))
@@ -343,9 +343,16 @@ def experiment(train, valid, record, seed_base, trial, sweep):
         offsets_for_run = schedule(cut, len(train), extra, order)
         cases = list(product(arms, rates))
         random.Random(seed).shuffle(cases)
-        record.update(order=order, eval_every=extra // 8, curves=[])
+        if record.get("fine"):
+            cuts = (4, 8, 12, 16, 24, 32, 48, 64, 96)
+            parts = [offsets_for_run[a:b] for a, b in zip((0,) + cuts[:-1], cuts)]
+            record.update(eval_steps=cuts, extra=cuts[-1])
+        else:
+            parts = offsets_for_run.chunk(8)
+            record["eval_every"] = extra // 8
+        record.update(order=order, curves=[])
         for arm, rate in cases:
-            elapsed, scores, _ = adapt_curve(arm, rate, offsets_for_run, 8)
+            elapsed, scores, _ = adapt_curve(arm, rate, parts)
             record["curves"].append([
                 arm, rate,
                 [round(x * 100000) for x in scores],
@@ -365,7 +372,7 @@ def experiment(train, valid, record, seed_base, trial, sweep):
         )
         continuation = schedule(cut, len(train), extra, stream)
         for arm in arms:
-            elapsed, scores, count = adapt_curve(arm, rate, continuation, 4)
+            elapsed, scores, count = adapt_curve(arm, rate, continuation.chunk(4))
             result["arms"][arm] = {
                 "bpb": scores,
                 "train_s": round(elapsed[-1], 4),
@@ -396,7 +403,10 @@ def main():
     p.add_argument("--matched", action="store_true",
                    help="With --trial, sweep rates. Curves give arm, rate, bpb x 100000 and cumulative ms.")
     p.add_argument("--seed-base", type=int, help="First seed for a matched pair.")
+    p.add_argument("--fine", action="store_true", help="Resolve early crossings through step 96.")
     args = p.parse_args()
+    if args.fine and not args.matched:
+        p.error("--fine requires --matched")
     if args.matched and args.trial is None:
         p.error("--matched requires --trial")
     if args.seed_base is not None and not args.matched:
@@ -414,6 +424,8 @@ def main():
     if args.matched:
         mode_name = "matched_target"
     base = dict(device=args.device, torch=torch.__version__, mode=mode_name, trial=args.trial)
+    if args.fine:
+        base["fine"] = True
     record = base
     try:
         device = setup(args.device == "rocm", record)
