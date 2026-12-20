@@ -218,6 +218,7 @@ The default leaves whole-pass measurements unchanged.
 | `window_arrivals`, `window_completed` | Scheduled arrivals and HTTP completions occurring inside the interval, respectively. |
 | `window_outstanding_start`, `window_outstanding_end` | Scheduled requests awaiting completion at either edge, including client backlog. |
 | `window_dispatch_lag_max_s` | Largest dispatch delay for a request scheduled inside the interval. |
+| `window_carry_dispatch_lag_max_s` | Largest full dispatch delay among earlier arrivals still queued at the opening edge. Zero for an empty opening queue. |
 
 The paired report adds `window_delivery_ratio` when the baseline delivered tokens. A full
 response is still validated even if all its tokens arrive outside the interval. The interleaved
@@ -282,9 +283,12 @@ The same thresholds apply to stock and recording. Without a file the report rema
   and inside the transport respectively. In-flight time includes networking and parsing.
   Only server telemetry can attribute that time to engine work.
 - A screening result requires exact paired outputs, verified replay and three or more
-  matched warm windows. Excessive dispatch lag, a growing queue, missing measurements
-  or absent multi-token traffic make the result inconclusive. Every p95 latency miss
-  stays visible, including on inconclusive trials. No trial is dropped to improve a result.
+  matched warm windows. Excessive dispatch lag (including the opening queue), a growing
+  client queue, missing measurements or absent multi-token traffic make the result
+  inconclusive. Growth in requests already dispatched blocks a pass, even if a shrinking
+  client queue hides that growth. With valid dispatch and complete evidence, a p95 miss
+  still counts as a service limit violation when in-flight requests increase. It does
+  not identify the engine as the cause. All trials and misses stay visible.
 
 With limits, exit 0 requires both arms within limits on all compared workloads. Exit 1
 includes insufficient evidence and measured misses. Read `offered_load` for the reasons.

@@ -63,3 +63,29 @@ def test_limits_cli_rejects_missing_evidence_but_writes_diagnostics(tmp_path, mo
     result = json.loads(out.read_text())
     assert result["offered_load"] == {"limits": vars(LIMITS), "workloads": {}}
     assert not result["replay_coverage"]["complete"]
+
+
+def test_delayed_arrival_from_before_window_cannot_qualify():
+    def sample(due, sent, end):
+        timing = Timing(sent, end, end - sent, 2, 2 if sent < 3 else 0)
+        return Sample(sent, end, sent - due, {"usage": {"completion_tokens": 2}, "stream_timing": timing})
+
+    samples = [sample(0, 1.25, 1.5), sample(1.5, 1.5, 1.54), sample(3, 3, 4)]
+    w = window_metrics(samples, [0, 1.5, 3], 0, Window(1, 3))
+    assert w["window_dispatch_lag_max_s"] == 0
+    assert w["window_carry_dispatch_lag_max_s"] == 1.25
+    for lag in (1.25, None, 0, float("nan")):
+        result = assess([trial(**(w | {"window_carry_dispatch_lag_max_s": lag}))] * 3, LIMITS)
+        assert result["status"] == "inconclusive"
+        assert "opening queue" in result["issues"][0]
+
+
+def test_in_flight_growth_blocks_pass_but_preserves_observed_miss():
+    # One queued request moves into transport. Total outstanding is unchanged.
+    values = dict(window_waiting_start=1, window_dispatched=101, window_carry_dispatch_lag_max_s=.001)
+    assert assess([trial(**values)] * 3, LIMITS)["status"] == "inconclusive"
+    values["window_ttft_p95_s"] = .25
+    missed = assess([trial(**values)] * 3, LIMITS)
+    assert missed["status"] == "missed" and len(missed["in_flight_growth"]) == 3
+    values["window_dispatch_lag_max_s"] = .4
+    assert assess([trial(**values)] * 3, LIMITS)["status"] == "inconclusive"
