@@ -137,7 +137,7 @@ from verity.circuits.evaluation import evaluate_batch
 from verity.circuits.population import wired_population_program
 from verity.circuits.program import is_input, is_registered
 from verity.circuits.refs import recut
-from verity.circuits.types import Array
+from verity.circuits.types import Array, bit_size
 from verity.commitments import advice as AC, history as HT, registered_value as RV
 from verity.commitments.domains import REGISTERED_READS_V2
 from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_SEG as SEG, SCHEMA_HM96_SHA512_ROW_V2 as V2
@@ -263,21 +263,17 @@ def _fields(ret: Any) -> tuple[Any, ...]:
     return tuple(f[1] if isinstance(f, tuple) else f for f in (getattr(ret, "fields", None) or (ret,)))
 
 
-def _bits(ty: Any) -> int:
-    return sum(ty.leaf_widths())
-
-
 def _width(name: str, ty: Any, out: bool = False) -> int:
     """A port's element width: its leaves', or for a Boolean-profile port (every leaf one bit) its `boolean.word_type`
     words', the same bits in the same order. A return field of fewer than 16 bits (an embedding read's ``ok``) is one u16
     word, its bits low and zero-padded as Flock's `UnitStager` pads every output field, recorded as a 16-bit integer."""
-    if out and 0 < _bits(ty) < 16:
+    if out and 0 < bit_size(ty) < 16:
         return 16
     if ty.width_set() == {1}:
         ty = B.word_type(ty)
     widths = ty.width_set()
-    if len(widths) != 1 or not widths <= set(PACKED) or sum(ty.leaf_widths()) % 16:
-        raise ValueError(f"{name}: its leaves are {sorted(widths)} bits, {sum(ty.leaf_widths())} in all; a row is whole u16 "
+    if len(widths) != 1 or not widths <= set(PACKED) or bit_size(ty) % 16:
+        raise ValueError(f"{name}: its leaves are {sorted(widths)} bits, {bit_size(ty)} in all; a row is whole u16 "
                          f"words of leaves of one of {PACKED} bits")
     return next(iter(widths))
 
@@ -326,8 +322,8 @@ def row_name(port: str, j: int, k: int) -> str:
 def layout(fn: Any) -> RowLayout:
     """``fn``'s bit rows (module docstring); refused when a port is not whole u16 words of one ``PACKED`` width."""
     params, ret = fn.signature()
-    rows = tuple((name, _bits(ty) // 16) for name, ty in params)
-    outs = tuple((f"o{j}", -(-_bits(ty) // 16)) for j, ty in enumerate(_fields(ret)))
+    rows = tuple((name, bit_size(ty) // 16) for name, ty in params)
+    outs = tuple((f"o{j}", -(-bit_size(ty) // 16)) for j, ty in enumerate(_fields(ret)))
     if len({p for p, _ in rows + outs}) != len(rows) + len(outs):
         raise ValueError(f"{fn.id}: a parameter is named like an output row {[p for p, _ in outs]}")
     widths = tuple(_width(f"{fn.id} {name}", ty) for name, ty in params) + tuple(

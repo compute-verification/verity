@@ -200,6 +200,17 @@ def field_types(t: Tuple | RecordType) -> tuple[Type, ...]:
         return types
 
 
+def bit_size(ty: Type) -> int:
+    """Count a port's bits without expanding arrays into individual leaves."""
+    if isinstance(ty, Value):
+        return ty.w
+    if isinstance(ty, Array):
+        return ty.n * bit_size(ty.elem)
+    if isinstance(ty, (Tuple, RecordType)):
+        return sum(map(bit_size, field_types(ty)))
+    raise TypeError(f"{ty!r} is no type of the circuit language")
+
+
 def field_starts(t: Tuple | RecordType) -> tuple[int, ...]:
     """Each field's first leaf in a tuple or a record, then its leaf count: computed once a type."""
     try:

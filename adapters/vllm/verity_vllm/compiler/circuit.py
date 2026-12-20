@@ -20,7 +20,7 @@ from verity.circuits.defs import Builder, CompositeDefinition, PrimitiveDefiniti
 from verity.circuits.ops.prims import const
 from verity.circuits.program import Program
 from verity.circuits.refs import Affine, Coll, Refs, as_grid, concat, spell
-from verity.circuits.types import Array, RecordType, Tuple, Type, Value, field_starts, field_types, range_widths
+from verity.circuits.types import Array, RecordType, Tuple, Type, Value, bit_size, field_starts, field_types, range_widths
 from verity.commitments.periods import interface as I
 
 from ..advice import Boundary
@@ -210,7 +210,7 @@ def prechecked(plans: Sequence[StepPlan]) -> Prechecked:
 
 def _precheck(t: Template) -> tuple[str, str] | None:
     """The condition the precheck refuses ``t`` on and its message. A Definition of more than 2^K_MAX bits in or out is
-    refused on ``size`` by `proof_block_k_log` alone: the precheck counts a port's leaves one by one."""
+    refused on ``size`` by `proof_block_k_log` alone."""
     if max(sum(t.inputs), sum(t.outputs)) > 1 << I.K_MAX:
         k = I.proof_block_k_log([b // 8 for b in t.inputs], [-(-b // 16) * 2 for b in t.outputs])
         return "size", f"{t.tid}: its rows alone need a Flock block of 2^{k} bits, past 2^{I.K_MAX}"
@@ -247,16 +247,7 @@ def replay_blocks(plans: Sequence[StepPlan], boundaries: Sequence[Boundary]) -> 
     return blocks
 
 
-@cache
-def bits(ty: Type) -> int:
-    """``ty``'s bits, counted structurally."""
-    if isinstance(ty, Value):
-        return ty.w
-    if isinstance(ty, Array):
-        return ty.n * bits(ty.elem)
-    if isinstance(ty, (Tuple, RecordType)):
-        return sum(map(bits, field_types(ty)))
-    raise TypeError(f"{ty!r} is no type of the circuit language")
+bits = cache(bit_size)
 
 
 def applications(call: Call) -> int:

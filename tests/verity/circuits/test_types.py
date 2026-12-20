@@ -8,7 +8,7 @@ import dataclasses
 import pickle
 
 from verity.circuits.defs import CompositeDefinition, SpecializedDefinition, bind
-from verity.circuits.types import Array, RecordType, Tuple, Value, field_at, field_starts, field_types, range_widths
+from verity.circuits.types import Array, RecordType, Tuple, Value, bit_size, field_at, field_starts, field_types, range_widths
 
 
 def _type() -> Tuple:
@@ -59,3 +59,12 @@ def test_a_specializations_id_follows_its_bindings_until_they_are_complete():
     assert sp.id == "TypesTestId_v1{K=4}"
     sp.bindings.update(N=(1, 2))
     assert sp.id == "TypesTestId_v1{K=4,N=(1,2)}" == bind(d, K=4, N=(1, 2)).id
+
+
+def test_bit_size_counts_nested_and_empty_fields_without_expanding_arrays(monkeypatch):
+    ty = _type()
+    expected = sum(ty.leaf_widths())
+    assert bit_size(ty) == expected
+    assert bit_size(Array(0, ty)) == 0
+    monkeypatch.setattr(Array, "leaf_widths", None)
+    assert bit_size(Array(1 << 32, ty)) == (1 << 32) * expected
