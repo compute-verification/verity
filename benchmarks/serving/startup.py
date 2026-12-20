@@ -12,13 +12,15 @@ _LOAD = re.compile(r"Model loading took [0-9.]+ GiB memory and " + _SECONDS + " 
 _INIT = re.compile(r"init engine \(profile, create kv cache, warmup model\) took " + _SECONDS + " s")
 _CAPTURE = re.compile(r"Graph capturing finished in " + _SECONDS + " secs")
 _TUNE = re.compile(r"Tuning flashinfer::trtllm_fp8_block_scale_moe:\s+100%[^\[]*\[(\d{2,4}):([0-5]\d)<")
-_CACHE = re.compile(r"/([0-9a-f]{64})/autotune_configs\.json\s*$")
+_CACHE = re.compile(r"/([0-9a-f]{64})/autotune_configs\.json(?: \(\d+ new, \d+ from previous config\))?\s*$")
+_CONFIGS = re.compile(r"\[Autotuner\]: (Loaded|Saved) ([0-9]{1,9}) configs (?:from|to) ")
 
 
 def observations(lines: Iterable[str]) -> dict[str, Any]:
     """Maxima across observed log events. Captures and tuning occur inside initialization."""
     out: dict[str, Any] = {}
     keys = set()
+    counts: dict[tuple[str, str], int] = {}
     for line in lines:
         if m := _INIT.search(line):
             if "engine_init_s" in out:
@@ -26,6 +28,9 @@ def observations(lines: Iterable[str]) -> dict[str, Any]:
             out["engine_init_s"] = float(m[1])
         if "Using FlashInfer autotune cache file:" in line and (m := _CACHE.search(line)):
             keys.add(m[1])
+        if (event := _CONFIGS.search(line)) and (path := _CACHE.search(line)):
+            pair = path[1], event[1].lower()
+            counts[pair] = max(counts.get(pair, 0), int(event[2]))
         if m := _LOAD.search(line):
             out["model_load_max_s"] = max(out.get("model_load_max_s", 0), float(m[1]))
         if m := _CAPTURE.search(line):
@@ -34,7 +39,10 @@ def observations(lines: Iterable[str]) -> dict[str, Any]:
             elapsed = int(m[1]) * 60 + int(m[2])
             out["moe_tuning_max_s"] = max(out.get("moe_tuning_max_s", 0), elapsed)
     if len(keys) == 1:
-        out["flashinfer_config_digest"] = keys.pop()
+        key = out["flashinfer_config_digest"] = keys.pop()
+        for (digest, action), count in counts.items():
+            if digest == key:
+                out[f"flashinfer_configs_{action}_max"] = count
     return out
 
 
