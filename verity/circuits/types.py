@@ -235,6 +235,9 @@ def range_widths(t: Type, lo: int, hi: int) -> frozenset:
         return frozenset()
     if lo == 0 and hi == t.leaves:
         return t.width_set()
+    whole = t.width_set()
+    if len(whole) == 1:  # every leaf has the one width, so every range does: nothing to remember per range
+        return whole
     try:
         memo = t._ranges
     except AttributeError:
