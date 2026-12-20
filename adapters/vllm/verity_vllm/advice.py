@@ -7,7 +7,7 @@ import enum
 import json
 import types
 import typing
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import cache
 from typing import Any, Literal, get_args, get_origin
@@ -117,7 +117,7 @@ _KIND = {cls: kind for kind, cls in KINDS.items()}
 
 def write(record: Record) -> bytes:
     """The record's one spelling: canonical JSON (sorted keys, no spaces, ASCII) and a newline."""
-    fields = _encode(type(record), record)
+    fields = _encoder(type(record))(record)
     if isinstance(record, Arrive) and not record.salted:
         del fields["salted"]  # Preserve the canonical spelling of every unsalted archive.
     return json.dumps({"kind": _KIND[type(record)], **fields}, sort_keys=True, separators=(",", ":"),
@@ -179,25 +179,30 @@ def _fields(tp: type) -> tuple[tuple[str, Any], ...]:
     return tuple((f.name, hints[f.name]) for f in dataclasses.fields(tp))
 
 
-def _encode(tp: Any, value: Any) -> Any:
-    if tp is int:
-        return value
+@cache
+def _encoder(tp: Any) -> Callable[[Any], Any]:
+    """Build one JSON projection per schema type. Only the projection is shared between writes."""
     origin, args = get_origin(tp), get_args(tp)
     if dataclasses.is_dataclass(tp):
-        return {name: _encode(hint, getattr(value, name)) for name, hint in _fields(tp)}
+        fields = tuple((name, _encoder(hint)) for name, hint in _fields(tp))
+        return lambda value: {name: encode(getattr(value, name)) for name, encode in fields}
     if origin in (types.UnionType, typing.Union):
-        return dict(value) if isinstance(value, Mapping) else _encode(type(value), value)
-    if isinstance(value, enum.Enum):
-        return value.value
+        return lambda value: dict(value) if isinstance(value, Mapping) else _encoder(type(value))(value)
+    if isinstance(tp, type) and issubclass(tp, enum.Enum):
+        return lambda value: value.value
     if origin is tuple:
-        arms = [args[0]] * len(value) if args[-1] is Ellipsis else list(args)
-        return [_encode(a, v) for a, v in zip(arms, value)]
+        if args[-1] is Ellipsis:
+            element = _encoder(args[0])
+            return lambda values: [element(v) for v in values]
+        arms = tuple(map(_encoder, args))
+        return lambda values: [encode(v) for encode, v in zip(arms, values, strict=True)]
     if origin is Mapping:
         key, item = args
+        project = _encoder(item)
         if key is str:
-            return {k: _encode(item, v) for k, v in value.items()}
-        return [[k, _encode(item, v)] for k, v in sorted(value.items())]
-    return value
+            return lambda value: {k: project(v) for k, v in value.items()}
+        return lambda value: [[k, project(v)] for k, v in sorted(value.items())]
+    return lambda value: value
 
 
 def _decode(tp: Any, value: Any, where: str) -> Any:

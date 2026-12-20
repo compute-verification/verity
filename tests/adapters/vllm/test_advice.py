@@ -160,3 +160,22 @@ def test_warm_schema_preserves_step_bytes_and_checks_each_nested_value(monkeypat
         A.parse(respelled(STEP, lambda d: d["spans"][0].update(start=False)))
     with pytest.raises(Refused, match="fields"):
         A.parse(respelled(STEP, lambda d: d["spans"][0].update(offset=d["spans"][0].pop("start"))))
+
+
+def test_step_sorting_preserves_runner_order_and_reads_live_values() -> None:
+    cached = {10: 8, 2: 4}
+    spans = (A.Span(request=10, start=8, length=1), A.Span(request=2, start=4, length=1))
+    step = A.Step(step=0, spans=spans, cached=cached, preempted=(), launch_tokens=2, accepted={})
+    line = A.write(step)
+    assert b'"cached":[[2,4],[10,8]]' in line
+    assert A.parse(line) == step
+    cached.clear()
+    assert b'"cached":[]' in A.write(step)
+    with pytest.raises(Refused, match="advice-malformed"):
+        A.parse(line.replace(b"[[2,4],[10,8]]", b"[[10,8],[2,4]]"))
+
+
+def test_device_capability_cannot_silently_drop_a_component() -> None:
+    device = dataclasses.replace(header().devices[0], capability=typing.cast(Any, (9, 0, 1)))
+    with pytest.raises(ValueError):
+        A.write(header(devices=(device,)))
