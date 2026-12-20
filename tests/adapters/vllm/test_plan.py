@@ -702,3 +702,37 @@ def test_cache_reads_extend_shrink_and_restart_after_a_write() -> None:
     planner.bind(op, target, second, "out", call, arg, [(0, 1), (0, 2)], {})
     assert read(5) == (carried(0, 1), dataclasses.replace(written, call=second), carried(3, 5))
     assert read(0) == ()
+
+
+def test_dispatch_looks_only_as_far_as_the_longest_registered_fusion() -> None:
+    from verity_vllm.kernels.dispatch import NoKernel
+
+    one = StandIn("linear")
+    d = Dispatch(configuration=C, models=MODELS, programs=PROGRAMS, drafter=None, blocks=BLOCKS,
+                 kernels={(GATE_UP[0],): one, GATE_UP: NoKernel(why="missing fused implementation")})
+
+    def op(key: tuple[str, str]) -> Op:
+        return Op(operation=key[0], format=key[1], module="m", layer=None, features=(1, 1), reads={}, writes={})
+
+    class Bounded(list[Op]):
+        def __getitem__(self, at: Any) -> Any:
+            if isinstance(at, slice):
+                assert at.stop is not None and at.stop - at.start <= len(GATE_UP)
+            return super().__getitem__(at)
+
+    program = Bounded([op(GATE_UP[0]), op(GATE_UP[0]), op(GATE_UP[1]), op(GATE_UP[0])])
+    assert d.match(program, 0) == (one, 1)
+    with pytest.raises(Refused, match="missing fused implementation"):
+        d.match(program, 1)
+    assert d.match(program, 3) == (one, 1)
+
+
+def test_zero_padding_is_a_whole_port_without_rows() -> None:
+    from verity_vllm.compiler.plan import _merge
+    from verity_vllm.kernels.kernel import ZeroPad
+
+    zero = ZeroPad()
+    assert _merge([zero]) == [zero]
+    for pieces in ((zero, Advised(rows=1)), (Advised(rows=1), zero), (zero, zero)):
+        with pytest.raises(Refused, match="zero padding must occupy a whole port"):
+            _merge(pieces)
