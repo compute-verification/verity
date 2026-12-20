@@ -377,3 +377,15 @@ def test_a_replay_that_shows_nothing_is_no_pass(capsys) -> None:
     assert R.unshown([shown(0, 0), shown(0, 1, planned=0)], 2) == "block 0 step 0 rank 1 planned no launch"
     assert R.verdict([], "the store holds no epoch") == 1 and "no-evidence: the store holds no epoch" in capsys.readouterr().err
     assert R.verdict([R.row("e", True)], "") == 0 and R.verdict([R.row("e", True), R.row("f", False, "x")], "") == 1
+
+
+def test_all_serving_arms_use_the_same_trial(tmp_path: Path) -> None:
+    trial = R.ServingTrial(configuration="c", checkpoint=tmp_path, workloads="1x8x2,1x8x2", seed=7,
+                           warmup=False, startup_s=123, advice_bits=456)
+    for phase in R.SERVED:
+        args = R.parse(trial.command(phase, tmp_path / phase, stock=tmp_path / "kernel", store=tmp_path / "store"))
+        assert all(getattr(args, k) == value for k, value in vars(trial).items())
+        assert hasattr(args, "stock_topk") == (phase == "plain")
+        assert hasattr(args, "store") == (phase == "record")
+    with pytest.raises(ValueError, match="store"):
+        trial.command("record", tmp_path)

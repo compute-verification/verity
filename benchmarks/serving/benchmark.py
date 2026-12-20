@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
+from benchmarks.serving.protocol import ServingTrial
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
 WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
@@ -1150,17 +1151,18 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         os.environ[SELECTORS] = str(p["selectors"])
     arm, store, checkpoint = str(p["arm"]), out / "store", str(p["checkpoint"])
     bits = ["--advice-bits", str(p["advice_bits"])]
-    served = ["--configuration", configuration, "--checkpoint", checkpoint, "--workloads", one, "--seed",
-              str(p["seed"]), "--startup-s", str(p["startup_s"]), *bits]
-    topk = ["--stock-topk", str(p["stock_topk"])] if p["stock_topk"] else []
+    trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
+                         startup_s=float(p["startup_s"]), advice_bits=int(p["advice_bits"]))
+    stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None
+    provenance_rows = []
     runs: dict[str, list[dict[str, Any]]] = {}
     warm: list[int] = []
     for i, run in order(arm, int(p["passes"])):
         phase = PHASE.get(run, "plain")
-        more = {"record": ["--store", str(store)], "plain": topk}.get(phase, [])
-        main([phase, *served, *more, "--out", str(out / f"{run}-{i}")])
+        main(trial.command(phase, out / f"{run}-{i}", stock=stock_kernel, store=store))
         path = out / f"{run}-{i}" / f"{phase}.json"
         doc = json.loads(path.read_text()) if path.is_file() else {}
+        provenance_rows.append(doc.get("provenance"))
         got = doc.get("workloads", [])
         warm += doc.get("warmups", []) if phase == "record" else []
         runs.setdefault(run, []).append(got[0] if got else row(f"{run} {i}", False, "not served", "no row written"))
@@ -1182,6 +1184,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         {"throughput_ratio": [], "latency_p90_ratio": []}
     write_json(out / "parts.json", {run: [r.get("served") for r in rs] for run, rs in runs.items()})
     held = guard(every, rows("close") if recording else None, rows("replay"), control)
+    if held.held and (not provenance_rows[0] or any(r != provenance_rows[0] for r in provenance_rows)):
+        held = Guard(False, "serving passes lack common provenance")
     measured = runs["control" if arm == "stock" else arm]
     if held.held:   # the pairing `figures_of` holds a trial's two arms to
         try:

@@ -386,24 +386,15 @@ class Job:
                     str(selectors)], {}, []
         if not have_checkpoint and name in ("plain", "settings", "record", "replay"):
             return f"the checkpoint at {checkpoint} (phase checkpoint)"
-        if name == "plain":
-            if stock is None:
+        if name in ("plain", "settings", "record"):
+            if name == "plain" and stock is None:
                 return "vLLM's cooperative top-k built for the card (phase build)"
-            return [py, script, "plain", "--configuration", self.configuration, "--checkpoint", str(checkpoint),
-                    "--stock-topk", str(stock), "--workloads", self.workloads, "--out", str(self.out / "plain")], \
-                serving, [self.plain()]
-        if name == "settings":
-            if selectors is None:
+            if name != "plain" and selectors is None:
                 return "the selectors' build (phase build)"
-            return [py, script, "settings", "--configuration", self.configuration, "--checkpoint", str(checkpoint),
-                    "--workloads", self.workloads, "--out", str(self.out / "settings")], serving, [self.plain("settings")]
-        if name == "record":
-            if selectors is None:
-                return "the selectors' build (phase build)"
+            trial = benchmark().ServingTrial(configuration=self.configuration, checkpoint=checkpoint, workloads=self.workloads)
             store = self.keep / "records" / self.name / "store"
-            return [py, script, "record", "--configuration", self.configuration, "--checkpoint", str(checkpoint),
-                    "--workloads", self.workloads, "--store", str(store), "--out", str(self.out / "record")], \
-                serving, [store]
+            args = trial.command(name, self.out / name, stock=stock, store=store)
+            return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
         store = self.store()
         if store is None and name != "figures":
             return f"a record in {self.keep / 'records'} (phase record{', RECORD=' + self.record if self.record else ''})"
