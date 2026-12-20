@@ -3,13 +3,12 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from collections.abc import Sequence
-from statistics import median
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from benchmarks.serving.client import Transport, drive
-from benchmarks.serving.comparison import valid_measurements
-from benchmarks.serving.evidence import cost, has_request_digests, repeat_issues, trials
+from benchmarks.serving.comparison import medians, trial_cost
+from benchmarks.serving.evidence import has_request_digests, repeat_issues, trials
 from benchmarks.serving.protocol import Window
 from benchmarks.serving.traffic import Traffic, Workload, engine_groups, passes
 
@@ -37,7 +36,7 @@ def measure(server: Transport, traffic: Traffic, group: Sequence[Workload], wind
     return rows
 
 
-def diagnostic(before: list[dict], after: list[dict]) -> dict[str, Any]:
+def diagnostic(before: list[dict], after: list[dict], provenance: Mapping[str, Any]) -> dict[str, Any]:
     """Fixed order can confound the estimate. Report only a complete, token-stable series."""
     def order(rows: list[dict]) -> list[tuple[str, int]]:
         return [(r["name"], r.get("repeat", -1)) for r in rows]
@@ -50,18 +49,19 @@ def diagnostic(before: list[dict], after: list[dict]) -> dict[str, Any]:
         recorded = right[name]
         series = controls + recorded
         issues = repeat_issues(series, isolated=True)
-        if not all(valid_measurements(r.get("served") or {}) for r in series):
-            issues.append("missing or invalid timing")
         if [r.get("repeat") for r in controls] != list(range(len(controls))):
             issues.append("missing or reordered repeats")
         if len(controls) < 2 or not all(map(has_request_digests, series)):
             issues.append("missing repeats or request fingerprints")
-        if any(not r.get("recorded_requests") or len(r["recorded_requests"]) != r["served"]["requests"]
+        if any(not r.get("recorded_requests") or len(r["recorded_requests"]) != (r.get("served") or {}).get("requests")
                for r in recorded):
             issues.append("missing recorded request evidence")
-        if issues:
-            result[name] = {"issues": issues}
-        else:
-            pairs = [cost(a["served"], b["served"]) for a, b in zip(controls, recorded, strict=True)]
-            result[name] = {"pairs": pairs, "median": {k: median(p[k] for p in pairs) for k in pairs[0]}}
+        pairs = []
+        if not issues:
+            for a, b in zip(controls, recorded, strict=True):
+                try:
+                    pairs.append(trial_cost(a["served"], b["served"], provenance))
+                except (TypeError, ValueError) as e:
+                    issues.append(f"trial {a['repeat']} {e}")
+        result[name] = {"issues": issues} if issues else {"pairs": pairs, "median": medians(pairs)}
     return result

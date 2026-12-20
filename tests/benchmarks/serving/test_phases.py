@@ -740,11 +740,11 @@ def test_hook_control_uses_one_warm_engine_and_replays_only_recorded_trials(toy,
     assert all("epoch" not in row for row in doc["hook_control"])
     before, after = doc["hook_control"], doc["workloads"]
     assert all(r["warmup_close_s"] >= 0 and r["boundary_tokens"] == 1 for r in after)
-    for change in ({"outputs": ["tokens:" + "0" * 64]}, {"recorded_requests": []},
+    for change in ({"served": None}, {"outputs": ["tokens:" + "0" * 64]}, {"recorded_requests": []},
                    {"requests_sha256": before[0]["requests_sha256"]}, {"warmup_before_isolation_sha256": None}):
         bad = [after[0] | change, after[1]]
-        assert "issues" in R.hook_control.diagnostic(before, bad)["1x1x2@1/256"]
-    assert "issues" in R.hook_control.diagnostic(before, after[:-1])
+        assert "issues" in R.hook_control.diagnostic(before, bad, doc["provenance"])["1x1x2@1/256"]
+    assert "issues" in R.hook_control.diagnostic(before, after[:-1], doc["provenance"])
     assert R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")]) == 0
     assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]),
                    "--out", str(tmp_path / "replay")]) == 0
