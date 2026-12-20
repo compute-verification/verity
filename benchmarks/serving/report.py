@@ -12,7 +12,7 @@ from typing import Any
 from benchmarks.serving.benchmark import Unmatched, cost, paired, replay_evidence, trials, write_json
 
 COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
-TIMES = ("startup_s", "warmup_s", "close_s")
+TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s")
 
 
 def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict]) -> dict[str, Any]:
@@ -83,7 +83,7 @@ def report(root: Path) -> dict[str, Any]:
         comparisons[f"{arm}_over_{base}"] = {
             name: compare(docs[base], docs[arm], name, left.get(name, []), right.get(name, []))
             for name in sorted(left.keys() | right.keys())}
-    raw = {arm: [{k: row[k] for k in ("name", "engine", "epoch", "pass", "reason", *TIMES, "served") if k in row}
+    raw = {arm: [{k: row[k] for k in ("name", "engine", "epoch", "boundary_tokens", "pass", "reason", *TIMES, "served") if k in row}
                  for row in doc.get("workloads", [])] for arm, doc in docs.items()}
     phases, epochs = {}, {}
     for phase in ("close", "replay"):

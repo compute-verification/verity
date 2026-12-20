@@ -138,3 +138,8 @@ nor a new seed alone guarantees that timed requests have no prefix in common wit
 rank rows, launch totals, sampled ID verdicts and emitted counts against the measured output count. Empty
 evidence, plans-only diagnostics and older captures without rank counts cannot establish coverage. This
 field is independent of the stock comparison and of circuit precheck.
+
+A one-token request can wake the engine to close an epoch. The recorder opens the next epoch before
+it schedules that request. Each recorded row lists these leading `boundary_tokens`. They count toward
+replay coverage and stay outside the timed HTTP workload. `warmup_close_s` measures closing warmup
+separately from warmup itself. Older published rows lack this split.

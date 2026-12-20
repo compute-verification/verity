@@ -100,6 +100,8 @@ def test_a_warmed_workload_is_timed_in_the_epoch_after_its_warm_up_which_close_a
     assert rc == 0 and got["warmups"] == [0, 2] and [r["epoch"] for r in got["workloads"]] == [1, 3]
     assert all({"startup_s", "warmup_s", "close_s", "served"} <= set(r) for r in got["workloads"])
     assert got["provenance"]["warmup"] is True
+    assert all(r["boundary_tokens"] == 1 and r["warmup_close_s"] >= 0 for r in got["workloads"])
+    assert [r["served"]["output_tokens"] for r in got["workloads"]] == [2, 3]
     assert [r["served"]["output_tokens"] for r in got["workloads"]] == [2, 3]
     assert [n for n, _ in R.epochs(tmp_path / "store")] == [1, 3]
     assert R.main(["close", "--store", str(tmp_path / "store"), "--out", str(tmp_path / "close")]) == 0
@@ -112,6 +114,7 @@ def test_the_list_runs_each_workload_as_its_own_epoch_on_one_engine_per_boundary
     assert [(r["name"], r["pass"], r["epoch"], r["engine"]) for r in got["workloads"]] == [
         ("1x1x2@1/256", True, 0, 0), ("2x2x3@2/256", True, 1, 0), ("1x1x4@1/2", True, 3, 1)]
     assert [r["served"]["output_tokens"] for r in got["workloads"]] == [2, 6, 4]
+    assert [r["boundary_tokens"] for r in got["workloads"]] == [0, 1, 0]
     assert all(r["dataset"].startswith("generated:token-requests/v1:seed=0:") for r in got["workloads"])
     store = tmp_path / "store"
     assert [n for n, _ in R.epochs(store)] == [0, 1, 3]

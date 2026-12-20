@@ -445,14 +445,19 @@ def closed(layout: Any, following: Any) -> bool:
     return (following.boundary(0) / INDEX).exists()
 
 
-def served_close(server: Server, layout: Any, following: Any, poke: Mapping[str, Any], tries: int = 30) -> None:
+def served_close(server: Server, layout: Any, following: Any, poke: Mapping[str, Any], tries: int = 30) -> int:
     """Ask serving to close ``layout``'s epoch and wait until it has, sending ``poke`` while it is open: serving closes
-    it at its next step. Nothing is compiled here (`close` does that from the files)."""
+    it at its next step. The recorder opens the next epoch before running the waiting requests. Return the number
+    of one-token controls served in that next epoch. They are replayed but never timed as workload requests."""
     layout.stop.touch()
-    for _ in range(tries):
+    for sent in range(tries):
         if closed(layout, following):
-            return
-        server.post(poke)
+            return sent
+        response = server.post(poke)
+        if response["usage"]["completion_tokens"] != 1:
+            raise RuntimeError("expected a single boundary token")
+    if closed(layout, following):
+        return tries
     raise RuntimeError(f"serving did not close epoch {layout.directory} in {tries} steps")
 
 
@@ -571,6 +576,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             continue
         startup_s = round(time.monotonic() - start, 1)
         n = first_free(store) if store is not None else None
+        boundary_tokens = 0
         try:
             for w in group:
                 if ended is not None:
@@ -591,12 +597,15 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                         if a.prefix_policy == "isolated":
                             warm = isolate(warm, w.name, repeat, warmup=True)
                         drive(server, warm, w.concurrency)
+                        more["warmup_s"] = time.monotonic() - t
                         if store is not None and n is not None and Layout(store / str(n)).advice.exists():
-                            served_close(server, Layout(store / str(n)), Layout(store / str(n + 1)),
-                                         {**warm[0], "prompt": warm[0]["prompt"][:1], "max_tokens": 1})
+                            t = time.monotonic()
+                            poke = {**warm[0], "prompt": warm[0]["prompt"][:1], "max_tokens": 1}
+                            boundary_tokens = served_close(server, Layout(store / str(n)), Layout(store / str(n + 1)),
+                                                           poke)
+                            more["warmup_close_s"] = time.monotonic() - t
                             warmups.append(n)
                             n += 1
-                        more["warmup_s"] = round(time.monotonic() - t, 1)
                     more["served"], more["outputs"] = drive(server, requests, w.concurrency)
                 except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
                     told = refusal(log, 1, at)
@@ -605,11 +614,12 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                     layout, following = Layout(store / str(n)), Layout(store / str(n + 1))
                     if layout.advice.exists():
                         more["epoch"] = n
+                        more["boundary_tokens"] = boundary_tokens
                         try:
                             t = time.monotonic()
                             poke = {**requests[0], "prompt": requests[0]["prompt"][:1], "max_tokens": 1}
-                            served_close(server, layout, following, poke)
-                            more["close_s"] = round(time.monotonic() - t, 1)
+                            boundary_tokens = served_close(server, layout, following, poke)
+                            more["close_s"] = time.monotonic() - t
                             n += 1
                         except Exception as e:  # noqa: BLE001 -- serving that cannot close ends the list
                             failed = failed or (type(e).__name__, str(e)[:2000])
@@ -1132,7 +1142,10 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
         for r in rows:
             if counts.setdefault(r.step, r.served_tokens) != r.served_tokens:
                 return f"{label} emitted token count differs across ranks"
-        if sum(counts.values()) != total:
+        controls = record.get("boundary_tokens", 0)
+        if type(controls) is not int or controls < 0 or any(counts.get(i) != 1 for i in range(controls)):
+            return f"{label} invalid boundary token evidence"
+        if sum(counts.values()) != total + controls:
             return f"{label} emitted token count differs from serving"
         launches = sum(r.planned for r in rows)
         if (figure.get("planned"), figure.get("aligned"), figure.get("steps"), figure.get("steps_tokens_equal")) != (

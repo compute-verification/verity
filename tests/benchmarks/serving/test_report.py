@@ -88,3 +88,8 @@ def test_replay_coverage_binds_the_measured_epoch_to_every_rank_and_step() -> No
     assert check([r | {"served_tokens": 1} if r["step"] else r for r in rows])
     for change in ({"step": 4}, {"rank": 8}, {"aligned": 2}, {"tokens": False}, {"served_tokens": 0}):
         assert check(rows[:-1] + [rows[-1] | change])
+    controlled = [r if r["step"] else r | {"served_tokens": 1} for r in rows]
+    assert check(controlled)
+    measured[0]["boundary_tokens"] = 1
+    assert check(controlled) is None
+    assert check(rows)
