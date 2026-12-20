@@ -64,6 +64,7 @@ class Recorded:
     def __init__(self, engine: SecondEngine, out: IO[str], *, capture_kept: bool = False) -> None:
         self._engine, self._out = engine, out
         self._capture_kept = capture_kept
+        self.first_missing: tuple[str, str] | None = None
         self._pending: Sequence[Collection[Moment]] = ()
         self._read: set[tuple[int, int, str, bool]] = set()
 
@@ -83,6 +84,9 @@ class Recorded:
         self._capture_kept = False
 
     def _write(self, record: Mapping[str, Any]) -> None:
+        if "read" in record and "refused" in record and self.first_missing is None:
+            reason, detail = record["refused"]
+            self.first_missing = reason, f"read {record['read']}: {detail}"
         self._out.write(json.dumps(record, sort_keys=True, default=_plain) + "\n")
         self._out.flush()
 

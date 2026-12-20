@@ -310,6 +310,25 @@ class Aligned:
     token_error: str | None = None
 
 
+def capture_steps(epoch: Epoch) -> int:
+    """Run the second engine with alignment's retention plan. The recording engine saves the observations.
+
+    This checks the rank count and nonempty launches, leaving signature, source and token checks to offline
+    alignment. It neither emits a circuit nor asks for application values.
+    """
+    if epoch._released:
+        raise Refused("values-unavailable", "the epoch's values are released")
+    count = 0
+    for block in epoch._compiler.replay_blocks:
+        for plan, seen, _ in _replaying(epoch, block, block.steps, {}):
+            if not all(seen) or not all(plan.launches):
+                raise Refused("launch-diverged", f"step {plan.step}: empty rank in capture or plan")
+            count += 1
+    if count == 0:
+        raise Refused("values-unavailable", "no step captured")
+    return count
+
+
 def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
     """Every replay block of ``epoch`` replayed from its plans alone, as `Epoch.materialize_io` replays it, with no
     circuit: where the circuit is refused too. A step's refusal outside alignment ends its replay block, each rank of it

@@ -98,3 +98,12 @@ def test_failed_alignment_keeps_unread_slots_before_the_next_step_and_at_finish(
     again.step(NS(step=3), (), (), ())
     with pytest.raises(Refused, match="not in the stream"):
         again.read(0, 10, "application", True)
+
+
+def test_capture_reports_an_oversized_retained_read(tmp_path: Path) -> None:
+    with (tmp_path / "0.jsonl").open("w") as f:
+        live = Recorded(Engine(), f, capture_kept=True)
+        live.step(NS(step=0), (), (), ({(1, "big", True)},))
+        live.finish_capture()
+        assert live.first_missing and live.first_missing[0] == "values-unavailable"
+        assert "more than the stream holds" in live.first_missing[1]

@@ -337,3 +337,52 @@ def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path
     assert len({batch[0]["cache_salt"] for batch in posted}) == 4
     assert all(batch[0]["cache_salt"] == batch[1]["cache_salt"] for batch in posted)
     assert [r["prompt"] for r in posted[1]] == [r["prompt"] for r in posted[3]]
+
+
+def test_capture_defers_emission_and_alignment_and_preserves_the_store(toy, tmp_path: Path, monkeypatch) -> None:
+    from verity_vllm.adapter import Epoch
+
+    store, out = tmp_path / "store", tmp_path / "capture"
+    rc, recorded = record(toy, tmp_path / "record", store, "1x1x3/2,1x1x2", warmup=True)
+    assert rc == 0
+    snapshot = {p: p.read_bytes() for p in store.rglob("*") if p.is_file()}
+    args = ["capture", "--store", str(store), "--checkpoint", str(toy["checkpoint"]), "--out", str(out)]
+    with monkeypatch.context() as m:
+        def unexpected(*args):
+            pytest.fail("capture must leave verification and materialization to separate phases")
+        m.setattr(Epoch, "end_epoch", unexpected)
+        m.setattr(R, "alignment", unexpected)
+        m.setattr(R, "materialize", unexpected)
+        assert R.main(args) == 0
+    assert {p: p.read_bytes() for p in store.rglob("*") if p.is_file()} == snapshot
+    assert not (out / "replay.json").exists()
+    doc = json.loads((out / "capture.json").read_text())
+    assert doc["capture_only"] and [r["epoch"] for r in doc["epochs"]] == [r["epoch"] for r in recorded["workloads"]]
+    for r in doc["epochs"]:
+        assert r["captured_steps"] > 0 and "aligned" not in r and "materialize" not in r
+        assert {"planning_s", "capture_s"} <= r["timings"].keys()
+        stream = out / "launches" / f"{r['epoch']}.jsonl"
+        assert R.main(["align", "--store", str(store), "--launches", str(stream), "--out", str(tmp_path / "check")]) == 0
+        checked = json.loads((tmp_path / "check/align.json").read_text())["epochs"][0]["aligned"]
+        assert checked["steps_tokens_equal"] == checked["steps"] == r["captured_steps"]
+        assert checked["aligned"] == checked["planned"] > 0
+    with pytest.raises(ValueError, match="fresh output"):
+        R.main(args)
+
+
+def test_capture_keeps_the_trace_but_fails_a_missing_retained_read(toy, tmp_path: Path, monkeypatch) -> None:
+    from verity_vllm.errors import Refused
+
+    store, out = tmp_path / "store", tmp_path / "capture"
+    assert record(toy, tmp_path / "record", store, "1x1x2")[0] == 0
+
+    def missing(*args):
+        raise Refused("values-unavailable", "absent sampler")
+
+    monkeypatch.setattr(E.Second, "read", missing)
+    args = ["capture", "--store", str(store), "--checkpoint", str(toy["checkpoint"]), "--out", str(out)]
+    assert R.main(args + ["--epochs", "0,9"]) == 1
+    assert R.main(args) == 1
+    row = json.loads((out / "capture.json").read_text())["epochs"][0]
+    assert not row["pass"] and row["reason"] == "values-unavailable"
+    assert "absent sampler" in (out / "launches/0.jsonl").read_text()

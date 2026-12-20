@@ -147,3 +147,22 @@ A one-token request can wake the engine to close an epoch. The recorder opens th
 it schedules that request. Each recorded row lists these leading `boundary_tokens`. They count toward
 replay coverage and stay outside the timed HTTP workload. `warmup_close_s` measures closing warmup
 separately from warmup itself. Older published rows lack this split.
+
+## Collect observations for offline diagnosis
+
+For a short, separately authorized second-engine session, the optional `capture` phase takes a complete
+recording store and checkpoint. It loads the plans, restores each replay block and requests all alignment
+inputs. It writes only to a separate output directory. Use a new directory per attempt. The default
+`replay` phase and node schedule remain unchanged.
+
+~~~sh
+python benchmarks/serving/benchmark.py capture --checkpoint DIR --store STORE --epochs 1,3 --out CAP
+python benchmarks/serving/benchmark.py align --store POSTED --launches CAP/launches/1.jsonl --out CHECK/1
+python benchmarks/serving/benchmark.py align --store POSTED --launches CAP/launches/3.jsonl --out CHECK/3
+~~~
+
+Use the measured epoch numbers in `record.json`. On CPU, POSTED can be the published subset of STORE.
+A missing or oversized retained read fails capture and leaves the trace for diagnosis. A successful
+`capture.json` only reports collection. Run alignment against every captured epoch to check signatures,
+sources and emitted IDs. The optional `align --plans-only` also skips circuit emission. Neither collection
+nor offline alignment materializes application values. Use ordinary close and replay for that evidence.

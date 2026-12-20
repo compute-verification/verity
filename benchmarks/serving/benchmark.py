@@ -798,14 +798,23 @@ def verdict(rows: Sequence[Mapping[str, Any]], what: str) -> int:
     return 0 if rows and all(r["pass"] for r in rows) else 1
 
 
-def replay(a: argparse.Namespace) -> int:
+def second_pass(a: argparse.Namespace) -> int:
     """Each epoch of ``a.store`` (``a.epochs``, else every one serving closed) replayed on one second engine and
     aligned against its plans, each a row, writing the launch stream to ``OUT/launches/N.jsonl``; where its circuit
-    is stated, each block of ``a.blocks`` materialized alone."""
+    is stated, each block of ``a.blocks`` materialized alone. Capture only runs the engine and archives the
+    retained inputs for later alignment. Its output is separate from replay and never copied into the store."""
+    from verity_vllm.adapter import capture_steps
     from verity_vllm.errors import Refused
     from verity_vllm.recorder.arming import REPLAY
     from verity_vllm.replay.stream import Recorded
 
+    capture_only = a.command == "capture"
+    report_path = a.out / f"{a.command}.json"
+    launches = a.out / "launches"
+    if capture_only and (report_path.exists() or launches.exists()):
+        raise ValueError("capture needs a fresh output directory")
+    if capture_only and a.out.resolve().is_relative_to(a.store.resolve()):
+        raise ValueError("capture output must be outside the store")
     a.out.mkdir(parents=True, exist_ok=True)
     clean_environment()
     configuration = named(configuration_of(a.store, a.configuration))
@@ -834,10 +843,13 @@ def replay(a: argparse.Namespace) -> int:
 
     rows: list[dict[str, Any]] = []
     result = {"configuration": configuration.name, "store": str(a.store), "epochs": rows}
-    picked = [n for n, _ in epochs(a.store) if a.epochs is None or n in a.epochs]
+    if capture_only:
+        result["capture_only"] = True
     names = dict(epochs(a.store))
-    launches = a.out / "launches"
-    launches.mkdir(exist_ok=True)
+    if capture_only and a.epochs is not None and set(a.epochs) - names.keys():
+        return verdict([], "requested epoch absent from store")
+    picked = [n for n in names if a.epochs is None or n in a.epochs]
+    launches.mkdir(exist_ok=not capture_only)
     try:
         for n in picked:
             timings: dict[str, float] = {}
@@ -846,17 +858,25 @@ def replay(a: argparse.Namespace) -> int:
                 capture = None
                 try:
                     opening = time.monotonic()
-                    with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits) as (epoch, refused):
+                    with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits,
+                                 plans_only=capture_only) as (epoch, refused):
                         checking = time.monotonic()
-                        timings["reclose_s"] = checking - opening
+                        timings["planning_s" if capture_only else "reclose_s"] = checking - opening
                         try:
-                            more["aligned"], failed = alignment(epoch, configuration.world)
+                            if capture_only:
+                                more["captured_steps"] = capture_steps(epoch)
+                            else:
+                                more["aligned"], failed = alignment(epoch, configuration.world)
                         finally:
                             if capture is not None:
                                 capture.finish_capture()
                             # The first restore lazily constructs the shared second engine.
-                            timings["replay_and_align_s"] = time.monotonic() - checking - timings.get("engine_init_s", 0)
-                        if refused is None:
+                            elapsed = time.monotonic() - checking - timings.get("engine_init_s", 0)
+                            timings["capture_s" if capture_only else "replay_and_align_s"] = elapsed
+                        if capture_only:
+                            assert capture is not None
+                            failed = capture.first_missing
+                        elif refused is None:
                             reading = time.monotonic()
                             more["materialize"] = materialize(epoch, a.blocks)
                             timings["materialize_s"] = time.monotonic() - reading
@@ -866,16 +886,18 @@ def replay(a: argparse.Namespace) -> int:
                     failed = (e.reason, e.detail)
                 except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is replayed
                     failed = (type(e).__name__, str(e)[:2000])
-            (a.store / "launches").mkdir(exist_ok=True)
-            shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
+            if not capture_only:
+                (a.store / "launches").mkdir(exist_ok=True)
+                shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
             rows.append(row(names.get(n) or str(n), failed is None, *(failed or (None, None)), time.monotonic() - start,
                             epoch=n, launches=str(launches / f"{n}.jsonl"), **more))
-            write_json(a.out / "replay.json", result)
+            write_json(report_path, result)
     finally:
         if shared and not isinstance(shared[0], Exception):
             shared[0].close()
-    write_json(a.out / "replay.json", result)
-    write_json(a.store / "replay.json", result)
+    write_json(report_path, result)
+    if not capture_only:
+        write_json(a.store / "replay.json", result)
     return verdict(rows, f"{a.store} holds none of the epochs asked for")
 
 
@@ -1046,10 +1068,13 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         elif arm == "record":
             s.add_argument("--store", type=Path, required=True, help="the store the epochs are recorded in")
     s = sub.add_parser("close", help="compile each closed epoch of a store from its files; no GPU")
+    sub.add_parser("capture", help="archive second-engine observations for offline alignment without circuit emission")
     s = sub.add_parser("replay", help="replay and align each closed epoch of a store on a second engine")
-    s.add_argument("--checkpoint", type=Path, required=True)
     s.add_argument("--blocks", default="0", help="each epoch's blocks to materialize, by index: I,J,... or all")
-    s.add_argument("--epochs", type=lambda t: [int(x) for x in t.split(",")], default=None)
+    for name in ("capture", "replay"):
+        s = sub.choices[name]
+        s.add_argument("--checkpoint", type=Path, required=True)
+        s.add_argument("--epochs", type=lambda t: [int(x) for x in t.split(",")], default=None)
     s = sub.add_parser("align", help="align an epoch against the launch stream replay wrote; no GPU")
     s.add_argument("--launches", type=Path, required=True)
     s.add_argument("--plans-only", action="store_true", help="diagnose alignment without circuit emission or its advice check")
@@ -1057,7 +1082,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s = sub.add_parser("figures", help="each workload's figures from what the phases wrote")
     s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")
     s.add_argument("--settings", type=Path, default=None, help="settings' settings.json")
-    for name in ("close", "replay", "align", "figures"):
+    for name in ("close", "capture", "replay", "align", "figures"):
         s = sub.choices[name]
         s.add_argument("--store", type=Path, required=name != "figures")
         s.add_argument("--configuration", default=None, help="default: the one record.json names")
@@ -1080,7 +1105,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(143))
     if a.command in SERVED:
         return serve(a.command, a)
-    return {"close": close, "replay": replay, "align": align_again, "figures": figures}[a.command](a)
+    if a.command in ("capture", "replay"):
+        return second_pass(a)
+    return {"close": close, "align": align_again, "figures": figures}[a.command](a)
 
 
 ARMS = ("stock", "settings", "recording", "commitments", "pouw", "memory", "attester", "all")
