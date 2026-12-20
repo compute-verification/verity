@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.serving.benchmark import summary, write_json
+from benchmarks.serving.benchmark import write_json
+from benchmarks.serving.client import summary
 from benchmarks.serving.report import report
 
 
@@ -135,5 +136,28 @@ def test_paced_load_only_compares_delivery_and_latency(tmp_path: Path) -> None:
     result = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
     assert result["median"] == {"delivered_throughput_ratio": 1, "latency_p50_ratio": 1, "latency_p90_ratio": 1}
     doc["workloads"][0]["served"]["last_arrival_s"] = 0.5
+    write_json(path, doc)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+
+
+def test_stream_report_preserves_zero_bursts_without_inventing_ratios(tmp_path: Path) -> None:
+    import json
+
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"]["response_mode"] = "stream"
+        for r in doc["workloads"]:
+            r["served"].update(ttft_p95_s=.1 if arm == "plain" else .11, tpot_requests=1, tpot_p95_s=.02)
+        if arm == "plain":
+            doc["workloads"][1]["served"]["tpot_p95_s"] = 0
+        write_json(path, doc)
+    result = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+    assert result["median"]["ttft_p95_ratio"] == pytest.approx(1.1)
+    assert result["samples"][0]["tpot_p95_ratio"] == 1
+    assert "tpot_p95_ratio" not in result["median"]
+    assert result["median"]["tpot_p95_delta_s"] == .01
+    del doc["workloads"][0]["served"]["ttft_p95_s"]
     write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]

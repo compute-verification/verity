@@ -456,3 +456,31 @@ def test_record_rejects_changed_http_token_even_at_equal_length(toy, tmp_path: P
     assert rc == 1 and row["reason"] == "unmatched emissions"
     assert row["served"]["output_tokens"] == 2 and "recorded_requests" not in row
     assert "differs from emitted IDs" in row["detail"]
+
+
+def test_interleaved_streaming_drives_stock_record_control_and_replays(toy, tmp_path, monkeypatch) -> None:
+    from benchmarks.serving.streaming import completion
+
+    original = Simulated.post
+
+    def stream(self, body):
+        assert body["stream"] and body["return_token_ids"] and body["stream_options"] == {"include_usage": True}
+        response = original(self, body)
+        ids = response["choices"][0]["token_ids"]
+        events = [{"choices": [{"index": 0, "token_ids": [t],
+                                "finish_reason": "length" if i + 1 == len(ids) else None}]}
+                  for i, t in enumerate(ids)]
+        events.append({"choices": [], "usage": response["usage"]})
+        return completion([b"data: " + json.dumps(e).encode() for e in events] + [b"data: [DONE]"])
+
+    monkeypatch.setattr(Simulated, "post", stream)
+    measured = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "dataset": "2x2x3",
+                                 "concurrency": 1, "response_mode": "stream", "passes": 2}, tmp_path)
+    assert measured.guard.held, measured.guard
+    parts = json.loads((tmp_path / "parts.json").read_text())
+    assert set(parts) == {"stock", "recording", "control"}
+    for rows in parts.values():
+        assert len(rows) == 2
+        for row in rows:
+            assert row["token_chunks"] == 6 and row["tpot_requests"] == 2
+            assert 0 < row["ttft_p95_s"] <= row["wall_s"] and row["tpot_p95_s"] >= 0

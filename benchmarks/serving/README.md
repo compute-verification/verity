@@ -126,6 +126,38 @@ repeat across rows sharing an engine. The report keeps warmup and boundary close
 and reports offline close, replay and circuit precheck separately. A successful serving comparison alone
 establishes neither exact replay nor the cost of proof generation.
 
+### Streaming latency
+
+Use `--response-mode stream` in each serving phase, the session job or the interleaved benchmark.
+The shell accepts `SERVING_RESPONSE_MODE=stream`. Full responses remain the default. The mode
+is part of provenance. The request digest includes the actual stream flags and usage option.
+
+| Interface | Responsibility |
+|---|---|
+| [ServingTrial](protocol.py) | Carry the same request, timing and cache policy into each arm. |
+| [Transport.post](client.py) | Submit one body. The client owns scheduling, timestamps, validation and aggregation. |
+| [completion](streaming.py) | Decode the pinned vLLM single-choice completions stream. Normalize token IDs for the same post-pass digest as full responses. |
+| [bind and verify](emissions.py) | Match HTTP completions to local prompts and audit the posted outputs against replay. |
+| [report](report.py) | Qualify paired repeats and report serving metrics independently of replay coverage. |
+
+The [pinned server](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/entrypoints/openai/completion/serving.py)
+sends one JSON object per data line. The client requires generated IDs, a successful finish, final
+usage with the matching token count, and the terminal marker. It ignores prompt IDs and heartbeats.
+No text reconstruction is used.
+
+- `ttft_p95_s` measures time to the first generated ID observed by the client. Paced trials include
+  dispatch lag. Unpaced trials start at dispatch.
+- `tpot_p95_s` is the p95 over per-request (last ID time − first ID time) / (generated tokens − 1).
+  `tpot_requests` counts eligible multi-token requests. A single burst has zero observed decode
+  duration. No ratio is formed against zero. A median ratio requires a defined ratio in every pair.
+- `max_chunk_gap_s` measures the longest gap between token-bearing chunks within a request.
+  `token_chunks` counts those chunks across the pass. A speculative burst has one arrival time.
+  These are client observations, with no visibility into token spacing inside a chunk.
+
+For a quick CPU contract check run `python -m pytest tests/benchmarks/serving/test_streaming.py`.
+The fixture exercises a local HTTP server. Live endpoint compatibility and sustained capacity require
+separate measurements.
+
 ### Offered load
 
 The default keeps up to the selected concurrency busy. For a paced trial, use a positive

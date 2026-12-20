@@ -27,7 +27,6 @@ import time
 import tomllib
 import urllib.request
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,7 +34,8 @@ from typing import Any, NamedTuple
 
 from benchmarks import workload as W
 from benchmarks.serving import emissions
-from benchmarks.serving.protocol import PREFIX_POLICIES, ServingTrial, check_rate, isolate
+from benchmarks.serving.client import drive, post, quantile
+from benchmarks.serving.protocol import PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, check_rate, isolate
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
 WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
@@ -308,22 +308,6 @@ def replaying(configuration: str) -> str:
     return json.dumps({"configuration": configuration, "extensions": EXTENSIONS}, sort_keys=True)
 
 
-def quantile(xs: Sequence[float], q: float) -> float:
-    s = sorted(xs)
-    k = (len(s) - 1) * q
-    lo, hi = math.floor(k), math.ceil(k)
-    return s[lo] + (s[hi] - s[lo]) * (k - lo)
-
-
-def summary(served: Sequence[tuple[float, int]], wall_s: float) -> dict[str, float]:
-    """An arm's figures from each request's (latency in seconds, output tokens) and the pass's wall time."""
-    latencies = [s for s, _ in served]
-    tokens = sum(n for _, n in served)
-    return {"requests": len(served), "output_tokens": tokens, "wall_s": wall_s, "tokens_per_s": tokens / wall_s,
-            "latency_p50_s": quantile(latencies, 0.5), "latency_p90_s": quantile(latencies, 0.9),
-            "latency_max_s": max(latencies)}
-
-
 def cost(plain: Mapping[str, float], recorded: Mapping[str, float]) -> dict[str, float]:
     """The recording arm over the plain one: its throughput and latencies as ratios, and the extra serving time a
     token in percent."""
@@ -365,59 +349,6 @@ def chosen(text: str, count: int) -> list[int]:
 
 def vocab(checkpoint: Path) -> int:
     return int(json.loads((checkpoint / "config.json").read_text())["vocab_size"])
-
-
-def post(port: int, body: Mapping[str, Any]) -> dict:
-    request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(request, timeout=3600) as r:  # noqa: S310
-        return json.loads(r.read())
-
-
-def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: int,
-          arrivals: Sequence[float] | None = None) -> tuple[dict[str, float], list[str]]:
-    """Under offered load, latency includes waiting for a free client. Never rebase a late request."""
-    if not requests:
-        raise ValueError("empty serving workload")
-    if arrivals is not None and (len(arrivals) != len(requests) or
-                                 any(not math.isfinite(t) or t < 0 or (i and t < arrivals[i - 1])
-                                     for i, t in enumerate(arrivals))):
-        raise ValueError("expected one finite ordered arrival per request")
-
-    def one(i: int) -> tuple[float, float, dict]:
-        due = None if arrivals is None else start + arrivals[i]
-        sent = time.monotonic()
-        got = server.post(requests[i])
-        end = time.monotonic()
-        return end - sent, 0.0 if due is None else sent - due, got
-
-    with ThreadPoolExecutor(min(concurrency, len(requests))) as pool:
-        start = time.monotonic()
-        if arrivals is None:
-            served = list(pool.map(one, range(len(requests))))
-        else:
-            # Only the producer sleeps. Future arrivals consume no worker threads.
-            pending = []
-            for i, offset in enumerate(arrivals):
-                if (delay := start + offset - time.monotonic()) > 0:
-                    time.sleep(delay)
-                pending.append(pool.submit(one, i))
-            served = [future.result() for future in pending]
-        wall = time.monotonic() - start
-    outputs = []
-    for _, _, got in served:
-        choices = got.get("choices", ())
-        ids = [c.get("token_ids") for c in choices]
-        if (not ids or any(not isinstance(row, list) or not row or any(type(t) is not int or t < 0 for t in row)
-                           for row in ids) or sum(map(len, ids)) != got["usage"]["completion_tokens"]):
-            raise ValueError("missing or inconsistent completion token IDs")
-        outputs.append(emissions.token_digest(ids))
-    figures = summary([(http + lag, got["usage"]["completion_tokens"]) for http, lag, got in served], wall)
-    if arrivals is not None:
-        lags = [lag for _, lag, _ in served]
-        figures.update(last_arrival_s=arrivals[-1], dispatch_lag_p90_s=quantile(lags, 0.9),
-                       dispatch_lag_max_s=max(lags), http_p90_s=quantile([http for http, _, _ in served], 0.9))
-    return figures, outputs
 
 
 #: what vLLM's engine core logs as it dies starting (vllm/v1/engine/core.py run_engine_core)
@@ -603,11 +534,14 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                                          "environment": overrides,
                                          "stock_topk_rebuilt": plain is not None},
                               "warmups": warmups, "workloads": rows}
+    result["provenance"]["response_mode"] = a.response_mode
     result["provenance"]["traffic"] = {"rate": a.rate, "timing_seed": a.timing_seed}
 
     def prepare(w: Workload, repeat: int, warmup: bool) -> tuple[str, list[dict], list[float] | None]:
         scheduled = w.schedule(served["model"], vocab_size, a.seed + int(warmup), a.rate, a.timing_seed)
         requests = [body for _, body in scheduled.requests]
+        if a.response_mode == "stream":
+            requests = [dict(body, stream=True, stream_options={"include_usage": True}) for body in requests]
         if a.prefix_policy == "isolated":
             requests = isolate(requests, w.name, repeat, warmup=warmup)
         arrivals = [t for t, _ in scheduled.requests] if a.rate else None
@@ -1152,6 +1086,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
                        help="serve each workload's shape once, with the next seed's requests, before its timed pass")
         s.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
                        help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
+        s.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")
         s.add_argument("--rate", type=float, default=0.0, help="offered requests/s, zero for unpaced")
         s.add_argument("--timing-seed", type=int, default=0)
         s.add_argument("--port", type=int, default=0, help="0: a free one")
@@ -1353,7 +1288,8 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "arm": "recording", "prefix_policy": "shared", "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
+    "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
+    "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
     "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
 """``dataset`` is an input dataset's name or `W.SPELLED`, whose ids are generated from ``seed``; ``concurrency`` 0 sends
@@ -1363,6 +1299,8 @@ all of a pass's requests at once."""
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
     """``passes`` passes of the workload, each served by stock, the arm and stock again in `order`, one engine start a
     serve, each recorded pass its own epoch; then close and replay over the recorded epochs; outputs under ``out``."""
+    if p["response_mode"] not in RESPONSE_MODES:
+        raise Refused("--response-mode needs full or stream")
     if p["prefix_policy"] not in PREFIX_POLICIES:
         raise Refused(f"--prefix-policy {p['prefix_policy']}: one of {', '.join(PREFIX_POLICIES)}")
     if p["arm"] not in ARMS:
@@ -1390,7 +1328,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     arm, store, checkpoint = str(p["arm"]), out / "store", str(p["checkpoint"])
     bits = ["--advice-bits", str(p["advice_bits"])]
     trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
-                         rate=rate, timing_seed=int(p["timing_seed"]), prefix_policy=str(p["prefix_policy"]),
+                         response_mode=str(p["response_mode"]), rate=rate, timing_seed=int(p["timing_seed"]),
+                         prefix_policy=str(p["prefix_policy"]),
                          startup_s=float(p["startup_s"]),
                          advice_bits=int(p["advice_bits"]))
     stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None

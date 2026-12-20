@@ -28,6 +28,28 @@ def engine_history(doc: dict, name: str) -> list[tuple]:
     return result
 
 
+def stream_cost(base: dict, arm: dict) -> dict[str, float]:
+    """Compare like populations. A burst in the first chunk can have zero observed decode time."""
+    if base.get("tpot_requests") != arm.get("tpot_requests"):
+        raise Unmatched("different decode populations")
+    count = base.get("tpot_requests")
+    keys = ("ttft_p95_s", "tpot_p95_s") if count else ("ttft_p95_s",)
+    for row in (base, arm):
+        if type(count) is not int or not 0 <= count <= row["requests"]:
+            raise Unmatched("invalid decode population")
+        if count > row["output_tokens"] - row["requests"] or (count == 0 and row["output_tokens"] != row["requests"]):
+            raise Unmatched("decode population inconsistent with output count")
+        if any(type(row.get(k)) not in (float, int) or not 0 <= row[k] <= row["wall_s"] for k in keys):
+            raise Unmatched("missing or invalid streaming times")
+    result = {}
+    for key in keys:
+        name = key.removesuffix("_s")
+        result[name + "_delta_s"] = arm[key] - base[key]
+        if base[key] > 0:
+            result[name + "_ratio"] = arm[key] / base[key]
+    return result
+
+
 def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict]) -> dict[str, Any]:
     """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
     issues = []
@@ -83,6 +105,12 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
             issues.append(f"{label} inconsistent throughput")
             continue
         sample = cost(a["served"], b["served"])
+        if p.get("response_mode") == "stream":
+            try:
+                sample.update(stream_cost(a["served"], b["served"]))
+            except Unmatched as e:
+                issues.append(f"{label} {e}")
+                continue
         if paced:
             times = ("last_arrival_s", "dispatch_lag_p90_s", "dispatch_lag_max_s", "http_p90_s")
             if not all(isinstance(r["served"].get(k), (float, int)) and
@@ -98,7 +126,9 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
         samples.append(sample)
     if issues:
         return {"excluded": issues}
-    return {"pairs": len(samples), "median": {k: median(s[k] for s in samples) for k in samples[0]}, "samples": samples}
+    common = set.intersection(*(set(sample) for sample in samples))
+    return {"pairs": len(samples), "median": {k: median(s[k] for s in samples) for k in sorted(common)},
+            "samples": samples}
 
 
 def report(root: Path) -> dict[str, Any]:

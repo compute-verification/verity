@@ -10,6 +10,7 @@ import pytest
 
 from benchmarks import bench as B
 from benchmarks.serving import benchmark as R
+from benchmarks.serving import client
 
 
 @pytest.mark.parametrize(("parameters", "refusal"), [
@@ -29,8 +30,8 @@ def test_an_arm_with_no_driver_and_a_missing_or_empty_size_are_refused_by_name(
 
 
 def test_the_numbers_one_sample_a_pass_and_the_guard() -> None:
-    plain = R.summary([(1.0, 10), (2.0, 10), (3.0, 10)], 2.0)
-    recorded = R.summary([(1.5, 10), (3.0, 10), (4.5, 10)], 2.5)
+    plain = client.summary([(1.0, 10), (2.0, 10), (3.0, 10)], 2.0)
+    recorded = client.summary([(1.5, 10), (3.0, 10), (4.5, 10)], 2.5)
     s = R.samples([plain, plain], [recorded, plain])
     assert s["throughput_ratio"] == [pytest.approx(0.8), 1.0]
     assert s["latency_p90_ratio"] == [pytest.approx(4.2 / 2.8), 1.0]
@@ -134,10 +135,10 @@ def test_both_arms_send_the_same_requests_for_one_seed_a_spelled_workload_a_toke
 
 
 def test_the_figures_and_the_cost() -> None:
-    plain = R.summary([(1.0, 10), (2.0, 10), (3.0, 10)], 2.0)
+    plain = client.summary([(1.0, 10), (2.0, 10), (3.0, 10)], 2.0)
     assert plain == {"requests": 3, "output_tokens": 30, "wall_s": 2.0, "tokens_per_s": 15.0, "latency_p50_s": 2.0,
                      "latency_p90_s": pytest.approx(2.8), "latency_max_s": 3.0}
-    recorded = R.summary([(1.5, 10), (3.0, 10), (4.5, 10)], 2.5)
+    recorded = client.summary([(1.5, 10), (3.0, 10), (4.5, 10)], 2.5)
     c = R.cost(plain, recorded)
     assert c["throughput_ratio"] == pytest.approx(0.8) and c["extra_percent"] == pytest.approx(25.0)
     assert c["latency_p50_ratio"] == pytest.approx(1.5)
@@ -153,7 +154,7 @@ TOKEN_A, TOKEN_B, TOKEN_C = ("tokens:" + digit * 64 for digit in "abc")
 
 
 def test_incomplete_token_evidence_cannot_establish_equality() -> None:
-    row = {"served": R.summary([(0.1, 2)], 0.1), "dataset": "d"}
+    row = {"served": client.summary([(0.1, 2)], 0.1), "dataset": "d"}
     for outputs in ([], ["text:" + "a" * 64], [TOKEN_A, TOKEN_B], ["tokens:"]):
         with pytest.raises(R.Unmatched):
             R.paired(row | {"outputs": outputs}, row | {"outputs": outputs}, "trial")
@@ -173,7 +174,7 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     assert R.prechecked(SimpleNamespace(calls=0, accepted=0, refused={}, messages={}))["ratio"] == 0.0
     e = R.prechecked(SimpleNamespace(calls=8, accepted=3, refused={"size": 3, "small": 2}, messages={"t": "why"}))
     assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
-    served = R.summary([(1.0, 5), (1.0, 5)], 1.0)
+    served = client.summary([(1.0, 5), (1.0, 5)], 1.0)
     same = {"commit": "c", "dirty": False, "configuration": "x", "seed": 0, "engine": {"block_size": 64}}
     slow = {**served, "tokens_per_s": 9.0}
     plain = {"provenance": same, "workloads": [R.row("w", True, served=served, dataset="d", outputs=[TOKEN_A, TOKEN_B])] * 2}
@@ -196,7 +197,7 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
 
 def test_the_settings_arm_is_set_against_plain_beside_the_recording_arm() -> None:
     """Plain to settings is what serving replayably costs; plain to record adds the recorder."""
-    served = R.summary([(1.0, 10)], 1.0)
+    served = client.summary([(1.0, 10)], 1.0)
     same = {"commit": "c", "dirty": False, "configuration": "x", "seed": 0, "engine": {"block_size": 64}}
 
     def doc(rate: float, outputs: list[str], **more: int) -> dict:
@@ -217,12 +218,12 @@ def test_a_requests_output_is_its_token_ids_where_the_server_returns_them() -> N
 
         def post(self, body: dict) -> dict:
             return {"usage": {"completion_tokens": 2}, "choices": [self.choice]}
-    ids, other = (R.drive(Server(c), [{}], 1)[1][0] for c in (
+    ids, other = (client.drive(Server(c), [{}], 1)[1][0] for c in (
         {"text": "ab", "token_ids": [5, 6]}, {"text": "ab", "token_ids": [5, 7]}))
     assert ids.startswith("tokens:") and other.startswith("tokens:") and ids != other
     for choice in ({"text": "ab"}, {"token_ids": [5]}, {"token_ids": [5, False]}):
         with pytest.raises(ValueError, match="completion token IDs"):
-            R.drive(Server(choice), [{}], 1)
+            client.drive(Server(choice), [{}], 1)
 
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
@@ -417,10 +418,10 @@ def test_offered_load_counts_queue_wait_and_keeps_http_separate(monkeypatch) -> 
             return {"usage": {"completion_tokens": 1}, "choices": [{"token_ids": [body["id"]]}]}
 
     clock = Clock()
-    monkeypatch.setattr(R, "time", clock)
+    monkeypatch.setattr(client, "time", clock)
     bodies = [{"id": 1}, {"id": 2}]
-    paced, ids = R.drive(clock, bodies, 1, [1.0, 1.0])
-    burst, original = R.drive(clock, bodies, 1)
+    paced, ids = client.drive(clock, bodies, 1, [1.0, 1.0])
+    burst, original = client.drive(clock, bodies, 1)
     assert ids == original and ids[0] != ids[1]
     assert paced["wall_s"] == 5 and paced["last_arrival_s"] == 1
     assert paced["latency_p50_s"] == 3 and paced["latency_max_s"] == 4
@@ -428,7 +429,7 @@ def test_offered_load_counts_queue_wait_and_keeps_http_separate(monkeypatch) -> 
     assert burst["wall_s"] == 4 and burst["latency_max_s"] == 2
     for offsets in ([1], [2, 1], [-1, 0], [0, float("nan")]):
         with pytest.raises(ValueError, match="arrival"):
-            R.drive(clock, bodies, 1, offsets)
+            client.drive(clock, bodies, 1, offsets)
 
 
 def test_seeded_arrivals_independent_of_tokens(tmp_path: Path) -> None:

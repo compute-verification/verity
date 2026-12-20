@@ -328,6 +328,7 @@ class Job:
     workloads: str
     blocks: str
     record: str | None = None
+    response_mode: str = "full"
     prefix_policy: str = "shared"
     rate: float = 0.0
     timing_seed: int = 0
@@ -396,7 +397,7 @@ class Job:
                 return "the selectors' build (phase build)"
             trial = benchmark().ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
                                              workloads=self.workloads, prefix_policy=self.prefix_policy,
-                                             rate=self.rate, timing_seed=self.timing_seed)
+                                             response_mode=self.response_mode, rate=self.rate, timing_seed=self.timing_seed)
             store = self.keep / "records" / self.name / "store"
             args = trial.command(name, self.out / name, stock=stock, store=store)
             return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
@@ -515,6 +516,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--response-mode", choices=("full", "stream"), default="full")
     s.add_argument("--rate", type=float, default=0.0)
     s.add_argument("--timing-seed", type=int, default=0)
     s.add_argument("--prefix-policy", choices=("shared", "isolated"), default="shared")
@@ -565,7 +567,7 @@ def job(a: argparse.Namespace) -> int:
     try:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=a.workloads or benchmark().WORKLOADS, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   rate=a.rate, timing_seed=a.timing_seed, prefix_policy=a.prefix_policy,
+                   response_mode=a.response_mode, rate=a.rate, timing_seed=a.timing_seed, prefix_policy=a.prefix_policy,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)
     finally:

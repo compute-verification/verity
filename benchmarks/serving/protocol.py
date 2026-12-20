@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+RESPONSE_MODES = ("full", "stream")
 PREFIX_POLICIES = ("shared", "isolated")
 
 
@@ -34,6 +35,7 @@ class ServingTrial:
     workloads: str
     seed: int = 0
     warmup: bool = True
+    response_mode: str = "full"
     prefix_policy: str = "shared"
     rate: float = 0.0
     timing_seed: int = 0
@@ -42,13 +44,15 @@ class ServingTrial:
 
     def __post_init__(self) -> None:
         check_rate(self.rate)
+        if self.response_mode not in RESPONSE_MODES:
+            raise ValueError("invalid response mode")
 
     def command(self, phase: str, out: Path, *, stock: Path | None = None, store: Path | None = None) -> list[str]:
         """Arguments for the phase CLI. Only plain uses stock's kernel and only record writes the store."""
         args = [phase, "--configuration", self.configuration, "--checkpoint", str(self.checkpoint),
                 "--workloads", self.workloads, "--seed", str(self.seed), "--warmup" if self.warmup else "--no-warmup",
                 "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
-                "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
+                "--response-mode", self.response_mode, "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
                 "--advice-bits", str(self.advice_bits), "--out", str(out)]
         if phase == "record":
             if store is None:
