@@ -497,10 +497,15 @@ class Job:
         try:
             ended: str | None = None
             for name in self.phases:
-                # a phase after a failed one would spend the node on inputs that are missing or wrong
-                self.rows[name] = self.go(name, env) if ended is None else \
-                    benchmark().row(name, None, "not run", f"{ended} failed")
-                if self.rows[name]["pass"] is False:
+                # CPU figures can still score the two completed serving arms after offline verification fails.
+                independent = (name == "figures" and ended in ("close", "replay") and self.require_paired
+                               and not self.record and not self.plain_job
+                               and all(self.rows.get(arm, {}).get("pass") is True for arm in ("plain", "record")))
+                if ended is None or independent:
+                    self.rows[name] = self.go(name, env)
+                else:
+                    self.rows[name] = benchmark().row(name, None, "not run", f"{ended} failed")
+                if ended is None and self.rows[name]["pass"] is False:
                     ended = name
                 self.summary()
         except Killed:

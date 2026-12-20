@@ -443,3 +443,13 @@ equality only. It never overrides the failed verdict or establishes a cause.
 | revert | Stock and recording agree, settings differs |
 | both | All three differ |
 | unstable | Repeats or inputs could not be matched |
+
+### Independent verification and timing outcomes
+
+When both checks are needed, request `plain record close replay figures` after
+setup with `--require-paired`. This order prevents stock output drift from
+suppressing replay. If close or replay fails, the session still attempts the
+requested CPU comparison on successful local plain and record phases. It skips
+dependent work and retains the first failure and a nonzero job status. A valid
+timing comparison alone cannot establish replay correctness. Keep figures first
+when a failed comparison should stop the run before verification.

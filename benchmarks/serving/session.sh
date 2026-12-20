@@ -5,7 +5,8 @@
 # ties (the selectors tie-checked), checkpoint (staged or reused, and checked), plain, settings, record, close, replay and figures
 # (benchmark.py); PHASES unset: all but cpu. A phase reads what an earlier job left in WORK, so a job can run one phase.
 # Each phase's row, and each workload's or epoch's, is in $RESEARCH_RUN_DIR/out/summary.json; the last line names the
-# first failure, which ends the job: the phases after it are not run. Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a
+# first failure. Later phases are skipped except strict CPU figures on completed local serving arms after close or
+# replay failure. Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a
 # supported.toml entry), required; WORK (a directory on the node's shared filesystem kept between jobs; unset,
 # everything is the job's and removed); PHASES; WORKLOADS (benchmark.py's list, DATASET[:SPLIT][@C][/E],...; DATASET a
 # name or RxPxO); RECORD and PLAIN (the job whose record close, replay and figures read, and whose plain rows figures

@@ -319,3 +319,34 @@ def test_three_arm_failure_reports_output_pattern_in_first_seen_order(tmp_path, 
     result = j.go("figures", {})
     assert result["pass"] is False and result["reason"] == f"ids-{label}-same"
     assert F.output_pattern(rows, rows[:-1], rows, isolated=False) is None
+
+
+@pytest.mark.parametrize(("failure", "score", "expected"), [
+    ("close", True, ["plain", "record", "close", "figures"]),
+    ("replay", True, ["plain", "record", "close", "replay", "figures"]),
+    ("replay", False, ["plain", "record", "close", "replay", "figures"]),
+    ("record", True, ["plain", "record"]),
+])
+def test_strict_local_figures_can_survive_offline_failure(tmp_path, monkeypatch, failure, score, expected, capsys):
+    phases = ["plain", "record", "close", "replay", "figures"]
+    ran = []
+
+    def go(self, name, env):
+        ran.append(name)
+        passed = score if name == "figures" else name != failure
+        return R.row(name, passed, None if passed else "failed", None)
+
+    monkeypatch.setattr(F.Job, "go", go)
+    j = job(tmp_path, phases, require_paired=True)
+    assert j({}) == 1 and ran == expected
+    assert j.summary()["ok"] is False
+    assert j.rows["figures"]["pass"] is (score if "figures" in ran else None)
+    assert f"session: FAILED {failure}:" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("opts", [{}, {"record": "old", "require_paired": True},
+                                  {"plain_job": "old", "require_paired": True}])
+def test_no_independent_scoring_on_legacy_or_borrowed_arms(tmp_path, monkeypatch, opts):
+    monkeypatch.setattr(F.Job, "go", lambda self, name, env: R.row(name, name != "close"))
+    j = job(tmp_path, ["plain", "record", "close", "figures"], **opts)
+    assert j({}) == 1 and j.rows["figures"]["pass"] is None
