@@ -3,11 +3,14 @@ the workload list on one engine start, a refused workload, closing and aligning 
 session.py's job running the phases over a work directory shared by two jobs."""
 from __future__ import annotations
 
+import contextlib
+import gc
 import gzip
 import importlib.util
 import json
 import sys
 import threading
+import weakref
 from pathlib import Path
 from typing import Any
 
@@ -132,6 +135,28 @@ def test_a_refused_workload_does_not_stop_the_next(toy, tmp_path: Path) -> None:
     assert rc == 1 and [(r["pass"], r.get("epoch")) for r in rows] == [(True, 0), (False, 1), (True, 2)]
     assert rows[1]["reason"] == "RuntimeError" and "longer than" in rows[1]["detail"]
     assert len(toy["launched"]) == 1
+
+
+@pytest.mark.parametrize("phase", ["close", "replay"])
+def test_previous_epoch_is_collectible_before_compiling_next(phase, toy, tmp_path, monkeypatch):
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2,1x1x3")[0] == 0
+    original = R.closing
+    previous = []
+    retained = []
+
+    @contextlib.contextmanager
+    def observe(*args, **kwargs):
+        gc.collect()
+        retained.append(any(ref() is not None for ref in previous))
+        with original(*args, **kwargs) as pair:
+            previous.append(weakref.ref(pair[0]))
+            yield pair
+
+    monkeypatch.setattr(R, "closing", observe)
+    extra = ["--checkpoint", str(toy["checkpoint"])] if phase == "replay" else []
+    assert R.main([phase, "--store", str(store), "--out", str(tmp_path / phase), *extra]) == 0
+    assert retained == [False, False]
 
 
 def test_a_store_closes_from_its_posted_files_alone(toy, tmp_path: Path) -> None:

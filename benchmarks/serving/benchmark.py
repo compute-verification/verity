@@ -670,6 +670,9 @@ def close(a: argparse.Namespace) -> int:
             rows.append(row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n))
         except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is closed all the same
             rows.append(row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n))
+        finally:
+            # A with-target survives its block, otherwise pinning two compiled circuits at once.
+            epoch = None
         write_json(a.out / "close.json", result)
     write_json(a.out / "close.json", result)
     write_json(a.store / "close.json", result)
@@ -837,6 +840,9 @@ def second_pass(a: argparse.Namespace) -> int:
                     failed = (e.reason, e.detail)
                 except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is replayed
                     failed = replay_error(e)
+                finally:
+                    # Only the second engine is shared across epochs.
+                    epoch = capture = None
             if not capture_only:
                 (a.store / "launches").mkdir(exist_ok=True)
                 shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
