@@ -6,11 +6,13 @@ import hashlib
 import json
 import re
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
+from benchmarks.serving.prompts import encoder
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, Window, check_rate, isolate,
                                          measurement_window, rate_plan, request_arguments)
 
@@ -66,7 +68,7 @@ def passes(group: Sequence[Workload]) -> Iterator[tuple[Workload, int]]:
         counts[w.name] += 1
 
 
-def workloads(text: str, rates: str = "") -> list[Workload]:
+def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> list[Workload]:
     """The comma-separated list ``text``, each entry's concurrency by default all its requests; ValueError naming an
     entry that is not ``DATASET[:SPLIT][@C][/E]`` of an input dataset or `W.SPELLED` and positive integers."""
     import input_datasets
@@ -79,7 +81,10 @@ def workloads(text: str, rates: str = "") -> list[Workload]:
             raise ValueError(f"workload {item!r}: DATASET[:SPLIT][@CONCURRENCY][/EVERY_STEPS], a dataset's name or "
                              "REQUESTSxPROMPTxOUTPUT, and positive integers")
         name, split, c, e = m.groups()
-        if (s := W.SPELLED.fullmatch(name)) is not None and split is None:
+        s = W.SPELLED.fullmatch(name)
+        if prompt_profile == "shipping" and (s is None or s[2] != "256" or s[3] is not None):
+            raise ValueError("shipping needs a spelled Rx256xO workload")
+        if s is not None and split is None:
             if any(s[hi] and int(s[hi]) < int(s[lo]) for lo, hi in ((2, 3), (4, 5))):
                 raise ValueError(f"workload {item!r}: a range LO-HI needs LO <= HI")
             count = int(s[1])
@@ -120,6 +125,7 @@ class Traffic:
 
     model: str
     vocabulary: int
+    transform: Callable[[Sequence[int]], list[int]] | None = None
     seed: int = 0
     response_mode: str = "full"
     prefix_policy: str = "shared"
@@ -145,6 +151,12 @@ class Traffic:
         rate = w.offered_rate or self.rate
         scheduled = w.schedule(self.model, self.vocabulary, self.seed + int(warmup), rate, self.timing_seed)
         requests = [body for _, body in scheduled.requests]
+        if self.transform is not None:
+            for body in requests:
+                prompt = self.transform(body["prompt"])
+                if len(prompt) != len(body["prompt"]) or any(not 0 <= n < self.vocabulary for n in prompt):
+                    raise ValueError("prompt transformation changed length or exceeded the model vocabulary")
+                body["prompt"] = prompt
         if self.response_mode == "stream":
             requests = [dict(body, stream=True, stream_options={"include_usage": True}) for body in requests]
         arrivals = [t for t, _ in scheduled.requests] if rate else None
@@ -180,6 +192,7 @@ class Traffic:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tokenizer", type=Path, help="pinned tokenizer.json for the shipping profile")
     parser.add_argument("--vocabulary", type=int, required=True)
     parser.add_argument("--workloads", default=WORKLOADS)
     parser.add_argument("--seed", type=int, default=0)
@@ -190,8 +203,11 @@ def main() -> None:
     window = measurement_window(args.window, rates[0] if rates else args.rate, args.response_mode)
     # The host-local model path is excluded from the wire digest.
     traffic = Traffic(model="", vocabulary=args.vocabulary, seed=args.seed, response_mode=args.response_mode,
+                      transform=encoder(args.prompt_profile, args.tokenizer),
                       prefix_policy=args.prefix_policy, rate=args.rate, timing_seed=args.timing_seed)
-    rows = traffic.preview(workloads(args.workloads, args.rates), window, warmup=args.warmup)
+    rows = traffic.preview(workloads(args.workloads, args.rates, args.prompt_profile), window, warmup=args.warmup)
+    for row in rows:
+        row["prompt_profile"] = args.prompt_profile
     print(json.dumps(rows, indent=2, allow_nan=False))
 
 

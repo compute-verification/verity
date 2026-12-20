@@ -40,6 +40,7 @@ from benchmarks.serving.evidence import (Unmatched, cost, has_request_digests, p
                                          replay_evidence, replay_totals, trials, unshown)
 from benchmarks.serving.client import drive
 from benchmarks.serving.transport import Loopback
+from benchmarks.serving.prompts import PROFILES, encoder
 from benchmarks.serving.comparison import compare
 from benchmarks.serving.telemetry import DIAGNOSTICS
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate as isolate,
@@ -439,7 +440,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     site = adapter_site(a.out)
     plain = stock_topk(a.out / "site-plain", a.stock_topk, os.environ) if arm == "plain" and a.stock_topk else None
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
-    listed = workloads(a.workloads, a.rates)
+    listed = workloads(a.workloads, a.rates, a.prompt_profile)
     rows: list[dict[str, Any]] = []
     warmups: list[int] = []
     arguments = stock(served, a.stock_scheduler) if arm == "plain" else served
@@ -455,6 +456,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     result["launch"]["diagnostics"] = diagnostics
     result["provenance"]["server_metrics"] = a.server_metrics
     result["provenance"]["stock_scheduler"] = a.stock_scheduler
+    result["provenance"]["prompt_profile"] = a.prompt_profile
     result["provenance"]["response_mode"] = a.response_mode
     result["provenance"]["transport"] = "loopback-http11-keepalive"
     if window is not None:
@@ -473,6 +475,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     result["provenance"]["workload_plan"] = [[w.name for w in group] for group in groups.values()]
     write_json(a.out / f"{arm}.json", result)
     traffic_plan = Traffic(model=served["model"], vocabulary=vocab(a.checkpoint), seed=a.seed,
+                           transform=encoder(a.prompt_profile, a.checkpoint / "tokenizer.json"),
                            response_mode=a.response_mode, prefix_policy=a.prefix_policy,
                            rate=a.rate, timing_seed=a.timing_seed)
     traffic_plan.validate_window(listed, window)
@@ -1048,7 +1051,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     if a.command in SERVED:
         try:
             rate_plan(a.workloads, a.rates, a.rate)
-            workloads(a.workloads)
+            workloads(a.workloads, a.rates, a.prompt_profile)
         except ValueError as e:
             ap.error(str(e))
     return a
@@ -1145,7 +1148,8 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "server_metrics": "off", "stock_scheduler": "matched", "window": "", "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
+    "prompt_profile": "original", "server_metrics": "off", "stock_scheduler": "matched", "window": "",
+    "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
     "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
     "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
@@ -1162,6 +1166,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         raise Refused(f"--stock-scheduler needs one of {SCHEDULERS}")
     if p["response_mode"] not in RESPONSE_MODES:
         raise Refused("--response-mode needs full or stream")
+    if p["prompt_profile"] not in PROFILES:
+        raise Refused(f"--prompt-profile needs one of {PROFILES}")
     if p["prefix_policy"] not in PREFIX_POLICIES:
         raise Refused(f"--prefix-policy {p['prefix_policy']}: one of {', '.join(PREFIX_POLICIES)}")
     if p["arm"] not in ARMS:
@@ -1183,7 +1189,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     except ValueError as e:
         raise Refused(str(e)) from e
     try:
-        workloads(one)
+        workloads(one, prompt_profile=str(p["prompt_profile"]))
     except ValueError as e:
         raise Refused(f"--dataset {p['dataset']} --split {p['split']!r}: {e}") from e
     if p["selectors"]:
@@ -1195,7 +1201,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
                          window=str(p["window"]), response_mode=str(p["response_mode"]),
                          rate=rate, timing_seed=int(p["timing_seed"]),
-                         prefix_policy=str(p["prefix_policy"]), stock_scheduler=str(p["stock_scheduler"]),
+                         prompt_profile=str(p["prompt_profile"]), prefix_policy=str(p["prefix_policy"]),
+                         stock_scheduler=str(p["stock_scheduler"]),
                          server_metrics=str(p["server_metrics"]), startup_s=float(p["startup_s"]),
                          advice_bits=int(p["advice_bits"]))
     stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None
