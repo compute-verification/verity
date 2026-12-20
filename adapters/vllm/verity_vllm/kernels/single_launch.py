@@ -144,10 +144,19 @@ EMBEDDING_WHOLE = single_launch(
     lambda s, m, c: embedding.launch(m.vocab, m.hidden, 1, 0),
     {"token": operand("indices", "tokens"), "table": parameter("weight", "weight")}, {"out": operand("return", "y")})
 
+def shard_indices(s: Invocation, m: Model, c: Configuration) -> dict[str, int]:
+    """`VocabParallelEmbeddingShardIndices` of the rank, no token added to the vocabulary: its rows of the padded
+    vocabulary cut at the vocabulary's end, the padding rows that leaves it, and an empty added range after them."""
+    first, last = min(m.rank * m.vocab_rows, m.vocab), min((m.rank + 1) * m.vocab_rows, m.vocab)
+    return {"org_vocab_start_index": first, "org_vocab_end_index": last, "num_org_vocab_padding": m.vocab_rows - (last - first),
+            "added_vocab_start_index": m.vocab, "added_vocab_end_index": m.vocab}
+
+
 EMBEDDING_SHARD = single_launch(
     Signature("_C.vocab_parallel_embedding.default", D, writes=("out",)), embedding.TokenEmbedding,
     lambda s, m, c: embedding.launch(m.vocab_rows, m.hidden, m.world, m.rank),
-    {"token": operand("input_ids", "tokens"), "table": parameter("weight", "weight")}, {"out": operand("out", "y")})
+    {"token": operand("input_ids", "tokens"), "table": parameter("weight", "weight")}, {"out": operand("out", "y")},
+    constants=shard_indices)
 
 EMBEDDING = Selector(choose=lambda s, m, c: EMBEDDING_WHOLE if m.world == 1 else EMBEDDING_SHARD,
                      among=(EMBEDDING_WHOLE, EMBEDDING_SHARD))
