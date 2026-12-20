@@ -142,7 +142,71 @@ and five gate budgets. A surviving point only means this search failed to
 exclude it. The evidence concerns one-step tasks, with no extrapolation to
 long runs.
 
-### Joint operand conjecture
+### Conditional operand conjecture
+
+~~~sh
+verity calibrate learning operand-bounds RUN --replay
+~~~
+
+Fix the task and total size limit, the legal family of inputs X (starting
+parameters and text), the readout from updated parameters and the budgets c.
+For a set S of distinct operand wires, compare two ways to recover S.
+
+* K_c(S | X) is the fewest advice bits for one Boolean decoder of size at most
+  c that works across the input family. Advice may vary with the input.
+* R_c(S) is the fewest FP32 words supplied to replay S using at most c gates
+  of the readout. Start with X and constants for free. Supply any other wires
+  at their width divided by 32, including intermediates outside S. Or execute
+  the original scalar operations on available inputs at their Boolean costs.
+  Reuse every result freely. Updated parameters are boundary inputs to this
+  replay. Only the unrestricted decoder can go back through the update.
+
+Replay is one possible decoder, so K_c <= 32 R_c. Blue proposes a lower
+bound. For every passing circuit within the size limit, a single set H
+covering at least fraction p of post-update projection MACs must satisfy
+
+    K_c(S | X) >= beta(c) R_c(S)
+
+for every tested c and every subset S of inputs to those MACs. All eligible
+MACs have the same FMA price here. Beta is in bits per supplied word.
+For any ordering, the successive differences in R_c over prefixes sum to
+R_c(S). This charges shared work once with a single budget. Only the joint
+inequality is conjectured. Individual differences need no lower bound.
+
+To refute it, give one passing circuit within budget. For each eligible H,
+find c and S with a decoder using b bits and a certified R_c(S) >= r such
+that b < beta(c) r. One covering argument can rule out many H. A feasible
+replay alone gives the opposite direction for R_c. On updated projection
+weights alone R_c equals the distinct count, so weight-bounds still applies.
+
+#### Exact replay on feedforward pairs
+
+The CLI computes R_c for all MAC inputs of one or all feedforward pairs.
+This is a structural calculation, independent of the fit of p and beta.
+For each pair the two weight matrices are boundary inputs. Each position
+and channel entering the first projection has a disjoint path back through
+the residual to an updated attention output weight. Position j follows its
+own dot to row j of that column. These FP32 paths force one supplied word
+each, attained by supplying the input activations. The extractor checks the
+paths, dot chains, squares and wire identities. It requires context <= width.
+
+Every saved internal accumulator needs its own FMA. Saving a squared activation
+needs both the unrequested last FMA of its dot and the square. Supplying the
+last dot output instead costs a word too. The operations for these savings
+are disjoint. Replay as many internal sums as possible, then as many final
+FMA and square pairs as fit. Supplying the remaining words attains this
+bound. Fields for activations and accumulators describe one optimal choice.
+The same budget covers all selected layers together.
+
+The gradient field reports a competing decoder when both matrix updates
+fit. Supply the two pairs of SGD factors, compute the updated matrices, then
+use the remaining gates for readout replay. Each reconstructed matrix replaces
+its literal words. Divide the resulting advice bits by supplied to bound beta
+if H includes this whole request. Compare with 32 bits per word for direct
+replay. A violation eliminates H containing that request. To exclude a given
+p the witnesses must cover all eligible H.
+
+### Additive operand control
 
 ~~~sh
 verity calibrate learning operand-bounds RUN

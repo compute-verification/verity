@@ -13,13 +13,24 @@ def main(argv=None):
 
         return fixtures.main(argv[1:] if argv[0] == "fixtures" else argv)
     if argv and argv[0] in ("weight-bounds", "operand-bounds"):
-        from .conjectures import operands, tiles
+        from .conjectures import operands, replay, tiles
 
-        analyze = operands.analyze if argv[0] == "operand-bounds" else tiles.analyze
+        analyze = tiles.analyze
 
         query = argparse.ArgumentParser(prog=f"verity calibrate learning {argv[0]}")
         query.add_argument("run", type=Path)
-        return analyze(query.parse_args(argv[1:]).run)
+        if argv[0] == "operand-bounds":
+            analyze = operands.analyze
+            query.add_argument(
+                "--replay",
+                dest="analyze",
+                action="store_const",
+                const=replay.analyze,
+                help="measure exact readout replay on feedforward pairs",
+            )
+        query.set_defaults(analyze=analyze)
+        args = query.parse_args(argv[1:])
+        return args.analyze(args.run)
     if argv and argv[0] == "inspect":
         import json
 

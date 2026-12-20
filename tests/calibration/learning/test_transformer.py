@@ -9,7 +9,7 @@ from unittest.mock import patch
 import torch
 
 from calibration.learning.learning import corpus
-from calibration.learning.learning.conjectures import operands, tiles
+from calibration.learning.learning.conjectures import operands, replay, tiles
 from calibration.learning.learning.experiments import transformer as tr
 
 
@@ -52,6 +52,46 @@ class Transformer(unittest.TestCase):
         self.assertEqual(operands.affordable(4, 2, 2, (24, 16, 8), 127), 4)
         self.assertEqual(operands.affordable(4, 2, 2, (24, 16, 8), 128), 5)
 
+    def test_replay_exhaustive(self):
+        # One position, width two. Supply 16 weights and two input words.
+        # Enumerate all 18 remaining producer choices, including unrequested
+        # dot outputs that may themselves be supplied instead of replayed.
+        profile = dict(depth=1, context=1, width=2, fma=3, mul=2)
+        costs = []
+        parents = []
+        requested = set()
+
+        def op(cost, *args, request=True):
+            i = len(costs)
+            costs.append(cost)
+            parents.append(set(args))
+            if request:
+                requested.add(i)
+            return i
+
+        hidden = []
+        for _ in range(4):
+            dot = op(3, op(3), request=False)
+            hidden.append(op(2, dot))
+        for _ in range(2):
+            acc = op(3, hidden[0])
+            for x in hidden[1:3]:
+                acc = op(3, x, acc)
+        best = [len(requested)] * (sum(costs) + 1)
+
+        def visit(i, spent, needed):
+            if i < 0:
+                best[spent] = min(best[spent], len(needed))
+                return
+            visit(i - 1, spent, needed)
+            visit(i - 1, spent + costs[i], (needed - {i}) | parents[i])
+
+        visit(len(costs) - 1, 0, requested)
+        for c in range(len(best)):
+            self.assertEqual(
+                replay.demand(profile, c)["supplied"], 18 + min(best[: c + 1])
+            )
+
     def test_saved_transformer(self):
         from calibration.learning.learning import compiler
 
@@ -76,7 +116,20 @@ class Transformer(unittest.TestCase):
                     Circuit, "root_outputs", side_effect=AssertionError("outputs")
                 ),
             ):
-                m = tiles.extract(raw, 6, 8, 2, joint=True)
+                m = tiles.extract(raw, 6, 8, 2, replay=True)
+            profile = m["replay"]
+            self.assertEqual(replay.demand(profile, 0)["supplied"], 768)
+            end = 464 * profile["fma"] + 32 * (profile["fma"] + profile["mul"])
+            self.assertEqual(replay.demand(profile, end - 1)["supplied"], 273)
+            self.assertEqual(replay.demand(profile, end)["supplied"], 272)
+            self.assertGreater(replay.demand(profile, end, 6)["supplied"], 6 * 272)
+            self.assertEqual(replay.demand(profile, 6 * end, 6)["supplied"], 6 * 272)
+            cost = end + 256 * m["per_weight"]
+            self.assertEqual(
+                replay.gradient_witness(m, cost), dict(gates=cost, bits=112 * 32)
+            )
+            self.assertEqual(replay.gradient_witness(m, cost - 1)["bits"], 113 * 32)
+            self.assertIsNone(replay.gradient_witness(m, 0))
             self.assertEqual(m["boolean"], row["boolean"])
             self.assertEqual(m["words"], 5120)
             self.assertEqual(m["uses"], 10240)

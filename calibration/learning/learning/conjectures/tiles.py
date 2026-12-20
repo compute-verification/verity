@@ -10,8 +10,9 @@ from .. import compiler, corpus, require
 BUDGETS = (1_000_000, 4_000_000, 16_000_000, 64_000_000, 256_000_000)
 
 
-def extract(raw, depth, width, t, *, joint=False):
+def extract(raw, depth, width, t, *, joint=False, replay=False):
     """Verify updated projection use and the two shared factors of every gradient."""
+    joint = joint or replay
     compiler.imports()
     from verity.circuits import codec, count
     from verity.circuits.boundary import gate_prim
@@ -161,7 +162,7 @@ def extract(raw, depth, width, t, *, joint=False):
     require(offset + 1 + t * 256 == len(p.root.body.ret), "unexpected outputs")
     price = prices["F32Sub_v1"] + prices["F32Mul_v1"] + t * prices["F32Fma_v1"]
     require(free_uses + len(weights) * t <= fmas(p.root), "inconsistent MAC count")
-    return dict(
+    measurement = dict(
         context=t,
         words=len(weights),
         uses=len(weights) * t,
@@ -175,6 +176,64 @@ def extract(raw, depth, width, t, *, joint=False):
             for left, nodes in groups.items()
         ],
     )
+    if replay:
+        require(
+            all(
+                resolve(circ.root_scope, p.root.body.ret[i]) < readout_start
+                for i in range((256 + t) * width)
+            ),
+            "embedding depends on projections",
+        )
+        _check_feedforward(circ, indices, t, width, operands)
+        measurement["replay"] = dict(
+            depth=depth,
+            width=width,
+            context=t,
+            fma=prices["F32Fma_v1"],
+            mul=prices["F32Mul_v1"],
+        )
+    return measurement
+
+
+def _check_feedforward(circ, indices, t, width, operands):
+    """Use the projection identities and dot chains already checked by tiles.extract."""
+    from verity.circuits.layout import FunctionCall
+
+    require(t <= width, "need one distinct attention output weight per position")
+
+    def call(node, j):
+        return FunctionCall(circ, circ.root_scope, node, j)
+
+    for i in range(0, len(indices) - 1, 6):
+        o, up, down = indices[i + 3 : i + 6]
+        residual_lo, residual_hi = call(o, t - 1).hi, call(up, 0).lo
+        square_lo, square_hi = call(up, t - 1).hi, call(down, 0).lo
+        # Distinct paths from each input of the first projection to a
+        # different updated attention output weight force one word per path.
+        # Position j follows its own dot back to row j of the output
+        # projection. Distinct columns have disjoint dots and weight columns.
+        inputs = set()
+        for j in range(t):
+            out = call(o, j)
+            first = call(up, j)
+            second = call(down, j)
+            for x, y in zip(first.args[:width], out.returns, strict=True):
+                residual, _ = operands(x, "F32Mul_v1")
+                _, src = operands(residual, "F32Add_v1")
+                require(
+                    src == y and residual_lo <= residual < x < residual_hi,
+                    "unexpected residual path",
+                )
+                inputs.update((x, residual))
+            # The last FMA of each first dot is outside the requested
+            # accumulator set. Saving its squared output needs both operations.
+            for x, y in zip(second.args[: 2 * width], first.returns, strict=True):
+                require(
+                    square_lo <= x < square_hi
+                    and tuple(operands(x, "F32Mul_v1")) == (y, y),
+                    "unexpected square",
+                )
+        require(len(inputs) == 2 * t * width, "overlapping residual paths")
 
 
 def divisors(n):
@@ -228,7 +287,7 @@ def frontier(m):
     return out
 
 
-def measurements(root, *, joint=False):
+def measurements(root, *, joint=False, replay=False):
     records = defaultdict(list)
     for line in (root / "evaluations.jsonl").read_text().splitlines():
         row = json.loads(line)
@@ -245,6 +304,7 @@ def measurements(root, *, joint=False):
             first["width"],
             first["context"],
             joint=joint,
+            replay=replay,
         )
         require(all(r["boolean"] == m["boolean"] for r in rows), "gate count mismatch")
         yield key, rows, m
