@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NamedTuple
 
 from benchmarks.serving import emissions
 
@@ -57,15 +57,31 @@ def _output_mismatch(plain: Mapping[str, Any], other: Mapping[str, Any], what: s
                  if a != b), None)
 
 
+class RepeatAudit(NamedTuple):
+    issues: list[str]
+    token_changes: int
+
+    @property
+    def comparable(self) -> bool:
+        """Every issue, if any, is a change in observed token IDs on otherwise matched repeats."""
+        return len(self.issues) == self.token_changes
+
+
 def repeat_issues(rows: Sequence[Mapping[str, Any]], *, isolated: bool) -> list[str]:
+    """Strict comparison rejects every issue, including a single output change."""
+    return repeat_audit(rows, isolated=isolated).issues
+
+
+def repeat_audit(rows: Sequence[Mapping[str, Any]], *, isolated: bool) -> RepeatAudit:
     """Diagnose within-arm drift, including archives that predate request fingerprints.
 
     Isolated trials salt cache keys per repeat. Their wire hashes can change, but the
     protocol still fixes prompt order and expects the same generated token IDs.
     """
-    issues = []
+    issues: list[str] = []
+    changes = 0
     if len(rows) < 2:
-        return issues
+        return RepeatAudit(issues, changes)
     first = rows[0]
     if isolated:
         if any(not isinstance(r.get(k), str) or not re.fullmatch("[0-9a-f]{64}", r[k])
@@ -92,8 +108,9 @@ def repeat_issues(rows: Sequence[Mapping[str, Any]], *, isolated: bool) -> list[
             issues.append(str(e))
         else:
             if mismatch is not None:
+                changes += 1
                 issues.append(f"repeat {i} changed token IDs at request {mismatch}")
-    return issues
+    return RepeatAudit(issues, changes)
 
 
 def cost(plain: Mapping[str, float], recorded: Mapping[str, float]) -> dict[str, float]:
@@ -172,7 +189,7 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
                     or type(expected.get("replay_block")) is not int or not isinstance(expected.get("by_rank"), list)
                     or len(expected["by_rank"]) != world or any(type(n) is not int or n < 1 for n in expected["by_rank"])):
                 return f"{label} invalid close plan for step {step}"
-        counts = {}
+        counts: dict[int, int] = {}
         for r in rows:
             expected = plan[r.step]
             if r.replay_block != expected["replay_block"] or r.planned != expected["by_rank"][r.rank]:

@@ -442,7 +442,18 @@ equality only. It never overrides the failed verdict or establishes a cause.
 | record | Stock and settings agree, recording differs |
 | revert | Stock and recording agree, settings differs |
 | both | All three differ |
-| unstable | Repeats or inputs could not be matched |
+| drift + arm letters | Ordered output IDs changed between otherwise comparable repeats. Letters in order are s for stock, p for settings, r for recording. |
+| short | Fewer than two repeats |
+| missing | Missing or invalid request fingerprints |
+| invalid | Failed repeats, inconsistent inputs within an arm, or incomplete output evidence |
+| unmatched | Arms have different workloads, requests or counts |
+| unstable | Older sessions combined all of these failure modes |
+
+For example, `ids-driftsp-record` means stock and settings each varied across
+repeats for the first workload. On the second, stock and settings agreed while
+recording differed. The first workload says nothing about agreement between arms.
+If inputs or token evidence are incomplete, the diagnostic withholds attribution.
+Session reasons carry at most 40 characters and never include request or output hashes.
 
 ### Independent verification and timing outcomes
 

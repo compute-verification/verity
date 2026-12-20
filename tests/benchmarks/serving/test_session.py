@@ -302,7 +302,7 @@ def test_failed_figures_reports_only_an_observed_pairing_problem(tmp_path, monke
 
 @pytest.mark.parametrize(("pins", "capture", "label"), [
     ("a", "a", "same"), ("b", "b", "pins"), ("a", "b", "record"),
-    ("b", "a", "revert"), ("b", "c", "both"), ("a", "drift", "unstable"),
+    ("b", "a", "revert"), ("b", "c", "both"), ("a", "drift", "driftr"),
 ])
 def test_three_arm_failure_reports_output_pattern_in_first_seen_order(tmp_path, monkeypatch, pins, capture, label):
     j = job(tmp_path, ["figures"], require_paired=True)
@@ -394,3 +394,30 @@ def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatc
     else:
         with pytest.raises(OSError if defect == "network" else SystemExit):
             F.stage(tmp_path, HUB, present=False)
+
+
+@pytest.mark.parametrize("changed", ["s", "p", "r", "sp", "sr", "pr", "spr"])
+@pytest.mark.parametrize("isolated", [False, True])
+def test_three_arm_output_drift_requires_matching_inputs(changed, isolated):
+    def arm(tag):
+        rows = []
+        for i in range(3):
+            row = {"name": "w", "pass": True, "dataset": "d", "requests_sha256": "a" * 64,
+                   "warmup_sha256": "b" * 64, "served": {"output_tokens": 4, "requests": 2},
+                   "outputs": ["tokens:" + "a" * 64, "tokens:" + ("b" if tag in changed and i == 2 else "a") * 64]}
+            if isolated:
+                row.update(requests_before_isolation_sha256="a" * 64, warmup_before_isolation_sha256="b" * 64,
+                           requests_sha256=str(i) * 64, warmup_sha256=str(i + 3) * 64)
+            rows.append(row)
+        return rows
+
+    groups = [arm(tag) for tag in "spr"]
+    assert F.output_pattern(*groups, isolated=isolated) == "ids-drift" + changed
+    for row in groups[1]:
+        row["dataset"] = "other"
+    assert F.output_pattern(*groups, isolated=isolated) == "ids-unmatched"
+    groups[1][1]["outputs"] = []
+    assert F.output_pattern(*groups, isolated=isolated) == "ids-invalid"
+    del groups[0][0]["warmup_sha256"]
+    assert F.output_pattern(*groups, isolated=isolated) == "ids-missing"
+    assert F.output_pattern(*[rows[:1] for rows in groups], isolated=isolated) == "ids-short"
