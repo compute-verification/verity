@@ -110,6 +110,7 @@ class Epoch:
         self._circuit: Emitted | None = None
         self._refused: Refused | None = None
         self._second: SecondEngine | None = None
+        self._planned = False
         self._released = False
         self.closed = False
 
@@ -140,11 +141,30 @@ class Epoch:
         following boundary 0. A refusal of the advice or its circuit is final: a later call repeats it."""
         if self._circuit is not None:
             return
+        self._plan_recording(stop=True)
+        try:
+            self._circuit = self._compiler.emitted()
+        except Refused as e:
+            self._refused = e
+            raise
+
+    def plan_recording(self) -> None:
+        """Read a completed recording for alignment without asking serving to stop or emitting a circuit.
+
+        Validate the header, advice, close and following boundary as in `end_epoch`. Only `end_epoch` checks the
+        additional advice charged by emission and makes the circuit and its blocks available.
+        """
+        self._plan_recording(stop=False)
+
+    def _plan_recording(self, *, stop: bool) -> None:
         if self._refused is not None:
             raise self._refused
+        if self._planned:
+            return
         if not self.advice.exists():
             raise Refused("epoch-open", f"epoch {self.layout.directory}: serving has not opened it")
-        self.layout.stop.touch()
+        if stop:
+            self.layout.stop.touch()
         with self.advice.open("rb") as f:
             try:
                 fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
@@ -161,7 +181,7 @@ class Epoch:
         try:
             for record in records:
                 self._compiler.feed(record)
-            self._circuit = self._compiler.emitted()
+            self._planned = True
         except Refused as e:
             self._refused = e
             raise

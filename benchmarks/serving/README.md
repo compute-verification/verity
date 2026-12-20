@@ -34,6 +34,10 @@ on one second engine and writes its launch stream (`launches/N.jsonl`: each laun
 few arguments alignment and the tokens read); `align` aligns from that stream with no engine. Each writes
 `OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
 files `close` and `align` read (advice, emitted tokens, each following boundary 0's index; `POSTED`) into `OUT/store`.
+For a quick offline diagnosis, `align --plans-only` reads the same closed advice and following boundary and checks
+the same launches and token values. Its row says `plans_only: true`. It skips circuit emission and the additional
+advice charged by emission. Use `close` for those checks and the independent circuit precheck.
+
 A workload's row keeps its times apart: `startup_s` (the engine's start to ready), `warmup_s` (its shape served once with the next
 seed's requests, so that what its sizes compile is compiled; the recording arm's warm-up is an epoch of its own that `close` and
 `replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.

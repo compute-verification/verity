@@ -673,7 +673,7 @@ def no_engine(*a: Any) -> Any:
 
 @contextlib.contextmanager
 def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: Callable[..., Any], advice_bits: int,
-            ) -> Iterator[tuple[Any, str | None]]:
+            *, plans_only: bool = False) -> Iterator[tuple[Any, str | None]]:
     """Epoch ``n`` of ``store`` ended from its files, with its circuit's refusal (None where it is stated); a refusal
     before its plans are made is raised."""
     from verity_vllm import Adapter
@@ -681,6 +681,10 @@ def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: C
 
     with view(store, n) as root:
         epoch = Adapter(configuration, root, checkpoint, second, advice_bits, registries()).begin_epoch()
+        if plans_only:
+            epoch.plan_recording()
+            yield epoch, None
+            return
         refused = None
         try:
             epoch.end_epoch()
@@ -865,9 +869,10 @@ def align_again(a: argparse.Namespace) -> int:
 
     configuration = named(configuration_of(a.store, a.configuration))
     n = a.epoch if a.epoch is not None else int(a.launches.stem)
-    start, more, failed = time.monotonic(), {}, None
+    start, more, failed = time.monotonic(), {"plans_only": a.plans_only}, None
     try:
-        with closing(a.store, n, configuration, a.store, lambda *x: Replayed(a.launches), a.advice_bits) as (epoch, _):
+        with closing(a.store, n, configuration, a.store, lambda *x: Replayed(a.launches), a.advice_bits,
+                     plans_only=a.plans_only) as (epoch, _):
             more["aligned"], failed = alignment(epoch, configuration.world)
     except Refused as e:
         failed = (e.reason, e.detail)
@@ -1003,6 +1008,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s.add_argument("--epochs", type=lambda t: [int(x) for x in t.split(",")], default=None)
     s = sub.add_parser("align", help="align an epoch against the launch stream replay wrote; no GPU")
     s.add_argument("--launches", type=Path, required=True)
+    s.add_argument("--plans-only", action="store_true", help="diagnose alignment without circuit emission or its advice check")
     s.add_argument("--epoch", type=int, default=None, help="default: the stream's file name")
     s = sub.add_parser("figures", help="each workload's figures from what the phases wrote")
     s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")

@@ -154,6 +154,10 @@ def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy,
                        str(tmp_path / "align")]) == 0
         (again,) = json.loads((tmp_path / "align" / "align.json").read_text())["epochs"]
         assert again["aligned"] == r["aligned"]
+        assert R.main(["align", "--plans-only", "--launches", str(stream), "--store", str(tmp_path / "posted"),
+                       "--out", str(tmp_path / "plans")]) == 0
+        (plans,) = json.loads((tmp_path / "plans" / "align.json").read_text())["epochs"]
+        assert plans["plans_only"] and plans["aligned"] == again["aligned"]
 
 
 def test_align_from_a_stream_names_a_wrong_signature_as_the_replay_does(toy, tmp_path: Path, monkeypatch) -> None:

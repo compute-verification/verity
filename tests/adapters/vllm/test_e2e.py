@@ -1198,6 +1198,16 @@ def test_an_epoch_serving_has_not_opened_does_not_end(tmp_path: Path) -> None:
         a.begin_epoch().end_epoch()
 
 
+def test_planning_a_recording_leaves_emission_to_end_epoch(tmp_path: Path) -> None:
+    epoch = run(tmp_path, end=False).epoch
+    epoch.plan_recording()
+    epoch.plan_recording()
+    with pytest.raises(Refused, match="epoch-open"):
+        _ = epoch.blocks
+    epoch.end_epoch()
+    assert epoch.blocks
+
+
 def test_a_second_engine_core_in_the_served_process_is_refused(tmp_path: Path) -> None:
     r = run(tmp_path, end=False)
     with pytest.raises(Refused, match="setting-mismatch: a second engine core"):
