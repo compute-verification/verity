@@ -1,9 +1,7 @@
 """Nothing under ``verity/`` needs an integration (AGENTS.md "Design rules", "Integrations are frontends";
 ARCHITECTURE.md, section 2, "The ideas that organize everything"): any serving stack plugs in without changing ``verity/``.
-Today some files do: Flock takes the vLLM integration's registered Definitions and kernels where ``verity`` has no
-equivalent yet, and core's difftests of the primitives and sigma hold the Lean to them (a benchmark may compose an
-integration).  ``KNOWN`` lists every such ``(file, module)`` site and may only shrink: a new site fails, and so does a
-listed site that is gone, so the list stays exact.
+No file does today (a benchmark may compose an integration).  ``KNOWN`` lists every ``(file, module)`` site and may only
+shrink: a new site fails, and so does a listed site that is gone, so the list stays exact.
 
 An import is an import statement, a string handed to ``importlib.import_module``, ``__import__`` or ``pytest.importorskip``, or
 a ``"module:attr"`` string naming what to load at run time.
@@ -32,36 +30,7 @@ IMPORT_CALLS = {"import_module", "__import__", "importorskip"}
 
 #: Every file under ``verity/`` that imports an integration, with each integration module it imports.  Repoint it at
 #: ``verity`` (or drop the use) and delete its line; a new line needs a reason the dependency cannot go through ``verity``.
-KNOWN = {
-    ("tests/verity/circuits/evaluate/test_difftest.py", "op_circuits.registry"),
-    ("tests/verity/protocols/proof/flock/verifier/sigma/test_sigma_difftest.py", "op_circuits.registry"),
-    ("tests/verity/protocols/proof/flock/verifier/sigma/test_sigma_difftest.py", "op_circuits.registry.catalog"),
-    ("tests/verity/protocols/proof/flock/verifier/sigma/test_sigma_difftest.py", "op_circuits.replay"),
-    # SiluMul_v2's unit is the registry's Boolean SiluMulBf16_v4, which only this import registers; core has no SiluMulBf16_v2
-    ("verity/protocols/proof/flock/prover/python/verity_flock/topp_word.py", "op_circuits.registry.topp_keep_builder"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/topp_word.py", "op_circuits.registry.topp_word_gates"),
-    # Listed ahead of the served circuits' move into the vLLM adapter, which makes each of these an integration's import;
-    # each group says whose it is to remove.  circuits': core's tests take what they check from `verity`.
-    ("tests/verity/circuits/test_codec.py", "op_circuits.registry.io_shell"),
-    ("tests/verity/circuits/test_part_log.py", "op_circuits.registry.dsa_topk_mask"),
-    ("tests/verity/circuits/test_part_log.py", "op_circuits.registry.prims"),
-    ("tests/verity/circuits/requirement/test_requirement_difftest.py", "op_circuits.registry"),
-    # proofs': Flock's prover is handed the served circuits, and spot's, Flock's and PoUW's tests take theirs from `verity`.
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.numerics"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.numerics.rows"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry.act"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry.attention_vocab"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry.b1"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry.cuda_rmsnorm"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry.dead_free"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry.moe"),
-    ("verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py", "op_circuits.registry.sampling"),
-    ("tests/verity/protocols/proof/spot/verifier/lean/test_difftest.py", "op_circuits.registry.catalog"),
-    # network-accounting's: the network attester's tests take the sampling Definitions from `verity`.
-    ("tests/verity/protocols/accounting/network/verifier/network/period_case.py", "op_circuits.registry.sampling"),
-    ("tests/verity/protocols/accounting/network/verifier/test_network_attester_response_tie.py", "op_circuits.registry"),
-}
+KNOWN = set()
 
 
 def _modules(path: Path, text: str) -> set[str]:

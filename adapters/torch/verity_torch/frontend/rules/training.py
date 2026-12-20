@@ -13,7 +13,7 @@ product is `ReferenceLinear_v1{format=bf16}` (operands widened, the f32 dot, its
 operands to f32 (`Bf16ToF32_v1`, exact), performs the f32 operation and rounds a bf16 result once (`F32ToBf16Rn_v1`), as torch
 CPU's bf16 kernels do; where torch's bf16 kernel rounds otherwise, the rule refuses. At a compute capability `cc`, a bf16 `mm` or
 `mv` is instead F.linear's GEMM as that GPU's cuBLAS computes it (`Matmul`): the route its capture fitted
-(`cublas_bf16.train_route`), each k16 step the tensor core's dot (`HopperBF16WgmmaDot16_v1`); `add`, `sub`, `mul` and `div` are
+(`matmul_backward.route`), each k16 step the tensor core's dot (`HopperBF16WgmmaDot16_v1`); `add`, `sub`, `mul` and `div` are
 the GPU's (`Binary`), as are the element-wise ops' operations, `silu_backward`'s, `lerp`'s, `addcdiv`'s, `_foreach_add`'s and a
 fused AdamW step's (`Unary`, `SiluBackward`, `Lerp`, `Addcdiv`, `ForeachAdd`, `FusedAdamW`, whose `beta^step` is
 `exp(step * log(beta))`: CUDA's `powf` is not modeled); `exp`, alone or inside `sigmoid` and `silu_backward`, is CUDA's `expf`
@@ -111,7 +111,7 @@ _BINARY = {aten.add.Tensor: "add", aten.add.Scalar: "add", aten.sub.Tensor: "sub
 #: each operation's f32 Definition: torch CPU's, and the GPU's (every NaN result `F32_NAN_PTX`)
 _F32 = {"add": (P.F32Add, P.F32AddV2), "sub": (W.SubtractF32, W.SubtractF32Gpu), "mul": (P.F32Mul, P.F32MulV2), "div": (P.F32Div, P.F32DivV2),
         "fma": (P.F32Fma, P.F32FmaV2)}
-#: `exp`: the reference vocabulary's (correctly rounded) on the CPU, and CUDA's `expf` (`moe.NvExpf`) on the GPU
+#: `exp`: the reference vocabulary's (correctly rounded) on the CPU, and CUDA's `expf` on the GPU
 _EXP = (W.ExpF32, W.ExpF32Cuda)
 
 
@@ -594,7 +594,7 @@ def training_rules(min_view_leaves: int = 0, cc: tuple[int, int] | None = None, 
     attention forward and backward as its kernels do (`FlashSdpa`, `FlashSdpaBackward`, placed first), in the rule set
     ``training-cc<major>.<minor>``.  `tf32`, at a `cc`: the step sets cuda.matmul.allow_tf32, which the traced graph doesn't
     show, so its f32 `mm`s and `bmm`s are cuBLAS's TF32 GEMMs: `Matmul` lowers an `mm` at a shape the TF32 capture covers
-    (`cublas_bf16.TRAIN_TF32`) as cuBLAS's unsplit TF32 GEMM (`GemmTf32_v1`) and refuses the rest
+    (`training_matmul.TF32_SHAPES`) as cuBLAS's unsplit TF32 GEMM (`MatmulWords_v1` over `HopperTf32WgmmaDot8`) and refuses the rest
     (``training-cc<major>.<minor>-tf32``).  `deterministic`, at a `cc`: the step runs under deterministic algorithms, which the
     traced graph doesn't show either, so the flash attention backward is its deterministic kernels' and `FlashSdpaBackward` lowers
     it; without it the rule refuses every call (the suffix ``-deterministic``).  `structure`, at a `cc`: the rules of a structure

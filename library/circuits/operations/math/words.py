@@ -14,7 +14,7 @@ from verity.circuits.ops.fp32 import bits_of
 from verity.circuits.ops.prims import const
 from verity.circuits.types import Value
 
-__all__ = ["BF16", "BIT", "E4M3", "E8M0", "F32", "I32", "boolean_families", "f32c", "word"]
+__all__ = ["BF16", "BIT", "E4M3", "E8M0", "F32", "I32", "boolean_families", "f32c", "on_bits", "word"]
 
 BIT, BF16, F32, I32 = Value(1), Value(16), Value(32), Value(32)
 E4M3 = E8M0 = Value(8)
@@ -68,6 +68,11 @@ def word(boolean: CompositeDefinition, **statics) -> PrimitiveDefinition:
                             doc=f"{bound.id} on words: {boolean.doc}", conformance=boolean.conformance)
     _WORDS[p.id] = (p, bound)
     return p
+
+
+def on_bits(primitive: PrimitiveDefinition) -> SpecializedDefinition:
+    """The bound Boolean Definition a primitive `word` made computes."""
+    return _WORDS[primitive.id][1]
 
 
 def boolean_families() -> tuple:

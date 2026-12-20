@@ -52,12 +52,12 @@ def _scalar_of(c: Coll) -> Coll:
 
 class ConstScalarRule(OpRule):
     """A tensor of one element made from a literal (`zeros(())`, `ones(1, dtype=bool)`, `full`, `scalar_tensor`) that
-    flows into a *value* computation is a constant gate `Const<w>[bits]` (`b1.const`). Integer literals stay static
+    flows into a *value* computation is a constant gate `Const<w>[bits]` (the core's `const`). Integer literals stay static
     structure (`StaticIndex`) unless a value rule needs them (see `BitAnd`); bf16 and bool literals become gates."""
     modes = _PROFILE
     info = RuleInfo("ConstScalar[pad]", 1, "op-binding", applies_to="aten.zeros/ones/full/scalar_tensor with numel 1, dtype bf16",
                     preconditions=("numel is 1", "dtype is bf16 (a 16-bit constant gate); bool/int literals are static structure first"),
-                    evidence_domain="structural: Const16[bits] — the profile's constant gate (b1.const)")
+                    evidence_domain="structural: Const16[bits] — the profile's constant gate (the core's const)")
 
     def targets(self):
         return {aten.zeros.default, aten.ones.default, aten.full.default, aten.scalar_tensor.default}

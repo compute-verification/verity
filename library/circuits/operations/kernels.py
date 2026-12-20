@@ -15,6 +15,7 @@ from operations.moe.combine_reference import expert_combine
 from operations.moe.router_reference import expert_router
 from operations.pointwise_reference import pointwise
 from operations.position.rope_reference import rotary_embedding
+from operations.sample.argmax_reference import argmax
 
 __all__ = ["KERNEL", "instance"]
 
@@ -56,12 +57,12 @@ def _sum(y, *, TOPK, H):
 
 
 @_kernel("SiluMul_v1")
-def _silu(gu, *, I):  # noqa: E741
+def _silu(gu, *, I):
     return gated_activation("silu", "correctly_rounded", gu[:, :I], gu[:, I:])
 
 
 @_kernel("SiluMul_v2")
-def _silu_expf(gu, *, I):  # noqa: E741
+def _silu_expf(gu, *, I):
     return gated_activation("silu", "cuda_expf", gu[:, :I], gu[:, I:])
 
 
@@ -77,7 +78,7 @@ def _scale(x, s, *, N):
 
 @_kernel("RoPE_v1")
 def _rope(x, cos_sin, *, NHEADS, D):
-    return rotary_embedding(x.reshape(-1, NHEADS, D), cos_sin, pairing="halves", routine="cuda")
+    return rotary_embedding(x.reshape(-1, NHEADS, D), cos_sin, pairing="halves", routine="vllm")
 
 
 @_kernel("MoeRouterTopK_v1")
@@ -88,3 +89,8 @@ def _router(logits, *, E, TOPK, VPT):
 @_kernel("MoeRouterTopKNorm_v1")
 def _router_norm(logits, *, E, TOPK, VPT):
     return expert_router(logits, experts=E, k=TOPK, score="softmax", renormalize=True, scale=None, routine="vllm", values_per_thread=VPT)
+
+
+@_kernel("TokenSelect_v1")
+def _token(logits, *, V):
+    return argmax(logits, "bf16", "skipped").astype(np.uint32)

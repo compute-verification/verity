@@ -1,6 +1,6 @@
 """The training rules' whole-tensor reductions at a compute capability (`rules.training_reduce.FullReduce`): a vector norm of
-bf16 and of f32 values and a sum of f32 values, each bit for bit against `torch_kernels.reduce_all`, the model of the GPU's
-`reduce_kernel` that `tests/library/circuits/test_torch_training_gpu.py` holds to an sm_120 GPU's words for bf16 norms.
+bf16 and of f32 values and a sum of f32 values, each bit for bit against `reduce_model.reduce_all`, the model of the GPU's
+`reduce_kernel`.
 Lengths on the kernel's scalar path, its vectorized path and across CTAs, with launches patched to many CTAs a lane; a transposed
 operand read in memory order; Muon's normalization against the GPU's arithmetic stated in torch CPU's f32 operations; and the
 refusals."""

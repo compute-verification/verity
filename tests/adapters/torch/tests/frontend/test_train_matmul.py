@@ -153,7 +153,7 @@ def test_gpu_order_products_are_refused_with_their_capture() -> None:
 
 
 def test_gpu_tf32_mm_is_cublas_tf32_gemm(monkeypatch) -> None:
-    """With allow_tf32 an f32 mm at a shape the TF32 capture covers (`cublas_bf16.TRAIN_TF32`) is one batch of `GemmTf32_v1{K, N}`
+    """With allow_tf32 an f32 mm at a shape the TF32 capture covers (`training_matmul.TF32_SHAPES`) is one batch of the TF32 `MatmulWords_v1{K, N}`
     over a's rows, b row- or column-major (a rotation codec's y @ R and y @ R^T), and each word is `GemmTf32_v1`'s on its row
     and column (checked at a stand-in shape, the captured ones being thousands of rows).  An operand that is not dense is
     refused with the capture it needs."""

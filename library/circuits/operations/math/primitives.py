@@ -7,7 +7,7 @@ from verity.circuits.defs import PrimitiveDefinition as Primitive
 from operations.math.float import CeilF32, DivisionScaleF32, FmaF32, GreaterThanF32, MaxF32, SqrtF32, SubtractF32
 from operations.math.int import BitwiseAnd, BitwiseSelect, BitwiseXor, IntegerSubtract, SignedNarrow, SignedToF32
 from operations.math.libdevice import ExpF32, LogF32, TanhF32
-from operations.math.words import word
+from operations.math.words import on_bits, word
 from operations.unregistered import PrimitiveDefinition
 
 __all__ = ["BitXor", "DivFullScaleAV2", "F32CeilFtz", "F32ExpRn", "F32FmaRm", "F32FmaRmV2", "F32GtStrict", "F32LogRn",
@@ -15,9 +15,15 @@ __all__ = ["BitXor", "DivFullScaleAV2", "F32CeilFtz", "F32ExpRn", "F32FmaRm", "F
            "SelectBit", "U32And", "U32Xor"]
 
 
+#: word primitive id -> its Boolean Definition, the routine's
+ON_BITS: dict = {}
+
+
 def _named(name: str, version: int, routine: Primitive, *params: str) -> Primitive:
-    return PrimitiveDefinition(name, version, tuple((n, t) for n, (_, t) in zip(params, routine.params, strict=True)),
-                               routine.ret, routine.evaluate, doc=routine.doc, conformance=routine.conformance)
+    p = PrimitiveDefinition(name, version, tuple((n, t) for n, (_, t) in zip(params, routine.params, strict=True)),
+                            routine.ret, routine.evaluate, doc=routine.doc, conformance=routine.conformance)
+    ON_BITS[p.id] = on_bits(routine)
+    return p
 
 
 F32Sub = _named("F32Sub", 1, word(SubtractF32, nan="canonical"), "a", "b")

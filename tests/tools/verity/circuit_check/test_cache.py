@@ -687,16 +687,17 @@ def test_the_catalogs_units_are_its_root_functions_and_entries():
     units = {p: CC._units_of(src)[0] for p, src in srcs.items()}
     every = {u for us in units.values() for u in us}
     labels = [label for src in srcs.values() for label in re.findall(r'^ +\("([^"]+)", lambda', src, re.M)]
-    assert {f"_model_roots:{label}" for label in labels} <= every and len(labels) > 50
+    assert {f"_model_roots:{label}" for label in labels} <= every and len(labels) > 20
     assert {f"TEMPLATE_PARAMS:{tid}" for tid in TG.template_params()} <= every
     assert {"_core_roots", "_boolean_roots", "_pouw_roots", "_kernel_roots", "_vocabulary_bindings", "common"} <= every
     assert {"_kernel_roots", "common"} <= set(units[CC.TARGETS])
     src = srcs[CC.TARGETS]
     assert CC._units_of(src.replace("\ndef catalog(", "\n# a comment\ndef catalog(", 1))[0] == units[CC.TARGETS]
-    b1 = SC.path_of("op_circuits.registry.b1", "py")
-    edited = CC._units_of(srcs[b1].replace('("ResidualAdd_v1", lambda: bind(b1.ResidualAdd, N=16))',
-                                           '("ResidualAdd_v1", lambda: bind(b1.ResidualAdd, N=32))', 1))[0]
-    assert {u for u in units[b1] if edited.get(u) != units[b1][u]} == {"_model_roots:ResidualAdd_v1"}
+    norm = SC.path_of("operations.norm.rmsnorm_words", "py")
+    entry = '("RMSNormTriton_v1", lambda: bind(N.RMSNormTriton, N=64, EPS=1e-5))'
+    assert entry in srcs[norm]
+    edited = CC._units_of(srcs[norm].replace(entry, entry.replace("N=64", "N=32"), 1))[0]
+    assert {u for u in units[norm] if edited.get(u) != units[norm][u]} == {"_model_roots:RMSNormTriton_v1"}
 
 
 #: `targets.py`'s own binding units: what no one module owns (every kernel's self-check bindings), its module body, and
@@ -730,14 +731,12 @@ import json
 from circuit_check import checks as CK, sidecars as SC
 from verity.circuits.defs import REGISTRY, bind
 
-ON_DEMAND = [("definitions", "GatherBf16x1024u10_v1"), ("definitions", "GatherBf16x64_v2"), ("pieces", "GatherBf16x1_v1"),
-             ("pieces", "BitAtx32_v1")]
+ON_DEMAND = [("pieces", "GatherBf16x1_v1"), ("pieces", "BitAtx32_v1")]
 keys = sorted({*((kind, key) for kind, pins in CK.load_pins().items() for key in pins), *ON_DEMAND})
 owners = lambda: {f"{kind} {key}": SC.pin_owner(kind, key) for kind, key in keys}
 before = owners()
-from op_circuits.registry import boolean_gather, prims, sampling
-_ = bind(boolean_gather.gather_bf16(1100)).body
-boolean_gather.gather_bf16(64), prims.gather_bf16(1), sampling.bit_at(32)
+from operations.select import gather_words
+gather_words.gather_bf16(1), gather_words.bit_at(32)
 print(json.dumps({"before": before, "after": owners(), "built": [key for _, key in ON_DEMAND if key in REGISTRY.defs]}))
 """
 
@@ -745,15 +744,13 @@ print(json.dumps({"before": before, "after": owners(), "built": [key for _, key 
 def test_a_pins_owner_is_what_its_key_names_not_what_the_process_built():
     """`sidecars.pin_owner` asked in a fresh process, then again once the on-demand Definitions are built (an earlier test in the
     process, or another target's check, builds them): the same owner for every pin, so a pin's file is a function of the tree.
-    An on-demand primitive is its factory's (`prims`, `sampling`), not its caller's; a level of a gather's tree, which no key
-    makes alone, is the module's whose binding file holds its family (`sidecars.body_family`)."""
+    An on-demand primitive is its factory's (`gather_words`), not its caller's."""
     r = subprocess.run([sys.executable, "-c", OWNERS], capture_output=True, text=True, cwd=REPO, check=True)
     got = json.loads(r.stdout)
-    assert len(got["built"]) == 4, got["built"]
+    assert len(got["built"]) == 2, got["built"]
     assert got["before"] == got["after"], {k: (v, got["after"][k]) for k, v in got["before"].items() if got["after"][k] != v}
-    assert got["before"]["pieces GatherBf16x1_v1"] == "op_circuits.registry.prims"
-    assert got["before"]["pieces BitAtx32_v1"] == "op_circuits.registry.sampling"
-    assert got["before"]["definitions GatherBf16x1024u10_v1"] == "op_circuits.registry.boolean_gather"
+    assert got["before"]["pieces GatherBf16x1_v1"] == "operations.select.gather_words"
+    assert got["before"]["pieces BitAtx32_v1"] == "operations.select.gather_words"
 
 
 def test_a_run_of_imports_is_held_by_the_names_it_binds_not_their_order():

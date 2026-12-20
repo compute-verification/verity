@@ -5,6 +5,9 @@ from __future__ import annotations
 
 from functools import cache
 
+from verity.circuits import boolean as BL
+from verity.circuits.boolean.gather import gather
+from verity.circuits.boolean.trace import definition
 from verity.circuits.codec import register_lazy_family
 from verity.circuits.defs import PrimitiveDefinition as Primitive
 from verity.circuits.ops.fp32 import BF16_NAN_F2FP, F32_NAN
@@ -13,7 +16,7 @@ from verity.circuits.types import Array, Value
 from operations.math.words import BF16, BIT, E4M3, F32, I32
 from operations.unregistered import PrimitiveDefinition
 
-__all__ = ["bit_at", "gather_bf16", "gather_e4m3", "gather_f32", "gather_i32"]
+__all__ = ["bit_at", "bit_at_on_bits", "gather_bf16", "gather_e4m3", "gather_f32", "gather_i32"]
 
 #: format -> (its word, what a token outside the column reads)
 _FORMATS = {"Bf16": (BF16, BF16_NAN_F2FP), "F32": (F32, F32_NAN), "E4m3": (E4M3, 0x7F), "I32": (I32, 0xFFFFFFFF)}
@@ -67,6 +70,13 @@ def bit_at(width: int) -> Primitive:
 
     return PrimitiveDefinition(f"BitAtx{width}", 1, (("word", Value(width)), ("i", I32)), BIT, evaluate, doc=bit_at.__doc__,
                                conformance="reference-defined: an index into the operand")
+
+
+@cache
+def bit_at_on_bits(width: int):
+    """`BitAtx{W}_v2`, `BitAtx{W}_v1` on bits: the multiplexer tree over i's bits."""
+    return definition(f"BitAtx{width}", 2, lambda C, word, i: gather(C, i, [[b] for b in word], 0),
+                      (("word", Array(width, BL.BIT)), ("i", Array(32, BL.BIT))), BL.BIT, register=False)
 
 
 for _format in _FORMATS:

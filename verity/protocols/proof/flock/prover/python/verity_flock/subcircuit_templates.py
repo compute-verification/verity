@@ -609,7 +609,7 @@ def attention_head_v18(D: int, BN: int, T: Any = "1:512", semantics: str = ATTN_
         from verity.circuits.defs import bind
         from operations.attention import flash_words
 
-        import op_circuits.numerics.rows  # noqa: F401  (registers Attention_v18's self-checked row kernel)
+        import operations.kernels  # noqa: F401  (registers Attention_v18's self-checked row kernel)
         return bind(flash_words.AttentionV18, NH=1, KVH=1, **statics(T))
 
     def definition(T: int) -> Any:
@@ -718,7 +718,7 @@ def _row_subcircuit(row: _Row, **params: Any) -> Subcircuit:
     def target(**_s: int) -> Any:
         from verity.circuits.defs import bind
 
-        import op_circuits.numerics.rows  # noqa: F401  (registers the self-checked row kernels with verity.circuits.evaluation)
+        import operations.kernels  # noqa: F401  (registers the self-checked row kernels with verity.circuits.evaluation)
         return bind(_composite(row.registry), **st)
 
     enc = {k: encode_static(v) for k, v in st.items()}
@@ -894,7 +894,7 @@ def _embedding_eval(sub: Subcircuit, arrays: list[np.ndarray], _st: Mapping[str,
     """``Embedding_v1{V, H}`` on each input: its registered row kernel (the one ``evaluate_batch`` dispatches) over a V x H table of
     +0 holding the input's row at ``tok``.  One instance at a time, so the table is materialised once rather than per instance
     (at V x H = 5.9e8 words the batch path runs out of memory)."""
-    from op_circuits.numerics import kernel_registry as KR
+    from operations import kernels as KR
 
     V, H = sub.params["V"], sub.params["H"]
     fn = KR.instance(sub.target(), "rows")
@@ -916,7 +916,7 @@ def embedding_row(V: int, H: int) -> Subcircuit:
         from verity.circuits.defs import bind
         from operations import embedding_words
 
-        import op_circuits.numerics.rows  # noqa: F401
+        import operations.kernels  # noqa: F401
         return bind(embedding_words.Embedding, V=V, H=H)
 
     rel = {"subcircuit": "Embedding_v1", "definition": "Embedding_v1", "statics": {"V": V, "H": H},
@@ -1070,7 +1070,7 @@ def moe_expert_coordinate(E: int, K: int, weighted: bool = False, tile: int = 32
         from verity.circuits.defs import bind
         from operations.moe import experts_words
 
-        import op_circuits.numerics.rows  # noqa: F401
+        import operations.kernels  # noqa: F401
         return bind(getattr(experts_words, gemm), E=E, K=K, N=1)
 
     def definition(**_s: int) -> Any:

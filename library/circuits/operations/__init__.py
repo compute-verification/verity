@@ -17,9 +17,10 @@ def _families() -> tuple:
     import re
 
     from operations.math.words import boolean_families
+    from operations.on_bits import families
     from operations.reference import gather_on_bits
 
-    return (*boolean_families(),
+    return (*families(), *boolean_families(),
             (re.compile(r"^ReferenceGather(Bf16|F32)x(\d+)_v1$"), lambda m: gather_on_bits(m[1].lower(), int(m[2]))))
 
 

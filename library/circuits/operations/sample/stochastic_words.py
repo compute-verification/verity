@@ -15,10 +15,14 @@ of lane i is `GumbelNoiseLane_v1` at the stream key of (seed, pos), added with f
 from __future__ import annotations
 
 from functools import cache
+from types import SimpleNamespace
 
 import numpy as np
+from verity.circuits import boolean as BL
+from verity.circuits.codec import register_lazy_family
+from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.defs import PrimitiveDefinition as Primitive
-from verity.circuits.defs import bind
+from verity.circuits.ops.boolean.versions import lift_body
 from verity.circuits.ops.fp32 import F32AddFtz, F32Mul
 from verity.circuits.ops.mufu import DivFullRcp, DivFullScaleA
 from verity.circuits.ops.prims import Bf16ToF32, const
@@ -28,13 +32,14 @@ from verity.circuits.types import Array, Tuple, Value
 
 from operations.math.primitives import F32GtStrict
 from operations.math.words import BF16, BIT, F32, I32
+from operations.sample.nucleus_body import BodyEngine, live
 from operations.sample.nucleus_keep import Engine, keep_word
 from operations.sample.primitives import GumbelNoiseLane, GumbelStreamKey
 from operations.select.gather_words import bit_at
 from operations.unregistered import PrimitiveDefinition, composite
 
 __all__ = ["GumbelSelectF32", "GumbelSelectStep", "GumbelTopPTokenSelect", "TemperatureLane", "TemperatureScale", "TopPMask",
-           "TopPMaskStep", "topp_mask_word"]
+           "TopPMaskStep", "topp_mask_word", "topp_mask_word_on_bits"]
 
 I64 = Value(64)
 ONE, NEG_INF = 0x3F800000, 0xFF800000
@@ -67,6 +72,34 @@ def topp_mask_word(width: int) -> Primitive:
 
     return PrimitiveDefinition(f"TopPMaskWordx{width}", 1, (("logits", Array(width, F32)), ("top_p", F32), ("splits", I32)),
                                Value(width), evaluate, doc=topp_mask_word.__doc__, conformance="exact-model-tested")
+
+
+def _keep_bits(B, S, logits, top_p, splits):
+    E = BodyEngine(B)
+    return E.result(keep_word(E, E.param(logits, 32), E.param(top_p, 32), E.param(splits, 32)), 1)
+
+
+def _keep_signature(S):
+    return (("logits", Array(S.V, F32)), ("top_p", F32), ("splits", I32)), Array(S.V, BIT)
+
+
+_KeepOperations = CompositeDefinition("TopPKeepOperations", 1, ("V",), _keep_signature, _keep_bits, register=False)
+_KeepLive = CompositeDefinition("TopPKeepLive", 1, ("V",), _keep_signature,
+                                lambda B, S, *a: live(B, bind(_KeepOperations, V=S.V), a), register=False)
+
+
+@cache
+def topp_mask_word_on_bits(width: int) -> CompositeDefinition:
+    """`TopPMaskWordx{V}_v2`, `TopPMaskWordx{V}_v1` on bits: the pipeline's word gates that the keep bits read, each its
+    Boolean Definition."""
+    params, ret = _keep_signature(SimpleNamespace(V=width))
+    signature = tuple((n, BL.bit_type(t)) for n, t in params), BL.bit_type(ret)
+    return CompositeDefinition(f"TopPMaskWordx{width}", 2, (), lambda S: signature,
+                               lambda B, S, *a: lift_body(bind(_KeepLive, V=width))(B, S, *a), conformance="exact-model-tested",
+                               register=False)
+
+
+register_lazy_family(r"^TopPMaskWordx(\d+)_v1$", lambda m: topp_mask_word(int(m[1])))
 
 
 @composite("TopPMaskStep", 1, ["V"], lambda S: ((("i", I32), ("x", F32), ("keep", Value(S.V))), Tuple(I32, F32)),

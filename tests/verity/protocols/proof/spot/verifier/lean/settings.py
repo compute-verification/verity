@@ -3,5 +3,4 @@ reads, declared once here, where a test's new read goes."""
 
 from __future__ import annotations
 
-import os
 

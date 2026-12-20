@@ -1,7 +1,6 @@
 """The training rules' embedding gradient at a compute capability (`rules.training_loss.EmbeddingDenseBackward` at `cc`): an f32 table's
 gradient as embedding_dense_backward_cuda's kernels compute it, one `TokenEmbeddingBackward_v1` call on f32 words, word for word
-against `torch_kernels.embedding_dense_backward`, the model `tests/library/circuits/test_torch_embedding_f32.py` holds the
-Definition to: int64 and int32 ids, ids out of range, the feature kernel's chunks and the sort path; and the refusal of sort keys
+against the Definition's numpy reference (`embedding_backward_reference.gradient`): int64 and int32 ids, ids out of range, the feature kernel's chunks and the sort path; and the refusal of sort keys
 past 31 bits."""
 from __future__ import annotations
 

@@ -145,7 +145,7 @@ def reduce_all(ctx, node, x: Coll, square: bool) -> Coll:
 
 class FullReduce(_TrainRule):
     """`linalg_vector_norm(x, 2)` of a bf16 or f32 value and `sum` of an f32 value, over every element, at a compute capability
-    `cc` (`cublas_bf16.TRAIN_CC`, the RTX PRO 6000's, whose multiprocessor count sets the CTAs), as torch 2.14's CUDA
+    `cc` (`matmul_backward.CAPTURED_CC`, the RTX PRO 6000's, whose multiprocessor count sets the CTAs), as torch 2.14's CUDA
     `reduce_kernel` computes them (module docstring). Refused: without `cc` a norm (torch CPU's order isn't modeled; a sum is
     `Reduce`'s), an operand not dense in memory, from 128 elements an offset not a multiple of 4 (the vectorized path's unaligned
     head), one element (a norm of one element is torch's `abs`), another ord or a dtype argument."""
