@@ -23,6 +23,20 @@ COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"
 TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s", "verify_outputs_s")
 
 
+def plan_issue(doc: dict) -> str | None:
+    """A matching prefix of two interrupted phases is not a completed experiment."""
+    plan = (doc.get("provenance") or {}).get("workload_plan")
+    if not isinstance(plan, list) or not plan or any(
+            not isinstance(group, list) or not group or any(not isinstance(name, str) or not name for name in group)
+            for group in plan):
+        return "missing or invalid workload plan"
+    expected = [(engine, name) for engine, group in enumerate(plan) for name in group]
+    actual = [(row.get("engine"), row.get("name")) for row in doc.get("workloads", [])]
+    if actual != expected or any(type(engine) is not int for engine, _ in actual):
+        return f"workload plan mismatch ({len(actual)} rows, expected {len(expected)} in engine order)"
+    return None
+
+
 def engine_history(doc: dict, name: str) -> list[tuple]:
     """Earlier workloads on the same server may populate its prefix cache or compile new shapes."""
     history: dict[int, list] = {}
@@ -91,7 +105,7 @@ def window_cost(base: dict, arm: dict, window: Window) -> dict[str, float]:
 
 def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict]) -> dict[str, Any]:
     """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
-    issues = []
+    issues = [f"{doc['arm']} {issue}" for doc in (base, arm) if (issue := plan_issue(doc))]
     p = base.get("provenance") or {}
     if base.get("arm") == "plain":
         try:
@@ -258,8 +272,9 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
                 phases[phase].append(row)
     record = docs.get("record", {})
     engine = (record.get("provenance") or {}).get("engine") or {}
-    issue = replay_evidence(record.get("workloads", []), epochs.get("close", []), epochs.get("replay", []),
-                            engine.get("tensor_parallel_size"), store=root / "record" / "store")
+    issue = plan_issue(record) or replay_evidence(
+        record.get("workloads", []), epochs.get("close", []), epochs.get("replay", []),
+        engine.get("tensor_parallel_size"), store=root / "record" / "store")
     baseline = None
     if "plain" in docs:
         try:

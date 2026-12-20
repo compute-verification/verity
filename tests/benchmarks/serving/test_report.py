@@ -14,10 +14,10 @@ from benchmarks.serving.report import report
 
 
 def publish(root: Path, arm: str, seconds: float, **edit) -> None:
-    provenance = {"commit": "a", "dirty": False, "configuration": "toy", "engine": {"seed": 0}, "seed": 0,
+    provenance = {"workload_plan": [["w", "w"]], "commit": "a", "dirty": False, "configuration": "toy", "engine": {"seed": 0}, "seed": 0,
                   "warmup": True, "installed": {"vllm": "abc"}, "layers": 1, "config_sha512": "a" * 128,
                   "inventory": {"devices": ["toy"], "driver": "1"}, "checkpoint_source": {"seed": 12}}
-    row = {"repeat": 0, "requests_sha256": "a" * 64, "warmup_sha256": "b" * 64,
+    row = {"engine": 0, "repeat": 0, "requests_sha256": "a" * 64, "warmup_sha256": "b" * 64,
            "pass": True, "name": "w", "dataset": "same", "workload": {"concurrency": 1},
            "served": summary([(seconds, 10)], seconds), "outputs": ["tokens:" + "a" * 64],
            "startup_s": 123, "warmup_s": 45, "close_s": 17}
@@ -193,3 +193,17 @@ def test_stock_policy_checked_against_both_launches(tmp_path):
         write_json(path, doc | {"launch": {"arguments": engine if arm == "plain" else {"seed": 0}, "environment": {}}})
         assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
         write_json(path, doc)
+
+
+@pytest.mark.parametrize("plan", [None, [["w", "w", "w"]], [["w"], ["w"]], [["w", "w"], ["later"]]])
+def test_matching_partial_phases_cannot_qualify(tmp_path, plan):
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"]["workload_plan"] = plan
+        write_json(path, doc)
+    result = report(tmp_path)
+    assert "workload plan" in result["comparisons"]["record_over_plain"]["w"]["excluded"][0]
+    assert "workload plan" in result["replay_coverage"]["reason"]
+    assert len(result["observations"]["plain"]) == 2

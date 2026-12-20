@@ -542,6 +542,9 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     groups: dict[int, list[Workload]] = {}
     for w in listed:
         groups.setdefault(w.every_steps, []).append(w)
+    # Publish the complete engine order before startup, even if no engine ever returns.
+    result["provenance"]["workload_plan"] = [[w.name for w in group] for group in groups.values()]
+    write_json(a.out / f"{arm}.json", result)
     vocab_size = vocab(a.checkpoint)
     if window is not None:
         # Reject undersized datasets before an expensive engine startup.

@@ -127,6 +127,10 @@ Offline analysis requires only Python 3.11+ and the checkout. No dataset install
 This reads the phase documents without starting an engine. Exit 1 means no comparison qualified.
 An excluded workload retains its raw observations and the reasons for exclusion.
 
+Before engine startup each arm publishes the planned workload names in execution order, grouped by engine.
+A report requires all planned rows on the declared engines, even when two interrupted runs have identical
+successful prefixes. Archives without a plan retain raw observations only.
+
 For each workload the report pairs repeats by occurrence within each arm. It requires a clean common revision,
 configuration, seed and engine sizes. Each arm checks the installed vLLM commit, pinned libraries and
 checkpoint config before startup. The report requires matching GPU inventories and drivers, ordered request

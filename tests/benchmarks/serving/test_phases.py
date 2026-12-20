@@ -112,6 +112,7 @@ def test_a_warmed_workload_is_timed_in_the_epoch_after_its_warm_up_which_close_a
 def test_the_list_runs_each_workload_as_its_own_epoch_on_one_engine_per_boundary_interval(toy, tmp_path: Path) -> None:
     rc, got = record(toy, tmp_path / "out", tmp_path / "store", "1x1x2,2x2x3,1x1x4/2")
     assert rc == 0 and len(toy["launched"]) == 2
+    assert got["provenance"]["workload_plan"] == [["1x1x2@1/256", "2x2x3@2/256"], ["1x1x4@1/2"]]
     assert [(r["name"], r["pass"], r["epoch"], r["engine"]) for r in got["workloads"]] == [
         ("1x1x2@1/256", True, 0, 0), ("2x2x3@2/256", True, 1, 0), ("1x1x4@1/2", True, 3, 1)]
     assert [r["served"]["output_tokens"] for r in got["workloads"]] == [2, 6, 4]
@@ -533,3 +534,16 @@ def test_optional_server_metrics_flags_match_across_arms(toy, tmp_path, monkeypa
         assert doc["provenance"]["server_metrics"] == "on"
         assert doc["launch"]["diagnostics"] == {"enable_prompt_tokens_details": True, "enable_per_request_metrics": True}
         assert {"--enable-prompt-tokens-details", "--enable-per-request-metrics"} <= set(observed[-1])
+
+
+def test_interruption_before_startup_preserves_grouped_plan(toy, tmp_path, monkeypatch):
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(R, "launch", interrupt)
+    out = tmp_path / "out"
+    with pytest.raises(KeyboardInterrupt):
+        record(toy, out, tmp_path / "store", "1x1x2,1x1x4/2,1x1x2")
+    doc = json.loads((out / "record.json").read_text())
+    assert doc["workloads"] == []
+    assert doc["provenance"]["workload_plan"] == [["1x1x2@1/256", "1x1x2@1/256"], ["1x1x4@1/2"]]
