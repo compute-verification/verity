@@ -242,7 +242,7 @@ def test_accepted_draft_reads_its_prefill_writer_before_decode_reuses_storage() 
     from verity_vllm.adapter import _replaying
     from verity_vllm.errors import Refused
     from verity_vllm.kernels.kernel import Argument
-    from verity_vllm.replay.align import _by_value
+    from verity_vllm.replay.align import Divergence, _by_value
     from verity_vllm.replay.values import carried_outputs
 
     c = dataclasses.replace(load("glm53-7l-fp8-b300-tp1-mtp5"), capture_sizes=())
@@ -294,5 +294,6 @@ def test_accepted_draft_reads_its_prefill_writer_before_decode_reuses_storage() 
     with pytest.raises(Refused, match="no earlier writer"):
         _by_value(decode, 0, k, ids, range(1), (piece,), engine, {})
     for wrong in (99, 37 + (1 << 32)):
-        with pytest.raises(Refused, match="of carried"):
+        with pytest.raises(Divergence, match="of carried") as error:
             _by_value(decode, 0, k, ids, range(1), (piece,), engine, {piece: np.array([[wrong]], np.int64)})
+        assert error.value.kind == "prior-value"
