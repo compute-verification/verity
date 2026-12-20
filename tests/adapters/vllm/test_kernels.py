@@ -56,6 +56,18 @@ PLAN, DISPATCH = plan()
 CALLS = [call for planned in PLAN.launches[0] for call in planned.launch.calls]
 
 
+def test_glm53_embedding_shards_name_the_ranges_launched_on_all_eight_ranks() -> None:
+    assert len(PLAN.launches) == 8
+    for rank, launches in enumerate(PLAN.launches):
+        shards = [p.launch.signature for p in launches if p.launch.signature.symbol == "_C.vocab_parallel_embedding.default"]
+        assert shards
+        for shard in shards:
+            assert dict(shard.constants) == {
+                "org_vocab_start_index": 19360 * rank, "org_vocab_end_index": 19360 * (rank + 1),
+                "num_org_vocab_padding": 0, "added_vocab_start_index": 154880, "added_vocab_end_index": 154880,
+            }
+
+
 def test_every_call_binds_its_definition_at_its_ports() -> None:
     """Each call's statics complete its Definition and its input ports are the Definition's parameters."""
     for call in CALLS:
