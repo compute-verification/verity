@@ -51,6 +51,31 @@ def pairing_failure(plain: Sequence[dict], record: Sequence[dict], *, isolated: 
     return None
 
 
+def output_pattern(plain: Sequence[dict], settings: Sequence[dict], record: Sequence[dict], *,
+                   isolated: bool) -> str | None:
+    """Describe stable differences on a failed three-arm run, in first workload order.
+
+    A matching digest is only an output observation. It cannot qualify a performance estimate.
+    """
+    groups = [trials({"workloads": rows}) for rows in (plain, settings, record)]
+    if not plain or any([r["name"] for r in rows] != [r["name"] for r in plain] for rows in (settings, record)):
+        return None
+    labels = []
+    for name in groups[0]:
+        stock_rows, pins, capture = (group[name] for group in groups)
+        comparisons = (pairing_failure(stock_rows, pins, isolated=isolated),
+                       pairing_failure(pins, capture, isolated=isolated),
+                       pairing_failure(stock_rows, capture, isolated=isolated))
+        if any(reason not in (None, "different-output-ids") for reason in comparisons):
+            labels.append("unstable")
+        else:
+            a, b, c = comparisons
+            labels.append("same" if not any(comparisons) else "pins" if not b else "record" if not a
+                          else "revert" if not c else "both")
+    code = "ids-" + "-".join(labels)
+    return code if len(code) <= 40 else None
+
+
 def engine_history(doc: Mapping[str, Any], name: str) -> list[tuple]:
     """Earlier workloads on the same server may populate its prefix cache or compile new shapes."""
     history: dict[int, list] = {}

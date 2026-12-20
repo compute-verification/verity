@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks.serving.artifacts import write_json
-from benchmarks.serving.comparison import pairing_failure, plan_issue
+from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue
 from benchmarks.serving.evidence import replay_evidence
 from benchmarks.serving.protocol import ServingTrial, measurement_window, traffic_arguments
 
@@ -478,8 +478,12 @@ class Job:
         reason, detail = benchmark().refusal(log, rc)
         if (name == "figures" and rc == 1 and self.require_paired and not self.record and not self.plain_job
                 and all(self.rows.get(arm, {}).get("pass") is True for arm in ("plain", "record"))):
-            reason = pairing_failure(self.rows["plain"]["items"], self.rows["record"]["items"],
-                                     isolated=self.prefix_policy == "isolated") or reason
+            plain, record = (self.rows[arm]["items"] for arm in ("plain", "record"))
+            isolated = self.prefix_policy == "isolated"
+            pattern = None
+            if self.rows.get("settings", {}).get("pass") is True:
+                pattern = output_pattern(plain, self.rows["settings"]["items"], record, isolated=isolated)
+            reason = pattern or pairing_failure(plain, record, isolated=isolated) or reason
         return benchmark().row(name, False, reason, detail, seconds, items=items, left=left)
 
     def summary(self) -> dict[str, Any]:

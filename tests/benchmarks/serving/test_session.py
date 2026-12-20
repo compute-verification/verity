@@ -298,3 +298,24 @@ def test_failed_figures_reports_only_an_observed_pairing_problem(tmp_path, monke
         j.rows[arm] = {"pass": True, "items": rows}
     result = j.go("figures", {})
     assert result["pass"] is False and result["reason"] == reason
+
+
+@pytest.mark.parametrize(("pins", "capture", "label"), [
+    ("a", "a", "same"), ("b", "b", "pins"), ("a", "b", "record"),
+    ("b", "a", "revert"), ("b", "c", "both"), ("a", "drift", "unstable"),
+])
+def test_three_arm_failure_reports_output_pattern_in_first_seen_order(tmp_path, monkeypatch, pins, capture, label):
+    j = job(tmp_path, ["figures"], require_paired=True)
+    monkeypatch.setattr(F, "RUN", lambda *args: 1)
+    for arm, token in (("plain", "a"), ("settings", pins), ("record", capture)):
+        rows = []
+        for i in range(2):
+            for name in ("z", "a"):
+                value = "a" if name == "a" else ("ab"[i] if token == "drift" else token)
+                rows.append(dict(name=name, dataset=name, requests_sha256="a" * 64, warmup_sha256="b" * 64,
+                                 served={"output_tokens": 2, "requests": 1}, outputs=["tokens:" + value * 64],
+                                 **{"pass": True}))
+        j.rows[arm] = {"pass": True, "items": rows}
+    result = j.go("figures", {})
+    assert result["pass"] is False and result["reason"] == f"ids-{label}-same"
+    assert F.output_pattern(rows, rows[:-1], rows, isolated=False) is None

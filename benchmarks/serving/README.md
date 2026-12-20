@@ -427,3 +427,19 @@ A missing or oversized retained read fails capture and leaves the trace for diag
 `capture.json` only reports collection. Run alignment against every captured epoch to check signatures,
 sources and emitted IDs. The optional `align --plans-only` also skips circuit emission. Neither collection
 nor offline alignment materializes application values. Use ordinary close and replay for that evidence.
+
+### Diagnosing three-arm output differences
+
+When strict figures fail after all three arms completed, the session can report
+`ids-` followed by one code per workload in first appearance order. Each comparison
+uses ordered per-request token digests and checks repeats. The code describes output
+equality only. It never overrides the failed verdict or establishes a cause.
+
+| Code | Observation |
+|---|---|
+| same | All three agree |
+| pins | Settings and recording agree, stock differs |
+| record | Stock and settings agree, recording differs |
+| revert | Stock and recording agree, settings differs |
+| both | All three differ |
+| unstable | Repeats or inputs could not be matched |
