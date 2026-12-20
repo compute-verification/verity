@@ -106,6 +106,7 @@ Do not add these components to the overall time or combine them with HTTP servin
 ## Analyze a published session on CPU
 
 Run `python -m benchmarks.serving.report PATH_TO_SESSION_OUT --out report.json` from the repository root.
+Offline analysis requires only Python 3.11+ and the checkout. No dataset installation or engine is needed.
 This reads the phase documents without starting an engine. Exit 1 means no comparison qualified.
 An excluded workload retains its raw observations and the reasons for exclusion.
 
@@ -138,6 +139,7 @@ is part of provenance. The request digest includes the actual stream flags and u
 | [Transport.post](client.py) | Submit one body. The client owns scheduling, timestamps, validation and aggregation. |
 | [completion](streaming.py) | Decode the pinned vLLM single-choice completions stream. Normalize token IDs for the same post-pass digest as full responses. |
 | [bind and verify](emissions.py) | Match HTTP completions to local prompts and audit the posted outputs against replay. |
+| [evidence](evidence.py) | Share output pairing and rank-by-rank checks between live guards and offline review. |
 | [report](report.py) | Qualify paired repeats and report serving metrics independently of replay coverage. |
 
 The [pinned server](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/entrypoints/openai/completion/serving.py)

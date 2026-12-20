@@ -11,7 +11,8 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-from benchmarks.serving.benchmark import Unmatched, cost, paired, replay_evidence, trials, write_json
+from benchmarks.serving.artifacts import write_json
+from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials
 from benchmarks.serving.load import Limits, assess
 from benchmarks.serving.protocol import Window
 

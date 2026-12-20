@@ -25,7 +25,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchmarks.serving.protocol import measurement_window, traffic_arguments
+from benchmarks.serving.artifacts import write_json
+from benchmarks.serving.protocol import ServingTrial, measurement_window, traffic_arguments
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -173,7 +174,7 @@ def build(builds: Path, name: str, out: Path, capability: str | None = None) -> 
                 sys.exit(f"{kind}: the build is not what it was asked for: {bad}")
             put(tmp, final)
             result[kind] = {"path": str(final), "reused": False}
-    benchmark().write_json(out, result)
+    write_json(out, result)
     return result
 
 
@@ -398,10 +399,10 @@ class Job:
                 return "vLLM's cooperative top-k built for the card (phase build)"
             if name != "plain" and selectors is None:
                 return "the selectors' build (phase build)"
-            trial = benchmark().ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
-                                             workloads=self.workloads, prefix_policy=self.prefix_policy,
-                                             response_mode=self.response_mode, window=self.window,
-                                             rate=self.rate, timing_seed=self.timing_seed)
+            trial = ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
+                                workloads=self.workloads, prefix_policy=self.prefix_policy,
+                                response_mode=self.response_mode, window=self.window,
+                                rate=self.rate, timing_seed=self.timing_seed)
             store = self.keep / "records" / self.name / "store"
             args = trial.command(name, self.out / name, stock=stock, store=store)
             return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
@@ -443,7 +444,7 @@ class Job:
         items = self.items(name)
         if name in ("plain", "settings") and (self.out / name / f"{name}.json").is_file():
             shutil.copyfile(self.out / name / f"{name}.json", self.out / f"{name}.json")
-            benchmark().write_json(self.plain(name), json.loads((self.out / f"{name}.json").read_text()))
+            write_json(self.plain(name), json.loads((self.out / f"{name}.json").read_text()))
         left = [str(p) for p in leaves if p.exists() and self.work is not None and p.is_relative_to(self.work)]
         if rc is None:
             return benchmark().row(name, False, "timeout", f"over {minutes:g} min", seconds, items=items, left=left)
@@ -459,7 +460,7 @@ class Job:
         rows = [self.rows.get(p, benchmark().row(p, None)) for p in self.phases]
         s = {"configuration": self.configuration, "job": self.name, "work": str(self.work) if self.work else None,
              "phases": rows, "ok": bool(rows) and all(r["pass"] is True for r in rows)}
-        benchmark().write_json(self.out / "summary.json", s)
+        write_json(self.out / "summary.json", s)
         return s
 
     def __call__(self, env: Mapping[str, str]) -> int:

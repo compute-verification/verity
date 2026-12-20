@@ -1,11 +1,14 @@
 """Analysis of published runs needs neither an engine nor a checkpoint."""
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from benchmarks.serving.benchmark import write_json
+from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.client import summary
 from benchmarks.serving.report import report
 
@@ -161,3 +164,12 @@ def test_stream_report_preserves_zero_bursts_without_inventing_ratios(tmp_path: 
     del doc["workloads"][0]["served"]["ttft_p95_s"]
     write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+
+
+def test_review_from_checkout_without_site_packages(tmp_path: Path) -> None:
+    publish(tmp_path, "plain", 1.0)
+    publish(tmp_path, "record", 1.2)
+    out = tmp_path / "review.json"
+    subprocess.run([sys.executable, "-E", "-S", "-m", "benchmarks.serving.report", str(tmp_path), "--out", str(out)],
+                   cwd=Path(__file__).resolve().parents[3], check=True)
+    assert json.loads(out.read_text()) == report(tmp_path)

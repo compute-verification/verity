@@ -29,11 +29,12 @@ import urllib.request
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
 from benchmarks.serving import emissions
+from benchmarks.serving.artifacts import write_json
+from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials, unshown
 from benchmarks.serving.client import drive, post, quantile
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
                                          measurement_window, traffic_arguments)
@@ -96,15 +97,6 @@ def workloads(text: str) -> list[Workload]:
                 raise ValueError(f"workload {item!r}: {err}") from err
         out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS)))
     return out
-
-
-def write_json(path: Path, value: Any) -> None:
-    """``value`` into ``path`` whole or not at all: a reader never sees half of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    with os.fdopen(fd, "w") as f:
-        f.write(json.dumps(value, indent=1, sort_keys=True) + "\n")
-    os.replace(tmp, path)
 
 
 def refusal(log: Path, rc: object, start: int = 0) -> tuple[str, str]:
@@ -307,15 +299,6 @@ def recording(configuration: str, store: Path, every_steps: int) -> str:
 def replaying(configuration: str) -> str:
     """The second engine's setting, which its processes arm their pins from as they start."""
     return json.dumps({"configuration": configuration, "extensions": EXTENSIONS}, sort_keys=True)
-
-
-def cost(plain: Mapping[str, float], recorded: Mapping[str, float]) -> dict[str, float]:
-    """The recording arm over the plain one: its throughput and latencies as ratios, and the extra serving time a
-    token in percent."""
-    return {"throughput_ratio": recorded["tokens_per_s"] / plain["tokens_per_s"],
-            "latency_p50_ratio": recorded["latency_p50_s"] / plain["latency_p50_s"],
-            "latency_p90_ratio": recorded["latency_p90_s"] / plain["latency_p90_s"],
-            "extra_percent": 100.0 * (plain["tokens_per_s"] / recorded["tokens_per_s"] - 1.0)}
 
 
 def aligned(rows: Sequence[Any]) -> dict[str, Any]:
@@ -781,29 +764,6 @@ NO_EVIDENCE = "no-evidence"
 """A replay that shows nothing: no epoch, no step, a rank absent from a step or a rank with no planned launch."""
 
 
-def unshown(rows: Sequence[Any], world: int) -> str | None:
-    """What ``rows`` (`verity_vllm.adapter.Aligned`) leave unshown of a replay on ``world`` ranks, None where every
-    step has each rank's row and each row a planned launch."""
-    if not rows:
-        return "the replay aligned no step"
-    by: dict[tuple[int, int], set[int]] = {}
-    for r in rows:
-        ranks = by.setdefault((r.replay_block, r.step), set())
-        if not 0 <= r.rank < world or r.rank in ranks:
-            return f"block {r.replay_block} step {r.step} unexpected or repeated rank {r.rank}"
-        ranks.add(r.rank)
-        if r.aligned != r.planned:
-            return f"block {r.replay_block} step {r.step} rank {r.rank} aligned {r.aligned} of {r.planned}"
-        if r.planned < 1:
-            return f"block {r.replay_block} step {r.step} rank {r.rank} planned no launch"
-    for (block, step), ranks in by.items():
-        if missing := sorted(set(range(world)) - ranks):
-            return f"block {block} step {step} has no row of ranks {missing}"
-    if {r.rank for r in rows if r.served_tokens > 0} != set(range(world)):
-        return "the replay checked no emitted tokens on one or more ranks"
-    return None
-
-
 def alignment(epoch: Any, world: int) -> tuple[dict[str, Any], tuple[str, str] | None]:
     """The epoch's `aligned` figure and its first failure: a divergence, else a step whose tokens differ, else what
     the replay leaves `unshown` on ``world`` ranks."""
@@ -987,37 +947,6 @@ SERVED = {"plain": "stock", "settings": "under the configuration's settings and 
 is what serving replayably costs, between `settings` and `record` what recording it costs."""
 
 
-class Unmatched(ValueError):
-    """The two arms' files are not of one run's settings and requests, so no figure sets one against the other."""
-
-
-def trials(doc: Mapping[str, Any] | None, key: str = "workloads") -> dict[str, list[dict[str, Any]]]:
-    """A phase's rows by workload, each workload's repeats in the order served."""
-    out: dict[str, list[dict[str, Any]]] = {}
-    for r in (doc or {}).get(key, ()):
-        out.setdefault(r["name"], []).append(r)
-    return out
-
-
-def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int | None:
-    """The first request whose output differs between two served rows of one trial, None where none does. `Unmatched`
-    where the rows served other requests or another number of output tokens: ``what`` names them."""
-    apart = [k for k in ("dataset", "requests_sha256", "warmup_sha256") if plain.get(k) != other.get(k)]
-    if plain["served"]["output_tokens"] != other["served"]["output_tokens"]:
-        apart.append("output_tokens")
-    if apart:
-        raise Unmatched(f"{what} differ in {', '.join(apart)}")
-    for row in (plain, other):
-        outputs = row.get("outputs")
-        if (not outputs or len(outputs) != row["served"]["requests"] or
-                any(not isinstance(x, str) or not re.fullmatch(r"tokens:[0-9a-f]{64}", x) for x in outputs)):
-            raise Unmatched(f"{what} lack per-request token evidence")
-    if len(plain["outputs"]) != len(other["outputs"]):
-        raise Unmatched(f"{what} differ in request count")
-    return next((k for k, (a, b) in enumerate(zip(plain["outputs"], other["outputs"], strict=True))
-                 if a != b), None)
-
-
 def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None, closed_: Mapping[str, Any] | None,
                replayed: Mapping[str, Any] | None, settings: Mapping[str, Any] | None = None
                ) -> dict[str, dict[str, Any]]:
@@ -1175,79 +1104,6 @@ def order(arm: str, passes: int) -> list[tuple[int, str]]:
     rotated by one a pass so that no run is always first."""
     runs = ["stock", "control"] if arm == "stock" else ["stock", arm, "control"]
     return [(i, runs[(i + k) % len(runs)]) for i in range(passes) for k in range(len(runs))]
-
-
-def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mapping[str, Any]],
-                    replays: Sequence[Mapping[str, Any]], world: int, *, store: Path | None = None) -> str | None:
-    """Recheck published rows against the measured epochs, rank count and HTTP output totals.
-
-    The replay checks IDs against recorded emissions. This audit checks coverage
-    independently of aggregate pass flags. Pass the store to check HTTP outputs against
-    emitted sequences as well. Without it the result covers rank rows and counts only.
-    Circuit precheck is a separate result.
-    """
-    if type(world) is not int or world < 1:
-        return "missing tensor parallel size"
-    epochs = [r.get("epoch") for r in records]
-    if not epochs or any(type(n) is not int or n < 0 for n in epochs) or len(set(epochs)) != len(epochs):
-        return "missing or duplicate measured epoch"
-    if any([r.get("epoch") for r in rows] != epochs for rows in (closed, replays)):
-        return "closed or replayed epochs differ from measured epochs"
-    for record, close, replay in zip(records, closed, replays, strict=True):
-        label = f"epoch {record['epoch']}"
-        if any(r.get("pass") is not True for r in (record, close, replay)) or replay.get("plans_only"):
-            return f"{label} needs successful recording, close and replay"
-        total = (record.get("served") or {}).get("output_tokens")
-        if type(total) is not int or total < 1:
-            return f"{label} missing measured output count"
-        figure = replay.get("aligned") or {}
-        rows = []
-        for item in figure.get("rows") or ():
-            if (any(type(item.get(k)) is not int or item[k] < 0
-                    for k in ("replay_block", "step", "rank", "planned", "aligned", "served_tokens"))
-                    or item.get("tokens") is not True or item.get("reason") or item.get("token_reason")):
-                return f"{label} missing or failed rank evidence"
-            rows.append(SimpleNamespace(**item))
-        if issue := unshown(rows, world):
-            return f"{label} {issue}"
-        steps = {r.step for r in rows}
-        if steps != set(range(len(steps))) or len(rows) != world * len(steps):
-            return f"{label} missing or repeated step"
-        plan = close.get("launch_plan")
-        if not isinstance(plan, list) or len(plan) != len(steps):
-            return f"{label} missing close plan or different number of planned steps"
-        for step, expected in enumerate(plan):
-            if (not isinstance(expected, dict) or type(expected.get("step")) is not int or expected["step"] != step
-                    or type(expected.get("replay_block")) is not int or not isinstance(expected.get("by_rank"), list)
-                    or len(expected["by_rank"]) != world or any(type(n) is not int or n < 1 for n in expected["by_rank"])):
-                return f"{label} invalid close plan for step {step}"
-        counts = {}
-        for r in rows:
-            expected = plan[r.step]
-            if r.replay_block != expected["replay_block"] or r.planned != expected["by_rank"][r.rank]:
-                return f"{label} step {r.step} rank {r.rank} differs from close plan"
-            if counts.setdefault(r.step, r.served_tokens) != r.served_tokens:
-                return f"{label} emitted token count differs across ranks"
-        controls = record.get("boundary_tokens", 0)
-        if type(controls) is not int or controls < 0 or any(counts.get(i) != 1 for i in range(controls)):
-            return f"{label} invalid boundary token evidence"
-        if sum(counts.values()) != total + controls:
-            return f"{label} emitted token count differs from serving"
-        if store is not None:
-            try:
-                directory = store / str(record["epoch"])
-                with (directory / "advice").open("rb") as f:
-                    digest = hashlib.file_digest(f, "sha256").hexdigest()
-                if close.get("advice_sha256") != digest or replay.get("advice_sha256") != digest:
-                    return f"{label} close or replay does not match posted advice"
-                emissions.verify(directory, record, counts)
-            except (OSError, ValueError) as e:
-                return f"{label} {e}"
-        launches = sum(r.planned for r in rows)
-        if (figure.get("planned"), figure.get("aligned"), figure.get("steps"), figure.get("steps_tokens_equal")) != (
-                launches, launches, len(steps), len(steps)):
-            return f"{label} aggregate differs from rank evidence"
-    return None
 
 
 def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, Any]] | None,
