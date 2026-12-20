@@ -126,6 +126,11 @@ Run `python -m benchmarks.serving.report PATH_TO_SESSION_OUT --out report.json` 
 Offline analysis requires only Python 3.11+ and the checkout. No dataset installation or engine is needed.
 This reads the phase documents without starting an engine. Exit 1 means no comparison qualified.
 An excluded workload retains its raw observations and the reasons for exclusion.
+The report also lists `repeat_issues` by arm and workload even if only stock results exist.
+A change in ordered token IDs between repeated passes excludes the comparison, including when
+both arms change in the same way. Shared-prefix repeats must reuse timed and warmup request
+hashes. Isolated repeats salt the wire requests differently on each pass and still require
+matched hashes between arms at each repeat. A single observation cannot establish repeatability.
 
 Before engine startup each arm publishes the planned workload names in execution order, grouped by engine.
 A report requires all planned rows on the declared engines, even when two interrupted runs have identical

@@ -14,7 +14,7 @@ from typing import Any
 
 from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.baseline import classify, stock
-from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials
+from benchmarks.serving.evidence import Unmatched, cost, paired, repeat_issues, replay_evidence, trials
 from benchmarks.serving.load import Limits, assess
 from benchmarks.serving.protocol import Window
 from benchmarks.serving.telemetry import DIAGNOSTICS, differences
@@ -106,6 +106,9 @@ def window_cost(base: dict, arm: dict, window: Window) -> dict[str, float]:
 def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict]) -> dict[str, Any]:
     """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
     issues = [f"{doc['arm']} {issue}" for doc in (base, arm) if (issue := plan_issue(doc))]
+    for doc, rows in ((base, left), (arm, right)):
+        isolated = (doc.get("provenance") or {}).get("prefix_policy") == "isolated"
+        issues.extend(f"{doc['arm']} {issue}" for issue in repeat_issues(rows, isolated=isolated))
     p = base.get("provenance") or {}
     if base.get("arm") == "plain":
         try:
@@ -247,6 +250,11 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
                 raise ValueError(f"{path} is not the {arm} arm")
             docs[arm] = doc
     groups = {arm: trials(doc) for arm, doc in docs.items()}
+    drift = {}
+    for arm, workloads in groups.items():
+        isolated = (docs[arm].get("provenance") or {}).get("prefix_policy") == "isolated"
+        drift[arm] = {name: issues for name, rows in workloads.items()
+                      if (issues := repeat_issues(rows, isolated=isolated))}
     comparisons = {}
     for base, arm in COMPARISONS:
         if base not in groups or arm not in groups:
@@ -284,7 +292,7 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
             baseline = "invalid stock launch"
     result = {
         "server_launches": {k: d.get("launch") for k, d in docs.items()},
-        "baseline": baseline,
+        "baseline": baseline, "repeat_issues": drift,
         "replay_coverage": {"complete": issue is None, "reason": issue, "published_epochs_complete": epoch_issue is None},
         "scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
         "comparisons": comparisons, "observations": raw, "other_phases": phases,

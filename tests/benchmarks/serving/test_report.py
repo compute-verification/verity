@@ -209,3 +209,24 @@ def test_matching_partial_phases_cannot_qualify(tmp_path, plan):
     assert "missing tensor parallel size" in result["replay_coverage"]["reason"]
     assert not result["replay_coverage"]["published_epochs_complete"]
     assert len(result["observations"]["plain"]) == 2
+
+
+def test_stock_drift_visible_without_record_and_excludes_matching_drift(tmp_path: Path) -> None:
+    changed = ["tokens:" + "c" * 64]
+    publish(tmp_path, "plain", 1, outputs=changed)
+    result = report(tmp_path)
+    assert result["repeat_issues"]["plain"]["w"] == ["repeat 1 changed token IDs at request 0"]
+    publish(tmp_path, "record", 1.1, outputs=changed)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+
+
+def test_repeated_arms_cannot_both_change_requests_except_for_isolation(tmp_path: Path) -> None:
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1, requests_sha256="c" * 64)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+    for arm in ("plain", "record"):
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"]["prefix_policy"] = "isolated"
+        write_json(path, doc)
+    assert report(tmp_path)["comparisons"]["record_over_plain"]["w"]["pairs"] == 2

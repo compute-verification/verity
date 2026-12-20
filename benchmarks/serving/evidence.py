@@ -27,10 +27,15 @@ def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int
     """The first request whose output differs between two served rows of one trial, None where none does. `Unmatched`
     where the rows served other requests or another number of output tokens: ``what`` names them."""
     apart = [k for k in ("dataset", "requests_sha256", "warmup_sha256") if plain.get(k) != other.get(k)]
-    if plain["served"]["output_tokens"] != other["served"]["output_tokens"]:
-        apart.append("output_tokens")
     if apart:
         raise Unmatched(f"{what} differ in {', '.join(apart)}")
+    return _output_mismatch(plain, other, what)
+
+
+def _output_mismatch(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int | None:
+    """Compare ordered token vectors even when isolated repeats use different salts."""
+    if plain["served"]["output_tokens"] != other["served"]["output_tokens"]:
+        raise Unmatched(f"{what} differ in output_tokens")
     for row in (plain, other):
         outputs = row.get("outputs")
         if (not outputs or len(outputs) != row["served"]["requests"] or
@@ -40,6 +45,35 @@ def paired(plain: Mapping[str, Any], other: Mapping[str, Any], what: str) -> int
         raise Unmatched(f"{what} differ in request count")
     return next((k for k, (a, b) in enumerate(zip(plain["outputs"], other["outputs"], strict=True))
                  if a != b), None)
+
+
+def repeat_issues(rows: Sequence[Mapping[str, Any]], *, isolated: bool) -> list[str]:
+    """Diagnose within-arm drift, including archives that predate request fingerprints.
+
+    Isolated trials salt cache keys per repeat. Their wire hashes can change, but the
+    protocol still fixes prompt order and expects the same generated token IDs.
+    """
+    issues = []
+    if len(rows) < 2:
+        return issues
+    first = rows[0]
+    for i, row in enumerate(rows[1:], 1):
+        if not all(r.get("pass") is True and r.get("served") for r in (first, row)):
+            issues.append(f"repeat {i} or reference failed")
+            continue
+        if not isolated and any(row.get(k) != first.get(k) for k in ("requests_sha256", "warmup_sha256")):
+            issues.append(f"repeat {i} changed timed or warmup requests")
+        if first.get("dataset") != row.get("dataset") or first.get("workload") != row.get("workload"):
+            issues.append(f"repeat {i} changed workload")
+            continue
+        try:
+            mismatch = _output_mismatch(first, row, f"repeat 0 and {i}")
+        except Unmatched as e:
+            issues.append(str(e))
+        else:
+            if mismatch is not None:
+                issues.append(f"repeat {i} changed token IDs at request {mismatch}")
+    return issues
 
 
 def cost(plain: Mapping[str, float], recorded: Mapping[str, float]) -> dict[str, float]:
