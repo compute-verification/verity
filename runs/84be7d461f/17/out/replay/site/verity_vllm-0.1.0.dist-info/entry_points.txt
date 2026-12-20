@@ -1,0 +1,3 @@
+[vllm.general_plugins]
+verity_vllm = verity_vllm.recorder.plugin:register
+

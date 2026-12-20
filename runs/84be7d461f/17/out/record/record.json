@@ -1,0 +1,63 @@
+{
+ "arm": "record",
+ "configuration": "glm53-fp8-b300-tp8-mtp5",
+ "provenance": {
+  "commit": "84be7d461f4762b49c5df3762046cc9f668d143b",
+  "configuration": "glm53-fp8-b300-tp8-mtp5",
+  "dirty": false,
+  "engine": {
+   "block_size": 64,
+   "kv_cache_dtype": "fp8",
+   "max_model_len": 1048576,
+   "max_num_batched_tokens": 16384,
+   "max_num_seqs": 1024,
+   "num_gpu_blocks_override": 16386,
+   "seed": 0,
+   "speculative_config": {
+    "method": "mtp",
+    "num_speculative_tokens": 5
+   },
+   "tensor_parallel_size": 8
+  },
+  "seed": 0,
+  "warmup": true
+ },
+ "store": "/tmp/verity-session.uj1o1uky/records/r20261220-011547-91e3/store",
+ "warmups": [
+  0
+ ],
+ "workloads": [
+  {
+   "close_s": 0.2,
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "epoch": 1,
+   "name": "1x8x2@1/256",
+   "outputs": [
+    "9eeca884806dffb5ad74155fcf752fed4e7718fd63be38a60fa405649a7eb753"
+   ],
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 1.0,
+   "served": {
+    "latency_max_s": 0.29993789293803275,
+    "latency_p50_s": 0.29993789293803275,
+    "latency_p90_s": 0.29993789293803275,
+    "output_tokens": 2,
+    "requests": 1,
+    "tokens_per_s": 6.626400065770492,
+    "wall_s": 0.30182300799060613
+   },
+   "startup_s": 1143.3,
+   "warmup_s": 0.6,
+   "workload": {
+    "concurrency": 1,
+    "dataset": "1x8x2",
+    "every_steps": 256,
+    "split": ""
+   }
+  }
+ ]
+}

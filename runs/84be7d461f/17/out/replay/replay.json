@@ -1,0 +1,285 @@
+{
+ "configuration": "glm53-fp8-b300-tp8-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 0,
+    "first_divergence": {
+     "aligned": 0,
+     "detail": "step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+     "planned": 2066,
+     "rank": 0,
+     "reason": "launch-diverged",
+     "replay_block": 0,
+     "step": 0,
+     "tokens": false
+    },
+    "planned": 49776,
+    "ratio": 0.0,
+    "rows": [
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 1 launch 0: constants {'org_vocab_start_index': 19360, 'org_vocab_end_index': 38720, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 1,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 2 launch 0: constants {'org_vocab_start_index': 38720, 'org_vocab_end_index': 58080, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 2,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 3 launch 0: constants {'org_vocab_start_index': 58080, 'org_vocab_end_index': 77440, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 3,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 4 launch 0: constants {'org_vocab_start_index': 77440, 'org_vocab_end_index': 96800, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 4,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 5 launch 0: constants {'org_vocab_start_index': 96800, 'org_vocab_end_index': 116160, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 5,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 6 launch 0: constants {'org_vocab_start_index': 116160, 'org_vocab_end_index': 135520, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 6,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 7 launch 0: constants {'org_vocab_start_index': 135520, 'org_vocab_end_index': 154880, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2066,
+      "rank": 7,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 1 launch 0: constants {'org_vocab_start_index': 19360, 'org_vocab_end_index': 38720, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 1,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 2 launch 0: constants {'org_vocab_start_index': 38720, 'org_vocab_end_index': 58080, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 2,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 3 launch 0: constants {'org_vocab_start_index': 58080, 'org_vocab_end_index': 77440, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 3,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 4 launch 0: constants {'org_vocab_start_index': 77440, 'org_vocab_end_index': 96800, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 4,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 5 launch 0: constants {'org_vocab_start_index': 96800, 'org_vocab_end_index': 116160, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 5,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 6 launch 0: constants {'org_vocab_start_index': 116160, 'org_vocab_end_index': 135520, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 6,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 7 launch 0: constants {'org_vocab_start_index': 135520, 'org_vocab_end_index': 154880, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2088,
+      "rank": 7,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 1 launch 0: constants {'org_vocab_start_index': 19360, 'org_vocab_end_index': 38720, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 1,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 2 launch 0: constants {'org_vocab_start_index': 38720, 'org_vocab_end_index': 58080, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 2,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 3 launch 0: constants {'org_vocab_start_index': 58080, 'org_vocab_end_index': 77440, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 3,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 4 launch 0: constants {'org_vocab_start_index': 77440, 'org_vocab_end_index': 96800, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 4,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 5 launch 0: constants {'org_vocab_start_index': 96800, 'org_vocab_end_index': 116160, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 5,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 6 launch 0: constants {'org_vocab_start_index': 116160, 'org_vocab_end_index': 135520, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 6,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 2 rank 7 launch 0: constants {'org_vocab_start_index': 135520, 'org_vocab_end_index': 154880, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+      "planned": 2068,
+      "rank": 7,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 2,
+      "tokens": false
+     }
+    ],
+    "steps": 3,
+    "steps_tokens_equal": 0
+   },
+   "detail": "step 0 rank 0: step 0 rank 0 launch 0: constants {'org_vocab_start_index': 0, 'org_vocab_end_index': 19360, 'num_org_vocab_padding': 0, 'added_vocab_start_index': 154880, 'added_vocab_end_index': 154880} where the plan names {}",
+   "epoch": 1,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261220-011547-91e3-20261220T011602Z/result/runs/r20261220-011547-91e3/out/replay/launches/1.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "1x8x2@1/256",
+   "pass": false,
+   "ran": true,
+   "reason": "launch-diverged",
+   "seconds": 1006.7
+  }
+ ],
+ "store": "/tmp/verity-session.uj1o1uky/records/r20261220-011547-91e3/store"
+}
