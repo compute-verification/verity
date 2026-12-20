@@ -10,6 +10,14 @@ from pathlib import Path
 from typing import Any
 
 
+class Mismatch(ValueError):
+    """A stable failure category for the summary and separate local detail."""
+
+    def __init__(self, reason: str, detail: str):
+        super().__init__(detail)
+        self.reason = reason
+
+
 def token_digest(choices: Sequence[Sequence[int]]) -> str:
     """Same encoding for an HTTP response and its emitted token sequence."""
     return "tokens:" + hashlib.sha256(json.dumps(choices).encode()).hexdigest()
@@ -19,22 +27,22 @@ def bind(layout: Any, requests: Sequence[Mapping[str, Any]], outputs: Sequence[s
     """Match by tokenized prompt, independent of scheduler order. Identical pairs are interchangeable."""
     pending: dict[tuple[int, ...], list[int]] = defaultdict(list)
     if not requests or len(requests) != len(outputs):
-        raise ValueError("missing HTTP completions")
+        raise Mismatch("missing-completions", "missing HTTP completions")
     for i, body in enumerate(requests):
         prompt = tuple(body["prompt"])
         if pending[prompt] and outputs[pending[prompt][0]] != outputs[i]:
-            raise ValueError("ambiguous HTTP completions for a repeated prompt")
+            raise Mismatch("ambiguous-prompt", "ambiguous HTTP completions for a repeated prompt")
         pending[prompt].append(i)
 
     order = [-1] * len(requests)
     for number in range(controls, controls + len(requests)):
         prompt = tuple(layout.read_prompt(number).tolist())
         if not pending.get(prompt):
-            raise ValueError(f"recorded request {number} has no matching HTTP prompt")
+            raise Mismatch("prompt-mismatch", f"recorded request {number} has no matching HTTP prompt")
         i = pending[prompt].pop()
         tokens = layout.read_emitted(number)[:, 1].tolist()
         if not tokens or token_digest([tokens]) != outputs[i]:
-            raise ValueError(f"HTTP completion {i} differs from emitted IDs of recorded request {number}")
+            raise Mismatch("emission-mismatch", f"HTTP completion {i} differs from emitted IDs of recorded request {number}")
         order[i] = number
     return order
 

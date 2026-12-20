@@ -460,7 +460,7 @@ def test_record_rejects_changed_http_token_even_at_equal_length(toy, tmp_path: P
     monkeypatch.setattr(Simulated, "post", changed)
     rc, doc = record(toy, tmp_path / "record", tmp_path / "store", "1x1x2")
     row, = doc["workloads"]
-    assert rc == 1 and row["reason"] == "unmatched emissions"
+    assert rc == 1 and row["reason"] == "emission-mismatch"
     assert row["served"]["output_tokens"] == 2 and "recorded_requests" not in row
     assert "differs from emitted IDs" in row["detail"]
 
@@ -593,3 +593,19 @@ def test_session_rejects_replay_when_the_published_close_plan_disagrees(toy, tmp
     replay = job.rows["replay"]
     assert replay["reason"] == "no-evidence" and "differs from close plan" in replay["detail"]
     assert replay["items"][0]["pass"] is True
+
+
+@pytest.mark.parametrize(("phase", "code"), [("boundary", "boundary-close-failed"),
+                                               ("read", "emission-check-failed")])
+def test_record_failure_after_complete_response_keeps_a_stable_reason(toy, tmp_path, monkeypatch, phase, code):
+    def fail(*args):
+        raise OSError("fixture error")
+
+    if phase == "boundary":
+        monkeypatch.setattr(R, "served_close", fail)
+    else:
+        monkeypatch.setattr(R.emissions, "bind", fail)
+    rc, doc = record(toy, tmp_path / "record", tmp_path / "store", "1x1x2", warmup=False)
+    row, = doc["workloads"]
+    assert rc == 1 and row["served"]["output_tokens"] == 2
+    assert row["reason"] == code and "fixture error" in row["detail"]

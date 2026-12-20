@@ -638,7 +638,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                             more["close_s"] = time.monotonic() - t
                             n += 1
                         except Exception as e:  # noqa: BLE001 -- serving that cannot close ends the list
-                            failed = failed or (type(e).__name__, str(e)[:2000])
+                            failed = failed or ("boundary-close-failed", f"{type(e).__name__}: {e}"[:2000])
                             ended = f"serving did not close epoch {n}"
                         if failed is None:
                             try:
@@ -646,16 +646,18 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                                 more["recorded_requests"] = emissions.bind(layout, requests, more["outputs"],
                                                                            more["boundary_tokens"])
                                 more["verify_outputs_s"] = time.monotonic() - t
+                            except emissions.Mismatch as e:
+                                failed = (e.reason, str(e)[:2000])
                             except Exception as e:  # noqa: BLE001 -- evidence failure leaves later epochs usable
-                                failed = ("unmatched emissions", str(e)[:2000])
+                                failed = ("emission-check-failed", f"{type(e).__name__}: {e}"[:2000])
                     elif failed is None:
                         try:
                             recorded(layout.advice, log)
                         except RuntimeError as e:
-                            failed, ended = ("no recorder", str(e)), "the engine ran no recorder"
+                            failed, ended = ("no-recorder", str(e)), "the engine ran no recorder"
                 if ended is None and not server.alive():
                     ended = f"the engine died serving {w.name}"
-                    failed = failed or ("engine died", refusal(log, 1, at)[1])
+                    failed = failed or ("engine-died", refusal(log, 1, at)[1])
                 rows.append(row(w.name, failed is None, *(failed or (None, None)), time.monotonic() - start,
                                 workload=w._asdict(), engine=k, **more))
                 save()
