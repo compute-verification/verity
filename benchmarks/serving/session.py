@@ -29,7 +29,7 @@ from typing import Any
 from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue
 from benchmarks.serving.evidence import replay_evidence
-from benchmarks.serving.protocol import ServingTrial, measurement_window, traffic_arguments
+from benchmarks.serving.protocol import ServingTrial, measurement_window, rate_plan, traffic_arguments
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -340,6 +340,7 @@ class Job:
     stock_scheduler: str = "matched"
     server_metrics: str = "off"
     rate: float = 0.0
+    rates: str = ""
     timing_seed: int = 0
     require_paired: bool = False
     plain_job: str | None = None
@@ -409,7 +410,7 @@ class Job:
                                 workloads=self.workloads, prefix_policy=self.prefix_policy,
                                 stock_scheduler=self.stock_scheduler, server_metrics=self.server_metrics,
                                 response_mode=self.response_mode, window=self.window,
-                                rate=self.rate, timing_seed=self.timing_seed)
+                                rate=self.rate, rates=self.rates, timing_seed=self.timing_seed)
             store = self.keep / "records" / self.name / "store"
             args = trial.command(name, self.out / name, stock=stock, store=store)
             return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
@@ -425,6 +426,7 @@ class Job:
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
                     self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
         return [py, script, "figures", *(["--store", str(store)] if store else []), "--plain", str(self.plain()),
+                *(["--rates", self.rates] if self.rates else []),
                 *(["--require-paired", self.workloads] if self.require_paired else []),
                 "--settings", str(self.plain("settings")), "--out", str(self.out)], {}, []
 
@@ -592,13 +594,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 def job(a: argparse.Namespace) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     name = configuration(a.configuration)
-    measurement_window(a.window, a.rate, a.response_mode)
     listed = phases(a.phases)
     workloads = a.workloads or benchmark().WORKLOADS
+    rates = rate_plan(workloads, a.rates, a.rate)
+    measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     if a.require_paired:
         if "figures" not in listed:
             raise SystemExit("--require-paired needs the figures phase")
-        counts = Counter(w.name for w in benchmark().workloads(workloads))
+        counts = Counter(w.name for w in benchmark().workloads(workloads, a.rates))
         if any(count < 2 for count in counts.values()):
             raise SystemExit("--require-paired needs at least two repeats of each workload")
     scratch = Path(tempfile.mkdtemp(prefix="verity-session."))
@@ -613,7 +616,7 @@ def job(a: argparse.Namespace) -> int:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
                    require_paired=a.require_paired, response_mode=a.response_mode, window=a.window,
-                   rate=a.rate, timing_seed=a.timing_seed,
+                   rate=a.rate, rates=a.rates, timing_seed=a.timing_seed,
                    prefix_policy=a.prefix_policy, stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)

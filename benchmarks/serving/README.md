@@ -453,3 +453,24 @@ requested CPU comparison on successful local plain and record phases. It skips
 dependent work and retains the first failure and a nonzero job status. A valid
 timing comparison alone cannot establish replay correctness. Keep figures first
 when a failed comparison should stop the run before verification.
+
+### Several offered loads per warm engine
+
+Pass one positive rate per existing workload with `--rates` (`SERVING_RATES` in
+the shell entry point). For example, use this fragment on the session job command
+to interleave three repeats of two scheduled loads with one launch per arm.
+
+~~~sh
+--workloads 64x256x32,64x256x32,64x256x32,64x256x32,64x256x32,64x256x32 \
+--rates 1,2,1,2,1,2 --response-mode stream --prefix-policy isolated \
+--timing-seed 1 --window 5:25 --require-paired
+~~~
+
+The rate plan assigns a load to each pass in input order. Use a single boundary
+interval to keep one engine per arm. The protocol still warms each pass and drains
+it before the next. Every rate must cover the whole measurement window. Cache salts,
+repeat indices and comparisons use the workload name including its `~rate` suffix.
+The strict figures check binds the rate plan to the requested order. Use the full
+phase report for this mode. A transport that only preserves unsuffixed shape names
+cannot identify each load by name. The cross-session sweep accepts single-rate
+sessions only. This screen alone cannot establish saturated production capacity.

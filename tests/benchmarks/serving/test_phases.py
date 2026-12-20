@@ -659,3 +659,26 @@ def test_interrupted_tp8_step_does_not_count_as_equal(monkeypatch):
     assert got["steps_tokens_equal"] == 0 and got["steps"] == 1
     assert got["aligned"] == 21 and got["planned"] == 24 and got["ratio"] is None
     assert len(got["rows"]) == 7
+
+
+def test_rate_plan_keeps_one_engine_per_arm_and_distinct_repeats(toy, tmp_path):
+    trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads=",".join(["2x2x1"] * 4),
+                           rates="500,1000,500,1000", prefix_policy="isolated", timing_seed=42)
+    for arm in ("plain", "settings", "record"):
+        out = tmp_path / arm
+        assert R.main(trial.command(arm, out, store=tmp_path / "store")) == 0
+        doc = json.loads((out / f"{arm}.json").read_text())
+        rows = doc["workloads"]
+        assert doc["provenance"]["traffic"] == {"rates": [500, 1000, 500, 1000], "timing_seed": 42}
+        assert [r["repeat"] for r in rows] == [0, 0, 1, 1]
+        assert [r["name"] for r in rows] == ["2x2x1@2/256~500.0", "2x2x1@2/256~1000.0"] * 2
+        assert len({r["requests_sha256"] for r in rows}) == 4
+        assert len({r["requests_before_isolation_sha256"] for r in rows}) == 2
+        assert rows[0]["served"]["last_arrival_s"] == 2 * rows[1]["served"]["last_arrival_s"] > 0
+    assert len(toy["launched"]) == 3
+
+
+@pytest.mark.parametrize("rates,rate", [("1", 0), ("1,2", 1), ("nan,2", 0), ("1,inf", 0), ("1,0", 0)])
+def test_invalid_rate_plan_never_starts_an_engine(tmp_path, rates, rate):
+    with pytest.raises(ValueError):
+        R.ServingTrial(configuration="toy", checkpoint=tmp_path, workloads="2x2x1,2x2x1", rates=rates, rate=rate)

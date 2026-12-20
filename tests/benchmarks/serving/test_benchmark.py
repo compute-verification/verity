@@ -460,3 +460,19 @@ def test_completion_budget_is_checked_per_request_even_if_the_total_matches():
             client.drive(Server(), [bodies[1] | edit], 1)
     with pytest.raises(ValueError, match="number of completion choices"):
         client.drive(Server(), [{"n": 2}], 1)
+
+
+def test_strict_rate_plan_requires_every_pass_at_the_requested_load():
+    spec = ",".join(["4x2x1"] * 4)
+    rates = "1,2,1,2"
+    names = [w.name for w in R.workloads(spec, rates)]
+    plain = {"provenance": {"workload_plan": [names], "traffic": {"rates": [1, 2, 1, 2]}}}
+    scores = {name: {"recording_pairs": 2} for name in names}
+    R.require_paired(spec, plain, scores, rates)
+    with pytest.raises(R.Unmatched, match="qualified recording"):
+        R.require_paired(spec, plain, {names[0]: scores[names[0]]}, rates)
+    with pytest.raises(R.Unmatched, match="workload plan"):
+        R.require_paired(spec, plain, scores, "1,1,2,2")
+    plain["provenance"]["traffic"]["rates"] = [2, 1, 2, 1]
+    with pytest.raises(R.Unmatched, match="rate plan"):
+        R.require_paired(spec, plain, scores, rates)

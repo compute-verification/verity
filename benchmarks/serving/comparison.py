@@ -193,7 +193,8 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         issues.append("warmup unconfirmed")
     if len(left) != len(right) or len(left) < 2:
         issues.append("need equal numbers of repeats and at least two per arm")
-    paced = bool(p.get("traffic", {}).get("rate"))
+    traffic = p.get("traffic", {})
+    paced = bool(traffic.get("rate") or traffic.get("rates"))
     samples = []
     for i, (a, b) in enumerate(zip(left, right)):
         label = f"{name} trial {i}"

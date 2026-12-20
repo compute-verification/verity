@@ -42,7 +42,7 @@ from benchmarks.serving.client import drive, post
 from benchmarks.serving.comparison import compare
 from benchmarks.serving.telemetry import DIAGNOSTICS
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
-                                         measurement_window, traffic_arguments)
+                                         measurement_window, rate_plan, traffic_arguments)
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
 WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
@@ -61,10 +61,12 @@ class Workload(NamedTuple):
     split: str
     concurrency: int
     every_steps: int
+    offered_rate: float | None = None
 
     @property
     def name(self) -> str:
-        return f"{self.dataset}{':' + self.split if self.split else ''}@{self.concurrency}/{self.every_steps}"
+        suffix = "" if self.offered_rate is None else f"~{self.offered_rate}"
+        return f"{self.dataset}{':' + self.split if self.split else ''}@{self.concurrency}/{self.every_steps}{suffix}"
 
     def schedule(self, model: str, vocabulary: int, seed: int, rate: float, timing_seed: int) -> W.Workload:
         """Use the shared dataset clock. Arrival offsets are never sent to vLLM."""
@@ -87,13 +89,14 @@ def engine_groups(listed: Sequence[Workload]) -> dict[int, list[Workload]]:
     return groups
 
 
-def workloads(text: str) -> list[Workload]:
+def workloads(text: str, rates: str = "") -> list[Workload]:
     """The comma-separated list ``text``, each entry's concurrency by default all its requests; ValueError naming an
     entry that is not ``DATASET[:SPLIT][@C][/E]`` of an input dataset or `W.SPELLED` and positive integers."""
     import input_datasets
 
     out = []
-    for item in text.split(","):
+    offered = rate_plan(text, rates)
+    for i, item in enumerate(text.split(",")):
         m = WORKLOAD.fullmatch(item.strip())
         if m is None or not all(int(g) > 0 for g in m.groups()[2:] if g is not None):
             raise ValueError(f"workload {item!r}: DATASET[:SPLIT][@CONCURRENCY][/EVERY_STEPS], a dataset's name or "
@@ -108,7 +111,7 @@ def workloads(text: str) -> list[Workload]:
                 count = len(input_datasets.open(name, split))
             except input_datasets.Refused as err:
                 raise ValueError(f"workload {item!r}: {err}") from err
-        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS)))
+        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS), offered[i] if offered else None))
     return out
 
 
@@ -507,13 +510,14 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     from verity_vllm.store import Layout
 
     a.out.mkdir(parents=True, exist_ok=True)
-    window = measurement_window(a.window, a.rate, a.response_mode)
+    rates = rate_plan(a.workloads, a.rates, a.rate)
+    window = measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     clean_environment()
     configuration, served = setup(a.configuration, a.checkpoint)
     site = adapter_site(a.out)
     plain = stock_topk(a.out / "site-plain", a.stock_topk, os.environ) if arm == "plain" and a.stock_topk else None
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
-    listed = workloads(a.workloads)
+    listed = workloads(a.workloads, a.rates)
     rows: list[dict[str, Any]] = []
     warmups: list[int] = []
     arguments = stock(served, a.stock_scheduler) if arm == "plain" else served
@@ -532,15 +536,17 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     result["provenance"]["response_mode"] = a.response_mode
     if window is not None:
         result["provenance"]["window"] = asdict(window)
-    result["provenance"]["traffic"] = {"rate": a.rate, "timing_seed": a.timing_seed}
+    traffic = {"rates": list(rates)} if rates else {"rate": a.rate}
+    result["provenance"]["traffic"] = {**traffic, "timing_seed": a.timing_seed}
 
     def prepare(w: Workload, repeat: int, evidence: dict[str, Any], *,
                 warmup: bool) -> tuple[list[dict], list[float] | None]:
-        scheduled = w.schedule(served["model"], vocab_size, a.seed + int(warmup), a.rate, a.timing_seed)
+        rate = w.offered_rate or a.rate
+        scheduled = w.schedule(served["model"], vocab_size, a.seed + int(warmup), rate, a.timing_seed)
         requests = [body for _, body in scheduled.requests]
         if a.response_mode == "stream":
             requests = [dict(body, stream=True, stream_options={"include_usage": True}) for body in requests]
-        arrivals = [t for t, _ in scheduled.requests] if a.rate else None
+        arrivals = [t for t, _ in scheduled.requests] if rate else None
         if not warmup:
             evidence["dataset"] = scheduled.identity
         key = "warmup" if warmup else "requests"
@@ -568,7 +574,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         # Reject undersized datasets before an expensive engine startup.
         for workload in dict.fromkeys(listed):
             window.check_arrivals([t for t, _ in workload.schedule(
-                served["model"], vocab_size, a.seed, a.rate, a.timing_seed).requests])
+                served["model"], vocab_size, a.seed, workload.offered_rate or a.rate, a.timing_seed).requests])
 
     publisher = Publisher(store, a.out / "store") if store is not None else None
 
@@ -1042,12 +1048,14 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
     return out
 
 
-def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, Any]]) -> None:
+def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, Any]], rates: str = "") -> None:
     """Bind the qualified comparisons to the requested series, even if both arms dropped a workload."""
-    expected = [[w.name for w in group] for group in engine_groups(workloads(spec)).values()]
+    expected = [[w.name for w in group] for group in engine_groups(workloads(spec, rates)).values()]
     plan = ((plain or {}).get("provenance") or {}).get("workload_plan")
     if not expected or plan != expected:
         raise Unmatched("stock workload plan differs from requested series")
+    if rates and (plain["provenance"].get("traffic") or {}).get("rates") != list(rate_plan(spec, rates)):
+        raise Unmatched("stock rate plan differs from requested series")
     counts = Counter(name for group in expected for name in group)
     for name, repeats in counts.items():
         if result.get(name, {}).get("recording_pairs") != repeats:
@@ -1065,7 +1073,7 @@ def figures(a: argparse.Namespace) -> int:
                                   for k in ("record", "close", "replay")), settings=read(a.settings))
         write_json(a.out / "result.json", got)
         if a.require_paired is not None:
-            require_paired(a.require_paired, plain, got)
+            require_paired(a.require_paired, plain, got, a.rates)
     except Unmatched as e:
         print(f"figures: {e}", file=sys.stderr)
         return 1
@@ -1108,6 +1116,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s.add_argument("--plans-only", action="store_true", help="diagnose alignment without circuit emission or its advice check")
     s.add_argument("--epoch", type=int, default=None, help="default: the stream's file name")
     s = sub.add_parser("figures", help="each workload's figures from what the phases wrote")
+    s.add_argument("--rates", default="", help="rate plan for strict comparisons")
     s.add_argument("--require-paired", metavar="WORKLOADS", help="require qualified stock and recording pairs for every workload")
     s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")
     s.add_argument("--settings", type=Path, default=None, help="settings' settings.json")
@@ -1122,6 +1131,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     a = ap.parse_args(argv)
     if a.command in SERVED:
         try:
+            rate_plan(a.workloads, a.rates, a.rate)
             workloads(a.workloads)
         except ValueError as e:
             ap.error(str(e))

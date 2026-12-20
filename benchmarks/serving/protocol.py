@@ -28,6 +28,7 @@ def traffic_arguments(parser: argparse.ArgumentParser) -> None:
                         help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
     parser.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")
     parser.add_argument("--rate", type=float, default=0.0, help="offered requests/s, zero for unpaced")
+    parser.add_argument("--rates", default="", help="one positive rate per listed workload, in order")
     parser.add_argument("--timing-seed", type=int, default=0)
     parser.add_argument("--window", default="", help="START:END seconds within scheduled streaming traffic")
 
@@ -52,6 +53,19 @@ class Window:
 
     def shifted(self, origin: float) -> Window:
         return Window(origin + self.start, origin + self.end)
+
+
+def rate_plan(workloads: str, rates: str, rate: float = 0.0) -> tuple[float, ...]:
+    """Assign rates to existing passes without changing the requested work or order."""
+    check_rate(rate)
+    if not rates:
+        return ()
+    if rate:
+        raise ValueError("use either --rates or --rate")
+    values = tuple(map(float, rates.split(",")))
+    if len(values) != len(workloads.split(",")) or not all(0 < r < math.inf for r in values):
+        raise ValueError("--rates needs one finite positive rate per workload")
+    return values
 
 
 def measurement_window(text: str, rate: float, mode: str) -> Window | None:
@@ -97,6 +111,7 @@ class ServingTrial:
     server_metrics: str = "off"
     window: str = ""
     rate: float = 0.0
+    rates: str = ""
     timing_seed: int = 0
     startup_s: float = 3600.0
     advice_bits: int = 1 << 32
@@ -104,7 +119,8 @@ class ServingTrial:
     def __post_init__(self) -> None:
         if self.stock_scheduler not in SCHEDULERS:
             raise ValueError(f"unknown stock scheduler policy {self.stock_scheduler!r}")
-        measurement_window(self.window, self.rate, self.response_mode)
+        rates = rate_plan(self.workloads, self.rates, self.rate)
+        measurement_window(self.window, rates[0] if rates else self.rate, self.response_mode)
 
     def command(self, phase: str, out: Path, *, stock: Path | None = None, store: Path | None = None) -> list[str]:
         """Arguments for the phase CLI. Only plain uses stock's kernel and only record writes the store."""
@@ -114,6 +130,8 @@ class ServingTrial:
                 "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
                 "--response-mode", self.response_mode, "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
                 "--advice-bits", str(self.advice_bits), "--out", str(out)]
+        if self.rates:
+            args.extend(["--rates", self.rates])
         if self.window:
             args.extend(["--window", self.window])
         if phase == "record":
