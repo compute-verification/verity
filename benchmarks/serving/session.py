@@ -377,6 +377,7 @@ class Job:
     window: str = ""
     response_mode: str = "full"
     prefix_policy: str = "shared"
+    prompt_profile: str = "original"
     stock_scheduler: str = "matched"
     server_metrics: str = "off"
     rate: float = 0.0
@@ -448,6 +449,7 @@ class Job:
                 return "the selectors' build (phase build)"
             trial = ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
                                 workloads=self.workloads, prefix_policy=self.prefix_policy,
+                                prompt_profile=self.prompt_profile,
                                 stock_scheduler=self.stock_scheduler, server_metrics=self.server_metrics,
                                 response_mode=self.response_mode, window=self.window,
                                 rate=self.rate, rates=self.rates, timing_seed=self.timing_seed)
@@ -642,7 +644,7 @@ def job(a: argparse.Namespace) -> int:
     rates = rate_plan(workloads, a.rates, a.rate)
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     serving = set(listed) & {"plain", "settings", "record"}
-    requests = traffic.workloads(workloads, a.rates) if a.require_paired or serving else []
+    requests = traffic.workloads(workloads, a.rates, a.prompt_profile) if a.require_paired or serving else []
     if a.require_paired:
         if "figures" not in listed:
             raise SystemExit("--require-paired needs the figures phase")
@@ -662,7 +664,8 @@ def job(a: argparse.Namespace) -> int:
                    workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
                    require_paired=a.require_paired, response_mode=a.response_mode, window=a.window,
                    rate=a.rate, rates=a.rates, timing_seed=a.timing_seed,
-                   prefix_policy=a.prefix_policy, stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
+                   prefix_policy=a.prefix_policy, prompt_profile=a.prompt_profile,
+                   stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)
     finally:

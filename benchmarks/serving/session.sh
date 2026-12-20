@@ -31,6 +31,7 @@ exec "$PY" benchmarks/serving/session.py job --out "$OUT" --job "$(basename "$RE
   --configuration "${CONFIGURATION:-}" --cpu-python "$SYS_PY" --phases "${PHASES:-}" --blocks "${BLOCKS:-0}" \
   --timeouts "${TIMEOUTS:-}" --checkpoint-stage "${CHECKPOINT_STAGE:-/dev/shm}" ${WORK:+--work "$WORK"} \
   --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-matched}" \
+  --prompt-profile "${SERVING_PROMPT_PROFILE:-original}" \
   --window "${SERVING_WINDOW:-}" --response-mode "${SERVING_RESPONSE_MODE:-full}" \
   --rates "${SERVING_RATES:-}" --rate "${SERVING_RATE:-0}" --timing-seed "${SERVING_TIMING_SEED:-0}" --prefix-policy "${SERVING_PREFIX_POLICY:-shared}" \
   ${WORKLOADS:+--workloads "$WORKLOADS"} ${RECORD:+--record "$RECORD"} ${PLAIN:+--plain "$PLAIN"} ${CHECKPOINT:+--checkpoint "$CHECKPOINT"}
