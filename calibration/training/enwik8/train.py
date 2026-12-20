@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import signal
 import sys
 import time
@@ -151,7 +152,7 @@ def starting_models(args):
         for trial, seed in product((2, 6), range(5100, 5106)):
             yield seed, trial
     else:
-        yield 3107, args.trial
+        yield args.seed_base, args.trial
 
 
 def continuations(sweep, seed):
@@ -319,8 +320,40 @@ def experiment(train, valid, record, seed_base, trial, sweep):
     # Only the unmodified pretrained decoder is shared across rates and orders.
     del opt
     arms = ("full", "last", "rank16", "rank16_vocab")
-    if sweep:
+    matched = record["mode"] == "matched_target"
+    if sweep or matched:
         arms += ("vocab",)
+
+    def adapt_curve(arm, rate, continuation, checks):
+        torch.manual_seed(seed + 300)
+        model = adapt(m, arm)
+        opt2 = optimizer(model, rate)
+        elapsed, scores = [], []
+        total = 0.0
+        for part in continuation.chunk(checks):
+            total += fit(model, opt2, part)
+            elapsed.append(total)
+            scores.append(score(model))
+        return elapsed, scores, sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+    if matched:
+        # Preserve whole paired curves within the worker's one-line output limit.
+        rates = (0.0003, 0.001, 0.003)
+        order = seed + 200
+        offsets_for_run = schedule(cut, len(train), extra, order)
+        cases = list(product(arms, rates))
+        random.Random(seed).shuffle(cases)
+        record.update(order=order, eval_every=extra // 8, curves=[])
+        for arm, rate in cases:
+            elapsed, scores, _ = adapt_curve(arm, rate, offsets_for_run, 8)
+            record["curves"].append([
+                arm, rate,
+                [round(x * 100000) for x in scores],
+                [round(x * 1000) for x in elapsed],
+            ])
+        yield record
+        return
+
     for stream, rate in continuations(sweep, seed):
         result = dict(
             record,
@@ -332,22 +365,13 @@ def experiment(train, valid, record, seed_base, trial, sweep):
         )
         continuation = schedule(cut, len(train), extra, stream)
         for arm in arms:
-            torch.manual_seed(seed + 300)
-            model = adapt(m, arm)
-            opt2 = optimizer(model, rate)
-            times, scores = [], []
-            for part in continuation.chunk(4):
-                times.append(fit(model, opt2, part))
-                scores.append(score(model))
+            elapsed, scores, count = adapt_curve(arm, rate, continuation, 4)
             result["arms"][arm] = {
                 "bpb": scores,
-                "train_s": round(sum(times), 4),
-                "examples_s": round(batch * extra / sum(times), 2),
-                "trainable": sum(
-                    p.numel() for p in model.parameters() if p.requires_grad
-                ),
+                "train_s": round(elapsed[-1], 4),
+                "examples_s": round(batch * extra / elapsed[-1], 2),
+                "trainable": count,
             }
-            del model, opt2
         yield result
 
 
@@ -369,7 +393,16 @@ def main():
         choices=("vocab", "rates", "extension"),
         help="CPU only. Compare vocabulary controls or sweep the initial or extended rate grid.",
     )
+    p.add_argument("--matched", action="store_true",
+                   help="With --trial, sweep rates. Curves give arm, rate, bpb x 100000 and cumulative ms.")
+    p.add_argument("--seed-base", type=int, help="First seed for a matched pair.")
     args = p.parse_args()
+    if args.matched and args.trial is None:
+        p.error("--matched requires --trial")
+    if args.seed_base is not None and not args.matched:
+        p.error("--seed-base requires --matched")
+    if args.seed_base is None:
+        args.seed_base = 3201 if args.matched else 3107
     if args.sweep and args.device != "cpu":
         p.error("sweeps require --device cpu")
     if args.data is None:
@@ -378,6 +411,8 @@ def main():
     if not args.sweep:
         signal.alarm(840 if args.calibrate else 3300)
     mode_name = args.sweep or ("calibration" if args.calibrate else "matched_exposure")
+    if args.matched:
+        mode_name = "matched_target"
     base = dict(device=args.device, torch=torch.__version__, mode=mode_name, trial=args.trial)
     record = base
     try:
