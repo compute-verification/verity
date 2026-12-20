@@ -32,12 +32,13 @@ writes `STOPPED` and ends it until a person clears it.
 ### What a worker checks before a claim
 
 - The B300 workers: the time is inside a window of `config.json` whose agreed lines the operator's `STATUS.md` still
-  holds; the reservation is active; the node is idle; the account has no job in the queue on any node; the pod's disk has
-  room. A job whose minutes, pending time and margin pass the window's end is finished `failed`.
+  holds; the reservation is active; the node is idle; the account has no job in the queue on any node, but for the shared
+  worker's running jobs on its own two nodes (a pending job, or one it does not know, holds the claim); the pod's disk
+  has room. A job whose minutes, pending time and margin pass the window's end is finished `failed`.
 - The shared worker: a node of its two is up, has no `cc` feature, has the free GPU, CPUs and memory, and no reservation
-  on it starts before the job's box ends. Because the B300 workers read the account's whole queue, it submits only while
-  a job of the account is running on the B300 node with more time left than this job's box, and nothing else of the
-  account is queued.
+  on it starts before the job's box ends. While a staged B300 worker is a file that reads the account's whole queue, it
+  submits only while a job of the account is running on the B300 node with more time left than this job's box, and
+  nothing else of the account is queued.
 
 ### What a `repo-run-v1` or `vcf-shared-v1` job runs in
 

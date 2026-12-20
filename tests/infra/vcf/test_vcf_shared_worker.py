@@ -43,12 +43,27 @@ def query(h100: str = H100, a100: str = A100, res: tuple[str, ...] = (B300, RTX)
     ("7529 RUNNING b300-cc-1 soon", False),
 ])
 def test_a_shared_job_is_submitted_only_under_a_running_b300_job_of_the_account_that_outlasts_its_box(queue, ok):
-    assert (S.overlap_refusal(lambda c: queue, NEED) is None) is ok
+    assert (S.overlap_refusal(lambda c: queue, NEED, coupled=lambda: True) is None) is ok
+    assert S.overlap_refusal(lambda c: queue, NEED, coupled=lambda: False) is None
     assert NEED + S.COVER_S == 35 * 60 and S.seconds("1-02:03:04") == 93784 and S.seconds("5:07") == 307
 
     def down(c):
         raise OSError("ssh")
-    assert S.overlap_refusal(down, NEED) is not None
+    assert S.overlap_refusal(down, NEED, coupled=lambda: True) is not None
+
+
+def test_the_b300_gate_stands_while_either_staged_b300_worker_reads_the_whole_queue(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    old, new = tmp_path / "old.py", tmp_path / "new.py"
+    old.write_text('queued = query(f"squeue -h -u {c[\'account\']} -o %i")\n')
+    new.write_text((VCF / "glm_worker.py").read_text())
+    assert S.coupled((old, new)) and S.coupled((new, old)) and not S.coupled((new, new)) and not S.coupled((new, tmp_path / "absent.py"))
+    assert S.coupled((tmp_path,)), "a file that can't be read is taken as one that reads the whole queue"
+    monkeypatch.setattr(S, "coupled", lambda: False)
+    s = Site(tmp_path / "site", [lease(S.PROBE)], q=query(queue=""))
+    monkeypatch.setitem(R.PINNED, "vcf-job-run.sh", hashlib.sha256(b"reviewed\n").hexdigest())
+    assert s.serve(only=S.PROBE) == "probe passed" and len(s.lines) == 1, "no B300 job is needed once neither reads it"
+    assert S.B300_WORKERS == (B.PILOT / "glm-worker" / "glm_worker.py", B.PILOT / "repo-worker" / "glm_worker.py")
 
 
 def row(text: str) -> dict:
@@ -92,6 +107,11 @@ def test_the_probe_is_the_reviewed_canary_under_this_recipe_and_key_and_another_
     assert S.as_repo_run(S.PROBE) == {**R.CANARY, "key": "train-vcf-shared-01"} and R.job_refusal(S.as_repo_run(S.PROBE)) is None
     assert R.job_refusal(S.as_repo_run(R.CANARY)) is not None, "a repo-run-v1 payload is not this recipe's"
     assert R.job_refusal(S.as_repo_run({**S.PROBE, "recipe": "glm53-serving-v1"})) is not None and S.as_repo_run("x") == "x"
+
+
+@pytest.fixture(autouse=True)
+def b300_workers_read_the_whole_queue(monkeypatch):
+    monkeypatch.setattr(S, "coupled", lambda files=(): True)
 
 
 class Site:

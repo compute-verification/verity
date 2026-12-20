@@ -16,7 +16,7 @@ on the pod (`infra/vcf`, `tools/research`, under the root `.gitattributes`) must
 archive too; the rest of the commit runs on the node alone.
 
 No claim is made outside config.json's windows. Inside one, the operator's STATUS.md at its branch's head must still hold
-every line the window's agreement names, whole; the reservation must be active, the node idle with nothing of the account
+every line the window's agreement names, whole; the reservation must be active, the node idle with nothing of the account (but the shared worker's running jobs on its own nodes)
 queued, and the disk must have room. A leased job whose own box does not fit what is left of the window is refused. Each job has its own markers, so none is launched twice. Anything the worker can't account
 for writes STOPPED with why and ends it: a person removes the file. Stdlib only, with tp8_oneshot.py beside it.
 """
@@ -207,7 +207,7 @@ def site(query: Callable[[str], str], now: int, c: dict, need_s: int) -> str | N
     try:
         r = base.fields(query(f"TZ=UTC scontrol -o show reservation {c['reservation']}"))
         n = base.fields(query(f"scontrol -o show node {c['node']}"))
-        queued = query(f"squeue -h -u {c['account']} -o %i")
+        queued = [ln.split() for ln in query(f"squeue -h -u {c['account']} -o '%i %T %N %j'").splitlines() if ln.strip()]
     except (ValueError, OSError) as e:
         return f"the scheduler was not read ({e})"
     if (r.get("ReservationName") != c["reservation"] or r.get("State") != "ACTIVE" or r.get("Nodes") != c["node"]
@@ -223,7 +223,17 @@ def site(query: Callable[[str], str], now: int, c: dict, need_s: int) -> str | N
     if (n.get("NodeName") != c["node"] or c["partition"] not in n.get("Partitions", "").split(",") or state[0] != "IDLE"
             or not set(state[1:]) <= {"RESERVED", "DYNAMIC_NORM"} or n.get("CPUAlloc") != "0" or n.get("AllocMem") != "0"):
         return f"the node is not idle ({n.get('State')})"
-    return None if queued == "" else "the account has jobs in the queue"
+    return None if all(shared_placement(row) for row in queued) else "the account has jobs in the queue"
+
+
+SHARED_NODES = ("h100-sxm-1", "a100-1")
+
+
+def shared_placement(row: list[str]) -> bool:
+    """Whether a row of the account's queue (id, state, node, name) is a running job of the shared worker on one of its two
+    nodes, which takes nothing of this worker's node. Any other row, a pending job among them, holds the gate."""
+    return (len(row) == 4 and row[0].isdigit() and row[1] == "RUNNING" and row[2] in SHARED_NODES
+            and re.fullmatch(r"repo-run-[0-9]{1,9}", row[3]) is not None)
 
 
 def gates(now: int, c: dict, need_s: int = SHORTEST_S, *, status: bytes | None, query: Callable[[str], str], home: Path = HOME,

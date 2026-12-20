@@ -12,10 +12,11 @@ renewals, summary and finish); this file names the recipe, caps the job at LIMIT
 node of NODES, with no `cc` feature, in `main`, up, with a free GPU, the job's CPUs and memory, and no reservation on it
 before the job's box ends.
 
-The GLM and repo-run workers claim only while the account has no job in the queue, on any node, and check again after
-their claim. So this worker submits only while a job of the account is running on the B300 node with more of its time
-limit left than this job's whole box, and nothing else of the account is queued: those workers are then inside a lease or
-held by the busy node, and this job is gone before they next look.
+A B300 worker whose glm_worker.py has no `shared_placement` claims only while the account has no job in the queue, on any
+node, and checks again after its claim. While either staged B300 worker is such a file, this worker submits only while a
+job of the account is running on the B300 node with more of its time limit left than this job's whole box, and nothing
+else of the account is queued: those workers are then inside a lease or held by the busy node, and this job is gone
+before they next look. Once both pass over this worker's running jobs, that gate is not applied.
 """
 from __future__ import annotations
 
@@ -45,6 +46,15 @@ SHORTEST_S = G.box_s(1)
 UNRESERVED = "--reservation=none"
 LIMITS = {"gpus": 1, "cpus": 4, "memoryGiB": 32, "minutes": 30}
 B300, COVER_S = "b300-cc-1", 600
+B300_WORKERS = (base.PILOT / "glm-worker" / "glm_worker.py", base.PILOT / "repo-worker" / "glm_worker.py")
+
+
+def coupled(files: tuple[Path, ...] = B300_WORKERS) -> bool:
+    """Whether a staged B300 worker still reads this worker's running jobs as the account's queue (or was not read)."""
+    try:
+        return any("def shared_placement(" not in f.read_text() for f in files if f.exists())
+    except OSError:
+        return True
 
 
 def seconds(left: str) -> int:
@@ -56,8 +66,11 @@ def seconds(left: str) -> int:
     return (int(days) if days else 0) * 86400 + sum(x * 60 ** i for i, x in enumerate(reversed(parts)))
 
 
-def overlap_refusal(query: Callable[[str], str], need_s: int) -> str | None:
-    """Why a job of ``need_s`` could meet a claim of the B300 workers, None where a running B300 job of the account covers it."""
+def overlap_refusal(query: Callable[[str], str], need_s: int, coupled: Callable[[], bool] | None = None) -> str | None:
+    """Why a job of ``need_s`` could meet a claim of the B300 workers, None where a running B300 job of the account covers it
+    or no staged B300 worker reads this worker's jobs."""
+    if not (coupled or globals()["coupled"])():
+        return None
     try:
         rows = [ln.split() for ln in query(f"squeue -h -u {base.ACCOUNT} -o '%i %T %N %L'").splitlines() if ln.strip()]
         covered = [r for r in rows if len(r) == 4 and r[1] == "RUNNING" and r[2] == B300 and seconds(r[3]) >= need_s + COVER_S]
