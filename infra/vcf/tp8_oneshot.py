@@ -3,15 +3,17 @@
 Control's one approved request, at most once, and its result returned through that job's lease.
 
     probe   read the probe ref; where it is at COMMIT, write probe-ack.json. It submits nothing and claims nothing.
-    auth    one renew of job 0, which no job has: 404 says the machine's token is admitted, 401 that it is not. No claim.
+    auth    one claim whose body is malformed, which can lease nothing: 400 says the machine's token is admitted, 401 that
+            it is not.
     gates   print each gate as it reads now. It claims nothing and launches nothing.
     line    the launch line with --max-min 241, which the launcher refuses by name before anything is sent.
     arm     refused unless ENABLED holds this file's sha256. Until EXPIRES: once every gate holds, claim REQUEST; on the
             one lease, renew, launch, renew while fetching, and finish with the sanitized summary. Then it exits.
 
-A claim is made only while every gate holds: the operator's STATUS.md says its queue through job 18 has finished and holds the
-HANDOFF line, no marker of an earlier attempt, the pinned checkout, and the node idle under the reservation with nothing of the
-account queued and the run's whole box inside the held window. The first lease writes the marker, so nothing is claimed or
+A claim is made only while every gate holds: the operator's STATUS.md is byte for byte the reviewed one (STATUS_SHA256: its
+queue through job 18 finished, the window and no earlier attempt for the key), no marker of an earlier attempt, the pinned
+checkout, room on the pod's disk, and the node idle under the reservation with nothing of the account queued and the run's
+whole box inside the held window. The first lease writes the marker, so nothing is claimed or
 launched twice; a run it launched is the only job it ever cancels, and only on Control's word. The machine's token is read
 into memory and sent as a header; nothing prints it. Stdlib only.
 """
@@ -22,6 +24,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -39,9 +42,9 @@ REPO_URL = "https://github.com/compute-verification/verity"
 RAW_URL = "https://raw.githubusercontent.com/compute-verification/verity"
 PROBE_REF = "refs/heads/platform/glm53-tp8-probe-01"
 STATUS_REF = "refs/heads/cursor/ideal-runs"
-FINISHED = "the queue through job 18 has finished"
-#: the line the operator writes in STATUS.md, whole and as it is here (a leading "- " aside): no other wording releases the node
-HANDOFF = f"handoff {REQUEST['key']} to platform until 2026-12-20T13:30Z: no earlier attempt"
+#: the operator's STATUS.md as reviewed: any other bytes at its branch's head hold the claim
+STATUS_SHA256 = "80bf758d2dc165a743a8028e5629211872c23c64ab2f88c69178a210aa116911"
+DISK_FLOOR = 20 << 30
 
 
 def utc(text: str) -> int:
@@ -51,6 +54,7 @@ def utc(text: str) -> int:
 EXPIRES = utc("2026-12-20T08:30:00")          # no claim at or after this
 HELD_UNTIL = utc("2026-12-20T13:30:00")       # the operator keeps its jobs off the node until this
 PEND_MIN, MAX_MIN, COLLECT_MIN = 5, 240, 30
+FINISH_TRIES = 20
 BOX_S = (PEND_MIN + MAX_MIN) * 60
 NODE, ACCOUNT, RESERVATION, MACHINE = "b300-cc-1", "daniel_reuter", "daniel_reuter_b300_20261219", "vcf-b300-cc-1"
 PILOT = Path("/data/platform-pilot-01")
@@ -130,15 +134,6 @@ def ref(name: str, exec: Callable = run) -> str | None:
     return m.group(1) if rc == 0 and m else None
 
 
-def handed_off(status: str) -> str | None:
-    """Why the operator's STATUS.md does not release the node to this key, None where it does."""
-    if FINISHED not in status.lower():
-        return f"STATUS.md does not say {FINISHED!r}"
-    if not any(ln.strip().removeprefix("- ").strip() == HANDOFF for ln in status.splitlines()):
-        return f"STATUS.md has no line {HANDOFF!r}"
-    return None
-
-
 def fields(line: str) -> dict[str, str]:
     """One `scontrol -o` record as a mapping; ValueError where it is not exactly one record or names a key twice."""
     if not line or "\n" in line:
@@ -175,7 +170,8 @@ def site(query: Callable[[str], str], now: int) -> str | None:
     return None
 
 
-def gates(now: int, *, status: str | None, query: Callable[[str], str], exec: Callable = run, home: Path = HOME) -> list[tuple[str, str | None]]:
+def gates(now: int, *, status: bytes | None, query: Callable[[str], str], exec: Callable = run, home: Path = HOME,
+          free: Callable[[Path], int] = lambda p: shutil.disk_usage(p).free) -> list[tuple[str, str | None]]:
     """Each gate with why it does not hold, None where it does."""
     out: list[tuple[str, str | None]] = []
     out.append(("before the dispatch deadline", None if now < EXPIRES else "dispatch expired at 2026-12-20T08:30Z"))
@@ -187,25 +183,78 @@ def gates(now: int, *, status: str | None, query: Callable[[str], str], exec: Ca
     rc2, dirty = exec(["git", "status", "--porcelain"], cwd=home / "verity", timeout=30)
     out.append(("the pinned checkout", None if rc == 0 and head == COMMIT and rc2 == 0 and dirty == ""
                 else "the checkout is not clean at the pinned commit"))
-    out.append(("the operator's finished line and handoff", "STATUS.md was not read" if status is None else handed_off(status)))
+    out.append(("the operator's reviewed STATUS.md", "STATUS.md was not read" if status is None else None
+                if hashlib.sha256(status).hexdigest() == STATUS_SHA256 else "STATUS.md is not the reviewed one"))
+    out.append(("room on the pod's disk", None if free(home) >= DISK_FLOOR else "under 20 GiB free for the run's records"))
     out.append(("the node, reservation and queue", site(query, now)))
     return out
 
 
-def sanitized(summary: Any, *, run_id: str, slurm_job: str, rc: Any) -> str:
-    """The run's summary as a JSON string of allowlisted fields alone: outcomes, codes and seconds, no path, log or detail."""
-    rows = []
-    for r in (summary.get("phases") if isinstance(summary, dict) else None) or []:
-        if not isinstance(r, dict) or r.get("name") not in PHASES:
-            continue
-        reason, seconds = r.get("reason"), r.get("seconds")
-        rows.append({"name": r["name"], "ran": r.get("ran") is True, "pass": r.get("pass") if isinstance(r.get("pass"), bool) else None,
-                     "reason": reason if isinstance(reason, str) and CODE.fullmatch(reason) else None,
-                     "seconds": round(seconds, 1) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else None})
-    ok = summary.get("ok") if isinstance(summary, dict) and isinstance(summary.get("ok"), bool) else None
-    return json.dumps({"key": REQUEST["key"], "commit": COMMIT, "run_id": run_id, "slurm_job": slurm_job,
-                       "rc": rc if isinstance(rc, int) and not isinstance(rc, bool) else None, "ok": ok, "phases": rows},
-                      sort_keys=True, separators=(",", ":"))
+WORKLOAD = re.compile(r"\d{1,6}x\d{1,6}x\d{1,6}(?:@\d{1,6}/\d{1,6})?")
+SUMMARY_MAX = 48_000
+
+
+def _num(x: Any) -> int | float | None:
+    return round(x, 4) if isinstance(x, float) else x if isinstance(x, int) and not isinstance(x, bool) else None
+
+
+def _code(x: Any) -> str | None:
+    return x if isinstance(x, str) and CODE.fullmatch(x) else None
+
+
+def _name(x: Any) -> str | None:
+    return x if isinstance(x, str) and WORKLOAD.fullmatch(x) else None
+
+
+def _flag(x: Any) -> bool | None:
+    return x if isinstance(x, bool) else None
+
+
+def _rows(doc: Any, key: str) -> list[dict]:
+    rows = doc.get(key) if isinstance(doc, dict) else None
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def _served(w: dict) -> dict:
+    served = w.get("served") if isinstance(w.get("served"), dict) else {}
+    outputs = w.get("outputs")
+    return {"name": _name(w.get("name")), "pass": _flag(w.get("pass")), "reason": _code(w.get("reason")),
+            "outputs": len(outputs) if isinstance(outputs, list) else None, "startup_s": _num(w.get("startup_s")),
+            **{k: _num(served.get(k)) for k in ("requests", "output_tokens", "tokens_per_s", "wall_s", "latency_p50_s",
+                                                "latency_p90_s", "latency_max_s")}}
+
+
+def sanitized(summary: Any, *, run_id: str, slurm_job: str, rc: Any, replay: Any = None, close: Any = None, record: Any = None,
+              plain: Any = None) -> str:
+    """The run's results as a JSON string of allowlisted fields alone: outcomes, codes, counts and seconds. No path, log,
+    detail, dataset, prompt or output is copied, and a name goes through only in a workload's or a code's form."""
+    phases = [{"name": r["name"], "ran": r.get("ran") is True, "pass": _flag(r.get("pass")), "reason": _code(r.get("reason")),
+               "seconds": _num(r.get("seconds"))} for r in _rows(summary, "phases") if r.get("name") in PHASES]
+    doc: dict[str, Any] = {"key": REQUEST["key"], "commit": COMMIT, "run_id": run_id, "slurm_job": slurm_job, "rc": _num(rc),
+                           "ok": _flag(summary.get("ok")) if isinstance(summary, dict) else None, "phases": phases}
+    epochs = []
+    for e in _rows(replay, "epochs"):
+        a = e.get("aligned") if isinstance(e.get("aligned"), dict) else {}
+        epochs.append({"name": _name(e.get("name")), "pass": _flag(e.get("pass")), "reason": _code(e.get("reason")),
+                       **{k: _num(a.get(k)) for k in ("aligned", "planned", "steps", "steps_tokens_equal")},
+                       "rows": [{"step": _num(r.get("step")), "rank": _num(r.get("rank")), "aligned": _num(r.get("aligned")),
+                                 "planned": _num(r.get("planned")), "tokens": _flag(r.get("tokens")), "reason": _code(r.get("reason"))}
+                                for r in _rows(a, "rows")[:512]]})
+    doc["replay"] = epochs
+    doc["close"] = [{"name": _name(e.get("name")), "pass": _flag(e.get("pass")), "reason": _code(e.get("reason")),
+                     "accepted": _num((e.get("prechecked") or {}).get("accepted")) if isinstance(e.get("prechecked"), dict) else None,
+                     "calls": _num((e.get("prechecked") or {}).get("calls")) if isinstance(e.get("prechecked"), dict) else None,
+                     "refused": {k: _num(v) for k, v in ((e.get("prechecked") or {}).get("refused") or {}).items()
+                                 if isinstance(k, str) and CODE.fullmatch(k)} if isinstance(e.get("prechecked"), dict) else None}
+                    for e in _rows(close, "epochs")]
+    doc["record"] = [_served(w) for w in _rows(record, "workloads")]
+    doc["plain"] = [_served(w) for w in _rows(plain, "workloads")]
+    text = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+    if len(text) > SUMMARY_MAX:
+        for e in doc["replay"]:
+            e["rows"] = None
+        text = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+    return text
 
 
 def store_env() -> dict[str, str]:
@@ -267,7 +316,13 @@ def once(post: Callable[[str, dict], tuple[int, Any]], check: Callable[[int], li
         return post(f"{job.get('id')}/{step}", {"lease_token": lease, **body})
 
     def finish(outcome: str, summary: str) -> str:
-        status, _ = send("finish", {"outcome": outcome, "summary": summary, "run_id": run_id})
+        """Finish on this lease; an answer that is none, or a server's fault, is asked again on the same lease. Nothing is
+        claimed or launched again whatever it answers."""
+        for _ in range(FINISH_TRIES):
+            status, _answer = send("finish", {"outcome": outcome, "summary": summary, "run_id": run_id})
+            if status not in (0, 429) and status < 500:
+                break
+            wait(tick)
         note(home, state="finished", outcome=outcome, finish_status=status, run_id=run_id)
         return f"{outcome}: {summary}"
 
@@ -320,12 +375,21 @@ def once(post: Callable[[str, dict], tuple[int, Any]], check: Callable[[int], li
         if rc != 0 or rec.get("phase") != "published" or str(rec.get("slurm_job")) != slurm_job:
             wait(tick)
             continue
-        try:
-            summary = json.loads((run_dir / "out" / "summary.json").read_text())
-        except (OSError, ValueError):
+        def read(*rel: str) -> Any:
+            for r in rel:
+                try:
+                    return json.loads((run_dir / "out" / r).read_text())
+                except (OSError, ValueError):
+                    continue
+            return None
+
+        summary = read("summary.json")
+        if summary is None:
             result = ("error", "published without a readable summary")
             break
-        text = sanitized(summary, run_id=run_id, slurm_job=slurm_job, rc=(rec.get("last_observed") or {}).get("rc"))
+        text = sanitized(summary, run_id=run_id, slurm_job=slurm_job, rc=(rec.get("last_observed") or {}).get("rc"),
+                         replay=read("replay/replay.json"), close=read("close/close.json"), record=read("record/record.json"),
+                         plain=read("plain.json", "plain/plain.json"))
         ok = json.loads(text)["ok"]
         result = ("passed", text) if ok is True else ("failed", text) if ok is False else ("error", text)
         break
@@ -339,13 +403,16 @@ def slurm(command: str) -> str:
     return out
 
 
-def operator_status() -> str | None:
-    """The operator's STATUS.md at its branch's head, None where either was not read."""
+def operator_status() -> bytes | None:
+    """The operator's STATUS.md at its branch's head as it is there now, None where either was not read."""
     head = ref(STATUS_REF)
     if head is None:
         return None
-    status, text = http(f"{RAW_URL}/{head}/STATUS.md")
-    return text if status == 200 and isinstance(text, str) else None
+    try:
+        with _OPENER.open(urllib.request.Request(f"{RAW_URL}/{head}/STATUS.md"), timeout=15) as res:  # noqa: S310
+            return res.read(1 << 20) if res.status == 200 else None
+    except (OSError, ValueError):
+        return None
 
 
 def main(argv: list[str]) -> int:
@@ -357,9 +424,9 @@ def main(argv: list[str]) -> int:
         print(f"probe: {PROBE_REF} is {'at the pinned commit: acknowledged, nothing submitted' if at == COMMIT else 'absent' if at is None else 'at another commit: ignored'}")
         return 0 if at == COMMIT else 1
     if mode == "auth":
-        status, _ = http(f"{ORIGIN}/api/jobs/0/renew", {"lease_token": "none"}, TOKEN.read_text().strip())
-        print(f"auth: HTTP {status} ({'admitted' if status == 404 else 'refused' if status == 401 else 'unexpected'})")
-        return 0 if status == 404 else 1
+        status, _ = http(f"{ORIGIN}/api/jobs/claim", {"probe": True}, TOKEN.read_text().strip())
+        print(f"auth: HTTP {status} ({'admitted' if status == 400 else 'refused' if status == 401 else 'unexpected'})")
+        return 0 if status == 400 else 1
     if mode == "gates":
         rows = gates(int(time.time()), status=operator_status(), query=slurm)
         for name, why in rows:
