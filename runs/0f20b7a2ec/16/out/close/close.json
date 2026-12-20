@@ -1,0 +1,15 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "detail": "55673526928 bits of advice with its advice inputs, the cap is 4294967296",
+   "epoch": 1,
+   "name": "1x3000x2@1/256",
+   "pass": false,
+   "ran": true,
+   "reason": "advice-too-long",
+   "seconds": 1473.9
+  }
+ ],
+ "store": "/tmp/ideal-work/records/r20261220-021330-a513/store"
+}

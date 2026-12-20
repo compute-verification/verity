@@ -1,0 +1,117 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "job": "r20261220-021330-a513",
+ "ok": false,
+ "phases": [
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/tmp/ideal-work/builds"
+   ],
+   "name": "build",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 65.5
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [],
+   "name": "ties",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 34.6
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/tmp/ideal-work/checkpoints/glm53-7l-fp8-b300-tp1-mtp5"
+   ],
+   "name": "checkpoint",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 56.8
+  },
+  {
+   "detail": null,
+   "items": [
+    {
+     "close_s": 0.1,
+     "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=13d259d19e06a3b582e91df42d5168f8362f29e9ed61932ac33d86962cb7bb51|timed:at-once",
+     "detail": null,
+     "engine": 0,
+     "epoch": 1,
+     "name": "1x3000x2@1/256",
+     "outputs": [
+      "5862be05e9c9e1916a40b682cc4a81a2b26792e91f1fe3b9d1f026fc4e82c5cc"
+     ],
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.6,
+     "served": {
+      "latency_max_s": 0.1486472530523315,
+      "latency_p50_s": 0.1486472530523315,
+      "latency_p90_s": 0.1486472530523315,
+      "output_tokens": 2,
+      "requests": 1,
+      "tokens_per_s": 13.333298044579577,
+      "wall_s": 0.1500003969995305
+     },
+     "startup_s": 297.4,
+     "warmup_s": 0.3,
+     "workload": {
+      "concurrency": 1,
+      "dataset": "1x3000x2",
+      "every_steps": 256,
+      "split": ""
+     }
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261220-021330-a513/store"
+   ],
+   "name": "record",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 309.5
+  },
+  {
+   "detail": "1x3000x2@1/256: 55673526928 bits of advice with its advice inputs, the cap is 4294967296",
+   "items": [
+    {
+     "detail": "55673526928 bits of advice with its advice inputs, the cap is 4294967296",
+     "epoch": 1,
+     "name": "1x3000x2@1/256",
+     "pass": false,
+     "ran": true,
+     "reason": "advice-too-long",
+     "seconds": 1473.9
+    }
+   ],
+   "left": [
+    "/tmp/ideal-work/records/r20261220-021330-a513/store/close.json"
+   ],
+   "name": "close",
+   "pass": false,
+   "ran": true,
+   "reason": "advice-too-long",
+   "seconds": 1537.4
+  },
+  {
+   "detail": "close failed",
+   "name": "replay",
+   "pass": null,
+   "ran": false,
+   "reason": "not run",
+   "seconds": null
+  }
+ ],
+ "work": "/tmp/ideal-work"
+}

@@ -1,0 +1,6 @@
+session: build (at most 40 min)
+session: ties (at most 15 min)
+session: checkpoint (at most 40 min)
+session: record (at most 25 min)
+session: close (at most 35 min)
+session: FAILED close: advice-too-long: 1x3000x2@1/256: 55673526928 bits of advice with its advice inputs, the cap is 4294967296
