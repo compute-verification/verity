@@ -128,6 +128,7 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
     if not rows:
         return "the replay aligned no step"
     by: dict[tuple[int, int], set[int]] = {}
+    launches: dict[tuple[int, int], int] = {}
     for r in rows:
         ranks = by.setdefault((r.replay_block, r.step), set())
         if not 0 <= r.rank < world or r.rank in ranks:
@@ -137,6 +138,9 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
             return f"block {r.replay_block} step {r.step} rank {r.rank} aligned {r.aligned} of {r.planned}"
         if r.planned < 1:
             return f"block {r.replay_block} step {r.step} rank {r.rank} planned no launch"
+        # The compiler rejects rank-dependent launch counts within a step.
+        if launches.setdefault((r.replay_block, r.step), r.planned) != r.planned:
+            return f"block {r.replay_block} step {r.step} planned launch count differs across ranks"
     for (block, step), ranks in by.items():
         if missing := sorted(set(range(world)) - ranks):
             return f"block {block} step {step} has no row of ranks {missing}"
@@ -190,13 +194,15 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
         if type(total) is not int or total < 1:
             return f"{label} missing measured output count"
         figure = replay.get("aligned") or {}
-        if not isinstance(figure, Mapping):
+        if (not isinstance(figure, Mapping) or figure.get("incomplete", False) is not False
+                or figure.get("first_divergence") is not None or not isinstance(figure.get("rows"), list)):
             return f"{label} invalid alignment evidence"
         rows = []
-        for item in figure.get("rows") or ():
-            if (any(type(item.get(k)) is not int or item[k] < 0
+        for item in figure["rows"]:
+            if (not isinstance(item, Mapping) or any(type(item.get(k)) is not int or item[k] < 0
                     for k in ("replay_block", "step", "rank", "planned", "aligned", "served_tokens"))
-                    or item.get("tokens") is not True or item.get("reason") or item.get("token_reason")):
+                    or item.get("tokens") is not True or item.get("reason") is not None
+                    or item.get("token_reason") is not None or item.get("divergence_kind") is not None):
                 return f"{label} missing or failed rank evidence"
             rows.append(SimpleNamespace(**item))
         if issue := unshown(rows, world):
