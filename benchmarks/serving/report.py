@@ -168,7 +168,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("session", type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--limits", type=Path, help="JSON with ttft_s, tpot_s and dispatch_s for a single load")
+    parser.add_argument("--limits", type=Path, help="JSON with ttft_s, tpot_s, dispatch_s and optional max_chunk_gap_s")
     args = parser.parse_args()
     try:
         limits = Limits(**json.loads(args.limits.read_text())) if args.limits else None

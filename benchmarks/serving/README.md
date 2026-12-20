@@ -435,9 +435,15 @@ cache reuse or drafting is a potential explanation for timing changes.
 
 ### Screen one offered load
 
-Pass `--limits limits.json` to the offline report with exactly three positive numbers in
+Pass `--limits limits.json` to the offline report with positive limits in
 seconds. Set `ttft_s` and `tpot_s` from the service objectives and `dispatch_s` from the
-load generator's permitted scheduling error. Freeze these limits before comparing arms.
+load generator's permitted scheduling error. Optionally set `max_chunk_gap_s` to bound the
+longest pause between token-bearing events for any request scheduled in the window, including
+its drain. A single burst has zero gap. A long pause can violate this limit even when the
+request's mean decode interval is small. This measures client-visible delivery and includes
+network and client effects. Missing gap evidence is inconclusive when the limit is enabled.
+
+Freeze these limits before comparing arms.
 The same thresholds apply to stock and recording. Without a file the report remains descriptive.
 
 - `window_waiting_start` and `window_waiting_end` count requests due but still waiting for a

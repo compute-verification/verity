@@ -89,3 +89,27 @@ def test_in_flight_growth_blocks_pass_but_preserves_observed_miss():
     assert missed["status"] == "missed" and len(missed["in_flight_growth"]) == 3
     values["window_dispatch_lag_max_s"] = .4
     assert assess([trial(**values)] * 3, LIMITS)["status"] == "inconclusive"
+
+
+def test_pause_hidden_by_mean_decode_fails_only_the_opt_in_gap_budget():
+    # A speculative burst of 10 IDs followed by one ID 200 ms later averages 20 ms/token.
+    sample = Sample(1, 1.25, 0, {"usage": {"completion_tokens": 11},
+                                 "stream_timing": Timing(1.01, 1.21, .2, 2, 11)})
+    rows = [{"served": window_metrics([sample], [1], 0, Window(1, 2))}] * 3
+    assert assess(rows, LIMITS)["status"] == "within limits"
+    assert assess(rows, Limits(ttft_s=.2, tpot_s=.05, dispatch_s=.01, max_chunk_gap_s=.2))["status"] == "within limits"
+    result = assess(rows, Limits(ttft_s=.2, tpot_s=.05, dispatch_s=.01, max_chunk_gap_s=.15))
+    assert result["status"] == "missed"
+    assert result["latency_misses"] == [f"trial {i} maximum chunk gap" for i in range(3)]
+
+
+@pytest.mark.parametrize("metric", ["window_ttft_p95_s", "window_tpot_p95_s", "window_max_chunk_gap_s"])
+@pytest.mark.parametrize("bad", [None, -1, True, float("inf"), float("nan"), "0"])
+def test_missing_or_invalid_latency_cannot_pass(metric, bad):
+    limits = Limits(ttft_s=.2, tpot_s=.05, dispatch_s=.01, max_chunk_gap_s=.15)
+    row = trial(window_max_chunk_gap_s=0)
+    if bad is None:
+        del row["served"][metric]
+    else:
+        row["served"][metric] = bad
+    assert assess([row] * 3, limits)["status"] == "inconclusive"
