@@ -19,7 +19,7 @@ from benchmarks.serving import benchmark as R
     ({"checkpoint": "/ck", "passes": 0}, "--passes: a positive integer"),
     ({"checkpoint": "/ck", "dataset": "8x2"}, "--dataset 8x2 --split '': workload '8x2/256'"),
     ({"checkpoint": "/ck", "dataset": "nope"}, "--dataset nope --split '': workload 'nope/256': no input dataset"),
-    ({"checkpoint": "/ck", "timing": "rate"}, "--timing rate: serving sends each pass's requests at once"),
+    ({"checkpoint": "/ck", "timing": "rate"}, "--timing rate needs a finite positive --rate"),
 ])
 def test_an_arm_with_no_driver_and_a_missing_or_empty_size_are_refused_by_name(
         tmp_path: Path, parameters: dict, refusal: str) -> None:
@@ -400,3 +400,45 @@ def test_prefix_isolation_preserves_existing_partitions() -> None:
     isolated = R.isolate(requests, "w", 0, warmup=False)
     assert isolated[0] == isolated[2] != isolated[1]
     assert requests[0]["cache_salt"] == "a"
+
+
+def test_offered_load_counts_queue_wait_and_keeps_http_separate(monkeypatch) -> None:
+    class Clock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+        def post(self, body):
+            self.now += 2.0
+            return {"usage": {"completion_tokens": 1}, "choices": [{"token_ids": [body["id"]]}]}
+
+    clock = Clock()
+    monkeypatch.setattr(R, "time", clock)
+    bodies = [{"id": 1}, {"id": 2}]
+    paced, ids = R.drive(clock, bodies, 1, [1.0, 1.0])
+    burst, original = R.drive(clock, bodies, 1)
+    assert ids == original and ids[0] != ids[1]
+    assert paced["wall_s"] == 5 and paced["last_arrival_s"] == 1
+    assert paced["latency_p50_s"] == 3 and paced["latency_max_s"] == 4
+    assert paced["dispatch_lag_max_s"] == 2 and paced["http_p90_s"] == 2
+    assert burst["wall_s"] == 4 and burst["latency_max_s"] == 2
+    for offsets in ([1], [2, 1], [-1, 0], [0, float("nan")]):
+        with pytest.raises(ValueError, match="arrival"):
+            R.drive(clock, bodies, 1, offsets)
+
+
+def test_seeded_arrivals_independent_of_tokens(tmp_path: Path) -> None:
+    w, = R.workloads("5x2x3")
+    first = w.schedule("m", 100, 3, 2.5, 17)
+    again = w.schedule("m", 100, 3, 2.5, 17)
+    other = w.schedule("m", 100, 3, 2.5, 18)
+    assert first == again and first.identity != other.identity
+    assert [t for t, _ in first.requests] != [t for t, _ in other.requests]
+    assert [body for _, body in first.requests] == [body for _, body in other.requests]
+    for rate in (-1, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="rate"):
+            R.ServingTrial(configuration="c", checkpoint=tmp_path, workloads="1x1x1", rate=rate)

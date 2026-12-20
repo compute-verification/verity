@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,14 +35,20 @@ class ServingTrial:
     seed: int = 0
     warmup: bool = True
     prefix_policy: str = "shared"
+    rate: float = 0.0
+    timing_seed: int = 0
     startup_s: float = 3600.0
     advice_bits: int = 1 << 32
+
+    def __post_init__(self) -> None:
+        check_rate(self.rate)
 
     def command(self, phase: str, out: Path, *, stock: Path | None = None, store: Path | None = None) -> list[str]:
         """Arguments for the phase CLI. Only plain uses stock's kernel and only record writes the store."""
         args = [phase, "--configuration", self.configuration, "--checkpoint", str(self.checkpoint),
                 "--workloads", self.workloads, "--seed", str(self.seed), "--warmup" if self.warmup else "--no-warmup",
                 "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
+                "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
                 "--advice-bits", str(self.advice_bits), "--out", str(out)]
         if phase == "record":
             if store is None:
@@ -53,3 +60,9 @@ class ServingTrial:
         elif phase != "settings":
             raise ValueError(f"unknown serving phase {phase!r}")
         return args
+
+
+def check_rate(rate: float) -> None:
+    """Zero selects the existing unpaced client."""
+    if not math.isfinite(rate) or rate < 0:
+        raise ValueError("--rate needs a finite nonnegative requests per second")

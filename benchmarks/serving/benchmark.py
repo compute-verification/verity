@@ -34,7 +34,7 @@ from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
-from benchmarks.serving.protocol import PREFIX_POLICIES, ServingTrial, isolate
+from benchmarks.serving.protocol import PREFIX_POLICIES, ServingTrial, check_rate, isolate
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
 WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
@@ -58,11 +58,17 @@ class Workload(NamedTuple):
     def name(self) -> str:
         return f"{self.dataset}{':' + self.split if self.split else ''}@{self.concurrency}/{self.every_steps}"
 
+    def schedule(self, model: str, vocabulary: int, seed: int, rate: float, timing_seed: int) -> W.Workload:
+        """Use the shared dataset clock. Arrival offsets are never sent to vLLM."""
+        w = W.workload({**W.PARAMETERS, "dataset": self.dataset, "split": self.split,
+                        "timing": "rate" if rate else "at-once", "rate": rate, "timing_seed": timing_seed},
+                       vocabulary, seed)
+        return W.Workload(w.identity, tuple((t, {**body, "model": model, "return_token_ids": True})
+                                            for t, body in w.requests))
+
     def requests(self, model: str, vocabulary: int, seed: int) -> tuple[str, list[dict[str, Any]]]:
-        """The dataset's identity and its requests' bodies for ``model``; a spelled one's ids below ``vocabulary``
-        generated from ``seed``."""
-        w = W.workload({**W.PARAMETERS, "dataset": self.dataset, "split": self.split}, vocabulary, seed)
-        return w.identity, [{**body, "model": model, "return_token_ids": True} for _, body in w.requests]
+        w = self.schedule(model, vocabulary, seed, 0, 0)
+        return w.identity, [body for _, body in w.requests]
 
 
 def workloads(text: str) -> list[Workload]:
@@ -219,9 +225,12 @@ def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Pat
             "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
 
 
-def request_digest(requests: Sequence[Mapping[str, Any]]) -> str:
+def request_digest(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None = None) -> str:
     """Hash ordered wire bodies without the host-local model path. Never publish the prompt bodies."""
     digest = hashlib.sha256()
+    if arrivals is not None:
+        digest.update(json.dumps(arrivals, allow_nan=False).encode())
+        digest.update(b"\n")
     for body in requests:
         normalized = {k: v for k, v in body.items() if k != "model"}
         digest.update(json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode())
@@ -364,26 +373,50 @@ def post(port: int, body: Mapping[str, Any]) -> dict:
         return json.loads(r.read())
 
 
-def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: int) -> tuple[dict[str, float], list[str]]:
-    """Time the requests, then hash each completion's token IDs in request order outside the measured interval."""
-    def one(body: Mapping[str, Any]) -> tuple[float, dict]:
-        start = time.monotonic()
-        got = server.post(body)
-        return time.monotonic() - start, got
+def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: int,
+          arrivals: Sequence[float] | None = None) -> tuple[dict[str, float], list[str]]:
+    """Under offered load, latency includes waiting for a free client. Never rebase a late request."""
+    if not requests:
+        raise ValueError("empty serving workload")
+    if arrivals is not None and (len(arrivals) != len(requests) or
+                                 any(not math.isfinite(t) or t < 0 or (i and t < arrivals[i - 1])
+                                     for i, t in enumerate(arrivals))):
+        raise ValueError("expected one finite ordered arrival per request")
 
-    with ThreadPoolExecutor(concurrency) as pool:
+    def one(i: int) -> tuple[float, float, dict]:
+        due = None if arrivals is None else start + arrivals[i]
+        sent = time.monotonic()
+        got = server.post(requests[i])
+        end = time.monotonic()
+        return end - sent, 0.0 if due is None else sent - due, got
+
+    with ThreadPoolExecutor(min(concurrency, len(requests))) as pool:
         start = time.monotonic()
-        served = list(pool.map(one, requests))
+        if arrivals is None:
+            served = list(pool.map(one, range(len(requests))))
+        else:
+            # Only the producer sleeps. Future arrivals consume no worker threads.
+            pending = []
+            for i, offset in enumerate(arrivals):
+                if (delay := start + offset - time.monotonic()) > 0:
+                    time.sleep(delay)
+                pending.append(pool.submit(one, i))
+            served = [future.result() for future in pending]
         wall = time.monotonic() - start
     outputs = []
-    for _, got in served:
+    for _, _, got in served:
         choices = got.get("choices", ())
         ids = [c.get("token_ids") for c in choices]
         if (not ids or any(not isinstance(row, list) or not row or any(type(t) is not int or t < 0 for t in row)
                            for row in ids) or sum(map(len, ids)) != got["usage"]["completion_tokens"]):
             raise ValueError("missing or inconsistent completion token IDs")
         outputs.append("tokens:" + hashlib.sha256(json.dumps(ids).encode()).hexdigest())
-    return summary([(latency, got["usage"]["completion_tokens"]) for latency, got in served], wall), outputs
+    figures = summary([(http + lag, got["usage"]["completion_tokens"]) for http, lag, got in served], wall)
+    if arrivals is not None:
+        lags = [lag for _, lag, _ in served]
+        figures.update(last_arrival_s=arrivals[-1], dispatch_lag_p90_s=quantile(lags, 0.9),
+                       dispatch_lag_max_s=max(lags), http_p90_s=quantile([http for http, _, _ in served], 0.9))
+    return figures, outputs
 
 
 #: what vLLM's engine core logs as it dies starting (vllm/v1/engine/core.py run_engine_core)
@@ -551,6 +584,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     from verity_vllm.store import Layout
 
     a.out.mkdir(parents=True, exist_ok=True)
+    check_rate(a.rate)
     clean_environment()
     configuration, served = setup(a.configuration, a.checkpoint)
     site = adapter_site(a.out)
@@ -568,6 +602,16 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                                          "environment": overrides,
                                          "stock_topk_rebuilt": plain is not None},
                               "warmups": warmups, "workloads": rows}
+    result["provenance"]["traffic"] = {"rate": a.rate, "timing_seed": a.timing_seed}
+
+    def prepare(w: Workload, repeat: int, warmup: bool) -> tuple[str, list[dict], list[float] | None]:
+        scheduled = w.schedule(served["model"], vocab_size, a.seed + int(warmup), a.rate, a.timing_seed)
+        requests = [body for _, body in scheduled.requests]
+        if a.prefix_policy == "isolated":
+            requests = isolate(requests, w.name, repeat, warmup=warmup)
+        arrivals = [t for t, _ in scheduled.requests] if a.rate else None
+        return scheduled.identity, requests, arrivals
+
     store: Path | None = None
     if arm == "record":
         store = a.store
@@ -616,23 +660,19 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                 if ended is not None:
                     rows.append(row(w.name, None, "not run", ended, workload=w._asdict()))
                     continue
-                identity, requests = w.requests(served["model"], vocab_size, a.seed)
                 repeat = occurrences.get(w.name, 0)
                 occurrences[w.name] = repeat + 1
-                if a.prefix_policy == "isolated":
-                    requests = isolate(requests, w.name, repeat, warmup=False)
+                identity, requests, arrivals = prepare(w, repeat, False)
                 at = log.stat().st_size if log.exists() else 0
                 start, failed = time.monotonic(), None
                 more: dict[str, Any] = {"dataset": identity, "startup_s": startup_s, "repeat": repeat,
-                                        "requests_sha256": request_digest(requests)}
+                                        "requests_sha256": request_digest(requests, arrivals)}
                 try:
                     if a.warmup:
-                        warm = w.requests(served["model"], vocab_size, a.seed + 1)[1]
-                        if a.prefix_policy == "isolated":
-                            warm = isolate(warm, w.name, repeat, warmup=True)
-                        more["warmup_sha256"] = request_digest(warm)
+                        _, warm, warm_arrivals = prepare(w, repeat, True)
+                        more["warmup_sha256"] = request_digest(warm, warm_arrivals)
                         t = time.monotonic()
-                        drive(server, warm, w.concurrency)
+                        drive(server, warm, w.concurrency, warm_arrivals)
                         more["warmup_s"] = time.monotonic() - t
                         if store is not None and n is not None and Layout(store / str(n)).advice.exists():
                             t = time.monotonic()
@@ -642,7 +682,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                             more["warmup_close_s"] = time.monotonic() - t
                             warmups.append(n)
                             n += 1
-                    more["served"], more["outputs"] = drive(server, requests, w.concurrency)
+                    more["served"], more["outputs"] = drive(server, requests, w.concurrency, arrivals)
                 except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
                     told = refusal(log, 1, at)
                     failed = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
@@ -1095,6 +1135,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
                        help="serve each workload's shape once, with the next seed's requests, before its timed pass")
         s.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
                        help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
+        s.add_argument("--rate", type=float, default=0.0, help="offered requests/s, zero for unpaced")
+        s.add_argument("--timing-seed", type=int, default=0)
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
         if arm == "plain":
@@ -1291,8 +1333,10 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         raise Refused("--checkpoint: the configuration's checkpoint directory")
     if bad := [k for k in ("passes", "every_steps", "advice_bits") if int(p[k]) < 1]:
         raise Refused(f"{', '.join('--' + k.replace('_', '-') for k in bad)}: a positive integer")
-    if p["timing"] != "at-once":
-        raise Refused(f"--timing {p['timing']}: serving sends each pass's requests at once, --concurrency at a time")
+    rate = float(p["rate"])
+    if not ((p["timing"] == "at-once" and rate == 0) or
+            (p["timing"] == "rate" and math.isfinite(rate) and rate > 0)):
+        raise Refused("--timing rate needs a finite positive --rate, at-once needs zero")
     one = f"{p['dataset']}{':' + str(p['split']) if p['split'] else ''}" \
           f"{'@' + str(p['concurrency']) if int(p['concurrency']) > 0 else ''}/{p['every_steps']}"
     try:
@@ -1306,7 +1350,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     arm, store, checkpoint = str(p["arm"]), out / "store", str(p["checkpoint"])
     bits = ["--advice-bits", str(p["advice_bits"])]
     trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
-                         prefix_policy=str(p["prefix_policy"]), startup_s=float(p["startup_s"]),
+                         rate=rate, timing_seed=int(p["timing_seed"]), prefix_policy=str(p["prefix_policy"]),
+                         startup_s=float(p["startup_s"]),
                          advice_bits=int(p["advice_bits"]))
     stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None
     provenance_rows = []

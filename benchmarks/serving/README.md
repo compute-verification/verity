@@ -126,6 +126,26 @@ repeat across rows sharing an engine. The report keeps warmup and boundary close
 and reports offline close, replay and circuit precheck separately. A successful serving comparison alone
 establishes neither exact replay nor the cost of proof generation.
 
+### Offered load
+
+The default keeps up to the selected concurrency busy. For a paced trial, use a positive
+`--rate` in requests per second and a `--timing-seed` on every serving phase or session job.
+The interleaved benchmark also requires `--timing rate`. The session shell accepts
+`SERVING_RATE`, `SERVING_TIMING_SEED` and `SERVING_PREFIX_POLICY`. No traffic distribution
+is assumed to represent production. Choose the rate independently of the arm.
+
+The shared dataset generator samples exponential gaps, including the first gap. Both the warmup
+and measured passes follow the same arrival offsets with different prompt seeds. Request hashes
+include the schedule. A concurrency cap queues excess requests in the client. In this mode
+latency starts at scheduled arrival and ends after the response is parsed. Compare
+`dispatch_lag_p90_s` and `dispatch_lag_max_s` with `http_p90_s` to detect client backlog.
+Quantiles of the two components need not sum to the end-to-end quantile.
+
+Wall time includes idle gaps and draining after `last_arrival_s`. The paced report labels
+`delivered_throughput_ratio` separately and omits extra time per token. In the interleaved
+benchmark and figures, throughput likewise describes delivery at this offered load. Use the
+unpaced experiment for saturated throughput, after checking the client and concurrency permit it.
+
 ### Warm engines and prefix reuse
 
 The serving phases, session job and interleaved benchmark accept `--prefix-policy shared` (the default)

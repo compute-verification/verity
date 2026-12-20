@@ -47,6 +47,7 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
         issues.append("warmup unconfirmed")
     if len(left) != len(right) or len(left) < 2:
         issues.append("need equal numbers of repeats and at least two per arm")
+    paced = bool(p.get("traffic", {}).get("rate"))
     samples = []
     for i, (a, b) in enumerate(zip(left, right)):
         label = f"{name} trial {i}"
@@ -81,7 +82,20 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
                for r in (a, b)):
             issues.append(f"{label} inconsistent throughput")
             continue
-        samples.append(cost(a["served"], b["served"]))
+        sample = cost(a["served"], b["served"])
+        if paced:
+            times = ("last_arrival_s", "dispatch_lag_p90_s", "dispatch_lag_max_s", "http_p90_s")
+            if not all(isinstance(r["served"].get(k), (float, int)) and
+                       0 <= r["served"][k] <= r["served"]["wall_s"] for r in (a, b) for k in times):
+                issues.append(f"{label} invalid paced timings")
+                continue
+            if a["served"]["last_arrival_s"] != b["served"]["last_arrival_s"]:
+                issues.append(f"{label} different arrival schedule")
+                continue
+            # Idle time imposed by the arrival process is not serving work.
+            del sample["extra_percent"]
+            sample["delivered_throughput_ratio"] = sample.pop("throughput_ratio")
+        samples.append(sample)
     if issues:
         return {"excluded": issues}
     return {"pairs": len(samples), "median": {k: median(s[k] for s in samples) for k in samples[0]}, "samples": samples}

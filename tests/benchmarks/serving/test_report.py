@@ -111,3 +111,21 @@ def test_unverified_or_different_driver_preserves_observations_only(tmp_path: Pa
     result = report(tmp_path)
     assert "excluded" in result["comparisons"]["record_over_plain"]["w"]
     assert len(result["observations"]["record"]) == 2
+
+
+def test_paced_load_only_compares_delivery_and_latency(tmp_path: Path) -> None:
+    import json
+
+    for arm in ("plain", "record"):
+        publish(tmp_path, arm, 1)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"]["traffic"] = {"rate": 2, "timing_seed": 17}
+        for row in doc["workloads"]:
+            row["served"].update(last_arrival_s=0.2, dispatch_lag_p90_s=0.01, dispatch_lag_max_s=0.01, http_p90_s=0.79)
+        write_json(path, doc)
+    result = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+    assert result["median"] == {"delivered_throughput_ratio": 1, "latency_p50_ratio": 1, "latency_p90_ratio": 1}
+    doc["workloads"][0]["served"]["last_arrival_s"] = 0.5
+    write_json(path, doc)
+    assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]

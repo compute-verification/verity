@@ -315,23 +315,26 @@ def test_close_and_replay_of_a_store_with_no_closed_epoch_fail(toy, tmp_path: Pa
                    "7", "--out", str(tmp_path / "none")]) == 1
 
 
-def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path: Path,
+@pytest.mark.parametrize("rate", [0.0, 500.0])
+def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path: Path, rate: float,
                                                               monkeypatch: pytest.MonkeyPatch) -> None:
     posted = []
     original = R.drive
 
-    def capture(server, requests, concurrency):
+    def capture(server, requests, concurrency, arrivals):
         posted.append(requests)
-        return original(server, requests, concurrency)
+        return original(server, requests, concurrency, arrivals)
 
     monkeypatch.setattr(R, "drive", capture)
     trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads="2x2x1,2x2x1",
-                           prefix_policy="isolated")
+                           prefix_policy="isolated", rate=rate, timing_seed=42)
     for phase in ("plain", "settings", "record"):
         out = tmp_path / phase
         assert R.main(trial.command(phase, out, store=tmp_path / "store")) == 0
         doc = json.loads((out / f"{phase}.json").read_text())
         assert doc["provenance"]["prefix_policy"] == "isolated"
+        assert doc["provenance"]["traffic"] == {"rate": rate, "timing_seed": 42}
+        assert all(("http_p90_s" in row["served"]) == bool(rate) for row in doc["workloads"])
         assert [r["repeat"] for r in doc["workloads"]] == [0, 1]
     assert len(posted) == 12 and posted[:4] == posted[4:8] == posted[8:]
     assert len({batch[0]["cache_salt"] for batch in posted}) == 4
