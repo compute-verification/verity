@@ -91,8 +91,10 @@ class Trace:
         """Request ``a`` joins before the next step, with every token it holds as its prompt: a request carried into
         the epoch from the one before brings its outputs so far."""
         record = Arrive(request=len(self.requests), before_step=self.scheduled, prompt_tokens=len(a.tokens),
-                        sampling=a.sampling, seed=a.seed)
+                        sampling=a.sampling, seed=a.seed, salted=a.cache_salt is not None)
         self.requests[a.request_id] = record.request
+        if a.cache_salt is not None:
+            self.layout.write_cache_salt(record.request, a.cache_salt)
         self.layout.write_prompt(record.request, a.tokens)
         self.layout.write_sampling(record.request, a.temperature, a.top_k, a.top_p, a.min_p)
         self._emitted[record.request] = open(self.layout.emitted(record.request), "ab")

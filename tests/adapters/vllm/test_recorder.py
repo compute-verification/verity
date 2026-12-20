@@ -717,3 +717,39 @@ def test_a_staging_that_returns_other_than_the_buffers_rows_is_refused(buffers: 
     with pytest.raises(Refused, match="hook-site-missing: UvaBufferPool.copy_to_uva does not `return buf.uva"):
         P.arm(AT_BUILD, STAGING_SERVING)
     assert not hasattr(standin_buffers.UvaBuffer.__init__, "verity_role")
+
+
+def test_salted_arrival_keeps_the_namespace_private_and_rebuilds_the_token_prompt(tmp_path, monkeypatch):
+    layout, out, trace = epoch(tmp_path)
+    scheduler = Scheduler(trace)
+    trace.scheduler = scheduler
+    req = request("tenant", [4, 5])
+    req.cache_salt = "private-tenant-α"
+    scheduler.add(scheduler, req)
+    trace.close()
+    out.close()
+    line = layout.advice.read_bytes().splitlines(keepends=True)[1]
+    arrival = A.parse(line)
+    assert isinstance(arrival, A.Arrive) and arrival.salted
+    assert b"private-tenant" not in line and A.write(arrival) == line
+    assert layout.cache_salt(0).parent in layout.values
+    assert layout.read_cache_salt(0) == req.cache_salt
+    assert layout.read_sampling(0).size == 4
+
+    # Exercise the pinned build's conversion to TokensPrompt without importing a GPU runtime.
+    monkeypatch.setitem(sys.modules, "vllm", NS(SamplingParams=NS))
+    prompts = []
+    engine = NS(vllm_config=NS(model_config=NS(max_model_len=100)),
+                add_request=lambda rid, prompt, params: prompts.append(prompt) or rid)
+    for salt in (layout.read_cache_salt(0), None):
+        API.add(NS(llm_engine=engine), "0", [4, 5], (0., 0, 1., 0.), None, [], cache_salt=salt)
+    assert prompts == [{"prompt_token_ids": [4, 5], "cache_salt": req.cache_salt}, {"prompt_token_ids": [4, 5]}]
+
+
+def test_salt_marker_has_one_canonical_spelling():
+    arrival = A.Arrive(request=0, before_step=0, prompt_tokens=1, sampling=A.Sampling.GREEDY, seed=None)
+    legacy = b'{"before_step":0,"kind":"arrive","prompt_tokens":1,"request":0,"sampling":"greedy","seed":null}\n'
+    assert A.write(arrival) == legacy and A.parse(legacy) == arrival
+    for invalid in (b"false", b"1", b"null"):
+        with pytest.raises(Refused, match="advice-malformed"):
+            A.parse(legacy.replace(b'"sampling"', b'"salted":' + invalid + b',"sampling"'))

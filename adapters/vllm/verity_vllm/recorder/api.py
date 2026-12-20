@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -41,6 +41,7 @@ class Arrival:
     top_p: float
     min_p: float
     seed: int | None
+    cache_salt: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -150,7 +151,7 @@ class VllmApi(Protocol):
         ...
 
     def add(self, llm: Any, request_id: str, prompt: Sequence[int], sampling: tuple[float, int, float, float],
-            seed: int | None, emitted: Sequence[int]) -> str:
+            seed: int | None, emitted: Sequence[int], *, cache_salt: str | None = None) -> str:
         """Add a request that finishes only when aborted, ``emitted`` its tokens so far; vLLM's id of it."""
         ...
 

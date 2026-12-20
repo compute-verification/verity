@@ -82,7 +82,7 @@ class V2Runner:
         return Arrival(request_id=request.request_id, tokens=tuple(map(int, request.all_token_ids)),
                        sampling=Sampling.GREEDY if float(sp.temperature) < GREEDY_BELOW else Sampling.RANDOM,
                        temperature=float(sp.temperature), top_k=int(sp.top_k), top_p=float(sp.top_p),
-                       min_p=float(sp.min_p), seed=sp.seed)
+                       min_p=float(sp.min_p), seed=sp.seed, cache_salt=getattr(request, "cache_salt", None))
 
     def wrappers(self, recording: Recording) -> Mapping[str, Callable[[Any], Any]]:
         def core_add(original: Any) -> Any:
@@ -241,13 +241,16 @@ class V2Runner:
         scheduler.schedule = watched
 
     def add(self, llm: Any, request_id: str, prompt: Sequence[int], sampling: tuple[float, int, float, float],
-            seed: int | None, emitted: Sequence[int]) -> str:
+            seed: int | None, emitted: Sequence[int], *, cache_salt: str | None = None) -> str:
         from vllm import SamplingParams
 
         temperature, top_k, top_p, min_p = sampling
         model_len = llm.llm_engine.vllm_config.model_config.max_model_len
+        inputs: dict[str, Any] = {"prompt_token_ids": list(prompt)}
+        if cache_salt is not None:
+            inputs["cache_salt"] = cache_salt
         internal = llm.llm_engine.add_request(
-            request_id, {"prompt_token_ids": list(prompt)},
+            request_id, inputs,
             SamplingParams(temperature=temperature, top_k=top_k, top_p=top_p, min_p=min_p, seed=seed, ignore_eos=True,
                            max_tokens=model_len - len(prompt)))
         if emitted:

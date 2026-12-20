@@ -58,6 +58,7 @@ class Arrive:
     prompt_tokens: int
     sampling: Sampling
     seed: int | None
+    salted: bool = False
 
     def __post_init__(self) -> None:
         if self.sampling is Sampling.RANDOM and self.seed is None:
@@ -116,7 +117,10 @@ _KIND = {cls: kind for kind, cls in KINDS.items()}
 
 def write(record: Record) -> bytes:
     """The record's one spelling: canonical JSON (sorted keys, no spaces, ASCII) and a newline."""
-    return json.dumps({"kind": _KIND[type(record)], **_encode(type(record), record)}, sort_keys=True, separators=(",", ":"),
+    fields = _encode(type(record), record)
+    if isinstance(record, Arrive) and not record.salted:
+        del fields["salted"]  # Preserve the canonical spelling of every unsalted archive.
+    return json.dumps({"kind": _KIND[type(record)], **fields}, sort_keys=True, separators=(",", ":"),
                       ensure_ascii=True).encode() + b"\n"
 
 
@@ -130,6 +134,8 @@ def parse(line: bytes) -> Record:
     if not isinstance(doc, dict) or doc.get("kind") not in KINDS:
         raise Refused("advice-malformed", f"a record's kind is one of {', '.join(KINDS)}")
     kind = doc.pop("kind")
+    if kind == "arrive":
+        doc.setdefault("salted", False)
     record = _decode(KINDS[kind], doc, kind)
     if write(record) != line:
         raise Refused("advice-malformed", f"a {kind} record not in its one spelling")

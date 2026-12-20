@@ -711,6 +711,7 @@ class Request:
     prompt: int
     max_tokens: int
     sampling_params: Any
+    cache_salt: str | None = None
     num_computed_tokens: int = 0
     status: Any = field(default_factory=lambda: NS(name="WAITING"))
 
@@ -788,8 +789,9 @@ class Vllm:
         self.free += self.blocks.pop(request.request_id, [])
         self.waiting.insert(0, request)
 
-    def add(self, rid: str, prompt: list[int], max_tokens: int) -> None:
+    def add(self, rid: str, prompt: list[int], max_tokens: int, *, cache_salt: str | None = None) -> None:
         r = Request(request_id=rid, all_token_ids=list(prompt), prompt=len(prompt), max_tokens=max_tokens,
+                    cache_salt=cache_salt,
                     sampling_params=NS(temperature=0.0, seed=None, top_k=0, top_p=1.0, min_p=0.0, **UNRECORDED))
         self._core_add(self, r)
 
@@ -1549,7 +1551,8 @@ class ReplayApi(ToyApi):
         pool.index = index
 
     def add(self, llm: Any, request_id: str, prompt: Sequence[int], sampling: tuple[float, int, float, float],
-            seed: int | None, emitted: Sequence[int]) -> str:
+            seed: int | None, emitted: Sequence[int], *, cache_salt: str | None = None) -> str:
+        llm.last_cache_salt = cache_salt
         internal = f"internal-{request_id}"
         llm.added.append((request_id, list(prompt), sampling, seed, list(emitted)))
         llm.scheduler.requests[internal] = NS(tokens=[*prompt, *emitted], num_computed_tokens=0)
@@ -1944,3 +1947,22 @@ def test_rank_one_token_divergence_is_independent_of_rank_zero(tmp_path: Path, m
     assert all(row.aligned == row.planned > 0 for row in rows)
     with pytest.raises(Refused, match="rank 1"):
         r.epoch.materialize_io([next(b for b in r.epoch.blocks if isinstance(b, Application) and b.call.step == 0)])
+
+
+def test_second_engine_restores_waiting_request_cache_namespace(tmp_path, monkeypatch):
+    p = replayed(tmp_path, monkeypatch)
+    arrival = replace(p.arrivals[1], salted=True)
+    p.layout.write_cache_salt(1, "namespace")
+    engine = p.engine()
+    engine.restore(p.layout, p.boundaries[1], (arrival,))
+    assert p.api.llm.last_cache_salt == "namespace"
+    engine.close()
+
+
+@pytest.mark.parametrize("content", [None, b'"truncated', b'""', b"true"])
+def test_salted_replay_never_falls_back_to_shared_cache(tmp_path, monkeypatch, content):
+    p = replayed(tmp_path, monkeypatch)
+    if content is not None:
+        p.layout.cache_salt(1).write_bytes(content)
+    with pytest.raises(Refused, match="values-unavailable"):
+        p.engine().restore(p.layout, p.boundaries[1], (replace(p.arrivals[1], salted=True),))

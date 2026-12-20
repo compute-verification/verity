@@ -158,7 +158,8 @@ class Engine:
         assert self._layout is not None, "restore comes before the first step"
         prompt = self._layout.read_prompt(arrive.request).tolist()
         sampling = sampling_values(self._layout.read_sampling(arrive.request))
-        internal = self._api.add(self._llm, str(arrive.request), prompt, sampling, arrive.seed, emitted)
+        options = {"cache_salt": self._layout.read_cache_salt(arrive.request)} if arrive.salted else {}
+        internal = self._api.add(self._llm, str(arrive.request), prompt, sampling, arrive.seed, emitted, **options)
         self._vllm[arrive.request], self._number[internal] = internal, arrive.request
 
     def _each(self, method: Callable[..., Any], *args: Any) -> list[Any]:

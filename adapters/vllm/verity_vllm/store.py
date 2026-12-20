@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import struct
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -65,6 +66,25 @@ class Layout:
         if len(rows) != 1:
             raise Refused("values-unavailable", f"{self.sampling(request)}: {rows.size} words, not four sampling values")
         return rows[0]
+
+    def cache_salt(self, request: int) -> Path:
+        """Private replay metadata. Release it with the sampling files."""
+        return self.sampling(request).with_suffix(".salt")
+
+    def write_cache_salt(self, request: int, salt: str) -> None:
+        if not isinstance(salt, str) or not salt:
+            raise Refused("setting-mismatch", f"request {request}: expected a nonempty cache salt")
+        self.cache_salt(request).write_bytes(json.dumps(salt).encode())
+
+    def read_cache_salt(self, request: int) -> str:
+        path = self.cache_salt(request)
+        try:
+            salt = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            raise Refused("values-unavailable", f"{path}: missing or invalid cache salt") from None
+        if not isinstance(salt, str) or not salt:
+            raise Refused("values-unavailable", f"{path}: expected a nonempty cache salt")
+        return salt
 
     def boundary(self, boundary: int) -> Path:
         """The directory `recorder.boundary.copy_out` writes each rank's KV state at ``boundary`` into."""

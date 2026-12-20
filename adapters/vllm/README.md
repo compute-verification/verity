@@ -19,6 +19,14 @@ values = epoch.materialize_io(epoch.blocks[:2])     # {block: (inputs, outputs)}
 epoch.release_values()
 ~~~
 
+A salted request carries `"salted":true` in its arrival record. The scheduler uses the salt
+when hashing the first cached block. Replay reads the original string from the private
+`sampling/<request>.salt` JSON file for both waiting and newly arriving requests. The file
+is released with the sampling values. A missing or malformed file refuses replay.
+Unsalted arrivals retain their previous byte representation. Older recordings that
+lost the original salt cannot recover the namespace from advice alone. Use the same
+vLLM hash algorithm and process hash seed when restoring cached state.
+
 Every failure is one `Refused(reason, detail)`. `verity_vllm/errors.py` lists the reasons.
 
 ## Try it

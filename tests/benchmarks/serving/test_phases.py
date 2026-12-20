@@ -51,7 +51,7 @@ class Simulated:
             raise RuntimeError(f"HTTP Error 400: the prompt is longer than {LONGEST} tokens")
         with self.lock:
             rid, self.n = f"r{self.n}", self.n + 1
-            self.vllm.add(rid, list(body["prompt"]), body["max_tokens"])
+            self.vllm.add(rid, list(body["prompt"]), body["max_tokens"], cache_salt=body.get("cache_salt"))
             request = self.vllm.requests[rid]
         while True:
             with self.lock:
@@ -350,6 +350,11 @@ def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path
         assert [r["repeat"] for r in doc["workloads"]] == [0, 1]
     assert len(posted) == 12 and posted[:4] == posted[4:8] == posted[8:]
     assert len({batch[0]["cache_salt"] for batch in posted}) == 4
+    salts = {json.loads(p.read_text()) for p in (tmp_path / "store").glob("*/sampling/*.salt")}
+    assert salts == {batch[0]["cache_salt"] for batch in posted}
+    public = tmp_path / "record/store"
+    assert not list(public.rglob("*.salt"))
+    assert all(salt.encode() not in p.read_bytes() for salt in salts for p in public.glob("*/advice"))
     assert all(batch[0]["cache_salt"] == batch[1]["cache_salt"] for batch in posted)
     assert [r["prompt"] for r in posted[1]] == [r["prompt"] for r in posted[3]]
 
