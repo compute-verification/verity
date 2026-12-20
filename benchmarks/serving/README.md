@@ -31,7 +31,8 @@ concurrency, all of its requests by default; steps between recorder boundaries; 
 on one engine start, the recording arm one a boundary interval, each workload its own epoch closed by serving before
 the next; a refused workload leaves the rest to run, an engine that died ends the list. `close` compiles each epoch from the store's files alone; `replay` replays each
 on one second engine and writes its launch stream (`launches/N.jsonl`: each launch's signature and storages, and the
-few arguments alignment and the tokens read); `align` aligns from that stream with no engine. Each writes
+values the replay engine kept for alignment and token checks,
+including those an early divergence left unread, or the refusal for a missing or oversized value); `align` aligns from that stream with no engine. Each writes
 `OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
 files `close` and `align` read (advice, emitted tokens, each following boundary 0's index; `POSTED`) into `OUT/store`.
 For a quick offline diagnosis, `align --plans-only` reads the same closed advice and following boundary and checks

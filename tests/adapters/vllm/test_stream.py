@@ -73,3 +73,28 @@ def test_a_stream_answers_as_the_engine_did_and_holds_no_large_value(tmp_path: P
     with pytest.raises(Refused, match="launch-diverged: step 3: the stream holds nothing here"):
         again.step(NS(step=3), (), (), ())
     assert path.stat().st_size < READ_LIMIT
+
+
+def test_failed_alignment_keeps_unread_slots_before_the_next_step_and_at_finish(tmp_path: Path) -> None:
+    path = tmp_path / "0.jsonl"
+    with path.open("w") as f:
+        live = Recorded(Engine(), f, capture_kept=True)
+        live.restore(None, NS(boundary=0), ())
+        live.step(NS(step=0), (), (), ({(6, "slots", False), (7, "absent", True)},))
+        live.step(NS(step=1), (), (), ({(8, "slots", False), (9, "tokens", True)},))
+        live.read(0, 9, "tokens", True)
+        live.finish_capture()
+        live.step(NS(step=3), (), (), ({(10, "application", True)},))
+        live.finish_capture()
+    assert path.read_text().count('"tokens"') == 1
+    again = Replayed(path)
+    again.restore(None, NS(boundary=0), ())
+    again.step(NS(step=0), (), (), ())
+    assert again.read(0, 6, "slots", False).shape == (2, 3)
+    with pytest.raises(Refused, match="not kept"):
+        again.read(0, 7, "absent", True)
+    again.step(NS(step=1), (), (), ())
+    assert again.read(0, 8, "slots", False).shape == (2, 3)
+    again.step(NS(step=3), (), (), ())
+    with pytest.raises(Refused, match="not in the stream"):
+        again.read(0, 10, "application", True)

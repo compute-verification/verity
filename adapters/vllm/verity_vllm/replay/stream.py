@@ -54,22 +54,45 @@ def _refusal(record: Mapping[str, Any]) -> Refused:
 
 
 class Recorded:
-    """``engine``, each step's launches and each argument read from it written to ``out`` as they happen."""
+    """``engine``, each step's launches and each argument read from it written to ``out`` as they happen.
 
-    def __init__(self, engine: SecondEngine, out: IO[str]) -> None:
+    With ``capture_kept``, also archive alignment inputs that an early refusal would leave unread. Call
+    `finish_capture` before materializing applications so their additional tensors stay demand-driven.
+    """
+
+    def __init__(self, engine: SecondEngine, out: IO[str], *, capture_kept: bool = False) -> None:
         self._engine, self._out = engine, out
+        self._capture_kept = capture_kept
+        self._pending: Sequence[Collection[Moment]] = ()
         self._read: set[tuple[int, int, str, bool]] = set()
+
+    def _drain(self) -> None:
+        for rank, moments in enumerate(self._pending):
+            for launch, argument, end in sorted(moments):
+                if (rank, launch, argument, end) not in self._read:
+                    try:
+                        self.read(rank, launch, argument, end)
+                    except Refused:
+                        pass  # read wrote the refusal. It must not replace the original divergence.
+        self._pending = ()
+
+    def finish_capture(self) -> None:
+        """Flush the last step's remaining alignment inputs and return to recording only actual reads."""
+        self._drain()
+        self._capture_kept = False
 
     def _write(self, record: Mapping[str, Any]) -> None:
         self._out.write(json.dumps(record, sort_keys=True, default=_plain) + "\n")
         self._out.flush()
 
     def restore(self, layout: Layout, boundary: Boundary, waiting: Sequence[Arrive]) -> None:
+        self._drain()
         self._write({"restore": boundary.boundary})
         self._engine.restore(layout, boundary, waiting)
 
     def step(self, step: Step, joining: Sequence[Arrive], finished: Collection[int],
              keep: Sequence[Collection[Moment]]) -> tuple[tuple[Observed, ...], ...]:
+        self._drain()
         try:
             seen = self._engine.step(step, joining, finished, keep)
         except Refused as e:
@@ -77,6 +100,8 @@ class Recorded:
             raise
         self._write({"step": step.step, "launches": [[observed(o) for o in rank] for rank in seen]})
         self._read = set()
+        if self._capture_kept:
+            self._pending = keep
         return seen
 
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
@@ -101,6 +126,7 @@ class Recorded:
         return value
 
     def close(self) -> None:
+        self.finish_capture()
         self._engine.close()
 
 

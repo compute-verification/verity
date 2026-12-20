@@ -790,9 +790,10 @@ def replay(a: argparse.Namespace) -> int:
     os.environ["PYTHONPATH"] = on_path(os.environ, site)
     os.environ[REPLAY] = replaying(configuration.name)
     shared: list[Any] = []
-    stream: list[Any] = []
+    capture: Recorded | None = None
 
     def second(header: Any, conf: Any, checkpoint: Path, x: Any) -> Any:
+        nonlocal capture
         if shared and isinstance(shared[0], Exception):     # built once: its refusal stands for every epoch
             raise shared[0]
         if not shared:
@@ -801,7 +802,8 @@ def replay(a: argparse.Namespace) -> int:
             except Exception as e:
                 shared.append(e)
                 raise
-        return Recorded(shared[0], stream[-1])
+        capture = Recorded(shared[0], f, capture_kept=True)
+        return capture
 
     rows: list[dict[str, Any]] = []
     result = {"configuration": configuration.name, "store": str(a.store), "epochs": rows}
@@ -813,10 +815,14 @@ def replay(a: argparse.Namespace) -> int:
         for n in picked:
             start, more, failed = time.monotonic(), {}, None
             with (launches / f"{n}.jsonl").open("w") as f:
-                stream.append(f)
+                capture = None
                 try:
                     with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits) as (epoch, refused):
-                        more["aligned"], failed = alignment(epoch, configuration.world)
+                        try:
+                            more["aligned"], failed = alignment(epoch, configuration.world)
+                        finally:
+                            if capture is not None:
+                                capture.finish_capture()
                         if refused is None:
                             more["materialize"] = materialize(epoch, a.blocks)
                             failed = failed or next(((m["reason"], f"block {m['name']}: {m['detail']}")
