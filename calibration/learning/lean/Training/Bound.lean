@@ -90,27 +90,25 @@ theorem sum_blocks
     unfold work at step
     omega
 
-/-- Convert the sum of import budgets to actual gate count at rate a/b. -/
-theorem occupied_gates {a b : Nat}
-    (total : p * G ≤ p * ((List.finRange n).map miss).sum +
-      r * q * ((List.finRange n).map budget).sum)
+theorem sum_rate {u v : Fin n → Nat} (each : ∀ j, p * u j ≤ q * v j) :
+    p * ((List.finRange n).map u).sum ≤ q * ((List.finRange n).map v).sum := by
+  generalize List.finRange n = js
+  induction js with
+  | nil => simp
+  | cons j js ih =>
+    simp only [List.map_cons,List.sum_cons,Nat.mul_add]
+    exact Nat.add_le_add (each j) ih
+
+/-- Sum the import limits over just the occupied gates, even in partial blocks. -/
+theorem total_budget {a b : Nat}
     (cap : ∀ j, b * budget j ≤ a * (d.groupGates group j).length) :
-    b * (p * G) ≤ b * (p * ((List.finRange n).map miss).sum) +
-      r * q * (a * ((List.finRange d.size).filter d.computed).length) := by
-  have add (js : List (Fin n)) :
-      b * (js.map budget).sum ≤ a * (js.map fun j => (d.groupGates group j).length).sum := by
-    induction js with
-    | nil => simp
-    | cons j js ih =>
-      simp only [List.map_cons,List.sum_cons,Nat.mul_add]
-      exact Nat.add_le_add (cap j) ih
+    b * ((List.finRange n).map budget).sum ≤
+      a * ((List.finRange d.size).filter d.computed).length := by
   have size := count d group (fun _ => true)
   have all (l : List d.Gate) : l.filter (fun _ => true) = l := List.filter_eq_self.mpr (by simp)
   simp only [all] at size
-  have h := Nat.mul_le_mul_left b total
-  rw [Nat.mul_add,Nat.mul_left_comm b (r*q)] at h
   rw [size]
-  exact Nat.le_trans h (Nat.add_le_add_left (Nat.mul_le_mul_left _ (add _)) _)
+  exact sum_rate (v := fun j => (d.groupGates group j).length) cap
 
 /-- Core entry point. Supply the per-block price bound for the chosen
     visibility relation. Count imports by source and cost by occupied gate. -/
@@ -121,8 +119,11 @@ theorem policy_cost {a b : Nat} (reg : d.Gate → Bool)
       p * (bits d S).length ≤ q * (d.chargedSources reg group j).length)
     (cap : ∀ j, b * (d.chargedSources reg group j).length ≤ a * (d.groupGates group j).length) :
     b * (p * G) ≤ b * (p * ((List.finRange n).map miss).sum) +
-      r * q * (a * ((List.finRange d.size).filter d.computed).length) :=
-  occupied_gates d group (budget := fun j => (d.chargedSources reg group j).length)
-    (sum_blocks d group coverage geometry localCap) cap
+      r * q * (a * ((List.finRange d.size).filter d.computed).length) := by
+  have h := Nat.mul_le_mul_left b (sum_blocks d group coverage geometry localCap)
+  rw [Nat.mul_add,Nat.mul_left_comm b (r*q)] at h
+  exact Nat.le_trans h (Nat.add_le_add_left
+    (Nat.mul_le_mul_left _ (total_budget d group
+      (budget := fun j => (d.chargedSources reg group j).length) cap)) _)
 
 end Verity.Learning.Training

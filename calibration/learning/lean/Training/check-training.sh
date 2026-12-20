@@ -20,6 +20,7 @@ import Training.Rate
 import Training.Reuse
 open Verity.Learning.Training
 #print axioms policy_cost
+#print axioms visible_cost
 #print axioms occupied_cost
 #print axioms blocks
 #print axioms Reuse.coverage

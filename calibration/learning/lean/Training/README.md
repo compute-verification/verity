@@ -18,7 +18,12 @@ supplied by the caller. No learning law is assumed globally.
 * Hardness gives a selected set U covering at least G computational gates.
   Every subset S requires at least β times its distinct source count in
   advice at work c, with β = p/q. This uses the exact decoder on E (δ = 0).
-* Packed is a separate hypothesis. Each block chooses a subset S of U
+* This already implies β V ≤ α N under the occupied rate α. Here V sums
+  distinct source bits in the fully visible selected words in each block,
+  counting repeated uses only once there. The proof in [Rate.lean](Rate.lean)
+  (visible_cost) works for any choice of such words per block. The missing
+  step is a lower bound on V from G that holds for all allowed layouts.
+* Packed is one sufficient hypothesis. Each block chooses a subset S of U
   visible in full. Its selected work touching S is bounded by r times the
   number of distinct source bits of S. The remaining selected work in that
   block is bounded by an exception count. Write L for their sum.
