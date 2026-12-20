@@ -183,7 +183,7 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
         R.row("w", True, served={**slow, "tokens_per_s": 5.0}, dataset="d", epoch=1, outputs=[TOKEN_A, TOKEN_C])]}
     got = R.figures_of(plain, record, {"epochs": [R.row("w", True, prechecked=e, program={"bytes": 512}, epoch=0)]},
                        {"epochs": [R.row("w", True, aligned=a, epoch=0)]})
-    assert got == {"w": {"recording_throughput_ratio": 0.9, "trials": [
+    assert got == {"w": {"recording_excluded": ["missing or incorrect arm identity"], "trials": [
         {"recording_throughput_ratio": 0.9, "outputs_equal": True, "first_output_mismatch": None,
          "aligned_launches_ratio": 0.825, "prechecked_calls_ratio": 0.375, "program_bytes": 512},
         {"outputs_equal": False, "first_output_mismatch": 1}]}}
@@ -204,7 +204,8 @@ def test_the_settings_arm_is_set_against_plain_beside_the_recording_arm() -> Non
         return {"provenance": same, "workloads": [R.row("w", True, served={**served, "tokens_per_s": rate}, dataset="d",
                                                         outputs=outputs, **more)]}
     got = R.figures_of(doc(10.0, [TOKEN_A]), doc(6.0, [TOKEN_A], epoch=0), None, None, settings=doc(8.0, [TOKEN_B]))
-    assert got == {"w": {"recording_throughput_ratio": 0.6, "trials": [
+    assert got == {"w": {"recording_excluded": ["missing or incorrect arm identity"],
+                         "settings_excluded": ["missing or incorrect arm identity"], "trials": [
         {"settings_outputs_equal": False, "settings_first_output_mismatch": 0,
          "recording_throughput_ratio": 0.6, "outputs_equal": True, "first_output_mismatch": None}]}}
     with pytest.raises(R.Unmatched, match="settings"):

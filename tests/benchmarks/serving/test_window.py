@@ -4,7 +4,7 @@ import pytest
 from benchmarks.serving import client, streaming
 from benchmarks.serving.benchmark import Unmatched
 from benchmarks.serving.protocol import ServingTrial, Window, measurement_window
-from benchmarks.serving.report import window_cost
+from benchmarks.serving.comparison import window_cost
 
 
 def test_arrivals_after_window_and_tokens_at_end_are_excluded() -> None:

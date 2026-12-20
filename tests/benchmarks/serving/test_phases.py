@@ -209,7 +209,8 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
                    str(tmp_path)]) == 0
     got = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]
     (trial,) = got["trials"]
-    assert got["recording_throughput_ratio"] == trial.pop("recording_throughput_ratio")
+    assert "recording_throughput_ratio" not in got and trial.pop("recording_throughput_ratio") > 0
+    assert "need equal numbers of repeats and at least two per arm" in got["recording_excluded"]
     assert (trial.pop("outputs_equal"), trial.pop("first_output_mismatch")) == (True, None)
     assert set(trial) == {"aligned_launches_ratio", "prechecked_calls_ratio", "program_bytes"} and \
         trial["aligned_launches_ratio"] == 1.0

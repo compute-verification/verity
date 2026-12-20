@@ -230,3 +230,32 @@ def test_repeated_arms_cannot_both_change_requests_except_for_isolation(tmp_path
         doc["provenance"]["prefix_policy"] = "isolated"
         write_json(path, doc)
     assert report(tmp_path)["comparisons"]["record_over_plain"]["w"]["pairs"] == 2
+
+
+@pytest.mark.parametrize("case", ["complete", "mismatch", "drift", "interrupted", "failed"])
+def test_figures_and_report_agree_on_the_entire_series(tmp_path: Path, case: str) -> None:
+    from benchmarks.serving.benchmark import figures_of
+
+    docs = {}
+    for arm, seconds in (("plain", 1.0), ("record", 2.0)):
+        edit = {}
+        if case == "drift" or (case == "mismatch" and arm == "record"):
+            edit["outputs"] = ["tokens:" + "b" * 64]
+        if case == "failed" and arm == "record":
+            edit["pass"] = False
+        publish(tmp_path, arm, seconds, **edit)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        if case == "interrupted":
+            doc["provenance"]["workload_plan"][0].append("w")
+            write_json(path, doc)
+        docs[arm] = doc
+    compact = figures_of(docs["plain"], docs["record"], None, None)["w"]
+    full = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+    assert compact["trials"][0]["recording_throughput_ratio"] == 0.5
+    if case == "complete":
+        assert compact["recording_throughput_ratio"] == full["median"]["throughput_ratio"] == 0.5
+        assert "recording_excluded" not in compact
+    else:
+        assert compact["recording_excluded"] == full["excluded"]
+        assert "recording_throughput_ratio" not in compact
