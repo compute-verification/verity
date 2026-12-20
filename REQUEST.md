@@ -121,3 +121,13 @@ and leaves jobs 14 to 18 above exactly as they are.
    UTC and when the node reservation ends.
 
 No automatic trigger follows from this note or from the answer.
+
+## Coordination only, Dec 20 UTC. No job submission or changes requested.
+
+Keep all current runs through 18 exactly as scheduled. Please confirm in STATUS.md
+that after the queue through 18 finishes you will leave the node available for
+a platform submission until 2026-12-20 13:30 UTC (or earlier release), with no
+attempt by you for key glm53-tp8-repro-01. This is for one bounded eight-card
+reproduction of 17. Do not submit it. Please report any conflict or earlier
+attempt, retain the queue-finished line when true, and confirm the time window.
+No handoff of existing jobs. No request to launch the one-card pilot.
