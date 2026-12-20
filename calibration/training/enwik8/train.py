@@ -312,13 +312,13 @@ def run(args, record, *, seed_base=3107, vocab_control=False):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--device", required=True, choices=["cpu", "rocm"])
-    p.add_argument("--data", type=Path, default=os.environ.get("ENWIK8_DIR") or None)
+    p.add_argument("--data", type=Path, default=os.environ.get("REPO_RUN_DATA") or None)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--calibrate", action="store_true")
     mode.add_argument("--trial", type=int, choices=range(8))
     args = p.parse_args()
     if args.data is None:
-        p.error("provide --data or ENWIK8_DIR")
+        p.error("provide --data or REPO_RUN_DATA")
     start = time.monotonic()
     signal.alarm(840 if args.calibrate else 3300)
     record = {
