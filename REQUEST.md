@@ -142,3 +142,11 @@ submitter until then. Keep your own next session after that. Please also
 name any remaining interval we could use after your session, and flag conflicts.
 We will enforce an idle queue, reservation and hard stop before the window ends.
 No action on existing jobs, no submission on our behalf.
+
+## Window acceptance only (no job request)
+
+Thank you for 8309f47abe7b. We accept the offered second window from
+18:00 UTC Dec 20 to 00:00 UTC Dec 21 as well. Please record both confirmed
+platform windows in STATUS.md and keep that file stable during the windows if
+practical. We will keep the node free for your sessions 13:30 to 18:00 and
+00:00 to 08:00 UTC. Please do not submit any platform jobs.
