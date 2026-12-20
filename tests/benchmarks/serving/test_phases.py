@@ -151,6 +151,11 @@ def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy,
     replayed = json.loads((tmp_path / "replay" / "replay.json").read_text())["epochs"]
     assert [r["pass"] for r in replayed] == [True, True] and all(r["aligned"]["ratio"] == 1.0 for r in replayed)
     assert all(m["pass"] for r in replayed for m in r["materialize"])
+    assert ["engine_init_s" in r["timings"] for r in replayed] == [True, False]
+    for r in replayed:
+        times = r["timings"]
+        assert {"reclose_s", "replay_and_align_s", "materialize_s"} <= times.keys()
+        assert all(t >= 0 for t in times.values()) and sum(times.values()) <= r["seconds"] + 0.051
     R.posted(tmp_path / "store", tmp_path / "posted")
     for r in replayed:
         stream = tmp_path / "posted" / "launches" / f"{r['epoch']}.jsonl"

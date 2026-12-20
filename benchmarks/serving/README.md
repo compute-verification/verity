@@ -95,9 +95,13 @@ uv run pytest tests/benchmarks/serving tests/adapters/vllm/test_e2e.py
 
 The figures' arithmetic, and the same measurement on the simulated vLLM, with no GPU.
 
-## Status
+## Replay timing
 
-- Not yet: the launch path and `session.sh` have never run on a GPU.
+Each replay epoch retains its overall wall time and a breakdown in `timings`. Reopening and compiling the epoch
+is `reclose_s`. Constructing the shared engine is `engine_init_s` on the first use only. `replay_and_align_s`
+includes restore, execution, checking and trace capture, excluding the constructor. `materialize_s` contains
+the selected blocks and may itself invoke the engine. File handling and cleanup can leave a residual.
+Do not add these components to the overall time or combine them with HTTP serving latency.
 
 ## Analyze a published session on CPU
 

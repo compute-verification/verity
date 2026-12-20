@@ -92,7 +92,7 @@ def report(root: Path) -> dict[str, Any]:
             phases[phase] = []
             epochs[phase] = json.loads(path.read_text()).get("epochs", [])
             for epoch in epochs[phase]:
-                row = {k: epoch.get(k) for k in ("epoch", "pass", "reason", "seconds")}
+                row = {k: epoch.get(k) for k in ("epoch", "pass", "reason", "seconds", "timings")}
                 for field, keys in (("aligned", ("planned", "aligned", "steps", "steps_tokens_equal")),
                                     ("prechecked", ("accepted", "calls"))):
                     if field in epoch:

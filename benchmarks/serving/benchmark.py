@@ -821,11 +821,14 @@ def replay(a: argparse.Namespace) -> int:
         if shared and isinstance(shared[0], Exception):     # built once: its refusal stands for every epoch
             raise shared[0]
         if not shared:
+            begin = time.monotonic()
             try:
                 shared.append(second_engine(header, conf, checkpoint, x))
             except Exception as e:
                 shared.append(e)
                 raise
+            finally:
+                timings["engine_init_s"] = time.monotonic() - begin
         capture = Recorded(shared[0], f, capture_kept=True)
         return capture
 
@@ -837,18 +840,26 @@ def replay(a: argparse.Namespace) -> int:
     launches.mkdir(exist_ok=True)
     try:
         for n in picked:
-            start, more, failed = time.monotonic(), {}, None
+            timings: dict[str, float] = {}
+            start, more, failed = time.monotonic(), {"timings": timings}, None
             with (launches / f"{n}.jsonl").open("w") as f:
                 capture = None
                 try:
+                    opening = time.monotonic()
                     with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits) as (epoch, refused):
+                        checking = time.monotonic()
+                        timings["reclose_s"] = checking - opening
                         try:
                             more["aligned"], failed = alignment(epoch, configuration.world)
                         finally:
                             if capture is not None:
                                 capture.finish_capture()
+                            # The first restore lazily constructs the shared second engine.
+                            timings["replay_and_align_s"] = time.monotonic() - checking - timings.get("engine_init_s", 0)
                         if refused is None:
+                            reading = time.monotonic()
                             more["materialize"] = materialize(epoch, a.blocks)
+                            timings["materialize_s"] = time.monotonic() - reading
                             failed = failed or next(((m["reason"], f"block {m['name']}: {m['detail']}")
                                                      for m in more["materialize"] if not m["pass"]), None)
                 except Refused as e:
