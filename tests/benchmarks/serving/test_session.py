@@ -612,3 +612,19 @@ def test_generated_checkpoints_keep_random_paths(tmp_path):
     first = F.private_stage(tmp_path, SMALL)
     first.rmdir()
     assert F.private_stage(tmp_path, SMALL) != first
+
+
+def test_hook_control_is_record_only_and_checks_before_staging(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    (tmp_path / "config.json").write_text("{}")
+    commands = []
+    monkeypatch.setattr(F.Job, "__call__", lambda self, env: commands.append(self.phase("record")[0]) or 0)
+    args = ["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+            "--checkpoint", str(tmp_path), "--hook-control", "--prefix-policy", "isolated"]
+    for phases, workloads in (("plain record", "1x1x1,1x1x1"), ("record", "1x1x1"),
+                              ("record", "1x1x1,1x1x1,1x1x2/3,1x1x2/3")):
+        with pytest.raises((ValueError, SystemExit), match="hook-control"):
+            F.main([*args, "--phases", phases, "--workloads", workloads])
+    assert not commands
+    assert F.main([*args, "--phases", "record close replay", "--workloads", "1x1x1,1x1x1"]) == 0
+    assert len(commands) == 1 and "--hook-control" in commands[0]

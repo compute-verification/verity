@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks import workload as W
-from benchmarks.serving import emissions
+from benchmarks.serving import emissions, hook_control
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired, repeat_issues,
@@ -223,10 +223,10 @@ def recorded(advice: Path, log: Path) -> None:
 EXTENSIONS = "verity_vllm.extensions:DEFAULT"
 
 
-def recording(configuration: str, store: Path, every_steps: int) -> str:
+def recording(configuration: str, store: Path, every_steps: int, *, deferred: bool = False) -> str:
     """The recorder plugin's setting."""
     return json.dumps({"configuration": configuration, "store": str(store), "every_steps": every_steps,
-                       "extensions": EXTENSIONS}, sort_keys=True)
+                       "extensions": EXTENSIONS, **({"deferred": True} if deferred else {})}, sort_keys=True)
 
 
 def replaying(configuration: str) -> str:
@@ -464,10 +464,15 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     traffic = {"rates": list(rates)} if rates else {"rate": a.rate}
     result["provenance"]["traffic"] = {**traffic, "timing_seed": a.timing_seed}
 
+    deferred = arm == "record" and a.hook_control
     store: Path | None = None
     if arm == "record":
         store = a.store
         store.mkdir(parents=True, exist_ok=True)
+        if deferred:
+            if any(store.iterdir()):
+                raise ValueError("--hook-control needs an empty store")
+            result["provenance"]["hook_control"] = "unrecorded-first-v1"
         shutil.copyfile(a.checkpoint / "config.json", store / "config.json")
         result["store"] = str(store)
     groups = engine_groups(listed)
@@ -497,7 +502,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         if arm == "settings":   # the pins armed as a second engine's processes arm them, and no recorder
             env = environment(os.environ, configuration.environment, invariant, REPLAY, replaying(configuration.name), site)
         else:
-            record = None if store is None else recording(configuration.name, store, every)
+            record = None if store is None else recording(configuration.name, store, every, deferred=deferred)
             env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
         start = time.monotonic()
         try:
@@ -514,6 +519,19 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         n = first_free(store) if store is not None else None
         boundary_tokens = 0
         try:
+            if deferred:
+                assert store is not None
+                try:
+                    controls = hook_control.measure(server, traffic_plan, group, window)
+                    if (store / "0").exists():
+                        raise RuntimeError("recorder active during hook control")
+                    result["hook_control"] = controls
+                    save()
+                    (store / "start").touch(exist_ok=False)
+                except Exception as e:  # noqa: BLE001 -- preserve the failure and stop before activation
+                    rows.append(row(group[0].name, False, "hook-control-failed", str(e)[:2000]))
+                    save()
+                    return 1
             for w, repeat in passes(group):
                 if ended is not None:
                     rows.append(row(w.name, None, "not run", ended, workload=w._asdict()))
@@ -530,6 +548,8 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                         t = time.monotonic()
                         drive(server, warm, w.concurrency, warm_arrivals)
                         more["warmup_s"] = time.monotonic() - t
+                        if deferred and store is not None and n == 0:
+                            recorded(Layout(store / "0").advice, log)
                         if store is not None and n is not None and Layout(store / str(n)).advice.exists():
                             t = time.monotonic()
                             poke = {**warm[0], "prompt": warm[0]["prompt"][:1], "max_tokens": 1}
@@ -578,6 +598,8 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                 save()
         finally:
             server.stop()
+    if deferred and "hook_control" in result:
+        result["trace_over_hook_control"] = hook_control.diagnostic(result["hook_control"], rows)
     save()
     return 0 if all(r["pass"] for r in rows) else 1
 
@@ -1032,6 +1054,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
                                 "which the plain arm routes cooperative_topk to: the pin's wheel holds no image of it "
                                 "for a B300")
         elif arm == "record":
+            s.add_argument("--hook-control", action="store_true", help="run isolated controls before activating recording")
             s.add_argument("--store", type=Path, required=True, help="the store the epochs are recorded in")
     s = sub.add_parser("close", help="compile each closed epoch of a store from its files; no GPU")
     sub.add_parser("capture", help="archive second-engine observations for offline alignment without circuit emission")
@@ -1065,7 +1088,9 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     if a.command in SERVED:
         try:
             rate_plan(a.workloads, a.rates, a.rate)
-            workloads(a.workloads, a.rates, a.prompt_profile)
+            listed = workloads(a.workloads, a.rates, a.prompt_profile)
+            if a.command == "record" and a.hook_control:
+                hook_control.validate(listed, a.prefix_policy, a.warmup)
         except ValueError as e:
             ap.error(str(e))
     return a
