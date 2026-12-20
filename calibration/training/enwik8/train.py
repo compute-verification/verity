@@ -162,6 +162,14 @@ def continuations(sweep, seed):
         yield seed + 200, 0.001
 
 
+def supported_gpu(name, arch):
+    # ROCm may expose a generic name in confinement. Verify the allocated
+    # accelerator model separately in the scheduler result.
+    return arch == "gfx950" and (
+        "MI355" in name.upper() or name == "AMD Radeon Graphics"
+    )
+
+
 def setup(rocm, record):
     device = "cuda" if rocm else "cpu"
     if rocm:
@@ -177,9 +185,7 @@ def setup(rocm, record):
             total_mib=gpu.total_memory // 2**20,
             visible=torch.cuda.device_count(),
         )
-        require(
-            "MI355" in gpu.name.upper() and arch == "gfx950", "unexpected device"
-        )
+        require(supported_gpu(gpu.name, arch), "unexpected device")
         torch.cuda.reset_peak_memory_stats()
     else:
         torch.set_num_threads(1)
