@@ -251,7 +251,7 @@
         "adapters/vllm/verity_vllm/correspondence/",
         "adapters/vllm/verity_vllm/acquire/",
         "adapters/vllm/verity_vllm/commit/",
-        "library/circuits/op_circuits/",
+        "library/circuits/operations/",
         "adapters/vllm/verity_vllm/pipeline/build.py",
         "adapters/vllm/verity_vllm/pipeline/commit.py",
         "adapters/vllm/verity_vllm/pipeline/commit_plan.py",
