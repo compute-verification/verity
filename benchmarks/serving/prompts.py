@@ -32,11 +32,19 @@ def shipping(tokens: Sequence[int]) -> tuple[str, str]:
     return "\n".join(rows), cities[DOCKS.index(dock)]
 
 
+def profile_plan(spec: str, count: int) -> list[str]:
+    """A single profile applies to every pass. Explicit plans follow the workload order."""
+    profiles = spec.split(",")
+    if any(p not in PROFILES for p in profiles) or len(profiles) not in (1, count):
+        raise ValueError(f"--prompt-profile needs one of {PROFILES} or one profile per workload")
+    return profiles * count if len(profiles) == 1 else profiles
+
+
 def encoder(profile: str, tokenizer: Path | None) -> Callable[[Sequence[int]], list[int]] | None:
     """Load once per engine arm. Use the same bytes for pin validation and encoding."""
-    if profile == "original":
+    if set(profile.split(",")) == {"original"}:
         return None
-    if profile != "shipping" or tokenizer is None:
+    if not set(profile.split(",")) <= set(PROFILES) or tokenizer is None:
         raise ValueError("shipping requires the pinned GLM-5.3 tokenizer.json")
     data = tokenizer.read_bytes()
     if hashlib.sha256(data).hexdigest() != TOKENIZER:

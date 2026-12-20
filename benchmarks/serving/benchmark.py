@@ -964,9 +964,10 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
     return out
 
 
-def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, Any]], rates: str = "") -> None:
+def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, Any]], rates: str = "",
+                   prompt_profile: str = "original") -> None:
     """Bind the qualified comparisons to the requested series, even if both arms dropped a workload."""
-    expected = [[w.name for w in group] for group in engine_groups(workloads(spec, rates)).values()]
+    expected = [[w.name for w in group] for group in engine_groups(workloads(spec, rates, prompt_profile)).values()]
     plan = ((plain or {}).get("provenance") or {}).get("workload_plan")
     if plain is None or not expected or plan != expected:
         raise Unmatched("stock workload plan differs from requested series")
@@ -992,7 +993,7 @@ def figures(a: argparse.Namespace) -> int:
         got = figures_of(plain, phase("record"), phase("close"), phase("replay"), settings=read(a.settings))
         write_json(a.out / "result.json", got)
         if a.require_paired is not None:
-            require_paired(a.require_paired, plain, got, a.rates)
+            require_paired(a.require_paired, plain, got, a.rates, a.prompt_profile)
     except Unmatched as e:
         print(f"figures: {e}", file=sys.stderr)
         return 1
@@ -1035,6 +1036,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s.add_argument("--plans-only", action="store_true", help="diagnose alignment without circuit emission or its advice check")
     s.add_argument("--epoch", type=int, default=None, help="default: the stream's file name")
     s = sub.add_parser("figures", help="each workload's figures from what the phases wrote")
+    s.add_argument("--prompt-profile", default="original", help="input plan for strict comparisons")
     s.add_argument("--rates", default="", help="rate plan for strict comparisons")
     s.add_argument("--require-paired", metavar="WORKLOADS", help="require qualified stock and recording pairs for every workload")
     s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")

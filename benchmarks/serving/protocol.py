@@ -12,7 +12,7 @@ from pathlib import Path
 
 from benchmarks.serving.baseline import SCHEDULERS
 from benchmarks.serving.telemetry import DIAGNOSTICS
-from benchmarks.serving.prompts import PROFILES
+from benchmarks.serving.prompts import profile_plan
 
 
 RESPONSE_MODES = ("full", "stream")
@@ -30,7 +30,7 @@ def traffic_arguments(parser: argparse.ArgumentParser) -> None:
 
 def request_arguments(parser: argparse.ArgumentParser) -> None:
     """Input controls shared with the offline rehearsal, independent of server settings."""
-    parser.add_argument("--prompt-profile", choices=PROFILES, default="original")
+    parser.add_argument("--prompt-profile", default="original", help="one profile or a comma-separated plan")
     parser.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
                         help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
     parser.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")
@@ -127,6 +127,7 @@ class ServingTrial:
     def __post_init__(self) -> None:
         if self.stock_scheduler not in SCHEDULERS:
             raise ValueError(f"unknown stock scheduler policy {self.stock_scheduler!r}")
+        profile_plan(self.prompt_profile, len(self.workloads.split(",")))
         rates = rate_plan(self.workloads, self.rates, self.rate)
         measurement_window(self.window, rates[0] if rates else self.rate, self.response_mode)
 

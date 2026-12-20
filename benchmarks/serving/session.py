@@ -470,6 +470,7 @@ class Job:
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
                     self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
         return [py, script, "figures", *(["--store", str(store)] if store else []), "--plain", str(self.plain()),
+                *(["--prompt-profile", self.prompt_profile] if self.prompt_profile != "original" else []),
                 *(["--rates", self.rates] if self.rates else []),
                 *(["--require-paired", self.workloads] if self.require_paired else []),
                 "--settings", str(self.plain("settings")), "--out", str(self.out)], {}, []

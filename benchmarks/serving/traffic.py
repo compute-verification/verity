@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
-from benchmarks.serving.prompts import encoder
+from benchmarks.serving.prompts import encoder, profile_plan
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, Window, check_rate, isolate,
                                          measurement_window, rate_plan, request_arguments)
 
@@ -33,10 +33,13 @@ class Workload(NamedTuple):
     concurrency: int
     every_steps: int
     offered_rate: float | None = None
+    prompt_profile: str = "original"
 
     @property
     def name(self) -> str:
         suffix = "" if self.offered_rate is None else f"~{self.offered_rate}"
+        if self.prompt_profile != "original":
+            suffix = f"-{self.prompt_profile}{suffix}"
         return f"{self.dataset}{':' + self.split if self.split else ''}@{self.concurrency}/{self.every_steps}{suffix}"
 
     def schedule(self, model: str, vocabulary: int, seed: int, rate: float, timing_seed: int) -> W.Workload:
@@ -75,14 +78,16 @@ def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> l
 
     out = []
     offered = rate_plan(text, rates)
-    for i, item in enumerate(text.split(",")):
+    items = text.split(",")
+    profiles = profile_plan(prompt_profile, len(items))
+    for i, item in enumerate(items):
         m = WORKLOAD.fullmatch(item.strip())
         if m is None or not all(int(g) > 0 for g in m.groups()[2:] if g is not None):
             raise ValueError(f"workload {item!r}: DATASET[:SPLIT][@CONCURRENCY][/EVERY_STEPS], a dataset's name or "
                              "REQUESTSxPROMPTxOUTPUT, and positive integers")
         name, split, c, e = m.groups()
         s = W.SPELLED.fullmatch(name)
-        if prompt_profile == "shipping" and (s is None or s[2] != "256" or s[3] is not None):
+        if profiles[i] == "shipping" and (s is None or s[2] != "256" or s[3] is not None):
             raise ValueError("shipping needs a spelled Rx256xO workload")
         if s is not None and split is None:
             if any(s[hi] and int(s[hi]) < int(s[lo]) for lo, hi in ((2, 3), (4, 5))):
@@ -95,7 +100,8 @@ def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> l
                 count = len(input_datasets.open(name, split))
             except input_datasets.Refused as err:
                 raise ValueError(f"workload {item!r}: {err}") from err
-        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS), offered[i] if offered else None))
+        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS),
+                            offered[i] if offered else None, profiles[i]))
     return out
 
 
@@ -151,7 +157,9 @@ class Traffic:
         rate = w.offered_rate or self.rate
         scheduled = w.schedule(self.model, self.vocabulary, self.seed + int(warmup), rate, self.timing_seed)
         requests = [body for _, body in scheduled.requests]
-        if self.transform is not None:
+        if w.prompt_profile != "original":
+            if self.transform is None:
+                raise ValueError(f"missing encoder for {w.prompt_profile}")
             for body in requests:
                 prompt = self.transform(body["prompt"])
                 if len(prompt) != len(body["prompt"]) or any(not 0 <= n < self.vocabulary for n in prompt):
@@ -186,6 +194,7 @@ class Traffic:
                 if warmup:
                     evidence.update(self.prepare(w, repeat, warmup=True)[2])
                 rows.append(dict(engine=engine, name=w.name, repeat=repeat, requests=len(bodies),
+                                 prompt_profile=w.prompt_profile,
                                  last_arrival_s=arrivals[-1] if arrivals else None, **evidence))
         return rows
 
@@ -206,8 +215,6 @@ def main() -> None:
                       transform=encoder(args.prompt_profile, args.tokenizer),
                       prefix_policy=args.prefix_policy, rate=args.rate, timing_seed=args.timing_seed)
     rows = traffic.preview(workloads(args.workloads, args.rates, args.prompt_profile), window, warmup=args.warmup)
-    for row in rows:
-        row["prompt_profile"] = args.prompt_profile
     print(json.dumps(rows, indent=2, allow_nan=False))
 
 
