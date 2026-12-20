@@ -333,6 +333,8 @@ def test_close_and_replay_of_a_store_with_no_closed_epoch_fail(toy, tmp_path: Pa
 @pytest.mark.parametrize("rate", [0.0, 500.0])
 def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path: Path, rate: float,
                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchmarks.serving.traffic import Traffic, workloads
+
     posted, fingerprints = [], []
     original = R.drive
 
@@ -345,10 +347,14 @@ def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path
     monkeypatch.setattr(R, "drive", capture)
     trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads="2x2x1,2x2x1",
                            prefix_policy="isolated", rate=rate, timing_seed=42)
+    preview = Traffic(model="", vocabulary=R.vocab(trial.checkpoint), prefix_policy="isolated", rate=rate,
+                      timing_seed=42).preview(workloads(trial.workloads), None, warmup=True)
     for phase in ("plain", "settings", "record"):
         out = tmp_path / phase
         assert R.main(trial.command(phase, out, store=tmp_path / "store")) == 0
         doc = json.loads((out / f"{phase}.json").read_text())
+        for planned, observed in zip(preview, doc["workloads"], strict=True):
+            assert all(observed[k] == v for k, v in planned.items() if k.endswith("_sha256"))
         assert doc["provenance"]["prefix_policy"] == "isolated"
         assert doc["provenance"]["traffic"] == {"rate": rate, "timing_seed": 42}
         assert all(("http_p90_s" in row["served"]) == bool(rate) for row in doc["workloads"])

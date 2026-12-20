@@ -14,6 +14,27 @@ python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --
 python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
 ~~~
 
+## Rehearse requests on CPU
+
+Use the vocabulary size in the pinned model config and the same traffic options as the serving run.
+This example schedules two repeats on one engine per arm.
+
+~~~sh
+python -m benchmarks.serving.traffic --vocabulary 154880 --workloads 3x16x4,3x16x4 \
+  --response-mode stream --prefix-policy isolated
+~~~
+
+The preview reports engine order, occurrence, counts, dataset identity, final arrival and SHA-256 digests.
+Compare `requests_sha256` and `warmup_sha256` with each arm's corresponding rows. These cover
+ordered wire bodies (excluding the machine-local model path) and arrival offsets when paced.
+With isolated prefixes the wire hashes change between repeats. The hashes before isolation
+should agree for identical inputs. Output equality still requires the actual token IDs.
+
+`traffic.py` owns request preparation, grouping and hashing. `protocol.py` owns CLI options,
+engine invocation arguments and window rules. `benchmark.py` owns engine lifetime and records
+the evidence from the same preparation path. `session.py` validates the workload list before
+starting the build or staging the checkpoint.
+
 ## Interleaved control
 
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
