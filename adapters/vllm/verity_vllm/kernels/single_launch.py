@@ -176,7 +176,7 @@ class EmbedNorm:
         eps = repr(float(model.eps))
         rows = computed_rows(invocation, CallRows.LAUNCH)
         gather = Call(definition=embedding.TokenEmbedding, statics=embedding.launch(model.vocab, h, 1, 0),
-                      inputs={"token": replace(operand("ids_ptr", "tokens"), carried=self.draft),
+                      inputs={"token": operand("ids_ptr", "tokens"),
                               "table": parameter("table_ptr", "weight")},
                       outputs={"out": operand("out_ptr", "y", view=ViewRule.UNSTORED) if self.draft else
                                operand("out_ptr", "y")}, rows=rows)

@@ -72,12 +72,12 @@ def _op(at: Pass, operation: str, module: str, fmt: str, features: tuple[int, in
               writes=writes)
 
 
-def _embedding(model: Model, out: str) -> list[Op]:
+def _embedding(model: Model, out: str, *, draft: bool = False) -> list[Op]:
     if model.embed_scale:
         _no_program("an embedding scaled by sqrt(hidden)")
     m = _module(model, "embed")
     ops = [Op(operation="embedding", module=m, format=BF16, features=(model.vocab_rows, model.hidden), layer=None,
-              reads={"tokens": _r("tokens")}, writes={"y": out})]
+              reads={"tokens": Read(key="tokens", columns=None, carried=draft)}, writes={"y": out})]
     if model.world > 1:
         ops.append(Op(operation="all_reduce", module=m, format=BF16, features=(model.hidden, model.hidden), layer=None,
                       reads={"x": Gathered(key=out)}, writes={"y": out}))
@@ -279,7 +279,7 @@ def _mtp_pass(model: Model, at: Pass) -> list[Op]:
     at = replace(at, layer=n)
     ops = [] if at.draft_pass > 1 else [Op(operation="draft_positions", module="speculator", format="int64",
                                            features=(1, 1), layer=None, reads={"positions": _r("positions")}, writes={})]
-    ops += _embedding(model, "embedded")
+    ops += _embedding(model, "embedded", draft=True)
     ops += [_op(at, "draft_norm", _parent(_module(model, "enorm", n)), BF16, (2 * H, 2 * H),
                 {"e": _r("embedded"), "h": _r("previous"), "positions": _r("positions"), "eps": _r("eps")}, {"y": "eh"}),
             _op(at, "linear", _module(model, "eh_proj", n), BF16, (2 * H, H), {"x": _r("eh")}, {"y": "hidden"})]

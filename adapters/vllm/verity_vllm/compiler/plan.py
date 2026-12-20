@@ -158,11 +158,13 @@ LENGTH_BITS = 32
 @dataclass(frozen=True, kw_only=True)
 class Read:
     """The pass's value ``key``, or its ``columns``; with ``prefix``, at each row's request's rows of the launch up to
-    the row (the keys a causal row of a step's new tokens attends to) rather than at the row."""
+    the row (the keys a causal row of a step's new tokens attends to) rather than at the row. A ``carried``
+    value reaches the pass through a copy outside its launches, so replay compares the producer and reader by value."""
 
     key: str
     columns: Columns | None
     prefix: bool = False
+    carried: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -524,9 +526,13 @@ class RankPlanner:
             invocation = Invocation(layer=run[0].layer, spans=spans, launch_tokens=len(rows), module=run[0].module,
                           features=run[0].features, operands=frozenset(k for op in run for k in (*op.reads, *op.writes)),
                           selected=selected)
+            carried = {(part, name) for part, op in enumerate(run) for name, read in op.reads.items()
+                       if isinstance(read, Read) and read.carried}
             base, written = len(self.planned), dict[str, PassValue]()
             for li, launch in enumerate(kernel.launches(invocation, self.model, self.dispatch.configuration)):
                 launch = shifted(launch, base, wired=False)
+                if carried:
+                    launch = replace(launch, calls=tuple(_carry_inputs(call, carried) for call in launch.calls))
                 sources = []
                 for ci, call in enumerate(launch.calls):
                     who = CallId(step=self.step, rank=self.rank, launch=base + li, call=ci)
@@ -668,6 +674,15 @@ def _prefix(rows: Sequence[LaunchRow], span: range) -> list[int]:
         if row is not None:
             ends[row[0]] = max(ends.get(row[0], -1), row[1])
     return [i for i, row in enumerate(rows) if row is not None and row[1] <= ends.get(row[0], -1)]
+
+
+def _carry_inputs(call: Call, carried: set[tuple[int, str]]) -> Call:
+    """Propagate the pass's copy boundary to the physical arguments, including those of fused calls."""
+    inputs = dict(call.inputs)
+    for port, arg in inputs.items():
+        if isinstance(arg, Argument) and isinstance(arg.holds, Operand) and (arg.part, arg.holds.name) in carried:
+            inputs[port] = replace(arg, carried=True)
+    return replace(call, inputs=inputs)
 
 
 def _part(run: Sequence[Op], arg: Argument) -> Op:

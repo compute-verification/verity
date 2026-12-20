@@ -68,6 +68,21 @@ def test_glm53_embedding_shards_name_the_ranges_launched_on_all_eight_ranks() ->
             }
 
 
+def test_only_draft_embeddings_compare_the_copied_token_ids_by_value() -> None:
+    from verity_vllm.replay.values import keep
+
+    for step in (PLAN, plan(world=1, layers=7)[0]):
+        reads = keep(step, ())
+        for rank, launches in enumerate(step.launches):
+            embeddings = [(i, p.launch.calls[0].inputs["token"]) for i, p in enumerate(launches)
+                          if p.operation.startswith("embedding")]
+            assert len(embeddings) == 6
+            for draft, (i, arg) in enumerate(embeddings):
+                assert isinstance(arg, Argument)
+                assert arg.carried == (draft > 0)
+                assert ((i, arg.argument, False) in reads[rank]) == (draft > 0)
+
+
 def test_every_call_binds_its_definition_at_its_ports() -> None:
     """Each call's statics complete its Definition and its input ports are the Definition's parameters."""
     for call in CALLS:
