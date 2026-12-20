@@ -97,23 +97,32 @@ class Decoder(nn.Module):
 
 
 class LoRA(nn.Module):
-    """A rank-16 change to one frozen projection."""
+    """A low-rank change to one frozen projection."""
 
-    def __init__(self, base):
+    def __init__(self, base, rank=16):
         super().__init__()
         self.base = base
-        self.a = nn.Linear(base.in_features, 16, bias=False)
-        self.b = nn.Linear(16, base.out_features, bias=False)
+        self.a = nn.Linear(base.in_features, rank, bias=False)
+        self.b = nn.Linear(rank, base.out_features, bias=False)
         nn.init.zeros_(self.b.weight)
 
     def forward(self, x):
         return self.base(x) + self.b(self.a(x))
 
 
+BREADTH = ("full", "last", "vocab", "rank1", "rank4", "rank16", "rank64", "norm", "shift", "down")
+
+
 def adapt(base, arm):
     m = copy.deepcopy(base)
-    require(arm in ("full", "last", "vocab", "rank16", "rank16_vocab"), "arm")
-    if arm == "vocab":
+    require(arm in (*BREADTH, "rank16_vocab"), "arm")
+    if arm in ("norm", "shift"):
+        m.requires_grad_(False)
+        for layer in m.modules():
+            if isinstance(layer, nn.LayerNorm):
+                layer.bias.requires_grad_(True)
+                layer.weight.requires_grad_(arm == "norm")
+    elif arm == "vocab":
         m.requires_grad_(False)
         m.vocab.requires_grad_(True)
     elif arm != "full":
@@ -121,9 +130,12 @@ def adapt(base, arm):
         last = m.blocks[-1]
         if arm == "last":
             last.requires_grad_(True)
+        elif arm == "down":
+            last.ff[2].requires_grad_(True)
         else:
-            last.qkv, last.out = LoRA(last.qkv), LoRA(last.out)
-            last.ff[0], last.ff[2] = LoRA(last.ff[0]), LoRA(last.ff[2])
+            rank = int(arm.split("_")[0][4:])
+            last.qkv, last.out = LoRA(last.qkv, rank), LoRA(last.out, rank)
+            last.ff[0], last.ff[2] = LoRA(last.ff[0], rank), LoRA(last.ff[2], rank)
             if arm == "rank16_vocab":
                 m.vocab.requires_grad_(True)
     return m.to(base.pos.device)
@@ -339,12 +351,16 @@ def experiment(train, valid, record, seed_base, trial, sweep):
     if matched:
         # Preserve whole paired curves within the worker's one-line output limit.
         rates = (0.0003, 0.001, 0.003)
+        if record.get("breadth"):
+            arms, rates = BREADTH, (0.001, 0.003)
         order = seed + 200
         offsets_for_run = schedule(cut, len(train), extra, order)
         cases = list(product(arms, rates))
         random.Random(seed).shuffle(cases)
         if record.get("fine"):
             cuts = (4, 8, 12, 16, 24, 32, 48, 64, 96)
+            if record.get("breadth"):
+                cuts = (4, 12, 24, 48, 96, 192)
             parts = [offsets_for_run[a:b] for a, b in zip((0,) + cuts[:-1], cuts)]
             record.update(eval_steps=cuts, extra=cuts[-1])
         else:
@@ -404,7 +420,10 @@ def main():
                    help="With --trial, sweep rates. Curves give arm, rate, bpb x 100000 and cumulative ms.")
     p.add_argument("--seed-base", type=int, help="First seed for a matched pair.")
     p.add_argument("--fine", action="store_true", help="Resolve early crossings through step 96.")
+    p.add_argument("--breadth", action="store_true", help="Compare ten update rules on the same start.")
     args = p.parse_args()
+    if args.breadth and not args.fine:
+        p.error("--breadth requires --fine")
     if args.fine and not args.matched:
         p.error("--fine requires --matched")
     if args.matched and args.trial is None:
@@ -426,6 +445,8 @@ def main():
     base = dict(device=args.device, torch=torch.__version__, mode=mode_name, trial=args.trial)
     if args.fine:
         base["fine"] = True
+    if args.breadth:
+        base["breadth"] = True
     record = base
     try:
         device = setup(args.device == "rocm", record)
