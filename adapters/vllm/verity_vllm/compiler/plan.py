@@ -576,7 +576,8 @@ class RankPlanner:
         pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
         if any(x is None for x in pieces):
             raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
-        return tuple(_merge([replace(x, columns=columns) if isinstance(x, Output) else x for x in pieces if x is not None]))
+        return tuple(replace(x, columns=columns) if isinstance(x, Output) else x
+                     for x in _merge([x for x in pieces if x is not None], cut=True))
 
     def cache(self, op: Op, name: str, request: int, end: int) -> list[Source]:
         held = self.caches.get((self.rank, op.layer, name, request), {})
@@ -646,22 +647,61 @@ def pick(v: PassValue, indices: Sequence[int]) -> PassValue:
     return v if isinstance(v, Output) else [v[i] for i in indices]
 
 
-def _merge(pieces: Sequence[Source]) -> list[Source]:
+def _continues(head: Source, x: Source, cut: bool) -> bool:
+    """Whether ``x`` is of the value ``head`` begins a run of, their rows aside."""
+    if type(x) is not type(head):
+        return False
+    if isinstance(x, Output) and isinstance(head, Output):
+        return x.call == head.call and x.port == head.port and (cut or x.columns == head.columns)
+    if isinstance(x, Weights) and isinstance(head, Weights):
+        return x.region == head.region
+    if isinstance(x, Tokens) and isinstance(head, Tokens):
+        return x.request == head.request
+    if isinstance(x, Carried) and isinstance(head, Carried):
+        return (x.cache, x.rank, x.layer, x.request) == (head.cache, head.rank, head.layer, head.request)
+    if isinstance(x, Constant) and isinstance(head, Constant):
+        return x.bits == head.bits
+    return isinstance(x, Advised) and isinstance(head, Advised) and x.choice == head.choice
+
+
+def _merge(pieces: Sequence[Source], cut: bool = False) -> list[Source]:
     """Adjacent pieces of one value joined: consecutive rows of one output, one request's prompt or cache, constants
-    of one width, padding."""
+    of one width, padding. With ``cut`` an output's pieces join whatever their columns, which the caller then sets.
+    A run is built once, at its end, so joining a value's pieces is linear in them."""
     out: list[Source] = []
-    for x in pieces:
-        y = out[-1] if out else None
-        if (isinstance(x, Output) and isinstance(y, Output) and x.rows and y.rows and x.call == y.call
-                and x.port == y.port and x.columns == y.columns and y.rows.stop == x.rows.start):
-            out[-1] = replace(y, rows=Slice(start=y.rows.start, stop=x.rows.stop))
-        elif (isinstance(x, (Tokens, Carried, Weights)) and type(x) is type(y) and x.rows and y.rows
-              and replace(x, rows=y.rows) == y and y.rows.stop == x.rows.start):
-            out[-1] = replace(y, rows=Slice(start=y.rows.start, stop=x.rows.stop))
-        elif isinstance(x, Constant) and isinstance(y, Constant) and x.bits == y.bits:
-            out[-1] = replace(y, words=y.words + x.words)
-        elif isinstance(x, Advised) and isinstance(y, Advised) and x.choice == y.choice:
-            out[-1] = replace(y, rows=y.rows + x.rows)
+    head: Source | None = None
+    n = stop = count = 0
+    words: list[int] = []
+
+    def end() -> None:
+        if head is None:
+            return
+        if n == 1:
+            out.append(head)
+        elif isinstance(head, Constant):
+            out.append(Constant(words=tuple(words), bits=head.bits))
+        elif isinstance(head, Advised):
+            out.append(replace(head, rows=count))
         else:
-            out.append(x)
+            assert head.rows is not None
+            out.append(replace(head, rows=Slice(start=head.rows.start, stop=stop)))
+
+    for x in pieces:
+        joins = head is not None and _continues(head, x, cut)
+        if joins and not isinstance(x, (Constant, Advised)):
+            assert head is not None and not isinstance(head, (Constant, Advised))
+            joins = x.rows is not None and head.rows is not None and x.rows.start == stop
+        if not joins:
+            end()
+            head, n = x, 0
+            words = []
+            count = 0
+        n += 1
+        if isinstance(x, Constant):
+            words.extend(x.words)
+        elif isinstance(x, Advised):
+            count += x.rows
+        elif x.rows is not None:
+            stop = x.rows.stop
+    end()
     return out
