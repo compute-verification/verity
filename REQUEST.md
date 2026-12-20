@@ -109,3 +109,15 @@ instead, and post `du -sh` of the store), and `out/result.json`.
 Every commit named above before `456a71869569` carries a `vcf-publish.sh` that fails to extract the private names
 file although the payload holds it (jobs 14, 15, 16 and 17 are affected; job 18's commit has the fix). Their outputs
 are produced all the same. Do not resubmit or re-queue anything for this; posting the raw files here is enough.
+
+## Coordination note only: NOT a job request (nothing to submit, change, cancel or start)
+
+This section asks for two lines of text in `STATUS.md` on `cursor/ideal-runs`. It requests no job, changes no priority
+and leaves jobs 14 to 18 above exactly as they are.
+
+1. When the existing queue through job 18 has finished, say so in `STATUS.md`.
+2. Say there whether, once it has, the platform can have exclusive submission ownership for the key
+   `glm53-tp1-platform-pilot-01`, for a single future one-card seven-layer replay. If so, give the available window in
+   UTC and when the node reservation ends.
+
+No automatic trigger follows from this note or from the answer.
