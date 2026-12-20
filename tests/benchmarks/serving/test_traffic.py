@@ -37,3 +37,33 @@ def test_pacing_changes_arrivals_without_changing_content():
 def test_bad_ranges_fail_when_planning(spec):
     with pytest.raises(ValueError, match="LO-HI"):
         workloads(spec)
+
+
+@pytest.mark.parametrize("change, reason", [
+    ("none", None), ("other", None), ("first", "stock-load-2-1"),
+    ("missing", "invalid-stock-input"), ("different", "invalid-stock-input"),
+    ("unstable", "stock-drift-1"),
+])
+def test_stock_first_request_alone_and_under_load(change, reason):
+    from benchmarks.serving.client import summary
+    from benchmarks.serving.comparison import stock_stability
+
+    listed = workloads("8x256x1,1x256x1,1x256x1,8x256x1")
+    traffic = Traffic(model="m", vocabulary=154880, prefix_policy="isolated")
+    rows = traffic.preview(listed, None, warmup=True)
+    for w, row in zip(listed, rows, strict=True):
+        n = row["requests"]
+        row.update(workload=w._asdict(), warmup_s=1, served=summary([(1, 1)] * n, 1),
+                   outputs=["tokens:" + "a" * 64] * n)
+        row["pass"] = True
+        if n > 1:
+            if change == "missing":
+                del row["first_request_sha256"]
+            if change == "different":
+                row["first_request_sha256"] = "c" * 64
+            if change in ("first", "other") or (change == "unstable" and row["repeat"]):
+                row["outputs"][int(change == "other")] = "tokens:" + "b" * 64
+    doc = dict(arm="plain", workloads=rows, launch=dict(arguments={"seed": 0}, environment={}),
+               provenance=dict(warmup=True, engine={"seed": 0}, stock_scheduler="default", prefix_policy="isolated",
+                               workload_plan=[[w.name for w in listed]]))
+    assert stock_stability(doc, listed, prefix_policy="isolated", scheduler="default") == reason

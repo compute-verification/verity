@@ -170,6 +170,9 @@ class Traffic:
         arrivals = [t for t, _ in scheduled.requests] if rate else None
         if not warmup:
             evidence["dataset"] = scheduled.identity
+            if self.prefix_policy == "isolated" and not rate and W.SPELLED.fullmatch(w.dataset):
+                # Compare the same synthetic request alone and under load, before per-pass salting.
+                evidence["first_request_sha256"] = request_digest(requests[:1])
         key = "warmup" if warmup else "requests"
         if self.prefix_policy == "isolated":
             # Preserve tenant salts and arrival offsets before adding the repeat namespace.
