@@ -98,3 +98,22 @@ The figures' arithmetic, and the same measurement on the simulated vLLM, with no
 ## Status
 
 - Not yet: the launch path and `session.sh` have never run on a GPU.
+
+## Analyze a published session on CPU
+
+Run `python -m benchmarks.serving.report PATH_TO_SESSION_OUT --out report.json` from the repository root.
+This reads the phase documents without starting an engine. Exit 1 means no comparison qualified.
+An excluded workload retains its raw observations and the reasons for exclusion.
+
+For each workload the report pairs repeats by occurrence within each arm. It requires a clean common revision,
+configuration, seed and engine sizes, verified warmup, the same workload and dataset, per-request token ID
+digests and at least two complete pairs. A failed or mismatched repeat excludes that comparison. Medians are
+over paired ratios. A throughput ratio of 0.8 means 20% less throughput and 25% more time per token.
+`record_over_plain` measures the combined serving cost. `settings_over_plain` measures the settings and pins.
+`record_over_settings` measures the incremental recorder cost. Percentages do not add.
+
+The plain arm uses the same capacity limits. Establish how this baseline compares with the fastest stable
+stock configuration before describing the result as overhead against optimized defaults. Startup times can
+repeat across rows sharing an engine. The report keeps warmup and boundary close outside measured serving,
+and reports offline close, replay and circuit precheck separately. A successful serving comparison alone
+establishes neither exact replay nor the cost of proof generation.

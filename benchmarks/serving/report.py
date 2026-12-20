@@ -1,0 +1,113 @@
+"""Read a session's published phase files on CPU. Only repeated, matched warm trials yield serving estimates."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+from benchmarks.serving.benchmark import Unmatched, cost, paired, trials, write_json
+
+COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
+TIMES = ("startup_s", "warmup_s", "close_s")
+
+
+def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict]) -> dict[str, Any]:
+    """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
+    issues = []
+    p = base.get("provenance") or {}
+    if not p or p != arm.get("provenance") or p.get("dirty") is not False:
+        issues.append("missing, dirty or different provenance")
+    if not all(p.get(key) for key in ("commit", "configuration", "engine")) or "seed" not in p:
+        issues.append("incomplete run identity")
+    if p.get("warmup") is not True:
+        issues.append("warmup unconfirmed")
+    if len(left) != len(right) or len(left) < 2:
+        issues.append("need equal numbers of repeats and at least two per arm")
+    samples = []
+    for i, (a, b) in enumerate(zip(left, right)):
+        label = f"{name} trial {i}"
+        if not all(r.get("pass") is True and r.get("served") for r in (a, b)):
+            issues.append(f"{label} missing or failed pass")
+            continue
+        if not all(isinstance(r.get("warmup_s"), (float, int)) and r["warmup_s"] >= 0 for r in (a, b)):
+            issues.append(f"{label} missing warmup timing")
+        if (not a.get("dataset") or a["dataset"] != left[0].get("dataset") or not a.get("workload")
+                or a["workload"] != b.get("workload") or a["workload"] != left[0].get("workload")):
+            issues.append(f"{label} missing or different workload")
+            continue
+        try:
+            mismatch = paired(a, b, label)
+        except Unmatched as e:
+            issues.append(str(e))
+            continue
+        if mismatch is not None:
+            issues.append(f"{label} different token IDs at request {mismatch}")
+            continue
+        keys = ("tokens_per_s", "output_tokens", "wall_s", "latency_p50_s", "latency_p90_s")
+        if not all(isinstance(r["served"].get(k), (float, int)) and math.isfinite(r["served"][k])
+                   and r["served"][k] > 0 for r in (a, b) for k in keys):
+            issues.append(f"{label} invalid measurements")
+            continue
+        if any(not math.isclose(r["served"]["tokens_per_s"] * r["served"]["wall_s"], r["served"]["output_tokens"])
+               for r in (a, b)):
+            issues.append(f"{label} inconsistent throughput")
+            continue
+        samples.append(cost(a["served"], b["served"]))
+    if issues:
+        return {"excluded": issues}
+    return {"pairs": len(samples), "median": {k: median(s[k] for s in samples) for k in samples[0]}, "samples": samples}
+
+
+def report(root: Path) -> dict[str, Any]:
+    """A report for one session only. Startup belongs to the engine and may be repeated across its workload rows."""
+    docs = {}
+    for arm in ("plain", "settings", "record"):
+        path = root / arm / f"{arm}.json"
+        if path.is_file():
+            doc = json.loads(path.read_text())
+            if doc.get("arm") != arm:
+                raise ValueError(f"{path} is not the {arm} arm")
+            docs[arm] = doc
+    groups = {arm: trials(doc) for arm, doc in docs.items()}
+    comparisons = {}
+    for base, arm in COMPARISONS:
+        if base not in groups or arm not in groups:
+            continue
+        left, right = groups[base], groups[arm]
+        comparisons[f"{arm}_over_{base}"] = {
+            name: compare(docs[base], docs[arm], name, left.get(name, []), right.get(name, []))
+            for name in sorted(left.keys() | right.keys())}
+    raw = {arm: [{k: row[k] for k in ("name", "engine", "epoch", "pass", "reason", *TIMES, "served") if k in row}
+                 for row in doc.get("workloads", [])] for arm, doc in docs.items()}
+    phases = {}
+    for phase in ("close", "replay"):
+        path = root / phase / f"{phase}.json"
+        if path.is_file():
+            phases[phase] = []
+            for epoch in json.loads(path.read_text()).get("epochs", []):
+                row = {k: epoch.get(k) for k in ("epoch", "pass", "reason", "seconds")}
+                for field, keys in (("aligned", ("planned", "aligned", "steps", "steps_tokens_equal")),
+                                    ("prechecked", ("accepted", "calls"))):
+                    if field in epoch:
+                        row[field] = {k: epoch[field].get(k) for k in keys}
+                phases[phase].append(row)
+    return {"scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
+            "comparisons": comparisons, "observations": raw, "other_phases": phases}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("session", type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    result = report(args.session)
+    write_json(args.out, result)
+    return 0 if any("median" in row for group in result["comparisons"].values() for row in group.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
