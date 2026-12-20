@@ -515,3 +515,21 @@ def test_default_stock_batching_applies_to_both_controls_only(toy, tmp_path, mon
         assert doc["provenance"]["engine"] == engine
         excluded = {"max_num_seqs", "max_num_batched_tokens"} if phase == "plain" else set()
         assert doc["launch"]["arguments"] == {k: v for k, v in engine.items() if k not in excluded}
+
+
+def test_optional_server_metrics_flags_match_across_arms(toy, tmp_path, monkeypatch):
+    original = R.launch
+    observed = []
+
+    def capture(arguments, *args):
+        observed.append(R.flags(arguments))
+        return original(arguments, *args)
+
+    monkeypatch.setattr(R, "launch", capture)
+    trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads="1x1x2", server_metrics="on")
+    for phase in ("plain", "settings", "record"):
+        assert R.main(trial.command(phase, tmp_path / phase, store=tmp_path / "store")) == 0
+        doc = json.loads((tmp_path / phase / f"{phase}.json").read_text())
+        assert doc["provenance"]["server_metrics"] == "on"
+        assert doc["launch"]["diagnostics"] == {"enable_prompt_tokens_details": True, "enable_per_request_metrics": True}
+        assert {"--enable-prompt-tokens-details", "--enable-per-request-metrics"} <= set(observed[-1])

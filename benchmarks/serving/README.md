@@ -240,6 +240,28 @@ The client checks the number of choices and each choice's length after timing. W
 `ignore_eos` is true and no explicit stop conditions apply, every choice must deliver
 exactly `max_tokens`. Equal totals across requests cannot compensate for truncation.
 
+### Diagnose differences between servers
+
+Use `--server-metrics on` (session shell `SERVING_SERVER_METRICS=on`) on all serving
+phases for a diagnostic trial. This opts into the pinned vLLM server's prompt token
+details and per-request metrics. The default is off. Keep diagnostic runs separate
+from the primary timing experiment. Collecting metrics and transmitting them can
+alter performance. The client aggregates them after the pass, without extra polling.
+
+The [telemetry reader](telemetry.py) handles both full responses and final stream usage
+events. `server_queue_p95_s` measures time queued before scheduling. The pinned
+[server implementation](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/entrypoints/generate/base/serving.py)
+starts its first-token clock at scheduling. We call this `server_scheduled_to_first_token_p95_s`.
+Use client TTFT for the latency objective. Percentiles of components do not add.
+
+Cache reuse and draft acceptance divide summed token counts. Draft statistics are
+optional even with timing enabled. Each signal has its own request count. Missing
+observations suppress its aggregate and paired delta. Zero reported hits and missing
+coverage are distinct. Window metrics use the scheduled arrival cohort through drain.
+The paired report subtracts stock from the candidate, with fraction differences on
+a 0–1 scale. Unequal prompt counts invalidate a fully observed pair. A change in
+cache reuse or drafting is a potential explanation for timing changes.
+
 ### Screen one offered load
 
 Pass `--limits limits.json` to the offline report with exactly three positive numbers in

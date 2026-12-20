@@ -27,7 +27,7 @@ def completion(lines: Iterable[bytes], clock: Callable[[], float] = time.monoton
     chunks = 0
     delivered = 0
     finished = False
-    usage = None
+    usage = metrics = None
     for line in lines:
         line = line.strip()
         if not line or line.startswith(b":"):
@@ -39,7 +39,7 @@ def completion(lines: Iterable[bytes], clock: Callable[[], float] = time.monoton
             if (first is None or last is None or not finished or usage is None
                     or usage.get("completion_tokens") != len(tokens)):
                 raise ValueError("incomplete stream or inconsistent completion token IDs")
-            return {"choices": [{"token_ids": tokens}], "usage": usage,
+            return {"choices": [{"token_ids": tokens}], "usage": usage, "metrics": metrics,
                     "stream_timing": Timing(first, last, max_gap, chunks, delivered if window else None)}
         event = json.loads(data)
         choices = event.get("choices")
@@ -47,6 +47,7 @@ def completion(lines: Iterable[bytes], clock: Callable[[], float] = time.monoton
             raise ValueError("failed or unexpected completion event")
         if not choices:
             usage = event.get("usage")
+            metrics = event.get("metrics")
             if not finished or not isinstance(usage, dict) or type(usage.get("completion_tokens")) is not int:
                 raise ValueError("expected final completion usage")
             continue

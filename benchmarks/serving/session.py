@@ -335,6 +335,7 @@ class Job:
     response_mode: str = "full"
     prefix_policy: str = "shared"
     stock_scheduler: str = "matched"
+    server_metrics: str = "off"
     rate: float = 0.0
     timing_seed: int = 0
     plain_job: str | None = None
@@ -402,7 +403,7 @@ class Job:
                 return "the selectors' build (phase build)"
             trial = ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
                                 workloads=self.workloads, prefix_policy=self.prefix_policy,
-                                stock_scheduler=self.stock_scheduler,
+                                stock_scheduler=self.stock_scheduler, server_metrics=self.server_metrics,
                                 response_mode=self.response_mode, window=self.window,
                                 rate=self.rate, timing_seed=self.timing_seed)
             store = self.keep / "records" / self.name / "store"
@@ -572,7 +573,7 @@ def job(a: argparse.Namespace) -> int:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=a.workloads or benchmark().WORKLOADS, blocks=a.blocks, record=a.record, plain_job=a.plain,
                    response_mode=a.response_mode, window=a.window, rate=a.rate, timing_seed=a.timing_seed,
-                   prefix_policy=a.prefix_policy, stock_scheduler=a.stock_scheduler,
+                   prefix_policy=a.prefix_policy, stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))(os.environ)
     finally:

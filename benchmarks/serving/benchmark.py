@@ -36,7 +36,8 @@ from benchmarks.serving import emissions
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials, unshown
-from benchmarks.serving.client import drive, post, quantile
+from benchmarks.serving.client import drive, post
+from benchmarks.serving.telemetry import DIAGNOSTICS, quantile
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
                                          measurement_window, traffic_arguments)
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
@@ -513,6 +514,9 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                                          "environment": overrides,
                                          "stock_topk_rebuilt": plain is not None},
                               "warmups": warmups, "workloads": rows}
+    diagnostics = DIAGNOSTICS[a.server_metrics]
+    result["launch"]["diagnostics"] = diagnostics
+    result["provenance"]["server_metrics"] = a.server_metrics
     result["provenance"]["stock_scheduler"] = a.stock_scheduler
     result["provenance"]["response_mode"] = a.response_mode
     if window is not None:
@@ -567,7 +571,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
         start = time.monotonic()
         try:
-            server = launch(arguments, env, a.port or free_port(), log, a.startup_s)
+            server = launch({**arguments, **diagnostics}, env, a.port or free_port(), log, a.startup_s)
         except Exception as e:  # noqa: BLE001 -- the engine's own refusal, if its log names one, else what launch raised
             told = refusal(log, 1)
             reason, detail = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
@@ -1131,7 +1135,7 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "stock_scheduler": "matched", "window": "", "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
+    "server_metrics": "off", "stock_scheduler": "matched", "window": "", "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
     "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
     "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
@@ -1142,6 +1146,8 @@ all of a pass's requests at once."""
 def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measured:
     """``passes`` passes of the workload, each served by stock, the arm and stock again in `order`, one engine start a
     serve, each recorded pass its own epoch; then close and replay over the recorded epochs; outputs under ``out``."""
+    if p["server_metrics"] not in DIAGNOSTICS:
+        raise Refused("--server-metrics needs off or on")
     if p["stock_scheduler"] not in SCHEDULERS:
         raise Refused(f"--stock-scheduler needs one of {SCHEDULERS}")
     if p["response_mode"] not in RESPONSE_MODES:
@@ -1180,7 +1186,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
                          window=str(p["window"]), response_mode=str(p["response_mode"]),
                          rate=rate, timing_seed=int(p["timing_seed"]),
                          prefix_policy=str(p["prefix_policy"]), stock_scheduler=str(p["stock_scheduler"]),
-                         startup_s=float(p["startup_s"]),
+                         server_metrics=str(p["server_metrics"]), startup_s=float(p["startup_s"]),
                          advice_bits=int(p["advice_bits"]))
     stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None
     provenance_rows = []

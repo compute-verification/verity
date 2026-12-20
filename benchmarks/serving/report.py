@@ -17,6 +17,7 @@ from benchmarks.serving.baseline import classify, stock
 from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials
 from benchmarks.serving.load import Limits, assess
 from benchmarks.serving.protocol import Window
+from benchmarks.serving.telemetry import DIAGNOSTICS, differences
 
 COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
 TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s", "verify_outputs_s")
@@ -82,6 +83,7 @@ def window_cost(base: dict, arm: dict, window: Window) -> dict[str, float]:
     if any(left[k] != right[k] for k in ("requests", "output_tokens")):
         raise Unmatched("different scheduled arrival cohorts")
     result = {"window_" + k: v for k, v in stream_cost(left, right).items()}
+    result.update({"window_" + k: v for k, v in differences(left, right).items()})
     if left["tokens"]:
         result["window_delivery_ratio"] = right["tokens"] / left["tokens"]
     return result
@@ -96,6 +98,11 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
             classify(p, base.get("launch"))
         except ValueError as e:
             issues.append(str(e))
+    if "server_metrics" in p:
+        mode = p["server_metrics"]
+        if not isinstance(mode, str) or mode not in DIAGNOSTICS or any(
+                (doc.get("launch") or {}).get("diagnostics") != DIAGNOSTICS[mode] for doc in (base, arm)):
+            issues.append("server diagnostics differ from declared mode")
     if "stock_scheduler" in p:
         for doc in (base, arm):
             if doc.get("arm") in ("settings", "record"):
@@ -153,6 +160,11 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
             issues.append(f"{label} inconsistent throughput")
             continue
         sample = cost(a["served"], b["served"])
+        try:
+            sample.update(differences(a["served"], b["served"]))
+        except ValueError as e:
+            issues.append(f"{label} {e}")
+            continue
         if p.get("response_mode") == "stream":
             try:
                 sample.update(stream_cost(a["served"], b["served"]))

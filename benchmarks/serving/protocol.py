@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from benchmarks.serving.baseline import SCHEDULERS
+from benchmarks.serving.telemetry import DIAGNOSTICS
 
 
 RESPONSE_MODES = ("full", "stream")
@@ -19,6 +20,8 @@ PREFIX_POLICIES = ("shared", "isolated")
 
 def traffic_arguments(parser: argparse.ArgumentParser) -> None:
     """The same load contract for a session and each of its independent serving phases."""
+    parser.add_argument("--server-metrics", choices=tuple(DIAGNOSTICS), default="off",
+                        help="request vLLM prompt cache and engine timing details in every arm")
     parser.add_argument("--stock-scheduler", choices=SCHEDULERS, default="matched",
                         help="default leaves stock sequence and batched-token limits to vLLM")
     parser.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
@@ -91,6 +94,7 @@ class ServingTrial:
     response_mode: str = "full"
     prefix_policy: str = "shared"
     stock_scheduler: str = "matched"
+    server_metrics: str = "off"
     window: str = ""
     rate: float = 0.0
     timing_seed: int = 0
@@ -106,7 +110,7 @@ class ServingTrial:
         """Arguments for the phase CLI. Only plain uses stock's kernel and only record writes the store."""
         args = [phase, "--configuration", self.configuration, "--checkpoint", str(self.checkpoint),
                 "--workloads", self.workloads, "--seed", str(self.seed), "--warmup" if self.warmup else "--no-warmup",
-                "--stock-scheduler", self.stock_scheduler,
+                "--stock-scheduler", self.stock_scheduler, "--server-metrics", self.server_metrics,
                 "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
                 "--response-mode", self.response_mode, "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
                 "--advice-bits", str(self.advice_bits), "--out", str(out)]

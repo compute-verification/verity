@@ -11,6 +11,7 @@ from typing import Any, NamedTuple, Protocol
 
 from benchmarks.serving import emissions, streaming
 from benchmarks.serving.protocol import Window
+from benchmarks.serving.telemetry import quantile, server_metrics
 
 
 class Transport(Protocol):
@@ -26,13 +27,6 @@ class Sample(NamedTuple):
     @property
     def tokens(self) -> int:
         return self.response["usage"]["completion_tokens"]
-
-
-def quantile(xs: Sequence[float], q: float) -> float:
-    s = sorted(xs)
-    k = (len(s) - 1) * q
-    lo, hi = math.floor(k), math.ceil(k)
-    return s[lo] + (s[hi] - s[lo]) * (k - lo)
 
 
 def summary(served: Sequence[tuple[float, int]], wall_s: float) -> dict[str, float]:
@@ -98,6 +92,7 @@ def drive(server: Transport, requests: Sequence[Mapping[str, Any]], concurrency:
         except ValueError as e:
             raise ValueError(f"request {i}: {e}") from e
     figures = summary([(s.end - s.sent + s.lag, s.tokens) for s in served], wall)
+    figures.update(server_metrics([s.response for s in served]))
     if arrivals is not None:
         lags = [s.lag for s in served]
         figures.update(last_arrival_s=arrivals[-1], dispatch_lag_p90_s=quantile(lags, 0.9),
@@ -180,4 +175,5 @@ def window_metrics(samples: Sequence[Sample], arrivals: Sequence[float], origin:
                    outstanding_start=outstanding, outstanding_end=outstanding + len(cohort) - finished,
                    dispatch_lag_max_s=max(s.lag for s in cohort), cohort_tokens=sum(s.tokens for s in cohort))
     metrics.update(stream_metrics(cohort))
+    metrics.update(server_metrics([s.response for s in cohort]))
     return {"window_" + k: v for k, v in metrics.items()}
