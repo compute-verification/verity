@@ -33,7 +33,7 @@ from typing import Any, NamedTuple
 
 from benchmarks import workload as W
 from benchmarks.serving import emissions
-from benchmarks.serving.artifacts import write_json
+from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.evidence import Unmatched, cost, paired, replay_evidence, trials, unshown
 from benchmarks.serving.client import drive, post, quantile
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
@@ -549,11 +549,13 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             window.check_arrivals([t for t, _ in workload.schedule(
                 served["model"], vocab_size, a.seed, a.rate, a.timing_seed).requests])
 
+    publisher = Publisher(store, a.out / "store") if store is not None else None
+
     def save() -> None:
         write_json(a.out / f"{arm}.json", result)
-        if store is not None:
-            write_json(store / "record.json", result)
-            posted(store, a.out / "store")
+        if publisher is not None:
+            write_json(publisher.store / "record.json", result)
+            publisher.publish()
 
     ended: str | None = None
     occurrences: dict[str, int] = {}
@@ -651,21 +653,6 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     return 0 if all(r["pass"] for r in rows) else 1
 
 
-POSTED = re.compile(r"(config|record|close|replay)\.json|\d+/(advice|stop|emitted/\d+|boundaries/0/index\.json)"
-                    r"|launches/\d+\.jsonl")
-"""A store's files `close` and `align` read: its advice, the emitted tokens, each following boundary 0's index and
-what the phases wrote. No KV state, prompts or weights."""
-
-
-def posted(store: Path, out: Path) -> None:
-    """The store's `POSTED` files copied into ``out``, where a run's output carries them off the node."""
-    for p in sorted(store.rglob("*")):
-        rel = p.relative_to(store).as_posix()
-        if p.is_file() and POSTED.fullmatch(rel):
-            (out / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(p, out / rel)
-
-
 @contextlib.contextmanager
 def view(store: Path, n: int) -> Iterator[Path]:
     """A store whose first epoch is ``store``'s epoch ``n`` and whose second its following one, as an adapter's
@@ -728,7 +715,7 @@ def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: C
 
 def close(a: argparse.Namespace) -> int:
     """Each epoch of ``a.store`` serving closed, compiled from its files alone (the advice and the following boundary
-    0's index, `POSTED`): its plans, the precheck of each call's template, and the Program's size where its circuit
+    0's index, `artifacts.posted`): its plans, the precheck of each call's template, and the Program's size where its circuit
     is stated. Needs no GPU."""
     from verity_vllm import adapter as A
     from verity_vllm.errors import Refused
@@ -920,7 +907,7 @@ def materialize(epoch: Any, text: str) -> list[dict[str, Any]]:
 
 def align_again(a: argparse.Namespace) -> int:
     """Epoch ``a.epoch`` of ``a.store`` aligned against the launch stream ``a.launches`` that `replay` wrote, with no
-    engine: what `replay` aligned, again from the files (`POSTED`)."""
+    engine: what `replay` aligned, again from the files (`artifacts.posted`)."""
     from verity_vllm.errors import Refused
     from verity_vllm.replay.stream import Replayed
 
