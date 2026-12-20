@@ -25,7 +25,7 @@ from verity.commitments.periods import interface as I
 
 from ..advice import Boundary
 from ..errors import Refused
-from ..kernels.kernel import Advice, Argument, Call, Rows, Wired
+from ..kernels.kernel import Advice, Argument, Call, Rows, Wired, ZeroPad
 from ..model.weights import Region
 from .plan import Advised, CallId, Carried, Constant, Output, Source, StepPlan, Tokens, Weights
 
@@ -651,7 +651,7 @@ class _Emitter:
         if src[0] == "c":
             if src[1] != w:
                 raise Refused("wiring-inexpressible", f"{where}: a {src[1]}-bit constant read as a {w}-bit leaf")
-            return "c", (w, src[2]), 0, 1, ()
+            return "c", (w, src[2]), 0, 1, axes
         if src[0] == "r":
             return self.slot(src[1], src[2], start, n, w, where)
         _, a, member, j = src
@@ -678,6 +678,13 @@ class _Emitter:
 
     def units(self, piece: Source, k: int, block: int, where: str, ty: Type, layer: int | None) -> list[_Unit]:
         """The rows of ``piece``, the ``k``th of a port of type ``ty`` read in replay block ``block``."""
+        if isinstance(piece, ZeroPad):
+            width = ty.homogeneous_width()
+            if width is None or not ty.leaves:
+                raise Refused("wiring-inexpressible", f"{where}: zero padding needs leaves of one width")
+            # Broadcast one constant leaf using a zero stride, even for millions of pad bits.
+            axes = ((ty.leaves, 0),)
+            return [_Known(bits(ty), ((("c", width, 0), 0, width, axes),))]
         if isinstance(piece, Output):
             return self.produced(piece)
         if isinstance(piece, Constant):
@@ -882,7 +889,7 @@ class _Emitter:
             name, g = key
             own = g == ((s.step, s.layer) if isinstance(g, tuple) else s.layer)
             return "s", name, "own" if own else g, base, run, levels
-        return "c", key
+        return "c", key, levels
 
     def canonical(self, a: int, s: _Segment) -> tuple:
         app = self.apps[a]
@@ -1038,17 +1045,18 @@ class _Emitter:
             B.call(app.t.fn, *args)
         return len(B.nodes) - 1
 
-    def const(self, B: Builder, key: tuple[int, int], consts: dict[tuple[int, int], int]) -> Refs:
+    def const(self, B: Builder, u: Unit, consts: dict[tuple[int, int], int]) -> Refs:
+        _, key, base, run, levels = u
         if key not in consts:
             B.call(const(*key))
             consts[key] = len(B.nodes) - 1
-        return Affine("n", consts[key], 0, 1)
+        return _refs("n", consts[key], base, run, levels)
 
     def outer(self, u: Unit, B: Builder, consts: dict[tuple[int, int], int]) -> Refs:
         """``u`` in the root's body."""
         kind, key, base, run, levels = u
         if kind == "c":
-            return self.const(B, key, consts)
+            return self.const(B, u, consts)
         if kind == "s":
             p = self.inputs[self.params[key[0]]]
             assert isinstance(p, Affine), p
@@ -1127,7 +1135,7 @@ class _Emitter:
                 how, what = reads[first[a], pi, r, ui]
                 _, _, base, run, levels = u
                 if how == "c":
-                    return self.const(Bs, u[1], mine)
+                    return self.const(Bs, u, mine)
                 if how == "n":
                     return _refs("n", nodes[first[what]], base + self.offset[what], run, levels)
                 if how == "carry":

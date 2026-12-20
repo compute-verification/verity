@@ -89,14 +89,13 @@ def test_the_top_k_reads_the_logits_launch_and_counts_its_keys_at_the_size_class
     assert reads(step, top, 0, call=1) == reads(step, top, 0, call=2) == mask
 
 
-def test_the_size_class_pad_is_advice_and_the_value_absorption_reads_every_rows_attention(step: C.Emitted) -> None:
-    """The pad of row 0 to the size class is advice of the rows past its keys; the value absorption's row r reads row
+def test_the_size_class_pad_is_constant_and_the_value_absorption_reads_every_rows_attention(step: C.Emitted) -> None:
+    """The pad of row 0 to the size class is zero past its keys; the value absorption's row r reads row
     r's attention."""
     pad = first(step, "GatherRows").call.launch
     absorb = first(step, "Matmul", pad).call.launch
-    ((advice, _, n),) = reads(step, pad, 2)
-    assert (advice, n) == ("advice/1", (6144 - KEYS) * 576 * 8)
-    assert step.advice[at(step, pad).call, "x_pad", 0] == (C.Chosen(leaf=0, width=1, count=(6144 - KEYS) * 576 * 8),)
+    assert reads(step, pad, 2) == (("Const1[0x0]", 0, (6144 - KEYS) * 576 * 8),)
+    assert (at(step, pad).call, "x_pad", 0) not in step.advice
     for r in range(ROWS):
         assert reads(step, absorb, 0, row=r) == ((at(step, pad, 2 * r + 1).path, 0, 4096 * 16),)
 

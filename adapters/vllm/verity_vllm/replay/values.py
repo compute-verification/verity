@@ -17,7 +17,7 @@ from verity.circuits.types import Type
 from ..compiler.circuit import Application, Canonical, Template, applications, template
 from ..compiler.plan import Advised, CallId, Constant, Output, Source, StepPlan, Weights, output
 from ..errors import Refused, where
-from ..kernels.kernel import Argument, Call, Columns, Gather, Indexed, Paged, Rows, ViewRule, Wired
+from ..kernels.kernel import Argument, Call, Columns, Gather, Indexed, Paged, Rows, ViewRule, Wired, ZeroPad
 from .align import ITEMSIZE, Alignment, Reader, pages
 
 Values = Mapping[str, np.ndarray]
@@ -137,6 +137,14 @@ class _Step:
         for port in _ports(self.plan, cid, registered):
             place = call.inputs[port]
             with where(f"step {cid.step} rank {cid.rank} launch {cid.launch} call {cid.call} port {port}"):
+                if isinstance(place, ZeroPad):
+                    t = template(call, self.templates)
+                    ty = t.types[t.params.index(port)]
+                    width = ty.homogeneous_width()
+                    if width is None:
+                        raise Refused("values-unavailable", "zero padding needs leaves of one width")
+                    out[port] = np.zeros(ty.leaves, dtype=_word(width))
+                    continue
                 if isinstance(place, Argument) and place.view is ViewRule.UNSTORED:
                     out[port] = _stated(_sources(self.plan, cid)[port])
                     continue

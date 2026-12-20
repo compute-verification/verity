@@ -158,6 +158,11 @@ class Argument:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ZeroPad:
+    """A whole port filled with circuit constant zero, independent of all recorded values."""
+
+
+@dataclass(frozen=True, kw_only=True)
 class Advice:
     """Leaves of a port that the engine keeps nowhere and no call computes: advice, charged at their width. Each holds
     ``leaf``, the canonical choice the epoch's advice holds and the replay supplies: 0 unless the port's Definition
@@ -180,7 +185,7 @@ class Wired:
     columns: Columns | None = None
 
 
-Place = Argument | Wired | Advice
+Place = Argument | Wired | Advice | ZeroPad
 """Where an input port's value comes from."""
 
 
@@ -445,7 +450,7 @@ def one_call(signature: Signature, definition: FunctionDefinition, statics: Mapp
 
 
 def _shift(v: Place, base: int) -> Place:
-    if isinstance(v, Advice) or isinstance(v, Argument) and v.launch is None:
+    if isinstance(v, (Advice, ZeroPad)) or isinstance(v, Argument) and v.launch is None:
         return v
     return replace(v, launch=v.launch + base)  # type: ignore[operator]
 

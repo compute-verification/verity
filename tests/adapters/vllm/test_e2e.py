@@ -46,7 +46,7 @@ from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
 from verity_vllm.kernels.kernel import (Advice, Argument, Call, Copied, Entry, Indexed, Launch, Operand, CallRows, Parameter, Rows, Invocation,
-                                         Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
+                                         Paged, Signature, SingleLaunch, ViewRule, Window, Wired, ZeroPad, layer,
                                          tokens)
 from verity_vllm.kernels.sampling import Gather, GumbelSample, Stage, Verify
 from verity_vllm.model.describe import Model
@@ -583,7 +583,9 @@ class Machine:
             flat: list[int] = []
             for port, _ in fn.signature()[0]:
                 place, pieces = call.inputs[port], planned.sources[c][port]
-                if isinstance(place, (Wired, Advice)):
+                if isinstance(place, ZeroPad):
+                    flat += [0] * math.prod(dims[port])
+                elif isinstance(place, (Wired, Advice)):
                     got = [int(w) for p in pieces if isinstance(p, Output) for w in
                            self.view(self.outputs[p.call][p.port]).ravel()]
                     choice = place if isinstance(place, Advice) else place.rest
@@ -1141,15 +1143,31 @@ class Advising:
     """The activation in two launches, each reading advice: the first a port of its own beside its input, the second
     the first's output and, past it, the rest of its port."""
 
+    pad: Advice | ZeroPad = Advice()
+
     def launches(self, shape: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         n, (w_in, w_out) = _n(shape), shape.features
         pad = Call(definition=Toy, statics={"OP": "pad", "IN": (("x", n, w_in), ("pad", n, PAD)), "OUT": (("y", n, w_out),)},
-                   inputs={"x": _o("input", "x"), "pad": Advice()}, outputs={"y": _o("padded", "padded")},
+                   inputs={"x": _o("input", "x"), "pad": self.pad}, outputs={"y": _o("padded", "padded")},
                    rows=range(n), per_row=False)
         rest = Call(definition=Toy, statics={"OP": "rest", "IN": (("y", 1, n * w_out + PAD),), "OUT": (("y", n, w_out),)},
                     inputs={"y": Wired(launch=0, calls=(0,), port="y", rest=Advice())}, outputs={"y": _o("result", "y")},
                     rows=range(n), per_row=False)
         return Launch(signature=_sig("pad"), calls=(pad,)), Launch(signature=_sig("rest"), calls=(rest,))
+
+
+def test_zero_pad_is_a_circuit_constant_and_replays_the_same_leaves(tmp_path: Path) -> None:
+    x = extensions(True).with_(choices=(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("activation", "silu_and_mul"),),
+                                                 kernel=Advising(ZeroPad()), evidence=()),))
+    r = run(tmp_path, x=x)
+    e = r.epoch._compiler.emitted()
+    assert {port for _, port, _ in e.advice} == {"y"}
+    values = r.epoch.materialize_io(r.epoch.blocks)
+    assert wired(e, values, sources(r, e), fn_of(r.epoch)) > len(e.applications)
+    pads = [(a, ins["pad"]) for a, (ins, _) in values.items() if "pad" in ins]
+    assert len(pads) == 4
+    for a, pad in pads:
+        assert pad.tolist() == [0] * len(_call_of(r, a.call).rows or ()) * PAD
 
 
 def test_advice_is_the_epochs_canonical_choice_charged_and_supplied_to_the_block_that_reads_it(

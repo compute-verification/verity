@@ -16,7 +16,7 @@ from ..configuration import Configuration
 from ..errors import Refused
 from ..kernels.dispatch import Choice, OperationKey, NoKernel
 from ..kernels.kernel import (Advice, Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Place, Rows, Invocation,
-                              Wired, layouts, pins, shifted)
+                              Wired, ZeroPad, layouts, pins, shifted)
 from ..model.describe import Describer, Model
 from ..model.weights import F32_BLOCKS, Region, ScaleLayout, BlockRegions, parameter, regions
 from ..pins import Pin
@@ -103,7 +103,7 @@ class Advised:
     choice: Advice | None = None
 
 
-Source = Output | Weights | Tokens | Carried | Constant | Advised
+Source = Output | Weights | Tokens | Carried | Constant | Advised | ZeroPad
 """Where one piece of an input port's value comes from."""
 
 
@@ -550,6 +550,8 @@ class RankPlanner:
                              rows=cut, columns=arg.columns) for k in arg.calls),
                     *((Advised(rows=1, choice=arg.rest),) if arg.rest is not None else ()))
         span = call.rows if call.rows is not None else range(len(rows))
+        if isinstance(arg, ZeroPad):
+            return (arg,)
         if isinstance(arg, Advice):
             return (Advised(rows=len(span), choice=arg),)
         op = _part(run, arg)

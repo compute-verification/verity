@@ -41,6 +41,7 @@ from .kernel import (
     ViewRule,
     Window,
     Wired,
+    ZeroPad,
     column_runs,
     layer,
     relabel,
@@ -585,7 +586,7 @@ class SparseMla:
                 sw = operand("block_tables", "selection")
                 gathered = {"rows": keys, "size": size, "k": topk, "width": latent, "word_bits": CACHE_BITS, "network": "butterfly"}
                 calls.append(_call(gather.GatherRows, gathered,
-                                   {"settings": sw, "x": kv, "x_pad": Advice()},  # the counted mask selects no pad row
+                                   {"settings": sw, "x": kv, "x_pad": ZeroPad()},  # the counted mask selects no pad row
                                    {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one) if keys < size else
                              _call(gather.GatherRows, gathered,
                                    {"settings": sw, "x": kv}, {"rows": operand("kv_cache", "gathered", WHOLE, UNLOCATED)}, one))
