@@ -3,6 +3,8 @@
 inside repo_run_box.py's Landlock domain, one job at a time, each launched once.
 
   repo_worker.py readiness   every gate and pinned file with why it does not hold; nothing is claimed or submitted
+  repo_worker.py canary      one lease: CANARY's job alone is submitted, any other is finished failed; then the worker ends.
+                             Refused unless ENABLED-CANARY holds this file's sha256
   repo_worker.py serve       claim, launch, follow and finish, job after job; refused unless ENABLED holds this file's sha256
 
 Nothing of a job's commit is fetched, read or run on the pod, and nothing of it runs on the node outside the box: the
@@ -34,8 +36,14 @@ REPO = "compute-verification/verity"
 FIELDS = {"repo", "recipe", "key", "commit", "gpus", "cpus", "memoryGiB", "minutes", "argv"}
 RANGES = {"gpus": (1, 8), "cpus": (1, 16), "memoryGiB": (4, 128), "minutes": (1, 240)}
 HOME = base.PILOT / "repo-worker"
-PINNED = {"vcf-job-run.sh": "359931850daac49e9861e6860246cfea5b25c1b94ec26d618dc052b6a737f61b", "repo_run_box.py": "246e561795ff67b83eb6e442b42027674e5516b7e66ab7e9feb9da0807429d44"}
+PINNED = {"vcf-job-run.sh": "359931850daac49e9861e6860246cfea5b25c1b94ec26d618dc052b6a737f61b", "repo_run_box.py": "5502e91599a83e6712cfb77cbc4889d0a67640a30237d5f5e687c9d7d8cd067c"}
 SHORTEST_S = G.box_s(1)
+CANARY = {"repo": REPO, "recipe": RECIPE, "key": "train-smoke-1220-01", "commit": "b2192ad2b295715344efb9395f5b3a5dfc8af5ac",
+          "gpus": 1, "cpus": 2, "memoryGiB": 16, "minutes": 5, "argv": ["python", "-c", (
+              'import json, torch; assert torch.cuda.device_count() == 1; x = torch.arange(1, 5, device="cuda", dtype=torch.float32); '
+              "w = torch.zeros((), device=\"cuda\", requires_grad=True); loss = ((x*w - 2*x)**2).mean(); loss.backward(); "
+              "w = w.detach() - 0.05*w.grad; after = ((x*w - 2*x)**2).mean(); assert loss.item() == 30.0 and after.item() == 1.875; "
+              "print(json.dumps(dict(gpu=torch.cuda.get_device_name(), before=loss.item(), after=after.item())))")]}
 SUMMARY_TAIL, SUMMARY_FILES = 3000, 40
 
 
@@ -65,12 +73,12 @@ def job_refusal(p: Any) -> str | None:
     return None
 
 
-def script(p: dict, box: str) -> str:
+def script(p: dict, box: str, canary: bool = False) -> str:
     """The batch script: the box with the request in it as base64, so no byte of the job's meets a shell or a parser."""
     line = 'REQUEST_B64 = ""\n'
     if box.count(line) != 1:
         raise ValueError("the box has no one place for the request")
-    request = {k: p[k] for k in ("commit", "argv", "minutes", "cpus", "key")}
+    request = {**{k: p[k] for k in ("commit", "argv", "minutes", "cpus", "gpus", "memoryGiB", "key")}, "canary": canary}
     return box.replace(line, f'REQUEST_B64 = "{base64.b64encode(json.dumps(request).encode()).decode()}"\n')
 
 
@@ -111,6 +119,9 @@ def summary(p: dict, out: Path, slurm_job: str) -> tuple[str, bool]:
     ran = r.get("commit") == p["commit"]
     doc = {"recipe": RECIPE, "key": p["key"], "commit": p["commit"], "gpus": p["gpus"], "cpus": p["cpus"], "memoryGiB": p["memoryGiB"],
            "minutes": p["minutes"], "slurm_job": slurm_job, "receipt": ran, "exit": num(r.get("exit")), "signal": num(r.get("signal")),
+           "refused": r.get("refused") if isinstance(r.get("refused"), str) and re.fullmatch(r"[A-Za-z0-9 ,.:'-]{1,200}", r["refused"]) else None,
+           "limits": {k: num(v) for k, v in r["limits"].items() if k in ("memory_max", "cpus", "gpus_open", "gpus_named")}
+           if isinstance(r.get("limits"), dict) else None,
            "stopped": r.get("stopped") if r.get("stopped") in ("over its minutes", "over the disk cap") else None,
            "seconds": num(r.get("seconds")), "landlock_abi": num(r.get("landlock_abi")), "log_bytes": num(r.get("log_bytes")),
            "log_tail": tail, "artifacts": files[:SUMMARY_FILES], "artifacts_listed": len(files), "artifacts_skipped": num(a.get("skipped")),
@@ -125,8 +136,9 @@ def start(argv: list[str], env: dict[str, str], log: Path) -> subprocess.Popen:
 
 def one(post: Callable[[str, dict], tuple[int, Any]], c: dict, answer: dict, *, home: Path, clock: Callable[[], int],
         wait: Callable[[float], None], start: Callable = start, exec: Callable = base.run, tick: float,
-        check: Callable[..., list[tuple[str, str | None]]]) -> str:
-    """One lease to its finish. Raises Stop where the lease, the launch or the finish can't be accounted for."""
+        check: Callable[..., list[tuple[str, str | None]]], only: dict | None = None) -> str:
+    """One lease to its finish; with ``only``, no job but that one is submitted. Raises Stop where the lease, the launch or
+    the finish can't be accounted for."""
     job, lease = answer.get("job") or {}, answer.get("lease_token")
     if type(job.get("id")) is not int or job["id"] < 1 or not isinstance(lease, str) or not lease:
         raise G.Stop("a claim answered 200 with no job id or lease")
@@ -164,6 +176,8 @@ def one(post: Callable[[str, dict], tuple[int, Any]], c: dict, answer: dict, *, 
         return finish("error", "unexpected machine kind or attempt")
     if why := job_refusal(p):
         return finish("failed", "refused: " + why)
+    if only is not None and p != only:
+        return finish("failed", "refused: not the approved canary job")
     if renew({"phase": "preflight", "key": p["key"]}) is not False:
         return finish("error", "lease not confirmed, or cancelled, before dispatch")
     held = [name for name, why in check(clock(), G.box_s(p["minutes"])) if why is not None and name != "no job of this worker open"]
@@ -173,7 +187,7 @@ def one(post: Callable[[str, dict], tuple[int, Any]], c: dict, answer: dict, *, 
         return finish("error", "preflight refused after the claim")
     out = home / "runs" / f"job-{job['id']}"
     jobscript = d / "job.py"
-    jobscript.write_text(script(p, (home / "repo_run_box.py").read_text()))
+    jobscript.write_text(script(p, (home / "repo_run_box.py").read_text(), canary=only is not None))
     base.mark(d / "dispatched.json", {"job": job["id"], "key": p["key"], "commit": p["commit"], "out": str(out)})
     end = clock() + (G.PEND_MIN + p["minutes"] + G.COLLECT_MIN) * 60
     proc = start(launch_line(p, job["id"], c, home, jobscript),
@@ -211,9 +225,10 @@ def one(post: Callable[[str, dict], tuple[int, Any]], c: dict, answer: dict, *, 
 
 def serve(post: Callable[[str, dict], tuple[int, Any]], c: dict, check: Callable[..., list[tuple[str, str | None]]], *,
           home: Path = HOME, clock: Callable[[], int] = lambda: int(time.time()), wait: Callable[[float], None] = time.sleep,
-          start: Callable = start, exec: Callable = base.run, tick: float = 30, rounds: int | None = None) -> str:
+          start: Callable = start, exec: Callable = base.run, tick: float = 30, rounds: int | None = None,
+          only: dict | None = None) -> str:
     """Jobs one after another, inside the windows alone, until the last window is over, a STOPPED file stands, or ``rounds``
-    passes are done."""
+    passes are done; with ``only``, until one lease is finished."""
     said = None
     n = 0
     while rounds is None or n < rounds:
@@ -238,18 +253,20 @@ def serve(post: Callable[[str, dict], tuple[int, Any]], c: dict, check: Callable
         if status != 200 or not isinstance(answer, dict):
             raise G.Stop(f"a claim was answered {status}")
         base.note(home, state="leased", job=(answer.get("job") or {}).get("id"))
-        one(post, c, answer, home=home, clock=clock, wait=wait, start=start, exec=exec, tick=tick, check=check)
+        outcome = one(post, c, answer, home=home, clock=clock, wait=wait, start=start, exec=exec, tick=tick, check=check, only=only)
+        if only is not None:
+            return f"canary {outcome}"
     return "rounds done"
 
 
-def enabled(home: Path) -> bool:
-    f = home / "ENABLED"
+def enabled(home: Path, name: str = "ENABLED") -> bool:
+    f = home / name
     return f.is_file() and f.read_text().strip() == hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 def main(argv: list[str]) -> int:
     mode = argv[0] if len(argv) == 1 else ""
-    if mode not in ("readiness", "serve"):
+    if mode not in ("readiness", "canary", "serve"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
@@ -266,13 +283,14 @@ def main(argv: list[str]) -> int:
         rows.append(("the reviewed launcher and box", pins(HOME)))
         status, _ = base.http(f"{base.ORIGIN}/api/jobs/claim", {"probe": True}, base.TOKEN.read_text().strip())
         rows.append(("the machine's token (a malformed claim, which leases nothing)", None if status == 400 else f"answered {status}, not 400"))
-        rows.append(("enabled", None if enabled(HOME) else "ENABLED does not hold this file's sha256"))
+        rows.append(("the canary enabled", None if enabled(HOME, "ENABLED-CANARY") else "ENABLED-CANARY does not hold this file's sha256"))
+        rows.append(("serve enabled", None if enabled(HOME) else "ENABLED does not hold this file's sha256"))
         rows.append(("not stopped", "STOPPED stands: " + (HOME / "STOPPED").read_text()[:200] if (HOME / "STOPPED").exists() else None))
         for name, why in rows:
             print(f"{'holds ' if why is None else 'HELD  '} {name}{'' if why is None else ': ' + why}")
         return 0 if all(why is None for _, why in rows) else 1
-    if not enabled(HOME) or (HOME / "STOPPED").exists() or pins(HOME):
-        print("serve: disabled: ENABLED does not hold this file's sha256, STOPPED stands, or a pinned file differs", file=sys.stderr)
+    if not enabled(HOME, "ENABLED-CANARY" if mode == "canary" else "ENABLED") or (HOME / "STOPPED").exists() or pins(HOME):
+        print(f"{mode}: disabled: its enabling file does not hold this file's sha256, STOPPED stands, or a pinned file differs", file=sys.stderr)
         return 3
     if any(path.stat().st_mode & 0o077 for path in (base.TOKEN, HOME)):
         print("serve: the token file or the directory is open to others", file=sys.stderr)
@@ -285,7 +303,8 @@ def main(argv: list[str]) -> int:
         return 4
     token = base.TOKEN.read_text().strip()
     try:
-        print(serve(lambda route, body: base.http(f"{base.ORIGIN}/api/jobs/{route}", body, token), c, check))
+        print(serve(lambda route, body: base.http(f"{base.ORIGIN}/api/jobs/{route}", body, token), c, check,
+                    only=CANARY if mode == "canary" else None))
         return 0
     except G.Stop as e:
         (HOME / "STOPPED").write_text(f"{datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} {e}\n")

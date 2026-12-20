@@ -17,7 +17,10 @@ disk and runs three children, each confined before it touches a byte of the comm
   collect  this file's code alone: lists the regular files under $OUT and copies those within the caps. Reads $OUT and
            writes result/ only.
 
-CPUs, memory, GPUs and time are the job's cgroup, which Slurm sets. What leaves is result/: the capped log, a receipt
+Before any child, the supervisor checks what Slurm gave the job and runs nothing unless it holds: a hard memory limit
+in its cgroup no larger than asked, no more CPUs in its affinity than asked, and exactly the asked number of GPU devices
+that open. A canary request also runs outside the commit's tree with PYTHONSAFEPATH set, so it imports nothing of the
+commit's. What leaves is result/: the capped log, a receipt
 and the copied files. Not bounded by a quota: how much of the node's disk the job fills between two readings of its size.
 """
 from __future__ import annotations
@@ -152,6 +155,54 @@ def deny_calls() -> None:
         raise OSError(ctypes.get_errno(), "the call filter was not installed")
 
 
+def _memory_max() -> int | None:
+    """The smallest hard memory limit on this process's cgroup or one above it, None where there is none (cgroup v2 alone)."""
+    with open("/proc/self/cgroup") as f:
+        rows = [ln.strip().split(":", 2) for ln in f]
+    path = next((r[2] for r in rows if len(r) == 3 and r[0] == "0" and r[1] == ""), None)
+    if path is None:
+        return None
+    found, d = [], os.path.normpath("/sys/fs/cgroup/" + path)
+    while d.startswith("/sys/fs/cgroup") and d != "/sys/fs/cgroup":
+        try:
+            with open(d + "/memory.max") as f:
+                v = f.read().strip()
+            if v.isdigit():
+                found.append(int(v))
+        except OSError:
+            pass
+        d = os.path.dirname(d)
+    return min(found) if found else None
+
+
+def _gpus_open() -> int:
+    n = 0
+    for dev in glob.glob("/dev/nvidia[0-9]*"):
+        try:
+            os.close(os.open(dev, os.O_RDWR))
+            n += 1
+        except OSError:
+            pass
+    return n
+
+
+def limits_refusal(request: dict, memory_max=_memory_max, cpus=lambda: len(os.sched_getaffinity(0)), gpus_open=_gpus_open,
+                   env=os.environ) -> tuple[dict, str | None]:
+    """What Slurm gave this job, and why that is not the request's limits (None where it is): nothing runs otherwise."""
+    try:
+        seen = {"memory_max": memory_max(), "cpus": cpus(), "gpus_open": gpus_open(),
+                "gpus_named": len([x for x in env.get("CUDA_VISIBLE_DEVICES", "").split(",") if x])}
+    except (OSError, ValueError) as e:
+        return {}, f"the job's limits were not read: {e}"
+    if seen["memory_max"] is None or seen["memory_max"] > request["memoryGiB"] << 30:
+        return seen, "no hard memory limit of the cgroup at or under the memory asked"
+    if not 1 <= seen["cpus"] <= request["cpus"] + request["cpus"] % 2:
+        return seen, "more CPUs are allowed than were asked"
+    if seen["gpus_open"] != request["gpus"] or seen["gpus_named"] != request["gpus"]:
+        return seen, "the GPU devices that open are not exactly the number asked"
+    return seen, None
+
+
 def fetch_github(commit: str, dst: str) -> None:
     url = "https://codeload.github.com/compute-verification/verity/tar.gz/" + commit
     with urllib.request.urlopen(url, timeout=120) as res, open(dst, "wb") as f:
@@ -219,7 +270,9 @@ def child(request: dict, work: str) -> None:
     except (OSError, tarfile.TarError, ValueError) as e:
         print(f"repo-run: the commit's source was not had: {e}", flush=True)
         os._exit(96)
-    os.chdir(f"{work}/tree")
+    if request.get("canary"):
+        env.update(PYTHONSAFEPATH="1", PYTHONNOUSERSITE="1")
+    os.chdir(f"{work}/tmp" if request.get("canary") else f"{work}/tree")
     sys.stdout.flush()
     try:
         os.execvpe(request["argv"][0], request["argv"], env)
@@ -285,11 +338,19 @@ def used(path: str) -> int:
 
 
 def supervise(request: dict, work: str, result: str, spawn, limit_s: float, collector=None, fetcher=None,
-              disk_cap: int = DISK_CAP, every: float = 60) -> dict:
+              disk_cap: int = DISK_CAP, every: float = 60, verify=limits_refusal) -> dict:
     """Run the child to its end, its limit or the disk's cap, with its output in result/log.txt (the first LOG_CAP bytes)
     and result/log-tail.txt (the last TAIL_CAP); then the receipt, written to result/receipt.json and returned."""
     os.makedirs(result, exist_ok=True)
     t0 = time.monotonic()
+    seen, refused = verify(request)
+    if refused is not None:
+        receipt = {"commit": request["commit"], "exit": None, "signal": None, "stopped": None, "refused": refused, "limits": seen,
+                   "seconds": 0, "landlock_abi": abi(), "log_bytes": 0, "log_truncated": False, "artifacts": None,
+                   "slurm_job": os.environ.get("SLURM_JOB_ID"), "node": os.environ.get("SLURMD_NODENAME")}
+        with open(f"{result}/receipt.json", "w") as f:
+            json.dump(receipt, f)
+        return receipt
     try:
         (fetcher or fetch_in_child)(request, work)
     except (OSError, subprocess.SubprocessError):
@@ -336,7 +397,7 @@ def supervise(request: dict, work: str, result: str, spawn, limit_s: float, coll
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     receipt = {"commit": request["commit"], "exit": rc if rc >= 0 else None, "signal": -rc if rc < 0 else None,
-               "stopped": why, "seconds": round(time.monotonic() - t0), "landlock_abi": abi(), "log_bytes": seen,
+               "stopped": why, "refused": None, "limits": seen, "seconds": round(time.monotonic() - t0), "landlock_abi": abi(), "log_bytes": seen,
                "log_truncated": seen > LOG_CAP, "artifacts": artifacts, "slurm_job": os.environ.get("SLURM_JOB_ID"),
                "node": os.environ.get("SLURMD_NODENAME")}
     with open(f"{result}/receipt.json", "w") as f:
@@ -378,7 +439,7 @@ def main(argv: list[str]) -> int:
         receipt = supervise(request, work, result, spawn_self, request["minutes"] * 60 - SPARE_S)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print(json.dumps({k: receipt[k] for k in ("exit", "signal", "stopped", "seconds", "landlock_abi")}))
+    print(json.dumps({k: receipt[k] for k in ("exit", "signal", "stopped", "refused", "limits", "seconds", "landlock_abi")}))
     return 0
 
 

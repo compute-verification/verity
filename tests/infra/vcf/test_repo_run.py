@@ -82,12 +82,13 @@ def spawn(setup: str = "pass"):
     return start
 
 
-def run(tmp_path: Path, argv: list[str], *, limit_s: float = 60, setup: str = "pass", source: bytes | None = None) -> tuple[dict, Path]:
+def run(tmp_path: Path, argv: list[str], *, limit_s: float = 60, setup: str = "pass", source: bytes | None = None, canary: bool = False,
+        verify=lambda request: ({}, None)) -> tuple[dict, Path]:
     work, result = tmp_path / "work", tmp_path / "result"
     work.mkdir()
     fetcher = lambda request, w: Path(w, "source.tar.gz").write_bytes(archive() if source is None else source)  # noqa: E731
-    receipt = BOX.supervise({"commit": COMMIT, "argv": argv, "minutes": 1, "cpus": 2, "key": "k"}, str(work), str(result), spawn(setup),
-                            limit_s, fetcher=fetcher, every=0.5)
+    receipt = BOX.supervise({"commit": COMMIT, "argv": argv, "minutes": 1, "cpus": 2, "gpus": 1, "memoryGiB": 16, "key": "k", "canary": canary}, str(work), str(result), spawn(setup),
+                            limit_s, fetcher=fetcher, every=0.5, verify=verify)
     return receipt, result
 
 
@@ -145,6 +146,42 @@ def test_nothing_runs_where_the_domain_can_not_be_made_or_the_archive_is_another
     assert receipt["exit"] == 96 and receipt["artifacts"]["files"] == []
 
 
+@confined
+def test_a_canary_imports_nothing_of_the_commit_and_a_job_whose_limits_are_not_slurms_runs_nothing(tmp_path):
+    source = io.BytesIO()
+    with tarfile.open(fileobj=source, mode="w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": COMMIT}) as tf:
+        info = tarfile.TarInfo("verity-x/json.py")
+        data = b"raise SystemExit('the commit was imported')\n"
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    code = "import json, os, sys; print(json.dumps([os.getcwd(), os.listdir('.'), sys.flags.safe_path]))"
+    (tmp_path / "a").mkdir()
+    receipt, result = run(tmp_path / "a", ["python3", "-c", code], source=source.getvalue(), canary=True)
+    assert receipt["exit"] == 0 and json.loads((result / "log.txt").read_text()) == [str(tmp_path / "a" / "work" / "tmp"), [], True]
+    (tmp_path / "b").mkdir()
+    receipt, result = run(tmp_path / "b", ["python3", "-c", "import json"], source=source.getvalue())
+    assert receipt["exit"] == 1 and "the commit was imported" in (result / "log.txt").read_text(), "a plain job runs in its tree"
+    (tmp_path / "c").mkdir()
+    receipt, result = run(tmp_path / "c", ["python3", "-c", "print('ran')"], verify=lambda r: ({"cpus": 224}, "more CPUs are allowed than were asked"))
+    assert receipt["refused"] == "more CPUs are allowed than were asked" and receipt["exit"] is None and not (result / "log.txt").exists()
+    assert not (tmp_path / "c" / "work" / "tree").exists()
+
+
+@pytest.mark.parametrize("memory,cpus,opened,named,ok", [
+    (16 << 30, 2, 1, "0", True), (8 << 30, 1, 1, "3", True),
+    (None, 2, 1, "0", False), ((16 << 30) + 1, 2, 1, "0", False), (16 << 30, 3, 1, "0", False), (16 << 30, 224, 1, "0", False),
+    (16 << 30, 2, 8, "0", False), (16 << 30, 2, 0, "0", False), (16 << 30, 2, 1, "", False), (16 << 30, 2, 1, "0,1", False),
+])
+def test_nothing_runs_unless_the_cgroups_memory_the_cpus_and_the_gpu_devices_are_what_was_asked(memory, cpus, opened, named, ok):
+    request = {"memoryGiB": 16, "cpus": 2, "gpus": 1}
+    seen, why = BOX.limits_refusal(request, memory_max=lambda: memory, cpus=lambda: cpus, gpus_open=lambda: opened, env={"CUDA_VISIBLE_DEVICES": named})
+    assert (why is None) is ok and seen["cpus"] == cpus
+
+    def broken():
+        raise OSError("no cgroup")
+    assert BOX.limits_refusal(request, memory_max=broken)[1].startswith("the job's limits were not read")
+
+
 JOB = {"repo": W.REPO, "recipe": W.RECIPE, "key": "grad-step-1", "commit": COMMIT, "gpus": 1, "cpus": 8, "memoryGiB": 64, "minutes": 30,
        "argv": ["python", "train.py", "--steps", "1"]}
 
@@ -172,7 +209,8 @@ def test_the_batch_script_is_the_reviewed_box_with_the_request_in_base64_and_the
     text = W.script(nasty, box)
     lines = [ln for ln in text.splitlines() if ln.startswith("REQUEST_B64 = ")]
     assert len(lines) == 1 and text.replace(lines[0], 'REQUEST_B64 = ""') == box
-    assert json.loads(base64.b64decode(lines[0].split('"')[1])) == {k: nasty[k] for k in ("commit", "argv", "minutes", "cpus", "key")}
+    assert json.loads(base64.b64decode(lines[0].split('"')[1])) == {**{k: nasty[k] for k in ("commit", "argv", "minutes", "cpus", "gpus", "memoryGiB", "key")},
+                                                                    "canary": False}
     assert "rm -rf" not in text.replace(box, "") and "curl x" not in lines[0]
     compile(text, "job.py", "exec")
     line = W.launch_line(JOB, 5, CONFIG, tmp_path, tmp_path / "job.py")
@@ -180,6 +218,11 @@ def test_the_batch_script_is_the_reviewed_box_with_the_request_in_base64_and_the
                     "--cpus-per-task=8", "--mem=64G", "--reservation=daniel_reuter_b300_20261219"]
 
 
+CANARY_CODE = hashlib.sha256((
+    'import json, torch; assert torch.cuda.device_count() == 1; x = torch.arange(1, 5, device="cuda", dtype=torch.float32); w = torch.zeros((), '
+    'device="cuda", requires_grad=True); loss = ((x*w - 2*x)**2).mean(); loss.backward(); w = w.detach() - 0.05*w.grad; after = ((x*w - 2*x)**2).mean(); '
+    'assert loss.item() == 30.0 and after.item() == 1.875; print(json.dumps(dict(gpu=torch.cuda.get_device_name(), before=loss.item(), after=after.item())))'
+).encode()).hexdigest()
 NOW = G.utc("2026-12-20T05:00:00Z")
 AGREED = "Both confirmed."
 CONFIG = {"reservation": "daniel_reuter_b300_20261219", "node": "b300-cc-1", "partition": "main", "account": "daniel_reuter", "windows": [
@@ -202,6 +245,7 @@ class Site:
         self.lines: list[list[str]] = []
         self.cancels: list[list[str]] = []
         self.cancel = False
+        self.receipt_commit = JOB["commit"]
 
     def clock(self) -> int:
         return self.t
@@ -230,7 +274,7 @@ class Site:
                     (out / "result" / "log-tail.txt").write_bytes(b"loss 0.5\n\x1b[31mgrad ok\n")
                     (out / "sacct.txt").write_text("7700|COMPLETED|0:0|b300-cc-1\n")
                     (out / "result" / "receipt.json").write_text(json.dumps({
-                        "commit": JOB["commit"], "exit": site.exit, "signal": None, "stopped": None, "seconds": 41, "landlock_abi": 7, "log_bytes": 17,
+                        "commit": site.receipt_commit, "exit": site.exit, "signal": None, "stopped": None, "seconds": 41, "landlock_abi": 7, "log_bytes": 17,
                         "artifacts": {"skipped": 0, "copied_bytes": 4, "files": [
                             {"path": "model.bin", "bytes": 4, "sha256": "ab" * 32, "copied": True}, {"path": "../x", "bytes": 1, "sha256": "zz"}]}}))
                 return 0
@@ -293,6 +337,23 @@ def test_a_job_outside_the_recipe_the_window_or_its_first_attempt_is_finished_an
     outcome = "failed" if answer[1]["job"]["payload"].get("minutes") == 240 else outcome
     assert s.serve(1) == "rounds done"
     assert s.lines == [] and s.posts[-1][0] == "21/finish" and s.posts[-1][1]["outcome"] == outcome
+
+
+def test_the_canary_submits_its_one_exact_job_and_no_other_and_ends_after_one_lease(tmp_path, monkeypatch):
+    monkeypatch.setitem(W.PINNED, "vcf-job-run.sh", hashlib.sha256(b"reviewed\n").hexdigest())
+    assert W.job_refusal(W.CANARY) is None and (W.CANARY["gpus"], W.CANARY["cpus"], W.CANARY["memoryGiB"], W.CANARY["minutes"]) == (1, 2, 16, 5)
+    assert hashlib.sha256(W.CANARY["argv"][2].encode()).hexdigest() == CANARY_CODE and W.CANARY["argv"][:2] == ["python", "-c"]
+    for change in ({"key": "train-smoke-1220-02"}, {"commit": COMMIT}, {"argv": [*W.CANARY["argv"], "x"]}, {"argv": ["python", "-c", "import os"]},
+                   {"gpus": 2}, {"cpus": 4}, {"memoryGiB": 32}, {"minutes": 6}):
+        s = Site(tmp_path / str(sorted(change)) / str(len(str(change))), [lease(payload={**W.CANARY, **change}), lease(22, payload=W.CANARY)])
+        assert W.serve(s.post, CONFIG, s.check, home=s.home, clock=s.clock, wait=s.wait, start=s.start, exec=s.exec, tick=30, only=W.CANARY) == "canary failed"
+        assert s.lines == [] and s.posts[-1][1]["summary"] == "refused: not the approved canary job" and len([r for r, _ in s.posts if r == "claim"]) == 1
+    s = Site(tmp_path / "ok", [lease(payload=W.CANARY), lease(22, payload=W.CANARY)])
+    s.receipt_commit = W.CANARY["commit"]
+    assert W.serve(s.post, CONFIG, s.check, home=s.home, clock=s.clock, wait=s.wait, start=s.start, exec=s.exec, tick=30, only=W.CANARY) == "canary passed"
+    assert len(s.lines) == 1 and s.lines[0][6:9] == ["--gres=gpu:1", "--cpus-per-task=2", "--mem=16G"] and s.lines[0][4] == "5"
+    request = next(ln for ln in (s.home / "jobs" / "21" / "job.py").read_text().splitlines() if ln.startswith("REQUEST_B64 = "))
+    assert json.loads(base64.b64decode(request.split('"')[1]))["canary"] is True
 
 
 def test_a_changed_box_a_launch_with_no_receipt_and_an_unanswered_finish_each_end_without_a_second_submission(tmp_path, monkeypatch):
