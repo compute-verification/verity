@@ -784,7 +784,20 @@ def replay_error(error: Exception) -> tuple[str, str]:
                   IndexError: "index-error", ValueError: "value-error", TypeError: "type-error",
                   OSError: "io-error", MemoryError: "memory-error"}
     code = next((name for kind, name in categories.items() if isinstance(error, kind)), "error")
-    return f"replay-{code}", f"{type(error).__name__}: {error}"[:2000]
+    # Retain the deepest recognized subsystem, never an arbitrary module name or path.
+    areas = {"verity_vllm.replay." + part: part for part in ("align", "engine", "observe", "stream", "values")}
+    areas.update({"vllm": "vllm", "torch": "torch", "verity_vllm.compiler": "compiler"})
+    area = ""
+    frame = error.__traceback__
+    while frame is not None:
+        module = frame.tb_frame.f_globals.get("__name__", "")
+        if isinstance(module, str):
+            for prefix, label in areas.items():
+                if module == prefix or module.startswith(prefix + "."):
+                    area = label + "-"
+                    break
+        frame = frame.tb_next
+    return f"replay-{area}{code}", f"{type(error).__name__}: {error}"[:2000]
 
 
 def alignment(epoch: Any, world: int) -> tuple[dict[str, Any], tuple[str, str] | None]:

@@ -633,7 +633,7 @@ def test_replay_crash_keeps_only_observed_ranks_and_full_plan(toy, tmp_path, mon
     assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]),
                    "--out", str(tmp_path / "r")]) == 1
     epoch = json.loads((store / "replay.json").read_text())["epochs"][0]
-    assert epoch["pass"] is False and epoch["reason"] == "replay-runtime-error"
+    assert epoch["pass"] is False and epoch["reason"] == "replay-stream-runtime-error"
     assert "materialize" not in epoch
     got = epoch["aligned"]
     assert got["incomplete"] and got["ratio"] is None
@@ -682,3 +682,14 @@ def test_rate_plan_keeps_one_engine_per_arm_and_distinct_repeats(toy, tmp_path):
 def test_invalid_rate_plan_never_starts_an_engine(tmp_path, rates, rate):
     with pytest.raises(ValueError):
         R.ServingTrial(configuration="toy", checkpoint=tmp_path, workloads="2x2x1,2x2x1", rates=rates, rate=rate)
+
+
+def test_replay_reason_exposes_only_allowlisted_subsystem(monkeypatch):
+    monkeypatch.setitem(globals(), "__name__", "vllm.private.model")
+    with pytest.raises(RuntimeError) as error:
+        raise RuntimeError("private detail")
+    reason, detail = R.replay_error(error.value)
+    assert reason == "replay-vllm-runtime-error"
+    assert "private detail" in detail
+    monkeypatch.setitem(globals(), "__name__", "vllm_private")
+    assert R.replay_error(error.value)[0] == "replay-runtime-error"
