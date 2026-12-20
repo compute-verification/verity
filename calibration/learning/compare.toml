@@ -1,0 +1,9 @@
+# Same tasks and initial information for both learners.
+learners = ["sgd", "explicit"]
+witnesses = ["first_update"]
+dimensions = [2]
+updates = [2]
+rates = [0.25]
+designs = ["orthogonal", "triangular"]
+targets = [0.8, 0.0625]
+budgets = [0, 1]

@@ -6,9 +6,49 @@ verity calibrate learning breadth
 
 This runs the [breadth attack](breadth.toml) locally and prints the path to dataset.csv. Use `verity calibrate learning` to list available attacks or `verity calibrate learning attack` for a single small circuit. The experiment uses synthetic inputs on CPU. It never submits a job.
 
+## Write one learner
+
+From the checkout root, pass a Python function directly. No registration or file writes are needed.
+
+~~~python
+import torch
+from calibration.learning import evaluate
+
+def train(model, batches, lr):
+    with torch.no_grad():
+        for x, y in batches:
+            direction = (y - model(x)).T @ x
+            model[0].weight.add_(direction, alpha=2 * lr / x.shape[0])
+
+def first_weight(theta, x, y):
+    return (y.T @ x) * 0.25
+
+result = evaluate(train, witnesses=[first_weight])
+print(result["rows"][0])
+print(result["reconstructions"][0])
+~~~
+
+Omit witnesses to run just the automatic probes. The default task has dimension 2, two updates and learning rate 0.25. The model is a Sequential containing one bias-free Linear. Update its parameters in place. The same function runs in eager PyTorch and inside Verity steps_program. Use deterministic, fixed-shape operations supported by the adapter. A refusal or bit disagreement stops the run.
+
+The first gradient at zero gives the displayed first weight for these defaults. The harness derives a separate circuit from the decoder and matches each output word against actual weight wires. A match must hold over every label vector and every selected design. Each returned output_wires entry lists all indistinguishable matches for that output. Pass Witness(decode, targets=(...)) from calibration.learning to constrain matches to specific word gate indices in output order.
+
+For extra information use Witness(decode, advice=encode). The encoder receives theta, x and y. Its fixed-shape FP32 tensor is the fourth argument of decode. Every element costs 32 advice bits. The decoder gate count excludes producing advice, as appropriate for local conditional complexity. Advice generation is not a free operation in an end-to-end implementation.
+
+The result includes scored rows, observations, descriptor bytes, automatic witnesses and optional reconstruction reports. Each report bounds joint advice at its **own** gate budget. Coverage includes directly available weights and the recovered words. phi3_upper_bits gives bounds for the indicated percentages of MAC work. These certificates do not change exact results at smaller budgets.
+
+## Compare two learners
+
+~~~sh
+verity calibrate learning compare
+~~~
+
+[compare.toml](compare.toml) runs constant-rate autograd SGD and an explicit gradient at the same rate, using the same first-update witness. To make a callable available to a named attack, add it to LEARNERS in [learners.py](learning/learners.py) or WITNESSES in [witness.py](learning/witness.py) and select its name in the TOML file. The defaults are learners = ["sgd"] and witnesses = []. A named witness applies to every selected learner and configuration. Choose configurations where it is intended to work.
+
+The CLI saves decoder descriptors and reconstructions.json.gz separately from the automatic probes. The check command recompiles named decoders and validates the saved reconstruction reports. Add --replay to evaluate the original training circuits again as well.
+
 ## Algorithm
 
-1. **Build each learner once.** Cross the specified dimensions, update counts and learning rates. Trace the whole PyTorch computation into a Verity circuit.
+1. **Build each learner once.** Cross the selected learner functions, dimensions, update counts and learning rates. Trace the whole PyTorch computation into a Verity circuit.
 2. **Evaluate the task.** For each compatible input design, evaluate every allowed instance and compare the output words against eager PyTorch. Keep the worst loss ratio.
 3. **Measure the circuit.** For each decoder budget, compute joint costs for all weight subsets once. Each selected Φ reads those costs and returns its scores and witness.
 4. **Apply the targets.** Compare the worst loss ratio with each target. The decoder budget changes the measurement and leaves success unchanged.
@@ -38,11 +78,11 @@ Run with PyTorch, NumPy and SciPy in the CLI environment. From a full checkout u
 
 ## Attack file
 
-The example uses a bias-free FP32 linear model initialized at zero and a fixed number of full-batch SGD updates on mean squared error. Choose dimensions (2 or 4), updates and positive learning rates in rates. Each combination is traced once through the existing PyTorch adapter. The training batch repeats at every update. Verity counts the Boolean bodies of the whole learner, including backward and optimizer work.
+The example uses a bias-free FP32 linear model initialized at zero and a fixed number of full-batch gradient updates on mean squared error. Choose dimensions (2 or 4), updates and positive learning rates in rates. Each combination is traced once through the existing PyTorch adapter. The training batch repeats at every update. Verity counts the Boolean bodies of the whole learner, including backward and optimizer work.
 
 Choose designs from orthogonal (Sylvester Hadamard) and triangular (identity plus the lower subdiagonal). For either matrix X, the domain includes every label vector y in {-3,-1,1,3}² or {-1,1}⁴ according to dimension. The target is a ceiling on the worst squared distance from the solution of Xw = y divided by its initial squared distance. The output predicate is evaluated outside the training circuit. Apply any size cap separately to the gates column.
 
-Set budgets to a list of local decoder gate counts from 0 and 1. Optionally set measures = ["phi1", "phi3"] to compute and certify just those two measures. Omitting measures runs all four. Reuse a capture when changing only targets, budgets or measures.
+Set budgets to a list of local decoder gate counts from 0 and 1. Optionally set measures = ["phi1", "phi3"] to compute and certify just those two measures. Omitting measures runs all four. Reuse a capture when changing only targets, budgets, measures or witnesses.
 
 ## Evidence
 

@@ -128,3 +128,57 @@ class Learning(unittest.TestCase):
                     self.assertTrue({"beta", "split", "thresholds"}.isdisjoint(cert))
             self.assertNotIn("phi1", row)
             self.assertEqual(row["phi3_all"], rows[0]["phi3_all"])
+
+    def test_two_learners_and_one_witness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "compare"
+            result = invoke("compare", "--output", root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with (root / "dataset.csv").open() as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual({r["learner"] for r in rows}, {"sgd", "explicit"})
+            self.assertEqual(len({r["gates"] for r in rows}), 2)
+            with gzip.open(root / "observations.json.gz") as f:
+                a, b = json.load(f)
+            for design in a["trials"]:
+                self.assertEqual(
+                    [e["output"] for e in a["trials"][design]],
+                    [e["output"] for e in b["trials"][design]],
+                )
+            with gzip.open(root / "reconstructions.json.gz") as f:
+                reports = json.load(f)
+            self.assertEqual(len(reports), 2)
+            self.assertEqual(len({r["decoder"] for r in reports.values()}), 1)
+            for report in reports.values():
+                self.assertEqual(report["advice_bits"], 0)
+                self.assertGreater(report["gates"], 1)
+                for domain in report["domains"].values():
+                    self.assertEqual(domain["phi3_upper_bits"]["100"], 0)
+
+    def test_python_program_with_advice_and_wrong_decoder(self):
+        from learning import evaluate
+        from learning.witness import Witness, first_update, reconstruct
+
+        def train(model, batches, lr):
+            import torch
+
+            with torch.no_grad():
+                for x, y in batches:
+                    model[0].weight.add_((y - model(x)).T @ x, alpha=lr)
+
+        def decode(theta, x, y, advice):
+            return theta + advice
+
+        result = evaluate(train, witnesses=[Witness(decode, advice=first_update)])
+        self.assertEqual(result["reconstructions"][0]["advice_bits"], 64)
+        self.assertEqual(len(result["rows"]), 8)
+
+        def wrong(theta, x, y):
+            return (y.T @ x) * 0.125
+
+        with self.assertRaisesRegex(ValueError, "fixed weight wire"):
+            reconstruct(result["observations"], wrong)
+        with self.assertRaisesRegex(ValueError, "fixed weight wire"):
+            reconstruct(
+                result["observations"], Witness(first_update, targets=(999, 998))
+            )

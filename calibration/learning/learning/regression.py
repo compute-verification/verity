@@ -5,22 +5,13 @@ from itertools import product
 import numpy as np
 
 
-def step(model, batch, optimizers):
-    (opt,) = optimizers
-    opt.zero_grad(set_to_none=True)
-    x, y = batch
-    ((model(x) - y) ** 2).mean().backward()
-    opt.step()
-
-
-def learner(d, lr):
+def start(d):
     import torch
 
     model = torch.nn.Sequential(torch.nn.Linear(d, 1, bias=False))
     with torch.no_grad():
         model[0].weight.zero_()
-    opt = torch.optim.SGD(model.parameters(), lr=lr, foreach=False)
-    return model, opt
+    return model
 
 
 LABELS = {2: (-3.0, -1.0, 1.0, 3.0), 4: (-1.0, 1.0)}
@@ -78,10 +69,13 @@ def bits(tensor):
     )
 
 
-def example(d, lr, n, batch):
-    # Fresh state for every instance, even for optimizers that accumulate state.
-    m, opt = learner(d, lr)
-    data = [bits(m[0].weight)] + list(map(bits, batch)) * n
-    for _ in range(n):
-        step(m, batch, [opt])
-    return data, bits(m[0].weight)
+def input_words(theta, batch, n):
+    return [bits(theta)] + list(map(bits, batch)) * n
+
+
+def example(train, d, lr, n, batch):
+    model = start(d)
+    data = input_words(model[0].weight, batch, n)
+    batches = [tuple(t.clone() for t in batch) for _ in range(n)]
+    train(model, batches, lr)
+    return data, bits(model[0].weight)

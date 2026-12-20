@@ -14,23 +14,28 @@ from . import regression as task
 from . import require
 
 
-def experiment(n, d, lr, designs, saved=None):
-    model, opt = task.learner(d, lr)
-    batch = next(task.inputs(d, designs[0]))
-    live = steps_program(
-        [task.step] * n, model, batch, measured=n - 1, optimizers=[opt]
-    )
+def compile_program(live):
     require(
         hasattr(live, "circuit"),
-        f"Verity refused training trace: {getattr(live, 'reason', 'unknown')}",
+        f"Verity refused trace: {getattr(live, 'reason', 'unknown')}",
     )
     raw = b"".join(codec.descriptor_chunks(live))
     key = hashlib.sha256(raw).hexdigest()
+    counts = count.count(live)
+    return key, raw, counts
+
+
+def experiment(n, d, lr, train, designs, saved=None):
+    def run(model, batches, _optimizers):
+        train(model, batches, lr)
+
+    batch = next(task.inputs(d, designs[0]))
+    live = steps_program([run], task.start(d), [batch] * n, measured=None)
+    key, raw, counts = compile_program(live)
     if saved is not None:
         require(saved == raw, "saved circuit differs from freshly derived program")
     p = live if saved is None else program(saved)
     circuit = p.circuit
-    counts = count.count(p)
     total = counts[codec.descriptor_id(circuit.root)]
     gates = [circuit.gate(i) for i in range(circuit.size)]
     require(
@@ -38,9 +43,7 @@ def experiment(n, d, lr, designs, saved=None):
         "gate count mismatch",
     )
     macs = [[g.index, *map(int, g.operands)] for g in gates if g.prim.id == "F32Fma_v1"]
-    require(
-        len(macs) == n * (2 * d * d + 2 * d), "unexpected FMA layout for regression"
-    )
+    require(macs, "no FP32 FMA gates for the weights-only measures")
     weights = sorted({m[2] for m in macs})
     free = [g.index for g in gates if g.prim.id == "Input32_v1"]
     require(
@@ -64,7 +67,7 @@ def experiment(n, d, lr, designs, saved=None):
     for design in designs:
         cases = []
         for batch in task.inputs(d, design):
-            data, want = task.example(d, lr, n, batch)
+            data, want = task.example(train, d, lr, n, batch)
             tab = evaluate(data)
             actual = [int(tab[i]) for i in circuit.root_outputs()]
             require(actual == want, "reference circuit disagrees with eager PyTorch")
