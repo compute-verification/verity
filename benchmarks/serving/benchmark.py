@@ -34,7 +34,7 @@ from typing import Any, NamedTuple
 from benchmarks import workload as W
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
 
-WORKLOAD = re.compile(r"(\w+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
+WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
 WORKLOADS = "1x8x2,4x64x16,2x16x24/8,8x64x128@8"
 """The default list, smallest first: one request of 8 prompt tokens decoding 2; four of 64 decoding 16; two crossing
 recorder boundaries every 8 steps; eight at once decoding 128."""
@@ -76,7 +76,7 @@ def workloads(text: str) -> list[Workload]:
         name, split, c, e = m.groups()
         if (s := W.SPELLED.fullmatch(name)) is not None and split is None:
             count = int(s[1])
-        elif "x" in name and name.replace("x", "").isdigit():
+        elif "x" in name and name.replace("x", "").replace("-", "").isdigit():
             raise ValueError(f"workload {item!r}: REQUESTSxPROMPTxOUTPUT of positive integers, with no split")
         else:
             try:
@@ -966,7 +966,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s = sub.add_parser(arm, help=f"serve the workloads {how}")
         s.add_argument("--configuration", required=True, help="a name in adapters/vllm/supported.toml")
         s.add_argument("--checkpoint", type=Path, required=True, help="the configuration's checkpoint directory")
-        s.add_argument("--workloads", default=WORKLOADS, help="DATASET[:SPLIT][@C][/E],...: an input dataset, or RxPxO "
+        s.add_argument("--workloads", default=WORKLOADS, help="DATASET[:SPLIT][@C][/E],...: an input dataset, or RxPxO, P or O a range LO-HI "
                        "(requests x prompt tokens x output tokens), @ concurrency, / steps between boundaries")
         s.add_argument("--seed", type=int, default=0)
         s.add_argument("--warmup", action=argparse.BooleanOptionalAction, default=True,

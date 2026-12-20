@@ -54,3 +54,10 @@ def test_a_spelled_dataset_reads_as_the_definition_of_the_same_parameters() -> N
         W.workload({**W.PARAMETERS, "dataset": "1x8x2"})
     with pytest.raises(B.Refused, match="a spelled dataset has no split 'head'"):
         W.workload({**W.PARAMETERS, "dataset": "1x8x2", "split": "head"}, 100)
+
+
+def test_a_spelled_range_gives_requests_of_mixed_sizes() -> None:
+    mixed = [body for _, body in W.workload({**W.PARAMETERS, "dataset": "40x4-9x2-5"}, 100, 0).requests]
+    assert {len(b["prompt"]) for b in mixed} == set(range(4, 10)) and {b["max_tokens"] for b in mixed} == set(range(2, 6))
+    with pytest.raises(B.Refused, match="LO at most HI"):
+        W.workload({**W.PARAMETERS, "dataset": "4x9-4x2"}, 100)

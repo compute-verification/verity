@@ -125,6 +125,7 @@ def test_both_arms_send_the_same_requests_for_one_seed_a_spelled_workload_a_toke
     assert all(len(b["prompt"]) == 5 and max(b["prompt"]) < 100 and b["max_tokens"] == 7 and b["ignore_eos"]
                and b["temperature"] == 0.0 and b["model"] == "m" for b in one)
     (named,) = R.workloads("glm53_requests_1_8_2")
+    assert [(w.name, w.concurrency, w.every_steps) for w in R.workloads("8x4-64x2-16@4/32")] == [("8x4-64x2-16@4/32", 4, 32)]
     (spelled,) = R.workloads("1x8x2")
     assert named.requests("m", 154820, 0) == spelled.requests("m", 154820, 0)
 

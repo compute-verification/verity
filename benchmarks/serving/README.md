@@ -26,7 +26,7 @@ planned launch); `commitments`, `pouw`, `memory`, `attester` and `all`, which re
 `plain`, `settings` and `record` (`SERVED`) each serve with what the one before it serves with and one thing more, so
 the cost splits in two: plain to settings is what serving replayably costs (the configuration's environment, engine
 settings and pins, armed as a second engine arms them), settings to record what recording it costs. They serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
-token-requests dataset of R requests of P prompt tokens decoding O, read through `benchmarks/workload.py`;
+token-requests dataset of R requests of P prompt tokens decoding O, P or O a range `LO-HI` for requests of mixed sizes, read through `benchmarks/workload.py`;
 concurrency, all of its requests by default; steps between recorder boundaries; default smallest first, `1x8x2,...`)
 on one engine start, the recording arm one a boundary interval, each workload its own epoch closed by serving before
 the next; a refused workload leaves the rest to run, an engine that died ends the list. `close` compiles each epoch from the store's files alone; `replay` replays each

@@ -26,9 +26,9 @@ class Workload:
     requests: tuple[tuple[float, dict[str, Any]], ...]
 
 
-SPELLED = re.compile(r"([1-9]\d*)x([1-9]\d*)x([1-9]\d*)")
+SPELLED = re.compile(r"([1-9]\d*)x([1-9]\d*)(?:-([1-9]\d*))?x([1-9]\d*)(?:-([1-9]\d*))?")
 """A token-requests dataset spelled by its sizes, ``RxPxO``: R requests of P prompt token ids each decoding exactly O,
-greedily."""
+greedily. P or O may be a range ``LO-HI``, each request's length then uniform in it: requests of mixed sizes."""
 
 
 def spelled(text: str, vocabulary: int, seed: int) -> input_datasets.Dataset | None:
@@ -37,10 +37,12 @@ def spelled(text: str, vocabulary: int, seed: int) -> input_datasets.Dataset | N
     m = SPELLED.fullmatch(text)
     if m is None:
         return None
-    r, p, o = map(int, m.groups())
+    r, p, p_hi, o, o_hi = (None if g is None else int(g) for g in m.groups())
+    if (p_hi is not None and p_hi < p) or (o_hi is not None and o_hi < o):
+        raise input_datasets.Refused("unknown-dataset", f"{text}: a range LO-HI has LO at most HI")
     return input_datasets.generated("completion-requests", {
         "generator": "token-requests", "version": 1, "seed": seed, "parameters": {
-            "count": r, "token_ids": [0, vocabulary], "prompt_tokens": [p, p], "output_tokens": [o, o],
+            "count": r, "token_ids": [0, vocabulary], "prompt_tokens": [p, p_hi or p], "output_tokens": [o, o_hi or o],
             "sampling": {"temperature": 0.0, "top_p": 1.0, "ignore_eos": True}}})
 
 
