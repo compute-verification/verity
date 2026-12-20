@@ -89,7 +89,12 @@ After stable repeats, isolated unpaced fixed-size synthetic trials also compare
 the first request alone and under concurrency on the same engine. The prompt
 profile and lengths must match. The first request fingerprint must agree before
 salting. `stock-load-1-2` means its ordered completion changed between those
-conditions. This does not identify the server's internal batch or the cause.
+conditions. Each pair needs stable repeats on both sides. For example,
+`stock-drift-1-load-3-4` reports instability in condition 1 and a load-dependent
+difference between stable conditions 3 and 4. No comparison involving condition 1
+is inferred. The run fails on either finding. Long failure lists exceeding 40
+characters collapse to `stock-multiple-failures`. These observations cannot
+identify the server's internal batch or the cause.
 Use `--require-paired` separately for performance comparisons.
 
 ### Diagnose first-token instability
