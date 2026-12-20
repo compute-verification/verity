@@ -139,12 +139,20 @@ def window_metrics(samples: Sequence[Sample], arrivals: Sequence[float], origin:
     bounds = window.shifted(origin)
     cohort = []
     delivered = finished = outstanding = 0
+    waiting_start = waiting_end = dispatched = 0
+    waiting_seconds = active_seconds = 0.0
     for sample, arrival in zip(samples, arrivals, strict=True):
         n = sample.response["stream_timing"].window_tokens
         if type(n) is not int or not 0 <= n <= sample.tokens:
             raise ValueError("missing or invalid window token count")
         delivered += n
         finished += bounds.contains(sample.end)
+        dispatched += bounds.contains(sample.sent)
+        waiting_start += arrival < window.start and sample.sent >= bounds.start
+        waiting_end += arrival < window.end and sample.sent >= bounds.end
+        # Integrate occupancy from exact transition times, including requests spanning both edges.
+        waiting_seconds += max(0.0, min(sample.sent, bounds.end) - max(origin + arrival, bounds.start))
+        active_seconds += max(0.0, min(sample.end, bounds.end) - max(sample.sent, bounds.start))
         outstanding += arrival < window.start and sample.end >= bounds.start
         if window.contains(arrival):
             cohort.append(sample)
@@ -152,6 +160,8 @@ def window_metrics(samples: Sequence[Sample], arrivals: Sequence[float], origin:
         raise ValueError("no arrivals in measurement window")
     duration = window.end - window.start
     metrics = dict(arrivals=len(cohort), completed=finished, tokens=delivered, tokens_per_s=delivered / duration,
+                   dispatched=dispatched, waiting_start=waiting_start, waiting_end=waiting_end,
+                   mean_waiting=waiting_seconds / duration, mean_in_flight=active_seconds / duration,
                    outstanding_start=outstanding, outstanding_end=outstanding + len(cohort) - finished,
                    dispatch_lag_max_s=max(s.lag for s in cohort), cohort_tokens=sum(s.tokens for s in cohort))
     metrics.update(stream_metrics(cohort))

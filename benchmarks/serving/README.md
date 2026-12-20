@@ -200,6 +200,30 @@ driver retains interval metrics in `parts.json`. Its standard ratios continue to
 whole pass. Interval metrics alone do not certify sustainability. Check backlog across repeated
 intervals, stock drift, dispatch lag and server queue depth before interpreting capacity.
 
+### Screen one offered load
+
+Pass `--limits limits.json` to the offline report with exactly three positive numbers in
+seconds. Set `ttft_s` and `tpot_s` from the service objectives and `dispatch_s` from the
+load generator's permitted scheduling error. Freeze these limits before comparing arms.
+The same thresholds apply to stock and recording. Without a file the report remains descriptive.
+
+- `window_waiting_start` and `window_waiting_end` count requests due but still waiting for a
+  client worker. `window_dispatched` counts HTTP calls started in the interval. Outstanding
+  minus waiting gives requests inside the transport at each edge.
+- `window_mean_waiting` and `window_mean_in_flight` integrate time spent in the client queue
+  and inside the transport respectively. In-flight time includes networking and parsing.
+  Only server telemetry can attribute that time to engine work.
+- A screening result requires exact paired outputs, verified replay and three or more
+  matched warm windows. Excessive dispatch lag, a growing queue, missing measurements
+  or absent multi-token traffic make the result inconclusive. Every p95 latency miss
+  stays visible, including on inconclusive trials. No trial is dropped to improve a result.
+
+With limits, exit 0 requires both arms within limits on all compared workloads. Exit 1
+includes insufficient evidence and measured misses. Read `offered_load` for the reasons.
+A passing point is a candidate for a subsequent capacity sweep. Random fluctuations in
+outstanding counts can make a short trial inconclusive. Use longer windows and server
+telemetry to resolve them.
+
 ### Warm engines and prefix reuse
 
 The serving phases, session job and interleaved benchmark accept `--prefix-policy shared` (the default)

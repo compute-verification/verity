@@ -29,7 +29,7 @@ def test_arrivals_after_window_and_tokens_at_end_are_excluded() -> None:
     row = dict(result, requests=4, output_tokens=8, wall_s=15, last_arrival_s=3)
     assert window_cost(row, row, window)["window_delivery_ratio"] == 1
     for edit in ({"window_outstanding_end": 1}, {"window_tokens": 4}, {"window_arrivals": None},
-                 {"window_cohort_tokens": 5}, {"last_arrival_s": 2}):
+                 {"window_cohort_tokens": 5}, {"window_dispatched": 99}, {"last_arrival_s": 2}):
         with pytest.raises(Unmatched):
             window_cost(row, row | edit, window)
 

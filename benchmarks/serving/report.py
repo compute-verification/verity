@@ -6,11 +6,13 @@ import argparse
 import json
 import math
 import re
+from dataclasses import asdict
 from pathlib import Path
 from statistics import median
 from typing import Any
 
 from benchmarks.serving.benchmark import Unmatched, cost, paired, replay_evidence, trials, write_json
+from benchmarks.serving.load import Limits, assess
 from benchmarks.serving.protocol import Window
 
 COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"))
@@ -67,6 +69,11 @@ def window_cost(base: dict, arm: dict, window: Window) -> dict[str, float]:
         if (window.end > row["last_arrival_s"] or type(w.get("tokens_per_s")) not in (float, int)
                 or not math.isclose(w["tokens_per_s"] * (window.end - window.start), w["tokens"])):
             raise Unmatched("inconsistent window delivery rate")
+        if any(k in w for k in ("dispatched", "waiting_start", "waiting_end")):
+            if (any(type(w.get(k)) is not int or w[k] < 0 for k in ("dispatched", "waiting_start", "waiting_end"))
+                    or w["waiting_start"] > w["outstanding_start"] or w["waiting_end"] > w["outstanding_end"]
+                    or w["waiting_start"] + w["arrivals"] - w["dispatched"] != w["waiting_end"]):
+                raise Unmatched("inconsistent client queue counters")
         cohorts.append(dict(w, requests=w["arrivals"], output_tokens=w["cohort_tokens"], wall_s=row["wall_s"]))
     left, right = cohorts
     if any(left[k] != right[k] for k in ("requests", "output_tokens")):
@@ -168,7 +175,7 @@ def compare(base: dict, arm: dict, name: str, left: list[dict], right: list[dict
             "samples": samples}
 
 
-def report(root: Path) -> dict[str, Any]:
+def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
     """A report for one session only. Startup belongs to the engine and may be repeated across its workload rows."""
     docs = {}
     for arm in ("plain", "settings", "record"):
@@ -209,20 +216,45 @@ def report(root: Path) -> dict[str, Any]:
     baseline = None
     if "plain" in docs:
         baseline = "capacity-matched stock" if docs["plain"].get("launch") else "unclassified stock"
-    return {"server_launches": {k: d.get("launch") for k, d in docs.items()},
-            "baseline": baseline,
-            "replay_coverage": {"complete": issue is None, "reason": issue},
-            "scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
-            "comparisons": comparisons, "observations": raw, "other_phases": phases}
+    result = {
+        "server_launches": {k: d.get("launch") for k, d in docs.items()},
+        "baseline": baseline,
+        "replay_coverage": {"complete": issue is None, "reason": issue},
+        "scope": "serving only", "provenance": {k: d.get("provenance") for k, d in docs.items()},
+        "comparisons": comparisons, "observations": raw, "other_phases": phases,
+    }
+    if limits is not None:
+        checks = {}
+        for name, paired_result in comparisons.get("record_over_plain", {}).items():
+            if "excluded" in paired_result:
+                checks[name] = {"excluded": paired_result["excluded"]}
+            elif issue:
+                checks[name] = {"excluded": [issue]}
+            elif not record["provenance"].get("window"):
+                checks[name] = {"excluded": ["requires a fixed measurement window"]}
+            else:
+                checks[name] = {arm: assess(groups[arm][name], limits) for arm in ("plain", "record")}
+        result["offered_load"] = {"limits": asdict(limits), "workloads": checks}
+    return result
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("session", type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--limits", type=Path, help="JSON with ttft_s, tpot_s and dispatch_s for a single load")
     args = parser.parse_args()
-    result = report(args.session)
+    try:
+        limits = Limits(**json.loads(args.limits.read_text())) if args.limits else None
+    except (OSError, TypeError, ValueError) as e:
+        parser.error(str(e))
+    result = report(args.session, limits)
     write_json(args.out, result)
+    if limits is not None:
+        checks = result["offered_load"]["workloads"]
+        passed = checks and all(check.get(arm, {}).get("status") == "within limits"
+                                for check in checks.values() for arm in ("plain", "record"))
+        return 0 if passed else 1
     return 0 if any("median" in row for group in result["comparisons"].values() for row in group.values()) else 1
 
 
