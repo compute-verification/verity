@@ -1,0 +1,73 @@
+"""enwik8 training and development splits."""
+
+import hashlib
+import json
+
+import torch
+
+from . import require as require
+
+SPLITS = {
+    "train.txt": (
+        90_000_000,
+        "f8978bd9ca51fbea387d5145d310652ab39904bcbc8ab2647932c8c2e0539e64",
+    ),
+    "validation.txt": (
+        5_000_000,
+        "16b8b889f05ebeb5684d497d49383e8e55eb3634cee2f9a023dcab68cbf64f17",
+    ),
+}
+
+
+def emit(record):
+    line = json.dumps(record, separators=(",", ":"), allow_nan=False)
+    require(len(line) < 2600, "metric size")
+    print(line, flush=True)
+
+
+def data(root, device):
+    # The worker enforces read-only access. A sandbox can restrict a writable filesystem.
+    require(not root.is_symlink() and root.is_dir(), "split directory")
+    require({f.name for f in root.iterdir()} == set(SPLITS), "split names")
+    for name, (size, digest) in SPLITS.items():
+        f = root / name
+        require(
+            not f.is_symlink() and f.is_file() and f.stat().st_size == size,
+            "split layout",
+        )
+        raw = bytearray(f.read_bytes())
+        require(hashlib.sha256(raw).hexdigest() == digest, "split digest")
+        yield torch.frombuffer(raw, dtype=torch.uint8).to(device)
+
+
+def windows(text, starts, context):
+    offsets = torch.arange(context + 1, device=text.device)
+    return text[starts[..., None] + offsets].long()
+
+
+def samples(train, valid, seed, steps, batch, context):
+    # Retain the last 18M training bytes for continuation experiments.
+    starts = torch.randint(
+        0,
+        72_000_000 - context,
+        (steps, batch),
+        generator=torch.Generator().manual_seed(seed + 100),
+    )
+    n = 16 if train.is_cuda else 8
+    val = torch.linspace(
+        0, len(valid) - context - 1, n * batch, dtype=torch.float64
+    ).long()
+    return starts.to(train.device), windows(
+        valid, val.to(valid.device).view(n, batch), context
+    )
+
+
+@torch.no_grad()
+def evaluate(loss, params, validation):
+    import math
+
+    value = torch.stack([loss(params, x) for x in validation]).mean().item() / math.log(
+        2
+    )
+    require(math.isfinite(value), "nonfinite validation")
+    return round(value, 6)
