@@ -230,7 +230,9 @@ is part of provenance. The request digest includes the actual stream flags and u
 | Interface | Responsibility |
 |---|---|
 | [ServingTrial](protocol.py) | Carry the same request, timing and cache policy into each arm. |
+| [Traffic](traffic.py) | Construct timed and warmup batches with the same wire fingerprints in preview and execution. |
 | [Transport.post](client.py) | Submit one body. The client owns scheduling, timestamps, validation and aggregation. |
+| [Loopback](transport.py) | Reuse HTTP/1.1 connections within one server lifetime, with one request in flight per connection. |
 | [completion](streaming.py) | Decode the pinned vLLM single-choice completions stream. Normalize token IDs for the same post-pass digest as full responses. |
 | [bind and verify](emissions.py) | Match HTTP completions to local prompts and audit the posted outputs against replay. |
 | [evidence](evidence.py) | Share output pairing and rank-by-rank checks between live guards and offline review. |
@@ -240,6 +242,11 @@ The [pinned server](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77
 sends one JSON object per data line. The client requires generated IDs, a successful finish, final
 usage with the matching token count, and the terminal marker. It ignores prompt IDs and heartbeats.
 No text reconstruction is used.
+
+The local transport uses the same pool for warmup and timed passes on one engine. A new engine
+gets a fresh pool. Responses are drained before reuse, including the final chunk of an SSE stream.
+A failed POST ends that request without retry or redirect. The transport identifier is recorded in
+provenance so a pooled run cannot qualify against a legacy per-request connection run.
 
 - `ttft_p95_s` measures time to the first generated ID observed by the client. Paced trials include
   dispatch lag. Unpaced trials start at dispatch.
