@@ -22,16 +22,16 @@ def first_update(theta, x, y):
 
 def reconstruct(r, witness):
     """Match a single fixed decoder to actual weight wires over the whole input domain."""
-    from .sweep import imports
+    from ..compiler import imports
 
     imports()
     import torch
     from verity_torch.frontend.derive import derive
     from verity_torch.frontend.rules.training import training_rules
-    from verity_vllm.definitions.numerics.serve3_reference import materialize
 
     from verity.circuits import codec
 
+    from ..compiler import reference_values
     from .capture import compile_program
 
     if not isinstance(witness, Witness):
@@ -90,7 +90,7 @@ def reconstruct(r, witness):
                 isinstance(result, torch.Tensor) and result.dtype == torch.float32,
                 "decoder must return one FP32 tensor",
             )
-            tab = materialize(decoder, [regression.bits(t) for t in args])
+            tab = reference_values(decoder, [regression.bits(t) for t in args])
             actual = [int(tab[i]) for i in outputs]
             require(
                 actual and actual == regression.bits(result),

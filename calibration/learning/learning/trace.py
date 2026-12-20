@@ -4,9 +4,15 @@ import torch
 from torch.fx.experimental.proxy_tensor import make_fx
 
 
-def trace(step, *args):
+def live_graph(step, *args):
     graph = make_fx(step)(*args)
     torch.testing.assert_close(graph(*args), step(*args), rtol=0, atol=0)
+
+    return graph
+
+
+def trace(step, *args):
+    graph = live_graph(step, *args)
 
     def signature(t):
         return [list(t.shape), str(t.dtype)]

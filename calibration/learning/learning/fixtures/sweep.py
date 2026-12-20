@@ -5,12 +5,11 @@ import gzip
 import hashlib
 import json
 import math
-import sys
 import tomllib
 from itertools import product
-from pathlib import Path
 from shutil import copyfile
 
+from ..compiler import imports
 from . import regression, require
 from .learners import LEARNERS
 from .measure import MEASURES, probe
@@ -116,12 +115,6 @@ def descriptor(root, key):
     raw = gzip.decompress((root / (key + ".json.gz")).read_bytes())
     require(hashlib.sha256(raw).hexdigest() == key, "circuit digest mismatch")
     return raw
-
-
-def imports():
-    root = Path(__file__).resolve().parents[4]
-    paths = [str(root / p) for p in (".", "adapters/torch", "adapters/vllm")]
-    sys.path[:0] = [p for p in paths if p not in sys.path]
 
 
 def trace():

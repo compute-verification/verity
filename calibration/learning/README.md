@@ -40,3 +40,41 @@ data, captures and run records private.
 
 Use `verity calibrate learning fixtures --list` for the small exact circuit
 [fixtures](FIXTURES.md). These test the measurement tools separately.
+
+## Compile and inspect a byte update
+
+~~~sh
+verity calibrate learning byte-update --output runs/learning/one
+verity calibrate learning inspect runs/learning/one --column 97
+~~~
+
+The first command needs the same pinned development splits and CPU PyTorch.
+The second needs only the saved directory. Select any next-byte class from 0
+through 255. Use the checkout's Torch adapter and its numerical definitions.
+
+The [byte predictor](learning/experiments/byte_update.py) takes the eight
+little-endian bits of the current byte as features. Starting at zero, it
+updates an 8 by 256 FP32 matrix by SGD with step size 0.25 on the first four
+adjacent next-byte pairs. The objective is mean cross-entropy. The final
+matrix product reads the updated weights on the same features so we can
+inspect their use. Its count is reported separately. Feature extraction,
+the post-update loss and evaluation on the first 4,096 validation pairs
+are outside the circuit. This small instance checks the compiler path.
+It cannot establish generalization or Transformer coverage.
+
+[compiler.py](learning/compiler.py) passes a live, flattened FX graph and
+explicit initial weight positions to derive_graph with reference training
+rules. Refusals stop compilation. On this small instance the word evaluator
+streams the gates and temporarily holds their values, comparing every returned
+FP32 bit pattern with eager execution. The corpus saves the compressed Verity
+descriptor by SHA256 and a separate evaluation row. No Boolean expansion,
+training inputs or value transcript is needed for inspection.
+
+Inspection decodes the descriptor, counts exact two-input gates from its
+Boolean definitions, and follows the first example's selected logit back
+through its eight MACs. Its block comprises the eight SGD subtractions,
+eight scales and eight four-term gradient dots. Initial weights, training
+inputs and constants are free. Each other distinct incoming wire is charged
+once at its declared bit width. The result upper-bounds the joint advice
+for these eight updated words at the reported block cost. It does not
+certify the minimum or characterize other programs.

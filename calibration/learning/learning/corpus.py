@@ -13,7 +13,10 @@ def encode(value):
 
 
 def store(root, kind, value):
-    raw = encode(value)
+    return store_bytes(root, kind, encode(value))
+
+
+def store_bytes(root, kind, raw):
     key = hashlib.sha256(raw).hexdigest()
     path = Path(root) / kind / (key + ".json.gz")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -23,12 +26,16 @@ def store(root, kind, value):
 
 
 def read(root, kind, key):
+    return json.loads(read_bytes(root, kind, key))
+
+
+def read_bytes(root, kind, key):
     if len(key) != 64 or any(c not in "0123456789abcdef" for c in key):
         raise ValueError("invalid object id")
     raw = gzip.decompress((Path(root) / kind / (key + ".json.gz")).read_bytes())
     if hashlib.sha256(raw).hexdigest() != key:
         raise ValueError("object digest mismatch")
-    return json.loads(raw)
+    return raw
 
 
 def append(root, record):

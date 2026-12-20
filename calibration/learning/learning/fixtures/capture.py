@@ -4,12 +4,12 @@ import hashlib
 from itertools import chain
 
 from verity_torch.frontend.train_step import steps_program
-from verity_vllm.definitions.numerics.serve3_reference import materialize
 
 from verity.circuits import codec, count
 from verity.circuits.boundary import gate_width
 from verity.circuits.restrict import program
 
+from ..compiler import reference_values
 from . import regression as task
 from . import require
 
@@ -52,7 +52,7 @@ def experiment(n, d, lr, train, designs, saved=None):
 
     def evaluate(data):
         if saved is None:
-            return materialize(live, data)
+            return reference_values(live, data)
         # The standalone descriptor has structure only. Use registered primitive
         # semantics from the same trace and operand indices from disk.
         tab = dict(zip(free, list(chain.from_iterable(data)), strict=True))
