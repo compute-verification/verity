@@ -78,3 +78,66 @@ inputs and constants are free. Each other distinct incoming wire is charged
 once at its declared bit width. The result upper-bounds the joint advice
 for these eight updated words at the reported block cost. It does not
 certify the minimum or characterize other programs.
+
+## Bound joint weight hardness after a Transformer update
+
+~~~sh
+verity calibrate learning transformer-update --output runs/learning/transformer
+verity calibrate learning weight-bounds runs/learning/transformer
+~~~
+
+The first command needs REPO_RUN_DATA. The second reads only saved descriptors
+and evaluation rows. It writes content-addressed witness tables. To inspect a
+single start use --seed on the first command. The default seeds are 8101–8108.
+
+[The Transformer](learning/experiments/transformer.py) has six independent
+blocks, width eight, causal single-head math attention, learned byte and position
+embeddings, RMS normalization without gain, quadratic feed-forward layers of
+width 16, residual connections and an untied output matrix. All parameters
+receive one SGD update at rate 0.125. A second forward pass on the same input
+makes updated matrix uses observable. Both passes, loss, backward and SGD count
+toward the circuit budget. This CPU reference variant differs from the
+weight-sharing experiment in architecture, scale, optimizer and numerical rules.
+
+For contexts 2 and 4 use the same seeded start offset in the first 72 million
+training bytes. The context length changes the positional table and hence the
+initialization stream. Each start is an individual task instance. Success means
+at least 0.01 bpb improvement on the first 4,096 validation targets in contiguous
+nonoverlapping prediction windows. The external PyTorch scorer uses the actual
+FP32 weights returned by Verity. Eager training is a diagnostic. Differences
+above atol 1e-5 plus rtol 1e-4 stop the run. No bit equality or GPU equivalence
+is assumed. Every completed start is retained, including missed targets.
+
+### What the witness proves
+
+Fix a local Boolean budget c and a positive hardness beta, in bits per distinct
+weight. A jointly hard set H must require at least beta times |S| advice bits
+for every subset S of H given the initial parameters and text, with one fixed
+decoder for all inputs. Let p be the fraction of weight uses in H. The table
+bounds the largest possible p from above. A passing instance rules out any
+larger universal p when its total circuit size fits the task budget.
+
+[The search](learning/conjectures/tiles.py) verifies the updated right operands
+of the dense projections in the second forward pass by following the first
+member of each broadcast matrix product. Each weight is used once per position.
+Lookup tables, attention between activations and reductions are outside this
+projection population. A separate bound uses every F32Fma right operand in the
+whole circuit. It excludes checked free initial matrix uses and allows every
+unclassified use to be hard.
+
+At context t, each SGD gradient entry is a t-term dot product. The checker
+follows each dot, verifies sharing of factor wires by row and column, and
+groups projections sharing the same left signals. An a by b rectangle costs
+at most a*b times the per-word Boolean cost of t FMAs, a scale and a subtraction.
+It needs at most 32*t*(a+b) advice bits. Thus at most floor(32*t*(a+b)/beta)
+of its words can belong to H. This bound also applies to any subset of the
+rectangle because unwanted outputs can be dropped.
+
+For each group, search all rectangular tile shapes dividing both dimensions
+and sum the tightest disjoint cover caps. Witnesses store root node indices
+and widths in concatenation order, with tile dimensions per group. [0,0]
+leaves a group unconstrained. Recompute the table from the descriptor to
+check it independently of training. The sweep uses integer beta from 1 to 32
+and five gate budgets. A surviving point only means this search failed to
+exclude it. The evidence concerns one-step tasks, with no extrapolation to
+long runs.

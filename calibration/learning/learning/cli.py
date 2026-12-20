@@ -12,6 +12,12 @@ def main(argv=None):
         from .fixtures import cli as fixtures
 
         return fixtures.main(argv[1:] if argv[0] == "fixtures" else argv)
+    if argv and argv[0] == "weight-bounds":
+        from .conjectures.tiles import analyze
+
+        query = argparse.ArgumentParser(prog="verity calibrate learning weight-bounds")
+        query.add_argument("run", type=Path)
+        return analyze(query.parse_args(argv[1:]).run)
     if argv and argv[0] == "inspect":
         import json
 
@@ -43,7 +49,11 @@ def main(argv=None):
         description=__doc__,
         epilog="Use fixtures --list for finite circuit tests.",
     )
-    p.add_argument("experiment", choices=["weight-sharing", "byte-update"], nargs="?")
+    p.add_argument(
+        "experiment",
+        choices=["weight-sharing", "byte-update", "transformer-update"],
+        nargs="?",
+    )
     p.add_argument("--list", action="store_true")
     p.add_argument("--device", choices=["cpu", "rocm"], default="cpu")
     p.add_argument("--data", type=Path, default=os.environ.get("REPO_RUN_DATA") or None)
@@ -52,6 +62,10 @@ def main(argv=None):
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
     if not a.experiment or a.list:
+        print("transformer-update    compile and evaluate causal Transformer updates")
+        print(
+            "weight-bounds RUN     search for joint weight witnesses on saved updates"
+        )
         print("byte-update       compile one enwik8 SGD update and count Boolean gates")
         print("inspect RUN       query a saved byte-update witness by column")
         print("weight-sharing    enwik8 pretraining with shared and independent layers")
@@ -61,7 +75,16 @@ def main(argv=None):
     from . import task
     from .shared.device import setup
 
-    if a.experiment == "byte-update":
+    if a.experiment == "transformer-update":
+        from .experiments import transformer
+
+        if a.device != "cpu":
+            p.error("strict reference updates require CPU")
+        seeds = transformer.SEEDS if a.seed is None else [a.seed]
+        if a.dry_run:
+            print(f"Two six-layer CPU reference circuits, {len(seeds)} starts each")
+            return
+    elif a.experiment == "byte-update":
         if a.device != "cpu" or a.seed is not None:
             p.error("byte-update uses a fixed CPU example")
         if a.dry_run:
@@ -87,6 +110,10 @@ def main(argv=None):
     meta = dict(experiment=a.experiment, device=a.device, torch=torch.__version__)
     device = setup(a.device == "rocm", meta)
     train, valid = task.data(a.data, device)
+    if a.experiment == "transformer-update":
+        transformer.run(train, valid, root, seeds=seeds)
+        print(root)
+        return
     if a.experiment == "byte-update":
         from .experiments import byte_update
 

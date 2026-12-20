@@ -43,28 +43,34 @@ def derive(step, args, *, theta):
     return report.program
 
 
-def check_words(program, args, outputs):
-    """Stream word gates on a small instance. Only transient word values are retained."""
+def words(t):
     import torch
+
+    require(t.dtype in (torch.float32, torch.int64), "unsupported reference dtype")
+    width = t.element_size() * 8
+    flat = t.contiguous().reshape(-1).view(torch.int32 if width == 32 else torch.int64)
+    return [v % (1 << width) for v in flat.tolist()]
+
+
+def output_words(program, args):
+    """Small-instance CPU oracle. Keep the transient word values out of the corpus."""
     from torch.utils._pytree import tree_leaves
 
     from verity.circuits.layout import resolve
 
-    def words(t):
-        require(t.dtype in (torch.float32, torch.int64), "unsupported reference dtype")
-        width = t.element_size() * 8
-        flat = (
-            t.contiguous().reshape(-1).view(torch.int32 if width == 32 else torch.int64)
-        )
-        return [v % (1 << width) for v in flat.tolist()]
-
     circuit = program.circuit
     values = reference_values(program, map(words, tree_leaves(args)))
-    actual = (values[resolve(circuit.root_scope, r)] for r in circuit.root.body.ret)
+    return (values[resolve(circuit.root_scope, r)] for r in circuit.root.body.ret)
+
+
+def check_words(program, args, outputs):
+    from torch.utils._pytree import tree_leaves
+
+    actual = output_words(program, args)
     expected = (v for t in tree_leaves(outputs) for v in words(t))
     for i, (a, b) in enumerate(zip(actual, expected, strict=True)):
         require(a == b, f"reference disagrees with eager at output word {i}")
-    return len(circuit.root.body.ret)
+    return len(program.circuit.root.body.ret)
 
 
 def reference_values(program, inputs):
