@@ -5,7 +5,9 @@ Training counts all the gates of a MAC when any of its three inputs is
 selected. One policy block pays for each distinct nonregistered external
 source once. A MAC can also cross a block boundary.
 
-[Cost.lean](Cost.lean) works at one local budget c. The task supplies a
+[Bound.lean](Bound.lean) imports only Policy. Its policy_cost takes the
+local price bound as a premise. [Cost.lean](Cost.lean) proves that premise
+from a decoder and hardness. It works at one local budget c. The task supplies a
 success predicate and the family E of successful runs. Set X to the free
 information for reconstruction, including training data. The policy exempts
 only its registered inputs, which must be available in X. Every statement

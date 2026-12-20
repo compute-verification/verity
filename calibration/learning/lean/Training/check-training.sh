@@ -12,13 +12,14 @@ for mod in Circuit Policy ReplayCost Conditional Compose Complexity Blocks Depen
   lean -DwarningAsError=true -o "$out/$mod.olean" "$mod.lean"
 done
 cd "$root"
-for mod in Cost Reuse Rate; do
+for mod in Bound Cost Reuse Rate; do
   lean -DwarningAsError=true -o "$out/Training/$mod.olean" "Training/$mod.lean"
 done
 cat > "$out/Audit.lean" <<'LEAN'
 import Training.Rate
 import Training.Reuse
 open Verity.Learning.Training
+#print axioms policy_cost
 #print axioms occupied_cost
 #print axioms blocks
 #print axioms Reuse.coverage

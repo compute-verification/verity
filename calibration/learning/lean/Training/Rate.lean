@@ -19,10 +19,11 @@ theorem occupied_cost {Op : Nat → Type} {Run T : Type} {n c p q r a b G : Nat}
     (blue : Hardness eval E X d x ports c p q G pass) (success : pass)
     (geometry : ∀ U, Joint eval E X d x c p q U → Packed d group ports U r miss) :
     b * (p * G) ≤ b * (p * ((List.finRange n).map miss).sum) +
-      r * q * (a * (gates d).length) :=
-  rate eval E X d x group (budget := fun j => (d.chargedSources reg group j).length)
-    blue success geometry
-    (fun j _ read seen => local_cost_at eval E X d reg group j x name registered
-      (ok j).1 (Nat.le_refl _) read seen) (fun j => (ok j).2)
+      r * q * (a * (gates d).length) := by
+  obtain ⟨U,_,coverage,hard⟩ := blue success
+  refine policy_cost d group reg coverage (geometry U hard) ?_ (fun j => (ok j).2)
+  exact fun j _ sub seen => local_bound eval E X d x group j hard sub seen
+    (fun _ read visible => local_cost_at eval E X d reg group j x name registered
+      (ok j).1 (Nat.le_refl _) read visible)
 
 end Verity.Learning.Training
