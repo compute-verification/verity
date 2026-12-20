@@ -242,7 +242,7 @@ def test_accepted_draft_reads_its_prefill_writer_before_decode_reuses_storage() 
     from verity_vllm.adapter import _replaying
     from verity_vllm.errors import Refused
     from verity_vllm.kernels.kernel import Argument
-    from verity_vllm.replay.align import _by_value
+    from verity_vllm.replay.align import Divergence, _by_value
     from verity_vllm.replay.values import carried_outputs
 
     c = dataclasses.replace(load("glm53-7l-fp8-b300-tp1-mtp5"), capture_sizes=())
@@ -294,5 +294,24 @@ def test_accepted_draft_reads_its_prefill_writer_before_decode_reuses_storage() 
     with pytest.raises(Refused, match="no earlier writer"):
         _by_value(decode, 0, k, ids, range(1), (piece,), engine, {})
     for wrong in (99, 37 + (1 << 32)):
-        with pytest.raises(Refused, match="of carried"):
+        with pytest.raises(Divergence, match="of carried") as error:
             _by_value(decode, 0, k, ids, range(1), (piece,), engine, {piece: np.array([[wrong]], np.int64)})
+        assert error.value.kind == "prior-value"
+
+
+def test_piecewise_draft_decode_uses_live_requests_after_padded_first_pass() -> None:
+    """V2's speculator disables piecewise graphs after draft position zero."""
+    c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    assert 3 not in c.capture_sizes and 4 in c.capture_sizes
+    dispatch = DEFAULT.resolve(c, CONFIG.read_bytes())
+    requests = {i: A.Arrive(request=i, before_step=0, prompt_tokens=6, sampling=A.Sampling.GREEDY, seed=None)
+                for i in range(3)}
+    record = A.Step(step=0, spans=tuple(A.Span(request=i, start=0, length=6) for i in requests),
+                    cached={}, preempted=(), launch_tokens=24, accepted={})
+    plan, _ = plan_step(dispatch, requests, record, 0, EMPTY)
+    embeddings = [p for p in plan.launches[0] if p.operation.split("+")[0] == "embedding"]
+    assert [p.launch.calls[0].rows for p in embeddings] == [range(24)] * 2 + [range(3)] * 4
+    for p in embeddings[2:]:
+        (writer,) = p.sources[0]["token"]
+        assert writer.rows == Slice(start=0, stop=3)
+        assert plan.launches[0][writer.call.launch].operation == "draft_select"

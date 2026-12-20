@@ -298,15 +298,11 @@ BLOCKS: Mapping[str, BlockKind] = {
 """Every block kind, by `Block.kind`."""
 
 
-def _padded(v: PassValue, pad: int) -> PassValue:
-    return v if not isinstance(v, list) else [*v, *[Advised(rows=1)] * pad]
-
-
 class Mtp:
     """vLLM's MTP proposer: the drafting layer's passes. The first is over the target's rows, each a token later than
     the target's, the continuing row's being the next token (the next prompt token in a prefill chunk before the last),
     and the rows past it, which vLLM writes neither token nor position of, holding what the buffers held; each later
-    pass is over one row a request continuing from the one before, launched at the next capture size, and attends to
+    pass runs eagerly over one row per continuing request, without target capture padding, and attends to
     the keys the first pass selected for its request's row (vLLM's MTP speculator under index_share_for_mtp_iteration).
     """
 
@@ -358,15 +354,15 @@ class Mtp:
             assert isinstance(drafted, list)
             for j, r in enumerate(order):
                 tokens.setdefault((rank.rank, r), {})[cont[r][1] + 1 + k] = output(drafted[j])
-            launch = min((n for n in c.capture_sizes if n >= len(order)), default=len(order))
-            current = [(r, cont[r][1] + k) for r in order] + [None] * (launch - len(order))
-            pad = len(current) - len(order)
+            # V2 AutoRegressiveSpeculator.init_cudagraph_manager disables PIECEWISE for draft decode.
+            # Only position zero inherits the target's padded width.
+            current = [(r, cont[r][1] + k) for r in order]
             nxt = {"tokens": drafted, "seeds": pick(env["seeds"], heads), "previous": pick(h["x"], range(len(order)))}
             if "selection" in env:
                 # the first pass's selection: each request's keys through its row there
                 nxt["selection"] = pick(env["selection"], heads)
                 selected = tuple(cont[r][1] + 1 for r in order)
-            env = {key: _padded(v, pad) for key, v in nxt.items()} | rank.positions(current)
+            env = nxt | rank.positions(current)
             heads = list(range(len(order)))
 
 

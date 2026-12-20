@@ -27,7 +27,7 @@ from .model.describe import Model
 from .model.weights import Region
 from .recorder.boundary import INDEX, read_boundary, read_rows
 from .recorder.arming import cover
-from .replay.align import Observed, PriorRows, align, aligning, writer_rows
+from .replay.align import Divergence, DivergenceKind, Observed, PriorRows, align, aligning, writer_rows
 from .replay.engine import SecondEngine
 from .replay.values import Values, application_values, carried_outputs, emitted, keep
 from .store import Layout
@@ -308,6 +308,7 @@ class Aligned:
     served_tokens: int
     token_reason: Reason | None = None
     token_error: str | None = None
+    divergence_kind: DivergenceKind | None = None
 
 
 def planned_launches(epoch: Epoch) -> Iterator[tuple[int, int, tuple[int, ...]]]:
@@ -398,6 +399,7 @@ def _row(block: ReplayBlock, step: int, rank: int, planned: int, n: int, diverge
          count: int, token_error: Refused | None) -> Aligned:
     return Aligned(replay_block=block.boundary, step=step, rank=rank, planned=planned, aligned=n,
                    reason=None if diverged is None else diverged.reason,
+                   divergence_kind=diverged.kind if isinstance(diverged, Divergence) else None,
                    detail=None if diverged is None else diverged.detail, tokens=token_error is None, served_tokens=count,
                    token_reason=None if token_error is None else token_error.reason,
                    token_error=None if token_error is None else token_error.detail)

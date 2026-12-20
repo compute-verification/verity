@@ -348,6 +348,18 @@ def run(argv: Sequence[str], log: Path, seconds: float, env: Mapping[str, str]) 
                     p.wait()
 
 
+def failure_reason(phase: str, item: dict[str, Any]) -> str:
+    """Only refine replay's phase summary. Keep each rank's original refusal and private detail local."""
+    reason = item["reason"]
+    if phase == "replay" and reason == "launch-diverged":
+        first = (item.get("aligned") or {}).get("first_divergence") or {}
+        kind = first.get("divergence_kind")
+        if kind in ("missing", "extra", "signature", "argument", "layout", "weights", "carried-shape",
+                    "carried-value", "prior-value"):
+            return f"launch-{kind}"
+    return reason
+
+
 @dataclass
 class Job:
     """One job's phases: their outputs in ``out``, what persists in ``work`` (None: the job's ``scratch`` alone)."""
@@ -502,7 +514,8 @@ class Job:
             return benchmark().row(name, True, None, None, seconds, items=items, left=left)
         bad = next((i for i in items if i["pass"] is False), None)
         if bad is not None:
-            return benchmark().row(name, False, bad["reason"], f"{bad['name']}: {bad['detail']}", seconds, items=items,
+            return benchmark().row(name, False, failure_reason(name, bad), f"{bad['name']}: {bad['detail']}",
+                                seconds, items=items,
                                 left=left)
         reason, detail = benchmark().refusal(log, rc)
         if (name == "figures" and rc == 1 and self.require_paired and not self.record and not self.plain_job

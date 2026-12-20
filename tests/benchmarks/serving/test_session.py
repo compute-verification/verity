@@ -432,3 +432,18 @@ def test_four_shape_diagnosis_fits_the_summary_without_dropping_any_shape():
     reason = F.output_pattern(rows("a"), rows("a"), rows("b"), isolated=False)
     assert reason == "ids-unpaired-unpaired-unpaired-unpaired"
     assert len(reason) <= 40
+
+
+def test_replay_summary_only_publishes_known_divergence_categories():
+    from typing import get_args
+
+    from verity_vllm.replay.align import DivergenceKind
+
+    first = {"detail": "private"}
+    item = {"reason": "launch-diverged", "aligned": {"first_divergence": first}}
+    for kind in get_args(DivergenceKind):
+        first["divergence_kind"] = kind
+        assert F.failure_reason("replay", item) == "launch-" + kind
+        assert F.failure_reason("close", item) == "launch-diverged"
+    first["divergence_kind"] = "private"
+    assert F.failure_reason("replay", item) == "launch-diverged"
