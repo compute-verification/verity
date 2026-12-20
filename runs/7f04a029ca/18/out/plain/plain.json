@@ -1,0 +1,260 @@
+{
+ "arm": "plain",
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "provenance": {
+  "commit": "7f04a029ca6fd24b4d244a84bb93eb54b54c3338",
+  "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+  "dirty": false,
+  "engine": {
+   "block_size": 64,
+   "kv_cache_dtype": "fp8",
+   "max_model_len": 1048576,
+   "max_num_batched_tokens": 16384,
+   "max_num_seqs": 1024,
+   "num_gpu_blocks_override": 16386,
+   "seed": 0,
+   "speculative_config": {
+    "method": "mtp",
+    "num_speculative_tokens": 5
+   },
+   "tensor_parallel_size": 1
+  },
+  "seed": 0,
+  "warmup": true
+ },
+ "warmups": [],
+ "workloads": [
+  {
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "name": "4x64x64@4/256",
+   "outputs": [
+    "tokens:71b27d913a72dff1781cd0024ed8fff74b66777834b2cf6af4ac9ae1a7ad468b",
+    "tokens:71b27d913a72dff1781cd0024ed8fff74b66777834b2cf6af4ac9ae1a7ad468b",
+    "tokens:cbcdf627875e66fe72a5edde3744f17ee1f21ee320564732dde5e8a39256eb61",
+    "tokens:1a041229487f4097ecba4af2327ff257233e8f765c3b9ff773a7b644acafd253"
+   ],
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 7.8,
+   "served": {
+    "latency_max_s": 2.4307398459641263,
+    "latency_p50_s": 2.43004554399522,
+    "latency_p90_s": 2.430538410670124,
+    "output_tokens": 256,
+    "requests": 4,
+    "tokens_per_s": 105.15110719358155,
+    "wall_s": 2.434591578086838
+   },
+   "startup_s": 362.4,
+   "warmup_s": 5.4,
+   "workload": {
+    "concurrency": 4,
+    "dataset": "4x64x64",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=05ecb9b2dfbf4053f71c94e3b1de40aaa47c9d4e195ef34f6055dfdcae39b39f|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "name": "4x64x64@4/256",
+   "outputs": [
+    "tokens:9f7b64ab286c934ecb4dca0100700d94b66590df69eb37c34a6d0a369688bf37",
+    "tokens:4a6d8e03865e31a683cc3fa8553979bdeb8df38dc63166d29ee49de2ef7cdc82",
+    "tokens:c1080a26a7abb3c84039baea55ded99e86bc2b5395880e39fdfb634bfef71c9e",
+    "tokens:765d580537ea7c307df3ef75253cb17a49bf68918e00dedc68919c97dd72fcb5"
+   ],
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 4.9,
+   "served": {
+    "latency_max_s": 2.4427804719889536,
+    "latency_p50_s": 2.4402644715155475,
+    "latency_p90_s": 2.4421338600921443,
+    "output_tokens": 256,
+    "requests": 4,
+    "tokens_per_s": 104.61690485927622,
+    "wall_s": 2.4470232640160248
+   },
+   "startup_s": 362.4,
+   "warmup_s": 2.5,
+   "workload": {
+    "concurrency": 4,
+    "dataset": "4x64x64",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=2d1c75d8d6b61c79e90f1e3b68bbe1494399deb241800743ff24a4ba3e10f893|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "name": "64x64x256@64/256",
+   "outputs": [
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:9b146d83554ad15d0a6e87fbf50e0e2762a28d37b2c00353b2cf5d0087a2e1cd",
+    "tokens:9b146d83554ad15d0a6e87fbf50e0e2762a28d37b2c00353b2cf5d0087a2e1cd",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:36f4ff7ee451e6a8e4076427eb4f18884c65738a9b2ad511fff89f1790ef37de",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:36f4ff7ee451e6a8e4076427eb4f18884c65738a9b2ad511fff89f1790ef37de",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:36f4ff7ee451e6a8e4076427eb4f18884c65738a9b2ad511fff89f1790ef37de",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:1513f8d2856802133a1733a29a7e0ca3b0f05eff32953a0527b18dfd252c07da",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:1513f8d2856802133a1733a29a7e0ca3b0f05eff32953a0527b18dfd252c07da",
+    "tokens:1513f8d2856802133a1733a29a7e0ca3b0f05eff32953a0527b18dfd252c07da",
+    "tokens:1513f8d2856802133a1733a29a7e0ca3b0f05eff32953a0527b18dfd252c07da",
+    "tokens:1513f8d2856802133a1733a29a7e0ca3b0f05eff32953a0527b18dfd252c07da",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:1513f8d2856802133a1733a29a7e0ca3b0f05eff32953a0527b18dfd252c07da",
+    "tokens:36f4ff7ee451e6a8e4076427eb4f18884c65738a9b2ad511fff89f1790ef37de",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:06ba2a865ef164b12c91f0d7105f428b7745f8d94ab4057b0388d65bb2d38ac4",
+    "tokens:1513f8d2856802133a1733a29a7e0ca3b0f05eff32953a0527b18dfd252c07da",
+    "tokens:b39876ee9ed2a3fce0ca1ae5ef9b06a1f532d3595ea7496afb00125069a54b73",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:ded031f8555340c92bb8d3be1effb6326c04b745a5ecc3c509443b124148d603",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:ded031f8555340c92bb8d3be1effb6326c04b745a5ecc3c509443b124148d603",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:0a7e58423998872260465b7ab0daea74f27d77d0b282a0d72190ad020c8450f2",
+    "tokens:8722a83c19c4fafa0733dd56cf8c54f37b59328b85b27e075ca0043d44e664cf",
+    "tokens:c2c23e60b3814cd37939a1e7f1bb587834098497579b4f522ca221cd2630d520",
+    "tokens:87cb2fc43a8e6805f562e1f101a9495fa8c83d428f8f06cc3ff72ff0a7bc3502",
+    "tokens:8722a83c19c4fafa0733dd56cf8c54f37b59328b85b27e075ca0043d44e664cf",
+    "tokens:8722a83c19c4fafa0733dd56cf8c54f37b59328b85b27e075ca0043d44e664cf",
+    "tokens:8722a83c19c4fafa0733dd56cf8c54f37b59328b85b27e075ca0043d44e664cf",
+    "tokens:c2c23e60b3814cd37939a1e7f1bb587834098497579b4f522ca221cd2630d520",
+    "tokens:eb3a845047beb39247760220c630f80be740fe3487a1f24dfc0a6df1c0926b17",
+    "tokens:cb8a67ec70ad5d5dd721c904bff929fe7402567dd5d30c37602abb1ad4e41669",
+    "tokens:8722a83c19c4fafa0733dd56cf8c54f37b59328b85b27e075ca0043d44e664cf",
+    "tokens:8722a83c19c4fafa0733dd56cf8c54f37b59328b85b27e075ca0043d44e664cf",
+    "tokens:eb3a845047beb39247760220c630f80be740fe3487a1f24dfc0a6df1c0926b17",
+    "tokens:af187a85ee70313a9af5ef733067e0e7eda351454fe66c69a07d2a64e8b132e9",
+    "tokens:cb8a67ec70ad5d5dd721c904bff929fe7402567dd5d30c37602abb1ad4e41669"
+   ],
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 48.1,
+   "served": {
+    "latency_max_s": 22.243821245036088,
+    "latency_p50_s": 22.21802555094473,
+    "latency_p90_s": 22.23278271725867,
+    "output_tokens": 16384,
+    "requests": 64,
+    "tokens_per_s": 735.7125962487656,
+    "wall_s": 22.269565702066757
+   },
+   "startup_s": 362.4,
+   "warmup_s": 25.9,
+   "workload": {
+    "concurrency": 64,
+    "dataset": "64x64x256",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=2d1c75d8d6b61c79e90f1e3b68bbe1494399deb241800743ff24a4ba3e10f893|timed:at-once",
+   "detail": "HTTP Error 500: Internal Server Error",
+   "engine": 0,
+   "name": "64x64x256@64/256",
+   "pass": false,
+   "ran": true,
+   "reason": "HTTPError",
+   "seconds": 1.4,
+   "startup_s": 362.4,
+   "workload": {
+    "concurrency": 64,
+    "dataset": "64x64x256",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "detail": "the engine died serving 64x64x256@64/256",
+   "name": "4x8192x16@4/256",
+   "pass": null,
+   "ran": false,
+   "reason": "not run",
+   "seconds": null,
+   "workload": {
+    "concurrency": 4,
+    "dataset": "4x8192x16",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "detail": "the engine died serving 64x64x256@64/256",
+   "name": "1x32768x128@1/256",
+   "pass": null,
+   "ran": false,
+   "reason": "not run",
+   "seconds": null,
+   "workload": {
+    "concurrency": 1,
+    "dataset": "1x32768x128",
+    "every_steps": 256,
+    "split": ""
+   }
+  },
+  {
+   "detail": "the engine died serving 64x64x256@64/256",
+   "name": "64x64x256@64/16",
+   "pass": null,
+   "ran": false,
+   "reason": "not run",
+   "seconds": null,
+   "workload": {
+    "concurrency": 64,
+    "dataset": "64x64x256",
+    "every_steps": 16,
+    "split": ""
+   }
+  },
+  {
+   "detail": "the engine died serving 64x64x256@64/256",
+   "name": "256x256x256@64/256",
+   "pass": null,
+   "ran": false,
+   "reason": "not run",
+   "seconds": null,
+   "workload": {
+    "concurrency": 64,
+    "dataset": "256x256x256",
+    "every_steps": 256,
+    "split": ""
+   }
+  }
+ ]
+}

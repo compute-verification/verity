@@ -1,0 +1,5 @@
+session: build (at most 40 min)
+session: ties (at most 15 min)
+session: checkpoint (at most 40 min)
+session: plain (at most 40 min)
+session: FAILED plain: HTTPError: 64x64x256@64/256: HTTP Error 500: Internal Server Error
