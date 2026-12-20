@@ -85,6 +85,11 @@ every warmup and timed wire digest must be unique. A failed check such as
 conditions in engine order. In the example those are random single-request and
 readable eight-request passes. An invalid or incomplete series cannot establish
 drift. A clean run establishes repeatability only for its observed trials.
+After stable repeats, isolated unpaced fixed-size synthetic trials also compare
+the first request alone and under concurrency on the same engine. The prompt
+profile and lengths must match. The first request fingerprint must agree before
+salting. `stock-load-1-2` means its ordered completion changed between those
+conditions. This does not identify the server's internal batch or the cause.
 Use `--require-paired` separately for performance comparisons.
 
 ## Interleaved control
