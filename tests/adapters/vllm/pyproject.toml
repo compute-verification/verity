@@ -4,7 +4,7 @@
 name = "verity-vllm-tests"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["verity-vllm", "op-circuits"]
+dependencies = ["verity-vllm", "operations"]
 
 [tool.uv]
 package = false

@@ -39,7 +39,7 @@ from verity.circuits.types import Array, Tuple
 
 from operations.linear.matmul_words import DotBf16
 from operations.math.words import BF16, F32
-from operations.unregistered import composite, primitive
+from verity.circuits.defs import composite, primitive
 
 __all__ = ["BN", "KBLOCK_M", "Attention", "AttentionHead", "AttentionHeadV2", "AttentionHeadV3", "AttentionHeadV18", "AttentionV2",
            "AttentionV3", "AttentionV18", "AttnBlock", "AttnBlockV2", "AttnBlockV3", "AttnBlockV5", "Fa3InvSum", "fa2_kblock_n",

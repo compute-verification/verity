@@ -16,6 +16,7 @@ def _boolean_roots() -> list[Any]:
         return bind(G.Matmul, depth=depth, width=width, batch=batch, step=step, routine=routine, output=output, bias=bias)
 
     return [
+        TF32,
         mm(32, 3, H2, "tiled", "f32"),
         mm(32, 3, H3, "tiled", "bf16", batch=2),
         mm(40, 3, H3, "tiled", "bf16"),

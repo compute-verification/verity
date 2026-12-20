@@ -4,7 +4,7 @@
 name = "verity-torch-tests"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["verity-torch", "op-circuits"]
+dependencies = ["verity-torch", "operations"]
 
 # Not an installable package: a workspace member so that its tests run in the workspace environment.
 [tool.uv]
@@ -17,7 +17,7 @@ inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
           "calibration/hardware/cards",
     "adapters/vllm/verity_vllm/__init__.py",
-    "library/circuits/op_circuits",
+    "library/circuits/operations",
 ]
 
 [tool.pytest.ini_options]

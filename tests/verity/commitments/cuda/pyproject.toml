@@ -14,4 +14,4 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/commitments", "verit
           # a device build's target is the first GPU's card file's arch (cuda_build.arch), read as the engine's callers do
           "verity/site/__init__.py", "verity/site/device.py", "verity/channel.py", "calibration/hardware/cards",
           "tests/verity/commitments/randomness/vectors.json",
-          "library/circuits/op_circuits/__init__.py"]
+          "library/circuits/operations/__init__.py"]

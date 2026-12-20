@@ -14,7 +14,7 @@ from verity.circuits.ops.prims import ZERO32, AmpereBF16TcDot16, F2fpBf16
 from verity.circuits.types import Array
 
 from operations.math.words import BF16, F32
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["BiasAdd", "DotBf16", "Gemm", "GemmCoordinate"]
 

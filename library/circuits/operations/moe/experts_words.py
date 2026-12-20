@@ -17,7 +17,7 @@ from verity.circuits.types import Array
 from operations.linear.matmul_words import DotBf16, GemmCoordinate
 from operations.math.words import BF16, F32, I32
 from operations.select.gather_words import gather_bf16
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["MoeExpertCoordinate", "MoeExpertCoordinateW", "MoeExpertGemm", "MoeExpertGemmW", "MoeExpertRow"]
 

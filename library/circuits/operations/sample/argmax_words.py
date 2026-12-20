@@ -15,7 +15,7 @@ from verity.circuits.refs import tuple_of
 from verity.circuits.types import Array, Tuple
 
 from operations.math.words import BF16, I32
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["NEG_INF_BF16", "ArgmaxStep", "TokenSelect", "TokenSelectChunkStep", "TokenSelectChunkV2", "TokenSelectCombineV2",
            "chunks"]

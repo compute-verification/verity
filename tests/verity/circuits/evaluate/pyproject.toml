@@ -5,7 +5,7 @@ description = "The Lean evaluator of descriptor v1 (`verity-evaluate`, this dire
 requires-python = ">=3.12"
 # No dependencies: the tests run in the workspace's environment, against the editable `verity`, and `inputs` keys them
 # on it.
-dependencies = ["op-circuits"]
+dependencies = ["operations"]
 
 # Not an installable package: a workspace member so that its tests run in the workspace environment.
 [tool.uv]
@@ -20,8 +20,8 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 untraced = ["test_difftest.py"]
 # `lake build` reads this package and the base packages (verity/circuits/base and circuits), which it requires by
 # path, with the difftest harness; the Python
-# reference is verity.circuits, with the word primitives the vLLM integration registers (its registry and numerics packages, the
-# package's own `__init__`s it imports through, and the evidence ids `op_circuits` reads), the row
+# reference is verity.circuits, with the word primitives the vLLM integration registers (`operations`, with the
+# package's own `__init__`s it imports through), the row
 # primitives' vectors `security` pins, the vLLM integration's `store_io`, through which the GPU captures held in the
 # evidence store are fetched (and what the store CLI it starts reads of the `research` package), and the L40S captures of SiLU and RoPE the benchmarks hold. The tests build
 # `verity-evaluate` themselves, from those sources, and so declare no `artifacts`; `check` runs them after its Lean steps
@@ -32,9 +32,8 @@ inputs = [
           "verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/base/__init__.py",
           # `verity_difftest`, which builds and drives the evaluator
           "tools/difftest/python/verity_difftest",
-          "library/circuits/op_circuits/registry", "library/circuits/op_circuits/numerics",
-          "library/circuits/op_circuits/__init__.py",
-          "library/circuits/op_circuits/evidence_runs", "library/circuits/op_circuits/evidence.py",
+          "library/circuits/operations", 
+          "library/circuits/operations/__init__.py",
           "security/Definitions/Pouw/PearlC/RowPrimVectors.lean",
           "tests/adapters/vllm/tests/store_io.py",
           "tools/research/src/research/__init__.py", "tools/research/src/research/__main__.py",

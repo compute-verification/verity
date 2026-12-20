@@ -14,7 +14,7 @@ from verity.circuits.codec import register_lazy_family
 from verity.circuits.defs import PrimitiveDefinition as Primitive
 from verity.circuits.types import Array, Value
 
-from operations.unregistered import PrimitiveDefinition
+from verity.circuits.defs import PrimitiveDefinition
 
 __all__ = ["GELU_TABLE", "ROW_WORDS", "TABLES", "WORD_BITS", "table_read", "table_type"]
 

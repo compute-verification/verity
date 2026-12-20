@@ -32,7 +32,7 @@ from verity.circuits.types import Array
 from operations.activation.gated_reference import _silu_cuda_expf_f32 as silu_f32_bits
 from operations.activation.gelu_erf_words import gelu_erf_words
 from operations.math.words import BF16, F32
-from operations.unregistered import composite, primitive
+from verity.circuits.defs import composite, primitive
 
 __all__ = ["TANH_RN_HI", "TANH_RN_LO", "GeluErfBf16", "GeluTanhMulBf16", "SiluMul", "SiluMulBf16", "SiluMulBf16V1", "SiluMulV1",
            "TanhF32Rn", "gelu_tanh_bf16_words", "silu_f32_bits", "tanh_rn_entry"]

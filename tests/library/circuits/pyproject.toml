@@ -1,4 +1,4 @@
-# The suite of the distribution `op-circuits` (library/circuits/pyproject.toml).
+# The suite of the distribution `operations` (library/circuits/pyproject.toml).
 [tool.pytest.ini_options]
 testpaths = ["."]
 pythonpath = ["../../.."]   # the repository root: its tests import others' as `tests.X`, the tests of X
@@ -11,7 +11,7 @@ untraced = ["test_cublas_train.py"]
 # `verity`'s settings registry, whose opt-in flags (`VERITY_ML_*`) some tests read, with the package it sits in
 # `verity_vllm/__init__.py`, which importing this package opens, and the merge_attn_states model the adapter's tests hold
 inputs = ["verity", "tools/config/verity_config/verity_settings.py", "tools/config/verity_config",
-          "adapters/vllm/verity_vllm/__init__.py", "library/circuits/op_circuits",
+          "adapters/vllm/verity_vllm/__init__.py", "library/circuits/operations",
           "calibration/hardware/cards", "tests/adapters/vllm/tests/circuits/merge_attn_states_model.py", "library/circuits"]
 # its tests are independent, and in one process the suite is among the longest of a check's
 parallel = true

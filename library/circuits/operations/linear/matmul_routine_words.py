@@ -23,7 +23,7 @@ from verity.circuits.types import Array
 from operations.linear import matmul as M
 from operations.linear import matmul_reference
 from operations.math.words import BF16, F32
-from operations.unregistered import primitive
+from verity.circuits.defs import primitive
 
 __all__ = ["HopperTf32WgmmaDot8", "MatmulChainWords", "MatmulWords", "on_bits", "words"]
 

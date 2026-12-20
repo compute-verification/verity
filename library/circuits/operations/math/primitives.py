@@ -8,7 +8,7 @@ from operations.math.float import CeilF32, DivisionScaleF32, FmaF32, GreaterThan
 from operations.math.int import BitwiseAnd, BitwiseSelect, BitwiseXor, IntegerSubtract, SignedNarrow, SignedToF32
 from operations.math.libdevice import ExpF32, LogF32, TanhF32
 from operations.math.words import on_bits, word
-from operations.unregistered import PrimitiveDefinition
+from verity.circuits.defs import PrimitiveDefinition
 
 __all__ = ["BitXor", "DivFullScaleAV2", "F32CeilFtz", "F32ExpRn", "F32FmaRm", "F32FmaRmV2", "F32GtStrict", "F32LogRn",
            "F32MaxRef", "F32Sqrt", "F32Sub", "F32SubV2", "F32TanhRn", "I32Sub", "I32ToF32", "I64ToI32", "NvLogf", "NvLogfV2",

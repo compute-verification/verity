@@ -103,6 +103,10 @@
   "Matmul_v1{depth=64,width=1,batch=None,step=HopperBF16WgmmaDot16_v3,routine=('split_k',4,'bf16'),output='bf16',bias=False}": {
    "and": 29136,
    "type": "89fdee3eaa30eab33910559cb6751acccc0a2e74afb59ed45e7946ad06e3be5b64e5167ba0c21068b7a170eea196109618d3d9640f6538dbaef5618bd3b4afee"
+  },
+  "HopperTf32WgmmaDot8_v2": {
+   "and": 6524,
+   "type": "48e98b1af3e2961101f300f7d231e867341b69b8991aede60af95d043a75d81ec49d448bfdc1a5e7abb812fda08714b3f725b685de41597c3e7bf0b59107bf98"
   }
  }
 }

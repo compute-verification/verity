@@ -2,8 +2,8 @@
 
 These are the primitive circuits: the operations ML kernels are built from, such as a floating-point add, a
 tensor-core accumulator step, a cast or a GEMM coordinate. Each is a Definition that says bit for bit what a GPU
-computes, its rounding and its NaN words included. The served kernels' circuits, in the vLLM adapter's
-`op_circuits`, are composed from them.
+computes, its rounding and its NaN words included. The served kernels' circuits, in
+`operations` (`library/circuits/`), are composed from them.
 
 ## Try one
 

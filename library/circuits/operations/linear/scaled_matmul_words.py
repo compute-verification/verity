@@ -8,7 +8,7 @@ from verity.circuits.ops.prims import ZERO32, F2fpBf16, HopperE4m3QgmmaDot32
 from verity.circuits.types import Array
 
 from operations.math.words import BF16, E4M3, F32
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["ScaledMmFp8BlockCoordinate"]
 

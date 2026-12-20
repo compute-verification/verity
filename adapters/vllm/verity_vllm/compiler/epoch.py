@@ -222,9 +222,9 @@ def _key(block: ReplayBlock | Application) -> int | tuple[tuple[int, int], ...]:
     return block.boundary if isinstance(block, ReplayBlock) else block.path
 
 
-LIBRARIES = ("operations", "op_circuits", "verity.circuits", "verity.commitments")
+LIBRARIES = ("operations", "verity.circuits", "verity.commitments")
 """The libraries whose source decides the circuit the compiler emits: the operations' Definitions and their launch rules,
-the op circuits the operations read, the circuit language, and Core's proof-block precheck."""
+the circuit language, and Core's proof-block precheck."""
 
 
 def digest(dispatch: Dispatch) -> str:

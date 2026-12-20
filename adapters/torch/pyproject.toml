@@ -5,7 +5,7 @@ description = "Verity's PyTorch adapter: the translator from a PyTorch module, g
 requires-python = ">=3.12"
 dependencies = [
     "verity",
-    "op-circuits",
+    "operations",
 ]
 
 [project.optional-dependencies]

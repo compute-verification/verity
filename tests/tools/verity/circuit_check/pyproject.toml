@@ -4,7 +4,7 @@
 name = "verity-circuit-check-tests"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["verity-circuit-check", "op-circuits"]
+dependencies = ["verity-circuit-check", "operations"]
 
 # Not an installable package: a workspace member so that its tests run in the workspace environment.
 [tool.uv]
@@ -80,7 +80,7 @@ inputs = ["verity/lean_process.py", "tools/verity/circuit_check", "verity/__init
           "verity/protocols/proof/spot/prover/docket.py",
           "verity/channel.py",
           "verity/circuits", "verity/commitments", "verity/commitments/crypto", "verity/circuits/kernels", "verity/circuits/private_circuits",
-          "verity/commitments/randomness", "library/circuits/op_circuits", "library/circuits/operations", "verity/protocols/proof/flock/prover/python/verity_flock", "verity/commitments/periods",
+          "verity/commitments/randomness", "library/circuits/operations", "verity/protocols/proof/flock/prover/python/verity_flock", "verity/commitments/periods",
           "verity/protocols/accounting/compute/pouw/verifier/__init__.py", "verity/protocols/accounting/compute/pouw/verifier/audit.py", "verity/protocols/accounting/compute/pouw/verifier/salt.py",
           "verity/protocols/accounting/compute/pouw/verifier/protocol.py",
           # circuit/h1window.py imports both, so building the H1 units reads them.
@@ -182,7 +182,7 @@ paths = [
     "benchmarks/numerical/python/verity_numerical/bench",
     "verity/protocols/accounting/network",
     "verity/protocols/accounting/memory/pous",
-    "verity/circuits", "verity/commitments", "library/circuits/op_circuits", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
+    "verity/circuits", "verity/commitments", "library/circuits/operations", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
 ]
 
 [[tool.verity.tests.reads]]
@@ -201,7 +201,7 @@ paths = [
     "verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.circuit-check.py",
     "verity/protocols/accounting/network",
     "verity/protocols/accounting/memory/pous",
-    "verity/circuits", "verity/commitments", "library/circuits/op_circuits", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
+    "verity/circuits", "verity/commitments", "library/circuits/operations", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
 ]
 
 [[tool.verity.tests.reads]]
@@ -215,7 +215,7 @@ paths = [
     "tools/verity/circuit_check/src/circuit_check",
     "verity/protocols/accounting/network",
     "verity/protocols/accounting/memory/pous",
-    "verity/circuits", "verity/commitments", "library/circuits/op_circuits", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
+    "verity/circuits", "verity/commitments", "library/circuits/operations", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
     "verity/protocols/proof/spot/prover/__init__.py", "verity/protocols/proof/spot/prover/produced.py",
     "verity/protocols/proof/spot/prover/served.py",
 ]
@@ -231,7 +231,7 @@ paths = [
     "tools/verity/circuit_check/src/circuit_check",
     "verity/protocols/accounting/network",
     "verity/protocols/accounting/memory/pous",
-    "verity/circuits", "verity/commitments", "library/circuits/op_circuits", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
+    "verity/circuits", "verity/commitments", "library/circuits/operations", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
 ]
 
 [[tool.verity.tests.reads]]

@@ -65,7 +65,7 @@ inputs = [
           # (`verity.runtime.stream.Side`)
           "verity/build.py", "verity/party.py", "verity/protocol.py",
           "verity/circuits", "verity/commitments",
-          "adapters/vllm/verity_vllm/__init__.py", "library/circuits/op_circuits",
+          "adapters/vllm/verity_vllm/__init__.py", "library/circuits/operations",
           "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/pod",
           "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/tool.py",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/policy/__init__.py", "verity/protocols/policy/training_detection/__init__.py", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/compute/pouw/__init__.py",

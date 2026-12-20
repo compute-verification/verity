@@ -85,7 +85,7 @@ HopperTf32WgmmaDot8 = silicon_step(definition(
     "HopperTf32WgmmaDot8", 2,
     lambda C, acc, *ab: fp.tc_dot_tf32(C, acc, [_tf32(C, x) for x in ab[:8]], [_tf32(C, y) for y in ab[8:16]],
                                        TF32_STEP.groups, TF32_STEP.width, TF32_STEP.zero_exponent),
-    (("acc", F32), ("a", Array(8, F32)), ("b", Array(8, F32))), F32, register=False,
+    (("acc", F32), ("a", Array(8, F32)), ("b", Array(8, F32))), F32,
     doc="one accumulator coordinate of the k8 TF32 step on f32 operand words: each rounded to TF32, then `TF32_STEP`'s sum"),
     TF32_STEP)
 

@@ -51,7 +51,7 @@ means = "the input datasets a workload reads its circuits' inputs from: one read
 
 [[tree]]
 path = "library/circuits/"
-means = "the served kernels' circuits (`op_circuits`): their Definitions over verity/circuits/ops, their Boolean versions and fast evaluators; no protocol imports it"
+means = "the circuit library (`operations`): the circuits of what GPU routines compute, one file a mathematical operation, with each one's reference, sidecar and pins; no protocol imports it"
 
 [[tree]]
 path = "tests/"

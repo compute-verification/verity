@@ -11,7 +11,7 @@ from verity.circuits.boolean.trace import definition
 from verity.circuits.ops.boolean.words import sum_mod
 from verity.circuits.types import Array, Value
 
-from operations.unregistered import PrimitiveDefinition
+from verity.circuits.defs import PrimitiveDefinition
 
 __all__ = ["ON_BITS", "NcpAbsMax", "NcpDot16I7", "NcpRneClampI7"]
 
@@ -103,8 +103,7 @@ def _dot_gates(C, acc, *ab):
 
 #: word primitive id -> its Boolean Definition
 ON_BITS = {
-    NcpAbsMax.id: definition("NcpAbsMax", 2, _abs_max_gates, (("m", _F32), ("x", _F32)), _F32, register=False),
-    NcpRneClampI7.id: definition("NcpRneClampI7", 2, _clamp_gates, (("q", _F32),), _I7, register=False),
-    NcpDot16I7.id: definition("NcpDot16I7", 2, _dot_gates, (("acc", _F32), ("a", Array(16, _I7)), ("b", Array(16, _I7))), _F32,
-                              register=False),
+    NcpAbsMax.id: definition("NcpAbsMax", 2, _abs_max_gates, (("m", _F32), ("x", _F32)), _F32),
+    NcpRneClampI7.id: definition("NcpRneClampI7", 2, _clamp_gates, (("q", _F32),), _I7),
+    NcpDot16I7.id: definition("NcpDot16I7", 2, _dot_gates, (("acc", _F32), ("a", Array(16, _I7)), ("b", Array(16, _I7))), _F32),
 }

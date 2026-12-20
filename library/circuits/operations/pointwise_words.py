@@ -10,7 +10,7 @@ from verity.circuits.ops.prims import Bf16ToF32, F2fpBf16
 from verity.circuits.types import Array
 
 from operations.math.words import BF16
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["Bf16MulScalarTensor", "ResidualAdd"]
 

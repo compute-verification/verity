@@ -9,7 +9,7 @@ dependencies = [
     "numpy>=1.26",
     "verity-torch",
     "input-datasets",
-    "op-circuits",
+    "operations",
 ]
 
 # vLLM calls each general plugin in every process it loads plugins in (vllm/plugins/__init__.py)

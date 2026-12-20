@@ -23,7 +23,7 @@ from verity.circuits.types import Array, Tuple, Value
 
 from operations.math.words import BIT, I32
 from operations.select.gather_words import bit_at
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["BLOCK", "MAX_TOKENS_WIDTH", "IngressPrompt", "encode", "id_width", "layout", "length"]
 

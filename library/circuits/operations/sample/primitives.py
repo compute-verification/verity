@@ -11,7 +11,7 @@ from verity.circuits.types import Value
 from operations.math.words import F32, I32
 from operations.sample.nucleus_words import keep_count
 from operations.sample.random_reference import lane, stream_key
-from operations.unregistered import PrimitiveDefinition
+from verity.circuits.defs import PrimitiveDefinition
 
 __all__ = ["GumbelNoiseLane", "GumbelNoiseLaneV2", "GumbelStreamKey", "TopPNumkeep"]
 

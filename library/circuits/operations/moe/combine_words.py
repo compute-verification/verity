@@ -12,7 +12,7 @@ from verity.circuits.refs import Coll, strided_view
 from verity.circuits.types import Array
 
 from operations.math.words import BF16
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["MoeSum", "MoeSumCoordinate"]
 

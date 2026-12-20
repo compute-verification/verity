@@ -68,7 +68,7 @@ inputs = ["verity/protocols/proof/spot/verifier/one_stage/lean_child.py", "verit
           "verity/commitments/lms/lean/Lms",
           "verity/protocols/proof/flock/verifier/lakefile.toml", "verity/protocols/proof/flock/verifier/lake-manifest.json",
           "verity/protocols/proof/flock/verifier/lean-toolchain", "verity/protocols/proof/flock/verifier/Flock",
-          "library/circuits/op_circuits/__init__.py",
+          "library/circuits/operations/__init__.py",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/compute/pouw/__init__.py", "verity/protocols/proof/spot/__init__.py",
           "verity/protocols/proof/spot/verifier/challenger/__init__.py", "verity/circuits/base", "verity/circuits/lean",
           "verity/commitments/lean", "verity/protocols/accounting/compute/pouw/verifier/lean/check"]

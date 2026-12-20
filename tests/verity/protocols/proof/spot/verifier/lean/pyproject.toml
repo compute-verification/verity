@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "The difftest of sampled proofs' one-stage audit in Lean (core_spot) against one_stage's Python."
 requires-python = ">=3.12"
 # `verity` and `verity-difftest` come from the workspace environment, which the tests run in.
-dependencies = ["hypothesis>=6.100", "op-circuits"]
+dependencies = ["hypothesis>=6.100", "operations"]
 
 # Not an installable package: a workspace member so that its tests run in the workspace environment.
 [tool.uv]
@@ -36,7 +36,7 @@ inputs = [
           "calibration/hardware/cards",
           "tests/verity/circuits/stand_in.py", "tests/verity/circuits/pous_session_vectors.json", "tests/verity/circuits/test_supplied.py", "verity/__init__.py", "verity/errors.py", "verity/protocols",
           "verity/protocols/proof/flock/verifier",
-          "verity/circuits", "verity/commitments", "library/circuits/op_circuits", "tools/difftest",
+          "verity/circuits", "verity/commitments", "library/circuits/operations", "tools/difftest",
           "verity/channel.py",
           "verity", "tests/verity/commitments/periods/test_interface.py", "adapters/vllm/verity_vllm/__init__.py",
           "calibration/hardware/cards/rtx-pro-6000-server.toml", "tests/verity/runtime/lean"]

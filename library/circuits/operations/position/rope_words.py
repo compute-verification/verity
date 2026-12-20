@@ -14,7 +14,7 @@ from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
 
 from operations.math.words import BF16
-from operations.unregistered import composite, primitive
+from verity.circuits.defs import composite, primitive
 
 __all__ = ["RoPE", "RoPEHead", "RopeOut", "RopeOutAdd"]
 

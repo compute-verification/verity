@@ -29,7 +29,7 @@ from verity.circuits.refs import Coll, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from operations.math.words import BF16, f32c
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["FUSED_BLOCK", "RMSNormCudaVector8", "RMSNormFusedCuda", "RMSNormFusedCudaV1", "RMSNormFusedCudaVector8V1",
            "RMSNormTriton", "RMSNormTritonV5"]

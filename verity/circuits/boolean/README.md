@@ -23,7 +23,7 @@ reaches is one of these or a 1-bit input.
   coins, every read's time is below its now and the touched list is sorted, every value private.
 
 The Boolean versions of the primitive circuits are [`verity.circuits.ops`](../ops/README.md)'s (`ops.boolean`), and of
-the served kernels the `boolean_*` modules of `op_circuits.registry`; `verity.circuits.ops.boolean.versions.boolean_version`
+the served kernels `operations`' (`operations.on_bits`); `verity.circuits.ops.boolean.versions.boolean_version`
 finds the one a word Definition has.
 
 ## Tests

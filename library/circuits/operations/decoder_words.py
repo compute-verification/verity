@@ -26,7 +26,7 @@ from operations.math.words import BF16, I32
 from operations.norm.rmsnorm_words import RMSNormFusedCuda, RMSNormTriton
 from operations.position.rope_words import RoPE
 from operations.sample.argmax_words import TokenSelect
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["B0_CONFIG", "B1_CONFIG", "SMOL360_CONFIG", "Final", "LayerPost", "LayerPre", "Serve", "kv_type",
            "layer_weights_type", "weights_type"]

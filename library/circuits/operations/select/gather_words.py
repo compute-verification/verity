@@ -14,7 +14,7 @@ from verity.circuits.ops.fp32 import BF16_NAN_F2FP, F32_NAN
 from verity.circuits.types import Array, Value
 
 from operations.math.words import BF16, BIT, E4M3, F32, I32
-from operations.unregistered import PrimitiveDefinition
+from verity.circuits.defs import PrimitiveDefinition
 
 __all__ = ["bit_at", "bit_at_on_bits", "gather_bf16", "gather_e4m3", "gather_f32", "gather_i32"]
 
@@ -76,7 +76,7 @@ def bit_at(width: int) -> Primitive:
 def bit_at_on_bits(width: int):
     """`BitAtx{W}_v2`, `BitAtx{W}_v1` on bits: the multiplexer tree over i's bits."""
     return definition(f"BitAtx{width}", 2, lambda C, word, i: gather(C, i, [[b] for b in word], 0),
-                      (("word", Array(width, BL.BIT)), ("i", Array(32, BL.BIT))), BL.BIT, register=False)
+                      (("word", Array(width, BL.BIT)), ("i", Array(32, BL.BIT))), BL.BIT)
 
 
 for _format in _FORMATS:

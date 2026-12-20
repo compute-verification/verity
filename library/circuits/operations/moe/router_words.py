@@ -22,7 +22,7 @@ from verity.circuits.types import Array, Tuple
 
 from operations.math.primitives import F32FmaRm, F32GtStrict, F32Sub
 from operations.math.words import BF16, F32, I32, f32c
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["ArgmaxStepF32", "MoeRouterTopK", "MoeRouterTopKNorm", "NvExpf"]
 

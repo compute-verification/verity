@@ -23,7 +23,7 @@ from operations.sample.nucleus_body import BodyEngine, live
 from operations.sample.nucleus_keep import SPLIT_COUNTS, keep_word
 from operations.sample.primitives import GumbelNoiseLane, GumbelStreamKey
 from operations.sample.stochastic_words import NEG_INF, GumbelSelectStep, TemperatureScale
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["CHUNK", "GumbelSelectF32V3", "GumbelTopPTokenSelectV3", "TokenSelectV4", "TopPKeepWord", "TopPKeepWordV2", "TopPMaskV4"]
 

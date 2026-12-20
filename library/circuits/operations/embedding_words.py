@@ -6,7 +6,7 @@ from verity.circuits.types import Array
 
 from operations.math.words import BF16, I32
 from operations.select.gather_words import gather_bf16
-from operations.unregistered import composite
+from verity.circuits.defs import composite
 
 __all__ = ["Embedding"]
 

@@ -36,7 +36,7 @@ from operations.sample.nucleus_body import BodyEngine, live
 from operations.sample.nucleus_keep import Engine, keep_word
 from operations.sample.primitives import GumbelNoiseLane, GumbelStreamKey
 from operations.select.gather_words import bit_at
-from operations.unregistered import PrimitiveDefinition, composite
+from verity.circuits.defs import PrimitiveDefinition, composite
 
 __all__ = ["GumbelSelectF32", "GumbelSelectStep", "GumbelTopPTokenSelect", "TemperatureLane", "TemperatureScale", "TopPMask",
            "TopPMaskStep", "topp_mask_word", "topp_mask_word_on_bits"]
@@ -95,8 +95,7 @@ def topp_mask_word_on_bits(width: int) -> CompositeDefinition:
     params, ret = _keep_signature(SimpleNamespace(V=width))
     signature = tuple((n, BL.bit_type(t)) for n, t in params), BL.bit_type(ret)
     return CompositeDefinition(f"TopPMaskWordx{width}", 2, (), lambda S: signature,
-                               lambda B, S, *a: lift_body(bind(_KeepLive, V=width))(B, S, *a), conformance="exact-model-tested",
-                               register=False)
+                               lambda B, S, *a: lift_body(bind(_KeepLive, V=width))(B, S, *a), conformance="exact-model-tested")
 
 
 register_lazy_family(r"^TopPMaskWordx(\d+)_v1$", lambda m: topp_mask_word(int(m[1])))
