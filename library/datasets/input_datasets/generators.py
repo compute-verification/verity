@@ -42,7 +42,34 @@ def token_requests(seed: int, p: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def mixed_token_requests(seed: int, p: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Shuffle classes within each independent cohort. Reuse only the specified leading tokens."""
+    out = []
+    low, high = p["token_ids"]
+    if not p["classes"] or p["cohorts"] < 1:
+        raise ValueError("mixed-token-requests needs classes and a positive cohort count")
+    for cohort in range(p["cohorts"]):
+        records = []
+        for i, spec in enumerate(p["classes"]):
+            prefix = spec.get("prefix_tokens", 0)
+            groups = spec.get("prefix_groups", 0)
+            if (spec["count"] < 1 or not 0 <= prefix < spec["prompt_tokens"][0]
+                    or not 0 <= groups <= spec["count"] or bool(groups) != bool(prefix)):
+                raise ValueError(f"class {i}: invalid count or shared prefix")
+            rng = random.Random(f"{seed}/{cohort}/{i}")
+            rows = token_requests(rng.getrandbits(64), {**spec, "token_ids": p["token_ids"], "sampling": p["sampling"]})
+            if prefix:
+                heads = [[rng.randrange(low, high) for _ in range(prefix)] for _ in range(groups)]
+                for j, row in enumerate(rows):
+                    row["prompt"][:prefix] = heads[j % groups]
+            records.extend(rows)
+        random.Random(f"{seed}/{cohort}/order").shuffle(records)
+        out.extend(records)
+    return out
+
+
 GENERATORS: dict[tuple[str, int], Callable[[int, Mapping[str, Any]], list[Any]]] = {
     ("fixed-window-completions", 1): fixed_window_completions,
     ("token-requests", 1): token_requests,
+    ("mixed-token-requests", 1): mixed_token_requests,
 }

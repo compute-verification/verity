@@ -176,3 +176,33 @@ def test_a_generated_table_given_in_place_reads_as_the_definition_holding_it():
     d = tomllib.loads((D.DEFINITIONS / "glm53_requests_1_8_2.toml").read_text())
     ds = D.generated(d["kind"], d["generated"])
     assert (ds.kind, ds.identity, list(ds)) == (lambda n: (n.kind, n.identity, list(n)))(D.open("glm53_requests_1_8_2"))
+
+
+def test_glm53_synthetic_cohorts_have_independent_prefixes_and_preserve_the_mix():
+    from collections import Counter
+
+    seen = set()
+    for split in ("calibration", "evaluation"):
+        ds = D.open("glm53_mixed_synthetic", split)
+        rows = list(ds)
+        assert rows == list(ds) and len(rows) == 64
+        choices = [(len(r["prompt"]), r["max_tokens"]) for r in rows]
+        assert sum(128 <= n <= 512 and 32 <= k <= 128 for n, k in choices) == 32
+        assert sum(2048 <= n <= 4096 and 128 <= k <= 384 for n, k in choices) == 24
+        assert sum(8192 <= n <= 16384 and 512 <= k <= 1024 for n, k in choices) == 8
+        assert all(r["ignore_eos"] and r["temperature"] == 0 and 0 <= min(r["prompt"])
+                   and max(r["prompt"]) < 154820 for r in rows)
+        heads = Counter(tuple(r["prompt"][:1536]) for r in rows)
+        assert sorted(heads.values()) == [1] * 40 + [6] * 4
+        assert not seen.intersection(heads)
+        seen.update(heads)
+        assert len({tuple(r["prompt"]) for r in rows}) == 64
+
+
+@pytest.mark.parametrize("prefix,groups", [(0, 1), (1, 0), (1, 3), (2, 1), (-1, 1)])
+def test_mixed_requests_refuse_inconsistent_prefix_settings(prefix, groups):
+    from input_datasets.generators import mixed_token_requests
+
+    spec = dict(count=2, prompt_tokens=[2, 4], output_tokens=[1, 2], prefix_tokens=prefix, prefix_groups=groups)
+    with pytest.raises(ValueError, match="shared prefix"):
+        mixed_token_requests(0, dict(cohorts=1, classes=[spec], token_ids=[0, 8], sampling={}))

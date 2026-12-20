@@ -443,3 +443,19 @@ def test_seeded_arrivals_independent_of_tokens(tmp_path: Path) -> None:
     for rate in (-1, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="rate"):
             R.ServingTrial(configuration="c", checkpoint=tmp_path, workloads="1x1x1", rate=rate)
+
+
+def test_completion_budget_is_checked_per_request_even_if_the_total_matches():
+    class Server:
+        def post(self, body):
+            return {"usage": {"completion_tokens": 2}, "choices": [{"token_ids": [7, 8]}]}
+
+    bodies = [{"max_tokens": k, "ignore_eos": True} for k in (3, 1)]
+    with pytest.raises(ValueError, match="request 0: expected exactly 3 completion tokens, got 2"):
+        client.drive(Server(), bodies, 1)
+    for edit in ({"ignore_eos": False}, {"stop": ["end"]}, {"stop_token_ids": [8]}):
+        client.drive(Server(), [bodies[0] | edit], 1)
+        with pytest.raises(ValueError, match="expected at most 1"):
+            client.drive(Server(), [bodies[1] | edit], 1)
+    with pytest.raises(ValueError, match="number of completion choices"):
+        client.drive(Server(), [{"n": 2}], 1)

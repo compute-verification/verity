@@ -1,0 +1,36 @@
+# Synthetic shape and prefix stress test. No real prompts or empirical traffic weights.
+kind = "completion-requests"
+
+[generated]
+generator = "mixed-token-requests"
+version = 1
+seed = 53
+
+[generated.parameters]
+token_ids = [0, 154820]
+sampling = { temperature = 0.0, top_p = 1.0, ignore_eos = true }
+cohorts = 2
+
+# Short independent prompts.
+[[generated.parameters.classes]]
+count = 32
+prompt_tokens = [128, 512]
+output_tokens = [32, 128]
+
+# Six requests per shared context, each with its own suffix.
+[[generated.parameters.classes]]
+count = 24
+prompt_tokens = [2048, 4096]
+output_tokens = [128, 384]
+prefix_tokens = 1536
+prefix_groups = 4
+
+# Longer independent prompts and decode budgets.
+[[generated.parameters.classes]]
+count = 8
+prompt_tokens = [8192, 16384]
+output_tokens = [512, 1024]
+
+[splits]
+calibration = [0, 64]
+evaluation = [64, 128]

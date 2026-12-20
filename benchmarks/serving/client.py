@@ -91,7 +91,12 @@ def drive(server: Transport, requests: Sequence[Mapping[str, Any]], concurrency:
                 pending.append(pool.submit(one, i))
             served = [future.result() for future in pending]
         wall = time.monotonic() - start
-    outputs = [fingerprint(s) for s in served]
+    outputs = []
+    for i, (body, sample) in enumerate(zip(requests, served, strict=True)):
+        try:
+            outputs.append(fingerprint(sample, body))
+        except ValueError as e:
+            raise ValueError(f"request {i}: {e}") from e
     figures = summary([(s.end - s.sent + s.lag, s.tokens) for s in served], wall)
     if arrivals is not None:
         lags = [s.lag for s in served]
@@ -104,12 +109,22 @@ def drive(server: Transport, requests: Sequence[Mapping[str, Any]], concurrency:
     return figures, outputs
 
 
-def fingerprint(sample: Sample) -> str:
+def fingerprint(sample: Sample, body: Mapping[str, Any] | None = None) -> str:
     """Validate and hash every choice after the measured interval."""
     ids = [c.get("token_ids") for c in sample.response.get("choices", ())]
     if (not ids or any(not isinstance(row, list) or not row or any(type(t) is not int or t < 0 for t in row)
                        for row in ids) or type(sample.tokens) is not int or sum(map(len, ids)) != sample.tokens):
         raise ValueError("missing or inconsistent completion token IDs")
+    if body is not None:
+        if len(ids) != body.get("n", 1):
+            raise ValueError("unexpected number of completion choices")
+        limit = body.get("max_tokens")
+        fixed = body.get("ignore_eos") is True and not body.get("stop") and not body.get("stop_token_ids")
+        if limit is not None:
+            for row in ids:
+                if len(row) > limit or (fixed and len(row) != limit):
+                    expected = "exactly" if fixed else "at most"
+                    raise ValueError(f"expected {expected} {limit} completion tokens, got {len(row)}")
     return emissions.token_digest(ids)
 
 

@@ -219,6 +219,27 @@ driver retains interval metrics in `parts.json`. Its standard ratios continue to
 whole pass. Interval metrics alone do not certify sustainability. Check backlog across repeated
 intervals, stock drift, dispatch lag and server queue depth before interpreting capacity.
 
+### Synthetic mixed traffic
+
+Use [glm53_mixed_synthetic](../../library/datasets/definitions/glm53_mixed_synthetic.toml)
+with split `calibration` for stock tuning and `evaluation` for held-out checks. For example,
+`glm53_mixed_synthetic:evaluation@32` schedules 64 requests with at most 32 active HTTP workers.
+Repeat the workload in the list for repeated measurements. Each split shuffles 32 short,
+24 shared-context and 8 long requests. Four groups of six share 1,536 prompt tokens.
+Unique suffixes keep recorder matching unambiguous. Named datasets repeat their prompts
+during warmup. Use `--prefix-policy isolated` to prevent whole-prompt reuse across passes
+while preserving sharing within each pass. Reserve shared mode for an intentional hot-cache test.
+
+These are synthetic lengths and frequencies. The requests have independent random token IDs
+outside shared prefixes and fixed greedy output budgets. They do not reproduce text semantics,
+multi-turn dependencies, cancellation or real user traffic. Calibrate against an approved
+trace before interpreting results as production overhead. Check the scheduled horizon and
+window sample size at each rate. A short fixture cannot establish sustained capacity.
+
+The client checks the number of choices and each choice's length after timing. When
+`ignore_eos` is true and no explicit stop conditions apply, every choice must deliver
+exactly `max_tokens`. Equal totals across requests cannot compensate for truncation.
+
 ### Screen one offered load
 
 Pass `--limits limits.json` to the offline report with exactly three positive numbers in
