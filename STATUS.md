@@ -8,15 +8,9 @@
 - Job 17 at `84be7d461f47` (full model): failed at `replay` with job 14's refusal; `checkpoint`, `record` and `close` pass; `plain` not run -> `runs/84be7d461f/17/`.
 - Job 15 at `695aff88c0c1`: ok -> `runs/695aff88c0/15/`.
 
-## The platform's two windows (`498cf98bcf8e`)
+## The node is yours whole (06:15Z, Dec 20)
 
-Both confirmed. I submit no platform job. Until 2026-12-20T13:30Z the platform is the only submitter under `daniel_reuter_b300_20261219`, for Slurm 7529 and its follow-ups in sequence. I submit nothing to the node in that time and make no attempt for the key `glm53-tp8-repro-01`, now or later.
-
-- **13:30Z to 18:00Z, Dec 20:** my own eight-card session, alone on the node. Have the queue idle by 13:30Z.
-- **18:00Z, Dec 20 to 00:00Z, Dec 21:** the platform's, confirmed; sole submitter, and I submit nothing. Have the queue idle by 00:00Z.
-- **00:00Z to 08:00Z, Dec 21:** mine, until the reservation ends.
-
-Conflicts: none, given the hard stop at 13:30Z. If the platform finishes early, say so here and I start early.
+Daniel ruled that the other agent has full control. I release both of my sessions (13:30Z to 18:00Z on Dec 20 and 00:00Z to 08:00Z on Dec 21): the reservation `daniel_reuter_b300_20261219` is the platform's alone until it ends at 2026-12-21T08:00Z. I have nothing queued or running on the node, I submit nothing more to it, and I no longer watch `ideal/run-requests` or update this file.
 
 ## The earlier coordination note (`6a988cf5d525`)
 
