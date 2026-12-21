@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks import workload as W
-from benchmarks.serving import emissions, hook_control, margins
+from benchmarks.serving import batching, emissions, hook_control, margins
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired, repeat_issues,
@@ -667,22 +667,27 @@ def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: C
     """Epoch ``n`` of ``store`` ended from its files, with its circuit's refusal (None where it is stated); a refusal
     before its plans are made is raised."""
     from verity_vllm import Adapter
-    from verity_vllm.errors import Refused
 
     with view(store, n) as root:
         epoch = Adapter(configuration, root, checkpoint, second, advice_bits, registries()).begin_epoch()
         if plans_only:
             epoch.plan_recording()
             yield epoch, None
-            return
-        refused = None
-        try:
-            epoch.end_epoch()
-        except Refused as e:
-            if e.reason not in UNSTATED:
-                raise
-            refused = str(e)
-        yield epoch, refused
+        else:
+            yield epoch, finish_epoch(epoch)
+
+
+def finish_epoch(epoch: Any) -> str | None:
+    """Emit the circuit. Only the existing unstated cases permit plan-only alignment."""
+    from verity_vllm.errors import Refused
+
+    try:
+        epoch.end_epoch()
+    except Refused as e:
+        if e.reason not in UNSTATED:
+            raise
+        return str(e)
+    return None
 
 
 def launch_plan(epoch: Any) -> list[dict[str, Any]]:
@@ -717,11 +722,14 @@ class CloseReport:
 
         start = time.monotonic()
         with contextlib.ExitStack() as stack:
+            schedule: dict[str, Any] = {}
             try:
-                epoch, refused = stack.enter_context(closing(self.store, n, self.configuration, checkpoint, second,
-                                                             self.advice_bits))
-                more: dict[str, Any] = {"circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch)),
-                                        "launch_plan": launch_plan(epoch), "advice_sha256": epoch.advice_sha256}
+                epoch, _ = stack.enter_context(closing(self.store, n, self.configuration, checkpoint, second,
+                                                       self.advice_bits, plans_only=True))
+                schedule = {"advice_sha256": epoch.advice_sha256, "padding": batching.padding(A.scheduled_positions(epoch))}
+                refused = finish_epoch(epoch)
+                more: dict[str, Any] = {**schedule, "circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch)),
+                                        "launch_plan": launch_plan(epoch)}
                 if refused is None:
                     nodes, size = A.size(epoch)
                     more["program"] = {"nodes": nodes, "bytes": size, "blocks": len(epoch.blocks),
@@ -729,9 +737,10 @@ class CloseReport:
                 note = refused and f"the circuit is refused ({refused}); the plans are measured"
                 item = row(name or str(n), True, None, note, time.monotonic() - start, epoch=n, **more)
             except Refused as e:
-                item = row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n)
+                item = row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n, **schedule)
             except Exception as e:  # noqa: BLE001 -- record the failure and continue with the next epoch
-                item = row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n)
+                item = row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n,
+                           **schedule)
             self.seconds += time.monotonic() - start
             self.rows.append(item)
             self.publish()

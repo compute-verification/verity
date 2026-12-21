@@ -30,7 +30,10 @@ def publish(root: Path, arm: str, seconds: float, **edit) -> None:
 def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: Path) -> None:
     for arm, seconds in (("plain", 1), ("settings", 1.25), ("record", 2)):
         publish(tmp_path, arm, seconds)
+    totals = {"steps": 2, "scheduled": 36, "launched": 48, "extra": 12}
+    padding = {**totals, "padded": [{"scheduled": 18, "launched": 24, "steps": 2}]}
     write_json(tmp_path / "close/close.json", {"epochs": [{"epoch": 0, "seconds": 1000, "pass": True,
+                                                           "padding": padding,
                                                            "prechecked": {"accepted": 1, "calls": 5}}]})
     result = report(tmp_path)
     costs = result["comparisons"]
@@ -39,6 +42,7 @@ def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: P
     assert costs["record_over_settings"]["w"]["median"]["extra_percent"] == pytest.approx(60)
     assert costs["settings_over_plain"]["w"]["median"]["extra_percent"] == pytest.approx(25)
     assert result["other_phases"]["close"][0]["prechecked"] == {"accepted": 1, "calls": 5}
+    assert result["other_phases"]["close"][0]["padding"] == totals
 
 
 @pytest.mark.parametrize("edit", [{"requests_sha256": "c" * 64}, {"warmup_sha256": "f" * 64},

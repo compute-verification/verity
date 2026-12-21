@@ -10,6 +10,17 @@ from benchmarks.serving.traffic import workloads
 from verity_vllm import advice as A
 
 
+def test_graph_padding_counts_launch_positions_once_per_step():
+    from benchmarks.serving.batching import padding
+
+    sizes = [(1, 1), (48, 48), (18, 24), (12, 12), (18, 24), (17, 24)]
+    assert padding(iter(sizes)) == {
+        "steps": 6, "scheduled": 114, "launched": 133, "extra": 19,
+        "padded": [{"scheduled": 17, "launched": 24, "steps": 1},
+                   {"scheduled": 18, "launched": 24, "steps": 2}]}
+    assert padding(iter([(18, 18)]))["padded"] == []
+
+
 def measured(tmp_path, groups):
     w, = workloads("2x16x20/2")
     records = []

@@ -1099,6 +1099,7 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     replays = [b for b in blocks if isinstance(b, ReplayBlock)]
     applied = [b for b in blocks if isinstance(b, Application)]
     assert [(b.boundary, b.steps) for b in replays] == [(0, range(0, 2)), (1, range(2, 4))]
+    assert list(M.scheduled_positions(epoch)) == [(1, 1)] * 4
     assert {a.call.step for a in applied} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)

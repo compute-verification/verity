@@ -124,6 +124,7 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
             for epoch in epochs[phase]:
                 row = {k: epoch.get(k) for k in ("epoch", "pass", "reason", "seconds", "timings")}
                 for field, keys in (("aligned", ("planned", "aligned", "steps", "steps_tokens_equal")),
+                                    ("padding", ("steps", "scheduled", "launched", "extra")),
                                     ("prechecked", ("accepted", "calls"))):
                     if field in epoch:
                         row[field] = {k: epoch[field].get(k) for k in keys}

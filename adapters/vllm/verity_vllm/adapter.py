@@ -318,6 +318,14 @@ def planned_launches(epoch: Epoch) -> Iterator[tuple[int, int, tuple[int, ...]]]
             yield block.boundary, step, tuple(map(len, epoch._compiler.plan(step).launches))
 
 
+def scheduled_positions(epoch: Epoch) -> Iterator[tuple[int, int]]:
+    """Scheduled and launched positions per planned step, including control requests, once across all ranks."""
+    for block in epoch._compiler.replay_blocks:
+        for step in block.steps:
+            record = epoch._compiler.scheduled(step).step
+            yield sum(span.length for span in record.spans), record.launch_tokens
+
+
 def capture_steps(epoch: Epoch) -> int:
     """Run the second engine with alignment's retention plan. The recording engine saves the observations.
 
