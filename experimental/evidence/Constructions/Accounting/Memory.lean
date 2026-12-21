@@ -93,6 +93,6 @@ def protocol {I : Exchange.Inputs} (data : I Exchange.prover → Encoded)
     (fun s q w =>
       let d := data w
       openPass d.blocks d.leaves d.blind s q)
-    (fun s rt q b r => checkPass (reg r) s rt q b)
+    (pure fun s rt q b r => checkPass (reg r) s rt q b)
 
 end Verity.P2Store

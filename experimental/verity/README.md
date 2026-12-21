@@ -37,6 +37,21 @@ The parent gives [SPOT](protocols/proof/SPOT.lean) the commitments to the inputs
 
 The request is a local expression. Passing it to the base argument adds no message. A malformed request fails the check. The [local correctness theorem](../security/README.md#3-spot) explains why each stage-two block must use the original commitment wherever it shares a value with its parent.
 
+### Sharing a commitment
+
+The parent arranges for one party to send a commitment once. It passes the resulting expression to each check that needs it. Passing an expression adds no message. The party evaluating it must have sent or received every message it refers to.
+
+In the [matrix example](../evidence/Examples/Shared.lean), SPOT selects a row and then a tile. PoUW samples a first-column tile independently. PoUB checks a timed pass over the store.
+
+| What gets fixed | When | Who uses it |
+|---|---|---|
+| The registered right operand | The verifier sends its existing commitments before either challenge sequence | SPOT and PoUW check the same operand positions. The memory attester compares them with its registered store. |
+| The results and both first-column products before peeling | After the work salt, before SPOT and PoUW sample | SPOT checks the selected tile. PoUW reuses the first-column commitments. |
+| The second-column product before peeling in the selected row | Between SPOT challenges | SPOT alone |
+| The pass receipt | After the memory seed, before the opening challenge and by the deadline | PoUB alone |
+
+Fix a shared value by the earliest deadline any check imposes. If a required input arrives later, that schedule is impossible. Also check that each recipient may learn the commitment and any link between its uses. If two constructions encode the value differently, the parent must establish that both encodings refer to the same value. The [joint example](../evidence/joint/Products.lean) checks the conversion from opened BF16 rows to FP32 operands and the padded bytes used for storage.
+
 ## What each component supplies
 
 | Component | What the protocol does | What the caller supplies |

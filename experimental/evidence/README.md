@@ -6,6 +6,8 @@ Run `bash check.sh` from the directory above this one for the [standalone matrix
 
 The [two-stage SPOT example](Examples/SPOT.lean) commits to two computations of a double negation. The first challenge chooses one computation. The second chooses one negation. All 16 combinations of the challenges, test randomness and a changed or unchanged intermediate bit run through the party loop. The same protocol runs under the recursion wrapper with both the original and an altered private input. The example discloses the witness and uses a transparent commitment. It tests wiring and message order. It gives no privacy guarantee.
 
+[Sharing commitments](Examples/Shared.lean) runs two-stage SPOT, a Pearl+ opening and a timed memory pass in one schedule. Read [the schedule](../verity/README.md#sharing-a-commitment) first. The example uses transparent openings, a small arithmetic model and supplied clock readings. It checks all 16 combinations of four binary selections at one work salt and one memory seed. It also checks which changes to a product can escape sampling, a disagreement about the registered operand, a late receipt and a check that refers to a message the attester never received. These are tests of composition. They establish no privacy, sampling error rate or physical resource bound.
+
 The optional checks below also use the full Verity checkout. Run them from its `experimental/` directory.
 
 ## vLLM replay on CPU

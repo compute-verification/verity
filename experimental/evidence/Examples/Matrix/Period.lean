@@ -30,7 +30,7 @@ def memoryAccounting : Script Input Unit := do
     (fun s w => Store.receipts w.resident s)
     (fun _ _ m => m.audit.position)
     (fun s q w => Store.opening w.resident (Store.plan s (Store.position q)))
-    (fun s receipts q opening m => Store.checkPass m.audit m.clock s receipts q opening)
+    (pure fun s receipts q opening m => Store.checkPass m.audit m.clock s receipts q opening)
 
 def networkAccounting (roots : Expr Verity.Matrix.Payload) : Script Input Unit :=
   networkReport (pure Link.report)
