@@ -13,7 +13,7 @@ from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from . import compiler, corpus, require
 from .conjectures.coverage import ADVICE, BATCH, CONTEXT, DEPTH, WIDTH, witness
-from .experiments.continuation import RATES, locked
+from .experiments.continuation import locked, valid_rate
 from .matrices import products
 from .programs.transformer import Decoder
 from .programs.updates import PROGRAMS, Adapter, adapt, phases
@@ -207,7 +207,7 @@ def main(argv):
     p.add_argument("--arm", choices=PROGRAMS, action="append")
     p.add_argument("--lock", action="append", help="arm,lr,steps as in continuation")
     p.add_argument("--steps", type=int, help="total batches including any dense step")
-    p.add_argument("--lr", type=float, choices=RATES)
+    p.add_argument("--lr", type=float)
     p.add_argument("--advice", type=int, default=ADVICE)
     a = p.parse_args(argv)
     arms = a.arm or list(PROGRAMS)
@@ -219,13 +219,18 @@ def main(argv):
         trials = locked(a.lock)
     else:
         trials = [
-            (arm, a.lr or 0.003, a.steps if a.steps is not None else 17) for arm in arms
+            (
+                arm,
+                a.lr if a.lr is not None else 0.003,
+                a.steps if a.steps is not None else 17,
+            )
+            for arm in arms
         ]
     require(len(set(trials)) == len(trials) and a.advice >= 0, "invalid build settings")
     for arm, rate, n in trials:
         require(
             arm in PROGRAMS
-            and rate in RATES
+            and valid_rate(rate)
             and 1 + bool(PROGRAMS[arm].dense) <= n <= 1024,
             "invalid trial",
         )

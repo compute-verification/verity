@@ -102,6 +102,20 @@ class Programs(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         check(plan, budget, initial, trace, payload)
 
+    def test_scale_fold(self):
+        start = Decoder(8, 6, 4)
+        x = torch.randint(256, (2, 5))
+        for arm in ("scale", "scale-norm", "scale-norm-last"):
+            model = adapt(start, arm)
+            torch.testing.assert_close(model(x), start(x))
+            trained = run_program(model, arm, [x, x], 0.01, 2, [2], lambda m: m)[0]
+            self.assertEqual(trained.state_dict().keys(), start.state_dict().keys())
+            torch.testing.assert_close(model(x), trained(x))
+            self.assertFalse(
+                torch.equal(start.blocks[-1].out.weight, trained.blocks[-1].out.weight)
+            )
+            self.assertEqual(witness(arm, 28, 0)["uncovered_macs"], 0)
+
     def test_versions(self):
         first, last = [witness("spread-dense-" + s, 17) for s in ("first", "last")]
         self.assertEqual(first["macs"], last["macs"])

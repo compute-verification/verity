@@ -58,6 +58,12 @@ eight independent starts (11601–11608 for this study). A new selection needs
 fresh confirmation. CPU smoke tests use a separate profile with smaller
 widths and one eighth the steps. Never pool profiles.
 
+For a search over different stopping points or rates in one invocation,
+use `search --lock spread,0.003,16 --lock scale,0.01,24`. Each lock
+reports its terminal score on the search panel. Search allows distinct
+settings of the same program. Confirmation allows one setting per program.
+An explicit rate must be finite and positive. The default rate grid is fixed.
+
 Collect the emitted JSON lines in separate private files. Score the two
 phases against the matched reference without repeating training.
 
@@ -253,9 +259,18 @@ are opt-in.
 | `spread`, `lora-5x4`, `lora-3x8`, `local` | Adapt the top 6, 5, 3 or 1 blocks at ranks 4, 4, 8 or 24 |
 | `fixed-6x4` vs `spread` | Freeze the first factor and train only the second |
 | `spread-dense-first` vs `spread-dense-last` | Move one dense AdamW batch at 0.0003 across the adapter phase |
+| `scale`, `scale-norm`, `scale-norm-last` | Rescale activation channels before frozen attention output and feed-forward down projections, optionally fitting LayerNorm too |
 | `norm`, `norm-last`, `attn-out-norm-last` | Move learning into normalization, then allow one projection |
 | `accumulate` vs `full` | Average gradients across the entire stream before a single clipped update |
 | `ternary`, `ternary-top4` | Train sparse ternary deltas on one or four blocks with a straight-through gradient |
+
+The scale programs multiply each channel by a learned scalar before the
+projection. Only the final readout folds those scalars into the columns
+of the weight matrix. The returned predictor has the original architecture.
+The matrix screen leaves these elementwise multiplies and the fold unpriced.
+A weights-only witness can use the initial projection words throughout.
+A full circuit comparison must include both operations and account for
+rounding when the scale is folded.
 
 Steps count **batches**, including the dense batch. The dense phase updates
 the base with unmerged factors frozen. The other phase updates factors with

@@ -21,6 +21,47 @@ class Continuation(unittest.TestCase):
         self.assertEqual(counts[-2:], [12288, 12288])
         self.assertGreater(counts[0], counts[1])
 
+    def test_terminal_search(self):
+        import json
+        from unittest.mock import patch
+
+        trials = [("scale", 0.01, 16), ("scale", 0.003, 23)]
+        rows = [
+            dict(
+                arm=arm,
+                lr=lr,
+                checkpoints=[n],
+                loss=[2.0],
+                trainable=1,
+                seed=7,
+                phase="search",
+            )
+            for arm, lr, n in trials
+        ]
+        args = (
+            "search --device rocm --data unused --seed 7 "
+            "--lock scale,0.01,16 --lock scale,0.003,23"
+        ).split()
+        with (
+            patch.object(c, "setup"),
+            patch.object(c.task, "data", return_value=(None, None)),
+            patch.object(c, "run", return_value=rows) as run,
+            patch.object(c.task, "emit") as emit,
+        ):
+            c.main(args)
+            self.assertTrue(run.call_args.kwargs["terminal_only"])
+            result = json.loads(json.dumps(emit.call_args.args[0]))
+            decoded = c.unpack(result)
+            self.assertEqual(
+                [(r["arm"], r["lr"], r["checkpoints"][0]) for r in decoded], trials
+            )
+            self.assertTrue(all(r["phase"] == "search" for r in decoded))
+            with self.assertRaises(ValueError):
+                c.main(["confirm", *args[1:]])
+        self.assertFalse(
+            any(c.valid_rate(r) for r in (0, -1, float("inf"), float("nan")))
+        )
+
     def test_packed_curve(self):
         import json
 

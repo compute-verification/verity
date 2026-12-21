@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import math
 import os
 from pathlib import Path
 
@@ -24,7 +25,7 @@ RATES = (0.0003, 0.001, 0.003)
 REFERENCE = (128, 256, 512, 1024, 1536, 2048, 2253, 2560, 3072, 4096)
 
 
-def run(text, valid, seed, width, phase, trials, meta):
+def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
     gpu = text.is_cuda
     batch, ctx, depth, scale = (64, 256, 6, 1) if gpu else (4, 32, 6, 8)
     split = len(valid) // 2
@@ -65,6 +66,7 @@ def run(text, valid, seed, width, phase, trials, meta):
         steps = (
             list(range(16 // scale, limit + 1, 16 // scale))
             if phase == "search"
+            and not terminal_only
             and not PROGRAMS[arm].terminal
             and limit % (16 // scale) == 0
             else [limit]
@@ -134,6 +136,10 @@ def unpack(row):
     ]
 
 
+def valid_rate(rate):
+    return math.isfinite(rate) and rate > 0
+
+
 def locked(values):
     return [(arm, float(lr), int(n)) for arm, lr, n in (v.split(",") for v in values)]
 
@@ -147,7 +153,7 @@ def main(argv):
     p.add_argument("--output", type=Path)
     p.add_argument("--width", type=int)
     p.add_argument("--arm", choices=PROGRAMS)
-    p.add_argument("--lr", type=float, choices=RATES)
+    p.add_argument("--lr", type=float)
     p.add_argument("--steps", type=int)
     p.add_argument(
         "--lock", action="append", help="arm,lr,steps for paired confirmation"
@@ -166,20 +172,23 @@ def main(argv):
     trials = [
         (arm, lr, limit)
         for arm in ([a.arm] if a.arm else ARMS)
-        for lr in ([a.lr] if a.lr else RATES)
+        for lr in ([a.lr] if a.lr is not None else RATES)
     ]
     if a.lock:
         require(
-            a.phase in ("confirm", "resolution")
+            a.phase in ("search", "confirm", "resolution")
             and all(v is None for v in (a.lr, a.arm, a.steps)),
-            "use locked settings for confirmation or resolution",
+            "use locks alone for search, confirmation or resolution",
         )
         trials = locked(a.lock)
-        require(len({x[0] for x in trials}) == len(trials), "duplicate arm")
+        if a.phase == "search":
+            require(len(set(trials)) == len(trials), "duplicate search setting")
+        else:
+            require(len({x[0] for x in trials}) == len(trials), "duplicate arm")
     for arm, lr, n in trials:
         require(
             arm in PROGRAMS
-            and lr in RATES
+            and valid_rate(lr)
             and 0 < n <= (1024 if gpu else 128)
             and (not PROGRAMS[arm].dense or n >= 2),
             "invalid trial",
@@ -192,7 +201,7 @@ def main(argv):
             and trials[0][2] <= 32,
             "resolution requires common locked length up to 32",
         )
-    if gpu and a.phase == "search":
+    if gpu and a.phase == "search" and not a.lock:
         require(len(trials) * limit // 16 <= 480, "split large grids by method")
     root = a.output
     if not gpu and root is None:
@@ -214,6 +223,7 @@ def main(argv):
             a.phase,
             trials,
             meta,
+            terminal_only=bool(a.lock),
         ):
             if root:
                 corpus.append(root, row)
@@ -222,7 +232,7 @@ def main(argv):
             else:
                 task.emit(row)
         if packed:
-            if a.phase == "confirm":
+            if a.phase == "confirm" or (a.phase == "search" and a.lock):
                 result = dict(packed[0])
                 for key in ("arm", "lr", "checkpoints", "loss", "trainable"):
                     result.pop(key)

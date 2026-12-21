@@ -25,6 +25,7 @@ class Update:
     optimizer: str = "adamw"
     accumulate: bool = False
     ternary: bool = False
+    scale: bool = False
 
     @property
     def terminal(self):
@@ -51,6 +52,9 @@ PROGRAMS = {
 }
 PROGRAMS.update(
     {
+        "scale": Update(scale=True, layers=6),
+        "scale-norm": Update(mask="norm", scale=True, layers=6),
+        "scale-norm-last": Update(mask="norm-last", scale=True),
         "local": Update(rank=24),
         "spread": Update(layers=6, rank=4),
         "rank16_vocab": Update(mask="vocab", rank=16),
@@ -93,6 +97,18 @@ class Adapter(nn.Module):
 
     def delta(self):
         return self.b.weight @ self.a.weight
+
+
+class ChannelScale(nn.Module):
+    """Change the input channels of a frozen projection, folding once for readout."""
+
+    def __init__(self, base):
+        super().__init__()
+        self.base = base
+        self.gain = nn.Parameter(base.weight.new_ones(base.in_features))
+
+    def forward(self, x):
+        return self.base(x * self.gain.to(x.dtype))
 
 
 class Ternary(nn.Module):
@@ -141,6 +157,11 @@ def adapt(start, arm):
                 layer.weight.requires_grad_(mask != "shift")
         if "norm-last" in mask:
             model.norm.requires_grad_(True)
+    if rule.scale:
+        require(rule.layers <= len(model.blocks), "insufficient depth")
+        for b in model.blocks[-rule.layers :]:
+            b.ff[2] = ChannelScale(b.ff[2])
+            b.out = ChannelScale(b.out)
     if rule.rank or rule.ternary:
         require(rule.layers <= len(model.blocks), "insufficient depth")
         for b in model.blocks[-rule.layers :]:
@@ -157,12 +178,17 @@ def adapt(start, arm):
 
 @torch.no_grad()
 def predictor(model):
-    if not any(isinstance(m, (Adapter, Ternary)) for m in model.modules()):
+    if not any(
+        isinstance(m, (Adapter, Ternary, ChannelScale)) for m in model.modules()
+    ):
         return model
     merged = copy.deepcopy(model)
     for name, m in list(merged.named_modules()):
-        if isinstance(m, (Adapter, Ternary)):
-            m.base.weight.add_(m.delta())
+        if isinstance(m, (Adapter, Ternary, ChannelScale)):
+            if isinstance(m, ChannelScale):
+                m.base.weight.mul_(m.gain)
+            else:
+                m.base.weight.add_(m.delta())
             merged.set_submodule(name, m.base)
     return merged
 
