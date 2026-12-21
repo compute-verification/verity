@@ -57,6 +57,29 @@ class Frontend(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             derive(trace(lambda i: i * i, jnp.arange(2, dtype=jnp.int32)))
 
+    def test_compact_views(self):
+        # Exercise both non-leading mapped axes and repeated unbatched arguments.
+        x = jnp.arange(2 * 257 * 2 * 2, dtype=jnp.float32).reshape(2, 257, 2, 2)
+        check(lambda x: x.transpose(0, 1, 3, 2), x)
+        check(lambda x: jnp.broadcast_to(x[:, None], (2, 2, 257, 2, 2)), x)
+        check(lambda x: jnp.concatenate((x, x), -1), x)
+        check(lambda x: x @ x.T, jnp.ones((1, 257), jnp.float32))
+        check(
+            lambda x: jnp.argmax(x, -1), jnp.array([[1.0, 2.0, 2.0], [2.0, 1.0, 0.0]])
+        )
+        check(
+            lambda x: jnp.arange(x.shape[0], dtype=jnp.int32),
+            jnp.zeros((1025,), jnp.int32),
+        )
+
+    def test_reverse(self):
+        def f(x):
+            return jax.lax.scan(
+                lambda acc, v: (acc + v, acc - v), jnp.float32(0.0), x, reverse=True
+            )
+
+        check(f, jnp.arange(7, dtype=jnp.float32))
+
     def test_products(self):
         x = jnp.arange(24, dtype=jnp.float32).reshape(2, 3, 4)
         check(lambda a, b: a @ b, x, x.swapaxes(1, 2))

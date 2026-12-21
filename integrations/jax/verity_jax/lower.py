@@ -11,7 +11,7 @@ from verity.circuits import Program, bind
 from verity.circuits.defs import CompositeDefinition
 from verity.circuits.ops.prims import const
 from verity.circuits.ops.scalar import F32Neg
-from verity.circuits.refs import Coll, concat, strided_view, tuple_of
+from verity.circuits.refs import Affine, Coll, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple, Value
 
 from .structure import matrix
@@ -79,14 +79,17 @@ def emit(builder, graph, args, path):
             shape = e.invars[0].aval.shape
             widths = [int(d) * prod(shape[axis + 1 :]) for d in e.params["sizes"]]
             outer = prod(shape[:axis])
-            if min(widths) <= 0 or outer * len(widths) > 65536:
+            if min(widths) <= 0:
                 raise NotImplementedError(
                     "split requires too many runs or an empty result"
                 )
+            source = affine(builder, xs[0], site)
             ys = []
             offset = 0
             for width in widths:
-                refs = strided_view(xs[0], offset, width, sum(widths), 1, outer * width)
+                refs = strided_view(
+                    source, offset, width, sum(widths), 1, outer * width
+                )
                 ys.append(Coll(Array(outer * width, F), refs))
                 offset += width
         elif e.primitive.name == "scan":
@@ -102,16 +105,31 @@ def emit(builder, graph, args, path):
 
 def scan(builder, e, xs, site):
     p = e.params
-    if p["reverse"] or not p["num_carry"] or not p["length"]:
-        raise NotImplementedError("expected a forward scan with carry")
+    if not p["num_carry"] or not p["length"]:
+        raise NotImplementedError("expected a scan with carry")
     n, s, c = p["length"], p["num_consts"], p["num_carry"]
+
+    def ordered(x):
+        if not p["reverse"] or n == 1:
+            return x
+        if n > 65536:
+            raise NotImplementedError("too many reverse scan segments")
+        width = x.type.elem.leaves
+        return Coll(
+            x.type,
+            concat(
+                [x.refs.slice(i * width, (i + 1) * width) for i in reversed(range(n))]
+            ),
+        )
+
     shared = xs[:s]
     init = tuple_of(*xs[s : s + c])
     graph = p["jaxpr"]
     g = graph.jaxpr
     elements = list(map(tensor, g.invars[s + c :]))
     sequences = [
-        x.reshape(Array(n, t)) for x, t in zip(xs[s + c :], elements, strict=True)
+        ordered(x.reshape(Array(n, t)))
+        for x, t in zip(xs[s + c :], elements, strict=True)
     ]
     outputs = list(map(tensor, g.outvars[c:]))
 
@@ -147,11 +165,46 @@ def scan(builder, e, xs, site):
                 ),
             )
         )
+
         offset += t.leaves
-    return result
+    return result[:c] + [ordered(x) for x in result[c:]]
 
 
-def view(x, shape, target, axes):
+def affine(b, x, site):
+    """Give a composed view one reference origin before applying a further stride."""
+    if isinstance(x.refs, Affine):
+        return x
+    return b.call(definition(site + "_wire", [x.type], x.type, lambda _, a: a), x)
+
+
+def permute(b, x, shape, target, axes, site):
+    """Move one axis to the front per batch. A wire-only callee costs zero gates."""
+    elem = x.type.elem
+    order = [axis for axis, d in zip(axes, shape, strict=True) if d != 1]
+    for axis in reversed(range(len(target))):
+        if target[axis] == 1:
+            continue
+        mapped = order.index(axis) if axis in order else None
+        rest = order.copy()
+        if mapped is not None:
+            rest.pop(mapped)
+        block = Array(prod(target[i] for i in rest), elem)
+        if mapped is None:
+            t = block
+        else:
+            t = elem
+            for i in reversed(order):
+                t = Array(target[i], t)
+            block = elem
+            for i in reversed(rest):
+                block = Array(target[i], block)
+        fn = definition(f"{site}_axis{axis}", [block], block, lambda _, a: a)
+        x = b.batch(fn, x.reshape(t), axes=(mapped,), n=target[axis])
+        order = [axis, *rest]
+    return x.reshape(Array(prod(target), elem))
+
+
+def view(b, site, x, shape, target, axes):
     """Reshape by changing references only. Collapse adjacent contiguous dimensions."""
     strides = [0] * len(target)
     for i, axis in enumerate(axes):
@@ -168,12 +221,11 @@ def view(x, shape, target, axes):
         return x
     inner, step = dims.pop()
     outer, jump = dims.pop() if dims else (1, 0)
-    from verity.circuits.refs import Affine
 
-    if prod(d for d, _ in dims) > 65536 or (
+    if prod(d for d, _ in dims) > 256 or (
         not isinstance(x.refs, Affine) and prod(target) > 65536
     ):
-        raise NotImplementedError("view requires too many explicit references")
+        return permute(b, x, shape, target, axes, site)
     parts = [
         strided_view(
             x,
@@ -189,8 +241,14 @@ def view(x, shape, target, axes):
 
 
 def indices(b, n):
-    if n > 65536:
-        raise NotImplementedError("index vector too large")
+    if n > 1024:
+
+        def increment(inner, i):
+            j = inner.call(P.I32Add, i, inner.call(const(32, 1)))
+            return tuple_of(j, i)
+
+        step = definition("Iota", [F], Tuple(F, F), increment)
+        return b.scan(step, b.call(const(32, 0)), n=n)[1]
     return Coll(Array(n, F), concat([b.call(const(32, i)).refs for i in range(n)]))
 
 
@@ -260,7 +318,34 @@ def operation(b, e, xs, site):
         and e.invars[0].aval.dtype == e.outvars[0].aval.dtype
     ):
         return xs[0]
+
+    def broadcast():
+        return [
+            view(b, f"{site}_{i}", x, s, shape, range(len(shape) - len(s), len(shape)))
+            for i, (x, s) in enumerate(zip(xs, shapes, strict=True))
+        ]
+
     types = [v.aval.dtype for v in e.invars]
+    if op == "add" and types == [np.int32, np.int32] and not shape:
+        return b.batch(P.I32Add, *xs, axes=(0, 0))
+    if (
+        op == "argmax"
+        and types == [np.float32]
+        and p["axes"] == (len(shapes[0]) - 1,)
+        and e.outvars[0].aval.dtype == np.int32
+    ):
+        width = shapes[0][-1]
+        if not 2 <= width < 2**31:
+            raise NotImplementedError("expected at least two logits and int32 indices")
+        kernel = bind(R.ArgmaxRef, V=width, DT="f32")
+        return b.batch(
+            kernel, xs[0].reshape(Array(prod(shape), Array(width, F))), axes=(0,)
+        )
+    if op in ("gt", "lt") and types == [np.float32, np.float32]:
+        args = broadcast()
+        if op == "lt":
+            args.reverse()
+        return b.batch(R.F32GtStrict, *args, axes=(0, 0))
     if op in ("gather", "scatter-add"):
         return indexed(b, e, xs, site)
     if (
@@ -272,17 +357,19 @@ def operation(b, e, xs, site):
         return Coll(
             tensor(e.outvars[0]),
             strided_view(
-                xs[0], p["start_indices"][1], shape[1], shapes[0][1], 1, prod(shape)
+                affine(b, xs[0], site),
+                p["start_indices"][1],
+                shape[1],
+                shapes[0][1],
+                1,
+                prod(shape),
             ),
         )
     if op == "iota" and p["dtype"] == np.int32:
         axis = p["dimension"]
-        return view(indices(b, shape[axis]), (shape[axis],), shape, [axis])
+        return view(b, site, indices(b, shape[axis]), (shape[axis],), shape, [axis])
     if op in ("le", "eq") and types == [np.int32, np.int32]:
-        args = [
-            view(x, s, shape, range(len(shape) - len(s), len(shape)))
-            for x, s in zip(xs, shapes, strict=True)
-        ]
+        args = broadcast()
         return b.batch(P.I32Eq if op == "eq" else P.I32Le, *args, axes=(0, 0))
     if (
         op == "convert_element_type"
@@ -296,8 +383,17 @@ def operation(b, e, xs, site):
             b.call(const(32, 0)),
             axes=(0, None, None),
         )
-    if op == "select_n" and types == [np.bool_, np.float32, np.float32]:
-        return b.batch(P.SelectF32, xs[0], xs[2], xs[1], axes=(0, 0, 0))
+    if op == "select_n" and types in (
+        [np.bool_, np.int32, np.int32],
+        [np.bool_, np.float32, np.float32],
+    ):
+        return b.batch(
+            P.SelectI32 if types[1] == np.int32 else P.SelectF32,
+            xs[0],
+            xs[2],
+            xs[1],
+            axes=(0, 0, 0),
+        )
     if op not in (
         "broadcast_in_dim",
         "transpose",
@@ -311,9 +407,22 @@ def operation(b, e, xs, site):
     if op == "concatenate":
         axis = p["dimension"]
         outer = prod(shape[:axis])
-        if outer * len(xs) > 65536:
-            raise NotImplementedError("concatenation requires too many reference runs")
         widths = [prod(s[axis:]) for s in shapes]
+        if outer * len(xs) > 256:
+            elem = xs[0].type.elem
+            blocks = [Array(w, elem) for w in widths]
+            result = Array(sum(widths), elem)
+            fn = definition(
+                site,
+                blocks,
+                result,
+                lambda _, *parts: Coll(result, concat([x.refs for x in parts])),
+            )
+            return b.batch(
+                fn,
+                *(x.reshape(Array(outer, t)) for x, t in zip(xs, blocks, strict=True)),
+                axes=(0,) * len(xs),
+            )
         return Coll(
             tensor(e.outvars[0]),
             concat(
@@ -337,18 +446,20 @@ def operation(b, e, xs, site):
         return xs[0]
     if op == "transpose":
         perm = p["permutation"]
-        return view(xs[0], shapes[0], shape, [perm.index(i) for i in range(len(perm))])
+        return view(
+            b, site, xs[0], shapes[0], shape, [perm.index(i) for i in range(len(perm))]
+        )
     if op == "broadcast_in_dim":
-        return view(xs[0], shapes[0], shape, p["broadcast_dimensions"])
+        return view(b, site, xs[0], shapes[0], shape, p["broadcast_dimensions"])
     if op == "dot_general":
         (m, k, n), copies, orders = matrix(e)
-        if p.get("precision") is not None or k > 65536:
-            raise NotImplementedError(
-                "expected default reference dot precision and K <= 65536"
-            )
+        if p.get("precision") is not None:
+            raise NotImplementedError("expected default reference dot precision")
 
-        def rows(x, s, order, size):
+        def rows(i, x, s, order, size):
             u = view(
+                b,
+                f"{site}_{i}",
                 x,
                 s,
                 tuple(s[i] for i in order),
@@ -357,10 +468,32 @@ def operation(b, e, xs, site):
             return u.reshape(Array(copies, Array(size, Array(k, F))))
 
         left, right = (
-            rows(x, s, o, r)
-            for x, s, o, r in zip(xs, shapes, orders, (m, n), strict=True)
+            rows(i, x, s, o, r)
+            for i, (x, s, o, r) in enumerate(
+                zip(xs, shapes, orders, (m, n), strict=True)
+            )
         )
-        kernel = bind(R.LinearRef, K=k, N=n, DT="f32", BIAS=False)
+        if k <= 256:
+            kernel = bind(R.LinearRef, K=k, N=n, DT="f32", BIAS=False)
+        else:
+            row = Array(k, F)
+
+            def fma(inner, acc, x, w):
+                y = inner.call(P.F32Fma, x, w, acc)
+                return tuple_of(y, y)
+
+            fold = definition("DotStep", [F, F, F], Tuple(F, F), fma)
+
+            def dot(inner, x, w):
+                return inner.scan(fold, inner.call(const(32, 0)), [x, w])[0]
+
+            scalar = definition(site + "_dot", [row, row], F, dot)
+            kernel = definition(
+                site + "_linear",
+                [row, Array(n, row)],
+                Array(n, F),
+                lambda inner, x, w: inner.batch(scalar, x, w, axes=(None, 0)),
+            )
 
         def multiply(builder, x, w):
             return builder.batch(kernel, x, w, axes=(0, None))
@@ -375,7 +508,14 @@ def operation(b, e, xs, site):
         axes = p["axes"]
         order = [i for i in range(len(shapes[0])) if i not in axes] + list(axes)
         target = tuple(shapes[0][i] for i in order)
-        x = view(xs[0], shapes[0], target, [order.index(i) for i in range(len(order))])
+        x = view(
+            b,
+            site,
+            xs[0],
+            shapes[0],
+            target,
+            [order.index(i) for i in range(len(order))],
+        )
         k = prod(shapes[0][i] for i in axes)
 
         def total(builder, row):
@@ -406,9 +546,6 @@ def operation(b, e, xs, site):
     if op == "square" or (op == "integer_pow" and p["y"] == 2):
         return b.batch(P.F32Mul, xs[0], xs[0], axes=(0, 0))
     if op in rules:
-        args = [
-            view(x, s, shape, range(len(shape) - len(s), len(shape)))
-            for x, s in zip(xs, shapes, strict=True)
-        ]
+        args = broadcast()
         return b.batch(rules[op], *args, axes=(0,) * len(args))
     raise NotImplementedError(f"{site}: unsupported JAX primitive {op}")

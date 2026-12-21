@@ -7,6 +7,7 @@ Measure learning on enwik8
   regrade            Rank recipes or score continuations against the frontier
 
 Inspect a program without training data
+  catalog            Compile full-sized Llama, DeepSeek and GRPO recipes
   structure          Inspect a functional update and its tensor dependencies
   build              Compile compact matrix circuits for one or more programs
   replay-bound       Bound jointly hard work using a small forward state
@@ -36,6 +37,10 @@ def main(argv=None):
         from . import population
 
         return population.main(argv)
+    if command == "catalog":
+        from .experiments.jax_training import catalog
+
+        return catalog(args)
     if command == "fit":
         from .experiments.jax_training import fit
 

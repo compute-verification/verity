@@ -90,6 +90,10 @@ path = "library/datasets/"
 means = "the input datasets a workload reads its circuits' inputs from: one read API, a definition a dataset and the generators; no protocol imports it"
 
 [[tree]]
+path = "library/ml/"
+means = "executable JAX models and learning algorithms shared by inference and training, independent of circuit analysis"
+
+[[tree]]
 path = "library/circuits/"
 means = "the served kernels' circuits (`op_circuits`): their Definitions over verity/circuits/ops, their Boolean versions and fast evaluators; no protocol imports it"
 

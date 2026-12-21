@@ -5,7 +5,7 @@ requires-python = ">=3.12"
 dependencies = ["jax==0.8.1", "verity", "op-circuits"]
 
 [project.optional-dependencies]
-training = ["optax==0.2.6"]
+training = ["verity-ml"]
 
 [build-system]
 requires = ["hatchling"]

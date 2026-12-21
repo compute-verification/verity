@@ -10,8 +10,8 @@ from learning import corpus
 from learning.experiments.gain import compute
 from learning.matrices import capture, layout, macs
 from learning.population import collect, curve, envelope, priced
-from learning.programs.functional import learner
 from learning.witnesses.dots import cuts
+from verity_ml.train import learner
 
 
 class Population(unittest.TestCase):

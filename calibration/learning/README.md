@@ -119,6 +119,40 @@ The `enwik8-jax-v2` frontier and continuation records are versioned together.
 The pre-migration programs and measurement protocol are archived in
 [the previous checkout](https://github.com/compute-verification/verity/tree/a817d14ad5b/calibration/learning).
 
+## Query full-sized training algorithms
+
+The [ML library](../../library/ml/README.md) defines models and objectives.
+These commands trace abstract inputs, compile Boolean circuits and query the
+saved dataset on CPU. They require the [JAX installation](../../integrations/jax/README.md).
+Run from the repository root.
+
+~~~sh
+out=$(mktemp -d)
+python calibration/learning/run.py catalog llama405b deepseek-v3 deepseek-v3-all grpo --output "$out"
+python calibration/learning/run.py survey "$out" > "$out/survey.jsonl"
+~~~
+
+Use `--trace-only` to skip Boolean compilation and `--context` or `--batch`
+to vary a workload. All four defaults use FP32. Counts refer to the specified
+reference implementations. MACs include backward products. Glue includes
+all remaining Boolean computation, including optimizer steps and routing.
+
+| Construction | Workload | Boolean gates | MAC share | Glue share |
+|---|---|---:|---:|---:|
+| Llama 3 405B | 2,048 × 8,192 tokens | 2.783 × 10²³ | 99.842% | 0.158% |
+| DeepSeek-V3, gather expert weights | 1,536 × 4,096 tokens | 9.395 × 10²² | 11.876% | 88.124% |
+| DeepSeek-V3, evaluate every expert | same | 1.621 × 10²³ | 99.946% | 0.054% |
+| GRPO on Llama | 1 prompt, 4 completions, 2 epochs | 4.727 × 10¹⁹ | 99.785% | 0.215% |
+
+**Why routing matters.** Both MoE programs choose the same eight experts per token.
+The first selects weights by scanning the expert table. Its backward circuit
+adds each potential contribution to every row and selects the applicable result.
+The second computes all 256 expert outputs and mixes only the chosen ones.
+It uses **1.73 times as many gates** despite its much smaller glue fraction.
+Neither implements production sparse token dispatch. Their difference measures
+the implementation sensitivity of the proposed structural statistic.
+Even the Llama example misses a 99.9% threshold under these assumptions.
+
 ## Query training as a dataset
 
 Save each construction once. Change the [metrics](learning/survey.py) and

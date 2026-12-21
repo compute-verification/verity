@@ -9,8 +9,9 @@ import numpy as np
 import optax
 from learning.compiler import reference_values
 from learning.experiments.jax_training import RECIPES, example
-from learning.programs.functional import learner, next_byte
+from learning.programs.functional import next_byte
 from verity_jax import analyze, derive, glue, trace
+from verity_ml.train import learner, optimizer
 
 from verity.circuits import codec, count
 from verity.circuits.layout import resolve
@@ -55,7 +56,6 @@ class Learning(unittest.TestCase):
         )
 
     def test_adamw_against_optax(self):
-        from learning.programs.functional import optimizer
 
         expected = optax.chain(
             optax.clip_by_global_norm(1.0),
@@ -77,6 +77,26 @@ class Learning(unittest.TestCase):
         fn, (state, frozen, _) = example("full", 4, 1, 2, 1, 1, "adamw", 0.001)
         actual, expected = evaluate(
             fn, (state, frozen, jnp.array([[[9, 9, 255]]], jnp.int32))
+        )
+        np.testing.assert_allclose(
+            actual, expected, atol=2e-6, rtol=1e-5, equal_nan=False
+        )
+
+    def test_stacked_decoder(self):
+        from verity_ml.layers import GQA, SwiGLU
+        from verity_ml.models import Transformer
+        from verity_ml.train import adamw, pretrain
+
+        model = Transformer(4, 8, GQA(2, 1, 2), ((2, SwiGLU(4)),))
+        p = model.init(63)
+        fn, _ = pretrain(model, 1, 3)
+        actual, expected = evaluate(
+            fn,
+            (
+                (p, adamw(0.0001).init(p)),
+                model.positions(3),
+                jnp.array([[[1, 2, 1, 0]]]),
+            ),
         )
         np.testing.assert_allclose(
             actual, expected, atol=2e-6, rtol=1e-5, equal_nan=False

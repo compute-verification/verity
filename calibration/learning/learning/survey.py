@@ -31,7 +31,10 @@ def costs(program, macs):
             )
         parts = Counter()
         for node in fn.body.nodes:
-            part = visit(node.fn, inside or name.startswith("DotRef_v1{"))
+            part = visit(
+                node.fn,
+                inside or name.startswith(("DotRef_v1{", "Derived[JaxDotStep]")),
+            )
             for op, value in part.items():
                 parts[op] += n_members(node) * value
         memo[key] = parts

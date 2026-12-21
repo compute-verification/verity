@@ -9,16 +9,15 @@ from pathlib import Path
 import jax
 import jax.numpy as jnp
 import numpy as np
+from verity_ml.train import learner, optimizer
 
 from .. import corpus
 from ..programs.decoder import Decoder
 from ..programs.functional import (
     adapt,
-    learner,
     materialize,
     next_byte,
     objective,
-    optimizer,
 )
 from ..programs.updates import PROGRAMS
 
@@ -81,7 +80,6 @@ def example(recipe, width, depth, context, batch, steps, rule, rate, seed=0):
 
 
 def main(argv):
-    from verity_jax import analyze, derive, trace
 
     parser = options(
         __doc__,
@@ -111,46 +109,110 @@ def main(argv):
         parser.error("dimensions and learning rate must be positive")
     for name in args.recipes:
         fn, inputs = example(name, **shape, rule=args.optimizer, rate=args.rate)
-        g = trace(fn, *inputs)
-        report = analyze(g)
-        for port, (path, _) in zip(
-            report["inputs"],
-            jax.tree_util.tree_flatten_with_path(inputs)[0],
-            strict=True,
-        ):
-            port["path"] = jax.tree_util.keystr(path)
-        params = jax.tree.leaves(inputs[0][0])
-        summary = report["summary"].copy()
-        summary.pop("operations")
-        row = dict(
-            frontend="jax",
-            jax=jax.__version__,
-            recipe=name,
-            optimizer=args.optimizer,
-            rate=args.rate,
-            **shape,
-            trainable=sum(x.size for x in params),
-            **summary,
+        try:
+            row = acquire(
+                name,
+                fn,
+                inputs,
+                dict(optimizer=args.optimizer, rate=args.rate, **shape),
+                args.output,
+                args.circuit,
+            )
+        except NotImplementedError as exc:
+            parser.error(str(exc))
+        print(json.dumps(row, allow_nan=False), flush=True)
+
+
+def acquire(name, fn, inputs, metadata, output=None, circuit=True):
+    """Store a trace and its optional Boolean implementation under one study row."""
+    from verity_jax import analyze, derive, trace
+
+    g = trace(fn, *inputs)
+    report = analyze(g)
+    for port, (path, _) in zip(
+        report["inputs"],
+        jax.tree_util.tree_flatten_with_path(inputs)[0],
+        strict=True,
+    ):
+        port["path"] = jax.tree_util.keystr(path)
+    params = jax.tree.leaves(inputs[0][0])
+    summary = report["summary"].copy()
+    summary.pop("operations")
+    row = dict(
+        frontend="jax",
+        jax=jax.__version__,
+        recipe=name,
+        **metadata,
+        trainable=sum(x.size for x in params),
+        **summary,
+    )
+    if circuit:
+        from verity.circuits import codec
+
+        from ..survey import costs
+
+        program = derive(g, theta=range(len(params)))
+        row.update(costs(program, row["macs"]))
+        if output:
+            row["circuit"] = corpus.store_bytes(
+                output, "circuits", b"".join(codec.descriptor_chunks(program))
+            )
+    if output:
+        row["graph"] = corpus.store(output, "jaxprs", report)
+        corpus.append(output, row)
+    return row
+
+
+def catalog(argv):
+    """Measure full-sized architecture recipes without allocating training tensors."""
+    from verity_ml.recipes.deepseek import deepseek_v3, exhaustive
+    from verity_ml.recipes.grpo import grpo
+    from verity_ml.recipes.llama import llama405b
+    from verity_ml.train import pretrain
+
+    recipes = {
+        "llama405b": (llama405b, 2048, 8192),
+        "deepseek-v3": (deepseek_v3, 1536, 4096),
+        "deepseek-v3-all": (exhaustive(deepseek_v3), 1536, 4096),
+        "grpo": (llama405b, 1, 128),
+    }
+    parser = argparse.ArgumentParser(description=catalog.__doc__)
+    parser.add_argument("recipes", nargs="+", choices=recipes)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--trace-only", action="store_true")
+    for option in ("batch", "context"):
+        parser.add_argument("--" + option, type=int)
+    a = parser.parse_args(argv)
+    for name in a.recipes:
+        model, b, t = recipes[name]
+        b = b if a.batch is None else a.batch
+        t = t if a.context is None else a.context
+        if min(b, t) < 1:
+            parser.error("positive batch and context required")
+        meta = dict(
+            batch=b,
+            context=t,
+            width=model.width,
+            depth=sum(n for n, _ in model.stages),
+            vocab=model.vocab,
+            optimizer="adamw",
+            precision="fp32",
         )
-        if args.circuit:
-            from verity.circuits import codec
-
-            from ..survey import costs
-
-            try:
-                program = derive(g, theta=range(len(params)))
-            except NotImplementedError as exc:
-                parser.error(
-                    f"{exc}. Try full with the default AdamW and a short context."
-                )
-            row.update(costs(program, row["macs"]))
-            if args.output:
-                row["circuit"] = corpus.store_bytes(
-                    args.output, "circuits", b"".join(codec.descriptor_chunks(program))
-                )
-        if args.output:
-            row["graph"] = corpus.store(args.output, "jaxprs", report)
-            corpus.append(args.output, row)
+        if name == "grpo":
+            meta.update(steps=2, group=4, completion=8, rate=1e-6)
+            fn, inputs = grpo(
+                model,
+                b,
+                t,
+                group=meta["group"],
+                completion=meta["completion"],
+                epochs=meta["steps"],
+                rate=meta["rate"],
+            )
+        else:
+            meta.update(steps=1, rate=0.0001)
+            fn, inputs = pretrain(model, b, t, rate=meta["rate"])
+        row = acquire(name, fn, inputs, meta, a.output, not a.trace_only)
         print(json.dumps(row, allow_nan=False), flush=True)
 
 

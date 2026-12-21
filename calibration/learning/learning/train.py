@@ -5,15 +5,14 @@ import math
 import jax
 import jax.numpy as jnp
 import optax
+from verity_ml.train import learner, optimizer
 
 from . import require
 from .programs.functional import (
     adapt,
-    learner,
     materialize,
     merge,
     objective,
-    optimizer,
 )
 from .programs.updates import PROGRAMS, phases
 

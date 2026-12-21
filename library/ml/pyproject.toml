@@ -1,0 +1,9 @@
+[project]
+name = "verity-ml"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["jax==0.8.1", "optax==0.2.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

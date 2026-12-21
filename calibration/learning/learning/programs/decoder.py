@@ -6,15 +6,15 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from jax import nn
+from verity_ml.layers import attention as attend
+from verity_ml.layers import lookup, rotary
 
 
 def rotate(x):
-    a, b = jnp.split(x, 2, -1)
-    phase = jnp.arange(x.shape[1])[:, None] * 10000.0 ** (
-        -jnp.arange(a.shape[-1]) / a.shape[-1]
-    )
+    half = x.shape[-1] // 2
+    phase = jnp.arange(x.shape[1])[:, None] * 10000.0 ** (-jnp.arange(half) / half)
     c, s = jnp.cos(phase)[:, None], jnp.sin(phase)[:, None]
-    return jnp.concatenate((a * c - b * s, b * c + a * s), -1)
+    return rotary(x, (c, s))
 
 
 def attention(qkv, heads, groups, rope, mask):
@@ -23,13 +23,7 @@ def attention(qkv, heads, groups, rope, mask):
     q, k, v = jnp.split(qkv.reshape(b, t, -1, d), (heads, heads + groups), axis=2)
     if rope:
         q, k = rotate(q), rotate(k)
-    k, v = (jnp.repeat(x, heads // groups, 2) for x in (k, v))
-    logits = jnp.einsum("bthd,bshd->bhts", q, k) / d**0.5
-    if mask is None:
-        i = jnp.arange(t)
-        mask = jnp.where(i[None, :] <= i[:, None], 0.0, -jnp.inf)
-    weights = jnp.exp(nn.log_softmax(logits + mask))
-    return jnp.einsum("bhts,bshd->bthd", weights, v).reshape(b, t, -1)
+    return attend(q, k, v, mask)
 
 
 def experts(x, router, up, down):
@@ -132,18 +126,7 @@ class Decoder:
             x = x / jnp.sqrt(variance)
             return x * p[key + ".weight"] + p.get(key + ".bias", 0.0)
 
-        x = (
-            tokens @ p["vocab"]
-            if reference
-            else jax.lax.gather(
-                p["vocab"],
-                tokens[..., None],
-                jax.lax.GatherDimensionNumbers(
-                    offset_dims=(2,), collapsed_slice_dims=(0,), start_index_map=(0,)
-                ),
-                (1, self.width),
-            )
-        )
+        x = tokens @ p["vocab"] if reference else lookup(p["vocab"], tokens)
         if "pos" in p:
             x = x + (
                 p["pos"]

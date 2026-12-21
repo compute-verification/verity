@@ -8,7 +8,7 @@ library locates hardware definitions relative to its source checkout.
 ~~~sh
 uv venv --no-project --python 3.12 .venv-jax
 . .venv-jax/bin/activate
-uv pip install --no-sources editables -e . -e ./library/circuits -e './integrations/jax[training]'
+uv pip install --no-sources editables -e . -e ./library/circuits -e ./library/ml -e './integrations/jax[training]'
 PYTHONPATH=calibration/learning python -m unittest discover -s tests/integrations/jax
 ~~~
 
@@ -42,13 +42,14 @@ print(count.count(program)[codec.descriptor_id(program.root)].gates)
 - `glue(report, *value_ids)` follows tensor operands back through JIT calls and
   stops at inputs, scan boundaries and matrix products. To inspect a scan, query
   IDs in its body. Literals appear as null edges. The report omits literal values.
-- `derive` supports nonempty FP32 arrays, int32 indices and Boolean predicates. It translates forward scans with
+- `derive` supports nonempty FP32 arrays, int32 indices and Boolean predicates. It translates forward and reverse scans with
   carry, nested JIT calls, common views, batched contractions, sum and max
   reductions and selected arithmetic. In-bounds row gathers and their
   scatter-add transposes use a scan over keys or tokens. Repeated indices
   accumulate in token order. Callers must ensure indices are in range.
-  Unsupported layouts, effects and captured arrays are rejected. Large irregular reference layouts
-  and long dot kernels have explicit construction limits.
+  Unsupported layouts, effects and captured arrays are rejected. Large transposes and broadcasts can use batches of wire-only functions.
+  Long dots use the same sequential FP32 FMA in a scan. Argmax requires
+  NaN-free logits. Generating long index arrays uses a counted int32 scan.
 
 The [lowering](verity_jax/lower.py) reuses Verity references, batches, scans and
 registered arithmetic. Matrix products use the shared sequential fused FP32 dot.
