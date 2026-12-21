@@ -97,3 +97,19 @@ def test_stock_load_checks_independent_stable_pairs(unstable, reason):
     assert stock_stability(doc, listed, prefix_policy="isolated", scheduler="default") == reason
     rows[-1]["first_request_sha256"] = "f" * 64
     assert stock_stability(doc, listed, prefix_policy="isolated", scheduler="default") == "invalid-stock-input"
+
+
+def test_client_limit_preserves_request_set_and_schedule():
+    from benchmarks.serving.traffic import limit_concurrency
+
+    original = "8x256x32,4x8x2@1/8,1x4x2"
+    assert limit_concurrency(original, None) == original
+    limited = limit_concurrency(original, 2)
+    assert limited == "8x256x32@2/256,4x8x2@1/8,1x4x2@1/256"
+    assert limit_concurrency(limited, 2) == limited
+    traffic = Traffic(model="m", vocabulary=154880, response_mode="stream", rate=1.5)
+    for a, b in zip(workloads(original), workloads(limited), strict=True):
+        for warmup in (False, True):
+            assert traffic.prepare(a, 0, warmup=warmup) == traffic.prepare(b, 0, warmup=warmup)
+    with pytest.raises(ValueError, match="positive"):
+        limit_concurrency(original, 0)

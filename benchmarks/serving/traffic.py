@@ -105,6 +105,19 @@ def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> l
     return out
 
 
+def limit_concurrency(spec: str, limit: int | None) -> str:
+    """Expand a client limit into ordinary @C syntax before planning, hashing or launching any arm."""
+    if limit is None:
+        return spec
+    if limit < 1:
+        raise ValueError("--max-concurrency must be positive")
+    out = []
+    for w in workloads(spec):
+        split = f":{w.split}" if w.split else ""
+        out.append(f"{w.dataset}{split}@{min(w.concurrency, limit)}/{w.every_steps}")
+    return ",".join(out)
+
+
 def request_hashes(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None) -> tuple[str, str]:
     """Hash ordered wire bodies without the host-local model path. Never publish the prompt bodies."""
     digest = hashlib.sha256()
@@ -207,10 +220,12 @@ def main() -> None:
     parser.add_argument("--tokenizer", type=Path, help="pinned tokenizer.json for readable profiles")
     parser.add_argument("--vocabulary", type=int, required=True)
     parser.add_argument("--workloads", default=WORKLOADS)
+    parser.add_argument("--max-concurrency", type=int, help="cap client workers per workload")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--warmup", action=argparse.BooleanOptionalAction, default=True)
     request_arguments(parser)
     args = parser.parse_args()
+    args.workloads = limit_concurrency(args.workloads, args.max_concurrency)
     rates = rate_plan(args.workloads, args.rates, args.rate)
     window = measurement_window(args.window, rates[0] if rates else args.rate, args.response_mode)
     # The host-local model path is excluded from the wire digest.

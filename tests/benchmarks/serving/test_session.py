@@ -643,3 +643,24 @@ def test_inherited_checkpoint_uses_a_distinct_stable_stage(tmp_path, monkeypatch
     entries[HUB]["build"]["vllm"] = "changed"
     extra.rmdir()
     assert F.private_stage(tmp_path, variant) != extra
+
+
+def test_client_limit_reaches_all_local_arms_and_both_figures_checks(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    (tmp_path / "config.json").write_text("{}")
+    expected = "8x256x32@1/256,8x256x32@1/256"
+
+    def check(j, env):
+        for arm in ("plain", "settings", "record"):
+            argv, _, _ = j.phase(arm)
+            assert argv[argv.index("--workloads") + 1] == expected
+        argv, _, _ = j.phase("figures")
+        for flag in ("--require-paired", "--require-recorder-pairs"):
+            assert argv[argv.index(flag) + 1] == expected
+        return 0
+
+    monkeypatch.setattr(F.Job, "__call__", check)
+    assert F.main(["job", "--out", str(tmp_path), "--job", "serial", "--configuration", HUB,
+                   "--checkpoint", str(tmp_path), "--phases", "plain settings record figures",
+                   "--workloads", "8x256x32,8x256x32", "--max-concurrency", "1",
+                   "--prompt-profile", "extract", "--require-paired", "--require-recorder-pairs"]) == 0

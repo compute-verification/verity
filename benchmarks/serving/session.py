@@ -624,6 +624,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--max-concurrency", type=int, help="cap client workers per workload")
     s.add_argument("--hook-control", action="store_true", help="measure before and after trace activation")
     s.add_argument("--require-recorder-pairs", action="store_true",
                    help="require matched settings and recording trials in figures")
@@ -665,7 +666,7 @@ def job(a: argparse.Namespace) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     name = configuration(a.configuration)
     listed = phases(a.phases)
-    workloads = a.workloads or traffic.WORKLOADS
+    workloads = traffic.limit_concurrency(a.workloads or traffic.WORKLOADS, a.max_concurrency)
     rates = rate_plan(workloads, a.rates, a.rate)
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     serving = set(listed) & {"plain", "settings", "record"}
