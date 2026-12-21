@@ -209,56 +209,77 @@ Read $\tau[L]$ in order, including repeated bits. The encoding uses the common d
 
 ## What counts as training?
 
-The [enwik8 continuation experiment](Definitions/Models/Enwik8.lean) defines a prohibited set by a task and a gate budget.
+**How much more computation does it take to improve a model under an inference policy?** Fix the improvement we care about and compare the cheapest way to achieve it with and without the policy.
 
-Let $F(e)$ be the best held-out byte perplexity on the unconstrained pretraining frontier at budget $e$. Let $E(p)$ be the least budget at which that frontier reaches perplexity $p$. The target for a starting checkpoint is
-
-$$
-p_{\mathrm{final}}\le F\big(1.10\,E(p_{\mathrm{start}})\big).
-$$
-
-One fixed learner must meet the target on at least seven of eight starts for **each** of ten frontier estimates. The seven may differ across estimates. A missing threshold cannot certify success. Write $T_{10}(C)$ for this test on learner circuit $C$. At a budget of $B$ computed Boolean gates, define
+For example, give a learner a checkpoint and new text. Score the model it returns on held-out text. Fix the information available to the learner in advance, excluding the evaluation text and precomputed solutions. Write $T(C)$ if one fixed learner circuit $C$ meets the target across the prescribed starts. At a budget of $B$ computed Boolean gates, the [prohibited set](Definitions/Models/Training.lean) is
 
 $$
-\mathcal C_-(B)=\{C\mid T_{10}(C)\ \land\ |C|\le B\}.
+\mathcal C_-(B)=\{C\mid T(C)\ \land\ |C|\le B\}.
 $$
 
-In the [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1) each input supplies a checkpoint, training text and predetermined randomness. The model assumes no access to the evaluation text or a precomputed solution. If $C_P$ varies with the input, applying this model requires a justified representation of that family as a learner, including its cost.
+To demonstrate a cost increase, we need an unconstrained learner that succeeds within $B$ and an argument excluding **every** learner within $B$ under the policy. A lower bound for one optimizer would leave open the possibility of a cheaper algorithm.
 
 ### The all-operand conjecture
 
-A forward projection multiply-accumulate operation (MAC) reads a weight, an activation and a running sum. Let $m_C(U)$ count the Boolean gates implementing MACs that read at least one operand word in $U$, counting each gate once. Let $b(S)$ count the distinct source bits in words $S$. Let $X$ include the original inputs and constants.
+Consider a layer with registered weights $W$. An inference block can read $W$ freely. After an update, a later block may need $W+\Delta W$. It can import the update, reconstruct it from low-rank factors if available, or repeat the computation that produced it. The matrix has the same size in all three cases.
 
-**Empirical hypothesis.** Every successful learner has a collection $U$ covering substantial work whose operands are jointly expensive to recover. For fixed $G,c,\beta$,
+**How many bits must the block import if it has only $c$ gates to reconstruct what it needs?** In the [recovery problem](#how-to-read-a-resource-claim), give the decoder all original inputs $X$, including the checkpoint, training text, prescribed randomness and constants. The decoder can always try to repeat training, but doing so may exceed the gate budget.
+
+A multiply-accumulate operation (MAC) computes $wx+s$. Its weight $w$, activation $x$ and running sum $s$ can all carry information from previous updates. We price the three kinds of operands jointly to account for information they share.
+
+**[Conjecture](Definitions/Models/Training.lean).** Fix a reconstruction budget $c$, a work threshold $G$ and a rate $\beta>0$. Every successful learner has a collection $U$ of operand words satisfying two conditions.
+
+* **Coverage.** Call a gate covered if it implements a MAC that reads at least one word in $U$. At least $G$ distinct Boolean gates are covered.
+* **Recovery cost.** Let $b(S)$ count the distinct source bits of a subset $S$ of $U$. Every decoder that recovers $S$ exactly across all allowed inputs in at most $c$ gates needs at least $\beta b(S)$ extra bits.
 
 $$
-\begin{aligned}
-T_{10}(C)\ \Longrightarrow\ \exists U,\quad &
-m_C(U)\ge G \quad\land\\
-&\forall S\subseteq U,\ \forall k,\quad
-(X\xrightarrow{c,k}S)\Rightarrow k\ge\beta b(S).
-\end{aligned}
+\forall S\subseteq U,\ \forall k,\qquad
+X\xrightarrow{c,k}S\quad\Longrightarrow\quad k\ge\beta b(S).
 $$
 
-Recovery must be exact on **all allowed inputs**, beyond the eight scored starts. The [current conjecture](Definitions/Models/Enwik8.lean) uses $c=5.367\times10^{14}$ gates, $\beta=1/2$ and $G=158{,}208{,}556{,}321{,}997$ gates, one percent of the reference projection work rounded up. These are hypotheses. Work outside the annotated projections, such as updating normalization parameters, can improve the model without contributing directly to $G$. See [scope and falsification](Proofs/Training/Conjecture.md).
+We need the condition for **every subset** because a block may use only one slice of an updated matrix. That slice could be cheap to reconstruct even when the full matrix is expensive.
+
+### How much work fits in one inference block?
+
+**The block itself is a decoder.** Take a block $j$ of at most $c$ gates. Supply its registered inputs from $X$ and its $k_j$ other incoming bits as extra information. [Run the block](Proofs/Accounting/BlockCost.lean) and read off any collection $S_j$ of words in $U$ whose bits it reads or computes. The recovery condition gives
+
+$$
+X\xrightarrow{c,k_j}S_j \quad\Longrightarrow\quad b(S_j)\le k_j/\beta.
+$$
+
+To turn a bound on bits into a bound on work, we need to control [two effects](Proofs/Examples/Reuse.lean). A block may reuse one imported weight for thousands of MACs. Splitting a MAC can put some of its gates in a block that never sees a complete operand.
+
+**[Packing assumption](Proofs/Training/Bound.lean).** For every collection $U$ satisfying the recovery condition, suppose we can choose $S_j$ in each block so that MACs reading those words account for at most $r\,b(S_j)$ gates there. Allow at most $L$ of the covered gates to escape this count across all blocks.
+
+If $\sum_j k_j\le Q$, [summing over blocks](Proofs/Training/Cost.lean) shows that success requires
+
+$$
+G\le L+r\sum_j b(S_j)\le L+\frac{rQ}{\beta}.
+$$
 
 ### Which efficient learners does this exclude?
 
-**Baseline.** For nonempty operand words, the conjecture alone [excludes learners of size at most $c$](Proofs/Training/Enwik8.lean). Replaying such a learner would recover every selected word using zero extra bits.
+The policy checks the declaration $\hat C$. Our claim concerns the actual prover. Connecting the two requires a **transfer assumption**.
 
-**What the policy adds.** For $B>c$, suppose the joint evidence for any feasible learner within budget supplies a comparison learner in the same study. It returns the identical predictor on each corresponding start. Its wiring is fixed, each block costs at most $c$, and the total allowance for imported bits is $Q$, summed across blocks.
+> For every feasible learner within budget $B$ satisfying all protocol relations together, there exists a learner in the same study that returns the same predictor on every scored start and satisfies the block, import and packing bounds above.
 
-The [packing assumption](Proofs/Training/Bound.lean) controls reuse and splitting. Many MACs can reuse one operand. Some gates of a split MAC may never share a block with a whole operand. For every jointly hard collection, suppose we can select whole words visible in each block so that at most $r$ covered gates are charged per distinct selected source bit in that block. Allow at most $L$ covered gates to escape this count in total.
+The two learners may use different circuits. If the wiring of $C_P$ varies with the input, we still need one comparison learner that works across starts. Establishing this from the protocol relations remains open.
 
-A block with $k_j$ imports can [recover its selected words](Proofs/Accounting/BlockCost.lean) using at most $c$ gates and $k_j$ extra bits. At $\beta=1/2$ this allows at most $2k_j$ distinct selected bits. [Summing over blocks](Proofs/Training/Cost.lean), success requires $G\le L+2rQ$. Hence the **sufficient condition for exclusion** is
+Under these assumptions, a sufficient condition for exclusion is
 
 $$
-L+2rQ<G.
+\beta(G-L)>rQ.
 $$
 
-A fixed cap of $k$ imports per block gives $Q=nk$ for $n$ blocks. A separate rate bound of $\alpha$ per occupied gate with transfer overhead $h$ gives $Q=\alpha(B+h)$. The fixed cap alone yields a block-count bound. Partially filled blocks may execute far fewer than $c$ gates.
+A prohibited learner would yield an equally successful comparison learner, contradicting the bound above. The [composition theorem](#composition) then bounds the probability of a positive verdict on prohibited computation.
 
-The [end-to-end theorem `Study.sound`](Proofs/Training/Enwik8.lean) applies exclusion to the comparison learner and transfers the result by equality of predictions. Under the stated premises, the sum of component errors bounds positive verdicts on prohibited learners. Each verifier run identifies a whole learner. The eight starts belong to the learning test. Use the [parameter calculator](../evidence/enwik8.html) locally to inspect the inequality.
+For a [policy](#2-policy) allowing $n$ blocks with at most $k$ imports each, take $Q=nk$. This yields a minimum block count for success. Since blocks may be partially full, multiplying that count by $c$ can overstate the work required. A [gate bound](Proofs/Training/FRONTIER.md) follows if imports are limited in proportion to the gates actually used.
+
+### A concrete learning target
+
+The [enwik8 study](Definitions/Models/Enwik8.lean) asks a learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The baseline is the least unconstrained compute needed to match the starting checkpoint's perplexity. The [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1) specifies how to estimate that baseline and score the learner.
+
+The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward projection MACs. A learner that improves by changing normalization parameters could challenge this choice. The study sets $c=5.367\times10^{14}$ gates, $G$ to one percent of reference projection work and $\beta=1/2$. The [Lean theorem `Study.sound`](Proofs/Training/Enwik8.lean) therefore uses $L+2rQ<G$. The [calculator](../evidence/enwik8.html) explores this inequality. Its output is conditional on the assumptions above. It gives no estimate of elapsed training time.
 
 ## Status of the argument
 
