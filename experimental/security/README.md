@@ -111,6 +111,25 @@ These are upper bounds. A joint circuit may share intermediate results. Adding l
 
 **When the circuit varies.** The [family theorem](Proofs/Period.lean) requires a decoder valid across the entire comparison family, derived from even one positive run satisfying all relations. The comparison family specifies where the decoder must work. The list of verifier runs supplies the error weights. A [common rule for each tick](Proofs/Accounting/Local.lean) is one way to justify this. Its inputs must include any control choices that convey information.
 
+### Work and bandwidth
+
+Select a block of $C_P$. Fix the circuit, placement and legal delivery schedule across $\Omega$. Suppose the same wires in the block or at its inputs carry the required tuple $Z$ on every run. Let $A$ list the initial cache bits and all fresh local inputs. Let $R$ be the ordered bits that arrive from other devices. Count $w$ computed gates and $r$ arrivals, including repeated copies.
+
+[Extracting the block](Proofs/Accounting/Tradeoff.lean) gives $(A,R)\xrightarrow{w,0}Z$. Using $R$ as the extra bits gives $A\xrightarrow{w,r}Z$. Now suppose an independent argument rules out a pair of budgets. The [common resource bound](Proofs/Accounting/Tradeoff.lean) is
+
+$$
+A\not\xrightarrow{c,k}Z \quad\Longrightarrow\quad w>c \ \lor\ r>k.
+$$
+
+| Given | Conclusion |
+|---|---|
+| At most $k$ bits can arrive | **PoUW** requires more than $c$ gates. |
+| At most $c$ gates can run by the deadline | **PoUB** requires more than $k$ incoming bits. |
+
+Each row needs its own upper bound. Excluding one pair alone cannot tell us which resource exceeded its budget. The [two-period example](Proofs/HARDWARE.md#when-can-a-transfer-replace-computation) shows both possibilities and how keeping the actual $R$ strengthens the result when the sender lacks the challenge.
+
+**What if we locate only a receipt $Y$?** If $Y\xrightarrow{d,0}Z$, composition gives $A\xrightarrow{w+d,r}Z$. Any lower bound on the combined work must allow for those $d$ decoding gates. A circuit computing the receipt from $Z$ gives the arrow in the opposite direction.
+
 ## Protocol guarantees
 
 Registration, policy and SPOT constrain the declaration. Resource accounting connects selected facts about that declaration to the actual computation.
@@ -171,7 +190,7 @@ If, for every history and every fixed nonempty $M$, the probability of $S\cap M=
 * **Functional correspondence.** Across $\Omega$, [a common source](Proofs/Protocols/PoUW.lean) for each position in a block $B$ gives
   $\forall i,\ \exists g_i\in B,\ \forall \omega\in\Omega,\ \tau_\omega(g_i)=z_i(\omega)$.
   Choosing $g_i$ separately after observing each run would be weaker.
-* **Joint complexity.** If $X$ supplies every input to $B$ through fixed wires, [extracting its producers](Proofs/Accounting/Compute/Block.lean) gives $X\xrightarrow{s,0}z$ for $s$ computed gates in $B$. A lower bound on the cost of this recovery now applies to $s$. Repeated uses can share producers. An imported answer may cost zero local gates.
+* **Joint complexity.** Apply the [work bound](#work-and-bandwidth) with $Z=z$. An imported answer may cost zero local gates. Repeated uses can share producers. When the actual imports are fixed before a salt arrives, the [cost of computing the salted outputs](Proofs/Examples/Tradeoff.lean) can exceed the bound based on import count alone.
 
 **Composition with SPOT.** Suppose PoUW locates an output bit $\tau(g)=z$ and the relevant declared equations establish $z=f(\text{operands})$. Then $\tau(g)=f(\text{operands})$. To identify the function at $g$, both equalities must hold across the same family. The conclusion inherits exactly the restrictions established on the source and operands. [Bounding work](Proofs/WORK.md) requires the additional complexity argument.
 
@@ -209,13 +228,13 @@ $$
 
 Taking the entire stream as the summary gives $|R|\ge b$. For a fixed circuit, placement and schedule, suppose $Z$ takes at least $2^m$ values and is recoverable from the block's computed values. With $s$ cache bits and $d$ other input bits, [counting observations](Proofs/Accounting/Memory.lean) gives $b=\max(0,m-s-d)$ as a lower bound.
 
-**Why regeneration matters.** If the cache suffices, [the information bound is zero](Proofs/Protocols/PoUB.lean). If $Z$ is only a short receipt, its own width caps the bound. A stronger argument can identify a larger tuple at actual wires and price the computation needed to regenerate it. Given fixed source positions and schedule, $r$ delivered bits and $w$ receiver operations, [extracting the receiver](Proofs/Accounting/Tradeoff.lean) gives $A\xrightarrow{w,r}Z$. Suppose the task has the tradeoff
+**What changes with a deadline?** The [information bound](Proofs/Protocols/PoUB.lean) holds at every gate budget. It is zero when the cache suffices and cannot exceed the width of $Z$. A deadline can force additional traffic when decompression takes too much work. For a single receiving device with at most $u$ operations per tick and one incoming link carrying at most $v$ bits per tick, [Lean proves](Proofs/Accounting/Tradeoff.lean) that a window of $T$ ticks requires
 
 $$
-\forall c,r,\quad A\xrightarrow{c,r}Z\ \Longrightarrow\ L(r)\le c.
+A\xrightarrow{Tu,Tv}Z.
 $$
 
-A receiver with at most $w_{\max}$ operations rules out every $r$ with $L(r)>w_{\max}$. The tradeoff is a premise. This argument charges the decoder for expanding a compressed cache entry.
+Ruling out that pair rules out producing $Z$ by the deadline under those limits. Charging for a whole pass requires evidence that the relevant values occurred in the receiving block. Even a [receipt that fixes all those values given the local inputs](Proofs/Examples/Tradeoff.lean) may be much cheaper to produce.
 
 **What remains open.** The [receipt proof](Proofs/Accounting/Bandwidth.lean) requires the same receipt to support both possible openings for each store. A single successful opening supplies less evidence. To infer a rate from high-bandwidth memory (HBM) into fast local memory, isolate that link, account for other routes, charge timing and address choices, and establish the elapsed time. Repeating the argument requires a fresh accounting of the cache at each boundary.
 

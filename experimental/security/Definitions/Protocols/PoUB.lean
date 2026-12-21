@@ -15,12 +15,4 @@ def Requires (A : W → Side) (R : W → Bits n) (Z : W → Target) (b : Nat) : 
   ((fun w => (A w, R w)) ⟶[∞,0] Z) ∧
   ∀ k (f : Side → Bits n → Bits k), ((fun w => (A w, f (A w) (R w))) ⟶[∞,0] Z) → b ≤ k
 
-variable {Op : Nat → Type} {I J : Type}
-
-/-- A work lower bound at every import budget. All free inputs, including
-    constants if available, must occur in A. -/
-def Tradeoff (eval : ∀ {n}, Op n → Bits n → Bool) (E : W → Prop)
-    (A : W → I → Bool) (Z : W → J → Bool) (L : Nat → Nat) : Prop :=
-  ∀ r k, (A ⟶[eval, E, k, r] Z) → L r ≤ k
-
 end Verity.PoUB

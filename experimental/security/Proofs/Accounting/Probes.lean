@@ -112,6 +112,16 @@ theorem delivered_le (b : Nat)
   obtain ⟨i,rfl⟩ := List.mem_ofFn.mp mem
   exact limit _ (by omega) (by omega)
 
+/-- Charge all arrivals to a named link only when it carries every
+    possible ingress to the selected devices. -/
+theorem link_limit {space : L → Nat} {rate : L → L → Nat} {a b : L}
+    (fits : q.Fits space rate) (cut : Mediated devices rate a b) :
+    q.delivered devices ticks ≤ (ticks.upper - ticks.lower) * rate a b := by
+  apply q.delivered_le devices ticks
+  intro t _ _
+  rw [q.all_incoming devices fits cut,List.length_map]
+  exact fits.2 t a b
+
 /-- Translate a lower bound for one device into capacity and time.
     m counts extra possible probes after the first. All probes share
     the same pre-query state. A single receipt uses m = 0. -/
@@ -122,9 +132,7 @@ theorem required {space : L → Nat} {rate : L → L → Nat} {a b : L}
             k ≤ (q.resident dst start).length + q.delivered dst ⟨start,stop⟩ + (q.later dst ⟨start,stop⟩).length*m + c) :
     k ≤ space b + ((stop-start) * rate a b) * (m+1) + c := by
   let dst : L → Prop := (· = b)
-  have transfers := q.delivered_le dst ⟨start,stop⟩ (rate a b) (fun t _ _ => by
-    rw [q.all_incoming dst fits cut,List.length_map]
-    exact fits.2 t a b)
+  have transfers := q.link_limit dst ⟨start,stop⟩ fits cut
   have state := q.resident_bound fits b start
   have more := Nat.mul_le_mul_right m (Nat.le_trans (q.later_le dst ⟨start,stop⟩) transfers)
   rw [Nat.mul_succ]

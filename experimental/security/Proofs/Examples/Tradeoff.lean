@@ -14,8 +14,9 @@ private def target (w : Bits 3) : Bits 3 := fun j => if j.val = 0 then w 0 else 
 private theorem notSalt : ∀ j : Fin 3, ∀ i : Fin 2,
     salts (fun k => k == 0) i ≠ target (fun k => k == 0) j := by decide
 
-theorem price : PoUB.Tradeoff eval (fun _ => True) salts target (fun r => 3 - r) := by
-  apply PoUB.distinct ([0,1,2] : List (Fin 3))
+theorem price {w r : Nat} (run : salts ⟶[eval, (fun _ => True), w, r] target) :
+    3 ≤ w + r := by
+  refine Complexity.distinct ([0,1,2] : List (Fin 3)) ?_ ?_ run
   · simp [PoUW.DistinctOn,List.pairwise_cons]
     exact ⟨⟨⟨fun i => i == 1,by decide⟩,⟨fun i => i == 2,by decide⟩⟩,
       ⟨fun i => i == 1,by decide⟩⟩
@@ -23,22 +24,48 @@ theorem price : PoUB.Tradeoff eval (fun _ => True) salts target (fun r => 3 - r)
     obtain ⟨i,eq⟩ := h
     exact notSalt j i (eq _ trivial)
 
-/-- No amount of receiver work can reconstruct x from just the salts. -/
-theorem needs_delivery (k : Nat) (r : Bits 3 → Bits 0) :
-    ¬ (fun w => Sum.elim (salts w) (r w)) ⟶[eval, (fun _ => True), k] target := by
-  rintro ⟨c,_,feed,read,ok⟩
-  let u : Bits 3 := fun _ => false
-  let v : Bits 3 := fun i => i == 0
-  have same : Sum.elim (salts u) (r u) = Sum.elim (salts v) (r v) := by
+/-- One bit suffices if processing is free. In particular, the
+    two-bit lower bound at one gate cannot be an information bound. -/
+theorem information : PoUB.Requires salts (fun w (_ : Fin 1) => w 0) target 1 := by
+  constructor
+  · intro u v eq
+    obtain ⟨a,x⟩ := Prod.mk.inj eq
+    have same : u = v := by
+      funext i
+      cases i using Fin.cases with
+      | zero => exact congrFun x 0
+      | succ j => exact congrFun a j
+    rw [same]
+  · intro k summary enough
+    cases k with
+    | succ _ => omega
+    | zero =>
+      let u : Bits 3 := fun _ => false
+      let v : Bits 3 := fun i => i == 0
+      have same : salts u = salts v := by funext j; revert j; decide
+      have bad := enough (u := u) (v := v) (Prod.ext same (funext fun i => Fin.elim0 i))
+      exact Bool.false_ne_true (congrFun bad 0) |>.elim
+
+/-- Even if the receipt and local inputs fix the whole tuple, locating
+    the receipt alone cannot justify charging for all three wires. -/
+theorem receipt :
+    let tag := fun (w : Bits 3) (_ : Fin 1) => target w 1
+    ((fun w => (salts w,tag w)) ⟶[∞,0] target) ∧
+    (salts ⟶[eval, (fun _ => True), 0, 1] tag) ∧
+    (salts ↛[eval, (fun _ => True), 1, 1] target) := by
+  intro tag
+  refine ⟨?_,Complexity.raw eval _ _ _ _,fun run => (by decide : ¬ 3 ≤ 1+1) (price run)⟩
+  intro u v h
+  obtain ⟨a,x⟩ := Prod.mk.inj h
+  have same : u = v := by
     funext i
-    cases i with
-    | inl j => change salts u j = salts v j; revert j; decide
-    | inr j => exact Fin.elim0 j
-  have h := ok u trivial
-  dsimp only at h
-  rw [same,ok v trivial] at h
-  have bad : true = false := congrFun h 0
-  contradiction
+    cases i using Fin.cases with
+    | zero =>
+      have eq : (u 0 ^^ u 1) = (v 0 ^^ v 1) := congrFun x 0
+      rw [show u 1 = v 1 from congrFun a 0] at eq
+      cases h : v 1 <;> simp [h] at eq <;> exact eq
+    | succ j => exact congrFun a j
+  rw [same]
 
 /-- Count only those delivery positions that can depend on the salts.
     Any amount of traffic fixed by x alone leaves this bound unchanged. -/
@@ -65,11 +92,45 @@ theorem salted_work {n k : Nat} (R : Bits 3 → Bits n) (responsive : List (Fin 
       rcases hj with rfl | rfl <;> contradiction)
   simpa using bound
 
+private theorem localInputs (cache : Bool) :
+    ∀ g, g ∈ (schedule cache).resident chip 1 ∨ placement.supplied chip ⟨1,3⟩ g →
+      ∃ i, ∀ w, True → salts w i = actual w g := by
+  intro g h
+  have empty : (schedule cache).resident chip 1 = [] := by
+    simp [Pebbling.resident,schedule,chip]
+  rw [empty] at h
+  have localInput := h.resolve_left (by simp)
+  have two : ∀ g, placement.supplied chip ⟨1,3⟩ g → g.val = 1 ∨ g.val = 3 := by
+    intro i hi
+    have prop : ∀ g : Fin 5, chip (placement.device g) ∧ source.computed g = false →
+        g.val = 1 ∨ g.val = 3 := by
+      intro g
+      match g with
+      | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ => unfold chip; decide +revert
+    exact prop i ⟨hi.2.1,hi.2.2.2⟩
+  rcases two g localInput with one | three
+  · rw [show g = (1 : Fin 5) from Fin.ext one]
+    exact ⟨0,fun w _ => (source.evaluate_input eval (delivered w) (1 : Fin 5) (by decide)).symm⟩
+  · rw [show g = (3 : Fin 5) from Fin.ext three]
+    exact ⟨1,fun w _ => (source.evaluate_input eval (delivered w) (3 : Fin 5) (by decide)).symm⟩
+
+private theorem located : PoUW.Matches (fun _ => True) actual target
+    (fun g => placement.block chip ⟨1,3⟩ g ∨ source.enters (placement.block chip ⟨1,3⟩) g)
+    (fun _ => True) := by
+  intro j _
+  change ∃ g, _ ∧ ∀ w : Bits 3, True → actual w g = target w j
+  match j with
+  | ⟨0,_⟩ => exact ⟨(0 : Fin 5),.inr ((placement.boundary_reads chip ⟨1,3⟩ _).mpr
+      ⟨by intro h; exact Bool.false_ne_true h.1,crossing.1.1⟩),
+      fun w _ => by rw [values]; rfl⟩
+  | ⟨1,_⟩ => exact ⟨(2 : Fin 5),.inl (by unfold Placement.block chip; decide),fun w _ => by rw [values]; rfl⟩
+  | ⟨2,_⟩ => exact ⟨(4 : Fin 5),.inl (by unfold Placement.block chip; decide),fun w _ => by rw [values]; rfl⟩
+
 /-- Apply the bound on the placed two-period circuit with and without caching. -/
 theorem physical (cache : Bool) :
     let cost := source.work (placement.block chip ⟨1,3⟩)
       (fun g => if source.computed g then 1 else 0)
-    3 - (schedule cache).delivered chip ⟨1,3⟩ ≤ cost ∧ 2 ≤ cost := by
+    3 ≤ cost + (schedule cache).delivered chip ⟨1,3⟩ ∧ 2 ≤ cost := by
   intro cost
   let R := fun w => Pebbling.contents ((schedule cache).delivered chip ⟨1,3⟩)
     ((schedule cache).received chip ⟨1,3⟩) (actual w)
@@ -85,35 +146,9 @@ theorem physical (cache : Bool) :
     have hi : i.val < reads.length := i.isLt
     rw [List.getElem?_eq_getElem hi,only_remote cache _ (List.getElem_mem hi)]
     exact same
-  suffices run : (fun w => Sum.elim (salts w) (R w)) ⟶[eval, (fun _ => True), cost] target from
-    ⟨price _ _ ⟨R,run⟩,salted_work R [] (fun i _ _ _ eq => congrFun (early eq) i) run⟩
-  refine (schedule cache).receiver chip ⟨1,3⟩ (legal cache) delivered ?_ ?_
-  · intro g h
-    have empty : (schedule cache).resident chip 1 = [] := by
-      simp [Pebbling.resident,schedule,chip]
-    rw [empty] at h
-    have localInput := h.resolve_left (by simp)
-    have two : ∀ g, placement.supplied chip ⟨1,3⟩ g → g.val = 1 ∨ g.val = 3 := by
-      intro i hi
-      have prop : ∀ g : Fin 5, chip (placement.device g) ∧ source.computed g = false →
-          g.val = 1 ∨ g.val = 3 := by
-        intro g
-        match g with
-        | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ => unfold chip; decide +revert
-      exact prop i ⟨hi.2.1,hi.2.2.2⟩
-    rcases two g localInput with one | three
-    · rw [show g = (1 : Fin 5) from Fin.ext one]
-      exact ⟨0,fun w _ => (source.evaluate_input eval (delivered w) (1 : Fin 5) (by decide)).symm⟩
-    · rw [show g = (3 : Fin 5) from Fin.ext three]
-      exact ⟨1,fun w _ => (source.evaluate_input eval (delivered w) (3 : Fin 5) (by decide)).symm⟩
-  · intro j _
-    change ∃ g, _ ∧ ∀ w : Bits 3, True → actual w g = target w j
-    match j with
-    | ⟨0,_⟩ => exact ⟨(0 : Fin 5),.inr ((placement.boundary_reads chip ⟨1,3⟩ _).mpr
-        ⟨by intro h; exact Bool.false_ne_true h.1,crossing.1.1⟩),
-        fun w _ => by rw [values]; rfl⟩
-    | ⟨1,_⟩ => exact ⟨(2 : Fin 5),.inl (by unfold Placement.block chip; decide),fun w _ => by rw [values]; rfl⟩
-    | ⟨2,_⟩ => exact ⟨(4 : Fin 5),.inl (by unfold Placement.block chip; decide),fun w _ => by rw [values]; rfl⟩
+  have run := (schedule cache).receiver chip ⟨1,3⟩ (legal cache) delivered
+    (eval := @eval) (A := salts) (localInputs cache) located
+  exact ⟨price ⟨R,run⟩,salted_work R [] (fun i _ _ _ eq => congrFun (early eq) i) run⟩
 
 /-- Deliver x and the first d XORs. The remaining gates regenerate
     the other answers. This prices only work on the receiving chip. -/
@@ -149,6 +184,17 @@ theorem attainable (d : Fin 3) :
   match i with
   | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ => rfl
 
+/-- Excluding one pair has two sharp consequences. Neither side alone
+    is forced. Both other pairs have explicit reconstruction circuits. -/
+theorem alternatives :
+    (∀ w r, (salts ⟶[eval, (fun _ => True), w, r] target) →
+      (r ≤ 1 → 2 ≤ w) ∧ (w ≤ 1 → 2 ≤ r)) ∧
+    (salts ⟶[eval, (fun _ => True), 2, 1] target) ∧
+    (salts ⟶[eval, (fun _ => True), 1, 2] target) := by
+  have hard := receipt.2.2
+  exact ⟨fun _ _ run => ⟨PoUW.work run hard,PoUB.traffic run hard⟩,
+    attainable 0,attainable 1⟩
+
 /-- The exact joint price across all eight inputs. More than two
     receiver gates cannot save the last bit. -/
 theorem frontier (c : Nat) :
@@ -156,12 +202,8 @@ theorem frontier (c : Nat) :
   let k := Complexity.K eval (fun _ => True) salts target c
   have decoder : salts ⟶[eval, (fun _ => True), c, k] target :=
     (Complexity.K_le eval _).mp (Nat.le_refl _)
-  have lower : 3 - k ≤ c := price k c decoder
-  have nonzero : k ≠ 0 := by
-    intro hz
-    rw [hz] at decoder
-    obtain ⟨r,h⟩ := decoder
-    exact needs_delivery c r h
+  have lower := price decoder
+  have nonzero := information.at_every_budget decoder
   let d : Fin 3 := ⟨2-c,by omega⟩
   have upper : k ≤ d.val + 1 := (Complexity.K_le eval _).mpr
     (Complexity.relax eval _ (X := salts) (Y := target) (k := d.val+1)
@@ -169,5 +211,51 @@ theorem frontier (c : Nat) :
   change k = _
   dsimp [d] at upper
   omega
+
+/-- Both schedules fit the model with one operation per tick and one
+    bit per tick on the sole incoming link. -/
+theorem feasible (cache : Bool) :
+    (schedule cache).feasible (fun _ => 1) (fun _ => 1) rate ∧
+    Mediated chip rate .memory .chip := by
+  classical
+  refine ⟨⟨legal cache,fits_one cache,?_⟩,by change Device.memory ≠ Device.chip; decide,rfl,?_⟩
+  · intro b t
+    have eq : (fun g => decide (placement.block (· = b) ⟨t,t+1⟩ g)) =
+        (fun g => source.computed g && decide (placement.device g = b ∧ placement.tick g = t)) := by
+      funext g
+      have h : t ≤ placement.tick g ∧ placement.tick g < t+1 ↔ placement.tick g = t := by omega
+      simp [Placement.block,h]
+    rw [eq]
+    match t with
+    | 0 | 1 | 2 => cases b <;> decide
+    | t+3 =>
+      have empty (g : source.Gate) : placement.tick g ≠ t+3 := by
+        have small : placement.tick g ≤ 2 := by revert g; decide
+        omega
+      simp [empty]
+      decide
+  · intro x y
+    cases x <;> cases y <;> simp [chip]
+
+/-- Positive bandwidth is necessary at every compute budget. With
+    at most one bit per tick, some local computation is necessary too. -/
+theorem hardware (cache : Bool) (ops space : Device → Nat) (link : Device → Device → Nat)
+    (ok : (schedule cache).feasible ops space link)
+    (cut : Mediated chip link .memory .chip) :
+    0 < link .memory .chip ∧ (link .memory .chip ≤ 1 → 0 < ops .chip) := by
+  have run := (schedule cache).deadline ⟨1,3⟩ ok cut delivered
+    (eval := @eval) (A := salts) (localInputs cache) located
+  change salts ⟶[eval, (fun _ => True), 2 * ops .chip, 2 * link .memory .chip] target at run
+  constructor
+  · have need : salts ↛[eval, (fun _ => True), 2 * ops .chip, 0] target := by
+      intro small
+      exact Nat.not_succ_le_zero 0 (information.at_every_budget small)
+    have bound := PoUB.traffic run need (Nat.le_refl _)
+    omega
+  · intro cap
+    have need : salts ↛[eval, (fun _ => True), 0, 2] target :=
+      fun small => (by decide : ¬ 3 ≤ 0 + 2) (price small)
+    have bound := PoUW.work run need (by omega)
+    omega
 
 end Verity.Example.SharedWork

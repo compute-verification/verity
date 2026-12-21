@@ -1,7 +1,6 @@
-import security.Definitions.Protocols.PoUB
 import security.Proofs.Accounting.Compute.Block
 import security.Proofs.Accounting.Compute.Trace
-import security.Proofs.Accounting.Coverage
+import security.Proofs.Accounting.Probes
 
 /-! The receiver can use every arriving bit from the start and can
     reuse wires freely. This relaxation gives a lower bound even when
@@ -11,30 +10,23 @@ namespace Verity
 variable {Op : Nat → Type} {W I J : Type} {eval : ∀ {n}, Op n → Bits n → Bool}
   {E : W → Prop} {A : W → I → Bool} {Z : W → J → Bool}
 
-namespace PoUB
-
-/-- The bandwidth and training bounds constrain the same feasible pairs.
-    On finite tuples K gives the minimum imported bits at each work budget. -/
-theorem tradeoff_iff {n : Nat} {Y : W → Fin n → Bool} {L : Nat → Nat} :
-    Tradeoff eval E A Y L ↔ ∀ r k, Complexity.K eval E A Y k ≤ r → L r ≤ k := by
-  simp only [Tradeoff, Complexity.K_le]
+namespace Complexity
 
 /-- Every distinct bit function missing locally needs a delivery or
     a computed gate. No independence or per-output cost assumption. -/
 theorem distinct (positions : List J) (different : PoUW.DistinctOn E Z positions)
-    (missing : ∀ j ∈ positions, ¬∃ i, ∀ w, E w → A w i = Z w j) :
-    Tradeoff eval E A Z (fun r => positions.length - r) := by
-  rintro r k ⟨R,small⟩
+    (missing : ∀ j ∈ positions, ¬∃ i, ∀ w, E w → A w i = Z w j)
+    {w r : Nat} (run : A ⟶[eval, E, w, r] Z) : positions.length ≤ w + r := by
+  obtain ⟨R,small⟩ := run
   have bound := small.lower_except positions different
     ((List.finRange r).map (Sum.inr : Fin r → I ⊕ Fin r)) (by
       intro j hj i eq
       cases i with
       | inl a => exact (missing j hj ⟨a,eq⟩).elim
       | inr b => exact List.mem_map_of_mem (List.mem_finRange b))
-  exact Nat.sub_le_iff_le_add.mpr
-    (by simpa using bound : positions.length ≤ k + r)
+  simpa using bound
 
-end PoUB
+end Complexity
 
 /-- Local state and new local inputs must be available by fixed wires.
     Merely being determined by A would give away the cost of decoding.
@@ -46,9 +38,9 @@ theorem Pebbling.receiver {Device : Type} {C : CircuitDescription Op}
       ∃ i, ∀ w, E w → A w i = C.evaluate eval (x w) g)
     (located : PoUW.Matches E (fun w => C.evaluate eval (x w)) Z
       (fun g => p.block devices ticks g ∨ C.enters (p.block devices ticks) g) (fun _ => True)) :
-    (fun w => Sum.elim (A w)
-        (Pebbling.contents (q.delivered devices ticks) (q.received devices ticks)
-          (C.evaluate eval (x w)))) ⟶[eval, E, (C.work (p.block devices ticks) (fun g => if C.computed g then 1 else 0))] Z := by
+    Complexity.joint A (fun w =>
+        Pebbling.contents (q.delivered devices ticks) (q.received devices ticks)
+          (C.evaluate eval (x w))) ⟶[eval, E, (C.work (p.block devices ticks) (fun g => if C.computed g then 1 else 0))] Z := by
   classical
   let R := fun w => contents (q.delivered devices ticks) (q.received devices ticks)
     (C.evaluate eval (x w))
@@ -67,5 +59,82 @@ theorem Pebbling.receiver {Device : Type} {C : CircuitDescription Op}
     · exact ⟨.inl (Classical.choice (inferInstance : Nonempty I)),fun h => (cross h).elim⟩
   exact Accounting.producers C _ eval x E (fun w => Sum.elim (A w) (R w))
     (fun g => (input g).choose) (fun g => (input g).choose_spec) Z located
+
+section
+variable {w r c k : Nat}
+
+/-- One task on one family. A receiver using w gates and the actual
+    r arrivals witnesses the joint arrow. Each excluded pair therefore
+    forces a strict excess in at least one resource. -/
+theorem Accounting.resources (run : A ⟶[eval, E, w, r] Z)
+    (hard : A ↛[eval, E, c, k] Z) : c < w ∨ k < r := by
+  by_cases work : w ≤ c
+  · exact .inr (Nat.lt_of_not_ge fun bits =>
+      hard (Complexity.relax eval E run work bits))
+  · exact .inl (Nat.lt_of_not_ge work)
+
+/-- PoUW. The limit covers every way the block can import answers. -/
+theorem PoUW.work (run : A ⟶[eval, E, w, r] Z)
+    (hard : A ↛[eval, E, c, k] Z) (imports : r ≤ k) : c < w :=
+  (Accounting.resources run hard).resolve_right (Nat.not_lt_of_ge imports)
+
+/-- PoUB. Allow all computation that can finish by the deadline. -/
+theorem PoUB.traffic (run : A ⟶[eval, E, w, r] Z)
+    (hard : A ↛[eval, E, c, k] Z) (work : w ≤ c) : k < r :=
+  (Accounting.resources run hard).resolve_left (Nat.not_lt_of_ge work)
+
+end
+
+/-- The per-tick limit in the hardware model bounds regeneration over
+    the whole window. A reversed or empty window has no work. -/
+theorem Pebbling.work_limit {Device : Type} {C : CircuitDescription Op}
+    {p : Placement C Device} (q : Pebbling p) (b : Device) (ticks : Std.Rco Nat)
+    {operations space : Device → Nat} {rate : Device → Device → Nat}
+    (ok : q.feasible operations space rate) :
+    C.work (p.block (· = b) ticks) (fun g => if C.computed g then 1 else 0) ≤
+      (ticks.upper - ticks.lower) * operations b := by
+  classical
+  let price := fun g => if C.computed g then 1 else 0
+  obtain ⟨l,u⟩ := ticks
+  have empty (t : Nat) (before : t ≤ l) :
+      C.work (p.block (· = b) ⟨l,t⟩) price = 0 := by
+    have none : p.block (· = b) ⟨l,t⟩ = fun _ => False := by
+      funext g
+      apply propext
+      exact ⟨fun h => (Nat.not_lt_of_ge (Nat.le_trans before h.2.2.1)) h.2.2.2,False.elim⟩
+    unfold price
+    rw [none,Accounting.units]
+    simp
+  induction u with
+  | zero => rw [empty 0 (Nat.zero_le _)]; exact Nat.zero_le _
+  | succ u ih =>
+    by_cases le : l ≤ u
+    · have step : C.work (p.block (· = b) ⟨u,u+1⟩) price ≤ operations b := by
+        unfold price
+        rw [Accounting.units]
+        exact Nat.le_trans (List.length_filter_le _ _) (ok.2.2 b u)
+      rw [p.work_time (· = b) ⟨l,u+1⟩ price u le (Nat.le_succ _)]
+      change _ ≤ (u+1-l) * operations b
+      rw [show u+1-l = (u-l)+1 by omega,Nat.succ_mul]
+      exact Nat.add_le_add ih step
+    · rw [empty (u+1) (by omega)]
+      exact Nat.zero_le _
+
+/-- With a single ingress to b, the same window limits both resources.
+    This uses the measured schedule itself as the extra bits. -/
+theorem Pebbling.deadline {Device : Type} {C : CircuitDescription Op}
+    {p : Placement C Device} (q : Pebbling p) (ticks : Std.Rco Nat)
+    {a b : Device} {operations space : Device → Nat} {rate : Device → Device → Nat}
+    (ok : q.feasible operations space rate) (cut : Mediated (· = b) rate a b)
+    (x : W → C.Trace) [Nonempty I]
+    (localWire : ∀ g, g ∈ q.resident (· = b) ticks.lower ∨ p.supplied (· = b) ticks g →
+      ∃ i, ∀ w, E w → A w i = C.evaluate eval (x w) g)
+    (located : PoUW.Matches E (fun w => C.evaluate eval (x w)) Z
+      (fun g => p.block (· = b) ticks g ∨ C.enters (p.block (· = b) ticks) g) (fun _ => True)) :
+    let duration := ticks.upper - ticks.lower
+    A ⟶[eval, E, duration * operations b, duration * rate a b] Z :=
+  Complexity.relax eval E
+    ⟨_,q.receiver (· = b) ticks ok.1 x localWire located⟩
+    (q.work_limit b ticks ok) (q.link_limit (· = b) ticks ok.2.1 cut)
 
 end Verity
