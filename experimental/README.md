@@ -1,15 +1,21 @@
 # Experimental Verity
 
-**Start with the two layers under review.** Run `bash check.sh --review` with Bash and Lean 4.34.0. The check works with the entire `evidence/` directory removed.
+Work inside `experimental/` on `research/experimental`. This directory has its own [implementation](verity/README.md), [security argument](security/README.md) and Lean toolchain. Paths below are relative to this directory. The repository also contains a separate top-level `security/` tree.
+
+**Reviewing proof of useful bandwidth (PoUB) or space (PoUS)?** Start with [the memory review](security/README.md#memory-review). Run `bash check.sh --accounting` here with Lean 4.34.0. Keep `evidence/` in the checkout. The accounting proofs import the reference examples.
+
+**Reviewing the overall claim?** [Study.sound](security/Proofs/Training/Enwik8.lean) gives a **conditional** end-to-end bound for [one training target](security/README.md#which-efficient-learners-does-this-exclude). Check the training conjecture, numerical inequality, feasibility, component errors and `transfer` premise. It takes the component claims as arguments. Deriving transfer from the actual protocols, including memory accounting, remains open.
+
+## Architecture
 
 1. [Security goals](security/Definitions/Goals.lean) and [computation](security/Definitions/Computation.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
 2. [Protocol composition](verity/README.md) and [the relations each protocol contributes](security/Definitions/README.md). The [runtime](verity/Exchange/Runtime.lean) executes one schedule. [Security at a period boundary](security/Properties/Period.lean) pairs the verifier’s decision with the circuit reconstructed up to that same point.
 
-The [concrete constructions and workloads](evidence/README.md) exercise these interfaces. They are optional for this review.
+The [concrete constructions and workloads](evidence/README.md) exercise these interfaces. They are optional for the architecture check only.
 
 ## The argument
 
-A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C$ and trace $\tau$. The verifier checks a declaration $(\hat C,\hat\tau)$. Each protocol constrains the same computation and explanation. [Composition](security/Definitions/Composition.lean) combines their error bounds once the feasible computations satisfying every claim exclude the prohibited set.
+A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C_P$ and trace $\tau$. The verifier checks a declaration $(\hat C,\hat\tau)$. Each protocol constrains the same computation and explanation. [Composition](security/Definitions/Composition.lean) combines their error bounds once the feasible computations satisfying every claim exclude the prohibited set.
 
 For any resource claim, ask three questions.
 
@@ -33,8 +39,14 @@ The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace
 
 ## Reproduce
 
-Use `bash check.sh --definitions` for the statements alone. Each check treats warnings as errors and audits theorem dependencies.
+Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as errors and audits theorem dependencies.
 
-Run `bash check.sh` with `leanc` for the larger accounting proofs, workload examples and compiled periods. The [integration checks](evidence/README.md) also use the surrounding repository.
+| Command | Scope |
+|---|---|
+| `bash check.sh --definitions` | Mathematical definitions and models |
+| `bash check.sh --review` | Architecture and core lemmas. Works without `evidence/`. Skips the main memory derivations and training exclusion proof. |
+| `bash check.sh --accounting` | Resource accounting including space and bandwidth, with reference examples |
+| `bash check.sh --proofs` | Full proof audit including accounting, training exclusion and counterexamples |
+| `bash check.sh` | Also compiles and runs reference periods using `leanc` |
 
-The optional `TRAINING_PAGE=1 bash check.sh` also compares the calculator and training examples with Lean using Node.js and Python 3.10+.
+[Integration checks](evidence/README.md) use the surrounding repository. The optional `TRAINING_PAGE=1 bash check.sh` checks the [finite prediction calculator](security/Proofs/Training/Training.html) using Node.js and Python 3.10+. The [enwik8 calculator](evidence/enwik8.html) is a separate parameter explorer.

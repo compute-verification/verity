@@ -11,6 +11,19 @@
 
 An optional [proof protocol](../evidence/Constructions/Flock/Properties.lean) specializes the [child obligation](Definitions/Protocols/SPOT.lean). Its [checkpoint theorem](../evidence/Constructions/Flock/Proofs.lean) assumes soundness of the supplied check.
 
+## Memory review
+
+**The bandwidth and space claims are drafts.** Start with [the hardware model](Definitions/Models/Hardware.lean). Use one placement and one legal pebbling of the actual circuit for both claims. Fix the devices, the time window and the information available before the challenge. [Hardware accounting](Proofs/HARDWARE.md#storage-and-memory-bandwidth) works through the counts and the assumptions when the circuit varies.
+
+| Question | Start here | Check the derivation |
+|---|---|---|
+| **PoUS** — What must already be stored when the address is chosen? | [Space](#5-pous) and [`Accounting.storage`](Proofs/Accounting/Consequences.lean). No standalone PoUS predicate has been chosen. | [`Storage.space` and `fresh`](Proofs/Accounting/Space.lean) use [recovery with corrections](Proofs/Accounting/Storage.lean). [Probes](Proofs/Accounting/Probes.lean) charges help that can depend on the address. |
+| **PoUB** — What must arrive before the receipt? | [Bandwidth](#6-poub) and [`Requires` and `Tradeoff`](Definitions/Protocols/PoUB.lean). The first lower-bounds incoming information. The second states a minimum receiver cost for each import budget. | [`required_incoming`](Proofs/Accounting/Memory.lean) relates information to deliveries. [`Accounting.bandwidth`](Proofs/Accounting/Consequences.lean) studies a specific eight-byte example. |
+
+**Check the connection to the code.** [`pous` and `poub`](../verity/Exchange/Protocols.lean) specify message order and take the tests as arguments. In `period`, the memory script receives its own inputs. If a claim concerns a declared value, show how the memory test refers to that same value. There is no memory theorem in [Properties](Properties) that derives these premises from a verifier verdict.
+
+**Try these cases first.** Can an empty device fetch just the requested word after learning the address? Can a warm cache supply the receipt with no new traffic? See [remote help](Proofs/Examples/Pebbling.lean), [the warm cache](Proofs/Accounting/Consequences.lean) and [the receipt width bound](Proofs/Protocols/PoUB.lean). For an HBM bandwidth claim, identify the link and duration, account for other routes, and justify how the deadline maps to ticks. The [fixed example](Proofs/Accounting/Fixed.lean) uses predictable probes. Fresh challenges require a separate argument.
+
 ## One run or a family?
 
 A materialization statement identifies a value at a gate in **one** evaluated circuit. A recovery statement compares **many** inputs to the same prover. Fix the script, program, decision index, available inputs $X$ and comparison family $E$. Write $C_P(x,\rho)$ for the circuit obtained by unrolling prover program $P$ through this decision with inputs $x$ and random choices $\rho$. We shorten this to $C_P$ when the run is clear. The declaration $\hat C$ can differ from $C_P$.
