@@ -1,4 +1,5 @@
 import Connect
+import Constructions.Flock.Row
 import Examples.RoPE
 
 /- Independent check for this one RoPE layout. Every one of the 32 heads
@@ -65,8 +66,11 @@ def inspect (I : Flock.Witness.Inputs) (st : FlockRun.Statement) :
 /-- The same opening and assignment must satisfy both checks.
     The caller supplies the Boolean block equations. -/
 def commit (bytes salt : ByteArray) : Option ByteArray := do
-  guard (bytes.size == 128 && salt.size == 192)
-  return Flock.Hm96.Default512.commitString (Flock.Sha512.hash (Flock.HmRow.rowPrefix 64 ++ bytes)) salt
+  if h : bytes.size = 128 ∧ salt.size = 192 then
+    let value := Verity.bitsOfBytes bytes ∘ Fin.cast (by rw [h.1]; decide : 16 * (64 : UInt32).toNat = 8 * bytes.size)
+    let blind := Verity.bitsOfBytes salt ∘ Fin.cast (by rw [h.2] : 1536 = 8 * salt.size)
+    return Verity.bytesOfBits (Verity.Rows.hm96 64 ⟨value,blind⟩).get
+  else none
 
 theorem sampled {t : Flock.Stmt} {body : ByteArray} {heads : Heads}
     (same : matchesRows t body heads = true)
