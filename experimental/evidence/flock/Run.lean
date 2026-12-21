@@ -1,4 +1,4 @@
-import Connect
+import Rows
 
 open Connect VStar Verity
 
@@ -29,7 +29,7 @@ private def refuse (name why : String) (v : Except String α) : IO Unit := do
     IO.println s!"{name} refused   {e.take 120}"
 
 def main (args : List String) : IO Unit := do
-  let [path] := args.map System.FilePath.mk | throw (IO.userError "plain-tree fixture directory")
+  let path :: rest := args.map System.FilePath.mk | throw (IO.userError "plain-tree fixture directory")
   let files ← readFiles (path / "stage")
   let (x,I) ← IO.ofExcept (prepare files)
   let verify := Connect.verify x I
@@ -43,6 +43,7 @@ def main (args : List String) : IO Unit := do
       alt.sample == some (SpotFlockRun.sampleOf 32 (Array.range 16)) do
     throw (IO.userError "unexpected subset")
   IO.println s!"SPOT sampled {expected} using {level.coins} synthetic bytes, before reading the record."
+  let _ ← Rows.inspect I st
   let session := path / "session"
   let text ← IO.FS.readFile (session / "session.json")
   let a ← IO.FS.readBinFile (session / "circuit.rep0.bin")
@@ -65,3 +66,26 @@ def main (args : List String) : IO Unit := do
   refuse "Only one proof" "Flock.verify " (verify st text #[a])
   refuse "Changed proof" "Flock.verify " (verify st text #[a,b.extract 0 (b.size-1)])
   refuse "Reversed frames" "incorrect stream" (decode #[⟨8*bound,n⟩,⟨8*bound,m⟩])
+
+  -- A second population supplies known openings. Never read these in the verifier.
+  if rest.isEmpty then return
+  let [fresh] := rest | throw (IO.userError "expected one fresh stage")
+  let (y,J) ← IO.ofExcept (prepare (← readFiles fresh))
+  let some digest := SpotFlockRun.commitment y | throw (IO.userError "fresh commitment")
+  let root : Root ← if h : digest.size = 64 then pure (bitsOfBytes digest ∘ Fin.cast (by rw [h]))
+                    else throw (IO.userError "fresh digest size")
+  let some claim := derive y root testTape | throw (IO.userError "fresh selection")
+  let (_,body,_) ← Rows.inspect J claim
+  let file ← IO.FS.readBinFile (fresh / "inst-32.bin")
+  let some nl := _root_.Flock.findByte file 10 | throw (IO.userError "private header")
+  let data := file.extract (nl+1) file.size
+  unless data.size == 96*448 && data.extract (96*320) data.size == body do
+    throw (IO.userError "public body disagreement")
+  for r in List.finRange 96 do
+    let start := 96*128 + 192*r.val
+    let salt := data.extract start (start+192)
+    let value := Rows.original data r
+    let target := some (Rows.original body r)
+    unless Rows.commit value salt == target do throw (IO.userError "row opening")
+    if Rows.commit value (salt.set! 0 (salt[0]! ^^^ 1)) == target then throw (IO.userError "salt change")
+  IO.println "96 fresh HM96 openings matched. All changed salts refused."

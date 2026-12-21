@@ -88,3 +88,18 @@ directory, which defaults to that location under the first argument.
 ```sh
 bash evidence/flock/replay.sh "$VERITY_CHECKOUT" "$PLAIN_TREE"
 ```
+
+**What is committed.** In this one-level construction SPOT checks the
+SHA-512 digest of the public file before using the challenge. Each block has
+three salted HM96 commitments in that file. Flock packs selected blocks into
+its table. [Rows.sampled](evidence/flock/Rows.lean) transfers openings from the
+table back to the original block and port, conditional on the checked row
+mapping and the block equations on one assignment. Flock's internal commitments
+to its proof remain private to the construction.
+
+The replay checks the 48 selected positions without reading private data.
+To also check the row commitment function, pass a fresh 32-block CPU stage as
+the third argument. Generate it with the reference prover environment using
+`python tests/verity/protocols/proof/flock/prover/plain_hidden.py --out "$STAGE"`.
+Keep the stage private. Only the optional comparison reads its openings.
+This is a second population and supplies no witness for the recorded proof.

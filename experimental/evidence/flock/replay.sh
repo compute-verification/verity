@@ -16,8 +16,9 @@ export LEAN_PATH="$work:$(find "$ref/verity" -path '*/.lake/build/lib/lean' -typ
 compile() {
   lean -j1 -DwarningAsError=true -o "$work/$1.olean" -c "$work/$1.c" "$1.lean"
 }
-for m in Protocol Parties SPOT PlainFlock Frames; do compile "$m"; done
-(cd evidence/flock && for m in Bytes Connect Run; do compile "$m"; done)
+mkdir -p "$work/Examples"
+for m in Protocol Parties SPOT PlainFlock Frames Circuit Repeat Examples/RoPE; do compile "$m"; done
+(cd evidence/flock && for m in Bytes Connect Rows Run; do compile "$m"; done)
 sed '/FlockRunMain.c.o.export/d' "$rsp" > "$work/link.rsp"
-leanc -O1 "$work"/*.c @"$work/link.rsp" -o "$work/verify"
-"$work/verify" "$fixture"
+leanc -O1 "$work"/*.c "$work/Examples/RoPE.c" @"$work/link.rsp" -o "$work/verify"
+"$work/verify" "$fixture" "${@:3}"
