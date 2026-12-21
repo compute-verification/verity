@@ -3,7 +3,11 @@ import security.Finite
 
 /-! One choice of 𝒞₋. Fix the population, quality test and available prior
     information before varying the data. A bound on the price of learning
-    under a structural constraint is a separate empirical hypothesis. -/
+    under a structural constraint is a separate empirical hypothesis.
+
+    See [training calibration](../../../calibration/learning/README.md#training-calibration)
+    for estimates of the task thresholds, tests of operand hardness and the
+    assumptions behind the naive matrix bound. This interface fixes no rates. -/
 set_option autoImplicit false
 namespace Verity.Learning
 variable {W Model U : Type}

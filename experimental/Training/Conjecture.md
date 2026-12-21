@@ -2,6 +2,9 @@
 
 [Lean statement and both directions](Frontier.lean#L71) · [Arrow](Reconstruction.lean#L20) · [Coverage](Weights.lean#L46) · [Security interface](../security/Models/Training.lean)
 
+This is the weights-only experiment. [Training calibration](../../calibration/learning/README.md#training-calibration)
+explains the separate all-operand bound and the origin of the task thresholds.
+
 **Open trial conjecture for enwik8-v1.** Fix a study before testing candidates.
 Let R be full AdamW for 16 continuation updates at learning rate 0.0003.
 Let L(C) count the Boolean gates implementing forward weight projection MACs

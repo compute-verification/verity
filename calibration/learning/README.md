@@ -1,6 +1,138 @@
-# Learning on enwik8
+# Training calibration
 
-The [Lean argument](../../experimental/Training/README.md) uses the shared [security model](../../experimental/security/Models/Training.lean).
+**The naive all-operand bound is about 1.19 million×.** For dense matrix
+multiplication with dot length 8,192, the reference policy below would
+require at least 1,188,250 times the ordinary gate count in block capacity.
+
+How much of that penalty survives when a learner can change its algorithm,
+compress operands or recompute them to reach the same target loss?
+
+[Run a program](#one-program-several-questions) · [Measure the reference frontier](#matched-reference-frontier-enwik8-v1) · [Lean argument](../../experimental/Training/README.md) · [Security model](../../experimental/security/Models/Training.lean)
+
+## Why the naive bound is large
+
+A classical multiply-accumulate (MAC) updates a running sum
+$S_{ij,t+1}=S_{ij,t}+A_{it}W_{tj}$. A weight can serve many tokens. Each of
+those tokens also needs an activation and a running sum. How much work can a
+block do when all three compete for the same input budget?
+
+| Operand | Where a block can reuse it | Naive price per distinct incoming word |
+|---|---|---:|
+| Updated weight $W_{tj}$ | Across token rows $i$ | 16 bits (BF16) |
+| Activation $A_{it}$ | Across output columns $j$ | 16 bits (BF16) |
+| Accumulator $S_{ij,t}$ | Within one dot product, by continuing its chain | 32 bits (FP32) |
+
+**Assumption.** The rates $(\beta_w,\beta_a,\beta_s)=(16,16,32)$ are in
+bits per word. After accounting for free inputs, the block needs the sum of
+these prices even with joint compression. This example assumes every indexed
+weight and activation is chargeable once per block. Initial zeros are free.
+Charge a partial sum only when it enters from outside. A block may recompute
+a prefix from zero using its own operands and gates. Assume fixed dot order
+and whole MACs. A block may expose any number of intermediate results.
+
+The illustrative reference policy charges $c=5.367\times10^{14}$ gates per
+block and allows $k=65{,}536$ extra input bits. At 12,615 Boolean gates per
+reference fused multiply-add, that capacity ordinarily fits **42.5 billion
+MACs**. Now consider a block continuing existing dots. Write $w,a,s$ for its
+three incoming word counts and $M$ for its MAC count. The three index
+projections of a MAC set give the Loomis–Whitney inequality. Together,
+
+$$
+16w+16a+32s\le k,\qquad M^2\le was
+\quad\Longrightarrow\quad
+M\le\sqrt{\frac{k^3}{27\cdot16\cdot16\cdot32}}\approx35{,}673.
+$$
+
+A block starting many dots at zero can exceed this count. Across the whole
+multiplication each dot needs only one free start. Accounting for that
+exception gives **at least 1,188,250×** for the matrix work.
+
+| Assumed share of each word price still required | Matrix capacity ratio, lower bound |
+|---:|---:|
+| 100% | 1,188,250× |
+| 50% | 419,470× |
+| 25% | 147,985× |
+| 10% | 37,277× |
+| 1% | 1,148× |
+
+These are sensitivity calculations with all three prices scaled together.
+If the argument applies to one third of ordinary training gates, that part
+alone would require about **396,000×** the ordinary total at full prices,
+provided those charges remain valid when work shares blocks. The fraction
+is illustrative. No GPU timing or end-to-end slowdown follows from this table.
+
+<details>
+<summary>Derivation including free starts and reproducible arithmetic</summary>
+
+Assign each required MAC once. For each dot, assign the longest prefix
+computed from zero in any one block to a block computing it. Assign remaining
+MACs to blocks computing them. Any other block assigned work on this dot
+must have needed an incoming sum to reach beyond that prefix.
+
+Let $z$ count dots whose free starts are assigned to a block. The number of
+distinct dots among its assigned MACs is at most $s+z$. Thus
+
+$$
+M\le\sqrt{wa(s+z)}\le(2048-s)\sqrt{s+z}\le35{,}673.28+30z.
+$$
+
+For $0\le z\le1024$ the maximum over $s$ is $2((2048+z)/3)^{3/2}$.
+This convex function lies below the line at both endpoints. For larger $z$
+the maximum is $2048\sqrt z\le30z+2048^2/120$.
+
+For $Q$ required MACs of dot length $d$, the sum of $z$ over all blocks is
+at most $Q/d$. At a common price multiplier $r>0$, apply the inequality to
+$rw,ra,rs,rz$ and divide by $r^{3/2}$. Sum over $n$ blocks and compare
+charged capacity $nc$ to ordinary cost $fQ$, where $f=12{,}615$ gates per MAC.
+
+$$
+\rho=\frac{nc}{fQ}\ge
+\frac{c\,r^{3/2}}{35{,}673.28\,f}
+\left(1-\frac{30}{d\sqrt{r}}\right).
+$$
+
+Round down after division to reproduce the table.
+
+~~~python
+from math import floor, sqrt
+
+c, d, fma = 536_700_000_000_000, 8192, 12_615
+for r in (1, 0.5, 0.25, 0.1, 0.01):
+    bound = c * r**1.5 / (fma * 35_673.28) * (1 - 30 / (d * sqrt(r)))
+    print(f"{r:.0%}  {floor(bound):,}×")
+~~~
+
+**Capacity versus occupied gates.** With a flat input allowance per block,
+this prices full blocks even when partly empty. To charge actual occupied
+gates $g\le c$ instead, it suffices to limit imports to $kg/c$ per block.
+Then the constant term scales by $(g/c)^{3/2}\le g/c$ and the coefficient of
+$z$ can only decrease. Without either constraint the conversion is unjustified.
+
+</details>
+
+## What the experiments establish
+
+* **Measured.** The [enwik8 reference curves](#matched-reference-frontier-enwik8-v1)
+  estimate the loss attainable at a given matrix compute budget. For a 10%
+  effective compute gain, a continuation must reach the loss estimated at
+  1.1 times the starting pretraining budget. Unbracketed targets stay unknown.
+* **Under test.** Blue specifies how much work every sufficiently cheap,
+  successful learner must do on hard operands and what joint reconstruction
+  costs. Red supplies a passing program and a cheaper reconstruction that
+  defeats the claim. The [replay experiments](#conditional-operand-conjecture)
+  test sharing and recomputation. A failed search establishes no hardness.
+* **Open.** To obtain a [security claim](../../experimental/security/Models/Training.lean),
+  show that enforcement gives the required constraints on the actual
+  computation. Account for split MACs, shared work and exceptions.
+
+**Keep the units separate.** The table prices incoming words. The
+[Lean joint rate](../../experimental/security/Models/Training.lean) prices
+distinct source bits. A rate per internal Boolean gate is a different
+hypothesis. The [weights-only conjecture](../../experimental/Training/Conjecture.md)
+uses a separate 1.25× trial floor and decoder budget. The offline
+`build` and `coverage` commands screen forward projection weights only.
+The loss curves calibrate task difficulty. They do not fit either the
+1.25× floor or the naive operand prices.
 
 ## One program, several questions
 

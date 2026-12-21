@@ -131,7 +131,12 @@ A [trade-off](../Accounting/Tradeoff.lean) gives a lower bound $L(r)$ on this co
 
 [Conditional circuit complexity](Complexity.lean) describes the same frontier from the other direction. Fix a family of runs, local inputs $A$ and a finite target tuple $Z$. Write $K_c(Z\mid A)$ for the least number of extra bits that let one circuit of at most $c$ computed gates recover $Z$ on every run. The extra bits can be arbitrary functions of the run. [PoUB.tradeoff_iff](../Accounting/Tradeoff.lean) proves that a proposed work lower bound $L$ holds exactly when $K_c(Z\mid A)\le r$ implies $L(r)\le c$ for every $c,r$.
 
-[Training](Models/Training.lean) uses this same $K_c$ on operands. In the [block proof](../Accounting/BlockCost.lean) the extra bits are distinct imported sources of the declaration. In PoUB they can encode arrivals at the actual receiver. Equating these two counts would require a separate argument.
+[Training](Models/Training.lean) uses this same $K_c$ on operands. See
+[training calibration](../../calibration/learning/README.md#training-calibration)
+for the measured reference curves, the proposed hardness parameters and the
+conditional matrix bound.
+
+In the [block proof](../Accounting/BlockCost.lean) the extra bits are distinct imported sources of the declaration. In PoUB they can encode arrivals at the actual receiver. Equating these two counts would require a separate argument.
 
 There is an important distinction between knowing and computing. $A$ supplies actual input bits. A compressed copy goes into $A$ in compressed form. Its decoder costs gates. $Z$ must be located at actual sources, since an arbitrary function of the block could itself perform the expensive computation for free.
 

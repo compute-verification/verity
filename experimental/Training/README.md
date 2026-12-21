@@ -1,7 +1,12 @@
 # Training
 
-Start with the [numerical conjecture](Conjecture.md) and its
-[Lean statement](Frontier.lean#L73). The shared security question is always
+Start with [training calibration](../../calibration/learning/README.md#training-calibration)
+for the naive all-operand bound and the experiments that challenge it.
+Calibration estimates task thresholds from pretraining curves. The operand
+prices remain hypotheses. The [weights-only conjecture](Conjecture.md) and
+its [Lean statement](Frontier.lean#L73) test a narrower claim.
+
+The shared security question is always
 [lowerBound task size shape G](../security/Models/Training.lean).
 Changing the measurement or structural hypothesis changes what must be proved.
 

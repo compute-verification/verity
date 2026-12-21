@@ -1,7 +1,10 @@
 import Training.Cost
 
 /- Apply the Core block decoder at the actual distinct import count of
-   each block. This uses the local_cost_at specialization of local_cost. -/
+   each block. This uses the local_cost_at specialization of local_cost.
+   See calibration/learning/README.md for the naive matrix calculation and
+   empirical tests. Here p/q prices distinct source bits. The word prices
+   in that calculation use different units and require a packing argument. -/
 set_option autoImplicit false
 namespace Verity.Learning.Training
 open CircuitDescription PoUW

@@ -72,7 +72,10 @@ end Verity.Learning
 
 /-! enwik8-v1. An experimental instance of security.Models.Training.lowerBound.
     The input population, circuit inventory, evaluator and targets come from
-    the study. No benchmark numbers are postulated as axioms. -/
+    the study. [Training calibration](../../calibration/learning/README.md#training-calibration)
+    estimates the loss thresholds from reference runs. The weights-only floor
+    and decoder budgets below are trial settings, separate from the naive
+    all-operand calculation. No benchmark numbers are postulated as axioms. -/
 namespace Verity.Learning.Enwik8
 variable {Op : Nat → Type} {A W I : Type} {n : Nat}
 
