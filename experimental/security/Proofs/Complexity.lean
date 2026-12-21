@@ -89,17 +89,32 @@ theorem K_zero : K eval E X S c = 0 ↔ fits eval E X S c := by
 theorem K_gates (h : c ≤ r) : K eval E X S r ≤ K eval E X S c :=
   (K_le eval E).mpr (relax eval E (optimal eval E).1 h (Nat.le_refl _))
 
-end Verity.Complexity
+/-- A single decoder still works when the input family shrinks. -/
+theorem restrict {F : Run → Prop} (sub : ∀ w, F w → E w)
+    (h : X ⟶[eval, E, c, k] Y) : X ⟶[eval, F, c, k] Y := by
+  obtain ⟨msg,q,size,feed,read,ok⟩ := h
+  exact ⟨msg,q,size,feed,read,fun w hw => ok w (sub w hw)⟩
 
-namespace Verity
-/-- Removing the gate limit is sound. No encoding assumption is required
-    for the unbounded relation. The converse needs more assumptions. -/
-theorem reconstruct.unbounded {Op : Nat → Type} {W I J : Type} {c : Nat}
-    {eval : ∀ {a}, Op a → Bits a → Bool} {X : W → I → Bool} {Y : W → J → Bool}
-    (ok : X ⟶[eval, c, 0] Y) : X ⟶[∞,0] Y := by
-  obtain ⟨msg,d,_,feed,read,h⟩ := ok
+/-- With free constants, fitting just one run costs nothing. -/
+theorem singleton (w : Run) (X : Run → I → Bool) (S : Run → Bits n) :
+    K eval (· = w) (withConstants X) S c = 0 := by
+  apply (K_zero eval _).mpr
+  let q : CircuitDescription Op := { size := 2, gate := fun _ => .input, outputCount := 0, output := Fin.elim0 }
+  refine ⟨q,by simp [q,gates,CircuitDescription.computed,List.finRange],
+    (fun i => Sum.inl (i.val == 1)),(fun j => if S w j then 1 else 0),?_⟩
+  intro u eq
+  subst u
+  funext j
+  simp only [Function.comp_apply]
+  rw [q.evaluate_input eval _ _ (by rfl)]
+  cases h : S w j <;> rfl
+
+/-- Forget the gate budget while retaining the very same run family. -/
+theorem unbounded (ok : X ⟶[eval, E, c, 0] Y) :
+    (fun w : {w // E w} => X w.val) ⟶[∞,0] (fun w => Y w.val) := by
+  obtain ⟨d,_,feed,read,h⟩ := (no_message eval E).mp ok
   intro u v same
-  have empty : msg u = msg v := funext fun i => Fin.elim0 i
-  rw [← h u trivial, ← h v trivial]
-  simp only [Complexity.joint, same, empty]
-end Verity
+  change X u.val = X v.val at same
+  exact (h _ u.property).symm.trans (by rw [same]; exact h _ v.property)
+
+end Verity.Complexity

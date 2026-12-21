@@ -51,7 +51,7 @@ theorem declared (D : CircuitDescription Op) (eval : ∀ {i}, Op i → Bits i �
   let key := fun w => ((fun i : {g // D.computed g = false ∧ reg g = true} =>
     x w i.val),record w)
   have covered (g) (cross : D.enters inside g) :
-      Security.FixedBy key (fun w => τ w g) := by
+      key ⟶[∞,0] (fun w => τ w g) := by
     rcases cross with ⟨yes,no⟩ | ⟨out,t,ht,source⟩
     · exact absurd yes (by simp [inside,no])
     have input : D.computed g = false := Bool.eq_false_iff.mpr out

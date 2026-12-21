@@ -51,9 +51,9 @@ theorem work_union (left right : C.Gate → Prop) (price : C.Gate → Nat)
     A description that fixes every entering value fixes every result inside.
     Encoding the boundary in a given number of bits is a hardware premise. -/
 theorem cut (inside : C.Gate → Prop) (x : W → C.Gate → V) (code : W → K)
-    (covers : ∀ g, C.enters inside g → FixedBy code (fun w => C.evaluate eval (x w) g))
+    (covers : ∀ g, C.enters inside g → code ⟶[∞,0] (fun w => C.evaluate eval (x w) g))
     (g : C.Gate) (localGate : inside g) :
-    FixedBy code (fun w => C.evaluate eval (x w) g) := by
+    code ⟶[∞,0] (fun w => C.evaluate eval (x w) g) := by
   intro u v eq
   induction g using (measure (fun i : C.Gate => i.val)).wf.induction with
   | h g ih =>

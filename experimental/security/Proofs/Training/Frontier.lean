@@ -56,10 +56,10 @@ def values (a : A) (S : Words (s.code a)) (w : W) :=
     Constants are already included in the supplied input bits. -/
 theorem cheap_iff (a : A) (S : Words (s.code a)) :
     (∃ k, 2 * k < (bits (s.code a) S).length ∧
-      (s.free ⟶[s.eval, budget, k] s.values a S)) ↔
+      (s.given ⟶[s.eval, (fun _ => True), budget, k] s.values a S)) ↔
     2 * Complexity.K s.eval (fun _ => True) s.given (s.values a S) budget <
       (bits (s.code a) S).length := by
-  simp only [arrow_iff_K]
+  simp only [← Complexity.K_le]
   constructor
   · rintro ⟨k, small, costs⟩
     exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 costs) small
@@ -74,7 +74,7 @@ theorem red_iff : ¬s.conjecture ↔
         floor ≤ ((gates (s.code a)).filter (touches (s.code a) (s.ports a) U)).length →
         ∃ S : Words (s.code a), S ⊆ U ∧ ∃ k,
           2 * k < (bits (s.code a) S).length ∧
-          (s.free ⟶[s.eval, budget, k] s.values a S) := by
+          (s.given ⟶[s.eval, (fun _ => True), budget, k] s.values a S) := by
   classical
   simp only [conjecture, Hardness, Joint, Classical.not_forall, exists_prop,
     not_exists, not_and, Nat.not_le, Nat.one_mul, s.cheap_iff]

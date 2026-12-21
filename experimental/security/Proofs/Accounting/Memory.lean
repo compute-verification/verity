@@ -41,7 +41,7 @@ theorem bytes_required {K W : Type} {m k : Nat} {seen : W → K}
 theorem matched_target {W I : Type} {Op : Nat → Type} {C : CircuitDescription Op}
     {S : C.Gate → Prop} {τ : W → C.Trace} {z : W → I → Bool}
     (h : PoUW.Matches (fun _ => True) τ z S (fun _ => True)) :
-    Security.FixedBy (fun w => C.values S (τ w)) z := by
+    (fun w => C.values S (τ w)) ⟶[∞,0] z := by
   intro u v same
   funext i
   obtain ⟨g,inside,eq⟩ := h i trivial
@@ -56,8 +56,7 @@ theorem required_incoming {W Z L : Type} [Nonempty Z] {Op : Nat → Type}
     (eval : ∀ {k}, Op k → Bits k → Bool) (x : W → C.Trace) (side : W → Bits c)
     (fresh : ∀ u v, side u = side v → ∀ g, p.supplied devices ticks g → x u g = x v g)
     (z : W → Z) (many : ∀ {N}, possibilities (fun _ => True) z N → 2^m ≤ N)
-    (produced : Security.FixedBy
-      (fun w => C.values (p.block devices ticks) (C.evaluate eval (x w))) z) :
+    (produced : (fun w => C.values (p.block devices ticks) (C.evaluate eval (x w))) ⟶[∞,0] z) :
     let τ := fun w => C.evaluate eval (x w)
     let held := q.resident devices ticks.lower
     PoUB.Requires (fun w => (Pebbling.contents held.length held (τ w), side w))

@@ -42,7 +42,7 @@ theorem needs_delivery (k : Nat) (r : Bits 3 → Bits 0) :
 /-- Count only those delivery positions that can depend on the salts.
     Any amount of traffic fixed by x alone leaves this bound unchanged. -/
 theorem salted_work {n k : Nat} (R : Bits 3 → Bits n) (responsive : List (Fin n))
-    (early : ∀ i, i ∉ responsive → Security.FixedBy (fun w : Bits 3 => w 0) (fun w => R w i))
+    (early : ∀ i, i ∉ responsive → (fun w : Bits 3 => w 0) ⟶[∞,0] (fun w => R w i))
     (run : fits eval (fun _ => True) (fun w => Sum.elim (salts w) (R w)) target k) :
     2 ≤ k + responsive.length := by
   have sep : PoUW.DistinctOn (fun _ => True) target [1,2] := by
@@ -148,5 +148,26 @@ theorem attainable (d : Fin 3) :
   funext i
   match i with
   | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ => rfl
+
+/-- The exact joint price across all eight inputs. More than two
+    receiver gates cannot save the last bit. -/
+theorem frontier (c : Nat) :
+    Complexity.K eval (fun _ => True) salts target c = max 1 (3-c) := by
+  let k := Complexity.K eval (fun _ => True) salts target c
+  have decoder : salts ⟶[eval, (fun _ => True), c, k] target :=
+    (Complexity.K_le eval _).mp (Nat.le_refl _)
+  have lower : 3 - k ≤ c := price k c decoder
+  have nonzero : k ≠ 0 := by
+    intro hz
+    rw [hz] at decoder
+    obtain ⟨r,h⟩ := decoder
+    exact needs_delivery c r h
+  let d : Fin 3 := ⟨2-c,by omega⟩
+  have upper : k ≤ d.val + 1 := (Complexity.K_le eval _).mpr
+    (Complexity.relax eval _ (X := salts) (Y := target) (k := d.val+1)
+      (c := 2-d.val) (attainable d) (by dsimp [d]; omega) (Nat.le_refl _))
+  change k = _
+  dsimp [d] at upper
+  omega
 
 end Verity.Example.SharedWork

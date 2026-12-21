@@ -42,14 +42,14 @@ def weights (τ : W → C.Trace) (A : List m.Use) (w : W) (p : m.Positions A) : 
 def phi3 (eval : ∀ {a}, Op a → Bits a → Bool) (free : W → I → Bool)
     (τ : W → C.Trace) (p q gates bits : Nat) : Prop :=
   0 < p ∧ p ≤ q ∧ ∃ A : List m.Use, A.Nodup ∧ p * m.total ≤ q * m.mass A ∧
-    (free ⟶[eval, gates, bits] m.weights τ A)
+    (withConstants free ⟶[eval, (fun _ => True), gates, bits] m.weights τ A)
 
 /-- A decoder may leave at most h gates of MAC work uncovered. Adding
     trivially recoverable uses cannot increase this allowance. -/
 def coversExcept (eval : ∀ {a}, Op a → Bits a → Bool) (free : W → I → Bool)
     (τ : W → C.Trace) (h gates bits : Nat) : Prop :=
   ∃ A : List m.Use, A.Nodup ∧ m.total ≤ m.mass A + h ∧
-    (free ⟶[eval, gates, bits] m.weights τ A)
+    (withConstants free ⟶[eval, (fun _ => True), gates, bits] m.weights τ A)
 
 /-- Above the allowance this is exactly Φ₃ with a candidate-specific
     numerator. Below it the empty selection is allowed by coversExcept. -/

@@ -128,12 +128,12 @@ theorem same_resources (b : Bool) :
     result b = some [b] := by
   cases b <;> exact ⟨rfl,rfl,rfl⟩
 
-theorem control_matters : ¬ Security.FixedBy operands result := by
+theorem control_matters : ¬ (operands ⟶[∞,0] result) := by
   intro fixed
   have impossible : some [false] = some [true] := fixed (u := false) (v := true) rfl
   contradiction
 
-theorem charge_control : Security.FixedBy (fun b => (operands b,b)) result :=
+theorem charge_control : (fun b => (operands b,b)) ⟶[∞,0] result :=
   fun _ _ eq => congrArg result (Prod.mk.inj eq).2
 
 /-- The selector can itself be a delivered bit. Here the circuit

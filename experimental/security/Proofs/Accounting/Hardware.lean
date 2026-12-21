@@ -50,11 +50,11 @@ theorem covers_of_sources {τ : W → C.Gate → V} {E : W → Prop} {record : W
     inputs once the earlier inputs are fixed. All devices are included. -/
 theorem before (eval : ∀ {n}, Op n → (Fin n → V) → V) (x : W → C.Gate → V)
     (t : Nat) (past : W → K)
-    (delivered : ∀ g, C.computed g = false → p.tick g < t → FixedBy past (fun w => x w g))
+    (delivered : ∀ g, C.computed g = false → p.tick g < t → past ⟶[∞,0] (fun w => x w g))
     (g : C.Gate) (early : p.tick g < t) :
-    FixedBy past (fun w => C.evaluate eval (x w) g) := by
+    past ⟶[∞,0] (fun w => C.evaluate eval (x w) g) := by
   have input (i) (hi : C.computed i = false) (h : p.tick i < t) :
-      FixedBy past (fun w => C.evaluate eval (x w) i) := by
+      past ⟶[∞,0] (fun w => C.evaluate eval (x w) i) := by
     intro u v same
     simp only [C.evaluate_input eval _ i hi]
     exact delivered i hi h same
@@ -86,7 +86,7 @@ theorem possibilities.determines [Nonempty A] {seen : W → K} {out : W → A} {
     (h : possibilities E seen n)
     (fixed : ∀ u v, E u → E v → seen u = seen v → out u = out v) :
     possibilities E out n := by
-  have localRule : FixedBy (fun w : {w // E w} => seen w.val) (fun w => out w.val) :=
+  have localRule : (fun w : {w // E w} => seen w.val) ⟶[∞,0] (fun w => out w.val) :=
     fun u v => fixed _ _ u.property v.property
   obtain ⟨read,eq⟩ := localRule.factor
   exact h.map read (fun w ok => eq ⟨w,ok⟩)

@@ -26,9 +26,13 @@ Fix a family of runs and the available inputs $X$. [Complexity](Complexity.lean)
 | $X\xrightarrow{\infty,0}Y$ | Equal $X$ implies equal $Y$ across the family. Recovery is unrestricted, even for histories without a bit encoding. |
 | $K_c(Y\mid X)$ | Least $k$ at budget $c$ for a finite target. |
 
-The finite arrow fixes wiring and the gate basis. The extra bits can be arbitrary functions of the run. In Lean, `X ⟶[eval, c, k] Y` uses every input and includes both Boolean constants. For precise control of the available wires, `X ⟶[eval, E, c, k] Y` uses exactly $X$ on runs in $E$. Supply constants explicitly in that form. `X ⟶[∞,0] Y` requires no encoding.
+In Lean, `X ⟶[eval, E, c, k] Y` specifies the gate basis, comparison family, gate budget and extra bits, in that order. The decoder can use exactly the wires in $X$. Write `withConstants X` when both Boolean constants are free. The extra bits may be arbitrary functions of the run. Only the decoder has a gate budget. The wiring, output selection and decoder must stay fixed across $E$.
 
-For example, a compact seed may suffice to regenerate a matrix at unrestricted cost. A finite gate budget can force additional bits. To infer that these bits crossed a particular link, one must also specify the receiver's starting state, its other inputs and the deadline.
+[Lean proves](../Proofs/Complexity.lean) that $K_c(Y\mid X)\le k$ exactly when the bounded arrow holds for finite tuples. Restricting $E$ preserves a decoder. **A singleton with free constants always has zero cost** because each output can select one of two constants. Specify $E$ before looking at the verdict.
+
+The unrestricted arrow `X ⟶[∞,0] Y` compares all runs in its domain and requires no encoding. Use the subtype of runs in $E$ to compare the same family. A bounded decoder with zero extra bits implies this arrow. The converse would require assumptions about the available gates and inputs.
+
+For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver knows two salts $a,b$ and needs $(x,x\oplus a,x\oplus b)$ for all eight choices of the three bits. With XOR available, $K_c=\max(1,3-c)$. Two gates let the receiver generate both salted bits from one incoming bit. Even unlimited gates cannot recover $x$ from the salts. To charge a particular link, also justify the receiver’s starting state, all other inputs and the delivery deadline.
 
 ## What each protocol contributes
 

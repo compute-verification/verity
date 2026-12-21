@@ -67,14 +67,8 @@ scoped notation:50 X:51 " ⟶[∞,0] " Y:51 => Security.FixedBy X Y
 scoped notation:50 X:51 " ⟶[" e ", " E ", " c ", " k "] " Y:51 =>
   Complexity.Possible e E X Y c k
 
-/-- On the full domain, allow both Boolean constants as well as X. -/
-def reconstruct {Op : Nat → Type} {W I O : Type} (eval : ∀ {a}, Op a → Bits a → Bool)
-    (X : W → I → Bool) (Y : W → O → Bool) (c k : Nat) : Prop :=
-  (fun w => Sum.elim (id : Bool → Bool) (X w)) ⟶[eval, (fun _ => True), c, k] Y
-
-/-- The arrow has one fixed circuit across the whole input type W. The
-    evaluator fixes the Boolean basis. Gate budget first, advice second. -/
-scoped notation:50 X:51 " ⟶[" e ", " c ", " k "] " Y:51 => reconstruct e X Y c k
-scoped notation:50 X:51 " ↛[" e ", " c ", " k "] " Y:51 => ¬ reconstruct e X Y c k
+/-- Include both Boolean constants only when the model grants them. -/
+def withConstants {W I : Type} (X : W → I → Bool) (w : W) :=
+  Sum.elim (id : Bool → Bool) (X w)
 
 end Verity

@@ -64,7 +64,7 @@ theorem missing : ¬ source.covers (placement.block chip ⟨1,3⟩) actual (fun 
   contradiction
 
 /-- The first result is fixed before the second salt is available. -/
-theorem first_fixed : FixedBy (fun w : Bits 3 => (w 0,w 1)) (fun w => actual w (gate 2)) := by
+theorem first_fixed : (fun w : Bits 3 => (w 0,w 1)) ⟶[∞,0] (fun w => actual w (gate 2)) := by
   apply placement.before eval delivered 2 _ _ _ (by decide)
   intro g input early u v same
   simp only [placement,time] at early

@@ -14,7 +14,7 @@ open Classical in
     A Boolean operation occurs once however often its value is used. -/
 noncomputable def residual :=
   (List.finRange C.size).filter fun g =>
-    decide (S g ∧ ¬FixedBy seen (fun w => τ w g))
+    decide (S g ∧ ¬seen ⟶[∞,0] (fun w => τ w g))
 
 theorem residual_bound {E : W → Prop} {n : Nat}
     (cap : possibilities E seen (2^n)) :
@@ -26,7 +26,7 @@ theorem residual_bound {E : W → Prop} {n : Nat}
   intro u v _ _ eq
   obtain ⟨same,free⟩ := Prod.mk.inj eq
   funext g
-  by_cases h : FixedBy seen (fun w => τ w g.val)
+  by_cases h : seen ⟶[∞,0] (fun w => τ w g.val)
   · exact h same
   · have mem : g.val ∈ rest := by simp [rest,residual,g.property,h]
     obtain ⟨i,hi⟩ := List.mem_iff_get.mp mem

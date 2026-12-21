@@ -13,14 +13,14 @@ variable {Op : Nat → Type} {W I O : Type} {n c k : Nat}
 theorem reconstruct_wires (eval : ∀ {a}, Op a → Bits a → Bool)
     (X : W → I → Bool) (Y : W → O → Bool) :
     (∃ advice : W → Bits k, fits eval (fun _ => True)
-      (fun w => Sum.elim id (Sum.elim (X w) (advice w))) Y c) ↔ (X ⟶[eval, c, k] Y) := by
+      (fun w => Sum.elim id (Sum.elim (X w) (advice w))) Y c) ↔ (withConstants X ⟶[eval, (fun _ => True), c, k] Y) := by
   constructor
   · rintro ⟨msg,d,b,feed,read,ok⟩
     let route : Bool ⊕ (I ⊕ Fin k) → (Bool ⊕ I) ⊕ Fin k :=
       Sum.elim (Sum.inl ∘ Sum.inl) (Sum.elim (Sum.inl ∘ Sum.inr) Sum.inr)
     refine ⟨msg,d,b,route ∘ feed,read,?_⟩
     intro w hw
-    have eq : Complexity.joint (fun v => Sum.elim id (X v)) msg w ∘ (route ∘ feed) =
+    have eq : Complexity.joint (withConstants X) msg w ∘ (route ∘ feed) =
         Sum.elim id (Sum.elim (X w) (msg w)) ∘ feed := by
       funext i
       simp only [Function.comp_apply]
@@ -33,29 +33,12 @@ theorem reconstruct_wires (eval : ∀ {a}, Op a → Bits a → Bool)
     refine ⟨msg,d,b,route ∘ feed,read,?_⟩
     intro w hw
     have eq : Sum.elim id (Sum.elim (X w) (msg w)) ∘ (route ∘ feed) =
-        Complexity.joint (fun v => Sum.elim id (X v)) msg w ∘ feed := by
+        Complexity.joint (withConstants X) msg w ∘ feed := by
       funext i
       simp only [Function.comp_apply]
       rcases feed i with (a | a) | a <;> rfl
     rw [eq]
     exact ok w hw
-
-namespace Learning
-theorem arrow_iff_K (eval : ∀ {a}, Op a → Bits a → Bool)
-    (X : W → I → Bool) (Y : W → Bits n) :
-    (X ⟶[eval, c, k] Y) ↔ Complexity.K eval (fun _ => True)
-      (fun w => Sum.elim id (X w)) Y c ≤ k :=
-  (Complexity.K_le eval _).symm
-
-end Learning
-
-theorem reconstruct.project {eval : ∀ {a}, Op a → Bits a → Bool}
-    {free : W → I → Bool} {y : W → O → Bool}
-    (small : free ⟶[eval, c, k] y) {J : Type} (read : J → O) :
-    free ⟶[eval, c, k] (fun w => y w ∘ read) := by
-  obtain ⟨advice,q,price,feed,out,h⟩ := small
-  exact ⟨advice,q,price,feed,out ∘ read,fun w hw =>
-    congrArg (fun f => f ∘ read) (h w hw)⟩
 
 namespace CircuitDescription
 variable (D : CircuitDescription Op) (eval : ∀ {a}, Op a → Bits a → Bool)
@@ -102,7 +85,7 @@ theorem reconstruct_blocks {t : Nat} (free : W → I → Bool) (τ : W → D.Tra
     (js : List (Fin n)) (count : js.length ≤ t)
     (correct : ∀ j ∈ js, ∀ g ∈ D.groupGates group j, ∀ w, D.correctAt eval (τ w) g)
     (read : O → D.Gate) (localBit : ∀ i, ∃ j ∈ js, D.touches group j (read i)) :
-    free ⟶[eval, t*c, t*k] (fun w => τ w ∘ read) := by
+    withConstants free ⟶[eval, (fun _ => True), t*c, t*k] (fun w => τ w ∘ read) := by
   apply (reconstruct_wires ..).mp
   let keep := js.flatMap (D.groupGates group)
   let cut := js.flatMap (D.chargedSources reg group)

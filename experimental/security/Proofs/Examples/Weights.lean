@@ -135,7 +135,7 @@ theorem full : ¬mac.phi3 eval free τ 1 1 0 0 := by
 /-- The same declaration with just one credited operation gives a
     looser, task-independent result. It covers the entire actual trace.
     Four computed gates remain after crediting the update. -/
-theorem complete : reconstruct eval free τ 1 (1+4) := by
+theorem complete : withConstants free ⟶[eval, (fun _ => True), 1, 1+4] τ := by
   refine from_credit (eval := @eval) (t := 1) (c := 1) (k := 1) (u := 4) actual raw
     (fun g _ => ⟨.inr ⟨g.val % 3,by omega⟩,fun _ => rfl⟩)
     declared values (fun g => g == 0) (fun _ => (0 : Fin 1)) (by decide) pinned

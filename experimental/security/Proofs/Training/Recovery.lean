@@ -12,11 +12,11 @@ variable {Op : Nat → Type} {W I O : Type} {u c k : Nat}
 
 /-- A decoder can return additional input wires at no gate cost.
     It pays for every additional advice bit. -/
-private theorem fill {n : Nat} {y : W → O → Bool} (small : free ⟶[eval, c, k] y)
+private theorem fill {n : Nat} {y : W → O → Bool} (small : withConstants free ⟶[eval, (fun _ => True), c, k] y)
     (extra : W → Bits u) (z : W → Bits n)
     (link : ∀ j, (∃ p, ∀ w, y w p = z w j) ∨
       ∃ i, ∀ w, Sum.elim id (Sum.elim (free w) (extra w)) i = z w j) :
-    free ⟶[eval, c, k+u] z := by
+    withConstants free ⟶[eval, (fun _ => True), c, k+u] z := by
   classical
   obtain ⟨a,q,price,feed,read,ok⟩ := (reconstruct_wires ..).mpr small
   let big : CircuitDescription Op := {
@@ -81,12 +81,12 @@ private theorem fill {n : Nat} {y : W → O → Bool} (small : free ⟶[eval, c,
 /-- Every input to the comparison circuit must come from the priced
     declaration y, a free bit or a constant. One fixed comparison circuit
     suffices. No particular placement of the declared bits is needed. -/
-theorem reconstruct.via {J : Type} {n : Nat} {y : W → O → Bool} {z : W → Bits n}
-    {access : W → J → Bool} (small : free ⟶[eval, c, k] y)
+theorem trade_gates_for_bits {J : Type} {n : Nat} {y : W → O → Bool} {z : W → Bits n}
+    {access : W → J → Bool} (small : withConstants free ⟶[eval, (fun _ => True), c, k] y)
     (allowed : ∀ j, (∃ p, ∀ w, y w p = access w j) ∨
       ∃ i, ∀ w, Sum.elim id (free w) i = access w j)
     (recover : fits eval (fun _ => True) access z u) :
-    free ⟶[eval, c, k+u] z := by
+    withConstants free ⟶[eval, (fun _ => True), c, k+u] z := by
   obtain ⟨q,cost,feed,read,ok⟩ := recover
   let run := fun w => q.evaluate eval (access w ∘ feed)
   let extra (w : W) (i : Fin u) :=
@@ -117,12 +117,12 @@ theorem reconstruct.via {J : Type} {n : Nat} {y : W → O → Bool} {z : W → B
 theorem recover_trace {P : Type} (C : CircuitDescription Op)
     (τ : W → C.Trace) (v : W → P → Bool) (credit : List P)
     (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, Sum.elim id (free w) i = τ w g)
-    (small : free ⟶[eval, c, k] (fun w (p : {p // p ∈ credit}) => v w p.val))
+    (small : withConstants free ⟶[eval, (fun _ => True), c, k] (fun w (p : {p // p ∈ credit}) => v w p.val))
     (r : List (C.Gate × P)) (used : r.map Prod.snd = credit)
     (count : ((gates C).filter fun g => (r.lookup g).isNone).length ≤ u)
     (same : ∀ w, replay C eval r (inputs C (τ w)) (v w) = τ w) :
-    free ⟶[eval, c, k+u] τ := by
-  refine reconstruct.via small ?_ (rebuild_trace eval C (fun _ => True) τ v credit r used count
+    withConstants free ⟶[eval, (fun _ => True), c, k+u] τ := by
+  refine trade_gates_for_bits small ?_ (rebuild_trace eval C (fun _ => True) τ v credit r used count
     (fun w _ => same w))
   rintro (g|p)
   · cases op : C.computed g with
@@ -152,7 +152,7 @@ theorem from_credit {n t : Nat} {P B : Type}
     (distinct : DistinctOn (fun _ => True) (fun w => values w ∘ read) (credited positions needs excluded))
     (localBit : ∀ p ∈ credited positions needs excluded, ∃ j ∈ js, D.touches group j (read p))
     (budget : (gates C).length ≤ (credited positions needs excluded).length + u) :
-    free ⟶[eval, t*c, t*k + u] (fun w => C.evaluate eval (x w)) := by
+    withConstants free ⟶[eval, (fun _ => True), t*c, t*k + u] (fun w => C.evaluate eval (x w)) := by
   let credit := credited positions needs excluded
   let v := fun w => values w ∘ read
   obtain ⟨r,used,cost,ok⟩ := PoUW.residual C eval (fun _ : W => True)
@@ -168,8 +168,8 @@ theorem from_credit {n t : Nat} {P B : Type}
 /-- Full coverage follows by projection for any MAC interpretation.
     A different choice of operands uses the same trace theorem. -/
 theorem MACs.from_trace {C : CircuitDescription Op} (m : MACs C) {τ : W → C.Trace}
-    (small : free ⟶[eval, c, k] τ) : m.phi3 eval free τ 1 1 c k :=
+    (small : withConstants free ⟶[eval, (fun _ => True), c, k] τ) : m.phi3 eval free τ 1 1 c k :=
   ⟨by decide,Nat.le_refl _,List.finRange _,List.nodup_finRange _,Nat.le_refl _,
-    small.project (fun i : m.Positions (List.finRange m.count) => m.weight i.1.val i.2)⟩
+    Complexity.project eval _ small (fun i : m.Positions (List.finRange m.count) => m.weight i.1.val i.2)⟩
 
 end Verity.Learning

@@ -113,7 +113,7 @@ structure Study (Op : Nat → Type) (A W I : Type) (n : Nat) where
 namespace Study
 variable (s : Study Op A W I n)
 
-def given (w : W) := Sum.elim (id : Bool → Bool) (s.free w)
+def given (w : W) := withConstants s.free w
 
 def inputs (a : A) (w : W) : (s.code a).Trace := s.given w ∘ s.feed a
 

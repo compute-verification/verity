@@ -11,6 +11,19 @@
 
 An optional [proof protocol](../evidence/Constructions/Flock/Properties.lean) specializes the [child obligation](Definitions/Protocols/SPOT.lean). Its [checkpoint theorem](../evidence/Constructions/Flock/Proofs.lean) assumes soundness of the supplied check.
 
+## One run or a family?
+
+A materialization statement identifies a value at a gate in **one** evaluated circuit. A recovery statement compares **many** inputs to the same prover. Fix the script, program, decision index, available inputs $X$ and comparison family $E$. The unrolled circuit may vary with the inputs.
+
+[The family theorem](Proofs/Period.lean) separates two obligations for a finite target $Y$.
+
+1. **Accounting.** Show that a positive, explained trial satisfying all component relations yields one decoder $X\xrightarrow{c,k}Y$ valid throughout $E$. This implication needs proof even if each local check is correct.
+2. **Task model.** Show that membership in $\mathcal C_-$ requires $K_c(Y\mid X)>k$ on that same family. For training this can depend on an empirical conjecture.
+
+Together they bound positive verdicts for a prohibited family by the component errors plus unexplained positives. The comparison family and the weighted list of verifier trials play different roles. Keep aborts in the trial list and specify what the target means wherever replay is missing. The theorem proves the implication and leaves both obligations explicit.
+
+The [network proof](Proofs/Accounting/Network.lean) recovers incoming values by tick given coverage of the cut. The [storage proof](Proofs/Accounting/Storage.lean) recovers a store from information sufficient to predict responses plus a bounded correction code. Both use unrestricted recovery. The [bandwidth proof](Proofs/Accounting/Tradeoff.lean) also charges receiver gates.
+
 ## One period
 
 [AtPeriod](Properties/Period.lean) applies the three security goals to a compiled script and a decision index, counting from zero. Each trial runs the verifier and attesters with supplied inputs and candidate prover packets. To explain the verdict at boundary $t$, replay one fixed prover program through rounds $[0,t)$. The [recorded theorem](Proofs/Period.lean) ties any reconstructed circuit and its evaluation to that exact prefix. Later aborts cannot erase it.
@@ -99,7 +112,7 @@ $$\forall i,\quad\exists g_i\in S,\quad\forall x\in X,\qquad \tau_x(g_i)=z_i(x).
 
 [match_inputs](Proofs/Protocols/PoUW.lean) proves this when the same source positions in $S$ materialize the tuple throughout $X$. Take $S=C$ for a claim about the whole circuit. If the source changes with the salt, or the unrolling changes, this deduction needs a separate argument. The construction must justify the size of $X$ and which inputs vary.
 
-**3. Joint complexity.** Let $R$ supply every input entering $S$ through fixed wires. Let $\mathrm{CC}_X(z\mid R)$ be the minimum number of computed gates needed to produce the entire tuple from $R$ throughout $X$, in the same gate basis. Then
+**3. Joint complexity.** Let $R$ supply every input entering $S$ through fixed wires. Let $\mathrm{CC}_X(z\mid R)$ be the minimum number of computed gates needed to produce the entire tuple from $R$ throughout $X$, in the same gate basis. This is the least $c$ with $R\xrightarrow{c,0}z$. Then
 
 $$m\ \le\ \mathrm{CC}_X(z\mid R)\ \le\ \text{number of computed gates in }S.$$
 
@@ -152,9 +165,11 @@ Here $f$ has fixed output width and may perform arbitrary computation. Imagine r
 
 Keep the same $A,R,Z$ and family $X$. Let $r=|R|$ and let $w$ count operations in the actual receiving block. If fixed wires in the block or at its inputs carry $Z$ throughout $X$, [extract the receiving circuit](Proofs/Accounting/Tradeoff.lean). It witnesses
 
-$$\mathrm{CC}_X(Z\mid A,R)\le w.$$
+$$(A,R)\xrightarrow{w,0}Z \quad\Longrightarrow\quad A\xrightarrow{w,r}Z \quad\Longrightarrow\quad K_w(Z\mid A)\le r.$$
 
-A [trade-off](Proofs/Accounting/Tradeoff.lean) gives a lower bound $L(r)$ on this complexity for every allowed $r$-bit stream. Hence $w\ge L(r)$. A hardware work limit $w_{\max}$ rules out any $r$ with $L(r)>w_{\max}$. This also explains why a linear price per regenerated bit needs its own argument.
+The first arrow uses the actual arrivals. The second uses these arrivals as the extra bits. With at most $w_{\max}$ receiver gates, at least $K_{w_{\max}}(Z\mid A)$ bits must arrive. A claim about bits per second also needs a duration and the identification of the measured link.
+
+A [trade-off](Proofs/Accounting/Tradeoff.lean) gives a lower bound $L(r)$ on receiver work for every allowed $r$-bit stream. Hence $w\ge L(r)$. A hardware work limit $w_{\max}$ rules out any $r$ with $L(r)>w_{\max}$. This also explains why a linear price per regenerated bit needs its own argument.
 
 [Conditional circuit complexity](Definitions/Complexity.lean) describes the same frontier from the other direction. Fix a family of runs, local inputs $A$ and a finite target tuple $Z$. Write $K_c(Z\mid A)$ for the least number of extra bits that let one circuit of at most $c$ computed gates recover $Z$ on every run. The extra bits can be arbitrary functions of the run. [PoUB.tradeoff_iff](Proofs/Accounting/Tradeoff.lean) proves that a proposed work lower bound $L$ holds exactly when $K_c(Z\mid A)\le r$ implies $L(r)\le c$ for every $c,r$.
 

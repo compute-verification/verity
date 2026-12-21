@@ -1,3 +1,4 @@
+import security.Definitions.Complexity
 import security.Proofs.Accounting.Capacity
 import security.Proofs.Accounting.Traffic
 
@@ -25,6 +26,20 @@ theorem at_cut (devices : L → Prop) (q : Pebbling p) (τ : C.Trace)
     {start : Nat} {obs : Net} (tap : sees q τ a b start obs) (i : Fin 32) :
     (q.incoming devices (start+i.val)).map τ = payload (obs i) :=
   q.ingress devices τ fits cut (tap i)
+
+/-- The report fixes all incoming values and their timing only with
+    coverage. Gate sets and placements may vary across inputs. -/
+theorem ingress {W : Type} {D : W → CircuitDescription Op}
+    {place : ∀ w, Placement (D w) L} (devices : L → Prop) (start : Nat)
+    (q : ∀ w, Pebbling (place w)) (τ : ∀ w, (D w).Trace) (obs : W → Net)
+    (fits : ∀ w, (q w).Fits space rate) (cut : Mediated devices rate a b)
+    (tap : ∀ w, sees (q w) (τ w) a b start (obs w)) :
+    obs ⟶[∞,0] (fun w (i : Fin 32) => ((q w).incoming devices (start+i.val)).map (τ w)) := by
+  intro u v same
+  funext i
+  exact (at_cut devices _ _ (fits u) cut (tap u) i).trans
+    ((congrArg (fun r : Net => payload (r i)) same).trans
+      (at_cut devices _ _ (fits v) cut (tap v) i).symm)
 
 theorem volume {G : Type} (incoming : Fin 32 → List G) (τ : G → Bool) (obs : Net)
     (each : ∀ i, (incoming i).map τ = payload (obs i))

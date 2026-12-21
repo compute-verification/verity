@@ -1,3 +1,4 @@
+import security.Proofs.Complexity
 import security.Properties.Period
 import security.Proofs.Computation
 import security.Proofs.Composition
@@ -55,6 +56,43 @@ theorem sound_at_period {Seed J D : Type}
   cases eq : (run r).actual with
   | none => exact .inl ⟨yes.1,rfl⟩
   | some c => exact .inr ⟨yes.1,c,eq,yes.2 c eq⟩
+
+/-- Fix one prover and one script. W indexes the comparison family.
+    Trials carry the verifier weights and may repeat indices. Even a
+    single successful explanation must supply one decoder on all of E.
+    This cross-input step is an explicit obligation of the construction. -/
+theorem family_bound {W J D B : Type} {width : Nat}
+    (body : Script I Unit) (names : List Party) (i : Nat)
+    (P : Program Op n) (trial : W → Trial I n) (trials : List W)
+    (E : W → Prop) (X : W → B → Bool)
+    (target : (W → Option (Computation Op)) → W → Bits width)
+    (work bits : Nat) (prohibited : (W → Option (Computation Op)) → Prop)
+    (feasible : Computation Op → Prop)
+    (explain : W → D) (checks : List J)
+    (claim : J → Computation Op → D → Prop) (error : J → Nat) (missing : Nat) :
+    let run := fun w => observe eval (Exchange.build body) names i P (trial w)
+    let family := fun w => (run w).actual
+    (∀ w, consistent feasible (family w)) →
+    hits trials (fun w => (run w).verdict = some true ∧ family w = none) ≤ missing →
+    (∀ j ∈ checks, hits trials (fun w => (run w).verdict = some true ∧
+      ¬ consistent (fun c => claim j c (explain w)) (family w)) ≤ error j) →
+    (∀ w c, (run w).verdict = some true → family w = some c → feasible c →
+      (∀ j ∈ checks, claim j c (explain w)) →
+      X ⟶[eval, E, work, bits] target family) →
+    (prohibited family → bits < Complexity.K eval E X (target family) work) →
+    hits trials (fun w => (run w).verdict = some true ∧ prohibited family)
+      ≤ missing + (checks.map error).sum := by
+  intro run family fits unmatched miss recover hard
+  have failures := joint trials (fun w => (run w).verdict = some true) checks
+    (fun j w => consistent (fun c => claim j c (explain w)) (family w)) error miss
+  refine Nat.le_trans (hits.split trials ?_) (Nat.add_le_add unmatched failures)
+  intro w bad
+  cases eq : family w with
+  | none => exact .inl ⟨bad.1,rfl⟩
+  | some c =>
+    refine .inr ⟨bad.1,fun all => ?_⟩
+    have cheap := recover w c bad.1 eq (fits w c eq) (fun j mem => all j mem c rfl)
+    exact Nat.not_lt_of_ge ((Complexity.K_le eval E).mpr cheap) (hard bad.2)
 
 /-- Instantiate all three goals on one script. Component bounds,
     exclusion, honest execution and privacy are explicit premises. -/

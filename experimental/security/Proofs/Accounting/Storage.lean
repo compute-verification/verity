@@ -1,3 +1,4 @@
+import security.Definitions.Complexity
 import security.Definitions.Protocols.PoUS
 namespace Verity.Storage
 
@@ -90,6 +91,22 @@ theorem correction (predict store : Fin n → Fin q) (pass : Fin n → Bool)
   refine ⟨code,funext fun i => ?_⟩
   rw [h]
   cases hp : pass i <;> simp [missed,hp,sound]
+
+/-- Across high-agreement histories a single recovery rule suffices.
+    Charge both the information used to predict and the corrections.
+    The correction code has at most (n*q+1)^e possibilities. -/
+theorem recovery {W A : Type} (seen : W → A) (predict store : W → Fin n → Fin q)
+    (pass : W → Fin n → Bool) (fixed : seen ⟶[∞,0] predict)
+    (sound : ∀ w i, pass w i = true → predict w i = store w i)
+    (often : ∀ w, n ≤ (List.finRange n).countP (pass w) + e) :
+    ∃ code : W → Fin ((n*q+1)^e), (fun w => (seen w,code w)) ⟶[∞,0] store := by
+  have h := fun w => correction (predict w) (store w) (pass w) (sound w) (often w)
+  refine ⟨fun w => (h w).choose,?_⟩
+  intro u v eq
+  obtain ⟨a,b⟩ := Prod.mk.inj eq
+  have congruent (x y : Fin n → Fin q) (s t : Fin ((n*q+1)^e))
+      (hx : x = y) (hs : s = t) : recover (e := e) x s = recover (e := e) y t := by rw [hx,hs]
+  exact (h u).choose_spec.symm.trans ((congruent _ _ _ _ (fixed a) b).trans (h v).choose_spec)
 
 /-- Count all fresh addresses after every history, including refusals.
     The history list may have repetitions. At most n-(e+1) addresses
