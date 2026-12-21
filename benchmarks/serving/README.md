@@ -140,6 +140,12 @@ published close plan to agree with every reported rank and step. Before scratch 
 the session checks the recording plan, advice digests, measured epochs and ordered HTTP
 outputs against emitted tokens. The replay phase reports `no-evidence` if this audit fails,
 even when the engine itself returned success. Its epoch rows remain available for diagnosis.
+If some measured epochs exceed the advice cap and all others close successfully,
+a session with its own recording and a requested replay still checks the successful
+epochs. Each refused epoch retains its position with `ran=false` and no rank evidence.
+Both phases and the job fail. The remaining epochs must match their individual
+close plans, stored advice and HTTP emissions. Other close failures still stop replay.
+
 Standalone replay can run without a published close. Use the offline report to check
 coverage in that case.
 
