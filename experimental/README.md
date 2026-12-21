@@ -66,3 +66,25 @@ bash check.sh
 With Node.js and Python 3.10+ available, `TRAINING_PAGE=1 bash check.sh` also tests the calculator, regenerates the circuit example and compares its gate values and joint weight costs with an independent implementation.
 
 The security build includes only the security layer and its Core dependencies. The accounting build checks the specialized proofs without the workload models, Training or Examples. The full run adds those modules, verifies theorem dependencies, checks fixed memory and two periods and runs the compiled matrix protocols. See [optional interoperability checks](PROTOCOL.md#optional-comparisons) for Flock. Every build treats warnings as errors and permits only `propext`, `Quot.sound` and `Classical.choice` in theorem dependencies.
+
+### SPOT with the plain Flock verifier
+
+[The replay](evidence/flock/Run.lean) runs one SPOT level using the recorded
+plain-tree session. SPOT derives the statement from the public files,
+commitment and challenge before reading the session. [Connect.pinned and
+Connect.verified](evidence/flock/Connect.lean) tie a positive verdict to that
+sample, the decoded proof frames and a successful repository verifier call.
+
+The fixture supplies the earlier Flock interaction. Only the final two proof
+frames run through the child protocol. The challenge is a fixed test vector.
+This checks the interface. The soundness argument still needs to extract one
+assignment opening the original commitments and satisfying the selected blocks.
+
+Run separately from the standalone build with Lean 4.34.0. The first argument
+is a checkout with the spot_flock verifier's `flock-run` target already built.
+The second is the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree`
+directory, which defaults to that location under the first argument.
+
+```sh
+bash evidence/flock/replay.sh "$VERITY_CHECKOUT" "$PLAIN_TREE"
+```

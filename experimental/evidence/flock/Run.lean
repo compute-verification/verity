@@ -1,0 +1,67 @@
+import Connect
+
+open Connect VStar Verity
+
+private def readFiles (base : System.FilePath) : IO (Array (String × ByteArray)) :=
+  #[("circuit","circuit.txt"),("public","pub-32.bin"),
+    ("partition","partition.json"),("program","program.json")].mapM fun (key,path) => do
+      return (key, ← IO.FS.readBinFile (base / path))
+
+-- Fixed, public test vector. No session data enters its construction.
+private def expected : Array Nat := #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
+
+private def testTape : Coins :=
+  let tape : ByteArray := ⟨Array.ofFn (n := level.coins) fun i =>
+    let j := i.val / 9
+    if i.val % 9 == 8 then (expected[j]?.getD 0 - j).toUInt8 else 0⟩
+  bitsOfBytes tape ∘ Fin.cast (by simp [tape, ByteArray.size])
+
+private def send (i : Nat) (payload : ByteArray) : IO (Bits (8 * bound)) := do
+  let frame := _root_.Flock.ZkServer.Session.proofFrame "circuit" i payload
+  let some padded := Verity.Flock.encodeFrame bound frame | throw (IO.userError "proof too large")
+  return padded
+
+private def refuse (name why : String) (v : Except String α) : IO Unit := do
+  match v with
+  | .ok _ => throw (IO.userError s!"{name} passed unexpectedly")
+  | .error e =>
+    unless e.startsWith why do throw (IO.userError s!"{name} unexpected refusal {e.take 160}")
+    IO.println s!"{name} refused   {e.take 120}"
+
+def main (args : List String) : IO Unit := do
+  let [path] := args.map System.FilePath.mk | throw (IO.userError "plain-tree fixture directory")
+  let files ← readFiles (path / "stage")
+  let (x,I) ← IO.ofExcept (prepare files)
+  let verify := Connect.verify x I
+  let some digest := SpotFlockRun.commitment x | throw (IO.userError "public digest")
+  let root : Root ← if h : digest.size = 64 then pure (bitsOfBytes digest ∘ Fin.cast (by rw [h]))
+                    else throw (IO.userError "digest size")
+  let some st := derive x root testTape | throw (IO.userError "selection")
+  let other : Coins := fun _ => false
+  let some alt := derive x root other | throw (IO.userError "alternative selection")
+  unless st.sample == some (SpotFlockRun.sampleOf 32 expected) &&
+      alt.sample == some (SpotFlockRun.sampleOf 32 (Array.range 16)) do
+    throw (IO.userError "unexpected subset")
+  IO.println s!"SPOT sampled {expected} using {level.coins} synthetic bytes, before reading the record."
+  let session := path / "session"
+  let text ← IO.FS.readFile (session / "session.json")
+  let a ← IO.FS.readBinFile (session / "circuit.rep0.bin")
+  let b ← IO.FS.readBinFile (session / "circuit.rep1.bin")
+  let m ← send 0 a
+  let n ← send 1 b
+  let w : Proofs := fun i => if i.val == 0 then m else n
+  let check := Connect.check x I text
+  let p := audit check
+  let run := fun r t => p.run (Parties.inputs x (r,w)) (((),t),(),())
+  unless run root testTape do
+    let payload ← IO.ofExcept (decode #[⟨8*bound,m⟩,⟨8*bound,n⟩])
+    IO.ofExcept (verify st text payload)
+    throw (IO.userError "composition")
+  IO.println s!"Composed run passed. Both proofs ({a.size} and {b.size} bytes) checked against the selected statement."
+  if run (fun i => if i.val == 0 then !root i else root i) testTape then throw (IO.userError "digest change")
+  if run root other then throw (IO.userError "selection change")
+  IO.println "Changing only the commitment or only the challenge failed the composed run."
+  refuse "Another selection, same record" "different sample" (verify alt text #[a,b])
+  refuse "Only one proof" "Flock.verify " (verify st text #[a])
+  refuse "Changed proof" "Flock.verify " (verify st text #[a,b.extract 0 (b.size-1)])
+  refuse "Reversed frames" "incorrect stream" (decode #[⟨8*bound,n⟩,⟨8*bound,m⟩])
