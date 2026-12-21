@@ -1,6 +1,6 @@
-"""session.sh's Python: a job's phases, each in its own process and time box, over a work directory that persists
-between jobs (builds kept by digest, the checkpoint by configuration, each record by the job that made it); and the
-summary of every phase."""
+"""Run serving phases, each with a process and time limit. Close and replay can share both.
+A work directory can retain builds by digest, checkpoints by configuration and recordings by job.
+"""
 
 from __future__ import annotations
 
@@ -371,6 +371,7 @@ class Job:
     rates: str = ""
     timing_seed: int = 0
     resume_every: int | None = None
+    compile_once: bool = False
     require_decode_batch: bool = False
     hook_control: bool = False
     require_paired: bool = False
@@ -518,20 +519,63 @@ class Job:
                 return "decode-batch-short", f"{report['name']} reached target in fewer than two blocks"
         return None
 
+    def collect_close(self, elapsed: float) -> float | None:
+        """Publish close separately. Only count a complete, current report and never bill compilation to replay."""
+        store = self.store()
+        path = self.out / "close" / "close.json"
+        try:
+            if store is None:
+                raise ValueError("recording missing")
+            data = path.read_bytes()
+            if data != (store / "close.json").read_bytes():
+                raise ValueError("inconsistent close reports")
+            report = json.loads(data)
+            items, seconds = report["epochs"], report["compile_s"]
+            if (not items or report["configuration"] != self.configuration or type(seconds) not in (float, int)
+                    or not 0 <= seconds <= elapsed):
+                raise ValueError("missing close evidence or invalid duration")
+            for r, c in zip(self.rows["record"]["items"], items, strict=True):
+                if (r["name"] != c["name"] or type(c["epoch"]) is not int or r["epoch"] != c["epoch"]
+                        or type(c["pass"]) is not bool or c["pass"] != (c["reason"] is None)):
+                    raise ValueError("inconsistent close row")
+        except (KeyError, TypeError, ValueError, OSError):
+            self.rows["close"] = benchmark().row("close", False, "no-evidence", "missing or inconsistent close report")
+            return None
+        bad = next((r for r in items if not r["pass"]), None)
+        left = [str(store / "close.json")] if self.work is not None else []
+        self.rows["close"] = benchmark().row("close", bad is None, bad and bad["reason"], bad and bad.get("detail"),
+                                             seconds, items=items, left=left)
+        return seconds
+
     def go(self, name: str, env: Mapping[str, str]) -> dict[str, Any]:
+        combined = name == "replay" and self.compile_once
         got = self.phase(name)
         if isinstance(got, str):
+            if combined:
+                self.rows["close"] = benchmark().row("close", False, "unmet", f"needs {got}")
             return benchmark().row(name, False, "unmet", f"needs {got}")
         argv, more, leaves = got
         log = self.out / f"{name}.log"
         (self.out / name).mkdir(parents=True, exist_ok=True)
         minutes = self.minutes.get(name, MINUTES[name])
+        if combined:
+            argv.extend(["--close-out", str(self.out / "close")])
+            minutes += self.minutes.get("close", MINUTES["close"])
+            self.rows["close"] = benchmark().row("close", False, "killed", "interrupted during close and replay")
         start = time.monotonic()
         print(f"session: {name} (at most {minutes:g} min)", flush=True)
         self.rows[name] = benchmark().row(name, False, "killed", "the job ended inside it")
         rc = RUN(argv, log, minutes * 60, {**env, **more})
         seconds = time.monotonic() - start
         items = self.items(name)
+        if combined:
+            compile_s = self.collect_close(seconds)
+            if compile_s is None:
+                reason = "timeout" if rc is None else "no-evidence"
+                return benchmark().row(name, False, reason, "incomplete close and replay", items=items, combined_s=seconds)
+            seconds -= compile_s
+            if rc == 0 and not self.rows["close"]["pass"]:
+                return benchmark().row(name, False, "no-evidence", "replay passed a failed close", seconds, items=items)
         doc = {}
         if name in ("plain", "settings") and (self.out / name / f"{name}.json").is_file():
             shutil.copyfile(self.out / name / f"{name}.json", self.out / f"{name}.json")
@@ -584,6 +628,8 @@ class Job:
             ended: str | None = None
             required = required_arms(self.require_paired, self.require_recorder_pairs)
             for name in self.phases:
+                if self.compile_once and name == "close" and ended is None:
+                    continue  # The following replay process produces both reports.
                 # Completed serving comparisons remain independent of offline verification.
                 independent = (name == "figures" and ended in ("close", "replay") and bool(required)
                                and not self.record and not self.plain_job
@@ -643,6 +689,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--compile-once", action="store_true",
+                   help="use one process and the sum of the time boxes for consecutive close and replay")
     s.add_argument("--sample-storage", action="store_true", help="sample scratch and shared memory space every five seconds")
     s.add_argument("--require-decode-batch", action="store_true",
                    help="require the full requested MTP verification width in two replay blocks per workload")
@@ -690,12 +738,16 @@ def job(a: argparse.Namespace) -> int:
     name = configuration(a.configuration)
     listed = phases(a.phases)
     workloads = a.workloads or traffic.WORKLOADS
+    if a.compile_once or a.resume_every is not None:
+        required_phases = ["record", "close", "replay"]
+        if a.record or [p for p in listed if p in required_phases] != required_phases:
+            option = "--compile-once" if a.compile_once else "--resume-every"
+            raise SystemExit(f"{option} needs this job's record, close and replay in order")
+    if a.compile_once and ("close", "replay") not in zip(listed, listed[1:]):
+        raise SystemExit("--compile-once needs consecutive close and replay")
     if a.require_decode_batch and a.resume_every is None:
         raise SystemExit("--require-decode-batch needs --resume-every")
     if a.resume_every is not None:
-        required_phases = ["record", "close", "replay"]
-        if a.record or [p for p in listed if p in required_phases] != required_phases:
-            raise SystemExit("--resume-every needs this job's record, close and replay in order")
         if not a.workloads:
             raise SystemExit("--resume-every needs explicit workloads")
         workloads = traffic.resume_workloads(workloads, a.resume_every)
@@ -733,7 +785,7 @@ def job(a: argparse.Namespace) -> int:
             made.append(stage_dir)
         session = Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, resume_every=a.resume_every, record=a.record, plain_job=a.plain,
-                   require_decode_batch=a.require_decode_batch,
+                   compile_once=a.compile_once, require_decode_batch=a.require_decode_batch,
                    hook_control=a.hook_control, require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
                    require_stable_stock=a.require_stable_stock,
                    response_mode=a.response_mode, window=a.window,

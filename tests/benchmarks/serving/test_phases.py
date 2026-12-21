@@ -202,6 +202,99 @@ def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy,
         assert plans["plans_only"] and plans["aligned"] == again["aligned"]
 
 
+def test_replay_can_publish_close_from_the_same_compiled_epoch(toy, tmp_path, monkeypatch):
+    """Exercise every block, including applications. A second compiler pass must buy no extra evidence."""
+    from verity_vllm.adapter import Epoch
+
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2/2,1x1x3/2", warmup=True)[0] == 0
+    args = ["--store", str(store)]
+    replay = ["replay", *args, "--checkpoint", str(toy["checkpoint"]), "--blocks", "all", "--resume-every", "2"]
+    assert R.main(["close", *args, "--out", str(tmp_path / "close")]) == 0
+    values = []
+    materialize = Epoch.materialize_io
+
+    def observe_values(epoch, blocks):
+        result = materialize(epoch, blocks)
+        for block, pair in result.items():
+            values.append((block, tuple({k: (v.dtype, v.shape, v.tobytes()) for k, v in side.items()} for side in pair)))
+        return result
+
+    monkeypatch.setattr(Epoch, "materialize_io", observe_values)
+    assert R.main([*replay, "--out", str(tmp_path / "replay")]) == 0
+    expected, values = values, []
+
+    # A stale close cannot decide a new run.
+    (store / "close.json").write_text("{}")
+    ended, engines = [], []
+    original, engine = Epoch.end_epoch, R.second_engine
+
+    def observe(epoch):
+        gc.collect()
+        assert not any(ref() is not None for ref in ended)
+        ended.append(weakref.ref(epoch))
+        return original(epoch)
+
+    def count(*args):
+        engines.append(1)
+        return engine(*args)
+
+    monkeypatch.setattr(Epoch, "end_epoch", observe)
+    monkeypatch.setattr(R, "second_engine", count)
+    both = tmp_path / "combined"
+    assert R.main([*replay, "--out", str(both / "replay"), "--close-out", str(both / "close")]) == 0
+    assert len(ended) == 2 and len(engines) == 1
+    assert expected and values == expected
+
+    def comparable(doc):
+        doc.pop("compile_s", None)
+        for item in doc["epochs"]:
+            item.pop("seconds")
+            item.pop("timings", None)
+            item.pop("launches", None)
+            for block in item.get("materialize", ()):
+                block.pop("seconds")
+        return doc
+
+    for phase in ("close", "replay"):
+        path = Path(phase) / f"{phase}.json"
+        actual = json.loads((both / path).read_text())
+        assert actual == json.loads((store / path.name).read_text())
+        if phase == "replay":
+            assert all("reclose_s" not in r["timings"] and len(r["materialize"]) > 2 for r in actual["epochs"])
+        assert comparable(actual) == comparable(json.loads((tmp_path / path).read_text()))
+
+
+@pytest.mark.parametrize("reason", ["advice-too-long", "advice-malformed"])
+def test_combined_close_refusal_never_counts_as_replay(toy, tmp_path, monkeypatch, reason):
+    from verity_vllm.adapter import Epoch
+    from verity_vllm.errors import Refused
+
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2,1x1x3")[0] == 0
+    original = Epoch.end_epoch
+    opened = []
+
+    def limited(epoch):
+        opened.append(1)
+        if len(opened) == 1:
+            raise Refused(reason, "test refusal")
+        return original(epoch)
+
+    monkeypatch.setattr(Epoch, "end_epoch", limited)
+    assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]),
+                   "--out", str(tmp_path / "replay"), "--close-out", str(tmp_path / "close")]) == 1
+    closed = json.loads((tmp_path / "close/close.json").read_text())["epochs"]
+    replayed = json.loads((tmp_path / "replay/replay.json").read_text())["epochs"]
+    assert [r["pass"] for r in closed] == [False, True]
+    assert replayed[0]["reason"] == closed[0]["reason"] == reason
+    assert replayed[0]["pass"] is None and "aligned" not in replayed[0]
+    if reason == "advice-too-long":
+        assert replayed[1]["pass"] and replayed[1]["aligned"]["ratio"] == 1.0
+    else:
+        assert replayed[1]["pass"] is None and "aligned" not in replayed[1]
+
+
 def test_align_from_a_stream_names_a_wrong_signature_as_the_replay_does(toy, tmp_path: Path, monkeypatch) -> None:
     """A kernel `Signature` the stream's launch does not show diverges at that launch, from the file as in process: so
     a wrong signature is fixed and checked again with no engine."""
@@ -864,6 +957,50 @@ def test_resume_requires_each_measured_request_to_cross_a_real_boundary(toy, tmp
         assert all(item["pass"] for item in items)
         for item in items:
             assert {r["replay_block"] for r in item["aligned"]["rows"]} >= {0, 1}
+
+
+@pytest.mark.parametrize("fault", [None, "lost-close", "timeout", "wrong-plan", "bad-json", "decode-batch"])
+def test_session_compile_once_keeps_both_verdicts_and_time_boxes(toy, tmp_path, monkeypatch, fault):
+    commands = []
+    run = in_process(toy)
+
+    def execute(argv, log, seconds, env):
+        commands.append((argv[2], seconds))
+        if argv[2] == "replay" and fault == "timeout":
+            return None
+        rc = run(argv, log, seconds, env)
+        if argv[2] == "replay":
+            path = tmp_path / "close/close.json"
+            if fault == "lost-close":
+                path.unlink()
+            elif fault == "bad-json":
+                doc = json.loads(path.read_text())
+                path.write_text("{")
+                (Path(doc["store"]) / "close.json").write_text("{")
+            elif fault == "wrong-plan":
+                doc = json.loads(path.read_text())
+                doc["epochs"][0]["launch_plan"][0]["by_rank"][0] += 1
+                R.write_json(path, doc)
+                R.write_json(Path(doc["store"]) / "close.json", doc)
+        return rc
+
+    monkeypatch.setattr(F, "RUN", execute)
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="one", configuration="toy",
+                phases=["record", "close", "replay"], workloads="1x1x4/2", blocks="0", resume_every=2,
+                compile_once=True, require_decode_batch=fault == "decode-batch", checkpoint=toy["checkpoint"],
+                minutes={"record": 5, "close": 6, "replay": 7})
+    assert job({}) == int(fault is not None)
+    assert commands == [("record", 300), ("replay", 780)]
+    close, replay = job.rows["close"], job.rows["replay"]
+    assert close["pass"] is (fault not in ("timeout", "lost-close", "bad-json"))
+    assert replay["pass"] is (fault is None)
+    assert replay["reason"] == {None: None, "timeout": "timeout", "lost-close": "no-evidence", "bad-json": "no-evidence",
+                                "wrong-plan": "no-evidence", "decode-batch": "decode-batch-short"}[fault]
+    if not fault:
+        assert close["seconds"] == round(json.loads((tmp_path / "close/close.json").read_text())["compile_s"], 1)
+        assert "reclose_s" not in replay["items"][0]["timings"] and replay["seconds"] >= 0
 
 
 def test_decode_gate_rejects_a_successful_non_speculative_replay(toy, tmp_path, monkeypatch):

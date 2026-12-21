@@ -685,20 +685,33 @@ def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: C
         yield epoch, refused
 
 
-def close(a: argparse.Namespace) -> int:
-    """Each epoch of ``a.store`` serving closed, compiled from its files alone (the advice and the following boundary
-    0's index, `artifacts.posted`): its plans, the precheck of each call's template, and the Program's size where its circuit
-    is stated. Needs no GPU."""
-    from verity_vllm import adapter as A
-    from verity_vllm.errors import Refused
+class CloseReport:
+    """Compile one epoch at a time. Publish its close before handing that same epoch to an optional replay."""
 
-    configuration = named(configuration_of(a.store, a.configuration))
-    rows: list[dict[str, Any]] = []
-    result = {"configuration": configuration.name, "store": str(a.store), "epochs": rows}
-    for n, name in epochs(a.store):
+    def __init__(self, store: Path, out: Path, configuration: Any, advice_bits: int) -> None:
+        self.store, self.out, self.configuration, self.advice_bits = store, out, configuration, advice_bits
+        self.rows: list[dict[str, Any]] = []
+        self.seconds = 0.0
+
+    def publish(self, *, final: bool = False) -> None:
+        result = {"configuration": self.configuration.name, "store": str(self.store), "epochs": self.rows,
+                  "compile_s": self.seconds}
+        write_json(self.out / "close.json", result)
+        if final:
+            write_json(self.store / "close.json", result)
+
+    @contextlib.contextmanager
+    def compile(self, n: int, name: str | None, checkpoint: Path, second: Callable[..., Any]
+                ) -> Iterator[tuple[Any, str | None] | None]:
+        """Keep the view open until the consumer finishes. Replay errors cannot change the close verdict."""
+        from verity_vllm import adapter as A
+        from verity_vllm.errors import Refused
+
         start = time.monotonic()
-        try:
-            with closing(a.store, n, configuration, a.store, no_engine, a.advice_bits) as (epoch, refused):
+        with contextlib.ExitStack() as stack:
+            try:
+                epoch, refused = stack.enter_context(closing(self.store, n, self.configuration, checkpoint, second,
+                                                             self.advice_bits))
                 plan = [{"replay_block": b, "step": s, "by_rank": list(counts)}
                         for b, s, counts in A.planned_launches(epoch)]
                 more: dict[str, Any] = {"circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch)),
@@ -707,19 +720,27 @@ def close(a: argparse.Namespace) -> int:
                     nodes, size = A.size(epoch)
                     more["program"] = {"nodes": nodes, "bytes": size, "blocks": len(epoch.blocks),
                                        "applications": sum(isinstance(b, A.Application) for b in epoch.blocks)}
-            note = refused and f"the circuit is refused ({refused}); the plans are measured"
-            rows.append(row(name or str(n), True, None, note, time.monotonic() - start, epoch=n, **more))
-        except Refused as e:
-            rows.append(row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n))
-        except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is closed all the same
-            rows.append(row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n))
-        finally:
-            # A with-target survives its block, otherwise pinning two compiled circuits at once.
-            epoch = None
-        write_json(a.out / "close.json", result)
-    write_json(a.out / "close.json", result)
-    write_json(a.store / "close.json", result)
-    return verdict(rows, f"{a.store} holds no epoch serving closed")
+                note = refused and f"the circuit is refused ({refused}); the plans are measured"
+                item = row(name or str(n), True, None, note, time.monotonic() - start, epoch=n, **more)
+            except Refused as e:
+                item = row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n)
+            except Exception as e:  # noqa: BLE001 -- record the failure and continue with the next epoch
+                item = row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n)
+            self.seconds += time.monotonic() - start
+            self.rows.append(item)
+            self.publish()
+            yield (epoch, refused) if item["pass"] else None
+
+
+def close(a: argparse.Namespace) -> int:
+    """Close each recorded epoch from its files alone, without a second engine or GPU."""
+    configuration = named(configuration_of(a.store, a.configuration))
+    report = CloseReport(a.store, a.out, configuration, a.advice_bits)
+    for n, name in epochs(a.store):
+        with report.compile(n, name, a.store, no_engine):
+            pass
+    report.publish(final=True)
+    return verdict(report.rows, f"{a.store} holds no epoch serving closed")
 
 
 NO_EVIDENCE = "no-evidence"
@@ -790,22 +811,31 @@ def verdict(rows: Sequence[Mapping[str, Any]], what: str) -> int:
     return 0 if rows and all(r["pass"] for r in rows) else 1
 
 
+def audit_recording(store: Path, configuration: str, names: dict[int, str | None]) -> dict[int, dict]:
+    """Match the entire ordered recording to the measured epochs before starting a second engine."""
+    recording = json.loads((store / "record.json").read_text())
+    if plan_issue(recording) or configuration != recording["configuration"]:
+        raise ValueError("audited replay needs a matching recording plan")
+    records = dict(zip(names, recording["workloads"], strict=True))
+    for n, record in records.items():
+        if (record.get("pass") is not True or not names[n] or type(record.get("epoch")) is not int
+                or record["epoch"] != n or record["name"] != names[n]):
+            raise ValueError("unexpected failed or mismatched epoch in recording")
+    return records
+
+
 def audit_epochs(store: Path, path: Path, names: dict[int, str | None], *,
                  partial: bool) -> dict[int, tuple[dict, dict]]:
     """Require a complete ordered close report, including every epoch refused at the advice cap."""
-    recording = json.loads((store / "record.json").read_text())
     closed = json.loads(path.read_text())
-    if plan_issue(recording) or closed["configuration"] != recording["configuration"]:
-        raise ValueError("audited replay needs a matching recording plan")
+    records = audit_recording(store, closed["configuration"], names)
     result = {}
-    for n, record, item in zip(names, recording["workloads"], closed["epochs"], strict=True):
-        if (record.get("pass") is not True or not names[n]
-                or any(type(r.get("epoch")) is not int or r["epoch"] != n or r["name"] != names[n]
-                       for r in (record, item))
+    for n, item in zip(names, closed["epochs"], strict=True):
+        if (type(item.get("epoch")) is not int or item["epoch"] != n or item["name"] != names[n]
                 or not (item["pass"] is True and item["reason"] is None
                         or partial and item["pass"] is False and item["reason"] == "advice-too-long")):
             raise ValueError("unexpected failed or mismatched epoch in close report")
-        result[n] = (record, item)
+        result[n] = (records[n], item)
     if partial and len({item["pass"] for _, item in result.values()}) != 2:
         raise ValueError("partial replay needs both successful and refused epochs")
     return result
@@ -860,7 +890,15 @@ def second_pass(a: argparse.Namespace) -> int:
         result["capture_only"] = True
     names = dict(epochs(a.store))
     audit = {}
-    if not capture_only and (a.partial_close is not None or a.resume_every is not None):
+    report = None
+    if not capture_only and a.close_out is not None:
+        if a.epochs is not None or a.partial_close is not None:
+            raise ValueError("a fresh close needs the entire measured series and no prior close report")
+        if (a.close_out / "close.json").exists() or report_path.exists() or launches.exists():
+            raise ValueError("combined close and replay need fresh output directories")
+        records = audit_recording(a.store, configuration.name, names)
+        report = CloseReport(a.store, a.close_out, configuration, a.advice_bits)
+    elif not capture_only and (a.partial_close is not None or a.resume_every is not None):
         if a.epochs is not None:
             raise ValueError("audited replay needs the entire measured series")
         audit = audit_epochs(a.store, a.partial_close or a.store / "close.json", names,
@@ -871,10 +909,11 @@ def second_pass(a: argparse.Namespace) -> int:
         if len(a.epochs) != len(set(a.epochs)):
             return verdict([], "requested an epoch twice")
     picked = [n for n in names if a.epochs is None or n in a.epochs]
+    stop_replay = False
     launches.mkdir(exist_ok=not capture_only)
     try:
         for n in picked:
-            if audit and audit[n][1]["pass"] is False:
+            if n in audit and audit[n][1]["pass"] is False:
                 rows.append(row(str(names[n]), None, "advice-too-long", "close refused this epoch", epoch=n))
                 write_json(report_path, result)
                 continue
@@ -885,11 +924,26 @@ def second_pass(a: argparse.Namespace) -> int:
                 capture = None
                 try:
                     opening = time.monotonic()
-                    with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits,
-                                 plans_only=capture_only) as (epoch, refused):
+                    with contextlib.ExitStack() as stack:
+                        if report is None:
+                            epoch, refused = stack.enter_context(closing(a.store, n, configuration, a.checkpoint, second,
+                                                                         a.advice_bits, plans_only=capture_only))
+                            timings["planning_s" if capture_only else "reclose_s"] = time.monotonic() - opening
+                        else:
+                            compiled = stack.enter_context(report.compile(n, names[n], a.checkpoint, second))
+                            item = report.rows[-1]
+                            if compiled is None or stop_replay:
+                                stop_replay |= item["reason"] != "advice-too-long"
+                                rows.append(row(str(names[n]), None, item["reason"] or "not run", "close failed", epoch=n))
+                                compiled = None
+                                write_json(report_path, result)
+                                continue
+                            epoch, refused = compiled
+                            compiled = None
+                            audit[n] = records[n], item
+                            start = time.monotonic()
                         more["advice_sha256"] = epoch.advice_sha256
                         checking = time.monotonic()
-                        timings["planning_s" if capture_only else "reclose_s"] = checking - opening
                         try:
                             if capture_only:
                                 more["captured_steps"] = capture_steps(epoch)
@@ -931,6 +985,8 @@ def second_pass(a: argparse.Namespace) -> int:
     finally:
         if shared and not isinstance(shared[0], Exception):
             shared[0].close()
+    if report is not None:
+        report.publish(final=True)
     write_json(report_path, result)
     if not capture_only:
         write_json(a.store / "replay.json", result)
@@ -1118,6 +1174,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     sub.add_parser("capture", help="archive second-engine observations for offline alignment without circuit emission")
     s = sub.add_parser("replay", help="replay and align each closed epoch of a store on a second engine")
     s.add_argument("--resume-every", type=int, help="check the block schedule and require each request to span blocks")
+    s.add_argument("--close-out", type=Path, help="publish each close here and replay the same compiled epoch")
     s.add_argument("--partial-close", type=Path, help="mixed close report for diagnostic replay of successful epochs")
     s.add_argument("--blocks", default="0", help="each epoch's blocks to materialize, by index: I,J,... or all")
     for name in ("capture", "replay"):

@@ -183,6 +183,21 @@ control request cannot satisfy the check. A short completion entirely inside
 one block fails this test even if replay matches its tokens. The same audit
 can run with `benchmark.py replay --resume-every 4` on a complete closed store.
 
+For a session that records its own epochs, add `--compile-once` to `session.py job`
+with consecutive `close replay` phases. Each epoch is fully compiled and its
+close result published before the second engine replays that epoch. The
+next epoch can then reuse the compiler's definitions. Only one compiled
+epoch stays live. Both phases run in the replay process with the sum of their
+time limits. The close duration measures compilation and precheck. Replay gets
+the remaining wall time, including engine startup and report I/O. An interrupted
+session with an incomplete close report fails both phases.
+
+For the same behavior on a complete recording, use `benchmark.py replay` with
+`--close-out DIR` and fresh output directories. This mode checks the recording
+plan, compiles each epoch from its advice and checks the replay against that
+fresh close. It cannot select a subset of epochs or consume a prior close report.
+Use the separate commands for independent compilation or CPU-only close.
+
 Use `--sample-storage` on a diagnostic session for `out/storage.json`.
 The session parent samples filesystem capacity at startup, every five seconds
 and before cleanup. Scratch, shared memory and output space can overlap.
@@ -230,7 +245,7 @@ If some measured epochs exceed the advice cap and all others close successfully,
 a session with its own recording and a requested replay still checks the successful
 epochs. Each refused epoch retains its position with `ran=false` and no rank evidence.
 Both phases and the job fail. The remaining epochs must match their individual
-close plans, stored advice and HTTP emissions. Other close failures still stop replay.
+close plans, stored advice and HTTP emissions. Other close failures stop subsequent replay. With `--compile-once`, already replayed epochs retain their verdicts.
 
 Standalone replay can run without a published close. Use the offline report to check
 coverage in that case.
