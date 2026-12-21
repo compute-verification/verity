@@ -736,3 +736,24 @@ def test_zero_padding_is_a_whole_port_without_rows() -> None:
     for pieces in ((zero, Advised(rows=1)), (Advised(rows=1), zero), (zero, zero)):
         with pytest.raises(Refused, match="zero padding must occupy a whole port"):
             _merge(pieces)
+
+
+def test_cached_tail_is_one_logit_even_next_to_a_verifying_request() -> None:
+    """The first request emitted three tokens so far. Its cached prompt leaves those three to recompute."""
+    tail = A.Span(request=0, start=4, length=3)
+    resumed = A.Step(step=2, spans=(tail,), cached={0: 4}, preempted=(), launch_tokens=3, accepted={})
+    carry = dataclasses.replace(AFTER, caches=EMPTY.caches)
+    plan, next_step = plan_step(D, REQUESTS, resumed, 1, carry)
+    assert len(plan.emits[0]) == 1 and next_step.sampled_through[0] == 7
+    assert "sample" in {p.operation for p in plan.launches[0]}
+    mixed = dataclasses.replace(resumed, spans=(tail, A.Span(request=1, start=6, length=3)),
+                                launch_tokens=6, accepted={1: 0})
+    batch, _ = plan_step(D, REQUESTS, mixed, 1, carry)
+    assert all([len(rank[r]) for r in (0, 1)] == [1, 3] for rank in batch.rank_outputs)
+    assert "accept" in {p.operation for p in batch.launches[0]}
+    for wrong in (dataclasses.replace(resumed, cached={}),
+                  dataclasses.replace(resumed, cached={0: 3}),
+                  dataclasses.replace(resumed, spans=(dataclasses.replace(tail, length=4),), launch_tokens=4),
+                  dataclasses.replace(resumed, accepted={0: -1})):
+        with pytest.raises(Refused, match="accepted drafts"):
+            plan_step(D, REQUESTS, wrong, 1, carry)
