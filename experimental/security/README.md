@@ -14,16 +14,6 @@ where $\mathcal H$ is the feasible set and $\mathcal C_-$ is the prohibited set.
 
 The [memory review](#memory-review) develops the space and bandwidth claims. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
-```mermaid
-flowchart TD
-    V[Positive verdict on a feasible run] --> U[No matching replay]
-    V --> F[Matching replay with a failed relation]
-    V --> E[Matching replay with all relations satisfied]
-    U --> A[Unexplained verdict bound]
-    F --> B[Component error bounds]
-    E -->|Exclusion| S[Outside the prohibited set]
-```
-
 ## Computational model
 
 | Symbol | Meaning |
