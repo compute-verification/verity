@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One job of the vLLM adapter on its configuration's node, from the tree's root under `research run --cwd source`: the
-# phases PHASES names, in order, each in its own process and time box (session.py), over WORK. Phases: cpu (the
+# phases PHASES names, in order, over WORK. Close and replay share a process and time limit. Phases: cpu (the
 # adapter's CPU suite), build (the canonical selectors and the plain arm's vLLM cooperative top-k, reused by digest),
 # ties (the selectors tie-checked), checkpoint (staged or reused, and checked), plain, settings, record, close, replay and figures
 # (benchmark.py); PHASES unset: all but cpu. A phase reads what an earlier job left in WORK, so a job can run one phase.
@@ -27,7 +27,7 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
 { echo "venv $VENV"; "$PY" -c 'import vllm, torch, importlib.metadata as m; print("vllm", vllm.__version__, "torch",
   torch.__version__, "flashinfer", m.version("flashinfer-python"))'; nvidia-smi --query-gpu=name,driver_version --format=csv,noheader; } \
   > "$OUT/node.txt" 2>&1
-exec "$PY" benchmarks/serving/session.py job --resume-every 4 --require-decode-batch --sample-storage --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
+exec "$PY" benchmarks/serving/session.py job --compile-once --resume-every 4 --require-decode-batch --sample-storage --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
   --configuration "${CONFIGURATION:-}" --cpu-python "$SYS_PY" --phases "${PHASES:-}" --blocks "${BLOCKS:-0}" \
   --timeouts "${TIMEOUTS:-close=45}" --checkpoint-stage "${CHECKPOINT_STAGE:-/dev/shm}" ${WORK:+--work "$WORK"} \
   --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-matched}" \

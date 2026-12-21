@@ -681,3 +681,18 @@ def test_resume_interval_reaches_each_arm_and_replay(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="without"):
         F.main([*args, "--workloads", "1x1x2/8"])
     assert F.main([*args, "--workloads", "4x16x24,1x64x24"]) == 0
+
+
+def test_compile_once_requires_an_ordered_current_recording(tmp_path, monkeypatch):
+    jobs = []
+    args = ["job", "--out", str(tmp_path), "--job", "compile", "--configuration", HUB,
+            "--checkpoint", str(tmp_path), "--workloads", "1x64x24", "--compile-once"]
+    monkeypatch.setattr(F.Job, "__call__", lambda job, env: jobs.append(job) or 0)
+    for phases in ("record replay", "close replay record", "record close figures replay", "record close replay replay"):
+        with pytest.raises(SystemExit, match="compile-once"):
+            F.main([*args, "--phases", phases])
+    args.extend(["--phases", "record close replay"])
+    with pytest.raises(SystemExit, match="compile-once"):
+        F.main([*args, "--record", "earlier"])
+    assert F.main(args) == 0
+    assert len(jobs) == 1 and jobs[0].compile_once
