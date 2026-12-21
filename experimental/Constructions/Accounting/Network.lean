@@ -7,8 +7,8 @@ import NetworkVerifier.Certificate
 open NetworkVerifier
 namespace Verity.Link
 
-def headOf (window : Nat) (slots : Fin 32 → Option (Bits 16)) : Except String RecordHead := do
-  let p : Params := ⟨32,1,2,1,2⟩
+def headOf {k : Nat} (window : Nat) (slots : Fin 32 → Option (Bits k)) : Except String RecordHead := do
+  let p : Params := ⟨32,1,(k+7)/8,1,2⟩
   let grid := Array.ofFn fun i => #[(slots i).map bytesOfBits]
   recordHead "0" .egress window grid none p (← parametersDigest p none) true
 

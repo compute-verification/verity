@@ -6,7 +6,13 @@ from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import P2Params
 from verity.protocols.accounting.memory.pous.verifier.setup import commit, sample_salt
 
 params = P2Params(16448, 21065, 4, 2)
-segments = [bytes([i + 1]) * params.segment_bytes for i in range(params.segments)]
+if len(sys.argv) == 3:
+    operand = Path(sys.argv[2]).read_bytes()
+    if len(operand) != 4096:
+        raise ValueError("expected one 1024-word operand")
+    segments = [operand.ljust(params.segment_bytes, b"\0"), bytes(params.segment_bytes)]
+else:
+    segments = [bytes([i + 1]) * params.segment_bytes for i in range(params.segments)]
 digest = commit(params, segments)
 salt = sample_salt(bytes(64), digest)
 with Path(sys.argv[1]).open("xb") as f:

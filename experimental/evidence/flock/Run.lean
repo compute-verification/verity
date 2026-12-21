@@ -1,12 +1,5 @@
-import Flock.ZkServer.Session
-import Rows
-
-open Connect VStar Verity
-
-private def readFiles (base : System.FilePath) : IO (Array (String × ByteArray)) :=
-  #[("circuit","circuit.txt"),("public","pub-32.bin"),
-    ("partition","partition.json"),("program","program.json")].mapM fun (key,path) => do
-      return (key, ← IO.FS.readBinFile (base / path))
+import Fixture
+open Connect VStar Verity Fixture
 
 -- Fixed, public test vector. No session data enters its construction.
 private def expected : Array Nat := #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
@@ -16,14 +9,6 @@ private def testTape : Coins :=
     let j := i.val / 9
     if i.val % 9 == 8 then (expected[j]?.getD 0 - j).toUInt8 else 0⟩
   bitsOfBytes tape ∘ Fin.cast (by simp [tape, ByteArray.size])
-
-private def send (i : Nat) (payload : ByteArray) : IO (Bits (8 * bound)) := do
-  let table := FlockRun.table params
-  let some padded := Verity.Flock.encodeProof bound table i payload | throw (IO.userError "proof too large")
-  let reference := _root_.Flock.ZkServer.Session.proofFrame table i payload
-  let bytes := bytesOfBits padded
-  unless bytes.extract 0 reference.size == reference do throw (IO.userError "proof encoding")
-  return padded
 
 private def refuse (name why : String) (v : Except String α) : IO Unit := do
   match v with

@@ -10,7 +10,7 @@ namespace Verity.PearlPlus
 open Parties
 
 abbrev k := 1024
-private abbrev rowBytes := 4*k + HM96_SALT
+abbrev rowBytes := 4*k + HM96_SALT
 abbrev size := rowBytes*2 + 64 + HM96_SALT
 
 /-- The verifier builds the single-tile pass from the salt and the three
@@ -40,6 +40,12 @@ def prepare (salt a b blindA blindB blindT : ByteArray) : Except String (Roots �
   let value := Words.leaf (← Words.checked ops) ++ blindT
   let root ← (← transcriptDomain salt weights 1 HM96).root TILE_SCHEMA #[value]
   return (⟨salt,ra,rb,root⟩, av ++ bv ++ value)
+
+/-- Link both opened operands to the caller's ordered rows. The tile
+    check separately verifies each opening against its own commitment. -/
+def opens (wire a b : ByteArray) : Bool :=
+  wire.size == size && wire.extract 0 (4*k) == a &&
+    wire.extract rowBytes (rowBytes+4*k) == b
 
 def verifyTile (p : Roots) (b : ByteArray) : TileOutcome := Id.run do
   let .ok fixed := statement p | return .fail "statement"
