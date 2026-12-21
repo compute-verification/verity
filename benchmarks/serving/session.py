@@ -71,9 +71,10 @@ def generator() -> Any:
 
 def supported() -> dict[str, Any]:
     """Resolve single-level configuration inheritance before choosing the build or checkpoint path."""
+    from verity_vllm.configuration import resolve_entry
+
     entries = tomllib.loads((ROOT / "adapters/vllm/supported.toml").read_text())
-    return {name: {**entries[entry["like"]], **entry} if "like" in entry else entry
-            for name, entry in entries.items()}
+    return {name: resolve_entry(entries, name) for name in entries}
 
 
 def configuration(name: str) -> str:

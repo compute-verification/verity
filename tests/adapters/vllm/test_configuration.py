@@ -400,3 +400,32 @@ def test_three_request_verification_changes_only_the_capture_grid() -> None:
     assert min(n for n in standard.capture_sizes if n >= batch) == 24
     assert control == dataclasses.replace(standard, name=control.name,
                                           capture_sizes=tuple(sorted((*standard.capture_sizes, batch))))
+
+
+def test_uniform_decode_adds_only_missing_full_verification_sizes() -> None:
+    standard = C.load(NAME)
+    control = C.load(NAME + "-decode-through-10")
+    assert standard.drafting is not None
+    widths = {n * (standard.drafting.tokens + 1) for n in range(1, 11)}
+    assert widths - set(standard.capture_sizes) == {18, 30, 36, 42, 54, 60}
+    assert control == dataclasses.replace(standard, name=control.name,
+                                          capture_sizes=tuple(sorted(widths.union(standard.capture_sizes))))
+
+
+@pytest.mark.parametrize("value", [{"add": []}, {"add": [6]}, {"add": [18, 18]}, {"add": [30, 18]},
+                                   {"add": [False]}, {"add": [0]}, {"add": [18], "drop": [16]}, {"bad": [18]}])
+def test_capture_grid_extensions_require_new_increasing_sizes(tmp_path: Path, value: dict) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    entries[GENERATED]["capture_sizes"] = value
+    assert "capture_sizes" in refused("configuration-malformed", read, tmp_path, entries, GENERATED).detail
+
+
+def test_inherited_capture_sizes_can_extend_or_replace_the_grid(tmp_path: Path) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    entries[GENERATED]["capture_sizes"] = {"add": [18, 30]}
+    inherited = read(tmp_path, entries, GENERATED)
+    assert inherited.capture_sizes == tuple(sorted((*C.load(NAME).capture_sizes, 18, 30)))
+    entries[GENERATED]["capture_sizes"] = [18, 30]
+    assert read(tmp_path, entries, GENERATED).capture_sizes == (18, 30)
+    entries[NAME]["capture_sizes"] = {"add": [18]}
+    assert "capture_sizes" in refused("configuration-malformed", read, tmp_path, entries).detail
