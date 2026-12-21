@@ -13,30 +13,30 @@ An optional [proof protocol](../evidence/Constructions/Flock/Properties.lean) sp
 
 ## One run or a family?
 
-A materialization statement identifies a value at a gate in **one** evaluated circuit. A recovery statement compares **many** inputs to the same prover. Fix the script, program, decision index, available inputs $X$ and comparison family $E$. The unrolled circuit may vary with the inputs.
+A materialization statement identifies a value at a gate in **one** evaluated circuit. A recovery statement compares **many** inputs to the same prover. Fix the script, program, decision index, available inputs $X$ and comparison family $E$. Write $C_P(x,\rho)$ for the circuit obtained by unrolling prover program $P$ through this decision with inputs $x$ and random choices $\rho$. We shorten this to $C_P$ when the run is clear. The declaration $\hat C$ can differ from $C_P$.
 
 [The family theorem](Proofs/Period.lean) separates two obligations for a finite target $Y$.
 
-1. **Accounting.** Show that a positive, explained trial satisfying all component relations yields one decoder $X\xrightarrow{c,k}Y$ valid throughout $E$. This implication needs proof even if each local check is correct.
+1. **Accounting.** Show that a positive, explained run satisfying all component relations yields one decoder $X\xrightarrow{c,k}Y$ valid throughout $E$. This implication needs proof even if each local check is correct.
 2. **Task model.** Show that membership in $\mathcal C_-$ requires the failure of $X\xrightarrow{c,k}Y$ on that same family. For training this can depend on an empirical conjecture.
 
-Together they bound positive verdicts for a prohibited family by the component errors plus unexplained positives. The comparison family and the weighted list of verifier trials play different roles. Keep aborts in the trial list and specify what the target means wherever replay is missing. The theorem proves the implication and leaves both obligations explicit.
+Together they bound positive verdicts for a prohibited family by the component errors plus unexplained positives. The comparison family and the weighted list of verifier runs play different roles. Keep aborts in the run list and specify what the target means wherever replay is missing. The theorem proves the implication and leaves both obligations explicit.
 
 The [network proof](Proofs/Accounting/Network.lean) recovers incoming values by tick given coverage of the cut. The [storage proof](Proofs/Accounting/Storage.lean) recovers a store from information sufficient to predict responses plus a bounded correction code. Both use unrestricted recovery. The [bandwidth proof](Proofs/Accounting/Tradeoff.lean) also charges receiver gates.
 
 ## One period
 
-[AtPeriod](Properties/Period.lean) applies the three security goals to a compiled script and a decision index, counting from zero. Each trial runs the verifier and attesters with supplied inputs and candidate prover packets. To explain the verdict at boundary $t$, replay one fixed prover program through rounds $[0,t)$. The [recorded theorem](Proofs/Period.lean) ties any reconstructed circuit and its evaluation to that exact prefix. Later aborts cannot erase it.
+[AtPeriod](Properties/Period.lean) applies the three security goals to a compiled script and a decision index, counting from zero. Each run executes the verifier and attesters with supplied inputs and candidate prover packets. To explain the verdict at boundary $t$, replay one fixed prover program through rounds $[0,t)$. The [recorded theorem](Proofs/Period.lean) ties any reconstructed circuit and its evaluation to that exact prefix. Later aborts cannot erase it.
 
 | Verifier at this decision | Replay | Accounting |
 |---|---|---|
 | Positive | Matches | Bound failures of the individual relations on the same computation and explanation. |
 | Positive | Missing or inconsistent | Charge once to the allowance for unexplained positives. |
-| Negative or incomplete | Either | Keep the trial in the denominator. It fails usefulness on a valid request. |
+| Negative or incomplete | Either | Keep the run in the denominator. It fails usefulness on a valid request. |
 
-For a fixed decision, let $u$ bound unexplained positives and $e_i$ bound positive, replayed trials violating relation $i$. If the feasible computations satisfying every relation exclude the prohibited set, [Lean proves](Proofs/Period.lean) a bound of $u + \sum_i e_i$ trials. Divide by the original number of trials for a rate. This gives no bound for choosing the decision after seeing the run.
+For a fixed decision, let $u$ bound unexplained positives and $e_i$ bound positive, replayed runs violating relation $i$. If the feasible computations satisfying every relation exclude the prohibited set, [Lean proves](Proofs/Period.lean) a bound of $u + \sum_i e_i$ runs. Divide by the original number of runs for a rate. This gives no bound for choosing the decision after seeing the run.
 
-The experiment must represent real inputs, releases, replies and trial weights faithfully. The [sampling argument](Proofs/Protocols/Period.lean) provides a way to bound one component. The [worked example](Proofs/ENFORCEMENT.md) still assumes successful local checks and physical observations. Usefulness needs a feasible honest implementation and a bound on failed or nonpermitted runs. Privacy needs an auditor view, authorized disclosure and a simulator proof for that same implementation.
+The experiment must represent real inputs, releases, replies and run weights faithfully. The [sampling argument](Proofs/Protocols/Period.lean) provides a way to bound one component. The [worked example](Proofs/ENFORCEMENT.md) still assumes successful local checks and physical observations. Usefulness needs a feasible honest implementation and a bound on failed or nonpermitted runs. Privacy needs an auditor view, authorized disclosure and a simulator proof for that same implementation.
 
 Write $X\xrightarrow{c,k}Y$ when one fixed circuit can recover $Y$ from $X$ throughout the chosen family with at most $c$ gates and $k$ additional bits per run. Write $X\xrightarrow{\infty,0}Y$ for unrestricted recovery with zero additional bits. This second relation applies directly to histories and observations. See [the notation and input conventions](Definitions/README.md#one-notation-for-recovery).
 
@@ -270,6 +270,11 @@ the work covered by any jointly hard collection.
 
 ### Which efficient learners does this exclude?
 
+[Explore parameter regimes](../evidence/enwik8.html) by opening the file in a browser.
+The experiment evaluates one fixed learner across starts. If the wiring of $C_P$
+varies with the inputs, a proof must justify representing the family by that
+learner and account for the cost. One observed circuit cannot supply this step.
+
 Fix a total gate budget $B$. [The prohibited set](Definitions/Models/Enwik8.lean)
 contains exactly the learners that meet the continuation target within $B$.
 The block policy and the operand conjecture are separate from membership.
@@ -289,7 +294,7 @@ on all eight starts. It may use a different circuit. Each block costs at most $c
 Let $Q$ here be the total import allowance summed across blocks, counting each
 external source once per consuming block. For the hard collection, assume at most
 $L$ covered gates escape local accounting and at most $r$ covered gates can be
-charged per visible source bit. At the trial rate of one half, success requires
+charged per visible source bit. At the assumed rate of one half, success requires
 
 $$G\le L+2rQ.$$
 
@@ -299,9 +304,9 @@ A rate cap of $\alpha$ per occupied gate and transfer overhead $h$ gives
 $Q=\alpha(B+h)$. The fixed cap alone gives no occupied-gate rate.
 
 When $L+2rQ<G$, the comparison learner cannot succeed. Matching predictions
-transfer the same loss test for every fit. Thus the number of verifier trials
+transfer the same loss test for every fit. Thus the number of verifier runs
 with $\langle P,V\rangle=1$ and a prohibited learner is at most the sum of
-the component error counts. Each trial identifies a whole learner, separately
+the component error counts. Each run identifies a whole learner, separately
 from its eight evaluation starts. The conjecture, faithful experiment model,
 component errors, packing and transfer from joint evidence remain premises.
 A declaration matching a single observed run does not establish transfer.
@@ -323,7 +328,7 @@ A declaration matching a single observed run does not establish transfer.
   cap the jointly hard work at less than 2.733% of the reference. This
   challenges a 3% threshold if the learner passes. It leaves 1% open.
 
-[Lean states the trial](Definitions/Models/Enwik8.lean) and proves
+[Lean states the experiment](Definitions/Models/Enwik8.lean) and proves
 [the exact negation](Proofs/Training/Frontier.lean). The numerical
 parameters are hypotheses. Establishing them at frontier scale would require
 evidence across model sizes, training budgets and algorithm families.
@@ -358,6 +363,6 @@ Fix the [feasible, permitted and prohibited sets](Definitions/Goals.lean) before
 
 $$C\in\mathcal E\iff \exists e,\quad \bigwedge_i R_i(C,e).$$
 
-Each error bounds the joint event $\langle P,V\rangle=1$ and failure of a relation. [Count](Definitions/Finite.lean) every trial, including refusals. If every run is feasible and $\mathcal H\cap\mathcal E\cap\mathcal C_- = \varnothing$, the sum of the errors bounds the probability of a positive verdict on prohibited computation. Otherwise also bound the remaining overlap.
+Each error bounds the joint event $\langle P,V\rangle=1$ and failure of a relation. [Count](Definitions/Finite.lean) every run, including refusals. If every run is feasible and $\mathcal H\cap\mathcal E\cap\mathcal C_- = \varnothing$, the sum of the errors bounds the probability of a positive verdict on prohibited computation. Otherwise also bound the remaining overlap.
 
 [Hardware](Definitions/Models/Hardware.lean), [inference](Definitions/Models/Inference.lean) and [training](#what-counts-as-training) give examples of the three sets. From `experimental/`, run `bash check.sh --definitions` with Lean 4.34.0 for the statements and `bash check.sh --accounting` for the derivations.

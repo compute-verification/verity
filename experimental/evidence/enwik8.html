@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verity · Training exclusion</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:32px 5%;max-width:1200px;background:#f5f5ef;color:#182e2c;font:16px/1.45 system-ui;font-variant-numeric:tabular-nums}
+header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #c7cec5;padding-bottom:16px}
+small,button,label,th{font-size:13px;font-weight:600}small{letter-spacing:1.5px;text-transform:uppercase}
+h1{font:normal clamp(34px,5vw,56px)/1.1 Georgia;margin:30px 0 12px}h2{font-size:19px;margin:0 0 12px}
+p{margin:10px 0 18px}nav{margin:22px 0;gap:7px}button,input,select{font:inherit;color:inherit;border:1px solid #bcc8bf;background:white;padding:8px;border-radius:6px}
+button{cursor:pointer;font-size:14px}button:hover,button:focus{background:#ddede4}main{display:grid;grid-template-columns:310px minmax(0,1fr);gap:20px}
+form,article,section{padding:21px;border-radius:12px;background:white;border:1px solid #dae0d7}
+input,select{display:block;width:100%;font-size:16px;font-weight:400;margin:4px 0 12px}input:invalid{border-color:#b84b20}label{display:block}
+article{background:#103f39;color:white;border:0;padding:25px}article.lost{background:#723c26}
+#title{font:32px Georgia;margin:10px 0}#formula{overflow-wrap:anywhere;font:16px/1.6 monospace}
+section{margin-top:16px}table{width:100%;border-collapse:collapse;font-size:14px;text-align:right}
+td,th{padding:9px 5px;border-bottom:1px solid #e0e6df}th:first-child,td:first-child{text-align:left}
+tr.active{background:#e5ebe2;font-weight:bold}td:last-child{color:#08644f}td.no{color:#974017}
+.wrap{overflow:auto}.note,footer{font-size:14px;color:#51635c}footer{margin:22px 0}summary{cursor:pointer;font-weight:bold}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#rate{grid-column:1/-1}article{overflow-wrap:anywhere}body{padding:18px 4%}form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}form h2,form p,form details,form>label:first-of-type{grid-column:1/-1}article,section{padding:16px}}
+</style>
+<header><small>Verity / Security</small><small>enwik8 &nbsp; · &nbsp; conditional bound</small></header>
+<h1>When does the policy rule out training?</h1>
+<p>Target a gain equivalent to 10% more pretraining compute. Test whether the assumed hard work exceeds what the blocks can support.</p>
+<nav><button data-n="100">Reset example</button><button data-n="30">30 blocks</button><button data-n="108">108 blocks</button><button data-n="109">109 blocks</button><button id="export">Export table ↓</button></nav>
+<main>
+<form id="controls" onsubmit="return false">
+<h2>Policy</h2>
+<label>Import rule<select id="mode"><option value="fixed">Fixed allowance per block</option><option value="rate">Rate per occupied gate</option></select></label>
+<label id="blocks">n · Maximum blocks<input id="n" value="100"></label>
+<label id="imports">k · Imported bits per block<input id="k" value="65536"></label>
+<div id="rate" hidden>
+<label>u · Imported bits<input id="u" value="65536"></label>
+<label>v · Per this many occupied gates<input id="v" value="536700000000000"></label>
+<label>B · Actual gate limit<input id="B" value="15820855632199680"></label>
+<label>h · Extra gates for reproduction<input id="h" value="0"></label>
+</div>
+<label>c · Block gate cap<input id="c" value="536700000000000"></label>
+<h2>Assumptions</h2>
+<label>r · Gates per visible operand bit<input id="r" value="10000000"></label>
+<label>L · Gates outside the count<input id="L" value="15820855632199"></label>
+<label>G · Required hard gates<input id="G" value="158208556321997"></label>
+<label>β · Extra bits per source bit<input id="beta" value="0.5"></label>
+<p class="note">Enter whole numbers except for β. The example assumes L is 10% of G rounded down. L stays fixed when G changes.</p>
+</form>
+<div aria-live="polite">
+<p id="error" role="alert" hidden></p>
+<div id="results">
+<article id="card"><small id="scope"></small><div id="title"></div><div id="formula"></div><p id="limit"></p></article>
+<section><h2>Compare regimes</h2><div class="wrap"><table><thead><tr><th id="axis"></th><th>Max. imports Q</th><th>Max. reuse r</th><th>Strict gap</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note">The highlighted row uses your inputs. The maximum reuse column solves for r while holding the other assumptions fixed. Equality is inconclusive.</p></section>
+<section><h2>What the calculation assumes</h2>
+<p id="bridge"></p>
+<p>One comparison circuit must reproduce the learner’s predictions on all eight starts. Each hard operand collection used in the proof must satisfy the reuse and visibility bounds. No measurement here establishes those premises.</p>
+<details><summary>How does this relate to the verifier?</summary>
+<p>C<sub>P</sub>(x, ρ) is the unrolled prover circuit for one run. Its wiring may depend on inputs and randomness. The comparison circuit must work across starts. Proving that connection remains open.</p>
+<p>With the gap and all premises, the probability of ⟨P,V⟩ = 1 together with prohibited training is at most the sum of the component errors. This tool has no verified component error estimates. It cannot certify security or inference support.</p>
+<p>Lean uses β = ½, G = 158,208,556,321,997 and a reconstruction budget of 536,700,000,000,000 gates. Smaller blocks fit that budget. Other hardness settings or larger blocks require a separate argument.</p></details></section>
+</div></div></main>
+<footer>Verity · Study.sound &nbsp; / &nbsp; experimental/security/Proofs/Training/Enwik8.lean · All arithmetic stays on this device.</footer>
+<script>
+const $ = id => document.getElementById(id), fmt = n => n.toLocaleString('en-US')
+const fields = [...document.querySelectorAll('input')]
+for(const f of fields) f.inputMode = f.id==='beta'?'decimal':'numeric'
+let csv
+function read(f){
+  const s=f.value.trim()
+  if(!/^(0|[1-9]\d*)(\.\d+)?$/.test(s)||s.length>40||(f.id!=='beta'&&s.includes('.'))) throw Error('Check '+f.id+' and enter a number without commas.')
+  const value=BigInt(s.replace('.',''))
+  if(!value&&!['L','k','u','h','B'].includes(f.id)) throw Error(f.id+' must be positive.')
+  if(f.id!=='beta') return value
+  const den=10n**BigInt((s.split('.')[1]||'').length)
+  if(value>den) throw Error('β must be at most one bit per bit.')
+  return [value,den]
+}
+function update(){
+  const rate=$('mode').value==='rate'
+  $('blocks').hidden=$('imports').hidden=rate
+  $('rate').hidden=!rate
+  try{
+    const active=fields.filter(f=>!f.closest('[hidden]'))
+    const {n,k,u,v,B,h,c,r,L,G,beta:[p,q]}=Object.fromEntries(active.map(f=>[f.id,read(f)]))
+    // β(G−L) > rQ. Retain the rational rate cap exactly as in Study.sound.
+    const current=rate?B:n, scale=rate?v:1n, unit=rate?u:k, extra=rate?h:0n
+    const left=p*(G-L)*scale, step=r*q*unit
+    const max=left<=0n?'none':!step?'unbounded':(left-1n)/step-extra
+    const cap=x=>unit*(x+extra)
+    const pass=x=>left>r*q*cap(x)
+    const ratio=(a,b)=>a%b===0n?fmt(a/b):fmt(a)+' / '+fmt(b)
+    const ok=pass(current), axis=rate?'Gate limit B':'Blocks n'
+    $('scope').textContent=p*2n===q&&G===158208556321997n&&c<=536700000000000n?'enwik8 conjecture · assumed':'Hypothetical hardness settings'
+    $('card').className=ok?'':'lost'
+    $('title').textContent=ok?'Strict gap holds':'Inconclusive'
+    $('formula').textContent='L + rQ / β = '+ratio(L*p*scale+r*q*cap(current),p*scale)+(ok?' < ':' ≥ ')+'G = '+fmt(G)
+    $('limit').textContent='Largest '+(rate?'gate budget B':'block count n')+' with a strict gap — '+(typeof max==='bigint'&&max<(rate?0n:1n)?'none':fmt(max))
+    $('bridge').textContent=rate?'Q ≤ (u/v)(B + h). The comparison circuit must cost at most B + h gates and satisfy the rate in each block.':'Q ≤ nk. This limits the comparison circuit. It gives no actual prover gate limit B until accounting shows which provers fit this policy.'
+    const sweep=rate?[B/2n,B,2n*B]:[30n,100n,300n,1000n,n]
+    if(typeof max==='bigint')sweep.push(max,max+1n)
+    const xs=[...new Set(sweep)].filter(x=>x>=(rate?0n:1n)).sort((a,b)=>a<b?-1:1)
+    $('axis').textContent=axis
+    const data=xs.map(x=>[x,cap(x),scale,left<=0n?0n:cap(x)?(left-1n)/(q*cap(x)):'unbounded',pass(x)?'Yes':'No'])
+    $('rows').innerHTML=data.map(([x,a,b,reuse,yes])=>'<tr class="'+(x===current?'active':'')+'"><td>'+fmt(x)+'</td><td>'+ratio(a,b)+'</td><td>'+fmt(reuse)+'</td><td class="'+(yes==='No'?'no':'')+'">'+yes+'</td></tr>').join('')
+    const fixed=active.filter(f=>f.id!==(rate?'B':'n'))
+    csv=[[rate?'B':'n','Q_numerator','Q_denominator','max_r','strict_gap',...fixed.map(f=>f.id)],...data.map(row=>[...row,...fixed.map(f=>f.value.trim())])].map(row=>row.join(',')).join('\n')
+    $('export').disabled=$('results').hidden=false
+    $('error').hidden=true
+  }catch(e){
+    $('export').disabled=$('results').hidden=true
+    $('error').hidden=false
+    $('error').textContent=e.message
+  }
+}
+$('controls').oninput=update
+for(const button of document.querySelectorAll('[data-n]'))button.onclick=()=>{
+  if(button.dataset.n==='100')$('controls').reset()
+  $('mode').value='fixed'
+  $('n').value=button.dataset.n
+  update()
+}
+$('export').onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
+  link.download='enwik8-'+$('mode').value+'.csv'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+update()
+</script>
+</html>

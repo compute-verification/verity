@@ -22,7 +22,7 @@ private def bit (b : Bool) : Exchange.Fresh := fun _ => some fun _ => b
 
 /-- Test an arbitrary prover on the actual party loop. The reference
     sends zero. The candidate can send either bit. -/
-private def trial (P : Program Op 1) (a : Exchange.Protocol (fun _ => Unit) verifier)
+private def checkReply (P : Program Op 1) (a : Exchange.Protocol (fun _ => Unit) verifier)
     (input challenge answer : Bool) : Bool :=
   let out := (withReplies a (bit answer)).simulate [prover,verifier]
     (fun _ _ => ()) (fun _ => bit challenge)
@@ -50,7 +50,7 @@ private def inspect (i : Nat) (input report stop : Bool) :=
   let a := Exchange.build composed
   let P : Program Op 1 := .send 0 (.send 0 (.receive .challenge
     (.send 0 (.receive .challenge (.send 0 (.send 0 .halt))))))
-  let t : Properties.Trial (fun _ => Bool) 1 :=
+  let t : Properties.RunInputs (fun _ => Bool) 1 :=
     { initial := publicBit input, fresh := localBits, coins := fun _ => bit false
       input := fun p _ => p != Exchange.memory || report
       reply := fun k => if stop && k.id + 1 == a.messages.size then none else bit true k }
@@ -82,9 +82,9 @@ theorem timing (b : Bool) :
 
 -- Check the same cases with the runtime generating the transcript.
 #guard [false,true].all fun b =>
-  trial echo later false b b && !trial echo together false b b &&
-  !trial guess together false b true && trial guess together false b false &&
-  trial guess together b b b
+  checkReply echo later false b b && !checkReply echo together false b b &&
+  !checkReply guess together false b true && checkReply guess together false b false &&
+  checkReply guess together b b b
 
 /-- A message elsewhere in the schedule is unavailable to P. -/
 theorem private_send (b : Bool) :

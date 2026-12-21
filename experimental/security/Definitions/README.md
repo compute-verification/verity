@@ -10,11 +10,11 @@ Start with [Goals](Goals.lean). Fix the feasible set $\mathcal H$, the permitted
 
 $$\mathcal E=\{C\mid \exists e,\;\forall i,\;R_i(C,e)\}.$$
 
-If $\mathcal H\cap\mathcal E\cap\mathcal C_-=\varnothing$, the sum of the individual error bounds suffices. [Finite](Finite.lean) counts every trial, including aborts. Exclusion and the individual bounds are premises.
+If $\mathcal H\cap\mathcal E\cap\mathcal C_-=\varnothing$, the sum of the individual error bounds suffices. [Finite](Finite.lean) counts every run, including aborts. Exclusion and the individual bounds are premises.
 
 ## What ran?
 
-[Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. At a period boundary, the program can be waiting for its next send or delivery. Unrolling through that boundary yields the actual circuit $C$ and its evaluated trace $\tau$. A send opportunity supplies no answer. The verifier sees messages and the declaration $(\hat C,\hat\tau)$, whose claimed equations can be incorrect.
+[Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. At a period boundary, the program can be waiting for its next send or delivery. Unrolling through that boundary yields the actual circuit $C_P(x,\rho)$ and its evaluated trace $\tau$. Here $x$ collects the inputs and $\rho$ the random choices for the run. We write $C_P$ when these are understood and $C$ for a generic circuit. A send opportunity supplies no answer. The verifier sees messages and the declaration $(\hat C,\hat\tau)$, whose claimed equations can be incorrect.
 
 ## One notation for recovery
 

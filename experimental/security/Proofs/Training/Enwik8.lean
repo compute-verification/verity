@@ -1,7 +1,7 @@
 import security.Proofs.Training.Frontier
 import security.Proofs.Training.Cost
 
-/-! The learner ranges over whole input families. Verifier trials have
+/-! The learner ranges over whole input families. Verifier runs have
     their own weights. The experiment supplies the hardness assumption. -/
 set_option autoImplicit false
 namespace Verity.Learning.Enwik8.Study
@@ -89,15 +89,15 @@ theorem excludes (hard : s.conjecture)
   exact Nat.not_lt_of_ge (Nat.le_trans h
     (Nat.add_le_add (Nat.mul_le_mul_left den loss) (Nat.mul_le_mul_left (r*2) cap))) gap
 
-/-- The trial selects a whole learner. All component relations share one
+/-- Each run selects a whole learner. All component relations share one
     explanation. Accounting must supply a comparison learner on the same
-    study, with one wiring over all starts. The trials may repeat. -/
+    study, with one wiring over all starts. The runs may repeat. -/
 theorem sound {Seed J D : Type} (hard : s.conjecture)
     (gap : den * L + r * 2 * num < den * floor)
-    (trials : List Seed) (one : Seed → Prop) (actual : Seed → A)
+    (runs : List Seed) (one : Seed → Prop) (actual : Seed → A)
     (explain : Seed → D) (checks : List J) (claim : J → A → D → Prop)
     (error : J → Nat) (feasible : A → Prop) (fits : ∀ w, feasible (actual w))
-    (fail : ∀ j ∈ checks, hits trials (fun w => one w ∧
+    (fail : ∀ j ∈ checks, hits runs (fun w => one w ∧
       ¬claim j (actual w) (explain w)) ≤ error j)
     (transfer : ∀ a, feasible a → enforced (fun x e => ∀ j ∈ checks, claim j x e) a →
       (s.code a).computedGates.length ≤ limit →
@@ -110,8 +110,8 @@ theorem sound {Seed J D : Type} (hard : s.conjecture)
         ((List.finRange m).map miss).sum ≤ L ∧
         ∀ U, Joint s.eval (fun _ => True) s.given (s.code d) (s.inputs d)
           budget 1 2 U → Packed (s.code d) block (s.ports d) U r miss) :
-    Sound one actual (s.prohibited limit) (fun event => hits trials event ≤ (checks.map error).sum) := by
-  apply composition trials one actual explain checks claim error feasible _ fits fail
+    Sound one actual (s.prohibited limit) (fun event => hits runs event ≤ (checks.map error).sum) := by
+  apply composition runs one actual explain checks claim error feasible _ fits fail
   rintro a ha evidence ⟨cheap,pass⟩
   obtain ⟨d,_,block,reg,miss,preserve,small,cap,loss,packed⟩ := transfer a ha evidence cheap
   apply s.excludes hard gap d block reg small cap miss loss packed
