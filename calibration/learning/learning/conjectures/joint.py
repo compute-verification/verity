@@ -15,8 +15,7 @@ import torch
 from .. import corpus, require
 from ..programs.transformer import Decoder
 from ..programs.updates import PROGRAMS, adapt
-from ..witnesses.projections import WORD
-from .coverage import BATCH, CONTEXT, DEPTH, WIDTH, profile
+from ..witnesses.projections import BATCH, CONTEXT, DEPTH, WIDTH, WORD, profile
 
 BUDGET = 536_700_000_000_000
 FMA = 12_615

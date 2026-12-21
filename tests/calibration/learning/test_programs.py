@@ -5,7 +5,6 @@ from tempfile import TemporaryDirectory
 
 import torch
 from learning import build, corpus
-from learning.conjectures.coverage import ADVICE, witness
 from learning.experiments.curves import records
 from learning.matrices import macs, products
 from learning.population import priced
@@ -13,12 +12,14 @@ from learning.programs.transformer import Decoder
 from learning.programs.updates import PROGRAMS, adapt, run_program
 from learning.witnesses import blocks
 from learning.witnesses.projections import (
+    ADVICE,
     check,
     coverage,
     encode,
     locate,
     schedule,
     sources,
+    witness,
 )
 from torch.utils._python_dispatch import TorchDispatchMode
 

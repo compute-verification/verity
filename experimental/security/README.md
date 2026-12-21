@@ -257,6 +257,11 @@ $$
 (X\xrightarrow{c,k}S)\implies k\ge\beta b(S).
 $$
 
+**Scope.** A learner can improve by updating channel gains or normalization
+parameters while keeping the projection matrices fixed. The conjecture
+counts the effects visible at projection inputs. It gives no credit for
+the work that produced those updates outside the projections.
+
 **Falsification.** Exhibit a passing circuit for which **every** collection
 covering $G$ gates contains a subset recoverable below the claimed rate.
 A decoder for one subset rules out only collections containing it.

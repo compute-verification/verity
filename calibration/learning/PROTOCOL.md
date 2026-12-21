@@ -356,7 +356,7 @@ piece and rates of 1/qw and 1/qa bits per gate for the two orientations.
 It reports a conditional upper bound on markable gates in those products
 using literal FP32 cuts. Change these assumptions without retraining.
 This extrapolation cannot certify actual ROCm gates, operand values or
-hardness. For structural witnesses on compiled programs see the [single-update checks](FIXTURES.md#bound-joint-weight-hardness-after-a-transformer-update).
+hardness. For structural witnesses on compiled programs see the [single-update checks](FIXTURES.md#inspect-the-operands-of-a-transformer-update).
 
 ### Extend the experiment
 

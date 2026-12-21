@@ -6,10 +6,13 @@ from math import prod
 import torch
 
 from .. import require
+from ..matrices import macs, products
 from ..programs.transformer import Decoder
 from ..programs.updates import Adapter, Ternary, adapt, phases
 
 WORD = 16
+WIDTH, DEPTH, BATCH, CONTEXT = 256, 6, 64, 256
+ADVICE = 2**20
 
 
 def sources(model):
@@ -33,7 +36,7 @@ def sources(model):
 
 
 @lru_cache(None)
-def schedule(arm, steps, width=256, depth=6):
+def schedule(arm, steps, width=WIDTH, depth=DEPTH):
     """One row per matrix. Changes after the last forward need no reconstruction."""
     with torch.device("meta"):
         model = adapt(Decoder(width, depth, 1), arm)
@@ -81,6 +84,33 @@ def coverage(plan, advice):
             used += take
         missing += (prod(plan["matrices"][name]["shape"]) - take) * (stop - first)
     return used * WORD, missing
+
+
+@lru_cache(None)
+def profile(arm, batch=BATCH):
+    """Each forward projection matrix is applied once per token in this family."""
+    matrices = schedule(arm, 3)["matrices"].values()
+    total = sum(prod(m["shape"]) for m in matrices)
+    extra = sum(prod(m["shape"]) for m in matrices if m["extra"])
+    trained = sum(prod(m["shape"]) for m in matrices if m["changes"])
+    step, once, _ = products(arm, batch=batch)
+    return total, trained, extra, macs(step), macs(once)
+
+
+def witness(arm, steps, advice=ADVICE, *, batch=BATCH):
+    """Report literal weight reuse for the build, independent of any hardness claim."""
+    require(steps > 0 and advice >= 0, "invalid witness budget")
+    require(type(batch) is int and 1 <= batch <= BATCH, "invalid continuation batch")
+    total, _, _, update, fixed = profile(arm, batch)
+    offset = products(arm, batch=batch)[2]
+    sent, missing = coverage(schedule(arm, steps), advice)
+    tokens = batch * CONTEXT
+    return dict(
+        macs=(steps - offset) * update + fixed,
+        projection_macs=steps * total * tokens,
+        advice_bits=sent,
+        uncovered_macs=missing * tokens,
+    )
 
 
 def locate(plan, advice, name, batch, row, column):

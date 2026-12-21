@@ -12,7 +12,6 @@ from torch.fx.experimental.proxy_tensor import make_fx
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from . import compiler, corpus, require
-from .conjectures.coverage import ADVICE, BATCH, CONTEXT, DEPTH, WIDTH, witness
 from .matrices import products
 from .programs.transformer import Decoder
 from .programs.updates import (
@@ -23,7 +22,17 @@ from .programs.updates import (
     phases,
     validate_trial,
 )
-from .witnesses.projections import locate, schedule, sources
+from .witnesses.projections import (
+    ADVICE,
+    BATCH,
+    CONTEXT,
+    DEPTH,
+    WIDTH,
+    locate,
+    schedule,
+    sources,
+    witness,
+)
 
 
 @lru_cache(None)

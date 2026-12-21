@@ -264,29 +264,6 @@ def search(measurement, c, beta):
     return total, certificates
 
 
-def frontier(m):
-    out = []
-    for c in BUDGETS:
-        for beta in range(1, 33):
-            hard, tiles = search(m, c, beta)
-            out.append(
-                dict(
-                    c=c,
-                    beta=beta,
-                    max_hard_words=hard,
-                    p_upper=hard / m["words"],
-                    all_fma_upper=(
-                        m["all_fmas"]
-                        - m["free_uses"]
-                        - (m["words"] - hard) * m["context"]
-                    )
-                    / m["all_fmas"],
-                    tiles=tiles,
-                )
-            )
-    return out
-
-
 def measurements(root, *, joint=False, replay=False):
     records = defaultdict(list)
     for line in (root / "evaluations.jsonl").read_text().splitlines():
@@ -308,34 +285,3 @@ def measurements(root, *, joint=False, replay=False):
         )
         require(all(r["boolean"] == m["boolean"] for r in rows), "gate count mismatch")
         yield key, rows, m
-
-
-def analyze(root):
-    for key, rows, m in measurements(root):
-        table = frontier(m)
-        artifact = corpus.store(
-            root, "witnesses", dict(circuit=key, measurement=m, frontier=table)
-        )
-        for c in BUDGETS:
-            limits = [r for r in table if r["c"] == c]
-            print(
-                json.dumps(
-                    dict(
-                        circuit=key,
-                        witness=artifact,
-                        context=m["context"],
-                        passes=sum(r["success"] for r in rows),
-                        runs=len(rows),
-                        c=c,
-                        p_upper_at_32=limits[-1]["p_upper"],
-                        all_fma_upper_at_32=limits[-1]["all_fma_upper"],
-                        first_excluded_all_beta_at_half=next(
-                            (r["beta"] for r in limits if r["all_fma_upper"] < 0.5),
-                            None,
-                        ),
-                        first_excluded_beta_at_half=next(
-                            (r["beta"] for r in limits if r["p_upper"] < 0.5), None
-                        ),
-                    )
-                )
-            )

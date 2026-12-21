@@ -43,7 +43,7 @@ def experiment(n, d, lr, train, designs, saved=None):
         "gate count mismatch",
     )
     macs = [[g.index, *map(int, g.operands)] for g in gates if g.prim.id == "F32Fma_v1"]
-    require(macs, "no FP32 FMA gates for the weights-only measures")
+    require(macs, "no FP32 FMA gates in this fixture")
     weights = sorted({m[2] for m in macs})
     free = [g.index for g in gates if g.prim.id == "Input32_v1"]
     require(

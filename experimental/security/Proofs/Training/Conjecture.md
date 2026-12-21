@@ -68,4 +68,17 @@ source counts and gate budget on the same circuit. Advice used to challenge
 hardness can exceed the policy's import allowance. That makes this a test
 of the conjecture, independent of hardware enforceability.
 
+## What about learned work outside projections?
+
+One extension to test is to let each other computed gate nominate its own
+output bit. Keep the same joint test on every subset and count distinct
+sources once. A selected output contributes one gate toward $G$. Its
+[producing block](../Accounting/BlockCost.lean) always sees it, so this
+contribution needs no assumption about downstream reuse.
+
+This would weaken the current conjecture at fixed $G$. A positive rate
+on **every** output fails even for a constant. Crediting every downstream
+use would require a separate bound on reuse. One learned gain could feed
+an entire layer.
+
 [Joint hardness in Lean](../../Definitions/Models/Training.lean) · [Exact negation](Frontier.lean) · [From a claim to a cost bound](FRONTIER.md) · [Other decoders](../../../../calibration/learning/learning/witnesses/README.md)

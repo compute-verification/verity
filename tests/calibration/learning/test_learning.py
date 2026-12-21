@@ -30,7 +30,7 @@ class Learning(unittest.TestCase):
             "frontier",
             "continuation",
             "regrade",
-            "coverage",
+            "operand-bounds",
             "build",
             "compare-cost",
             "projection-cover",
@@ -38,6 +38,9 @@ class Learning(unittest.TestCase):
             "weight-sharing",
         ):
             self.assertIn(command, listing.stdout)
+        for retired in ("coverage", "weight-bounds"):
+            self.assertNotIn(retired, listing.stdout.split())
+            self.assertIn("invalid choice", invoke(retired).stderr)
         # Top-level discovery works before tensor libraries are installed.
         help_run = subprocess.run(
             [sys.executable, "-S", str(HERE / "run.py"), "--help"],
@@ -141,12 +144,6 @@ class Learning(unittest.TestCase):
                 self.assertEqual(m["weight"], m["right"])
                 self.assertEqual(len(m["gates"]), record["fma_gates"])
             self.assertEqual(len(circuit["macs"]), len(record["macs"]))
-            from learning.conjectures.weights import measure, upper_bound
-
-            # A complete block reconstructs all weights from free inputs.
-            measured = measure(circuit, [range(first, len(values))])
-            self.assertEqual(upper_bound(measured, len(values) - first, 1), 0)
-            self.assertEqual(upper_bound(measured, len(values) - first - 1, 1), 1)
             spec = Path(tmp) / "selection.toml"
             spec.write_text(
                 (HERE / "learning/fixtures/attack.toml").read_text()
@@ -222,21 +219,3 @@ class Learning(unittest.TestCase):
             reconstruct(
                 result["observations"], Witness(first_update, targets=(999, 998))
             )
-
-    def test_weight_cover(self):
-        from fractions import Fraction
-
-        from learning.conjectures.weights import measure, upper_bound
-
-        # Three weights all depend on one nonfree input bit. Each pair costs one.
-        gates = [dict(op="input", sources=[]), dict(op="xor", sources=[0, 0])]
-        gates.extend(dict(op="xor", sources=[1, 0]) for _ in range(3))
-        circuit = dict(gates=gates, macs=[dict(weight=[i]) for i in (2, 3, 4)])
-        m = measure(circuit, [[2, 3], [3, 4], [2, 4]])
-        self.assertEqual(upper_bound(m, 2, 1), Fraction(1, 2))
-        self.assertEqual(upper_bound(m, 1, 1), 1)
-        circuit["macs"].append(dict(weight=[2]))
-        m = measure(circuit, [[1, 2, 2]])
-        self.assertEqual(upper_bound(m, 2, 1), Fraction(1, 2))
-        with self.assertRaises(ValueError):
-            measure(circuit, [[-1]])

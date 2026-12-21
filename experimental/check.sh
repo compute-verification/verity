@@ -29,11 +29,11 @@ core=("${executable[@]}" verity/Exchange/Laws evidence/Examples/Exchange verity/
   "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
-training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
+training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(evidence/Examples/{RoPE,Projection,Rotation}
   security/Proofs/Examples/{Boolean,Salted,Prefix,Audits,Changing,SharedWork,Program}
   security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Controls,Separation,Realized}
-  security/Proofs/Examples/{Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
+  security/Proofs/Examples/{Cache,Price,Choice,Exclusion,WeightCircuit,Recovery,WorkInputs})
 case "${1:-}" in
   --definitions)
     modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
@@ -119,7 +119,7 @@ END
 } | lean -j1 -DwarningAsError=true --stdin
 
 if [[ "${1:-}" == --definitions || "${1:-}" == --review || "${1:-}" == --accounting || "${1:-}" == --security ]]; then exit 0; fi
-for f in evidence/{adaptive,thresholds,scaling}.lean; do
+for f in evidence/{adaptive,scaling}.lean; do
   lean -j1 -DwarningAsError=true --stdin < "$f"
 done
 if [[ "${TRAINING_PAGE:-0}" == 1 ]]; then

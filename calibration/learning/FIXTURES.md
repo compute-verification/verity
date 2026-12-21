@@ -7,7 +7,7 @@ The checks here isolate questions that can be studied independently.
 |---|---|
 | Can the scorer check every subset on small inputs? | [Finite fixtures](#finite-circuit-fixtures) |
 | How do tied layers compare with independent copies? | [Weight sharing](#weight-sharing) |
-| Can I inspect one compiled update? | [Byte predictor](#compile-and-inspect-a-byte-update) or [Transformer](#bound-joint-weight-hardness-after-a-transformer-update) |
+| Can I inspect one compiled update? | [Byte predictor](#compile-and-inspect-a-byte-update) or [Transformer](#inspect-the-operands-of-a-transformer-update) |
 | How do decoders exploit shared work? | [Conditional operands](#conditional-operand-conjecture) and [additive control](#additive-operand-control) |
 | How do I reproduce the older single-curve selection? | [Initial candidate selection](#reproduce-the-initial-candidate-selection) |
 
@@ -17,31 +17,6 @@ Run `verity calibrate learning fixtures regression` to test exhaustive subset
 scoring or `verity calibrate learning fixtures compare` to compare autograd
 and explicit gradients. These small CPU fixtures exercise the Torch adapter.
 They do not measure text learning.
-
-## Check an extracted block
-
-Use `verity calibrate learning fixtures attack --expand` and load the generated
-bits file with gzip and json. The attack supplies lists of computed gate IDs.
-A block pays once for each entering wire outside the free inputs and constants.
-It covers every designated weight whose bits it produces or receives for free.
-
-~~~python
-from calibration.learning import measure, upper_bound
-
-# An intentionally generous first block uses every computed gate.
-block = [i for i, g in enumerate(circuit["gates"]) if g["op"] != "input"]
-measurement = measure(circuit, [block])
-print(upper_bound(measurement, c=len(block), beta=1))
-~~~
-
-For a hypothetical jointly hard collection H, any block of at most c gates
-with b incoming bits can cover at most floor(b / beta) members of H.
-Maximize MAC usage of H subject to all these constraints. The LP relaxation
-gives an upper bound on the hard fraction. The checker assigns nonnegative
-rational prices to the constraints and pays explicitly for any uncovered uses.
-An upper bound below p rules out the proposed hard fraction on this circuit.
-Task success and total circuit size still need separate checks. Never pass
-an FX trace as an expanded circuit.
 
 ## Write one learner
 
@@ -212,11 +187,11 @@ once at its declared bit width. The result upper-bounds the joint advice
 for these eight updated words at the reported block cost. It does not
 certify the minimum or characterize other programs.
 
-## Bound joint weight hardness after a Transformer update
+## Inspect the operands of a Transformer update
 
 ~~~sh
 verity calibrate learning transformer-update --output runs/learning/transformer
-verity calibrate learning weight-bounds runs/learning/transformer
+verity calibrate learning operand-bounds runs/learning/transformer
 ~~~
 
 The first command needs REPO_RUN_DATA. The second reads only saved descriptors
@@ -241,42 +216,16 @@ FP32 weights returned by Verity. Eager training is a diagnostic. Differences
 above atol 1e-5 plus rtol 1e-4 stop the run. No bit equality or GPU equivalence
 is assumed. Every completed start is retained, including missed targets.
 
-### What the witness proves
+### Reconstruct an update from its factors
 
-In these small Transformer diagnostics, the output field `p` denotes a
-coverage fraction, separate from the perplexity target in the [design](README.md).
-
-Fix a local Boolean budget c and a positive hardness beta, in bits per distinct
-weight. A jointly hard set H must require at least beta times |S| advice bits
-for every subset S of H given the initial parameters and text, with one fixed
-decoder for all inputs. Let p be the fraction of weight uses in H. The table
-bounds the largest possible p from above. A passing instance rules out any
-larger universal p when its total circuit size fits the task budget.
-
-[The search](learning/witnesses/tiles.py) verifies the updated right operands
-of the dense projections in the second forward pass by following the first
-member of each broadcast matrix product. Each weight is used once per position.
-Lookup tables, attention between activations and reductions are outside this
-projection population. A separate bound uses every F32Fma right operand in the
-whole circuit. It excludes checked free initial matrix uses and allows every
-unclassified use to be hard.
-
-At context t, each SGD gradient entry is a t-term dot product. The checker
-follows each dot, verifies sharing of factor wires by row and column, and
-groups projections sharing the same left signals. An a by b rectangle costs
-at most a*b times the per-word Boolean cost of t FMAs, a scale and a subtraction.
-It needs at most 32*t*(a+b) advice bits. Thus at most floor(32*t*(a+b)/beta)
-of its words can belong to H. This bound also applies to any subset of the
-rectangle because unwanted outputs can be dropped.
-
-For each group, search all rectangular tile shapes dividing both dimensions
-and sum the tightest disjoint cover caps. Witnesses store root node indices
-and widths in concatenation order, with tile dimensions per group. [0,0]
-leaves a group unconstrained. Recompute the table from the descriptor to
-check it independently of training. The sweep uses integer beta from 1 to 32
-and five gate budgets. A surviving point only means this search failed to
-exclude it. The evidence concerns one-step tasks, with no extrapolation to
-long runs.
+The [tile search](learning/witnesses/tiles.py) checks the wiring of the dense
+projections in the second forward pass. An updated weight is reused at every
+position. At context length $t$, each SGD gradient entry is a $t$-term dot
+product. An $a$ by $b$ tile can be reconstructed from $32t(a+b)$ bits for
+the shared rows and columns. Charge $ab$ times the Boolean cost of $t$ FMAs,
+a scale and a subtraction. Dropping outputs gives the same upper bound for
+any subset of the tile. The [operand test](#additive-operand-control) combines
+this decoder with those for activations and running sums.
 
 ### Conditional operand conjecture
 
@@ -312,8 +261,8 @@ inequality is conjectured. Individual differences need no lower bound.
 To refute it, give one passing circuit within budget. For each eligible H,
 find c and S with a decoder using b bits and a certified R_c(S) >= r such
 that b < beta(c) r. One covering argument can rule out many H. A feasible
-replay alone gives the opposite direction for R_c. On updated projection
-weights alone R_c equals the distinct count, so weight-bounds still applies.
+replay alone gives the opposite direction for R_c. For updated projection
+weights the readout can only supply the distinct words directly.
 
 #### Exact replay on feedforward pairs
 
@@ -353,9 +302,8 @@ distinct FP32 wire. Choose H among the post-update projection MACs. For every
 subset of their nonfree input wires, require joint advice complexity at least
 the sum of its rates for weights, activations and incoming accumulators.
 Count repeated wires once, taking the highest applicable rate. Zero initial
-accumulators are free. Let p be the fraction of MACs in H. Setting both new
-rates to zero recovers the projection weight bound because each weight has
-the same multiplicity. The CLI reports upper limits on p for trial rates.
+accumulators are free. Let p be the fraction of MACs in H. The CLI reports upper
+limits on p for trial rates.
 
 The arithmetic control supplies literal operands. Two consecutive hard MACs
 would expose the first FMA's inputs and output. One FMA and 96 bits suffice
@@ -391,23 +339,6 @@ width. Step 2253 is reserved for checking. Select the earliest checkpoint
 passing three search starts at one rate per method, breaking ties by more
 hits and then lower rate. Supply confirmation JSONL as a third argument to
 reproduce the single-curve check.
-
-## Earlier weight coverage screen
-
-The `coverage` and `compare-cost` commands reproduce the original weight
-diagnostics. The current [joint test](PROTOCOL.md#test-joint-hardness)
-includes activations and accumulators. Neither diagnostic settles that test.
-
-Run `verity calibrate learning coverage scored.json` on the JSON produced by
-the [enwik8-v1 regrade](PROTOCOL.md#continued-pretraining). Compare the allowance of one reference pass
-with 90% coverage after charging extra frozen square projections. The screen
-uses continuation matrix work including the final merge. It gives the decoder
-the initial BF16 views and supplies up to 65,536 more BF16 words, counting a
-word once across all tokens and batches using the same version. Its wiring uses zero computed gates.
-The witness upper-bounds the minimum uncovered work. The reference
-allowance stays fixed even when the continuation batch size changes.
-Keep search and resolution hits exploratory. A negative search establishes
-no hardness bound. A MAC estimate alone cannot establish Boolean cost.
 
 ## Compare cost without pricing every operation
 

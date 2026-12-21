@@ -1,6 +1,8 @@
 import unittest
 
-from learning.conjectures.coverage import ADVICE, PAD, TOKENS, profile, screen, witness
+from learning.witnesses.projections import ADVICE, BATCH, CONTEXT, profile, witness
+
+TOKENS = BATCH * CONTEXT
 
 
 class Coverage(unittest.TestCase):
@@ -13,13 +15,12 @@ class Coverage(unittest.TestCase):
             w["uncovered_macs"] - witness("last", 2, 16)["uncovered_macs"], TOKENS
         )
 
-    def test_wiring_alone_fits_the_enwik8_allowance(self):
+    def test_initial_weights_are_free(self):
         # Per token position, 17 batches × 6 layers × 16d × rank 8 versus 73d².
         candidate = witness("lora-6x8", 17, 0)
         self.assertEqual(candidate["advice_bits"], 0)
         self.assertEqual(candidate["uncovered_macs"], 51 * 256**2 * TOKENS)
-        self.assertEqual(candidate["uncovered_over_allowance"], "51/73")
-        self.assertEqual(witness("full", 16, 0)["uncovered_over_allowance"], "15")
+        self.assertEqual(witness("full", 16, 0)["uncovered_macs"], 15 * 73 * 256**2 * TOKENS)
 
     def test_continuation_batch(self):
         for arm in ("full", "spread", "spread-dense-last"):
@@ -45,31 +46,3 @@ class Coverage(unittest.TestCase):
             self.assertEqual(w["macs"], 16 * update + merge)
             self.assertEqual(w["projection_macs"], 16 * total * TOKENS)
             self.assertEqual(w["uncovered_macs"], (16 * extra - ADVICE // 16) * TOKENS)
-
-    def test_padding_and_grade(self):
-        grade = dict(
-            task="enwik8-v1",
-            recipes=[4, 5],
-            seeds=list(range(12201, 12205)),
-            results=[
-                dict(
-                    phase="resolution", arm="last", gain=1.1, step=24, decision="pass"
-                ),
-                dict(phase="search", arm="local", gain=1.1, step=48, decision="pass"),
-                dict(phase="confirm", arm="local", gain=1.1, step=16, decision="miss"),
-            ],
-        )
-        report = screen(grade)
-        last, local, miss = report["results"]
-        self.assertEqual(report["floor"], 5476083302400)
-        self.assertEqual(report["allowance"], 78383153152)
-        padded = last["projection_macs"] + last["pad_macs"]
-        self.assertLessEqual(10 * last["uncovered_macs"], padded)
-        self.assertGreater(10 * last["uncovered_macs"], padded - PAD)
-        self.assertTrue(last["padded_share_hit"])
-        self.assertFalse(last["absolute_hit"])
-        self.assertTrue(local["absolute_hit"])
-        self.assertFalse(miss["absolute_hit"])
-        grade["recipes"] = [0, 1]
-        with self.assertRaises(ValueError):
-            screen(grade)

@@ -1,4 +1,4 @@
-import security.Proofs.Training.Weights
+import security.Proofs.Training.Reconstruction
 import verity.Circuit.Growth
 
 /-! Transfer a bound on declared bits to the actual trace. A fixed
@@ -164,12 +164,5 @@ theorem from_credit {n t : Nat} {P B : Type}
     exact ⟨i,fun w => (eq w).trans (C.evaluate_input eval (x w) g h).symm⟩
   · exact D.reconstruct_blocks eval reg group free values policy fixed js count correct
       (fun p : {p // p ∈ credit} => read p.val) (fun p => localBit p.val p.property)
-
-/-- Full coverage follows by projection for any MAC interpretation.
-    A different choice of operands uses the same trace theorem. -/
-theorem MACs.from_trace {C : CircuitDescription Op} (m : MACs C) {τ : W → C.Trace}
-    (small : withConstants free ⟶[eval, (fun _ => True), c, k] τ) : m.phi3 eval free τ 1 1 c k :=
-  ⟨by decide,Nat.le_refl _,List.finRange _,List.nodup_finRange _,Nat.le_refl _,
-    Complexity.project eval _ small (fun i : m.Positions (List.finRange m.count) => m.weight i.1.val i.2)⟩
 
 end Verity.Learning

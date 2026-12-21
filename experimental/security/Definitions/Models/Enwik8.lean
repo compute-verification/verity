@@ -73,7 +73,12 @@ def budget : Nat := 536700000000000
 /-- Trial at β = 1/2. Each passing circuit has some collection touching
     at least the floor. Every subset costs at least half its distinct source
     bits to recover at this budget. Reconstruction is exact on all allowed
-    inputs, including those outside the eight confirmation starts. -/
+    inputs, including those outside the eight confirmation starts.
+
+    Scope gap: a learner can update channel gains, normalization parameters
+    or the final readout while leaving the projection matrices fixed.
+    Changes can reach the MAC inputs, but work outside the annotated MACs
+    contributes nothing to the floor. -/
 def conjecture : Prop :=
   ∀ a, Hardness s.eval (fun _ => True) s.given (s.code a) (s.inputs a)
     (s.ports a) budget 1 2 floor (s.passes a)

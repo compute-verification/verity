@@ -62,7 +62,7 @@ private theorem cost (keep : List D.Gate) :
     · exact inside
     · simp [computed,restrictGates,inside] at yes
 
-/-- A weight bit may be produced inside a block or enter it as an input. -/
+/-- A source bit may be produced inside a block or enter it as an input. -/
 def touches (j : Fin n) (g : D.Gate) : Prop :=
   g ∈ D.groupGates group j ∨ ∃ t ∈ D.groupGates group j, g ∈ D.sources t
 

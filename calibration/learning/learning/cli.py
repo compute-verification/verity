@@ -16,13 +16,11 @@ Analyze saved runs
   dot-bounds         Price cuts through the saved matrix products
 
 Additional experiments and earlier diagnostics
-  coverage           Reproduce the earlier weight coverage screen
   compare-cost       Compare LoRA and full AdamW at shared operation prices
   weight-sharing     Compare tied and independent layers
   byte-update        Compile one small next-byte update
   inspect            Read one column of the saved byte update
   transformer-update Compile a reference Transformer update
-  weight-bounds      Search its updated weights for joint decoders
   operand-bounds     Test its forward operands, optionally by replay
   fixtures           Run finite circuit checks
   grade              Reproduce the earlier single-curve analysis
@@ -52,8 +50,8 @@ def main(argv=None):
         from . import population
 
         return population.main(argv)
-    if command in ("operand-bounds", "weight-bounds"):
-        return bounds(command, args)
+    if command == "operand-bounds":
+        return bounds(args)
     if command == "inspect":
         return inspect_column(args)
     # Import the selected experiment only. Help and fixture discovery need no GPU.
@@ -65,8 +63,6 @@ def main(argv=None):
         from .experiments import reference as action
     elif command == "replay-bound":
         from .conjectures import joint as action
-    elif command == "coverage":
-        from .conjectures import coverage as action
     elif command == "build":
         from . import build as action
     elif command == "compare-cost":
@@ -87,26 +83,18 @@ def main(argv=None):
     return action.main(args)
 
 
-def bounds(command, argv):
+def bounds(argv):
     from .conjectures import operands, replay
-    from .witnesses import tiles
 
-    analyze = tiles.analyze
-
-    query = argparse.ArgumentParser(prog=f"verity calibrate learning {command}")
+    query = argparse.ArgumentParser(prog="verity calibrate learning operand-bounds")
     query.add_argument("run", type=Path)
-    if command == "operand-bounds":
-        analyze = operands.analyze
-        query.add_argument(
-            "--replay",
-            dest="analyze",
-            action="store_const",
-            const=replay.analyze,
-            help="measure exact readout replay on feedforward pairs",
-        )
-    query.set_defaults(analyze=analyze)
+    query.add_argument(
+        "--replay",
+        action="store_true",
+        help="measure exact readout replay on feedforward pairs",
+    )
     args = query.parse_args(argv)
-    return args.analyze(args.run)
+    return (replay if args.replay else operands).analyze(args.run)
 
 
 def inspect_column(argv):

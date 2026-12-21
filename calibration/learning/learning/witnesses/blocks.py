@@ -197,7 +197,7 @@ def analyze(root, row, c, k, price):
         "phase mismatch",
     )
     # An initial checkpoint word is free. Any other weight is charged in
-    # every block reading it, even if the global weights-only witness sent it once.
+    # every block reading it, even if the global encoding sent it once.
     free = {name: stop for name, _, stop, _, offset in spans(plan, 0) if offset is None}
     counts = Counter()
     start = 0

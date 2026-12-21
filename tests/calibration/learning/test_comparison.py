@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import torch
 from learning import build
 from learning.conjectures import comparison as cost
-from learning.conjectures.coverage import ADVICE
+from learning.witnesses.projections import ADVICE
 
 
 class Comparison(unittest.TestCase):
