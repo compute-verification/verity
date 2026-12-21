@@ -22,7 +22,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 # Review the abstract protocols without importing any concrete proof
 # format, accounting implementation or workload example.
 implementation=("${shared[@]}" verity/circuits/{Growth,Composition,Repeat} verity/protocols/Encoding
-  verity/commitments/Commitment verity/protocols/{Declaration,Verity,proof/Recursion}
+  verity/commitments/Commitment verity/protocols/{Declaration,Verity,Sharing,proof/Recursion}
   verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
 review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
 executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}
@@ -32,7 +32,7 @@ core=("${executable[@]}" verity/runtime/Laws evidence/Examples/{Exchange,SPOT} v
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
-examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,At,Composition}
+examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}
   security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}
   security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Controls,Separation,Realized}
   security/Proofs/Examples/{Cache,Price,Choice,Exclusion,WeightCircuit,Recovery,WorkInputs})

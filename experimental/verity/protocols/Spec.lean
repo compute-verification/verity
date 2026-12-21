@@ -12,6 +12,9 @@ structure Key where
   width : Nat
   deriving DecidableEq, Repr
 
+/-- Renumbering a message keeps its width. -/
+def Key.rename (k : Key) (f : Nat → Nat) : Key := ⟨f k.id,k.width⟩
+
 abbrev Payload (k : Key) := Bits k.width
 abbrev Read (ks : List Key) := ∀ k, k ∈ ks → Option (Payload k)
 
@@ -24,6 +27,12 @@ structure Expr (α : Type) where
 
 namespace Expr
 private def word (k : Key) : Expr (Payload k) := ⟨[k],fun r => r k (by simp)⟩
+
+/-- Every reference follows the same address map, including those read
+    by the function itself. -/
+def rename (x : Expr α) (f : Nat → Nat) : Expr α where
+  needs := x.needs.map (·.rename f)
+  eval r := x.eval fun k h => r (k.rename f) (List.mem_map_of_mem h)
 
 def apply (f : Expr (α → β)) (x : Expr α) : Expr β where
   needs := f.needs ++ x.needs

@@ -28,6 +28,14 @@ The verifier sees only the report. A [check](protocols/Spec.lean) contributes to
 
 **Periods.** A checkpoint closes a period. The next period can refer to earlier messages explicitly. Round numbers describe communication order. Measuring elapsed time requires a clock.
 
+### What the compiler does
+
+1. A protocol function takes its construction and public parameters and builds a [schedule](protocols/Spec.lean). It can refer to earlier messages through expressions. Only the listed senders run the message functions.
+2. The parent [composes](protocols/Composition.lean) those schedules. It decides when to overlap children, which messages to pass forward and when to close a period. A transformation such as [sharing](protocols/Sharing.lean) takes the finished schedule and returns another schedule.
+3. Before execution, [compile](runtime/Runtime.lean) checks routes and visibility, then selects one party's sends, receives and decisions. A party gets its private inputs at run time.
+
+A challenge remains identifiable even inside a helper. The runtime supplies fresh bits for that entry. Whether an earlier commitment had to be fixed before those bits were released is a property of the construction. Visibility checks alone cannot establish it.
+
 ### How SPOT samples blocks
 
 The parent gives [SPOT](protocols/proof/SPOT.lean) the commitments to the inputs and outputs of the stage-one blocks. Each stage has a sampling design. A design maps a random challenge to a subset of the eligible blocks.
@@ -35,11 +43,13 @@ The parent gives [SPOT](protocols/proof/SPOT.lean) the commitments to the inputs
 1. The first challenge selects stage-one blocks. The prover commits to the remaining inputs and outputs of the stage-two blocks inside them.
 2. A fresh challenge selects stage-two blocks for proof. The verifier derives the requested circuits and their public outputs from the fixed commitments and the two challenges.
 
-The request is a local expression. Passing it to the base argument adds no message. A malformed request fails the check. The [local correctness theorem](../security/README.md#3-spot) explains why each stage-two block must use the original commitment wherever it shares a value with its parent.
+The request is a local expression. Passing it to the base argument adds no message. `spotWith` passes the two challenges separately so the prover can select its witness without reading the verifier’s request. A malformed request fails the check. The [local correctness theorem](../security/README.md#3-spot) explains why each stage-two block must use the original commitment wherever it shares a value with its parent.
 
 ### Sharing a commitment
 
-The parent arranges for one party to send a commitment once. It passes the resulting expression to each check that needs it. Passing an expression adds no message. The party evaluating it must have sent or received every message it refers to.
+The parent can send a commitment once and pass its expression to each check. Each party using the expression must have sent or received every message it reads.
+
+When independent children already send the same message, the parent can apply [`share`](protocols/Sharing.lean) after building their joint schedule. Lean looks for one pair of simultaneous prover messages to the verifier and checks that their computations agree on every input. All readers of the duplicate then read the retained message. The [SPOT and PoUW example](../evidence/Examples/Composition.lean) illustrates this. Challenges stay separate.
 
 In the [matrix example](../evidence/Examples/Shared.lean), SPOT selects a row and then a tile. PoUW samples a first-column tile independently. PoUB checks a timed pass over the store.
 
