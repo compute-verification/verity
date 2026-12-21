@@ -183,6 +183,13 @@ control request cannot satisfy the check. A short completion entirely inside
 one block fails this test even if replay matches its tokens. The same audit
 can run with `benchmark.py replay --resume-every 4` on a complete closed store.
 
+Use `--sample-storage` on a diagnostic session for `out/storage.json`.
+The session parent samples filesystem capacity at startup, every five seconds
+and before cleanup. Scratch, shared memory and output space can overlap.
+Their sampled peaks include unrelated activity and can miss short allocations.
+Use the initial and minimum available bytes for planning. Never sum the
+three readings or infer a quota or per-job usage from them.
+
 Add `--require-decode-batch` to the session to test concurrent speculative
 decoding. After successful replay the session reads the same closed advice
 and writes `decode_batches.json`. Each measured workload must reach its
