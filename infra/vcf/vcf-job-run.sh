@@ -39,7 +39,12 @@ if [ -n "${SEND:-}" ]; then
   "${S[@]}" "mkdir -p '$D' && cat > '$D/payload.tar.gz'" < "$SEND" || { say "the payload's copy failed"; "${S[@]}" "rm -rf '$D'"; exit 5; }
   say "payload sent: $(stat -c %s "$SEND") bytes"
 fi
-ID=$("${S[@]}" "mkdir -p '$D' && cat > '$D/job.sh' && cd '$D' && sbatch --parsable --job-name='$NAME' --partition='$PART' --time='$MIN' --output=out.txt --error=err.txt $* job.sh" < "$JOB" 2> "$OUT/submit.err" | tr -dc '0-9;' | cut -d';' -f1)
+# A connection the login node closes before the session opens ran nothing there, so that submit alone is tried again.
+for try in 1 2 3 4 5 6; do
+  ID=$("${S[@]}" "mkdir -p '$D' && cat > '$D/job.sh' && cd '$D' && sbatch --parsable --job-name='$NAME' --partition='$PART' --time='$MIN' --output=out.txt --error=err.txt $* job.sh" < "$JOB" 2> "$OUT/submit.err" | tr -dc '0-9;' | cut -d';' -f1)
+  [ -z "$ID" ] && grep -q -E '^(Connection closed by [^ ]+ port [0-9]+|kex_exchange_identification: .*)$' "$OUT/submit.err" && [ "$(grep -c . "$OUT/submit.err")" -le 2 ] || break
+  say "the login node closed the connection before the session: submit tried again"; sleep $((try * 5))
+done
 [ -n "$ID" ] || { say "not submitted: $(tr '\n' ' ' < "$OUT/submit.err" | cut -c1-300)"; "${S[@]}" "rm -rf '$D'; rmdir verity-jobs 2>/dev/null; true"; exit 5; }
 say "job $ID"
 n=0
