@@ -1,5 +1,6 @@
 """Fit and lock a continuation experiment using the original training grader."""
 
+import argparse
 import json
 import sys
 from collections import defaultdict
@@ -73,7 +74,9 @@ def select(rows, curve, gain=1.1):
         hits.items(), key=lambda p: (p[0][2], -sum(p[1].values()), p[0][1])
     ):
         if sum(results.values()) >= 3:
-            locked.setdefault(arm, dict(lr=lr, steps=n, hits=sum(results.values())))
+            locked.setdefault(
+                arm, {"lr": lr, "steps": n, "hits": sum(results.values())}
+            )
     return locked
 
 
@@ -110,22 +113,55 @@ def confirm(rows, curve, locked):
         "incomplete confirmation",
     )
     return {
-        a: dict(
-            hits=sum(x[0] for x in v.values()),
-            mean_improvement=mean(x[1] for x in v.values()),
-        )
+        a: {
+            "hits": sum(x[0] for x in v.values()),
+            "mean_improvement": mean(x[1] for x in v.values()),
+        }
         for a, v in outcomes.items()
     }
 
 
 def main(argv):
-    curve = fit(read(argv[0]))
-    record = dict(fit=curve, pricing="dense MAC proxy")
+    parser = argparse.ArgumentParser(prog="verity calibrate learning grade")
+    parser.add_argument(
+        "files",
+        nargs="+",
+        metavar="JSONL",
+        help="reference, optional search and confirmation",
+    )
+    argv = parser.parse_args(argv).files
+    if len(argv) > 3:
+        parser.error("expected at most three files")
+    reference = read(argv[0])
+    curve = fit(reference)
+    profile = lambda r: (r["device"], r["context"], r["batch"], r["depth"])
+    require(len(set(map(profile, reference))) == 1, "mixed reference profiles")
+    record = {"fit": curve, "pricing": "dense MAC proxy"}
     if len(argv) > 1:
         search = read(argv[1])
+        require(
+            {r["seed"] for r in search}.isdisjoint(r["seed"] for r in reference),
+            "calibration seed reused",
+        )
+        require(
+            all(
+                profile(r) == profile(reference[0])
+                and r["width"] == max(x["width"] for x in reference)
+                for r in search
+            ),
+            "search profile mismatch",
+        )
         record["locked"] = select(search, curve)
         if len(argv) > 2:
             rows = read(argv[2])
+            require(
+                all(
+                    profile(r) == profile(search[0])
+                    and r["width"] == search[0]["width"]
+                    for r in rows
+                ),
+                "confirmation profile mismatch",
+            )
             require(
                 {r["seed"] for r in rows}.isdisjoint(
                     r["seed"] for r in search + read(argv[0])

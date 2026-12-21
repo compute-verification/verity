@@ -1,15 +1,15 @@
 """Paired enwik8 continuation experiments. One independent start per run."""
 
 import argparse
-import copy
 import base64
+import copy
 import os
 from pathlib import Path
 
 import torch
 from torch import nn
 
-from .. import task, require, corpus
+from .. import corpus, require, task
 from ..shared.decoder import Decoder
 from ..shared.device import setup
 
@@ -227,7 +227,7 @@ def main(argv):
         trials = [
             (arm, float(lr), int(n)) for arm, lr, n in (v.split(",") for v in a.lock)
         ]
-        require(len(set(x[0] for x in trials)) == len(trials), "duplicate arm")
+        require(len({x[0] for x in trials}) == len(trials), "duplicate arm")
     for arm, lr, n in trials:
         require(
             arm in ARMS
@@ -243,7 +243,11 @@ def main(argv):
         root = corpus.destination("continuation")
     if root:
         root.mkdir(parents=True, exist_ok=False)
-    meta = dict(experiment="continuation", device=a.device, torch=torch.__version__)
+    meta = {
+        "experiment": "continuation",
+        "device": a.device,
+        "torch": torch.__version__,
+    }
     device = setup(gpu, meta)
     try:
         packed = []
