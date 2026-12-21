@@ -22,8 +22,8 @@ private def supported (r : Poub.P2.Registration) : Bool :=
   r.blocksPerSegment == 4 && r.segments == 2 && r.rows == 16
 
 private def fixed (n : Nat) (b : ByteArray) : Message (8*n) :=
-  if h : b.size = n then .read (bitsOfBytes b ∘ Fin.cast (by rw [h]))
-  else .read (panic! "unexpected fixed message size")
+  if h : b.size = n then .pure (bitsOfBytes b ∘ Fin.cast (by rw [h]))
+  else .pure (panic! "unexpected fixed message size")
 
 private def pathAt (b : ByteArray) (off : Nat) :=
   (Array.range 3).map fun i => b.extract (off+i*64) (off+(i+1)*64)
@@ -50,7 +50,7 @@ private def index (q : Bits 3) := (bytesOfBits q)[0]!.toNat
 
 def space : Protocol O input Done :=
   PoUS.protocol 1 3 (8*width)
-    (fun (_,j,_,_) _ i => j.val.testBit i.val)
+    (fun (_,j,_,_) _ => .pure fun i => j.val.testBit i.val)
     (fun (blocks,leaves,_) q => fixed width (response blocks leaves (index q)))
     fun (reg,j,_,_) _ _ q r =>
       let b := bytesOfBits r
@@ -60,12 +60,12 @@ private abbrev size := 4*width + 128 + SALT_BYTES
 
 def bandwidth : Protocol O input Done :=
   PoUB.protocol 512 512 1 (8*size)
-    (fun (_,_,s,_) => s)
+    (fun (_,_,s,_) => .pure s)
     (fun (blocks,_,blind) s =>
       let seed := bytesOfBits s
       let d := treeDomain seed (Plan.whole 2)
       fixed 64 (d.root #[d.leaf 0 0 SCHEMA (hidden (pass blocks seed 16) blind)]))
-    (fun (_,_,_,q) _ _ => q)
+    (fun (_,_,_,q) _ _ => .pure q)
     (fun (blocks,leaves,blind) s q =>
       let start := if q 0 then 4 else 0
       let group := (Array.range 4).foldl (fun b j => b ++ response blocks leaves (start+j)) ByteArray.empty

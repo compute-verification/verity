@@ -96,7 +96,7 @@ def main (args : List String) : IO Unit := do
   let p := audit check
   let run := fun r t => p.run (Parties.inputs x (r,w)) (((),t),(),())
   unless run root tape do
-    let payload ← IO.ofExcept (decode #[⟨8*bound,m⟩,⟨8*bound,n⟩])
+    let payload ← IO.ofExcept (decode (m,n))
     IO.ofExcept (verify st text payload)
     throw (IO.userError "composition")
   IO.println s!"Composed run passed. Both proofs ({a.size} and {b.size} bytes) checked against the selected statement."
@@ -106,7 +106,7 @@ def main (args : List String) : IO Unit := do
   refuse "Another selection, same record" "different sample" (verify alt text #[a,b])
   refuse "Only one proof" "Flock.verify " (verify st text #[a])
   refuse "Changed proof" "Flock.verify " (verify st text #[a,b.extract 0 (b.size-1)])
-  refuse "Reversed frames" "incorrect stream" (decode #[⟨8*bound,n⟩,⟨8*bound,m⟩])
+  refuse "Reversed frames" "incorrect stream" (decode (n,m))
 
   -- A second population supplies known openings. Never read these in the verifier.
   if rest.isEmpty then return

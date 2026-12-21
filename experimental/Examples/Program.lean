@@ -8,13 +8,13 @@ open Program Party Binary
 
 private def publicBit (b : Bool) : Fin 1 → Initial × Bool := fun _ => (.publicInput,b)
 private def localBits (_ : Nat) : List Fresh := []
-private def put := Protocol.send (X := Done) (O := Done) prover verifier 1 (fun _ _ => false)
+private def put := Protocol.send (X := Done) (O := Done) prover verifier 1 (fun _ => .pure fun _ => false)
 private def coin := Protocol.challenge (X := Done) (O := Done) 1
 private def together := put.parallel coin
-private def later := coin.andThen (Protocol.send prover verifier 1 (fun _ _ => false))
+private def later := coin.andThen (Protocol.send prover verifier 1 (fun _ => .pure fun _ => false))
 private def echo : Program Op 1 := .receive .challenge (.send 1 .halt)
 private def guess : Program Op 1 := .send 0 (.receive .challenge .halt)
-private def bit (b : Bool) : Message 1 := .read (fun _ => b)
+private def bit (b : Bool) : Message 1 := .pure (fun _ => b)
 
 /-- Receiving the challenge then replying is possible only in the serial order.
     The reference sends zero. This implementation also sends one. -/
@@ -47,12 +47,12 @@ theorem private_send (b : Bool) :
 private def consume : Program Op 1 :=
   .receive .external (.receive .randomness (.compute .add (fun i => i.succ) (.send 3 (.send 3 .halt))))
 
-private def two := Protocol.send (X := Done) (O := Done) prover verifier 2 (fun _ _ => false)
+private def two := Protocol.send (X := Done) (O := Done) prover verifier 2 (fun _ => .pure fun _ => false)
 
 /-- Local fresh inputs precede sends. Repeated outputs count twice.
     A missing coin cannot be supplied by another external input. -/
 theorem fresh (a b : Bool) :
-    let answer : Message 2 := .read fun _ => xor a b
+    let answer : Message 2 := .pure fun _ => xor a b
     (replay eval consume (publicBit false) (fun _ => [.external a,.coin b]) two answer).isSome = true ∧
     (replay eval consume (publicBit false) (fun _ => [.external a,.external b]) two answer).isSome = false := by
   cases a <;> cases b <;> exact ⟨rfl,rfl⟩

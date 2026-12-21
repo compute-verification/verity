@@ -50,7 +50,7 @@ def verifyTile (p : Roots) (b : ByteArray) : TileOutcome := Id.run do
   return checkTile fixed (Words.fixedNoise fixed.salt p.b k) 0 o
 
 def protocol {O : Inputs} : Protocol O (Parties Roots (Bits (8*size))) Done :=
-  (publish _ fun _ w => .read w).conclude fun (bits,p) =>
+  (publish _ fun _ w => .pure w).conclude fun (bits,p) =>
     verifyTile p (bytesOfBits bits) == .pass
 
 end Verity.PearlPlus

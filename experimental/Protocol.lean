@@ -8,15 +8,10 @@ inductive Party where
 open Party
 
 abbrev Bits (n : Nat) := Fin n → Bool
-/-- Construct one message, then read its bits by index. The underlying
-    data can be stored in bytes or shared between several reads. -/
-inductive Message (n : Nat) where
-  | data (xs : Vector Bool n)
-  | read (bit : Bits n)
-
-def Message.get {n : Nat} : Message n → Bits n
-  | .data xs => xs.get
-  | .read bit => bit
+/-- Construct the payload once at send time with Thunk.pure. Reading
+    a bit uses the shared payload. Delay expensive work only until send. -/
+abbrev Message (n : Nat) := Thunk (Bits n)
+@[inline] def Message.get {n} (m : Message n) : Bits n := Thunk.get m
 
 abbrev Inputs := Party → Type
 
@@ -108,7 +103,7 @@ def play : (s : Schedule) → (∀ p, s.Sends O p) → s.Tape O → s.Messages
 
 def padding {p : Party} : (s : Schedule) → s.Sends O p
   | empty | challenge _ => ()
-  | send .. => fun _ _ => .read (fun _ => false)
+  | send .. => fun _ _ => .pure (fun _ => false)
   | par a b => (a.padding,b.padding)
   | seq a b => (a.padding,fun _ => b.padding)
 end Schedule
@@ -143,9 +138,9 @@ def sendTo (p : Party) (d : List Party) (n : Nat) (f : X p → O p → Message n
 
 /-- Use only the local input and earlier messages. Timed observations
     and messages to multiple recipients use sendTo. -/
-def send (p d : Party) (n : Nat) (f : X p → Bits n) :
+def send (p d : Party) (n : Nat) (f : X p → Message n) :
     Protocol O X ((Schedule.send p [d] n).extend X) :=
-  sendTo p [d] n fun x _ => .read (f x)
+  sendTo p [d] n fun x _ => f x
 
 def challenge (n : Nat) : Protocol O X ((Schedule.challenge n).extend X) :=
   ⟨.challenge n,fun _ _ => (),fun _ x m => (m,x),fun _ _ => true⟩

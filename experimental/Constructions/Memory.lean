@@ -49,7 +49,7 @@ def checkRead (a : Audit) (t : Clocks) (j : Fin 2) (q : Bits 3) (r : Bits 8) : B
   a.rtt ≤ 354000 && t.elapsed j ≤ 500000 + a.rtt && same r (a.registered (address q))
 
 def storage : Protocol (Obs Net) Input Done :=
-  PoUS.protocol 2 3 8 Audit.query (fun d q => .read (d (address q))) checkRead
+  PoUS.protocol 2 3 8 (fun a j => .pure (a.query j)) (fun d q => .pure (d (address q))) checkRead
 
 def block (g : Fin 2) (j : Fin 4) : Fin 8 := ⟨4*g.val + j.val, by omega⟩
 
@@ -95,7 +95,7 @@ def checkPass (a : Audit) (t : Clocks) (s : Bits 8) (root : Bits 146)
   (List.finRange 4).all fun j => same (word (n := 4) (w := 8) v j) (a.registered (block g j))
 
 def bandwidth : Protocol (Obs Net) Input Done :=
-  PoUB.protocol 8 146 1 32 Audit.seed receipts (fun a _ _ => a.position)
+  PoUB.protocol 8 146 1 32 (fun a => .pure a.seed) receipts (fun a _ _ => .pure a.position)
     (fun d s q => reveal d (plan s (position q))) checkPass
 
 abbrev checks := (storage (Net := Net)).keepInput.andThen bandwidth

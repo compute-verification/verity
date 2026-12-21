@@ -18,7 +18,7 @@ def message (key session salt : ByteArray) (h : RecordHead) : Except String Byte
 
 /-- The verifier computes its target independently. Only the attester
     observes the message for this window. Delivery is assumed authentic. -/
-def certificate : Protocol (fun _ => Bits 512) (fun _ => ByteArray) Done :=
-  Network.protocol 512 (fun _ b => b) (fun expected b => bytesOfBits b == expected)
+def certificate : Protocol (fun | .attester 1 => Bits 512 | _ => Unit) (Period.Report ByteArray) Done :=
+  Network.protocol 512 (fun _ b => .pure b) (fun expected b => bytesOfBits b == expected)
 
 end Verity.Link

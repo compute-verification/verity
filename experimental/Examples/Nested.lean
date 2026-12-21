@@ -13,7 +13,7 @@ variable {S : Type} (R : S → (Fin 6 → Opening 1) → Bool)
 def inner := interactive (O := Done) R
 
 def tag (i : Nat) {n : Nat} (m : Bits n) (_ : Unit) : Message 7 :=
-  .read (Fin.cases (i == 1) fun j : Fin 6 => if h : j.val < n then m ⟨_,h⟩ else false)
+  .pure (Fin.cases (i == 1) fun j : Fin 6 => if h : j.val < n then m ⟨_,h⟩ else false)
 
 abbrev Issued := (hide 7 (inner R).order).Seen verifier
 abbrev Private := (inner R).order.Messages × Blinds Unit (inner R).order
@@ -24,11 +24,11 @@ abbrev Private := (inner R).order.Messages × Blinds Unit (inner R).order
 
 def reveal (_ : S × Issued R) (v : Private R) : Message 12 :=
   let (rounds first _ second,_) := v
-  .read (Fin.addCases (m := 6) (n := 6) first.get second.get)
+  .pure (Fin.addCases (m := 6) (n := 6) first.get second.get)
 
 def decode (issued : Issued R) (b : Bits 12) : Private R :=
   let (rounds _ coin _) := issued
-  (rounds (.read (b ∘ Fin.castAdd 6)) coin (.read (b ∘ Fin.natAdd 6)),rounds () () ())
+  (rounds (.pure (b ∘ Fin.castAdd 6)) coin (.pure (b ∘ Fin.natAdd 6)),rounds () () ())
 
 def outer {O : Inputs} : Protocol O (Parties (S × Issued R) (Private R)) Done :=
   (Parties.publish 12 (reveal R)).conclude fun (b,x) =>
@@ -58,8 +58,8 @@ theorem nested_correct (s : S) (v : Fin 6 → Opening 1)
         let all : Bits 12 := Fin.addCases (m := 6) (n := 6) a c
         all ∘ Fin.castAdd 6 = a ∧ all ∘ Fin.natAdd 6 = c := by
       constructor <;> funext i <;> simp only [Function.comp_apply,Fin.addCases_left,Fin.addCases_right]
-    exact Prod.ext (Prod.ext (Prod.ext (congrArg Message.read (split raw.1.1.get raw.2.get).1)
-      rfl) (congrArg Message.read (split raw.1.1.get raw.2.get).2)) rfl
+    exact Prod.ext (Prod.ext (Prod.ext (congrArg Thunk.pure (split raw.1.1.get raw.2.get).1)
+      rfl) (congrArg Thunk.pure (split raw.1.1.get raw.2.get).2)) rfl
   rw [eq]
   exact (faithful tag (inner R).order (inner R).verify s rfl raw blind).trans
     (interactive_correct (O := Done) R s v tape)

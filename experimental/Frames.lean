@@ -1,4 +1,3 @@
-import PlainFlock
 import Bytes
 
 namespace Verity.Flock
@@ -22,11 +21,10 @@ def encodeProof (bound : Nat) (table : String) (rep : Nat) (proof : ByteArray) :
 
 /-- The schedule fixes the table and repetition. Compare their encoding
     directly and require zero padding after the exact payload. -/
-def decodeProof (bound : Nat) (table : String) (rep : Nat) (msg : Σ n, Bits n) :
+def decodeProof (bound : Nat) (table : String) (rep : Nat) (msg : Bits (8 * bound)) :
     Except String ByteArray := do
-  if msg.1 != 8 * bound then throw "incorrect width"
   let some tag := header table rep | throw "invalid stream"
-  let frame := bytesOfBits msg.2
+  let frame := bytesOfBits msg
   if frame.extract 0 tag.size != tag then throw "incorrect stream"
   let start := tag.size + 4
   if start > frame.size then throw "missing length"

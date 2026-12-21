@@ -111,6 +111,9 @@ theorem blindings (salt : Bits 8) (values blinds : Gate → Bits 8) :
   · unfold M
     rw [read]
   · intro g
-    simp [Link.expected,Link.scheduled,Link.label,d,Rows.table]
+    have atTick (payload : Bits (16*16)) : Link.expected (k := 16) payload ⟨2*g.val,by omega⟩ = [word payload g] := by
+      simp [Link.expected, Link.scheduled, Link.label]
+    rw [atTick]
+    simp only [d, Rows.word_publish, Rows.table]
 
 end Verity.Matrix

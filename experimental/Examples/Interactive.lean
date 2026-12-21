@@ -14,8 +14,8 @@ private def openings (values : Bits n) (coin : Bits 1) (rest : Bits (n*r)) : Fin
     inverted exactly when this invocation's challenge is set. -/
 def interactive (relation : S → (Fin n → Opening r) → Bool) :
     Protocol O (Parties S (Fin n → Opening r)) Done :=
-  (publish n (fun _ v => .read (Opening.value ∘ v))).andThen (random 1)
-    |>.andThen (publish (n*r) (fun (coin,_) v => .read (reply v coin)))
+  (publish n (fun _ v => .pure (Opening.value ∘ v))).andThen (random 1)
+    |>.andThen (publish (n*r) (fun (coin,_) v => .pure (reply v coin)))
     |>.conclude fun (rest,coin,values,s) => relation s (openings values coin rest)
 
 theorem interactive_correct (relation : S → (Fin n → Opening r) → Bool)

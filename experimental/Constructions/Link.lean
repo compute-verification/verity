@@ -82,9 +82,9 @@ private theorem faithful (a b : Fin 32 → Option (Bits k)) : wire a = wire b �
   cases u <;> cases v <;> simp at valid data ⊢
   exact data
 
-def report (obs : Observation k) : Bits (slots.length * (k+1) + 1) :=
+def report (obs : Observation k) : Message (slots.length * (k+1) + 1) :=
   let w := release 2 (some []) obs
-  prepend w.carry.isSome (wire w.grid)
+  .pure (prepend w.carry.isSome (wire w.grid))
 
 variable {D : Type} {O : Inputs} (get : D → Bits (16*k))
   (observe : O (attester 1) → Observation k)

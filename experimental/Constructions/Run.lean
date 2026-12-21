@@ -59,8 +59,8 @@ def recursive : Child := Argument.recursive relation
 variable (child : Child)
 
 def audit :=
-  let proof := child.mapInput (Parties.privateInput fun _ (m : Message (12*16)) => m.get)
-  proof.mapInput (Parties.privateInput fun s (w : Private) => answer s (w s.declaration.salt))
+  child.mapInput (Parties.privateInput fun s (w : Private) =>
+    (answer s (w s.declaration.salt)).get)
 
 def system := Period.period start valid (audit child) Store.storage Store.bandwidth report
 

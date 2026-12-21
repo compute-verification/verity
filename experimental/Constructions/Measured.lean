@@ -33,9 +33,9 @@ theorem grid (reg : Registration) (t : (p).order.Tape Obs) (m : (p).order.Messag
     refine ⟨pin,?_⟩
     apply (Link.measured (k := 16) (O := Obs) (fun x : Request => x.declaration.roots)
       id (forLink s) obs.network).mp
-    change report.verify s (Link.report obs.network) = true
+    change report.verify s (Link.report obs.network).get = true
     change report.verify s h.network.get = true at traffic
-    change h.network.get = Link.report obs.network at frames
+    change h.network.get = (Link.report obs.network).get at frames
     rw [← frames]
     exact traffic
   · cases read

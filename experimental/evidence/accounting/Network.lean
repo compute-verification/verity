@@ -4,7 +4,7 @@ open Verity NetworkVerifier Verity.Link
 private def exchange (target actual : ByteArray) : Bool :=
   if h : actual.size = 64 then
     let msg : Bits 512 := bitsOfBytes actual ∘ Fin.cast (by rw [h])
-    Link.certificate.run (fun _ => target) msg
+    Link.certificate.run (fun | .verifier => target | .prover => () | .attester _ => ()) msg
   else false
 
 def main : IO Unit := do

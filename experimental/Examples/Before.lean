@@ -1,6 +1,6 @@
 import security.Protocols.SPOT
 import Examples.Continuity
-import PlainFlock
+import Parties
 import Growth
 
 namespace Verity.Example
@@ -58,8 +58,8 @@ theorem circuit_before {Op : Nat → Type} (d e : CircuitDescription Op)
 /-- Same order of messages as SPOT and the same observation rule.
     This also covers plain Flock replies nested in a longer exchange. -/
 theorem reply_before {O : Inputs} {S W : Type} {n : Nat}
-    (reply : S → W → Flock.History → Bits n) (bits : Nat) :
-    let s := ((Flock.reply (O := O) n reply).andThen (Flock.challenge bits)).order
+    (reply : S → W → Message n) (bits : Nat) :
+    let s := ((Parties.publish (O := O) n reply).andThen (Parties.random bits)).order
     ∀ (f : ∀ p, s.Sends O p) (t : Ω → s.Tape O),
       FixedBy past (fun w => (t w).1) → FixedBy past (fun w => (s.play f (t w)).1) := by
   intro s f t early
@@ -171,7 +171,7 @@ theorem late_selection :
     the prover can match it every time, even under this schedule. -/
 theorem simultaneous :
     let s := (Schedule.send Party.prover [verifier] 1).par (.challenge 1)
-    let f : ∀ p, s.Sends (fun _ => Bool) p := fun _ => (fun _ x => .read fun _ => x, ())
+    let f : ∀ p, s.Sends (fun _ => Bool) p := fun _ => (fun _ x => .pure fun _ => x, ())
     let msg := fun x c => (s.play f (x,fun _ => c)).1.get 0
     FixedBy Prod.fst (fun w : Bool × Bool => msg w.1 w.2) ∧
       (∀ c, msg c c = c) ∧ ¬FixedBy (fun _ => ()) (fun c => msg c c) := by

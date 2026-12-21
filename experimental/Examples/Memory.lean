@@ -38,7 +38,7 @@ def checkResponse (registered : Store) (a : Audit) (t : Clocks) (j : Nat)
   a.rtt ≤ 354000 && t.elapsed j ≤ 500000 + a.rtt && response 0 == registered i
 
 def storage (n : Nat) : Protocol (Obs Net) Dev Done :=
-  PoUS.protocol n 3 1 (fun (_,a) j => a.query j.val) (fun store i => .read fun _ => store i)
+  PoUS.protocol n 3 1 (fun (_,a) j => .pure (a.query j.val)) (fun store i => .pure fun _ => store i)
     fun (registered,a) t j => checkResponse registered a t j.val
 
 private def address (i : Fin 8) : Bits 3 := fun j => i.val.testBit j.val
@@ -66,8 +66,8 @@ def checkPass (registered : Store) (t : Clocks) (s : Bits 1) (root : Bits 8)
     v j == registered (address i) && root i == xor (s 0) (v j)
 
 def bandwidth : Protocol (Obs Net) Dev Done :=
-  PoUB.protocol 1 8 1 4 (fun (_,a) _ => a.seed) (fun d s => .read (receipts d s))
-    (fun (_,a) _ _ _ => a.position) (fun store _ i => .read (reveal store i)) (fun (registered,_) => checkPass registered)
+  PoUB.protocol 1 8 1 4 (fun (_,a) => .pure fun _ => a.seed) (fun d s => .pure (receipts d s))
+    (fun (_,a) _ _ => .pure fun _ => a.position) (fun store _ i => .pure (reveal store i)) (fun (registered,_) => checkPass registered)
 
 /- Deterministic fixtures. -/
 def data : Store := fun i => xor (i 0) (i 2)

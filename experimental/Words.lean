@@ -10,7 +10,7 @@ private def readBit (words : Vector (Vector Bool w) n) (i : Fin (n*w)) : Bool :=
 
 def pack (xs : Fin n → Vector Bool w) : Message (n*w) :=
   let words := Vector.ofFn xs
-  .data (Vector.ofFn (readBit words))
+  .pure (readBit words)
 
 def word (x : Bits (n*w)) (j : Fin n) : Bits w := fun i =>
   x ⟨j.val*w + i.val,Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _)
@@ -25,8 +25,7 @@ theorem get_ofFn (f : Bits w) : (Vector.ofFn f).get = f := by
   funext i
   have hw : w > 0 := Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt
   unfold pack word
-  simp only [Message.get]
-  rw [get_ofFn]
+  simp only [Message.get, Thunk.get, Thunk.pure]
   unfold readBit
   simp only [Vector.getElem_ofFn,Nat.mul_comm j.val w, Nat.mul_add_div hw, Nat.div_eq_of_lt i.isLt,
     Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt i.isLt]

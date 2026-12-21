@@ -14,7 +14,7 @@ abbrev Obs (k : Nat) := Memory.Obs (Bits (13*k))
 variable {k r : Nat}
 
 def network (k : Nat) : Protocol (Obs k) (Period.Report (Declaration k)) Done :=
-  Traffic.protocol slots k (fun _ observed => observed) Declaration.sent
+  Traffic.protocol slots k (fun _ observed => .pure observed) Declaration.sent
 
 def paths := [[0],[1],[2],[3]]
 

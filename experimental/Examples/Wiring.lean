@@ -36,7 +36,7 @@ theorem independent : diagram false = Repeat.map (fun _ => Op.mul) sharedInput :
 
 def declare (commit : Commit r k) (_ : Option (Bits k)) (w : Witness r) : Message (1 + 8*k) :=
   let sent := pack (n := 8) fun i => commit (w.2 i.succ)
-  .read (Fin.addCases (fun _ => w.1) sent.get)
+  .pure (Fin.addCases (fun _ => w.1) sent.get)
 
 def decode (x : Bits (1 + 8*k) × Option (Bits k)) : Option (Declaration k) :=
   let (sent,reg) := x
@@ -93,7 +93,7 @@ abbrev Obs (k : Nat) := Memory.Obs (Bits (1 + 8*k))
 /-- A single measured frame covers the entire declaration, including its mode. -/
 def network (k : Nat) : Protocol (Obs k) (Period.Report (Declaration k)) Done :=
   let slot : Traffic.Slot := ⟨0,0,0⟩
-  Traffic.protocol [slot] (1 + 8*k) (fun _ f => f ∘ Fin.cast (by simp))
+  Traffic.protocol [slot] (1 + 8*k) (fun _ f => .pure (f ∘ Fin.cast (by simp)))
     (fun d => d.message ∘ Fin.cast (by simp))
 
 def system (commit : Commit r k)

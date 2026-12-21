@@ -105,6 +105,10 @@ Which old commitments matter depends on the next period. If it will use output 2
 
 [Protocol](Protocol.lean) consists of an order, pure functions for sending and returning local results, and a verifier decision. A construction selects the functions and fixes the order and message widths. At a send the party sees its own input, the earlier messages delivered to it and a local observation. The verifier and prover see public challenges. `play` produces the messages. `run` applies the verifier decision to its projection of that play. Each parallel branch starts with separate inputs. A parent explicitly passes the result of a finished branch to the next one.
 
+A sender returns a fixed-width `Message n`. Build the payload once and return `Thunk.pure` of its bit lookup function. The receiver reads `Bits n`. The thunk shares the function, so any expensive preparation belongs outside the bit lookup itself.
+
+The schedule determines the type of the messages each party sees. For example, the [plain Flock verifier](PlainFlock.lean) checks its original statement against a pair of proof replies. The pair fixes the order and widths. [Decoding](Frames.lean) still checks the stream identifiers, lengths and padding. A parent connects child protocols with `andThen` or combines independent branches with `parallel`.
+
 For example, the [bandwidth check](Devices.lean) has five sends. The following Python sketch names the sender and recipient. Each expression runs at its sender.
 
 ```python
