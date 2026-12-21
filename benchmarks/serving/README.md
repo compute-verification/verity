@@ -245,7 +245,10 @@ it reports the longest observed model load, graph capture and completed FP8 MoE 
 event, plus the engine initialization timer. These intervals overlap. Do not sum them
 or include them in warmed serving latency. Missing events are unknown. The FlashInfer
 configuration digest identifies a tuning key. A matching key alone cannot establish a
-cache hit. The [pinned implementation](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/model_executor/warmup/flashinfer_autotune_cache.py)
+cache hit. `flashinfer_configs_loaded_max` and `flashinfer_configs_saved_max` report
+explicit load and save events for that key, taking the maximum across ranks. A load
+does not prove coverage of every kernel. A missing count is unknown.
+The [pinned implementation](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/model_executor/warmup/flashinfer_autotune_cache.py)
 derives it from vLLM configuration, including the model path. Keep the same verified
 snapshot at a stable path when comparing repeated launches.
 

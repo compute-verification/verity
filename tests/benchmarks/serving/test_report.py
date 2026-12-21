@@ -368,6 +368,10 @@ def test_startup_diagnostics_never_sum_ranks_or_repeats(tmp_path):
     key = "d" * 64
     log = tmp_path / "plain/plain-0.log"
     log.write_text(f"Using FlashInfer autotune cache file: /private/{key}/autotune_configs.json\n"
+                   f"[Autotuner]: Loaded 19 configs from /private/{key}/autotune_configs.json\n"
+                   f"[Autotuner]: Loaded 18 configs from /private/{key}/autotune_configs.json\n"
+                   f"[Autotuner]: Saved 43 configs to /private/{key}/autotune_configs.json (24 new, 19 from previous config)\n"
+                   f"[Autotuner]: Loaded 99 configs from /private/{'e' * 64}/autotune_configs.json\n"
                    "Model loading took 12.3 GiB memory and 9.3 seconds\n"
                    "Model loading took 12.3 GiB memory and 8.6 seconds\n"
                    "Graph capturing finished in 11 secs, took 1 GiB\n"
@@ -377,7 +381,7 @@ def test_startup_diagnostics_never_sum_ranks_or_repeats(tmp_path):
                    "init engine (profile, create kv cache, warmup model) took 99.21 s\n")
     after = report(tmp_path)
     assert after["startup"]["plain"] == [dict(engine=0, startup_s=123, flashinfer_config_digest=key,
-        model_load_max_s=9.3, graph_capture_max_s=11, moe_tuning_max_s=79, engine_init_s=99.21)]
+        flashinfer_configs_loaded_max=19, flashinfer_configs_saved_max=43, model_load_max_s=9.3, graph_capture_max_s=11, moe_tuning_max_s=79, engine_init_s=99.21)]
     assert before["comparisons"] == after["comparisons"]
     log.write_text(log.read_text() * 2)
     assert report(tmp_path)["startup"] == before["startup"]
