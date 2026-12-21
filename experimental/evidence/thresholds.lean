@@ -1,4 +1,4 @@
-import Training.Frontier
+import Training.Weights
 /- Two sufficient conditions under which an upper bound on Φ₃ admits
    the candidate for free, regardless of any protocol evidence. -/
 set_option autoImplicit false

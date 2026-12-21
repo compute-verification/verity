@@ -10,8 +10,9 @@ tasks with different inputs or a different output predicate.
 
 1. `learns` is the general definition. `Enwik8.reaches` sets the target.
 2. `prohibited` adds a resource budget. `lowerBound` states a cost conjecture.
-3. `Training.Hardness` is one possible assumption about operand complexity.
-   It is independent of the definition of success.
+3. `Training.Hardness` states the joint operand assumption.
+4. `Enwik8.Study.conjecture` fixes the all-operand trial parameters.
+   The assumption is independent of the definition of success.
 -/
 set_option autoImplicit false
 namespace Verity.Learning
@@ -82,17 +83,74 @@ variable {Op : Nat → Type} {Run T : Type}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop)
   (X : Run → T → Bool) (d : CircuitDescription Op) (x : Run → d.Trace)
 
-/-- E selects successful runs. X includes the prior and training data.
+/-- E selects the reconstruction domain. X includes the prior and training data.
     A rate p/q is encoded by cross multiplication, with q positive. -/
 def Joint (c p q : Nat) (U : Words d) : Prop :=
   ∀ S : Words d, S ⊆ U →
     p * (bits d S).length ≤
       q * K eval E X (fun w => d.evaluate eval (x w) ∘ (bits d S).get) c
 
-/-- The task fixes pass and the successful family E. Only the one budget
+/-- The study fixes pass and the reconstruction domain E. Only the one budget
     consumed by the application is needed from the joint hardness curve. -/
 def Hardness (ports : d.Gate → Words d) (c p q G : Nat) (pass : Prop) : Prop :=
   pass → ∃ U : Words d, U ⊆ (gates d).flatMap ports ∧
     G ≤ ((gates d).filter (touches d ports U)).length ∧ Joint eval E X d x c p q U
 
 end Verity.Learning.Training
+
+/-! The enwik8 trial. Fix one Boolean basis, the programs and their input
+    wiring before scoring. The caller supplies the numerical implementation,
+    faithful MAC annotation, starts and thresholds. No global axiom asserts
+    that the task is hard. See calibration/learning for the protocol. -/
+namespace Verity.Learning.Enwik8
+open Training
+variable {Op : Nat → Type} {A W I : Type} {n : Nat}
+
+/-- A indexes precommitted continuation programs, W all allowed inputs.
+    Each circuit reads constants and free bits, and returns one fixed-size
+    predictor. Each limit is an inclusive micro-bpb threshold at the requested
+    gain percentage, or none outside calibration support. -/
+structure Study (Op : Nat → Type) (A W I : Type) (n : Nat) where
+  eval : ∀ {a}, Op a → (Fin a → Bool) → Bool
+  free : W → I → Bool
+  code : A → CircuitDescription Op
+  feed : ∀ a, (code a).Gate → Bool ⊕ I
+  read : ∀ a, Fin n → (code a).Gate
+  /-- For each gate implementing a forward projection MAC, its three
+      operand words (weight, activation and running sum). Empty elsewhere. -/
+  ports : ∀ a, (code a).Gate → Words (code a)
+  starts : Fin 8 → W
+  loss : W → (Fin n → Bool) → Nat
+  limit : Nat → Fin 10 → W → Option Nat
+
+namespace Study
+variable (s : Study Op A W I n)
+
+def given (w : W) := Sum.elim (id : Bool → Bool) (s.free w)
+
+def inputs (a : A) (w : W) : (s.code a).Trace := s.given w ∘ s.feed a
+
+def trace (a : A) (w : W) := (s.code a).evaluate s.eval (s.inputs a w)
+
+def train (a : A) (w : W) : Fin n → Bool := s.trace a w ∘ s.read a
+
+def passes (a : A) : Prop := reaches s.starts s.loss s.limit 10 (s.train a)
+
+/-- Reference projection work. Six layers with twelve square matrices'
+    worth of products each, plus one tied output head at width 256.
+    Price the 16 forward batches at 12,615 gates per MAC. -/
+def referenceGates : Nat := 16 * 64 * 256 * 73 * 256^2 * 12615
+
+def floor : Nat := (referenceGates + 99) / 100
+def budget : Nat := 536700000000000
+
+/-- Trial at β = 1/2. Each passing circuit has some collection touching
+    at least the floor. Every subset costs at least half its distinct source
+    bits to recover at this budget. Reconstruction is exact on all allowed
+    inputs, including those outside the eight confirmation starts. -/
+def conjecture : Prop :=
+  ∀ a, Hardness s.eval (fun _ => True) s.given (s.code a) (s.inputs a)
+    (s.ports a) budget 1 2 floor (s.passes a)
+
+end Study
+end Verity.Learning.Enwik8

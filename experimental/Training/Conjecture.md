@@ -32,8 +32,8 @@ in that group. Sum the resulting bounds on touched MACs. If the total is
 strictly below $G$, no choice of $U$ can rescue a passing circuit.
 
 Consider 17 batches with [rank-six adapters in four layers](../../calibration/learning/learning/programs/updates.py).
-Replay 16 sequences at a time, or $t=4096$ positions. The following calculation
-is conditional on exact replay within $c$, including all nonmatrix operations.
+Replay 16 sequences at a time, or $t=4096$ positions. The calculation assumes that replay reproduces every requested bit within
+$c$ gates, including all nonmatrix operations.
 
 1. The four projection shapes per layer need $16d$ factor entries per rank at
    width $d$. The two factors together have $e=4\cdot16\cdot256\cdot6=98304$
@@ -61,11 +61,11 @@ give a different percentage. Here the denominator is fixed across programs.
 
 ## What would settle the trial?
 
-Red needs a passing learner and a valid argument of this kind below $G$.
+A counterexample requires a passing learner and a valid argument of this kind below $G$.
 A single cheap subset alone is insufficient. The replay must work on every
 allowed input, beyond the eight scored starts. Check its arithmetic, fan-out,
 source counts and gate budget on the same circuit. Advice used to challenge
 hardness can exceed the policy's import allowance. That makes this a test
 of the conjecture, independent of hardware enforceability.
 
-[Joint hardness in Lean](../security/Models/Training.lean#L68) · [From a claim to a cost bound](../FRONTIER.md) · [Other decoders](../../calibration/learning/learning/witnesses/README.md)
+[Joint hardness in Lean](../security/Models/Training.lean#L68-L98) · [Exact negation](Frontier.lean#L68-L81) · [From a claim to a cost bound](../FRONTIER.md) · [Other decoders](../../calibration/learning/learning/witnesses/README.md)

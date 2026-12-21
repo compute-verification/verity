@@ -1,4 +1,4 @@
-import Training.Frontier
+import Training.Weights
 import Training.Recovery
 import Examples.WeightCircuit
 

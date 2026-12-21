@@ -1,31 +1,12 @@
-# When can Verity rule out learning?
+# A finite learning task with a provable lower bound
 
-## Hard operands and the cost of imports
+For the definition of training and the enwik8 conjecture, see
+[Security](security/README.md#what-counts-as-training). This example uses
+a finite prediction problem where the target itself implies an information
+requirement. The argument allows the predictor to use every intermediate
+value in the measured block.
 
-Start with [the training model](security/Models/Training.lean). Fix the datasets, free inputs, task, quality threshold and a candidate circuit. Its output bits determine whether a run passes. The prohibited set combines enough successful runs with a cost at or below budget.
-
-1. **Assume joint hardness.** Success forces at least $G$ computed gates associated with selected operands. For every subset of those operands, [the minimum extra bits at work budget $c$](security/Complexity.lean) must be at least $\beta$ times its number of distinct source bits. Operand annotations and their interpretation as MACs come from the model.
-2. **Prove the local bound.** A block of at most $c$ gates can reconstruct all its visible operands together from the free inputs and its charged sources. [The proof](Accounting/BlockCost.lean) uses the same circuit extraction as resource accounting. Registration must agree with those inputs across the successful family.
-3. **Sum the prices.** With at most $\alpha$ imports per occupied gate in every block, [visible_cost](Training/Rate.lean) gives $\beta V\le\alpha N$. Choose any whole selected words visible in each block. Count their distinct source bits once per block and sum to get $V$. Here $N$ counts computed gates in the declaration. A [fixed import cap](Training/Cost.lean) instead bounds the number of blocks.
-4. **State the missing premise separately.** [Packing](Training/Bound.lean) requires a choice of visible words in each block that pays for its selected work at reuse rate $r$, with at most $L$ exceptions in total. Then $\beta G\le\beta L+r\alpha N$. [excludes](Training/Rate.lean) rules out membership when the bound already fails at the task budget. Lean uses cross products. Read $\beta=p/q$ and $\alpha=a/b$ only for positive denominators.
-
-[Two partitions of the same circuit](Examples/Reuse.lean) require $r\ge4$ with no exceptions in one case and at least two exceptions even with unlimited reuse in the other. Joint hardness alone leaves this gap open. Applying the result to a different actual circuit requires a transfer argument. No hardware slowdown follows here.
-
-The integrated proofs adapt Training revision `432e4740dcb6f0834b7ee70379d8b2b86348c375` in `calibration/learning/lean/Training`. Use `bash check.sh --proofs` for the combined scaffold.
-
-## Other models
-
-[The empirical model](FRONTIER.md) varies the fraction of multiply-accumulate work and the budget for recovering its weights. This page gives a separate finite task whose learning bound can be proved directly.
-
-[The conditional complexity argument](PREDICTION.md) works with the exported answer, including when the declaration changes. It also distinguishes the early receipt and final reply deadlines.
-
-[The worked separation](ENFORCEMENT.md) derives a one-period result directly from the matrix verifier. The calculator below explores a separate conditional model with an explicit work attribution premise.
-
-[Try the calculator](Training.html) · [The prohibited set and joint proof](Training/Joint.lean) · [Boundary cases](Examples/Controls.lean)
-
-**A circuit can learn perfectly while every operation is credited.** A tiny example in Lean does exactly this. Its two XOR operations are both permitted by the block policy, both attributable and both useful to the learned model. The useful question is how much information the entire computation can leave available for predicting new examples.
-
-The first model below gives an exact answer to how much the predictor needs. Verity supplies upper bounds on what can reach it. When the upper bound falls short, we can prove an exclusion. All numbers here refer to an illustrative finite learning problem and the reference matrix checks.
+[Calculator](Training.html) · [Joint proof](Training/Joint.lean) · [Export deadlines](PREDICTION.md) · [Matrix verifier](ENFORCEMENT.md)
 
 ## 1. Specify the task before choosing a circuit
 
@@ -39,11 +20,11 @@ The answer on (q, q) equals dot(a XOR b, q). Different answer vectors disagree o
 
 It follows that **any successful predictor identifies a XOR b**, even if its representation is nonlinear. A fixed predictor can serve at most 2^d of the 2^(2d) labelings. A model can store a XOR b, or store both strings and do the work later. The proof allows either. At exactly 75% the uniqueness conclusion fails. Lean checks a two-bit example.
 
-[Training.lean](Training/Prediction.lean) proves the training labels, prediction rule, distance, uniqueness and attainability. [Task.lean](Training/Task.lean) gives the general counting rule. If any fixed model succeeds on at most L datasets and the decoder can see at most N distinct records, at most N × L datasets can succeed. A different task can substitute its own L.
+[Prediction.lean](Training/Prediction.lean) proves the training labels, prediction rule, distance, uniqueness and attainability. [Task.lean](Training/Task.lean) gives the general counting rule. If any fixed model succeeds on at most L datasets and the decoder can see at most N distinct records, at most N × L datasets can succeed. A different task can substitute its own L.
 
 ## 2. Make training a class of circuits
 
-Choose the experiment, prior information, allowed error, required frequency, choice of devices and ticks and operation budget before varying the labels. A candidate consists of an actual circuit C, its placement, a mapping from trial inputs to circuit inputs and a fixed way to obtain the predictor. The trace τ is evaluated on each trial. The declaration D is separate.
+Choose the experiment, prior information, allowed error, required frequency, choice of devices and ticks and operation budget before varying the labels. A candidate consists of an actual circuit C, its placement, a mapping from trial inputs to circuit inputs and a fixed way to obtain the predictor. The trace τ is evaluated on each trial. The declaration Ĉ is separate.
 
 In the joint experiment, also vary an independent eight-byte store uniformly. There are 2^(64+2d) equally weighted trials. The same learner faces all of them. In [Learning.forbidden](Training/Joint.lean), C belongs to 𝒞₋ when both conditions hold.
 
@@ -63,11 +44,11 @@ Use one placement of C and one legal pebbling per trial. Let B be the base-two l
 | Resource | What follows on the covered trials | Obligation |
 |---|---|---|
 | Operations | At most G bits for G operations in the block | The event and block include the actual operations being priced. |
-| PoUW and policy | At most G − u + r + kn bits | The u credited results have fixed, distinct sources in C. D has n blocks with at most c operations and k charged sources each. Registered inputs vary in at most 2^r ways across the population. |
+| PoUW and policy | At most G − u + r + kn bits | The u credited results have fixed, distinct sources in C. Ĉ has n blocks with at most c operations and k charged sources each. Registered inputs vary in at most 2^r ways across the population. |
 | Network and initial state | At most s + 32 + 192t + h bits | s retained bits, t consecutive 32-tick periods with one generated registration, a fully observed ingress and h bits for other inputs and layout variation. |
 | Fixed PoUS and PoUB checks together | The record must determine 40 bits of the independent store | Authentic memory report and a fixed extraction of the checked answers from this receiver's computed values by the deadline. |
 
-The bound is B = min(G, G − u + r + kn, s + 32 + 192t + h). The middle term uses a policy witness D linked to actual gates by [matched_bound](Accounting/Declared.lean). The theorem takes this correspondence as a premise. It does not decode that witness from the attested frames. The [single-period result](ENFORCEMENT.md) uses the declaration in those frames directly.
+The bound is B = min(G, G − u + r + kn, s + 32 + 192t + h). The middle term uses a policy witness Ĉ linked to actual gates by [matched_bound](Accounting/Declared.lean). The theorem takes this correspondence as a premise. It does not decode that witness from the attested frames. The [single-period result](ENFORCEMENT.md) uses the declaration in those frames directly.
 
 **Useful work.** Count one bit per remaining operation and describe all credited bits jointly. Registered values and the external inputs of each block determine its computed values. Thus a credited operation can help learning. The saving is at most u − (r + kn) when this is positive. The limit c constrains how many operations can be nominated. After u is known, c supplies no further information saving in this argument. [Declared.lean](Accounting/Declared.lean) and [Compute.lean](Accounting/Compute/Block.lean) prove both steps. [Work.lean](Training/Export.lean) gives a separate bound for an exported linear model when free inputs can be read directly but each depends on just one half of the labels.
 
@@ -116,7 +97,7 @@ These are implications of inputs to the theorem. The arithmetic does not constru
 
 ## What remains to establish for the fixed attribution argument
 
-* The attribution and coverage premises must be justified. In particular SPOT checks equations in D. Moving from correct sampled blocks and PoUW evidence to fixed sources in C with a small exception count is a separate construction-specific obligation.
+* The attribution and coverage premises must be justified. In particular SPOT checks equations in Ĉ. Moving from correct sampled blocks and PoUW evidence to fixed sources in C with a small exception count is a separate construction-specific obligation.
 * The bound uses fixed circuit structure, nomination and attribution across the covered family. If a developer selects among several after seeing inputs, account for that choice. The current theorem supplies no free adaptive selection. It also does not infer a worst-case per-dataset guarantee from an average over labelings.
 * The reference checks use small, fixed schedules and transparent examples. Their numerical constants are specific to this model. There is no estimate of δ for deployment here.
 * The task has a provable information requirement. Language-model loss, pretrained checkpoints and fine-tuning need a separate task argument. An information bound by itself can say little when an implementation can retain the whole dataset and cheaply defer prediction. A stronger claim in that regime would require a limit on evaluation cost or an independent computational lower bound.

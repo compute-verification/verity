@@ -1,8 +1,9 @@
-# Which protocol guarantees suffice to rule out cheap training?
+# What must a learner export by the deadline?
 
-For the weights-only empirical model, start with [the learning frontier](FRONTIER.md). This page treats a finite prediction task with a provable bound.
+This is the export argument for the [finite prediction example](TRAINING.md).
+See [Security](security/README.md#what-counts-as-training) for the general task and the enwik8 conjecture.
 
-Work backward from what the learner exports by the deadline. The actual circuit C and the declaration D may both change with the inputs. Use the same evaluated trace τ, exported bits y, store and evidence in every argument. The learner never has to run our reference code.
+Work backward from what the learner exports by the deadline. The actual circuit C and the declaration Ĉ may both change with the inputs. Use the same evaluated trace τ, exported bits y, store and evidence in every argument. The learner never has to run our reference code.
 
 [The complete numerical implication in Lean](Examples/Exclusion.lean) uses two properties. One bounds the work needed to reproduce y given some declared results. The other bounds how much the receiver can distinguish while supplying the memory replies and the predictor. These are sufficient conditions for this proof. Other tasks may need different conditions.
 
@@ -30,7 +31,7 @@ Write g = u+h for residual gates, b = r+kn for useful bits, m for the log₂ bou
 
 The first inequality uses a linear export. The information argument also works for nonlinear predictors. These are simultaneous requirements. Adding compute and information savings would give double credit for the same limitation.
 
-**Changing D and changing the comparison circuit are different.** The first is charged in the prior. If s additional bits can choose the comparison circuit, [the counting argument](Training/Efficiency.lean) gives d ≤ g + b + 2s. [Two output bits](Examples/Choice.lean) show why a single bit of control can matter more than a single data bit. With labels x and z, choose the branch i = x₁ XOR z₀. One half can now produce x₀ XOR x₁ XOR i and the other can produce z₀ XOR z₁ XOR i. Together those are the target. This uses free preprocessing within each half.
+**Changing Ĉ and changing the comparison circuit are different.** The first is charged in the prior. If s additional bits can choose the comparison circuit, [the counting argument](Training/Efficiency.lean) gives d ≤ g + b + 2s. [Two output bits](Examples/Choice.lean) show why a single bit of control can matter more than a single data bit. With labels x and z, choose the branch i = x₁ XOR z₀. One half can now produce x₀ XOR x₁ XOR i and the other can produce z₀ XOR z₁ XOR i. Together those are the target. This uses free preprocessing within each half.
 
 **At the deadline**, the two fixed reads of bytes 1 and 6 and the opening of bytes 4 through 7 leave three unknown bytes, so a = 24 suffices. Earlier, the two reads plus a correct receipt admit a 32-bit correction. The earlier theorem requires the predictor already determined given the store, and both possible opening challenges answerable from one pre-query history. The fixed reference schedule alone gives no such guarantee. Apply the two bounds separately.
 

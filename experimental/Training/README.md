@@ -9,8 +9,8 @@ The [experiment](../../calibration/learning/README.md) tests its premises.
 | Question | Lean entry point |
 |---|---|
 | Does X determine Y? What can a decoder compute with advice? | [Reconstruction](Reconstruction.lean) links the arrows to [causality](../Causality.lean) and [complexity](../security/Complexity.lean). |
-| How does a proposed floor rule out training? | [Frontier](Frontier.lean) contains the general implication, the enwik8 instance and its negation. |
-| What if some operands are jointly hard on every subset? | [Bound](Bound.lean), [Cost](Cost.lean) and [Rate](Rate.lean) give the separate argument below. |
+| How does a proposed floor rule out training? | [Frontier](Frontier.lean) proves a general exclusion rule and the [exact negation](Frontier.lean#L68-L81) of the [enwik8 trial](../security/Models/Training.lean#L139-L155). |
+| What if some operands are jointly hard on every subset? | [Bound](Bound.lean), [Cost](Cost.lean) and [Rate](Rate.lean) derive the gate bound below. |
 | Is there a task with a proved floor? | [Prediction](../PREDICTION.md) uses a finite label task. [Bounds](Bounds.lean) counts possibilities conditional on a store. Its hypotheses differ from the enwik8 conjecture. |
 
 ## From selected operand hardness to a gate lower bound

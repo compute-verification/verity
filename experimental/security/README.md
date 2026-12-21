@@ -141,46 +141,70 @@ The same gates may also witness PoUW. Apply both bounds to the same computation.
 
 ## What counts as training?
 
-**One fixed circuit must return a good enough predictor on enough starts.**
-Fix $n$ starts $x_j$, the bits $X(x_j)$ a learner can see and a test $Q(x_j,y)$
-equal to 1 if the returned model $y$ meets the target and 0 otherwise.
-[Training success](Models/Training.lean#L20-L54) requires at least $h$ hits.
+We study whether resource constraints compatible with inference can rule out
+efficient training. The benchmark asks how much unconstrained pre-training
+would be needed to match the improvement in a model's held-out perplexity.
+We then ask what every circuit attaining that improvement must compute.
+
+### Measuring progress in equivalent pre-training compute
+
+Let $F(e)$ be the lowest held-out byte perplexity we can replicate with
+unconstrained pre-training at compute budget $e$. A checkpoint with perplexity
+$p$ has **equivalent pre-training compute** $E(p)$, the least budget at which
+the frontier reaches $p$. Our enwik8 task asks a continuation to match the
+quality attainable with 10% more equivalent pre-training compute.
 
 $$
-T(C) \iff \sum_{j=1}^{n} Q(x_j,C(X(x_j))) \ge h.
+p_{\mathrm{final}} \le F\bigl(1.10 E(p_{\mathrm{start}})\bigr).
 $$
 
-The prohibited class at gate budget $B$ adds a separate constraint.
+For example, if a checkpoint cost 150 units to train but its perplexity is
+attainable in 100, its target is $F(110)$. Actual expenditure enters the
+efficiency comparison separately. We estimate the frontier only over the
+range of measured budgets.
+
+### Training success
+
+Fix $n$ inputs $x_j$, a binary test $Q_j$ on each returned model and a required
+number of successes $h$. The same Boolean circuit $C$ operates on every input.
+[The task and the prohibited class](Models/Training.lean#L20-L54) at gate
+budget $B$ are
 
 $$
+T(C) \iff \sum_{j=1}^{n} Q_j(C(x_j)) \ge h,
+\qquad
 C\in\mathcal C_{-} \iff T(C) \land |C|\le B.
 $$
 
-**The +10% task.** On enwik8, $X$ supplies the starting checkpoint, training
-text, predetermined randomness and constants. Fix the program before evaluation.
-Assume it has no access to the evaluation text or a precomputed solution.
-A checkpoint's **equivalent pre-training compute** is the cost at which the
-unconstrained frontier reaches its held-out byte perplexity. A start worth 100
-units, even if it cost 150, must reach the perplexity attainable at 110.
-For each of [ten frontier estimates](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1)
-require seven hits on the same eight fresh starts. The seven may differ.
-A missing threshold earns no hit. Write $T_{10}(C)$ for passing all ten tests.
+For enwik8 each input supplies a checkpoint, training text and predetermined
+randomness. The program is fixed before evaluation. We assume it has no access
+to the evaluation text or a precomputed solution. The test evaluates the
+returned predictor on separate text.
+
+Write $T_{10}(C)$ for the +10% task. For **each** of ten estimates of $F$,
+at least seven of the same eight fresh starts must meet the target. The
+successful starts may differ across estimates. A target outside calibration
+support cannot certify a success.
 
 ### The all-operand conjecture
 
-Consider the actual Boolean circuit $C$ of a continuation. Each forward
-projection multiply-accumulate (MAC) reads a **weight, activation and running sum**.
-For a collection $U$ of these words, $m_C(U)$ counts the Boolean gates of
-MACs reading at least one of them, once per gate. For $S$ inside $U$, $b(S)$
-counts distinct source bits, so fan-out is free.
+Each forward projection multiply-accumulate (MAC) reads a weight, an activation
+and a running sum. These values can share information. A single updated matrix
+can serve many tokens, and a partial sum can be recomputed from earlier products.
+We therefore price reconstruction **jointly**.
 
-Write $X\xrightarrow{c,k} S$ when one decoder with at most $c$ gates and $k$
-extra bits recovers all the values of $S$ on every allowed input. Only the
-extra bits may vary with the input. The decoder may exploit any sharing,
-compression or recomputation.
+* $m_C(U)$ counts the Boolean gates implementing MACs that read at least one
+  operand in $U$. Count each gate once.
+* $b(S)$ counts the distinct source bits of a collection $S$ of operand words.
+  Reading the same source twice adds no bits.
+* $X\xrightarrow{c,k} S$ means one decoder of at most $c$ Boolean gates recovers
+  every value in $S$ from the original input bits $X$, constants and at most $k$
+  additional bits. The decoder must work on every allowed input. Its wiring is
+  fixed, while the additional bits may depend arbitrarily on the input.
 
-**Blue conjectures** that enough work must touch operands that are jointly
-hard to recover, even when the decoder chooses which subset to request.
+**Conjecture.** Every successful continuation admits a collection $U$ that
+touches at least $G$ gates of MAC work. For every subset of $U$, recovery
+within $c$ gates requires at least $\beta$ extra bits per distinct source bit.
 
 $$
 \forall C,\quad T_{10}(C)\implies
@@ -190,30 +214,37 @@ $$
 (X\xrightarrow{c,k}S)\implies k\ge\beta b(S).
 $$
 
-**Red must exhibit** one passing $C$ and rule out **every** $U$ covering $G$
-gates. For each such $U$, some subset must have a decoder using fewer than
-$\beta b(S)$ bits at the same gate budget. A single cheap subset only rules
-out collections containing it. [A replay argument](../Training/Conjecture.md)
-can eliminate many collections at once.
+**Falsification.** Exhibit a passing circuit for which **every** collection
+covering $G$ gates contains a subset recoverable below the claimed rate.
+A decoder for one subset rules out only collections containing it.
+[Replaying groups of tokens](../Training/Conjecture.md) can instead bound
+the work covered by any jointly hard collection.
 
-**Trial values and calibration.** These are falsifiable hypotheses.
+### Calibration and scope
 
-* **Work.** Start with $G$ equal to 1% of the forward projection gates in
-  16 full reference updates, rounded up. Fixing an absolute count prevents
-  a learner from changing the target by adding frozen work.
-* **Hardness.** Try $c=5.367\times10^{14}$ gates and $\beta=1/2$ bit per
-  distinct source bit. A decoder can replay many activations and sums from a
-  small adapter state. [The rank-six example](../Training/Conjecture.md#how-replay-can-rule-out-every-large-collection)
-  puts even a 3% target at risk under explicit cost and wiring assumptions.
-* **Learning.** [Calibration](../../calibration/learning/README.md) compares
-  matched budgets, replicates the best two recipes and omits each seed in turn.
-  Cooling the starting checkpoint at equal spend tests how much of the apparent
-  gain is catching up to the frontier. These checks estimate the task threshold.
-  They cannot establish a universal hardness floor.
+* **Learning target.** [The experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1)
+  screens eight recipes at matched budgets and replicates the best two on
+  four paired seeds. Two estimators, each fit on all four seeds and with each
+  seed omitted in turn, give ten sensitivity checks. They share observations.
+  A [schedule control](../../calibration/learning/PROTOCOL.md#starting-checkpoint-control)
+  tests whether the gain persists from a stronger checkpoint at equal cost.
+* **Work threshold.** Set $G$ to 1% of the forward projection gates in 16
+  full reference updates, rounded up. This absolute threshold is unchanged
+  by padding a candidate with frozen projections.
+* **Reconstruction.** Set $c=5.367\times10^{14}$ and $\beta=1/2$.
+  Under explicit replay and fan-out assumptions, [rank-six adapters in four
+  layers](../Training/Conjecture.md#how-replay-can-rule-out-every-large-collection)
+  cap the jointly hard work at less than 2.733% of the reference. This
+  challenges a 3% threshold if the learner passes. It leaves 1% open.
 
-### What would a naive frontier slowdown look like?
+[Lean states the trial](Models/Training.lean#L139-L155) and proves
+[the exact negation](../Training/Frontier.lean#L68-L81). The numerical
+parameters are hypotheses. Establishing them at frontier scale would require
+evidence across model sizes, training budgets and algorithm families.
 
-For a dense product, make the **stronger** assumption that each block pays
+### Naive slowdown for dense frontier training
+
+To estimate the scale of the effect on a conventional matrix product, assume each block pays
 the full joint price of its distinct incoming words, 16 bits per weight,
 16 per activation and 32 per partial sum. A block of $5.367\times10^{14}$
 gates admits 65,536 additional bits. For $w,a,s$ such words and $z$ free
@@ -226,10 +257,9 @@ $$
 
 Each dot has one free start. At length 8,192 and 12,615 gates per MAC,
 [summing across blocks](../../calibration/learning/learning/witnesses/README.md#why-the-naive-bound-is-large)
-requires **at least 1,188,250× the ordinary matrix cost in provisioned capacity**.
+requires **at least 1,188,250 times the ordinary matrix gate count in provisioned capacity**.
 If the products account for one third of ordinary training gates and the
-charges survive shared blocks, that alone requires **at least 396,083× the
-ordinary training total**.
+charges survive shared blocks, that alone requires **at least 396,083 times the ordinary total training cost**.
 
 This calculation assumes whole MACs in fixed order. A [25-bit encoding](../../calibration/learning/learning/witnesses/README.md#cover-all-three-projection-operands)
 already challenges full price for the first 32-bit sum. The [Lean implication](../Training/README.md#from-selected-operand-hardness-to-a-gate-lower-bound)
