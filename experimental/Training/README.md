@@ -1,14 +1,29 @@
 # Training
 
-Start with [training calibration](../../calibration/learning/README.md#training-calibration)
-for the naive all-operand bound and the experiments that challenge it.
-Calibration estimates task thresholds from pretraining curves. The operand
-prices remain hypotheses. The [weights-only conjecture](Conjecture.md) and
-its [Lean statement](Frontier.lean#L73) test a narrower claim.
+**Did the circuit learn?** Fix the starts, the test of the returned model and
+the required number of successes. Run one circuit on every start. Count the
+starts on which its output passes. This is [`Learning.learns`](../security/Models/Training.lean#L15).
 
-The shared security question is always
-[lowerBound task size shape G](../security/Models/Training.lean).
-Changing the measurement or structural hypothesis changes what must be proved.
+For example, on enwik8 each start has a checkpoint and training text.
+The circuit returns a predictor. The test measures its perplexity on separate
+text. A **+10%** target asks for the perplexity reached by an unconstrained
+pre-training run with 1.1 times the *equivalent pre-training compute* of
+the starting checkpoint. A checkpoint that cost 150 units can be worth
+only 100. Its target is then 110. Report the 150 separately.
+
+[`Study.reaches`](Frontier.lean#L109) applies this definition to a chosen
+percentage. Each of ten estimates must give at least seven hits on eight
+starts. One program faces every test. A missing threshold cannot certify
+a hit. [Calibration](../../calibration/learning/README.md#training-calibration)
+supplies the estimates. Lean does not establish the frontier or the scores.
+
+**What must learning cost?** [`Learning.lowerBound`](../security/Models/Training.lean)
+says that every successful circuit satisfying a specified constraint costs
+at least a proposed number of gates. The task is unchanged when the
+constraint or budget changes. [`Study.conjecture`](Frontier.lean#L130)
+tests one [weights-only constraint](Conjecture.md). [`Study.red_iff`](Frontier.lean#L151)
+gives its exact negation. One cheap successful circuit and one qualifying
+decoder suffice. The all-operand argument below uses a different constraint.
 
 | Question | Lean entry point |
 |---|---|

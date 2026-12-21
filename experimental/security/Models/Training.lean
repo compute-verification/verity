@@ -12,11 +12,18 @@ set_option autoImplicit false
 namespace Verity.Learning
 variable {W Model U : Type}
 
-/-- Membership in 𝒞₋ concerns an entire implementation, evaluated on a
-    population. The task judges one model. The threshold counts datasets. -/
+/-- Training success. Fix the starts, the test of the returned model and the
+    required number of successes. Run the same learner on every start.
+    Repetitions give a start more weight. The learner's input wiring decides
+    what it can see. No cost, architecture or verifier enters this test. -/
+def learns (starts : List W) (quality : W → Model → Prop)
+    (required : Nat) (produce : W → Model) : Prop :=
+  required ≤ hits starts (fun w => quality w (produce w))
+
+/-- The prohibited class adds a resource condition to task success. -/
 def prohibited (runs : List W) (quality : W → Model → Prop)
     (required : Nat) (within : Prop) (produce : W → Model) : Prop :=
-  within ∧ required ≤ hits runs (fun w => quality w (produce w))
+  within ∧ learns runs quality required produce
 
 /-- A proposed lower bound on G_T(φ). Empty classes satisfy every
     lower bound. An example meeting the task is separate evidence. -/
@@ -30,7 +37,7 @@ theorem lowerBound.excludes {datasets : List W} {quality : W → Model → Prop}
     {required budget floor : Nat} {produce : U → W → Model} {cost : U → Nat}
     {constraint : U → Prop}
     (estimate : lowerBound
-      (fun u => required ≤ hits datasets (fun w => quality w (produce u w)))
+      (fun u => learns datasets quality required (produce u))
       cost constraint floor) (gap : budget < floor)
     {u : U} (enforced : constraint u) :
     ¬prohibited datasets quality required (cost u ≤ budget) (produce u) :=

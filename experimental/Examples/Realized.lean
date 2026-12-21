@@ -135,6 +135,7 @@ theorem possible : prohibitedAtPort encode (fun _ r => predict (decode r)) := by
       (predict (decode (circuit.values (placed.block receivers window) (trace (encode w))))) := by
     rw [(without_tiles w (fun _ => false)).2.2]
     exact exact_fit _
+  unfold learns
   rw [hits.count _ (fun _ => true) (fun w => iff_of_true (all w) rfl)]
   simp only [List.countP_true,trial_size]
   decide

@@ -33,7 +33,9 @@ separately.
 Fix the distribution of starting checkpoints, the training text, the output
 format and the evaluation protocol. A milestone specifies a target perplexity
 $p$ for each start. Write $T_p(C)$ when a single Boolean circuit $C$ trains
-a model to that target with the required reliability.
+a model to that target with the required reliability. Lean defines
+[training success](../../experimental/security/Models/Training.lean#L15) and
+[the enwik8 milestones](../../experimental/Training/Frontier.lean#L109).
 
 **Blue** proposes a computational property $\Phi_p$ that every successful
 circuit must satisfy. **Red** exhibits one successful circuit and evidence

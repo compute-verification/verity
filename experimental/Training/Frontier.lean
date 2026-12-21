@@ -103,13 +103,22 @@ def trace (a : A) (w : W) : (s.code a).Trace :=
 
 def size (a : A) := (PoUW.gates (s.code a)).length
 
-/-- Both estimators on the full fit and each of four leave-one-out fits.
-    The seven hits need not be the same seven for each fit. -/
-def passes (a : A) : Prop :=
-  ∀ i : Fin 10, 7 ≤ hits (List.finRange 8) fun j =>
-    let w := s.starts j
-    ∃ threshold, s.limit 10 i w = some threshold ∧
-      s.loss w (s.trace a w ∘ s.read a) ≤ threshold
+/-- The learner returns the predictor on the fixed output wires. The test
+    sees this predictor and the start. The learner sees only the free inputs. -/
+def train (a : A) (w : W) : Bits n := s.trace a w ∘ s.read a
+
+/-- One task per gain in equivalent pre-training compute, expressed in percent.
+    Calibration supplies the largest passing loss for each start and estimate.
+    A missing threshold gives no evidence of a hit. The same candidate must
+    clear each estimate, but the seven successful starts can differ. -/
+def reaches (gainPct : Nat) (a : A) : Prop :=
+  ∀ i : Fin 10, learns (List.finRange 8)
+    (fun j model => ∃ threshold, s.limit gainPct i (s.starts j) = some threshold ∧
+      s.loss (s.starts j) model ≤ threshold)
+    7 (s.train a ∘ s.starts)
+
+/-- The weights-only trial fixes the +10% milestone. -/
+def passes (a : A) : Prop := s.reaches 10 a
 
 /-- One forward pass worth of eligible projection gates, fixed across
     candidates. The reference is the full 16-update continuation. -/
