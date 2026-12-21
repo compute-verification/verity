@@ -25,6 +25,65 @@ update can improve the measured cost/loss curve and also supply a cheap
 reconstruction of some weights. Only the second claim needs a witness.
 Keep general circuit arithmetic, definitions and wire lookup in Verity.
 
+### Prepare a continuation without data
+
+~~~sh
+verity calibrate learning build --output catalog --steps 17
+verity calibrate learning build --output paired --lock full,0.0003,16 --lock spread-dense-first,0.003,17 --lock spread-dense-last,0.003,17
+~~~
+
+The first command builds every [program](learning/programs/updates.py) at the
+same exposure. Use repeated `--arm` to narrow it. The second uses the same
+individual settings as `continuation confirm`. Neither reads text or trains.
+The original five methods remain the default training search. Other methods
+are opt-in.
+
+| Comparison | What changes |
+|---|---|
+| `spread`, `lora-5x4`, `lora-3x8`, `local` | Adapt the top 6, 5, 3 or 1 blocks at ranks 4, 4, 8 or 24 |
+| `fixed-6x4` vs `spread` | Freeze the first factor and train only the second |
+| `spread-dense-first` vs `spread-dense-last` | Move one dense AdamW batch at 0.0003 across the adapter phase |
+| `norm`, `norm-last`, `attn-out-norm-last` | Move learning into normalization, then allow one projection |
+| `accumulate` vs `full` | Average gradients across the entire stream before a single clipped update |
+| `ternary`, `ternary-top4` | Train sparse ternary deltas on one or four blocks with a straight-through gradient |
+
+Steps count **batches**, including the dense batch. The dense phase updates
+the base with unmerged factors frozen. The other phase updates factors with
+a frozen base. Each phase starts a fresh optimizer. Score these hybrids and
+accumulation only at the end. Search at an off-grid length also returns just
+the terminal score. In a hybrid, trainable size counts the union across phases.
+
+Each line in `evaluations.jsonl` links a phase schedule to reusable forward
+and gradient FX graphs, Verity dot circuits and a literal projection witness.
+The shape check compares CPU BF16 autocast tracing against independent meta
+execution at width 256, depth 6, batch 64 and context 256. Optimizers and
+accumulation are specified by the schedule. `reference_dot_gates` sums exact
+Boolean counts for the reference dots of explicit mm and bmm calls, including
+one adapter merge. It excludes scalar work such as nonlinearities, clipping,
+quantization and optimizer arithmetic. ROCm correspondence remains open.
+
+Inspect a single MAC in the second batch of the dense-first program with
+`calibration/learning` on the Python path. All indices start at zero.
+
+~~~python
+import json
+from pathlib import Path
+from learning.build import inspect
+
+root = Path("paired")
+rows = map(json.loads, (root / "evaluations.jsonl").read_text().splitlines())
+row = next(r for r in rows if r["arm"] == "spread-dense-first")
+print(inspect(root, row, "blocks.0.qkv.base", batch=1, token=0, out=0, inner=0))
+~~~
+
+The [witness](learning/witnesses/projections.py) maps the actual dot weight
+port to an initial view, an advice word or an uncovered word. It spends
+advice on the most reused versions first. It charges even initial adapter
+words and uses the effective dense weight for ternary layers. A fixed
+schedule specifies the wiring before training. Advice values depend on the
+run. Tiny synthetic tests observe BF16 reads and check covered bits, including
+corruption tests. These checks give no learning verdict.
+
 ### Compare completed runs
 
 Use a new private directory for each import. Inputs are the existing enwik8-v1
@@ -40,8 +99,8 @@ The import retains original records including failures. It excludes reserved
 check budgets from analysis. For each model shape and update rule, PyTorch
 meta tensors give a histogram of explicit matrix products in a forward pass,
 backward pass and final readout. Each checkpoint references two histograms.
-The cost is the fixed work (pretraining prefix and one final merge) plus the
-number of updates times the work per update. Evaluation and optimizer scalar
+Fixed work includes pretraining, one final merge and any single dense phase.
+Only the remaining batches incur the repeated cost. Evaluation and optimizer scalar
 operations are outside this MAC proxy. No training data or GPU is needed.
 
 The envelope keeps decreasing mean bits per byte in increasing MAC order.
@@ -321,7 +380,7 @@ the frozen enwik8-v1 regrade below. Compare the [absolute allowance](../../exper
 with 90% coverage after charging extra frozen square projections. The screen
 uses continuation matrix work including the final merge. It gives the decoder
 the initial BF16 views and supplies up to 65,536 more BF16 words, counting a
-word once across all tokens of one update. Its wiring uses zero computed gates.
+word once across all tokens and batches using the same version. Its wiring uses zero computed gates.
 The uncovered count is an upper bound for this particular choice of witness.
 Keep search and resolution hits exploratory. A negative search establishes
 no hardness bound. A MAC estimate alone cannot refute the Boolean conjecture.

@@ -1,14 +1,16 @@
 """Count fixed-shape PyTorch matrix products without running a training job."""
 
 from collections import Counter
+from functools import lru_cache
 from math import prod
 
 import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
 from torch.utils._python_dispatch import TorchDispatchMode
 
+from . import require
 from .programs.transformer import Decoder
-from .programs.updates import adapt, predictor
+from .programs.updates import PROGRAMS, adapt, phases, predictor
 
 
 class Products(TorchDispatchMode):
@@ -24,6 +26,7 @@ class Products(TorchDispatchMode):
 
 
 def layout(arm, width=256, depth=6, batch=64, context=256):
+    require(not PROGRAMS[arm].dense, "use products for multi-phase programs")
     with torch.device("meta"):
         model = adapt(Decoder(width, depth, context), arm)
         data = torch.zeros(batch, context + 1, dtype=torch.long)
@@ -45,3 +48,21 @@ def capture(model, data, readout=None):
 
 def macs(shapes):
     return sum(prod(shape) * count for shape, count in shapes.items())
+
+
+@lru_cache(None)
+def products(arm, width=256, depth=6, batch=64, context=256):
+    """Repeated batch, one-time work, number of batches already in one-time work."""
+    if not PROGRAMS[arm].dense:
+        f, b, merge = layout(arm, width, depth, batch, context)
+        return f + b, merge, 0
+    with torch.device("meta"):
+        model = adapt(Decoder(width, depth, context), arm)
+        data = torch.zeros(batch, context + 1, dtype=torch.long)
+        # Two adapter batches distinguish the repeating phase from the single dense one.
+        costs = {}
+        for n, *_ in phases(model, arm, 3, 0.003):
+            model.zero_grad(set_to_none=True)
+            f, b, m = capture(model, data, predictor if n == 1 else None)
+            costs[n] = f + b + m
+        return costs[2], costs[1], 1

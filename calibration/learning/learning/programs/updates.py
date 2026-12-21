@@ -1,17 +1,82 @@
-"""Trainable subsets, low-rank updates and their dense readout."""
+"""Continuation programs. Steps count consumed batches, including a final dense step."""
 
 import copy
+from dataclasses import dataclass
+from itertools import islice
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 from .. import require
+from ..train import train
 
+# Keep the original search grid fixed. Additional programs are opt-in.
 ARMS = ("full", "last", "vocab", "local", "spread")
 
 
+@dataclass(frozen=True)
+class Update:
+    mask: str = ""
+    layers: int = 1
+    rank: int = 0
+    fixed: bool = False
+    dense: str = ""
+    optimizer: str = "adamw"
+    accumulate: bool = False
+    ternary: bool = False
+
+    @property
+    def terminal(self):
+        return bool(self.dense) or self.accumulate
+
+
+PROGRAMS = {
+    name: Update(mask=name)
+    for name in (
+        "full",
+        "last",
+        "vocab",
+        "down",
+        "qkv",
+        "attn-out",
+        "shift",
+        "norm",
+        "norm-last",
+        "norm-vocab",
+        "norm-last-vocab",
+        "attn-out-norm-last",
+        "down-vocab",
+    )
+}
+PROGRAMS.update(
+    {
+        "local": Update(rank=24),
+        "spread": Update(layers=6, rank=4),
+        "rank16_vocab": Update(mask="vocab", rank=16),
+        "accumulate": Update(mask="full", accumulate=True),
+        "radam": Update(mask="full", optimizer="radam"),
+        "sgd": Update(mask="full", optimizer="sgd"),
+        "ternary": Update(ternary=True),
+        "ternary-top4": Update(ternary=True, layers=4),
+        **{f"rank{r}": Update(rank=r) for r in (1, 4, 16, 64)},
+    }
+)
+for layers, rank in ((1, 24), (2, 12), (3, 8), (4, 6), (5, 4), (6, 4), (6, 8)):
+    for fixed in (False, True):
+        if (layers, rank) in ((1, 24), (6, 4)) and not fixed:
+            continue
+        name = ("fixed" if fixed else "lora") + f"-{layers}x{rank}"
+        PROGRAMS[name] = Update(layers=layers, rank=rank, fixed=fixed)
+for name in ("local", "spread"):
+    for when in ("first", "last"):
+        PROGRAMS[f"{name}-dense-{when}"] = Update(
+            layers=PROGRAMS[name].layers, rank=PROGRAMS[name].rank, dense=when
+        )
+
+
 class Adapter(nn.Module):
-    def __init__(self, base, rank):
+    def __init__(self, base, rank, fixed=False):
         super().__init__()
         self.base = base
         self.a = nn.Linear(
@@ -20,34 +85,128 @@ class Adapter(nn.Module):
         self.b = nn.Linear(
             rank, base.out_features, bias=False, device=base.weight.device
         )
+        self.a.requires_grad_(not fixed)
         nn.init.zeros_(self.b.weight)
 
     def forward(self, x):
         return self.base(x) + self.b(self.a(x))
 
+    def delta(self):
+        return self.b.weight @ self.a.weight
+
+
+class Ternary(nn.Module):
+    """Top 15% absolute latent entries, one magnitude per matrix, straight-through gradient."""
+
+    def __init__(self, base):
+        super().__init__()
+        self.base = base
+        self.latent = nn.Parameter(torch.zeros_like(base.weight))
+
+    def code(self):
+        v = self.latent.detach().flatten()
+        k = max(1, 3 * v.numel() // 20)
+        values, idx = v.abs().topk(k)
+        signs = torch.zeros_like(v).scatter_(0, idx, v[idx].sign())
+        return signs.view_as(self.latent), values.mean()
+
+    def delta(self):
+        signs, scale = self.code()
+        return signs * scale + (self.latent - self.latent.detach())
+
+    def forward(self, x):
+        return F.linear(x, self.base.weight + self.delta())
+
 
 def adapt(start, arm):
-    require(arm in ARMS, "unknown method")
-    model = copy.deepcopy(start).requires_grad_(arm == "full")
-    if arm == "last":
-        model.blocks[-1].requires_grad_(True)
-    if arm == "vocab":
+    require(arm in PROGRAMS, "unknown method")
+    rule = PROGRAMS[arm]
+    model = copy.deepcopy(start).requires_grad_(rule.mask == "full")
+    last = model.blocks[-1]
+    mask = rule.mask
+    if mask == "last":
+        last.requires_grad_(True)
+    if "vocab" in mask:
         model.vocab.requires_grad_(True)
-    if arm in ("local", "spread"):
-        blocks = [model.blocks[-1]] if arm == "local" else model.blocks
-        for b in blocks:
+    if "down" in mask:
+        last.ff[2].requires_grad_(True)
+    if "attn-out" in mask:
+        last.out.requires_grad_(True)
+    if mask == "qkv":
+        last.qkv.requires_grad_(True)
+    if "norm" in mask or mask == "shift":
+        for layer in (last if "norm-last" in mask else model).modules():
+            if isinstance(layer, nn.LayerNorm):
+                layer.bias.requires_grad_(True)
+                layer.weight.requires_grad_(mask != "shift")
+        if "norm-last" in mask:
+            model.norm.requires_grad_(True)
+    if rule.rank or rule.ternary:
+        require(rule.layers <= len(model.blocks), "insufficient depth")
+        for b in model.blocks[-rule.layers :]:
             for owner, key in [(b, "qkv"), (b, "out"), (b.ff, "0"), (b.ff, "2")]:
-                setattr(owner, key, Adapter(getattr(owner, key), 24 // len(blocks)))
+                base = getattr(owner, key)
+                wrapped = (
+                    Ternary(base)
+                    if rule.ternary
+                    else Adapter(base, rule.rank, rule.fixed)
+                )
+                setattr(owner, key, wrapped)
     return model
 
 
 @torch.no_grad()
 def predictor(model):
-    if not any(isinstance(m, Adapter) for m in model.modules()):
+    if not any(isinstance(m, (Adapter, Ternary)) for m in model.modules()):
         return model
     merged = copy.deepcopy(model)
     for name, m in list(merged.named_modules()):
-        if isinstance(m, Adapter):
-            m.base.weight.add_(m.b.weight @ m.a.weight)
+        if isinstance(m, (Adapter, Ternary)):
+            m.base.weight.add_(m.delta())
             merged.set_submodule(name, m.base)
     return merged
+
+
+def phases(model, arm, steps, rate):
+    """Yield the same model in execution order. Each phase gets fresh optimizer state."""
+    rule = PROGRAMS[arm]
+    require(steps >= 1 and (not rule.dense or steps >= 2), "too few batches")
+    if not rule.dense:
+        yield steps, rate, rule.optimizer, rule.accumulate
+        return
+    for dense in (rule.dense == "first", rule.dense == "last"):
+        model.requires_grad_(dense)
+        for layer in model.modules():
+            if isinstance(layer, Adapter):
+                layer.a.requires_grad_(not dense)
+                layer.b.requires_grad_(not dense)
+        yield (
+            (1, 0.0003, "adamw", False) if dense else (steps - 1, rate, "adamw", False)
+        )
+
+
+def run_program(model, arm, batches, rate, steps, checks, score):
+    require(
+        not PROGRAMS[arm].terminal or checks == [steps], "requires one terminal score"
+    )
+    stream = iter(batches)
+    result = []
+    done = 0
+    for count, lr, optimizer, accumulate in phases(model, arm, steps, rate):
+        local = [n - done for n in checks if done < n <= done + count]
+        # An intermediate phase does not score or materialize a merged model.
+        values = train(
+            model,
+            islice(stream, count),
+            lr,
+            local or [count],
+            score if local else lambda _: None,
+            optimizer=optimizer,
+            readout=predictor if local else None,
+            accumulation=count if accumulate else 1,
+        )
+        if local:
+            result.extend(values)
+        done += count
+    require(len(result) == len(checks), "missing scores")
+    return result

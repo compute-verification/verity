@@ -11,7 +11,18 @@ from statistics import mean, stdev
 from . import corpus, require
 
 
-def curve(root, *, profile, program, seed, fixed, update, observations, cohort="open"):
+def curve(
+    root,
+    *,
+    profile,
+    program,
+    seed,
+    fixed,
+    update,
+    observations,
+    cohort="open",
+    offset=0,
+):
     """Store two shape histograms once per curve. Each observation is (panel, steps, bpb)."""
 
     def save(shapes):
@@ -33,10 +44,15 @@ def curve(root, *, profile, program, seed, fixed, update, observations, cohort="
         fixed=save(fixed),
         update=save(update),
     )
+    if offset:
+        common["offset"] = offset
     last = {}
     for panel, n, y in observations:
         require(
-            type(n) is int and n > last.get(panel, 0) and math.isfinite(y) and y > 0,
+            type(n) is int
+            and n > last.get(panel, offset)
+            and math.isfinite(y)
+            and y > 0,
             "invalid checkpoint",
         )
         last[panel] = n
@@ -105,7 +121,11 @@ def priced(root, price):
             row = json.loads(line)
             if row.get("ok") is False:
                 continue
-            yield row, total(row["fixed"]) + row["steps"] * total(row["update"])
+            yield (
+                row,
+                total(row["fixed"])
+                + (row["steps"] - row.get("offset", 0)) * total(row["update"]),
+            )
 
 
 def envelope(rows):

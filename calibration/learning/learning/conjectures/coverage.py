@@ -7,58 +7,47 @@ No circuit compilation or inference of a lower bound from failed searches.
 import argparse
 import json
 from functools import lru_cache
+from math import prod
 from pathlib import Path
-
-import torch
 
 from .. import require
 from ..experiments.frontier import VERSION
-from ..matrices import layout, macs
-from ..programs.transformer import Decoder
-from ..programs.updates import ARMS, Adapter, adapt
+from ..matrices import macs, products
+from ..programs.updates import PROGRAMS
+from ..witnesses.projections import WORD as WORD
+from ..witnesses.projections import coverage, schedule
 
 WIDTH, DEPTH, BATCH, CONTEXT = 256, 6, 64, 256
 TOKENS = BATCH * CONTEXT
 ADVICE = 2**20
-WORD = 16
 PAD = TOKENS * WIDTH**2  # One frozen square projection on the whole batch.
 
 
 @lru_cache(None)
 def profile(arm):
     """Each forward projection matrix is applied once per token in this family."""
-    with torch.device("meta"):
-        model = adapt(Decoder(WIDTH, DEPTH, CONTEXT), arm)
-    weights = [m.weight for m in model.modules() if isinstance(m, torch.nn.Linear)]
-    weights.append(model.vocab.weight)  # Tied output projection only, excluding gather.
-    # Conservatively supply all adapter words, including their initial values.
-    extra = sum(
-        m.a.weight.numel() + m.b.weight.numel()
-        for m in model.modules()
-        if isinstance(m, Adapter)
-    )
-    total = sum(w.numel() for w in weights)
-    trained = sum(w.numel() for w in weights if w.requires_grad)
-    forward, backward, merge = map(macs, layout(arm, WIDTH, DEPTH, BATCH, CONTEXT))
-    attention = 2 * DEPTH * TOKENS * CONTEXT * WIDTH
-    require(total * TOKENS + attention == forward, "review projection coverage")
-    return total, trained, extra, forward + backward, merge
+    matrices = schedule(arm, 3)["matrices"].values()
+    total = sum(prod(m["shape"]) for m in matrices)
+    extra = sum(prod(m["shape"]) for m in matrices if m["extra"])
+    trained = sum(prod(m["shape"]) for m in matrices if m["changes"])
+    step, once, _ = products(arm)
+    return total, trained, extra, macs(step), macs(once)
 
 
 def witness(arm, steps, advice=ADVICE):
     """Project free initial words, then supply whole weight words once per use in time."""
     require(steps > 0 and advice >= 0, "invalid witness budget")
-    total, trained, extra, update, merge = profile(arm)
-    unknown = (steps - 1) * trained + extra
-    sent = min(unknown, advice // WORD)
-    residual = (unknown - sent) * TOKENS
+    total, _, _, update, fixed = profile(arm)
+    offset = products(arm)[2]
+    sent, missing = coverage(schedule(arm, steps), advice)
+    residual = missing * TOKENS
     mass = steps * total * TOKENS
     # For 90% coverage, 10 * residual <= mass + padding.
     padding = (max(0, 10 * residual - mass) + PAD - 1) // PAD * PAD
     return dict(
-        macs=steps * update + merge,
+        macs=(steps - offset) * update + fixed,
         projection_macs=mass,
-        advice_bits=sent * WORD,
+        advice_bits=sent,
         uncovered_macs=residual,
         pad_macs=padding,
     )
@@ -78,7 +67,7 @@ def screen(grade):
         if r["gain"] != 1.1:
             continue
         require(
-            r["arm"] in ARMS and r["phase"] in ("search", "confirm", "resolution"),
+            r["arm"] in PROGRAMS and r["phase"] in ("search", "confirm", "resolution"),
             "unexpected trial",
         )
         w = witness(r["arm"], r["step"])

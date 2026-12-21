@@ -22,6 +22,7 @@ def train(
     optimizer="adamw",
     cosine_steps=None,
     readout=None,
+    accumulation=1,
 ):
     checkpoints = tuple(checkpoints)
     require(
@@ -31,8 +32,21 @@ def train(
         "expected increasing checkpoints",
     )
     params = [p for p in model.parameters() if p.requires_grad]
-    optim = {"adamw": torch.optim.AdamW, "radam": torch.optim.RAdam}[optimizer]
-    opt = optim(params, lr=rate, betas=(0.9, 0.95), weight_decay=0.01)
+    require(
+        accumulation > 0 and all(n % accumulation == 0 for n in checkpoints),
+        "partial accumulation",
+    )
+    optim = {
+        "adamw": torch.optim.AdamW,
+        "radam": torch.optim.RAdam,
+        "sgd": torch.optim.SGD,
+    }[optimizer]
+    options = (
+        dict(momentum=0.9, nesterov=True)
+        if optimizer == "sgd"
+        else dict(betas=(0.9, 0.95))
+    )
+    opt = optim(params, lr=rate, weight_decay=0.01, **options)
     curve = []
     for step, x in enumerate(batches, 1):
         if cosine_steps is not None:
@@ -40,8 +54,12 @@ def train(
             opt.param_groups[0]["lr"] = rate * (
                 0.55 + 0.45 * math.cos(math.pi * (step - 1) / cosine_steps)
             )
-        opt.zero_grad(set_to_none=True)
-        loss(model, x).backward()
+        if (step - 1) % accumulation == 0:
+            opt.zero_grad(set_to_none=True)
+        value = loss(model, x)
+        (value if accumulation == 1 else value / accumulation).backward()
+        if step % accumulation:
+            continue
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
         if step == checkpoints[len(curve)]:

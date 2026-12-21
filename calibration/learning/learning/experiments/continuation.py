@@ -10,7 +10,13 @@ import torch
 from .. import corpus, require
 from ..device import setup
 from ..programs.transformer import Decoder
-from ..programs.updates import ARMS, adapt, predictor
+from ..programs.updates import (
+    ARMS,
+    PROGRAMS,
+    adapt,
+    run_program,
+)
+from ..programs.updates import predictor as predictor
 from ..tasks import enwik8 as task
 from ..train import loss, train
 
@@ -59,28 +65,33 @@ def run(text, valid, seed, width, phase, trials, meta):
         steps = (
             list(range(16 // scale, limit + 1, 16 // scale))
             if phase == "search"
+            and not PROGRAMS[arm].terminal
+            and limit % (16 // scale) == 0
             else [limit]
         )
         if phase == "resolution":
             steps = list(range(1, limit + 1))
         torch.manual_seed(seed + 300)
         model = adapt(start, arm)
-        values = train(
-            model, batches(limit, False), lr, steps, score, readout=predictor
-        )
+        values = run_program(model, arm, batches(limit, False), lr, limit, steps, score)
         yield dict(
             row,
             arm=arm,
             lr=lr,
             checkpoints=steps,
             loss=values,
-            trainable=sum(p.numel() for p in model.parameters() if p.requires_grad),
+            trainable=sum(
+                p.numel()
+                for p in model.parameters()
+                if PROGRAMS[arm].dense or p.requires_grad
+            ),
         )
 
 
 def pack(rows):
     """Keep the complete search grid inside one worker result."""
     first = rows[0]
+    require(all(r["checkpoints"] == first["checkpoints"] for r in rows), "mixed grid")
     common = {
         k: v
         for k, v in first.items()
@@ -123,6 +134,10 @@ def unpack(row):
     ]
 
 
+def locked(values):
+    return [(arm, float(lr), int(n)) for arm, lr, n in (v.split(",") for v in values)]
+
+
 def main(argv):
     p = argparse.ArgumentParser(prog="verity calibrate learning continuation")
     p.add_argument("phase", choices=("reference", "search", "confirm", "resolution"))
@@ -131,7 +146,7 @@ def main(argv):
     p.add_argument("--data", type=Path, default=os.getenv("REPO_RUN_DATA"))
     p.add_argument("--output", type=Path)
     p.add_argument("--width", type=int)
-    p.add_argument("--arm", choices=ARMS)
+    p.add_argument("--arm", choices=PROGRAMS)
     p.add_argument("--lr", type=float, choices=RATES)
     p.add_argument("--steps", type=int)
     p.add_argument(
@@ -141,13 +156,13 @@ def main(argv):
     gpu = a.device == "rocm"
     widths = (128, 256) if gpu else (16, 32)
     width = a.width or widths[-1]
-    if a.phase == "reference" and any((a.arm, a.lr, a.steps)):
+    if a.phase == "reference" and any(v is not None for v in (a.arm, a.lr, a.steps)):
         p.error("reference schedule is fixed")
     if a.phase == "confirm" and not a.lock and not (a.arm and a.lr and a.steps):
         p.error("confirmation requires a locked arm, lr and steps")
     if width not in widths or not a.data:
         p.error(f"provide data and one width from {widths}")
-    limit = a.steps or (512 if gpu else 64)
+    limit = a.steps if a.steps is not None else (512 if gpu else 64)
     trials = [
         (arm, lr, limit)
         for arm in ([a.arm] if a.arm else ARMS)
@@ -155,24 +170,26 @@ def main(argv):
     ]
     if a.lock:
         require(
-            a.phase in ("confirm", "resolution") and not any((a.lr, a.arm, a.steps)),
+            a.phase in ("confirm", "resolution")
+            and all(v is None for v in (a.lr, a.arm, a.steps)),
             "use locked settings for confirmation or resolution",
         )
-        trials = [
-            (arm, float(lr), int(n)) for arm, lr, n in (v.split(",") for v in a.lock)
-        ]
+        trials = locked(a.lock)
         require(len({x[0] for x in trials}) == len(trials), "duplicate arm")
     for arm, lr, n in trials:
         require(
-            arm in ARMS
+            arm in PROGRAMS
             and lr in RATES
             and 0 < n <= (1024 if gpu else 128)
-            and n % (16 if gpu else 2) == 0,
+            and (not PROGRAMS[arm].dense or n >= 2),
             "invalid trial",
         )
     if a.phase == "resolution":
         require(
-            a.lock and len({n for _, _, n in trials}) == 1 and trials[0][2] <= 32,
+            a.lock
+            and all(not PROGRAMS[arm].terminal for arm, _, _ in trials)
+            and len({n for _, _, n in trials}) == 1
+            and trials[0][2] <= 32,
             "resolution requires common locked length up to 32",
         )
     if gpu and a.phase == "search":

@@ -1,20 +1,13 @@
 """Adapt enwik8 sweep and continuation output to the same matrix-cost model."""
 
 from collections import Counter
-from functools import lru_cache
 
 from .. import require
-from ..matrices import layout, macs
+from ..matrices import macs, products
 from ..population import curve
 from .frontier import CHECK
 from .gain import compute
 from .reference import validate
-
-
-@lru_cache(None)
-def products(arm, width, depth, batch, context):
-    f, b, merge = layout(arm, width, depth, batch, context)
-    return f + b, merge
 
 
 def records(root, r):
@@ -39,7 +32,7 @@ def records(root, r):
             "unknown panel",
         )
     dims = tuple(r[k] for k in ("width", "depth", "batch", "context"))
-    full, _ = products("full", *dims)
+    full, _, offset = products("full", *dims)
     require(macs(full) == compute(r, 1), "inconsistent pretraining cost")
     prefix = Counter()
     step, merge = full, Counter()
@@ -64,7 +57,7 @@ def records(root, r):
             (start,) = r["steps"]
             require(start == (2048 if device == "rocm" else 256), "unknown start")
             prefix = Counter({shape: count * start for shape, count in full.items()})
-            step, merge = products(r["arm"], *dims)
+            step, merge, offset = products(r["arm"], *dims)
             program = f"{r['arm']}-{r['lr']}"
             observations = (
                 (panel, n, y) for n, y in zip(r["checkpoints"], r["loss"], strict=True)
@@ -78,5 +71,6 @@ def records(root, r):
         seed=r["seed"],
         fixed=fixed,
         update=step,
+        offset=offset,
         observations=observations,
     )

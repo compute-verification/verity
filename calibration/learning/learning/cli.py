@@ -12,6 +12,10 @@ def main(argv=None):
         from . import population
 
         return population.main(argv)
+    if argv and argv[0] == "build":
+        from . import build
+
+        return build.main(argv[1:])
     if argv and argv[0] == "coverage":
         from .conjectures import coverage
 
@@ -110,6 +114,9 @@ def main(argv=None):
         print("collect RUN FILE...   index enwik8 curves and matrix shapes")
         print("envelope RUN          compare saved programs by total matrix MACs")
         print("dot-bounds RUN        price literal covers of saved matrix products")
+        print(
+            "build             compile continuation matrix circuits and witnesses offline"
+        )
         print("coverage GRADE    screen enwik8 weight coverage and padding")
         print("regrade           score against measured reference curves")
         print("frontier          measure matched pretraining curves")
