@@ -1,381 +1,293 @@
-# What a verifier verdict establishes
+# The security argument for Verity
 
-**Read [Definitions](Definitions/README.md) first.** These are the mathematical claims to review. [Properties](Properties) states what particular functions establish. [Proofs](Proofs) contains the derivations. A successful build checks the implications, including any explicit assumptions.
+Could a prover produce convincing evidence for a permitted workload while doing something prohibited on the same devices? The verifier sees messages and its own inputs. The security claim concerns **everything the prover computed**, including work that contributed to none of those messages.
 
-| Implementation | What Lean checks | What still needs justification |
-|---|---|---|
-| [Computation](Properties/Computation.lean) | [A realized program reproduces the sends and cannot use future inputs](Proofs/Computation.lean) | Honest delivery, the initial information and freshness of inputs. Aborts at P can leave a prefix unexplained. |
-| [Period](Properties/Period.lean) | [The joint bound at a chosen verifier decision](Proofs/Period.lean) | Per-protocol errors, replay coverage, exclusion, honest performance and privacy |
-| [Policy](Properties/Policy.lean) | [Block and input limits](Proofs/Protocols/Policy.lean) | Which inputs are registered and what values they have |
-| [SPOT](Properties/SPOT.lean) | [The request uses the first challenge, intermediate commitment and second challenge in order](Proofs/Protocols/SPOT.lean) | Binding before sampling and the distribution of challenges |
-
-An optional [proof protocol](../evidence/Constructions/Flock/Properties.lean) specializes the [child obligation](Definitions/Protocols/SPOT.lean). Its [checkpoint theorem](../evidence/Constructions/Flock/Proofs.lean) assumes soundness of the supplied check.
-
-## Memory review
-
-**The bandwidth and space claims are drafts.** Start with [the hardware model](Definitions/Models/Hardware.lean). Use one placement and one legal pebbling of the actual circuit for both claims. Fix the devices, the time window and the information available before the challenge. [Hardware accounting](Proofs/HARDWARE.md#storage-and-memory-bandwidth) works through the counts and the assumptions when the circuit varies.
-
-| Question | Start here | Check the derivation |
-|---|---|---|
-| **PoUS** — What must already be stored when the address is chosen? | [Space](#5-pous) and [`Accounting.storage`](Proofs/Accounting/Consequences.lean). No standalone PoUS predicate has been chosen. | [`Storage.space` and `fresh`](Proofs/Accounting/Space.lean) use [recovery with corrections](Proofs/Accounting/Storage.lean). [Probes](Proofs/Accounting/Probes.lean) charges help that can depend on the address. |
-| **PoUB** — What must arrive before the receipt? | [Bandwidth](#6-poub) and [`Requires` and `Tradeoff`](Definitions/Protocols/PoUB.lean). The first lower-bounds incoming information. The second states a minimum receiver cost for each import budget. | [`required_incoming`](Proofs/Accounting/Memory.lean) relates information to deliveries. [`Accounting.bandwidth`](Proofs/Accounting/Consequences.lean) studies a specific eight-byte example. |
-
-**Check the connection to the code.** [`pous` and `poub`](../verity/Exchange/Protocols.lean) specify message order and take the tests as arguments. In `period`, the memory script receives its own inputs. If a claim concerns a declared value, show how the memory test refers to that same value. There is no memory theorem in [Properties](Properties) that derives these premises from a verifier verdict.
-
-**Try these cases first.** Can an empty device fetch just the requested word after learning the address? Can a warm cache supply the receipt with no new traffic? See [remote help](Proofs/Examples/Pebbling.lean), [the warm cache](Proofs/Accounting/Consequences.lean) and [the receipt width bound](Proofs/Protocols/PoUB.lean). For an HBM bandwidth claim, identify the link and duration, account for other routes, and justify how the deadline maps to ticks. The [fixed example](Proofs/Accounting/Fixed.lean) uses predictable probes. Fresh challenges require a separate argument.
-
-## One run or a family?
-
-A materialization statement identifies a value at a gate in **one** evaluated circuit. A recovery statement compares **many** inputs to the same prover. Fix the script, program, decision index, available inputs $X$ and comparison family $E$. Write $C_P(x,\rho)$ for the circuit obtained by unrolling prover program $P$ through this decision with inputs $x$ and random choices $\rho$. We shorten this to $C_P$ when the run is clear. The declaration $\hat C$ can differ from $C_P$.
-
-[The family theorem](Proofs/Period.lean) separates two obligations for a finite target $Y$.
-
-1. **Accounting.** Show that a positive, explained run satisfying all component relations yields one decoder $X\xrightarrow{c,k}Y$ valid throughout $E$. This implication needs proof even if each local check is correct.
-2. **Task model.** Show that membership in $\mathcal C_-$ requires the failure of $X\xrightarrow{c,k}Y$ on that same family. For training this can depend on an empirical conjecture.
-
-Together they bound positive verdicts for a prohibited family by the component errors plus unexplained positives. The comparison family and the weighted list of verifier runs play different roles. Keep aborts in the run list and specify what the target means wherever replay is missing. The theorem proves the implication and leaves both obligations explicit.
-
-The [network proof](Proofs/Accounting/Network.lean) recovers incoming values by tick given coverage of the cut. The [storage proof](Proofs/Accounting/Storage.lean) recovers a store from information sufficient to predict responses plus a bounded correction code. Both use unrestricted recovery. The [bandwidth proof](Proofs/Accounting/Tradeoff.lean) also charges receiver gates.
-
-## One period
-
-[AtPeriod](Properties/Period.lean) applies the three security goals to a compiled script and a decision index, counting from zero. Each run executes the verifier and attesters with supplied inputs and candidate prover packets. To explain the verdict at boundary $t$, replay one fixed prover program through rounds $[0,t)$. The [recorded theorem](Proofs/Period.lean) ties any reconstructed circuit and its evaluation to that exact prefix. Later aborts cannot erase it.
-
-| Verifier at this decision | Replay | Accounting |
-|---|---|---|
-| Positive | Matches | Bound failures of the individual relations on the same computation and explanation. |
-| Positive | Missing or inconsistent | Charge once to the allowance for unexplained positives. |
-| Negative or incomplete | Either | Keep the run in the denominator. It fails usefulness on a valid request. |
-
-For a fixed decision, let $u$ bound unexplained positives and $e_i$ bound positive, replayed runs violating relation $i$. If the feasible computations satisfying every relation exclude the prohibited set, [Lean proves](Proofs/Period.lean) a bound of $u + \sum_i e_i$ runs. Divide by the original number of runs for a rate. This gives no bound for choosing the decision after seeing the run.
-
-The experiment must represent real inputs, releases, replies and run weights faithfully. The [sampling argument](Proofs/Protocols/Period.lean) provides a way to bound one component. The [worked example](Proofs/ENFORCEMENT.md) still assumes successful local checks and physical observations. Usefulness needs a feasible honest implementation and a bound on failed or nonpermitted runs. Privacy needs an auditor view, authorized disclosure and a simulator proof for that same implementation.
-
-Write $X\xrightarrow{c,k}Y$ when one fixed circuit can recover $Y$ from $X$ throughout the chosen family with at most $c$ gates and $k$ additional bits per run. Write $X\xrightarrow{\infty,0}Y$ for unrestricted recovery with zero additional bits. This second relation applies directly to histories and observations. See [the notation and input conventions](Definitions/README.md#one-notation-for-recovery).
-
-[Unroll the prover](Definitions/Computation.lean) on the inputs it receives. The actual circuit $C$ has an evaluation $\tau$. The prover describes a circuit $\hat C$ and commits to claimed values $\hat\tau$, which can be incorrect. A hat always denotes a declaration. Write $\tau[g_1,\dots,g_k]$ for values in order, retaining repetitions.
-
-Fix the registered values $\theta$ and the decoder. On advice $a$, the decoder identifies $\hat C$ and only the references required by the chosen protocols. A fixed reference takes no advice. The verifier derives the references from the same advice for every check. A proof that relies on an early choice must establish when that choice became fixed. Private values can remain hidden.
-
-## How to read a resource claim
-
-Use the [three questions](../README.md) on the same computation and family of runs.
-
-| Question | What the proof must identify | A common overclaim |
-|---|---|---|
-| **Materialization** | The [actual sources](Definitions/Protocols/PoUW.lean), device and deadline for a declared value or a specified function of it | An early receipt implies the full data was present. |
-| **Causality** | What was [fixed before each challenge](Definitions/Computation.lean) and what can vary across continuations | A later delivery must depend on the new challenge. |
-| **Complexity** | The [inputs, cost model and joint lower bound](Proofs/Accounting/Tradeoff.lean) for producing the required values | Two uses of a value require two computations or transfers. |
-
-**Functional correspondence** connects runs. A source that carries the required bit on one run may fail to do so on another. When a bound needs one source to work throughout the family, prove that explicitly. Causality separately constrains which inputs that source can depend on.
-
-## 1. Registration and policy
-
-**Setup only.** The experiment fixes the initial history before the first period. For any two continuations $u,v$ of that history, including observations in different periods, [RegisteredAtSetup](Definitions/Protocols/Registration.lean) requires
-
-$$\mathrm{setup}(u)=\mathrm{setup}(v)\implies\theta_u=\theta_v.$$
-
-The entry identifiers and their values are fixed at setup. A commitment binds a value. Registration designates it for later reference. Policy decides which uses qualify for an exemption.
-
-The decoder supplies a partial map $r_a$ from declared gates to entries of $\theta$. On each run with $\langle P,V\rangle=1$, [registration consistency](Definitions/Protocols/Registration.lean) requires
-
-$$r_a(\hat g)=i \implies \hat\tau(\hat g)=\theta(i).$$
-
-The reference may name an input or a computed output. Two gates referring to the same entry agree, even across periods with different gate numbers. Naming an output says nothing about whether its producing equation holds. Registering newly computed values after setup would require an explicit policy for additions and when they take effect. Earlier work would still count. Reusing a proof about an earlier block also requires that the [old wiring and values](../verity/Circuit/Growth.lean) agree wherever that proof depends on them. A wire from an earlier result keeps its ordinary meaning.
-
-[Policy](Definitions/Protocols/Policy.lean) exempts only referenced primary inputs from the limit of $k$ distinct external sources per block. A computed source in another block still counts. The [matrix verifier](../evidence/Examples/Matrix/Run.lean) compares four commitments with the setup record. In this transparent encoding, equality of commitments implies equality of values. Setup supplies this record. [The joint proof](Proofs/Accounting/Enforced.lean) identifies the same four values in the bandwidth opening. Establishing their use by the actual multiplication is a separate obligation.
-
-**Choice matters.** With 0 and 1 registered, a single advice bit can select either value even at $k=0$. For fixed $\theta$ and public parameters, if $a$ has at most $2^r$ possibilities, any tuple of registered reads selected by that advice has at most $2^r$ possibilities jointly.
-
-Suppose the same advice selects the circuit, its $n$ blocks, the references and the operations to inspect. With at most $k$ other external bits per block, [the number of possible tuples](Proofs/Accounting/Declared.lean) of correctly evaluated results is at most
-
-$$2^r \cdot (2^k)^n = 2^{r+kn}.$$
-
-This counts the advice once, even when it changes the wiring. Applying the bound to claimed results requires a correctness argument. A fresh independent choice must also be accounted for.
-
-## 2. Network
-
-For each monitored direction and tick, $L$ lists the actual source gates delivered by the [pebbling](Definitions/Models/Hardware.lean). The decoder supplies the ordered declared references $\hat L$. The protocol fixes how to read each reference as a bit string $F(\hat g)$ from the same declaration.
-
-$$\hat L=[\hat g_1,\ldots,\hat g_m]\quad\implies\quad \tau[L]=F(\hat g_1)\Vert\cdots\Vert F(\hat g_m).$$
-
-[The relation](Definitions/Protocols/Network.lean) preserves order, repeated transfers and empty ticks. The [reference schedule](../evidence/Constructions/Link.lean) sends one existing commitment every other tick. Its frame contains a value byte and a blinding byte. The [port argument](Proofs/Accounting/Network.lean) takes accurate observation of the directed link as a premise. [Combining the checks](Proofs/Accounting/Enforced.lean) also requires the local report check, the clock and queue behavior and coverage of every incoming route.
-
-## 3. SPOT and its argument
-
-The decoder specifies blocks. Their boundary values all come from one $\hat\tau$. Let $M$ be the set of blocks with incorrect equations. For the sampled blocks $S$, the required implication is
-
-$$\langle P,V\rangle=1 \implies S\cap M=\varnothing$$
-
-up to the [child argument's error](Definitions/Protocols/SPOT.lean). The child must establish the exact statement selected by its parent. [Sampling](Definitions/Protocols/SPOT.lean) needs $M$ fixed before the challenge. In the [four-product example](../evidence/Examples/Matrix/Sampling.lean), sampling two adjacent tiles with a uniform start misses a nonempty $M$ with probability at most $1/2$.
-
-## 4. PoUW
-
-For a nominated multiplication in $\hat C$, let $z(x)$ be the ordered tuple of bits required by the protocol on run $x$. Read these bits from $\hat\tau_x$. For a Pearl+ hash query, include exactly the designated data positions in that query. An ordinary product, a salted product and their operands are different tuples.
-
-**1. Materialization.** On one run, the identified operation in $C$ receives the required bits in order. If $g_i$ supplies input $i$, then
-
-$$\forall i,\qquad \tau_x(g_i)=z_i(x).$$
-
-[Materialized](Definitions/Protocols/PoUW.lean) requires each source to exist. The Pearl+ construction still owes the argument from $\langle P,V\rangle=1$ to the relevant query, its timing and its inputs, up to a stated error. A digest alone cannot identify those gates.
-
-**2. Functional correspondence.** Fix a nonempty family $X$ of runs, for example varying the salt with the same circuit and initial state. For a block $S$ of actual gates, the claim is
-
-$$\forall i,\quad\exists g_i\in S,\quad\forall x\in X,\qquad \tau_x(g_i)=z_i(x).$$
-
-[match_inputs](Proofs/Protocols/PoUW.lean) proves this when the same source positions in $S$ materialize the tuple throughout $X$. Take $S=C$ for a claim about the whole circuit. If the source changes with the salt, or the unrolling changes, this deduction needs a separate argument. The construction must justify the size of $X$ and which inputs vary.
-
-**3. Joint complexity.** Let $R$ supply every input entering $S$ through fixed wires. Write $s$ for the number of computed gates in $S$. [Extracting the producers](Proofs/Accounting/Compute/Block.lean) gives $R\xrightarrow{s,0}z$ across $X$. A separate lower bound on recovery now applies directly.
+The protocols jointly constrain the relationship between the prover's declaration and its actual computation. Let $\mathcal E$ be the set of computations for which **one common explanation** satisfies all these constraints. The central question is whether
 
 $$
-\big(\forall c,\ R\xrightarrow{c,0}z \implies m\le c\big)
-\quad\Longrightarrow\quad m\le s.
+\mathcal H \cap \mathcal E \cap \mathcal C_- = \varnothing,
 $$
 
-If $R$ already contains $z$, the minimum is zero. If positions share producers, count their joint cost once. [Eight positions across two periods](Proofs/Examples/SharedWork.lean) require exactly two gates.
+where $\mathcal H$ is the feasible set and $\mathcal C_-$ is the prohibited set. We call this condition *exclusion*.
 
-[Replacing known values](Proofs/WORK.md) is a further argument. A cost bound alone does not identify which gates could be removed.
+**Lean proves a conditional soundness bound.** Under exclusion, the probability of a positive verdict on a feasible prohibited computation is at most the sum of the component errors and an allowance for unexplained verdicts. A deployment must justify those bounds and exclusion.
 
-### How SPOT and PoUW compose
+The [memory review](#memory-review) develops the space and bandwidth claims. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
-For a particular output bit, let $z$ be the claimed bit and $f$ the bit the specified operation should produce from its declared operands. On the same runs, [compose two equalities](Proofs/Protocols/PoUW.lean)
+```mermaid
+flowchart TD
+    V[Positive verdict on a feasible run] --> U[No matching replay]
+    V --> F[Matching replay with a failed relation]
+    V --> E[Matching replay with all relations satisfied]
+    U --> A[Unexplained verdict bound]
+    F --> B[Component error bounds]
+    E -->|Exclusion| S[Outside the prohibited set]
+```
 
-$$\underbrace{\tau(g)=z}_{\text{actual source}}\quad\land\quad
-  \underbrace{z=f}_{\text{declared equation}}\quad\Longrightarrow\quad \tau(g)=f.$$
+## Computational model
 
-The first equality needs evidence about the actual computation. The second needs correctness of the relevant equations. The conclusion preserves exactly the restrictions already proved on $g$. In particular, a delivery can identify a source without showing that the receiver computed the bit.
+| Symbol | Meaning |
+|---|---|
+| $P,V$ | A prover program and the verifier |
+| $\langle P,V\rangle=1$ | A positive verdict at the chosen verifier decision |
+| $C_P(x,\rho)$ | The circuit obtained by unrolling $P$ through a specified decision on inputs $x$ and random choices $\rho$ |
+| $\tau(g)$ | The evaluated bit at gate $g$ of $C_P$ |
+| $\hat C,\hat\tau$ | The declared circuit and the claimed values at its gates |
+| $\theta$ | Values designated at registration |
+| $\mathcal H,\mathcal C_+(w),\mathcal C_-$ | Feasible computations, permitted computations for workload $w$, and prohibited computations |
+| $\mathcal E$ | Computations admitting a common explanation |
 
-* **One multiplication.** [The matrix proof](Proofs/Accounting/Enforced.lean) treats the salted product and the ordinary result separately. Only the corresponding output positions need to match. For a fixed delivery schedule, sampling the same tile throughout the family suffices for that tile.
-* **Changing samples.** The [four-tile example](../evidence/Examples/Matrix/Sampling.lean) counts misses for one fixed incorrect set per history. [Sampling](Proofs/Protocols/SPOT.lean) takes the child implication as a premise. A bound on the number of missed equations cannot identify an actual source.
-* **Across periods.** A later equation may hold on an incorrect earlier operand. To infer an intended result, justify the inputs along the entire path, including uses of earlier outputs.
-* **Counting work.** In the [transparent example](Proofs/Examples/Realized.lean) even the correct salted and ordinary product bits can all come from primary inputs. In a [separate Boolean example](Proofs/Examples/SharedWork.lean) eight nominated positions share two computed gates. Neither example prices a hardware multiplication.
+**What ran.** The [prover program](Definitions/Computation.lean) starts with public and private inputs, registered values, prior state and randomness. It can receive external inputs, messages, fresh random bits and challenges over time. It branches on available bits. A send selects an existing bit. [Unrolling](Proofs/Unroll.lean) records each executed operation, even one whose output is never sent. An input can change which branch runs and hence the wiring of $C_P$.
 
-## 5. PoUS
+**What was declared.** A fixed decoder maps advice to $\hat C$ and the references the protocols need. The declaration can grow across periods. It may describe a computation retrospectively even if the protocol fixes particular values earlier. Evaluating $C_P$ on the actual inputs gives $\tau$. The equations of $\hat C$ can fail on $\hat\tau$. A proof about $\hat C$ needs an explicit relation to $C_P$ before it constrains actual work.
 
-At a [fresh address](Proofs/Accounting/Storage.lean) $i$, the designated block must return $\theta(i)$ by the deadline. Compare possible addresses from the same earlier state, including all later help. If all addresses succeed and $(\text{state},i)\xrightarrow{\infty,0}\theta(i)$, different stores require different states. [The storage proof](Proofs/Accounting/Space.lean) allows missed addresses and charges corrections.
+**Where and when.** A [placement](Definitions/Models/Hardware.lean) assigns each gate a device and a tick. A wire records a use. A *pebbling* records the copies held at the start of each tick and the ordered deliveries during it. A gate may read only available values. Recomputation uses a new gate. Two deliveries of the same bit count twice.
 
-## 6. PoUB
+Select a [block of the actual circuit](Proofs/Accounting/Blocks.lean) by devices and a time interval $[a,b)$. The hardware model bounds operations per device per tick, retained bits per device and deliveries per directed link per tick. All bounds apply to one placement and one legal pebbling. A block of $\hat C$ can span several devices and time intervals.
 
-**Which information had to reach the chip by the deadline?** Fix a family of runs, a receiving block of $C$ and a time window.
+### One period
 
-* $Z$ is the required function of the nominated data in $(\hat C,\hat\tau)$ and the public challenge. Specify it before examining the traffic.
-* $A$ is the starting fast memory and every other input available to the receiver.
-* $R$ is the ordered stream of bits delivered across the chosen boundary in that window.
+Fix a verifier decision before observing the run. In the security experiment, [replay](Properties/Period.lean) checks the messages against one fixed $P$ on the inputs released so far. The verifier need never see the program or its private inputs. A later abort preserves the [replayed prefix](Proofs/Period.lean). The [error bound](#composition) applies to that fixed decision. Reusing a result from an earlier period requires agreement on the [wiring and values](../verity/Circuit/Growth.lean) that result used.
 
-[PoUB requires at least $b$ bits for $Z$](Definitions/Protocols/PoUB.lean) when
+## Security goals
 
-$$ (A,R)\xrightarrow{\infty,0} Z \quad\text{and}\quad
-   \forall f,\quad (A,f(A,R))\xrightarrow{\infty,0} Z \implies |f(A,R)|\ge b. $$
+Fix the sets before interaction. Each $\mathcal C_+(w)$ must be disjoint from $\mathcal C_-$. Computations may lie in neither. The [definitions](Definitions/Goals.lean) allow the object being classified to be an individual computation or a whole family indexed by inputs. Choose the same object for all sets in an argument.
 
-Here $f$ has fixed output width and may perform arbitrary computation. Imagine replacing the stream by the shortest summary that still lets the receiver recover $Z$. Padding and duplicate deliveries cannot increase the minimum. Taking the stream itself gives $|R|\ge b$. This is a family bound for a fixed layout. It identifies neither individual bytes nor their eventual use by a particular kernel.
-
-**How to prove it.** Suppose the values in the actual block satisfy $\tau|_S\xrightarrow{\infty,0}Z$ and $Z$ takes at least $2^m$ values. If the starting cache has $s$ bits and all other inputs have $c$ bits, [required_incoming](Proofs/Accounting/Memory.lean) gives $b=\max(0,m-s-c)$. A summary with $k$ bits permits at most $2^{s+c+k}$ answers. The hardware proof traces every input of the block to the cache, an arrival or a local input. [matched_target](Proofs/Accounting/Memory.lean) supplies the first premise for a tuple located by PoUW in that same block across the same runs.
-
-**What the checker establishes.** Fix a seed and vary the eight-byte store. For each store, one early receipt must support both possible later openings. The [opening check](Proofs/Accounting/Bandwidth.lean) then fixes the early table to the two prescribed sketches. [all_receipts](Proofs/Accounting/Memory.lean) proves $m=16$ suffices as a lower bound. With eight cache bits and no other help this forces at least eight bits of traffic. The later opening can fetch additional bytes. A single successful opening gives a weaker statement. See [hardware assumptions and sampling error](Proofs/HARDWARE.md) and the [fixed probes](Proofs/Accounting/Fixed.lean).
-
-**Repeated reads.** Charge each period against its own starting cache. [Adjacent periods](Proofs/Accounting/Probes.lean) have additive physical traffic. [Two deliveries of one bit](Proofs/Examples/Pebbling.lean) together require only one bit of information in the example. A cached answer requires zero fresh bits. To claim HBM traffic, isolate that link or account for every other route in $A$. Fix or charge timing, addresses and control. Variable schedules need a separate argument.
-
-**Resealing.** A receipt of $r$ bits is itself a sufficient summary, so $b\le r$. For a stronger claim, identify the larger data-dependent tuple that had to be available before the deadline. If that tuple can be generated from $A$, its information bound is zero even when regeneration is costly. The resealing estimates motivate a separate question about the cost of generating it.
-
-### Compute and traffic together
-
-Keep the same $A,R,Z$ and family $X$. Let $r=|R|$ and let $w$ count operations in the actual receiving block. If fixed wires in the block or at its inputs carry $Z$ throughout $X$, [extract the receiving circuit](Proofs/Accounting/Tradeoff.lean). It witnesses
-
-$$(A,R)\xrightarrow{w,0}Z \quad\Longrightarrow\quad A\xrightarrow{w,r}Z.$$
-
-The second arrow counts the actual arrivals as extra bits. A [bandwidth assumption](Definitions/Protocols/PoUB.lean) says every $A\xrightarrow{c,r}Z$ requires $L(r)\le c$. Hence $L(r)\le w$. A receiver with at most $w_{\max}$ gates rules out any $r$ with $L(r)>w_{\max}$. A claim about bits per second also needs the duration and the measured link.
-
-[PoUB.tradeoff_iff](Proofs/Accounting/Tradeoff.lean) connects this statement to the minimum bit count for finite tuples. [Composition](Proofs/Complexity.lean) adds the budgets of successive recoveries on the same family and gate basis.
-
-In the [block proof](Proofs/Accounting/BlockCost.lean) the extra bits are distinct imported sources of the declaration. In PoUB they can encode arrivals at the actual receiver. Equating these two counts would require a separate argument.
-
-There is an important distinction between knowing and computing. $A$ supplies actual input bits. A compressed copy goes into $A$ in compressed form. Its decoder costs gates. $Z$ must be located at actual sources, since an arbitrary function of the block could itself perform the expensive computation for free.
-
-**One general lower bound.** If $d$ requested bit functions are pairwise distinct across $X$ and none is already an input wire in $A$, then $r+w\ge d$. Each requires a distinct delivery position or a distinct gate output. Repeated uses count once. This holds for a single-output Boolean gate basis, even allowing a sender that knows the answers. It puts no price on sender work. For a [solved example and the role of timing](Proofs/HARDWARE.md#when-can-a-transfer-replace-computation), see the two-period circuit.
-
-The same gates may also witness PoUW. Apply both bounds to the same computation. Adding their work charges requires a disjointness argument or a joint bound.
-
-## What counts as training?
-
-We study whether resource constraints compatible with inference can rule out
-efficient training. The benchmark asks how much unconstrained pre-training
-would be needed to match the improvement in a model's held-out perplexity.
-We then ask what every circuit attaining that improvement must compute.
-
-### Measuring progress in equivalent pre-training compute
-
-Let $F(e)$ be the lowest held-out byte perplexity we can replicate with
-unconstrained pre-training at compute budget $e$. A checkpoint with perplexity
-$p$ has **equivalent pre-training compute** $E(p)$, the least budget at which
-the frontier reaches $p$. Our enwik8 task asks a continuation to match the
-quality attainable with 10% more equivalent pre-training compute.
+**Soundness.** For any $P$ and $x$ with every continuation feasible, the remaining random choices must satisfy
 
 $$
-p_{\mathrm{final}} \le F\bigl(1.10 E(p_{\mathrm{start}})\bigr).
+\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\in\mathcal C_-\big]\le\delta.
 $$
 
-For example, if a checkpoint cost 150 units to train but its perplexity is
-attainable in 100, its target is $F(110)$. Actual expenditure enters the
-efficiency comparison separately. We estimate the frontier only over the
-range of measured budgets.
+This is a joint probability. The experiment counts every run, including refusals and aborts.
 
-### Training success
-
-Fix $n$ inputs $x_j$, a binary test $Q_j$ on each returned model and a required
-number of successes $h$. The same Boolean circuit $C$ operates on every input.
-[The task and the prohibited class](Definitions/Models/Training.lean) at gate
-budget $B$ are
+**Usefulness.** Choose one implementation $P_w$ per workload. For every valid request it must be feasible on every continuation and satisfy
 
 $$
-T(C) \iff \sum_{j=1}^{n} Q_j(C(x_j)) \ge h,
-\qquad
-C\in\mathcal C_{-} \iff T(C) \land |C|\le B.
+\Pr\big[\langle P_w,V\rangle=1 \ \land\ C_{P_w}\in\mathcal C_+(w)\big]\ge 1-\eta.
 $$
 
-For enwik8 each input supplies a checkpoint, training text and predetermined
-randomness. The program is fixed before evaluation. We assume it has no access
-to the evaluation text or a precomputed solution. The test evaluates the
-returned predictor on separate text.
+The [inference model](Definitions/Models/Inference.lean) illustrates how a permitted set can specify both behavior and resource limits.
 
-Write $T_{10}(C)$ for the +10% task. For **each** of ten estimates of $F$,
-at least seven of the same eight fresh starts must meet the target. The
-successful starts may differ across estimates. A target outside calibration
-support cannot certify a success.
-
-### The all-operand conjecture
-
-Each forward projection multiply-accumulate (MAC) reads a weight, an activation
-and a running sum. These values can share information. A single updated matrix
-can serve many tokens, and a partial sum can be recomputed from earlier products.
-We therefore price reconstruction **jointly**.
-
-* $m_C(U)$ counts the Boolean gates implementing MACs that read at least one
-  operand in $U$. Count each gate once.
-* $b(S)$ counts the distinct source bits of a collection $S$ of operand words.
-  Reading the same source twice adds no bits.
-* $X\xrightarrow{c,k} S$ means one decoder of at most $c$ Boolean gates recovers
-  every value in $S$ from the original input bits $X$, constants and at most $k$
-  additional bits. The decoder must work on every allowed input. Its wiring is
-  fixed, while the additional bits may depend arbitrarily on the input.
-
-**Conjecture.** Every successful continuation admits a collection $U$ that
-touches at least $G$ gates of MAC work. For every subset of $U$, recovery
-within $c$ gates requires at least $\beta$ extra bits per distinct source bit.
+**Privacy.** For these same implementations, each auditor $A$ must have one efficient simulator $S_A$ that works across all valid requests $x$ and workloads. For each such request,
 
 $$
-\forall C,\quad T_{10}(C)\implies
-\exists U,\quad m_C(U)\ge G
-\quad\land\quad
-\forall S\subseteq U,\ \forall k,\quad
-(X\xrightarrow{c,k}S)\implies k\ge\beta b(S).
+\operatorname{View}_A(x)\ \approx\ S_A(\operatorname{Disclose}_A(x)).
 $$
 
-**Scope.** A learner can improve by updating channel gains or normalization
-parameters while keeping the projection matrices fixed. The conjecture
-counts the effects visible at projection inputs. It gives no credit for
-the work that produced those updates outside the projections.
-
-**Falsification.** Exhibit a passing circuit for which **every** collection
-covering $G$ gates contains a subset recoverable below the claimed rate.
-A decoder for one subset rules out only collections containing it.
-[Replaying groups of tokens](Proofs/Training/Conjecture.md) can instead bound
-the work covered by any jointly hard collection.
-
-### Which efficient learners does this exclude?
-
-[Explore parameter regimes](../evidence/enwik8.html) by opening the file in a browser.
-The experiment evaluates one fixed learner across starts. If the wiring of $C_P$
-varies with the inputs, a proof must justify representing the family by that
-learner and account for the cost. One observed circuit cannot supply this step.
-
-Fix a total gate budget $B$. [The prohibited set](Definitions/Models/Enwik8.lean)
-contains exactly the learners that meet the continuation target within $B$.
-The block policy and the operand conjecture are separate from membership.
-
-$$
-\mathcal C_-(B)=\{C:T_{10}(C)\land |C|\le B\}.
-$$
-
-**Baseline.** With nonempty operand words, the [replay proof](Proofs/Training/Enwik8.lean)
-already excludes $B\le c$ under the conjecture alone. Recompute the entire learner
-from the free inputs and read every chosen word with zero extra bits.
-A successful learner this small would refute the conjecture.
-
-**What policy adds.** For $B>c$, suppose the joint evidence gives a single
-comparison learner in the same study reproducing the actual learner's predictions
-on all eight starts. It may use a different circuit. Each block costs at most $c$.
-Let $Q$ here be the total import allowance summed across blocks, counting each
-external source once per consuming block. For the hard collection, assume at most
-$L$ covered gates escape local accounting and at most $r$ covered gates can be
-charged per visible source bit. At the assumed rate of one half, success requires
-
-$$G\le L+2rQ.$$
-
-The [Lean proof](Proofs/Training/Enwik8.lean) applies the block decoder to
-whole visible words. A fixed cap of $k$ imports on $m$ blocks gives $Q=mk$.
-A rate cap of $\alpha$ per occupied gate and transfer overhead $h$ gives
-$Q=\alpha(B+h)$. The fixed cap alone gives no occupied-gate rate.
-
-When $L+2rQ<G$, the comparison learner cannot succeed. Matching predictions
-transfer the same loss test for every fit. Thus the number of verifier runs
-with $\langle P,V\rangle=1$ and a prohibited learner is at most the sum of
-the component error counts. Each run identifies a whole learner, separately
-from its eight evaluation starts. The conjecture, faithful experiment model,
-component errors, packing and transfer from joint evidence remain premises.
-A declaration matching a single observed run does not establish transfer.
-
-### Calibration and scope
-
-* **Learning target.** [The experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1)
-  screens eight recipes at matched budgets and replicates the best two on
-  four paired seeds. Two estimators, each fit on all four seeds and with each
-  seed omitted in turn, give ten sensitivity checks. They share observations.
-  A [schedule control](../../calibration/learning/PROTOCOL.md#starting-checkpoint-control)
-  tests whether the gain persists from a stronger checkpoint at equal cost.
-* **Work threshold.** Set $G$ to 1% of the forward projection gates in 16
-  full reference updates, rounded up. This absolute threshold is unchanged
-  by padding a candidate with frozen projections.
-* **Reconstruction.** Set $c=5.367\times10^{14}$ and $\beta=1/2$.
-  Under explicit replay and fan-out assumptions, [rank-six adapters in four
-  layers](Proofs/Training/Conjecture.md#how-replay-can-rule-out-every-large-collection)
-  cap the jointly hard work at less than 2.733% of the reference. This
-  challenges a 3% threshold if the learner passes. It leaves 1% open.
-
-[Lean states the experiment](Definitions/Models/Enwik8.lean) and proves
-[the exact negation](Proofs/Training/Frontier.lean). The numerical
-parameters are hypotheses. Establishing them at frontier scale would require
-evidence across model sizes, training budgets and algorithm families.
-
-### Naive slowdown for dense frontier training
-
-To estimate the scale of the effect on a conventional matrix product, assume each block pays
-the full joint price of its distinct incoming words, 16 bits per weight,
-16 per activation and 32 per partial sum. A block of $5.367\times10^{14}$
-gates admits 65,536 additional bits. For $w,a,s$ such words and $z$ free
-dot starts, the three index projections bound the assigned MAC count $M$.
-
-$$
-16w+16a+32s\le 65536,\qquad
-M^2\le wa(s+z)\quad\implies\quad M\le35673.28+30z.
-$$
-
-Each dot has one free start. At length 8,192 and 12,615 gates per MAC,
-[summing across blocks](../../calibration/learning/learning/witnesses/README.md#why-the-naive-bound-is-large)
-requires **at least 1,188,250 times the ordinary matrix gate count in provisioned capacity**.
-If the products account for one third of ordinary training gates and the
-charges survive shared blocks, that alone requires **at least 396,083 times the ordinary total training cost**.
-
-This calculation assumes whole MACs in fixed order. A [25-bit encoding](../../calibration/learning/learning/witnesses/README.md#cover-all-three-projection-operands)
-already challenges full price for the first 32-bit sum. The [Lean implication](Proofs/Training/README.md#from-selected-operand-hardness-to-a-gate-lower-bound)
-requires a packing argument and an import limit proportional to occupied
-gates to bound actual circuit size. Neither claim proves a wall-clock slowdown.
+The simulator receives only the authorized disclosure, which includes the verdict. The experiment specifies the observations, disclosure and comparison. Some [reference examples](../evidence/README.md) disclose private values.
 
 ## Composition
 
-Fix the [feasible, permitted and prohibited sets](Definitions/Goals.lean) before interaction. Use a family as the object of a claim that compares inputs. Each relation takes just its own arguments. [Combine them](Definitions/Composition.lean) on the same computation, placement, pebbling and common explanation $e$, including the decoder result and claimed values. Only then forget the explanation.
+Let $e$ contain the shared declaration, claimed values and any witnesses needed by the checks. Each relation uses only the parts it needs. [Composition](Definitions/Composition.lean) requires
 
-$$C\in\mathcal E\iff \exists e,\quad \bigwedge_i R_i(C,e).$$
+$$
+\mathcal E=\{C_P\mid \exists e,\ \forall i,\ R_i(C_P,e)\}.
+$$
 
-Each error bounds the joint event $\langle P,V\rangle=1$ and failure of a relation. [Count](Definitions/Finite.lean) every run, including refusals. If every run is feasible and $\mathcal H\cap\mathcal E\cap\mathcal C_- = \varnothing$, the sum of the errors bounds the probability of a positive verdict on prohibited computation. Otherwise also bound the remaining overlap.
+**The order of the quantifiers matters.** Suppose a memory check concerns one matrix and a computation check concerns another. Both checks could succeed without establishing that the multiplication used the matrix in memory. A common explanation must connect the two references to the same value. Any required timing of that choice belongs in the relations too.
 
-[Hardware](Definitions/Models/Hardware.lean), [inference](Definitions/Models/Inference.lean) and [training](#what-counts-as-training) give examples of the three sets. From `experimental/`, run `bash check.sh --definitions` with Lean 4.34.0 for the statements and `bash check.sh --accounting` for the derivations.
+Fix one explanation $e$ per run. Let $\delta_i$ bound the probability of a positive verdict with a matching replay but a false $R_i(C_P,e)$. Let $u$ bound the probability of a positive verdict with no matching replay. Count all such runs against soundness. Under feasibility and exclusion, [the period theorem](Proofs/Period.lean) gives
+
+$$
+\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\in\mathcal C_-\big]
+\le u+\sum_i\delta_i.
+$$
+
+On a matching replay with every relation true, $C_P\in\mathcal H\cap\mathcal E$. Exclusion rules out membership in $\mathcal C_-$. The [union bound](Proofs/Composition.lean) covers the remaining cases without an independence assumption. Lean [counts runs](Definitions/Finite.lean) with multiplicity. Dividing by the original nonzero count gives the displayed rates. If exclusion fails, the remaining overlap needs its own bound.
+
+## How to read a resource claim
+
+1. **Materialization.** Which bits must occur at which actual sources, on which devices, by what deadline?
+2. **Causality.** What was fixed before the challenge? Which later inputs could affect the response?
+3. **Complexity.** Given those inputs, how much work or additional information does producing the required tuple cost?
+
+For the last two questions, fix a family $\Omega$ of runs. Write
+
+$$
+X\xrightarrow{c,k}Y
+$$
+
+when [one fixed circuit](Definitions/Complexity.lean) with at most $c$ computed gates recovers the entire tuple $Y$ from $X$ and $k$ extra bits on every run in $\Omega$. The extra bits may depend arbitrarily on the run. Their production is free. Specify the gate basis, all input wires and whether constants are available. With free constants a single run gives no lower bound.
+
+Write $X\xrightarrow{\infty,0}Y$ when equal $X$ implies equal $Y$ throughout $\Omega$. For example, if $X$ is the history before a challenge, this [causality statement](Proofs/Causality.lean) says that later choices cannot change $Y$. It places no finite bound on work. For a common basis and family, [composition of decoders](Proofs/Complexity.lean) gives
+
+$$
+X\xrightarrow{c,k}Y \ \land\ Y\xrightarrow{d,b}Z
+\quad\Longrightarrow\quad X\xrightarrow{c+d,k+b}Z.
+$$
+
+These are upper bounds. A joint circuit may share intermediate results. Adding lower bounds requires justification that the same work cannot satisfy both claims.
+
+**When the circuit varies.** The [family theorem](Proofs/Period.lean) requires a decoder valid across the entire comparison family, derived from even one positive run satisfying all relations. The comparison family specifies where the decoder must work. The list of verifier runs supplies the error weights. A [common rule for each tick](Proofs/Accounting/Local.lean) is one way to justify this. Its inputs must include any control choices that convey information.
+
+## Protocol guarantees
+
+Registration, policy and SPOT constrain the declaration. Resource accounting connects selected facts about that declaration to the actual computation.
+
+### 1. Registration
+
+**Which values were fixed at setup?** The [registration relation](Definitions/Protocols/Registration.lean) fixes entry identifiers and values $\theta$ across all continuations of the same setup. A declaration may change which gates refer to them. For every reference,
+
+$$
+\operatorname{ref}(\hat g)=i\quad\Longrightarrow\quad\hat\tau(\hat g)=\theta(i).
+$$
+
+[Two references to one entry agree](Proofs/Protocols/Registration.lean), even when their gate numbers differ. A reference may name a computed output. Correctness of its producing equation still requires a proof. A construction must bind the references to the setup record and account for any [choices encoded by advice](Proofs/Accounting/Declared.lean).
+
+### 2. Policy
+
+**What fits in a declared block?** The [block policy](Definitions/Protocols/Policy.lean) assigns the computed gates of $\hat C$ to $n$ blocks. Each contains at most $c$ operations and reads at most $k$ distinct external sources after exempting registered primary inputs. A computed source from another block still counts, even if registered.
+
+[Lean proves these limits](Proofs/Protocols/Policy.lean) for the declaration given registration consistency. Transferring them to $C_P$ or a circuit reproducing its results requires another argument.
+
+### 3. SPOT
+
+**Which declared equations hold?** Let $M$ be the blocks with incorrect equations on the common assignment $\hat\tau$. For the sample $S$, the [child argument](Definitions/Protocols/SPOT.lean) must prove the exact request, including openings consistent with one assignment. With those openings bound to $\hat\tau$, the required implication outside the child error is
+
+$$
+\langle P,V\rangle=1 \quad\Longrightarrow\quad S\cap M=\varnothing.
+$$
+
+Suppose the history before sampling fixes $M$, and at each history any fixed nonempty set has miss probability at most $\epsilon$ over fresh challenges. [Lean bounds](Proofs/Protocols/SPOT.lean) the probability of a positive verdict with $M\ne\varnothing$ by $\epsilon$ plus the probability that the implication fails. The [two-stage script](Properties/SPOT.lean) orders the first challenge, intermediate commitment and second challenge. Each stage needs its own justification of binding and freshness.
+
+### 4. PoUW
+
+**Where do the declared values occur in the actual computation?** Proof of useful work relates a nominated tuple $z$ of declared bits to actual gates. The tuple can concern any selected multiplication, independently of SPOT's partition.
+
+* **Materialization.** On one run the [designated sources](Definitions/Protocols/PoUW.lean) of an observed operation carry the bits $z_i$. For Pearl+, deriving this from a verdict requires evidence of the relevant query, its inputs and its timing. A digest alone leaves that step open.
+* **Functional correspondence.** Across $\Omega$, [a common source](Proofs/Protocols/PoUW.lean) for each position in a block $B$ gives
+  $\forall i,\ \exists g_i\in B,\ \forall \omega\in\Omega,\ \tau_\omega(g_i)=z_i(\omega)$.
+  Choosing $g_i$ separately after observing each run would be weaker.
+* **Joint complexity.** If $X$ supplies every input to $B$ through fixed wires, [extracting its producers](Proofs/Accounting/Compute/Block.lean) gives $X\xrightarrow{s,0}z$ for $s$ computed gates in $B$. A lower bound on the cost of this recovery now applies to $s$. Repeated uses can share producers. An imported answer may cost zero local gates.
+
+**Composition with SPOT.** Suppose PoUW locates an output bit $\tau(g)=z$ and the relevant declared equations establish $z=f(\text{operands})$. Then $\tau(g)=f(\text{operands})$. To identify the function at $g$, both equalities must hold across the same family. The conclusion inherits exactly the restrictions established on the source and operands. [Bounding work](Proofs/WORK.md) requires the additional complexity argument.
+
+### Memory review
+
+Space concerns what must already be present when an address is chosen. Bandwidth concerns what must arrive during a window. **The same retained bit can support a space claim and eliminate a bandwidth claim.** Evaluate both on the same [hardware model](Proofs/HARDWARE.md#storage-and-memory-bandwidth).
+
+The [memory attester](../verity/Exchange/Protocols.lean) exchanges queries and responses with the prover and reports one bit to the verifier. The caller supplies the tests. The period script does not automatically pass its declaration to them. For either claim, the open implementation question is how this bit certifies a fact about the **same data** named by the declaration, on the specified devices, by the specified deadline.
+
+### 5. PoUS
+
+**How much information was available before the address was revealed?** Proof of useful space has a [conditional storage bound](Proofs/Accounting/Consequences.lean). The choice of a standalone protocol relation is open.
+
+Consider stores of $n$ words over an alphabet of size $q$. Fix the machine and prediction rule. For each store, vary the fresh address $i$ while holding the earlier history fixed. Suppose a common observation $Y$ and $i$ suffice to predict the word whenever the read succeeds by the deadline. Include in $Y$ all the help needed across the possible addresses.
+
+If $Y$ takes at most $N$ values on stores with at most $e$ missed addresses, [the number of such stores](Proofs/Accounting/Space.lean) is at most
+
+$$
+N(nq+1)^e.
+$$
+
+The proof records [up to $e$ corrections](Proofs/Accounting/Storage.lean) to the predicted words. If $Y$ consists solely of prior state and no address can fail, covering all $q^n$ stores requires at least $n\log_2 q$ bits of that state. For one fresh uniform address, the separate [fresh probe bound](Proofs/Accounting/Space.lean) counts successes across all stores and addresses.
+
+**What needs review.** An [empty device can fetch a requested word](Proofs/Examples/Pebbling.lean) after learning the address. To infer local storage, bound that later help. For a fixed placement and delivery schedule, the [probe argument](Proofs/Accounting/Probes.lean) counts a source produced before the cut once across alternative addresses. A later source may carry a different answer for each address. A deadline matters only insofar as it restricts those alternatives.
+
+### 6. PoUB
+
+**How much information must reach the receiver?** For proof of useful bandwidth, fix the receiving devices, time window and directed link.
+
+* $A$ contains the starting cache and all other inputs to the receiver apart from the measured stream.
+* $R$ is the fixed-width sequence of incoming bits on the link.
+* $Z$ is the required function of the declared data and initial challenge, due by the receipt deadline.
+
+The [information requirement](Definitions/Protocols/PoUB.lean) first asks for $(A,R)\xrightarrow{\infty,0}Z$. It then requires that for every $k$-bit summary $f$,
+
+$$
+(A,f(A,R))\xrightarrow{\infty,0}Z\quad\Longrightarrow\quad k\ge b.
+$$
+
+Taking the entire stream as the summary gives $|R|\ge b$. For a fixed circuit, placement and schedule, suppose $Z$ takes at least $2^m$ values and is recoverable from the block's computed values. With $s$ cache bits and $d$ other input bits, [counting observations](Proofs/Accounting/Memory.lean) gives $b=\max(0,m-s-d)$ as a lower bound.
+
+**Why regeneration matters.** If the cache suffices, [the information bound is zero](Proofs/Protocols/PoUB.lean). If $Z$ is only a short receipt, its own width caps the bound. A stronger argument can identify a larger tuple at actual wires and price the computation needed to regenerate it. Given fixed source positions and schedule, $r$ delivered bits and $w$ receiver operations, [extracting the receiver](Proofs/Accounting/Tradeoff.lean) gives $A\xrightarrow{w,r}Z$. Suppose the task has the tradeoff
+
+$$
+\forall c,r,\quad A\xrightarrow{c,r}Z\ \Longrightarrow\ L(r)\le c.
+$$
+
+A receiver with at most $w_{\max}$ operations rules out every $r$ with $L(r)>w_{\max}$. The tradeoff is a premise. This argument charges the decoder for expanding a compressed cache entry.
+
+**What needs review.** In the [receipt proof](Proofs/Accounting/Bandwidth.lean), the prover sends a receipt before learning which position to open. For each store the same receipt must support both possible openings. A single successful opening supplies less evidence. To infer a rate from high-bandwidth memory (HBM) into fast local memory, isolate that link, account for other routes, charge timing and address choices, and establish the elapsed time. Repeating the argument requires a fresh accounting of the cache at each boundary.
+
+### 7. Network
+
+**What crossed a monitored link?** At each tick on one directed link, let $L$ list the source gates of the delivered bits and $\hat L=[\hat g_1,\ldots,\hat g_m]$ the declared references in order. The [network relation](Definitions/Protocols/Network.lean) requires
+
+$$
+\tau[L]=\operatorname{encode}(\hat g_1)\Vert\cdots\Vert\operatorname{encode}(\hat g_m).
+$$
+
+Read $\tau[L]$ in order, including repeated bits. The encoding uses the common declaration. An empty list requires silence. [The port argument](Proofs/Accounting/Network.lean) assumes accurate observation of that direction. Inferring all arrivals at the selected devices requires covering every incoming route. The report also needs a justified clock and a rule relating queued traffic to delivery ticks.
+
+## What counts as training?
+
+The [enwik8 continuation experiment](Definitions/Models/Enwik8.lean) defines a prohibited set by a task and a gate budget.
+
+Let $F(e)$ be the best held-out byte perplexity on the unconstrained pretraining frontier at budget $e$. Let $E(p)$ be the least budget at which that frontier reaches perplexity $p$. The target for a starting checkpoint is
+
+$$
+p_{\mathrm{final}}\le F\big(1.10\,E(p_{\mathrm{start}})\big).
+$$
+
+One fixed learner must meet the target on at least seven of eight starts for **each** of ten frontier estimates. The seven may differ across estimates. A missing threshold cannot certify success. Write $T_{10}(C)$ for this test on learner circuit $C$. At a budget of $B$ computed Boolean gates, define
+
+$$
+\mathcal C_-(B)=\{C\mid T_{10}(C)\ \land\ |C|\le B\}.
+$$
+
+In the [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1) each input supplies a checkpoint, training text and predetermined randomness. The model assumes no access to the evaluation text or a precomputed solution. If $C_P$ varies with the input, applying this model requires a justified representation of that family as a learner, including its cost.
+
+### The all-operand conjecture
+
+A forward projection multiply-accumulate operation (MAC) reads a weight, an activation and a running sum. Let $m_C(U)$ count the Boolean gates implementing MACs that read at least one operand word in $U$, counting each gate once. Let $b(S)$ count the distinct source bits in words $S$. Let $X$ include the original inputs and constants.
+
+**Empirical hypothesis.** Every successful learner has a collection $U$ covering substantial work whose operands are jointly expensive to recover. For fixed $G,c,\beta$,
+
+$$
+\begin{aligned}
+T_{10}(C)\ \Longrightarrow\ \exists U,\quad &
+m_C(U)\ge G \quad\land\\
+&\forall S\subseteq U,\ \forall k,\quad
+(X\xrightarrow{c,k}S)\Rightarrow k\ge\beta b(S).
+\end{aligned}
+$$
+
+Recovery must be exact on **all allowed inputs**, beyond the eight scored starts. The [current conjecture](Definitions/Models/Enwik8.lean) uses $c=5.367\times10^{14}$ gates, $\beta=1/2$ and $G=158{,}208{,}556{,}321{,}997$ gates, one percent of the reference projection work rounded up. These are hypotheses. Work outside the annotated projections, such as updating normalization parameters, can improve the model without contributing directly to $G$. See [scope and falsification](Proofs/Training/Conjecture.md).
+
+### Which efficient learners does this exclude?
+
+**Baseline.** For nonempty operand words, the conjecture alone [excludes learners of size at most $c$](Proofs/Training/Enwik8.lean). Replaying such a learner would recover every selected word using zero extra bits.
+
+**What the policy adds.** For $B>c$, suppose the joint evidence for any feasible learner within budget supplies a comparison learner in the same study. It returns the identical predictor on each corresponding start. Its wiring is fixed, each block costs at most $c$, and the total allowance for imported bits is $Q$, summed across blocks.
+
+The [packing assumption](Proofs/Training/Bound.lean) controls reuse and splitting. Many MACs can reuse one operand. Some gates of a split MAC may never share a block with a whole operand. For every jointly hard collection, suppose we can select whole words visible in each block so that at most $r$ covered gates are charged per distinct selected source bit in that block. Allow at most $L$ covered gates to escape this count in total.
+
+A block with $k_j$ imports can [recover its selected words](Proofs/Accounting/BlockCost.lean) using at most $c$ gates and $k_j$ extra bits. At $\beta=1/2$ this allows at most $2k_j$ distinct selected bits. [Summing over blocks](Proofs/Training/Cost.lean), success requires $G\le L+2rQ$. Hence the **sufficient condition for exclusion** is
+
+$$
+L+2rQ<G.
+$$
+
+A fixed cap of $k$ imports per block gives $Q=nk$ for $n$ blocks. A separate rate bound of $\alpha$ per occupied gate with transfer overhead $h$ gives $Q=\alpha(B+h)$. The fixed cap alone yields a block-count bound. Partially filled blocks may execute far fewer than $c$ gates.
+
+The [end-to-end theorem `Study.sound`](Proofs/Training/Enwik8.lean) applies exclusion to the comparison learner and transfers the result by equality of predictions. Under the stated premises, the sum of component errors bounds positive verdicts on prohibited learners. Each verifier run identifies a whole learner. The eight starts belong to the learning test. Use the [parameter calculator](../evidence/enwik8.html) locally to inspect the inequality.
+
+## Status of the argument
+
+| Question | What Lean checks | What remains open |
+|---|---|---|
+| What did $P$ compute? | [Unrolling and replay](Proofs/Computation.lean) for a realized program | Faithful initial information, input releases and replay coverage |
+| How do claims combine? | [Joint error bound](Proofs/Composition.lean) and [period theorem](Proofs/Period.lean) | Concrete component errors and exclusion for the chosen sets |
+| What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | A PoUS relation and evidence that the attester establishes the premises for both protocols |
+| Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | The conjecture, faithful task model, packing and transfer from joint evidence |
+| Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | An implementation, error bound, disclosure model and simulator satisfying them together |
+
+Review [Definitions](Definitions/README.md) for the mathematical claims and [Properties](Properties) for statements about the implementation. [Proofs](Proofs) contains the derivations. With Lean 4.34.0, run these checks from [experimental](../README.md).
+
+```sh
+bash check.sh --definitions  # Mathematical statements
+bash check.sh --accounting   # Resource accounting without workload models
+bash check.sh --proofs       # Full experimental proof audit, including training
+```

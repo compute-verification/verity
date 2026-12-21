@@ -171,7 +171,7 @@ For imperfect success, [Accounting.storage](Accounting/Consequences.lean) counts
 
 Hold the seed fixed. First the prover sends one receipt. Only then is a position chosen. The window ends at receipt, so n = 1 and K = s + b + c. A later opening may fetch more information. [Store.root_fixed](Accounting/Bandwidth.lean) proves that if both continuations work for the same receipt, that receipt contains both registered sketches. [Store.sketch_identifies](Accounting/Sketch.lean) recovers one byte per group from the sketch given the other three.
 
-[Store.all_receipts](Accounting/Memory.lean) proves the [PoUB relation](../README.md#6-poub) for the early table. Applying [Requires.traffic](../Definitions/Protocols/PoUB.lean) shows that supporting both openings for **every eight-byte store** requires
+[Store.all_receipts](Accounting/Memory.lean) proves the [PoUB relation](../README.md#6-poub) for the early table. Applying [Requires.traffic](Protocols/PoUB.lean) shows that supporting both openings for **every eight-byte store** requires
 
 ```text
 16 ≤ s + b + c.
@@ -236,7 +236,7 @@ For two periods the payload is 512 bits. The exponent for incoming histories is 
 
 Fix the experiment, 𝓗, allowed set 𝒞₊, prohibited set 𝒞₋ and each claim before interaction. For a run use one actual trace, one placement and one common explanation e, including the same Ĉ wherever it is referenced. A sampled correct block can discharge a premise of another claim. All claims must hold for that same e. Independent witnesses for each claim need an agreement proof.
 
-[Security.joint, sound and compose](../Definitions/Composition.lean) give the [combined bound](../../README.md#the-argument). Claims about an earlier challenge still require evidence fixed at the corresponding point in the history.
+[Security.joint, sound and compose](Composition.lean) give the [combined bound](../../README.md#the-argument). Claims about an earlier challenge still require evidence fixed at the corresponding point in the history.
 
 ## Reproduce
 
