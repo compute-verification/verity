@@ -6,7 +6,7 @@ from __future__ import annotations
 import struct
 from bisect import bisect_left
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from types import MappingProxyType
 from typing import Protocol
@@ -141,10 +141,11 @@ class StepPlan:
 class Carry:
     """What one step leaves the next: ``tokens[(rank, request)][position]`` each generated input token, and
     ``caches[(rank, layer, cache, request)][position]`` each cache row written since the replay block began; a cache
-    row not held here is `Carried`."""
+    row not held here is `Carried`. `sampled_through` is the last target token position per request, excluding drafts."""
 
     tokens: Mapping[tuple[int, int], Mapping[int, Source]]
     caches: Mapping[tuple[int, int | None, str, int], Mapping[int, Source]]
+    sampled_through: Mapping[int, int] = field(default_factory=lambda: MappingProxyType({}))
 
 
 EMPTY = Carry(tokens=MappingProxyType({}), caches=MappingProxyType({}))
@@ -385,8 +386,7 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     if len(rows) > step.launch_tokens:
         raise Refused("advice-malformed", f"step {step.step}: {len(rows)} tokens launched at {step.launch_tokens}")
     rows += [None] * (step.launch_tokens - len(rows))
-    head, cont = _heads(c.drafting is not None, requests, step)
-    verifies = c.drafting is not None and any(s.start >= requests[s.request].prompt_tokens for s in step.spans)
+    head, cont, verifies = _heads(c.drafting is not None, requests, step, carry.sampled_through)
     fmt = "greedy" if all(requests[s.request].sampling is Sampling.GREEDY for s in step.spans) else "seeded"
     tokens = {k: dict(v) for k, v in carry.tokens.items()}
     caches = {k: dict(v) for k, v in carry.caches.items()}
@@ -418,21 +418,32 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
         raise Refused("wiring-inexpressible", f"step {step.step}: the ranks' kernels predict different launch counts")
     plan = StepPlan(step=step.step, replay_block=replay_block, launches=tuple(planned),
                     emits=outputs[0], replicas=tuple(outputs[1:]))
-    return plan, Carry(tokens=MappingProxyType({k: MappingProxyType(v) for k, v in tokens.items()}),
+    through = dict(carry.sampled_through)
+    for request, (_, position) in cont.items():
+        if position + 1 >= requests[request].prompt_tokens:
+            through[request] = position + 1
+    return plan, Carry(sampled_through=MappingProxyType(through),
+                       tokens=MappingProxyType({k: MappingProxyType(v) for k, v in tokens.items()}),
                        caches=MappingProxyType({k: MappingProxyType(v) for k, v in caches.items()}))
 
 
-def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step) -> tuple[list[int], dict[int, tuple[int, int]]]:
+def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step,
+           sampled_through: Mapping[int, int]) -> tuple[list[int], dict[int, tuple[int, int]], bool]:
     """The launch rows the head computes logits at, and each request's continuing row and position: the row whose
     sampled token is the request's next input."""
     head: list[int] = []
     cont: dict[int, tuple[int, int]] = {}
     i = 0
+    verifies = False
     for s in step.spans:
-        verifies = drafting and s.start >= requests[s.request].prompt_tokens
-        if verifies:
+        # V2 clears drafts at preemption. A prefix hit can leave only previously
+        # sampled output tokens to recompute. Its last row alone supplies logits.
+        tail = (s.request not in step.accepted and step.cached.get(s.request) == s.start
+                and sampled_through.get(s.request) == s.start + s.length - 1)
+        if drafting and s.start >= requests[s.request].prompt_tokens and not tail:
+            verifies = True
             accepted = step.accepted.get(s.request)
-            if accepted is None or accepted >= s.length:
+            if accepted is None or not 0 <= accepted < s.length:
                 raise Refused("advice-malformed", f"step {step.step}: request {s.request}'s accepted drafts")
             head += range(i, i + s.length)
             cont[s.request] = (i + accepted, s.start + accepted)
@@ -440,7 +451,7 @@ def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step) -> tuple[
             head.append(i + s.length - 1)
             cont[s.request] = (i + s.length - 1, s.start + s.length - 1)
         i += s.length
-    return head, cont
+    return head, cont, verifies
 
 
 def spans(rows: Sequence[LaunchRow], indices: Sequence[int]) -> tuple[Span, ...]:
