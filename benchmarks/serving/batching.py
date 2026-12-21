@@ -24,6 +24,25 @@ def padding(positions: Iterable[tuple[int, int]]) -> dict[str, Any]:
             "padded": [{"scheduled": a, "launched": b, "steps": n} for (a, b), n in sorted(padded.items())]}
 
 
+def _replacements(blocks: Iterable[set[frozenset[int]]], joined: Mapping[int, int],
+                  finished: Mapping[int, int]) -> int:
+    """Count new requests verifying with a peer whose earlier batch lost a request before this arrival."""
+    earlier: dict[int, int] = {}
+    replacements: set[int] = set()
+    for batches in blocks:
+        for batch in batches:
+            departure = min((earlier[r] for r in batch if r in earlier), default=None)
+            if departure is not None:
+                replacements.update(r for r in batch if joined[r] > departure)
+        # Only a later block can use these departures. A continuing request cannot be the one that finished.
+        for batch in batches:
+            first = min((finished[r] for r in batch if r in finished), default=None)
+            if first is not None:
+                for r in batch:
+                    earlier[r] = min(first, earlier.get(r, first))
+    return len(replacements)
+
+
 def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dict[str, Any]:
     """How often the requested number of measured requests verified drafts together.
 
@@ -39,7 +58,10 @@ def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dic
     target = workload.concurrency
     measured = set(requests)
     widths: Counter[int] = Counter()
-    blocks = set()
+    blocks: dict[int, set[frozenset[int]]] = {}
+    joined: dict[int, int] = {}
+    finished: dict[int, int] = {}
+    active: set[int] = set()
     digest = hashlib.sha256()
     boundary = -1
     step = 0
@@ -50,7 +72,18 @@ def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dic
             rec = A.parse(line)
             if closed:
                 raise ValueError("trailing advice")
-            if isinstance(rec, A.Boundary):
+            if isinstance(rec, A.Arrive) and rec.request in measured:
+                if rec.request in joined or rec.before_step != step:
+                    raise ValueError("invalid measured arrival")
+                joined[rec.request] = step
+                active.add(rec.request)
+            elif isinstance(rec, A.Finish) and rec.request in measured:
+                if rec.request not in active or rec.after_step != step - 1:
+                    raise ValueError("invalid measured departure")
+                active.remove(rec.request)
+                if rec.reason != "abort":
+                    finished[rec.request] = rec.after_step
+            elif isinstance(rec, A.Boundary):
                 if rec.boundary != boundary + 1 or rec.before_step != step:
                     raise ValueError("wrong boundary")
                 boundary = rec.boundary
@@ -62,12 +95,15 @@ def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dic
                 if len(spans) != len(rec.spans) or any(
                         spans.get(r, 0) < 2 or not 0 <= k < spans[r] for r, k in rec.accepted.items()):
                     raise ValueError("invalid draft verification")
-                width = sum(1 for s in rec.spans if s.request in measured
-                            and s.request in rec.accepted and not rec.padded_draft(s))
+                if not measured.intersection(spans) <= active:
+                    raise ValueError("measured request outside its lifetime")
+                batch = frozenset(s.request for s in rec.spans if s.request in measured
+                                  and s.request in rec.accepted and not rec.padded_draft(s))
+                width = len(batch)
                 if width:
                     widths[width] += 1
                     if width >= target:
-                        blocks.add(boundary)
+                        blocks.setdefault(boundary, set()).add(batch)
             elif isinstance(rec, A.Close):
                 if rec.before_step != step:
                     raise ValueError("wrong close")
@@ -75,7 +111,8 @@ def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dic
     if not closed or not step or digest.hexdigest() != row["advice_sha256"]:
         raise ValueError("missing or mismatched closed advice")
     return {"name": workload.name, "target": target, "peak": max(widths, default=0),
-            "verification_steps_by_width": dict(sorted(widths.items())), "blocks_at_target": len(blocks)}
+            "verification_steps_by_width": dict(sorted(widths.items())), "blocks_at_target": len(blocks),
+            "replacement_requests": _replacements(blocks.values(), joined, finished)}
 
 
 def audit(store: Path, records: Sequence[dict], closed: Sequence[dict],

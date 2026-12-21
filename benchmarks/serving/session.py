@@ -374,6 +374,7 @@ class Job:
     resume_every: int | None = None
     compile_once: bool = False
     require_decode_batch: bool = False
+    require_turnover: bool = False
     hook_control: bool = False
     require_paired: bool = False
     require_recorder_pairs: bool = False
@@ -505,7 +506,7 @@ class Job:
         issue = plan_issue(record) or replay_evidence(record["workloads"], closed, replayed, world, store=store)
         if issue:
             return benchmark().NO_EVIDENCE, issue
-        if not self.require_decode_batch:
+        if not (self.require_decode_batch or self.require_turnover):
             return None
         from verity_vllm.errors import Refused
 
@@ -518,6 +519,8 @@ class Job:
         for report in reports:
             if report["blocks_at_target"] < 2:
                 return "decode-batch-short", f"{report['name']} reached target in fewer than two blocks"
+            if self.require_turnover and not report["replacement_requests"]:
+                return "no-batch-turnover", f"{report['name']} never verified a replacement with a continuing request"
         return None
 
     def collect_close(self, elapsed: float) -> float | None:
@@ -695,6 +698,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--sample-storage", action="store_true", help="sample scratch and shared memory space every five seconds")
     s.add_argument("--require-decode-batch", action="store_true",
                    help="require the full requested MTP verification width in two replay blocks per workload")
+    s.add_argument("--require-turnover", action="store_true",
+                   help="also require a replacement and a continuing request to verify drafts together across blocks")
     s.add_argument("--resume-every", type=int, help="record a boundary every N steps and verify each request spans blocks")
     s.add_argument("--max-concurrency", type=int, help="cap client workers per workload")
     s.add_argument("--hook-control", action="store_true", help="measure before and after trace activation")
@@ -746,8 +751,9 @@ def job(a: argparse.Namespace) -> int:
             raise SystemExit(f"{option} needs this job's record, close and replay in order")
     if a.compile_once and ("close", "replay") not in zip(listed, listed[1:]):
         raise SystemExit("--compile-once needs consecutive close and replay")
-    if a.require_decode_batch and a.resume_every is None:
-        raise SystemExit("--require-decode-batch needs --resume-every")
+    if (a.require_decode_batch or a.require_turnover) and a.resume_every is None:
+        option = "--require-turnover" if a.require_turnover else "--require-decode-batch"
+        raise SystemExit(f"{option} needs --resume-every")
     if a.resume_every is not None:
         if not a.workloads:
             raise SystemExit("--resume-every needs explicit workloads")
@@ -757,7 +763,8 @@ def job(a: argparse.Namespace) -> int:
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     serving = set(listed) & {"plain", "settings", "record"}
     strict = a.require_paired or a.require_recorder_pairs
-    requests = traffic.workloads(workloads, a.rates, a.prompt_profile) if strict or serving else []
+    requests = (traffic.workloads(workloads, a.rates, a.prompt_profile, require_turnover=a.require_turnover)
+                if strict or serving else [])
     if a.hook_control:
         if serving != {"record"} or a.record or a.plain or strict:
             raise SystemExit("--hook-control requires recording as the only serving arm and no prior jobs")
@@ -786,7 +793,7 @@ def job(a: argparse.Namespace) -> int:
             made.append(stage_dir)
         session = Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, resume_every=a.resume_every, record=a.record, plain_job=a.plain,
-                   compile_once=a.compile_once, require_decode_batch=a.require_decode_batch,
+                   compile_once=a.compile_once, require_decode_batch=a.require_decode_batch, require_turnover=a.require_turnover,
                    hook_control=a.hook_control, require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
                    require_stable_stock=a.require_stable_stock,
                    response_mode=a.response_mode, window=a.window,

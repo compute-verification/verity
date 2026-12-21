@@ -71,7 +71,8 @@ def passes(group: Sequence[Workload]) -> Iterator[tuple[Workload, int]]:
         counts[w.name] += 1
 
 
-def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> list[Workload]:
+def workloads(text: str, rates: str = "", prompt_profile: str = "original", *,
+              require_turnover: bool = False) -> list[Workload]:
     """The comma-separated list ``text``, each entry's concurrency by default all its requests; ValueError naming an
     entry that is not ``DATASET[:SPLIT][@C][/E]`` of an input dataset or `W.SPELLED` and positive integers."""
     import input_datasets
@@ -100,7 +101,10 @@ def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> l
                 count = len(input_datasets.open(name, split))
             except input_datasets.Refused as err:
                 raise ValueError(f"workload {item!r}: {err}") from err
-        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS),
+        concurrency = int(c or count)
+        if require_turnover and not 2 <= concurrency < count:
+            raise ValueError(f"workload {item!r}: turnover needs at least two concurrent requests and more requests than workers")
+        out.append(Workload(name, split or "", concurrency, int(e or EVERY_STEPS),
                             offered[i] if offered else None, profiles[i]))
     return out
 

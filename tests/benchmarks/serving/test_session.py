@@ -687,6 +687,23 @@ def test_resume_interval_reaches_each_arm_and_replay(tmp_path, monkeypatch):
     assert F.main([*args, "--workloads", "4x16x24,1x64x24"]) == 0
 
 
+def test_turnover_needs_a_continuing_request_and_another_arrival(tmp_path, monkeypatch):
+    jobs = []
+    monkeypatch.setattr(F.Job, "__call__", lambda job, env: jobs.append(job) or 0)
+    args = ["job", "--out", str(tmp_path), "--job", "turnover", "--configuration", HUB,
+            "--checkpoint", str(tmp_path), "--phases", "record close replay", "--require-turnover"]
+    with pytest.raises(SystemExit, match="--resume-every"):
+        F.main([*args, "--workloads", "4x16x24@2"])
+    args.extend(["--resume-every", "4", "--workloads"])
+    for spec in ("4x16x24@1", "4x16x24", "4x16x24@2,2x16x24@2"):
+        with pytest.raises(ValueError, match="turnover"):
+            F.main([*args, spec])
+    assert not jobs
+    assert F.main([*args, "4x16x24", "--max-concurrency", "2"]) == 0
+    job, = jobs
+    assert job.require_turnover and job.workloads == "4x16x24@2/4"
+
+
 def test_compile_once_requires_an_ordered_current_recording(tmp_path, monkeypatch):
     jobs = []
     args = ["job", "--out", str(tmp_path), "--job", "compile", "--configuration", HUB,

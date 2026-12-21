@@ -232,6 +232,16 @@ shortfall fails the phase as `decode-batch-short` while preserving the
 individual replay verdicts. This measures whether the test reached a chosen
 width. A saturation study still needs a load sweep.
 
+Use `--require-turnover` to require the same width check plus a change in
+membership across replay blocks. For example, try
+`--workloads 3x16x20-40 --max-concurrency 2 --resume-every 4`. Count a
+replacement once when it arrives after a measured request finishes normally
+and verifies drafts with a continuing request in a later block. That continuing
+request must have verified drafts with the finished request in the earlier
+block. Both steps must reach the requested width. Separate waves and changes
+in row order alone fail this check. `decode_batches.json` reports the number
+of distinct replacement requests without their identifiers.
+
 This exercises preemption, KV restoration and tail recomputation. It does
 not imply a cache hit, peak batch size or a throughput result. The streaming
 `--window` option measures a time interval and is independent of replay blocks.
