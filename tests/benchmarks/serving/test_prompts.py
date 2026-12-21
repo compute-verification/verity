@@ -39,7 +39,7 @@ def test_prompt_transform_applies_before_fingerprinting_both_passes():
     w, = workloads("4x256x1", prompt_profile="shipping")
     args = dict(model="m", vocabulary=154880, rate=2.5, timing_seed=7, prefix_policy="shared")
     original = Traffic(**args)
-    modified = Traffic(**args, transform=lambda ids: list(reversed(ids)))
+    modified = Traffic(**args, transform=lambda _, ids: list(reversed(ids)))
     for warm in (False, True):
         a, offsets, before = original.prepare(w._replace(prompt_profile="original"), 0, warmup=warm)
         b, times, after = modified.prepare(w, 0, warmup=warm)
@@ -57,7 +57,7 @@ def test_profile_reaches_each_trial_arm(tmp_path):
 @pytest.mark.parametrize("changed", [[1] * 255, [154880] * 256])
 def test_prompt_transform_preserves_model_input_contract(changed):
     w, = workloads("1x256x1", prompt_profile="shipping")
-    traffic = Traffic(model="m", vocabulary=154880, transform=lambda _: changed)
+    traffic = Traffic(model="m", vocabulary=154880, transform=lambda _name, _ids: changed)
     with pytest.raises(ValueError, match="length or exceeded"):
         traffic.prepare(w, 0, warmup=False)
 
@@ -75,7 +75,7 @@ def test_shipping_round_trip():
     for seed in (0, 1):
         for body in w.requests("m", 154880, seed)[1]:
             text, answer = prompts.shipping(body["prompt"])
-            ids = encode(body["prompt"])
+            ids = encode("shipping", body["prompt"])
             assert len(ids) == 256 and tokenizer.decode(ids) == text
             assert len(tokenizer.encode(text + " " + answer, add_special_tokens=False).ids) == 257
             seen.add(tuple(ids))
@@ -86,7 +86,7 @@ def test_profile_crossover_uses_one_engine_and_separate_repeats():
     spec = ",".join(["1x256x1"] * 4)
     profiles = "original,shipping,shipping,original"
     listed = workloads(spec, prompt_profile=profiles)
-    traffic = Traffic(model="m", vocabulary=154880, prefix_policy="isolated", transform=lambda ids: list(reversed(ids)))
+    traffic = Traffic(model="m", vocabulary=154880, prefix_policy="isolated", transform=lambda _, ids: list(reversed(ids)))
     rows = traffic.preview(listed, None, warmup=True)
     assert [r["prompt_profile"] for r in rows] == profiles.split(",")
     assert [r["repeat"] for r in rows] == [0, 0, 1, 1]
@@ -114,3 +114,40 @@ def test_invalid_profile_plans_fail_before_serving():
     traffic.prepare(raw, 0, warmup=False)
     with pytest.raises(ValueError, match="missing encoder"):
         traffic.prepare(readable, 0, warmup=False)
+
+
+def test_extraction_uses_the_same_manifest_and_all_docks_in_order():
+    for seed in range(32):
+        tokens = [seed] * 256
+        prompt, reference = prompts.extract(tokens)
+        source = prompts.shipping(tokens)[0].splitlines()[:-2]
+        assert prompt.splitlines()[:-2] == source
+        cities = [line.split()[3] for line in source[1:]]
+        assert len(cities) == len(set(cities)) == 16
+        assert reference == ", ".join(cities) + "."
+    with pytest.raises(ValueError, match="Rx256xO"):
+        workloads("1x128x32", prompt_profile="extract")
+
+
+@pytest.mark.skipif(not os.getenv("GLM53_TOKENIZER_JSON"), reason="requires the pinned GLM-5.3 tokenizer")
+def test_mixed_readable_profiles_keep_wire_sampling_and_exact_token_budgets():
+    from tokenizers import Tokenizer
+
+    path = Path(os.environ["GLM53_TOKENIZER_JSON"])
+    encode = prompts.encoder("shipping,extract", path)
+    assert encode is not None
+    tokenizer = Tokenizer.from_file(str(path))
+    specs = workloads("256x256x32,256x256x32", prompt_profile="shipping,extract")
+    traffic = Traffic(model="m", vocabulary=154880, transform=encode)
+    seen = set()
+    for seed in (0, 1):
+        short, long = [traffic.prepare(w, 0, warmup=bool(seed))[0] for w in specs]
+        for body, one, many in zip(specs[0].requests("m", 154880, seed)[1], short, long, strict=True):
+            prompt, answer = prompts.extract(body["prompt"])
+            assert tokenizer.decode(many["prompt"]) == prompt
+            assert tokenizer.decode(one["prompt"]) == prompts.shipping(body["prompt"])[0]
+            assert one == dict(body, prompt=one["prompt"]) and many == dict(body, prompt=many["prompt"])
+            full = tokenizer.encode(prompt + " " + answer, add_special_tokens=False).ids
+            assert len(full) == 288 and full[:256] == many["prompt"]
+            seen.add(tuple(many["prompt"]))
+    assert len(seen) == 512

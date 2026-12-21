@@ -6,13 +6,13 @@ import hashlib
 import json
 import re
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from benchmarks import workload as W
-from benchmarks.serving.prompts import encoder, profile_plan
+from benchmarks.serving.prompts import Transform, encoder, profile_plan
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, Window, check_rate, isolate,
                                          measurement_window, rate_plan, request_arguments)
 
@@ -87,8 +87,8 @@ def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> l
                              "REQUESTSxPROMPTxOUTPUT, and positive integers")
         name, split, c, e = m.groups()
         s = W.SPELLED.fullmatch(name)
-        if profiles[i] == "shipping" and (s is None or s[2] != "256" or s[3] is not None):
-            raise ValueError("shipping needs a spelled Rx256xO workload")
+        if profiles[i] != "original" and (s is None or s[2] != "256" or s[3] is not None):
+            raise ValueError(f"{profiles[i]} needs a spelled Rx256xO workload")
         if s is not None and split is None:
             if any(s[hi] and int(s[hi]) < int(s[lo]) for lo, hi in ((2, 3), (4, 5))):
                 raise ValueError(f"workload {item!r}: a range LO-HI needs LO <= HI")
@@ -131,7 +131,7 @@ class Traffic:
 
     model: str
     vocabulary: int
-    transform: Callable[[Sequence[int]], list[int]] | None = None
+    transform: Transform | None = None
     seed: int = 0
     response_mode: str = "full"
     prefix_policy: str = "shared"
@@ -161,7 +161,7 @@ class Traffic:
             if self.transform is None:
                 raise ValueError(f"missing encoder for {w.prompt_profile}")
             for body in requests:
-                prompt = self.transform(body["prompt"])
+                prompt = self.transform(w.prompt_profile, body["prompt"])
                 if len(prompt) != len(body["prompt"]) or any(not 0 <= n < self.vocabulary for n in prompt):
                     raise ValueError("prompt transformation changed length or exceeded the model vocabulary")
                 body["prompt"] = prompt
@@ -204,7 +204,7 @@ class Traffic:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tokenizer", type=Path, help="pinned tokenizer.json for the shipping profile")
+    parser.add_argument("--tokenizer", type=Path, help="pinned tokenizer.json for readable profiles")
     parser.add_argument("--vocabulary", type=int, required=True)
     parser.add_argument("--workloads", default=WORKLOADS)
     parser.add_argument("--seed", type=int, default=0)
