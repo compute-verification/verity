@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from benchmarks.serving import traffic
 from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue
 from benchmarks.serving.evidence import replay_evidence
@@ -635,13 +636,15 @@ def job(a: argparse.Namespace) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     name = configuration(a.configuration)
     listed = phases(a.phases)
-    workloads = a.workloads or benchmark().WORKLOADS
+    workloads = a.workloads or traffic.WORKLOADS
     rates = rate_plan(workloads, a.rates, a.rate)
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
+    serving = set(listed) & {"plain", "settings", "record"}
+    requests = traffic.workloads(workloads, a.rates) if a.require_paired or serving else []
     if a.require_paired:
         if "figures" not in listed:
             raise SystemExit("--require-paired needs the figures phase")
-        counts = Counter(w.name for w in benchmark().workloads(workloads, a.rates))
+        counts = Counter(w.name for w in requests)
         if any(count < 2 for count in counts.values()):
             raise SystemExit("--require-paired needs at least two repeats of each workload")
     scratch = Path(tempfile.mkdtemp(prefix="verity-session."))

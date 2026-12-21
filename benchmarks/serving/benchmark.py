@@ -30,7 +30,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 from benchmarks import workload as W
 from benchmarks.serving import emissions
@@ -41,79 +41,11 @@ from benchmarks.serving.evidence import (Unmatched, cost, has_request_digests, p
 from benchmarks.serving.client import drive, post
 from benchmarks.serving.comparison import compare
 from benchmarks.serving.telemetry import DIAGNOSTICS
-from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
+from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate as isolate,
                                          measurement_window, rate_plan, traffic_arguments)
+from benchmarks.serving.traffic import (EVERY_STEPS, WORKLOADS, Traffic, Workload as Workload, engine_groups, passes,
+                                        request_digest as request_digest, request_hashes as request_hashes, workloads)
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
-
-WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
-WORKLOADS = "1x8x2,4x64x16,2x16x24/8,8x64x128@8"
-"""The default list, smallest first: one request of 8 prompt tokens decoding 2; four of 64 decoding 16; two crossing
-recorder boundaries every 8 steps; eight at once decoding 128."""
-EVERY_STEPS = 256
-
-
-class Workload(NamedTuple):
-    """An input dataset's requests (``dataset``, its ``split`` or all of it; `W.SPELLED` ``RxPxO`` for R token requests
-    of P prompt tokens decoding O), ``concurrency`` at a time, recorded with a boundary every ``every_steps`` steps;
-    written ``DATASET[:SPLIT][@C][/E]``."""
-
-    dataset: str
-    split: str
-    concurrency: int
-    every_steps: int
-    offered_rate: float | None = None
-
-    @property
-    def name(self) -> str:
-        suffix = "" if self.offered_rate is None else f"~{self.offered_rate}"
-        return f"{self.dataset}{':' + self.split if self.split else ''}@{self.concurrency}/{self.every_steps}{suffix}"
-
-    def schedule(self, model: str, vocabulary: int, seed: int, rate: float, timing_seed: int) -> W.Workload:
-        """Use the shared dataset clock. Arrival offsets are never sent to vLLM."""
-        w = W.workload({**W.PARAMETERS, "dataset": self.dataset, "split": self.split,
-                        "timing": "rate" if rate else "at-once", "rate": rate, "timing_seed": timing_seed},
-                       vocabulary, seed)
-        return W.Workload(w.identity, tuple((t, {**body, "model": model, "return_token_ids": True})
-                                            for t, body in w.requests))
-
-    def requests(self, model: str, vocabulary: int, seed: int) -> tuple[str, list[dict[str, Any]]]:
-        w = self.schedule(model, vocabulary, seed, 0, 0)
-        return w.identity, [body for _, body in w.requests]
-
-
-def engine_groups(listed: Sequence[Workload]) -> dict[int, list[Workload]]:
-    """Each recorder boundary interval needs its own engine, in first occurrence order."""
-    groups: dict[int, list[Workload]] = {}
-    for w in listed:
-        groups.setdefault(w.every_steps, []).append(w)
-    return groups
-
-
-def workloads(text: str, rates: str = "") -> list[Workload]:
-    """The comma-separated list ``text``, each entry's concurrency by default all its requests; ValueError naming an
-    entry that is not ``DATASET[:SPLIT][@C][/E]`` of an input dataset or `W.SPELLED` and positive integers."""
-    import input_datasets
-
-    out = []
-    offered = rate_plan(text, rates)
-    for i, item in enumerate(text.split(",")):
-        m = WORKLOAD.fullmatch(item.strip())
-        if m is None or not all(int(g) > 0 for g in m.groups()[2:] if g is not None):
-            raise ValueError(f"workload {item!r}: DATASET[:SPLIT][@CONCURRENCY][/EVERY_STEPS], a dataset's name or "
-                             "REQUESTSxPROMPTxOUTPUT, and positive integers")
-        name, split, c, e = m.groups()
-        if (s := W.SPELLED.fullmatch(name)) is not None and split is None:
-            count = int(s[1])
-        elif "x" in name and name.replace("x", "").replace("-", "").isdigit():
-            raise ValueError(f"workload {item!r}: REQUESTSxPROMPTxOUTPUT of positive integers, with no split")
-        else:
-            try:
-                count = len(input_datasets.open(name, split))
-            except input_datasets.Refused as err:
-                raise ValueError(f"workload {item!r}: {err}") from err
-        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS), offered[i] if offered else None))
-    return out
-
 
 def refusal(log: Path, rc: object, start: int = 0) -> tuple[str, str]:
     """The last refusal ``log`` names past byte ``start``, as (reason, detail), else (``exit rc``, its last line)."""
@@ -220,26 +152,6 @@ def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Pat
             "checkpoint_source": asdict(configuration.checkpoint.source), "installed": installed,
             "inventory": {"devices": list(devices), "driver": driver},
             "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
-
-
-def request_hashes(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None) -> tuple[str, str]:
-    """Hash ordered wire bodies without the host-local model path. Never publish the prompt bodies."""
-    digest = hashlib.sha256()
-    bodies = digest if arrivals is None else hashlib.sha256()
-    if arrivals is not None:
-        digest.update(json.dumps(arrivals, allow_nan=False).encode())
-        digest.update(b"\n")
-    for body in requests:
-        normalized = {k: v for k, v in body.items() if k != "model"}
-        line = json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode() + b"\n"
-        digest.update(line)
-        if arrivals is not None:
-            bodies.update(line)
-    return digest.hexdigest(), bodies.hexdigest()
-
-
-def request_digest(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None = None) -> str:
-    return request_hashes(requests, arrivals)[0]
 
 
 def on_path(environ: Mapping[str, str], site: str) -> str:
@@ -539,26 +451,6 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     traffic = {"rates": list(rates)} if rates else {"rate": a.rate}
     result["provenance"]["traffic"] = {**traffic, "timing_seed": a.timing_seed}
 
-    def prepare(w: Workload, repeat: int, evidence: dict[str, Any], *,
-                warmup: bool) -> tuple[list[dict], list[float] | None]:
-        rate = w.offered_rate or a.rate
-        scheduled = w.schedule(served["model"], vocab_size, a.seed + int(warmup), rate, a.timing_seed)
-        requests = [body for _, body in scheduled.requests]
-        if a.response_mode == "stream":
-            requests = [dict(body, stream=True, stream_options={"include_usage": True}) for body in requests]
-        arrivals = [t for t, _ in scheduled.requests] if rate else None
-        if not warmup:
-            evidence["dataset"] = scheduled.identity
-        key = "warmup" if warmup else "requests"
-        if a.prefix_policy == "isolated":
-            # Preserve tenant salts and arrival offsets before adding the repeat namespace.
-            evidence[f"{key}_before_isolation_sha256"] = request_digest(requests, arrivals)
-            requests = isolate(requests, w.name, repeat, warmup=warmup)
-        digest, bodies = request_hashes(requests, arrivals)
-        evidence[f"{key}_sha256"] = digest
-        evidence["warmup_bodies_sha256" if warmup else "bodies_sha256"] = bodies
-        return requests, arrivals
-
     store: Path | None = None
     if arm == "record":
         store = a.store
@@ -569,12 +461,10 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     # Publish the complete engine order before startup, even if no engine ever returns.
     result["provenance"]["workload_plan"] = [[w.name for w in group] for group in groups.values()]
     write_json(a.out / f"{arm}.json", result)
-    vocab_size = vocab(a.checkpoint)
-    if window is not None:
-        # Reject undersized datasets before an expensive engine startup.
-        for workload in dict.fromkeys(listed):
-            window.check_arrivals([t for t, _ in workload.schedule(
-                served["model"], vocab_size, a.seed, workload.offered_rate or a.rate, a.timing_seed).requests])
+    traffic_plan = Traffic(model=served["model"], vocabulary=vocab(a.checkpoint), seed=a.seed,
+                           response_mode=a.response_mode, prefix_policy=a.prefix_policy,
+                           rate=a.rate, timing_seed=a.timing_seed)
+    traffic_plan.validate_window(listed, window)
 
     publisher = Publisher(store, a.out / "store") if store is not None else None
 
@@ -585,7 +475,6 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             publisher.publish()
 
     ended: str | None = None
-    occurrences: dict[str, int] = {}
     for k, (every, group) in enumerate(groups.items()):
         if ended is not None:
             rows += [row(w.name, None, "not run", ended, workload=w._asdict()) for w in group]
@@ -611,19 +500,19 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         n = first_free(store) if store is not None else None
         boundary_tokens = 0
         try:
-            for w in group:
+            for w, repeat in passes(group):
                 if ended is not None:
                     rows.append(row(w.name, None, "not run", ended, workload=w._asdict()))
                     continue
-                repeat = occurrences.get(w.name, 0)
-                occurrences[w.name] = repeat + 1
                 more: dict[str, Any] = {"startup_s": startup_s, "repeat": repeat}
-                requests, arrivals = prepare(w, repeat, more, warmup=False)
+                requests, arrivals, evidence = traffic_plan.prepare(w, repeat, warmup=False)
+                more.update(evidence)
                 at = log.stat().st_size if log.exists() else 0
                 start, failed = time.monotonic(), None
                 try:
                     if a.warmup:
-                        warm, warm_arrivals = prepare(w, repeat, more, warmup=True)
+                        warm, warm_arrivals, evidence = traffic_plan.prepare(w, repeat, warmup=True)
+                        more.update(evidence)
                         t = time.monotonic()
                         drive(server, warm, w.concurrency, warm_arrivals)
                         more["warmup_s"] = time.monotonic() - t

@@ -24,6 +24,11 @@ def traffic_arguments(parser: argparse.ArgumentParser) -> None:
                         help="request vLLM prompt cache and engine timing details in every arm")
     parser.add_argument("--stock-scheduler", choices=SCHEDULERS, default="matched",
                         help="default leaves stock sequence and batched-token limits to vLLM")
+    request_arguments(parser)
+
+
+def request_arguments(parser: argparse.ArgumentParser) -> None:
+    """Input controls shared with the offline rehearsal, independent of server settings."""
     parser.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
                         help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
     parser.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")

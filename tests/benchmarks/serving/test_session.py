@@ -447,3 +447,10 @@ def test_replay_summary_only_publishes_known_divergence_categories():
         assert F.failure_reason("close", item) == "launch-diverged"
     first["divergence_kind"] = "private"
     assert F.failure_reason("replay", item) == "launch-diverged"
+
+
+def test_invalid_request_range_fails_before_checkpoint_staging(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "__call__", lambda *a: pytest.fail("entered GPU job"))
+    with pytest.raises(ValueError, match="LO-HI"):
+        F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+                "--phases", "checkpoint record", "--workloads", "1x8-2x4"])
