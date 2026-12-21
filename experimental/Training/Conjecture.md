@@ -84,4 +84,8 @@ annotation, loss and frontier thresholds are supplied to Study. Lean does
 not certify them. To use lowerBound.sound, Core still needs evidence that
 the same candidate satisfies `recoverable`, with the accounting exceptions bounded.
 The [offline screen](../../calibration/learning/learning/conjectures/coverage.py)
-uses matrix MACs. It cannot supply that Boolean gate premise.
+uses matrix MACs. For plain LoRA, [compare-cost](../../calibration/learning/PROTOCOL.md#compare-cost-without-pricing-every-operation)
+can instead compare partially priced circuits. Study.red_of_shared_cost
+proves that a strict saving on the priced part suffices when the other
+operations meet the ratio component by component. This assumes the same
+nonnegative prices and faithful decompositions of both circuits.

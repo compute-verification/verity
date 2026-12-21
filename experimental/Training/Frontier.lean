@@ -156,5 +156,30 @@ theorem red_iff : ¬s.conjecture ↔
     have h := floor a ok witness
     omega
 
+/-- Cancel unpriced operations at any common nonnegative gate prices. The
+    experiment supplies the two cost decompositions, a learning result and
+    the reconstruction witness. No bound on any individual price is needed. -/
+theorem red_of_shared_cost {J : Type} (a : A)
+    (ok : s.passes a) (witness : s.recoverable a)
+    (priced : A → Nat) (ops : List J) (uses : A → J → Nat) (price : J → Nat)
+    (candidate : s.size a ≤ priced a + (ops.map fun j => uses a j * price j).sum)
+    (baseline : priced s.reference +
+      (ops.map fun j => uses s.reference j * price j).sum ≤ s.size s.reference)
+    (strict : 4 * priced a < 5 * priced s.reference)
+    (shared : ∀ j ∈ ops, 4 * uses a j ≤ 5 * uses s.reference j) :
+    ¬s.conjecture := by
+  have rest : 4 * (ops.map fun j => uses a j * price j).sum ≤
+      5 * (ops.map fun j => uses s.reference j * price j).sum := by
+    clear candidate baseline
+    induction ops with
+    | nil => simp
+    | cons j js ih =>
+      have head := Nat.mul_le_mul_right (price j) (shared j (by simp))
+      have tail := ih (fun k h => shared k (by simp [h]))
+      simp only [List.map_cons, List.sum_cons, Nat.mul_add]
+      rw [Nat.mul_assoc, Nat.mul_assoc] at head
+      exact Nat.add_le_add head tail
+  exact s.red_iff.mpr ⟨a, ok, by omega, witness⟩
+
 end Study
 end Verity.Learning.Enwik8

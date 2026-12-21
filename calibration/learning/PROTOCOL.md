@@ -354,6 +354,42 @@ schedule specifies the wiring before training. Advice values depend on the
 run. Tiny synthetic tests observe BF16 reads and check covered bits, including
 corruption tests. These checks give no learning verdict.
 
+### Compare cost without pricing every operation
+
+~~~sh
+verity calibrate learning build --output pair --lock full,0.0003,16 --lock lora-6x8,0.003,17
+verity calibrate learning compare-cost pair
+~~~
+
+Use a fresh build with the full reference and plain LoRA programs at the
+reference batch size. The [comparison](learning/conjectures/comparison.py)
+prices dots, elementwise additions and BF16 conversions using the shared
+compiler. This includes the product and addition at final readout. Write
+$Q$ for this sum. For each remaining operation $j$, count occurrences $n_j$
+with the same shapes, types and constant arguments.
+
+Assume a fixed additive implementation with nonnegative unit costs $u_j$.
+The candidate costs at most $Q(A)+\sum_j n_j(A)u_j$, and the reference
+costs at least $Q(R)+\sum_j n_j(R)u_j$. Then
+
+$$
+4Q(A)<5Q(R),\qquad 4n_j(A)\le5n_j(R)\quad\text{for each }j
+\quad\Longrightarrow\quad 4|A|<5|R|.
+$$
+
+[Lean](../../experimental/Training/Frontier.lean) proves the implication
+given these cost decompositions. The command reports a sufficient test
+and a ratio upper bound. A kernel missing from the reference prevents
+this comparison. Failure to bound the ratio leaves the question open.
+
+The comparison treats static indexing and copies as wiring. It permits
+computing all LayerNorm gradients and discarding unused ones. It models
+gradient clipping and AdamW with common charges per step, per tensor and
+per scalar. Predetermined adapter initialization is a free input. A fused
+implementation, different operator pricing, paid random generation or
+different numerical semantics would need their own justification. The
+measured ROCm loss still needs to transfer to the chosen Boolean circuit.
+
 ### Cover all three projection operands
 
 ~~~sh

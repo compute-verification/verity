@@ -20,6 +20,10 @@ def main(argv=None):
         from . import build
 
         return build.main(argv[1:])
+    if argv and argv[0] == "compare-cost":
+        from .conjectures import comparison
+
+        return comparison.main(argv[1:])
     if argv and argv[0] == "coverage":
         from .conjectures import coverage
 
@@ -122,6 +126,7 @@ def main(argv=None):
             "build             compile continuation matrix circuits and witnesses offline"
         )
         print("projection-cover RUN  cover forward projection FMAs from a saved build")
+        print("compare-cost RUN  compare additive LoRA and reference costs")
         print("coverage GRADE    screen enwik8 weight coverage and padding")
         print("regrade           score against measured reference curves")
         print("frontier          measure matched pretraining curves")
