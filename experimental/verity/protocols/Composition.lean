@@ -7,12 +7,15 @@ variable {I : Inputs} {v : Party}
 
 /-- Both children start at the same round. Close periods outside parallel. -/
 def parallel (a b : Build I v Unit) : Build I v Unit := do
-  let start := (← get).rounds
+  let start ← get
   a
   let stop := (← get).rounds
-  modify fun s => {s with rounds := start}
+  modify fun s => {s with rounds := start.rounds}
   b
-  modify fun s => {s with rounds := max stop s.rounds}
+  modify fun s => {s with
+    rounds := max stop s.rounds
+    buildError := if s.decisions.length == start.decisions.length then s.buildError
+                  else some "close the period outside parallel"}
 
 /-- Close this period. The next one can still refer to earlier messages. -/
 def checkpoint : Build I v Unit := modify fun s =>

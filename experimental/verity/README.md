@@ -26,7 +26,7 @@ The verifier sees only the report. A [check](protocols/Spec.lean) contributes to
 
 **Visibility.** All sends in a round happen before any receives. The prover can use the address only in a later round. Of the earlier messages, each function can read only those it explicitly references. Validation checks that its sender had access to each one.
 
-**Periods.** A checkpoint closes a period. The next period can refer to earlier messages explicitly. Round numbers describe communication order. Measuring elapsed time requires a clock.
+**Periods.** A checkpoint closes a period. Place it after the parallel composition so the verdict covers all children. The compiler rejects a checkpoint inside either child. The next period can refer to earlier messages explicitly. Round numbers describe communication order. Measuring elapsed time requires a clock.
 
 ### What the compiler does
 

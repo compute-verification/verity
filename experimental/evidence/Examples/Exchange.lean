@@ -52,6 +52,15 @@ def hidden : Script Unit := do
 #guard ((build overlap).validate ["V","P"]).toOption.isNone
 #guard ((build overlap).issueFrom "V" "outer" |>.validate ("outer" :: names)).toOption.isSome
 
+-- A child cannot publish a verdict while its sibling is still running.
+#guard
+  let closed : Script Unit := do
+    check (pure fun _ => true)
+    checkpoint
+  let invalid := build (parallel closed overlap)
+  (invalid.validate names).toOption.isNone &&
+    ((build (parallel overlap closed)).validate names).toOption.isNone
+
 -- Replay the same deliveries through each extracted local algorithm.
 def replay (stop : Bool) : Bool := Id.run do
   let some r := play stop | return false

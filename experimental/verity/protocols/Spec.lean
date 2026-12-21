@@ -74,6 +74,8 @@ structure Protocol (I : Inputs) (verifier : Party) where
   rounds : Nat := 0
   messages : Array (ScheduledMessage I) := #[]
   decisions : List (Decision (I verifier)) := []
+  /-- Once flattened, the schedule no longer records which child closed a period. -/
+  buildError : Option String := none
 
 /-- Checks accumulate only while building the current period. Closing
     it moves the combined test into the schedule exactly once. -/
@@ -115,6 +117,7 @@ def Protocol.available (s : Protocol I v) (p : Party) (before : Nat) (k : Key) :
   s.messages[k.id]?.any fun m => m.key == k && m.round < before && m.visible p
 
 def Protocol.validate (s : Protocol I v) (names : List Party) : Except String Unit := do
+  if let some reason := s.buildError then throw reason
   unless names.Nodup && names.all (fun p => !p.isEmpty) && names.contains v do
     throw "invalid party list"
   for m in s.messages, id in [:s.messages.size] do
