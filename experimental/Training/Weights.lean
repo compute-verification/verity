@@ -42,7 +42,31 @@ def weights (τ : W → C.Trace) (A : List m.Use) (w : W) (p : m.Positions A) : 
 def phi3 (eval : ∀ {a}, Op a → Bits a → Bool) (free : W → I → Bool)
     (τ : W → C.Trace) (p q gates bits : Nat) : Prop :=
   0 < p ∧ p ≤ q ∧ ∃ A : List m.Use, A.Nodup ∧ p * m.total ≤ q * m.mass A ∧
-    reconstruct eval free (m.weights τ A) gates bits
+    (free ⟶[eval, gates, bits] m.weights τ A)
+
+/-- A decoder may leave at most h gates of MAC work uncovered. Adding
+    trivially recoverable uses cannot increase this allowance. -/
+def coversExcept (eval : ∀ {a}, Op a → Bits a → Bool) (free : W → I → Bool)
+    (τ : W → C.Trace) (h gates bits : Nat) : Prop :=
+  ∃ A : List m.Use, A.Nodup ∧ m.total ≤ m.mass A + h ∧
+    (free ⟶[eval, gates, bits] m.weights τ A)
+
+/-- Above the allowance this is exactly Φ₃ with a candidate-specific
+    numerator. Below it the empty selection is allowed by coversExcept. -/
+theorem coversExcept_iff (eval : ∀ {a}, Op a → Bits a → Bool) (free : W → I → Bool)
+    (τ : W → C.Trace) {h gates bits : Nat} (small : h < m.total) :
+    m.coversExcept eval free τ h gates bits ↔
+      m.phi3 eval free τ (m.total - h) m.total gates bits := by
+  have pos : 0 < m.total := by omega
+  constructor
+  · rintro ⟨A,once,cover,decoder⟩
+    refine ⟨by omega, Nat.sub_le _ _, A, once, ?_, decoder⟩
+    rw [Nat.mul_comm (m.total - h)]
+    exact Nat.mul_le_mul_left _ (by omega)
+  · rintro ⟨_,_,A,once,cover,decoder⟩
+    rw [Nat.mul_comm (m.total - h)] at cover
+    have enough := Nat.le_of_mul_le_mul_left cover pos
+    exact ⟨A,once,by omega,decoder⟩
 
 variable {n c k t p q : Nat}
   (eval : ∀ {a}, Op a → Bits a → Bool) (free : W → I → Bool)

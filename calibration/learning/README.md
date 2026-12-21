@@ -314,6 +314,18 @@ dimensions (zero when unused). Every rule respects c independently.
 This tests an additive conjecture. A smaller cap eliminates more proposed
 hardness values. An enforced circuit-size bound requires a separate argument.
 
+## Screen the weights conjecture
+
+Run `verity calibrate learning coverage scored.json` on the JSON produced by
+the frozen enwik8-v1 regrade below. Compare the [absolute allowance](../../experimental/Training/Conjecture.md)
+with 90% coverage after charging extra frozen square projections. The screen
+uses continuation matrix work including the final merge. It gives the decoder
+the initial BF16 views and supplies up to 65,536 more BF16 words, counting a
+word once across all tokens of one update. Its wiring uses zero computed gates.
+The uncovered count is an upper bound for this particular choice of witness.
+Keep search and resolution hits exploratory. A negative search establishes
+no hardness bound. A MAC estimate alone cannot refute the Boolean conjecture.
+
 ## Continued pretraining
 
 Use `verity calibrate learning continuation` for the paired +10% effective

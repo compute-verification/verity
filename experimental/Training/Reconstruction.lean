@@ -1,3 +1,4 @@
+import Causality
 import Protocol
 import Accounting.Compute.Conditional
 import Policy
@@ -17,10 +18,72 @@ def reconstruct (eval : ∀ {a}, Op a → Bits a → Bool)
   ∃ advice : W → Bits k, fits eval (fun _ => True)
     (fun w => Sum.elim id (Sum.elim (free w) (advice w))) y c
 
+/-- The arrow has one fixed circuit across the whole input type W. The
+    evaluator fixes the Boolean basis. Gate budget first, advice second. -/
+scoped notation:50 X:51 " ⟶[" e ", " c ", " k "] " Y:51 => reconstruct e X Y c k
+scoped notation:50 X:51 " ↛[" e ", " c ", " k "] " Y:51 => ¬ reconstruct e X Y c k
+
+/-- Infinite budget means some finite circuit, with no prescribed gate cap. -/
+scoped notation:50 X:51 " ⟶[" e ", " "∞" ", " k "] " Y:51 =>
+  ∃ budget : Nat, reconstruct e X Y budget k
+scoped notation:50 X:51 " ↛[" e ", " "∞" ", " k "] " Y:51 =>
+  ¬ ∃ budget : Nat, reconstruct e X Y budget k
+
+/-- Read the existing causality relation in input-to-output order. -/
+scoped infix:50 " determines " => Security.FixedBy
+
+/-- The converse would need an expressive basis and suitable finiteness. -/
+theorem arrow_determines {eval : ∀ {a}, Op a → Bits a → Bool}
+    {X : W → I → Bool} {Y : W → O → Bool} (h : X ⟶[eval, ∞, 0] Y) :
+    X determines Y := by
+  obtain ⟨_,msg,d,_,feed,read,ok⟩ := h
+  intro u v same
+  have empty : msg u = msg v := funext fun i => Fin.elim0 i
+  rw [← ok u trivial, ← ok v trivial]
+  simp only [same, empty]
+
+/-- Same comparison as security.Complexity, with both constants included
+    in X. Only the parentheses in the input wiring differ. -/
+theorem reconstruct_iff (eval : ∀ {a}, Op a → Bits a → Bool)
+    (X : W → I → Bool) (Y : W → O → Bool) :
+    (X ⟶[eval, c, k] Y) ↔ Complexity.Possible eval (fun _ => True)
+      (fun w => Sum.elim (id : Bool → Bool) (X w)) Y c k := by
+  constructor
+  · rintro ⟨msg,d,b,feed,read,ok⟩
+    let route : Bool ⊕ (I ⊕ Fin k) → (Bool ⊕ I) ⊕ Fin k :=
+      Sum.elim (Sum.inl ∘ Sum.inl) (Sum.elim (Sum.inl ∘ Sum.inr) Sum.inr)
+    refine ⟨msg,d,b,route ∘ feed,read,?_⟩
+    intro w hw
+    have eq : Complexity.joint (fun v => Sum.elim id (X v)) msg w ∘ (route ∘ feed) =
+        Sum.elim id (Sum.elim (X w) (msg w)) ∘ feed := by
+      funext i
+      simp only [Function.comp_apply]
+      rcases feed i with a | (a | a) <;> rfl
+    rw [eq]
+    exact ok w hw
+  · rintro ⟨msg,d,b,feed,read,ok⟩
+    let route : (Bool ⊕ I) ⊕ Fin k → Bool ⊕ (I ⊕ Fin k) :=
+      Sum.elim (Sum.elim Sum.inl (Sum.inr ∘ Sum.inl)) (Sum.inr ∘ Sum.inr)
+    refine ⟨msg,d,b,route ∘ feed,read,?_⟩
+    intro w hw
+    have eq : Sum.elim id (Sum.elim (X w) (msg w)) ∘ (route ∘ feed) =
+        Complexity.joint (fun v => Sum.elim id (X v)) msg w ∘ feed := by
+      funext i
+      simp only [Function.comp_apply]
+      rcases feed i with (a | a) | a <;> rfl
+    rw [eq]
+    exact ok w hw
+
+theorem arrow_iff_K (eval : ∀ {a}, Op a → Bits a → Bool)
+    (X : W → I → Bool) (Y : W → Bits n) :
+    (X ⟶[eval, c, k] Y) ↔ Complexity.K eval (fun _ => True)
+      (fun w => Sum.elim id (X w)) Y c ≤ k :=
+  (reconstruct_iff eval X Y).trans (Complexity.K_le eval _).symm
+
 theorem reconstruct.project {eval : ∀ {a}, Op a → Bits a → Bool}
     {free : W → I → Bool} {y : W → O → Bool}
-    (small : reconstruct eval free y c k) {J : Type} (read : J → O) :
-    reconstruct eval free (fun w => y w ∘ read) c k := by
+    (small : free ⟶[eval, c, k] y) {J : Type} (read : J → O) :
+    free ⟶[eval, c, k] (fun w => y w ∘ read) := by
   obtain ⟨advice,q,price,feed,out,h⟩ := small
   exact ⟨advice,q,price,feed,out ∘ read,fun w hw =>
     congrArg (fun f => f ∘ read) (h w hw)⟩
