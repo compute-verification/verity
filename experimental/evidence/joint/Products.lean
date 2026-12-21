@@ -1,7 +1,6 @@
 import Rows
 import Constructions.Accounting.Compute
-import Constructions.Accounting.Memory
-import PousVerifier.Challenge
+import Store
 import Examples.Projection
 
 namespace Joint
@@ -44,34 +43,10 @@ def operands (body openings : ByteArray) : Except String Operands := do
   unless right == other do throw "different registered operands"
   return ⟨right,fun j => if j == 0 then a else b⟩
 
-structure Store where
-  reg : Registration
-  blocks : Array ByteArray
-  leaves : Array ByteArray
-
 def register (encoded right : ByteArray) : Except String Store := do
-  unless encoded.size == 88 + 8*BLOCK_BYTES do throw "store size"
-  let blocks := (Array.range 8).map fun j => encoded.extract (88+j*BLOCK_BYTES) (88+(j+1)*BLOCK_BYTES)
   let params : PousVerifier.P2.Params := ⟨W,C0,4,2⟩
   let expected ← PousVerifier.Commit.commit params (right ++ Poub.zeros (params.wBytes-right.size))
-  unless expected == encoded.extract 0 64 do throw "registered operand"
-  let (reg,leaves) ← P2Store.register "cpu".toUTF8 expected (encoded.extract 64 88) blocks
-  return ⟨reg,blocks,leaves⟩
-
-def memory (store : Store) (seed : ByteArray) (position : Bool) : Except String Bool := do
-  let s ← bits 64 seed
-  let r := store.reg
-  let id := PousVerifier.Challenge.auditId seed (Poub.zeros 32) 0
-  let key := PousVerifier.Challenge.auditKey seed id (Poub.zeros 32) r.root r.salt
-  let some j := PousVerifier.Challenge.index key r.blocks 0 | throw "memory request"
-  if h : j < 8 then
-    let x : ∀ p, P2Store.input p
-      | prover => (store.blocks,store.leaves,Poub.zeros Poub.SALT_BYTES)
-      | attester 0 => (r,⟨j,h⟩,s,fun _ => position)
-      | verifier | attester (_+1) => ()
-    let a := P2Store.protocol (O := Done)
-    return a.run x (a.order.assign (fun _ => ()) (fun _ => false))
-  else throw "memory index"
+  Store.read encoded expected
 
 structure Product where
   roots : Roots

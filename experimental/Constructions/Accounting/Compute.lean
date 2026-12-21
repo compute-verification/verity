@@ -10,7 +10,7 @@ namespace Verity.PearlPlus
 open Parties
 
 abbrev k := 1024
-abbrev rowBytes := 4*k + HM96_SALT
+private abbrev rowBytes := 4*k + HM96_SALT
 abbrev size := rowBytes*2 + 64 + HM96_SALT
 
 /-- The verifier builds the single-tile pass from the salt and the three

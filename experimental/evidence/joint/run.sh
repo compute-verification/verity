@@ -15,6 +15,7 @@ here=$PWD
 for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Repeat Examples/RoPE Constructions/Subset \
     Words Opening Constructions/Rows Constructions/Flock/{Row,Plain} Devices Traffic Laws Period Policy Examples/Projection \
     Constructions/Link Constructions/Accounting/{Compute,Memory,Network}; do compile "$m"; done
+(cd evidence/accounting && compile Store)
 (cd evidence/flock && for m in Rows Fixture; do compile "$m"; done)
 (cd evidence/joint && for m in Products Audit Trivial Run; do compile "$m"; done)
 link_run

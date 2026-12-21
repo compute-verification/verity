@@ -10,6 +10,7 @@ mkdir -p "$work/Constructions/Accounting"
 for m in Protocol Parties Bytes Devices Traffic Laws Period Words Constructions/Link Constructions/Accounting/{Compute,Memory,Network}; do
   lean -j1 -DwarningAsError=true -o "$work/$m.olean" "$m.lean"
 done
+lean -j1 -DwarningAsError=true -o "$work/Store.olean" evidence/accounting/Store.lean
 run() { lean -j1 -DwarningAsError=true --run "evidence/accounting/$1.lean" "${@:2}"; }
 run Network
 run Compute

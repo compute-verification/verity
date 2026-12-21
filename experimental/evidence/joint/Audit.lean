@@ -102,7 +102,7 @@ def verifyPeriod (window : Nat) (file encoded openings prior pinned salt : ByteA
   unless Example.Projection.policy 64 1024 do throw "policy"
   batch rows salt products
   let seed := hash ("memory".toUTF8 ++ bytesOfBits c.second ++ bytesOfBits p.root)
-  unless ← memory store seed (window%2 == 1) do throw "memory"
+  unless store.probe (← store.index seed) (← bits 64 seed) (window%2 == 1) do throw "memory"
   unless ← network window p.root arrivals do throw "egress"
   unless run proof t p c w do throw "SPOT"
   return pinned
