@@ -190,6 +190,22 @@ Their sampled peaks include unrelated activity and can miss short allocations.
 Use the initial and minimum available bytes for planning. Never sum the
 three readings or infer a quota or per-job usage from them.
 
+`private_directories` samples allocated regular-file blocks in this session's
+scratch and its temporary checkpoint directory. Hard links count once per
+directory tree. Symlinks, external caches, pre-existing checkpoints and open
+files that have been unlinked are excluded. Failed scans increment the error
+count. The sampled high-water mark is a lower bound. Keep this diagnostic
+off for isolated performance measurements.
+
+`workers` records each recording or replay process at its first worker
+check. It reports rank, CPU affinity count, the smallest visible finite
+cgroup v2 memory limit in bytes and SHA-256 of the 16 assigned CUDA device
+UUID bytes. No PID or raw UUID is included. Missing rows, null device hashes
+and null limits leave the corresponding check unresolved. Compare the TP1
+record and replay hashes within each job, then compare between jobs with
+confirmed overlap. Independently check scheduler and device confinement.
+Neither a host inventory nor a memory limit proves isolation.
+
 Add `--require-decode-batch` to the session to test concurrent speculative
 decoding. After successful replay the session reads the same closed advice
 and writes `decode_batches.json`. Each measured workload must reach its

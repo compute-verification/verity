@@ -18,7 +18,7 @@ from ..model.architectures import ARCHITECTURES
 from ..model.describe import Attention, Model, SparseMLA, describe
 from ..model.weights import F32_BLOCKS, regions
 from ..recorder import boundary as kv
-from ..recorder import arming
+from ..recorder import arming, placement
 from ..recorder.api import VllmApi
 from ..recorder.hooks import HookSite
 from ..recorder.trace import versions
@@ -248,6 +248,7 @@ def _worker(run: Callable[..., Any]) -> Callable[..., tuple[int, Refused | None,
 
 def _armed_in(worker: Any, api: VllmApi, serving: arming.Serving) -> tuple[str, ...]:
     """``serving``'s pins in force in this rank's process, which armed them as it started (`arming.replay`)."""
+    placement.observe(worker, "replay")
     return arming.armed(serving)
 
 

@@ -742,8 +742,10 @@ def job(a: argparse.Namespace) -> int:
                    stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
                    minutes=minutes(a.timeouts))
-        with storage.monitor(a.out, scratch) if a.sample_storage else contextlib.nullcontext():
+        if not a.sample_storage:
             return session(os.environ)
+        with storage.monitor(a.out, scratch, stage=stage_dir) as diagnostics:
+            return session({**os.environ, **diagnostics})
     finally:
         for p in made:
             shutil.rmtree(p, ignore_errors=True)
