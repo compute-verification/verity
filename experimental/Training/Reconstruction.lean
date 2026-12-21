@@ -29,13 +29,10 @@ scoped notation:50 X:51 " ⟶[" e ", " "∞" ", " k "] " Y:51 =>
 scoped notation:50 X:51 " ↛[" e ", " "∞" ", " k "] " Y:51 =>
   ¬ ∃ budget : Nat, reconstruct e X Y budget k
 
-/-- Read the existing causality relation in input-to-output order. -/
-scoped infix:50 " determines " => Security.FixedBy
-
 /-- The converse would need an expressive basis and suitable finiteness. -/
-theorem arrow_determines {eval : ∀ {a}, Op a → Bits a → Bool}
+theorem arrow_fixedBy {eval : ∀ {a}, Op a → Bits a → Bool}
     {X : W → I → Bool} {Y : W → O → Bool} (h : X ⟶[eval, ∞, 0] Y) :
-    X determines Y := by
+    Security.FixedBy X Y := by
   obtain ⟨_,msg,d,_,feed,read,ok⟩ := h
   intro u v same
   have empty : msg u = msg v := funext fun i => Fin.elim0 i

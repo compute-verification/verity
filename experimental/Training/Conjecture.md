@@ -30,9 +30,12 @@ are indexed bits of the input and requested values. With the decoder basis
 |---|---|
 | `X ⟶[eval, c, k] Y` | One decoder, at most c gates and k additional bits |
 | `X ↛[eval, c, k] Y` | No such decoder |
-| `X ⟶[eval, ∞, 0] Y` | Some finite decoder, no advice. Implies `X determines Y` |
-| `X determines Y` | Equal X forces equal Y. This is notation for Core’s `Security.FixedBy X Y` |
-| `arrow_iff_K` | The first row iff Core's K is at most k for a finite output vector and free constants |
+| `X ⟶[eval, ∞, 0] Y` | Some finite decoder with no advice. Equal X therefore forces equal Y. |
+
+Use the arrows for bounds and witnesses. Use Core’s K only when the minimum
+bit count itself enters a calculation. For finite output vectors and free
+constants, `arrow_iff_K` proves the equivalence. `arrow_fixedBy` connects
+the third row to Core’s causality relation.
 
 ## What is fixed
 
