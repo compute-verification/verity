@@ -183,6 +183,16 @@ control request cannot satisfy the check. A short completion entirely inside
 one block fails this test even if replay matches its tokens. The same audit
 can run with `benchmark.py replay --resume-every 4` on a complete closed store.
 
+Add `--require-decode-batch` to the session to test concurrent speculative
+decoding. After successful replay the session reads the same closed advice
+and writes `decode_batches.json`. Each measured workload must reach its
+requested concurrency in at least two different replay blocks. A request
+counts once per step when the scheduler verified drafts, even if none were
+accepted. Prompt rows, boundary probes and launch padding add nothing. A
+shortfall fails the phase as `decode-batch-short` while preserving the
+individual replay verdicts. This measures whether the test reached a chosen
+width. A saturation study still needs a load sweep.
+
 This exercises preemption, KV restoration and tail recomputation. It does
 not imply a cache hit, peak batch size or a throughput result. The streaming
 `--window` option measures a time interval and is independent of replay blocks.

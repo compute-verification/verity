@@ -864,3 +864,17 @@ def test_resume_requires_each_measured_request_to_cross_a_real_boundary(toy, tmp
         assert all(item["pass"] for item in items)
         for item in items:
             assert {r["replay_block"] for r in item["aligned"]["rows"]} >= {0, 1}
+
+
+def test_decode_gate_rejects_a_successful_non_speculative_replay(toy, tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "RUN", in_process(toy))
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="batch", configuration="toy",
+                phases=["record", "close", "replay"], workloads="1x1x4/2", blocks="0", resume_every=2,
+                require_decode_batch=True, checkpoint=toy["checkpoint"])
+    assert job({}) == 1
+    result = job.rows["replay"]
+    assert result["items"][0]["pass"] is True and result["reason"] == "decode-batch-short"
+    report, = json.loads((tmp_path / "decode_batches.json").read_text())
+    assert report["blocks_at_target"] == report["peak"] == 0
