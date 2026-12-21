@@ -372,3 +372,60 @@ def test_resumed_mtp_input_is_anchored_to_earlier_emissions(tmp_path, prompt):
     layout.emitted(0).write_bytes(emitted_pairs(0, [11]) + emitted_pairs(1, [22]))
     with pytest.raises(Refused, match="values-unavailable"):
         list(_replaying(state, block, block.steps, {}))
+
+
+@pytest.mark.parametrize("prompt", [62, 65])
+def test_padded_prefix_hit_has_zero_drafts_instead_of_old_proposals(prompt):
+    """The V2 runner clears drafts on add, including a resume one token past a KV page."""
+    c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    dispatch = DEFAULT.resolve(c, CONFIG.read_bytes())
+    requests = {0: A.Arrive(request=0, before_step=0, prompt_tokens=prompt, sampling=A.Sampling.GREEDY, seed=None)}
+    carry = EMPTY
+    if prompt == 62:
+        for step, start, size in [(0, 0, 62), (1, 62, 6), (2, 63, 6)]:
+            scheduled = A.Step(step=step, spans=(A.Span(request=0, start=start, length=size),),
+                               launch_tokens=64 if not step else 6, accepted={0: 0} if step else {},
+                               cached={}, preempted=())
+            _, carry = plan_step(dispatch, requests, scheduled, 0, carry)
+        carry = dataclasses.replace(carry, caches=EMPTY.caches)
+    padded = A.Step(step=3, spans=(A.Span(request=0, start=64, length=6),), launch_tokens=6,
+                    accepted={0: 0}, cached={0: 64}, preempted=())
+    plan, after = plan_step(dispatch, requests, padded, 1, carry)
+    embedding = next(p for p in plan.launches[0] if p.operation.startswith("embedding"))
+    assert embedding.sources[0]["token"][1:] == (Constant(words=(0,) * 5, bits=32),)
+    assert after.sampled_through[0] == 65 and len(plan.emits[0]) == 6
+    assert "accept" in {p.operation for p in plan.launches[0]}
+
+
+def test_padded_draft_validation_and_shifted_value():
+    """Even an accepted zero must match the shifted draft input, including the high bits."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from verity_vllm.errors import Refused
+    from verity_vllm.kernels.kernel import Argument
+    from verity_vllm.replay.align import Divergence, _by_value
+
+    c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    dispatch = DEFAULT.resolve(c, CONFIG.read_bytes())
+    requests = {0: A.Arrive(request=0, before_step=0, prompt_tokens=65, sampling=A.Sampling.GREEDY, seed=None)}
+    span = A.Span(request=0, start=64, length=6)
+    record = A.Step(step=0, spans=(span,), launch_tokens=6, accepted={0: 1}, cached={0: 64}, preempted=())
+    for malformed in (dataclasses.replace(span, length=5), dataclasses.replace(span, start=63)):
+        with pytest.raises(Refused, match="invalid padded verification"):
+            plan_step(dispatch, requests, dataclasses.replace(record, spans=(malformed,), cached={0: malformed.start}),
+                      0, EMPTY)
+    plan, after = plan_step(dispatch, requests, record, 0, EMPTY)
+    assert after.sampled_through[0] == 66
+    k, arg, rows, pieces = next((k, a, call.rows, src[port]) for k, p in enumerate(plan.launches[0])
+                               for call, src in zip(p.launch.calls, p.sources, strict=True) for port, a in call.inputs.items()
+                               if isinstance(a, Argument) and a.carried and isinstance(src[port][0], Constant))
+    assert pieces[0] == Constant(words=(0,), bits=32)
+    ids = np.zeros(6, dtype=np.int64)
+    reader = SimpleNamespace(read=lambda *_: ids)
+    _by_value(plan, 0, k, arg, rows, pieces[:1], reader)
+    for bad in (1, 1 << 32):
+        ids[0] = bad
+        with pytest.raises(Divergence, match="expected zero draft placeholders"):
+            _by_value(plan, 0, k, arg, rows, pieces[:1], reader)

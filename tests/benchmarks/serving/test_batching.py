@@ -41,3 +41,17 @@ def test_decode_refuses_duplicate_spans_and_unbound_advice(tmp_path):
     row, w = measured(tmp_path, [[1, 2]])
     with pytest.raises(ValueError, match="mismatched"):
         coverage(tmp_path, {**row, "advice_sha256": "0" * 64}, w)
+
+
+def test_placeholder_drafts_do_not_count_toward_verification_width(tmp_path):
+    from dataclasses import replace
+
+    row, workload = measured(tmp_path, [[1, 2], [1, 2], [1, 2]])
+    path = tmp_path / "advice"
+    records = [A.parse(line) for line in path.read_bytes().splitlines(keepends=True)]
+    data = b"".join(A.write(replace(r, cached={1: 16}) if isinstance(r, A.Step) and r.step == 2 else r)
+                    for r in records)
+    path.write_bytes(data)
+    result = coverage(tmp_path, {**row, "advice_sha256": hashlib.sha256(data).hexdigest()}, workload)
+    assert result["verification_steps_by_width"] == {1: 1, 2: 2}
+    assert result["blocks_at_target"] == 1
