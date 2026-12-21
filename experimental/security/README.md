@@ -62,7 +62,7 @@ The [inference model](Definitions/Models/Inference.lean) illustrates how a permi
 **Privacy.** For these same implementations, each auditor $A$ must have one efficient simulator $S_A$ that works across all valid requests $x$ and workloads. For each such request,
 
 $$
-\operatorname{View}_A(x)\ \approx\ S_A(\operatorname{Disclose}_A(x)).
+\mathrm{View}_A(x) \approx S_A(\mathrm{Disclose}_A(x)).
 $$
 
 The simulator receives only the authorized disclosure, which includes the verdict. The experiment specifies the observations, disclosure and comparison. Some [reference examples](../evidence/README.md) disclose private values.
@@ -120,7 +120,7 @@ Registration, policy and SPOT constrain the declaration. Resource accounting con
 **Which values were fixed at setup?** The [registration relation](Definitions/Protocols/Registration.lean) fixes entry identifiers and values $\theta$ across all continuations of the same setup. A declaration may change which gates refer to them. For every reference,
 
 $$
-\operatorname{ref}(\hat g)=i\quad\Longrightarrow\quad\hat\tau(\hat g)=\theta(i).
+\mathrm{ref}(\hat g)=i\quad\Longrightarrow\quad\hat\tau(\hat g)=\theta(i).
 $$
 
 [Two references to one entry agree](Proofs/Protocols/Registration.lean), even when their gate numbers differ. A reference may name a computed output. Correctness of its producing equation still requires a proof. A construction must bind the references to the setup record and account for any [choices encoded by advice](Proofs/Accounting/Declared.lean).
@@ -206,7 +206,7 @@ A receiver with at most $w_{\max}$ operations rules out every $r$ with $L(r)>w_{
 **What crossed a monitored link?** At each tick on one directed link, let $L$ list the source gates of the delivered bits and $\hat L=[\hat g_1,\ldots,\hat g_m]$ the declared references in order. The [network relation](Definitions/Protocols/Network.lean) requires
 
 $$
-\tau[L]=\operatorname{encode}(\hat g_1)\Vert\cdots\Vert\operatorname{encode}(\hat g_m).
+\tau[L]=\mathrm{encode}(\hat g_1)\Vert\cdots\Vert\mathrm{encode}(\hat g_m).
 $$
 
 Read $\tau[L]$ in order, including repeated bits. The encoding uses the common declaration. An empty list requires silence. [The port argument](Proofs/Accounting/Network.lean) assumes accurate observation of that direction. Inferring all arrivals at the selected devices requires covering every incoming route. The report also needs a justified clock and a rule relating queued traffic to delivery ticks.
