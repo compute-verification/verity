@@ -37,7 +37,7 @@ from benchmarks.serving import emissions, hook_control, margins
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired, repeat_issues,
-                                         replay_evidence, replay_totals, trials, unshown)
+                                         replay_evidence, replay_gap, replay_totals, trials, unshown as unshown)
 from benchmarks.serving.client import drive
 from benchmarks.serving.transport import Loopback
 from benchmarks.serving.prompts import PROFILES, encoder
@@ -685,6 +685,14 @@ def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: C
         yield epoch, refused
 
 
+def launch_plan(epoch: Any) -> list[dict[str, Any]]:
+    """Expected steps from the compiler, independent of which rows the second engine returned."""
+    from verity_vllm import adapter as A
+
+    return [{"replay_block": b, "step": s, "by_rank": list(counts)}
+            for b, s, counts in A.planned_launches(epoch)]
+
+
 class CloseReport:
     """Compile one epoch at a time. Publish its close before handing that same epoch to an optional replay."""
 
@@ -712,10 +720,8 @@ class CloseReport:
             try:
                 epoch, refused = stack.enter_context(closing(self.store, n, self.configuration, checkpoint, second,
                                                              self.advice_bits))
-                plan = [{"replay_block": b, "step": s, "by_rank": list(counts)}
-                        for b, s, counts in A.planned_launches(epoch)]
                 more: dict[str, Any] = {"circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch)),
-                                        "launch_plan": plan, "advice_sha256": epoch.advice_sha256}
+                                        "launch_plan": launch_plan(epoch), "advice_sha256": epoch.advice_sha256}
                 if refused is None:
                     nodes, size = A.size(epoch)
                     more["program"] = {"nodes": nodes, "bytes": size, "blocks": len(epoch.blocks),
@@ -773,34 +779,37 @@ def alignment(epoch: Any, world: int) -> tuple[dict[str, Any], tuple[str, str] |
     """The epoch's `aligned` figure and its first failure: a divergence, else a step whose tokens differ, else what
     the replay leaves `unshown` on ``world`` ranks."""
     from verity_vllm import adapter as A
-
     from verity_vllm.errors import Refused
 
+    plan = launch_plan(epoch)
     rows: list[A.Aligned] = []
-    try:
-        rows.extend(A.iter_aligned(epoch))
-    except Refused:
-        raise
-    except Exception as e:  # noqa: BLE001 -- report the verified prefix without scoring an interrupted run
+
+    def incomplete() -> dict[str, Any]:
         got = aligned(rows)
-        plan = list(A.planned_launches(epoch))
         matching: dict[tuple[int, int], set[int]] = {}
         for r in rows:
             if r.tokens:
                 matching.setdefault((r.replay_block, r.step), set()).add(r.rank)
         ranks = set(range(world))
         got.update(incomplete=True, ratio=None, aligned=got["aligned"] if rows else None,
-                   planned=sum(sum(counts) for _, _, counts in plan), steps=len(plan),
-                   steps_tokens_equal=sum(matching.get((b, s)) == ranks for b, s, _ in plan))
-        return got, replay_error(e)
+                   planned=sum(sum(item["by_rank"]) for item in plan), steps=len(plan),
+                   steps_tokens_equal=sum(matching.get((item["replay_block"], item["step"])) == ranks for item in plan))
+        return got
+
+    try:
+        rows.extend(A.iter_aligned(epoch))
+    except Refused:
+        raise
+    except Exception as e:  # noqa: BLE001 -- report the verified prefix without scoring an interrupted run
+        return incomplete(), replay_error(e)
     got = aligned(rows)
     if (first := got["first_divergence"]) is not None:
         return got, (first["reason"], f"step {first['step']} rank {first['rank']}: {first['detail']}")
     if wrong := [r for r in rows if not r.tokens]:
         row = wrong[0]
         return got, (row.token_reason or NO_EVIDENCE, f"step {row.step} rank {row.rank}: {row.token_error}")
-    if (missing := unshown(rows, world)) is not None:
-        return got, (NO_EVIDENCE, missing)
+    if missing := replay_gap(rows, world, plan):
+        return incomplete(), (NO_EVIDENCE, missing)
     return got, None
 
 

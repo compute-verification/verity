@@ -768,6 +768,30 @@ def test_replay_crash_keeps_only_observed_ranks_and_full_plan(toy, tmp_path, mon
     assert got["aligned"] == (sum(plan[0]["by_rank"]) if completed else None)
 
 
+@pytest.mark.parametrize("fault", ["missing-last", "different-block", "offset-counts", "disagree-on-emissions"])
+def test_standalone_alignment_checks_every_planned_step(monkeypatch, fault):
+    """A complete set of ranks for the observed steps alone is insufficient."""
+    from verity_vllm import adapter as A
+
+    def observed(epoch):
+        for step in range(1 if fault == "missing-last" else 2):
+            block = 0 if fault == "different-block" else step
+            count = (2, 4)[step] if fault == "offset-counts" else 3
+            for rank in range(8):
+                tokens = 2 if fault == "disagree-on-emissions" and rank == 7 else 1
+                yield A.Aligned(replay_block=block, step=step, rank=rank, planned=count, aligned=count,
+                                reason=None, detail=None, tokens=True, served_tokens=tokens)
+
+    monkeypatch.setattr(A, "iter_aligned", observed)
+    monkeypatch.setattr(A, "planned_launches", lambda epoch: [(s, s, (3,) * 8) for s in range(2)])
+    got, failure = R.alignment(None, 8)
+    assert failure and failure[0] == "no-evidence"
+    assert got["incomplete"] and got["ratio"] is None
+    assert got["planned"] == 48 and got["steps"] == 2
+    if fault == "missing-last":
+        assert got["steps_tokens_equal"] == 1 and got["aligned"] == 24
+
+
 def test_interrupted_tp8_step_does_not_count_as_equal(monkeypatch):
     from verity_vllm import adapter as A
 

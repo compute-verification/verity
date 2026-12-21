@@ -321,8 +321,10 @@ only where it is not. It needs vLLM on the configuration's cards and the tree on
 (`adapters/vllm/ops/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
 recording arm whose engine core ran no recorder is refused.
 
-`close` and `replay` fail where the store holds no epoch to work on, and a replayed epoch fails as `no-evidence` unless every
-step has a row of every rank with at least one planned launch.
+`close` and `replay` fail if the store holds no epoch. Both `replay` and offline `align` compare the returned
+rows with the compiler's launch plan. Every planned step needs one row per rank in the expected replay
+block, with a positive launch count that matches the plan. Ranks must agree on how many tokens they
+checked. A missing step or inconsistent coverage yields `no-evidence`, even if the observed totals agree.
 
 If an unexpected exception interrupts alignment, the epoch fails and `aligned.incomplete` is true.
 The report retains completed rank checks, gives the full planned counts, and leaves the ratio null.
