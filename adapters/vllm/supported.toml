@@ -70,3 +70,14 @@ config_sha512 = "1b6e289e474bbb3ff47754165865a7adc402dce35df6aa50d234fb707154c40
 base = "glm53-fp8-b300-tp8-mtp5"
 seed = 0
 sizes = { num_hidden_layers = 7, num_attention_heads = 64, num_key_value_heads = 64, intermediate_size = 12288, moe_intermediate_size = 2048 }
+
+# Experimental TP8 recording control for three simultaneous six-position MTP verifications.
+# Include one additional graph so 18 live positions need no spare rows. Keep the default grid intact.
+[glm53-fp8-b300-tp8-mtp5-decode18]
+like = "glm53-fp8-b300-tp8-mtp5"
+capture_sizes = [
+  1, 2, 4, 6, 8, 12, 16, 18, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168,
+  176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448,
+  464, 480, 496, 512, 528, 544, 560, 576, 592, 608, 624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816,
+  832, 848, 864, 880, 896, 912, 928, 944, 960, 976, 992, 1008, 1024,
+]

@@ -231,7 +231,7 @@ def test_a_mistyped_field_is_refused_by_name(tmp_path: Path, field: str, value: 
     assert key in e.detail or str(value) in e.detail
 
 
-GENERATED = next(n for n, e in SUPPORTED.items() if "base" in e["checkpoint"])
+GENERATED = next(n for n, e in SUPPORTED.items() if "base" in e.get("checkpoint", {}))
 
 
 @pytest.mark.parametrize(("field", "value", "named"), [
@@ -390,3 +390,13 @@ def test_the_stock_build_is_vllms_cooperative_topk_unpatched_with_a_digest_of_it
     with pytest.raises(SystemExit, match="its own --out"):
         b.build(tmp_path / "stock", c, None)
     assert b.build(tmp_path / "canonical", c, None)["digest"] == b.digest() and trees == ["stock", "patched"]
+
+
+def test_three_request_verification_changes_only_the_capture_grid() -> None:
+    standard = C.load("glm53-fp8-b300-tp8-mtp5")
+    control = C.load("glm53-fp8-b300-tp8-mtp5-decode18")
+    assert standard.drafting is not None
+    batch = 3 * (standard.drafting.tokens + 1)
+    assert min(n for n in standard.capture_sizes if n >= batch) == 24
+    assert control == dataclasses.replace(standard, name=control.name,
+                                          capture_sizes=tuple(sorted((*standard.capture_sizes, batch))))
