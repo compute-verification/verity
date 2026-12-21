@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verity Core · Same gates, different traffic</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173039;background:#f6f6ef;font:16px/1.48 system-ui,sans-serif}
+main{max-width:930px;margin:4vh auto;padding:10px 22px 36px}
+h1{font:normal clamp(29px,5.4vw,52px)/1.1 Georgia,serif;margin:8px 0 12px;letter-spacing:-.035em}p{margin:0 0 12px;max-width:78ch}
+small,legend,.tag{font:600 12px/1.3 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.09em;color:#29605d}
+.controls,fieldset{display:flex;flex-wrap:wrap;gap:8px}.controls{gap:14px 32px;margin:22px 0 16px}fieldset{margin:0;padding:0;border:0}legend{margin:0 0 7px;padding:0}
+button{background:transparent;color:inherit;padding:7px 13px;border:1px solid #aac0b9;border-radius:6px;font:500 15px system-ui;cursor:pointer}
+button[aria-pressed=true]{background:#115c54;color:white;border-color:#115c54}button:focus-visible{outline:3px solid #ad5709;outline-offset:3px}
+.grid{display:grid;grid-template-columns:1.88fr 1fr;gap:20px;align-items:center}
+figure{margin:0;background:white;border:1px solid #cfdbd7;border-radius:12px;padding:9px}svg{display:block;width:100%;font:15px system-ui;fill:#173039}
+.line{stroke:#cbd8d5;stroke-dasharray:3 4}.dependency{fill:none;stroke:#9f4b08;stroke-width:2.6;marker-end:url(#arrow)}
+#selection{fill:#d9f1e8;stroke:#147666;stroke-width:1.6;stroke-dasharray:6 3}.op{fill:#115c54}.optext{fill:white;font-weight:600}.muted{opacity:.22}
+figcaption{font-size:14px;margin:6px 7px;color:#37514f}h2{font:normal 26px Georgia,serif;margin:6px 0 12px}
+dl{margin:14px 0}dl div{display:flex;justify-content:space-between;gap:6px;border-top:1px solid #c9d5cf;padding:6px 0}dd{margin:0;font-weight:600}footer{border-top:1px solid #bfcecb;padding-top:16px;margin-top:20px}summary{color:#155a50;cursor:pointer}pre{font-size:13px;overflow:auto;padding:12px;background:white}
+@media(max-width:720px){main{margin:12px auto;padding:8px 14px 32px}.grid{grid-template-columns:1fr;gap:16px}button{font-size:14px;padding:7px 10px}figure{padding:3px}h2{font-size:23px}}
+</style></head><body><main>
+<small>Verity Core &nbsp; / &nbsp; Hardware accounting</small>
+<h1>Same gates, different traffic</h1>
+<p>Memory holds one bit <i>x</i>. The chip uses it in two XOR operations, each with a fresh salt. Switch from chip to server. The same gates run, but the bit now comes from a device inside the selection.</p>
+<div class="controls">
+<fieldset id="devices"><legend>Devices</legend><button aria-pressed="true">Chip</button><button aria-pressed="false">Server</button></fieldset>
+<fieldset id="period"><legend>Time window</legend><button aria-pressed="true">Both periods</button><button aria-pressed="false">First</button><button aria-pressed="false">Second</button></fieldset>
+</div>
+<div class="grid"><figure>
+<svg viewBox="0 0 510 313" role="img" aria-label="Memory supplies x at tick zero. At ticks one and two, the chip computes x XOR the salt supplied at that tick.">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path fill="#9f4b08" d="M0,0L8,4L0,8Z"/></marker></defs>
+<path d="M67 115H498M67 207H498M243 36V303" class="line" fill="none"/>
+<g text-anchor="middle" font-size="16" font-weight="600"><text x="35" y="24">Tick</text><text x="153" y="24">Memory</text><text x="372" y="24">Chip</text></g>
+<g font-size="19" text-anchor="middle"><text x="35" y="80">0</text><text x="35" y="168">1</text><text x="35" y="260">2</text></g>
+<rect id="selection" x="249" y="119" width="247" height="177" rx="11"/>
+<rect x="100" y="50" width="106" height="46" rx="8" fill="#fff0da" stroke="#c07a38"/>
+<text x="153" y="79" text-anchor="middle" font-size="17">0 · x</text>
+<g id="first" text-anchor="middle">
+<path class="dependency" d="M165 96 V161 H275"/>
+<rect class="op" x="278" y="137" width="102" height="48" rx="8"/><text class="optext" x="329" y="167">2 · x ⊕ u</text>
+<path class="dependency" d="M409 161 H384"/>
+<rect x="410" y="140" width="68" height="42" rx="8" stroke="#a56833" fill="#fff0da"/><text x="444" y="167">1 · u</text>
+</g>
+<g id="second" text-anchor="middle">
+<path class="dependency" d="M141 96 V253 H275"/>
+<rect class="op" x="278" y="229" width="102" height="48" rx="8"/><text class="optext" x="329" y="259">4 · x ⊕ v</text>
+<path class="dependency" d="M409 253 H384"/>
+<rect x="410" y="232" width="68" height="42" rx="8" stroke="#a56833" fill="#fff0da"/><text x="444" y="259">3 · v</text>
+</g></svg>
+<figcaption>Numbers label gates. Arrows show data dependencies. The pale nodes supply inputs. Dark nodes perform operations.</figcaption>
+</figure>
+<section aria-live="polite"><div class="tag" id="window"></div><h2 id="kind"></h2><p id="why"></p>
+<dl><div><dt>Operations</dt><dd id="ops"></dd></div><div><dt>Carried</dt><dd id="held"></dd></div><div><dt>Ingress</dt><dd id="incoming"></dd></div><div><dt>Fresh inputs</dt><dd id="fresh"></dd></div></dl>
+<p id="consequence"></p></section></div>
+<footer><p><b>Why the distinction matters.</b> With the salts fixed, varying <i>x</i> gives two possible result vectors. To infer bytes moved we need to know when copies were delivered or cached. To infer hardware work we need a cost per operation.</p>
+<details><summary>Inspect the Lean check for all six selections</summary>
+<p>The diagram reads its four lists from the six assertions below. The delivery counts use the cached schedule proved in Examples/Pebbling.lean. The proof compares every gate with the definitions in Examples/Blocks.lean and Accounting/Blocks.lean.</p>
+<pre id="lean">import security.Proofs.Examples.Blocks
+open Verity Verity.Example.SharedWork
+private def describes (devices : Device → Prop) (ticks : Std.Rco Nat) (ops state link fresh : List source.Gate) :=
+  ∀ g : source.Gate, (placement.block devices ticks g ↔ g ∈ ops) ∧
+   (placement.carried devices ticks g ↔ g ∈ state) ∧
+   (placement.ingress devices ticks g ↔ g ∈ link) ∧
+   (placement.supplied devices ticks g ↔ g ∈ fresh)
+private def g (i : Fin 5) : source.Gate := i
+example :
+    describes chip ⟨1,3⟩ [g 2,g 4] [] [g 0] [g 1,g 3] ∧
+    describes server ⟨1,3⟩ [g 2,g 4] [g 0] [] [g 1,g 3] ∧
+    describes chip ⟨1,2⟩ [g 2] [] [g 0] [g 1] ∧
+    describes server ⟨1,2⟩ [g 2] [g 0] [] [g 1] ∧
+    describes chip ⟨2,3⟩ [g 4] [] [g 0] [g 3] ∧
+    describes server ⟨2,3⟩ [g 4] [g 0] [] [g 3] := by
+  unfold describes Placement.carried Placement.ingress Placement.supplied
+    Placement.reads Placement.block
+  dsimp only [chip,server,placement]
+  repeat' apply And.intro
+  all_goals decide
+</pre></details></footer>
+</main><script>
+const id = name => document.getElementById(name);
+const rows=id("lean").textContent.split("\n").filter(line=>line.startsWith("    describes ")).map(line=>
+  [...line.matchAll(/\[([^\]]*)\]/g)].map(a=>[...a[1].matchAll(/g (\d)/g)].map(b=>Number(b[1]))));
+const choices={devices:0,period:0};
+function refresh(){
+  const {devices:s,period:t}=choices;
+  const [ops,held,incoming,fresh]=rows[2*t+s];
+  const a=t===2?2:1, b=t===1?2:3;
+  const box=id("selection");
+  for(const [attr,num] of Object.entries({x:s?73:249,width:s?423:247,y:a===1?119:211,height:b-a===2?177:85}))box.setAttribute(attr,num);
+  id("first").classList.toggle("muted",!ops.includes(2));
+  id("second").classList.toggle("muted",!ops.includes(4));
+  id("window").textContent=(s?"Server":"Chip")+" × ["+a+", "+b+")";
+  id("kind").textContent=held.length?"x is carried state":"x comes from outside";
+  id("why").textContent=held.length?"The server includes memory. Its bit was available before this window began.":"The chip uses a bit produced in memory. The chip must receive it or already hold a copy.";
+  const list=xs=>xs.length?xs.map(i=>["x","u","x ⊕ u","v","x ⊕ v"][i]).join(", "):"—";
+  id("ops").textContent=list(ops);id("held").textContent=list(held);id("incoming").textContent=list(incoming);id("fresh").textContent=list(fresh);
+  id("consequence").textContent=ops.length===2 ? "Two uses of x share one source. With a single fetch and a cached copy, " + (s ? "zero bits enter the server." : "one bit enters the chip."):"Only this period’s XOR counts toward work here. The other period still uses the same bit.";
+}
+for (const group of Object.keys(choices)){
+  const buttons=Array.from(id(group).querySelectorAll("button"));
+  buttons.forEach((button,i)=>button.onclick=()=>{
+    choices[group]=i;
+    buttons.forEach((b,j)=>b.setAttribute("aria-pressed",i===j?"true":"false"));
+    refresh();
+  });
+}
+refresh();
+</script></body></html>

@@ -1,0 +1,84 @@
+# From one program to many circuits
+
+Fix the developer’s prover program **P** before the experiment. On trial w it receives initial bits, then local inputs and addressed messages as the protocol runs. Unroll the instructions actually executed through the period. Write **C(w)** for that circuit and **τ(w)** for its gate values. The verifier sees a separate growing declaration **D** and protocol messages. The verifier need never reconstruct C(w).
+
+```
+             initial bits     new bits and messages in release order
+                  ↓                           ↓
+one P  ───────────────────────→ run on trial w ───→ sent bits
+                                     ↓                   ║
+                          C(w) evaluated on its inputs ──╜
+```
+
+[Program](Program.lean) gives a bounded mathematical model of a prover with Boolean values and a supplied gate basis. P can read a bit, apply an operation to earlier gates, branch on an earlier bit, send a bit or stop. A bounded loop can be expanded to this syntax. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
+
+## What P gets and when
+
+| When | Bits available to P |
+|---|---|
+| Before the first round | The public inputs, registered values available here, prior state, private inputs and local random bits supplied to this implementation. |
+| Start of round i, counting from zero | The new external input and local coin bits released for i, in order. |
+| During that round’s sends | Earlier information, including P’s own work. The schedule requests a number of transmissions. P supplies their values. |
+| After every send in that round | Challenges and ordinary messages addressed to P, with their sender. Messages between other parties stay hidden. |
+
+[Interaction](../Properties/Interaction.lean) projects serial schedules by concatenation and aligns parallel children by round. Each step of P may use any information **already available to that party**, including across children. The scoped functions in the honest protocol have their own narrower inputs. [A transcript is possible](../Definitions/Computation.lean) only if P finishes the bounded session, its ordered sends match, and the other parties obey their scheduled functions on the same transcript and tape. A mismatched delivery, missing send or unfinished session fails replay.
+
+[Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating C(w) on its input gates yields τ(w) and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
+
+**The experiment supplies provenance and freshness.** A tag alone cannot prove registration, independence or isolation. Before a fresh sample, fix P, earlier local inputs and the entire available history. Vary the sample with the specified distribution, including failed runs. An interactive environment may respond to already released information. Its earlier deliveries must respect the same cut. [The examples](Examples/Program.lean) check that a same-round challenge cannot be echoed, a later reply can echo it, and a setup bit correlated with the future challenge permits a perfect guess. Round order does not by itself specify physical clock ticks.
+
+## Where accounting changes
+
+Take a private selector b. If b is zero, P computes XOR(1,1). If b is one, P computes AND(1,1). Each run has one primitive, the same operand wires and values, and one output. The output is b. The selected operation carries information absent from the operand wires of either realized path. [control_matters](Examples/Program.lean) disproves determination by those operands. If the selector arrived on an already recorded link, that record can suffice. Charging again for the branch would overstate the information.
+
+| Claim | What survives variation of C | What needs an additional argument |
+|---|---|---|
+| Timing and SPOT | Earlier transmissions are fixed for one P and a common input prefix. | Bind the candidate declaration before sampling. Sample with the required freshness. A later choice of circuit cannot retroactively fix a candidate. |
+| Compute and PoUW | Count the executed primitives in each realized path. Check the sampled equations in D. | Bound the cost of a single reconstruction across inputs. Fixed sources for the credited values suffice. A [correct send whose source changes](WORK.md) can lose the whole saving. |
+| Storage and bandwidth | A legal pebbling bounds retained copies and actual moves in a run. | Compare alternative probes from the same earlier state. The old proof that reuses one list of gate addresses across probes requires fixed wiring. Bound later addressing, routing and control through what the receiver can observe. |
+| Network | The named, fully mediated port still constrains the actual frame stream under the attester and placement hypotheses. | Bound what the receiver can infer beyond that stream, including retained state, local inputs, control and other channels. |
+| Joint learning | Count possible observations jointly over the whole trial population. | A common rule must recover the replies, and given the store, the predictor. A successful predictor chosen independently on each run could already contain the answer. |
+
+Keep a single placement and copy schedule for all claims about a given run. The physical model still has to justify tick assignments against release times and count the cost of control or include it in hardware feasibility. A fixed unrolling with explicit selectors is also valid when that is the appropriate implementation.
+
+## The adaptive matrix result
+
+[Matrix.program_enforces and Learning.from_program](Training/Adaptive.lean) specialize the argument to one fixed P across the 184-bit prediction experiment in [the one-period example](ENFORCEMENT.md). On every counted run, P realizes the transcript, the verifier returns one and the proof and physical hypotheses hold. The network bound counts at most 2²⁰² distinct delivery histories, even with a different circuit, placement and copy schedule per trial. Each run has 256 delivered bits.
+
+Let Z be additional information with at most K possibilities. Require that equal frames and Z imply equal five-byte replies, and, for the same store, equal predictors. These two implications specify what the hardware model must justify. They allow arbitrary internal variation that has no additional observable effect.
+
+The record has at most 2²⁰² K possibilities. The five independent store bytes occupy 40 bits of that capacity. Beating 75% on the specified task identifies its 184-bit answer. The resulting joint fraction of all trials is at most
+
+    min(1, K · 2^(202 − 40 − 184)) = min(1, K · 2⁻²²).
+
+K = 1 preserves the fixed receiver result. [A separate Lean check](../../evidence/adaptive.lean) derives this case for the existing 512-gate receiver from its legal transfers, empty starting memory and absence of fresh local inputs. One additional independent bit can double the bound. With 22 extra bits this argument alone gives no exclusion. This is an upper bound, with no claim that an implementation can attain it. The theorem counts any event E satisfying its premises. To cover all positive verdicts, establish the premises for every such run or account for exceptions separately. An unconditional training exclusion also needs a bound on refusals.
+
+## When the circuit depends on the inputs
+
+For each run w, select the computed gates on the same devices X during the same ticks. The resulting blocks may have different gates, different wiring and different sizes. Compare the bits the devices can observe. Gate numbers have meaning only in their own circuit.
+
+[The two-tick example](Examples/Local.lean) isolates the problem. The same program P chooses between AND and XOR using a private selector. Both operations read two copies of the constant true. A proposed placement leaves the selector off the chip. The wiring admits an empty store and no transfers, yet the result changes. The reason is that the selector picked the instruction. A record of just the operands misses that choice.
+
+Now send the selector at tick zero and retain it for tick one. [The proof](Examples/Local.lean) checks that both runs obey the same rule. The chip stores the incoming bit and then emits the stored bit. This accounts for the observed result in this example. It establishes no general equivalence of programs or hardware costs.
+
+For any number of ticks, one sufficient condition is a single function shared across the compared runs.
+
+```text
+(stored[t+1], output[t]) = step(t, stored[t], arrivals[t], otherInputs[t])
+```
+
+* Use the actual ordered contents and incoming bits from the same pebbling as the resource claims. Include lengths. If the addresses, local inputs, timing or control supply additional information, make that information explicit in otherInputs.
+* [Accounting.by_tick](Accounting/Local.lean) proves that matching starting contents and matching inputs through the first k ticks imply the same outputs during those ticks and the same contents at the next cut. Later inputs may differ. The proof also covers k = 0.
+* [Learning.local_observations](Training/Adaptive.lean) applies this to 32 ticks. Fixed functions recover the replies from the outputs and the predictor from those outputs and the store. Take Z to be the starting contents together with the other inputs. Count their joint possibilities once. The [512-gate example](../../evidence/adaptive.lean) checks the case K = 1.
+
+On real hardware the remaining obligation is to justify the step equation and the size of Z. A legal pebbling checks the data dependencies for each realized circuit. By itself it places no limit on the information carried by the choice of instructions across runs.
+
+## Using one observation across the resource claims
+
+[Three Lean applications](Examples/Capacity.lean) use [the same counting rules](Accounting/Capacity.lean).
+
+* **One program.** If the receiving device holds up to s bits and the other inputs have H possibilities, the 184-bit example above permits K = (2^(s+1) − 1) H. Use a smaller joint K if available. Indexed addresses and instructions must be determined by the record or included in H.
+* **Consecutive periods.** With registration drawn from at most 2^r choices, the matrix link over m periods permits at most 2^(r+192m) delivery histories. Multiply by the starting-state and other-input bound once for the whole window to bound all outputs together with final storage. There is one uninterrupted run with the same registration. An intervening reset or a newly supplied value must be included. This statement concerns network information and carries no repeated sampling guarantee.
+* **Compute.** Group runs by a choice that fixes the unrolling, placement, declaration, readout and assignment of credits. If there are at most N choices and each accounts for at most B bits of output, the record has at most N × 2^B possibilities. Establish the credit hypotheses separately within each group. The [branch example](Examples/Local.lean) has two constant outputs, one per choice. Dropping N would falsely predict a single output.
+
+If the receiver bound on that same record is M, use min(M, N × 2^B). A selector revealed by a network frame has already been counted on the receiver side. The work argument need not give any improvement if the number of choices is large. The Lean proof bounds information. It supplies neither an efficient common simulation nor evidence that the physical device actually performed each credited operation.

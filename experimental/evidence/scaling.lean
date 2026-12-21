@@ -1,4 +1,4 @@
-import security.Examples.Price
+import security.Proofs.Examples.Price
 set_option autoImplicit false
 namespace Verity.Example.Price
 open Learning

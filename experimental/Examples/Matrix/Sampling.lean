@@ -1,5 +1,5 @@
 import Examples.Matrix.Run
-import security.Protocols.Period
+import security.Proofs.Protocols.Period
 
 namespace Verity.Accounting
 open Security

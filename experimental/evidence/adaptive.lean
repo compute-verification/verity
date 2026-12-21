@@ -1,5 +1,5 @@
-import security.Examples.Separation
-import security.Training.Adaptive
+import security.Proofs.Examples.Separation
+import security.Proofs.Training.Adaptive
 set_option autoImplicit false
 namespace Verity.Example.Port
 open Learning Matrix Accounting

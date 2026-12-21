@@ -1,4 +1,4 @@
-import security.Accounting.Fixed
+import security.Proofs.Accounting.Fixed
 open Verity Verity.Store
 
 -- Cross-check the combined executable, including message routing and reports.

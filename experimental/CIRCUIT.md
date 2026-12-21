@@ -36,7 +36,7 @@ To regenerate the same file from the Lean circuit, use Lean 4.34.0 and Bash.
 
 ## What the two sides must agree on
 
-The [circuit](security/Examples/WeightCircuit.lean) uses one bit per gate. Wires refer to earlier gates by zero-based index. A multiply-accumulate (MAC) here uses AND (code 1) for multiplication and XOR (code 2) for addition over GF(2). There are three input bits, five computed gates and four gates implementing MACs.
+The [circuit](security/Proofs/Examples/WeightCircuit.lean) uses one bit per gate. Wires refer to earlier gates by zero-based index. A multiply-accumulate (MAC) here uses AND (code 1) for multiplication and XOR (code 2) for addition over GF(2). There are three input bits, five computed gates and four gates implementing MACs.
 
 | Gate | Value | Role |
 |---|---|---|

@@ -1,0 +1,75 @@
+/- The same gate language describes the actual unrolling C and declarations D.
+   For physical statements, Accounting.Blocks places gates of C in space and time.
+   A path into D or a block of D supplies no such placement by itself. -/
+namespace Verity
+
+/-- Each input or operation produces one value. A wire names an earlier gate. -/
+inductive Gate (Op : Nat → Type) (index : Nat) where
+  | input
+  | apply {arity : Nat} (op : Op arity) (source : Fin arity → Fin index)
+
+structure SubcircuitDescription (G : Type) where
+  contains : G → Bool
+  inputs : List G
+  outputs : List G
+
+/-- Paths walk a finite tree. A leaf selects operations and their outputs.
+    The circuit supplies all input wires, including repeated uses. -/
+inductive Subcircuits (G : Type) where
+  | empty
+  | leaf (ops outputs : List G)
+  | group {n : Nat} (child : Fin n → Subcircuits G)
+
+structure CircuitDescription (Op : Nat → Type) where
+  size : Nat
+  gate : (i : Fin size) → Gate Op i.val
+  outputCount : Nat
+  output : Fin outputCount → Fin size
+  parts : Subcircuits (Fin size) := .empty
+
+variable {Op : Nat → Type}
+namespace CircuitDescription
+variable (d : CircuitDescription Op)
+abbrev Gate := Fin d.size
+/-- Verity uses one bit per gate. -/
+abbrev Trace := d.Gate → Bool
+abbrev PartialTrace := d.Gate → Option Bool
+
+def computed (g : d.Gate) : Bool :=
+  match d.gate g with | .input => false | .apply .. => true
+
+def sources (g : d.Gate) : List d.Gate :=
+  match d.gate g with
+  | .input => []
+  | .apply _ src => List.ofFn fun i => (src i).castLE (Nat.le_of_lt g.isLt)
+
+def agrees (fixed : d.PartialTrace) (τ : d.Trace) : Prop :=
+  ∀ g v, fixed g = some v → τ g = v
+
+def correctAt {V : Type} (eval : ∀ {n}, Op n → (Fin n → V) → V)
+    (τ : d.Gate → V) (g : d.Gate) : Prop :=
+  match d.gate g with
+  | .input => True
+  | .apply op source => τ g = eval op (fun i => τ ((source i).castLE (Nat.le_of_lt g.isLt)))
+
+/-- Structural growth. A later claim reusing earlier values also needs
+    agreement on the old sources it reads. Query paths can change. -/
+def grows (next : CircuitDescription Op) : Prop :=
+  ∃ h : d.size ≤ next.size, (∀ i : d.Gate, d.gate i = next.gate (i.castLE h)) ∧
+    ∃ e : d.outputCount ≤ next.outputCount, ∀ j, (d.output j).castLE h = next.output (j.castLE e)
+
+section
+variable {V : Type} (C : CircuitDescription Op) (eval : ∀ {n}, Op n → (Fin n → V) → V)
+
+/-- The assignment supplies only input gates. Computed gates follow their wires. -/
+def evaluate (x : C.Gate → V) (g : C.Gate) : V :=
+  match C.gate g with
+  | .input => x g
+  | .apply op src => eval op fun i =>
+      evaluate x ((src i).castLE (Nat.le_of_lt g.isLt))
+termination_by g.val
+decreasing_by exact (src i).isLt
+
+end
+end CircuitDescription
+end Verity

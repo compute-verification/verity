@@ -4,9 +4,6 @@ import Message
    A send sees only its party's inputs. Earlier messages become inputs only
    at a serial boundary. Parallel children start together. -/
 namespace Verity
-inductive Party where
-  | prover | verifier | attester (id : Nat)
-  deriving DecidableEq
 open Party
 
 abbrev Inputs := Party → Type

@@ -1,0 +1,111 @@
+import Circuit.Basic
+import Message
+
+/- Finite, interactive prover programs. n is the number of gates already
+   available. A branch chooses code using an existing bit. The program
+   has no access to a future delivery, the verifier tape or the schedule. -/
+set_option autoImplicit false
+namespace Verity
+
+namespace Program
+
+/-- Inputs present before the first round. Registration is provenance,
+    with agreement to be checked separately. -/
+inductive Initial where
+  | publicInput | registered | prior | privateInput | randomness
+  deriving DecidableEq, Repr
+
+/-- Additional bits enter one at a time. A normal message records its
+    sender. A challenge supplies public randomness. -/
+inductive Source where
+  | external | randomness | message (fromParty : Party) | challenge
+  deriving DecidableEq
+
+inductive Event where
+  | deliver (source : Source) (bit : Bool)
+  | transmit
+
+end Program
+
+inductive Program (Op : Nat → Type) : Nat → Type where
+  | halt {n} : Program Op n
+  | receive {n} (source : Program.Source) (next : Program Op (n+1)) : Program Op n
+  | compute {n a} (op : Op a) (args : Fin a → Fin n) (next : Program Op (n+1)) : Program Op n
+  | send {n} (i : Fin n) (next : Program Op n) : Program Op n
+  | branch {n} (i : Fin n) (yes no : Program Op n) : Program Op n
+
+namespace Program
+variable {Op : Nat → Type} {n a : Nat}
+
+/-- The actual program path. Each executed primitive adds one gate,
+    including gates never used in a message. Keep repeated sends. -/
+inductive History (Op : Nat → Type) : Nat → Type where
+  | start {n : Nat} (inputs : Fin n → Initial × Bool) : History Op n
+  | input {n : Nat} (h : History Op n) (source : Source) (bit : Bool) : History Op (n+1)
+  | apply {n a : Nat} (h : History Op n) (op : Op a) (args : Fin a → Fin n) (bit : Bool) :
+      History Op (n+1)
+  | emit {n : Nat} (h : History Op n) (i : Fin n) : History Op n
+
+/-- Extend a table by one entry. Test the index directly. At runtime
+    Fin.lastCases uses reverse induction and visits every intermediate
+    entry, which repeats lookups exponentially on nested tables. -/
+def snoc {motive : Fin (n+1) → Type} (last : motive (Fin.last n))
+    (old : ∀ i : Fin n, motive i.castSucc) (i : Fin (n+1)) : motive i :=
+  if h : i.val < n then old ⟨i.val,h⟩
+  else (show Fin.last n = i by apply Fin.ext; simp; omega) ▸ last
+
+namespace History
+
+def value : {k : Nat} → History Op k → Bits k
+  | _, .start x => fun i => (x i).2
+  | _, .emit h _ => h.value
+  | _, .input h _ b | _, .apply h _ _ b => snoc b h.value
+
+def gate : {k : Nat} → History Op k → (i : Fin k) → Gate Op i.val
+  | _, .start _ => fun _ => .input
+  | _, .emit h _ => h.gate
+  | _, .input h _ _ => snoc (motive := fun i => Gate Op i.val) .input h.gate
+  | _, .apply h op args _ =>
+    snoc (motive := fun i => Gate Op i.val) (.apply op args) h.gate
+
+def outputs : {k : Nat} → History Op k → List (Fin k)
+  | _, .start _ => []
+  | _, .emit h i => h.outputs ++ [i]
+  | _, .input h _ _ | _, .apply h _ _ _ => h.outputs.map Fin.castSucc
+
+def sent : {k : Nat} → History Op k → List Bool
+  | _, .start _ => []
+  | _, .emit h i => h.sent ++ [h.value i]
+  | _, .input h _ _ | _, .apply h _ _ _ => h.sent
+
+def circuit (h : History Op n) : CircuitDescription Op where
+  size := n
+  gate := h.gate
+  outputCount := h.outputs.length
+  output := h.outputs.get
+
+def inputs (h : History Op n) : Bits n :=
+  fun i => if h.circuit.computed i then false else h.value i
+
+def Valid (eval : ∀ {k}, Op k → Bits k → Bool) (h : History Op n) :=
+  ∀ i, h.circuit.correctAt eval h.value i
+
+end History
+
+/-- A completed conversation unrolls P on exactly the supplied events.
+    Branches read existing values. Send events supply no expected answers.
+    A missing event, unexpected input or extra event produces no completion. -/
+def execute (eval : ∀ {k}, Op k → Bits k → Bool) :
+    {k : Nat} → Program Op k → History Op k → List Event → Option (Σ j, History Op j)
+  | _, .halt, h, [] => some ⟨_,h⟩
+  | _, .compute op args next, h, es =>
+    execute eval next (h.apply op args (eval op (h.value ∘ args))) es
+  | _, .branch i yes no, h, es =>
+    if h.value i then execute eval yes h es else execute eval no h es
+  | _, .receive s next, h, .deliver t b :: es =>
+    if s = t then execute eval next (h.input t b) es else none
+  | _, .send i next, h, .transmit :: es => execute eval next (h.emit i) es
+  | _, _, _, _ => none
+
+end Program
+end Verity

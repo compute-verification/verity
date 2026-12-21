@@ -1,4 +1,4 @@
-import security.Training.Frontier
+import security.Proofs.Training.Weights
 /- Two sufficient conditions under which an upper bound on Φ₃ admits
    the candidate for free, regardless of any protocol evidence. -/
 set_option autoImplicit false
@@ -12,18 +12,18 @@ theorem rerun (x : W → C.Trace)
     (budget : (PoUW.gates C).length ≤ g) (pos : 0 < p) (valid : p ≤ q) :
     m.phi3 eval free (fun w => C.evaluate eval (x w)) p q g b := by
   have source (j : C.Gate) : ∃ i, C.computed j = false →
-      ∀ w, Sum.elim id (Sum.elim (free w) (fun _ : Fin b => false)) i = x w j := by
+      ∀ w, Sum.elim (Sum.elim id (free w)) (fun _ : Fin b => false) i = x w j := by
     cases op : C.computed j with
     | false =>
       obtain ⟨v|i,h⟩ := raw j op
-      · exact ⟨.inl v,fun _ => h⟩
-      · exact ⟨.inr (.inl i),fun _ => h⟩
-    | true => exact ⟨.inl false,by simp⟩
+      · exact ⟨.inl (.inl v),fun _ => h⟩
+      · exact ⟨.inl (.inr i),fun _ => h⟩
+    | true => exact ⟨.inl (.inl false),by simp⟩
   refine ⟨pos,valid,List.finRange _,List.nodup_finRange _,Nat.mul_le_mul_right _ valid,
     fun _ _ => false,C,budget,fun j => (source j).choose,fun i => m.weight i.1.val i.2,?_⟩
   intro w _
   have eq := C.evaluate_eq eval
-    (fun j => Sum.elim id (Sum.elim (free w) (fun _ : Fin b => false)) (source j).choose)
+    (fun j => Sum.elim (Sum.elim id (free w)) (fun _ : Fin b => false) (source j).choose)
     (C.evaluate eval (x w)) (C.evaluate_correct eval (x w))
     (fun j h => ((source j).choose_spec h w).trans (C.evaluate_input eval (x w) j h).symm)
   exact congrArg (fun z : C.Trace => fun i : m.Positions (List.finRange m.count) =>
@@ -39,7 +39,7 @@ theorem copy (τ : W → C.Trace) (A : List m.Use) (once : A.Nodup)
   let wire : CircuitDescription Op := ⟨bits.length,fun _ => .input,0,Fin.elim0,.empty⟩
   let advice (w : W) (j : Fin b) := if h : j.val < bits.length then τ w (bits.get ⟨_,h⟩) else false
   have found := fun i => List.mem_iff_get.mp (present i)
-  refine ⟨pos,valid,A,once,enough,advice,wire,?_,fun j => .inr (.inr (j.castLE budget)),
+  refine ⟨pos,valid,A,once,enough,advice,wire,?_,fun j => .inr (j.castLE budget),
     fun i => (found i).choose,fun w _ => ?_⟩
   · have empty : PoUW.gates wire = [] := List.filter_eq_nil_iff.mpr (fun _ _ => by simp [CircuitDescription.computed,wire])
     rw [empty]; exact Nat.zero_le _

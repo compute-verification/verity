@@ -1,5 +1,5 @@
 import Examples.Matrix.Run
-import security.Protocols.Registration
+import security.Proofs.Protocols.Registration
 
 namespace Verity.Matrix
 open Party Accounting

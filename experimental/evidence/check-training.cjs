@@ -1,6 +1,6 @@
 const fs = require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
-const html=fs.readFileSync('security/Training/Training.html','utf8');
+const html=fs.readFileSync('security/Proofs/Training/Training.html','utf8');
 const els=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([_,id])=>[id,{}]));
 els.knobs.checkValidity=()=>true;
 const document={getElementById:id=>els[id],querySelectorAll:()=>[]};
@@ -18,7 +18,7 @@ const ps=[];
 for(const d of [2,64,256,512]) for(const credits of [0,3040])for(const periods of [1,2]) for(const k of [4,8,16,256])
 ps.push({...base,d,credits,periods,k});
 const lines=ps.map(p=>'('+[p.d,p.ops,p.credits,p.r,p.k,p.n,p.s,p.periods,p.side,p.bypass].join(',')+')');
-const source='import Accounting.Receiver\nopen Verity.Matrix\ndef casesToCheck : List (Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat) := ['+lines.join(',')+']\n#eval casesToCheck.map fun (d,p,l,r,k,n,s,t,h,f) => let b := budget p l r k n s t h; (b, d + 40 - (b+f))\n';
+const source='import security.Proofs.Accounting.Receiver\nopen Verity.Matrix\ndef casesToCheck : List (Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat) := ['+lines.join(',')+']\n#eval casesToCheck.map fun (d,p,l,r,k,n,s,t,h,f) => let b := budget p l r k n s t h; (b, d + 40 - (b+f))\n';
 const result=spawnSync('lean',['-j1','-DwarningAsError=true','--stdin'],{input:source,encoding:'utf8'});
 assert.equal(result.status,0,result.stdout.slice(0,220));
 const values=[...result.stdout.matchAll(/\((\d+),\s*(\d+)\)/g)];

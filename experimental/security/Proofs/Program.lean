@@ -1,0 +1,73 @@
+import security.Definitions.Computation
+import Circuit
+import Semantics.Protocol
+namespace Verity.Program
+variable {Op : Nat → Type} {n a : Nat}
+@[simp] theorem snoc_old {motive : Fin (n+1) → Type} {last old} (i : Fin n) :
+    snoc (motive := motive) last old i.castSucc = old i := by
+  simp [snoc]
+
+@[simp] theorem snoc_last {motive : Fin (n+1) → Type} {last old} :
+    snoc (motive := motive) last old (Fin.last n) = last := by
+  simp [snoc]
+
+namespace History
+theorem sends (h : History Op n) : h.outputs.map h.value = h.sent := by
+  induction h with
+  | start => rfl
+  | emit h i ih => simp [outputs,value,sent,ih]
+  | input h _ _ ih | apply h _ _ _ ih =>
+    rw [outputs,List.map_map,value,sent]
+    simpa only [Function.comp_def,snoc_old] using ih
+
+variable (eval : ∀ {k}, Op k → Bits k → Bool)
+
+private theorem earlier {h : History Op n} {next : History Op (n+1)}
+    (v : Valid eval h) (gates : ∀ i, next.gate i.castSucc = h.gate i)
+    (same : ∀ i, next.value i.castSucc = h.value i) (i : Fin n) :
+    next.circuit.correctAt eval next.value i.castSucc := by
+  have old := v i
+  unfold CircuitDescription.correctAt at old ⊢
+  simp only [circuit,gates,same] at old ⊢
+  cases g : h.gate i with
+  | input => trivial
+  | apply op args =>
+    rw [g] at old
+    refine (show h.value i = _ from old).trans ?_
+    apply congrArg (eval op)
+    funext j
+    exact (same ((args j).castLE (Nat.le_of_lt i.isLt))).symm
+
+theorem take (h : History Op n) (ok : Valid eval h) (s : Source) (b : Bool) :
+    Valid eval (h.input s b) := by
+  intro i
+  cases i using Fin.lastCases with
+  | last => simp [CircuitDescription.correctAt,circuit,gate]
+  | cast i => exact earlier eval ok (by simp [gate]) (by simp [value]) i
+
+theorem calculate (h : History Op n) (ok : Valid eval h) (op : Op a) (args : Fin a → Fin n) :
+    Valid eval (h.apply op args (eval op (h.value ∘ args))) := by
+  intro i
+  cases i using Fin.lastCases with
+  | last =>
+    simp only [CircuitDescription.correctAt,circuit,gate,snoc_last,value]
+    apply congrArg (eval op)
+    funext j
+    change h.value (args j) = snoc (motive := fun _ => Bool) (eval op (h.value ∘ args)) h.value (args j).castSucc
+    rw [snoc_old]
+  | cast i => exact earlier eval ok (by simp [gate]) (by simp [value]) i
+
+theorem evaluates (h : History Op n) (ok : Valid eval h) :
+    h.circuit.evaluate eval h.inputs = h.value :=
+  h.circuit.evaluate_eq eval h.inputs h.value ok fun i hi => by simp [inputs,hi]
+
+/-- Ordered output bits of the unrolling reproduce the actual sends. -/
+theorem execution (h : History Op n) (ok : Valid eval h) :
+    List.ofFn (h.circuit.evaluate eval h.inputs ∘ h.circuit.output) = h.sent := by
+  rw [evaluates eval h ok]
+  change List.ofFn (h.value ∘ h.outputs.get) = h.sent
+  rw [← List.map_ofFn]
+  rw [show List.ofFn h.outputs.get = h.outputs from List.ofFn_getElem, sends]
+
+end History
+end Verity.Program
