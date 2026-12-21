@@ -1,6 +1,7 @@
 """Frozen enwik8-v1 reference sweeps at matched dense MAC budgets."""
 
 import argparse
+import copy
 import os
 from pathlib import Path
 
@@ -59,16 +60,22 @@ def schedule(index, *, extended=False):
     return [(u, round(u * price(256, 6) / price(d, h))) for u in sorted(grid)]
 
 
-def sweep(index, seed, train, valid, smoke, *, extended=False):
+def sweep(index, seed, train, valid, smoke, *, extended=False, horizons=None):
     d, h, algorithm, rate, policy = RECIPES[index]
     profile = schedule(index, extended=extended)
     batch, ctx = 64, 256
     if smoke:
         batch, ctx, d, h, profile = 2, 16, 32, 2, [(1, 1), (2, 2), (3, 3)]
+    if horizons is not None:
+        require(
+            not extended and horizons and len(set(horizons)) == len(horizons),
+            "invalid horizons",
+        )
+        profile = [(u, n) for u, n in profile if u in horizons]
+        require(len(profile) == len(horizons), "unknown budget")
     device = train.device
     torch.manual_seed(seed)
     model = Decoder(d, h, ctx).to(device)
-    length = profile[-1][1]
     panels = [
         task.panel(part, 1 if smoke else 8, batch, ctx) for part in valid.chunk(2)
     ]
@@ -78,16 +85,26 @@ def sweep(index, seed, train, valid, smoke, *, extended=False):
 
     initial = score(model)
     require(policy in ("flat", "cosine"), "unknown schedule")
-    scores = fit_model(
-        model,
-        task.batches(train, seed, length, batch, ctx),
-        rate,
-        [n for _, n in profile],
-        score,
-        optimizer=algorithm,
-        cosine_steps=length if policy == "cosine" else None,
-    )
-    version = VERSION + "-long" if extended else VERSION
+
+    def run(start, checks):
+        length = checks[-1]
+        return fit_model(
+            start,
+            task.batches(train, seed, length, batch, ctx),
+            rate,
+            checks,
+            score,
+            optimizer=algorithm,
+            cosine_steps=length if policy == "cosine" else None,
+        )
+
+    if horizons is None:
+        scores = run(model, [n for _, n in profile])
+        version = VERSION + "-long" if extended else VERSION
+    else:
+        # Share initialization and the text stream. Fit each schedule to its own budget.
+        scores = [run(copy.deepcopy(model), [n])[0] for _, n in profile]
+        version = VERSION + "-endpoints"
     return {
         "task": "smoke" if smoke else version,
         "recipe": index,
@@ -110,7 +127,14 @@ def main(argv):
     p.add_argument("--recipe", type=int, choices=range(len(RECIPES)), required=True)
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--smoke", action="store_true")
-    p.add_argument(
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--horizons",
+        type=int,
+        nargs="+",
+        help="refit the schedule independently to end at each listed budget",
+    )
+    mode.add_argument(
         "--extended",
         action="store_true",
         help="separate 4x schedule for long-horizon sensitivity",
@@ -127,6 +151,7 @@ def main(argv):
                 *task.data(Path(os.environ["REPO_RUN_DATA"]), device),
                 a.smoke,
                 extended=a.extended,
+                horizons=a.horizons,
             ),
         )
     )

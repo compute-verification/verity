@@ -48,6 +48,13 @@ budgets may change. These rows carry a distinct task identifier. Keep the
 original thresholds frozen. Report any extended envelope as a separate
 sensitivity analysis, with its own interpolation checks and support.
 
+A checkpoint taken midway through a long schedule may understate what the
+same budget buys. Use `frontier --recipe 5 --seed 14201 --horizons 1280 1408 1536`
+to train from the same initialization three times, each time ending the
+schedule at the indicated budget. Supply budgets from the original grid.
+Keep the five interpolation checks out of the fit. Compare estimates from
+these independent schedules separately from the frozen reference.
+
 ## Continued pretraining
 
 Use the six-block, width-256 decoder after 2,048 AdamW updates. Pair methods

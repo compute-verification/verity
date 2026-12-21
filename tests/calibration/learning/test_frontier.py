@@ -35,6 +35,26 @@ class Frontier(unittest.TestCase):
         with self.assertRaises(ValueError):
             ref.validate([dict(sample(0, 1), task=VERSION + "-long")])
 
+    def test_separate_horizons(self):
+        import torch
+        from learning.experiments.frontier import sweep
+
+        torch.set_num_threads(1)
+        train = torch.zeros(1, dtype=torch.uint8).expand(72_000_000)
+        valid = torch.arange(256, dtype=torch.uint8)
+
+        def run(horizons=None):
+            return sweep(5, 42, train, valid, True, horizons=horizons)
+
+        joint = run([3, 1])
+        self.assertEqual(joint["profile"], [(1, 1), (3, 3)])
+        self.assertEqual(joint["scores"], [run([i])["scores"][0] for i in [1, 3]])
+        self.assertEqual(joint["scores"][-1], run()["scores"][-1])
+        with self.assertRaises(ValueError):
+            run([2, 2])
+        with self.assertRaises(ValueError):
+            run([5])
+
     def test_heldout(self):
         rows = [sample(i, 12101) for i in range(8)]
         rank = ref.rank(rows)
