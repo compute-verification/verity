@@ -17,6 +17,8 @@ ARMS = ("plain", "record")
 
 def bounds(points: list[dict], arm: str) -> dict:
     """Only observed, attributable outcomes constrain the interval. Never interpolate."""
+    if any(p[arm]["status"] not in ("within limits", "missed", "inconclusive") for p in points):
+        raise ValueError("unknown load assessment")
     passed = [p for p in points if p[arm]["status"] == "within limits"]
     missed = [p["rate"] for p in points if p[arm]["status"] == "missed"]
     highest = max(passed, key=lambda p: p["rate"], default=None)
@@ -35,8 +37,38 @@ def bounds(points: list[dict], arm: str) -> dict:
             "inconclusive_rps": sorted(p["rate"] for p in points if p[arm]["status"] == "inconclusive")}
 
 
-def summarize(reports: Sequence[dict]) -> dict:
+def refinement(brackets: dict[str, dict], target: float) -> dict:
+    """Plan one matched observation assuming monotone latency thresholds on this grid.
+
+    The range describes grid resolution alone. Either threshold can lie anywhere
+    between its pass and miss. Bisecting the wider bracket in log space gives the
+    same reduction in relative uncertainty for either outcome of that arm.
+    """
+    if any(b["status"] != "bracketed" or b["inconclusive_rps"] for b in brackets.values()):
+        return {"status": "resolve observations"}
+    stock, record = (brackets[arm] for arm in ARMS)
+    lower = record["highest_pass_rps"] / stock["first_miss_rps"]
+    upper = record["first_miss_rps"] / stock["highest_pass_rps"]
+    if not 0 < lower <= upper < math.inf:
+        raise ValueError("offered rate ratio outside numeric range")
+    interval = {"lower": lower, "upper": upper, "target_rate_ratio": target}
+    if lower > target:
+        return dict(interval, status="range above target")
+    if upper < target:
+        return dict(interval, status="range below target")
+    widest = max(brackets.values(), key=lambda b: b["first_miss_rps"] / b["highest_pass_rps"])
+    low, high = widest["highest_pass_rps"], widest["first_miss_rps"]
+    rate = math.sqrt(low) * math.sqrt(high)
+    if not low < rate < high:
+        return dict(interval, status="no distinct midpoint")
+    return dict(interval, status="refine", next_rps=rate)
+
+
+def summarize(reports: Sequence[dict], *, target_rate_ratio: float | None = None) -> dict:
     """Compare independent rate sessions or one isolated grid, never a mixture."""
+    if target_rate_ratio is not None and (type(target_rate_ratio) not in (int, float)
+                                          or not 0 < target_rate_ratio < math.inf):
+        raise ValueError("target rate ratio must be finite and positive")
     shared = any("rates" in r["provenance"]["plain"]["traffic"] for r in reports)
     if shared and len(reports) != 1:
         raise ValueError("a shared-engine sweep needs exactly one session")
@@ -48,8 +80,8 @@ def summarize(reports: Sequence[dict]) -> dict:
         if not checks or any("excluded" in row for row in checks.values()):
             raise ValueError("missing or excluded pair, inspect the individual report")
         hashes = result["series_sha256"]
-        if shared and result["replay_coverage"]["complete"] is not True:
-            raise ValueError("shared engine requires complete replay")
+        if (result.get("replay_coverage") or {}).get("complete") is not True:
+            raise ValueError("each session requires complete replay")
         if not hashes.get("plain") or hashes["plain"] != hashes.get("record"):
             raise ValueError("missing or mismatched request series")
         provenance = result["provenance"]["plain"]
@@ -84,10 +116,15 @@ def summarize(reports: Sequence[dict]) -> dict:
     workloads = {}
     for name in reference["workloads"]:
         points = [dict(rate=rate, **grid[rate][name]) for rate in sorted(grid)]
-        workloads[name] = {"points": points, "bounds": {arm: bounds(points, arm) for arm in ARMS}}
+        brackets = {arm: bounds(points, arm) for arm in ARMS}
+        workloads[name] = {"points": points, "bounds": brackets}
+        if target_rate_ratio is not None:
+            workloads[name]["refinement"] = refinement(brackets, target_rate_ratio)
     mode = " on one warm engine per arm" if shared else ""
-    return {"scope": f"observed offered requests/s{mode} against {baseline}",
-            "experiment": reference, "workloads": workloads}
+    scope = f"observed offered requests/s{mode} against {baseline}"
+    if target_rate_ratio is not None:
+        scope += ". Refinement assumes monotone thresholds and describes grid resolution only."
+    return {"scope": scope, "experiment": reference, "workloads": workloads}
 
 
 def main() -> int:
@@ -95,10 +132,12 @@ def main() -> int:
     parser.add_argument("sessions", type=Path, nargs="+")
     parser.add_argument("--limits", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--target-rate-ratio", type=float,
+                        help="suggest a paired rate to refine the recording/stock offered rate threshold ratio")
     args = parser.parse_args()
     try:
         limits = Limits(**json.loads(args.limits.read_text()))
-        result = summarize([report(root, limits) for root in args.sessions])
+        result = summarize([report(root, limits) for root in args.sessions], target_rate_ratio=args.target_rate_ratio)
     except (OSError, TypeError, ValueError, KeyError) as e:
         write_json(args.out, {"excluded": str(e)})
         return 1

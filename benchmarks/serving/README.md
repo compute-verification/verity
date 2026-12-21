@@ -679,6 +679,26 @@ Refine a bracket with an intermediate rate or investigate conflicting trials bef
 These are tested points against the declared stock policy. Establish optimized stock separately.
 No interpolation or sustained capacity ratio is implied.
 
+Add `--target-rate-ratio 0.95` to plan the next paired test. This asks whether
+the recording arm can sustain 95% of the stock **offered request rate** under
+the same limits. The optional `refinement` field describes how much the spacing
+of the tested rates leaves unresolved. It assumes that each arm has a single
+threshold with passes below it and misses above it.
+
+- Divide recording's highest pass by stock's first miss for the lower end.
+  Divide recording's first miss by stock's highest pass for the upper end.
+  This range accounts only for grid spacing. Sampling noise, the confidence
+  interval and delivered tokens/s need separate analysis.
+- When the range contains the target, `next_rps` bisects the wider relative
+  gap using its geometric mean. If both arms passed 100 and missed 110
+  requests/s, test both at about 104.88. An independent session adds a point.
+  For shared engines, rehearse a new balanced grid including the new rate.
+  Keep the old and new sessions separate.
+- Missing brackets, conflicting results or inconclusive trials require
+  investigation first. A range entirely above or below the target needs no
+  finer grid for this question. The suggestion leaves the exit criteria
+  unchanged and never starts a run.
+
 ### Warm engines and prefix reuse
 
 The serving phases, session job and interleaved benchmark accept `--prefix-policy shared` (the default)

@@ -28,6 +28,7 @@ def test_body_identity_is_independent_of_the_clock():
 def point(rate, plain="within limits", record="within limits"):
     launch = {"arguments": {"seed": 0}, "environment": {}}
     return {"provenance": {"plain": {"traffic": {"rate": rate, "timing_seed": 7}, "engine": {"seed": 0}}},
+            "replay_coverage": {"complete": True},
             "series_sha256": dict.fromkeys(["plain", "record"], series(rate)),
             "server_launches": {"plain": launch, "record": launch.copy()},
             "offered_load": {"limits": {"ttft_s": .3}, "workloads": {"w": {
@@ -42,6 +43,60 @@ def test_bounds_keep_client_bottlenecks_separate():
     assert result["bounds"]["record"] == dict(status="bracketed", highest_pass_rps=1, first_miss_rps=3,
                                               median_tokens_per_s_at_highest_pass=9, inconclusive_rps=[2])
     assert result["bounds"]["plain"]["highest_pass_rps"] == 3
+    assert "refinement" not in result
+    assert refine(runs) == {"status": "resolve observations"}
+
+
+def refine(points, target=.95):
+    return summarize(points, target_rate_ratio=target)["workloads"]["w"]["refinement"]
+
+
+def test_one_paired_rate_can_refine_both_arms():
+    points = [point(100), point(110, "missed", "missed")]
+    result = refine(points)
+    assert result["status"] == "refine"
+    assert result["next_rps"] == pytest.approx(11000 ** .5)
+    assert result["target_rate_ratio"] == .95
+    assert result["lower"] == pytest.approx(100 / 110)
+    assert result["upper"] == pytest.approx(110 / 100)
+    for middle in [point(105), point(105, "missed", "missed")]:
+        narrowed = refine([*points, middle])
+        assert narrowed["status"] == "range above target"
+        assert "next_rps" not in narrowed
+
+
+def test_refine_the_wider_relative_gap_and_stop_outside_the_target():
+    points = [point(80), point(100, record="missed"), point(110, "missed", "missed")]
+    assert refine(points)["next_rps"] == pytest.approx(8000 ** .5)
+    result = refine([*points, point(93, record="missed")])
+    assert result["status"] == "range below target"
+    assert "next_rps" not in result
+    assert result["upper"] == pytest.approx(.93)
+    assert refine(points, 1)["status"] == "refine"
+
+
+@pytest.mark.parametrize("target", [float("nan"), float("inf"), True, 0, -1])
+def test_invalid_target_rate_ratio(target):
+    with pytest.raises(ValueError, match="target"):
+        refine([point(1), point(2, "missed", "missed")], target)
+
+
+def test_no_recommendation_without_confirmed_observations():
+    assert refine([point(1), point(2)]) == {"status": "resolve observations"}
+    assert refine([point(1, record="missed"), point(2), point(3, "missed", "missed")]) == {
+        "status": "resolve observations"}
+    for coverage in (None, {}, {"complete": False}):
+        with pytest.raises(ValueError, match="complete replay"):
+            refine([point(1) | {"replay_coverage": coverage}, point(2, "missed", "missed")])
+    with pytest.raises(ValueError, match="unknown load assessment"):
+        refine([point(1), point(2, "unknown"), point(4, "missed", "missed")])
+
+
+def test_numeric_limits_cannot_create_another_rate():
+    adjacent = refine([point(1.), point(1.0000000000000002, "missed", "missed")], 1)
+    assert adjacent["status"] == "no distinct midpoint" and "next_rps" not in adjacent
+    with pytest.raises(ValueError, match="numeric range"):
+        refine([point(1e-200), point(1e200, "missed", "missed")])
 
 
 @pytest.mark.parametrize(("a", "b", "expected"), [("missed", "within limits", "nonmonotonic"),
@@ -99,6 +154,9 @@ def test_one_warm_engine_per_arm_keeps_measured_loads_separate():
     assert [p["rate"] for p in grid["points"]] == [1, 2]
     assert grid["bounds"]["record"]["status"] == "bracketed"
     assert grid["bounds"]["plain"]["status"] == "no upper miss"
+    checks[second] = point(2, "missed", "missed")["offered_load"]["workloads"]["w"]
+    planned = summarize([result], target_rate_ratio=.95)["workloads"]["8x4x2@8/256"]
+    assert planned["refinement"]["next_rps"] == pytest.approx(2 ** .5)
     with pytest.raises(ValueError, match="exactly one"):
         summarize([result, result])
     with pytest.raises(ValueError, match="complete replay"):
