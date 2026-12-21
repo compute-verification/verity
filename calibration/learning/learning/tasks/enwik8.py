@@ -3,8 +3,6 @@
 import hashlib
 import json
 
-import torch
-
 from .. import require as require
 
 SPLITS = {
@@ -25,7 +23,7 @@ def emit(record):
     print(line, flush=True)
 
 
-def data(root, device):
+def raw_splits(root):
     # The worker enforces read-only access. A sandbox can restrict a writable filesystem.
     require(not root.is_symlink() and root.is_dir(), "split directory")
     require({f.name for f in root.iterdir()} == set(SPLITS), "split names")
@@ -37,16 +35,27 @@ def data(root, device):
         )
         raw = bytearray(f.read_bytes())
         require(hashlib.sha256(raw).hexdigest() == digest, "split digest")
+        yield raw
+
+
+def data(root, device):
+    import torch
+
+    for raw in raw_splits(root):
         yield torch.frombuffer(raw, dtype=torch.uint8).to(device)
 
 
 def windows(text, starts, context):
+    import torch
+
     offsets = torch.arange(context + 1, device=text.device)
     return text[starts[..., None] + offsets].long()
 
 
 def starts(train, seed, steps, batch, context, *, continuation=False):
     lo, hi = (72_000_000, len(train)) if continuation else (0, 72_000_000)
+    import torch
+
     gen = torch.Generator().manual_seed(seed + (200 if continuation else 100))
     return torch.randint(lo, hi - context, (steps, batch), generator=gen).to(
         train.device
@@ -67,6 +76,8 @@ def matched_prefix(train, seed, steps, batch, context):
 
 
 def panel(valid, count, batch, context):
+    import torch
+
     idx = torch.linspace(
         0, len(valid) - context - 1, count * batch, dtype=torch.float64
     )
@@ -79,12 +90,14 @@ def samples(train, valid, seed, steps, batch, context):
     )
 
 
-@torch.no_grad()
 def evaluate(loss, params, validation):
     import math
 
-    value = torch.stack([loss(params, x) for x in validation]).mean().item() / math.log(
-        2
-    )
+    import torch
+
+    with torch.no_grad():
+        value = torch.stack(
+            [loss(params, x) for x in validation]
+        ).mean().item() / math.log(2)
     require(math.isfinite(value), "nonfinite validation")
     return round(value, 6)

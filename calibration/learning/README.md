@@ -52,16 +52,72 @@ passes the task and the replay, source counts and reuse assumptions hold.
 
 ## Inspect a learning algorithm
 
-A program is a PyTorch function of tensors. The [example library](learning/experiments/atlas.py)
-builds one update from a scalar objective, trainable parameters and optimizer
-state. The same analyzer accepts a custom function, including an entire rollout.
+Start with [the JAX frontend](../../integrations/jax/README.md) and its installation
+commands. A [learner](learning/programs/functional.py) takes a scalar objective and
+an Optax transformation. It returns a function of the initial parameters and
+optimizer state, frozen inputs and a sequence of batches. A single scan returns
+the final state and the loss at each update. Both tracing and training call that
+function.
 
 ~~~sh
 cd calibration/learning
 out=$(mktemp -d)
-python run.py structure full scale scale-norm-4bit spread gqa experts gru distill rollout --output "$out"
-python run.py structure full --optimizer muon --output "$out"
-python run.py structure full --width 8 --depth 1 --batch 1 --context 4 --dots --survey --output "$out"
+python run.py structure full scale scale-norm-4bit spread gqa experts gru distill rollout --steps 128 --output "$out"
+python run.py structure reference --optimizer plain --width 8 --depth 1 --context 4 --batch 1 --steps 1024 --circuit --output "$out"
+~~~
+
+The [recipes](learning/experiments/jax_training.py) compose a shared
+[byte decoder](learning/programs/decoder.py) with parameter updates, objectives
+and optimizers. Each JSON line in `evaluations.jsonl` indexes a compressed tensor
+graph. The graph retains one copy of each loop body and records its multiplicity.
+
+~~~sh
+python - "$out" <<'PY'
+import json, sys
+from pathlib import Path
+from learning import corpus
+from verity_jax import glue
+
+root = Path(sys.argv[1])
+run = next(r for r in map(json.loads, (root / "evaluations.jsonl").open()) if r["recipe"] == "scale")
+report = corpus.read(root, "jaxprs", run["graph"])
+product = next(n for n in report["nodes"] if "matrix" in n)
+print(product["matrix"], product["repeats"], glue(report, *product["inputs"]))
+PY
+~~~
+
+**Circuit scope.** `--circuit` requires complete reference lowering. Try `bigram`
+or `reference` with `--optimizer plain` for unclipped SGD. The reference Transformer
+takes one-hot bytes, one-hot targets and an additive causal mask as explicit
+inputs. It uses tanh GELU, square-root division for normalization and exponentiated
+log-softmax for attention. Input preparation is outside the circuit. The ordinary
+indexed decoder and AdamW are available for tracing and execution. They still
+require additional lowering rules. Gate counts apply only to the compiled program.
+
+**Training check.** With `REPO_RUN_DATA` set to the private development directory,
+run the following from this directory.
+
+~~~sh
+python run.py fit full scale scale-norm-4bit spread rollout --pretrain 128 --steps 32 --seed 0
+~~~
+
+Each recipe starts from the same dense AdamW checkpoint and fresh optimizer state.
+Pre-training uses the first 72 million bytes and continuation uses the next 18
+million. Reported byte perplexities use a fixed panel from the search half of
+validation. The JAX sampler and initialization differ from the historical
+PyTorch frontier. Recalibrate before assigning equivalent pre-training compute.
+The pinned `frontier`, `continuation` and witness commands retain their original
+PyTorch semantics for existing runs.
+
+### Compare against PyTorch
+
+In a PyTorch environment run these commands from `calibration/learning`.
+
+~~~sh
+out=$(mktemp -d)
+python run.py structure --frontend torch full scale scale-norm-4bit spread gqa experts gru distill rollout --output "$out"
+python run.py structure --frontend torch full --optimizer muon --output "$out"
+python run.py structure --frontend torch full --width 8 --depth 1 --batch 1 --context 4 --dots --survey --output "$out"
 ~~~
 
 The first two commands use synthetic inputs and fixed shapes. Each line in

@@ -1,6 +1,7 @@
 """Usage: verity calibrate learning COMMAND [ARGS]
 
 Measure learning on enwik8
+  fit                Train a JAX learner on enwik8 and measure development perplexity
   frontier           Measure one unrestricted pre-training recipe
   continuation       Search or confirm a program on fresh starts
   regrade            Rank recipes or score continuations against the frontier
@@ -51,6 +52,10 @@ def main(argv=None):
         from . import population
 
         return population.main(argv)
+    if command == "fit":
+        from .experiments.jax_training import fit
+
+        return fit(args)
     if command == "operand-bounds":
         return bounds(args)
     if command == "inspect":
@@ -65,7 +70,15 @@ def main(argv=None):
     elif command == "replay-bound":
         from .conjectures import joint as action
     elif command == "structure":
-        from .experiments import atlas as action
+        select = argparse.ArgumentParser(add_help=False)
+        select.add_argument("--frontend", choices=("torch", "jax"))
+        options, args = select.parse_known_args(args)
+        if options.frontend == "torch" or (
+            options.frontend is None and any(a in args for a in ("--dots", "--survey"))
+        ):
+            from .experiments import atlas as action
+        else:
+            from .experiments import jax_training as action
     elif command == "build":
         from . import build as action
     elif command == "compare-cost":
