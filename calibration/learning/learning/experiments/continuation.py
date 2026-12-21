@@ -28,6 +28,7 @@ REFERENCE = (128, 256, 512, 1024, 1536, 2048, 2253, 2560, 3072, 4096)
 def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
     gpu = text.is_cuda
     batch, ctx, depth, scale = (64, 256, 6, 1) if gpu else (4, 32, 6, 8)
+    update_batch = meta.get("update_batch", batch)
     split = len(valid) // 2
     valid = (
         valid[split:]
@@ -41,7 +42,14 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
         return task.evaluate(loss, model, panel)
 
     def batches(n, pretrain):
-        return task.batches(text, seed, n, batch, ctx, continuation=not pretrain)
+        return task.batches(
+            text,
+            seed,
+            n,
+            batch if pretrain else update_batch,
+            ctx,
+            continuation=not pretrain,
+        )
 
     torch.manual_seed(seed)
     start = Decoder(width, depth, ctx).to(text.device)
@@ -94,7 +102,7 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
             row, arm=arm, lr=lr, checkpoints=steps, loss=values, trainable=size
         )
         if phase == "control":
-            stream = task.matched_prefix(text, seed, limit, batch, ctx)
+            stream = task.matched_prefix(text, seed, limit, update_batch, ctx)
             result["prefix_loss"], _ = evaluate(arm, lr, limit, steps, stream)
         yield result
 
@@ -167,6 +175,9 @@ def main(argv):
     p.add_argument("--data", type=Path, default=os.getenv("REPO_RUN_DATA"))
     p.add_argument("--output", type=Path)
     p.add_argument("--width", type=int)
+    p.add_argument(
+        "--update-batch", type=int, help="sequences per continuation update only"
+    )
     p.add_argument("--arm", choices=PROGRAMS)
     p.add_argument("--lr", type=float)
     p.add_argument("--steps", type=int)
@@ -232,6 +243,12 @@ def main(argv):
         "device": a.device,
         "torch": torch.__version__,
     }
+    if a.update_batch is not None:
+        require(
+            a.phase != "reference" and 1 <= a.update_batch <= (64 if gpu else 4),
+            "invalid continuation batch",
+        )
+        meta["update_batch"] = a.update_batch
     device = setup(gpu, meta)
     try:
         packed = []

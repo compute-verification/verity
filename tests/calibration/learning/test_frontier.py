@@ -59,6 +59,37 @@ class Frontier(unittest.TestCase):
         )
         self.assertEqual(ref.assess([curve], [(a, b)] * 8, 1.1, 7)["decision"], "pass")
 
+    def test_scores_keep_update_batches_distinct(self):
+        rows = [sample(i, s) for i in (0, 1) for s in range(4)]
+        obs = [
+            dict(
+                phase="confirm",
+                device="rocm",
+                width=256,
+                depth=6,
+                context=256,
+                batch=64,
+                update_batch=b,
+                arm="full",
+                lr=0.0003,
+                checkpoints=[16],
+                loss=[1.2 if b == 8 else 1.8],
+                bpb=[1.5],
+                seed=s,
+            )
+            for b in (8, 64)
+            for s in range(8)
+        ]
+        r = ref.analyze(rows, obs)
+        self.assertEqual(
+            {
+                x["update_batch"]: x["decision"]
+                for x in r["results"]
+                if x["gain"] == 1.1
+            },
+            {8: "pass", 64: "miss"},
+        )
+
     def test_paired(self):
         rows = [sample(i, s) for i in [0, 1] for s in range(4)]
         self.assertEqual(len(ref.analyze(rows, [])["panels"]), 2)

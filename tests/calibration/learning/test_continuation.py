@@ -21,6 +21,15 @@ class Continuation(unittest.TestCase):
         self.assertEqual(counts[-2:], [12288, 12288])
         self.assertGreater(counts[0], counts[1])
 
+    def test_batch_preserves_prefix(self):
+        data = torch.empty(1).expand(90_000_000)
+        flat = [
+            c.task.starts(data, 19, 1024 // b, b, 256, continuation=True).flatten()
+            for b in (1, 8, 64)
+        ]
+        for offsets in flat:
+            torch.testing.assert_close(offsets, flat[0])
+
     def test_prefix_control(self):
         from unittest.mock import patch
 

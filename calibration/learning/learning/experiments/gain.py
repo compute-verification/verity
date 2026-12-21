@@ -132,7 +132,13 @@ def main(argv):
         parser.error("expected at most three files")
     reference = read(argv[0])
     curve = fit(reference)
-    profile = lambda r: (r["device"], r["context"], r["batch"], r["depth"])
+    profile = lambda r: (
+        r["device"],
+        r["context"],
+        r["batch"],
+        r["depth"],
+        r.get("update_batch", r["batch"]),
+    )
     require(len(set(map(profile, reference))) == 1, "mixed reference profiles")
     record = {"fit": curve, "pricing": "dense MAC proxy"}
     if len(argv) > 1:

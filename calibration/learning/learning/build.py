@@ -114,10 +114,11 @@ def lower(root, model, batch):
     return corpus.store(root, "graphs", dict(info, products=ops)), ops, shapes
 
 
-def prepare(root, arm, steps, rate, advice):
+def prepare(root, arm, steps, rate, advice, *, update_batch=BATCH):
     """Repeat one description per phase. Include adapter readout exactly once."""
     model = adapt(Decoder(WIDTH, DEPTH, CONTEXT), arm)
-    batch = torch.zeros(BATCH, CONTEXT + 1, dtype=torch.long)
+    require(1 <= update_batch <= BATCH, "invalid continuation batch")
+    batch = torch.zeros(update_batch, CONTEXT + 1, dtype=torch.long)
     plan = schedule(arm, steps)
     seq = []
     counts = Counter()
@@ -143,7 +144,7 @@ def prepare(root, arm, steps, rate, advice):
             merge.append(dict(name=name, shape=(m, k, n), **kernel))
             counts[m, k, n] += 1
             gates += m * n * kernel["gates"]
-    step, once, offset = products(arm)
+    step, once, offset = products(arm, batch=update_batch)
     expected = (
         Counter({shape: (steps - offset) * v for shape, v in step.items()}) + once
     )
@@ -151,6 +152,7 @@ def prepare(root, arm, steps, rate, advice):
     return dict(
         arm=arm,
         steps=steps,
+        update_batch=update_batch,
         lr=rate,
         torch=torch.__version__,
         phases=seq,
@@ -158,7 +160,7 @@ def prepare(root, arm, steps, rate, advice):
         witness=corpus.store(root, "witnesses", plan),
         budget_bits=advice,
         reference_dot_gates=gates,
-        **witness(arm, steps, advice),
+        **witness(arm, steps, advice, batch=update_batch),
     )
 
 
@@ -208,6 +210,7 @@ def main(argv):
     p.add_argument("--lock", action="append", help="arm,lr,steps as in continuation")
     p.add_argument("--steps", type=int, help="total batches including any dense step")
     p.add_argument("--lr", type=float)
+    p.add_argument("--update-batch", type=int, default=BATCH)
     p.add_argument("--advice", type=int, default=ADVICE)
     a = p.parse_args(argv)
     arms = a.arm or list(PROGRAMS)
@@ -237,7 +240,7 @@ def main(argv):
     a.output.mkdir(parents=True, exist_ok=False)
     torch.set_num_threads(1)
     for arm, rate, n in trials:
-        row = prepare(a.output, arm, n, rate, a.advice)
+        row = prepare(a.output, arm, n, rate, a.advice, update_batch=a.update_batch)
         corpus.append(a.output, row)
         print(
             json.dumps(

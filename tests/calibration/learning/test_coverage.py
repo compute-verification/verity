@@ -13,6 +13,20 @@ class Coverage(unittest.TestCase):
             w["uncovered_macs"] - witness("last", 2, 16)["uncovered_macs"], TOKENS
         )
 
+    def test_continuation_batch(self):
+        for arm in ("full", "spread", "spread-dense-last"):
+            big, small = (witness(arm, 19, batch=n) for n in (64, 8))
+            self.assertEqual(big["advice_bits"], small["advice_bits"])
+            for field in ("uncovered_macs", "projection_macs"):
+                self.assertEqual(big[field], 8 * small[field])
+        merge = profile("spread")[4]
+        self.assertEqual(
+            witness("spread", 16)["macs"] - merge,
+            8 * (witness("spread", 16, batch=8)["macs"] - merge),
+        )
+        with self.assertRaises(ValueError):
+            witness("spread", 16, batch=0)
+
     def test_adapter_cost_includes_merge_once(self):
         for arm in ("local", "spread"):
             total, trained, extra, update, merge = profile(arm)

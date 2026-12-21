@@ -133,8 +133,13 @@ def analyze(rows, observations):
             )
             if int(r["phase"] != "search") != panel:
                 continue
+            batch = r.get("update_batch", r["batch"])
+            require(
+                type(batch) is int and 1 <= batch <= r["batch"],
+                "invalid continuation batch",
+            )
             for n, end in zip(r["checkpoints"], r["loss"], strict=True):
-                group = groups[r["phase"], r["arm"], r["lr"], n]
+                group = groups[r["phase"], r["arm"], r["lr"], n, batch]
                 require(r["seed"] not in group, "duplicate observation")
                 group[r["seed"]] = (r["bpb"][0], end)
         for key, data in groups.items():
@@ -147,6 +152,7 @@ def analyze(rows, observations):
                         arm=key[1],
                         lr=key[2],
                         step=key[3],
+                        update_batch=key[4],
                         gain=g,
                         **assess(curves, list(data.values()), g, size - 1),
                     )

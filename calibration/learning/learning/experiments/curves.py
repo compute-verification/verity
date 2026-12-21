@@ -57,8 +57,11 @@ def records(root, r):
             (start,) = r["steps"]
             require(start == (2048 if device == "rocm" else 256), "unknown start")
             prefix = Counter({shape: count * start for shape, count in full.items()})
-            step, merge, offset = products(r["arm"], *dims)
+            update_batch = r.get("update_batch", r["batch"])
+            step, merge, offset = products(r["arm"], *dims[:2], update_batch, dims[3])
             program = f"{r['arm']}-{r['lr']}"
+            if update_batch != r["batch"]:
+                program += f"-batch{update_batch}"
             observations = (
                 (panel, n, y) for n, y in zip(r["checkpoints"], r["loss"], strict=True)
             )

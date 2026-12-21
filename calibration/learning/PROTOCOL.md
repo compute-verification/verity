@@ -67,6 +67,13 @@ eight independent starts (11601–11608 for this study). A new selection needs
 fresh confirmation. CPU smoke tests use a separate profile with smaller
 widths and one eighth the steps. Never pool profiles.
 
+Set `--update-batch` on `continuation` and `build` to vary the number
+of sequences per continuation update. Pre-training and validation still
+use the original batch. At equal sequence count the same seed selects
+the same ordered windows. Compare the total matrix work including the
+final merge once. The reference ceiling and uncovered allowance stay
+fixed. The matched grader groups runs by continuation batch size.
+
 For a search over different stopping points or rates in one invocation,
 use `search --lock spread,0.003,16 --lock scale,0.01,24`. Each lock
 reports its terminal score on the search panel. Search allows distinct

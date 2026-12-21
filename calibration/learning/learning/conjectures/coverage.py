@@ -24,24 +24,26 @@ PAD = TOKENS * WIDTH**2  # One frozen square projection on the whole batch.
 
 
 @lru_cache(None)
-def profile(arm):
+def profile(arm, batch=BATCH):
     """Each forward projection matrix is applied once per token in this family."""
     matrices = schedule(arm, 3)["matrices"].values()
     total = sum(prod(m["shape"]) for m in matrices)
     extra = sum(prod(m["shape"]) for m in matrices if m["extra"])
     trained = sum(prod(m["shape"]) for m in matrices if m["changes"])
-    step, once, _ = products(arm)
+    step, once, _ = products(arm, batch=batch)
     return total, trained, extra, macs(step), macs(once)
 
 
-def witness(arm, steps, advice=ADVICE):
+def witness(arm, steps, advice=ADVICE, *, batch=BATCH):
     """Project free initial words, then supply whole weight words once per use in time."""
     require(steps > 0 and advice >= 0, "invalid witness budget")
-    total, _, _, update, fixed = profile(arm)
-    offset = products(arm)[2]
+    require(type(batch) is int and 1 <= batch <= BATCH, "invalid continuation batch")
+    total, _, _, update, fixed = profile(arm, batch)
+    offset = products(arm, batch=batch)[2]
     sent, missing = coverage(schedule(arm, steps), advice)
-    residual = missing * TOKENS
-    mass = steps * total * TOKENS
+    tokens = batch * CONTEXT
+    residual = missing * tokens
+    mass = steps * total * tokens
     # For 90% coverage, 10 * residual <= mass + padding.
     padding = (max(0, 10 * residual - mass) + PAD - 1) // PAD * PAD
     return dict(
@@ -70,7 +72,7 @@ def screen(grade):
             r["arm"] in PROGRAMS and r["phase"] in ("search", "confirm", "resolution"),
             "unexpected trial",
         )
-        w = witness(r["arm"], r["step"])
+        w = witness(r["arm"], r["step"], batch=r.get("update_batch", BATCH))
         hit = r["decision"] == "pass"
         rows.append(
             dict(
