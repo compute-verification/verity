@@ -22,13 +22,13 @@ private abbrev State (X O : Inputs) := fun p => X p × (O p → Bool)
 
 variable
     (ask : X device → Fin count → Bits indexBits)
-    (read : X prover → Bits indexBits → Bits blockBits)
+    (read : X prover → Bits indexBits → Message blockBits)
     (test : X device → O device → Fin count → Bits indexBits → Bits blockBits → Bool)
 
 private def exchange (j : Fin count) : Protocol O (State X O) (State X O) :=
   route state with
     i ← send device prover indexBits := ask state.1 j;
-    r ← send prover device blockBits := read state.1 i;
+    r ← sendTo prover [device] blockBits := fun _ => read state.1 i;
     return Protocol.map p => match p, state, i, r with
       | attester 0, (x,ok), i, r => (x, fun t => ok t && test x t j i r)
       | _, prior, _, _ => prior
@@ -52,7 +52,7 @@ private theorem accumulated (x : ∀ p, X p) (clocks : O device) (js : List (Fin
       a.verify (init verifier) (a.order.visible verifier m) = true ∧
       (y device).2 clocks = js.all fun j =>
         let i := ask (x device) j
-        test (x device) clocks j i (read (x prover) i) := by
+        test (x device) clocks j i (read (x prover) i).get := by
   obtain ⟨l,rfl⟩ : ∃ l, js = List.reverse l := ⟨js.reverse, (List.reverse_reverse _).symm⟩
   induction l with
   | nil => exact ⟨rfl,rfl,rfl,rfl⟩
@@ -85,7 +85,7 @@ theorem measured (x : ∀ p, X p)
     a.run x t = true ↔
       0 < count ∧ ∀ j,
         let i := ask (x device) j
-        test (x device) t.2 j i (read (x prover) i) = true := by
+        test (x device) t.2 j i (read (x prover) i).get = true := by
   obtain ⟨_,_,hv,ok⟩ := accumulated count indexBits blockBits ask read test x t.2 (List.finRange count) t.1
   let rounds := Protocol.sequence ((List.finRange count).map step)
   let init := fun p => (x p, fun _ : O p => true)
@@ -99,9 +99,9 @@ end PoUS
 namespace PoUB
 variable (seedBits rootBits indexBits openingBits : Nat)
     (seed : X device → Bits seedBits)
-    (commit : X prover → Bits seedBits → Bits rootBits)
+    (commit : X prover → Bits seedBits → Message rootBits)
     (ask : X device → Bits seedBits → Bits rootBits → Bits indexBits)
-    (openAt : X prover → Bits seedBits → Bits indexBits → Bits openingBits)
+    (openAt : X prover → Bits seedBits → Bits indexBits → Message openingBits)
     (check : X device → O device → Bits seedBits → Bits rootBits → Bits indexBits →
       Bits openingBits → Bool)
 
@@ -111,9 +111,9 @@ variable (seedBits rootBits indexBits openingBits : Nat)
 def protocol : Protocol O X Done :=
   route x with
     s ← send device prover seedBits := seed x;
-    root ← send prover device rootBits := commit x s;
+    root ← sendTo prover [device] rootBits := fun _ => commit x s;
     index ← send device prover indexBits := ask x s root;
-    opening ← send prover device openingBits := openAt x s index;
+    opening ← sendTo prover [device] openingBits := fun _ => openAt x s index;
     ok ← sendTo device [verifier] 1 := fun clocks => .read fun _ => check x clocks s root index opening;
     return conclude => ok 0
 
@@ -123,11 +123,11 @@ theorem measured (x : ∀ p, X p)
     (t : (protocol seedBits rootBits indexBits openingBits seed commit ask openAt check).order.Tape O) :
     let a := protocol seedBits rootBits indexBits openingBits seed commit ask openAt check
     let s := seed (x device)
-    let root := commit (x prover) s
+    let root := (commit (x prover) s).get
     let i := ask (x device) s root
     let (_,_,_,_,clocks) := t
     a.run x t =
-      check (x device) clocks s root i (openAt (x prover) s i) := rfl
+      check (x device) clocks s root i (openAt (x prover) s i).get := rfl
 end PoUB
 
 namespace Network
