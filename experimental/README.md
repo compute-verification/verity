@@ -15,7 +15,7 @@ The [concrete constructions and workloads](evidence/README.md) exercise these in
 
 ## The argument
 
-A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C_P$ and trace $\tau$. The verifier checks a declaration $(\hat C,\hat\tau)$. Each protocol constrains the same computation and explanation. [Composition](security/Definitions/Composition.lean) combines their error bounds once the feasible computations satisfying every claim exclude the prohibited set.
+A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C_P$ and trace $\tau$. The prover declares a circuit $\hat C$. As the protocols run, they fix values at selected gates of $\hat C$. Each protocol constrains the same computation and explanation. [Composition](security/Definitions/Composition.lean) combines their error bounds once the feasible computations satisfying every claim exclude the prohibited set.
 
 For any resource claim, ask three questions.
 

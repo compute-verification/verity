@@ -34,22 +34,23 @@ theorem period_sound (histories : List H) (coins : List R)
   obtain ⟨bad,agree⟩ := fixed.factor
   have same (w) (ok : ¬late w) : M w = bad w.1 := agree ⟨w,ok⟩
   let pass := fun w => one w ∧ ¬late w ∧ ¬child w
-  have missed := sampling histories coins (fun w => bad w.1) pass
-    (fun w incorrect => ∀ j, ¬incorrect (sample w j)) k (fun _ _ eq => congrArg bad eq)
-    (fun w ok => by rw [← same w ok.2.1]; exact checked w ok.1 ok.2.1 ok.2.2) rate
+  have bound := sampling histories coins (fun w => bad w.1) pass sample k
+    (fun _ _ eq => congrArg bad eq)
+    (fun w ok => by simpa only [same w ok.2.1] using checked w ok.1 ok.2.1 ok.2.2) rate
   have failures : atMost histories coins (δ₁ + (δ₂ + δ₃))
       (fun w => late w ∨ child w ∨ physical w) :=
     Nat.le_trans (hits.split _ (fun _ h => h)) (Nat.add_le_add hlate
       (Nat.le_trans (hits.split _ (fun _ h => h)) (Nat.add_le_add hchild hphysical)))
   unfold Sound atMost
   rw [Nat.add_assoc _ _ δ₃, Nat.add_assoc]
-  refine Nat.le_trans (hits.split _ ?_) (Nat.add_le_add missed failures)
+  refine Nat.le_trans (hits.split _ ?_) (Nat.add_le_add bound failures)
   intro w ok
   by_cases fail : late w ∨ child w ∨ physical w
   · exact .inr fail
   simp only [not_or] at fail
   obtain ⟨l,c,p⟩ := fail
   refine .inl ⟨⟨ok.1,l,c⟩,?_⟩
+  change ∃ b, bad w.1 b
   rw [← same w l]
   exact Classical.byContradiction fun none =>
     safe w ok.1 l c p (fun b hb => none ⟨b,hb⟩) ok.2

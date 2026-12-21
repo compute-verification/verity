@@ -46,6 +46,16 @@ def sources (g : d.Gate) : List d.Gate :=
   | .input => []
   | .apply _ src => List.ofFn fun i => (src i).castLE (Nat.le_of_lt g.isLt)
 
+/-- Primary inputs inside the block and external sources read by it. -/
+def enters (inside : d.Gate → Prop) (g : d.Gate) : Prop :=
+  (inside g ∧ d.computed g = false) ∨
+  (¬inside g ∧ ∃ h, inside h ∧ g ∈ d.sources h)
+
+/-- A wire crossing a block boundary names the same gate on both sides. -/
+def boundary (inside : d.Gate → Prop) (g : d.Gate) : Prop :=
+  d.enters inside g ∨
+  (inside g ∧ ((∃ i, d.output i = g) ∨ ∃ h, ¬inside h ∧ g ∈ d.sources h))
+
 def agrees (fixed : d.PartialTrace) (τ : d.Trace) : Prop :=
   ∀ g v, fixed g = some v → τ g = v
 

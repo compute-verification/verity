@@ -14,7 +14,9 @@ If $\mathcal H\cap\mathcal E\cap\mathcal C_-=\varnothing$, the sum of the indivi
 
 ## What ran?
 
-[Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. At a period boundary, the program can be waiting for its next send or delivery. Unrolling through that boundary yields the actual circuit $C_P(x,\rho)$ and its evaluated trace $\tau$. Here $x$ collects the inputs and $\rho$ the random choices for the run. We write $C_P$ when these are understood and $C$ for a generic circuit. A send opportunity supplies no answer. The verifier sees messages and the declaration $(\hat C,\hat\tau)$, whose claimed equations can be incorrect.
+[Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. At a period boundary, the program can be waiting for its next send or delivery. Unrolling through that boundary yields the actual circuit $C_P(x,\rho)$ and its evaluated trace $\tau$. Here $x$ collects the inputs and $\rho$ the random choices for the run. We write $C_P$ when these are understood and $C$ for a generic circuit. A send opportunity supplies no answer.
+
+For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses a partial assignment $\hat\tau$ of values fixed at a given stage. The verifier may see only commitments to these values.
 
 ## One notation for recovery
 
@@ -50,7 +52,7 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 | Relation | What to inspect |
 |---|---|
 | [Registration](Protocols/Registration.lean) and [inference policy](Protocols/Policy.lean) | Setup fixes the registered values. The declaration refers to those values. The input limit for each inference block exempts registered primary inputs. |
-| [SPOT](Protocols/SPOT.lean) and its child argument | One assignment satisfies the sampled equations and openings. The child must prove the exact request. The sampling bound requires the incorrect set to be fixed before the challenge. |
+| [SPOT](Protocols/SPOT.lean) and its child argument | Each sampled block needs a complete boundary and a completion satisfying its gate equations. One completion works for all such blocks. The history must fix the set of incorrect blocks before each challenge. |
 | [PoUW](Protocols/PoUW.lean) | Materialization on one run, common sources across inputs, and the extra conditions for counting distinct computed gates. |
 | [PoUS](../README.md#5-pous) | The memory attester checks the response to an address challenge and measures its timing. Inferring prior storage requires a bound on what the prover can fetch before the deadline. |
 | [PoUB](Protocols/PoUB.lean) | The starting cache, other inputs and arrivals suffice to compute the required function by the receipt deadline. A lower bound on extra bits or receiver work requires a separate cost argument. |

@@ -22,14 +22,14 @@ The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had 
 | $\langle P,V\rangle=1$ | A positive verdict at the chosen verifier decision |
 | $C_P(x,\rho)$ | The circuit obtained by unrolling $P$ through a specified decision on inputs $x$ and random choices $\rho$ |
 | $\tau(g)$ | The evaluated bit at gate $g$ of $C_P$ |
-| $\hat C,\hat\tau$ | The declared circuit and the claimed values at its gates |
+| $\hat C,\hat\tau$ | The declared circuit and the partial assignment of gate values fixed at the stage under discussion |
 | $\theta$ | Values designated at registration |
 | $\mathcal H,\mathcal C_+(w),\mathcal C_-$ | Feasible computations, permitted computations for workload $w$, and prohibited computations |
 | $\mathcal E$ | Computations admitting a common explanation |
 
 **What ran.** The [prover program](Definitions/Computation.lean) starts with public and private inputs, registered values, prior state and randomness. It can receive external inputs, messages, fresh random bits and challenges over time. It branches on available bits. A send selects an existing bit. [Unrolling](Proofs/Unroll.lean) records each executed operation, even one whose output is never sent. An input can change which branch runs and hence the wiring of $C_P$.
 
-**What was declared.** A fixed decoder maps advice to $\hat C$ and the references the protocols need. The declaration can grow across periods. It may describe a computation retrospectively even if the protocol fixes particular values earlier. Evaluating $C_P$ on the actual inputs gives $\tau$. The equations of $\hat C$ can fail on $\hat\tau$. A proof about $\hat C$ needs an explicit relation to $C_P$ before it constrains actual work.
+**What was declared.** A fixed decoder maps advice to $\hat C$ and the references the protocols need. The declaration can grow across periods. A commitment can fix a value in $\hat\tau$ without revealing it to the verifier. These values may be inconsistent with the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C_P$ before it constrains actual work.
 
 **Where and when.** A [placement](Definitions/Models/Hardware.lean) assigns each gate a device and a tick. A wire records a use. A *pebbling* records the copies held at the start of each tick and the ordered deliveries during it. A gate may read only available values. Recomputation uses a new gate. Two deliveries of the same bit count twice.
 
@@ -133,15 +133,30 @@ $$
 
 ### 3. SPOT
 
-**Which declared equations hold?** Let $M$ be the blocks with incorrect equations on the common assignment $\hat\tau$. For the sample $S$, the [child argument](Definitions/Protocols/SPOT.lean) must prove the exact request, including openings consistent with one assignment. With those openings bound to $\hat\tau$, the required implication outside the child error is
+**Can the fixed values be explained by the declared gates?** For a block $B$ of $\hat C$, its [boundary](../verity/circuits/Description.lean) $\partial B$ consists of its primary inputs, values read from outside the block, and values it produces for other blocks or for circuit outputs. Write $E_g(t)$ for the equation of gate $g$ on a total assignment $t$. At an input gate $E_g(t)$ always holds.
+
+A block is [correct](Definitions/Protocols/SPOT.lean) if every boundary value is present in $\hat\tau$ and some extension $t$ of $\hat\tau$ satisfies every equation in the block. Let $M$ be the set of incorrect blocks. Equivalently,
+
+$$
+B\notin M \iff
+\partial B \subseteq \mathrm{dom}(\hat\tau)
+\quad\land\quad
+\exists t \supseteq \hat\tau,\ \forall g\in B,\ E_g(t).
+$$
+
+When only boundary values are fixed, this is exactly the check that evaluating the block on its claimed inputs gives its claimed outputs. The interior values are witnesses. Including an interior value in $\hat\tau$ strengthens the claim and requires the proof to check it. [Lean proves](Proofs/Protocols/SPOT.lean) that **one extension works for every correct block**, even when blocks overlap.
+
+**What sampling adds.** For a sample $S$, the child argument must establish the requested equations and openings with one assignment. Outside the binding and child proof errors, this gives
 
 $$
 \langle P,V\rangle=1 \quad\Longrightarrow\quad S\cap M=\varnothing.
 $$
 
-Suppose the history before sampling fixes $M$, and at each history any fixed nonempty set has miss probability at most $\epsilon$ over fresh challenges. [Lean bounds](Proofs/Protocols/SPOT.lean) the probability of a positive verdict with $M\ne\varnothing$ by $\epsilon$ plus the probability that the implication fails.
+Suppose the history before the challenge fixes $M$. If at every such history the probability that $S$ avoids any fixed nonempty set is at most $\epsilon$, the probability of a positive verdict with $M\ne\varnothing$ is at most $\epsilon$ plus the probability of the [exceptional events](Proofs/Protocols/Period.lean).
 
-In [two-stage SPOT](../verity/README.md#how-spot-samples-blocks), $S$ consists of stage-two blocks sampled within the selected stage-one blocks. The [ordering theorem](Proofs/Protocols/SPOT.lean) places the prover’s commitment between the two challenges. Each stage needs its own justification of binding and freshness.
+**Two stages.** In [two-stage SPOT](../verity/README.md#how-spot-samples-blocks), each stage has its own $\hat\tau$, $M$ and sample. Suppose a stage-one block has a complete boundary and its stage-two blocks cover exactly its gates. If the parent is incorrect, [Lean proves](Proofs/Protocols/SPOT.lean) that **every extension leaves at least one child incorrect**, even if the prover chooses the new values after seeing the first challenge.
+
+The complete boundary matters. A missing stage-one value could be supplied correctly in stage two. The construction must rule this out or account for it in the error bound. Binding, freshness and the sampling bound need justification at each stage.
 
 ### 4. PoUW
 

@@ -7,13 +7,6 @@ open Security
 variable {Op : Nat → Type} {W K V : Type} (C : CircuitDescription Op)
   (eval : ∀ {n}, Op n → (Fin n → V) → V)
 
-/-- An arbitrary set of gates defines a graph cut. Accounting.Blocks selects a
-    hardware block by device and tick. Here we include external predecessors and
-    input gates inside. It can include state, clocks, control and randomness. -/
-def enters (inside : C.Gate → Prop) (g : C.Gate) : Prop :=
-  (inside g ∧ C.computed g = false) ∨
-  (¬inside g ∧ ∃ t, inside t ∧ g ∈ C.sources t)
-
 variable (S : C.Gate → Prop)
 
 open Classical in
