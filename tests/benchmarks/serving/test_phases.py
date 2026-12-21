@@ -46,7 +46,7 @@ class Simulated:
     def __init__(self, c: Any, x: Any, env: dict[str, str]) -> None:
         setting = json.loads(env[plugin.ENV]) if plugin.ENV in env else None
         recorder = E.IDLE if setting is None else plugin.Recorder(c, Path(setting["store"]), setting["every_steps"], {},
-                                                                    x.serving(E.BUILD))
+                                                                    x.serving(E.BUILD), deferred=setting.get("deferred", False))
         self.vllm, self.lock, self.n, self.env = E.Vllm(c, x, recorder), threading.Lock(), 0, env
 
     def post(self, body: dict[str, Any]) -> dict:
@@ -725,3 +725,41 @@ def test_replay_reason_exposes_only_allowlisted_subsystem(monkeypatch):
     assert "private detail" in detail
     monkeypatch.setitem(globals(), "__name__", "vllm_private")
     assert R.replay_error(error.value)[0] == "replay-runtime-error"
+
+
+def test_hook_control_uses_one_warm_engine_and_replays_only_recorded_trials(toy, tmp_path):
+    store, out = tmp_path / "store", tmp_path / "out"
+    assert R.main(["record", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]),
+                   "--store", str(store), "--out", str(out), "--prefix-policy", "isolated",
+                   "--hook-control", "--workloads", "1x1x2,1x1x2"]) == 0
+    doc = json.loads((out / "record.json").read_text())
+    assert len(toy["launched"]) == 1
+    assert doc["warmups"] == [0, 2]
+    assert [r["epoch"] for r in doc["workloads"]] == [1, 3]
+    assert len(doc["trace_over_hook_control"]["1x1x2@1/256"]["pairs"]) == 2
+    assert all("epoch" not in row for row in doc["hook_control"])
+    before, after = doc["hook_control"], doc["workloads"]
+    assert all(r["warmup_close_s"] >= 0 and r["boundary_tokens"] == 1 for r in after)
+    for change in ({"outputs": ["tokens:" + "0" * 64]}, {"recorded_requests": []},
+                   {"requests_sha256": before[0]["requests_sha256"]}, {"warmup_before_isolation_sha256": None}):
+        bad = [after[0] | change, after[1]]
+        assert "issues" in R.hook_control.diagnostic(before, bad)["1x1x2@1/256"]
+    assert "issues" in R.hook_control.diagnostic(before, after[:-1])
+    assert R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")]) == 0
+    assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]),
+                   "--out", str(tmp_path / "replay")]) == 0
+    replayed = json.loads((tmp_path / "replay/replay.json").read_text())["epochs"]
+    assert [r["epoch"] for r in replayed] == [1, 3]
+    assert all(r["pass"] and r["aligned"]["ratio"] == 1.0 for r in replayed)
+
+
+def test_premature_recording_aborts_before_timed_capture(toy, tmp_path, monkeypatch):
+    original = R.recording
+    monkeypatch.setattr(R, "recording", lambda c, store, every, **kw: original(c, store, every))
+    store, out = tmp_path / "store", tmp_path / "out"
+    assert R.main(["record", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]),
+                   "--store", str(store), "--out", str(out), "--prefix-policy", "isolated",
+                   "--hook-control", "--workloads", "1x1x1,1x1x1"]) == 1
+    doc = json.loads((out / "record.json").read_text())
+    assert doc["workloads"][0]["reason"] == "hook-control-failed"
+    assert not (store / "start").exists() and "trace_over_hook_control" not in doc

@@ -535,6 +535,34 @@ it schedules that request. Each recorded row lists these leading `boundary_token
 replay coverage and stay outside the timed HTTP workload. `warmup_close_s` measures closing warmup
 separately from warmup itself. Older published rows lack this split.
 
+### Diagnose trace writing on one loaded engine
+
+For a fresh private store, run the recording phase with repeated workloads, for example
+
+```sh
+python benchmarks/serving/benchmark.py record --configuration "$CONFIGURATION" \
+  --checkpoint "$CHECKPOINT" --store "$STORE" --out "$OUT" \
+  --hook-control --warmup --prefix-policy isolated --workloads 1x8x2,1x8x2
+```
+
+The same option on `session.py job` requires recording as the only serving arm.
+Use one boundary interval and at least two repeats per workload. Close and replay
+as usual. All inputs must be approved for recording, including the unrecorded
+passes whose KV rows can survive into the first snapshot.
+
+The engine first runs the entire workload plan with pins and allocation tracking
+active but no trace. After all responses finish, it activates recording for the
+next warmup. The first snapshot and warmup close finish before the timed pass.
+Only the recorded trials enter close and replay.
+
+In `record.json`, `hook_control` holds the earlier measurements and
+`trace_over_hook_control` compares the later trials with the corresponding
+controls. Check for issues per workload. All repeats must match ordered output
+IDs and pre-isolation inputs, with distinct wire fingerprints. These fixed-order
+ratios are diagnostic. They include time-order effects, exclude the installed
+hooks' common cost and say nothing about replay correctness. The provenance flag
+keeps this protocol separate from the independent stock and settings comparisons.
+
 ## Collect observations for offline diagnosis
 
 For a short, separately authorized second-engine session, the optional `capture` phase takes a complete

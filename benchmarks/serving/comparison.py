@@ -58,7 +58,7 @@ def stock_stability(doc: dict, expected: Sequence[Workload], *, prefix_policy: s
         if (type(row.get("repeat")) is not int or row["repeat"] != repeat or row.get("workload") != w._asdict()
                 or not row.get("dataset") or not has_request_digests(row) or not _finite(row.get("warmup_s"))
                 or row["warmup_s"] < 0 or not isinstance(row.get("outputs"), list)
-                or not isinstance(served, dict) or not _valid_measurements(served)):
+                or not isinstance(served, dict) or not valid_measurements(served)):
             return "invalid-stock-evidence"
         shape = SPELLED.fullmatch(w.dataset)
         if shape and (served["requests"] != int(shape[1]) or
@@ -251,7 +251,7 @@ def _finite(value: Any) -> bool:
     return type(value) in (float, int) and math.isfinite(value)
 
 
-def _valid_measurements(served: Mapping[str, Any]) -> bool:
+def valid_measurements(served: Mapping[str, Any]) -> bool:
     if any(type(served.get(k)) is not int or served[k] <= 0 for k in ("requests", "output_tokens")):
         return False
     times = ("wall_s", "latency_p50_s", "latency_p90_s")
@@ -330,7 +330,7 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         if mismatch is not None:
             issues.append(f"{label} different token IDs at request {mismatch}")
             continue
-        if not all(_valid_measurements(r["served"]) for r in (a, b)):
+        if not all(valid_measurements(r["served"]) for r in (a, b)):
             issues.append(f"{label} invalid measurements")
             continue
         if any(not math.isclose(r["served"]["tokens_per_s"] * r["served"]["wall_s"], r["served"]["output_tokens"])

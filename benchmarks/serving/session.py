@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchmarks.serving import hub, traffic
+from benchmarks.serving import hook_control, hub, traffic
 from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue, stock_stability
 from benchmarks.serving.evidence import replay_evidence
@@ -368,6 +368,7 @@ class Job:
     rate: float = 0.0
     rates: str = ""
     timing_seed: int = 0
+    hook_control: bool = False
     require_paired: bool = False
     require_recorder_pairs: bool = False
     require_stable_stock: bool = False
@@ -442,6 +443,8 @@ class Job:
                                 rate=self.rate, rates=self.rates, timing_seed=self.timing_seed)
             destination = self.keep / "records" / self.name / "store"
             args = trial.command(name, self.out / name, stock=stock, store=destination)
+            if self.hook_control and name == "record":
+                args.append("--hook-control")
             return [py, script, *args], serving, [destination if name == "record" else self.plain(name)]
         store = self.store()
         if store is None and name != "figures":
@@ -604,6 +607,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--hook-control", action="store_true", help="measure before and after trace activation")
     s.add_argument("--require-recorder-pairs", action="store_true",
                    help="require matched settings and recording trials in figures")
     s.add_argument("--require-stable-stock", action="store_true", help="check exact repeats in a stock-only session")
@@ -650,6 +654,10 @@ def job(a: argparse.Namespace) -> int:
     serving = set(listed) & {"plain", "settings", "record"}
     strict = a.require_paired or a.require_recorder_pairs
     requests = traffic.workloads(workloads, a.rates, a.prompt_profile) if strict or serving else []
+    if a.hook_control:
+        if serving != {"record"} or a.record or a.plain or strict:
+            raise SystemExit("--hook-control requires recording as the only serving arm and no prior jobs")
+        hook_control.validate(requests, a.prefix_policy, warmup=True)
     if a.require_recorder_pairs:
         required = required_arms(a.require_paired, a.require_recorder_pairs)
         if a.plain or a.record or "figures" not in listed or not required <= set(listed[:listed.index("figures")]):
@@ -674,7 +682,7 @@ def job(a: argparse.Namespace) -> int:
             made.append(stage_dir)
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
+                   hook_control=a.hook_control, require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
                    require_stable_stock=a.require_stable_stock,
                    response_mode=a.response_mode, window=a.window,
                    rate=a.rate, rates=a.rates, timing_seed=a.timing_seed,
