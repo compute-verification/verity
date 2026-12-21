@@ -20,10 +20,6 @@ for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Growth Repeat Exa
 compile Runtime
 (cd evidence/joint && for m in Products Audit Trivial Run; do compile "$m"; done)
 link_run
-if grep -Eq '/(Runtime/Host|Spot/RunSpec|VStarRecursive/)' "$work/modules"; then
-  echo "The joint example imported the previous scheduler" >&2
-  exit 1
-fi
 
 "$work/run" --rows | python3 -B evidence/joint/open.py "$stage/inst-32.bin" "$work"
 PYTHONPATH="$ref${PYTHONPATH:+:$PYTHONPATH}" python3 -B evidence/accounting/store.py "$work/store" "$work/operand"

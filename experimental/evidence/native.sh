@@ -18,6 +18,10 @@ run_elab do
     unless [`Lean,`Std,`Init,`Lake].contains n.getRoot do
       IO.println (← findOLean n)
 LEAN
+  if grep -Eq '/(Runtime/Host|Spot/RunSpec|VStarRecursive/)' "$work/modules"; then
+    echo "Legacy scheduler imported by CPU example" >&2
+    return 1
+  fi
   local path
   local -a objects=()
   while IFS= read -r path; do

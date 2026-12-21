@@ -1,9 +1,11 @@
+import Runtime
+import Spot.Draw
 import Flock.ZkServer.Session
 import Constructions.Flock.Plain
 import Rows
 import Connect
 import Fixture
-open Connect VStar Verity Fixture
+open Connect Verity Verity.Flock.Plain Fixture
 
 -- Fixed, public test vector. No session data enters its construction.
 private def expected : Array Nat := #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
@@ -39,87 +41,83 @@ private def compareSubsets : IO Unit := do
           throw (IO.userError "invalid subset")
   IO.println "245 subset cases matched the reference, including exhaustion."
 
+private def loadProfile (stage : System.FilePath) : IO Profile := do
+  let #[(_,circuit),(_,pub),(_,partition),(_,program)] ← readFiles stage
+    | throw (IO.userError "expected four statement files")
+  let i ← IO.ofExcept (inputs circuit pub partition program)
+  IO.ofExcept (prepare i count)
+
+private def rootOf (p : Profile) : IO Root := do
+  let some r := Schedule.decodeCoins 512 (commitment p) | throw (IO.userError "digest width")
+  return r
+
+-- In a fresh run the schedule persists the commitment before requesting
+-- the challenge. The verifier keeps both outside the Rust session.
+private def start (p : Profile) (root : Root) (path : System.FilePath) : IO Unit := do
+  let x := Parties.inputs p ((root,fun _ _ => false) : Root × Proofs)
+  let messages ← choose.order.drive
+    (fun _ _ b => IO.FS.writeBinFile (path / "digest") (bytesOfBits b))
+    (fun n => do
+      let bytes ← IO.getRandomBytes ((n+7)/8).toUSize
+      let some c := Schedule.decodeCoins n bytes | throw (IO.userError "challenge width")
+      IO.FS.writeBinFile (path / "challenge") bytes
+      return c)
+    (fun i => choose.sends i (x i))
+  let some st := choose.result .verifier p (choose.order.visible .verifier messages)
+    | throw (IO.userError "selection")
+  IO.FS.writeFile (path / "sample.json") st.compress
+
 def main (args : List String) : IO Unit := do
   let live := args.head? == some "--start" || args.head? == some "--finish"
   let path :: rest := (if live then args.drop 1 else args).map System.FilePath.mk
     | throw (IO.userError "expected fixture directory")
-  let files ← readFiles (path / "stage")
-  let (x,I) ← IO.ofExcept (prepare files)
-  let verify := Connect.verify x I
-  let some digest := SpotFlockRun.commitment x | throw (IO.userError "public digest")
-  let root : Root ← if h : digest.size = 64 then pure (bitsOfBytes digest ∘ Fin.cast (by rw [h]))
-                    else throw (IO.userError "digest size")
-  -- Keep the verifier's original digest and challenge outside the session.
-  let start := args.head? == some "--start"
+  let profile ← loadProfile (path / "stage")
+  let I := profile.files
+  let root ← rootOf profile
+  if args.head? == some "--start" then return ← start profile root path
   let tape : Coins ← if live then do
-    let n := SPOT.challengeBytes population count
-    let bytes ← if start then IO.getRandomBytes n.toUSize else IO.FS.readBinFile (path / "challenge")
-    if start then
-      IO.FS.writeBinFile (path / "digest") digest
-      IO.FS.writeBinFile (path / "challenge") bytes
-    else if (← IO.FS.readBinFile (path / "digest")) != digest then
+    if (← IO.FS.readBinFile (path / "digest")) != commitment profile then
       throw (IO.userError "public file changed")
-    if h : bytes.size = n then pure (bitsOfBytes bytes ∘ Fin.cast (by rw [h]))
-    else throw (IO.userError "challenge size")
+    let some t := Schedule.decodeCoins (8*SPOT.challengeBytes population count)
+        (← IO.FS.readBinFile (path / "challenge")) | throw (IO.userError "challenge size")
+    pure t
   else pure testTape
-  let some st := derive x root tape | throw (IO.userError "selection")
-  if start then
-    let some selection := st.sample | throw (IO.userError "empty sample")
-    IO.FS.writeFile (path / "sample.json") selection.compress
-    return
+  let some chosen := derive profile root tape | throw (IO.userError "selection")
   compareSubsets
-  let first := some (SpotFlockRun.sampleOf population (Array.range count))
-  let other : Coins := if st.sample == first then testTape else fun _ => false
-  let some alt := derive x root other | throw (IO.userError "alternative selection")
-  if !live && (st.sample != some (SpotFlockRun.sampleOf population expected) || alt.sample != first) then
+  let first := subset population (Array.range count)
+  let other : Coins := if chosen == first then testTape else fun _ => false
+  let some different := derive profile root other | throw (IO.userError "alternative selection")
+  if !live && (chosen != subset population expected || different != first) then
     throw (IO.userError "unexpected subset")
-  let _ ← Rows.inspect I st.sample (← IO.ofExcept (setup I st)).2
+  let _ ← Rows.inspect I (some chosen) (← IO.ofExcept (setup profile chosen)).2
   let session := path / "session"
   let text ← IO.FS.readFile (session / "session.json")
   let a ← IO.FS.readBinFile (session / "circuit.rep0.bin")
   let b ← IO.FS.readBinFile (session / "circuit.rep1.bin")
-  let m ← send bound (FlockRun.table params) 0 a
-  let n ← send bound (FlockRun.table params) 1 b
+  let m ← send bound I.tags.table 0 a
+  let n ← send bound I.tags.table 1 b
   for (r,raw,frame) in [(0,a,m),(1,b,n)] do
-    let reference := _root_.Flock.ZkServer.Session.proofFrame (FlockRun.table params) r raw
+    let reference := _root_.Flock.ZkServer.Session.proofFrame I.tags.table r raw
     unless (bytesOfBits frame).extract 0 reference.size == reference do throw (IO.userError "proof encoding")
-  -- Compare directly against the verifier without the old runtime.
-  let profile ← IO.ofExcept (Verity.Flock.Plain.prepare I count)
-  let some chosen := st.sample | throw (IO.userError "missing sample")
-  let some different := alt.sample | throw (IO.userError "missing control")
-  let rerun := Verity.Flock.Plain.verify profile
-  IO.ofExcept (Verity.Flock.Plain.check profile chosen text (n := bound) (m,n))
-  if (rerun different text #[a,b]).isOk || (rerun chosen text #[a]).isOk ||
-      (rerun chosen text #[a,b.extract 0 (b.size-1)]).isOk ||
-      (Verity.Flock.Plain.check profile chosen text (n := bound) (n,m)).isOk then
-    throw (IO.userError "plain verifier control")
-  IO.println "Direct Flock verification checked both proof frames and refused all four controls."
   let w : Proofs := fun i => if i.val == 0 then m else n
-  let check := Connect.check x I text
-  let p := audit check
-  let run := fun r t => p.run (Parties.inputs x (r,w)) (((),t),(),())
-  unless run root tape do
-    let payload ← IO.ofExcept (decode (m,n))
-    IO.ofExcept (verify st text payload)
-    throw (IO.userError "composition")
+  let p := audit (fun st h => (check profile st text (n := bound) h).isOk)
+  let run := fun r t => p.replay (Parties.inputs profile (r,w)) [bytesOfBits (t : Coins)]
+  unless run root tape do throw (IO.userError "composition")
   IO.println s!"Composed run passed. Both proofs ({a.size} and {b.size} bytes) checked against the selected statement."
   if run (fun i => if i.val == 0 then !root i else root i) tape then throw (IO.userError "digest change")
   if run root other then throw (IO.userError "selection change")
   IO.println "Changing only the commitment or only the challenge failed the composed run."
-  refuse "Another selection, same record" "different sample" (verify alt text #[a,b])
-  refuse "Only one proof" "Flock.verify " (verify st text #[a])
-  refuse "Changed proof" "Flock.verify " (verify st text #[a,b.extract 0 (b.size-1)])
-  refuse "Reversed frames" "incorrect stream" (decode (n,m))
+  refuse "Another selection, same record" "different sample" (verify profile different text #[a,b])
+  refuse "Only one proof" "2 proofs expected" (verify profile chosen text #[a])
+  refuse "Changed proof" "S17: circuit/rep1:" (verify profile chosen text #[a,b.extract 0 (b.size-1)])
+  refuse "Reversed frames" "incorrect stream" (check profile chosen text (n := bound) (n,m))
 
   -- A second population supplies known openings. Never read these in the verifier.
   if rest.isEmpty then return
   let [fresh] := rest | throw (IO.userError "expected one fresh stage")
-  let (y,J) ← IO.ofExcept (prepare (← readFiles fresh))
-  let some digest := SpotFlockRun.commitment y | throw (IO.userError "fresh commitment")
-  let root : Root ← if h : digest.size = 64 then pure (bitsOfBytes digest ∘ Fin.cast (by rw [h]))
-                    else throw (IO.userError "fresh digest size")
-  let some claim := derive y root testTape | throw (IO.userError "fresh selection")
-  let (_,body,_) ← Rows.inspect J claim.sample (← IO.ofExcept (setup J claim)).2
+  let y ← loadProfile fresh
+  let some claim := derive y (← rootOf y) testTape | throw (IO.userError "fresh selection")
+  let (_,body,_) ← Rows.inspect y.files (some claim) (← IO.ofExcept (setup y claim)).2
   let file ← IO.FS.readBinFile (fresh / "inst-32.bin")
   let some nl := _root_.Flock.findByte file 10 | throw (IO.userError "private header")
   let data := file.extract (nl+1) file.size

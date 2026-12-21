@@ -66,9 +66,16 @@ def verify (p : Profile) (sample : Json) (record : String) (proofs : Array ByteA
     false false i.tags i.tags #[statement.m] chosen (pure ()) i.program parsed ks
     (i.program.map ProvedScope.programDigest) record (pure ()) false i.publicFile i.count (some (coins i))
 
-def check (p : Profile) (sample : Json) (record : String) {n : Nat}
-    (frames : Bits (8*n) × Bits (8*n)) : V Unit := do
+/-- Rust runs the internal Flock rounds, including the verifier's challenges.
+    The enclosing Lean protocol replays the two terminal replies. Decode their
+    stream and repetition numbers before checking the original session. -/
+def decode (p : Profile) {n : Nat} (frames : Bits (8*n) × Bits (8*n)) :
+    V (Array ByteArray) := do
   let read := decodeProof n p.files.tags.table
-  verify p sample record #[← read 0 frames.1,← read 1 frames.2]
+  return #[← read 0 frames.1,← read 1 frames.2]
+
+def check (p : Profile) (sample : Json) (record : String) {n : Nat}
+    (frames : Bits (8*n) × Bits (8*n)) : V Unit :=
+  (decode p frames).bind (verify p sample record)
 
 end Verity.Flock.Plain

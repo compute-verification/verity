@@ -1,19 +1,13 @@
-import PlainFlock
-import VStarRecursive.SpotFlockPlainRun
+import Constructions.Flock.Plain
 import SPOT
 import Constructions.Subset
-import Frames
 
-/- A single SPOT level checks a recorded plain Flock session. The record
-   stands for the preceding interaction. Only its last two proof frames
-   are replayed as messages. No proof generation or live device here. -/
+/- One SPOT level over the fixed CPU profile. Rust owns the rounds inside
+   the Flock session. Both recorded and fresh runs use Plain.check. -/
 namespace Connect
-open VStar Verity
-open FlockRun (Statement)
-open SpotFlockRun (Audited)
+open Verity Verity.Flock.Plain
+open Lean (Json)
 
-def params : FlockRun.Params := ⟨"verity/flock-circuit",2^20⟩
-def tree := FlockRun.coinSpec params
 def population := 32
 def count := 16
 def bound : Nat := 2^20
@@ -22,75 +16,41 @@ abbrev Root := Bits 512
 abbrev Coins := Bits (8 * SPOT.challengeBytes population count)
 abbrev Proofs := Fin 2 → Bits (8 * bound)
 
-/-- Derive the only permissible statement without consulting the session. -/
-def derive (x : Audited) (root : Root) (coins : Coins) : Option Statement := do
-  guard (x.population = population)
-  let digest ← SpotFlockRun.commitment x
-  guard (digest.data = (bytesOfBits root).data)
-  let ids ← SPOT.subset population count (bytesOfBits coins)
-  return { x.flock with sample := some (SpotFlockRun.sampleOf population ids) }
+def commitment (p : Profile) := _root_.Flock.Sha512.hash p.files.publicFile
 
-/-- The child inherits the complete parent statement. Only its sample changes. -/
-theorem pinned (x : Audited) (root : Root) (coins : Coins) (st : Statement)
-    (h : derive x root coins = some st) :
-    x.population = population ∧ SpotFlockRun.commitment x = some (bytesOfBits root) ∧
+/-- Derive the selection before the session starts. The profile stays fixed. -/
+def derive (p : Profile) (root : Root) (coins : Coins) : Option Json := do
+  guard (p.population = population)
+  guard ((commitment p).data = (bytesOfBits root).data)
+  let ids ← SPOT.subset population count (bytesOfBits coins)
+  return subset population ids
+
+theorem pinned (p : Profile) (root : Root) (coins : Coins) (sample : Json)
+    (h : derive p root coins = some sample) :
+    p.population = population ∧ commitment p = bytesOfBits root ∧
     ∃ ids, SPOT.subset population count (bytesOfBits coins) = some ids ∧
-      st = { x.flock with sample := some (SpotFlockRun.sampleOf population ids) } := by
+      sample = subset population ids := by
   unfold derive at h
   simp only [guard,bind,Option.bind_eq_some_iff] at h
   split at h <;> simp_all
-  obtain ⟨_,digest,hd,ids,selection,eq⟩ := h
-  exact ⟨digest.trans (congrArg some (ByteArray.ext hd)),ids,selection,eq.symm⟩
+  obtain ⟨hd,ids,selection,eq⟩ := h
+  exact ⟨ByteArray.ext hd,ids,selection,eq.symm⟩
 
 #print axioms pinned
 
-/-- Check both proof requests, including their stream identities. -/
 abbrev Frames := Bits (8*bound) × Bits (8*bound)
 
-def decode (h : Frames) : Except String (Array ByteArray) := do
-  let read := Verity.Flock.decodeProof bound (FlockRun.table params)
-  return #[← read 0 h.1, ← read 1 h.2]
-
-/-- Prepare once from one immutable file set. The verifier obtains its
-    sample from the SPOT statement, never from the recording. -/
-def prepare (files : Array (String × ByteArray)) :
-    Except String (Audited × _root_.Flock.Witness.Inputs) := do
-  let setup : FlockRun.SetupOf := fun i sample =>
-    _root_.Flock.Stmt.setupTables i.tags i.circuitFile i.publicFile (.tree tree) i.count i.tables
-      (sample.map _root_.Flock.norm) i.partition i.program
-  let x ← SpotFlockRun.statementBy setup params files count
-  let I ← FlockRun.inputsOf params files
-  if let some why := _root_.Flock.ProvedScope.wideLeafWhy I.tags false false then throw why
-  return (x,I)
-
-def setup (I : _root_.Flock.Witness.Inputs) (st : Statement) :
-    Except String (_root_.Flock.SessionSpec × _root_.Flock.Stmt) := do
-  let (spec,sts) ← FlockRun.setupChecks false I I.tags (.tree tree) (st.sample.map _root_.Flock.norm)
-  let #[t] := sts | throw "expected one table"
-  FlockPlainRun.shapeOk st spec t
-  return (spec,t)
-
-def verify (x : Audited) (I : _root_.Flock.Witness.Inputs) (st : Statement) (text : String)
-    (proofs : Array ByteArray) : Except String Unit := do
-  if st.files != x.flock.files then throw "different files"
-  let sample := st.sample.map _root_.Flock.norm
-  if sample.isNone || sample != _root_.Flock.Witness.recordDraw text then throw "different sample"
-  let (spec,t) ← setup I st
-  (_root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] text proofs).mapError ("Flock.verify " ++ ·)
-  FlockRun.refusals false I I.tags #[t] sample text (some (.tree tree))
-
-def check (x : Audited) (I : _root_.Flock.Witness.Inputs) (text : String) (st : Statement)
-    (h : Frames) := ((decode h).bind (verify x I st text)).isOk
-
-def child (check : Statement → Frames → Bool) :=
+def child (check : Json → Frames → Bool) :=
   Verity.Flock.proofs (O := Done) (8*bound) check
 
-def audit (check : Statement → Frames → Bool) :=
-  let choose := SPOT.level (O := Done) 512 (8*SPOT.challengeBytes population count)
+def choose :=
+  SPOT.level (O := Done) 512 (8*SPOT.challengeBytes population count)
     (fun _ (w : Root × Proofs) => .pure w.1) derive
+
+def audit (check : Json → Frames → Bool) :=
   choose.andThen (Parties.prove (fun _ w => w.2) (child check))
 
-theorem checked (check : Statement → Frames → Bool) (x : Audited)
+theorem checked (check : Json → Frames → Bool) (x : Profile)
     (root : Root) (coins : Coins) (proofs : Proofs) :
     (audit check).verify x ((root,coins),proofs 0,proofs 1) = true ↔
       ∃ st, derive x root coins = some st ∧
@@ -98,38 +58,38 @@ theorem checked (check : Statement → Frames → Bool) (x : Audited)
   exact Parties.valid (fun _ (w : Root × Proofs) => w.2) (child check) (derive x root coins)
     (proofs 0, proofs 1)
 
-/-- Expose the exact statement, bytes and successful call to the repository
-    verifier. No premise about the meaning of its verdict is needed. -/
-theorem verified (x : Audited) (I : _root_.Flock.Witness.Inputs) (text : String)
+/-- A successful replay invoked the reference verifier with both decoded
+    frames and a table prepared for exactly the sample derived above. -/
+theorem verified (p : Profile) (text : String)
     (root : Root) (coins : Coins) (proofs : Proofs)
-    (ok : (audit (check x I text)).verify x ((root,coins),proofs 0,proofs 1) = true) :
-    ∃ st payload spec t, derive x root coins = some st ∧
-      decode (proofs 0,proofs 1) = .ok payload ∧
-      setup I st = .ok (spec,t) ∧
+    (ok : (audit (fun st h => (check p st text (n := bound) h).isOk)).verify p
+      ((root,coins),proofs 0,proofs 1) = true) :
+    ∃ st payload spec t, derive p root coins = some st ∧
+      decode p (n := bound) (proofs 0,proofs 1) = .ok payload ∧
+      setup p st = .ok (spec,t) ∧
       _root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] text payload = .ok () := by
   obtain ⟨st,hs,h⟩ := (checked _ _ _ _ _).mp ok
+  change (check p st text (n := bound) (proofs 0,proofs 1)).isOk = true at h
   unfold check at h
-  cases d : decode (proofs 0,proofs 1) with
+  cases d : decode p (n := bound) (proofs 0,proofs 1) with
   | error => rw [d] at h; contradiction
   | ok payload =>
     rw [d] at h
-    change (verify x I st text payload).isOk = true at h
+    change (verify p st text payload).isOk = true at h
     unfold verify at h
+    dsimp only at h
     split at h
-    · exact Bool.noConfusion h
-    · simp only at h
-      split at h
-      · exact Bool.noConfusion h
-      · cases e : setup I st with
-        | error => rw [e] at h; exact Bool.noConfusion h
-        | ok p =>
-          obtain ⟨spec,t⟩ := p
-          refine ⟨st,payload,spec,t,hs,rfl,e,?_⟩
-          rw [e] at h
-          simp only [bind, Except.bind] at h
-          cases v : _root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] text payload with
-          | error => rw [v] at h; exact Bool.noConfusion h
-          | ok => rfl
+    case isFalse => contradiction
+    cases e : setup p st with
+    | error => rw [e] at h; contradiction
+    | ok pair =>
+      obtain ⟨spec,t⟩ := pair
+      refine ⟨st,payload,spec,t,hs,rfl,e,?_⟩
+      rw [e] at h
+      simp only [bind, Except.bind] at h
+      cases v : _root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] text payload with
+      | error => rw [v] at h; contradiction
+      | ok => rfl
 
 #print axioms verified
 
