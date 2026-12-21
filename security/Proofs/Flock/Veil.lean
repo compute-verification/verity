@@ -48,11 +48,11 @@ theorem rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedu
     (hextra : extra.length = 2 * S.regions.length)
     (hdoom : RepDoomedW A S sch (padWits A sch t c₀ C₀) extra)
     {np : ℕ} (P : Pads0 np e) (PA : PadsA np) (tr : Triple np) (C : PadCode F np) [NeZero (np + C.nP)]
-    (hC : C.Valid) :
+    (δ : ℝ≥0) (hC : C.Valid δ) :
     value (· = true) (veil C tr (mask A P PA tr S sch hm t c₀ r C₀ extra)) ≤
-      ENNReal.ofReal (padRepError sch (S.shape mPts) t e) + C.error :=
+      ENNReal.ofReal (padRepError sch (S.shape mPts) t e) + C.error δ :=
   have := hA.charTwo
-  veil_sound C hC tr _ _ fun h htr => (mask_coupled A hA P PA tr S sch hm t c₀ r C₀ extra h htr).trans
+  veil_sound C δ hC tr _ _ fun h htr => (mask_coupled A hA P PA tr S sch hm t c₀ r C₀ extra h htr).trans
     (rep_sound_pad A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom)
 
 end Veil.Flock

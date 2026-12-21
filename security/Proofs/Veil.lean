@@ -40,24 +40,23 @@ def Coupled {s n : ℕ} (phase : MaskedPhase F s n) (tr : Triple s) (ε : ℝ≥
   ∀ h, Admissible tr h → value (fun o => o.2 = true ∧ ∀ k, (o.1 k).eval h = 0) phase ≤ ε
 
 /-- The pads commitment: a Reed–Solomon code of length `N` over `dom` on `s` pads and `nP`
-random padding symbols, `q` queries at positions `pos`, decoded within relative distance `δ`. -/
+random padding symbols, with `q` queries at positions `pos`. -/
 structure PadCode (F : Type) (s : ℕ) where
   N : ℕ
   dom : Fin N ↪ F
   nP : ℕ
   q : ℕ
   pos : F → Fin N
-  δ : ℝ≥0
 
-/-- Query positions are no likelier than uniform, the code fits, and `δ` is within the
-unique-decoding radius, so the inner proof names one pad vector. -/
-structure PadCode.Valid {s : ℕ} (C : PadCode F s) : Prop where
+/-- Query positions are no likelier than uniform, the code fits, and the analysis radius `δ`
+is within the unique-decoding radius, so the inner proof names one pad vector. -/
+structure PadCode.Valid {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : Prop where
   uniform : ∀ D : Finset (Fin C.N), prCoin (fun x => C.pos x ∈ D) ≤ (D.card : ℝ≥0∞) / C.N
   fits : s + C.nP ≤ C.N
-  unique : C.δ ≤ Code.relativeUniqueDecodingRadius (ReedSolomon.code C.dom (s + C.nP) : Set (Fin C.N → F))
+  unique : δ ≤ Code.relativeUniqueDecodingRadius (ReedSolomon.code C.dom (s + C.nP) : Set (Fin C.N → F))
 
-/-- The inner proof's soundness error. -/
-noncomputable def PadCode.error {s : ℕ} (C : PadCode F s) : ℝ≥0∞ := εInner C.N F C.q C.δ
+/-- The inner proof's soundness error at radius `δ`. -/
+noncomputable def PadCode.error {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : ℝ≥0∞ := εInner C.N F C.q δ
 
 /-- **VEIL**: commit to the pads, run the masked phase, then the inner proof on its rows. -/
 abbrev veil {s n : ℕ} (C : PadCode F s) (tr : Triple s) (phase : MaskedPhase F s n) : Game Bool :=
@@ -65,9 +64,10 @@ abbrev veil {s n : ℕ} (C : PadCode F s) (tr : Triple s) (phase : MaskedPhase F
 
 /-- **Soundness of one repetition.** A coupled masked phase under VEIL accepts with probability
 at most the coupling's bound plus the inner proof's error. -/
-theorem veil_sound [CharP F 2] {s n : ℕ} (C : PadCode F s) [NeZero (s + C.nP)] (hC : C.Valid)
-    (tr : Triple s) (phase : MaskedPhase F s n) (ε : ℝ≥0∞) (hcouple : Coupled phase tr ε) :
-    value (· = true) (veil C tr phase) ≤ ε + C.error :=
-  zk_compose C.dom s C.nP C.q C.pos hC.uniform tr C.δ hC.fits hC.unique phase ε hcouple
+theorem veil_sound [CharP F 2] {s n : ℕ} (C : PadCode F s) [NeZero (s + C.nP)] (δ : ℝ≥0)
+    (hC : C.Valid δ) (tr : Triple s) (phase : MaskedPhase F s n) (ε : ℝ≥0∞)
+    (hcouple : Coupled phase tr ε) :
+    value (· = true) (veil C tr phase) ≤ ε + C.error δ :=
+  zk_compose C.dom s C.nP C.q C.pos hC.uniform tr δ hC.fits hC.unique phase ε hcouple
 
 end Veil

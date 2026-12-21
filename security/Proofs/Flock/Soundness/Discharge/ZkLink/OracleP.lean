@@ -164,9 +164,9 @@ theorem tabOrcP_sound [Inhabited D] [Inhabited Sl] (A : Arith F K) (hA : A.Corre
       rw [value_bind_dummy]
       have hrep := fun r => (value_repZP_perm T.dom T.np T.nP T.q T.pos T.tr rowOrder _ (· = true)).le.trans <|
         (value_repZP_le T.dom T.np T.nP T.q T.pos T.tr _ (· = true)).trans
-        (rep_sound_pad_zk A hA T.S T.sch T.hshape T.hmsch T.hm T.t T.hpad T.c₀ T.e r mPts C₀ _
-          (extraClaims_length T.S T.ptLocal mPts pts) hpts T.pads T.padsA T.tr T.dom T.nP T.q T.pos T.hpos T.δ T.hL
-          T.hδ)
+        (Veil.Flock.rep_sound A hA T.S T.sch T.hshape T.hmsch T.hm T.t T.hpad T.c₀ T.e r mPts C₀ _
+          (extraClaims_length T.S T.ptLocal mPts pts) hpts T.pads T.padsA T.tr ⟨_, T.dom, T.nP, T.q, T.pos⟩ T.δ
+          ⟨T.hpos, T.hL, T.hδ⟩)
       calc value (fun acc : Bool × Bool =>
               (acc.1 && acc.2, C₀).1 = true ∧ ¬ T.Committed A (acc.1 && acc.2, C₀).2)
               (interleave (repZPAt A T C₀ 0 (extraClaims T.S T.ptLocal mPts pts))
