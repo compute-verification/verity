@@ -11,7 +11,7 @@ private def readFiles (base : System.FilePath) : IO (Array (String × ByteArray)
 private def expected : Array Nat := #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
 
 private def testTape : Coins :=
-  let tape : ByteArray := ⟨Array.ofFn (n := level.coins) fun i =>
+  let tape : ByteArray := ⟨Array.ofFn (n := SPOT.challengeBytes population count) fun i =>
     let j := i.val / 9
     if i.val % 9 == 8 then (expected[j]?.getD 0 - j).toUInt8 else 0⟩
   bitsOfBytes tape ∘ Fin.cast (by simp [tape, ByteArray.size])
@@ -28,7 +28,26 @@ private def refuse (name why : String) (v : Except String α) : IO Unit := do
     unless e.startsWith why do throw (IO.userError s!"{name} unexpected refusal {e.take 160}")
     IO.println s!"{name} refused   {e.take 120}"
 
+-- Compare with the deployed sampler, including a rejected word, exhaustion
+-- and the change of word width between populations 255 and 256.
+private def compareSubsets : IO Unit := do
+  for (n,k) in [(1,1),(8,8),(32,16),(255,16),(256,16),(257,16),(65536,32)] do
+    let width := SPOT.challengeBytes n k
+    for seed in [:35] do
+      let bytes : ByteArray := ⟨Array.ofFn fun i : Fin width =>
+        if seed == 0 || (seed == 1 && i.val < 20) then 255
+        else (i.val * (2*seed+1) + seed*7).toUInt8⟩
+      let reference := (Spot.Draw.sampleUnits (.subset k) n bytes).toOption
+      let candidate := SPOT.subset n k bytes
+      unless candidate.map (fun ids => (ids,width)) == reference do
+        throw (IO.userError s!"subset disagreement at {n}/{k} seed {seed}")
+      if let some ids := candidate then
+        unless ids.size == k && ids.all (· < n) && ids.toList.Pairwise (· < ·) do
+          throw (IO.userError "invalid subset")
+  IO.println "245 subset cases matched the reference, including exhaustion."
+
 def main (args : List String) : IO Unit := do
+  compareSubsets
   let path :: rest := args.map System.FilePath.mk | throw (IO.userError "plain-tree fixture directory")
   let files ← readFiles (path / "stage")
   let (x,I) ← IO.ofExcept (prepare files)
@@ -42,7 +61,7 @@ def main (args : List String) : IO Unit := do
   unless st.sample == some (SpotFlockRun.sampleOf 32 expected) &&
       alt.sample == some (SpotFlockRun.sampleOf 32 (Array.range 16)) do
     throw (IO.userError "unexpected subset")
-  IO.println s!"SPOT sampled {expected} using {level.coins} synthetic bytes, before reading the record."
+  IO.println s!"SPOT sampled {expected} using {SPOT.challengeBytes population count} synthetic bytes, before reading the record."
   let _ ← Rows.inspect I st
   let session := path / "session"
   let text ← IO.FS.readFile (session / "session.json")

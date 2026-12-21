@@ -11,7 +11,7 @@ foundation=(Protocol Laws Circuit Policy Parties PlainFlock SPOT Program Unroll 
   security/Protocols/{Registration,Policy,Flock,SPOT,PoUW,PoUB,Memory,Network})
 workloads=(security/Models/{Inference,Training})
 core=("${foundation[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Frames
-  Constructions/{Pearl,Rows,Argument,Link,Memory,Errors,Matrix,Batch,Run,Measured,Experiment}
+  Constructions/{Subset,Pearl,Rows,Argument,Link,Memory,Errors,Matrix,Batch,Run,Measured,Experiment}
   Accounting/Compute Accounting/Compute/{Replay,Conditional,Bound,Trace}
   Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
 training=(Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})

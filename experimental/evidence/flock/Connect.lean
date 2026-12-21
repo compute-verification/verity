@@ -1,6 +1,7 @@
 import VStarRecursive.SpotFlockPlainRun
 import Flock.ZkServer.Session
 import SPOT
+import Constructions.Subset
 import Frames
 import Bytes
 
@@ -14,55 +15,33 @@ open SpotFlockRun (Audited)
 
 def params : FlockRun.Params := ⟨"verity/flock-circuit",2^20⟩
 def tree := FlockRun.coinSpec params
-def level : Spot.RunSpec.Level := ⟨64,32,.subset 16⟩
+def population := 32
+def count := 16
 def bound : Nat := 2^20
 
 abbrev Root := Bits 512
-abbrev Coins := Bits (8 * level.coins)
+abbrev Coins := Bits (8 * SPOT.challengeBytes population count)
 abbrev Proofs := Fin 2 → Bits (8 * bound)
 
 /-- Derive the only permissible statement without consulting the session. -/
 def derive (x : Audited) (root : Root) (coins : Coins) : Option Statement := do
-  guard (Spot.RunSpec.levelsReason [level] (SpotFlockRun.population x)).isNone
+  guard (x.population = population)
   let digest ← SpotFlockRun.commitment x
-  let (ids,n) ← (Spot.Draw.sampleUnits level.design level.population (bytesOfBits coins)).toOption
-  guard (n == level.coins)
-  let levels : Array Spot.RunSpec.Sampled := #[⟨bytesOfBits root,ids⟩]
-  guard (Spot.RunSpec.commitmentReason (some digest) levels).isNone
-  return SpotFlockRun.statement x levels
+  guard (digest.data = (bytesOfBits root).data)
+  let ids ← SPOT.subset population count (bytesOfBits coins)
+  return { x.flock with sample := some (SpotFlockRun.sampleOf population ids) }
 
-private theorem guarded {p : Prop} [Decidable p] {u : Unit}
-    (h : (guard p : Option Unit) = some u) : p := by
-  unfold guard at h
-  split at h
-  · assumption
-  · cases h
-
-/-- The commitment is the public file digest. The sample is precisely the
-    result of running the repository sampler on the public challenge. -/
-theorem pinned (x : SpotFlockRun.Audited) (root : Root) (coins : Coins) (st : FlockRun.Statement)
+/-- The child inherits the complete parent statement. Only its sample changes. -/
+theorem pinned (x : Audited) (root : Root) (coins : Coins) (st : Statement)
     (h : derive x root coins = some st) :
-    SpotFlockRun.commitment x = some (bytesOfBits root) ∧
-    ∃ ids, Spot.Draw.sampleUnits level.design level.population (bytesOfBits coins) = .ok (ids,level.coins) ∧
-      st.sample = some (SpotFlockRun.sampleOf x.population ids) := by
+    x.population = population ∧ SpotFlockRun.commitment x = some (bytesOfBits root) ∧
+    ∃ ids, SPOT.subset population count (bytesOfBits coins) = some ids ∧
+      st = { x.flock with sample := some (SpotFlockRun.sampleOf population ids) } := by
   unfold derive at h
-  cases c : SpotFlockRun.commitment x with
-  | none => simp [c,bind] at h
-  | some d =>
-    cases e : Spot.Draw.sampleUnits level.design level.population (bytesOfBits coins) with
-    | error => simp [c,e,Except.toOption,bind] at h
-    | ok pair =>
-      obtain ⟨ids,n⟩ := pair
-      simp [c,e,Except.toOption,Spot.RunSpec.commitmentReason,bind,Option.bind_eq_some_iff] at h
-      obtain ⟨_,⟨_,size⟩,⟨_,same⟩,rfl⟩ := h
-      have hn := guarded size
-      subst n
-      have eq := guarded same
-      have good : d.data = (bytesOfBits root).data := by
-        apply eq_of_beq
-        change (d == bytesOfBits root) = true
-        simpa [bne] using eq
-      exact ⟨congrArg some (ByteArray.ext good),ids,rfl,rfl⟩
+  simp only [guard,bind,Option.bind_eq_some_iff] at h
+  split at h <;> simp_all
+  obtain ⟨_,digest,hd,ids,selection,eq⟩ := h
+  exact ⟨digest.trans (congrArg some (ByteArray.ext hd)),ids,selection,eq.symm⟩
 
 #print axioms pinned
 
@@ -83,7 +62,7 @@ def prepare (files : Array (String × ByteArray)) :
   let setup : FlockRun.SetupOf := fun i sample =>
     _root_.Flock.Stmt.setupTables i.tags i.circuitFile i.publicFile (.tree tree) i.count i.tables
       (sample.map _root_.Flock.norm) i.partition i.program
-  let x ← SpotFlockRun.statementBy setup params files 16
+  let x ← SpotFlockRun.statementBy setup params files count
   let I ← FlockRun.inputsOf params files
   if let some why := _root_.Flock.ProvedScope.wideLeafWhy I.tags false false then throw why
   return (x,I)
@@ -112,7 +91,7 @@ def child (check : Statement → Verity.Flock.History → Bool) :=
   Verity.Flock.protocol [send 0,send 1] check
 
 def audit (check : Statement → Verity.Flock.History → Bool) :=
-  let choose := SPOT.level (O := Done) 512 (8*level.coins)
+  let choose := SPOT.level (O := Done) 512 (8*SPOT.challengeBytes population count)
     (fun _ (w : Root × Proofs) => .read w.1) derive
   choose.andThen (Parties.prove (fun _ w => w.2) (child check))
 
