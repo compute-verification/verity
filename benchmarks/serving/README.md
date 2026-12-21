@@ -14,6 +14,17 @@ python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --
 python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
 ~~~
 
+## Local HTTP listener
+
+The parent reserves a loopback TCP port before spawning the API server. The
+child inherits only that listener from the launcher alongside standard I/O
+and passes it directly to the pinned vLLM single-worker API. Port zero lets
+the OS choose. An occupied explicit port fails before any worker launches.
+Health probes go directly to the same loopback endpoint. Each engine uses
+its own HTTP/1.1 connection pool. The listener contract covers the benchmark
+HTTP service only. GPU assignment, internal distributed sockets, scratch
+budgets and cache isolation remain separate prerequisites for colocated runs.
+
 ## Rehearse requests on CPU
 
 Use the vocabulary size in the pinned model config and the same traffic options as the serving run.

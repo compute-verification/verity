@@ -338,11 +338,11 @@ def test_a_server_whose_engine_dies_is_refused_at_once_naming_the_engines_error(
         raise OSError("refused")
     killed = []
     monkeypatch.setattr(R.subprocess, "Popen", Hung)
-    monkeypatch.setattr(R.urllib.request, "urlopen", health)
+    monkeypatch.setattr(R, "health", health)
     monkeypatch.setattr(R, "time", SimpleNamespace(monotonic=lambda: 0.0, sleep=lambda s: pytest.fail("it waited")))
     monkeypatch.setattr(R.os, "killpg", lambda pid, s: killed.append(pid))
     with pytest.raises(RuntimeError, match="lost its engine core before it was ready: RuntimeError: cooperative_topk"):
-        R.launch({"model": "/ck"}, {}, 8000, tmp_path / "served.log", 3600.0)
+        R.launch({"model": "/ck"}, {}, 0, tmp_path / "served.log", 3600.0)
     assert Hung.signals and killed == [4242] and polls == []
 
 
