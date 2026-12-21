@@ -8,10 +8,10 @@ variable {I : Inputs} {n : Nat}
 
 /-- A single opening against the parent's statement. Salt and roots can
     be shared by any number of products. -/
-def pouw (opening : Expr (I prover → Message n))
-    (verify : Expr (Bits n → I verifier → Bool)) : Script I Unit := do
-  let w ← publish opening
-  check (verify <*> w)
+def pouw (makeOpening : Expr (I prover → Message n))
+    (verifyOpening : Expr (Bits n → I verifier → Bool)) : Script I Unit := do
+  let opening ← publish makeOpening
+  check (verifyOpening <*> opening)
 
 end Exchange
 
@@ -23,13 +23,13 @@ variable {Op : Nat → Type} (d : CircuitDescription Op)
 /-- The construction decides which queried subcircuits are eligible.
     Output lists identify nominations in these constructions.
     Distinct nominations alone never justify adding resource credits. -/
-def check : Bool :=
+def checkNominations : Bool :=
   let outputs := paths.map fun p => do
     let subcircuit ← d.query p
     if !subcircuit.outputs.isEmpty && recognise p subcircuit then some subcircuit.outputs else none
   outputs.all Option.isSome && decide outputs.Nodup
 
-theorem nominated (ok : check d recognise paths = true) (p : List Nat) (mem : p ∈ paths) :
+theorem nominated (ok : checkNominations d recognise paths = true) (p : List Nat) (mem : p ∈ paths) :
     ∃ subcircuit, d.query p = some subcircuit ∧ subcircuit.outputs ≠ [] ∧ recognise p subcircuit = true := by
   have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).1 _ (List.mem_map_of_mem mem)
   cases e : d.query p with

@@ -84,7 +84,7 @@ theorem warm_cache :
       ∀ d s j, checkPass (audit d) onTime s (issue d s)
         (fun _ => j) (reply d s j) = true := by
   refine ⟨fun d s => (receipts d s).get,
-    fun d s j => (reveal d (plan s (position (fun _ => j)))).get,?_⟩
+    fun d s j => (opening d (plan s (position (fun _ => j)))).get,?_⟩
   intro d s j
   exact honestPass {audit d with seed := s, position := fun _ => j}
 
@@ -92,15 +92,15 @@ theorem warm_cache :
     Retaining those two bytes is sufficient for these two checks alone. -/
 theorem fixed_reads (d : Data) (j : Fin 2) :
     let a := audit d
-    checkRead a onTime j (a.query j) (if j == 0 then d 1 else d 6) = true := by
+    checkRead a onTime j (a.addressChallenge j) (if j == 0 then d 1 else d 6) = true := by
   intro a
-  have eq : (if j == 0 then d 1 else d 6) = a.registered (address (a.query j)) := by
-    have idx : ∀ k : Fin 2, address ((audit data).query k) = (if k == 0 then 1 else 6) := by decide
-    change _ = d (address ((audit data).query j))
+  have eq : (if j == 0 then d 1 else d 6) = a.registered (address (a.addressChallenge j)) := by
+    have idx : ∀ k : Fin 2, address ((audit data).addressChallenge k) = (if k == 0 then 1 else 6) := by decide
+    change _ = d (address ((audit data).addressChallenge j))
     rw [idx]
     split <;> rfl
   rw [eq]
-  let word := a.registered (address (a.query j))
+  let word := a.registered (address (a.addressChallenge j))
   change (true && true && (List.finRange 8).all (fun k => word k == word k)) = true
   simp
 

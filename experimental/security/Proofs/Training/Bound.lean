@@ -6,7 +6,7 @@ import verity.protocols.policy.Inference
 set_option autoImplicit false
 namespace Verity.Learning.Training
 open CircuitDescription
-variable {Op : Nat → Type} {n : Nat} (d : CircuitDescription Op) (group : d.Gate → Fin n)
+variable {Op : Nat → Type} {n : Nat} (d : CircuitDescription Op) (blockOf : d.Gate → Fin n)
 
 /-- Geometry only. S contains whole selected operands visible together.
     Charge at most r MAC gates per distinct source, plus exceptions per block.
@@ -15,12 +15,12 @@ variable {Op : Nat → Type} {n : Nat} (d : CircuitDescription Op) (group : d.Ga
 def Packing (see : Fin n → d.Gate → Prop) (ports : d.Gate → Words d) (U : Words d)
     (r : Nat) (miss : Fin n → Nat) : Prop :=
   ∀ j, ∃ S : Words d, S ⊆ U ∧ (∀ g ∈ bits d S, see j g) ∧
-    let work := (d.groupGates group j).filter (touches d ports U)
+    let work := (d.blockGates blockOf j).filter (touches d ports U)
     (work.filter (touches d ports S)).length ≤ r * (bits d S).length ∧
     (work.filter fun g => !touches d ports S g).length ≤ miss j
 
 private theorem partition (js : List (Fin n)) (distinct : js.Nodup) :
-    (js.flatMap (d.groupGates group)).Nodup := by
+    (js.flatMap (d.blockGates blockOf)).Nodup := by
   induction js with
   | nil => simp
   | cons i js ih =>
@@ -30,18 +30,18 @@ private theorem partition (js : List (Fin n)) (distinct : js.Nodup) :
     intro a ha b hb eq
     subst b
     obtain ⟨j,hj,mem⟩ := List.mem_flatMap.mp hb
-    have h := (d.mem_groupGates group i a).mp ha
-    have same := h.2.symm.trans ((d.mem_groupGates group j a).mp mem).2
+    have h := (d.mem_blockGates blockOf i a).mp ha
+    have same := h.2.symm.trans ((d.mem_blockGates blockOf j a).mp mem).2
     exact fresh (same.symm ▸ hj)
 
 private theorem count (test : d.Gate → Bool) :
     (((List.finRange d.size).filter d.computed).filter test).length =
-    ((List.finRange n).map fun j => ((d.groupGates group j).filter test).length).sum := by
-  let all := (List.finRange n).flatMap (d.groupGates group)
+    ((List.finRange n).map fun j => ((d.blockGates blockOf j).filter test).length).sum := by
+  let all := (List.finRange n).flatMap (d.blockGates blockOf)
   have same (g : d.Gate) : g ∈ all.filter test ↔ g ∈ ((List.finRange d.size).filter d.computed).filter test := by
-    simp [all,d.mem_groupGates,and_comm]
+    simp [all,d.mem_blockGates,and_comm]
   have one : (all.filter test).Nodup :=
-    (partition d group _ (List.nodup_finRange n)).filter _
+    (partition d blockOf _ (List.nodup_finRange n)).filter _
   have two : (((List.finRange d.size).filter d.computed).filter test).Nodup := ((List.nodup_finRange _).filter _).filter _
   have eq := Nat.le_antisymm
     (two.length_le_of_subset (fun {g} h => (same g).mpr h))
@@ -55,12 +55,12 @@ variable {ports : d.Gate → Words d} {p q r G : Nat}
 /-- Every charged gate belongs to precisely one block, even for split MACs. -/
 theorem sum_blocks
     (coverage : G ≤ (((List.finRange d.size).filter d.computed).filter (touches d ports U)).length)
-    (geometry : Packing d group see ports U r miss)
+    (geometry : Packing d blockOf see ports U r miss)
     (localCap : ∀ j S, S ⊆ U → (∀ g ∈ bits d S, see j g) →
       p * (bits d S).length ≤ q * budget j) :
     p * G ≤ p * ((List.finRange n).map miss).sum +
       r * q * ((List.finRange n).map budget).sum := by
-  rw [count d group] at coverage
+  rw [count d blockOf] at coverage
   refine Nat.le_trans (Nat.mul_le_mul_left p coverage) ?_
   generalize List.finRange n = js
   induction js with
@@ -68,7 +68,7 @@ theorem sum_blocks
   | cons j js ih =>
     obtain ⟨S,sub,seen,used,rest⟩ := geometry j
     have bitsBound := localCap j S sub seen
-    let work := (d.groupGates group j).filter (touches d ports U)
+    let work := (d.blockGates blockOf j).filter (touches d ports U)
     have split := (List.filter_append_perm (touches d ports S) work).length_eq
     rw [List.length_append] at split
     have workBound : work.length ≤ miss j + r * (bits d S).length := by
@@ -93,29 +93,29 @@ theorem sum_rate {u v : Fin n → Nat} (each : ∀ j, p * u j ≤ q * v j) :
 
 /-- Sum the import limits over just the occupied gates, even in partial blocks. -/
 theorem total_budget {a b : Nat}
-    (cap : ∀ j, b * budget j ≤ a * (d.groupGates group j).length) :
+    (cap : ∀ j, b * budget j ≤ a * (d.blockGates blockOf j).length) :
     b * ((List.finRange n).map budget).sum ≤
       a * ((List.finRange d.size).filter d.computed).length := by
-  have size := count d group (fun _ => true)
+  have size := count d blockOf (fun _ => true)
   have all (l : List d.Gate) : l.filter (fun _ => true) = l := List.filter_eq_self.mpr (by simp)
   simp only [all] at size
   rw [size]
-  exact sum_rate (v := fun j => (d.groupGates group j).length) cap
+  exact sum_rate (v := fun j => (d.blockGates blockOf j).length) cap
 
 /-- Core entry point. Supply the per-block price bound for the chosen
     visibility relation. Count imports by source and cost by occupied gate. -/
 theorem policy_cost {a b : Nat} (reg : d.Gate → Bool)
     (coverage : G ≤ (((List.finRange d.size).filter d.computed).filter (touches d ports U)).length)
-    (geometry : Packing d group see ports U r miss)
+    (geometry : Packing d blockOf see ports U r miss)
     (localCap : ∀ j S, S ⊆ U → (∀ g ∈ bits d S, see j g) →
-      p * (bits d S).length ≤ q * (d.chargedSources reg group j).length)
-    (cap : ∀ j, b * (d.chargedSources reg group j).length ≤ a * (d.groupGates group j).length) :
+      p * (bits d S).length ≤ q * (d.chargedSources reg blockOf j).length)
+    (cap : ∀ j, b * (d.chargedSources reg blockOf j).length ≤ a * (d.blockGates blockOf j).length) :
     b * (p * G) ≤ b * (p * ((List.finRange n).map miss).sum) +
       r * q * (a * ((List.finRange d.size).filter d.computed).length) := by
-  have h := Nat.mul_le_mul_left b (sum_blocks d group coverage geometry localCap)
+  have h := Nat.mul_le_mul_left b (sum_blocks d blockOf coverage geometry localCap)
   rw [Nat.mul_add,Nat.mul_left_comm b (r*q)] at h
   exact Nat.le_trans h (Nat.add_le_add_left
-    (Nat.mul_le_mul_left _ (total_budget d group
-      (budget := fun j => (d.chargedSources reg group j).length) cap)) _)
+    (Nat.mul_le_mul_left _ (total_budget d blockOf
+      (budget := fun j => (d.chargedSources reg blockOf j).length) cap)) _)
 
 end Verity.Learning.Training

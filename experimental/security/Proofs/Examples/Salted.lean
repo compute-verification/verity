@@ -101,7 +101,7 @@ private def isRawProduct (p : List Nat) (_ : SubcircuitDescription circuit.Gate)
   | [j] => j < 4
   | _ => false
 
-def work (paths : List (List Nat)) := PoUW.check circuit isRawProduct paths
+def work (paths : List (List Nat)) := PoUW.checkNominations circuit isRawProduct paths
 
 theorem work_iff (paths : List (List Nat)) :
     work paths = true ↔ paths.Nodup ∧ ∀ p ∈ paths, ∃ j : Fin 4, p = [j.val] := by
@@ -117,7 +117,7 @@ theorem work_iff (paths : List (List Nat)) :
     · exact ⟨⟨_,of_decide_eq_true found⟩,rfl⟩
     · contradiction
   · rintro ⟨unique,valid⟩
-    unfold PoUW.check
+    unfold PoUW.checkNominations
     simp only [Bool.and_eq_true, List.all_eq_true, List.forall_mem_map,
       decide_eq_true_eq, List.nodup_iff_pairwise_ne, List.pairwise_map]
     constructor

@@ -16,14 +16,14 @@ variable {Op : Nat → Type} {d g b m a : Nat} {eval : ∀ {i}, Op i → Bits i 
 theorem from_policy {I J R Block : Type} {u h r n c k : Nat}
     (raw : Trial d → I → Bool) (prior : Trial d → R)
     (D : R → CircuitDescription Op) (x : ∀ a, Trial d → (D a).Trace)
-    (reg : ∀ a, (D a).Gate → Bool) (group : ∀ a, (D a).Gate → Fin n)
+    (reg : ∀ a, (D a).Gate → Bool) (blockOf : ∀ a, (D a).Gate → Fin n)
     (choose : ∀ a, J → (D a).Gate)
     (M : Trial d → Block → Prop) (harm : (Block → Prop) → Nat)
     (inputs : ∀ s, separate (fun z => E (s,z)) (fun z => raw (s,z)))
     (budget : ∀ s, possibilities (fun z => E (s,z)) (fun z => prior (s,z)) (2^r))
     (registered : ∀ s a z z', E (s,z) → E (s,z') → prior (s,z) = a → prior (s,z') = a →
       ∀ i, (D a).computed i = false → reg a i = true → x a (s,z) i = x a (s,z') i)
-    (policy : ∀ a, (D a).policy (reg a) (group a) c k = true)
+    (policy : ∀ a, (D a).policy (reg a) (blockOf a) c k = true)
     (ops : ∀ a j, (D a).computed (choose a j) = true)
     (spot : ∀ w, E w → harm (M w) ≤ h)
     (recoverOutput : ∀ s, (∀ z, E (s,z) → harm (M (s,z)) ≤ h) →
@@ -46,7 +46,7 @@ theorem from_policy {I J R Block : Type} {u h r n c k : Nat}
       exact funext fun i =>
         registered s a z' z hz'.1 hz.1 hz'.2 hz.2 i.val i.property.1 i.property.2
     · exact ⟨[],Nat.zero_le _,fun z hz => (existsData ⟨z,hz⟩).elim⟩
-  have cap := declared (D a) eval G (fun z => x a (s,z)) (reg a) (group a)
+  have cap := declared (D a) eval G (fun z => x a (s,z)) (reg a) (blockOf a)
     (policy a) fixed (choose a) (ops a)
   rw [Nat.zero_add] at cap
   apply cap.map id

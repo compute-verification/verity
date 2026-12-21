@@ -127,7 +127,7 @@ $$
 
 ### 2. Policy
 
-**What fits in a declared block?** The [block policy](Definitions/Protocols/Policy.lean) assigns the computed gates of $\hat C$ to $n$ blocks. Each contains at most $c$ operations and reads at most $k$ distinct external sources after exempting registered primary inputs. A computed source from another block still counts, even if registered.
+**What fits in an inference block?** The [inference policy](Definitions/Protocols/Policy.lean) assigns the computed gates of $\hat C$ to $n$ inference blocks. Each contains at most $c$ operations and reads at most $k$ distinct external sources after exempting registered primary inputs. A computed source from another block still counts, even if registered.
 
 [Lean proves these limits](Proofs/Protocols/Policy.lean) for the declaration given registration consistency. Transferring them to $C_P$ or a circuit reproducing its results requires another argument.
 
@@ -157,9 +157,9 @@ In [two-stage SPOT](../verity/README.md#how-spot-samples-blocks), $S$ consists o
 
 ### 5. PoUS
 
-**How much data did the prover have to keep locally before the challenge?** In proof of useful space, the [memory attester](../verity/protocols/accounting/memory/PoUS.lean) challenges the prover to return the word at an unpredictable address. The attester checks the answer against the registered data and measures how long the reply takes. It reports one bit to the verifier indicating whether every reply was correct and on time.
+**How much data did the prover have to keep locally before the challenge?** In proof of useful space, the [memory attester](../verity/protocols/accounting/memory/PoUS.lean) sends the prover an unpredictable address. The prover responds with the word at that address. The attester checks each response against the registered data and its deadline, then reports one bit to the verifier indicating whether every read passed.
 
-**Why time the reply?** If the prover can [fetch the requested word from elsewhere](Proofs/Examples/Pebbling.lean) after seeing the address, it could start with an empty local store. The [storage bound](Proofs/Accounting/Consequences.lean) therefore depends on how much help can reach the prover between the challenge and the deadline.
+**Why time the response?** If the prover can [fetch the requested word from elsewhere](Proofs/Examples/Pebbling.lean) after seeing the address, it could start with an empty local store. The [storage bound](Proofs/Accounting/Consequences.lean) therefore depends on how much help can reach the prover between the challenge and the deadline.
 
 Consider stores of $n$ words over an alphabet of size $q$. Fix the machine and prediction rule. For each store, vary the fresh address $i$ while holding the earlier history fixed. Suppose a common observation $Y$ and $i$ suffice to predict the word whenever the read succeeds by the deadline. Include in $Y$ all the help needed across the possible addresses.
 
@@ -175,11 +175,11 @@ The proof records [up to $e$ corrections](Proofs/Accounting/Storage.lean) to the
 
 ### 6. PoUB
 
-**How much information must reach the receiver?** In proof of useful bandwidth, the [attester](../verity/protocols/accounting/memory/PoUB.lean) releases a seed and times the arrival of a receipt. Only then does it ask the prover to open a selected position. The bandwidth argument concerns transfers from seed release through the receipt deadline. Fix the receiving devices and directed link.
+**How much information must reach the receiver?** In proof of useful bandwidth, the [memory attester](../verity/protocols/accounting/memory/PoUB.lean) releases a seed and times the arrival of the pass receipt. Only then does it send an opening challenge selecting a position. The prover returns the opening. The attester checks the pass and reports one bit to the verifier. The bandwidth argument concerns transfers from seed release through the receipt deadline. Fix the receiving devices and directed link.
 
 * $A$ contains the starting cache and all other inputs to the receiver apart from the measured stream.
 * $R$ is the fixed-width sequence of incoming bits on the link.
-* $Z$ is the required function of the declared data and initial challenge, due by the receipt deadline.
+* $Z$ is the required function of the declared data and seed, due by the receipt deadline.
 
 The [information requirement](Definitions/Protocols/PoUB.lean) first asks for $(A,R)\xrightarrow{\infty,0}Z$. It then requires that for every $k$-bit summary $f$,
 
@@ -201,7 +201,7 @@ A receiver with at most $w_{\max}$ operations rules out every $r$ with $L(r)>w_{
 
 ### 7. Network
 
-**What crossed a monitored link?** At each tick on one directed link, let $L$ list the source gates of the delivered bits and $\hat L=[\hat g_1,\ldots,\hat g_m]$ the declared references in order. The [network relation](Definitions/Protocols/Network.lean) requires
+**What crossed a monitored link?** The network attester reports observed traffic. The verifier checks that report against declared traffic. At each tick on one directed link, let $L$ list the source gates of the delivered bits and $\hat L=[\hat g_1,\ldots,\hat g_m]$ the declared references in order. The [network relation](Definitions/Protocols/Network.lean) requires
 
 $$
 \tau[L]=\mathrm{encode}(\hat g_1)\Vert\cdots\Vert\mathrm{encode}(\hat g_m).

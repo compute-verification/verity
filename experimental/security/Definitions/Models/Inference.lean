@@ -13,6 +13,6 @@ def permitted {I : Type} (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool) (c
     (C : CircuitDescription Op) (inputs : C.Trace) :=
   let τ := C.evaluate eval inputs
   task C τ ∧ Security.Registered θ (ref C) τ ∧
-  ∃ group : C.Gate → Fin n, Security.Within C (fun g => ∃ i, ref C g = some i) group c k
+  ∃ blockOf : C.Gate → Fin n, Security.Within C (fun g => ∃ i, ref C g = some i) blockOf c k
 
 end Verity.Inference

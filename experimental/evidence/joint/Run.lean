@@ -102,11 +102,11 @@ def main (args : List String) : IO Unit := do
   let stopped ← IO.ofExcept (play window store p c rows wire arrivals proof
     (fun i => if i == 0 then some (w i) else none))
   let reports := stopped.sent.filter fun m =>
-    m.sender == Exchange.memory && m.recipients == [Exchange.verifier]
+    m.sender == Exchange.memoryAttester && m.recipients == [Exchange.verifier]
   unless stopped.verdict.isNone && reports.length == 2 &&
       reports.all (fun m => m.data.any (fun b => List.ofFn b == [true])) &&
-      (stopped.localState Exchange.memory).faults.isEmpty &&
-      (stopped.localState Exchange.memory).history.all (·.data.isSome) do
+      (stopped.localState Exchange.memoryAttester).faults.isEmpty &&
+      (stopped.localState Exchange.memoryAttester).history.all (·.data.isSome) do
     throw (IO.userError "Flock abort affected the memory attester")
   IO.println "Flock abort left the verifier incomplete. Both independent memory reports passed."
   let changed ← IO.ofExcept (declare I.publicFile store (changeByte prior) salt ps)

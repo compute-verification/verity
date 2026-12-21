@@ -23,13 +23,13 @@ theorem registered_choices {A I V : Type} {G : A → Type} (θ : I → V)
     registered inputs and at most k external bits per block. Their values
     can be arbitrarily correlated. This says nothing about C on its own. -/
 theorem declared (D : CircuitDescription Op) (eval : ∀ {i}, Op i → Bits i → Bool)
-    (E : W → Prop) (x : W → D.Trace) (reg : D.Gate → Bool) (group : D.Gate → Fin n)
-    (ok : D.policy reg group c k = true)
+    (E : W → Prop) (x : W → D.Trace) (reg : D.Gate → Bool) (blockOf : D.Gate → Fin n)
+    (ok : D.policy reg blockOf c k = true)
     (prior : possibilities E (fun w => fun i : {g // D.computed g = false ∧ reg g = true} =>
       x w i.val) (2^r))
     (choose : J → D.Gate) (ops : ∀ i, D.computed (choose i) = true) :
     possibilities E (fun w => D.evaluate eval (x w) ∘ choose) (2^(r+k*n)) := by
-  let sources := D.chargedSources reg group
+  let sources := D.chargedSources reg blockOf
   let τ := fun w => D.evaluate eval (x w)
   let record := fun w j => (sources j).map (τ w)
   have bound : possibilities E record ((2^k)^n) := by
@@ -64,9 +64,9 @@ theorem declared (D : CircuitDescription Op) (eval : ∀ {i}, Op i → Bits i �
       rw [D.evaluate_input eval _ _ input,D.evaluate_input eval _ _ input]
       exact congrFun pinned ⟨g,input,e⟩
     | false =>
-      have mem : g ∈ sources (group t) :=
+      have mem : g ∈ sources (blockOf t) :=
         (D.mem_chargedSources ..).mpr ⟨⟨t,⟨ht,rfl⟩,source⟩,by simp [input,e]⟩
-      exact List.map_inj_left.mp (congrFun external (group t)) _ mem
+      exact List.map_inj_left.mp (congrFun external (blockOf t)) _ mem
   exact D.cut eval inside x key covered (choose i) (ops i) eq
 
 /-- Advice selects the declaration, its grouping, registered references and
@@ -76,10 +76,10 @@ theorem declared_by_advice {A I : Type} {E : W → Prop} {advice : W → A}
     (budget : possibilities E advice (2^r)) (θ : I → Bool)
     (D : A → CircuitDescription Op) (eval : ∀ {i}, Op i → Bits i → Bool)
     (x : ∀ a, W → (D a).Trace) (ref : ∀ a, (D a).Gate → Option I)
-    (group : ∀ a, (D a).Gate → Fin n) (choose : ∀ a, J → (D a).Gate)
+    (blockOf : ∀ a, (D a).Gate → Fin n) (choose : ∀ a, J → (D a).Gate)
     (pinned : ∀ w, E w → Security.Registered θ (ref (advice w)) (x (advice w) w))
     (policy : ∀ w, E w → let a := advice w
-      (D a).policy (fun g => (ref a g).isSome) (group a) c k = true)
+      (D a).policy (fun g => (ref a g).isSome) (blockOf a) c k = true)
     (ops : ∀ w, E w → ∀ i, (D (advice w)).computed (choose (advice w) i) = true) :
     possibilities E (fun w => let a := advice w
       (D a).evaluate eval (x a w) ∘ choose a) (2^(r+k*n)) := by
@@ -105,8 +105,8 @@ variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {E : W → P
     (p : Placement C L) (devices : L → Prop) (ticks : Std.Rco Nat)
     (eval : ∀ {i}, Op i → Bits i → Bool) (x : W → C.Trace)
     (D : CircuitDescription Op) (provided : W → D.Trace)
-    (reg : D.Gate → Bool) (group : D.Gate → Fin n)
-    (ok : D.policy reg group c k = true)
+    (reg : D.Gate → Bool) (blockOf : D.Gate → Fin n)
+    (ok : D.policy reg blockOf c k = true)
     (prior : possibilities E (fun w => fun i : {g // D.computed g = false ∧ reg g = true} =>
       provided w i.val) (2^r))
     (credit : List D.Gate) (ops : ∀ i ∈ credit, D.computed i = true)
@@ -120,7 +120,7 @@ include ok prior ops supply different in
 theorem matched_bound :
     possibilities E (fun w => C.values (p.block devices ticks) (C.evaluate eval (x w)))
       (2^(C.work (p.block devices ticks) (fun _ => 1) - credit.length + (r+k*n))) := by
-  have cap := declared D eval E provided reg group ok prior
+  have cap := declared D eval E provided reg blockOf ok prior
     (fun i : {g // g ∈ credit} => i.val) (fun i => ops i.val i.property)
   exact computed_capacity C (p.block devices ticks) (fun _ h => h.1) eval x E (fun w => D.evaluate eval (provided w)) credit
     supply different cap

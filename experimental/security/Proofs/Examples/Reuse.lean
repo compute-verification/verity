@@ -58,7 +58,7 @@ theorem layout :
     circuit.policy (fun _ => true) block 4 1 = true ∧
     circuit.computedGates.length = 16 ∧
     (circuit.chargedSources (fun _ => true) block 3) = [24] ∧
-    ((circuit.groupGates block 3).filter (touches circuit ports selected)).length = 4 ∧
+    ((circuit.blockGates block 3).filter (touches circuit ports selected)).length = 4 ∧
     (bits circuit selected).length = 1 := by decide
 
 private def flip (i : Fin 12) : Run := fun j => decide (j ≠ i)
@@ -185,7 +185,7 @@ theorem coverage : Hardness eval (fun _ => True) free circuit input ports 4 1 1 
 
 /-- At rate 1/4, every block including the last obeys the occupied-gate cap. -/
 theorem occupied : ∀ j, 4 * (circuit.chargedSources (fun _ => true) block j).length ≤
-    (circuit.groupGates block j).length := by decide
+    (circuit.blockGates block j).length := by decide
 
 /-- Same hard bit, two real MACs. Even one gate per bit is too optimistic. -/
 theorem reuse_needed {r : Nat} (bound : Packed circuit block ports selected r (fun _ => 0)) :
@@ -196,7 +196,7 @@ theorem reuse_needed {r : Nat} (bound : Packed circuit block ports selected r (f
       (fun _ read visible => local_cost eval (fun _ => True) free circuit (fun _ => true)
         block 3 input name (fun _ _ _ _ _ => rfl) layout.1 read visible)
     simpa using h
-  let work := (circuit.groupGates block 3).filter (touches circuit ports selected)
+  let work := (circuit.blockGates block 3).filter (touches circuit ports selected)
   have split := (List.filter_append_perm (touches circuit ports S) work).length_eq
   rw [List.length_append,show work.length = 4 from layout.2.2.2.1] at split
   have cap := Nat.le_trans used (Nat.mul_le_mul_left r upper)
@@ -212,7 +212,7 @@ def split (g : circuit.Gate) : Fin 5 :=
 
 theorem split_layout :
     circuit.policy (fun _ => true) split 4 2 = true ∧
-    circuit.groupGates split 4 = [26,28] ∧
+    circuit.blockGates split 4 = [26,28] ∧
     circuit.chargedSources (fun _ => true) split 4 = [25,27] := by decide
 
 private theorem hidden_bit : ¬ Visible circuit split 4 24 := by

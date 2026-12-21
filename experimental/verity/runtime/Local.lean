@@ -16,13 +16,13 @@ def lookup (h : History) (k : Key) : Option (Payload k) := do
 
 def Expr.run (f : Expr α) (h : History) := f.eval fun k _ => lookup h k
 
-def Round.produce {I : Inputs} [Monad M] (m : Round I) (x : I m.sender)
+def ScheduledMessage.produce {I : Inputs} [Monad M] (m : ScheduledMessage I) (x : I m.sender)
     (fresh : ∀ k : Key, M (Option (Payload k))) (h : History) : M Packet := do
   match m.source with
   | .challenge => return ⟨m.toRoute, ← fresh m.key⟩
   | .compute f => return ⟨m.toRoute, (f.run h).bind (· x)⟩
 
-def Round.run {I : Inputs} (m : Round I) (x : I m.sender) (fresh : Fresh)
+def ScheduledMessage.run {I : Inputs} (m : ScheduledMessage I) (x : I m.sender) (fresh : Fresh)
     (h : History) : Packet := m.produce (M := Id) x fresh h
 
 inductive Fault where

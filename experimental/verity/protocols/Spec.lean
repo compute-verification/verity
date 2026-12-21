@@ -53,7 +53,8 @@ inductive Source (X A : Type) where
   | challenge
   | compute (body : Expr (X → Option A))
 
-structure Round (I : Inputs) extends Route where
+/-- One message function and its route. Parallel messages share a round. -/
+structure ScheduledMessage (I : Inputs) extends Route where
   source : Source (I sender) (Payload key)
 
 structure Decision (X : Type) where
@@ -62,7 +63,7 @@ structure Decision (X : Type) where
 
 structure Protocol (I : Inputs) (verifier : Party) where
   rounds : Nat := 0
-  messages : Array (Round I) := #[]
+  messages : Array (ScheduledMessage I) := #[]
   decisions : List (Decision (I verifier)) := []
 
 /-- Checks accumulate only while building the current period. Closing
@@ -79,7 +80,7 @@ private def append (p : Party) (to : List Party)
     (source : Source (I p) (Bits n)) : Build I v (Expr (Bits n)) := do
   let s ← get
   let k := Key.mk s.messages.size n
-  let m : Round I := ⟨⟨k,s.rounds,p,to⟩,source⟩
+  let m : ScheduledMessage I := ⟨⟨k,s.rounds,p,to⟩,source⟩
   set {s with rounds := s.rounds + 1, messages := s.messages.push m}
   return Expr.word k
 
@@ -120,7 +121,7 @@ def Protocol.validate (s : Protocol I v) (names : List Party) : Except String Un
   unless !s.decisions.isEmpty && start == s.rounds do throw "missing final decision"
 
 structure Local (X : Type) where
-  outgoing : List (Round (fun _ => X))
+  outgoing : List (ScheduledMessage (fun _ => X))
   incoming : List Route
   decisions : List (Decision X)
   rounds : Nat

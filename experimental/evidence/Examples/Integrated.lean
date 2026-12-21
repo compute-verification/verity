@@ -57,7 +57,7 @@ def exercise (label : String) (trial : Trial) : IO Unit := do
     verify "overflow" (!test honest data Store.onTime (Link.overflow payload))
     verify "missing" (!test honest data Store.onTime (fun _ => []))
     verify "delayed read" (!test honest data Store.lateRead good)
-    verify "delayed root" (!test honest data Store.lateRoot good)
+    verify "late receipt" (!test honest data Store.lateReceipt good)
     verify "storage only" (!test honest (changed 1) Store.onTime good)
     verify "bandwidth only" (!test honest (changed 5) Store.onTime good)
     verify "unsampled byte" (test honest (changed 2) Store.onTime good)

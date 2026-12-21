@@ -57,7 +57,7 @@ theorem rate {m u extra : Nat} (a d : A) (block : (s.code d).Gate → Fin m)
     (cheap : (s.code a).computedGates.length ≤ limit)
     (size : (s.code d).computedGates.length ≤ (s.code a).computedGates.length + extra)
     (cap : ∀ j, den * ((s.code d).chargedSources reg block j).length ≤
-      u * ((s.code d).groupGates block j).length) :
+      u * ((s.code d).blockGates block j).length) :
     den * ((List.finRange m).map fun j =>
       ((s.code d).chargedSources reg block j).length).sum ≤ u * (limit + extra) :=
   Nat.le_trans (total_budget (s.code d) block
@@ -70,7 +70,7 @@ theorem rate {m u extra : Nat} (a d : A) (block : (s.code d).Gate → Fin m)
 theorem excludes (hard : s.conjecture)
     (gap : den * L + r * 2 * num < den * floor)
     (d : A) {m : Nat} (block : (s.code d).Gate → Fin m) (reg : (s.code d).Gate → Bool)
-    (small : ∀ j, ((s.code d).groupGates block j).length ≤ budget)
+    (small : ∀ j, ((s.code d).blockGates block j).length ≤ budget)
     (cap : den * ((List.finRange m).map fun j =>
       ((s.code d).chargedSources reg block j).length).sum ≤ num)
     (miss : Fin m → Nat) (loss : ((List.finRange m).map miss).sum ≤ L)
@@ -104,7 +104,7 @@ theorem sound {Seed J D : Type} (hard : s.conjecture)
       ∃ (d : A) (m : Nat) (block : (s.code d).Gate → Fin m)
         (reg : (s.code d).Gate → Bool) (miss : Fin m → Nat),
         (∀ i, s.train d (s.starts i) = s.train a (s.starts i)) ∧
-        (∀ j, ((s.code d).groupGates block j).length ≤ budget) ∧
+        (∀ j, ((s.code d).blockGates block j).length ≤ budget) ∧
         den * ((List.finRange m).map fun j =>
           ((s.code d).chargedSources reg block j).length).sum ≤ num ∧
         ((List.finRange m).map miss).sum ≤ L ∧

@@ -92,7 +92,7 @@ Use s bits for initial state, at most 2^b distinguishable incoming histories, an
 
 | Intervention | Block or object | Mathematical consequence | Additional premise for a hardware claim |
 |---|---|---|---|
-| Policy, registration | Ĉ and registered values | The declared grouping meets policy. The checked entries equal the registered values. | Tie any claimed physical use to C. Exempting a gate name alone cannot fix its value. |
+| Policy, registration | Ĉ and registered values | The inference blocks meet the policy limits. The checked entries equal the registered values. | Tie any claimed physical use to C. Exempting a gate name alone cannot fix its value. |
 | SPOT and its child proof | Sampled blocks of Ĉ | Checked equations on a common assignment. A sampling bound controls missed incorrect blocks M. | Binding before sampling, the challenge distribution and the child proof guarantee. |
 | PoUW | Actual operations in S | Identified actual sources carry the declared tuple. | Fix the observed positions. A work credit needs a common computed source across the comparison family and a rule against duplicate credits. |
 | PoUS | Server at a cut, through its reply deadline | Sufficiently many correct answers restrict how little joint information could be available. | Charge a common state and description of all address-dependent help. |
@@ -169,7 +169,7 @@ For imperfect success, [Accounting.storage](Accounting/Consequences.lean) counts
 
 #### PoUB
 
-Hold the seed fixed. First the prover sends one receipt. Only then is a position chosen. The window ends at receipt, so n = 1 and K = s + b + c. A later opening may fetch more information. [Store.root_fixed](Accounting/Bandwidth.lean) proves that if both continuations work for the same receipt, that receipt contains both registered sketches. [Store.sketch_identifies](Accounting/Sketch.lean) recovers one byte per group from the sketch given the other three.
+Hold the seed fixed. First the prover sends one receipt. Only then is a position chosen. The window ends at receipt, so n = 1 and K = s + b + c. A later opening may fetch more information. [Store.receipts_fixed](Accounting/Bandwidth.lean) proves that if both continuations work for the same receipt, that receipt contains both registered sketches. [Store.sketch_identifies](Accounting/Sketch.lean) recovers one byte per position from the sketch given the other three.
 
 [Store.all_receipts](Accounting/Memory.lean) proves the [PoUB relation](../README.md#6-poub) for the early table. Applying [Requires.traffic](Protocols/PoUB.lean) shows that supporting both openings for **every eight-byte store** requires
 
@@ -189,7 +189,7 @@ At twelve available bits and no extra target this gives 17/32. If every store an
 
 #### What the executable reference measures
 
-The [fixed audit](../../evidence/Examples/Matrix/Memory.lean) reads addresses 1 and 6, uses seed 37 and always opens the group at addresses 4,5,6,7. The [joint proof](Accounting/Enforced.lean) assumes successful local memory checks and a readout of the replies from the actual block.
+The [fixed audit](../../evidence/Examples/Matrix/Memory.lean) reads addresses 1 and 6, uses seed 37 and always opens the four bytes at addresses 4, 5, 6 and 7. The [joint proof](Accounting/Enforced.lean) assumes successful local memory checks and a readout of the replies from the actual block.
 
 [Store.selected_eq and five_required](Accounting/Fixed.lean) show that the two reads and the opening together reveal five distinct bytes. A block supplying these replies through the **last opening** for every store requires at least 40 bits of combined starting state, deliveries and other information. Byte 6 appears twice. [Store.five_suffice](Accounting/Fixed.lean) proves that retaining these five bytes and filling the rest with zeros suffices for all three reply checks with on-time clocks. [The executable check](../../evidence/memory.lean) exercises the composed protocol on one store and flips a bit at each address in turn.
 

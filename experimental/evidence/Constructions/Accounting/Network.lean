@@ -20,7 +20,7 @@ def message (key session salt : ByteArray) (h : RecordHead) : Except String Byte
 /-- The verifier computes its target independently. Only the attester
     observes the message for this window. Delivery is assumed authentic. -/
 def certificate {I : Exchange.Inputs} (target : I Exchange.verifier → ByteArray)
-    (report : I Exchange.network → Bits 512) : Exchange.Script I Unit :=
+    (report : I Exchange.networkAttester → Bits 512) : Exchange.Script I Unit :=
   Exchange.networkReport (pure fun x => .pure (report x))
     (pure fun b expected => bytesOfBits b == target expected)
 

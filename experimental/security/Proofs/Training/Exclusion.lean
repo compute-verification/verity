@@ -11,8 +11,8 @@ variable (p : Placement C L) (devices : L → Prop) (ticks : Std.Rco Nat)
     (eval : ∀ {i}, Op i → Bits i → Bool) (x : Data d → C.Trace)
     (split : separate E (fun w => inputs C (C.evaluate eval (x w))))
     (D : CircuitDescription Op) (provided : Data d → D.Trace)
-    (reg : D.Gate → Bool) (group : D.Gate → Fin n)
-    (ok : D.policy reg group c k = true)
+    (reg : D.Gate → Bool) (blockOf : D.Gate → Fin n)
+    (ok : D.policy reg blockOf c k = true)
     (prior : possibilities E (fun w => fun i : {g // D.computed g = false ∧ reg g = true} =>
       provided w i.val) (2^r))
     (credit : List D.Gate) (ops : ∀ i ∈ credit, D.computed i = true)
@@ -30,7 +30,7 @@ theorem export_bound :
     hits (worlds d) (fun w => E w ∧
       learned w (predict ((C.evaluate eval (x w) ∘ C.output) ∘ out))) ≤
       2^d * 2^((d+g+(r+k*n))/2) := by
-  have cap := declared D eval E provided reg group ok prior
+  have cap := declared D eval E provided reg blockOf ok prior
     (fun i : {g // g ∈ credit} => i.val) (fun i => ops i.val i.property)
   have small := (compute C (p.block devices ticks) (fun _ h => h.1) eval x E (fun w => D.evaluate eval (provided w)) credit supply different).2
   exact work cap small split out

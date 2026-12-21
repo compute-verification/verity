@@ -105,8 +105,8 @@ build only. The examples run independently with deterministic inputs.
 | Construction | Public information and interaction | Limit of this check |
 |---|---|---|
 | [Pearl+](Constructions/Accounting/Compute.lean) | Given the salt and three HM96 roots, the prover opens both operand rows and the arithmetic transcript. Lean derives the noise and checks the tile. | One 1 × 1024 by 1024 × 1 product with singleton trees. No salt ceremony, sampling, served output or work credit. |
-| [PoUS and PoUB](Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. One storage challenge and both bandwidth positions use that same authentication root. The prover commits its pass receipts before the attester requests a position. | Opening checks only. No clock measurements, capacity or throughput claims. |
-| [Network](Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
+| [PoUS and PoUB](Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. PoUS checks one address challenge. PoUB checks both opening positions against the same pass commitment. Both protocols authenticate the data against the same store root. | Opening checks only. No clock measurements, capacity or throughput claims. |
+| [Network accounting](Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
 
 Two details matter for composition. Delaying a frame can preserve the frame
 root while changing the occupancy counts in the certificate message. Comparing

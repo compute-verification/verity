@@ -67,7 +67,7 @@ def replay (before : Option Nat := none) : Option (Σ k, History Op k) :=
     the candidate's bits using a single program fixed across trials. -/
 def withReplies (a : Exchange.Protocol I verifier)
     (reply : ∀ k : Exchange.Key, Option (Exchange.Payload k)) : Exchange.Protocol I verifier :=
-  { a with messages := a.messages.map fun (m : Exchange.Round I) =>
+  { a with messages := a.messages.map fun (m : Exchange.ScheduledMessage I) =>
     if m.sender == prover then
       ⟨m.toRoute, .compute (pure fun _ => reply m.key)⟩
     else m }

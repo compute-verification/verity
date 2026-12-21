@@ -23,58 +23,58 @@ private theorem eqBits {n : Nat} {x y : Bits n}
 
 /-- A single passing opening identifies the four bytes at the selected
     position. Only their receipt has to agree with the earlier table. -/
-theorem opened {a : Audit} {t : Clocks} {s : Bits 8} {root : Bits 146} {q : Bits 1}
-    {v : Bits 32} (ok : checkPass a t s root q v = true) :
-    v = (reveal a.registered (plan s (position q))).get ∧
-    word (n := 2) (w := 73) root (position q) =
+theorem opened {a : Audit} {t : Clocks} {s : Bits 8} {passReceipts : Bits 146} {q : Bits 1}
+    {v : Bits 32} (ok : checkPass a t s passReceipts q v = true) :
+    v = (opening a.registered (plan s (position q))).get ∧
+    word (n := 2) (w := 73) passReceipts (position q) =
       word (n := 2) (w := 73) (receipts a.registered s).get (position q) := by
   obtain ⟨earlier,later⟩ := Bool.and_eq_true_iff.mp ok
-  have bytes : v = (reveal a.registered (plan s (position q))).get := by
+  have bytes : v = (opening a.registered (plan s (position q))).get := by
     apply byWords (n := 4) (w := 8) (by decide)
     intro j
-    rw [reveal, word_pack, get_ofFn]
+    rw [opening, word_pack, get_ofFn]
     exact eqBits (List.all_eq_true.mp later j (List.mem_finRange _))
   refine ⟨bytes,?_⟩
   rw [bytes] at earlier
   rw [receipts, word_pack]
   exact eqBits (Bool.and_eq_true_iff.mp earlier).2
 
-variable (a : Audit) (s : Bits 8) (root : Bits 146)
+variable (a : Audit) (s : Bits 8) (passReceipts : Bits 146)
     (t : Bool → Clocks) (v : Bool → Bits 32)
 
 /-- Two possible continuations of the same history before a fresh
     position bit. The opening and final clocks may depend on that bit. -/
-theorem root_fixed (ok : ∀ b, checkPass a (t b) s root (fun _ => b) (v b) = true) :
-    root = (receipts a.registered s).get := by
+theorem receipts_fixed (ok : ∀ b, checkPass a (t b) s passReceipts (fun _ => b) (v b) = true) :
+    passReceipts = (receipts a.registered s).get := by
   apply byWords (n := 2) (w := 73) (by decide)
   intro j
   match j with
   | ⟨0,_⟩ => exact (opened (ok false)).2
   | ⟨1,_⟩ => exact (opened (ok true)).2
 
-/-- Exact content of the pre-query obligation when later replies are
+/-- Exact content of the obligation before the opening challenge when later replies are
     unconstrained. A construction may compute replies after the deadline
     on the table. Charging those reads to the earlier window needs evidence. -/
 theorem can_open_both :
     (∃ reply : Bool → Bits 32,
-      ∀ b, checkPass a onTime s root (fun _ => b) (reply b) = true) ↔
-    root = (receipts a.registered s).get := by
+      ∀ b, checkPass a onTime s passReceipts (fun _ => b) (reply b) = true) ↔
+    passReceipts = (receipts a.registered s).get := by
   constructor
   · rintro ⟨reply,h⟩
-    exact root_fixed a s root (fun _ => onTime) reply h
+    exact receipts_fixed a s passReceipts (fun _ => onTime) reply h
   · intro eq
     rw [eq]
-    refine ⟨fun b => (reveal a.registered (plan s (position (fun _ => b)))).get,?_⟩
+    refine ⟨fun b => (opening a.registered (plan s (position (fun _ => b)))).get,?_⟩
     intro b
     exact honestPass {a with seed := s, position := fun _ => b}
 
-theorem at_most_one (diff : root ≠ (receipts a.registered s).get) :
-    [false,true].countP (fun b => checkPass a (t b) s root (fun _ => b) (v b)) ≤ 1 := by
-  by_cases left : checkPass a (t false) s root (fun _ => false) (v false) = true
-  · have right : checkPass a (t true) s root (fun _ => true) (v true) = false := by
+theorem at_most_one (diff : passReceipts ≠ (receipts a.registered s).get) :
+    [false,true].countP (fun b => checkPass a (t b) s passReceipts (fun _ => b) (v b)) ≤ 1 := by
+  by_cases left : checkPass a (t false) s passReceipts (fun _ => false) (v false) = true
+  · have right : checkPass a (t true) s passReceipts (fun _ => true) (v true) = false := by
       apply Bool.eq_false_iff.mpr
       intro ok
-      exact diff (root_fixed a s root t v (fun b => by cases b; exact left; exact ok))
+      exact diff (receipts_fixed a s passReceipts t v (fun b => by cases b; exact left; exact ok))
     simp [left,right]
   · simp [left]
     split <;> decide
@@ -82,7 +82,7 @@ theorem at_most_one (diff : root ≠ (receipts a.registered s).get) :
 private def one (j : Fin 8) : Data := fun k i => k == j && i == 0
 
 /-- In the example seed 37, columns 0 and 2 receive the same sign in
-    both sketch rows. The position bit selects which group opens.
+    both sketch rows. The position bit selects which four bytes to open.
     Even the exact pre-opening table need not identify the entire store. -/
 theorem same_receipts :
     let seed := (audit data).seed
@@ -93,8 +93,8 @@ theorem same_receipts :
     have diff := congrFun (congrFun h 0) 0
     contradiction
   · have sameSketch (g j : Fin 2) :
-        sketch seed (reveal (one 0) g).get j = sketch seed (reveal (one 2) g).get j := by
-      simp only [sketch, reveal, word_pack, get_ofFn]
+        sketch seed (opening (one 0) g).get j = sketch seed (opening (one 2) g).get j := by
+      simp only [sketch, opening, word_pack, get_ofFn]
       apply congrArg Vector.ofFn
       funext i
       apply congrArg (fun n : Nat => n.testBit i.val)
@@ -102,7 +102,7 @@ theorem same_receipts :
       revert g j
       decide +kernel
     have same (g : Fin 2) :
-        receipt seed g (reveal (one 0) g).get = receipt seed g (reveal (one 2) g).get := by
+        receipt seed g (opening (one 0) g).get = receipt seed g (opening (one 2) g).get := by
       unfold receipt
       rw [funext (sameSketch g)]
     apply byWords (n := 2) (w := 73) (by decide)

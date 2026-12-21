@@ -42,7 +42,7 @@ theorem reconstruct_wires (eval : ∀ {a}, Op a → Bits a → Bool)
 
 namespace CircuitDescription
 variable (D : CircuitDescription Op) (eval : ∀ {a}, Op a → Bits a → Bool)
-  (reg : D.Gate → Bool) (group : D.Gate → Fin n)
+  (reg : D.Gate → Bool) (blockOf : D.Gate → Fin n)
 
 /-- Every computed gate in the chosen blocks, with its original wires.
     Other positions become inputs. Gates spanning several uses occur once. -/
@@ -65,7 +65,7 @@ private theorem cost (keep : List D.Gate) :
 
 /-- A source bit may be produced inside a block or enter it as an input. -/
 def touches (j : Fin n) (g : D.Gate) : Prop :=
-  g ∈ D.groupGates group j ∨ ∃ t ∈ D.groupGates group j, g ∈ D.sources t
+  g ∈ D.blockGates blockOf j ∨ ∃ t ∈ D.blockGates blockOf j, g ∈ D.sources t
 
 private theorem sum_limit {A B : Type} (f : A → List B) (cap : Nat)
     (ok : ∀ i, (f i).length ≤ cap) (js : List A) :
@@ -80,33 +80,33 @@ private theorem sum_limit {A B : Type} (f : A → List B) (cap : Nat)
     using at most t*c gates and t*k advice bits. Only equations inside
     those blocks must hold. Incoming values can be completely arbitrary. -/
 theorem reconstruct_blocks {t : Nat} (free : W → I → Bool) (τ : W → D.Trace)
-    (policy : D.policy reg group c k = true)
+    (policy : D.policy reg blockOf c k = true)
     (pinned : ∀ g, D.computed g = false → reg g = true → ∃ i, ∀ w, free w i = τ w g)
     (js : List (Fin n)) (count : js.length ≤ t)
-    (correct : ∀ j ∈ js, ∀ g ∈ D.groupGates group j, ∀ w, D.correctAt eval (τ w) g)
-    (read : O → D.Gate) (localBit : ∀ i, ∃ j ∈ js, D.touches group j (read i)) :
+    (correct : ∀ j ∈ js, ∀ g ∈ D.blockGates blockOf j, ∀ w, D.correctAt eval (τ w) g)
+    (read : O → D.Gate) (localBit : ∀ i, ∃ j ∈ js, D.touches blockOf j (read i)) :
     withConstants free ⟶[eval, (fun _ => True), t*c, t*k] (fun w => τ w ∘ read) := by
   apply (reconstruct_wires ..).mp
-  let keep := js.flatMap (D.groupGates group)
-  let cut := js.flatMap (D.chargedSources reg group)
+  let keep := js.flatMap (D.blockGates blockOf)
+  let cut := js.flatMap (D.chargedSources reg blockOf)
   have bounds := (D.policy_iff ..).mp policy
   have space : cut.length ≤ t*k :=
     Nat.le_trans (sum_limit _ k (fun j => (bounds j).2) js) (Nat.mul_le_mul_right _ count)
   let advice (w : W) (i : Fin (t*k)) := if h : i.val < cut.length then τ w (cut.get ⟨_,h⟩) else false
   let inputs (w : W) : Bool ⊕ I ⊕ Fin (t*k) → Bool := Sum.elim id (Sum.elim (free w) (advice w))
-  let visible := fun g => ∃ j ∈ js, D.touches group j g
+  let visible := fun g => ∃ j ∈ js, D.touches blockOf j g
   have sources (g : D.Gate) : ∃ i, visible g → g ∉ keep → ∀ w, inputs w i = τ w g := by
     by_cases use : visible g ∧ g ∉ keep
     · obtain ⟨⟨j,hj,found⟩,outside⟩ := use
-      have absent : g ∉ D.groupGates group j :=
+      have absent : g ∉ D.blockGates blockOf j :=
         fun h => outside (List.mem_flatMap.mpr ⟨j,hj,h⟩)
       obtain ⟨a,ha,src⟩ := found.resolve_left absent
       by_cases fixed : D.computed g = false ∧ reg g = true
       · obtain ⟨i,eq⟩ := pinned g fixed.1 fixed.2
         exact ⟨.inr (.inl i),fun _ _ => eq⟩
       have mem : g ∈ cut := by
-        refine List.mem_flatMap.mpr ⟨j,hj,(D.mem_chargedSources ..).mpr ⟨⟨a,(D.mem_groupGates ..).mp ha,src⟩,?_⟩⟩
-        rw [D.mem_groupGates] at absent
+        refine List.mem_flatMap.mpr ⟨j,hj,(D.mem_chargedSources ..).mpr ⟨⟨a,(D.mem_blockGates ..).mp ha,src⟩,?_⟩⟩
+        rw [D.mem_blockGates] at absent
         split
         · exact fun eq => absent ⟨by assumption,eq⟩
         · rename_i input
@@ -132,7 +132,7 @@ theorem reconstruct_blocks {t : Nat} (free : W → I → Bool) (τ : W → D.Tra
         have left := (D.restrictGates keep).evaluate_correct eval (inputs w ∘ feed) g
         have right := correct j hj g hg w
         cases e : D.gate g with
-        | input => exact absurd ((D.mem_groupGates ..).mp hg).1 (by simp [computed,e])
+        | input => exact absurd ((D.mem_blockGates ..).mp hg).1 (by simp [computed,e])
         | apply op src =>
           simp only [correctAt,restrictGates,h,ite_true,e] at left right
           refine left.trans (Eq.trans (congrArg (eval op) ?_) right.symm)

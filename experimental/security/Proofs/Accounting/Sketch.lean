@@ -76,8 +76,8 @@ private theorem low {x y : Data} {s : Bits 8}
     decide
   have table := congrArg (fun b => word (n := 2) (w := 73) b p) eq
   simp only [receipts,word_pack,inv] at table
-  have rows : (pack (sketch s (reveal x g).get)).get =
-      (pack (sketch s (reveal y g).get)).get := by
+  have rows : (pack (sketch s (opening x g).get)).get =
+      (pack (sketch s (opening y g).get)).get := by
     funext i
     have r := congrFun table ⟨9+i.val,by omega⟩
     simp only [receipt,get_ofFn] at r
@@ -88,10 +88,10 @@ private theorem low {x y : Data} {s : Bits 8}
     rw [same] at r
     exact r
   have first := congrArg (fun b => word (n := 2) (w := 32) b 0) rows
-  simp only [word_pack,sketch,get_ofFn,reveal] at first
+  simp only [word_pack,sketch,get_ofFn,opening] at first
   exact lowByte (fun i => congrFun first i)
 
-/-- For any fixed seed, one receipt for each of the two groups, plus
+/-- For any fixed seed, one receipt for each of the two positions, plus
     three bytes from each, specifies the whole registered store. -/
 theorem sketch_identifies {x y : Data} {s : Bits 8}
     (eq : (receipts x s).get = (receipts y s).get)

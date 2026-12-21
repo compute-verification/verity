@@ -22,7 +22,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 # Review the abstract protocols without importing any concrete proof
 # format, accounting implementation or workload example.
 implementation=("${shared[@]}" verity/circuits/{Growth,Repeat} verity/protocols/Encoding
-  verity/commitments/Commitment verity/protocols/{Registration,Verity,proof/Recursion}
+  verity/commitments/Commitment verity/protocols/{Declaration,Verity,proof/Recursion}
   verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
 review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
 executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}

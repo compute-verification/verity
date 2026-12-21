@@ -36,7 +36,7 @@ private def checkReply (P : Program Op 1) (a : Exchange.Protocol (fun _ => Unit)
     independent reports. A second period asks for one more message. -/
 private def composed : Exchange.Script (fun _ => Bool) Unit := do
   let yes : Message 1 := Thunk.pure (fun _ => true)
-  Exchange.period (a := 1) (b := 1) (fun _ => yes) (fun d _ => d 0)
+  Exchange.period (stageOneBits := 1) (stageTwoBits := 1) (fun _ => yes) (fun d _ => d 0)
     (fun _ _ _ => yes) (fun d _ root _ => if d 0 == root 0 then some (d 0) else none)
     (fun request => do
       let answer ← Exchange.publish (pure fun _ => yes)
@@ -44,7 +44,7 @@ private def composed : Exchange.Script (fun _ => Bool) Unit := do
     (fun d => Exchange.pouw (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d))
     (fun d => Exchange.networkReport (pure fun _ => yes)
       ((fun x b _ => x 0 == b 0) <$> d))
-    (Exchange.attestation Exchange.memory
+    (Exchange.attestation Exchange.memoryAttester
       (pure fun ok => Thunk.pure fun _ : Fin 1 => ok) (pure fun b _ => b 0))
   Exchange.checkpoint
   let _ ← Exchange.publish (pure fun _ => yes)
@@ -55,7 +55,7 @@ private def inspect (i : Nat) (input report stop : Bool) :=
     (.send 0 (.receive .challenge (.send 0 (.send 0 .halt))))))
   let t : Properties.RunInputs (fun _ => Bool) 1 :=
     { initial := publicBit input, fresh := localBits, coins := fun _ => bit false
-      input := fun p _ => p != Exchange.memory || report
+      input := fun p _ => p != Exchange.memoryAttester || report
       reply := fun k => if stop && k.id + 1 == a.messages.size then none else bit true k }
   let o := Properties.observe eval a Exchange.parties i P t
   (o.verdict, o.actual.map fun c => c.1.outputCount)

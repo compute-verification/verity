@@ -40,7 +40,7 @@ def circuit : CircuitDescription Op :=
 /-- The circuit is fixed for this construction. A nomination names a
     pair of projections of the designated operation, in port order. -/
 def validTiles (ts : List (Fin 4)) : Bool :=
-  PoUW.check circuit (fun path q => match path with
+  PoUW.checkNominations circuit (fun path q => match path with
     | [i] => if h : i < 4 then
         let t := (⟨i,h⟩ : Fin 4)
         let ins := List.ofFn (source t)

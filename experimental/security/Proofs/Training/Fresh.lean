@@ -19,7 +19,7 @@ theorem storage (x : Trial d → Fin 8 → C.Trace)
     (reply : Fin 8 → ({g // p.block devices ticks g} → Bool) → Bits 8)
     (one : Trial d → Fin 8 → Prop)
     (verified : ∀ w i, one w i → ∃ t, Store.checkRead (Store.audit w.1)
-      t 0 (Store.query i) (reply i (C.values (p.block devices ticks) (C.evaluate eval (x w i)))) = true) :
+      t 0 (Store.encodeAddress i) (reply i (C.values (p.block devices ticks) (C.evaluate eval (x w i)))) = true) :
     let B := (q.resident devices ticks.lower).length + q.delivered devices ticks + (q.later devices ticks).length*7 + c
     hits (product (trials d) (List.finRange 8)) (fun z => one z.1 z.2 ∧
       learned z.1.2 (model z.1.1 (C.values (p.block devices ticks) (C.evaluate eval (x z.1 z.2))))) ≤

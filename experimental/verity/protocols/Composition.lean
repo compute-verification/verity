@@ -38,32 +38,32 @@ def Protocol.issueFrom (s : Protocol I v) (old new : Party) : Protocol I v :=
 /- The four parties used by Verity. The schedule itself permits any party names. -/
 abbrev prover := "prover"
 abbrev verifier := "verifier"
-abbrev memory := "memory"
-abbrev network := "network"
-def parties := [prover,verifier,memory,network]
+abbrev memoryAttester := "memory"
+abbrev networkAttester := "network"
+def parties := [prover,verifier,memoryAttester,networkAttester]
 /-- A convenience for the four roles in the examples. Other protocols
     supply their own string-indexed input types. -/
 def roles (P V M N : Type) (p : Party) : Type :=
-  if p = prover then P else if p = verifier then V else if p = memory then M
-  else if p = network then N else Unit
+  if p = prover then P else if p = verifier then V else if p = memoryAttester then M
+  else if p = networkAttester then N else Unit
 
-def assign {P V M N : Type} (w : P) (v : V) (m : M) (n : N) (p : Party) :
-    roles P V M N p := by
+def assign {P V M N : Type} (proverInput : P) (verifierInput : V)
+    (memoryInput : M) (networkInput : N) (p : Party) : roles P V M N p := by
   unfold roles
   split
-  · exact w
+  · exact proverInput
   split
-  · exact v
+  · exact verifierInput
   split
-  · exact m
+  · exact memoryInput
   split
-  · exact n
+  · exact networkInput
   exact ()
 
 abbrev Script (I : Inputs) := Build I verifier
 variable {n : Nat}
 
-/-- Only the parent chooses which statement goes to which proof. -/
+/-- A message from the prover to the verifier. -/
 def publish (f : Expr (I prover → Message n)) : Script I (Expr (Bits n)) :=
   message prover [verifier] f
 

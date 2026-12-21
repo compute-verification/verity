@@ -8,9 +8,9 @@ open Verity (Bits Message)
     Establishing that setup is external to this period. -/
 def declaration {I : Inputs} {w : Nat}
     (declare : I prover → Message w)
-    (valid : Bits w → I verifier → Bool) : Script I (Expr (Bits w)) := do
-  let d ← publish (pure declare)
-  check (valid <$> d)
-  return d
+    (verifyDeclaration : Bits w → I verifier → Bool) : Script I (Expr (Bits w)) := do
+  let declared ← publish (pure declare)
+  check (verifyDeclaration <$> declared)
+  return declared
 
 end Exchange

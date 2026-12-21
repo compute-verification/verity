@@ -80,7 +80,7 @@ private theorem follows (d : Data) (i : Fin 8) :
   rfl
 
 theorem each_read (d : Data) (i : Fin 8) :
-    ∃ t, checkRead (audit d) t 0 (query i) (reply i (out d i)) = true := by
+    ∃ t, checkRead (audit d) t 0 (encodeAddress i) (reply i (out d i)) = true := by
   refine ⟨⟨fun _ => 1,0,0,0⟩,?_⟩
   have eq : reply i (out d i) = d i := by
     funext j
@@ -89,7 +89,7 @@ theorem each_read (d : Data) (i : Fin 8) :
     simp only [List.getElem_ofFn,Option.getD_some]
   rw [eq]
   unfold checkRead
-  rw [address_query]
+  rw [address_encodeAddress]
   change (true && (List.finRange 8).all (fun j => d i j == d i j)) = true
   simp
 

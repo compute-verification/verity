@@ -106,7 +106,7 @@ variable {W : Type}
 
 def memory (position : Bool) (result : Exchange.Expr (Option Sample)) :
     Exchange.Script (Input W) Unit := do
-  let seed ← Exchange.message? Exchange.verifier [Exchange.memory]
+  let seed ← Exchange.message? Exchange.verifier [Exchange.memoryAttester]
     ((fun r _ => r.map Sample.seed) <$> result)
   let idx := (fun s r => (Store.index r (bytesOfBits s)).toOption) <$> seed
   P2Store.protocol (·.storage) id idx ((fun s _ => s) <$> seed) position

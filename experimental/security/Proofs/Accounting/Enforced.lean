@@ -60,11 +60,11 @@ variable {devices ticks q read data} {τ : C.Trace} {s : Request}
     reply readout are physical premises. A verifier bit alone does not
     supply them or authenticate the reports. -/
 theorem of_checks {space : L → Nat} {rate : L → L → Nat} {a b : L} {obs : Net}
-    {answer : Answer} {t : Store.Clocks} {r : Bits 8} {root : Bits 146} {v : Bits 32}
+    {answer : Answer} {t : Store.Clocks} {r : Bits 8} {passReceipts : Bits 146} {v : Bits 32}
     (policy : valid s = true) (pin : pinned (register data) s.declaration = true)
     (checked : relation s answer = true)
-    (first : Store.checkRead (Store.audit data) t 0 ((Store.audit data).query 0) r = true)
-    (opened : Store.checkPass (Store.audit data) t (Store.audit data).seed root
+    (first : Store.checkRead (Store.audit data) t 0 ((Store.audit data).addressChallenge 0) r = true)
+    (opened : Store.checkPass (Store.audit data) t (Store.audit data).seed passReceipts
       (Store.audit data).position v = true)
     (sent : read (C.values (p.block devices ticks) τ) = Store.answers r v)
     (report : Link.check (k := 16) s.declaration.roots (Link.report obs).get = true)
@@ -76,7 +76,7 @@ theorem of_checks {space : L → Nat} {rate : L → L → Nat} {a b : L} {obs : 
   obtain ⟨eq,_,count⟩ := Link.exact carry grid
   have each := at_cut devices q τ fits cut tap
   refine ⟨policy,pin,fun j bad => bad (selected checked j),
-    sent.trans (Store.selected_eq data t r root v first opened),?_,?_⟩
+    sent.trans (Store.selected_eq data t r passReceipts v first opened),?_,?_⟩
   · rw [eq] at each
     exact funext each
   · unfold Pebbling.delivered Pebbling.received

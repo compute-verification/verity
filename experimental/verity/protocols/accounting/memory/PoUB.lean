@@ -3,18 +3,21 @@ import verity.protocols.accounting.Attestation
 namespace Exchange
 open Verity (Bits Message)
 
-variable {I : Inputs} {n a b c : Nat}
+variable {I : Inputs} {seedBits receiptBits challengeBits openingBits : Nat}
 
-/-- The prover commits after the seed and before the memory attester selects the opening. -/
-def poub (seed : Expr (I memory → Bits n))
-    (commit : Bits n → I prover → Message a)
-    (query : Bits n → Bits a → I memory → Bits b)
-    (reveal : Bits n → Bits b → I prover → Message c)
-    (test : Bits n → Bits a → Bits b → Bits c → I memory → Bool) : Script I Unit := do
-  let s ← message memory [prover] ((fun f x => Thunk.pure (f x)) <$> seed)
-  let root ← message prover [memory] (commit <$> s)
-  let q ← message memory [prover] ((fun a b x => Thunk.pure (query a b x)) <$> s <*> root)
-  let r ← message prover [memory] (reveal <$> s <*> q)
-  certifyMemory (test <$> s <*> root <*> q <*> r)
+/-- Proof of useful bandwidth. The seed starts the pass. The memory attester
+    receives the receipt before choosing which position to open. -/
+def poub (chooseSeed : Expr (I memoryAttester → Bits seedBits))
+    (makeReceipt : Bits seedBits → I prover → Message receiptBits)
+    (chooseOpening : Bits seedBits → Bits receiptBits → I memoryAttester → Bits challengeBits)
+    (makeOpening : Bits seedBits → Bits challengeBits → I prover → Message openingBits)
+    (verifyPass : Bits seedBits → Bits receiptBits → Bits challengeBits → Bits openingBits →
+      I memoryAttester → Bool) : Script I Unit := do
+  let seed ← message memoryAttester [prover] ((fun f x => Thunk.pure (f x)) <$> chooseSeed)
+  let receipt ← message prover [memoryAttester] (makeReceipt <$> seed)
+  let openingChallenge ← message memoryAttester [prover]
+    ((fun s r x => Thunk.pure (chooseOpening s r x)) <$> seed <*> receipt)
+  let opening ← message prover [memoryAttester] (makeOpening <$> seed <*> openingChallenge)
+  memoryReport (verifyPass <$> seed <*> receipt <*> openingChallenge <*> opening)
 
 end Exchange

@@ -49,12 +49,12 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 
 | Relation | What to inspect |
 |---|---|
-| [Registration](Protocols/Registration.lean) and [policy](Protocols/Policy.lean) | Setup fixes the registered values. References select them. The block limit exempts registered primary inputs. |
+| [Registration](Protocols/Registration.lean) and [inference policy](Protocols/Policy.lean) | Setup fixes the registered values. The declaration refers to those values. The input limit for each inference block exempts registered primary inputs. |
 | [SPOT](Protocols/SPOT.lean) and its child argument | One assignment satisfies the sampled equations and openings. The child must prove the exact request. The sampling bound requires the incorrect set to be fixed before the challenge. |
 | [PoUW](Protocols/PoUW.lean) | Materialization on one run, common sources across inputs, and the extra conditions for counting distinct computed gates. |
-| [PoUS](../README.md#5-pous) | The memory attester checks the answer to a timed challenge. Inferring prior storage requires a bound on what the prover can fetch before the deadline. |
-| [PoUB](Protocols/PoUB.lean) | The cache and arrivals suffice for the response. A lower bound on extra bits or receiver work requires a separate cost argument. |
-| [Network](Protocols/Network.lean) | A directed link carries the specified bits at a tick. Extending this to all ingress requires coverage of every incoming route. |
+| [PoUS](../README.md#5-pous) | The memory attester checks the response to an address challenge and measures its timing. Inferring prior storage requires a bound on what the prover can fetch before the deadline. |
+| [PoUB](Protocols/PoUB.lean) | The starting cache, other inputs and arrivals suffice to compute the required function by the receipt deadline. A lower bound on extra bits or receiver work requires a separate cost argument. |
+| [Network accounting](Protocols/Network.lean) | A directed link carries the specified bits at a tick. Extending this to all ingress requires coverage of every incoming route. |
 
 [Hardware](Models/Hardware.lean), [inference](Models/Inference.lean) and [training](Models/Training.lean) instantiate the three sets. The [enwik8 conjecture](Models/Enwik8.lean) is an empirical hypothesis. The protocol relations apply independently of that choice.
 

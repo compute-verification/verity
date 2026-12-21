@@ -4,7 +4,7 @@ open Verity Verity.Store
 
 -- Cross-check the combined executable, including message routing and reports.
 def demo (d kept : Data) : Bool :=
-  let a := Exchange.build Exchange.Matrix.devices
+  let a := Exchange.build Exchange.Matrix.memoryAccounting
   let input := Exchange.Matrix.inputs d (fun _ => Vector.replicate 16 ⟨fun _ => false, fun _ => false⟩)
     kept onTime (fun _ => [])
   (a.simulate Exchange.parties input (fun _ _ => none)).toOption.any fun r => r.verdict == some true

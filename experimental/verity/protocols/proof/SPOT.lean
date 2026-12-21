@@ -11,12 +11,12 @@ variable {I : Inputs} {n : Nat} {S : Type}
     Each challenge supplies fresh bits to the sampling design. -/
 def spot (stageOneBits stageTwoBits : Nat)
     (commit : Expr (Bits stageOneBits → I prover → Message n))
-    (derive : Expr (Bits stageOneBits → Bits n → Bits stageTwoBits → Option S))
+    (deriveRequest : Expr (Bits stageOneBits → Bits n → Bits stageTwoBits → Option S))
     : Script I (Expr (Option S)) := do
   let stageOneChallenge ← random stageOneBits
   let commitment ← publish (commit <*> stageOneChallenge)
   let stageTwoChallenge ← random stageTwoBits
-  let request := derive <*> stageOneChallenge <*> commitment <*> stageTwoChallenge
+  let request := deriveRequest <*> stageOneChallenge <*> commitment <*> stageTwoChallenge
   check ((fun x _ => x.isSome) <$> request)
   return request
 

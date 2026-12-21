@@ -26,21 +26,21 @@ def both (pass : Data × X → Bool → Bool) (w : Data × X) : Prop :=
     The later opening can depend on the position. Even if recovering the
     target gets the store for free, the same cut must serve both tasks. -/
 theorem receipt_bound (worlds : List (Data × X)) (unique : worlds.Nodup)
-    (seed : Bits 8) (seen : Data × X → K) (root : Data × X → Bits 146)
+    (seed : Bits 8) (seen : Data × X → K) (passReceipts : Data × X → Bits 146)
     (pass : Data × X → Bool → Bool)
     (evidence : ∀ w b, pass w b = true → ∃ t v, checkPass
-      (audit w.1) t seed (root w) (fun _ => b) v = true)
+      (audit w.1) t seed (passReceipts w) (fun _ => b) v = true)
     (limit : possibilities (both pass) seen N)
-    (early : ∀ u v, both pass u → both pass v → seen u = seen v → root u = root v)
+    (early : ∀ u v, both pass u → both pass v → seen u = seen v → passReceipts u = passReceipts v)
     (target : ∀ u v, both pass u → both pass v → seen u = seen v → u.1 = v.1 → u.2 = v.2) :
     hits worlds (both pass) ≤ N * 2^48 := by
-  have exactTable (w) (ok : both pass w) : root w = (receipts w.1 seed).get := by
+  have exactTable (w) (ok : both pass w) : passReceipts w = (receipts w.1 seed).get := by
     have replies (b : Bool) := evidence w b (ok b)
     let t := fun b => (replies b).choose
     let v := fun b => (replies b).choose_spec.choose
-    exact root_fixed (audit w.1) seed (root w) t v
+    exact receipts_fixed (audit w.1) seed (passReceipts w) t v
       (fun b => (replies b).choose_spec.choose_spec)
-  apply memory worlds unique limit (ambiguity _) root early _ target
+  apply memory worlds unique limit (ambiguity _) passReceipts early _ target
   intro u v a b same tail
   rw [exactTable u a,exactTable v b] at same
   exact sketch_identifies same (fun g j => congrFun (congrFun tail g) j)

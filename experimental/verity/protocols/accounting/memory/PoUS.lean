@@ -3,17 +3,21 @@ import verity.protocols.accounting.Attestation
 namespace Exchange
 open Verity (Bits Message)
 
-variable {I : Inputs} {a b : Nat}
+variable {I : Inputs} {addressBits responseBits : Nat}
 
-/-- The verifier receives one bit. Queries, replies and timing stay local. -/
-def pous (count : Nat) (query : Fin count → Expr (I memory → Option (Bits a)))
-    (reply : Bits a → I prover → Message b)
-    (test : Fin count → Expr (Bits a → Bits b → I memory → Bool)) : Script I Unit := do
-  let mut ok : Expr (I memory → Bool) := pure fun _ => count > 0
+/-- Proof of useful space. The memory attester issues an address challenge
+    for each timed read. Only the one-bit report goes to the verifier. -/
+def pous (count : Nat)
+    (chooseAddress : Fin count → Expr (I memoryAttester → Option (Bits addressBits)))
+    (respond : Bits addressBits → I prover → Message responseBits)
+    (verifyResponse : Fin count → Expr (Bits addressBits → Bits responseBits →
+      I memoryAttester → Bool)) : Script I Unit := do
+  let mut allPassed : Expr (I memoryAttester → Bool) := pure fun _ => count > 0
   for i in List.finRange count do
-    let q ← message? memory [prover] (query i)
-    let r ← message prover [memory] (reply <$> q)
-    ok := (fun f g x => f x && g x) <$> ok <*> (test i <*> q <*> r)
-  certifyMemory ok
+    let address ← message? memoryAttester [prover] (chooseAddress i)
+    let response ← message prover [memoryAttester] (respond <$> address)
+    let passed := verifyResponse i <*> address <*> response
+    allPassed := (fun f g x => f x && g x) <$> allPassed <*> passed
+  memoryReport allPassed
 
 end Exchange

@@ -141,17 +141,17 @@ theorem from_credit {n t : Nat} {P B : Type}
     (C : CircuitDescription Op) (x : W → C.Trace)
     (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, Sum.elim id (free w) i = x w g)
     (D : CircuitDescription Op) (values : W → D.Trace)
-    (reg : D.Gate → Bool) (group : D.Gate → Fin n)
-    (policy : D.policy reg group c k = true)
+    (reg : D.Gate → Bool) (blockOf : D.Gate → Fin n)
+    (policy : D.policy reg blockOf c k = true)
     (fixed : ∀ g, D.computed g = false → reg g = true → ∃ i, ∀ w, free w i = values w g)
     (js : List (Fin n)) (count : js.length ≤ t)
-    (correct : ∀ j ∈ js, ∀ g ∈ D.groupGates group j, ∀ w, D.correctAt eval (values w) g)
+    (correct : ∀ j ∈ js, ∀ g ∈ D.blockGates blockOf j, ∀ w, D.correctAt eval (values w) g)
     (positions : List P) (read : P → D.Gate) (needs : P → List B) (excluded : B → Bool)
     (good : W → B → Prop) (clear : ∀ b, excluded b = false → ∀ w, good w b)
     (work : Matches (fun _ => True) (fun w => C.evaluate eval (x w)) (fun w => values w ∘ read)
       (· ∈ C.computedGates) (eligible (fun _ => True) positions needs good))
     (distinct : DistinctOn (fun _ => True) (fun w => values w ∘ read) (credited positions needs excluded))
-    (localBit : ∀ p ∈ credited positions needs excluded, ∃ j ∈ js, D.touches group j (read p))
+    (localBit : ∀ p ∈ credited positions needs excluded, ∃ j ∈ js, D.touches blockOf j (read p))
     (budget : C.computedGates.length ≤ (credited positions needs excluded).length + u) :
     withConstants free ⟶[eval, (fun _ => True), t*c, t*k + u] (fun w => C.evaluate eval (x w)) := by
   let credit := credited positions needs excluded
@@ -163,7 +163,7 @@ theorem from_credit {n t : Nat} {P B : Type}
   · intro g h
     obtain ⟨i,eq⟩ := raw g h
     exact ⟨i,fun w => (eq w).trans (C.evaluate_input eval (x w) g h).symm⟩
-  · exact D.reconstruct_blocks eval reg group free values policy fixed js count correct
+  · exact D.reconstruct_blocks eval reg blockOf free values policy fixed js count correct
       (fun p : {p // p ∈ credit} => read p.val) (fun p => localBit p.val p.property)
 
 end Verity.Learning

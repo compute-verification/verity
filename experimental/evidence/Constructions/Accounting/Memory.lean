@@ -79,12 +79,12 @@ structure Encoded where
   blind : ByteArray
 
 def protocol {I : Exchange.Inputs} (data : I Exchange.prover → Encoded)
-    (reg : I Exchange.memory → Poub.P2.Registration)
-    (idx : Exchange.Expr (I Exchange.memory → Option (Fin 8)))
-    (seed : Exchange.Expr (I Exchange.memory → Bits 512))
+    (reg : I Exchange.memoryAttester → Poub.P2.Registration)
+    (idx : Exchange.Expr (I Exchange.memoryAttester → Option (Fin 8)))
+    (seed : Exchange.Expr (I Exchange.memoryAttester → Bits 512))
     (position : Bool) : Exchange.Script I Unit := do
   Exchange.pous 1 (fun _ => (fun f r => (f r).map fun j i => j.val.testBit i.val) <$> idx :
-      Fin 1 → Exchange.Expr (I Exchange.memory → Option (Bits 3)))
+      Fin 1 → Exchange.Expr (I Exchange.memoryAttester → Option (Bits 3)))
     (fun q w => readBlock (data w).blocks (data w).leaves q)
     (fun _ => (fun f q b r => (f r).any fun j => checkBlock (reg r) j q b) <$> idx)
   Exchange.poub seed
