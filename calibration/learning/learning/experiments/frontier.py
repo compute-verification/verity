@@ -4,10 +4,12 @@ import argparse
 import math
 import os
 from pathlib import Path
+
 import torch
+
 from .. import require, task
-from ..shared.device import setup
 from ..shared.decoder import Decoder
+from ..shared.device import setup
 from .gain import compute
 
 VERSION = "enwik8-v1"
@@ -48,7 +50,7 @@ def schedule(index):
     d, h, *_ = RECIPES[index]
 
     def price(w, l):
-        return compute(dict(width=w, depth=l, batch=64, context=256), 1)
+        return compute({"width": w, "depth": l, "batch": 64, "context": 256}, 1)
 
     return [(u, round(u * price(256, 6) / price(d, h))) for u in sorted(GRID + CHECK)]
 
@@ -101,21 +103,21 @@ def sweep(index, seed, train, valid, smoke):
         if step in checks:
             scores.append(score())
     require(len(scores) == len(profile), "missing samples")
-    return dict(
-        task="smoke" if smoke else VERSION,
-        recipe=index,
-        seed=seed,
-        width=d,
-        depth=h,
-        batch=batch,
-        context=ctx,
-        optimizer=algorithm,
-        lr=rate,
-        schedule=policy,
-        profile=profile,
-        initial=initial,
-        scores=scores,
-    )
+    return {
+        "task": "smoke" if smoke else VERSION,
+        "recipe": index,
+        "seed": seed,
+        "width": d,
+        "depth": h,
+        "batch": batch,
+        "context": ctx,
+        "optimizer": algorithm,
+        "lr": rate,
+        "schedule": policy,
+        "profile": profile,
+        "initial": initial,
+        "scores": scores,
+    }
 
 
 def main(argv):

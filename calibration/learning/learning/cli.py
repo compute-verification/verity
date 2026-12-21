@@ -8,6 +8,10 @@ from pathlib import Path
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "regrade":
+        from .experiments import reference
+
+        return reference.main(argv[1:])
     if argv and argv[0] == "frontier":
         from .experiments import frontier
 
@@ -94,6 +98,7 @@ def main(argv=None):
         )
         print("byte-update       compile one enwik8 SGD update and count Boolean gates")
         print("inspect RUN       query a saved byte-update witness by column")
+        print("regrade           score against measured reference curves")
         print("frontier          measure matched pretraining curves")
         print("grade             fit reference curves and score locked continuations")
         print("continuation      calibrate and test continued pretraining")

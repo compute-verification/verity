@@ -1,0 +1,56 @@
+import unittest
+
+from learning.experiments import reference as ref
+from learning.experiments.frontier import CHECK, RECIPES, VERSION, schedule
+
+
+def sample(i, s):
+    w, d, opt, lr, policy = RECIPES[i]
+    return {
+        "task": VERSION,
+        "seed": s,
+        "recipe": i,
+        "width": w,
+        "depth": d,
+        "context": 256,
+        "batch": 64,
+        "optimizer": opt,
+        "lr": lr,
+        "schedule": policy,
+        "profile": schedule(i),
+        "scores": [
+            [1 + (1 + p + i) / u**0.3 for p in range(2)] for u, _ in schedule(i)
+        ],
+    }
+
+
+class Frontier(unittest.TestCase):
+    def test_heldout(self):
+        rows = [sample(i, 12101) for i in range(8)]
+        rank = ref.rank(rows)
+        for r in rows:
+            for (u, n), pair in zip(r["profile"], r["scores"]):
+                if u in CHECK:
+                    pair[0] = 100
+        self.assertEqual(rank, ref.rank(rows))
+        self.assertTrue(all(p[1] < 10 for p in ref.envelope(rows, 0)))
+        with self.assertRaises(ValueError):
+            ref.validate(rows + rows)
+
+    def test_support(self):
+        curve = ref.Curve(ref.envelope([sample(0, 1)], 0))
+        self.assertIsNone(curve.cost(0))
+        self.assertIsNone(curve.gain(2, 0))
+        a, b = curve.y[4:6]
+        self.assertAlmostEqual(curve.loss(curve.cost(a)), a)
+        self.assertAlmostEqual(curve.gain(a, b) * curve.gain(b, a), 1.0)
+        self.assertEqual(
+            ref.assess([curve], [(a, b)] * 8, 1000, 7)["decision"], "unresolved"
+        )
+        self.assertEqual(ref.assess([curve], [(a, b)] * 8, 1.1, 7)["decision"], "pass")
+
+    def test_paired(self):
+        rows = [sample(i, s) for i in [0, 1] for s in range(4)]
+        self.assertEqual(len(ref.analyze(rows, [])["panels"]), 2)
+        with self.assertRaises(ValueError):
+            ref.analyze(rows[:-1], [])

@@ -279,3 +279,27 @@ on new seeds with the same locked learning rates and a common length of 32.
 It scores every prefix on the confirmation windows. Choosing a shorter
 prefix from those observations is exploratory. Confirm it on fresh seeds
 before treating the shorter program as a counterexample.
+
+## Matched reference frontier (enwik8-v1)
+
+Use `verity calibrate learning frontier --recipe 0 --seed 12101` on a
+single ROCm worker with the standard data environment. The eight recipes
+(0–7) vary width, depth, optimizer, rate and schedule. Record both validation
+panels at equal dense MAC budgets rounded to complete updates. Five budgets
+are held back from selection and fitting. Keep the final test data sealed.
+
+Collect the eight JSON lines as screen.jsonl. Rank by the mean search bpb
+at five fixed compute budgets with `verity calibrate learning regrade screen.jsonl`.
+Repeat the top two recipes with seeds 12201–12204 each and store the resulting
+eight rows as replica.jsonl. Regrade without retraining the continuation runs:
+
+~~~sh
+python calibration/learning/run.py regrade replica.jsonl gpu-search.jsonl gpu-confirm.jsonl early.jsonl
+~~~
+
+The reference is the decreasing envelope of replication means. Interpolate
+loss against log cost separately on each validation panel. Check a power law
+and dropping each paired seed. Unbracketed targets count as unknown.
+A program passes only when all of these analyses support enough hits. Keep
+the frozen original results separate. Selected earlier stopping times are
+exploratory. This calibration covers the specified enwik8 task and MAC proxy.
