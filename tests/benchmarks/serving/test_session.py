@@ -630,9 +630,13 @@ def test_hook_control_is_record_only_and_checks_before_staging(tmp_path, monkeyp
     assert len(commands) == 1 and "--hook-control" in commands[0]
 
 
-def test_inherited_checkpoint_uses_a_distinct_stable_stage(tmp_path, monkeypatch):
+@pytest.mark.parametrize("suffix", ["-decode18", "-decode-through-10"])
+def test_inherited_checkpoint_uses_a_distinct_stable_stage(tmp_path, monkeypatch, suffix):
+    from verity_vllm.configuration import load
+
     entries = F.supported()
-    variant = HUB + "-decode18"
+    variant = HUB + suffix
+    assert entries[variant]["capture_sizes"] == list(load(variant).capture_sizes)
     monkeypatch.setattr(F, "supported", lambda: entries)
     original = F.private_stage(tmp_path, HUB)
     original.rmdir()

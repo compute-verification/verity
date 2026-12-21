@@ -119,6 +119,12 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 An entry moves three figures, which `benchmarks/serving` measures on the cards: what recording costs, the
 launches the replay aligns, and the calls whose template the proof backend's precheck accepts.
 
+A configuration with `like` inherits the named base entry. A list of `capture_sizes` replaces its grid.
+Use `capture_sizes = { add = [18, 30] }` to retain the base grid and add only the listed sizes.
+The additions must be positive, strictly increasing, nonempty and absent from the base. Both the
+checkpoint cache identity and the adapter use the resolved grid. The recorder still checks the actual
+engine sizes against that grid. See [testing graph padding](../../benchmarks/serving/README.md#testing-the-cost-of-graph-padding).
+
 Entries from outside the package go in one value, which the adapter and vLLM's processes all read. `DEFAULT` is
 `verity_vllm.extensions:DEFAULT`.
 
