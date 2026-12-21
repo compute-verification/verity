@@ -8,7 +8,7 @@ import hashlib
 import shutil
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +19,7 @@ from .advice import Close, Header, parse
 from .compiler.circuit import Application, Emitted, Prechecked, ReplayBlock
 from .compiler.circuit import size as circuit_size
 from .compiler.epoch import Compiler, digest
-from .compiler.plan import CallId, Output, StepPlan
+from .compiler.plan import CallId, Output, Slice, StepPlan
 from .configuration import Configuration
 from .errors import Reason, Refused
 from .extensions import Extensions
@@ -416,7 +416,7 @@ def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[in
     opening = epoch._compiler.opening(block.boundary)
     engine.restore(epoch.layout, opening.boundary, opening.waiting)
     needed = carried_outputs(epoch._compiler.plan(s) for s in steps)
-    prior: dict[Output, np.ndarray] = {}
+    prior = _restored_tokens(epoch, steps.start, needed)
     for s in steps:
         scheduled, plan = epoch._compiler.scheduled(s), epoch._compiler.plan(s)
         seen = engine.step(scheduled.step, scheduled.joining, scheduled.finished,
@@ -428,6 +428,45 @@ def _replaying(epoch: Epoch, block: ReplayBlock, steps: range, asked: Mapping[in
         prior = {p: v for p, v in prior.items() if needed[p.call.step][p] > s}
         for piece in needed.get(s, ()):
             prior[piece] = writer_rows(plan, piece, engine).copy()
+
+
+def _restored_tokens(epoch: Epoch, first: int, needed: Mapping[int, Mapping[Output, int]]) -> dict[Output, np.ndarray]:
+    """Bind cross-block MTP reads to emitted IDs in the restored request history.
+
+    Each producer rank's sampler outputs are checked against this same sequence
+    when its block replays. Never substitute a draft or an unserved logits row.
+    Writers inside this block are retained directly from the replay engine.
+    """
+    by_request: dict[int, list[tuple[int, int, Output, int]]] = defaultdict(list)
+    for step, outputs in needed.items():
+        if step >= first:
+            continue
+        positions = {p: (request, i) for rank in epoch._compiler.plan(step).rank_outputs
+                     for request, pieces in rank.items() for i, p in enumerate(pieces)}
+        for piece in outputs:
+            # The planner merges adjacent token rows of the same writer.
+            rows = piece.rows
+            parts = [piece] if rows is None else [
+                replace(piece, rows=Slice(start=i, stop=i + 1)) for i in range(rows.start, rows.stop)]
+            if not parts or parts[0] not in positions:
+                raise Refused("values-unavailable", f"step {step}: carried writer outside the earlier sampler outputs")
+            request, index = positions[parts[0]]
+            if any(positions.get(p) != (request, index + i) for i, p in enumerate(parts)):
+                raise Refused("values-unavailable", f"step {step}: carried sampler rows are not consecutive")
+            by_request[request].append((step, index, piece, len(parts)))
+    prior = {}
+    for request, reads in by_request.items():
+        pairs = epoch.layout.read_emitted(request)
+        steps = pairs[:, 0]
+        if np.any(steps[1:] < steps[:-1]):
+            raise Refused("values-unavailable", f"request {request}: out-of-order emissions")
+        for step, index, piece, length in reads:
+            row = int(steps.searchsorted(step)) + index
+            end = row + length
+            if end > len(steps) or steps[end - 1] != step:
+                raise Refused("values-unavailable", f"request {request}: missing emission {index} at step {step}")
+            prior[piece] = pairs[row:end, 1:2].copy()
+    return prior
 
 
 class _Emissions:
