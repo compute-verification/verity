@@ -1,3 +1,4 @@
+import Circuits.Descriptor
 import Lean.Data.Json
 import SPOT
 import Constructions.Subset
@@ -64,12 +65,50 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
         {row with blind := fun j => !row.blind j}
       if run rows other then throw (IO.userError "changed opening passed")
 
-/-- One step of the CPU fixture. Node numbers refer to the emitted root. -/
+-- Only this fixture uses direct root calls. Read every word reference,
+-- including the offset into a multi-output producer.
+private def reads (arg : Flock.Program.Arg) (ids : Array Nat) (offset := 0) : Bool :=
+  arg.seq.count == 48 * ids.size && (List.range arg.seq.count).all fun i =>
+    arg.seq.get i == ⟨false, ids[i/48]!, offset + i%48⟩
+
+abbrev Requests := Array (Array (Array Nat))
+
+/-- Each block has two steps. The second reads both cache writes. -/
+def requests (p : Flock.Program.Prog) : Except String Requests := do
+  let nodes := p.defs[p.root]!.body.nodes
+  let name := fun i => p.defs[nodes[i]!.fn]!.key
+  let mut groups : Requests := #[]
+  let mut group := #[]
+  let mut writes := #[]
+  let mut nextNode := 0
+  for i in [:nodes.size] do
+    unless (name i).startsWith r#"Toy_v1{OP="attend","# do continue
+    let #[q,kv] := nodes[i]!.args | throw "attention ports"
+    let count := group.size + 1
+    unless nodes[i]!.form == .call && name i ==
+        r#"Toy_v1{OP="attend",IN=[["q",1,48],["kv","# ++ toString count ++ r#",48]],OUT=[["o",1,48]]}"# &&
+        q.seq.count == 48 && kv.seq.count == 48*count do throw "attention shape"
+    let rope := (q.seq.get 0).i
+    let cache := (kv.seq.get (48*(count-1))).i
+    unless nextNode ≤ rope && rope < cache && cache < i do throw "call order"
+    unless nodes[rope]!.form == .call && nodes[cache]!.form == .call &&
+        name rope == r#"Toy_v1{OP="rope",IN=[["table",1,16]],OUT=[["q",1,48],["k",1,48]]}"# &&
+        name cache == r#"Toy_v1{OP="cache",IN=[["k",1,48]],OUT=[["kv",1,48]]}"# do throw "producer"
+    let #[key] := nodes[cache]!.args | throw "cache ports"
+    writes := writes.push cache
+    unless reads q #[rope] && reads key #[rope] 48 && reads kv writes do throw "query or cache address"
+    nextNode := i + 1
+    group := group.push #[rope,cache,i]
+    if group.size == 2 then
+      groups := groups.push group
+      group := #[]
+      writes := #[]
+  unless groups.size == 2 && group.isEmpty do throw "expected two pairs of attention calls"
+  return groups
+
 structure Step where
-  rope : Nat
-  cache : Nat
-  attend : Nat
-  sources : Array (Array Nat)
+  nodes : Array Nat
+  key : Array Nat
   query : Array Nat
   write : Array Nat
   q : Array Nat
@@ -77,20 +116,16 @@ structure Step where
   out : Array Nat
   deriving Lean.FromJson
 
-def replay (groups : Array (Array Step)) : Except String ByteArray := do
+def replay (expected : Requests) (groups : Array (Array Step)) : Except String ByteArray := do
   unless groups.size == 2 do throw "expected two blocks"
   let mut data := ByteArray.empty
-  let mut nextNode := 0
-  for group in groups do
+  for group in groups, calls in expected do
     unless group.size == 2 do throw "expected two calls"
-    let mut writes := #[]
     let mut cache := #[]
-    for s in group do
-      unless nextNode ≤ s.rope && s.rope < s.cache && s.cache < s.attend do throw "call order"
-      nextNode := s.attend + 1
-      writes := writes.push s.cache
+    for s in group, ids in calls do
+      unless s.nodes == ids do throw "unexpected replay path"
+      unless s.key == s.write do throw "cache write differs from key"
       cache := cache ++ s.write
-      unless s.sources == #[#[s.rope], writes] do throw "query or cache address"
       unless s.q == s.query && s.kv == cache do throw "replay differs from producer"
       unless [s.query,s.write,s.out].all (·.size == 48) do throw "row width"
       for x in s.q ++ cache ++ Array.replicate (96-cache.size) 0 ++ s.out do
@@ -99,9 +134,12 @@ def replay (groups : Array (Array Step)) : Except String ByteArray := do
   return data
 
 def main (args : List String) : IO Unit := do
-  let [file] := args | throw (IO.userError "expected epoch file")
+  let [declaration,file] := args | throw (IO.userError "expected declaration and replay")
+  let p ← IO.ofExcept (Flock.Program.decode (← IO.FS.readBinFile declaration))
+  let expected ← IO.ofExcept (requests p)
+  if file == "--request" then return ← IO.println (Lean.toJson expected).compress
   let json ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
-  let data ← IO.ofExcept (replay (← IO.ofExcept (Lean.fromJson? json)))
+  let data ← IO.ofExcept (replay expected (← IO.ofExcept (Lean.fromJson? json)))
   let blind ← IO.getRandomBytes (4*192)
   let .isTrue h := decEq data.size (4*384) | throw (IO.userError "epoch size")
   let .isTrue hb := decEq blind.size (4*192) | throw (IO.userError "blind size")

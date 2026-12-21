@@ -78,26 +78,26 @@ bash evidence/vllm/run.sh
 
 The [example](evidence/vllm/epoch.py) uses the [integration's simulated
 engine](../tests/adapters/vllm/test_e2e.py) with the real recorder, compiler
-and replay. Python selects the toy calls, checks their paths and projects
-whole 48-word inputs to their source node numbers. It sends those
-numbers and the replayed inputs and outputs to Lean in temporary JSON.
+and replay. Python serializes the full declaration. [Lean](evidence/vllm/Run.lean)
+decodes it with `Circuits.Descriptor` and requests the rotation, cache write
+and attention calls by root node number. Python maps those requests to
+epoch blocks and returns the replayed values.
 
-[Lean](evidence/vllm/Run.lean) checks that each query comes from the
-corresponding producer and each cache read follows the writes in order.
-In particular, the second call must read the first cache row again, even
-if two rows happen to contain identical values. Lean then builds the
-commitment rows and exercises all four challenge pairs.
+Lean derives the requests again before checking the replies. For each
+48-word input it checks every wire. The query and key must come from
+different halves of the same rotation. The second attention call must
+read both cache writes in order, even if the values happen to coincide.
 
-SPOT selects one of two replay blocks. The prover commits to
-both calls in it. SPOT then selects one call to open. Changing the blind
-must fail. Committing to an incorrect sum must also fail. Changing an
-unrequested opening must leave the verdict unchanged. The same protocol
-runs with HM96 and transparent commitments.
+The test prepares both blocks up front and exercises all four challenge
+pairs. SPOT selects one block, the prover commits to both calls in it,
+and SPOT selects one call to open. Changing the blind or committing to
+an incorrect sum must fail. Changing an unrequested opening must leave
+the verdict unchanged. This runs with HM96 and transparent commitments.
 
-This test replays all four calls up front. Lean checks the selected
-opening by re-executing the toy 16-bit sum. It trusts Python's projection
-of the circuit. It does not authenticate the epoch, verify real attention,
-or use Flock. The Flock example below checks a different workload.
+This example supports only the toy model's direct root calls. It checks
+the selected opening by re-executing a 16-bit sum. It does not authenticate
+the declaration against a running engine, verify real attention or use
+Flock. The Flock example below checks a different workload.
 
 ### SPOT with the plain Flock verifier
 
