@@ -1,3 +1,4 @@
+import verity.protocols.proof.SPOT
 import verity.protocols.Verity
 import verity.protocols.accounting.compute.PoUW
 import verity.protocols.accounting.network.Network
@@ -36,16 +37,16 @@ private def checkReply (P : Program Op 1) (a : Exchange.Protocol (fun _ => Unit)
     independent reports. A second period asks for one more message. -/
 private def composed : Exchange.Script (fun _ => Bool) Unit := do
   let yes : Message 1 := Thunk.pure (fun _ => true)
-  Exchange.period (stageOneBits := 1) (stageTwoBits := 1) (fun _ => yes) (fun d _ => d 0)
-    (fun _ _ _ => yes) (fun d _ root _ => if d 0 == root 0 then some (d 0) else none)
-    (fun request => do
+  Exchange.period (fun _ => yes) (fun d _ => d 0)
+    (fun d => do
+      let request ← Exchange.spot 1 1 (pure fun _ _ => yes)
+        ((fun x _ root _ => if x 0 == root 0 then some (x 0) else none) <$> d)
       let answer ← Exchange.publish (pure fun _ => yes)
       Exchange.check ((fun q b _ => q == some (b 0)) <$> request <*> answer))
-    (fun d => Exchange.pouw (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d))
-    (fun d => Exchange.networkReport (pure fun _ => yes)
-      ((fun x b _ => x 0 == b 0) <$> d))
-    (Exchange.attestation Exchange.memoryAttester
-      (pure fun ok => Thunk.pure fun _ : Fin 1 => ok) (pure fun b _ => b 0))
+    [fun d => Exchange.pouw (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d),
+     fun d => Exchange.networkReport (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d),
+     fun _ => Exchange.attestation Exchange.memoryAttester
+       (pure fun ok => Thunk.pure fun _ : Fin 1 => ok) (pure fun b _ => b 0)]
   Exchange.checkpoint
   let _ ← Exchange.publish (pure fun _ => yes)
 

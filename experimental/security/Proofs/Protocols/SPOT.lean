@@ -40,117 +40,126 @@ private theorem agree_inside (inside : D.Gate → Prop) (a w : D.Trace)
       have e : a g = w g := choice.elim (fun h => Eq.trans h rhs.symm) id
       exact ⟨e,e.trans rhs⟩
 
-variable (fixed : D.PartialTrace) (block : B → D.Gate → Prop)
+variable (io : D.PartialTrace)
 
 open Classical in
-/-- Evaluate just this block on its claimed inputs. With only boundary
-    claims this reduces to checking the output bits and boundary coverage. -/
-theorem block_iff (b : B) :
+/-- Local correctness is exactly evaluation on the given inputs and
+    agreement on the outputs. The default is never used for a missing
+    input of a correct block, since the right side also checks presence. -/
+theorem block_iff (inside : D.Gate → Prop) :
     let part : CircuitDescription Op :=
-      { D with gate := fun g => if block b g then D.gate g else .input, parts := .empty }
-    ¬incorrectBlocks D eval fixed block b ↔
-      OpensBlock D fixed (block b) (part.evaluate eval (fun g => (fixed g).getD false)) := by
+      { D with gate := fun g => if inside g then D.gate g else .input, parts := .empty }
+    LocallyCorrect D eval io inside ↔
+      ∀ g, D.boundary inside g → io g = some (part.evaluate eval (fun i => (io i).getD false) g) := by
   intro part
-  let x := fun g => (fixed g).getD false
+  let x := fun g => (io g).getD false
   let a : D.Trace := part.evaluate eval x
-  have evals (g) (h : block b g) : D.correctAt eval a g := by
+  have evals (g) (h : inside g) : D.correctAt eval a g := by
     have eq := part.evaluate_correct eval x g
     unfold CircuitDescription.correctAt at eq ⊢
     rw [show part.gate g = D.gate g from ite_eq_left h] at eq
-    cases h : D.gate g <;> rw [h] at eq <;> exact eq
+    cases gate : D.gate g <;> rw [gate] at eq <;> exact eq
   constructor
-  · intro ok
-    obtain ⟨w,⟨agrees,boundary⟩,valid⟩ := Classical.byContradiction ok
-    have inputs (g) (h : D.enters (block b) g) : a g = w g := by
+  · rintro ⟨w,edge,valid⟩
+    have inputs (g) (h : D.enters inside g) : a g = w g := by
       apply (part.evaluate_input eval x g ?_).trans
-      · simp [x,boundary g (.inl h)]
-      · rcases h with ⟨inside,raw⟩ | ⟨outside,_⟩
-        · cases gate : D.gate g <;> simp [CircuitDescription.computed,part,inside,gate] at raw ⊢
+      · simp [x,edge g (.inl h)]
+      · rcases h with ⟨hg,raw⟩ | ⟨outside,_⟩
+        · cases gate : D.gate g <;> simp [CircuitDescription.computed,part,hg,gate] at raw ⊢
         · simp [CircuitDescription.computed,part,outside]
-    have same := agree_inside D eval _ a w inputs (fun g h => .inl (evals g h)) valid
-    have fixedA : D.agrees fixed a := by
-      intro g v e
-      by_cases h : block b g
-      · exact (same g h).1.trans (agrees g v e)
-      · exact (part.evaluate_input eval x g (by simp [CircuitDescription.computed,part,h])).trans
-          (by simp [x,e])
-    exact ⟨fixedA,fun g h => (boundary g h).trans (congrArg some (fixedA g _ (boundary g h))).symm⟩
-  · exact fun opened bad => bad ⟨a,opened,evals⟩
+    have same := agree_inside D eval inside a w inputs (fun g h => .inl (evals g h)) valid
+    intro g h
+    change io g = some (a g)
+    rw [edge g h,h.elim (inputs g) (fun out => (same g out.1).1)]
+  · exact fun edge => ⟨a,edge,evals⟩
 
-/-- One completion works simultaneously for every correct block, even
-    when blocks overlap. It is independent of the choice of sample. -/
+variable (block : B → D.Gate → Prop)
+  (disjoint : ∀ i j g, block i g → block j g → i = j)
+
+include disjoint in
+/-- In a partition, an input of another block is an output of its producer. -/
+private theorem shared (i j : B) (g : D.Gate) (inside : block j g)
+    (edge : D.boundary (block i) g) : D.boundary (block j) g := by
+  by_cases eq : i = j
+  · exact eq ▸ edge
+  have outside : ¬block i g := fun h => eq (disjoint i j g h inside)
+  rcases edge with (⟨h,_⟩ | ⟨_,k,hk,src⟩) | ⟨h,_⟩
+  · contradiction
+  · exact .inr ⟨inside,.inr ⟨k,fun h => eq (disjoint i j k hk h),src⟩⟩
+  · contradiction
+
+include disjoint in
+/-- One assignment works for all locally correct blocks in a partition.
+    An unrelated commitment to an internal gate cannot change the result. -/
 theorem common_completion :
-    ∃ τ, D.agrees fixed τ ∧ ∀ b, ¬incorrectBlocks D eval fixed block b →
-      OpensBlock D fixed (block b) τ ∧ ∀ g, block b g → D.correctAt eval τ g := by
-  -- Treat fixed gates as inputs for evaluation only.
-  let part : CircuitDescription Op :=
-    { D with gate := fun g => if (fixed g).isSome then .input else D.gate g, parts := .empty }
-  let x := fun g => (fixed g).getD false
-  let τ : D.Trace := part.evaluate eval x
-  have agrees : D.agrees fixed τ := by
-    intro g v e
-    exact (part.evaluate_input eval x g (by simp [CircuitDescription.computed,part,e])).trans
-      (by simp [x,e])
-  refine ⟨τ,agrees,?_⟩
-  intro b ok
-  obtain ⟨w,⟨agreesW,boundary⟩,valid⟩ := Classical.byContradiction ok
-  have edge (g) (h : D.boundary (block b) g) : τ g = w g := agrees g _ (boundary g h)
-  have step (g) (_ : block b g) : D.correctAt eval τ g ∨ τ g = w g := by
-    cases h : fixed g with
-    | some v => exact .inr ((agrees g v h).trans (agreesW g v h).symm)
-    | none =>
-      have v := part.evaluate_correct eval x g
-      unfold CircuitDescription.correctAt at v ⊢
-      rw [show part.gate g = D.gate g by simp [part,h]] at v
-      left
-      cases gate : D.gate g <;> rw [gate] at v <;> exact v
-  have same := agree_inside D eval _ τ w (fun g h => edge g (.inl h)) step valid
-  exact ⟨⟨agrees,fun g h => by rw [edge g h]; exact boundary g h⟩,fun g h => (same g h).2⟩
-
-/-- The child statement is equivalent to the sample containing no
-    incorrect block. Repetitions and the empty sample need no exceptions. -/
-theorem sampled_iff (ids : I → B) :
-    Sampled ids (fun b => OpensBlock D fixed (block b))
-      (fun b τ => ∀ g, block b g → D.correctAt eval τ g) ↔
-    ∀ i, ¬incorrectBlocks D eval fixed block (ids i) := by
-  constructor
-  · rintro ⟨τ,h⟩ i bad
-    exact bad ⟨τ,h i⟩
-  · intro h
-    obtain ⟨τ,_,valid⟩ := common_completion D eval fixed block
-    exact ⟨τ,fun i => valid _ (h i)⟩
-
-/-- A correct stage-one block admits a single extension to all the
-    stage-two boundaries. An incorrect block with its boundary present
-    has an incorrect child under every extension, even an adaptive one. -/
-theorem refinement_iff {J : Type} (b : B) (child : J → D.Gate → Prop)
-    (cover : ∀ g, block b g ↔ ∃ j, child j g)
-    (present : ∀ g, D.boundary (block b) g → (fixed g).isSome) :
-    ¬incorrectBlocks D eval fixed block b ↔
-      ∃ next : D.PartialTrace, (∀ g v, fixed g = some v → next g = some v) ∧
-        ∀ j, ¬incorrectBlocks D eval next child j := by
+    ∃ t, ∀ b, LocallyCorrect D eval io (block b) →
+      (∀ g, D.boundary (block b) g → io g = some (t g)) ∧
+      ∀ g, block b g → D.correctAt eval t g := by
   classical
+  let cut := fun g => ∃ b, D.boundary (block b) g
+  let part : CircuitDescription Op :=
+    { D with gate := fun g => if cut g then .input else D.gate g, parts := .empty }
+  let x := fun g => (io g).getD false
+  let t : D.Trace := part.evaluate eval x
+  refine ⟨t,?_⟩
+  rintro b ⟨w,edge,valid⟩
+  have same (g) (h : D.boundary (block b) g) : t g = w g := by
+    have hc : cut g := ⟨b,h⟩
+    exact (part.evaluate_input eval x g (by simp [CircuitDescription.computed,part,hc])).trans
+      (by simp [x,edge g h])
+  refine ⟨fun g h => by rw [same g h]; exact edge g h,?_⟩
+  have step (g) (inside : block b g) : D.correctAt eval t g ∨ t g = w g := by
+    by_cases h : cut g
+    · obtain ⟨j,hj⟩ := h
+      exact .inr (same g (shared D block disjoint j b g inside hj))
+    · have eq := part.evaluate_correct eval x g
+      unfold CircuitDescription.correctAt at eq ⊢
+      rw [show part.gate g = D.gate g by simp [part,h]] at eq
+      left
+      cases gate : D.gate g <;> rw [gate] at eq <;> exact eq
+  exact fun g h => (agree_inside D eval _ t w (fun i hi => same i (.inl hi)) step valid g h).2
+
+include disjoint in
+theorem sampled_iff (ids : I → B) :
+    Sampled ids (fun b t => ∀ g, D.boundary (block b) g → io g = some (t g))
+      (fun b t => ∀ g, block b g → D.correctAt eval t g) ↔
+    ∀ i, ¬incorrect D eval io block (ids i) := by
   constructor
-  · intro ok
-    obtain ⟨w,⟨agrees,_⟩,valid⟩ := Classical.byContradiction ok
-    let next := fun g => if ∃ j, D.boundary (child j) g then some (w g) else fixed g
-    refine ⟨next,fun g v e => by simp [next,agrees g v e,e],?_⟩
-    intro j bad
-    apply bad
-    refine ⟨w,⟨?_,fun g h => ite_eq_left ⟨j,h⟩⟩,fun g h => valid g ((cover g).mpr ⟨j,h⟩)⟩
-    intro g v e
-    unfold next at e
-    split at e
-    · exact Option.some.inj e
-    · exact agrees g v e
-  · rintro ⟨next,extend,good⟩ bad
-    obtain ⟨τ,agrees,valid⟩ := common_completion D eval next child
-    have old : D.agrees fixed τ := fun g v e => agrees g v (extend g v e)
-    apply bad
-    refine ⟨τ,⟨old,?_⟩,?_⟩
+  · rintro ⟨t,h⟩ i bad
+    exact bad ⟨t,h i⟩
+  · intro h
+    obtain ⟨t,valid⟩ := common_completion D eval io block disjoint
+    exact ⟨t,fun i => valid _ (Classical.byContradiction (h i))⟩
+
+/-- Stage two must reuse the stage-one inputs and outputs. The other
+    values can be chosen after the first challenge. -/
+theorem refinement_iff (inside : D.Gate → Prop) (child : B → D.Gate → Prop)
+    (cover : ∀ g, inside g ↔ ∃ j, child j g)
+    (apart : ∀ i j g, child i g → child j g → i = j) :
+    LocallyCorrect D eval io inside ↔
+      ∃ next : D.PartialTrace, (∀ g, D.boundary inside g → next g = io g) ∧
+        ∀ j, LocallyCorrect D eval next (child j) := by
+  constructor
+  · rintro ⟨w,edge,valid⟩
+    exact ⟨fun g => some (w g), fun g h => (edge g h).symm,
+      fun j => ⟨w,fun _ _ => rfl,fun g h => valid g ((cover g).mpr ⟨j,h⟩)⟩⟩
+  · rintro ⟨next,reuse,good⟩
+    obtain ⟨t,valid⟩ := common_completion D eval next child apart
+    refine ⟨t,?_,?_⟩
     · intro g h
-      obtain ⟨v,e⟩ := Option.isSome_iff_exists.mp (present g h)
-      rw [old g v e,e]
+      rw [← reuse g h]
+      rcases h with (⟨hg,raw⟩ | ⟨outside,k,hk,src⟩) | ⟨hg,out⟩
+      · obtain ⟨j,hj⟩ := (cover g).mp hg
+        exact (valid j (good j)).1 g (.inl (.inl ⟨hj,raw⟩))
+      · obtain ⟨j,hj⟩ := (cover k).mp hk
+        exact (valid j (good j)).1 g (.inl (.inr
+          ⟨fun hj' => outside ((cover g).mpr ⟨j,hj'⟩),k,hj,src⟩))
+      · obtain ⟨j,hj⟩ := (cover g).mp hg
+        apply (valid j (good j)).1 g
+        refine .inr ⟨hj,?_⟩
+        rcases out with h | ⟨k,hk,src⟩
+        · exact .inl h
+        · exact .inr ⟨k,fun h => hk ((cover k).mpr ⟨j,h⟩),src⟩
     · intro g h
       obtain ⟨j,hj⟩ := (cover g).mp h
       exact (valid j (good j)).2 g hj

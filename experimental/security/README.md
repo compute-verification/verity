@@ -133,30 +133,35 @@ $$
 
 ### 3. SPOT
 
-**Can the fixed values be explained by the declared gates?** For a block $B$ of $\hat C$, its [boundary](../verity/circuits/Description.lean) $\partial B$ consists of its primary inputs, values read from outside the block, and values it produces for other blocks or for circuit outputs. Write $E_g(t)$ for the equation of gate $g$ on a total assignment $t$. At an input gate $E_g(t)$ always holds.
+**Does each sampled block compute its claimed outputs from its claimed inputs?** Fix a partition into blocks. For block $B$, let $x_B$ and $y_B$ be the values of its [inputs and outputs](../verity/circuits/Description.lean) in $\hat\tau$. An input is a primary input in $B$ or a value read from outside $B$. An output is a value in $B$ used outside it or returned by the circuit. A shared wire has one value.
 
-A block is [correct](Definitions/Protocols/SPOT.lean) if every boundary value is present in $\hat\tau$ and some extension $t$ of $\hat\tau$ satisfies every equation in the block. Let $M$ be the set of incorrect blocks. Equivalently,
+A block is [locally correct](Definitions/Protocols/SPOT.lean) when both tuples are fully specified and
 
 $$
-B\notin M \iff
-\partial B \subseteq \mathrm{dom}(\hat\tau)
-\quad\land\quad
-\exists t \supseteq \hat\tau,\ \forall g\in B,\ E_g(t).
+B(x_B) = y_B.
 $$
 
-When only boundary values are fixed, this is exactly the check that evaluating the block on its claimed inputs gives its claimed outputs. The interior values are witnesses. Including an interior value in $\hat\tau$ strengthens the claim and requires the proof to check it. [Lean proves](Proofs/Protocols/SPOT.lean) that **one extension works for every correct block**, even when blocks overlap.
+Only these two tuples enter the test. The [derivation](Proofs/Protocols/SPOT.lean) shows that this equation is equivalent to satisfying the block's gate equations with those inputs and outputs. One assignment works for all locally correct blocks of a partition. [Overlapping blocks](Proofs/Examples/SPOT.lean) can disagree on a value internal to one of them.
 
-**What sampling adds.** For a sample $S$, the child argument must establish the requested equations and openings with one assignment. Outside the binding and child proof errors, this gives
+**The proof for one block.** With commitments $c_x,c_y$ to those tuples, the public outputs of the [composed circuit](../verity/circuits/Composition.lean) must satisfy
+
+$$
+(c_x,c_y) = (\mathrm{Commit}(x_B,r_x),\mathrm{Commit}(B(x_B),r_y)).
+$$
+
+The base argument proves circuit satisfiability. To use the result across blocks, the verifier must select the intended circuit and commitments. The security argument must justify extracting witnesses and using commitment binding to identify shared values across blocks. The circuit composition theorem establishes neither cryptographic property.
+
+**Two stages.** The prover commits to the inputs and outputs of the stage-one blocks. The first challenge selects some of those blocks. The prover commits to the additional inputs and outputs needed by their stage-two blocks, reusing the earlier commitments on shared wires. The second challenge selects stage-two blocks for proof.
+
+If the stage-two blocks partition a stage-one block, [Lean proves](Proofs/Protocols/SPOT.lean) that the parent is locally correct exactly when the additional values can be chosen to make every child locally correct. An incorrect parent forces at least one incorrect child even if the prover chooses the new values after the first challenge. A missing parent value must stay missing or cause rejection.
+
+**What sampling adds.** At either stage let $M$ be the set of incorrect blocks fixed before that stage's challenge. The sampling design specifies a distribution on subsets $S$ of the eligible blocks, conditional on the history so far. For the last stage, outside the binding and argument errors,
 
 $$
 \langle P,V\rangle=1 \quad\Longrightarrow\quad S\cap M=\varnothing.
 $$
 
-Suppose the history before the challenge fixes $M$. If at every such history the probability that $S$ avoids any fixed nonempty set is at most $\epsilon$, the probability of a positive verdict with $M\ne\varnothing$ is at most $\epsilon$ plus the probability of the [exceptional events](Proofs/Protocols/Period.lean).
-
-**Two stages.** In [two-stage SPOT](../verity/README.md#how-spot-samples-blocks), each stage has its own $\hat\tau$, $M$ and sample. Suppose a stage-one block has a complete boundary and its stage-two blocks cover exactly its gates. If the parent is incorrect, [Lean proves](Proofs/Protocols/SPOT.lean) that **every extension leaves at least one child incorrect**, even if the prover chooses the new values after seeing the first challenge.
-
-The complete boundary matters. A missing stage-one value could be supplied correctly in stage two. The construction must rule this out or account for it in the error bound. Binding, freshness and the sampling bound need justification at each stage.
+If, for every history and every fixed nonempty $M$, the probability of $S\cap M=\varnothing$ is at most $\epsilon$, the [single-stage bound](Proofs/Protocols/Period.lean) on a positive verdict with $M\ne\varnothing$ is $\epsilon$ plus the probability of exceptional events. The sampling and timing premises need justification at both stages.
 
 ### 4. PoUW
 

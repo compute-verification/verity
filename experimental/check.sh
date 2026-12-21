@@ -21,19 +21,19 @@ claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,C
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Review the abstract protocols without importing any concrete proof
 # format, accounting implementation or workload example.
-implementation=("${shared[@]}" verity/circuits/{Growth,Repeat} verity/protocols/Encoding
+implementation=("${shared[@]}" verity/circuits/{Growth,Composition,Repeat} verity/protocols/Encoding
   verity/commitments/Commitment verity/protocols/{Declaration,Verity,proof/Recursion}
   verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
 review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
 executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run,Period} evidence/Examples/Integrated)
-core=("${executable[@]}" verity/runtime/Laws evidence/Examples/Exchange verity/circuits/Codec
+core=("${executable[@]}" verity/runtime/Laws evidence/Examples/{Exchange,SPOT} verity/circuits/Codec
   "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(evidence/Examples/{RoPE,Projection,Rotation}
-  security/Proofs/Examples/{Boolean,Salted,Prefix,Audits,Changing,SharedWork,Program}
+  security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}
   security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Controls,Separation,Realized}
   security/Proofs/Examples/{Cache,Price,Choice,Exclusion,WeightCircuit,Recovery,WorkInputs})
 case "${1:-}" in
@@ -65,7 +65,7 @@ case "${1:-}" in
       security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean
       security/Proofs/Accounting/{,Compute/}*.lean)
     if [[ "${1:-}" == --accounting ]]; then
-      files+=(evidence/Examples/{Integrated,Exchange}.lean)
+      files+=(evidence/Examples/{Integrated,Exchange,SPOT}.lean)
     else
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
       files+=(security/Definitions/Models/{Inference,Training,Enwik8}.lean security/Proofs/Models/Training.lean

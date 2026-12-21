@@ -3,20 +3,21 @@ import security.Definitions.Finite
 
 namespace Verity.Security
 
-/-- The partial assignment fixes every boundary value. Any additional
-    values it fixes, including interior ones, must also be respected. -/
-def OpensBlock {Op : Nat → Type} (D : CircuitDescription Op) (fixed : D.PartialTrace)
-    (inside : D.Gate → Prop) (τ : D.Trace) : Prop :=
-  D.agrees fixed τ ∧ ∀ g, D.boundary inside g → fixed g = some (τ g)
+/-- Local correctness of one subcircuit. Only its inputs and outputs
+    are read from io. Missing bits fail. Other claims are irrelevant. -/
+def LocallyCorrect {Op : Nat → Type} (D : CircuitDescription Op)
+    (eval : ∀ {n}, Op n → Bits n → Bool)
+    (io : D.PartialTrace) (inside : D.Gate → Prop) : Prop :=
+  ∃ t, (∀ g, D.boundary inside g → io g = some (t g)) ∧
+       ∀ g, inside g → D.correctAt eval t g
 
-/-- M for one stage. A block is incorrect if no completion satisfies
-    its gate equations with the required boundary values. -/
-def incorrectBlocks {Op : Nat → Type} {B : Type} (D : CircuitDescription Op)
-    (eval : ∀ {n}, Op n → Bits n → Bool) (fixed : D.PartialTrace)
+/-- The incorrect blocks at one stage, before its challenge. -/
+def incorrect {Op : Nat → Type} {B : Type} (D : CircuitDescription Op)
+    (eval : ∀ {n}, Op n → Bits n → Bool) (io : D.PartialTrace)
     (block : B → D.Gate → Prop) (b : B) : Prop :=
-  ¬ ∃ τ, OpensBlock D fixed (block b) τ ∧ ∀ g, block b g → D.correctAt eval τ g
+  ¬ LocallyCorrect D eval io (block b)
 
-/-- A single assignment opens the boundary of every sampled block and
+/-- A single assignment agrees with each sampled input and output and
     satisfies every sampled equation. The sampler may repeat a block. -/
 def Sampled {I B T : Type} (ids : I → B) (opens correct : B → T → Prop) : Prop :=
   ∃ τ, ∀ i, opens (ids i) τ ∧ correct (ids i) τ

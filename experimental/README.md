@@ -9,7 +9,8 @@ For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of usef
 ## Architecture
 
 1. [Security goals](security/Definitions/Goals.lean) and [computation](security/Definitions/Computation.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
-2. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). The [runtime](verity/runtime/Runtime.lean) executes one schedule. [Security at a period boundary](security/Properties/Period.lean) pairs the verifier’s decision with the circuit reconstructed up to that same point.
+2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? In [two-stage SPOT](evidence/Examples/SPOT.lean), the outputs are commitments to the inputs and outputs of a sampled block.
+3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). The [runtime](verity/runtime/Runtime.lean) executes one schedule. [Security at a period boundary](security/Properties/Period.lean) pairs the verifier’s decision with the circuit reconstructed up to that same point.
 
 The [concrete constructions and workloads](evidence/README.md) exercise these interfaces. The definitions and architecture checks run independently of them.
 

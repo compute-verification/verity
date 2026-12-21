@@ -4,6 +4,8 @@ This directory is optional for the architectural review. It contains concrete pr
 
 Run `bash check.sh` from the directory above this one for the [standalone matrix example](Examples/Matrix/Period.lean) and [message routing checks](Examples/Exchange.lean). The [security definitions](../security/Definitions/README.md) need only Lean.
 
+The [two-stage SPOT example](Examples/SPOT.lean) commits to two computations of a double negation. The first challenge chooses one computation. The second chooses one negation. All 16 combinations of the challenges, test randomness and a changed or unchanged intermediate bit run through the party loop. The same protocol runs under the recursion wrapper with both the original and an altered private input. The example discloses the witness and uses a transparent commitment. It tests wiring and message order. It gives no privacy guarantee.
+
 The optional checks below also use the full Verity checkout. Run them from its `experimental/` directory.
 
 ## vLLM replay on CPU

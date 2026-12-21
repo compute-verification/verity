@@ -1,6 +1,14 @@
 # Verity Core
 
-Read [one period](protocols/Verity.lean) from top to bottom. **Registration** fixes values at setup. The prover then sends a **declaration** for the period. SPOT, compute accounting and network accounting use that same message. The memory attester can proceed independently. At the end of the period the verifier combines the checks into one **verdict**.
+[One period](protocols/Verity.lean) publishes and checks a declaration, then runs a proof and a list of resource accounting protocols in parallel. Each receives a reference to the same declaration. The verifier combines their checks into one verdict.
+
+## How circuits compose
+
+A [circuit](circuits/Description.lean) computes outputs from inputs. [Composition](circuits/Composition.lean) wires values from one circuit into the next and returns the second circuit's outputs. For a block computing `y = B(x)`, connect `x` and `y` to a commitment circuit. The resulting circuit takes private inputs and randomness. Its requested outputs are the two public commitments. The proof system can treat it like any other circuit.
+
+The [two-stage example](../evidence/Examples/SPOT.lean) uses the same commitment circuit twice. The prover evaluates it to send a message. The verifier later asks for a proof about a circuit containing that operation. The protocol fixes **which** commitments the proof must match and **when** they must be sent. Any computation the prover performs to make a commitment is part of its actual circuit $C_P$. The [security argument](../security/README.md#4-pouw) must justify claims about the device, timing or resources used.
+
+For PoUW a salt can arrive as a protocol message and feed a calculation on a nominated product. For PoUB the prover sends a receipt before the attester chooses a position. A circuit can check consistency with that receipt. The order of the two messages and the attester’s clock reading still matter even if the circuit is correct.
 
 ## How parties compose
 
@@ -22,12 +30,12 @@ The verifier sees only the report. A [check](protocols/Spec.lean) contributes to
 
 ### How SPOT samples blocks
 
-Each [SPOT](protocols/proof/SPOT.lean) stage has a partition into blocks and a sampling design. Each stage-two block lies inside a single stage-one block. Before sampling, the prover commits to the values at the boundaries of all stage-one blocks.
+The parent gives [SPOT](protocols/proof/SPOT.lean) the commitments to the inputs and outputs of the stage-one blocks. Each stage has a sampling design. A design maps a random challenge to a subset of the eligible blocks.
 
-1. **Stage one.** The verifier sends a random challenge that selects stage-one blocks. Within those blocks, the prover commits to the remaining boundary values of the stage-two blocks.
-2. **Stage two.** A fresh challenge selects stage-two blocks within the sampled stage-one blocks. The proof must establish that their outputs follow from their inputs and that the boundary values agree with the commitments.
+1. The first challenge selects stage-one blocks. The prover commits to the remaining inputs and outputs of the stage-two blocks inside them.
+2. A fresh challenge selects stage-two blocks for proof. The verifier derives the requested circuits and their public outputs from the fixed commitments and the two challenges.
 
-The parent supplies the initial commitment and the function that derives the proof request from the declaration, both challenges and the intervening commitment. Passing the request to the proof protocol adds no message.
+The request is a local expression. Passing it to the base argument adds no message. A malformed request fails the check. The [local correctness theorem](../security/README.md#3-spot) explains why each stage-two block must use the original commitment wherever it shares a value with its parent.
 
 ## What each component supplies
 
@@ -42,7 +50,7 @@ The parent supplies the initial commitment and the function that derives the pro
 
 The inference policy and SPOT can partition the same circuit differently. A PoUW **nomination** identifies a subcircuit by its path in the declaration, independently of either partition.
 
-[Recursion](protocols/proof/Recursion.lean) transforms a two-party protocol with public verifier challenges and one decision. It replaces each inner prover response with a [commitment](commitments/Commitment.lean). The outer argument must check the openings and the inner decision. Only this transformation requires the reference prover to reproduce its private responses.
+[Recursion](protocols/proof/Recursion.lean) transforms a two-party protocol with public verifier challenges and one decision. It replaces each inner prover response with a [commitment](commitments/Commitment.lean). The outer argument must check the openings and the inner decision. The current outer check replays the reference prover on its private input to recover the responses. Compiling just the inner verifier with the committed responses as witnesses remains open.
 
 ## What runs
 
