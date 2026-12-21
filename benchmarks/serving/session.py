@@ -457,8 +457,9 @@ class Job:
             assert store is not None
             if selectors is None:
                 return "the selectors' build (phase build)"
+            partial = ["--partial-close", str(self.out / "close" / "close.json")] if self.partial_close() else []
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
-                    self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
+                    self.blocks, "--out", str(self.out / "replay"), *partial], serving, [store / "replay.json"]
         use_plain = not self.require_recorder_pairs or "plain" in self.phases
         return [py, script, "figures", *(["--store", str(store)] if store else []),
                 *(["--plain", str(self.plain())] if use_plain else []),
@@ -475,6 +476,16 @@ class Job:
             return []
         doc = json.loads(path.read_text())
         return doc.get("workloads") or doc.get("epochs") or []
+
+    def partial_close(self) -> bool:
+        """Only a completed, mixed advice-cap result permits diagnostic replay of sibling epochs."""
+        close = self.rows.get("close", {})
+        items = close.get("items") or []
+        return (not self.record and self.rows.get("record", {}).get("pass") is True
+                and close.get("reason") == "advice-too-long" and close.get("pass") is False
+                and any(r.get("pass") is True for r in items)
+                and any(r.get("pass") is False for r in items)
+                and all(r.get("pass") is True or r.get("reason") == "advice-too-long" for r in items))
 
     def replay_issue(self, replayed: list[dict[str, Any]]) -> str | None:
         """Check the current close against the replay and the same recording before scratch cleanup."""
@@ -523,6 +534,10 @@ class Job:
             return benchmark().row(name, False, failure_reason(name, bad), f"{bad['name']}: {bad['detail']}",
                                 seconds, items=items,
                                 left=left)
+        if (name == "replay" and rc == 1 and self.partial_close()
+                and any(i["pass"] is None and i["reason"] == "advice-too-long" for i in items)):
+            return benchmark().row(name, False, "partial-close", "an epoch could not close", seconds,
+                                   items=items, left=left)
         reason, detail = benchmark().refusal(log, rc)
         required = required_arms(self.require_paired, self.require_recorder_pairs)
         if (name == "figures" and rc == 1 and required and not self.record and not self.plain_job
@@ -552,7 +567,7 @@ class Job:
                 independent = (name == "figures" and ended in ("close", "replay") and bool(required)
                                and not self.record and not self.plain_job
                                and all(self.rows.get(arm, {}).get("pass") is True for arm in required))
-                if ended is None or independent:
+                if ended is None or independent or (name == "replay" and ended == "close" and self.partial_close()):
                     self.rows[name] = self.go(name, env)
                 else:
                     self.rows[name] = benchmark().row(name, None, "not run", f"{ended} failed")

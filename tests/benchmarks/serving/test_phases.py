@@ -796,3 +796,48 @@ def test_stock_margin_probe_follows_all_timing_and_preserves_results(toy, tmp_pa
         observed = doc["margin_probe"]["1x1x1@1/256"]
         assert observed["min_gap"] == observed["max_gap"] == .5
         assert observed["changes_from_first_probe"] == observed["different_from_timed"] == 0
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_advice_cap_preserves_sibling_replay_without_passing_session(toy, tmp_path, monkeypatch, corrupt):
+    from verity_vllm.errors import Refused
+
+    original = R.closing
+    opened = []
+
+    @contextlib.contextmanager
+    def limited(store, n, configuration, checkpoint, second, *args, **kwargs):
+        if second is not R.no_engine:
+            opened.append(n)
+        if n == 3:
+            raise Refused("advice-too-long", "test cap")
+        with original(store, n, configuration, checkpoint, second, *args, **kwargs) as closing:
+            yield closing
+
+    run = in_process(toy)
+
+    def execute(argv, log, seconds, env):
+        rc = run(argv, log, seconds, env)
+        if corrupt and argv[2] == "close":
+            path = tmp_path / "close/close.json"
+            doc = json.loads(path.read_text())
+            doc["epochs"][0]["launch_plan"][0]["by_rank"][0] += 1
+            path.write_text(json.dumps(doc))
+        return rc
+
+    monkeypatch.setattr(R, "closing", limited)
+    monkeypatch.setattr(F, "RUN", execute)
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="check", configuration="toy",
+                phases=["record", "close", "replay"], workloads="1x1x2,1x1x2,1x1x2", blocks="0",
+                checkpoint=toy["checkpoint"])
+    assert job({}) == 1 and not job.summary()["ok"]
+    assert opened == [1, 5]
+    assert job.rows["replay"]["reason"] == ("no-evidence" if corrupt else "partial-close")
+    assert job.rows["replay"]["pass"] is False
+    rows = json.loads((tmp_path / "replay/replay.json").read_text())["epochs"]
+    assert [r["epoch"] for r in rows] == [1, 3, 5]
+    assert [r["pass"] for r in rows] == [not corrupt, None, True]
+    assert rows[1]["ran"] is False and rows[1]["reason"] == "advice-too-long"
+    assert rows[0]["reason"] == ("no-evidence" if corrupt else None)

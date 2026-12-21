@@ -41,7 +41,7 @@ from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired,
 from benchmarks.serving.client import drive
 from benchmarks.serving.transport import Loopback
 from benchmarks.serving.prompts import PROFILES, encoder
-from benchmarks.serving.comparison import COMPARISONS, compare
+from benchmarks.serving.comparison import COMPARISONS, compare, plan_issue
 from benchmarks.serving.telemetry import DIAGNOSTICS
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate as isolate,
                                          measurement_window, rate_plan, traffic_arguments)
@@ -777,6 +777,26 @@ def verdict(rows: Sequence[Mapping[str, Any]], what: str) -> int:
     return 0 if rows and all(r["pass"] for r in rows) else 1
 
 
+def partial_epochs(store: Path, path: Path, names: dict[int, str | None]) -> dict[int, tuple[dict, dict]]:
+    """Require a complete ordered close report, including every epoch refused at the advice cap."""
+    recording = json.loads((store / "record.json").read_text())
+    closed = json.loads(path.read_text())
+    if plan_issue(recording) or closed["configuration"] != recording["configuration"]:
+        raise ValueError("partial replay needs a matching recording plan")
+    result = {}
+    for n, record, item in zip(names, recording["workloads"], closed["epochs"], strict=True):
+        if (record.get("pass") is not True or not names[n]
+                or any(type(r.get("epoch")) is not int or r["epoch"] != n or r["name"] != names[n]
+                       for r in (record, item))
+                or not (item["pass"] is True and item["reason"] is None
+                        or item["pass"] is False and item["reason"] == "advice-too-long")):
+            raise ValueError("partial replay needs matching epochs and only advice cap refusals")
+        result[n] = (record, item)
+    if len({item["pass"] for _, item in result.values()}) != 2:
+        raise ValueError("partial replay needs both successful and refused epochs")
+    return result
+
+
 def second_pass(a: argparse.Namespace) -> int:
     """Each epoch of ``a.store`` (``a.epochs``, else every one serving closed) replayed on one second engine and
     aligned against its plans, each a row, writing the launch stream to ``OUT/launches/N.jsonl``; where its circuit
@@ -825,6 +845,11 @@ def second_pass(a: argparse.Namespace) -> int:
     if capture_only:
         result["capture_only"] = True
     names = dict(epochs(a.store))
+    partial = {}
+    if not capture_only and a.partial_close is not None:
+        if a.epochs is not None:
+            raise ValueError("partial close needs the entire measured series")
+        partial = partial_epochs(a.store, a.partial_close, names)
     if a.epochs is not None:
         if missing := sorted(set(a.epochs) - names.keys()):
             return verdict([], f"requested epochs absent from store: {missing}")
@@ -834,6 +859,10 @@ def second_pass(a: argparse.Namespace) -> int:
     launches.mkdir(exist_ok=not capture_only)
     try:
         for n in picked:
+            if partial and partial[n][1]["pass"] is False:
+                rows.append(row(str(names[n]), None, "advice-too-long", "close refused this epoch", epoch=n))
+                write_json(report_path, result)
+                continue
             timings: dict[str, float] = {}
             start, failed = time.monotonic(), None
             more: dict[str, Any] = {"timings": timings}
@@ -878,6 +907,10 @@ def second_pass(a: argparse.Namespace) -> int:
                 shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
             rows.append(timed_row(names.get(n) or str(n), start, failed, epoch=n,
                                   launches=str(launches / f"{n}.jsonl"), **more))
+            if partial and failed is None:
+                record, closed = partial[n]
+                if issue := replay_evidence([record], [closed], [rows[-1]], configuration.world, store=a.store):
+                    rows[-1].update({"pass": False, "reason": NO_EVIDENCE, "detail": issue})
             write_json(report_path, result)
     finally:
         if shared and not isinstance(shared[0], Exception):
@@ -1068,6 +1101,7 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s = sub.add_parser("close", help="compile each closed epoch of a store from its files; no GPU")
     sub.add_parser("capture", help="archive second-engine observations for offline alignment without circuit emission")
     s = sub.add_parser("replay", help="replay and align each closed epoch of a store on a second engine")
+    s.add_argument("--partial-close", type=Path, help="mixed close report for diagnostic replay of successful epochs")
     s.add_argument("--blocks", default="0", help="each epoch's blocks to materialize, by index: I,J,... or all")
     for name in ("capture", "replay"):
         s = sub.choices[name]
