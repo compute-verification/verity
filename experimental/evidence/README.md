@@ -1,0 +1,169 @@
+# CPU checks
+
+Run these optional checks from `experimental/`. The [security definitions](../security/Definitions/README.md) need only Lean.
+
+## vLLM replay on CPU
+
+From `experimental/`, with Lean 4.34.0 and the repository's Python test
+environment including CPU PyTorch, run
+
+```sh
+bash evidence/vllm/run.sh
+```
+
+The [example](vllm/epoch.py) uses the [integration's simulated
+engine](../../tests/adapters/vllm/test_e2e.py) with the real recorder, compiler
+and replay. Python exports the toy workload's rotation, cache write and
+attention subcircuits in the [Core format](../CIRCUIT.md). [Lean](vllm/Run.lean)
+decodes the tree with [CircuitCodec](../CircuitCodec.lean) and derives requests
+from the root paths. Python maps those requests to
+epoch blocks and returns the replayed values.
+
+Lean derives the requests again before checking the replies. For each
+48-word input it checks every wire. The query and key must come from
+different halves of the same rotation. The second attention call must
+read both cache writes in order, even if the values happen to coincide.
+
+The test prepares both blocks up front and exercises all four challenge
+pairs. SPOT selects one block, the prover commits to both calls in it,
+and SPOT selects one call to open. Changing the blind or committing to
+an incorrect sum must fail. Changing an unrequested opening must leave
+the verdict unchanged. This runs with HM96 and transparent commitments.
+
+This example supports only the toy model's direct root calls. It checks
+the selected opening by re-executing a 16-bit sum. It does not authenticate
+the declaration against a running engine, verify real attention or use
+Flock. The Flock example below checks a different workload.
+
+## SPOT with the plain Flock verifier
+
+[The replay](flock/Run.lean) runs one SPOT level using the recorded
+plain-tree session. SPOT derives the statement from the public files,
+commitment and challenge before reading the session. [Connect.pinned and
+Connect.verified](flock/Connect.lean) tie a positive verdict to that
+sample, the decoded proof frames and a successful repository verifier call.
+
+The fixture supplies the earlier Flock interaction. Only the final two proof
+frames run through the child protocol. The challenge is a fixed test vector.
+This checks the interface. The soundness argument still needs to extract one
+assignment opening the original commitments and satisfying the selected blocks.
+
+Run separately from the standalone build with Lean 4.34.0. The first argument
+is a checkout with the [Flock verifier dependencies](../Constructions/Flock/Plain.lean)
+and the reference sampler for comparison already built.
+The second is the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree`
+directory, which defaults to that location under the first argument.
+
+```sh
+bash evidence/flock/replay.sh "$VERITY_CHECKOUT" "$PLAIN_TREE"
+```
+
+**What is committed.** In this one-level construction SPOT checks the
+SHA-512 digest of the public file before using the challenge. Each block has
+three salted HM96 commitments in that file. Flock packs selected blocks into
+its table. [Rows.sampled](flock/Rows.lean) transfers openings from the
+table back to the original block and port, conditional on the checked row
+mapping and the block equations on one assignment. Flock's internal commitments
+to its proof remain private to the construction.
+
+The replay checks the 48 selected positions without reading private data.
+To also check the row commitment function, pass a fresh 32-block CPU stage as
+the third argument. Generate it with the reference prover environment using
+`python tests/verity/protocols/proof/flock/prover/plain_hidden.py --out "$STAGE"`.
+Keep the stage private. Only the optional comparison reads its openings.
+This is a second population and supplies no witness for the recorded proof.
+
+## Generate a fresh proof locally
+
+Use the same private stage and built verifier checkout, plus a CPU build of
+`flock-circuit` from Flock commit `b684b1258e4b1f202bec24afd660ace851b09e5e`
+with Verity's Flock patches and live crate. Build the patched workspace with
+`cargo build --release -p flock-live --features sha512,glue --bin flock-circuit`.
+
+```sh
+bash evidence/flock/replay.sh "$VERITY_CHECKOUT" --fresh "$FLOCK_CIRCUIT" "$STAGE"
+```
+
+Lean saves the public commitment and its fresh challenge, then gives the Rust
+verifier the selected 16 blocks. The Rust prover reads the private openings
+and proves over loopback. Lean derives the sample again from its saved inputs
+and checks the resulting session and both proof frames. The Rust verifier
+generates Flock's internal challenges locally. This tests a plain proof on one
+machine without an independent challenger or a zero-knowledge guarantee.
+
+## Accounting protocols on CPU
+
+The [concrete constructions](../Constructions/Accounting) reuse the standalone
+protocols. The repository verifier packages are dependencies of this optional
+build only. The examples run independently with deterministic inputs.
+
+| Construction | Public information and interaction | Limit of this check |
+|---|---|---|
+| [Pearl+](../Constructions/Accounting/Compute.lean) | Given the salt and three HM96 roots, the prover opens both operand rows and the arithmetic transcript. Lean derives the noise and checks the tile. | One 1 × 1024 by 1024 × 1 product with singleton trees. No salt ceremony, sampling, served output or work credit. |
+| [PoUS and PoUB](../Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. One storage challenge and both bandwidth positions use that same authentication root. The prover commits its pass receipts before the attester requests a position. | Opening checks only. No clock measurements, capacity or throughput claims. |
+| [Network](../Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
+
+Two details matter for composition. Delaying a frame can preserve the frame
+root while changing the occupancy counts in the certificate message. Comparing
+only roots would miss the delay. And a reference to a registered value only
+earns a policy exemption once the parent has checked the value against setup.
+The [matrix example](../Examples/Matrix/Run.lean) illustrates that second step.
+The joint run below checks both connections on one declaration.
+
+Run from `experimental/` with Lean 4.34.0, Python and the reference checkout's
+PoUS Python dependencies. Build the reference modules imported by the three
+constructions and [memory example](accounting/Run.lean) first.
+The script compiles Core in a temporary directory and generates its own store.
+
+```sh
+bash evidence/accounting/run.sh "$VERITY_CHECKOUT"
+```
+
+## One computation over two periods
+
+[Projection](../Examples/Projection.lean) connects 32 RoPE heads to two 1,024-term
+dot products. Each product consumes 16 consecutive output rows. Both read
+the same registered right operand, the first 16 coefficient rows. Lean composes
+the two products with the rotation circuit, derives the opening order
+from their input wires and checks source identity before opening values.
+Both examples use [CircuitDescription.query](../Circuit.lean) to resolve
+paths and preserve repeated uses. The joint example groups the resulting wires into rows
+and limits each block to 64 operations and 1,024 distinct charged sources.
+
+Run from `experimental/` with the fresh plain stage and CPU prover above,
+the accounting dependencies, and the built Lean objects for `Evaluate.Act`.
+The stage must match the [pinned layout](joint/layout.sha512).
+Use a private test stage. This example discloses values and uses test blinds.
+
+```sh
+bash evidence/joint/run.sh "$VERITY_CHECKOUT" "$FLOCK_CIRCUIT" "$STAGE"
+```
+
+1. [Open the shared rows](joint/Products.lean) against their HM96
+   commitments. Widen each BF16 word to FP32 and bind the registered vector
+   to the same P2 store used by both memory checks.
+2. Bind the prior digest, fresh work salt, registration, public file and
+   ordered Pearl+ roots before sampling. [SPOT](joint/Audit.lean)
+   selects 24 heads, fixes a digest of their published rows and selects 16
+   from those 24. The second sample uses original head addresses. This
+   exercises nested sampling on one table. It adds no hidden interior rows.
+3. The [plain Flock verifier](../Constructions/Flock/Plain.lean) checks the
+   fresh session and both proof frames. The CPU prover and local Rust
+   verifier handle the internal interaction. Lean checks the recording.
+4. Check both Pearl+ tiles against the ordered operands, one storage probe,
+   one bandwidth position and the outgoing declaration digest on a simulated
+   link. The second period reuses the registration and extends the first
+   digest. [One composed protocol](../PROTOCOL.md#how-parties-compose)
+   determines the verdict. The memory attester receives a derived seed by
+   an explicit message. The test selects the bandwidth position by period
+   parity. It makes no claim of independent sampling or measured bandwidth.
+5. **Trivial proof system — testing only.** [Re-execution](joint/Trivial.lean)
+   reads the same commitment table and sample, opens the selected values
+   and recomputes the rotations. It runs after the verdict and cannot
+   substitute for Flock.
+
+The [driver](joint/Run.lean) also checks refusals for a tighter policy,
+altered openings, a different registered operand, swapped valid products,
+changed history, changed intermediate digest and delayed traffic. The example
+does not establish privacy, hardware timing, authenticated delivery or
+recursive verification.

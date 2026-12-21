@@ -1,6 +1,10 @@
 # What a verifier verdict establishes
 
-[Unroll the prover](Definitions/Computation.lean) on the inputs it receives. The actual circuit $C$ has a determined evaluation $\tau$. The prover describes a circuit $\hat C$ and commits to claimed values $\hat\tau$, which can be incorrect. A hat always denotes a declaration. Write $\tau[g_1,\dots,g_k]$ for values in order, retaining repetitions.
+**Read [Definitions](Definitions/README.md) first.** [Properties](Properties) states which checks in the code imply those claims. [Proofs](Proofs) contains the derivations, specialized accounting arguments and counterexamples. The statements below identify where further premises enter.
+
+Write $X\xrightarrow{c,k}Y$ when one fixed circuit can recover $Y$ from $X$ throughout the chosen family with at most $c$ gates and $k$ additional bits per run. Write $X\xrightarrow{\infty,0}Y$ for unrestricted recovery with zero additional bits. This second relation applies directly to histories and observations. See [the notation and input conventions](Definitions/README.md#one-notation-for-recovery).
+
+[Unroll the prover](Definitions/Computation.lean) on the inputs it receives. The actual circuit $C$ has an evaluation $\tau$. The prover describes a circuit $\hat C$ and commits to claimed values $\hat\tau$, which can be incorrect. A hat always denotes a declaration. Write $\tau[g_1,\dots,g_k]$ for values in order, retaining repetitions.
 
 Fix the registered values $\theta$ and the decoder. On advice $a$, the decoder identifies $\hat C$ and only the references required by the chosen protocols. A fixed reference takes no advice. The verifier derives the references from the same advice for every check. A proof that relies on an early choice must establish when that choice became fixed. Private values can remain hidden.
 
@@ -76,7 +80,7 @@ $$\forall i,\quad\exists g_i\in S,\quad\forall x\in X,\qquad \tau_x(g_i)=z_i(x).
 
 $$m\ \le\ \mathrm{CC}_X(z\mid R)\ \le\ \text{number of computed gates in }S.$$
 
-The left inequality is a separate lower bound to prove or assume. [producers and work_lower_bound](Proofs/Accounting/Compute/Block.lean) prove the right inequality and transfer the lower bound to $S$. If $R$ already contains $z$, the minimum is zero. If positions share producers, count their joint cost once. [Eight positions across two periods](Proofs/Examples/SharedWork.lean) require exactly two gates.
+The right inequality gives $R\xrightarrow{|S|,0}z$ when $|S|$ counts the computed gates. The left inequality is a separate lower bound to prove or assume. [producers and work_lower_bound](Proofs/Accounting/Compute/Block.lean) prove the right inequality and transfer the lower bound to $S$. If $R$ already contains $z$, the minimum is zero. If positions share producers, count their joint cost once. [Eight positions across two periods](Proofs/Examples/SharedWork.lean) require exactly two gates.
 
 [Replacing known values](Proofs/WORK.md) is a further argument. A cost bound alone does not identify which gates could be removed.
 
@@ -96,11 +100,11 @@ The first equality needs evidence about the actual computation. The second needs
 
 ## 5. PoUS
 
-At a fresh address $i$, the designated block must return $\theta(i)$ by the deadline. Compare possible addresses from the same earlier state, including all later help. If all addresses succeed and that state alone determines the answers given the address, different stores require different states. [The storage proof](Proofs/Accounting/Space.lean) allows missed addresses and charges corrections.
+At a [fresh address](Definitions/Protocols/PoUS.lean) $i$, the designated block must return $\theta(i)$ by the deadline. Compare possible addresses from the same earlier state, including all later help. If all addresses succeed and $(\text{state},i)\xrightarrow{\infty,0}\theta(i)$, different stores require different states. [The storage proof](Proofs/Accounting/Space.lean) allows missed addresses and charges corrections.
 
 ## 6. PoUB
 
-**Which information had to reach the chip by the deadline?** Fix a family of runs, a receiving block of $C$ and a time window. Write $U\to V$ if equal $U$ always gives equal $V$ across those runs. This is [FixedBy](Definitions/Computation.lean).
+**Which information had to reach the chip by the deadline?** Fix a family of runs, a receiving block of $C$ and a time window.
 
 * $Z$ is the required function of the nominated data in $(\hat C,\hat\tau)$ and the public challenge. Specify it before examining the traffic.
 * $A$ is the starting fast memory and every other input available to the receiver.
@@ -108,12 +112,12 @@ At a fresh address $i$, the designated block must return $\theta(i)$ by the dead
 
 [PoUB requires at least $b$ bits for $Z$](Definitions/Protocols/PoUB.lean) when
 
-$$ (A,R)\to Z \quad\text{and}\quad
-   \forall f,\quad (A,f(A,R))\to Z \implies |f(A,R)|\ge b. $$
+$$ (A,R)\xrightarrow{\infty,0} Z \quad\text{and}\quad
+   \forall f,\quad (A,f(A,R))\xrightarrow{\infty,0} Z \implies |f(A,R)|\ge b. $$
 
-Here $f$ has fixed output width and may perform arbitrary computation. Imagine replacing the stream by the shortest summary that still lets the receiver determine $Z$. Padding and duplicate deliveries cannot increase the minimum. Taking the stream itself gives $|R|\ge b$. This is a family bound for a fixed layout. It identifies neither individual bytes nor their eventual use by a particular kernel.
+Here $f$ has fixed output width and may perform arbitrary computation. Imagine replacing the stream by the shortest summary that still lets the receiver recover $Z$. Padding and duplicate deliveries cannot increase the minimum. Taking the stream itself gives $|R|\ge b$. This is a family bound for a fixed layout. It identifies neither individual bytes nor their eventual use by a particular kernel.
 
-**How to prove it.** Suppose the actual block determines $Z$ and $Z$ takes at least $2^m$ values. If the starting cache has $s$ bits and all other inputs have $c$ bits, [required_incoming](Proofs/Accounting/Memory.lean) gives $b=\max(0,m-s-c)$. A summary with $k$ bits permits at most $2^{s+c+k}$ answers. The hardware proof traces every input of the block to the cache, an arrival or a local input. [matched_target](Proofs/Accounting/Memory.lean) supplies the first premise for a tuple located by PoUW in that same block across the same runs.
+**How to prove it.** Suppose the values in the actual block satisfy $\tau|_S\xrightarrow{\infty,0}Z$ and $Z$ takes at least $2^m$ values. If the starting cache has $s$ bits and all other inputs have $c$ bits, [required_incoming](Proofs/Accounting/Memory.lean) gives $b=\max(0,m-s-c)$. A summary with $k$ bits permits at most $2^{s+c+k}$ answers. The hardware proof traces every input of the block to the cache, an arrival or a local input. [matched_target](Proofs/Accounting/Memory.lean) supplies the first premise for a tuple located by PoUW in that same block across the same runs.
 
 **What the checker establishes.** Fix a seed and vary the eight-byte store. For each store, one early receipt must support both possible later openings. The [opening check](Proofs/Accounting/Bandwidth.lean) then fixes the early table to the two prescribed sketches. [all_receipts](Proofs/Accounting/Memory.lean) proves $m=16$ suffices as a lower bound. With eight cache bits and no other help this forces at least eight bits of traffic. The later opening can fetch additional bytes. A single successful opening gives a weaker statement. See [hardware assumptions and sampling error](Proofs/HARDWARE.md) and the [fixed probes](Proofs/Accounting/Fixed.lean).
 
@@ -167,7 +171,7 @@ range of measured budgets.
 
 Fix $n$ inputs $x_j$, a binary test $Q_j$ on each returned model and a required
 number of successes $h$. The same Boolean circuit $C$ operates on every input.
-[The task and the prohibited class](Definitions/Models/Training.lean#L20-L54) at gate
+[The task and the prohibited class](Definitions/Models/Training.lean) at gate
 budget $B$ are
 
 $$
@@ -237,8 +241,8 @@ the work covered by any jointly hard collection.
   cap the jointly hard work at less than 2.733% of the reference. This
   challenges a 3% threshold if the learner passes. It leaves 1% open.
 
-[Lean states the trial](Definitions/Models/Training.lean#L139-L155) and proves
-[the exact negation](Proofs/Training/Frontier.lean#L68-L81). The numerical
+[Lean states the trial](Definitions/Models/Training.lean) and proves
+[the exact negation](Proofs/Training/Frontier.lean). The numerical
 parameters are hypotheses. Establishing them at frontier scale would require
 evidence across model sizes, training budgets and algorithm families.
 
@@ -272,6 +276,6 @@ Fix the [feasible, permitted and prohibited sets](Definitions/Goals.lean) before
 
 $$C\in\mathcal E\iff \exists e,\quad \bigwedge_i R_i(C,e).$$
 
-Each error bounds the joint event $\langle P,V\rangle=1$ and failure of a relation. [Count](Finite.lean) every trial, including refusals. If every run is feasible and $\mathcal H\cap\mathcal E\cap\mathcal C_- = \varnothing$, the sum of the errors bounds the probability of a positive verdict on prohibited computation. Otherwise also bound the remaining overlap.
+Each error bounds the joint event $\langle P,V\rangle=1$ and failure of a relation. [Count](Definitions/Finite.lean) every trial, including refusals. If every run is feasible and $\mathcal H\cap\mathcal E\cap\mathcal C_- = \varnothing$, the sum of the errors bounds the probability of a positive verdict on prohibited computation. Otherwise also bound the remaining overlap.
 
-[Hardware](Definitions/Models/Hardware.lean), [inference](Definitions/Models/Inference.lean) and [training](#what-counts-as-training) give examples of the three sets. Run `bash check.sh --security` with Lean 4.34.0 for the standalone layer and `bash check.sh --accounting` for the derivations.
+[Hardware](Definitions/Models/Hardware.lean), [inference](Definitions/Models/Inference.lean) and [training](#what-counts-as-training) give examples of the three sets. From `experimental/`, run `bash check.sh --definitions` with Lean 4.34.0 for the statements and `bash check.sh --accounting` for the derivations.

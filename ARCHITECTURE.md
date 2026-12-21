@@ -1,5 +1,7 @@
 # Verity: the system and its repository at the end state
 
+> **Reviewing the experimental branch?** Start with [Verity Core](experimental/README.md) and its [security definitions](experimental/security/Definitions/README.md).
+
 This file is Verity's architecture: the system and its repository at the end state, in sections 1 to 7.
 [GLOSSARY.md](GLOSSARY.md) is the Glossary. [AGENTS.md](AGENTS.md) says what is true on `main` now, and section 7 lists where `main` differs.
 

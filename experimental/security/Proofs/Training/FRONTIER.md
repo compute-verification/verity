@@ -45,7 +45,7 @@ capacity. Neither step follows from training success alone.
 
 Once accounting implies a cost floor for the actual learner above budget $B$,
 a positive verdict on prohibited computation requires some accounting claim to
-fail. [The general implication](Frontier.lean#L25-L43) counts these
+fail. [The general implication](Frontier.lean) counts these
 errors on the original trials, including refusals. The verifier's randomness
 and the learning task's starting checkpoints play different roles.
 

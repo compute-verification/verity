@@ -1,10 +1,10 @@
 # The reference protocol
 
-[Security argument](README.md) · [Matrix period](#one-matrix-multiplication-through-a-complete-period) · [Composition](#how-parties-compose) · [Flock](#flock-and-the-workload)
+[Security argument](security/README.md) · [Matrix period](#one-matrix-multiplication-through-a-complete-period) · [Composition](#how-parties-compose) · [Flock](#flock-and-the-workload)
 
 ## One matrix multiplication through a complete period
 
-Start at [Matrix.system](Examples/Matrix/Run.lean), then [the executable example](Examples/Integrated.lean). It uses a 2 × 2 matrix product. B is registered in this example. The arithmetic works for either operand without registration. The policy counts two row groups, each with four computed outputs and two unregistered input bytes. The sample may cross those groups.
+Start at [the executable period](Exchange/Matrix.lean). The [reference model](Examples/Matrix/Run.lean) supplies the schedule used by the current proofs. It uses a 2 × 2 matrix product. B is registered in this example. The arithmetic works for either operand without registration. The policy counts two row groups, each with four computed outputs and two unregistered input bytes. The sample may cross those groups.
 
 1. Setup fixes eight bytes for the memory attester. The verifier keeps the four encoded B entries. It sends an eight-bit work salt.
 2. The prover publishes one table of sixteen transparent commitments. Eight name operand entries. Each tile contributes its formed product and its peeled output. [Pearl.peel](Examples/Matrix/Pearl.lean) proves the cancellation identity for arbitrary byte operands and factors modulo 256.
@@ -103,35 +103,23 @@ Which old commitments matter depends on the next period. If it will use output 2
 
 ## How parties compose
 
-[Protocol](Semantics/Protocol.lean) consists of an order, pure functions for sending and returning local results, and a verifier decision. A construction selects the functions and fixes the order and message widths. At a send the party sees its own input, the earlier messages delivered to it and a local observation. The verifier and prover see public challenges. `play` produces the messages. `run` applies the verifier decision to its projection of that play. Each parallel branch starts with separate inputs. A parent explicitly passes the result of a finished branch to the next one.
+A construction takes its dependencies and public parameters and builds [a list of pure message functions](Exchange/Schedule.lean). Each message has a sender, recipients, a width and a round number. The builder allocates its index. A child receives earlier messages only through the expressions passed to it. Validation checks that the sender could see each dependency in an earlier round.
 
-For a concrete [composed period](evidence/joint/Audit.lean), read the following as an expression made of pure functions. “Then” connects local results. “Alongside” gives the children separate histories.
+Sequential composition passes selected expressions forward. Parallel branches start at the same round. Both emit before either receives. To run one party, [project the schedule](Exchange/Runtime.lean) to its outgoing functions, incoming routes and local decisions. The runtime supplies that party’s inputs, randomness and transport. The schedule alone cannot establish delivery deadlines or authentication.
 
-    publish declaration
-      then sample group, publish selected digest, sample member
-      then (prove selected statement alongside (forward seed then check storage then check bandwidth))
+The [joint CPU example](evidence/joint/Audit.lean) runs one root announcement and two sampling stages alongside two product checks and a link report. The second challenge and root yield a memory seed. A claim that needs independent memory randomness would require a separate argument.
 
-    Alongside that branch, check two product openings and the link report.
+| Round | Proof | Memory |
+|---|---|---|
+| 0–3 | Publish the root, select a group, commit the interior, select members | Wait for the seed |
+| 4 | First Flock reply | Verifier forwards the seed |
+| 5 | Second reply or explicit abort | Attester requests a read |
+| 6–7 | No further replies | Prover responds, attester reports |
+| 8–12 | No further replies | Bandwidth challenge, receipt, opening request, reply and report |
 
-The parent derives the memory seed from the second challenge and declaration root. The verifier sends it to the memory attester. The proof gets only the selected statement. This construction explicitly shares randomness. Its sampling law would need a separate argument wherever a theorem assumes fresh independent memory coins. The independent branches in [Period](Semantics/Period.lean) serve the matrix example and its own theorem.
+An abort travels to the recipients of that message. The memory exchange still completes if its own inputs remain available. The verifier records an incomplete decision if a required reply is absent or malformed. A complete negative decision remains negative. Only a positive decision counts as ⟨P,V⟩ = 1. A checkpoint closes a period and retains earlier messages for explicit reuse.
 
-[Schedule.interpret](Semantics/Protocol.lean) follows the same order for pure evaluation and [I/O](Exchange/Runtime.lean). A protocol packages pure functions with their static schedule. Sequential composition passes local results forward. Parallel children see only their own messages. The runtime supplies transport and randomness.
-
-For protocols with no additional observations at send time, `runParty` takes one party’s input. It sends its own messages and receives only the frames addressed to it. The verifier supplies challenges. Transport authentication and simultaneous release remain external assumptions. Recorded challenges use one canonical byte string per challenge in schedule order. The joint and vLLM checks compare the full test transcript with pure evaluation, then run the verifier from its own inbox alone.
-
-A sender returns a fixed-width `Message n`. Build the payload once and return `Thunk.pure` of its bit lookup function. The receiver reads `Bits n`. The thunk shares the function, so any expensive preparation belongs outside the bit lookup itself.
-
-The schedule determines the type of the messages each party sees. For example, the [plain Flock verifier](Semantics/PlainFlock.lean) checks its original statement against a pair of proof replies. The pair fixes the order and widths. [Decoding](Frames.lean) still checks the stream identifiers, lengths and padding. A parent connects child protocols with `andThen` or combines independent branches with `parallel`.
-
-For example, the [bandwidth check](Semantics/Devices.lean) has five sends. The following Python sketch names the sender and recipient. Each expression runs at its sender.
-
-```python
-seed    = send(attester, prover,   seed_from(request))
-root    = send(prover,   attester, commit(store, seed))
-index   = send(attester, prover,   choose_position(request, seed, root))
-opening = send(prover,   attester, reveal(store, seed, index))
-report  = send(attester, verifier, check(request, clocks, seed, root, index, opening))
-```
+The runtime [checks](Exchange/Examples.lean) cover simultaneous messages, scoped inputs and partial failures. The following results use the mathematical schedule. A general proof connecting the two remains open.
 
 [Period](Semantics/Period.lean) obtains a declaration. Its three branches run the sampled audit, the sequential storage and bandwidth checks, and the network report. The network verifier compares the declaration with frames from the link attester. The schedule fixes the frame widths and order. [Traffic](Traffic.lean) counts each period and slot once, even when payloads repeat.
 
@@ -220,12 +208,12 @@ The [RoPE example](Examples/RoPE.lean) describes 32 heads in one 6,144-gate circ
 | Proof soundness | Outside the soundness error, the verified table has one assignment satisfying the relevant equations and opening the public digests with the same bits. |
 | Sampling | To bound the chance of overlooking incorrect blocks, justify which values were fixed when each challenge arrived and the challenge distribution. |
 
-The [CPU run](README.md#generate-a-fresh-proof-locally) checks a fresh plain proof using a sample chosen in Lean before the Flock session starts. The [recorded comparison](README.md#spot-with-the-plain-flock-verifier) uses a fixed challenge. Both check the 48 selected positions. Neither establishes that the Boolean circuit implements the intended arithmetic for every input.
+The [CPU run](evidence/README.md#generate-a-fresh-proof-locally) checks a fresh plain proof using a sample chosen in Lean before the Flock session starts. The [recorded comparison](evidence/README.md#spot-with-the-plain-flock-verifier) uses a fixed challenge. Both check the 48 selected positions. Neither establishes that the Boolean circuit implements the intended arithmetic for every input.
 
 ## Optional comparisons
 
-Run the [recorded Flock session](README.md#spot-with-the-plain-flock-verifier),
-[fresh proof](README.md#generate-a-fresh-proof-locally) or
-[composed two-period check](README.md#one-computation-over-two-periods).
-The [vLLM replay](README.md#vllm-replay-on-cpu) uses a trivial proof system
+Run the [recorded Flock session](evidence/README.md#spot-with-the-plain-flock-verifier),
+[fresh proof](evidence/README.md#generate-a-fresh-proof-locally) or
+[composed two-period check](evidence/README.md#one-computation-over-two-periods).
+The [vLLM replay](evidence/README.md#vllm-replay-on-cpu) uses a trivial proof system
 for testing the declaration and message flow.
