@@ -161,6 +161,21 @@ observations for `verity bench proving --served OUT`. Paced throughput includes 
 
 ## Serving phases
 
+For a checkpoint and resume test, pass `--resume-every 4` to `session.py job`
+with e.g. `--phases "record close replay" --workloads 1x16x24,4x64x24`
+after staging the checkpoint and selectors. Use workloads without an explicit
+`/EVERY_STEPS`. One recording engine serves both workloads with a boundary
+every four scheduled steps. One replay engine restores each block in turn.
+Replay checks the interval against the close plan and requires **each**
+measured HTTP completion to emit tokens in at least two blocks. A boundary
+control request cannot satisfy the check. A short completion entirely inside
+one block fails this test even if replay matches its tokens. The same audit
+can run with `benchmark.py replay --resume-every 4` on a complete closed store.
+
+This exercises preemption, KV restoration and tail recomputation. It does
+not imply a cache hit, peak batch size or a throughput result. The streaming
+`--window` option measures a time interval and is independent of replay blocks.
+
 When a session runs close followed by replay, a successful replay also requires the
 published close plan to agree with every reported rank and step. Before scratch cleanup
 the session checks the recording plan, advice digests, measured epochs and ordered HTTP

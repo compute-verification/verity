@@ -841,3 +841,26 @@ def test_advice_cap_preserves_sibling_replay_without_passing_session(toy, tmp_pa
     assert [r["pass"] for r in rows] == [not corrupt, None, True]
     assert rows[1]["ran"] is False and rows[1]["reason"] == "advice-too-long"
     assert rows[0]["reason"] == ("no-evidence" if corrupt else None)
+
+
+@pytest.mark.parametrize(("interval", "failure"), [(2, None), (8, "only one replay block"),
+                                                   (3, "unexpected replay block")])
+def test_resume_requires_each_measured_request_to_cross_a_real_boundary(toy, tmp_path, monkeypatch, interval, failure):
+    monkeypatch.setattr(F, "RUN", in_process(toy))
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    # For the negative schedule control the advertised interval differs from the actual recorder's.
+    spec = "1x1x4,2x2x4"
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="resume", configuration="toy",
+                phases=["record", "close", "replay"], workloads=F.traffic.resume_workloads(spec, 2 if interval == 3 else interval),
+                blocks="0", resume_every=interval, checkpoint=toy["checkpoint"])
+    assert job({}) == int(failure is not None)
+    assert len(toy["launched"]) == 1
+    items = job.rows["replay"]["items"]
+    assert len(items) == 2
+    if failure:
+        assert items[0]["reason"] == "no-evidence" and failure in items[0]["detail"]
+    else:
+        assert all(item["pass"] for item in items)
+        for item in items:
+            assert {r["replay_block"] for r in item["aligned"]["rows"]} >= {0, 1}

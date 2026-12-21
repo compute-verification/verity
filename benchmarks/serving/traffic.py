@@ -105,6 +105,13 @@ def workloads(text: str, rates: str = "", prompt_profile: str = "original") -> l
     return out
 
 
+def resume_workloads(spec: str, every: int) -> str:
+    """Set one explicit replay interval across the job. Never replace an existing interval."""
+    if every < 1 or "/" in spec:
+        raise ValueError("--resume-every needs a positive interval and workloads without /EVERY_STEPS")
+    return ",".join(f"{item.strip()}/{every}" for item in spec.split(","))
+
+
 def limit_concurrency(spec: str, limit: int | None) -> str:
     """Expand a client limit into ordinary @C syntax before planning, hashing or launching any arm."""
     if limit is None:
