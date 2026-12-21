@@ -22,8 +22,7 @@ theorem bound {Op : Nat → Type} (C : CircuitDescription Op)
       (eligible (fun w => one w ∧ covers D (M w)) positions needs (fun w b => ¬M w b)))
     (separate : DistinctOn (fun w => one w ∧ covers D (M w)) v (credited positions needs D))
     (task : Run → (Fin C.outputCount → Bool) → Prop) (η : Nat)
-    (hard : ∀ y, fits eval (fun _ => True) (given C x v (credited positions needs D)) y
-        ((gates C).length - (credited positions needs D).length) →
+    (hard : ∀ y, (given C x v (credited positions needs D)) ⟶[eval, (fun _ => True), ((gates C).length - (credited positions needs D).length)] y →
       hits runs (fun w => task w (y w)) ≤ η) :
     hits runs (fun w => (one w ∧ covers D (M w)) ∧ task w (x w ∘ C.output)) ≤ η := by
   let E := fun w => one w ∧ covers D (M w)

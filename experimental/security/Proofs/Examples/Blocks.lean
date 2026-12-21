@@ -78,8 +78,7 @@ theorem first_fixed : (fun w : Bits 3 => (w 0,w 1)) ⟶[∞,0] (fun w => actual 
     Supplying one bit per period leaves a comparison using only wires. -/
 theorem two_credits :
     let credit : List Position := [(false,0),(true,0)]
-    fits eval (fun _ => True) (given source actual value credit)
-      (fun w => actual w ∘ source.output) 0 := by
+    (given source actual value credit) ⟶[eval, (fun _ => True), 0] (fun w => actual w ∘ source.output) := by
   intro credit
   have sep : credit.Pairwise (fun i j => ∃ w, True ∧ value w i ≠ value w j) := by
     simp [credit,List.pairwise_cons]

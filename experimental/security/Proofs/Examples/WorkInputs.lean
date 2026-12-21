@@ -118,8 +118,8 @@ theorem stable :
     the entire declaration. Each list names the first gate producing
     each missing function. No gate is needed for its later copies. -/
 theorem each (d : Data) {u : Nat} :
-    (fits eval (fun w => w.1 = d) initial τ u ↔ 1 ≤ u) ∧
-    (fits eval (fun w => w.1 = d) available τ u ↔ 0 ≤ u) := by
+    (initial ⟶[eval, (fun w => w.1 = d), u] τ ↔ 1 ≤ u) ∧
+    (available ⟶[eval, (fun w => w.1 = d), u] τ ↔ 0 ≤ u) := by
   constructor
   · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4] (by decide)
     all_goals
@@ -133,8 +133,8 @@ theorem each (d : Data) {u : Nat} :
       simp only [Prod.forall,Prod.exists,Sum.exists] <;> decide
 
 theorem operand {u : Nat} :
-    (fits eval (fun w => w.1.1 = false) initial τ u ↔ 2 ≤ u) ∧
-    (fits eval (fun w => w.1.1 = false) available τ u ↔ 1 ≤ u) := by
+    (initial ⟶[eval, (fun w => w.1.1 = false), u] τ ↔ 2 ≤ u) ∧
+    (available ⟶[eval, (fun w => w.1.1 = false), u] τ ↔ 1 ≤ u) := by
   constructor
   · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4,6] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
@@ -142,8 +142,8 @@ theorem operand {u : Nat} :
     all_goals simp only [Prod.forall,Prod.exists,Sum.exists] <;> decide
 
 theorem joint {u : Nat} :
-    (fits eval (fun _ => True) initial τ u ↔ 3 ≤ u) ∧
-    (fits eval (fun _ => True) available τ u ↔ 2 ≤ u) := by
+    (initial ⟶[eval, (fun _ => True), u] τ ↔ 3 ≤ u) ∧
+    (available ⟶[eval, (fun _ => True), u] τ ↔ 2 ≤ u) := by
   constructor
   · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4,5,6] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
@@ -249,8 +249,8 @@ theorem location :
   decide
 
 theorem each (x : Bool) {u : Nat} :
-    (fits eval (fun w => w.1 = x) initial τ u ↔ (if x then 3 else 2) ≤ u) ∧
-    (fits eval (fun w => w.1 = x) available τ u ↔ (if x then 2 else 1) ≤ u) := by
+    (initial ⟶[eval, (fun w => w.1 = x), u] τ ↔ (if x then 3 else 2) ≤ u) ∧
+    (available ⟶[eval, (fun w => w.1 = x), u] τ ↔ (if x then 2 else 1) ≤ u) := by
   cases x <;> constructor
   · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
@@ -262,8 +262,8 @@ theorem each (x : Bool) {u : Nat} :
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
 
 theorem joint {u : Nat} :
-    (fits eval (fun _ => True) initial τ u ↔ 3 ≤ u) ∧
-    (fits eval (fun _ => True) available τ u ↔ 3 ≤ u) := by
+    (initial ⟶[eval, (fun _ => True), u] τ ↔ 3 ≤ u) ∧
+    (available ⟶[eval, (fun _ => True), u] τ ↔ 3 ≤ u) := by
   constructor
   · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide

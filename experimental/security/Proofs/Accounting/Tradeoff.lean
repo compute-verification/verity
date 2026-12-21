@@ -46,10 +46,9 @@ theorem Pebbling.receiver {Device : Type} {C : CircuitDescription Op}
       ∃ i, ∀ w, E w → A w i = C.evaluate eval (x w) g)
     (located : PoUW.Matches E (fun w => C.evaluate eval (x w)) Z
       (fun g => p.block devices ticks g ∨ C.enters (p.block devices ticks) g) (fun _ => True)) :
-    fits eval E (fun w => Sum.elim (A w)
+    (fun w => Sum.elim (A w)
         (Pebbling.contents (q.delivered devices ticks) (q.received devices ticks)
-          (C.evaluate eval (x w)))) Z
-      (C.work (p.block devices ticks) (fun g => if C.computed g then 1 else 0)) := by
+          (C.evaluate eval (x w)))) ⟶[eval, E, (C.work (p.block devices ticks) (fun g => if C.computed g then 1 else 0))] Z := by
   classical
   let R := fun w => contents (q.delivered devices ticks) (q.received devices ticks)
     (C.evaluate eval (x w))

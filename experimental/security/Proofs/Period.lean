@@ -79,7 +79,7 @@ theorem family_bound {W J D B : Type} {width : Nat}
     (∀ w c, (run w).verdict = some true → family w = some c → feasible c →
       (∀ j ∈ checks, claim j c (explain w)) →
       X ⟶[eval, E, work, bits] target family) →
-    (prohibited family → bits < Complexity.K eval E X (target family) work) →
+    (prohibited family → (X ↛[eval, E, work, bits] target family)) →
     hits trials (fun w => (run w).verdict = some true ∧ prohibited family)
       ≤ missing + (checks.map error).sum := by
   intro run family fits unmatched miss recover hard
@@ -92,7 +92,7 @@ theorem family_bound {W J D B : Type} {width : Nat}
   | some c =>
     refine .inr ⟨bad.1,fun all => ?_⟩
     have cheap := recover w c bad.1 eq (fits w c eq) (fun j mem => all j mem c rfl)
-    exact Nat.not_lt_of_ge ((Complexity.K_le eval E).mpr cheap) (hard bad.2)
+    exact hard bad.2 cheap
 
 /-- Instantiate all three goals on one script. Component bounds,
     exclusion, honest execution and privacy are explicit premises. -/

@@ -24,7 +24,7 @@ theorem price : PoUB.Tradeoff eval (fun _ => True) salts target (fun r => 3 - r)
 
 /-- No amount of receiver work can reconstruct x from just the salts. -/
 theorem needs_delivery (k : Nat) (r : Bits 3 → Bits 0) :
-    ¬ fits eval (fun _ => True) (fun w => Sum.elim (salts w) (r w)) target k := by
+    ¬ (fun w => Sum.elim (salts w) (r w)) ⟶[eval, (fun _ => True), k] target := by
   rintro ⟨c,_,feed,read,ok⟩
   let u : Bits 3 := fun _ => false
   let v : Bits 3 := fun i => i == 0
@@ -43,7 +43,7 @@ theorem needs_delivery (k : Nat) (r : Bits 3 → Bits 0) :
     Any amount of traffic fixed by x alone leaves this bound unchanged. -/
 theorem salted_work {n k : Nat} (R : Bits 3 → Bits n) (responsive : List (Fin n))
     (early : ∀ i, i ∉ responsive → (fun w : Bits 3 => w 0) ⟶[∞,0] (fun w => R w i))
-    (run : fits eval (fun _ => True) (fun w => Sum.elim (salts w) (R w)) target k) :
+    (run : (fun w => Sum.elim (salts w) (R w)) ⟶[eval, (fun _ => True), k] target) :
     2 ≤ k + responsive.length := by
   have sep : PoUW.DistinctOn (fun _ => True) target [1,2] := by
     simp [PoUW.DistinctOn,List.pairwise_cons]
@@ -84,7 +84,7 @@ theorem physical (cache : Bool) :
     have hi : i.val < reads.length := i.isLt
     rw [List.getElem?_eq_getElem hi,only_remote cache _ (List.getElem_mem hi)]
     exact same
-  suffices run : fits eval (fun _ => True) (fun w => Sum.elim (salts w) (R w)) target cost from
+  suffices run : (fun w => Sum.elim (salts w) (R w)) ⟶[eval, (fun _ => True), cost] target from
     ⟨price _ _ ⟨R,run⟩,salted_work R [] (fun i _ _ _ eq => congrFun (early eq) i) run⟩
   refine (schedule cache).receiver chip ⟨1,3⟩ (legal cache) delivered ?_ ?_
   · intro g h
@@ -117,8 +117,7 @@ theorem physical (cache : Bool) :
 /-- Deliver x and the first d XORs. The remaining gates regenerate
     the other answers. This prices only work on the receiving chip. -/
 theorem attainable (d : Fin 3) :
-    ∃ R : Bits 3 → Bits (d.val+1), fits eval (fun _ => True)
-      (fun w => Sum.elim (salts w) (R w)) target (2-d.val) := by
+    ∃ R : Bits 3 → Bits (d.val+1), (fun w => Sum.elim (salts w) (R w)) ⟶[eval, (fun _ => True), (2-d.val)] target := by
   have casesD : d = 0 ∨ d = 1 ∨ d = 2 := by revert d; decide
   let c : CircuitDescription Op := { source with
     gate := fun g => if g.val ≤ 2*d.val then .input else source.gate g }

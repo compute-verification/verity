@@ -18,7 +18,7 @@ A materialization statement identifies a value at a gate in **one** evaluated ci
 [The family theorem](Proofs/Period.lean) separates two obligations for a finite target $Y$.
 
 1. **Accounting.** Show that a positive, explained trial satisfying all component relations yields one decoder $X\xrightarrow{c,k}Y$ valid throughout $E$. This implication needs proof even if each local check is correct.
-2. **Task model.** Show that membership in $\mathcal C_-$ requires $K_c(Y\mid X)>k$ on that same family. For training this can depend on an empirical conjecture.
+2. **Task model.** Show that membership in $\mathcal C_-$ requires the failure of $X\xrightarrow{c,k}Y$ on that same family. For training this can depend on an empirical conjecture.
 
 Together they bound positive verdicts for a prohibited family by the component errors plus unexplained positives. The comparison family and the weighted list of verifier trials play different roles. Keep aborts in the trial list and specify what the target means wherever replay is missing. The theorem proves the implication and leaves both obligations explicit.
 
@@ -112,11 +112,14 @@ $$\forall i,\quad\exists g_i\in S,\quad\forall x\in X,\qquad \tau_x(g_i)=z_i(x).
 
 [match_inputs](Proofs/Protocols/PoUW.lean) proves this when the same source positions in $S$ materialize the tuple throughout $X$. Take $S=C$ for a claim about the whole circuit. If the source changes with the salt, or the unrolling changes, this deduction needs a separate argument. The construction must justify the size of $X$ and which inputs vary.
 
-**3. Joint complexity.** Let $R$ supply every input entering $S$ through fixed wires. Let $\mathrm{CC}_X(z\mid R)$ be the minimum number of computed gates needed to produce the entire tuple from $R$ throughout $X$, in the same gate basis. This is the least $c$ with $R\xrightarrow{c,0}z$. Then
+**3. Joint complexity.** Let $R$ supply every input entering $S$ through fixed wires. Write $s$ for the number of computed gates in $S$. [Extracting the producers](Proofs/Accounting/Compute/Block.lean) gives $R\xrightarrow{s,0}z$ across $X$. A separate lower bound on recovery now applies directly.
 
-$$m\ \le\ \mathrm{CC}_X(z\mid R)\ \le\ \text{number of computed gates in }S.$$
+$$
+\big(\forall c,\ R\xrightarrow{c,0}z \implies m\le c\big)
+\quad\Longrightarrow\quad m\le s.
+$$
 
-The right inequality gives $R\xrightarrow{|S|,0}z$ when $|S|$ counts the computed gates. The left inequality is a separate lower bound to prove or assume. [producers and work_lower_bound](Proofs/Accounting/Compute/Block.lean) prove the right inequality and transfer the lower bound to $S$. If $R$ already contains $z$, the minimum is zero. If positions share producers, count their joint cost once. [Eight positions across two periods](Proofs/Examples/SharedWork.lean) require exactly two gates.
+If $R$ already contains $z$, the minimum is zero. If positions share producers, count their joint cost once. [Eight positions across two periods](Proofs/Examples/SharedWork.lean) require exactly two gates.
 
 [Replacing known values](Proofs/WORK.md) is a further argument. A cost bound alone does not identify which gates could be removed.
 
@@ -165,13 +168,11 @@ Here $f$ has fixed output width and may perform arbitrary computation. Imagine r
 
 Keep the same $A,R,Z$ and family $X$. Let $r=|R|$ and let $w$ count operations in the actual receiving block. If fixed wires in the block or at its inputs carry $Z$ throughout $X$, [extract the receiving circuit](Proofs/Accounting/Tradeoff.lean). It witnesses
 
-$$(A,R)\xrightarrow{w,0}Z \quad\Longrightarrow\quad A\xrightarrow{w,r}Z \quad\Longrightarrow\quad K_w(Z\mid A)\le r.$$
+$$(A,R)\xrightarrow{w,0}Z \quad\Longrightarrow\quad A\xrightarrow{w,r}Z.$$
 
-The first arrow uses the actual arrivals. The second uses these arrivals as the extra bits. With at most $w_{\max}$ receiver gates, at least $K_{w_{\max}}(Z\mid A)$ bits must arrive. A claim about bits per second also needs a duration and the identification of the measured link.
+The second arrow counts the actual arrivals as extra bits. A [bandwidth assumption](Definitions/Protocols/PoUB.lean) says every $A\xrightarrow{c,r}Z$ requires $L(r)\le c$. Hence $L(r)\le w$. A receiver with at most $w_{\max}$ gates rules out any $r$ with $L(r)>w_{\max}$. A claim about bits per second also needs the duration and the measured link.
 
-A [trade-off](Proofs/Accounting/Tradeoff.lean) gives a lower bound $L(r)$ on receiver work for every allowed $r$-bit stream. Hence $w\ge L(r)$. A hardware work limit $w_{\max}$ rules out any $r$ with $L(r)>w_{\max}$. This also explains why a linear price per regenerated bit needs its own argument.
-
-[Conditional circuit complexity](Definitions/Complexity.lean) describes the same frontier from the other direction. Fix a family of runs, local inputs $A$ and a finite target tuple $Z$. Write $K_c(Z\mid A)$ for the least number of extra bits that let one circuit of at most $c$ computed gates recover $Z$ on every run. The extra bits can be arbitrary functions of the run. [PoUB.tradeoff_iff](Proofs/Accounting/Tradeoff.lean) proves that a proposed work lower bound $L$ holds exactly when $K_c(Z\mid A)\le r$ implies $L(r)\le c$ for every $c,r$.
+[PoUB.tradeoff_iff](Proofs/Accounting/Tradeoff.lean) connects this statement to the minimum bit count for finite tuples. [Composition](Proofs/Complexity.lean) adds the budgets of successive recoveries on the same family and gate basis.
 
 In the [block proof](Proofs/Accounting/BlockCost.lean) the extra bits are distinct imported sources of the declaration. In PoUB they can encode arrivals at the actual receiver. Equating these two counts would require a separate argument.
 

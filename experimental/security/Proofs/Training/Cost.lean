@@ -18,7 +18,7 @@ theorem local_bound {c p q k : Nat} {U S : Words d} (j : Fin n)
     (hard : Joint eval E X d x c p q U) (sub : S ⊆ U)
     (seen : ∀ g ∈ bits d S, Visible d group j g)
     (decoder : ∀ (m : Nat) (read : Fin m → d.Gate), (∀ i, Visible d group j (read i)) →
-      Possible eval E X (fun w => d.evaluate eval (x w) ∘ read) c k) :
+      X ⟶[eval, E, c, k] (fun w => d.evaluate eval (x w) ∘ read)) :
     p * (bits d S).length ≤ q * k :=
   Nat.le_trans (hard S sub) (Nat.mul_le_mul_left q ((K_le eval E).mpr
     (decoder _ _ fun i => seen _ (List.get_mem _ i))))
@@ -33,7 +33,7 @@ theorem cost
     (success : pass)
     (geometry : ∀ U, Joint eval E X d x c p q U → Packed d group ports U r miss)
     (decodes : ∀ j (m : Nat) (read : Fin m → d.Gate), (∀ i, Visible d group j (read i)) →
-      Possible eval E X (fun w => d.evaluate eval (x w) ∘ read) c (budget j)) :
+      X ⟶[eval, E, c, (budget j)] (fun w => d.evaluate eval (x w) ∘ read)) :
     p * G ≤ p * ((List.finRange n).map miss).sum +
       r * q * ((List.finRange n).map budget).sum := by
   obtain ⟨U,_,coverage,hard⟩ := hardness success

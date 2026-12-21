@@ -9,7 +9,7 @@ variable {Op : Nat → Type} {Run Index Output Pos : Type}
 /-- No computation means each output is a fixed projection, even though
     a different bit might have sufficed on each individual run. -/
 theorem wires {E : Run → Prop} {z : Run → Index → Bool} {y : Run → Output → Bool}
-    (small : fits eval E z y 0) :
+    (small : z ⟶[eval, E, 0] y) :
     ∃ pick : Output → Index, ∀ w, E w → z w ∘ pick = y w := by
   obtain ⟨q,h,f,o,ok⟩ := small
   have input (g : q.Gate) : q.computed g = false := by
@@ -35,7 +35,7 @@ theorem rebuild_trace {u : Nat} (C : CircuitDescription Op) (E : Run → Prop) (
     (used : r.map Prod.snd = credit)
     (cost : ((gates C).filter fun g => (r.lookup g).isNone).length ≤ u)
     (ok : ∀ w, E w → replay C eval r (inputs C (x w)) (v w) = x w) :
-    fits eval E (given C x v credit) x u := by
+    (given C x v credit) ⟶[eval, E, u] x := by
   let feed (g : C.Gate) : C.Gate ⊕ {p // p ∈ credit} :=
     match h : r.lookup g with
     | none => .inl g
@@ -56,8 +56,7 @@ theorem rebuild (C : CircuitDescription Op) (E : Run → Prop) (x : Run → C.Tr
     (used : r.map Prod.snd = credit)
     (cost : ((gates C).filter fun g => (r.lookup g).isNone).length + credit.length ≤ (gates C).length)
     (ok : ∀ w, E w → replay C eval r (inputs C (x w)) (v w) = x w) :
-    fits eval E (given C x v credit) (fun w => x w ∘ C.output)
-      ((gates C).length - credit.length) := by
+    (given C x v credit) ⟶[eval, E, ((gates C).length - credit.length)] (fun w => x w ∘ C.output) := by
   obtain ⟨q,price,feed,read,h⟩ := rebuild_trace eval C E x v credit r used
     (u := (gates C).length - credit.length) (by omega) ok
   exact ⟨q,price,feed,read ∘ C.output,fun w hw =>

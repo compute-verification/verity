@@ -24,15 +24,26 @@ Fix a family of runs and the available inputs $X$. [Complexity](Complexity.lean)
 |---|---|
 | $X\xrightarrow{c,k}Y$ | One fixed circuit with at most $c$ computed gates recovers $Y$ using $X$ and $k$ extra bits per run. |
 | $X\xrightarrow{\infty,0}Y$ | Equal $X$ implies equal $Y$ across the family. Recovery is unrestricted, even for histories without a bit encoding. |
-| $K_c(Y\mid X)$ | Least $k$ at budget $c$ for a finite target. |
+| $X\not\xrightarrow{c,k}Y$ | No such circuit works on the whole family. |
+
+**Composition.** Fix the same gate basis and family $E$ throughout. [Complexity.compose](../Proofs/Complexity.lean) proves
+
+$$
+X\xrightarrow{c,k}Y \quad\land\quad Y\xrightarrow{d,b}Z
+\quad\Longrightarrow\quad X\xrightarrow{c+d,k+b}Z.
+$$
+
+Wire the outputs of the first circuit into the second and concatenate their extra bits. Reading one intermediate bit ten times still uses one producer. These sums are upper bounds. A joint circuit may do better.
 
 In Lean, `X ⟶[eval, E, c, k] Y` specifies the gate basis, comparison family, gate budget and extra bits, in that order. The decoder can use exactly the wires in $X$. Write `withConstants X` when both Boolean constants are free. The extra bits may be arbitrary functions of the run. Only the decoder has a gate budget. The wiring, output selection and decoder must stay fixed across $E$.
 
-[Lean proves](../Proofs/Complexity.lean) that $K_c(Y\mid X)\le k$ exactly when the bounded arrow holds for finite tuples. Restricting $E$ preserves a decoder. **A singleton with free constants always has zero cost** because each output can select one of two constants. Specify $E$ before looking at the verdict.
+Write `X ⟶[eval, E, c] Y` for direct wiring with zero extra bits. The equivalence with the explicit zero budget is `no_message`. Write `X ↛[eval, E, c, k] Y` for the negation.
+
+Use $K_c(Y\mid X)$ only when a numerical minimum is needed. [Lean proves](../Proofs/Complexity.lean) that $K_c(Y\mid X)\le k$ exactly when the bounded arrow holds for finite tuples. Restricting $E$ preserves a decoder. **A singleton with free constants always has zero cost** because each output can select one of two constants. Specify $E$ before looking at the verdict.
 
 The unrestricted arrow `X ⟶[∞,0] Y` compares all runs in its domain and requires no encoding. Use the subtype of runs in $E$ to compare the same family. A bounded decoder with zero extra bits implies this arrow. The converse would require assumptions about the available gates and inputs.
 
-For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver knows two salts $a,b$ and needs $(x,x\oplus a,x\oplus b)$ for all eight choices of the three bits. With XOR available, $K_c=\max(1,3-c)$. Two gates let the receiver generate both salted bits from one incoming bit. Even unlimited gates cannot recover $x$ from the salts. To charge a particular link, also justify the receiver’s starting state, all other inputs and the delivery deadline.
+For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver knows two salts $a,b$ and needs $(x,x\oplus a,x\oplus b)$ for all eight choices of the three bits. With XOR available, the arrow holds exactly when $k\ge 1$ and $c+k\ge 3$. Two gates let the receiver generate both salted bits from one incoming bit. Even unlimited gates cannot recover $x$ from the salts. To charge a particular link, also justify the receiver’s starting state, all other inputs and the delivery deadline.
 
 ## What each protocol contributes
 

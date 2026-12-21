@@ -30,9 +30,8 @@ theorem limit {Op : Nat → Type} {I J R Block L : Type}
     (ops : ∀ a j, (D a).computed (choose a j) = true)
     (spot : ∀ w, E w → harm (M w) ≤ 1)
     (recoverOutput : ∀ s, (∀ z, E (s,z) → harm (M (s,z)) ≤ 1) →
-      fits eval (fun z => E (s,z)) (fun z => let a := prior (s,z)
-        Sum.elim (raw (s,z)) ((D a).evaluate eval (x a (s,z)) ∘ choose a))
-        (fun z => τ (s,z) ∘ exported (s,z)) (51+1))
+      (fun z => let a := prior (s,z)
+        Sum.elim (raw (s,z)) ((D a).evaluate eval (x a (s,z)) ∘ choose a)) ⟶[eval, (fun z => E (s,z)), (51+1)] (fun z => τ (s,z) ∘ exported (s,z)))
     (p : ∀ w, Placement (C w) L) (devices : L → Prop) (ticks : Std.Rco Nat)
     (copies : ∀ w, Pebbling (p w)) (read : ∀ w, Readout ((p w).block devices ticks))
     (ok : ∀ w, F w → Security.enforced (Requirements devices ticks (copies w) (read w) w.1) (τ w))

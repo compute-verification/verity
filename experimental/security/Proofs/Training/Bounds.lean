@@ -19,7 +19,7 @@ def reconstructible (eval : ∀ {k}, Op k → Bits k → Bool)
   ∀ s : Store.Data, let F := fun x => E (s,x)
     ∃ (I J : Type) (raw : Data d → I → Bool) (useful : Data d → J → Bool),
       separate F raw ∧ possibilities F useful (2^b) ∧
-      fits eval F (fun x => Sum.elim (raw x) (useful x)) (fun x => y (s,x)) g
+      (fun x => Sum.elim (raw x) (useful x)) ⟶[eval, F, g] (fun x => y (s,x))
 
 /-- Registration bounds the prior choices for each fixed store. Policy
     bounds what the declared values can vary over once that prior is fixed.
@@ -35,8 +35,7 @@ theorem from_work {I J R Block : Type} {u h r k n : Nat}
       (fun x => useful (s,x)) (2^(k*n)))
     (spot : ∀ w, E w → harm (M w) ≤ h)
     (recoverOutput : ∀ s, (∀ x, E (s,x) → harm (M (s,x)) ≤ h) →
-      fits eval (fun x => E (s,x)) (fun x => Sum.elim (raw (s,x)) (useful (s,x)))
-        (fun x => y (s,x)) (u+h)) :
+      (fun x => Sum.elim (raw (s,x)) (useful (s,x))) ⟶[eval, (fun x => E (s,x)), (u+h)] (fun x => y (s,x))) :
     reconstructible eval E y (u+h) (r+k*n) := by
   intro s
   refine ⟨I,J,fun x => raw (s,x),fun x => useful (s,x),inputs s,?_,

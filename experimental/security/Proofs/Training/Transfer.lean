@@ -27,9 +27,8 @@ theorem from_policy {I J R Block : Type} {u h r n c k : Nat}
     (ops : ∀ a j, (D a).computed (choose a j) = true)
     (spot : ∀ w, E w → harm (M w) ≤ h)
     (recoverOutput : ∀ s, (∀ z, E (s,z) → harm (M (s,z)) ≤ h) →
-      fits eval (fun z => E (s,z)) (fun z => let a := prior (s,z)
-        Sum.elim (raw (s,z)) ((D a).evaluate eval (x a (s,z)) ∘ choose a))
-        (fun z => y (s,z)) (u+h)) :
+      (fun z => let a := prior (s,z)
+        Sum.elim (raw (s,z)) ((D a).evaluate eval (x a (s,z)) ∘ choose a)) ⟶[eval, (fun z => E (s,z)), (u+h)] (fun z => y (s,z))) :
     reconstructible eval E y (u+h) (r+k*n) := by
   refine from_work (k := k) (n := n) raw
     (fun w => let a := prior w; (D a).evaluate eval (x a w) ∘ choose a)

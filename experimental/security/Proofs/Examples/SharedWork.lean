@@ -125,8 +125,8 @@ private theorem whole : Matches (fun _ => True) actual value (fun _ => True) (fu
 
 /-- Eight nominated positions across two periods cost exactly two
     gates together. No proper subset of the salt choices is assumed. -/
-theorem tuple_cost : fits eval (fun _ => True) delivered value 2 ∧
-    ∀ u, fits eval (fun _ => True) delivered value u → 2 ≤ u := by
+theorem tuple_cost : delivered ⟶[eval, (fun _ => True), 2] value ∧
+    ∀ u, delivered ⟶[eval, (fun _ => True), u] value → 2 ≤ u := by
   constructor
   · have bound := Accounting.producers source (fun _ => True) eval delivered (fun _ => True)
       delivered id boundary value (by simp only [true_or]; exact whole)

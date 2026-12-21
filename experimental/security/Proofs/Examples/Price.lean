@@ -105,8 +105,7 @@ private theorem construct (k n g : Nat)
     refine ⟨fun j => decide (j.val < 64),?_⟩
     intro j u v _ _ eq
     by_cases h : j.val < 64 <;> simp [side,h] at eq <;> simp [raw,h,eq]
-  have small : fits eval (fun _ => True)
-      (fun x => Sum.elim (raw x) (useful (k*n) x)) weights g :=
+  have small : (fun x => Sum.elim (raw x) (useful (k*n) x)) ⟶[eval, (fun _ => True), g] weights :=
     ⟨learner (k*n),count,feed (k*n),(learner (k*n)).output,fun w _ => evaluate (k*n) w⟩
   simpa only [Nat.zero_add,Nat.add_zero] using from_work
     (Op := Op) (eval := @eval) (E := fun _ => True) (y := fun w : Trial 64 => weights w.2)

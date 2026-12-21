@@ -85,7 +85,7 @@ theorem trade_gates_for_bits {J : Type} {n : Nat} {y : W → O → Bool} {z : W 
     {access : W → J → Bool} (small : withConstants free ⟶[eval, (fun _ => True), c, k] y)
     (allowed : ∀ j, (∃ p, ∀ w, y w p = access w j) ∨
       ∃ i, ∀ w, Sum.elim id (free w) i = access w j)
-    (recover : fits eval (fun _ => True) access z u) :
+    (recover : access ⟶[eval, (fun _ => True), u] z) :
     withConstants free ⟶[eval, (fun _ => True), c, k+u] z := by
   obtain ⟨q,cost,feed,read,ok⟩ := recover
   let run := fun w => q.evaluate eval (access w ∘ feed)

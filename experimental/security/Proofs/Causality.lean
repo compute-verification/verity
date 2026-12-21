@@ -7,15 +7,15 @@ variable {Ω H X Y : Type}
 
 variable {past : Ω → H} {x : Ω → X} {y : Ω → Y}
 
-theorem FixedBy.trans (a : FixedBy past x) (b : FixedBy x y) : FixedBy past y :=
+theorem FixedBy.trans (a : past ⟶[∞,0] x) (b : x ⟶[∞,0] y) : past ⟶[∞,0] y :=
   fun _ _ same => b (a same)
 
-theorem FixedBy.map (a : FixedBy past x) (f : X → Y) : FixedBy past (fun w => f (x w)) :=
+theorem FixedBy.map (a : past ⟶[∞,0] x) (f : X → Y) : past ⟶[∞,0] (fun w => f (x w)) :=
   fun _ _ same => congrArg f (a same)
 
 /-- This is a mathematical factorization on reachable histories.
     It makes no claim that the function is cheap or computable. -/
-theorem FixedBy.factor [Nonempty X] (a : FixedBy past x) :
+theorem FixedBy.factor [Nonempty X] (a : past ⟶[∞,0] x) :
     ∃ f : H → X, ∀ w, x w = f (past w) := by
   classical
   refine ⟨fun h => if e : ∃ w, past w = h then x e.choose else Classical.choice (inferInstance : Nonempty X), ?_⟩
@@ -27,9 +27,9 @@ theorem FixedBy.factor [Nonempty X] (a : FixedBy past x) :
 
 /-- A fixed message can determine a value through a binding relation.
     For computational binding the application needs a separate error event. -/
-theorem FixedBy.bound (a : FixedBy past x) (opens : X → Y → Prop)
+theorem FixedBy.bound (a : past ⟶[∞,0] x) (opens : X → Y → Prop)
     (unique : ∀ m u v, opens m u → opens m v → u = v)
-    (valid : ∀ w, opens (x w) (y w)) : FixedBy past y := by
+    (valid : ∀ w, opens (x w) (y w)) : past ⟶[∞,0] y := by
   intro u v same
   exact unique _ _ _ (valid u) (by rw [a same]; exact valid v)
 

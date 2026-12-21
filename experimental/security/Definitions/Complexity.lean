@@ -1,9 +1,8 @@
 import verity.Circuit.Basic
 import verity.Message.Basic
 
-/-! The two budgets are additional input bits and computed gates.
-    Possible takes the gate budget first. K is the minimum bit
-    budget on that slice. One circuit serves the whole family E. -/
+/-! X ⟶[eval, E, c, k] Y recovers Y from X with at most c computed
+    gates and k extra bits per run. One circuit serves the whole family E. -/
 set_option autoImplicit false
 namespace Verity
 open CircuitDescription
@@ -66,6 +65,13 @@ scoped notation:50 X:51 " ⟶[∞,0] " Y:51 => Security.FixedBy X Y
 /-- Explicit run family. X lists exactly the wires available at no cost. -/
 scoped notation:50 X:51 " ⟶[" e ", " E ", " c ", " k "] " Y:51 =>
   Complexity.Possible e E X Y c k
+
+/-- With no advice the supplied wires feed the circuit directly.
+    The no_message theorem identifies this with the zero-bit budget. -/
+scoped notation:50 X:51 " ⟶[" e ", " E ", " c "] " Y:51 => fits e E X Y c
+
+scoped notation:50 X:51 " ↛[" e ", " E ", " c ", " k "] " Y:51 =>
+  ¬ Complexity.Possible e E X Y c k
 
 /-- Include both Boolean constants only when the model grants them. -/
 def withConstants {W I : Type} (X : W → I → Bool) (w : W) :=

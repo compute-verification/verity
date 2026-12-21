@@ -12,14 +12,14 @@ variable {Op : Nat → Type} {W I O : Type} {u : Nat}
 
 namespace fits
 
-theorem restrict (small : fits eval E available y u) {F : W → Prop}
-    (sub : ∀ w, F w → E w) : fits eval F available y u := by
+theorem restrict (small : available ⟶[eval, E, u] y) {F : W → Prop}
+    (sub : ∀ w, F w → E w) : available ⟶[eval, F, u] y := by
   obtain ⟨q,cost,feed,read,ok⟩ := small
   exact ⟨q,cost,feed,read,fun w h => ok w (sub w h)⟩
 
 /-- Each distinct output function needs a gate or a wire carrying
     that function. List the only input wires that can supply one. -/
-theorem lower_except (small : fits eval E available y u) (positions : List O)
+theorem lower_except (small : available ⟶[eval, E, u] y) (positions : List O)
     (different : PoUW.DistinctOn E y positions) (wires : List I)
     (only : ∀ g ∈ positions, ∀ i, (∀ w, E w → available w i = y w g) → i ∈ wires) :
     positions.length ≤ u + wires.length := by
@@ -52,7 +52,7 @@ theorem lower_except (small : fits eval E available y u) (positions : List O)
 
 /-- Each pair of positions must differ somewhere on E. They need
     not all differ on the same input. Inputs and fan-out cost nothing. -/
-theorem lower (small : fits eval E available y u) (positions : List O)
+theorem lower (small : available ⟶[eval, E, u] y) (positions : List O)
     (different : PoUW.DistinctOn E y positions)
     (missing : ∀ g ∈ positions, ¬∃ i, ∀ w, E w → available w i = y w g) :
     positions.length ≤ u := by
@@ -110,7 +110,7 @@ private def compact (keep : List C.Gate) (rep : C.Gate → C.Gate)
 theorem trace_iff [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
     (valid : ∀ w, E w → ∀ g, C.correctAt eval (τ w) g)
     (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, E w → available w i = τ w g) :
-    fits eval E available τ u ↔ (missing C E available τ).length ≤ u := by
+    available ⟶[eval, E, u] τ ↔ (missing C E available τ).length ≤ u := by
   classical
   let keep := missing C E available τ
   have info := mem_missing C E available τ
@@ -238,7 +238,7 @@ theorem price [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
     (exactly : ∀ g, g ∈ rest ↔
       (∀ h : C.Gate, (∀ w, E w → τ w g = τ w h) → g.val ≤ h.val) ∧
       ¬∃ i, ∀ w, E w → available w i = τ w g) :
-    fits eval E available τ u ↔ rest.length ≤ u := by
+    available ⟶[eval, E, u] τ ↔ rest.length ≤ u := by
   rw [trace_iff C E available τ eval valid raw]
   have uniq : (missing C E available τ).Nodup := (List.nodup_finRange _).filter _
   have eq (g) := (mem_missing C E available τ g).trans (exactly g).symm

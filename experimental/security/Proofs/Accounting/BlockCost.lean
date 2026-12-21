@@ -19,7 +19,7 @@ theorem local_cost_at (x : Run → d.Trace) (name : d.Gate → T)
     (registered : ∀ w, E w → ∀ g, d.computed g = false → reg g = true → x w g = θ w (name g))
     (ops : (d.groupGates group j).length ≤ c) (limit : (d.chargedSources reg group j).length ≤ k)
     (read : Out → d.Gate) (seen : ∀ i, Visible d group j (read i)) :
-    Possible eval E θ (fun w => d.evaluate eval (x w) ∘ read) c k := by
+    θ ⟶[eval, E, c, k] (fun w => d.evaluate eval (x w) ∘ read) := by
   let L := d.chargedSources reg group j
   let code (w : Run) (i : Fin k) := if h : i.val < L.length then
     d.evaluate eval (x w) L[i.val] else false
@@ -70,7 +70,7 @@ theorem local_cost (x : Run → d.Trace) (name : d.Gate → T)
     (registered : ∀ w, E w → ∀ g, d.computed g = false → reg g = true → x w g = θ w (name g))
     (ok : d.policy reg group c k = true)
     (read : Out → d.Gate) (seen : ∀ i, Visible d group j (read i)) :
-    Possible eval E θ (fun w => d.evaluate eval (x w) ∘ read) c k := by
+    θ ⟶[eval, E, c, k] (fun w => d.evaluate eval (x w) ∘ read) := by
   obtain ⟨ops,limit⟩ := (d.policy_iff reg group c k).mp ok j
   exact local_cost_at eval E θ d reg group j x name registered ops limit read seen
 

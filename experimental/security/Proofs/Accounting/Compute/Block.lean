@@ -26,7 +26,7 @@ theorem producers {I : Type} (S : C.Gate → Prop)
       available w (feed g) = C.evaluate eval (x w) g)
     (v : W → Pos → Bool)
     (supplied : Matches E (fun w => C.evaluate eval (x w)) v (fun g => S g ∨ C.enters S g) (fun _ => True)) :
-    fits eval E available v (C.work S (fun g => if C.computed g then 1 else 0)) := by
+    available ⟶[eval, E, (C.work S (fun g => if C.computed g then 1 else 0))] v := by
   classical
   let q : CircuitDescription Op :=
     { C with gate := fun g => if S g then C.gate g else .input, parts := .empty }
@@ -82,7 +82,7 @@ theorem work_lower_bound {I : Type} (S : C.Gate → Prop)
       available w (feed g) = C.evaluate eval (x w) g)
     (z : W → Pos → Bool)
     (matchesTuple : Matches E (fun w => C.evaluate eval (x w)) z S (fun _ => True))
-    {m : Nat} (hard : ∀ b, fits eval E available z b → m ≤ b) :
+    {m : Nat} (hard : ∀ b, available ⟶[eval, E, b] z → m ≤ b) :
     m ≤ C.work S (fun g => if C.computed g then 1 else 0) :=
   hard _ (producers C S eval x E available feed boundary z (by
     intro i hi
@@ -104,8 +104,7 @@ theorem compute (S : C.Gate → Prop) (opsOnly : ∀ g, S g → C.computed g = t
       C.work S (fun g => if (r.lookup g).isNone then 1 else 0) + credit.length ≤
         C.work S (fun _ => 1) ∧
       ∀ w, E w → replay C eval r (inputs C (τ w)) (v w) = τ w) ∧
-    fits eval E (given C τ v credit) (fun w => τ w ∘ C.output)
-      ((gates C).length - credit.length) := by
+    (given C τ v credit) ⟶[eval, E, ((gates C).length - credit.length)] (fun w => τ w ∘ C.output) := by
   classical
   intro τ
   let ops := (List.finRange C.size).filter fun g => decide (S g)

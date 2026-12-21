@@ -12,8 +12,7 @@ variable {Op : Nat → Type} {W I O : Type} {n c k : Nat}
 /-- Rearrange the input wires to put constants first. -/
 theorem reconstruct_wires (eval : ∀ {a}, Op a → Bits a → Bool)
     (X : W → I → Bool) (Y : W → O → Bool) :
-    (∃ advice : W → Bits k, fits eval (fun _ => True)
-      (fun w => Sum.elim id (Sum.elim (X w) (advice w))) Y c) ↔ (withConstants X ⟶[eval, (fun _ => True), c, k] Y) := by
+    (∃ advice : W → Bits k, (fun w => Sum.elim id (Sum.elim (X w) (advice w))) ⟶[eval, (fun _ => True), c] Y) ↔ (withConstants X ⟶[eval, (fun _ => True), c, k] Y) := by
   constructor
   · rintro ⟨msg,d,b,feed,read,ok⟩
     let route : Bool ⊕ (I ⊕ Fin k) → (Bool ⊕ I) ⊕ Fin k :=

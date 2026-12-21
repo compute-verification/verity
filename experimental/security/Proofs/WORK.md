@@ -22,9 +22,9 @@ The gate is chosen before varying w. Fixed source locations and materialization 
 
 On one fixed circuit, select a block S containing the producers. Supply the values entering S from the stated inputs R by fixed wires. If its designated outputs supply z throughout X, then
 
-    CC_X(z | R) ≤ number of computed gates in S.
+    R ⟶[eval, X, c, 0] z   where c counts the computed gates in S.
 
-[Accounting.producers](Accounting/Compute/Block.lean) constructs this circuit by keeping S and replacing incoming dependencies with inputs. [Accounting.work_lower_bound](Accounting/Compute/Block.lean) transfers an independently established lower bound on the left to actual work in S. Changing the allowed inputs changes the claim. In particular, if R already supplies z, a zero-cost projection suffices.
+[Accounting.producers](Accounting/Compute/Block.lean) constructs this circuit by keeping S and replacing incoming dependencies with inputs. [Accounting.work_lower_bound](Accounting/Compute/Block.lean) transfers an independently established lower bound on c to actual work in S. Changing the allowed inputs changes the claim. In particular, if R already supplies z, a zero-cost projection suffices.
 
 The price is joint. [SharedWork.tuple_cost](Examples/SharedWork.lean) proves the minimum for eight nominated positions is exactly two Boolean gates. All four positions in each period share one XOR. Adding eight independent costs would overcount by a factor of four.
 

@@ -25,7 +25,7 @@ private theorem lookup {A : Type} {x y : A → Bool} {l : List A}
     need the former outputs, the computed gates and the credited bits. Use the
     shorter description. Repeated gates cost one bit even with fanout. -/
 theorem work {mixed : Data d → J → Bool} (cap : possibilities E mixed (2^b))
-    (small : fits eval E (fun w => Sum.elim (z w) (mixed w)) y g)
+    (small : (fun w => Sum.elim (z w) (mixed w)) ⟶[eval, E, g] y)
     (split : separate E z) (readout : Fin d → O) :
     hits (worlds d) (fun w => E w ∧ learned w (predict (y w ∘ readout))) ≤
       2^d * 2^((d+g+b)/2) := by
