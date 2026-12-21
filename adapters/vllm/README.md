@@ -40,6 +40,14 @@ the span start, the last position matches the last sampled token, and the step
 has no draft acceptance entry for that request. An ordinary verifying span still
 needs its acceptance count.
 
+One case has a different input. When only one token remains, the
+[scheduler can pad the row](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/core/sched/scheduler.py#L996-L1017)
+to its full verification width. The V2 runner
+[clears the proposal buffer](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/worker/gpu/states.py#L106-L117)
+on add and [reads those zeros](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/worker/gpu/input_batch.py#L419-L442).
+The planner keeps the last real token and binds the following positions to
+32-bit zeros. Replay checks any such zeros shifted into the next draft pass.
+
 Within a block, replay compares shifted draft inputs with retained writer rows.
 Across blocks it maps each earlier sampler row to the corresponding request,
 step and token index in the stored emissions. Replay of the producer checks

@@ -13,8 +13,8 @@ from benchmarks.serving.traffic import Workload
 def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dict[str, Any]:
     """How often the requested number of measured requests verified drafts together.
 
-    Count requests, not speculative positions, accepted tokens, client threads or
-    padded launch rows. An acceptance count of zero still indicates verification.
+    Count each request that checked actual proposals, including a rejection
+    of every draft. Exclude newly added rows with placeholder proposals.
     """
     from verity_vllm import advice as A
 
@@ -48,7 +48,8 @@ def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dic
                 if len(spans) != len(rec.spans) or any(
                         spans.get(r, 0) < 2 or not 0 <= k < spans[r] for r, k in rec.accepted.items()):
                     raise ValueError("invalid draft verification")
-                width = len(measured.intersection(rec.accepted))
+                width = sum(1 for s in rec.spans if s.request in measured
+                            and s.request in rec.accepted and not rec.padded_draft(s))
                 if width:
                     widths[width] += 1
                     if width >= target:

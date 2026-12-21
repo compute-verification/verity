@@ -19,7 +19,7 @@ from typing import Literal, Protocol
 
 import numpy as np
 
-from ..compiler.plan import Advised, CallId, Output, Planned, Source, StepPlan, Tokens, Weights
+from ..compiler.plan import Advised, CallId, Constant, Output, Planned, Source, StepPlan, Tokens, Weights
 from ..errors import Refused, where
 from ..kernels.kernel import Argument, Columns, Copied, Entry, Gather, Indexed, Paged, Rows, ViewRule, Window, Wired
 from .torch_ops import ALLOCATIONS, COPIES, FILLS, METADATA, VIEWS
@@ -333,7 +333,7 @@ def _by_value(plan: StepPlan, rank: int, k: int, place: Argument, rows: range | 
               reader: Reader, prior: PriorRows | None = None) -> None:
     """Hold a carried port (`Argument.carried`) row by row: each output piece of this rank, as its writer's
     port held it as that launch ended, element for element, the wider's high bits zero; its prompt tokens and advised
-    rows passed over."""
+    rows passed over. Check V2 placeholder tokens as zero even when shifted into the draft pass."""
     if place.rows is not Rows.PER_TOKEN or rows is None:
         raise Refused("launch-diverged", f"carried {place.argument} is not one row a token")
     got = reader.read(rank, k, place.argument, False)
@@ -342,6 +342,12 @@ def _by_value(plan: StepPlan, rank: int, k: int, place: Argument, rows: range | 
     for piece in pieces:
         if isinstance(piece, (Tokens, Advised)):
             at += piece.rows.stop - piece.rows.start if isinstance(piece, Tokens) else piece.rows
+            continue
+        if isinstance(piece, Constant) and piece.bits == 32 and piece.words and not any(piece.words):
+            end = at + len(piece.words)
+            if got[at:end].shape != (len(piece.words), 1) or np.any(_unsigned(got[at:end])):
+                raise Divergence("carried-value", f"expected zero draft placeholders at rows {at}:{end} of {place.argument}")
+            at = end
             continue
         if not isinstance(piece, Output) or piece.call.rank != rank or piece.columns is not None:
             raise Refused("launch-diverged", f"unsupported source {piece} of carried {place.argument}")

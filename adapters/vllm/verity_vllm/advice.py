@@ -87,6 +87,15 @@ class Step:
     launch_tokens: int
     accepted: Mapping[int, int]
 
+    def padded_draft(self, span: Span) -> bool:
+        """V2 sometimes extends a single remaining input to a full verification.
+
+        A newly added or resumed row has no proposals. The scheduler marks
+        its placeholder slots as drafts and the runner initializes them to
+        zero. The first span starts at zero or its newly cached prefix.
+        """
+        return span.request in self.accepted and span.start == self.cached.get(span.request, 0)
+
 
 @dataclass(frozen=True, kw_only=True)
 class Finish:

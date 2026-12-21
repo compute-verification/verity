@@ -387,6 +387,11 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
         raise Refused("advice-malformed", f"step {step.step}: {len(rows)} tokens launched at {step.launch_tokens}")
     rows += [None] * (step.launch_tokens - len(rows))
     head, cont, verifies = _heads(c.drafting is not None, requests, step, carry.sampled_through)
+    padded = [s for s in step.spans if step.padded_draft(s)]
+    for s in padded:
+        last = carry.sampled_through.get(s.request, requests[s.request].prompt_tokens - 1)
+        if not c.drafting or s.length != c.drafting.tokens + 1 or last != s.start:
+            raise Refused("advice-malformed", f"step {step.step}: invalid padded verification of request {s.request}")
     fmt = "greedy" if all(requests[s.request].sampling is Sampling.GREEDY for s in step.spans) else "seeded"
     tokens = {k: dict(v) for k, v in carry.tokens.items()}
     caches = {k: dict(v) for k, v in carry.caches.items()}
@@ -397,6 +402,12 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     for rank, model in enumerate(dispatch.models):
         emits: dict[int, tuple[Output, ...]] = {}
         p = RankPlanner(dispatch, step.step, rank, caches)
+        for span in padded:
+            # V2 RequestState.add_request clears the draft buffer even on
+            # resumption. Never bind the placeholders to preemption's drafts.
+            history = tokens.setdefault((rank, span.request), {})
+            for j in range(1, span.length):
+                history[span.start + j] = Constant(words=(0,), bits=32)
         env = p.inputs(rows, requests, tokens)
         p.run(at.program("target")(model, at), env, rows, step.spans)
         h = p.select(env, head)
@@ -440,7 +451,7 @@ def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step,
         # sampled output tokens to recompute. Its last row alone supplies logits.
         tail = (s.request not in step.accepted and step.cached.get(s.request) == s.start
                 and sampled_through.get(s.request) == s.start + s.length - 1)
-        if drafting and s.start >= requests[s.request].prompt_tokens and not tail:
+        if drafting and (s.start >= requests[s.request].prompt_tokens or step.padded_draft(s)) and not tail:
             verifies = True
             accepted = step.accepted.get(s.request)
             if accepted is None or not 0 <= accepted < s.length:

@@ -188,7 +188,8 @@ decoding. After successful replay the session reads the same closed advice
 and writes `decode_batches.json`. Each measured workload must reach its
 requested concurrency in at least two different replay blocks. A request
 counts once per step when the scheduler verified drafts, even if none were
-accepted. Prompt rows, boundary probes and launch padding add nothing. A
+accepted. Prompt rows, boundary probes, launch padding and placeholder
+drafts for a one-token prefix-cache suffix add nothing. A
 shortfall fails the phase as `decode-batch-short` while preserving the
 individual replay verdicts. This measures whether the test reached a chosen
 width. A saturation study still needs a load sweep.
