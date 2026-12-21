@@ -74,6 +74,14 @@ python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokeniz
   --prefix-policy isolated --response-mode stream
 ~~~
 
+For closed-loop latency, add `--max-concurrency 1` to both the traffic preview
+and `session.py job`. For example, `8x256x32` becomes `8x256x32@1/256`.
+Each pass still serves eight distinct prompts. With no scheduled arrivals, the
+next request starts after the previous one finishes. This measures sequential
+service latency, not peak throughput. The limit never increases an existing
+`@C` value and leaves vLLM batching settings unchanged. With scheduled traffic,
+the client may queue requests, so check dispatch lag before interpreting latency.
+
 ### Comparing prompt profiles
 
 To test whether repeat drift depends on input content, pass one profile per workload.
