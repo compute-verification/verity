@@ -29,6 +29,20 @@ vLLM hash algorithm and process hash seed when restoring cached state.
 
 Every failure is one `Refused(reason, detail)`. `verity_vllm/errors.py` lists the reasons.
 
+## Start recording after warmup
+
+For isolated benchmark traffic, add `"deferred": true` to the recorder plugin JSON.
+Use a fresh private store. Run warmup, wait for all responses to finish, create the
+empty file `<store>/start`, then send the first request to record. The next admission
+or step checks that no scheduler requests or batches remain. Recording then stays on,
+even if the file is removed. Check for the first epoch and verify its outputs before
+counting a trial. Omit the option to record immediately.
+
+The hooks and pins remain installed throughout. Allocations during warmup are tracked
+so the first boundary can copy cached KV rows from earlier traffic on every rank.
+Use only inputs approved for capture, including warmup. This is neither a privacy
+boundary nor a stock vLLM control.
+
 ## Try it
 
 ~~~sh

@@ -42,24 +42,29 @@ def record(environ: Mapping[str, str]) -> Callable[[], None] | None:
         return None
     try:
         doc = json.loads(value)
-        if sorted(doc) != _KEYS or type(doc["every_steps"]) is not int or doc["every_steps"] < 1 \
+        if not isinstance(doc, dict):
+            raise ValueError("expected a JSON object")
+        deferred = doc.pop("deferred", False)
+        if type(deferred) is not bool or sorted(doc) != _KEYS or \
+                type(doc["every_steps"]) is not int or doc["every_steps"] < 1 \
                 or not all(isinstance(doc[k], str) for k in ("configuration", "extensions", "store")):
             raise ValueError(sorted(doc))
     except (ValueError, TypeError) as e:
         raise Refused("configuration-malformed", f"{ENV}: a JSON object of configuration, store, extensions "
-                                                 f"(module:attribute) and every_steps (a positive integer): {e}") from e
+                                                 f"(module:attribute) and every_steps (a positive integer), optional deferred "
+                                                 f"(boolean): {e}") from e
     configuration = load(doc["configuration"])
     return start(configuration, Path(doc["store"]), doc["every_steps"], environ,
-                 arming.named(ENV, doc["extensions"]).serving(configuration.build.vllm))
+                 arming.named(ENV, doc["extensions"]).serving(configuration.build.vllm), deferred=deferred)
 
 
 def start(configuration: Configuration, store: Path, every_steps: int, environ: Mapping[str, str],
-          serving: Serving) -> Callable[[], None]:
+          serving: Serving, *, deferred: bool = False) -> Callable[[], None]:
     """Arm ``serving``'s pins and hook the engine core through its API, which records its epochs in ``store`` with a
     boundary every ``every_steps`` steps; the returned function undoes both. An engine core refuses a device or build
     that is not the configuration's (`advice.check_served`)."""
     disarm = arming.arm(configuration, serving)
-    recorder = Recorder(configuration, store, every_steps, environ, serving)
+    recorder = Recorder(configuration, store, every_steps, environ, serving, deferred=deferred)
     restore = hooks.install(serving.sites, serving.api.wrappers(recorder))
 
     def stop() -> None:
@@ -73,7 +78,8 @@ class Recorder:
     the boundaries. The build's wrappers (`VllmApi.wrappers`) call it."""
 
     def __init__(self, configuration: Configuration, store: Path, every_steps: int, environ: Mapping[str, str],
-                 serving: Serving) -> None:
+                 serving: Serving, *, deferred: bool = False) -> None:
+        self.deferred = deferred
         self.configuration, self.store, self.every, self.environ = configuration, store, every_steps, environ
         self.serving, self.api = serving, serving.api
         self.core: Any = None
@@ -88,13 +94,21 @@ class Recorder:
         return self.trace if self.core is not None and scheduler is self.core.scheduler else None
 
     def adopt(self, core: Any) -> None:
-        """Record ``core`` from the first request it is given or step it runs: vLLM loads plugins inside the engine
+        """Adopt ``core`` at its first request or step, even if trace creation is deferred. vLLM loads plugins inside the engine
         core's own construction where the core runs in a process of its own, so no wrap of it is in force there."""
         if self.core is None:
             self.core, self.boundaries = core, Boundaries(core, self.api)
-            self._open()
         elif core is not self.core:
             raise Refused("setting-mismatch", "a second engine core in one process: the store records one engine")
+
+        if self.trace is None:
+            if self.deferred:
+                # Keep tracking allocations from the first admission so boundary zero includes warm KV rows.
+                if not (self.store / "start").exists():
+                    return
+                if core.batch_queue or core.scheduler.requests:
+                    raise Refused("boundary-unrecordable", "deferred recording requires a drained engine")
+            self._open()
 
     def handed_out(self, pool: Any, blocks: Sequence[int]) -> None:
         if self.boundaries is not None:
@@ -104,7 +118,9 @@ class Recorder:
         """Whether a boundary falls before ``core``'s next step: the epoch's first, one every ``every_steps`` steps, or
         the epoch asked to stop."""
         self.adopt(core)
-        assert self.trace is not None and self.layout is not None
+        if self.trace is None:
+            return False
+        assert self.layout is not None
         return self.boundary_number < 0 or self.layout.stop.exists() or \
             self.trace.scheduled - self.since >= self.every
 
