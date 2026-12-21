@@ -36,7 +36,7 @@ REPO = "compute-verification/verity"
 FIELDS = {"repo", "recipe", "key", "commit", "gpus", "cpus", "memoryGiB", "minutes", "argv"}
 RANGES = {"gpus": (1, 8), "cpus": (1, 16), "memoryGiB": (4, 128), "minutes": (1, 240)}
 HOME = base.PILOT / "repo-worker"
-PINNED = {"vcf-job-run.sh": "359931850daac49e9861e6860246cfea5b25c1b94ec26d618dc052b6a737f61b", "repo_run_box.py": "32a61c6392a658e6f47e48b9c920bb3f1411d5144d8a5db5b835ac68e27d9b56"}
+PINNED = {"vcf-job-run.sh": "7b716439548f81576c3d2f5df0eccb48998a0ed590aa363a970c5445d544293b", "repo_run_box.py": "32a61c6392a658e6f47e48b9c920bb3f1411d5144d8a5db5b835ac68e27d9b56"}
 SHORTEST_S = G.box_s(1)
 CANARY = {"repo": REPO, "recipe": RECIPE, "key": "train-smoke-1220-01", "commit": "b2192ad2b295715344efb9395f5b3a5dfc8af5ac",
           "gpus": 1, "cpus": 2, "memoryGiB": 16, "minutes": 5, "argv": ["python", "-c", (

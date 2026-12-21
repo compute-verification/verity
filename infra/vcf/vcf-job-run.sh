@@ -45,17 +45,24 @@ say "job $ID"
 n=0
 while [ $n -lt $(((PEND + MIN) * 4 + 40)) ]; do
   n=$((n + 1)); sleep 15
-  st=$("${S[@]}" "squeue -h -j $ID -o %T 2>/dev/null" 2>/dev/null | head -n 1)
-  [ -n "$st" ] || break
+  # An ssh call that fails says nothing of the job: only the queue's own answer, which ends with READ, counts as one.
+  q=$("${S[@]}" "squeue -h -j $ID -o %T 2>/dev/null; echo READ" 2>/dev/null)
+  case "$q" in *READ) ;; *) continue;; esac
+  st=$(printf '%s\n' "$q" | head -n 1); [ "$st" != READ ] || break
   if [ "$st" = PENDING ] && [ $n -ge $((PEND * 4)) ]; then
     say "still pending after $PEND min: cancelled"; "${S[@]}" "scancel $ID" 2>/dev/null; sleep 15; break
   fi
   [ $((n % 8)) = 0 ] && say "state $st"
 done
-"${S[@]}" "sacct -n -X -P -j $ID -o JobID,State,ExitCode,NodeList,Submit,Start,End,Elapsed,AllocTRES 2>/dev/null | head -n 1" > "$OUT/sacct.txt" 2>/dev/null
+copied=no
+for try in 1 2 3 4 5 6; do
+  "${S[@]}" "sacct -n -X -P -j $ID -o JobID,State,ExitCode,NodeList,Submit,Start,End,Elapsed,AllocTRES 2>/dev/null | head -n 1" > "$OUT/sacct.txt" 2>/dev/null
+  if [ -s "$OUT/sacct.txt" ] && "${S[@]}" "cd '$D' && tar -cf - out.txt err.txt \$(ls result 2>/dev/null | sed 's#^#result/#')" 2>/dev/null | tar --no-same-owner -C "$OUT" -xf -; then copied=yes; break; fi
+  sleep $((try * 10))
+done
 say "ended: $(cut -c1-200 < "$OUT/sacct.txt")"
-"${S[@]}" "cd '$D' && tar -cf - out.txt err.txt \$(ls result 2>/dev/null | sed 's#^#result/#')" 2>/dev/null | tar --no-same-owner -C "$OUT" -xf - || say "the copy of the output failed"
-"${S[@]}" "rm -rf '$D'; rmdir verity-jobs 2>/dev/null; true" 2>/dev/null
+# What was not copied stays on the cluster, for a person to fetch.
+if [ $copied = yes ]; then "${S[@]}" "rm -rf '$D'; rmdir verity-jobs 2>/dev/null; true" 2>/dev/null; else say "the copy of the output failed: left in $D"; fi
 say "output in $OUT: $(ls "$OUT" | tr '\n' ' ')"
 [ -n "${SEND:-}" ] || exit 0
 bash "$(dirname "$0")/vcf-publish.sh" "$OUT" "$SEND" 2>&1 | while read -r l; do say "$l"; done
