@@ -43,11 +43,11 @@ the third row to Core’s causality relation.
 ## What is fixed
 
 * **Task.** Continue the width-256 six-block decoder after 2,048 updates.
-  Use the [enwik8-v1 protocol](../../calibration/learning/README.md#matched-reference-frontier-enwik8-v1).
-  Gain is +10% equivalent pretraining compute. For each of ten estimates
-  (two methods, each with all four reference seeds or one omitted), require
-  seven of eight starts to hit its threshold. A missing threshold gives no
-  hit. Use the more conservative integer cutoff when converting to micro-bpb.
+  Use the [enwik8-v1 protocol](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1).
+  The target is a 10% gain in equivalent pre-training compute. Each of ten
+  estimates (two methods, each with all four reference seeds or one omitted)
+  requires seven hits in eight starts. A missing threshold gives no hit.
+  Use the more conservative integer cutoff when converting to micro-bpb.
   Failure to establish a pass need not establish a miss.
 * **Causality.** X contains the initial checkpoint including its initial BF16
   projection views, allowed training text and predetermined randomness.
