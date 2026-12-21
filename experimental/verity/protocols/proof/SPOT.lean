@@ -5,15 +5,18 @@ open Verity (Bits Message)
 
 variable {I : Inputs} {n : Nat} {S : Type}
 
-/-- Common two-stage SPOT order. Its caller owns the earlier declaration. -/
-def spot (first second : Nat)
-    (commit : Expr (Bits first → I prover → Message n))
-    (derive : Expr (Bits first → Bits n → Bits second → Option S))
+/-- The parent binds stage-one block boundaries before sampling.
+    Stage one samples blocks and commits to the remaining boundaries of
+    their stage-two blocks. Stage two samples from those blocks for proof.
+    Each challenge supplies fresh bits to the sampling design. -/
+def spot (stageOneBits stageTwoBits : Nat)
+    (commit : Expr (Bits stageOneBits → I prover → Message n))
+    (derive : Expr (Bits stageOneBits → Bits n → Bits stageTwoBits → Option S))
     : Script I (Expr (Option S)) := do
-  let group ← random first
-  let digest ← publish (commit <*> group)
-  let member ← random second
-  let request := derive <*> group <*> digest <*> member
+  let stageOneChallenge ← random stageOneBits
+  let commitment ← publish (commit <*> stageOneChallenge)
+  let stageTwoChallenge ← random stageTwoBits
+  let request := derive <*> stageOneChallenge <*> commitment <*> stageTwoChallenge
   check ((fun x _ => x.isSome) <$> request)
   return request
 

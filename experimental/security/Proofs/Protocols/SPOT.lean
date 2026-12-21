@@ -61,10 +61,10 @@ theorem spot_order {I : Exchange.Inputs} {S : Type} {a n b : Nat}
   let read (w i : Nat) : Option (Bits w) := lookup h ⟨i,w⟩
   change (do
     let f ← derive.run h
-    let group ← lookup h ⟨prior.messages.size,a⟩
-    let root ← read n (prior.messages.push _).size
-    let member ← read b ((prior.messages.push _).push _).size
-    return f group root member) = _
+    let stageOneChallenge ← lookup h ⟨prior.messages.size,a⟩
+    let commitment ← read n (prior.messages.push _).size
+    let stageTwoChallenge ← read b ((prior.messages.push _).push _).size
+    return f stageOneChallenge commitment stageTwoChallenge) = _
   simp only [Array.size_push]
   rfl
 

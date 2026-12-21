@@ -10,7 +10,16 @@ A construction is a function. Its arguments choose the other constructions and f
 
 [Composition](protocols/Composition.lean) appends rounds in sequence or starts two children at the same round with distinct indices. In each round, all parties send before any party receives. The next step begins when the longer child ends. A checkpoint closes a period. A subsequent period can refer to earlier messages explicitly.
 
-Consider [SPOT](protocols/proof/SPOT.lean). The verifier sends random bits for the first selection. The prover replies with a commitment. The verifier sends fresh bits for the second selection. The parent supplies a function that combines both challenges and the commitment with the declaration to derive a proof request. The proof protocol receives that expression without another message. Its construction determines the replies and checks.
+### How SPOT samples blocks
+
+Each [SPOT](protocols/proof/SPOT.lean) stage has a partition into blocks and a sampling design. Each stage-two block lies inside a single stage-one block. Before sampling, the prover commits to the values at the boundaries of all stage-one blocks.
+
+1. **Stage one.** The verifier sends a random challenge that selects stage-one blocks. Within those blocks, the prover commits to the remaining boundary values of the stage-two blocks.
+2. **Stage two.** A fresh challenge selects stage-two blocks within the sampled stage-one blocks. The proof must establish that their outputs follow from their inputs and that the boundary values agree with the commitments.
+
+The parent supplies the initial commitment and the function that derives the proof request from the declaration, both challenges and the intervening commitment. Passing the request to the proof protocol adds no message.
+
+## What each component supplies
 
 | Component | What the code fixes | What the caller supplies |
 |---|---|---|

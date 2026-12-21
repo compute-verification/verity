@@ -5,8 +5,8 @@ import security.Definitions.Protocols.SPOT
 namespace Verity.Properties
 open Exchange
 
-/-- The request that SPOT passes to its child uses the two challenges
-    and the commitment in between, all from the same transcript. -/
+/-- The proof request uses the stage-one challenge, the intervening
+    commitment and the stage-two challenge from one transcript. -/
 def SPOT {I : Exchange.Inputs} {S : Type} {a n b : Nat}
     (commit : Expr (Bits a → I prover → Message n))
     (derive : Expr (Bits a → Bits n → Bits b → Option S))
@@ -18,9 +18,9 @@ def SPOT {I : Exchange.Inputs} {S : Type} {a n b : Nat}
     [⟨prior.messages.size,a⟩, ⟨prior.messages.size+1,n⟩, ⟨prior.messages.size+2,b⟩] ∧
   ∀ h, request.run h = do
     let f ← derive.run h
-    let group ← lookup h ⟨prior.messages.size,a⟩
-    let root ← lookup h ⟨prior.messages.size+1,n⟩
-    let member ← lookup h ⟨prior.messages.size+2,b⟩
-    return f group root member
+    let stageOneChallenge ← lookup h ⟨prior.messages.size,a⟩
+    let commitment ← lookup h ⟨prior.messages.size+1,n⟩
+    let stageTwoChallenge ← lookup h ⟨prior.messages.size+2,b⟩
+    return f stageOneChallenge commitment stageTwoChallenge
 
 end Verity.Properties

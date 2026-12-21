@@ -25,8 +25,8 @@ def correct (i : Fin 2) (row : Row) : Bool :=
     (i != 0 || atWord (96+j) == 0) &&
     (atWord j + atWord (48+j)) % 65536 == atWord (144+j)
 
--- The first challenge requests a replay block. Fix its two calls before
--- seeing the second challenge. Only the selected opening goes to the check.
+-- Each stage-one block contains two calls, each a stage-two block.
+-- Commit to both calls before the stage-two challenge selects one to open.
 structure Replay where
   fixed : Epoch
   opened : Epoch
@@ -34,8 +34,8 @@ structure Replay where
 abbrev Inputs := Exchange.roles Replay Unit Unit Unit
 
 structure Selection (k : Nat) where
-  group : Fin 2
-  index : Fin 2
+  stageOneBlock : Fin 2
+  stageTwoBlock : Fin 2
   roots : Bits (2*k)
 
 def audit {k : Nat} (commit : Rows.Commit 3072 1536 k) : Exchange.Script Inputs Unit := do
@@ -45,10 +45,11 @@ def audit {k : Nat} (commit : Rows.Commit 3072 1536 k) : Exchange.Script Inputs 
     (pure fun first roots second => do
       return (⟨← pick first,← pick second,roots⟩ : Selection k))
   let opening ← Exchange.message? Exchange.prover [Exchange.verifier]
-    ((fun st w => st.bind fun s => some (Rows.encode (w.opened s.group s.index)).get) <$> request)
+    ((fun st w => st.bind fun s => some (Rows.encode (w.opened s.stageOneBlock s.stageTwoBlock)).get) <$> request)
   let verify := fun (st : Option (Selection k)) msg (_ : Unit) => st.any fun s =>
     let row : Row := Rows.decode msg
-    Rows.check commit (word s.roots) (fun _ : Fin 1 => s.index) (fun _ => row) && correct s.index row
+    Rows.check commit (word s.roots) (fun _ : Fin 1 => s.stageTwoBlock) (fun _ => row) &&
+      correct s.stageTwoBlock row
   Exchange.check (verify <$> request <*> opening)
 
 def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit := do
@@ -65,14 +66,14 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
         (s.simulate [Exchange.prover,Exchange.verifier] (fun p _ => x p) (fun _ => tape)).toOption.any
           fun r => r.verdict == some true
       unless run rows rows do throw (IO.userError s!"incorrect replay {g.val}/{i.val}")
-      let change := fun (group index a b : Fin 2) =>
+      let change := fun (stageOneBlock stageTwoBlock a b : Fin 2) =>
         let row := rows a b
         {row with value := fun j =>
-          if a == group && b == index && j.val == 3*48*16 then !row.value j else row.value j}
+          if a == stageOneBlock && b == stageTwoBlock && j.val == 3*48*16 then !row.value j else row.value j}
       -- Change the first output and bind it again. Only arithmetic can catch this.
       let bad := change g i
       if run bad bad then throw (IO.userError "incorrect output passed")
-      -- Sampling makes no assertion about the other call or the other group.
+      -- Sampling makes no assertion about the other call or the other stage-one block.
       unless run rows (change g (i+1)) && run rows (change (g+1) i) do
         throw (IO.userError "unselected opening influenced the verdict")
       -- Change only the blind. Arithmetic still holds, but the commitment must fail.

@@ -28,11 +28,12 @@ Lean derives the requests again before checking the replies. For each
 different halves of the same rotation. The second attention call must
 read both cache writes in order, even if the values happen to coincide.
 
-The test prepares both blocks up front and exercises all four challenge
-pairs. SPOT selects one block, the prover commits to both calls in it,
-and SPOT selects one call to open. Changing the blind or committing to
-an incorrect sum must fail. Changing an unrequested opening must leave
-the verdict unchanged. This runs with HM96 and transparent commitments.
+The test prepares both stage-one blocks up front and exercises all four
+challenge pairs. Stage one selects a block and the prover commits to its
+two calls. Each call is a stage-two block. Stage two selects one to open.
+Changing the blind or committing to an incorrect sum must fail. Changing
+an unrequested opening must leave the verdict unchanged. This runs with
+HM96 and transparent commitments.
 
 This example supports only the toy model's direct root calls. It checks
 the selected opening by re-executing a 16-bit sum. It does not authenticate
@@ -41,7 +42,7 @@ Flock. The Flock example below checks a different workload.
 
 ## SPOT with the plain Flock verifier
 
-[The replay](flock/Run.lean) runs one SPOT level using the recorded
+[The replay](flock/Run.lean) runs one SPOT stage using the recorded
 plain-tree session. SPOT derives the statement from the public files,
 commitment and challenge before reading the session. [Connect.pinned and
 Connect.verified](flock/Connect.lean) tie a positive verdict to that
@@ -62,7 +63,7 @@ directory, which defaults to that location under the first argument.
 bash evidence/flock/replay.sh "$VERITY_CHECKOUT" "$PLAIN_TREE"
 ```
 
-**What is committed.** In this one-level construction SPOT checks the
+**What is committed.** In this single-stage construction SPOT checks the
 SHA-512 digest of the public file before using the challenge. Each block has
 three salted HM96 commitments in that file. Flock packs selected blocks into
 its table. [Rows.sampled](flock/Rows.lean) transfers openings from the
@@ -147,9 +148,9 @@ bash evidence/joint/run.sh "$VERITY_CHECKOUT" "$FLOCK_CIRCUIT" "$STAGE"
    commitments. Widen each BF16 word to FP32 and bind the registered vector
    to the same P2 store used by both memory checks.
 2. Bind the prior digest, fresh work salt, registration, public file and
-   ordered Pearl+ roots before sampling. [SPOT](joint/Audit.lean)
-   selects 24 heads, fixes a digest of their published rows and selects 16
-   from those 24. The second sample uses original head addresses. This
+   ordered Pearl+ roots before sampling. In [SPOT](joint/Audit.lean),
+   stage one selects 24 heads and the prover commits to their published rows.
+   Stage two selects 16 of those 24 heads using the original head addresses. This
    exercises nested sampling on one table. It adds no hidden interior rows.
 3. The [plain Flock verifier](Constructions/Flock/Plain.lean) checks the
    fresh session and both proof frames. The CPU prover and local Rust

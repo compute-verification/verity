@@ -2,6 +2,8 @@
 
 Put the implementation in [verity/](verity/README.md). Use `circuits/` for the circuit language, `commitments/` for shared commitment operations, `protocols/` for pure protocol functions and `runtime/` for party execution. Start with [one period](verity/protocols/Verity.lean). Keep concrete proof systems, device integrations and workload examples in [evidence/](evidence/README.md). Core must build without importing security claims or examples. The first two layers must pass `bash check.sh --review` with no evidence directory. A child proof format belongs with its concrete construction.
 
+Use **stage-one blocks** and **stage-two blocks** for SPOT. Each stage has a sampling design. A challenge supplies the randomness that selects blocks. Use inner and outer for recursion.
+
 Use **materialization, causality and complexity** as the shared vocabulary for resource accounting. When drafting or reviewing a claim, answer the [three questions](README.md) and check the [proof obligations](security/README.md#how-to-read-a-resource-claim). Mark each answer as proved, assumed or open. Apply the questions to the argument as a whole. An individual protocol may establish only one part.
 
 Read [the argument](README.md#the-argument), [the hardware model](security/Proofs/HARDWARE.md) and [the two-period example](security/Proofs/Examples/Blocks.lean) before changing a resource claim.

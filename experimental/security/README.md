@@ -139,7 +139,9 @@ $$
 \langle P,V\rangle=1 \quad\Longrightarrow\quad S\cap M=\varnothing.
 $$
 
-Suppose the history before sampling fixes $M$, and at each history any fixed nonempty set has miss probability at most $\epsilon$ over fresh challenges. [Lean bounds](Proofs/Protocols/SPOT.lean) the probability of a positive verdict with $M\ne\varnothing$ by $\epsilon$ plus the probability that the implication fails. The [two-stage script](Properties/SPOT.lean) orders the first challenge, intermediate commitment and second challenge. Each stage needs its own justification of binding and freshness.
+Suppose the history before sampling fixes $M$, and at each history any fixed nonempty set has miss probability at most $\epsilon$ over fresh challenges. [Lean bounds](Proofs/Protocols/SPOT.lean) the probability of a positive verdict with $M\ne\varnothing$ by $\epsilon$ plus the probability that the implication fails.
+
+In [two-stage SPOT](../verity/README.md#how-spot-samples-blocks), $S$ consists of stage-two blocks sampled within the selected stage-one blocks. The [ordering theorem](Proofs/Protocols/SPOT.lean) places the prover’s commitment between the two challenges. Each stage needs its own justification of binding and freshness.
 
 ### 4. PoUW
 
