@@ -35,6 +35,29 @@ engine invocation arguments and window rules. `benchmark.py` owns engine lifetim
 the evidence from the same preparation path. `session.py` validates the workload list before
 starting the build or staging the checkpoint.
 
+### Readable first-token control
+
+Uniform random token IDs are useful for shape stress but can include control tokens.
+To isolate content, compare identical `Rx256xO` plans under the default `original` profile
+and `--prompt-profile shipping` (shell variable `SERVING_PROMPT_PROFILE`). The latter
+asks which city a truck is headed to using a synthetic 16-row shipping manifest. It
+uses the same prompt length, request seed, output budget, arrival times and cache policy.
+The reference city with its leading space encodes as one ordinary token after the question.
+A generation budget of one tests the first output token. Longer budgets continue past the
+reference answer. Use this control to test repeatability. Quality and representative traffic require separate tests.
+
+~~~sh
+python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokenizer.json \
+  --workloads 1x256x1,8x256x1,1x256x1,8x256x1 --prompt-profile shipping \
+  --prefix-policy isolated --response-mode stream
+~~~
+
+Run the round-trip regression with `GLM53_TOKENIZER_JSON=DIR/tokenizer.json python -m pytest tests/benchmarks/serving/test_prompts.py`.
+Only this profile needs the `tokenizers` package and the pinned GLM-5.3 tokenizer for CPU preview.
+The live runner reads it from the checkpoint. A mismatched file, wrong shape or special token
+fails the run. The profile is part of launch provenance. Uniform and readable passes cannot
+form a performance pair.
+
 ## Interleaved control
 
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
