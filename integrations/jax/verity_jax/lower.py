@@ -1,4 +1,4 @@
-"""Lower closed FP32 Jaxprs directly into the shared Verity builder."""
+"""Lower closed Jaxprs directly into the shared Verity builder."""
 
 from math import prod
 
@@ -20,9 +20,11 @@ F = Value(32)
 
 
 def tensor(v):
-    if v.aval.dtype != np.float32 or not v.aval.size:
-        raise NotImplementedError(f"expected nonempty FP32, got {v.aval}")
-    return Array(v.aval.size, F)
+    if v.aval.dtype not in (np.float32, np.int32, np.bool_) or not v.aval.size:
+        raise NotImplementedError(
+            f"expected nonempty FP32, int32 or bool, got {v.aval}"
+        )
+    return Array(v.aval.size, Value(1) if v.aval.dtype == np.bool_ else F)
 
 
 def definition(name, types, result, body):
@@ -62,9 +64,9 @@ def emit(builder, graph, args, path):
     def get(v):
         if not isinstance(v, Literal):
             return env[v]
-        if v.aval.shape:
+        if v.aval.shape or v.aval.dtype == np.bool_:
             raise NotImplementedError("pass literal arrays explicitly")
-        bits = int(np.float32(v.val).view(np.uint32))
+        bits = int(np.asarray(v.val, dtype=v.aval.dtype).view(np.uint32))
         if bits not in literals:
             literals[bits] = builder.call(const(32, bits)).reshape(tensor(v))
         return literals[bits]
@@ -183,7 +185,69 @@ def view(x, shape, target, axes):
         )
         for index in np.ndindex(*(d for d, _ in dims))
     ]
-    return Coll(Array(prod(target), F), concat(parts))
+    return Coll(Array(prod(target), x.type.elem), concat(parts))
+
+
+def indices(b, n):
+    if n > 65536:
+        raise NotImplementedError("index vector too large")
+    return Coll(Array(n, F), concat([b.call(const(32, i)).refs for i in range(n)]))
+
+
+def indexed(b, e, xs, site):
+    """In-range row lookup and its transpose. Repeated updates fold in token order."""
+    table, ids, *updates = xs
+    p = e.params
+    shape, idx = [v.aval.shape for v in e.invars[:2]]
+    scatter = bool(updates)
+    d = p["dimension_numbers"]
+    if (
+        len(shape) != 2
+        or idx[-1:] != (1,)
+        or tuple(d) != ((len(idx) - 1,), (0,), (0,), (), ())
+        or p["mode"].name != "PROMISE_IN_BOUNDS"
+        or e.invars[0].aval.dtype != np.float32
+        or e.invars[1].aval.dtype != np.int32
+        or (
+            scatter
+            and (
+                e.invars[2].aval.shape != idx[:-1] + shape[1:]
+                or e.invars[2].aval.dtype != np.float32
+            )
+        )
+        or (not scatter and p["slice_sizes"] != (1, shape[1]))
+    ):
+        raise NotImplementedError("expected in-bounds embedding rows")
+    n, width = shape
+    tokens = prod(idx)
+    row = Array(width, F)
+    tab = table.reshape(Array(n, row))
+    keys = indices(b, n)
+
+    def fold(inner, acc, i, v, key):
+        match = inner.call(P.I32Eq, i, key)
+        if scatter:
+            v = inner.batch(P.F32Add, acc, v, axes=(0, 0))
+        y = inner.batch(P.SelectF32, match, v, acc, axes=(None, 0, 0))
+        return tuple_of(y, match)
+
+    step = definition(site + "_row", [row, F, row, F], Tuple(row, Value(1)), fold)
+
+    def lookup(inner, key, initial, keys, rows):
+        return inner.scan(step, initial, [keys, rows], [key])[0]
+
+    size = tokens if scatter else n
+    fn = definition(site, [F, row, Array(size, F), Array(size, row)], row, lookup)
+    if scatter:
+        return b.batch(
+            fn,
+            keys,
+            tab,
+            ids,
+            updates[0].reshape(Array(tokens, row)),
+            axes=(0, 0, None, None),
+        )
+    return b.batch(fn, ids, tab[0], keys, tab, axes=(0, None, None, None))
 
 
 def operation(b, e, xs, site):
@@ -196,6 +260,54 @@ def operation(b, e, xs, site):
         and e.invars[0].aval.dtype == e.outvars[0].aval.dtype
     ):
         return xs[0]
+    types = [v.aval.dtype for v in e.invars]
+    if op in ("gather", "scatter-add"):
+        return indexed(b, e, xs, site)
+    if (
+        op == "slice"
+        and len(shape) == 2
+        and p["strides"] in (None, (1, 1))
+        and shape[0] == shapes[0][0]
+    ):
+        return Coll(
+            tensor(e.outvars[0]),
+            strided_view(
+                xs[0], p["start_indices"][1], shape[1], shapes[0][1], 1, prod(shape)
+            ),
+        )
+    if op == "iota" and p["dtype"] == np.int32:
+        axis = p["dimension"]
+        return view(indices(b, shape[axis]), (shape[axis],), shape, [axis])
+    if op in ("le", "eq") and types == [np.int32, np.int32]:
+        args = [
+            view(x, s, shape, range(len(shape) - len(s), len(shape)))
+            for x, s in zip(xs, shapes, strict=True)
+        ]
+        return b.batch(P.I32Eq if op == "eq" else P.I32Le, *args, axes=(0, 0))
+    if (
+        op == "convert_element_type"
+        and types == [np.bool_]
+        and e.outvars[0].aval.dtype == np.float32
+    ):
+        return b.batch(
+            P.SelectF32,
+            xs[0],
+            b.call(const(32, 0x3F800000)),
+            b.call(const(32, 0)),
+            axes=(0, None, None),
+        )
+    if op == "select_n" and types == [np.bool_, np.float32, np.float32]:
+        return b.batch(P.SelectF32, xs[0], xs[2], xs[1], axes=(0, 0, 0))
+    if op not in (
+        "broadcast_in_dim",
+        "transpose",
+        "reshape",
+        "copy",
+        "stop_gradient",
+        "squeeze",
+        "concatenate",
+    ) and any(t != np.float32 for t in types):
+        raise NotImplementedError(f"unsupported operand types for {op}")
     if op == "concatenate":
         axis = p["dimension"]
         outer = prod(shape[:axis])

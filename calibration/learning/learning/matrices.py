@@ -1,16 +1,17 @@
-"""Count fixed-shape PyTorch matrix products without running a training job."""
+"""Read projection and backward products from the learner's actual Jaxpr."""
 
 from collections import Counter
 from functools import lru_cache
 from math import prod
 
-import torch
-from torch.nn.attention import SDPBackend, sdpa_kernel
-from torch.utils._python_dispatch import TorchDispatchMode
+import jax
+import jax.numpy as jnp
+from verity_jax import analyze, trace
 
 from . import require
-from .programs.transformer import Decoder
-from .programs.updates import PROGRAMS, adapt, phases, predictor
+from .programs.decoder import Decoder
+from .programs.functional import adapt, materialize, merge, objective
+from .programs.updates import PROGRAMS
 
 
 def pretraining_macs(row, steps):
@@ -25,56 +26,71 @@ def pretraining_macs(row, steps):
     )
 
 
-class Products(TorchDispatchMode):
-    def __init__(self):
-        super().__init__()
-        self.shapes = Counter()
-
-    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
-        if func in (torch.ops.aten.mm.default, torch.ops.aten.bmm.default):
-            x, y = args[:2]
-            self.shapes[x.shape[-2], x.shape[-1], y.shape[-1]] += prod(x.shape[:-2])
-        return func(*args, **(kwargs or {}))
-
-
-def layout(arm, width=256, depth=6, batch=64, context=256):
-    require(not PROGRAMS[arm].dense, "use products for multi-phase programs")
-    with torch.device("meta"):
-        model = adapt(Decoder(width, depth, context), arm)
-        data = torch.zeros(batch, context + 1, dtype=torch.long)
-        return capture(model, data, predictor)
-
-
-def capture(model, data, readout=None):
-    """One forward/backward and optional final readout on a fresh model."""
-    with sdpa_kernel(SDPBackend.MATH):
-        with Products() as forward:
-            loss = model(data)
-        with Products() as backward:
-            loss.backward()
-        with Products() as merge:
-            if readout:
-                readout(model)
-    return forward.shapes, backward.shapes, merge.shapes
-
-
 def macs(shapes):
     return sum(prod(shape) * count for shape, count in shapes.items())
 
 
+def dots(fn, *args):
+    report = analyze(trace(fn, *args))
+    return [
+        (tuple(r["matrix"]["shape"]), r["matrix"]["copies"] * r["repeats"])
+        for r in report["nodes"]
+        if "matrix" in r
+    ]
+
+
+def shapes(ops):
+    total = Counter()
+    for shape, n in ops:
+        total[shape] += n
+    return total
+
+
+def capture(loss, params, frozen, batch, readout=None):
+    inputs = params, frozen, batch
+    forward = shapes(dots(loss, *inputs))
+    joint = shapes(dots(jax.value_and_grad(loss), *inputs))
+    require(joint >= forward, "forward products changed during differentiation")
+    return (
+        forward,
+        joint - forward,
+        shapes(dots(readout, params, frozen)) if readout else Counter(),
+    )
+
+
+def inputs(arm, width, depth, batch, context, dense=False):
+    model = Decoder(width, depth, context)
+    p, f = adapt(model.init(0), arm, 0)
+    if dense:
+        p, f = f, p
+    return (
+        objective(model, arm),
+        p,
+        f,
+        jax.ShapeDtypeStruct((batch, context + 1), jnp.int32),
+    )
+
+
+@lru_cache(None)
+def operations(arm, width, depth, batch, context, dense=False):
+    loss, p, f, x = inputs(arm, width, depth, batch, context, dense)
+    forward = dots(loss, p, f, x)
+    joint = dots(jax.value_and_grad(loss), p, f, x)
+    require(joint[: len(forward)] == forward, "forward order changed")
+    readout = dots(lambda p, f: merge(materialize(p, f, arm, terminal=True)), p, f)
+    return forward, joint[len(forward) :], readout
+
+
+def layout(arm, width=256, depth=6, batch=64, context=256):
+    require(not PROGRAMS[arm].dense, "use products for multi-phase programs")
+    return tuple(map(shapes, operations(arm, width, depth, batch, context)))
+
+
 @lru_cache(None)
 def products(arm, width=256, depth=6, batch=64, context=256):
-    """Repeated batch, one-time work, number of batches already in one-time work."""
-    if not PROGRAMS[arm].dense:
-        f, b, merge = layout(arm, width, depth, batch, context)
-        return f + b, merge, 0
-    with torch.device("meta"):
-        model = adapt(Decoder(width, depth, context), arm)
-        data = torch.zeros(batch, context + 1, dtype=torch.long)
-        # Two adapter batches distinguish the repeating phase from the single dense one.
-        costs = {}
-        for n, *_ in phases(model, arm, 3, 0.003):
-            model.zero_grad(set_to_none=True)
-            f, b, m = capture(model, data, predictor if n == 1 else None)
-            costs[n] = f + b + m
-        return costs[2], costs[1], 1
+    f, b, m = operations(arm, width, depth, batch, context)
+    dense = PROGRAMS[arm].dense
+    if dense:
+        x, y, _ = operations(arm, width, depth, batch, context, True)
+        m = x + y + m
+    return shapes(f + b), shapes(m), int(bool(dense))

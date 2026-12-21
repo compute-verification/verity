@@ -5,11 +5,12 @@ from collections import Counter
 from .. import require
 from ..matrices import macs, pretraining_macs, products
 from ..population import curve
-from .frontier import CHECK
+from .frontier import CHECK, VERSION
 from .reference import validate
 
 
 def records(root, r):
+    require(r.get("task") == VERSION, "wrong learning task")
     sweep = "recipe" in r
     if sweep:
         require(type(r["recipe"]) is int and r["recipe"] >= 0, "unknown recipe")
@@ -68,7 +69,7 @@ def records(root, r):
     return curve(
         root,
         cohort=cohort,
-        profile=f"enwik8-v1-{device}"
+        profile=f"{VERSION}-{device}"
         + (f"-cooldown{r['cooldown']}" if r.get("cooldown") else ""),
         program=f"{program}-{dims[0]}x{dims[1]}",
         seed=r["seed"],

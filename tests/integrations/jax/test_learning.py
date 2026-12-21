@@ -54,6 +54,34 @@ class Learning(unittest.TestCase):
             actual, expected, atol=2e-6, rtol=1e-5, equal_nan=False
         )
 
+    def test_adamw_against_optax(self):
+        from learning.programs.functional import optimizer
+
+        expected = optax.chain(
+            optax.clip_by_global_norm(1.0),
+            optax.adamw(0.003, b2=0.95, weight_decay=0.01),
+        )
+        actual = optimizer("adamw", 0.003)
+
+        def run(tx):
+            p = jnp.array([0.5, 1.0, 2.0])
+            state = tx.init(p)
+            for scale in [0.0, 0.1, 10.0, -0.05] * 4:
+                u, state = tx.update(p * scale, state, p)
+                p = optax.apply_updates(p, u)
+            return p
+
+        np.testing.assert_allclose(run(actual), run(expected), atol=1e-6, rtol=1e-6)
+
+    def test_indexed_adamw(self):
+        fn, (state, frozen, _) = example("full", 4, 1, 2, 1, 1, "adamw", 0.001)
+        actual, expected = evaluate(
+            fn, (state, frozen, jnp.array([[[9, 9, 255]]], jnp.int32))
+        )
+        np.testing.assert_allclose(
+            actual, expected, atol=2e-6, rtol=1e-5, equal_nan=False
+        )
+
     def test_matrix_work(self):
         # Paired PyTorch 2.14 counts at the same batch and architecture.
         expected = {

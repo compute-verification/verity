@@ -25,11 +25,10 @@ def attention(qkv, heads, groups, rope, mask):
         q, k = rotate(q), rotate(k)
     k, v = (jnp.repeat(x, heads // groups, 2) for x in (k, v))
     logits = jnp.einsum("bthd,bshd->bhts", q, k) / d**0.5
-    weights = (
-        jnp.exp(nn.log_softmax(logits + mask))
-        if mask is not None
-        else nn.softmax(jnp.where(jnp.tri(t, dtype=bool), logits, -jnp.inf), -1)
-    )
+    if mask is None:
+        i = jnp.arange(t)
+        mask = jnp.where(i[None, :] <= i[:, None], 0.0, -jnp.inf)
+    weights = jnp.exp(nn.log_softmax(logits + mask))
     return jnp.einsum("bhts,bshd->bthd", weights, v).reshape(b, t, -1)
 
 
@@ -108,26 +107,43 @@ class Decoder:
                 p[k + "down"] = matrix(4 * d, d)
         return jax.tree.map(jnp.asarray, p)
 
-    def __call__(self, p, tokens, *, mask=None):
+    def __call__(self, p, tokens, *, mask=None, observe=None):
         """With a mask the reference recipe takes one-hot tokens and additive attention bias."""
         reference = mask is not None
+
+        def project(x, w):
+            y = x @ w
+            if observe is not None:
+                observe((x, w, y))
+            return y
 
         def linear(x, key):
             if key + ".gain" in p:
                 x = x * p[key + ".gain"]
-            y = x @ p[key]
+            y = project(x, p[key])
             if key + ".a" in p:
-                y = y + (x @ p[key + ".a"]) @ p[key + ".b"]
+                y = y + project(project(x, p[key + ".a"]), p[key + ".b"])
             return y
 
         def norm(x, key):
             if key + ".bias" in p:
                 x = x - x.mean(-1, keepdims=True)
             variance = jnp.mean(x * x, -1, keepdims=True) + 1e-5
-            x = x / jnp.sqrt(variance) if reference else x * jax.lax.rsqrt(variance)
+            x = x / jnp.sqrt(variance)
             return x * p[key + ".weight"] + p.get(key + ".bias", 0.0)
 
-        x = tokens @ p["vocab"] if reference else p["vocab"][tokens]
+        x = (
+            tokens @ p["vocab"]
+            if reference
+            else jax.lax.gather(
+                p["vocab"],
+                tokens[..., None],
+                jax.lax.GatherDimensionNumbers(
+                    offset_dims=(2,), collapsed_slice_dims=(0,), start_index_map=(0,)
+                ),
+                (1, self.width),
+            )
+        )
         if "pos" in p:
             x = x + (
                 p["pos"]
@@ -153,6 +169,6 @@ class Decoder:
                 a, b = jnp.split(h, 2, -1)
                 h = nn.silu(a) * b
             else:
-                h = nn.gelu(h, approximate=reference)
+                h = nn.gelu(h, approximate=True)
             x = x + linear(h, k + "down")
-        return norm(x, "norm") @ p["vocab"].T
+        return project(norm(x, "norm"), p["vocab"].T)

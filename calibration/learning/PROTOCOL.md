@@ -4,7 +4,7 @@
 
 | Stage | Command after `verity calibrate learning` | Next decision |
 |---|---|---|
-| [Calibrate](#matched-reference-frontier-enwik8-v1) | `frontier`, then `regrade` | Which perplexity must a learner reach? |
+| [Calibrate](#matched-reference-frontier-enwik8-jax-v2) | `frontier`, then `regrade` | Which perplexity must a learner reach? |
 | [Train](#continued-pretraining) | `continuation search`, then `continuation confirm` | Which settings will be fixed before testing? |
 | [Score](#continued-pretraining) | `regrade` | Which programs pass the same task on fresh starts? |
 | [Test joint hardness](#test-joint-hardness) | `build`, then `replay-bound` | Could any collection be hard enough to meet the conjecture? |
@@ -15,7 +15,7 @@ Run from the repository root. Substitute `python calibration/learning/run.py` fo
 directory via `REPO_RUN_DATA` or `--data`. Keep inputs and outputs private.
 The loader never opens the final test split.
 
-## Matched reference frontier (enwik8-v1)
+## Matched reference frontier (enwik8-jax-v2)
 
 Measure unconstrained pretraining on the first 72 million training bytes.
 Reserve the next 18 million for continuation. Use the first half of validation
@@ -230,7 +230,7 @@ these independent schedules separately from the frozen reference.
 
 ## One program, several questions
 
-Write a PyTorch program. Run it on one task. Save the measurements privately.
+Write a JAX program. Run it on one task. Save the measurements privately.
 Any comparable program can improve the empirical frontier. A witness search
 can use the same observations later. Adding a search never requires editing
 the program or repeating training.
@@ -242,7 +242,7 @@ the program or repeating training.
 | Which trials and seeds do we run? | [experiments](learning/experiments) |
 | What did we observe? | [corpus](learning/corpus.py) and [population](learning/population.py) |
 | How much effective compute was gained? | [frontier](learning/frontier.py) and the frozen [reference protocol](learning/experiments/reference.py) |
-| What evidence can we extract? | [matrix shapes](learning/matrices.py) or the shared Verity [compiler adapter](learning/compiler.py) |
+| What evidence can we extract? | [matrix shapes](learning/matrices.py) or the shared Verity [compiler adapter](../../integrations/jax/README.md) |
 | How cheaply can operands be supplied? | [witnesses](learning/witnesses/README.md) |
 | Which conditional bounds survive? | [conjectures](learning/conjectures) |
 
@@ -288,14 +288,14 @@ a frozen base. Each phase starts a fresh optimizer. Score these hybrids and
 accumulation only at the end. Search at an off-grid length also returns just
 the terminal score. In a hybrid, trainable size counts the union across phases.
 
-Each line in `evaluations.jsonl` links a phase schedule to reusable forward
-and gradient FX graphs, Verity dot circuits and a literal projection witness.
-The shape check compares CPU BF16 autocast tracing against independent meta
-execution at width 256, depth 6, batch 64 and context 256. Optimizers and
-accumulation are specified by the schedule. `reference_dot_gates` sums exact
-Boolean counts for the reference dots of explicit mm and bmm calls, including
-one adapter merge. It excludes scalar work such as nonlinearities, clipping,
-quantization and optimizer arithmetic. ROCm correspondence remains open.
+Each line in `evaluations.jsonl` links a phase schedule to Jaxpr product
+shapes, reference dot circuits and a literal projection witness. At width 256,
+depth 6, batch 64 and context 256, `build` prices a hypothetical BF16
+implementation with FP32 accumulation and an FP32 adapter merge. The
+`reference_dot_gates` field covers the dots alone. The current learner
+runs in FP32. Applying the BF16 bound to that learner would require a
+separate correspondence argument. Use `structure --circuit` for an entire
+supported reference computation.
 
 Inspect a single MAC in the second batch of the dense-first program with
 `calibration/learning` on the Python path. All indices start at zero.
@@ -308,7 +308,7 @@ from learning.build import inspect
 root = Path("paired")
 rows = map(json.loads, (root / "evaluations.jsonl").read_text().splitlines())
 row = next(r for r in rows if r["arm"] == "spread-dense-first")
-print(inspect(root, row, "blocks.0.qkv.base", batch=1, token=0, out=0, inner=0))
+print(inspect(root, row, "blocks.0.qkv", batch=1, token=0, out=0, inner=0))
 ~~~
 
 The [witness](learning/witnesses/projections.py) maps the actual dot weight
@@ -328,7 +328,7 @@ a cheaper encoding than the one assumed by a proposed lower bound.
 
 ### Compare completed runs
 
-Use a new private directory for each import. Inputs are the existing enwik8-v1
+Use a new private directory for each import. Inputs are the existing enwik8-jax-v2
 sweep and continuation JSON lines, including packed worker output.
 
 ~~~sh
@@ -338,8 +338,8 @@ verity calibrate learning dot-bounds study --c 64000000 --fma 12615 --qw 1 --qa 
 ~~~
 
 The import retains original records including failures. It excludes reserved
-check budgets from analysis. For each model shape and update rule, PyTorch
-meta tensors give a histogram of explicit matrix products in a forward pass,
+check budgets from analysis. For each model shape and update rule, JAX
+abstract values give a histogram of explicit matrix products in a forward pass,
 backward pass and final readout. Each checkpoint references two histograms.
 Fixed work includes pretraining, one final merge and any single dense phase.
 Only the remaining batches incur the repeated cost. Evaluation and optimizer scalar
@@ -349,23 +349,21 @@ The envelope keeps decreasing mean bits per byte in increasing MAC order.
 It reports sample standard deviation across seeds. Compare within one device
 profile, study cohort, panel and exact set of seeds. The exploratory resolution
 sweep stays separate from locked confirmation even at identical checkpoints.
-Use the [matched reference](#matched-reference-frontier-enwik8-v1) for claims about effective compute.
+Use the [matched reference](#matched-reference-frontier-enwik8-jax-v2) for claims about effective compute.
 
 The example dot query assumes 12,615 gates per FMA, a 64M gate budget per
 piece and rates of 1/qw and 1/qa bits per gate for the two orientations.
 It reports a conditional upper bound on markable gates in those products
 using literal FP32 cuts. Change these assumptions without retraining.
 This extrapolation cannot certify actual ROCm gates, operand values or
-hardness. For structural witnesses on compiled programs see the [single-update checks](FIXTURES.md#inspect-the-operands-of-a-transformer-update).
+hardness. See [the reference circuit](README.md#inspect-a-learning-algorithm) for complete FP32 examples.
 
 ### Extend the experiment
 
-- For ordinary training, pass a scalar-loss module, batches, checkpoints and
-  scoring function to train. Supply a readout only when the scored predictor
-  differs from the training module. Keep functional updates explicit when
-  tracing optimizer state.
-- For a new fixed-shape program, use matrices.capture on a fresh model and
-  example batch. Check operator coverage. Pass the shape counts and measured
+- Write a scalar objective of trainable parameters, frozen values and a batch.
+  Pass it and an Optax transformation to [learner](learning/programs/functional.py).
+  Use the same function with JAX and the circuit frontend.
+- For a new fixed-shape program, use `matrices.capture(loss, params, frozen, batch)`. Check operator coverage. Pass the shape counts and measured
   losses to population.curve and append each row with corpus.append. See the
   [unregistered program test](../../tests/calibration/learning/test_population.py).
   The existing JSON adapters live in [curves.py](learning/experiments/curves.py).

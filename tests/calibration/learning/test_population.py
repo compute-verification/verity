@@ -4,12 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import torch
+import jax.numpy as jnp
+import optax
 from learning import corpus
 from learning.experiments.gain import compute
 from learning.matrices import capture, layout, macs
 from learning.population import collect, curve, envelope, priced
-from learning.train import train
+from learning.programs.functional import learner
 from learning.witnesses.dots import cuts
 
 
@@ -21,6 +22,7 @@ class Population(unittest.TestCase):
         self.file = Path(tmp.name) / "inputs.jsonl"
         self.row = dict(
             experiment="continuation",
+            task="enwik8-jax-v2",
             phase="confirm",
             seed=42,
             device="cpu",
@@ -106,18 +108,16 @@ class Population(unittest.TestCase):
         self.assertAlmostEqual(a["seed_sd"], math.sqrt(0.5))
 
     def test_unregistered_program(self):
-        class Predictor(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.w = torch.nn.Parameter(torch.ones(3, 2))
+        def loss(p, f, x):
+            return jnp.square(x @ p).mean()
 
-            def forward(self, x):
-                return (x @ self.w).square().mean()
-
-        x = torch.ones(4, 3)
-        f, b, merge = capture(Predictor(), x)
+        p = jnp.ones((3, 2))
+        x = jnp.ones((4, 3))
+        f, b, merge = capture(loss, p, {}, x)
         self.assertEqual(macs(f + b), 48)
-        scores = train(Predictor(), [x, x], 0.01, [1, 2], lambda m: m(x).item())
+        tx = optax.sgd(0.01)
+        _, scores = learner(loss, tx)((p, tx.init(p)), {}, jnp.stack([x, x]))
+        scores = scores.tolist()
         self.assertLess(scores[1], scores[0])
         for row in curve(
             self.root,

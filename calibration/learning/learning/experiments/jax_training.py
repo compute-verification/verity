@@ -20,6 +20,7 @@ from ..programs.functional import (
     objective,
     optimizer,
 )
+from ..programs.updates import PROGRAMS
 
 CONTINUATIONS = ("full", "scale", "scale-norm-4bit", "spread", "rollout")
 RECIPES = (*CONTINUATIONS, "gqa", "experts", "gru", "distill", "reference", "bigram")
@@ -83,8 +84,15 @@ def main(argv):
     from verity_jax import analyze, derive, trace
 
     parser = options(
-        __doc__ + " Use --frontend torch for legacy FX reports.",
-        RECIPES,
+        __doc__,
+        sorted(
+            set(RECIPES)
+            | {
+                k
+                for k, v in PROGRAMS.items()
+                if not v.terminal and v.optimizer == "adamw"
+            }
+        ),
         width=32,
         depth=6,
         context=16,
@@ -131,7 +139,7 @@ def main(argv):
                 program = derive(g, theta=range(len(params)))
             except NotImplementedError as exc:
                 parser.error(
-                    f"{exc}. For complete lowering try reference --optimizer plain."
+                    f"{exc}. Try full with the default AdamW and a short context."
                 )
             row["gates"] = count.count(program)[codec.descriptor_id(program.root)].gates
             if args.output:
@@ -146,7 +154,8 @@ def main(argv):
 
 def fit(argv):
     """Compare continuations of a common checkpoint on the search split."""
-    from ..tasks.enwik8 import raw_splits
+    from ..tasks.enwik8 import batches as sample
+    from ..tasks.enwik8 import data, windows
 
     parser = options(
         fit.__doc__,
@@ -171,21 +180,14 @@ def fit(argv):
         parser.error(
             "provide --data or REPO_RUN_DATA and positive dimensions, steps and rate"
         )
-    text, valid = [np.frombuffer(x, dtype=np.uint8) for x in raw_splits(a.data)]
+    text, valid = data(a.data)
     model = Decoder(a.width, a.depth, a.context)
 
-    def windows(raw, starts):
-        return jnp.asarray(
-            raw[starts[..., None] + np.arange(a.context + 1)], dtype=jnp.int32
-        )
-
     panel = windows(
-        valid, np.linspace(0, 2_500_000 - a.context - 1, 8 * a.batch, dtype=int)
+        valid,
+        np.linspace(0, 2_500_000 - a.context - 1, 8 * a.batch, dtype=int),
+        a.context,
     )
-
-    def sample(pool, n, offset):
-        rng = np.random.default_rng(a.seed + offset)
-        return windows(pool, rng.integers(len(pool) - a.context, size=(n, a.batch)))
 
     evaluate = jax.jit(lambda p: jnp.exp(objective(model, "full")(p, {}, panel)))
 
@@ -199,12 +201,12 @@ def fit(argv):
     start = run(
         model.init(a.seed),
         {},
-        sample(text[:72_000_000], a.pretrain, 100),
+        sample(text, a.seed, a.pretrain, a.batch, a.context)[:],
         "full",
         optimizer("adamw", 0.001),
     )
     before = float(evaluate(start))
-    rows = sample(text[72_000_000:], a.steps, 200)
+    rows = sample(text, a.seed, a.steps, a.batch, a.context, continuation=True)[:]
     for name in a.recipes:
         batches = rows
         if name == "rollout":

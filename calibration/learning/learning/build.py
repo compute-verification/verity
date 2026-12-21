@@ -3,24 +3,14 @@
 import argparse
 import json
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
-import torch
+import jax
 
 from . import compiler, corpus, require
-from .matrices import products
-from .programs.steps import loss_and_gradients
-from .programs.transformer import Decoder
-from .programs.updates import (
-    PROGRAMS,
-    Adapter,
-    adapt,
-    parse_lock,
-    phases,
-    validate_trial,
-)
-from .structure import dot, product
-from .trace import capture
+from .matrices import operations, products
+from .programs.updates import PROGRAMS, parse_lock, phases, validate_trial
 from .witnesses.projections import (
     ADVICE,
     BATCH,
@@ -29,85 +19,70 @@ from .witnesses.projections import (
     WIDTH,
     locate,
     schedule,
-    sources,
     witness,
 )
 
 
-def graph(model, batch):
-    """Explicit parameter inputs, one scalar loss and the gradients for this phase."""
-    params = dict(model.named_parameters())
-    trained = [k for k, v in params.items() if v.requires_grad]
+@lru_cache(None)
+def dot(root, dtype, k):
+    compiler.imports()
+    from op_circuits.registry.ref_prims import LinearRef
 
-    def gradients(x, *args):
-        named = dict(zip(params, args, strict=True))
-        loss, grads = loss_and_gradients(model, x, named, trained)
-        return loss, *grads
+    from verity.circuits import Program, bind, codec, count
+    from verity.circuits.layout import resolve
 
-    with torch.autocast("cpu", dtype=torch.bfloat16):
-        fx = capture(gradients, batch, *params.values())
-    return fx, dict(inputs=["tokens", *params], gradients=trained, code=fx.code)
-
-
-def lower(root, model, batch):
-    fx, info = graph(model, batch)
-    parameters = dict(
-        zip(
-            (n for n in fx.graph.nodes if n.op == "placeholder"),
-            info["inputs"],
-            strict=True,
-        )
+    program = Program(bind(LinearRef, K=k, N=1, DT=dtype, BIAS=False), theta=["w"])
+    weights = program.input_coll(1).refs
+    require(
+        all(
+            resolve(program.circuit.root_scope, r) == k + i
+            for i, r in enumerate(weights)
+        ),
+        "unexpected weight port",
     )
+    cost = count.count(program)[codec.descriptor_id(program.root)]
+    key = corpus.store_bytes(
+        root, "circuits", b"".join(codec.descriptor_chunks(program))
+    )
+    return dict(circuit=key, gates=cost.gates, ands=cost.ands)
 
-    def inputs(node):
-        if node in parameters:
-            return {parameters[node]}
-        return set().union(*(inputs(x) for x in node.all_input_nodes))
 
-    projections = list(sources(model))
+def lower(root, arm, batch, plan, dense):
+    """Price JAX product geometry under hypothetical BF16 projection arithmetic."""
+    forward, backward, readout = operations(arm, WIDTH, DEPTH, batch, CONTEXT, dense)
+    projections = list(plan["matrices"].items())
     ops = []
     shapes = Counter()
-    for node in fx.graph.nodes:
-        if node.target not in (torch.ops.aten.mm.default, torch.ops.aten.bmm.default):
-            continue
-        matrix = product(node)
-        m, k, n = matrix["shape"]
-        copies = matrix["copies"]
-        a, b = (p.meta["val"] for p in node.args[:2])
-        require(
-            a.dtype == b.dtype and a.dtype in (torch.bfloat16, torch.float32),
-            "unsupported product",
+    for i, (shape, copies) in enumerate(forward + backward):
+        m, k, n = shape
+        op = dict(
+            node=f"dot{i}",
+            shape=shape,
+            copies=copies,
+            dtype="bf16",
+            **dot(root, "bf16", k),
         )
-        op = dict(node=node.name, **matrix, **dot(root, a.dtype, k))
-        if node.target == torch.ops.aten.mm.default and projections:
-            name, shape, _, _ = projections.pop(0)
-            require(
-                shape == (n, k)
-                and m == batch.shape[0] * (batch.shape[1] - 1)
-                and a.dtype == torch.bfloat16,
-                "unexpected forward projection",
-            )
-            require(
-                name + ".weight" in inputs(node.args[1]), "projection input mismatch"
-            )
+        if i < len(forward) and copies == 1 and m == batch * CONTEXT:
+            name, entry = projections.pop(0)
+            require(entry["shape"] == (n, k), "unexpected forward projection")
             op["projection"] = name
         ops.append(op)
-        shapes[m, k, n] += copies
+        shapes[shape] += copies
     require(not projections, "missing forward projections")
-    return corpus.store(root, "graphs", dict(info, products=ops)), ops, shapes
+    return corpus.store(root, "graphs", dict(products=ops)), ops, shapes, readout
 
 
 def prepare(root, arm, steps, rate, advice, *, update_batch=BATCH):
     """Repeat one description per phase. Include adapter readout exactly once."""
-    model = adapt(Decoder(WIDTH, DEPTH, CONTEXT), arm)
     require(1 <= update_batch <= BATCH, "invalid continuation batch")
-    batch = torch.zeros(update_batch, CONTEXT + 1, dtype=torch.long)
     plan = schedule(arm, steps)
     seq = []
     counts = Counter()
     gates = 0
-    for n, lr, opt, acc in phases(model, arm, steps, rate):
-        key, ops, shapes = lower(root, model, batch)
+    for n, lr, opt, acc in phases(arm, steps, rate):
+        when = PROGRAMS[arm].dense
+        dense = bool(when) and ((when == "first") == (not seq))
+        key, ops, shapes, readout = lower(root, arm, update_batch, plan, dense)
         seq.append(
             dict(
                 graph=key, batches=n, optimizer=opt, lr=lr, accumulation=n if acc else 1
@@ -118,26 +93,30 @@ def prepare(root, arm, steps, rate, advice, *, update_batch=BATCH):
         gates += n * sum(
             op["gates"] * op["copies"] * op["shape"][0] * op["shape"][2] for op in ops
         )
+
     merge = []
-    for name, layer in model.named_modules():
-        if isinstance(layer, Adapter):
-            m, k = layer.b.weight.shape
-            n = layer.a.weight.shape[1]
-            kernel = dot(root, torch.float32, k)
-            merge.append(dict(name=name, shape=(m, k, n), **kernel))
-            counts[m, k, n] += 1
-            gates += m * n * kernel["gates"]
+    for (shape, copies), name in zip(
+        readout,
+        (k[:-2] for k in sorted(plan["matrices"]) if k.endswith(".a")),
+        strict=True,
+    ):
+        m, k, n = shape
+        kernel = dot(root, "f32", k)
+        merge.append(dict(name=name, shape=shape, **kernel))
+        counts[shape] += copies
+        gates += m * n * kernel["gates"] * copies
     step, once, offset = products(arm, batch=update_batch)
     expected = (
         Counter({shape: (steps - offset) * v for shape, v in step.items()}) + once
     )
-    require(counts == expected, "FX and eager matrix shapes disagree")
+    require(counts == expected, "phase and aggregate matrix shapes disagree")
     return dict(
         arm=arm,
         steps=steps,
         update_batch=update_batch,
         lr=rate,
-        torch=torch.__version__,
+        jax=jax.__version__,
+        precision="hypothetical BF16 products, FP32 merge",
         phases=seq,
         merge=merge,
         witness=corpus.store(root, "witnesses", plan),
@@ -238,7 +217,6 @@ def main(argv):
     for trial in trials:
         validate_trial(*trial)
     a.output.mkdir(parents=True, exist_ok=False)
-    torch.set_num_threads(1)
     for arm, rate, n in trials:
         row = prepare(a.output, arm, n, rate, a.advice, update_batch=a.update_batch)
         corpus.append(a.output, row)

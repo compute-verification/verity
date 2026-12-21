@@ -3,6 +3,8 @@
 import hashlib
 import json
 
+import numpy as np
+
 from .. import require as require
 
 SPLITS = {
@@ -38,66 +40,56 @@ def raw_splits(root):
         yield raw
 
 
-def data(root, device):
-    import torch
-
-    for raw in raw_splits(root):
-        yield torch.frombuffer(raw, dtype=torch.uint8).to(device)
+def data(root, device=None):
+    return tuple(np.frombuffer(x, dtype=np.uint8) for x in raw_splits(root))
 
 
 def windows(text, starts, context):
-    import torch
-
-    offsets = torch.arange(context + 1, device=text.device)
-    return text[starts[..., None] + offsets].long()
+    return text[starts[..., None] + np.arange(context + 1)].astype(np.int32)
 
 
 def starts(train, seed, steps, batch, context, *, continuation=False):
     lo, hi = (72_000_000, len(train)) if continuation else (0, 72_000_000)
-    import torch
+    rng = np.random.default_rng(seed + (200 if continuation else 100))
+    return rng.integers(lo, hi - context, size=(steps, batch))
 
-    gen = torch.Generator().manual_seed(seed + (200 if continuation else 100))
-    return torch.randint(lo, hi - context, (steps, batch), generator=gen).to(
-        train.device
-    )
+
+class Batches:
+    """Only gather bytes for the scan chunk in flight."""
+
+    def __init__(self, text, offsets, context):
+        self.text, self.offsets, self.context = text, offsets, context
+
+    def __len__(self):
+        return len(self.offsets)
+
+    def __getitem__(self, i):
+        return windows(self.text, self.offsets[i], self.context)
 
 
 def batches(train, seed, steps, batch, context, *, continuation=False):
-    indices = starts(train, seed, steps, batch, context, continuation=continuation)
-    return (windows(train, i, context) for i in indices)
+    return Batches(
+        train,
+        starts(train, seed, steps, batch, context, continuation=continuation),
+        context,
+    )
 
 
 def matched_prefix(train, seed, steps, batch, context):
-    """Pair continuation offsets with the equal-size suffix of the pre-training pool."""
-    indices = starts(train, seed, steps, batch, context, continuation=True)
     length = len(train) - 72_000_000
     require(0 < length <= 72_000_000, "invalid control span")
-    return (windows(train, i - length, context) for i in indices)
+    return Batches(
+        train,
+        starts(train, seed, steps, batch, context, continuation=True) - length,
+        context,
+    )
 
 
 def panel(valid, count, batch, context):
-    import torch
-
-    idx = torch.linspace(
-        0, len(valid) - context - 1, count * batch, dtype=torch.float64
+    return windows(
+        valid,
+        np.linspace(0, len(valid) - context - 1, count * batch, dtype=int).reshape(
+            count, batch
+        ),
+        context,
     )
-    return windows(valid, idx.long().view(count, batch).to(valid.device), context)
-
-
-def samples(train, valid, seed, steps, batch, context):
-    return starts(train, seed, steps, batch, context), panel(
-        valid, 16 if train.is_cuda else 8, batch, context
-    )
-
-
-def evaluate(loss, params, validation):
-    import math
-
-    import torch
-
-    with torch.no_grad():
-        value = torch.stack(
-            [loss(params, x) for x in validation]
-        ).mean().item() / math.log(2)
-    require(math.isfinite(value), "nonfinite validation")
-    return round(value, 6)

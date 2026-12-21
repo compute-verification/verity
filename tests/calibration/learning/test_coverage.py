@@ -20,7 +20,9 @@ class Coverage(unittest.TestCase):
         candidate = witness("lora-6x8", 17, 0)
         self.assertEqual(candidate["advice_bits"], 0)
         self.assertEqual(candidate["uncovered_macs"], 51 * 256**2 * TOKENS)
-        self.assertEqual(witness("full", 16, 0)["uncovered_macs"], 15 * 73 * 256**2 * TOKENS)
+        self.assertEqual(
+            witness("full", 16, 0)["uncovered_macs"], 15 * 73 * 256**2 * TOKENS
+        )
 
     def test_continuation_batch(self):
         for arm in ("full", "spread", "spread-dense-last"):

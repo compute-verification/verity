@@ -1,21 +1,20 @@
-"""Frozen enwik8-v1 reference sweeps at matched dense MAC budgets."""
+"""Frozen enwik8-jax-v2 reference sweeps at matched dense MAC budgets."""
 
 import argparse
-import copy
 import os
 from pathlib import Path
 
-import torch
+import numpy as np
 
 from .. import require
 from ..device import setup
 from ..matrices import pretraining_macs
-from ..programs.transformer import Decoder
+from ..programs.decoder import Decoder
 from ..tasks import enwik8 as task
-from ..train import loss
+from ..train import scorer
 from ..train import train as fit_model
 
-VERSION = "enwik8-v1"
+VERSION = "enwik8-jax-v2"
 # Budgets in updates of the original width-256 six-layer reference.
 GRID = (
     64,
@@ -75,15 +74,15 @@ def sweep(index, seed, train, valid, smoke, *, extended=False, horizons=None):
         )
         profile = [(u, n) for u, n in profile if u in horizons]
         require(len(profile) == len(horizons), "unknown budget")
-    device = train.device
-    torch.manual_seed(seed)
-    model = Decoder(d, h, ctx).to(device)
+    decoder = Decoder(d, h, ctx)
+    model = decoder.init(seed)
     panels = [
-        task.panel(part, 1 if smoke else 8, batch, ctx) for part in valid.chunk(2)
+        scorer(decoder, task.panel(part, 1 if smoke else 8, batch, ctx))
+        for part in np.split(valid, 2)
     ]
 
-    def score(model):
-        return [task.evaluate(loss, model, p) for p in panels]
+    def score(p):
+        return [evaluate(p) for evaluate in panels]
 
     initial = score(model)
     require(policy in ("flat", "cosine"), "unknown schedule")
@@ -91,21 +90,22 @@ def sweep(index, seed, train, valid, smoke, *, extended=False, horizons=None):
     def run(start, checks):
         length = checks[-1]
         return fit_model(
+            decoder,
             start,
             task.batches(train, seed, length, batch, ctx),
             rate,
             checks,
             score,
-            optimizer=algorithm,
-            cosine_steps=length if policy == "cosine" else None,
-        )
+            arm="full" if algorithm == "adamw" else algorithm,
+            cooldown=length if policy == "cosine" else 0,
+        )[1]
 
     if horizons is None:
         scores = run(model, [n for _, n in profile])
         version = VERSION + "-long" if extended else VERSION
     else:
         # Share initialization and the text stream. Fit each schedule to its own budget.
-        scores = [run(copy.deepcopy(model), [n])[0] for _, n in profile]
+        scores = [run(model, [n])[0] for _, n in profile]
         version = VERSION + "-endpoints"
     return {
         "task": "smoke" if smoke else version,

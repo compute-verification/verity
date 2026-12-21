@@ -231,7 +231,7 @@ pass. AdamW updates full-precision latent offsets with straight-through
 gradients. Fold the gains into the predictor once for evaluation.
 
 At width 256, the state has $13(2\cdot256)+6(256+1024)=14{,}336$ entries.
-The [decoder](state.py) packs them in **57,344 bits**
+The [decoder](replay.py) packs them in **57,344 bits**
 per forward pass. At any single update, give it the starting checkpoint,
 this payload and the batch from the free training text. It can rerun any
 whole sequence and recover the projection operands, including intermediate

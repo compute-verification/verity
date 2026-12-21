@@ -1,4 +1,4 @@
-"""Reproduce the original single-curve selection. Use regrade for enwik8-v1."""
+"""Reproduce the original single-curve selection. Use regrade for the matched frontier."""
 
 import argparse
 import json
@@ -113,6 +113,7 @@ def main(argv):
     reference = read(argv[0])
     curve = fit(reference)
     profile = lambda r: (
+        r.get("task"),
         r["device"],
         r["context"],
         r["batch"],

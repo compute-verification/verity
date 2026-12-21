@@ -37,6 +37,26 @@ def check(fn, *args):
 
 
 class Frontend(unittest.TestCase):
+    def test_embedding_transpose(self):
+        def lookup(w, ids):
+            rows = jax.lax.gather(
+                w,
+                ids[..., None],
+                jax.lax.GatherDimensionNumbers(
+                    offset_dims=(2,), collapsed_slice_dims=(0,), start_index_map=(0,)
+                ),
+                (1, 3),
+            )
+            return jnp.sum(rows), rows
+
+        check(
+            jax.value_and_grad(lookup, has_aux=True),
+            jnp.arange(12, dtype=jnp.float32).reshape(4, 3),
+            jnp.array([[3, 0, 3], [0, 0, 1]], jnp.int32),
+        )
+        with self.assertRaises(NotImplementedError):
+            derive(trace(lambda i: i * i, jnp.arange(2, dtype=jnp.int32)))
+
     def test_products(self):
         x = jnp.arange(24, dtype=jnp.float32).reshape(2, 3, 4)
         check(lambda a, b: a @ b, x, x.swapaxes(1, 2))

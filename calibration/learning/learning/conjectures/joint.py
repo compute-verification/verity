@@ -10,11 +10,10 @@ from fractions import Fraction
 from math import prod
 from pathlib import Path
 
-import torch
-
 from .. import corpus, require
-from ..programs.transformer import Decoder
-from ..programs.updates import PROGRAMS, adapt
+from ..programs.decoder import Decoder
+from ..programs.functional import adapt
+from ..programs.updates import PROGRAMS
 from ..witnesses.projections import BATCH, CONTEXT, DEPTH, WIDTH, WORD, profile
 
 BUDGET = 536_700_000_000_000
@@ -55,7 +54,9 @@ def analyze(root, row, sequences=16, beta=Fraction(1, 2), budget=BUDGET):
     arm = row["arm"]
     rule = PROGRAMS[arm]
     require(
-        (rule.rank and not rule.mask and not rule.terminal) or rule.scale or rule.optimizer == "readout",
+        (rule.rank and not rule.mask and not rule.terminal)
+        or rule.scale
+        or rule.optimizer == "readout",
         "use a build of plain LoRA, channel scaling or deferred readout",
     )
     batch = row["update_batch"]
@@ -70,12 +71,11 @@ def analyze(root, row, sequences=16, beta=Fraction(1, 2), budget=BUDGET):
     if rule.scale or rule.optimizer == "readout":
         # The frozen checkpoint supplies everything except the gains and
         # any trainable normalization parameters. No optimizer state is read.
-        with torch.device("meta"):
-            model = adapt(Decoder(WIDTH, DEPTH, CONTEXT), arm)
+        params, _ = adapt(Decoder(WIDTH, DEPTH, CONTEXT).init(0), arm, 0)
         scalars = sum(
-            p.numel()
-            for p in model.parameters()
-            if p.requires_grad and (rule.optimizer != "readout" or p.ndim != 2)
+            p.size
+            for p in params.values()
+            if rule.optimizer != "readout" or p.ndim != 2
         )
         bits = scalars * (rule.bits or 32)
     else:
@@ -110,7 +110,9 @@ def main(argv):
         prog="verity calibrate learning replay-bound", description=__doc__
     )
     p.add_argument(
-        "run", type=Path, help="build of plain LoRA, channel scaling or deferred readout programs"
+        "run",
+        type=Path,
+        help="build of plain LoRA, channel scaling or deferred readout programs",
     )
     p.add_argument(
         "--sequences",

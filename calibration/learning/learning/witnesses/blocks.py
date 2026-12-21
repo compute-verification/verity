@@ -213,7 +213,7 @@ def analyze(root, row, c, k, price):
             require(
                 name not in seen
                 and op["copies"] == 1
-                and op["dtype"] == "torch.bfloat16"
+                and op["dtype"] == "bf16"
                 and matrices[name]["shape"] == [n, d],
                 "invalid projection",
             )

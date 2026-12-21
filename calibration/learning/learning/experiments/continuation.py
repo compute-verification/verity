@@ -6,22 +6,21 @@ import json
 import os
 from pathlib import Path
 
-import torch
+import jax
 
 from .. import corpus, require
 from ..device import setup
-from ..programs.transformer import Decoder
+from ..programs.decoder import Decoder
+from ..programs.functional import adapt
 from ..programs.updates import (
     ARMS,
     PROGRAMS,
-    adapt,
     parse_lock,
-    run_program,
     validate_trial,
 )
-from ..programs.updates import predictor as predictor
 from ..tasks import enwik8 as task
-from ..train import loss, train
+from ..train import scorer, train
+from .frontier import VERSION
 
 RATES = (0.0003, 0.001, 0.003)
 REFERENCE = (128, 256, 512, 1024, 1536, 2048, 2253, 2560, 3072, 4096)
@@ -30,7 +29,7 @@ REFERENCE = (128, 256, 512, 1024, 1536, 2048, 2253, 2560, 3072, 4096)
 def run(
     text, valid, seed, width, phase, trials, meta, *, terminal_only=False, replay=None
 ):
-    gpu = text.is_cuda
+    gpu = meta.get("device") == "rocm"
     batch, ctx, depth, scale = (64, 256, 6, 1) if gpu else (4, 32, 6, 8)
     update_batch = meta.get("update_batch", batch)
     split = len(valid) // 2
@@ -42,8 +41,8 @@ def run(
     count = 8 if gpu else 4
     panel = task.panel(valid, count, batch, ctx)
 
-    def score(model):
-        return task.evaluate(loss, model, panel)
+    model = Decoder(width, depth, ctx)
+    score = scorer(model, panel)
 
     def batches(n, pretrain):
         return task.batches(
@@ -55,19 +54,19 @@ def run(
             continuation=not pretrain,
         )
 
-    torch.manual_seed(seed)
-    start = Decoder(width, depth, ctx).to(text.device)
+    start = model.init(seed)
     checks = (
         [s // scale for s in REFERENCE] if phase == "reference" else [2048 // scale]
     )
     initial = score(start)
-    losses = train(
+    start, losses = train(
+        model,
         start,
         batches(checks[-1], True),
         0.001,
         checks,
         score,
-        cosine_steps=meta.get("cooldown"),
+        cooldown=meta.get("cooldown", 0),
     )
     require(losses[-1] < initial, "pretraining failed to improve")
     row = dict(
@@ -87,22 +86,26 @@ def run(
         return
 
     def evaluate(arm, lr, limit, steps, stream):
-        if replay:
-            from ..witnesses.replay import check_last_batch
+        def verify(p, f, x):
+            from ..witnesses.replay import compare
 
-            torch.manual_seed(seed + 300)
-            fresh = adapt(start, arm)
-        torch.manual_seed(seed + 300)
-        model = adapt(start, arm)
-        if replay:
-            stream = check_last_batch(
-                stream, limit, model, fresh, arm, replay, observations
-            )
-        values = run_program(model, arm, stream, lr, limit, steps, score)
+            observations.append(compare(model, p, f, arm, x, replay))
+
+        _, values = train(
+            model,
+            start,
+            stream,
+            lr,
+            steps,
+            score,
+            arm=arm,
+            seed=seed + 300,
+            replay=verify if replay else None,
+        )
+        trained, frozen = adapt(start, arm, seed + 300)
         size = sum(
-            p.numel()
-            for p in model.parameters()
-            if PROGRAMS[arm].dense or p.requires_grad
+            v.size
+            for v in (trained | frozen if PROGRAMS[arm].dense else trained).values()
         )
         return values, size
 
@@ -302,7 +305,8 @@ def main(argv):
     meta = {
         "experiment": "continuation",
         "device": a.device,
-        "torch": torch.__version__,
+        "jax": jax.__version__,
+        "task": VERSION,
     }
     if a.cooldown:
         require(

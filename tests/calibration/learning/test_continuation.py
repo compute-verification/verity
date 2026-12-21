@@ -1,26 +1,10 @@
 import unittest
 
-import torch
+import numpy as np
 from learning.experiments import continuation as c
 
 
 class Continuation(unittest.TestCase):
-    def test_budget_and_merge(self):
-        torch.set_num_threads(1)
-        start = c.Decoder(32, 6, 32)
-        x = torch.randint(256, (4, 33))
-        counts = []
-        for arm in c.ARMS:
-            model = c.adapt(start, arm)
-            torch.testing.assert_close(model(x), start(x))
-            counts.append(sum(p.numel() for p in model.parameters() if p.requires_grad))
-            c.train(model, [x], 0.001, [1], lambda m: m(x).item())
-            merged = c.predictor(model)
-            torch.testing.assert_close(model(x), merged(x))
-            self.assertEqual(merged.state_dict().keys(), start.state_dict().keys())
-        self.assertEqual(counts[-2:], [12288, 12288])
-        self.assertGreater(counts[0], counts[1])
-
     def test_cooldown(self):
         from learning.train import cosine_multiplier as multiplier
 
@@ -35,22 +19,22 @@ class Continuation(unittest.TestCase):
             multiplier(1, 16, 17)
 
     def test_batch_preserves_prefix(self):
-        data = torch.empty(1).expand(90_000_000)
+        data = range(90_000_000)
         flat = [
             c.task.starts(data, 19, 1024 // b, b, 256, continuation=True).flatten()
             for b in (1, 8, 64)
         ]
         for offsets in flat:
-            torch.testing.assert_close(offsets, flat[0])
+            np.testing.assert_array_equal(offsets, flat[0])
 
     def test_prefix_control(self):
         from unittest.mock import patch
 
-        tiny = torch.empty(1).expand(90_000_000)
+        tiny = range(90_000_000)
         offsets = c.task.starts(tiny, 7, 4, 5, 32, continuation=True)
         with patch.object(c.task, "windows", side_effect=lambda _, i, __: i):
-            matched = torch.stack(list(c.task.matched_prefix(tiny, 7, 4, 5, 32)))
-        torch.testing.assert_close(matched, offsets - 18_000_000)
+            matched = np.stack(list(c.task.matched_prefix(tiny, 7, 4, 5, 32)))
+        np.testing.assert_array_equal(matched, offsets - 18_000_000)
         self.assertTrue(
             (matched >= 54_000_000).all() and (matched + 32 < 72_000_000).all()
         )

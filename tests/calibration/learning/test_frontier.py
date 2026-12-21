@@ -36,12 +36,11 @@ class Frontier(unittest.TestCase):
             ref.validate([dict(sample(0, 1), task=VERSION + "-long")])
 
     def test_separate_horizons(self):
-        import torch
+        import numpy as np
         from learning.experiments.frontier import sweep
 
-        torch.set_num_threads(1)
-        train = torch.zeros(1, dtype=torch.uint8).expand(72_000_000)
-        valid = torch.arange(256, dtype=torch.uint8)
+        train = np.zeros(72_000_000, np.uint8)
+        valid = np.arange(256, dtype=np.uint8)
 
         def run(horizons=None):
             return sweep(5, 42, train, valid, True, horizons=horizons)
@@ -99,6 +98,7 @@ class Frontier(unittest.TestCase):
         obs = [
             dict(
                 phase="confirm",
+                task=VERSION,
                 device="rocm",
                 width=256,
                 depth=6,
@@ -118,6 +118,8 @@ class Frontier(unittest.TestCase):
         obs += [
             dict(r, cooldown=128, loss=[1.8]) for r in obs if r["update_batch"] == 8
         ]
+        with self.assertRaisesRegex(ValueError, "wrong continuation task"):
+            ref.analyze(rows, [dict(obs[0], task="enwik8-v1")])
         r = ref.analyze(rows, obs)
         self.assertEqual(
             {

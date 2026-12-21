@@ -3,54 +3,54 @@
 from functools import lru_cache
 from math import prod
 
-import torch
+import jax.numpy as jnp
 
 from .. import require
 from ..matrices import macs, products
-from ..programs.transformer import Decoder
-from ..programs.updates import Adapter, Ternary, adapt, phases
+from ..programs.decoder import Decoder
+from ..programs.functional import adapt
+from ..programs.updates import PROGRAMS, phases
 
 WORD = 16
 WIDTH, DEPTH, BATCH, CONTEXT = 256, 6, 64, 256
 ADVICE = 2**20
 
 
-def sources(model):
-    """Yield effective projection name, shape, is additional, can change after this batch."""
-    extra = {m for a in model.modules() if isinstance(a, Adapter) for m in (a.a, a.b)}
-    quantized = {m.base: m.latent for m in model.modules() if isinstance(m, Ternary)}
-    for name, m in model.named_modules():
-        if isinstance(m, torch.nn.Linear):
-            yield (
-                name,
-                tuple(m.weight.shape),
-                m in extra,
-                quantized.get(m, m.weight).requires_grad,
-            )
-    yield (
-        "vocab",
-        tuple(model.vocab.weight.shape),
-        False,
-        model.vocab.weight.requires_grad,
-    )
+def sources(p, f, depth):
+    weights = f | p
+    for i in range(depth):
+        for op in ("qkv", "out", "up", "down"):
+            key = f"blocks.{i}.{op}"
+            for suffix in ("", ".a", ".b"):
+                name = key + suffix
+                if name in weights:
+                    yield (
+                        name,
+                        weights[name].shape[::-1],
+                        bool(suffix),
+                        name in p or name + ".delta" in p,
+                    )
+    yield "vocab", weights["vocab"].shape, False, "vocab" in p
 
 
 @lru_cache(None)
 def schedule(arm, steps, width=WIDTH, depth=DEPTH):
-    """One row per matrix. Changes after the last forward need no reconstruction."""
-    with torch.device("meta"):
-        model = adapt(Decoder(width, depth, 1), arm)
-        matrices = {}
-        start = 0
-        for n, _, opt, accumulate in phases(model, arm, steps, 0.003):
-            end = start + n
-            for name, shape, extra, changes in sources(model):
-                matrix = matrices.setdefault(
-                    name, dict(shape=shape, extra=extra, changes=[])
-                )
-                if changes and opt != "readout":
-                    matrix["changes"].append((end if accumulate else start + 1, end))
-            start = end
+    p, f = adapt(Decoder(width, depth, 1).init(0), arm, 0)
+    matrices = {}
+    start = 0
+    for n, _, opt, accumulate in phases(arm, steps, 0.003):
+        end = start + n
+        dense = PROGRAMS[arm].dense
+        swapped = dense and ((dense == "first") == (start == 0))
+        for name, shape, extra, changes in sources(
+            f if swapped else p, p if swapped else f, depth
+        ):
+            matrix = matrices.setdefault(
+                name, dict(shape=shape, extra=extra, changes=[])
+            )
+            if changes and opt != "readout":
+                matrix["changes"].append((end if accumulate else start + 1, end))
+        start = end
     return dict(steps=steps, matrices=matrices)
 
 
@@ -137,7 +137,7 @@ def encode(plan, advice, trace):
     for name, first, _, take, offset in spans(plan, advice):
         if offset is not None and take:
             chunks.append(trace[first][name].flatten()[:take])
-    return torch.cat(chunks) if chunks else torch.empty(0, dtype=torch.bfloat16)
+    return jnp.concatenate(chunks) if chunks else jnp.empty(0, dtype=jnp.bfloat16)
 
 
 def check(plan, advice, initial, trace, payload):
@@ -145,7 +145,7 @@ def check(plan, advice, initial, trace, payload):
     bits, _ = coverage(plan, advice)
     require(
         len(trace) == plan["steps"]
-        and payload.dtype == torch.bfloat16
+        and payload.dtype == jnp.bfloat16
         and payload.shape == (bits // WORD,),
         "invalid literal witness",
     )
@@ -157,14 +157,14 @@ def check(plan, advice, initial, trace, payload):
             if offset is None
             else payload[offset : offset + take]
         )
-        require(expected.dtype == torch.bfloat16, "expected BF16 source")
+        require(expected.dtype == jnp.bfloat16, "expected BF16 source")
         for batch in range(first, stop):
             w = trace[batch][name]
             require(
-                w.dtype == torch.bfloat16
+                w.dtype == jnp.bfloat16
                 and tuple(w.shape) == tuple(plan["matrices"][name]["shape"])
-                and torch.equal(
-                    w.flatten()[:take].view(torch.int16), expected.view(torch.int16)
+                and jnp.array_equal(
+                    w.flatten()[:take].view(jnp.int16), expected.view(jnp.int16)
                 ),
                 "projection mismatch",
             )

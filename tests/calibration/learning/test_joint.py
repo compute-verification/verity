@@ -6,7 +6,6 @@ from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import torch
 from learning import build
 from learning.conjectures import joint
 
@@ -29,7 +28,6 @@ class Joint(unittest.TestCase):
             self.assertEqual(joint.touched(t, e, r, b, beta), best)
 
     def test_rank_six_replay(self):
-        torch.set_num_threads(1)
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             row = build.prepare(root, "lora-4x6", 17, 0.003, 0)
@@ -55,7 +53,6 @@ class Joint(unittest.TestCase):
                 joint.analyze(root, dict(row, arm="full"))
 
     def test_channel_state(self):
-        torch.set_num_threads(1)
         with TemporaryDirectory() as tmp:
             for arm, width in (("scale-norm", 32), ("scale-norm-4bit", 4)):
                 root = Path(tmp)

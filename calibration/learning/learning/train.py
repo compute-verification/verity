@@ -1,95 +1,119 @@
-"""Ordinary PyTorch training. A program provides a scalar loss and an optional readout."""
+"""Score a shared functional learner at selected prefixes without resetting its state."""
 
 import math
 
-import torch
+import jax
+import jax.numpy as jnp
+import optax
 
 from . import require
-
-
-def loss(model, x):
-    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=x.is_cuda):
-        return model(x)
+from .programs.functional import (
+    adapt,
+    learner,
+    materialize,
+    merge,
+    objective,
+    optimizer,
+)
+from .programs.updates import PROGRAMS, phases
 
 
 def cosine_multiplier(step, total, length):
-    """One-based update. Decay only over the last length steps."""
     require(0 < step <= total and 0 <= length <= total, "invalid decay schedule")
-    offset = step - 1 - (total - length)
-    if offset < 0:
-        return 1.0
-    return 0.55 + 0.45 * math.cos(math.pi * offset / length)
+    offset = max(0, step - 1 - (total - length))
+    return 0.55 + 0.45 * math.cos(math.pi * offset / max(length, 1))
+
+
+def scorer(model, panel):
+    loss = objective(model, "full")
+
+    @jax.jit
+    def measure(p, x):
+        return jax.lax.map(lambda row: loss(p, {}, row), x).mean() / jnp.log(2.0)
+
+    def score(p):
+        value = float(measure(p, panel))
+        require(math.isfinite(value), "nonfinite validation")
+        return round(value, 6)
+
+    return score
 
 
 def train(
     model,
+    start,
     batches,
     rate,
-    checkpoints,
+    checks,
     score,
     *,
-    optimizer="adamw",
-    cosine_steps=None,
-    readout=None,
-    accumulation=1,
+    arm="full",
+    cooldown=0,
+    seed=0,
+    replay=None,
 ):
-    checkpoints = tuple(checkpoints)
+    n = len(batches)
+    rule = PROGRAMS[arm]
     require(
-        checkpoints
-        and tuple(sorted(set(checkpoints))) == checkpoints
-        and checkpoints[0] > 0,
-        "expected increasing checkpoints",
+        checks and checks == sorted(set(checks)) and 0 < checks[0] and checks[-1] == n,
+        "invalid checkpoints",
     )
-    params = [p for p in model.parameters() if p.requires_grad]
+    require(not rule.terminal or checks == [n], "terminal score required")
     require(
-        accumulation > 0 and all(n % accumulation == 0 for n in checkpoints),
-        "partial accumulation",
+        0 <= cooldown <= n and (not cooldown or arm in ("full", "radam")),
+        "invalid cooldown",
     )
-    # Readout AdamW optimizes private copies of matrices. Only the vectors
-    # affect subsequent forward passes. Commit the copies once, at the end.
-    delayed = {}
-    groups = params
-    if optimizer == "readout":
-        require(len(checkpoints) == 1 and accumulation == 1, "terminal readout only")
-        delayed = {p: p.detach().clone() for p in params if p.ndim == 2}
-        groups = [{"params": list(delayed.values())}]
-        live = [p for p in params if p not in delayed]
-        if live:
-            groups.append({"params": live, "lr": 0.003})
-        optimizer = "adamw"
-    optim = {
-        "adamw": torch.optim.AdamW,
-        "radam": torch.optim.RAdam,
-        "sgd": torch.optim.SGD,
-    }[optimizer]
-    options = (
-        dict(momentum=0.9, nesterov=True)
-        if optimizer == "sgd"
-        else dict(betas=(0.9, 0.95))
-    )
-    opt = optim(groups, lr=rate, weight_decay=0.01, **options)
-    curve = []
-    for step, x in enumerate(batches, 1):
-        if cosine_steps is not None:
-            opt.param_groups[0]["lr"] = rate * cosine_multiplier(
-                step, checkpoints[-1], cosine_steps
+    p, f = adapt(start, arm, seed)
+    weights = None
+    scores = []
+    done = 0
+    for size, lr, algorithm, acc in phases(arm, n, rate):
+        end = done + size
+        if rule.dense:
+            dense = (rule.dense == "first") == (done == 0)
+            weights = weights if weights is not None else f | p
+            p = {k: v for k, v in weights.items() if k.endswith((".a", ".b")) != dense}
+            f = {k: v for k, v in weights.items() if k not in p}
+        if cooldown:
+            lr = lambda i: (
+                rate
+                * (
+                    0.55
+                    + 0.45
+                    * jnp.cos(jnp.pi * jnp.maximum(i - n + cooldown, 0) / cooldown)
+                )
             )
-        if (step - 1) % accumulation == 0:
-            model.zero_grad(set_to_none=True)
-        value = loss(model, x)
-        (value if accumulation == 1 else value / accumulation).backward()
-        if step % accumulation:
-            continue
-        torch.nn.utils.clip_grad_norm_(params, 1.0)
-        for p, copy in delayed.items():
-            copy.grad = p.grad
-        opt.step()
-        if step == checkpoints[len(curve)]:
-            if delayed:
-                with torch.no_grad():
-                    for p, copy in delayed.items():
-                        p.copy_(copy)
-            curve.append(score(readout(model) if readout else model))
-            if step == checkpoints[-1]:
-                return curve
-    raise ValueError("missing checkpoint")
+        if algorithm == "readout":
+            tx = optax.chain(
+                optax.clip_by_global_norm(1.0),
+                optax.partition(
+                    {
+                        k: optax.adamw(r, b2=0.95, weight_decay=0.01)
+                        for k, r in (("matrix", lr), ("vector", 0.003))
+                    },
+                    {k: "matrix" if v.ndim == 2 else "vector" for k, v in p.items()},
+                ),
+            )
+        else:
+            tx = optimizer(algorithm, lr)
+        if acc:
+            tx = optax.MultiSteps(tx, size)
+        advance = jax.jit(learner(objective(model, arm), tx))
+        state = (p, tx.init(p))
+        stops = {i for i in checks if done < i <= end} | {end}
+        if replay and done < n - 1 < end:
+            stops.add(n - 1)
+        for stop in sorted(stops):
+            if replay and done == n - 1:
+                replay(state[0], f, batches[done])
+            # Limit resident batches and reuse one compiled body across long runs.
+            while done < stop:
+                j = min(stop, done + 64)
+                state, losses = advance(state, f, batches[done:j])
+                require(bool(jnp.isfinite(losses).all()), "nonfinite training loss")
+                done = j
+            p = state[0]
+            weights = materialize(p, f, arm, terminal=True)
+            if stop in checks:
+                scores.append(score(merge(weights)))
+    return merge(weights), scores

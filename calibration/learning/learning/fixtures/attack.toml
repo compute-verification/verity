@@ -1,7 +1,0 @@
-# A small learner that uses an updated weight in its second forward pass.
-dimensions = [2]
-updates = [2]
-rates = [0.25]
-designs = ["orthogonal", "triangular"]
-targets = [0.8, 0.0625]
-budgets = [0, 1]

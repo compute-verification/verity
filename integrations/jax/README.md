@@ -18,8 +18,10 @@ import jax.numpy as jnp
 from verity_jax import analyze, derive, trace
 from verity.circuits import codec, count
 
+
 def repeat(w, batches):
     return jax.lax.scan(lambda w, x: (w + x @ w, w), w, batches)
+
 
 w = jax.ShapeDtypeStruct((2, 2), jnp.float32)
 xs = jax.ShapeDtypeStruct((100_000, 2, 2), jnp.float32)
@@ -40,10 +42,12 @@ print(count.count(program)[codec.descriptor_id(program.root)].gates)
 - `glue(report, *value_ids)` follows tensor operands back through JIT calls and
   stops at inputs, scan boundaries and matrix products. To inspect a scan, query
   IDs in its body. Literals appear as null edges. The report omits literal values.
-- `derive` requires nonempty FP32 arrays. It translates forward scans with
+- `derive` supports nonempty FP32 arrays, int32 indices and Boolean predicates. It translates forward scans with
   carry, nested JIT calls, common views, batched contractions, sum and max
-  reductions and selected arithmetic. It refuses unsupported operations, including
-  dynamic indexing, effects and captured arrays. Large irregular reference layouts
+  reductions and selected arithmetic. In-bounds row gathers and their
+  scatter-add transposes use a scan over keys or tokens. Repeated indices
+  accumulate in token order. Callers must ensure indices are in range.
+  Unsupported layouts, effects and captured arrays are rejected. Large irregular reference layouts
   and long dot kernels have explicit construction limits.
 
 The [lowering](verity_jax/lower.py) reuses Verity references, batches, scans and

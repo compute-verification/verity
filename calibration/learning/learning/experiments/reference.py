@@ -127,6 +127,7 @@ def analyze(rows, observations):
         }
         groups = defaultdict(dict)
         for r in observations:
+            require(r.get("task") == VERSION, "wrong continuation task")
             require(
                 r["phase"] in ("search", "resolution", "confirm")
                 and r["device"] == "rocm"
