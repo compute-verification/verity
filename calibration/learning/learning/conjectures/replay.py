@@ -3,7 +3,7 @@
 import json
 
 from .. import require
-from . import tiles
+from ..witnesses import tiles
 
 
 def demand(profile, c, pairs=1):

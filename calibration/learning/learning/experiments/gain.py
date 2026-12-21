@@ -1,4 +1,4 @@
-"""Fit and lock a continuation experiment using the original training grader."""
+"""Fit and lock a continuation experiment using the fitted frontier."""
 
 import argparse
 import json
@@ -7,11 +7,9 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean
 
+from .. import frontier as grade
 from .. import require
 from .continuation import unpack
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "training"))
-from training_slowdown import grade
 
 
 def compute(row, steps):

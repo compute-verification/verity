@@ -1,15 +1,17 @@
 """Frozen enwik8-v1 reference sweeps at matched dense MAC budgets."""
 
 import argparse
-import math
 import os
 from pathlib import Path
 
 import torch
 
-from .. import require, task
-from ..shared.decoder import Decoder
-from ..shared.device import setup
+from .. import require
+from ..device import setup
+from ..programs.transformer import Decoder
+from ..tasks import enwik8 as task
+from ..train import loss
+from ..train import train as fit_model
 from .gain import compute
 
 VERSION = "enwik8-v1"
@@ -64,45 +66,25 @@ def sweep(index, seed, train, valid, smoke):
     device = train.device
     torch.manual_seed(seed)
     model = Decoder(d, h, ctx).to(device)
-    opt = (torch.optim.AdamW if algorithm == "adamw" else torch.optim.RAdam)(
-        model.parameters(), lr=rate, betas=(0.9, 0.95), weight_decay=0.01
-    )
     length = profile[-1][1]
-    starts = torch.randint(
-        0,
-        72000000 - ctx,
-        (length, batch),
-        generator=torch.Generator().manual_seed(seed + 100),
-    ).to(device)
-    panels = []
-    for part in valid.chunk(2):
-        idx = torch.linspace(
-            0, len(part) - ctx - 1, (1 if smoke else 8) * batch, dtype=torch.float64
-        )
-        panels.append(task.windows(part, idx.long().view(-1, batch).to(device), ctx))
+    panels = [
+        task.panel(part, 1 if smoke else 8, batch, ctx) for part in valid.chunk(2)
+    ]
 
-    def loss(m, x):
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=x.is_cuda):
-            return m(x)
-
-    def score():
+    def score(model):
         return [task.evaluate(loss, model, p) for p in panels]
 
-    initial = score()
-    scores = []
-    checks = {n for _, n in profile}
-    for step, indices in enumerate(starts, 1):
-        if policy == "cosine":
-            opt.param_groups[0]["lr"] = rate * (
-                0.55 + 0.45 * math.cos(math.pi * (step - 1) / length)
-            )
-        opt.zero_grad(set_to_none=True)
-        loss(model, task.windows(train, indices, ctx)).backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        opt.step()
-        if step in checks:
-            scores.append(score())
-    require(len(scores) == len(profile), "missing samples")
+    initial = score(model)
+    require(policy in ("flat", "cosine"), "unknown schedule")
+    scores = fit_model(
+        model,
+        task.batches(train, seed, length, batch, ctx),
+        rate,
+        [n for _, n in profile],
+        score,
+        optimizer=algorithm,
+        cosine_steps=length if policy == "cosine" else None,
+    )
     return {
         "task": "smoke" if smoke else VERSION,
         "recipe": index,

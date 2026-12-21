@@ -5,7 +5,7 @@ import json
 
 import torch
 
-from . import require as require
+from .. import require as require
 
 SPLITS = {
     "train.txt": (
@@ -45,20 +45,29 @@ def windows(text, starts, context):
     return text[starts[..., None] + offsets].long()
 
 
-def samples(train, valid, seed, steps, batch, context):
-    # Retain the last 18M training bytes for continuation experiments.
-    starts = torch.randint(
-        0,
-        72_000_000 - context,
-        (steps, batch),
-        generator=torch.Generator().manual_seed(seed + 100),
+def starts(train, seed, steps, batch, context, *, continuation=False):
+    lo, hi = (72_000_000, len(train)) if continuation else (0, 72_000_000)
+    gen = torch.Generator().manual_seed(seed + (200 if continuation else 100))
+    return torch.randint(lo, hi - context, (steps, batch), generator=gen).to(
+        train.device
     )
-    n = 16 if train.is_cuda else 8
-    val = torch.linspace(
-        0, len(valid) - context - 1, n * batch, dtype=torch.float64
-    ).long()
-    return starts.to(train.device), windows(
-        valid, val.to(valid.device).view(n, batch), context
+
+
+def batches(train, seed, steps, batch, context, *, continuation=False):
+    indices = starts(train, seed, steps, batch, context, continuation=continuation)
+    return (windows(train, i, context) for i in indices)
+
+
+def panel(valid, count, batch, context):
+    idx = torch.linspace(
+        0, len(valid) - context - 1, count * batch, dtype=torch.float64
+    )
+    return windows(valid, idx.long().view(count, batch).to(valid.device), context)
+
+
+def samples(train, valid, seed, steps, batch, context):
+    return starts(train, seed, steps, batch, context), panel(
+        valid, 16 if train.is_cuda else 8, batch, context
     )
 
 

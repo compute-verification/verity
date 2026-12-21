@@ -17,9 +17,9 @@ from torch import nn
 from torch.utils._python_dispatch import TorchDispatchMode
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"learning"))
-from learning.shared.decoder import Block, Decoder
-from learning.shared.device import setup, supported_gpu
-from learning.task import SPLITS, data, emit, require
+from learning.programs.transformer import Block, Decoder
+from learning.device import setup, supported_gpu
+from learning.tasks.enwik8 import SPLITS, data, emit, require
 
 class LoRA(nn.Module):
     """A low-rank change to one frozen projection."""

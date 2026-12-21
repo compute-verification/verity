@@ -2,80 +2,20 @@
 
 import argparse
 import base64
-import copy
 import os
 from pathlib import Path
 
 import torch
-from torch import nn
 
-from .. import corpus, require, task
-from ..shared.decoder import Decoder
-from ..shared.device import setup
+from .. import corpus, require
+from ..device import setup
+from ..programs.transformer import Decoder
+from ..programs.updates import ARMS, adapt, predictor
+from ..tasks import enwik8 as task
+from ..train import loss, train
 
-ARMS = ("full", "last", "vocab", "local", "spread")
 RATES = (0.0003, 0.001, 0.003)
 REFERENCE = (128, 256, 512, 1024, 1536, 2048, 2253, 2560, 3072, 4096)
-
-
-class Adapter(nn.Module):
-    def __init__(self, base, rank):
-        super().__init__()
-        self.base = base
-        self.a = nn.Linear(
-            base.in_features, rank, bias=False, device=base.weight.device
-        )
-        self.b = nn.Linear(
-            rank, base.out_features, bias=False, device=base.weight.device
-        )
-        nn.init.zeros_(self.b.weight)
-
-    def forward(self, x):
-        return self.base(x) + self.b(self.a(x))
-
-
-def adapt(start, arm):
-    require(arm in ARMS, "unknown method")
-    model = copy.deepcopy(start).requires_grad_(arm == "full")
-    if arm == "last":
-        model.blocks[-1].requires_grad_(True)
-    if arm == "vocab":
-        model.vocab.requires_grad_(True)
-    if arm in ("local", "spread"):
-        blocks = [model.blocks[-1]] if arm == "local" else model.blocks
-        for b in blocks:
-            for owner, key in [(b, "qkv"), (b, "out"), (b.ff, "0"), (b.ff, "2")]:
-                setattr(owner, key, Adapter(getattr(owner, key), 24 // len(blocks)))
-    return model
-
-
-@torch.no_grad()
-def predictor(model):
-    if not any(isinstance(m, Adapter) for m in model.modules()):
-        return model
-    merged = copy.deepcopy(model)
-    for name, m in list(merged.named_modules()):
-        if isinstance(m, Adapter):
-            m.base.weight.add_(m.b.weight @ m.a.weight)
-            merged.set_submodule(name, m.base)
-    return merged
-
-
-def train(model, batches, rate, checkpoints, score):
-    params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=rate, betas=(0.9, 0.95), weight_decay=0.01)
-    curve = []
-    for step, x in enumerate(batches, 1):
-        opt.zero_grad(set_to_none=True)
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=x.is_cuda):
-            loss = model(x)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(params, 1.0)
-        opt.step()
-        if step in checkpoints:
-            curve.append(score(predictor(model)))
-    require(len(curve) == len(checkpoints), "missing checkpoint")
-    return curve
 
 
 def run(text, valid, seed, width, phase, trials, meta):
@@ -84,23 +24,13 @@ def run(text, valid, seed, width, phase, trials, meta):
     split = len(valid) // 2
     valid = valid[split:] if phase in ("confirm", "resolution") else valid[:split]
     count = 8 if gpu else 4
-    idx = torch.linspace(
-        0, len(valid) - ctx - 1, count * batch, dtype=torch.float64
-    ).long()
-    panel = task.windows(valid, idx.view(count, batch).to(valid.device), ctx)
+    panel = task.panel(valid, count, batch, ctx)
 
     def score(model):
-        def loss(m, x):
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=gpu):
-                return m(x)
-
         return task.evaluate(loss, model, panel)
 
     def batches(n, pretrain):
-        lo, hi = (0, 72000000) if pretrain else (72000000, len(text))
-        gen = torch.Generator().manual_seed(seed + (100 if pretrain else 200))
-        starts = torch.randint(lo, hi - ctx, (n, batch), generator=gen).to(text.device)
-        return (task.windows(text, i, ctx) for i in starts)
+        return task.batches(text, seed, n, batch, ctx, continuation=not pretrain)
 
     torch.manual_seed(seed)
     start = Decoder(width, depth, ctx).to(text.device)
@@ -135,7 +65,9 @@ def run(text, valid, seed, width, phase, trials, meta):
             steps = list(range(1, limit + 1))
         torch.manual_seed(seed + 300)
         model = adapt(start, arm)
-        values = train(model, batches(limit, False), lr, steps, score)
+        values = train(
+            model, batches(limit, False), lr, steps, score, readout=predictor
+        )
         yield dict(
             row,
             arm=arm,

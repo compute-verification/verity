@@ -7,11 +7,10 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean
 
-import numpy as np
-
 from .. import require
+from ..frontier import Curve, assess
 from .frontier import CHECK, RECIPES, VERSION, schedule
-from .gain import compute, grade, read
+from .gain import compute, read
 
 
 def validate(rows):
@@ -72,66 +71,6 @@ def envelope(rows, panel):
         if not pts or y < pts[-1][1]:
             pts.append((c, y, i))
     return pts
-
-
-class Curve:
-    def __init__(self, pts):
-        self.points = pts
-        self.x = np.log([p[0] for p in pts])
-        self.y = np.array([p[1] for p in pts])
-        require(
-            len(pts) >= 5 and all(np.diff(self.x) > 0) and all(np.diff(self.y) < 0),
-            "need a decreasing reference",
-        )
-        self.fit = grade.fit([(x, y) for x, y, _ in pts])
-        require(self.fit and not self.fit["provisional"], "insufficient support")
-
-    def cost(self, y):
-        if self.y[-1] <= y <= self.y[0]:
-            return math.exp(float(np.interp(y, self.y[::-1], self.x[::-1])))
-
-    def loss(self, x):
-        if x > 0 and self.x[0] <= math.log(x) <= self.x[-1]:
-            return float(np.interp(math.log(x), self.x, self.y))
-
-    def gain(self, start, end):
-        a, b = self.cost(start), self.cost(end)
-        if a and b:
-            return b / a
-
-    def thresholds(self, start, g):
-        cost = self.cost(start)
-        if cost is None:
-            return None
-        empirical = self.loss(cost * g)
-        fitted = grade.target(self.fit, start, g)
-        if empirical is None or fitted is None or self.cost(fitted) is None:
-            return None
-        return empirical, fitted
-
-
-def assess(curves, pairs, g, needed):
-    """Return an interval for passes, counting missing support as unknown."""
-    intervals = []
-    for curve in curves:
-        bounds = [curve.thresholds(start, g) for start, end in pairs]
-        for method in range(2):
-            known = [
-                end <= t[method] for (_, end), t in zip(pairs, bounds) if t is not None
-            ]
-            intervals.append(
-                (sum(known), sum(known) + len(pairs) - len(known), len(known))
-            )
-    lo = min(i[0] for i in intervals)
-    hi = max(i[1] for i in intervals)
-    decision = "pass" if lo >= needed else "miss" if hi < needed else "unresolved"
-    return {
-        "supported": intervals[0][2],
-        "minimum_supported": min(i[2] for i in intervals),
-        "low": lo,
-        "high": hi,
-        "decision": decision,
-    }
 
 
 def analyze(rows, observations):

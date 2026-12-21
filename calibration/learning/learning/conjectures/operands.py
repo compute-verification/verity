@@ -4,7 +4,7 @@ import json
 from itertools import product
 
 from .. import corpus, require
-from . import tiles
+from ..witnesses import tiles
 
 
 def affordable(r, b, t, rates, bits):

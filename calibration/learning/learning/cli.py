@@ -8,6 +8,10 @@ from pathlib import Path
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("collect", "envelope", "dot-bounds"):
+        from . import population
+
+        return population.main(argv)
     if argv and argv[0] == "regrade":
         from .experiments import reference
 
@@ -29,7 +33,8 @@ def main(argv=None):
 
         return fixtures.main(argv[1:] if argv[0] == "fixtures" else argv)
     if argv and argv[0] in ("weight-bounds", "operand-bounds"):
-        from .conjectures import operands, replay, tiles
+        from .conjectures import operands, replay
+        from .witnesses import tiles
 
         analyze = tiles.analyze
 
@@ -98,6 +103,9 @@ def main(argv=None):
         )
         print("byte-update       compile one enwik8 SGD update and count Boolean gates")
         print("inspect RUN       query a saved byte-update witness by column")
+        print("collect RUN FILE...   index enwik8 curves and matrix shapes")
+        print("envelope RUN          compare saved programs by total matrix MACs")
+        print("dot-bounds RUN        price literal covers of saved matrix products")
         print("regrade           score against measured reference curves")
         print("frontier          measure matched pretraining curves")
         print("grade             fit reference curves and score locked continuations")
@@ -106,8 +114,8 @@ def main(argv=None):
         return
     import torch
 
-    from . import task
-    from .shared.device import setup
+    from .device import setup
+    from .tasks import enwik8 as task
 
     if a.experiment == "transformer-update":
         from .experiments import transformer

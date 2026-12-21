@@ -2,6 +2,79 @@
 
 The [Lean argument](../../experimental/Training/README.md) uses the shared [security model](../../experimental/security/Models/Training.lean).
 
+## One program, several questions
+
+Write a PyTorch program. Run it on one task. Save the measurements privately.
+Any comparable program can improve the empirical frontier. A witness search
+can use the same observations later. Adding a search never requires editing
+the program or repeating training.
+
+| Question | Code |
+|---|---|
+| Which bytes, batches and validation windows? | [tasks/enwik8.py](learning/tasks/enwik8.py) |
+| What updates the predictor? | [programs](learning/programs) and the ordinary [training loop](learning/train.py) |
+| Which trials and seeds do we run? | [experiments](learning/experiments) |
+| What did we observe? | [corpus](learning/corpus.py) and [population](learning/population.py) |
+| How much effective compute was gained? | [frontier](learning/frontier.py) and the frozen [reference protocol](learning/experiments/reference.py) |
+| What evidence can we extract? | [matrix shapes](learning/matrices.py) or the shared Verity [compiler adapter](learning/compiler.py) |
+| How cheaply can operands be supplied? | [witnesses](learning/witnesses) |
+| Which conditional bounds survive? | [conjectures](learning/conjectures) |
+
+A baseline and an attack can be the same program. For example, a low-rank
+update can improve the measured cost/loss curve and also supply a cheap
+reconstruction of some weights. Only the second claim needs a witness.
+Keep general circuit arithmetic, definitions and wire lookup in Verity.
+
+### Compare completed runs
+
+Use a new private directory for each import. Inputs are the existing enwik8-v1
+sweep and continuation JSON lines, including packed worker output.
+
+~~~sh
+verity calibrate learning collect study screen.jsonl replica.jsonl gpu-search.jsonl gpu-confirm.jsonl early.jsonl
+verity calibrate learning envelope study > frontier.jsonl
+verity calibrate learning dot-bounds study --c 64000000 --fma 12615 --qw 1 --qa 1 > dots.jsonl
+~~~
+
+The import retains original records including failures. It excludes reserved
+check budgets from analysis. For each model shape and update rule, PyTorch
+meta tensors give a histogram of explicit matrix products in a forward pass,
+backward pass and final readout. Each checkpoint references two histograms.
+The cost is the fixed work (pretraining prefix and one final merge) plus the
+number of updates times the work per update. Evaluation and optimizer scalar
+operations are outside this MAC proxy. No training data or GPU is needed.
+
+The envelope keeps decreasing mean bits per byte in increasing MAC order.
+It reports sample standard deviation across seeds. Compare within one device
+profile, study cohort, panel and exact set of seeds. The exploratory resolution
+sweep stays separate from locked confirmation even at identical checkpoints.
+Use the frozen regrade protocol below for claims about effective compute.
+
+The example dot query assumes 12,615 gates per FMA, a 64M gate budget per
+piece and rates of 1/qw and 1/qa bits per gate for the two orientations.
+It reports a conditional upper bound on markable gates in those products
+using literal FP32 cuts. Change these assumptions without retraining.
+This extrapolation cannot certify actual ROCm gates, operand values or
+hardness. For structural witnesses on compiled programs use weight-bounds
+and operand-bounds below.
+
+### Extend one layer
+
+- For ordinary training, pass a scalar-loss module, batches, checkpoints and
+  scoring function to train. Supply a readout only when the scored predictor
+  differs from the training module. Keep functional updates explicit when
+  tracing optimizer state.
+- For a new fixed-shape program, use matrices.capture on a fresh model and
+  example batch. Check operator coverage. Pass the shape counts and measured
+  losses to population.curve and append each row with corpus.append. See the
+  [unregistered program test](../../tests/calibration/learning/test_population.py).
+  The existing JSON adapters live in [curves.py](learning/experiments/curves.py).
+- For a new additive matrix bound, pass a function of (rows, inner, columns)
+  to population.priced. For claims involving actual gates, inspect the
+  content-addressed succinct circuit with Verity instead.
+
+## Weight sharing
+
 How does sharing weights across depth change the amount of text needed to reach
 4 validation bits per byte? Compare six applications of one block (shared),
 three applications of a two-block sequence (alternating), six independent blocks
@@ -119,7 +192,7 @@ decoder for all inputs. Let p be the fraction of weight uses in H. The table
 bounds the largest possible p from above. A passing instance rules out any
 larger universal p when its total circuit size fits the task budget.
 
-[The search](learning/conjectures/tiles.py) verifies the updated right operands
+[The search](learning/witnesses/tiles.py) verifies the updated right operands
 of the dense projections in the second forward pass by following the first
 member of each broadcast matrix product. Each weight is used once per position.
 Lookup tables, attention between activations and reductions are outside this

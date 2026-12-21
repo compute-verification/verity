@@ -6,8 +6,9 @@ import random
 import torch
 from torch.func import functional_call, grad_and_value
 
-from .. import corpus, task
-from ..shared.decoder import Decoder
+from .. import corpus
+from ..programs.transformer import Decoder
+from ..tasks import enwik8 as task
 from ..trace import trace
 
 ARMS = ("independent", "cloned", "shared", "alternating")

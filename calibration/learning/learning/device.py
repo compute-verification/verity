@@ -1,6 +1,6 @@
 import torch
 
-from ..task import require
+from . import require
 
 
 def supported_gpu(name, arch):
