@@ -13,6 +13,14 @@ class Coverage(unittest.TestCase):
             w["uncovered_macs"] - witness("last", 2, 16)["uncovered_macs"], TOKENS
         )
 
+    def test_wiring_alone_fits_the_enwik8_allowance(self):
+        # Per token position, 17 batches × 6 layers × 16d × rank 8 versus 73d².
+        candidate = witness("lora-6x8", 17, 0)
+        self.assertEqual(candidate["advice_bits"], 0)
+        self.assertEqual(candidate["uncovered_macs"], 51 * 256**2 * TOKENS)
+        self.assertEqual(candidate["uncovered_over_allowance"], "51/73")
+        self.assertEqual(witness("full", 16, 0)["uncovered_over_allowance"], "15")
+
     def test_continuation_batch(self):
         for arm in ("full", "spread", "spread-dense-last"):
             big, small = (witness(arm, 19, batch=n) for n in (64, 8))

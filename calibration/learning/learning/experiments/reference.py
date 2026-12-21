@@ -9,8 +9,9 @@ from statistics import mean
 
 from .. import require
 from ..frontier import Curve, assess
+from ..matrices import pretraining_macs
+from .continuation import read
 from .frontier import CHECK, RECIPES, VERSION, schedule
-from .gain import compute, read
 
 
 def validate(rows):
@@ -62,7 +63,7 @@ def envelope(rows, panel):
     for r in rows:
         for (u, n), y in zip(r["profile"], r["scores"], strict=True):
             if u not in CHECK:
-                groups[u, r["recipe"], compute(r, n)].append(y[panel])
+                groups[u, r["recipe"], pretraining_macs(r, n)].append(y[panel])
     best = {}
     for (u, i, c), values in groups.items():
         best[u] = min(best.get(u, (math.inf,)), (mean(values), c, i))
@@ -108,7 +109,9 @@ def analyze(rows, observations):
                     if budget == u
                 ]
                 values.append(mean(losses))
-            x = compute({"width": 256, "depth": 6, "context": 256, "batch": 64}, u)
+            x = pretraining_macs(
+                {"width": 256, "depth": 6, "context": 256, "batch": 64}, u
+            )
             checks.append(
                 (
                     u,
@@ -164,9 +167,21 @@ def analyze(rows, observations):
 
 
 def main(argv):
-    p = argparse.ArgumentParser()
-    p.add_argument("reference", type=Path)
-    p.add_argument("observations", nargs="*")
+    p = argparse.ArgumentParser(
+        prog="verity calibrate learning regrade",
+        description="Rank the eight pre-training recipes, or grade saved continuations against the two replicated recipes.",
+    )
+    p.add_argument(
+        "reference",
+        type=Path,
+        help="screen JSONL for ranking or replicated reference JSONL for grading",
+    )
+    p.add_argument(
+        "observations",
+        nargs="*",
+        type=Path,
+        help="continuation JSONL files to score without retraining",
+    )
     a = p.parse_args(argv)
     rows = read(a.reference)
     result = (

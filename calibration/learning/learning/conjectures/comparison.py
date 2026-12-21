@@ -161,15 +161,22 @@ def main(argv):
     p = argparse.ArgumentParser(
         prog="verity calibrate learning compare-cost", description=__doc__
     )
-    p.add_argument("run", type=Path)
+    p.add_argument(
+        "run",
+        type=Path,
+        help="build directory containing full,0.0003,16 and plain LoRA candidates",
+    )
     root = p.parse_args(argv).run
     torch.set_num_threads(1)
     rows = [
         json.loads(s) for s in (root / "evaluations.jsonl").read_text().splitlines()
     ]
-    (ref,) = [
+    references = [
         r for r in rows if (r["arm"], r["lr"], r["steps"]) == ("full", 0.0003, 16)
     ]
+    if len(references) != 1 or len(rows) < 2:
+        p.error("build a pair with --lock full,0.0003,16 --lock lora-6x8,0.003,17")
+    ref = references[0]
     baseline = cost(root, ref)
     for row in rows:
         if row is not ref:

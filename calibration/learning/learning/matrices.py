@@ -13,6 +13,18 @@ from .programs.transformer import Decoder
 from .programs.updates import PROGRAMS, adapt, phases, predictor
 
 
+def pretraining_macs(row, steps):
+    """Dense pre-training estimate, including both full attention products."""
+    d, t = row["width"], row["context"]
+    return (
+        3
+        * steps
+        * row["batch"]
+        * t
+        * (row["depth"] * (12 * d * d + 2 * t * d) + 256 * d)
+    )
+
+
 class Products(TorchDispatchMode):
     def __init__(self):
         super().__init__()

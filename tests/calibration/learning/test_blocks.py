@@ -2,6 +2,7 @@
 
 import itertools
 import unittest
+from fractions import Fraction
 from functools import lru_cache
 from math import ceil
 
@@ -49,10 +50,20 @@ class Blocks(unittest.TestCase):
 
     def test_reference_matrix(self):
         parts = [(56, 36, 37, 0)] + [(49, 25, 29, 32)] * 165 + [(51, 24, 29, 32)]
-        proof = verify(
-            (4096, 8192, 8192), 16, parts, 536_700_000_000_000, 65_536, 12_615
-        )
+        c, d, fma = 536_700_000_000_000, 8_192, 12_615
+        dims = (4096, d, 8192)
+        proof = verify(dims, 16, parts, c, 65_536, fma)
         self.assertEqual(proof["blocks"], 7_731_681)
+
+        # The two cases in the full-price packing argument, rounded outwards.
+        intercept = Fraction(3_567_328, 100)
+        self.assertLessEqual(4 * Fraction(2048, 3) ** 3, intercept**2)
+        self.assertLessEqual(Fraction(2048**2, 4 * 30), intercept)
+        lower = c * (d - 30) / (fma * d * intercept)
+        upper = Fraction(proof["blocks"] * c, fma * dims[0] * d * dims[2])
+        self.assertEqual(lower // 1, 1_188_250)
+        self.assertLessEqual(lower, upper)
+        self.assertLess(upper / lower - 1, Fraction(71, 10_000))
 
     def test_cut_after_first(self):
         result = cover((1, 2, 1), 16, 37, 57, 20)

@@ -2,7 +2,7 @@
 
 import argparse
 import base64
-import math
+import json
 import os
 from pathlib import Path
 
@@ -15,7 +15,9 @@ from ..programs.updates import (
     ARMS,
     PROGRAMS,
     adapt,
+    parse_lock,
     run_program,
+    validate_trial,
 )
 from ..programs.updates import predictor as predictor
 from ..tasks import enwik8 as task
@@ -164,23 +166,33 @@ def unpack(row):
     ]
 
 
-def valid_rate(rate):
-    return math.isfinite(rate) and rate > 0
-
-
-def locked(values):
-    return [(arm, float(lr), int(n)) for arm, lr, n in (v.split(",") for v in values)]
+def read(path):
+    return [
+        r
+        for line in Path(path).read_text().splitlines()
+        for r in unpack(json.loads(line))
+    ]
 
 
 def main(argv):
-    p = argparse.ArgumentParser(prog="verity calibrate learning continuation")
+    p = argparse.ArgumentParser(
+        prog="verity calibrate learning continuation",
+        description="Run paired enwik8 programs from one starting checkpoint. CPU uses a smaller test profile.",
+    )
     p.add_argument(
-        "phase", choices=("reference", "search", "confirm", "resolution", "control")
+        "phase",
+        choices=("reference", "search", "confirm", "resolution", "control"),
+        help="search settings, confirm locked programs on fresh starts, inspect short prefixes (resolution), compare text pools (control) or reproduce the initial reference",
     )
     p.add_argument("--seed", required=True, type=int)
     p.add_argument("--device", choices=("cpu", "rocm"), default="cpu")
-    p.add_argument("--data", type=Path, default=os.getenv("REPO_RUN_DATA"))
-    p.add_argument("--output", type=Path)
+    p.add_argument(
+        "--data",
+        type=Path,
+        default=os.getenv("REPO_RUN_DATA"),
+        help="development data directory (default REPO_RUN_DATA)",
+    )
+    p.add_argument("--output", type=Path, help="new directory for the evaluation rows")
     p.add_argument("--width", type=int)
     p.add_argument(
         "--cooldown",
@@ -191,11 +203,20 @@ def main(argv):
     p.add_argument(
         "--update-batch", type=int, help="sequences per continuation update only"
     )
-    p.add_argument("--arm", choices=PROGRAMS)
+    p.add_argument(
+        "--arm",
+        choices=PROGRAMS,
+        metavar="PROGRAM",
+        help="restrict the default grid to one program",
+    )
     p.add_argument("--lr", type=float)
     p.add_argument("--steps", type=int)
     p.add_argument(
-        "--lock", action="append", help="arm,lr,steps for paired confirmation"
+        "--lock",
+        action="append",
+        type=parse_lock,
+        metavar="PROGRAM,LR,STEPS",
+        help="repeat for paired programs, e.g. full,0.0003,16",
     )
     a = p.parse_args(argv)
     gpu = a.device == "rocm"
@@ -223,19 +244,13 @@ def main(argv):
             and all(v is None for v in (a.lr, a.arm, a.steps)),
             "use locks alone for search, confirmation or resolution",
         )
-        trials = locked(a.lock)
+        trials = a.lock
         if a.phase == "search":
             require(len(set(trials)) == len(trials), "duplicate search setting")
         else:
             require(len({x[0] for x in trials}) == len(trials), "duplicate arm")
-    for arm, lr, n in trials:
-        require(
-            arm in PROGRAMS
-            and valid_rate(lr)
-            and 0 < n <= (1024 if gpu else 128)
-            and (not PROGRAMS[arm].dense or n >= 2),
-            "invalid trial",
-        )
+    for trial in trials:
+        validate_trial(*trial, limit=1024 if gpu else 128)
     if a.phase == "resolution":
         require(
             a.lock

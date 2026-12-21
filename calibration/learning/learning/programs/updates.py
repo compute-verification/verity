@@ -1,6 +1,7 @@
 """Continuation programs. Steps count consumed batches, including a final dense step."""
 
 import copy
+import math
 from dataclasses import dataclass
 from itertools import islice
 
@@ -79,6 +80,21 @@ for name in ("local", "spread"):
         PROGRAMS[f"{name}-dense-{when}"] = Update(
             layers=PROGRAMS[name].layers, rank=PROGRAMS[name].rank, dense=when
         )
+
+
+def parse_lock(value):
+    """A continuation and its offline circuit share the same arm, rate and batch count."""
+    arm, lr, n = value.split(",")
+    return arm, float(lr), int(n)
+
+
+def validate_trial(arm, rate, steps, *, limit=1024):
+    require(arm in PROGRAMS, f"unknown program {arm!r}")
+    require(
+        math.isfinite(rate) and rate > 0, "learning rate must be positive and finite"
+    )
+    minimum = 2 if PROGRAMS[arm].dense else 1
+    require(minimum <= steps <= limit, f"{arm} requires {minimum} to {limit} batches")
 
 
 class Adapter(nn.Module):

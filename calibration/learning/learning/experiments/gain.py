@@ -1,27 +1,15 @@
-"""Fit and lock a continuation experiment using the fitted frontier."""
+"""Reproduce the original single-curve selection. Use regrade for enwik8-v1."""
 
 import argparse
 import json
 import sys
 from collections import defaultdict
-from pathlib import Path
 from statistics import mean
 
 from .. import frontier as grade
 from .. import require
-from .continuation import unpack
-
-
-def compute(row, steps):
-    # Dense pretraining MAC proxy including both full attention products.
-    d, t = row["width"], row["context"]
-    return (
-        3
-        * steps
-        * row["batch"]
-        * t
-        * (row["depth"] * (12 * d * d + 2 * t * d) + 256 * d)
-    )
+from ..matrices import pretraining_macs as compute
+from .continuation import read
 
 
 def fit(rows):
@@ -76,14 +64,6 @@ def select(rows, curve, gain=1.1):
                 arm, {"lr": lr, "steps": n, "hits": sum(results.values())}
             )
     return locked
-
-
-def read(path):
-    return [
-        r
-        for line in Path(path).read_text().splitlines()
-        for r in unpack(json.loads(line))
-    ]
 
 
 def confirm(rows, curve, locked):

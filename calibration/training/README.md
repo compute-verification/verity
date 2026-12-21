@@ -1,4 +1,7 @@
-# Training slowdown
+# Earlier training slowdown experiments
+
+For the current enwik8 study, start with [Training calibration](../learning/README.md).
+[Security](../../experimental/security/README.md#what-counts-as-training) defines training success.
 
 This is the harness of the paused attack search. An attack is one way of training a model: a route and its dials,
 from a registered start. The harness trains it, counts every multiplication the run computes through torch, traces
