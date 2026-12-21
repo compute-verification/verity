@@ -83,6 +83,8 @@ class FactorCode(unittest.TestCase):
             self.assertEqual(unchanged, checked)
             self.assertEqual(len(reports), 1)
             self.assertEqual(reports[0]["mismatch_bytes"], 0)
+            self.assertEqual(reports[0]["full_mismatch_bytes"], 0)
+            self.assertIsNone(reports[0]["first"])
             self.assertGreater(reports[0]["bits"], 0)
 
     def test_replay_detects_incorrect_initialization(self):
@@ -94,3 +96,5 @@ class FactorCode(unittest.TestCase):
         other = adapt(start, arm)
         out = compare(model, other, arm, torch.randint(256, (4, 9)), 2)
         self.assertGreater(out["mismatch_bytes"], 0)
+        self.assertGreater(out["full_mismatch_bytes"], 0)
+        self.assertEqual(divmod(out["first"], 3), (1, 1))

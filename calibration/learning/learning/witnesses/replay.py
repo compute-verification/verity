@@ -43,6 +43,22 @@ def compare(model, fresh, arm, batch, sequences):
         len(expected) == 4 * len(model.blocks) + 1 + 8 * rule.layers * bool(rule.rank),
         "unexpected projection count",
     )
+    # A full-size replay controls for the encoding. Smaller calls can
+    # select different kernels even when the restored weights are exact.
+    full = differences(expected, fresh, batch, len(batch))
+    split = differences(expected, fresh, batch, sequences)
+    return {
+        "sequences": sequences,
+        "bits": payload.numel() * 8,
+        "projections": len(expected),
+        "full_mismatch_bytes": sum(full),
+        "mismatch_bytes": sum(split),
+        "first": next((i for i, n in enumerate(split) if n), None),
+    }
+
+
+def differences(expected, fresh, batch, sequences):
+    """Return byte mismatches ordered by projection, then input, weight, output."""
     mismatches = []
     for i, x in enumerate(batch.split(sequences)):
         actual = observe(fresh, x)
@@ -60,12 +76,8 @@ def compare(model, fresh, arm, batch, sequences):
                         != right.flatten().contiguous().view(torch.uint8)
                     ).sum()
                 )
-    return {
-        "sequences": sequences,
-        "bits": payload.numel() * 8,
-        "projections": len(expected),
-        "mismatch_bytes": torch.stack(mismatches).sum().item(),
-    }
+    counts = torch.stack(mismatches).reshape(len(batch) // sequences, -1)
+    return counts.sum(0).tolist()
 
 
 def check_last_batch(stream, limit, model, fresh, arm, sequences, results):
