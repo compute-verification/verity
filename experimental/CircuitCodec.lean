@@ -12,11 +12,14 @@ private def tree {n : Nat} : Subcircuits (Fin n) → Json
   | .leaf ops outputs => .arr #[toJson (ops.map Fin.val),toJson (outputs.map Fin.val)]
   | .group children => .arr #[.arr (Array.ofFn fun i => tree (children i))]
 
-def encode (code : ∀ {k}, Op k → Nat) (d : CircuitDescription Op) : String :=
+def encodeJson (code : ∀ {k}, Op k → Nat) (d : CircuitDescription Op) : Json :=
   let gates := Array.ofFn fun i => match d.gate i with
     | .input => Json.null
     | .apply op src => .arr #[toJson (code op),toJson (Array.ofFn fun j => (src j).val)]
-  (Json.arr #[toJson 1,.arr gates,toJson (Array.ofFn fun i => (d.output i).val),tree d.parts]).compress
+  Json.arr #[toJson 1,.arr gates,toJson (Array.ofFn fun i => (d.output i).val),tree d.parts]
+
+def encode (code : ∀ {k}, Op k → Nat) (d : CircuitDescription Op) : String :=
+  (d.encodeJson code).compress
 
 private def indices (n : Nat) (j : Json) : Option (Array (Fin n)) := do
   (← j.getArr?.toOption).mapM fun x => do

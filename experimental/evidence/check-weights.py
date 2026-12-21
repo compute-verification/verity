@@ -10,20 +10,22 @@ def require(test, message):
 
 
 def check(case):
-    gates, macs = case["gates"], case["macs"]
-    require(case["inputs"] == ["theta", "x", "a"] and case["outputs"] == [7], "ports")
+    version, gates, outputs, parts = case["circuit"]
+    require(version == 1 and parts is None, "circuit format")
+    macs = case["macs"]
+    require(case["inputs"] == ["theta", "x", "a"] and outputs == [7], "ports")
     rows = []
     for inputs in product([False, True], repeat=3):
         row = []
         for i, gate in enumerate(gates):
-            op, src = gate["op"], gate["sources"]
             if i < 3:
-                require(op == "input" and not src, "input node")
+                require(gate is None, "input node")
                 row.append(inputs[i])
             else:
+                op, src = gate
                 require(all(0 <= j < i for j in src), "noncausal wire")
                 l, r = (row[j] for j in src)
-                row.append({"and": l & r, "xor": l ^ r}[op])
+                row.append({1: l & r, 2: l ^ r}[op])
         theta, x, a = inputs
         require(row[7] == (((theta ^ x) & a) ^ ((theta & x) ^ a)), "output")
         rows.append(row)
@@ -31,8 +33,8 @@ def check(case):
     used = set()
     for mac in macs:
         mul, add = mac["gates"]
-        require(gates[mul]["op"] == "and" and gates[add]["op"] == "xor", "MAC")
-        require(mul in gates[add]["sources"] and mac["weight"] == gates[mul]["sources"][:1], "roles")
+        require(gates[mul][0] == 1 and gates[add][0] == 2, "MAC")
+        require(mul in gates[add][1] and mac["weight"] == gates[mul][1][:1], "roles")
         require(used.isdisjoint({mul, add}), "double charge")
         used.update((mul, add))
     require(len(gates) - 3 == 5 and len(used) == 4, "price")

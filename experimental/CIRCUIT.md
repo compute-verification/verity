@@ -18,7 +18,7 @@ The [simulated vLLM example](evidence/vllm/epoch.py) exports four steps of the t
 
 ## Run it
 
-From the root with Python 3.10+ and its standard library, run
+From `experimental/` with Python 3.10+ and its standard library, run
 
     python3 evidence/check-weights.py < evidence/weights.json
 
@@ -27,7 +27,7 @@ To regenerate the same file from the Lean circuit, use Lean 4.34.0 and Bash.
     set -eu
     export LEAN_PATH="$(mktemp -d)"
     mkdir "$LEAN_PATH/Examples"
-    for f in Circuit Repeat Growth Examples/Boolean Examples/WeightCircuit
+    for f in Circuit CircuitCodec Repeat Growth Examples/Boolean Examples/WeightCircuit
     do
       lean -j1 -DwarningAsError=true -o "$LEAN_PATH/$f.olean" "$f.lean"
     done
@@ -36,7 +36,7 @@ To regenerate the same file from the Lean circuit, use Lean 4.34.0 and Bash.
 
 ## What the two sides must agree on
 
-The [circuit](Examples/WeightCircuit.lean) uses one bit per gate. Wires refer to earlier gates by zero-based index. A multiply-accumulate (MAC) here uses AND for multiplication and XOR for addition over GF(2). There are three input bits, five computed gates and four gates implementing MACs.
+The [circuit](Examples/WeightCircuit.lean) uses one bit per gate. Wires refer to earlier gates by zero-based index. A multiply-accumulate (MAC) here uses AND (code 1) for multiplication and XOR (code 2) for addition over GF(2). There are three input bits, five computed gates and four gates implementing MACs.
 
 | Gate | Value | Role |
 |---|---|---|
