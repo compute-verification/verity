@@ -5,7 +5,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 lean --version
-mkdir -p "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples/Matrix" "$work/Constructions" "$work/Training"
+mkdir -p "$work/Exchange" "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples/Matrix" "$work/Constructions" "$work/Training"
 shared=(Protocol Laws Circuit Policy Parties PlainFlock SPOT Program Unroll Interaction)
 claims=(security/{Complexity,Goals,Finite,Composition,Computation} Causality security/Models/Hardware
   security/Protocols/{Registration,Policy,Flock,SPOT,Period,PoUW,PoUB,Memory,Network})
@@ -13,14 +13,15 @@ workloads=(security/Models/{Inference,Training})
 # The complete executable example builds before the first security import.
 executable=("${shared[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Bytes Frames
   Constructions/{Subset,Rows,Link} Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} Examples/Integrated)
-core=("${executable[@]}" CircuitCodec Runtime "${claims[@]}" Examples/Matrix/{Measured,Sampling}
+exchange=(Exchange/{Protocol,Runtime,Laws,Examples})
+core=("${exchange[@]}" "${executable[@]}" CircuitCodec Runtime "${claims[@]}" Examples/Matrix/{Measured,Sampling}
   Accounting/Compute Accounting/Compute/{Replay,Conditional,Bound,Trace}
   Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
 training=(Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(Examples/Security Examples/{RoPE,Projection,Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
   Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
 modules=("${core[@]}")
-files=(security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Examples/Matrix/*.lean Accounting/*.lean Accounting/Compute/*.lean)
+files=(Exchange/*.lean security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Examples/Matrix/*.lean Accounting/*.lean Accounting/Compute/*.lean)
 if [[ "${1:-}" == --security ]]; then
   modules=("${shared[@]}" "${claims[@]}" "${workloads[@]}")
   files=(security/*.lean security/*/*.lean)
