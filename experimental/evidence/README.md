@@ -12,9 +12,11 @@ The [two-stage SPOT example](Examples/SPOT.lean) commits to two computations of 
 
 [At.lean](Examples/At.lean) defines both protocols independently. `At p α` is an expression of type `α` available to party `p`. Applying a function waits for all its arguments. `sendFresh` releases random bits after the indicated round closes. This timing rule still releases a challenge if the preceding message is lost. The verifier records an incomplete verdict in that case. The protocol author chooses which commitments must precede each challenge.
 
-The [matrix example](Examples/Composition.lean) publishes one commitment per operand entry and result in a single message. SPOT samples a dot product, commits to its intermediate value, then samples one of its two blocks. PoUW sends a salt, obtains commitments to the formed products and samples one to open. The two checks share the initial message by using the same argument. Sending identical expressions twice produces two messages.
+In the [matrix example](Examples/Composition.lean), SPOT and PoUW each start by committing to the entries of A, B and Y = AB. SPOT samples a dot product, obtains a commitment to its intermediate value, then samples one of its two blocks. PoUW sends a salt, obtains commitments to the formed products and samples one to open.
 
-The checks compare both standalone transcripts with both compositions. Sharing removes one 192-bit message and leaves five rounds. `sameOutput` establishes agreement when both checks open the same result with the transparent encoding. This one-period example measures no physical work and provides no privacy.
+`both` keeps both initial messages. `shareFirst` asks Lean to prove that the two functions produce the same first message for every prover input, including any explicit randomness. If the simple equality check fails, both messages stay. Here it removes one 192-bit message and leaves all five rounds and all four challenges intact.
+
+For this example, `sameSchedule` checks the routes, challenge positions and dependencies after renumbering. `sameDecision` proves that duplicating the first message in the transcript gives the original verifier the same decision for arbitrary message contents. With the transparent encoding, `sameOutput` proves agreement when both checks open the same result. These properties establish neither privacy nor a bound on physical work.
 
 ---
 

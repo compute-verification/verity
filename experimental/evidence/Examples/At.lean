@@ -51,6 +51,34 @@ def compile (protocol : Script I (At verifier Bool)) : Protocol I verifier :=
     let verdict ← protocol
     check ((fun b _ => b) <$> verdict.body)
 
+/-- A protocol starting with a deterministic, fixed-width message from
+    the prover to the verifier. Any blinding coins are explicit inputs. -/
+structure FirstMessage (I : Inputs) (n : Nat) where
+  emit : I prover → Message n
+  rest : At verifier (Bits n) → Script I (At verifier Bool)
+
+def FirstMessage.run (a : FirstMessage I n) : Script I (At verifier Bool) := do
+  a.rest (← send (p := prover) verifier (pure a.emit))
+
+def both (a b : Script I (At verifier Bool)) : Script I (At verifier Bool) := do
+  let x ← a
+  let y ← b
+  return (· && ·) <$> x <*> y
+
+/-- Lean looks for a proof at the call site. Compare the two expressions
+    without unfolding arithmetic. Keep both sends if no proof is found. -/
+def shareFirst (a b : FirstMessage I n)
+    (same : Option (PLift (a.emit = b.emit)) := by
+      first
+      | refine some ⟨?_⟩
+        with_reducible rfl
+      | exact none) : Script I (At verifier Bool) :=
+  match same with
+  | none => both a.run b.run
+  | some _ => do
+    let x ← send (p := prover) verifier (pure a.emit)
+    both (a.rest x) (b.rest x)
+
 namespace Composition
 variable {S : Type} {m : Nat}
 

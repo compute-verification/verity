@@ -99,25 +99,54 @@ theorem sameOutput {r : Roots} {i : Bits 2} {mid : Word} {s : Bits 8}
   simp only [verifyBlock, verifyWork, Bool.and_eq_true] at left right
   exact agree left.1 right.1 3 5 rfl
 
-def proof (r : At verifier Roots) : Script Input (At verifier Bool) :=
-  spot 2 1 r intermediate select base
+abbrev proof : FirstMessage Input 192 :=
+  ⟨commit, fun r => spot 2 1 r intermediate select base⟩
 
-def work (r : At verifier Roots) : Script Input (At verifier Bool) :=
-  pouw 8 2 r products reveal verifyWork
+abbrev work : FirstMessage Input 192 :=
+  ⟨fun x => commit x, fun r => pouw 8 2 r products reveal verifyWork⟩
 
-def publishRoots : Script Input (At verifier Roots) :=
-  send (p := prover) verifier (pure commit)
+def combined := shareFirst proof work
+private def separate := both proof.run work.run
 
-def combined : Script Input (At verifier Bool) := do
-  let r ← publishRoots
-  let a ← proof r
-  let b ← work r
-  return (· && ·) <$> a <*> b
+-- Changing which inputs are committed keeps both messages.
+#guard
+  let shifted : FirstMessage Input 192 :=
+    ⟨fun x => commit (fun i => x (i + 1)), work.rest⟩
+  (compile (shareFirst proof shifted)).messages.size == 10
 
-private def separate : Script Input (At verifier Bool) := do
-  let a ← publishRoots >>= proof
-  let b ← publishRoots >>= work
-  return (· && ·) <$> a <*> b
+-- The unshared schedule has an extra copy at address 5. All other
+-- addresses in the second protocol shift by one, including its coins.
+private def sharedKey (k : Key) : Key :=
+  ⟨if k.id == 5 then 0 else if k.id > 5 then k.id - 1 else k.id, k.width⟩
+
+private def routes (p : Protocol Input verifier) (rename : Key → Key) :=
+  p.messages.toList.map fun m =>
+    let coin := match m.source with | .challenge => true | .compute _ => false
+    ({m.toRoute with key := rename m.key}, coin, m.source.needs.map rename)
+
+/-- After renaming addresses the only extra send is the duplicate.
+    Each challenge keeps its round, sender, recipient and width. -/
+theorem sameSchedule :
+    let a := routes (compile combined) id
+    let b := routes (compile separate) sharedKey
+    b = a.take 5 ++ a.take 1 ++ a.drop 5 ∧
+    (compile combined).rounds = (compile separate).rounds := by
+  dsimp only [routes, compile, build, buildWith, combined, separate, shareFirst, both,
+    FirstMessage.run, proof, work, spot, pouw, base, sendFresh, send, send?, check, checkpoint]
+  exact ⟨rfl,rfl⟩
+
+private def decision (s : Protocol Input verifier) (get : Fresh) : Option Bool := do
+  let [d] := s.decisions | none
+  let f ← d.test.eval fun k _ => get k
+  return f ()
+
+/-- On arbitrary message contents, expanding the first message twice
+    preserves the verifier's test. Transport faults are handled separately. -/
+theorem sameDecision (get : Fresh) :
+    decision (compile combined) get = decision (compile separate) (fun k => get (sharedKey k)) := by
+  dsimp only [decision, compile, build, buildWith, combined, separate, shareFirst, both,
+    FirstMessage.run, proof, work, spot, pouw, base, sendFresh, send, send?, check, checkpoint]
+  rfl
 
 private abbrev Coins := List (Σ n, Bits n)
 private def play (p : Protocol Input verifier) (coins : Coins)
@@ -134,8 +163,8 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
   let b := (⟨1,fun _ => j⟩ : Σ n, Bits n)
   let c := (⟨8,bits s⟩ : Σ n, Bits n)
   let d := (⟨2,sampleBits k⟩ : Σ n, Bits n)
-  let some p := play (compile (publishRoots >>= proof)) [a,b] x | return false
-  let some w := play (compile (publishRoots >>= work)) [c,d] x | return false
+  let some p := play (compile proof.run) [a,b] x | return false
+  let some w := play (compile work.run) [c,d] x | return false
   let some two := play (compile separate) [a,c,b,d] x | return false
   let some one := play (compile combined) [a,c,b,d] x | return false
   let parallelRounds := (packets p).zip (packets w) |>.flatMap fun (a,b) => [a,b]
@@ -156,12 +185,12 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
 -- An explicit abort in the base argument leaves the PoUW opening intact.
 #guard
   let aborted : Script Input (At verifier Bool) := do
-    let r ← publishRoots
+    let r ← send (p := prover) verifier (pure commit)
     let a ← spot 2 1 r intermediate select fun statement _ j => do
       let stop : At prover (Pearl.Inputs → Option (Bits (4 * 16))) := pure fun _ => none
       let reply ← send? verifier (stop.after j)
       return verifyBlock <$> statement <*> reply
-    let b ← work r
+    let b ← work.rest r
     return (· && ·) <$> a <*> b
   let coins : Coins := [⟨2,sampleBits 0⟩,⟨8,bits 173⟩,⟨1,fun _ => true⟩,⟨2,sampleBits 1⟩]
   (play (compile aborted) coins).any fun stopped =>
