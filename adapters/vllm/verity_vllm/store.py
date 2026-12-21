@@ -14,6 +14,7 @@ from .errors import Refused
 
 WORD = np.dtype("<u4")
 _SAMPLING = struct.Struct("<fiff")
+_EMISSION = struct.Struct("<II")
 
 
 @dataclass(frozen=True)
@@ -98,7 +99,8 @@ class Layout:
 
 def emitted_pairs(step: int, tokens: Iterable[int]) -> bytes:
     """What `Layout.emitted` gains when its request emits ``tokens`` at step ``step``."""
-    return _pack(x for t in tokens for x in (step, t))
+    # Decode normally emits only one or a few tokens per request.
+    return b"".join(_EMISSION.pack(step, token) for token in tokens)
 
 
 def sampling_values(words: np.ndarray) -> tuple[float, int, float, float]:
