@@ -25,10 +25,10 @@ import sys
 import tempfile
 import time
 import tomllib
-import urllib.request
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import asdict
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -78,11 +78,12 @@ def timed_row(name: str, start: float, failure: tuple[str, str] | None, **more: 
     return row(name, failure is None, reason, detail, time.monotonic() - start, **more)
 
 
-def free_port() -> int:
-    """A port no process listens on now, so jobs side by side serve on their own."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def health(port: int, timeout: float) -> int:
+    """Probe only this worker. No environment proxy or redirects."""
+    with contextlib.closing(HTTPConnection("127.0.0.1", port, timeout=timeout)) as connection:
+        connection.request("GET", "/health")
+        with connection.getresponse() as response:
+            return response.status
 
 
 class Server:
@@ -99,9 +100,8 @@ class Server:
         if self.process.poll() is not None:
             return False
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/health", timeout=10) as r:
-                return r.status == 200
-        except OSError:
+            return health(self.port, 10) == 200
+        except (OSError, HTTPException):
             return False
 
     def stop(self) -> None:
@@ -307,8 +307,16 @@ def died(log: Path, at: int) -> tuple[bool, int]:
 def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log: Path, startup_s: float) -> Server:
     """The server, once it answers its health check. Refused, its process group killed, where it exits or its engine
     core dies first, naming the first exception its log holds, or where it is not ready in ``startup_s``."""
-    argv = [sys.executable, "-m", "vllm.entrypoints.openai.api_server", "--port", str(port), *flags(arguments)]
-    server = subprocess.Popen(argv, env=dict(env), stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True)
+    # Reserve before spawning. The child serves on this same descriptor so a
+    # sibling cannot acquire the port while vLLM imports or loads the model.
+    with socket.socket() as listener, log.open("w") as output:
+        listener.bind(("127.0.0.1", port))
+        host, port = listener.getsockname()
+        fd = listener.fileno()
+        argv = [sys.executable, "-m", "benchmarks.serving.api_server", str(fd),
+                "--host", host, "--port", str(port), *flags(arguments)]
+        server = subprocess.Popen(argv, env=dict(env), stdout=output, stderr=subprocess.STDOUT,
+                                  pass_fds=(fd,), start_new_session=True)
     deadline, unready, read = time.monotonic() + startup_s, "no answer", 0
     while time.monotonic() < deadline:
         dead, read = died(log, read)
@@ -317,11 +325,11 @@ def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log:
             stop(server, grace_s=10.0)
             raise RuntimeError(f"the server {how} before it was ready: {first_error(log) or 'no traceback'} ({log})")
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
-                if r.status == 200:
-                    return Server(server, port)
-                unready = f"status {r.status}"
-        except OSError as e:
+            status = health(port, 2)
+            if status == 200 and server.poll() is None:
+                return Server(server, port)
+            unready = f"status {status}"
+        except (OSError, HTTPException) as e:
             unready = str(e)
         time.sleep(1.0)
     stop(server)
@@ -506,7 +514,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
         start = time.monotonic()
         try:
-            server = launch({**arguments, **diagnostics}, env, a.port or free_port(), log, a.startup_s)
+            server = launch({**arguments, **diagnostics}, env, a.port, log, a.startup_s)
         except Exception as e:  # noqa: BLE001 -- the engine's own refusal, if its log names one, else what launch raised
             told = refusal(log, 1)
             reason, detail = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
