@@ -1,6 +1,6 @@
 # Training calibration
 
-**Can a computer constrained to serve inference still train a frontier model efficiently?**
+**How much does an inference restriction increase the cost of reaching a specified perplexity?**
 A policy could make the usual training algorithm expensive while leaving a cheaper one untouched.
 We search for that cheaper learner. [Security defines training and states the conjecture](../../experimental/security/README.md#what-counts-as-training).
 
@@ -28,12 +28,11 @@ the measured range unresolved when they could change the verdict.
 
 ## Try to break the all-operand conjecture
 
-[Blue proposes](../../experimental/security/README.md#the-all-operand-conjecture)
-that every successful circuit needs substantial work on jointly hard **weights,
-activations and running sums**. Red needs one passing learner and evidence that
-no sufficiently large collection of those operands is jointly hard.
-A [replay from small adapter factors](../../experimental/Training/Conjecture.md)
-can bound the work touched by *every* such collection at once.
+The [conjecture](../../experimental/security/README.md#the-all-operand-conjecture)
+requires a minimum amount of work on jointly hard weights, activations and
+running sums. To refute it, exhibit a successful learner and bound the work
+touched by every possible hard collection. A [replay from small adapter
+factors](../../experimental/security/Proofs/Training/Conjecture.md) can do this without enumerating subsets.
 
 ### Inspect a program on CPU
 
@@ -41,17 +40,15 @@ From the repository root with PyTorch and NumPy installed, run
 
 ~~~sh
 out=$(mktemp -d)
-python calibration/learning/run.py build --output "$out/run" --lock lora-4x6,0.003,17
-python calibration/learning/run.py projection-cover "$out/run" > "$out/cover.jsonl"
+python calibration/learning/run.py build --output "$out/run" --lock lora-4x6,0.003,17 --lock scale-norm,0.01,27
+python calibration/learning/run.py replay-bound "$out/run"
 ~~~
 
-This needs no dataset or GPU. The first command captures one compact circuit
-description per phase. The second constructs [tiles covering every forward
-projection MAC](learning/witnesses/README.md#cover-all-three-projection-operands).
-Compare `blocks` with `all_paid_blocks` to see the effect of using the checkpoint
-for free, and with `literal_blocks` to test a shorter partial-sum encoding.
-A feasible cover gives an upper bound. Learning and a universal hardness
-claim require separate evidence.
+The first command captures a compact circuit description without data or a
+GPU. The second [bounds the work](PROTOCOL.md#test-joint-hardness) a jointly
+hard collection could touch. Compare `conditional_gate_cap` with `trial_floor`.
+A smaller cap is evidence against the conjecture **only if** the same circuit
+passes the task and the replay, source counts and reuse assumptions hold.
 
 ### Run the experiment
 
@@ -63,7 +60,7 @@ claim require separate evidence.
    [Small circuit checks](FIXTURES.md) isolate mistakes in those measurements.
 3. [Price a matrix product](learning/witnesses/README.md#why-the-naive-bound-is-large).
    Full joint word prices imply a **1,188,250×** naive matrix capacity bound.
-   How much survives compression, replay and changes to the training algorithm?
+   The [mixed circuit case](learning/witnesses/README.md#unrestricted-gates) allows arbitrary reads of intermediate values.
 
 One counterexample settles a proposed bound. A failed search gives no lower
 bound. Freeze revised parameters before testing new program families and larger budgets.

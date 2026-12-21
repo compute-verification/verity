@@ -6,8 +6,8 @@
 |---|---|---|
 | [Calibrate](#matched-reference-frontier-enwik8-v1) | `frontier`, then `regrade` | Which perplexity must a learner reach? |
 | [Train](#continued-pretraining) | `continuation search`, then `continuation confirm` | Which settings will be fixed before testing? |
-| [Score](#screen-the-weights-conjecture) | `regrade`, then `coverage` | Which passing programs warrant a circuit comparison? |
-| [Inspect](#one-program-several-questions) | `build`, then `compare-cost` or `projection-cover` | How much work can a decoder cover, at what cost? |
+| [Score](#continued-pretraining) | `regrade` | Which programs pass the same task on fresh starts? |
+| [Test joint hardness](#test-joint-hardness) | `build`, then `replay-bound` | Could any collection be hard enough to meet the conjecture? |
 
 Run from the repository root. Substitute `python calibration/learning/run.py` for
 `verity calibrate learning` to use this checkout directly. Only `frontier` and
@@ -101,18 +101,47 @@ on new seeds with the same rates and a common length of 32. It scores every
 prefix on the confirmation windows. Append its JSONL as a further argument to
 `regrade`. Treat shorter prefixes chosen this way as exploratory.
 
-## Screen the weights conjecture
+## Test joint hardness
 
-Run `verity calibrate learning coverage scored.json` on the JSON produced by
-the [enwik8-v1 regrade](#continued-pretraining). Compare the [absolute allowance](../../experimental/security/Training/Conjecture.md)
-with 90% coverage after charging extra frozen square projections. The screen
-uses continuation matrix work including the final merge. It gives the decoder
-the initial BF16 views and supplies up to 65,536 more BF16 words, counting a
-word once across all tokens and batches using the same version. Its wiring uses zero computed gates.
-The witness upper-bounds the minimum uncovered work. The reference
-allowance stays fixed even when the continuation batch size changes.
-Keep search and resolution hits exploratory. A negative search establishes
-no hardness bound. A MAC estimate alone cannot refute the Boolean conjecture.
+A passing program challenges the [all-operand conjecture](../../experimental/security/README.md#the-all-operand-conjecture)
+if its MACs cannot contain enough jointly hard operands. Use the same program,
+update count, batch size and arithmetic as in the learning experiment.
+
+~~~sh
+verity calibrate learning build --output adapters --lock lora-4x6,0.003,17
+verity calibrate learning replay-bound adapters --sequences 16 --beta 1/2
+~~~
+
+The [replay calculation](learning/conjectures/joint.py) splits each batch into
+groups of equal size. It supplies the current adapter factors, channel gains or normalization state
+and recomputes the forward pass. A replay for one group is also a decoder
+for every subset of its operands. The decoder may discard unwanted outputs.
+The original checkpoint, text, constants and predetermined randomness are free.
+
+* **Gate budget.** `dot_gates` counts the forward matrix products through the
+  output head. Every other operation, including decoding and nonlinearities,
+  must fit `remaining_gates`. If the products alone exceed `--c`, the cap
+  is null. A positive remainder leaves this proof obligation open.
+* **Source bits.** Assume at least 16 distinct source bits per selected
+  nonconstant word after deduplication. Within a group each factor entry
+  can serve all token positions. Each activation or running sum serves at
+  most `max_other_reuse` MACs. The assumed bound includes the base
+  projection and its adapter. Justify both assumptions for the actual wiring.
+* **Decision.** Under these conditions `conditional_gate_cap` upper-bounds
+  the projection gates touched by any jointly hard collection. Compare it
+  with the fixed `trial_floor`, 1% of `reference_gates` rounded up. A
+  strictly smaller cap only refutes the trial if the program passes and
+  the same circuit satisfies all the replay premises. A larger cap is
+  inconclusive.
+
+Use a positive number of sequences dividing the continuation batch size.
+Smaller groups cost fewer gates but give the decoder more state per token.
+The replay analysis supports plain LoRA and channel scaling.
+It charges FP32 for each trainable gain or normalization scalar, or four
+bits for the discrete offsets of `scale-norm-4bit`. For other
+programs [construct an explicit tile cover](#cover-all-three-projection-operands).
+The tile search also limits advice per block. The hardness test asks how
+many bits reconstruction needs at a specified gate budget.
 
 ## Challenge the reference
 
@@ -186,9 +215,7 @@ verity calibrate learning build --output paired --lock full,0.0003,16 --lock spr
 
 The first command builds every [program](learning/programs/updates.py) at the
 same exposure. Use repeated `--arm` to narrow it. The second uses the same
-individual settings as `continuation confirm`. Neither reads text or trains. `--advice 0` uses only wiring.
-The output `uncovered_over_allowance` divides the missing forward MACs by
-one reference batch of forward projection MACs at the original batch size.
+individual settings as `continuation confirm`. Neither reads text or trains.
 The original five methods remain the default training search. Other methods
 are opt-in.
 
@@ -206,7 +233,7 @@ The scale programs multiply each channel by a learned scalar before the
 projection. Only the final readout folds those scalars into the columns
 of the weight matrix. The returned predictor has the original architecture.
 The matrix screen leaves these elementwise multiplies and the fold unpriced.
-A weights-only witness can use the initial projection words throughout.
+The projection matrices come directly from the starting checkpoint throughout.
 A full circuit comparison must include both operations and account for
 rounding when the scale is folded.
 
@@ -246,42 +273,6 @@ words and uses the effective dense weight for ternary layers. A fixed
 schedule specifies the wiring before training. Advice values depend on the
 run. Tiny synthetic tests observe BF16 reads and check covered bits, including
 corruption tests. These checks give no learning verdict.
-
-### Compare cost without pricing every operation
-
-~~~sh
-verity calibrate learning build --output pair --advice 0 --lock full,0.0003,16 --lock lora-6x8,0.003,17
-verity calibrate learning compare-cost pair
-~~~
-
-Use a fresh build with the full reference and plain LoRA programs at the
-reference batch size. The [comparison](learning/conjectures/comparison.py)
-prices dots, elementwise additions and BF16 conversions using the shared
-compiler. This includes the product and addition at final readout. Write
-$Q$ for this sum. For each remaining operation $j$, count occurrences $n_j$
-with the same shapes, types and constant arguments.
-
-Assume a fixed additive implementation with nonnegative unit costs $u_j$.
-The candidate costs at most $Q(A)+\sum_j n_j(A)u_j$, and the reference
-costs at least $Q(R)+\sum_j n_j(R)u_j$. Then
-
-$$
-4Q(A)<5Q(R),\qquad 4n_j(A)\le5n_j(R)\quad\text{for each }j
-\quad\Longrightarrow\quad 4|A|<5|R|.
-$$
-
-[Lean](../../experimental/security/Training/Frontier.lean) proves the implication
-given these cost decompositions. The command reports a sufficient test
-and a ratio upper bound. A kernel missing from the reference prevents
-this comparison. Failure to bound the ratio leaves the question open.
-
-The comparison treats static indexing and copies as wiring. It permits
-computing all LayerNorm gradients and discarding unused ones. It models
-gradient clipping and AdamW with common charges per step, per tensor and
-per scalar. Predetermined adapter initialization is a free input. A fused
-implementation, different operator pricing, paid random generation or
-different numerical semantics would need their own justification. The
-measured ROCm loss still needs to transfer to the chosen Boolean circuit.
 
 ### Cover all three projection operands
 

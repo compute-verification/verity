@@ -4,11 +4,10 @@ Measure learning on enwik8
   frontier           Measure one unrestricted pre-training recipe
   continuation       Search or confirm a program on fresh starts
   regrade            Rank recipes or score continuations against the frontier
-  coverage           Screen the +10% results for cheap weight reconstruction
 
 Inspect a program without training data
-  build              Compile compact matrix circuits and weight witnesses
-  compare-cost       Compare LoRA and full AdamW at shared operation prices
+  build              Compile compact matrix circuits for one or more programs
+  replay-bound       Bound jointly hard work using a small forward state
   projection-cover   Cover forward weights, activations and running sums
 
 Analyze saved runs
@@ -16,7 +15,9 @@ Analyze saved runs
   envelope           Find the best observed loss at each matrix budget
   dot-bounds         Price cuts through the saved matrix products
 
-Additional experiments
+Additional experiments and earlier diagnostics
+  coverage           Reproduce the earlier weight coverage screen
+  compare-cost       Compare LoRA and full AdamW at shared operation prices
   weight-sharing     Compare tied and independent layers
   byte-update        Compile one small next-byte update
   inspect            Read one column of the saved byte update
@@ -62,6 +63,8 @@ def main(argv=None):
         from .experiments import continuation as action
     elif command == "regrade":
         from .experiments import reference as action
+    elif command == "replay-bound":
+        from .conjectures import joint as action
     elif command == "coverage":
         from .conjectures import coverage as action
     elif command == "build":

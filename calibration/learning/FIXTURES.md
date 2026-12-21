@@ -391,3 +391,55 @@ width. Step 2253 is reserved for checking. Select the earliest checkpoint
 passing three search starts at one rate per method, breaking ties by more
 hits and then lower rate. Supply confirmation JSONL as a third argument to
 reproduce the single-curve check.
+
+## Earlier weight coverage screen
+
+The `coverage` and `compare-cost` commands reproduce the original weight
+diagnostics. The current [joint test](PROTOCOL.md#test-joint-hardness)
+includes activations and accumulators. Neither diagnostic settles that test.
+
+Run `verity calibrate learning coverage scored.json` on the JSON produced by
+the [enwik8-v1 regrade](PROTOCOL.md#continued-pretraining). Compare the allowance of one reference pass
+with 90% coverage after charging extra frozen square projections. The screen
+uses continuation matrix work including the final merge. It gives the decoder
+the initial BF16 views and supplies up to 65,536 more BF16 words, counting a
+word once across all tokens and batches using the same version. Its wiring uses zero computed gates.
+The witness upper-bounds the minimum uncovered work. The reference
+allowance stays fixed even when the continuation batch size changes.
+Keep search and resolution hits exploratory. A negative search establishes
+no hardness bound. A MAC estimate alone cannot establish Boolean cost.
+
+## Compare cost without pricing every operation
+
+~~~sh
+verity calibrate learning build --output pair --advice 0 --lock full,0.0003,16 --lock lora-6x8,0.003,17
+verity calibrate learning compare-cost pair
+~~~
+
+Use a fresh build with the full reference and plain LoRA programs at the
+reference batch size. The [comparison](learning/conjectures/comparison.py)
+prices dots, elementwise additions and BF16 conversions using the shared
+compiler. This includes the product and addition at final readout. Write
+$Q$ for this sum. For each remaining operation $j$, count occurrences $n_j$
+with the same shapes, types and constant arguments.
+
+Assume a fixed additive implementation with nonnegative unit costs $u_j$.
+The candidate costs at most $Q(A)+\sum_j n_j(A)u_j$, and the reference
+costs at least $Q(R)+\sum_j n_j(R)u_j$. Then
+
+$$
+4Q(A)<5Q(R),\qquad 4n_j(A)\le5n_j(R)\quad\text{for each }j
+\quad\Longrightarrow\quad 4|A|<5|R|.
+$$
+
+The command reports a sufficient test and a ratio upper bound under
+these cost decompositions. A kernel missing from the reference prevents
+this comparison. Failure to bound the ratio leaves the question open.
+
+The comparison treats static indexing and copies as wiring. It permits
+computing all LayerNorm gradients and discarding unused ones. It models
+gradient clipping and AdamW with common charges per step, per tensor and
+per scalar. Predetermined adapter initialization is a free input. A fused
+implementation, different operator pricing, paid random generation or
+different numerical semantics would need their own justification. The
+measured ROCm loss still needs to transfer to the chosen Boolean circuit.

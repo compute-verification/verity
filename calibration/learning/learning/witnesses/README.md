@@ -1,6 +1,6 @@
 # What do all three MAC operands cost?
 
-[Training calibration](../../README.md) · [Cost conjecture](../../../../experimental/security/README.md#what-counts-as-training) · [Lean packing argument](../../../../experimental/Training/README.md)
+[Training calibration](../../README.md) · [Cost conjecture](../../../../experimental/security/README.md#what-counts-as-training) · [Lean packing argument](../../../../experimental/security/Proofs/Training/README.md)
 
 The [lower bound](#why-the-naive-bound-is-large) assumes joint prices for
 incoming words. The [constructive cover](#cover-all-three-projection-operands)
@@ -115,16 +115,48 @@ $z$ can only decrease. Without either constraint the conversion is unjustified.
 ### How to interpret the rates
 
 The calculation prices incoming words. The
-[Lean joint rate](../../../../experimental/security/Models/Training.lean) prices
+[Lean joint rate](../../../../experimental/security/Definitions/Models/Training.lean) prices
 distinct source bits. Translating between them requires a packing argument.
 A rate per internal Boolean gate is yet another hypothesis. The reference
-curves estimate task difficulty only. The [joint hardness conjecture](../../../../experimental/Training/Conjecture.md)
+curves estimate task difficulty only. The [joint hardness conjecture](../../../../experimental/security/Proofs/Training/Conjecture.md)
 requires its own evidence for the rate and the amount of work it covers.
 
 The [first-sum witness](#cover-all-three-projection-operands) illustrates
 why full pricing is a useful stress test. A block can reconstruct a particular
 32-bit running sum using only 25 bits and 17 gates. For an end-to-end bound
 we must also handle split MACs, shared work and any operations left uncovered.
+
+### Unrestricted gates
+
+The [training conjecture](../../../../experimental/security/README.md#the-all-operand-conjecture)
+imposes no block structure. In the matrix calculation above, an outside gate
+can read **any intermediate bit** of a block. No step counts block outputs.
+If the result of that gate enters a block, it counts against the receiving
+block's input budget unless it is already a free input. A wire can be free
+while its source still counts as one imported bit.
+
+What if outside gates do some of the training? The matrix table prices a
+whole multiplication inside blocks. For a mixed circuit, a separate argument
+must establish how much work remains inside. For example, suppose
+
+* the conjecture covers at least $G$ gates and there are $u$ unrestricted gates,
+* the remaining $N$ gates lie in blocks of at most $c$ gates, each importing
+  at most $\alpha$ nonfree source bits per occupied gate, and
+* apart from $L$ exceptions, each block's covered work is at most $r$ times
+  the number of distinct source bits of selected hard words visible there in
+  full. Count a source again in each block where it is used.
+
+Write $V$ for the sum of these bit counts. Joint hardness at rate $\beta$
+applied separately to each block gives $\beta V\le\alpha N$. Counting covered
+gates gives $G\le u+L+rV$. Hence
+
+$$
+\beta(G-u-L)\le r\alpha N.
+$$
+
+This extension needs the stated packing and import hypotheses on the **actual**
+circuit. If $u\ge G$, the inequality forces no work inside blocks. A restriction
+on the declared circuit alone cannot exclude this case.
 
 ## Cover all three projection operands
 
