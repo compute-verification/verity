@@ -141,33 +141,90 @@ The same gates may also witness PoUW. Apply both bounds to the same computation.
 
 ## What counts as training?
 
-**A circuit learns if it returns a model that meets the target on enough
-starts.** Fix the inputs, the test of each output and the required number
-of successes. Evaluate the same circuit on every start.
+**One fixed circuit must return a good enough predictor on enough starts.**
+Fix a list of starts $x_j$, an output test $Q$ and a required count $h$. Let $X(x)$ be the bits a learner sees on start $x$.
+[Learning](Models/Training.lean#L20-L54) and the prohibited class at budget $B$ are
 
-On enwik8 the inputs are a starting checkpoint and training text. The
-circuit returns a predictor. We measure its perplexity on separate text.
-We assume the program is fixed before evaluation and has no access to
-that text or a precomputed solution.
+$$
+T(C) \iff \#\{j : Q(x_j,C(X(x_j)))\}\ge h,
+\qquad
+\mathcal C_- = \{C : T(C) \land |C|\le B\}.
+$$
 
-**How much did it learn?** Suppose a checkpoint cost 150 units to train
-but the best unconstrained pre-training method we measured reaches the
-same perplexity in 100. Its **equivalent pre-training compute** is 100.
-The **+10%** task asks for the perplexity attainable in **110** units.
-One circuit must reach the target on at least seven of eight fresh starts
-under each of ten estimates of the unconstrained frontier. The seven can
-differ across estimates.
+Here $|C|$ counts all computed Boolean gates, including the work to produce the final model.
+The task fixes what $C$ sees. On enwik8 it sees a checkpoint, training text and predetermined
+randomness. We assume a program fixed before evaluation, with no evaluation text or precomputed solution.
 
-**How cheaply can it do that?** Keep the task fixed. A cost conjecture
-says that every successful circuit satisfying a specified constraint
-uses at least a proposed number of gates. One successful circuit below
-that cost, with evidence that it satisfies the constraint, refutes the
-conjecture. Whether a protocol enforces the constraint is a separate claim.
+**The +10% task.** A checkpoint has **equivalent pre-training compute** $E$ if the
+unconstrained frontier reaches its held-out byte perplexity at cost $E$.
+A start worth 100 units, even if it cost 150, must reach the perplexity attainable at 110.
+For each of [ten estimates](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1)
+of that frontier, apply the test above with $h=7$ on the same eight fresh starts.
+Write $T_{10}(C)$ when all ten tests pass. The seven may differ. A missing target earns no hit.
 
-[Training.lean](Models/Training.lean#L4-L63) defines success, the enwik8
-test and the cost claim together. [Calibration](../../calibration/learning/README.md)
-estimates the thresholds. [Training proofs](../Training/README.md) study
-specific constraints, including $K_c$ on matrix operands.
+### A falsifiable cost conjecture
+
+Fix one Boolean basis and the [enwik8-v1 study](../Training/Conjecture.md#what-is-fixed). Start from a six-layer, width-256 decoder after 2,048 updates. Let $R$ be 16 further full AdamW updates at learning rate 0.0003.
+For a set $S$ of whole forward projection multiply-accumulates (MACs) in $C$,
+let $W_C(S)$ be the weight bits they actually read and $u_C(S)$ the number of
+projection gates outside $S$. Allow $H$ uncovered gates, one sixteenth of the
+reference's forward projection gate count rounded down.
+
+Write $X \xrightarrow{c,k} Y$ when **one** decoder of at most $c$ gates recovers
+$Y$ from the supplied input bits $X$ and at most $k$ extra bits on **every** allowed
+input. The extra bits can vary. The selected MACs and decoder wiring stay fixed.
+
+**Blue conjectures** that any learner which passes with this much of its weight use recoverable costs [at least 1.25 times the reference](../Training/Frontier.lean#L109-L150).
+
+$$
+\forall C,S,\qquad
+T_{10}(C) \land u_C(S)\le H \land
+\bigl(X\xrightarrow{64\,000\,000,\;1\,048\,576} W_C(S)\bigr)
+\implies 4|C|\ge 5|R|.
+$$
+
+**Red needs one** passing circuit below $1.25|R|$, one qualifying set and one decoder.
+[Lean proves this equivalence](../Training/Frontier.lean#L126-L150). The floor is open.
+To exclude training at $4B<5|R|$, a protocol must still imply the coverage and
+reconstruction premises for that same actual circuit, up to its error budget.
+
+**What [calibration](../../calibration/learning/README.md) can defend.** The decoder budgets and floor are trial values.
+
+* **Target.** Compare matched compute budgets, replicate the two best recipes and
+  omit each reference seed in turn. Cooling the starting checkpoint at equal spend
+  tests whether the apparent gain comes from catching up to the frontier.
+* **Coverage.** The advice fits one $256\times256$ BF16 matrix. The fixed allowance
+  prevents padding with frozen weights from diluting the uncovered work.
+* **Challenge.** For width $d=256$, one reference pass uses $(6\cdot12+1)d^2=73d^2$
+  projection MACs per token, including the output head. Over 17 equal batches,
+  [rank-eight adapters](../../calibration/learning/learning/programs/updates.py) add
+  $17\cdot6\cdot16\cdot8d=51d^2$ MACs per token position. Reading the frozen weights directly from $X$
+  leaves uncovered work equal to $51/73$ of the allowance at equal gate cost per MAC.
+  The [cost test](../../calibration/learning/PROTOCOL.md#compare-cost-without-pricing-every-operation)
+  checks the entire continuation under additive prices. A refutation still needs the
+  *same* Boolean implementation to pass.
+
+### What would a naive frontier slowdown look like?
+
+Consider a **separate all-operand assumption** for classical dense training.
+Each block has capacity $5.367\times10^{14}$ gates and admits 65,536 extra bits. Suppose every block
+must pay $(\beta_w,\beta_a,\beta_s)=(16,16,32)$ bits per distinct incoming
+weight, activation and partial sum, even jointly. With $w,a,s$ such words and
+$z$ free dot starts, the matrix indices bound the number $M$ of assigned MACs by
+
+$$
+16w+16a+32s\le 65\,536,\qquad M^2\le wa(s+z).
+$$
+
+For length-8,192 dots at 12,615 gates per MAC, [summing over blocks](../../calibration/learning/PROTOCOL.md#why-the-naive-bound-is-large)
+gives **at least 1,188,250× the ordinary matrix cost in provisioned capacity**.
+If those products account for one third of ordinary training gates and the charge
+survives shared blocks, that alone costs **at least 396,083× the ordinary training total**.
+
+This assumes whole MACs in fixed order. A [25-bit encoding](../../calibration/learning/PROTOCOL.md#cover-all-three-projection-operands)
+already challenges full price for a 32-bit partial sum. Charging occupied gates
+requires an [additional import limit](../Training/README.md#from-selected-operand-hardness-to-a-gate-lower-bound).
+This capacity estimate gives no wall-clock slowdown and leaves alternative training algorithms open.
 
 ## Composition
 
