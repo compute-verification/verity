@@ -120,4 +120,19 @@ def Protocol.simulate (s : Protocol I v) (names : List Party)
     sent := sent ++ batch.mergeSort (fun a b => a.key.id ≤ b.key.id)
   throw "missing verdict boundary"
 
+/-- Deterministic replay supplies challenges in chronological order,
+    resolving ties by their position in the compiled protocol. -/
+def Protocol.tape (s : Protocol I v) (words : List (Σ n, Bits n)) : Except String Fresh := do
+  let challenges := s.messages.toList.filterMap fun m => match m.source with
+    | .challenge => some m.toRoute
+    | .compute _ => none
+  let order := challenges.mergeSort (fun a b => a.round < b.round || (a.round == b.round && a.key.id ≤ b.key.id))
+  unless order.length == words.length do throw "challenge count"
+  let mut tape : History := []
+  for r in order, ⟨n,x⟩ in words do
+    if h : n = r.key.width then
+      tape := ⟨r,some (x ∘ Fin.cast h.symm)⟩ :: tape
+    else throw "challenge width"
+  return lookup tape
+
 end Exchange

@@ -1,3 +1,4 @@
+import Exchange.Matrix
 import Examples.Matrix.Run
 
 namespace Verity.Matrix.Example
@@ -40,7 +41,10 @@ def run := runWith data
 private def verify (label : String) (ok : Bool) : IO Unit := do
   unless ok do throw (IO.userError label)
 
-def exercise (label : String) (child : Child) : IO Unit := do
+abbrev Trial := Store.Data → Bits 8 → Fin 4 → Bool → Private → Store.Data → Store.Clocks → Net → Bool
+
+def exercise (label : String) (trial : Trial) : IO Unit := do
+  let play := trial data
   let honest := compute data
   let samples := List.finRange 4
   for seed in [(0 : UInt8),173] do
@@ -49,15 +53,15 @@ def exercise (label : String) (child : Child) : IO Unit := do
     let good := observe honest
     for coin in [false,true] do
       for i in samples do
-        verify "honest" (run child salt i coin honest data Store.onTime good)
+        verify "honest" (play salt i coin honest data Store.onTime good)
       for t in samples do
         let want := samples.map fun i => pair i 0 != t && pair i 1 != t
         for g in [raw t,result t] do
           let altered := change honest g
           let grid := observe altered
-          let outcomes := samples.map fun i => run child salt i coin altered data Store.onTime grid
+          let outcomes := samples.map fun i => play salt i coin altered data Store.onTime grid
           verify "incorrect tile" (outcomes == want && outcomes.count true == 2)
-    let test := run child salt 0 false
+    let test := play salt 0 false
     let payload := (declare salt honest).get
     let altered := change honest (result 2)
     verify "unsampled alteration" (test altered data Store.onTime (observe altered))
@@ -71,7 +75,7 @@ def exercise (label : String) (child : Child) : IO Unit := do
     verify "bandwidth only" (!test honest (changed 5) Store.onTime good)
     verify "unsampled byte" (test honest (changed 2) Store.onTime good)
     let other := compute (changed 4)
-    verify "consistent B" (runWith (changed 4) child salt 0 false other (changed 4)
+    verify "consistent B" (trial (changed 4) salt 0 false other (changed 4)
       Store.onTime (observe other))
     verify "different B" (!test other data Store.onTime (observe other))
     let s : Request := ⟨⟨salt,payload⟩,0⟩
@@ -85,5 +89,8 @@ end Verity.Matrix.Example
 open Verity.Matrix
 
 def main : IO Unit := do
-  Example.exercise "plain" plain
-  Example.exercise "recursive" recursive
+  Example.exercise "plain" (fun d => Example.runWith d plain)
+  Example.exercise "recursive" (fun d => Example.runWith d recursive)
+  let wrapped ← IO.ofExcept Exchange.Matrix.recursive
+  Example.exercise "exchange direct" (Exchange.Matrix.runWith Exchange.Matrix.direct)
+  Example.exercise "exchange recursive" (Exchange.Matrix.runWith wrapped)

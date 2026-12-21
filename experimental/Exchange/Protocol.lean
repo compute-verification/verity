@@ -104,7 +104,9 @@ def parallel (a b : Build I v Unit) : Build I v Unit := do
 def checkpoint : Build I v Unit := modify fun s =>
   {s with decisions := s.decisions ++ [⟨s.rounds,s.verify⟩], verify := pure fun _ => true}
 
-def build (body : Build I v Unit) : Protocol I v := ((body *> checkpoint).run {}).2
+def buildWith (body : Build I v α) : α × Protocol I v := (body <* checkpoint).run {}
+
+def build (body : Build I v Unit) : Protocol I v := (buildWith body).2
 
 
 def Source.needs : Source X A → List Key

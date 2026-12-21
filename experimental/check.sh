@@ -11,10 +11,10 @@ claims=(security/{Complexity,Goals,Finite,Composition,Computation} Causality sec
   security/Protocols/{Registration,Policy,Flock,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=(security/Models/{Inference,Training})
 # The complete executable example builds before the first security import.
-executable=("${shared[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Bytes Frames
-  Constructions/{Subset,Rows,Link} Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} Examples/Integrated)
-exchange=(Exchange/{Protocol,Runtime,Laws,Examples})
-core=("${exchange[@]}" "${executable[@]}" CircuitCodec Runtime "${claims[@]}" Examples/Matrix/{Measured,Sampling}
+executable=(Exchange/{Protocol,Runtime,Protocols,Recursion} "${shared[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Bytes Frames
+  Constructions/{Subset,Rows,Link} Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} Exchange/Matrix Examples/Integrated)
+exchange=(Exchange/{Laws,Examples})
+core=("${executable[@]}" "${exchange[@]}" CircuitCodec Runtime "${claims[@]}" Examples/Matrix/{Measured,Sampling}
   Accounting/Compute Accounting/Compute/{Replay,Conditional,Bound,Trace}
   Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
 training=(Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
