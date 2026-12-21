@@ -2,14 +2,13 @@
 
 Start with [what counts as training](../README.md#what-counts-as-training).
 Security owns the [task and cost definitions](../Models/Training.lean).
-This directory proves consequences of specific assumptions. The
-[weights-only conjecture](Conjecture.md) and [its exact negation](Frontier.lean#L142)
-are one example. The all-operand argument below uses a different constraint.
+The [all-operand conjecture](Conjecture.md) concerns weights, activations
+and running sums jointly. This directory proves implications of the assumption.
+The [experiment](../../../calibration/learning/README.md) tests its premises.
 
 | Question | Lean entry point |
 |---|---|
 | Does X determine Y? What can a decoder compute with advice? | [Reconstruction](Reconstruction.lean) links the arrows to [causality](../Causality.lean) and [complexity](../Complexity.lean). |
-| Can one decoder cover the required weight uses? | [Weights](Weights.lean) defines relative and absolute coverage. [Recovery](Recovery.lean) transfers trace evidence. |
 | How does a proposed floor rule out training? | [Frontier](Frontier.lean) contains the general implication, the enwik8 instance and its negation. |
 | What if some operands are jointly hard on every subset? | [Bound](Bound.lean), [Cost](Cost.lean) and [Rate](Rate.lean) give the separate argument below. |
 | Is there a task with a proved floor? | [Prediction](PREDICTION.md) uses a finite label task. [Bounds](Bounds.lean) counts possibilities conditional on a store. Its hypotheses differ from the enwik8 conjecture. |
@@ -24,7 +23,7 @@ source once. A MAC can also cross a block boundary.
 [Bound.lean](Bound.lean) uses the shared policy and training definitions. Its policy_cost takes the
 local price bound as a premise. [Cost.lean](Cost.lean) proves that premise
 from a decoder and hardness. It works at one local budget c. The task supplies a
-success predicate and the family E of successful runs. Set X to the free
+success predicate and a family E on which reconstruction must work. Set X to the free
 information for reconstruction, including training data. The policy exempts
 only its registered inputs, which must be available in X. Every statement
 concerns the same circuit and fixed input wiring over E. The task, numerical
