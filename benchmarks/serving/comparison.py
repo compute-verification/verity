@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from statistics import median
 from typing import TYPE_CHECKING, Any
@@ -63,16 +64,52 @@ def stock_stability(doc: dict, expected: Sequence[Workload], *, prefix_policy: s
     if isolated and len(wire) != 2 * len(expected):
         return "reused-stock-digest"
     changed = []
-    for index, rows in enumerate(trials(doc).values(), 1):
+    groups_by_name = trials(doc)
+    for index, rows in enumerate(groups_by_name.values(), 1):
         audit = repeat_audit(rows, isolated=isolated)
         if len(rows) < 2 or not audit.comparable:
             return "invalid-stock-repeats"
         if audit.token_changes:
             changed.append(str(index))
-    if not changed:
-        return None
-    code = "stock-drift-" + "-".join(changed)
-    return code if len(code) <= 40 else "stock-drift"
+    if changed:
+        code = "stock-drift-" + "-".join(changed)
+        return code if len(code) <= 40 else "stock-drift"
+    if isolated:
+        return _stock_load_check(list(groups_by_name.values()))
+    return None
+
+
+def _stock_load_check(conditions: Sequence[Sequence[dict]]) -> str | None:
+    """Check shared first requests across isolated, unpaced synthetic trials on one engine."""
+    from benchmarks.workload import SPELLED
+
+    singles = {}
+    concurrent = []
+    for index, rows in enumerate(conditions, 1):
+        row = rows[0]
+        workload = row["workload"]
+        shape = SPELLED.fullmatch(workload["dataset"])
+        if not shape or shape[3] or shape[5] or workload["offered_rate"] or "last_arrival_s" in row["served"]:
+            continue
+        key = row["engine"], workload["prompt_profile"], shape[2], shape[4]
+        digest = row.get("first_request_sha256")
+        if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+                or any(r.get("first_request_sha256") != digest for r in rows)):
+            return "invalid-stock-input"
+        if shape[1] == "1":
+            if digest != row["requests_before_isolation_sha256"]:
+                return "invalid-stock-input"
+            singles[key] = index, digest, row["outputs"][0]
+        elif workload["concurrency"] > 1:
+            concurrent.append((key, index, digest, row["outputs"][0]))
+    for key, index, digest, output in concurrent:
+        if key in singles:
+            single, reference, expected = singles[key]
+            if digest != reference:
+                return "invalid-stock-input"
+            if output != expected:
+                return f"stock-load-{single}-{index}"
+    return None
 
 
 def pairing_failure(plain: Sequence[dict], record: Sequence[dict], *, isolated: bool) -> str | None:
