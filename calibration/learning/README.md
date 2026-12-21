@@ -273,3 +273,9 @@ The reference uses a dense MAC proxy including attention. This grades
 learning only. Exact circuit costs and hardness certificates require a
 separate check on the complete program. Keep the compact search rows
 intact. The grader decodes all checkpoint losses at six decimal places.
+
+When the first scored checkpoint already passes, use phase `resolution`
+on new seeds with the same locked learning rates and a common length of 32.
+It scores every prefix on the confirmation windows. Choosing a shorter
+prefix from those observations is exploratory. Confirm it on fresh seeds
+before treating the shorter program as a counterexample.

@@ -82,7 +82,7 @@ def run(text, valid, seed, width, phase, trials, meta):
     gpu = text.is_cuda
     batch, ctx, depth, scale = (64, 256, 6, 1) if gpu else (4, 32, 6, 8)
     split = len(valid) // 2
-    valid = valid[split:] if phase == "confirm" else valid[:split]
+    valid = valid[split:] if phase in ("confirm", "resolution") else valid[:split]
     count = 8 if gpu else 4
     idx = torch.linspace(
         0, len(valid) - ctx - 1, count * batch, dtype=torch.float64
@@ -131,6 +131,8 @@ def run(text, valid, seed, width, phase, trials, meta):
             if phase == "search"
             else [limit]
         )
+        if phase == "resolution":
+            steps = list(range(1, limit + 1))
         torch.manual_seed(seed + 300)
         model = adapt(start, arm)
         values = train(model, batches(limit, False), lr, steps, score)
@@ -191,7 +193,7 @@ def unpack(row):
 
 def main(argv):
     p = argparse.ArgumentParser(prog="verity calibrate learning continuation")
-    p.add_argument("phase", choices=("reference", "search", "confirm"))
+    p.add_argument("phase", choices=("reference", "search", "confirm", "resolution"))
     p.add_argument("--seed", required=True, type=int)
     p.add_argument("--device", choices=("cpu", "rocm"), default="cpu")
     p.add_argument("--data", type=Path, default=os.getenv("REPO_RUN_DATA"))
@@ -221,8 +223,8 @@ def main(argv):
     ]
     if a.lock:
         require(
-            a.phase == "confirm" and not any((a.lr, a.arm, a.steps)),
-            "use locks only for confirmation",
+            a.phase in ("confirm", "resolution") and not any((a.lr, a.arm, a.steps)),
+            "use locked settings for confirmation or resolution",
         )
         trials = [
             (arm, float(lr), int(n)) for arm, lr, n in (v.split(",") for v in a.lock)
@@ -235,6 +237,11 @@ def main(argv):
             and 0 < n <= (1024 if gpu else 128)
             and n % (16 if gpu else 2) == 0,
             "invalid trial",
+        )
+    if a.phase == "resolution":
+        require(
+            a.lock and len({n for _, _, n in trials}) == 1 and trials[0][2] <= 32,
+            "resolution requires common locked length up to 32",
         )
     if gpu and a.phase == "search":
         require(len(trials) * limit // 16 <= 480, "split large grids by method")
