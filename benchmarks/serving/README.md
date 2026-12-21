@@ -228,6 +228,16 @@ Run `python -m benchmarks.serving.report PATH_TO_SESSION_OUT --out report.json` 
 Offline analysis requires only Python 3.11+ and the checkout. No dataset installation or engine is needed.
 This reads the phase documents without starting an engine. Exit 1 means no comparison qualified.
 An excluded workload retains its raw observations and the reasons for exclusion.
+
+The `startup` section counts each engine once. When its local vLLM log is available,
+it reports the longest observed model load, graph capture and completed FP8 MoE tuning
+event, plus the engine initialization timer. These intervals overlap. Do not sum them
+or include them in warmed serving latency. Missing events are unknown. The FlashInfer
+configuration digest identifies a tuning key. A matching key alone cannot establish a
+cache hit. The [pinned implementation](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/model_executor/warmup/flashinfer_autotune_cache.py)
+derives it from vLLM configuration, including the model path. Keep the same verified
+snapshot at a stable path when comparing repeated launches.
+
 The report also lists `repeat_issues` by arm and workload even if only stock results exist.
 A change in ordered token IDs between repeated passes excludes the comparison, including when
 both arms change in the same way. Shared-prefix repeats must reuse timed and warmup request

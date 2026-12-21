@@ -341,3 +341,26 @@ def test_single_rank_replay_rejects_boolean_and_fractional_count_types():
             assert replay_evidence([record], [close], [bad], 1)
         assert replay_evidence([record], [dict(close, epoch=invalid)], [replay], 1)
         assert replay_evidence([record], [close], [dict(replay, epoch=invalid)], 1)
+
+
+def test_startup_diagnostics_never_sum_ranks_or_repeats(tmp_path):
+    publish(tmp_path, "plain", 1)
+    publish(tmp_path, "record", 2)
+    before = report(tmp_path)
+    assert before["startup"]["plain"] == [{"engine": 0, "startup_s": 123}]
+    key = "d" * 64
+    log = tmp_path / "plain/plain-0.log"
+    log.write_text(f"Using FlashInfer autotune cache file: /private/{key}/autotune_configs.json\n"
+                   "Model loading took 12.3 GiB memory and 9.3 seconds\n"
+                   "Model loading took 12.3 GiB memory and 8.6 seconds\n"
+                   "Graph capturing finished in 11 secs, took 1 GiB\n"
+                   "Graph capturing finished in 8 secs, took 1 GiB\n"
+                   "Tuning flashinfer::trtllm_fp8_block_scale_moe:  90%| 9/10 [01:18<00:02, 1s/it]\r"
+                   "Tuning flashinfer::trtllm_fp8_block_scale_moe: 100%| 10/10 [01:19<00:00, 1s/it]\r"
+                   "init engine (profile, create kv cache, warmup model) took 99.21 s\n")
+    after = report(tmp_path)
+    assert after["startup"]["plain"] == [dict(engine=0, startup_s=123, flashinfer_config_digest=key,
+        model_load_max_s=9.3, graph_capture_max_s=11, moe_tuning_max_s=79, engine_init_s=99.21)]
+    assert before["comparisons"] == after["comparisons"]
+    log.write_text(log.read_text() * 2)
+    assert report(tmp_path)["startup"] == before["startup"]
