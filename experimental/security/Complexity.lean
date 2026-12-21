@@ -88,7 +88,7 @@ theorem no_message : Possible eval E X Y c 0 ↔ fits eval E X Y c := by
 theorem raw (X : Run → I → Bool) (Y : Run → Fin n → Bool) (c : Nat) :
     Possible eval E X Y c n := by
   let inputs : CircuitDescription Op :=
-    ⟨n,fun _ => .input,0,Fin.elim0,fun _ => none⟩
+    ⟨n,fun _ => .input,0,Fin.elim0,.empty⟩
   refine ⟨Y,inputs,?_,Sum.inr,id,?_⟩
   · have empty : gates inputs = [] := by
       apply List.eq_nil_iff_forall_not_mem.mpr

@@ -91,7 +91,6 @@ def circuit (h : History Op n) : CircuitDescription Op where
   gate := h.gate
   outputCount := h.outputs.length
   output := h.outputs.get
-  locate _ := none
 
 def inputs (h : History Op n) : Bits n :=
   fun i => if h.circuit.computed i then false else h.value i

@@ -36,7 +36,7 @@ theorem copy (τ : W → C.Trace) (A : List m.Use) (once : A.Nodup)
     (bits : List C.Gate) (budget : bits.length ≤ b)
     (present : ∀ i : m.Positions A, m.weight i.1.val i.2 ∈ bits) :
     m.phi3 eval free τ p q g b := by
-  let wire : CircuitDescription Op := ⟨bits.length,fun _ => .input,0,Fin.elim0,fun _ => none⟩
+  let wire : CircuitDescription Op := ⟨bits.length,fun _ => .input,0,Fin.elim0,.empty⟩
   let advice (w : W) (j : Fin b) := if h : j.val < bits.length then τ w (bits.get ⟨_,h⟩) else false
   have found := fun i => List.mem_iff_get.mp (present i)
   refine ⟨pos,valid,A,once,enough,advice,wire,?_,fun j => .inr (.inr (j.castLE budget)),

@@ -24,7 +24,7 @@ private theorem fill {n : Nat} {y : W → O → Bool} (small : free ⟶[eval, c,
     gate := fun g => if h : g.val < q.size then q.gate ⟨g.val,h⟩ else .input
     outputCount := q.outputCount
     output := Fin.castAdd n ∘ q.output
-    locate := fun _ => none }
+    parts := .empty }
   let old : q.Gate → big.Gate := Fin.castAdd n
   let new : Fin n → big.Gate := Fin.natAdd q.size
   have grow : q.grows big := by

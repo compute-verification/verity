@@ -29,7 +29,7 @@ theorem producers {I : Type} (S : C.Gate → Prop)
     fits eval E available v (C.work S (fun g => if C.computed g then 1 else 0)) := by
   classical
   let q : CircuitDescription Op :=
-    { C with gate := fun g => if S g then C.gate g else .input, locate := fun _ => none }
+    { C with gate := fun g => if S g then C.gate g else .input, parts := .empty }
   let read := fun i => (supplied i trivial).choose
   refine ⟨q,?_,feed,read,?_⟩
   · have keep : q.computed = fun g => C.computed g && decide (S g) := by

@@ -11,7 +11,6 @@ private def store : CircuitDescription (fun _ => Unit) where
   gate _ := .input
   outputCount := 0
   output := Fin.elim0
-  locate _ := none
 
 private def placed : Placement store Bool where
   device _ := true

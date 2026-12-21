@@ -41,7 +41,6 @@ def actual : CircuitDescription Op where
     | ⟨6,_⟩ => .apply .add (fun i => if i = 0 then 5 else 2)
   outputCount := 1
   output _ := 4
-  locate _ := none
 
 local instance : NeZero actual.size := ⟨by decide⟩
 
@@ -171,7 +170,6 @@ def actual : CircuitDescription Op where
     | ⟨5,_⟩ => .apply .add (fun i => if i = 0 then 4 else 2)
   outputCount := 2
   output i := if i = 0 then 4 else 5
-  locate _ := none
 
 local instance : NeZero actual.size := ⟨by decide⟩
 

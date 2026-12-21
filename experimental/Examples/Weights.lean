@@ -45,7 +45,6 @@ def declared : CircuitDescription Op where
     | ⟨2,_⟩ => .apply .add id
   outputCount := 1
   output _ := 2
-  locate _ := none
 
 local instance : NeZero declared.size := ⟨by decide⟩
 
@@ -87,7 +86,7 @@ example : mac.phi3 eval free τ 1 1 1 1 :=
 /-- Half the MAC gates can use the starting weights. A single wire
     suffices even when there is no compute or advice budget. -/
 theorem half : mac.phi3 eval free τ 1 2 0 0 := by
-  let wire : CircuitDescription Op := ⟨1,fun _ => .input,0,Fin.elim0,fun _ => none⟩
+  let wire : CircuitDescription Op := ⟨1,fun _ => .input,0,Fin.elim0,.empty⟩
   refine ⟨by decide,by decide,[0],by decide,by decide,fun _ => Fin.elim0,wire,
     by decide +revert,fun _ => .inr (.inl 0),fun _ => ⟨0,by decide⟩,?_⟩
   intro w _

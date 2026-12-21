@@ -16,7 +16,6 @@ def substitute (r : List (C.Gate × Pos)) : CircuitDescription Op where
   gate g := if (r.lookup g).isNone then C.gate g else .input
   outputCount := C.outputCount
   output := C.output
-  locate _ := none
 
 theorem substitute_count (r : List (C.Gate × Pos)) :
     (gates (substitute C r)).length =

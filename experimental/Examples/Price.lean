@@ -43,7 +43,6 @@ private def learner (b : Nat) : CircuitDescription Op where
     .apply .add (fun j => ⟨g.val - 128 + 64*j.val,by omega⟩)
   outputCount := 64
   output i := ⟨128+i.val,by omega⟩
-  locate _ := none
 
 private def raw (w : Data 64) (j : Fin 128) : Bool :=
   if h : j.val < 64 then w.1 ⟨j.val,h⟩ else w.2 ⟨j.val-64,by omega⟩

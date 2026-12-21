@@ -19,12 +19,7 @@ def scan : CircuitDescription Op where
       .apply (op j) fun i => (ports j i).castLE (by dsimp [j]; omega)
   outputCount := count
   output := result u
-  locate
-    | [k] => if h : k < count then
-        let g := result u ⟨k,h⟩
-        some ([g],[g])
-      else none
-    | _ => none
+  parts := .group fun j : Fin count => .leaf [result u j] [result u j]
 
 /-- Independent iterations can only read external inputs. -/
 def map (inputs : Fin count → Fin a → Fin u) : CircuitDescription Op :=
@@ -41,6 +36,6 @@ theorem addresses (j : Fin count) :
     simp [scan, result, Fin.castLE, Nat.not_lt.mpr (Nat.le_add_right u j.val)]
     funext i
     exact Fin.ext (congrArg (fun k => (ports k i).val) (idx _))
-  exact ⟨CircuitDescription.query_one _ (by simp [scan, j.isLt]) gate, gate⟩
+  exact ⟨CircuitDescription.query_one _ (by simp [CircuitDescription.locate, Subcircuits.find, scan, j.isLt]) gate, gate⟩
 
 end Verity.Repeat

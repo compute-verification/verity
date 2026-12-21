@@ -55,6 +55,13 @@ private def reindex (j : e.Gate) (k : Nat) (atK : k = d.size + (j.val - m)) :
         · exact Nat.lt_of_lt_of_le (pins _).isLt (by omega)
         · simp; omega⟩
 
+private def rewire {G H : Type} (f : G → H) (keep : G → Bool) :
+    Subcircuits G → Subcircuits H
+  | .empty => .empty
+  | .leaf ops outs =>
+    if ops.all keep then .leaf (ops.map f) (outs.map f) else .empty
+  | .group child => .group fun i => rewire f keep (child i)
+
 /-- Feed a prefix of inputs from existing gates, without copying their values.
     A query on the second circuit cannot claim an old source as its operation. -/
 def append (h : m ≤ e.size) (_valid : ∀ j : Fin m, e.gate (j.castLE h) = .input) :
@@ -67,13 +74,9 @@ def append (h : m ≤ e.size) (_valid : ∀ j : Fin m, e.gate (j.castLE h) = .in
   output j :=
     if old : j.val < d.outputCount then d.earlier e m (d.output ⟨j.val,old⟩)
     else d.later e pins (e.output ⟨j.val - d.outputCount,by omega⟩)
-  locate
-    | 0::p => (d.locate p).map fun (ops,outs) => (ops.map (d.earlier e m),outs.map (d.earlier e m))
-    | 1::p => do
-      let (ops,outs) ← e.locate p
-      guard (ops.all fun j => m ≤ j.val)
-      return (ops.map (d.later e pins),outs.map (d.later e pins))
-    | _ => none
+  parts := .group fun side : Fin 2 =>
+    if side == 0 then rewire (d.earlier e m) (fun _ => true) d.parts
+    else rewire (d.later e pins) (fun j => m ≤ j.val) e.parts
 
 variable (h : m ≤ e.size) (valid : ∀ j : Fin m, e.gate (j.castLE h) = .input)
 

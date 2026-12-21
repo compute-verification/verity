@@ -29,7 +29,6 @@ def circuit : CircuitDescription Op where
     | _ => .input
   outputCount := 2
   output i := if i = 0 then 26 else 28
-  locate _ := none
 
 scoped instance : NeZero circuit.size := ⟨by decide⟩
 

@@ -13,7 +13,6 @@ def circuit : CircuitDescription (fun _ => Unit) where
     else .apply (arity := 1) () (fun _ => ⟨i.val - 256,by omega⟩)
   outputCount := 256
   output i := ⟨256+i.val,by omega⟩
-  locate _ := none
 
 def index (g : circuit.Gate) : Fin 256 := ⟨g.val % 256,by omega⟩
 

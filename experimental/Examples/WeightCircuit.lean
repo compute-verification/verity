@@ -20,7 +20,6 @@ def actual : CircuitDescription Op where
     | ⟨7,_⟩ => .apply .add (fun i => if i = 0 then 6 else 5)
   outputCount := 1
   output _ := 7
-  locate _ := none
 
 scoped instance : NeZero actual.size := ⟨by decide⟩
 

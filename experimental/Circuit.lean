@@ -13,14 +13,25 @@ structure SubcircuitDescription (G : Type) where
   inputs : List G
   outputs : List G
 
-/-- A path names ordered operations and their chosen outputs. Only the gates
-    define the wiring. Both lists use addresses in the parent circuit. -/
+/-- Paths walk a finite tree. A leaf selects operations and their outputs.
+    The circuit supplies all input wires, including repeated uses. -/
+inductive Subcircuits (G : Type) where
+  | empty
+  | leaf (ops outputs : List G)
+  | group {n : Nat} (child : Fin n → Subcircuits G)
+
+def Subcircuits.find {G : Type} : Subcircuits G → List Nat → Option (List G × List G)
+  | .leaf ops outs, [] => some (ops,outs)
+  | .group (n := n) child, i::rest =>
+    if h : i < n then (child ⟨i,h⟩).find rest else none
+  | _, _ => none
+
 structure CircuitDescription (Op : Nat → Type) where
   size : Nat
   gate : (i : Fin size) → Gate Op i.val
   outputCount : Nat
   output : Fin outputCount → Fin size
-  locate : List Nat → Option (List (Fin size) × List (Fin size))
+  parts : Subcircuits (Fin size) := .empty
 
 variable {Op : Nat → Type}
 namespace CircuitDescription
@@ -29,6 +40,8 @@ abbrev Gate := Fin d.size
 /-- Verity uses one bit per gate. -/
 abbrev Trace := d.Gate → Bool
 abbrev PartialTrace := d.Gate → Option Bool
+
+def locate := d.parts.find
 
 def computed (g : d.Gate) : Bool :=
   match d.gate g with | .input => false | .apply .. => true

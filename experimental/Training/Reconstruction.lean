@@ -98,7 +98,6 @@ private def restrictGates (keep : List D.Gate) : CircuitDescription Op where
   gate g := if g ∈ keep then D.gate g else .input
   outputCount := 0
   output := Fin.elim0
-  locate _ := none
 
 private theorem cost (keep : List D.Gate) :
     (PoUW.gates (D.restrictGates keep)).length ≤ keep.length := by

@@ -16,7 +16,6 @@ private def wires : CircuitDescription Op where
   gate _ := .input
   outputCount := 2
   output i := i
-  locate _ := none
 
 private def localBits (i : Bits 1) (w : Data 2) : Bits 2 :=
   fun j => if j = 0 then w.1 0 ^^ w.1 1 ^^ i 0 else w.2 0 ^^ w.2 1 ^^ i 0

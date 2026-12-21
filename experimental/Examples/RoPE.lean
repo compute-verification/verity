@@ -22,12 +22,7 @@ def outputs (h : Fin 32) := (List.finRange 64).map (gate h 2)
 
 def circuit : CircuitDescription Op :=
   { Repeat.map rotation operand with
-    locate := fun path => match path with
-      | [i] => if h : i < 32 then
-          let out := outputs ⟨i,h⟩
-          some (out,out)
-        else none
-      | _ => none }
+    parts := .group fun h : Fin 32 => .leaf (outputs h) (outputs h) }
 
 def source (h : Fin 32) (w : Fin 64) (a : Fin 4) :=
   gate h ⟨a.val / 2,by omega⟩ ⟨32 * (a.val % 2) + w.val % 32,by omega⟩
@@ -73,7 +68,7 @@ theorem correct_word {V : Type} (f : ∀ {n}, Op n → (Fin n → V) → V)
 
 theorem ports (h : Fin 32) : (circuit.query [h.val]).map (fun b => (b.inputs,b.outputs)) =
     some ((List.finRange 64).flatMap fun w => List.ofFn (source h w),outputs h) := by
-  have found : circuit.locate [h.val] = some (outputs h,outputs h) := by simp [circuit,h.isLt];rfl
+  have found : circuit.locate [h.val] = some (outputs h,outputs h) := by simp [CircuitDescription.locate,Subcircuits.find,circuit,h.isLt];rfl
   have distinct : (outputs h).Nodup := by
     apply List.pairwise_map.mpr
     apply (List.nodup_finRange 64).imp

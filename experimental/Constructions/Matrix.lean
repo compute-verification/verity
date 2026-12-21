@@ -32,13 +32,10 @@ private def index (i : Fin 8) : Fin 4 := ⟨i.val%4,by omega⟩
 def circuit : CircuitDescription Op :=
   let ops := Repeat.map (fun i : Fin 8 => Op.project (index i) (i.val < 4))
     (fun i => Pearl.inputs (index i))
-  { ops with locate := fun
-      | [i] => if h : i < 4 then
-          let t := (⟨i,h⟩ : Fin 4)
-          let outputs := [raw t, result t]
-          some (outputs,outputs)
-        else none
-      | _ => none }
+  { ops with
+    parts := .group fun t : Fin 4 =>
+      let outputs := [raw t, result t]
+      Subcircuits.leaf outputs outputs }
 
 /-- The circuit is fixed for this construction. A nomination names a
     pair of projections of the designated operation, in port order. -/

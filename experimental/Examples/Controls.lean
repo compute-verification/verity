@@ -23,7 +23,6 @@ def learner : CircuitDescription Op where
     (fun j => ⟨i.val-4 + 2*j.val,by omega⟩)
   outputCount := 2
   output i := ⟨i.val+4,by omega⟩
-  locate _ := none
 
 def labels (w : Data 2) (i : learner.Gate) : Bool :=
   if i.val < 2 then w.1 ⟨i.val%2,by omega⟩ else w.2 ⟨i.val%2,by omega⟩

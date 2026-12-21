@@ -104,7 +104,6 @@ private def compact (keep : List C.Gate) (rep : C.Gate → C.Gate)
     else .input
   outputCount := 0
   output := Fin.elim0
-  locate _ := none
 
 /-- Available includes the raw inputs. Constants can be included by
     the caller. Each operation produces one bit at unit cost. -/

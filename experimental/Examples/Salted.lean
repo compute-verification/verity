@@ -27,13 +27,12 @@ def circuit : CircuitDescription Op where
     else binary .add ⟨g.val-8, by omega⟩ ⟨g.val-4, by omega⟩
   outputCount := 4
   output := resultGate
-  locate
-    | [i] => if h : i < 4 then some ([witness ⟨i,h⟩],[witness ⟨i,h⟩]) else none
-    | [4,i] => if h : i < 4 then
-        let j : Fin 4 := ⟨i,h⟩
-        some ([noisy,witness j,mask j,resultGate j],[resultGate j])
-      else none
-    | _ => none
+  parts := .group fun i : Fin 5 =>
+    if h : i.val < 4 then
+      let g := witness ⟨i.val,h⟩
+      .leaf [g] [g]
+    else .group fun j : Fin 4 =>
+      .leaf [noisy,witness j,mask j,resultGate j] [resultGate j]
 
 theorem addresses (j : Fin 4) :
     circuit.query [j.val] = some ⟨[witness j].contains,[noisy,right j],[witness j]⟩ := by
