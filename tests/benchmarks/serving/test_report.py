@@ -433,3 +433,11 @@ def test_recorder_cost_has_an_independent_strict_denominator(tmp_path, case):
         assert main([*args, "--require-recorder-pairs", spec, "--require-paired", spec]) == 1
     else:
         assert "record_over_settings_throughput_ratio" not in result
+
+
+def test_unreadable_log_keeps_engine_time_without_publishing_the_path(tmp_path):
+    from benchmarks.serving.startup import engines
+
+    (tmp_path / "plain/plain-0.log").mkdir(parents=True)
+    rows = engines(tmp_path, "plain", [{"engine": 0, "startup_s": 123}])
+    assert rows == [{"engine": 0, "startup_s": 123, "log_read_error": "IsADirectoryError"}]

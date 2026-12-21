@@ -950,7 +950,7 @@ def test_stock_margin_probe_follows_all_timing_and_preserves_results(toy, tmp_pa
 
 
 @pytest.mark.parametrize("corrupt", [False, True])
-def test_advice_cap_preserves_sibling_replay_without_passing_session(toy, tmp_path, monkeypatch, corrupt):
+def test_advice_limit_preserves_sibling_replay_without_passing_session(toy, tmp_path, monkeypatch, corrupt):
     from verity_vllm.errors import Refused
 
     original = R.closing
@@ -961,7 +961,7 @@ def test_advice_cap_preserves_sibling_replay_without_passing_session(toy, tmp_pa
         if second is not R.no_engine:
             opened.append(n)
         if n == 3:
-            raise Refused("advice-too-long", "test cap")
+            raise Refused("advice-too-long", "test limit")
         with original(store, n, configuration, checkpoint, second, *args, **kwargs) as closing:
             yield closing
 

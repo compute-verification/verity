@@ -58,8 +58,5 @@ class Loopback:
 
     def close(self) -> None:
         """Drain after the caller joins its request threads."""
-        while True:
-            try:
-                self._idle.get_nowait().close()
-            except Empty:
-                return
+        while not self._idle.empty():
+            self._idle.get_nowait().close()

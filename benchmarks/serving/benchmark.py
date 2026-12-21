@@ -844,7 +844,7 @@ def audit_recording(store: Path, configuration: str, names: dict[int, str | None
 
 def audit_epochs(store: Path, path: Path, names: dict[int, str | None], *,
                  partial: bool) -> dict[int, tuple[dict, dict]]:
-    """Require a complete ordered close report, including every epoch refused at the advice cap."""
+    """Require a complete ordered close report, including every epoch refused at the advice limit."""
     closed = json.loads(path.read_text())
     records = audit_recording(store, closed["configuration"], names)
     result = {}

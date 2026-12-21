@@ -125,4 +125,5 @@ def same_device(left: Path, right: Path) -> bool | None:
     try:
         return left.stat().st_dev == right.stat().st_dev
     except OSError:
+        print("Unable to compare scratch and shared memory devices", file=sys.stderr)
         return None

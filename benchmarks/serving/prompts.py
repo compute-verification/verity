@@ -16,7 +16,7 @@ DOCKS = "ABCDEFGHIJKLMNOP"
 
 
 def _manifest(tokens: Sequence[int]) -> tuple[list[str], list[str], str]:
-    """Preserve the original random draw order so both tasks use the identical source table."""
+    """Preserve the original sampling order so both tasks use the identical source table."""
     if len(tokens) != 256:
         raise ValueError("shipping needs 256 prompt tokens")
     rng = random.Random(hashlib.sha256(json.dumps(list(tokens)).encode()).digest())

@@ -231,7 +231,7 @@ def main() -> None:
     parser.add_argument("--tokenizer", type=Path, help="pinned tokenizer.json for readable profiles")
     parser.add_argument("--vocabulary", type=int, required=True)
     parser.add_argument("--workloads", default=WORKLOADS)
-    parser.add_argument("--max-concurrency", type=int, help="cap client workers per workload")
+    parser.add_argument("--max-concurrency", type=int, help="limit client workers per workload")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--warmup", action=argparse.BooleanOptionalAction, default=True)
     request_arguments(parser)

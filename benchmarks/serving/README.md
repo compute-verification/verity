@@ -63,7 +63,7 @@ python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokeniz
   --prefix-policy isolated --response-mode stream
 ~~~
 
-Run the round-trip regression with `GLM53_TOKENIZER_JSON=DIR/tokenizer.json python -m pytest tests/benchmarks/serving/test_prompts.py`.
+Run the round-trip regression with `python -m pytest tests/benchmarks/serving/test_prompts.py --glm53-tokenizer DIR/tokenizer.json`.
 Both readable profiles need the `tokenizers` package and the pinned GLM-5.3 tokenizer for CPU preview.
 The live runner reads it from the checkpoint. A mismatched file, wrong shape or special token
 fails the run. The profile is part of launch provenance. Uniform and readable passes cannot
@@ -251,7 +251,7 @@ published close plan to agree with every reported rank and step. Before scratch 
 the session checks the recording plan, advice digests, measured epochs and ordered HTTP
 outputs against emitted tokens. The replay phase reports `no-evidence` if this audit fails,
 even when the engine itself returned success. Its epoch rows remain available for diagnosis.
-If some measured epochs exceed the advice cap and all others close successfully,
+If some measured epochs exceed the advice limit and all others close successfully,
 a session with its own recording and a requested replay still checks the successful
 epochs. Each refused epoch retains its position with `ran=false` and no rank evidence.
 Both phases and the job fail. The remaining epochs must match their individual

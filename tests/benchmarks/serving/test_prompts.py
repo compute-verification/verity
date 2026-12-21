@@ -1,7 +1,5 @@
 """A readable control changes content only. Keep shape, schedule and sampling fixed."""
-import os
 import re
-from pathlib import Path
 
 import pytest
 
@@ -62,14 +60,12 @@ def test_prompt_transform_preserves_model_input_contract(changed):
         traffic.prepare(w, 0, warmup=False)
 
 
-@pytest.mark.skipif(not os.getenv("GLM53_TOKENIZER_JSON"), reason="requires the pinned GLM-5.3 tokenizer")
-def test_shipping_round_trip():
+def test_shipping_round_trip(glm53_tokenizer):
     from tokenizers import Tokenizer
 
-    path = Path(os.environ["GLM53_TOKENIZER_JSON"])
-    encode = prompts.encoder("shipping", path)
+    encode = prompts.encoder("shipping", glm53_tokenizer)
     assert encode is not None
-    tokenizer = Tokenizer.from_file(str(path))
+    tokenizer = Tokenizer.from_file(str(glm53_tokenizer))
     w, = workloads("256x256x1", prompt_profile="shipping")
     seen = set()
     for seed in (0, 1):
@@ -129,14 +125,12 @@ def test_extraction_uses_the_same_manifest_and_all_docks_in_order():
         workloads("1x128x32", prompt_profile="extract")
 
 
-@pytest.mark.skipif(not os.getenv("GLM53_TOKENIZER_JSON"), reason="requires the pinned GLM-5.3 tokenizer")
-def test_mixed_readable_profiles_keep_wire_sampling_and_exact_token_budgets():
+def test_mixed_readable_profiles_keep_wire_sampling_and_exact_token_budgets(glm53_tokenizer):
     from tokenizers import Tokenizer
 
-    path = Path(os.environ["GLM53_TOKENIZER_JSON"])
-    encode = prompts.encoder("shipping,extract", path)
+    encode = prompts.encoder("shipping,extract", glm53_tokenizer)
     assert encode is not None
-    tokenizer = Tokenizer.from_file(str(path))
+    tokenizer = Tokenizer.from_file(str(glm53_tokenizer))
     specs = workloads("256x256x32,256x256x32", prompt_profile="shipping,extract")
     traffic = Traffic(model="m", vocabulary=154880, transform=encode)
     seen = set()

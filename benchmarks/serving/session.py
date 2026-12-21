@@ -222,7 +222,7 @@ def private_stage(root: Path, name: str) -> Path:
         try:
             directory.mkdir(mode=0o700)
         except FileExistsError:
-            pass  # A concurrent job, stale directory or symlink is never ours to use or clean up.
+            print("Checkpoint path occupied, using a new private directory", file=sys.stderr)
         else:
             return directory
     return Path(tempfile.mkdtemp(prefix="verity-checkpoint.", dir=root))
@@ -486,7 +486,7 @@ class Job:
         return doc.get("workloads") or doc.get("epochs") or []
 
     def partial_close(self) -> bool:
-        """Only a completed, mixed advice-cap result permits diagnostic replay of sibling epochs."""
+        """Only mixed results at the advice limit permit diagnostic replay of sibling epochs."""
         close = self.rows.get("close", {})
         items = close.get("items") or []
         return (not self.record and self.rows.get("record", {}).get("pass") is True
@@ -701,7 +701,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--require-turnover", action="store_true",
                    help="also require a replacement and a continuing request to verify drafts together across blocks")
     s.add_argument("--resume-every", type=int, help="record a boundary every N steps and verify each request spans blocks")
-    s.add_argument("--max-concurrency", type=int, help="cap client workers per workload")
+    s.add_argument("--max-concurrency", type=int, help="limit client workers per workload")
     s.add_argument("--hook-control", action="store_true", help="measure before and after trace activation")
     s.add_argument("--require-recorder-pairs", action="store_true",
                    help="require matched settings and recording trials in figures")

@@ -62,10 +62,11 @@ def engines(root: Path, arm: str, rows: Iterable[dict]) -> list[dict]:
         if len(seen) == 1:
             entry["startup_s"] = seen.pop()
         log = root / arm / f"{arm}-{engine}.log"
-        try:
-            with log.open(encoding="utf-8", errors="replace") as stream:
-                entry.update(observations(stream))
-        except OSError:
-            pass  # Published results may have no accompanying local log.
+        if log.exists():
+            try:
+                with log.open(encoding="utf-8", errors="replace") as stream:
+                    entry.update(observations(stream))
+            except OSError as error:
+                entry["log_read_error"] = type(error).__name__
         result.append(entry)
     return result
