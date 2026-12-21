@@ -135,9 +135,28 @@ If the result of that gate enters a block, it counts against the receiving
 block's input budget unless it is already a free input. A wire can be free
 while its source still counts as one imported bit.
 
-What if outside gates do some of the training? The matrix table prices a
-whole multiplication inside blocks. For a mixed circuit, a separate argument
-must establish how much work remains inside. For example, suppose
+An argument based on **exports** would need extra care. If every gate
+belongs to one of $n$ blocks, every source read across blocks appears among
+at most $nk$ imports. An outside gate reading two internal bits need not
+consume any of those imports. With $u$ outside gates of fan-in at most $f$,
+the corresponding upper bound on distinct sources crossing between parts is
+$nk+fu$, treating the outside gates as one part.
+
+For the **matrix calculation**, let $Q$ be the total MAC count and let
+$Q_{\mathrm{in}}$ count only the required whole MACs assigned to priced
+blocks under the same word prices and dot order. Summing the per-block
+inequality still gives
+
+$$
+Q_{\mathrm{in}}\le 35{,}673.28\,n+30Q/d.
+$$
+
+There are at most $Q/d$ free dot starts in the entire product. The quoted
+capacity ratio uses $Q_{\mathrm{in}}=Q$. If outside gates implement part
+of the product or a MAC straddles the boundary, justify the remaining
+count before applying the bound.
+
+For the **joint hardness conjecture**, count actual gates. Suppose
 
 * the conjecture covers at least $G$ gates and there are $u$ unrestricted gates,
 * the remaining $N$ gates lie in blocks of at most $c$ gates, each importing
