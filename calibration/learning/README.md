@@ -240,3 +240,36 @@ across disjoint MACs. Each certificate lists the group cap, rule and tile
 dimensions (zero when unused). Every rule respects c independently.
 This tests an additive conjecture. A smaller cap eliminates more proposed
 hardness values. An enforced circuit-size bound requires a separate argument.
+
+## Continued pretraining
+
+Use `verity calibrate learning continuation` for the paired +10% effective
+compute experiment. The equivalent Python commands, with the two pinned
+development files supplied via REPO_RUN_DATA, are
+
+~~~sh
+python calibration/learning/run.py continuation reference --device rocm --width 256 --seed 11201
+python calibration/learning/run.py continuation search --device rocm --seed 11401
+PYTHONPATH=calibration/learning python -m learning.experiments.gain reference.jsonl search.jsonl
+~~~
+
+Collect the emitted JSON lines in separate private files. Fit the reference
+first, using widths 128 and 256 and seeds 11201–11204 at each width. Step
+2253 is a check excluded from the fit. Search seeds 11401–11404 compare five
+methods at three rates on matched starting weights and training batches.
+For each method lock the first checkpoint passing three starts at one rate,
+breaking ties by more hits and then lower rate. For fresh seeds 11601–11608
+run the same continuation command with phase `confirm` and one
+`--lock arm,lr,steps` argument per selected method. Supply the resulting
+confirmation JSONL as the third grader argument. Report every hit count,
+including misses. Require seven successes out of eight for a confirmed gain.
+
+The first 72M training bytes supply pretraining, the remaining 18M supply
+continuation. Reserve the second half of validation for confirmation.
+The final holdout is outside the loader. CPU uses a separate reduced profile
+(widths 16 and 32, one eighth the steps). Never pool the profiles.
+
+The reference uses a dense MAC proxy including attention. This grades
+learning only. Exact circuit costs and hardness certificates require a
+separate check on the complete program. Keep the compact search rows
+intact. The grader decodes all checkpoint losses at six decimal places.
