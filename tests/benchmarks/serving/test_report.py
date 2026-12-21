@@ -150,6 +150,14 @@ def test_paced_load_only_compares_delivery_and_latency(tmp_path: Path) -> None:
         write_json(path, doc)
     result = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
     assert result["median"] == {"delivered_throughput_ratio": 1, "latency_p50_ratio": 1, "latency_p90_ratio": 1}
+    from benchmarks.serving.benchmark import figures_of
+
+    plain = json.loads((tmp_path / "plain/plain.json").read_text())
+    compact = figures_of(plain, doc, None, None)["w"]
+    assert compact["recording_delivered_throughput_ratio"] == 1
+    for trial in compact["trials"]:
+        assert trial["recording_delivered_throughput_ratio"] == 1
+        assert "recording_throughput_ratio" not in trial
     doc["workloads"][0]["served"]["last_arrival_s"] = 0.5
     write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
@@ -264,13 +272,14 @@ def test_figures_and_report_agree_on_the_entire_series(tmp_path: Path, case: str
         docs[arm] = doc
     compact = figures_of(docs["plain"], docs["record"], None, None)["w"]
     full = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
-    assert compact["trials"][0]["recording_throughput_ratio"] == 0.5
     if case == "complete":
+        assert [t["recording_throughput_ratio"] for t in compact["trials"]] == [0.5, 0.5]
         assert compact["recording_throughput_ratio"] == full["median"]["throughput_ratio"] == 0.5
         assert "recording_excluded" not in compact
     else:
         assert compact["recording_excluded"] == full["excluded"]
         assert "recording_throughput_ratio" not in compact
+        assert all("recording_throughput_ratio" not in trial for trial in compact["trials"])
 
 
 @pytest.mark.parametrize("case", ["complete", "token", "missing", "short", "empty", "drift", "missing_shape"])

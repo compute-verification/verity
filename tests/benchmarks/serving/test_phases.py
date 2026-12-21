@@ -235,7 +235,7 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
                    str(tmp_path)]) == 0
     got = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]
     (trial,) = got["trials"]
-    assert "recording_throughput_ratio" not in got and trial.pop("recording_throughput_ratio") > 0
+    assert "recording_throughput_ratio" not in got and "recording_throughput_ratio" not in trial
     assert "need equal numbers of repeats and at least two per arm" in got["recording_excluded"]
     assert (trial.pop("outputs_equal"), trial.pop("first_output_mismatch")) == (True, None)
     assert set(trial) == {"aligned_launches_ratio", "prechecked_calls_ratio", "program_bytes"} and \
@@ -256,7 +256,7 @@ def test_the_settings_arm_arms_the_pins_and_runs_no_recorder(toy, tmp_path: Path
     assert R.main(["figures", "--plain", str(tmp_path / "plain" / "plain.json"), "--settings",
                    str(tmp_path / "settings" / "settings.json"), "--out", str(tmp_path)]) == 0
     (trial,) = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]["trials"]
-    assert set(trial) == {"settings_throughput_ratio", "settings_outputs_equal", "settings_first_output_mismatch"} and \
+    assert set(trial) == {"settings_outputs_equal", "settings_first_output_mismatch"} and \
         trial["settings_outputs_equal"]
     m = R.measure("toy", {**R.PARAMETERS, "arm": "settings", "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2",
                           "passes": 1}, tmp_path / "measured")
