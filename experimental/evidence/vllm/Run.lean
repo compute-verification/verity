@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import SPOT
 import Constructions.Subset
 import Constructions.Flock.Row
@@ -63,13 +64,51 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
         {row with blind := fun j => !row.blind j}
       if run rows other then throw (IO.userError "changed opening passed")
 
+/-- One step of the CPU fixture. Node numbers refer to the emitted root. -/
+structure Step where
+  rope : Nat
+  cache : Nat
+  attend : Nat
+  sources : Array (Array Nat)
+  query : Array Nat
+  write : Array Nat
+  q : Array Nat
+  kv : Array Nat
+  out : Array Nat
+  deriving Lean.FromJson
+
+def replay (groups : Array (Array Step)) : Except String ByteArray := do
+  unless groups.size == 2 do throw "expected two blocks"
+  let mut data := ByteArray.empty
+  let mut nextNode := 0
+  for group in groups do
+    unless group.size == 2 do throw "expected two calls"
+    let mut writes := #[]
+    let mut cache := #[]
+    for s in group do
+      unless nextNode ≤ s.rope && s.rope < s.cache && s.cache < s.attend do throw "call order"
+      nextNode := s.attend + 1
+      writes := writes.push s.cache
+      cache := cache ++ s.write
+      unless s.sources == #[#[s.rope], writes] do throw "query or cache address"
+      unless s.q == s.query && s.kv == cache do throw "replay differs from producer"
+      unless [s.query,s.write,s.out].all (·.size == 48) do throw "row width"
+      for x in s.q ++ cache ++ Array.replicate (96-cache.size) 0 ++ s.out do
+        unless x < 65536 do throw "word width"
+        data := (data.push x.toUInt8).push (x / 256).toUInt8
+  return data
+
 def main (args : List String) : IO Unit := do
   let [file] := args | throw (IO.userError "expected epoch file")
-  let data ← IO.FS.readBinFile file
-  let .isTrue h := decEq data.size (4*576) | throw (IO.userError "epoch size")
+  let json ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+  let data ← IO.ofExcept (replay (← IO.ofExcept (Lean.fromJson? json)))
+  let blind ← IO.getRandomBytes (4*192)
+  let .isTrue h := decEq data.size (4*384) | throw (IO.userError "epoch size")
+  let .isTrue hb := decEq blind.size (4*192) | throw (IO.userError "blind size")
   let rows : Epoch := fun g i =>
-    let start := 576*(2*g.val+i.val)
-    Rows.decode fun j => bitsOfBytes data ⟨8*start+j.val,by omega⟩
+    let n := 2*g.val+i.val
+    ⟨fun j => bitsOfBytes data ⟨3072*n+j.val,by omega⟩,
+     fun j => bitsOfBytes blind ⟨1536*n+j.val,by omega⟩⟩
   check (Rows.hm96 192) rows
   check Rows.encode rows
   IO.println "SPOT passed all four selections with HM96 and transparent rows. Changed openings and incorrect outputs refused."

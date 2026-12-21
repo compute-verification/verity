@@ -78,22 +78,26 @@ bash evidence/vllm/run.sh
 
 The [example](evidence/vllm/epoch.py) uses the [integration's simulated
 engine](../tests/adapters/vllm/test_e2e.py) with the real recorder, compiler
-and replay. It follows the emitted circuit's input wires back to the query
-and cache writers and compares their replayed values. The second call in
-each block reads the first cache row again.
+and replay. Python selects the toy calls, checks their paths and projects
+whole 48-word inputs to their source node numbers. It sends those
+numbers and the replayed inputs and outputs to Lean in temporary JSON.
 
-[Lean](evidence/vllm/Run.lean) exercises all four challenge pairs on that
-recording. SPOT selects one of two replay blocks, the prover commits to
-both calls in it, then SPOT selects one call to open. Changing the blind
+[Lean](evidence/vllm/Run.lean) checks that each query comes from the
+corresponding producer and each cache read follows the writes in order.
+In particular, the second call must read the first cache row again, even
+if two rows happen to contain identical values. Lean then builds the
+commitment rows and exercises all four challenge pairs.
+
+SPOT selects one of two replay blocks. The prover commits to
+both calls in it. SPOT then selects one call to open. Changing the blind
 must fail. Committing to an incorrect sum must also fail. Changing an
 unrequested opening must leave the verdict unchanged. The same protocol
 runs with HM96 and transparent commitments.
 
-This is a test of composition. Python prepares all four rows up front
-and checks their addresses. Lean sees the rows in that order and checks
-the selected opening by re-executing the toy 16-bit sum. It does not
-authenticate the epoch, verify real attention, or use Flock. The separate
-Flock example below checks a different workload.
+This test replays all four calls up front. Lean checks the selected
+opening by re-executing the toy 16-bit sum. It trusts Python's projection
+of the circuit. It does not authenticate the epoch, verify real attention,
+or use Flock. The Flock example below checks a different workload.
 
 ### SPOT with the plain Flock verifier
 
