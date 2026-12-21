@@ -207,6 +207,24 @@ def pin(repo: str, revision: str) -> dict[str, Any]:
     return found_
 
 
+def private_stage(root: Path, name: str) -> Path:
+    """Stable model path for pinned Hub jobs, without sharing files or accepting an existing directory."""
+    config = supported()[name]
+    source = config["checkpoint"]
+    if "repo" in source:
+        manifest = pin(source["repo"], source["revision"])
+        # vLLM hashes the model path for FlashInfer tuning, but omits its own version.
+        identity = json.dumps([config, manifest], sort_keys=True, separators=(",", ":")).encode()
+        directory = root / f"verity-checkpoint.{os.getuid()}.{hashlib.sha256(identity).hexdigest()}"
+        try:
+            directory.mkdir(mode=0o700)
+        except FileExistsError:
+            pass  # A concurrent job, stale directory or symlink is never ours to use or clean up.
+        else:
+            return directory
+    return Path(tempfile.mkdtemp(prefix="verity-checkpoint.", dir=root))
+
+
 def stage(directory: Path, name: str, present: bool) -> None:
     """The checkpoint of configuration ``name`` into ``directory``, or ``present`` there, and checked. A hub
     checkpoint's shards are each held to their sha256 in adapters/vllm/manifests/checkpoints.json. A generated one is
@@ -647,13 +665,13 @@ def job(a: argparse.Namespace) -> int:
             raise SystemExit("strict checks need at least two repeats of each workload")
     scratch = Path(tempfile.mkdtemp(prefix="verity-session."))
     made = [scratch]
-    stage_dir = None
-    if a.checkpoint is None and a.work is None:
-        stage_dir = Path(tempfile.mkdtemp(prefix="verity-checkpoint.", dir=a.checkpoint_stage))
-        made.append(stage_dir)
     signal.signal(signal.SIGTERM, ask_to_end)
     signal.signal(signal.SIGINT, ask_to_end)
     try:
+        stage_dir = None
+        if a.checkpoint is None and a.work is None:
+            stage_dir = private_stage(a.checkpoint_stage, name)
+            made.append(stage_dir)
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
                    require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,

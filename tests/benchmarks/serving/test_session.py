@@ -539,3 +539,76 @@ def test_recorder_figures_do_not_mask_a_failed_replay(tmp_path, monkeypatch):
     j = job(tmp_path, ["settings", "record", "close", "replay", "figures"], require_recorder_pairs=True)
     assert j({}) == 1
     assert j.rows["figures"]["pass"] is True and j.summary()["ok"] is False
+
+
+def test_hub_jobs_repeat_the_model_path_without_reusing_weights(tmp_path, monkeypatch):
+    seen = []
+
+    def run(job, env):
+        stage = job.staged()
+        assert stage.parent == tmp_path and stage.stat().st_mode & 0o777 == 0o700
+        assert not list(stage.iterdir())
+        seen.append(stage)
+        (stage / "config.json").write_text("job-local")
+        return 0
+
+    monkeypatch.setattr(F.Job, "__call__", run)
+    for name in ("a", "b"):
+        assert F.main(["job", "--job", name, "--out", str(tmp_path / name), "--configuration", HUB,
+                       "--phases", "checkpoint", "--checkpoint-stage", str(tmp_path)]) == 0
+        assert not seen[-1].exists()
+    assert seen[0] == seen[1]
+
+
+def test_staging_never_adopts_an_existing_entry(tmp_path):
+    first = F.private_stage(tmp_path, HUB)
+    second = F.private_stage(tmp_path, HUB)
+    assert second != first
+    first.rmdir()
+    first.symlink_to(second, target_is_directory=True)
+    marker = second / "owner"
+    marker.touch()
+    third = F.private_stage(tmp_path, HUB)
+    assert third not in (first, second) and not list(third.iterdir())
+    assert first.is_symlink() and marker.exists()
+
+
+def test_staging_identity_includes_manifest_and_build(tmp_path, monkeypatch):
+    config = F.supported()[HUB]
+    monkeypatch.setattr(F, "supported", lambda: {HUB: config})
+    manifest = {"safetensors_sha256": {"weights": "a"}}
+    monkeypatch.setattr(F, "pin", lambda *args: manifest)
+
+    def path():
+        directory = F.private_stage(tmp_path, HUB)
+        directory.rmdir()
+        return directory
+
+    original = path()
+    manifest["safetensors_sha256"]["weights"] = "b"
+    changed = path()
+    config["build"]["vllm"] = "different"
+    assert len({original, changed, path()}) == 3
+
+
+def test_failed_stage_cleans_only_the_jobs_fallback(tmp_path, monkeypatch):
+    occupied = F.private_stage(tmp_path, HUB)
+    marker = occupied / "owner"
+    marker.touch()
+
+    def fail(job, env):
+        assert job.staged() != occupied
+        (job.staged() / "partial").touch()
+        raise RuntimeError("interrupted download")
+
+    monkeypatch.setattr(F.Job, "__call__", fail)
+    with pytest.raises(RuntimeError, match="interrupted download"):
+        F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", HUB,
+                "--phases", "checkpoint", "--checkpoint-stage", str(tmp_path)])
+    assert list(tmp_path.iterdir()) == [occupied] and marker.exists()
+
+
+def test_generated_checkpoints_keep_random_paths(tmp_path):
+    first = F.private_stage(tmp_path, SMALL)
+    first.rmdir()
+    assert F.private_stage(tmp_path, SMALL) != first
