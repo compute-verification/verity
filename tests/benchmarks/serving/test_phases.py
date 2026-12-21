@@ -763,3 +763,36 @@ def test_premature_recording_aborts_before_timed_capture(toy, tmp_path, monkeypa
     doc = json.loads((out / "record.json").read_text())
     assert doc["workloads"][0]["reason"] == "hook-control-failed"
     assert not (store / "start").exists() and "trace_over_hook_control" not in doc
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_stock_margin_probe_follows_all_timing_and_preserves_results(toy, tmp_path, monkeypatch, missing):
+    original = Simulated.post
+    calls = []
+
+    def post(self, body):
+        calls.append(body.get("logprobs"))
+        result = original(self, body)
+        if body.get("logprobs") and not missing:
+            choice, = result["choices"]
+            token, = choice["token_ids"]
+            key = f"token_id:{token}"
+            choice["logprobs"] = {"tokens": [key], "token_logprobs": [-1.0],
+                                  "top_logprobs": [{key: -1.0, f"token_id:{token + 1}": -1.5}]}
+        return result
+
+    monkeypatch.setattr(Simulated, "post", post)
+    out = tmp_path / "plain"
+    assert R.main(["plain", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]),
+                   "--workloads", "1x1x1,1x1x1", "--out", str(out), "--prefix-policy", "isolated",
+                   "--probe-margins"]) == int(missing)
+    assert len(toy["launched"]) == 1
+    assert calls == [None] * 4 + [2] * (1 if missing else 2)
+    doc = json.loads((out / "plain.json").read_text())
+    assert len(doc["workloads"]) == 2 and all(r["pass"] for r in doc["workloads"])
+    if missing:
+        assert doc["margin_probe"] == {"error": "incomplete probe"}
+    else:
+        observed = doc["margin_probe"]["1x1x1@1/256"]
+        assert observed["min_gap"] == observed["max_gap"] == .5
+        assert observed["changes_from_first_probe"] == observed["different_from_timed"] == 0
