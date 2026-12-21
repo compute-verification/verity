@@ -1,6 +1,7 @@
 """The launch stream: what a second engine observed and what was read of it, written and answered again in order."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -107,3 +108,59 @@ def test_capture_reports_an_oversized_retained_read(tmp_path: Path) -> None:
         live.finish_capture()
         assert live.first_missing and live.first_missing[0] == "values-unavailable"
         assert "more than the stream holds" in live.first_missing[1]
+
+
+def test_next_launch_event_decodes_only_on_demand(tmp_path: Path, monkeypatch) -> None:
+    path = tmp_path / "0.jsonl"
+    with path.open("w") as f:
+        live = Recorded(Engine(), f)
+        for step in (0, 1):
+            live.step(NS(step=step), (), (), ())
+            live.read(0, 0, "slots", False)
+
+    decoded = []
+    parse = json.loads
+
+    def count(data):
+        record = parse(data)
+        if "launches" in record:
+            decoded.append(record["step"])
+        return record
+
+    monkeypatch.setattr(json, "loads", count)
+    again = Replayed(path)
+    assert decoded == []
+    for step in (0, 1):
+        assert again.step(NS(step=step), (), (), ()) == ((LAUNCH,),)
+        assert again.read(0, 0, "slots", False).shape == (2, 3)
+        assert decoded == list(range(step + 1))
+    again.close()
+
+
+@pytest.mark.parametrize("bad", [
+    {"read": [0, 0, "slots", False]},  # duplicate
+    {"read": [False, 0, "slots", False]}, {"read": [0, 0.0, "slots", False]},
+    {"read": [0, 0, "slots", 0]}, {"read": [0, 0, "slots"]},
+    {"read": [0, 1, "slots", False], "step": 2},
+])
+def test_reads_cannot_alias_or_overwrite_one_another(tmp_path, bad):
+    path = tmp_path / "0.jsonl"
+    with path.open("w") as f:
+        live = Recorded(Engine(), f)
+        live.step(NS(step=1), (), (), ())
+        live.read(0, 0, "slots", False)
+        f.write(json.dumps(bad) + "\n")
+    again = Replayed(path)
+    with pytest.raises(Refused, match="read position"):
+        again.step(NS(step=1), (), (), ())
+    again.close()
+
+
+def test_event_indices_are_exact_integers_even_with_other_key_orders(tmp_path):
+    path = tmp_path / "0.jsonl"
+    path.write_text('{"step":0,"launches":[[]]}\n{"step":true,"launches":[[]]}\n')
+    again = Replayed(path)
+    assert again.step(NS(step=0), (), (), ()) == ((),)
+    with pytest.raises(Refused, match="launch-diverged"):
+        again.step(NS(step=1), (), (), ())
+    again.close()
