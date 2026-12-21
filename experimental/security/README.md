@@ -30,7 +30,7 @@ $$r_a(\hat g)=i \implies \hat\tau(\hat g)=\theta(i).$$
 
 The reference may name an input or a computed output. Two gates referring to the same entry agree, even across periods with different gate numbers. Naming an output says nothing about whether its producing equation holds. Registering newly computed values after setup would require an explicit policy for additions and when they take effect. Earlier work would still count. Reusing a proof about an earlier block also requires that the [old wiring and values](../Growth.lean) agree wherever that proof depends on them. A wire from an earlier result keeps its ordinary meaning.
 
-[Policy](Protocols/Policy.lean) exempts only referenced primary inputs from the limit of $k$ distinct external sources per block. A computed source in another block still counts. The [matrix verifier](../Constructions/Run.lean) compares four commitments with the setup record. In this transparent encoding, equality of commitments implies equality of values. The theorem assumes the verifier receives its record from setup and allows arbitrary later transcripts. [The joint proof](../Accounting/Enforced.lean) identifies the same four values in the bandwidth opening. Establishing their use by the actual multiplication is a separate obligation.
+[Policy](Protocols/Policy.lean) exempts only referenced primary inputs from the limit of $k$ distinct external sources per block. A computed source in another block still counts. The [matrix verifier](../Examples/Matrix/Run.lean) compares four commitments with the setup record. In this transparent encoding, equality of commitments implies equality of values. The theorem assumes the verifier receives its record from setup and allows arbitrary later transcripts. [The joint proof](../Accounting/Enforced.lean) identifies the same four values in the bandwidth opening. Establishing their use by the actual multiplication is a separate obligation.
 
 **Choice matters.** With 0 and 1 registered, a single advice bit can select either value even at $k=0$. For fixed $\theta$ and public parameters, if $a$ has at most $2^r$ possibilities, any tuple of registered reads selected by that advice has at most $2^r$ possibilities jointly.
 
@@ -54,7 +54,7 @@ The decoder specifies blocks. Their boundary values all come from one $\hat\tau$
 
 $$\langle P,V\rangle=1 \implies S\cap M=\varnothing$$
 
-up to the [child argument's error](Protocols/Flock.lean). The child must establish the exact statement selected by its parent. [Sampling](Protocols/SPOT.lean) needs $M$ fixed before the challenge. In the [four-product example](../Constructions/Experiment.lean), sampling two adjacent tiles with a uniform start misses a nonempty $M$ with probability at most $1/2$.
+up to the [child argument's error](Protocols/Flock.lean). The child must establish the exact statement selected by its parent. [Sampling](Protocols/SPOT.lean) needs $M$ fixed before the challenge. In the [four-product example](../Examples/Matrix/Sampling.lean), sampling two adjacent tiles with a uniform start misses a nonempty $M$ with probability at most $1/2$.
 
 ## 4. PoUW
 

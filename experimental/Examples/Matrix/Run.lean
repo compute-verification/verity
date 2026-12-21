@@ -1,8 +1,7 @@
-import Constructions.Batch
-import Constructions.Argument
-import Constructions.Memory
+import Examples.Matrix.Batch
+import Examples.Matrix.Argument
+import Examples.Matrix.Memory
 import Constructions.Link
-import security.Protocols.Registration
 
 namespace Verity.Matrix
 open Party Accounting
@@ -18,20 +17,6 @@ def register (data : Store.Data) : Registration :=
 def pinned (reg : Registration) (d : Declaration) : Bool :=
   (List.finRange 4).all fun j => (List.finRange 16).all fun k =>
     root d (registeredInput j) k == reg j k
-
-def registeredValues (data : Store.Data) (j : Fin 4) := byte (data (Fin.natAdd 4 j))
-
-/-- Frame equality implies value equality in the transparent encoding. -/
-theorem values_agree {d : Declaration} {data : Store.Data} (pin : pinned (register data) d = true) :
-    Security.Registered (registeredValues data) registeredAt (recover d) := by
-  intro g j ref
-  rw [(registeredAt_iff g j).mp ref]
-  have eq : root d (registeredInput j) = register data j := by
-    funext k
-    exact eq_of_beq (List.all_eq_true.mp (List.all_eq_true.mp pin j (List.mem_finRange _))
-      k (List.mem_finRange _))
-  unfold recover registeredValues
-  rw [eq,register,Rows.roundtrip]
 
 def first (bits : Bits 2) : Fin 4 :=
   if bits 0 then (if bits 1 then 3 else 2) else (if bits 1 then 1 else 0)
@@ -99,26 +84,6 @@ theorem checked (sound : proves child) (reg : Registration) (t : Transcript chil
     subst d
     obtain ⟨a,h⟩ := sound s m.audit s rfl proof
     exact ⟨pin,shape,fun j bad => bad (selected h j),stored,rate,link⟩
-  · cases read
-
-/-- Use the same initial store for all periods of a setup. Checking the
-    registered frames needs no soundness premise about the child proof. -/
-theorem registration {W S : Type} (setup : W → S) (data : S → Store.Data)
-    (t : W → Transcript child) :
-    Security.RegisteredAtSetup (Gate := fun _ => Gate) setup
-      (fun w => registeredValues (data (setup w)))
-      (fun w => (system child).verify (register (data (setup w)),()) (t w) = true)
-      (fun _ => registeredAt) (fun w => recover (request child (t w)).declaration) := by
-  refine ⟨fun _ _ same => congrArg (registeredValues ∘ data) same, ?_⟩
-  intro w one
-  apply values_agree
-  let reg := register (data (setup w))
-  obtain ⟨_,d,read,_⟩ :=
-    (Period.checked start valid (audit child) Store.storage Store.bandwidth report reg () (t w)).mp one
-  let s := request child (t w)
-  change (if pinned reg s.declaration then some s else none) = some d at read
-  split at read
-  · assumption
   · cases read
 
 end Verity.Matrix

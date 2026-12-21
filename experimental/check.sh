@@ -5,35 +5,43 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 lean --version
-mkdir -p "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples" "$work/Constructions" "$work/Training"
-foundation=(Protocol Laws Circuit Policy Parties PlainFlock SPOT Program Unroll Interaction
-  security/{Complexity,Goals,Finite,Composition,Computation} Causality security/Models/Hardware
-  security/Protocols/{Registration,Policy,Flock,SPOT,PoUW,PoUB,Memory,Network})
+mkdir -p "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples/Matrix" "$work/Constructions" "$work/Training"
+shared=(Protocol Laws Circuit Policy Parties PlainFlock SPOT Program Unroll Interaction)
+claims=(security/{Complexity,Goals,Finite,Composition,Computation} Causality security/Models/Hardware
+  security/Protocols/{Registration,Policy,Flock,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=(security/Models/{Inference,Training})
-core=("${foundation[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Bytes Frames
-  Constructions/{Subset,Pearl,Rows,Argument,Link,Memory,Errors,Matrix,Batch,Run,Measured,Experiment}
+# The complete executable example builds before the first security import.
+executable=("${shared[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Bytes Frames
+  Constructions/{Subset,Rows,Link} Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} Examples/Integrated)
+core=("${executable[@]}" CircuitCodec Runtime "${claims[@]}" Examples/Matrix/{Measured,Sampling}
   Accounting/Compute Accounting/Compute/{Replay,Conditional,Bound,Trace}
   Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
 training=(Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(Examples/Security Examples/{RoPE,Projection,Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
-  Examples/{Reuse,Integrated,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
+  Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
 modules=("${core[@]}")
-files=(security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Accounting/*.lean Accounting/Compute/*.lean)
+files=(security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Examples/Matrix/*.lean Accounting/*.lean Accounting/Compute/*.lean)
 if [[ "${1:-}" == --security ]]; then
-  modules=("${foundation[@]}" "${workloads[@]}")
+  modules=("${shared[@]}" "${claims[@]}" "${workloads[@]}")
   files=(security/*.lean security/*/*.lean)
-  for f in "${foundation[@]}"; do
+  for f in "${shared[@]}" "${claims[@]}"; do
     [[ "$f" == security/* ]] || files+=("$f.lean")
   done
 elif [[ "${1:-}" != --accounting ]]; then
   modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
   files+=(security/Models/{Inference,Training}.lean Training/*.lean Examples/*.lean)
+else
+  files+=(Examples/Integrated.lean)
 fi
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()
+declare -A native=()
+if [[ $# == 0 ]]; then
+  for f in "${executable[@]}"; do native[$f]=1; done
+fi
 for f in "${modules[@]}"; do
   emit=()
-  if [[ "${1:-}" != --proofs && "${1:-}" != --accounting && "${1:-}" != --security && "$f" != Accounting/* && "$f" != Training/* && ( "$f" != Examples/* || "$f" == Examples/Integrated ) ]]; then
+  if [[ -n "${native[$f]:-}" ]]; then
     emit=(-c "$work/$f.c")
     sources+=("$work/$f.c")
   fi

@@ -1,5 +1,5 @@
 import Accounting.Memory
-import Constructions.Measured
+import Examples.Matrix.Measured
 
 /-! The executable reference uses two fixed read addresses and one
     predictable opening. Determine the joint information requirement

@@ -1,4 +1,4 @@
-import Constructions.Pearl
+import Examples.Matrix.Pearl
 import Policy
 import PoUW
 import Repeat

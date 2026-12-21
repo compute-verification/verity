@@ -1,5 +1,5 @@
 import Accounting.Compute.Trace
-import Constructions.Matrix
+import Examples.Matrix.Circuit
 import Examples.Boolean
 import Unroll
 

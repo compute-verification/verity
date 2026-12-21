@@ -1,4 +1,4 @@
-import Constructions.Memory
+import Examples.Matrix.Memory
 
 namespace Verity.Store
 

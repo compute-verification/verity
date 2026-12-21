@@ -1,9 +1,44 @@
-import Constructions.Run
+import Examples.Matrix.Run
+import security.Protocols.Registration
 
 namespace Verity.Matrix
 open Party Accounting
 variable (child : Child)
 local notation "p" => system child
+
+def registeredValues (data : Store.Data) (j : Fin 4) := byte (data (Fin.natAdd 4 j))
+
+/-- Frame equality implies value equality in the transparent encoding. -/
+theorem values_agree {d : Declaration} {data : Store.Data} (pin : pinned (register data) d = true) :
+    Security.Registered (registeredValues data) registeredAt (recover d) := by
+  intro g j ref
+  rw [(registeredAt_iff g j).mp ref]
+  have eq : root d (registeredInput j) = register data j := by
+    funext k
+    exact eq_of_beq (List.all_eq_true.mp (List.all_eq_true.mp pin j (List.mem_finRange _))
+      k (List.mem_finRange _))
+  unfold recover registeredValues
+  rw [eq,register,Rows.roundtrip]
+
+/-- Use the same initial store for all periods of a setup. Checking the
+    registered frames needs no soundness premise about the child proof. -/
+theorem registration {W S : Type} (setup : W → S) (data : S → Store.Data)
+    (t : W → Transcript child) :
+    Security.RegisteredAtSetup (Gate := fun _ => Gate) setup
+      (fun w => registeredValues (data (setup w)))
+      (fun w => (system child).verify (register (data (setup w)),()) (t w) = true)
+      (fun _ => registeredAt) (fun w => recover (request child (t w)).declaration) := by
+  refine ⟨fun _ _ same => congrArg (registeredValues ∘ data) same, ?_⟩
+  intro w one
+  apply values_agree
+  let reg := register (data (setup w))
+  obtain ⟨_,d,read,_⟩ :=
+    (Period.checked start valid (audit child) Store.storage Store.bandwidth report reg () (t w)).mp one
+  let s := request child (t w)
+  change (if pinned reg s.declaration then some s else none) = some d at read
+  split at read
+  · assumption
+  · cases read
 
 private def forLink (s : Request) : ∀ i, Period.Report Request i
   | verifier => s

@@ -1,4 +1,4 @@
-import security.Protocols.Flock
+import PlainFlock
 import RecursiveProof
 
 /- Transparent reference arguments. Both disclose the witness. They exercise
@@ -36,9 +36,8 @@ theorem plain_correct (s : S) (w : Bits n)
 theorem plain_establishes (claim : Option S)
     (h : (plain (O := O) relation).order.Seen verifier) :
     establishes (plain (O := O) relation).verify (hasWitness relation) claim h := by
-  apply Flock.establishes_claim
   intro s _ ok
-  exact ⟨_,(Bool.and_eq_true_iff.mp ok).2⟩
+  exact ⟨h.1.1,(Bool.and_eq_true_iff.mp ok).2⟩
 
 /-- A transparent slot tag, followed by the entire message. Both prover
     sends in this fixed schedule have width n. -/

@@ -1,6 +1,6 @@
 import Accounting.Release
 import Accounting.Hardware
-import Constructions.Measured
+import Examples.Matrix.Measured
 
 namespace Verity.Matrix
 open Party Accounting

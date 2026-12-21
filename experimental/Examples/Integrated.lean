@@ -1,5 +1,4 @@
-import Constructions.Measured
-import Constructions.Experiment
+import Examples.Matrix.Run
 
 namespace Verity.Matrix.Example
 open Accounting
@@ -30,7 +29,7 @@ def changed (i : Fin 8) : Store.Data := fun j => if i == j then flip (data j) el
 def runWith (setup : Store.Data) (child : Child) (salt : Bits 8) (i : Fin 4) (coin : Bool)
     (w : Private) (resident : Store.Data) (clock : Store.Clocks) (net : Net) : Bool :=
   let obs := Store.observe net clock
-  let later : Later child :=
+  let later :=
     ((child.order.assign obs (fun _ => coin),
       (Store.checks (Net := Net)).order.assign obs (fun _ => false)),net)
   let x := fun p => (Parties.inputs (register setup) w p,Store.inputs resident setup p)

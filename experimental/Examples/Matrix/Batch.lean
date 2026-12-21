@@ -1,7 +1,20 @@
-import Constructions.Matrix
+import Examples.Matrix.Circuit
 import Constructions.Rows
-import Constructions.Errors
 import SPOT
+
+namespace Verity.Accounting
+
+/-- The second tile wraps around from 3 to 0. -/
+def pair (i : Fin 4) (j : Fin 2) : Fin 4 := if j = 0 then i else i + 1
+
+@[simp] theorem pair_zero (i : Fin 4) : pair i 0 = i := rfl
+@[simp] theorem pair_one (i : Fin 4) : pair i 1 = i + 1 := rfl
+
+theorem pair_distinct (i : Fin 4) : pair i 0 ≠ pair i 1 := by
+  revert i
+  decide
+
+end Verity.Accounting
 
 namespace Verity.Matrix
 open Accounting
