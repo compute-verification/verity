@@ -45,7 +45,18 @@ for try in 1 2 3 4 5 6; do
   [ -z "$ID" ] && grep -q -E '^(Connection closed by [^ ]+ port [0-9]+|kex_exchange_identification: .*)$' "$OUT/submit.err" && [ "$(grep -c . "$OUT/submit.err")" -le 2 ] || break
   say "the login node closed the connection before the session: submit tried again"; sleep $((try * 5))
 done
-[ -n "$ID" ] || { say "not submitted: $(tr '\n' ' ' < "$OUT/submit.err" | cut -c1-300)"; "${S[@]}" "rm -rf '$D'; rmdir verity-jobs 2>/dev/null; true"; exit 5; }
+# sbatch can fail to answer though the scheduler took the job: a job of this name submitted in these minutes is this one.
+if [ -z "$ID" ]; then
+  say "no job id in sbatch's answer: $(tr '\n' ' ' < "$OUT/submit.err" | cut -c1-300)"
+  for try in 1 2 3 4; do
+    sleep $((try * 5))
+    q=$("${S[@]}" "sacct -n -X -P --name='$NAME' -S now-20minutes -o JobID 2>/dev/null | head -n 1; echo READ" 2>/dev/null)
+    case "$q" in *READ) ;; *) continue;; esac
+    ID=$(printf '%s\n' "$q" | head -n 1 | tr -dc '0-9'); [ -z "$ID" ] || { say "found by its name"; break; }
+  done
+fi
+# Nothing is removed there: the scheduler may hold a job this did not find.
+[ -n "$ID" ] || { say "not submitted: no job named $NAME was found; $D is left"; exit 5; }
 say "job $ID"
 n=0
 while [ $n -lt $(((PEND + MIN) * 4 + 40)) ]; do
