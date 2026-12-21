@@ -12,7 +12,7 @@ where $\mathcal H$ is the feasible set and $\mathcal C_-$ is the prohibited set.
 
 **Lean proves a conditional soundness bound.** Under exclusion, the probability of a positive verdict on a feasible prohibited computation is at most the sum of the component errors and an allowance for unexplained verdicts. A deployment must justify those bounds and exclusion.
 
-The [memory review](#memory-review) develops the space and bandwidth claims. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
+The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
 ## Computational model
 
@@ -153,15 +153,11 @@ Suppose the history before sampling fixes $M$, and at each history any fixed non
 
 **Composition with SPOT.** Suppose PoUW locates an output bit $\tau(g)=z$ and the relevant declared equations establish $z=f(\text{operands})$. Then $\tau(g)=f(\text{operands})$. To identify the function at $g$, both equalities must hold across the same family. The conclusion inherits exactly the restrictions established on the source and operands. [Bounding work](Proofs/WORK.md) requires the additional complexity argument.
 
-### Memory review
-
-Space concerns what must already be present when an address is chosen. Bandwidth concerns what must arrive during a window. **The same retained bit can support a space claim and eliminate a bandwidth claim.** Evaluate both on the same [hardware model](Proofs/HARDWARE.md#storage-and-memory-bandwidth).
-
-The [memory attester](../verity/Exchange/Protocols.lean) exchanges queries and responses with the prover and reports one bit to the verifier. The caller supplies the tests. The period script does not automatically pass its declaration to them. For either claim, the open implementation question is how this bit certifies a fact about the **same data** named by the declaration, on the specified devices, by the specified deadline.
-
 ### 5. PoUS
 
-**How much information was available before the address was revealed?** Proof of useful space has a [conditional storage bound](Proofs/Accounting/Consequences.lean). The choice of a standalone protocol relation is open.
+**How much data did the prover have to keep locally before the challenge?** In proof of useful space, the [memory attester](../verity/Exchange/Protocols.lean) challenges the prover to return the word at an unpredictable address. The attester checks the answer against the registered data and measures how long the reply takes. It reports one bit to the verifier indicating whether every reply was correct and on time.
+
+**Why time the reply?** If the prover can [fetch the requested word from elsewhere](Proofs/Examples/Pebbling.lean) after seeing the address, it could start with an empty local store. The [storage bound](Proofs/Accounting/Consequences.lean) therefore depends on how much help can reach the prover between the challenge and the deadline.
 
 Consider stores of $n$ words over an alphabet of size $q$. Fix the machine and prediction rule. For each store, vary the fresh address $i$ while holding the earlier history fixed. Suppose a common observation $Y$ and $i$ suffice to predict the word whenever the read succeeds by the deadline. Include in $Y$ all the help needed across the possible addresses.
 
@@ -173,11 +169,11 @@ $$
 
 The proof records [up to $e$ corrections](Proofs/Accounting/Storage.lean) to the predicted words. If $Y$ consists solely of prior state and no address can fail, covering all $q^n$ stores requires at least $n\log_2 q$ bits of that state. For one fresh uniform address, the separate [fresh probe bound](Proofs/Accounting/Space.lean) counts successes across all stores and addresses.
 
-**What needs review.** An [empty device can fetch a requested word](Proofs/Examples/Pebbling.lean) after learning the address. To infer local storage, bound that later help. For a fixed placement and delivery schedule, the [probe argument](Proofs/Accounting/Probes.lean) counts a source produced before the cut once across alternative addresses. A later source may carry a different answer for each address. A deadline matters only insofar as it restricts those alternatives.
+**What remains open.** The [reference check](../evidence/Examples/Matrix/Memory.lean) uses supplied timings and fixed addresses. Applying the bound to a deployment requires fresh challenges, a check against the same data named by the declaration, and a [hardware argument](Proofs/HARDWARE.md#storage-and-memory-bandwidth) bounding what can arrive before the measured deadline. The [probe argument](Proofs/Accounting/Probes.lean) accounts for help that can depend on the address.
 
 ### 6. PoUB
 
-**How much information must reach the receiver?** For proof of useful bandwidth, fix the receiving devices, time window and directed link.
+**How much information must reach the receiver?** In proof of useful bandwidth, the [attester](../verity/Exchange/Protocols.lean) releases a seed and times the arrival of a receipt. Only then does it ask the prover to open a selected position. The bandwidth argument concerns transfers from seed release through the receipt deadline. Fix the receiving devices and directed link.
 
 * $A$ contains the starting cache and all other inputs to the receiver apart from the measured stream.
 * $R$ is the fixed-width sequence of incoming bits on the link.
@@ -199,7 +195,7 @@ $$
 
 A receiver with at most $w_{\max}$ operations rules out every $r$ with $L(r)>w_{\max}$. The tradeoff is a premise. This argument charges the decoder for expanding a compressed cache entry.
 
-**What needs review.** In the [receipt proof](Proofs/Accounting/Bandwidth.lean), the prover sends a receipt before learning which position to open. For each store the same receipt must support both possible openings. A single successful opening supplies less evidence. To infer a rate from high-bandwidth memory (HBM) into fast local memory, isolate that link, account for other routes, charge timing and address choices, and establish the elapsed time. Repeating the argument requires a fresh accounting of the cache at each boundary.
+**What remains open.** The [receipt proof](Proofs/Accounting/Bandwidth.lean) requires the same receipt to support both possible openings for each store. A single successful opening supplies less evidence. To infer a rate from high-bandwidth memory (HBM) into fast local memory, isolate that link, account for other routes, charge timing and address choices, and establish the elapsed time. Repeating the argument requires a fresh accounting of the cache at each boundary.
 
 ### 7. Network
 

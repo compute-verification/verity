@@ -2,7 +2,7 @@
 
 Work inside `experimental/` on `research/experimental`. This directory has its own [implementation](verity/README.md), [security argument](security/README.md) and Lean toolchain. Paths below are relative to this directory. The repository also contains a separate top-level `security/` tree.
 
-**Reviewing proof of useful bandwidth (PoUB) or space (PoUS)?** Start with [the memory review](security/README.md#memory-review). Run `bash check.sh --accounting` here with Lean 4.34.0. Keep `evidence/` in the checkout. The accounting proofs import the reference examples.
+For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of useful bandwidth (PoUB)](security/README.md#6-poub), start with the security argument. Run `bash check.sh --accounting` here with Lean 4.34.0. Keep `evidence/` in the checkout. The accounting proofs import the reference examples.
 
 **Reviewing the overall claim?** [Study.sound](security/Proofs/Training/Enwik8.lean) gives a **conditional** end-to-end bound for [one training target](security/README.md#which-efficient-learners-does-this-exclude). Check the training conjecture, numerical inequality, feasibility, component errors and `transfer` premise. It takes the component claims as arguments. Deriving transfer from the actual protocols, including memory accounting, remains open.
 
