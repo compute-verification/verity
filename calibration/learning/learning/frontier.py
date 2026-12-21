@@ -131,7 +131,13 @@ def assess(curves, pairs, g, needed):
             )
     lo = min(i[0] for i in intervals)
     hi = max(i[1] for i in intervals)
-    decision = "pass" if lo >= needed else "miss" if hi < needed else "unresolved"
+    # The reported range spans estimates. The decision requires every estimate.
+    if lo >= needed:
+        decision = "pass"
+    elif any(upper < needed for _, upper, _ in intervals):
+        decision = "miss"
+    else:
+        decision = "unresolved"
     return {
         "supported": intervals[0][2],
         "minimum_supported": min(i[2] for i in intervals),

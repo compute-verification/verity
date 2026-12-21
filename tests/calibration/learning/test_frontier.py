@@ -59,6 +59,21 @@ class Frontier(unittest.TestCase):
         )
         self.assertEqual(ref.assess([curve], [(a, b)] * 8, 1.1, 7)["decision"], "pass")
 
+    def test_one_decisive_miss_is_enough(self):
+        from unittest.mock import Mock
+
+        curve = Mock()
+        pairs = [(2, 1.5)] * 8
+        curve.thresholds.return_value = (1.4, 1.6)
+        result = ref.assess([curve], pairs, 1.1, 7)
+        self.assertEqual((result["low"], result["high"]), (0, 8))
+        self.assertEqual(result["decision"], "miss")
+
+        curve.thresholds.side_effect = [None, None] + [(1.6, 1.6)] * 6
+        self.assertEqual(ref.assess([curve], pairs, 1.1, 7)["decision"], "unresolved")
+        curve.thresholds.side_effect = [None] + [(1.6, 1.6)] * 7
+        self.assertEqual(ref.assess([curve], pairs, 1.1, 7)["decision"], "pass")
+
     def test_scores_keep_update_batches_distinct(self):
         rows = [sample(i, s) for i in (0, 1) for s in range(4)]
         obs = [
