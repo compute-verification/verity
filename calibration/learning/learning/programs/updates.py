@@ -79,7 +79,7 @@ for layers, rank in ((1, 24), (2, 12), (3, 8), (4, 6), (5, 4), (6, 4), (6, 8)):
             continue
         name = ("fixed" if fixed else "lora") + f"-{layers}x{rank}"
         PROGRAMS[name] = Update(layers=layers, rank=rank, fixed=fixed)
-for rank in (1, 2, 4, 8, 16):
+for rank in (1, 2, 4, 8, 16, 32, 64):
     for bits in (0, 2, 4):
         if bits == 0 and rank in (4, 8):
             continue  # Already in the original grid as spread and lora-6x8.
@@ -148,8 +148,17 @@ class Adapter(nn.Module):
         super().__init__()
         self.base = base
         if bits:
-            self.a = CodedFactor(base.in_features, rank, bias=False, device=base.weight.device, bits=bits)
-            self.b = CodedFactor(rank, base.out_features, bias=False, device=base.weight.device, bits=bits, zero=True)
+            self.a = CodedFactor(
+                base.in_features, rank, bias=False, device=base.weight.device, bits=bits
+            )
+            self.b = CodedFactor(
+                rank,
+                base.out_features,
+                bias=False,
+                device=base.weight.device,
+                bits=bits,
+                zero=True,
+            )
             return
         self.a = nn.Linear(
             base.in_features, rank, bias=False, device=base.weight.device

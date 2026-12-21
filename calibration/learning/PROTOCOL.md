@@ -143,6 +143,34 @@ programs [construct an explicit tile cover](#cover-all-three-projection-operands
 The tile search also limits advice per block. The hardness test asks how
 many bits reconstruction needs at a specified gate budget.
 
+### Compare directions and precision
+
+For a six-layer rank-$r$ adapter, the two factors across all projections
+contain $6 \cdot 16 \cdot 256 \cdot r$ numbers. A coded program fixes their
+initialization by seed and learns signed offsets. Two-bit offsets are
+multiples of 1/64 and four-bit offsets are multiples of 1/128. Both use
+a straight-through gradient. Vary rank at fixed precision, then double
+the rank and halve precision to hold forward state size constant. The
+second contrast also changes the quantization grid and matrix work.
+
+~~~sh
+verity calibrate learning continuation search --device rocm --seed 1 --cooldown 128 \
+    --lock lora-6x1-4bit,0.001,768 --lock lora-6x2-2bit,0.001,768 --replay 16
+~~~
+
+The optional [replay](learning/witnesses/replay.py) checks the state immediately
+before the last update. It packs the offsets, restores a fresh copy and
+compares both input tensors and the result of each forward projection
+byte for byte, on a full batch versus groups. A mismatch challenges
+this decoder. Agreement checks one input and leaves internal sums and
+the all-input claim open. No activation or parameter values are returned.
+
+When a single factor word has at least 16 distinct source bits and can
+be decoded within the gate budget from its own $b$-bit offset, the strict
+inequality $b<16\beta$ excludes that word from any jointly hard collection.
+The [conditional cap](learning/conjectures/joint.py) then needs only the
+maximum reuse of activations and running sums.
+
 ### Delay matrix updates until readout
 
 Can a learner make use of dense gradients without exposing any updated

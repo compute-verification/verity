@@ -27,7 +27,9 @@ RATES = (0.0003, 0.001, 0.003)
 REFERENCE = (128, 256, 512, 1024, 1536, 2048, 2253, 2560, 3072, 4096)
 
 
-def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
+def run(
+    text, valid, seed, width, phase, trials, meta, *, terminal_only=False, replay=None
+):
     gpu = text.is_cuda
     batch, ctx, depth, scale = (64, 256, 6, 1) if gpu else (4, 32, 6, 8)
     update_batch = meta.get("update_batch", batch)
@@ -85,8 +87,17 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
         return
 
     def evaluate(arm, lr, limit, steps, stream):
+        if replay:
+            from ..witnesses.replay import check_last_batch
+
+            torch.manual_seed(seed + 300)
+            fresh = adapt(start, arm)
         torch.manual_seed(seed + 300)
         model = adapt(start, arm)
+        if replay:
+            stream = check_last_batch(
+                stream, limit, model, fresh, arm, replay, observations
+            )
         values = run_program(model, arm, stream, lr, limit, steps, score)
         size = sum(
             p.numel()
@@ -95,6 +106,7 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
         )
         return values, size
 
+    observations = []
     for arm, lr, limit in trials:
         steps = (
             list(range(16 // scale, limit + 1, 16 // scale))
@@ -113,6 +125,8 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
         if phase == "control":
             stream = task.matched_prefix(text, seed, limit, update_batch, ctx)
             result["prefix_loss"], _ = evaluate(arm, lr, limit, steps, stream)
+        if replay:
+            result["replay"] = observations.pop()
         yield result
 
 
@@ -142,6 +156,9 @@ def unpack(row):
             dict(row, arm=a, lr=lr, checkpoints=[n], loss=[v])
             for a, lr, n, v in row["locked"]
         ]
+        if "replay" in row:
+            for r, audit in zip(rows, row["replay"], strict=True):
+                r["replay"] = audit
         if row.get("phase") == "control":
             for r, y in zip(rows, row["prefix_loss"], strict=True):
                 r["prefix_loss"] = [y]
@@ -218,6 +235,12 @@ def main(argv):
         metavar="PROGRAM,LR,STEPS",
         help="repeat for paired programs, e.g. full,0.0003,16",
     )
+    p.add_argument(
+        "--replay",
+        type=int,
+        metavar="SEQUENCES",
+        help="compare coded forward projections in groups before the final update",
+    )
     a = p.parse_args(argv)
     gpu = a.device == "rocm"
     widths = (128, 256) if gpu else (16, 32)
@@ -251,6 +274,16 @@ def main(argv):
             require(len({x[0] for x in trials}) == len(trials), "duplicate arm")
     for trial in trials:
         validate_trial(*trial, limit=1024 if gpu else 128)
+    if a.replay is not None:
+        batch = a.update_batch or (64 if gpu else 4)
+        require(
+            a.lock
+            and a.phase in ("search", "confirm")
+            and 0 < a.replay <= batch
+            and batch % a.replay == 0
+            and all(PROGRAMS[arm].bits for arm, _, _ in trials),
+            "replay requires locked coded programs and a group size dividing the batch",
+        )
     if a.phase == "resolution":
         require(
             a.lock
@@ -294,6 +327,7 @@ def main(argv):
             trials,
             meta,
             terminal_only=bool(a.lock),
+            replay=a.replay,
         ):
             if root:
                 corpus.append(root, row)
@@ -310,6 +344,8 @@ def main(argv):
                     [r["arm"], r["lr"], r["checkpoints"][0], r["loss"][0]]
                     for r in packed
                 ]
+                if a.replay:
+                    result["replay"] = [r["replay"] for r in packed]
                 if a.phase == "control":
                     result["prefix_loss"] = [r["prefix_loss"][0] for r in packed]
                 task.emit(result)
