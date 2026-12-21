@@ -27,7 +27,7 @@ import time
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Any
@@ -143,6 +143,7 @@ def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Pat
     Device inventory describes the host or lease. Worker placement is attested separately by the recorder.
     """
     from verity_measure.result import commit, gpus
+    from verity_vllm.configuration import Generated
     from verity_vllm.recorder.trace import versions
 
     config = (checkpoint / "config.json").read_bytes()
@@ -158,9 +159,13 @@ def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Pat
         devices, driver = gpus()
     except (OSError, subprocess.CalledProcessError):
         devices, driver = (), None
+    source = configuration.checkpoint.source
+    if isinstance(source, Generated):
+        # Registered sizes are read-only. asdict cannot deepcopy a mapping proxy.
+        source = replace(source, sizes=dict(source.sizes))
     return {"commit": head, "dirty": dirty, "configuration": configuration.name, "seed": seed, "warmup": warmup,
             "prefix_policy": prefix_policy, "config_sha512": digest, "layers": json.loads(config)["num_hidden_layers"],
-            "checkpoint_source": asdict(configuration.checkpoint.source), "installed": installed,
+            "checkpoint_source": asdict(source), "installed": installed,
             "inventory": {"devices": list(devices), "driver": driver},
             "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
 
