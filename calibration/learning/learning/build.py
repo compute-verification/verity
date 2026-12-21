@@ -274,9 +274,7 @@ def main(argv):
                         "steps",
                         "lr",
                         "macs",
-                        "advice_bits",
-                        "uncovered_macs",
-                        "uncovered_over_allowance",
+                        "projection_macs",
                         "reference_dot_gates",
                     )
                 }

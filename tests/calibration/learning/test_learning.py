@@ -34,6 +34,7 @@ class Learning(unittest.TestCase):
             "build",
             "compare-cost",
             "projection-cover",
+            "replay-bound",
             "weight-sharing",
         ):
             self.assertIn(command, listing.stdout)
