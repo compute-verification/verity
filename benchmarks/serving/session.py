@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchmarks.serving import batching, hook_control, hub, traffic
+from benchmarks.serving import batching, hook_control, hub, storage, traffic
 from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue, stock_stability
 from benchmarks.serving.evidence import replay_evidence
@@ -643,6 +643,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--sample-storage", action="store_true", help="sample scratch and shared memory space every five seconds")
     s.add_argument("--require-decode-batch", action="store_true",
                    help="require the full requested MTP verification width in two replay blocks per workload")
     s.add_argument("--resume-every", type=int, help="record a boundary every N steps and verify each request spans blocks")
@@ -730,7 +731,7 @@ def job(a: argparse.Namespace) -> int:
         if a.checkpoint is None and a.work is None:
             stage_dir = private_stage(a.checkpoint_stage, name)
             made.append(stage_dir)
-        return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
+        session = Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, resume_every=a.resume_every, record=a.record, plain_job=a.plain,
                    require_decode_batch=a.require_decode_batch,
                    hook_control=a.hook_control, require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
@@ -740,7 +741,9 @@ def job(a: argparse.Namespace) -> int:
                    prefix_policy=a.prefix_policy, prompt_profile=a.prompt_profile,
                    stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
-                   minutes=minutes(a.timeouts))(os.environ)
+                   minutes=minutes(a.timeouts))
+        with storage.monitor(a.out, scratch) if a.sample_storage else contextlib.nullcontext():
+            return session(os.environ)
     finally:
         for p in made:
             shutil.rmtree(p, ignore_errors=True)
