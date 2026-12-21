@@ -38,6 +38,9 @@ abbrev PartialTrace := d.Gate → Option Bool
 def computed (g : d.Gate) : Bool :=
   match d.gate g with | .input => false | .apply .. => true
 
+/-- Gates that perform operations, in circuit order. Input gates are free. -/
+def computedGates : List d.Gate := (List.finRange d.size).filter d.computed
+
 def sources (g : d.Gate) : List d.Gate :=
   match d.gate g with
   | .input => []

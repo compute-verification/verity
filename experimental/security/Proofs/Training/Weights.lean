@@ -19,7 +19,7 @@ structure MACs (C : CircuitDescription Op) where
   weight : Fin count → Fin width → C.Gate
   nonempty : 0 < ((List.finRange count).flatMap cost).length
   once : ((List.finRange count).flatMap cost).Nodup
-  operations : ((List.finRange count).flatMap cost) ⊆ PoUW.gates C
+  operations : ((List.finRange count).flatMap cost) ⊆ C.computedGates
   used : ∀ i b, ∃ g ∈ cost i, weight i b ∈ C.sources g
 
 namespace MACs
@@ -28,7 +28,7 @@ abbrev Use := Fin m.count
 def mass (A : List m.Use) := (A.flatMap m.cost).length
 def total := m.mass (List.finRange m.count)
 
-theorem total_le : m.total ≤ (PoUW.gates C).length :=
+theorem total_le : m.total ≤ C.computedGates.length :=
   m.once.length_le_of_subset m.operations
 
 abbrev Positions (A : List m.Use) := {i // i ∈ A} × Fin m.width

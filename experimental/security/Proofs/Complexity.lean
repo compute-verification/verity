@@ -1,7 +1,7 @@
 import security.Definitions.Complexity
 import verity.Circuit.Query
 namespace Verity.Complexity
-open CircuitDescription PoUW
+open CircuitDescription
 variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop)
   {X : Run → I → Bool} {Y : Run → J → Bool} {Z : Run → L → Bool}
@@ -54,7 +54,7 @@ theorem raw (X : Run → I → Bool) (Y : Run → Fin n → Bool) (c : Nat) :
   let inputs : CircuitDescription Op :=
     ⟨n,fun _ => .input,0,Fin.elim0,.empty⟩
   refine ⟨Y,inputs,?_,Sum.inr,id,?_⟩
-  · have empty : gates inputs = [] := by
+  · have empty : inputs.computedGates = [] := by
       apply List.eq_nil_iff_forall_not_mem.mpr
       intro g h
       have active := (List.mem_filter.mp h).2
@@ -103,7 +103,7 @@ theorem singleton (w : Run) (X : Run → I → Bool) (S : Run → Bits n) :
     K eval (· = w) (withConstants X) S c = 0 := by
   apply (K_zero eval _).mpr
   let q : CircuitDescription Op := { size := 2, gate := fun _ => .input, outputCount := 0, output := Fin.elim0 }
-  refine ⟨q,by simp [q,gates,CircuitDescription.computed,List.finRange],
+  refine ⟨q,by simp [q,CircuitDescription.computedGates,CircuitDescription.computed,List.finRange],
     (fun i => Sum.inl (i.val == 1)),(fun j => if S w j then 1 else 0),?_⟩
   intro u eq
   subst u
@@ -152,9 +152,9 @@ private def splice : CircuitDescription Op where
   output := Fin.elim0
 
 private theorem cost :
-    (gates (splice d e pin)).length ≤ (gates d).length + (gates e).length := by
-  let both := (gates d).map (Fin.castAdd e.size) ++ (gates e).map (Fin.natAdd d.size)
-  have sub : gates (splice d e pin) ⊆ both := by
+    ((splice d e pin).computedGates).length ≤ d.computedGates.length + e.computedGates.length := by
+  let both := d.computedGates.map (Fin.castAdd e.size) ++ e.computedGates.map (Fin.natAdd d.size)
+  have sub : (splice d e pin).computedGates ⊆ both := by
     intro i hi
     have h := (List.mem_filter.mp hi).2
     change Fin (d.size + e.size) at i
@@ -168,7 +168,7 @@ private theorem cost :
       apply List.mem_map_of_mem
       refine List.mem_filter.mpr ⟨List.mem_finRange _,?_⟩
       cases eq : e.gate j <;> simp [computed,splice,shift,eq] at h ⊢
-  have nd : (gates (splice d e pin)).Nodup := (List.nodup_finRange _).filter _
+  have nd : ((splice d e pin).computedGates).Nodup := (List.nodup_finRange _).filter _
   have h := List.Nodup.length_le_of_subset nd sub
   exact Nat.le_trans h (by change both.length ≤ _; simp [both])
 

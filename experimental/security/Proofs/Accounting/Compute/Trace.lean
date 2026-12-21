@@ -25,7 +25,7 @@ theorem lower_except (small : available ⟶[eval, E, u] y) (positions : List O)
     positions.length ≤ u + wires.length := by
   obtain ⟨q,cost,feed,read,ok⟩ := small
   let sources : List (q.Gate ⊕ I) :=
-    (PoUW.gates q).map Sum.inl ++ wires.map Sum.inr
+    q.computedGates.map Sum.inl ++ wires.map Sum.inr
   let values := fun w => Sum.elim (q.evaluate eval (available w ∘ feed)) (available w)
   have supplied : PoUW.Matches E values y (· ∈ sources) (· ∈ positions) := by
     intro i hi
@@ -33,7 +33,7 @@ theorem lower_except (small : available ⟶[eval, E, u] y) (positions : List O)
       congrFun (ok w hw) i
     cases inp : q.computed (read i) with
     | true =>
-      have mem : read i ∈ PoUW.gates q := List.mem_filter.mpr ⟨List.mem_finRange _,inp⟩
+      have mem : read i ∈ q.computedGates := List.mem_filter.mpr ⟨List.mem_finRange _,inp⟩
       exact ⟨.inl (read i),List.mem_append_left _ (List.mem_map_of_mem mem),eq⟩
     | false =>
       have wire w hw : available w (feed (read i)) = y w i :=
@@ -132,7 +132,7 @@ theorem trace_iff [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bo
   have same (g) : ∀ w, E w → τ w (rep g) = τ w g := (earliest C E τ g).choose_spec.2
   have earlier (g) := best g g (same g)
   let q := compact C keep rep earlier
-  have cost : (gates q).length ≤ u := by
+  have cost : q.computedGates.length ≤ u := by
     apply Nat.le_trans _ budget
     apply List.Nodup.length_le_of_subset ((List.nodup_finRange q.size).filter q.computed)
     intro g h

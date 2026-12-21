@@ -30,14 +30,14 @@ private theorem fill {n : Nat} {y : W → O → Bool} (small : withConstants fre
   have grow : q.grows big := by
     refine ⟨Nat.le_add_right _ _,fun i => ?_,Nat.le_refl _,fun _ => rfl⟩
     simp [big,i.isLt]
-  have charged : gates big ⊆ (gates q).map old := by
+  have charged : big.computedGates ⊆ q.computedGates.map old := by
     intro g h
     have op := (List.mem_filter.mp h).2
     by_cases e : g.val < q.size
     · exact List.mem_map.mpr ⟨⟨g.val,e⟩,List.mem_filter.mpr ⟨List.mem_finRange _,by
         cases hg : q.gate ⟨g.val,e⟩ <;> simp [computed,big,e,hg] at op ⊢ <;> contradiction⟩,rfl⟩
     · simp [computed,big,e] at op
-  have cost : (gates big).length ≤ c := by
+  have cost : big.computedGates.length ≤ c := by
     have h := List.Nodup.length_le_of_subset ((List.nodup_finRange big.size).filter big.computed) charged
     rw [List.length_map] at h
     exact Nat.le_trans h price
@@ -90,7 +90,7 @@ theorem trade_gates_for_bits {J : Type} {n : Nat} {y : W → O → Bool} {z : W 
   obtain ⟨q,cost,feed,read,ok⟩ := recover
   let run := fun w => q.evaluate eval (access w ∘ feed)
   let extra (w : W) (i : Fin u) :=
-    if h : i.val < (gates q).length then run w ((gates q).get ⟨_,h⟩) else false
+    if h : i.val < q.computedGates.length then run w (q.computedGates.get ⟨_,h⟩) else false
   apply fill small extra
   intro j
   have eq (w) : run w (read j) = z w j := congrFun (ok w trivial) j
@@ -103,7 +103,7 @@ theorem trade_gates_for_bits {J : Type} {n : Nat} {y : W → O → Bool} {z : W 
     · exact .inr ⟨.inl b,fun w => (h w).trans (inp w)⟩
     · exact .inr ⟨.inr (.inl i),fun w => (h w).trans (inp w)⟩
   | true =>
-    have mem : read j ∈ gates q := List.mem_filter.mpr ⟨List.mem_finRange _,op⟩
+    have mem : read j ∈ q.computedGates := List.mem_filter.mpr ⟨List.mem_finRange _,op⟩
     obtain ⟨l,h⟩ := List.mem_iff_get.mp mem
     refine .inr ⟨.inr (.inr (l.castLE cost)),fun w => ?_⟩
     change extra w _ = _
@@ -119,7 +119,7 @@ theorem recover_trace {P : Type} (C : CircuitDescription Op)
     (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, Sum.elim id (free w) i = τ w g)
     (small : withConstants free ⟶[eval, (fun _ => True), c, k] (fun w (p : {p // p ∈ credit}) => v w p.val))
     (r : List (C.Gate × P)) (used : r.map Prod.snd = credit)
-    (count : ((gates C).filter fun g => (r.lookup g).isNone).length ≤ u)
+    (count : (C.computedGates.filter fun g => (r.lookup g).isNone).length ≤ u)
     (same : ∀ w, replay C eval r (inputs C (τ w)) (v w) = τ w) :
     withConstants free ⟶[eval, (fun _ => True), c, k+u] τ := by
   refine trade_gates_for_bits small ?_ (rebuild_trace eval C (fun _ => True) τ v credit r used count
@@ -148,10 +148,10 @@ theorem from_credit {n t : Nat} {P B : Type}
     (positions : List P) (read : P → D.Gate) (needs : P → List B) (excluded : B → Bool)
     (good : W → B → Prop) (clear : ∀ b, excluded b = false → ∀ w, good w b)
     (work : Matches (fun _ => True) (fun w => C.evaluate eval (x w)) (fun w => values w ∘ read)
-      (· ∈ gates C) (eligible (fun _ => True) positions needs good))
+      (· ∈ C.computedGates) (eligible (fun _ => True) positions needs good))
     (distinct : DistinctOn (fun _ => True) (fun w => values w ∘ read) (credited positions needs excluded))
     (localBit : ∀ p ∈ credited positions needs excluded, ∃ j ∈ js, D.touches group j (read p))
-    (budget : (gates C).length ≤ (credited positions needs excluded).length + u) :
+    (budget : C.computedGates.length ≤ (credited positions needs excluded).length + u) :
     withConstants free ⟶[eval, (fun _ => True), t*c, t*k + u] (fun w => C.evaluate eval (x w)) := by
   let credit := credited positions needs excluded
   let v := fun w => values w ∘ read

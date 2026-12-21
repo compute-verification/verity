@@ -26,7 +26,7 @@ include split ok prior ops supply different in
     Each counted operation in D must have a single source in the actual
     circuit C, and distinguishability prevents reusing one source twice. -/
 theorem export_bound :
-    let g := (gates C).length - credit.length
+    let g := C.computedGates.length - credit.length
     hits (worlds d) (fun w => E w ∧
       learned w (predict ((C.evaluate eval (x w) ∘ C.output) ∘ out))) ≤
       2^d * 2^((d+g+(r+k*n))/2) := by

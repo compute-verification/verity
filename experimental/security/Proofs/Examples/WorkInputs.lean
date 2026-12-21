@@ -242,7 +242,7 @@ theorem sent (x s t : Bool) :
     when x varies, even if the actual circuit has the same gates. -/
 theorem location :
     (∀ x : Bool, PoUW.Matches (fun w => w.1 = x) τ (fun w (_ : Unit) => target w)
-      (· ∈ PoUW.gates actual) (fun _ => True)) ∧
+      (· ∈ actual.computedGates) (fun _ => True)) ∧
     ¬PoUW.Matches (fun _ => True) τ (fun w (_ : Unit) => target w)
       (fun _ => True) (fun _ => True) := by
   simp only [PoUW.Matches,forall_const,true_and,Prod.forall]

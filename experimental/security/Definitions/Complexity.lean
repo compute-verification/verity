@@ -7,10 +7,6 @@ set_option autoImplicit false
 namespace Verity
 open CircuitDescription
 
-def PoUW.gates {Op : Nat → Type} (C : CircuitDescription Op) :=
-  (List.finRange C.size).filter C.computed
-
-open PoUW
 section
 variable {Op : Nat → Type} {Run Index Output : Type}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool)
@@ -20,7 +16,7 @@ variable {Op : Nat → Type} {Run Index Output : Type}
     input wire carries a named bit available under the comparison model. -/
 def fits (E : Run → Prop) (available : Run → Index → Bool) (y : Run → Output → Bool)
     (budget : Nat) : Prop :=
-  ∃ q : CircuitDescription Op, (gates q).length ≤ budget ∧
+  ∃ q : CircuitDescription Op, q.computedGates.length ≤ budget ∧
     ∃ (feed : q.Gate → Index) (read : Output → q.Gate),
       ∀ w, E w → evaluate q eval (available w ∘ feed) ∘ read = y w
 

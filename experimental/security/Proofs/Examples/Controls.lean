@@ -5,7 +5,7 @@ import security.Proofs.Examples.Boolean
    and evaluate the circuits with exactly the semantics used by the bound. -/
 set_option autoImplicit false
 namespace Verity.Example.Controls
-open Learning Binary PoUW
+open Learning Binary
 open Matrix (budget)
 
 /-- Exactly 75% is insufficient for the unique identification argument. -/
@@ -30,7 +30,7 @@ def labels (w : Data 2) (i : learner.Gate) : Bool :=
 def block (i : learner.Gate) : Fin 2 := ⟨i.val%2,by omega⟩
 
 theorem fits_policy : learner.policy (fun _ => false) block 1 2 = true ∧
-    learner.policy (fun _ => false) block 1 1 = false ∧ (gates learner).length = 2 := by decide
+    learner.policy (fun _ => false) block 1 1 = false ∧ learner.computedGates.length = 2 := by decide
 
 private theorem exact_weights (w : Data 2) :
     learner.evaluate eval (labels w) ∘ learner.output = weights w := by

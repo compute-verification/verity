@@ -9,7 +9,7 @@ variable {Op : Nat → Type} {W I : Type} {p q g b : Nat} {C : CircuitDescriptio
 /-- Reuse the entire learner if all its inputs are available. -/
 theorem rerun (x : W → C.Trace)
     (raw : ∀ j, C.computed j = false → ∃ i, ∀ w, Sum.elim id (free w) i = x w j)
-    (budget : (PoUW.gates C).length ≤ g) (pos : 0 < p) (valid : p ≤ q) :
+    (budget : C.computedGates.length ≤ g) (pos : 0 < p) (valid : p ≤ q) :
     m.phi3 eval free (fun w => C.evaluate eval (x w)) p q g b := by
   have source (j : C.Gate) : ∃ i, C.computed j = false →
       ∀ w, Sum.elim (Sum.elim id (free w)) (fun _ : Fin b => false) i = x w j := by
@@ -41,7 +41,7 @@ theorem copy (τ : W → C.Trace) (A : List m.Use) (once : A.Nodup)
   have found := fun i => List.mem_iff_get.mp (present i)
   refine ⟨pos,valid,A,once,enough,advice,wire,?_,fun j => .inr (j.castLE budget),
     fun i => (found i).choose,fun w _ => ?_⟩
-  · have empty : PoUW.gates wire = [] := List.filter_eq_nil_iff.mpr (fun _ _ => by simp [CircuitDescription.computed,wire])
+  · have empty : wire.computedGates = [] := List.filter_eq_nil_iff.mpr (fun _ _ => by simp [CircuitDescription.computed,wire])
     rw [empty]; exact Nat.zero_le _
   · funext i
     rw [Function.comp_apply,wire.evaluate_input eval _ _ rfl]

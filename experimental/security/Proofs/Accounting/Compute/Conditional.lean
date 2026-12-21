@@ -16,7 +16,7 @@ theorem wires {E : Run → Prop} {z : Run → Index → Bool} {y : Run → Outpu
     cases e : q.computed g with
     | false => rfl
     | true =>
-      have mem : g ∈ gates q := List.mem_filter.mpr ⟨List.mem_finRange g,e⟩
+      have mem : g ∈ q.computedGates := List.mem_filter.mpr ⟨List.mem_finRange g,e⟩
       exact False.elim (Nat.not_lt_of_ge h (List.length_pos_of_mem mem))
   refine ⟨f ∘ o, fun w hw => ?_⟩
   rw [← ok w hw]
@@ -33,7 +33,7 @@ def given (C : CircuitDescription Op) (x : Run → C.Trace) (v : Run → Pos →
 theorem rebuild_trace {u : Nat} (C : CircuitDescription Op) (E : Run → Prop) (x : Run → C.Trace)
     (v : Run → Pos → Bool) (credit : List Pos) (r : List (C.Gate × Pos))
     (used : r.map Prod.snd = credit)
-    (cost : ((gates C).filter fun g => (r.lookup g).isNone).length ≤ u)
+    (cost : (C.computedGates.filter fun g => (r.lookup g).isNone).length ≤ u)
     (ok : ∀ w, E w → replay C eval r (inputs C (x w)) (v w) = x w) :
     (given C x v credit) ⟶[eval, E, u] x := by
   let feed (g : C.Gate) : C.Gate ⊕ {p // p ∈ credit} :=
@@ -54,11 +54,11 @@ theorem rebuild_trace {u : Nat} (C : CircuitDescription Op) (E : Run → Prop) (
 theorem rebuild (C : CircuitDescription Op) (E : Run → Prop) (x : Run → C.Trace)
     (v : Run → Pos → Bool) (credit : List Pos) (r : List (C.Gate × Pos))
     (used : r.map Prod.snd = credit)
-    (cost : ((gates C).filter fun g => (r.lookup g).isNone).length + credit.length ≤ (gates C).length)
+    (cost : (C.computedGates.filter fun g => (r.lookup g).isNone).length + credit.length ≤ C.computedGates.length)
     (ok : ∀ w, E w → replay C eval r (inputs C (x w)) (v w) = x w) :
-    (given C x v credit) ⟶[eval, E, ((gates C).length - credit.length)] (fun w => x w ∘ C.output) := by
+    (given C x v credit) ⟶[eval, E, (C.computedGates.length - credit.length)] (fun w => x w ∘ C.output) := by
   obtain ⟨q,price,feed,read,h⟩ := rebuild_trace eval C E x v credit r used
-    (u := (gates C).length - credit.length) (by omega) ok
+    (u := C.computedGates.length - credit.length) (by omega) ok
   exact ⟨q,price,feed,read ∘ C.output,fun w hw =>
     congrArg (fun t : C.Trace => t ∘ C.output) (h w hw)⟩
 

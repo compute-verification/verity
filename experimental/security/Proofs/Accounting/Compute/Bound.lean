@@ -18,11 +18,11 @@ theorem bound {Op : Nat → Type} (C : CircuitDescription Op)
     (x : Run → C.Trace) (v : Run → Pos → Bool)
     (valid : ∀ w, one w → ∀ g, C.correctAt eval (x w) g)
     (positions : List Pos) (needs : Pos → List Block)
-    (work : Matches (fun w => one w ∧ covers D (M w)) x v (· ∈ gates C)
+    (work : Matches (fun w => one w ∧ covers D (M w)) x v (· ∈ C.computedGates)
       (eligible (fun w => one w ∧ covers D (M w)) positions needs (fun w b => ¬M w b)))
     (separate : DistinctOn (fun w => one w ∧ covers D (M w)) v (credited positions needs D))
     (task : Run → (Fin C.outputCount → Bool) → Prop) (η : Nat)
-    (hard : ∀ y, (given C x v (credited positions needs D)) ⟶[eval, (fun _ => True), ((gates C).length - (credited positions needs D).length)] y →
+    (hard : ∀ y, (given C x v (credited positions needs D)) ⟶[eval, (fun _ => True), (C.computedGates.length - (credited positions needs D).length)] y →
       hits runs (fun w => task w (y w)) ≤ η) :
     hits runs (fun w => (one w ∧ covers D (M w)) ∧ task w (x w ∘ C.output)) ≤ η := by
   let E := fun w => one w ∧ covers D (M w)

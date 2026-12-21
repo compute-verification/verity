@@ -9,7 +9,7 @@ Here is how to try to disprove it on [enwik8](../../../../calibration/learning/P
   The program sees the checkpoint including its BF16 views, training text,
   predetermined randomness and constants. Fix its input wiring, predictor format
   and evaluation before confirmation. Exclude precomputed solutions. The
-  [+10% milestone](../../Definitions/Models/Training.lean) uses eight fresh starts.
+  [+10% milestone](../../Definitions/Models/Enwik8.lean) uses eight fresh starts.
 * **Circuit.** Use a fixed Boolean basis and annotate all forward linear projection
   MACs, including adapters and the tied output head. Each implementing gate belongs
   to one MAC. Its ports give the three words the MAC reads. Count distinct source

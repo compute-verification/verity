@@ -102,7 +102,7 @@ theorem materialized (w : Bits 3) : Materialized (actual w) (value w) atPosition
   cases t <;> rfl
 
 theorem supplied : Matches (fun _ => True) actual value
-    (fun g => g ∈ gates source) (fun _ => True) := by
+    (fun g => g ∈ source.computedGates) (fun _ => True) := by
   refine match_inputs (source := atPosition) ?_ ⟨fun _ => false,trivial⟩ (fun w _ => materialized w)
   intro p g eq
   unfold atPosition at eq
@@ -154,14 +154,14 @@ theorem required_work :
     suffices to recover every computed bit for every choice of inputs. -/
 theorem two :
     ∃ r : List (source.Gate × Position),
-      ((gates source).filter fun g => (r.lookup g).isNone).length = 0 ∧
+      (source.computedGates.filter fun g => (r.lookup g).isNone).length = 0 ∧
       ∀ w, replay source eval r (inputs source (actual w)) (value w) = actual w := by
   obtain ⟨r,_,bound,ok⟩ := residual source eval (fun _ => True) actual value
     (fun w _ => valid w) ([(false,0),(true,0)] : List Position)
     (fun p => [p]) (fun _ => false) (fun w p => ¬ M (period w p.1) p.2)
     (fun _ _ w _ => localOK w _ _) (fun p _ => supplied p trivial) distinct
-  have count : (gates source).length = 2 := by decide
-  change ((gates source).filter fun g => (r.lookup g).isNone).length + 2 ≤ (gates source).length at bound
+  have count : source.computedGates.length = 2 := by decide
+  change (source.computedGates.filter fun g => (r.lookup g).isNone).length + 2 ≤ source.computedGates.length at bound
   exact ⟨r,by omega,fun w => ok w trivial⟩
 
 end Verity.Example.SharedWork

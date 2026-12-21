@@ -35,7 +35,7 @@ theorem producers {I : Type} (S : C.Gate → Prop)
   · have keep : q.computed = fun g => C.computed g && decide (S g) := by
       funext g
       cases op : C.gate g <;> by_cases h : S g <;> simp [CircuitDescription.computed,q,h,op]
-    rw [units C S C.computed,gates,keep,List.filter_filter]
+    rw [units C S C.computed,CircuitDescription.computedGates,keep,List.filter_filter]
     exact Nat.le_refl _
   intro w hw
   have same (g : C.Gate) (inside : S g) :
@@ -104,7 +104,7 @@ theorem compute (S : C.Gate → Prop) (opsOnly : ∀ g, S g → C.computed g = t
       C.work S (fun g => if (r.lookup g).isNone then 1 else 0) + credit.length ≤
         C.work S (fun _ => 1) ∧
       ∀ w, E w → replay C eval r (inputs C (τ w)) (v w) = τ w) ∧
-    (given C τ v credit) ⟶[eval, E, ((gates C).length - credit.length)] (fun w => τ w ∘ C.output) := by
+    (given C τ v credit) ⟶[eval, E, (C.computedGates.length - credit.length)] (fun w => τ w ∘ C.output) := by
   classical
   intro τ
   let ops := (List.finRange C.size).filter fun g => decide (S g)

@@ -1,3 +1,4 @@
+import security.Definitions.Models.Enwik8
 import security.Proofs.Composition
 import security.Proofs.Training.Task
 import security.Proofs.Training.Reconstruction
@@ -45,7 +46,7 @@ theorem lowerBound.sound (floor : lowerBound task size shape G)
 end Verity.Learning
 
 namespace Verity.Learning.Enwik8.Study
-open Training PoUW
+open Training
 variable {Op : Nat → Type} {A W I : Type} {n : Nat} (s : Study Op A W I n)
 
 /-- The selected bits in the same actual trace used to grade the learner. -/
@@ -70,8 +71,8 @@ theorem cheap_iff (a : A) (S : Words (s.code a)) :
     and decoder may depend on the collection, but not on the input. -/
 theorem red_iff : ¬s.conjecture ↔
     ∃ a, s.passes a ∧
-      ∀ U : Words (s.code a), U ⊆ (gates (s.code a)).flatMap (s.ports a) →
-        floor ≤ ((gates (s.code a)).filter (touches (s.code a) (s.ports a) U)).length →
+      ∀ U : Words (s.code a), U ⊆ ((s.code a).computedGates).flatMap (s.ports a) →
+        floor ≤ (((s.code a).computedGates).filter (touches (s.code a) (s.ports a) U)).length →
         ∃ S : Words (s.code a), S ⊆ U ∧ ∃ k,
           2 * k < (bits (s.code a) S).length ∧
           (s.given ⟶[s.eval, (fun _ => True), budget, k] s.values a S) := by

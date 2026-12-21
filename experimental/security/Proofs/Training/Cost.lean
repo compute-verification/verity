@@ -5,7 +5,7 @@ import security.Proofs.Training.Bound
    Use the actual number of Boolean operations, including in partial blocks. -/
 set_option autoImplicit false
 namespace Verity.Learning.Training
-open CircuitDescription PoUW Complexity
+open CircuitDescription Complexity
 
 variable {Op : Nat → Type} {Run T : Type} {n : Nat}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop) (X : Run → T → Bool)

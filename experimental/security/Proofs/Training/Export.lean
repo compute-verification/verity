@@ -3,7 +3,7 @@ import security.Proofs.Accounting.Compute.Block
 
 set_option autoImplicit false
 namespace Verity.Learning
-open Accounting PoUW
+open Accounting
 variable {d g b : Nat} {I O J : Type} {Op : Nat → Type}
   {eval : ∀ {n}, Op n → Bits n → Bool} {E : Data d → Prop}
   {z : Data d → I → Bool} {y : Data d → O → Bool}
@@ -73,12 +73,12 @@ theorem work {mixed : Data d → J → Bool} (cap : possibilities E mixed (2^b))
     | true =>
       simp [raw] at e
       exact byWire u v hu hv i e.1 (e.2.symm ▸ same) (by simp [e.2])
-  · have le : right.length + (gates q).length + b ≤ (d+g+b)/2 := by omega
+  · have le : right.length + q.computedGates.length + b ≤ (d+g+b)/2 := by omega
     apply Nat.le_trans _ (Nat.mul_le_mul_left (2^d) (Nat.pow_le_pow_right (by decide : 0 < 2) le))
     rw [Nat.pow_add,Nat.pow_add]
     apply ((bits good (side true)).pair
       (((bits good (fun w => (τ w ∘ out) ∘ right.get)).pair
-       (bits good (fun w => τ w ∘ (gates q).get))).pair
+       (bits good (fun w => τ w ∘ q.computedGates.get))).pair
        (cap.restrict (fun _ h => h.1)))).count _ (unique d)
     intro u v hu hv eq
     obtain ⟨same,extra⟩ := Prod.mk.inj eq

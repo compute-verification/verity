@@ -7,7 +7,7 @@ import security.Proofs.Training.Cost
    in that calculation use different units and require a packing argument. -/
 set_option autoImplicit false
 namespace Verity.Learning.Training
-open CircuitDescription PoUW
+open CircuitDescription
 
 variable {Op : Nat → Type} {Run T : Type} {n c p q r a b G : Nat}
     (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop) (X : Run → T → Bool)
@@ -33,12 +33,12 @@ include registered ok hardness success
     covering G gates. Count distinct source bits once per block where a
     selected word is visible in full. The price applies to that count. -/
 theorem visible_cost :
-    ∃ U : Words d, U ⊆ (gates d).flatMap ports ∧
-      G ≤ ((gates d).filter (touches d ports U)).length ∧ Joint eval E X d x c p q U ∧
+    ∃ U : Words d, U ⊆ d.computedGates.flatMap ports ∧
+      G ≤ (d.computedGates.filter (touches d ports U)).length ∧ Joint eval E X d x c p q U ∧
       ∀ S : Fin n → Words d, (∀ j, S j ⊆ U) →
         (∀ j, ∀ g ∈ bits d (S j), Visible d group j g) →
         b * (p * ((List.finRange n).map fun j => (bits d (S j)).length).sum) ≤
-          q * (a * (gates d).length) := by
+          q * (a * d.computedGates.length) := by
   obtain ⟨U,valid,coverage,hard⟩ := hardness success
   refine ⟨U,valid,coverage,hard,?_⟩
   intro S sub seen
@@ -56,7 +56,7 @@ theorem visible_cost :
 theorem occupied_cost
     (geometry : ∀ U, Joint eval E X d x c p q U → Packed d group ports U r miss) :
     b * (p * G) ≤ b * (p * ((List.finRange n).map miss).sum) +
-      r * q * (a * (gates d).length) := by
+      r * q * (a * d.computedGates.length) := by
   obtain ⟨U,_,coverage,hard⟩ := hardness success
   exact policy_cost d group reg coverage (geometry U hard)
     (fun j _ => price eval E X d x group reg name registered ok hard j) (fun j => (ok j).2)
@@ -72,7 +72,7 @@ theorem excludes (runs : List Run) (quality : Run → (Fin d.outputCount → Boo
       (required ≤ hits runs E))
     (geometry : ∀ U, Joint eval E X d x c p q U → Packed d group ports U r miss)
     (gap : b * (p * ((List.finRange n).map miss).sum) + r * q * (a * budget) < b * (p * G)) :
-    ¬prohibited runs quality required ((gates d).length ≤ budget)
+    ¬prohibited runs quality required (d.computedGates.length ≤ budget)
       (fun w => d.evaluate eval (x w) ∘ d.output) := by
   rintro ⟨cheap,pass⟩
   have count : required ≤ hits runs E := by

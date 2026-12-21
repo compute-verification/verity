@@ -1,5 +1,4 @@
 import security.Definitions.Complexity
-import security.Definitions.Protocols.PoUS
 namespace Verity.Storage
 
 /- Fix the state immediately before a fresh address is chosen. For each
@@ -108,6 +107,10 @@ theorem recovery {W A : Type} (seen : W → A) (predict store : W → Fin n → 
       (hx : x = y) (hs : s = t) : recover (e := e) x s = recover (e := e) y t := by rw [hx,hs]
   exact (h u).choose_spec.symm.trans ((congruent _ _ _ _ (fixed a) b).trans (h v).choose_spec)
 
+/-- No more than e addresses fail for a fixed pre-query state. -/
+def high (e : Nat) (pass : Fin n → Bool) : Bool :=
+  decide (n ≤ (List.finRange n).countP pass + e)
+
 /-- Count all fresh addresses after every history, including refusals.
     The history list may have repetitions. At most n-(e+1) addresses
     pass for a low-agreement history. A high one may pass all n. -/
@@ -126,6 +129,4 @@ theorem one_read {H : Type} (histories : List H) (pass : H → Fin n → Bool) (
     change List.countP (pass h) (List.finRange n) + _ ≤ _
     split <;> simp_all only [decide_eq_true_eq,Nat.add_zero,Nat.mul_succ] <;> omega
 
-theorem read_bound {H : Type} (hs : List H) (pass : H → Fin n → Bool) (e : Nat) :
-    OneRead hs pass e := one_read hs pass e
 end Verity.Storage

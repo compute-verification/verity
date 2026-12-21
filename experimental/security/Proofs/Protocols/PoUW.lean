@@ -91,8 +91,4 @@ theorem Matches.work {Op : Nat → Type} {C : CircuitDescription Op}
   rw [← eq,List.length_map]
   simpa only [List.length_map] using once.length_le_of_subset inside
 
-theorem work_bound {Op : Nat → Type} (C : CircuitDescription Op) (E : W → Prop)
-    (τ : W → C.Trace) (v : W → I → Bool) (positions : List I) (ops : List C.Gate) :
-    Work C E τ v positions ops :=
-  fun supply distinct => Matches.work ops supply distinct
 end Verity.PoUW

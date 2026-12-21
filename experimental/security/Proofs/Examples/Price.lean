@@ -91,7 +91,7 @@ private theorem evaluate (b : Nat) (w : Data 64) :
     exact h
 
 private theorem construct (k n g : Nat)
-    (count : (PoUW.gates (learner (k*n))).length ≤ g) :
+    (count : ((learner (k*n)).computedGates).length ≤ g) :
     reconstructible eval (fun _ => True) (fun w : Trial 64 => weights w.2) g (k*n) := by
   have release : possibilities (fun _ => True) (useful (k*n)) (2^(k*n)) := by
     let firstBits (w : Data 64) (j : Fin (k*n)) :=

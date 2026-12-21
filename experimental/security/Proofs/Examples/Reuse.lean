@@ -5,7 +5,7 @@ import security.Proofs.Examples.Boolean
    The last block spends four gates on one selected bit, paying one import. -/
 set_option autoImplicit false
 namespace Verity.Learning.Training.Reuse
-open Verity.Complexity Verity.Binary CircuitDescription PoUW
+open Verity.Complexity Verity.Binary CircuitDescription
 
 def circuit : CircuitDescription Op where
   size := 29
@@ -55,7 +55,7 @@ def ports (g : circuit.Gate) : Words circuit :=
 
 theorem layout :
     circuit.policy (fun _ => true) block 4 1 = true ∧
-    (gates circuit).length = 16 ∧
+    circuit.computedGates.length = 16 ∧
     (circuit.chargedSources (fun _ => true) block 3) = [24] ∧
     ((circuit.groupGates block 3).filter (touches circuit ports selected)).length = 4 ∧
     (bits circuit selected).length = 1 := by decide
@@ -77,7 +77,7 @@ theorem price : K eval (fun _ => True) free value 4 = 1 := by
   suffices K eval (fun _ => True) free value 4 ≠ 0 by omega
   intro zero
   obtain ⟨d,h,feed,out,valid⟩ := (K_zero eval (fun _ => True)).mp zero
-  let used := out 0 :: (gates d).flatMap d.sources
+  let used := out 0 :: d.computedGates.flatMap d.sources
   have volume (gs : List d.Gate) : (gs.flatMap d.sources).length ≤ gs.length * 2 := by
     induction gs with
     | nil => simp
@@ -90,7 +90,7 @@ theorem price : K eval (fun _ => True) free value 4 = 1 := by
       rw [List.flatMap_cons,List.length_append,List.length_cons]
       omega
   have len : used.length ≤ 9 := by
-    have := volume (gates d)
+    have := volume d.computedGates
     simp only [used,List.length_cons]
     omega
   have agree (x y : d.Trace) (same : ∀ g ∈ used, x g = y g) :
@@ -112,7 +112,7 @@ theorem price : K eval (fun _ => True) free value 4 = 1 := by
           funext i
           apply ih _ (src i).isLt
           apply List.mem_cons_of_mem
-          exact List.mem_flatMap.mpr ⟨g,by simp [gates,computed,op],by
+          exact List.mem_flatMap.mpr ⟨g,by simp [CircuitDescription.computedGates,computed,op],by
             simp only [sources,op]; exact List.mem_ofFn.mpr ⟨i,rfl⟩⟩
     funext i
     rw [show i = 0 by omega]

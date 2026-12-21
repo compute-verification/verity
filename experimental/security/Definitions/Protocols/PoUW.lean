@@ -25,11 +25,4 @@ def Matches (E : W → Prop) (τ : W → G → Bool) (v : W → I → Bool)
 def DistinctOn (E : W → Prop) (v : W → I → Bool) (positions : List I) :=
   positions.Pairwise fun i j => ∃ w, E w ∧ v w i ≠ v w j
 
-/-- Credit only positions with distinct functions and computed sources.
-    Reuse of the same actual gate cannot pay for independent functions. -/
-def Work {Op : Nat → Type} (C : CircuitDescription Op) (E : W → Prop)
-    (τ : W → C.Trace) (v : W → I → Bool) (positions : List I) (ops : List C.Gate) : Prop :=
-  Matches E τ v (fun g => g ∈ ops ∧ C.computed g = true) (· ∈ positions) →
-  DistinctOn E v positions → positions.length ≤ (ops.eraseDups.filter C.computed).length
-
 end Verity.PoUW

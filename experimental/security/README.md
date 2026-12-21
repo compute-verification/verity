@@ -139,7 +139,7 @@ The first equality needs evidence about the actual computation. The second needs
 
 ## 5. PoUS
 
-At a [fresh address](Definitions/Protocols/PoUS.lean) $i$, the designated block must return $\theta(i)$ by the deadline. Compare possible addresses from the same earlier state, including all later help. If all addresses succeed and $(\text{state},i)\xrightarrow{\infty,0}\theta(i)$, different stores require different states. [The storage proof](Proofs/Accounting/Space.lean) allows missed addresses and charges corrections.
+At a [fresh address](Proofs/Accounting/Storage.lean) $i$, the designated block must return $\theta(i)$ by the deadline. Compare possible addresses from the same earlier state, including all later help. If all addresses succeed and $(\text{state},i)\xrightarrow{\infty,0}\theta(i)$, different stores require different states. [The storage proof](Proofs/Accounting/Space.lean) allows missed addresses and charges corrections.
 
 ## 6. PoUB
 
@@ -280,7 +280,7 @@ the work covered by any jointly hard collection.
   cap the jointly hard work at less than 2.733% of the reference. This
   challenges a 3% threshold if the learner passes. It leaves 1% open.
 
-[Lean states the trial](Definitions/Models/Training.lean) and proves
+[Lean states the trial](Definitions/Models/Enwik8.lean) and proves
 [the exact negation](Proofs/Training/Frontier.lean). The numerical
 parameters are hypotheses. Establishing them at frontier scale would require
 evidence across model sizes, training budgets and algorithm families.

@@ -52,7 +52,7 @@ private def restrictGates (keep : List D.Gate) : CircuitDescription Op where
   output := Fin.elim0
 
 private theorem cost (keep : List D.Gate) :
-    (PoUW.gates (D.restrictGates keep)).length ≤ keep.length := by
+    ((D.restrictGates keep).computedGates).length ≤ keep.length := by
   apply List.Nodup.length_le_of_subset
   · exact (List.nodup_finRange _).filter _
   · intro g h

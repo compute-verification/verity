@@ -83,7 +83,7 @@ theorem two_credits :
   have sep : credit.Pairwise (fun i j => ∃ w, True ∧ value w i ≠ value w j) := by
     simp [credit,List.pairwise_cons]
     exact ⟨fun i => i == 2,by decide⟩
-  have inside (g) (h : g ∈ PoUW.gates source) : placement.block chip ⟨1,3⟩ g := by
+  have inside (g) (h : g ∈ source.computedGates) : placement.block chip ⟨1,3⟩ g := by
     match g with
     | ⟨0,_⟩ | ⟨1,_⟩ | ⟨3,_⟩ => have no := (List.mem_filter.mp h).2; contradiction
     | ⟨2,_⟩ | ⟨4,_⟩ => unfold Placement.block; dsimp only [chip,placement]; decide +revert

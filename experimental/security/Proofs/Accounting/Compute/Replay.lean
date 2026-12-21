@@ -18,9 +18,9 @@ def substitute (r : List (C.Gate × Pos)) : CircuitDescription Op where
   output := C.output
 
 theorem substitute_count (r : List (C.Gate × Pos)) :
-    (gates (substitute C r)).length =
-      ((gates C).filter fun g => (r.lookup g).isNone).length := by
-  unfold gates
+    ((substitute C r).computedGates).length =
+      (C.computedGates.filter fun g => (r.lookup g).isNone).length := by
+  unfold CircuitDescription.computedGates
   rw [List.filter_filter]
   apply congrArg List.length
   apply congrArg (fun f => (List.finRange C.size).filter f)
@@ -111,14 +111,14 @@ theorem residual (C : CircuitDescription Op) (eval : ∀ {n}, Op n → (Fin n �
     (positions : List Pos) (needs : Pos → List Block) (excluded : Block → Bool)
     (good : Run → Block → Prop)
     (clear : ∀ b, excluded b = false → ∀ w, E w → good w b)
-    (work : Matches E x v (· ∈ gates C) (eligible E positions needs good))
+    (work : Matches E x v (· ∈ C.computedGates) (eligible E positions needs good))
     (distinct : DistinctOn E v (credited positions needs excluded)) :
     ∃ r : List (C.Gate × Pos),
       r.map Prod.snd = credited positions needs excluded ∧
-      ((gates C).filter fun g => (r.lookup g).isNone).length +
-        (credited positions needs excluded).length ≤ (gates C).length ∧
+      (C.computedGates.filter fun g => (r.lookup g).isNone).length +
+        (credited positions needs excluded).length ≤ C.computedGates.length ∧
       ∀ w, E w → replay C eval r (inputs C (x w)) (v w) = x w := by
-  obtain ⟨r,used,unique,inside,ok⟩ := joint C eval E x v valid (gates C)
+  obtain ⟨r,used,unique,inside,ok⟩ := joint C eval E x v valid C.computedGates
     (credited positions needs excluded) (work.after_exclusions excluded clear) distinct
   refine ⟨r,used,?_,ok⟩
   rw [← used,List.length_map]

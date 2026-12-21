@@ -10,8 +10,8 @@ lean --version
 basis=(verity/Message/Basic verity/Circuit/Basic)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUS,PoUB,Network})
-models=(security/Definitions/Models/{Inference,Training})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
+models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT})
 shared=("${basis[@]}" verity/Circuit/Query verity/Constructions/Policy
   verity/Exchange/{Schedule,Runtime,Protocols})
@@ -66,7 +66,7 @@ case "${1:-}" in
       files+=(evidence/Examples/{Integrated,Exchange}.lean)
     else
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
-      files+=(security/Definitions/Models/{Inference,Training}.lean security/Proofs/Models/Training.lean
+      files+=(security/Definitions/Models/{Inference,Training,Enwik8}.lean security/Proofs/Models/Training.lean
         security/Proofs/{Training,Examples}/*.lean evidence/Examples/*.lean)
     fi
     ;;

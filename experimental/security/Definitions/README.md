@@ -52,11 +52,11 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 | [Registration](Protocols/Registration.lean) and [policy](Protocols/Policy.lean) | Setup fixes the registered values. References select them. The block limit exempts registered primary inputs. |
 | [SPOT](Protocols/SPOT.lean) and its child argument | One assignment satisfies the sampled equations and openings. The child must prove the exact request. The sampling bound requires the incorrect set to be fixed before the challenge. |
 | [PoUW](Protocols/PoUW.lean) | Materialization on one run, common sources across inputs, and the extra conditions for counting distinct computed gates. |
-| [PoUS](Protocols/PoUS.lean) | A fresh read bounds successes across addresses. A space bound needs recovery from the charged state. |
+| [PoUS](../Proofs/Accounting/Storage.lean) | A fresh read bounds successes across addresses. A space bound needs recovery from the charged state. |
 | [PoUB](Protocols/PoUB.lean) | The cache and arrivals suffice for the response. A lower bound on extra bits or receiver work requires a separate cost argument. |
 | [Network](Protocols/Network.lean) | A directed link carries the specified bits at a tick. Extending this to all ingress requires coverage of every incoming route. |
 
-[Hardware](Models/Hardware.lean), [inference](Models/Inference.lean) and [training](Models/Training.lean) instantiate the three sets. The numerical training conjecture is an empirical hypothesis. The protocol relations apply independently of that choice.
+[Hardware](Models/Hardware.lean), [inference](Models/Inference.lean) and [training](Models/Training.lean) instantiate the three sets. The [enwik8 conjecture](Models/Enwik8.lean) is an empirical hypothesis. The protocol relations apply independently of that choice.
 
 ## Check
 
