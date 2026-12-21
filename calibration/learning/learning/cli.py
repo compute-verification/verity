@@ -13,6 +13,7 @@ Inspect a program without training data
   projection-cover   Cover forward weights, activations and running sums
 
 Analyze saved runs
+  survey             Compare glue structure and Boolean costs across saved graphs
   collect            Import reference and continuation measurements
   envelope           Find the best observed loss at each matrix budget
   dot-bounds         Price cuts through the saved matrix products
@@ -49,6 +50,8 @@ def main(argv=None):
         from .conjectures import joint as action
     elif command == "structure":
         from .experiments import jax_training as action
+    elif command == "survey":
+        from . import survey as action
     elif command == "build":
         from . import build as action
     elif command == "projection-cover":

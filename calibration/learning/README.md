@@ -119,6 +119,54 @@ The `enwik8-jax-v2` frontier and continuation records are versioned together.
 The pre-migration programs and measurement protocol are archived in
 [the previous checkout](https://github.com/compute-verification/verity/tree/a817d14ad5b/calibration/learning).
 
+## Query training as a dataset
+
+Save each construction once. Change the [metrics](learning/survey.py) and
+rerun just the last command. Each row identifies the shape, update rule,
+optimizer, graph and, when available, complete reference circuit.
+
+~~~sh
+out=$(mktemp -d)
+for opt in adamw plain; do
+  python run.py structure full scale spread --width 16 --depth 1 --context 8 --batch 2 --optimizer "$opt" --circuit --output "$out"
+done
+python run.py structure full --width 16 --depth 1 --context 8 --batch 16 --circuit --output "$out"
+python run.py survey "$out" > "$out/survey.jsonl"
+~~~
+
+**Boolean work.** For this compiler, the MAC part consists of the Boolean
+bodies of sequential fused multiply-adds inside classical dot products,
+including backward products. Glue is the complement in the entire update.
+The survey weights each body by execution multiplicity, checks the MAC count
+against the Jaxpr and reconciles the total with Verity. Wiring and constants
+cost zero. `glue_by_primitive` preserves the breakdown. A graph without a
+compiled circuit has no Boolean share. Projection-only builds omit glue.
+
+| Updated parameters | Glue with AdamW and clipping | Glue with plain SGD |
+|---|---:|---:|
+| All | 26.61% | 16.74% |
+| Input channel gains | 19.41% | 19.22% |
+| Rank-four adapters | 17.81% | 15.82% |
+
+One FP32 reference update, width 16, one layer, two sequences of eight
+bytes. Increasing only the batch to 16 reduced the dense AdamW glue share
+to 17.05% even as its absolute cost rose from 1.63 to 7.39 billion gates.
+A fixed threshold on MAC share would classify the same algorithm differently
+at different batch sizes.
+
+**Structure.** For each static product, trace both operands back to prior
+products, inputs or loop boundaries. Count distinct intervening tensor values
+(`largest_glue_cone` reports the maximum). `max_matrix_consumers` counts the
+largest number of such product sites sharing one intervening value. These
+overlapping sets describe dependencies, including free views. Never add their
+sizes to price the circuit. `max_broadcast` and `max_reduction` measure local
+expansion and reduction factors. None of these metrics proves hardness.
+
+Keep learning measurements separate. Compare perplexity or equivalent
+pre-training compute only for matched tasks, initialization, data, arithmetic,
+update schedule and evaluation panels. A structural trace by itself contains
+no observation of learning.
+
 ## Where can learning happen?
 
 An **ML circuit** here is a Boolean circuit with a specified decomposition

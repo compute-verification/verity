@@ -130,6 +130,11 @@ def matrix(e):
 
 def glue(report, *targets):
     """Stop at matrix outputs, scan boundaries and inputs. Inline transparent jit calls."""
+    return glue_query(report)(*targets)
+
+
+def glue_query(report):
+    """Index a saved graph once for many queries on different matrix operands."""
     producers = {}
     aliases = {}
     for row in report["nodes"]:
@@ -141,19 +146,23 @@ def glue(report, *targets):
                 aliases[arg["id"]] = source
             for out, source in zip(row["outputs"], body["outputs"], strict=True):
                 aliases[out["id"]] = source
-    boundary, internal = set(), set()
-    pending = list(targets)
-    while pending:
-        key = pending.pop()
-        if key is None or key in internal or key in boundary:
-            continue
-        if key in aliases:
-            pending.append(aliases[key])
-            continue
-        row = producers.get(key)
-        if row is None or row["op"] in ("dot_general", "scan"):
-            boundary.add(key)
-        else:
-            internal.add(key)
-            pending.extend(row["inputs"])
-    return dict(boundary=sorted(boundary), internal=sorted(internal))
+
+    def query(*targets):
+        boundary, internal = set(), set()
+        pending = list(targets)
+        while pending:
+            key = pending.pop()
+            if key is None or key in internal or key in boundary:
+                continue
+            if key in aliases:
+                pending.append(aliases[key])
+                continue
+            row = producers.get(key)
+            if row is None or row["op"] in ("dot_general", "scan"):
+                boundary.add(key)
+            else:
+                internal.add(key)
+                pending.extend(row["inputs"])
+        return dict(boundary=sorted(boundary), internal=sorted(internal))
+
+    return query

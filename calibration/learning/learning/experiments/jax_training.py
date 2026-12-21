@@ -133,7 +133,9 @@ def main(argv):
             **summary,
         )
         if args.circuit:
-            from verity.circuits import codec, count
+            from verity.circuits import codec
+
+            from ..survey import costs
 
             try:
                 program = derive(g, theta=range(len(params)))
@@ -141,7 +143,7 @@ def main(argv):
                 parser.error(
                     f"{exc}. Try full with the default AdamW and a short context."
                 )
-            row["gates"] = count.count(program)[codec.descriptor_id(program.root)].gates
+            row.update(costs(program, row["macs"]))
             if args.output:
                 row["circuit"] = corpus.store_bytes(
                     args.output, "circuits", b"".join(codec.descriptor_chunks(program))
