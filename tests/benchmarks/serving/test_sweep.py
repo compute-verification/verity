@@ -68,3 +68,61 @@ def test_common_experiment_required():
             summarize([point(1), other])
     with pytest.raises(ValueError, match="distinct"):
         summarize([point(1), point(1)])
+
+
+def shared_trial():
+    from benchmarks.serving.traffic import Traffic, workloads
+
+    rates = [1., 2., 2., 1., 1., 2.]
+    listed = workloads(",".join(["8x4x2"] * len(rates)), ",".join(map(str, rates)))
+    traffic = Traffic(model="toy", vocabulary=128, prefix_policy="isolated", response_mode="stream", timing_seed=7)
+    rows = traffic.preview(listed, None, warmup=True)
+    for row, w in zip(rows, listed, strict=True):
+        row.update(workload=w._asdict(), outputs=["tokens:" + "c" * 64] * 8)
+    return {"workloads": rows, "provenance": {"workload_plan": [[w.name for w in listed]], "engine": {"seed": 0},
+            "traffic": {"rates": rates, "timing_seed": 7}, "prefix_policy": "isolated"}}
+
+
+def test_one_warm_engine_per_arm_keeps_measured_loads_separate():
+    doc = shared_trial()
+    digest = series_digest(doc)
+    assert digest
+    result = point(1)
+    result["series_sha256"] = dict.fromkeys(["plain", "record"], digest)
+    result["provenance"]["plain"] = doc["provenance"]
+    result["replay_coverage"] = {"complete": True}
+    first, second = doc["provenance"]["workload_plan"][0][:2]
+    checks = {first: point(1)["offered_load"]["workloads"]["w"],
+              second: point(2, record="missed")["offered_load"]["workloads"]["w"]}
+    result["offered_load"]["workloads"] = checks
+    grid = summarize([result])["workloads"]["8x4x2@8/256"]
+    assert [p["rate"] for p in grid["points"]] == [1, 2]
+    assert grid["bounds"]["record"]["status"] == "bracketed"
+    assert grid["bounds"]["plain"]["status"] == "no upper miss"
+    with pytest.raises(ValueError, match="exactly one"):
+        summarize([result, result])
+    with pytest.raises(ValueError, match="complete replay"):
+        summarize([result | {"replay_coverage": {"complete": False}}])
+    with pytest.raises(ValueError, match="mismatched request series"):
+        summarize([result | {"series_sha256": {"plain": digest, "record": "a" * 64}}])
+    checks[second] = {"excluded": ["changed outputs"]}
+    with pytest.raises(ValueError, match="excluded"):
+        summarize([result])
+
+
+@pytest.mark.parametrize("edit", [
+    lambda r: r["workloads"][1].update(outputs=["tokens:" + "b" * 64] * 8),
+    lambda r: r["workloads"][1].update(warmup_content_sha256="d" * 64),
+    lambda r: r["workloads"][1].update(requests_content_sha256=None),
+    lambda r: r["workloads"][1].update(requests_sha256=r["workloads"][0]["requests_sha256"]),
+    lambda r: r["workloads"][1].update(dataset=r["workloads"][0]["dataset"]),
+    lambda r: r["workloads"][1]["workload"].update(concurrency=1),
+    lambda r: r["workloads"][1].update(engine=1),
+    lambda r: r["provenance"]["traffic"]["rates"].reverse(),
+    lambda r: r["provenance"].update(prefix_policy="shared"),
+    lambda r: r["workloads"].pop(),
+])
+def test_shared_engine_loads_cannot_change_content_or_cache_contract(edit):
+    doc = shared_trial()
+    edit(doc)
+    assert series_digest(doc) is None

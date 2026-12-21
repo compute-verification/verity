@@ -11,6 +11,32 @@ import pytest
 from benchmarks import bench as B
 from benchmarks.serving import benchmark as R
 from benchmarks.serving import client
+from benchmarks.serving.evidence import cost
+
+
+@pytest.mark.parametrize(("name", "fixture"), [
+    ("glm53-7l-fp8-b300-tp1-mtp5", "GLM53-7l-tp1"),
+    ("glm53-fp8-b300-tp8-mtp5", "GLM53"),
+])
+def test_checkpoint_provenance_round_trips_registered_sources(name, fixture, tmp_path, monkeypatch):
+    from verity_vllm.configuration import Generated
+
+    config = R.named(name)
+    source = config.checkpoint.source
+    fixtures = Path(__file__).resolve().parents[2] / "adapters/vllm/fixtures/configs"
+    (tmp_path / "config.json").write_bytes((fixtures / f"{fixture}.config.json").read_bytes())
+    installed = {"vllm": config.build.vllm, **config.build.libraries}
+    monkeypatch.setattr("verity_vllm.recorder.trace.versions", lambda *_: installed)
+    monkeypatch.setattr("verity_measure.result.gpus", lambda: ((), None))
+    monkeypatch.setattr("verity_measure.result.commit", lambda: ("fixture", False))
+    doc = R.provenance(config, {}, tmp_path, 0, True, "isolated")
+    saved = json.loads(json.dumps(doc))["checkpoint_source"]
+    if isinstance(source, Generated):
+        assert saved == {"base": source.base, "seed": source.seed, "sizes": dict(source.sizes)}
+        with pytest.raises(TypeError):
+            source.sizes["num_hidden_layers"] = 0
+    else:
+        assert saved == {"repo": source.repo, "revision": source.revision}
 
 
 @pytest.mark.parametrize(("parameters", "refusal"), [
@@ -43,7 +69,8 @@ def test_the_numbers_one_sample_a_pass_and_the_guard() -> None:
     assert R.guard(served, closed, [R.row("w", True, epoch=0, aligned=figure)], control) == B.Guard(
         True, "1 recorded epochs closed and their replay aligned 40 of 40 planned launches; 2 of 2 steps replayed the "
               f"served tokens; {said}")
-    for edit in ({"aligned": 33}, {"steps_tokens_equal": 1}, {"steps": 0, "steps_tokens_equal": 0}):
+    for edit in ({"aligned": True, "planned": 1}, {"steps": 1, "steps_tokens_equal": True},
+                 {"aligned": 40.0}, {"aligned": 33}, {"steps_tokens_equal": 1}, {"steps": 0, "steps_tokens_equal": 0}):
         assert not R.guard(served, closed, [R.row("w", True, epoch=0, aligned=figure | edit)], control).held
     assert not R.guard(served, closed, [R.row("w", True, epoch=1, aligned=figure)], control).held
     assert R.guard(served, None, [], control) == B.Guard(True, f"every pass served by every run; {said}")
@@ -139,7 +166,7 @@ def test_the_figures_and_the_cost() -> None:
     assert plain == {"requests": 3, "output_tokens": 30, "wall_s": 2.0, "tokens_per_s": 15.0, "latency_p50_s": 2.0,
                      "latency_p90_s": pytest.approx(2.8), "latency_max_s": 3.0}
     recorded = client.summary([(1.5, 10), (3.0, 10), (4.5, 10)], 2.5)
-    c = R.cost(plain, recorded)
+    c = cost(plain, recorded)
     assert c["throughput_ratio"] == pytest.approx(0.8) and c["extra_percent"] == pytest.approx(25.0)
     assert c["latency_p50_ratio"] == pytest.approx(1.5)
 
@@ -184,7 +211,7 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     got = R.figures_of(plain, record, {"epochs": [R.row("w", True, prechecked=e, program={"bytes": 512}, epoch=0)]},
                        {"epochs": [R.row("w", True, aligned=a, epoch=0)]})
     assert got == {"w": {"recording_excluded": ["missing or incorrect arm identity"], "trials": [
-        {"recording_throughput_ratio": 0.9, "outputs_equal": True, "first_output_mismatch": None,
+        {"outputs_equal": True, "first_output_mismatch": None,
          "aligned_launches_ratio": 0.825, "prechecked_calls_ratio": 0.375, "program_bytes": 512},
         {"outputs_equal": False, "first_output_mismatch": 1}]}}
     for other in ({**record, "provenance": {**same, "commit": "d"}}, {**record, "provenance": None},
@@ -205,9 +232,10 @@ def test_the_settings_arm_is_set_against_plain_beside_the_recording_arm() -> Non
                                                         outputs=outputs, **more)]}
     got = R.figures_of(doc(10.0, [TOKEN_A]), doc(6.0, [TOKEN_A], epoch=0), None, None, settings=doc(8.0, [TOKEN_B]))
     assert got == {"w": {"recording_excluded": ["missing or incorrect arm identity"],
+                         "record_over_settings_excluded": ["missing or incorrect arm identity"],
                          "settings_excluded": ["missing or incorrect arm identity"], "trials": [
         {"settings_outputs_equal": False, "settings_first_output_mismatch": 0,
-         "recording_throughput_ratio": 0.6, "outputs_equal": True, "first_output_mismatch": None}]}}
+         "outputs_equal": True, "first_output_mismatch": None}]}}
     with pytest.raises(R.Unmatched, match="settings"):
         R.figures_of(doc(10.0, [TOKEN_A]), None, None, None, settings={**doc(8.0, [TOKEN_A]), "provenance": {**same, "seed": 1}})
 
@@ -335,11 +363,11 @@ def test_a_server_whose_engine_dies_is_refused_at_once_naming_the_engines_error(
         raise OSError("refused")
     killed = []
     monkeypatch.setattr(R.subprocess, "Popen", Hung)
-    monkeypatch.setattr(R.urllib.request, "urlopen", health)
+    monkeypatch.setattr(R, "health", health)
     monkeypatch.setattr(R, "time", SimpleNamespace(monotonic=lambda: 0.0, sleep=lambda s: pytest.fail("it waited")))
     monkeypatch.setattr(R.os, "killpg", lambda pid, s: killed.append(pid))
     with pytest.raises(RuntimeError, match="lost its engine core before it was ready: RuntimeError: cooperative_topk"):
-        R.launch({"model": "/ck"}, {}, 8000, tmp_path / "served.log", 3600.0)
+        R.launch({"model": "/ck"}, {}, 0, tmp_path / "served.log", 3600.0)
     assert Hung.signals and killed == [4242] and polls == []
 
 

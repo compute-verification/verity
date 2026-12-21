@@ -25,12 +25,13 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
   TRTLLM_DG_CACHE_DIR=${TRTLLM_DG_CACHE_DIR:-$CACHE/tensorrt_llm} DG_JIT_CACHE_DIR=${DG_JIT_CACHE_DIR:-$CACHE/deep_gemm} \
   TRITON_CACHE_DIR=${TRITON_CACHE_DIR:-$CACHE/triton} PYTHONHASHSEED=0 TOKENIZERS_PARALLELISM=false
 { echo "venv $VENV"; "$PY" -c 'import vllm, torch, importlib.metadata as m; print("vllm", vllm.__version__, "torch",
-  torch.__version__, "flashinfer", m.version("flashinfer-python"))'; nvidia-smi -L; nvidia-smi conf-compute -q; } \
+  torch.__version__, "flashinfer", m.version("flashinfer-python"))'; nvidia-smi --query-gpu=name,driver_version --format=csv,noheader; } \
   > "$OUT/node.txt" 2>&1
 exec "$PY" benchmarks/serving/session.py job --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
   --configuration "${CONFIGURATION:-}" --cpu-python "$SYS_PY" --phases "${PHASES:-}" --blocks "${BLOCKS:-0}" \
   --timeouts "${TIMEOUTS:-}" --checkpoint-stage "${CHECKPOINT_STAGE:-/dev/shm}" ${WORK:+--work "$WORK"} \
   --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-matched}" \
+  --prompt-profile "${SERVING_PROMPT_PROFILE:-original}" \
   --window "${SERVING_WINDOW:-}" --response-mode "${SERVING_RESPONSE_MODE:-full}" \
   --rates "${SERVING_RATES:-}" --rate "${SERVING_RATE:-0}" --timing-seed "${SERVING_TIMING_SEED:-0}" --prefix-policy "${SERVING_PREFIX_POLICY:-shared}" \
   ${WORKLOADS:+--workloads "$WORKLOADS"} ${RECORD:+--record "$RECORD"} ${PLAIN:+--plain "$PLAIN"} ${CHECKPOINT:+--checkpoint "$CHECKPOINT"}

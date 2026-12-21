@@ -101,6 +101,7 @@ def test_sources_not_the_configurations_digest_build_nothing(tmp_path: Path, bui
 
 
 def test_a_checkpoint_directory_without_the_pins_shards_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_bytes(BASE.read_bytes())
     with pytest.raises(SystemExit, match="shards not the pin's: \\['model-00001-of-"):
         F.stage(tmp_path, HUB, present=True)
 
@@ -275,15 +276,18 @@ def test_pair_requirement_only_reaches_figures_and_preserves_the_requested_serie
     ("tokens", "different-output-ids"), ("requests", "unmatched-trials"),
     ("missing", "missing-request-digest"), ("partial", "incomplete-pairs"), ("unknown", "exit 1"),
 ])
-def test_failed_figures_reports_only_an_observed_pairing_problem(tmp_path, monkeypatch, change, reason):
-    j = job(tmp_path, ["figures"], require_paired=True)
+@pytest.mark.parametrize("base", ["plain", "settings"])
+def test_failed_figures_reports_only_an_observed_pairing_problem(tmp_path, monkeypatch, change, reason, base):
+    j = job(tmp_path, ["figures"], require_paired=base == "plain", require_recorder_pairs=base == "settings")
+    if base == "settings":
+        reason = reason.replace("stock-", "settings-")
     monkeypatch.setattr(F, "RUN", lambda *args: 1)
     row = {"name": "w", "pass": True, "dataset": "d", "requests_sha256": "a" * 64,
            "warmup_sha256": "b" * 64, "served": {"output_tokens": 2, "requests": 1},
            "outputs": ["tokens:" + "c" * 64]}
-    for arm in ("plain", "record"):
+    for arm in (base, "record"):
         rows = [row.copy(), row.copy()]
-        if change == ("stock" if arm == "plain" else "record"):
+        if change == ("stock" if arm == base else "record"):
             rows[1]["outputs"] = ["tokens:" + "d" * 64]
         if arm == "record":
             if change == "partial":
@@ -367,6 +371,7 @@ def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatc
         (local_dir / "config.json").write_bytes(b"incorrect" if defect == "config" else b"config")
 
     def download(repo, *, filename, revision, local_dir):
+        assert defect != "config", "invalid metadata must prevent weight transfers"
         assert repo == "fixture" and revision == "pinned" and filename in want["safetensors_sha256"]
         if filename == "last.safetensors":
             assert checked.wait(5), "verification waited for the whole checkpoint"
@@ -376,7 +381,7 @@ def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatc
                 return
         (local_dir / filename).write_bytes(b"bad" if defect == "corrupt" else filename.encode())
 
-    verify = F.check_shard
+    verify = F.hub.check_shard
 
     def check(path, digest):
         result = verify(path, digest)
@@ -384,7 +389,7 @@ def test_checkpoint_checks_completed_shards_during_download(tmp_path, monkeypatc
             checked.set()
         return result
 
-    monkeypatch.setattr(F, "check_shard", check)
+    monkeypatch.setattr(F.hub, "check_shard", check)
     hub = types.SimpleNamespace(snapshot_download=metadata, hf_hub_download=download)
     monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
     if defect == "none":
@@ -447,3 +452,268 @@ def test_replay_summary_only_publishes_known_divergence_categories():
         assert F.failure_reason("close", item) == "launch-diverged"
     first["divergence_kind"] = "private"
     assert F.failure_reason("replay", item) == "launch-diverged"
+
+
+def test_invalid_request_range_fails_before_checkpoint_staging(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "__call__", lambda *a: pytest.fail("entered GPU job"))
+    with pytest.raises(ValueError, match="LO-HI"):
+        F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+                "--phases", "checkpoint record", "--workloads", "1x8-2x4"])
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ("stable", None), ("drift", "stock-drift-1-2"), ("second", "stock-drift-2"),
+    ("short", "invalid-stock-plan"), ("launch", "invalid-stock-launch"),
+    ("namespace", "reused-stock-digest"), ("count", "invalid-stock-evidence"),
+    ("digest", "invalid-stock-repeats"), ("inputs", "invalid-stock-repeats"),
+    ("repeat", "invalid-stock-evidence"), ("missing", "invalid-stock-plan"),
+])
+def test_stock_only_gate_checks_live_results_before_cleanup(tmp_path, monkeypatch, change, reason):
+    j = job(tmp_path, ["plain"], require_stable_stock=True, prefix_policy="isolated", stock_scheduler="default",
+            prompt_profile="original,shipping,shipping,original")
+    j.workloads = ",".join(["1x256x1"] * 4)
+    listed = F.traffic.workloads(j.workloads, prompt_profile=j.prompt_profile)
+    traffic = F.traffic.Traffic(model="m", vocabulary=154880, prefix_policy="isolated",
+                                transform=lambda _, ids: list(reversed(ids)))
+    rows = traffic.preview(listed, None, warmup=True)
+    for w, row in zip(listed, rows, strict=True):
+        row.update(workload=w._asdict(), warmup_s=1, served=dict(requests=1, output_tokens=1, wall_s=1,
+                   tokens_per_s=1, latency_p50_s=1, latency_p90_s=1), outputs=["tokens:" + "a" * 64])
+        row["pass"] = True
+    doc = dict(arm="plain", workloads=rows, launch=dict(arguments={"seed": 0}, environment={}),
+               provenance=dict(warmup=True, engine={"seed": 0}, stock_scheduler="default", prefix_policy="isolated",
+                               workload_plan=[[w.name for w in listed]]))
+    if change in ("drift", "second"):
+        rows[2]["outputs"] = ["tokens:" + "b" * 64]
+    if change == "drift":
+        rows[3]["outputs"] = rows[2]["outputs"]
+    if change == "short":
+        rows.pop()
+    if change == "launch":
+        doc["launch"]["arguments"]["max_num_seqs"] = 8
+    if change == "namespace":
+        rows[1]["warmup_sha256"] = rows[0]["warmup_sha256"]
+    if change == "count":
+        for row in rows:
+            row["served"]["output_tokens"] = 2
+    if change == "digest":
+        rows[0]["outputs"] = ["bad"]
+    if change == "inputs":
+        rows[3]["requests_before_isolation_sha256"] = "a" * 64
+    if change == "repeat":
+        rows[3]["repeat"] = 0
+
+    def run(*args):
+        if change != "missing":
+            F.write_json(j.out / "plain" / "plain.json", doc)
+        return 0
+
+    monkeypatch.setattr(j, "phase", lambda name: ([], {}, []))
+    monkeypatch.setattr(F, "RUN", run)
+    result = j.go("plain", {})
+    assert result["pass"] is (reason is None) and result["reason"] == reason
+
+
+def test_stock_check_rejects_other_arms_or_singletons_before_launch(tmp_path):
+    for phases, error in (("plain record", "only the current plain"), ("plain", "two repeats")):
+        with pytest.raises(SystemExit, match=error):
+            F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+                    "--phases", phases, "--workloads", "1x8x2", "--require-stable-stock"])
+
+
+def test_recorder_comparison_requires_current_phases_and_repeats(tmp_path):
+    j = job(tmp_path, ["settings", "record", "figures"], require_recorder_pairs=True)
+    argv = j.phase("figures")[0]
+    assert argv[argv.index("--require-recorder-pairs") + 1] == j.workloads
+    assert "--require-paired" not in argv and "--plain" not in argv
+    args = ["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL, "--require-recorder-pairs"]
+    for phases in ("settings record", "plain record figures", "record figures settings", "settings figures"):
+        with pytest.raises(SystemExit, match="current settings and record"):
+            F.main([*args, "--phases", phases])
+    with pytest.raises(SystemExit, match="at least two"):
+        F.main([*args, "--phases", "settings record figures", "--workloads", "1x8x2"])
+
+
+def test_recorder_figures_do_not_mask_a_failed_replay(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "go", lambda self, name, env: R.row(name, name != "replay"))
+    j = job(tmp_path, ["settings", "record", "close", "replay", "figures"], require_recorder_pairs=True)
+    assert j({}) == 1
+    assert j.rows["figures"]["pass"] is True and j.summary()["ok"] is False
+
+
+def test_hub_jobs_repeat_the_model_path_without_reusing_weights(tmp_path, monkeypatch):
+    seen = []
+
+    def run(job, env):
+        stage = job.staged()
+        assert stage.parent == tmp_path and stage.stat().st_mode & 0o777 == 0o700
+        assert not list(stage.iterdir())
+        seen.append(stage)
+        (stage / "config.json").write_text("job-local")
+        return 0
+
+    monkeypatch.setattr(F.Job, "__call__", run)
+    for name in ("a", "b"):
+        assert F.main(["job", "--job", name, "--out", str(tmp_path / name), "--configuration", HUB,
+                       "--phases", "checkpoint", "--checkpoint-stage", str(tmp_path)]) == 0
+        assert not seen[-1].exists()
+    assert seen[0] == seen[1]
+
+
+def test_staging_never_adopts_an_existing_entry(tmp_path):
+    first = F.private_stage(tmp_path, HUB)
+    second = F.private_stage(tmp_path, HUB)
+    assert second != first
+    first.rmdir()
+    first.symlink_to(second, target_is_directory=True)
+    marker = second / "owner"
+    marker.touch()
+    third = F.private_stage(tmp_path, HUB)
+    assert third not in (first, second) and not list(third.iterdir())
+    assert first.is_symlink() and marker.exists()
+
+
+def test_staging_identity_includes_manifest_and_build(tmp_path, monkeypatch):
+    config = F.supported()[HUB]
+    monkeypatch.setattr(F, "supported", lambda: {HUB: config})
+    manifest = {"safetensors_sha256": {"weights": "a"}}
+    monkeypatch.setattr(F, "pin", lambda *args: manifest)
+
+    def path():
+        directory = F.private_stage(tmp_path, HUB)
+        directory.rmdir()
+        return directory
+
+    original = path()
+    manifest["safetensors_sha256"]["weights"] = "b"
+    changed = path()
+    config["build"]["vllm"] = "different"
+    assert len({original, changed, path()}) == 3
+
+
+def test_failed_stage_cleans_only_the_jobs_fallback(tmp_path, monkeypatch):
+    occupied = F.private_stage(tmp_path, HUB)
+    marker = occupied / "owner"
+    marker.touch()
+
+    def fail(job, env):
+        assert job.staged() != occupied
+        (job.staged() / "partial").touch()
+        raise RuntimeError("interrupted download")
+
+    monkeypatch.setattr(F.Job, "__call__", fail)
+    with pytest.raises(RuntimeError, match="interrupted download"):
+        F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", HUB,
+                "--phases", "checkpoint", "--checkpoint-stage", str(tmp_path)])
+    assert list(tmp_path.iterdir()) == [occupied] and marker.exists()
+
+
+def test_generated_checkpoints_keep_random_paths(tmp_path):
+    first = F.private_stage(tmp_path, SMALL)
+    first.rmdir()
+    assert F.private_stage(tmp_path, SMALL) != first
+
+
+def test_hook_control_is_record_only_and_checks_before_staging(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    (tmp_path / "config.json").write_text("{}")
+    commands = []
+    monkeypatch.setattr(F.Job, "__call__", lambda self, env: commands.append(self.phase("record")[0]) or 0)
+    args = ["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+            "--checkpoint", str(tmp_path), "--hook-control", "--prefix-policy", "isolated"]
+    for phases, workloads in (("plain record", "1x1x1,1x1x1"), ("record", "1x1x1"),
+                              ("record", "1x1x1,1x1x1,1x1x2/3,1x1x2/3")):
+        with pytest.raises((ValueError, SystemExit), match="hook-control"):
+            F.main([*args, "--phases", phases, "--workloads", workloads])
+    assert not commands
+    assert F.main([*args, "--phases", "record close replay", "--workloads", "1x1x1,1x1x1"]) == 0
+    assert len(commands) == 1 and "--hook-control" in commands[0]
+
+
+@pytest.mark.parametrize("suffix", ["-decode18", "-decode-through-10"])
+def test_inherited_checkpoint_uses_a_distinct_stable_stage(tmp_path, monkeypatch, suffix):
+    from verity_vllm.configuration import load
+
+    entries = F.supported()
+    variant = HUB + suffix
+    assert entries[variant]["capture_sizes"] == list(load(variant).capture_sizes)
+    monkeypatch.setattr(F, "supported", lambda: entries)
+    original = F.private_stage(tmp_path, HUB)
+    original.rmdir()
+    extra = F.private_stage(tmp_path, variant)
+    extra.rmdir()
+    assert extra != original
+    assert F.private_stage(tmp_path, variant) == extra
+    entries[HUB]["build"]["vllm"] = "changed"
+    extra.rmdir()
+    assert F.private_stage(tmp_path, variant) != extra
+
+
+def test_client_limit_reaches_all_local_arms_and_both_figures_checks(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    (tmp_path / "config.json").write_text("{}")
+    expected = "8x256x32@1/256,8x256x32@1/256"
+
+    def check(j, env):
+        for arm in ("plain", "settings", "record"):
+            argv, _, _ = j.phase(arm)
+            assert argv[argv.index("--workloads") + 1] == expected
+        argv, _, _ = j.phase("figures")
+        for flag in ("--require-paired", "--require-recorder-pairs"):
+            assert argv[argv.index(flag) + 1] == expected
+        return 0
+
+    monkeypatch.setattr(F.Job, "__call__", check)
+    assert F.main(["job", "--out", str(tmp_path), "--job", "serial", "--configuration", HUB,
+                   "--checkpoint", str(tmp_path), "--phases", "plain settings record figures",
+                   "--workloads", "8x256x32,8x256x32", "--max-concurrency", "1",
+                   "--prompt-profile", "extract", "--require-paired", "--require-recorder-pairs"]) == 0
+
+
+def test_resume_interval_reaches_each_arm_and_replay(tmp_path, monkeypatch):
+    def check(j, env):
+        assert j.workloads == "4x16x24@2/4,1x64x24@1/4"
+        assert j.resume_every == 4
+        return 0
+
+    monkeypatch.setattr(F.Job, "__call__", check)
+    args = ["job", "--out", str(tmp_path), "--job", "resume", "--configuration", HUB,
+            "--checkpoint", str(tmp_path), "--max-concurrency", "2", "--resume-every", "4"]
+    with pytest.raises(SystemExit, match="in order"):
+        F.main([*args, "--phases", "record replay"])
+    args.extend(["--phases", "record close replay"])
+    with pytest.raises(ValueError, match="without"):
+        F.main([*args, "--workloads", "1x1x2/8"])
+    assert F.main([*args, "--workloads", "4x16x24,1x64x24"]) == 0
+
+
+def test_turnover_needs_a_continuing_request_and_another_arrival(tmp_path, monkeypatch):
+    jobs = []
+    monkeypatch.setattr(F.Job, "__call__", lambda job, env: jobs.append(job) or 0)
+    args = ["job", "--out", str(tmp_path), "--job", "turnover", "--configuration", HUB,
+            "--checkpoint", str(tmp_path), "--phases", "record close replay", "--require-turnover"]
+    with pytest.raises(SystemExit, match="--resume-every"):
+        F.main([*args, "--workloads", "4x16x24@2"])
+    args.extend(["--resume-every", "4", "--workloads"])
+    for spec in ("4x16x24@1", "4x16x24", "4x16x24@2,2x16x24@2"):
+        with pytest.raises(ValueError, match="turnover"):
+            F.main([*args, spec])
+    assert not jobs
+    assert F.main([*args, "4x16x24", "--max-concurrency", "2"]) == 0
+    job, = jobs
+    assert job.require_turnover and job.workloads == "4x16x24@2/4"
+
+
+def test_compile_once_requires_an_ordered_current_recording(tmp_path, monkeypatch):
+    jobs = []
+    args = ["job", "--out", str(tmp_path), "--job", "compile", "--configuration", HUB,
+            "--checkpoint", str(tmp_path), "--workloads", "1x64x24", "--compile-once"]
+    monkeypatch.setattr(F.Job, "__call__", lambda job, env: jobs.append(job) or 0)
+    for phases in ("record replay", "close replay record", "record close figures replay", "record close replay replay"):
+        with pytest.raises(SystemExit, match="compile-once"):
+            F.main([*args, "--phases", phases])
+    args.extend(["--phases", "record close replay"])
+    with pytest.raises(SystemExit, match="compile-once"):
+        F.main([*args, "--record", "earlier"])
+    assert F.main(args) == 0
+    assert len(jobs) == 1 and jobs[0].compile_once

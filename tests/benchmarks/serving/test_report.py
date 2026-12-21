@@ -22,13 +22,18 @@ def publish(root: Path, arm: str, seconds: float, **edit) -> None:
            "pass": True, "name": "w", "dataset": "same", "workload": {"concurrency": 1},
            "served": summary([(seconds, 10)], seconds), "outputs": ["tokens:" + "a" * 64],
            "startup_s": 123, "warmup_s": 45, "close_s": 17}
-    write_json(root / arm / f"{arm}.json", {"arm": arm, "provenance": provenance, "workloads": [row, row | {"repeat": 1} | edit]})
+    write_json(root / arm / f"{arm}.json", {"arm": arm, "provenance": provenance,
+               "launch": {"arguments": {"seed": 0}, "environment": {}},
+               "workloads": [row, row | {"repeat": 1} | edit]})
 
 
 def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: Path) -> None:
     for arm, seconds in (("plain", 1), ("settings", 1.25), ("record", 2)):
         publish(tmp_path, arm, seconds)
+    totals = {"steps": 2, "scheduled": 36, "launched": 48, "extra": 12}
+    padding = {**totals, "padded": [{"scheduled": 18, "launched": 24, "steps": 2}]}
     write_json(tmp_path / "close/close.json", {"epochs": [{"epoch": 0, "seconds": 1000, "pass": True,
+                                                           "padding": padding,
                                                            "prechecked": {"accepted": 1, "calls": 5}}]})
     result = report(tmp_path)
     costs = result["comparisons"]
@@ -37,6 +42,7 @@ def test_pairwise_costs_exclude_setup_and_report_precheck_separately(tmp_path: P
     assert costs["record_over_settings"]["w"]["median"]["extra_percent"] == pytest.approx(60)
     assert costs["settings_over_plain"]["w"]["median"]["extra_percent"] == pytest.approx(25)
     assert result["other_phases"]["close"][0]["prechecked"] == {"accepted": 1, "calls": 5}
+    assert result["other_phases"]["close"][0]["padding"] == totals
 
 
 @pytest.mark.parametrize("edit", [{"requests_sha256": "c" * 64}, {"warmup_sha256": "f" * 64},
@@ -103,6 +109,9 @@ def test_replay_coverage_binds_the_measured_epoch_to_every_rank_and_step() -> No
     plan.pop()
     plan[0]["by_rank"][:2] = [2, 4]  # same aggregate, different ranks
     assert "step 0 rank 0" in check(rows)
+    # Even if both documents agree on the offsetting errors, the plan is impossible.
+    shifted = [dict(rows[0], planned=2, aligned=2), dict(rows[1], planned=4, aligned=4), *rows[2:]]
+    assert "planned launch count differs across ranks" in check(shifted)
     plan[0]["by_rank"][:2] = [3, 3]
     assert "close plan" in check([r | {"replay_block": 2} for r in rows])
     assert check(rows, plans_only=True)
@@ -147,6 +156,14 @@ def test_paced_load_only_compares_delivery_and_latency(tmp_path: Path) -> None:
         write_json(path, doc)
     result = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
     assert result["median"] == {"delivered_throughput_ratio": 1, "latency_p50_ratio": 1, "latency_p90_ratio": 1}
+    from benchmarks.serving.benchmark import figures_of
+
+    plain = json.loads((tmp_path / "plain/plain.json").read_text())
+    compact = figures_of(plain, doc, None, None)["w"]
+    assert compact["recording_delivered_throughput_ratio"] == 1
+    for trial in compact["trials"]:
+        assert trial["recording_delivered_throughput_ratio"] == 1
+        assert "recording_throughput_ratio" not in trial
     doc["workloads"][0]["served"]["last_arrival_s"] = 0.5
     write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
@@ -261,13 +278,14 @@ def test_figures_and_report_agree_on_the_entire_series(tmp_path: Path, case: str
         docs[arm] = doc
     compact = figures_of(docs["plain"], docs["record"], None, None)["w"]
     full = report(tmp_path)["comparisons"]["record_over_plain"]["w"]
-    assert compact["trials"][0]["recording_throughput_ratio"] == 0.5
     if case == "complete":
+        assert [t["recording_throughput_ratio"] for t in compact["trials"]] == [0.5, 0.5]
         assert compact["recording_throughput_ratio"] == full["median"]["throughput_ratio"] == 0.5
         assert "recording_excluded" not in compact
     else:
         assert compact["recording_excluded"] == full["excluded"]
         assert "recording_throughput_ratio" not in compact
+        assert all("recording_throughput_ratio" not in trial for trial in compact["trials"])
 
 
 @pytest.mark.parametrize("case", ["complete", "token", "missing", "short", "empty", "drift", "missing_shape"])
@@ -324,3 +342,102 @@ def test_isolated_repeats_exclude_drift_even_when_both_arms_agree(tmp_path: Path
         doc["provenance"]["prefix_policy"] = "isolated"
         write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+
+
+def test_single_rank_replay_rejects_boolean_and_fractional_count_types():
+    from benchmarks.serving.evidence import replay_evidence
+
+    record = {"epoch": 1, "pass": True, "served": {"output_tokens": 1}}
+    close = dict(record, launch_plan=[dict(replay_block=0, step=0, by_rank=[1])])
+    row = dict(replay_block=0, step=0, rank=0, aligned=1, planned=1, tokens=True, served_tokens=1)
+    figure = dict(aligned=1, planned=1, steps=1, steps_tokens_equal=1, rows=[row])
+    replay = dict(record, aligned=figure)
+    assert replay_evidence([record], [close], [replay], 1) is None
+    for bad_figure in (dict(figure, incomplete=True), dict(figure, first_divergence=row),
+                       dict(figure, rows=[None]), dict(figure, rows=[dict(row, divergence_kind="layout")])):
+        assert replay_evidence([record], [close], [dict(replay, aligned=bad_figure)], 1)
+    for invalid in (True, 1.0):
+        for field in ("aligned", "planned", "steps", "steps_tokens_equal"):
+            bad = dict(replay, aligned={**figure, field: invalid})
+            assert replay_evidence([record], [close], [bad], 1)
+        assert replay_evidence([record], [dict(close, epoch=invalid)], [replay], 1)
+        assert replay_evidence([record], [close], [dict(replay, epoch=invalid)], 1)
+
+
+def test_startup_diagnostics_never_sum_ranks_or_repeats(tmp_path):
+    publish(tmp_path, "plain", 1)
+    publish(tmp_path, "record", 2)
+    before = report(tmp_path)
+    assert before["startup"]["plain"] == [{"engine": 0, "startup_s": 123}]
+    key = "d" * 64
+    log = tmp_path / "plain/plain-0.log"
+    log.write_text(f"Using FlashInfer autotune cache file: /private/{key}/autotune_configs.json\n"
+                   f"[Autotuner]: Loaded 19 configs from /private/{key}/autotune_configs.json\n"
+                   f"[Autotuner]: Loaded 18 configs from /private/{key}/autotune_configs.json\n"
+                   f"[Autotuner]: Saved 43 configs to /private/{key}/autotune_configs.json (24 new, 19 from previous config)\n"
+                   f"[Autotuner]: Loaded 99 configs from /private/{'e' * 64}/autotune_configs.json\n"
+                   "Model loading took 12.3 GiB memory and 9.3 seconds\n"
+                   "Model loading took 12.3 GiB memory and 8.6 seconds\n"
+                   "Graph capturing finished in 11 secs, took 1 GiB\n"
+                   "Graph capturing finished in 8 secs, took 1 GiB\n"
+                   "Tuning flashinfer::trtllm_fp8_block_scale_moe:  90%| 9/10 [01:18<00:02, 1s/it]\r"
+                   "Tuning flashinfer::trtllm_fp8_block_scale_moe: 100%| 10/10 [01:19<00:00, 1s/it]\r"
+                   "init engine (profile, create kv cache, warmup model) took 99.21 s\n")
+    after = report(tmp_path)
+    assert after["startup"]["plain"] == [dict(engine=0, startup_s=123, flashinfer_config_digest=key,
+        flashinfer_configs_loaded_max=19, flashinfer_configs_saved_max=43, model_load_max_s=9.3, graph_capture_max_s=11, moe_tuning_max_s=79, engine_init_s=99.21)]
+    assert before["comparisons"] == after["comparisons"]
+    log.write_text(log.read_text() * 2)
+    assert report(tmp_path)["startup"] == before["startup"]
+
+
+@pytest.mark.parametrize("case", ["no-stock", "drifting-stock", "settings-drift", "different-ids",
+                                  "different-env", "missing-launch", "different-args", "missing-settings"])
+def test_recorder_cost_has_an_independent_strict_denominator(tmp_path, case):
+    from benchmarks.serving.benchmark import main
+
+    spec = "1x8x10,1x8x10"
+    name = "1x8x10@1/256"
+    for arm, seconds in (("plain", 1), ("settings", 2), ("record", 3)):
+        if (case == "no-stock" and arm == "plain") or (case == "missing-settings" and arm == "settings"):
+            continue
+        publish(tmp_path, arm, seconds)
+        path = tmp_path / arm / f"{arm}.json"
+        doc = json.loads(path.read_text())
+        doc["provenance"].update(workload_plan=[[name, name]], stock_scheduler="matched")
+        doc["launch"] = dict(arguments={"seed": 0}, environment={})
+        for row in doc["workloads"]:
+            row["name"] = name
+            if case == "different-ids" and arm == "record":
+                row["outputs"] = ["tokens:" + "b" * 64]
+        if (case, arm) in (("drifting-stock", "plain"), ("settings-drift", "settings")):
+            doc["workloads"][1]["outputs"] = ["tokens:" + "c" * 64]
+        if case == "different-env" and arm == "record":
+            doc["launch"]["environment"]["FLAG"] = "1"
+        if case == "different-args" and arm == "settings":
+            doc["launch"]["arguments"]["extra"] = 1
+        if case == "missing-launch":
+            del doc["launch"]
+            del doc["provenance"]["stock_scheduler"]
+        write_json(path, doc)
+
+    args = ["figures", "--plain", str(tmp_path / "plain/plain.json"), "--store", str(tmp_path / "record"),
+            "--settings", str(tmp_path / "settings/settings.json"), "--out", str(tmp_path)]
+    accepted = case in ("no-stock", "drifting-stock")
+    assert main([*args, "--require-recorder-pairs", spec]) == (0 if accepted else 1)
+    result = json.loads((tmp_path / "result.json").read_text())[name]
+    if accepted:
+        assert result["record_over_settings_pairs"] == 2
+        assert result["record_over_settings_throughput_ratio"] == pytest.approx(2 / 3)
+        assert "recording_throughput_ratio" not in result
+        assert main([*args, "--require-recorder-pairs", spec, "--require-paired", spec]) == 1
+    else:
+        assert "record_over_settings_throughput_ratio" not in result
+
+
+def test_unreadable_log_keeps_engine_time_without_publishing_the_path(tmp_path):
+    from benchmarks.serving.startup import engines
+
+    (tmp_path / "plain/plain-0.log").mkdir(parents=True)
+    rows = engines(tmp_path, "plain", [{"engine": 0, "startup_s": 123}])
+    assert rows == [{"engine": 0, "startup_s": 123, "log_read_error": "IsADirectoryError"}]

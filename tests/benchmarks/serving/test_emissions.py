@@ -60,3 +60,13 @@ def test_offline_checks_no_private_prompt_needed(epoch: Layout) -> None:
         with pytest.raises(ValueError):
             verify(epoch.directory, record, counts)
         path.write_bytes(original)
+
+
+def test_crossing_is_per_completion_and_excludes_the_control(epoch: Layout) -> None:
+    record = dict(boundary_tokens=1, recorded_requests=[2, 1], served={"requests": 2},
+                  outputs=[token_digest([[6, 5]]), token_digest([[8, 9]])])
+    # Request 2 crosses a boundary, but request 1 emits both tokens in one step.
+    with pytest.raises(ValueError, match="request 1 emitted tokens in only one"):
+        verify(epoch.directory, record, {0: 1, 1: 3, 2: 1}, resume_every=2)
+    epoch.emitted(1).write_bytes(emitted_pairs(1, [8]) + emitted_pairs(2, [9]))
+    verify(epoch.directory, record, {0: 1, 1: 2, 2: 2}, resume_every=2)

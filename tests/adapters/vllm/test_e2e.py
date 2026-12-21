@@ -1099,6 +1099,7 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     replays = [b for b in blocks if isinstance(b, ReplayBlock)]
     applied = [b for b in blocks if isinstance(b, Application)]
     assert [(b.boundary, b.steps) for b in replays] == [(0, range(0, 2)), (1, range(2, 4))]
+    assert list(M.scheduled_positions(epoch)) == [(1, 1)] * 4
     assert {a.call.step for a in applied} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)
@@ -2031,3 +2032,72 @@ def test_block_emissions_handle_restore_gaps_bursts_and_finish(tmp_path: Path) -
     path.write_bytes(emitted_pairs(5, [4]) + emitted_pairs(4, [5]))
     with pytest.raises(Refused, match="out-of-order"):
         M._Emissions(epoch).step(NS(step=4))
+
+
+def test_deferred_capture_closes_and_replays_on_a_warm_engine(tmp_path: Path) -> None:
+    x = extensions(False)
+    c, a = adapter(tmp_path, 3, x)
+    epoch = a.begin_epoch()
+    store = tmp_path / "store"
+    recorder = plugin.Recorder(c, store, 3, {}, x.serving(BUILD), deferred=True)
+    v = Vllm(c, x, recorder)
+    v.add("warm", [7], 2)
+    v.step()
+    v.step()
+    assert not v.requests and recorder.trace is None and not (store / "0").exists()
+    store.mkdir(exist_ok=True)
+    (store / "start").touch()
+    v.add("timed", [5, 6], 2)
+    (store / "start").unlink()
+    v.step()
+    v.step()
+    with pytest.raises(Refused, match="epoch-open"):
+        epoch.end_epoch()
+    v.step()
+    epoch.end_epoch()
+    epoch.materialize_io(epoch.blocks)
+    rows = M.aligned(epoch)
+    assert {(r.step, r.rank) for r in rows} == {(s, q) for s in range(2) for q in range(3)}
+    assert all(r.planned > 0 and r.aligned == r.planned and r.reason is None for r in rows)
+
+
+@pytest.mark.parametrize("busy", ["requests", "batch"])
+def test_deferred_capture_refuses_work_in_flight(tmp_path: Path, busy: str) -> None:
+    x = extensions(False)
+    c, _ = adapter(tmp_path, 1, x)
+    store = tmp_path / "store"
+    store.mkdir(exist_ok=True)
+    v = Vllm(c, x, plugin.Recorder(c, store, 3, {}, x.serving(BUILD), deferred=True))
+    if busy == "requests":
+        v.add("warm", [7], 2)
+    else:
+        v.batch_queue = [object()]  # type: ignore[assignment]
+    (store / "start").touch()
+    with pytest.raises(Refused, match="drained engine"):
+        v.step()
+    assert not (store / "0").exists()
+
+
+def test_deferred_capture_keeps_warm_cache_rows_on_all_ranks(tmp_path: Path) -> None:
+    x = extensions(False)
+    c, _ = adapter(tmp_path, 3, x)
+    store = tmp_path / "store"
+    store.mkdir(exist_ok=True)
+    recorder = plugin.Recorder(c, store, 3, {}, x.serving(BUILD), deferred=True)
+    v = Vllm(c, x, recorder)
+    assert not recorder.due(v)
+    block = v.pool.blocks[1]
+    allocate = API.wrappers(recorder)["block-pool-new-blocks"](lambda pool: [block])
+    allocate(v.pool)
+    block._block_hash, block._block_hash_num_tokens = b"warm", ENGINE["block_size"]
+    v.pool.cached_block_hash_to_block._cache[b"warm"] = block
+    for rank, cache in enumerate(v.kv):
+        cache[1].fill_(rank + 1)
+    (store / "start").touch()
+    assert recorder.due(v)
+    recorder.boundary()
+    layout = Layout(store / "0")
+    state = B.read_boundary(layout, 0)
+    assert state.rows == {1: 0}
+    for rank, cache in enumerate(v.kv):
+        assert list(B.read_rows(layout, state, rank)) == [((1,), 0, cache[1].numpy().tobytes())]

@@ -1,18 +1,171 @@
 # Comparing vLLM serving with and without recording
 
-Run these phases from the repository root with the checkout on `PYTHONPATH`. Use separate
-output directories for each run. Start with the [CPU report](#analyze-a-published-session-on-cpu)
-if the phase files already exist.
+GLM-5.3 serves requests through vLLM while the [adapter](../../adapters/vllm/README.md)
+records the scheduler's decisions. **Can a second engine reproduce the
+recording? How much serving capacity does recording cost at the same latency
+limits?** A run can answer one question without answering the other.
+
+## Start here
+
+- **No GPU needed.** [Preview the requests](#rehearse-requests-on-cpu), then
+  [run the simulated server tests](#try-it). Both use the benchmark's own code.
+- **Review a run.** [Analyze its phase files](#analyze-a-published-session-on-cpu).
+  Start with exclusions. An equal number of completions can hide different tokens.
+- **Trace a mismatch.** Follow [one plan from the scheduler to the second engine](../../adapters/vllm/README.md#how-it-works).
+  Find the first differing step, rank and launch before aggregating the run.
+- **Measure overhead.** [Choose the stock scheduler](#calibrate-the-stock-scheduler),
+  [match warm trials](#warm-engines-and-prefix-reuse) and
+  [compare offered rates](#compare-a-grid-of-offered-rates).
+
+## Review status
+
+The recording, close and replay paths are implemented for the
+[listed configurations](../../adapters/vllm/README.md#status).
+Full-model recovery across replay blocks and sustained capacity relative to
+optimized stock remain open checks. The seven-layer model exercises the same
+draft and cache paths with generated weights. It cannot establish full-model
+behavior across ranks.
+
+| Question | Evidence to require |
+| --- | --- |
+| Did the recording close? | Every measured epoch has a complete compiler plan bound to the recorded advice. Report circuit precheck acceptances and refusals separately. |
+| Is replay exact? | Match HTTP token IDs to recorded emissions per request, then match tokens and every planned launch on every rank at every step. Require nonempty evidence. |
+| Did active requests survive a checkpoint? | [Require each completion to span replay blocks](#checkpoint-and-resume). Check simultaneous draft verification and, for turnover, a new arrival joining a continuing request. |
+| What does recording cost? | Compare repeated, matched requests on warm engines. Use `plain` for stock, `settings` for the configured engine without recording and `record` for the same engine settings with recording. |
+
+For the serving comparison, keep startup, warmup, drain, close and replay outside
+the [measurement window](#fixed-observation-window). Measure successful output
+tokens per second, p95 time to first token and p95 time per subsequent token at equal
+offered load. A growing queue or unstable output IDs leave the comparison open.
+[Replay timing](#replay-timing) answers a separate resource question.
+
+## Rehearse requests on CPU
+
+From the repository root in the project environment, preview two repeats on
+one engine per configuration. `3x16x4` means three requests, each with a 16-token prompt
+and four output tokens. The command prints the plan without loading weights.
 
 ~~~sh
-python benchmarks/serving/benchmark.py plain  --configuration C --checkpoint DIR --stock-topk BUILD --out OUT
-python benchmarks/serving/benchmark.py settings --configuration C --checkpoint DIR --out OUT
-python benchmarks/serving/benchmark.py record --configuration C --checkpoint DIR --store STORE --out OUT [--workloads LIST]
-python benchmarks/serving/benchmark.py close  --store STORE --out OUT              # no GPU
-python benchmarks/serving/benchmark.py replay --store STORE --checkpoint DIR --out OUT [--blocks I,J|all]
-python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --store STORE --out OUT   # no GPU
-python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
+python -m benchmarks.serving.traffic --vocabulary 154880 --workloads 3x16x4,3x16x4 \
+  --response-mode stream --prefix-policy isolated
 ~~~
+
+The preview reports engine order, occurrence, counts, dataset identity, final arrival and SHA-256 digests.
+Compare `requests_sha256` and `warmup_sha256` with each arm's corresponding rows. These cover
+ordered wire bodies (excluding the machine-local model path) and arrival offsets when paced.
+With isolated prefixes the wire hashes change between repeats. The hashes before isolation
+should agree for identical inputs. Output equality still requires the actual token IDs.
+
+`traffic.py` owns request preparation, grouping and hashing. `protocol.py` owns CLI options,
+engine invocation arguments and window rules. `benchmark.py` owns engine lifetime and records
+the evidence from the same preparation path. `session.py` validates the workload list before
+starting the build or staging the checkpoint.
+
+### Readable first-token control
+
+Uniform random token IDs are useful for shape stress but can include control tokens.
+To isolate content, compare identical `Rx256xO` plans under the default `original` profile
+and `--prompt-profile shipping` (shell variable `SERVING_PROMPT_PROFILE`). The latter
+asks which city a truck is headed to using a synthetic 16-row shipping manifest. It
+uses the same prompt length, request seed, output budget, arrival times and cache policy.
+The reference city with its leading space encodes as one ordinary token after the question.
+A generation budget of one tests the first output token. Longer budgets continue past the
+reference answer. Use this control to test repeatability. Quality and representative traffic require separate tests.
+
+~~~sh
+python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokenizer.json \
+  --workloads 1x256x1,8x256x1,1x256x1,8x256x1 --prompt-profile shipping \
+  --prefix-policy isolated --response-mode stream
+~~~
+
+Run the round-trip regression with `python -m pytest tests/benchmarks/serving/test_prompts.py --glm53-tokenizer DIR/tokenizer.json`.
+Both readable profiles need the `tokenizers` package and the pinned GLM-5.3 tokenizer for CPU preview.
+The live runner reads it from the checkpoint. A mismatched file, wrong shape or special token
+fails the run. The profile is part of launch provenance. Uniform and readable passes cannot
+form a performance pair.
+
+### Multi-token extraction control
+
+Use `--prompt-profile extract` with `Rx256x32` to ask for all 16 destinations in
+dock order. For identical source tokens, `shipping` and `extract` use the same
+manifest. Only the question and answer prefix change. The pinned tokenizer must
+encode the prompt in 256 tokens and the reference list in 32 more, including
+the final period. The reference checks the fixture. It never enters the request,
+constrains generation or substitutes for comparing the actual emitted token IDs.
+A stable wrong answer can still pass a repeatability check.
+
+~~~sh
+python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokenizer.json \
+  --workloads 1x256x32,1x256x32,1x256x32 --prompt-profile extract \
+  --prefix-policy isolated --response-mode stream
+~~~
+
+For closed-loop latency, add `--max-concurrency 1` to both the traffic preview
+and `session.py job`. For example, `8x256x32` becomes `8x256x32@1/256`.
+Each pass still serves eight distinct prompts. With no scheduled arrivals, the
+next request starts after the previous one finishes. This measures sequential
+service latency, not peak throughput. The limit never increases an existing
+`@C` value and leaves vLLM batching settings unchanged. With scheduled traffic,
+the client may queue requests, so check dispatch lag before interpreting latency.
+
+### Comparing prompt profiles
+
+To test whether repeat drift depends on input content, pass one profile per workload.
+This example runs four conditions in forward then reverse order on one engine per arm.
+Each condition has two timed repeats and two independent warmups. The default profile
+keeps its existing workload name. Readable workloads add `-shipping` before any rate
+suffix, so repeat matching and cache namespaces distinguish them.
+
+~~~sh
+python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokenizer.json \
+  --workloads 1x256x1,8x256x1,1x256x1,8x256x1,8x256x1,1x256x1,8x256x1,1x256x1 \
+  --prompt-profile original,original,shipping,shipping,shipping,shipping,original,original \
+  --prefix-policy isolated --response-mode stream
+~~~
+
+For a live comparison, pass the same plan to the session. Standalone strict figures
+also need the profile plan. Inspect repeat stability within each condition before
+interpreting differences between arms. Two repeats can expose a mismatch. They
+provide little information about its frequency.
+
+For a stock-only diagnostic, run `session.py job` with `--require-stable-stock`,
+`--phases "build ties checkpoint plain"`, and at least two passes of each condition.
+The session checks launch arguments, workload order, warmup evidence, request fingerprints
+and ordered completion token digests before removing scratch. With isolated prefixes
+every warmup and timed wire digest must be unique. A failed check such as
+`stock-drift-1-4` means timed outputs varied for the first and fourth distinct
+conditions in engine order. In the example those are random single-request and
+readable eight-request passes. An invalid or incomplete series cannot establish
+drift. A clean run establishes repeatability only for its observed trials.
+After stable repeats, isolated unpaced fixed-size synthetic trials also compare
+the first request alone and under concurrency on the same engine. The prompt
+profile and lengths must match. The first request fingerprint must agree before
+salting. `stock-load-1-2` means its ordered completion changed between those
+conditions. Each pair needs stable repeats on both sides. For example,
+`stock-drift-1-load-3-4` reports instability in condition 1 and a load-dependent
+difference between stable conditions 3 and 4. No comparison involving condition 1
+is inferred. The run fails on either finding. Long failure lists exceeding 40
+characters collapse to `stock-multiple-failures`. These observations cannot
+identify the server's internal batch or the cause.
+Use `--require-paired` separately for performance comparisons.
+
+### Diagnose first-token instability
+
+For a local stock server launched by `benchmark.py plain`, add `--probe-margins`
+to a repeated, isolated, unpaced `RxPx1` plan with one boundary interval.
+After all timed trials the same server receives one extra pass per occurrence,
+in the original order. These passes request two top log probabilities, full
+responses and token-ID labels with fresh cache salts. They have no timing rows.
+
+`plain.json` stores the aggregate `margin_probe` by workload. The gap in natural
+log units is the selected log probability minus the largest competing one.
+`changes_from_first_probe` counts changed winners at matching request positions
+relative to the first diagnostic pass. `max_gap_in_changed_pairs` considers both
+sides of those changes. `different_from_timed` compares each diagnostic winner
+to the corresponding timed output. A mismatch limits what the diagnostic can
+explain about the original serving path. Even agreement cannot establish the
+cause of drift. Missing candidate evidence fails the requested probe while
+preserving the timed rows. No probe result qualifies a performance estimate.
 
 ## Interleaved control
 
@@ -34,11 +187,117 @@ observations for `verity bench proving --served OUT`. Paced throughput includes 
 
 ## Serving phases
 
+Run individual phases from the repository root with the checkout on `PYTHONPATH`. Use separate
+output directories for each run.
+
+~~~sh
+python benchmarks/serving/benchmark.py plain  --configuration C --checkpoint DIR --stock-topk BUILD --out OUT
+python benchmarks/serving/benchmark.py settings --configuration C --checkpoint DIR --out OUT
+python benchmarks/serving/benchmark.py record --configuration C --checkpoint DIR --store STORE --out OUT [--workloads LIST]
+python benchmarks/serving/benchmark.py close  --store STORE --out OUT              # no GPU
+python benchmarks/serving/benchmark.py replay --store STORE --checkpoint DIR --out OUT [--blocks I,J|all]
+python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --store STORE --out OUT   # no GPU
+python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
+~~~
+
+### Local HTTP listener
+
+The parent reserves a loopback TCP port before spawning the API server. The
+child inherits only that listener from the launcher alongside standard I/O
+and passes it directly to the pinned vLLM single-worker API. Port zero lets
+the OS choose. An occupied explicit port fails before any worker launches.
+Health probes go directly to the same loopback endpoint. Each engine uses
+its own HTTP/1.1 connection pool. The listener contract covers the benchmark
+HTTP service only. GPU assignment, internal distributed sockets, scratch
+budgets and cache isolation remain separate prerequisites for colocated runs.
+
+### Checkpoint and resume
+
+For a checkpoint and resume test, pass `--resume-every 4` to `session.py job`
+with e.g. `--phases "record close replay" --workloads 1x16x24,4x64x24`
+after staging the checkpoint and selectors. Use workloads without an explicit
+`/EVERY_STEPS`. One recording engine serves both workloads with a boundary
+every four scheduled steps. One replay engine restores each block in turn.
+Replay checks the interval against the close plan and requires **each**
+measured HTTP completion to emit tokens in at least two blocks. A boundary
+control request cannot satisfy the check. A short completion entirely inside
+one block fails this test even if replay matches its tokens. The same audit
+can run with `benchmark.py replay --resume-every 4` on a complete closed store.
+
+For a session that records its own epochs, add `--compile-once` to `session.py job`
+with consecutive `close replay` phases. Each epoch is fully compiled and its
+close result published before the second engine replays that epoch. The
+next epoch can then reuse the compiler's definitions. Only one compiled
+epoch stays live. Both phases run in the replay process with the sum of their
+time limits. The close duration measures compilation and precheck. Replay gets
+the remaining wall time, including engine startup and report I/O. An interrupted
+session with an incomplete close report fails both phases.
+
+For the same behavior on a complete recording, use `benchmark.py replay` with
+`--close-out DIR` and fresh output directories. This mode checks the recording
+plan, compiles each epoch from its advice and checks the replay against that
+fresh close. It cannot select a subset of epochs or consume a prior close report.
+Use the separate commands for independent compilation or CPU-only close.
+
+Use `--sample-storage` on a diagnostic session for `out/storage.json`.
+The session parent samples filesystem capacity at startup, every five seconds
+and before cleanup. Scratch, shared memory and output space can overlap.
+Their sampled peaks include unrelated activity and can miss short allocations.
+Use the initial and minimum available bytes for planning. Never sum the
+three readings or infer a quota or per-job usage from them.
+
+`private_directories` samples allocated regular-file blocks in this session's
+scratch and its temporary checkpoint directory. Hard links count once per
+directory tree. Symlinks, external caches, pre-existing checkpoints and open
+files that have been unlinked are excluded. Failed scans increment the error
+count. The sampled high-water mark is a lower bound. Keep this diagnostic
+off for isolated performance measurements.
+
+`workers` records each recording or replay process at its first worker
+check. It reports rank, CPU affinity count, the smallest visible finite
+cgroup v2 memory limit in bytes and SHA-256 of the 16 assigned CUDA device
+UUID bytes. No PID or raw UUID is included. Missing rows, null device hashes
+and null limits leave the corresponding check unresolved. Compare the TP1
+record and replay hashes within each job, then compare between jobs with
+confirmed overlap. Independently check scheduler and device confinement.
+Neither a host inventory nor a memory limit proves isolation.
+
+Add `--require-decode-batch` to the session to test concurrent speculative
+decoding. After successful replay the session reads the same closed advice
+and writes `decode_batches.json`. Each measured workload must reach its
+requested concurrency in at least two different replay blocks. A request
+counts once per step when the scheduler verified drafts, even if none were
+accepted. Prompt rows, boundary probes, launch padding and placeholder
+drafts for a one-token prefix-cache suffix add nothing. A
+shortfall fails the phase as `decode-batch-short` while preserving the
+individual replay verdicts. This measures whether the test reached a chosen
+width. A saturation study still needs a load sweep.
+
+Use `--require-turnover` to require the same width check plus a change in
+membership across replay blocks. For example, try
+`--workloads 3x16x20-40 --max-concurrency 2 --resume-every 4`. Count a
+replacement once when it arrives after a measured request finishes normally
+and verifies drafts with a continuing request in a later block. That continuing
+request must have verified drafts with the finished request in the earlier
+block. Both steps must reach the requested width. Separate waves and changes
+in row order alone fail this check. `decode_batches.json` reports the number
+of distinct replacement requests without their identifiers.
+
+This exercises preemption, KV restoration and tail recomputation. It does
+not imply a cache hit, peak batch size or a throughput result. The streaming
+`--window` option measures a time interval and is independent of replay blocks.
+
 When a session runs close followed by replay, a successful replay also requires the
 published close plan to agree with every reported rank and step. Before scratch cleanup
 the session checks the recording plan, advice digests, measured epochs and ordered HTTP
 outputs against emitted tokens. The replay phase reports `no-evidence` if this audit fails,
 even when the engine itself returned success. Its epoch rows remain available for diagnosis.
+If some measured epochs exceed the advice limit and all others close successfully,
+a session with its own recording and a requested replay still checks the successful
+epochs. Each refused epoch retains its position with `ran=false` and no rank evidence.
+Both phases and the job fail. The remaining epochs must match their individual
+close plans, stored advice and HTTP emissions. Other close failures stop subsequent replay. With `--compile-once`, already replayed epochs retain their verdicts.
+
 Standalone replay can run without a published close. Use the offline report to check
 coverage in that case.
 
@@ -64,10 +323,10 @@ A workload's row keeps its times apart: `startup_s` (the engine's start to ready
 seed's requests, so that what its sizes compile is compiled; the recording arm's warm-up is an epoch of its own that `close` and
 `replay` leave out; `--no-warmup` serves cold), `served` (the timed pass) and `close_s`; `replay` times its own rows.
 `figures` writes each workload's figures to `OUT/result.json`, with one entry per trial.
-Per-trial ratios are diagnostic. Workload medians require at least two warmed pairs, the full declared workload
+Per-trial ratios and workload medians both require at least two warmed pairs, the full declared workload
 plan, matching requests, stable ordered token IDs across repeats and arms, and the same checks as the offline report.
 An ineligible series retains its trials and lists the reasons in `recording_excluded` or `settings_excluded`.
-At a fixed offered rate the median uses `delivered_throughput_ratio` with the arm prefix.
+At a fixed offered rate both use `delivered_throughput_ratio` with the arm prefix.
 Each trial says whether every request's output is the same in an arm and plain (`outputs_equal`, `first_output_mismatch` for
 record; `settings_outputs_equal`, `settings_first_output_mismatch`): the SHA-256 digest of each request's ordered
 completion token IDs. Missing IDs or disagreement with completion counts fail the pass. Client hashing and validation
@@ -113,8 +372,10 @@ only where it is not. It needs vLLM on the configuration's cards and the tree on
 (`adapters/vllm/ops/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
 recording arm whose engine core ran no recorder is refused.
 
-`close` and `replay` fail where the store holds no epoch to work on, and a replayed epoch fails as `no-evidence` unless every
-step has a row of every rank with at least one planned launch.
+`close` and `replay` fail if the store holds no epoch. Both `replay` and offline `align` compare the returned
+rows with the compiler's launch plan. Every planned step needs one row per rank in the expected replay
+block, with a positive launch count that matches the plan. Ranks must agree on how many tokens they
+checked. A missing step or inconsistent coverage yields `no-evidence`, even if the observed totals agree.
 
 If an unexpected exception interrupts alignment, the epoch fails and `aligned.incomplete` is true.
 The report retains completed rank checks, gives the full planned counts, and leaves the ratio null.
@@ -133,13 +394,28 @@ job can run one phase (`RECORD` and `PLAIN` name the job whose record and plain 
 beside its place, then renames it there. Without `WORK` all of it is the job's and removed. Its header lists its
 inputs; `OUT/summary.json` holds each phase's row with its workloads' or epochs', and what it left in `WORK`.
 
+For a pinned Hub checkpoint, metadata and the config digest are checked before
+any weights transfer. Up to eight downloads overlap with shard verification.
+A failed check stops new downloads while in-flight transfers finish. An existing
+snapshot is checked offline for missing files before hashing. Both paths require
+every shard digest and a final config check.
+
+Without `WORK` or an explicit `CHECKPOINT`, each Hub job exclusively creates a private
+directory under `CHECKPOINT_STAGE` (default `/dev/shm`). The same user, configuration
+and pinned manifest yield the same model path across sequential jobs. This keeps the
+path component of vLLM's tuning key stable. If the name is occupied, the job uses a
+random directory and leaves the existing entry untouched. The weights are still
+fetched, verified and removed for each job. Generated models keep random staging paths.
+
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/serving tests/adapters/vllm/test_e2e.py
+python -m pytest tests/benchmarks/serving
+python -m pytest tests/adapters/vllm/test_e2e.py
 ~~~
 
-The figures' arithmetic, and the same measurement on the simulated vLLM, with no GPU.
+Run the suites separately in the project environment. The first checks the benchmark and report.
+The second exercises recording, close and replay with simulated vLLM on CPU.
 
 ## Replay timing
 
@@ -155,6 +431,19 @@ Run `python -m benchmarks.serving.report PATH_TO_SESSION_OUT --out report.json` 
 Offline analysis requires only Python 3.11+ and the checkout. No dataset installation or engine is needed.
 This reads the phase documents without starting an engine. Exit 1 means no comparison qualified.
 An excluded workload retains its raw observations and the reasons for exclusion.
+
+The `startup` section counts each engine once. When its local vLLM log is available,
+it reports the longest observed model load, graph capture and completed FP8 MoE tuning
+event, plus the engine initialization timer. These intervals overlap. Do not sum them
+or include them in warmed serving latency. Missing events are unknown. The FlashInfer
+configuration digest identifies a tuning key. A matching key alone cannot establish a
+cache hit. `flashinfer_configs_loaded_max` and `flashinfer_configs_saved_max` report
+explicit load and save events for that key, taking the maximum across ranks. A load
+does not prove coverage of every kernel. A missing count is unknown.
+The [pinned implementation](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/model_executor/warmup/flashinfer_autotune_cache.py)
+derives it from vLLM configuration, including the model path. Keep the same verified
+snapshot at a stable path when comparing repeated launches.
+
 The report also lists `repeat_issues` by arm and workload even if only stock results exist.
 A change in ordered token IDs between repeated passes excludes the comparison, including when
 both arms change in the same way. Shared-prefix repeats must reuse timed and warmup request
@@ -170,6 +459,15 @@ includes `recording_pairs` only for qualified series. A missing shape, token mis
 excluded series fails the phase. Without this option, figures remain diagnostic and a
 successful exit alone says nothing about token equality. Replay coverage, settings
 comparisons and circuit precheck remain independent.
+
+To isolate the incremental cost of recording, use `--phases "build ties checkpoint settings record figures"`
+with `--require-recorder-pairs`. This loads two engines sequentially on one staged checkpoint.
+For archived phases, use `benchmark.py figures --settings SETTINGS_JSON --store STORE --out OUT
+--require-recorder-pairs WORKLOADS`. The settings and recording arms must have identical declared
+launch arguments and environment, complete warmed trials and matching ordered token IDs.
+The `record_over_settings` fields use settings as the denominator. They cannot establish
+total overhead against optimized stock. With all three arms, pass both strict flags to require
+both comparisons. Stock drift still fails `--require-paired` even if recorder pairs qualify.
 
 Before engine startup each arm publishes the planned workload names in execution order, grouped by engine.
 A report requires all planned rows on the declared engines, even when two interrupted runs have identical
@@ -209,7 +507,9 @@ is part of provenance. The request digest includes the actual stream flags and u
 | Interface | Responsibility |
 |---|---|
 | [ServingTrial](protocol.py) | Carry the same request, timing and cache policy into each arm. |
+| [Traffic](traffic.py) | Construct timed and warmup batches with the same wire fingerprints in preview and execution. |
 | [Transport.post](client.py) | Submit one body. The client owns scheduling, timestamps, validation and aggregation. |
+| [Loopback](transport.py) | Reuse HTTP/1.1 connections within one server lifetime, with one request in flight per connection. |
 | [completion](streaming.py) | Decode the pinned vLLM single-choice completions stream. Normalize token IDs for the same post-pass digest as full responses. |
 | [bind and verify](emissions.py) | Match HTTP completions to local prompts and audit the posted outputs against replay. |
 | [evidence](evidence.py) | Share output pairing and rank-by-rank checks between live guards and offline review. |
@@ -219,6 +519,11 @@ The [pinned server](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77
 sends one JSON object per data line. The client requires generated IDs, a successful finish, final
 usage with the matching token count, and the terminal marker. It ignores prompt IDs and heartbeats.
 No text reconstruction is used.
+
+The local transport uses the same pool for warmup and timed passes on one engine. A new engine
+gets a fresh pool. Responses are drained before reuse, including the final chunk of an SSE stream.
+A failed POST ends that request without retry or redirect. The transport identifier is recorded in
+provenance so a pooled run cannot qualify against a legacy per-request connection run.
 
 - `ttft_p95_s` measures time to the first generated ID observed by the client. Paced trials include
   dispatch lag. Unpaced trials start at dispatch.
@@ -325,9 +630,15 @@ cache reuse or drafting is a potential explanation for timing changes.
 
 ### Screen one offered load
 
-Pass `--limits limits.json` to the offline report with exactly three positive numbers in
+Pass `--limits limits.json` to the offline report with positive limits in
 seconds. Set `ttft_s` and `tpot_s` from the service objectives and `dispatch_s` from the
-load generator's permitted scheduling error. Freeze these limits before comparing arms.
+load generator's permitted scheduling error. Optionally set `max_chunk_gap_s` to bound the
+longest pause between token-bearing events for any request scheduled in the window, including
+its drain. A single burst has zero gap. A long pause can violate this limit even when the
+request's mean decode interval is small. This measures client-visible delivery and includes
+network and client effects. Missing gap evidence is inconclusive when the limit is enabled.
+
+Freeze these limits before comparing arms.
 The same thresholds apply to stock and recording. Without a file the report remains descriptive.
 
 - `window_waiting_start` and `window_waiting_end` count requests due but still waiting for a
@@ -353,7 +664,7 @@ telemetry to resolve them.
 ### Compare a grid of offered rates
 
 Run `python -m benchmarks.serving.sweep SESSION_A SESSION_B ... --limits limits.json --out sweep.json`
-from the checkout. Supply separate session directories at distinct rates. The command rechecks
+from the checkout. Supply separate session directories at distinct rates, or [one shared-engine session](#several-offered-loads-per-warm-engine). The command rechecks
 each archive, including recorded emissions. Keep the request list long enough to cover the
 window even at the highest rate. Use the same clock seed, window, request bodies, warmups,
 cache policy, builds, launch settings and hardware. Every rate must reproduce the same
@@ -408,6 +719,34 @@ A one-token request can wake the engine to close an epoch. The recorder opens th
 it schedules that request. Each recorded row lists these leading `boundary_tokens`. They count toward
 replay coverage and stay outside the timed HTTP workload. `warmup_close_s` measures closing warmup
 separately from warmup itself. Older published rows lack this split.
+
+### Diagnose trace writing on one loaded engine
+
+For a fresh private store, run the recording phase with repeated workloads, for example
+
+```sh
+python benchmarks/serving/benchmark.py record --configuration "$CONFIGURATION" \
+  --checkpoint "$CHECKPOINT" --store "$STORE" --out "$OUT" \
+  --hook-control --warmup --prefix-policy isolated --workloads 1x8x2,1x8x2
+```
+
+The same option on `session.py job` requires recording as the only serving arm.
+Use one boundary interval and at least two repeats per workload. Close and replay
+as usual. All inputs must be approved for recording, including the unrecorded
+passes whose KV rows can survive into the first snapshot.
+
+The engine first runs the entire workload plan with pins and allocation tracking
+active but no trace. After all responses finish, it activates recording for the
+next warmup. The first snapshot and warmup close finish before the timed pass.
+Only the recorded trials enter close and replay.
+
+In `record.json`, `hook_control` holds the earlier measurements and
+`trace_over_hook_control` compares the later trials with the corresponding
+controls. Check for issues per workload. All repeats must match ordered output
+IDs and pre-isolation inputs, with distinct wire fingerprints. These fixed-order
+ratios are diagnostic. They include time-order effects, exclude the installed
+hooks' common cost and say nothing about replay correctness. The provenance flag
+keeps this protocol separate from the independent stock and settings comparisons.
 
 ## Collect observations for offline diagnosis
 
@@ -483,5 +822,56 @@ it before the next. Every rate must cover the whole measurement window. Cache sa
 repeat indices and comparisons use the workload name including its `~rate` suffix.
 The strict figures check binds the rate plan to the requested order. Use the full
 phase report for this mode. A transport that only preserves unsuffixed shape names
-cannot identify each load by name. The cross-session sweep accepts single-rate
-sessions only. This screen alone cannot establish saturated production capacity.
+cannot identify each load by name. For a single warm session, run the same sweep command with one directory.
+
+~~~sh
+python -m benchmarks.serving.sweep SESSION --limits limits.json --out sweep.json
+~~~
+
+Use one workload shape, a common timing seed, isolated cache namespaces and at least three
+repeats at each of two or more rates. Every rate must have the same repeat count. The sweep
+checks ordered output IDs and the timed and warmup content hashes before cache isolation
+and scheduling. Wire hashes must remain distinct across the session. Exact replay, matching
+arms and valid window measurements are still required. Old multi-rate sessions lacking these
+content hashes retain per-rate reports only.
+
+The report preserves the rate order. Alternate or counterbalance the order to expose drift.
+Each point describes the measured session with pauses for warming and draining between passes.
+A bracket does not establish saturation or production capacity.
+
+### Testing the cost of graph padding
+
+Three simultaneous requests verifying five drafts plus one target position each
+need 18 positions. The default TP8 grid rounds 18 up to 24. The compiler charges
+advice for inputs that padding rows read without a producer. Four requests use
+all 24 positions and can therefore cost less to close.
+
+The experimental profiles in [supported.toml](../../adapters/vllm/supported.toml)
+extend the full-model grid for controlled comparisons.
+
+| Configuration | Additional graph sizes | Intended comparison |
+|---|---|---|
+| `glm53-fp8-b300-tp8-mtp5-decode18` | 18 | Isolate the three-request case |
+| `glm53-fp8-b300-tp8-mtp5-decode-through-10` | 18, 30, 36, 42, 54, 60 | Avoid padding when one to ten live requests each verify five drafts |
+
+The second profile retains the existing graphs at 6, 12, 24 and 48 positions.
+Mixed prefill and decode, partial draft rows and resumed requests can still
+need padding. The added sizes can also change which graph handles a prefill.
+
+Use each profile with `session.py job --configuration` and the same
+workloads, arrival policy and warmups as the default run. The stock launcher
+keeps its own graph policy. Report the profile separately and measure startup
+again because additional graphs may affect initialization and memory. Client
+concurrency alone cannot establish the number of active requests at any step.
+Each fully planned epoch in `close.json` reports `padding`, including when
+emission later exceeds the advice limit. A failure during planning has no such
+summary. `scheduled` counts positions in request spans and `launched` counts
+positions after graph padding. `extra` is their difference. `padded` groups
+only steps with extra positions by the two counts. For example, three steps
+launching 24 positions for 18 scheduled positions contribute 18 extra positions.
+The offline report retains the four totals. The summary counts each step
+once across ranks and includes control requests.
+Placeholder drafts inside a span count as scheduled. These counts describe
+the recorded schedule. They cannot by themselves establish the cost in advice
+bits, the cause of a refusal or how another grid would change request order.
+The advice limit and replay requirements are identical for both profiles.

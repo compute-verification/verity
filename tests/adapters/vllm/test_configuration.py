@@ -99,6 +99,19 @@ def test_every_entry_states_a_kv_pool_of_one_whole_request_with_its_drafts(name:
     assert e["num_gpu_blocks_override"] == -(-(e["max_model_len"] + drafted) // e["block_size"]) + 1
 
 
+@pytest.mark.parametrize(("key", "value"), [
+    ("num_gpu_blocks_override", -1), ("block_size", 0), ("max_model_len", "128"),
+    ("max_num_seqs", False), ("max_num_batched_tokens", {"value": "1"}),
+])
+def test_allocation_sizes_are_positive_integers(key, value) -> None:
+    from verity_vllm.replay.engine import allocations
+
+    c = C.load("glm53-fp8-b300-tp8-mtp5")
+    changed = dataclasses.replace(c, engine={**c.engine, key: value})
+    e = refused("configuration-malformed", allocations, changed, model(c.name))
+    assert f"{c.name}.engine.{key}" in e.detail
+
+
 def test_the_full_model_s_allocations_at_its_whole_context() -> None:
     from verity_vllm.replay.engine import allocations
 
@@ -231,7 +244,7 @@ def test_a_mistyped_field_is_refused_by_name(tmp_path: Path, field: str, value: 
     assert key in e.detail or str(value) in e.detail
 
 
-GENERATED = next(n for n, e in SUPPORTED.items() if "base" in e["checkpoint"])
+GENERATED = next(n for n, e in SUPPORTED.items() if "base" in e.get("checkpoint", {}))
 
 
 @pytest.mark.parametrize(("field", "value", "named"), [
@@ -390,3 +403,42 @@ def test_the_stock_build_is_vllms_cooperative_topk_unpatched_with_a_digest_of_it
     with pytest.raises(SystemExit, match="its own --out"):
         b.build(tmp_path / "stock", c, None)
     assert b.build(tmp_path / "canonical", c, None)["digest"] == b.digest() and trees == ["stock", "patched"]
+
+
+def test_three_request_verification_changes_only_the_capture_grid() -> None:
+    standard = C.load("glm53-fp8-b300-tp8-mtp5")
+    control = C.load("glm53-fp8-b300-tp8-mtp5-decode18")
+    assert standard.drafting is not None
+    batch = 3 * (standard.drafting.tokens + 1)
+    assert min(n for n in standard.capture_sizes if n >= batch) == 24
+    assert control == dataclasses.replace(standard, name=control.name,
+                                          capture_sizes=tuple(sorted((*standard.capture_sizes, batch))))
+
+
+def test_uniform_decode_adds_only_missing_full_verification_sizes() -> None:
+    standard = C.load(NAME)
+    control = C.load(NAME + "-decode-through-10")
+    assert standard.drafting is not None
+    widths = {n * (standard.drafting.tokens + 1) for n in range(1, 11)}
+    assert widths - set(standard.capture_sizes) == {18, 30, 36, 42, 54, 60}
+    assert control == dataclasses.replace(standard, name=control.name,
+                                          capture_sizes=tuple(sorted(widths.union(standard.capture_sizes))))
+
+
+@pytest.mark.parametrize("value", [{"add": []}, {"add": [6]}, {"add": [18, 18]}, {"add": [30, 18]},
+                                   {"add": [False]}, {"add": [0]}, {"add": [18], "drop": [16]}, {"bad": [18]}])
+def test_capture_grid_extensions_require_new_increasing_sizes(tmp_path: Path, value: dict) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    entries[GENERATED]["capture_sizes"] = value
+    assert "capture_sizes" in refused("configuration-malformed", read, tmp_path, entries, GENERATED).detail
+
+
+def test_inherited_capture_sizes_can_extend_or_replace_the_grid(tmp_path: Path) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    entries[GENERATED]["capture_sizes"] = {"add": [18, 30]}
+    inherited = read(tmp_path, entries, GENERATED)
+    assert inherited.capture_sizes == tuple(sorted((*C.load(NAME).capture_sizes, 18, 30)))
+    entries[GENERATED]["capture_sizes"] = [18, 30]
+    assert read(tmp_path, entries, GENERATED).capture_sizes == (18, 30)
+    entries[NAME]["capture_sizes"] = {"add": [18]}
+    assert "capture_sizes" in refused("configuration-malformed", read, tmp_path, entries).detail

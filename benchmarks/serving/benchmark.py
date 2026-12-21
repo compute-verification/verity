@@ -25,95 +25,29 @@ import sys
 import tempfile
 import time
 import tomllib
-import urllib.request
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 from benchmarks import workload as W
-from benchmarks.serving import emissions
+from benchmarks.serving import batching, emissions, hook_control, margins
 from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
-from benchmarks.serving.evidence import (Unmatched, cost, has_request_digests, paired, repeat_issues,
-                                         replay_evidence, trials, unshown)
-from benchmarks.serving.client import drive, post
-from benchmarks.serving.comparison import compare
+from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired, repeat_issues,
+                                         replay_evidence, replay_gap, replay_totals, trials, unshown as unshown)
+from benchmarks.serving.client import drive
+from benchmarks.serving.transport import Loopback
+from benchmarks.serving.prompts import PROFILES, encoder
+from benchmarks.serving.comparison import COMPARISONS, compare, plan_issue
 from benchmarks.serving.telemetry import DIAGNOSTICS
-from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate,
+from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate as isolate,
                                          measurement_window, rate_plan, traffic_arguments)
+from benchmarks.serving.traffic import (EVERY_STEPS, WORKLOADS, Traffic, Workload as Workload, engine_groups, passes,
+                                        request_digest as request_digest, request_hashes as request_hashes, workloads)
 from benchmarks.bench import Benchmark, Guard, Measured, Number, Parameter, Refused, digests
-
-WORKLOAD = re.compile(r"([\w-]+)(?::(\w+))?(?:@(\d+))?(?:/(\d+))?")
-WORKLOADS = "1x8x2,4x64x16,2x16x24/8,8x64x128@8"
-"""The default list, smallest first: one request of 8 prompt tokens decoding 2; four of 64 decoding 16; two crossing
-recorder boundaries every 8 steps; eight at once decoding 128."""
-EVERY_STEPS = 256
-
-
-class Workload(NamedTuple):
-    """An input dataset's requests (``dataset``, its ``split`` or all of it; `W.SPELLED` ``RxPxO`` for R token requests
-    of P prompt tokens decoding O), ``concurrency`` at a time, recorded with a boundary every ``every_steps`` steps;
-    written ``DATASET[:SPLIT][@C][/E]``."""
-
-    dataset: str
-    split: str
-    concurrency: int
-    every_steps: int
-    offered_rate: float | None = None
-
-    @property
-    def name(self) -> str:
-        suffix = "" if self.offered_rate is None else f"~{self.offered_rate}"
-        return f"{self.dataset}{':' + self.split if self.split else ''}@{self.concurrency}/{self.every_steps}{suffix}"
-
-    def schedule(self, model: str, vocabulary: int, seed: int, rate: float, timing_seed: int) -> W.Workload:
-        """Use the shared dataset clock. Arrival offsets are never sent to vLLM."""
-        w = W.workload({**W.PARAMETERS, "dataset": self.dataset, "split": self.split,
-                        "timing": "rate" if rate else "at-once", "rate": rate, "timing_seed": timing_seed},
-                       vocabulary, seed)
-        return W.Workload(w.identity, tuple((t, {**body, "model": model, "return_token_ids": True})
-                                            for t, body in w.requests))
-
-    def requests(self, model: str, vocabulary: int, seed: int) -> tuple[str, list[dict[str, Any]]]:
-        w = self.schedule(model, vocabulary, seed, 0, 0)
-        return w.identity, [body for _, body in w.requests]
-
-
-def engine_groups(listed: Sequence[Workload]) -> dict[int, list[Workload]]:
-    """Each recorder boundary interval needs its own engine, in first occurrence order."""
-    groups: dict[int, list[Workload]] = {}
-    for w in listed:
-        groups.setdefault(w.every_steps, []).append(w)
-    return groups
-
-
-def workloads(text: str, rates: str = "") -> list[Workload]:
-    """The comma-separated list ``text``, each entry's concurrency by default all its requests; ValueError naming an
-    entry that is not ``DATASET[:SPLIT][@C][/E]`` of an input dataset or `W.SPELLED` and positive integers."""
-    import input_datasets
-
-    out = []
-    offered = rate_plan(text, rates)
-    for i, item in enumerate(text.split(",")):
-        m = WORKLOAD.fullmatch(item.strip())
-        if m is None or not all(int(g) > 0 for g in m.groups()[2:] if g is not None):
-            raise ValueError(f"workload {item!r}: DATASET[:SPLIT][@CONCURRENCY][/EVERY_STEPS], a dataset's name or "
-                             "REQUESTSxPROMPTxOUTPUT, and positive integers")
-        name, split, c, e = m.groups()
-        if (s := W.SPELLED.fullmatch(name)) is not None and split is None:
-            count = int(s[1])
-        elif "x" in name and name.replace("x", "").replace("-", "").isdigit():
-            raise ValueError(f"workload {item!r}: REQUESTSxPROMPTxOUTPUT of positive integers, with no split")
-        else:
-            try:
-                count = len(input_datasets.open(name, split))
-            except input_datasets.Refused as err:
-                raise ValueError(f"workload {item!r}: {err}") from err
-        out.append(Workload(name, split or "", int(c or count), int(e or EVERY_STEPS), offered[i] if offered else None))
-    return out
-
 
 def refusal(log: Path, rc: object, start: int = 0) -> tuple[str, str]:
     """The last refusal ``log`` names past byte ``start``, as (reason, detail), else (``exit rc``, its last line)."""
@@ -139,11 +73,17 @@ def row(name: str, passed: bool | None, reason: str | None = None, detail: str |
             "seconds": None if seconds is None else round(seconds, 1), **more}
 
 
-def free_port() -> int:
-    """A port no process listens on now, so jobs side by side serve on their own."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def timed_row(name: str, start: float, failure: tuple[str, str] | None, **more: Any) -> dict[str, Any]:
+    reason, detail = failure or (None, None)
+    return row(name, failure is None, reason, detail, time.monotonic() - start, **more)
+
+
+def health(port: int, timeout: float) -> int:
+    """Probe only this worker. No environment proxy or redirects."""
+    with contextlib.closing(HTTPConnection("127.0.0.1", port, timeout=timeout)) as connection:
+        connection.request("GET", "/health")
+        with connection.getresponse() as response:
+            return response.status
 
 
 class Server:
@@ -151,21 +91,24 @@ class Server:
 
     def __init__(self, process: subprocess.Popen, port: int) -> None:
         self.process, self.port = process, port
+        self.transport = Loopback(port)
 
     def post(self, body: Mapping[str, Any], *, window: Window | None = None) -> dict:
-        return post(self.port, body, window=window)
+        return self.transport.post(body, window=window)
 
     def alive(self) -> bool:
         if self.process.poll() is not None:
             return False
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/health", timeout=10) as r:
-                return r.status == 200
-        except OSError:
+            return health(self.port, 10) == 200
+        except (OSError, HTTPException):
             return False
 
     def stop(self) -> None:
-        stop(self.process)
+        try:
+            self.transport.close()
+        finally:
+            stop(self.process)
 
 
 def flags(arguments: Mapping[str, Any]) -> list[str]:
@@ -200,6 +143,7 @@ def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Pat
     Device inventory describes the host or lease. Worker placement is attested separately by the recorder.
     """
     from verity_measure.result import commit, gpus
+    from verity_vllm.configuration import Generated
     from verity_vllm.recorder.trace import versions
 
     config = (checkpoint / "config.json").read_bytes()
@@ -215,31 +159,15 @@ def provenance(configuration: Any, arguments: Mapping[str, Any], checkpoint: Pat
         devices, driver = gpus()
     except (OSError, subprocess.CalledProcessError):
         devices, driver = (), None
+    source = configuration.checkpoint.source
+    if isinstance(source, Generated):
+        # Registered sizes are read-only. asdict cannot deepcopy a mapping proxy.
+        source = replace(source, sizes=dict(source.sizes))
     return {"commit": head, "dirty": dirty, "configuration": configuration.name, "seed": seed, "warmup": warmup,
             "prefix_policy": prefix_policy, "config_sha512": digest, "layers": json.loads(config)["num_hidden_layers"],
-            "checkpoint_source": asdict(configuration.checkpoint.source), "installed": installed,
+            "checkpoint_source": asdict(source), "installed": installed,
             "inventory": {"devices": list(devices), "driver": driver},
             "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
-
-
-def request_hashes(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None) -> tuple[str, str]:
-    """Hash ordered wire bodies without the host-local model path. Never publish the prompt bodies."""
-    digest = hashlib.sha256()
-    bodies = digest if arrivals is None else hashlib.sha256()
-    if arrivals is not None:
-        digest.update(json.dumps(arrivals, allow_nan=False).encode())
-        digest.update(b"\n")
-    for body in requests:
-        normalized = {k: v for k, v in body.items() if k != "model"}
-        line = json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode() + b"\n"
-        digest.update(line)
-        if arrivals is not None:
-            bodies.update(line)
-    return digest.hexdigest(), bodies.hexdigest()
-
-
-def request_digest(requests: Sequence[Mapping[str, Any]], arrivals: Sequence[float] | None = None) -> str:
-    return request_hashes(requests, arrivals)[0]
 
 
 def on_path(environ: Mapping[str, str], site: str) -> str:
@@ -300,10 +228,10 @@ def recorded(advice: Path, log: Path) -> None:
 EXTENSIONS = "verity_vllm.extensions:DEFAULT"
 
 
-def recording(configuration: str, store: Path, every_steps: int) -> str:
+def recording(configuration: str, store: Path, every_steps: int, *, deferred: bool = False) -> str:
     """The recorder plugin's setting."""
     return json.dumps({"configuration": configuration, "store": str(store), "every_steps": every_steps,
-                       "extensions": EXTENSIONS}, sort_keys=True)
+                       "extensions": EXTENSIONS, **({"deferred": True} if deferred else {})}, sort_keys=True)
 
 
 def replaying(configuration: str) -> str:
@@ -384,8 +312,16 @@ def died(log: Path, at: int) -> tuple[bool, int]:
 def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log: Path, startup_s: float) -> Server:
     """The server, once it answers its health check. Refused, its process group killed, where it exits or its engine
     core dies first, naming the first exception its log holds, or where it is not ready in ``startup_s``."""
-    argv = [sys.executable, "-m", "vllm.entrypoints.openai.api_server", "--port", str(port), *flags(arguments)]
-    server = subprocess.Popen(argv, env=dict(env), stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True)
+    # Reserve before spawning. The child serves on this same descriptor so a
+    # sibling cannot acquire the port while vLLM imports or loads the model.
+    with socket.socket() as listener, log.open("w") as output:
+        listener.bind(("127.0.0.1", port))
+        host, port = listener.getsockname()
+        fd = listener.fileno()
+        argv = [sys.executable, "-m", "benchmarks.serving.api_server", str(fd),
+                "--host", host, "--port", str(port), *flags(arguments)]
+        server = subprocess.Popen(argv, env=dict(env), stdout=output, stderr=subprocess.STDOUT,
+                                  pass_fds=(fd,), start_new_session=True)
     deadline, unready, read = time.monotonic() + startup_s, "no answer", 0
     while time.monotonic() < deadline:
         dead, read = died(log, read)
@@ -394,11 +330,11 @@ def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log:
             stop(server, grace_s=10.0)
             raise RuntimeError(f"the server {how} before it was ready: {first_error(log) or 'no traceback'} ({log})")
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
-                if r.status == 200:
-                    return Server(server, port)
-                unready = f"status {r.status}"
-        except OSError as e:
+            status = health(port, 2)
+            if status == 200 and server.poll() is None:
+                return Server(server, port)
+            unready = f"status {status}"
+        except (OSError, HTTPException) as e:
             unready = str(e)
         time.sleep(1.0)
     stop(server)
@@ -517,7 +453,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     site = adapter_site(a.out)
     plain = stock_topk(a.out / "site-plain", a.stock_topk, os.environ) if arm == "plain" and a.stock_topk else None
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
-    listed = workloads(a.workloads, a.rates)
+    listed = workloads(a.workloads, a.rates, a.prompt_profile)
     rows: list[dict[str, Any]] = []
     warmups: list[int] = []
     arguments = stock(served, a.stock_scheduler) if arm == "plain" else served
@@ -533,48 +469,34 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     result["launch"]["diagnostics"] = diagnostics
     result["provenance"]["server_metrics"] = a.server_metrics
     result["provenance"]["stock_scheduler"] = a.stock_scheduler
+    result["provenance"]["prompt_profile"] = a.prompt_profile
     result["provenance"]["response_mode"] = a.response_mode
+    result["provenance"]["transport"] = "loopback-http11-keepalive"
     if window is not None:
         result["provenance"]["window"] = asdict(window)
     traffic = {"rates": list(rates)} if rates else {"rate": a.rate}
     result["provenance"]["traffic"] = {**traffic, "timing_seed": a.timing_seed}
 
-    def prepare(w: Workload, repeat: int, evidence: dict[str, Any], *,
-                warmup: bool) -> tuple[list[dict], list[float] | None]:
-        rate = w.offered_rate or a.rate
-        scheduled = w.schedule(served["model"], vocab_size, a.seed + int(warmup), rate, a.timing_seed)
-        requests = [body for _, body in scheduled.requests]
-        if a.response_mode == "stream":
-            requests = [dict(body, stream=True, stream_options={"include_usage": True}) for body in requests]
-        arrivals = [t for t, _ in scheduled.requests] if rate else None
-        if not warmup:
-            evidence["dataset"] = scheduled.identity
-        key = "warmup" if warmup else "requests"
-        if a.prefix_policy == "isolated":
-            # Preserve tenant salts and arrival offsets before adding the repeat namespace.
-            evidence[f"{key}_before_isolation_sha256"] = request_digest(requests, arrivals)
-            requests = isolate(requests, w.name, repeat, warmup=warmup)
-        digest, bodies = request_hashes(requests, arrivals)
-        evidence[f"{key}_sha256"] = digest
-        evidence["warmup_bodies_sha256" if warmup else "bodies_sha256"] = bodies
-        return requests, arrivals
-
+    deferred = arm == "record" and a.hook_control
     store: Path | None = None
     if arm == "record":
         store = a.store
         store.mkdir(parents=True, exist_ok=True)
+        if deferred:
+            if any(store.iterdir()):
+                raise ValueError("--hook-control needs an empty store")
+            result["provenance"]["hook_control"] = "unrecorded-first-v1"
         shutil.copyfile(a.checkpoint / "config.json", store / "config.json")
         result["store"] = str(store)
     groups = engine_groups(listed)
     # Publish the complete engine order before startup, even if no engine ever returns.
     result["provenance"]["workload_plan"] = [[w.name for w in group] for group in groups.values()]
     write_json(a.out / f"{arm}.json", result)
-    vocab_size = vocab(a.checkpoint)
-    if window is not None:
-        # Reject undersized datasets before an expensive engine startup.
-        for workload in dict.fromkeys(listed):
-            window.check_arrivals([t for t, _ in workload.schedule(
-                served["model"], vocab_size, a.seed, workload.offered_rate or a.rate, a.timing_seed).requests])
+    traffic_plan = Traffic(model=served["model"], vocabulary=vocab(a.checkpoint), seed=a.seed,
+                           transform=encoder(a.prompt_profile, a.checkpoint / "tokenizer.json"),
+                           response_mode=a.response_mode, prefix_policy=a.prefix_policy,
+                           rate=a.rate, timing_seed=a.timing_seed)
+    traffic_plan.validate_window(listed, window)
 
     publisher = Publisher(store, a.out / "store") if store is not None else None
 
@@ -585,7 +507,6 @@ def serve(arm: str, a: argparse.Namespace) -> int:
             publisher.publish()
 
     ended: str | None = None
-    occurrences: dict[str, int] = {}
     for k, (every, group) in enumerate(groups.items()):
         if ended is not None:
             rows += [row(w.name, None, "not run", ended, workload=w._asdict()) for w in group]
@@ -594,11 +515,11 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         if arm == "settings":   # the pins armed as a second engine's processes arm them, and no recorder
             env = environment(os.environ, configuration.environment, invariant, REPLAY, replaying(configuration.name), site)
         else:
-            record = None if store is None else recording(configuration.name, store, every)
+            record = None if store is None else recording(configuration.name, store, every, deferred=deferred)
             env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
         start = time.monotonic()
         try:
-            server = launch({**arguments, **diagnostics}, env, a.port or free_port(), log, a.startup_s)
+            server = launch({**arguments, **diagnostics}, env, a.port, log, a.startup_s)
         except Exception as e:  # noqa: BLE001 -- the engine's own refusal, if its log names one, else what launch raised
             told = refusal(log, 1)
             reason, detail = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
@@ -611,22 +532,37 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         n = first_free(store) if store is not None else None
         boundary_tokens = 0
         try:
-            for w in group:
+            if deferred:
+                assert store is not None
+                try:
+                    controls = hook_control.measure(server, traffic_plan, group, window)
+                    if (store / "0").exists():
+                        raise RuntimeError("recorder active during hook control")
+                    result["hook_control"] = controls
+                    save()
+                    (store / "start").touch(exist_ok=False)
+                except Exception as e:  # noqa: BLE001 -- preserve the failure and stop before activation
+                    rows.append(row(group[0].name, False, "hook-control-failed", str(e)[:2000]))
+                    save()
+                    return 1
+            for w, repeat in passes(group):
                 if ended is not None:
                     rows.append(row(w.name, None, "not run", ended, workload=w._asdict()))
                     continue
-                repeat = occurrences.get(w.name, 0)
-                occurrences[w.name] = repeat + 1
                 more: dict[str, Any] = {"startup_s": startup_s, "repeat": repeat}
-                requests, arrivals = prepare(w, repeat, more, warmup=False)
+                requests, arrivals, evidence = traffic_plan.prepare(w, repeat, warmup=False)
+                more.update(evidence)
                 at = log.stat().st_size if log.exists() else 0
                 start, failed = time.monotonic(), None
                 try:
                     if a.warmup:
-                        warm, warm_arrivals = prepare(w, repeat, more, warmup=True)
+                        warm, warm_arrivals, evidence = traffic_plan.prepare(w, repeat, warmup=True)
+                        more.update(evidence)
                         t = time.monotonic()
                         drive(server, warm, w.concurrency, warm_arrivals)
                         more["warmup_s"] = time.monotonic() - t
+                        if deferred and store is not None and n == 0:
+                            recorded(Layout(store / "0").advice, log)
                         if store is not None and n is not None and Layout(store / str(n)).advice.exists():
                             t = time.monotonic()
                             poke = {**warm[0], "prompt": warm[0]["prompt"][:1], "max_tokens": 1}
@@ -671,11 +607,20 @@ def serve(arm: str, a: argparse.Namespace) -> int:
                 if ended is None and not server.alive():
                     ended = f"the engine died serving {w.name}"
                     failed = failed or ("engine-died", refusal(log, 1, at)[1])
-                rows.append(row(w.name, failed is None, *(failed or (None, None)), time.monotonic() - start,
-                                workload=w._asdict(), engine=k, **more))
+                rows.append(timed_row(w.name, start, failed, workload=w._asdict(), engine=k, **more))
                 save()
+            if arm == "plain" and a.probe_margins and all(r["pass"] for r in rows):
+                try:
+                    result["margin_probe"] = margins.probe(server, traffic_plan, group, rows)
+                except (ValueError, KeyError, TypeError, OSError, RuntimeError):
+                    result["margin_probe"] = {"error": "incomplete probe"}
+                    save()
+                    return 1
         finally:
             server.stop()
+    if deferred and "hook_control" in result:
+        result["trace_over_hook_control"] = hook_control.diagnostic(
+            result["hook_control"], rows, result["provenance"])
     save()
     return 0 if all(r["pass"] for r in rows) else 1
 
@@ -722,56 +667,95 @@ def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: C
     """Epoch ``n`` of ``store`` ended from its files, with its circuit's refusal (None where it is stated); a refusal
     before its plans are made is raised."""
     from verity_vllm import Adapter
-    from verity_vllm.errors import Refused
 
     with view(store, n) as root:
         epoch = Adapter(configuration, root, checkpoint, second, advice_bits, registries()).begin_epoch()
         if plans_only:
             epoch.plan_recording()
             yield epoch, None
-            return
-        refused = None
-        try:
-            epoch.end_epoch()
-        except Refused as e:
-            if e.reason not in UNSTATED:
-                raise
-            refused = str(e)
-        yield epoch, refused
+        else:
+            yield epoch, finish_epoch(epoch)
 
 
-def close(a: argparse.Namespace) -> int:
-    """Each epoch of ``a.store`` serving closed, compiled from its files alone (the advice and the following boundary
-    0's index, `artifacts.posted`): its plans, the precheck of each call's template, and the Program's size where its circuit
-    is stated. Needs no GPU."""
-    from verity_vllm import adapter as A
+def finish_epoch(epoch: Any) -> str | None:
+    """Emit the circuit. Only the existing unstated cases permit plan-only alignment."""
     from verity_vllm.errors import Refused
 
-    configuration = named(configuration_of(a.store, a.configuration))
-    rows: list[dict[str, Any]] = []
-    result = {"configuration": configuration.name, "store": str(a.store), "epochs": rows}
-    for n, name in epochs(a.store):
+    try:
+        epoch.end_epoch()
+    except Refused as e:
+        if e.reason not in UNSTATED:
+            raise
+        return str(e)
+    return None
+
+
+def launch_plan(epoch: Any) -> list[dict[str, Any]]:
+    """Expected steps from the compiler, independent of which rows the second engine returned."""
+    from verity_vllm import adapter as A
+
+    return [{"replay_block": b, "step": s, "by_rank": list(counts)}
+            for b, s, counts in A.planned_launches(epoch)]
+
+
+class CloseReport:
+    """Compile one epoch at a time. Publish its close before handing that same epoch to an optional replay."""
+
+    def __init__(self, store: Path, out: Path, configuration: Any, advice_bits: int) -> None:
+        self.store, self.out, self.configuration, self.advice_bits = store, out, configuration, advice_bits
+        self.rows: list[dict[str, Any]] = []
+        self.seconds = 0.0
+
+    def publish(self, *, final: bool = False) -> None:
+        result = {"configuration": self.configuration.name, "store": str(self.store), "epochs": self.rows,
+                  "compile_s": self.seconds}
+        write_json(self.out / "close.json", result)
+        if final:
+            write_json(self.store / "close.json", result)
+
+    @contextlib.contextmanager
+    def compile(self, n: int, name: str | None, checkpoint: Path, second: Callable[..., Any]
+                ) -> Iterator[tuple[Any, str | None] | None]:
+        """Keep the view open until the consumer finishes. Replay errors cannot change the close verdict."""
+        from verity_vllm import adapter as A
+        from verity_vllm.errors import Refused
+
         start = time.monotonic()
-        try:
-            with closing(a.store, n, configuration, a.store, no_engine, a.advice_bits) as (epoch, refused):
-                plan = [{"replay_block": b, "step": s, "by_rank": list(counts)}
-                        for b, s, counts in A.planned_launches(epoch)]
-                more: dict[str, Any] = {"circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch)),
-                                        "launch_plan": plan, "advice_sha256": epoch.advice_sha256}
+        with contextlib.ExitStack() as stack:
+            schedule: dict[str, Any] = {}
+            try:
+                epoch, _ = stack.enter_context(closing(self.store, n, self.configuration, checkpoint, second,
+                                                       self.advice_bits, plans_only=True))
+                schedule = {"advice_sha256": epoch.advice_sha256, "padding": batching.padding(A.scheduled_positions(epoch))}
+                refused = finish_epoch(epoch)
+                more: dict[str, Any] = {**schedule, "circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch)),
+                                        "launch_plan": launch_plan(epoch)}
                 if refused is None:
                     nodes, size = A.size(epoch)
                     more["program"] = {"nodes": nodes, "bytes": size, "blocks": len(epoch.blocks),
                                        "applications": sum(isinstance(b, A.Application) for b in epoch.blocks)}
-            note = refused and f"the circuit is refused ({refused}); the plans are measured"
-            rows.append(row(name or str(n), True, None, note, time.monotonic() - start, epoch=n, **more))
-        except Refused as e:
-            rows.append(row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n))
-        except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is closed all the same
-            rows.append(row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n))
-        write_json(a.out / "close.json", result)
-    write_json(a.out / "close.json", result)
-    write_json(a.store / "close.json", result)
-    return verdict(rows, f"{a.store} holds no epoch serving closed")
+                note = refused and f"the circuit is refused ({refused}); the plans are measured"
+                item = row(name or str(n), True, None, note, time.monotonic() - start, epoch=n, **more)
+            except Refused as e:
+                item = row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n, **schedule)
+            except Exception as e:  # noqa: BLE001 -- record the failure and continue with the next epoch
+                item = row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n,
+                           **schedule)
+            self.seconds += time.monotonic() - start
+            self.rows.append(item)
+            self.publish()
+            yield (epoch, refused) if item["pass"] else None
+
+
+def close(a: argparse.Namespace) -> int:
+    """Close each recorded epoch from its files alone, without a second engine or GPU."""
+    configuration = named(configuration_of(a.store, a.configuration))
+    report = CloseReport(a.store, a.out, configuration, a.advice_bits)
+    for n, name in epochs(a.store):
+        with report.compile(n, name, a.store, no_engine):
+            pass
+    report.publish(final=True)
+    return verdict(report.rows, f"{a.store} holds no epoch serving closed")
 
 
 NO_EVIDENCE = "no-evidence"
@@ -804,34 +788,37 @@ def alignment(epoch: Any, world: int) -> tuple[dict[str, Any], tuple[str, str] |
     """The epoch's `aligned` figure and its first failure: a divergence, else a step whose tokens differ, else what
     the replay leaves `unshown` on ``world`` ranks."""
     from verity_vllm import adapter as A
-
     from verity_vllm.errors import Refused
 
+    plan = launch_plan(epoch)
     rows: list[A.Aligned] = []
-    try:
-        rows.extend(A.iter_aligned(epoch))
-    except Refused:
-        raise
-    except Exception as e:  # noqa: BLE001 -- report the verified prefix without scoring an interrupted run
+
+    def incomplete() -> dict[str, Any]:
         got = aligned(rows)
-        plan = list(A.planned_launches(epoch))
         matching: dict[tuple[int, int], set[int]] = {}
         for r in rows:
             if r.tokens:
                 matching.setdefault((r.replay_block, r.step), set()).add(r.rank)
         ranks = set(range(world))
         got.update(incomplete=True, ratio=None, aligned=got["aligned"] if rows else None,
-                   planned=sum(sum(counts) for _, _, counts in plan), steps=len(plan),
-                   steps_tokens_equal=sum(matching.get((b, s)) == ranks for b, s, _ in plan))
-        return got, replay_error(e)
+                   planned=sum(sum(item["by_rank"]) for item in plan), steps=len(plan),
+                   steps_tokens_equal=sum(matching.get((item["replay_block"], item["step"])) == ranks for item in plan))
+        return got
+
+    try:
+        rows.extend(A.iter_aligned(epoch))
+    except Refused:
+        raise
+    except Exception as e:  # noqa: BLE001 -- report the verified prefix without scoring an interrupted run
+        return incomplete(), replay_error(e)
     got = aligned(rows)
     if (first := got["first_divergence"]) is not None:
         return got, (first["reason"], f"step {first['step']} rank {first['rank']}: {first['detail']}")
     if wrong := [r for r in rows if not r.tokens]:
         row = wrong[0]
         return got, (row.token_reason or NO_EVIDENCE, f"step {row.step} rank {row.rank}: {row.token_error}")
-    if (missing := unshown(rows, world)) is not None:
-        return got, (NO_EVIDENCE, missing)
+    if missing := replay_gap(rows, world, plan):
+        return incomplete(), (NO_EVIDENCE, missing)
     return got, None
 
 
@@ -840,6 +827,36 @@ def verdict(rows: Sequence[Mapping[str, Any]], what: str) -> int:
     if not rows:
         print(f"{NO_EVIDENCE}: {what}", file=sys.stderr)
     return 0 if rows and all(r["pass"] for r in rows) else 1
+
+
+def audit_recording(store: Path, configuration: str, names: dict[int, str | None]) -> dict[int, dict]:
+    """Match the entire ordered recording to the measured epochs before starting a second engine."""
+    recording = json.loads((store / "record.json").read_text())
+    if plan_issue(recording) or configuration != recording["configuration"]:
+        raise ValueError("audited replay needs a matching recording plan")
+    records = dict(zip(names, recording["workloads"], strict=True))
+    for n, record in records.items():
+        if (record.get("pass") is not True or not names[n] or type(record.get("epoch")) is not int
+                or record["epoch"] != n or record["name"] != names[n]):
+            raise ValueError("unexpected failed or mismatched epoch in recording")
+    return records
+
+
+def audit_epochs(store: Path, path: Path, names: dict[int, str | None], *,
+                 partial: bool) -> dict[int, tuple[dict, dict]]:
+    """Require a complete ordered close report, including every epoch refused at the advice limit."""
+    closed = json.loads(path.read_text())
+    records = audit_recording(store, closed["configuration"], names)
+    result = {}
+    for n, item in zip(names, closed["epochs"], strict=True):
+        if (type(item.get("epoch")) is not int or item["epoch"] != n or item["name"] != names[n]
+                or not (item["pass"] is True and item["reason"] is None
+                        or partial and item["pass"] is False and item["reason"] == "advice-too-long")):
+            raise ValueError("unexpected failed or mismatched epoch in close report")
+        result[n] = (records[n], item)
+    if partial and len({item["pass"] for _, item in result.values()}) != 2:
+        raise ValueError("partial replay needs both successful and refused epochs")
+    return result
 
 
 def second_pass(a: argparse.Namespace) -> int:
@@ -890,26 +907,61 @@ def second_pass(a: argparse.Namespace) -> int:
     if capture_only:
         result["capture_only"] = True
     names = dict(epochs(a.store))
+    audit = {}
+    report = None
+    if not capture_only and a.close_out is not None:
+        if a.epochs is not None or a.partial_close is not None:
+            raise ValueError("a fresh close needs the entire measured series and no prior close report")
+        if (a.close_out / "close.json").exists() or report_path.exists() or launches.exists():
+            raise ValueError("combined close and replay need fresh output directories")
+        records = audit_recording(a.store, configuration.name, names)
+        report = CloseReport(a.store, a.close_out, configuration, a.advice_bits)
+    elif not capture_only and (a.partial_close is not None or a.resume_every is not None):
+        if a.epochs is not None:
+            raise ValueError("audited replay needs the entire measured series")
+        audit = audit_epochs(a.store, a.partial_close or a.store / "close.json", names,
+                             partial=a.partial_close is not None)
     if a.epochs is not None:
         if missing := sorted(set(a.epochs) - names.keys()):
             return verdict([], f"requested epochs absent from store: {missing}")
         if len(a.epochs) != len(set(a.epochs)):
             return verdict([], "requested an epoch twice")
     picked = [n for n in names if a.epochs is None or n in a.epochs]
+    stop_replay = False
     launches.mkdir(exist_ok=not capture_only)
     try:
         for n in picked:
+            if n in audit and audit[n][1]["pass"] is False:
+                rows.append(row(str(names[n]), None, "advice-too-long", "close refused this epoch", epoch=n))
+                write_json(report_path, result)
+                continue
             timings: dict[str, float] = {}
-            start, more, failed = time.monotonic(), {"timings": timings}, None
+            start, failed = time.monotonic(), None
+            more: dict[str, Any] = {"timings": timings}
             with (launches / f"{n}.jsonl").open("w") as f:
                 capture = None
                 try:
                     opening = time.monotonic()
-                    with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits,
-                                 plans_only=capture_only) as (epoch, refused):
+                    with contextlib.ExitStack() as stack:
+                        if report is None:
+                            epoch, refused = stack.enter_context(closing(a.store, n, configuration, a.checkpoint, second,
+                                                                         a.advice_bits, plans_only=capture_only))
+                            timings["planning_s" if capture_only else "reclose_s"] = time.monotonic() - opening
+                        else:
+                            compiled = stack.enter_context(report.compile(n, names[n], a.checkpoint, second))
+                            item = report.rows[-1]
+                            if compiled is None or stop_replay:
+                                stop_replay |= item["reason"] != "advice-too-long"
+                                rows.append(row(str(names[n]), None, item["reason"] or "not run", "close failed", epoch=n))
+                                compiled = None
+                                write_json(report_path, result)
+                                continue
+                            epoch, refused = compiled
+                            compiled = None
+                            audit[n] = records[n], item
+                            start = time.monotonic()
                         more["advice_sha256"] = epoch.advice_sha256
                         checking = time.monotonic()
-                        timings["planning_s" if capture_only else "reclose_s"] = checking - opening
                         try:
                             if capture_only:
                                 more["captured_steps"] = capture_steps(epoch)
@@ -934,15 +986,25 @@ def second_pass(a: argparse.Namespace) -> int:
                     failed = (e.reason, e.detail)
                 except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is replayed
                     failed = replay_error(e)
+                finally:
+                    # Only the second engine is shared across epochs.
+                    epoch = capture = None
             if not capture_only:
                 (a.store / "launches").mkdir(exist_ok=True)
                 shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
-            rows.append(row(names.get(n) or str(n), failed is None, *(failed or (None, None)), time.monotonic() - start,
-                            epoch=n, launches=str(launches / f"{n}.jsonl"), **more))
+            rows.append(timed_row(names.get(n) or str(n), start, failed, epoch=n,
+                                  launches=str(launches / f"{n}.jsonl"), **more))
+            if audit and failed is None:
+                record, closed = audit[n]
+                if issue := replay_evidence([record], [closed], [rows[-1]], configuration.world, store=a.store,
+                                            resume_every=a.resume_every):
+                    rows[-1].update({"pass": False, "reason": NO_EVIDENCE, "detail": issue})
             write_json(report_path, result)
     finally:
         if shared and not isinstance(shared[0], Exception):
             shared[0].close()
+    if report is not None:
+        report.publish(final=True)
     write_json(report_path, result)
     if not capture_only:
         write_json(a.store / "replay.json", result)
@@ -989,7 +1051,7 @@ def align_again(a: argparse.Namespace) -> int:
                 more["aligned"], failed = alignment(epoch, configuration.world)
     except Refused as e:
         failed = (e.reason, e.detail)
-    out = row(str(n), failed is None, *(failed or (None, None)), time.monotonic() - start, epoch=n, **more)
+    out = timed_row(str(n), start, failed, epoch=n, **more)
     write_json(a.out / "align.json", {"configuration": configuration.name, "store": str(a.store), "epochs": [out]})
     print(json.dumps({k: out[k] for k in ("name", "pass", "reason", "detail")}))
     return 0 if out["pass"] else 1
@@ -1004,17 +1066,17 @@ is what serving replayably costs, between `settings` and `record` what recording
 def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None, closed_: Mapping[str, Any] | None,
                replayed: Mapping[str, Any] | None, settings: Mapping[str, Any] | None = None
                ) -> dict[str, dict[str, Any]]:
-    """Each workload's figures from what the phases wrote, a trial each time it was served: an arm's cost against
-    plain's where both served that trial (``settings_throughput_ratio``, ``recording_throughput_ratio``, each the
-    median only for a complete, validated series of warmed pairs), the replay's and the precheck's ratios and the Program's bytes of the trial's
-    epoch. ``outputs_equal`` (``settings_outputs_equal``) says whether each request's output is the same in the arm
-    and plain, ``first_output_mismatch`` the first request where it is not. `Unmatched` where an arm's provenance is
-    not plain's, or a trial's two arms served other requests or another number of output tokens."""
-    arms = {"settings": trials(settings), "recording": trials(record)}
+    """Keep per-trial output, alignment, precheck and program diagnostics for each workload.
+    Publish throughput samples and medians together only for complete, validated warmed pairs.
+    Raise Unmatched for incompatible provenance, requests or output counts.
+    """
+    docs = {"plain": plain, "settings": settings, "record": record}
+    grouped = {k: trials(doc) for k, doc in docs.items()}
+    arms = {"settings": grouped["settings"], "recording": grouped["record"]}
     for arm, doc in (("settings", settings), ("record", record)):
         if plain and doc and (plain.get("provenance") is None or plain.get("provenance") != doc.get("provenance")):
             raise Unmatched(f"plain's provenance {plain.get('provenance')} is not {arm}'s {doc.get('provenance')}")
-    plains = trials(plain)
+    plains = grouped["plain"]
     by_epoch = {k: {r["epoch"]: r for r in (doc or {}).get("epochs", ())} for k, doc in (
         ("close", closed_), ("replay", replayed))}
     out: dict[str, dict[str, Any]] = {}
@@ -1028,8 +1090,6 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 if not (p and r and p.get("pass") is True and r.get("pass") is True and p.get("served") and r.get("served")):
                     continue
                 differs = paired(p, r, f"{name} trial {i}: plain and {arm}")
-                if differs is None:
-                    f[f"{arm}_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
                 prefix = "" if arm == "recording" else "settings_"
                 f[f"{prefix}outputs_equal"], f[f"{prefix}first_output_mismatch"] = differs is None, differs
             r = arms["recording"].get(name, [])[i] if i < len(arms["recording"].get(name, [])) else None
@@ -1042,37 +1102,42 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 f["program_bytes"] = c["program"]["bytes"]
             each.append(f)
         summary: dict[str, Any] = {"trials": each}
-        for label, doc in (("settings", settings), ("recording", record)):
-            if not plain or not doc:
+        for (base, target), label in COMPARISONS.items():
+            reference, doc = docs[base], docs[target]
+            if not reference or not doc:
                 continue
-            expected = "record" if label == "recording" else label
-            if plain.get("arm") != "plain" or doc.get("arm") != expected:
+            if reference.get("arm") != base or doc.get("arm") != target:
                 summary[f"{label}_excluded"] = ["missing or incorrect arm identity"]
                 continue
-            result = compare(plain, doc, name, ps, arms[label].get(name, []))
+            result = compare(reference, doc, name, grouped[base].get(name, []), grouped[target].get(name, []))
             if "excluded" in result:
                 summary[f"{label}_excluded"] = result["excluded"]
             else:
                 summary[f"{label}_pairs"] = result["pairs"]
                 for metric in ("throughput_ratio", "delivered_throughput_ratio"):
                     if metric in result["median"]:
-                        summary[f"{label}_{metric}"] = result["median"][metric]
+                        key = f"{label}_{metric}"
+                        summary[key] = result["median"][metric]
+                        for i, sample in enumerate(result["samples"]):
+                            each[i][key] = sample[metric]
         out[name] = summary
     return out
 
 
-def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, Any]], rates: str = "") -> None:
+def require_paired(spec: str, reference: dict | None, result: dict[str, dict[str, Any]], rates: str = "",
+                   prompt_profile: str = "original", *, base: str = "plain") -> None:
     """Bind the qualified comparisons to the requested series, even if both arms dropped a workload."""
-    expected = [[w.name for w in group] for group in engine_groups(workloads(spec, rates)).values()]
-    plan = ((plain or {}).get("provenance") or {}).get("workload_plan")
-    if not expected or plan != expected:
-        raise Unmatched("stock workload plan differs from requested series")
-    if rates and (plain["provenance"].get("traffic") or {}).get("rates") != list(rate_plan(spec, rates)):
-        raise Unmatched("stock rate plan differs from requested series")
+    expected = [[w.name for w in group] for group in engine_groups(workloads(spec, rates, prompt_profile)).values()]
+    label = COMPARISONS[base, "record"]
+    plan = ((reference or {}).get("provenance") or {}).get("workload_plan")
+    if reference is None or not expected or plan != expected:
+        raise Unmatched(f"{base} workload plan differs from requested series")
+    if rates and (reference["provenance"].get("traffic") or {}).get("rates") != list(rate_plan(spec, rates)):
+        raise Unmatched(f"{base} rate plan differs from requested series")
     counts = Counter(name for group in expected for name in group)
     for name, repeats in counts.items():
-        if result.get(name, {}).get("recording_pairs") != repeats:
-            raise Unmatched(f"{name} lacks a qualified recording comparison")
+        if result.get(name, {}).get(f"{label}_pairs") != repeats:
+            raise Unmatched(f"{name} lacks a qualified {label} comparison")
 
 
 def figures(a: argparse.Namespace) -> int:
@@ -1080,13 +1145,18 @@ def figures(a: argparse.Namespace) -> int:
         return json.loads(path.read_text()) if path is not None and path.is_file() else None
 
     store = a.store
+
+    def phase(name: str) -> Any:
+        return read(store / f"{name}.json") if store else None
+
     try:
-        plain = read(a.plain)
-        got = figures_of(plain, *(read(store / f"{k}.json") if store else None
-                                  for k in ("record", "close", "replay")), settings=read(a.settings))
+        plain, settings = read(a.plain), read(a.settings)
+        got = figures_of(plain, phase("record"), phase("close"), phase("replay"), settings=settings)
         write_json(a.out / "result.json", got)
         if a.require_paired is not None:
-            require_paired(a.require_paired, plain, got, a.rates)
+            require_paired(a.require_paired, plain, got, a.rates, a.prompt_profile)
+        if a.require_recorder_pairs is not None:
+            require_paired(a.require_recorder_pairs, settings, got, a.rates, a.prompt_profile, base="settings")
     except Unmatched as e:
         print(f"figures: {e}", file=sys.stderr)
         return 1
@@ -1110,15 +1180,20 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
         s.add_argument("--port", type=int, default=0, help="0: a free one")
         s.add_argument("--startup-s", type=float, default=3600.0)
         if arm == "plain":
+            s.add_argument("--probe-margins", action="store_true", help="untimed one-token top-two probe after stock trials")
             s.add_argument("--stock-topk", type=Path, default=None,
                            help="vLLM's own cooperative top-k built for the card (build_ext.py --stock --out DIR), "
                                 "which the plain arm routes cooperative_topk to: the pin's wheel holds no image of it "
                                 "for a B300")
         elif arm == "record":
+            s.add_argument("--hook-control", action="store_true", help="run isolated controls before activating recording")
             s.add_argument("--store", type=Path, required=True, help="the store the epochs are recorded in")
     s = sub.add_parser("close", help="compile each closed epoch of a store from its files; no GPU")
     sub.add_parser("capture", help="archive second-engine observations for offline alignment without circuit emission")
     s = sub.add_parser("replay", help="replay and align each closed epoch of a store on a second engine")
+    s.add_argument("--resume-every", type=int, help="check the block schedule and require each request to span blocks")
+    s.add_argument("--close-out", type=Path, help="publish each close here and replay the same compiled epoch")
+    s.add_argument("--partial-close", type=Path, help="mixed close report for diagnostic replay of successful epochs")
     s.add_argument("--blocks", default="0", help="each epoch's blocks to materialize, by index: I,J,... or all")
     for name in ("capture", "replay"):
         s = sub.choices[name]
@@ -1129,8 +1204,11 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s.add_argument("--plans-only", action="store_true", help="diagnose alignment without circuit emission or its advice check")
     s.add_argument("--epoch", type=int, default=None, help="default: the stream's file name")
     s = sub.add_parser("figures", help="each workload's figures from what the phases wrote")
+    s.add_argument("--prompt-profile", default="original", help="input plan for strict comparisons")
     s.add_argument("--rates", default="", help="rate plan for strict comparisons")
     s.add_argument("--require-paired", metavar="WORKLOADS", help="require qualified stock and recording pairs for every workload")
+    s.add_argument("--require-recorder-pairs", metavar="WORKLOADS",
+                   help="require qualified settings and recording pairs for every workload")
     s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")
     s.add_argument("--settings", type=Path, default=None, help="settings' settings.json")
     for name in ("close", "capture", "replay", "align", "figures"):
@@ -1145,7 +1223,11 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     if a.command in SERVED:
         try:
             rate_plan(a.workloads, a.rates, a.rate)
-            workloads(a.workloads)
+            listed = workloads(a.workloads, a.rates, a.prompt_profile)
+            if a.command == "plain" and a.probe_margins:
+                margins.validate(listed, a.prefix_policy, a.rate)
+            if a.command == "record" and a.hook_control:
+                hook_control.validate(listed, a.prefix_policy, a.warmup)
         except ValueError as e:
             ap.error(str(e))
     return a
@@ -1207,21 +1289,27 @@ def guard(served: Sequence[Mapping[str, Any]], closed_: Sequence[Mapping[str, An
            "; latency p90 ratio " + ", ".join(f"{x:.4g}" for x in control["latency_p90_ratio"])
     if closed_ is None:
         return Guard(True, f"every pass served by every run; {said}")
-    if not closed_ or (bad := next((r for r in closed_ if not r["pass"]), None)):
-        return Guard(False, "no recorded epoch closed" if not closed_ else
-                     f"epoch {bad['epoch']} did not close: {bad['reason']}: {bad['detail']}")
+    if not closed_:
+        return Guard(False, "no recorded epoch closed")
+    if bad := next((r for r in closed_ if not r["pass"]), None):
+        return Guard(False, f"epoch {bad['epoch']} did not close: {bad['reason']}: {bad['detail']}")
     if bad := next((r for r in replayed if not r["pass"]), None):
         return Guard(False, f"epoch {bad['epoch']}'s replay failed: {bad['reason']}: {bad['detail']}")
-    figures_ = [r.get("aligned") for r in replayed]
-    if len(figures_) != len(closed_) or not all(f and f["planned"] > 0 for f in figures_):
-        return Guard(False, "a closed epoch's replay planned no launch")
-    epochs = [r["epoch"] for r in closed_]
-    if len(set(epochs)) != len(epochs) or [r.get("epoch") for r in replayed] != epochs:
+    figures_ = []
+    for replay in replayed:
+        counts = replay_totals(replay.get("aligned"))
+        if counts is None or not counts.planned:
+            return Guard(False, "missing or invalid replay counts")
+        figures_.append(counts)
+    epochs = [r.get("epoch") for r in closed_]
+    seen = [r.get("epoch") for r in replayed]
+    if (any(type(n) is not int or n < 0 for n in epochs + seen)
+            or len(set(epochs)) != len(epochs) or seen != epochs):
         return Guard(False, "replayed epochs differ from closed epochs")
-    if any(f["aligned"] != f["planned"] or f["steps"] < 1 or f["steps_tokens_equal"] != f["steps"] for f in figures_):
+    if any(f.aligned != f.planned or not f.steps or f.equal != f.steps for f in figures_):
         return Guard(False, "incomplete launch or token alignment")
-    done, planned = sum(f["aligned"] for f in figures_), sum(f["planned"] for f in figures_)
-    equal, steps = sum(f["steps_tokens_equal"] for f in figures_), sum(f["steps"] for f in figures_)
+    done, planned = sum(f.aligned for f in figures_), sum(f.planned for f in figures_)
+    equal, steps = sum(f.equal for f in figures_), sum(f.steps for f in figures_)
     return Guard(True, f"{len(closed_)} recorded epochs closed and their replay aligned {done} of {planned} planned "
                        f"launches; {equal} of {steps} steps replayed the served tokens; {said}")
 
@@ -1236,7 +1324,8 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 
 
 PARAMETERS: dict[str, Parameter] = {
-    "server_metrics": "off", "stock_scheduler": "matched", "window": "", "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
+    "prompt_profile": "original", "server_metrics": "off", "stock_scheduler": "matched", "window": "",
+    "response_mode": "full", "arm": "recording", "prefix_policy": "shared",
     "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS,
     "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
@@ -1253,6 +1342,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
         raise Refused(f"--stock-scheduler needs one of {SCHEDULERS}")
     if p["response_mode"] not in RESPONSE_MODES:
         raise Refused("--response-mode needs full or stream")
+    if p["prompt_profile"] not in PROFILES:
+        raise Refused(f"--prompt-profile needs one of {PROFILES}")
     if p["prefix_policy"] not in PREFIX_POLICIES:
         raise Refused(f"--prefix-policy {p['prefix_policy']}: one of {', '.join(PREFIX_POLICIES)}")
     if p["arm"] not in ARMS:
@@ -1274,7 +1365,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     except ValueError as e:
         raise Refused(str(e)) from e
     try:
-        workloads(one)
+        workloads(one, prompt_profile=str(p["prompt_profile"]))
     except ValueError as e:
         raise Refused(f"--dataset {p['dataset']} --split {p['split']!r}: {e}") from e
     if p["selectors"]:
@@ -1286,7 +1377,8 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
     trial = ServingTrial(configuration=configuration, checkpoint=Path(checkpoint), workloads=one, seed=int(p["seed"]),
                          window=str(p["window"]), response_mode=str(p["response_mode"]),
                          rate=rate, timing_seed=int(p["timing_seed"]),
-                         prefix_policy=str(p["prefix_policy"]), stock_scheduler=str(p["stock_scheduler"]),
+                         prompt_profile=str(p["prompt_profile"]), prefix_policy=str(p["prefix_policy"]),
+                         stock_scheduler=str(p["stock_scheduler"]),
                          server_metrics=str(p["server_metrics"]), startup_s=float(p["startup_s"]),
                          advice_bits=int(p["advice_bits"]))
     stock_kernel = Path(str(p["stock_topk"])) if p["stock_topk"] else None

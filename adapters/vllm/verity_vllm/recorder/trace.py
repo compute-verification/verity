@@ -12,7 +12,7 @@ from ..advice import Arrive, Boundary, Close, Device, Finish, Header, Span, Step
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..store import Layout, emitted_pairs
-from . import arming
+from . import arming, placement
 
 if TYPE_CHECKING:
     from .api import Arrival, StepFacts, VllmApi
@@ -34,6 +34,7 @@ def versions(configuration: Configuration, api: VllmApi) -> Mapping[str, str]:
 def rank_facts(worker: Any, serving: arming.Serving) -> tuple[int, Device, tuple[str, ...]]:
     """In a worker, through the executor's ``collective_rpc``: its rank, its GPU and ``serving``'s pins in force in its
     process."""
+    placement.observe(worker, "record")
     return serving.api.rank(worker), serving.api.device(worker), arming.armed(serving)
 
 

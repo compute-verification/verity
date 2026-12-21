@@ -6,7 +6,7 @@ from __future__ import annotations
 import struct
 from bisect import bisect_left
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from types import MappingProxyType
 from typing import Protocol
@@ -141,10 +141,11 @@ class StepPlan:
 class Carry:
     """What one step leaves the next: ``tokens[(rank, request)][position]`` each generated input token, and
     ``caches[(rank, layer, cache, request)][position]`` each cache row written since the replay block began; a cache
-    row not held here is `Carried`."""
+    row not held here is `Carried`. `sampled_through` is the last target token position per request, excluding drafts."""
 
     tokens: Mapping[tuple[int, int], Mapping[int, Source]]
     caches: Mapping[tuple[int, int | None, str, int], Mapping[int, Source]]
+    sampled_through: Mapping[int, int] = field(default_factory=lambda: MappingProxyType({}))
 
 
 EMPTY = Carry(tokens=MappingProxyType({}), caches=MappingProxyType({}))
@@ -316,7 +317,10 @@ class Dispatch:
                     if not isinstance(kernel, Refused):
                         for op in run:
                             held.setdefault(op.module, set()).update(layouts(kernel))
-            module = max((m for m in held if name.startswith(m + ".")), key=len, default="")
+            # Only dot-delimited ancestors can own this parameter. Search innermost first.
+            module = name.rpartition(".")[0]
+            while module and module not in held:
+                module = module.rpartition(".")[0]
             found = held.get(module, set())
             if len(found) > 1:
                 raise Refused("kernel-missing", f"{name}: the kernels at {module} read its scales in "
@@ -338,19 +342,21 @@ class Dispatch:
     def kernel(self, *ops: OperationKey) -> Kernel:
         """The kernel of the run ``ops``. Refused ``kernel-missing`` where its row holds none, or there is no row."""
         found = self.kernels.get(ops)
+        if found is not None and not isinstance(found, NoKernel):
+            return found
         where = " + ".join(" ".join(k) for k in ops)
         where += f" on {self.configuration.card.arch} in mode {self.configuration.mode.value}"
         if found is None:
             raise Refused("kernel-missing", f"{where}: no choice")
-        if isinstance(found, NoKernel):
-            raise Refused("kernel-missing", f"{where}: {found.why}")
-        return found
+        raise Refused("kernel-missing", f"{where}: {found.why}")
 
     def match(self, program: Sequence[Op], i: int) -> tuple[Kernel, int]:
         """The kernel of the longest run of ``program``'s operations from the ``i``th that a row names, and the run's
         length."""
-        keys = [(op.operation, op.format) for op in program[i:]]
-        for n in range(min(len(keys), max(map(len, self.kernels), default=1)), 1, -1):
+        # A kernel cannot fuse more operations than its longest registered run.
+        limit = max(map(len, self.kernels), default=1)
+        keys = [(op.operation, op.format) for op in program[i:i + limit]]
+        for n in range(len(keys), 1, -1):
             if tuple(keys[:n]) in self.kernels:
                 return self.kernel(*keys[:n]), n
         return self.kernel(keys[0]), 1
@@ -380,8 +386,12 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     if len(rows) > step.launch_tokens:
         raise Refused("advice-malformed", f"step {step.step}: {len(rows)} tokens launched at {step.launch_tokens}")
     rows += [None] * (step.launch_tokens - len(rows))
-    head, cont = _heads(c.drafting is not None, requests, step)
-    verifies = c.drafting is not None and any(s.start >= requests[s.request].prompt_tokens for s in step.spans)
+    head, cont, verifies = _heads(c.drafting is not None, requests, step, carry.sampled_through)
+    padded = [s for s in step.spans if step.padded_draft(s)]
+    for s in padded:
+        last = carry.sampled_through.get(s.request, requests[s.request].prompt_tokens - 1)
+        if not c.drafting or s.length != c.drafting.tokens + 1 or last != s.start:
+            raise Refused("advice-malformed", f"step {step.step}: invalid padded verification of request {s.request}")
     fmt = "greedy" if all(requests[s.request].sampling is Sampling.GREEDY for s in step.spans) else "seeded"
     tokens = {k: dict(v) for k, v in carry.tokens.items()}
     caches = {k: dict(v) for k, v in carry.caches.items()}
@@ -392,6 +402,12 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     for rank, model in enumerate(dispatch.models):
         emits: dict[int, tuple[Output, ...]] = {}
         p = RankPlanner(dispatch, step.step, rank, caches)
+        for span in padded:
+            # V2 RequestState.add_request clears the draft buffer even on
+            # resumption. Never bind the placeholders to preemption's drafts.
+            history = tokens.setdefault((rank, span.request), {})
+            for j in range(1, span.length):
+                history[span.start + j] = Constant(words=(0,), bits=32)
         env = p.inputs(rows, requests, tokens)
         p.run(at.program("target")(model, at), env, rows, step.spans)
         h = p.select(env, head)
@@ -413,21 +429,32 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
         raise Refused("wiring-inexpressible", f"step {step.step}: the ranks' kernels predict different launch counts")
     plan = StepPlan(step=step.step, replay_block=replay_block, launches=tuple(planned),
                     emits=outputs[0], replicas=tuple(outputs[1:]))
-    return plan, Carry(tokens=MappingProxyType({k: MappingProxyType(v) for k, v in tokens.items()}),
+    through = dict(carry.sampled_through)
+    for request, (_, position) in cont.items():
+        if position + 1 >= requests[request].prompt_tokens:
+            through[request] = position + 1
+    return plan, Carry(sampled_through=MappingProxyType(through),
+                       tokens=MappingProxyType({k: MappingProxyType(v) for k, v in tokens.items()}),
                        caches=MappingProxyType({k: MappingProxyType(v) for k, v in caches.items()}))
 
 
-def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step) -> tuple[list[int], dict[int, tuple[int, int]]]:
+def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step,
+           sampled_through: Mapping[int, int]) -> tuple[list[int], dict[int, tuple[int, int]], bool]:
     """The launch rows the head computes logits at, and each request's continuing row and position: the row whose
     sampled token is the request's next input."""
     head: list[int] = []
     cont: dict[int, tuple[int, int]] = {}
     i = 0
+    verifies = False
     for s in step.spans:
-        verifies = drafting and s.start >= requests[s.request].prompt_tokens
-        if verifies:
+        # V2 clears drafts at preemption. A prefix hit can leave only previously
+        # sampled output tokens to recompute. Its last row alone supplies logits.
+        tail = (s.request not in step.accepted and step.cached.get(s.request) == s.start
+                and sampled_through.get(s.request) == s.start + s.length - 1)
+        if drafting and (s.start >= requests[s.request].prompt_tokens or step.padded_draft(s)) and not tail:
+            verifies = True
             accepted = step.accepted.get(s.request)
-            if accepted is None or accepted >= s.length:
+            if accepted is None or not 0 <= accepted < s.length:
                 raise Refused("advice-malformed", f"step {step.step}: request {s.request}'s accepted drafts")
             head += range(i, i + s.length)
             cont[s.request] = (i + accepted, s.start + accepted)
@@ -435,7 +462,7 @@ def _heads(drafting: bool, requests: Mapping[int, Arrive], step: Step) -> tuple[
             head.append(i + s.length - 1)
             cont[s.request] = (i + s.length - 1, s.start + s.length - 1)
         i += s.length
-    return head, cont
+    return head, cont, verifies
 
 
 def spans(rows: Sequence[LaunchRow], indices: Sequence[int]) -> tuple[Span, ...]:
@@ -599,11 +626,11 @@ class RankPlanner:
             raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads {key!r}, which no operation of "
                                                "the pass computed")
         if isinstance(v, Output):
-            return (replace(v, columns=columns),)
+            return (v if v.columns == columns else replace(v, columns=columns),)
         pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
         if any(x is None for x in pieces):
             raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
-        return tuple(replace(x, columns=columns) if isinstance(x, Output) else x
+        return tuple(replace(x, columns=columns) if isinstance(x, Output) and x.columns != columns else x
                      for x in _merge([x for x in pieces if x is not None], cut=True))
 
     def cache(self, op: Op, name: str, request: int, end: int) -> tuple[Source, ...]:
@@ -717,6 +744,8 @@ def _merge(pieces: Sequence[Source], cut: bool = False) -> list[Source]:
     """Adjacent pieces of one value joined: consecutive rows of one output, one request's prompt or cache, constants
     of one width, padding. With ``cut`` an output's pieces join whatever their columns, which the caller then sets.
     A run is built once, at its end, so joining a value's pieces is linear in them."""
+    if len(pieces) <= 1:
+        return list(pieces)
     out: list[Source] = []
     head: Source | None = None
     n = stop = count = 0
@@ -732,13 +761,15 @@ def _merge(pieces: Sequence[Source], cut: bool = False) -> list[Source]:
         elif isinstance(head, Advised):
             out.append(replace(head, rows=count))
         else:
-            assert head.rows is not None
+            assert not isinstance(head, ZeroPad) and head.rows is not None
             out.append(replace(head, rows=Slice(start=head.rows.start, stop=stop)))
 
     for x in pieces:
+        if isinstance(x, ZeroPad):
+            raise Refused("wiring-inexpressible", "zero padding must occupy a whole port")
         joins = head is not None and _continues(head, x, cut)
         if joins and not isinstance(x, (Constant, Advised)):
-            assert head is not None and not isinstance(head, (Constant, Advised))
+            assert head is not None and not isinstance(head, (Constant, Advised, ZeroPad))
             joins = x.rows is not None and head.rows is not None and x.rows.start == stop
         if not joins:
             end()

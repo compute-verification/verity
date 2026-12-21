@@ -315,3 +315,122 @@ def test_piecewise_draft_decode_uses_live_requests_after_padded_first_pass() -> 
         (writer,) = p.sources[0]["token"]
         assert writer.rows == Slice(start=0, stop=3)
         assert plan.launches[0][writer.call.launch].operation == "draft_select"
+
+
+@pytest.mark.parametrize(("prompt", "configuration", "model"), [
+    (16, "glm53-7l-fp8-b300-tp1-mtp5", CONFIG),
+    (64, "glm53-7l-fp8-b300-tp1-mtp5", CONFIG),
+    (8, "glm53-fp8-b300-tp8-mtp5", CONFIG.with_name("GLM53.config.json")),
+])
+def test_resumed_mtp_input_is_anchored_to_earlier_emissions(tmp_path, prompt, configuration, model):
+    """Replay starts after preemption. A prefix hit leaves only the sampled suffix to recompute."""
+    from types import SimpleNamespace as NS
+
+    import numpy as np
+
+    from verity_vllm.adapter import _replaying
+    from verity_vllm.errors import Refused
+    from verity_vllm.kernels.kernel import Argument
+    from verity_vllm.replay.align import Divergence, _by_value
+    from verity_vllm.store import Layout, emitted_pairs
+
+    c = load(configuration)
+    compiler = epoch.Compiler(DEFAULT.resolve(c, model.read_bytes()), (), 1 << 32)
+    compiler.feed(header(c, ()))
+    compiler.feed(A.Arrive(request=0, before_step=0, prompt_tokens=prompt, sampling=A.Sampling.GREEDY, seed=None))
+    compiler.feed(A.Boundary(boundary=0, before_step=0))
+    prefix = 64 if prompt == 64 else 0
+    for step, start, length, accepted in [(0, 0, prompt, {}), (1, prompt, 6, {0: 1}), (2, prefix, prompt + 3 - prefix, {})]:
+        if step == 2:
+            compiler.feed(A.Boundary(boundary=1, before_step=2))
+        compiler.feed(A.Step(step=step, spans=(A.Span(request=0, start=start, length=length),),
+                             cached={0: prefix} if prefix and step == 2 else {}, preempted=(),
+                             launch_tokens=min(n for n in c.capture_sizes if n >= length), accepted=accepted))
+    compiler.feed(A.Finish(request=0, after_step=2, reason="length"))
+    compiler.feed(A.Close(before_step=3))
+    plan = compiler.plan(2)
+    assert len(plan.emits[0]) == 1 and "sample" in {p.operation for p in plan.launches[0]}
+    layout = Layout(tmp_path)
+    layout.emitted(0).parent.mkdir()
+    layout.emitted(0).write_bytes(emitted_pairs(0, [11]) + emitted_pairs(1, [22, 33]) + emitted_pairs(2, [44]))
+    block = compiler.replay_block(1)
+    engine = NS(restore=lambda *_: None, step=lambda *_: ((),) * c.world)
+    state = NS(_second=engine, _compiler=compiler, _configuration=c, layout=layout)
+    ((_, _, _, prior),) = _replaying(state, block, block.steps, {})
+    for rank in range(c.world):
+        earlier = compiler.plan(1).rank_outputs[rank][0]
+        merged = dataclasses.replace(earlier[0], rows=Slice(start=0, stop=2))
+        assert prior[merged].tolist() == [[22], [33]]
+        assert all(p not in prior for p in earlier[2:])
+        k, arg, rows, pieces = next((k, a, call.rows, src[port]) for k, p in enumerate(plan.launches[rank])
+                                   for call, src in zip(p.launch.calls, p.sources, strict=True) for port, a in call.inputs.items()
+                                   if isinstance(a, Argument) and a.carried and merged in src[port])
+        ids = np.array(([0] * (prompt - 1) + [11] if not prefix else []) + [22, 33, 44] + [0] * 8, dtype=np.int32)
+        # The new sample 44 is written in this step. Check only the preceding carried prefix here.
+        before = pieces[:pieces.index(merged) + 1]
+        engine.read = lambda *_: ids
+        _by_value(plan, rank, k, arg, rows, before, engine, prior)
+        ids[prompt - prefix] += 1
+        with pytest.raises(Divergence, match="of carried") as e:
+            _by_value(plan, rank, k, arg, rows, before, engine, prior)
+        assert e.value.kind == "prior-value"
+    layout.emitted(0).write_bytes(emitted_pairs(0, [11]) + emitted_pairs(1, [22]))
+    with pytest.raises(Refused, match="values-unavailable"):
+        list(_replaying(state, block, block.steps, {}))
+
+
+@pytest.mark.parametrize("prompt", [62, 65])
+def test_padded_prefix_hit_has_zero_drafts_instead_of_old_proposals(prompt):
+    """The V2 runner clears drafts on add, including a resume one token past a KV page."""
+    c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    dispatch = DEFAULT.resolve(c, CONFIG.read_bytes())
+    requests = {0: A.Arrive(request=0, before_step=0, prompt_tokens=prompt, sampling=A.Sampling.GREEDY, seed=None)}
+    carry = EMPTY
+    if prompt == 62:
+        for step, start, size in [(0, 0, 62), (1, 62, 6), (2, 63, 6)]:
+            scheduled = A.Step(step=step, spans=(A.Span(request=0, start=start, length=size),),
+                               launch_tokens=64 if not step else 6, accepted={0: 0} if step else {},
+                               cached={}, preempted=())
+            _, carry = plan_step(dispatch, requests, scheduled, 0, carry)
+        carry = dataclasses.replace(carry, caches=EMPTY.caches)
+    padded = A.Step(step=3, spans=(A.Span(request=0, start=64, length=6),), launch_tokens=6,
+                    accepted={0: 0}, cached={0: 64}, preempted=())
+    plan, after = plan_step(dispatch, requests, padded, 1, carry)
+    embedding = next(p for p in plan.launches[0] if p.operation.startswith("embedding"))
+    assert embedding.sources[0]["token"][1:] == (Constant(words=(0,) * 5, bits=32),)
+    assert after.sampled_through[0] == 65 and len(plan.emits[0]) == 6
+    assert "accept" in {p.operation for p in plan.launches[0]}
+
+
+def test_padded_draft_validation_and_shifted_value():
+    """Even an accepted zero must match the shifted draft input, including the high bits."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from verity_vllm.errors import Refused
+    from verity_vllm.kernels.kernel import Argument
+    from verity_vllm.replay.align import Divergence, _by_value
+
+    c = load("glm53-7l-fp8-b300-tp1-mtp5")
+    dispatch = DEFAULT.resolve(c, CONFIG.read_bytes())
+    requests = {0: A.Arrive(request=0, before_step=0, prompt_tokens=65, sampling=A.Sampling.GREEDY, seed=None)}
+    span = A.Span(request=0, start=64, length=6)
+    record = A.Step(step=0, spans=(span,), launch_tokens=6, accepted={0: 1}, cached={0: 64}, preempted=())
+    for malformed in (dataclasses.replace(span, length=5), dataclasses.replace(span, start=63)):
+        with pytest.raises(Refused, match="invalid padded verification"):
+            plan_step(dispatch, requests, dataclasses.replace(record, spans=(malformed,), cached={0: malformed.start}),
+                      0, EMPTY)
+    plan, after = plan_step(dispatch, requests, record, 0, EMPTY)
+    assert after.sampled_through[0] == 66
+    k, arg, rows, pieces = next((k, a, call.rows, src[port]) for k, p in enumerate(plan.launches[0])
+                               for call, src in zip(p.launch.calls, p.sources, strict=True) for port, a in call.inputs.items()
+                               if isinstance(a, Argument) and a.carried and isinstance(src[port][0], Constant))
+    assert pieces[0] == Constant(words=(0,), bits=32)
+    ids = np.zeros(6, dtype=np.int64)
+    reader = SimpleNamespace(read=lambda *_: ids)
+    _by_value(plan, 0, k, arg, rows, pieces[:1], reader)
+    for bad in (1, 1 << 32):
+        ids[0] = bad
+        with pytest.raises(Divergence, match="expected zero draft placeholders"):
+            _by_value(plan, 0, k, arg, rows, pieces[:1], reader)

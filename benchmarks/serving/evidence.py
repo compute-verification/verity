@@ -128,6 +128,7 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
     if not rows:
         return "the replay aligned no step"
     by: dict[tuple[int, int], set[int]] = {}
+    launches: dict[tuple[int, int], int] = {}
     for r in rows:
         ranks = by.setdefault((r.replay_block, r.step), set())
         if not 0 <= r.rank < world or r.rank in ranks:
@@ -137,6 +138,9 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
             return f"block {r.replay_block} step {r.step} rank {r.rank} aligned {r.aligned} of {r.planned}"
         if r.planned < 1:
             return f"block {r.replay_block} step {r.step} rank {r.rank} planned no launch"
+        # The compiler rejects rank-dependent launch counts within a step.
+        if launches.setdefault((r.replay_block, r.step), r.planned) != r.planned:
+            return f"block {r.replay_block} step {r.step} planned launch count differs across ranks"
     for (block, step), ranks in by.items():
         if missing := sorted(set(range(world)) - ranks):
             return f"block {block} step {step} has no row of ranks {missing}"
@@ -145,21 +149,72 @@ def unshown(rows: Sequence[Any], world: int) -> str | None:
     return None
 
 
+def replay_gap(rows: Sequence[Any], world: int, plan: Any, *, resume_every: int | None = None) -> str | None:
+    """Check live or archived rows against every step of the independent close plan."""
+    if issue := unshown(rows, world):
+        return issue
+    steps = {r.step for r in rows}
+    if steps != set(range(len(steps))) or len(rows) != world * len(steps):
+        return "missing or repeated step"
+    if not isinstance(plan, list) or len(plan) != len(steps):
+        return "missing close plan or different number of planned steps"
+    for step, expected in enumerate(plan):
+        if (not isinstance(expected, dict) or type(expected.get("step")) is not int or expected["step"] != step
+                or type(expected.get("replay_block")) is not int or not isinstance(expected.get("by_rank"), list)
+                or len(expected["by_rank"]) != world or any(type(n) is not int or n < 1 for n in expected["by_rank"])):
+            return f"invalid close plan for step {step}"
+        if resume_every is not None and expected["replay_block"] != step // resume_every:
+            return f"unexpected replay block for step {step}"
+    counts: dict[int, int] = {}
+    for r in rows:
+        expected = plan[r.step]
+        if r.replay_block != expected["replay_block"] or r.planned != expected["by_rank"][r.rank]:
+            return f"step {r.step} rank {r.rank} differs from close plan"
+        if counts.setdefault(r.step, r.served_tokens) != r.served_tokens:
+            return "emitted token count differs across ranks"
+    return None
+
+
+class ReplayTotals(NamedTuple):
+    planned: int
+    aligned: int
+    steps: int
+    equal: int
+
+
+def replay_totals(figure: Any) -> ReplayTotals | None:
+    """Read published counts without numeric coercions such as True == 1."""
+    if not isinstance(figure, Mapping):
+        return None
+    values: list[int] = []
+    for key in ("planned", "aligned", "steps", "steps_tokens_equal"):
+        n = figure.get(key)
+        if type(n) is not int or n < 0:
+            return None
+        values.append(n)
+    return ReplayTotals(*values)
+
+
 def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mapping[str, Any]],
-                    replays: Sequence[Mapping[str, Any]], world: int, *, store: Path | None = None) -> str | None:
+                    replays: Sequence[Mapping[str, Any]], world: int, *, store: Path | None = None,
+                    resume_every: int | None = None) -> str | None:
     """Recheck published rows against the measured epochs, rank count and HTTP output totals.
 
     The replay checks IDs against recorded emissions. This audit checks coverage
     independently of aggregate pass flags. Pass the store to check HTTP outputs against
     emitted sequences as well. Without it the result covers rank rows and counts only.
-    Circuit precheck is a separate result.
+    With resume_every, require the exact block schedule and each measured completion
+    to span a boundary. Circuit precheck is a separate result.
     """
     if type(world) is not int or world < 1:
         return "missing tensor parallel size"
+    if resume_every is not None and (type(resume_every) is not int or resume_every < 1 or store is None):
+        return "resume audit needs a positive step interval and the recording store"
     epochs = [r.get("epoch") for r in records]
     if not epochs or any(type(n) is not int or n < 0 for n in epochs) or len(set(epochs)) != len(epochs):
         return "missing or duplicate measured epoch"
-    if any([r.get("epoch") for r in rows] != epochs for rows in (closed, replays)):
+    if any(any(type(r.get("epoch")) is not int for r in rows) or [r.get("epoch") for r in rows] != epochs
+           for rows in (closed, replays)):
         return "closed or replayed epochs differ from measured epochs"
     for record, close, replay in zip(records, closed, replays, strict=True):
         label = f"epoch {record['epoch']}"
@@ -169,33 +224,20 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
         if type(total) is not int or total < 1:
             return f"{label} missing measured output count"
         figure = replay.get("aligned") or {}
+        if (not isinstance(figure, Mapping) or figure.get("incomplete", False) is not False
+                or figure.get("first_divergence") is not None or not isinstance(figure.get("rows"), list)):
+            return f"{label} invalid alignment evidence"
         rows = []
-        for item in figure.get("rows") or ():
-            if (any(type(item.get(k)) is not int or item[k] < 0
+        for item in figure["rows"]:
+            if (not isinstance(item, Mapping) or any(type(item.get(k)) is not int or item[k] < 0
                     for k in ("replay_block", "step", "rank", "planned", "aligned", "served_tokens"))
-                    or item.get("tokens") is not True or item.get("reason") or item.get("token_reason")):
+                    or item.get("tokens") is not True or item.get("reason") is not None
+                    or item.get("token_reason") is not None or item.get("divergence_kind") is not None):
                 return f"{label} missing or failed rank evidence"
             rows.append(SimpleNamespace(**item))
-        if issue := unshown(rows, world):
+        if issue := replay_gap(rows, world, close.get("launch_plan"), resume_every=resume_every):
             return f"{label} {issue}"
-        steps = {r.step for r in rows}
-        if steps != set(range(len(steps))) or len(rows) != world * len(steps):
-            return f"{label} missing or repeated step"
-        plan = close.get("launch_plan")
-        if not isinstance(plan, list) or len(plan) != len(steps):
-            return f"{label} missing close plan or different number of planned steps"
-        for step, expected in enumerate(plan):
-            if (not isinstance(expected, dict) or type(expected.get("step")) is not int or expected["step"] != step
-                    or type(expected.get("replay_block")) is not int or not isinstance(expected.get("by_rank"), list)
-                    or len(expected["by_rank"]) != world or any(type(n) is not int or n < 1 for n in expected["by_rank"])):
-                return f"{label} invalid close plan for step {step}"
-        counts: dict[int, int] = {}
-        for r in rows:
-            expected = plan[r.step]
-            if r.replay_block != expected["replay_block"] or r.planned != expected["by_rank"][r.rank]:
-                return f"{label} step {r.step} rank {r.rank} differs from close plan"
-            if counts.setdefault(r.step, r.served_tokens) != r.served_tokens:
-                return f"{label} emitted token count differs across ranks"
+        counts = {r.step: r.served_tokens for r in rows}
         controls = record.get("boundary_tokens", 0)
         if type(controls) is not int or controls < 0 or any(counts.get(i) != 1 for i in range(controls)):
             return f"{label} invalid boundary token evidence"
@@ -208,11 +250,10 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
                     digest = hashlib.file_digest(f, "sha256").hexdigest()
                 if close.get("advice_sha256") != digest or replay.get("advice_sha256") != digest:
                     return f"{label} close or replay does not match posted advice"
-                emissions.verify(directory, record, counts)
+                emissions.verify(directory, record, counts, resume_every=resume_every)
             except (OSError, ValueError) as e:
                 return f"{label} {e}"
         launches = sum(r.planned for r in rows)
-        if (figure.get("planned"), figure.get("aligned"), figure.get("steps"), figure.get("steps_tokens_equal")) != (
-                launches, launches, len(steps), len(steps)):
+        if replay_totals(figure) != ReplayTotals(launches, launches, len(counts), len(counts)):
             return f"{label} aggregate differs from rank evidence"
     return None

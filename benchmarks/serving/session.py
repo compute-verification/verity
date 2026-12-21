@@ -1,6 +1,6 @@
-"""session.sh's Python: a job's phases, each in its own process and time box, over a work directory that persists
-between jobs (builds kept by digest, the checkpoint by configuration, each record by the job that made it); and the
-summary of every phase."""
+"""Run serving phases, each with a process and time limit. Close and replay can share both.
+A work directory can retain builds by digest, checkpoints by configuration and recordings by job.
+"""
 
 from __future__ import annotations
 
@@ -21,13 +21,13 @@ import time
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from benchmarks.serving import batching, hook_control, hub, storage, traffic
 from benchmarks.serving.artifacts import write_json
-from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue
+from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue, stock_stability
 from benchmarks.serving.evidence import replay_evidence
 from benchmarks.serving.protocol import ServingTrial, measurement_window, rate_plan, traffic_arguments
 
@@ -70,7 +70,11 @@ def generator() -> Any:
 
 
 def supported() -> dict[str, Any]:
-    return tomllib.loads((ROOT / "adapters/vllm/supported.toml").read_text())
+    """Resolve single-level configuration inheritance before choosing the build or checkpoint path."""
+    from verity_vllm.configuration import resolve_entry
+
+    entries = tomllib.loads((ROOT / "adapters/vllm/supported.toml").read_text())
+    return {name: resolve_entry(entries, name) for name in entries}
 
 
 def configuration(name: str) -> str:
@@ -151,8 +155,7 @@ def capability_of_card() -> str:
 def build(builds: Path, name: str, out: Path, capability: str | None = None) -> dict[str, Any]:
     """Each of `KINDS` for this card in ``builds``: the one there of these sources' digest, else built and put there,
     saying why. Refused, building nothing, where the selectors' sources are not the digest supported.toml names."""
-    want = supported()[name].get("build", {}).get("extensions", {}).get("canonical-dsa-topk")
-    want = want or supported()[supported()[name]["like"]]["build"]["extensions"]["canonical-dsa-topk"]
+    want = supported()[name]["build"]["extensions"]["canonical-dsa-topk"]
     made = digests()
     if made["selectors"] != want:
         sys.exit(f"the selectors' sources are digest {made['selectors'][:16]}, supported.toml's {name} names "
@@ -207,6 +210,24 @@ def pin(repo: str, revision: str) -> dict[str, Any]:
     return found_
 
 
+def private_stage(root: Path, name: str) -> Path:
+    """Stable model path for pinned Hub jobs, without sharing files or accepting an existing directory."""
+    config = supported()[name]
+    source = config["checkpoint"]
+    if "repo" in source:
+        manifest = pin(source["repo"], source["revision"])
+        # vLLM hashes the model path for FlashInfer tuning, but omits its own version.
+        identity = json.dumps([config, manifest], sort_keys=True, separators=(",", ":")).encode()
+        directory = root / f"verity-checkpoint.{os.getuid()}.{hashlib.sha256(identity).hexdigest()}"
+        try:
+            directory.mkdir(mode=0o700)
+        except FileExistsError:
+            print("Checkpoint path occupied, using a new private directory", file=sys.stderr)
+        else:
+            return directory
+    return Path(tempfile.mkdtemp(prefix="verity-checkpoint.", dir=root))
+
+
 def stage(directory: Path, name: str, present: bool) -> None:
     """The checkpoint of configuration ``name`` into ``directory``, or ``present`` there, and checked. A hub
     checkpoint's shards are each held to their sha256 in adapters/vllm/manifests/checkpoints.json. A generated one is
@@ -225,52 +246,10 @@ def stage(directory: Path, name: str, present: bool) -> None:
         return
     assert isinstance(c.checkpoint.source, Hub)
     want = pin(c.checkpoint.source.repo, c.checkpoint.source.revision)
-    shards = want["safetensors_sha256"]
-    if not shards:
-        sys.exit("empty checkpoint manifest")
-    with ThreadPoolExecutor(16) as checks:
-        if present:
-            pending = [checks.submit(check_shard, directory / shard, digest) for shard, digest in shards.items()]
-        else:
-            pending = fetch_shards(directory, want, checks)
-        fetched = time.monotonic()
-        bad = sorted(shard for f in pending if (shard := f.result()) is not None)
-    if bad:
-        sys.exit(f"shards not the pin's: {bad}")
-    if hashlib.sha256((directory / "config.json").read_bytes()).hexdigest() != want["config_sha256"]:
-        sys.exit("config.json differs from the checkpoint pin")
-    print(f"{directory}: verified {len(shards)} shards in {time.monotonic() - start:.1f} s "
-          f"(fetch {fetched - start:.1f} s, remaining checks {time.monotonic() - fetched:.1f} s)")
-
-
-def check_shard(path: Path, digest: str) -> str | None:
-    if not path.is_file():
-        return path.name
-    with path.open("rb") as f:
-        return None if hashlib.file_digest(f, "sha256").hexdigest() == digest else path.name
-
-
-def fetch_shards(directory: Path, want: Mapping[str, Any], checks: ThreadPoolExecutor) -> list[Future[str | None]]:
-    """Check each complete file while the remaining shards transfer. Keep the Hub's default eight downloads."""
-    from huggingface_hub import hf_hub_download, snapshot_download
-
-    repo, revision = want["repo"], want["revision"]
-    snapshot_download(repo, revision=revision, local_dir=directory,
-                      allow_patterns=["*.json", "*.txt", "*.model", "*.py", "*.jinja"])
-    shards = want["safetensors_sha256"]
-    pending = []
-    with ThreadPoolExecutor(8) as downloads:
-        files = {downloads.submit(hf_hub_download, repo, filename=name, revision=revision, local_dir=directory): name
-                 for name in shards}
-        try:
-            for done in as_completed(files):
-                done.result()
-                name = files[done]
-                pending.append(checks.submit(check_shard, directory / name, shards[name]))
-        finally:
-            for task in files:
-                task.cancel()
-    return pending
+    try:
+        hub.stage(directory, want, present=present)
+    except ValueError as e:
+        sys.exit(str(e))
 
 
 def generated(directory: Path, c: Any, present: bool) -> None:
@@ -360,6 +339,16 @@ def failure_reason(phase: str, item: dict[str, Any]) -> str:
     return reason
 
 
+def required_arms(stock: bool, recorder: bool) -> set[str]:
+    """Serving evidence needed by the requested strict comparisons."""
+    arms: set[str] = set()
+    if stock:
+        arms.update(("plain", "record"))
+    if recorder:
+        arms.update(("settings", "record"))
+    return arms
+
+
 @dataclass
 class Job:
     """One job's phases: their outputs in ``out``, what persists in ``work`` (None: the job's ``scratch`` alone)."""
@@ -376,12 +365,20 @@ class Job:
     window: str = ""
     response_mode: str = "full"
     prefix_policy: str = "shared"
+    prompt_profile: str = "original"
     stock_scheduler: str = "matched"
     server_metrics: str = "off"
     rate: float = 0.0
     rates: str = ""
     timing_seed: int = 0
+    resume_every: int | None = None
+    compile_once: bool = False
+    require_decode_batch: bool = False
+    require_turnover: bool = False
+    hook_control: bool = False
     require_paired: bool = False
+    require_recorder_pairs: bool = False
+    require_stable_stock: bool = False
     plain_job: str | None = None
     checkpoint: Path | None = None
     stage_dir: Path | None = None
@@ -447,26 +444,37 @@ class Job:
                 return "the selectors' build (phase build)"
             trial = ServingTrial(configuration=self.configuration, checkpoint=checkpoint,
                                 workloads=self.workloads, prefix_policy=self.prefix_policy,
+                                prompt_profile=self.prompt_profile,
                                 stock_scheduler=self.stock_scheduler, server_metrics=self.server_metrics,
                                 response_mode=self.response_mode, window=self.window,
                                 rate=self.rate, rates=self.rates, timing_seed=self.timing_seed)
-            store = self.keep / "records" / self.name / "store"
-            args = trial.command(name, self.out / name, stock=stock, store=store)
-            return [py, script, *args], serving, [store if name == "record" else self.plain(name)]
+            destination = self.keep / "records" / self.name / "store"
+            args = trial.command(name, self.out / name, stock=stock, store=destination)
+            if self.hook_control and name == "record":
+                args.append("--hook-control")
+            return [py, script, *args], serving, [destination if name == "record" else self.plain(name)]
         store = self.store()
         if store is None and name != "figures":
             return f"a record in {self.keep / 'records'} (phase record{', RECORD=' + self.record if self.record else ''})"
         if name == "close":
+            assert store is not None
             return [py, script, "close", "--store", str(store), "--out", str(self.out / "close")], {}, \
                 [store / "close.json"]
         if name == "replay":
+            assert store is not None
             if selectors is None:
                 return "the selectors' build (phase build)"
+            partial = ["--partial-close", str(self.out / "close" / "close.json")] if self.partial_close() else []
+            resume = ["--resume-every", str(self.resume_every)] if self.resume_every is not None else []
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
-                    self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
-        return [py, script, "figures", *(["--store", str(store)] if store else []), "--plain", str(self.plain()),
+                    self.blocks, "--out", str(self.out / "replay"), *partial, *resume], serving, [store / "replay.json"]
+        use_plain = not self.require_recorder_pairs or "plain" in self.phases
+        return [py, script, "figures", *(["--store", str(store)] if store else []),
+                *(["--plain", str(self.plain())] if use_plain else []),
+                *(["--prompt-profile", self.prompt_profile] if self.prompt_profile != "original" else []),
                 *(["--rates", self.rates] if self.rates else []),
                 *(["--require-paired", self.workloads] if self.require_paired else []),
+                *(["--require-recorder-pairs", self.workloads] if self.require_recorder_pairs else []),
                 "--settings", str(self.plain("settings")), "--out", str(self.out)], {}, []
 
     def items(self, name: str) -> list[dict[str, Any]]:
@@ -477,55 +485,139 @@ class Job:
         doc = json.loads(path.read_text())
         return doc.get("workloads") or doc.get("epochs") or []
 
-    def replay_issue(self, replayed: list[dict[str, Any]]) -> str | None:
+    def partial_close(self) -> bool:
+        """Only mixed results at the advice limit permit diagnostic replay of sibling epochs."""
+        close = self.rows.get("close", {})
+        items = close.get("items") or []
+        return (not self.record and self.rows.get("record", {}).get("pass") is True
+                and close.get("reason") == "advice-too-long" and close.get("pass") is False
+                and any(r.get("pass") is True for r in items)
+                and any(r.get("pass") is False for r in items)
+                and all(r.get("pass") is True or r.get("reason") == "advice-too-long" for r in items))
+
+    def replay_issue(self, replayed: list[dict[str, Any]]) -> tuple[str, str] | None:
         """Check the current close against the replay and the same recording before scratch cleanup."""
         store = self.store()
         if store is None:
-            return "missing recording after replay"
+            return benchmark().NO_EVIDENCE, "missing recording after replay"
         record = json.loads((store / "record.json").read_text())
         world = benchmark().named(self.configuration).world
-        return plan_issue(record) or replay_evidence(record["workloads"], self.rows["close"]["items"],
-                                                     replayed, world, store=store)
+        closed = self.rows["close"]["items"]
+        issue = plan_issue(record) or replay_evidence(record["workloads"], closed, replayed, world, store=store)
+        if issue:
+            return benchmark().NO_EVIDENCE, issue
+        if not (self.require_decode_batch or self.require_turnover):
+            return None
+        from verity_vllm.errors import Refused
+
+        try:
+            listed = traffic.workloads(self.workloads, self.rates, self.prompt_profile)
+            reports = batching.audit(store, record["workloads"], closed, listed)
+        except (OSError, ValueError, KeyError, TypeError, Refused) as e:
+            return benchmark().NO_EVIDENCE, f"invalid decode batch evidence: {e}"
+        write_json(self.out / "decode_batches.json", reports)
+        for report in reports:
+            if report["blocks_at_target"] < 2:
+                return "decode-batch-short", f"{report['name']} reached target in fewer than two blocks"
+            if self.require_turnover and not report["replacement_requests"]:
+                return "no-batch-turnover", f"{report['name']} never verified a replacement with a continuing request"
+        return None
+
+    def collect_close(self, elapsed: float) -> float | None:
+        """Publish close separately. Only count a complete, current report and never bill compilation to replay."""
+        store = self.store()
+        path = self.out / "close" / "close.json"
+        try:
+            if store is None:
+                raise ValueError("recording missing")
+            data = path.read_bytes()
+            if data != (store / "close.json").read_bytes():
+                raise ValueError("inconsistent close reports")
+            report = json.loads(data)
+            items, seconds = report["epochs"], report["compile_s"]
+            if (not items or report["configuration"] != self.configuration or type(seconds) not in (float, int)
+                    or not 0 <= seconds <= elapsed):
+                raise ValueError("missing close evidence or invalid duration")
+            for r, c in zip(self.rows["record"]["items"], items, strict=True):
+                if (r["name"] != c["name"] or type(c["epoch"]) is not int or r["epoch"] != c["epoch"]
+                        or type(c["pass"]) is not bool or c["pass"] != (c["reason"] is None)):
+                    raise ValueError("inconsistent close row")
+        except (KeyError, TypeError, ValueError, OSError):
+            self.rows["close"] = benchmark().row("close", False, "no-evidence", "missing or inconsistent close report")
+            return None
+        bad = next((r for r in items if not r["pass"]), None)
+        left = [str(store / "close.json")] if self.work is not None else []
+        self.rows["close"] = benchmark().row("close", bad is None, bad and bad["reason"], bad and bad.get("detail"),
+                                             seconds, items=items, left=left)
+        return seconds
 
     def go(self, name: str, env: Mapping[str, str]) -> dict[str, Any]:
+        combined = name == "replay" and self.compile_once
         got = self.phase(name)
         if isinstance(got, str):
+            if combined:
+                self.rows["close"] = benchmark().row("close", False, "unmet", f"needs {got}")
             return benchmark().row(name, False, "unmet", f"needs {got}")
         argv, more, leaves = got
         log = self.out / f"{name}.log"
         (self.out / name).mkdir(parents=True, exist_ok=True)
         minutes = self.minutes.get(name, MINUTES[name])
+        if combined:
+            argv.extend(["--close-out", str(self.out / "close")])
+            minutes += self.minutes.get("close", MINUTES["close"])
+            self.rows["close"] = benchmark().row("close", False, "killed", "interrupted during close and replay")
         start = time.monotonic()
         print(f"session: {name} (at most {minutes:g} min)", flush=True)
         self.rows[name] = benchmark().row(name, False, "killed", "the job ended inside it")
         rc = RUN(argv, log, minutes * 60, {**env, **more})
         seconds = time.monotonic() - start
         items = self.items(name)
+        if combined:
+            compile_s = self.collect_close(seconds)
+            if compile_s is None:
+                reason = "timeout" if rc is None else "no-evidence"
+                return benchmark().row(name, False, reason, "incomplete close and replay", items=items, combined_s=seconds)
+            seconds -= compile_s
+            if rc == 0 and not self.rows["close"]["pass"]:
+                return benchmark().row(name, False, "no-evidence", "replay passed a failed close", seconds, items=items)
+        doc = {}
         if name in ("plain", "settings") and (self.out / name / f"{name}.json").is_file():
             shutil.copyfile(self.out / name / f"{name}.json", self.out / f"{name}.json")
-            write_json(self.plain(name), json.loads((self.out / f"{name}.json").read_text()))
+            doc = json.loads((self.out / f"{name}.json").read_text())
+            write_json(self.plain(name), doc)
         left = [str(p) for p in leaves if p.exists() and self.work is not None and p.is_relative_to(self.work)]
         if rc is None:
             return benchmark().row(name, False, "timeout", f"over {minutes:g} min", seconds, items=items, left=left)
         if rc == 0:
+            if name == "plain" and self.require_stable_stock:
+                expected = traffic.workloads(self.workloads, self.rates, self.prompt_profile)
+                problem = stock_stability(doc, expected, prefix_policy=self.prefix_policy, scheduler=self.stock_scheduler)
+                if problem:
+                    return benchmark().row(name, False, problem, "stock repeat check failed", seconds, items=items, left=left)
             if name == "replay" and self.rows.get("close", {}).get("pass") is True:
                 if issue := self.replay_issue(items):
-                    return benchmark().row(name, False, benchmark().NO_EVIDENCE, issue, seconds, items=items, left=left)
+                    return benchmark().row(name, False, *issue, seconds, items=items, left=left)
             return benchmark().row(name, True, None, None, seconds, items=items, left=left)
         bad = next((i for i in items if i["pass"] is False), None)
         if bad is not None:
             return benchmark().row(name, False, failure_reason(name, bad), f"{bad['name']}: {bad['detail']}",
                                 seconds, items=items,
                                 left=left)
+        if (name == "replay" and rc == 1 and self.partial_close()
+                and any(i["pass"] is None and i["reason"] == "advice-too-long" for i in items)):
+            return benchmark().row(name, False, "partial-close", "an epoch could not close", seconds,
+                                   items=items, left=left)
         reason, detail = benchmark().refusal(log, rc)
-        if (name == "figures" and rc == 1 and self.require_paired and not self.record and not self.plain_job
-                and all(self.rows.get(arm, {}).get("pass") is True for arm in ("plain", "record"))):
-            plain, record = (self.rows[arm]["items"] for arm in ("plain", "record"))
+        required = required_arms(self.require_paired, self.require_recorder_pairs)
+        if (name == "figures" and rc == 1 and required and not self.record and not self.plain_job
+                and all(self.rows.get(arm, {}).get("pass") is True for arm in required)):
+            base = "plain" if self.require_paired else "settings"
+            left, record = (self.rows[arm]["items"] for arm in (base, "record"))
             isolated = self.prefix_policy == "isolated"
             pattern = None
-            if self.rows.get("settings", {}).get("pass") is True:
-                pattern = output_pattern(plain, self.rows["settings"]["items"], record, isolated=isolated)
-            reason = pattern or pairing_failure(plain, record, isolated=isolated) or reason
+            if base == "plain" and self.rows.get("settings", {}).get("pass") is True:
+                pattern = output_pattern(left, self.rows["settings"]["items"], record, isolated=isolated)
+            reason = pattern or pairing_failure(left, record, isolated=isolated, base=base) or reason
         return benchmark().row(name, False, reason, detail, seconds, items=items, left=left)
 
     def summary(self) -> dict[str, Any]:
@@ -538,12 +630,15 @@ class Job:
     def __call__(self, env: Mapping[str, str]) -> int:
         try:
             ended: str | None = None
+            required = required_arms(self.require_paired, self.require_recorder_pairs)
             for name in self.phases:
-                # CPU figures can still score the two completed serving arms after offline verification fails.
-                independent = (name == "figures" and ended in ("close", "replay") and self.require_paired
+                if self.compile_once and name == "close" and ended is None:
+                    continue  # The following replay process produces both reports.
+                # Completed serving comparisons remain independent of offline verification.
+                independent = (name == "figures" and ended in ("close", "replay") and bool(required)
                                and not self.record and not self.plain_job
-                               and all(self.rows.get(arm, {}).get("pass") is True for arm in ("plain", "record")))
-                if ended is None or independent:
+                               and all(self.rows.get(arm, {}).get("pass") is True for arm in required))
+                if ended is None or independent or (name == "replay" and ended == "close" and self.partial_close()):
                     self.rows[name] = self.go(name, env)
                 else:
                     self.rows[name] = benchmark().row(name, None, "not run", f"{ended} failed")
@@ -598,6 +693,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--compile-once", action="store_true",
+                   help="use one process and the sum of the time boxes for consecutive close and replay")
+    s.add_argument("--sample-storage", action="store_true", help="sample scratch and shared memory space every five seconds")
+    s.add_argument("--require-decode-batch", action="store_true",
+                   help="require the full requested MTP verification width in two replay blocks per workload")
+    s.add_argument("--require-turnover", action="store_true",
+                   help="also require a replacement and a continuing request to verify drafts together across blocks")
+    s.add_argument("--resume-every", type=int, help="record a boundary every N steps and verify each request spans blocks")
+    s.add_argument("--max-concurrency", type=int, help="limit client workers per workload")
+    s.add_argument("--hook-control", action="store_true", help="measure before and after trace activation")
+    s.add_argument("--require-recorder-pairs", action="store_true",
+                   help="require matched settings and recording trials in figures")
+    s.add_argument("--require-stable-stock", action="store_true", help="check exact repeats in a stock-only session")
     s.add_argument("--require-paired", action="store_true", help="require every stock and recording series to qualify in figures")
     traffic_arguments(s)
     s.add_argument("--blocks", default="0")
@@ -635,31 +743,69 @@ def job(a: argparse.Namespace) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     name = configuration(a.configuration)
     listed = phases(a.phases)
-    workloads = a.workloads or benchmark().WORKLOADS
+    workloads = a.workloads or traffic.WORKLOADS
+    if a.compile_once or a.resume_every is not None:
+        required_phases = ["record", "close", "replay"]
+        if a.record or [p for p in listed if p in required_phases] != required_phases:
+            option = "--compile-once" if a.compile_once else "--resume-every"
+            raise SystemExit(f"{option} needs this job's record, close and replay in order")
+    if a.compile_once and ("close", "replay") not in zip(listed, listed[1:]):
+        raise SystemExit("--compile-once needs consecutive close and replay")
+    if (a.require_decode_batch or a.require_turnover) and a.resume_every is None:
+        option = "--require-turnover" if a.require_turnover else "--require-decode-batch"
+        raise SystemExit(f"{option} needs --resume-every")
+    if a.resume_every is not None:
+        if not a.workloads:
+            raise SystemExit("--resume-every needs explicit workloads")
+        workloads = traffic.resume_workloads(workloads, a.resume_every)
+    workloads = traffic.limit_concurrency(workloads, a.max_concurrency)
     rates = rate_plan(workloads, a.rates, a.rate)
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
-    if a.require_paired:
-        if "figures" not in listed:
+    serving = set(listed) & {"plain", "settings", "record"}
+    strict = a.require_paired or a.require_recorder_pairs
+    requests = (traffic.workloads(workloads, a.rates, a.prompt_profile, require_turnover=a.require_turnover)
+                if strict or serving else [])
+    if a.hook_control:
+        if serving != {"record"} or a.record or a.plain or strict:
+            raise SystemExit("--hook-control requires recording as the only serving arm and no prior jobs")
+        hook_control.validate(requests, a.prefix_policy, warmup=True)
+    if a.require_recorder_pairs:
+        required = required_arms(a.require_paired, a.require_recorder_pairs)
+        if a.plain or a.record or "figures" not in listed or not required <= set(listed[:listed.index("figures")]):
+            raise SystemExit("--require-recorder-pairs needs current settings and record before figures"
+                             + (" and current plain for --require-paired" if a.require_paired else ""))
+    if a.require_stable_stock and (serving != {"plain"} or a.require_paired or a.plain):
+        raise SystemExit("--require-stable-stock needs only the current plain serving arm")
+    if strict or a.require_stable_stock:
+        if a.require_paired and "figures" not in listed:
             raise SystemExit("--require-paired needs the figures phase")
-        counts = Counter(w.name for w in benchmark().workloads(workloads, a.rates))
+        counts = Counter(w.name for w in requests)
         if any(count < 2 for count in counts.values()):
-            raise SystemExit("--require-paired needs at least two repeats of each workload")
+            raise SystemExit("strict checks need at least two repeats of each workload")
     scratch = Path(tempfile.mkdtemp(prefix="verity-session."))
     made = [scratch]
-    stage_dir = None
-    if a.checkpoint is None and a.work is None:
-        stage_dir = Path(tempfile.mkdtemp(prefix="verity-checkpoint.", dir=a.checkpoint_stage))
-        made.append(stage_dir)
     signal.signal(signal.SIGTERM, ask_to_end)
     signal.signal(signal.SIGINT, ask_to_end)
     try:
-        return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
-                   workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   require_paired=a.require_paired, response_mode=a.response_mode, window=a.window,
+        stage_dir = None
+        if a.checkpoint is None and a.work is None:
+            stage_dir = private_stage(a.checkpoint_stage, name)
+            made.append(stage_dir)
+        session = Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
+                   workloads=workloads, blocks=a.blocks, resume_every=a.resume_every, record=a.record, plain_job=a.plain,
+                   compile_once=a.compile_once, require_decode_batch=a.require_decode_batch, require_turnover=a.require_turnover,
+                   hook_control=a.hook_control, require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
+                   require_stable_stock=a.require_stable_stock,
+                   response_mode=a.response_mode, window=a.window,
                    rate=a.rate, rates=a.rates, timing_seed=a.timing_seed,
-                   prefix_policy=a.prefix_policy, stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
+                   prefix_policy=a.prefix_policy, prompt_profile=a.prompt_profile,
+                   stock_scheduler=a.stock_scheduler, server_metrics=a.server_metrics,
                    checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
-                   minutes=minutes(a.timeouts))(os.environ)
+                   minutes=minutes(a.timeouts))
+        if not a.sample_storage:
+            return session(os.environ)
+        with storage.monitor(a.out, scratch, stage=stage_dir) as diagnostics:
+            return session({**os.environ, **diagnostics})
     finally:
         for p in made:
             shutil.rmtree(p, ignore_errors=True)

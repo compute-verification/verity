@@ -1,6 +1,8 @@
 # verity-vllm
 
-Makes a vLLM server a workload Verity can audit.
+Makes a vLLM server a workload Verity can audit. For the benchmark, start with the
+[inference guide](../../benchmarks/serving/README.md). It separates replay correctness
+from the cost of serving and includes a CPU walk-through.
 
 While vLLM serves, a plugin records what the scheduler chose. The adapter compiles that record into one circuit and
 replays any block the prover asks for. It commits, samples, proves and decides nothing: Verity does.
@@ -28,6 +30,45 @@ lost the original salt cannot recover the namespace from advice alone. Use the s
 vLLM hash algorithm and process hash seed when restoring cached state.
 
 Every failure is one `Refused(reason, detail)`. `verity_vllm/errors.py` lists the reasons.
+
+## Resume a request across replay blocks
+
+A boundary drains in-flight work and preempts active requests. At restoration the
+engine loads the cached prefix and recomputes the remaining input. With speculative
+decoding, this tail may consist entirely of earlier output tokens. V2 clears drafts
+[at preemption](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/core/sched/scheduler.py#L1456-L1462).
+The planner gives such a tail one logits row only when the cached length matches
+the span start, the last position matches the last sampled token, and the step
+has no draft acceptance entry for that request. An ordinary verifying span still
+needs its acceptance count.
+
+One case has a different input. When only one token remains, the
+[scheduler can pad the row](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/core/sched/scheduler.py#L996-L1017)
+to its full verification width. The V2 runner
+[clears the proposal buffer](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/worker/gpu/states.py#L106-L117)
+on add and [reads those zeros](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/worker/gpu/input_batch.py#L419-L442).
+The planner keeps the last real token and binds the following positions to
+32-bit zeros. Replay checks any such zeros shifted into the next draft pass.
+
+Within a block, replay compares shifted draft inputs with retained writer rows.
+Across blocks it maps each earlier sampler row to the corresponding request,
+step and token index in the stored emissions. Replay of the producer checks
+those same IDs on every rank. A resumed block can be opened independently.
+Only replay of the whole sequence checks both sides of each boundary.
+
+## Start recording after warmup
+
+For isolated benchmark traffic, add `"deferred": true` to the recorder plugin JSON.
+Use a fresh private store. Run warmup, wait for all responses to finish, create the
+empty file `<store>/start`, then send the first request to record. The next admission
+or step checks that no scheduler requests or batches remain. Recording then stays on,
+even if the file is removed. Check for the first epoch and verify its outputs before
+counting a trial. Omit the option to record immediately.
+
+The hooks and pins remain installed throughout. Allocations during warmup are tracked
+so the first boundary can copy cached KV rows from earlier traffic on every rank.
+Use only inputs approved for capture, including warmup. This is neither a privacy
+boundary nor a stock vLLM control.
 
 ## Try it
 
@@ -80,6 +121,12 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 An entry moves three figures, which `benchmarks/serving` measures on the cards: what recording costs, the
 launches the replay aligns, and the calls whose template the proof backend's precheck accepts.
 
+A configuration with `like` inherits the named base entry. A list of `capture_sizes` replaces its grid.
+Use `capture_sizes = { add = [18, 30] }` to retain the base grid and add only the listed sizes.
+The additions must be positive, strictly increasing, nonempty and absent from the base. Both the
+checkpoint cache identity and the adapter use the resolved grid. The recorder still checks the actual
+engine sizes against that grid. See [testing graph padding](../../benchmarks/serving/README.md#testing-the-cost-of-graph-padding).
+
 Entries from outside the package go in one value, which the adapter and vLLM's processes all read. `DEFAULT` is
 `verity_vllm.extensions:DEFAULT`.
 
@@ -97,7 +144,14 @@ Verity's.
 
 ## Status
 
-- Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), and a small GLM-5.3 on one and on
-  eight cards, `glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5`: seven layers, each rank a full-model rank,
-  with weights `benchmarks/serving/checkpoint.py` writes on a CPU.
-- Not yet: nothing has served on a GPU.
+[Supported configurations](supported.toml) describe the model, checkpoint,
+vLLM build, drafting and device settings. The full GLM-5.3 configuration
+`glm53-fp8-b300-tp8-mtp5` uses FP8 and eight B300s. The seven-layer variants
+`glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5` use
+[generated weights](../../benchmarks/serving/checkpoint.py). The experimental
+[capture grids](../../benchmarks/serving/README.md#testing-the-cost-of-graph-padding)
+change which CUDA graph sizes are available.
+
+A configuration describes what to run. Assess each recording against the
+[review criteria](../../benchmarks/serving/README.md#review-status), including
+the replay blocks covered, rank-by-rank checks and any excluded comparisons.

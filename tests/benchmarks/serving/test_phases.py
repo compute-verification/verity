@@ -3,11 +3,14 @@ the workload list on one engine start, a refused workload, closing and aligning 
 session.py's job running the phases over a work directory shared by two jobs."""
 from __future__ import annotations
 
+import contextlib
+import gc
 import gzip
 import importlib.util
 import json
 import sys
 import threading
+import weakref
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +46,7 @@ class Simulated:
     def __init__(self, c: Any, x: Any, env: dict[str, str]) -> None:
         setting = json.loads(env[plugin.ENV]) if plugin.ENV in env else None
         recorder = E.IDLE if setting is None else plugin.Recorder(c, Path(setting["store"]), setting["every_steps"], {},
-                                                                    x.serving(E.BUILD))
+                                                                    x.serving(E.BUILD), deferred=setting.get("deferred", False))
         self.vllm, self.lock, self.n, self.env = E.Vllm(c, x, recorder), threading.Lock(), 0, env
 
     def post(self, body: dict[str, Any]) -> dict:
@@ -134,6 +137,28 @@ def test_a_refused_workload_does_not_stop_the_next(toy, tmp_path: Path) -> None:
     assert len(toy["launched"]) == 1
 
 
+@pytest.mark.parametrize("phase", ["close", "replay"])
+def test_previous_epoch_is_collectible_before_compiling_next(phase, toy, tmp_path, monkeypatch):
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2,1x1x3")[0] == 0
+    original = R.closing
+    previous = []
+    retained = []
+
+    @contextlib.contextmanager
+    def observe(*args, **kwargs):
+        gc.collect()
+        retained.append(any(ref() is not None for ref in previous))
+        with original(*args, **kwargs) as pair:
+            previous.append(weakref.ref(pair[0]))
+            yield pair
+
+    monkeypatch.setattr(R, "closing", observe)
+    extra = ["--checkpoint", str(toy["checkpoint"])] if phase == "replay" else []
+    assert R.main([phase, "--store", str(store), "--out", str(tmp_path / phase), *extra]) == 0
+    assert retained == [False, False]
+
+
 def test_a_store_closes_from_its_posted_files_alone(toy, tmp_path: Path) -> None:
     """`close` on the copy record leaves in its output, which holds no KV state, prompts or weights, gives what it
     gives on the store itself."""
@@ -148,6 +173,40 @@ def test_a_store_closes_from_its_posted_files_alone(toy, tmp_path: Path) -> None
         assert len(r["advice_sha256"]) == 64
         assert [s["step"] for s in r["launch_plan"]] == list(range(len(r["launch_plan"])))
         assert r["launch_plan"] and all(s["by_rank"][0] > 0 for s in r["launch_plan"])
+        assert r["padding"]["steps"] == len(r["launch_plan"])
+
+
+def test_advice_limit_keeps_only_fully_planned_padding(toy, tmp_path, monkeypatch):
+    from verity_vllm.compiler.epoch import Compiler
+    from verity_vllm.errors import Refused
+
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2")[0] == 0
+
+    def run(name, *args, reason="advice-too-long"):
+        out = tmp_path / name
+        assert R.main(["close", "--store", str(store), "--out", str(out), *args]) == 1
+        item, = json.loads((out / "close.json").read_text())["epochs"]
+        assert item["pass"] is False and item["reason"] == reason
+        assert "program" not in item
+        return item
+
+    early = run("early", "--advice-bits", "1")
+    assert "padding" not in early and "advice_sha256" not in early
+
+    def limit(self, input_bits):
+        raise Refused("advice-too-long", "after successful planning")
+
+    monkeypatch.setattr(Compiler, "_check_inputs", limit)
+    late = run("late")
+    assert late["padding"]["steps"] == 2 and late["padding"]["scheduled"] > 0
+    assert len(late["advice_sha256"]) == 64
+
+    def crash(self, input_bits):
+        raise RuntimeError("emission failed")
+
+    monkeypatch.setattr(Compiler, "_check_inputs", crash)
+    assert run("crash", reason="RuntimeError")["padding"] == late["padding"]
 
 
 def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy, tmp_path: Path) -> None:
@@ -175,6 +234,99 @@ def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy,
                        "--out", str(tmp_path / "plans")]) == 0
         (plans,) = json.loads((tmp_path / "plans" / "align.json").read_text())["epochs"]
         assert plans["plans_only"] and plans["aligned"] == again["aligned"]
+
+
+def test_replay_can_publish_close_from_the_same_compiled_epoch(toy, tmp_path, monkeypatch):
+    """Exercise every block, including applications. A second compiler pass must buy no extra evidence."""
+    from verity_vllm.adapter import Epoch
+
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2/2,1x1x3/2", warmup=True)[0] == 0
+    args = ["--store", str(store)]
+    replay = ["replay", *args, "--checkpoint", str(toy["checkpoint"]), "--blocks", "all", "--resume-every", "2"]
+    assert R.main(["close", *args, "--out", str(tmp_path / "close")]) == 0
+    values = []
+    materialize = Epoch.materialize_io
+
+    def observe_values(epoch, blocks):
+        result = materialize(epoch, blocks)
+        for block, pair in result.items():
+            values.append((block, tuple({k: (v.dtype, v.shape, v.tobytes()) for k, v in side.items()} for side in pair)))
+        return result
+
+    monkeypatch.setattr(Epoch, "materialize_io", observe_values)
+    assert R.main([*replay, "--out", str(tmp_path / "replay")]) == 0
+    expected, values = values, []
+
+    # A stale close cannot decide a new run.
+    (store / "close.json").write_text("{}")
+    ended, engines = [], []
+    original, engine = Epoch.end_epoch, R.second_engine
+
+    def observe(epoch):
+        gc.collect()
+        assert not any(ref() is not None for ref in ended)
+        ended.append(weakref.ref(epoch))
+        return original(epoch)
+
+    def count(*args):
+        engines.append(1)
+        return engine(*args)
+
+    monkeypatch.setattr(Epoch, "end_epoch", observe)
+    monkeypatch.setattr(R, "second_engine", count)
+    both = tmp_path / "combined"
+    assert R.main([*replay, "--out", str(both / "replay"), "--close-out", str(both / "close")]) == 0
+    assert len(ended) == 2 and len(engines) == 1
+    assert expected and values == expected
+
+    def comparable(doc):
+        doc.pop("compile_s", None)
+        for item in doc["epochs"]:
+            item.pop("seconds")
+            item.pop("timings", None)
+            item.pop("launches", None)
+            for block in item.get("materialize", ()):
+                block.pop("seconds")
+        return doc
+
+    for phase in ("close", "replay"):
+        path = Path(phase) / f"{phase}.json"
+        actual = json.loads((both / path).read_text())
+        assert actual == json.loads((store / path.name).read_text())
+        if phase == "replay":
+            assert all("reclose_s" not in r["timings"] and len(r["materialize"]) > 2 for r in actual["epochs"])
+        assert comparable(actual) == comparable(json.loads((tmp_path / path).read_text()))
+
+
+@pytest.mark.parametrize("reason", ["advice-too-long", "advice-malformed"])
+def test_combined_close_refusal_never_counts_as_replay(toy, tmp_path, monkeypatch, reason):
+    from verity_vllm.adapter import Epoch
+    from verity_vllm.errors import Refused
+
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2,1x1x3")[0] == 0
+    original = Epoch.end_epoch
+    opened = []
+
+    def limited(epoch):
+        opened.append(1)
+        if len(opened) == 1:
+            raise Refused(reason, "test refusal")
+        return original(epoch)
+
+    monkeypatch.setattr(Epoch, "end_epoch", limited)
+    assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]),
+                   "--out", str(tmp_path / "replay"), "--close-out", str(tmp_path / "close")]) == 1
+    closed = json.loads((tmp_path / "close/close.json").read_text())["epochs"]
+    replayed = json.loads((tmp_path / "replay/replay.json").read_text())["epochs"]
+    assert [r["pass"] for r in closed] == [False, True]
+    assert replayed[0]["reason"] == closed[0]["reason"] == reason
+    assert replayed[0]["pass"] is None and "aligned" not in replayed[0]
+    if reason == "advice-too-long":
+        assert replayed[1]["pass"] and replayed[1]["aligned"]["ratio"] == 1.0
+    else:
+        assert replayed[1]["pass"] is None and "aligned" not in replayed[1]
 
 
 def test_align_from_a_stream_names_a_wrong_signature_as_the_replay_does(toy, tmp_path: Path, monkeypatch) -> None:
@@ -210,7 +362,7 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
                    str(tmp_path)]) == 0
     got = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]
     (trial,) = got["trials"]
-    assert "recording_throughput_ratio" not in got and trial.pop("recording_throughput_ratio") > 0
+    assert "recording_throughput_ratio" not in got and "recording_throughput_ratio" not in trial
     assert "need equal numbers of repeats and at least two per arm" in got["recording_excluded"]
     assert (trial.pop("outputs_equal"), trial.pop("first_output_mismatch")) == (True, None)
     assert set(trial) == {"aligned_launches_ratio", "prechecked_calls_ratio", "program_bytes"} and \
@@ -231,7 +383,7 @@ def test_the_settings_arm_arms_the_pins_and_runs_no_recorder(toy, tmp_path: Path
     assert R.main(["figures", "--plain", str(tmp_path / "plain" / "plain.json"), "--settings",
                    str(tmp_path / "settings" / "settings.json"), "--out", str(tmp_path)]) == 0
     (trial,) = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]["trials"]
-    assert set(trial) == {"settings_throughput_ratio", "settings_outputs_equal", "settings_first_output_mismatch"} and \
+    assert set(trial) == {"settings_outputs_equal", "settings_first_output_mismatch"} and \
         trial["settings_outputs_equal"]
     m = R.measure("toy", {**R.PARAMETERS, "arm": "settings", "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2",
                           "passes": 1}, tmp_path / "measured")
@@ -333,6 +485,8 @@ def test_close_and_replay_of_a_store_with_no_closed_epoch_fail(toy, tmp_path: Pa
 @pytest.mark.parametrize("rate", [0.0, 500.0])
 def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path: Path, rate: float,
                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchmarks.serving.traffic import Traffic, workloads
+
     posted, fingerprints = [], []
     original = R.drive
 
@@ -345,10 +499,14 @@ def test_warmup_and_repeats_can_isolate_prefixes_across_arms(toy: dict, tmp_path
     monkeypatch.setattr(R, "drive", capture)
     trial = R.ServingTrial(configuration="toy", checkpoint=toy["checkpoint"], workloads="2x2x1,2x2x1",
                            prefix_policy="isolated", rate=rate, timing_seed=42)
+    preview = Traffic(model="", vocabulary=R.vocab(trial.checkpoint), prefix_policy="isolated", rate=rate,
+                      timing_seed=42).preview(workloads(trial.workloads), None, warmup=True)
     for phase in ("plain", "settings", "record"):
         out = tmp_path / phase
         assert R.main(trial.command(phase, out, store=tmp_path / "store")) == 0
         doc = json.loads((out / f"{phase}.json").read_text())
+        for planned, observed in zip(preview, doc["workloads"], strict=True):
+            assert all(observed[k] == v for k, v in planned.items() if k.endswith("_sha256"))
         assert doc["provenance"]["prefix_policy"] == "isolated"
         assert doc["provenance"]["traffic"] == {"rate": rate, "timing_seed": 42}
         assert all(("http_p90_s" in row["served"]) == bool(rate) for row in doc["workloads"])
@@ -644,6 +802,30 @@ def test_replay_crash_keeps_only_observed_ranks_and_full_plan(toy, tmp_path, mon
     assert got["aligned"] == (sum(plan[0]["by_rank"]) if completed else None)
 
 
+@pytest.mark.parametrize("fault", ["missing-last", "different-block", "offset-counts", "disagree-on-emissions"])
+def test_standalone_alignment_checks_every_planned_step(monkeypatch, fault):
+    """A complete set of ranks for the observed steps alone is insufficient."""
+    from verity_vllm import adapter as A
+
+    def observed(epoch):
+        for step in range(1 if fault == "missing-last" else 2):
+            block = 0 if fault == "different-block" else step
+            count = (2, 4)[step] if fault == "offset-counts" else 3
+            for rank in range(8):
+                tokens = 2 if fault == "disagree-on-emissions" and rank == 7 else 1
+                yield A.Aligned(replay_block=block, step=step, rank=rank, planned=count, aligned=count,
+                                reason=None, detail=None, tokens=True, served_tokens=tokens)
+
+    monkeypatch.setattr(A, "iter_aligned", observed)
+    monkeypatch.setattr(A, "planned_launches", lambda epoch: [(s, s, (3,) * 8) for s in range(2)])
+    got, failure = R.alignment(None, 8)
+    assert failure and failure[0] == "no-evidence"
+    assert got["incomplete"] and got["ratio"] is None
+    assert got["planned"] == 48 and got["steps"] == 2
+    if fault == "missing-last":
+        assert got["steps_tokens_equal"] == 1 and got["aligned"] == 24
+
+
 def test_interrupted_tp8_step_does_not_count_as_equal(monkeypatch):
     from verity_vllm import adapter as A
 
@@ -694,3 +876,200 @@ def test_replay_reason_exposes_only_allowlisted_subsystem(monkeypatch):
     assert "private detail" in detail
     monkeypatch.setitem(globals(), "__name__", "vllm_private")
     assert R.replay_error(error.value)[0] == "replay-runtime-error"
+
+
+def test_hook_control_uses_one_warm_engine_and_replays_only_recorded_trials(toy, tmp_path):
+    store, out = tmp_path / "store", tmp_path / "out"
+    assert R.main(["record", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]),
+                   "--store", str(store), "--out", str(out), "--prefix-policy", "isolated",
+                   "--hook-control", "--workloads", "1x1x2,1x1x2"]) == 0
+    doc = json.loads((out / "record.json").read_text())
+    assert len(toy["launched"]) == 1
+    assert doc["warmups"] == [0, 2]
+    assert [r["epoch"] for r in doc["workloads"]] == [1, 3]
+    assert len(doc["trace_over_hook_control"]["1x1x2@1/256"]["pairs"]) == 2
+    assert all("epoch" not in row for row in doc["hook_control"])
+    before, after = doc["hook_control"], doc["workloads"]
+    assert all(r["warmup_close_s"] >= 0 and r["boundary_tokens"] == 1 for r in after)
+    for change in ({"served": None}, {"outputs": ["tokens:" + "0" * 64]}, {"recorded_requests": []},
+                   {"requests_sha256": before[0]["requests_sha256"]}, {"warmup_before_isolation_sha256": None}):
+        bad = [after[0] | change, after[1]]
+        assert "issues" in R.hook_control.diagnostic(before, bad, doc["provenance"])["1x1x2@1/256"]
+    assert "issues" in R.hook_control.diagnostic(before, after[:-1], doc["provenance"])
+    assert R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")]) == 0
+    assert R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]),
+                   "--out", str(tmp_path / "replay")]) == 0
+    replayed = json.loads((tmp_path / "replay/replay.json").read_text())["epochs"]
+    assert [r["epoch"] for r in replayed] == [1, 3]
+    assert all(r["pass"] and r["aligned"]["ratio"] == 1.0 for r in replayed)
+
+
+def test_premature_recording_aborts_before_timed_capture(toy, tmp_path, monkeypatch):
+    original = R.recording
+    monkeypatch.setattr(R, "recording", lambda c, store, every, **kw: original(c, store, every))
+    store, out = tmp_path / "store", tmp_path / "out"
+    assert R.main(["record", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]),
+                   "--store", str(store), "--out", str(out), "--prefix-policy", "isolated",
+                   "--hook-control", "--workloads", "1x1x1,1x1x1"]) == 1
+    doc = json.loads((out / "record.json").read_text())
+    assert doc["workloads"][0]["reason"] == "hook-control-failed"
+    assert not (store / "start").exists() and "trace_over_hook_control" not in doc
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_stock_margin_probe_follows_all_timing_and_preserves_results(toy, tmp_path, monkeypatch, missing):
+    original = Simulated.post
+    calls = []
+
+    def post(self, body):
+        calls.append(body.get("logprobs"))
+        result = original(self, body)
+        if body.get("logprobs") and not missing:
+            choice, = result["choices"]
+            token, = choice["token_ids"]
+            key = f"token_id:{token}"
+            choice["logprobs"] = {"tokens": [key], "token_logprobs": [-1.0],
+                                  "top_logprobs": [{key: -1.0, f"token_id:{token + 1}": -1.5}]}
+        return result
+
+    monkeypatch.setattr(Simulated, "post", post)
+    out = tmp_path / "plain"
+    assert R.main(["plain", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]),
+                   "--workloads", "1x1x1,1x1x1", "--out", str(out), "--prefix-policy", "isolated",
+                   "--probe-margins"]) == int(missing)
+    assert len(toy["launched"]) == 1
+    assert calls == [None] * 4 + [2] * (1 if missing else 2)
+    doc = json.loads((out / "plain.json").read_text())
+    assert len(doc["workloads"]) == 2 and all(r["pass"] for r in doc["workloads"])
+    if missing:
+        assert doc["margin_probe"] == {"error": "incomplete probe"}
+    else:
+        observed = doc["margin_probe"]["1x1x1@1/256"]
+        assert observed["min_gap"] == observed["max_gap"] == .5
+        assert observed["changes_from_first_probe"] == observed["different_from_timed"] == 0
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_advice_limit_preserves_sibling_replay_without_passing_session(toy, tmp_path, monkeypatch, corrupt):
+    from verity_vllm.errors import Refused
+
+    original = R.closing
+    opened = []
+
+    @contextlib.contextmanager
+    def limited(store, n, configuration, checkpoint, second, *args, **kwargs):
+        if second is not R.no_engine:
+            opened.append(n)
+        if n == 3:
+            raise Refused("advice-too-long", "test limit")
+        with original(store, n, configuration, checkpoint, second, *args, **kwargs) as closing:
+            yield closing
+
+    run = in_process(toy)
+
+    def execute(argv, log, seconds, env):
+        rc = run(argv, log, seconds, env)
+        if corrupt and argv[2] == "close":
+            path = tmp_path / "close/close.json"
+            doc = json.loads(path.read_text())
+            doc["epochs"][0]["launch_plan"][0]["by_rank"][0] += 1
+            path.write_text(json.dumps(doc))
+        return rc
+
+    monkeypatch.setattr(R, "closing", limited)
+    monkeypatch.setattr(F, "RUN", execute)
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="check", configuration="toy",
+                phases=["record", "close", "replay"], workloads="1x1x2,1x1x2,1x1x2", blocks="0",
+                checkpoint=toy["checkpoint"])
+    assert job({}) == 1 and not job.summary()["ok"]
+    assert opened == [1, 5]
+    assert job.rows["replay"]["reason"] == ("no-evidence" if corrupt else "partial-close")
+    assert job.rows["replay"]["pass"] is False
+    rows = json.loads((tmp_path / "replay/replay.json").read_text())["epochs"]
+    assert [r["epoch"] for r in rows] == [1, 3, 5]
+    assert [r["pass"] for r in rows] == [not corrupt, None, True]
+    assert rows[1]["ran"] is False and rows[1]["reason"] == "advice-too-long"
+    assert rows[0]["reason"] == ("no-evidence" if corrupt else None)
+
+
+@pytest.mark.parametrize(("interval", "failure"), [(2, None), (8, "only one replay block"),
+                                                   (3, "unexpected replay block")])
+def test_resume_requires_each_measured_request_to_cross_a_real_boundary(toy, tmp_path, monkeypatch, interval, failure):
+    monkeypatch.setattr(F, "RUN", in_process(toy))
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    # For the negative schedule control the advertised interval differs from the actual recorder's.
+    spec = "1x1x4,2x2x4"
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="resume", configuration="toy",
+                phases=["record", "close", "replay"], workloads=F.traffic.resume_workloads(spec, 2 if interval == 3 else interval),
+                blocks="0", resume_every=interval, checkpoint=toy["checkpoint"])
+    assert job({}) == int(failure is not None)
+    assert len(toy["launched"]) == 1
+    items = job.rows["replay"]["items"]
+    assert len(items) == 2
+    if failure:
+        assert items[0]["reason"] == "no-evidence" and failure in items[0]["detail"]
+    else:
+        assert all(item["pass"] for item in items)
+        for item in items:
+            assert {r["replay_block"] for r in item["aligned"]["rows"]} >= {0, 1}
+
+
+@pytest.mark.parametrize("fault", [None, "lost-close", "timeout", "wrong-plan", "bad-json", "decode-batch"])
+def test_session_compile_once_keeps_both_verdicts_and_time_boxes(toy, tmp_path, monkeypatch, fault):
+    commands = []
+    run = in_process(toy)
+
+    def execute(argv, log, seconds, env):
+        commands.append((argv[2], seconds))
+        if argv[2] == "replay" and fault == "timeout":
+            return None
+        rc = run(argv, log, seconds, env)
+        if argv[2] == "replay":
+            path = tmp_path / "close/close.json"
+            if fault == "lost-close":
+                path.unlink()
+            elif fault == "bad-json":
+                doc = json.loads(path.read_text())
+                path.write_text("{")
+                (Path(doc["store"]) / "close.json").write_text("{")
+            elif fault == "wrong-plan":
+                doc = json.loads(path.read_text())
+                doc["epochs"][0]["launch_plan"][0]["by_rank"][0] += 1
+                R.write_json(path, doc)
+                R.write_json(Path(doc["store"]) / "close.json", doc)
+        return rc
+
+    monkeypatch.setattr(F, "RUN", execute)
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="one", configuration="toy",
+                phases=["record", "close", "replay"], workloads="1x1x4/2", blocks="0", resume_every=2,
+                compile_once=True, require_decode_batch=fault == "decode-batch", checkpoint=toy["checkpoint"],
+                minutes={"record": 5, "close": 6, "replay": 7})
+    assert job({}) == int(fault is not None)
+    assert commands == [("record", 300), ("replay", 780)]
+    close, replay = job.rows["close"], job.rows["replay"]
+    assert close["pass"] is (fault not in ("timeout", "lost-close", "bad-json"))
+    assert replay["pass"] is (fault is None)
+    assert replay["reason"] == {None: None, "timeout": "timeout", "lost-close": "no-evidence", "bad-json": "no-evidence",
+                                "wrong-plan": "no-evidence", "decode-batch": "decode-batch-short"}[fault]
+    if not fault:
+        assert close["seconds"] == round(json.loads((tmp_path / "close/close.json").read_text())["compile_s"], 1)
+        assert "reclose_s" not in replay["items"][0]["timings"] and replay["seconds"] >= 0
+
+
+def test_decode_gate_rejects_a_successful_non_speculative_replay(toy, tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "RUN", in_process(toy))
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    job = F.Job(out=tmp_path, scratch=tmp_path / "scratch", work=None, name="batch", configuration="toy",
+                phases=["record", "close", "replay"], workloads="1x1x4/2", blocks="0", resume_every=2,
+                require_decode_batch=True, checkpoint=toy["checkpoint"])
+    assert job({}) == 1
+    result = job.rows["replay"]
+    assert result["items"][0]["pass"] is True and result["reason"] == "decode-batch-short"
+    report, = json.loads((tmp_path / "decode_batches.json").read_text())
+    assert report["blocks_at_target"] == report["peak"] == 0

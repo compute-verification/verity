@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from statistics import median
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from benchmarks.serving.baseline import classify, stock
 from benchmarks.serving.evidence import Unmatched, cost, has_request_digests, paired, repeat_audit, repeat_issues, trials
 from benchmarks.serving.protocol import Window
 from benchmarks.serving.telemetry import DIAGNOSTICS, differences
+
+# Pair order and compact result keys are shared by live figures and offline reports.
+COMPARISONS = {("plain", "record"): "recording", ("plain", "settings"): "settings",
+               ("settings", "record"): "record_over_settings"}
+
+
+if TYPE_CHECKING:
+    from benchmarks.serving.traffic import Workload
 
 
 def plan_issue(doc: Mapping[str, Any]) -> str | None:
@@ -27,17 +36,105 @@ def plan_issue(doc: Mapping[str, Any]) -> str | None:
     return None
 
 
-def pairing_failure(plain: Sequence[dict], record: Sequence[dict], *, isolated: bool) -> str | None:
+def stock_stability(doc: dict, expected: Sequence[Workload], *, prefix_policy: str, scheduler: str) -> str | None:
+    """Check exact timed repeats before scratch cleanup. No timing comparison or cross-arm claim."""
+    from benchmarks.serving.traffic import engine_groups, passes
+    from benchmarks.workload import SPELLED
+
+    p = doc.get("provenance") or {}
+    groups = engine_groups(expected)
+    if (not groups or doc.get("arm") != "plain" or p.get("warmup") is not True
+            or p.get("prefix_policy") != prefix_policy or p.get("stock_scheduler") != scheduler
+            or p.get("workload_plan") != [[w.name for w in group] for group in groups.values()] or plan_issue(doc)):
+        return "invalid-stock-plan"
+    try:
+        classify(p, doc.get("launch"))
+    except ValueError:
+        return "invalid-stock-launch"
+    wire: set[str] = set()
+    order = (entry for group in groups.values() for entry in passes(group))
+    for row, (w, repeat) in zip(doc["workloads"], order, strict=True):
+        served = row.get("served") or {}
+        if (type(row.get("repeat")) is not int or row["repeat"] != repeat or row.get("workload") != w._asdict()
+                or not row.get("dataset") or not has_request_digests(row) or not _finite(row.get("warmup_s"))
+                or row["warmup_s"] < 0 or not isinstance(row.get("outputs"), list)
+                or not isinstance(served, dict) or not valid_measurements(served)):
+            return "invalid-stock-evidence"
+        shape = SPELLED.fullmatch(w.dataset)
+        if shape and (served["requests"] != int(shape[1]) or
+                      (not shape[5] and served["output_tokens"] != int(shape[1]) * int(shape[4]))):
+            return "invalid-stock-evidence"
+        wire.update((row["requests_sha256"], row["warmup_sha256"]))
+    isolated = prefix_policy == "isolated"
+    if isolated and len(wire) != 2 * len(expected):
+        return "reused-stock-digest"
+    changed: set[int] = set()
+    groups_by_name = trials(doc)
+    for index, rows in enumerate(groups_by_name.values(), 1):
+        audit = repeat_audit(rows, isolated=isolated)
+        if len(rows) < 2 or not audit.comparable:
+            return "invalid-stock-repeats"
+        if audit.token_changes:
+            changed.add(index)
+    try:
+        loads = _stock_load_changes(list(groups_by_name.values()), changed) if isolated else []
+    except Unmatched:
+        return "invalid-stock-input"
+    reasons = []
+    if changed:
+        reasons.append("drift-" + "-".join(map(str, sorted(changed))))
+    reasons.extend(f"load-{single}-{batch}" for single, batch in loads)
+    if not reasons:
+        return None
+    code = "stock-" + "-".join(reasons)
+    return code if len(code) <= 40 else "stock-multiple-failures"
+
+
+def _stock_load_changes(conditions: Sequence[Sequence[dict]], unstable: set[int]) -> list[tuple[int, int]]:
+    """Check shared first requests across isolated, unpaced synthetic trials on one engine."""
+    from benchmarks.workload import SPELLED
+
+    singles = {}
+    concurrent = []
+    for index, rows in enumerate(conditions, 1):
+        row = rows[0]
+        workload = row["workload"]
+        shape = SPELLED.fullmatch(workload["dataset"])
+        if not shape or shape[3] or shape[5] or workload["offered_rate"] or "last_arrival_s" in row["served"]:
+            continue
+        key = row["engine"], workload["prompt_profile"], shape[2], shape[4]
+        digest = row.get("first_request_sha256")
+        if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+                or any(r.get("first_request_sha256") != digest for r in rows)):
+            raise Unmatched("invalid first request fingerprint")
+        if shape[1] == "1":
+            if digest != row["requests_before_isolation_sha256"]:
+                raise Unmatched("invalid first request fingerprint")
+            singles[key] = index, digest, row["outputs"][0]
+        elif workload["concurrency"] > 1:
+            concurrent.append((key, index, digest, row["outputs"][0]))
+    changes = []
+    for key, index, digest, output in concurrent:
+        if key in singles:
+            single, reference, expected = singles[key]
+            if digest != reference:
+                raise Unmatched("invalid first request fingerprint")
+            if single not in unstable and index not in unstable and output != expected:
+                changes.append((single, index))
+    return changes
+
+
+def pairing_failure(reference: Sequence[dict], record: Sequence[dict], *, isolated: bool, base: str = "plain") -> str | None:
     """Classify observed mismatches after a failed comparison. Never infer success from silence."""
-    stock_trials = trials({"workloads": plain})
+    reference_trials = trials({"workloads": reference})
     recordings = trials({"workloads": record})
-    if not stock_trials or stock_trials.keys() != recordings.keys():
+    if not reference_trials or reference_trials.keys() != recordings.keys():
         return "incomplete-pairs"
-    for name, left in stock_trials.items():
+    for name, left in reference_trials.items():
         right = recordings[name]
         if len(left) != len(right) or len(left) < 2:
             return "incomplete-pairs"
-        for arm, rows in (("stock", left), ("record", right)):
+        for arm, rows in (("stock" if base == "plain" else base, left), ("record", right)):
             if not all(map(has_request_digests, rows)):
                 return "missing-request-digest"
             if repeat_issues(rows, isolated=isolated):
@@ -161,12 +258,50 @@ def _finite(value: Any) -> bool:
     return type(value) in (float, int) and math.isfinite(value)
 
 
-def _valid_measurements(served: Mapping[str, Any]) -> bool:
+def valid_measurements(served: Mapping[str, Any]) -> bool:
     if any(type(served.get(k)) is not int or served[k] <= 0 for k in ("requests", "output_tokens")):
         return False
     times = ("wall_s", "latency_p50_s", "latency_p90_s")
     return (all(_finite(served.get(k)) and served[k] > 0 for k in (*times, "tokens_per_s"))
             and served["latency_p50_s"] <= served["latency_p90_s"] <= served["wall_s"])
+
+
+def trial_cost(base: dict, arm: dict, provenance: Mapping[str, Any]) -> dict[str, float]:
+    """Compare measurements after the caller has matched the inputs and token IDs."""
+    rows = base, arm
+    if not all(map(valid_measurements, rows)):
+        raise Unmatched("invalid measurements")
+    if any(not math.isclose(r["tokens_per_s"] * r["wall_s"], r["output_tokens"]) for r in rows):
+        raise Unmatched("inconsistent throughput")
+    sample = cost(base, arm)
+    sample.update(differences(base, arm))
+    streaming = provenance.get("response_mode") == "stream"
+    if streaming:
+        sample.update(stream_cost(base, arm))
+    traffic = provenance.get("traffic", {})
+    paced = bool(traffic.get("rate") or traffic.get("rates"))
+    if paced:
+        times = ("last_arrival_s", "dispatch_lag_p90_s", "dispatch_lag_max_s", "http_p90_s")
+        if not all(_finite(r.get(k)) and 0 <= r[k] <= r["wall_s"] for r in rows for k in times):
+            raise Unmatched("invalid paced timings")
+        if base["last_arrival_s"] != arm["last_arrival_s"]:
+            raise Unmatched("different arrival schedule")
+        # Idle time imposed by the arrival process is not serving work.
+        del sample["extra_percent"]
+        sample["delivered_throughput_ratio"] = sample.pop("throughput_ratio")
+    elif any("last_arrival_s" in row for row in rows):
+        raise Unmatched("scheduled arrivals without a declared rate")
+    if "window" in provenance:
+        if not paced or not streaming:
+            raise Unmatched("window requires scheduled streaming")
+        sample.update(window_cost(base, arm, Window(**provenance["window"])))
+    return sample
+
+
+def medians(samples: list[dict[str, float]]) -> dict[str, float]:
+    """Report a metric only when every pair has a defined value."""
+    common = set.intersection(*(set(sample) for sample in samples))
+    return {k: median(s[k] for s in samples) for k in sorted(common)}
 
 
 def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
@@ -182,12 +317,18 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
             classify(p, base.get("launch"))
         except ValueError as e:
             issues.append(str(e))
+    recorder_pair = base.get("arm") == "settings" and arm.get("arm") == "record"
+    if recorder_pair:
+        launch = base.get("launch")
+        if (not isinstance(launch, dict) or not isinstance(launch.get("environment"), dict)
+                or launch != arm.get("launch")):
+            issues.append("missing or different settings and recording launch parameters")
     if "server_metrics" in p:
         mode = p["server_metrics"]
         if not isinstance(mode, str) or mode not in DIAGNOSTICS or any(
                 (doc.get("launch") or {}).get("diagnostics") != DIAGNOSTICS[mode] for doc in (base, arm)):
             issues.append("server diagnostics differ from declared mode")
-    if "stock_scheduler" in p:
+    if recorder_pair or "stock_scheduler" in p:
         for doc in (base, arm):
             if doc.get("arm") in ("settings", "record"):
                 arguments = (doc.get("launch") or {}).get("arguments")
@@ -208,8 +349,6 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         issues.append("warmup unconfirmed")
     if len(left) != len(right) or len(left) < 2:
         issues.append("need equal numbers of repeats and at least two per arm")
-    traffic = p.get("traffic", {})
-    paced = bool(traffic.get("rate") or traffic.get("rates"))
     samples = []
     for i, (a, b) in enumerate(zip(left, right)):
         label = f"{name} trial {i}"
@@ -234,50 +373,10 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         if mismatch is not None:
             issues.append(f"{label} different token IDs at request {mismatch}")
             continue
-        if not all(_valid_measurements(r["served"]) for r in (a, b)):
-            issues.append(f"{label} invalid measurements")
-            continue
-        if any(not math.isclose(r["served"]["tokens_per_s"] * r["served"]["wall_s"], r["served"]["output_tokens"])
-               for r in (a, b)):
-            issues.append(f"{label} inconsistent throughput")
-            continue
-        sample = cost(a["served"], b["served"])
         try:
-            sample.update(differences(a["served"], b["served"]))
-        except ValueError as e:
+            samples.append(trial_cost(a["served"], b["served"], p))
+        except (TypeError, ValueError) as e:
             issues.append(f"{label} {e}")
-            continue
-        if p.get("response_mode") == "stream":
-            try:
-                sample.update(stream_cost(a["served"], b["served"]))
-            except Unmatched as e:
-                issues.append(f"{label} {e}")
-                continue
-        if paced:
-            times = ("last_arrival_s", "dispatch_lag_p90_s", "dispatch_lag_max_s", "http_p90_s")
-            if not all(_finite(r["served"].get(k)) and
-                       0 <= r["served"][k] <= r["served"]["wall_s"] for r in (a, b) for k in times):
-                issues.append(f"{label} invalid paced timings")
-                continue
-            if a["served"]["last_arrival_s"] != b["served"]["last_arrival_s"]:
-                issues.append(f"{label} different arrival schedule")
-                continue
-            # Idle time imposed by the arrival process is not serving work.
-            del sample["extra_percent"]
-            sample["delivered_throughput_ratio"] = sample.pop("throughput_ratio")
-        if "window" in p:
-            if not paced or p.get("response_mode") != "stream":
-                issues.append(f"{label} window requires scheduled streaming")
-                continue
-            try:
-                window = Window(**p["window"])
-                sample.update(window_cost(a["served"], b["served"], window))
-            except (TypeError, ValueError) as e:
-                issues.append(f"{label} {e}")
-                continue
-        samples.append(sample)
     if issues:
         return {"excluded": issues}
-    common = set.intersection(*(set(sample) for sample in samples))
-    return {"pairs": len(samples), "median": {k: median(s[k] for s in samples) for k in sorted(common)},
-            "samples": samples}
+    return {"pairs": len(samples), "median": medians(samples), "samples": samples}

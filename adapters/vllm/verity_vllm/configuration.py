@@ -102,12 +102,40 @@ class Configuration:
     engine: Mapping[str, Setting]
     environment: Mapping[str, str]
 
+    def engine_size(self, key: str) -> int:
+        return _positive(self.engine, key, f"{self.name}.engine")
+
 
 def load(name: str) -> Configuration:
     """The configuration ``name`` of supported.toml, its card read from its data sheet. An entry with ``like`` is the
-    entry it names with its own fields in place of that one's. Refused
+    entry it names with its own fields in place of that one's. A capture grid may instead extend the inherited
+    grid with ``capture_sizes = {add = [...]}``. Refused
     ``configuration-unsupported`` for a name the file lacks, ``configuration-malformed`` naming the field otherwise."""
     return read(name, SUPPORTED, CARDS)
+
+
+def resolve_entry(entries: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """Resolve a declaration for both the adapter and the benchmark's checkpoint identity."""
+    entry = _table(entries, name, name)
+    fields: tuple[str, ...] = ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting",
+                               "capture_sizes", "engine", "environment")
+    if "like" in entry:
+        like = _str(entry, "like", name)
+        if like not in entries or "like" in _table(entries, like, f"{name}.like"):
+            raise Refused("configuration-malformed", f"{name}.like: {like!r} is no entry of its own")
+        parent = entries[like]
+        extension = entry.get("capture_sizes")
+        entry = {**parent, **entry}
+        fields = (*fields, "like")
+        if isinstance(extension, dict):
+            _keys(extension, f"{name}.capture_sizes", ("add",))
+            extra = _sizes(extension["add"], name)
+            base = _sizes(parent.get("capture_sizes"), like)
+            if not extra or set(base).intersection(extra):
+                raise Refused("configuration-malformed", f"{name}.capture_sizes: add only new sizes")
+            entry["capture_sizes"] = sorted((*base, *extra))
+    _keys(entry, name, fields)
+    return entry
 
 
 def read(name: str, supported: Path, cards: Path) -> Configuration:
@@ -115,16 +143,7 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
     entries = _toml(supported)
     if name not in entries:
         raise Refused("configuration-unsupported", f"{name!r}: {supported.name} lists {', '.join(sorted(entries)) or 'none'}")
-    entry = _table(entries, name, name)
-    fields = ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting", "capture_sizes", "engine",
-              "environment")
-    if "like" in entry:
-        like = _str(entry, "like", name)
-        if like not in entries or "like" in _table(entries, like, f"{name}.like"):
-            raise Refused("configuration-malformed", f"{name}.like: {like!r} is no entry of its own")
-        _keys({k: v for k, v in entry.items() if k != "like"}, name, tuple(k for k in fields if k in entry))
-        entry = {**entries[like], **{k: v for k, v in entry.items() if k != "like"}}
-    _keys(entry, name, fields)
+    entry = resolve_entry(entries, name)
     build = _table(entry, "build", name)
     built = _table(build, "extensions", f"{name}.build")
     _keys(build, f"{name}.build", ("vllm", "libraries", "extensions"))
@@ -139,7 +158,7 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
         world=_positive(entry, "world", name),
         kv_cache_dtype=_kv(entry, name),
         drafting=_drafting(entry, name),
-        capture_sizes=_sizes(entry, name),
+        capture_sizes=_sizes(entry["capture_sizes"], name),
         engine=_settings(_table(entry, "engine", name), f"{name}.engine"),
         environment=_strings(_table(entry, "environment", name), f"{name}.environment"))
 
@@ -257,8 +276,7 @@ def _drafting(entry: Mapping[str, Any], where: str) -> Drafting | None:
     return Drafting(method=value["method"], tokens=_positive(value, "tokens", f"{where}.drafting"))
 
 
-def _sizes(entry: Mapping[str, Any], where: str) -> tuple[int, ...]:
-    value = entry.get("capture_sizes")
+def _sizes(value: Any, where: str) -> tuple[int, ...]:
     if (not isinstance(value, list) or not all(type(v) is int and v > 0 for v in value)
             or any(a >= b for a, b in zip(value, value[1:]))):
         raise Refused("configuration-malformed", f"{where}.capture_sizes: positive integers in increasing order")

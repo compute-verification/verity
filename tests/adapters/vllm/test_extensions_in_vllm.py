@@ -92,3 +92,11 @@ def test_a_second_engines_process_arms_the_extensions_its_setting_names_and_reco
     with pytest.raises(Refused, match="configuration-malformed: VERITY_VLLM_RECORD beside VERITY_VLLM_REPLAY"):
         plugin.register()
     assert Thing().pinned(1) == 2
+
+
+@pytest.mark.parametrize("value", [None, 1, "false", []])
+def test_deferred_requires_an_explicit_boolean(tmp_path: Path, value: Any) -> None:
+    env = setting(tmp_path, f"{__name__}:OUTSIDE")
+    env[plugin.ENV] = json.dumps(json.loads(env[plugin.ENV]) | {"deferred": value})
+    with pytest.raises(Refused, match="configuration-malformed"):
+        plugin.record(env)

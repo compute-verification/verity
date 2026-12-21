@@ -48,7 +48,8 @@ def bind(layout: Any, requests: Sequence[Mapping[str, Any]], outputs: Sequence[s
     return order
 
 
-def verify(directory: Path, record: Mapping[str, Any], counts: Mapping[int, int]) -> None:
+def verify(directory: Path, record: Mapping[str, Any], counts: Mapping[int, int], *,
+           resume_every: int | None = None) -> None:
     """Recheck the posted (step, token) files without the private prompts or engine dependencies."""
     order = record.get("recorded_requests")
     outputs = record.get("outputs")
@@ -73,6 +74,8 @@ def verify(directory: Path, record: Mapping[str, Any], counts: Mapping[int, int]
                 raise ValueError(f"unexpected boundary request {number}")
         elif token_digest([[token for _, token in pairs]]) != expected[number]:
             raise ValueError(f"emitted IDs differ from HTTP completion for recorded request {number}")
+        elif resume_every is not None and pairs[0][0] // resume_every == pairs[-1][0] // resume_every:
+            raise ValueError(f"request {number} emitted tokens in only one replay block")
         observed.update(step for step, _ in pairs)
     # The poke closing this epoch may have arrived, but runs only in the next epoch.
     for path in emitted.iterdir():

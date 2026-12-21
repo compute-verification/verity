@@ -8,7 +8,7 @@ import importlib.util
 import inspect
 import sys
 from collections.abc import Collection, Iterator, Mapping
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass, replace
 from pathlib import Path
 from types import ModuleType
 
@@ -103,7 +103,7 @@ class Compiler:
             self._joining, self._finished = [], set()
             self._next = record.before_step
             self._fold()
-            self._carry = Carry(tokens=self._carry.tokens, caches=EMPTY.caches)
+            self._carry = replace(self._carry, caches=EMPTY.caches)
         elif isinstance(record, Arrive):
             self._at(record.before_step, "arrival")
             if record.request in self._open:

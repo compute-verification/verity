@@ -12,6 +12,7 @@ from pathlib import Path
 
 from benchmarks.serving.baseline import SCHEDULERS
 from benchmarks.serving.telemetry import DIAGNOSTICS
+from benchmarks.serving.prompts import profile_plan
 
 
 RESPONSE_MODES = ("full", "stream")
@@ -24,6 +25,12 @@ def traffic_arguments(parser: argparse.ArgumentParser) -> None:
                         help="request vLLM prompt cache and engine timing details in every arm")
     parser.add_argument("--stock-scheduler", choices=SCHEDULERS, default="matched",
                         help="default leaves stock sequence and batched-token limits to vLLM")
+    request_arguments(parser)
+
+
+def request_arguments(parser: argparse.ArgumentParser) -> None:
+    """Input controls shared with the offline rehearsal, independent of server settings."""
+    parser.add_argument("--prompt-profile", default="original", help="one profile or a comma-separated plan")
     parser.add_argument("--prefix-policy", choices=PREFIX_POLICIES, default="shared",
                         help="isolated gives warmup and each measured pass separate prefix-cache namespaces")
     parser.add_argument("--response-mode", choices=RESPONSE_MODES, default="full")
@@ -107,6 +114,7 @@ class ServingTrial:
     warmup: bool = True
     response_mode: str = "full"
     prefix_policy: str = "shared"
+    prompt_profile: str = "original"
     stock_scheduler: str = "matched"
     server_metrics: str = "off"
     window: str = ""
@@ -119,6 +127,7 @@ class ServingTrial:
     def __post_init__(self) -> None:
         if self.stock_scheduler not in SCHEDULERS:
             raise ValueError(f"unknown stock scheduler policy {self.stock_scheduler!r}")
+        profile_plan(self.prompt_profile, len(self.workloads.split(",")))
         rates = rate_plan(self.workloads, self.rates, self.rate)
         measurement_window(self.window, rates[0] if rates else self.rate, self.response_mode)
 
@@ -127,6 +136,7 @@ class ServingTrial:
         args = [phase, "--configuration", self.configuration, "--checkpoint", str(self.checkpoint),
                 "--workloads", self.workloads, "--seed", str(self.seed), "--warmup" if self.warmup else "--no-warmup",
                 "--stock-scheduler", self.stock_scheduler, "--server-metrics", self.server_metrics,
+                "--prompt-profile", self.prompt_profile,
                 "--prefix-policy", self.prefix_policy, "--startup-s", str(self.startup_s),
                 "--response-mode", self.response_mode, "--rate", str(self.rate), "--timing-seed", str(self.timing_seed),
                 "--advice-bits", str(self.advice_bits), "--out", str(out)]

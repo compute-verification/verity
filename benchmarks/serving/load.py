@@ -15,9 +15,12 @@ class Limits:
     ttft_s: float
     tpot_s: float
     dispatch_s: float
+    max_chunk_gap_s: float | None = None
 
     def __post_init__(self) -> None:
         for name, limit in vars(self).items():
+            if name == "max_chunk_gap_s" and limit is None:
+                continue
             if type(limit) not in (int, float) or not math.isfinite(limit) or limit <= 0:
                 raise ValueError(f"{name} must be finite and positive")
 
@@ -27,6 +30,12 @@ def assess(rows: Sequence[dict], limits: Limits) -> dict[str, Any]:
     issues, misses, rates, growth = [], [], [], []
     if len(rows) < 3:
         issues.append("need at least three matched repeats")
+    budgets = [
+        ("window_ttft_p95_s", limits.ttft_s, "p95 first token"),
+        ("window_tpot_p95_s", limits.tpot_s, "p95 decode"),
+    ]
+    if limits.max_chunk_gap_s is not None:
+        budgets.append(("window_max_chunk_gap_s", limits.max_chunk_gap_s, "maximum chunk gap"))
     for i, row in enumerate(rows):
         label = f"trial {i}"
         values = row["served"]
@@ -49,10 +58,12 @@ def assess(rows: Sequence[dict], limits: Limits) -> dict[str, Any]:
                 issues.append(f"{label} client queue grew")
             if values["window_outstanding_end"] - remaining > values["window_outstanding_start"] - waiting:
                 growth.append(f"{label} more requests in flight at window end")
-        if values["window_ttft_p95_s"] > limits.ttft_s:
-            misses.append(f"{label} p95 first token")
-        if values["window_tpot_p95_s"] > limits.tpot_s:
-            misses.append(f"{label} p95 decode")
+        for metric, budget, description in budgets:
+            latency = values.get(metric)
+            if type(latency) not in (float, int) or not math.isfinite(latency) or latency < 0:
+                issues.append(f"{label} missing or invalid {description}")
+            elif latency > budget:
+                misses.append(f"{label} {description}")
         rates.append(values["window_tokens_per_s"])
         if not rates[-1] or not values["window_completed"]:
             issues.append(f"{label} no delivery or completed requests")

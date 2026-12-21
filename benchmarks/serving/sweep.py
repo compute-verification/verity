@@ -1,4 +1,4 @@
-"""Summarize a common grid of offered rates from independently rechecked sessions."""
+"""Summarize a common grid of offered rates on shared or independent engines."""
 from __future__ import annotations
 
 import argparse
@@ -36,39 +36,57 @@ def bounds(points: list[dict], arm: str) -> dict:
 
 
 def summarize(reports: Sequence[dict]) -> dict:
-    """Require one common experiment, including earlier workloads that could prime the cache."""
-    if len(reports) < 2:
-        raise ValueError("need at least two rates")
+    """Compare independent rate sessions or one isolated grid, never a mixture."""
+    shared = any("rates" in r["provenance"]["plain"]["traffic"] for r in reports)
+    if shared and len(reports) != 1:
+        raise ValueError("a shared-engine sweep needs exactly one session")
     reference = None
-    grid = {}
+    grid: dict[float, dict] = {}
     for result in reports:
         load = result["offered_load"]
         checks = load["workloads"]
         if not checks or any("excluded" in row for row in checks.values()):
             raise ValueError("missing or excluded pair, inspect the individual report")
         hashes = result["series_sha256"]
+        if shared and result["replay_coverage"]["complete"] is not True:
+            raise ValueError("shared engine requires complete replay")
         if not hashes.get("plain") or hashes["plain"] != hashes.get("record"):
             raise ValueError("missing or mismatched request series")
         provenance = result["provenance"]["plain"]
         traffic = dict(provenance["traffic"])
-        rate = traffic.pop("rate")
-        if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0 or rate in grid:
-            raise ValueError("rates must be positive, finite and distinct")
         launches = {arm: result["server_launches"][arm] for arm in ARMS}
         if not all(launches.values()):
             raise ValueError("missing stock or recording launch")
         baseline = classify(provenance, launches["plain"])
+        if shared:
+            plan, = provenance["workload_plan"]
+            if set(plan) != set(checks):
+                raise ValueError("missing or unexpected rate")
+            # The shared digest binds every occurrence to the same shape, inputs and output IDs.
+            names = [plan[0].rsplit("~", 1)[0]]
+            for name, rate in zip(plan, traffic["rates"], strict=True):
+                if name != f"{names[0]}~{float(rate)}":
+                    raise ValueError("inconsistent rate plan")
+                grid[rate] = {names[0]: checks[name]}
+        else:
+            rate = traffic.pop("rate")
+            if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0 or rate in grid:
+                raise ValueError("rates must be positive, finite and distinct")
+            names = sorted(checks)
+            grid[rate] = checks
         identity = {"provenance": provenance | {"traffic": traffic}, "launches": launches,
-                    "series_sha256": hashes["plain"], "limits": load["limits"], "workloads": sorted(checks)}
+                    "series_sha256": hashes["plain"], "limits": load["limits"], "workloads": names}
         if reference is not None and identity != reference:
             raise ValueError(f"rate {rate} differs in " + ", ".join(k for k in identity if identity[k] != reference[k]))
         reference = identity
-        grid[rate] = checks
+    if reference is None or len(grid) < 2:
+        raise ValueError("need at least two rates")
     workloads = {}
     for name in reference["workloads"]:
         points = [dict(rate=rate, **grid[rate][name]) for rate in sorted(grid)]
         workloads[name] = {"points": points, "bounds": {arm: bounds(points, arm) for arm in ARMS}}
-    return {"scope": f"observed offered requests/s against {baseline}",
+    mode = " on one warm engine per arm" if shared else ""
+    return {"scope": f"observed offered requests/s{mode} against {baseline}",
             "experiment": reference, "workloads": workloads}
 
 
