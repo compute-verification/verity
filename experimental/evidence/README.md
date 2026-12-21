@@ -8,6 +8,16 @@ The [two-stage SPOT example](Examples/SPOT.lean) commits to two computations of 
 
 [Sharing commitments](Examples/Shared.lean) runs two-stage SPOT, a Pearl+ opening and a timed memory pass in one schedule. Read [the schedule](../verity/README.md#sharing-a-commitment) first. The example uses transparent openings, a small arithmetic model and supplied clock readings. It checks all 16 combinations of four binary selections at one work salt and one memory seed. It also checks which changes to a product can escape sampling, a disagreement about the registered operand, a late receipt and a check that refers to a message the attester never received. These are tests of composition. They establish no privacy, sampling error rate or physical resource bound.
 
+## Composing SPOT and PoUW
+
+[At.lean](Examples/At.lean) defines both protocols independently. `At p α` is an expression of type `α` available to party `p`. Applying a function waits for all its arguments. `sendFresh` releases random bits after the indicated round closes. This timing rule still releases a challenge if the preceding message is lost. The verifier records an incomplete verdict in that case. The protocol author chooses which commitments must precede each challenge.
+
+The [matrix example](Examples/Composition.lean) publishes one commitment per operand entry and result in a single message. SPOT samples a dot product, commits to its intermediate value, then samples one of its two blocks. PoUW sends a salt, obtains commitments to the formed products and samples one to open. The two checks share the initial message by using the same argument. Sending identical expressions twice produces two messages.
+
+The checks compare both standalone transcripts with both compositions. Sharing removes one 192-bit message and leaves five rounds. `sameOutput` establishes agreement when both checks open the same result with the transparent encoding. This one-period example measures no physical work and provides no privacy.
+
+---
+
 The optional checks below also use the full Verity checkout. Run them from its `experimental/` directory.
 
 ## vLLM replay on CPU
