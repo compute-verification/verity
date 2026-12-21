@@ -1,9 +1,7 @@
 import VStarRecursive.SpotFlockPlainRun
-import Flock.ZkServer.Session
 import SPOT
 import Constructions.Subset
 import Frames
-import Bytes
 
 /- A single SPOT level checks a recorded plain Flock session. The record
    stands for the preceding interaction. Only its last two proof frames
@@ -48,12 +46,9 @@ theorem pinned (x : Audited) (root : Root) (coins : Coins) (st : Statement)
 /-- Check both proof requests, including their stream identities. -/
 def decode (h : Verity.Flock.History) : Except String (Array ByteArray) := do
   if h.size != 2 then throw "expected both proof frames"
-  let some frames := Verity.Flock.frames bound h | throw "invalid frame"
   (Array.range 2).mapM fun i => do
-    let some m := frames[i]? | throw "missing frame"
-    let some r := FlockRun.proofOf (bytesOfBits m.2) | throw "invalid proof request"
-    if r.rep != i || r.table != FlockRun.table params then throw "incorrect stream"
-    return r.bytes
+    let some m := h[i]? | throw "missing frame"
+    Verity.Flock.decodeProof bound (FlockRun.table params) i m
 
 /-- Prepare once from one immutable file set. The verifier obtains its
     sample from the SPOT statement, never from the recording. -/

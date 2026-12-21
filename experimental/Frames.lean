@@ -1,42 +1,40 @@
 import PlainFlock
+import Bytes
 
-/- Plain Flock's last two messages are bounded in bytes. The fixed-width
-   schedule adds zero bits only after each complete proof request. -/
 namespace Verity.Flock
 
--- Tag 5, UTF-8 table, repetition, proof. All lengths and the repetition
--- occupy four little-endian bytes. FlockRun.proofOf permits any repetition.
-private def frameSize (size : Nat) (byte : Nat → UInt8) : Option Nat := do
-  guard (size ≥ 13 && byte 0 == 5)
-  let length := fun i => (byte i).toNat + 256 * ((byte (i+1)).toNat +
-    256 * ((byte (i+2)).toNat + 256 * (byte (i+3)).toNat))
-  let name := length 1
-  guard (13 + name ≤ size)
-  let stop := 13 + name + length (9 + name)
-  guard (stop ≤ size)
-  let table := ByteArray.mk (Array.ofFn (n := name) fun i => byte (5+i.val))
-  guard (String.fromUTF8? table).isSome
-  return stop
+-- A proof request has tag 5, a UTF-8 table name, a repetition number
+-- and the proof. Fields are length-prefixed with little-endian u32s.
+private def word (x : Nat) : ByteArray :=
+  ⟨Array.ofFn fun i : Fin 4 => (x >>> (8 * i.val)).toUInt8⟩
 
-def encodeFrame (bound : Nat) (raw : ByteArray) : Option (Bits (8 * bound)) := do
-  guard (raw.size ≤ bound)
-  guard (frameSize raw.size (fun i => raw[i]?.getD 0) == some raw.size)
-  return fun i => (raw[i.val/8]?.getD 0).toBitVec.getLsbD (i.val%8)
+private def header (table : String) (rep : Nat) : Option ByteArray := do
+  let name := table.toUTF8
+  guard (name.size < 2^32 && rep < 2^32)
+  return ByteArray.mk #[5] ++ word name.size ++ name ++ word rep
 
-private def decode (bound : Nat) (msg : Σ n, Bits n) : Option (Σ n, Bits n) := do
-  let ⟨n,bits⟩ := msg
-  guard (n == 8 * bound)
-  let read := fun i => if h : i < n then bits ⟨i,h⟩ else false
-  let byte := fun i => (List.range 8).foldl
-    (fun b j => if read (8*i+j) then b + 2^j else b) (0 : Nat) |>.toUInt8
-  let len ← frameSize bound byte
-  for i in [8*len:n] do guard (!read i)
-  if h : 8 * len ≤ n then return ⟨8*len,fun i => bits (i.castLE h)⟩ else none
+def encodeProof (bound : Nat) (table : String) (rep : Nat) (proof : ByteArray) :
+    Option (Bits (8 * bound)) := do
+  let tag ← header table rep
+  guard (proof.size < 2^32 && tag.size + 4 + proof.size ≤ bound)
+  let frame := tag ++ word proof.size ++ proof
+  return fun i => (frame[i.val/8]?.getD 0).toBitVec.getLsbD (i.val%8)
 
-def frames (bound : Nat) (h : History) : Option History := do
-  guard (h.size ≥ 2)
-  let a ← decode bound (← h[h.size-2]?)
-  let b ← decode bound (← h[h.size-1]?)
-  return (h.pop.pop.push a).push b
+/-- The schedule fixes the table and repetition. Compare their encoding
+    directly and require zero padding after the exact payload. -/
+def decodeProof (bound : Nat) (table : String) (rep : Nat) (msg : Σ n, Bits n) :
+    Except String ByteArray := do
+  if msg.1 != 8 * bound then throw "incorrect width"
+  let some tag := header table rep | throw "invalid stream"
+  let frame := bytesOfBits msg.2
+  if frame.extract 0 tag.size != tag then throw "incorrect stream"
+  let start := tag.size + 4
+  if start > frame.size then throw "missing length"
+  let size := (List.range 4).foldr (fun i n => (frame[tag.size+i]?.getD 0).toNat + 256*n) 0
+  let stop := start + size
+  if stop > frame.size then throw "truncated proof"
+  for i in [stop:frame.size] do
+    if frame[i]? != some 0 then throw "nonzero padding"
+  return frame.extract start stop
 
 end Verity.Flock

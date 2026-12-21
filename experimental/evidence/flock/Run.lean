@@ -1,3 +1,4 @@
+import Flock.ZkServer.Session
 import Rows
 
 open Connect VStar Verity
@@ -17,8 +18,11 @@ private def testTape : Coins :=
   bitsOfBytes tape ∘ Fin.cast (by simp [tape, ByteArray.size])
 
 private def send (i : Nat) (payload : ByteArray) : IO (Bits (8 * bound)) := do
-  let frame := _root_.Flock.ZkServer.Session.proofFrame "circuit" i payload
-  let some padded := Verity.Flock.encodeFrame bound frame | throw (IO.userError "proof too large")
+  let table := FlockRun.table params
+  let some padded := Verity.Flock.encodeProof bound table i payload | throw (IO.userError "proof too large")
+  let reference := _root_.Flock.ZkServer.Session.proofFrame table i payload
+  let bytes := bytesOfBits padded
+  unless bytes.extract 0 reference.size == reference do throw (IO.userError "proof encoding")
   return padded
 
 private def refuse (name why : String) (v : Except String α) : IO Unit := do

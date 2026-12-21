@@ -17,8 +17,8 @@ compile() {
   lean -j1 -DwarningAsError=true -o "$work/$1.olean" -c "$work/$1.c" "$1.lean"
 }
 mkdir -p "$work/Examples" "$work/Constructions"
-for m in Protocol Parties SPOT PlainFlock Frames Circuit Repeat Examples/RoPE Constructions/Subset; do compile "$m"; done
-(cd evidence/flock && for m in Bytes Connect Rows Run; do compile "$m"; done)
+for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Repeat Examples/RoPE Constructions/Subset; do compile "$m"; done
+(cd evidence/flock && for m in Connect Rows Run; do compile "$m"; done)
 sed '/FlockRunMain.c.o.export/d' "$rsp" > "$work/link.rsp"
 leanc -O1 "$work"/*.c "$work/Examples/RoPE.c" "$work/Constructions/Subset.c" @"$work/link.rsp" -o "$work/verify"
 "$work/verify" "$fixture" "${@:3}"
