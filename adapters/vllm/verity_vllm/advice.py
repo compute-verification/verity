@@ -7,10 +7,10 @@ import enum
 import json
 import types
 import typing
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Hashable, Mapping
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Literal, get_args, get_origin
+from typing import Any, Literal, cast, get_args, get_origin
 
 from .configuration import Configuration, Drafting, KvFormat, Mode, Setting
 from .errors import Refused
@@ -126,7 +126,7 @@ _KIND = {cls: kind for kind, cls in KINDS.items()}
 
 def write(record: Record) -> bytes:
     """The record's one spelling: canonical JSON (sorted keys, no spaces, ASCII) and a newline."""
-    fields = _encoder(type(record))(record)
+    fields = _encoder(cast(Hashable, type(record)))(record)
     if isinstance(record, Arrive) and not record.salted:
         del fields["salted"]  # Preserve the canonical spelling of every unsalted archive.
     return json.dumps({"kind": _KIND[type(record)], **fields}, sort_keys=True, separators=(",", ":"),
@@ -193,10 +193,10 @@ def _encoder(tp: Any) -> Callable[[Any], Any]:
     """Build one JSON projection per schema type. Only the projection is shared between writes."""
     origin, args = get_origin(tp), get_args(tp)
     if dataclasses.is_dataclass(tp):
-        fields = tuple((name, _encoder(hint)) for name, hint in _fields(tp))
+        fields = tuple((name, _encoder(hint)) for name, hint in _fields(cast(Hashable, tp)))
         return lambda value: {name: encode(getattr(value, name)) for name, encode in fields}
     if origin in (types.UnionType, typing.Union):
-        return lambda value: dict(value) if isinstance(value, Mapping) else _encoder(type(value))(value)
+        return lambda value: dict(value) if isinstance(value, Mapping) else _encoder(cast(Hashable, type(value)))(value)
     if isinstance(tp, type) and issubclass(tp, enum.Enum):
         return lambda value: value.value
     if origin is tuple:
