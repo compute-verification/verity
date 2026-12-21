@@ -324,3 +324,20 @@ def test_isolated_repeats_exclude_drift_even_when_both_arms_agree(tmp_path: Path
         doc["provenance"]["prefix_policy"] = "isolated"
         write_json(path, doc)
     assert "excluded" in report(tmp_path)["comparisons"]["record_over_plain"]["w"]
+
+
+def test_single_rank_replay_rejects_boolean_and_fractional_count_types():
+    from benchmarks.serving.evidence import replay_evidence
+
+    record = {"epoch": 1, "pass": True, "served": {"output_tokens": 1}}
+    close = dict(record, launch_plan=[dict(replay_block=0, step=0, by_rank=[1])])
+    row = dict(replay_block=0, step=0, rank=0, aligned=1, planned=1, tokens=True, served_tokens=1)
+    figure = dict(aligned=1, planned=1, steps=1, steps_tokens_equal=1, rows=[row])
+    replay = dict(record, aligned=figure)
+    assert replay_evidence([record], [close], [replay], 1) is None
+    for invalid in (True, 1.0):
+        for field in ("aligned", "planned", "steps", "steps_tokens_equal"):
+            bad = dict(replay, aligned={**figure, field: invalid})
+            assert replay_evidence([record], [close], [bad], 1)
+        assert replay_evidence([record], [dict(close, epoch=invalid)], [replay], 1)
+        assert replay_evidence([record], [close], [dict(replay, epoch=invalid)], 1)
