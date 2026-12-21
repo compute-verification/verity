@@ -317,8 +317,12 @@ def test_piecewise_draft_decode_uses_live_requests_after_padded_first_pass() -> 
         assert plan.launches[0][writer.call.launch].operation == "draft_select"
 
 
-@pytest.mark.parametrize("prompt", [16, 64])
-def test_resumed_mtp_input_is_anchored_to_earlier_emissions(tmp_path, prompt):
+@pytest.mark.parametrize(("prompt", "configuration", "model"), [
+    (16, "glm53-7l-fp8-b300-tp1-mtp5", CONFIG),
+    (64, "glm53-7l-fp8-b300-tp1-mtp5", CONFIG),
+    (8, "glm53-fp8-b300-tp8-mtp5", CONFIG.with_name("GLM53.config.json")),
+])
+def test_resumed_mtp_input_is_anchored_to_earlier_emissions(tmp_path, prompt, configuration, model):
     """Replay starts after preemption. A prefix hit leaves only the sampled suffix to recompute."""
     from types import SimpleNamespace as NS
 
@@ -330,8 +334,8 @@ def test_resumed_mtp_input_is_anchored_to_earlier_emissions(tmp_path, prompt):
     from verity_vllm.replay.align import Divergence, _by_value
     from verity_vllm.store import Layout, emitted_pairs
 
-    c = load("glm53-7l-fp8-b300-tp1-mtp5")
-    compiler = epoch.Compiler(DEFAULT.resolve(c, CONFIG.read_bytes()), (), 1 << 32)
+    c = load(configuration)
+    compiler = epoch.Compiler(DEFAULT.resolve(c, model.read_bytes()), (), 1 << 32)
     compiler.feed(header(c, ()))
     compiler.feed(A.Arrive(request=0, before_step=0, prompt_tokens=prompt, sampling=A.Sampling.GREEDY, seed=None))
     compiler.feed(A.Boundary(boundary=0, before_step=0))
@@ -350,25 +354,26 @@ def test_resumed_mtp_input_is_anchored_to_earlier_emissions(tmp_path, prompt):
     layout.emitted(0).parent.mkdir()
     layout.emitted(0).write_bytes(emitted_pairs(0, [11]) + emitted_pairs(1, [22, 33]) + emitted_pairs(2, [44]))
     block = compiler.replay_block(1)
-    engine = NS(restore=lambda *_: None, step=lambda *_: ((),))
+    engine = NS(restore=lambda *_: None, step=lambda *_: ((),) * c.world)
     state = NS(_second=engine, _compiler=compiler, _configuration=c, layout=layout)
     ((_, _, _, prior),) = _replaying(state, block, block.steps, {})
-    earlier = compiler.plan(1).emits[0]
-    merged = dataclasses.replace(earlier[0], rows=Slice(start=0, stop=2))
-    assert prior[merged].tolist() == [[22], [33]]
-    assert all(p not in prior for p in earlier[2:])
-    k, arg, rows, pieces = next((k, a, call.rows, src[port]) for k, p in enumerate(plan.launches[0])
-                               for call, src in zip(p.launch.calls, p.sources, strict=True) for port, a in call.inputs.items()
-                               if isinstance(a, Argument) and a.carried and merged in src[port])
-    ids = np.array(([0] * (prompt - 1) + [11] if not prefix else []) + [22, 33, 44] + [0] * 8, dtype=np.int32)
-    # The new sample 44 is written in this step. Check only the preceding carried prefix here.
-    before = pieces[:pieces.index(merged) + 1]
-    engine.read = lambda *_: ids
-    _by_value(plan, 0, k, arg, rows, before, engine, prior)
-    ids[prompt - prefix] += 1
-    with pytest.raises(Divergence, match="of carried") as e:
-        _by_value(plan, 0, k, arg, rows, before, engine, prior)
-    assert e.value.kind == "prior-value"
+    for rank in range(c.world):
+        earlier = compiler.plan(1).rank_outputs[rank][0]
+        merged = dataclasses.replace(earlier[0], rows=Slice(start=0, stop=2))
+        assert prior[merged].tolist() == [[22], [33]]
+        assert all(p not in prior for p in earlier[2:])
+        k, arg, rows, pieces = next((k, a, call.rows, src[port]) for k, p in enumerate(plan.launches[rank])
+                                   for call, src in zip(p.launch.calls, p.sources, strict=True) for port, a in call.inputs.items()
+                                   if isinstance(a, Argument) and a.carried and merged in src[port])
+        ids = np.array(([0] * (prompt - 1) + [11] if not prefix else []) + [22, 33, 44] + [0] * 8, dtype=np.int32)
+        # The new sample 44 is written in this step. Check only the preceding carried prefix here.
+        before = pieces[:pieces.index(merged) + 1]
+        engine.read = lambda *_: ids
+        _by_value(plan, rank, k, arg, rows, before, engine, prior)
+        ids[prompt - prefix] += 1
+        with pytest.raises(Divergence, match="of carried") as e:
+            _by_value(plan, rank, k, arg, rows, before, engine, prior)
+        assert e.value.kind == "prior-value"
     layout.emitted(0).write_bytes(emitted_pairs(0, [11]) + emitted_pairs(1, [22]))
     with pytest.raises(Refused, match="values-unavailable"):
         list(_replaying(state, block, block.steps, {}))
