@@ -153,7 +153,10 @@ class Traffic:
         key = "warmup" if warmup else "requests"
         if self.prefix_policy == "isolated":
             # Preserve tenant salts and arrival offsets before adding the repeat namespace.
-            evidence[f"{key}_before_isolation_sha256"] = request_digest(requests, arrivals)
+            original, content = request_hashes(requests, arrivals)
+            evidence[f"{key}_before_isolation_sha256"] = original
+            if w.offered_rate is not None:
+                evidence[f"{key}_content_sha256"] = content
             requests = isolate(requests, w.name, repeat, warmup=warmup)
         digest, bodies = request_hashes(requests, arrivals)
         evidence[f"{key}_sha256"] = digest

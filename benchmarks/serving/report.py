@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
+from collections import Counter
 import re
 from dataclasses import asdict
 from pathlib import Path
@@ -20,12 +22,57 @@ COMPARISONS = (("plain", "record"), ("plain", "settings"), ("settings", "record"
 TIMES = ("startup_s", "warmup_s", "warmup_close_s", "close_s", "verify_outputs_s")
 
 
+def shared_engine_digest(doc: dict) -> str | None:
+    """One isolated workload at several rates on one engine. Require identical content and outputs.
+
+    Only the arrival schedule and per-pass isolation namespace may change. The caller still checks
+    pairing and replay independently. No request bodies or token IDs leave the phase reader.
+    """
+    p = doc.get("provenance") or {}
+    traffic = p.get("traffic") or {}
+    rates, seed = traffic.get("rates"), traffic.get("timing_seed")
+    rows = doc.get("workloads", [])
+    if (p.get("prefix_policy") != "isolated" or type(seed) is not int or "rate" in traffic
+            or not isinstance(rates, list) or not rates or len(rates) != len(rows) or plan_issue(doc)
+            or any(type(n) not in (int, float) or not 0 < n < math.inf for n in rates)):
+        return None
+    repeats: Counter[float] = Counter()
+    reference = None
+    wire: set[str] = set()
+    for row, rate in zip(rows, rates, strict=True):
+        name = row["name"]
+        suffix = f"~{float(rate)}"
+        timed = f"|timed:rate,rate={float(rate)},seed={seed}"
+        workload = row.get("workload")
+        dataset = row.get("dataset")
+        if (row["engine"] != 0 or not name.endswith(suffix) or not isinstance(dataset, str)
+                or not dataset.endswith(timed) or not isinstance(workload, dict)
+                or type(workload.get("offered_rate")) not in (int, float) or workload["offered_rate"] != rate
+                or row.get("repeat") != repeats[rate] or not row.get("outputs")):
+            return None
+        for k in ("requests_sha256", "warmup_sha256", "requests_content_sha256", "warmup_content_sha256"):
+            if not isinstance(row.get(k), str) or not re.fullmatch("[0-9a-f]{64}", row[k]):
+                return None
+        wire.update((row["requests_sha256"], row["warmup_sha256"]))
+        repeats[rate] += 1
+        identity = [name.removesuffix(suffix), dataset.removesuffix(timed), workload | {"offered_rate": None},
+                    row["requests_content_sha256"], row["warmup_content_sha256"], row["outputs"]]
+        if reference is not None and identity != reference:
+            return None
+        reference = identity
+    if len(wire) != 2 * len(rows) or len(repeats) < 2 or len(set(repeats.values())) != 1 or min(repeats.values()) < 3:
+        return None
+    return hashlib.sha256(json.dumps(reference, sort_keys=True).encode()).hexdigest()
+
+
 def series_digest(doc: dict) -> str | None:
     """Ordered requests, cache history and outputs across an arm, independent of offered rate."""
     rows = doc.get("workloads", [])
     traffic = (doc.get("provenance") or {}).get("traffic") or {}
+    if "rates" in traffic:
+        return shared_engine_digest(doc)
     rate, seed = traffic.get("rate"), traffic.get("timing_seed")
-    if type(rate) not in (int, float) or type(seed) is not int:
+    if rate is None or type(rate) not in (int, float) or type(seed) is not int:
         return None
     suffix = f"|timed:rate,rate={float(rate)},seed={seed}"
     if not rows or not all(re.fullmatch("[0-9a-f]{64}", str(row.get(key))) for row in rows
@@ -67,7 +114,8 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
             for name in sorted(left.keys() | right.keys())}
     raw = {arm: [{k: row[k] for k in ("name", "engine", "epoch", "boundary_tokens", "pass", "reason", *TIMES, "served") if k in row}
                  for row in doc.get("workloads", [])] for arm, doc in docs.items()}
-    phases, epochs = {}, {}
+    phases: dict[str, list[dict]] = {}
+    epochs: dict[str, list[dict]] = {}
     for phase in ("close", "replay"):
         path = root / phase / f"{phase}.json"
         if path.is_file():
@@ -84,7 +132,7 @@ def report(root: Path, limits: Limits | None = None) -> dict[str, Any]:
     engine = (record.get("provenance") or {}).get("engine") or {}
     epoch_issue = replay_evidence(
         record.get("workloads", []), epochs.get("close", []), epochs.get("replay", []),
-        engine.get("tensor_parallel_size"), store=root / "record" / "store")
+        engine.get("tensor_parallel_size", 0), store=root / "record" / "store")
     issue = ". ".join(filter(None, (plan_issue(record), epoch_issue))) or None
     baseline = None
     if "plain" in docs:
