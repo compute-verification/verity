@@ -399,6 +399,25 @@ by less than 0.71% in this model. The interval concerns the stated matrix
 and assumptions. It says nothing about how much work a learner must do
 with fully priced operands.
 
+### Replay from a small forward state
+
+`scale-norm-4bit` keeps projection matrices fixed during continuation.
+It updates 13 LayerNorms and the input gains of 12 frozen linear maps.
+Each scalar offset is a signed four-bit integer divided by 64 in the forward
+pass. AdamW updates full-precision latent offsets with straight-through
+gradients. Fold the gains into the predictor once for evaluation.
+
+At width 256, the state has $13(2\cdot256)+6(256+1024)=14{,}336$ entries.
+The [decoder](learning/witnesses/state.py) packs them in **57,344 bits**
+per forward pass. At any single update, give it the starting checkpoint,
+this payload and the batch from the free training text. It can rerun any
+whole sequence and recover the projection operands, including intermediate
+sums under fixed arithmetic. Each independent replay pays for the payload
+and the computation again. This needs finite offsets, per-sequence execution
+and the same arithmetic. It covers neither optimizer history nor the
+latent state needed to resume training. Count all arithmetic before claiming
+that a replay fits a policy block.
+
 ### Compare completed runs
 
 Use a new private directory for each import. Inputs are the existing enwik8-v1

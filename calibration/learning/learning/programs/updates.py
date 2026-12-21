@@ -26,6 +26,7 @@ class Update:
     accumulate: bool = False
     ternary: bool = False
     scale: bool = False
+    coded: bool = False
 
     @property
     def terminal(self):
@@ -54,6 +55,7 @@ PROGRAMS.update(
     {
         "scale": Update(scale=True, layers=6),
         "scale-norm": Update(mask="norm", scale=True, layers=6),
+        "scale-norm-4bit": Update(mask="norm", scale=True, layers=6, coded=True),
         "scale-norm-last": Update(mask="norm-last", scale=True),
         "local": Update(rank=24),
         "spread": Update(layers=6, rank=4),
@@ -99,16 +101,55 @@ class Adapter(nn.Module):
         return self.b.weight @ self.a.weight
 
 
+class FourBit(nn.Module):
+    """Change a frozen vector by signed multiples of 1/64. Use a straight-through gradient."""
+
+    def __init__(self, initial):
+        super().__init__()
+        self.initial = nn.Parameter(initial.detach(), requires_grad=False)
+        self.offset = nn.Parameter(torch.zeros_like(initial))
+
+    def code(self):
+        return (64 * self.offset.detach()).round().clamp(-8, 7)
+
+    def decode(self, code):
+        return self.initial + code / 64
+
+    def forward(self):
+        return self.decode(self.code()) + (self.offset - self.offset.detach())
+
+
+class CodedNorm(nn.Module):
+    def __init__(self, base):
+        super().__init__()
+        self.shape, self.eps = base.normalized_shape, base.eps
+        self.weight = FourBit(base.weight)
+        self.bias = FourBit(base.bias)
+
+    def forward(self, x):
+        return F.layer_norm(x, self.shape, self.weight(), self.bias(), self.eps)
+
+    def merge(self):
+        layer = nn.LayerNorm(self.shape, eps=self.eps, device="meta")
+        layer.weight = nn.Parameter(self.weight())
+        layer.bias = nn.Parameter(self.bias())
+        return layer
+
+
 class ChannelScale(nn.Module):
     """Change the input channels of a frozen projection, folding once for readout."""
 
-    def __init__(self, base):
+    def __init__(self, base, *, coded=False):
         super().__init__()
         self.base = base
-        self.gain = nn.Parameter(base.weight.new_ones(base.in_features))
+        ones = base.weight.new_ones(base.in_features)
+        self.gain = FourBit(ones) if coded else nn.Parameter(ones)
+
+    def vector(self):
+        return self.gain() if isinstance(self.gain, FourBit) else self.gain
 
     def forward(self, x):
-        return self.base(x * self.gain.to(x.dtype))
+        return self.base(x * self.vector().to(x.dtype))
 
 
 class Ternary(nn.Module):
@@ -150,7 +191,11 @@ def adapt(start, arm):
         last.out.requires_grad_(True)
     if mask == "qkv":
         last.qkv.requires_grad_(True)
-    if "norm" in mask or mask == "shift":
+    if rule.coded:
+        for name, layer in list(model.named_modules()):
+            if isinstance(layer, nn.LayerNorm):
+                model.set_submodule(name, CodedNorm(layer))
+    elif "norm" in mask or mask == "shift":
         for layer in (last if "norm-last" in mask else model).modules():
             if isinstance(layer, nn.LayerNorm):
                 layer.bias.requires_grad_(True)
@@ -160,8 +205,8 @@ def adapt(start, arm):
     if rule.scale:
         require(rule.layers <= len(model.blocks), "insufficient depth")
         for b in model.blocks[-rule.layers :]:
-            b.ff[2] = ChannelScale(b.ff[2])
-            b.out = ChannelScale(b.out)
+            b.ff[2] = ChannelScale(b.ff[2], coded=rule.coded)
+            b.out = ChannelScale(b.out, coded=rule.coded)
     if rule.rank or rule.ternary:
         require(rule.layers <= len(model.blocks), "insufficient depth")
         for b in model.blocks[-rule.layers :]:
@@ -184,9 +229,11 @@ def predictor(model):
         return model
     merged = copy.deepcopy(model)
     for name, m in list(merged.named_modules()):
-        if isinstance(m, (Adapter, Ternary, ChannelScale)):
+        if isinstance(m, CodedNorm):
+            merged.set_submodule(name, m.merge())
+        elif isinstance(m, (Adapter, Ternary, ChannelScale)):
             if isinstance(m, ChannelScale):
-                m.base.weight.mul_(m.gain)
+                m.base.weight.mul_(m.vector())
             else:
                 m.base.weight.add_(m.delta())
             merged.set_submodule(name, m.base)

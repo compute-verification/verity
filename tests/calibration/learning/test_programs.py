@@ -105,7 +105,7 @@ class Programs(unittest.TestCase):
     def test_scale_fold(self):
         start = Decoder(8, 6, 4)
         x = torch.randint(256, (2, 5))
-        for arm in ("scale", "scale-norm", "scale-norm-last"):
+        for arm in ("scale", "scale-norm", "scale-norm-last", "scale-norm-4bit"):
             model = adapt(start, arm)
             torch.testing.assert_close(model(x), start(x))
             trained = run_program(model, arm, [x, x], 0.01, 2, [2], lambda m: m)[0]
@@ -115,6 +115,47 @@ class Programs(unittest.TestCase):
                 torch.equal(start.blocks[-1].out.weight, trained.blocks[-1].out.weight)
             )
             self.assertEqual(witness(arm, 28, 0)["uncovered_macs"], 0)
+
+    def test_forward_state(self):
+        from learning.witnesses import state
+
+        arm = "scale-norm-4bit"
+        with torch.device("meta"):
+            model = adapt(Decoder(256, 6, 256), arm)
+            self.assertEqual(
+                4 * sum(m.offset.numel() for m in state.vectors(model)), 57344
+            )
+        start = Decoder(16, 6, 8)
+        model = adapt(start, arm)
+        with torch.no_grad():
+            for layer in state.vectors(model):
+                layer.offset.uniform_(-0.2, 0.2)
+        payload = state.encode(model)
+        replay = state.restore(adapt(start, arm), payload)
+        self.assertTrue(torch.equal(payload, state.encode(replay)))
+        rows = torch.randint(256, (3, 9))
+
+        def trace(net):
+            values = []
+
+            def record(layer, args, out):
+                values.append((args[0].detach().clone(), out.detach().clone()))
+
+            handles = [
+                m.register_forward_hook(record)
+                for m in net.modules()
+                if isinstance(m, torch.nn.Linear)
+            ]
+            values.append(net(rows).detach())
+            for handle in handles:
+                handle.remove()
+            return values
+
+        torch.testing.assert_close(trace(model), trace(replay), rtol=0, atol=0)
+        with self.assertRaises(ValueError):
+            state.restore(replay, payload[1:])
+        with self.assertRaises(ValueError):
+            state.encode(adapt(start, "scale-norm"))
 
     def test_versions(self):
         first, last = [witness("spread-dense-" + s, 17) for s in ("first", "last")]
