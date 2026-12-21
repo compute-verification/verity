@@ -27,10 +27,11 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
 { echo "venv $VENV"; "$PY" -c 'import vllm, torch, importlib.metadata as m; print("vllm", vllm.__version__, "torch",
   torch.__version__, "flashinfer", m.version("flashinfer-python"))'; nvidia-smi --query-gpu=name,driver_version --format=csv,noheader; } \
   > "$OUT/node.txt" 2>&1
-exec "$PY" benchmarks/serving/session.py job --compile-once --resume-every 4 --require-decode-batch --sample-storage --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
+exec "$PY" benchmarks/serving/session.py job --compile-once --resume-every 4 --require-decode-batch --sample-storage \
+  --require-paired --require-recorder-pairs --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
   --configuration "${CONFIGURATION:-}" --cpu-python "$SYS_PY" --phases "${PHASES:-}" --blocks "${BLOCKS:-0}" \
   --timeouts "${TIMEOUTS:-close=45}" --checkpoint-stage "${CHECKPOINT_STAGE:-/dev/shm}" ${WORK:+--work "$WORK"} \
-  --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-matched}" \
+  --server-metrics "${SERVING_SERVER_METRICS:-off}" --stock-scheduler "${SERVING_STOCK_SCHEDULER:-default}" \
   --prompt-profile "${SERVING_PROMPT_PROFILE:-original}" \
   --window "${SERVING_WINDOW:-}" --response-mode "${SERVING_RESPONSE_MODE:-stream}" \
   --rates "${SERVING_RATES:-}" --rate "${SERVING_RATE:-0}" --timing-seed "${SERVING_TIMING_SEED:-0}" --prefix-policy "${SERVING_PREFIX_POLICY:-isolated}" \
