@@ -1,3 +1,4 @@
+import Exchange.Protocols
 import Constructions.Link
 import Bytes
 import NetworkVerifier.Certificate
@@ -18,7 +19,9 @@ def message (key session salt : ByteArray) (h : RecordHead) : Except String Byte
 
 /-- The verifier computes its target independently. Only the attester
     observes the message for this window. Delivery is assumed authentic. -/
-def certificate : Protocol (fun | .attester 1 => Bits 512 | _ => Unit) (Period.Report ByteArray) Done :=
-  Network.protocol 512 (fun _ b => .pure b) (fun expected b => bytesOfBits b == expected)
+def certificate {I : Exchange.Inputs} (target : I Exchange.verifier → ByteArray)
+    (report : I Exchange.network → Bits 512) : Exchange.Script I Unit :=
+  Exchange.attestation Exchange.network (pure fun x => .pure (report x))
+    (pure fun b expected => bytesOfBits b == target expected)
 
 end Verity.Link

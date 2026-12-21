@@ -2,6 +2,9 @@ namespace Exchange
 
 abbrev Party := String
 abbrev Bits (n : Nat) := Fin n → Bool
+/-- Construct a message once per send. The wrapper prevents Lean from
+    moving the work inside the function that reads each bit. -/
+abbrev Message (n : Nat) := Thunk (Bits n)
 abbrev Inputs := Party → Type
 
 /-- An address within this one compilation. -/
@@ -51,7 +54,7 @@ inductive Source (X A : Type) where
   | challenge
   | compute (body : Expr (X → Option A))
 
-structure Message (I : Inputs) extends Route where
+structure Round (I : Inputs) extends Route where
   source : Source (I sender) (Payload key)
 
 structure Decision (X : Type) where
@@ -60,7 +63,7 @@ structure Decision (X : Type) where
 
 structure Protocol (I : Inputs) (verifier : Party) where
   rounds : Nat := 0
-  messages : Array (Message I) := #[]
+  messages : Array (Round I) := #[]
   decisions : List (Decision (I verifier)) := []
   verify : Expr (I verifier → Bool) := pure fun _ => true
 
@@ -73,7 +76,7 @@ private def append (p : Party) (to : List Party)
     (source : Source (I p) (Bits n)) : Build I v (Expr (Bits n)) := do
   let s ← get
   let k := Key.mk s.messages.size n
-  let m : Message I := ⟨⟨k,s.rounds,p,to⟩,source⟩
+  let m : Round I := ⟨⟨k,s.rounds,p,to⟩,source⟩
   set {s with rounds := s.rounds + 1, messages := s.messages.push m}
   return Expr.word k
 
@@ -84,9 +87,9 @@ def message? (p : Party) (to : List Party) (body : Expr (I p → Option (Bits n)
     Build I v (Expr (Bits n)) :=
   append p to (.compute body)
 
-def message (p : Party) (to : List Party) (body : Expr (I p → Bits n)) :
+def message (p : Party) (to : List Party) (body : Expr (I p → Message n)) :
     Build I v (Expr (Bits n)) :=
-  message? p to ((fun f x => some (f x)) <$> body)
+  message? p to ((fun f x => some (f x).get) <$> body)
 
 def check (test : Expr (I v → Bool)) : Build I v Unit :=
   modify fun s => {s with verify := (fun f g x => f x && g x) <$> s.verify <*> test}
@@ -143,7 +146,7 @@ def Protocol.validate (s : Protocol I v) (names : List Party) : Except String Un
   unless !s.decisions.isEmpty && start == s.rounds do throw "missing final decision"
 
 structure Local (X : Type) where
-  outgoing : List (Message (fun _ => X))
+  outgoing : List (Round (fun _ => X))
   incoming : List Route
   decisions : List (Decision X)
   rounds : Nat

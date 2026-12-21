@@ -73,11 +73,4 @@ def decodeProduct (salt b : ByteArray) : Except String Product := do
   let r : Roots := ⟨salt,b.extract 0 64,b.extract 64 128,b.extract 128 192⟩
   return ⟨r,b.extract 192 b.size⟩
 
-abbrev Tile := Parties (Roots × ByteArray × ByteArray) (Bits (8*size))
-
-def tile : Protocol Done Tile Done :=
-  proveTile Prod.fst fun (_,a,b) wire => opens wire a b
-
-def products := tile.parallel tile
-
 end Joint

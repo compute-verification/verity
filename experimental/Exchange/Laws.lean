@@ -26,10 +26,10 @@ theorem Expr.depends (f : Expr α) (h h' : History)
 
 /-- Changing any other part of the history has no effect on a reply
     when the local input, issued words and declared dependencies agree. -/
-theorem response (m : Message I) (x : I m.sender) (fresh : Fresh) (h h' : History)
+theorem response (m : Round I) (x : I m.sender) (fresh : Fresh) (h h' : History)
     (same : ∀ k ∈ m.source.needs, lookup h k = lookup h' k) :
     m.run x fresh h = m.run x fresh h' := by
-  unfold Message.run Message.produce
+  unfold Round.run Round.produce
   cases eq : m.source with
   | challenge => rfl
   | compute f =>

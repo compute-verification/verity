@@ -1,4 +1,5 @@
-import Runtime
+import Exchange.Runtime
+import Exchange.Protocols
 import CircuitCodec
 import Lean.Data.Json
 import SPOT
@@ -27,18 +28,29 @@ def correct (i : Fin 2) (row : Row) : Bool :=
 
 -- The first challenge requests a replay block. Fix its two calls before
 -- seeing the second challenge. Only the selected opening goes to the check.
-def audit {k : Nat} (commit : Rows.Commit 3072 1536 k) :=
-  let proof : Protocol Done (Parties (Fin 2 × Fin 2 × Bits (2*k)) Row) Done :=
-    (Parties.publish _ fun _ row => .pure (Rows.encode row).get).conclude fun (msg,_,i,roots) =>
-      let row : Row := Rows.decode msg
-      Rows.check commit (word roots) (fun _ : Fin 1 => i) (fun _ => row) && correct i row
-  SPOT.audit (8 * SPOT.challengeBytes 2 1) (2*k) (8 * SPOT.challengeBytes 2 1)
-    (fun (_ : Unit) first (w : Epoch × Epoch) => Rows.publish commit (w.1 ((pick first).getD 0)))
-    (fun _ first roots second => do
-      let group ← pick first
-      return (group,← pick second,roots))
-    (fun (group,i,_) w => w.2 group i)
-    proof
+structure Replay where
+  fixed : Epoch
+  opened : Epoch
+
+abbrev Inputs := Exchange.roles Replay Unit Unit Unit
+
+structure Selection (k : Nat) where
+  group : Fin 2
+  index : Fin 2
+  roots : Bits (2*k)
+
+def audit {k : Nat} (commit : Rows.Commit 3072 1536 k) : Exchange.Script Inputs Unit := do
+  let width := 8 * SPOT.challengeBytes 2 1
+  let request ← Exchange.spot width width
+    (pure fun first w => Rows.publish commit (w.fixed ((pick first).getD 0)))
+    (pure fun first roots second => do
+      return (⟨← pick first,← pick second,roots⟩ : Selection k))
+  let opening ← Exchange.message? Exchange.prover [Exchange.verifier]
+    ((fun st w => st.map fun s => (Rows.encode (w.opened s.group s.index)).get) <$> request)
+  let verify := fun (st : Option (Selection k)) msg (_ : Unit) => st.any fun s =>
+    let row : Row := Rows.decode msg
+    Rows.check commit (word s.roots) (fun _ : Fin 1 => s.index) (fun _ => row) && correct s.index row
+  Exchange.check (verify <$> request <*> opening)
 
 def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit := do
   -- Cover every challenge pair deterministically. No claim about randomness.
@@ -47,10 +59,13 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
     for i in List.finRange 2 do
       unless pick (coins g) == some g && pick (coins i) == some i do
         throw (IO.userError "unexpected selection")
-      let tape := [bytesOfBits (coins g), bytesOfBits (coins i)]
-      let run := fun (fixed opened : Epoch) => (audit commit).replay (Parties.inputs () (fixed,opened)) tape
-      unless ← (audit commit).checkDriver (Parties.inputs () (rows,rows))
-          tape do throw (IO.userError s!"incorrect replay {g.val}/{i.val}")
+      let s := Exchange.build (audit commit)
+      let tape ← IO.ofExcept (s.tape [⟨_,coins g⟩,⟨_,coins i⟩])
+      let run := fun (fixed opened : Epoch) =>
+        let x := Exchange.assign (⟨fixed,opened⟩ : Replay) () () ()
+        (s.simulate [Exchange.prover,Exchange.verifier] (fun p _ => x p) (fun _ => tape)).toOption.any
+          fun r => r.verdict == some true
+      unless run rows rows do throw (IO.userError s!"incorrect replay {g.val}/{i.val}")
       let change := fun (group index a b : Fin 2) =>
         let row := rows a b
         {row with value := fun j =>

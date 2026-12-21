@@ -12,9 +12,9 @@ def overlap : Script Unit := do
     let x ← message? "P" ["V"] ((fun b stop => if stop then none else some b) <$> c)
     check ((fun a b _ => a 0 == b 0) <$> c <*> x))
     (do
-      let q ← message "M" ["P"] (pure fun _ _ => true : Expr (Bool → Bits 1))
-      let a ← message "P" ["M"] ((fun bits _ => bits) <$> q)
-      let r ← message "M" ["V"] ((fun bits _ => bits) <$> a)
+      let q ← message "M" ["P"] (pure fun _ => .pure fun _ => true : Expr (Bool → Message 1))
+      let a ← message "P" ["M"] ((fun bits _ => Thunk.pure bits) <$> q)
+      let r ← message "M" ["V"] ((fun bits _ => Thunk.pure bits) <$> a)
       check ((fun bits _ => bits 0) <$> r))
 
 def play (stop : Bool) (deliver : Party → History → History := fun _ => id) :=
@@ -38,7 +38,7 @@ def play (stop : Bool) (deliver : Party → History → History := fun _ => id) 
 -- Private failures do not leak into independent verifier decisions.
 def privateOnly : Script Unit := do
   discard (message? "P" ["M"] (pure fun _ => none : Expr (Bool → Option (Bits 0))))
-  discard (message "P" ["V"] (pure fun _ => Fin.elim0 : Expr (Bool → Bits 0)))
+  discard (message "P" ["V"] (pure fun _ => .pure Fin.elim0 : Expr (Bool → Message 0)))
 
 #guard ((build privateOnly).simulate names (fun _ _ => true) (fun _ _ => none)).toOption.any
   fun r => r.verdict == some true && (r.localState "V").history.length == 1

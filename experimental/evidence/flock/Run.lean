@@ -1,4 +1,4 @@
-import Runtime
+import Exchange.Runtime
 import Spot.Draw
 import Flock.ZkServer.Session
 import Constructions.Flock.Plain
@@ -48,23 +48,20 @@ private def loadProfile (stage : System.FilePath) : IO Profile := do
   IO.ofExcept (prepare i count)
 
 private def rootOf (p : Profile) : IO Root := do
-  let some r := Schedule.decodeCoins 512 (commitment p) | throw (IO.userError "digest width")
+  let some r := decodeBits 512 (commitment p) | throw (IO.userError "digest width")
   return r
 
 -- In a fresh run the schedule persists the commitment before requesting
 -- the challenge. The verifier keeps both outside the Rust session.
 private def start (p : Profile) (root : Root) (path : System.FilePath) : IO Unit := do
-  let x := Parties.inputs p ((root,fun _ _ => false) : Root × Proofs)
-  let messages ← choose.order.drive
-    (fun _ _ b => IO.FS.writeBinFile (path / "digest") (bytesOfBits b))
-    (fun n => do
-      let bytes ← IO.getRandomBytes ((n+7)/8).toUSize
-      let some c := Schedule.decodeCoins n bytes | throw (IO.userError "challenge width")
+  let (st,s) := Exchange.buildWith (choose p)
+  let h ← s.drive Exchange.prover ⟨root,fun _ _ => false⟩ ()
+    (fun _ b => IO.FS.writeBinFile (path / "digest") (bytesOfBits b))
+    (fun k => do
+      let bytes ← IO.getRandomBytes ((k.width+7)/8).toUSize
       IO.FS.writeBinFile (path / "challenge") bytes
-      return c)
-    (fun i => choose.sends i (x i))
-  let some st := choose.result .verifier p (choose.order.visible .verifier messages)
-    | throw (IO.userError "selection")
+      return decodeBits k.width bytes)
+  let some (some st) := st.run h.history | throw (IO.userError "selection")
   IO.FS.writeFile (path / "sample.json") st.compress
 
 def main (args : List String) : IO Unit := do
@@ -78,7 +75,7 @@ def main (args : List String) : IO Unit := do
   let tape : Coins ← if live then do
     if (← IO.FS.readBinFile (path / "digest")) != commitment profile then
       throw (IO.userError "public file changed")
-    let some t := Schedule.decodeCoins (8*SPOT.challengeBytes population count)
+    let some t := decodeBits (8*SPOT.challengeBytes population count)
         (← IO.FS.readBinFile (path / "challenge")) | throw (IO.userError "challenge size")
     pure t
   else pure testTape
@@ -100,8 +97,12 @@ def main (args : List String) : IO Unit := do
     let reference := _root_.Flock.ZkServer.Session.proofFrame I.tags.table r raw
     unless (bytesOfBits frame).extract 0 reference.size == reference do throw (IO.userError "proof encoding")
   let w : Proofs := fun i => if i.val == 0 then m else n
-  let p := audit (fun st h => (check profile st text (n := bound) h).isOk)
-  let run := fun r t => p.replay (Parties.inputs profile (r,w)) [bytesOfBits (t : Coins)]
+  let p := Exchange.build (audit profile fun st h => (check profile st text (n := bound) h).isOk)
+  let run := fun r (t : Coins) =>
+    let x := Exchange.assign (⟨r,w⟩ : Connect.Input) () () ()
+    (p.tape [⟨_,t⟩]).toOption.any fun tape =>
+      (p.simulate [Exchange.prover,Exchange.verifier] (fun i _ => x i) (fun _ => tape)).toOption.any
+        fun result => result.verdict == some true
   unless run root tape do throw (IO.userError "composition")
   IO.println s!"Composed run passed. Both proofs ({a.size} and {b.size} bytes) checked against the selected statement."
   if run (fun i => if i.val == 0 then !root i else root i) tape then throw (IO.userError "digest change")

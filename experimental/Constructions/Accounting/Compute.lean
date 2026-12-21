@@ -1,4 +1,4 @@
-import Parties
+import Exchange.Protocols
 import Bytes
 import PouwPearlPlus.Tile
 
@@ -7,7 +7,6 @@ open PouwVerifier.PearlPlus PouwCommit
 /- One position in each of three HM96 trees. Keep the actual inner dimension
    and use a single output to exercise the arithmetic on CPU. -/
 namespace Verity.PearlPlus
-open Parties
 
 abbrev k := 1024
 private abbrev rowBytes := 4*k + HM96_SALT
@@ -57,13 +56,11 @@ def verifyTile (p : Roots) (b : ByteArray) : TileOutcome := Id.run do
 
 /-- The parent can check the opened bytes against other claims without
     asking the prover to send a second copy. -/
-def proveTile {O : Inputs} {S : Type} (roots : S → Roots) (bind : S → ByteArray → Bool) :
-    Protocol O (Parties S (Bits (8*size))) Done :=
-  (publish _ fun _ w => .pure w).conclude fun (bits,p) =>
-    let wire := bytesOfBits bits
-    bind p wire && verifyTile (roots p) wire == .pass
-
-def protocol {O : Inputs} : Protocol O (Parties Roots (Bits (8*size))) Done :=
-  proveTile id (fun _ _ => true)
+def proveTile {I : Exchange.Inputs} (p : Roots)
+    (opening : I Exchange.prover → Bits (8*size)) (bind : ByteArray → Bool) :
+    Exchange.Script I Unit :=
+  Exchange.pouw (pure fun w => .pure (opening w)) (pure fun b _ =>
+    let wire := bytesOfBits b
+    bind wire && verifyTile p wire == .pass)
 
 end Verity.PearlPlus

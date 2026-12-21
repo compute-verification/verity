@@ -12,7 +12,7 @@ fixture="${2:-$ref/tests/$proof/flock/prover/fixtures/plain-tree}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
-for m in Protocol Parties SPOT PlainFlock Bytes Runtime Frames Circuit Repeat Examples/RoPE Constructions/Subset Words Opening Constructions/Rows Constructions/Flock/{Row,Plain}; do compile "$m"; done
+for m in Protocol Parties SPOT PlainFlock Bytes Exchange/{Protocol,Runtime,Protocols} Frames Circuit Repeat Examples/RoPE Constructions/Subset Words Opening Constructions/Rows Constructions/Flock/{Row,Plain}; do compile "$m"; done
 (cd evidence/flock && for m in Connect Rows Fixture Run; do compile "$m"; done)
 link_run
 if [[ "$fixture" == --fresh ]]; then

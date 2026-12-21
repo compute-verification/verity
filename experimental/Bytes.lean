@@ -29,4 +29,11 @@ theorem bytesOfBits_bitsOfBytes (b : ByteArray) : bytesOfBits (bitsOfBytes b) = 
     show i*8+j < 8*b.size by omega, bitsOfBytes]
   simp [show (i * 8 + j) / 8 = i by omega, show (i * 8 + j) % 8 = j by omega]
 
+/-- One canonical byte string per challenge, in schedule order. -/
+def decodeBits (n : Nat) (b : ByteArray) : Option (Bits n) := do
+  guard (b.size == (n+7)/8)
+  let bits : Bits n := fun i => b[i.val/8]!.toBitVec.getLsbD (i.val%8)
+  guard (bytesOfBits bits == b)
+  return bits
+
 end Verity

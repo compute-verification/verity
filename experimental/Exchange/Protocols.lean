@@ -30,14 +30,14 @@ abbrev Script (I : Inputs) := Build I verifier
 variable {I : Inputs} {n a b c : Nat} {S : Type}
 
 /-- Only the parent chooses which statement goes to which proof. -/
-def publish (f : Expr (I prover → Bits n)) : Script I (Expr (Bits n)) :=
+def publish (f : Expr (I prover → Message n)) : Script I (Expr (Bits n)) :=
   message prover [verifier] f
 
 def random (n : Nat) : Script I (Expr (Bits n)) := challenge verifier [prover] n
 
 /-- Common two-stage SPOT order. Its caller owns the earlier declaration. -/
 def spot (first second : Nat)
-    (commit : Expr (Bits first → I prover → Bits n))
+    (commit : Expr (Bits first → I prover → Message n))
     (derive : Expr (Bits first → Bits n → Bits second → Option S))
     : Script I (Expr (Option S)) := do
   let group ← random first
@@ -57,23 +57,23 @@ def flock (frame : Fin 2 → I prover → Option (Bits n))
 
 /-- A single opening against the parent's statement. Salt and roots can
     be shared by any number of products. -/
-def pouw (opening : Expr (I prover → Bits n))
+def pouw (opening : Expr (I prover → Message n))
     (verify : Expr (Bits n → I verifier → Bool)) : Script I Unit := do
   let w ← publish opening
   check (verify <*> w)
 
-def attestation (party : Party) (report : Expr (I party → Bits n))
+def attestation (party : Party) (report : Expr (I party → Message n))
     (verify : Expr (Bits n → I verifier → Bool)) : Script I Unit := do
   let r ← message party [verifier] report
   check (verify <*> r)
 
 private def certify (ok : Expr (I memory → Bool)) : Script I Unit :=
-  attestation memory ((fun f x _ => f x) <$> ok : Expr (I memory → Bits 1))
+  attestation memory ((fun f x => Thunk.pure (fun _ => f x)) <$> ok : Expr (I memory → Message 1))
     (pure fun r _ => r 0)
 
 /-- The verifier receives one bit. Queries, replies and timing stay local. -/
 def pous (count : Nat) (query : Fin count → Expr (I memory → Option (Bits a)))
-    (reply : Bits a → I prover → Bits b)
+    (reply : Bits a → I prover → Message b)
     (test : Fin count → Expr (Bits a → Bits b → I memory → Bool)) : Script I Unit := do
   let mut ok : Expr (I memory → Bool) := pure fun _ => count > 0
   for i in List.finRange count do
@@ -83,13 +83,13 @@ def pous (count : Nat) (query : Fin count → Expr (I memory → Option (Bits a)
   certify ok
 
 def poub (seed : Expr (I memory → Bits n))
-    (commit : Bits n → I prover → Bits a)
+    (commit : Bits n → I prover → Message a)
     (query : Bits n → Bits a → I memory → Bits b)
-    (reveal : Bits n → Bits b → I prover → Bits c)
+    (reveal : Bits n → Bits b → I prover → Message c)
     (test : Bits n → Bits a → Bits b → Bits c → I memory → Bool) : Script I Unit := do
-  let s ← message memory [prover] seed
+  let s ← message memory [prover] ((fun f x => Thunk.pure (f x)) <$> seed)
   let root ← message prover [memory] (commit <$> s)
-  let q ← message memory [prover] (query <$> s <*> root)
+  let q ← message memory [prover] ((fun a b x => Thunk.pure (query a b x)) <$> s <*> root)
   let r ← message prover [memory] (reveal <$> s <*> q)
   certify (test <$> s <*> root <*> q <*> r)
 

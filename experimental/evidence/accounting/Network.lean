@@ -1,10 +1,15 @@
+import Exchange.Runtime
 import Constructions.Accounting.Network
 open Verity NetworkVerifier Verity.Link
 
 private def exchange (target actual : ByteArray) : Bool :=
   if h : actual.size = 64 then
     let msg : Bits 512 := bitsOfBytes actual ∘ Fin.cast (by rw [h])
-    Link.certificate.run (fun | .verifier => target | .prover => () | .attester _ => ()) msg
+    let I := Exchange.roles Unit ByteArray Unit (Bits 512)
+    let proof := Exchange.build (Link.certificate (I := I) id id)
+    let x := Exchange.assign () target () msg
+    (proof.simulate Exchange.parties (fun i _ => x i) (fun _ _ => none)).toOption.any
+      fun r => r.verdict == some true
   else false
 
 def main : IO Unit := do

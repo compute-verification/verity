@@ -1,5 +1,6 @@
 import Constructions.Flock.Plain
-import SPOT
+import Exchange.Protocols
+import Exchange.Runtime
 import Constructions.Subset
 
 /- One SPOT level over the fixed CPU profile. Rust owns the rounds inside
@@ -40,35 +41,54 @@ theorem pinned (p : Profile) (root : Root) (coins : Coins) (sample : Json)
 
 abbrev Frames := Bits (8*bound) × Bits (8*bound)
 
-def child (check : Json → Frames → Bool) :=
-  Verity.Flock.proofs (O := Done) (8*bound) check
+structure Input where
+  root : Root
+  frames : Proofs
 
-def choose :=
-  SPOT.level (O := Done) 512 (8*SPOT.challengeBytes population count)
-    (fun _ (w : Root × Proofs) => .pure w.1) derive
+abbrev Roles := Exchange.roles Input Unit Unit Unit
 
-def audit (check : Json → Frames → Bool) :=
-  choose.andThen (Parties.prove (fun _ w => w.2) (child check))
+def choose (p : Profile) : Exchange.Script Roles (Exchange.Expr (Option Json)) := do
+  let root ← Exchange.publish (pure fun w => .pure w.root)
+  let c ← Exchange.random (8*SPOT.challengeBytes population count)
+  return derive p <$> root <*> c
+
+def audit (p : Profile) (check : Json → Frames → Bool) : Exchange.Script Roles Unit := do
+  let st ← choose p
+  Exchange.flock (fun i w => some (w.frames i)) (fun x a b => check x (a,b)) st
+
+/-- Evaluate the projected verifier on four arbitrary, correctly routed
+    messages. No hypothesis about the prover's computation is needed. -/
+def verdict (check : Json → Frames → Bool) (x : Profile)
+    (root : Root) (coins : Coins) (proofs : Proofs) : Option Bool :=
+  let v := (Exchange.build (audit x check)).project Exchange.verifier
+  let sent := fun (i : Nat) {n : Nat} (b : Bits n) =>
+    (⟨⟨⟨i,n⟩,i,Exchange.prover,[Exchange.verifier]⟩,some b⟩ : Exchange.Packet)
+  let t := v.receive 0 {} [] [sent 0 root]
+  let c : Exchange.Packet :=
+    ⟨⟨⟨1,_⟩,1,Exchange.verifier,[Exchange.prover]⟩,some coins⟩
+  let t := v.receive 1 t [c] []
+  let t := v.receive 2 t [] [sent 2 (proofs 0)]
+  let t := v.receive 3 t [] [sent 3 (proofs 1)]
+  (v.decide 4 (fun _ => ()) t).verdict
 
 theorem checked (check : Json → Frames → Bool) (x : Profile)
     (root : Root) (coins : Coins) (proofs : Proofs) :
-    (audit check).verify x ((root,coins),proofs 0,proofs 1) = true ↔
-      ∃ st, derive x root coins = some st ∧
-        check st (proofs 0,proofs 1) = true := by
-  exact Parties.valid (fun _ (w : Root × Proofs) => w.2) (child check) (derive x root coins)
-    (proofs 0, proofs 1)
+    verdict check x root coins proofs = some true ↔
+      ∃ st, derive x root coins = some st ∧ check st (proofs 0,proofs 1) = true := by
+  change some ((derive x root coins).any (fun st => check st (proofs 0,proofs 1))) = some true ↔ _
+  cases derive x root coins <;> simp
 
 /-- A successful replay invoked the reference verifier with both decoded
     frames and a table prepared for exactly the sample derived above. -/
 theorem verified (p : Profile) (text : String)
     (root : Root) (coins : Coins) (proofs : Proofs)
-    (ok : (audit (fun st h => (check p st text (n := bound) h).isOk)).verify p
-      ((root,coins),proofs 0,proofs 1) = true) :
+    (ok : verdict (fun st h => (check p st text (n := bound) h).isOk)
+      p root coins proofs = some true) :
     ∃ st payload spec t, derive p root coins = some st ∧
       decode p (n := bound) (proofs 0,proofs 1) = .ok payload ∧
       setup p st = .ok (spec,t) ∧
       _root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] text payload = .ok () := by
-  obtain ⟨st,hs,h⟩ := (checked _ _ _ _ _).mp ok
+  obtain ⟨st,hs,h⟩ := (checked (fun st h => (check p st text (n := bound) h).isOk) p root coins proofs).mp ok
   change (check p st text (n := bound) (proofs 0,proofs 1)).isOk = true at h
   unfold check at h
   cases d : decode p (n := bound) (proofs 0,proofs 1) with

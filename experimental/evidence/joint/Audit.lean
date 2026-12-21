@@ -1,3 +1,5 @@
+import Exchange.Protocols
+import Exchange.Runtime
 import Constructions.Subset
 import Products
 import Constructions.Accounting.Network
@@ -47,10 +49,6 @@ def request (selected : Option Selection) (digest : Root) (coins : Second) : Opt
     if lt : h < 32 then some (⟨h,lt⟩ : Fin 32) else none
   if eq : ids.size = 16 then return ⟨s.body,fun i => ids[i.cast eq.symm]⟩ else none
 
-abbrev Proof (W : Type) := Protocol Done (Parties Claim W) Done
-abbrev Witness (W : Type) := Root × (First → Root) × W
-variable {W : Type}
-
 structure Challenges where
   first : First
   intermediate : Root
@@ -70,90 +68,73 @@ def declare (file : ByteArray) (s : Store) (prior salt : ByteArray)
     data := data ++ field
   return ⟨file.extract (nl+1) file.size,← bits 64 (hash data),fun j => (ps j).roots⟩
 
-open Party Protocol
-
-/-- The verifier forwards the derived seed. Only the device has its registration,
-    only the prover has the encoded blocks. -/
-def Memory : Inputs
-  | verifier => Root
-  | prover => P2Store.input prover
-  | attester 0 => Poub.P2.Registration
-  | _ => Unit
-
-def memory (position : Bool) : Protocol Done Memory Done :=
-  let seed := send (O := Done) (X := Memory) verifier (attester 0) 512 fun s => .pure s
-  seed.andThen <| P2Store.protocol.requireInput fun
-    | prover, (_,data) => some data
-    | attester 0, (s,r) => (Store.index r (bytesOfBits s)).toOption.map (r,·,s,fun _ => position)
-    | verifier, _ | attester (_+1), _ => some ()
-
-/-- The root precedes both challenges. The parent passes just the selected
-    statement to the proof and just the derived seed to the memory check. -/
-def sample {W : Type} :=
-  let publish := Parties.publish (O := Done) (D := Public) 512 (fun _ (w : Witness W) => .pure w.1)
-  publish.andThen <| SPOT.sample (8*firstWidth) 512 (8*secondWidth)
-    (fun _ first w => .pure (w.2.1 first))
-    (fun (root,p) first digest second => do
-      let claim ← request (select p root first) digest second
-      let seed := hash ("memory".toUTF8 ++ bytesOfBits second ++ bytesOfBits root)
-      return (claim, ← (bits 64 seed).toOption))
-
-def Stored : Inputs
-  | verifier => Unit
-  | p => Memory p
-
-def audited (proof : Proof W) (position : Bool) :=
-  let checks := proof.parallel (memory position)
-  (sample (W := W) |>.carry Stored).andThen <| checks.requireInput fun
-    | verifier, (claim,_) => claim
-    | prover, ((claim,w),data) => claim.map fun x => ((x.1,w.2.2),data)
-    | attester _, (_,r) => some ((),r)
-
-/-- The simulated attester observes the link. The verifier sees its report. -/
-def LinkInput : Inputs
-  | verifier => ByteArray
-  | attester 1 => Root
-  | _ => Unit
-
-def egress : Protocol Done LinkInput Done :=
-  Network.protocol 512 (fun b _ => .pure b) (fun expected b => bytesOfBits b == expected)
-
 def linkInputs (window : Nat) (root : Root) (obs : Link.Observation 32) :
-    Except String (∀ p, LinkInput p) := do
+    Except String (ByteArray × Root) := do
   let released := Link.release 2 (some []) obs
   unless released.carry.any List.isEmpty do throw "egress overflow"
   let msg := Link.message ⟨Array.replicate 16 1⟩ ⟨Array.replicate 32 2⟩ ⟨Array.replicate NetworkVerifier.saltBytes 3⟩
   let expected ← msg (← Link.headOf window (Link.scheduled (k := 32) root))
   let seen ← bits 64 (← msg (← Link.headOf window released.grid))
-  return fun | verifier => expected | attester 1 => seen | prover | attester 0 | attester (_+2) => ()
+  return (expected,seen)
 
-/-- Joint's CPU construction. The work salt, registration and declaration
-    have already been fixed. The probe position here is a fixture parameter. -/
-def period (proof : Proof W) (position : Bool) :=
-  (((audited proof position).parallel products).parallel egress).requiring fun _ =>
-    Example.Projection.policy 64 1024
+structure Sample where
+  claim : Claim
+  seed : Root
+  challenges : Challenges
 
-/-- Prepare the local inputs for a reference CPU run. The verifier gets no
-    encoded blocks, secret leaves, proof witness or raw network observations. -/
-abbrev InputsFor (W : Type) :=
-  Both (Both (Both (Parties Public (Witness W)) Stored) (Both Tile Tile)) LinkInput
+/-- Both the live sampling prefix and the full period run this same code. -/
+def sample {I : Exchange.Inputs} (p : Public) (root : I Exchange.prover → Root)
+    (digest : First → I Exchange.prover → Root) :
+    Exchange.Script I (Exchange.Expr (Option Sample)) := do
+  let d ← Exchange.publish (pure fun x => .pure (root x))
+  let choose := fun r first mid second => do
+    let claim ← request (select p r first) mid second
+    let seed := hash ("memory".toUTF8 ++ bytesOfBits second ++ bytesOfBits r)
+    return (⟨claim, ← (bits 64 seed).toOption, ⟨first,mid,second⟩⟩ : Sample)
+  Exchange.spot (8*firstWidth) (8*secondWidth) (pure fun c x => .pure (digest c x)) (choose <$> d)
 
-def inputsFor (window : Nat) (store : Store) (p : Public) (c : Challenges)
-    (rows : Operands) (wire : Fin 2 → ByteArray) (obs : Link.Observation 32) (w : W) :
-    Except String (∀ i, InputsFor W i) := do
-  let stored : ∀ i, Stored i
-    | prover => (store.blocks,store.leaves,Poub.zeros Poub.SALT_BYTES)
-    | attester 0 => store.reg
-    | verifier | attester (_+1) => ()
-  let inputs : Fin 2 → Except String (∀ i, Tile i) := fun j => do
-    let opening ← bits PearlPlus.size (wire j)
-    return Parties.inputs (p.tiles j,rows.left j,rows.right) opening
-  let a ← inputs 0
-  let b ← inputs 1
-  let link ← linkInputs window p.root obs
-  let x := Parties.inputs p (p.root,(fun _ : First => c.intermediate),w)
-  return fun i => (((x i,stored i),(a i,b i)),link i)
+structure Private (W : Type) where
+  proof : W
+  root : Root
+  digest : Root
+  storage : P2Store.Encoded
+  wire : Fin 2 → Bits (8*PearlPlus.size)
 
-def Challenges.coins (c : Challenges) := [bytesOfBits c.first, bytesOfBits c.second]
+abbrev Input (W : Type) := Exchange.roles (Private W) ByteArray Poub.P2.Registration Root
+abbrev Proof (W : Type) := Exchange.Expr (Option Claim) → Exchange.Script (Input W) Unit
+variable {W : Type}
+
+def memory (position : Bool) (result : Exchange.Expr (Option Sample)) :
+    Exchange.Script (Input W) Unit := do
+  let seed ← Exchange.message? Exchange.verifier [Exchange.memory]
+    ((fun r _ => r.map Sample.seed) <$> result)
+  let idx := (fun s r => (Store.index r (bytesOfBits s)).toOption) <$> seed
+  P2Store.protocol (·.storage) id idx ((fun s _ => s) <$> seed) position
+
+/-- Both products use the same right operand. The order is fixed by the circuit. -/
+def product (p : Public) (rows : Operands) (i : Fin 2) : Exchange.Script (Input W) Unit :=
+  PearlPlus.proveTile (p.tiles i) (fun w => w.wire i)
+    (fun wire => PearlPlus.opens wire (rows.left i) rows.right)
+
+def period (p : Public) (rows : Operands) (proof : Proof W) (position : Bool) :
+    Exchange.Script (Input W) Unit := do
+  Exchange.check (pure fun _ => Example.Projection.policy 64 1024)
+  let audit : Exchange.Script (Input W) Unit := do
+    let r ← sample p (·.root) (fun _ w => w.digest)
+    Exchange.parallel (proof ((fun x => x.map Sample.claim) <$> r)) (memory position r)
+  let products := Exchange.parallel (product p rows 0) (product p rows 1)
+  let egress := Link.certificate (I := Input W) id id
+  Exchange.parallel audit (Exchange.parallel products egress)
+
+def play (window : Nat) (store : Store) (p : Public) (c : Challenges)
+    (rows : Operands) (wire : Fin 2 → ByteArray) (obs : Link.Observation 32)
+    (proof : Proof W) (w : W) : Except String Exchange.Run := do
+  let a ← bits PearlPlus.size (wire 0)
+  let b ← bits PearlPlus.size (wire 1)
+  let (expected,seen) ← linkInputs window p.root obs
+  let x : Private W := ⟨w,p.root,c.intermediate,store.encoded,fun i => if i == 0 then a else b⟩
+  let s := Exchange.build (period p rows proof (window%2 == 1))
+  let tape ← s.tape [⟨_,c.first⟩,⟨_,c.second⟩]
+  s.simulate Exchange.parties (fun i _ => Exchange.assign x expected store.reg seen i) (fun _ => tape)
 
 end Joint

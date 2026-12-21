@@ -19,38 +19,38 @@ abbrev Input := roles Witness Registration Monitor Net
 
 def devices : Script Input Unit := do
   pous 2 (fun i => pure fun m => some (m.audit.query i))
-    (fun q w => w.resident (Store.address q))
+    (fun q w => .pure (w.resident (Store.address q)))
     (fun i => pure fun q r m => Store.checkRead m.audit m.clock i q r)
   poub (pure fun m => m.audit.seed)
-    (fun s w => (Store.receipts w.resident s).get)
+    (fun s w => Store.receipts w.resident s)
     (fun _ _ m => m.audit.position)
-    (fun s q w => (Store.reveal w.resident (Store.plan s (Store.position q))).get)
+    (fun s q w => Store.reveal w.resident (Store.plan s (Store.position q)))
     (fun s root q r m => Store.checkPass m.audit m.clock s root q r)
 
 def traffic (roots : Expr Verity.Matrix.Payload) : Script Input Unit :=
-  attestation network (pure fun obs => (Link.report obs).get)
+  attestation network (pure Link.report)
     ((fun d r _ => List.ofFn r == List.ofFn (Link.report (Link.expected (k := 16) d)).get)
       <$> roots)
 
 private def plain {I : Inputs} (claim : Expr (I verifier → Request))
-    (witness : Expr (I prover → Answer)) : Script I Unit := do
+    (witness : Expr (I prover → Thunk Answer)) : Script I Unit := do
   let first ← publish witness
   let c ← random 1
-  let reply ← publish ((fun w coin _ i => w i ^^ coin 0) <$> first <*> c :
-    Expr (I prover → Answer))
+  let reply ← publish ((fun w coin _ => Thunk.pure fun i => w i ^^ coin 0) <$> first <*> c :
+    Expr (I prover → Thunk Answer))
   let test := fun (req : I verifier → Request) (w : Answer) (coin : Bits 1) (r : Answer) x =>
     (List.finRange 192).all (fun i => r i == (w i ^^ coin 0)) && relation (req x) w
   check (test <$> claim <*> first <*> c <*> reply)
 
 private def Inner : Inputs
-  | "prover" => Answer
+  | "prover" => Thunk Answer
   | "verifier" => Request
   | _ => Unit
 
 private def tag (slot : Nat) {n : Nat} (w : Bits n) (_ : Unit) : Bits 193 :=
   fun j => if j.val == 0 then slot == 1 else if h : j.val - 1 < n then w ⟨_,h⟩ else false
 
-abbrev Proof := Expr Request → Expr (Witness → Answer) → Script Input Unit
+abbrev Proof := Expr Request → Expr (Witness → Thunk Answer) → Script Input Unit
 
 def direct : Proof := fun req w => plain ((fun s _ => s) <$> req) w
 
@@ -61,15 +61,15 @@ def recursive : Except String Proof := do
   let wrap ← Recursion.hide (J := Input) inner tag
   return fun req w => wrap w (fun _ _ => ()) fun goal => do
     let raw ← publish w
-    check ((fun g s r _ => g s r (fun _ => ())) <$> goal <*> req <*> raw)
+    check ((fun g s r _ => g s (.pure r) (fun _ => ())) <$> goal <*> req <*> raw)
 
 def period (proof : Proof) : Script Input Unit := do
   let salt ← random 8
-  let roots ← publish ((fun s w => (declare s w.compute).get) <$> salt)
+  let roots ← publish ((fun s w => declare s w.compute) <$> salt)
   let index ← random 2
   let req := (fun s d i => (⟨⟨s,d⟩,first i⟩ : Request)) <$> salt <*> roots <*> index
   check ((fun st reg => pinned reg st.declaration && valid st) <$> req)
-  let witness := (fun st (w : Witness) => (answer st (w.compute st.declaration.salt)).get) <$> req
+  let witness := (fun st (w : Witness) => answer st (w.compute st.declaration.salt)) <$> req
   parallel (proof req witness) (parallel devices (traffic roots))
 
 def inputs (setup : Store.Data) (w : Private) (resident : Store.Data)

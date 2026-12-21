@@ -35,9 +35,4 @@ def directCheck (body : ByteArray) (heads : Heads)
     unless rotation (value 0) (value 1) (value 2) do return false
   return true
 
-/-- Same SPOT request as plain Flock. This deliberately discloses the
-    48 selected values and blinds, with one prover message. -/
-def proof : Proof (Bits (8*disclosed)) :=
-  (Parties.publish _ fun _ w => .pure w).conclude fun (w,st) =>
-    directCheck st.body st.heads (bytesOfBits w)
 end Joint.Trivial

@@ -1,5 +1,6 @@
+import Exchange.Runtime
 import Constructions.Accounting.Compute
-open Verity Verity.PearlPlus Parties PouwCommit
+open Verity Verity.PearlPlus PouwCommit
 
 def main : IO Unit := do
   let row := fun side => ByteArray.mk <| (Array.range (4*k)).map fun i =>
@@ -15,7 +16,11 @@ def main : IO Unit := do
   let t := wire.extract (2*width) size
   if h : wire.size = size then
     let w : Bits (8*size) := bitsOfBytes wire ∘ Fin.cast (by rw [h])
-    unless (protocol (O := fun _ => Unit)).run (inputs p w) () do throw (IO.userError "Pearl+ tile")
+    let I := Exchange.roles (Bits (8*size)) Unit Unit Unit
+    let proof := Exchange.build (proveTile (I := I) p id (fun _ => true))
+    let x := Exchange.assign w () () ()
+    let r ← IO.ofExcept (proof.simulate Exchange.parties (fun i _ => x i) (fun _ _ => none))
+    unless r.verdict == some true do throw (IO.userError "Pearl+ tile")
   else throw (IO.userError "opening length")
   unless verifyTile p (b ++ b ++ t) == .fail "activation opening" &&
       verifyTile p (a ++ a ++ t) == .fail "weight opening" &&

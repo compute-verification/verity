@@ -1,4 +1,3 @@
-import Runtime
 import Trivial
 import Constructions.Flock.Plain
 import Fixture
@@ -26,20 +25,18 @@ private def challenge (path : System.FilePath) (start : Bool) (p : Public) :
     let i ← index.get
     index.set (i+1)
     return s!"{i}-{kind}"
-  let publish := fun {n : Nat} (_ : Party) (_ : List Party) (msg : Bits n) => do
-    pin path start (← next "commitment") (bytesOfBits msg)
-  let fresh := fun (n : Nat) => do
-    let b ← field path start (← next "challenge") (n/8)
-    if h : n = 8*b.size then return bitsOfBytes b ∘ Fin.cast h
+  let fresh := fun (k : Exchange.Key) => do
+    let b ← field path start (← next "challenge") (k.width/8)
+    if h : k.width = 8*b.size then return some (bitsOfBytes b ∘ Fin.cast h)
     throw (IO.userError "sampling width")
-  let commit := fun first => ((select p p.root first).bind fun s =>
+  let commit := fun first (_ : Unit) => ((select p p.root first).bind fun s =>
     (bits 64 s.digest).toOption).getD (fun _ => false)
-  let x := Parties.inputs p (p.root,commit,())
-  let a := Joint.sample (W := Unit)
-  let m ← a.order.drive publish fresh (fun i => a.sends i (x i))
-  let seen := a.order.visible .verifier m
-  let some (claim,_) := a.result .verifier p seen | throw (IO.userError "sample")
-  return (⟨seen.2.1,seen.2.2.1,seen.2.2.2⟩,claim)
+  let (result,s) := Exchange.buildWith (Joint.sample (I := fun _ => Unit) p (fun _ => p.root) commit)
+  let h ← s.drive Exchange.prover () ()
+    (fun _ b => do pin path start (← next "commitment") (bytesOfBits b)) fresh
+  let some (some chosen) := result.run h.history | throw (IO.userError "sample")
+  unless h.verdict == some true do throw (IO.userError "sample verdict")
+  return (chosen.challenges,chosen.claim)
 
 private def readProofs (table : String) (session : System.FilePath) : IO Proofs := do
   let a ← Fixture.send bound table 0 (← IO.FS.readBinFile (session / "circuit.rep0.bin"))
@@ -89,17 +86,28 @@ def main (args : List String) : IO Unit := do
   let session := path / "session"
   let w ← readProofs I.tags.table session
   let text ← IO.FS.readFile (session / "session.json")
-  let proof : Joint.Proof Proofs := Verity.Flock.proofs (8*bound) fun target frames =>
-    target.body == body && (check profile (sample target.heads) text (n := bound) frames).isOk
+  let proof : Joint.Proof (Fin 2 → Option (Bits (8*bound))) :=
+    Exchange.flock (fun j x => x.proof j) fun target a b =>
+      target.body == body && (check profile (sample target.heads) text (n := bound) (a,b)).isOk
   let wire := fun j => (ps j).wire
   let arrivals := Link.expected (k := 32) p.root
-  let position := window%2 == 1
-  let system := Joint.period proof position
-  let inputs ← IO.ofExcept (inputsFor window store p c rows wire arrivals w)
-  unless ← system.checkDriver inputs c.coins do throw (IO.userError "joint period")
+  let frames := fun i => some (w i)
   let verify := fun d coins replies obs => do
-    let x ← inputsFor window store d coins rows replies obs w
-    return system.replay x coins.coins
+    let run ← play window store d coins rows replies obs proof frames
+    return run.verdict == some true
+  unless ← IO.ofExcept (verify p c wire arrivals) do throw (IO.userError "joint period")
+  -- Abort between Flock frames. Neither the first frame nor the refusal
+  -- is routed to the memory attester. It still completes both checks.
+  let stopped ← IO.ofExcept (play window store p c rows wire arrivals proof
+    (fun i => if i == 0 then some (w i) else none))
+  let reports := stopped.sent.filter fun m =>
+    m.sender == Exchange.memory && m.recipients == [Exchange.verifier]
+  unless stopped.verdict.isNone && reports.length == 2 &&
+      reports.all (fun m => m.data.any (fun b => List.ofFn b == [true])) &&
+      (stopped.localState Exchange.memory).faults.isEmpty &&
+      (stopped.localState Exchange.memory).history.all (·.data.isSome) do
+    throw (IO.userError "Flock abort affected the memory attester")
+  IO.println "Flock abort left the verifier incomplete. Both independent memory reports passed."
   let changed ← IO.ofExcept (declare I.publicFile store (changeByte prior) salt ps)
   let mid ← IO.ofExcept (bits 64 (changeByte (bytesOfBits c.intermediate)))
   let swapped := fun i : Fin 2 => wire (i+1)
@@ -117,8 +125,12 @@ def main (args : List String) : IO Unit := do
   IO.println "Refused tighter policy, changed opening, changed registered operand, swapped tiles, changed prefix, changed intermediate digest and delayed egress."
   -- Independent test after the verdict. This cannot replace Flock.
   let disclosed ← IO.FS.readBinFile (path / "trivial")
-  let test := fun v => (inputsFor window store p c rows wire arrivals v).toOption.any fun x =>
-    (Joint.period Trivial.proof position).replay x c.coins
+  let transparent : Joint.Proof (Bits (8*Trivial.disclosed)) := fun req => do
+    let msg ← Exchange.publish (pure fun w => .pure w.proof)
+    Exchange.check ((fun st b _ => st.any fun x =>
+      Trivial.directCheck x.body x.heads (bytesOfBits b)) <$> req <*> msg)
+  let test := fun v => (play window store p c rows wire arrivals transparent v).toOption.any
+    fun r => r.verdict == some true
   unless test (← IO.ofExcept (bits Trivial.disclosed disclosed)) &&
       !test (← IO.ofExcept (bits Trivial.disclosed (changeByte disclosed))) do
     throw (IO.userError "trivial proof comparison")

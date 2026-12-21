@@ -17,7 +17,7 @@ for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Growth Repeat Exa
     Constructions/Link Constructions/Accounting/{Compute,Memory,Network}; do compile "$m"; done
 (cd evidence/accounting && compile Store)
 (cd evidence/flock && for m in Rows Fixture; do compile "$m"; done)
-compile Runtime
+for m in Exchange/{Protocol,Runtime,Protocols}; do compile "$m"; done
 (cd evidence/joint && for m in Products Audit Trivial Run; do compile "$m"; done)
 link_run
 

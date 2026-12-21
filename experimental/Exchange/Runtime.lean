@@ -15,13 +15,13 @@ def lookup (h : History) (k : Key) : Option (Payload k) := do
 
 def Expr.run (f : Expr α) (h : History) := f.eval fun k _ => lookup h k
 
-def Message.produce {I : Inputs} [Monad M] (m : Message I) (x : I m.sender)
+def Round.produce {I : Inputs} [Monad M] (m : Round I) (x : I m.sender)
     (fresh : ∀ k : Key, M (Option (Payload k))) (h : History) : M Packet := do
   match m.source with
   | .challenge => return ⟨m.toRoute, ← fresh m.key⟩
   | .compute f => return ⟨m.toRoute, (f.run h).bind (· x)⟩
 
-def Message.run {I : Inputs} (m : Message I) (x : I m.sender) (fresh : Fresh)
+def Round.run {I : Inputs} (m : Round I) (x : I m.sender) (fresh : Fresh)
     (h : History) : Packet := m.produce (M := Id) x fresh h
 
 inductive Fault where
@@ -119,6 +119,22 @@ def Protocol.simulate (s : Protocol I v) (names : List Party)
     state := fun p => (after.lookup p).getD {}
     sent := sent ++ batch.mergeSort (fun a b => a.key.id ≤ b.key.id)
   throw "missing verdict boundary"
+
+/-- Run a two-party prefix with live challenges. The prover's current
+    messages are persisted before the verifier asks for the next coin. -/
+def Protocol.drive (s : Protocol I v) (p : Party) (x : I p) (y : I v)
+    (record : ∀ k : Key, Payload k → IO Unit)
+    (fresh : ∀ k : Key, IO (Option (Payload k))) : IO State := do
+  let a ← IO.ofExcept (s.compile [p,v] p)
+  let b ← IO.ofExcept (s.compile [p,v] v)
+  let state ← IO.mkRef ({} : State)
+  b.run (fun _ => pure y) fresh (fun t outgoing _ => do
+    let before ← state.get
+    let replies := a.emit t x (fun _ => none) before
+    for msg in replies do
+      if let some word := msg.data then record msg.key word
+    state.set (a.receive t before replies outgoing)
+    return replies) (fun _ _ => pure ())
 
 /-- Deterministic replay supplies challenges in chronological order,
     resolving ties by their position in the compiled protocol. -/

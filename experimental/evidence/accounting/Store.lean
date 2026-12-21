@@ -1,7 +1,8 @@
+import Exchange.Runtime
 import Constructions.Accounting.Memory
 import PousVerifier.Challenge
 
-open Verity Party Poub.P2
+open Verity Poub.P2
 
 structure Store where
   reg : Registration
@@ -22,10 +23,13 @@ def Store.index (r : Registration) (seed : ByteArray) : Except String (Fin 8) :=
   let some j := PousVerifier.Challenge.index key r.blocks 0 | throw "memory request"
   if h : j < 8 then return ⟨j,h⟩ else throw "memory index"
 
+def Store.encoded (s : Store) : P2Store.Encoded :=
+  ⟨s.blocks,s.leaves,Poub.zeros Poub.SALT_BYTES⟩
+
 def Store.probe (store : Store) (j : Fin 8) (s : Bits 512) (position : Bool) : Bool :=
-  let x : ∀ p, P2Store.input p
-    | prover => (store.blocks,store.leaves,Poub.zeros Poub.SALT_BYTES)
-    | attester 0 => (store.reg,j,s,fun _ => position)
-    | verifier | attester (_+1) => ()
-  let a := P2Store.protocol (O := fun _ => Unit)
-  a.run x (a.order.assign (fun _ => ()) (fun _ => false))
+  let I := Exchange.roles P2Store.Encoded Unit Registration Unit
+  let a := Exchange.build (P2Store.protocol (I := I) id id
+    (pure fun _ => some j) (pure fun _ => s) position)
+  let x := Exchange.assign store.encoded () store.reg ()
+  (a.simulate Exchange.parties (fun p _ => x p) (fun _ _ => none)).toOption.any
+    fun r => r.verdict == some true
