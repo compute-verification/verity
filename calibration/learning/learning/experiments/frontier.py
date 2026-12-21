@@ -35,6 +35,7 @@ GRID = (
     5120,
     6144,
 )
+LONG_GRID = (7168, 8192, 10240, 12288, 14336, 16384, 18432, 20480, 22528, 24576)
 CHECK = (1408, 1920, 2253, 2816, 3840)
 RECIPES = (
     (256, 6, "adamw", 0.001, "flat"),
@@ -48,18 +49,19 @@ RECIPES = (
 )
 
 
-def schedule(index):
+def schedule(index, *, extended=False):
     d, h, *_ = RECIPES[index]
 
     def price(w, l):
         return compute({"width": w, "depth": l, "batch": 64, "context": 256}, 1)
 
-    return [(u, round(u * price(256, 6) / price(d, h))) for u in sorted(GRID + CHECK)]
+    grid = GRID + CHECK + (LONG_GRID if extended else ())
+    return [(u, round(u * price(256, 6) / price(d, h))) for u in sorted(grid)]
 
 
-def sweep(index, seed, train, valid, smoke):
+def sweep(index, seed, train, valid, smoke, *, extended=False):
     d, h, algorithm, rate, policy = RECIPES[index]
-    profile = schedule(index)
+    profile = schedule(index, extended=extended)
     batch, ctx = 64, 256
     if smoke:
         batch, ctx, d, h, profile = 2, 16, 32, 2, [(1, 1), (2, 2), (3, 3)]
@@ -85,8 +87,9 @@ def sweep(index, seed, train, valid, smoke):
         optimizer=algorithm,
         cosine_steps=length if policy == "cosine" else None,
     )
+    version = VERSION + "-long" if extended else VERSION
     return {
-        "task": "smoke" if smoke else VERSION,
+        "task": "smoke" if smoke else version,
         "recipe": index,
         "seed": seed,
         "width": d,
@@ -107,6 +110,11 @@ def main(argv):
     p.add_argument("--recipe", type=int, choices=range(len(RECIPES)), required=True)
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--smoke", action="store_true")
+    p.add_argument(
+        "--extended",
+        action="store_true",
+        help="separate 4x schedule for long-horizon sensitivity",
+    )
     a = p.parse_args(argv)
     meta = {}
     device = setup(not a.smoke, meta)
@@ -118,6 +126,7 @@ def main(argv):
                 a.seed,
                 *task.data(Path(os.environ["REPO_RUN_DATA"]), device),
                 a.smoke,
+                extended=a.extended,
             ),
         )
     )

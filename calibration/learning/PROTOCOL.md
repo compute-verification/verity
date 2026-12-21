@@ -39,6 +39,15 @@ $y$, fitted floor $E$, exponent $\gamma$ and factor $m$, its target is
 $E+(y-E)m^{-\gamma}$. Both estimates must lie within empirical support.
 A missing start or target makes that comparison unknown for both methods.
 
+### Sensitivity to the training horizon
+
+Add `--extended` to a frontier invocation to train for four times the
+original budget, retaining all original checkpoints plus ten later ones.
+Cosine schedules stretch over the new horizon, so even scores at equal
+budgets may change. These rows carry a distinct task identifier. Keep the
+original thresholds frozen. Report any extended envelope as a separate
+sensitivity analysis, with its own interpolation checks and support.
+
 ## Continued pretraining
 
 Use the six-block, width-256 decoder after 2,048 AdamW updates. Pair methods
@@ -84,6 +93,18 @@ When the first scored checkpoint already passes, use phase `resolution`
 on new seeds with the same rates and a common length of 32. It scores every
 prefix on the confirmation windows. Append its JSONL as a further argument to
 `regrade`. Treat shorter prefixes chosen this way as exploratory.
+
+### Matched text control
+
+Run `continuation control` with the same locks as confirmation on new seeds.
+For each start, the program trains twice from the same weights and random
+initialization. It uses corresponding byte offsets in two 18-million-byte
+intervals, the continuation pool and the tail of the pre-training pool.
+The latter was available during pre-training. A particular window may
+still be new. Compare `loss` with `prefix_loss` on the same confirmation
+panel. The difference measures sensitivity to text source. Exposure and
+document distribution both vary. Keep these control scores separate from
+the primary grading data.
 
 ### Reproduce the initial candidate selection
 

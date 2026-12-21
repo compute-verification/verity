@@ -29,7 +29,11 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
     gpu = text.is_cuda
     batch, ctx, depth, scale = (64, 256, 6, 1) if gpu else (4, 32, 6, 8)
     split = len(valid) // 2
-    valid = valid[split:] if phase in ("confirm", "resolution") else valid[:split]
+    valid = (
+        valid[split:]
+        if phase in ("confirm", "resolution", "control")
+        else valid[:split]
+    )
     count = 8 if gpu else 4
     panel = task.panel(valid, count, batch, ctx)
 
@@ -62,6 +66,18 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
     if phase == "reference":
         yield row
         return
+
+    def evaluate(arm, lr, limit, steps, stream):
+        torch.manual_seed(seed + 300)
+        model = adapt(start, arm)
+        values = run_program(model, arm, stream, lr, limit, steps, score)
+        size = sum(
+            p.numel()
+            for p in model.parameters()
+            if PROGRAMS[arm].dense or p.requires_grad
+        )
+        return values, size
+
     for arm, lr, limit in trials:
         steps = (
             list(range(16 // scale, limit + 1, 16 // scale))
@@ -73,21 +89,14 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
         )
         if phase == "resolution":
             steps = list(range(1, limit + 1))
-        torch.manual_seed(seed + 300)
-        model = adapt(start, arm)
-        values = run_program(model, arm, batches(limit, False), lr, limit, steps, score)
-        yield dict(
-            row,
-            arm=arm,
-            lr=lr,
-            checkpoints=steps,
-            loss=values,
-            trainable=sum(
-                p.numel()
-                for p in model.parameters()
-                if PROGRAMS[arm].dense or p.requires_grad
-            ),
+        values, size = evaluate(arm, lr, limit, steps, batches(limit, False))
+        result = dict(
+            row, arm=arm, lr=lr, checkpoints=steps, loss=values, trainable=size
         )
+        if phase == "control":
+            stream = task.matched_prefix(text, seed, limit, batch, ctx)
+            result["prefix_loss"], _ = evaluate(arm, lr, limit, steps, stream)
+        yield result
 
 
 def pack(rows):
@@ -112,10 +121,14 @@ def pack(rows):
 
 def unpack(row):
     if "locked" in row:
-        return [
+        rows = [
             dict(row, arm=a, lr=lr, checkpoints=[n], loss=[v])
             for a, lr, n, v in row["locked"]
         ]
+        if row.get("phase") == "control":
+            for r, y in zip(rows, row["prefix_loss"], strict=True):
+                r["prefix_loss"] = [y]
+        return rows
     if "micro_bpb" not in row:
         return [row]
     data = base64.b64decode(row["micro_bpb"], validate=True)
@@ -146,7 +159,9 @@ def locked(values):
 
 def main(argv):
     p = argparse.ArgumentParser(prog="verity calibrate learning continuation")
-    p.add_argument("phase", choices=("reference", "search", "confirm", "resolution"))
+    p.add_argument(
+        "phase", choices=("reference", "search", "confirm", "resolution", "control")
+    )
     p.add_argument("--seed", required=True, type=int)
     p.add_argument("--device", choices=("cpu", "rocm"), default="cpu")
     p.add_argument("--data", type=Path, default=os.getenv("REPO_RUN_DATA"))
@@ -164,7 +179,11 @@ def main(argv):
     width = a.width or widths[-1]
     if a.phase == "reference" and any(v is not None for v in (a.arm, a.lr, a.steps)):
         p.error("reference schedule is fixed")
-    if a.phase == "confirm" and not a.lock and not (a.arm and a.lr and a.steps):
+    if (
+        a.phase in ("confirm", "control")
+        and not a.lock
+        and not (a.arm and a.lr and a.steps)
+    ):
         p.error("confirmation requires a locked arm, lr and steps")
     if width not in widths or not a.data:
         p.error(f"provide data and one width from {widths}")
@@ -176,7 +195,7 @@ def main(argv):
     ]
     if a.lock:
         require(
-            a.phase in ("search", "confirm", "resolution")
+            a.phase in ("search", "confirm", "resolution", "control")
             and all(v is None for v in (a.lr, a.arm, a.steps)),
             "use locks alone for search, confirmation or resolution",
         )
@@ -232,7 +251,7 @@ def main(argv):
             else:
                 task.emit(row)
         if packed:
-            if a.phase == "confirm" or (a.phase == "search" and a.lock):
+            if a.phase in ("confirm", "control") or (a.phase == "search" and a.lock):
                 result = dict(packed[0])
                 for key in ("arm", "lr", "checkpoints", "loss", "trainable"):
                     result.pop(key)
@@ -240,6 +259,8 @@ def main(argv):
                     [r["arm"], r["lr"], r["checkpoints"][0], r["loss"][0]]
                     for r in packed
                 ]
+                if a.phase == "control":
+                    result["prefix_loss"] = [r["prefix_loss"][0] for r in packed]
                 task.emit(result)
             else:
                 task.emit(pack(packed))

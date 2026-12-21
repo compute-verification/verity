@@ -25,6 +25,16 @@ def sample(i, s):
 
 
 class Frontier(unittest.TestCase):
+    def test_long_schedule_is_separate(self):
+        for i in range(len(RECIPES)):
+            old = schedule(i)
+            new = schedule(i, extended=True)
+            self.assertEqual(new[: len(old)], old)
+            self.assertEqual(new[-1][0], 4 * old[-1][0])
+            self.assertEqual(len(set(b for b, _ in new)), len(new))
+        with self.assertRaises(ValueError):
+            ref.validate([dict(sample(0, 1), task=VERSION + "-long")])
+
     def test_heldout(self):
         rows = [sample(i, 12101) for i in range(8)]
         rank = ref.rank(rows)

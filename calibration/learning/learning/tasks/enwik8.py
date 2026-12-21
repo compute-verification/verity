@@ -58,6 +58,14 @@ def batches(train, seed, steps, batch, context, *, continuation=False):
     return (windows(train, i, context) for i in indices)
 
 
+def matched_prefix(train, seed, steps, batch, context):
+    """Pair continuation offsets with the equal-size suffix of the pre-training pool."""
+    indices = starts(train, seed, steps, batch, context, continuation=True)
+    length = len(train) - 72_000_000
+    require(0 < length <= 72_000_000, "invalid control span")
+    return (windows(train, i - length, context) for i in indices)
+
+
 def panel(valid, count, batch, context):
     idx = torch.linspace(
         0, len(valid) - context - 1, count * batch, dtype=torch.float64

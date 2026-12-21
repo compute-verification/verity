@@ -21,6 +21,29 @@ class Continuation(unittest.TestCase):
         self.assertEqual(counts[-2:], [12288, 12288])
         self.assertGreater(counts[0], counts[1])
 
+    def test_prefix_control(self):
+        from unittest.mock import patch
+
+        tiny = torch.empty(1).expand(90_000_000)
+        offsets = c.task.starts(tiny, 7, 4, 5, 32, continuation=True)
+        with patch.object(c.task, "windows", side_effect=lambda _, i, __: i):
+            matched = torch.stack(list(c.task.matched_prefix(tiny, 7, 4, 5, 32)))
+        torch.testing.assert_close(matched, offsets - 18_000_000)
+        self.assertTrue(
+            (matched >= 54_000_000).all() and (matched + 32 < 72_000_000).all()
+        )
+        data = dict(
+            phase="control",
+            locked=[("full", 0.0001, 8, 2.1), ("spread", 0.003, 17, 2.2)],
+            prefix_loss=[2.3, 2.4],
+        )
+        self.assertEqual(
+            [(r["loss"], r["prefix_loss"]) for r in c.unpack(data)],
+            [([2.1], [2.3]), ([2.2], [2.4])],
+        )
+        with self.assertRaises(ValueError):
+            c.unpack(dict(data, prefix_loss=[2.3]))
+
     def test_terminal_search(self):
         import json
         from unittest.mock import patch
