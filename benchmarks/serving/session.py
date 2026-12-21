@@ -318,6 +318,16 @@ def failure_reason(phase: str, item: dict[str, Any]) -> str:
     return reason
 
 
+def required_arms(stock: bool, recorder: bool) -> set[str]:
+    """Serving evidence needed by the requested strict comparisons."""
+    arms: set[str] = set()
+    if stock:
+        arms.update(("plain", "record"))
+    if recorder:
+        arms.update(("settings", "record"))
+    return arms
+
+
 @dataclass
 class Job:
     """One job's phases: their outputs in ``out``, what persists in ``work`` (None: the job's ``scratch`` alone)."""
@@ -341,6 +351,7 @@ class Job:
     rates: str = ""
     timing_seed: int = 0
     require_paired: bool = False
+    require_recorder_pairs: bool = False
     require_stable_stock: bool = False
     plain_job: str | None = None
     checkpoint: Path | None = None
@@ -427,10 +438,13 @@ class Job:
                 return "the selectors' build (phase build)"
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
                     self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
-        return [py, script, "figures", *(["--store", str(store)] if store else []), "--plain", str(self.plain()),
+        use_plain = not self.require_recorder_pairs or "plain" in self.phases
+        return [py, script, "figures", *(["--store", str(store)] if store else []),
+                *(["--plain", str(self.plain())] if use_plain else []),
                 *(["--prompt-profile", self.prompt_profile] if self.prompt_profile != "original" else []),
                 *(["--rates", self.rates] if self.rates else []),
                 *(["--require-paired", self.workloads] if self.require_paired else []),
+                *(["--require-recorder-pairs", self.workloads] if self.require_recorder_pairs else []),
                 "--settings", str(self.plain("settings")), "--out", str(self.out)], {}, []
 
     def items(self, name: str) -> list[dict[str, Any]]:
@@ -489,14 +503,16 @@ class Job:
                                 seconds, items=items,
                                 left=left)
         reason, detail = benchmark().refusal(log, rc)
-        if (name == "figures" and rc == 1 and self.require_paired and not self.record and not self.plain_job
-                and all(self.rows.get(arm, {}).get("pass") is True for arm in ("plain", "record"))):
-            plain, record = (self.rows[arm]["items"] for arm in ("plain", "record"))
+        required = required_arms(self.require_paired, self.require_recorder_pairs)
+        if (name == "figures" and rc == 1 and required and not self.record and not self.plain_job
+                and all(self.rows.get(arm, {}).get("pass") is True for arm in required)):
+            base = "plain" if self.require_paired else "settings"
+            left, record = (self.rows[arm]["items"] for arm in (base, "record"))
             isolated = self.prefix_policy == "isolated"
             pattern = None
-            if self.rows.get("settings", {}).get("pass") is True:
-                pattern = output_pattern(plain, self.rows["settings"]["items"], record, isolated=isolated)
-            reason = pattern or pairing_failure(plain, record, isolated=isolated) or reason
+            if base == "plain" and self.rows.get("settings", {}).get("pass") is True:
+                pattern = output_pattern(left, self.rows["settings"]["items"], record, isolated=isolated)
+            reason = pattern or pairing_failure(left, record, isolated=isolated, base=base) or reason
         return benchmark().row(name, False, reason, detail, seconds, items=items, left=left)
 
     def summary(self) -> dict[str, Any]:
@@ -509,11 +525,12 @@ class Job:
     def __call__(self, env: Mapping[str, str]) -> int:
         try:
             ended: str | None = None
+            required = required_arms(self.require_paired, self.require_recorder_pairs)
             for name in self.phases:
-                # CPU figures can still score the two completed serving arms after offline verification fails.
-                independent = (name == "figures" and ended in ("close", "replay") and self.require_paired
+                # Completed serving comparisons remain independent of offline verification.
+                independent = (name == "figures" and ended in ("close", "replay") and bool(required)
                                and not self.record and not self.plain_job
-                               and all(self.rows.get(arm, {}).get("pass") is True for arm in ("plain", "record")))
+                               and all(self.rows.get(arm, {}).get("pass") is True for arm in required))
                 if ended is None or independent:
                     self.rows[name] = self.go(name, env)
                 else:
@@ -569,6 +586,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--require-recorder-pairs", action="store_true",
+                   help="require matched settings and recording trials in figures")
     s.add_argument("--require-stable-stock", action="store_true", help="check exact repeats in a stock-only session")
     s.add_argument("--require-paired", action="store_true", help="require every stock and recording series to qualify in figures")
     traffic_arguments(s)
@@ -611,10 +630,16 @@ def job(a: argparse.Namespace) -> int:
     rates = rate_plan(workloads, a.rates, a.rate)
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     serving = set(listed) & {"plain", "settings", "record"}
-    requests = traffic.workloads(workloads, a.rates, a.prompt_profile) if a.require_paired or serving else []
+    strict = a.require_paired or a.require_recorder_pairs
+    requests = traffic.workloads(workloads, a.rates, a.prompt_profile) if strict or serving else []
+    if a.require_recorder_pairs:
+        required = required_arms(a.require_paired, a.require_recorder_pairs)
+        if a.plain or a.record or "figures" not in listed or not required <= set(listed[:listed.index("figures")]):
+            raise SystemExit("--require-recorder-pairs needs current settings and record before figures"
+                             + (" and current plain for --require-paired" if a.require_paired else ""))
     if a.require_stable_stock and (serving != {"plain"} or a.require_paired or a.plain):
         raise SystemExit("--require-stable-stock needs only the current plain serving arm")
-    if a.require_paired or a.require_stable_stock:
+    if strict or a.require_stable_stock:
         if a.require_paired and "figures" not in listed:
             raise SystemExit("--require-paired needs the figures phase")
         counts = Counter(w.name for w in requests)
@@ -631,7 +656,8 @@ def job(a: argparse.Namespace) -> int:
     try:
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
-                   require_paired=a.require_paired, require_stable_stock=a.require_stable_stock,
+                   require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
+                   require_stable_stock=a.require_stable_stock,
                    response_mode=a.response_mode, window=a.window,
                    rate=a.rate, rates=a.rates, timing_seed=a.timing_seed,
                    prefix_policy=a.prefix_policy, prompt_profile=a.prompt_profile,

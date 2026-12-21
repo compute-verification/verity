@@ -265,6 +265,15 @@ excluded series fails the phase. Without this option, figures remain diagnostic 
 successful exit alone says nothing about token equality. Replay coverage, settings
 comparisons and circuit precheck remain independent.
 
+To isolate the incremental cost of recording, use `--phases "build ties checkpoint settings record figures"`
+with `--require-recorder-pairs`. This loads two engines sequentially on one staged checkpoint.
+For archived phases, use `benchmark.py figures --settings SETTINGS_JSON --store STORE --out OUT
+--require-recorder-pairs WORKLOADS`. The settings and recording arms must have identical declared
+launch arguments and environment, complete warmed trials and matching ordered token IDs.
+The `record_over_settings` fields use settings as the denominator. They cannot establish
+total overhead against optimized stock. With all three arms, pass both strict flags to require
+both comparisons. Stock drift still fails `--require-paired` even if recorder pairs qualify.
+
 Before engine startup each arm publishes the planned workload names in execution order, grouped by engine.
 A report requires all planned rows on the declared engines, even when two interrupted runs have identical
 successful prefixes. Archives without a plan retain raw observations and an independent

@@ -207,6 +207,7 @@ def test_the_settings_arm_is_set_against_plain_beside_the_recording_arm() -> Non
                                                         outputs=outputs, **more)]}
     got = R.figures_of(doc(10.0, [TOKEN_A]), doc(6.0, [TOKEN_A], epoch=0), None, None, settings=doc(8.0, [TOKEN_B]))
     assert got == {"w": {"recording_excluded": ["missing or incorrect arm identity"],
+                         "record_over_settings_excluded": ["missing or incorrect arm identity"],
                          "settings_excluded": ["missing or incorrect arm identity"], "trials": [
         {"settings_outputs_equal": False, "settings_first_output_mismatch": 0,
          "outputs_equal": True, "first_output_mismatch": None}]}}

@@ -41,7 +41,7 @@ from benchmarks.serving.evidence import (Unmatched, has_request_digests, paired,
 from benchmarks.serving.client import drive
 from benchmarks.serving.transport import Loopback
 from benchmarks.serving.prompts import PROFILES, encoder
-from benchmarks.serving.comparison import compare
+from benchmarks.serving.comparison import COMPARISONS, compare
 from benchmarks.serving.telemetry import DIAGNOSTICS
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate as isolate,
                                          measurement_window, rate_plan, traffic_arguments)
@@ -917,11 +917,13 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
     Publish throughput samples and medians together only for complete, validated warmed pairs.
     Raise Unmatched for incompatible provenance, requests or output counts.
     """
-    arms = {"settings": trials(settings), "recording": trials(record)}
+    docs = {"plain": plain, "settings": settings, "record": record}
+    grouped = {k: trials(doc) for k, doc in docs.items()}
+    arms = {"settings": grouped["settings"], "recording": grouped["record"]}
     for arm, doc in (("settings", settings), ("record", record)):
         if plain and doc and (plain.get("provenance") is None or plain.get("provenance") != doc.get("provenance")):
             raise Unmatched(f"plain's provenance {plain.get('provenance')} is not {arm}'s {doc.get('provenance')}")
-    plains = trials(plain)
+    plains = grouped["plain"]
     by_epoch = {k: {r["epoch"]: r for r in (doc or {}).get("epochs", ())} for k, doc in (
         ("close", closed_), ("replay", replayed))}
     out: dict[str, dict[str, Any]] = {}
@@ -947,14 +949,14 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
                 f["program_bytes"] = c["program"]["bytes"]
             each.append(f)
         summary: dict[str, Any] = {"trials": each}
-        for label, doc in (("settings", settings), ("recording", record)):
-            if not plain or not doc:
+        for (base, target), label in COMPARISONS.items():
+            reference, doc = docs[base], docs[target]
+            if not reference or not doc:
                 continue
-            expected = "record" if label == "recording" else label
-            if plain.get("arm") != "plain" or doc.get("arm") != expected:
+            if reference.get("arm") != base or doc.get("arm") != target:
                 summary[f"{label}_excluded"] = ["missing or incorrect arm identity"]
                 continue
-            result = compare(plain, doc, name, ps, arms[label].get(name, []))
+            result = compare(reference, doc, name, grouped[base].get(name, []), grouped[target].get(name, []))
             if "excluded" in result:
                 summary[f"{label}_excluded"] = result["excluded"]
             else:
@@ -969,19 +971,20 @@ def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None
     return out
 
 
-def require_paired(spec: str, plain: dict | None, result: dict[str, dict[str, Any]], rates: str = "",
-                   prompt_profile: str = "original") -> None:
+def require_paired(spec: str, reference: dict | None, result: dict[str, dict[str, Any]], rates: str = "",
+                   prompt_profile: str = "original", *, base: str = "plain") -> None:
     """Bind the qualified comparisons to the requested series, even if both arms dropped a workload."""
     expected = [[w.name for w in group] for group in engine_groups(workloads(spec, rates, prompt_profile)).values()]
-    plan = ((plain or {}).get("provenance") or {}).get("workload_plan")
-    if plain is None or not expected or plan != expected:
-        raise Unmatched("stock workload plan differs from requested series")
-    if rates and (plain["provenance"].get("traffic") or {}).get("rates") != list(rate_plan(spec, rates)):
-        raise Unmatched("stock rate plan differs from requested series")
+    label = COMPARISONS[base, "record"]
+    plan = ((reference or {}).get("provenance") or {}).get("workload_plan")
+    if reference is None or not expected or plan != expected:
+        raise Unmatched(f"{base} workload plan differs from requested series")
+    if rates and (reference["provenance"].get("traffic") or {}).get("rates") != list(rate_plan(spec, rates)):
+        raise Unmatched(f"{base} rate plan differs from requested series")
     counts = Counter(name for group in expected for name in group)
     for name, repeats in counts.items():
-        if result.get(name, {}).get("recording_pairs") != repeats:
-            raise Unmatched(f"{name} lacks a qualified recording comparison")
+        if result.get(name, {}).get(f"{label}_pairs") != repeats:
+            raise Unmatched(f"{name} lacks a qualified {label} comparison")
 
 
 def figures(a: argparse.Namespace) -> int:
@@ -994,11 +997,13 @@ def figures(a: argparse.Namespace) -> int:
         return read(store / f"{name}.json") if store else None
 
     try:
-        plain = read(a.plain)
-        got = figures_of(plain, phase("record"), phase("close"), phase("replay"), settings=read(a.settings))
+        plain, settings = read(a.plain), read(a.settings)
+        got = figures_of(plain, phase("record"), phase("close"), phase("replay"), settings=settings)
         write_json(a.out / "result.json", got)
         if a.require_paired is not None:
             require_paired(a.require_paired, plain, got, a.rates, a.prompt_profile)
+        if a.require_recorder_pairs is not None:
+            require_paired(a.require_recorder_pairs, settings, got, a.rates, a.prompt_profile, base="settings")
     except Unmatched as e:
         print(f"figures: {e}", file=sys.stderr)
         return 1
@@ -1044,6 +1049,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     s.add_argument("--prompt-profile", default="original", help="input plan for strict comparisons")
     s.add_argument("--rates", default="", help="rate plan for strict comparisons")
     s.add_argument("--require-paired", metavar="WORKLOADS", help="require qualified stock and recording pairs for every workload")
+    s.add_argument("--require-recorder-pairs", metavar="WORKLOADS",
+                   help="require qualified settings and recording pairs for every workload")
     s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")
     s.add_argument("--settings", type=Path, default=None, help="settings' settings.json")
     for name in ("close", "capture", "replay", "align", "figures"):
