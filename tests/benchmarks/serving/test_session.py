@@ -454,3 +454,63 @@ def test_invalid_request_range_fails_before_checkpoint_staging(tmp_path, monkeyp
     with pytest.raises(ValueError, match="LO-HI"):
         F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
                 "--phases", "checkpoint record", "--workloads", "1x8-2x4"])
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ("stable", None), ("drift", "stock-drift-1-2"), ("second", "stock-drift-2"),
+    ("short", "invalid-stock-plan"), ("launch", "invalid-stock-launch"),
+    ("namespace", "reused-stock-digest"), ("count", "invalid-stock-evidence"),
+    ("digest", "invalid-stock-repeats"), ("inputs", "invalid-stock-repeats"),
+    ("repeat", "invalid-stock-evidence"), ("missing", "invalid-stock-plan"),
+])
+def test_stock_only_gate_checks_live_results_before_cleanup(tmp_path, monkeypatch, change, reason):
+    j = job(tmp_path, ["plain"], require_stable_stock=True, prefix_policy="isolated", stock_scheduler="default",
+            prompt_profile="original,shipping,shipping,original")
+    j.workloads = ",".join(["1x256x1"] * 4)
+    listed = F.traffic.workloads(j.workloads, prompt_profile=j.prompt_profile)
+    traffic = F.traffic.Traffic(model="m", vocabulary=154880, prefix_policy="isolated",
+                                transform=lambda ids: list(reversed(ids)))
+    rows = traffic.preview(listed, None, warmup=True)
+    for w, row in zip(listed, rows, strict=True):
+        row.update(workload=w._asdict(), warmup_s=1, served=dict(requests=1, output_tokens=1, wall_s=1,
+                   tokens_per_s=1, latency_p50_s=1, latency_p90_s=1), outputs=["tokens:" + "a" * 64])
+        row["pass"] = True
+    doc = dict(arm="plain", workloads=rows, launch=dict(arguments={"seed": 0}, environment={}),
+               provenance=dict(warmup=True, engine={"seed": 0}, stock_scheduler="default", prefix_policy="isolated",
+                               workload_plan=[[w.name for w in listed]]))
+    if change in ("drift", "second"):
+        rows[2]["outputs"] = ["tokens:" + "b" * 64]
+    if change == "drift":
+        rows[3]["outputs"] = rows[2]["outputs"]
+    if change == "short":
+        rows.pop()
+    if change == "launch":
+        doc["launch"]["arguments"]["max_num_seqs"] = 8
+    if change == "namespace":
+        rows[1]["warmup_sha256"] = rows[0]["warmup_sha256"]
+    if change == "count":
+        for row in rows:
+            row["served"]["output_tokens"] = 2
+    if change == "digest":
+        rows[0]["outputs"] = ["bad"]
+    if change == "inputs":
+        rows[3]["requests_before_isolation_sha256"] = "a" * 64
+    if change == "repeat":
+        rows[3]["repeat"] = 0
+
+    def run(*args):
+        if change != "missing":
+            F.write_json(j.out / "plain" / "plain.json", doc)
+        return 0
+
+    monkeypatch.setattr(j, "phase", lambda name: ([], {}, []))
+    monkeypatch.setattr(F, "RUN", run)
+    result = j.go("plain", {})
+    assert result["pass"] is (reason is None) and result["reason"] == reason
+
+
+def test_stock_check_rejects_other_arms_or_singletons_before_launch(tmp_path):
+    for phases, error in (("plain record", "only the current plain"), ("plain", "two repeats")):
+        with pytest.raises(SystemExit, match=error):
+            F.main(["job", "--job", "j", "--out", str(tmp_path), "--configuration", SMALL,
+                    "--phases", phases, "--workloads", "1x8x2", "--require-stable-stock"])
