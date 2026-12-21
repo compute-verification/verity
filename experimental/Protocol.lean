@@ -91,15 +91,27 @@ def assign (observe : ∀ p, O p) : (s : Schedule) → Bits s.challengeBits → 
     (assign observe a (bits ∘ Fin.castAdd b.challengeBits),
      assign observe b (bits ∘ Fin.natAdd a.challengeBits))
 
-/-- Reference evaluation. Randomness and observations are supplied explicitly. -/
-def play : (s : Schedule) → (∀ p, s.Sends O p) → s.Tape O → s.Messages
-  | empty, _, _ => ()
-  | send p _ _, f, t => f p rfl t
-  | challenge _, _, t => t
-  | par a b, f, t => (a.play (fun p => (f p).1) t.1,b.play (fun p => (f p).2) t.2)
-  | seq a b, f, t =>
-    let m := a.play (fun p => (f p).1) t.1
-    (m,b.play (fun p => (f p).2 (a.visible p m)) t.2)
+/-- One traversal for pure evaluation and live execution. The handlers
+    supply only the current send or challenge. Parallel siblings cannot
+    read one another's messages, regardless of execution order. -/
+def interpret {M : Type → Type} [Monad M]
+    (deliver : ∀ {n}, Party → List Party → Message n → M (Message n))
+    (challengeAt : ∀ n, Bits n → M (Bits n)) :
+    (s : Schedule) → (∀ p, s.Sends O p) → s.Tape O → M s.Messages
+  | empty, _, _ => pure ()
+  | send p dst _, f, t => deliver p dst (f p rfl t)
+  | challenge n, _, t => challengeAt n t
+  | par a b, f, t => do
+    let left ← interpret deliver challengeAt a (fun p => (f p).1) t.1
+    let right ← interpret deliver challengeAt b (fun p => (f p).2) t.2
+    return (left,right)
+  | seq a b, f, t => do
+    let prior ← interpret deliver challengeAt a (fun p => (f p).1) t.1
+    let next ← interpret deliver challengeAt b (fun p => (f p).2 (a.visible p prior)) t.2
+    return (prior,next)
+
+def play (s : Schedule) (f : ∀ p, s.Sends O p) (t : s.Tape O) : s.Messages :=
+  interpret (M := Id) (fun _ _ msg => msg) (fun _ bits => bits) s f t
 
 def padding {p : Party} : (s : Schedule) → s.Sends O p
   | empty | challenge _ => ()

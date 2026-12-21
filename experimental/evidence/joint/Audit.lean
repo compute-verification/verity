@@ -154,9 +154,6 @@ def inputsFor (window : Nat) (store : Store) (p : Public) (c : Challenges)
   let x := Parties.inputs p (p.root,(fun _ : First => c.intermediate),w)
   return fun i => (((x i,stored i),(a i,b i)),link i)
 
-def tape (proof : Proof W) (position : Bool) (c : Challenges) (t : proof.order.Tape Done) :
-    (period proof position).order.Tape Done :=
-  let device := (P2Store.protocol (O := Done)).order.assign (fun _ => ()) (fun _ => false)
-  (((((),(c.first,(),c.second)),(t,(),device)),((),())),())
+def Challenges.coins (c : Challenges) := [bytesOfBits c.first, bytesOfBits c.second]
 
 end Joint

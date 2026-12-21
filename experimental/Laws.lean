@@ -46,7 +46,7 @@ theorem sent_iff (s : Schedule) (f : ∀ p, s.Sends O p) (t : s.Tape O) (m : s.M
     have h := sent src rfl
     simp [visible] at h
     have equal := inject h
-    simp only [play,visible]
+    simp only [play,interpret,visible]
     split <;> simp [equal]
   | par a b u v =>
     intro sent p
@@ -74,9 +74,16 @@ theorem issued_assign (s : Schedule) (f : ∀ p, s.Sends O p)
   induction s with
   | empty | send => exact (List.ofFn_zero).symm
   | challenge => rfl
-  | seq a b ha hb | par a b ha hb =>
-    simp only [assign,play,visible,issued,ha,hb]
-    exact List.ofFn_add.symm
+  | par a b ha hb =>
+    exact (congr (congrArg List.append
+      (ha (fun p => (f p).1) (bits ∘ Fin.castAdd b.challengeBits)))
+      (hb (fun p => (f p).2) (bits ∘ Fin.natAdd a.challengeBits))).trans List.ofFn_add.symm
+  | seq a b ha hb =>
+    let left := bits ∘ Fin.castAdd b.challengeBits
+    let m := a.play (fun p => (f p).1) (a.assign observe left)
+    exact (congr (congrArg List.append (ha (fun p => (f p).1) left))
+      (hb (fun p => (f p).2 (a.visible p m)) (bits ∘ Fin.natAdd a.challengeBits))).trans
+      List.ofFn_add.symm
 end Schedule
 
 namespace Protocol

@@ -1,4 +1,4 @@
-import Drive
+import Runtime
 import Trivial
 import Constructions.Flock.Plain
 import Fixture
@@ -96,11 +96,10 @@ def main (args : List String) : IO Unit := do
   let position := window%2 == 1
   let system := Joint.period proof position
   let inputs ← IO.ofExcept (inputsFor window store p c rows wire arrivals w)
-  unless ← system.checkDriver inputs (tape proof position c ((),()))
-      [bytesOfBits c.first, bytesOfBits c.second] do throw (IO.userError "joint period")
+  unless ← system.checkDriver inputs c.coins do throw (IO.userError "joint period")
   let verify := fun d coins replies obs => do
     let x ← inputsFor window store d coins rows replies obs w
-    return system.run x (tape proof position coins ((),()))
+    return system.replay x coins.coins
   let changed ← IO.ofExcept (declare I.publicFile store (changeByte prior) salt ps)
   let mid ← IO.ofExcept (bits 64 (changeByte (bytesOfBits c.intermediate)))
   let swapped := fun i : Fin 2 => wire (i+1)
@@ -119,7 +118,7 @@ def main (args : List String) : IO Unit := do
   -- Independent test after the verdict. This cannot replace Flock.
   let disclosed ← IO.FS.readBinFile (path / "trivial")
   let test := fun v => (inputsFor window store p c rows wire arrivals v).toOption.any fun x =>
-    (Joint.period Trivial.proof position).run x (tape Trivial.proof position c ())
+    (Joint.period Trivial.proof position).replay x c.coins
   unless test (← IO.ofExcept (bits Trivial.disclosed disclosed)) &&
       !test (← IO.ofExcept (bits Trivial.disclosed (changeByte disclosed))) do
     throw (IO.userError "trivial proof comparison")
