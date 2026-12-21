@@ -6,6 +6,7 @@ Measure learning on enwik8
   regrade            Rank recipes or score continuations against the frontier
 
 Inspect a program without training data
+  structure          Inspect a functional update and its tensor dependencies
   build              Compile compact matrix circuits for one or more programs
   replay-bound       Bound jointly hard work using a small forward state
   projection-cover   Cover forward weights, activations and running sums
@@ -63,6 +64,8 @@ def main(argv=None):
         from .experiments import reference as action
     elif command == "replay-bound":
         from .conjectures import joint as action
+    elif command == "structure":
+        from .experiments import atlas as action
     elif command == "build":
         from . import build as action
     elif command == "compare-cost":

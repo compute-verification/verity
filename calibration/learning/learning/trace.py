@@ -25,3 +25,17 @@ def trace(step, *args):
             str(n.target) for n in graph.graph.nodes if n.op == "call_function"
         ],
     )
+
+
+def capture(step, *inputs):
+    """Fixed-shape, value-independent capture with explicit tensor inputs."""
+    from torch.nn.attention import SDPBackend, sdpa_kernel
+
+    from . import require
+
+    with sdpa_kernel(SDPBackend.MATH):
+        graph = make_fx(step, tracing_mode="fake")(*inputs)
+    require(
+        not any(n.op == "get_attr" for n in graph.graph.nodes), "implicit graph inputs"
+    )
+    return graph

@@ -85,3 +85,35 @@ def reference_values(program, inputs):
         for ref, v in zip(refs, words, strict=True):
             values[resolve(circuit.root_scope, ref)] = v
     return evaluate_region(circuit, circuit[:], values)
+
+
+def survey(graph, inputs):
+    """Count only registered arithmetic. Never persist a program containing holes."""
+    imports()
+    from torch.utils._pytree import tree_leaves
+    from verity.circuits import Program, codec, count
+    from verity_torch.frontend.derive_graph import derive_graph
+    from verity_torch.frontend.rules.training import training_rules
+    from verity_torch.frontend.rules.training_survey import survey as inspect
+
+    examples = [x.to("meta") for x in tree_leaves(inputs)]
+    options = dict(mode="reference", rules=training_rules())
+    output = next(n for n in graph.graph.nodes if n.op == "output")
+    original = output.args
+    try:
+        output.args = (tuple(tree_leaves(original[0])),)
+        holes, result = inspect(graph, examples, **options)
+        missing = [{k: h[k] for k in ("node", "op", "reason")} for h in holes]
+        if (
+            not holes
+            and not isinstance(result, Program)
+            and result.reason == "side_input"
+        ):
+            strict = derive_graph(graph, examples, **options)
+            result = strict.program or strict.unsupported
+        if not isinstance(result, Program):
+            return dict(holes=missing, refusal=result.reason, surveyed_gates=None)
+        gates = count.count(result)[codec.descriptor_id(result.root)].gates
+        return dict(holes=missing, refusal=None, surveyed_gates=gates)
+    finally:
+        output.args = original

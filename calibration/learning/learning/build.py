@@ -3,16 +3,13 @@
 import argparse
 import json
 from collections import Counter
-from functools import lru_cache
-from math import prod
 from pathlib import Path
 
 import torch
-from torch.fx.experimental.proxy_tensor import make_fx
-from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from . import compiler, corpus, require
 from .matrices import products
+from .programs.steps import loss_and_gradients
 from .programs.transformer import Decoder
 from .programs.updates import (
     PROGRAMS,
@@ -22,6 +19,8 @@ from .programs.updates import (
     phases,
     validate_trial,
 )
+from .structure import dot, product
+from .trace import capture
 from .witnesses.projections import (
     ADVICE,
     BATCH,
@@ -35,29 +34,6 @@ from .witnesses.projections import (
 )
 
 
-@lru_cache(None)
-def dot(root, dtype, k):
-    compiler.imports()
-    from verity.circuits import codec, count
-    from verity.circuits.layout import resolve
-
-    x = torch.zeros(1, k, dtype=dtype)
-    program = compiler.derive(lambda a, b: a @ b.T, (x, x.clone()), theta=[1])
-    weights = program.input_coll(1).refs
-    require(
-        all(
-            resolve(program.circuit.root_scope, r) == k + i
-            for i, r in enumerate(weights)
-        ),
-        "unexpected weight port",
-    )
-    cost = count.count(program)[codec.descriptor_id(program.root)]
-    key = corpus.store_bytes(
-        root, "circuits", b"".join(codec.descriptor_chunks(program))
-    )
-    return dict(circuit=key, gates=cost.gates, ands=cost.ands)
-
-
 def graph(model, batch):
     """Explicit parameter inputs, one scalar loss and the gradients for this phase."""
     params = dict(model.named_parameters())
@@ -65,14 +41,11 @@ def graph(model, batch):
 
     def gradients(x, *args):
         named = dict(zip(params, args, strict=True))
-        loss = torch.func.functional_call(model, named, (x,))
-        return loss, *torch.autograd.grad(loss, [named[k] for k in trained])
+        loss, grads = loss_and_gradients(model, x, named, trained)
+        return loss, *grads
 
-    with sdpa_kernel(SDPBackend.MATH), torch.autocast("cpu", dtype=torch.bfloat16):
-        fx = make_fx(gradients, tracing_mode="fake")(batch, *params.values())
-    require(
-        not any(n.op == "get_attr" for n in fx.graph.nodes), "implicit graph inputs"
-    )
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        fx = capture(gradients, batch, *params.values())
     return fx, dict(inputs=["tokens", *params], gradients=trained, code=fx.code)
 
 
@@ -97,20 +70,15 @@ def lower(root, model, batch):
     for node in fx.graph.nodes:
         if node.target not in (torch.ops.aten.mm.default, torch.ops.aten.bmm.default):
             continue
-        a, b = [p.meta["val"] for p in node.args[:2]]
-        copies = prod(a.shape[:-2])
-        m, k, n = a.shape[-2], a.shape[-1], b.shape[-1]
+        matrix = product(node)
+        m, k, n = matrix["shape"]
+        copies = matrix["copies"]
+        a, b = (p.meta["val"] for p in node.args[:2])
         require(
             a.dtype == b.dtype and a.dtype in (torch.bfloat16, torch.float32),
             "unsupported product",
         )
-        op = dict(
-            node=node.name,
-            shape=(m, k, n),
-            copies=copies,
-            dtype=str(a.dtype),
-            **dot(root, a.dtype, k),
-        )
+        op = dict(node=node.name, **matrix, **dot(root, a.dtype, k))
         if node.target == torch.ops.aten.mm.default and projections:
             name, shape, _, _ = projections.pop(0)
             require(

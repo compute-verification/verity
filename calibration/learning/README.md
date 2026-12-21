@@ -50,7 +50,86 @@ hard collection could touch. Compare `conditional_gate_cap` with `trial_floor`.
 A smaller cap is evidence against the conjecture **only if** the same circuit
 passes the task and the replay, source counts and reuse assumptions hold.
 
-### Run the experiment
+## Inspect a learning algorithm
+
+A program is a PyTorch function of tensors. The [example library](learning/experiments/atlas.py)
+builds one update from a scalar objective, trainable parameters and optimizer
+state. The same analyzer accepts a custom function, including an entire rollout.
+
+~~~sh
+cd calibration/learning
+out=$(mktemp -d)
+python run.py structure full scale scale-norm-4bit spread gqa experts gru distill rollout --output "$out"
+python run.py structure full --optimizer muon --output "$out"
+python run.py structure full --width 8 --depth 1 --batch 1 --context 4 --dots --survey --output "$out"
+~~~
+
+The first two commands use synthetic inputs and fixed shapes. Each line in
+`evaluations.jsonl` points to a compressed tensor graph. Query one from this directory
+by passing the output directory as the first argument.
+
+~~~sh
+python - "$out" <<'PY'
+import json, sys
+from pathlib import Path
+from learning import corpus
+from learning.structure import glue
+
+root = Path(sys.argv[1])
+rows = map(json.loads, (root / "evaluations.jsonl").read_text().splitlines())
+run = next(r for r in rows if r["recipe"] == "scale")
+graph = corpus.read(root, "structures", run["graph"])
+nodes = {n["id"]: n for n in graph["nodes"]}
+gain = next(n for n in nodes.values() if n.get("requires_grad"))
+use = next(n for n in nodes.values() if gain["id"] in n.get("broadcast", {}))
+print(gain["input"], use["broadcast"][gain["id"]])
+print(glue(graph, use["id"]))
+PY
+~~~
+
+**What is shared?** At the default shape each gain scalar is broadcast over
+32 token positions. Increasing the batch or context changes that factor without
+changing the gain vector. `glue` walks back from any collection of tensor IDs to
+the nearest matrix products and program inputs, visiting shared operations once.
+This exposes possible dependencies. A tensor may contain unused elements, views
+may alias and a multi-output operation can overstate dependencies. Tensor widths
+alone imply no lower bound on bits communicated.
+
+**What gets counted?** `macs` counts classical products in explicit mm, bmm,
+addmm and baddbmm calls across the objective, backward pass, clipping and update.
+The two optional Boolean measurements overlap. Never add them.
+
+- `--dots` counts the succinct reference dot circuits for supported products.
+  Compare `priced_macs` with `macs`. Bias additions and other glue are excluded.
+- `--survey` asks Verity to lower the whole graph. Each unsupported operation
+  becomes a free input to the diagnostic count. Inspect `holes` in the saved graph.
+  A refusal leaves the count unset. Even a survey with zero holes does not check
+  execution correspondence. Use small shapes first.
+
+**What varies?** The [decoder](learning/programs/transformer.py) accepts interchangeable
+[blocks](learning/programs/layers.py). The examples cover dense training, channel
+gains, coded gains and normalization, distributed low-rank adapters, grouped-query
+attention with rotary positions and SwiGLU, top-one expert selection, recurrent
+state, distillation and a short REINFORCE rollout with explicit sampling noise.
+The last two include the teacher forward pass or repeated prefix computation.
+These are structural examples. Only the separate task evaluation measures learning.
+
+[Functional updates](learning/programs/steps.py) use norm clipping at 1 and
+Nesterov SGD, AdamW or five-iteration Muon on every trainable matrix with AdamW
+on other tensors. The program returns loss, parameters and optimizer state.
+Matching input and output paths identify persistent state. Add an example by
+composing modules, or call `analyze(fn, *inputs)` directly on a fixed-shape tensor
+function with explicit inputs. Keep tensor values and generated graphs private.
+
+Two checks illustrate why the distinction matters. On PyTorch 2.14 CPU with
+six layers, width 256, context 256 and batch 64, `scale` trains 7,680 scalars
+against 4,856,320 for `full`. It still uses 68.6% of the dense update's matrix
+MACs. With `full`, switching from AdamW to Muon adds 14,596,177,920 matrix MACs
+per update at batches 1, 4, 16 and 64. The ratio falls from 4.41× to 1.05×.
+These are fixed-shape counts. Neither example establishes a slowdown at equal
+perplexity.
+
+## Run the experiment
 
 1. [Calibrate the frontier, train and score](PROTOCOL.md). Keep inputs and
    captures private. Use `verity calibrate learning` with an installation from
