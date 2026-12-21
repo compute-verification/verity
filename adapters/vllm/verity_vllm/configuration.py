@@ -102,6 +102,9 @@ class Configuration:
     engine: Mapping[str, Setting]
     environment: Mapping[str, str]
 
+    def engine_size(self, key: str) -> int:
+        return _positive(self.engine, key, f"{self.name}.engine")
+
 
 def load(name: str) -> Configuration:
     """The configuration ``name`` of supported.toml, its card read from its data sheet. An entry with ``like`` is the

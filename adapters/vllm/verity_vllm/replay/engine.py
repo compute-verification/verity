@@ -188,7 +188,8 @@ def allocations(configuration: Configuration, model: Model) -> dict[str, int]:
     the drafter's indexers allocate them in turn, never together), prefill logits, prefill key workspace and top-k
     buffers. What vLLM measures as it builds (activations, the CUDA-graph pool, the CUDA context) is not among them.
     Refused ``memory-exceeded`` for an attention whose cache this does not size: a windowed one, or of another kind."""
-    e, c = configuration.engine, configuration
+    c = configuration
+    sizes = {key: c.engine_size(key) for key in SIZES if key in c.engine}
     layers = (*model.layers, *(() if model.draft is None else (model.draft,)))
     caches = [x.attention for x in layers if isinstance(x.attention, SparseMLA) or
               isinstance(x.attention, Attention) and not x.attention.window]
@@ -197,16 +198,16 @@ def allocations(configuration: Configuration, model: Model) -> dict[str, int]:
                                          "attention")
     held = {"weights": sum(r.leaves * r.leaf_bits // 8 for r in regions(model, lambda _: F32_BLOCKS,
                                                                           {k: b.regions for k, b in BLOCKS.items()}))}
-    if "num_gpu_blocks_override" in e:
-        held["KV pool"] = int(e["num_gpu_blocks_override"]) * int(e["block_size"]) * sum(
+    if "num_gpu_blocks_override" in sizes:
+        held["KV pool"] = sizes["num_gpu_blocks_override"] * sizes["block_size"] * sum(
             attention.kv_bytes(a, c.kv_cache_dtype) for a in caches)
     indexers = [x.attention.indexer for x in layers if isinstance(x.attention, SparseMLA)]
     if indexers:
         ix = indexers[0]
         held |= {"indexer decode logits": 4 * attention.decode_logits(c),
                  "indexer prefill logits": 4 * attention.logits_budget(c),
-                 "indexer prefill keys": attention.GATHERED * int(e["max_model_len"]) * attention.indexer_key_bytes(ix),
-                 "top-k buffers": (1 + (model.draft is not None)) * int(e["max_num_batched_tokens"]) * ix.topk * 4}
+                 "indexer prefill keys": attention.GATHERED * sizes["max_model_len"] * attention.indexer_key_bytes(ix),
+                 "top-k buffers": (1 + (model.draft is not None)) * sizes["max_num_batched_tokens"] * ix.topk * 4}
     return held
 
 

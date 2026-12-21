@@ -99,6 +99,19 @@ def test_every_entry_states_a_kv_pool_of_one_whole_request_with_its_drafts(name:
     assert e["num_gpu_blocks_override"] == -(-(e["max_model_len"] + drafted) // e["block_size"]) + 1
 
 
+@pytest.mark.parametrize(("key", "value"), [
+    ("num_gpu_blocks_override", -1), ("block_size", 0), ("max_model_len", "128"),
+    ("max_num_seqs", False), ("max_num_batched_tokens", {"value": "1"}),
+])
+def test_allocation_sizes_are_positive_integers(key, value) -> None:
+    from verity_vllm.replay.engine import allocations
+
+    c = C.load("glm53-fp8-b300-tp8-mtp5")
+    changed = dataclasses.replace(c, engine={**c.engine, key: value})
+    e = refused("configuration-malformed", allocations, changed, model(c.name))
+    assert f"{c.name}.engine.{key}" in e.detail
+
+
 def test_the_full_model_s_allocations_at_its_whole_context() -> None:
     from verity_vllm.replay.engine import allocations
 
