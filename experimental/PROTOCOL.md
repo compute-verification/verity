@@ -4,23 +4,23 @@
 
 ## One matrix multiplication through a complete period
 
-Start at [Matrix.system](Constructions/Run.lean), then [the executable example](Examples/Integrated.lean). It uses a 2 × 2 matrix product. B is registered in this example. The arithmetic works for either operand without registration. The policy counts two row groups, each with four computed outputs and two unregistered input bytes. The sample may cross those groups.
+Start at [Matrix.system](Examples/Matrix/Run.lean), then [the executable example](Examples/Integrated.lean). It uses a 2 × 2 matrix product. B is registered in this example. The arithmetic works for either operand without registration. The policy counts two row groups, each with four computed outputs and two unregistered input bytes. The sample may cross those groups.
 
 1. Setup fixes eight bytes for the memory attester. The verifier keeps the four encoded B entries. It sends an eight-bit work salt.
-2. The prover publishes one table of sixteen transparent commitments. Eight name operand entries. Each tile contributes its formed product and its peeled output. [Pearl.peel](Constructions/Pearl.lean) proves the cancellation identity for arbitrary byte operands and factors modulo 256.
-3. Two fresh bits select a starting tile. SPOT requests that tile and its cyclic successor. Twelve ordered reads can include the same address twice. [Rows.check](Constructions/Rows.lean) checks the commitment at every read and equality at repeated addresses. [Matrix.selected](Constructions/Batch.lean) proves the two local checks imply the actual gate equations in the [circuit description](Constructions/Matrix.lean) under one assignment fixed before sampling. In the same file, `Matrix.product` takes a tile outside M to the usual inner product on its four input bytes.
-4. [One child relation](Constructions/Argument.lean) runs directly on the Flock round scheduler or through the recursion transformation. Both paths disclose the witness. Either can be replaced by a construction establishing the same relation at the derived request.
-5. In parallel with the proof, the memory attester checks two reads, then a seeded receipt and an opening of one four-byte group. A second attester observes sixteen declaration frames on one directed link over 32 ticks. [Matrix.measured](Constructions/Measured.lean) combines the sampled equations, registration, [memory checks](Constructions/Memory.lean) and [released frame grid](Constructions/Link.lean) for arbitrary prover messages, assuming authentic reports.
+2. The prover publishes one table of sixteen transparent commitments. Eight name operand entries. Each tile contributes its formed product and its peeled output. [Pearl.peel](Examples/Matrix/Pearl.lean) proves the cancellation identity for arbitrary byte operands and factors modulo 256.
+3. Two fresh bits select a starting tile. SPOT requests that tile and its cyclic successor. Twelve ordered reads can include the same address twice. [Rows.check](Constructions/Rows.lean) checks the commitment at every read and equality at repeated addresses. [Matrix.selected](Examples/Matrix/Batch.lean) proves the two local checks imply the actual gate equations in the [circuit description](Examples/Matrix/Circuit.lean) under one assignment fixed before sampling. In the same file, `Matrix.product` takes a tile outside M to the usual inner product on its four input bytes.
+4. [One child relation](Examples/Matrix/Argument.lean) runs directly on the Flock round scheduler or through the recursion transformation. Both paths disclose the witness. Either can be replaced by a construction establishing the same relation at the derived request.
+5. In parallel with the proof, the memory attester checks two reads, then a seeded receipt and an opening of one four-byte group. A second attester observes sixteen declaration frames on one directed link over 32 ticks. [Matrix.measured](Examples/Matrix/Measured.lean) combines the sampled equations, registration, [memory checks](Examples/Matrix/Memory.lean) and [released frame grid](Constructions/Link.lean) for arbitrary prover messages, assuming authentic reports.
 
-[Matrix.two_of_four](Constructions/Experiment.lean) counts every sample after each history, including failures. For arbitrary sending functions fixed before sampling and four equally weighted continuations, the probability of ⟨P,V⟩ = 1 with at least one incorrect tile in the declaration is at most 1/2. Later observations and proof challenges may vary with the sample. This is one sample of a pair. The separate two-stage example below chooses a group, receives interior commitments and selects a member.
+[Matrix.two_of_four](Examples/Matrix/Sampling.lean) counts every sample after each history, including failures. For arbitrary sending functions fixed before sampling and four equally weighted continuations, the probability of ⟨P,V⟩ = 1 with at least one incorrect tile in the declaration is at most 1/2. Later observations and proof challenges may vary with the sample. This is one sample of a pair. The separate two-stage example below chooses a group, receives interior commitments and selects a member.
 
 For example, tiles 0 and 1 ask for addresses `[0,1,4,5,8,12]` and `[0,1,6,7,9,13]`. Both read the same A entries at 0 and 1. Changing the salt from 0 to 173 changes the four formed products from `[33,43,59,77]` to `[81,99,88,108]`. The declared peeled values stay `[17,23,39,53]`. Tile 2 can be incorrect without affecting this particular pair.
 
 The [two fixed memory checks](HARDWARE.md#what-the-executable-reference-measures) together require only five distinct bytes through the final opening. The [fresh challenge analysis](HARDWARE.md#storage-and-memory-bandwidth) distinguishes stored data from a remote answer computed on demand.
 
-The [compiled checks](evidence/accounting.log) cover two salts, four starting positions and both values of the proof coin on each proof path. Each change to one formed or peeled value went undetected on exactly two starts, with network observations matched to that declaration. Keeping stale frames instead failed even when the changed tile was outside the sample. A change to byte 1 failed the storage check, a change to byte 5 failed the bandwidth check, and a change to byte 2 outside both samples passed. The prover kept its computation inputs fixed while varying the resident bytes in those three runs. These checks show exactly why a sampled memory response alone cannot identify every byte the arithmetic used.
+The [compiled checks](check.sh) cover two salts, four starting positions and both values of the proof coin on each proof path. Each change to one formed or peeled value went undetected on exactly two starts, with network observations matched to that declaration. Keeping stale frames instead failed even when the changed tile was outside the sample. A change to byte 1 failed the storage check, a change to byte 5 failed the bandwidth check, and a change to byte 2 outside both samples passed. The prover kept its computation inputs fixed while varying the resident bytes in those three runs. These checks show exactly why a sampled memory response alone cannot identify every byte the arithmetic used.
 
-**Where the argument stops.** The reference encoding reveals every byte. A hiding commitment needs a binding argument for the set M of incorrect tiles before sampling. The reference proofs exercise the Flock schedule and recursion with a transparent witness. The optional Flock checks below concern a different Boolean example. This build gives no production Flock proof for the byte arithmetic. The salt selects small factors directly, with unit scales. FP8, GPU cost, provision of registered storage, and physical link and clock assumptions remain outside the example. The network report constrains declaration traffic. The [hardware argument](HARDWARE.md#network) explains when it also fixes all incoming bits at a receiver. [Accounting.pair_sound](Constructions/Errors.lean) spells out what a bound on prohibited work would additionally require and charges timing or binding, child proof and physical failures separately.
+**Where the argument stops.** The reference encoding reveals every byte. A hiding commitment needs a binding argument for the set M of incorrect tiles before sampling. The reference proofs exercise the Flock schedule and recursion with a transparent witness. The optional Flock checks below concern a different Boolean example. This build gives no production Flock proof for the byte arithmetic. The salt selects small factors directly, with unit scales. FP8, GPU cost, provision of registered storage, and physical link and clock assumptions remain outside the example. The network report constrains declaration traffic. The [hardware argument](HARDWARE.md#network) explains when it also fixes all incoming bits at a receiver. [Accounting.pair_sound](Examples/Matrix/Sampling.lean) spells out what a bound on prohibited work would additionally require and charges timing or binding, child proof and physical failures separately.
 
 ## What was fixed before a challenge?
 
@@ -52,7 +52,7 @@ The finite sampling theorem lists the same fresh coin choices after each history
 
 [Checked applications](Examples/Before.lean) include a generic sampling bound applied to the composed four-product verifier. With direct disclosure and equal weight for every sample at each history, the event ⟨P,V⟩ = 1 and M nonempty has probability at most 3/4. This permits arbitrary sending functions fixed for that history. The two negative examples show why the hypotheses matter. A late choice of the incorrect block always avoids the selected block. A simultaneous sender given a copy of the challenge as an observation can always match it. No claim of network isolation, deployed randomness quality, full Flock soundness or physical timing follows from these examples.
 
-[The prefix theorem](Growth.lean) gives equal earlier values for equal earlier inputs under circuit growth. Enforcing the input delivery schedule and justifying fresh randomness are separate assumptions. [The two-period example](Examples/SharedWork.lean) carries one bit x, computes x XOR salt₁, then receives salt₂ and computes x XOR salt₂. [The verifier experiment](evidence/unroll.txt) plays all 128 trials. [The theorem](Examples/Parity.lean) bounds the number with both ⟨P,V⟩ = 1 and a successful first-output prediction of salt₁ XOR salt₂ by 64. This is a toy prediction task.
+[The prefix theorem](Growth.lean) gives equal earlier values for equal earlier inputs under circuit growth. Enforcing the input delivery schedule and justifying fresh randomness are separate assumptions. [The two-period example](Examples/SharedWork.lean) carries one bit x, computes x XOR salt₁, then receives salt₂ and computes x XOR salt₂. [The verifier experiment](evidence/unroll.lean) plays all 128 trials. [The theorem](Examples/Parity.lean) bounds the number with both ⟨P,V⟩ = 1 and a successful first-output prediction of salt₁ XOR salt₂ by 64. This is a toy prediction task.
 
 ## What SPOT asks a proof to establish
 
@@ -67,7 +67,7 @@ The quantifier order matters. Imagine two products with the same left input x. B
 
 The trace is a mathematical witness. It adds no message. Only sampled equations are required. The claim depends on the selected blocks, while sampling probabilities and proof encoding may depend on their order and multiplicity. A proof of this claim for one sample does **not** establish that a trace was fixed before the challenge. [RoPE.fixed](Examples/Rotation.lean) gives the additional step for a trace whose port values are already bound. The security argument must justify that binding and the timing.
 
-**Read the code in three steps.** [SPOT.sampled](SPOT.lean) gives the proposition. [RoPE.claim](Examples/Rotation.lean) fixes its meaning using the declared gates. [Rotation.toSPOT and Connect.establishes_sample](reference/flock/Selected.lean) show what a Flock construction must prove to supply it. The first two files build without Flock. The [compiled C comparison](evidence/runtime.txt) found byte-for-byte identical output for all eight protocol, opening, recursion and framing modules checked against the prior scaffold.
+[SPOT.sampled](SPOT.lean) states the proposition. [RoPE.claim](Examples/Rotation.lean) specializes it to the declared gates. [Rows.sampled](evidence/flock/Rows.lean) relates table openings to selected blocks under the assignment and equation hypotheses.
 
 ## What the verifier checks
 
@@ -97,7 +97,7 @@ The verifier may reuse one earlier decision at any cut. `verify_append` proves e
 * **Same partition of earlier operations.** Block names may change and new blocks may appear. [Policy](Policy.lean) proves that only the grouping matters. Recheck each block that gains operations, including its earlier operations. Finding those operations can still require reading the whole circuit.
 * **Different partition of earlier operations.** Check the policy again. The old evidence can still be reused separately under `evidence_append`.
 
-Which old commitments matter depends on the next period. If it will use output 2, retain that output commitment. If it may use any output, keep access to all candidates. [The example](evidence/periods.sh) exhibits 16 first periods that all give one. With identical later messages, the four possible choices distinguish all 16 histories. The verdict alone loses that information. This compares four possible extensions. The link for each one is public when the verifier checks it.
+Which old commitments matter depends on the next period. If it will use output 2, retain that output commitment. If it may use any output, keep access to all candidates. The verdict alone loses that information. The [link](Examples/Link.lean) is public when the verifier checks it.
 
 [Laws](Laws.lean) characterizes the general case. On the same later messages, two prefixes are interchangeable for **every** verifier continuation iff their decisions agree and, on success, their verifier results agree. A particular continuation may need less. A fresh verifier needs the records or a proof binding the reused facts to them. The scaffold implements the first option.
 
@@ -115,7 +115,9 @@ For a concrete [composed period](evidence/joint/Audit.lean), read the following 
 
 The parent derives the memory seed from the second challenge and declaration root. The verifier sends it to the memory attester. The proof gets only the selected statement. This construction explicitly shares randomness. Its sampling law would need a separate argument wherever a theorem assumes fresh independent memory coins. The independent branches in [Period](Period.lean) serve the matrix example and its own theorem.
 
-The [CPU driver](evidence/Drive.lean) invokes a sender at each send and requests randomness at each challenge. Both Joint and the vLLM example compare its messages and verdict with pure evaluation on fixed inputs. The comparison can see all test messages. Each verifier receives only its own projection.
+[Schedule.interpret](Protocol.lean) follows the same order for pure evaluation and [I/O](Runtime.lean). A protocol packages pure functions with their static schedule. Sequential composition passes local results forward. Parallel children see only their own messages. The runtime supplies transport and randomness.
+
+For protocols with no additional observations at send time, `runParty` takes one party’s input. It sends its own messages and receives only the frames addressed to it. The verifier supplies challenges. Transport authentication and simultaneous release remain external assumptions. Recorded challenges use one canonical byte string per challenge in schedule order. The joint and vLLM checks compare the full test transcript with pure evaluation, then run the verifier from its own inbox alone.
 
 A sender returns a fixed-width `Message n`. Build the payload once and return `Thunk.pure` of its bit lookup function. The receiver reads `Bits n`. The thunk shares the function, so any expensive preparation belongs outside the bit lookup itself.
 
@@ -171,7 +173,7 @@ The initial commitment fixes x. The prover sends thirteen commitments after the 
 
 [Trials](Examples/Trials.lean) varies one of four equally weighted sample choices per period while holding the parties' pure functions fixed. Each new salt may depend on the past. Later proof coins and device observations may vary with the current sample. Where every declaration fixes its early bits and the child establishes the local implication, the fraction of paths where some prefix passes its evidence checks with at least d periods containing a local error is at most (3/4)ᵈ. Adding a policy check can only decrease the count. This counts paths in the original experiment. It gives no conditional probability after seeing the verdict.
 
-[The three-period comparison](evidence/periods.txt) enumerates all 64 paths. With one, two or three periods containing a local error, respectively 48, 36 or 27 paths give one. The first incorrect value propagates all the way through in each experiment. Propagation alone earns no further sampling factor.
+The three-period comparison enumerates all 64 paths. With one, two or three periods containing a local error, respectively 48, 36 or 27 paths give one. The first incorrect value propagates all the way through in each experiment. Propagation alone earns no further sampling factor.
 
 [Influence](Examples/Influence.lean) traces each changed output to a missed multiplication on its own path. Every later multiplication on that path passes the discrepancy through. A zero operand can erase it. Excluding a single shared source can remove all four final outputs from the credit calculation. Excluding an unused source removes none.
 
@@ -220,54 +222,10 @@ The [RoPE example](Examples/RoPE.lean) describes 32 heads in one 6,144-gate circ
 
 The [CPU run](README.md#generate-a-fresh-proof-locally) checks a fresh plain proof using a sample chosen in Lean before the Flock session starts. The [recorded comparison](README.md#spot-with-the-plain-flock-verifier) uses a fixed challenge. Both check the 48 selected positions. Neither establishes that the Boolean circuit implements the intended arithmetic for every input.
 
-### Other comparisons
-
-The earlier [CPU comparison](reference/Plain.lean) uses the same SPOT sample to derive the real Flock statement at the verifier and project three rows per head at the prover. Lean checks two separate facts.
-
-* `Probe.order_fixed` proves that the original Flock order follows the same sequence for every message history once the parameters, statement and source of randomness are fixed. This covers both fresh challenges and the device version. The contents of a reply can still depend on previous messages.
-* `Probe.static` proves that inserting a SPOT sample into a fixed setup preserves the recorded positions and the order built for the comparison. A different sample count can require a different setup. The last two messages have maximum lengths.
-
-| Input | What ran | What remains open |
-|---|---|---|
-| Recorded program and [fresh plain leaves](evidence/selection.txt) | The independent parser agreed on the gate and private word offset at all 10,240 uses, including repeated reads. Four selections checked 108 openings. Samples [1,28] and [0,1] both gave 846 messages. Substituting only the sample coins failed against the fixed target. | The proof bodies are placeholders. The 16 recorded positions selected 48 newly staged openings. |
-| Recorded device setup | HM96 public files required their own profile. All 848 message positions matched. One nonce precedes 190 directed replies. The order calls for a root and key followed by 189 openings for individual requests. Recursion declines this order. | Static schedule comparison. Device replies were not generated. |
-| [Recorded proof suffix](evidence/replay.txt) | Both padded frames matched byte for byte. The replay yielded two 559,778-byte proof payloads. The original verifier returned one with the expected program identity. | Only the two final sends exercised the recursive transformation. The test digest provides no hiding guarantee. |
-| [HM96 v2](evidence/hm96.txt) in two periods | For each of 16 sample pairs, outputs 0, 1 and 3 carried the same bit. Only link 3 gave one. Fresh openings and stale observations failed. Replacing the unpinned root and opening together worked. | A concrete interoperability check. No claim of computational binding follows. |
-
 ## Optional comparisons
 
-The optional [interactive diagram](Blocks.html) includes an independent Lean check of all six selections. Its display uses the gate lists in that check. The following optional comparison logs come from the prior scaffold. The [Flock theorem log](evidence/public.txt) covers the optional proof through `Connect.committed`. The [CPU replay](evidence/flock.txt) includes these checks and the symbolic comparison. An [earlier run](evidence/replay-first.txt) reached the end of the verifier checks, then a concurrent edit interrupted the shell script. The [separate symbolic check](evidence/symbolic.txt) records that last step. To check the optional proof and replay, use a built checkout with the [pinned inputs](reference/flock/reference.txt), Lean libraries, link response files and Python staging dependencies. Use executable temporary storage.
-
-```bash
-export REF=/absolute/path/to/built/verity
-bash reference/flock/check.sh     # add --lean-only to skip the CPU replay
-```
-
-To reproduce [the comparison of generated C](evidence/runtime.txt), use the standalone source directories from this package and Verity-Core-descent.zip. In each directory run
-
-```bash
-out=$(mktemp -d)
-for m in Protocol Parties Words Opening SPOT Recursion PlainFlock Frames; do
-  LEAN_PATH="$out" lean -j1 -DwarningAsError=true -o "$out/$m.olean" -c "$out/$m.c" "$m.lean"
-  sha256sum "$out/$m.c"
-done
-```
-
-The [regrouping trial](evidence/regroup.txt) reassociates the protocol steps in SPOT and Period. In a disposable second copy, run `patch -p1 < evidence/regroup.txt` then `bash check.sh`. Both builds produced identical theorem audit output. Hashes for the original source files apply before patching.
-
-The following comparisons and their logs are retained from the earlier standalone scaffold. They need other inputs. The three archive comparisons use Python 3 and check the archive digest before reading it.
-
-| Run with Bash | Required input and scope |
-|---|---|
-| [evidence/prefix.sh](evidence/prefix.sh) | Pass the path to Verity-Core-prefix.zip. Compare traffic, local equations and store changes. [Recover the earlier bounds and reuse rules](evidence/prefix.txt). |
-| [evidence/compare.sh](evidence/compare.sh) | Pass Verity-Core-boundary.zip. Compare SPOT, device protocols and the network projection. The [three compilation errors](evidence/compare.txt) are deliberate checks of access to messages. |
-| [evidence/nominations.sh](evidence/nominations.sh) | Pass Verity-Core-simple.zip. [Compare the work check](evidence/nominations.txt) for all nomination lists on this example. |
-| [reference/check.sh](reference/check.sh), [reference/replay.sh](reference/replay.sh), [reference/commit.sh](reference/commit.sh) | Set `REF` to the absolute path of a built Verity checkout with the Flock binaries, plain-tree fixture, matching Lean libraries and Python dependencies. Run each separately. |
-
-The optional Flock comparisons used a local checkout at `deb9699bba99c6c99dd9986227089e8e3c20f118`. The nine [listed source files](evidence/reference.txt) matched that revision. The seven plain-tree fixture files are separate data. From the extracted directory you can check these inputs with
-
-```bash
-(cd "$REF" && sha256sum --quiet -c -) < evidence/reference.txt
-```
-
-See [local memory observations](evidence/cost.txt). The comparison does not establish the revision of every local file or built dependency. Current main, GPU behavior, node CI and the repository security build remain unverified.
+Run the [recorded Flock session](README.md#spot-with-the-plain-flock-verifier),
+[fresh proof](README.md#generate-a-fresh-proof-locally) or
+[composed two-period check](README.md#one-computation-over-two-periods).
+The [vLLM replay](README.md#vllm-replay-on-cpu) uses a trivial proof system
+for testing the declaration and message flow.

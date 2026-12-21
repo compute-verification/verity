@@ -10,6 +10,20 @@ In the [two-period example](HARDWARE.md#when-can-a-transfer-replace-computation)
 
 [Security](security/README.md) · [Program and inputs](PROGRAM.md) · [Hardware](HARDWARE.md) · [PoUW](WORK.md) · [One complete period](ENFORCEMENT.md) · [Reference protocol](PROTOCOL.md) · [vLLM replay](#vllm-replay-on-cpu) · [Joint CPU run](#one-computation-over-two-periods) · [Checks](#reproduce)
 
+## How a protocol runs
+
+A construction is a pure function. Given its dependencies and public parameters,
+it returns a [schedule and pure functions](Protocol.lean). A list suffices for a
+sequence. The schedule also records which branches are independent, who receives
+each message and where fresh challenges enter. The same interpreter runs in
+memory or through [one party’s transport](Runtime.lean).
+
+The standalone build uses [one circuit description](CIRCUIT.md) and has no
+dependency on the repository verifier packages. The optional Flock runs still
+use Flock’s own program and partition files inside its verifier. The joint run
+pins those files to a fixed workload. It does not compile arbitrary Core
+descriptions into Flock statements. The production CLI still uses its existing runtime.
+
 ## The argument
 
 Fix the experiment and the sets of feasible, permitted and prohibited computations before interaction. In run ω, unroll the prover program P on the inputs it actually receives to get C and evaluate its gate values τ. When needed, place each gate on a device at a tick. Let X denote these facts about the actual computation. The growing declared circuit Ĉ has claimed trace τ̂. The common evidence e includes both and the choices relevant to the checks. The verifier never has to reconstruct C.
@@ -53,10 +67,9 @@ Start with [the security argument](security/README.md). [Matrix.products_sound](
 
 ## Reproduce
 
-Use Lean 4.34.0 with `leanc` and Bash on Linux. The standalone model needs no Verity checkout. Set `TMPDIR` to storage that permits running compiled binaries. From the extracted directory run
+Use Lean 4.34.0 with `leanc` and Bash on Linux. The standalone model needs no Verity checkout. Set `TMPDIR` to storage that permits running compiled binaries. From `experimental/` run
 
 ```bash
-sha256sum --quiet -c SHA256SUMS
 bash check.sh --security
 bash check.sh --accounting
 bash check.sh --proofs
@@ -65,7 +78,7 @@ bash check.sh
 
 With Node.js and Python 3.10+ available, `TRAINING_PAGE=1 bash check.sh` also tests the calculator, regenerates the circuit example and compares its gate values and joint weight costs with an independent implementation.
 
-The security build includes only the security layer and its Core dependencies. The accounting build checks the specialized proofs without the workload models, Training or Examples. The full run adds those modules, verifies theorem dependencies, checks fixed memory and two periods and runs the compiled matrix protocols. See [optional interoperability checks](PROTOCOL.md#optional-comparisons) for Flock. Every build treats warnings as errors and permits only `propext`, `Quot.sound` and `Classical.choice` in theorem dependencies.
+The security build includes only the security layer and its Core dependencies. The accounting build checks the specialized proofs with the matrix example and without the workload models or Training. The full run adds those modules, verifies theorem dependencies, checks fixed memory and two periods and runs the compiled matrix protocols. See [optional interoperability checks](PROTOCOL.md#optional-comparisons) for Flock. Every build treats warnings as errors and permits only `propext`, `Quot.sound` and `Classical.choice` in theorem dependencies.
 
 ### vLLM replay on CPU
 
@@ -78,9 +91,10 @@ bash evidence/vllm/run.sh
 
 The [example](evidence/vllm/epoch.py) uses the [integration's simulated
 engine](../tests/adapters/vllm/test_e2e.py) with the real recorder, compiler
-and replay. Python serializes the full declaration. [Lean](evidence/vllm/Run.lean)
-decodes it with `Circuits.Descriptor` and requests the rotation, cache write
-and attention calls by root node number. Python maps those requests to
+and replay. Python exports the toy workload's rotation, cache write and
+attention subcircuits in the [Core format](CIRCUIT.md). [Lean](evidence/vllm/Run.lean)
+decodes the tree with [CircuitCodec](CircuitCodec.lean) and derives requests
+from the root paths. Python maps those requests to
 epoch blocks and returns the replayed values.
 
 Lean derives the requests again before checking the replies. For each
@@ -113,7 +127,8 @@ This checks the interface. The soundness argument still needs to extract one
 assignment opening the original commitments and satisfying the selected blocks.
 
 Run separately from the standalone build with Lean 4.34.0. The first argument
-is a checkout with the spot_flock verifier's `flock-run` target already built.
+is a checkout with the [Flock verifier dependencies](Constructions/Flock/Plain.lean)
+and the reference sampler for comparison already built.
 The second is the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree`
 directory, which defaults to that location under the first argument.
 
@@ -170,7 +185,7 @@ Two details matter for composition. Delaying a frame can preserve the frame
 root while changing the occupancy counts in the certificate message. Comparing
 only roots would miss the delay. And a reference to a registered value only
 earns a policy exemption once the parent has checked the value against setup.
-The [matrix example](Constructions/Run.lean) illustrates that second step.
+The [matrix example](Examples/Matrix/Run.lean) illustrates that second step.
 The joint run below checks both connections on one declaration.
 
 Run from `experimental/` with Lean 4.34.0, Python and the reference checkout's
@@ -189,9 +204,9 @@ dot products. Each product consumes 16 consecutive output rows. Both read
 the same registered right operand, the first 16 coefficient rows. Lean composes
 the two products with the rotation circuit, derives the opening order
 from their input wires and checks source identity before opening values.
-[The same row resolver](Circuit.lean) checks the vLLM replay
-requests. It checks every wire and preserves repeated uses. The example
-counts words and operations with a limit of 64 operations and 1,024 distinct charged sources per block.
+Both examples use [CircuitDescription.query](Circuit.lean) to resolve
+paths and preserve repeated uses. The joint example groups the resulting wires into rows
+and limits each block to 64 operations and 1,024 distinct charged sources.
 
 Run from `experimental/` with the fresh plain stage and CPU prover above,
 the accounting dependencies, and the built Lean objects for `Evaluate.Act`.
