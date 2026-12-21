@@ -173,6 +173,40 @@ def test_a_store_closes_from_its_posted_files_alone(toy, tmp_path: Path) -> None
         assert len(r["advice_sha256"]) == 64
         assert [s["step"] for s in r["launch_plan"]] == list(range(len(r["launch_plan"])))
         assert r["launch_plan"] and all(s["by_rank"][0] > 0 for s in r["launch_plan"])
+        assert r["padding"]["steps"] == len(r["launch_plan"])
+
+
+def test_advice_limit_keeps_only_fully_planned_padding(toy, tmp_path, monkeypatch):
+    from verity_vllm.compiler.epoch import Compiler
+    from verity_vllm.errors import Refused
+
+    store = tmp_path / "store"
+    assert record(toy, tmp_path / "out", store, "1x1x2")[0] == 0
+
+    def run(name, *args, reason="advice-too-long"):
+        out = tmp_path / name
+        assert R.main(["close", "--store", str(store), "--out", str(out), *args]) == 1
+        item, = json.loads((out / "close.json").read_text())["epochs"]
+        assert item["pass"] is False and item["reason"] == reason
+        assert "program" not in item
+        return item
+
+    early = run("early", "--advice-bits", "1")
+    assert "padding" not in early and "advice_sha256" not in early
+
+    def limit(self, input_bits):
+        raise Refused("advice-too-long", "after successful planning")
+
+    monkeypatch.setattr(Compiler, "_check_inputs", limit)
+    late = run("late")
+    assert late["padding"]["steps"] == 2 and late["padding"]["scheduled"] > 0
+    assert len(late["advice_sha256"]) == 64
+
+    def crash(self, input_bits):
+        raise RuntimeError("emission failed")
+
+    monkeypatch.setattr(Compiler, "_check_inputs", crash)
+    assert run("crash", reason="RuntimeError")["padding"] == late["padding"]
 
 
 def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy, tmp_path: Path) -> None:

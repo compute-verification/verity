@@ -3,11 +3,25 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from benchmarks.serving.traffic import Workload
+
+
+def padding(positions: Iterable[tuple[int, int]]) -> dict[str, Any]:
+    """Summarize a closed schedule without request identifiers or individual step timings."""
+    steps = scheduled = launched = 0
+    padded: Counter[tuple[int, int]] = Counter()
+    for active, width in positions:
+        steps += 1
+        scheduled += active
+        launched += width
+        if width > active:
+            padded[active, width] += 1
+    return {"steps": steps, "scheduled": scheduled, "launched": launched, "extra": launched - scheduled,
+            "padded": [{"scheduled": a, "launched": b, "steps": n} for (a, b), n in sorted(padded.items())]}
 
 
 def coverage(directory: Path, row: Mapping[str, Any], workload: Workload) -> dict[str, Any]:

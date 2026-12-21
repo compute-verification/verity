@@ -810,5 +810,15 @@ workloads, arrival policy and warmups as the default run. The stock launcher
 keeps its own graph policy. Report the profile separately and measure startup
 again because additional graphs may affect initialization and memory. Client
 concurrency alone cannot establish the number of active requests at any step.
-Inspect recorded spans and launch sizes before attributing a live refusal to
-padding. The advice cap and replay requirements are identical for both profiles.
+Each fully planned epoch in `close.json` reports `padding`, including when
+emission later exceeds the advice limit. A failure during planning has no such
+summary. `scheduled` counts positions in request spans and `launched` counts
+positions after graph padding. `extra` is their difference. `padded` groups
+only steps with extra positions by the two counts. For example, three steps
+launching 24 positions for 18 scheduled positions contribute 18 extra positions.
+The offline report retains the four totals. The summary counts each step
+once across ranks and includes control requests.
+Placeholder drafts inside a span count as scheduled. These counts describe
+the recorded schedule. They cannot by themselves establish the cost in advice
+bits, the cause of a refusal or how another grid would change request order.
+The advice limit and replay requirements are identical for both profiles.
