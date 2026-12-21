@@ -8,7 +8,7 @@
 
 In the [two-period example](HARDWARE.md#when-can-a-transfer-replace-computation), a chip must produce two salted results. A sender who knows both salts can supply both results directly. If the transfers were fixed before the salts arrived, even unlimited traffic leaves the chip two XORs to compute.
 
-[Security](security/README.md) · [Program and inputs](PROGRAM.md) · [Hardware](HARDWARE.md) · [PoUW](WORK.md) · [One complete period](ENFORCEMENT.md) · [Reference protocol](PROTOCOL.md) · [Checks](#reproduce)
+[Security](security/README.md) · [Program and inputs](PROGRAM.md) · [Hardware](HARDWARE.md) · [PoUW](WORK.md) · [One complete period](ENFORCEMENT.md) · [Reference protocol](PROTOCOL.md) · [Joint CPU run](#one-computation-over-two-periods) · [Checks](#reproduce)
 
 ## The argument
 
@@ -139,7 +139,7 @@ root while changing the occupancy counts in the certificate message. Comparing
 only roots would miss the delay. And a reference to a registered value only
 earns a policy exemption once the parent has checked the value against setup.
 The [matrix example](Constructions/Run.lean) illustrates that second step.
-The CPU examples do not yet share a declaration with the Flock run.
+The joint run below checks both connections on one declaration.
 
 Run from `experimental/` with Lean 4.34.0, Python and the reference checkout's
 PoUS Python dependencies. Build the reference modules imported by the three
@@ -149,3 +149,46 @@ The script compiles Core in a temporary directory and generates its own store.
 ```sh
 bash evidence/accounting/run.sh "$VERITY_CHECKOUT"
 ```
+
+### One computation over two periods
+
+[Projection](Examples/Projection.lean) connects 32 RoPE heads to two 1,024-term
+dot products. Each product consumes 16 consecutive output rows. Both read
+the same registered right operand, the first 16 coefficient rows. The wire
+addresses come from the circuit query. The example counts words and operations
+with a limit of 64 operations and 1,024 distinct charged sources per block.
+
+Run from `experimental/` with the fresh plain stage and CPU prover above,
+the accounting dependencies, and the built Lean objects for `Evaluate.Act`.
+The stage must match the [pinned layout](evidence/joint/layout.sha512).
+Use a private test stage. This example discloses values and uses test blinds.
+
+```sh
+bash evidence/joint/run.sh "$VERITY_CHECKOUT" "$FLOCK_CIRCUIT" "$STAGE"
+```
+
+1. [Open the shared rows](evidence/joint/Products.lean) against their HM96
+   commitments. Widen each BF16 word to FP32 and bind the registered vector
+   to the same P2 store used by both memory checks.
+2. Bind the prior digest, fresh work salt, registration, public file and
+   ordered Pearl+ roots before sampling. [SPOT](evidence/joint/Audit.lean)
+   selects 24 heads, fixes a digest of their published rows and selects 16
+   from those 24. The second sample uses original head addresses. This
+   exercises nested sampling on one table. It adds no hidden interior rows.
+3. The [plain Flock verifier](Constructions/Flock/Plain.lean) checks the
+   fresh session and both proof frames. The CPU prover and local Rust
+   verifier handle the internal interaction. Lean checks the recording.
+4. Check both Pearl+ tiles against the ordered operands, one storage probe,
+   one bandwidth position and the outgoing declaration digest on a simulated
+   link. The second period reuses the registration and extends the first
+   digest. The driver advances only after the joint verdict.
+5. **Trivial proof system — testing only.** [Re-execution](evidence/joint/Trivial.lean)
+   reads the same commitment table and sample, opens the selected values
+   and recomputes the rotations. It runs after the verdict and cannot
+   substitute for Flock.
+
+The [driver](evidence/joint/Run.lean) also checks refusals for a tighter policy,
+altered openings, a different registered operand, swapped valid products,
+changed history, changed intermediate digest and delayed traffic. The example
+does not establish privacy, hardware timing, authenticated delivery or
+recursive verification.

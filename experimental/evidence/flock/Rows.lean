@@ -1,4 +1,5 @@
-import Connect
+import SPOT
+import Flock.WitnessZk
 import Constructions.Flock.Row
 import Examples.RoPE
 
@@ -6,7 +7,6 @@ import Examples.RoPE
    owns three rows, each containing 64 BF16 words, with no shared rows. -/
 namespace Rows
 open Verity.Example.RoPE
-open VStar
 
 abbrev Heads := Fin 16 → Fin 32
 abbrev Port := Fin 3
@@ -37,7 +37,7 @@ theorem correspondence {t : Flock.Stmt} {body : ByteArray} {heads : Heads}
 
 /-- Read the public commitments and block numbers directly from the files
     and the SPOT-derived statement. This fixture uses the identity ordering. -/
-def request (I : Flock.Witness.Inputs) (st : FlockRun.Statement) :
+def request (I : Flock.Witness.Inputs) (sample : Option Lean.Json) :
     Option (ByteArray × Heads) := do
   let nl ← Flock.findByte I.publicFile 10
   let body := I.publicFile.extract (nl+1) I.publicFile.size
@@ -45,15 +45,14 @@ def request (I : Flock.Witness.Inputs) (st : FlockRun.Statement) :
   let header ← Lean.Json.parse (← String.fromUTF8? (I.publicFile.extract 0 nl)) |>.toOption
   let blocks ← (header.getObjVal? "units").toOption
   guard ((blocks.getObjValAs? (Array Nat) "indices").toOption == some (Array.range 32))
-  let d ← (Flock.Draw.UnitSample.ofJson (← st.sample)).toOption
+  let d ← (Flock.Draw.UnitSample.ofJson (← sample)).toOption
   guard (d.population == 32 && d.samplingDesign == .subset 16 && d.closure.isEmpty)
   let ids ← d.units.mapM fun i => if h : i < 32 then some (⟨i,h⟩ : Fin 32) else none
   if h : ids.size = 16 then return (body, fun i => ids[i.cast h.symm]) else none
 
-def inspect (I : Flock.Witness.Inputs) (st : FlockRun.Statement) :
+def inspect (I : Flock.Witness.Inputs) (sample : Option Lean.Json) (t : Flock.Stmt) :
     IO (Flock.Stmt × ByteArray × Heads) := do
-  let some (body,heads) := request I st | throw (IO.userError "different request")
-  let (_,t) ← IO.ofExcept (Connect.setup I st)
+  let some (body,heads) := request I sample | throw (IO.userError "different request")
   unless t.n == 16 && t.c.g > 0 && t.regions.size == 3 &&
       t.c.ports.map (fun p => (p.name,p.words)) == #[("x",64),("cs",64),("out",64)] &&
       t.c.ports.all (fun p => !p.v2 && p.segs.isNone) && t.pub.digests.size == 48 do

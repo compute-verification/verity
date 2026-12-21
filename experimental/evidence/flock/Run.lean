@@ -1,3 +1,7 @@
+import Flock.ZkServer.Session
+import Constructions.Flock.Plain
+import Rows
+import Connect
 import Fixture
 open Connect VStar Verity Fixture
 
@@ -69,13 +73,27 @@ def main (args : List String) : IO Unit := do
   let some alt := derive x root other | throw (IO.userError "alternative selection")
   if !live && (st.sample != some (SpotFlockRun.sampleOf population expected) || alt.sample != first) then
     throw (IO.userError "unexpected subset")
-  let _ ← Rows.inspect I st
+  let _ ← Rows.inspect I st.sample (← IO.ofExcept (setup I st)).2
   let session := path / "session"
   let text ← IO.FS.readFile (session / "session.json")
   let a ← IO.FS.readBinFile (session / "circuit.rep0.bin")
   let b ← IO.FS.readBinFile (session / "circuit.rep1.bin")
-  let m ← send 0 a
-  let n ← send 1 b
+  let m ← send bound (FlockRun.table params) 0 a
+  let n ← send bound (FlockRun.table params) 1 b
+  for (r,raw,frame) in [(0,a,m),(1,b,n)] do
+    let reference := _root_.Flock.ZkServer.Session.proofFrame (FlockRun.table params) r raw
+    unless (bytesOfBits frame).extract 0 reference.size == reference do throw (IO.userError "proof encoding")
+  -- Compare directly against the verifier without the old runtime.
+  let profile ← IO.ofExcept (Verity.Flock.Plain.prepare I count)
+  let some chosen := st.sample | throw (IO.userError "missing sample")
+  let some different := alt.sample | throw (IO.userError "missing control")
+  let rerun := Verity.Flock.Plain.verify profile
+  IO.ofExcept (Verity.Flock.Plain.check profile chosen text (n := bound) (m,n))
+  if (rerun different text #[a,b]).isOk || (rerun chosen text #[a]).isOk ||
+      (rerun chosen text #[a,b.extract 0 (b.size-1)]).isOk ||
+      (Verity.Flock.Plain.check profile chosen text (n := bound) (n,m)).isOk then
+    throw (IO.userError "plain verifier control")
+  IO.println "Direct Flock verification checked both proof frames and refused all four controls."
   let w : Proofs := fun i => if i.val == 0 then m else n
   let check := Connect.check x I text
   let p := audit check
@@ -101,7 +119,7 @@ def main (args : List String) : IO Unit := do
   let root : Root ← if h : digest.size = 64 then pure (bitsOfBytes digest ∘ Fin.cast (by rw [h]))
                     else throw (IO.userError "fresh digest size")
   let some claim := derive y root testTape | throw (IO.userError "fresh selection")
-  let (_,body,_) ← Rows.inspect J claim
+  let (_,body,_) ← Rows.inspect J claim.sample (← IO.ofExcept (setup J claim)).2
   let file ← IO.FS.readBinFile (fresh / "inst-32.bin")
   let some nl := _root_.Flock.findByte file 10 | throw (IO.userError "private header")
   let data := file.extract (nl+1) file.size

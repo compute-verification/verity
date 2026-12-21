@@ -11,27 +11,17 @@ trap 'rm -rf "$work"' EXIT
 here=$PWD
 # Policy applies to this exact RoPE operator, ordering and partition.
 (cd "$stage"; sha512sum -c "$here/evidence/joint/layout.sha512")
-export LEAN_PATH="$work:$(find "$ref/verity" -path '*/.lake/build/lib/lean' -type d | paste -sd:)"
-compile() {
-  mkdir -p "$work/$(dirname "$1")"
-  lean -j1 -DwarningAsError=true -o "$work/$1.olean" -c "$work/$1.c" "$1.lean"
-  leanc -O1 -c "$work/$1.c" -o "$work/$1.o"
-}
+. evidence/native.sh
 for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Repeat Examples/RoPE Constructions/Subset \
-    Words Opening Constructions/Rows Constructions/Flock/Row Devices Traffic Laws Period Policy Examples/Projection \
+    Words Opening Constructions/Rows Constructions/Flock/{Row,Plain} Devices Traffic Laws Period Policy Examples/Projection \
     Constructions/Link Constructions/Accounting/{Compute,Memory,Network}; do compile "$m"; done
-(cd evidence/flock && for m in Connect Rows Fixture; do compile "$m"; done)
+(cd evidence/flock && for m in Rows Fixture; do compile "$m"; done)
 (cd evidence/joint && for m in Products Audit Trivial Run; do compile "$m"; done)
-d=$ref/verity/protocols
-p=$d/accounting/compute/pouw/verifier/lean/pearlplus
-m=$d/accounting/memory
-{
- awk '/\.c.o.export/ && !/Main.c.o.export/' "$d/proof/spot_flock/verifier/lean/.lake/build/bin/flock-run.rsp" "$d/accounting/network/verifier/lean/.lake/build/bin/network-verifier.rsp" "$m/poub/verifier/lean/.lake/build/bin/poub-difftest.rsp" "$m/pous/verifier/check/.lake/build/bin/"{pous-audit-difftest,pous-setup}.rsp "$p/.lake/build/bin/pouw-pearlplus-cut-difftest.rsp"
- printf '"%s"\n' "$p"/.lake/build/ir/PouwPearlPlus/{Run,Tile}.c.o.export
- printf '"%s"\n' "$ref"/verity/circuits/evaluate/.lake/build/ir/Evaluate/{Act,Fp32,Scalar,GeluErfTable}.c.o.export
-} |sort -u >"$work/link.rsp"
-mapfile -d "" objects < <(find "$work" -name "*.o" -print0)
-leanc "${objects[@]}" @"$work/link.rsp" -o "$work/run"
+link_run
+if grep -Eq '/(Runtime/Host|Spot/RunSpec|VStarRecursive/)' "$work/modules"; then
+  echo "The joint example imported the previous scheduler" >&2
+  exit 1
+fi
 
 python3 -B evidence/joint/open.py "$stage/inst-32.bin" "$work"
 PYTHONPATH="$ref${PYTHONPATH:+:$PYTHONPATH}" python3 -B evidence/accounting/store.py "$work/store" "$work/operand"

@@ -1,7 +1,11 @@
 import Trivial
+import Constructions.Flock.Plain
 import Fixture
 
-open Verity Connect VStar Joint
+open Verity Joint
+open Verity.Flock.Plain
+private abbrev bound := 2^20
+private abbrev Proofs := Fin 2 → Bits (8*bound)
 
 private def field (path : System.FilePath) (start : Bool) (name : String) (n : Nat) : IO ByteArray := do
   if start then IO.FS.writeBinFile (path / name) (← IO.getRandomBytes n.toUSize)
@@ -21,9 +25,9 @@ private def challenge (path : System.FilePath) (start : Bool) (p : Public) : IO 
   let b ← IO.ofExcept (bits secondWidth (← field path start "second" secondWidth))
   return ⟨a,← IO.ofExcept (bits 64 s.digest),b⟩
 
-private def readProofs (session : System.FilePath) : IO Proofs := do
-  let a ← Fixture.send 0 (← IO.FS.readBinFile (session / "circuit.rep0.bin"))
-  let b ← Fixture.send 1 (← IO.FS.readBinFile (session / "circuit.rep1.bin"))
+private def readProofs (table : String) (session : System.FilePath) : IO Proofs := do
+  let a ← Fixture.send bound table 0 (← IO.FS.readBinFile (session / "circuit.rep0.bin"))
+  let b ← Fixture.send bound table 1 (← IO.FS.readBinFile (session / "circuit.rep1.bin"))
   return fun i => if i == 0 then a else b
 
 private def changeByte (b : ByteArray) := b.set! 0 (b[0]! ^^^ 1)
@@ -34,7 +38,11 @@ def main (args : List String) : IO Unit := do
   let start := mode == "--start"
   unless start || mode == "--finish" do throw (IO.userError "mode")
   let path := System.FilePath.mk dir
-  let (x,I) ← IO.ofExcept (prepare (← Fixture.readFiles (path / "stage")))
+  let #[(_,circuit),(_,pub),(_,partition),(_,program)] ← Fixture.readFiles (path / "stage")
+    | throw (IO.userError "expected four statement files")
+  let I ← IO.ofExcept (inputs circuit pub partition program)
+  let profile ← IO.ofExcept (prepare I 16)
+  unless profile.population == 32 do throw (IO.userError "unexpected population")
   let some nl := _root_.Flock.findByte I.publicFile 10 | throw (IO.userError "public header")
   let body := I.publicFile.extract (nl+1) I.publicFile.size
   let openings ← IO.FS.readBinFile (path / "openings")
@@ -54,20 +62,19 @@ def main (args : List String) : IO Unit := do
   let c ← challenge path start p
   let some claim := request (select p p.root c.first) c.intermediate c.second
     | throw (IO.userError "second subset")
-  let statement := fun ids : Joint.Heads =>
-    { x.flock with sample := some (SpotFlockRun.sampleOf 32 (Array.ofFn fun i => (ids i).val)) }
-  let st := statement claim.heads
+  let sample := fun ids : Joint.Heads => subset 32 (Array.ofFn fun i => (ids i).val)
+  let selected := sample claim.heads
   if start then
-    let some selection := st.sample | throw (IO.userError "missing sample")
-    IO.FS.writeFile (path / "sample.json") selection.compress
+    IO.FS.writeFile (path / "sample.json") selected.compress
     return
-  let (_,checkedBody,_) ← _root_.Rows.inspect I st
+  let (_,t) ← IO.ofExcept (setup profile selected)
+  let (_,checkedBody,_) ← _root_.Rows.inspect I (some selected) t
   unless checkedBody == body do throw (IO.userError "row source")
   let session := path / "session"
-  let w ← readProofs session
-  let checkFrames := check x I (← IO.FS.readFile (session / "session.json"))
+  let w ← readProofs I.tags.table session
+  let text ← IO.FS.readFile (session / "session.json")
   let proof : Joint.Proof Proofs := Verity.Flock.proofs (8*bound) fun target frames =>
-    target.body == body && checkFrames (statement target.heads) frames
+    target.body == body && (check profile (sample target.heads) text (n := bound) frames).isOk
   let verify := fun d t => Joint.run proof ((),()) d t w
   let root ← IO.FS.readBinFile (path / "declaration")
   let arrivals := Link.expected (k := 32) (← IO.ofExcept (bits 64 root))
