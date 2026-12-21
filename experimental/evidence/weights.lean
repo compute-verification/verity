@@ -1,4 +1,4 @@
-import Examples.WeightCircuit
+import security.Examples.WeightCircuit
 import CircuitCodec
 
 open Lean Verity Verity.Binary Verity.Example.Weights

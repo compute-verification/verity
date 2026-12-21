@@ -1,6 +1,6 @@
 const fs = require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
-const html=fs.readFileSync('Training.html','utf8');
+const html=fs.readFileSync('security/Training/Training.html','utf8');
 const els=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([_,id])=>[id,{}]));
 els.knobs.checkValidity=()=>true;
 const document={getElementById:id=>els[id],querySelectorAll:()=>[]};

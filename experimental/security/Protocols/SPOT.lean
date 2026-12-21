@@ -1,4 +1,4 @@
-import Causality
+import security.Causality
 import Semantics.SPOT
 
 /-! M is the set of incorrect blocks on the common declared assignment.

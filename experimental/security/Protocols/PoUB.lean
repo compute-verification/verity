@@ -1,4 +1,4 @@
-import Causality
+import security.Causality
 import Circuit
 
 /-! A fixed family of runs through one deadline. A includes the starting

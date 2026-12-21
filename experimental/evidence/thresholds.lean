@@ -1,4 +1,4 @@
-import Training.Frontier
+import security.Training.Frontier
 /- Two sufficient conditions under which an upper bound on Φ₃ admits
    the candidate for free, regardless of any protocol evidence. -/
 set_option autoImplicit false

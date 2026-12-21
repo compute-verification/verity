@@ -5,9 +5,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 lean --version
-mkdir -p "$work/Semantics" "$work/Exchange" "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples/Matrix" "$work/Constructions" "$work/Training"
-shared=(Message Semantics/Protocol Semantics/Laws Circuit Policy Semantics/Parties Semantics/PlainFlock Semantics/SPOT Program Unroll Interaction)
-claims=(security/{Complexity,Goals,Finite,Composition,Computation} Causality security/Models/Hardware
+mkdir -p "$work/Semantics" "$work/Exchange" "$work/security/Models" "$work/security/Protocols" "$work/security/Accounting/Compute" "$work/security/Examples" "$work/Examples/Matrix" "$work/Constructions" "$work/security/Training"
+shared=(Message Semantics/Protocol Semantics/Laws Circuit Policy Semantics/Parties Semantics/PlainFlock Semantics/SPOT)
+claims=(security/{Program,Unroll,Interaction,Complexity,Goals,Finite,Composition,Computation} security/Causality security/Models/Hardware
   security/Protocols/{Registration,Policy,Flock,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=(security/Models/{Inference,Training})
 # The complete executable example builds before the first security import.
@@ -15,28 +15,28 @@ executable=("${shared[@]}" Exchange/{Schedule,Runtime,Protocols,Recursion} Growt
   Constructions/{Subset,Rows,Link} Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} Exchange/Matrix Examples/Integrated)
 exchange=(Exchange/{Laws,Examples})
 core=("${executable[@]}" "${exchange[@]}" CircuitCodec "${claims[@]}" Examples/Matrix/{Measured,Sampling}
-  Accounting/Compute Accounting/Compute/{Replay,Conditional,Bound,Trace}
-  Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
-training=(Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
-examples=(Examples/Security Examples/{RoPE,Projection,Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
-  Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
+  security/Accounting/Compute security/Accounting/Compute/{Replay,Conditional,Bound,Trace}
+  security/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
+training=(security/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
+examples=(security/Examples/Security Examples/{RoPE,Projection} security/Examples/{Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
+  security/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
 modules=("${core[@]}")
-files=(Semantics/*.lean Exchange/*.lean security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Examples/Matrix/*.lean Accounting/*.lean Accounting/Compute/*.lean)
+files=(Semantics/*.lean Exchange/*.lean security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Examples/Matrix/*.lean security/Accounting/*.lean security/Accounting/Compute/*.lean)
 if [[ "${1:-}" == --review ]]; then
   modules=("${executable[@]}" "${exchange[@]}" "${claims[@]}" "${workloads[@]}")
-  files=(security/*.lean security/*/*.lean Exchange/*.lean)
+  files=(security/*.lean security/Models/*.lean security/Protocols/*.lean Exchange/*.lean)
   for f in "${executable[@]}" "${claims[@]}"; do
     [[ "$f" == security/* || "$f" == Exchange/* ]] || files+=("$f.lean")
   done
 elif [[ "${1:-}" == --security ]]; then
   modules=("${shared[@]}" "${claims[@]}" "${workloads[@]}")
-  files=(security/*.lean security/*/*.lean)
+  files=(security/*.lean security/Models/*.lean security/Protocols/*.lean)
   for f in "${shared[@]}" "${claims[@]}"; do
     [[ "$f" == security/* ]] || files+=("$f.lean")
   done
 elif [[ "${1:-}" != --accounting ]]; then
   modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
-  files+=(security/Models/{Inference,Training}.lean Training/*.lean Examples/*.lean)
+  files+=(security/Models/{Inference,Training}.lean security/Training/*.lean Examples/*.lean security/Examples/*.lean)
 else
   files+=(Examples/Integrated.lean)
 fi
@@ -99,7 +99,7 @@ if [[ "${1:-}" == --proofs ]]; then exit 0; fi
 lean -j1 -DwarningAsError=true --stdin < evidence/memory.lean
 
 # Play both periods with all input and sample combinations.
-cat Examples/Parity.lean evidence/unroll.lean | lean -j1 -DwarningAsError=true --stdin
+cat security/Examples/Parity.lean evidence/unroll.lean | lean -j1 -DwarningAsError=true --stdin
 
 
 # Exercise full periods with Lean's compiled runtime.

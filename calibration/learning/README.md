@@ -28,7 +28,7 @@ the measured range unresolved when they could change the verdict.
 
 ## Try to break the conjecture on CPU
 
-The [weights-only conjecture](../../experimental/Training/Conjecture.md) says
+The [weights-only conjecture](../../experimental/security/Training/Conjecture.md) says
 a learner that passes +10% and has cheaply recoverable projection weights must
 cost at least 1.25 times 16 full AdamW updates. A rank-eight adapter leaves
 most weights unchanged. Can we wire those directly from the checkpoint and

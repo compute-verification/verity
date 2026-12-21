@@ -1,4 +1,4 @@
-import Interaction
+import security.Interaction
 
 /-! The actual circuit is unroll q. P determines its gates as inputs arrive.
     Its trace τ is evaluated from those inputs. Values claimed for the

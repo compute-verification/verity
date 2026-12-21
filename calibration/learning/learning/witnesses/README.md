@@ -1,6 +1,6 @@
 # What do all three MAC operands cost?
 
-[Training calibration](../../README.md) · [Cost conjecture](../../../../experimental/security/README.md#what-counts-as-training) · [Lean packing argument](../../../../experimental/Training/README.md)
+[Training calibration](../../README.md) · [Cost conjecture](../../../../experimental/security/README.md#what-counts-as-training) · [Lean packing argument](../../../../experimental/security/Training/README.md)
 
 The [lower bound](#why-the-naive-bound-is-large) assumes joint prices for
 incoming words. The [constructive cover](#cover-all-three-projection-operands)
@@ -120,7 +120,7 @@ distinct source bits. Translating between them requires a packing argument.
 A rate per internal Boolean gate is yet another hypothesis. The reference
 curves estimate task difficulty only. They supply neither the three word
 prices nor the 1.25× trial floor of the
-[weights-only conjecture](../../../../experimental/Training/Conjecture.md).
+[weights-only conjecture](../../../../experimental/security/Training/Conjecture.md).
 
 The [first-sum witness](#cover-all-three-projection-operands) illustrates
 why full pricing is a useful stress test. A block can reconstruct a particular

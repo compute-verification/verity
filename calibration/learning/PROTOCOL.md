@@ -104,7 +104,7 @@ prefix on the confirmation windows. Append its JSONL as a further argument to
 ## Screen the weights conjecture
 
 Run `verity calibrate learning coverage scored.json` on the JSON produced by
-the [enwik8-v1 regrade](#continued-pretraining). Compare the [absolute allowance](../../experimental/Training/Conjecture.md)
+the [enwik8-v1 regrade](#continued-pretraining). Compare the [absolute allowance](../../experimental/security/Training/Conjecture.md)
 with 90% coverage after charging extra frozen square projections. The screen
 uses continuation matrix work including the final merge. It gives the decoder
 the initial BF16 views and supplies up to 65,536 more BF16 words, counting a
@@ -270,7 +270,7 @@ $$
 \quad\Longrightarrow\quad 4|A|<5|R|.
 $$
 
-[Lean](../../experimental/Training/Frontier.lean) proves the implication
+[Lean](../../experimental/security/Training/Frontier.lean) proves the implication
 given these cost decompositions. The command reports a sufficient test
 and a ratio upper bound. A kernel missing from the reference prevents
 this comparison. Failure to bound the ratio leaves the question open.

@@ -1,4 +1,4 @@
--- Append to Examples/Parity.lean for access to its private example definitions.
+-- Append to security/Examples/Parity.lean for access to its private example definitions.
 namespace Verity.Example.SharedWork
 
 private def playPair (w : T) :=
