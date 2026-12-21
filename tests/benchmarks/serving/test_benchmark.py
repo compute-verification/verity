@@ -14,6 +14,31 @@ from benchmarks.serving import client
 from benchmarks.serving.evidence import cost
 
 
+@pytest.mark.parametrize(("name", "fixture"), [
+    ("glm53-7l-fp8-b300-tp1-mtp5", "GLM53-7l-tp1"),
+    ("glm53-fp8-b300-tp8-mtp5", "GLM53"),
+])
+def test_checkpoint_provenance_round_trips_registered_sources(name, fixture, tmp_path, monkeypatch):
+    from verity_vllm.configuration import Generated
+
+    config = R.named(name)
+    source = config.checkpoint.source
+    fixtures = Path(__file__).resolve().parents[2] / "adapters/vllm/fixtures/configs"
+    (tmp_path / "config.json").write_bytes((fixtures / f"{fixture}.config.json").read_bytes())
+    installed = {"vllm": config.build.vllm, **config.build.libraries}
+    monkeypatch.setattr("verity_vllm.recorder.trace.versions", lambda *_: installed)
+    monkeypatch.setattr("verity_measure.result.gpus", lambda: ((), None))
+    monkeypatch.setattr("verity_measure.result.commit", lambda: ("fixture", False))
+    doc = R.provenance(config, {}, tmp_path, 0, True, "isolated")
+    saved = json.loads(json.dumps(doc))["checkpoint_source"]
+    if isinstance(source, Generated):
+        assert saved == {"base": source.base, "seed": source.seed, "sizes": dict(source.sizes)}
+        with pytest.raises(TypeError):
+            source.sizes["num_hidden_layers"] = 0
+    else:
+        assert saved == {"repo": source.repo, "revision": source.revision}
+
+
 @pytest.mark.parametrize(("parameters", "refusal"), [
     *(({"arm": arm}, f"--arm {arm} needs {R.REFUSED[arm]}") for arm in R.REFUSED),
     ({"arm": "nothing"}, "--arm nothing: one of stock, settings, recording, commitments, pouw, memory, attester, all"),
