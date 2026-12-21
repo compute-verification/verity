@@ -57,6 +57,11 @@ def train (a : A) (w : W) : Fin n → Bool := s.trace a w ∘ s.read a
 
 def passes (a : A) : Prop := reaches s.starts s.loss s.limit 10 (s.train a)
 
+/-- A successful continuation within the chosen total gate budget.
+    Membership is a property of one learner across all starts. -/
+def prohibited (limit : Nat) (a : A) : Prop :=
+  (s.code a).computedGates.length ≤ limit ∧ s.passes a
+
 /-- Reference projection work. Six layers with twelve square matrices'
     worth of products each, plus one tied output head at width 256.
     Price the 16 forward batches at 12,615 gates per MAC. -/

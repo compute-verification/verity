@@ -263,6 +263,44 @@ A decoder for one subset rules out only collections containing it.
 [Replaying groups of tokens](Proofs/Training/Conjecture.md) can instead bound
 the work covered by any jointly hard collection.
 
+### Which efficient learners does this exclude?
+
+Fix a total gate budget $B$. [The prohibited set](Definitions/Models/Enwik8.lean)
+contains exactly the learners that meet the continuation target within $B$.
+The block policy and the operand conjecture are separate from membership.
+
+$$
+\mathcal C_-(B)=\{C:T_{10}(C)\land |C|\le B\}.
+$$
+
+**Baseline.** With nonempty operand words, the [replay proof](Proofs/Training/Enwik8.lean)
+already excludes $B\le c$ under the conjecture alone. Recompute the entire learner
+from the free inputs and read every chosen word with zero extra bits.
+A successful learner this small would refute the conjecture.
+
+**What policy adds.** For $B>c$, suppose the joint evidence gives a single
+comparison learner in the same study reproducing the actual learner's predictions
+on all eight starts. It may use a different circuit. Each block costs at most $c$.
+Let $Q$ here be the total import allowance summed across blocks, counting each
+external source once per consuming block. For the hard collection, assume at most
+$L$ covered gates escape local accounting and at most $r$ covered gates can be
+charged per visible source bit. At the trial rate of one half, success requires
+
+$$G\le L+2rQ.$$
+
+The [Lean proof](Proofs/Training/Enwik8.lean) applies the block decoder to
+whole visible words. A fixed cap of $k$ imports on $m$ blocks gives $Q=mk$.
+A rate cap of $\alpha$ per occupied gate and transfer overhead $h$ gives
+$Q=\alpha(B+h)$. The fixed cap alone gives no occupied-gate rate.
+
+When $L+2rQ<G$, the comparison learner cannot succeed. Matching predictions
+transfer the same loss test for every fit. Thus the number of verifier trials
+with $\langle P,V\rangle=1$ and a prohibited learner is at most the sum of
+the component error counts. Each trial identifies a whole learner, separately
+from its eight evaluation starts. The conjecture, faithful experiment model,
+component errors, packing and transfer from joint evidence remain premises.
+A declaration matching a single observed run does not establish transfer.
+
 ### Calibration and scope
 
 * **Learning target.** [The experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1)
