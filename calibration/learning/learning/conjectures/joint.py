@@ -78,9 +78,14 @@ def analyze(root, row, sequences=16, beta=Fraction(1, 2), budget=BUDGET):
             for p in model.parameters()
             if p.requires_grad and (rule.optimizer != "readout" or p.ndim != 2)
         )
-        bits = scalars * (4 if rule.coded else 32)
+        bits = scalars * (rule.bits or 32)
     else:
-        bits = WORD * extra
+        bits = (rule.bits or WORD) * extra
+        # A single factor entry can be decoded using just its own offset.
+        # When that is strictly cheaper than the conjectured price, no
+        # such word may belong to a jointly hard collection.
+        if rule.bits and rule.bits < WORD * beta:
+            extra = 0
     reuse = 4 * WIDTH + rule.rank
     cap = min(tokens * total, touched(tokens, extra, reuse, bits, beta))
     gates = groups * row["steps"] * cap * FMA

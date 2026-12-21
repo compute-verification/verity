@@ -113,7 +113,7 @@ def cost(root, row):
     full = arm == "full"
     require(
         (full or rule.rank and not rule.mask)
-        and not rule.terminal
+        and not rule.terminal and not rule.bits
         and rule.optimizer == "adamw"
         and row.get("update_batch", BATCH) == BATCH,
         "expected full or plain LoRA at the reference batch",

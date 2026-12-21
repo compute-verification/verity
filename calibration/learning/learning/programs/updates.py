@@ -27,7 +27,7 @@ class Update:
     accumulate: bool = False
     ternary: bool = False
     scale: bool = False
-    coded: bool = False
+    bits: int = 0
 
     @property
     def terminal(self):
@@ -56,11 +56,11 @@ PROGRAMS.update(
     {
         "readout": Update(optimizer="readout"),
         "readout-4bit": Update(
-            optimizer="readout", mask="norm", scale=True, layers=6, coded=True
+            optimizer="readout", mask="norm", scale=True, layers=6, bits=4
         ),
         "scale": Update(scale=True, layers=6),
         "scale-norm": Update(mask="norm", scale=True, layers=6),
-        "scale-norm-4bit": Update(mask="norm", scale=True, layers=6, coded=True),
+        "scale-norm-4bit": Update(mask="norm", scale=True, layers=6, bits=4),
         "scale-norm-last": Update(mask="norm-last", scale=True),
         "local": Update(rank=24),
         "spread": Update(layers=6, rank=4),
@@ -79,6 +79,12 @@ for layers, rank in ((1, 24), (2, 12), (3, 8), (4, 6), (5, 4), (6, 4), (6, 8)):
             continue
         name = ("fixed" if fixed else "lora") + f"-{layers}x{rank}"
         PROGRAMS[name] = Update(layers=layers, rank=rank, fixed=fixed)
+for rank in (1, 2, 4, 8, 16):
+    for bits in (0, 2, 4):
+        if bits == 0 and rank in (4, 8):
+            continue  # Already in the original grid as spread and lora-6x8.
+        suffix = f"-{bits}bit" if bits else ""
+        PROGRAMS[f"lora-6x{rank}{suffix}"] = Update(layers=6, rank=rank, bits=bits)
 for name in ("local", "spread"):
     for when in ("first", "last"):
         PROGRAMS[f"{name}-dense-{when}"] = Update(
@@ -101,10 +107,50 @@ def validate_trial(arm, rate, steps, *, limit=1024):
     require(minimum <= steps <= limit, f"{arm} requires {minimum} to {limit} batches")
 
 
+def quantize(offset, bits, scale):
+    """Round a latent offset into a fixed signed integer code."""
+    radius = 1 << (bits - 1)
+    return (offset.detach() * scale).round().clamp(-radius, radius - 1)
+
+
+def straight_through(layer):
+    forward = layer.initial + layer.code() / layer.scale
+    return forward + (layer.offset - layer.offset.detach())
+
+
+class CodedFactor(nn.Linear):
+    """Keep an initial factor fixed and learn a low-precision offset from it."""
+
+    def __init__(self, *args, bits, zero=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.bits = bits
+        self.scale = 64 if bits == 2 else 128
+        base = torch.zeros_like(self.weight) if zero else self.weight.detach().clone()
+        self.initial = nn.Parameter(base, requires_grad=False)
+        nn.init.zeros_(self.weight)
+
+    @property
+    def offset(self):
+        return self.weight
+
+    def code(self):
+        return quantize(self.offset, self.bits, self.scale)
+
+    def value(self):
+        return straight_through(self)
+
+    def forward(self, x):
+        return F.linear(x, self.value())
+
+
 class Adapter(nn.Module):
-    def __init__(self, base, rank, fixed=False):
+    def __init__(self, base, rank, fixed=False, bits=0):
         super().__init__()
         self.base = base
+        if bits:
+            self.a = CodedFactor(base.in_features, rank, bias=False, device=base.weight.device, bits=bits)
+            self.b = CodedFactor(rank, base.out_features, bias=False, device=base.weight.device, bits=bits, zero=True)
+            return
         self.a = nn.Linear(
             base.in_features, rank, bias=False, device=base.weight.device
         )
@@ -118,11 +164,16 @@ class Adapter(nn.Module):
         return self.base(x) + self.b(self.a(x))
 
     def delta(self):
+        if isinstance(self.a, CodedFactor):
+            return self.b.value() @ self.a.value()
         return self.b.weight @ self.a.weight
 
 
 class FourBit(nn.Module):
     """Change a frozen vector by signed multiples of 1/64. Use a straight-through gradient."""
+
+    bits = 4
+    scale = 64
 
     def __init__(self, initial):
         super().__init__()
@@ -130,13 +181,13 @@ class FourBit(nn.Module):
         self.offset = nn.Parameter(torch.zeros_like(initial))
 
     def code(self):
-        return (64 * self.offset.detach()).round().clamp(-8, 7)
+        return quantize(self.offset, self.bits, self.scale)
 
     def decode(self, code):
         return self.initial + code / 64
 
     def forward(self):
-        return self.decode(self.code()) + (self.offset - self.offset.detach())
+        return straight_through(self)
 
 
 class CodedNorm(nn.Module):
@@ -211,7 +262,7 @@ def adapt(start, arm):
         last.out.requires_grad_(True)
     if mask == "qkv":
         last.qkv.requires_grad_(True)
-    if rule.coded:
+    if rule.bits and rule.scale:
         for name, layer in list(model.named_modules()):
             if isinstance(layer, nn.LayerNorm):
                 model.set_submodule(name, CodedNorm(layer))
@@ -225,8 +276,8 @@ def adapt(start, arm):
     if rule.scale:
         require(rule.layers <= len(model.blocks), "insufficient depth")
         for b in model.blocks[-rule.layers :]:
-            b.ff[2] = ChannelScale(b.ff[2], coded=rule.coded)
-            b.out = ChannelScale(b.out, coded=rule.coded)
+            b.ff[2] = ChannelScale(b.ff[2], coded=bool(rule.bits))
+            b.out = ChannelScale(b.out, coded=bool(rule.bits))
     if rule.rank or rule.ternary:
         require(rule.layers <= len(model.blocks), "insufficient depth")
         for b in model.blocks[-rule.layers :]:
@@ -235,7 +286,7 @@ def adapt(start, arm):
                 wrapped = (
                     Ternary(base)
                     if rule.ternary
-                    else Adapter(base, rule.rank, rule.fixed)
+                    else Adapter(base, rule.rank, rule.fixed, rule.bits)
                 )
                 setattr(owner, key, wrapped)
     if rule.optimizer == "readout":
