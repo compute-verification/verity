@@ -1,6 +1,5 @@
-import Drive
-import Circuit
-import Circuits.Descriptor
+import Runtime
+import CircuitCodec
 import Lean.Data.Json
 import SPOT
 import Constructions.Subset
@@ -48,10 +47,10 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
     for i in List.finRange 2 do
       unless pick (coins g) == some g && pick (coins i) == some i do
         throw (IO.userError "unexpected selection")
-      let run := fun (fixed opened : Epoch) => (audit commit).run
-        (Parties.inputs () (fixed,opened)) ((coins g,(),coins i),())
+      let tape := [bytesOfBits (coins g), bytesOfBits (coins i)]
+      let run := fun (fixed opened : Epoch) => (audit commit).replay (Parties.inputs () (fixed,opened)) tape
       unless ← (audit commit).checkDriver (Parties.inputs () (rows,rows))
-          ((coins g,(),coins i),()) [bytesOfBits (coins g), bytesOfBits (coins i)] do throw (IO.userError s!"incorrect replay {g.val}/{i.val}")
+          tape do throw (IO.userError s!"incorrect replay {g.val}/{i.val}")
       let change := fun (group index a b : Fin 2) =>
         let row := rows a b
         {row with value := fun j =>
@@ -68,48 +67,71 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
         {row with blind := fun j => !row.blind j}
       if run rows other then throw (IO.userError "changed opening passed")
 
--- Only this fixture uses direct root calls. Read every word reference,
--- including the offset into a multi-output producer.
-private def producers (arg : Flock.Program.Arg) (offset := 0) : Except String (Array Nat) := do
-  let some ids := resolveRows 48 (fun r : Flock.Program.Ref => some r.i)
-      (fun i j => ⟨false,i,offset+j⟩) ((Array.range arg.seq.count).map arg.seq.get)
-    | throw "partial or miswired producer row"
-  return ids
+-- Stable codes for the toy's word operations. Attention reads whole cache
+-- rows. Its wrapping sum uses row zero even when there are two rows.
+inductive Op : Nat → Type where
+  | table : Op 1
+  | cache : Op 1
+  | attend : Op 2
+  | attendPair : Op 3
+
+def code : ∀ {n}, Op n → Nat
+  | _, .table => 1
+  | _, .cache => 2
+  | _, .attend | _, .attendPair => 3
+
+def operation : ∀ n, Nat → Option (Op n)
+  | 1, 1 => some .table
+  | 1, 2 => some .cache
+  | 2, 3 => some .attend
+  | 3, 3 => some .attendPair
+  | _, _ => none
 
 abbrev Requests := Array (Array (Array Nat))
 
-/-- Each block has two steps. The second reads both cache writes. -/
-def requests (p : Flock.Program.Prog) : Except String Requests := do
-  let nodes := p.defs[p.root]!.body.nodes
-  let name := fun i => p.defs[nodes[i]!.fn]!.key
-  let mut groups : Requests := #[]
-  let mut group := #[]
-  let mut writes := #[]
-  let mut nextNode := 0
-  for i in [:nodes.size] do
-    unless (name i).startsWith r#"Toy_v1{OP="attend","# do continue
-    let #[q,kv] := nodes[i]!.args | throw "attention ports"
-    let count := group.size + 1
-    unless nodes[i]!.form == .call && name i ==
-        r#"Toy_v1{OP="attend",IN=[["q",1,48],["kv","# ++ toString count ++ r#",48]],OUT=[["o",1,48]]}"# &&
-        q.seq.count == 48 && kv.seq.count == 48*count do throw "attention shape"
-    let #[rope] ← producers q | throw "query source"
-    let history ← producers kv
-    let some cache := history.back? | throw "missing cache"
-    unless nextNode ≤ rope && rope < cache && cache < i do throw "call order"
-    unless nodes[rope]!.form == .call && nodes[cache]!.form == .call &&
-        name rope == r#"Toy_v1{OP="rope",IN=[["table",1,16]],OUT=[["q",1,48],["k",1,48]]}"# &&
-        name cache == r#"Toy_v1{OP="cache",IN=[["k",1,48]],OUT=[["kv",1,48]]}"# do throw "producer"
-    let #[key] := nodes[cache]!.args | throw "cache ports"
-    writes := writes.push cache
-    unless (← producers key 48) == #[rope] && history == writes do throw "query or cache address"
-    nextNode := i + 1
-    group := group.push #[rope,cache,i]
-    if group.size == 2 then
-      groups := groups.push group
-      group := #[]
-      writes := #[]
-  unless groups.size == 2 && group.isEmpty do throw "expected two pairs of attention calls"
+/-- Every call is a leaf containing one gate per result word. Check all
+    source IDs by lane. Equal values cannot hide a substituted wire. -/
+def requests (d : CircuitDescription Op) : Except String Requests := do
+  let .group (n := n) children := d.parts | throw "root layout"
+  let calls := (Array.range n).filter fun i =>
+    match d.locate [i] with | some _ => true | none => false
+  for i in Array.finRange n do
+    if let .group _ := children i then throw "expected direct calls"
+  unless calls.size == 12 do throw "expected four attention steps"
+  let row := fun (i tag width : Nat) => do
+    let some (ops,outs) := d.locate [i] | throw "missing call"
+    let some part := d.query [i] | throw "invalid call"
+    unless ops == outs && outs.length == width do throw "call width"
+    for g in ops do
+      let .apply op _ := d.gate g | throw "input in call"
+      unless code op == tag do throw "unexpected operation"
+    return (part.inputs.toArray,part.outputs.toArray)
+  let mut groups := #[]
+  let mut outputs := #[]
+  let mut used := #[]
+  for g in [:2] do
+    let mut history := #[]
+    let mut group := #[]
+    for s in [:2] do
+      let j := 6*g+3*s
+      let ids := calls.extract j (j+3)
+      let #[rope,cache,attend] := ids | throw "call count"
+      let (table,qk) ← row rope 1 96
+      let (key,write) ← row cache 2 48
+      let (inputs,out) ← row attend 3 48
+      unless table.size == 96 && (Array.range 96).all (fun i =>
+        (table[i]?).any (fun a => !d.computed a && some a == table[(i+i/48)%16]?)) do throw "rotation table"
+      unless key == qk.extract 48 96 do throw "cache reads incorrect source"
+      history := history.push write
+      let expected := (Array.range 48).flatMap fun i =>
+        #[qk[i]?] ++ history.map fun w => w[i]?
+      unless inputs.map some == expected do throw "query or cache address"
+      used := used ++ qk ++ write ++ out
+      outputs := outputs ++ out
+      group := group.push ids
+    groups := groups.push group
+  unless used == (Array.finRange d.size).filter d.computed &&
+      outputs == Array.ofFn d.output do throw "gate or output order"
   return groups
 
 structure Step where
@@ -141,7 +163,7 @@ def replay (expected : Requests) (groups : Array (Array Step)) : Except String B
 
 def main (args : List String) : IO Unit := do
   let [declaration,file] := args | throw (IO.userError "expected declaration and replay")
-  let p ← IO.ofExcept (Flock.Program.decode (← IO.FS.readBinFile declaration))
+  let p ← IO.ofExcept (CircuitDescription.decode operation code (← IO.FS.readFile declaration))
   let expected ← IO.ofExcept (requests p)
   if file == "--request" then return ← IO.println (Lean.toJson expected).compress
   let json ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))

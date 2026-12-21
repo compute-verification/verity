@@ -8,6 +8,14 @@ A [CircuitDescription](Circuit.lean) gives each gate its operation and ordered s
 
 [Map and scan](Repeat.lean) give iteration `i` the path `[i]`. [Appending](Growth.lean) puts the earlier circuit under `[0]` and the later one under `[1]`. For instance, in [Projection](Examples/Projection.lean), `[1,0]` and `[1,1]` are distinct products whose right inputs refer to the same gates. Changing a sampling partition leaves those references alone.
 
+## Moving a declaration between languages
+
+[CircuitCodec](CircuitCodec.lean) writes a description directly as compact UTF-8 JSON with no whitespace. Version 1 is the array `[1,gates,outputs,parts]`. Positions start at zero. An input gate is `null`. An operation is `[code,sources]`, with each source strictly earlier than the gate. The construction fixes the numeric codes and valid arities. Renaming Lean declarations leaves the encoding unchanged.
+
+The parts tree uses `null` for an empty position, `[operations,outputs]` for a leaf and `[children]` for a group. Each list of operations or outputs contains gate IDs. The decoder checks addresses and re-encodes the result to check canonical bytes. Query checks the requested leaf against its gates. The protocol still has to check that the operations and wires at those addresses are the ones its claim requires.
+
+The [simulated vLLM example](evidence/vllm/epoch.py) exports four steps of the toy attention computation. The operation codes are 1 for a rotation table read, 2 for a cache copy and 3 for the toy attention sum. The latter takes a query and one or two cache words and adds the query to the first cache word modulo 65536. Each root call retains its node position. Lean [derives the replay requests](evidence/vllm/Run.lean) from this declaration before reading values. The example covers the declared slice only. It supplies no evidence about unrelated kernels or the origin of the input table.
+
 ## Run it
 
 From the root with Python 3.10+ and its standard library, run

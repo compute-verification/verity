@@ -6,8 +6,50 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from test_e2e import run
-from verity.circuits.codec import descriptor_chunks, descriptor_id
+from verity.circuits.codec import descriptor_id
 from verity_vllm.compiler.circuit import Application, ReplayBlock
+
+
+def declaration(epoch):
+    """Project the simulated attention calls, retaining their root paths and every word use."""
+    nodes = epoch.circuit.root.body.nodes
+    gates, parts, outputs = [], [None] * len(nodes), []
+    sources, boundary = {}, {}
+    for i, node in enumerate(nodes):
+        if node.form != "call" or not descriptor_id(node.fn).startswith("Toy_v1{"):
+            continue
+        op = node.fn.statics["OP"]
+        if op not in {"rope", "cache", "attend"}:
+            continue
+        args = [list(a.refs) for a in node.args]
+        count = len(args[-1]) // 48
+        code, inputs, result = {
+            "rope": (1, (("table", 1, 16),), (("q", 1, 48), ("k", 1, 48))),
+            "cache": (2, (("k", 1, 48),), (("kv", 1, 48),)),
+            "attend": (3, (("q", 1, 48), ("kv", count, 48)), (("o", 1, 48),)),
+        }[op]
+        if (node.fn.statics != {"OP": op, "IN": inputs, "OUT": result}
+                or [len(a) for a in args] != [r*w for _, r, w in inputs]
+                or (op == "attend" and count not in (1, 2))):
+            raise ValueError("unexpected attention profile")
+        if op == "rope":
+            for ref in args[0]:
+                if ref not in boundary:
+                    boundary[ref] = len(gates)
+                    gates.append(None)
+            wires = [[boundary[args[0][(j + o) % 16]]] for o in range(2) for j in range(48)]
+        else:
+            rows = [a[k:k+48] for a in args for k in range(0, len(a), 48)]
+            wires = [[sources[ref] for ref in lane] for lane in zip(*rows, strict=True)]
+        ids = []
+        for j, refs in enumerate(wires):
+            ids.append(len(gates))
+            sources["n", i, j] = len(gates)
+            gates.append([code, refs])
+        parts[i] = [ids, ids]
+        if op == "attend":
+            outputs.extend(ids)
+    return [1, gates, outputs, [parts]]
 
 
 def words(value):
@@ -40,10 +82,9 @@ with TemporaryDirectory() as directory:
         groups = [b for b in epoch.blocks if isinstance(b, ReplayBlock)]
         if [g.boundary for g in groups] != [0, 1]:
             raise ValueError("unexpected replay blocks")
-        declaration = root / "declaration.json"
-        with declaration.open("wb") as stream:
-            stream.writelines(descriptor_chunks(epoch.circuit))
-        command = [sys.argv[1], declaration]
+        circuit = root / "circuit.json"
+        circuit.write_text(json.dumps(declaration(epoch), separators=(",", ":")))
+        command = [sys.argv[1], circuit]
         requests = json.loads(subprocess.check_output([*command, "--request"]))
         path = root / "replay.json"
         path.write_text(json.dumps([list(replay(epoch, g, r)) for g, r in zip(groups, requests, strict=True)]))
