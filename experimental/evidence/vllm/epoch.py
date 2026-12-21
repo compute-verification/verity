@@ -5,8 +5,9 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from test_e2e import run
+from test_e2e import Toy, run
 from verity.circuits.codec import descriptor_id
+from verity.circuits.defs import SpecializedDefinition
 from verity_vllm.compiler.circuit import Application, ReplayBlock
 
 
@@ -16,7 +17,7 @@ def declaration(epoch):
     gates, parts, outputs = [], [None] * len(nodes), []
     sources, boundary = {}, {}
     for i, node in enumerate(nodes):
-        if node.form != "call" or not descriptor_id(node.fn).startswith("Toy_v1{"):
+        if node.form != "call" or not isinstance(node.fn, SpecializedDefinition) or node.fn.defn is not Toy:
             continue
         op = node.fn.statics["OP"]
         if op not in {"rope", "cache", "attend"}:
