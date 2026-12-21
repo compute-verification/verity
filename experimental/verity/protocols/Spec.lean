@@ -120,8 +120,9 @@ def Protocol.validate (s : Protocol I v) (names : List Party) : Except String Un
   if let some reason := s.buildError then throw reason
   unless names.Nodup && names.all (fun p => !p.isEmpty) && names.contains v do
     throw "invalid party list"
-  for m in s.messages, id in [:s.messages.size] do
-    unless m.key.id == id && m.round < s.rounds do throw "invalid address"
+  unless ∀ i : Fin s.messages.size, s.messages[i].key.id = i.val do throw "invalid address"
+  for m in s.messages do
+    unless m.round < s.rounds do throw "invalid address"
     unless names.contains m.sender && m.recipients.all names.contains do throw "unknown party"
     unless (m.sender :: m.recipients).Nodup do throw "duplicate endpoint"
     unless m.source.needs.all (s.available m.sender m.round) do throw "unavailable dependency"

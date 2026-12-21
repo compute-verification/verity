@@ -1,4 +1,4 @@
-import verity.protocols.Composition
+import verity.protocols.Sharing
 import verity.runtime.Runtime
 
 namespace Exchange.Examples
@@ -60,6 +60,24 @@ def hidden : Script Unit := do
   let invalid := build (parallel closed overlap)
   (invalid.validate names).toOption.isNone &&
     ((build (parallel overlap closed)).validate names).toOption.isNone
+
+-- Sharing the first send makes the second pair read the same address.
+-- The challenges and their replies must stay separate.
+private def child : Exchange.Script (fun _ => Bool) Unit := do
+  let a ← publish (pure fun x => Thunk.pure fun _ : Fin 1 => x)
+  let b ← publish ((fun a _ => Thunk.pure fun i : Fin 1 => !a i) <$> a)
+  let c ← random 1
+  let y ← publish ((fun b c _ => Thunk.pure fun i : Fin 1 => b i ^^ c i) <$> b <*> c)
+  check ((fun b c y _ => (b 0 ^^ c 0) == y 0) <$> b <*> c <*> y)
+
+#guard
+  let once := (build (parallel child child)).share
+  let p := once.share (by apply Protocol.Match.found; rfl)
+  once.messages.size == 7 && p.messages.size == 6 && p.share.messages.size == 6 &&
+    (p.tape [⟨1,fun _ => false⟩,⟨1,fun _ => true⟩]).toOption.any fun coins =>
+      (p.simulate [prover, verifier] (fun _ _ => true) (fun _ => coins)).toOption.any fun r =>
+        r.verdict == some true && (r.sent.filter (·.round == 3)).map (·.data.map List.ofFn) ==
+          [some [false],some [true]]
 
 -- Replay the same deliveries through each extracted local algorithm.
 def replay (stop : Bool) : Bool := Id.run do

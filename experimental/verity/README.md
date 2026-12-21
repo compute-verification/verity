@@ -49,7 +49,9 @@ The request is a local expression. Passing it to the base argument adds no messa
 
 The parent can send a commitment once and pass its expression to each check. Each party using the expression must have sent or received every message it reads.
 
-When independent children already send the same message, the parent can apply [`share`](protocols/Sharing.lean) after building their joint schedule. Lean looks for one pair of simultaneous prover messages to the verifier and checks that their computations agree on every input. All readers of the duplicate then read the retained message. The [SPOT and PoUW example](../evidence/Examples/Composition.lean) illustrates this. Challenges stay separate.
+When two children send the same message, the parent can apply [`share`](protocols/Sharing.lean) to their joint schedule. Each pass removes at most one simultaneous prover message to the verifier. Lean must prove the two computations equal on every input. All readers of the duplicate then read the retained message. Challenges stay separate.
+
+The [SPOT and PoUW example](../evidence/Examples/Composition.lean) finds the pair automatically. The search leaves user functions folded. If sharing one pair makes a second pair equal, the parent can supply the [equality proof](../evidence/Examples/Exchange.lean) for the next pass. Compile each party and construct its challenge tape from the final schedule. Earlier message addresses can change.
 
 In the [matrix example](../evidence/Examples/Shared.lean), SPOT selects a row and then a tile. PoUW samples a first-column tile independently. PoUB checks a timed pass over the store.
 

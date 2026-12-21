@@ -14,7 +14,9 @@ The [matrix example](Examples/Composition.lean) runs two ordinary Core protocols
 
 [`share`](../verity/protocols/Sharing.lean) removes one 192-bit message, leaving nine messages in five rounds. The example also runs after an earlier checkpoint. Changing the operand order keeps both messages. Aborting the sampled argument leaves the independent PoUW opening intact.
 
-`share_schedule` and `share_decisions` apply to any schedule. They compare the remaining routes, challenge positions, reads and verifier tests with the original after restoring the duplicate. In the example, `sameOutput` proves agreement when both checks open the same result with the transparent encoding. These checks establish no cryptographic binding, privacy or physical work bound.
+The [sharing proofs](../security/Proofs/Protocols/Sharing.lean) relate each original message to its new address. With matching inputs, prior messages and fresh bits, the sender emits the same contents. Matching verifier histories, completion status and prior decisions give the same checkpoint decisions. Losing a shared packet affects both readers, so delivery must be compared consistently.
+
+In the example, `sameOutput` proves agreement when both checks open the same result with the transparent encoding. Cryptographic binding, privacy and physical work require separate arguments.
 
 ---
 
