@@ -70,3 +70,93 @@ def test_session_storage_opt_in(monkeypatch, tmp_path, enabled):
                          "--phases", "record close replay", "--resume-every", "4", "--require-decode-batch",
                          "--workloads", "1x62x20", "--configuration", "glm53-7l-fp8-b300-tp1-mtp5", *flags]) == 7
     assert (tmp_path / "storage.json").exists() is enabled
+
+
+def test_private_peak_counts_allocated_blocks_once_and_ignores_links(tmp_path):
+    scratch = tmp_path / "staged"
+    scratch.mkdir()
+    data = scratch / "data"
+    data.write_bytes(bytes(65536))
+    (scratch / "second").hardlink_to(data)
+    (scratch / "outside").symlink_to(tmp_path)
+    (scratch / "alias").symlink_to(data)
+    expected = data.stat().st_blocks * 512
+    usage = storage.DirectoryUsage()
+    usage.sample(scratch)
+    data.write_bytes(b"")
+    usage.sample(scratch)
+    assert usage == storage.DirectoryUsage(samples=2, peak_allocated_bytes=expected)
+
+
+def test_worker_placement_uses_assigned_device_and_never_publishes_identifiers(tmp_path, monkeypatch):
+    import hashlib
+    import sys
+    import uuid
+    from types import SimpleNamespace
+
+    from verity_vllm.recorder import placement, trace
+    from verity_vllm.replay import engine
+
+    ident = uuid.uuid4()
+    worker = SimpleNamespace(device="cuda:1", rank=0)
+    queried = []
+
+    def properties(device):
+        queried.append(device)
+        return SimpleNamespace(uuid="GPU-" + str(ident))
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=SimpleNamespace(get_device_properties=properties)))
+    monkeypatch.setattr(placement.os, "sched_getaffinity", lambda pid: set(range(12)))
+    monkeypatch.setattr(placement, "memory_limit", lambda: 96 << 30)
+    monkeypatch.setattr(trace.arming, "armed", lambda _: ())
+    monkeypatch.delenv(placement.DIRECTORY, raising=False)
+    api = SimpleNamespace(device=lambda _: "device", rank=lambda _: 0)
+    serving = SimpleNamespace(api=api)
+    assert trace.rank_facts(worker, serving) == (0, "device", ())
+    assert queried == []
+    with storage.monitor(tmp_path, tmp_path, stage=tmp_path) as env:
+        monkeypatch.setenv(placement.DIRECTORY, env[placement.DIRECTORY])
+        for _ in range(2):
+            assert trace.rank_facts(worker, serving) == (0, "device", ())
+            assert engine._armed_in(worker, api, serving) == ()
+        (tmp_path / "placement" / "junk.json").write_text(json.dumps({"role": "record", "gpu_uuid_sha256": str(ident)}))
+    assert queried == ["cuda:1", "cuda:1"]
+    raw = (tmp_path / "storage.json").read_text()
+    assert str(ident) not in raw and str(tmp_path) not in raw and "cuda:" not in raw
+    doc = json.loads(raw)
+    assert doc["workers"] == [dict(role=role, rank=0, gpu_uuid_sha256=hashlib.sha256(ident.bytes).hexdigest(),
+                                   affinity_cpus=12, memory_limit_bytes=96 << 30) for role in ("record", "replay")]
+    assert set(doc["private_directories"]) == {"scratch", "checkpoint"}
+    assert placement.device_digest(ident.bytes) == doc["workers"][0]["gpu_uuid_sha256"]
+    assert all(placement.device_digest(x) is None for x in (None, "cuda:0", "GPU-?", bytes(16)))
+
+
+def test_effective_memory_limit_includes_ancestors_and_rejects_missing_hierarchy(tmp_path):
+    from verity_vllm.recorder.placement import memory_limit
+
+    membership = tmp_path / "self"
+    membership.write_text("0::/job/step\n")
+    step = tmp_path / "job/step"
+    step.mkdir(parents=True)
+    assert memory_limit(membership, tmp_path) is None
+    (step / "memory.max").write_text("max")
+    (step.parent / "memory.max").write_text("100")
+    assert memory_limit(membership, tmp_path) == 100
+    (step / "memory.max").write_text("80")
+    assert memory_limit(membership, tmp_path) == 80
+    (tmp_path / "memory.max").write_text("60")
+    assert memory_limit(membership, tmp_path) == 60
+    for invalid in ("0::/../job", "1:memory:/job", "0::/gone"):
+        membership.write_text(invalid)
+        assert memory_limit(membership, tmp_path) is None
+
+
+def test_existing_placement_directory_is_never_reused(tmp_path):
+    directory = tmp_path / "placement"
+    directory.mkdir()
+    marker = directory / "marker"
+    marker.write_text("untouched")
+    with storage.monitor(tmp_path, tmp_path) as env:
+        assert env == {}
+    assert marker.read_text() == "untouched"
+    assert not json.loads((tmp_path / "storage.json").read_text())["workers"]
