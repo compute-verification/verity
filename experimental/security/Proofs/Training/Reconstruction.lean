@@ -1,7 +1,7 @@
 import security.Proofs.Causality
-import Semantics.Protocol
+import verity.Semantics.Protocol
 import security.Proofs.Accounting.Compute.Conditional
-import Policy
+import verity.Constructions.Policy
 
 /-! One decoder for a whole input family. Its wiring is fixed. The extra
     bits may vary arbitrarily. Free inputs include the starting information

@@ -1,5 +1,5 @@
 import security.Proofs.Examples.Separation
-import Examples.Integrated
+import evidence.Examples.Integrated
 
 /- Non-vacuity checks for both sets of constraints. -/
 set_option autoImplicit false

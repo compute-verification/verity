@@ -1,6 +1,6 @@
 import security.Definitions.Computation
-import Circuit
-import Semantics.Protocol
+import verity.Circuit.Query
+import verity.Semantics.Protocol
 namespace Verity.Program
 variable {Op : Nat → Type} {n a : Nat}
 @[simp] theorem snoc_old {motive : Fin (n+1) → Type} {last old} (i : Fin n) :

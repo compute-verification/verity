@@ -1,5 +1,5 @@
 import security.Proofs.Models.Training
-import Policy
+import verity.Constructions.Policy
 
 /- Only the declared circuit and its policy are needed for this count.
    The decoder argument supplying localCap is in Training.Cost. -/

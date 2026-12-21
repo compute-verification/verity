@@ -1,7 +1,7 @@
-import Policy
+import verity.Constructions.Policy
 import security.Proofs.Examples.Salted
-import Semantics.SPOT
-import Opening
+import verity.Semantics.SPOT
+import verity.Constructions.Opening
 
 /- A period over the fixed example circuit. One opening contains its bit
    followed by private blinding bits. Commit is supplied at construction. -/

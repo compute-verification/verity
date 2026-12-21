@@ -1,7 +1,7 @@
-import Semantics.SPOT
+import verity.Semantics.SPOT
 import Flock.WitnessZk
-import Constructions.Flock.Row
-import Examples.RoPE
+import verity.Constructions.Flock.Row
+import evidence.Examples.RoPE
 
 /- Independent check for this one RoPE layout. Every one of the 32 heads
    owns three rows, each containing 64 BF16 words, with no shared rows. -/

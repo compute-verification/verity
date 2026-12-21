@@ -7,30 +7,30 @@ export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(Message Circuit/Basic)
+basis=(verity/Message/Basic verity/Circuit/Basic)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Flock,PoUW,PoUS,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training})
 properties=(security/Properties/{Policy,Flock,SPOT})
-shared=("${basis[@]}" Semantics/Protocol Semantics/Laws Circuit Policy Semantics/Parties Semantics/PlainFlock Semantics/SPOT)
+shared=("${basis[@]}" verity/Semantics/Protocol verity/Semantics/Laws verity/Circuit/Query verity/Constructions/Policy verity/Semantics/Parties verity/Semantics/PlainFlock verity/Semantics/SPOT)
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Interaction,Complexity,Finite,Composition,Computation,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,Flock,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # The complete executable example builds before the first security import.
-executable=("${shared[@]}" Exchange/{Schedule,Runtime,Protocols,Recursion} Growth PoUW Repeat Words Semantics/Scope Opening Semantics/Period Semantics/Devices Traffic Semantics/Recursion Semantics/RecursiveProof Bytes Frames
-  Constructions/{Subset,Rows,Link} Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} Exchange/Matrix Examples/Integrated)
-exchange=(Exchange/{Laws,Examples})
-core=("${executable[@]}" "${exchange[@]}" CircuitCodec "${claims[@]}" Examples/Matrix/{Measured,Sampling}
+executable=("${shared[@]}" verity/Exchange/{Schedule,Runtime,Protocols,Recursion} verity/Circuit/Growth verity/Constructions/PoUW verity/Circuit/Repeat verity/Message/Words verity/Semantics/Scope verity/Constructions/Opening verity/Semantics/Period verity/Semantics/Devices verity/Constructions/Traffic verity/Semantics/Recursion verity/Semantics/RecursiveProof verity/Message/Bytes verity/Constructions/Flock/Frames
+  verity/Constructions/{Subset,Rows,Link} evidence/Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} evidence/Examples/Matrix/Period evidence/Examples/Integrated)
+exchange=(verity/Exchange/Laws evidence/Examples/Exchange)
+core=("${executable[@]}" "${exchange[@]}" verity/Circuit/Codec "${claims[@]}" evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
-examples=(security/Proofs/Examples/Security Examples/{RoPE,Projection} security/Proofs/Examples/{Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
+examples=(security/Proofs/Examples/Security evidence/Examples/{RoPE,Projection} security/Proofs/Examples/{Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
   security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
 case "${1:-}" in
   --definitions)
     modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
-    files=(Message.lean Circuit/Basic.lean security/Definitions/*.lean security/Definitions/*/*.lean)
+    files=(verity/Message/Basic.lean verity/Circuit/Basic.lean security/Definitions/*.lean security/Definitions/*/*.lean)
     ;;
   --security|--review)
     if [[ "$1" == --review ]]; then
@@ -47,17 +47,17 @@ case "${1:-}" in
     ;;
   --accounting|--proofs|"")
     modules=("${core[@]}")
-    files=(Semantics/*.lean Exchange/*.lean *.lean Circuit/*.lean Constructions/*.lean
-      Examples/Matrix/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
+    files=(verity/{Semantics,Exchange,Circuit,Message,Constructions}/*.lean verity/Constructions/Flock/Frames.lean
+      evidence/Examples/Matrix/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/*.lean security/Proofs/*.lean
       security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean
       security/Proofs/Accounting/{,Compute/}*.lean)
     if [[ "${1:-}" == --accounting ]]; then
-      files+=(Examples/Integrated.lean)
+      files+=(evidence/Examples/{Integrated,Exchange}.lean)
     else
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
       files+=(security/Definitions/Models/{Inference,Training}.lean security/Proofs/Models/Training.lean
-        security/Proofs/{Training,Examples}/*.lean Examples/*.lean)
+        security/Proofs/{Training,Examples}/*.lean evidence/Examples/*.lean)
     fi
     ;;
   *) echo "Unknown check: $1" >&2; exit 2 ;;

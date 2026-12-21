@@ -1,5 +1,5 @@
 import security.Definitions.Protocols.PoUW
-import Circuit
+import verity.Circuit.Query
 namespace Verity.PoUW
 variable {W G I : Type}
 /-- Give a matched bit its mathematical meaning on the same runs.

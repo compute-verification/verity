@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Memory
-import Examples.Matrix.Measured
+import evidence.Examples.Matrix.Measured
 
 /-! The executable reference uses two fixed read addresses and one
     predictable opening. Determine the joint information requirement

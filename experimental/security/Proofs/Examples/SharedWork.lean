@@ -1,7 +1,7 @@
 import security.Proofs.Accounting.Compute.Block
 import security.Proofs.Accounting.Compute.Trace
-import Growth
-import Repeat
+import verity.Circuit.Growth
+import verity.Circuit.Repeat
 import security.Proofs.Examples.Sampling
 
 /- A minimal example about counting raw product bits. The source circuit

@@ -1,8 +1,8 @@
-import Exchange.Protocols
-import Exchange.Runtime
-import Constructions.Subset
+import verity.Exchange.Protocols
+import verity.Exchange.Runtime
+import verity.Constructions.Subset
 import Products
-import Constructions.Accounting.Network
+import verity.Constructions.Accounting.Network
 
 namespace Joint
 open Verity

@@ -1,4 +1,4 @@
-import Opening
+import verity.Constructions.Opening
 
 namespace Verity.Example
 open Parties

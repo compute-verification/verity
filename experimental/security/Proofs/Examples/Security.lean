@@ -1,7 +1,7 @@
 import security.Proofs.Accounting.Enforced
 import security.Proofs.Protocols.Policy
 import security.Proofs.Composition
-import Examples.Matrix.Sampling
+import evidence.Examples.Matrix.Sampling
 
 /-! A four-tile period. One declaration supplies every operand, result and
     registered byte. The physical relation must concern that declaration.

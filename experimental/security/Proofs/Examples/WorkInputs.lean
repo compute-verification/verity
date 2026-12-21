@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Compute.Trace
-import Examples.Matrix.Circuit
+import evidence.Examples.Matrix.Circuit
 import security.Proofs.Examples.Boolean
 import security.Proofs.Unroll
 

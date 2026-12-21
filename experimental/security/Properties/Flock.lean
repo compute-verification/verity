@@ -1,4 +1,4 @@
-import Semantics.PlainFlock
+import verity.Semantics.PlainFlock
 import security.Definitions.Protocols.Flock
 
 namespace Verity.Properties

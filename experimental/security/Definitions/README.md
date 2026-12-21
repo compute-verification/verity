@@ -45,4 +45,4 @@ For example, a compact seed may suffice to regenerate a matrix at unrestricted c
 
 ## Check
 
-Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The only shared sources are [circuit data and evaluation](../../Circuit/Basic.lean) and [message and party types](../../Message.lean). This checks that the statements elaborate, without loading a protocol implementation or any proof file. It does not prove the stated guarantees.
+Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The only shared sources are [circuit data and evaluation](../../verity/Circuit/Basic.lean) and [message and party types](../../verity/Message/Basic.lean). This checks that the statements elaborate, without loading a protocol implementation or any proof file. It does not prove the stated guarantees.

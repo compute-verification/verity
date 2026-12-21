@@ -1,5 +1,5 @@
 import security.Proofs.Unroll
-import Semantics.Laws
+import verity.Semantics.Laws
 
 /- Security semantics for an arbitrary bounded prover. The reference
    protocol still defines the other parties and the final verdict. -/

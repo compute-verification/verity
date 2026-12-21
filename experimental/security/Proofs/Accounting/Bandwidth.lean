@@ -1,4 +1,4 @@
-import Examples.Matrix.Memory
+import evidence.Examples.Matrix.Memory
 
 namespace Verity.Store
 

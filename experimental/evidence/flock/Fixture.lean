@@ -1,4 +1,4 @@
-import Frames
+import verity.Constructions.Flock.Frames
 
 namespace Fixture
 open Verity

@@ -1,4 +1,4 @@
-import Circuit
+import verity.Circuit.Query
 namespace Verity.Binary
 
 inductive Op : Nat → Type where

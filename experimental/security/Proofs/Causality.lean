@@ -1,7 +1,7 @@
 import security.Definitions.Complexity
 import security.Definitions.Goals
 import security.Proofs.Finite
-import Semantics.Protocol
+import verity.Semantics.Protocol
 
 namespace Verity.Security
 variable {Ω H X Y : Type}

@@ -1,5 +1,5 @@
 import security.Definitions.Complexity
-import Circuit
+import verity.Circuit.Query
 namespace Verity.Complexity
 open CircuitDescription PoUW
 variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}

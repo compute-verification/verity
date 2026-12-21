@@ -1,12 +1,12 @@
-import Policy
-import PoUW
+import verity.Constructions.Policy
+import verity.Constructions.PoUW
 import security.Proofs.Examples.Boolean
-import Semantics.Period
+import verity.Semantics.Period
 import security.Proofs.Examples.Memory
-import Traffic
-import Opening
-import Semantics.SPOT
-import Repeat
+import verity.Constructions.Traffic
+import verity.Constructions.Opening
+import verity.Semantics.SPOT
+import verity.Circuit.Repeat
 namespace Verity.Wiring
 open Party Protocol Parties Binary
 

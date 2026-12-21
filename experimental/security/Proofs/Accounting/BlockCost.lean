@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Compute.Block
-import Policy
+import verity.Constructions.Policy
 
 set_option autoImplicit false
 namespace Verity.Learning

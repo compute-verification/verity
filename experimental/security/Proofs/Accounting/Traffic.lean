@@ -1,6 +1,6 @@
 import security.Proofs.Accounting.Release
 import security.Proofs.Accounting.Hardware
-import Examples.Matrix.Measured
+import evidence.Examples.Matrix.Measured
 
 namespace Verity.Matrix
 open Party Accounting

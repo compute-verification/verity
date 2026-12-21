@@ -1,4 +1,4 @@
-import Semantics.SPOT
+import verity.Semantics.SPOT
 import security.Definitions.Protocols.SPOT
 
 namespace Verity.Properties

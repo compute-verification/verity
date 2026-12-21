@@ -1,10 +1,10 @@
-import Exchange.Runtime
-import Exchange.Protocols
-import CircuitCodec
+import verity.Exchange.Runtime
+import verity.Exchange.Protocols
+import verity.Circuit.Codec
 import Lean.Data.Json
-import Semantics.SPOT
-import Constructions.Subset
-import Constructions.Flock.Row
+import verity.Semantics.SPOT
+import verity.Constructions.Subset
+import verity.Constructions.Flock.Row
 
 /- A test-only transparent proof for the integration's Toy kernel.
    Each row holds q, two cache rows and o, each 48 little-endian words.

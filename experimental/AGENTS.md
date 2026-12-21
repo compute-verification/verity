@@ -1,4 +1,6 @@
-# Verity Core scaffold
+# Experimental Verity
+
+Put the implementation in [verity/](verity/README.md). Keep runnable examples and integration checks in [evidence/](evidence/README.md). Core must build without importing security claims or examples.
 
 Use **materialization, causality and complexity** as the shared vocabulary for resource accounting. When drafting or reviewing a claim, answer the [three questions](README.md) and check the [proof obligations](security/README.md#how-to-read-a-resource-claim). Mark each answer as proved, assumed or open. Apply the questions to the argument as a whole. An individual protocol may establish only one part.
 

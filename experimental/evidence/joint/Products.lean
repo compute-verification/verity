@@ -1,7 +1,7 @@
 import Rows
-import Constructions.Accounting.Compute
+import verity.Constructions.Accounting.Compute
 import Store
-import Examples.Projection
+import evidence.Examples.Projection
 
 namespace Joint
 open Verity Party PearlPlus

@@ -1,4 +1,4 @@
-import Growth
+import verity.Circuit.Growth
 import security.Proofs.Examples.Salted
 
 namespace Verity.Example.Chain

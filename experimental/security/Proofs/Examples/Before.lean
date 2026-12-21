@@ -1,7 +1,7 @@
 import security.Proofs.Protocols.SPOT
 import security.Proofs.Examples.Continuity
-import Semantics.Parties
-import Growth
+import verity.Semantics.Parties
+import verity.Circuit.Growth
 
 namespace Verity.Example
 open Security Party

@@ -189,7 +189,7 @@ At twelve available bits and no extra target this gives 17/32. If every store an
 
 #### What the executable reference measures
 
-The [fixed audit](../../Examples/Matrix/Memory.lean) reads addresses 1 and 6, uses seed 37 and always opens the group at addresses 4,5,6,7. [Matrix.memory](../../Examples/Matrix/Measured.lean) extracts both memory checks from ⟨P,V⟩ = 1 and authentic memory-attester messages. It needs neither arithmetic soundness nor network-attester honesty.
+The [fixed audit](../../evidence/Examples/Matrix/Memory.lean) reads addresses 1 and 6, uses seed 37 and always opens the group at addresses 4,5,6,7. [Matrix.memory](../../evidence/Examples/Matrix/Measured.lean) extracts both memory checks from ⟨P,V⟩ = 1 and authentic memory-attester messages. It needs neither arithmetic soundness nor network-attester honesty.
 
 [Store.selected_eq and five_required](Accounting/Fixed.lean) show that the two reads and the opening together reveal five distinct bytes. A block supplying these replies through the **last opening** for every store requires at least 40 bits of combined starting state, deliveries and other information. Byte 6 appears twice. [Store.five_suffice](Accounting/Fixed.lean) proves that retaining these five bytes and filling the rest with zeros suffices for all three reply checks with on-time clocks. [The executable check](../../evidence/memory.lean) exercises the composed protocol on one store and flips a bit at each address in turn.
 
@@ -197,11 +197,11 @@ This 40-bit statement is about the joint information needed by the last reply. I
 
 ### Network
 
-**Claim.** For the reference matrix period, select the devices X on the **receiving** side of a directed link over 32 ticks. Under the assumptions below, ⟨P,V⟩ = 1 forces their incoming bits to be exactly the sixteen 16-bit commitments selected by [the network labels](../../Constructions/Link.lean), each at its specified tick. The mathematical connection is equality of ordered bit strings. It gives no identification of the gate that computed a commitment, the operation that used it or the developer’s internal route to the port.
+**Claim.** For the reference matrix period, select the devices X on the **receiving** side of a directed link over 32 ticks. Under the assumptions below, ⟨P,V⟩ = 1 forces their incoming bits to be exactly the sixteen 16-bit commitments selected by [the network labels](../../verity/Constructions/Link.lean), each at its specified tick. The mathematical connection is equality of ordered bit strings. It gives no identification of the gate that computed a commitment, the operation that used it or the developer’s internal route to the port.
 
 | Step | Evidence or assumption | What follows in Lean |
 |---|---|---|
-| 1. Check the report | The network attester sends the specified messages for its observation. The period verifier returns 1. | [Matrix.grid](../../Examples/Matrix/Measured.lean) recovers the registration check and the release grid for the very same Ĉ. This step is independent of the storage attester's honesty and the arithmetic proof's soundness. |
+| 1. Check the report | The network attester sends the specified messages for its observation. The period verifier returns 1. | [Matrix.grid](../../evidence/Examples/Matrix/Measured.lean) recovers the registration check and the release grid for the very same Ĉ. This step is independent of the storage attester's honesty and the arithmetic proof's soundness. |
 | 2. Recover arrivals | The FIFO starts empty, serves one frame per tick when available, and latches overflow. Each occupied slot is followed by an empty slot. | [Link.exact](Accounting/Release.lean) and [Matrix.traffic](Accounting/Traffic.lean) recover the batches offered to the FIFO. Ticks 0,2,…,30 each carry one declared frame. The odd ticks carry none. The FIFO ends empty. |
 | 3. Relate to C | [Matrix.sees](Accounting/Network.lean) says the bit copies on the named link, in order at the receiving port, are exactly the batches observed before queuing. The hardware and attester use the same tick origin and resolution. | [Matrix.port](Accounting/Network.lean) proves the ordered arrival batches and the 256-bit count for that link, including silence between frames. This observation premise is a physical assumption. The attester and verifier remain external to C. |
 | 4. Account for all incoming transfers | The chosen link is the only positive-capacity route entering X, and the schedule obeys its capacities. | [Pebbling.all_incoming](Accounting/Coverage.lean) and [Matrix.network](Accounting/Network.lean) prove the per-tick equality for the entire cut and count exactly 256 delivered bits, including repeats. |
@@ -240,7 +240,7 @@ Fix the experiment, 𝓗, allowed set 𝒞₊, prohibited set 𝒞₋ and each c
 
 ## Reproduce
 
-Run `bash check.sh --proofs` with Lean 4.34.0 for the proof audit. Run `bash check.sh` for [the full check](../../check.sh), including the two-period and compiled matrix experiments. The [diagram](Blocks.html) uses the six selections in [Examples/Blocks.lean](Examples/Blocks.lean). See [the reference protocol](../../PROTOCOL.md#optional-comparisons) for optional Flock interoperability experiments.
+Run `bash check.sh --proofs` with Lean 4.34.0 for the proof audit. Run `bash check.sh` for [the full check](../../check.sh), including the two-period and compiled matrix experiments. The [diagram](Blocks.html) uses the six selections in [Examples/Blocks.lean](Examples/Blocks.lean). See [the reference protocol](../../verity/README.md#optional-comparisons) for optional Flock interoperability experiments.
 
 ## When can a transfer replace computation?
 

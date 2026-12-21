@@ -1,7 +1,7 @@
-import Constructions.Flock.Plain
-import Exchange.Protocols
-import Exchange.Runtime
-import Constructions.Subset
+import verity.Constructions.Flock.Plain
+import verity.Exchange.Protocols
+import verity.Exchange.Runtime
+import verity.Constructions.Subset
 
 /- One SPOT level over the fixed CPU profile. Rust owns the rounds inside
    the Flock session. Both recorded and fresh runs use Plain.check. -/

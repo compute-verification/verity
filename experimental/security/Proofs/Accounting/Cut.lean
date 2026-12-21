@@ -1,4 +1,4 @@
-import Circuit
+import verity.Circuit.Query
 import security.Proofs.Causality
 
 namespace Verity.CircuitDescription

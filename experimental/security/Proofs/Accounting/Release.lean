@@ -1,4 +1,4 @@
-import Constructions.Link
+import verity.Constructions.Link
 
 namespace Verity.Link
 variable {k n capacity : Nat}

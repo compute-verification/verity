@@ -1,5 +1,5 @@
-import Circuit.Basic
-import Message
+import verity.Circuit.Basic
+import verity.Message.Basic
 
 /-! The two budgets are additional input bits and computed gates.
     Possible takes the gate budget first. K is the minimum bit

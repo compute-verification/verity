@@ -68,7 +68,7 @@ The order of the quantifiers changes the question. Even giving each fixed input 
 
 The first permits the wiring of Qₓ to encode information about x. The second can still read x, but must compute whatever selection depends on it. The second implies the first. The reverse implication fails even when the verifier receives the desired value every time.
 
-**1. Some work was free because the data was fixed.** In [WorkInputs](Examples/WorkInputs.lean), the actual arithmetic fragment computes ¬s, x XOR y and (x XOR y) XOR s. Here s is one salt bit, y selects a matrix row and x is private. The same three gates run throughout. All four [byte tile equations](../../Examples/Matrix/Circuit.lean) hold in every case. The low bit of a formed product supplies ¬s. The decoder sees all 128 declared bits.
+**1. Some work was free because the data was fixed.** In [WorkInputs](Examples/WorkInputs.lean), the actual arithmetic fragment computes ¬s, x XOR y and (x XOR y) XOR s. Here s is one salt bit, y selects a matrix row and x is private. The same three gates run throughout. All four [byte tile equations](../../evidence/Examples/Matrix/Circuit.lean) hold in every case. The low bit of a formed product supplies ¬s. The decoder sees all 128 declared bits.
 
 | What varies | Raw inputs only | Raw inputs and Ĉ | Saving from Ĉ |
 |---|---:|---:|---:|

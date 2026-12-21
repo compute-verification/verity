@@ -1,4 +1,4 @@
-import PoUW
+import verity.Constructions.PoUW
 import security.Proofs.Examples.Boolean
 
 /- Four products over one-bit operands. This illustrates salt dependence

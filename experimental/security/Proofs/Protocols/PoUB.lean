@@ -1,6 +1,6 @@
 import security.Definitions.Protocols.PoUB
 import security.Proofs.Causality
-import Circuit
+import verity.Circuit.Query
 
 namespace Verity.PoUB
 open Security

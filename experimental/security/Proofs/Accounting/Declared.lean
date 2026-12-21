@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Compute.Block
-import Policy
+import verity.Constructions.Policy
 import security.Proofs.Protocols.Registration
 
 set_option autoImplicit false

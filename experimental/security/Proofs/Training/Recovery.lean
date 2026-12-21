@@ -1,5 +1,5 @@
 import security.Proofs.Training.Weights
-import Growth
+import verity.Circuit.Growth
 
 /-! Transfer a bound on declared bits to the actual trace. A fixed
     circuit that recovers the trace can supply each of its computed

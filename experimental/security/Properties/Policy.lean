@@ -1,4 +1,4 @@
-import Policy
+import verity.Constructions.Policy
 import security.Definitions.Protocols.Policy
 
 namespace Verity.Properties

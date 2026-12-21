@@ -1,5 +1,5 @@
-import Examples.RoPE
-import Semantics.SPOT
+import evidence.Examples.RoPE
+import verity.Semantics.SPOT
 
 namespace Verity.Example.RoPE
 

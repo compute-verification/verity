@@ -1,7 +1,7 @@
 import security.Proofs.Examples.Product
-import Semantics.Period
+import verity.Semantics.Period
 import security.Proofs.Examples.Memory
-import Traffic
+import verity.Constructions.Traffic
 
 namespace Verity.Example
 open Party Protocol Salted

@@ -12,9 +12,9 @@ here=$PWD
 # Policy applies to this exact RoPE operator, ordering and partition.
 (cd "$stage"; sha512sum -c "$here/evidence/joint/layout.sha512")
 . evidence/native.sh
-for m in Message Exchange/{Schedule,Runtime,Protocols} Semantics/Protocol Semantics/Parties Semantics/SPOT Semantics/PlainFlock Bytes Frames Circuit/Basic Circuit Growth Repeat Examples/RoPE Constructions/Subset \
-    Words Opening Constructions/Rows Constructions/Flock/{Row,Plain} Semantics/Devices Traffic Semantics/Laws Semantics/Period Policy Examples/Projection \
-    Constructions/Link Constructions/Accounting/{Compute,Memory,Network}; do compile "$m"; done
+for m in verity/Message/Basic verity/Exchange/{Schedule,Runtime,Protocols} verity/Semantics/Protocol verity/Semantics/Parties verity/Semantics/SPOT verity/Semantics/PlainFlock verity/Message/Bytes verity/Constructions/Flock/Frames verity/Circuit/Basic verity/Circuit/Query verity/Circuit/Growth verity/Circuit/Repeat evidence/Examples/RoPE verity/Constructions/Subset \
+    verity/Message/Words verity/Constructions/Opening verity/Constructions/Rows verity/Constructions/Flock/{Row,Plain} verity/Semantics/Devices verity/Constructions/Traffic verity/Semantics/Laws verity/Semantics/Period verity/Constructions/Policy evidence/Examples/Projection \
+    verity/Constructions/Link verity/Constructions/Accounting/{Compute,Memory,Network}; do compile "$m"; done
 (cd evidence/accounting && compile Store)
 (cd evidence/flock && for m in Rows Fixture; do compile "$m"; done)
 (cd evidence/joint && for m in Products Audit Trivial Run; do compile "$m"; done)

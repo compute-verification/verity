@@ -1,5 +1,5 @@
 import security.Proofs.Examples.WeightCircuit
-import CircuitCodec
+import verity.Circuit.Codec
 
 open Lean Verity Verity.Binary Verity.Example.Weights
 
