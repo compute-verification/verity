@@ -121,3 +121,31 @@ and proves over loopback. Lean derives the sample again from its saved inputs
 and checks the resulting session and both proof frames. The Rust verifier
 generates Flock's internal challenges locally. This tests a plain proof on one
 machine without an independent challenger or a zero-knowledge guarantee.
+
+### Accounting protocols on CPU
+
+The [concrete constructions](Constructions/Accounting) reuse the standalone
+protocols. The repository verifier packages are dependencies of this optional
+build only. The examples run independently with deterministic inputs.
+
+| Construction | Public information and interaction | Limit of this check |
+|---|---|---|
+| [Pearl+](Constructions/Accounting/Compute.lean) | Given the salt and three HM96 roots, the prover opens both operand rows and the arithmetic transcript. Lean derives the noise and checks the tile. | One 1 × 1024 by 1024 × 1 product with singleton trees. No salt ceremony, sampling, served output or work credit. |
+| [PoUS and PoUB](Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. One storage challenge and both bandwidth positions use that same authentication root. The prover commits its pass receipts before the attester requests a position. | Opening checks only. No clock measurements, capacity or throughput claims. |
+| [Network](Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
+
+Two details matter for composition. Delaying a frame can preserve the frame
+root while changing the occupancy counts in the certificate message. Comparing
+only roots would miss the delay. And a reference to a registered value only
+earns a policy exemption once the parent has checked the value against setup.
+The [matrix example](Constructions/Run.lean) illustrates that second step.
+The CPU examples do not yet share a declaration with the Flock run.
+
+Run from `experimental/` with Lean 4.34.0, Python and the reference checkout's
+PoUS Python dependencies. Build the reference modules imported by the three
+constructions and [memory example](evidence/accounting/Memory.lean) first.
+The script compiles Core in a temporary directory and generates its own store.
+
+```sh
+bash evidence/accounting/run.sh "$VERITY_CHECKOUT"
+```
