@@ -1,9 +1,7 @@
-import verity.Semantics.Period
-import verity.Constructions.Traffic
+import evidence.Constructions.Traffic
 import verity.Message.Words
 
 namespace Verity.Link
-open Party
 variable {k n : Nat}
 
 /-- Frames handed to a single directed link before each tick's cutoff. -/
@@ -86,33 +84,19 @@ def report (obs : Observation k) : Message (slots.length * (k+1) + 1) :=
   let w := release 2 (some []) obs
   .pure (prepend w.carry.isSome (wire w.grid))
 
-variable {D : Type} {O : Inputs} (get : D → Bits (16*k))
-  (observe : O (attester 1) → Observation k)
+/-- The verifier compares the released grid, including padding and time. -/
+def check (payload : Bits (16*k)) (r : Bits (slots.length * (k+1) + 1)) : Bool :=
+  r 0 && Traffic.check slots (k+1) (wire (scheduled payload)) (r ∘ Fin.succ)
 
-def protocol : Protocol O (Period.Report D) Done :=
-  Network.protocol _ (fun _ t => report (observe t)) fun d r =>
-    r 0 && Traffic.check slots (k+1) (wire (scheduled (get d))) (r ∘ Fin.succ)
-
-/-- For the attester's report, acceptance fixes the released grid, including
-    padding and the tick of each release. -/
-theorem measured (x : ∀ p, Period.Report D p) (t : O (attester 1)) :
-    let w := release 2 (some []) (observe t)
-    (protocol get observe).run x t = true ↔
-      w.carry.isSome = true ∧ w.grid = scheduled (get (x verifier)) := by
+theorem measured (payload : Bits (16*k)) (obs : Observation k) :
+    let w := release 2 (some []) obs
+    check payload (report obs).get = true ↔
+      w.carry.isSome = true ∧ w.grid = scheduled payload := by
   intro w
   change (w.carry.isSome && Traffic.check slots (k+1)
-    (wire (scheduled (get (x verifier)))) (wire w.grid)) = true ↔ _
+    (wire (scheduled payload)) (wire w.grid)) = true ↔ _
   have unique : slots.Nodup := by decide
   rw [Bool.and_eq_true,Traffic.accounted,faithful]
   simp only [Nat.zero_lt_succ,unique,true_and,eq_comm (a := scheduled _)]
-
-theorem accepts (x : ∀ p, Period.Report D p) (t : O (attester 1))
-    (ok : observe t = expected (get (x verifier))) :
-    (protocol get observe).run x t = true := by
-  apply (measured get observe x t).mpr
-  have h : release 2 (some []) (observe t) = ⟨some [], scheduled (get (x verifier))⟩ := by
-    rw [ok]
-    exact onTime _
-  simp [h]
 
 end Verity.Link

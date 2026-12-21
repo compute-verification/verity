@@ -43,7 +43,7 @@ The first inequality uses a linear export. The information argument also works f
 
 Each unit of unrestricted budget can contribute a gate. The rest can contribute at most k useful bits per c units. For f = 5%, c = 16 and k = 2, the coefficient is 27/160. Without slack, B must reach at least 160d/27. At these settings the two floor operations together cost less than three bits of capacity. The bound concerns this task and pricing assumption. Any unused capacity that can be spent freely belongs in u.
 
-The price calculation is a supplemental Lean proof. After building the modules in check.sh, run `lean -j1 -DwarningAsError=true --stdin < evidence/scaling.lean` with the same LEAN_PATH before the temporary directory is removed.
+Run `bash check.sh --proofs` to include the supplemental price calculation in `evidence/scaling.lean`.
 
 ## Two checked examples
 
@@ -55,4 +55,4 @@ With at most 1/65,536 of all trials missed by each argument, the joint verdict, 
 
 ## What remains conditional
 
-The example takes the actual exported gates from τ. It assumes uniform recovery of the export, the SPOT harm limit, the prior and price budgets, the receiver premises and the exception counts. A separate [program theorem](Adaptive.lean) gives the receiver conditions under its own attestation, timing and execution assumptions. A theorem about learning language models also needs a task-specific complexity or accuracy bound. None of the numerical inputs above are estimates for deployed systems.
+The example takes the actual exported gates from τ. It assumes uniform recovery of the export, the SPOT harm limit, the prior and price budgets, the receiver premises and the exception counts. The [adaptive theorem](Adaptive.lean) assumes joint constraints and bounds the extra information available to the receiver. A theorem about learning language models also needs a task-specific complexity or accuracy bound. None of the numerical inputs above are estimates for deployed systems.

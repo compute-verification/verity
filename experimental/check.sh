@@ -10,23 +10,30 @@ lean --version
 basis=(verity/Message/Basic verity/Circuit/Basic)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,Flock,PoUW,PoUS,PoUB,Network})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUS,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training})
-properties=(security/Properties/{Policy,Flock,SPOT})
-shared=("${basis[@]}" verity/Semantics/Protocol verity/Semantics/Laws verity/Circuit/Query verity/Constructions/Policy verity/Semantics/Parties verity/Semantics/PlainFlock verity/Semantics/SPOT)
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Interaction,Complexity,Finite,Composition,Computation,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Registration,Policy,Flock,SPOT,Period,PoUW,PoUB,Memory,Network})
+properties=(security/Properties/{Computation,Policy,SPOT})
+shared=("${basis[@]}" verity/Circuit/Query verity/Constructions/Policy
+  verity/Exchange/{Schedule,Runtime,Protocols})
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Causality,Models/Hardware}
+  security/Proofs/Protocols/{Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
-# The complete executable example builds before the first security import.
-executable=("${shared[@]}" verity/Exchange/{Schedule,Runtime,Protocols,Recursion} verity/Circuit/Growth verity/Constructions/PoUW verity/Circuit/Repeat verity/Message/Words verity/Semantics/Scope verity/Constructions/Opening verity/Semantics/Period verity/Semantics/Devices verity/Constructions/Traffic verity/Semantics/Recursion verity/Semantics/RecursiveProof verity/Message/Bytes verity/Constructions/Flock/Frames
-  verity/Constructions/{Subset,Rows,Link} evidence/Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} evidence/Examples/Matrix/Period evidence/Examples/Integrated)
-exchange=(verity/Exchange/Laws evidence/Examples/Exchange)
-core=("${executable[@]}" "${exchange[@]}" verity/Circuit/Codec "${claims[@]}" evidence/Examples/Matrix/{Measured,Sampling}
+# Review the abstract protocols without importing any concrete proof
+# format, accounting implementation or workload example.
+implementation=("${shared[@]}" verity/Exchange/Recursion verity/Circuit/{Growth,Repeat}
+  verity/Message/{Words,Bytes} verity/Constructions/PoUW)
+review=("${implementation[@]}" verity/Exchange/Laws verity/Circuit/Codec)
+executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}
+  evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run,Period} evidence/Examples/Integrated)
+core=("${executable[@]}" verity/Exchange/Laws evidence/Examples/Exchange verity/Circuit/Codec
+  "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Program,Payload,Receiver})
+  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Weights,Recovery,Frontier,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
-examples=(security/Proofs/Examples/Security evidence/Examples/{RoPE,Projection} security/Proofs/Examples/{Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
-  security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
+examples=(evidence/Examples/{RoPE,Projection,Rotation}
+  security/Proofs/Examples/{Boolean,Salted,Prefix,Audits,Changing,SharedWork,Program}
+  security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Controls,Separation,Realized}
+  security/Proofs/Examples/{Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
 case "${1:-}" in
   --definitions)
     modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
@@ -34,20 +41,23 @@ case "${1:-}" in
     ;;
   --security|--review)
     if [[ "$1" == --review ]]; then
-      modules=("${executable[@]}" "${exchange[@]}")
+      modules=("${review[@]}")
     else
-      modules=("${shared[@]}")
+      modules=("${shared[@]}" verity/Exchange/Laws)
     fi
     modules+=("${claims[@]}" "${workloads[@]}")
     files=(security/Definitions/*.lean security/Definitions/*/*.lean security/Properties/*.lean
       security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
-    for f in "${modules[@]}"; do
-      [[ "$f" == security/* ]] || files+=("$f.lean")
-    done
+    if [[ "$1" == --review ]]; then
+      files+=(verity/{Exchange,Circuit,Message,Constructions}/*.lean)
+    else
+      files+=("${shared[@]/%/.lean}" verity/Exchange/Laws.lean)
+    fi
     ;;
   --accounting|--proofs|"")
     modules=("${core[@]}")
-    files=(verity/{Semantics,Exchange,Circuit,Message,Constructions}/*.lean verity/Constructions/Flock/Frames.lean
+    files=(verity/{Exchange,Circuit,Message,Constructions}/*.lean evidence/Constructions/*.lean
+      evidence/Constructions/Flock/{Frames,Protocol,Properties,Proofs}.lean
       evidence/Examples/Matrix/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/*.lean security/Proofs/*.lean
       security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean
@@ -109,7 +119,9 @@ END
 } | lean -j1 -DwarningAsError=true --stdin
 
 if [[ "${1:-}" == --definitions || "${1:-}" == --review || "${1:-}" == --accounting || "${1:-}" == --security ]]; then exit 0; fi
-lean -j1 -DwarningAsError=true --stdin < evidence/adaptive.lean
+for f in evidence/{adaptive,thresholds,scaling}.lean; do
+  lean -j1 -DwarningAsError=true --stdin < "$f"
+done
 if [[ "${TRAINING_PAGE:-0}" == 1 ]]; then
   node evidence/check-training.cjs
   lean -j1 -DwarningAsError=true --stdin < evidence/weights.lean > "$work/weights.json"
@@ -120,10 +132,6 @@ if [[ "${1:-}" == --proofs ]]; then exit 0; fi
 
 # Check the fixed memory challenges through the same party loop.
 lean -j1 -DwarningAsError=true --stdin < evidence/memory.lean
-
-# Play both periods with all input and sample combinations.
-cat security/Proofs/Examples/Parity.lean evidence/unroll.lean | lean -j1 -DwarningAsError=true --stdin
-
 
 # Exercise full periods with Lean's compiled runtime.
 leanc -O1 -o "$work/period" "${sources[@]}"

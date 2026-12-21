@@ -1,5 +1,5 @@
 import verity.Exchange.Runtime
-import verity.Constructions.Accounting.Memory
+import evidence.Constructions.Accounting.Memory
 import PousVerifier.Challenge
 
 open Verity Poub.P2

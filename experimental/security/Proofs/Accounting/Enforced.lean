@@ -6,7 +6,7 @@ import security.Proofs.Accounting.Fixed
    by the parent verifier. None of the properties mention a learner. -/
 set_option autoImplicit false
 namespace Verity.Matrix
-open Party Accounting
+open Accounting
 variable {O : Nat → Type} {C : CircuitDescription O} {L : Type}
   {p : Placement C L} (devices : L → Prop) (ticks : Std.Rco Nat) (q : Pebbling p)
 
@@ -55,6 +55,33 @@ structure Requirements (τ : C.Trace) (s : Request) : Prop where
 
 section
 variable {devices ticks q read data} {τ : C.Trace} {s : Request}
+
+/-- Combine the local checks for one request. The port observation and
+    reply readout are physical premises. A verifier bit alone does not
+    supply them or authenticate the reports. -/
+theorem of_checks {space : L → Nat} {rate : L → L → Nat} {a b : L} {obs : Net}
+    {answer : Answer} {t : Store.Clocks} {r : Bits 8} {root : Bits 146} {v : Bits 32}
+    (policy : valid s = true) (pin : pinned (register data) s.declaration = true)
+    (checked : relation s answer = true)
+    (first : Store.checkRead (Store.audit data) t 0 ((Store.audit data).query 0) r = true)
+    (opened : Store.checkPass (Store.audit data) t (Store.audit data).seed root
+      (Store.audit data).position v = true)
+    (sent : read (C.values (p.block devices ticks) τ) = Store.answers r v)
+    (report : Link.check (k := 16) s.declaration.roots (Link.report obs).get = true)
+    (tap : sees q τ a b ticks.lower obs)
+    (fits : q.Fits space rate) (cut : Mediated devices rate a b)
+    (duration : ticks.upper = ticks.lower + 32) :
+    Requirements devices ticks q read data τ s := by
+  obtain ⟨carry,grid⟩ := (Link.measured _ obs).mp report
+  obtain ⟨eq,_,count⟩ := Link.exact carry grid
+  have each := at_cut devices q τ fits cut tap
+  refine ⟨policy,pin,fun j bad => bad (selected checked j),
+    sent.trans (Store.selected_eq data t r root v first opened),?_,?_⟩
+  · rw [eq] at each
+    exact funext each
+  · unfold Pebbling.delivered Pebbling.received
+    rw [show ticks.upper - ticks.lower = 32 by omega]
+    exact volume _ τ _ each count
 
 /-- Both memory services refer to one tuple. The read at address six
     and the third byte of the opening denote the same value. -/
@@ -141,30 +168,6 @@ theorem Requirements.sampled_products (formed : Bool) {W : Type} {E : W → Prop
   intro t sampled w hw
   obtain ⟨j,rfl⟩ := sampled w hw
   exact (h w hw).tiles j
-
-/-- The verifier sees neither the internal placement nor the trace.
-    The hypotheses specify how reports and responses relate to both. -/
-theorem enforces {a b : L} {space : L → Nat} {rate : L → L → Nat}
-    (τ : C.Trace) (child : Child) (sound : proves child)
-    (t : (system child).order.Tape Obs) (m : (system child).order.Messages)
-    (store : (system child).order.sent (attester 0)
-      ((system child).sends (attester 0) ((),Store.inputs data data (attester 0)))
-      t ((system child).order.visible (attester 0) m))
-    (net : (system child).order.sent (attester 1) ((system child).sends (attester 1) ((),()))
-      t ((system child).order.visible (attester 1) m))
-    (fits : q.Fits space rate) (cut : Mediated devices rate a b)
-    (tap : sees q τ a b ticks.lower (Period.messages t).network)
-    (duration : ticks.upper = ticks.lower + 32)
-    (produced : let h := Period.messages m
-                read (C.values (p.block devices ticks) τ) = Store.answers (Net := Net) (h.storage,h.bandwidth))
-    (one : (system child).verify (register data,())
-      ((system child).order.visible verifier m) = true) :
-    Requirements devices ticks q read data τ (request child ((system child).order.visible verifier m)) := by
-  obtain ⟨pin,validity,tiles,_⟩ := checked child sound (register data) _ one
-  have mem := memory child (register data) (Store.inputs data data (attester 0)) t m store one
-  obtain ⟨_,frames,count⟩ := network child (register data) t m net one devices ticks q τ fits cut tap duration
-  exact ⟨validity,pin,tiles,produced.trans (Store.selected_eq (Net := Net) data _ _ mem).1,
-    funext fun i => (frames i).2,count⟩
 
 /-- A pointwise prohibited set can be ruled out directly. -/
 theorem no_excess {τ : C.Trace}

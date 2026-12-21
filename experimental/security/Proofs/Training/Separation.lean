@@ -5,7 +5,7 @@ import security.Proofs.Training.Joint
    declaration, attribution of work or sampling experiment is supplied. -/
 set_option autoImplicit false
 namespace Verity.Learning
-open Accounting Matrix Party
+open Accounting Matrix
 
 variable {O : Nat → Type} {C : CircuitDescription O} {L : Type}
   {d s h f : Nat} (p : Placement C L) (devices : L → Prop) (ticks : Std.Rco Nat)
@@ -54,44 +54,5 @@ theorem excludes {E : Trial d → Prop}
     (δ := 0) ?_ maxOps allowed required exceptions outside margin ?_
   · simp [hits]
   · simpa using gap
-
-variable {a b : L} {space : L → Nat} {rate : L → L → Nat}
-    (child : Child) (t : Trial d → (system child).order.Tape Obs)
-    (m : Trial d → (system child).order.Messages)
-
-local notation "one" => (fun w : Trial d => Protocol.verify (system child) (register (Prod.fst w),())
-  (Schedule.visible verifier (Protocol.order (system child)) (m w)) = true)
-
-/-- One matrix period. Only physical hypotheses and authentic reports
-    connect the messages to the actual circuit. The child can be either
-    checked construction, or any other implementation of the relation. -/
-theorem from_verdict
-    (sound : proves child)
-    (store : ∀ w, one w → (system child).order.sent (attester 0)
-      ((system child).sends (attester 0) ((),Store.inputs w.1 w.1 (attester 0)))
-      (t w) ((system child).order.visible (attester 0) (m w)))
-    (net : ∀ w, one w → (system child).order.sent (attester 1)
-      ((system child).sends (attester 1) ((),()))
-      (t w) ((system child).order.visible (attester 1) (m w)))
-    (fits : ∀ w, one w → (run w).Fits space rate)
-    (cut : Mediated devices rate a b)
-    (tap : ∀ w, one w → sees (run w) (trace w) a b ticks.lower (Period.messages (t w)).network)
-    (duration : ticks.upper = ticks.lower + 32)
-    (produced : ∀ w, one w → let msg := Period.messages (m w)
-                read (C.values (p.block devices ticks) (trace w)) = Store.answers (Net := Net) (msg.storage,msg.bandwidth))
-    (legal : ∀ w, one w → (run w).Legal)
-    (memory : ∀ w, one w → ((run w).resident devices ticks.lower).length ≤ s)
-    (layout : Pebbling.explained devices ticks run trace one grid side)
-    (maxOps allowed required refusals : Nat)
-    (reliable : hits (trials d) (fun w => ¬one w) ≤ refusals)
-    (margin : 4*allowed < 2^d)
-    (gap : let B := limit maxOps (remaining p devices ticks run trace) s h
-           (2^B * 2^f * 2^24) * 2^d + refusals < required) :
-    ¬forbidden p devices ticks eval x bypass model maxOps allowed required := by
-  apply excludes p devices ticks eval x run read bypass model side (E := one) _ duration legal memory layout
-    maxOps allowed required refusals reliable margin gap
-  intro w hw
-  exact ⟨_,enforces devices ticks (run w) read w.1 (trace w) child sound (t w) (m w)
-    (store w hw) (net w hw) (fits w hw) cut (tap w hw) duration (produced w hw) hw⟩
 
 end Verity.Learning

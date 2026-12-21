@@ -85,7 +85,7 @@ private def one (j : Fin 8) : Data := fun k i => k == j && i == 0
     both sketch rows. The position bit selects which group opens.
     Even the exact pre-opening table need not identify the entire store. -/
 theorem same_receipts :
-    let seed := (inputs data data (.attester 0)).seed
+    let seed := (audit data).seed
     ∃ x y : Data, x ≠ y ∧ (receipts x seed).get = (receipts y seed).get := by
   intro seed
   refine ⟨one 0,one 2,?_,?_⟩

@@ -1,3 +1,4 @@
+import verity.Message.Basic
 import verity.Constructions.PoUW
 import security.Proofs.Examples.Boolean
 
@@ -161,5 +162,11 @@ theorem coverage {paths : List (List Nat)} (ok : (paths.length == 4 && work path
     obtain ⟨i,rfl⟩ := valid p inside
     exact List.mem_map_of_mem (List.mem_finRange i))
   simp [beq_iff_eq.mp len] at bound
+
+/-- Incorrect raw product or peeled output at this position. -/
+def M (τ : Bits 19) (j : Fin 4) : Prop :=
+  ¬ (τ noisy = xor (τ 0) (τ salt) ∧
+     τ (witness j) = (τ noisy && τ (right j)) ∧
+     τ (resultGate j) = (τ 0 && τ (right j)))
 
 end Verity.Salted

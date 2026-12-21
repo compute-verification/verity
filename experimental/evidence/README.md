@@ -1,4 +1,6 @@
-# CPU checks
+# Concrete constructions and CPU checks
+
+This directory is optional for the architectural review. It contains concrete proof formats, accounting implementations, workload fixtures and interoperability checks. The [general protocols](../verity/Exchange/Protocols.lean) take their checks as arguments. The [two-frame Flock protocol](Constructions/Flock/Protocol.lean), its [properties](Constructions/Flock/Properties.lean) and [proofs](Constructions/Flock/Proofs.lean) are one concrete choice.
 
 Run `bash check.sh` from the directory above this one for the [standalone matrix example](Examples/Matrix/Period.lean) and [message routing checks](Examples/Exchange.lean). The [security definitions](../security/Definitions/README.md) need only Lean.
 
@@ -51,7 +53,7 @@ This checks the interface. The soundness argument still needs to extract one
 assignment opening the original commitments and satisfying the selected blocks.
 
 Run separately from the standalone build with Lean 4.34.0. The first argument
-is a checkout with the [Flock verifier dependencies](../verity/Constructions/Flock/Plain.lean)
+is a checkout with the [Flock verifier dependencies](Constructions/Flock/Plain.lean)
 and the reference sampler for comparison already built.
 The second is the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree`
 directory, which defaults to that location under the first argument.
@@ -95,15 +97,15 @@ machine without an independent challenger or a zero-knowledge guarantee.
 
 ## Accounting protocols on CPU
 
-The [concrete constructions](../verity/Constructions/Accounting) reuse the standalone
+The [concrete constructions](Constructions/Accounting) reuse the standalone
 protocols. The repository verifier packages are dependencies of this optional
 build only. The examples run independently with deterministic inputs.
 
 | Construction | Public information and interaction | Limit of this check |
 |---|---|---|
-| [Pearl+](../verity/Constructions/Accounting/Compute.lean) | Given the salt and three HM96 roots, the prover opens both operand rows and the arithmetic transcript. Lean derives the noise and checks the tile. | One 1 × 1024 by 1024 × 1 product with singleton trees. No salt ceremony, sampling, served output or work credit. |
-| [PoUS and PoUB](../verity/Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. One storage challenge and both bandwidth positions use that same authentication root. The prover commits its pass receipts before the attester requests a position. | Opening checks only. No clock measurements, capacity or throughput claims. |
-| [Network](../verity/Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
+| [Pearl+](Constructions/Accounting/Compute.lean) | Given the salt and three HM96 roots, the prover opens both operand rows and the arithmetic transcript. Lean derives the noise and checks the tile. | One 1 × 1024 by 1024 × 1 product with singleton trees. No salt ceremony, sampling, served output or work credit. |
+| [PoUS and PoUB](Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. One storage challenge and both bandwidth positions use that same authentication root. The prover commits its pass receipts before the attester requests a position. | Opening checks only. No clock measurements, capacity or throughput claims. |
+| [Network](Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
 
 Two details matter for composition. Delaying a frame can preserve the frame
 root while changing the occupancy counts in the certificate message. Comparing
@@ -149,7 +151,7 @@ bash evidence/joint/run.sh "$VERITY_CHECKOUT" "$FLOCK_CIRCUIT" "$STAGE"
    selects 24 heads, fixes a digest of their published rows and selects 16
    from those 24. The second sample uses original head addresses. This
    exercises nested sampling on one table. It adds no hidden interior rows.
-3. The [plain Flock verifier](../verity/Constructions/Flock/Plain.lean) checks the
+3. The [plain Flock verifier](Constructions/Flock/Plain.lean) checks the
    fresh session and both proof frames. The CPU prover and local Rust
    verifier handle the internal interaction. Lean checks the recording.
 4. Check both Pearl+ tiles against the ordered operands, one storage probe,

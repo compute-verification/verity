@@ -25,19 +25,6 @@ def change (w : Private) (gate : Gate) : Private := fun salt =>
 
 def changed (i : Fin 8) : Store.Data := fun j => if i == j then flip (data j) else data j
 
-/-- Network observations are supplied independently. A test can track
-    even a deliberately incorrect declaration, or send stale frames. -/
-def runWith (setup : Store.Data) (child : Child) (salt : Bits 8) (i : Fin 4) (coin : Bool)
-    (w : Private) (resident : Store.Data) (clock : Store.Clocks) (net : Net) : Bool :=
-  let obs := Store.observe net clock
-  let later :=
-    ((child.order.assign obs (fun _ => coin),
-      (Store.checks (Net := Net)).order.assign obs (fun _ => false)),net)
-  let x := fun p => (Parties.inputs (register setup) w p,Store.inputs resident setup p)
-  (system child).run x ((salt,(),sampleBits i),later)
-
-def run := runWith data
-
 private def verify (label : String) (ok : Bool) : IO Unit := do
   unless ok do throw (IO.userError label)
 
@@ -89,8 +76,6 @@ end Verity.Matrix.Example
 open Verity.Matrix
 
 def main : IO Unit := do
-  Example.exercise "plain" (fun d => Example.runWith d plain)
-  Example.exercise "recursive" (fun d => Example.runWith d recursive)
   let wrapped ← IO.ofExcept Exchange.Matrix.recursive
   Example.exercise "exchange direct" (Exchange.Matrix.runWith Exchange.Matrix.direct)
   Example.exercise "exchange recursive" (Exchange.Matrix.runWith wrapped)

@@ -1,10 +1,10 @@
 import Rows
-import verity.Constructions.Accounting.Compute
+import evidence.Constructions.Accounting.Compute
 import Store
 import evidence.Examples.Projection
 
 namespace Joint
-open Verity Party PearlPlus
+open Verity PearlPlus
 open Poub.P2
 
 def bits (n : Nat) (b : ByteArray) : Except String (Bits (8*n)) :=

@@ -1,4 +1,3 @@
-import verity.Semantics.Parties
 import verity.Message.Words
 namespace Verity
 
@@ -97,28 +96,5 @@ theorem fixes_encode (root : Bits (r+1)) (b : Bool) : fixes encode root b ↔ ro
     cases i using Fin.cases <;> rfl
   · exact (congrArg value (roundtrip u)).symm.trans ((congrFun eq 0).trans h)
 
-/-- A transparent argument for any predicate on a fixed number of openings. -/
-def disclose {O : Inputs} {S : Type} (relation : S → (Fin n → Opening r) → Bool) :
-    Protocol O (Parties S (Fin n → Opening r)) Done :=
-  (Parties.publish (n*(r+1)) (fun _ v => pack (encode ∘ v))).conclude
-    fun (m,s) => relation s (decode ∘ word m)
-
-theorem disclose_correct {O : Inputs} {S : Type}
-    (relation : S → (Fin n → Opening r) → Bool) (s : S) (v : Fin n → Opening r)
-    (t : (disclose (O := O) relation).order.Tape O) :
-    let p := disclose (O := O) relation
-    p.run (Parties.inputs s v) t = relation s v := by
-  change relation s (decode ∘ word (pack (encode ∘ v)).get) = relation s v
-  apply congrArg (relation s)
-  funext i
-  simp [Function.comp]
-
-theorem disclose_establishes {O : Inputs} {S : Type}
-    (relation : S → (Fin n → Opening r) → Bool) (claim : Option S)
-    (h : (disclose (O := O) relation).order.Seen .verifier) :
-    establishes (disclose (O := O) relation).verify (hasWitness relation) claim h := by
-  intro s _ ok
-  change (true && relation s (decode ∘ word h)) = true at ok
-  exact ⟨decode ∘ word h,(Bool.and_eq_true_iff.mp ok).2⟩
 end Opening
 end Verity

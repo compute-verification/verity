@@ -38,12 +38,12 @@ theorem receipt_record {T H : Type} {f : Trial d → Bits d → Bool}
     (reads : ∀ u v, E u → E v → traffic u = traffic v → other u = other v →
       (u.1 1,u.1 6) = (v.1 1,v.1 6))
     (same : ∀ u v, E u → E v → traffic u = traffic v → other u = other v → root u = root v)
-    (both : ∀ w, E w → ∀ b, Store.checkPass (Store.inputs w.1 w.1 (.attester 0))
+    (both : ∀ w, E w → ∀ b, Store.checkPass (Store.audit w.1)
       (t w b) seed (root w) (fun _ => b) (v w b) = true)
     (model : ∀ u v, E u → E v → traffic u = traffic v → other u = other v →
       u.1 = v.1 → f u = f v) : commonRecord E f (N*K) (2^32) := by
   have correct (w : Trial d) (hw : E w) : root w = (Store.receipts w.1 seed).get :=
-    Store.root_fixed (Store.inputs w.1 w.1 (.attester 0)) seed (root w) (t w) (v w) (both w hw)
+    Store.root_fixed (Store.audit w.1) seed (root w) (t w) (v w) (both w hw)
   have extra : possibilities E (fun w => rest w.1) (2^32) :=
     patterns E _ (2^8) (fun _ => bits E _)
   refine from_communication traffic other (fun s => (s 1,s 6))

@@ -5,7 +5,7 @@ import security.Proofs.Examples.Port
    Compare the information left with and without the sampled equations. -/
 set_option autoImplicit false
 namespace Verity.Example.Port
-open Learning Matrix Accounting Party
+open Learning Matrix Accounting
 
 private theorem inside (i : Fin 256) : placed.block receivers window (circuit.output i) := by
   have hi : ¬ 256 + i.val < 256 := by omega
@@ -85,41 +85,18 @@ theorem without_tiles (w : Trial 184) (salt : Bits 8) :
     all_goals repeat first | rw [dite_eq_left (by omega)] | rw [dite_eq_right (by omega)]
     all_goals first | rfl | (congr 1; ext; omega)
 
-variable (send : Trial 184 → Bits 256)
-  (model : Store.Data → Record → Bits 184 → Bool)
-  (child : Child) (t : Trial 184 → (system child).order.Tape Obs)
-  (m : Trial 184 → (system child).order.Messages)
-
-def verified (w : Trial 184) := (system child).verify (register w.1,())
-  ((system child).order.visible verifier (m w)) = true
-
-/-- Change the learning algorithm, sender, model representation and
-    proof implementation arbitrarily. Keep the same receiver wiring.
-    Count all 2^(64 + 2*184) trials and no extra visibility. -/
-theorem with_tiles (sound : proves child)
-    (store : ∀ w, verified child m w → (system child).order.sent (attester 0)
-      ((system child).sends (attester 0) ((),Store.inputs w.1 w.1 (attester 0)))
-      (t w) ((system child).order.visible (attester 0) (m w)))
-    (net : ∀ w, verified child m w → (system child).order.sent (attester 1)
-      ((system child).sends (attester 1) ((),()))
-      (t w) ((system child).order.visible (attester 1) (m w)))
-    (port : ∀ w, verified child m w → (Period.messages (t w)).network = Link.expected (send w))
-    (sends : ∀ w, verified child m w → let msg := Period.messages (m w)
-      replies (circuit.values (placed.block receivers window) (trace (send w))) =
-        Store.answers (Net := Net) (msg.storage,msg.bandwidth)) :
-    2^22 * hits (trials 184) (fun w => verified child m w ∧
+/-- Conditional on the joint constraints for the chosen trials. No
+    assumption on how the sender or the model computes its answers. -/
+theorem under_tiles (send : Trial 184 → Bits 256)
+    (model : Store.Data → Record → Bits 184 → Bool) (E : Trial 184 → Prop)
+    (ok : ∀ w, E w →
+      Matrix.constrained placed receivers window (fun _ => transfer) (fun w => trace (send w))
+        Prod.fst replies w) :
+    2^22 * hits (trials 184) (fun w => E w ∧
       learned w.2 (model w.1 (circuit.values (placed.block receivers window) (trace (send w))))) ≤
       (trials 184).length := by
-  let E := verified child m
   let x := fun w g => send w (index g)
   let empty := fun _ : Trial 184 => (Fin.elim0 : Bits 0)
-  have ok (w) (hw : E w) :
-      Matrix.constrained placed receivers window (fun _ => transfer) (fun w => trace (send w))
-        Prod.fst replies w := by
-    refine ⟨_,enforces receivers window transfer replies w.1 (trace (send w)) child sound
-      (t w) (m w) (store w hw) (net w hw) fits mediated ?_ rfl (sends w hw) hw⟩
-    rw [port w hw]
-    exact (observed _).1
   have cap := under_constraints (s := 0) placed receivers window identityBit x (fun _ => transfer)
     replies empty (fun d r => model d r.1) empty ok rfl (fun _ _ => legal)
     (fun _ _ => transfer.resident_bound fits .receiver 0)

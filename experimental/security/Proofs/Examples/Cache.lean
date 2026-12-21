@@ -80,7 +80,7 @@ private theorem follows (d : Data) (i : Fin 8) :
   rfl
 
 theorem each_read (d : Data) (i : Fin 8) :
-    ∃ t, checkRead (inputs d d (.attester 0)) t 0 (query i) (reply i (out d i)) = true := by
+    ∃ t, checkRead (audit d) t 0 (query i) (reply i (out d i)) = true := by
   refine ⟨⟨fun _ => 1,0,0,0⟩,?_⟩
   have eq : reply i (out d i) = d i := by
     funext j

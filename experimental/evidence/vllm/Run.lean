@@ -2,9 +2,8 @@ import verity.Exchange.Runtime
 import verity.Exchange.Protocols
 import verity.Circuit.Codec
 import Lean.Data.Json
-import verity.Semantics.SPOT
-import verity.Constructions.Subset
-import verity.Constructions.Flock.Row
+import evidence.Constructions.Subset
+import evidence.Constructions.Flock.Row
 
 /- A test-only transparent proof for the integration's Toy kernel.
    Each row holds q, two cache rows and o, each 48 little-endian words.

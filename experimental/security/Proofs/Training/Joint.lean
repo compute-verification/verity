@@ -114,7 +114,7 @@ def forbidden (maxOps allowed required : Nat) : Prop :=
 local notation "observed" => (fun w : Trial d => C.values (p.block devices ticks) (C.evaluate eval (x w)))
 local notation "cost" => (C.work (p.block devices ticks) (fun _ => 1))
 
-/-- Consume the two conclusions of Matrix.joint_bound or receiver_limit.
+/-- Consume the two conclusions of Matrix.receiver_limit.
     The task sees the same block that supplied the five bytes. -/
 theorem joint {B δ : Nat} (one : Trial d → Prop)
     (answers : Readout (p.block devices ticks))

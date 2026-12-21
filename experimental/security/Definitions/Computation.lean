@@ -18,7 +18,7 @@ inductive Initial where
 /-- Additional bits enter one at a time. A normal message records its
     sender. A challenge supplies public randomness. -/
 inductive Source where
-  | external | randomness | message (fromParty : Party) | challenge
+  | external | randomness | message (fromParty : String) | challenge
   deriving DecidableEq
 
 inductive Event where

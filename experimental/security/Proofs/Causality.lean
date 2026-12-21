@@ -1,7 +1,6 @@
 import security.Definitions.Complexity
 import security.Definitions.Goals
 import security.Proofs.Finite
-import verity.Semantics.Protocol
 
 namespace Verity.Security
 variable {Ω H X Y : Type}
@@ -35,18 +34,3 @@ theorem FixedBy.bound (a : FixedBy past x) (opens : X → Y → Prop)
   exact unique _ _ _ (valid u) (by rw [a same]; exact valid v)
 
 end Verity.Security
-
-namespace Verity.Schedule
-open Security
-variable {Ω H : Type} {O : Inputs} {past : Ω → H}
-
-/-- Cut a scheduled interaction after any completed subprotocol.
-    No restriction on the continuation's tape. The send functions can
-    be arbitrary, fixed across continuations of this experiment. -/
-theorem before {a b : Schedule}
-    (f : ∀ p, (a.seq b).Sends O p) (t : Ω → (a.seq b).Tape O)
-    (early : FixedBy past (fun w => (t w).1)) :
-    FixedBy past (fun w => ((a.seq b).play f (t w)).1) :=
-  early.map (a.play fun p => (f p).1)
-
-end Verity.Schedule

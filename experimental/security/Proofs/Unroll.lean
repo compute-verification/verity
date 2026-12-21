@@ -263,11 +263,11 @@ private theorem execute_ready (p : Program Op n) (h : History Op n)
         rw [execute]
         apply ih
 
-theorem execute_eq (p : Program Op n) (x : Fin n → Initial × Bool) (es : List Event)
-    {q : State eval} (ok : run (start eval p x) es = some q) (done : q.finished = true) :
-    execute eval p (.start x) es = some ⟨_,q.history⟩ := by
-  rw [execute_ready eval p (.start x) (fun _ => trivial)]
-  unfold start at ok
-  rw [ok]
-  simp [complete,done]
+theorem execute_path (p : Program Op n) (x : Fin n → Initial × Bool) (es : List Event)
+    {h : Σ k, History Op k} (ok : execute eval p (.start x) es = some h) :
+    ∃ q : State eval, run (start eval p x) es = some q ∧ (⟨_,q.history⟩ : Σ k, History Op k) = h := by
+  rw [execute_ready eval p (.start x) (fun _ => trivial)] at ok
+  obtain ⟨q,ran,finished⟩ := Option.bind_eq_some_iff.mp ok
+  exact ⟨q,ran,by unfold complete at finished; split at finished <;> simp_all⟩
+
 end Verity.Program

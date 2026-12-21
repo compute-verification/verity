@@ -51,7 +51,7 @@ theorem bandwidth {X L : Type} {c : Nat} {Op : Nat → Type}
     (guess : ({g // p.block devices ticks g} → Bool) → Data → X)
     (evidence : ∀ w j, pass w j = true →
       let localBits := C.values (p.block devices ticks) (C.evaluate eval (x w))
-      guess localBits w.1 = w.2 ∧ ∃ t v, checkPass (inputs w.1 w.1 (.attester 0))
+      guess localBits w.1 = w.2 ∧ ∃ t v, checkPass (audit w.1)
         t seed (publish localBits) (fun _ => j) v = true) :
     (worlds.flatMap fun w => [false,true].map (Prod.mk w)).countP
       (fun p => pass p.1 p.2) ≤ worlds.length + 2^((run.resident devices ticks.lower).length + run.delivered devices ticks + c + 48) := by
@@ -81,22 +81,22 @@ example : 65536 * (2^48 * (8*256+1)^1) = 2049 * 2^64 := by decide
     model supplies on-time observations. No fresh transfer is necessary. -/
 theorem warm_cache :
     ∃ issue : Data → Bits 8 → Bits 146, ∃ reply : Data → Bits 8 → Bool → Bits 32,
-      ∀ d s j, checkPass (inputs d d (.attester 0)) onTime s (issue d s)
+      ∀ d s j, checkPass (audit d) onTime s (issue d s)
         (fun _ => j) (reply d s j) = true := by
   refine ⟨fun d s => (receipts d s).get,
     fun d s j => (reveal d (plan s (position (fun _ => j)))).get,?_⟩
   intro d s j
-  exact honestPass {inputs d d (.attester 0) with seed := s, position := fun _ => j}
+  exact honestPass {audit d with seed := s, position := fun _ => j}
 
 /-- In the demonstration, the two read positions are chosen in advance.
     Retaining those two bytes is sufficient for these two checks alone. -/
 theorem fixed_reads (d : Data) (j : Fin 2) :
-    let a := inputs d d (.attester 0)
+    let a := audit d
     checkRead a onTime j (a.query j) (if j == 0 then d 1 else d 6) = true := by
   intro a
   have eq : (if j == 0 then d 1 else d 6) = a.registered (address (a.query j)) := by
-    have idx : ∀ k : Fin 2, address ((inputs data data (.attester 0)).query k) = (if k == 0 then 1 else 6) := by decide
-    change _ = d (address ((inputs data data (.attester 0)).query j))
+    have idx : ∀ k : Fin 2, address ((audit data).query k) = (if k == 0 then 1 else 6) := by decide
+    change _ = d (address ((audit data).query j))
     rw [idx]
     split <;> rfl
   rw [eq]

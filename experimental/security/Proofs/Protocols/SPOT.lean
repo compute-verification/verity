@@ -1,3 +1,4 @@
+import verity.Exchange.Laws
 import security.Definitions.Protocols.SPOT
 import security.Proofs.Causality
 import security.Properties.SPOT
@@ -9,7 +10,7 @@ set_option autoImplicit false
 namespace Verity.Security
 variable {H : Type}
 
-/-- Count independent continuations at each prefix. Repetition encodes
+/-- Count independent continuations at each history. Repetition encodes
     weights. The sample, later messages and verdict may all depend on h.
     Use the original list of runs, including refusals and aborts. -/
 theorem sampling {R B : Type} (histories : List H) (coins : List R)
@@ -46,6 +47,25 @@ theorem sampling_bound {R B : Type} (hs : List H) (rs : List R)
 end Verity.Security
 
 namespace Verity.Properties
-theorem spot {I B T : Type} (ids : I → B) (opens correct : B → T → Prop) :
-    SPOT ids opens correct := Iff.rfl
+open Exchange
+
+theorem spot_order {I : Exchange.Inputs} {S : Type} {a n b : Nat}
+    (commit : Expr (Bits a → I prover → Message n))
+    (derive : Expr (Bits a → Bits n → Bits b → Option S))
+    (prior : Exchange.Protocol I verifier) : SPOT commit derive prior := by
+  change _ ∧ _ ∧ ((derive.needs ++ [_]) ++ [_]) ++ [_] = _ ∧ _
+  refine ⟨rfl, by simp, by simp [List.append_assoc], ?_⟩
+  intro h
+  change (((derive <*> _) <*> _) <*> _).run h = _
+  simp only [Expr.run_apply, Option.bind_assoc]
+  let read (w i : Nat) : Option (Bits w) := lookup h ⟨i,w⟩
+  change (do
+    let f ← derive.run h
+    let group ← lookup h ⟨prior.messages.size,a⟩
+    let root ← read n (prior.messages.push _).size
+    let member ← read b ((prior.messages.push _).push _).size
+    return f group root member) = _
+  simp only [Array.size_push]
+  rfl
+
 end Verity.Properties

@@ -1,5 +1,5 @@
 import Commitments.Hm96
-import verity.Constructions.Rows
+import evidence.Constructions.Rows
 import verity.Message.Bytes
 
 /- The v1 row used by the plain hidden-output table. The commitment

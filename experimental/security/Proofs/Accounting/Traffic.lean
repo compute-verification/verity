@@ -3,23 +3,7 @@ import security.Proofs.Accounting.Hardware
 import evidence.Examples.Matrix.Measured
 
 namespace Verity.Matrix
-open Party Accounting
-
-/-- For a verified period the authentic link observation is the precise
-    32-tick history of the sixteen declaration frames. -/
-theorem traffic (child : Child) (reg : Registration)
-    (t : (system child).order.Tape Obs) (m : (system child).order.Messages)
-    (net : (system child).order.sent (attester 1) ((system child).sends (attester 1) ((),()))
-      t ((system child).order.visible (attester 1) m))
-    (ok : (system child).verify (reg,())
-      ((system child).order.visible verifier m) = true) :
-    let d := (request child ((system child).order.visible verifier m)).declaration
-    let arrivals := (Period.messages t).network
-    pinned reg d = true ∧ arrivals = Link.expected d.roots ∧
-      (List.ofFn arrivals).flatten.length = 16 := by
-  have h := grid child reg t m net ok
-  have x := Link.exact h.2.1 h.2.2
-  exact ⟨h.1,x.1,x.2.2⟩
+open Accounting
 
 private abbrev Other := (Fin 4 → Bits 16) × (Fin 8 → Bits 16)
 

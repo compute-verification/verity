@@ -1,5 +1,5 @@
 import evidence.Examples.RoPE
-import verity.Semantics.SPOT
+import security.Definitions.Protocols.SPOT
 
 namespace Verity.Example.RoPE
 
@@ -14,7 +14,7 @@ def eval (pair : Pair) : ∀ {a}, Op a → (Fin a → Nat) → Nat
 def words (τ : Fin 6144 → Nat) (h : Fin 32) : Values := fun p w => τ (gate h p w)
 
 def claim {I : Type} (ids : I → Fin 32) (opens : Fin 32 → Values → Prop) (pair : Pair) :=
-  SPOT.sampled ids (fun h τ => opens h (words τ h))
+  Security.Sampled ids (fun h τ => opens h (words τ h))
     (fun h τ => ∀ w, circuit.correctAt (eval pair) τ (gate h 2 w))
 
 def computes (pair : Pair) (v : Values) : Prop :=

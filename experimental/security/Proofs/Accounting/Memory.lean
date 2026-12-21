@@ -94,7 +94,7 @@ theorem required_incoming {W Z L : Type} [Nonempty Z] {Op : Nat → Type}
 end Verity.Accounting
 
 namespace Verity.Store
-open Accounting Party
+open Accounting
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {p : Placement C L}
   (q : Pebbling p) (devices : L → Prop) (ticks : Std.Rco Nat) (legal : q.Legal)
   (eval : ∀ {k}, Op k → Bits k → Bool) {c : Nat}
@@ -104,7 +104,7 @@ def query (i : Fin 8) : Bits 3 := fun b => i.val.testBit b.val
 theorem address_query (i : Fin 8) : address (query i) = i := by revert i; decide
 
 theorem read_value {d : Data} {t : Clocks} {i : Fin 8} {v : Bits 8}
-    (ok : checkRead (inputs d d (attester 0)) t 0 (query i) v = true) : v = d i := by
+    (ok : checkRead (audit d) t 0 (query i) v = true) : v = d i := by
   have eq : (List.finRange 8).all
       (fun j => v j == d (address (query i)) j) = true := (Bool.and_eq_true_iff.mp ok).2
   rw [address_query] at eq
@@ -115,7 +115,7 @@ theorem read_value {d : Data} {t : Clocks} {i : Fin 8} {v : Bits 8}
 theorem read_cost {Y : Type} {N : Nat} {out : Data → Fin 8 → Y}
     (cap : possibilities (fun _ => True) out N)
     (reply : Fin 8 → Y → Bits 8)
-    (success : ∀ d i, ∃ t, checkRead (inputs d d (attester 0)) t 0 (query i)
+    (success : ∀ d i, ∃ t, checkRead (audit d) t 0 (query i)
       (reply i (out d i)) = true) : 2^64 ≤ N := by
   apply byte_states (m := 8) cap id
   intro u v eq
@@ -130,7 +130,7 @@ theorem all_reads (x : Data → Fin 8 → C.Trace) (side : Data → Bits c)
     (past : ∀ d g, C.computed g = false → p.tick g < ticks.lower → ∀ i, x d i g = x d 0 g)
     (fresh : ∀ u v, side u = side v → ∀ i g, p.supplied devices ticks g → x u i g = x v i g)
     (reply : Fin 8 → ({g // p.block devices ticks g} → Bool) → Bits 8)
-    (success : ∀ d i, ∃ t, checkRead (inputs d d (attester 0)) t 0 (query i)
+    (success : ∀ d i, ∃ t, checkRead (audit d) t 0 (query i)
       (reply i (C.values (p.block devices ticks) (C.evaluate eval (x d i)))) = true) :
     64 ≤ (q.resident devices ticks.lower).length + q.delivered devices ticks + (q.later devices ticks).length*7 + c := by
   have cap := q.probes devices ticks (m := 7) legal eval x (fun _ => True) side
@@ -159,10 +159,10 @@ private theorem table_cost {N : Nat} (seed : Bits 8)
 theorem receipt_cost {Y : Type} {N : Nat} {out : Data → Y}
     (cap : possibilities (fun _ => True) out N)
     (seed : Bits 8) (publish : Y → Bits 146)
-    (success : ∀ d j, ∃ t v, checkPass (inputs d d (attester 0)) t seed
+    (success : ∀ d j, ∃ t v, checkPass (audit d) t seed
       (publish (out d)) (fun _ => j) v = true) : 2^16 ≤ N := by
   have exactTable (d) : publish (out d) = (receipts d seed).get :=
-    root_fixed (inputs d d (attester 0)) seed _ (fun j => (success d j).choose)
+    root_fixed (audit d) seed _ (fun j => (success d j).choose)
       (fun j => (success d j).choose_spec.choose)
       (fun j => (success d j).choose_spec.choose_spec)
   exact table_cost seed (cap.map publish (fun d _ => (exactTable d).symm))
@@ -174,7 +174,7 @@ include legal in
 theorem all_receipts (x : Data → C.Trace) (side : Data → Bits c)
     (fresh : ∀ u v, side u = side v → ∀ g, p.supplied devices ticks g → x u g = x v g)
     (seed : Bits 8) (publish : ({g // p.block devices ticks g} → Bool) → Bits 146)
-    (success : ∀ d j, ∃ t v, checkPass (inputs d d (attester 0)) t seed
+    (success : ∀ d j, ∃ t v, checkPass (audit d) t seed
       (publish (C.values (p.block devices ticks) (C.evaluate eval (x d)))) (fun _ => j) v = true) :
     let τ := fun d => C.evaluate eval (x d)
     let held := q.resident devices ticks.lower
@@ -184,7 +184,7 @@ theorem all_receipts (x : Data → C.Trace) (side : Data → Bits c)
   intro τ held
   let block := fun d => C.values (p.block devices ticks) (τ d)
   have table (d) : publish (block d) = (receipts d seed).get :=
-    root_fixed (inputs d d (attester 0)) seed _ (fun j => (success d j).choose)
+    root_fixed (audit d) seed _ (fun j => (success d j).choose)
       (fun j => (success d j).choose_spec.choose)
       (fun j => (success d j).choose_spec.choose_spec)
   apply required_incoming q devices ticks legal eval x side fresh _ (table_cost seed)
@@ -209,7 +209,7 @@ theorem read_budget {circuit : Data → Fin 8 → CircuitDescription Op}
     (step : Fin 8 → Fin n → List Bool → List Bool → A → List Bool × Y)
     (runs : ∀ d i, (run d i).follows (· = b) start (τ d i) (extra d i) (out d i) (step i))
     (reply : Fin 8 → (Fin n → Y) → Bits 8)
-    (success : ∀ d i, ∃ t, checkRead (inputs d d (attester 0)) t 0 (query i)
+    (success : ∀ d i, ∃ t, checkRead (audit d) t 0 (query i)
       (reply i (out d i)) = true) :
     2^64 ≤ (2^(space b+1)-1)*K*((2^(rate a b+1)-1)^n)^8 := by
   have shared := initial_inputs (p := fun d => place d 0) b start
@@ -232,7 +232,7 @@ theorem receipt_budget {circuit : Data → CircuitDescription Op}
     (step : Fin n → List Bool → List Bool → A → List Bool × Y)
     (runs : ∀ d, (run d).follows (· = b) start (τ d) (extra d) (out d) step)
     (seed : Bits 8) (publish : (Fin n → Y) → Bits 146)
-    (success : ∀ d j, ∃ t v, checkPass (inputs d d (attester 0)) t seed
+    (success : ∀ d j, ∃ t v, checkPass (audit d) t seed
       (publish (out d)) (fun _ => j) v = true) :
     2^16 ≤ (2^(space b+1)-1)*K*(2^(rate a b+1)-1)^n := by
   have state := initial_inputs (p := place) b start run τ (fun d _ => fits d) aux

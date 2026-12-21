@@ -48,14 +48,6 @@ def spot (first second : Nat)
   check ((fun x _ => x.isSome) <$> request)
   return request
 
-/-- Flock's two terminal proof frames. The verifier checks both against
-    the same sampled statement and the record of the inner exchange. -/
-def flock (frame : Fin 2 → I prover → Option (Bits n))
-    (verify : S → Bits n → Bits n → Bool) (request : Expr (Option S)) : Script I Unit := do
-  let x ← message? prover [verifier] (pure (frame 0))
-  let y ← message? prover [verifier] (pure (frame 1))
-  check ((fun s a b _ => s.any (fun st => verify st a b)) <$> request <*> x <*> y)
-
 /-- A single opening against the parent's statement. Salt and roots can
     be shared by any number of products. -/
 def pouw (opening : Expr (I prover → Message n))

@@ -1,5 +1,5 @@
 import verity.Exchange.Protocols
-import verity.Constructions.Link
+import evidence.Constructions.Link
 import verity.Message.Bytes
 import NetworkVerifier.Certificate
 

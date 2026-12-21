@@ -5,8 +5,7 @@ import evidence.Examples.Matrix.Measured
     predictable opening. Determine the joint information requirement
     through the last reply. No random challenge hypothesis here. -/
 namespace Verity.Store
-open Accounting Party
-variable {Net : Type}
+open Accounting
 
 def selected (d : Data) : Fin 5 → Bits 8 := Fin.cases (d 1) (fun j => d (block 1 j))
 
@@ -19,30 +18,26 @@ theorem select_expand (five : Fin 5 → Bits 8) : selected (expand five) = five 
   match i with
   | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ => rfl
 
-/-- Report the first read and the opening. The second read repeats
-    the byte at address six, which is also in the opening. -/
-def answers (m : (checks (Net := Net)).order.Messages) : Fin 5 → Bits 8 :=
-  Fin.cases m.1.1.1.2.get (fun j => word (n := 4) (w := 8) m.2.2.2.2.1.get j)
+/-- The first read plus the four-byte opening expose exactly this tuple.
+    The other read at address six repeats one of those four bytes. -/
+def answers (r : Bits 8) (v : Bits 32) : Fin 5 → Bits 8 :=
+  Fin.cases r (word (n := 4) (w := 8) v)
 
-theorem selected_eq (d : Data) (t : (checks (Net := Net)).order.Tape (Obs Net))
-    (m : (checks (Net := Net)).order.Messages)
-    (ok : inspected (Net := Net) (inputs d d (attester 0)) t m) :
-    answers (Net := Net) m = selected d ∧ m.1.1.2.2.get = selected d 3 := by
-  obtain ⟨⟨⟨⟨i,r⟩,⟨j,u⟩⟩,space⟩,⟨s,root,q,v,reads⟩⟩ := m
-  obtain ⟨left,right,_,_,first,_,second,seed,pos,_,_,_,_,bytes⟩ := ok
-  rw [left] at first
-  rw [right] at second
-  rw [seed,pos] at bytes
-  let a : Audit := inputs d d (attester 0)
-  have key : plan a.seed (position a.position) = 1 := by
-    change plan (inputs data data (attester 0)).seed (position (inputs data data (attester 0)).position) = 1
-    decide
-  rw [key] at bytes
-  refine ⟨?_,second⟩
-  funext k
-  cases k using Fin.cases with
-  | zero => exact first
-  | succ i => simp only [answers,selected,Fin.cases_succ]; exact bytes i
+theorem selected_eq (d : Data) (t : Clocks) (r : Bits 8) (root : Bits 146) (v : Bits 32)
+    (first : checkRead (audit d) t 0 ((audit d).query 0) r = true)
+    (opened : checkPass (audit d) t (audit d).seed root (audit d).position v = true) :
+    answers r v = selected d := by
+  have read : (List.finRange 8).all (fun i => r i == d 1 i) = true :=
+    (Bool.and_eq_true_iff.mp first).2
+  have bytes : (List.finRange 4).all (fun j => (List.finRange 8).all fun i =>
+      word (n := 4) (w := 8) v j i == d (block 1 j) i) = true :=
+    (Bool.and_eq_true_iff.mp opened).2
+  funext j
+  cases j using Fin.cases with
+  | zero => exact funext fun i => eq_of_beq (List.all_eq_true.mp read i (List.mem_finRange i))
+  | succ j =>
+    have h := List.all_eq_true.mp bytes j (List.mem_finRange j)
+    exact funext fun i => eq_of_beq (List.all_eq_true.mp h i (List.mem_finRange i))
 
 /-- An information bound for the whole window through the final reply.
     Any family satisfying the two checks on all stores must be able to
@@ -54,12 +49,14 @@ theorem five_required {Op : Nat → Type} {C : CircuitDescription Op} {L : Type}
     (x : Data → C.Trace) (side : Data → Bits c)
     (fresh : ∀ u v, side u = side v → ∀ g, p.supplied devices ticks g → x u g = x v g)
     (read : ({g // p.block devices ticks g} → Bool) → Fin 5 → Bits 8)
-    (observations : ∀ d, ∃ t m, inspected (Net := Net) (inputs d d (attester 0)) t m ∧
-      answers (Net := Net) m = read (C.values (p.block devices ticks) (C.evaluate eval (x d)))) :
+    (observations : ∀ d, ∃ t r root v,
+      checkRead (audit d) t 0 ((audit d).query 0) r = true ∧
+      checkPass (audit d) t (audit d).seed root (audit d).position v = true ∧
+      answers r v = read (C.values (p.block devices ticks) (C.evaluate eval (x d)))) :
     40 ≤ (q.resident devices ticks.lower).length + q.delivered devices ticks + c := by
   have fact (d) : read (C.values (p.block devices ticks) (C.evaluate eval (x d))) = selected d := by
-    obtain ⟨t,m,ok,produced⟩ := observations d
-    exact produced.symm.trans (selected_eq (Net := Net) d t m ok).1
+    obtain ⟨t,r,root,v,one,two,produced⟩ := observations d
+    exact produced.symm.trans (selected_eq d t r root v one two)
   have cap := q.window devices ticks legal eval x (fun _ => True) side (fun u v _ _ => fresh u v)
   apply bytes_required cap expand
   intro u v eq
@@ -71,7 +68,7 @@ theorem five_required {Op : Nat → Type} {C : CircuitDescription Op} {L : Type}
     suffice for all three replies. Set every remaining byte to zero. -/
 theorem five_suffice (d : Data) :
     let kept := expand (selected d)
-    let audit : Audit := inputs d d (attester 0)
+    let audit : Audit := Store.audit d
     let k := plan audit.seed (position audit.position)
     (∀ j, checkRead audit onTime j (audit.query j) (kept (address (audit.query j))) = true) ∧
     checkPass audit onTime audit.seed (receipts kept audit.seed).get audit.position
@@ -81,7 +78,7 @@ theorem five_suffice (d : Data) :
   · intro j
     have keptEq : kept (address (audit.query j)) = if j == 0 then d 1 else d 6 := by
       have addr : address (audit.query j) = if j == 0 then 1 else 6 := by
-        have addr : ∀ l, address ((inputs data data (attester 0)).query l) =
+        have addr : ∀ l, address ((Store.audit data).query l) =
             if l == 0 then 1 else 6 := by decide
         exact addr j
       rw [addr]

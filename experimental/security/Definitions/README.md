@@ -35,7 +35,7 @@ For example, a compact seed may suffice to regenerate a matrix at unrestricted c
 | Relation | What to inspect |
 |---|---|
 | [Registration](Protocols/Registration.lean) and [policy](Protocols/Policy.lean) | Setup fixes the registered values. References select them. The block limit exempts registered primary inputs. |
-| [SPOT](Protocols/SPOT.lean) and [Flock](Protocols/Flock.lean) | One assignment satisfies the sampled equations and openings. The child must prove the exact request. The sampling bound requires the incorrect set to be fixed before the challenge. |
+| [SPOT](Protocols/SPOT.lean) and its child argument | One assignment satisfies the sampled equations and openings. The child must prove the exact request. The sampling bound requires the incorrect set to be fixed before the challenge. |
 | [PoUW](Protocols/PoUW.lean) | Materialization on one run, common sources across inputs, and the extra conditions for counting distinct computed gates. |
 | [PoUS](Protocols/PoUS.lean) | A fresh read bounds successes across addresses. A space bound needs recovery from the charged state. |
 | [PoUB](Protocols/PoUB.lean) | The cache and arrivals suffice for the response. A lower bound on extra bits or receiver work requires a separate cost argument. |

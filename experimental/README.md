@@ -1,8 +1,11 @@
 # Experimental Verity
 
-**Start with the [security definitions](security/Definitions/README.md).** They state what we want a verifier verdict to guarantee about the computation the prover actually ran. The [argument](security/README.md) explains each protocol's contribution and identifies the assumptions.
+**Start with the two layers under review.** Run `bash check.sh --review` with Bash and Lean 4.34.0. The check works with the entire `evidence/` directory removed.
 
-This directory is the standalone refactor. [verity/](verity/README.md) contains the implementation, [security/](security/README.md) contains the mathematical argument, and [evidence/](evidence/README.md) contains runnable examples and integration checks.
+1. [Security goals](security/Definitions/Goals.lean) and [computation](security/Definitions/Computation.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
+2. [Protocol composition](verity/README.md) and [the relations each protocol contributes](security/Definitions/README.md). A single [schedule](verity/Exchange/Schedule.lean) supplies the [runtime](verity/Exchange/Runtime.lean) and [program analysis](security/Proofs/Computation.lean).
+
+The [concrete constructions and workloads](evidence/README.md) exercise these interfaces. They are optional for this review.
 
 ## The argument
 
@@ -22,14 +25,16 @@ The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace
 |---|---|
 | What do we claim, and under what assumptions? | [Definitions](security/Definitions/README.md) |
 | Which statements mention the code that runs? | [Properties](security/Properties) |
-| Which implications has Lean checked? | [Composition proof](security/Proofs/Composition.lean) · [Worked period](security/Proofs/ENFORCEMENT.md) |
-| What do the parties actually compute? | [Circuit language](verity/Circuit/README.md) · [Protocol](verity/README.md) · [Executable period](evidence/Examples/Matrix/Period.lean) |
+| Which implications has Lean checked? | [Composition proof](security/Proofs/Composition.lean) · [Protocol proofs](security/Proofs/Protocols) |
+| What do the parties actually compute? | [Protocol](verity/README.md) · [Circuit language](verity/Circuit/README.md) |
 | How do we test the models? | [Training](security/README.md#what-counts-as-training) · [Inference](../benchmarks/serving/README.md) · [CPU checks](evidence/README.md) |
 
-The reference protocols disclose private values. Production soundness and privacy, the physical assumptions and the empirical training conjecture remain open. The mathematical schedule in [Semantics](verity/Semantics) supports proofs about reference checks. A general correspondence with the [runtime](verity/Exchange/Runtime.lean) remains to be proved.
+The [code-specific statements](security/Properties) cover the connection from prover programs to actual circuits, policy and SPOT request construction. The child argument must establish the exact request. The [worked period](security/Proofs/ENFORCEMENT.md) takes successful local checks and physical observations as premises. Deriving all those checks from the joint verdict remains open. The reference examples disclose private values. Production soundness and privacy and the empirical training conjecture remain open.
 
 ## Reproduce
 
-From this directory with Bash and Lean 4.34.0, run `bash check.sh --definitions` to check just the statements. Use `bash check.sh --review` for the reference period and its core claims. Use `bash check.sh` with `leanc` for all standalone proofs and compiled examples. Each check treats warnings as errors and audits theorem dependencies.
+Use `bash check.sh --definitions` for the statements alone. Each check treats warnings as errors and audits theorem dependencies.
+
+Run `bash check.sh` with `leanc` for the larger accounting proofs, workload examples and compiled periods. The [integration checks](evidence/README.md) also use the surrounding repository.
 
 The optional `TRAINING_PAGE=1 bash check.sh` also compares the calculator and training examples with Lean using Node.js and Python 3.10+.

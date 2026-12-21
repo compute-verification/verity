@@ -4,7 +4,7 @@ import security.Proofs.Training.Shared
    period uses fixed challenges, analyzed separately in Accounting.Period. -/
 set_option autoImplicit false
 namespace Verity.Learning
-open Accounting Party
+open Accounting
 variable {d c : Nat} {Op : Nat → Type} {C : CircuitDescription Op} {L : Type}
   {p : Placement C L} (q : Pebbling p) (devices : L → Prop) (ticks : Std.Rco Nat) (legal : q.Legal)
   (eval : ∀ {k}, Op k → Bits k → Bool) (side : Trial d → Bits c)
@@ -18,7 +18,7 @@ theorem storage (x : Trial d → Fin 8 → C.Trace)
     (fresh : ∀ u v, side u = side v → ∀ i g, p.supplied devices ticks g → x u i g = x v i g)
     (reply : Fin 8 → ({g // p.block devices ticks g} → Bool) → Bits 8)
     (one : Trial d → Fin 8 → Prop)
-    (verified : ∀ w i, one w i → ∃ t, Store.checkRead (Store.inputs w.1 w.1 (attester 0))
+    (verified : ∀ w i, one w i → ∃ t, Store.checkRead (Store.audit w.1)
       t 0 (Store.query i) (reply i (C.values (p.block devices ticks) (C.evaluate eval (x w i)))) = true) :
     let B := (q.resident devices ticks.lower).length + q.delivered devices ticks + (q.later devices ticks).length*7 + c
     hits (product (trials d) (List.finRange 8)) (fun z => one z.1 z.2 ∧
@@ -60,7 +60,7 @@ theorem bandwidth (x : Trial d → C.Trace)
     (fresh : ∀ u v, side u = side v → ∀ g, p.supplied devices ticks g → x u g = x v g)
     (publish : ({g // p.block devices ticks g} → Bool) → Bits 146)
     (seed : Bits 8) (one : Trial d → Bool → Prop)
-    (verified : ∀ w j, one w j → ∃ t v, Store.checkPass (Store.inputs w.1 w.1 (attester 0))
+    (verified : ∀ w j, one w j → ∃ t v, Store.checkPass (Store.audit w.1)
       t seed (publish (C.values (p.block devices ticks) (C.evaluate eval (x w)))) (fun _ => j) v = true) :
     let B := (q.resident devices ticks.lower).length + q.delivered devices ticks + c
     hits (product (trials d) [false,true]) (fun z => one z.1 z.2 ∧

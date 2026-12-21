@@ -1,6 +1,16 @@
 # What a verifier verdict establishes
 
-**Read [Definitions](Definitions/README.md) first.** [Properties](Properties) states which checks in the code imply those claims. [Proofs](Proofs) contains the derivations, specialized accounting arguments and counterexamples. The statements below identify where further premises enter.
+**Read [Definitions](Definitions/README.md) first.** These are the mathematical claims to review. [Properties](Properties) states what particular functions establish. [Proofs](Proofs) contains the derivations. A successful build checks the implications, including any explicit assumptions.
+
+| Implementation | What Lean checks | What still needs justification |
+|---|---|---|
+| [Computation](Properties/Computation.lean) | [A realized program reproduces the sends and cannot use future inputs](Proofs/Computation.lean) | Honest delivery, the initial information and freshness of inputs. This covers complete exchanges. |
+| [Policy](Properties/Policy.lean) | [Block and input limits](Proofs/Protocols/Policy.lean) | Which inputs are registered and what values they have |
+| [SPOT](Properties/SPOT.lean) | [The request uses the first challenge, intermediate commitment and second challenge in order](Proofs/Protocols/SPOT.lean) | Binding before sampling and the distribution of challenges |
+
+An optional [proof protocol](../evidence/Constructions/Flock/Properties.lean) specializes the [child obligation](Definitions/Protocols/SPOT.lean). Its [checkpoint theorem](../evidence/Constructions/Flock/Proofs.lean) assumes soundness of the supplied check.
+
+The [period theorem](Proofs/Protocols/Period.lean) combines explicit error bounds. The [worked example](Proofs/ENFORCEMENT.md) shows what follows from successful local checks. Establishing all those premises from the composed verifier decision is still open.
 
 Write $X\xrightarrow{c,k}Y$ when one fixed circuit can recover $Y$ from $X$ throughout the chosen family with at most $c$ gates and $k$ additional bits per run. Write $X\xrightarrow{\infty,0}Y$ for unrestricted recovery with zero additional bits. This second relation applies directly to histories and observations. See [the notation and input conventions](Definitions/README.md#one-notation-for-recovery).
 
@@ -34,7 +44,7 @@ $$r_a(\hat g)=i \implies \hat\tau(\hat g)=\theta(i).$$
 
 The reference may name an input or a computed output. Two gates referring to the same entry agree, even across periods with different gate numbers. Naming an output says nothing about whether its producing equation holds. Registering newly computed values after setup would require an explicit policy for additions and when they take effect. Earlier work would still count. Reusing a proof about an earlier block also requires that the [old wiring and values](../verity/Circuit/Growth.lean) agree wherever that proof depends on them. A wire from an earlier result keeps its ordinary meaning.
 
-[Policy](Definitions/Protocols/Policy.lean) exempts only referenced primary inputs from the limit of $k$ distinct external sources per block. A computed source in another block still counts. The [matrix verifier](../evidence/Examples/Matrix/Run.lean) compares four commitments with the setup record. In this transparent encoding, equality of commitments implies equality of values. The theorem assumes the verifier receives its record from setup and allows arbitrary later transcripts. [The joint proof](Proofs/Accounting/Enforced.lean) identifies the same four values in the bandwidth opening. Establishing their use by the actual multiplication is a separate obligation.
+[Policy](Definitions/Protocols/Policy.lean) exempts only referenced primary inputs from the limit of $k$ distinct external sources per block. A computed source in another block still counts. The [matrix verifier](../evidence/Examples/Matrix/Run.lean) compares four commitments with the setup record. In this transparent encoding, equality of commitments implies equality of values. Setup supplies this record. [The joint proof](Proofs/Accounting/Enforced.lean) identifies the same four values in the bandwidth opening. Establishing their use by the actual multiplication is a separate obligation.
 
 **Choice matters.** With 0 and 1 registered, a single advice bit can select either value even at $k=0$. For fixed $\theta$ and public parameters, if $a$ has at most $2^r$ possibilities, any tuple of registered reads selected by that advice has at most $2^r$ possibilities jointly.
 
@@ -50,7 +60,7 @@ For each monitored direction and tick, $L$ lists the actual source gates deliver
 
 $$\hat L=[\hat g_1,\ldots,\hat g_m]\quad\implies\quad \tau[L]=F(\hat g_1)\Vert\cdots\Vert F(\hat g_m).$$
 
-[The relation](Definitions/Protocols/Network.lean) preserves order, repeated transfers and empty ticks. The [reference schedule](../verity/Constructions/Link.lean) sends one existing commitment every other tick. Its frame contains a value byte and a blinding byte. The [port theorem](Proofs/Accounting/Network.lean) requires an authentic report, an accurate observation of the directed link and the specified clock and queue behavior. To cover every incoming bit, also account for all other routes.
+[The relation](Definitions/Protocols/Network.lean) preserves order, repeated transfers and empty ticks. The [reference schedule](../evidence/Constructions/Link.lean) sends one existing commitment every other tick. Its frame contains a value byte and a blinding byte. The [port argument](Proofs/Accounting/Network.lean) takes accurate observation of the directed link as a premise. [Combining the checks](Proofs/Accounting/Enforced.lean) also requires the local report check, the clock and queue behavior and coverage of every incoming route.
 
 ## 3. SPOT and its argument
 
@@ -58,7 +68,7 @@ The decoder specifies blocks. Their boundary values all come from one $\hat\tau$
 
 $$\langle P,V\rangle=1 \implies S\cap M=\varnothing$$
 
-up to the [child argument's error](Definitions/Protocols/Flock.lean). The child must establish the exact statement selected by its parent. [Sampling](Definitions/Protocols/SPOT.lean) needs $M$ fixed before the challenge. In the [four-product example](../evidence/Examples/Matrix/Sampling.lean), sampling two adjacent tiles with a uniform start misses a nonempty $M$ with probability at most $1/2$.
+up to the [child argument's error](Definitions/Protocols/SPOT.lean). The child must establish the exact statement selected by its parent. [Sampling](Definitions/Protocols/SPOT.lean) needs $M$ fixed before the challenge. In the [four-product example](../evidence/Examples/Matrix/Sampling.lean), sampling two adjacent tiles with a uniform start misses a nonempty $M$ with probability at most $1/2$.
 
 ## 4. PoUW
 
@@ -74,7 +84,7 @@ $$\forall i,\qquad \tau_x(g_i)=z_i(x).$$
 
 $$\forall i,\quad\exists g_i\in S,\quad\forall x\in X,\qquad \tau_x(g_i)=z_i(x).$$
 
-[match_inputs](Definitions/Protocols/PoUW.lean) proves this when the same source positions in $S$ materialize the tuple throughout $X$. Take $S=C$ for a claim about the whole circuit. If the source changes with the salt, or the unrolling changes, this deduction needs a separate argument. The construction must justify the size of $X$ and which inputs vary.
+[match_inputs](Proofs/Protocols/PoUW.lean) proves this when the same source positions in $S$ materialize the tuple throughout $X$. Take $S=C$ for a claim about the whole circuit. If the source changes with the salt, or the unrolling changes, this deduction needs a separate argument. The construction must justify the size of $X$ and which inputs vary.
 
 **3. Joint complexity.** Let $R$ supply every input entering $S$ through fixed wires. Let $\mathrm{CC}_X(z\mid R)$ be the minimum number of computed gates needed to produce the entire tuple from $R$ throughout $X$, in the same gate basis. Then
 
@@ -86,7 +96,7 @@ The right inequality gives $R\xrightarrow{|S|,0}z$ when $|S|$ counts the compute
 
 ### How SPOT and PoUW compose
 
-For a particular output bit, let $z$ be the claimed bit and $f$ the bit the specified operation should produce from its declared operands. On the same runs, [compose two equalities](Definitions/Protocols/PoUW.lean)
+For a particular output bit, let $z$ be the claimed bit and $f$ the bit the specified operation should produce from its declared operands. On the same runs, [compose two equalities](Proofs/Protocols/PoUW.lean)
 
 $$\underbrace{\tau(g)=z}_{\text{actual source}}\quad\land\quad
   \underbrace{z=f}_{\text{declared equation}}\quad\Longrightarrow\quad \tau(g)=f.$$
@@ -94,8 +104,8 @@ $$\underbrace{\tau(g)=z}_{\text{actual source}}\quad\land\quad
 The first equality needs evidence about the actual computation. The second needs correctness of the relevant equations. The conclusion preserves exactly the restrictions already proved on $g$. In particular, a delivery can identify a source without showing that the receiver computed the bit.
 
 * **One multiplication.** [The matrix proof](Proofs/Accounting/Enforced.lean) treats the salted product and the ordinary result separately. Only the corresponding output positions need to match. For a fixed delivery schedule, sampling the same tile throughout the family suffices for that tile.
-* **Changing samples.** [The four-tile theorem](Proofs/Examples/Security.lean) uses one event for both forms and all four tiles. With a sound child, at most half of all equally weighted trials yield a positive verdict with any incorrect tile. Add the count of positive verdicts missing the required observation. The source match is a separate premise. Prove distinctness on the remaining runs before adding work credits. This bound alone does not guarantee that any runs remain.
-* **Across periods.** A product may be correct on its supplied operands even if an earlier operand is incorrect. For the intended chain product, [follow the wires](Proofs/Examples/Influence.lean) and exclude outputs whose paths intersect possible errors. The [two-period example](Proofs/Examples/Fanout.lean) changes one earlier result. All four later equations hold, yet zero, two or four final values differ depending on the later operands.
+* **Changing samples.** The [four-tile example](../evidence/Examples/Matrix/Sampling.lean) counts misses for one fixed incorrect set per history. [Sampling](Proofs/Protocols/SPOT.lean) takes the child implication as a premise. A bound on the number of missed equations cannot identify an actual source.
+* **Across periods.** A later equation may hold on an incorrect earlier operand. To infer an intended result, justify the inputs along the entire path, including uses of earlier outputs.
 * **Counting work.** In the [transparent example](Proofs/Examples/Realized.lean) even the correct salted and ordinary product bits can all come from primary inputs. In a [separate Boolean example](Proofs/Examples/SharedWork.lean) eight nominated positions share two computed gates. Neither example prices a hardware multiplication.
 
 ## 5. PoUS

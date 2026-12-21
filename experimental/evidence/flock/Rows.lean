@@ -1,6 +1,5 @@
-import verity.Semantics.SPOT
 import Flock.WitnessZk
-import verity.Constructions.Flock.Row
+import evidence.Constructions.Flock.Row
 import evidence.Examples.RoPE
 
 /- Independent check for this one RoPE layout. Every one of the 32 heads
@@ -77,8 +76,8 @@ theorem sampled {t : Flock.Stmt} {body : ByteArray} {heads : Heads}
     (correct : Fin 32 → Trace → Prop) (τ : Trace)
     (openings : ∀ i p, commit (project heads (values τ) i p) (project heads (salts τ) i p) = some (fixed t i p))
     (equations : ∀ i, correct (heads i) τ) :
-    Verity.SPOT.sampled heads (fun h w => ∀ p,
-      commit (values w (row h p)) (salts w (row h p)) = some (original body (row h p))) correct :=
+    ∃ w, ∀ i, (∀ p,
+      commit (values w (row (heads i) p)) (salts w (row (heads i) p)) = some (original body (row (heads i) p))) ∧ correct (heads i) w :=
   ⟨τ,fun i => ⟨fun p => (openings i p).trans (congrArg some (correspondence same i p)),equations i⟩⟩
 
 #print axioms sampled

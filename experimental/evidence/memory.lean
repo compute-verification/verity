@@ -1,10 +1,13 @@
 import security.Proofs.Accounting.Fixed
+import evidence.Examples.Matrix.Period
 open Verity Verity.Store
 
 -- Cross-check the combined executable, including message routing and reports.
 def demo (d kept : Data) : Bool :=
-  let a := checks (Net := Unit)
-  a.run (inputs kept d) (a.order.assign (observe () onTime) (fun _ => false))
+  let a := Exchange.build Exchange.Matrix.devices
+  let input := Exchange.Matrix.inputs d (fun _ => Vector.replicate 16 ⟨fun _ => false, fun _ => false⟩)
+    kept onTime (fun _ => [])
+  (a.simulate Exchange.parties input (fun _ _ => none)).toOption.any fun r => r.verdict == some true
 
 #eval show IO Unit from do
   let retained := expand (selected data)

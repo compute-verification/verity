@@ -21,7 +21,7 @@ one P  ───────────────────────→ 
 | During that round’s sends | Earlier information, including P’s own work. The schedule requests a number of transmissions. P supplies their values. |
 | After every send in that round | Challenges and ordinary messages addressed to P, with their sender. Messages between other parties stay hidden. |
 
-[Interaction](Interaction.lean) projects serial schedules by concatenation and aligns parallel children by round. Each step of P may use any information **already available to that party**, including across children. The scoped functions in the honest protocol have their own narrower inputs. [A transcript is possible](../Definitions/Computation.lean) only if P finishes the bounded session, its ordered sends match, and the other parties obey their scheduled functions on the same transcript and tape. A mismatched delivery, missing send or unfinished session fails replay.
+[Computation](../Properties/Computation.lean) reads the packets in the [runtime](../../verity/Exchange/Runtime.lean) exchange at the prover’s endpoint. A prover may use all its earlier information across children. The reference message functions read only their explicit dependencies. [Realizes](../Properties/Computation.lean) requires a complete exchange with honest delivery, a replay of P whose sends match, and execution of the other parties’ functions with those replies. [The proof](Computation.lean) covers complete sessions. Aborts still count in the security experiment.
 
 [Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating C(w) on its input gates yields τ(w) and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
 
@@ -43,7 +43,7 @@ Keep a single placement and copy schedule for all claims about a given run. The 
 
 ## The adaptive matrix result
 
-[Matrix.program_enforces and Learning.from_program](Training/Adaptive.lean) specialize the argument to one fixed P across the 184-bit prediction experiment in [the one-period example](ENFORCEMENT.md). On every counted run, P realizes the transcript, the verifier returns one and the proof and physical hypotheses hold. The network bound counts at most 2²⁰² distinct delivery histories, even with a different circuit, placement and copy schedule per trial. Each run has 256 delivered bits.
+[Learning.adaptive](Training/Adaptive.lean) allows a different circuit, placement and copy schedule per trial. It assumes that every counted trial meets [the joint requirements](Accounting/Enforced.lean). The [channel bound](Accounting/Receiver.lean) gives at most 2²⁰² distinct delivery histories of 256 bits each. Applying this to one prover requires both a realization of the exchange and justification of those requirements.
 
 Let Z be additional information with at most K possibilities. Require that equal frames and Z imply equal five-byte replies, and, for the same store, equal predictors. These two implications specify what the hardware model must justify. They allow arbitrary internal variation that has no additional observable effect.
 
@@ -75,7 +75,7 @@ On real hardware the remaining obligation is to justify the step equation and th
 
 ## Using one observation across the resource claims
 
-[Three Lean applications](Examples/Capacity.lean) use [the same counting rules](Accounting/Capacity.lean).
+Use the [same counting rules](Accounting/Capacity.lean) in each of these cases.
 
 * **One program.** If the receiving device holds up to s bits and the other inputs have H possibilities, the 184-bit example above permits K = (2^(s+1) − 1) H. Use a smaller joint K if available. Indexed addresses and instructions must be determined by the record or included in H.
 * **Consecutive periods.** With registration drawn from at most 2^r choices, the matrix link over m periods permits at most 2^(r+192m) delivery histories. Multiply by the starting-state and other-input bound once for the whole window to bound all outputs together with final storage. There is one uninterrupted run with the same registration. An intervening reset or a newly supplied value must be included. This statement concerns network information and carries no repeated sampling guarantee.

@@ -1,86 +1,61 @@
-import security.Proofs.Interaction
+import security.Properties.Computation
+import security.Proofs.Unroll
 
-/-! The actual circuit is unroll q. P determines its gates as inputs arrive.
-    Its trace τ is evaluated from those inputs. Values claimed for the
-    declared circuit D are separate and may be incorrect. -/
-set_option autoImplicit false
 namespace Verity.Program
-open Party
+open Exchange (verifier)
+variable {I : Exchange.Inputs}
 
-variable {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (initial : Fin n → Initial × Bool) (fresh : Nat → List Fresh)
-    {O X Y : Inputs} (a : Protocol O X Y) (x : ∀ p, p ≠ prover → X p) (t : a.order.Tape O)
-    (m : a.order.Messages)
+theorem round_count (a : Exchange.Protocol I verifier) (sent : Exchange.History) :
+    (rounds a sent).length = a.rounds := by simp [rounds]
 
-/-- No use of the reference prover's functions. The experiment must tie
-    initial data and local deliveries to the allowed sources. -/
-def Realizes (q : State eval) : Prop :=
-  replay eval P initial fresh a m = some q ∧
-  ∀ p (other : p ≠ prover), a.order.sent p (a.sends p (x p other)) t (a.order.visible p m)
+variable {Op : Nat → Type} {n : Nat}
+    {eval : ∀ {k}, Op k → Bits k → Bool}
+    {P : Program Op n} {initial : Fin n → Initial × Bool} {fresh : Nat → List Fresh}
+    {a : Exchange.Protocol I verifier} {names : List Exchange.Party}
+    {x : ∀ p, Nat → I p} {t : Exchange.Party → Exchange.Fresh} {m : Exchange.Run}
+    {h : Σ k, History Op k}
 
-variable {eval P initial fresh a x t m} {q : State eval}
-
-theorem Realizes.path (h : Realizes eval P initial fresh a x t m q) :
-    run (start eval P initial) (events (rounds a.order m) fresh) = some q ∧
-      q.history.sent = (rounds a.order m).flatMap Round.outgoing := by
-  have ok := h.1
-  simp only [replay,Option.filter] at ok
-  split at ok
-  · split at ok
-    · rename_i good
-      cases Option.some.inj ok
-      exact ⟨by assumption,eq_of_beq (Bool.and_eq_true_iff.mp good).2⟩
+theorem Realizes.path (ok : Realizes eval P initial fresh a names x t m h) :
+    (∃ q : State eval, run (start eval P initial) (events (rounds a m.sent) fresh) = some q ∧
+      (⟨_,q.history⟩ : Σ k, History Op k) = h) ∧
+    h.2.sent = (rounds a m.sent).flatMap Round.outgoing := by
+  have played := ok.1
+  unfold replay at played
+  split at played <;> try contradiction
+  simp only [Option.filter] at played
+  split at played
+  · split at played
+    · rename_i actual good
+      cases Option.some.inj played
+      exact ⟨execute_path eval P initial _ actual,eq_of_beq good⟩
     · contradiction
   · contradiction
 
-/-- The completed transcript yields exactly the history in the definition,
-    even for a prover that uses none of the reference message functions. -/
-theorem Realizes.execute (h : Realizes eval P initial fresh a x t m q) :
-    Program.execute eval P (.start initial) (events (rounds a.order m) fresh) =
-      some ⟨_, q.history⟩ := by
-  apply execute_eq eval P initial _ h.path.1
-  have ok := h.1
-  simp only [replay, Option.filter] at ok
-  split at ok
-  · split at ok
-    · rename_i good
-      cases Option.some.inj ok
-      exact (Bool.and_eq_true_iff.mp good).1
-    · contradiction
-  · contradiction
-
-theorem Realizes.outputs (h : Realizes eval P initial fresh a x t m q) :
-    List.ofFn ((unroll q).evaluate eval q.history.inputs ∘ (unroll q).output) =
-      (rounds a.order m).flatMap Round.outgoing := by
-  exact (execution q).trans h.path.2
+theorem Realizes.outputs (ok : Realizes eval P initial fresh a names x t m h) :
+    List.ofFn (h.2.circuit.evaluate eval h.2.inputs ∘ h.2.circuit.output) =
+      (rounds a m.sent).flatMap Round.outgoing := by
+  obtain ⟨⟨q,_,rfl⟩,same⟩ := ok.path
+  exact (execution q).trans same
 
 /-- Compare two transcripts of the same program. All transmissions up
     to a shared local input prefix agree, regardless of future traffic. -/
-theorem Realizes.before {other : a.order.Messages} {later : State eval}
-    {x' : ∀ p, p ≠ prover → X p} {t' : a.order.Tape O} {fresh' : Nat → List Fresh}
-    (l : Realizes eval P initial fresh a x t m q)
-    (r : Realizes eval P initial fresh' a x' t' other later)
+theorem Realizes.before {other : Exchange.Run} {later : Σ k, History Op k}
+    {x' : ∀ p, Nat → I p} {t' : Exchange.Party → Exchange.Fresh} {fresh' : Nat → List Fresh}
+    (l : Realizes eval P initial fresh a names x t m h)
+    (r : Realizes eval P initial fresh' a names x' t' other later)
     (past : List Event)
-    (left : past <+: events (rounds a.order m) fresh)
-    (right : past <+: events (rounds a.order other) fresh') :
-    ((rounds a.order m).flatMap Round.outgoing).take (sends past) =
-    ((rounds a.order other).flatMap Round.outgoing).take (sends past) := by
+    (left : past <+: events (rounds a m.sent) fresh)
+    (right : past <+: events (rounds a other.sent) fresh') :
+    ((rounds a m.sent).flatMap Round.outgoing).take (sends past) =
+    ((rounds a other.sent).flatMap Round.outgoing).take (sends past) := by
   obtain ⟨u,hu⟩ := left
   obtain ⟨v,hv⟩ := right
-  obtain ⟨a1,b1⟩ := l.path
-  obtain ⟨a2,b2⟩ := r.path
+  obtain ⟨⟨_,a1,rfl⟩,b1⟩ := l.path
+  obtain ⟨⟨_,a2,rfl⟩,b2⟩ := r.path
   rw [← hu] at a1
   rw [← hv] at a2
   obtain ⟨mid,h,_,_⟩ := causal_prefix a1 a2
+  dsimp only at b1 b2
   rw [← b1,← b2,Program.before h a1,Program.before h a2]
-
-variable (eval P initial fresh a x t)
-
-/-- A successful path witnesses a property of C with its unique evaluation.
-    The experiment also includes runs for which no such path exists. -/
-def violation (prohibited : (C : CircuitDescription Op) → C.Trace → Prop) : Prop :=
-  ∃ (m : a.order.Messages) (q : State eval), Realizes eval P initial fresh a x t m q ∧
-    a.verify (x verifier (by decide)) (a.order.visible verifier m) = true ∧
-    prohibited (unroll q) ((unroll q).evaluate eval q.history.inputs)
 
 end Verity.Program

@@ -1,7 +1,6 @@
-import verity.Semantics.Devices
+import verity.Message.Basic
 
 namespace Verity.Traffic
-open Party
 
 /-- The public schedule for one period assigns a distinct slot to every
     frame on a directed link. Lanes distinguish simultaneous releases. -/
@@ -15,15 +14,6 @@ structure Slot where
     the payload alone. Equal frames in distinct slots remain distinct. -/
 def check (slots : List Slot) (width : Nat) (declared report : Bits (slots.length * width)) : Bool :=
   decide (0 < width ∧ slots.Nodup ∧ ∀ i, declared i = report i)
-
-variable {X O : Inputs} (slots : List Slot) (width : Nat)
-  (record : X (attester 1) → O (attester 1) → Message (slots.length * width))
-  (declared : X verifier → Bits (slots.length * width))
-
-/-- Only the attester obtains the measurement. The verifier computes
-    the expected payload from its own local input. -/
-def protocol : Protocol O X Done :=
-  Network.protocol _ record fun x => check slots width (declared x)
 
 theorem accounted (a b : Bits (slots.length * width)) :
     check slots width a b = true ↔ 0 < width ∧ slots.Nodup ∧ a = b := by

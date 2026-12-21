@@ -1,6 +1,6 @@
 import Store
-import verity.Constructions.Accounting.Compute
-import verity.Constructions.Accounting.Network
+import evidence.Constructions.Accounting.Compute
+import evidence.Constructions.Accounting.Network
 
 open Verity
 

@@ -29,7 +29,7 @@ theorem receipt_bound (worlds : List (Data × X)) (unique : worlds.Nodup)
     (seed : Bits 8) (seen : Data × X → K) (root : Data × X → Bits 146)
     (pass : Data × X → Bool → Bool)
     (evidence : ∀ w b, pass w b = true → ∃ t v, checkPass
-      (inputs w.1 w.1 (.attester 0)) t seed (root w) (fun _ => b) v = true)
+      (audit w.1) t seed (root w) (fun _ => b) v = true)
     (limit : possibilities (both pass) seen N)
     (early : ∀ u v, both pass u → both pass v → seen u = seen v → root u = root v)
     (target : ∀ u v, both pass u → both pass v → seen u = seen v → u.1 = v.1 → u.2 = v.2) :
@@ -38,7 +38,7 @@ theorem receipt_bound (worlds : List (Data × X)) (unique : worlds.Nodup)
     have replies (b : Bool) := evidence w b (ok b)
     let t := fun b => (replies b).choose
     let v := fun b => (replies b).choose_spec.choose
-    exact root_fixed (inputs w.1 w.1 (.attester 0)) seed (root w) t v
+    exact root_fixed (audit w.1) seed (root w) t v
       (fun b => (replies b).choose_spec.choose_spec)
   apply memory worlds unique limit (ambiguity _) root early _ target
   intro u v a b same tail

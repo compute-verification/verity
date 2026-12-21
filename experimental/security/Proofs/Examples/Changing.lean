@@ -1,4 +1,4 @@
-import security.Proofs.Examples.Sampling
+import security.Proofs.Examples.Salted
 
 namespace Verity.Example.Changing
 open Salted

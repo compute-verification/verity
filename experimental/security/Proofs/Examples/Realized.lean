@@ -140,7 +140,7 @@ theorem possible : prohibitedAtPort encode (fun _ r => predict (decode r)) := by
   simp only [List.countP_true,trial_size]
   decide
 
-/-- Apply with_tiles. Even allowing a quarter of all trials to refuse,
+/-- Apply under_tiles. Even allowing a quarter of all trials to refuse,
     joint success plus all refusals is strictly below one half. -/
 theorem impossible (send : Trial 184 → Bits 256)
     (model : Store.Data → Record → Bits 184 → Bool) (one : Trial 184 → Prop)

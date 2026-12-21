@@ -6,7 +6,7 @@ import evidence.Examples.Matrix.Run
 namespace Exchange.Matrix
 open Verity (Bits Message)
 open Verity.Matrix
-open Verity hiding Bits Inputs Party Protocol Message
+open Verity hiding Bits Message
 
 structure Witness where
   compute : Private
@@ -30,7 +30,7 @@ def devices : Script Input Unit := do
 
 def traffic (roots : Expr Verity.Matrix.Payload) : Script Input Unit :=
   attestation network (pure Link.report)
-    ((fun d r _ => List.ofFn r == List.ofFn (Link.report (Link.expected (k := 16) d)).get)
+    ((fun d r _ => Link.check (k := 16) d r)
       <$> roots)
 
 private def plain {I : Inputs} (claim : Expr (I verifier → Request))
@@ -76,7 +76,7 @@ def period (proof : Proof) : Script Input Unit := do
 def inputs (setup : Store.Data) (w : Private) (resident : Store.Data)
     (clock : Store.Clocks) (net : Net) : ∀ p, Nat → Input p :=
   fun p _ => assign (⟨w,resident⟩ : Witness) (register setup)
-    (⟨Store.inputs resident setup (.attester 0),clock⟩ : Monitor) net p
+    (⟨Store.audit setup,clock⟩ : Monitor) net p
 
 def runWith (proof : Proof) (setup : Store.Data) (salt : Bits 8) (i : Fin 4) (coin : Bool)
     (w : Private) (resident : Store.Data) (clock : Store.Clocks) (net : Net) : Bool :=

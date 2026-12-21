@@ -1,6 +1,5 @@
 import evidence.Examples.Matrix.Circuit
-import verity.Constructions.Rows
-import verity.Semantics.SPOT
+import evidence.Constructions.Rows
 
 namespace Verity.Accounting
 
@@ -89,12 +88,5 @@ theorem selected {s : Request} {a : Answer} (ok : relation s a = true) (j : Fin 
   apply (check_iff ..).mp
   rw [funext reads]
   exact List.all_eq_true.mp tiles j (List.mem_finRange _)
-
-theorem sampled {s : Request} (ok : hasWitness relation s) :
-    SPOT.sampled (pair s.start)
-      (fun t τ => ∀ k, τ (ports t k) = recover s.declaration (ports t k))
-      (correct s.declaration.salt) := by
-  obtain ⟨_,h⟩ := ok
-  exact ⟨recover s.declaration, fun j => ⟨fun _ => rfl,selected h j⟩⟩
 
 end Verity.Matrix

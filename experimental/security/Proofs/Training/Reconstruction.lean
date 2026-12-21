@@ -1,5 +1,4 @@
 import security.Proofs.Causality
-import verity.Semantics.Protocol
 import security.Proofs.Accounting.Compute.Conditional
 import verity.Constructions.Policy
 
