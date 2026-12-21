@@ -474,7 +474,7 @@ def test_stock_only_gate_checks_live_results_before_cleanup(tmp_path, monkeypatc
     j.workloads = ",".join(["1x256x1"] * 4)
     listed = F.traffic.workloads(j.workloads, prompt_profile=j.prompt_profile)
     traffic = F.traffic.Traffic(model="m", vocabulary=154880, prefix_policy="isolated",
-                                transform=lambda ids: list(reversed(ids)))
+                                transform=lambda _, ids: list(reversed(ids)))
     rows = traffic.preview(listed, None, warmup=True)
     for w, row in zip(listed, rows, strict=True):
         row.update(workload=w._asdict(), warmup_s=1, served=dict(requests=1, output_tokens=1, wall_s=1,

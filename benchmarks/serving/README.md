@@ -53,10 +53,28 @@ python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokeniz
 ~~~
 
 Run the round-trip regression with `GLM53_TOKENIZER_JSON=DIR/tokenizer.json python -m pytest tests/benchmarks/serving/test_prompts.py`.
-Only this profile needs the `tokenizers` package and the pinned GLM-5.3 tokenizer for CPU preview.
+Both readable profiles need the `tokenizers` package and the pinned GLM-5.3 tokenizer for CPU preview.
 The live runner reads it from the checkpoint. A mismatched file, wrong shape or special token
 fails the run. The profile is part of launch provenance. Uniform and readable passes cannot
 form a performance pair.
+
+### Multi-token extraction control
+
+Use `--prompt-profile extract` with `Rx256x32` to ask for all 16 destinations in
+dock order. For identical source tokens, `shipping` and `extract` use the same
+manifest. Only the question and answer prefix change. The pinned tokenizer must
+encode the prompt in 256 tokens and the reference list in 32 more, including
+the final period. The reference checks the fixture. It never enters the request,
+constrains generation or substitutes for comparing the actual emitted token IDs.
+A stable wrong answer can still pass a repeatability check.
+
+~~~sh
+python -m benchmarks.serving.traffic --vocabulary 154880 --tokenizer DIR/tokenizer.json \
+  --workloads 1x256x32,1x256x32,1x256x32 --prompt-profile extract \
+  --prefix-policy isolated --response-mode stream
+~~~
+
+### Comparing prompt profiles
 
 To test whether repeat drift depends on input content, pass one profile per workload.
 This example runs four conditions in forward then reverse order on one engine per arm.
