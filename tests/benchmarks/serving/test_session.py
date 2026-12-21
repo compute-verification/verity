@@ -664,3 +664,20 @@ def test_client_limit_reaches_all_local_arms_and_both_figures_checks(tmp_path, m
                    "--checkpoint", str(tmp_path), "--phases", "plain settings record figures",
                    "--workloads", "8x256x32,8x256x32", "--max-concurrency", "1",
                    "--prompt-profile", "extract", "--require-paired", "--require-recorder-pairs"]) == 0
+
+
+def test_resume_interval_reaches_each_arm_and_replay(tmp_path, monkeypatch):
+    def check(j, env):
+        assert j.workloads == "4x16x24@2/4,1x64x24@1/4"
+        assert j.resume_every == 4
+        return 0
+
+    monkeypatch.setattr(F.Job, "__call__", check)
+    args = ["job", "--out", str(tmp_path), "--job", "resume", "--configuration", HUB,
+            "--checkpoint", str(tmp_path), "--max-concurrency", "2", "--resume-every", "4"]
+    with pytest.raises(SystemExit, match="in order"):
+        F.main([*args, "--phases", "record replay"])
+    args.extend(["--phases", "record close replay"])
+    with pytest.raises(ValueError, match="without"):
+        F.main([*args, "--workloads", "1x1x2/8"])
+    assert F.main([*args, "--workloads", "4x16x24,1x64x24"]) == 0

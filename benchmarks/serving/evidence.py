@@ -170,16 +170,20 @@ def replay_totals(figure: Any) -> ReplayTotals | None:
 
 
 def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mapping[str, Any]],
-                    replays: Sequence[Mapping[str, Any]], world: int, *, store: Path | None = None) -> str | None:
+                    replays: Sequence[Mapping[str, Any]], world: int, *, store: Path | None = None,
+                    resume_every: int | None = None) -> str | None:
     """Recheck published rows against the measured epochs, rank count and HTTP output totals.
 
     The replay checks IDs against recorded emissions. This audit checks coverage
     independently of aggregate pass flags. Pass the store to check HTTP outputs against
     emitted sequences as well. Without it the result covers rank rows and counts only.
-    Circuit precheck is a separate result.
+    With resume_every, require the exact block schedule and each measured completion
+    to span a boundary. Circuit precheck is a separate result.
     """
     if type(world) is not int or world < 1:
         return "missing tensor parallel size"
+    if resume_every is not None and (type(resume_every) is not int or resume_every < 1 or store is None):
+        return "resume audit needs a positive step interval and the recording store"
     epochs = [r.get("epoch") for r in records]
     if not epochs or any(type(n) is not int or n < 0 for n in epochs) or len(set(epochs)) != len(epochs):
         return "missing or duplicate measured epoch"
@@ -218,6 +222,8 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
                     or type(expected.get("replay_block")) is not int or not isinstance(expected.get("by_rank"), list)
                     or len(expected["by_rank"]) != world or any(type(n) is not int or n < 1 for n in expected["by_rank"])):
                 return f"{label} invalid close plan for step {step}"
+            if resume_every is not None and expected["replay_block"] != step // resume_every:
+                return f"{label} unexpected replay block for step {step}"
         counts: dict[int, int] = {}
         for r in rows:
             expected = plan[r.step]
@@ -237,7 +243,7 @@ def replay_evidence(records: Sequence[Mapping[str, Any]], closed: Sequence[Mappi
                     digest = hashlib.file_digest(f, "sha256").hexdigest()
                 if close.get("advice_sha256") != digest or replay.get("advice_sha256") != digest:
                     return f"{label} close or replay does not match posted advice"
-                emissions.verify(directory, record, counts)
+                emissions.verify(directory, record, counts, resume_every=resume_every)
             except (OSError, ValueError) as e:
                 return f"{label} {e}"
         launches = sum(r.planned for r in rows)

@@ -370,6 +370,7 @@ class Job:
     rate: float = 0.0
     rates: str = ""
     timing_seed: int = 0
+    resume_every: int | None = None
     hook_control: bool = False
     require_paired: bool = False
     require_recorder_pairs: bool = False
@@ -460,8 +461,9 @@ class Job:
             if selectors is None:
                 return "the selectors' build (phase build)"
             partial = ["--partial-close", str(self.out / "close" / "close.json")] if self.partial_close() else []
+            resume = ["--resume-every", str(self.resume_every)] if self.resume_every is not None else []
             return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
-                    self.blocks, "--out", str(self.out / "replay"), *partial], serving, [store / "replay.json"]
+                    self.blocks, "--out", str(self.out / "replay"), *partial, *resume], serving, [store / "replay.json"]
         use_plain = not self.require_recorder_pairs or "plain" in self.phases
         return [py, script, "figures", *(["--store", str(store)] if store else []),
                 *(["--plain", str(self.plain())] if use_plain else []),
@@ -624,6 +626,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--resume-every", type=int, help="record a boundary every N steps and verify each request spans blocks")
     s.add_argument("--max-concurrency", type=int, help="cap client workers per workload")
     s.add_argument("--hook-control", action="store_true", help="measure before and after trace activation")
     s.add_argument("--require-recorder-pairs", action="store_true",
@@ -666,7 +669,15 @@ def job(a: argparse.Namespace) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     name = configuration(a.configuration)
     listed = phases(a.phases)
-    workloads = traffic.limit_concurrency(a.workloads or traffic.WORKLOADS, a.max_concurrency)
+    workloads = a.workloads or traffic.WORKLOADS
+    if a.resume_every is not None:
+        required_phases = ["record", "close", "replay"]
+        if a.record or [p for p in listed if p in required_phases] != required_phases:
+            raise SystemExit("--resume-every needs this job's record, close and replay in order")
+        if not a.workloads:
+            raise SystemExit("--resume-every needs explicit workloads")
+        workloads = traffic.resume_workloads(workloads, a.resume_every)
+    workloads = traffic.limit_concurrency(workloads, a.max_concurrency)
     rates = rate_plan(workloads, a.rates, a.rate)
     measurement_window(a.window, rates[0] if rates else a.rate, a.response_mode)
     serving = set(listed) & {"plain", "settings", "record"}
@@ -699,7 +710,7 @@ def job(a: argparse.Namespace) -> int:
             stage_dir = private_stage(a.checkpoint_stage, name)
             made.append(stage_dir)
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
-                   workloads=workloads, blocks=a.blocks, record=a.record, plain_job=a.plain,
+                   workloads=workloads, blocks=a.blocks, resume_every=a.resume_every, record=a.record, plain_job=a.plain,
                    hook_control=a.hook_control, require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
                    require_stable_stock=a.require_stable_stock,
                    response_mode=a.response_mode, window=a.window,
