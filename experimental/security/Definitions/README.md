@@ -14,7 +14,7 @@ If $\mathcal H\cap\mathcal E\cap\mathcal C_-=\varnothing$, the sum of the indivi
 
 ## What ran?
 
-[Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. A completed interaction yields the actual circuit $C$ and its evaluated trace $\tau$. A send opportunity supplies no answer. The verifier sees messages and the declaration $(\hat C,\hat\tau)$, whose claimed equations can be incorrect.
+[Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. At a period boundary, the program can be waiting for its next send or delivery. Unrolling through that boundary yields the actual circuit $C$ and its evaluated trace $\tau$. A send opportunity supplies no answer. The verifier sees messages and the declaration $(\hat C,\hat\tau)$, whose claimed equations can be incorrect.
 
 ## One notation for recovery
 

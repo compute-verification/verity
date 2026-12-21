@@ -92,19 +92,22 @@ def Valid (eval : ∀ {k}, Op k → Bits k → Bool) (h : History Op n) :=
 
 end History
 
-/-- A completed conversation unrolls P on exactly the supplied events.
-    Branches read existing values. Send events supply no expected answers.
-    A missing event, unexpected input or extra event produces no completion. -/
-def execute (eval : ∀ {k}, Op k → Bits k → Bool) :
+/-- Execute P up to the next interaction after the supplied events.
+    At a period boundary P can still be waiting to send or receive.
+    For a complete conversation require it to halt. No send event supplies
+    the expected answer, and a channel mismatch always fails. -/
+def execute (eval : ∀ {k}, Op k → Bits k → Bool) (requireHalt : Bool) :
     {k : Nat} → Program Op k → History Op k → List Event → Option (Σ j, History Op j)
   | _, .halt, h, [] => some ⟨_,h⟩
   | _, .compute op args next, h, es =>
-    execute eval next (h.apply op args (eval op (h.value ∘ args))) es
+    execute eval requireHalt next (h.apply op args (eval op (h.value ∘ args))) es
   | _, .branch i yes no, h, es =>
-    if h.value i then execute eval yes h es else execute eval no h es
+    if h.value i then execute eval requireHalt yes h es else execute eval requireHalt no h es
   | _, .receive s next, h, .deliver t b :: es =>
-    if s = t then execute eval next (h.input t b) es else none
-  | _, .send i next, h, .transmit :: es => execute eval next (h.emit i) es
+    if s = t then execute eval requireHalt next (h.input t b) es else none
+  | _, .send i next, h, .transmit :: es => execute eval requireHalt next (h.emit i) es
+  | _, .receive _ _, h, [] | _, .send _ _, h, [] =>
+    if requireHalt then none else some ⟨_,h⟩
   | _, _, _, _ => none
 
 end Program

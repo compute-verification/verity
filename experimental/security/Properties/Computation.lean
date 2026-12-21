@@ -49,12 +49,16 @@ variable {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool
     (P : Program Op n) (initial : Fin n → Initial × Bool) (fresh : Nat → List Fresh)
     (a : Exchange.Protocol I verifier) (m : Exchange.History)
 
-/-- Only complete transcripts have a complete unrolling. In particular,
-    an abort is distinct from a successful zero-width response. -/
-def replay : Option (Σ k, History Op k) :=
-  if m.all (·.data.isSome) then
-    let rs := rounds a m
-    (execute eval P (.start initial) (events rs fresh)).filter fun h =>
+/-- With a boundary, check only P's traffic in rounds [0,cut).
+    A later abort cannot erase earlier evidence. An abort at P is
+    distinct from a successful zero-width response. Without a boundary
+    require a complete transcript and a halted program. -/
+def replay (before : Option Nat := none) : Option (Σ k, History Op k) :=
+  let cut := before.getD a.rounds
+  if cut ≤ a.rounds && m.all (fun p =>
+      p.data.isSome || before.any (fun t => p.round ≥ t || !p.visible prover)) then
+    let rs := (rounds a m).take cut
+    (execute eval before.isNone P (.start initial) (events rs fresh)).filter fun h =>
       h.2.sent == rs.flatMap Round.outgoing
   else none
 
@@ -71,19 +75,12 @@ def withReplies (a : Exchange.Protocol I verifier)
 variable (names : List Exchange.Party) (x : ∀ p, Nat → I p)
     (t : Exchange.Party → Exchange.Fresh)
 
-/-- A single complete exchange. The candidate replies must be the
-    actual sends of P. Every other party runs its own scheduled functions.
-    The environment supplies initial inputs, fresh bits and delivery. -/
-def Realizes (result : Exchange.Run) (h : Σ k, History Op k) : Prop :=
-  replay eval P initial fresh a result.sent = some h ∧
+/-- One prefix of the actual exchange, through the given round boundary.
+    Other parties use their scheduled functions. P need not follow the
+    reference prover. Its single program must reproduce the candidate bits. -/
+def Realizes (result : Exchange.Run) (cut : Nat) (h : Σ k, History Op k) : Prop :=
+  replay eval P initial fresh a result.sent (some cut) = some h ∧
   a.validate names = .ok () ∧
   ∃ reply, (withReplies a reply).simulate names x t = .ok result
-
-/-- Only a positive verdict with a prohibited actual computation counts.
-    The experiment separately specifies the population of trials. -/
-def violation (prohibited : (C : CircuitDescription Op) → C.Trace → Prop) : Prop :=
-  ∃ (result : Exchange.Run) (h : Σ k, History Op k),
-    Realizes eval P initial fresh a names x t result h ∧ result.verdict = some true ∧
-    prohibited h.2.circuit (h.2.circuit.evaluate eval h.2.inputs)
 
 end Verity.Program

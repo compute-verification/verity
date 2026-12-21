@@ -10,10 +10,10 @@ open Exchange
 def Flock {I : Exchange.Inputs} {S : Type} {n : Nat}
     (frame : Fin 2 → I prover → Option (Bits n))
     (verify : S → Bits n → Bits n → Bool) (request : Expr (Option S))
-    (prior : Exchange.Protocol I verifier) : Prop :=
+    (prior : Exchange.Builder I verifier) : Prop :=
   let p := ((Exchange.flock frame verify request).run prior).2
-  ∀ h x, (p.verify.run h).any (· x) = true →
-    (prior.verify.run h).any (· x) = true ∧
+  ∀ h x, (p.pending.run h).any (· x) = true →
+    (prior.pending.run h).any (· x) = true ∧
     ∃ s a b, request.run h = some (some s) ∧
       lookup h ⟨prior.messages.size,n⟩ = some a ∧
       lookup h ⟨prior.messages.size + 1,n⟩ = some b ∧ verify s a b = true
@@ -23,10 +23,10 @@ def Flock {I : Exchange.Inputs} {S : Type} {n : Nat}
 def FlockAtCheckpoint {I : Exchange.Inputs} {S : Type} {n : Nat}
     (frame : Fin 2 → I prover → Option (Bits n))
     (verify : S → Bits n → Bits n → Bool) (request : Expr (Option S))
-    (prior : Exchange.Protocol I verifier) (claim : S → Prop) : Prop :=
+    (prior : Exchange.Builder I verifier) (claim : S → Prop) : Prop :=
   let p := ((Exchange.flock frame verify request).run prior).2
-  let v := (checkpoint.run p).2.project verifier
-  ∀ (state : State) (x : Unit → I verifier),
+  let v := (checkpoint.run p).2.toProtocol.project verifier
+  ∀ (state : State) (x : I verifier),
     (∀ s a b, lookup state.history ⟨prior.messages.size,n⟩ = some a →
       lookup state.history ⟨prior.messages.size + 1,n⟩ = some b →
       verify s a b = true → claim s) →

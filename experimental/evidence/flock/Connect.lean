@@ -69,7 +69,7 @@ def verdict (check : Json → Frames → Bool) (x : Profile)
   let t := v.receive 1 t [c] []
   let t := v.receive 2 t [] [sent 2 (proofs 0)]
   let t := v.receive 3 t [] [sent 3 (proofs 1)]
-  (v.decide 4 (fun _ => ()) t).verdict
+  (v.decide 4 () t).verdict
 
 theorem checked (check : Json → Frames → Bool) (x : Profile)
     (root : Root) (coins : Coins) (proofs : Proofs) :

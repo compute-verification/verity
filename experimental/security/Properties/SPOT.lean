@@ -10,7 +10,7 @@ open Exchange
 def SPOT {I : Exchange.Inputs} {S : Type} {a n b : Nat}
     (commit : Expr (Bits a → I prover → Message n))
     (derive : Expr (Bits a → Bits n → Bits b → Option S))
-    (prior : Exchange.Protocol I verifier) : Prop :=
+    (prior : Exchange.Builder I verifier) : Prop :=
   let (request,p) := (spot a b commit derive).run prior
   p.rounds = prior.rounds + 3 ∧
   p.messages.size = prior.messages.size + 3 ∧

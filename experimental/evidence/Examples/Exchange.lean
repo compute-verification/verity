@@ -70,7 +70,7 @@ def replay (stop : Bool) : Bool := Id.run do
 /-- Decide once per period. Carry the earlier publication by reference. -/
 def linked : Script Unit := do
   let prior ← message "P" ["V"] (pure fun b => .pure fun _ => b : Expr (Bool → Message 1))
-  check ((fun x _ => x 0) <$> prior)
+  check ((fun x valid => valid && x 0) <$> prior)
   checkpoint
   let now ← message? "P" ["V"] ((fun x stop => if stop then none else some x) <$> prior)
   check ((fun a b _ => a 0 == b 0) <$> prior <*> now)
@@ -82,5 +82,19 @@ def decisions (valid stop : Bool) :=
 #guard decisions true false == some #[(1,some true),(2,some true)]
 #guard decisions true true == some #[(1,some true),(2,none)]
 #guard decisions false false == some #[(1,some false),(2,some false)]
+
+-- A verdict is published before any input to the next period is read.
+-- In particular the runner never requests a fictitious third input.
+private def ordered : Bool := Id.run do
+  let s := build linked
+  let .ok r := s.simulate names (fun _ t => t == 0) (fun _ _ => none) | return false
+  let (v,events) := ((s.project "V").run (M := StateM (List (Nat × Option Bool)))
+    (fun t => do modify (· ++ [(t,none)]); return t == 0) (fun _ => pure none)
+    (fun t _ _ => pure (r.sent.filter (·.round == t)))
+    (fun t b => modify (· ++ [(t,b)]))).run []
+  return v.decisions == (r.localState "V").decisions &&
+    events == [(0,none),(1,some true),(1,none),(2,some true)]
+
+#guard ordered
 
 end Exchange.Examples

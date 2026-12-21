@@ -6,7 +6,7 @@ open Exchange
 variable {I : Exchange.Inputs} {S : Type} {n : Nat}
     (frame : Fin 2 → I prover → Option (Bits n))
     (verify : S → Bits n → Bits n → Bool) (request : Expr (Option S))
-    (prior : Exchange.Protocol I verifier)
+    (prior : Exchange.Builder I verifier)
 
 theorem flock : Flock frame verify request prior := by
   intro h x yes
@@ -33,7 +33,7 @@ theorem flock_at_checkpoint (claim : S → Prop) :
   intro state x sound yes
   have ok := at_checkpoint _ _ _ yes
   obtain ⟨_,s,a,b,chosen,left,right,checked⟩ :=
-    flock frame verify request prior state.history (x ()) ok
+    flock frame verify request prior state.history x ok
   exact ⟨s, by rw [chosen]; rfl, sound s a b left right checked⟩
 
 end Verity.Properties

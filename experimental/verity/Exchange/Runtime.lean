@@ -56,7 +56,7 @@ def Local.receive (a : Local X) (t : Nat) (s : State) (own incoming : History) :
 
 /-- Decide at the cut, before reading any inputs of the next period.
     Incomplete evidence stays incomplete. A complete negative stays negative. -/
-def Local.decide (a : Local X) (t : Nat) (input : Unit → X) (s : State) : State := Id.run do
+def Local.decide (a : Local X) (t : Nat) (input : X) (s : State) : State := Id.run do
   let mut state := s
   for d in a.decisions do
     if d.before != t then continue
@@ -64,7 +64,7 @@ def Local.decide (a : Local X) (t : Nat) (input : Unit → X) (s : State) : Stat
       let prior ← if state.decisions.isEmpty then some true else state.verdict
       if !prior then return false
       guard (state.faults.isEmpty && state.history.all (·.data.isSome))
-      return (← d.test.run state.history) (input ())
+      return (← d.test.run state.history) input
     state := {state with decisions := state.decisions.push (t,result)}
   return state
 
@@ -76,12 +76,14 @@ def Local.run [Monad M] (a : Local X) (input : Nat → M X)
     (exchange : Nat → History → List Route → M History)
     (publish : Nat → Option Bool → M Unit) : M State := do
   let mut s := State.mk [] [] #[]
+  -- Round zero supplies setup even in a message-free protocol.
+  let mut x ← input 0
   for t in [:a.rounds + 1] do
-    let x ← input t
-    let next := a.decide t (fun _ => x) s
+    let next := a.decide t x s
     for i in [s.decisions.size:next.decisions.size] do
       if let some (_,b) := next.decisions[i]? then publish t b
     if t == a.rounds then return next
+    if t > 0 then x ← input t
     let sent ← (a.outgoing.filter (·.round == t)).mapM fun m => m.produce x fresh next.history
     let delivered ← exchange t sent (a.incoming.filter (·.round == t))
     s := a.receive t next sent delivered
@@ -110,7 +112,7 @@ def Protocol.simulate (s : Protocol I v) (names : List Party)
   let mut state : Party → State := fun _ => {}
   let mut sent : History := []
   for t in [:s.rounds + 1] do
-    let before := algorithms.map fun ⟨p,a⟩ => (p,a.decide t (fun _ => input p t) (state p))
+    let before := algorithms.map fun ⟨p,a⟩ => (p,a.decide t (input p (t-1)) (state p))
     let here := fun p => (before.lookup p).getD {}
     if t == s.rounds then return ⟨sent,here,(here v).verdict⟩
     let batch := algorithms.flatMap fun ⟨p,a⟩ => a.emit t (input p t) (fresh p) (here p)

@@ -221,12 +221,12 @@ end Verity.Program
 namespace Verity.Program
 variable {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
 
-private def complete (q : State eval) : Option (Σ j, History Op j) :=
-  if q.finished then some ⟨_, q.history⟩ else none
+private def complete (requireHalt : Bool) (q : State eval) : Option (Σ j, History Op j) :=
+  if q.finished || !requireHalt then some ⟨_, q.history⟩ else none
 
-private theorem execute_ready (p : Program Op n) (h : History Op n)
+private theorem execute_ready (requireHalt : Bool) (p : Program Op n) (h : History Op n)
     (ok : h.Valid eval) (es : List Event) :
-    execute eval p h es = (run (ready eval p h ok) es).bind (complete eval) := by
+    execute eval requireHalt p h es = (run (ready eval p h ok) es).bind (complete eval requireHalt) := by
   induction p generalizing es with
   | compute op args next ih =>
     rw [execute, ready]
@@ -238,24 +238,24 @@ private theorem execute_ready (p : Program Op n) (h : History Op n)
     · rw [ite_eq_right e,ite_eq_right e]; exact b _ _ _
   | halt =>
     cases es with
-    | nil => rfl
+    | nil => cases requireHalt <;> rfl
     | cons e es => cases e <;> rfl
   | receive s next ih =>
     cases es with
-    | nil => rfl
+    | nil => cases requireHalt <;> rfl
     | cons e es =>
       cases e with
       | transmit => rfl
       | deliver t b =>
         rw [execute]
         change _ = ((if s = t then some (ready eval next (h.input t b) (h.take eval ok t b)) else none).bind
-          (fun q => run q es)).bind (complete eval)
+          (fun q => run q es)).bind (complete eval requireHalt)
         split
         · exact ih _ _ _
         · rfl
   | send i next ih =>
     cases es with
-    | nil => rfl
+    | nil => cases requireHalt <;> rfl
     | cons e es =>
       cases e with
       | deliver => rfl
@@ -263,10 +263,10 @@ private theorem execute_ready (p : Program Op n) (h : History Op n)
         rw [execute]
         apply ih
 
-theorem execute_path (p : Program Op n) (x : Fin n → Initial × Bool) (es : List Event)
-    {h : Σ k, History Op k} (ok : execute eval p (.start x) es = some h) :
+theorem execute_path {requireHalt : Bool} (p : Program Op n) (x : Fin n → Initial × Bool) (es : List Event)
+    {h : Σ k, History Op k} (ok : execute eval requireHalt p (.start x) es = some h) :
     ∃ q : State eval, run (start eval p x) es = some q ∧ (⟨_,q.history⟩ : Σ k, History Op k) = h := by
-  rw [execute_ready eval p (.start x) (fun _ => trivial)] at ok
+  rw [execute_ready eval requireHalt p (.start x) (fun _ => trivial)] at ok
   obtain ⟨q,ran,finished⟩ := Option.bind_eq_some_iff.mp ok
   exact ⟨q,ran,by unfold complete at finished; split at finished <;> simp_all⟩
 

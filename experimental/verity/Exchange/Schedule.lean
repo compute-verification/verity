@@ -64,11 +64,15 @@ structure Protocol (I : Inputs) (verifier : Party) where
   rounds : Nat := 0
   messages : Array (Round I) := #[]
   decisions : List (Decision (I verifier)) := []
-  verify : Expr (I verifier → Bool) := pure fun _ => true
+
+/-- Checks accumulate only while building the current period. Closing
+    it moves the combined test into the schedule exactly once. -/
+structure Builder (I : Inputs) (v : Party) extends Protocol I v where
+  pending : Expr (I v → Bool) := pure fun _ => true
 
 /-- Only the construction runs in StateM. It builds a fixed list before
     any local input, device reading or challenge becomes available. -/
-abbrev Build (I : Inputs) (v : Party) := StateM (Protocol I v)
+abbrev Build (I : Inputs) (v : Party) := StateM (Builder I v)
 variable {I : Inputs} {v : Party} {n : Nat}
 
 private def append (p : Party) (to : List Party)
@@ -91,7 +95,7 @@ def message (p : Party) (to : List Party) (body : Expr (I p → Message n)) :
   message? p to ((fun f x => some (f x).get) <$> body)
 
 def check (test : Expr (I v → Bool)) : Build I v Unit :=
-  modify fun s => {s with verify := (fun f g x => f x && g x) <$> s.verify <*> test}
+  modify fun s => {s with pending := (fun f g x => f x && g x) <$> s.pending <*> test}
 
 /-- Both children start at the same round. Close periods outside parallel. -/
 def parallel (a b : Build I v Unit) : Build I v Unit := do
@@ -104,12 +108,13 @@ def parallel (a b : Build I v Unit) : Build I v Unit := do
 
 /-- Close this period. The next one can still refer to earlier messages. -/
 def checkpoint : Build I v Unit := modify fun s =>
-  {s with decisions := s.decisions ++ [⟨s.rounds,s.verify⟩], verify := pure fun _ => true}
+  {s with decisions := s.decisions ++ [⟨s.rounds,s.pending⟩], pending := pure fun _ => true}
 
-def buildWith (body : Build I v α) : α × Protocol I v := (body <* checkpoint).run {}
+def buildWith (body : Build I v α) : α × Protocol I v :=
+  let (x,s) := (body <* checkpoint).run {}
+  (x,s.toProtocol)
 
 def build (body : Build I v Unit) : Protocol I v := (buildWith body).2
-
 
 def Source.needs : Source X A → List Key
   | .challenge => []
