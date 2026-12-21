@@ -5,7 +5,8 @@ import security.Definitions.Finite
 
 One learner is evaluated across the chosen starts. The task supplies
 the success criterion. The prohibited class also specifies a budget.
-Joint operand hardness is a separate assumption about successful learners.
+Universality compares successful learners within one enforced set.
+Joint operand hardness is a separate assumption on tensor circuits.
 -/
 set_option autoImplicit false
 namespace Verity.Learning
@@ -23,6 +24,16 @@ def learns (starts : List W) (quality : W → Model → Prop)
 def prohibited (runs : List W) (quality : W → Model → Prop)
     (required : Nat) (within : Prop) (produce : W → Model) : Prop :=
   within ∧ learns runs quality required produce
+
+/-- Fix the task, gate count, enforced set and tensor circuit class in advance.
+    The replacement must pass the same task but may return a different predictor.
+    Encode γ = a/b ≥ 1 exactly. This is a conjecture, independent of hardness. -/
+structure Universality (task : U → Prop) (size : U → Nat)
+    (enforced tensor : U → Prop) (a b : Nat) : Prop where
+  positive : 0 < b
+  atLeastOne : b ≤ a
+  replace : ∀ C, enforced C → task C →
+    ∃ C', enforced C' ∧ tensor C' ∧ task C' ∧ b * size C' ≤ a * size C
 
 /-- A proposed lower bound on G_T(φ). Empty classes satisfy every
     lower bound. An example meeting the task is separate evidence. -/

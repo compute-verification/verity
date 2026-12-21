@@ -3,6 +3,8 @@
 [Security states the conjecture](../../README.md#the-all-operand-conjecture).
 Here is how to try to disprove it on [enwik8](../../../../calibration/learning/PROTOCOL.md).
 
+The study tests [operand hardness](../../README.md#the-all-operand-conjecture) on tensor circuits. The separate [universality conjecture](../../README.md#tensor-circuits-and-universality) transfers an enforced gate bound to arbitrary circuits. A successful tensor learner with sufficiently cheap operand recovery challenges hardness directly, regardless of $\gamma$.
+
 ## What is fixed
 
 * **Task.** Start a six-layer, width-256 byte Transformer after 2,048 updates.

@@ -16,4 +16,14 @@ theorem lowerBound.excludes {datasets : List W} {quality : W → Model → Prop}
     ¬prohibited datasets quality required (cost u ≤ budget) (produce u) :=
   fun h => Nat.not_le_of_gt gap (Nat.le_trans (estimate u h.2 enforced) h.1)
 
+/-- Transfer a gate lower bound F on enforced tensor circuits to every
+    enforced learner. Cross multiplication avoids rounding F / γ. -/
+theorem Universality.transfer {task enforced tensor : U → Prop} {size : U → Nat}
+    {a b F : Nat} (h : Universality task size enforced tensor a b)
+    (bound : lowerBound task size (fun C => enforced C ∧ tensor C) F) :
+    lowerBound task (fun C => a * size C) enforced (b * F) := by
+  intro C pass allowed
+  obtain ⟨D, hD, shape, success, cost⟩ := h.replace C allowed pass
+  exact Nat.le_trans (Nat.mul_le_mul_left b (bound D success ⟨hD, shape⟩)) cost
+
 end Verity.Learning

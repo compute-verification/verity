@@ -260,7 +260,29 @@ $$
 
 To demonstrate a cost increase, we need an unconstrained learner that succeeds within $B$ and an argument excluding **every** learner within $B$ under the policy. A lower bound for one optimizer would leave open the possibility of a cheaper algorithm.
 
+### Tensor circuits and universality
+
+Fix a library $\mathcal L$ of scalar Boolean circuits, including their word types and gate costs. A **tensor circuit** is the Boolean circuit obtained by composing two operations over finite rectangular index sets.
+
+* **Map** applies one scalar circuit at every index $i$, producing $Y_i=f(X^1_{\pi_1(i)},\ldots,X^m_{\pi_m(i)})$.
+* **Fold** carries a state along an ordered axis $k$, starting from a specified initial state and computing $S_{i,k+1}=f(S_{i,k},X^1_{\pi_1(i,k)},\ldots,X^m_{\pi_m(i,k)})$.
+
+Here $f\in\mathcal L$ and each $\pi_j$ selects coordinates. Composition permits fixed reshapes, axis permutations, broadcasts, slices, concatenation and static repetition. Count every executed scalar circuit after unrolling. A view can reuse a source freely. Data-dependent selection must itself be computed. Channel gains $Y_{ij}=X_{ij}g_j$ are a map. Classical matrix multiplication is a fold with state $S_{ij,k}$ and inputs $A_{ik},B_{kj}$.
+
+**[Universality conjecture](Definitions/Models/Training.lean).** Fix the task $T$, the enforced set $\mathcal E$, the tensor class $\mathcal M$ and a factor $\gamma\ge 1$. Every successful enforced circuit admits a successful tensor circuit under the same policy at most $\gamma$ times as large.
+
+$$
+\forall C\in\mathcal E,\quad T(C)\implies
+\exists C'\in\mathcal E\cap\mathcal M,\quad T(C')\land |C'|\le\gamma |C|.
+$$
+
+The replacement may return a different predictor. At $\gamma=1$ it costs no more than the original. A counterexample must rule out **every** successful enforced tensor replacement within that cost.
+
+**[Proved consequence](Proofs/Models/Training.lean).** If every successful enforced tensor circuit costs at least $F$ gates, every successful enforced circuit costs at least $F/\gamma$. To exclude budget $B$, it suffices that $F>\gamma B$. Lean takes tensor membership as a predicate and represents $\gamma=a/b$ exactly. Certifying membership for a particular compiler and estimating $\gamma$ remain open.
+
 ### The all-operand conjecture
+
+Membership in $\mathcal M$ alone guarantees no hard operands. The following hypothesis concerns successful training in that class, independently of the enforced set. It counts MACs only. A learner that reaches the target through other tensor operations can challenge it.
 
 Consider a layer with registered weights $W$. An inference block can read $W$ freely. After an update, a later block may need $W+\Delta W$. It can import the update, reconstruct it from low-rank factors if available, or repeat the computation that produced it. The matrix has the same size in all three cases.
 
@@ -268,7 +290,7 @@ Consider a layer with registered weights $W$. An inference block can read $W$ fr
 
 A multiply-accumulate operation (MAC) computes $wx+s$. Its weight $w$, activation $x$ and running sum $s$ can all carry information from previous updates. We price the three kinds of operands jointly to account for information they share.
 
-**[Conjecture](Definitions/Models/Training.lean).** Fix a reconstruction budget $c$, a work threshold $G$ and a rate $\beta>0$. Every successful learner has a collection $U$ of operand words satisfying two conditions.
+**[Conjecture](Definitions/Models/Training.lean).** Fix a reconstruction budget $c$, a work threshold $G$ and a rate $\beta>0$. Every successful tensor circuit has a collection $U$ of operand words satisfying two conditions.
 
 * **Coverage.** Call a gate covered if it implements a MAC that reads at least one word in $U$. At least $G$ distinct Boolean gates are covered.
 * **Recovery cost.** Let $b(S)$ count the distinct source bits of a subset $S$ of $U$. Every decoder that recovers $S$ exactly across all allowed inputs in at most $c$ gates needs at least $\beta b(S)$ extra bits.
@@ -300,11 +322,13 @@ $$
 
 ### Which efficient learners does this exclude?
 
-The policy checks the declaration $\hat C$. Our claim concerns the actual prover. Connecting the two requires a **transfer assumption**.
+Apply the packing and recovery arguments to the tensor circuit. If their bounds depend on size, they must hold through $\gamma B$ to exclude arbitrary circuits of size at most $B$. Universality alone supplies no relation between a declaration and the actual computation.
+
+The existing [enwik8 proof](Proofs/Training/Enwik8.lean) takes a separate, direct route from the checked declaration $\hat C$ to a comparison learner. It assumes the following **protocol transfer**.
 
 > For every feasible learner within budget $B$ satisfying all protocol relations together, there exists a learner in the same study that returns the same predictor on every scored start and satisfies the block, import and packing bounds above.
 
-The two learners may use different circuits. If the wiring of $C_P$ varies with the input, we still need one comparison learner that works across starts. Establishing this from the protocol relations remains open.
+This direct route applies hardness to the entire study class, so the comparison learner must belong to that class. The two learners may use different circuits. If the wiring of $C_P$ varies with the input, we still need one comparison learner that works across starts. Establishing this from the protocol relations remains open.
 
 Under these assumptions, a sufficient condition for exclusion is
 
@@ -329,7 +353,7 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 | What did $P$ compute? | [Unrolling and replay](Proofs/Computation.lean) for a realized program | Faithful initial information, input releases and replay coverage |
 | How do claims combine? | [Joint error bound](Proofs/Composition.lean) and [period theorem](Proofs/Period.lean) | Concrete component errors and exclusion for the chosen sets |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | A PoUS relation and evidence that the attester establishes the premises for both protocols |
-| Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | The conjecture, faithful task model, packing and transfer from joint evidence |
+| Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
 | Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | An implementation, error bound, disclosure model and simulator satisfying them together |
 
 Review [Definitions](Definitions/README.md) for the mathematical claims and [Properties](Properties) for statements about the implementation. [Proofs](Proofs) contains the derivations. With Lean 4.34.0, run these checks from [experimental](../README.md).
