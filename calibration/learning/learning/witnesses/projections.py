@@ -39,13 +39,13 @@ def schedule(arm, steps, width=256, depth=6):
         model = adapt(Decoder(width, depth, 1), arm)
         matrices = {}
         start = 0
-        for n, _, _, accumulate in phases(model, arm, steps, 0.003):
+        for n, _, opt, accumulate in phases(model, arm, steps, 0.003):
             end = start + n
             for name, shape, extra, changes in sources(model):
                 matrix = matrices.setdefault(
                     name, dict(shape=shape, extra=extra, changes=[])
                 )
-                if changes:
+                if changes and opt != "readout":
                     matrix["changes"].append((end if accumulate else start + 1, end))
             start = end
     return dict(steps=steps, matrices=matrices)

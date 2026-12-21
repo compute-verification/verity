@@ -31,7 +31,7 @@ class Update:
 
     @property
     def terminal(self):
-        return bool(self.dense) or self.accumulate
+        return bool(self.dense) or self.accumulate or self.optimizer == "readout"
 
 
 PROGRAMS = {
@@ -54,6 +54,10 @@ PROGRAMS = {
 }
 PROGRAMS.update(
     {
+        "readout": Update(optimizer="readout"),
+        "readout-4bit": Update(
+            optimizer="readout", mask="norm", scale=True, layers=6, coded=True
+        ),
         "scale": Update(scale=True, layers=6),
         "scale-norm": Update(mask="norm", scale=True, layers=6),
         "scale-norm-4bit": Update(mask="norm", scale=True, layers=6, coded=True),
@@ -234,6 +238,11 @@ def adapt(start, arm):
                     else Adapter(base, rule.rank, rule.fixed)
                 )
                 setattr(owner, key, wrapped)
+    if rule.optimizer == "readout":
+        # Compute gradients of the original matrices but never feed updates back.
+        for p in model.parameters():
+            if p.ndim == 2:
+                p.requires_grad_(True)
     return model
 
 

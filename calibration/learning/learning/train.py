@@ -45,6 +45,18 @@ def train(
         accumulation > 0 and all(n % accumulation == 0 for n in checkpoints),
         "partial accumulation",
     )
+    # Readout AdamW optimizes private copies of matrices. Only the vectors
+    # affect subsequent forward passes. Commit the copies once, at the end.
+    delayed = {}
+    groups = params
+    if optimizer == "readout":
+        require(len(checkpoints) == 1 and accumulation == 1, "terminal readout only")
+        delayed = {p: p.detach().clone() for p in params if p.ndim == 2}
+        groups = [{"params": list(delayed.values())}]
+        live = [p for p in params if p not in delayed]
+        if live:
+            groups.append({"params": live, "lr": 0.003})
+        optimizer = "adamw"
     optim = {
         "adamw": torch.optim.AdamW,
         "radam": torch.optim.RAdam,
@@ -55,7 +67,7 @@ def train(
         if optimizer == "sgd"
         else dict(betas=(0.9, 0.95))
     )
-    opt = optim(params, lr=rate, weight_decay=0.01, **options)
+    opt = optim(groups, lr=rate, weight_decay=0.01, **options)
     curve = []
     for step, x in enumerate(batches, 1):
         if cosine_steps is not None:
@@ -63,14 +75,20 @@ def train(
                 step, checkpoints[-1], cosine_steps
             )
         if (step - 1) % accumulation == 0:
-            opt.zero_grad(set_to_none=True)
+            model.zero_grad(set_to_none=True)
         value = loss(model, x)
         (value if accumulation == 1 else value / accumulation).backward()
         if step % accumulation:
             continue
         torch.nn.utils.clip_grad_norm_(params, 1.0)
+        for p, copy in delayed.items():
+            copy.grad = p.grad
         opt.step()
         if step == checkpoints[len(curve)]:
+            if delayed:
+                with torch.no_grad():
+                    for p, copy in delayed.items():
+                        p.copy_(copy)
             curve.append(score(readout(model) if readout else model))
             if step == checkpoints[-1]:
                 return curve

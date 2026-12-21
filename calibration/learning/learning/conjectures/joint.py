@@ -56,8 +56,8 @@ def analyze(root, row, sequences=16, beta=Fraction(1, 2), budget=BUDGET):
     arm = row["arm"]
     rule = PROGRAMS[arm]
     require(
-        (rule.rank and not rule.mask and not rule.terminal) or rule.scale,
-        "use a build of plain LoRA or channel scaling",
+        (rule.rank and not rule.mask and not rule.terminal) or rule.scale or rule.optimizer == "readout",
+        "use a build of plain LoRA, channel scaling or deferred readout",
     )
     batch = row["update_batch"]
     require(
@@ -68,12 +68,16 @@ def analyze(root, row, sequences=16, beta=Fraction(1, 2), budget=BUDGET):
     dots = forward_dots(root, row, groups)
     total, _, extra, _, _ = profile(arm, batch)
     tokens = sequences * CONTEXT
-    if rule.scale:
+    if rule.scale or rule.optimizer == "readout":
         # The frozen checkpoint supplies everything except the gains and
         # any trainable normalization parameters. No optimizer state is read.
         with torch.device("meta"):
             model = adapt(Decoder(WIDTH, DEPTH, CONTEXT), arm)
-        scalars = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        scalars = sum(
+            p.numel()
+            for p in model.parameters()
+            if p.requires_grad and (rule.optimizer != "readout" or p.ndim != 2)
+        )
         bits = scalars * (4 if rule.coded else 32)
     else:
         bits = WORD * extra
@@ -102,7 +106,7 @@ def main(argv):
         prog="verity calibrate learning replay-bound", description=__doc__
     )
     p.add_argument(
-        "run", type=Path, help="build of plain LoRA or channel scaling programs"
+        "run", type=Path, help="build of plain LoRA, channel scaling or deferred readout programs"
     )
     p.add_argument(
         "--sequences",

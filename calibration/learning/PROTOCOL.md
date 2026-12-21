@@ -136,12 +136,29 @@ The original checkpoint, text, constants and predetermined randomness are free.
 
 Use a positive number of sequences dividing the continuation batch size.
 Smaller groups cost fewer gates but give the decoder more state per token.
-The replay analysis supports plain LoRA and channel scaling.
+The replay analysis supports plain LoRA, channel scaling and deferred readout.
 It charges FP32 for each trainable gain or normalization scalar, or four
 bits for the discrete offsets of `scale-norm-4bit`. For other
 programs [construct an explicit tile cover](#cover-all-three-projection-operands).
 The tile search also limits advice per block. The hardness test asks how
 many bits reconstruction needs at a specified gate budget.
+
+### Delay matrix updates until readout
+
+Can a learner make use of dense gradients without exposing any updated
+projection matrix in a subsequent forward pass? With `readout`, collect
+gradients at the original checkpoint on every batch. AdamW updates a
+separate copy of each matrix, including the embeddings. The learner returns
+these copies once, after the last batch. The learning rate supplied in the
+lock controls those updates. Each forward pass can be replayed from the
+original inputs alone, subject to the gate budget above.
+
+With `readout-4bit`, the same optimizer also updates the four-bit gains
+and normalization offsets online at a fixed rate of 0.003. Replay then
+requires at most 57,344 extra bits per group. Both programs pay for dense
+backpropagation and optimization. The conjecture measures the operands
+of forward projections only. A successful decoder says nothing about
+the cost of reconstructing the optimizer state or the returned model.
 
 ## Challenge the reference
 
