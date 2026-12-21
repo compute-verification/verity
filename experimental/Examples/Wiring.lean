@@ -1,11 +1,11 @@
 import Policy
 import PoUW
 import Examples.Boolean
-import Period
+import Semantics.Period
 import Examples.Memory
 import Traffic
 import Opening
-import SPOT
+import Semantics.SPOT
 import Repeat
 namespace Verity.Wiring
 open Party Protocol Parties Binary

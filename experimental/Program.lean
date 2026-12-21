@@ -1,5 +1,5 @@
 import Circuit
-import Protocol
+import Semantics.Protocol
 
 /- Finite, interactive prover programs. n is the number of gates already
    available. A branch chooses code using an existing bit. The program

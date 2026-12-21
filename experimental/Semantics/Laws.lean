@@ -1,4 +1,4 @@
-import Protocol
+import Semantics.Protocol
 namespace Verity
 open Party
 variable {O X Y Z : Inputs}

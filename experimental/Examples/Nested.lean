@@ -1,5 +1,5 @@
 import Examples.Interactive
-import RecursiveProof
+import Semantics.RecursiveProof
 
 /- A transparent outer argument around the interactive proof. Both replies
    and the exact challenge are checked. Unit blinds and the tag below are

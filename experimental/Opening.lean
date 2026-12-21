@@ -1,4 +1,4 @@
-import Parties
+import Semantics.Parties
 import Words
 namespace Verity
 

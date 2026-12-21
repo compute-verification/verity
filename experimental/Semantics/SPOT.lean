@@ -1,4 +1,4 @@
-import Parties
+import Semantics.Parties
 namespace Verity
 open Party Protocol Parties
 

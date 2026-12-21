@@ -1,4 +1,4 @@
-import Protocol
+import Message
 namespace Verity
 variable {n w : Nat}
 

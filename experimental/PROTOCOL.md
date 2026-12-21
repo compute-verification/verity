@@ -56,7 +56,7 @@ The finite sampling theorem lists the same fresh coin choices after each history
 
 ## What SPOT asks a proof to establish
 
-[SPOT](SPOT.lean) derives the request from the declaration, the commitments and the challenges. For the selected blocks S, the proof must establish
+[SPOT](Semantics/SPOT.lean) derives the request from the declaration, the commitments and the challenges. For the selected blocks S, the proof must establish
 
 ```text
 ∃ τ, ∀ b ∈ S, the boundary of b in τ opens the expected commitments
@@ -67,7 +67,7 @@ The quantifier order matters. Imagine two products with the same left input x. B
 
 The trace is a mathematical witness. It adds no message. Only sampled equations are required. The claim depends on the selected blocks, while sampling probabilities and proof encoding may depend on their order and multiplicity. A proof of this claim for one sample does **not** establish that a trace was fixed before the challenge. [RoPE.fixed](Examples/Rotation.lean) gives the additional step for a trace whose port values are already bound. The security argument must justify that binding and the timing.
 
-[SPOT.sampled](SPOT.lean) states the proposition. [RoPE.claim](Examples/Rotation.lean) specializes it to the declared gates. [Rows.sampled](evidence/flock/Rows.lean) relates table openings to selected blocks under the assignment and equation hypotheses.
+[SPOT.sampled](Semantics/SPOT.lean) states the proposition. [RoPE.claim](Examples/Rotation.lean) specializes it to the declared gates. [Rows.sampled](evidence/flock/Rows.lean) relates table openings to selected blocks under the assignment and equation hypotheses.
 
 ## What the verifier checks
 
@@ -99,11 +99,11 @@ The verifier may reuse one earlier decision at any cut. `verify_append` proves e
 
 Which old commitments matter depends on the next period. If it will use output 2, retain that output commitment. If it may use any output, keep access to all candidates. The verdict alone loses that information. The [link](Examples/Link.lean) is public when the verifier checks it.
 
-[Laws](Laws.lean) characterizes the general case. On the same later messages, two prefixes are interchangeable for **every** verifier continuation iff their decisions agree and, on success, their verifier results agree. A particular continuation may need less. A fresh verifier needs the records or a proof binding the reused facts to them. The scaffold implements the first option.
+[Laws](Semantics/Laws.lean) characterizes the general case. On the same later messages, two prefixes are interchangeable for **every** verifier continuation iff their decisions agree and, on success, their verifier results agree. A particular continuation may need less. A fresh verifier needs the records or a proof binding the reused facts to them. The scaffold implements the first option.
 
 ## How parties compose
 
-[Protocol](Protocol.lean) consists of an order, pure functions for sending and returning local results, and a verifier decision. A construction selects the functions and fixes the order and message widths. At a send the party sees its own input, the earlier messages delivered to it and a local observation. The verifier and prover see public challenges. `play` produces the messages. `run` applies the verifier decision to its projection of that play. Each parallel branch starts with separate inputs. A parent explicitly passes the result of a finished branch to the next one.
+[Protocol](Semantics/Protocol.lean) consists of an order, pure functions for sending and returning local results, and a verifier decision. A construction selects the functions and fixes the order and message widths. At a send the party sees its own input, the earlier messages delivered to it and a local observation. The verifier and prover see public challenges. `play` produces the messages. `run` applies the verifier decision to its projection of that play. Each parallel branch starts with separate inputs. A parent explicitly passes the result of a finished branch to the next one.
 
 For a concrete [composed period](evidence/joint/Audit.lean), read the following as an expression made of pure functions. “Then” connects local results. “Alongside” gives the children separate histories.
 
@@ -113,17 +113,17 @@ For a concrete [composed period](evidence/joint/Audit.lean), read the following 
 
     Alongside that branch, check two product openings and the link report.
 
-The parent derives the memory seed from the second challenge and declaration root. The verifier sends it to the memory attester. The proof gets only the selected statement. This construction explicitly shares randomness. Its sampling law would need a separate argument wherever a theorem assumes fresh independent memory coins. The independent branches in [Period](Period.lean) serve the matrix example and its own theorem.
+The parent derives the memory seed from the second challenge and declaration root. The verifier sends it to the memory attester. The proof gets only the selected statement. This construction explicitly shares randomness. Its sampling law would need a separate argument wherever a theorem assumes fresh independent memory coins. The independent branches in [Period](Semantics/Period.lean) serve the matrix example and its own theorem.
 
-[Schedule.interpret](Protocol.lean) follows the same order for pure evaluation and [I/O](Runtime.lean). A protocol packages pure functions with their static schedule. Sequential composition passes local results forward. Parallel children see only their own messages. The runtime supplies transport and randomness.
+[Schedule.interpret](Semantics/Protocol.lean) follows the same order for pure evaluation and [I/O](Exchange/Runtime.lean). A protocol packages pure functions with their static schedule. Sequential composition passes local results forward. Parallel children see only their own messages. The runtime supplies transport and randomness.
 
 For protocols with no additional observations at send time, `runParty` takes one party’s input. It sends its own messages and receives only the frames addressed to it. The verifier supplies challenges. Transport authentication and simultaneous release remain external assumptions. Recorded challenges use one canonical byte string per challenge in schedule order. The joint and vLLM checks compare the full test transcript with pure evaluation, then run the verifier from its own inbox alone.
 
 A sender returns a fixed-width `Message n`. Build the payload once and return `Thunk.pure` of its bit lookup function. The receiver reads `Bits n`. The thunk shares the function, so any expensive preparation belongs outside the bit lookup itself.
 
-The schedule determines the type of the messages each party sees. For example, the [plain Flock verifier](PlainFlock.lean) checks its original statement against a pair of proof replies. The pair fixes the order and widths. [Decoding](Frames.lean) still checks the stream identifiers, lengths and padding. A parent connects child protocols with `andThen` or combines independent branches with `parallel`.
+The schedule determines the type of the messages each party sees. For example, the [plain Flock verifier](Semantics/PlainFlock.lean) checks its original statement against a pair of proof replies. The pair fixes the order and widths. [Decoding](Frames.lean) still checks the stream identifiers, lengths and padding. A parent connects child protocols with `andThen` or combines independent branches with `parallel`.
 
-For example, the [bandwidth check](Devices.lean) has five sends. The following Python sketch names the sender and recipient. Each expression runs at its sender.
+For example, the [bandwidth check](Semantics/Devices.lean) has five sends. The following Python sketch names the sender and recipient. Each expression runs at its sender.
 
 ```python
 seed    = send(attester, prover,   seed_from(request))
@@ -133,7 +133,7 @@ opening = send(prover,   attester, reveal(store, seed, index))
 report  = send(attester, verifier, check(request, clocks, seed, root, index, opening))
 ```
 
-[Period](Period.lean) obtains a declaration. Its three branches run the sampled audit, the sequential storage and bandwidth checks, and the network report. The network verifier compares the declaration with frames from the link attester. The schedule fixes the frame widths and order. [Traffic](Traffic.lean) counts each period and slot once, even when payloads repeat.
+[Period](Semantics/Period.lean) obtains a declaration. Its three branches run the sampled audit, the sequential storage and bandwidth checks, and the network report. The network verifier compares the declaration with frames from the link attester. The schedule fixes the frame widths and order. [Traffic](Traffic.lean) counts each period and slot once, even when payloads repeat.
 
 The workload starts with a commitment. The memory attester starts with registered contents. The two can be independent. When the workload should use one registered value, setup supplies its commitment as the initial root. [Attested](Examples/Attested.lean) proves the following for the transparent encoding, any number of periods and arbitrary prover messages. Assume the two attesters follow their functions and the child proof establishes its stated relation. If ⟨P,V⟩ = 1, there is **one common trace for this run** whose first gate has that registered value, whose early bits reproduce each announcement and whose sampled products satisfy their gate equations. The same run satisfies the global policy, the observed frames match the announcements and the measured responses pass the [device checks](Examples/Measurements.lean).
 
@@ -147,7 +147,7 @@ This result allows multiple assignments to unseen gates. The verifier still need
 
 [Growing](Examples/Growing.lean) joins two 19-gate circuits at one shared value. With limits of 13 operations and five inputs per block, two blocks are impossible. Ten fresh inputs take all ten slots. Avoiding every cross-block wire then forces fourteen operations into one block. Three blocks suffice. Two suffice if the second can import the earlier result as a sixth input.
 
-[SPOT](SPOT.lean) can sample one level or choose a group, receive commitments and sample a member. The construction supplies the circuit addresses and the meaning of each commitment. The prover projects its own data. [Parties.proved](Parties.lean) uses a child proof at exactly the derived request. A failed derivation forces zero.
+[SPOT](Semantics/SPOT.lean) can sample one level or choose a group, receive commitments and sample a member. The construction supplies the circuit addresses and the meaning of each commitment. The prover projects its own data. [Parties.proved](Semantics/Parties.lean) uses a child proof at exactly the derived request. A failed derivation forces zero.
 
 ```text
 establishes(verify, Q, request, transcript) means
@@ -156,7 +156,7 @@ establishes(verify, Q, request, transcript) means
 
 A predicate Q can express the sample claim directly. For a Boolean witness test R, use `hasWitness R`, meaning ∃ v, R(s, v) = 1. [Direct disclosure](Opening.lean), an [interactive proof](Examples/Interactive.lean) and a [recursive example](Examples/Nested.lean) each establish this form. For a randomized proof, failures of the implication require separate accounting. The implication gives no extraction procedure.
 
-[Recursion](Recursion.lean) replaces eligible prover replies with commitments and keeps public challenges at their original steps. The outer proof must establish the existence of compatible replies and openings that yield a positive inner verdict. The [reference prover](RecursiveProof.lean) recomputes earlier replies from its input, coins and received challenges. A developer can retain them instead. Directed verifier messages and live attester exchanges stay outside this transformation.
+[Recursion](Semantics/Recursion.lean) replaces eligible prover replies with commitments and keeps public challenges at their original steps. The outer proof must establish the existence of compatible replies and openings that yield a positive inner verdict. The [reference prover](Semantics/RecursiveProof.lean) recomputes earlier replies from its input, coins and received challenges. A developer can retain them instead. Directed verifier messages and live attester exchanges stay outside this transformation.
 
 ## Sampling and inherited errors
 

@@ -1,5 +1,5 @@
-import PlainFlock
-import RecursiveProof
+import Semantics.PlainFlock
+import Semantics.RecursiveProof
 
 /- Transparent reference arguments. Both disclose the witness. They exercise
    the same local verifier transcript as Flock and the recursion transform without assuming a

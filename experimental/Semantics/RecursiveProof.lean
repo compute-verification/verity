@@ -1,5 +1,5 @@
-import Recursion
-import Parties
+import Semantics.Recursion
+import Semantics.Parties
 
 namespace Verity.Recursion
 open Party Schedule

@@ -12,12 +12,11 @@ here=$PWD
 # Policy applies to this exact RoPE operator, ordering and partition.
 (cd "$stage"; sha512sum -c "$here/evidence/joint/layout.sha512")
 . evidence/native.sh
-for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Growth Repeat Examples/RoPE Constructions/Subset \
-    Words Opening Constructions/Rows Constructions/Flock/{Row,Plain} Devices Traffic Laws Period Policy Examples/Projection \
+for m in Message Exchange/{Schedule,Runtime,Protocols} Semantics/Protocol Semantics/Parties Semantics/SPOT Semantics/PlainFlock Bytes Frames Circuit Growth Repeat Examples/RoPE Constructions/Subset \
+    Words Opening Constructions/Rows Constructions/Flock/{Row,Plain} Semantics/Devices Traffic Semantics/Laws Semantics/Period Policy Examples/Projection \
     Constructions/Link Constructions/Accounting/{Compute,Memory,Network}; do compile "$m"; done
 (cd evidence/accounting && compile Store)
 (cd evidence/flock && for m in Rows Fixture; do compile "$m"; done)
-for m in Exchange/{Protocol,Runtime,Protocols}; do compile "$m"; done
 (cd evidence/joint && for m in Products Audit Trivial Run; do compile "$m"; done)
 link_run
 

@@ -1,6 +1,7 @@
-import Exchange.Protocol
+import Exchange.Schedule
 
 namespace Exchange
+open Verity (Bits Message)
 
 /-- Every delivered packet has a checked width. A zero-bit message is valid data. -/
 structure Packet extends Route where

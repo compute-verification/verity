@@ -1,6 +1,6 @@
 import security.Goals
 import security.Finite
-import Protocol
+import Semantics.Protocol
 
 namespace Verity.Security
 variable {Ω H X Y : Type}

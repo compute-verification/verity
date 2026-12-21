@@ -1,4 +1,4 @@
-import Protocol
+import Semantics.Protocol
 
 namespace Verity.Recursion
 open Party Schedule

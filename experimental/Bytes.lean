@@ -1,4 +1,4 @@
-import Protocol
+import Message
 
 set_option autoImplicit false
 namespace Verity

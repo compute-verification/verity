@@ -1,5 +1,5 @@
 import Causality
-import Protocol
+import Semantics.Protocol
 import Accounting.Compute.Conditional
 import Policy
 

@@ -1,4 +1,4 @@
-import SPOT
+import Semantics.SPOT
 import Flock.WitnessZk
 import Constructions.Flock.Row
 import Examples.RoPE

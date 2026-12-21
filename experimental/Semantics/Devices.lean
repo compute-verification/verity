@@ -1,4 +1,4 @@
-import Protocol
+import Semantics.Protocol
 
 /- Device decisions require authenticated delivery for this device,
    registration, invocation and period. Clocks and seeds remain local. -/

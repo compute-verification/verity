@@ -2,7 +2,7 @@ import Exchange.Runtime
 import Exchange.Protocols
 import CircuitCodec
 import Lean.Data.Json
-import SPOT
+import Semantics.SPOT
 import Constructions.Subset
 import Constructions.Flock.Row
 
@@ -46,7 +46,7 @@ def audit {k : Nat} (commit : Rows.Commit 3072 1536 k) : Exchange.Script Inputs 
     (pure fun first roots second => do
       return (⟨← pick first,← pick second,roots⟩ : Selection k))
   let opening ← Exchange.message? Exchange.prover [Exchange.verifier]
-    ((fun st w => st.map fun s => (Rows.encode (w.opened s.group s.index)).get) <$> request)
+    ((fun st w => st.bind fun s => some (Rows.encode (w.opened s.group s.index)).get) <$> request)
   let verify := fun (st : Option (Selection k)) msg (_ : Unit) => st.any fun s =>
     let row : Row := Rows.decode msg
     Rows.check commit (word s.roots) (fun _ : Fin 1 => s.index) (fun _ => row) && correct s.index row

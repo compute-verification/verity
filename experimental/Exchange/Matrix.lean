@@ -4,6 +4,7 @@ import Examples.Matrix.Run
 /- Complete CPU example. Use the existing circuit, arithmetic, row commitments
    and device measurements. Both arguments here are transparent test systems. -/
 namespace Exchange.Matrix
+open Verity (Bits Message)
 open Verity.Matrix
 open Verity hiding Bits Inputs Party Protocol Message
 

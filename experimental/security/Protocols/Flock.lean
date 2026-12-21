@@ -1,4 +1,4 @@
-import PlainFlock
+import Semantics.PlainFlock
 
 /-! The statement and the verifier's local transcript are fixed by the parent
     and the schedule. The check's implication remains construction-specific. -/

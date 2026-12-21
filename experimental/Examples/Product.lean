@@ -1,6 +1,6 @@
 import Policy
 import Examples.Salted
-import SPOT
+import Semantics.SPOT
 import Opening
 
 /- A period over the fixed example circuit. One opening contains its bit

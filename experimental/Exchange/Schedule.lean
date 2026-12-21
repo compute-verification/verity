@@ -1,10 +1,9 @@
+import Message
+
 namespace Exchange
+open Verity (Bits Message)
 
 abbrev Party := String
-abbrev Bits (n : Nat) := Fin n → Bool
-/-- Construct a message once per send. The wrapper prevents Lean from
-    moving the work inside the function that reads each bit. -/
-abbrev Message (n : Nat) := Thunk (Bits n)
 abbrev Inputs := Party → Type
 
 /-- An address within this one compilation. -/
@@ -123,7 +122,7 @@ def Protocol.issueFrom (s : Protocol I v) (old new : Party) : Protocol I v :=
     match m.source with
     | .challenge =>
       if m.sender == old && old != new then
-        ⟨{m.toRoute with sender := new, recipients := old :: m.recipients},.challenge⟩
+        ⟨{m.toRoute with sender := new, recipients := old :: m.recipients.erase new},.challenge⟩
       else m
     | .compute _ => m}
 

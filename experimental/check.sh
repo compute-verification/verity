@@ -5,13 +5,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 lean --version
-mkdir -p "$work/Exchange" "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples/Matrix" "$work/Constructions" "$work/Training"
-shared=(Protocol Laws Circuit Policy Parties PlainFlock SPOT Program Unroll Interaction)
+mkdir -p "$work/Semantics" "$work/Exchange" "$work/security/Models" "$work/security/Protocols" "$work/Accounting/Compute" "$work/Examples/Matrix" "$work/Constructions" "$work/Training"
+shared=(Message Semantics/Protocol Semantics/Laws Circuit Policy Semantics/Parties Semantics/PlainFlock Semantics/SPOT Program Unroll Interaction)
 claims=(security/{Complexity,Goals,Finite,Composition,Computation} Causality security/Models/Hardware
   security/Protocols/{Registration,Policy,Flock,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=(security/Models/{Inference,Training})
 # The complete executable example builds before the first security import.
-executable=(Exchange/{Protocol,Runtime,Protocols,Recursion} "${shared[@]}" Growth PoUW Repeat Words Scope Opening Period Devices Traffic Recursion RecursiveProof Bytes Frames
+executable=("${shared[@]}" Exchange/{Schedule,Runtime,Protocols,Recursion} Growth PoUW Repeat Words Semantics/Scope Opening Semantics/Period Semantics/Devices Traffic Semantics/Recursion Semantics/RecursiveProof Bytes Frames
   Constructions/{Subset,Rows,Link} Examples/Matrix/{Pearl,Circuit,Argument,Memory,Batch,Run} Exchange/Matrix Examples/Integrated)
 exchange=(Exchange/{Laws,Examples})
 core=("${executable[@]}" "${exchange[@]}" CircuitCodec "${claims[@]}" Examples/Matrix/{Measured,Sampling}
@@ -21,8 +21,14 @@ training=(Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shar
 examples=(Examples/Security Examples/{RoPE,Projection,Rotation,Boolean,Salted,Prefix,Product,Memory,SaltedPeriod,Disclosure,Outcome,Sampling,Link,Interactive,Nested,Checks,Continuity,History,Growing,Count,Protection,Audits,Coverage,Influence,Trials,Changing,Fanout,SharedWork,Parity,DeviceBounds,Measurements,Attested,Wiring,WiringChecks,Before,Program}
   Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Learning,Controls,Separation,Realized,Capacity,Cache,Price,Choice,Exclusion,WeightCircuit,Weights,WorkInputs})
 modules=("${core[@]}")
-files=(Exchange/*.lean security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Examples/Matrix/*.lean Accounting/*.lean Accounting/Compute/*.lean)
-if [[ "${1:-}" == --security ]]; then
+files=(Semantics/*.lean Exchange/*.lean security/*.lean security/Protocols/*.lean security/Models/Hardware.lean *.lean Constructions/*.lean Examples/Matrix/*.lean Accounting/*.lean Accounting/Compute/*.lean)
+if [[ "${1:-}" == --review ]]; then
+  modules=("${executable[@]}" "${exchange[@]}" "${claims[@]}" "${workloads[@]}")
+  files=(security/*.lean security/*/*.lean Exchange/*.lean)
+  for f in "${executable[@]}" "${claims[@]}"; do
+    [[ "$f" == security/* || "$f" == Exchange/* ]] || files+=("$f.lean")
+  done
+elif [[ "${1:-}" == --security ]]; then
   modules=("${shared[@]}" "${claims[@]}" "${workloads[@]}")
   files=(security/*.lean security/*/*.lean)
   for f in "${shared[@]}" "${claims[@]}"; do
@@ -47,7 +53,7 @@ for f in "${modules[@]}"; do
     sources+=("$work/$f.c")
   fi
   lean -j1 -DwarningAsError=true -o "$work/$f.olean" "${emit[@]}" "$f.lean"
-  echo "Checked $f.lean"
+  if [[ "${1:-}" != --review ]]; then echo "Checked $f.lean"; fi
 done
 
 # Ask Lean for the theorem dependencies in every module we just built.
@@ -69,16 +75,17 @@ run_elab do
     if c.isAxiom then throwError "Unexpected assumption {n}"
     proofs := proofs.push n
   if proofs.isEmpty then throwError "No proofs found"
+  let verbose := (← IO.getEnv "VERITY_AUDIT_VERBOSE").isSome
   for n in proofs.qsort Name.lt do
     let deps ← collectAxioms n
     unless deps.all (#[`propext, `Quot.sound, `Classical.choice].contains ·) do
       throwError "Unexpected dependency in {n} {deps}"
-    IO.println s!"'{n}' uses {deps.toList}"
+    if verbose then IO.println s!"'{n}' uses {deps.toList}"
   IO.println s!"Audited {proofs.size} theorem declarations from {modules.size} modules"
 END
 } | lean -j1 -DwarningAsError=true --stdin
 
-if [[ "${1:-}" == --accounting || "${1:-}" == --security ]]; then exit 0; fi
+if [[ "${1:-}" == --review || "${1:-}" == --accounting || "${1:-}" == --security ]]; then exit 0; fi
 lean -j1 -DwarningAsError=true --stdin < evidence/adaptive.lean
 if [[ "${TRAINING_PAGE:-0}" == 1 ]]; then
   node evidence/check-training.cjs

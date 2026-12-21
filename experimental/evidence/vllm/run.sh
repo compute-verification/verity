@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 (cd "$ref/verity/circuits/base"; for m in Base/{Field,Bytes,Hash}; do compile "$m" -Dlinter.deprecated=false; done)
 (cd "$ref/verity/commitments/lean"; compile Commitments/Hm96)
-for m in Circuit CircuitCodec Protocol Parties SPOT Bytes Exchange/{Protocol,Runtime,Protocols} Words Opening Constructions/{Rows,Subset,Flock/Row}; do compile "$m"; done
+for m in Circuit CircuitCodec Message Semantics/Protocol Semantics/Parties Semantics/SPOT Bytes Exchange/{Schedule,Runtime,Protocols} Words Opening Constructions/{Rows,Subset,Flock/Row}; do compile "$m"; done
 (cd evidence/vllm; compile Run)
 link_run
 export PYTHONPATH="$ref:$ref/library/circuits:$ref/adapters/vllm:$ref/tests/adapters/vllm"

@@ -1,6 +1,6 @@
 import security.Protocols.SPOT
 import Examples.Continuity
-import Parties
+import Semantics.Parties
 import Growth
 
 namespace Verity.Example

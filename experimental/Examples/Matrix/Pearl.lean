@@ -1,4 +1,4 @@
-import Protocol
+import Semantics.Protocol
 
 /- A rank-one Pearl+ tile with arithmetic modulo 256 and unit scales.
    Salt bits choose small factors directly. No FP8 or device cost model. -/

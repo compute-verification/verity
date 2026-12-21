@@ -2,6 +2,7 @@ import Exchange.Runtime
 import Exchange.Protocols
 
 namespace Exchange.Recursion
+open Verity (Bits Message)
 
 variable {I J : Inputs} {B : Type} {width : Nat}
 

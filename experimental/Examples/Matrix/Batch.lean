@@ -1,6 +1,6 @@
 import Examples.Matrix.Circuit
 import Constructions.Rows
-import SPOT
+import Semantics.SPOT
 
 namespace Verity.Accounting
 

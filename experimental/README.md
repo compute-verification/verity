@@ -13,10 +13,10 @@ In the [two-period example](HARDWARE.md#when-can-a-transfer-replace-computation)
 ## How a protocol runs
 
 A construction is a pure function. Given its dependencies and public parameters,
-it returns a [schedule and pure functions](Protocol.lean). A list suffices for a
+it returns a [schedule and pure functions](Semantics/Protocol.lean). A list suffices for a
 sequence. The schedule also records which branches are independent, who receives
 each message and where fresh challenges enter. The same interpreter runs in
-memory or through [one party’s transport](Runtime.lean).
+memory or through [one party’s transport](Exchange/Runtime.lean).
 
 The standalone build uses [one circuit description](CIRCUIT.md) and has no
 dependency on the repository verifier packages. The optional Flock runs still
@@ -47,7 +47,7 @@ Each term counts a subset of the original trials. Divide by the same number of t
 | Check | What follows under its stated assumptions | Where to look |
 |---|---|---|
 | Registration and policy | Exempt inputs match fixed entries of θ. Advice can vary which entries they reference. Grouping limits apply to Ĉ. | [Declared blocks](Accounting/Declared.lean) |
-| SPOT and the child proof | The sampled blocks satisfy their equations on one assignment. A separate sampling argument bounds missed incorrect blocks M. | [SPOT](SPOT.lean) and [the period](Accounting/Enforced.lean) |
+| SPOT and the child proof | The sampled blocks satisfy their equations on one assignment. A separate sampling argument bounds missed incorrect blocks M. | [SPOT](Semantics/SPOT.lean) and [the period](Accounting/Enforced.lean) |
 | PoUW | Given identified actual inputs, recover the required tuple. Fixed computed sources across inputs and distinguishable functions justify counting distinct gates. | [Value relations](security/Protocols/PoUW.lean) and [joint cost](Accounting/Compute/Block.lean) |
 | PoUS and PoUB | The actual readout determines the requested bytes. Turning success into storage or bandwidth bounds depends on the challenges, cache and deadlines. | [Fixed replies](Accounting/Fixed.lean) and [fresh probes](Accounting/Memory.lean) |
 | Network | The named port carries the observed traffic. With complete coverage of ingress, it determines what entered the selected devices. | [Port and receiver](Accounting/Network.lean) |
@@ -190,7 +190,7 @@ The joint run below checks both connections on one declaration.
 
 Run from `experimental/` with Lean 4.34.0, Python and the reference checkout's
 PoUS Python dependencies. Build the reference modules imported by the three
-constructions and [memory example](evidence/accounting/Memory.lean) first.
+constructions and [memory example](evidence/accounting/Run.lean) first.
 The script compiles Core in a temporary directory and generates its own store.
 
 ```sh

@@ -1,3 +1,5 @@
+import Message
+
 /- A fixed schedule. Messages have positions in the schedule.
    A send sees only its party's inputs. Earlier messages become inputs only
    at a serial boundary. Parallel children start together. -/
@@ -6,12 +8,6 @@ inductive Party where
   | prover | verifier | attester (id : Nat)
   deriving DecidableEq
 open Party
-
-abbrev Bits (n : Nat) := Fin n → Bool
-/-- Construct the payload once at send time with Thunk.pure. Reading
-    a bit uses the shared payload. Delay expensive work only until send. -/
-abbrev Message (n : Nat) := Thunk (Bits n)
-@[inline] def Message.get {n} (m : Message n) : Bits n := Thunk.get m
 
 abbrev Inputs := Party → Type
 

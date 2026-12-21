@@ -1,5 +1,5 @@
 import Examples.Product
-import Period
+import Semantics.Period
 import Examples.Memory
 import Traffic
 

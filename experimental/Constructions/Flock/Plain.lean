@@ -2,7 +2,7 @@ import Flock.Refusals
 import Flock.WitnessZk
 import Flock.ZkServer.Coins
 import Frames
-import PlainFlock
+import Semantics.PlainFlock
 
 /- One plain circuit table, using the reference verifier's setup and
    refusals. The parent supplies the statement and the verifier's record.

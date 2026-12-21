@@ -1,5 +1,5 @@
-import Devices
-import Laws
+import Semantics.Devices
+import Semantics.Laws
 import Words
 
 namespace Verity.Store

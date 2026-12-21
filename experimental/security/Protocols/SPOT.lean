@@ -1,5 +1,5 @@
 import Causality
-import SPOT
+import Semantics.SPOT
 
 /-! M is the set of incorrect blocks on the common declared assignment.
     Bind M before sampling. The circuit and the rest of the conversation

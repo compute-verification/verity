@@ -1,5 +1,5 @@
 import Examples.Memory
-import Laws
+import Semantics.Laws
 
 namespace Verity.Memory
 open Party

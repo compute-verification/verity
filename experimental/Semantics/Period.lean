@@ -1,5 +1,5 @@
-import Parties
-import Laws
+import Semantics.Parties
+import Semantics.Laws
 
 namespace Verity.Period
 open Party Protocol Parties

@@ -1,4 +1,4 @@
-import Devices
+import Semantics.Devices
 
 namespace Verity.Memory
 open Party

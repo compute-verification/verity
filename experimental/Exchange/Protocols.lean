@@ -1,6 +1,7 @@
-import Exchange.Protocol
+import Exchange.Schedule
 
 namespace Exchange
+open Verity (Bits Message)
 
 abbrev prover := "prover"
 abbrev verifier := "verifier"

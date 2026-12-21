@@ -1,6 +1,7 @@
 import Exchange.Runtime
 
 namespace Exchange.Examples
+open Verity (Bits Message)
 
 abbrev Script := Build (fun _ => Bool) "V"
 def names := ["P","V","M"]
@@ -65,5 +66,21 @@ def replay (stop : Bool) : Bool := Id.run do
   return true
 
 #guard replay true && replay false
+
+/-- Decide once per period. Carry the earlier publication by reference. -/
+def linked : Script Unit := do
+  let prior ← message "P" ["V"] (pure fun b => .pure fun _ => b : Expr (Bool → Message 1))
+  check ((fun x _ => x 0) <$> prior)
+  checkpoint
+  let now ← message? "P" ["V"] ((fun x stop => if stop then none else some x) <$> prior)
+  check ((fun a b _ => a 0 == b 0) <$> prior <*> now)
+
+def decisions (valid stop : Bool) :=
+  ((build linked).simulate names (fun _ t => if t == 0 then valid else stop)
+    (fun _ _ => none)).toOption.map fun r => (r.localState "V").decisions
+
+#guard decisions true false == some #[(1,some true),(2,some true)]
+#guard decisions true true == some #[(1,some true),(2,none)]
+#guard decisions false false == some #[(1,some false),(2,some false)]
 
 end Exchange.Examples

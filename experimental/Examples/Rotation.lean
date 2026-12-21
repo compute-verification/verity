@@ -1,5 +1,5 @@
 import Examples.RoPE
-import SPOT
+import Semantics.SPOT
 
 namespace Verity.Example.RoPE
 
