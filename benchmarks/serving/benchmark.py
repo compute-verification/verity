@@ -606,7 +606,8 @@ def serve(arm: str, a: argparse.Namespace) -> int:
         finally:
             server.stop()
     if deferred and "hook_control" in result:
-        result["trace_over_hook_control"] = hook_control.diagnostic(result["hook_control"], rows)
+        result["trace_over_hook_control"] = hook_control.diagnostic(
+            result["hook_control"], rows, result["provenance"])
     save()
     return 0 if all(r["pass"] for r in rows) else 1
 

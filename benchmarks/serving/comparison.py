@@ -259,6 +259,44 @@ def valid_measurements(served: Mapping[str, Any]) -> bool:
             and served["latency_p50_s"] <= served["latency_p90_s"] <= served["wall_s"])
 
 
+def trial_cost(base: dict, arm: dict, provenance: Mapping[str, Any]) -> dict[str, float]:
+    """Compare measurements after the caller has matched the inputs and token IDs."""
+    rows = base, arm
+    if not all(map(valid_measurements, rows)):
+        raise Unmatched("invalid measurements")
+    if any(not math.isclose(r["tokens_per_s"] * r["wall_s"], r["output_tokens"]) for r in rows):
+        raise Unmatched("inconsistent throughput")
+    sample = cost(base, arm)
+    sample.update(differences(base, arm))
+    streaming = provenance.get("response_mode") == "stream"
+    if streaming:
+        sample.update(stream_cost(base, arm))
+    traffic = provenance.get("traffic", {})
+    paced = bool(traffic.get("rate") or traffic.get("rates"))
+    if paced:
+        times = ("last_arrival_s", "dispatch_lag_p90_s", "dispatch_lag_max_s", "http_p90_s")
+        if not all(_finite(r.get(k)) and 0 <= r[k] <= r["wall_s"] for r in rows for k in times):
+            raise Unmatched("invalid paced timings")
+        if base["last_arrival_s"] != arm["last_arrival_s"]:
+            raise Unmatched("different arrival schedule")
+        # Idle time imposed by the arrival process is not serving work.
+        del sample["extra_percent"]
+        sample["delivered_throughput_ratio"] = sample.pop("throughput_ratio")
+    elif any("last_arrival_s" in row for row in rows):
+        raise Unmatched("scheduled arrivals without a declared rate")
+    if "window" in provenance:
+        if not paced or not streaming:
+            raise Unmatched("window requires scheduled streaming")
+        sample.update(window_cost(base, arm, Window(**provenance["window"])))
+    return sample
+
+
+def medians(samples: list[dict[str, float]]) -> dict[str, float]:
+    """Report a metric only when every pair has a defined value."""
+    common = set.intersection(*(set(sample) for sample in samples))
+    return {k: median(s[k] for s in samples) for k in sorted(common)}
+
+
 def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
             left: list[dict], right: list[dict]) -> dict[str, Any]:
     """Keep all repeats together. One unmatched or failed repeat disqualifies the estimate for that pair."""
@@ -304,8 +342,6 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         issues.append("warmup unconfirmed")
     if len(left) != len(right) or len(left) < 2:
         issues.append("need equal numbers of repeats and at least two per arm")
-    traffic = p.get("traffic", {})
-    paced = bool(traffic.get("rate") or traffic.get("rates"))
     samples = []
     for i, (a, b) in enumerate(zip(left, right)):
         label = f"{name} trial {i}"
@@ -330,50 +366,10 @@ def compare(base: Mapping[str, Any], arm: Mapping[str, Any], name: str,
         if mismatch is not None:
             issues.append(f"{label} different token IDs at request {mismatch}")
             continue
-        if not all(valid_measurements(r["served"]) for r in (a, b)):
-            issues.append(f"{label} invalid measurements")
-            continue
-        if any(not math.isclose(r["served"]["tokens_per_s"] * r["served"]["wall_s"], r["served"]["output_tokens"])
-               for r in (a, b)):
-            issues.append(f"{label} inconsistent throughput")
-            continue
-        sample = cost(a["served"], b["served"])
         try:
-            sample.update(differences(a["served"], b["served"]))
-        except ValueError as e:
+            samples.append(trial_cost(a["served"], b["served"], p))
+        except (TypeError, ValueError) as e:
             issues.append(f"{label} {e}")
-            continue
-        if p.get("response_mode") == "stream":
-            try:
-                sample.update(stream_cost(a["served"], b["served"]))
-            except Unmatched as e:
-                issues.append(f"{label} {e}")
-                continue
-        if paced:
-            times = ("last_arrival_s", "dispatch_lag_p90_s", "dispatch_lag_max_s", "http_p90_s")
-            if not all(_finite(r["served"].get(k)) and
-                       0 <= r["served"][k] <= r["served"]["wall_s"] for r in (a, b) for k in times):
-                issues.append(f"{label} invalid paced timings")
-                continue
-            if a["served"]["last_arrival_s"] != b["served"]["last_arrival_s"]:
-                issues.append(f"{label} different arrival schedule")
-                continue
-            # Idle time imposed by the arrival process is not serving work.
-            del sample["extra_percent"]
-            sample["delivered_throughput_ratio"] = sample.pop("throughput_ratio")
-        if "window" in p:
-            if not paced or p.get("response_mode") != "stream":
-                issues.append(f"{label} window requires scheduled streaming")
-                continue
-            try:
-                window = Window(**p["window"])
-                sample.update(window_cost(a["served"], b["served"], window))
-            except (TypeError, ValueError) as e:
-                issues.append(f"{label} {e}")
-                continue
-        samples.append(sample)
     if issues:
         return {"excluded": issues}
-    common = set.intersection(*(set(sample) for sample in samples))
-    return {"pairs": len(samples), "median": {k: median(s[k] for s in samples) for k in sorted(common)},
-            "samples": samples}
+    return {"pairs": len(samples), "median": medians(samples), "samples": samples}
