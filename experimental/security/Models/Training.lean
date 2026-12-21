@@ -1,13 +1,18 @@
 import security.Complexity
 import security.Finite
 
-/-! One choice of 𝒞₋. Fix the population, quality test and available prior
-    information before varying the data. A bound on the price of learning
-    under a structural constraint is a separate empirical hypothesis.
+/-! # What counts as training?
 
-    See [training calibration](../../../calibration/learning/README.md#training-calibration)
-    for estimates of the task thresholds, tests of operand hardness and the
-    assumptions behind the naive matrix bound. This interface fixes no rates. -/
+One fixed circuit takes a starting checkpoint and training text and returns
+a model. The experiment tests that model on separate text. We count the
+starts on which the circuit meets the target. The test can also express
+tasks with different inputs or a different output predicate.
+
+1. `learns` is the general definition. `Enwik8.reaches` sets the target.
+2. `prohibited` adds a resource budget. `lowerBound` states a cost conjecture.
+3. `Training.Hardness` is one possible assumption about operand complexity.
+   It is independent of the definition of success.
+-/
 set_option autoImplicit false
 namespace Verity.Learning
 variable {W Model U : Type}
@@ -19,6 +24,19 @@ variable {W Model U : Type}
 def learns (starts : List W) (quality : W → Model → Prop)
     (required : Nat) (produce : W → Model) : Prop :=
   required ≤ hits starts (fun w => quality w (produce w))
+
+/-- The enwik8 experiment. A checkpoint worth E units of unconstrained
+    pre-training compute has a +10% target at 1.1 E, regardless of its cost.
+    The sweeps in calibration/learning estimate the largest passing loss in
+    millionths of a bit per byte for each start, gain and fit. A missing
+    threshold cannot certify a hit. The same circuit must pass each estimate,
+    but the seven successful starts may differ. -/
+def Enwik8.reaches (starts : Fin 8 → W) (loss : W → Model → Nat)
+    (limit : Nat → Fin 10 → W → Option Nat) (gainPct : Nat) (train : W → Model) : Prop :=
+  ∀ i : Fin 10, learns (List.finRange 8)
+    (fun j model => ∃ threshold, limit gainPct i (starts j) = some threshold ∧
+      loss (starts j) model ≤ threshold)
+    7 (train ∘ starts)
 
 /-- The prohibited class adds a resource condition to task success. -/
 def prohibited (runs : List W) (quality : W → Model → Prop)

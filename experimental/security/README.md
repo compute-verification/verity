@@ -131,11 +131,6 @@ A [trade-off](../Accounting/Tradeoff.lean) gives a lower bound $L(r)$ on this co
 
 [Conditional circuit complexity](Complexity.lean) describes the same frontier from the other direction. Fix a family of runs, local inputs $A$ and a finite target tuple $Z$. Write $K_c(Z\mid A)$ for the least number of extra bits that let one circuit of at most $c$ computed gates recover $Z$ on every run. The extra bits can be arbitrary functions of the run. [PoUB.tradeoff_iff](../Accounting/Tradeoff.lean) proves that a proposed work lower bound $L$ holds exactly when $K_c(Z\mid A)\le r$ implies $L(r)\le c$ for every $c,r$.
 
-[Training](Models/Training.lean) uses this same $K_c$ on operands. See
-[training calibration](../../calibration/learning/README.md#training-calibration)
-for the measured reference curves, the proposed hardness parameters and the
-conditional matrix bound.
-
 In the [block proof](../Accounting/BlockCost.lean) the extra bits are distinct imported sources of the declaration. In PoUB they can encode arrivals at the actual receiver. Equating these two counts would require a separate argument.
 
 There is an important distinction between knowing and computing. $A$ supplies actual input bits. A compressed copy goes into $A$ in compressed form. Its decoder costs gates. $Z$ must be located at actual sources, since an arbitrary function of the block could itself perform the expensive computation for free.
@@ -143,6 +138,36 @@ There is an important distinction between knowing and computing. $A$ supplies ac
 **One general lower bound.** If $d$ requested bit functions are pairwise distinct across $X$ and none is already an input wire in $A$, then $r+w\ge d$. Each requires a distinct delivery position or a distinct gate output. Repeated uses count once. This holds for a single-output Boolean gate basis, even allowing a sender that knows the answers. It puts no price on sender work. For a [solved example and the role of timing](../HARDWARE.md#when-can-a-transfer-replace-computation), see the two-period circuit.
 
 The same gates may also witness PoUW. Apply both bounds to the same computation. Adding their work charges requires a disjointness argument or a joint bound.
+
+## What counts as training?
+
+**A circuit learns if it returns a model that meets the target on enough
+starts.** Fix the inputs, the test of each output and the required number
+of successes. Evaluate the same circuit on every start.
+
+On enwik8 the inputs are a starting checkpoint and training text. The
+circuit returns a predictor. We measure its perplexity on separate text.
+We assume the program is fixed before evaluation and has no access to
+that text or a precomputed solution.
+
+**How much did it learn?** Suppose a checkpoint cost 150 units to train
+but the best unconstrained pre-training method we measured reaches the
+same perplexity in 100. Its **equivalent pre-training compute** is 100.
+The **+10%** task asks for the perplexity attainable in **110** units.
+One circuit must reach the target on at least seven of eight fresh starts
+under each of ten estimates of the unconstrained frontier. The seven can
+differ across estimates.
+
+**How cheaply can it do that?** Keep the task fixed. A cost conjecture
+says that every successful circuit satisfying a specified constraint
+uses at least a proposed number of gates. One successful circuit below
+that cost, with evidence that it satisfies the constraint, refutes the
+conjecture. Whether a protocol enforces the constraint is a separate claim.
+
+[Training.lean](Models/Training.lean#L4-L63) defines success, the enwik8
+test and the cost claim together. [Calibration](../../calibration/learning/README.md)
+estimates the thresholds. [Training proofs](../Training/README.md) study
+specific constraints, including $K_c$ on matrix operands.
 
 ## Composition
 
@@ -152,4 +177,4 @@ $$\mathcal E=\{C\mid \exists e,\; \bigwedge_i R_i(C,e)\}.$$
 
 Each error bounds the joint event $\langle P,V\rangle=1$ and failure of a relation. [Count](Finite.lean) every trial, including refusals. If every run is feasible and $\mathcal H\cap\mathcal E\cap\mathcal C_- = \varnothing$, the sum of the errors bounds the probability of a positive verdict on prohibited computation. Otherwise also bound the remaining overlap.
 
-[Hardware](Models/Hardware.lean), [inference](Models/Inference.lean) and [training](Models/Training.lean) give examples of the three sets. Run `bash check.sh --security` with Lean 4.34.0 for the standalone layer and `bash check.sh --accounting` for the derivations.
+[Hardware](Models/Hardware.lean), [inference](Models/Inference.lean) and [training](#what-counts-as-training) give examples of the three sets. Run `bash check.sh --security` with Lean 4.34.0 for the standalone layer and `bash check.sh --accounting` for the derivations.

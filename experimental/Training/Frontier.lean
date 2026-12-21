@@ -107,18 +107,8 @@ def size (a : A) := (PoUW.gates (s.code a)).length
     sees this predictor and the start. The learner sees only the free inputs. -/
 def train (a : A) (w : W) : Bits n := s.trace a w ∘ s.read a
 
-/-- One task per gain in equivalent pre-training compute, expressed in percent.
-    Calibration supplies the largest passing loss for each start and estimate.
-    A missing threshold gives no evidence of a hit. The same candidate must
-    clear each estimate, but the seven successful starts can differ. -/
-def reaches (gainPct : Nat) (a : A) : Prop :=
-  ∀ i : Fin 10, learns (List.finRange 8)
-    (fun j model => ∃ threshold, s.limit gainPct i (s.starts j) = some threshold ∧
-      s.loss (s.starts j) model ≤ threshold)
-    7 (s.train a ∘ s.starts)
-
 /-- The weights-only trial fixes the +10% milestone. -/
-def passes (a : A) : Prop := s.reaches 10 a
+def passes (a : A) : Prop := reaches s.starts s.loss s.limit 10 (s.train a)
 
 /-- One forward pass worth of eligible projection gates, fixed across
     candidates. The reference is the full 16-update continuation. -/
