@@ -1,5 +1,6 @@
-import verity.Exchange.Runtime
-import verity.Exchange.Protocols
+import verity.commitments.Commitment
+import verity.protocols.Composition
+import verity.runtime.Local
 
 namespace Exchange.Recursion
 open Verity (Bits Message)
@@ -25,7 +26,7 @@ private def replay (p : Local X) (w : X) (coins : History) (stop : Nat) : State 
     The final argument has to open all of them against the issued challenges
     and satisfy the inner decision. Only this transform requires replay. -/
 def hide (inner : Protocol I verifier)
-    (commit : Nat → {n : Nat} → Bits n → B → Bits width)
+    (commit : Verity.Commitment B width)
     : Except String (Expr (J prover → I prover) → (Nat → J prover → B) →
       (Expr (I verifier → I prover → (Nat → B) → Bool) → Script J Unit) → Script J Unit) := do
   unless eligible inner do throw "expected a single two-party public-coin protocol"
@@ -52,7 +53,7 @@ def hide (inner : Protocol I verifier)
           let tag ← message? prover [verifier] (hideReply <$> privateInput <*> earlier)
           let agrees := fun (prior : History → (Nat → B) → Bool) (word : Bits width) raw blinds =>
             prior raw blinds && (lookup raw m.key).any fun value =>
-              List.ofFn (commit slot value (blinds slot)) == List.ofFn word
+              Verity.Commitment.opens commit slot value (blinds slot) word
           matchesAll := agrees <$> matchesAll <*> tag
           i := i + 1
     modify fun s => {s with rounds := start + inner.rounds}

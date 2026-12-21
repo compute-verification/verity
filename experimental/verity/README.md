@@ -1,39 +1,41 @@
 # Verity Core
 
-Read [Protocols](Exchange/Protocols.lean) first. A construction is a function. Supply the other constructions and public parameters to obtain a fixed sequence of pure message functions, their routes and the verifier's checks. Each party supplies its local inputs when it runs.
+Start with [one period](protocols/Verity.lean). The prover publishes a declaration once. The verifier checks it against its setup information. SPOT, compute accounting and network accounting all refer to that same message. The memory attester can run independently. The protocol functions live in the Lean namespace `Exchange`.
+
+A construction is a function. Its arguments choose the other constructions and fix public parameters such as message widths. Building the protocol produces a schedule of pure message functions, their routes and the verifier's checks. Each party supplies its own inputs when it runs.
 
 ## How parties compose
 
-[One period](Exchange/Protocols.lean) publishes a declaration and checks registration and policy against the verifier’s input. Sampling, work and network accounting refer to that same message. The memory audit uses its own inputs.
+[The protocol specification](protocols/Spec.lean) assigns each message an index, a width, a round, a sender and recipients. A function can read just the earlier messages referenced by its expression. Validation checks both timing and visibility. To give another party a private result, the parent must arrange a message to that party.
 
-`I` gives the input type for each party. `S` is the statement requested from the proof protocol. The natural numbers fix message widths. The public parameters and supplied functions fix the schedule before anybody sees private inputs. This ordering is one choice. A protocol that needs a salt before the declaration can issue the challenge first.
+[Composition](protocols/Composition.lean) appends rounds in sequence or starts two children at the same round with distinct indices. In each round, all parties send before any party receives. The next step begins when the longer child ends. A checkpoint closes a period. A subsequent period can refer to earlier messages explicitly.
 
-1. The verifier sends random bits. The prover uses them to select a group and sends a commitment. The verifier sends fresh bits for the second selection.
-2. Both stages and the intervening commitment feed one expression for the request. The parent chooses the earlier information available to `derive`. Passing the expression adds no message.
-3. The supplied proof protocol contributes its own messages and checks against that request. Its number of replies and their encoding are its own choices. SPOT checks that a request exists.
+Consider [SPOT](protocols/proof/SPOT.lean). The verifier sends random bits for the first selection. The prover replies with a commitment. The verifier sends fresh bits for the second selection. The parent supplies a function that combines both challenges and the commitment with the declaration to derive a proof request. The proof protocol receives that expression without another message. Its construction determines the replies and checks.
 
-[Schedule](Exchange/Schedule.lean) assigns each message an index, width, round, sender and recipients. A reference is local to one build. An expression records exactly which earlier messages its function can read. Validation checks both timing and visibility. To give another party a private result, the parent must explicitly send it.
+| Component | What the code fixes | What the caller supplies |
+|---|---|---|
+| [Registration](protocols/Registration.lean) | One declaration and a check against the verifier's input | The setup information and the check that binds the declaration to it |
+| [Inference policy](protocols/policy/Inference.lean) | How to count operations and distinct charged inputs per block | Registration, partition and limits |
+| [Proof of useful work](protocols/accounting/compute/PoUW.lean) | A check on nominated subcircuits and a protocol for an opening | Which operations qualify and how to verify the opening |
+| [Proof of useful space](protocols/accounting/memory/PoUS.lean) | The memory attester challenges the prover and reports one bit | The queries, response algorithm and timed check |
+| [Proof of useful bandwidth](protocols/accounting/memory/PoUB.lean) | Seed, commitment, challenge, opening and one bit from the memory attester | How to compute each message and check the data and timing |
+| [Network accounting](protocols/accounting/network/Network.lean) | The network attester reports to the verifier | The observation and the check against the declared traffic |
 
-Sequential composition appends rounds. Parallel children start at the same round and use distinct indices. Both send before either receives. The next step begins when the longer child ends. The parent closes each period with a checkpoint. Building the schedule closes the last period automatically. The next period can refer explicitly to earlier messages.
+[Recursion](protocols/proof/Recursion.lean) transforms a two-party protocol with public verifier challenges and one decision. It replaces inner replies with [commitments](commitments/Commitment.lean). The outer argument must check the openings and the inner decision. Only this transformation requires the reference prover to reproduce its private replies.
 
 ## What runs
 
-[Projection](Exchange/Schedule.lean) selects one party's outgoing functions, incoming routes and local decisions. [Runtime](Exchange/Runtime.lean) supplies local inputs, fresh bits and transport. Authentication, session separation and deadlines are transport obligations.
+[Projection](protocols/Spec.lean) selects one party's outgoing functions, incoming routes and local decisions. [Local execution](runtime/Local.lean) defines how that party sends, receives and decides. The [runtime](runtime/Runtime.lean) supplies local inputs, fresh bits and transport. The transport must authenticate messages, separate sessions and enforce deadlines.
 
-The verifier publishes a decision at boundary $t$ after processing rounds $0$ through $t-1$. It uses the local input from round $t-1$ and publishes before reading the next input. A check with no preceding rounds uses the setup input at zero. Checks in one period share the same verifier input at its boundary.
+At boundary $t$, the verifier has processed rounds $0$ through $t-1$. It decides using its last input before reading the next one. A check with no preceding rounds uses the setup input at zero. Checks within one period share the same verifier input at its boundary.
 
-An explicit abort goes to that message's recipients. A missing or malformed delivery records a local fault. A memory audit with independent inputs can finish even if the proof aborts. At a checkpoint the verifier distinguishes an incomplete decision, a negative decision and a positive one. Only the last counts as ⟨P,V⟩ = 1.
+An explicit abort goes to that message's recipients. A missing or malformed delivery records a local fault. An independent memory audit can finish even if the proof aborts. At each checkpoint the verifier distinguishes an incomplete decision, a negative decision and a positive one. Only the last counts as ⟨P,V⟩ = 1.
 
-[Recursion](Exchange/Recursion.lean) transforms a two-party protocol with public verifier challenges and one decision. It replaces inner replies with commitments and passes the opening and decision checks to an outer argument. Only this transformation requires the reference prover to reproduce its private replies.
+## Where to look next
 
-## What to review
+* [Circuit descriptions](circuits/README.md) define what the parties can name and how a declaration grows.
+* [Messages](protocols/Message.lean) carry fixed-width bits. [Encoding](protocols/Encoding.lean) packs words and bytes.
+* The [routing laws](runtime/Laws.lean) establish which inputs can affect a response. The [security properties](../security/Properties/Period.lean) connect the verifier's decision to the [security argument](../security/README.md).
+* [Concrete examples](../evidence/README.md) supply proof formats and device checks. The [matrix example](../evidence/Examples/Matrix/Period.lean) uses transparent proofs for testing.
 
-| Question | Where to look |
-|---|---|
-| Which inputs can affect a response? | [Routing laws](Exchange/Laws.lean) |
-| What does a message contain? | [Bits and messages](Message/Basic.lean) |
-| How do protocols refer to the same computation? | [Circuit descriptions](Circuit/Basic.lean), [queries](Circuit/Query.lean) and [growth](Circuit/Growth.lean) |
-| What connects the verifier to its claims? | [Period](../security/Properties/Period.lean), [policy](../security/Properties/Policy.lean) and [SPOT](../security/Properties/SPOT.lean) |
-| How can a developer supply a different prover? | [Program](../security/Definitions/Computation.lean) and [realization through a period boundary](../security/Properties/Computation.lean) with [causality proof](../security/Proofs/Computation.lean) |
-
-The [security definitions](../security/Definitions/README.md) state the obligations. In particular, passing a statement into a proof protocol leaves the cryptographic proof of that statement as a separate obligation.
+Run `bash check.sh --review` from `experimental/` with Lean 4.34.0. For the space and bandwidth derivations, keep `evidence/` in the checkout and run `bash check.sh --accounting`.

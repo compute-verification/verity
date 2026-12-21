@@ -1,4 +1,4 @@
-import verity.Message.Words
+import verity.protocols.Encoding
 
 namespace Verity.Store
 

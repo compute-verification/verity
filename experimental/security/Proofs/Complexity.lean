@@ -1,5 +1,6 @@
+import verity.circuits.Evaluation
 import security.Definitions.Complexity
-import verity.Circuit.Query
+import verity.circuits.Query
 namespace Verity.Complexity
 open CircuitDescription
 variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}

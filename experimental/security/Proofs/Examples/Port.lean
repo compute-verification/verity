@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Accounting.Network
 
 /-! A directed, synchronous port. Each of the 256 source bits goes to

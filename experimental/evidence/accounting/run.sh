@@ -6,8 +6,8 @@ ref=$(realpath "${1:?provide a built Verity checkout}")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
-for m in verity/Message/Basic verity/Exchange/{Schedule,Runtime,Protocols} verity/Message/Bytes \
-    evidence/Constructions/Traffic verity/Message/Words evidence/Constructions/Link evidence/Constructions/Accounting/{Compute,Memory,Network}; do
+for m in "${core[@]}" "${accounting[@]}" \
+    evidence/Constructions/{Traffic,Link,Accounting/{Compute,Memory,Network}}; do
   compile "$m"
 done
 (cd evidence/accounting && compile Store && compile Run)

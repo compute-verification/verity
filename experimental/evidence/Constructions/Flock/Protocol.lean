@@ -1,4 +1,4 @@
-import verity.Exchange.Protocols
+import verity.protocols.Composition
 
 namespace Exchange
 open Verity (Bits)

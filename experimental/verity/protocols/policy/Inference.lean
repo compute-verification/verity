@@ -1,4 +1,4 @@
-import verity.Circuit.Query
+import verity.circuits.Query
 namespace Verity.CircuitDescription
 variable {Op : Nat → Type} (d : CircuitDescription Op) {n : Nat}
 

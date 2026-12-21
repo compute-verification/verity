@@ -1,4 +1,4 @@
-import verity.Circuit.Query
+import verity.circuits.Query
 import Lean.Data.Json
 
 /- Canonical arrays of naturals. The construction supplies stable operation

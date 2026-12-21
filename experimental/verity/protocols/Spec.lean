@@ -1,4 +1,4 @@
-import verity.Message.Basic
+import verity.protocols.Message
 
 namespace Exchange
 open Verity (Bits Message)
@@ -97,39 +97,9 @@ def message (p : Party) (to : List Party) (body : Expr (I p → Message n)) :
 def check (test : Expr (I v → Bool)) : Build I v Unit :=
   modify fun s => {s with pending := (fun f g x => f x && g x) <$> s.pending <*> test}
 
-/-- Both children start at the same round. Close periods outside parallel. -/
-def parallel (a b : Build I v Unit) : Build I v Unit := do
-  let start := (← get).rounds
-  a
-  let stop := (← get).rounds
-  modify fun s => {s with rounds := start}
-  b
-  modify fun s => {s with rounds := max stop s.rounds}
-
-/-- Close this period. The next one can still refer to earlier messages. -/
-def checkpoint : Build I v Unit := modify fun s =>
-  {s with decisions := s.decisions ++ [⟨s.rounds,s.pending⟩], pending := pure fun _ => true}
-
-def buildWith (body : Build I v α) : α × Protocol I v :=
-  let (x,s) := (body <* checkpoint).run {}
-  (x,s.toProtocol)
-
-def build (body : Build I v Unit) : Protocol I v := (buildWith body).2
-
 def Source.needs : Source X A → List Key
   | .challenge => []
   | .compute f => f.needs
-
-/-- Move challenge generation to a different party. The previous issuer
-    now receives the challenge. This operation alone does not give recursion. -/
-def Protocol.issueFrom (s : Protocol I v) (old new : Party) : Protocol I v :=
-  {s with messages := s.messages.map fun m =>
-    match m.source with
-    | .challenge =>
-      if m.sender == old && old != new then
-        ⟨{m.toRoute with sender := new, recipients := old :: m.recipients.erase new},.challenge⟩
-      else m
-    | .compute _ => m}
 
 def Protocol.available (s : Protocol I v) (p : Party) (before : Nat) (k : Key) : Bool :=
   s.messages[k.id]?.any fun m => m.key == k && m.round < before && m.visible p

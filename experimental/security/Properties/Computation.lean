@@ -1,6 +1,6 @@
+import verity.protocols.Composition
 import security.Definitions.Computation
-import verity.Exchange.Protocols
-import verity.Exchange.Runtime
+import verity.runtime.Runtime
 
 namespace Verity.Program
 open Exchange (prover verifier)

@@ -2,7 +2,7 @@ import Flock.Refusals
 import Flock.WitnessZk
 import Flock.ZkServer.Coins
 import evidence.Constructions.Flock.Frames
-import verity.Message.Basic
+import verity.protocols.Message
 
 /- One plain circuit table, using the reference verifier's setup and
    refusals. The parent supplies the statement and the verifier's record.

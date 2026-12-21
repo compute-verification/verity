@@ -12,7 +12,10 @@ fixture="${2:-$ref/tests/$proof/flock/prover/fixtures/plain-tree}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
-for m in verity/Message/Basic verity/Message/Bytes verity/Exchange/{Schedule,Runtime,Protocols} evidence/Constructions/Flock/{Protocol,Frames} verity/Circuit/Basic verity/Circuit/Query verity/Circuit/Repeat evidence/Examples/RoPE evidence/Constructions/Subset verity/Message/Words evidence/Constructions/Opening evidence/Constructions/Rows evidence/Constructions/Flock/{Row,Plain}; do compile "$m"; done
+for m in "${core[@]}" verity/circuits/Repeat evidence/Constructions/Flock/{Protocol,Frames} \
+    evidence/Examples/RoPE evidence/Constructions/{Subset,Opening,Rows,Flock/{Row,Plain}}; do
+  compile "$m"
+done
 (cd evidence/flock && for m in Connect Rows Fixture Run; do compile "$m"; done)
 link_run
 if [[ "$fixture" == --fresh ]]; then

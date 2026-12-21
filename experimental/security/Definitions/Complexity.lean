@@ -1,5 +1,5 @@
-import verity.Circuit.Basic
-import verity.Message.Basic
+import verity.circuits.Description
+import verity.protocols.Message
 
 /-! X ⟶[eval, E, c, k] Y recovers Y from X with at most c computed
     gates and k extra bits per run. One circuit serves the whole family E. -/

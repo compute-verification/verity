@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Training.Recovery
 import security.Proofs.Examples.WeightCircuit
 

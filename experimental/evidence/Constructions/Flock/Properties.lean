@@ -1,5 +1,5 @@
 import evidence.Constructions.Flock.Protocol
-import verity.Exchange.Runtime
+import verity.runtime.Runtime
 import security.Definitions.Protocols.SPOT
 
 namespace Verity.Properties

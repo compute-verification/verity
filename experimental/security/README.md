@@ -37,7 +37,7 @@ Select a [block of the actual circuit](Proofs/Accounting/Blocks.lean) by devices
 
 ### One period
 
-Fix a verifier decision before observing the run. In the security experiment, [replay](Properties/Period.lean) checks the messages against one fixed $P$ on the inputs released so far. The verifier need never see the program or its private inputs. A later abort preserves the [replayed prefix](Proofs/Period.lean). The [error bound](#composition) applies to that fixed decision. Reusing a result from an earlier period requires agreement on the [wiring and values](../verity/Circuit/Growth.lean) that result used.
+Fix a verifier decision before observing the run. In the security experiment, [replay](Properties/Period.lean) checks the messages against one fixed $P$ on the inputs released so far. The verifier need never see the program or its private inputs. A later abort preserves the [replayed prefix](Proofs/Period.lean). The [error bound](#composition) applies to that fixed decision. Reusing a result from an earlier period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) that result used.
 
 ## Security goals
 
@@ -155,7 +155,7 @@ Suppose the history before sampling fixes $M$, and at each history any fixed non
 
 ### 5. PoUS
 
-**How much data did the prover have to keep locally before the challenge?** In proof of useful space, the [memory attester](../verity/Exchange/Protocols.lean) challenges the prover to return the word at an unpredictable address. The attester checks the answer against the registered data and measures how long the reply takes. It reports one bit to the verifier indicating whether every reply was correct and on time.
+**How much data did the prover have to keep locally before the challenge?** In proof of useful space, the [memory attester](../verity/protocols/accounting/memory/PoUS.lean) challenges the prover to return the word at an unpredictable address. The attester checks the answer against the registered data and measures how long the reply takes. It reports one bit to the verifier indicating whether every reply was correct and on time.
 
 **Why time the reply?** If the prover can [fetch the requested word from elsewhere](Proofs/Examples/Pebbling.lean) after seeing the address, it could start with an empty local store. The [storage bound](Proofs/Accounting/Consequences.lean) therefore depends on how much help can reach the prover between the challenge and the deadline.
 
@@ -173,7 +173,7 @@ The proof records [up to $e$ corrections](Proofs/Accounting/Storage.lean) to the
 
 ### 6. PoUB
 
-**How much information must reach the receiver?** In proof of useful bandwidth, the [attester](../verity/Exchange/Protocols.lean) releases a seed and times the arrival of a receipt. Only then does it ask the prover to open a selected position. The bandwidth argument concerns transfers from seed release through the receipt deadline. Fix the receiving devices and directed link.
+**How much information must reach the receiver?** In proof of useful bandwidth, the [attester](../verity/protocols/accounting/memory/PoUB.lean) releases a seed and times the arrival of a receipt. Only then does it ask the prover to open a selected position. The bandwidth argument concerns transfers from seed release through the receipt deadline. Fix the receiving devices and directed link.
 
 * $A$ contains the starting cache and all other inputs to the receiver apart from the measured stream.
 * $R$ is the fixed-width sequence of incoming bits on the link.

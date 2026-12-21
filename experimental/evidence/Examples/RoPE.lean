@@ -1,4 +1,4 @@
-import verity.Circuit.Repeat
+import verity.circuits.Repeat
 
 /- 32 independent NeoX RoPE heads with D = 64. Each gate carries
    one BF16 word. This describes the wiring only. -/

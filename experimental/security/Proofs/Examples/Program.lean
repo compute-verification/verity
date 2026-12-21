@@ -1,3 +1,6 @@
+import verity.protocols.Verity
+import verity.protocols.accounting.compute.PoUW
+import verity.protocols.accounting.network.Network
 import security.Proofs.Causality
 import security.Proofs.Period
 import security.Proofs.Examples.Boolean
@@ -39,7 +42,7 @@ private def composed : Exchange.Script (fun _ => Bool) Unit := do
       let answer ← Exchange.publish (pure fun _ => yes)
       Exchange.check ((fun q b _ => q == some (b 0)) <$> request <*> answer))
     (fun d => Exchange.pouw (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d))
-    (fun d => Exchange.attestation Exchange.network (pure fun _ => yes)
+    (fun d => Exchange.networkReport (pure fun _ => yes)
       ((fun x b _ => x 0 == b 0) <$> d))
     (Exchange.attestation Exchange.memory
       (pure fun ok => Thunk.pure fun _ : Fin 1 => ok) (pure fun b _ => b 0))

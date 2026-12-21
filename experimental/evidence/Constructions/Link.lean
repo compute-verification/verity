@@ -1,5 +1,5 @@
 import evidence.Constructions.Traffic
-import verity.Message.Words
+import verity.protocols.Encoding
 
 namespace Verity.Link
 variable {k n : Nat}

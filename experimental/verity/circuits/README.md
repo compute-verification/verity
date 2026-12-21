@@ -1,10 +1,10 @@
 # Circuit descriptions
 
-A [circuit description](Basic.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate.
+A [circuit description](Description.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate. [Evaluation](Evaluation.lean) proves that the input bits fix the correct trace for a given gate evaluator.
 
 ## How a path gets its meaning
 
-A [CircuitDescription](Query.lean) gives each gate its operation and ordered sources. Its optional `parts` tree groups selected operations and outputs. A path chooses a child at each level and must end at a leaf. Core checks the selection and derives its external inputs from the wires, retaining every repeated read. The author supplies no input list or custom lookup procedure.
+A circuit description gives each gate its operation and ordered sources. Its optional `parts` tree groups selected operations and outputs. A [query](Query.lean) chooses a child at each level and must end at a leaf. Core checks the selection and derives its external inputs from the wires, retaining every repeated read. The author supplies no input list or custom lookup procedure.
 
 [Map and scan](Repeat.lean) give iteration `i` the path `[i]`. [Appending](Growth.lean) puts the earlier circuit under `[0]` and the later one under `[1]`. For instance, in [Projection](../../evidence/Examples/Projection.lean), `[1,0]` and `[1,1]` are distinct products whose right inputs refer to the same gates. Changing a sampling partition leaves those references alone.
 

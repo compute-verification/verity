@@ -1,6 +1,6 @@
 import Commitments.Hm96
 import evidence.Constructions.Rows
-import verity.Message.Bytes
+import verity.protocols.Encoding
 
 /- The v1 row used by the plain hidden-output table. The commitment
    primitive is shared with the verifier. No session or table parser. -/

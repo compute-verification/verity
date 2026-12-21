@@ -1,6 +1,7 @@
+import verity.circuits.Evaluation
 import security.Proofs.Causality
 import security.Proofs.Accounting.Compute.Conditional
-import verity.Constructions.Policy
+import verity.protocols.policy.Inference
 
 /-! One decoder for a whole input family. Its wiring is fixed. The extra
     bits may vary arbitrarily. Free inputs include the starting information

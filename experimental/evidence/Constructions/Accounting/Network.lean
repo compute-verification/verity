@@ -1,6 +1,6 @@
-import verity.Exchange.Protocols
+import verity.protocols.accounting.network.Network
 import evidence.Constructions.Link
-import verity.Message.Bytes
+import verity.protocols.Encoding
 import NetworkVerifier.Certificate
 
 /- The one-lane Core example specializes to one frame per bucket.
@@ -21,7 +21,7 @@ def message (key session salt : ByteArray) (h : RecordHead) : Except String Byte
     observes the message for this window. Delivery is assumed authentic. -/
 def certificate {I : Exchange.Inputs} (target : I Exchange.verifier → ByteArray)
     (report : I Exchange.network → Bits 512) : Exchange.Script I Unit :=
-  Exchange.attestation Exchange.network (pure fun x => .pure (report x))
+  Exchange.networkReport (pure fun x => .pure (report x))
     (pure fun b expected => bytesOfBits b == target expected)
 
 end Verity.Link

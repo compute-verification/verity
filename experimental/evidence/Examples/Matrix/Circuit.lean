@@ -1,7 +1,7 @@
 import evidence.Examples.Matrix.Pearl
-import verity.Constructions.Policy
-import verity.Constructions.PoUW
-import verity.Circuit.Repeat
+import verity.protocols.policy.Inference
+import verity.protocols.accounting.compute.PoUW
+import verity.circuits.Repeat
 
 namespace Verity.Matrix
 

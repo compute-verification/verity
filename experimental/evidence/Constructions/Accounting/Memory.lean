@@ -1,5 +1,6 @@
-import verity.Message.Bytes
-import verity.Exchange.Protocols
+import verity.protocols.accounting.memory.PoUS
+import verity.protocols.accounting.memory.PoUB
+import verity.protocols.Encoding
 import Poub.P2
 import PousVerifier.Setup
 

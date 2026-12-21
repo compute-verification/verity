@@ -1,6 +1,6 @@
 # Concrete constructions and CPU checks
 
-This directory is optional for the architectural review. It contains concrete proof formats, accounting implementations, workload fixtures and interoperability checks. The [general protocols](../verity/Exchange/Protocols.lean) take their checks as arguments. The [two-frame Flock protocol](Constructions/Flock/Protocol.lean), its [properties](Constructions/Flock/Properties.lean) and [proofs](Constructions/Flock/Proofs.lean) are one concrete choice.
+This directory is optional for the architectural review. It contains concrete proof formats, accounting implementations, workload fixtures and interoperability checks. The [general protocols](../verity/README.md#how-parties-compose) take their checks as arguments. The [two-frame Flock protocol](Constructions/Flock/Protocol.lean), its [properties](Constructions/Flock/Properties.lean) and [proofs](Constructions/Flock/Proofs.lean) are one concrete choice.
 
 Run `bash check.sh` from the directory above this one for the [standalone matrix example](Examples/Matrix/Period.lean) and [message routing checks](Examples/Exchange.lean). The [security definitions](../security/Definitions/README.md) need only Lean.
 
@@ -18,8 +18,8 @@ bash evidence/vllm/run.sh
 The [example](vllm/epoch.py) uses the [integration's simulated
 engine](../../tests/adapters/vllm/test_e2e.py) with the real recorder, compiler
 and replay. Python exports the toy workload's rotation, cache write and
-attention subcircuits in the [Core format](../verity/Circuit/README.md). [Lean](vllm/Run.lean)
-decodes the tree with [CircuitCodec](../verity/Circuit/Codec.lean) and derives requests
+attention subcircuits in the [Core format](../verity/circuits/README.md). [Lean](vllm/Run.lean)
+decodes the tree with [CircuitCodec](../verity/circuits/Codec.lean) and derives requests
 from the root paths. Python maps those requests to
 epoch blocks and returns the replayed values.
 
@@ -130,7 +130,7 @@ dot products. Each product consumes 16 consecutive output rows. Both read
 the same registered right operand, the first 16 coefficient rows. Lean composes
 the two products with the rotation circuit, derives the opening order
 from their input wires and checks source identity before opening values.
-Both examples use [CircuitDescription.query](../verity/Circuit/Query.lean) to resolve
+Both examples use [CircuitDescription.query](../verity/circuits/Query.lean) to resolve
 paths and preserve repeated uses. The joint example groups the resulting wires into rows
 and limits each block to 64 operations and 1,024 distinct charged sources.
 

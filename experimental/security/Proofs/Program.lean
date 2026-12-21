@@ -1,5 +1,6 @@
+import verity.circuits.Evaluation
 import security.Definitions.Computation
-import verity.Circuit.Query
+import verity.circuits.Query
 namespace Verity.Program
 variable {Op : Nat → Type} {n a : Nat}
 @[simp] theorem snoc_old {motive : Fin (n+1) → Type} {last old} (i : Fin n) :

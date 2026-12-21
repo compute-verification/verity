@@ -1,4 +1,4 @@
-import verity.Message.Words
+import verity.protocols.Encoding
 namespace Verity
 
 /-- The prover owns the value and the private randomness used to commit it. -/

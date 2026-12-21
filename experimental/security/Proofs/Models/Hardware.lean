@@ -1,5 +1,5 @@
 import security.Definitions.Models.Hardware
-import verity.Circuit.Query
+import verity.circuits.Query
 namespace Verity.Pebbling
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type}
     {p : Placement C L} (q : Pebbling p)

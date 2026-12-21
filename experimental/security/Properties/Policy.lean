@@ -1,4 +1,4 @@
-import verity.Constructions.Policy
+import verity.protocols.policy.Inference
 import security.Definitions.Protocols.Policy
 
 namespace Verity.Properties

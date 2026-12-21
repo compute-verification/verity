@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Accounting.Tradeoff
 import security.Proofs.Examples.Pebbling
 

@@ -1,5 +1,5 @@
-import verity.Circuit.Basic
-import verity.Message.Basic
+import verity.circuits.Description
+import verity.protocols.Message
 
 /- Finite, interactive prover programs. n is the number of gates already
    available. A branch chooses code using an existing bit. The program

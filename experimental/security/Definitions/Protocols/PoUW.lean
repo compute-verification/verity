@@ -1,4 +1,4 @@
-import verity.Circuit.Basic
+import verity.circuits.Description
 
 /-! PoUW compares a tuple of declared bits with the actual trace.
     A position can denote a bit of any nominated product in any period.

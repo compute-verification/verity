@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+shopt -s globstar
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -7,25 +8,26 @@ export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/Message/Basic verity/Circuit/Basic)
+basis=(verity/protocols/Message verity/circuits/Description)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT})
-shared=("${basis[@]}" verity/Circuit/Query verity/Constructions/Policy
-  verity/Exchange/{Schedule,Runtime,Protocols})
+shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
+  verity/protocols/{Spec,Composition,proof/SPOT} verity/runtime/{Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Review the abstract protocols without importing any concrete proof
 # format, accounting implementation or workload example.
-implementation=("${shared[@]}" verity/Exchange/Recursion verity/Circuit/{Growth,Repeat}
-  verity/Message/{Words,Bytes} verity/Constructions/PoUW)
-review=("${implementation[@]}" verity/Exchange/Laws verity/Circuit/Codec)
+implementation=("${shared[@]}" verity/circuits/{Growth,Repeat} verity/protocols/Encoding
+  verity/commitments/Commitment verity/protocols/{Registration,Verity,proof/Recursion}
+  verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
+review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
 executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run,Period} evidence/Examples/Integrated)
-core=("${executable[@]}" verity/Exchange/Laws evidence/Examples/Exchange verity/Circuit/Codec
+core=("${executable[@]}" verity/runtime/Laws evidence/Examples/Exchange verity/circuits/Codec
   "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Tradeoff,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
@@ -37,26 +39,26 @@ examples=(evidence/Examples/{RoPE,Projection,Rotation}
 case "${1:-}" in
   --definitions)
     modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
-    files=(verity/Message/Basic.lean verity/Circuit/Basic.lean security/Definitions/*.lean security/Definitions/*/*.lean)
+    files=("${basis[@]/%/.lean}" security/Definitions/*.lean security/Definitions/*/*.lean)
     ;;
   --security|--review)
     if [[ "$1" == --review ]]; then
       modules=("${review[@]}")
     else
-      modules=("${shared[@]}" verity/Exchange/Laws)
+      modules=("${shared[@]}" verity/runtime/Laws)
     fi
     modules+=("${claims[@]}" "${workloads[@]}")
     files=(security/Definitions/*.lean security/Definitions/*/*.lean security/Properties/*.lean
       security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
     if [[ "$1" == --review ]]; then
-      files+=(verity/{Exchange,Circuit,Message,Constructions}/*.lean)
+      files+=(verity/**/*.lean)
     else
-      files+=("${shared[@]/%/.lean}" verity/Exchange/Laws.lean)
+      files+=("${shared[@]/%/.lean}" verity/runtime/Laws.lean)
     fi
     ;;
   --accounting|--proofs|"")
     modules=("${core[@]}")
-    files=(verity/{Exchange,Circuit,Message,Constructions}/*.lean evidence/Constructions/*.lean
+    files=(verity/**/*.lean evidence/Constructions/*.lean
       evidence/Constructions/Flock/{Frames,Protocol,Properties,Proofs}.lean
       evidence/Examples/Matrix/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/*.lean security/Proofs/*.lean

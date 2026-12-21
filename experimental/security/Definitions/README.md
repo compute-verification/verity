@@ -60,4 +60,4 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 
 ## Check
 
-Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The only shared sources are [circuit data and evaluation](../../verity/Circuit/Basic.lean) and [message and party types](../../verity/Message/Basic.lean). This checks that the statements elaborate, without loading a protocol implementation or any proof file. It does not prove the stated guarantees.
+Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The only shared sources are [circuit data and evaluation](../../verity/circuits/Description.lean) and [message and party types](../../verity/protocols/Message.lean). This checks that the statements elaborate, without loading a protocol implementation or any proof file. It does not prove the stated guarantees.

@@ -1,5 +1,5 @@
-import verity.Exchange.Protocols
-import verity.Message.Bytes
+import verity.protocols.accounting.compute.PoUW
+import verity.protocols.Encoding
 import PouwPearlPlus.Tile
 
 open PouwVerifier.PearlPlus PouwCommit

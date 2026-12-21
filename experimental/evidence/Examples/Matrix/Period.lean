@@ -1,4 +1,8 @@
-import verity.Exchange.Recursion
+import verity.runtime.Runtime
+import verity.protocols.accounting.network.Network
+import verity.protocols.accounting.memory.PoUS
+import verity.protocols.accounting.memory.PoUB
+import verity.protocols.proof.Recursion
 import evidence.Examples.Matrix.Run
 
 /- Complete CPU example. Use the existing circuit, arithmetic, row commitments
@@ -29,7 +33,7 @@ def devices : Script Input Unit := do
     (fun s root q r m => Store.checkPass m.audit m.clock s root q r)
 
 def traffic (roots : Expr Verity.Matrix.Payload) : Script Input Unit :=
-  attestation network (pure Link.report)
+  networkReport (pure Link.report)
     ((fun d r _ => Link.check (k := 16) d r)
       <$> roots)
 

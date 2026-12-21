@@ -1,4 +1,4 @@
-import verity.Message.Basic
+import verity.protocols.Message
 
 namespace Verity.Traffic
 

@@ -1,5 +1,5 @@
-import verity.Exchange.Protocols
-import verity.Exchange.Runtime
+import verity.protocols.proof.SPOT
+import verity.runtime.Runtime
 import security.Definitions.Protocols.SPOT
 
 namespace Verity.Properties

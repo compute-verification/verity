@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Accounting.Compute.Trace
 import evidence.Examples.Matrix.Circuit
 import security.Proofs.Examples.Boolean

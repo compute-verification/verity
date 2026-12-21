@@ -1,4 +1,5 @@
-import verity.Circuit.Query
+import verity.circuits.Evaluation
+import verity.circuits.Query
 
 namespace Verity.CircuitDescription
 

@@ -1,5 +1,5 @@
 import security.Properties.Policy
-import verity.Constructions.Policy
+import verity.protocols.policy.Inference
 import security.Proofs.Protocols.Registration
 
 /-! The policy constrains D. Every external source is either charged once

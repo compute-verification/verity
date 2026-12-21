@@ -1,4 +1,19 @@
-import verity.Circuit.Query
+import verity.protocols.Composition
+import verity.circuits.Query
+
+namespace Exchange
+open Verity (Bits Message)
+
+variable {I : Inputs} {n : Nat}
+
+/-- A single opening against the parent's statement. Salt and roots can
+    be shared by any number of products. -/
+def pouw (opening : Expr (I prover → Message n))
+    (verify : Expr (Bits n → I verifier → Bool)) : Script I Unit := do
+  let w ← publish opening
+  check (verify <*> w)
+
+end Exchange
 
 namespace Verity.PoUW
 variable {Op : Nat → Type} (d : CircuitDescription Op)

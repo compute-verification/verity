@@ -1,6 +1,6 @@
-import verity.Exchange.Runtime
-import verity.Exchange.Protocols
-import verity.Circuit.Codec
+import verity.protocols.proof.SPOT
+import verity.runtime.Runtime
+import verity.circuits.Codec
 import Lean.Data.Json
 import evidence.Constructions.Subset
 import evidence.Constructions.Flock.Row

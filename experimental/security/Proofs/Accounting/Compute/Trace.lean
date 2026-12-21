@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Accounting.Compute.Conditional
 
 /-! Exact conditional cost of reproducing the whole evaluated trace.

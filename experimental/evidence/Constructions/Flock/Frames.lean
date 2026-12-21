@@ -1,4 +1,4 @@
-import verity.Message.Bytes
+import verity.protocols.Encoding
 
 namespace Verity.Flock
 

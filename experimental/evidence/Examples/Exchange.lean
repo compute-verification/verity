@@ -1,4 +1,5 @@
-import verity.Exchange.Runtime
+import verity.protocols.Composition
+import verity.runtime.Runtime
 
 namespace Exchange.Examples
 open Verity (Bits Message)

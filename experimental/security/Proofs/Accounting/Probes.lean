@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Accounting.Coverage
 
 /-! Cost of answering different continuations of a common past.

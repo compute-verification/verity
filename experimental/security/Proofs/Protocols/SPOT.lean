@@ -1,4 +1,4 @@
-import verity.Exchange.Laws
+import verity.runtime.Laws
 import security.Definitions.Protocols.SPOT
 import security.Proofs.Causality
 import security.Properties.SPOT

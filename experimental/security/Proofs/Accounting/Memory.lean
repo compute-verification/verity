@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Protocols.PoUW
 import security.Proofs.Protocols.PoUB
 import security.Proofs.Accounting.Consequences

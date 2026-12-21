@@ -1,5 +1,5 @@
-import verity.Message.Basic
-import verity.Constructions.PoUW
+import verity.protocols.Message
+import verity.protocols.accounting.compute.PoUW
 import security.Proofs.Examples.Boolean
 
 /- Four products over one-bit operands. This illustrates salt dependence

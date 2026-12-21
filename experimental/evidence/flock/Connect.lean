@@ -1,6 +1,6 @@
 import evidence.Constructions.Flock.Protocol
 import evidence.Constructions.Flock.Plain
-import verity.Exchange.Runtime
+import verity.runtime.Runtime
 import evidence.Constructions.Subset
 
 /- One SPOT level over the fixed CPU profile. Rust owns the rounds inside

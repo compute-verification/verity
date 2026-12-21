@@ -1,4 +1,4 @@
-import verity.Circuit.Basic
+import verity.circuits.Description
 
 /-! A placement locates each gate of C in space and time. A single
     pebbling accounts for retention and deliveries on that placement.

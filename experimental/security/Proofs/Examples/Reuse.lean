@@ -1,3 +1,4 @@
+import verity.circuits.Evaluation
 import security.Proofs.Training.Cost
 import security.Proofs.Examples.Boolean
 
