@@ -2,11 +2,11 @@ import security.Definitions.Goals
 import security.Definitions.Finite
 import security.Properties.Computation
 
-/-! Fix a composed script and the zero-based index of a verifier decision.
+/-! Fix the final schedule and the zero-based index of a verifier decision.
     Count every run. In particular, never infer what P did from a verdict. -/
 set_option autoImplicit false
 namespace Verity.Properties
-open Exchange (Inputs Party verifier Script)
+open Exchange (Inputs Party verifier)
 
 abbrev Computation (Op : Nat → Type) := (C : CircuitDescription Op) × C.Trace
 
@@ -48,7 +48,7 @@ def consistent {A : Type} (p : A → Prop) (value : Option A) :=
 /-- Security at decision i of one compiled composition. This is a
     per-decision statement. The finite experiment specifies the weights. -/
 def AtPeriod {Workload Input Seed Auditor Info View : Type} {Dist : Type → Type} [Bind Dist]
-    (body : Script I Unit) (names : List Party) (i : Nat)
+    (a : Exchange.Protocol I verifier) (names : List Party) (i : Nat)
     (runs : List Seed) (inputs : Program Op n → Input → Seed → RunInputs I n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (prohibited : Computation Op → Prop) (valid : Workload → Input → Prop)
@@ -56,7 +56,7 @@ def AtPeriod {Workload Input Seed Auditor Info View : Type} {Dist : Type → Typ
     (real : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist View)
     (disclose : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist Info)
     (efficient : (Info → Dist View) → Prop) (close : Dist View → Dist View → Prop) : Prop :=
-  let run := fun P x r => observe eval (Exchange.build body) names i P (inputs P x r)
+  let run := fun P x r => observe eval a names i P (inputs P x r)
   Security.Secure (consistent feasible) (fun w => witnessed (permitted w)) (consistent prohibited)
     valid (fun P x r => (run P x r).verdict = some true) (fun P x r => (run P x r).actual)
     implements (fun e => hits runs e ≤ δ) (fun e => hits runs e ≤ η)

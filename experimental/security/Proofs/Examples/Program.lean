@@ -1,5 +1,6 @@
 import verity.protocols.proof.SPOT
 import verity.protocols.Verity
+import verity.protocols.Sharing
 import verity.protocols.accounting.compute.PoUW
 import verity.protocols.accounting.network.Network
 import security.Proofs.Causality
@@ -70,6 +71,19 @@ private def inspect (i : Nat) (input report stop : Bool) :=
 #guard inspect 0 true false false == (some false,some 4)
 #guard inspect 0 false true false == (some true,none)
 #guard inspect 2 true true false == (none,none)
+
+-- The verifier obtains the same answer. Replay counts the sends in the final schedule.
+#guard
+  let pair := Exchange.build (Exchange.parallel put put)
+  let t : Properties.RunInputs (fun _ => Unit) 1 :=
+    { initial := publicBit false, fresh := localBits, coins := fun _ => bit false
+      input := fun _ _ => (), reply := bit false }
+  let inspect := fun schedule program =>
+    let o := Properties.observe eval schedule [prover, verifier] 0 program t
+    (o.verdict, o.actual.map fun c => c.1.outputCount)
+  let once : Program Op 1 := .send 0 .halt
+  inspect pair (.send 0 once) == (some true, some 2) &&
+    inspect pair.share once == (some true, some 1) && inspect pair once == (some true, none)
 
 private def packets (t : Nat) (challenge answer : Bool) : Exchange.History :=
   [⟨⟨⟨0,1⟩,0,verifier,[prover]⟩,some fun _ => challenge⟩,
