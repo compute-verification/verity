@@ -17,6 +17,7 @@ for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Growth Repeat Exa
     Constructions/Link Constructions/Accounting/{Compute,Memory,Network}; do compile "$m"; done
 (cd evidence/accounting && compile Store)
 (cd evidence/flock && for m in Rows Fixture; do compile "$m"; done)
+(cd evidence && compile Drive)
 (cd evidence/joint && for m in Products Audit Trivial Run; do compile "$m"; done)
 link_run
 if grep -Eq '/(Runtime/Host|Spot/RunSpec|VStarRecursive/)' "$work/modules"; then
@@ -24,7 +25,7 @@ if grep -Eq '/(Runtime/Host|Spot/RunSpec|VStarRecursive/)' "$work/modules"; then
   exit 1
 fi
 
-python3 -B evidence/joint/open.py "$stage/inst-32.bin" "$work"
+"$work/run" --rows | python3 -B evidence/joint/open.py "$stage/inst-32.bin" "$work"
 PYTHONPATH="$ref${PYTHONPATH:+:$PYTHONPATH}" python3 -B evidence/accounting/store.py "$work/store" "$work/operand"
 head -c64 /dev/zero >"$work/prior"
 for period in 0 1; do

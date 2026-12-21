@@ -22,7 +22,7 @@ if len(sys.argv) == 4:
 
 # The first 16 coefficient rows form the fixed right operand. Each
 # consecutive group of 16 output rows forms a fresh left operand.
-indices = [3 * h + 1 for h in range(16)] + [3 * h + 2 for h in range(32)]
+indices = json.load(sys.stdin)
 rows = [opening(i) for i in indices]
 (output / "openings").write_bytes(b"".join(rows))
 (output / "operand").write_bytes(b"".join(

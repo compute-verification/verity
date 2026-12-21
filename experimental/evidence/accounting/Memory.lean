@@ -6,7 +6,7 @@ def main (args : List String) : IO Unit := do
   let b ← IO.FS.readBinFile file
   let store ← IO.ofExcept (Store.read b (b.extract 0 64))
   if (Store.read (zeros 64 ++ b.extract 64 b.size) (zeros 64)).isOk then throw (IO.userError "unbound setup")
-  let j ← IO.ofExcept (store.index (zeros 64))
+  let j ← IO.ofExcept (Store.index store.reg (zeros 64))
   let seed := sha512 "pass".toUTF8
   if h : seed.size = 64 then
     let bits : Bits 512 := bitsOfBytes seed ∘ Fin.cast (by rw [h])

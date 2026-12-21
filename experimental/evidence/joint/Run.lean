@@ -1,3 +1,4 @@
+import Drive
 import Trivial
 import Constructions.Flock.Plain
 import Fixture
@@ -17,13 +18,28 @@ private def pin (path : System.FilePath) (start : Bool) (name : String) (b : Byt
   if start then IO.FS.writeBinFile (path / name) b
   else unless (← IO.FS.readBinFile (path / name)) == b do throw (IO.userError s!"changed {name}")
 
-private def challenge (path : System.FilePath) (start : Bool) (p : Public) : IO Challenges := do
-  pin path start "declaration" (bytesOfBits p.root)
-  let a ← IO.ofExcept (bits firstWidth (← field path start "first" firstWidth))
-  let some s := select p p.root a | throw (IO.userError "first subset")
-  pin path start "intermediate" s.digest
-  let b ← IO.ofExcept (bits secondWidth (← field path start "second" secondWidth))
-  return ⟨a,← IO.ofExcept (bits 64 s.digest),b⟩
+-- A send is persisted before the next challenge can be requested.
+private def challenge (path : System.FilePath) (start : Bool) (p : Public) :
+    IO (Challenges × Claim) := do
+  let index ← IO.mkRef 0
+  let next := fun (kind : String) => do
+    let i ← index.get
+    index.set (i+1)
+    return s!"{i}-{kind}"
+  let publish := fun {n : Nat} (_ : Party) (_ : List Party) (msg : Bits n) => do
+    pin path start (← next "commitment") (bytesOfBits msg)
+  let fresh := fun (n : Nat) => do
+    let b ← field path start (← next "challenge") (n/8)
+    if h : n = 8*b.size then return bitsOfBytes b ∘ Fin.cast h
+    throw (IO.userError "sampling width")
+  let commit := fun first => ((select p p.root first).bind fun s =>
+    (bits 64 s.digest).toOption).getD (fun _ => false)
+  let x := Parties.inputs p (p.root,commit,())
+  let a := Joint.sample (W := Unit)
+  let m ← a.order.drive publish fresh (fun i => a.sends i (x i))
+  let seen := a.order.visible .verifier m
+  let some (claim,_) := a.result .verifier p seen | throw (IO.userError "sample")
+  return (⟨seen.2.1,seen.2.2.1,seen.2.2.2⟩,claim)
 
 private def readProofs (table : String) (session : System.FilePath) : IO Proofs := do
   let a ← Fixture.send bound table 0 (← IO.FS.readBinFile (session / "circuit.rep0.bin"))
@@ -33,6 +49,8 @@ private def readProofs (table : String) (session : System.FilePath) : IO Proofs 
 private def changeByte (b : ByteArray) := b.set! 0 (b[0]! ^^^ 1)
 
 def main (args : List String) : IO Unit := do
+  if args == ["--rows"] then
+    return ← IO.println (Lean.toJson ((← IO.ofExcept layout).map Fin.val)).compress
   let [mode,dir,period] := args | throw (IO.userError "expected mode, directory, period")
   let some window := period.toNat? | throw (IO.userError "period")
   let start := mode == "--start"
@@ -59,9 +77,7 @@ def main (args : List String) : IO Unit := do
   let b ← product 1
   let ps := fun i : Fin 2 => if i == 0 then a else b
   let p ← IO.ofExcept (declare I.publicFile store prior salt ps)
-  let c ← challenge path start p
-  let some claim := request (select p p.root c.first) c.intermediate c.second
-    | throw (IO.userError "second subset")
+  let (c,claim) ← challenge path start p
   let sample := fun ids : Joint.Heads => subset 32 (Array.ofFn fun i => (ids i).val)
   let selected := sample claim.heads
   if start then
@@ -75,28 +91,35 @@ def main (args : List String) : IO Unit := do
   let text ← IO.FS.readFile (session / "session.json")
   let proof : Joint.Proof Proofs := Verity.Flock.proofs (8*bound) fun target frames =>
     target.body == body && (check profile (sample target.heads) text (n := bound) frames).isOk
-  let verify := fun d t => Joint.run proof ((),()) d t w
-  let root ← IO.FS.readBinFile (path / "declaration")
-  let arrivals := Link.expected (k := 32) (← IO.ofExcept (bits 64 root))
-  let next ← IO.ofExcept (verifyPeriod window I.publicFile encoded openings prior root salt c ps arrivals proof ((),()) w)
+  let wire := fun j => (ps j).wire
+  let arrivals := Link.expected (k := 32) p.root
+  let position := window%2 == 1
+  let system := Joint.period proof position
+  let inputs ← IO.ofExcept (inputsFor window store p c rows wire arrivals w)
+  unless ← system.checkDriver inputs (tape proof position c ((),()))
+      [bytesOfBits c.first, bytesOfBits c.second] do throw (IO.userError "joint period")
+  let verify := fun d coins replies obs => do
+    let x ← inputsFor window store d coins rows replies obs w
+    return system.run x (tape proof position coins ((),()))
   let changed ← IO.ofExcept (declare I.publicFile store (changeByte prior) salt ps)
   let mid ← IO.ofExcept (bits 64 (changeByte (bytesOfBits c.intermediate)))
-  if verify changed c || verify p {c with intermediate := mid} then
-    throw (IO.userError "changed sample inputs")
-  -- Both tiles just passed alone. Swapping their positions must fail on the shared inputs.
-  let swapped := fun i : Fin 2 => ps (i+1)
-  let .error "operand correspondence" := batch rows salt swapped
-    | throw (IO.userError "swapped products")
-  if Example.Projection.policy 64 1023 || (operands body (changeByte openings)).isOk ||
-      (register encoded (changeByte rows.right)).isOk ||
-      (← IO.ofExcept (network window p.root (Link.late (k := 32) p.root))) then
+  let swapped := fun i : Fin 2 => wire (i+1)
+  let refused := fun (result : Except String Bool) => result.toOption != some true
+  unless refused (verify changed c wire arrivals) &&
+      refused (verify p {c with intermediate := mid} wire arrivals) &&
+      refused (verify p c swapped arrivals) &&
+      refused (verify p c wire (Link.late (k := 32) p.root)) do
     throw (IO.userError "joint negative controls")
-  IO.FS.writeBinFile (path / "next") next
+  if Example.Projection.policy 64 1023 || (operands body (changeByte openings)).isOk ||
+      (register encoded (changeByte rows.right)).isOk then
+    throw (IO.userError "statement negative controls")
+  IO.FS.writeBinFile (path / "next") (bytesOfBits p.root)
   IO.println s!"Period {window} passed. RoPE 32 → 24 → 16, two Flock replies, two Pearl+ tiles, P2 storage and position {window%2}, egress."
   IO.println "Refused tighter policy, changed opening, changed registered operand, swapped tiles, changed prefix, changed intermediate digest and delayed egress."
   -- Independent test after the verdict. This cannot replace Flock.
   let disclosed ← IO.FS.readBinFile (path / "trivial")
-  let test := Joint.run Trivial.proof () p c
+  let test := fun v => (inputsFor window store p c rows wire arrivals v).toOption.any fun x =>
+    (Joint.period Trivial.proof position).run x (tape Trivial.proof position c ())
   unless test (← IO.ofExcept (bits Trivial.disclosed disclosed)) &&
       !test (← IO.ofExcept (bits Trivial.disclosed (changeByte disclosed))) do
     throw (IO.userError "trivial proof comparison")

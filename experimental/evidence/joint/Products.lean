@@ -15,33 +15,40 @@ structure Operands where
   right : ByteArray
   left : Fin 2 → ByteArray
 
-/-- The input and output ports use the same numbering as the Flock table.
-    Widen BF16 to FP32 exactly by supplying the low sixteen zero bits. -/
+open Example.RoPE in
+private def productRows (j : Fin 2) : Except String (Array (Fin 96)) := do
+  let d := Example.Projection.circuit
+  let some part := d.query [1,j.val] | throw "missing product"
+  let wire := fun (r : Fin 96) (w : Nat) =>
+    (gate ⟨r.val/3,by omega⟩ ⟨r.val%3,by omega⟩ ⟨w%64,by omega⟩).castAdd 2
+  let source := fun g => (Array.finRange 96).find? fun r => wire r 0 == g
+  let some ids := resolveRows 64 source wire part.inputs.toArray | throw "partial RoPE row"
+  unless ids.size * 64 == 2*k do throw "port count"
+  return ids
+
+/-- Open the common right operand once. Establish sharing by source identity
+    before reading any values. Retain the order of both left operands. -/
+def layout : Except String (Array (Fin 96)) := do
+  let a ← productRows 0
+  let b ← productRows 1
+  let n := k/64
+  let right := a.extract n a.size
+  unless right == b.extract n b.size do throw "different registered sources"
+  return right ++ a.extract 0 n ++ b.extract 0 n
+
 def operands (body openings : ByteArray) : Except String Operands := do
-  unless body.size == 96*128 && openings.size == 48*320 do throw "row layout"
-  let mut rows := #[]
-  for j in [:48] do
-    let i := if j < 16 then 3*j+1 else 3*(j-16)+2
+  let ids ← layout
+  unless body.size == 96*128 && openings.size == ids.size*320 do throw "row layout"
+  let mut data := ByteArray.emptyWithCapacity (12*k)
+  for i in ids, j in [:ids.size] do
     let value := openings.extract (320*j) (320*j+128)
     let blind := openings.extract (320*j+128) (320*(j+1))
-    unless _root_.Rows.commit value blind == some (body.extract (128*i) (128*(i+1))) do
+    unless _root_.Rows.commit value blind == some (_root_.Rows.original body i) do
       throw "RoPE opening"
-    rows := rows.push value
-  let product : Nat → Except String (ByteArray × ByteArray) := fun j => do
-    let some part := Example.Projection.circuit.query [1,j] | throw "missing product"
-    unless part.inputs.length == 2*k do throw "port count"
-    let mut data := ByteArray.emptyWithCapacity (8*k)
-    for g in part.inputs do
-      let i := if Example.Projection.registered g then (g.val-2048)/64
-        else if 4096 ≤ g.val && g.val < 6144 then 16+(g.val-4096)/64 else 48
-      let some b := rows[i]? | throw "undisclosed source"
-      let offset := 2*(g.val%64)
-      data := (((data.push 0).push 0).push b[offset]!).push b[offset+1]!
-    pure (data.extract 0 (4*k), data.extract (4*k) (8*k))
-  let (a,right) ← product 0
-  let (b,other) ← product 1
-  unless right == other do throw "different registered operands"
-  return ⟨right,fun j => if j == 0 then a else b⟩
+    -- Exact BF16 to FP32 widening.
+    for w in [:64] do
+      data := (((data.push 0).push 0).push value[2*w]!).push value[2*w+1]!
+  return ⟨data.extract 0 (4*k),fun j => data.extract (4*k*(1+j.val)) (4*k*(2+j.val))⟩
 
 def register (encoded right : ByteArray) : Except String Store := do
   let params : PousVerifier.P2.Params := ⟨W,C0,4,2⟩
@@ -66,15 +73,11 @@ def decodeProduct (salt b : ByteArray) : Except String Product := do
   let r : Roots := ⟨salt,b.extract 0 64,b.extract 64 128,b.extract 128 192⟩
   return ⟨r,b.extract 192 b.size⟩
 
-def tile (p : Product) : Except String Bool := do
-  let w ← bits size p.wire
-  return (PearlPlus.protocol (O := Done)).run (Parties.inputs p.roots w) ()
+abbrev Tile := Parties (Roots × ByteArray × ByteArray) (Bits (8*size))
 
-def batch (rows : Operands) (salt : ByteArray) (products : Fin 2 → Product) : Except String Unit := do
-  for j in List.finRange 2 do
-    let p := products j
-    unless p.roots.salt == salt && p.roots.b == (products 0).roots.b &&
-        PearlPlus.opens p.wire (rows.left j) rows.right do throw "operand correspondence"
-    unless ← tile p do throw "Pearl+ tile"
+def tile : Protocol Done Tile Done :=
+  proveTile Prod.fst fun (_,a,b) wire => opens wire a b
+
+def products := tile.parallel tile
 
 end Joint

@@ -105,6 +105,18 @@ Which old commitments matter depends on the next period. If it will use output 2
 
 [Protocol](Protocol.lean) consists of an order, pure functions for sending and returning local results, and a verifier decision. A construction selects the functions and fixes the order and message widths. At a send the party sees its own input, the earlier messages delivered to it and a local observation. The verifier and prover see public challenges. `play` produces the messages. `run` applies the verifier decision to its projection of that play. Each parallel branch starts with separate inputs. A parent explicitly passes the result of a finished branch to the next one.
 
+For a concrete [composed period](evidence/joint/Audit.lean), read the following as an expression made of pure functions. “Then” connects local results. “Alongside” gives the children separate histories.
+
+    publish declaration
+      then sample group, publish selected digest, sample member
+      then (prove selected statement alongside (forward seed then check storage then check bandwidth))
+
+    Alongside that branch, check two product openings and the link report.
+
+The parent derives the memory seed from the second challenge and declaration root. The verifier sends it to the memory attester. The proof gets only the selected statement. This construction explicitly shares randomness. Its sampling law would need a separate argument wherever a theorem assumes fresh independent memory coins. The independent branches in [Period](Period.lean) serve the matrix example and its own theorem.
+
+The [CPU driver](evidence/Drive.lean) invokes a sender at each send and requests randomness at each challenge. Both Joint and the vLLM example compare its messages and verdict with pure evaluation on fixed inputs. The comparison can see all test messages. Each verifier receives only its own projection.
+
 A sender returns a fixed-width `Message n`. Build the payload once and return `Thunk.pure` of its bit lookup function. The receiver reads `Bits n`. The thunk shares the function, so any expensive preparation belongs outside the bit lookup itself.
 
 The schedule determines the type of the messages each party sees. For example, the [plain Flock verifier](PlainFlock.lean) checks its original statement against a pair of proof replies. The pair fixes the order and widths. [Decoding](Frames.lean) still checks the stream identifiers, lengths and padding. A parent connects child protocols with `andThen` or combines independent branches with `parallel`.

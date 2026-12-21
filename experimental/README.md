@@ -186,9 +186,12 @@ bash evidence/accounting/run.sh "$VERITY_CHECKOUT"
 
 [Projection](Examples/Projection.lean) connects 32 RoPE heads to two 1,024-term
 dot products. Each product consumes 16 consecutive output rows. Both read
-the same registered right operand, the first 16 coefficient rows. The wire
-addresses come from the circuit query. The example counts words and operations
-with a limit of 64 operations and 1,024 distinct charged sources per block.
+the same registered right operand, the first 16 coefficient rows. Lean composes
+the two products with the rotation circuit, derives the opening order
+from their input wires and checks source identity before opening values.
+[The same row resolver](Circuit.lean) checks the vLLM replay
+requests. It checks every wire and preserves repeated uses. The example
+counts words and operations with a limit of 64 operations and 1,024 distinct charged sources per block.
 
 Run from `experimental/` with the fresh plain stage and CPU prover above,
 the accounting dependencies, and the built Lean objects for `Evaluate.Act`.
@@ -213,7 +216,10 @@ bash evidence/joint/run.sh "$VERITY_CHECKOUT" "$FLOCK_CIRCUIT" "$STAGE"
 4. Check both Pearl+ tiles against the ordered operands, one storage probe,
    one bandwidth position and the outgoing declaration digest on a simulated
    link. The second period reuses the registration and extends the first
-   digest. The driver advances only after the joint verdict.
+   digest. [One composed protocol](PROTOCOL.md#how-parties-compose)
+   determines the verdict. The memory attester receives a derived seed by
+   an explicit message. The test selects the bandwidth position by period
+   parity. It makes no claim of independent sampling or measured bandwidth.
 5. **Trivial proof system — testing only.** [Re-execution](evidence/joint/Trivial.lean)
    reads the same commitment table and sample, opens the selected values
    and recomputes the rotations. It runs after the verdict and cannot

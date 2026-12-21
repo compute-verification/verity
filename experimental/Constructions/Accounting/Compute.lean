@@ -55,8 +55,15 @@ def verifyTile (p : Roots) (b : ByteArray) : TileOutcome := Id.run do
     b := [⟨0,b.extract rowBytes (2*rowBytes),[]⟩], leaf := ⟨0,b.extract (2*rowBytes) size,[]⟩ }
   return checkTile fixed (Words.fixedNoise fixed.salt p.b k) 0 o
 
-def protocol {O : Inputs} : Protocol O (Parties Roots (Bits (8*size))) Done :=
+/-- The parent can check the opened bytes against other claims without
+    asking the prover to send a second copy. -/
+def proveTile {O : Inputs} {S : Type} (roots : S → Roots) (bind : S → ByteArray → Bool) :
+    Protocol O (Parties S (Bits (8*size))) Done :=
   (publish _ fun _ w => .pure w).conclude fun (bits,p) =>
-    verifyTile p (bytesOfBits bits) == .pass
+    let wire := bytesOfBits bits
+    bind p wire && verifyTile (roots p) wire == .pass
+
+def protocol {O : Inputs} : Protocol O (Parties Roots (Bits (8*size))) Done :=
+  proveTile id (fun _ _ => true)
 
 end Verity.PearlPlus

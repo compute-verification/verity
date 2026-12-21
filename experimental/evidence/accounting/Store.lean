@@ -16,8 +16,7 @@ def Store.read (encoded expected : ByteArray) : Except String Store := do
   let (reg,leaves) ← P2Store.register "cpu".toUTF8 expected (encoded.extract 64 88) blocks
   return ⟨reg,blocks,leaves⟩
 
-def Store.index (store : Store) (seed : ByteArray) : Except String (Fin 8) := do
-  let r := store.reg
+def Store.index (r : Registration) (seed : ByteArray) : Except String (Fin 8) := do
   let id := PousVerifier.Challenge.auditId seed (Poub.zeros 32) 0
   let key := PousVerifier.Challenge.auditKey seed id (Poub.zeros 32) r.root r.salt
   let some j := PousVerifier.Challenge.index key r.blocks 0 | throw "memory request"
