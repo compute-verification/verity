@@ -68,23 +68,29 @@ def stock_stability(doc: dict, expected: Sequence[Workload], *, prefix_policy: s
     isolated = prefix_policy == "isolated"
     if isolated and len(wire) != 2 * len(expected):
         return "reused-stock-digest"
-    changed = []
+    changed: set[int] = set()
     groups_by_name = trials(doc)
     for index, rows in enumerate(groups_by_name.values(), 1):
         audit = repeat_audit(rows, isolated=isolated)
         if len(rows) < 2 or not audit.comparable:
             return "invalid-stock-repeats"
         if audit.token_changes:
-            changed.append(str(index))
+            changed.add(index)
+    try:
+        loads = _stock_load_changes(list(groups_by_name.values()), changed) if isolated else []
+    except Unmatched:
+        return "invalid-stock-input"
+    reasons = []
     if changed:
-        code = "stock-drift-" + "-".join(changed)
-        return code if len(code) <= 40 else "stock-drift"
-    if isolated:
-        return _stock_load_check(list(groups_by_name.values()))
-    return None
+        reasons.append("drift-" + "-".join(map(str, sorted(changed))))
+    reasons.extend(f"load-{single}-{batch}" for single, batch in loads)
+    if not reasons:
+        return None
+    code = "stock-" + "-".join(reasons)
+    return code if len(code) <= 40 else "stock-multiple-failures"
 
 
-def _stock_load_check(conditions: Sequence[Sequence[dict]]) -> str | None:
+def _stock_load_changes(conditions: Sequence[Sequence[dict]], unstable: set[int]) -> list[tuple[int, int]]:
     """Check shared first requests across isolated, unpaced synthetic trials on one engine."""
     from benchmarks.workload import SPELLED
 
@@ -100,21 +106,22 @@ def _stock_load_check(conditions: Sequence[Sequence[dict]]) -> str | None:
         digest = row.get("first_request_sha256")
         if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
                 or any(r.get("first_request_sha256") != digest for r in rows)):
-            return "invalid-stock-input"
+            raise Unmatched("invalid first request fingerprint")
         if shape[1] == "1":
             if digest != row["requests_before_isolation_sha256"]:
-                return "invalid-stock-input"
+                raise Unmatched("invalid first request fingerprint")
             singles[key] = index, digest, row["outputs"][0]
         elif workload["concurrency"] > 1:
             concurrent.append((key, index, digest, row["outputs"][0]))
+    changes = []
     for key, index, digest, output in concurrent:
         if key in singles:
             single, reference, expected = singles[key]
             if digest != reference:
-                return "invalid-stock-input"
-            if output != expected:
-                return f"stock-load-{single}-{index}"
-    return None
+                raise Unmatched("invalid first request fingerprint")
+            if single not in unstable and index not in unstable and output != expected:
+                changes.append((single, index))
+    return changes
 
 
 def pairing_failure(reference: Sequence[dict], record: Sequence[dict], *, isolated: bool, base: str = "plain") -> str | None:
