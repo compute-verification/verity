@@ -172,6 +172,19 @@ observations for `verity bench proving --served OUT`. Paced throughput includes 
 
 ## Serving phases
 
+The comparison profile in `session.sh` uses **one checkpoint** and one warm
+server per arm. For a short diagnostic, set `WORKLOADS` to
+`1x16x20,1x16x20,1x16x20,1x16x20` and `PHASES` to
+`build ties checkpoint plain settings record close replay figures`.
+Keep the server isolated from other jobs when interpreting timings. The
+plain arm leaves batch limits to vLLM. The settings and record arms use
+the same pinned launch. All arms stream the same requests with separate
+cache namespaces for warmups and repeats. Only the recorder inserts a
+boundary every four scheduler steps. The strict comparison requires the
+whole series to match both references. Check replay and decode width
+separately, even when figures fail. This short test measures a fixed burst
+and cannot establish sustainable throughput or population tail latency.
+
 For a checkpoint and resume test, pass `--resume-every 4` to `session.py job`
 with e.g. `--phases "record close replay" --workloads 1x16x24,4x64x24`
 after staging the checkpoint and selectors. Use workloads without an explicit

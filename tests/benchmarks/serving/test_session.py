@@ -681,3 +681,37 @@ def test_resume_interval_reaches_each_arm_and_replay(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="without"):
         F.main([*args, "--workloads", "1x1x2/8"])
     assert F.main([*args, "--workloads", "4x16x24,1x64x24"]) == 0
+
+
+def test_repeated_window_comparison_reuses_the_recording_and_both_references(tmp_path, monkeypatch):
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    (tmp_path / "config.json").write_text("{}")
+
+    def check(j, env):
+        def parse(name):
+            argv, _, _ = j.phase(name)
+            return R.parse(argv[2:])
+
+        arms = [parse(name) for name in ("plain", "settings", "record")]
+        for arm in arms:
+            assert arm.warmup and arm.checkpoint == tmp_path
+            assert arm.workloads == "1x16x20/4,1x16x20/4"
+            assert arm.stock_scheduler == "default" and arm.prefix_policy == "isolated"
+            assert arm.response_mode == "stream"
+        assert arms[0].stock_topk == tmp_path / "stock"
+        store = arms[-1].store
+        store.mkdir(parents=True)
+        (store / "record.json").write_text("{}")
+        replay, figures = parse("replay"), parse("figures")
+        assert parse("close").store == replay.store == figures.store == store
+        assert j.require_decode_batch and replay.resume_every == 4
+        assert (figures.plain, figures.settings) == (j.plain(), j.plain("settings"))
+        assert figures.require_paired == figures.require_recorder_pairs == arms[-1].workloads
+        return 0
+
+    monkeypatch.setattr(F.Job, "__call__", check)
+    assert F.main(["job", "--out", str(tmp_path), "--job", "paired", "--configuration", HUB,
+                   "--checkpoint", str(tmp_path), "--phases", "plain settings record close replay figures",
+                   "--workloads", "1x16x20,1x16x20", "--response-mode", "stream", "--prefix-policy", "isolated",
+                   "--stock-scheduler", "default", "--require-paired", "--require-recorder-pairs",
+                   "--resume-every", "4", "--require-decode-batch"]) == 0
