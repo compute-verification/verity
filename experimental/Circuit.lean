@@ -140,3 +140,20 @@ theorem evaluate_congr (x y : C.Gate → V) (h : ∀ g, C.computed g = false →
 end
 end CircuitDescription
 end Verity
+
+namespace Verity
+
+/-- Resolve a flat operand to whole producer rows. The first wire nominates a
+    row. Every wire must match that row in order, including repeated uses. -/
+def resolveRows {G R : Type} [BEq G] (width : Nat) (source : G → Option R)
+    (wire : R → Nat → G) (inputs : Array G) : Option (Array R) := do
+  guard (width > 0 && inputs.size % width == 0)
+  let mut rows := #[]
+  for i in [:inputs.size / width] do
+    let r ← source (← inputs[i*width]?)
+    for j in [:width] do
+      guard ((← inputs[i*width+j]?) == wire r j)
+    rows := rows.push r
+  return rows
+
+end Verity

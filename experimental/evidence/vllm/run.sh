@@ -11,7 +11,8 @@ export LEAN_PATH="$work"
 (cd "$ref/verity/circuits/base"; for m in Base/{Canon,JsonParse,Sizes}; do compile "$m"; done)
 (cd "$ref/verity/circuits/lean"; for m in Circuits/{Steps,Descriptor}; do compile "$m"; done)
 (cd "$ref/verity/commitments/lean"; compile Commitments/Hm96)
-for m in Protocol Parties SPOT Bytes Words Opening Constructions/{Rows,Subset,Flock/Row}; do compile "$m"; done
+for m in Circuit Protocol Parties SPOT Bytes Words Opening Constructions/{Rows,Subset,Flock/Row}; do compile "$m"; done
+(cd evidence && compile Drive)
 (cd evidence/vllm; compile Run)
 link_run
 export PYTHONPATH="$ref:$ref/library/circuits:$ref/adapters/vllm:$ref/tests/adapters/vllm"

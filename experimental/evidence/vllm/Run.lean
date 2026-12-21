@@ -1,3 +1,5 @@
+import Drive
+import Circuit
 import Circuits.Descriptor
 import Lean.Data.Json
 import SPOT
@@ -48,7 +50,8 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
         throw (IO.userError "unexpected selection")
       let run := fun (fixed opened : Epoch) => (audit commit).run
         (Parties.inputs () (fixed,opened)) ((coins g,(),coins i),())
-      unless run rows rows do throw (IO.userError s!"incorrect replay {g.val}/{i.val}")
+      unless ← (audit commit).checkDriver (Parties.inputs () (rows,rows))
+          ((coins g,(),coins i),()) [bytesOfBits (coins g), bytesOfBits (coins i)] do throw (IO.userError s!"incorrect replay {g.val}/{i.val}")
       let change := fun (group index a b : Fin 2) =>
         let row := rows a b
         {row with value := fun j =>
@@ -67,9 +70,11 @@ def check {k : Nat} (commit : Rows.Commit 3072 1536 k) (rows : Epoch) : IO Unit 
 
 -- Only this fixture uses direct root calls. Read every word reference,
 -- including the offset into a multi-output producer.
-private def reads (arg : Flock.Program.Arg) (ids : Array Nat) (offset := 0) : Bool :=
-  arg.seq.count == 48 * ids.size && (List.range arg.seq.count).all fun i =>
-    arg.seq.get i == ⟨false, ids[i/48]!, offset + i%48⟩
+private def producers (arg : Flock.Program.Arg) (offset := 0) : Except String (Array Nat) := do
+  let some ids := resolveRows 48 (fun r : Flock.Program.Ref => some r.i)
+      (fun i j => ⟨false,i,offset+j⟩) ((Array.range arg.seq.count).map arg.seq.get)
+    | throw "partial or miswired producer row"
+  return ids
 
 abbrev Requests := Array (Array (Array Nat))
 
@@ -88,15 +93,16 @@ def requests (p : Flock.Program.Prog) : Except String Requests := do
     unless nodes[i]!.form == .call && name i ==
         r#"Toy_v1{OP="attend",IN=[["q",1,48],["kv","# ++ toString count ++ r#",48]],OUT=[["o",1,48]]}"# &&
         q.seq.count == 48 && kv.seq.count == 48*count do throw "attention shape"
-    let rope := (q.seq.get 0).i
-    let cache := (kv.seq.get (48*(count-1))).i
+    let #[rope] ← producers q | throw "query source"
+    let history ← producers kv
+    let some cache := history.back? | throw "missing cache"
     unless nextNode ≤ rope && rope < cache && cache < i do throw "call order"
     unless nodes[rope]!.form == .call && nodes[cache]!.form == .call &&
         name rope == r#"Toy_v1{OP="rope",IN=[["table",1,16]],OUT=[["q",1,48],["k",1,48]]}"# &&
         name cache == r#"Toy_v1{OP="cache",IN=[["k",1,48]],OUT=[["kv",1,48]]}"# do throw "producer"
     let #[key] := nodes[cache]!.args | throw "cache ports"
     writes := writes.push cache
-    unless reads q #[rope] && reads key #[rope] 48 && reads kv writes do throw "query or cache address"
+    unless (← producers key 48) == #[rope] && history == writes do throw "query or cache address"
     nextNode := i + 1
     group := group.push #[rope,cache,i]
     if group.size == 2 then

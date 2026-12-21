@@ -103,3 +103,10 @@ private def lastOnly (n : Nat) (h : 0 < n) : Bool := Id.run do
 
 #guard lastOnly 1000000000000 (by decide)
 end Verity.Wiring
+
+-- Sharing preserves both uses. One shifted wire invalidates a whole row,
+-- even if all gate values happen to match.
+#guard Verity.resolveRows 2 (fun i : Nat => some (i/2)) (fun i j => 2*i+j)
+  #[4,5,4,5] == some #[2,2]
+#guard (Verity.resolveRows 2 (fun i : Nat => some (i/2)) (fun i j => 2*i+j)
+  #[4,5,4,7]).isNone

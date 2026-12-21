@@ -1,3 +1,4 @@
+import Growth
 import Examples.RoPE
 import Policy
 
@@ -12,34 +13,25 @@ inductive Op : Nat → Type where
 
 abbrev Address := Fin 6146
 
-def result (j : Fin 2) : Address := ⟨6144+j.val,by omega⟩
-
-def source (j : Fin 2) (k : Fin 2048) : Fin 6144 :=
-  if h : k.val < 1024 then ⟨4096+1024*j.val+k.val,by omega⟩
-  else ⟨2048+(k.val-1024),by omega⟩
-
-/-- Paths [0,h] identify heads. Paths [1,j] identify products. -/
-def circuit : CircuitDescription Op where
-  size := 6146
-  gate g :=
-    if h : g.val < 6144 then
-      match RoPE.circuit.gate ⟨g.val,h⟩ with
+private def heads : CircuitDescription Op :=
+  { RoPE.circuit with
+    gate := fun g => match RoPE.circuit.gate g with
       | .input => .input
-      | .apply op inputs => .apply (.rotate op) inputs
-    else
-      let j : Fin 2 := ⟨g.val-6144,by omega⟩
-      .apply .dot fun k => (source j k).castLE (by omega)
-  outputCount := 2
-  output := result
-  locate
-    | [0,h] => do
-      let (ops,outs) ← RoPE.circuit.locate [h]
-      return (ops.map (·.castAdd 2),outs.map (·.castAdd 2))
-    | [1,j] => if h : j < 2 then
-        let g := result ⟨j,h⟩
-        some ([g],[g])
-      else none
-    | _ => none
+      | .apply op inputs => .apply (.rotate op) inputs }
+
+private def source (j : Fin 2) (k : Fin 2048) : Fin 6144 :=
+  let word : Fin 64 := ⟨k.val%64,by omega⟩
+  if h : k.val < 1024 then RoPE.gate ⟨16*j.val+k.val/64,by omega⟩ 2 word
+  else RoPE.gate ⟨(k.val-1024)/64,by omega⟩ 1 word
+
+/-- Composition supplies the paths [0,h] and [1,j] and rewires the
+    product inputs to the original gates. Only the products are exported. -/
+def circuit : CircuitDescription Op :=
+  let dots := Repeat.map (fun _ : Fin 2 => Op.dot) source
+  let joined := heads.append dots (m := 6144) (fun i => i) (by change 6144 ≤ 6144+2; decide) (by
+    intro j
+    exact dite_eq_left j.isLt)
+  { joined with outputCount := 2, output := fun j => heads.later dots (m := 6144) id (dots.output j) }
 
 def registered (a : Address) : Bool := 2048 ≤ a.val && a.val < 3072
 
