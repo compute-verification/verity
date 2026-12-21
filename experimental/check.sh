@@ -9,11 +9,11 @@ lean --version
 # The only shared inputs to the mathematical statements are data types
 # and circuit evaluation. No scheduler, executable verifier or proof file.
 basis=(verity/protocols/Message verity/circuits/Description)
-definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity}
+definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity,Argument}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-properties=(security/Properties/{Computation,Period,Policy,SPOT})
+properties=(security/Properties/{Computation,Period,Policy,SPOT,Argument})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
   verity/protocols/{Spec,Composition,proof/SPOT} verity/runtime/{Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}

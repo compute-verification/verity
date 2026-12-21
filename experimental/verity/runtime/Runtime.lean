@@ -39,17 +39,17 @@ structure Run where
   localState : Party → State
   verdict : Option Bool
 
-def Protocol.simulate (s : Protocol I v) (names : List Party)
+/-- Run any local algorithms for `rounds` rounds and report v's verdict.
+    A party may run an algorithm other than its projection. -/
+def interact (rounds : Nat) (v : Party) (algorithms : List (Σ p, Local (I p)))
     (input : ∀ p, Nat → I p) (fresh : Party → Fresh)
     (deliver : Party → History → History := fun _ => id) : Except String Run := do
-  s.validate names
-  let algorithms := names.map fun p => (⟨p,s.project p⟩ : Σ p, Local (I p))
   let mut state : Party → State := fun _ => {}
   let mut sent : History := []
-  for t in [:s.rounds + 1] do
+  for t in [:rounds + 1] do
     let before := algorithms.map fun ⟨p,a⟩ => (p,a.decide t (input p (t-1)) (state p))
     let here := fun p => (before.lookup p).getD {}
-    if t == s.rounds then return ⟨sent,here,(here v).verdict⟩
+    if t == rounds then return ⟨sent,here,(here v).verdict⟩
     let batch := algorithms.flatMap fun ⟨p,a⟩ => a.emit t (input p t) (fresh p) (here p)
     let after := algorithms.map fun ⟨p,a⟩ =>
       let received := deliver p (batch.filter (·.recipients.contains p))
@@ -57,6 +57,12 @@ def Protocol.simulate (s : Protocol I v) (names : List Party)
     state := fun p => (after.lookup p).getD {}
     sent := sent ++ batch.mergeSort (fun a b => a.key.id ≤ b.key.id)
   throw "missing verdict boundary"
+
+def Protocol.simulate (s : Protocol I v) (names : List Party)
+    (input : ∀ p, Nat → I p) (fresh : Party → Fresh)
+    (deliver : Party → History → History := fun _ => id) : Except String Run := do
+  s.validate names
+  interact s.rounds v (names.map fun p => ⟨p,s.project p⟩) input fresh deliver
 
 /-- Run a two-party prefix with live challenges. The prover's current
     messages are persisted before the verifier asks for the next coin. -/
