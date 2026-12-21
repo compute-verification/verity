@@ -51,21 +51,39 @@ private def compareSubsets : IO Unit := do
   IO.println "245 subset cases matched the reference, including exhaustion."
 
 def main (args : List String) : IO Unit := do
-  compareSubsets
-  let path :: rest := args.map System.FilePath.mk | throw (IO.userError "plain-tree fixture directory")
+  let live := args.head? == some "--start" || args.head? == some "--finish"
+  let path :: rest := (if live then args.drop 1 else args).map System.FilePath.mk
+    | throw (IO.userError "expected fixture directory")
   let files ← readFiles (path / "stage")
   let (x,I) ← IO.ofExcept (prepare files)
   let verify := Connect.verify x I
   let some digest := SpotFlockRun.commitment x | throw (IO.userError "public digest")
   let root : Root ← if h : digest.size = 64 then pure (bitsOfBytes digest ∘ Fin.cast (by rw [h]))
                     else throw (IO.userError "digest size")
-  let some st := derive x root testTape | throw (IO.userError "selection")
-  let other : Coins := fun _ => false
+  -- Keep the verifier's original digest and challenge outside the session.
+  let start := args.head? == some "--start"
+  let tape : Coins ← if live then do
+    let n := SPOT.challengeBytes population count
+    let bytes ← if start then IO.getRandomBytes n.toUSize else IO.FS.readBinFile (path / "challenge")
+    if start then
+      IO.FS.writeBinFile (path / "digest") digest
+      IO.FS.writeBinFile (path / "challenge") bytes
+    else if (← IO.FS.readBinFile (path / "digest")) != digest then
+      throw (IO.userError "public file changed")
+    if h : bytes.size = n then pure (bitsOfBytes bytes ∘ Fin.cast (by rw [h]))
+    else throw (IO.userError "challenge size")
+  else pure testTape
+  let some st := derive x root tape | throw (IO.userError "selection")
+  if start then
+    let some selection := st.sample | throw (IO.userError "empty sample")
+    IO.FS.writeFile (path / "sample.json") selection.compress
+    return
+  compareSubsets
+  let first := some (SpotFlockRun.sampleOf population (Array.range count))
+  let other : Coins := if st.sample == first then testTape else fun _ => false
   let some alt := derive x root other | throw (IO.userError "alternative selection")
-  unless st.sample == some (SpotFlockRun.sampleOf 32 expected) &&
-      alt.sample == some (SpotFlockRun.sampleOf 32 (Array.range 16)) do
+  if !live && (st.sample != some (SpotFlockRun.sampleOf population expected) || alt.sample != first) then
     throw (IO.userError "unexpected subset")
-  IO.println s!"SPOT sampled {expected} using {SPOT.challengeBytes population count} synthetic bytes, before reading the record."
   let _ ← Rows.inspect I st
   let session := path / "session"
   let text ← IO.FS.readFile (session / "session.json")
@@ -77,12 +95,12 @@ def main (args : List String) : IO Unit := do
   let check := Connect.check x I text
   let p := audit check
   let run := fun r t => p.run (Parties.inputs x (r,w)) (((),t),(),())
-  unless run root testTape do
+  unless run root tape do
     let payload ← IO.ofExcept (decode #[⟨8*bound,m⟩,⟨8*bound,n⟩])
     IO.ofExcept (verify st text payload)
     throw (IO.userError "composition")
   IO.println s!"Composed run passed. Both proofs ({a.size} and {b.size} bytes) checked against the selected statement."
-  if run (fun i => if i.val == 0 then !root i else root i) testTape then throw (IO.userError "digest change")
+  if run (fun i => if i.val == 0 then !root i else root i) tape then throw (IO.userError "digest change")
   if run root other then throw (IO.userError "selection change")
   IO.println "Changing only the commitment or only the challenge failed the composed run."
   refuse "Another selection, same record" "different sample" (verify alt text #[a,b])

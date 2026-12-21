@@ -194,7 +194,7 @@ The [RoPE example](Examples/RoPE.lean) describes 32 heads in one 6,144-gate circ
 
 ### From a real Flock table to that claim
 
-The [optional proof](reference/flock/Selected.lean) connects the two recorded proof frames to the same abstract interface. [Connect.verified](reference/flock/Connect.lean) identifies the precise request, table setup and call to the repository verifier. For the four-file input, [Connect.committed](reference/flock/Public.lean) also proves the published digest is the hash of the same public bytes used for the openings. [Lean’s inferred type](evidence/compose.txt) shows what remains after applying both theorems together.
+[Connect.pinned and Connect.verified](evidence/flock/Connect.lean) tie the two proof frames to the statement selected from the committed population. The verifier builds the table from that statement. [Rows.sampled](evidence/flock/Rows.lean) transfers the openings to the sampled blocks under the row mapping and assignment hypotheses.
 
 | Obligation | Meaning |
 |---|---|
@@ -202,9 +202,7 @@ The [optional proof](reference/flock/Selected.lean) connects the two recorded pr
 | Proof soundness | Outside the soundness error, the verified table has one assignment satisfying the relevant equations and opening the public digests with the same bits. |
 | Sampling | To bound the chance of overlooking incorrect blocks, justify which values were fixed when each challenge arrived and the challenge distribution. |
 
-[Rotation.selected](reference/flock/Bridge.lean) proves the output equations for the Boolean net from the table facts. Taking that net as the prescribed operation requires no BF16 premise. For the stronger arithmetic interpretation, `Rotation.arithmetic` proves that the existing BF16 block relation is equivalent to the circuit claim for the reference operation. `Rotation.sampled_of_rows` needs arithmetic agreement only on the selected pairs. Agreement on all possible inputs remains open. See the [map of existing Verity proofs](reference/flock/Existing.md).
-
-[The CPU check](evidence/flock.txt) replays a recorded proof with a challenge chosen to reproduce its selection. Separately, it creates new commitments, checks the actual equations on fresh data and compares the Boolean descriptions symbolically. The fresh data do not recover the recorded private witness. The symbolic comparison runs outside Lean.
+The [CPU run](README.md#generate-a-fresh-proof-locally) checks a fresh plain proof using a sample chosen in Lean before the Flock session starts. The [recorded comparison](README.md#spot-with-the-plain-flock-verifier) uses a fixed challenge. Both check the 48 selected positions. Neither establishes that the Boolean circuit implements the intended arithmetic for every input.
 
 ### Other comparisons
 
@@ -256,4 +254,4 @@ The optional Flock comparisons used a local checkout at `deb9699bba99c6c99dd9986
 (cd "$REF" && sha256sum --quiet -c -) < evidence/reference.txt
 ```
 
-See [local memory observations](evidence/cost.txt). The comparison does not establish the revision of every local file or built dependency. Current main, fresh Flock proof generation, GPU behavior, node CI and the repository security build remain unverified.
+See [local memory observations](evidence/cost.txt). The comparison does not establish the revision of every local file or built dependency. Current main, GPU behavior, node CI and the repository security build remain unverified.

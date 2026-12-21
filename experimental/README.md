@@ -103,3 +103,21 @@ the third argument. Generate it with the reference prover environment using
 `python tests/verity/protocols/proof/flock/prover/plain_hidden.py --out "$STAGE"`.
 Keep the stage private. Only the optional comparison reads its openings.
 This is a second population and supplies no witness for the recorded proof.
+
+### Generate a fresh proof locally
+
+Use the same private stage and built verifier checkout, plus a CPU build of
+`flock-circuit` from Flock commit `b684b1258e4b1f202bec24afd660ace851b09e5e`
+with Verity's Flock patches and live crate. Build the patched workspace with
+`cargo build --release -p flock-live --features sha512,glue --bin flock-circuit`.
+
+```sh
+bash evidence/flock/replay.sh "$VERITY_CHECKOUT" --fresh "$FLOCK_CIRCUIT" "$STAGE"
+```
+
+Lean saves the public commitment and its fresh challenge, then gives the Rust
+verifier the selected 16 blocks. The Rust prover reads the private openings
+and proves over loopback. Lean derives the sample again from its saved inputs
+and checks the resulting session and both proof frames. The Rust verifier
+generates Flock's internal challenges locally. This tests a plain proof on one
+machine without an independent challenger or a zero-knowledge guarantee.

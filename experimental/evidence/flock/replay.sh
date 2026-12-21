@@ -6,7 +6,7 @@ ref=$(realpath "${1:-..}")
 proof=verity/protocols/proof
 fixture="${2:-$ref/tests/$proof/flock/prover/fixtures/plain-tree}"
 rsp="$ref/$proof/spot_flock/verifier/lean/.lake/build/bin/flock-run.rsp"
-[[ -f "$rsp" && -f "$fixture/session/session.json" ]] || {
+[[ -f "$rsp" && ( "$fixture" == --fresh || -f "$fixture/session/session.json" ) ]] || {
   echo 'Provide a built verifier checkout and the recorded plain-tree fixture directory.' >&2
   exit 1
 }
@@ -21,4 +21,8 @@ for m in Protocol Parties SPOT PlainFlock Bytes Frames Circuit Repeat Examples/R
 (cd evidence/flock && for m in Connect Rows Run; do compile "$m"; done)
 sed '/FlockRunMain.c.o.export/d' "$rsp" > "$work/link.rsp"
 leanc -O1 "$work"/*.c "$work/Examples/RoPE.c" "$work/Constructions/"*.c "$work/Constructions/Flock/Row.c" @"$work/link.rsp" -o "$work/verify"
-"$work/verify" "$fixture" "${@:3}"
+if [[ "$fixture" == --fresh ]]; then
+  bash evidence/flock/fresh.sh "$work/verify" "${@:3}"
+else
+  "$work/verify" "$fixture" "${@:3}"
+fi
