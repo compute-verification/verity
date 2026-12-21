@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchmarks.serving import hook_control, hub, traffic
+from benchmarks.serving import batching, hook_control, hub, traffic
 from benchmarks.serving.artifacts import write_json
 from benchmarks.serving.comparison import output_pattern, pairing_failure, plan_issue, stock_stability
 from benchmarks.serving.evidence import replay_evidence
@@ -371,6 +371,7 @@ class Job:
     rates: str = ""
     timing_seed: int = 0
     resume_every: int | None = None
+    require_decode_batch: bool = False
     hook_control: bool = False
     require_paired: bool = False
     require_recorder_pairs: bool = False
@@ -491,15 +492,31 @@ class Job:
                 and any(r.get("pass") is False for r in items)
                 and all(r.get("pass") is True or r.get("reason") == "advice-too-long" for r in items))
 
-    def replay_issue(self, replayed: list[dict[str, Any]]) -> str | None:
+    def replay_issue(self, replayed: list[dict[str, Any]]) -> tuple[str, str] | None:
         """Check the current close against the replay and the same recording before scratch cleanup."""
         store = self.store()
         if store is None:
-            return "missing recording after replay"
+            return benchmark().NO_EVIDENCE, "missing recording after replay"
         record = json.loads((store / "record.json").read_text())
         world = benchmark().named(self.configuration).world
-        return plan_issue(record) or replay_evidence(record["workloads"], self.rows["close"]["items"],
-                                                     replayed, world, store=store)
+        closed = self.rows["close"]["items"]
+        issue = plan_issue(record) or replay_evidence(record["workloads"], closed, replayed, world, store=store)
+        if issue:
+            return benchmark().NO_EVIDENCE, issue
+        if not self.require_decode_batch:
+            return None
+        from verity_vllm.errors import Refused
+
+        try:
+            listed = traffic.workloads(self.workloads, self.rates, self.prompt_profile)
+            reports = batching.audit(store, record["workloads"], closed, listed)
+        except (OSError, ValueError, KeyError, TypeError, Refused) as e:
+            return benchmark().NO_EVIDENCE, f"invalid decode batch evidence: {e}"
+        write_json(self.out / "decode_batches.json", reports)
+        for report in reports:
+            if report["blocks_at_target"] < 2:
+                return "decode-batch-short", f"{report['name']} reached target in fewer than two blocks"
+        return None
 
     def go(self, name: str, env: Mapping[str, str]) -> dict[str, Any]:
         got = self.phase(name)
@@ -531,7 +548,7 @@ class Job:
                     return benchmark().row(name, False, problem, "stock repeat check failed", seconds, items=items, left=left)
             if name == "replay" and self.rows.get("close", {}).get("pass") is True:
                 if issue := self.replay_issue(items):
-                    return benchmark().row(name, False, benchmark().NO_EVIDENCE, issue, seconds, items=items, left=left)
+                    return benchmark().row(name, False, *issue, seconds, items=items, left=left)
             return benchmark().row(name, True, None, None, seconds, items=items, left=left)
         bad = next((i for i in items if i["pass"] is False), None)
         if bad is not None:
@@ -626,6 +643,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--work", type=Path, default=None)
     s.add_argument("--phases", default="")
     s.add_argument("--workloads", default=None)
+    s.add_argument("--require-decode-batch", action="store_true",
+                   help="require the full requested MTP verification width in two replay blocks per workload")
     s.add_argument("--resume-every", type=int, help="record a boundary every N steps and verify each request spans blocks")
     s.add_argument("--max-concurrency", type=int, help="cap client workers per workload")
     s.add_argument("--hook-control", action="store_true", help="measure before and after trace activation")
@@ -670,6 +689,8 @@ def job(a: argparse.Namespace) -> int:
     name = configuration(a.configuration)
     listed = phases(a.phases)
     workloads = a.workloads or traffic.WORKLOADS
+    if a.require_decode_batch and a.resume_every is None:
+        raise SystemExit("--require-decode-batch needs --resume-every")
     if a.resume_every is not None:
         required_phases = ["record", "close", "replay"]
         if a.record or [p for p in listed if p in required_phases] != required_phases:
@@ -711,6 +732,7 @@ def job(a: argparse.Namespace) -> int:
             made.append(stage_dir)
         return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
                    workloads=workloads, blocks=a.blocks, resume_every=a.resume_every, record=a.record, plain_job=a.plain,
+                   require_decode_batch=a.require_decode_batch,
                    hook_control=a.hook_control, require_paired=a.require_paired, require_recorder_pairs=a.require_recorder_pairs,
                    require_stable_stock=a.require_stable_stock,
                    response_mode=a.response_mode, window=a.window,
