@@ -57,7 +57,14 @@ def run(text, valid, seed, width, phase, trials, meta, *, terminal_only=False):
         [s // scale for s in REFERENCE] if phase == "reference" else [2048 // scale]
     )
     initial = score(start)
-    losses = train(start, batches(checks[-1], True), 0.001, checks, score)
+    losses = train(
+        start,
+        batches(checks[-1], True),
+        0.001,
+        checks,
+        score,
+        cosine_steps=meta.get("cooldown"),
+    )
     require(losses[-1] < initial, "pretraining failed to improve")
     row = dict(
         meta,
@@ -176,6 +183,12 @@ def main(argv):
     p.add_argument("--output", type=Path)
     p.add_argument("--width", type=int)
     p.add_argument(
+        "--cooldown",
+        type=int,
+        default=0,
+        help="decay the rate over the last N pre-training updates (separate sensitivity study)",
+    )
+    p.add_argument(
         "--update-batch", type=int, help="sequences per continuation update only"
     )
     p.add_argument("--arm", choices=PROGRAMS)
@@ -243,6 +256,12 @@ def main(argv):
         "device": a.device,
         "torch": torch.__version__,
     }
+    if a.cooldown:
+        require(
+            a.phase != "reference" and 1 <= a.cooldown <= (2048 if gpu else 256),
+            "invalid cooldown",
+        )
+        meta["cooldown"] = a.cooldown
     if a.update_batch is not None:
         require(
             a.phase != "reference" and 1 <= a.update_batch <= (64 if gpu else 4),

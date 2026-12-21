@@ -101,6 +101,16 @@ on new seeds with the same rates and a common length of 32. It scores every
 prefix on the confirmation windows. Append its JSONL as a further argument to
 `regrade`. Treat shorter prefixes chosen this way as exploratory.
 
+### Starting checkpoint control
+
+Does the gain persist after the starting model has already cooled down?
+Use `continuation --cooldown 128` to decay the pre-training learning rate
+from 0.001 toward 0.0001 over its last 128 updates with a half cosine.
+Keep the same 2,048 updates, text order, continuation optimizer reset and
+reference curve. Score each model from its own starting perplexity. The
+default has no decay. The grader keeps these starting distributions separate.
+A pass on a different distribution cannot settle the original trial.
+
 ### Matched text control
 
 Run `continuation control` with the same locks as confirmation on new seeds.

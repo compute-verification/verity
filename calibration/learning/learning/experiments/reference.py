@@ -138,8 +138,10 @@ def analyze(rows, observations):
                 type(batch) is int and 1 <= batch <= r["batch"],
                 "invalid continuation batch",
             )
+            cooldown = r.get("cooldown", 0)
+            require(type(cooldown) is int and 0 <= cooldown <= 2048, "invalid cooldown")
             for n, end in zip(r["checkpoints"], r["loss"], strict=True):
-                group = groups[r["phase"], r["arm"], r["lr"], n, batch]
+                group = groups[r["phase"], r["arm"], r["lr"], n, batch, cooldown]
                 require(r["seed"] not in group, "duplicate observation")
                 group[r["seed"]] = (r["bpb"][0], end)
         for key, data in groups.items():
@@ -153,6 +155,7 @@ def analyze(rows, observations):
                         lr=key[2],
                         step=key[3],
                         update_batch=key[4],
+                        cooldown=key[5],
                         gain=g,
                         **assess(curves, list(data.values()), g, size - 1),
                     )

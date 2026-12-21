@@ -12,6 +12,15 @@ def loss(model, x):
         return model(x)
 
 
+def cosine_multiplier(step, total, length):
+    """One-based update. Decay only over the last length steps."""
+    require(0 < step <= total and 0 <= length <= total, "invalid decay schedule")
+    offset = step - 1 - (total - length)
+    if offset < 0:
+        return 1.0
+    return 0.55 + 0.45 * math.cos(math.pi * offset / length)
+
+
 def train(
     model,
     batches,
@@ -50,9 +59,8 @@ def train(
     curve = []
     for step, x in enumerate(batches, 1):
         if cosine_steps is not None:
-            require(step <= cosine_steps, "schedule exhausted")
-            opt.param_groups[0]["lr"] = rate * (
-                0.55 + 0.45 * math.cos(math.pi * (step - 1) / cosine_steps)
+            opt.param_groups[0]["lr"] = rate * cosine_multiplier(
+                step, checkpoints[-1], cosine_steps
             )
         if (step - 1) % accumulation == 0:
             opt.zero_grad(set_to_none=True)

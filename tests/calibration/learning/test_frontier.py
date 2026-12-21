@@ -80,14 +80,17 @@ class Frontier(unittest.TestCase):
             for b in (8, 64)
             for s in range(8)
         ]
+        obs += [
+            dict(r, cooldown=128, loss=[1.8]) for r in obs if r["update_batch"] == 8
+        ]
         r = ref.analyze(rows, obs)
         self.assertEqual(
             {
-                x["update_batch"]: x["decision"]
+                (x["update_batch"], x["cooldown"]): x["decision"]
                 for x in r["results"]
                 if x["gain"] == 1.1
             },
-            {8: "pass", 64: "miss"},
+            {(8, 0): "pass", (64, 0): "miss", (8, 128): "miss"},
         )
 
     def test_paired(self):

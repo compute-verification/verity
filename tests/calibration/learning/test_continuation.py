@@ -21,6 +21,19 @@ class Continuation(unittest.TestCase):
         self.assertEqual(counts[-2:], [12288, 12288])
         self.assertGreater(counts[0], counts[1])
 
+    def test_cooldown(self):
+        from learning.train import cosine_multiplier as multiplier
+
+        for step in range(1, 17):
+            self.assertEqual(multiplier(step, 16, 0), 1)
+            if step <= 12:
+                self.assertEqual(multiplier(step, 16, 4), 1)
+            else:
+                self.assertEqual(multiplier(step, 16, 4), multiplier(step - 12, 4, 4))
+        self.assertAlmostEqual(multiplier(15, 16, 4), 0.55)
+        with self.assertRaises(ValueError):
+            multiplier(1, 16, 17)
+
     def test_batch_preserves_prefix(self):
         data = torch.empty(1).expand(90_000_000)
         flat = [

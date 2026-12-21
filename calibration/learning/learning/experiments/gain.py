@@ -138,6 +138,7 @@ def main(argv):
         r["batch"],
         r["depth"],
         r.get("update_batch", r["batch"]),
+        r.get("cooldown", 0),
     )
     require(len(set(map(profile, reference))) == 1, "mixed reference profiles")
     record = {"fit": curve, "pricing": "dense MAC proxy"}

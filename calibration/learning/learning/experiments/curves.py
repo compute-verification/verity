@@ -69,7 +69,8 @@ def records(root, r):
     return curve(
         root,
         cohort=cohort,
-        profile=f"enwik8-v1-{device}",
+        profile=f"enwik8-v1-{device}"
+        + (f"-cooldown{r['cooldown']}" if r.get("cooldown") else ""),
         program=f"{program}-{dims[0]}x{dims[1]}",
         seed=r["seed"],
         fixed=fixed,
