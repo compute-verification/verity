@@ -12,6 +12,10 @@ def main(argv=None):
         from . import population
 
         return population.main(argv)
+    if argv and argv[0] == "projection-cover":
+        from .witnesses import blocks
+
+        return blocks.main(argv[1:])
     if argv and argv[0] == "build":
         from . import build
 
@@ -117,6 +121,7 @@ def main(argv=None):
         print(
             "build             compile continuation matrix circuits and witnesses offline"
         )
+        print("projection-cover RUN  cover forward projection FMAs from a saved build")
         print("coverage GRADE    screen enwik8 weight coverage and padding")
         print("regrade           score against measured reference curves")
         print("frontier          measure matched pretraining curves")

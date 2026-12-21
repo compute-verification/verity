@@ -11,6 +11,7 @@ from learning.matrices import macs, products
 from learning.population import priced
 from learning.programs.transformer import Decoder
 from learning.programs.updates import PROGRAMS, adapt, run_program
+from learning.witnesses import blocks
 from learning.witnesses.projections import (
     check,
     coverage,
@@ -148,3 +149,18 @@ class Programs(unittest.TestCase):
             ref = build.inspect(root, row, "blocks.5.qkv.base", 2, 1, 0, 7)
             self.assertEqual(ref["source"], ("initial", 7))
             self.assertGreater(row["reference_dot_gates"], row["macs"])
+
+            def price(key, depth):
+                return blocks.chain(corpus.read_bytes(root, "circuits", key), depth)
+
+            result = blocks.analyze(root, row, 536_700_000_000_000, 65_536, price)
+            self.assertLess(result["blocks"], result["all_paid_blocks"])
+            self.assertEqual(
+                result["initial_macs"], 3 * witness("full", 1)["projection_macs"]
+            )
+            self.assertEqual(
+                sum(p["copies"] * p["blocks"] for p in result["profiles"]),
+                result["blocks"],
+            )
+            with self.assertRaises(ValueError):
+                price(ref["circuit"], 255)

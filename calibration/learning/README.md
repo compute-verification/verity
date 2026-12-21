@@ -216,6 +216,51 @@ schedule specifies the wiring before training. Advice values depend on the
 run. Tiny synthetic tests observe BF16 reads and check covered bits, including
 corruption tests. These checks give no learning verdict.
 
+### Cover all three projection operands
+
+~~~sh
+verity calibrate learning projection-cover catalog > covers.jsonl
+~~~
+
+Run this on a saved `build` directory. The [search](learning/witnesses/blocks.py)
+checks the reference dot wiring, then covers every forward projection FMA
+with independent decoders. Defaults use the reference policy above. Set
+`--c` and `--k` to change the per-block gate and advice limits. This gives
+a constructive **upper bound** on the required number of blocks. It covers
+the MACs only. Output rounding, nonmatrix operations, attention products,
+backward work and optimizer updates remain outside this cover.
+
+Each profile lists consecutive dot segments as
+`[length, token rows, output columns, incoming bits per sum]`. Repeat its
+rectangular tile across the matrix, clipping the final row and column tiles.
+A tile gets its two BF16 panels and one entering FP32 state per dot. Initial
+checkpoint weights and starting zeros are free. Charge every other weight
+and activation again in each block that uses it. The search minimizes the
+count over regular grids and depth splits, allowing a new grid at each split.
+It makes no claim about arbitrary partitions or alternative decoders.
+
+* `blocks` counts this cover. `all_paid_blocks` reruns it charging even
+  checkpoint weights. `literal_blocks` keeps initial weights free and uses
+  32 bits for every incoming partial sum. A null comparison means no grid
+  in that class fit the budgets.
+* The first partial sum admits a **25-bit witness**. A product of two BF16
+  significands has at most 16 significant bits. Normal FP32 results have
+  eight trailing zero bits. Subnormals have a zero exponent. Keep the sign,
+  high 15 fraction bits, a selector and eight bits for either the exponent
+  or the low fraction. Sixteen AND gates and one inversion restore the word.
+  This also handles zero, infinity and the reference FMA's canonical NaN.
+  Subsequent sums can need both fields. This exception to full pricing matters
+  only for a cut immediately after the first MAC.
+
+For a scale check, use the same full-price assumptions as the lower bound
+and a 4096 × 8192 by 8192 × 8192 multiplication. Start with 56 terms on
+36 × 37 tiles, continue with 165 segments of 49 terms on 25 × 29 tiles,
+then finish with 51 terms on 24 × 29 tiles. This costs 7,731,681 blocks,
+or **1,196,681.10×** ordinary FMA work. The lower and upper bounds differ
+by less than 0.71% in this model. The interval concerns the stated matrix
+and assumptions. It says nothing about how much work a learner must do
+with fully priced operands.
+
 ### Compare completed runs
 
 Use a new private directory for each import. Inputs are the existing enwik8-v1
