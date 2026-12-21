@@ -628,3 +628,18 @@ def test_hook_control_is_record_only_and_checks_before_staging(tmp_path, monkeyp
     assert not commands
     assert F.main([*args, "--phases", "record close replay", "--workloads", "1x1x1,1x1x1"]) == 0
     assert len(commands) == 1 and "--hook-control" in commands[0]
+
+
+def test_inherited_checkpoint_uses_a_distinct_stable_stage(tmp_path, monkeypatch):
+    entries = F.supported()
+    variant = HUB + "-decode18"
+    monkeypatch.setattr(F, "supported", lambda: entries)
+    original = F.private_stage(tmp_path, HUB)
+    original.rmdir()
+    extra = F.private_stage(tmp_path, variant)
+    extra.rmdir()
+    assert extra != original
+    assert F.private_stage(tmp_path, variant) == extra
+    entries[HUB]["build"]["vllm"] = "changed"
+    extra.rmdir()
+    assert F.private_stage(tmp_path, variant) != extra

@@ -682,3 +682,19 @@ content hashes retain per-rate reports only.
 The report preserves the rate order. Alternate or counterbalance the order to expose drift.
 Each point describes the measured session with pauses for warming and draining between passes.
 A bracket does not establish saturation or production capacity.
+
+### Testing the cost of graph padding
+
+The experimental `glm53-fp8-b300-tp8-mtp5-decode18` profile inherits the full
+TP8 configuration and adds one CUDA graph size. Three requests verifying five
+draft tokens plus one target position each need 18 positions. The default grid
+rounds 18 up to 24. The compiler charges advice for inputs that padding rows
+read without a producer. This can make a smaller batch more expensive to close.
+
+Use the named profile with `session.py job --configuration` and the same
+workloads, arrival policy and warmups as the default run. The stock launcher
+keeps its own graph policy. Report the profile separately and measure startup
+again because an extra graph may affect initialization and memory. Client
+concurrency alone cannot establish the number of active requests at any step.
+Inspect recorded spans and launch sizes before attributing a live refusal to
+padding. The advice cap and replay requirements are identical for both profiles.

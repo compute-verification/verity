@@ -70,7 +70,10 @@ def generator() -> Any:
 
 
 def supported() -> dict[str, Any]:
-    return tomllib.loads((ROOT / "adapters/vllm/supported.toml").read_text())
+    """Resolve single-level configuration inheritance before choosing the build or checkpoint path."""
+    entries = tomllib.loads((ROOT / "adapters/vllm/supported.toml").read_text())
+    return {name: {**entries[entry["like"]], **entry} if "like" in entry else entry
+            for name, entry in entries.items()}
 
 
 def configuration(name: str) -> str:
@@ -151,8 +154,7 @@ def capability_of_card() -> str:
 def build(builds: Path, name: str, out: Path, capability: str | None = None) -> dict[str, Any]:
     """Each of `KINDS` for this card in ``builds``: the one there of these sources' digest, else built and put there,
     saying why. Refused, building nothing, where the selectors' sources are not the digest supported.toml names."""
-    want = supported()[name].get("build", {}).get("extensions", {}).get("canonical-dsa-topk")
-    want = want or supported()[supported()[name]["like"]]["build"]["extensions"]["canonical-dsa-topk"]
+    want = supported()[name]["build"]["extensions"]["canonical-dsa-topk"]
     made = digests()
     if made["selectors"] != want:
         sys.exit(f"the selectors' sources are digest {made['selectors'][:16]}, supported.toml's {name} names "

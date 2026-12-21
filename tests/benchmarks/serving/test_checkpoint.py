@@ -29,7 +29,7 @@ K = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(K)
 
 BASE = ROOT / "tests/adapters/vllm/fixtures/configs/GLM53.config.json"
-GENERATED = sorted(n for n, e in tomllib.loads(SUPPORTED.read_text()).items() if "base" in e["checkpoint"])
+GENERATED = sorted(n for n, e in tomllib.loads(SUPPORTED.read_text()).items() if "base" in e.get("checkpoint", {}))
 DESCRIBERS = {kind: b.describe for kind, b in BLOCKS.items()}
 
 
