@@ -2,7 +2,7 @@
 export LEAN_PATH="$work:$(find "$ref/verity" -path '*/.lake/build/lib/lean' -type d | paste -sd:)"
 compile() {
   mkdir -p "$work/$(dirname "$1")"
-  lean -j1 -DwarningAsError=true -o "$work/$1.olean" -c "$work/$1.c" "$1.lean"
+  lean -j1 -DwarningAsError=true "${@:2}" -o "$work/$1.olean" -c "$work/$1.c" "$1.lean"
   leanc -O1 -c "$work/$1.c" -o "$work/$1.o"
 }
 

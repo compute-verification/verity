@@ -8,7 +8,7 @@
 
 In the [two-period example](HARDWARE.md#when-can-a-transfer-replace-computation), a chip must produce two salted results. A sender who knows both salts can supply both results directly. If the transfers were fixed before the salts arrived, even unlimited traffic leaves the chip two XORs to compute.
 
-[Security](security/README.md) · [Program and inputs](PROGRAM.md) · [Hardware](HARDWARE.md) · [PoUW](WORK.md) · [One complete period](ENFORCEMENT.md) · [Reference protocol](PROTOCOL.md) · [Joint CPU run](#one-computation-over-two-periods) · [Checks](#reproduce)
+[Security](security/README.md) · [Program and inputs](PROGRAM.md) · [Hardware](HARDWARE.md) · [PoUW](WORK.md) · [One complete period](ENFORCEMENT.md) · [Reference protocol](PROTOCOL.md) · [vLLM replay](#vllm-replay-on-cpu) · [Joint CPU run](#one-computation-over-two-periods) · [Checks](#reproduce)
 
 ## The argument
 
@@ -66,6 +66,34 @@ bash check.sh
 With Node.js and Python 3.10+ available, `TRAINING_PAGE=1 bash check.sh` also tests the calculator, regenerates the circuit example and compares its gate values and joint weight costs with an independent implementation.
 
 The security build includes only the security layer and its Core dependencies. The accounting build checks the specialized proofs without the workload models, Training or Examples. The full run adds those modules, verifies theorem dependencies, checks fixed memory and two periods and runs the compiled matrix protocols. See [optional interoperability checks](PROTOCOL.md#optional-comparisons) for Flock. Every build treats warnings as errors and permits only `propext`, `Quot.sound` and `Classical.choice` in theorem dependencies.
+
+### vLLM replay on CPU
+
+From `experimental/`, with Lean 4.34.0 and the repository's Python test
+environment including CPU PyTorch, run
+
+```sh
+bash evidence/vllm/run.sh
+```
+
+The [example](evidence/vllm/epoch.py) uses the [integration's simulated
+engine](../tests/adapters/vllm/test_e2e.py) with the real recorder, compiler
+and replay. It follows the emitted circuit's input wires back to the query
+and cache writers and compares their replayed values. The second call in
+each block reads the first cache row again.
+
+[Lean](evidence/vllm/Run.lean) exercises all four challenge pairs on that
+recording. SPOT selects one of two replay blocks, the prover commits to
+both calls in it, then SPOT selects one call to open. Changing the blind
+must fail. Committing to an incorrect sum must also fail. Changing an
+unrequested opening must leave the verdict unchanged. The same protocol
+runs with HM96 and transparent commitments.
+
+This is a test of composition. Python prepares all four rows up front
+and checks their addresses. Lean sees the rows in that order and checks
+the selected opening by re-executing the toy 16-bit sum. It does not
+authenticate the epoch, verify real attention, or use Flock. The separate
+Flock example below checks a different workload.
 
 ### SPOT with the plain Flock verifier
 
