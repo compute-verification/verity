@@ -9,11 +9,11 @@ import torch
 
 from .. import require
 from ..device import setup
+from ..matrices import pretraining_macs
 from ..programs.transformer import Decoder
 from ..tasks import enwik8 as task
 from ..train import loss
 from ..train import train as fit_model
-from .gain import compute
 
 VERSION = "enwik8-v1"
 # Budgets in updates of the original width-256 six-layer reference.
@@ -54,7 +54,9 @@ def schedule(index, *, extended=False):
     d, h, *_ = RECIPES[index]
 
     def price(w, l):
-        return compute({"width": w, "depth": l, "batch": 64, "context": 256}, 1)
+        return pretraining_macs(
+            {"width": w, "depth": l, "batch": 64, "context": 256}, 1
+        )
 
     grid = GRID + CHECK + (LONG_GRID if extended else ())
     return [(u, round(u * price(256, 6) / price(d, h))) for u in sorted(grid)]
@@ -123,10 +125,23 @@ def sweep(index, seed, train, valid, smoke, *, extended=False, horizons=None):
 
 
 def main(argv):
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(
+        prog="verity calibrate learning frontier",
+        description="Measure one enwik8 pre-training recipe at matched compute budgets. Emit one JSON row.",
+    )
     p.add_argument("--recipe", type=int, choices=range(len(RECIPES)), required=True)
     p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--smoke", action="store_true")
+    p.add_argument(
+        "--smoke",
+        action="store_true",
+        help="run the small CPU check instead of the ROCm study",
+    )
+    p.add_argument(
+        "--data",
+        type=Path,
+        default=os.getenv("REPO_RUN_DATA"),
+        help="development data directory (default REPO_RUN_DATA)",
+    )
     mode = p.add_mutually_exclusive_group()
     mode.add_argument(
         "--horizons",
@@ -140,6 +155,8 @@ def main(argv):
         help="separate 4x schedule for long-horizon sensitivity",
     )
     a = p.parse_args(argv)
+    if not a.data:
+        p.error("provide --data or REPO_RUN_DATA")
     meta = {}
     device = setup(not a.smoke, meta)
     task.emit(
@@ -148,7 +165,7 @@ def main(argv):
             **sweep(
                 a.recipe,
                 a.seed,
-                *task.data(Path(os.environ["REPO_RUN_DATA"]), device),
+                *task.data(a.data, device),
                 a.smoke,
                 extended=a.extended,
                 horizons=a.horizons,

@@ -1,139 +1,153 @@
-"""Run text learning experiments and inspect compact circuits."""
+"""Usage: verity calibrate learning COMMAND [ARGS]
+
+Measure learning on enwik8
+  frontier           Measure one unrestricted pre-training recipe
+  continuation       Search or confirm a program on fresh starts
+  regrade            Rank recipes or score continuations against the frontier
+  coverage           Screen the +10% results for cheap weight reconstruction
+
+Inspect a program without training data
+  build              Compile compact matrix circuits and weight witnesses
+  compare-cost       Compare LoRA and full AdamW at shared operation prices
+  projection-cover   Cover forward weights, activations and running sums
+
+Analyze saved runs
+  collect            Import reference and continuation measurements
+  envelope           Find the best observed loss at each matrix budget
+  dot-bounds         Price cuts through the saved matrix products
+
+Additional experiments
+  weight-sharing     Compare tied and independent layers
+  byte-update        Compile one small next-byte update
+  inspect            Read one column of the saved byte update
+  transformer-update Compile a reference Transformer update
+  weight-bounds      Search its updated weights for joint decoders
+  operand-bounds     Test its forward operands, optionally by replay
+  fixtures           Run finite circuit checks
+  grade              Reproduce the earlier single-curve analysis
+
+Use COMMAND --help for arguments. See calibration/learning/README.md for a first run.
+"""
 
 import argparse
 import os
 import sys
 from pathlib import Path
 
+EXAMPLES = ("weight-sharing", "byte-update", "transformer-update")
+
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] in ("collect", "envelope", "dot-bounds"):
+    if not argv or argv[0] in ("-h", "--help", "--list"):
+        print(__doc__.rstrip())
+        return
+    command, *args = argv
+    if command in ("fixtures", "--check") or command.endswith(".toml"):
+        from .fixtures import cli
+
+        return cli.main(args if command == "fixtures" else argv)
+    if command in ("collect", "envelope", "dot-bounds"):
         from . import population
 
         return population.main(argv)
-    if argv and argv[0] == "projection-cover":
-        from .witnesses import blocks
+    if command in ("operand-bounds", "weight-bounds"):
+        return bounds(command, args)
+    if command == "inspect":
+        return inspect_column(args)
+    # Import the selected experiment only. Help and fixture discovery need no GPU.
+    if command == "frontier":
+        from .experiments import frontier as action
+    elif command == "continuation":
+        from .experiments import continuation as action
+    elif command == "regrade":
+        from .experiments import reference as action
+    elif command == "coverage":
+        from .conjectures import coverage as action
+    elif command == "build":
+        from . import build as action
+    elif command == "compare-cost":
+        from .conjectures import comparison as action
+    elif command == "projection-cover":
+        from .witnesses import blocks as action
+    elif command == "grade":
+        from .experiments import gain as action
+    elif command in EXAMPLES or command.startswith("-"):
+        if "--list" in argv:
+            print(__doc__.rstrip())
+            return
+        return experiment(argv)
+    else:
+        raise SystemExit(
+            f"verity calibrate learning: invalid choice {command!r}. Use --help to list commands."
+        )
+    return action.main(args)
 
-        return blocks.main(argv[1:])
-    if argv and argv[0] == "build":
-        from . import build
 
-        return build.main(argv[1:])
-    if argv and argv[0] == "compare-cost":
-        from .conjectures import comparison
+def bounds(command, argv):
+    from .conjectures import operands, replay
+    from .witnesses import tiles
 
-        return comparison.main(argv[1:])
-    if argv and argv[0] == "coverage":
-        from .conjectures import coverage
+    analyze = tiles.analyze
 
-        return coverage.main(argv[1:])
-    if argv and argv[0] == "regrade":
-        from .experiments import reference
+    query = argparse.ArgumentParser(prog=f"verity calibrate learning {command}")
+    query.add_argument("run", type=Path)
+    if command == "operand-bounds":
+        analyze = operands.analyze
+        query.add_argument(
+            "--replay",
+            dest="analyze",
+            action="store_const",
+            const=replay.analyze,
+            help="measure exact readout replay on feedforward pairs",
+        )
+    query.set_defaults(analyze=analyze)
+    args = query.parse_args(argv)
+    return args.analyze(args.run)
 
-        return reference.main(argv[1:])
-    if argv and argv[0] == "frontier":
-        from .experiments import frontier
 
-        return frontier.main(argv[1:])
-    if argv and argv[0] == "grade":
-        from .experiments import gain
+def inspect_column(argv):
+    import json
 
-        return gain.main(argv[1:])
-    if argv and argv[0] == "continuation":
-        from .experiments import continuation
+    from . import corpus
+    from .experiments.byte_update import inspect
 
-        return continuation.main(argv[1:])
-    if argv and (argv[0] in ("fixtures", "--check") or argv[0].endswith(".toml")):
-        from .fixtures import cli as fixtures
-
-        return fixtures.main(argv[1:] if argv[0] == "fixtures" else argv)
-    if argv and argv[0] in ("weight-bounds", "operand-bounds"):
-        from .conjectures import operands, replay
-        from .witnesses import tiles
-
-        analyze = tiles.analyze
-
-        query = argparse.ArgumentParser(prog=f"verity calibrate learning {argv[0]}")
-        query.add_argument("run", type=Path)
-        if argv[0] == "operand-bounds":
-            analyze = operands.analyze
-            query.add_argument(
-                "--replay",
-                dest="analyze",
-                action="store_const",
-                const=replay.analyze,
-                help="measure exact readout replay on feedforward pairs",
-            )
-        query.set_defaults(analyze=analyze)
-        args = query.parse_args(argv[1:])
-        return args.analyze(args.run)
-    if argv and argv[0] == "inspect":
-        import json
-
-        from . import corpus
-        from .experiments.byte_update import inspect
-
-        query = argparse.ArgumentParser(prog="verity calibrate learning inspect")
-        query.add_argument("run", type=Path)
-        query.add_argument("--column", type=int, default=0)
-        a = query.parse_args(argv[1:])
-        if not 0 <= a.column < 256:
-            query.error("column must be in 0..255")
-        with (a.run / "evaluations.jsonl").open() as file:
-            record = json.loads(next(file))
-        if record["experiment"] != "byte-update":
-            query.error("expected a byte-update run")
-        key = record["circuit"]
-        print(
-            json.dumps(
-                dict(
-                    circuit=key,
-                    **inspect(corpus.read_bytes(a.run, "circuits", key), a.column),
-                )
+    query = argparse.ArgumentParser(prog="verity calibrate learning inspect")
+    query.add_argument("run", type=Path)
+    query.add_argument("--column", type=int, default=0)
+    a = query.parse_args(argv)
+    if not 0 <= a.column < 256:
+        query.error("column must be in 0..255")
+    with (a.run / "evaluations.jsonl").open() as file:
+        record = json.loads(next(file))
+    if record["experiment"] != "byte-update":
+        query.error("expected a byte-update run")
+    key = record["circuit"]
+    print(
+        json.dumps(
+            dict(
+                circuit=key,
+                **inspect(corpus.read_bytes(a.run, "circuits", key), a.column),
             )
         )
-        return
-    p = argparse.ArgumentParser(
-        prog="verity calibrate learning",
-        description=__doc__,
-        epilog="Use fixtures --list for finite circuit tests.",
     )
-    p.add_argument(
-        "experiment",
-        choices=["weight-sharing", "byte-update", "transformer-update"],
-        nargs="?",
-    )
-    p.add_argument("--list", action="store_true")
+
+
+def experiment(argv):
+    if argv[0] in EXAMPLES:
+        name, *argv = argv
+        p = argparse.ArgumentParser(prog=f"verity calibrate learning {name}")
+        p.set_defaults(experiment=name)
+    else:
+        # Retain the original flag-first form for existing experiment scripts.
+        p = argparse.ArgumentParser(prog="verity calibrate learning")
+        p.add_argument("experiment", choices=EXAMPLES)
     p.add_argument("--device", choices=["cpu", "rocm"], default="cpu")
     p.add_argument("--data", type=Path, default=os.environ.get("REPO_RUN_DATA") or None)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--output", type=Path)
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
-    if not a.experiment or a.list:
-        print("transformer-update    compile and evaluate causal Transformer updates")
-        print(
-            "operand-bounds RUN    compare joint operand witnesses on saved updates\n"
-            "weight-bounds RUN     search for joint weight witnesses on saved updates"
-        )
-        print("byte-update       compile one enwik8 SGD update and count Boolean gates")
-        print("inspect RUN       query a saved byte-update witness by column")
-        print("collect RUN FILE...   index enwik8 curves and matrix shapes")
-        print("envelope RUN          compare saved programs by total matrix MACs")
-        print("dot-bounds RUN        price literal covers of saved matrix products")
-        print(
-            "build             compile continuation matrix circuits and witnesses offline"
-        )
-        print("projection-cover RUN  cover forward projection FMAs from a saved build")
-        print("compare-cost RUN  compare additive LoRA and reference costs")
-        print("coverage GRADE    screen enwik8 weight coverage and padding")
-        print("regrade           score against measured reference curves")
-        print("frontier          measure matched pretraining curves")
-        print("grade             fit reference curves and score locked continuations")
-        print("continuation      calibrate and test continued pretraining")
-        print("weight-sharing    enwik8 pretraining with shared and independent layers")
-        return
     import torch
 
     from .device import setup

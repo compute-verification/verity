@@ -1,114 +1,63 @@
 # Training calibration
 
-**Can compute provisioned for inference train a frontier model efficiently?**
+**Can a computer constrained to serve inference still train a frontier model efficiently?**
+A policy could make the usual training algorithm expensive while leaving a cheaper one untouched.
+We search for that cheaper learner. [Security defines training and states the conjecture](../../experimental/security/README.md#what-counts-as-training).
 
-A policy could make standard training prohibitively expensive while leaving
-a cheaper algorithm untouched. We ask what *every* successful training
-algorithm must do, then what it would cost to do that under a given policy.
+## Measure progress at a fixed task
 
-## Measuring learning
-
-First we estimate the **unconstrained pre-training frontier**. On a fixed
-dataset, we vary the architecture, optimizer and training schedule with
-all inference restrictions removed. At each compute budget we take the
-lowest held-out perplexity we can replicate. A better method can move
-this empirical frontier.
-
-A checkpoint's **equivalent pre-training compute** $E$ is the budget at
-which the frontier reaches its perplexity. We measure learning by how far
-a continuation moves along that curve.
+Estimate the **unconstrained pre-training frontier** by varying the architecture,
+optimizer and schedule at matched compute budgets. At each budget take the lowest
+held-out byte perplexity we can replicate. A checkpoint's **equivalent pre-training
+compute** $E$ is the budget at which this frontier reaches its perplexity.
 
 $$
-\text{Effective compute gain} = \frac{E_{\mathrm{final}}}{E_{\mathrm{start}}} - 1
+\text{Effective compute gain}= E_{\rm final}/E_{\rm start}-1.
 $$
 
-Suppose a checkpoint cost 150 units to train, but the frontier reaches its
-perplexity in 100. The **+10%** milestone is the perplexity the frontier
-reaches in **110** units. The **+100%** and **+1,000%** milestones correspond
-to 200 and 1,100 units. We measure the actual cost of the continuation
-separately.
+The +10%, +100% and +1,000% tasks ask for the perplexity attainable at
+$1.1E_{\rm start}$, $2E_{\rm start}$ and $11E_{\rm start}$. Keep actual spending
+separate. A short continuation can close a gap left by a weak starting schedule.
+Repeat at equal pre-training cost with a [cooled start](PROTOCOL.md#starting-checkpoint-control).
 
-## The conjecture and its counterexample
+On enwik8 we screen eight recipes, replicate the best two and freeze the
+[frontier estimates](PROTOCOL.md#matched-reference-frontier-enwik8-v1).
+Select a continuation on the search panel. Confirm it on eight fresh starts.
+Each of ten estimates must give at least seven hits. Leave comparisons outside
+the measured range unresolved when they could change the verdict.
 
-Fix the distribution of starting checkpoints, the training text, the output
-format and the evaluation protocol. A milestone specifies a target perplexity
-$p$ for each start. Write $T_p(C)$ when a single Boolean circuit $C$ trains
-a model to that target with the required reliability. See
-[Security](../../experimental/security/README.md#what-counts-as-training)
-for the definition and its Lean formalization.
+## Try to break the conjecture on CPU
 
-**Blue** proposes a computational property $\Phi_p$ that every successful
-circuit must satisfy. **Red** exhibits one successful circuit and evidence
-that it violates the property.
+The [weights-only conjecture](../../experimental/Training/Conjecture.md) says
+a learner that passes +10% and has cheaply recoverable projection weights must
+cost at least 1.25 times 16 full AdamW updates. A rank-eight adapter leaves
+most weights unchanged. Can we wire those directly from the checkpoint and
+afford to ignore the rest?
 
-$$
-\begin{aligned}
-\text{Blue} &\quad \forall p,C,\quad T_p(C) \implies \Phi_p(C) \\
-\text{Red}  &\quad \exists p,C,\quad T_p(C) \land \neg\Phi_p(C)
-\end{aligned}
-$$
+From the repository root, with PyTorch and NumPy installed, run
 
-If enforcement rules out $\Phi_p$ for every circuit below a given cost,
-Blue's conjecture implies a lower bound on the cost of training to $p$.
+~~~sh
+out=$(mktemp -d)
+python calibration/learning/run.py build --output "$out/pair" --advice 0 \
+  --lock full,0.0003,16 --lock lora-6x8,0.003,17
+python calibration/learning/run.py compare-cost "$out/pair"
+~~~
 
-## A concrete test on enwik8
+This uses compact circuit descriptions and needs no dataset or GPU.
+Read the LoRA row in each command.
 
-We screen eight pre-training recipes at matched budgets of matrix
-multiply-accumulates and replicate the best two. We test continuations of a
-six-layer Transformer. Programs have no access to evaluation text and we
-assume they contain no precomputed solution.
+| Question | What to check |
+|---|---|
+| Can the decoder leave the adapters out? | `uncovered_over_allowance` at most 1. Here the [matrix dimensions](../../experimental/security/README.md#a-falsifiable-cost-conjecture) give $51/73$ at equal gate cost per MAC. |
+| Can the continuation beat the cost floor? | `below_trial` under [shared additive operation costs](PROTOCOL.md#compare-cost-without-pricing-every-operation). A `ratio_upper` of $17/16$ suffices. |
+| Does that same circuit learn? | This requires [training and scoring](PROTOCOL.md#continued-pretraining) and a link between the measured arithmetic and the Boolean implementation. The offline commands cannot answer it. |
 
-For **+10%**, we fix a program before confirmation. It must reach the target
-byte-level perplexity on at least seven of eight fresh starts under each of
-[ten reference estimates](PROTOCOL.md#matched-reference-frontier-enwik8-v1).
-Comparisons outside the measured range remain unresolved.
+One counterexample settles the proposed bound. A failed search gives no lower
+bound. Freeze any revised claim before testing new program families and larger
+budgets. Keep datasets, captures and results private.
 
-A low-rank update can change millions of weights using two small matrices.
-Can a learner exploit that structure to pass cheaply while keeping its
-weights easy to reconstruct?
+## Where to continue
 
-**Blue's [weights-only conjecture](../../experimental/Training/Conjecture.md)**
-says these three conditions cannot hold together. **Red** can refute it
-with one program and one decoder that satisfy all three.
-
-1. **Learning.** The program passes the +10% task.
-2. **Cost.** The entire continuation uses fewer than 1.25 times as many
-   Boolean gates as 16 full AdamW updates.
-3. **Reconstruction.** A fixed decoder with at most 64 million gates and
-   128 KiB of extra information recovers the weights used by forward
-   projections. The uncovered gates may total at most one sixteenth of
-   the reference continuation's forward projection gates.
-
-The decoder gets the checkpoint, training text and predetermined randomness
-for free. It must work across all allowed inputs, even beyond the eight
-starts. The extra bits may vary with the input. The cost and decoder
-budgets are trial values.
-
-## How we learn from attacks
-
-Each run informs every supported milestone. To guide the search, we can
-predict which milestones a circuit can reach from its computational
-properties. The most costly error is declaring an achievable milestone
-impossible. We test new programs and search their circuits for
-[reconstruction witnesses](PROTOCOL.md#one-program-several-questions).
-One counterexample rules out the proposed parameters. A failed search
-establishes no lower bound. To test extrapolation, we must freeze the
-conjecture before evaluating new algorithm families and larger models.
-
-## What would the bound mean at scale?
-
-The [all-operand model](PROTOCOL.md#why-the-naive-bound-is-large) also
-accounts for activations and running sums. Suppose a block must pay full
-width for every distinct incoming operand, even after joint compression.
-Under the illustrative block policy, a dense matrix product with dot length
-8,192 then requires **at least 1,188,250×** the ordinary gate count in
-provisioned block capacity. This calculation alone gives no end-to-end
-training slowdown.
-
-Even the first partial sum challenges this assumption. In our reference
-arithmetic, [25 bits and 17 gates](PROTOCOL.md#cover-all-three-projection-operands)
-suffice to recover that 32-bit value. The open question is how much of the
-penalty survives compression, recomputation and changes to the learning
-algorithm at larger scales.
-
-[Experimental protocol](PROTOCOL.md) · [Lean formalization](../../experimental/Training/README.md) · [Security model](../../experimental/security/Models/Training.lean)
+* [Run the enwik8 study](PROTOCOL.md) or [add a PyTorch program](PROTOCOL.md#one-program-several-questions). The command `verity calibrate learning` runs the same entry point when installed from this checkout.
+* [All three operands](learning/witnesses/README.md) gives the **1,188,250×** naive matrix capacity bound and a decoder that challenges a premise. This is a separate model from the weights-only trial.
+* [Circuit diagnostics](FIXTURES.md) exercise tracing, single updates and small exact examples independently of the text-learning verdict.

@@ -103,9 +103,23 @@ class Continuation(unittest.TestCase):
             self.assertTrue(all(r["phase"] == "search" for r in decoded))
             with self.assertRaises(ValueError):
                 c.main(["confirm", *args[1:]])
-        self.assertFalse(
-            any(c.valid_rate(r) for r in (0, -1, float("inf"), float("nan")))
-        )
+
+    def test_build_and_training_share_the_same_settings(self):
+        from learning.programs.updates import parse_lock, validate_trial
+
+        valid = parse_lock("full,0.0003,16")
+        self.assertEqual(valid, ("full", 0.0003, 16))
+        validate_trial(*valid)
+        for rate in (0, -1, float("inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                validate_trial("full", rate, 16)
+        for lock in (
+            "missing,0.001,16",
+            "spread-dense-first,0.001,1",
+            "full,0.001,1025",
+        ):
+            with self.assertRaises(ValueError):
+                validate_trial(*parse_lock(lock))
 
     def test_packed_curve(self):
         import json

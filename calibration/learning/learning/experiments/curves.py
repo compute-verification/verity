@@ -3,10 +3,9 @@
 from collections import Counter
 
 from .. import require
-from ..matrices import macs, products
+from ..matrices import macs, pretraining_macs, products
 from ..population import curve
 from .frontier import CHECK
-from .gain import compute
 from .reference import validate
 
 
@@ -33,7 +32,7 @@ def records(root, r):
         )
     dims = tuple(r[k] for k in ("width", "depth", "batch", "context"))
     full, _, offset = products("full", *dims)
-    require(macs(full) == compute(r, 1), "inconsistent pretraining cost")
+    require(macs(full) == pretraining_macs(r, 1), "inconsistent pretraining cost")
     prefix = Counter()
     step, merge = full, Counter()
     if sweep:

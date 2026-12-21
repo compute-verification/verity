@@ -13,10 +13,16 @@ from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from . import compiler, corpus, require
 from .conjectures.coverage import ADVICE, BATCH, CONTEXT, DEPTH, WIDTH, witness
-from .experiments.continuation import locked, valid_rate
 from .matrices import products
 from .programs.transformer import Decoder
-from .programs.updates import PROGRAMS, Adapter, adapt, phases
+from .programs.updates import (
+    PROGRAMS,
+    Adapter,
+    adapt,
+    parse_lock,
+    phases,
+    validate_trial,
+)
 from .witnesses.projections import locate, schedule, sources
 
 
@@ -205,13 +211,35 @@ def main(argv):
     p = argparse.ArgumentParser(
         prog="verity calibrate learning build", description=__doc__
     )
-    p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--arm", choices=PROGRAMS, action="append")
-    p.add_argument("--lock", action="append", help="arm,lr,steps as in continuation")
+    p.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="new directory for circuits, witnesses and evaluations",
+    )
+    p.add_argument(
+        "--arm",
+        choices=PROGRAMS,
+        action="append",
+        metavar="PROGRAM",
+        help="repeat to build a subset (default all programs)",
+    )
+    p.add_argument(
+        "--lock",
+        action="append",
+        type=parse_lock,
+        metavar="PROGRAM,LR,STEPS",
+        help="repeat for paired programs, e.g. full,0.0003,16",
+    )
     p.add_argument("--steps", type=int, help="total batches including any dense step")
     p.add_argument("--lr", type=float)
     p.add_argument("--update-batch", type=int, default=BATCH)
-    p.add_argument("--advice", type=int, default=ADVICE)
+    p.add_argument(
+        "--advice",
+        type=int,
+        default=ADVICE,
+        help="bits for the weight decoder (default 1048576, use 0 for wiring alone)",
+    )
     a = p.parse_args(argv)
     arms = a.arm or list(PROGRAMS)
     if a.lock:
@@ -219,7 +247,7 @@ def main(argv):
             a.arm is None and a.steps is None and a.lr is None,
             "use either locks or common settings",
         )
-        trials = locked(a.lock)
+        trials = a.lock
     else:
         trials = [
             (
@@ -230,13 +258,8 @@ def main(argv):
             for arm in arms
         ]
     require(len(set(trials)) == len(trials) and a.advice >= 0, "invalid build settings")
-    for arm, rate, n in trials:
-        require(
-            arm in PROGRAMS
-            and valid_rate(rate)
-            and 1 + bool(PROGRAMS[arm].dense) <= n <= 1024,
-            "invalid trial",
-        )
+    for trial in trials:
+        validate_trial(*trial)
     a.output.mkdir(parents=True, exist_ok=False)
     torch.set_num_threads(1)
     for arm, rate, n in trials:
@@ -251,7 +274,9 @@ def main(argv):
                         "steps",
                         "lr",
                         "macs",
+                        "advice_bits",
                         "uncovered_macs",
+                        "uncovered_over_allowance",
                         "reference_dot_gates",
                     )
                 }

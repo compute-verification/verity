@@ -26,7 +26,25 @@ class Learning(unittest.TestCase):
     def test_named_attacks(self):
         listing = invoke("--list")
         self.assertEqual(listing.returncode, 0, listing.stderr)
-        self.assertIn("weight-sharing", listing.stdout)
+        for command in (
+            "frontier",
+            "continuation",
+            "regrade",
+            "coverage",
+            "build",
+            "compare-cost",
+            "projection-cover",
+            "weight-sharing",
+        ):
+            self.assertIn(command, listing.stdout)
+        # Top-level discovery works before tensor libraries are installed.
+        help_run = subprocess.run(
+            [sys.executable, "-S", str(HERE / "run.py"), "--help"],
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(help_run.returncode, 0, help_run.stderr)
+        self.assertEqual(help_run.stdout, listing.stdout)
         self.assertEqual(invoke().stdout, listing.stdout)
         missing = invoke("unknown", "--dry-run")
         self.assertNotEqual(missing.returncode, 0)

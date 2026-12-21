@@ -6,6 +6,7 @@ No circuit compilation or inference of a lower bound from failed searches.
 
 import argparse
 import json
+from fractions import Fraction
 from functools import lru_cache
 from math import prod
 from pathlib import Path
@@ -34,6 +35,11 @@ def profile(arm, batch=BATCH):
     return total, trained, extra, macs(step), macs(once)
 
 
+def allowance():
+    """One reference batch of forward projection MACs, fixed for all candidates."""
+    return profile("full")[0] * TOKENS
+
+
 def witness(arm, steps, advice=ADVICE, *, batch=BATCH):
     """Project free initial words, then supply whole weight words once per use in time."""
     require(steps > 0 and advice >= 0, "invalid witness budget")
@@ -51,6 +57,7 @@ def witness(arm, steps, advice=ADVICE, *, batch=BATCH):
         projection_macs=mass,
         advice_bits=sent,
         uncovered_macs=residual,
+        uncovered_over_allowance=str(Fraction(residual, allowance())),
         pad_macs=padding,
     )
 
@@ -62,7 +69,7 @@ def screen(grade):
         and grade["seeds"] == list(range(12201, 12205)),
         "expected frozen enwik8-v1 replication",
     )
-    h = profile("full")[0] * TOKENS
+    h = allowance()
     floor = 20 * profile("full")[3]
     rows = []
     for r in grade["results"]:
