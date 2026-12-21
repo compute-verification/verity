@@ -29,6 +29,23 @@ vLLM hash algorithm and process hash seed when restoring cached state.
 
 Every failure is one `Refused(reason, detail)`. `verity_vllm/errors.py` lists the reasons.
 
+## Resume a request across replay blocks
+
+A boundary drains in-flight work and preempts active requests. At restoration the
+engine loads the cached prefix and recomputes the remaining input. With speculative
+decoding, this tail may consist entirely of earlier output tokens. V2 clears drafts
+[at preemption](https://github.com/vllm-project/vllm/blob/d9105ea8001e0a6d77a96327d17515bb5791fb36/vllm/v1/core/sched/scheduler.py#L1456-L1462).
+The planner gives such a tail one logits row only when the cached length matches
+the span start, the last position matches the last sampled token, and the step
+has no draft acceptance entry for that request. An ordinary verifying span still
+needs its acceptance count.
+
+Within a block, replay compares shifted draft inputs with retained writer rows.
+Across blocks it maps each earlier sampler row to the corresponding request,
+step and token index in the stored emissions. Replay of the producer checks
+those same IDs on every rank. A resumed block can be opened independently.
+Only replay of the whole sequence checks both sides of each boundary.
+
 ## Start recording after warmup
 
 For isolated benchmark traffic, add `"deferred": true` to the recorder plugin JSON.
