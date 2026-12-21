@@ -1,6 +1,8 @@
 # verity-vllm
 
-Makes a vLLM server a workload Verity can audit.
+Makes a vLLM server a workload Verity can audit. For the benchmark, start with the
+[inference guide](../../benchmarks/serving/README.md). It separates replay correctness
+from the cost of serving and includes a CPU walk-through.
 
 While vLLM serves, a plugin records what the scheduler chose. The adapter compiles that record into one circuit and
 replays any block the prover asks for. It commits, samples, proves and decides nothing: Verity does.
@@ -142,7 +144,14 @@ Verity's.
 
 ## Status
 
-- Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), and a small GLM-5.3 on one and on
-  eight cards, `glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5`: seven layers, each rank a full-model rank,
-  with weights `benchmarks/serving/checkpoint.py` writes on a CPU.
-- Not yet: nothing has served on a GPU.
+[Supported configurations](supported.toml) describe the model, checkpoint,
+vLLM build, drafting and device settings. The full GLM-5.3 configuration
+`glm53-fp8-b300-tp8-mtp5` uses FP8 and eight B300s. The seven-layer variants
+`glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5` use
+[generated weights](../../benchmarks/serving/checkpoint.py). The experimental
+[capture grids](../../benchmarks/serving/README.md#testing-the-cost-of-graph-padding)
+change which CUDA graph sizes are available.
+
+A configuration describes what to run. Assess each recording against the
+[review criteria](../../benchmarks/serving/README.md#review-status), including
+the replay blocks covered, rank-by-rank checks and any excluded comparisons.

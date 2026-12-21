@@ -1,34 +1,49 @@
 # Comparing vLLM serving with and without recording
 
-Run these phases from the repository root with the checkout on `PYTHONPATH`. Use separate
-output directories for each run. Start with the [CPU report](#analyze-a-published-session-on-cpu)
-if the phase files already exist.
+GLM-5.3 serves requests through vLLM while the [adapter](../../adapters/vllm/README.md)
+records the scheduler's decisions. **Can a second engine reproduce the
+recording? How much serving capacity does recording cost at the same latency
+limits?** A run can answer one question without answering the other.
 
-~~~sh
-python benchmarks/serving/benchmark.py plain  --configuration C --checkpoint DIR --stock-topk BUILD --out OUT
-python benchmarks/serving/benchmark.py settings --configuration C --checkpoint DIR --out OUT
-python benchmarks/serving/benchmark.py record --configuration C --checkpoint DIR --store STORE --out OUT [--workloads LIST]
-python benchmarks/serving/benchmark.py close  --store STORE --out OUT              # no GPU
-python benchmarks/serving/benchmark.py replay --store STORE --checkpoint DIR --out OUT [--blocks I,J|all]
-python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --store STORE --out OUT   # no GPU
-python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
-~~~
+## Start here
 
-## Local HTTP listener
+- **No GPU needed.** [Preview the requests](#rehearse-requests-on-cpu), then
+  [run the simulated server tests](#try-it). Both use the benchmark's own code.
+- **Review a run.** [Analyze its phase files](#analyze-a-published-session-on-cpu).
+  Start with exclusions. An equal number of completions can hide different tokens.
+- **Trace a mismatch.** Follow [one plan from the scheduler to the second engine](../../adapters/vllm/README.md#how-it-works).
+  Find the first differing step, rank and launch before aggregating the run.
+- **Measure overhead.** [Choose the stock scheduler](#calibrate-the-stock-scheduler),
+  [match warm trials](#warm-engines-and-prefix-reuse) and
+  [compare offered rates](#compare-a-grid-of-offered-rates).
 
-The parent reserves a loopback TCP port before spawning the API server. The
-child inherits only that listener from the launcher alongside standard I/O
-and passes it directly to the pinned vLLM single-worker API. Port zero lets
-the OS choose. An occupied explicit port fails before any worker launches.
-Health probes go directly to the same loopback endpoint. Each engine uses
-its own HTTP/1.1 connection pool. The listener contract covers the benchmark
-HTTP service only. GPU assignment, internal distributed sockets, scratch
-budgets and cache isolation remain separate prerequisites for colocated runs.
+## Review status
+
+The recording, close and replay paths are implemented for the
+[listed configurations](../../adapters/vllm/README.md#status).
+Full-model recovery across replay blocks and sustained capacity relative to
+optimized stock remain open checks. The seven-layer model exercises the same
+draft and cache paths with generated weights. It cannot establish full-model
+behavior across ranks.
+
+| Question | Evidence to require |
+| --- | --- |
+| Did the recording close? | Every measured epoch has a complete compiler plan bound to the recorded advice. Report circuit precheck acceptances and refusals separately. |
+| Is replay exact? | Match HTTP token IDs to recorded emissions per request, then match tokens and every planned launch on every rank at every step. Require nonempty evidence. |
+| Did active requests survive a checkpoint? | [Require each completion to span replay blocks](#checkpoint-and-resume). Check simultaneous draft verification and, for turnover, a new arrival joining a continuing request. |
+| What does recording cost? | Compare repeated, matched requests on warm engines. Use `plain` for stock, `settings` for the configured engine without recording and `record` for the same engine settings with recording. |
+
+For the serving comparison, keep startup, warmup, drain, close and replay outside
+the [measurement window](#fixed-observation-window). Measure successful output
+tokens per second, p95 time to first token and p95 time per subsequent token at equal
+offered load. A growing queue or unstable output IDs leave the comparison open.
+[Replay timing](#replay-timing) answers a separate resource question.
 
 ## Rehearse requests on CPU
 
-Use the vocabulary size in the pinned model config and the same traffic options as the serving run.
-This example schedules two repeats on one engine per arm.
+From the repository root in the project environment, preview two repeats on
+one engine per configuration. `3x16x4` means three requests, each with a 16-token prompt
+and four output tokens. The command prints the plan without loading weights.
 
 ~~~sh
 python -m benchmarks.serving.traffic --vocabulary 154880 --workloads 3x16x4,3x16x4 \
@@ -171,6 +186,32 @@ observations for `verity bench proving --served OUT`. Paced throughput includes 
 - `commitments`, `pouw`, `memory`, `attester` and `all` report their missing integrations.
 
 ## Serving phases
+
+Run individual phases from the repository root with the checkout on `PYTHONPATH`. Use separate
+output directories for each run.
+
+~~~sh
+python benchmarks/serving/benchmark.py plain  --configuration C --checkpoint DIR --stock-topk BUILD --out OUT
+python benchmarks/serving/benchmark.py settings --configuration C --checkpoint DIR --out OUT
+python benchmarks/serving/benchmark.py record --configuration C --checkpoint DIR --store STORE --out OUT [--workloads LIST]
+python benchmarks/serving/benchmark.py close  --store STORE --out OUT              # no GPU
+python benchmarks/serving/benchmark.py replay --store STORE --checkpoint DIR --out OUT [--blocks I,J|all]
+python benchmarks/serving/benchmark.py align  --launches OUT/launches/N.jsonl --store STORE --out OUT   # no GPU
+python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.json --settings OUT/settings.json --out OUT
+~~~
+
+### Local HTTP listener
+
+The parent reserves a loopback TCP port before spawning the API server. The
+child inherits only that listener from the launcher alongside standard I/O
+and passes it directly to the pinned vLLM single-worker API. Port zero lets
+the OS choose. An occupied explicit port fails before any worker launches.
+Health probes go directly to the same loopback endpoint. Each engine uses
+its own HTTP/1.1 connection pool. The listener contract covers the benchmark
+HTTP service only. GPU assignment, internal distributed sockets, scratch
+budgets and cache isolation remain separate prerequisites for colocated runs.
+
+### Checkpoint and resume
 
 For a checkpoint and resume test, pass `--resume-every 4` to `session.py job`
 with e.g. `--phases "record close replay" --workloads 1x16x24,4x64x24`
@@ -369,10 +410,12 @@ fetched, verified and removed for each job. Generated models keep random staging
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/serving tests/adapters/vllm/test_e2e.py
+python -m pytest tests/benchmarks/serving
+python -m pytest tests/adapters/vllm/test_e2e.py
 ~~~
 
-The figures' arithmetic, and the same measurement on the simulated vLLM, with no GPU.
+Run the suites separately in the project environment. The first checks the benchmark and report.
+The second exercises recording, close and replay with simulated vLLM on CPU.
 
 ## Replay timing
 
