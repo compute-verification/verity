@@ -673,6 +673,34 @@ def test_glm_plans_its_first_step_as_before() -> None:
     assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1129, 2686)] * WORLD
 
 
+def test_a_full_write_stays_one_slice_until_a_partial_overwrite() -> None:
+    from verity_vllm.compiler.plan import CallId, RankPlanner
+
+    planner = RankPlanner(D, 0, 0, {})
+    op = Op(operation="attention", module="fixture", format="bf16", features=(0, 0), layer=1, reads={}, writes={})
+    call = dataclasses.replace(FIRST.launches[0][0].launch.calls[0], rows=None)
+    arg = dataclasses.replace(next(iter(call.outputs.values())), rows=Rows.PER_TOKEN)
+    rows = [(0, 0), (0, 1), (1, 0), None]
+    first = CallId(step=0, rank=0, launch=0, call=0)
+    second = dataclasses.replace(first, launch=1)
+    columns = Columns(offset=0, width=4, stride=8, count=2)
+    written = {}
+
+    def read(indices):
+        return planner.value(op, "x", columns, written, rows, indices)
+
+    def part(who, start, stop):
+        return Output(call=who, port="out", rows=Slice(start=start, stop=stop), columns=columns)
+
+    planner.bind(op, "x", first, "out", call, arg, rows, written)
+    assert isinstance(written["x"], Output)
+    assert read(range(1, 4)) == (part(first, 1, 4),)
+    assert read(range(0)) == ()
+    assert read([2, 0, 1, 2]) == (part(first, 2, 3), part(first, 0, 3))
+    planner.bind(op, "x", second, "out", dataclasses.replace(call, rows=range(1, 3)), arg, rows, written)
+    assert read(range(4)) == (part(first, 0, 1), part(second, 0, 2), part(first, 3, 4))
+
+
 def test_cache_reads_extend_shrink_and_restart_after_a_write() -> None:
     from verity_vllm.compiler.plan import Cache, CallId, RankPlanner
 

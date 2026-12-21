@@ -368,7 +368,16 @@ class Dispatch:
 LaunchRow = tuple[int, int] | None
 """A launch row: (request, position), or None for padding."""
 PassValue = list[Source | None] | Output
-"""A pass's value: one source a launch row (None where no call computed it), or one whole output."""
+"""A pass's value: one source a launch row (None where no call computed it), or one whole output. Within a
+program a single call writing every row can stand for the list as one Output with a row slice."""
+
+
+def _expand(value: Output, indices: Sequence[int] | None = None) -> list[Source | None]:
+    """Expand one contiguous write, selecting only the rows needed for a scattered read."""
+    assert value.rows is not None
+    rows = range(value.rows.start, value.rows.stop)
+    return [Output(call=value.call, port=value.port, rows=Slice(start=i, stop=i + 1), columns=value.columns)
+            for i in (rows if indices is None else (rows[j] for j in indices))]
 
 
 def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, replay_block: int,
@@ -572,6 +581,10 @@ class RankPlanner:
                 self.planned.append(Planned(launch=launch, operation="+".join(op.operation for op in run),
                                             layer=run[0].layer, sources=tuple(sources)))
             env.update(written)
+        # Drafters and head selection see the same per-row values as a program with split writes.
+        for key, value in env.items():
+            if isinstance(value, Output) and value.rows is not None:
+                env[key] = _expand(value)
 
     def source(self, run: Sequence[Op], call: Call, arg: Place, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
                base: int, selected: tuple[int, ...] = ()) -> tuple[Source, ...]:
@@ -626,8 +639,14 @@ class RankPlanner:
             raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads {key!r}, which no operation of "
                                                "the pass computed")
         if isinstance(v, Output):
-            return (v if v.columns == columns else replace(v, columns=columns),)
-        pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
+            if v.rows is None:
+                return (v if v.columns == columns else replace(v, columns=columns),)
+            if isinstance(span, range) and span.step == 1 and 0 <= span.start < span.stop <= v.rows.stop - v.rows.start:
+                cut = Slice(start=v.rows.start + span.start, stop=v.rows.start + span.stop)
+                return (Output(call=v.call, port=v.port, rows=cut, columns=columns),)
+            pieces = _expand(v, span)
+        else:
+            pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
         if any(x is None for x in pieces):
             raise Refused("wiring-inexpressible", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
         return tuple(replace(x, columns=columns) if isinstance(x, Output) and x.columns != columns else x
@@ -678,9 +697,12 @@ class RankPlanner:
         if out.rows is not Rows.PER_TOKEN and not isinstance(out.rows, tuple):
             written[target] = Output(call=who, port=port, rows=None, columns=None)
             return
+        if span == range(len(rows)):
+            written[target] = Output(call=who, port=port, rows=Slice(start=0, stop=len(rows)), columns=None)
+            return
         per = written.get(target)
         if not isinstance(per, list):
-            per = written[target] = [None] * len(rows)
+            per = written[target] = _expand(per) if per is not None and per.rows is not None else [None] * len(rows)
         for i in span:
             per[i] = Output(call=who, port=port, rows=Slice(start=i - first, stop=i - first + 1), columns=None)
 
