@@ -38,7 +38,8 @@ from benchmarks.serving.artifacts import Publisher, posted as posted, write_json
 from benchmarks.serving.baseline import SCHEDULERS, STOCK as STOCK, stock
 from benchmarks.serving.evidence import (Unmatched, cost, has_request_digests, paired, repeat_issues,
                                          replay_evidence, replay_totals, trials, unshown)
-from benchmarks.serving.client import drive, post
+from benchmarks.serving.client import drive
+from benchmarks.serving.transport import Loopback
 from benchmarks.serving.comparison import compare
 from benchmarks.serving.telemetry import DIAGNOSTICS
 from benchmarks.serving.protocol import (PREFIX_POLICIES, RESPONSE_MODES, ServingTrial, Window, isolate as isolate,
@@ -88,9 +89,10 @@ class Server:
 
     def __init__(self, process: subprocess.Popen, port: int) -> None:
         self.process, self.port = process, port
+        self.transport = Loopback(port)
 
     def post(self, body: Mapping[str, Any], *, window: Window | None = None) -> dict:
-        return post(self.port, body, window=window)
+        return self.transport.post(body, window=window)
 
     def alive(self) -> bool:
         if self.process.poll() is not None:
@@ -102,7 +104,10 @@ class Server:
             return False
 
     def stop(self) -> None:
-        stop(self.process)
+        try:
+            self.transport.close()
+        finally:
+            stop(self.process)
 
 
 def flags(arguments: Mapping[str, Any]) -> list[str]:
@@ -451,6 +456,7 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     result["provenance"]["server_metrics"] = a.server_metrics
     result["provenance"]["stock_scheduler"] = a.stock_scheduler
     result["provenance"]["response_mode"] = a.response_mode
+    result["provenance"]["transport"] = "loopback-http11-keepalive"
     if window is not None:
         result["provenance"]["window"] = asdict(window)
     traffic = {"rates": list(rates)} if rates else {"rate": a.rate}
