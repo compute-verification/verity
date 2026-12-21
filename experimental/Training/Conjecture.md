@@ -1,91 +1,71 @@
-# Can a cheap decoder cover almost all the weights of an efficient learner?
+# Joint hardness of training operands
 
-[Lean statement and both directions](Frontier.lean#L71) · [Arrow](Reconstruction.lean#L20) · [Coverage](Weights.lean#L46) · [Security interface](../security/Models/Training.lean)
-
-This is the weights-only experiment. [Training calibration](../../calibration/learning/README.md#training-calibration)
-explains the separate all-operand bound and the origin of the task thresholds.
-
-**Open trial conjecture for enwik8-v1.** Fix a study before testing candidates.
-Let R be full AdamW for 16 continuation updates at learning rate 0.0003.
-Let L(C) count the Boolean gates implementing forward weight projection MACs
-during continuation. Set H = floor(L(R)/16). Write |C| for all computed
-Boolean gates of the continuation, including any work to produce the final model.
-
-**Blue.** Every passing C with 4|C| < 5|R| satisfies
-
-    X ↛[64,000,000 gates, 1,048,576 bits] weights(S)
-
-for every set S of whole projection MACs leaving at most H of those gates
-uncovered. One fixed gate basis is implicit here. Lean names it in the arrow.
-
-**Red.** Exhibit one passing C strictly below that floor, one such S and one
-decoder satisfying the positive arrow. The decoder must return the weight
-bits actually used by those MACs on every allowed input. Advice can vary.
-Wiring and S cannot. No minimization or proof about other subsets is required.
-
-## Notation in Lean
-
-Open `Verity.Learning`. Here `X : W → I → Bool` and `Y : W → O → Bool`
-are indexed bits of the input and requested values. With the decoder basis
-`eval` fixed, the comparison has one meaning throughout.
-
-| Lean | Meaning |
-|---|---|
-| `X ⟶[eval, c, k] Y` | One decoder, at most c gates and k additional bits |
-| `X ↛[eval, c, k] Y` | No such decoder |
-| `X ⟶[eval, ∞, 0] Y` | Some finite decoder with no advice. Equal X therefore forces equal Y. |
-
-Use the arrows for bounds and witnesses. Use Core’s K only when the minimum
-bit count itself enters a calculation. For finite output vectors and free
-constants, `arrow_iff_K` proves the equivalence. `arrow_fixedBy` connects
-the third row to Core’s causality relation.
+[Security states the conjecture](../security/README.md#the-all-operand-conjecture).
+Here is how to try to disprove it on [enwik8](../../calibration/learning/PROTOCOL.md).
 
 ## What is fixed
 
-* **Task.** Continue the width-256 six-block decoder after 2,048 updates.
-  Use the [enwik8-v1 protocol](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1).
-  The target is a 10% gain in equivalent pre-training compute. Each of ten
-  estimates (two methods, each with all four reference seeds or one omitted)
-  requires seven hits in eight starts. A missing threshold gives no hit.
-  Use the more conservative integer cutoff when converting to micro-bpb.
-  Failure to establish a pass need not establish a miss.
-* **Causality.** X contains the initial checkpoint including its initial BF16
-  projection views, allowed training text and predetermined randomness.
-  The learner has no evaluation inputs. Constants are free. Lock the admissible
-  program family, starts protocol and score function independently of the
-  evaluation outcomes. The decoder works over all allowed starts and text,
-  including inputs beyond the eight scored starts. This study assumes no
-  pretrained answer hidden in program constants. Its scope does not support a
-  claim about arbitrary nonuniform circuits on one public corpus.
-* **Materialization.** Annotate every executed forward linear projection,
-  including the tied output head, adapters and extra projections. Count their
-  implementing gates once. Attention between activations, backward work,
-  optimizer and final merging contribute to |C| only. The same final predictor
-  format and scoring convention apply to every program.
-* **Complexity.** The 25% premium, one forward pass of exceptions, 64M gates
-  and 128 KiB of advice are proposed stress points. The last budget holds one
-  256 by 256 BF16 matrix. None is a fitted constant. Check R succeeds before
-  interpreting a slowdown. R supplies an upper bound on ordinary cost.
+* **Task.** Start a six-layer, width-256 byte Transformer after 2,048 updates.
+  The program sees the checkpoint including its BF16 views, training text,
+  predetermined randomness and constants. Fix its input wiring, predictor format
+  and evaluation before confirmation. Exclude precomputed solutions. The
+  [+10% milestone](../security/Models/Training.lean#L28-L42) uses eight fresh starts.
+* **Circuit.** Use a fixed Boolean basis and annotate all forward linear projection
+  MACs, including adapters and the tied output head. Each implementing gate belongs
+  to one MAC. Its ports give the three words the MAC reads. Count distinct source
+  gates within a collection. Two equal values at distinct gates can still compress.
+* **Parameters.** Use $c=5.367\times10^{14}$ computed gates and $\beta=1/2$.
+  At width 256 the reference has $73\cdot256^2$ projection MACs per token,
+  including the output head. With 16 batches of 64 sequences of 256 tokens and
+  12,615 gates per MAC, the reference gate count is $15{,}820{,}855{,}632{,}199{,}680$.
+  Set $G=158{,}208{,}556{,}321{,}997$, one percent rounded up. These are
+  trial values. No inference policy enters the definition of success.
 
-## Why absolute coverage
+## How replay can rule out every large collection
 
-Adding d frozen projection gates increases both L and the mass covered by
-the free decoder by d. The difference stays fixed. A percentage alone
-can improve. When L > H, the [equivalence](Weights.lean#L56) recovers
-the existing Φ₃ with share (L − H)/L. At L ≤ H even an empty selection
-qualifies. Such a successful cheap learner would be a valid counterexample.
+**The decoder gets to pick a subset.** Partition the MACs into groups and
+replay each group's operands. For any proposed hard collection $U$, keep
+only the words in that group belonging to $U$. A replay that uses at most
+$c$ gates and $b$ advice bits still works after discarding other outputs.
+Joint hardness therefore limits how many distinct source bits $U$ can have
+in that group. Sum the resulting bounds on touched MACs. If the total is
+strictly below $G$, no choice of $U$ can rescue a passing circuit.
 
-## What Lean establishes
+Consider 17 batches with [rank-six adapters in four layers](../../calibration/learning/learning/programs/updates.py).
+Replay 16 sequences at a time, or $t=4096$ positions. The following calculation
+is conditional on exact replay within $c$, including all nonmatrix operations.
 
-Enwik8.Study.conjecture instantiates Learning.lowerBound. Theorems blue_iff
-and red_iff give the two statements above. The K comparison includes both
-constants as free wires. The program family, physical gate basis, faithful
-annotation, loss and frontier thresholds are supplied to Study. Lean does
-not certify them. To use lowerBound.sound, Core still needs evidence that
-the same candidate satisfies `recoverable`, with the accounting exceptions bounded.
-The [offline screen](../../calibration/learning/learning/conjectures/coverage.py)
-uses matrix MACs. For plain LoRA, [compare-cost](../../calibration/learning/PROTOCOL.md#compare-cost-without-pricing-every-operation)
-can instead compare partially priced circuits. Study.red_of_shared_cost
-proves that a strict saving on the priced part suffices when the other
-operations meet the ratio component by component. This assumes the same
-nonnegative prices and faithful decompositions of both circuits.
+1. The four projection shapes per layer need $16d$ factor entries per rank at
+   width $d$. The two factors together have $e=4\cdot16\cdot256\cdot6=98304$
+   entries across the adapted layers. Supply their BF16 values in $16e$ bits.
+   Compute the forward pass from the checkpoint and text. Frozen weights
+   and initial zeros already have zero advice cost, so no hard collection
+   can contain one of those words.
+2. Suppose each remaining selected word contributes at least 16 distinct
+   source bits after deduplication. If $w$ are adapter weights and $a$ are
+   activations or sums, then $8(w+a)\le16e$. Each weight serves at most
+   $4096$ MACs. Each other word serves at most $1024+6=1030$, allowing an
+   activation to feed both a base projection and an adapter.
+3. Since $w\le e$, the group can touch at most
+   $4096w+1030a\le(4096+1030)e$ MACs. There are four groups per batch.
+   In units of the reference projection work, the upper bound is
+
+$$
+\frac{17\cdot4\cdot(4096+1030)\cdot98304}
+{16\cdot64\cdot256\cdot73\cdot256^2}<0.02733.
+$$
+
+This challenges **3%** if the learner passes and the assumptions hold. It
+leaves **1%** open. A denominator based on the candidate's own MACs would
+give a different percentage. Here the denominator is fixed across programs.
+
+## What would settle the trial?
+
+Red needs a passing learner and a valid argument of this kind below $G$.
+A single cheap subset alone is insufficient. The replay must work on every
+allowed input, beyond the eight scored starts. Check its arithmetic, fan-out,
+source counts and gate budget on the same circuit. Advice used to challenge
+hardness can exceed the policy's import allowance. That makes this a test
+of the conjecture, independent of hardware enforceability.
+
+[Joint hardness in Lean](../security/Models/Training.lean#L68) · [From a claim to a cost bound](../FRONTIER.md) · [Other decoders](../../calibration/learning/learning/witnesses/README.md)

@@ -26,38 +26,44 @@ Select a continuation on the search panel. Confirm it on eight fresh starts.
 Each of ten estimates must give at least seven hits. Leave comparisons outside
 the measured range unresolved when they could change the verdict.
 
-## Try to break the conjecture on CPU
+## Try to break the all-operand conjecture
 
-The [weights-only conjecture](../../experimental/Training/Conjecture.md) says
-a learner that passes +10% and has cheaply recoverable projection weights must
-cost at least 1.25 times 16 full AdamW updates. A rank-eight adapter leaves
-most weights unchanged. Can we wire those directly from the checkpoint and
-afford to ignore the rest?
+[Blue proposes](../../experimental/security/README.md#the-all-operand-conjecture)
+that every successful circuit needs substantial work on jointly hard **weights,
+activations and running sums**. Red needs one passing learner and evidence that
+no sufficiently large collection of those operands is jointly hard.
+A [replay from small adapter factors](../../experimental/Training/Conjecture.md)
+can bound the work touched by *every* such collection at once.
 
-From the repository root, with PyTorch and NumPy installed, run
+### Inspect a program on CPU
+
+From the repository root with PyTorch and NumPy installed, run
 
 ~~~sh
 out=$(mktemp -d)
-python calibration/learning/run.py build --output "$out/pair" --advice 0 \
-  --lock full,0.0003,16 --lock lora-6x8,0.003,17
-python calibration/learning/run.py compare-cost "$out/pair"
+python calibration/learning/run.py build --output "$out/run" --lock lora-4x6,0.003,17
+python calibration/learning/run.py projection-cover "$out/run" > "$out/cover.jsonl"
 ~~~
 
-This uses compact circuit descriptions and needs no dataset or GPU.
-Read the LoRA row in each command.
+This needs no dataset or GPU. The first command captures one compact circuit
+description per phase. The second constructs [tiles covering every forward
+projection MAC](learning/witnesses/README.md#cover-all-three-projection-operands).
+Compare `blocks` with `all_paid_blocks` to see the effect of using the checkpoint
+for free, and with `literal_blocks` to test a shorter partial-sum encoding.
+A feasible cover gives an upper bound. Learning and a universal hardness
+claim require separate evidence.
 
-| Question | What to check |
-|---|---|
-| Can the decoder leave the adapters out? | `uncovered_over_allowance` at most 1. Here the [matrix dimensions](../../experimental/security/README.md#a-falsifiable-cost-conjecture) give $51/73$ at equal gate cost per MAC. |
-| Can the continuation beat the cost floor? | `below_trial` under [shared additive operation costs](PROTOCOL.md#compare-cost-without-pricing-every-operation). A `ratio_upper` of $17/16$ suffices. |
-| Does that same circuit learn? | This requires [training and scoring](PROTOCOL.md#continued-pretraining) and a link between the measured arithmetic and the Boolean implementation. The offline commands cannot answer it. |
+### Run the experiment
 
-One counterexample settles the proposed bound. A failed search gives no lower
-bound. Freeze any revised claim before testing new program families and larger
-budgets. Keep datasets, captures and results private.
+1. [Calibrate the frontier, train and score](PROTOCOL.md). Keep inputs and
+   captures private. Use `verity calibrate learning` with an installation from
+   this checkout, or invoke `python calibration/learning/run.py` directly.
+2. [Add a PyTorch program](PROTOCOL.md#one-program-several-questions).
+   Compare actual cost and gain. Search for decoders on the same circuit.
+   [Small circuit checks](FIXTURES.md) isolate mistakes in those measurements.
+3. [Price a matrix product](learning/witnesses/README.md#why-the-naive-bound-is-large).
+   Full joint word prices imply a **1,188,250×** naive matrix capacity bound.
+   How much survives compression, replay and changes to the training algorithm?
 
-## Where to continue
-
-* [Run the enwik8 study](PROTOCOL.md) or [add a PyTorch program](PROTOCOL.md#one-program-several-questions). The command `verity calibrate learning` runs the same entry point when installed from this checkout.
-* [All three operands](learning/witnesses/README.md) gives the **1,188,250×** naive matrix capacity bound and a decoder that challenges a premise. This is a separate model from the weights-only trial.
-* [Circuit diagnostics](FIXTURES.md) exercise tracing, single updates and small exact examples independently of the text-learning verdict.
+One counterexample settles a proposed bound. A failed search gives no lower
+bound. Freeze revised parameters before testing new program families and larger budgets.

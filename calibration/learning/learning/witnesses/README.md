@@ -118,9 +118,8 @@ The calculation prices incoming words. The
 [Lean joint rate](../../../../experimental/security/Models/Training.lean) prices
 distinct source bits. Translating between them requires a packing argument.
 A rate per internal Boolean gate is yet another hypothesis. The reference
-curves estimate task difficulty only. They supply neither the three word
-prices nor the 1.25× trial floor of the
-[weights-only conjecture](../../../../experimental/Training/Conjecture.md).
+curves estimate task difficulty only. The [joint hardness conjecture](../../../../experimental/Training/Conjecture.md)
+requires its own evidence for the rate and the amount of work it covers.
 
 The [first-sum witness](#cover-all-three-projection-operands) illustrates
 why full pricing is a useful stress test. A block can reconstruct a particular
