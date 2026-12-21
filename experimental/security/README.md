@@ -4,13 +4,26 @@
 
 | Implementation | What Lean checks | What still needs justification |
 |---|---|---|
-| [Computation](Properties/Computation.lean) | [A realized program reproduces the sends and cannot use future inputs](Proofs/Computation.lean) | Honest delivery, the initial information and freshness of inputs. This covers complete exchanges. |
+| [Computation](Properties/Computation.lean) | [A realized program reproduces the sends and cannot use future inputs](Proofs/Computation.lean) | Honest delivery, the initial information and freshness of inputs. Aborts at P can leave a prefix unexplained. |
+| [Period](Properties/Period.lean) | [The joint bound at a chosen verifier decision](Proofs/Period.lean) | Per-protocol errors, replay coverage, exclusion, honest performance and privacy |
 | [Policy](Properties/Policy.lean) | [Block and input limits](Proofs/Protocols/Policy.lean) | Which inputs are registered and what values they have |
 | [SPOT](Properties/SPOT.lean) | [The request uses the first challenge, intermediate commitment and second challenge in order](Proofs/Protocols/SPOT.lean) | Binding before sampling and the distribution of challenges |
 
 An optional [proof protocol](../evidence/Constructions/Flock/Properties.lean) specializes the [child obligation](Definitions/Protocols/SPOT.lean). Its [checkpoint theorem](../evidence/Constructions/Flock/Proofs.lean) assumes soundness of the supplied check.
 
-The [period theorem](Proofs/Protocols/Period.lean) combines explicit error bounds. The [worked example](Proofs/ENFORCEMENT.md) shows what follows from successful local checks. Establishing all those premises from the composed verifier decision is still open.
+## One period
+
+[AtPeriod](Properties/Period.lean) applies the three security goals to a compiled script and a decision index, counting from zero. Each trial runs the verifier and attesters with supplied inputs and candidate prover packets. To explain the verdict at boundary $t$, replay one fixed prover program through rounds $[0,t)$. The [recorded theorem](Proofs/Period.lean) ties any reconstructed circuit and its evaluation to that exact prefix. Later aborts cannot erase it.
+
+| Verifier at this decision | Replay | Accounting |
+|---|---|---|
+| Positive | Matches | Bound failures of the individual relations on the same computation and explanation. |
+| Positive | Missing or inconsistent | Charge once to the allowance for unexplained positives. |
+| Negative or incomplete | Either | Keep the trial in the denominator. It fails usefulness on a valid request. |
+
+For a fixed decision, let $u$ bound unexplained positives and $e_i$ bound positive, replayed trials violating relation $i$. If the feasible computations satisfying every relation exclude the prohibited set, [Lean proves](Proofs/Period.lean) a bound of $u + \sum_i e_i$ trials. Divide by the original number of trials for a rate. This gives no bound for choosing the decision after seeing the run.
+
+The experiment must represent real inputs, releases, replies and trial weights faithfully. The [sampling argument](Proofs/Protocols/Period.lean) provides a way to bound one component. The [worked example](Proofs/ENFORCEMENT.md) still assumes successful local checks and physical observations. Usefulness needs a feasible honest implementation and a bound on failed or nonpermitted runs. Privacy needs an auditor view, authorized disclosure and a simulator proof for that same implementation.
 
 Write $X\xrightarrow{c,k}Y$ when one fixed circuit can recover $Y$ from $X$ throughout the chosen family with at most $c$ gates and $k$ additional bits per run. Write $X\xrightarrow{\infty,0}Y$ for unrestricted recovery with zero additional bits. This second relation applies directly to histories and observations. See [the notation and input conventions](Definitions/README.md#one-notation-for-recovery).
 

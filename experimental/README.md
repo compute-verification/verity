@@ -3,7 +3,7 @@
 **Start with the two layers under review.** Run `bash check.sh --review` with Bash and Lean 4.34.0. The check works with the entire `evidence/` directory removed.
 
 1. [Security goals](security/Definitions/Goals.lean) and [computation](security/Definitions/Computation.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
-2. [Protocol composition](verity/README.md) and [the relations each protocol contributes](security/Definitions/README.md). A single [schedule](verity/Exchange/Schedule.lean) supplies the [runtime](verity/Exchange/Runtime.lean) and [program analysis](security/Proofs/Computation.lean).
+2. [Protocol composition](verity/README.md) and [the relations each protocol contributes](security/Definitions/README.md). The [runtime](verity/Exchange/Runtime.lean) executes one schedule. [Security at a period boundary](security/Properties/Period.lean) pairs the verifier’s decision with the circuit reconstructed up to that same point.
 
 The [concrete constructions and workloads](evidence/README.md) exercise these interfaces. They are optional for this review.
 
@@ -29,7 +29,7 @@ The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace
 | What do the parties actually compute? | [Protocol](verity/README.md) · [Circuit language](verity/Circuit/README.md) |
 | How do we test the models? | [Training](security/README.md#what-counts-as-training) · [Inference](../benchmarks/serving/README.md) · [CPU checks](evidence/README.md) |
 
-The [code-specific statements](security/Properties) cover the connection from prover programs to actual circuits, policy and SPOT request construction. The child argument must establish the exact request. The [worked period](security/Proofs/ENFORCEMENT.md) takes successful local checks and physical observations as premises. Deriving all those checks from the joint verdict remains open. The reference examples disclose private values. Production soundness and privacy and the empirical training conjecture remain open.
+[The period theorem](security/Proofs/Period.lean) bounds positive verdicts on prohibited computation by adding the component errors and the number of positive verdicts without a matching replay. The [security guide](security/README.md#one-period) lists the assumptions. The [worked example](security/Proofs/ENFORCEMENT.md) still needs the local checks and physical observations justified for a deployed system. The reference examples disclose private values. Production soundness, privacy and the empirical training conjecture remain open.
 
 ## Reproduce
 

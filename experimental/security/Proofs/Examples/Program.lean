@@ -1,5 +1,5 @@
 import security.Proofs.Causality
-import security.Proofs.Computation
+import security.Proofs.Period
 import security.Proofs.Examples.Boolean
 
 set_option autoImplicit false
@@ -28,6 +28,44 @@ private def trial (P : Program Op 1) (a : Exchange.Protocol (fun _ => Unit) veri
     (fun _ _ => ()) (fun _ => bit challenge)
   out.toOption.any fun r =>
     r.verdict == some true && (replay eval P (publicBit input) localBits a r.sent).isSome
+
+/-- Exercise a shared declaration, two challenges, work and two
+    independent reports. A second period asks for one more message. -/
+private def composed : Exchange.Script (fun _ => Bool) Unit := do
+  let yes : Message 1 := Thunk.pure (fun _ => true)
+  Exchange.period (a := 1) (b := 1) (fun _ => yes) (fun d _ => d 0)
+    (fun _ _ _ => yes) (fun d _ root _ => if d 0 == root 0 then some (d 0) else none)
+    (fun request => do
+      let answer ← Exchange.publish (pure fun _ => yes)
+      Exchange.check ((fun q b _ => q == some (b 0)) <$> request <*> answer))
+    (fun d => Exchange.pouw (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d))
+    (fun d => Exchange.attestation Exchange.network (pure fun _ => yes)
+      ((fun x b _ => x 0 == b 0) <$> d))
+    (Exchange.attestation Exchange.memory
+      (pure fun ok => Thunk.pure fun _ : Fin 1 => ok) (pure fun b _ => b 0))
+  Exchange.checkpoint
+  let _ ← Exchange.publish (pure fun _ => yes)
+
+private def inspect (i : Nat) (input report stop : Bool) :=
+  let a := Exchange.build composed
+  let P : Program Op 1 := .send 0 (.send 0 (.receive .challenge
+    (.send 0 (.receive .challenge (.send 0 (.send 0 .halt))))))
+  let t : Properties.Trial (fun _ => Bool) 1 :=
+    { initial := publicBit input, fresh := localBits, coins := fun _ => bit false
+      input := fun p _ => p != Exchange.memory || report
+      reply := fun k => if stop && k.id + 1 == a.messages.size then none else bit true k }
+  let o := Properties.observe eval a Exchange.parties i P t
+  (o.verdict, o.actual.map fun c => c.1.outputCount)
+
+-- One gate feeds four sends, then five. A late abort leaves the first
+-- verdict intact. A failed report and an unexplained positive differ.
+#guard inspect 0 true true false == (some true,some 4)
+#guard inspect 1 true true false == (some true,some 5)
+#guard inspect 0 true true true == (some true,some 4)
+#guard inspect 1 true true true == (none,none)
+#guard inspect 0 true false false == (some false,some 4)
+#guard inspect 0 false true false == (some true,none)
+#guard inspect 2 true true false == (none,none)
 
 private def packets (t : Nat) (challenge answer : Bool) : Exchange.History :=
   [⟨⟨⟨0,1⟩,0,verifier,[prover]⟩,some fun _ => challenge⟩,

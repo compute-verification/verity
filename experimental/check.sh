@@ -12,10 +12,10 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexi
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUS,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training})
-properties=(security/Properties/{Computation,Policy,SPOT})
+properties=(security/Properties/{Computation,Period,Policy,SPOT})
 shared=("${basis[@]}" verity/Circuit/Query verity/Constructions/Policy
   verity/Exchange/{Schedule,Runtime,Protocols})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Review the abstract protocols without importing any concrete proof
