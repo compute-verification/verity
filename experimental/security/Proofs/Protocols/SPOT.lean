@@ -190,22 +190,16 @@ theorem sampling {R B I : Type} (histories : List H) (coins : List R)
     (sample : H × R → I → B) (k : Nat) : Sampling histories coins M one sample k := by
   intro early detected rate
   obtain ⟨bad,eq⟩ := early.factor
-  induction histories with
-  | nil => simp [hits]
-  | cons h hs ih =>
-    have step : hits coins (fun r => one (h,r) ∧ ∃ b, M (h,r) b) ≤ k := by
-      by_cases has : ∃ b, bad h b
-      · refine Nat.le_trans (hits.mono coins ?_) (rate h (bad h) has)
-        intro r ok
-        have e := detected (h,r) ok.1
-        rw [eq (h,r)] at e
-        exact e
-      · have none (r : R) : ¬ ∃ b, M (h,r) b := by rw [eq]; exact has
-        simp [hits,none]
-    rw [List.flatMap_cons, List.length_cons, Nat.succ_mul, Nat.add_comm _ k]
-    unfold hits at *
-    rw [List.countP_append, List.countP_map]
-    exact Nat.add_le_add step ih
+  refine hits.sequential histories coins (fun h => ∃ b, bad h b) _
+    List.countP_le_length ?_ ?_
+  · intro w ok
+    exact (eq w) ▸ ok.2
+  · intro h has
+    refine Nat.le_trans (hits.mono coins ?_) (rate h (bad h) has)
+    intro r ok
+    have e := detected (h,r) ok.1
+    rw [eq (h,r)] at e
+    exact e
 
 end Verity.Security
 
