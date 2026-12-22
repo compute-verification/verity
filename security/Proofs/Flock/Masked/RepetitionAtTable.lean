@@ -1,5 +1,7 @@
 import Proofs.Flock.Masked.RepetitionHiding
 import Proofs.Flock.Soundness.Discharge.Composed.Setup
+import Proofs.Flock.Soundness.ZK.Complete
+import Proofs.Flock.Soundness.ZK.PadNonvanishing40
 
 /-!
 # A reading of a table's repetition as a VEIL masked run
@@ -728,27 +730,38 @@ theorem coinedReplay_rowsVanish (hwf : StmtWF st) (hS : Tz.S = stmtOf st hwf (re
   rw [(coinedReplay P Tz st c r).msgs_self w ω]
   exact h
 
-/-- **Repetition `r` of the executable's table, read as a VEIL masked run**, at a coin vector with the table's
-parameter conditions and a witness whose registered values are the public ones and whose pads satisfy the batched
-constraint, given that each of the replay's seven rows vanishes at the honest pads (`RowsVanish`). -/
-noncomputable def coinedReading (hP : ZkParams ((coinedOf P Tz st).T c).tab) (w : Witness Tz.S.m)
-    (hreg : ((coinedOf P Tz st).T c).tab.sReg w = ((coinedOf P Tz st).T c).tab.pubReg)
-    (hinner : ((coinedOf P Tz st).T c).tab.InnerHolds w) (hrows : (coinedReplay P Tz st c r).RowsVanish w)
-    (w0 : Witness Tz.S.m) :
+/-- **The table's parameter conditions at the executable's table**, at a setup's table and a coin vector the honest
+prover doesn't refuse (`coinedOf_setup_of`, with Flock ZK's level-0 padding onto by `padOnto_M1`). -/
+theorem coinedOf_zkParams (hwf : StmtWF st) (hS : Tz.S = stmtOf st hwf (regionsOf st)) (M : MaskSetup st)
+    (hdm : avoidsMask st = true) (hc : (coinedOf P Tz st).Admits c) : ZkParams ((coinedOf P Tz st).T c).tab := by
+  obtain ⟨-, -, -, -, -, hL, ht, hSz, hT⟩ := coinedOf_setup_of P Tz st hwf hS M hdm
+  obtain ⟨⟨hpos, hlt⟩, -, hrank, hGp, hW, hpads, hβ, -⟩ := hT c hc
+  exact ⟨hrank, FlockSoundness.ZK.padOnto_M1 _ execArith execArith_correct _ hL ht hSz (fOf Zk.PAD_C) _ hpos hlt hGp
+    (ZK.padNonvanishing40 _ hL), hW, hpads, hβ⟩
+
+/-- **Repetition `r` of the executable's table, read as a VEIL masked run**: at a setup's table (`hS`, `M`, `hdm`), a
+coin vector the honest prover doesn't refuse, and a valid witness `w` whose registered values are the public ones. -/
+noncomputable def coinedReading (hwf : StmtWF st) (hS : Tz.S = stmtOf st hwf (regionsOf st)) (M : MaskSetup st)
+    (hdm : avoidsMask st = true) (hc : (coinedOf P Tz st).Admits c) (w : Witness Tz.S.m)
+    (hw : (coinedOf P Tz st).Valid w)
+    (hreg : ((coinedOf P Tz st).T c).tab.sReg w = ((coinedOf P Tz st).T c).tab.pubReg) (w0 : Witness Tz.S.m) :
     RepAsMaskedRun ((coinedOf P Tz st).T c).tab r (coinedReplay P Tz st c r).code (coinedReplay P Tz st c r).tr
       (coinedReplay P Tz st c r).coins (RepMsgs ((coinedOf P Tz st).T c).tab) ((coinedOf P Tz st).T c).tab.Rand w w0 :=
-  (coinedReplay P Tz st c r).reading hP w hreg hinner hrows w0
+  (coinedReplay P Tz st c r).reading (coinedOf_zkParams P Tz st c hwf hS M hdm hc) w hreg
+    (fun ω r' => innerOf_holds_rep_of P Tz st hwf hS M hdm c r' (hc.2.2.2 r') w hw hreg ω)
+    (coinedReplay_rowsVanish P Tz st c r hwf hS M hdm (hc.2.2.2 r) w hw hreg) w0
 
-/-- **Repetition `r` of the executable's table is simulated, by VEIL's result**, under `coinedReading`'s premises. -/
-theorem coined_rep_simulated (hP : ZkParams ((coinedOf P Tz st).T c).tab) (w : Witness Tz.S.m)
-    (hreg : ((coinedOf P Tz st).T c).tab.sReg w = ((coinedOf P Tz st).T c).tab.pubReg)
-    (hinner : ((coinedOf P Tz st).T c).tab.InnerHolds w) (hrows : (coinedReplay P Tz st c r).RowsVanish w)
-    (w0 : Witness Tz.S.m) :
+/-- **Repetition `r` of the executable's table is simulated, by VEIL's result**: under `coinedReading`'s premises, its
+real view on the valid witness `w` and `S_shvzk`'s on any `w0` have one law. -/
+theorem coined_rep_simulated (hwf : StmtWF st) (hS : Tz.S = stmtOf st hwf (regionsOf st)) (M : MaskSetup st)
+    (hdm : avoidsMask st = true) (hc : (coinedOf P Tz st).Admits c) (w : Witness Tz.S.m)
+    (hw : (coinedOf P Tz st).Valid w)
+    (hreg : ((coinedOf P Tz st).T c).tab.sReg w = ((coinedOf P Tz st).T c).tab.pubReg) (w0 : Witness Tz.S.m) :
     (PMF.uniformOfFintype ((coinedOf P Tz st).T c).tab.Rand).map
         (fun ω => repAlgOf ((coinedOf P Tz st).T c).tab r (((coinedOf P Tz st).T c).tab.view w ω)) =
       (PMF.uniformOfFintype ((coinedOf P Tz st).T c).tab.SimRand).map
         (fun σ => repAlgOf ((coinedOf P Tz st).T c).tab r (((coinedOf P Tz st).T c).tab.sim w0 σ)) :=
-  (coinedReading P Tz st c r hP w hreg hinner hrows w0).rep_simulated (coinedReplay_hiding P Tz st c r)
+  (coinedReading P Tz st c r hwf hS M hdm hc w hw hreg w0).rep_simulated (coinedReplay_hiding P Tz st c r)
     (coinedReplay P Tz st c r).apart
 
 end FlockSoundness.Discharge.Composed
