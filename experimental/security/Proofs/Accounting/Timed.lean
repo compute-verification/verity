@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Consequences
-import security.Properties.Interaction
+import security.Proofs.Interaction
 import verity.protocols.accounting.memory.PoUS
 
 /-! PoUS's timed read, run by Core's `pous`, on a device fixed before the
@@ -34,64 +34,68 @@ def read (S : Type) (deadline : Nat) (honest : S → Rounds.Message → Option R
   pous prover memory verifier 1 .store (fun _ => .address) (fun _ => .reading) honest
     fun _ (expected, elapsed) _ b => b == expected && decide (elapsed ≤ deadline)
 
-/-- Every request of one run: the store, the address, the expected word
-    and the measured time. -/
-def answers {S : Type} (store : S) (address expected : Rounds.Message) (elapsed : Nat) : Answers (Read S) :=
-  fun r => match r with
-  | .store => some store
-  | .address => some address
-  | .reading => some (expected, elapsed)
-
 variable {S : Type} (deadline : Nat) (honest : S → Rounds.Message → Option Rounds.Message)
 
-/-- The prover's rounds replaced by a strategy: it reads the address only. -/
-theorem read_deviate (A : Strategy) : (read S deadline honest).deviate prover A =
-    [challenge memory [] .address, ⟨prover, [0], .none, fun _ xs => A 1 xs, false⟩,
+/-- The memory attester's clock: its reading of the read is the expected
+    word, from the trial, and the time the model reports for the run. -/
+def clock {Trial : Type} (expected : Trial → Rounds.Message) :
+    Measurement (Read S) prover verifier Trial Nat where
+  measured := fun {_ _} r => match r with
+    | Read.reading => true
+    | _ => false
+  attested := fun {_ _} r h => by cases r <;> first | exact Bool.noConfusion h | decide
+  reading := fun t u {_ _} r _ => match r with
+    | Read.reading => some (expected t, u)
+    | _ => none
+
+/-- The prover's rounds replaced by a strategy: it reads the address, and
+    remembers only that. -/
+theorem read_deviate (A : Strategy) (supply : Supply (Read S)) :
+    (read S deadline honest).deviate prover A supply =
+    [challenge memory [] .address,
+     ⟨prover, [0], .none, fun _ xs =>
+        A 1 xs ((read S deadline honest).remembered prover 1
+          ((Protocol.trial [challenge memory [] (Read.address (S := S))] supply).getD #[])), false⟩,
      ⟨memory, [0,1], .ask .reading, fun (x : Rounds.Message × Nat) xs => match xs with
         | [_,b] => some [b == x.1 && decide (x.2 ≤ deadline)]
         | _ => none, false⟩,
      ⟨memory, [2], .none, fun _ xs => some [1 > 0 && xs.all (· == [true])], false⟩,
      report verifier 3] := rfl
 
-/-- The verifier accepts the timed read exactly when the strategy answers
-    the released address, the attester's reading is available, and the
-    answer is the expected word within the deadline. A missing answer, a
-    missing reading or a late one is a rejection. -/
-theorem read_accepted (A : Strategy) (ans : Answers (Read S)) :
-    (read S deadline honest).Accepted prover verifier A ans ↔
-      ∃ q y b, ans .address = some q ∧ ans .reading = some y ∧ A 1 [q] = some b ∧
-        b = y.1 ∧ y.2 ≤ deadline := by
-  have verdict_of : ∀ h : History, (read S deadline honest).accepts verifier h →
+/-- What the prover remembers at its round: the address alone. -/
+abbrev heard (q : Rounds.Message) : Nat → Option Rounds.Message :=
+  (read S deadline honest).remembered prover 1 #[some q]
+
+theorem address_trial (supply : Supply (Read S)) :
+    Protocol.trial [challenge memory [] (Read.address (S := S))] supply = some #[supply .address 0] := by
+  rw [Protocol.trial_steps rfl]
+  simp [Protocol.steps, Round.step, Round.reply, challenge]
+
+/-- The verifier accepts the timed read exactly when the address is
+    released, the strategy answers it, the attester's reading (its second
+    request) is available, and the answer is the expected word within the
+    deadline. A missing answer, a missing reading or a late one is a
+    rejection. -/
+theorem read_accepted (A : Strategy) (supply : Supply (Read S)) :
+    (read S deadline honest).Accepted prover verifier A supply ↔
+      ∃ q y b, supply .address 0 = some q ∧ supply .reading 1 = some y ∧
+        A 1 [q] (heard deadline honest q) = some b ∧ b = y.1 ∧ y.2 ≤ deadline := by
+  have verdict_of : ∀ h : History, (read S deadline honest).accepts verifier h ↔
       h[4]?.join = some [true] := by
-    intro h a
-    simp [Protocol.accepts, Protocol.outputs, read, pous, report, verdict, List.finRange, challenge] at a
-    exact a
-  constructor
-  · rintro ⟨h, run, acc⟩
-    have v := verdict_of h acc
-    rw [read_deviate] at run
-    simp [Protocol.trial, Protocol.run, challenge, report, verdict, Round.run, Protocol.valid] at run
-    cases hq : ans .address with
-    | none => simp [hq] at run; obtain rfl := Option.some.inj run; simp at v
-    | some q =>
-    cases hb : A 1 [q] with
-    | none => simp [hq, hb] at run; obtain rfl := Option.some.inj run; simp at v
-    | some b =>
-    cases hy : ans .reading with
-    | none => simp [hq, hb, hy] at run; obtain rfl := Option.some.inj run; simp at v
-    | some y =>
-    cases ht : (b == y.1 && decide (y.2 ≤ deadline)) with
-    | false => simp [hq, hb, hy, ht] at run; obtain rfl := Option.some.inj run; simp at v
-    | true =>
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ht
-      exact ⟨q, y, b, rfl, rfl, hb, ht⟩
-  · rintro ⟨q, y, b, hq, hy, hb, eq, late⟩
-    refine ⟨#[some q, some b, some [true], some [true], some [true]], ?_, ?_⟩
-    · rw [read_deviate]
-      simp [Protocol.trial, Protocol.run, challenge, report, verdict, Round.run, Protocol.valid,
-        hq, hb, hy, eq, late]
-      rfl
-    · simp [Protocol.accepts, Protocol.outputs, read, pous, report, verdict, List.finRange, challenge]
+    intro h
+    simp [Protocol.accepts, Protocol.outputs, read, pous, report, verdict, List.finRange, challenge]
+  simp only [Protocol.Accepted, Protocol.played, read_deviate, address_trial, verdict_of]
+  rw [Protocol.trial_steps rfl]
+  cases hq : supply Read.address 0 with
+  | none => simp [hq, Protocol.steps, Round.step, Round.reply, Round.count, challenge, report, verdict]
+  | some q =>
+  cases hb : A 1 [q] (heard deadline honest q) with
+  | none => simp [hq, hb, heard, Protocol.steps, Round.step, Round.reply, Round.count, challenge, report, verdict]
+  | some b =>
+  cases hy : supply Read.reading 1 with
+  | none => simp [hq, hb, hy, heard, Protocol.steps, Round.step, Round.reply, Round.count, Counts.next, challenge, report, verdict]
+  | some y =>
+  simp [hq, hb, hy, heard, Protocol.steps, Round.step, Round.reply, Round.count, Counts.next, challenge, report, verdict]
 
 /-- The device, fixed before any program: a placed circuit, the devices
     that answer, and the window from the address's release to the deadline. -/
@@ -123,63 +127,82 @@ variable {Op : Nat → Type} {L X : Type} {m q c : Nat} {M : Machine Op L}
 def Program.computed (P : Program M m q c X) (w : World m q X) (i : Fin (m+1)) :=
   M.circuit.values (M.place.block M.devices M.window) (M.circuit.evaluate M.eval (P.trace w i))
 
-/-- ⟨P,V⟩ = 1 on world w at address i: the program plays the prover, and
-    the attester's reading is the stored word and the time of this run. -/
-def accepted (store : World m q X → S) (word : Fin q → Rounds.Message) (address : Fin (m+1) → Rounds.Message)
-    (P : Program M m q c X) (w : World m q X) (i : Fin (m+1)) : Prop :=
-  (read S deadline honest).Accepted prover verifier (P.strategy w)
-    (answers (store w) (address i) (word (w.1 i)) (P.elapsed w i))
+/-- The program as a model: one program, whose strategy reads the world and
+    whose usage is the attester's measured time on each (world, address). -/
+def Program.model (P : Program M m q c X) : Model (World m q X) (World m q X × Fin (m+1)) Nat :=
+  ⟨Unit, fun _ w => P.strategy w, fun _ t => P.elapsed t.1 t.2⟩
 
-open Classical in
+/-- The attester's clock on (world, address): the stored word, and the time. -/
+abbrev wordClock (word : Fin q → Rounds.Message) :
+    Measurement (Read S) prover verifier (World m q X × Fin (m+1)) Nat :=
+  clock fun t => word (t.1.1 t.2)
+
+/-- ⟨P,V⟩ = 1 on world w at address i: the program plays the prover, the
+    experiment answers the store and the address, and the attester's clock
+    reads the stored word and the time of this same run. -/
+def accepted (E : Experiment (Read S) (World m q X × Fin (m+1))) (word : Fin q → Rounds.Message)
+    (P : Program M m q c X) (w : World m q X) (i : Fin (m+1)) : Prop :=
+  P.model.Accepted E (wordClock word) Prod.fst (fun _ => read S deadline honest) () (w, i)
+
+instance (E : Experiment (Read S) (World m q X × Fin (m+1))) (word : Fin q → Rounds.Message)
+    (P : Program M m q c X) (w : World m q X) (i : Fin (m+1)) :
+    Decidable (accepted deadline honest E word P w i) :=
+  inferInstanceAs (Decidable (Protocol.Accepted ..))
+
 /-- **Timed storage.** Count every (store, fresh address) pair, rejections
     included. With k the bits the device retained at the cut, the arrivals
     in the window, the arrivals after the cut once more for each other
     address, and c bits of fresh local input, accepted pairs number at most
     `(m+1−(e+1))·|worlds| + (e+1)·2^k·((m+1)q+1)^e` for every e. -/
-theorem timed_read (store : World m q X → S) (word : Fin q → Rounds.Message)
+theorem timed_read (E : Experiment (Read S) (World m q X × Fin (m+1))) (word : Fin q → Rounds.Message)
     (injective : ∀ a b, word a = word b → a = b) (address : Fin (m+1) → Rounds.Message)
+    (addressed : ∀ w i, E.answer (w, i) .address 0 = some (address i))
     (worlds : List (World m q X)) (unique : worlds.Nodup) (P : Program M m q c X) (e : Nat)
     (past : ∀ w g, M.circuit.computed g = false → M.place.tick g < M.window.lower →
       ∀ i, P.trace w i g = P.trace w 0 g)
     (fresh : ∀ u v, P.side u = P.side v → ∀ i g, M.place.supplied M.devices M.window g →
       P.trace u i g = P.trace v i g)
-    (onTime : ∀ w i b, P.strategy w 1 [address i] = some b → P.elapsed w i ≤ deadline →
+    (onTime : ∀ w i memory b, P.strategy w 1 [address i] memory = some b → P.elapsed w i ≤ deadline →
       b = word (P.reply i (P.computed w i)))
     (target : ∀ u v, (∀ i, P.computed u i = P.computed v i) → u.1 = v.1 → u.2 = v.2) :
     let k := (P.schedule.resident M.devices M.window.lower).length +
       P.schedule.delivered M.devices M.window +
       (P.schedule.later M.devices M.window).length * m + c
     (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w)).countP
-      (fun t => decide (accepted deadline honest store word address P t.1 t.2)) ≤
+      (fun t => decide (accepted deadline honest E word P t.1 t.2)) ≤
       (m+1-(e+1)) * worlds.length + (e+1) * (2^k * ((m+1)*q+1)^e) := by
   intro k
   apply storage worlds unique P.schedule M.devices M.window P.legal M.eval P.trace P.side
-    (fun w i => decide (accepted deadline honest store word address P w i)) e
+    (fun w i => decide (accepted deadline honest E word P w i)) e
     (fun w _ g c t i => past w g c t i) (fun u v _ _ s i g h => fresh u v s i g h) P.reply
   · intro w i ok
-    obtain ⟨_, y, b, hq, hy, hb, eq, late⟩ :=
-      (read_accepted deadline honest _ _).mp (of_decide_eq_true ok)
-    cases hq; cases hy
-    exact injective _ _ ((onTime w i b hb late).symm.trans eq)
+    have acc : accepted deadline honest E word P w i := of_decide_eq_true ok
+    obtain ⟨_, y, b, hq, hy, hb, eq, late⟩ := (read_accepted deadline honest _ _).mp acc
+    simp [Measurement.supply, wordClock, clock, Program.model, addressed] at hq hy
+    subst hq; subst hy
+    exact injective _ _ ((onTime w i _ b hb late).symm.trans eq)
   · exact fun u v _ _ h => target u v h
 
 /-! The three answers to one read: on time, late and missing. Deadline 5,
-    the stored word `[true]`. -/
+    the stored word `[true]`, the address `[false]`. -/
 
 def word : Fin 2 → Rounds.Message := fun x => [x.val == 1]
 
-example : (read Unit 5 fun _ _ => none).Accepted prover verifier (fun _ _ => some [true])
-    (answers () [false] [true] 3) :=
+/-- The answers of one read, its time measured at `elapsed`. -/
+def answers (elapsed : Nat) : Supply (Read Unit) := fun {_ _} r _ => match r with
+  | .store => some ()
+  | .address => some [false]
+  | .reading => some ([true], elapsed)
+
+example : (read Unit 5 fun _ _ => none).Accepted prover verifier (fun _ _ _ => some [true]) (answers 3) :=
   (read_accepted 5 _ _ _).mpr ⟨_, _, _, rfl, rfl, rfl, rfl, by decide⟩
 
-example : ¬(read Unit 5 fun _ _ => none).Accepted prover verifier (fun _ _ => some [true])
-    (answers () [false] [true] 7) := by
+example : ¬(read Unit 5 fun _ _ => none).Accepted prover verifier (fun _ _ _ => some [true]) (answers 7) := by
   rw [read_accepted]
   rintro ⟨_, _, _, ⟨⟩, ⟨⟩, _, _, late⟩
   exact absurd late (by decide)
 
-example : ¬(read Unit 5 fun _ _ => none).Accepted prover verifier (fun _ _ => none)
-    (answers () [false] [true] 0) := by
+example : ¬(read Unit 5 fun _ _ => none).Accepted prover verifier (fun _ _ _ => none) (answers 0) := by
   rw [read_accepted]
   rintro ⟨_, _, _, ⟨⟩, _, ⟨⟩, _⟩
 
@@ -190,10 +213,13 @@ example : ¬(read Unit 5 fun _ _ => none).Accepted prover verifier (fun _ _ => n
     `onTime` is what fails: the answer is not read off the device. -/
 theorem carried (a b : Fin 2) (i : Fin 2) :
     (read Unit 0 fun _ _ => none).Accepted prover verifier
-      (fun _ xs => match xs with
+      (fun _ xs _ => match xs with
         | [[x]] => some (word (if x then b else a))
         | _ => none)
-      (answers () [i.val == 1] (word (if i.val == 1 then b else a)) 0) :=
+      (fun {_ _} r _ => match r with
+        | .store => some ()
+        | .address => some [i.val == 1]
+        | .reading => some (word (if i.val == 1 then b else a), 0)) :=
   (read_accepted 0 _ _ _).mpr ⟨_, _, _, rfl, rfl, rfl, rfl, Nat.le_refl 0⟩
 
 example : (2-(0+1)) * 4 + (0+1) * (2^0 * ((1+1)*2+1)^0) = 5 := rfl

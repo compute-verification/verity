@@ -41,16 +41,16 @@ structure Usage (k : Nat) where
   elapsed : Fin k → Nat
 
 /-- One audit: an encoding, k reads on a-bit addresses, the deadline the
-    attester's clock enforces, and every trial (ω, the encoder's coins,
-    the k indices) exactly once. -/
+    attester's clock enforces, and for each W the experiment: every trial
+    (ω, the encoder's coins, the k indices) exactly once, with the store and
+    the addresses it answers. -/
 structure Audit where
   M : Primitive
   e : Encoding M
   k : Nat
   a : Nat
   deadline : Nat
-  trials : List (e.Outcome k)
-  uniform : Verity.uniform trials
+  experiment : Bits e.n → Experiment (Request e k) (e.Outcome k)
 
 namespace Audit
 variable (c : Audit)
@@ -73,13 +73,17 @@ def protocol : Protocol (Request c.e c.k) :=
   pous prover attester verifier c.k .store .address .reading c.read
     fun _ (block, elapsed) _ r => r == List.ofFn block && decide (elapsed ≤ c.deadline)
 
-/-- Every request on a trial: the code of W's encoding, the trial's
-    indices, and the time the model reports for each answer. -/
-def answers (W : Bits c.e.n) (t : c.e.Outcome c.k) (elapsed : Fin c.k → Nat) :
-    Answers (Request c.e c.k) := fun r => match r with
-  | .store => some (c.e.encode W t.1 t.2.1).2
-  | .address i => some (c.address (t.2.2 i))
-  | .reading i => some ((c.e.encode W t.1 t.2.1).2 (t.2.2 i), elapsed i)
+/-- The memory attester's clock. Read i's reading is the true block at the
+    trial's i-th index, which its tag stands for, and the time the model
+    reports for that answer in this run. -/
+def clock (W : Bits c.e.n) : Measurement (Request c.e c.k) prover verifier (c.e.Outcome c.k) (Usage c.k) where
+  measured := fun {_ _} r => match r with
+    | Request.reading _ => true
+    | _ => false
+  attested := fun {_ _} r h => by cases r <;> first | exact Bool.noConfusion h | decide
+  reading := fun t u {_ _} r _ => match r with
+    | Request.reading i => some ((c.e.encode W t.1 t.2.1).2 (t.2.2 i), u.elapsed i)
+    | _ => none
 
 variable {c} (Mo : c.Model)
 
@@ -87,8 +91,7 @@ variable {c} (Mo : c.Model)
     attester's readings are the times the model reports for that program
     on that trial. -/
 def accepted (W : Bits c.e.n) (prog : Mo.Program) (t : c.e.Outcome c.k) : Prop :=
-  c.protocol.Accepted prover verifier (Mo.strategy prog (c.setup t))
-    (c.answers W t (Mo.usage prog t).elapsed)
+  Mo.Accepted (c.experiment W) (c.clock W) c.setup (fun _ => c.protocol) prog t
 
 /-- On every trial each answer makes at most Q queries to ω. -/
 def Bounded (prog : Mo.Program) (Q : Nat) : Prop :=
@@ -100,7 +103,7 @@ def Bounded (prog : Mo.Program) (Q : Nat) : Prop :=
 def Sound (S₀ Q : Nat) (ε : Rat) : Prop :=
   ∀ W prog, Bounded Mo prog Q →
     Security.Sound (accepted Mo W prog) (Mo.usage prog) (fun u => ∀ i, u.kept i ≤ S₀)
-      (atMost c.trials ε)
+      ((c.experiment W).atMost ε)
 
 /-- **Completeness and usefulness.** The store decodes to W and is compact.
     One program per W implements the prover's rounds within Q queries per
@@ -108,10 +111,9 @@ def Sound (S₀ Q : Nat) (ε : Rat) : Prop :=
     at every read. -/
 def Useful (honest : Bits c.e.n → Mo.Program) (S₀ Q : Nat) (X : Rat) : Prop :=
   c.e.Decodes ∧ c.e.Compact X ∧ ∀ W, Bounded Mo (honest W) Q ∧
-    (∀ t ∈ c.trials, c.protocol.Implements prover (Mo.strategy (honest W) (c.setup t))
-      (c.answers W t (Mo.usage (honest W) t).elapsed)) ∧
+    Mo.Implements (c.experiment W) (c.clock W) c.setup (fun _ => c.protocol) (honest W) ∧
     Security.Useful (accepted Mo W (honest W)) (Mo.usage (honest W)) (fun u => ∀ i, S₀ < u.kept i)
-      (atMost c.trials 0)
+      ((c.experiment W).atMost 0)
 
 /-- **Privacy toward the verifier only.** Against the honest program, the
     verifier's view (the attester's report and its own verdict) is a
@@ -121,9 +123,9 @@ def Useful (honest : Bits c.e.n → Mo.Program) (S₀ Q : Nat) (X : Rat) : Prop 
 def Private (honest : Bits c.e.n → Mo.Program)
     (efficient : (Option Rounds.Message → Option (List (Option Rounds.Message))) → Prop) : Prop :=
   ∀ W, Security.Private (Auditor := Unit) (Dist := Id)
-    (fun _ t => (c.protocol.trial (c.answers W t (Mo.usage (honest W) t).elapsed)).map
+    (fun _ t => (c.protocol.trial ((c.clock W).supply (c.experiment W) t (Mo.usage (honest W) t))).map
       (c.protocol.view verifier))
-    (fun _ t => (c.protocol.trial (c.answers W t (Mo.usage (honest W) t).elapsed)).bind fun h =>
+    (fun _ t => (c.protocol.trial ((c.clock W).supply (c.experiment W) t (Mo.usage (honest W) t))).bind fun h =>
       c.protocol.outputs.getLast?.bind fun i => h[i]?.join)
     efficient Eq
 
