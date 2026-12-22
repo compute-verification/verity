@@ -1,5 +1,6 @@
 import Proofs.Flock.Chain.RefineSession
 import Proofs.Flock.Chain.Code
+import Proofs.Flock.Chain.RefineKnowledge
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Flock.Soundness.Refine.Table
 import Proofs.Flock.Soundness.Discharge.Exec.Decode
@@ -24,6 +25,9 @@ The crossings, in the order of `Code.lean`:
    * `RecordReads`: the record `record s` writes from a session's messages decodes to those messages.
    * `TapesDecode`: for an accepted session, the tape decoded from the rounds' retained bytes and the
      proof file is the run `verify_refines` gives.
+
+`session_sound` is `code_sound` at this refinement. `session_knowledge_sound` is `knowledge_sound_code`
+(`RefineKnowledge.lean`) at Core's run, from a `Simulates`, which `code_refines`'s strategy does not give.
 -/
 
 set_option autoImplicit false
@@ -31,7 +35,7 @@ set_option autoImplicit false
 namespace FlockChain
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
-open _root_.Flock (SessionSpec Setup Stmt RunRecord StreamRec Proof MerkleScheme decodeProof PT_LOCAL)
+open _root_.Flock (SessionSpec Setup RunRecord StreamRec Proof MerkleScheme decodeProof PT_LOCAL)
 open Rounds (Message History Protocol)
 open FlockSoundness.Discharge.Exec (capOfRoot capOfRoot_eq)
 
@@ -44,7 +48,7 @@ local instance : Inhabited Dig := ⟨H512 []⟩
 /-- **What a setting fixes before the run**: the statement `t` its setup returns with its session, two link
 points of `t`'s width, `t`'s `fast100` schedule, and that `t` is well formed with unsalted SHA-512 Merkle leaves
 (the scope of `tableC`; a statement with `hm96-sha512/v1` leaves is `tableCL`'s). -/
-structure Scope (s : Setting) (t : Stmt) (sch : Flock.Schedule) : Prop where
+structure Scope (s : Setting) (t : Flock.Stmt) (sch : Flock.Schedule) : Prop where
   setup : Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t)
   points : s.spec.points = 2
   mPts : s.spec.mPts = t.mPts
@@ -53,7 +57,7 @@ structure Scope (s : Setting) (t : Stmt) (sch : Flock.Schedule) : Prop where
   regions : RegionsWF t
   unsalted : ∃ id, t.merkle = MerkleScheme.sha512 id
 
-variable {s : Setting} {t : Stmt} {sch : Flock.Schedule}
+variable {s : Setting} {t : Flock.Stmt} {sch : Flock.Schedule}
 
 theorem Scope.m_ge (sc : Scope s t sch) : 13 ≤ t.m := by
   have := exec_fast100_ge sc.schedule
@@ -84,7 +88,7 @@ def Recorded (spec : SessionSpec) {mPts : ℕ} (sess : RunRecord) (o : LiveOut m
 
 /-- **The code's verdict on a live outcome**: `Flock.verify` accepts the outcome's proof files with a record that
 holds the outcome. -/
-def Verified (s : Setting) (t : Stmt) (o : LiveOut s.spec.mPts) : Prop :=
+def Verified (s : Setting) (t : Flock.Stmt) (o : LiveOut s.spec.mPts) : Prop :=
   ∃ text sess, Flock.Record.decode s.spec text = .ok sess ∧ Recorded s.spec sess o ∧
     Flock.verify s.spec #[Setup.ofCircuit t] text o.proofs = .ok ()
 
@@ -101,36 +105,16 @@ def RecordReads (dg : ByteArray → ByteArray) (s : Setting) (w : Wire s.spec.mP
 
 /-! ## From Core's verdict to the code's verdict on the play -/
 
-theorem mapM_getElem? {α β : Type} {f : α → Option β} : ∀ {l : List α} {ys : List β}, l.mapM f = some ys →
-    ∀ i : ℕ, ys[i]? = l[i]?.bind f
-  | [], ys, h, i => by
-      rw [List.mapM_nil] at h
-      cases h
-      simp
-  | a :: l, ys, h, i => by
-      rw [List.mapM_cons] at h
-      cases ha : f a with
-      | none => simp [ha] at h
-      | some y =>
-        cases hl : l.mapM f with
-        | none => simp [ha, hl] at h
-        | some zs =>
-          have : ys = y :: zs := by simpa [ha, hl] using h.symm
-          subst this
-          cases i with
-          | zero => simp [ha]
-          | succ i => simpa using mapM_getElem? hl i
-
 /-- The bytes of a message the session holds are the bytes `decision` reads at its position. -/
-theorem bytesOf_get {get : ℕ → Option Message} {n : ℕ} {messages : List Message} {m : List ByteArray}
+theorem bytesOf_get {get : ℕ → Option Rounds.Message} {n : ℕ} {messages : List Rounds.Message} {m : List ByteArray}
     (arrived : (List.range n).mapM get = some messages) (whole : messages.mapM toBytes = some m) {i : ℕ}
     (hi : i < n) : m.toArray.getD i .empty = bytesOf (get i) := by
-  have h1 := mapM_getElem? arrived i
-  have h2 := mapM_getElem? whole i
-  rw [List.getElem?_range hi, Option.bind_some] at h1
-  rw [h1] at h2
-  rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, h2]
-  rfl
+  obtain ⟨y, hy, hm⟩ := mapM_get arrived i (by simpa using hi)
+  obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hm
+  obtain ⟨b, hb, hmb⟩ := mapM_get whole i hlt
+  rw [List.getElem_range] at hy
+  rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, hmb]
+  simp [bytesOf, hy, hb]
 
 /-- `decision` accepts only if `Plain.verify` accepts the record written from the messages' bytes, with the proof
 files the two frames decode to. -/
@@ -172,7 +156,7 @@ theorem plain_verify {text : String} {proofs : Array ByteArray} (sc : Scope s t 
   cases ‹Unit›
   exact verified
 
-variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) {prover : Reply Ask} {first : Message} {ω : Live s}
+variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) {prover : Reply Ask} {first : Rounds.Message} {ω : Live s}
 
 /-- **An accepted run is a verified play.** If Core's run is accepted, `Flock.verify` accepts the outcome of the
 prover's play of the live table at the run's coins. -/
@@ -290,7 +274,7 @@ theorem decodes (sc : Scope s t sch) (htape : TapesDecode sc dec one fin) :
 section Refinement
 
 variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (sc : Scope s t sch) (htape : TapesDecode sc dec one fin)
-  (prover : Reply Ask) (first : Message)
+  (prover : Reply Ask) (first : Rounds.Message)
 
 /-- **The table game's strategy the code's prover gives**: the deployed simulation of its play of the live
 table. It sends the cap the prover's root concatenates, follows the prover round by round with the messages
@@ -317,5 +301,95 @@ theorem code_refines (hread : RecordReads dg s w) :
   exact hmono.trans (ENNReal.toReal_mono (ne_top_of_le_ne_top ENNReal.one_ne_top (prob_le_one _ _ _)) hle)
 
 end Refinement
+
+/-! ## Soundness and knowledge soundness at Core's run -/
+
+section AtRun
+
+open FlockSoundness.Accounting Spot.Sampling
+
+variable {m k0 : ℕ} {l₀ l₁ : Level} {rest : List Level} {ext : ℕ}
+
+/-- The setting's schedule is the table statement's `fast100` schedule. -/
+theorem Scope.fast100 (sc : Scope s t sch) (hshape : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) :
+    Accounting.fast100 sc.statement.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ := by
+  rw [← hshape, ← fast100_schedOf]
+  exact congrArg (Option.map schedOf) sc.schedule
+
+variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (sc : Scope s t sch) (htape : TapesDecode sc dec one fin)
+  (prover : Reply Ask) (first : Rounds.Message)
+
+/-- `Scope.strategy` at the schedule's levels, as the table theorems name them. -/
+noncomputable def Scope.strategyAt (hshape : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) :
+    Strategy (tableC execArith H512 enc512 sc.statement ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ sc.m_ge PT_LOCAL s.spec.mPts) :=
+  hshape ▸ sc.strategy dg w htape prover first
+
+theorem code_refines_at (hread : RecordReads dg s w) (hshape : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) :
+    CodeRefines (accepts s prover first) (fun _ => False) _ (sc.strategyAt dg w htape prover first hshape) := by
+  have key : ∀ (schM : Accounting.Schedule) (h : schedOf sch = schM),
+      CodeRefines (accepts s prover first) (fun _ => False)
+        (tableC execArith H512 enc512 sc.statement schM sc.m_ge PT_LOCAL s.spec.mPts)
+        (h ▸ sc.strategy dg w htape prover first) := by
+    intro schM h
+    subst h
+    exact code_refines dg w sc htape prover first hread
+  exact key _ hshape
+
+open Classical in
+/-- **Soundness at Core's run.** For every prover and every first message of the verifier, over the uniform live
+coins, Core's run is accepted while the circuit statement has no witness with probability at most `ε_sound(σ)`,
+the compiled table's soundness error at the strategy the prover gives. -/
+theorem session_sound (hread : RecordReads dg s w) (hshape : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩)
+    (hlay : sc.statement.LinkLayout PT_LOCAL s.spec.mPts) {C : Boolean.Circuit} {n : ℕ} {P : Partition C n}
+    {Blind : Type} {width : ℕ} (L : Layout sc.statement P) (Q : PortGates C Blind width)
+    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
+    (hout : ∀ i k, Q.digest i k ∈ C.outputs) :
+    Security.Sound (accepts s prover first) (fun _ => statement Q commit) (fun x => ¬∃ wit, x.Holds BoolOp.eval wit)
+      (fun ev => Claims.Pr ev ≤
+        soundError execArith H512 enc512 sc.statement m k0 l₀ l₁ rest ext
+          (fast100_shape _ _ (sc.fast100 hshape)).2.1 sc.m_ge PT_LOCAL s.spec.mPts
+          (sc.strategyAt dg w htape prover first hshape)) := by
+  have h := code_sound execArith execArith_correct H512 enc512 sc.statement m k0 l₀ l₁ rest ext (sc.fast100 hshape)
+    sc.m_ge PT_LOCAL s.spec.mPts hlay L Q commit hC hpub hout (accepts s prover first) (fun _ => False) _
+    (code_refines_at dg w sc htape prover first hread hshape)
+  have h0 : Claims.Pr (fun _ : Live s => False) = 0 := by simp [Claims.Pr, Claims.prUniform]
+  rw [h0, add_zero] at h
+  exact h
+
+/-- **Core's run of one prover at given coins**, as the extractor reads it: the history, or the error. -/
+def runAt (s : Setting) (first : Rounds.Message) (prover : Reply Ask) (ω : Live s) : Except String History :=
+  Protocol.interact (protocol s) (live s prover first ω)
+
+/-- Core's run ended with the verdict one. -/
+def Accepted (s : Setting) (run : Except String History) : Prop :=
+  ∃ h, run = .ok h ∧ h[s.turns.length]?.join = some [true]
+
+open Classical in
+/-- **Knowledge soundness at Core's run, from a simulation.** For a family of provers, if Core's runs are the plays
+of the setting's table game (`Simulates`), then for every prover of the family, over the uniform live coins and a
+uniform seed of `K ≥ 1` coin vectors, Core's run is accepted while the extractor returns no witness in `R` with
+probability at most `ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`. The extractor reruns Core's run `K` times against the same
+prover and the same first message, on the seed's coins. The family is indexed by a small type because
+`Security.KnowledgeSound` takes its provers in `Type` and `Reply Ask` is in `Type 1`. -/
+theorem session_knowledge_sound {ι : Type} (provers : ι → Reply Ask)
+    (hshape : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hlay : sc.statement.LinkLayout PT_LOCAL s.spec.mPts)
+    (decode : Oracle 𝔽 → List (Model.Message 𝔽 k0 l₀.logCols))
+    (hdecode : DecodesWithin execArith ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ decode) {W : Type} (R : W → Prop)
+    (f : Witness sc.statement.m → W) (hf : ∀ z, sc.statement.Satisfies z → R (f z))
+    (sim : Simulates (fun i => runAt s first (provers i)) (Accepted s)
+      (tableC execArith H512 enc512 sc.statement ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ sc.m_ge PT_LOCAL s.spec.mPts)
+      (·.accepted = true)) (Kr : ℕ) (hK : 1 ≤ Kr) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := ι) (Seed := Fin Kr → Live s)
+      (fun _ wit => R wit) id (fun i ω _ => runAt s first (provers i) ω) (fun _ run => Accepted s run)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
+      (fun i _ ev => Claims.Pr ev ≤
+        epsCminus execArith H512 enc512 sc.statement m k0 l₀ l₁ rest ext (fast100_shape _ _ (sc.fast100 hshape)).2.1
+            sc.m_ge PT_LOCAL s.spec.mPts (sim.strategy i) +
+          (Kr * adv₀ execArith H512 enc512 sc.statement ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ sc.m_ge PT_LOCAL s.spec.mPts
+              (sim.strategy i) + 2 ^ l₀.logLen / (Real.exp 1 * Kr))) :=
+  knowledge_sound_code execArith execArith_correct H512 enc512 m k0 l₀ l₁ rest ext (sc.fast100 hshape) sc.m_ge
+    PT_LOCAL s.spec.mPts hlay decode hdecode R f hf (fun i => runAt s first (provers i)) (Accepted s) sim Kr hK
+
+end AtRun
 
 end FlockChain
