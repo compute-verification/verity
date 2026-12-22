@@ -33,9 +33,9 @@ def traffic : Protocol Input :=
       return Link.check (k := 12) (← unpack 192 d)
         (← unpack (Link.slots.length * 13 + 1) msg) : Option Bool).getD false)
 
-def combined (argument := proof) (publish := roots) :=
+def combined (argument := proof) (publish := roots) := do
   period (I := Input) "V" (source "P" .witness publish) permitted argument
-    [registration,work,space.under 1,bandwidth.under 1,traffic]
+    [registration,← compute,space.under 1,bandwidth.under 1,traffic]
 
 def coins (request : Input "V" Message) : Prop :=
   request = .stageOne ∨ request = .stageTwo
@@ -112,13 +112,24 @@ private def samples (ok : Recording → Bool) : Bool :=
         projects g && projects q &&
         samples fun x => resultIs g x true && resultIs q x true
 
+-- Same proof and PoUW checks. A changed dependency map alone
+-- invalidates accounting, even when it names the same set of tiles.
+#guard
+  let shifted := { batch with needs := fun i => [i + 1] }
+  let run := do
+    let c ← computeAccounting "V" work recognise shifted target
+    period (I := Input) "V" (source "P" .witness roots) permitted proof [c]
+  run.toOption.any fun g => resultIs g {} false
+
 -- Pin when the verifier and each attester learn each input.
 #guard
   combined.toOption.any fun g =>
-    g.outputs == [32] && (g.known "N" g.length) == [7] &&
+    g.outputs == [34] && (g.known "N" g.length) == [7] &&
     [2,4].all (fun i => g[i]?.any (fun r => r.party == "V" && r.dependencies == [0])) &&
     g[14]?.any (fun r => r.dependencies == [8]) && g[16]?.any (fun r => r.dependencies == [10]) &&
     g[18]?.any (fun r => r.dependencies == [6,12]) &&
+    g[24]?.any (fun r => r.dependencies == [0,4,10,16,20]) &&
+    g[31]?.any (fun r => r.dependencies == [24,28]) &&
     [5,6,11,12,18,21,22,25].all (fun i => !(g.known "V" g.length).contains i)
 
 #guard
@@ -128,13 +139,13 @@ private def samples (ok : Recording → Bool) : Bool :=
       (fun network => resultIs g {network} false)
 
 -- Changing only the second elapsed time leaves every prior message
--- unchanged. The second read is checked at index 28.
+-- unchanged. The second read is checked at index 29.
 #guard
   combined.toOption.any fun g =>
     (g.run (supply {})).toOption.any fun a =>
       (g.run (supply {clock := Store.lateRead})).toOption.any fun b =>
-        a.extract 0 28 == b.extract 0 28 &&
-        a[28]?.join == some [true] && b[28]?.join == some [false]
+        a.extract 0 29 == b.extract 0 29 &&
+        a[29]?.join == some [true] && b[29]?.join == some [false]
 
 -- A different registration can survive both memory samples. Comparing
 -- the registered rows catches the difference at address 4.
@@ -143,8 +154,8 @@ private def samples (ok : Recording → Bool) : Bool :=
   let x : Recording := { memory := { Store.audit changed with position := fun _ => true } }
   combined.toOption.any fun g =>
     (g.run (supply x)).toOption.any fun h =>
-      h[29]?.join == some [true] && h[31]?.join == some [true] && h[15]?.join == some [false] &&
-      h[32]?.join == some [false] && resultIs g {reg := register changed} false
+      h[30]?.join == some [true] && h[33]?.join == some [true] && h[15]?.join == some [false] &&
+      h[34]?.join == some [false] && resultIs g {reg := register changed} false
 
 -- Change Y[0] and the corresponding network recording. Either sample
 -- can catch the change. An unsampled change can survive.
@@ -157,6 +168,18 @@ private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
       let checked := x.tile == 0 || (x.stageOne == 0 && x.stageTwo)
       resultIs g {x with network := Link.expected d} (!checked)
 
+-- The bound is tight here. Change Y[0] and Y[1] and hold PoUW's
+-- separate sample at tile 3. Two of eight SPOT pairs see an error.
+#guard
+  let changed := fun x => (changedOutput x).modify 144 (!·)
+  let run := do
+    period (I := Input) "V" (source "P" .witness changed) permitted proof [← compute]
+  run.toOption.any fun g =>
+    let pairs := (List.finRange 4).flatMap fun i => [false,true].map fun k =>
+      ({stageOne := i, stageTwo := k, tile := 3} : Recording)
+    pairs.countP (fun x => resultIs g x true) == target.maxUndetected &&
+    pairs.all (fun x => resultIs g x (!(x.stageOne.val < 2 && x.stageTwo)))
+
 -- The first proof frame is malformed or absent. All other branches finish.
 #guard
   [some [true],none].all fun frame =>
@@ -164,8 +187,8 @@ private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
     (combined broken).toOption.any fun g =>
       (g.run (supply {})).toOption.any fun h =>
         let verdict := frame.map fun _ => [false]
-        [1,13,15,24,29,31].all (fun i => h[i]?.join == some [true]) &&
-          h[27]? == some verdict && h[32]? == some verdict
+        [1,13,15,24,28,30,31,33].all (fun i => h[i]?.join == some [true]) &&
+          h[27]? == some verdict && h[34]? == some verdict
 
 -- An identical static request can receive a new measurement each period.
 private def twoPeriods : Provider Input (StateT Bool (Except String)) :=

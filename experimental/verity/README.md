@@ -47,10 +47,17 @@ An absent dependency skips the private request. A missing answer or an aborted c
 | [Policy](protocols/policy/Inference.lean) | Check the proposed inference blocks against the policy parameters |
 | [SPOT](protocols/proof/SPOT.lean) | Issue two challenges around the stage-two commitments and pass the samples and statement to the base argument |
 | [Recursion](protocols/proof/Recursion.lean) | Commit to prover replies visible to the verifier and check openings against the issued challenges |
+| [Compute accounting](protocols/accounting/compute/Compute.lean) | Check the sampling bound, verify the nominated bits and their prerequisites, and combine that check with the PoUW verdict |
 | [PoUW](protocols/accounting/compute/PoUW.lean) | Issue a salt, receive the commitment, sample and check an opening |
 | [PoUS](protocols/accounting/memory/PoUS.lean) | Check timed reads at the memory attester and report one bit |
 | [PoUB](protocols/accounting/memory/PoUB.lean) | Obtain a pass receipt before challenging a position, then check the opening and timing |
 | [Network accounting](protocols/accounting/Attestation.lean) | Compare the attester's traffic report with the declaration |
+
+## Compute accounting and SPOT
+
+The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. The PoUW construction receives the positions. SPOT uses the list of block sets as its first sampling design. Both read the same declaration at input zero. PoUW can issue its own salt and sample independently. Neither child consumes the other’s verdict.
+
+In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile. The tile has two multiply-adds. To retain at least three candidates, the verifier must detect changes that invalidate two. [Changing two outputs](../evidence/Examples/Rounds/Period.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These are test parameters. The [conditional reconstruction theorem](../security/README.md#compute-accounting-with-spot) additionally requires a common computed source for each bit and a justification for counting the bits separately.
 
 ## What to check
 

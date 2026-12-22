@@ -2,7 +2,7 @@
 
 [Verity Core](verity/README.md) is the implementation on `research/experimental`. Start with [one period](verity/protocols/Verity.lean), then read [Round](verity/protocols/Round.lean) and the [runtime](verity/runtime/Runtime.lean). Run `bash check.sh --core` here with Lean 4.34.0. All paths below are relative to `experimental/`.
 
-[The four-party example](evidence/Examples/Rounds/Period.lean) composes two-stage SPOT with registration, proof of useful work, space and bandwidth, and network accounting. Run `bash check.sh --rounds` to exercise both direct and recursive SPOT. The proof frames are transparent and the measurements recorded.
+[The four-party example](evidence/Examples/Rounds/Period.lean) composes two-stage SPOT with registration, [compute accounting](security/README.md#compute-accounting-with-spot), proofs of useful space and bandwidth, and network accounting. Run `bash check.sh --rounds` to exercise both direct and recursive SPOT. The proof frames are transparent and the measurements recorded.
 
 For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of useful bandwidth (PoUB)](security/README.md#6-poub), start with the security argument. Compare it with the [timed challenges](verity/protocols/accounting/memory/PoUS.lean) and [bandwidth protocol](verity/protocols/accounting/memory/PoUB.lean). Run `bash check.sh --accounting` here with Lean 4.34.0. Keep `evidence/` in the checkout. The accounting proofs import the reference examples.
 

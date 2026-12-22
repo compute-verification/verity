@@ -52,11 +52,12 @@ private def andBits (xs : List Message) : Option Message := do
   return [bits.all id]
 
 /-- Combining another party's outputs would release them. Such a
-    disclosure must be explicit in the parent. -/
-def conjunction (g : Protocol I) (v : Party) : Except String (Protocol I) := do
-  unless g.valid && !g.outputs.isEmpty do throw "expected verdicts"
+    disclosure must be explicit in the parent. In an open protocol,
+    the first n indices belong to the parent. -/
+def conjunction (g : Protocol I) (v : Party) (n := 0) : Except String (Protocol I) := do
+  unless g.valid n && !g.outputs.isEmpty do throw "expected verdicts"
   unless g.all (fun r => !r.output || r.party == v) do throw "private output"
-  return g.unmark ++ [⟨v, g.outputs, .none, fun _ => andBits, true⟩]
+  return g.unmark ++ [⟨v, g.outputs.map (n + ·), .none, fun _ => andBits, true⟩]
 
 end Protocol
 end Rounds
