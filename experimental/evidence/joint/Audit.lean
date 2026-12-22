@@ -122,9 +122,8 @@ def period (p : Public) (rows : Operands) (proof : Proof W) (position : Bool) :
   let audit : Exchange.Script (Input W) Unit := do
     let r ← sample p (·.root) (fun _ w => w.digest)
     Exchange.parallel (proof ((fun x => x.map Sample.claim) <$> r)) (memory position r)
-  let products := Exchange.parallel (product p rows 0) (product p rows 1)
   let egress := Link.certificate (I := Input W) id id
-  Exchange.parallel audit (Exchange.parallel products egress)
+  Exchange.parallelAll [audit, product p rows 0, product p rows 1, egress]
 
 def play (window : Nat) (store : Store) (p : Public) (c : Challenges)
     (rows : Operands) (wire : Fin 2 → ByteArray) (obs : Link.Observation 32)

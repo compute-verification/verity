@@ -5,17 +5,22 @@ open Verity (Bits Message)
 
 variable {I : Inputs} {v : Party}
 
-/-- Both children start at the same round. Close periods outside parallel. -/
-def parallel (a b : Build I v Unit) : Build I v Unit := do
-  let start ← get
-  a
-  let stop := (← get).rounds
-  modify fun s => {s with rounds := start.rounds}
-  b
-  modify fun s => {s with
-    rounds := max stop s.rounds
-    buildError := if s.decisions.length == start.decisions.length then s.buildError
-                  else some "close the period outside parallel"}
+/-- Start both children at the same round. The parent combines their
+    results after scheduling both. Only the parent may close a period. -/
+def parallelWith (combine : α → β → γ) (a : Build I v α) (b : Build I v β) :
+    Build I v γ := fun start =>
+  let (left,s) := a.run start
+  let (right,t) := b.run {s with rounds := start.rounds}
+  (combine left right, {t with
+    rounds := max s.rounds t.rounds
+    buildError := if t.decisions.length == start.decisions.length then t.buildError
+                  else some "close the period outside parallel"})
+
+def parallel (a b : Build I v Unit) : Build I v Unit :=
+  parallelWith (fun _ _ => ()) a b
+
+def parallelAll (children : List (Build I v Unit)) : Build I v Unit :=
+  children.foldr parallel (pure ())
 
 /-- Close this period. The next one can still refer to earlier messages. -/
 def checkpoint : Build I v Unit := modify fun s =>

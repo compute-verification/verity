@@ -43,6 +43,47 @@ theorem Expr.run_map (f : α → β) (a : Expr α) (h : History) :
 theorem Expr.run_apply (f : Expr (α → β)) (a : Expr α) (h : History) :
     (f <*> a).run h = (f.run h).bind fun g => (a.run h).bind fun x => some (g x) := rfl
 
+/-- Both children start at the same round. Both results are available
+    at the later finish. Closing a period in either child fails the build. -/
+theorem parallel_schedule (s : Builder I v) (f : α → β → γ) (a : Build I v α) (b : Build I v β) :
+    let left := a.run s
+    let right := b.run {left.2 with rounds := s.rounds}
+    let both := (parallelWith f a b).run s
+    both.1 = f left.1 right.1 ∧ both.2.rounds = max left.2.rounds right.2.rounds ∧
+      both.2.messages = right.2.messages ∧ both.2.pending = right.2.pending ∧
+      (both.2.buildError = none ↔
+        right.2.decisions.length = s.decisions.length ∧ right.2.buildError = none) := by
+  simp [parallelWith, StateT.run]
+  split; split; simp_all
+  split <;> simp_all
+
+/-- Moving the source of fresh bits preserves every message's address,
+    width and round. Every computed message is unchanged. -/
+theorem issueFrom_schedule (p : Protocol I v) (old new : Party) :
+    let q := p.issueFrom old new
+    q.decisions = p.decisions ∧ q.rounds = p.rounds ∧
+    q.messages.size = p.messages.size ∧
+    ∀ (i : Nat) (m : ScheduledMessage I), p.messages[i]? = some m →
+      ∃ n : ScheduledMessage I, q.messages[i]? = some n ∧
+      m.key = n.key ∧ m.round = n.round ∧
+      match m.source with
+      | .compute _ => m = n
+      | .challenge =>
+        n.source = .challenge ∧ n.sender = (if m.sender = old then new else m.sender) ∧
+        n.recipients = if m.sender = old ∧ old ≠ new then old :: m.recipients.erase new
+                       else m.recipients := by
+  refine ⟨rfl,rfl,Array.size_map,?_⟩
+  intro i m hm
+  simp only [Protocol.issueFrom,Array.getElem?_map,hm,Option.map_some,Option.some.injEq]
+  refine ⟨_,rfl,?_⟩
+  cases m with
+  | mk r src =>
+    cases src with
+    | compute _ => exact ⟨rfl,rfl,rfl⟩
+    | challenge =>
+      dsimp only
+      split <;> simp_all <;> grind
+
 /-- Adding a verifier check requires both checks on the same inputs. -/
 theorem check_iff (s : Builder I v) (test : Expr (I v → Bool)) (h : History) (x : I v) :
     (((check test).run s).2.pending.run h).any (· x) = true ↔

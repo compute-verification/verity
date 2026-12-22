@@ -12,6 +12,6 @@ def period {I : Inputs} {n : Nat}
     (proof : Expr (Bits n) → Script I Unit)
     (accounting : List (Expr (Bits n) → Script I Unit)) : Script I Unit := do
   let declared ← declaration declare verifyDeclaration
-  (proof :: accounting).foldr (fun protocol rest => parallel (protocol declared) rest) (pure ())
+  parallelAll ((proof :: accounting).map (· declared))
 
 end Exchange
