@@ -2,7 +2,7 @@
 
 A [protocol](protocols/Round.lean) is a list of rounds in dependency order. Each round belongs to one party and computes one message. Its position in the list identifies that message. A protocol construction is a pure function that builds this list.
 
-Start with [one period](protocols/Verity.lean). The prover publishes a declaration. A policy, a proof and a list of resource accounting protocols can each refer to that same message. The verifier combines their verdicts into one bit.
+Start with [one period](protocols/Verity.lean). A policy, a proof and a list of resource accounting protocols refer to one message from the prover. The verifier combines their verdicts into one bit. The [security argument](../security/README.md#composition) specifies how each check refers to the same declaration even when the message discloses only a commitment.
 
 ## How parties compose
 
@@ -18,7 +18,13 @@ Each round specifies five things.
 
 A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function simply returns the fresh bits it was given.
 
-[Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. Children share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict. `followedBy` keeps both periods' outputs.
+[Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. `followedBy` runs one child after the other and keeps both sets of outputs. Both forms share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict.
+
+The [padded schedule](../evidence/Examples/Rounds/Declaration.lean) uses `a.followedBy b 1` so both repetitions read the same declaration at position zero. The verifier derives which checks are required from that message. Each challenge selects only real blocks. An unused repetition still occupies its rounds and the verifier checks the filler.
+
+In the [private example](../evidence/README.md#private-declarations), only an ideal checker sees the lengths and sampling design. The verifier issues the same two challenges for every layout. The checker uses the private data to interpret those challenges. Implementing the check with a proof remains open.
+
+The [routing lemmas](../security/Proofs/Routing.lean) follow a child round through these transformations. Its party, function and private request stay the same. The executable indexes the schedule once. Lean proves this lookup agrees with finding the child and round in the list.
 
 A function sees only its arguments. A party can remember every message it has received in every child. When reasoning about a prover, check [what it already knows](runtime/Runtime.lean) across the entire composition.
 
@@ -63,17 +69,19 @@ An absent dependency skips the round, including its private request. A missing a
 
 ## Compute accounting and SPOT
 
-The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. The PoUW construction receives the positions. SPOT uses the list of block sets as its first sampling design. Both read the same declaration at input zero. PoUW can issue its own salt and sample independently. Neither child consumes the other’s verdict.
+The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. PoUW receives the positions and can issue its own salt. SPOT checks the prerequisites. Both read the same declaration at input zero.
 
-The verifier checks two public numbers. `minSurvivors` sets the required number of positions whose prerequisite blocks are locally correct. `maxUndetected` limits the number of equally likely SPOT sample pairs that can avoid detection when fewer survive. The [security argument](../security/README.md#compute-accounting-with-spot) prices the surviving bits jointly.
+The [sampling design](protocols/proof/Sampling.lean) maps the first challenge to stage-one blocks and the two challenges together to stage-two blocks. Each parent can have a different number of children. One challenge can select several children. Repeating a challenge in a list increases its probability. Selecting the same child twice on that challenge buys nothing.
 
-In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Period.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
+[Compute accounting](protocols/accounting/compute/Compute.lean) fixes two public parameters. `minSurvivors` sets how many positions must retain all their prerequisites. `error` bounds the probability of overlooking a deficit. The built-in check uses one distinct position per first challenge and counts how often each child is selected. It rejects duplicate positions, empty prerequisites and empty refinements. The verifier must also recognize the design and its prerequisites from the declaration, and SPOT must sample accordingly. The [security argument](../security/README.md#compute-accounting-with-spot) explains the count and the separate cost of recovering the remaining computation.
+
+In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Run.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. An error limit of $3/4$ allows this design. A limit of $5/8$ rules it out. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
 
 ## What to check
 
 Run these commands from `experimental/` with Lean 4.34.0.
 
 * `bash check.sh --core` builds this directory alone and replays its declarations.
-* `bash check.sh --rounds` adds [composition checks](../evidence/Examples/Rounds/Composition.lean) and a [four-party period](../evidence/Examples/Rounds/Period.lean). The [input declarations](../evidence/Examples/Rounds/Matrix.lean) and recorded provider serve both direct and recursive SPOT.
+* `bash check.sh --rounds` adds [composition checks](../evidence/Examples/Rounds/Composition.lean) and a [four-party period](../evidence/Examples/Rounds/Period.lean). The [input declarations](../evidence/Examples/Rounds/Matrix.lean) and [recorded provider](../evidence/Examples/Rounds/Run.lean) serve both direct and recursive SPOT.
 
 The [period theorem](../security/Proofs/Period.lean) uses the Core runtime. The [matrix proof](../evidence/Examples/Agreement.lean) follows the direct period from its final decision to each check's actual inputs. The examples disclose openings and use recorded measurements. Freshness, authentic timing, transport and the security of the supplied proof system need separate justification.

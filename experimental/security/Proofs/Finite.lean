@@ -3,6 +3,12 @@ import security.Definitions.Finite
 namespace Verity
 variable {Run : Type}
 namespace hits
+theorem restrict (runs : List Run) (event : Run → Prop) :
+    hits runs event = hits runs (fun w => w ∈ runs ∧ event w) := by
+  apply List.countP_congr
+  intro w mem
+  simp [mem]
+
 theorem count (runs : List Run) {event : Run → Prop} (test : Run → Bool)
     (agrees : ∀ w, event w ↔ test w = true) :
     hits runs event = runs.countP test := by
@@ -38,6 +44,31 @@ theorem union {I : Type} (runs : List Run) (indices : List I)
     simp only [List.map_cons, List.sum_cons]
     exact Nat.le_trans (split runs (fun w h => by simpa using h))
       (Nat.add_le_add small.1 (ih small.2))
+
+/-- A second check may depend on the first transcript. Its bound must
+    hold for every surviving prefix on the full list of fresh choices.
+    An inactive suffix gets the full length, hence no extra credit. -/
+theorem sequential {R : Type} (runs : List Run) (fresh : List R)
+    (first : Run → Prop) (one : Run × R → Prop) {k l : Nat}
+    (before : hits runs first ≤ k)
+    (requires : ∀ w, one w → first w.1)
+    (after : ∀ x, first x → hits fresh (fun y => one (x,y)) ≤ l) :
+    hits (runs.flatMap fun x => fresh.map (Prod.mk x)) one ≤ k * l := by
+  classical
+  refine Nat.le_trans ?_ (Nat.mul_le_mul_right l before)
+  clear before
+  induction runs with
+  | nil => simp [hits]
+  | cons x xs ih =>
+    have step : hits fresh (fun y => one (x,y)) ≤ (if first x then l else 0) := by
+      split
+      · exact after x ‹_›
+      · have absent (y : R) : ¬one (x,y) := fun yes => ‹¬first x› (requires _ yes)
+        simp [hits,absent]
+    unfold hits at *
+    rw [List.flatMap_cons,List.countP_append,List.countP_map,List.countP_cons,
+      Nat.add_mul,Nat.add_comm]
+    by_cases hx : first x <;> simpa [Function.comp_def,hx] using Nat.add_le_add ih step
 end hits
 end Verity
 namespace Verity.Accounting

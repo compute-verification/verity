@@ -41,7 +41,7 @@ Keep a single placement and copy schedule for all claims about a given run. The 
 
 ## The adaptive matrix result
 
-[Learning.adaptive](Training/Adaptive.lean) allows a different circuit, placement and copy schedule per run. It assumes that every counted trial meets [the joint requirements](Accounting/Enforced.lean). The [channel bound](Accounting/Receiver.lean) gives at most 2²⁰² distinct delivery histories of 256 bits each. Applying this to one prover requires both a realization of the exchange and justification of those requirements.
+[Learning.adaptive](../../evidence/Proofs/Training/Adaptive.lean) allows a different circuit, placement and copy schedule per run. It assumes that every counted trial meets [the joint requirements](../../evidence/Proofs/Accounting/Enforced.lean). The [channel bound](../../evidence/Proofs/Accounting/Receiver.lean) gives at most 2²⁰² distinct delivery histories of 256 bits each. Applying this to one prover requires both a realization of the exchange and justification of those requirements.
 
 Let Z be additional information with at most K possibilities. Require that equal frames and Z imply equal five-byte replies, and, for the same store, equal predictors. These two implications specify what the hardware model must justify. They allow arbitrary internal variation that has no additional observable effect.
 
@@ -67,7 +67,7 @@ For any number of ticks, one sufficient condition is a single function shared ac
 
 * Use the actual ordered contents and incoming bits from the same pebbling as the resource claims. Include lengths. If the addresses, local inputs, timing or control supply additional information, make that information explicit in otherInputs.
 * [Accounting.by_tick](Accounting/Local.lean) proves that matching starting contents and matching inputs through the first k ticks imply the same outputs during those ticks and the same contents at the next cut. Later inputs may differ. The proof also covers k = 0.
-* [Learning.local_observations](Training/Adaptive.lean) applies this to 32 ticks. Fixed functions recover the replies from the outputs and the predictor from those outputs and the store. Take Z to be the starting contents together with the other inputs. Count their joint possibilities once. The [512-gate example](../../evidence/adaptive.lean) checks the case K = 1.
+* [Learning.local_observations](../../evidence/Proofs/Training/Adaptive.lean) applies this to 32 ticks. Fixed functions recover the replies from the outputs and the predictor from those outputs and the store. Take Z to be the starting contents together with the other inputs. Count their joint possibilities once. The [512-gate example](../../evidence/adaptive.lean) checks the case K = 1.
 
 On real hardware the remaining obligation is to justify the step equation and the size of Z. A legal pebbling checks the data dependencies for each realized circuit. By itself it places no limit on the information carried by the choice of instructions across runs.
 

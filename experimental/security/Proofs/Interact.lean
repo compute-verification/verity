@@ -18,6 +18,13 @@ def Follows (v : Party) (reply : Reply I) : Prop :=
 theorem run_follows (v : Party) (provide : Provider I (Except String)) :
     Follows v fun _ (r : Round I) xs => r.respond provide xs := fun _ _ _ => ⟨provide,rfl⟩
 
+/-- A schedule is valid when every round reads only earlier positions. -/
+theorem Protocol.valid_iff (g : Protocol I) (k : Nat) :
+    g.valid k = true ↔ ∀ i r, g[i]? = some r → ∀ j ∈ r.dependencies, j < k + i := by
+  simp only [Protocol.valid,List.all_eq_true,decide_eq_true_eq,Prod.forall,
+    List.mk_mem_zipIdx_iff_getElem?]
+  exact ⟨fun h i r => h r i,fun h r i => h i r⟩
+
 variable {reply : Reply I}
 
 private theorem step_ok {h m : History} {r : Round I} (ran : Protocol.step reply h r = .ok m) :
@@ -44,39 +51,84 @@ theorem steps_extend {g : Protocol I} {h m : History} (ran : g.foldlM (Protocol.
       refine ⟨by rw [size, Array.size_push, List.length_cons]; omega,fun i lt => ?_⟩
       rw [keep i (by rw [Array.size_push]; omega), Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
 
+/-- Each entry of a completed fold is its round's dispatch on the entries
+    before it. -/
+theorem fold_entry : ∀ (g : Protocol I) (h m : History), g.foldlM (Protocol.step reply) h = .ok m →
+    ∀ (k : Nat) (lt : k < g.length), ∃ x,
+      g[k].dispatch (reply (h.size + k) g[k]) (fun i => if i < h.size + k then m[i]?.join else none) = .ok x ∧
+        m[h.size + k]? = some x
+  | [], _, _, _, k, lt => absurd lt (Nat.not_lt_zero k)
+  | r :: g, h, m, ran, k, lt => by
+    rw [List.foldlM_cons] at ran
+    cases first : Protocol.step reply h r with
+    | error e => rw [first] at ran; contradiction
+    | ok next =>
+      rw [first] at ran
+      obtain ⟨x,out,rfl⟩ := step_ok first
+      obtain ⟨-,keep⟩ := steps_extend ran
+      cases k with
+      | zero =>
+        have same : (fun i => if i < h.size + 0 then m[i]?.join else none) = fun i => h[i]?.join := by
+          funext i
+          by_cases hi : i < h.size
+          · rw [Nat.add_zero, ite_eq_left hi, keep i (by rw [Array.size_push]; omega), Array.getElem?_push_lt hi,
+              Array.getElem?_eq_getElem hi]
+          · rw [Nat.add_zero, ite_eq_right hi, Array.getElem?_eq_none (by omega)]; rfl
+        refine ⟨x,?_,by rw [Nat.add_zero, keep h.size (by rw [Array.size_push]; omega), Array.getElem?_push_size]⟩
+        rw [List.getElem_cons_zero, same]
+        exact out
+      | succ k =>
+        obtain ⟨y,sent,last⟩ := fold_entry g (h.push x) m ran k (by simpa using lt)
+        rw [Array.size_push] at sent last
+        rw [List.getElem_cons_succ, show h.size + (k + 1) = h.size + 1 + k by omega]
+        exact ⟨y,sent,last⟩
+
+/-- Each entry of a completed run is its round's dispatch on the entries
+    before it. -/
+theorem interact_entry {g : Protocol I} {m : History} (ran : Protocol.interact g reply = .ok m) {k : Nat}
+    {r : Round I} (at_ : g[k]? = some r) : ∃ x,
+      r.dispatch (reply k r) (fun i => if i < k then m[i]?.join else none) = .ok x ∧ m[k]? = some x := by
+  unfold Protocol.interact at ran
+  split at ran
+  case isFalse => contradiction
+  obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
+  simpa using fold_entry g #[] m ran k lt
+
 /-- A completed run has a valid schedule, and its last entry is the last
     round's dispatch on the entries before it. -/
 theorem interact_last {g : Protocol I} {r : Round I} {m : History}
     (ran : Protocol.interact (g ++ [r]) reply = .ok m) :
     (∀ a ∈ r.dependencies, a < g.length) ∧
       ∃ x, r.dispatch (reply g.length r) (fun i => m[i]?.join) = .ok x ∧ m[g.length]? = some x := by
-  unfold Protocol.interact at ran
-  split at ran
-  case isFalse => contradiction
-  rename_i valid
   have early : ∀ a ∈ r.dependencies, a < g.length := by
-    intro a mem
-    have all := List.all_eq_true.mp valid (r,g.length) (List.mem_zipIdx_iff_getElem?.mpr (by simp))
-    simpa using List.all_eq_true.mp all a mem
-  refine ⟨early,?_⟩
-  rw [List.foldlM_append] at ran
-  cases before : g.foldlM (Protocol.step reply) #[] with
-  | error e => rw [before] at ran; contradiction
-  | ok h =>
-    rw [before] at ran
-    have size : h.size = g.length := by simpa using (steps_extend before).1
-    have final : Protocol.step reply h r = .ok m := by
-      change [r].foldlM (Protocol.step reply) h = .ok m at ran
-      simpa using ran
-    obtain ⟨x,sent,rfl⟩ := step_ok final
-    have same : r.dependencies.mapM (fun i => (h.push x)[i]?.join) = r.dependencies.mapM fun i => h[i]?.join :=
-      r.read_eq fun i mem => by
-        have lt : i < h.size := size ▸ early i mem
-        rw [Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
-    refine ⟨x,?_,by rw [← size, Array.getElem?_push_size]⟩
-    rw [← size, ← sent]
-    unfold Round.dispatch
-    rw [same]
+    unfold Protocol.interact at ran
+    split at ran
+    case isFalse => contradiction
+    rename_i valid
+    simpa using (Protocol.valid_iff (g ++ [r]) 0).mp (by simpa using valid) g.length r (by simp)
+  obtain ⟨x,sent,last⟩ := interact_entry ran (k := g.length) (r := r) (by simp)
+  refine ⟨early,x,?_,last⟩
+  unfold Round.dispatch at sent ⊢
+  rw [r.read_eq (g := fun i => if i < g.length then m[i]?.join else none) fun i mem => (ite_eq_left (early i mem)).symm]
+  exact sent
+
+/-- Each entry of a list that a partial function reads whole. -/
+theorem mapM_get {α β : Type} {f : α → Option β} : ∀ {l : List α} {ys : List β}, l.mapM f = some ys →
+    ∀ (i : Nat) (lt : i < l.length), ∃ y, f l[i] = some y ∧ ys[i]? = some y
+  | [], _, _, i, lt => absurd lt (Nat.not_lt_zero i)
+  | a :: l, ys, h, i, lt => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | none => simp [ha] at h
+    | some y =>
+      cases hl : l.mapM f with
+      | none => simp [ha, hl] at h
+      | some zs =>
+        have : ys = y :: zs := by simpa [ha, hl] using h.symm
+        subst this
+        cases i with
+        | zero => exact ⟨y,ha,rfl⟩
+        | succ i => simpa using mapM_get hl i (by simpa using lt)
 
 private theorem mapM_none {α β : Type} {f : α → Option β} {l : List α} {a : α} (mem : a ∈ l) (h : f a = none) :
     l.mapM f = none := by
@@ -127,5 +179,32 @@ theorem verdict_absent_of (honest : Follows v reply)
     {i : Nat} (read : i ∈ args) (omitted : m[i]?.join = none) : m[g.length]?.join = none := by
   rw [verdict_eq honest ran, mapM_none read omitted]
   rfl
+
+/-! ## Valid schedules -/
+
+namespace Protocol
+
+private theorem all_zipIdx {α : Type 1} (l : List α) (k : Nat) (f : α × Nat → Bool) :
+    (l.zipIdx k).all f = l.zipIdx.all fun (a,i) => f (a,k+i) := by
+  induction l generalizing k f with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.zipIdx_cons, List.zipIdx_cons, List.all_cons, List.all_cons, ih (k+1), ih (0+1)]
+    simp [Nat.add_assoc, Nat.add_comm 1]
+
+/-- A protocol is valid when each part is, the later one after the earlier. -/
+theorem valid_append (g h : Protocol I) (n : Nat) :
+    (g ++ h).valid n = (g.valid n && h.valid (n + g.length)) := by
+  unfold valid
+  rw [List.zipIdx_append, List.all_append]
+  congr 1
+  exact (all_zipIdx h (0 + g.length) _).trans (by simp [Nat.add_assoc])
+
+end Protocol
+
+/-- A closing verdict is valid when it reads only what came before it. -/
+theorem valid_verdict (v : Party) (args : List Nat) (check : List Message → Bool) (n : Nat) :
+    Protocol.valid ([verdict v args check] : Protocol I) n = args.all (· < n) := by
+  simp [Protocol.valid, verdict]
 
 end Rounds

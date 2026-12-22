@@ -2,6 +2,7 @@ import Commitments.FV3
 import verity.protocols.proof.SPOT
 import evidence.Constructions.Subset
 import evidence.Constructions.Flock.Session
+import security.Definitions.Protocols.Layout
 import evidence.Constructions.Flock.Statement
 
 /-! Flock as the base argument of Core's two-stage SPOT. A stage-one block
@@ -17,6 +18,126 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock
 open Lean (Json)
+open Verity.Security
+
+/-! ## The chain as a circuit
+
+Flock relates no instance to another, so this circuit is SPOT's: the
+declared computation whose blocks the two stages sample. That the second
+instance of a block reads the first's output holds only through the one
+commitment both statements list. -/
+
+/-- Instances 2j and 2j+1 of a netlist as block j. The second has no first
+    port of its own: where its rows would read it, they read the output of
+    the first. -/
+structure Chain where
+  wiring : Wiring
+  /-- positions 1 to `first` are the first port -/
+  first : Nat
+  /-- the positions of the output, in the order of its port -/
+  out : Array Nat
+
+namespace Chain
+/-- The second instance of a block. -/
+def fed (h : Nat) : Bool := h % 2 == 1
+
+variable (c : Chain)
+
+/-- The first gate of instance h. A fed instance is shorter by its first port. -/
+def base (h : Nat) : Nat := h*c.wiring.stride - (h/2)*c.first
+
+/-- A position within instance h as a gate of the chain. -/
+def place (h i : Nat) : Nat :=
+  if fed h && i != 0 then
+    if i ≤ c.first then c.base (h-1) + c.out.getD (i-1) 0 else c.base h + (i - c.first)
+  else c.base h + i
+
+/-- The instance of a gate and its position there. -/
+def locate (g : Nat) : Nat × Nat :=
+  let period := 2*c.wiring.stride - c.first
+  let r := g % period
+  if r < c.wiring.stride then (2*(g/period),r)
+  else (2*(g/period)+1,if r == c.wiring.stride then 0 else r - c.wiring.stride + c.first)
+
+/-- n instances in pairs. Each gate is the netlist's at its position. -/
+def circuit (n : Nat) : CircuitDescription Op where
+  size := c.base n
+  gate g := c.wiring.gate (c.place (c.locate g.val).1) g.val (c.locate g.val).2
+  outputCount := 0
+  output := Fin.elim0
+
+end Chain
+
+/-- The chain of a table of three rows: two inputs and an output. -/
+def Table.chain (t : Table) : Chain :=
+  ⟨t.wiring,(t.rows.head?.map (·.gates.length)).getD 0,((t.rows.getLast?.map (·.gates)).getD []).toArray⟩
+
+/-- Block j is instances 2j and 2j+1. Its stage-one ports are the first
+    instance's inputs, then the second's own input and its output. Its
+    stage-two port is the value between them. A child's ports are in the
+    order of Flock's table: inputs, then the output. -/
+def pairs (blocks : Nat) : TwoStage.Shape :=
+  ⟨blocks,2,4,1,fun k => if k.val = 0 then [.one 0,.one 1,.two 0] else [.two 0,.one 2,.one 3]⟩
+
+/-- The layout of a table's chain. The slot of a row is its row in Flock's
+    public file. A fed instance's first row is the row before it, the output
+    of the instance it reads. -/
+def Table.layout (t : Table) : V (TwoStage.Layout (t.chain.circuit t.population)) := do
+  let c := t.chain
+  let blocks := t.population / 2
+  let width := t.rows.length
+  unless t.population == 2*blocks && width == 3 && c.out.size == c.first &&
+      t.rows.head?.map (·.gates) == some ((List.range c.first).map (· + 1)) do
+    throw "SPOT: not a chain of pairs"
+  let slot := fun (h p : Nat) => if Chain.fed h && p == 0 then h*width - 1 else h*width + p
+  let port := fun (h p : Nat) => do
+    let some r := t.rows[p]? | throw "SPOT: no such row"
+    let gates ← r.gates.mapM fun i =>
+      if lt : c.place h i < (c.circuit t.population).size then pure (⟨_,lt⟩ : (c.circuit t.population).Gate)
+      else throw "SPOT: a port outside the chain"
+    pure (⟨slot h p,gates⟩ : Port (c.circuit t.population).Gate)
+  let block ← (List.range blocks).toArray.mapM fun j => do
+    return (← port (2*j) 0,← port (2*j) 1,← port (2*j+1) 1,← port (2*j+1) 2,← port (2*j) 2)
+  -- the row of a position within an instance
+  let mut row := Array.replicate c.wiring.stride none
+  for (r,p) in t.rows.zipIdx do
+    for i in r.gates do row := row.set! i (some p)
+  let rows := row
+  return {
+    toShape := pairs blocks
+    owner := fun g =>
+      let h := (c.locate g.val).1
+      if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
+    one := fun j => match block[j.val]? with
+      | some (x,c,c',z,_) => [x,c,c',z]
+      | none => []
+    two := fun j => match block[j.val]? with
+      | some (_,_,_,_,y) => [y]
+      | none => []
+    slot := fun g =>
+      let (h,i) := c.locate g.val
+      (rows.getD i none).map (slot h) }
+
+/-- Commitment q of a commitment message. -/
+def entry (message : ByteArray) (q : Nat) : ByteArray := message.extract (128*q) (128*(q+1))
+
+/-- The statement of child k of block i under the two commitment
+    messages: its gates, and its ports with the stage-one commitments of
+    its block and the stage-two commitments. -/
+def selected {D : CircuitDescription Op} (L : TwoStage.Layout D) (stageOne stageTwo : ByteArray)
+    (i : Fin L.blocks) (k : Fin L.children) : CircuitStatement D rowCommitment :=
+  L.statement rowCommitment (fun j q => bitsOf 1024 (entry stageOne (L.ones*j.val+q)))
+    (fun q => bitsOf 1024 (entry stageTwo q)) i k
+
+/-- Its commitments, in order, are the ones the shape selects from the
+    two messages: what the verifier writes into Flock's public file. -/
+theorem selected_commitments {D : CircuitDescription Op} (L : TwoStage.Layout D) (ok : L.sized = true)
+    (stageOne stageTwo : ByteArray) (i : Fin L.blocks) (k : Fin L.children) :
+    (selected L stageOne stageTwo i k).ports.map (·.2) =
+      (L.select (entry stageOne) (entry stageTwo) i k).map (bitsOf 1024) :=
+  L.commitments ok (bitsOf 1024) (entry stageOne) (entry stageTwo) i k
+
+/-! ## The protocol -/
 
 /-- A Flock public file: its header line and one 128-byte commitment per
     instance and row. -/
@@ -70,7 +191,7 @@ structure Registered where
 namespace Registered
 variable (r : Registered)
 
-def shape : TwoStage.Shape := chain r.blocks
+def shape : TwoStage.Shape := pairs r.blocks
 
 /-- The block and the child that the two challenges select. -/
 def sample (first : ByteArray) (second : Rounds.Message) : V (Fin r.shape.blocks × Fin r.shape.children) := do
@@ -116,10 +237,12 @@ def decision (messages : List Rounds.Message) : V Unit := do
   Argument.decision (← r.setting stageOne stageTwo i k) rest
 
 /-- Flock's rounds at `next` onward, then the verdict over the parent's
-    statement and every one of those rounds. -/
+    statement and every one of those rounds. The prover's replies read the
+    parent's statement, which it sent or was sent, and Flock's own earlier
+    rounds. -/
 def base (next : Nat) (_samples statement : List Nat) : Rounds.Protocol Ask :=
   let turns := r.schedule.turns
-  interactionFrom next turns ++
+  interactionFrom statement next turns ++
     [Rounds.verdict "verifier" (statement ++ List.range' next turns.length) fun ms => (r.decision ms).isOk]
 
 /-- The prover's stage-one commitment, then Core's SPOT. The prover's
@@ -130,63 +253,27 @@ def protocol : Rounds.Protocol Ask :=
 
 section Laws
 
-/-- Every round of the protocol but its verdict. -/
-def rounds : Rounds.Protocol Ask :=
-  [⟨"prover",[],.ask (.reply 0),fun m _ => some m,false⟩,
-   Rounds.challenge "verifier" [0] (.coins 1),
-   ⟨"prover",[1],.ask (.reply 2),fun x xs => xs.head?.bind fun _ => some x,false⟩,
-   Rounds.challenge "verifier" [2] (.coins 3)] ++ interactionFrom 4 r.schedule.turns
+/-- The position of the verdict: after the parent's four messages and Flock's. -/
+def last : Nat := 4 + r.schedule.turns.length
 
 /-- The messages the verdict reads: the parent's four, then Flock's. -/
 def reads : List Nat := [0,1,2,3] ++ List.range' 4 r.schedule.turns.length
 
-theorem protocol_eq :
-    r.protocol = r.rounds ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk] := by
-  simp [protocol, rounds, base, reads, Rounds.spot]
-
-theorem length : r.rounds.length = 4 + r.schedule.turns.length := by
-  simp [rounds, interactionFrom]; omega
-
-theorem early : ∀ a ∈ r.reads, a < r.rounds.length := by
-  intro a mem
-  simp only [reads, List.mem_append, List.mem_range'_1] at mem
-  rw [r.length]
-  rcases mem with small | ⟨_,lt⟩
-  · simp at small; omega
-  · omega
+/-- The protocol ends in its one verdict, at `last`. -/
+theorem protocol_eq : ∃ g : Rounds.Protocol Ask, g.length = r.last ∧
+    r.protocol = g ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk] := by
+  refine ⟨r.protocol.dropLast,?_,?_⟩
+  · simp [protocol, base, Rounds.spot, last, interaction_length]; omega
+  · simp [protocol, base, reads, Rounds.spot, List.dropLast_cons_of_ne_nil]
 
 theorem valid : r.protocol.valid = true := by
-  rw [r.protocol_eq]
-  apply List.all_eq_true.mpr
-  rintro ⟨round,i⟩ mem
-  rw [List.mem_zipIdx_iff_getElem?] at mem
-  apply List.all_eq_true.mpr
-  intro j hj
-  simp only [Nat.zero_add, decide_eq_true_eq]
-  by_cases lt : i < r.rounds.length
-  · rw [List.getElem?_append_left lt] at mem
-    by_cases small : i < 4
-    · simp only [rounds] at mem
-      rw [List.getElem?_append_left (by simpa using small)] at mem
-      match i, small with
-      | 0, _ | 1, _ | 2, _ | 3, _ =>
-        simp [Rounds.challenge] at mem; subst mem; simp at hj <;> omega
-    · simp only [rounds] at mem
-      rw [List.getElem?_append_right (by simp; omega)] at mem
-      simp only [interactionFrom, List.getElem?_map, List.getElem?_zipIdx, List.length_cons,
-        List.length_nil] at mem
-      obtain ⟨t,_,rfl⟩ := Option.map_eq_some_iff.mp (by simpa using mem)
-      cases t <;> (simp only [Turn.round] at hj; have := before_lt hj; omega)
-  · rw [List.getElem?_append_right (by omega)] at mem
-    have zero : i - r.rounds.length = 0 := by
-      by_cases h : i - r.rounds.length = 0
-      · exact h
-      · obtain ⟨k,hk⟩ := Nat.exists_eq_succ_of_ne_zero h
-        simp [hk] at mem
-    simp only [zero, List.getElem?_cons_zero, Option.some.injEq] at mem
-    subst mem
-    have := r.early j (by simpa [Rounds.verdict] using hj)
-    omega
+  have turns := interaction_valid (turns := r.schedule.turns) [0,1,2,3] 4 (by simp)
+  change Rounds.Protocol.valid ([_] ++ ([_,_,_] ++ (interactionFrom [0,1,2,3] 4 r.schedule.turns ++ [_]))) 0 = true
+  simp only [Rounds.Protocol.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
+    turns, interaction_length, Bool.and_eq_true, Bool.true_and]
+  refine ⟨by simp [Rounds.Protocol.valid],by simp [Rounds.Protocol.valid, Rounds.challenge],?_⟩
+  simp
+  omega
 
 /-- The statement set up for a child is Flock's for one instance, 2i+k,
     of the registered circuit, on the public file that carries the child's
@@ -252,21 +339,18 @@ theorem setting_eq {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k :
 
 /-- Any prover: its replies are arbitrary and the verifier follows the
     protocol. A verdict of one means the two commitments and the two
-    challenges arrived, the challenges select block i and child k, and the
-    repository's verifier accepted the record written from Flock's messages
-    for the statement set up for that child alone: `setting` on the two
-    commitments, i and k. -/
+    challenges arrived, the challenges select block i and child k, and
+    Flock's verifier accepted Flock's messages for the statement set up for
+    that child alone: `setting` on the two commitments, i and k. -/
 theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.rounds.length]?.join = some [true]) :
+    (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.last]?.join = some [true]) :
     ∃ d c m e rest stageOne first stageTwo i k s,
       r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: m :: e :: rest) ∧
       toBytes d = some stageOne ∧ toBytes c = some first ∧ toBytes m = some stageTwo ∧
-      r.sample first e = .ok (i,k) ∧ r.setting stageOne stageTwo i k = .ok s ∧
-      ∃ bytes proofs text spec t, rest.mapM toBytes = some bytes ∧ record s bytes.toArray proofs = .ok text ∧
-        Plain.setup s.profile s.sample = .ok (spec,t) ∧
-        _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
-  rw [r.protocol_eq] at ran
-  obtain ⟨ms,read,ok⟩ := (Rounds.verdict_one_of honest ran).mp one
+      r.sample first e = .ok (i,k) ∧ r.setting stageOne stageTwo i k = .ok s ∧ Accepts s rest := by
+  obtain ⟨g,length,shape⟩ := r.protocol_eq
+  rw [shape] at ran
+  obtain ⟨ms,read,ok⟩ := (Rounds.verdict_one_of honest ran).mp (length ▸ one)
   cases e : r.decision ms with
   | error => rw [e] at ok; cases ok
   | ok =>
@@ -285,18 +369,19 @@ theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (hones
       rename_i stageTwo three
       obtain ⟨⟨i,k⟩,sampled,e⟩ := bind_ok e
       obtain ⟨s,set,e⟩ := bind_ok e
-      obtain ⟨bytes,proofs,text,spec,t,flock⟩ := decision_ok (s := s) (messages := rest) (by rw [e]; rfl)
       exact ⟨d,c,m,second,rest,stageOne,first,stageTwo,i,k,s,read,one,two,three,sampled,set,
-        bytes,proofs,text,spec,t,flock⟩
+        decision_ok (by rw [e]; rfl)⟩
 
 /-- An omitted commitment, challenge or Flock message leaves no verdict. -/
 theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
     (ran : Rounds.Protocol.interact r.protocol reply = .ok h)
-    {i : Nat} (lt : i < r.rounds.length) (omitted : h[i]?.join = none) : h[r.rounds.length]?.join = none := by
-  rw [r.protocol_eq] at ran
+    {i : Nat} (lt : i < r.last) (omitted : h[i]?.join = none) : h[r.last]?.join = none := by
+  obtain ⟨g,length,shape⟩ := r.protocol_eq
+  rw [shape] at ran
+  rw [← length]
   refine Rounds.verdict_absent_of honest ran ?_ omitted
   simp only [reads, List.mem_append, List.mem_range'_1]
-  rw [r.length] at lt
+  unfold last at lt
   by_cases small : i < 4
   · left; simp; omega
   · right; omega

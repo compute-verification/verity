@@ -8,12 +8,13 @@ import Proofs.Flock.VBridge.Unit
 `Placed t S` (`Executable.lean`) for `S` the block R1CS of an accepted statement `st` (`Layout.model`) and `t`
 the table the executable reads of it.
 
-* `Reads t st source`: what `t` holds of `st`'s circuit. Its instances are independent, each
-  `units_per_vu` copies of the unit net below its constant; a computed row reads the net's row, each column
-  at its position in the instance and the net's constant at position `0`; input row `r` of unit `u` reads the
-  input position `source u r`, and is a free column where there is none.
-* `InputsCopy source msg`: in every satisfying witness, an input row of a unit slot that reads position `p`
-  carries what the column `msg g p` carries. This is Δ's copies into the unit's leaf ports.
+* `Reads t st source`: what `t` holds of `st`'s circuit. An instance is `units_per_vu` copies of the unit net
+  below its constant; a computed row reads the net's row, each column at its position in the instance and
+  the net's constant at position `0`; input row `r` of unit `u` reads the input position `source u r`, and is
+  claimed false where there is none.
+* `InputsCopy source msg`: in every satisfying witness, input row `r` of every unit slot carries what the
+  column `msg g p` of its source `p` carries, and `0` where it has no source. This is Δ's copies into the
+  unit's leaf ports with the forced-zero rows.
 * `placed`: `Placed t (L.model regs)` for a flat unit. Instance `h`, the `k`-th of the table, is template
   instance `k % g` of block `k / g`; its constant is the pin, input position `p` is at `msg (k % g) p`, and
   row `r` of unit `u` is at column `r` of unit slot `(k % g) · units_per_vu + u`.
@@ -35,22 +36,21 @@ variable {t : Table} {st : Stmt}
 def unitPosition (t : Table) (constPos u c : ℕ) : ℕ :=
   if c = constPos then 0 else 1 + t.wiring.inputs + u * t.wiring.rows + c
 
-/-- **What the executable's table reads of an accepted statement's circuit.** Its instances are independent,
-each `units_per_vu` copies of the unit net's rows below its constant. Input row `r` of unit `u` reads the
-input position `source u r`, and is a free column where there is none; a computed row reads the net's row. -/
+/-- **What the executable's table reads of an accepted statement's circuit.** An instance is `units_per_vu`
+copies of the unit net's rows below its constant. Input row `r` of unit `u` reads the input position
+`source u r` twice, or nothing; a computed row reads the net's row. -/
 structure Reads (t : Table) (st : Stmt) (source : ℕ → ℕ → Option ℕ) : Prop where
-  unchained : t.wiring.chained = false
   units : t.wiring.units = st.c.upv
   rows : t.wiring.rows = st.c.unit.constPos
   /-- the table's instances fit the statement's blocks -/
   count : t.ids.length ≤ st.c.g * 2 ^ (st.m - st.c.kLog)
   input : ∀ u < st.c.upv, ∀ r < st.c.unit.inWords * WORD,
-    t.wiring.row u r = (source u r).map fun p => ([p], [p])
+    t.wiring.row u r = ((source u r).toList, (source u r).toList)
   /-- a source is an input position -/
   port : ∀ u < st.c.upv, ∀ r < st.c.unit.inWords * WORD, ∀ p, source u r = some p → 0 < p ∧ p ≤ t.wiring.inputs
   computed : ∀ u < st.c.upv, ∀ r, st.c.unit.inWords * WORD ≤ r → r < st.c.unit.constPos →
     t.wiring.row u r =
-      some ((st.c.unit.a.row r).toList.map (unitPosition t st.c.unit.constPos u),
+      ((st.c.unit.a.row r).toList.map (unitPosition t st.c.unit.constPos u),
         (st.c.unit.b.row r).toList.map (unitPosition t st.c.unit.constPos u))
 
 /-- **Copy `u` of template instance `g` satisfies the unit's rows**, with its constant at one, at the copy's
@@ -69,13 +69,14 @@ theorem unit_rows (L : FlockSoundness.Layout st) (regs : List (Region st.c.kLog 
 
 variable (L : FlockSoundness.Layout st) (regs : List (Region st.c.kLog (st.m - st.c.kLog)))
 
-/-- **The unit inputs carry their sources.** In every block of a satisfying witness, an input row of a unit
-of template instance `g` that reads input position `p` carries what the column `msg g p` carries. -/
+/-- **The unit inputs carry their sources.** In every block of a satisfying witness, input row `r` of unit `u`
+of template instance `g` carries what the column `msg g p` of its source `p` carries, and `0` without one. -/
 def InputsCopy (source : ℕ → ℕ → Option ℕ) (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) : Prop :=
-  ∀ z : Witness (L.model regs).m, (L.model regs).Satisfies z → ∀ (o : Fin (2 ^ (L.model regs).nbl)) (g u r p : ℕ),
-    g < st.c.g → u < st.c.upv → r < st.c.unit.inWords * WORD → source u r = some p →
+  ∀ z : Witness (L.model regs).m, (L.model regs).Satisfies z → ∀ (o : Fin (2 ^ (L.model regs).nbl)) (g u r : ℕ),
+    g < st.c.g → u < st.c.upv → r < st.c.unit.inWords * WORD →
     ∀ x : Fin (2 ^ (L.model regs).kLog), x.val = st.c.unitRange.slot (g * st.c.upv + u) + r →
-      bit ((L.model regs).block z o x) = bit ((L.model regs).block z o (msg g p))
+      bit ((L.model regs).block z o x) =
+        ((source u r).map fun p => bit ((L.model regs).block z o (msg g p))).getD false
 
 /-- **The column of a position of template instance `g`**: the pin, an input position's message column, or a
 unit slot's row. -/
@@ -119,7 +120,6 @@ their sources. -/
 noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Option ℕ} (hr : Reads t st source)
     {msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)} (hin : InputsCopy L regs source msg) :
     Placed t (L.model regs) where
-  unchained := hr.unchained
   addr := addr L regs t msg
   one z hz h _ := by
     have h1 := hz.2.1 (Fin.ofNat _ (t.ids.idxOf h / st.c.g))
@@ -127,7 +127,7 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
     unfold column
     rw [ite_eq_left rfl, h1]
     rfl
-  row z hz h hh u hu r hrow a b hab := by
+  row z hz h hh u hu r hrow := by
     rw [hr.units] at hu
     have hrc : r < st.c.unit.constPos := hr.rows ▸ hrow
     have hk : t.ids.idxOf h < st.c.g * 2 ^ (st.m - st.c.kLog) :=
@@ -149,22 +149,19 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
             (L.col regs hg ((unitRows st L.unit_built).stackCol st.c.upv hu c))) := fun c hc => by
       rw [hval, column_row msg _ u (hr.rows ▸ hc), col_stackCol_flat ht hg hu c]
     by_cases hin' : r < st.c.unit.inWords * WORD
-    · rw [hr.input u hu r hin'] at hab
-      rcases hs : source u r with _ | p
-      · rw [hs] at hab
-        cases hab
-      rw [hs] at hab
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hab)
-      obtain ⟨hp0, hp1⟩ := hr.port u hu r hin' p hs
-      have hlt : st.c.unitRange.slot (t.ids.idxOf h % st.c.g * st.c.upv + u) + r < 2 ^ (L.model regs).kLog :=
+    · have hlt : st.c.unitRange.slot (t.ids.idxOf h % st.c.g * st.c.upv + u) + r < 2 ^ (L.model regs).kLog :=
         L.unit_slot_lt (L.slot_lt hg hu) (lt_of_lt_of_le hin' (L.fit st.c.unitNet).2)
-      rw [hval, column_row msg _ u hrow,
-        hin z hz _ _ u r p hg hu hin' hs _ (by rw [Fin.val_ofNat, Nat.mod_eq_of_lt hlt])]
-      simp only [Boolean.xorSum, List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false,
-        Bool.and_self]
-      rw [hval]
-      unfold column
-      rw [ite_eq_right (by omega), ite_eq_left hp1]
+      rw [hval, column_row msg _ u hrow, hr.input u hu r hin',
+        hin z hz _ _ u r hg hu hin' _ (by rw [Fin.val_ofNat, Nat.mod_eq_of_lt hlt])]
+      cases hs : source u r with
+      | none => rfl
+      | some p =>
+        obtain ⟨hp0, hp1⟩ := hr.port u hu r hin' p hs
+        simp only [Boolean.xorSum, Option.toList_some, List.map_cons, List.map_nil, List.foldr_cons,
+          List.foldr_nil, Bool.xor_false, Bool.and_self, Option.map_some, Option.getD_some]
+        rw [hval]
+        unfold column
+        rw [ite_eq_right (by omega), ite_eq_left hp1]
     · have hi : r - (unitRows st L.unit_built).nIn < (unitRows st L.unit_built).nComp := by omega
       have hcomp : ((unitRows st L.unit_built).comp ⟨_, hi⟩).val = r := by
         show (unitRows st L.unit_built).nIn + (r - (unitRows st L.unit_built).nIn) = r
@@ -192,9 +189,7 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
           rfl
       have hself := hcol ((unitRows st L.unit_built).comp ⟨_, hi⟩) (by omega)
       rw [hcomp] at hself
-      rw [hr.computed u hu r (by omega) hrc] at hab
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hab)
-      rw [hself]
+      rw [hr.computed u hu r (by omega) hrc, hself]
       refine (hsat ⟨_, hi⟩).trans ?_
       rw [← ha, ← hb]
       simp only [Spot.Sampling.xorSum_map]
@@ -212,7 +207,7 @@ theorem placed_trace (ht : st.c.tmpl = none) {source : ℕ → ℕ → Option �
       bit ((L.model regs).block z (Fin.ofNat _ (k / st.c.g)) (column L regs t msg (k % st.c.g) i)) := by
   have hs : 0 < t.wiring.stride := by omega
   show bit (z (addr L regs t msg (g.val / t.wiring.stride) (g.val % t.wiring.stride))) = _
-  rw [hg, Unchained.place hr.unchained, Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hs,
+  rw [hg, show t.wiring.place t.ids[k] i = t.ids[k] * t.wiring.stride + i from rfl, Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hs,
     Nat.add_mul_mod_self_left, Nat.div_eq_of_lt hi, Nat.mod_eq_of_lt hi, Nat.zero_add]
   unfold addr
   rw [hnd.idxOf_getElem k hk]

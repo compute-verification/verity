@@ -1,8 +1,12 @@
 import security.Proofs.Interact
+import verity.protocols.Encoding
 
-/-! Flock's interaction as Core rounds. The two parties alternate. Each turn
-    depends on the turn before it, so the coins of a turn are released only
-    after the reply they answer has arrived. The verdict reads every message.
+/-! Flock's interaction as Core rounds. The two parties alternate. The
+    coins of a turn depend on the turn before it, so they are released only
+    after the reply they answer has arrived. A reply depends on every earlier
+    message of this interaction and on the messages its parent shows it, so
+    a prover remembers all it has observed here, and nothing of a sibling
+    protocol or of a later turn. The verdict reads every message.
     The replies and the coins come from Core's provider, one request per
     position, so no answer is shared between two turns. Every run is Core's
     `Protocol.interact`. -/
@@ -26,17 +30,19 @@ def before : Nat → List Nat
   | 0 => []
   | i+1 => [i]
 
-def Turn.round (i : Nat) : Turn → Round Ask
-  | .reply => ⟨"prover", before i, .ask (.reply i), fun m _ => some m, false⟩
-  | .coins bits => ⟨"verifier", before i, .ask (.coins i),
+/-- Turn i of an interaction that starts at `start`. `seen` are the
+    parent's messages the prover has observed. -/
+def Turn.round (seen : List Nat) (start i : Nat) : Turn → Round Ask
+  | .reply => ⟨"prover", seen ++ List.range' start i, .ask (.reply (start+i)), fun m _ => some m, false⟩
+  | .coins bits => ⟨"verifier", before (start+i), .ask (.coins (start+i)),
       fun c _ => if c.length = bits then some c else none, false⟩
 
-/-- The turns at positions start, start+1, …. The first waits for the
+/-- The turns at positions start, start+1, …. The first coins wait for the
     message just before start. -/
-def interactionFrom (start : Nat) (turns : List Turn) : Protocol Ask :=
-  turns.zipIdx.map fun (t,i) => t.round (start+i)
+def interactionFrom (seen : List Nat) (start : Nat) (turns : List Turn) : Protocol Ask :=
+  turns.zipIdx.map fun (t,i) => t.round seen start i
 
-def interaction (turns : List Turn) : Protocol Ask := interactionFrom 0 turns
+def interaction (turns : List Turn) : Protocol Ask := interactionFrom [] 0 turns
 
 /-- The turns, then one verdict over all their messages. -/
 def argument (turns : List Turn) (check : List Rounds.Message → Bool) : Protocol Ask :=
@@ -48,75 +54,41 @@ variable {I : Inputs} {turns : List Turn} {check : List Rounds.Message → Bool}
 theorem before_lt {i j : Nat} (h : j ∈ before i) : j < i := by
   cases i <;> simp_all [before]
 
-theorem argument_valid : (argument turns check).valid = true := by
+theorem interaction_length (seen : List Nat) (start : Nat) :
+    (interactionFrom seen start turns).length = turns.length := by
+  simp [interactionFrom]
+
+/-- Turns that start at `start`, after that many earlier messages. -/
+theorem interaction_valid (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < start) :
+    (interactionFrom seen start turns).valid start = true := by
   apply List.all_eq_true.mpr
   rintro ⟨r,i⟩ mem
   rw [List.mem_zipIdx_iff_getElem?] at mem
+  simp only [interactionFrom, List.getElem?_map, List.getElem?_zipIdx, Nat.zero_add] at mem
+  obtain ⟨⟨t,k⟩,found,rfl⟩ := Option.map_eq_some_iff.mp mem
+  obtain ⟨-,-,rfl⟩ : ∃ x, turns[i]? = some x ∧ k = i := by
+    cases at_ : turns[i]? <;> simp_all
   apply List.all_eq_true.mpr
   intro j hj
-  simp only [Nat.zero_add, decide_eq_true_eq]
-  have len : (interaction turns).length = turns.length := by simp [interaction, interactionFrom]
-  by_cases lt : i < turns.length
-  · rw [argument, List.getElem?_append_left (by omega)] at mem
-    simp only [interaction, interactionFrom, Nat.zero_add, List.getElem?_map, List.getElem?_zipIdx,
-      List.getElem?_eq_getElem lt, Option.map_some, Option.some.injEq] at mem
-    subst mem
-    revert hj
-    cases turns[i] <;> (simp only [Turn.round]; exact before_lt)
-  · rw [argument, List.getElem?_append_right (by omega), len] at mem
-    have zero : i - turns.length = 0 := by
-      by_cases h : i - turns.length = 0
-      · exact h
-      · obtain ⟨k,hk⟩ := Nat.exists_eq_succ_of_ne_zero h
-        simp [hk] at mem
-    simp only [zero, List.getElem?_cons_zero, Option.some.injEq] at mem
-    subst mem
-    have : j < turns.length := by simpa [verdict] using hj
-    omega
+  cases t with
+  | coins => exact decide_eq_true (before_lt hj)
+  | reply =>
+    rcases List.mem_append.mp hj with old | own
+    · exact decide_eq_true (Nat.lt_of_lt_of_le (earlier j old) (Nat.le_add_right _ _))
+    · exact decide_eq_true (by have := List.mem_range'_1.mp own; omega)
+
+theorem argument_valid : (argument turns check).valid = true := by
+  rw [argument, Protocol.valid_append, valid_verdict, interaction, interaction_valid [] 0 (by simp), interaction_length]
+  simp
 
 end Laws
 
-/-- Byte strings travel least significant bit first, as in Encoding. -/
-private def bits (b : UInt8) : List Bool :=
-  [b.toBitVec.getLsbD 0, b.toBitVec.getLsbD 1, b.toBitVec.getLsbD 2, b.toBitVec.getLsbD 3,
-    b.toBitVec.getLsbD 4, b.toBitVec.getLsbD 5, b.toBitVec.getLsbD 6, b.toBitVec.getLsbD 7]
-
-private def byte (a b c d e f g h : Bool) : UInt8 :=
-  UInt8.ofBitVec (BitVec.ofBoolListLE [a,b,c,d,e,f,g,h])
-
-private theorem byte_bits (x : UInt8) :
-    byte (x.toBitVec.getLsbD 0) (x.toBitVec.getLsbD 1) (x.toBitVec.getLsbD 2) (x.toBitVec.getLsbD 3)
-      (x.toBitVec.getLsbD 4) (x.toBitVec.getLsbD 5) (x.toBitVec.getLsbD 6) (x.toBitVec.getLsbD 7) = x := by
-  apply UInt8.toBitVec_inj.mp
-  apply BitVec.eq_of_getLsbD_eq
-  intro j hj
-  unfold byte
-  rw [UInt8.toBitVec_ofBitVec]
-  exact (BitVec.getLsbD_ofBoolListLE ..).trans (match j, hj with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl)
-
-def ofBytes (b : ByteArray) : Rounds.Message := b.data.toList.flatMap bits
-
-private def readBytes : List Bool → Array UInt8 → Option ByteArray
-  | [], out => some ⟨out⟩
-  | a::b::c::d::e::f::g::h::rest, out =>
-    readBytes rest (out.push (byte a b c d e f g h))
-  | _, _ => none
+/-- Byte strings travel least significant bit first, as Core encodes them. -/
+def ofBytes (b : ByteArray) : Rounds.Message := List.ofFn (bitsOfBytes b)
 
 /-- None unless the message is a whole number of bytes. -/
-def toBytes (m : Rounds.Message) : Option ByteArray := readBytes m #[]
-
-theorem toBytes_ofBytes (b : ByteArray) : toBytes (ofBytes b) = some b := by
-  have all : ∀ (l : List UInt8) (out : Array UInt8),
-      readBytes (l.flatMap bits) out = some ⟨out ++ l.toArray⟩ := by
-    intro l
-    induction l with
-    | nil => intro out; simp [readBytes]
-    | cons x l ih =>
-      intro out
-      simp only [List.flatMap_cons, bits, List.cons_append, List.nil_append, readBytes, byte_bits]
-      rw [ih]
-      simp
-  simpa [toBytes, ofBytes] using all b.data.toList #[]
+def toBytes (m : Rounds.Message) : Option ByteArray :=
+  let bits := m.toArray
+  if bits.size % 8 = 0 then some (bytesOfBits (n := bits.size) fun i => bits[i]) else none
 
 end Verity.Flock.Argument

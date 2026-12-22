@@ -1,30 +1,87 @@
 # Concrete constructions and CPU checks
 
-Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../verity/README.md). Start with the [input declarations and proof frames](Examples/Rounds/Matrix.lean) and [one period](Examples/Rounds/Period.lean). The same recorded input provider serves both direct and recursive SPOT. The [composition checks](Examples/Rounds/Composition.lean) cover interleaving, disclosure, aborts, missing inputs and distinct responses to repeated requests.
+Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../verity/README.md). Start with the [input declarations and proof frames](Examples/Rounds/Matrix.lean) and [one period](Examples/Rounds/Period.lean). The same [recorded input provider](Examples/Rounds/Run.lean) serves both direct and recursive SPOT. The [composition checks](Examples/Rounds/Composition.lean) cover interleaving, disclosure, aborts, missing inputs and distinct responses to repeated requests.
 
-In [the Core matrix example](Examples/Rounds/Matrix.lean), SPOT and [compute accounting](../verity/protocols/accounting/compute/Compute.lean) read the same commitments to the operands and results. Each of four tiles contributes one candidate bit. SPOT selects a tile and one of its two multiply-adds. PoUW selects a tile separately, after the salt and the commitment to the formed products. The [period checks](Examples/Rounds/Period.lean) include a changed dependency map and a pair of incorrect outputs that attains the [sampling bound](../security/README.md#compute-accounting-with-spot).
+In [the Core matrix example](Examples/Rounds/Matrix.lean), SPOT and [compute accounting](../verity/protocols/accounting/compute/Compute.lean) read the same commitments to the operands and results. Each of four tiles contributes one candidate bit. SPOT selects a tile and one of its two multiply-adds. PoUW selects a tile separately, after the salt and the commitment to the formed products. The [period checks](Examples/Rounds/Run.lean) include a changed dependency map and a pair of incorrect outputs that attains the [sampling bound](../security/README.md#compute-accounting-with-spot).
 
 The [agreement proof](Examples/Agreement.lean) follows a positive decision through the direct four-party period for arbitrary prover replies. Registration, sampled arithmetic, memory reads, the bandwidth receipt and the link report refer to one table of commitments. The verifier compares all operand commitments even when both memory samples succeed.
 
 [What follows for the actual circuit?](Examples/Accounting.lean) If one program reproduces the replies, `accounting` locates their bits at outputs of its unrolled circuit. Given two successful continuations with the same earlier inputs and send schedule, `bothSteps` recovers a whole tile and `bothPositions` recovers the sketch table. Each theorem needs both choices of its own challenge. The [four-salt example](../security/Proofs/WORK.md#one-tile-across-four-salts) shows when output bits imply a gate count. Commitments here expose their values. Clock and link observations are supplied by the experiment. Run `bash check.sh --accounting` to check these proofs.
 
+## One schedule for different declarations
+
+The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds for two repetitions. The prover declares four chains of copy gates and their outputs. Each chain starts at zero. The test target is at least three locally correct chains, with sampling error at most 7/8. The example reveals the values so the sampling calculation can be checked directly.
+
+**Uniform sampling.** Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
+
+| Chain lengths | Positive pairs out of 32 in the hardest case | Required checks | Positive outcomes out of 1,024 |
+|---|---:|---|---:|
+| 4, 4, 4, 4 | 28 | One repetition and a checked filler | 896 |
+| 2, 2, 4, 8 | 29 | Two fresh repetitions | 841 |
+| 2, 2, 8, 8 | 30 | Policy refuses the layout | 0 |
+
+The first row counts $28\cdot32$. In the second row, reusing the first challenges would give $29\cdot32=928$ instead of $29^2$. In the third, even $30^2=900$ exceeds the limit of 896.
+
+**What changes with the design?** Each chain has length 1, 2, 4 or 8. The [compiled example](Examples/Rounds/Declaration.lean) enumerates the 256 ordered layouts. Each design must work for all 11 ways of assigning at least two incorrect outputs. A weighted selection assigns four equally likely slots to the four chains with repetition. There are 35 such allocations up to slot order. A chain chosen twice still contributes at most one survivor.
+
+| Sampling design | Layouts meeting the target |
+|---|---:|
+| One uniform selection | 113 |
+| One weighted selection | 161 |
+| Two fresh uniform selections | 189 |
+| Uniform then weighted | 243 |
+| Two fresh selections with a separate weight allocation for each | 251 |
+| One uniform selection checking two adjacent children of the same chain | 256 |
+
+**Why the same outputs matter.** For $(2,2,8,8)$, choose uniformly first, then use the four slots for chains 3, 3, 4, 4. If the two long chains are incorrect, at most $30\cdot28=840$ pairs of samples pass. One short and one long give $27\cdot30=810$. Two short give $24\cdot32=768$. Taking the worst case separately would give $30\cdot32=960$ by changing which outputs were incorrect between checks. The prover committed to those outputs once. [Lean proves](Proofs/Examples/Declaration.lean) the product bound for those same outputs even when the next intermediate reply depends on the previous sample.
+
+**Where weighting stops helping.** In the four-slot search, the best pair of allocations leaves 899 positive outcomes out of 1,024 for each permutation of $(4,8,8,8)$ and 900 for $(8,8,8,8)$. All five exceed 896. The search considers a fixed allocation per repetition, chosen from the lengths before seeing the samples.
+
+**Why adjacent children help.** Check the selected gate and its cyclic successor against the same intermediate values. A singleton is checked once. Any incorrect chain is detected on at least two second challenges. Two incorrect chains therefore rule out at least four of 32 pairs. This design does more comparisons per sample and uses one intermediate reply. It makes no claim about the cost of proving two children.
+
+**Where timing matters.** For $(8,8,8,8)$ with the last two outputs incorrect, [`adjacent_requires_reuse`](Proofs/Examples/Declaration.lean) gives 28 positive pairs when both comparisons read one fixed reply. Allow two different replies, and a change at gate 0 in the first and gate 1 in the second makes both comparisons detect the same challenge. That leaves 30 positive pairs. Allow the reply after the challenge, and the prover can move the change beyond both selected gates, leaving all 32.
+
+**What if the partition is private?** With two uniform selections, knowing there are twenty gates leaves both $(8,4,4,4)$ and $(8,8,2,2)$ possible. The former gives $29^2=841$, the latter $30^2=900$. The verifier needs evidence tying the bound to the partition and sampler actually used. Here the lengths are public. Padding can still reveal which replies are filler.
+
+`bash check.sh --rounds` checks the weighted counts by enumeration and runs the uniform and adjacent protocols. The [proofs](Proofs/Examples/Declaration.lean) cover the child comparison for arbitrary intermediate replies, the adjacent guarantee for every layout and a conditional bound for the padded schedule. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. These checks concern the declaration. Privacy and resource claims about the actual computation remain separate.
+
+## Private declarations
+
+The [private version](Examples/Rounds/Private.lean) uses the same four chains. The prover chooses the lengths, outputs and either single or adjacent sampling. An ideal checker stores this choice before the first challenge and the intermediate bits before the second. Its two empty receipts tell the verifier when to proceed. The checker's stored messages supply binding. An empty receipt on its own would prove nothing.
+
+The [Lean proofs](Proofs/Examples/Private.lean) cover three claims about Core's party loop.
+
+* **Soundness.** For any first message and any reply function of the first challenge, at most 28 of 32 pairs give verdict one on an ineligible design or fewer than three correct chains. This includes malformed messages and aborted replies in the experiment.
+* **Completeness.** With correct zero outputs and honest intermediate values, every eligible design gives verdict one on every pair.
+* **Privacy for the reference verifier.** For honest zero outputs, a simulator given only the verdict samples the two challenges and reproduces all six messages the verifier sees. Lean proves equality of the finite distributions and takes simulator efficiency as a premise. The ideal checker sees the private values. This leaves open how to replace it with a proof.
+
+`bash check.sh --rounds` compares the verifier's view on every challenge pair for all 512 choices of design and layout. Of these, 369 meet the target. It also exercises three changes to the experiment.
+
+| Change | Observation |
+|---|---|
+| Choose which two chains are incorrect after seeing the first challenge | Either fixed declaration gives 28 positive pairs. Choosing late gives 32. |
+| Rotate the second challenge by zero or two places | All 16 ways of choosing the rotation from the first challenge give 28 positive pairs. Choosing after the second challenge gives 32. |
+| Allow one incorrect output on chain zero or chain one | Both give 30 positive pairs. The first challenge is zero and the verdict is zero on two pairs in the first case and none in the second. |
+
+The last row explains why the privacy theorem specifies its request class. The verdict has the same distribution in both cases. A simulator given only that verdict cannot reproduce both joint distributions.
+
 ## Exchange examples and integration checks
 
-The remaining examples on this page use [Exchange](../legacy/README.md) or standalone components. The [two-frame Flock protocol](Constructions/Flock/Protocol.lean), its [properties](Constructions/Flock/Properties.lean) and [proofs](Constructions/Flock/Proofs.lean) are one concrete choice.
+The remaining examples on this page use [Exchange](legacy/README.md) or standalone components. The [two-frame Flock protocol](legacy/Constructions/Flock/Protocol.lean), its [properties](legacy/Constructions/Flock/Properties.lean) and [proofs](legacy/Constructions/Flock/Proofs.lean) are one concrete choice.
 
-Run `bash check.sh` from the directory above this one for the [standalone matrix example](Examples/Matrix/Period.lean) and [message routing checks](Examples/Exchange.lean). The [security definitions](../security/Definitions/README.md) need only Lean.
+Run `bash check.sh --legacy` from `experimental/` for the [standalone matrix example](legacy/Examples/Matrix/Period.lean) and [message routing checks](legacy/Examples/Exchange.lean). The [security definitions](../security/Definitions/README.md) need only Lean.
 
-The [two-stage SPOT example](Examples/SPOT.lean) commits to two computations of a double negation. The first challenge chooses one computation. The second chooses one negation. All 16 combinations of the challenges, test randomness and a changed or unchanged intermediate bit run through the party loop. Under recursion the [test argument](Constructions/Recursion.lean) discloses the replies. The verifier checks both correct and altered openings against the original commitments. It tests wiring and message order. It gives no privacy guarantee.
+The [two-stage SPOT example](legacy/Examples/SPOT.lean) commits to two computations of a double negation. The first challenge chooses one computation. The second chooses one negation. All 16 combinations of the challenges, test randomness and a changed or unchanged intermediate bit run through the party loop. Under recursion the [test argument](legacy/Constructions/Recursion.lean) discloses the replies. The verifier checks both correct and altered openings against the original commitments. It tests wiring and message order. It gives no privacy guarantee.
 
-[Sharing commitments](Examples/Shared.lean) runs two-stage SPOT, a Pearl+ opening and a timed memory pass in one schedule. Read [the schedule](../legacy/README.md#sharing-a-commitment) first. The example uses transparent openings, a small arithmetic model and supplied clock readings. It checks all 16 combinations of four binary selections at one work salt and one memory seed. It also checks which changes to a product can escape sampling, a disagreement about the registered operand, a late receipt and a check that refers to a message the attester never received. These are tests of composition. They establish no privacy, sampling error rate or physical resource bound.
+[Sharing commitments](legacy/Examples/Shared.lean) runs two-stage SPOT, a Pearl+ opening and a timed memory pass in one schedule. Read [the schedule](legacy/README.md#sharing-a-commitment) first. The example uses transparent openings, a small arithmetic model and supplied clock readings. It checks all 16 combinations of four binary selections at one work salt and one memory seed. It also checks which changes to a product can escape sampling, a disagreement about the registered operand, a late receipt and a check that refers to a message the attester never received. These are tests of composition. They establish no privacy, sampling error rate or physical resource bound.
 
-## Composing SPOT and PoUW
+## Sharing messages in Exchange
 
-The [matrix example](Examples/Composition.lean) runs two Exchange protocols in parallel. Each starts by committing to the entries of A, B and Y = AB. SPOT samples a dot product, obtains a commitment to its intermediate value, then samples one of its two blocks. PoUW sends a salt, obtains commitments to the formed products and samples one to open.
+The [matrix example](legacy/Examples/Composition.lean) runs two Exchange protocols in parallel. Each starts by committing to the entries of A, B and Y = AB. SPOT samples a dot product, obtains a commitment to its intermediate value, then samples one of its two blocks. PoUW sends a salt, obtains commitments to the formed products and samples one to open.
 
-[`share`](../legacy/Sharing.lean) removes one 192-bit message, leaving nine messages in five rounds. The example also runs after an earlier checkpoint. Changing the operand order keeps both messages. Aborting the sampled argument leaves the independent PoUW opening intact. Under recursion, both pairs of simultaneous challenges and both pairs of simultaneous replies keep their rounds. The test checks 64 combinations of sampling choices and salts.
+[`share`](legacy/Sharing.lean) removes one 192-bit message, leaving nine messages in five rounds. The example also runs after an earlier checkpoint. Changing the operand order keeps both messages. Aborting the sampled argument leaves the independent PoUW opening intact. Under recursion, both pairs of simultaneous challenges and both pairs of simultaneous replies keep their rounds. The test checks 64 combinations of sampling choices and salts.
 
-The [sharing proofs](../legacy/SharingProofs.lean) relate each original message to its new address. With matching inputs, prior messages and fresh bits, the sender emits the same contents. For any shared verifier history, restoring the retained packet at both addresses gives the same checkpoint decisions with the same prior decisions and fault status. The restoration uses only packets available by each cut. Losing a shared packet affects both readers. These results concern the verifier's observations. A reduction for a resource-bounded prover must also account for the additional transmission.
+The [sharing proofs](legacy/SharingProofs.lean) relate each original message to its new address. With matching inputs, prior messages and fresh bits, the sender emits the same contents. For any shared verifier history, restoring the retained packet at both addresses gives the same checkpoint decisions with the same prior decisions and fault status. The restoration uses only packets available by each cut. Losing a shared packet affects both readers. These results concern the verifier's observations. A reduction for a resource-bounded prover must also account for the additional transmission.
 
 In the example, `sameOutput` proves agreement when both checks open the same result with the transparent encoding. Cryptographic binding, privacy and physical work require separate arguments.
 

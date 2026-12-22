@@ -4,13 +4,15 @@ public import ArkLib.Data.CodingTheory.InterleavedCode
 public import ArkLib.Data.CodingTheory.ProximityGap.BCIKS20.AffineLines.UniqueDecoding
 public import ArkLib.Data.CodingTheory.ReedSolomon
 public import Definitions.Core.Game
+public import Proofs.Flock.Soundness.Discharge.ZkSession.Inner
 import Proofs.Core.Game.Basic
 
 /-!
 # The pads code
 
 VEIL commits to its pads with a Reed–Solomon code over `F`: a message of `L` coefficients is encoded at `N` points
-(`enc`). This module holds what the inner proof needs of that code, on ArkLib's `ReedSolomon.code`: encoding is injective
+(`enc`, with `head` and `Agree`, as Flock's `ZkSession.Inner` defines them). This module holds what the inner proof needs
+of that code, on ArkLib's `ReedSolomon.code`: encoding is injective
 for `L ≤ N`, two codewords agreeing on `L` positions are equal, a word close to two codewords in the unique-decoding
 regime decodes to one message (`agree_unique`), and BCIKS20's correlated agreement on lines as a coin bound
 (`prCoin_close_le`).
@@ -25,16 +27,7 @@ open scoped ENNReal NNReal
 
 variable {F : Type} [Field F]
 
-/-- The Reed–Solomon encoding of a message read as the coefficients of `Σ_i m_i X^i`, at the points `dom` (§3). -/
-def enc {N L : ℕ} (dom : Fin N ↪ F) (m : Fin L → F) : Fin N → F :=
-  fun j => ∑ i, m i * dom j ^ (i : ℕ)
-
-/-- The first `s` coefficients of a pads message: the pads `h` (or `mu`), without the code's padding. -/
-def head {s nP : ℕ} (m : Fin (s + nP) → F) : Fin s → F := fun i => m (Fin.castAdd nP i)
-
-/-- `u` and `v` agree on at least `(1 − δ)·N` positions. -/
-def Agree {N : ℕ} (δ : ℝ≥0) (u v : Fin N → F) : Prop :=
-  ∃ S : Finset (Fin N), (1 - δ) * (N : ℝ≥0) ≤ S.card ∧ ∀ j ∈ S, u j = v j
+export FlockSoundness.Discharge.ZkSession (enc head Agree)
 
 section Code
 

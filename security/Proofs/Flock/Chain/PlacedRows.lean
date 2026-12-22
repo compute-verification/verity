@@ -338,7 +338,7 @@ theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
           exact this
         refine input_read hparse (parse_tmpl_none ht (HiddenExec.setupHidden_parseC hi h)) hp
           (inputsCopy ht hi h (outRowsS ht hi h hv1) hp.group
-            (leavesInRows (fun p hp => (hv1 p hp).2.1) hp.leaves) L _) z hk hg ho hlast hj _ ((hgt j).trans ?_)
+            (leavesInRows (fun p hp => (hv1 p hp).2.1) hp.leaves) hp.empty L _) z hk hg ho hlast hj _ ((hgt j).trans ?_)
         congr 1
         simp [hg']
       · have hq1 : q = st.c.ports.size - 1 := by omega
@@ -367,16 +367,17 @@ open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Mode
 open FlockSoundness.Discharge
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D : Type} [Inhabited D]
+variable {D Sl : Type} [Inhabited D]
 
-open Classical in
-/-- **Knowledge soundness of one plain Flock table for the statement the executable states of it.**
-`Stmt.setupHidden` returned `st`, `table` returned `t` on it and `Table.ports` returned `l` on `t`; the
-game's block R1CS `I.S` is `st`'s (`hS`). The verifier accepts while the extractor returns no witness of
-`t.statement l` with probability at most `ε_know(σ, reruns)`. What it takes of the circuit: word rows of
-`16 · words` bits (`hv1`) and the output port's trace (`OutputRead`). -/
-theorem knowledge_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (I : PlainTable A) {tags : Flock.Tags} {cf pf : ByteArray} {coins : Flock.Coins}
+/-- **The table's extractor is knowledge sound for the statement the executable states of it**, under any
+leaf scheme. `Stmt.setupHidden` returned `st`, `table` returned `t` on it and `Table.ports` returned `l` on
+`t`; the game's block R1CS `I.S` is `st`'s (`hS`). At the salt addresses of the rows' salt columns, over a
+fresh run and `reruns ≥ 1` reruns of any prover `σ`, the verifier accepts while `answer`, read through the
+placement's witness map, is no witness of `t.statement l` with probability at most `ε_know(σ, reruns)`. What
+it takes of the circuit: word rows of `16 · words` bits (`hv1`) and the output port's trace (`OutputRead`). -/
+theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
+    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
+    {cf pf : ByteArray} {coins : Flock.Coins}
     {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
     {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
@@ -386,13 +387,12 @@ theorem knowledge_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
     (hout : OutputRead (layout_of_setupHidden ht hi h hv1)
       (placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab))
     (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
-      (Seed := Fin reruns → Coins (I.game H E))
-      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
-          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) := by
+    ∃ salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m),
+      RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
+        (answer A H E Lf I.S I.sch (listAll A I.sch)
+          ((hS.symm ▸ placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab :
+            Placed t I.S).witness l salt)) reruns
+        (fun σ => I.knowledgeError H E Lf σ reruns) := by
   obtain ⟨salt, hread⟩ := portsRead ht hi h hv1 _ htab hl hout
   have hopen := rowsOpen ht hi h hv1 _ _ l salt hread
   have key : ∀ (S' : Statement) (hS' : I.S = S') (p : Placed t S')
@@ -402,6 +402,31 @@ theorem knowledge_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
     subst hS'
     exact ⟨salt', ho⟩
   obtain ⟨salt', hopen'⟩ := key _ hS _ salt hopen
-  exact knowledge_sound_parsed hA H E I ht hi h hv1 _ hS htab l salt' hopen' reruns hK
+  exact ⟨salt', rerun_sound_parsed hA H E Lf I ht hi h hv1 _ hS htab l salt' hopen' reruns hK⟩
+
+open Classical in
+/-- **Knowledge soundness of one plain Flock table for the statement the executable states of it**: the
+`Security.KnowledgeSound` form of `rerun_sound_ports`. -/
+theorem knowledge_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
+    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
+    {cf pf : ByteArray} {coins : Flock.Coins}
+    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
+    {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (hS : I.S = (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st)) {t : Table}
+    (htab : table st = .ok t) {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
+    (hout : OutputRead (layout_of_setupHidden ht hi h hv1)
+      (placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab))
+    (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))
+      (Seed := Fin reruns → Coins (I.game H E Lf))
+      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E Lf) σ c)
+      (fun _ out => out.accepted = true)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun σ _ ev => mean (fun r : Tape (I.game H E Lf) σ × (Fin reruns → Tape (I.game H E Lf) σ) =>
+          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E Lf σ reruns) := by
+  obtain ⟨salt, hsound⟩ := rerun_sound_ports hA H E Lf I ht hi h hv1 hS htab hl hout reruns hK
+  exact hsound.knowledgeSound _ fun _ _ _ => reruns_rerunAll _ _ _ _
 
 end FlockChain

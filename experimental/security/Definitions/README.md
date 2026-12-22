@@ -10,13 +10,15 @@ Start with [Goals](Goals.lean). Fix the feasible set $\mathcal H$, the permitted
 
 $$\mathcal E=\{C\mid \exists e,\;\forall i,\;R_i(C,e)\}.$$
 
-If $\mathcal H\cap\mathcal E\cap\mathcal C_-=\varnothing$, the sum of the individual error bounds suffices. [Finite](Finite.lean) counts every run, including aborts. Exclusion and the individual bounds are premises.
+The policy is one of the relations. [SufficientFor](Composition.lean) fixes a target and asks whether all feasible computations compatible with a given message and the remaining relations lie inside it. Taking the target to be the complement of $\mathcal C_-$ recovers exclusion when this holds for every allowed message. The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
 
 ## What ran?
 
 [Computation](Computation.lean) takes a prover program, its initial inputs and a sequence of deliveries and send opportunities. The program can branch on earlier values. Each executed operation adds a gate. At a period boundary, the program can be waiting for its next send or delivery. Unrolling through that boundary yields the actual circuit $C_P(x,\rho)$ and its evaluated trace $\tau$. Here $x$ collects the inputs and $\rho$ the random choices for the run. We write $C_P$ when these are understood and $C$ for a generic circuit. A send opportunity supplies no answer.
 
 For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses a partial assignment $\hat\tau$ of values fixed at a given stage. The verifier may see only commitments to these values.
+
+[Coverage](Protocols/SPOT.lean) asks whether a sampling design detects every harmful set of incorrect stage-one blocks with probability at least $1-\epsilon$. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires local correctness at the indices chosen by that design on the actual challenge pair. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
 
 ## One notation for recovery
 
@@ -64,4 +66,4 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 
 ## Check
 
-Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The only shared sources are [circuit data and evaluation](../../verity/circuits/Description.lean) and [bit and message types](../../verity/protocols/Message.lean). This checks that the statements elaborate, without loading a protocol implementation or any proof file. It does not prove the stated guarantees.
+Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The shared sources are [circuit data and evaluation](../../verity/circuits/Description.lean), [bit and message types](../../verity/protocols/Message.lean) and [finite sampling designs](../../verity/protocols/proof/Sampling.lean). This checks that the statements elaborate without loading the runtime, verifier or proofs. It does not prove the stated guarantees.
