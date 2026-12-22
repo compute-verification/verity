@@ -26,7 +26,7 @@ def opens {C : CircuitDescription Op} (p : Port C.Gate) (commitment : Bits 1024)
   let bytes := rowBytes (p.read τ) salt
   (List.finRange 1024).all fun i => bitsOf 1024 bytes i == commitment i
 
-variable (t : Table) (list : List (Port t.circuit.Gate × Bits 1024))
+variable (t : Table) (list : Ports t.circuit.Gate 1024)
 
 def ports (w : (t.statement list).Witness) : Bool :=
   (List.finRange list.length).all fun i => opens (list.get i).1 (list.get i).2 w.trace (w.blind i)

@@ -3,8 +3,9 @@
 # package, so it is separate from check.sh.
 #   argument.sh [FIXTURE]                   the recorded session and its refusals
 #   argument.sh [FIXTURE] --witness STAGE   also the pinned relation on known openings
-#   argument.sh [FIXTURE] --fresh STAGE SESSION   also the honest run of a second session,
-#     whose public files are under STAGE, and the relation on STAGE's openings
+#   argument.sh [FIXTURE] --fresh STAGE SESSION OTHER   also the relation on STAGE's openings,
+#     and two sessions over STAGE's public files: SESSION, honest and against
+#     substitutions, and OTHER, a proof of other blocks offered in its place
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ref=$(realpath ..)
@@ -55,7 +56,7 @@ jobs=()
 for p in "${parts[@]}"; do jobs+=("$fixture/stage $fixture/session $p"); done
 case "${1:-}" in
   --witness) jobs+=("witness $2") ;;
-  --fresh) jobs+=("witness $2" "$2 $3 honest") ;;
+  --fresh) jobs+=("witness $2" "$2 $3 honest" "$2 $3 substitution:$4:$fixture/stage") ;;
 esac
 part() {
   local start=$SECONDS

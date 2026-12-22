@@ -161,11 +161,12 @@ def statement (f : Files) (s : Setting) : IO Unit := do
   let rows ← rowsOf f
   need (t.rows.map (·.name) == ports.toList) "port names"
   need (list.length == 48 && t.ids.length == 16) "the number of ports"
-  for ((port,commitment),i) in list.zipIdx do
-    let place := 3*t.ids[i/3]! + i%3
-    need (port.slot == place && port.gates.length == 1024) s!"port {i}"
-    need ((bytesOfBits commitment).data == (rows.row place).data) s!"the commitment of port {i}"
-  IO.println s!"Statement: {t.circuit.size} gates in {t.population} instances, {t.ids.length} claimed, {list.length} ports of 1024 bits. The commitments are the rows of the public file."
+  -- inputs x and cs of every claimed instance, then the outputs
+  let expected := (t.ids.flatMap fun h => [3*h,3*h+1]) ++ t.ids.map (3*· + 2)
+  for ((port,commitment),place) in list.zip expected do
+    need (port.slot == place && port.gates.length == 1024) s!"port at row {place}"
+    need ((bytesOfBits commitment).data == (rows.row place).data) s!"the commitment at row {place}"
+  IO.println s!"Statement: {t.circuit.size} gates in {t.population} instances, {t.ids.length} claimed, {list.length} ports of 1024 bits, inputs then outputs. The commitments are the rows of the public file."
 
 structure Session where
   files : Files
@@ -310,6 +311,29 @@ def circuits (x : Session) : IO Unit := do
   unprepared "changed gate in the circuit file" "" (settingOf {f with circuit := changed} x.ids)
   unprepared "changed gate with its pin" "" (settingOf {f with circuit := changed, pub := pinned.file} x.ids)
 
+/-- Two substitutions for the selected statement: the messages of a proof
+    of another set of blocks over the same public files, and a commitment
+    to the same port from another staging of the same values. -/
+def substitution (x : Session) (other : System.FilePath) (elsewhere : System.FilePath) : IO Unit := do
+  let s := x.setting
+  let name := s.profile.files.tags.table
+  let theirs ← get (Json.parse (← IO.FS.readFile (other / "session.json")))
+  let ids ← get (do (← (← field theirs ["unit_draw","units"]).getArr?).mapM (·.getNat?))
+  need (ids.all (!x.ids.contains ·)) "the other proof covers other blocks"
+  let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (other / s!"{name}.{r}.bin")
+  let (m,_) ← get (recorded name s.bound theirs proofs)
+  need ((← get (run (← get (settingOf x.files ids)) (send m))) == some [true]) "the other proof for its own blocks"
+  IO.println "1       the other proof, for its own blocks"
+  refused "the other proof, for the selected blocks" "opening: ring-switch claim 2" s (send m)
+  let mine ← rowsOf x.files
+  let theirRows ← rowsOf (← readFiles elsewhere)
+  let i := 3*x.ids[0]!
+  need (mine.row i != theirRows.row i) "the other staging uses other salts"
+  for (title,r) in [("x of the first claimed instance",i),("out of the first claimed instance",i+2)] do
+    let changed ← get (mine.change fun k => if k == r then theirRows.row k else mine.row k)
+    refused s!"substituted commitment to {title}, from another staging" ""
+      (← get (settingOf {x.files with pub := changed.file} x.ids)) x.sent
+
 /-- Check the pinned relation on known openings. The witness covers the
     population, and the statement claims the given instances. -/
 def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
@@ -336,13 +360,13 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
   let opened ← timed "openings" fun _ => return Reference.ports t list ⟨trace,salts⟩
   need opened "an opening"
   IO.println s!"Holds   {list.length} openings and every gate of {t.ids.length} instances"
-  let refuse := fun (name : String) (l : List (Security.Port t.circuit.Gate × Bits 1024)) (same : l.length = list.length) =>
+  let refuse := fun (name : String) (l : Security.Ports t.circuit.Gate 1024) (same : l.length = list.length) =>
     need (!Reference.ports t l ⟨trace,salts ∘ Fin.cast same⟩) name
-  let bad := list.modify 2 fun (p,c) => (p,fun i => c i ^^ (i.val == 9))
+  let bad := list.modify 32 fun (p,c) => (p,fun i => c i ^^ (i.val == 9))
   refuse "changed output commitment" bad (by simp [bad])
   let order := list.modify 0 fun (p,c) => (⟨p.slot,p.gates.reverse⟩,c)
   refuse "reordered gates" order (by simp [order])
-  let some (Security.Port.mk _ (g::_),_) := list[2]? | fail "an output gate"
+  let some (Security.Port.mk _ (g::_),_) := list[32]? | fail "an output gate"
   let wrong : t.circuit.Trace := fun k => if k == g then !trace k else trace k
   need (!Reference.gates t.circuit (t.wiring.claimed t.ids) wrong) "changed output"
   IO.println "Fails   for a changed output commitment, a reordered port and a changed output bit"
@@ -363,5 +387,8 @@ def main (args : List String) : IO Unit := do
       | "unbound" => Run.unbound x
       | "commitments" => Run.commitments x
       | "circuits" => Run.circuits x
-      | _ => throw (IO.userError s!"unknown part {part}")
+      | _ =>
+        match part.splitOn ":" with
+        | ["substitution",other,elsewhere] => Run.substitution x other elsewhere
+        | _ => throw (IO.userError s!"unknown part {part}")
   | _ => throw (IO.userError "usage: STAGE SESSION PART... | witness STAGE")

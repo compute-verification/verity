@@ -167,21 +167,26 @@ def table (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
 
 abbrev Table.circuit (t : Table) : CircuitDescription Op := t.wiring.circuit t.population
 
-/-- The ordered ports with their commitments. A port's slot is its row in the
-    public file, which lists the rows of one instance together. -/
-def Table.ports (t : Table) : _root_.Flock.V (List (Port t.circuit.Gate × Bits 1024)) := do
-  let ports ← (t.ids.flatMap fun h => t.rows.zipIdx.map fun (r,p) => (h,r,p)).mapM fun (h,r,p) => do
+/-- The ports of the claimed instances with their commitments: every input
+    port of every instance in the order of the table, then every output port.
+    A port's slot is its row in the public file, which lists the rows of one
+    instance together. The last row of an instance is its output. -/
+def Table.ports (t : Table) : _root_.Flock.V (Ports t.circuit.Gate 1024) := do
+  let width := t.rows.length
+  unless 0 < width && t.commitments.length == t.ids.length*width && t.commitments.all (·.size == 128) do
+    throw "statement: one commitment per port expected"
+  let entry := fun (k : Nat) (h : Nat) (r : Row) (p : Nat) => do
     let gates ← r.gates.mapM fun i =>
       if lt : t.wiring.place h i < t.circuit.size then pure (⟨_,lt⟩ : t.circuit.Gate)
       else throw "statement: a port outside the circuit"
-    pure (⟨h*t.rows.length+p,gates⟩ : Port t.circuit.Gate)
-  unless ports.length == t.commitments.length && t.commitments.all (·.size == 128) do
-    throw "statement: one commitment per port expected"
-  return ports.zip (t.commitments.map (bitsOf 1024))
+    pure ((⟨h*width+p,gates⟩ : Port t.circuit.Gate),bitsOf 1024 (t.commitments.getD (k*width+p) .empty))
+  let place := fun (outputs : Bool) => (t.ids.zipIdx.flatMap fun (h,k) =>
+    t.rows.zipIdx.filterMap fun (r,p) => if (p+1 == width) == outputs then some (k,h,r,p) else none).mapM
+      fun (k,h,r,p) => entry k h r p
+  return (← place false) ++ (← place true)
 
-/-- The pinned statement of this table. -/
-def Table.statement (t : Table) (ports : List (Port t.circuit.Gate × Bits 1024)) :
-    CircuitStatement Op (Bits 1536) 1024 :=
-  ⟨t.circuit,fun g => t.wiring.claimed t.ids g.val = true,rowCommitment,ports⟩
+/-- The pinned statement of this table under the row commitment. -/
+def Table.statement (t : Table) (ports : Ports t.circuit.Gate 1024) : CircuitStatement t.circuit rowCommitment :=
+  ⟨fun g => t.wiring.claimed t.ids g.val = true,ports⟩
 
 end Verity.Flock.Argument
