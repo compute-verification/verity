@@ -1,5 +1,5 @@
 import Proofs.Flock.Masked.RepetitionHiding
-import Proofs.Flock.Soundness.Discharge.Composed.Coined
+import Proofs.Flock.Soundness.Discharge.Composed.Setup
 import Proofs.Flock.Soundness.ZK.Masking
 
 /-!
@@ -458,3 +458,97 @@ theorem rep_simulated (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hi
 end BatchedReplay
 
 end FlockChain.Masked
+
+/-! ## The executable's table -/
+
+namespace FlockSoundness.Discharge.Composed
+
+open Game Spot.Sampling Exec Refine Flock Model ZkSession ZkLink ZkExec DecodeZL FlockLevel3 ZkView
+open FlockChain.Masked Veil
+
+local notation "𝔽" => FlockLevel3.GF128
+
+variable {mPts : ℕ} (P : LigProver) (Tz : TabZK 𝔽 mPts) (st : Stmt) (c : CoinsZK (RestOf Tz st)) (r : Fin 2)
+
+/-- The pads code's points `p + 1`, at the positions below `2^63`. -/
+def padDom : Fin (2 ^ 63) ↪ 𝔽 :=
+  ⟨fun j => fOf (⟨(j.val + 1).toUInt64, 0⟩ : F128), fun a b h => Fin.ext (pt_injective a.isLt b.isLt h)⟩
+
+open Classical in
+/-- A point's position in `padDom` (`0` off it). -/
+noncomputable def padPosOf (x : 𝔽) : Fin (2 ^ 63) := if h : ∃ j, padDom j = x then h.choose else ⟨0, by positivity⟩
+
+theorem padDom_padPosOf (j : Fin (2 ^ 63)) : padDom (padPosOf (padDom j)) = padDom j := by
+  have h : ∃ i, padDom i = padDom j := ⟨j, rfl⟩
+  simp only [padPosOf, h, ↓reduceDIte]
+  exact h.choose_spec
+
+theorem padEquiv_val {nE : ℕ} (i : ZK.PadIdx nE) : (padEquiv nE i).val = padIdx i := by
+  rcases i with i | j
+  · simp [padEquiv, padIdx]
+  · fin_cases j <;> simp [padEquiv, padIdx, tailPerm]
+
+theorem ix_inl {nE k : ℕ} (hk : k < nE) : ix nE k = padEquiv nE (.inl ⟨k, hk⟩) :=
+  Fin.ext (by simp [padEquiv, ix, Nat.mod_eq_of_lt (by omega : k < nE + 4)])
+
+theorem ix_inr {nE : ℕ} (j : Fin 4) : ix nE (nE + (tailPerm j).val) = padEquiv nE (.inr j) := by
+  have := (tailPerm j).isLt
+  exact Fin.ext (by simp [padEquiv, ix, Nat.mod_eq_of_lt (by omega : nE + (tailPerm j).val < nE + 4)])
+
+/-- The replay's ten rows are its first seven, which the triple's `(ρ, σ)` doesn't enter, then the triple's three. -/
+theorem rowsOf_split {nE nC : ℕ} (v : Fin nE → 𝔽) (sh : Fin nC → Fin 128 → 𝔽) (T' : FlockLevel3.GF256) (ρσ : 𝔽 × 𝔽) :
+    rowsOf Tz st c r v sh T' ρσ = Fin.append (fun k : Fin 7 => rowsOf Tz st c r v sh T' (0, 0) (Fin.castAdd 3 k))
+      (tripleRows (trOf nE (layOf Tz st)) (innerEps Tz st c r) ρσ.1 ρσ.2) := by
+  funext k
+  refine Fin.addCases (fun k => ?_) (fun k => ?_) k <;> simp [rowsOf, Fin.append_left, Fin.append_right]
+
+/-- The opened pads positions' points are on `padDom`. -/
+theorem padPt_on (L : ℕ) (qs : List ℕ) (k : Fin Zk.Q) :
+    padDom (padPosOf (fOf (⟨(padPos (max (min L (2 ^ 63)) Zk.Q) Zk.Q qs k + 1).toUInt64, 0⟩ : F128))) =
+      fOf (⟨(padPos (max (min L (2 ^ 63)) Zk.Q) Zk.Q qs k + 1).toUInt64, 0⟩ : F128) := by
+  have hQ : Zk.Q ≤ max (min L (2 ^ 63)) Zk.Q := le_max_right _ _
+  have hL : max (min L (2 ^ 63)) Zk.Q ≤ 2 ^ 63 := max_le (min_le_right _ _) (by decide)
+  exact padDom_padPosOf ⟨_, lt_of_lt_of_le (padPos_lt qs hQ k) hL⟩
+
+theorem hab_eq : (layOf Tz st).hab = padLenOf Tz st - 4 := by
+  simp only [padLenOf, layOf, Zk.PadLayout.len, Zk.PadLayout.tw]
+  omega
+
+theorem padLen_eq : padLenOf Tz st = padLenOf Tz st - 4 + 4 := by
+  simp only [padLenOf, Zk.PadLayout.len, Zk.PadLayout.tw]
+  omega
+
+/-- **The executable's table replays a batch over the pads code**: repetition `r` of `coinedOf`'s table at the coins
+`c`, with the pads at their layout indices (`padEquiv`), the layout's triple (`trOf`), the replay's first seven rows
+and its `γ`, and the pads code on the points `p + 1` at the opened pads positions. -/
+noncomputable def coinedReplay : BatchedReplay ((coinedOf P Tz st).T c).tab r (2 ^ 63) 7 where
+  dom := padDom
+  pos := padPosOf
+  wq := fun k => fOf (⟨(padPos (max (min (bodyOf Tz st).padN (2 ^ 63)) Zk.Q) Zk.Q
+    ((bodyOf Tz st).padQueries r c.rest) k + 1).toUInt64, 0⟩ : F128)
+  e := padEquiv _
+  tr := trOf _ (layOf Tz st)
+  γ := innerGamma Tz st c r
+  rows := fun m k => rowsOf Tz st c r m.2.1 m.1 m.2.2.1 (0, 0) (Fin.castAdd 3 k)
+  fa := ix_inl _
+  fb := ix_inl _
+  tx := (congrArg (ix (padLenOf Tz st - 4)) (lay_triple Tz st (hab_eq Tz st)).2.2.1).trans (ix_inr 0)
+  ty := (congrArg (ix (padLenOf Tz st - 4)) (lay_triple Tz st (hab_eq Tz st)).2.2.2.1).trans (ix_inr 1)
+  ab := (congrArg (ix (padLenOf Tz st - 4)) (hab_eq Tz st)).trans (ix_inr 2)
+  tw := (congrArg (ix (padLenOf Tz st - 4)) (lay_triple Tz st (hab_eq Tz st)).2.2.2.2).trans (ix_inr 3)
+  lam := fun pre i => by
+    show batchCoef _ (rowsOf Tz st c r (pre.2.1 r) pre.1 (pre.2.2.2.2.2 r).1 (pre.2.2.2.2.1 r)) _ = _
+    rw [rowsOf_split]
+    rfl
+  theta := fun pre => by
+    show batchT _ (rowsOf Tz st c r (pre.2.1 r) pre.1 (pre.2.2.2.2.2 r).1 (pre.2.2.2.2.1 r)) = _
+    rw [rowsOf_split]
+    rfl
+  Ch := fun k i =>
+    (congrArg₂ (· ^ ·) (padPt_on (bodyOf Tz st).padN ((bodyOf Tz st).padQueries r c.rest) k)
+      (padEquiv_val (nE := padLenOf Tz st - 4) i)).symm
+  Cp := fun k j =>
+    (congrArg₂ (· ^ ·) (padPt_on (bodyOf Tz st).padN ((bodyOf Tz st).padQueries r c.rest) k)
+      (congrArg (· + j.val) (padLen_eq Tz st).symm)).symm
+
+end FlockSoundness.Discharge.Composed
