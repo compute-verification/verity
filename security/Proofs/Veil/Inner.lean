@@ -40,7 +40,7 @@ variable {F : Type} [Field F]
 
 /-! ## The rows and the batch -/
 
-/-- An affine form `Σ_i coef_i·h_i + const` in the pads. -/
+/-- An affine form `Σ_i coef_i·h_i + const` in the pads (§4's `Lin`). -/
 structure Lin (F : Type) (s : ℕ) where
   coef : Fin s → F
   const : F
@@ -49,7 +49,7 @@ structure Lin (F : Type) (s : ℕ) where
 def Lin.eval {s : ℕ} (ℓ : Lin F s) (h : Fin s → F) : F := ∑ i, ℓ.coef i * h i + ℓ.const
 
 /-- The pad indices the sacrifice reads: the product `h_ab = h_fa·h_fb` it binds and the sacrificed triple
-`x, y, w = x·y`. -/
+`x, y, w = x·y` (§2's `fa, fb, hab, tx, ty, tw`). -/
 structure Triple (s : ℕ) where
   fa : Fin s
   fb : Fin s
@@ -58,7 +58,7 @@ structure Triple (s : ℕ) where
   ty : Fin s
   tw : Fin s
 
-/-- The sacrifice's three rows at the coin `ε` and the prover's `ρ, σ`:
+/-- §4's three triple rows at the coin `ε` and the prover's `ρ, σ`:
 `ε h_fa + h_tx + ρ`, `h_fb + h_ty + σ`, `ε h_ab + h_tw + σ h_tx + ρ h_ty + ρσ`. -/
 def tripleRows {s : ℕ} (tr : Triple s) (ε ρ σ : F) : Fin 3 → Lin F s :=
   ![⟨Pi.single tr.fa ε + Pi.single tr.tx 1, ρ⟩,
@@ -90,17 +90,14 @@ structure PadCode.Valid [Fintype F] [DecidableEq F] {s : ℕ} (C : PadCode F s) 
   fits : s + C.nP ≤ C.N
   unique : δ ≤ Code.relativeUniqueDecodingRadius (ReedSolomon.code C.dom (s + C.nP) : Set (Fin C.N → F))
 
-/-- The inner proof's soundness error at radius `δ`, for pads words of length `N` and `q` queries: BCIKS20's `N/|F|`
-(or the sacrifice, the batch and `β`, `1/|F|` each) plus `q` queries at distance `δ`. -/
-noncomputable def εInner (N : ℕ) (F : Type) [Fintype F] (q : ℕ) (δ : ℝ≥0) : ℝ≥0∞ :=
-  (N + 3 : ℝ≥0∞) / Fintype.card F + ((1 - δ : ℝ≥0) : ℝ≥0∞) ^ q
-
-/-- The inner proof's soundness error over the pads code `C`. -/
-noncomputable def PadCode.error [Fintype F] {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : ℝ≥0∞ := εInner C.N F C.q δ
+/-- The inner proof's soundness error at radius `δ`: BCIKS20's `N/|F|` (or the sacrifice, the batch and `β`, `1/|F|`
+each) plus `q` queries at distance `δ`. -/
+noncomputable def PadCode.error [Fintype F] {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : ℝ≥0∞ :=
+  (C.N + 3 : ℝ≥0∞) / Fintype.card F + ((1 - δ : ℝ≥0) : ℝ≥0∞) ^ C.q
 
 /-! ## The inner proof -/
 
-/-- The verifier's final check: the batched constraint on `y`'s pads, and `C(y)_j = C_h[j] + β·C_mu[j]` at
+/-- The verifier's final check (§5, step 5): the batched constraint on `y`'s pads, and `C(y)_j = C_h[j] + β·C_mu[j]` at
 every queried position. -/
 def innerCheck {N : ℕ} (dom : Fin N ↪ F) {s nP q : ℕ} (pos : F → Fin N) {nA : ℕ} (rows : Fin nA → Lin F s)
     (tr : Triple s) (Ch Cμ : Fin N → F) (ε : F) (ρσ : F × F) (γ : Fin (nA + 3) → F) (τ β : F)
@@ -230,7 +227,7 @@ omit [Field F] [DecidableEq F] in
 theorem εInner_caseA {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) :
     1 / (Fintype.card F : ℝ≥0∞) + (1 / Fintype.card F + (1 / Fintype.card F + ((1 - δ : ℝ≥0) : ℝ≥0∞) ^ C.q)) ≤
       C.error δ := by
-  unfold PadCode.error εInner
+  unfold PadCode.error
   rw [← add_assoc, ← add_assoc, ENNReal.div_add_div_same, ENNReal.div_add_div_same]
   refine add_le_add_left (ENNReal.div_le_div_right ?_ _) _
   calc (1 + 1 + 1 : ℝ≥0∞) = 3 := by norm_num
@@ -239,7 +236,7 @@ theorem εInner_caseA {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) :
 omit [Field F] [DecidableEq F] in
 theorem εInner_caseB {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) :
     0 + (0 + ((C.N : ℝ≥0∞) / Fintype.card F + ((1 - δ : ℝ≥0) : ℝ≥0∞) ^ C.q)) ≤ C.error δ := by
-  unfold PadCode.error εInner
+  unfold PadCode.error
   rw [zero_add, zero_add]
   gcongr
   exact le_self_add
