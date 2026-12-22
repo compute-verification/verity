@@ -27,7 +27,8 @@ The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had 
 | $\hat C,\hat\tau$ | The declared circuit and the partial assignment of gate values fixed at the stage under discussion |
 | $\theta$ | Values designated at registration |
 | $\mathcal H,\mathcal C_+(w),\mathcal C_-$ | Feasible computations, permitted computations for workload $w$, and prohibited computations |
-| $\mathcal E$ | Computations admitting a common explanation |
+| $\mathcal E$ | Computations admitting a common explanation under the policy |
+| $\mathcal E^\star$ | The verifier's target set, fixed before interaction |
 
 **What ran.** The [prover program](Definitions/Computation.lean) starts with public and private inputs, registered values, prior state and randomness. It can receive external inputs, messages, fresh random bits and challenges over time. It branches on available bits. A send selects an existing bit. [Unrolling](Proofs/Unroll.lean) records each executed operation, even one whose output is never sent. An input can change which branch runs and hence the wiring of $C_P$.
 
@@ -73,24 +74,26 @@ The simulator receives only the authorized disclosure, which includes the verdic
 
 ## Composition
 
-Let $e$ contain the shared declaration, claimed values and any witnesses needed by the checks. Each relation uses only the parts it needs. [Composition](Definitions/Composition.lean) requires
+Fix the verifier's target $\mathcal E^\star$ before the prover chooses a circuit, partition or sampling design. Write $e$ for one explanation containing those choices, claimed values and witnesses. The verifier checks a message $d=\mathrm{publish}(e)$. This might disclose just a commitment. Each proof or accounting check contributes a relation $R_i$ on the same computation and explanation.
 
 $$
-\mathcal E=\{C_P\mid \exists e,\ \forall i,\ R_i(C_P,e)\}.
+\mathcal E(d)=\{C_P\in\mathcal H\mid \exists e,\ \mathrm{publish}(e)=d\ \land\ \forall i,\ R_i(C_P,e)\}.
 $$
 
-**The order of the quantifiers matters.** Suppose a memory check concerns one matrix and a computation check concerns another. Both checks could succeed without establishing that the multiplication used the matrix in memory. A common explanation must connect the two references to the same value. Any required timing of that choice belongs in the relations too.
+**Which declarations are sufficient?** [SufficientFor](Definitions/Composition.lean) asks whether $\mathcal E(d)\subseteq\mathcal E^\star$. Lean [proves](Proofs/Composition.lean) that requiring this for every message the policy allows is equivalent to $\mathcal H\cap\mathcal E\subseteq\mathcal E^\star$. Here $\mathcal E$ allows any common explanation whose message passes the policy. Choosing $\mathcal E^\star$ as the complement of $\mathcal C_-$ gives exclusion.
+
+If a partition stays private, the implication must hold for **every** partition compatible with the message and the proved claims. The proof can certify a coverage bound without revealing the partition. A deployment must separately show that permitted workloads can satisfy the checks. Refusing every declaration would satisfy the inclusion.
 
 In [one period](../verity/protocols/Verity.lean), the children are the policy, the proof and the accounting protocols in the supplied order. [Routing](Proofs/Routing.lean) locates each child's labelled output in the combined transcript. A child can move to another position without changing its local references. Its security argument still has to account for what the parties learn from the other children.
 
-Fix one explanation $e$ per run. For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,e)$. Count the event even if another child aborts. Let $u$ bound the probability of a positive final verdict with no matching replay. Under feasibility and exclusion, [period_sound](Proofs/Period.lean) gives
+Fix one explanation per run. On a positive final verdict, charge $u$ for absence of a matching replay and $\delta_0$ for disagreement between the [message actually checked](Proofs/Routing.lean) and $\mathrm{publish}(e)$. For each remaining child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,e)$. Count this event even if a sibling aborts. Under feasibility and the inclusion above, [period_sound](Proofs/Period.lean) gives
 
 $$
-\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\in\mathcal C_-\big]
-\le u+\sum_i\delta_i.
+\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\notin\mathcal E^\star\big]
+\le u+\delta_0+\sum_{i\ge 1}\delta_i.
 $$
 
-On a matching replay with every relation true, $C_P\in\mathcal H\cap\mathcal E$. Exclusion rules out membership in $\mathcal C_-$. The [union bound](Proofs/Composition.lean) covers the remaining cases without an independence assumption. Lean [counts runs](Definitions/Finite.lean) with multiplicity. Dividing by the original nonzero count gives the displayed rates. If exclusion fails, the remaining overlap needs its own bound.
+The [union bound](Proofs/Composition.lean) needs no independence assumption. Lean [counts runs](Definitions/Finite.lean) with multiplicity. Divide by the original nonzero count for the displayed rates. Multiplying errors for repeated checks requires a [bound on fresh continuations](Proofs/Finite.lean) after every surviving prefix. [Padding the schedule](../evidence/Examples/Rounds/Declaration.lean) earns no additional reduction in error.
 
 ## How to read a resource claim
 
