@@ -98,13 +98,19 @@ def Independent (tapes : Dist (Tape₁ × Tape₂ × (J → Tape))) (stages : Di
   (fun ρ => (ρ.1, ρ.2.1, selected.map ρ.2.2)) <$> tapes =
     stages >>= fun a => (selected.mapM fun _ => tape) >>= fun ts => pure (a.1, a.2, ts)
 
-/-- SPOT's simulator. It reads the statement and the coins: the shape of
-    the commitments, the indices the samples select and the selected
-    statements over its own simulated commitments. -/
+/-- The rest of a simulated view once both stages of commitments are
+    fixed: a simulated base transcript for each statement the samples
+    select over those commitments. -/
+def complete (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : Statement × Coins → Dist T)
+    (r : X × (S₁ × S₂ × Coins)) (c : C₁ × C₂) : Dist (Transcript C₁ S₁ C₂ S₂ T) :=
+  ((d.selected r.1 r.2.1 r.2.2.1).mapM fun j => base (d.statement r.1 c.1 r.2.1 c.2 r.2.2.1 j, r.2.2.2)) >>=
+    fun proofs => pure ⟨c.1, r.2.1, c.2, r.2.2.1, proofs⟩
+
+/-- SPOT's simulator. It reads the statement and the coins and nothing
+    else: the shape of the commitments, the indices the samples select,
+    and the selected statements over its own simulated commitments. -/
 def simulator (d : Design X C₁ S₁ C₂ S₂ J Statement) (commitments : X × S₁ → Dist (C₁ × C₂))
     (base : Statement × Coins → Dist T) (r : X × (S₁ × S₂ × Coins)) : Dist (Transcript C₁ S₁ C₂ S₂ T) :=
-  commitments (r.1, r.2.1) >>= fun c =>
-    ((d.selected r.1 r.2.1 r.2.2.1).mapM fun j => base (d.statement r.1 c.1 r.2.1 c.2 r.2.2.1 j, r.2.2.2)) >>=
-      fun proofs => pure ⟨c.1, r.2.1, c.2, r.2.2.1, proofs⟩
+  commitments (r.1, r.2.1) >>= complete d base r
 
 end Verity.Security.Sampled
