@@ -8,7 +8,9 @@ import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
 
 What the executable's table of a statement is, as a function of the statement's public file: its claimed
 instances are the units of the sample the file's header holds, its population is the file's, and its commitments
-are the file's digests (`table_reads`).
+are the file's digests (`table_reads`). At the statement the verifier sets up for a selected child
+(`Registered.setting`), that is `Selects.population` and `Selects.ids`, and the commitments are the child's
+128-byte slices of the body of the public file the registration wrote (`Premises.selected`).
 -/
 
 set_option autoImplicit false
@@ -126,26 +128,134 @@ theorem table_subset {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables :
   have hun : sample.units = #[h] := Except.ok.inj (hm'.symm.trans hm'')
   exact ⟨htp.trans (hp.symm.trans hn), by rw [hti, hun], htc⟩
 
+theorem subset_closure (n h : ℕ) :
+    (norm (Verity.Flock.Plain.subset n #[h])).getObjVal? "closure" = .error "property not found: closure" := by
+  have e : (Lean.toJson #[h] : Lean.Json) = .arr #[Lean.toJson h] := by
+    show Lean.Json.arr (#[h].map Lean.toJson) = _
+    simp
+  have : norm (Verity.Flock.Plain.subset n #[h]) = norm (Lean.Json.mkObj [("k", Lean.toJson (1 : ℕ)),
+      ("law", .str "subset"), ("population", Lean.toJson n), ("units", .arr #[Lean.toJson h])]) := by
+    unfold Verity.Flock.Plain.subset
+    rw [e]
+    rfl
+  rw [this]
+  rfl
+
+set_option maxHeartbeats 4000000 in
+/-- The digests of a sampled statement with no shared rows are its sampled units' rows of the population's. -/
+theorem drawn_digests {c : Circuit} {pub pub' : Public} {d : Lean.Json} {D : Draw.UnitSample}
+    (hof : Draw.UnitSample.ofJson d = .ok D) (ht : pub.tables = none) (h : HmRow.drawn c pub d = .ok pub') :
+    pub'.digests = D.proved.foldl (fun acc u => acc ++ pub.digests.extract (u * c.ports.size) (u * c.ports.size + c.ports.size)) #[] := by
+  unfold HmRow.drawn at h
+  dsimp only at h
+  simp only [Refine.throw_bind'] at h
+  repeat' walk_step
+  all_goals
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    dsimp only
+    have hd := ‹Draw.UnitSample.ofJson d = Except.ok _›
+    rw [hof] at hd
+    cases hd
+    simp [ht]
+
+set_option maxHeartbeats 4000000 in
+/-- The digests of a loaded public file with no shared rows are the 128-byte slices of its body, a row of
+every instance in turn. -/
+theorem loadPublic_digests {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Public}
+    (h : HmRow.loadPublic tags c f = .ok pop) (ht : pop.tables = none) :
+    ∃ nl, findByte f 10 = some nl ∧
+      pop.digests = (Array.range (pop.n * c.ports.size)).map fun i =>
+        (f.extract (nl + 1) f.size).extract (128 * i) (128 * i + 128) := by
+  unfold HmRow.loadPublic at h
+  dsimp only at h
+  simp only [Refine.throw_bind'] at h
+  repeat' walk_step
+  all_goals
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    dsimp only at ht ⊢
+  all_goals first
+    | (refine ⟨_, ‹findByte f 10 = some _›, ?_⟩
+       simp [HmRow.BC_BYTES]
+       done)
+    | (exfalso
+       have hp := ‹(pure _ : V (Option Tables)) = Except.ok _›
+       simp only [pure, Except.pure, Except.ok.injEq] at hp
+       rw [ht] at hp
+       cases hp)
+
+/-- **The commitments of the table of a statement set up at the one-unit subset sample**, when the public
+file has no shared rows: the 128-byte slices of the file's body, after its header line, that are unit `h`'s
+rows. -/
+theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : List (String × ByteArray)}
+    {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {t : Table} {n h : ℕ}
+    (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition
+      program = .ok st)
+    (ht : table st = .ok t) :
+    ∃ pop, HmOut.loadPublic tags st.c pf = .ok pop ∧ (pop.tables = none → ∃ nl, findByte pf 10 = some nl ∧
+      t.commitments = (((Array.range (pop.n * st.c.ports.size)).map fun i =>
+        (pf.extract (nl + 1) pf.size).extract (128 * i) (128 * i + 128)).extract (h * st.c.ports.size)
+          (h * st.c.ports.size + st.c.ports.size)).toList) := by
+  obtain ⟨pop, hl, hd⟩ := HiddenExec.setupHidden_sampled hs
+  obtain ⟨population, a, b, draw, sample, -, hg, hof, -, -, -, htc⟩ := table_reads ht
+  have hdraw : draw = norm (Verity.Flock.Plain.subset n #[h]) := by
+    simp only [J.get, FlockComplete.JsonRT.unitSample_of (loadPublic_row hl) hd] at hg
+    exact (Except.ok.inj hg).symm
+  subst hdraw
+  obtain ⟨⟨a', ha', hm'⟩, hcl, -⟩ := Composed.ofJson_shape hof
+  obtain ⟨a'', ha'', hm''⟩ := subset_units n h
+  rw [ha''] at ha'
+  cases ha'
+  have hun : sample.units = #[h] := Except.ok.inj (hm'.symm.trans hm'')
+  have hpr : sample.proved = #[h] := by
+    rw [Draw.UnitSample.proved, hcl (subset_closure n h), hun]
+    rfl
+  refine ⟨pop, hl, fun hnone => ?_⟩
+  obtain ⟨nl, hnl, hdig⟩ := loadPublic_digests (loadPublic_row hl) hnone
+  refine ⟨nl, hnl, ?_⟩
+  have hdr : HmRow.drawn { st.c with outPorts := #[] } pop (norm (Verity.Flock.Plain.subset n #[h])) = .ok st.pub := hd
+  rw [htc, drawn_digests hof hnone hdr, hpr, ← hdig]
+  simp
+
 /-- **The table of a run's statement at a one-unit subset sample**: it claims that unit alone, of the sample's
-population, and its commitments are the digests of the statement's public file. -/
+population, and with no shared rows its commitments are that unit's 128-byte slices of the public file's body. -/
 theorem Premises.child {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
-    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
-    {rest : List Accounting.Level} {ext n h : ℕ} (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
-    (sample : s.sample = Verity.Flock.Plain.subset n #[h]) :
-    tb.population = n ∧ tb.ids = [h] ∧ tb.commitments = t.pub.digests.toList := by
+    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
+    {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext n h : ℕ}
+    (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) (sample : s.sample = Verity.Flock.Plain.subset n #[h]) :
+    tb.population = n ∧ tb.ids = [h] ∧
+      ∃ pop, HmOut.loadPublic s.profile.files.tags t.c s.profile.files.publicFile = .ok pop ∧
+        (pop.tables = none → ∃ nl, findByte s.profile.files.publicFile 10 = some nl ∧
+          tb.commitments = (((Array.range (pop.n * t.c.ports.size)).map fun i =>
+            (s.profile.files.publicFile.extract (nl + 1) s.profile.files.publicFile.size).extract (128 * i)
+              (128 * i + 128)).extract (h * t.c.ports.size) (h * t.c.ports.size + t.c.ports.size)).toList) := by
   have hs := P.setup
   rw [sample] at hs
-  exact table_subset (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count hs).1 P.table
+  have hst := (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count hs).1
+  obtain ⟨hp, hi, -⟩ := table_subset hst P.table
+  exact ⟨hp, hi, table_rows hst P.table⟩
 
-/-- **`Selects.population` and `Selects.ids` at a registered child**: the table of the statement the verifier
-sets up for child `k` of block `i` has population `2 * blocks` and claims instance `2i + k` alone. -/
+/-- **`Selects.population` and `Selects.ids` at a registered child, and its commitments as slices of the
+file the registration wrote**: the table of the statement the verifier sets up for child `k` of block `i`
+has population `2 * blocks`, claims instance `2i + k` alone, and with no shared rows its commitments are
+that instance's 128-byte slices of the body of `r.file (2i + k) (r.commitments stageOne stageTwo i k)`. -/
 theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
-    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
-    {rest : List Accounting.Level} {ext : ℕ} (h : r.setting stageOne stageTwo i k = .ok s)
-    (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
-    tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧ tb.commitments = t.pub.digests.toList := by
-  obtain ⟨-, -, -, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
-  exact P.child sample
+    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
+    {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
+    (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
+    tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
+      ∃ pub pop, r.file (2 * i.val + k.val) (r.commitments stageOne stageTwo i k) = .ok pub ∧
+        HmOut.loadPublic s.profile.files.tags t.c pub = .ok pop ∧
+        (pop.tables = none → ∃ nl, findByte pub 10 = some nl ∧
+          tb.commitments = (((Array.range (pop.n * t.c.ports.size)).map fun j =>
+            (pub.extract (nl + 1) pub.size).extract (128 * j) (128 * j + 128)).extract
+              ((2 * i.val + k.val) * t.c.ports.size)
+              ((2 * i.val + k.val) * t.c.ports.size + t.c.ports.size)).toList) := by
+  obtain ⟨pub, written, hpub, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
+  obtain ⟨hp, hi, pop, hl, hc⟩ := P.child sample
+  rw [hpub] at hl hc
+  exact ⟨hp, hi, pub, pop, written, hl, hc⟩
 
 end FlockChain
