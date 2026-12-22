@@ -25,7 +25,7 @@ implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Compositi
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
-roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Composition,Matrix,Period,Run})
+roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Composition,Matrix,Period,Declaration,Run})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
@@ -35,7 +35,7 @@ measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Examples/Accounting)
 studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
-  evidence/Proofs/Examples/{Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+  evidence/Proofs/Examples/{Declaration,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
 executable=()
 case "${1:-}" in
   --definitions)
