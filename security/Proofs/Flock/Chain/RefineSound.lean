@@ -8,7 +8,7 @@ import Proofs.Flock.Soundness.Instance
 /-!
 # The code refines the table game, at Core's run
 
-`CodeRefines` (`Code.lean`) at the run of `RefineSession.lean`: the coins are `Live s`, the verdict is
+The refinement of `Code.lean` at the run of `RefineSession.lean`: the coins are `Live s`, the verdict is
 `accepts s prover first`, the strategy is the deployed simulation (`simTable`) of the prover's play of the
 live table, and the bad event is empty. It holds at every value of the verifier's first message.
 
@@ -304,16 +304,15 @@ noncomputable def Scope.strategy : Strategy sc.game :=
 event: over the uniform live coins, Core's run is accepted no more often than the table game's strategy
 `sc.strategy` accepts. -/
 theorem code_refines (hread : RecordReads dg s w) :
-    CodeRefines (accepts s prover first) (fun _ => False) sc.game (sc.strategy dg w htape prover first) := by
-  unfold CodeRefines
+    Claims.Pr (accepts s prover first) ≤
+      expect (ind fun out : OutC 𝔽 Dig => out.accepted = true) sc.game (sc.strategy dg w htape prover first) := by
   have hmono : Claims.Pr (accepts s prover first) ≤
       Claims.Pr fun ω => Verified s t (Draws.out _ _ (draws dg prover s w first) ω) :=
     Pr_mono fun ω h => accepts_verified dg w sc hread h
   rw [Draws.pr_out] at hmono
   have hle := live_le_tableC execArith H512 enc512 sc.statement (schedOf sch) sc.m_ge PT_LOCAL s.spec.mPts (Verified s t)
     sc.opens dg dec one fin capOfRoot (rounds s).length (decodes sc htape) (strategy dg prover s w first)
-  have h0 : Claims.Pr (fun _ : Live s => False) = 0 := by simp [Claims.Pr, Claims.prUniform]
-  rw [h0, add_zero, ← prob_toReal]
+  rw [← prob_toReal]
   exact hmono.trans (ENNReal.toReal_mono (ne_top_of_le_ne_top ENNReal.one_ne_top (prob_le_one _ _ _)) hle)
 
 end Refinement

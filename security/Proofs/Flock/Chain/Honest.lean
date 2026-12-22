@@ -1,5 +1,5 @@
 import Proofs.Flock.Soundness.Refine.LiveCompiled
-import Proofs.Veil.Path
+import Proofs.Flock.Chain.Path
 import security.Definitions.Argument
 
 /-!

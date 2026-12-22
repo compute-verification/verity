@@ -29,54 +29,6 @@ namespace FlockChain
 
 open Flock FlockSoundness FlockSoundness.Model Verity Verity.Flock.Argument
 
-/-! ## A row's product of parities -/
-
-/-- A fold of exclusive ors over the first `n` indices is their `xorSum`. -/
-theorem fold_xor (n : ℕ) (f : ℕ → Bool) :
-    n.fold (fun i _ acc => acc ^^ f i) false = Boolean.xorSum (List.range n) f := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [Nat.fold_succ, ih, List.range_succ]
-    unfold Boolean.xorSum
-    rw [List.map_append, List.foldr_append]
-    simp only [List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false]
-    generalize (List.range n).map f = l
-    induction l with
-    | nil => simp
-    | cons x l hl => rw [List.foldr_cons, List.foldr_cons, Bool.xor_assoc, hl]
-
-/-- The `xorSum` of a function of the index over a list's indices is the list's. -/
-theorem xorSum_range {l : List ℕ} {v : ℕ → Bool} {f : ℕ → Bool} (h : ∀ i (hi : i < l.length), f i = v l[i]) :
-    Boolean.xorSum (List.range l.length) f = Boolean.xorSum l v := by
-  unfold Boolean.xorSum
-  congr 1
-  refine List.ext_getElem (by simp) fun i h1 _ => ?_
-  have hi : i < l.length := by simpa using h1
-  simp [h i hi]
-
-/-- **A row's value**: the product of the two parities of `v` over the row's sources. -/
-theorem eval_row (p : List ℕ × List ℕ) (v : ℕ → Bool) :
-    Op.eval (.product p.1.length p.2.length)
-        (fun j => v ((p.1 ++ p.2)[j.val]'(by simp [List.length_append]))) =
-      (Boolean.xorSum p.1 v && Boolean.xorSum p.2 v) := by
-  obtain ⟨a, b⟩ := p
-  dsimp only
-  have h : ∀ x : Bits (a.length + b.length), Op.eval (.product a.length b.length) x =
-      (a.length.fold (fun i _ acc => acc ^^ if h : i < a.length + b.length then x ⟨i, h⟩ else false) false &&
-        b.length.fold
-          (fun i _ acc => acc ^^ if h : a.length + i < a.length + b.length then x ⟨a.length + i, h⟩ else false)
-          false) :=
-    fun _ => rfl
-  rw [h, fold_xor, fold_xor]
-  congr 1
-  · exact xorSum_range fun i hi => by
-      rw [dite_eq_left (by omega)]
-      exact congrArg v (List.getElem_append_left hi)
-  · exact xorSum_range fun i hi => by
-      rw [dite_eq_left (by omega)]
-      exact congrArg v (by rw [List.getElem_append_right (Nat.le_add_right a.length i)]; simp)
-
 /-! ## What the table reads of the statement -/
 
 variable {t : Table} {st : Stmt}
@@ -115,7 +67,7 @@ def InputsCopy (source : ℕ → ℕ → Option ℕ) (msg : ℕ → ℕ → Fin 
 
 /-- **The column of a position of template instance `g`**: the pin, an input position's message column, or a
 unit slot's row. -/
-noncomputable def column (t : Table) (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) (g i : ℕ) :
+noncomputable def modelColumn (t : Table) (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) (g i : ℕ) :
     Fin (2 ^ (L.model regs).kLog) :=
   if i = 0 then (L.model regs).pin
   else if i ≤ t.wiring.inputs then msg g i
@@ -126,17 +78,17 @@ noncomputable def column (t : Table) (msg : ℕ → ℕ → Fin (2 ^ (L.model re
 instance `k % g` of block `k / g`. -/
 noncomputable def addr (t : Table) (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) (h i : ℕ) :
     Fin (2 ^ (L.model regs).m) :=
-  (L.model regs).addr (Fin.ofNat _ (t.ids.idxOf h / st.c.g)) (column L regs t msg (t.ids.idxOf h % st.c.g) i)
+  (L.model regs).addr (Fin.ofNat _ (t.ids.idxOf h / st.c.g)) (modelColumn L regs t msg (t.ids.idxOf h % st.c.g) i)
 
 variable {L regs}
 
 /-- Row `c` of unit `u` is at column `c` of unit slot `g · units_per_vu + u`. -/
 theorem column_row (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) (g u : ℕ) {c : ℕ} (hc : c < t.wiring.rows) :
-    column L regs t msg g (1 + t.wiring.inputs + u * t.wiring.rows + c) =
+    modelColumn L regs t msg g (1 + t.wiring.inputs + u * t.wiring.rows + c) =
       Fin.ofNat _ (st.c.unitRange.slot (g * st.c.upv + u) + c) := by
   have e : 1 + t.wiring.inputs + u * t.wiring.rows + c - 1 - t.wiring.inputs = c + t.wiring.rows * u := by
     rw [Nat.mul_comm]; omega
-  unfold column
+  unfold modelColumn
   rw [ite_eq_right (by omega), ite_eq_right (by omega), e, Nat.add_mul_div_left _ _ (by omega),
     Nat.div_eq_of_lt hc, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hc, Nat.zero_add]
 
@@ -172,8 +124,8 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
   addr := addr L regs t msg
   one z hz h _ := by
     have h1 := hz.2.1 (Fin.ofNat _ (t.ids.idxOf h / st.c.g))
-    show bit ((L.model regs).block z _ (column L regs t msg _ 0)) = true
-    unfold column
+    show bit ((L.model regs).block z _ (modelColumn L regs t msg _ 0)) = true
+    unfold modelColumn
     rw [ite_eq_left rfl, h1]
     rfl
   row z hz h hh u hu r hrow := by
@@ -190,14 +142,14 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
     -- a position's value is its column's in the instance's block
     have hval : ∀ i, bit (z (addr L regs t msg h i)) =
         bit ((L.model regs).block z (Fin.ofNat _ (t.ids.idxOf h / st.c.g))
-          (column L regs t msg (t.ids.idxOf h % st.c.g) i)) := fun _ => rfl
+          (modelColumn L regs t msg (t.ids.idxOf h % st.c.g) i)) := fun _ => rfl
     -- a column of the unit below its constant, at its position
     have hcol : ∀ c : Fin (unitRows st L.unit_built).w, c.val < st.c.unit.constPos →
         bit (z (addr L regs t msg h (1 + t.wiring.inputs + u * t.wiring.rows + c.val))) =
           bit ((L.model regs).block z (Fin.ofNat _ (t.ids.idxOf h / st.c.g))
             (L.col regs hg ((unitRows st L.unit_built).stackCol st.c.upv hu c))) := fun c hc => by
       rw [hval, column_row msg _ u (hr.rows ▸ hc), col_stackCol_flat ht hg hu c]
-    refine Eq.trans ?_ (eval_row (t.wiring.row u r) fun i => bit (z (addr L regs t msg h i))).symm
+    refine Eq.trans ?_ (eval_product (t.wiring.row u r).1 (t.wiring.row u r).2 fun i => bit (z (addr L regs t msg h i))).symm
     by_cases hin' : r < st.c.unit.inWords * WORD
     · rw [hval, column_row msg _ u hrow, hr.input u hu r hin']
       have hlt : st.c.unitRange.slot (t.ids.idxOf h % st.c.g * st.c.upv + u) + r < 2 ^ (L.model regs).kLog :=
@@ -211,7 +163,7 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
         simp only [Boolean.xorSum, List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false,
           Bool.and_self, Option.map_some, Option.getD_some]
         rw [hval]
-        unfold column
+        unfold modelColumn
         rw [ite_eq_right (by omega), ite_eq_left hp1]
     · have hi : r - (unitRows st L.unit_built).nIn < (unitRows st L.unit_built).nComp := by omega
       have hcomp : ((unitRows st L.unit_built).comp ⟨_, hi⟩).val = r := by
@@ -235,7 +187,7 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
           rw [ite_eq_right (by omega), hcol c hcl]
         · have hc1 : c = (unitRows st L.unit_built).one := Fin.ext heq
           rw [ite_eq_left (by omega), hc1, hone, hval]
-          unfold column
+          unfold modelColumn
           rw [ite_eq_left rfl, hz.2.1]
           rfl
       have hself := hcol ((unitRows st L.unit_built).comp ⟨_, hi⟩) (by omega)
