@@ -24,10 +24,14 @@ rounds (`RefineSession.lean`), for every prover `reply` and every first message 
    under unsalted leaves has no crossing here.
 3. **Coins.** `accepts_out` and `Draws.pr_out`: the live coins are the play's draws, each read once through a
    bijection, so the play has the live session's distribution. The verifier's first message is no draw.
-4. **Messages.** Two hypotheses remain, both about deterministic codecs and neither about a hash:
-   * `RecordReads`: the record `record s` writes from a session's messages decodes to those messages.
+4. **Messages.** Two statements about deterministic codecs, neither about a hash:
+   * `RecordReads`, a hypothesis: the record `record s` writes from a session's messages decodes to those
+     messages.
    * `TapesDecode`: for an accepted session, the tape decoded from the rounds' retained bytes and the
-     proof file is the run `verify_refines_hm96` gives.
+     proof file is the run `verify_refines_hm96` gives. `tapesDecode` (`RefineDecode.lean`) proves it at the
+     deployed decoder for a session spec that retains rounds (`s.spec.retainRounds = true`).
+
+So soundness at the run rests on `Scope`, `Hm96 t`, retained rounds and `RecordReads`.
 
 `session_sound` is the composition. `session_knowledge_sound` is `knowledge_sound_code`
 (`RefineKnowledge.lean`) at Core's run, from a `Simulates`, which the simulation of `live_sound` does not

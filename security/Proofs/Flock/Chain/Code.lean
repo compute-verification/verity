@@ -18,12 +18,12 @@ prover writes against live coins.
   probability at most `ε_sound` of the simulated game prover (`Refine.simTable`), given `Refine.Decodes`.
   No event is added: the simulation loses nothing. `live_sound_table` is the same for the executable's
   statement `t.statement l` (`Executable.lean`).
-* **`Decodes`** is the remaining hypothesis and is deterministic: on every outcome the code accepts, each
+* **`Decodes`** is the hypothesis here and is deterministic: on every outcome the code accepts, each
   rep's game runs on the tape decoded from its stream and its proof file, and the game's verdict on those
-  runs holds, with the openings and salts the proof files decode to. `Refine.verify_refines_ofCircuit` (and
-  `verify_refines_ofCircuit_hm96` for hm96 leaves) gives its runs and verdict from `Flock.verify … = .ok ()` on
-  the record; that the challenger's retained round bytes decode to the messages the proof files replay is
-  not proved.
+  runs holds, with the openings and salts the proof files decode to. At Core's run it is a theorem for hm96
+  leaves (`decodes`, `RefineSound.lean`): `Refine.verify_refines_hm96` gives the runs and verdict from
+  `Flock.verify … = .ok ()` on the record, and `tapesDecode` (`RefineDecode.lean`) that the retained round bytes
+  decode to the messages the proof files replay, for a session spec that retains rounds.
 
 The coins. The game's coins are the code's: the live session draws the link points and each round's field
 elements uniformly, after the bytes they answer, and the simulation passes each to the game unchanged.
