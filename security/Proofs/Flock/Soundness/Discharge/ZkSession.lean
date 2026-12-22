@@ -1,6 +1,7 @@
 module
 
-public import Proofs.Flock.Soundness.Discharge.ZkSession.Inner
+public import Proofs.Flock.Soundness.Discharge.ZkSession.InnerSound
+public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Level0
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Algebraic
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Table

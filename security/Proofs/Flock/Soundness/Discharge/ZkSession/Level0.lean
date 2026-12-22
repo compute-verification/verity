@@ -3,6 +3,7 @@ module
 public import Definitions.Flock.Defs
 public import Definitions.Flock.LigeritoPad
 public import Mathlib.CategoryTheory.Category.Basic
+public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Inner
 public import Proofs.Flock.Soundness.SoundnessPad
 import Mathlib.Combinatorics.Matroid.Init
