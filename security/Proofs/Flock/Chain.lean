@@ -7,5 +7,6 @@ import Proofs.Flock.Chain.Collisions
 import Proofs.Flock.Chain.Complete
 import Proofs.Flock.Chain.Executable
 import Proofs.Flock.Chain.Placement
+import Proofs.Flock.Chain.Parsed
 import Proofs.Flock.Chain.Code
 import Proofs.Flock.Chain.Numbers
