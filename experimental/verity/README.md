@@ -20,6 +20,8 @@ A dependency releases a message even when the function ignores its contents. In 
 
 [Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. Children share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict. `followedBy` keeps both periods' outputs.
 
+The [routing lemmas](../security/Proofs/Routing.lean) follow a child round through these transformations. Its party, function and private request stay the same. The executable indexes the schedule once. Lean proves this lookup agrees with finding the child and round in the list.
+
 A function sees only its arguments. A party can remember every message it has received in every child. When reasoning about a prover, check [what it already knows](runtime/Runtime.lean) across the entire composition.
 
 ## Which values does a check use?
@@ -67,13 +69,13 @@ The parent fixes a batch before sampling. Each entry identifies a candidate bit 
 
 The verifier checks two public numbers. `minSurvivors` sets the required number of positions whose prerequisite blocks are locally correct. `maxUndetected` limits the number of equally likely SPOT sample pairs that can avoid detection when fewer survive. The [security argument](../security/README.md#compute-accounting-with-spot) prices the surviving bits jointly.
 
-In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Period.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
+In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Run.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
 
 ## What to check
 
 Run these commands from `experimental/` with Lean 4.34.0.
 
 * `bash check.sh --core` builds this directory alone and replays its declarations.
-* `bash check.sh --rounds` adds [composition checks](../evidence/Examples/Rounds/Composition.lean) and a [four-party period](../evidence/Examples/Rounds/Period.lean). The [input declarations](../evidence/Examples/Rounds/Matrix.lean) and recorded provider serve both direct and recursive SPOT.
+* `bash check.sh --rounds` adds [composition checks](../evidence/Examples/Rounds/Composition.lean) and a [four-party period](../evidence/Examples/Rounds/Period.lean). The [input declarations](../evidence/Examples/Rounds/Matrix.lean) and [recorded provider](../evidence/Examples/Rounds/Run.lean) serve both direct and recursive SPOT.
 
 The [period theorem](../security/Proofs/Period.lean) uses the Core runtime. The [matrix proof](../evidence/Examples/Agreement.lean) follows the direct period from its final decision to each check's actual inputs. The examples disclose openings and use recorded measurements. Freshness, authentic timing, transport and the security of the supplied proof system need separate justification.

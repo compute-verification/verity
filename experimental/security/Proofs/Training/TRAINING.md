@@ -6,7 +6,7 @@ a finite prediction problem where the target itself implies an information
 requirement. The argument allows the predictor to use every intermediate
 value in the measured block.
 
-[Calculator](Training.html) · [Joint proof](Joint.lean) · [Export deadlines](PREDICTION.md) · [Matrix verifier](../ENFORCEMENT.md)
+[Calculator](Training.html) · [Joint proof](../../../evidence/Proofs/Training/Joint.lean) · [Export deadlines](PREDICTION.md) · [Matrix verifier](../ENFORCEMENT.md)
 
 ## 1. Specify the task before choosing a circuit
 
@@ -26,7 +26,7 @@ It follows that **any successful predictor identifies a XOR b**, even if its rep
 
 Choose the experiment, prior information, allowed error, required frequency, choice of devices and ticks and operation budget before varying the labels. A candidate consists of an actual circuit C, its placement, a mapping from trial inputs to circuit inputs and a fixed way to obtain the predictor. The trace τ is evaluated on each trial. The declaration Ĉ is separate.
 
-In the joint experiment, also vary an independent eight-byte store uniformly. There are 2^(64+2d) equally weighted trials. The same learner faces all of them. In [Learning.forbidden](Joint.lean), C belongs to 𝒞₋ when both conditions hold.
+In the joint experiment, also vary an independent eight-byte store uniformly. There are 2^(64+2d) equally weighted trials. The same learner faces all of them. In [Learning.forbidden](../../../evidence/Proofs/Training/Joint.lean), C belongs to 𝒞₋ when both conditions hold.
 
 1. Within the chosen devices and time window, the number of one-bit operations is at most the budget.
 2. On at least the required number of trials the predictor makes at most the allowed number of mistakes out of 2^d test questions.
@@ -37,7 +37,7 @@ The predictor may use **every computed value in the block**, the independent sto
 
 ## 3. Price one common record
 
-[Matrix.receiver_limit](../Accounting/Receiver.lean) proves two facts about the physical block. It has at most 2^B possible assignments, and its readout determines the same five bytes of the store. The [task proof](Joint.lean) uses only these two conclusions, the error budget and the task assumptions.
+[Matrix.receiver_limit](../../../evidence/Proofs/Accounting/Receiver.lean) proves two facts about the physical block. It has at most 2^B possible assignments, and its readout determines the same five bytes of the store. The [task proof](../../../evidence/Proofs/Training/Joint.lean) uses only these two conclusions, the error budget and the task assumptions.
 
 Use one placement of C and one legal pebbling per trial. Let B be the base-two logarithm of an upper bound on how many different records of computed values can occur. All terms below count bits, with a one-bit output per operation.
 
@@ -52,11 +52,11 @@ The bound is B = min(G, G − u + r + kn, s + 32 + 192t + h). The middle term us
 
 **Useful work.** Count one bit per remaining operation and describe all credited bits jointly. Registered values and the external inputs of each block determine its computed values. Thus a credited operation can help learning. The saving is at most u − (r + kn) when this is positive. The limit c constrains how many operations can be nominated. After u is known, c supplies no further information saving in this argument. [Declared.lean](../Accounting/Declared.lean) and [Compute.lean](../Accounting/Compute/Block.lean) prove both steps. [Work.lean](Export.lean) gives a separate bound for an exported linear model when free inputs can be read directly but each depends on just one half of the labels.
 
-**Network.** The reference link transmits sixteen 16-bit frames each period. Four are fixed by the shared registration, whose generator varies across at most 32 bits for the entire history. Twelve frames per period contribute at most 192 bits. The network attester observes a named port. Extending that observation to a device requires that every ingress crosses it and that addresses, time, routing and local inputs are fixed or charged. [Network.lean](../Accounting/Network.lean) proves the transfer. [The concrete port](../Examples/Separation.lean) admits perfect learning without the sampled equations. Under the joint constraints, the fraction satisfying those constraints and the 184-bit learning target is at most 2^−22.
+**Network.** The reference link transmits sixteen 16-bit frames each period. Four are fixed by the shared registration, whose generator varies across at most 32 bits for the entire history. Twelve frames per period contribute at most 192 bits. The network attester observes a named port. Extending that observation to a device requires that every ingress crosses it and that addresses, time, routing and local inputs are fixed or charged. [Network.lean](../../../evidence/Proofs/Accounting/Network.lean) proves the transfer. [The concrete port](../../../evidence/Proofs/Examples/Separation.lean) admits perfect learning without the sampled equations. Under the joint constraints, the fraction satisfying those constraints and the 184-bit learning target is at most 2^−22.
 
-**Memory.** In the runnable period the two reads are at addresses 1 and 6. The opening contains addresses 4 through 7. Address 6 appears twice. Together they determine five distinct bytes, even if the checks repeat across periods. The other three bytes require a 24-bit correction to reconstruct the store. The register term in the network bound and the 40-bit requirement describe the same record. [Fixed.lean](../Accounting/Fixed.lean) proves what the messages contain. [Shared.lean](Shared.lean) counts joint success.
+**Memory.** In the runnable period the two reads are at addresses 1 and 6. The opening contains addresses 4 through 7. Address 6 appears twice. Together they determine five distinct bytes, even if the checks repeat across periods. The other three bytes require a 24-bit correction to reconstruct the store. The register term in the network bound and the 40-bit requirement describe the same record. [Fixed.lean](../../../evidence/Proofs/Accounting/Fixed.lean) proves what the messages contain. [Shared.lean](../../../evidence/Proofs/Training/Shared.lean) counts joint success.
 
-**Fresh probes are a separate experiment.** [Fresh.lean](Fresh.lean) shows the price of one unpredictable challenge. Let B count the available information at the respective deadline.
+**Fresh probes are a separate experiment.** [Fresh.lean](../../../evidence/Proofs/Training/Fresh.lean) shows the price of one unpredictable challenge. Let B count the available information at the respective deadline.
 
 | Challenge | Joint success fraction at most, capped at one | Why |
 |---|---|---|
@@ -80,7 +80,7 @@ This encoding recovers the whole trial. Comparing it to the original 64 + 2d bit
 
 Here δ is the fraction of all trials with verdict one outside the common covered event. The Lean theorems use integer counts throughout. They retain refusals in the denominator. No independence between the checks is assumed.
 
-To rule out membership in 𝒞₋, add an upper bound on the refusal fraction. If the resulting upper bound is **strictly below the required learning frequency**, [Learning.rule_out](Joint.lean) excludes this circuit. Without a reliability requirement, one can bound the joint event and a learner may still succeed whenever it refuses. [Learning.service](Joint.lean) also checks whether the 40-bit memory requirement already conflicts with the requested verdict rate, independent of any training.
+To rule out membership in 𝒞₋, add an upper bound on the refusal fraction. If the resulting upper bound is **strictly below the required learning frequency**, [Learning.rule_out](../../../evidence/Proofs/Training/Joint.lean) excludes this circuit. Without a reliability requirement, one can bound the joint event and a learner may still succeed whenever it refuses. [Learning.service](../../../evidence/Proofs/Training/Joint.lean) also checks whether the 40-bit memory requirement already conflicts with the requested verdict rate, independent of any training.
 
 ## 5. Change one assumption at a time
 
@@ -93,7 +93,7 @@ With d = 256, G = 3,200, u = 3,040, r = 32, n = 2, c = 1,520, k = 8, one period,
 | Supply 88 extra bits to the decoder | ≤ 1 |
 | Allow two periods and remove all credit | ≤ 1 |
 
-These are implications of inputs to the theorem. The arithmetic does not construct a machine that attains the numbers. [Controls.lean](../Examples/Controls.lean) verifies both the arithmetic and the fully credited two-XOR learner. That learner demonstrates the limit of the work argument alone. It does not instantiate the full network protocol.
+These are implications of inputs to the theorem. The arithmetic does not construct a machine that attains the numbers. [Controls.lean](../../../evidence/Proofs/Examples/Controls.lean) verifies both the arithmetic and the fully credited two-XOR learner. That learner demonstrates the limit of the work argument alone. It does not instantiate the full network protocol.
 
 ## What remains to establish for the fixed attribution argument
 

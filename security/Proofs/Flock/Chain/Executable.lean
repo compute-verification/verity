@@ -1,4 +1,6 @@
 import Proofs.Flock.Chain.Knowledge
+import Definitions.Flock.Lowering
+import Definitions.Core.Boolean
 import evidence.Constructions.Flock.Statement
 
 /-!
@@ -12,7 +14,7 @@ game's statement is a block R1CS (`Model.Statement`). This module joins the two.
 * `Placed t S`: where `S` holds the claimed instances of `t`'s circuit. Every position of every claimed
   instance has an address in the witness (`addr`); on every witness satisfying `S` the constant's address
   holds one (`one`) and every netlist row's address holds the row's product of parities at its sources'
-  addresses (`row`).
+  addresses (`row`). `Placed.ofSums` takes the rows in the deployed form, an AND of XOR sums (`eval_product`).
 * `Placed.trace`: the trace a satisfying witness gives, and `Placed.correct`: every claimed gate follows.
 * `RowsOpen`: on every satisfying witness, each port's commitment in the statement is the row commitment
   of the port's gates in that trace under the salt at the port's salt addresses. This is correctness of
@@ -28,6 +30,8 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity
 open Verity.Flock.Argument
 
 variable {t : Table} {S : Statement}
+
+open private parity from evidence.Constructions.Flock.Statement
 
 /-- **Where a table's statement holds the claimed instances of the executable's circuit.** `addr h i` is the
 witness address of position `i` of instance `h`; position `0` is the constant. -/
@@ -148,6 +152,59 @@ theorem correct {z : Witness S.m} (hz : S.Satisfies z) (g : t.circuit.Gate)
 
 end Placed
 
+/-! ## A product of parities as XOR sums -/
+
+theorem foldr_xor (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ List.foldr xor false l) := by
+  induction l with
+  | nil => simp
+  | cons x l ih => simp only [List.foldr_cons, ih, Bool.xor_left_comm]
+
+theorem parity_eq (x : ℕ → Bool) : ∀ n, parity n x = Boolean.xorSum (List.range n) x
+  | 0 => rfl
+  | n + 1 => by
+      have ih := parity_eq x n
+      unfold parity at ih ⊢
+      rw [Nat.fold_succ, ih]
+      simp only [Boolean.xorSum, List.range_succ, List.map_append, List.foldr_append, List.map_cons,
+        List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false]
+      rw [foldr_xor _ (x n), Bool.xor_comm]
+
+theorem xorSum_range (l : List ℕ) (v : ℕ → Bool) (f : ℕ → Bool) (h : ∀ i (hi : i < l.length), f i = v l[i]) :
+    Boolean.xorSum (List.range l.length) f = Boolean.xorSum l v := by
+  unfold Boolean.xorSum
+  congr 1
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp only [List.getElem_map, List.getElem_range]
+  exact h i (by simpa using h1)
+
+/-- **The executable's row operation is the deployed row**: the product of the parities of its two source
+lists, as the AND of their XOR sums. -/
+theorem eval_product (a b : List ℕ) (v : ℕ → Bool) :
+    Op.eval (.product a.length b.length)
+        (fun j : Fin (a.length + b.length) => v ((a ++ b)[j.val]'(by simp [List.length_append]))) =
+      (Boolean.xorSum a v && Boolean.xorSum b v) := by
+  simp only [Op.eval, parity_eq]
+  congr 1
+  · refine xorSum_range a v _ fun i hi => ?_
+    rw [dite_eq_left (by omega)]
+    simp [List.getElem_append_left hi]
+  · refine xorSum_range b v _ fun i hi => ?_
+    rw [dite_eq_left (by omega)]
+    simp [List.getElem_append_right]
+
+/-- **`Placed` from rows in the deployed form**: each netlist row's address holds the AND of the XOR sums of
+its two source lists' addresses. -/
+def Placed.ofSums (addr : ℕ → ℕ → Fin (2 ^ S.m))
+    (one : ∀ z : Witness S.m, S.Satisfies z → ∀ h ∈ t.ids, bit (z (addr h 0)) = true)
+    (row : ∀ z : Witness S.m, S.Satisfies z → ∀ h ∈ t.ids, ∀ u < t.wiring.units, ∀ r < t.wiring.rows,
+      bit (z (addr h (1 + t.wiring.inputs + u * t.wiring.rows + r))) =
+        (Boolean.xorSum (t.wiring.row u r).1 (fun i => bit (z (addr h i))) &&
+          Boolean.xorSum (t.wiring.row u r).2 (fun i => bit (z (addr h i))))) : Placed t S where
+  addr := addr
+  one := one
+  row := fun z hz h hh u hu r hr => (row z hz h hh u hu r hr).trans (eval_product _ _ _).symm
+
 /-- **The rows open**: on every satisfying witness, each port's commitment in the statement is the row
 commitment of the port's gates in the witness's trace, under the salt at the port's salt addresses. For a
 parsed table this is correctness of its SHA-512 and HM96 rows, with the copies from each port's words to
@@ -173,33 +230,20 @@ variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K
 variable {D : Type} [Inhabited D]
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table for the executable's statement.** For every prover `σ` of
-the compiled table game, over uniform fresh coins and a uniform seed of `K ≥ 1` coin vectors, the event that
-the verifier accepts and the extractor returns no witness of `t.statement l` has probability at most
-`ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`. -/
-theorem knowledge_sound_table (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts)
-    (dec : Oracle F → List (Message F k0 l₀.logCols))
-    (hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec)
-    (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
-    (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) (hopen : RowsOpen p l salt)
-    (Kr : ℕ) (hK : 1 ≤ Kr) :
-    Security.KnowledgeSound (Statement := Unit)
-      (Prover := Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (Seed := Fin Kr → Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (fun _ w => (t.statement l).Holds Op.eval w) id
-      (fun σ c _ => play (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ c)
+/-- **Knowledge soundness of one plain Flock table for the executable's statement**, at a fixed table. For
+every prover `σ` of the table's game, the verifier accepts while the extractor returns no witness of
+`t.statement l` with probability at most `ε_know(σ, reruns)`. -/
+theorem knowledge_sound_table {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (I : PlainTable A) (p : Placed t I.S) (l : Security.Ports t.circuit.Gate 1024)
+    (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m)) (hopen : RowsOpen p l salt) (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
+      (Seed := Fin reruns → Coins (I.game H E))
+      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E) σ c)
       (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => mean (fun r : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ ×
-          (Fin Kr → Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ) =>
-            ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
-        epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
-          (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
-            2 ^ l₀.logLen / (Real.exp 1 * Kr))) :=
-  knowledge_sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay dec hdec
-    (fun w => (t.statement l).Holds Op.eval w) (p.witness l salt) (fun _ hz => p.holds l salt hopen hz) Kr hK
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
+          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) :=
+  knowledge_sound hA H E I (fun w => (t.statement l).Holds Op.eval w) (p.witness l salt)
+    (fun _ hz => p.holds l salt hopen hz) reruns hK
 
 end FlockChain
