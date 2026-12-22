@@ -368,6 +368,44 @@ def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks 
       (Sampled.run (design (layout c blocks r₁)) (fun prover ω st => Instance.run F prover ω (key st)) p
         (verifier id (u.1.1, u.1.2, u.2.1)) ())
 
+section Accessors
+
+variable {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
+  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
+  [Fintype Q] {reruns : ℕ}
+  {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+
+open Classical
+
+/-- **The extractor `BoundOn` gives**: one function of the statement and the seed, of exactly `reruns` reruns. -/
+noncomputable def BoundOn.extractor (h : BoundOn p read reruns acc) :
+    CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
+      Extractor (Instance.Coins F) (Except String History) (Instance.Witness F) :=
+  Classical.choose h
+
+/-- What the extractor returns on each trial, for each selected child. -/
+noncomputable def BoundOn.extracted (h : BoundOn p read reruns acc) :
+    Extracted (layout c blocks r₁).design (Instance.Coins F × Instance.Seed F reruns) (c.circuit (2 * blocks))
+      rowCommitment Op.eval :=
+  read.extracted h.extractor fun w j ω => Instance.run F (p.base w.1 w.2 j) ω
+    (key ((design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
+
+/-- **The harm**: one incorrect block or more at the stage-one trace extracted over all the trials. It is fixed
+by the prover and the extractor and reads no trial. -/
+def BoundOn.harm (h : BoundOn p read reruns acc) : Prop :=
+  1 ≤ (layout c blocks r₁).bad fun b => decide (incorrect (c.circuit (2 * blocks)) Op.eval
+    (fun g => some (h.extracted.first (trials id)
+      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first)) g))
+    (layout c blocks r₁).parent b)
+
+theorem BoundOn.exact (h : BoundOn p read reruns acc) :
+    ∀ st seed oracle, (h.extractor st seed).reruns oracle = reruns :=
+  (Classical.choose_spec h).1
+
+end Accessors
+
 /-- **Two-stage SPOT over Flock at a chain's layout.** For a well-formed chain of sixteen pairs of
 instances, its layout if `check` passes, a prover's two commitment messages and one reply function of
 Core's rounds for each selected child, and finitely many instances that are Flock's tables for the selected

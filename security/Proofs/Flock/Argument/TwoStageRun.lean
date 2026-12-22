@@ -1,9 +1,26 @@
 import Proofs.Flock.Argument.Composed
+import Proofs.Flock.Argument.Numbers
 import Proofs.Flock.Argument.Run.Interact
 import evidence.Constructions.Flock.Challenge
 
 /-!
 # Two-stage SPOT over Flock at the registered protocol's run
+
+`two_stage_registered` (`Composed.lean`) is about the abstract two-stage interaction, whose prover fixes its
+stage-two commitment for each block. This module is about Core's run of `Registered.protocol` against one reply
+function, on the run's own coins: the first challenge, the second, and Flock's.
+
+* `accepted_inner`: an accepted run of the registered protocol holds an accepted run of Flock's own protocol for
+  the selected child, against the reply at Flock's positions shown the four parent messages (`inner`).
+* `fibre`: the abstract prover a reply is once the first challenge's unread bits are fixed; `fibre_accepted`:
+  on an accepted run its commitments are the bytes the reply sent.
+* `Total`, `Tabled`, `Planned`, `Registers`, bundled in `Fits`: what is taken of the registration. Each
+  quantifies over every setting the registration returns and none is about the prover. `child_of_setting`
+  derives a `Child` from them for every such setting.
+* `two_stage_fibre`: `BoundOn` of the run's verdict in one fibre, the unread bits and Flock's first message fixed.
+* `glue_bijective`, `runCoins_bijective`: the run's coins are a block, the unread bits, a child, Flock's first
+  message and the selected instance's live coins, each once.
+* `two_stage_run`: the headline, over the uniform coins of the run.
 -/
 
 set_option autoImplicit false
@@ -176,19 +193,20 @@ theorem setting_built {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {
   rw [built, profile]
   exact read
 
-/-- **The registration never refuses a well-sized pair of commitments.** Unproved. It is about the executable's
-setup only: `Registered.setting` returns a setting for every stage-one message of `128 · ones · blocks` bytes,
-every stage-two message of `128 · twos` bytes and every child. The setup cuts the commitments by length, hashes
-them into roots and writes the roots into the header; nothing parses a commitment's content. It holds on every
-run the driver has executed. A proof walks `Registered.file`, `Plain.inputs`, `Plain.prepare` and
-`Session.setting` forward at symbolic commitments, the header's JSON with symbolic hexadecimal roots included. -/
+/-- **The registration never refuses a well-sized pair of commitments**: `Registered.setting` returns a
+setting for every stage-one message of `128 · ones · blocks` bytes, every stage-two message of `128 · twos`
+bytes and every child. About the registration only, not about the prover. Unproved; it holds on every run the
+driver has executed. A proof needs the setup's independence of the commitments' content: it cuts them by length,
+hashes them into roots and writes the roots into the header, so the long part is the JSON parse of a header
+with symbolic hexadecimal roots. -/
 def Total : Prop :=
   ∀ stageOne stageTwo : ByteArray, stageOne.size = 128 * (r.shape.ones * r.shape.blocks) →
     stageTwo.size = 128 * r.shape.twos → ∀ i k, ∃ s, r.setting stageOne stageTwo i k = .ok s
 
 /-- **Every setting the registration returns has a table and ports**: on the statement `Plain.setup` returns
-for it, `Statement.table` and `Table.ports` accept. Unproved. `Statement.table` and `Table.ports` are the
-evidence's reading of a statement, which no run of the executable performs. -/
+for it, `Statement.table` and `Table.ports` accept. About the registration and the evidence map only, not about
+the prover. Unproved. A proof needs the forward direction of `Table.read`, of which `parsed_of_table`
+(`Statement/Parse.lean`) is the backward one. -/
 def Tabled : Prop :=
   ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting)
     (t : _root_.Flock.Stmt), r.setting stageOne stageTwo i k = .ok s →
@@ -196,8 +214,8 @@ def Tabled : Prop :=
     ∃ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb ∧ tb.ports = .ok l
 
 /-- **The game's coins are the executable's drawing rounds at every setting the registration returns**
-(`PlanAgrees`, decidable at each shape). Unproved as one statement: that every child has the shape of one
-checked child is a fact of the setup's independence from the commitments. -/
+(`PlanAgrees`). About the registration only, not about the prover. Unproved. A proof needs one `decide` at the
+registered shape, once the shape is shown independent of the commitments. -/
 def Planned : Prop :=
   ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting),
     r.setting stageOne stageTwo i k = .ok s →
@@ -205,6 +223,12 @@ def Planned : Prop :=
       {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
       (P : Premises s t tb l sch m k0 l₀ l₁ rest ext),
       PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2)
+
+/-- **`R` is what the executable accepted of the registration's own files**: its files are the ones
+`Plain.inputs` returns for the registration's circuit, partition and program, on some public file. About the
+registration and `R` only, not about the prover. A hypothesis on the caller's `R`, with nothing to prove. -/
+def Registers (R : Child) : Prop :=
+  ∃ pub, Verity.Flock.Plain.inputs r.circuit pub r.partition r.program = .ok R.setting.profile.files
 
 /-- **A setting the registration returns is a `Child`**, with any first message: the plain tag class, one
 table and the subset sample from `Registered.setting`'s own text, the table and ports from `Tabled`, the plan
@@ -321,13 +345,6 @@ theorem protocol_turn {k : ℕ} {t : Turn} (ht : r.schedule.turns[k]? = some t) 
   simp only [List.getElem?_cons_succ]
   rw [List.getElem?_append_left (by rw [interaction_length]; exact lt)]
   simp [interactionFrom, List.getElem?_map, List.getElem?_zipIdx, ht]
-
-theorem mapM_some {α β : Type} {f : α → Option β} (g : α → β) : ∀ {l : List α}, (∀ a ∈ l, f a = some (g a)) →
-    l.mapM f = some (l.map g)
-  | [], _ => rfl
-  | a :: l, h => by
-    rw [List.mapM_cons, h a (List.mem_cons_self ..), mapM_some g fun b hb => h b (List.mem_cons_of_mem _ hb)]
-    rfl
 
 
 theorem dispatch_some {rd : Rounds.Round Ask} {f : List Message → Except String (Option Message)}
@@ -852,16 +869,15 @@ end BoundOn
 /-! ## The bound in one fibre -/
 
 /-- **What the theorems here take of a registration `r` and what the executable accepted of its registered
-table `R`**: the registration has the table's blocks, sixteen of them; it never refuses a well-sized pair of
-commitments (`Total`), each setting it returns has a table and ports (`Tabled`) and a plan that is the game's
-coins (`Planned`); and `R` is of the registration's own circuit, partition and program. -/
+table `R`**: the registration has the table's blocks (`size`), sixteen of them (`sixteen`), and the four
+statements about the registration: `Total`, `Tabled`, `Planned` and `Registers`. None is about the prover. -/
 structure Fits (R : Child) (r : Registered) : Prop where
   size : r.blocks = R.table.population / 2
   sixteen : R.table.population / 2 = 16
   total : Total r
   tabled : Tabled r
   planned : Planned r
-  inputs : ∃ pub, Verity.Flock.Plain.inputs r.circuit pub r.partition r.program = .ok R.setting.profile.files
+  registers : Registers r R
 
 variable {r} {R : Child} (H : Fits R r) (reply : Rounds.Reply Ask) (ρ : Bits (8 * 82 - 4))
   (φ : Bits (8 * 320 - 1))
@@ -941,7 +957,7 @@ theorem fibre_same (q : Index R) :
       (fibreChild H reply ρ φ q).setting.profile.files.tables = R.setting.profile.files.tables := by
   obtain ⟨_, _, read, -⟩ := setting_built r (fibreChild_setting H reply ρ φ q)
   obtain ⟨-, named, circuit, -, tables⟩ := inputs_files read
-  obtain ⟨_, read'⟩ := H.inputs
+  obtain ⟨_, read'⟩ := H.registers
   obtain ⟨-, named', circuit', -, tables'⟩ := inputs_files read'
   exact ⟨Option.some.inj (named.symm.trans named'), circuit.trans circuit'.symm, tables.trans tables'.symm⟩
 
@@ -987,5 +1003,355 @@ theorem two_stage_fibre (accepted : R.table.layout = .ok L) (ok : L.check = true
     exact glue_at ht at_ len
   rw [← first] at this
   exact this
+
+/-! ## Probabilities over the run's coins -/
+
+section Pr
+
+open Classical
+
+/-- A probability over a product is the average of the probabilities over the second part. -/
+theorem pr_prod {α β : Type} [Fintype α] [Fintype β] (p : α × β → Prop) :
+    Claims.Pr p = (∑ a, Claims.Pr fun b => p (a, b)) / Fintype.card α := by
+  rw [Claims.Pr_eq_sum, Fintype.sum_prod_type, Fintype.card_prod]
+  simp only [Claims.Pr_eq_sum, ← Finset.sum_div]
+  rw [Nat.cast_mul, div_div, mul_comm]
+
+theorem pr_const {β : Type} [Fintype β] [Nonempty β] (c : Prop) :
+    Claims.Pr (fun _ : β => c) = if c then 1 else 0 := by
+  have pos : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
+  by_cases h : c
+  · simp [h, Claims.Pr, Claims.prUniform, pos.ne']
+  · simp [h, Claims.Pr, Claims.prUniform]
+
+/-- An event that reads one coordinate of a product has the probability it has over that coordinate. -/
+theorem pr_coord {Q : Type} [Fintype Q] {Ω : Q → Type} [∀ q, Fintype (Ω q)] [∀ q, Nonempty (Ω q)]
+    {S : Type} [Fintype S] [Nonempty S] (q : Q) (ev : Ω q → Prop) :
+    Claims.Pr (fun t : ((q : Q) → Ω q) × S => ev (t.1 q)) = Claims.Pr ev := by
+  let e : Ω q × (((j : {j // j ≠ q}) → Ω j) × S) ≃ ((q : Q) → Ω q) × S :=
+    (Equiv.prodAssoc _ _ _).symm.trans ((Equiv.piSplitAt q Ω).symm.prodCongr (Equiv.refl S))
+  rw [← FlockComplete.Pr_equiv e]
+  have : (fun a : Ω q × (((j : {j // j ≠ q}) → Ω j) × S) => ev ((e a).1 q)) = fun a => ev a.1 := by
+    funext a
+    simp [e, Equiv.piSplitAt]
+  rw [this, pr_prod]
+  simp only [pr_const]
+  rw [Claims.Pr_eq_sum]
+
+theorem pr_and_const {α : Type} [Fintype α] (p : α → Prop) (c : Prop) :
+    Claims.Pr (fun a => p a ∧ c) = if c then Claims.Pr p else 0 := by
+  by_cases h : c
+  · simp [h]
+  · simp [h, Claims.Pr, Claims.prUniform]
+
+end Pr
+
+section Coins
+
+variable {blocks : ℕ} (h16 : blocks = 16) (size : r.blocks = blocks)
+
+/-- The unread bits of a run's first challenge. -/
+def residueOf (c : r.Coins) : Bits (8 * 82 - 4) :=
+  (Challenge.split fun i => c.1 (Fin.cast (by rw [size, h16, SPOT.challengeBytes_sixteen]) i)).2
+
+/-- Flock's first message in a run: the verifier's coins at Flock's turn 1. -/
+def firstOf (c : r.Coins) : Bits (8 * 320 - 1) := bitsOf (c.2.2.at 1)
+
+theorem residueOf_runCoins (ρ : Bits (8 * 82 - 4)) (a : Fin blocks) (k : Fin 2) (flock : Coins r.schedule) :
+    residueOf h16 size (runCoins r h16 ρ size a k flock) = ρ := by
+  show (Challenge.split fun i => Challenge.join (Fin.cast h16 a, ρ) (Fin.cast _ (Fin.cast _ i))).2 = ρ
+  simp only [Fin.cast_cast, Fin.cast_eq_self]
+  exact congrArg Prod.snd (Challenge.split_join (Fin.cast h16 a, ρ))
+
+/-- **The run's coins are a block, the unread bits, a child and Flock's coins, each once.** -/
+theorem runCoins_bijective : Function.Bijective fun x : (Fin blocks × Bits (8 * 82 - 4)) × Fin 2 × Coins r.schedule =>
+    runCoins r h16 x.1.2 size x.1.1 x.2.1 x.2.2 := by
+  have e : 8 * 82 = 8 * SPOT.challengeBytes r.blocks 1 := by rw [size, h16, SPOT.challengeBytes_sixteen]
+  refine Function.bijective_iff_has_inverse.mpr ⟨fun c =>
+    ((Fin.cast h16.symm (Challenge.split fun i => c.1 (Fin.cast e i)).1,
+      (Challenge.split fun i => c.1 (Fin.cast e i)).2), if c.2.1 then 1 else 0, c.2.2), ?_, ?_⟩
+  · rintro ⟨⟨a, ρ⟩, k, flock⟩
+    have back : (fun i => (runCoins r h16 ρ size a k flock).1 (Fin.cast e i)) = Challenge.join (Fin.cast h16 a, ρ) := by
+      funext i
+      show Challenge.join (Fin.cast h16 a, ρ) (Fin.cast _ (Fin.cast e i)) = _
+      simp only [Fin.cast_cast, Fin.cast_eq_self]
+    simp only [back, Challenge.split_join]
+    refine Prod.ext (Prod.ext (by simp) rfl) (Prod.ext ?_ rfl)
+    show (if decide (k.val = 1) = true then (1 : Fin 2) else 0) = k
+    fin_cases k <;> rfl
+  · rintro ⟨bits, b, flock⟩
+    refine Prod.ext ?_ (Prod.ext ?_ rfl)
+    · funext i
+      show Challenge.join (Fin.cast h16 (Fin.cast h16.symm _), _) (Fin.cast _ i) = bits i
+      have := congrFun (Challenge.join_split fun i => bits (Fin.cast e i)) (Fin.cast e.symm i)
+      simpa using this
+    · show decide ((if b = true then (1 : Fin 2) else 0).val = 1) = b
+      cases b <;> rfl
+
+open Classical in
+/-- **A probability over a schedule's coins is the average over the first message of the probability over a
+setting's live coins**, for a setting of that schedule with the session's two points and width. -/
+theorem pr_glue {s : Setting} {sch : Schedule} (hs : s.schedule = sch) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (ev : Coins sch → Prop) :
+    Claims.Pr ev = (∑ φ : Bits (8 * 320 - 1), Claims.Pr fun w : Live s => ev (glue sch s (List.ofFn φ) w)) /
+      Fintype.card (Bits (8 * 320 - 1)) := by
+  subst hs
+  rw [← FlockComplete.Pr_equiv (Equiv.ofBijective _ (glue_bijective hp hw)) ev, pr_prod]
+  rfl
+
+/-- The glued coins hold the first message they were glued from. -/
+theorem firstOf_glue {s : Setting} {sch : Schedule} (hs : s.schedule = sch) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (φ : Bits (8 * 320 - 1)) (w : Live s) :
+    bitsOf ((glue sch s (List.ofFn φ) w).at 1) = φ := by
+  subst hs
+  have turn : s.schedule.turns[1]? = some (.coins (8 * 320 - 1)) := by rw [turns_eq hp hw]; rfl
+  have at_ : ∀ f : Message, coinAt s f w 1 = some f := fun _ => by simp [coinAt]
+  rw [glue_at turn (at_ _) List.length_ofFn, at_]
+  exact bitsOf_ofFn φ
+
+end Coins
+
+/-! ## A fibre's count as a rate -/
+
+section Rate
+
+open Classical
+
+/-- **The count of an event over a layout's joint experiment is the sum over blocks and children of its
+probability over the trials**, as a rate. -/
+theorem hits_joint {Op' : ℕ → Type} {D : CircuitDescription Op'} (Lr : PortLayout D) {T : Type} [Fintype T]
+    [Nonempty T] (pos : 0 < Lr.blocks * Lr.children) (acc : (Fin Lr.blocks × Fin Lr.children) × T → Prop) :
+    (hits (Lr.design.joint (trials (id : T → T))) acc : ℝ) / (Lr.design.joint (trials (id : T → T))).length =
+      (∑ a, ∑ k, Claims.Pr fun t : T => acc ((a, k), t)) / (Lr.blocks * Lr.children : ℕ) := by
+  have card : (0 : ℝ) < Fintype.card T := by exact_mod_cast Fintype.card_pos
+  have each : ∀ w : Fin Lr.blocks × Fin Lr.children,
+      (hits (trials (id : T → T)) (fun t => acc (w, t)) : ℝ) = Fintype.card T * Claims.Pr fun t : T => acc (w, t) := by
+    intro w
+    rw [hits_trials, Claims.Pr_eq_sum]
+    field_simp
+    rfl
+  have len : (Lr.design.joint (trials (id : T → T))).length = Lr.blocks * Lr.children * Fintype.card T := by
+    rw [SPOT.SamplingDesign.joint_length, trials_length]
+    simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
+  have count : (hits (Lr.design.joint (trials (id : T → T))) acc : ℝ) =
+      Fintype.card T * ∑ a, ∑ k, Claims.Pr fun t : T => acc ((a, k), t) := by
+    unfold SPOT.SamplingDesign.joint
+    rw [hits.rows]
+    have flat : ∀ (l : List (Fin Lr.blocks)) (m : Fin Lr.blocks → List ℝ),
+        (l.flatMap m).sum = (l.map fun a => (m a).sum).sum := by
+      intro l m
+      induction l with
+      | nil => rfl
+      | cons a l ih => simp [List.flatMap_cons, ih]
+    simp only [SPOT.SamplingDesign.pairs, PortLayout.design, List.map_flatMap, List.map_map,
+      Function.comp_def, Nat.cast_list_sum, each, Fin.sum_univ_def]
+    rw [flat]
+    simp only [List.sum_map_mul_left]
+  have posr : (0 : ℝ) < (Lr.blocks * Lr.children : ℕ) := by exact_mod_cast pos
+  rw [count, len]
+  push_cast
+  field_simp
+
+variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Instance}
+  {key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q}
+  {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
+  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
+  [Fintype Q] {reruns : ℕ}
+  {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+
+/-- **The rate, where the event reads one instance's coins.** If the event at a block and a child is an event
+of the live coins of one instance, the instance `sel` names, then where the harm holds the average over blocks
+and children of that event's probability over those coins is at most `31/32` and the slack. -/
+theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (sixteen : blocks = 16)
+    (sel : Fin blocks → Fin 2 → Q) (ev : ∀ a k, Live (F (sel a k)).setting → Prop)
+    (reads : ∀ a k (t : Instance.Coins F × Instance.Seed F reruns), acc ((a, k), t) ↔ ev a k (t.1 (sel a k))) :
+    (∑ a, ∑ k, Claims.Pr (ev a k)) / (blocks * 2 : ℕ) ≤ 31 / 32 + h.slack := by
+  have rate := h.rate sixteen harm
+  have joint := hits_joint (layout c blocks r₁) (T := Instance.Coins F × Instance.Seed F reruns)
+    (show 0 < blocks * 2 from by omega) acc
+  have len : (((layout c blocks r₁).design.joint
+      (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length : ℝ) =
+      32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by
+    rw [SPOT.SamplingDesign.joint_length, trials_length]
+    have pairs : (layout c blocks r₁).design.pairs.length = blocks * 2 := by
+      simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
+      rfl
+    rw [pairs, sixteen]
+    push_cast
+    norm_num
+  rw [len] at joint
+  rw [joint] at rate
+  have same : (∑ a : Fin blocks, ∑ k : Fin 2, Claims.Pr fun t : Instance.Coins F × Instance.Seed F reruns =>
+      acc ((a, k), t)) = ∑ a, ∑ k, Claims.Pr (ev a k) :=
+    Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun k _ => by
+      rw [← pr_coord (Ω := fun q => Live (F q).setting) (S := Instance.Seed F reruns) (sel a k) (ev a k)]
+      exact congrArg Claims.Pr (funext fun t => propext (reads a k t))
+  rw [← same]
+  exact rate
+
+end Rate
+
+/-! ## The registered protocol's run -/
+
+section Headline
+
+variable (accepted : R.table.layout = .ok L) (ok : L.check = true) (reruns : ℕ) (positive : 1 ≤ reruns)
+
+/-- The setting of the instance a block and its child select in a fibre. -/
+noncomputable abbrev fibreSetting (a : Fin (R.table.population / 2)) (k : Fin 2) : Setting :=
+  (fibreChild H reply ρ φ (fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first
+    ((fibreOf H reply ρ).second a) a k))).setting
+
+/-- **The probability, over the selected instance's live coins, that the registered run is accepted** at a
+block, a child, the unread bits `ρ` and Flock's first message `φ`. -/
+noncomputable def fibreProb (a : Fin (R.table.population / 2)) (k : Fin 2) : ℝ :=
+  Claims.Pr fun w : Live (fibreSetting H reply ρ φ a k) =>
+    RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
+      (glue r.schedule (fibreSetting H reply ρ φ a k) (List.ofFn φ) w))
+
+/-- **In a fibre where the harm holds, the run is accepted with probability at most `31/32` and the slack**,
+over a uniform block, child and live coins. -/
+theorem fibre_rate (harm : BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive)) :
+    (∑ a, ∑ k, fibreProb H reply ρ φ a k) / (R.table.population / 2 * 2 : ℕ) ≤
+      31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive) :=
+  BoundOn.rate_coord (two_stage_fibre H reply ρ φ accepted ok reruns positive) harm H.sixteen
+    (fun a k => fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first
+      ((fibreOf H reply ρ).second a) a k))
+    (fun a k w => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
+      (glue r.schedule (fibreSetting H reply ρ φ a k) (List.ofFn φ) w)))
+    fun _ _ _ => Iff.rfl
+
+theorem pr_setting {s s' : Setting} (e : s = s') (G : (s : Setting) → Live s → Prop) :
+    Claims.Pr (G s) = Claims.Pr (G s') := by
+  subst e
+  rfl
+
+open Classical in
+/-- **Over Flock's coins, at a block, a child and the unread bits**: the run is accepted and the harm holds in
+its fibre with the average over the first message of the fibre's probability, where the harm holds there. -/
+theorem flock_pr (a : Fin (R.table.population / 2)) (k : Fin 2) :
+    Claims.Pr (fun flock : Coins r.schedule => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k flock) ∧
+        BoundOn.harm (two_stage_fibre H reply ρ (bitsOf (flock.at 1)) accepted ok reruns positive)) =
+      (∑ φ : Bits (8 * 320 - 1),
+        if BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive) then fibreProb H reply ρ φ a k
+        else 0) / Fintype.card (Bits (8 * 320 - 1)) := by
+  have set0 := fibreKey_setting H reply ρ (fun _ => false) accepted a a k
+  obtain ⟨_, _, _, _, _, ⟨P⟩⟩ := (fibreChild H reply ρ (fun _ => false) (fibreKey H reply ρ (selected (layoutOf R)
+    (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) a k))).premises
+  have hs := setting_schedule_eq r set0
+  rw [pr_glue hs P.points P.width]
+  refine congrArg (fun x : ℝ => x / (Fintype.card (Bits (8 * 320 - 1)) : ℝ)) ?_
+  refine Finset.sum_congr rfl fun φ _ => ?_
+  have ev : ∀ w : Live (fibreSetting H reply ρ (fun _ => false) a k),
+      BoundOn.harm (two_stage_fibre H reply ρ (bitsOf ((glue r.schedule
+        (fibreSetting H reply ρ (fun _ => false) a k) (List.ofFn φ) w).at 1)) accepted ok reruns positive) =
+      BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive) := fun w =>
+    congrArg (fun x => BoundOn.harm (two_stage_fibre H reply ρ x accepted ok reruns positive))
+      (firstOf_glue hs P.points P.width φ w)
+  simp only [ev]
+  rw [pr_and_const]
+  have same : fibreSetting H reply ρ φ a k = fibreSetting H reply ρ (fun _ => false) a k :=
+    Except.ok.inj ((fibreKey_setting H reply ρ φ accepted a a k).symm.trans set0)
+  unfold fibreProb
+  rw [pr_setting same fun s w => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
+    (glue r.schedule s (List.ofFn φ) w))]
+
+open Classical in
+/-- **Two-stage SPOT over Flock at the registered protocol's run.** For a registration that fits the registered
+table (`Fits`), whose layout the verifier accepts and checks, and ANY reply function of the registered protocol:
+over the uniform coins of the run (`Registered.Coins`: the first challenge, the second, Flock's coins), the run
+of `Registered.protocol` ends with the verdict one while the harm holds of what the extractor returns with
+probability at most `31/32` plus the average, over the first challenge's unread bits `ρ` and Flock's first
+message `φ`, of the fibre's slack (`BoundOn.slack`: the charged knowledge errors and the collision term, over
+the fibre's runs).
+
+The unread challenge bits and Flock's first message are the abstract prover's randomness: at each `(ρ, φ)` the
+reply is one two-stage prover (`fibre`), `two_stage_fibre` bounds it, and the run's coins are a block, `ρ`, a
+child, `φ` and the selected instance's live coins, each once (`runCoins_bijective`, `glue_bijective`), so the
+bound is the average of the fibres' bounds and nothing is lost. The extractor is one function of `ρ`, `φ`, the
+statement and the seed: `BoundOn.extractor (two_stage_fibre H reply ρ φ accepted ok reruns positive)`; the harm
+is one incorrect block or more at the stage-one trace it extracts in the run's fibre. A run that throws, omits a
+message, sends a malformed one or selects no block is in the same space and is not accepted.
+
+Hypotheses about the prover: none. About sampling: none. About the registration: `Fits` (`size`, `sixteen`,
+and `Total`, `Tabled`, `Planned`, `Registers`), `accepted` and `ok`. -/
+theorem two_stage_run :
+    Claims.Pr (fun c : r.Coins => RunAccepted r reply c ∧
+        BoundOn.harm (two_stage_fibre H reply (residueOf H.sixteen H.size c) (firstOf c) accepted ok reruns
+          positive)) ≤
+      31 / 32 + (∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+          BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) /
+        (Fintype.card (Bits (8 * 82 - 4)) * Fintype.card (Bits (8 * 320 - 1))) := by
+  rw [← FlockComplete.Pr_equiv (Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size))]
+  have event : (fun x : (Fin (R.table.population / 2) × Bits (8 * 82 - 4)) × Fin 2 × Coins r.schedule =>
+      RunAccepted r reply ((Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size)) x) ∧
+        BoundOn.harm (two_stage_fibre H reply (residueOf H.sixteen H.size
+          ((Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size)) x))
+          (firstOf ((Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size)) x)) accepted ok reruns positive)) =
+      fun x => RunAccepted r reply (runCoins r H.sixteen x.1.2 H.size x.1.1 x.2.1 x.2.2) ∧
+        BoundOn.harm (two_stage_fibre H reply x.1.2 (bitsOf (x.2.2.at 1)) accepted ok reruns positive) := by
+    funext x
+    exact congrArg (fun y => RunAccepted r reply (runCoins r H.sixteen x.1.2 H.size x.1.1 x.2.1 x.2.2) ∧
+      BoundOn.harm (two_stage_fibre H reply y (bitsOf (x.2.2.at 1)) accepted ok reruns positive))
+      (residueOf_runCoins H.sixteen H.size x.1.2 x.1.1 x.2.1 x.2.2)
+  rw [event, pr_prod]
+  simp only [pr_prod (α := Fin 2), flock_pr H reply _ accepted ok reruns positive]
+  have n16 : R.table.population / 2 = 16 := H.sixteen
+  let g : Fin (R.table.population / 2) → Bits (8 * 82 - 4) → Fin 2 → Bits (8 * 320 - 1) → ℝ := fun a ρ k φ =>
+    if BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive) then fibreProb H reply ρ φ a k else 0
+  have key : ∀ ρ φ, ∑ a, ∑ k, g a ρ k φ ≤ ((R.table.population / 2 * 2 : ℕ) : ℝ) *
+      (31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) := by
+    intro ρ φ
+    have pos : (0 : ℝ) < ((R.table.population / 2 * 2 : ℕ) : ℝ) := by rw [n16]; norm_num
+    by_cases hh : BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive)
+    · have := (div_le_iff₀ pos).mp (fibre_rate H reply ρ φ accepted ok reruns positive hh)
+      simp only [g, hh, ite_true]
+      rw [mul_comm]
+      exact this
+    · simp only [g, hh, ite_false, Finset.sum_const_zero]
+      exact mul_nonneg pos.le (add_nonneg (by norm_num) (BoundOn.slack_nonneg _))
+  have regroup : ∑ x : Fin (R.table.population / 2) × Bits (8 * 82 - 4), ∑ k, ∑ φ, g x.1 x.2 k φ =
+      ∑ ρ, ∑ φ, ∑ a, ∑ k, g a ρ k φ := by
+    rw [Fintype.sum_prod_type, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun ρ _ => ?_
+    calc ∑ a, ∑ k, ∑ φ, g a ρ k φ = ∑ a, ∑ φ, ∑ k, g a ρ k φ :=
+          Finset.sum_congr rfl fun a _ => Finset.sum_comm
+      _ = ∑ φ, ∑ a, ∑ k, g a ρ k φ := Finset.sum_comm
+  have le : ∑ ρ, ∑ φ, ∑ a, ∑ k, g a ρ k φ ≤ ∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+      ((R.table.population / 2 * 2 : ℕ) : ℝ) *
+        (31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) :=
+    Finset.sum_le_sum fun ρ _ => Finset.sum_le_sum fun φ _ => key ρ φ
+  show (∑ x : Fin (R.table.population / 2) × Bits (8 * 82 - 4),
+      (∑ k, (∑ φ, g x.1 x.2 k φ) / (Fintype.card (Bits (8 * 320 - 1)) : ℝ)) / (Fintype.card (Fin 2) : ℝ)) /
+        (Fintype.card (Fin (R.table.population / 2) × Bits (8 * 82 - 4)) : ℝ) ≤ _
+  simp only [← Finset.sum_div, div_div]
+  rw [regroup]
+  have pR : (0 : ℝ) < Fintype.card (Bits (8 * 82 - 4)) := by exact_mod_cast Fintype.card_pos
+  have pΦ : (0 : ℝ) < Fintype.card (Bits (8 * 320 - 1)) := by exact_mod_cast Fintype.card_pos
+  have cX : (Fintype.card (Fin (R.table.population / 2) × Bits (8 * 82 - 4)) : ℝ) =
+      16 * Fintype.card (Bits (8 * 82 - 4)) := by
+    rw [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, n16, Nat.cast_ofNat]
+  have c2 : (Fintype.card (Fin 2) : ℝ) = 2 := by rw [Fintype.card_fin]; norm_num
+  have expand : ∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1), ((R.table.population / 2 * 2 : ℕ) : ℝ) *
+        (31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) =
+      32 * (Fintype.card (Bits (8 * 82 - 4)) * (Fintype.card (Bits (8 * 320 - 1)) * (31 / 32)) +
+        ∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+          BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) := by
+    have N : ((R.table.population / 2 * 2 : ℕ) : ℝ) = 32 := by rw [n16]; norm_num
+    rw [N]
+    simp only [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    ring
+  rw [cX, c2]
+  refine (div_le_div_of_nonneg_right (le.trans_eq expand) (by positivity)).trans_eq ?_
+  generalize (∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+    BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) = S
+  generalize (Fintype.card (Bits (8 * 82 - 4)) : ℝ) = cR at pR ⊢
+  generalize (Fintype.card (Bits (8 * 320 - 1)) : ℝ) = cΦ at pΦ ⊢
+  field_simp
+  ring
+
+end Headline
 
 end FlockArgument

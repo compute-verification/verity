@@ -16,7 +16,7 @@ of the session reads only the answers before it, so the coins not yet drawn do n
 
 | position | Core's turn | the honest reply |
 |---|---|---|
-| 0 | the prover's nonce | the nonce on the prover's tape |
+| 0 | the prover's nonce | the first 32 bytes on the prover's tape, zero-padded (`fitBytes 32`): the verifier refuses any other length |
 | 2 | the commitment `root_B` | the root in the session's link message |
 | 4 | the link values | zeros, one element a point (the session records `y = 0`) |
 | `5 + 2j` | round `j`'s bytes, repetition 0's rounds then repetition 1's | the session's `(1 + j)`-th send |
@@ -63,13 +63,13 @@ def answers (xs : List Message) : ℕ → Hash.Msg
   | j + 1 => Claims.toMsg (bytesAt xs (6 + 2 * j))
 
 /-- **The honest prover's reply function** for the setting `s` and its statement `t`, on the witness `w`, the
-nonce `ρ.1` and the session's tape `ρ.2`. -/
+nonce `fitBytes 32 ρ.1` and the session's tape `ρ.2`. -/
 def honestReply (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.Tape) : Rounds.Reply Ask := fun p _ xs =>
   let run := FlockComplete.sessionS H (answers xs) s.spec #[t] w ρ.2
   let frames := 5 + 2 * (2 * s.schedule.plan.length)
   .ok <|
-    if p = 0 then some (ofBytes ρ.1)
+    if p = 0 then some (ofBytes (FlockComplete.fitBytes 32 ρ.1))
     else if p = 2 then
       ((run.2[0]?.bind fun body => linkOf (0 :: body)).bind fun link => link.1[0]?).map ofBytes
     else if p = 4 then some (ofBytes ⟨Array.replicate (16 * s.spec.points) 0⟩)

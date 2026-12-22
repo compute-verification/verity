@@ -511,38 +511,73 @@ theorem Instance.error_le_25 (q : Q) (prover : Rounds.Reply Ask) (h25 : At25 (F 
   exact knowledgeError_le_25 H512 enc512 leaf512 (F q).scope.table _ ((F q).scope.at25 h25).1
     ((F q).scope.at25 h25).2 hκ b
 
-open Classical in
-/-- **`BoundOn` as a rate, at sixteen pairs.** With the extractor it provides: if a block is incorrect at
-the extracted stage-one trace, the joint experiment's `32·|Ω|` runs are accepted at a rate of at most
-`31/32`, plus the average over the 32 pairs of samples of the selected child's knowledge error
-(`Instance.error`), plus `√(80·pairs)/(32·|Ω|)`. -/
-theorem BoundOn.rate [Fintype Q] {reruns : ℕ} (sixteen : blocks = 16)
-    {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
-    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
-      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
-    {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
-    (h : BoundOn p read reruns acc) :
-    ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-        Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
-      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
-      let L := layout c blocks r₁
-      let y := read.extracted E fun w j ω =>
+section Accessed
+
+variable [Fintype Q] {reruns : ℕ}
+  {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
+  {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+    (fun st => Instance.Related F (key st))
+    (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
+  {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+
+open Classical
+
+/-- **The knowledge errors of a `BoundOn`**: the average over the pairs of samples of the selected child's
+knowledge error (`Instance.error`), at sixteen blocks. -/
+noncomputable def BoundOn.knowledge (_ : BoundOn p read reruns acc) : ℝ :=
+  1 / 32 * ((layout c blocks r₁).design.pairs.map fun w => (((layout c blocks r₁).design.selected w).map fun j =>
+    Instance.error F reruns (key ((design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
+      (p.base w.1 w.2 j)).sum).sum
+
+/-- **The pair term of a `BoundOn`**: `√(80 · pairs) / (32 · |Ω|)`, `pairs` the pairs of trials that together
+are unbound at an entry, for what the extractor returns. No finder reduction bounds it yet. -/
+noncomputable def BoundOn.pairTerm (h : BoundOn p read reruns acc) : ℝ :=
+  Real.sqrt (80 * h.extracted.pairs (trials id)
+      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first))
+      (fun i => (layout c blocks r₁).second (second (layout c blocks r₁) p.second i) i)) /
+    (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns))
+
+/-- **What a `BoundOn` adds to `31/32`**: its knowledge errors and its pair term. -/
+noncomputable def BoundOn.slack (h : BoundOn p read reruns acc) : ℝ := h.knowledge + h.pairTerm
+
+theorem BoundOn.pairTerm_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.pairTerm := by
+  unfold BoundOn.pairTerm
+  positivity
+
+theorem BoundOn.knowledge_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.knowledge := by
+  unfold BoundOn.knowledge
+  refine mul_nonneg (by norm_num) (List.sum_nonneg fun x hx => ?_)
+  obtain ⟨w, -, rfl⟩ := List.mem_map.mp hx
+  refine List.sum_nonneg fun y hy => ?_
+  obtain ⟨j, -, rfl⟩ := List.mem_map.mp hy
+  exact Instance.error_nonneg _ _ _
+
+theorem BoundOn.slack_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.slack :=
+  add_nonneg h.knowledge_nonneg h.pairTerm_nonneg
+
+/-- **`BoundOn` as a rate, at sixteen pairs.** If a block is incorrect at the stage-one trace its extractor
+returns (`BoundOn.harm`), the joint experiment's `32·|Ω|` runs are accepted at a rate of at most `31/32`, plus
+the average over the 32 pairs of samples of the selected child's knowledge error, plus `√(80·pairs)/(32·|Ω|)`. -/
+theorem BoundOn.rate (sixteen : blocks = 16) (h : BoundOn p read reruns acc) (harm : h.harm) :
+    (hits ((layout c blocks r₁).design.joint (trials id)) acc : ℝ) /
+        (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤ 31 / 32 + h.slack := by
+  have hB := (Classical.choose_spec h).2
+  refine (show (let L := layout c blocks r₁
+      let y := read.extracted (Classical.choose h) fun w j ω =>
         Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
       1 ≤ L.bad (fun b => decide (incorrect (c.circuit (2 * blocks)) Op.eval
           (fun g => some (y.first (trials id) (L.first (Verity.Flock.Argument.first L p.first)) g)) L.parent b)) →
         (hits (L.design.joint (trials id)) acc : ℝ) /
             (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤
           31 / 32 +
-            1 / 32 * (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
+            (1 / 32 * (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
               Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
                 (p.base w.1 w.2 j)).sum).sum +
             Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
               (fun i => L.second (second L p.second i) i)) /
-              (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) := by
-  obtain ⟨E, hE, hB⟩ := h
-  refine ⟨E, hE, ?_⟩
+              (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)))) from ?_) harm
   intro L y harm
+  rw [← add_assoc]
   subst sixteen
   have hN : 0 < Fintype.card (Instance.Coins F × Instance.Seed F reruns) := Fintype.card_pos
   have hpairs : L.design.pairs.length = 32 := by
@@ -573,51 +608,43 @@ theorem BoundOn.rate [Fintype Q] {reruns : ℕ} (sixteen : blocks = 16)
   calc _ ≤ _ := hK
     _ = _ := by ring
 
-set_option maxHeartbeats 1000000 in
-open Classical in
-/-- **`BoundOn` as a rate for children at `m = 25`**, at `reruns = 2^(13+b)`: every instance's statement is
-`At25` and its finders are below `κ` at every prover. The rate is then at most
-`31/32 + (2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b) + √(80·pairs)/(32·|Ω|)`. With `κ = 0` and no pair
-unbound this is below one from `b = 6`: `2^-205 + 2^-6 < 1/32`. -/
-theorem BoundOn.rate_25 [Fintype Q] {b reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
-    {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
-    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
-      (fun st => Instance.Related F (key st))
-      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
-    {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+/-- **The knowledge errors for children at `m = 25`**, at `reruns = 2^(13+b)`: every instance's statement is
+`At25` and its finders are below `κ` at every prover. They are then at most
+`2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`. With `κ = 0` this is below `1/32` from `b = 6`. -/
+theorem BoundOn.knowledge_25 {b : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
     (h : BoundOn p read reruns acc) (h25 : ∀ q, At25 (F q).stmt) {κ : ℝ}
     (hκ : ∀ q prover,
       (F q).scope.table.FindersBelow H512 enc512 leaf512 ((F q).simulates.strategy prover) κ) :
-    ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-        Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
-      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
-      let L := layout c blocks r₁
-      let y := read.extracted E fun w j ω =>
-        Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      1 ≤ L.bad (fun b => decide (incorrect (c.circuit (2 * blocks)) Op.eval
-          (fun g => some (y.first (trials id) (L.first (Verity.Flock.Argument.first L p.first)) g)) L.parent b)) →
-        (hits (L.design.joint (trials id)) acc : ℝ) /
-            (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤
-          31 / 32 +
-            ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) +
-            Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
-              (fun i => L.second (second L p.second i) i)) /
-              (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) := by
-  obtain ⟨E, hE, hrate⟩ := BoundOn.rate sixteen h
-  refine ⟨E, hE, ?_⟩
-  intro L y harm
-  refine (hrate harm).trans (add_le_add (add_le_add le_rfl ?_) le_rfl)
+    h.knowledge ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
+  unfold BoundOn.knowledge
   subst sixteen
-  have hpairs : L.design.pairs.length = 32 := by
-    simp [SPOT.SamplingDesign.pairs, PortLayout.design, L, Chain.layout]
+  have hpairs : (layout c 16 r₁).design.pairs.length = 32 := by
+    simp [SPOT.SamplingDesign.pairs, PortLayout.design, Chain.layout]
     rfl
-  have := sums_le L.design.pairs L.design.selected
-    (fun w j => Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+  have := sums_le (layout c 16 r₁).design.pairs (layout c 16 r₁).design.selected
+    (fun w j => Instance.error F reruns (key ((design (layout c 16 r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
       (p.base w.1 w.2 j)) _ (fun w => by simp [SPOT.SamplingDesign.selected, PortLayout.design])
     (fun w j => Instance.error_le_25 _ _ (h25 _) (hκ _ _) b hre)
   rw [hpairs] at this
   push_cast at this
   linarith
+
+/-- **`BoundOn` as a rate for children at `m = 25`**: `BoundOn.rate` with `BoundOn.knowledge_25`. The rate is at
+most `31/32 + (2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b) + √(80·pairs)/(32·|Ω|)`. -/
+theorem BoundOn.rate_25 {b : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
+    (h : BoundOn p read reruns acc) (harm : h.harm) (h25 : ∀ q, At25 (F q).stmt) {κ : ℝ}
+    (hκ : ∀ q prover,
+      (F q).scope.table.FindersBelow H512 enc512 leaf512 ((F q).simulates.strategy prover) κ) :
+    (hits ((layout c blocks r₁).design.joint (trials id)) acc : ℝ) /
+        (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤
+      31 / 32 + ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) +
+        h.pairTerm := by
+  have := h.rate sixteen harm
+  have k := h.knowledge_25 hre sixteen h25 hκ
+  unfold BoundOn.slack at this
+  linarith
+
+end Accessed
 
 end AtBound
 
