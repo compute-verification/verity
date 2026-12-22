@@ -34,6 +34,7 @@ import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Argument.Complete.Frames
 import Proofs.Flock.Argument.Complete.Setup
+import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Composed
 
