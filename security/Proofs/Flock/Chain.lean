@@ -11,8 +11,11 @@ import Proofs.Flock.Chain.RefineTableShape
 import Proofs.Flock.Chain.RefineSession
 import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Chain.RefineKnowledge
+import Proofs.Flock.Chain.RefineFollow
+import Proofs.Flock.Chain.RefineSimulate
 import Proofs.Flock.Chain.RefineDecode
 import Proofs.Flock.Chain.RefineRecord
+import Proofs.Flock.Chain.RefineRun
 import Proofs.Flock.Chain.Complete
 import Proofs.Flock.Chain.Honest
 import Proofs.Flock.Chain.Path

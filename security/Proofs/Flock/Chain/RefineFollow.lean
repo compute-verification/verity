@@ -102,7 +102,7 @@ def Script.final (sc : Script St) : (L : List ℕ) → St → Bits L → St
 
 open Classical in
 /-- The message to send at a node of type `M`: the pending one if it has that type, else any. -/
-noncomputable def pick (M : Type) [Nonempty M] : List Msg → M × List Msg × Bool
+noncomputable def fit (M : Type) [Nonempty M] : List Msg → M × List Msg × Bool
   | ⟨M', m⟩ :: q => if h : M' = M then (h ▸ m, q, true) else (Classical.arbitrary M, [], false)
   | [] => (Classical.arbitrary M, [], false)
 
@@ -120,7 +120,7 @@ noncomputable def walk (sc : Script St) : ∀ (g : Game α) {L : List ℕ}, Shap
   | .ret a, L, _, _, st, cur, ok, _ => (a, st, ok && cur.isEmpty && L.isEmpty)
   | .send M k, _, x, hinh, st, cur, ok, b =>
     haveI := allInh_nonempty hinh
-    walk sc (k (pick M cur).1) (x _) (hinh.send_k _) st (pick M cur).2.1 (ok && (pick M cur).2.2) b
+    walk sc (k (fit M cur).1) (x _) (hinh.send_k _) st (fit M cur).2.1 (ok && (fit M cur).2.2) b
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _ => nomatch x
   | @Game.coin _ C _ _ k, n :: _, x, hinh, st, cur, ok, b =>
     walk sc (k (x.1.1 b.1)) (x.2 _) (hinh.coin_k _) (sc.after st n b.1).1 (sc.after st n b.1).2.1
@@ -136,8 +136,8 @@ noncomputable def follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [F
   | .ret a, L, _, _, st, cur, ok, cont => (cont a st (ok && cur.isEmpty && L.isEmpty)).left (Bits L)
   | .send M k, _, x, hinh, st, cur, ok, cont =>
     haveI := allInh_nonempty hinh
-    Play.send (k := fun m => (k m).bind f) (pick M cur).1
-      (follow sc (k (pick M cur).1) (x _) (hinh.send_k _) st (pick M cur).2.1 (ok && (pick M cur).2.2) cont)
+    Play.send (k := fun m => (k m).bind f) (fit M cur).1
+      (follow sc (k (fit M cur).1) (x _) (hinh.send_k _) st (fit M cur).2.1 (ok && (fit M cur).2.2) cont)
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _ => nomatch x
   | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, cont =>
     Play.coin (k := fun c => (k c).bind f)
@@ -161,7 +161,7 @@ theorem out_follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [Fintype
   | .send M k, _, x, hinh, st, cur, ok, cont, b, ω => by
     have := allInh_nonempty hinh
     simp only [follow, walk]
-    exact out_follow sc (k (pick M cur).1) (x _) (hinh.send_k _) st (pick M cur).2.1 (ok && (pick M cur).2.2) cont b ω
+    exact out_follow sc (k (fit M cur).1) (x _) (hinh.send_k _) st (fit M cur).2.1 (ok && (fit M cur).2.2) cont b ω
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _, _ => nomatch x
   | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, cont, b, ω => by
     simp only [follow, walk]
@@ -188,19 +188,19 @@ theorem Script.tape_eq_nil (sc : Script St) {L : List ℕ} {st : St} {cur : List
   | nil => exact ⟨by simpa [Script.tape] using h, rfl⟩
   | cons n L => simp [Script.tape] at h
 
-theorem pick_same (M : Type) [Nonempty M] (m : M) (q : List Msg) : pick M (⟨M, m⟩ :: q) = (m, q, true) := by
-  simp [pick]
+theorem fit_same (M : Type) [Nonempty M] (m : M) (q : List Msg) : fit M (⟨M, m⟩ :: q) = (m, q, true) := by
+  simp [fit]
 
-theorem pick_ok {M : Type} [Nonempty M] {cur : List Msg} (h : (pick M cur).2.2 = true) :
-    cur = ⟨M, (pick M cur).1⟩ :: (pick M cur).2.1 := by
+theorem fit_ok {M : Type} [Nonempty M] {cur : List Msg} (h : (fit M cur).2.2 = true) :
+    cur = ⟨M, (fit M cur).1⟩ :: (fit M cur).2.1 := by
   cases cur with
-  | nil => simp [pick] at h
+  | nil => simp [fit] at h
   | cons hd q =>
     obtain ⟨M', m⟩ := hd
     by_cases hM : M' = M
     · subst hM
-      simp [pick]
-    · simp [pick, hM] at h
+      simp [fit]
+    · simp [fit, hM] at h
 
 open Classical in
 /-- Once a message or a coin did not fit, the play is marked so to its end. -/
@@ -229,11 +229,11 @@ theorem walk_playsT (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Sha
   | .send M k, L, x, hinh, st, cur, ok, b, h => by
     have := allInh_nonempty hinh
     simp only [walk] at h ⊢
-    obtain ⟨hok, hp⟩ := walk_playsT sc (k (pick M cur).1) (x _) (hinh.send_k _) st (pick M cur).2.1
-      (ok && (pick M cur).2.2) b h
+    obtain ⟨hok, hp⟩ := walk_playsT sc (k (fit M cur).1) (x _) (hinh.send_k _) st (fit M cur).2.1
+      (ok && (fit M cur).2.2) b h
     rw [Bool.and_eq_true] at hok
-    have ht : sc.tape L st cur b = .inl ⟨M, (pick M cur).1⟩ :: sc.tape L st (pick M cur).2.1 b := by
-      conv_lhs => rw [pick_ok hok.2, Script.tape_cons]
+    have ht : sc.tape L st cur b = .inl ⟨M, (fit M cur).1⟩ :: sc.tape L st (fit M cur).2.1 b := by
+      conv_lhs => rw [fit_ok hok.2, Script.tape_cons]
     rw [ht]
     exact ⟨hok.1, PlaysT.send _ hp⟩
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _ => nomatch x
@@ -274,7 +274,7 @@ theorem playsT_walk (sc : Script St)
       have e : walk sc (.send M k) x hinh st (⟨M, m⟩ :: q) ok b =
           walk sc (k m) ((show ∀ m, Shape std L (k m) from x) m) (hinh.send_k m) st q (ok && true) b :=
         congrArg (fun r : M × List Msg × Bool => walk sc (k r.1) ((show ∀ m, Shape std L (k m) from x) r.1)
-          (hinh.send_k r.1) st r.2.1 (ok && r.2.2) b) (pick_same M m q)
+          (hinh.send_k r.1) st r.2.1 (ok && r.2.2) b) (fit_same M m q)
       rw [e, Bool.and_true]
       exact playsT_walk sc hcm (k m) (x _) (hinh.send_k _) st q ok b a hp
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _, _ => nomatch x
@@ -289,6 +289,30 @@ theorem playsT_walk (sc : Script St)
       obtain rfl := hcm st n b.1 C x.1.1 x.1.2 y hcy
       simp only [walk, List.isEmpty_nil, Bool.and_true, hcy, decide_true, Script.final]
       exact playsT_walk sc hcm (k _) (x.2 _) (hinh.coin_k _) _ _ ok b.2 a hp
+
+/-- A game runs on a tape to one output. -/
+theorem PlaysT.unique : ∀ {g : Game α} {ts : List Step} {a a' : α}, PlaysT g ts a → PlaysT g ts a' → a = a'
+  | _, _, _, _, .ret _, h' => h'.ret_inv.2.symm
+  | _, _, _, _, .send _ h, h' => PlaysT.unique h h'.send_msg
+  | _, _, _, _, .coin _ h, h' => PlaysT.unique h h'.coin_val
+
+open Classical in
+/-- The output of `g` on a tape, if it runs on it. -/
+noncomputable def runOn (g : Game α) (ts : List Step) : Option α :=
+  if h : ∃ a, PlaysT g ts a then some (Classical.choose h) else none
+
+theorem runOn_eq {g : Game α} {ts : List Step} {a : α} (h : PlaysT g ts a) : runOn g ts = some a := by
+  unfold runOn
+  rw [dite_eq_left ⟨a, h⟩]
+  exact congrArg some (PlaysT.unique (Classical.choose_spec ⟨a, h⟩) h)
+
+theorem runOn_some {g : Game α} {ts : List Step} {a : α} (h : runOn g ts = some a) : PlaysT g ts a := by
+  unfold runOn at h
+  split at h
+  · rename_i hex
+    obtain rfl := Option.some.inj h
+    exact Classical.choose_spec hex
+  · cases h
 
 /-! ## The first game to its end, then the second, is a play of the two run concurrently -/
 
