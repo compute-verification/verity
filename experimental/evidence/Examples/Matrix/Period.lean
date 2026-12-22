@@ -64,7 +64,8 @@ def recursive : Except String Proof := do
   let inner := build (I := Inner) (plain (pure id) (pure id))
   let wrap ← Recursion.hide (J := Input) prover inner commit
   return fun req w =>
-    wrap prover w (fun _ _ => ()) (Recursion.disclose prover inner ((fun s _ => s) <$> req))
+    wrap prover ((fun get x _ => get x) <$> w) (fun _ _ => ())
+      (Recursion.disclose prover inner ((fun s _ => s) <$> req))
 
 def period (proof : Proof) : Script Input Unit := do
   let salt ← random 8

@@ -76,7 +76,7 @@ private def recursive (inner : Protocol (fun _ => Bool) verifier) (alter : Bool)
   Recursion.hide (J := fun _ => Bool) prover inner
     (width := 8) (B := Unit) (fun _ {n} v _ j =>
       if h : j.val < n then v ⟨_,h⟩ else false) |>.map fun hide =>
-    build (hide (outerVerifier := verifier) prover (pure id) (fun _ _ => ()) fun verify answers =>
+    build (hide (outerVerifier := verifier) prover (pure fun x _ => x) (fun _ _ => ()) fun verify answers =>
       let change := fun (f : Bool → Recursion.Replies) x k =>
         (f x k).map fun v i => v i ^^ alter
       Recursion.disclose prover inner (pure id) verify (change <$> answers))

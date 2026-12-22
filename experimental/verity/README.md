@@ -37,6 +37,7 @@ A [protocol function](protocols/Spec.lean) takes the schedule built so far and r
 | Operation | Effect |
 |---|---|
 | Append a message | Allocate an address, record the route and source, advance one round and return a reference. `message?` and `challenge` choose the two kinds of source. |
+| `advance` | Move to the next round. Appending a message does this automatically. Recursion also uses it to preserve an empty round. |
 | `parallelWith` | Start two children together, give them distinct addresses and continue when both finish. |
 | `check` | Conjoin a local test with the verifier’s other tests for this period. |
 | `checkpoint` | Record when the verifier evaluates those tests and begin a new period. |
@@ -95,7 +96,9 @@ The parent supplies the outer parties. The outer verifier issues each fresh chal
 The outer argument receives two functions.
 
 * **Verifier.** Given the issued challenges and commitments, check that every supplied reply opens its commitment. Evaluate the inner decision on those challenges and replies. The witness can supply bits only at the committed addresses.
-* **Reference prover.** Replay the inner prover to produce those replies. A developer can supply them another way.
+* **Reference prover.** Replay the inner prover with the input it had in each round. For a fixed witness, return the same input at each index. For a stream, the caller must retain or reconstruct the inputs used so far. A developer can supply the replies another way.
+
+In the [changing-input example](../evidence/Examples/Composition.lean), the prover sends a bit in round 0, waits one round and sends another bit in round 2. Replaying with the latest bit twice would fail to open the first commitment whenever those bits differ. The test checks all four input pairs.
 
 The [test argument](../evidence/Constructions/Recursion.lean) discloses the replies. A private construction still needs a proof system for this check and its own security argument.
 

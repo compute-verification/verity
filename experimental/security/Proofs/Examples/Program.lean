@@ -118,7 +118,8 @@ private def guessing : Build (fun _ => Unit) "issuer" Unit := do
   let p := build guessing
   let commit : Commitment Unit 1 := fun _ {n} v _ _ => if h : 0 < n then v ⟨0,h⟩ else false
   (Recursion.hide (J := fun _ => Unit) "player" p commit).toOption.any fun hide =>
-    let q : Protocol (fun _ => Unit) verifier := build (hide prover (pure id) (fun _ _ => ()) (Recursion.disclose (J := fun _ => Unit) prover p (pure id)))
+    let q : Protocol (fun _ => Unit) verifier := build (hide prover (pure fun x _ => x)
+      (fun _ _ => ()) (Recursion.disclose (J := fun _ => Unit) prover p (pure id)))
     q.messages.toList.map (fun m => (m.round,m.sender,m.recipients)) ==
       [(0,verifier,[prover]),(0,prover,[verifier]),(1,prover,[verifier])] &&
     [false,true].all fun coin => [false,true].all fun guess => [false,true].all fun opening =>

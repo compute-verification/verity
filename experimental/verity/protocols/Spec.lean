@@ -87,12 +87,16 @@ structure Builder (I : Inputs) (v : Party) extends Protocol I v where
 abbrev Build (I : Inputs) (v : Party) := StateM (Builder I v)
 variable {I : Inputs} {v : Party} {n : Nat}
 
+/-- Advance one round. An empty round still advances the party input streams. -/
+def advance : Build I v Unit := modify fun s => {s with rounds := s.rounds + 1}
+
 private def append (p : Party) (to : List Party)
     (source : Source (I p) (Bits n)) : Build I v (Expr (Bits n)) := do
   let s ← get
   let k := Key.mk s.messages.size n
   let m : ScheduledMessage I := ⟨⟨k,s.rounds,p,to⟩,source⟩
-  set {s with rounds := s.rounds + 1, messages := s.messages.push m}
+  set {s with messages := s.messages.push m}
+  advance
   return Expr.word k
 
 def challenge (p : Party) (to : List Party) (width : Nat) : Build I v (Expr (Bits width)) :=

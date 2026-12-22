@@ -15,10 +15,10 @@ def eligible {v : Party} (p : Party) (inner : Protocol I v) : Bool :=
 
 /-- Replay only the closed rounds. In a simultaneous round the prover
     cannot see a challenge issued in that same round. -/
-private def replay (p : Local X) (w : X) (challenges : History) (stop : Nat) : State := Id.run do
+private def replay (p : Local X) (input : Nat → X) (challenges : History) (stop : Nat) : State := Id.run do
   let mut s : State := {}
   for t in [:stop] do
-    let own := p.emit t w (fun _ => none) s
+    let own := p.emit t (input t) (fun _ => none) s
     s := p.receive t s own (challenges.filter (·.round == t))
   return s
 
@@ -65,11 +65,13 @@ theorem verify_depends (commit : Verity.Commitment B width) (decision : Decision
 
 /-- Replace each reply by its commitment. The outer argument receives
     the statement and a separate function for the reference prover's witness.
+    For each completed inner round, the reference prover must be able to
+    recover that round's input. A fixed witness ignores the round index.
     A different prover can open any replies satisfying the same statement. -/
 def hide {J : Inputs} {innerVerifier : Party} (innerProver : Party)
     (inner : Protocol I innerVerifier) (commit : Verity.Commitment B width)
     : Except String ({outerVerifier : Party} → (outerProver : Party) →
-      Expr (J outerProver → I innerProver) → (Nat → J outerProver → B) →
+      Expr (J outerProver → Nat → I innerProver) → (Nat → J outerProver → B) →
       (Expr (I innerVerifier → Replies → (Nat → B) → Bool) →
        Expr (J outerProver → Replies) → Build J outerVerifier Unit) → Build J outerVerifier Unit) := do
   unless eligible innerProver inner do throw "expected a single two-party public-coin protocol"
@@ -83,7 +85,7 @@ def hide {J : Inputs} {innerVerifier : Party} (innerProver : Party)
       let prior := challenges
       let mut batch : Build J outerVerifier _ := pure (challenges, sent)
       let sends := inner.messages.filter (·.round == t)
-      if sends.isEmpty then modify fun s => {s with rounds := s.rounds + 1}
+      if sends.isEmpty then advance
       for m in sends do
         if m.sender == innerVerifier then
           let record := fun (h : History) x => (⟨m.toRoute,some x⟩ : Packet) :: h
@@ -91,17 +93,17 @@ def hide {J : Inputs} {innerVerifier : Party} (innerProver : Party)
           batch := parallelWith (fun (h,a) c => (record <$> h <*> c, a)) batch fresh
         else
           let slot := i
-          let hideReply := fun (getW : J outerProver → I innerProver) (h : History) (x : J outerProver) => do
-            let w := getW x
-            let outgoing := alg.emit t w (fun _ => none) (replay alg w h t)
+          let hideReply := fun (inputs : J outerProver → Nat → I innerProver) h x => do
+            let input := inputs x
+            let outgoing := alg.emit t (input t) (fun _ => none) (replay alg input h t)
             return commit slot (← lookup outgoing m.key) (blind slot x)
           let send := message? outerProver [outerVerifier] (hideReply <$> privateInput <*> prior)
           let record := fun (a : Array (Route × Bits width)) d => a.push (m.toRoute,d)
           batch := parallelWith (fun (h,a) d => (h, record <$> a <*> d)) batch send
           i := i + 1
       (challenges, sent) ← batch
-    let answers := fun (getW : J outerProver → I innerProver) h x =>
-      let raw := replay alg (getW x) h inner.rounds
+    let answers := fun (inputs : J outerProver → Nat → I innerProver) h x =>
+      let raw := replay alg (inputs x) h inner.rounds
       lookup (raw.history.filter (·.sender == innerProver))
     outer (verify commit decision <$> challenges <*> sent) (answers <$> privateInput <*> challenges)
 

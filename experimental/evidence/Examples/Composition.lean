@@ -171,7 +171,8 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
   let commit : Commitment Unit 192 := fun _ {n} v _ j =>
     if h : j.val < n then v ⟨_,h⟩ else false
   (Recursion.hide (J := Input) prover combined commit).toOption.any fun wrap =>
-    let p : Protocol Input verifier := build (wrap prover (pure id) (fun _ _ => ()) (Recursion.disclose prover combined (pure id)))
+    let p : Protocol Input verifier := build (wrap prover (pure fun x _ => x)
+      (fun _ _ => ()) (Recursion.disclose prover combined (pure id)))
     (p.messages.toList.take 9).map (·.round) == [0,1,1,2,2,3,3,4,4] &&
     [0,173].all fun s => (List.finRange 4).all fun i =>
       [false,true].all fun j => (List.finRange 4).all fun k =>
@@ -186,5 +187,29 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
     (play combined coins).any fun normal =>
       stopped.verdict.isNone && (stopped.sent.filter (·.data.isNone)).map (·.key.id) == [4] &&
         (packets stopped).eraseIdx 7 == (packets normal).eraseIdx 7
+
+-- The two replies depend on different private inputs. The prover can
+-- recover inputs through the current round, including after an idle round.
+#guard
+  let emit : Build (fun _ => Bool) "v" (Expr (Bits 1)) :=
+    message "p" ["v"] (pure fun x => Thunk.pure fun _ => x)
+  let inner := build do
+    let a ← emit
+    advance
+    let b ← emit
+    check ((fun a b _ => a 0 != b 0) <$> a <*> b)
+  let copy : Commitment Unit 1 := fun _ {n} x _ _ => if h : 0 < n then x ⟨0,h⟩ else false
+  (Recursion.hide (J := fun _ => Nat → Bool) "p" inner copy).toOption.any fun wrap =>
+    let reveal := Recursion.disclose (J := fun _ => Nat → Bool) (w := "v") "p" inner
+      (pure fun _ => false)
+    let outer := build (wrap "p" (pure id) (fun _ _ => ()) reveal)
+    outer.messages.toList.map (·.round) == [0,2,3,4] &&
+    [false,true].all fun x => [false,true].all fun y =>
+      let input := fun (t : Nat) => if t == 0 then x else y
+      let direct := inner.simulate ["p","v"] (fun _ => input) (fun _ _ => none)
+      let recursive := outer.simulate ["p","v"] (fun _ now t => t ≤ now && input t) (fun _ _ => none)
+      (direct.toOption.bind Run.verdict) == some (x != y) && recursive.toOption.any fun r =>
+        r.verdict == some (x != y) && r.sent.map (·.data.map List.ofFn) ==
+          [some [x],some [y],some [x],some [y]]
 
 end Exchange.Examples.Composition
