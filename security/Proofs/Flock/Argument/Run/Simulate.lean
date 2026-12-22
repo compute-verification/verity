@@ -63,7 +63,7 @@ def roundScript : Script RoundState where
     coinMsg true (roundOf dg (bytesOf (replyTo prover st.p st.earlier)) n (w.coins n bits)))
 
 /-- The state after the coins of `L`. -/
-def repEnd : (L : List ℕ) → RoundState → Bits L → RoundState
+private def repEnd : (L : List ℕ) → RoundState → Bits L → RoundState
   | [], st, _ => st
   | n :: L, st, b => repEnd L (roundNext prover st n b.1) b.2
 
@@ -363,14 +363,14 @@ noncomputable def tablePlay : Play (sc.table.game H512 enc512 leaf512) (Live s) 
       fun pts => repsPlay dg w sc dec prover first hplan _ pts)).cast (game_eq sc).symm
 
 /-- Where the play leaves repetition 0 at the link points `pts` and its coins. -/
-noncomputable def walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : Bits s.schedule.plan) :
+private noncomputable def walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : Bits s.schedule.plan) :
     PendL 𝔽 Dig × RoundState × Bool :=
   walk (planScript dg w dec prover) (sc.rep pts 0) (sc.repShape w hplan pts 0)
     (allInh_repC execArith _ sc.table.S _ sc.table.hm _) (firstState w prover first pts)
     (roundSeg prover dec s.schedule.plan.length (firstState w prover first pts)) true c
 
 /-- Where the play leaves repetition 1, started after repetition 0 left the script at `st`. -/
-noncomputable def walk1 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundState) (ok₀ : Bool)
+private noncomputable def walk1 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundState) (ok₀ : Bool)
     (c : Bits s.schedule.plan) : PendL 𝔽 Dig × RoundState × Bool :=
   walk (planScript dg w dec prover) (sc.rep pts 1) (sc.repShape w hplan pts 1)
     (allInh_repC execArith _ sc.table.S _ sc.table.hm _) st.restart

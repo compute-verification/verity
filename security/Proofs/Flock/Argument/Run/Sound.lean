@@ -142,18 +142,27 @@ def RecordReads (dg : ByteArray → ByteArray) (s : Setting) (w : Wire s.spec.mP
 
 /-! ## From Core's verdict to the code's verdict on the play -/
 
-/-- The bytes of a message the session holds are the bytes `decision` reads at its position, at every position
-but the verifier's first message. -/
-theorem bytesOf_get {get : ℕ → Option Rounds.Message} {n : ℕ} {messages : List Rounds.Message} {m : List ByteArray}
+/-- A message the session holds, with its bytes as `decision` reads them, at every position but the verifier's
+first message. -/
+theorem get_bytes {get : ℕ → Option Rounds.Message} {n : ℕ} {messages : List Rounds.Message} {m : List ByteArray}
     (arrived : (List.range n).mapM get = some messages) (whole : bytes messages = some m) {i : ℕ}
-    (hi : i < n) (h1 : i ≠ 1) : m.toArray.getD i .empty = bytesOf (get i) := by
+    (hi : i < n) (h1 : i ≠ 1) : ∃ msg, get i = some msg ∧ toBytes msg = some (m.toArray.getD i .empty) := by
   obtain ⟨y, hy, hm⟩ := mapM_get arrived i (by simpa using hi)
   obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hm
   obtain ⟨b, hb, hmb⟩ := mapM_get whole i (by simpa using hlt)
   rw [List.getElem_range] at hy
   have hb : toBytes messages[i] = some b := by simpa [List.getElem_modify, Ne.symm h1] using hb
+  refine ⟨_, hy, ?_⟩
   rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, hmb]
-  simp [bytesOf, hy, hb]
+  exact hb
+
+/-- The bytes of a message the session holds are the bytes `decision` reads at its position, at every position
+but the verifier's first message. -/
+theorem bytesOf_get {get : ℕ → Option Rounds.Message} {n : ℕ} {messages : List Rounds.Message} {m : List ByteArray}
+    (arrived : (List.range n).mapM get = some messages) (whole : bytes messages = some m) {i : ℕ}
+    (hi : i < n) (h1 : i ≠ 1) : m.toArray.getD i .empty = bytesOf (get i) := by
+  obtain ⟨msg, hg, hb⟩ := get_bytes arrived whole hi h1
+  simp [bytesOf, hg, hb]
 
 /-- `decision` accepts only if `Plain.verify` accepts the record written from the messages' bytes, with the proof
 files the two frames decode to. -/

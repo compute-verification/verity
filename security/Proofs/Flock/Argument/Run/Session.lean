@@ -105,7 +105,7 @@ abbrev accepts (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω :
   Accepted s (runAt s first prover ω)
 
 /-- The prover's reply at a position to the messages it reads; `none` when it sends nothing or stops. -/
-def say (prover : Rounds.Reply Ask) (i : ℕ) (xs : List Message) : Option Message :=
+private def say (prover : Rounds.Reply Ask) (i : ℕ) (xs : List Message) : Option Message :=
   match prover i (Turn.reply.round [] 0 i) xs with
   | .ok (some m) => some m
   | _ => none

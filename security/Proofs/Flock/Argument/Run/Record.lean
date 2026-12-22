@@ -200,7 +200,7 @@ theorem chunk_size {b : ByteArray} {i : ℕ} (h : i < b.size / 16) : (chunk b i)
 def elementsJ (b : ByteArray) : Json := .arr ((Array.range (b.size / 16)).map fun i => hexJ (chunk b i))
 
 /-- Round `k` of repetition `r`, of `n` coins. -/
-def roundL (r k n : ℕ) : List (String × Json) :=
+private def roundL (r k n : ℕ) : List (String × Json) :=
   [("k", Lean.toJson k), ("n", Lean.toJson n), ("msg", hexJ (m.getD (s.schedule.place r k) .empty)),
     ("msg_len", Lean.toJson (m.getD (s.schedule.place r k) .empty).size),
     ("msg_sha512", hexJ (Sha512.hash (m.getD (s.schedule.place r k) .empty))),
@@ -214,7 +214,7 @@ def streamL (r : ℕ) : List (String × Json) :=
     ("rounds", .arr (s.schedule.plan.toArray.mapIdx fun k n => Json.mkObj (roundL s m r k n)))]
 
 /-- The link: the root, the two link points and their values. -/
-def linkL : List (String × Json) :=
+private def linkL : List (String × Json) :=
   [("mode", .str "exchange"), ("sigma", hexJ s.spec.sigma),
     ("root_b", .mkObj [(s.profile.files.tags.table, hexJ (m.getD 2 .empty))]),
     ("root_b_sha512", .mkObj [(s.profile.files.tags.table, hexJ (Sha512.hash (m.getD 2 .empty)))]),
@@ -303,7 +303,7 @@ theorem good_recordL (proofs : Array ByteArray) (hello : String) (hgood : Good s
         (good_cons (.arr (by simp [good_streamL])) (good_cons hgood good_nil)))))))))))
 
 /-- The elements a byte string holds, sixteen bytes each. -/
-def elems (b : ByteArray) : Array F128 := (Array.range (b.size / 16)).map fun i => f128OfBytes (chunk b i)
+private def elems (b : ByteArray) : Array F128 := (Array.range (b.size / 16)).map fun i => f128OfBytes (chunk b i)
 
 theorem elems_size (b : ByteArray) : (elems b).size = b.size / 16 := by simp [elems]
 
@@ -340,20 +340,6 @@ variable {s : Setting}
 theorem turns_len : s.schedule.turns.length = 7 + 4 * s.schedule.plan.length := by
   simp [Schedule.turns, List.length_flatMap]
   omega
-
-/-- A message the session holds, with its bytes as `decision` reads them, at every position but the verifier's
-first message. -/
-theorem get_bytes {get : ℕ → Option Message} {n : ℕ} {messages : List Message} {m : List ByteArray}
-    (arrived : (List.range n).mapM get = some messages) (whole : bytes messages = some m) {i : ℕ}
-    (hi : i < n) (h1 : i ≠ 1) : ∃ msg, get i = some msg ∧ toBytes msg = some (m.toArray.getD i .empty) := by
-  obtain ⟨y, hy, hm⟩ := mapM_get arrived i (by simpa using hi)
-  obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hm
-  obtain ⟨b, hb, hmb⟩ := mapM_get whole i (by simpa using hlt)
-  rw [List.getElem_range] at hy
-  have hb : toBytes messages[i] = some b := by simpa [List.getElem_modify, Ne.symm h1] using hb
-  refine ⟨_, hy, ?_⟩
-  rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, hmb]
-  exact hb
 
 theorem extract_extract' {B : ByteArray} {a e c d : ℕ} (he : e ≤ B.size) (h : a + d ≤ e) :
     (B.extract a e).extract c d = B.extract (a + c) (a + d) := by
