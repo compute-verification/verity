@@ -162,32 +162,26 @@ def tailCoins (r : Fin 2) : (B : List ℕ) → RoundCoins (B.map (r, ·)) ≃ Bi
   | [] => Equiv.refl Unit
   | _ :: B => Equiv.prodCongr (Equiv.refl _) (tailCoins r B)
 
-/-- The rounds' coins as messages. -/
-def RoundCoins.list : (L : List (Fin 2 × ℕ)) → RoundCoins L → List Message
-  | [], _ => []
-  | _ :: L, ω => List.ofFn ω.1 :: RoundCoins.list L ω.2
-
-theorem RoundCoins.list_injective : ∀ (L : List (Fin 2 × ℕ)) (ω ω' : RoundCoins L),
-    RoundCoins.list L ω = RoundCoins.list L ω' → ω = ω'
+theorem Bits.list_injective : ∀ (L : List ℕ) (ω ω' : Bits L), Bits.list L ω = Bits.list L ω' → ω = ω'
   | [], _, _, _ => rfl
   | _ :: L, ω, ω', h => by
-    simp only [RoundCoins.list, List.cons.injEq] at h
-    exact Prod.ext (List.ofFn_injective h.1) (RoundCoins.list_injective L _ _ h.2)
+    simp only [Bits.list, List.cons.injEq] at h
+    exact Prod.ext (List.ofFn_injective h.1) (Bits.list_injective L _ _ h.2)
 
 theorem list_splitCoins (r : Fin 2) : ∀ (A : List ℕ) (M : List (Fin 2 × ℕ)) (ω : RoundCoins (A.map (r, ·) ++ M)),
-    RoundCoins.list (A.map (r, ·) ++ M) ω =
-      Bits.list A (splitCoins r A M ω).1 ++ RoundCoins.list M (splitCoins r A M ω).2
+    Bits.list ((A.map (r, ·) ++ M).map (·.2)) ω =
+      Bits.list A (splitCoins r A M ω).1 ++ Bits.list (M.map (·.2)) (splitCoins r A M ω).2
   | [], _, _ => rfl
   | n :: A, M, ω => by
-    show List.ofFn ω.1 :: RoundCoins.list (A.map (r, ·) ++ M) ω.2 = _
+    show List.ofFn ω.1 :: Bits.list ((A.map (r, ·) ++ M).map (·.2)) ω.2 = _
     rw [list_splitCoins r A M ω.2]
     rfl
 
 theorem list_tailCoins (r : Fin 2) : ∀ (B : List ℕ) (ω : RoundCoins (B.map (r, ·))),
-    RoundCoins.list (B.map (r, ·)) ω = Bits.list B (tailCoins r B ω)
+    Bits.list ((B.map (r, ·)).map (·.2)) ω = Bits.list B (tailCoins r B ω)
   | [], _ => rfl
   | n :: B, ω => by
-    show List.ofFn ω.1 :: RoundCoins.list (B.map (r, ·)) ω.2 = _
+    show List.ofFn ω.1 :: Bits.list ((B.map (r, ·)).map (·.2)) ω.2 = _
     rw [list_tailCoins r B ω.2]
     rfl
 
@@ -286,11 +280,11 @@ def AllArrived (s : Setting) (T : Except String History) : Prop :=
   ∃ h, T = .ok h ∧ ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x
 
 /-- The live coins as messages: the link coin, then each round's. -/
-def liveList (ω : Live s) : List Message := List.ofFn ω.1 :: RoundCoins.list (rounds s) ω.2
+def liveList (ω : Live s) : List Message := List.ofFn ω.1 :: Bits.list ((rounds s).map (·.2)) ω.2
 
 theorem liveList_injective {ω ω' : Live s} (h : liveList ω = liveList ω') : ω = ω' := by
   simp only [liveList, List.cons.injEq] at h
-  exact Prod.ext (List.ofFn_injective h.1) (RoundCoins.list_injective _ _ _ h.2)
+  exact Prod.ext (List.ofFn_injective h.1) (Bits.list_injective _ _ _ h.2)
 
 variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext)
   (dec : ℕ → ByteArray → List Msg) (prover : Rounds.Reply Ask) (first : Message)
@@ -501,8 +495,8 @@ theorem seen_eq (ω : Live s) :
   have h1 := list_splitCoins 0 s.schedule.plan (s.schedule.plan.map ((1 : Fin 2), ·)) ω.2
   have h2 := list_tailCoins 1 s.schedule.plan
     (splitCoins 0 s.schedule.plan (s.schedule.plan.map ((1 : Fin 2), ·)) ω.2).2
-  show _ = List.ofFn ω.1 :: RoundCoins.list (rounds s) ω.2
-  rw [show RoundCoins.list (rounds s) ω.2 = _ from h1, h2]
+  show _ = List.ofFn ω.1 :: Bits.list ((rounds s).map (·.2)) ω.2
+  rw [show Bits.list ((rounds s).map (·.2)) ω.2 = _ from h1, h2]
   rfl
 
 open Classical in
