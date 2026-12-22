@@ -64,6 +64,13 @@ def source {X : Type} (p : Party) (input : I p X) (f : X → Message) : Protocol
 def verdict (v : Party) (args : List Nat) (f : List Message → Bool) : Round I :=
   ⟨v, args, .none, fun _ xs => some [f xs], true⟩
 
+/-- The first dependency fixes the statement. A malformed statement fails
+    before the check runs. The remaining messages are local to the check. -/
+def onStatement {S : Type} (select : Message → Option S)
+    (check : S → List Message → Bool) : List Message → Bool
+  | d :: xs => (select d).any fun s => check s xs
+  | [] => false
+
 /-- Receive the fixed data before requesting the challenge. -/
 def challenge (v : Party) (fixed : List Nat) (coins : I v Message) : Round I :=
   ⟨v, fixed, .ask coins, fun bits _ => some bits, false⟩

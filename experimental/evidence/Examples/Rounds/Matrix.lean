@@ -22,14 +22,47 @@ private def encode (x : UInt8) : Rows.Row 8 8 := ⟨bits x,fun _ => false⟩
 private def rows {n} (x : Fin n → UInt8) : Message :=
   List.ofFn (Rows.publish Rows.encode (encode ∘ x)).get
 
-private def value (x : Bits 16) := byte (Rows.decode (w := 8) (r := 8) x).value
+def value (x : Bits 16) := byte (Rows.decode (w := 8) (r := 8) x).value
 
-private def operands (d : Bits 192) : Store.Data :=
-  fun i => bits (value (Verity.word (n := 12) d (i.castAdd 4)))
+/-- Eight operand commitments and four results. The formed products
+    occupy gates 8–11 and are fixed only after the salt. -/
+abbrev Commitments := Bits (12*16)
 
-private def tile (x : Store.Data) (i : Fin 4) := (byte ∘ x) ∘ Pearl.inputs i
+def readCommitments := unpack (12*16)
 
-private def result (x : Store.Data) (i : Fin 4) :=
+def inputRoot (d : Commitments) (i : Fin 8) : Bits 16 :=
+  word (n := 12) d (i.castAdd 4)
+
+def outputRoot (d : Commitments) (i : Fin 4) : Bits 16 :=
+  word (n := 12) d (Fin.natAdd 8 i)
+
+private def selectRows {n : Nat} (select : Fin n → Fin 8) (d : Commitments) : Message :=
+  List.ofFn (pack fun i => Vector.ofFn (inputRoot d (select i))).get
+
+def storeRoots := selectRows id
+def registered := selectRows (n := 4) (Fin.natAdd 4)
+
+def operands (d : Commitments) : Store.Data :=
+  fun i => (Rows.decode (w := 8) (r := 8) (inputRoot d i)).value
+
+def store (x : Store.Data) := rows (byte ∘ x)
+
+def readStore (msg : Message) : Option Store.Data := do
+  let roots ← unpack 128 msg
+  return fun i => (Rows.decode (w := 8) (r := 8) (word (n := 8) roots i)).value
+
+theorem unpack_ofFn {n : Nat} (x : Bits n) : unpack n (List.ofFn x) = some x := by
+  simp [unpack]
+
+theorem same_store (d : Commitments) : readStore (storeRoots d) = some (operands d) := by
+  unfold readStore storeRoots selectRows
+  rw [unpack_ofFn]
+  simp only [bind,Option.bind,pure,Option.some.injEq,word_pack,get_ofFn]
+  rfl
+
+def tile (x : Store.Data) (i : Fin 4) := (byte ∘ x) ∘ Pearl.inputs i
+
+def result (x : Store.Data) (i : Fin 4) :=
   let t := tile x i
   Pearl.dot (t 0,t 1) (t 2,t 3)
 
@@ -45,16 +78,16 @@ inductive Input : Inputs where
   | stageTwo : Input "V" Message
   | salt : Input "V" Message
   | tile : Input "V" Message
-  | stored : Input "A" Registration
+  | stored : Input "A" Store.Data
   | address (i : Fin 2) : Input "A" Message
-  | read (i : Fin 2) : Input "A" (Store.Data × Nat)
+  | read (i : Fin 2) : Input "A" Nat
   | seed : Input "A" Message
   | position : Input "A" (Bits 1)
-  | pass : Input "A" (Store.Data × Nat × Nat × Nat)
+  | pass : Input "A" (Nat × Nat × Nat)
   | traffic : Input "N" (Link.Observation 12)
 
 def permitted (d : Message) : Bool :=
-  d.length == 192 && policy 4 2
+  (readCommitments d).isSome && policy 4 2
 
 -- Nominate the low result bit of each tile. This is a test of routing
 -- and sampling. The example does not justify a cost for producing it.
@@ -63,21 +96,16 @@ def batch : Compute.Batch (Fin 4) (Fin 4) :=
 
 -- Each of the four first-stage samples selects one tile, then one of
 -- the two multiply-adds. Both sides read the same row of the design.
-private def selected (a : Message) : Option (Fin 4) := do
+def selected (a : Message) : Option (Fin 4) := do
   let [i] ← batch.stageOne[(first (← unpack 2 a)).val]? | none
   return i
 
-private def right (reg : Registration) : Message :=
-  (List.finRange 4).flatMap fun i => List.ofFn (reg i)
+def right (reg : Registration) : Message :=
+  List.ofFn (pack fun i => Vector.ofFn (reg i)).get
 
-/-- Compare the same four registered rows at the verifier and the memory
-    attester. The attester receives just those rows. -/
 def registration : Protocol Input :=
   [⟨"V",[],.ask .registration,fun reg _ => some (right reg),false⟩,
-   ⟨"A",[1],.ask .stored,fun reg xs => some [xs == [right reg]],false⟩,
-   verdict "V" [0,1,2] fun xs => match xs with
-    | [d,b,[true]] => d.length == 192 && (d.drop 64).take 64 == b
-    | _ => false]
+   verdict "V" [0,1] (onStatement readCommitments fun d xs => xs == [registered d])]
 
 private def middle (x : Store.Data) (i : Fin 4) := tile x i 0 * tile x i 2
 
@@ -97,12 +125,10 @@ private def frame (j : Fin 2) (x : Store.Data) (samples : List Message) : Option
 
 -- The two frames carry the same four clear bytes. This test only exercises
 -- framing, statement selection and local arithmetic.
-def checkFrames (args : List Message) (u w : Message) : Bool := Id.run do
-  let [d,a,m,[b]] := args | return false
-  let some (root,i,mid) := (do
-    return (← unpack 192 d, ← selected a, ← unpack 16 m) : Option _) | return false
-  let y := Verity.word (n := 12) (w := 16) root (Fin.natAdd 8 i)
-  let expected := block (operands root) i b (value mid) (value y)
+def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
+  let [a,m,[b],u,w] := args | return false
+  let some (i,mid) := (do return (← selected a, ← unpack 16 m)) | return false
+  let expected := block (operands root) i b (value mid) (value (outputRoot root i))
   let decode := fun j msg => (unpack 256 msg).bind fun f => (Flock.decodeProof 32 "mac" j f).toOption
   return decode 0 u == some expected && decode 1 w == some expected &&
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
@@ -111,9 +137,7 @@ def checkFrames (args : List Message) (u w : Message) : Bool := Id.run do
 def frames (next : Nat) (samples statement : List Nat) : Protocol Input :=
   [⟨"P", samples, .ask .witness, frame 0, false⟩,
    ⟨"P", samples, .ask .witness, frame 1, false⟩,
-   verdict "V" (next :: (next+1) :: statement) fun xs => match xs with
-      | a :: b :: args => checkFrames args a b
-      | _ => false]
+   verdict "V" (statement ++ [next,next+1]) (onStatement readCommitments checkFrames)]
 
 def proof : Protocol Input :=
   spot "P" "V" .witness .stageOne .stageTwo intermediate frames
@@ -128,23 +152,23 @@ private def opening (tiles : List (Fin 4)) (x : Store.Data) (s a : Message) : Op
   let pair := Pearl.honest salt (byte ∘ x) i
   return rows (Fin.addCases (m := 4) (n := 2) (tile x i) (fun j => if j == 0 then pair.1 else pair.2))
 
-private def checkWork (tiles : List (Fin 4)) (args : List Message) : Bool := Id.run do
-  let [d,s,f,a,r] := args | return false
-  let some (root,salt,formed,i,reply) := (do
-    return (← unpack 192 d, ← unpack 8 s, ← unpack 64 f, ← tiles[(first (← unpack 2 a)).val]?,
+def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) : Bool := Id.run do
+  let [s,f,a,r] := args | return false
+  let some (salt,formed,i,reply) := (do
+    return (← unpack 8 s, ← unpack 64 f, ← tiles[(first (← unpack 2 a)).val]?,
       ← unpack 96 r) : Option _) | return false
   let expected : Fin 6 → Bits 16 := Fin.addCases (m := 4) (n := 2)
-    (fun j => Verity.word (n := 12) (w := 16) root ((Pearl.inputs i j).castAdd 4))
-    (fun j => if j == 0 then Verity.word (n := 4) (w := 16) formed i else Verity.word (n := 12) (w := 16) root (Fin.natAdd 8 i))
+    (inputRoot root ∘ Pearl.inputs i)
+    (fun j => if j == 0 then Verity.word (n := 4) (w := 16) formed i else outputRoot root i)
   let read := fun j => Verity.word (n := 6) (w := 16) reply j
   return (List.finRange 6).all (fun j => List.ofFn (expected j) == List.ofFn (read j)) &&
     Pearl.checkTile salt i (value ∘ read)
 
 def work (tiles : List (Fin 4)) : Protocol Input :=
-  pouw "P" "V" .witness .salt .tile form (opening tiles) (checkWork tiles)
+  pouw "P" "V" .witness .salt .tile form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
 def recognise (d : Message) (b : Compute.Batch (Fin 4) (Fin 4)) : Bool :=
-  d.length == 192 && validTiles b.positions && b.positions == batch.positions &&
+  (readCommitments d).isSome && validTiles b.positions && b.positions == batch.positions &&
     b.stageOne == batch.stageOne && b.children == 2
 
 -- At least three of four candidates must survive. Losing two forces
