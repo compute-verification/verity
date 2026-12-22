@@ -27,8 +27,10 @@ that keeps the relation. It is completeness of the compiler, which no Lean state
 `witnessCompiles_of_tables` reduces it to each table's model statement on its share of the hidden values,
 which for the executable's statement is `Filled` (`Honest.lean`).
 
-`accepted_of_related` is what Core's run reads of it (`HonestReply.lean`): at a related statement the
-reference prover is accepted with probability at least `1 − ε x`.
+**Which statements.** The deployed plain setup (`setupOf false`) sets up at seed coins: its session has no
+keyed coin tree. The executable verifier of Core's run sets up at a keyed coin tree
+(`evidence/Constructions/Flock/Plain.lean`), so no statement of its class is `Related`, and nothing here is
+completeness of that run (`HonestReply.lean` says what is missing).
 -/
 
 set_option autoImplicit false
