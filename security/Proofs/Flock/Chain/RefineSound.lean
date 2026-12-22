@@ -45,7 +45,7 @@ namespace FlockChain
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
 open _root_.Flock (SessionSpec Setup RunRecord StreamRec Proof MerkleScheme decodeProof PT_LOCAL)
 open Rounds (Message History Protocol mapM_get)
-open FlockSoundness.Discharge.Exec (capOfRoot capOfRoot_eq tableOutL)
+open FlockSoundness.Discharge.Exec (capOfRoot capOfRoot_eq)
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -268,7 +268,7 @@ variable {dec : ℕ → ByteArray → List Game.Msg} {one : ℕ → Bool} {fin :
 /-- **The decoder is right on verified outcomes**: the deployed transfer's premise (`Decodes`) at the setting's
 table, from the deployed refinement of `Flock.verify` and `TapesDecode`. -/
 theorem decodes (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t) (htape : TapesDecode sc dec one fin) :
-    Decodes (tableOutL H512 enc512 leaf512) (Verified s t) (·.accepted = true) sc.opens dec one fin capOfRoot sc.rep := by
+    Decodes (tableOut H512 enc512 leaf512) (Verified s t) (·.accepted = true) sc.opens dec one fin capOfRoot sc.rep := by
   intro o hv
   obtain ⟨text, sess, hsess, ⟨hroot, hsize, hwidth, hpts, hstreams⟩, hver⟩ := id hv
   have hms : t.merkle = MerkleScheme.hm96Sha512 := hleaf
@@ -297,9 +297,9 @@ theorem decodes (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t) (h
     simp only [Scope.opens, Scope.proof, Scope.shape, hp₀, hp₁]
   refine ⟨(pend₀, pend₁), htape o 0 p₀ s₀ pend₀ hv hp₀ (hstreams 0 s₀ hs₀) hpl₀,
     htape o 1 p₁ s₁ pend₁ hv hp₁ (hstreams 1 s₁ hs₁) hpl₁, ?_⟩
-  show (tableOutL H512 enc512 leaf512 (capOfRoot o.rootB) (pend₀, pend₁) (sc.opens o.proofs)).accepted = true
+  show (tableOut H512 enc512 leaf512 (capOfRoot o.rootB) (pend₀, pend₁) (sc.opens o.proofs)).accepted = true
   rw [hopn, ← hroot, ← hcap]
-  simp [tableOutL, hv₀, hv₁, hok₀, hok₁]
+  simp [tableOut, hv₀, hv₁, hok₀, hok₁]
 
 /-! ## Soundness and knowledge soundness at Core's run -/
 
@@ -312,7 +312,7 @@ variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (sc : Scope s t s
 table. It sends the cap the prover's root concatenates, follows the prover round by round with the messages
 decoded from each round's bytes, and ends with the openings the proof files hold. -/
 noncomputable def Scope.strategy : Strategy (sc.table.game H512 enc512 leaf512) :=
-  (simTable (tableOutL H512 enc512 leaf512) (Verified s t) (·.accepted = true) sc.opens dg dec one fin capOfRoot (rounds s).length
+  (simTable (tableOut H512 enc512 leaf512) (Verified s t) (·.accepted = true) sc.opens dg dec one fin capOfRoot (rounds s).length
     sc.rep (fun _ _ => allInh_repC execArith _ sc.table.S _ sc.table.hm _) (decodes sc hleaf htape)).strategy
     (FlockChain.strategy dg prover s w first)
 
