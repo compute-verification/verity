@@ -96,7 +96,7 @@ theorem opened (c : Closeness Dist) {εB n : Nat} {Key : Type}
     c.close (n * εB)
       ((fun ρ => play d baseRun (h.prover d honest x w ρ)
         ⟨first, second, fun c₁ c₂ => verifierOf (key c₁ c₂)⟩ x) <$> tapes)
-      (stages >>= fun a => complete d simB
+      (stages >>= fun a => extend d simB
         (x, first (h.commitments x w first a).1,
           second (h.commitments x w first a).1 (h.commitments x w first a).2,
           key (h.commitments x w first a).1 (h.commitments x w first a).2)
@@ -156,7 +156,7 @@ theorem given_commitments (c : Closeness Dist) {εB n : Nat}
         (fun ρ => run d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) (verifier baseVerifier r.2) r.1.1.1) <$> tapes)
       (fun _ r => (fun a => ((r.1.1.1, r.2),
         (h.first r.1.1.1 r.1.1.2 a.1, h.second r.1.1.1 r.1.1.2 a.1 r.2.1 a.2))) <$> stages)
-      (fun sim => ∃ proofs, efficientB proofs ∧ sim = fun leak => complete d proofs leak.1 leak.2)
+      (fun sim => ∃ proofs, efficientB proofs ∧ sim = fun leak => extend d proofs leak.1 leak.2)
       (c.close (n * εB)) := by
   obtain ⟨simB, fastB, closeB⟩ := base ()
   intro _
@@ -189,7 +189,7 @@ theorem given_commitments_adaptive (c : Closeness Dist) {εB n : Nat}
         (fun ρ => play d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) ⟨v.1, v.2, fun _ _ => baseVerifier r.2⟩ r.1.1.1) <$> tapes)
       (fun v r => (fun a => ((r.1.1.1, r.2), h.commitments r.1.1.1 r.1.1.2 v.1 a)) <$> stages)
       (fun sim => ∃ (v : (C₁ → S₁) × (C₁ → C₂ → S₂)) (proofs : Statement × Coins → Dist T), efficientB proofs ∧
-        sim = fun leak => complete d proofs (leak.1.1, v.1 leak.2.1, v.2 leak.2.1 leak.2.2, leak.1.2) leak.2)
+        sim = fun leak => extend d proofs (leak.1.1, v.1 leak.2.1, v.2 leak.2.1 leak.2.2, leak.1.2) leak.2)
       (c.close (n * εB)) := by
   obtain ⟨simB, fastB, closeB⟩ := base ()
   intro v
@@ -236,7 +236,7 @@ theorem shvzk (c : Closeness Dist) {εB εC n : Nat}
   refine ⟨simulator d simC simB, ⟨simC, simB, fastC, fastB, rfl⟩, fun r => ?_⟩
   have opened := closeB r
   obtain ⟨⟨⟨x, w⟩, ok⟩, s₁, s₂, coins⟩ := r
-  have hidden := c.bind (closeC (⟨(x, w), ok⟩, s₁)) fun cc => c.refl (complete d simB (x, s₁, s₂, coins) cc)
+  have hidden := c.bind (closeC (⟨(x, w), ok⟩, s₁)) fun cc => c.refl (extend d simB (x, s₁, s₂, coins) cc)
   rw [pure_bind, bind_map_left] at hidden
   rw [bind_map_left] at opened
   rw [pure_bind]
@@ -272,7 +272,7 @@ theorem adaptive (c : Closeness Dist) {εB εC n : Nat}
       (fun sim => ∃ (v : (C₁ → S₁) × (C₁ → C₂ → S₂)) (commitments : X × (C₁ → S₁) → Dist (C₁ × C₂))
         (proofs : Statement × Coins → Dist T), efficientC commitments ∧ efficientB proofs ∧
         sim = fun leak => commitments (leak.1, v.1) >>= fun cc =>
-          complete d proofs (leak.1, v.1 cc.1, v.2 cc.1 cc.2, leak.2) cc)
+          extend d proofs (leak.1, v.1 cc.1, v.2 cc.1 cc.2, leak.2) cc)
       (c.close (n * εB + εC)) := by
   obtain ⟨simC, fastC, closeC⟩ := hides ()
   obtain ⟨simB, fastB, closeB⟩ := base ()
@@ -282,7 +282,7 @@ theorem adaptive (c : Closeness Dist) {εB εC n : Nat}
   have disclosed := opened c (fun s w rel coins => by have := closeB ⟨⟨(s, w), rel⟩, coins⟩; rwa [pure_bind] at this)
     d h (related x w ok) (few x) v.1 v.2 (fun _ _ => coins) (independent _)
   have hidden := c.bind (closeC (⟨(x, w), ok⟩, v.1)) fun cc =>
-    c.refl (complete d simB (x, v.1 cc.1, v.2 cc.1 cc.2, coins) cc)
+    c.refl (extend d simB (x, v.1 cc.1, v.2 cc.1 cc.2, coins) cc)
   rw [pure_bind, bind_map_left] at hidden
   rw [pure_bind]
   exact c.trans disclosed hidden

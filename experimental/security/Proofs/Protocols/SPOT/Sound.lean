@@ -7,33 +7,32 @@ import security.Proofs.Protocols.Sampled
     the base extractor's seed. -/
 set_option autoImplicit false
 namespace Verity.Security.Sampled
-open Compute PoUW
-variable {Block Pos : Type} {Op : Nat → Type} {Blind : Type} {width : Nat}
+variable {A R B : Type} {Op : Nat → Type} {Blind : Type} {width : Nat}
   {X C₁ C₂ Statement Witness P V Coins Seed T : Type}
 
 /-- How the base statement selected for each sample and needed block is
     read as a statement about one child, and a related base witness as a
     witness of it. A base argument for the circuit relation reads as
     itself, and one for a lowered circuit reads through its embedding. -/
-structure Reading (b : Batch Pos Block) (D : CircuitDescription Op) (commit : Commitment Blind width)
+structure Reading (s : SamplingDesign A R B) (D : CircuitDescription Op) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op n → Bits n → Bool) (relation : Statement → Witness → Prop)
-    (select : Pos × Fin b.children → Block → Statement) where
-  child : Block → Fin b.children → D.Gate → Prop
-  ports : Pos × Fin b.children → Block → Ports D.Gate width
-  witness : ∀ w j, Witness → (⟨child j w.2, ports w j⟩ : CircuitStatement D commit).Witness
+    (select : A × R → s.Child → Statement) where
+  child : s.Child → D.Gate → Prop
+  ports : A × R → s.Child → Ports D.Gate width
+  witness : ∀ w j, Witness → (⟨child j, ports w j⟩ : CircuitStatement D commit).Witness
   holds : ∀ w j a, relation (select w j) a → CircuitStatement.Holds _ eval (witness w j a)
 
 namespace Reading
-variable {b : Batch Pos Block} {D : CircuitDescription Op} {commit : Commitment Blind width}
+variable {s : SamplingDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op n → Bits n → Bool} {relation : Statement → Witness → Prop}
-  {select : Pos × Fin b.children → Block → Statement} (read : Reading b D commit eval relation select)
-  (E : Statement → Seed → Extractor Coins T Witness) (oracle : Pos × Fin b.children → Block → Coins → T)
+  {select : A × R → s.Child → Statement} (read : Reading s D commit eval relation select)
+  (E : Statement → Seed → Extractor Coins T Witness) (oracle : A × R → s.Child → Coins → T)
 
 open Classical in
 /-- What the base extractor returns on each run. The run's coins decide
     acceptance only: the extractor reruns the base prover on coins of its
     own, so the witness depends on the samples and the seed. -/
-noncomputable def extracted : Extracted b (Coins × Seed) D commit eval where
+noncomputable def extracted : Extracted s (Coins × Seed) D commit eval where
   child := read.child
   ports := read.ports
   witness w r j := ((E (select w j) r.2).extract (oracle w j)).bind fun a =>
@@ -44,76 +43,77 @@ noncomputable def extracted : Extracted b (Coins × Seed) D commit eval where
     · next related => cases h; exact read.holds w j a' related
     · cases h
 
-theorem extracted_none {w : Pos × Fin b.children} {r : Coins × Seed} {j : Block}
+theorem extracted_none {w : A × R} {r : Coins × Seed} {j : s.Child}
     (h : (read.extracted E oracle).witness w r j = none) :
     ¬∃ a, (E (select w j) r.2).extract (oracle w j) = some a ∧ relation (select w j) a := by
   rintro ⟨a, found, related⟩
   simp [extracted, found, related] at h
 
 /-- Reruns of the base prover that extracting one run's witnesses takes:
-    one extraction for each needed block. Finding a collision extracts
+    one extraction for each selected child. Finding a collision extracts
     from two runs. -/
-def reruns (_ : Reading b D commit eval relation select) (u : (Pos × Fin b.children) × (Coins × Seed)) : Nat :=
-  ((b.needs u.1.1).map fun j => (E (select u.1 j) u.2.2).reruns (oracle u.1 j)).sum
+def reruns (_ : Reading s D commit eval relation select) (u : (A × R) × (Coins × Seed)) : Nat :=
+  ((s.selected u.1).map fun j => (E (select u.1 j) u.2.2).reruns (oracle u.1 j)).sum
 
 theorem reruns_le {K : Nat} (each : ∀ s σ (o : Coins → T), (E s σ).reruns o ≤ K)
-    (u : (Pos × Fin b.children) × (Coins × Seed)) : read.reruns E oracle u ≤ (b.needs u.1.1).length * K := by
+    (u : (A × R) × (Coins × Seed)) : read.reruns E oracle u ≤ (s.selected u.1).length * K := by
   unfold reruns
   rw [← sum_const]
   exact sum_le _ fun j _ => each _ _ _
 
 end Reading
 
-open Classical in
 /-- **Soundness of two-stage SPOT over a knowledge-sound base argument.**
-    Fix the statement and any SPOT prover: its stage-one commitments, its
-    stage-two commitments for each first sample and its base prover for
-    each pair of samples and needed block. Let the base argument be
-    knowledge sound with a counting bound: for every base prover P and
-    statement s, at most ε P s of the trials (base coins and extractor
-    seed) are accepted without the extractor returning a related witness.
+    Fix a sampling design with Core's `Coverage`, the statement and any
+    SPOT prover: its stage-one commitments, its stage-two commitments for
+    each first challenge and its base prover for each pair of challenges
+    and selected child. Let the base argument be knowledge sound with a
+    counting bound: for every base prover P and statement s, at most ε P s
+    of the trials (base coins and extractor seed) are accepted without the
+    extractor returning a related witness.
 
-    Then, over all sample pairs and all trials, `Extracted.Bounded` holds
-    of what the extractor returns, with the sum of ε over the sample pairs
-    and their needed blocks charged to the argument. The extracted stage-one trace
-    is fixed by the prover and the extractor and reads no challenge. A run
-    knows it when every witness extracted on that run reads each listed
-    stage-one entry as it does: the β term counts the runs that do not.
-    Extracting one run's witnesses reruns the base prover `Reading.reruns`
-    times, and a collision takes two runs.
+    Then, over all pairs of challenges and all trials, `Extracted.Bounded`
+    holds of what the extractor returns, with the sum of ε over the pairs
+    and their selected children charged to the argument. The extracted
+    stage-one trace is fixed by the prover and the extractor and reads no
+    challenge. A run knows it when every witness extracted on that run
+    reads each listed stage-one entry as it does: the β term counts the
+    runs that do not. Extracting one run's witnesses reruns the base
+    prover `Reading.reruns` times, and a collision takes two runs.
 
     The selected statements of a run share the base coins. The knowledge
-    term is a union bound over the needed blocks, each counted on the same
-    list of trials, so it holds whether their coins are shared or drawn
-    apart and no independence is modelled. -/
-theorem two_stage_sound {b : Batch Pos Block} {t : Target} {D : CircuitDescription Op}
+    term is a union bound over the selected children, each counted on the
+    same list of trials, so it holds whether their coins are shared or
+    drawn apart and no independence is modelled. -/
+theorem two_stage_sound {s : SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
+    (coverage : Coverage s harmful δ) {D : CircuitDescription Op}
     {eval : ∀ {n}, Op n → Bits n → Bool} {commit : Commitment Blind width}
     {relation : Statement → Witness → Prop} {baseVerifier : Coins → V} {baseRun : P → V → Statement → T}
     {ok : Statement → T → Prop} {efficient : (Statement → Seed → Extractor Coins T Witness) → Prop}
     {trials : List (Coins × Seed)} {ε : P → Statement → Nat}
     (base : KnowledgeSound relation baseVerifier baseRun ok efficient fun P s event => hits trials event ≤ ε P s)
-    (d : Design X C₁ Pos C₂ (Fin b.children) Block Statement) (x : X)
-    (needs : ∀ i k, d.selected x i k = b.needs i)
-    (p : Prover C₁ Pos C₂ (Fin b.children) Block P)
-    (read : Reading b D commit eval relation fun w j => d.statement x p.first w.1 (p.second w.1) w.2 j)
-    {parent : Block → D.Gate → Prop} (ρ : Refinement b t D parent read.child read.ports)
-    (tables : Tables b D parent read.ports) :
+    (d : Design X C₁ A C₂ R s.Child Statement) (x : X)
+    (needs : ∀ a r, d.selected x a r = s.selected (a, r))
+    (p : Prover C₁ A C₂ R s.Child P)
+    (read : Reading s D commit eval relation fun w j => d.statement x p.first w.1 (p.second w.1) w.2 j)
+    {parent : B → D.Gate → Prop} (ρ : Refinement s D parent read.child read.ports)
+    (tables : Tables s D parent read.ports) :
     ∃ E, efficient E ∧
       let y := read.extracted E fun w j c =>
         baseRun (p.base w.1 w.2 j) (baseVerifier c) (d.statement x p.first w.1 (p.second w.1) w.2 j)
-      let accepted := fun u : (Pos × Fin b.children) × (Coins × Seed) =>
+      let accepted := fun u : (A × R) × (Coins × Seed) =>
         accepts d ok x (run d baseRun p (verifier baseVerifier (u.1.1, u.1.2, u.2.1)) x)
-      y.Bounded parent t trials tables.one tables.two accepted
-        (b.samples.map fun w => ((b.needs w.1).map fun j =>
+      y.Bounded parent harmful δ trials tables.one tables.two accepted
+        (s.pairs.map fun w => ((s.selected w).map fun j =>
           ε (p.base w.1 w.2 j) (d.statement x p.first w.1 (p.second w.1) w.2 j)).sum).sum := by
   obtain ⟨E, fast, sound⟩ := base
   refine ⟨E, fast, ?_⟩
   intro y accepted
-  refine (two_stage_extracted y tables trials accepted ρ).mono ?_
-  unfold Extracted.lost Batch.joint
+  refine (two_stage_extracted y tables trials accepted coverage ρ).mono ?_
+  unfold Extracted.lost SamplingDesign.joint
   rw [hits.rows]
   refine sum_le _ fun w _ => Nat.le_trans (hits.mono trials fun r h => ?_)
-    (hits.union trials (b.needs w.1) _ _ fun j _ => sound (p.base w.1 w.2 j) _)
+    (hits.union trials (s.selected w) _ _ fun j _ => sound (p.base w.1 w.2 j) _)
   obtain ⟨good, j, hj, none⟩ := h
   exact ⟨j, hj, (accepts_run d baseRun ok p _ x).mp good j (by rw [needs]; exact hj),
     fun ⟨a, found, related⟩ => read.extracted_none E _ none ⟨a, found, related⟩⟩
