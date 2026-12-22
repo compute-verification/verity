@@ -235,6 +235,55 @@ theorem Coverage.bound (coverage : Coverage s harmful ε) (M : B → Bool)
     · exact .inl (checked w yes err)
   · exact Or.inl h
 
+/-- For a fixed declaration, bind the intermediate reply separately
+    under each first challenge. The argument may reveal its witness
+    only after the second challenge. -/
+theorem Coverage.openings {Y : Type} (coverage : Coverage s harmful ε)
+    (M : B → Bool) (lost : harmful M) {opens : A → Y → Prop}
+    (binding : Commitment.Binding opens)
+    (correct : A → Y → (b : B) → Fin (s.children b) → Prop)
+    (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∀ y, ∃ k, ¬correct a y b k) :
+    hits s.pairs (fun w => ∃ y, opens w.1 y ∧ Selected s correct w y) ≤
+      ε.allowance s.pairs.length := by
+  apply binding.count s.pairs Prod.fst (Selected s correct)
+  intro read
+  refine Nat.le_trans (hits.mono _ ?_) (coverage.2.2 M lost
+    (fun a b k => ¬correct a (read a) b k) (fun a ha b hb h => forced a ha b hb h (read a)))
+  exact fun _ checks b hb k hk ne => ne (checks b hb k hk)
+
+/-- Fix the public challenge distribution and the error limit. The
+    circuit, block indices, sampling design and intermediate reply type
+    may all vary with the private declaration x. Both openings are for
+    this prefix. No independence between the exceptional events is used. -/
+theorem private_sampling {X D : Type} {Block Reply : X → Type}
+    (pairs : List (A × R)) (error : ErrorRate)
+    (design : ∀ x, SamplingDesign A R (Block x))
+    (eligible : X → Prop) (harm : ∀ x, (Block x → Bool) → Prop) (M : ∀ x, Block x → Bool)
+    (correct : ∀ x, A → Reply x → (b : Block x) → Fin ((design x).children b) → Prop)
+    {opens : D → X → Prop} (d : D) (first : Commitment.Binding opens)
+    {refines : ∀ x, A → Reply x → Prop} (second : ∀ x, Commitment.Binding (refines x))
+    (certified : ∀ x, eligible x →
+      pairs.Perm (design x).pairs ∧ Coverage (design x) (harm x) error)
+    (forced : ∀ x, eligible x → ∀ a ∈ (design x).first, ∀ b ∈ (design x).stageOne a,
+      M x b = true → ∀ y, ∃ k, ¬correct x a y b k)
+    (one exception : A × R → Prop)
+    (verified : ∀ w ∈ pairs, one w → ¬exception w →
+      ∃ x, opens d x ∧ eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) (correct x) w y) :
+    hits pairs (fun w => one w ∧ ¬∃ x, opens d x ∧ eligible x ∧ ¬harm x (M x)) ≤
+      error.allowance pairs.length + hits pairs exception := by
+  apply first.declaration d pairs one exception
+    (fun x w => eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) (correct x) w y)
+    (fun x _ => eligible x ∧ ¬harm x (M x)) verified
+  intro x
+  by_cases ok : eligible x
+  · by_cases lost : harm x (M x)
+    · obtain ⟨same,coverage⟩ := certified x ok
+      have bound := coverage.openings (M x) lost (second x) (correct x) (forced x ok)
+      simp only [hits,same.countP_eq,same.length_eq]
+      exact Nat.le_trans (hits.mono _ (fun _ h => h.1.2)) bound
+    · simp [hits,ok,lost]
+  · simp [hits,ok]
+
 /-- Local correctness and the two commitment stages are independent of
     the accounting rule. The partitions may have different sizes. -/
 theorem Coverage.two_stage {Op : Nat → Type} (coverage : Coverage s harmful ε)

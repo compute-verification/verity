@@ -201,7 +201,25 @@ $$
 \Pr_{a,r}\!\left[\forall b\text{ selected by }a,\quad S_b(a,r)\cap K_b(a)=\varnothing\right]\le\epsilon.
 $$
 
-[The two-stage theorem](Proofs/Protocols/SPOT.lean) bounds the probability of $\langle P,V\rangle=1$ with harmful $M$ by $\epsilon$ plus the probability of exceptional events. It uses the partition, consistent reuse of inputs and outputs, and the implication from a positive verdict to local correctness of every sampled child outside those events. All challenge pairs count, including aborts. If the prover chooses the design privately, the verifier still needs evidence of coverage for **the design actually used**, under the same public error limit.
+[The two-stage theorem](Proofs/Protocols/SPOT.lean) bounds the probability of $\langle P,V\rangle=1$ with harmful $M$ by $\epsilon$ plus the probability of exceptional events. It uses the partition, consistent reuse of inputs and outputs, and the implication from a positive verdict to local correctness of every sampled child outside those events. All challenge pairs count, including aborts.
+
+#### Private sampling designs
+
+The verifier can sample two public random strings without knowing how many blocks there are. The prover must show that **the same design** meets the public coverage target and selects the blocks actually proved. The order matters.
+
+1. **Before $a$**, the first message $d$ binds the circuit, partition, stage-one inputs and outputs, and the rule for interpreting both challenges. Call this private information $x$. It fixes $M(x)$.
+2. **After $a$ and before $r$**, a second message binds the additional inputs and outputs for the selected parents. They may depend on $a$.
+3. **After $r$**, the proof must establish eligibility of $x$ and local correctness for the [children selected](Definitions/Protocols/SPOT.lean) by $(a,r)$ under that rule. An opening can be learned at this point if its value was already fixed at the required time.
+
+Eligibility requires coverage under the verifier's distribution of **raw challenges**, including their multiplicities. Let $G(d)$ mean that $d$ has an eligible opening $x$ for which $M(x)$ is harmless. For each fixed first message, [`private_sampling`](Proofs/Protocols/SPOT.lean) gives
+
+$$
+\Pr[\langle P,V\rangle=1\ \land\ \neg G(d)]\le\epsilon+\Pr[\text{exception}].
+$$
+
+The proof assumes unique [openings](Definitions/Protocols/Commitment.lean) for the evidence used outside the exceptional event. A concrete protocol must justify that assumption across challenges and bound the probability of failures of binding, extraction or the checks. This theorem concerns soundness. [Simulating the verifier's observations](../evidence/README.md#private-declarations) is a separate obligation.
+
+**What can still change?** After seeing $a$, the prover can choose a permutation of the second challenges that preserves their probabilities. [`Coverage.permute_second`](Proofs/Protocols/Sampling.lean) proves this for a single permutation applied to the entire selection. Choosing the permutation after seeing $r$ can defeat coverage.
 
 ### 4. PoUW
 
@@ -249,6 +267,8 @@ $$
 except with bounded error. Specifically, the probability of $\langle P,V\rangle=1$ together with failure of this arrow is at most $\epsilon$ plus the SPOT and PoUW errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
 
 **Where to follow the proof.** [`Compute.coverage_of_build`](Proofs/Accounting/Compute/Sampling.lean) derives coverage from a successful construction of the compute check. [`Coverage.two_stage`](Proofs/Protocols/SPOT.lean) applies it to the partition and the local correctness guarantee of the sampled proofs. [`Compute.accounting`](Proofs/Accounting/Compute/Sampling.lean) takes that conclusion and the two premises above. Only the first step depends on this particular numerical test.
+
+**One public budget for private declarations.** The number of positions $n$ and the cost $c$ can depend on the private opening. [`Compute.private_accounting`](Proofs/Accounting/Compute/Sampling.lean) requires $c(x)+\max(0,n(x)-m)\le u$ for every eligible opening of $d$. With the SPOT bound above and the PoUW premises for that same opening, the conclusion uses the public budget $u$. Binding lets us charge the sampling error once, regardless of how many declarations the prover could have chosen. The surviving values supplied to the reconstruction circuit still depend on $x$.
 
 **Why one gate per lost bit?** Each distinct function in the full trace must appear on an available wire or at a computed gate. Conversely, evaluating the earliest producer of each missing function suffices. Removing one bit can leave at most one more function to compute. [Lean proves](Proofs/Accounting/Compute/Trace.lean) this for the full trace with all raw inputs available. A single output bit alone may take many gates to compute.
 

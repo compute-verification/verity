@@ -11,8 +11,8 @@ set_option autoImplicit false
 namespace Rounds.Examples.Declaration
 open Verity
 
-private def bits (n x : Nat) : Message := (List.range n).map (x.testBit ·)
-private def number (s : Message) := s.foldr (fun b x => 2*x+b.toNat) 0
+def bits (n x : Nat) : Message := (List.range n).map (x.testBit ·)
+def number (s : Message) := s.foldr (fun b x => 2*x+b.toNat) 0
 
 -- Two bits per chain specify 1, 2, 4 or 8 real children.
 def power (d : Message) (i : Nat) : Fin 4 :=

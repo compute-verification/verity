@@ -196,4 +196,39 @@ theorem accounting_of_matches {W Seed : Type} {u : Nat} (pairs : List Seed) (b :
   have cap := budget w
   exact rebuild_trace eval (C w) E (τ w) (declared w) _ r used (by omega) ok
 
+/-- One public budget u for all eligible openings of d. SPOT and PoUW
+    refer to the same x. The block type and cost c x can vary with x. -/
+theorem private_accounting {W Seed X D : Type} {B : X → Type} {u : Nat}
+    (pairs : List Seed) (t : Target) (opens : D → X → Prop) (d : D) (eligible : X → Prop)
+    (b : ∀ x, Batch Pos (B x)) (M : ∀ x, B x → Bool) (c : X → Nat)
+    (one spotError workError : Seed → Prop)
+    (spot : hits pairs (fun w => one w ∧
+        ¬∃ x, opens d x ∧ eligible x ∧ ¬(b x).harmful t (M x)) ≤
+      t.error.allowance pairs.length + hits pairs spotError)
+    (budget : ∀ x, opens d x → eligible x →
+      c x + ((b x).positions.length - t.minSurvivors) ≤ u)
+    (C : Seed → CircuitDescription Op)
+    (eval : ∀ {n}, Op n → Bits n → Bool) (E : W → Prop)
+    (τ : ∀ w, W → (C w).Trace) (z declared : X → Seed → W → Pos → Bool)
+    (valid : ∀ w a, E a → ∀ g, (C w).correctAt eval (τ w a) g)
+    (full : ∀ x, opens d x → eligible x → ∀ w, one w → ¬workError w →
+      (given (C w) (τ w) (z x w) (b x).positions) ⟶[eval,E,c x] (τ w))
+    (pouw : ∀ x, opens d x → eligible x → ∀ w, one w → ¬workError w →
+      ∀ i ∈ credited (b x).positions (b x).needs (M x), ∀ a, E a → declared x w a i = z x w a i) :
+    hits pairs (fun w => one w ∧ ¬∃ x, opens d x ∧ eligible x ∧ ¬(b x).harmful t (M x) ∧
+      ((given (C w) (τ w) (declared x w) (credited (b x).positions (b x).needs (M x)))
+        ⟶[eval,E,u] (τ w))) ≤
+      t.error.allowance pairs.length + hits pairs spotError + hits pairs workError := by
+  by_cases ok : ∃ x, opens d x ∧ eligible x ∧ ¬(b x).harmful t (M x)
+  · obtain ⟨x,hx,h,safe⟩ := ok
+    refine Nat.le_trans (hits.mono pairs ?_) (accounting pairs (b x) t (M x)
+      one spotError workError (.inl safe) C eval E τ (z x) (declared x) valid
+      (full x hx h) (pouw x hx h))
+    rintro w ⟨yes,fail⟩
+    refine ⟨yes,?_⟩
+    rintro ⟨q,cost,correct⟩
+    exact fail ⟨x,hx,h,safe,q,Nat.le_trans cost (budget x hx h),correct⟩
+  · exact Nat.le_trans (hits.mono pairs (fun _ h => ⟨h.1,ok⟩))
+      (Nat.le_trans spot (Nat.le_add_right _ _))
+
 end Verity.Compute

@@ -7,6 +7,8 @@ import Proofs.Flock.Chain.Uniform
 import Proofs.Flock.Chain.Collisions
 import Proofs.Flock.Chain.Code
 import Proofs.Flock.Chain.RefineDraws
+import Proofs.Flock.Chain.RefineShape
+import Proofs.Flock.Chain.RefineTableShape
 import Proofs.Flock.Chain.RefineSession
 import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Chain.RefineKnowledge

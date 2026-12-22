@@ -1,0 +1,143 @@
+import evidence.Examples.Rounds.Private
+import evidence.Proofs.Examples.Declaration
+import security.Definitions.Goals
+
+/-! A private layout and sampling rule. Prove what the verifier learns
+    from the ideal checker, and what the checker actually enforces. -/
+set_option autoImplicit false
+namespace Rounds.Examples.Private
+open Verity Verity.Security Declaration
+
+-- Expand the actual party loop up to the only discretionary reply.
+private def finish (x : Message) (reply : Message → Option Message) (w : Nat × Nat)
+    (t : Option Message) :=
+  ((protocol.drop 4).foldlM (Protocol.step (fun _ r xs => r.respond (supply x reply w) xs))
+    #[some x, some [], some (bits 2 w.1), t]).toOption
+
+def positive (x : Message) (reply : Message → Option Message) (w : Nat × Nat) :=
+  ((run x reply w).bind fun h => h[7]?.join) = some [true]
+
+private theorem decision (x : Message) (reply : Message → Option Message) (w : Nat × Nat) :
+    positive x reply w ↔ ∃ t, reply (bits 2 w.1) = some t ∧ check x (bits 2 w.1) t (bits 3 w.2) = true := by
+  unfold positive
+  rw [show run x reply w = finish x reply w (reply (bits 2 w.1)) from rfl]
+  cases reply (bits 2 w.1) with
+  | none => change none = some [true] ↔ _; simp
+  | some t =>
+    change some [check x (bits 2 w.1) t (bits 3 w.2)] = some [true] ↔ _
+    simp
+
+private theorem decode (w : Nat × Nat) (mem : w ∈ pairs) :
+    (number (bits 2 w.1),number (bits 3 w.2)) = w := by
+  have all : ∀ i : Fin 4, ∀ r : Fin 8,
+      (number (bits 2 i.val),number (bits 3 r.val)) = (i.val,r.val) := by decide
+  obtain ⟨i,hi,rest⟩ := List.mem_flatMap.mp mem
+  obtain ⟨r,hr,rfl⟩ := List.mem_map.mp rest
+  exact all ⟨i,List.mem_range.mp hi⟩ ⟨r,List.mem_range.mp hr⟩
+
+private def correct (x : Message) (_ : Nat) (t : Message) (i : Nat)
+    (k : Fin ((sampler x).children i)) :=
+  let f := atIndex ((sampler x).children i) t (output x.tail i)
+  f k.val = f (k.val+1)
+
+-- The receipt refers to the value stored in this run. The receipt
+-- alone has no binding property outside the ideal checker.
+theorem sound (x : Message) (reply : Message → Option Message) :
+    hits pairs (fun w => positive x reply w ∧ ¬(eligible x = true ∧
+      ¬(Compute.nominations (sampler x)).harmful target (output x.tail))) ≤ 28 := by
+  let opens := fun (_ : Unit) (z : Message) => x = z
+  let later := fun (_ : Message) i (t : Message) => reply (bits 2 i) = some t
+  have second (z) : Commitment.Binding (later z) :=
+    fun _ _ _ h h' => Option.some.inj (h.symm.trans h')
+  have bound := private_sampling (Block := fun _ => Nat) (Reply := fun _ => Message)
+    pairs target.error sampler (fun z => eligible z = true)
+    (fun z => (Compute.nominations (sampler z)).harmful target)
+    (fun z => output z.tail) correct (opens := opens) ()
+    (fun _ _ _ h h' => h.symm.trans h') (refines := later) second
+    (fun z ok => ⟨List.Perm.refl _,Compute.sufficient_sound _ _ (Bool.and_eq_true_iff.mp ok).2⟩)
+    (by
+      intro z _ a _ i _ lost t
+      unfold correct
+      rw [lost]
+      exact Declaration.change _ (Nat.two_pow_pos _) t)
+    (positive x reply) (fun _ => False) (by
+      intro w mem yes _
+      obtain ⟨t,ht,h⟩ := (decision x reply w).mp yes
+      unfold check at h
+      rw [decode w mem] at h
+      obtain ⟨h₁,h₂⟩ := Bool.and_eq_true_iff.mp h
+      refine ⟨x,rfl,(Bool.and_eq_true_iff.mp h₁).1,t,ht,?_⟩
+      intro i hi k hk
+      have eq := (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h₂ i hi)).2
+      exact eq_of_beq (List.all_eq_true.mp eq k hk))
+  have size : target.error.allowance pairs.length = 28 := by decide
+  have noError : hits pairs (fun _ => False) = 0 := by simp [hits]
+  rw [size,noError,Nat.add_zero] at bound
+  refine Nat.le_trans (hits.mono pairs ?_) bound
+  rintro w ⟨yes,bad⟩
+  refine ⟨yes,?_⟩
+  rintro ⟨z,hz,good⟩
+  exact bad ((show x = z from hz) ▸ good)
+
+-- All honest chain outputs are zero. The verifier may still refuse
+-- the design. The authorized disclosure is just that decision.
+abbrev Request := {x : Message // ∀ i < 4, x.tail[8+i]? = some false}
+
+private theorem honest_check (x : Request) (w : Nat × Nat) (mem : w ∈ pairs) :
+    check x.val (bits 2 w.1) (List.replicate 7 false) (bits 3 w.2) = eligible x.val := by
+  have hi : w.1 < 4 := by
+    obtain ⟨i,h,hr⟩ := List.mem_flatMap.mp mem
+    obtain ⟨_,_,rfl⟩ := List.mem_map.mp hr
+    exact List.mem_range.mp h
+  have ok := x.property w.1 hi
+  have size : (sampler x.val).children w.1 ≤ 8 := by
+    have small : ∀ i : Fin 4, 2^i.val ≤ 8 := by decide
+    exact small (power x.val.tail w.1)
+  have zero (j) (hj : j ≤ (sampler x.val).children w.1) :
+      atIndex ((sampler x.val).children w.1) (List.replicate 7 false)
+        (output x.val.tail w.1) j = some false := by
+    by_cases start : j = 0
+    · simp [atIndex,start]
+    by_cases last : j = (sampler x.val).children w.1
+    · simp [atIndex,start,ite_eq_left last,output,ok]
+    simp only [atIndex,ite_eq_right start,ite_eq_right last,List.getElem?_replicate_of_lt
+      (show j - 1 < 7 by omega)]
+  have passed : checkChildren (sampler x.val) x.val.tail (List.replicate 7 false) w := by
+    apply List.all_eq_true.mpr
+    intro i h
+    obtain rfl : i = w.1 := List.mem_singleton.mp h
+    refine Bool.and_eq_true_iff.mpr ⟨by simp [ok],List.all_eq_true.mpr ?_⟩
+    intro k _
+    exact beq_iff_eq.mpr ((zero k.val (Nat.le_of_lt k.isLt)).trans (zero (k.val+1) k.isLt).symm)
+  unfold check
+  rw [decode w mem,passed]
+  simp
+
+theorem complete (x : Request) (ok : eligible x.val = true) (w : Nat × Nat) (mem : w ∈ pairs) :
+    positive x.val honest w :=
+  (decision _ _ _).mpr ⟨_,rfl,(honest_check x w mem).trans ok⟩
+
+local instance : Bind List := ⟨fun xs f => xs.flatMap f⟩
+
+def simulate (b : Bool) := pairs.map fun w =>
+  some [some [],some (bits 2 w.1),some [],some (bits 3 w.2),some [b],some [b]]
+
+/-- One simulator reproduces every message available to V, including
+    its own coins and the verdict. The ideal checker is outside this view. -/
+theorem privacy (efficient : (Bool → List (Option (List (Option Message)))) → Prop)
+    (small : efficient simulate) :
+    Security.Private (Dist := List)
+      (fun (_ : Unit) (x : Request) => pairs.map fun w => (run x.val honest w).map view)
+      (fun _ x => [eligible x.val]) efficient List.Perm := by
+  intro _
+  refine ⟨simulate,small,?_⟩
+  intro x
+  change List.Perm _ (([eligible x.val] : List Bool).flatMap simulate)
+  rw [List.flatMap_cons,List.flatMap_nil,List.append_nil]
+  apply List.Perm.of_eq
+  apply List.map_congr_left
+  intro w mem
+  rw [← honest_check x w mem]
+  rfl
+
+end Rounds.Examples.Private

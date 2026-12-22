@@ -18,7 +18,7 @@ The policy is one of the relations. [SufficientFor](Composition.lean) fixes a ta
 
 For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses a partial assignment $\hat\tau$ of values fixed at a given stage. The verifier may see only commitments to these values.
 
-[Coverage](Protocols/SPOT.lean) asks whether a sampling design detects every harmful set of incorrect stage-one blocks with probability at least $1-\epsilon$. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites.
+[Coverage](Protocols/SPOT.lean) asks whether a sampling design detects every harmful set of incorrect stage-one blocks with probability at least $1-\epsilon$. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires local correctness at the indices chosen by that design on the actual challenge pair. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
 
 ## One notation for recovery
 

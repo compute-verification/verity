@@ -46,7 +46,7 @@ end Extractor
 
 open Classical in
 /-- **One extractor for a family of statements**, from an extractor of exactly `Kr` reruns at each. -/
-theorem KnowledgeSound.family {X W T : Type} {Pv Co Sd : X → Type} [∀ x, Nonempty (Co x)] (R : X → W → Prop)
+theorem KnowledgeSound.family.{u} {X W T : Type} {Pv : X → Type u} {Co Sd : X → Type} [∀ x, Nonempty (Co x)] (R : X → W → Prop)
     (run : (x : X) → Pv x → Co x → T) (acc : X → T → Prop) (Kr : ℕ)
     (within : (x : X) → Pv x → (Co x × Sd x → Prop) → Prop)
     (h : ∀ x, KnowledgeSound (Statement := Unit) (Prover := Pv x) (Seed := Sd x) (fun _ w => R x w) id
