@@ -45,6 +45,26 @@ The first row counts $28\cdot32$. In the second row, reusing the first challenge
 
 `bash check.sh --rounds` checks the weighted counts by enumeration and runs the uniform and adjacent protocols. The [proofs](Proofs/Examples/Declaration.lean) cover the child comparison for arbitrary intermediate replies, the adjacent guarantee for every layout and a conditional bound for the padded schedule. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. These checks concern the declaration. Privacy and resource claims about the actual computation remain separate.
 
+## Private declarations
+
+The [private version](Examples/Rounds/Private.lean) uses the same four chains. The prover chooses the lengths, outputs and either single or adjacent sampling. An ideal checker stores this choice before the first challenge and the intermediate bits before the second. Its two empty receipts tell the verifier when to proceed. The checker's stored messages supply binding. An empty receipt on its own would prove nothing.
+
+The [Lean proofs](Proofs/Examples/Private.lean) cover three claims about Core's party loop.
+
+* **Soundness.** For any first message and any reply function of the first challenge, at most 28 of 32 pairs give verdict one on an ineligible design or fewer than three correct chains. This includes malformed messages and aborted replies in the experiment.
+* **Completeness.** With correct zero outputs and honest intermediate values, every eligible design gives verdict one on every pair.
+* **Privacy for the reference verifier.** For honest zero outputs, a simulator given only the verdict samples the two challenges and reproduces all six messages the verifier sees. Lean proves equality of the finite distributions and takes simulator efficiency as a premise. The ideal checker sees the private values. This leaves open how to replace it with a proof.
+
+`bash check.sh --rounds` compares the verifier's view on every challenge pair for all 512 choices of design and layout. Of these, 369 meet the target. It also exercises three changes to the experiment.
+
+| Change | Observation |
+|---|---|
+| Choose which two chains are incorrect after seeing the first challenge | Either fixed declaration gives 28 positive pairs. Choosing late gives 32. |
+| Rotate the second challenge by zero or two places | All 16 ways of choosing the rotation from the first challenge give 28 positive pairs. Choosing after the second challenge gives 32. |
+| Allow one incorrect output on chain zero or chain one | Both give 30 positive pairs. The first challenge is zero and the verdict is zero on two pairs in the first case and none in the second. |
+
+The last row explains why the privacy theorem specifies its request class. The verdict has the same distribution in both cases. A simulator given only that verdict cannot reproduce both joint distributions.
+
 ## Exchange examples and integration checks
 
 The remaining examples on this page use [Exchange](legacy/README.md) or standalone components. The [two-frame Flock protocol](legacy/Constructions/Flock/Protocol.lean), its [properties](legacy/Constructions/Flock/Properties.lean) and [proofs](legacy/Constructions/Flock/Proofs.lean) are one concrete choice.

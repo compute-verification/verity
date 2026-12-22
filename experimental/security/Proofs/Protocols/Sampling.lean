@@ -4,6 +4,26 @@ namespace Verity.Security
 open SamplingDesign
 variable {Pos R Block : Type}
 
+/-- After seeing a, the prover may choose any relabelling of r that
+    preserves its distribution. All children use the same relabelling. -/
+theorem Coverage.permute_second {s : SamplingDesign Pos R Block}
+    {harm : (Block → Bool) → Prop} {ε : ErrorRate} (coverage : Coverage s harm ε)
+    (f : Pos → R → R) (law : ∀ a ∈ s.first, (s.second.map (f a)).Perm s.second) :
+    Coverage {s with stageTwo := fun a r => s.stageTwo a (f a r)} harm ε := by
+  refine ⟨coverage.1,coverage.2.1,?_⟩
+  intro M lost bad forced
+  refine Nat.le_trans (Nat.le_of_eq ?_) (coverage.2.2 M lost bad forced)
+  unfold hits pairs
+  rw [List.countP_flatMap,List.countP_flatMap]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro a ha
+  let p := fun r => ∀ b ∈ s.stageOne a, ∀ k ∈ s.stageTwo a r b, ¬bad a b k
+  have eq := (law a ha).countP_eq (fun r => @decide (p r) (Classical.propDecidable _))
+  rw [List.countP_map] at eq
+  simp only [Function.comp_apply,List.countP_map]
+  exact eq
+
 private theorem minimum (s : SamplingDesign Pos R Block) {a b}
     (hb : b ∈ s.stageOne a) (k : Fin (s.children b)) :
     minDetections s a ≤ s.second.countP (fun r => (s.stageTwo a r b).contains k) := by
