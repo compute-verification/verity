@@ -14,6 +14,10 @@ level-0 codeword length (`2^10` at `m = 22` up to `2^23` at `m = 35`), and only 
 `knowledgeError_le_pow` is the bound at `K = 2^{logLen₀ + b}`: at most `ε_c⁻ + 2^{logLen₀ + b}·adv₀ + 2^{-b}`. So
 `b` bits of extraction error cost `2^{logLen₀ + b}` reruns, and the bound is below one for a prover whose `adv₀`
 is below `2^{-(logLen₀ + b)}`.
+
+What is checked here: `tableError_le`, the level-0 parameters at `m = 25` (`level0_of_25`) and the two bounds on the
+knowledge error. The size of `soundError` under a bound on the finders' collision probabilities is not a statement
+of this file: it is `soundError_le_found` evaluated outside Lean, a sum of square roots at the schedule's levels.
 -/
 
 set_option autoImplicit false
