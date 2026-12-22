@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Table.Knowledge
+import Proofs.Core.Game.Rerun
 
 /-!
 # One extractor for every statement

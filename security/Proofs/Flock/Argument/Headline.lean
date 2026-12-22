@@ -1,6 +1,7 @@
 import Proofs.Flock.Argument.Run.AtSetting
 import Proofs.Flock.Argument.Statement.Output
 import Proofs.Flock.Argument.Statement.Plain
+import Proofs.Flock.Argument.Statement.Premises
 import Proofs.Flock.Claims.JsonNorm
 
 /-!
@@ -27,16 +28,6 @@ namespace FlockArgument
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge
 open _root_.Flock (SessionSpec MerkleScheme PT_LOCAL Tags)
 open Rounds (Message History)
-
-/-- **The tag class of the plain circuit profile**: an untyped, flat statement with hidden outputs, `hm96`
-rows under `hm96-sha512/v1` leaves, whose session retains its rounds. `Tags.circuit` is one. -/
-structure PlainTags (tags : Tags) : Prop where
-  hidden : tags.hiddenOutputs = true
-  hm96 : tags.hm96Rows = true
-  leaf : tags.merkleLeaf = "hm96-sha512/v1"
-  untyped : tags.typed = false
-  flat : tags.isTmpl = false
-  retain : tags.retainRounds = true
 
 /-- **A setting `Session.setting` builds** holds `Plain.setup`'s accept on its profile and sample, its statement
 has a `fast100` schedule, and its own schedule has the session's points and width. -/
@@ -66,22 +57,6 @@ theorem fast100_levels {m : ℕ} {sch : _root_.Flock.Schedule} (h : _root_.Flock
   · rw [hl] at h2; simp at h2
   · rw [hl] at h2; simp at h2
   · exact ⟨l₀, l₁, rest, by rw [← hl]⟩
-
-/-- **What the executable accepted of a setting**, with what its run takes beside the accepts: the schedule's
-two points of the session's width the statement's `fast100` schedule with
-its levels named. `premises_of_setting` gives all but the accepts for a setting `Session.setting` builds. -/
-structure Premises (s : Setting) (t : _root_.Flock.Stmt) (tb : Table) (l : Security.Ports tb.circuit.Gate 1024)
-    (sch : _root_.Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level) (rest : List Accounting.Level) (ext : ℕ) :
-    Prop where
-  tags : PlainTags s.profile.files.tags
-  count : s.profile.files.count ≤ 1
-  setup : Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t)
-  points : s.schedule.points = 2
-  width : s.schedule.mPts = s.spec.mPts
-  schedule : _root_.Flock.fast100 t.m = some sch
-  levels : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
-  table : table t = .ok tb
-  ports : tb.ports = .ok l
 
 namespace Premises
 

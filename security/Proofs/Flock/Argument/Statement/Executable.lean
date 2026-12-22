@@ -46,7 +46,7 @@ structure Placed (t : Table) (S : Statement) where
 
 /-! ## A product of parities as XOR sums -/
 
-theorem foldr_xor (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ List.foldr xor false l) := by
+theorem foldr_xor_start (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ List.foldr xor false l) := by
   induction l with
   | nil => simp
   | cons x l ih => simp only [List.foldr_cons, ih, Bool.xor_left_comm]
@@ -59,7 +59,7 @@ theorem parity_eq (x : ℕ → Bool) : ∀ n, parity n x = Boolean.xorSum (List.
       rw [Nat.fold_succ, ih]
       simp only [Boolean.xorSum, List.range_succ, List.map_append, List.foldr_append, List.map_cons,
         List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false]
-      rw [foldr_xor _ (x n), Bool.xor_comm]
+      rw [foldr_xor_start _ (x n), Bool.xor_comm]
 
 theorem xorSum_range (l : List ℕ) (v : ℕ → Bool) (f : ℕ → Bool) (h : ∀ i (hi : i < l.length), f i = v l[i]) :
     Boolean.xorSum (List.range l.length) f = Boolean.xorSum l v := by

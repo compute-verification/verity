@@ -27,6 +27,7 @@ import Proofs.Flock.Argument.Statement.Sample
 import Proofs.Flock.Argument.Statement.Rows
 import Proofs.Flock.Argument.Statement.Output
 import Proofs.Flock.Argument.Statement.Plain
+import Proofs.Flock.Argument.Statement.Premises
 import Proofs.Flock.Argument.Statement.Registered
 import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Complete.Run

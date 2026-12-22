@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Table.Sound
+import Proofs.Flock.Argument.Table.Game
 import Proofs.Flock.Soundness.Accounting.Numbers
 
 /-!

@@ -1,6 +1,5 @@
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Flock.Argument.Table.Path
-import Proofs.Flock.Argument.Run.Live
 import Proofs.Flock.Argument.Run.Sound
 
 /-!
@@ -8,7 +7,7 @@ import Proofs.Flock.Argument.Run.Sound
 
 The tree's honest prover is a program that writes a live session: framed bytes each round, answered by the
 round's coins, then the proof files. The table games (`PlainTable.game`, `maskedTable`) hold no bytes, and the
-deployed simulation `Sim pL pg L g` (`Refine/Live.lean`) plays a game `g` against any prover of a live session
+deployed simulation `Sim pL pg L g` (`Proofs/Flock/Soundness/Refine/Live.lean`) plays a game `g` against any prover of a live session
 `L`: `d.strategy s`. The honest prover of a game is that strategy at the honest live prover. Soundness reads
 the same simulation in the other direction (`Sim.prob_le` bounds every live prover by a game prover).
 
@@ -27,7 +26,7 @@ the same simulation in the other direction (`Sim.prob_le` bounds every live prov
   of the Flock rounds makes `Rounds.Protocol.interact (protocol s)` return the verdict one except with
   probability `δ` over the live coins, at a first message of the verifier. It is open
   (`Complete/Reply.lean`). From it the table game rejects the strategy the simulation gives that reply
-  function (`Scope.strategy`, the one `code_refines` bounds) with probability at most `δ`:
+  function (`Scope.strategy`, the one `session_sound` bounds) with probability at most `δ`:
   `RunComplete.liveProver` is the `LiveProver`. `complete_run` also takes the refinement's two premises:
   `TapesDecode`, which `tapesDecode` proves for `hm96` leaves at retained rounds, and `RecordReads`, which
   `recordReads` (`Run/Record.lean`) proves at the record's own wire and digest.
