@@ -151,6 +151,14 @@ theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     rw [hval, Fin.val_ofNat]
     exact Nat.mod_eq_of_lt (hval ▸ (a.col hgm x).isLt)
 
+/-- **The accepted statement's block R1CS is the refinement's**: the layout's model is `stmtOf` of the
+statement, at the statement's own regions. -/
+theorem model_stmtOf (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks) (hwf : Refine.StmtWF st) :
+    (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st) = Refine.stmtOf st hwf (Refine.regionsOf st) :=
+  Hidden.SpecC.model_eq ht (Hidden.setupHidden_specCC h) _ hwf _
+
 end FlockChain
 
 namespace FlockChain
@@ -163,7 +171,7 @@ variable {D Sl : Type} [Inhabited D]
 
 /-- **The table's extractor is knowledge sound for the statement the executable states of it**, under any
 leaf scheme. `Stmt.setupHidden` returned `st`, `table` returned `t` on it and `Table.ports` returned `l` on
-`t`; the game's block R1CS `I.S` is `st`'s (`hS`). At the salt addresses of the rows' salt columns, over a
+`t`; the game's block R1CS `I.S` is `stmtOf` of `st` (`hS`, by `model_stmtOf` the layout's model). At the salt addresses of the rows' salt columns, over a
 fresh run and `reruns ≥ 1` reruns of any prover `σ`, the verifier accepts while `answer`, read through the
 placement's witness map, is no witness of `t.statement l` with probability at most `ε_know(σ, reruns)`. What
 it takes of the circuit: word rows of `16 · words` bits (`hv1`) and returned words the unit computes
@@ -175,14 +183,15 @@ theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D
     {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
-    (hS : I.S = (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st)) {t : Table}
+    (hS : I.S = Refine.stmtOf st (HiddenExec.setupHidden_wf h).1 (Refine.regionsOf st)) {t : Table}
     (htab : table st = .ok t) {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
     (hcomp : OutputsComputed st.c)
     (reruns : ℕ) (hK : 1 ≤ reruns) :
     ∃ salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m),
       RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
         (answer A H E Lf I.S I.sch (listAll A I.sch)
-          ((hS.symm ▸ placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab :
+          (((hS.trans (model_stmtOf ht hi h hv1 (HiddenExec.setupHidden_wf h).1).symm).symm ▸
+            placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab :
             Placed t I.S).witness l salt)) reruns
         (fun σ => I.knowledgeError H E Lf σ reruns) := by
   obtain ⟨salt, hread⟩ := portsRead ht hi h hv1 _ htab hl (outputRead ht hi h hv1 _ htab hcomp)
@@ -193,8 +202,9 @@ theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D
     intro S' hS' p salt' ho
     subst hS'
     exact ⟨salt', ho⟩
-  obtain ⟨salt', hopen'⟩ := key _ hS _ salt hopen
-  exact ⟨salt', rerun_sound_parsed hA H E Lf I ht hi h hv1 _ hS htab l salt' hopen' reruns hK⟩
+  obtain ⟨salt', hopen'⟩ := key _ (hS.trans (model_stmtOf ht hi h hv1 (HiddenExec.setupHidden_wf h).1).symm) _ salt hopen
+  exact ⟨salt', rerun_sound_parsed hA H E Lf I ht hi h hv1 _
+    (hS.trans (model_stmtOf ht hi h hv1 (HiddenExec.setupHidden_wf h).1).symm) htab l salt' hopen' reruns hK⟩
 
 open Classical in
 /-- **Knowledge soundness of one plain Flock table for the statement the executable states of it**: the
@@ -206,7 +216,7 @@ theorem knowledge_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
     {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
-    (hS : I.S = (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st)) {t : Table}
+    (hS : I.S = Refine.stmtOf st (HiddenExec.setupHidden_wf h).1 (Refine.regionsOf st)) {t : Table}
     (htab : table st = .ok t) {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
     (hcomp : OutputsComputed st.c)
     (reruns : ℕ) (hK : 1 ≤ reruns) :
