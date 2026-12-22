@@ -173,4 +173,14 @@ theorem accepted_bandwidth {W K J : Type} [Nonempty K] {o width k : Nat} {src b 
     (Complexity.relax eval E (accepted_deadline eval chip nonempty committed)
       (Nat.le_refl _) enough)
 
+/-- The work route saturates. Sending the opened value itself always
+    suffices, so a regeneration premise can only hold below its width:
+    the certified traffic never exceeds the bits one opening shows,
+    however large the declared store. -/
+theorem regeneration_width {Op : Nat → Type} {W K : Type} {width c k : Nat}
+    {eval : ∀ {n}, Op n → Bits n → Bool} {E : W → Prop} {A : W → K → Bool}
+    {value : W → Bits width} (regeneration : A ↛[eval, E, c, k] value) : k < width :=
+  Nat.lt_of_not_ge fun enough => regeneration
+    (Complexity.relax eval E (Complexity.raw eval E A value c) (Nat.le_refl _) enough)
+
 end Verity.PoUB
