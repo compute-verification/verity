@@ -21,6 +21,20 @@ variable {Pos R Block : Type}
 def Batch.uniform (b : Batch Pos Block) (n : Nat) : SamplingDesign Pos (Fin n) Block :=
   ⟨b.positions, List.finRange n, b.needs, fun _ => n, fun _ r _ => [r]⟩
 
+/-- Every stage-two block has one group. Pick a position, then one
+    group shared by all its prerequisites. Check the whole group.
+    The number of groups is public. Membership may be private. -/
+def Batch.grouped (b : Batch Pos Block) (groups : Nat) (children : Block → Nat)
+    (group : (j : Block) → Fin (children j) → Fin groups) : SamplingDesign Pos Nat Block :=
+  ⟨b.positions, List.range groups, b.needs, children, fun _ r j =>
+    (List.finRange (children j)).filter fun k => (group j k).val == r⟩
+
+/-- Each lost position rules out at least one challenge pair. -/
+def groupedSufficient (n groups : Nat) (t : Target) : Bool :=
+  let total := n * groups
+  t.error.valid && decide (0 < total ∧ 0 < t.minSurvivors ∧ t.minSurvivors ≤ n ∧
+    total - (n + 1 - t.minSurvivors) ≤ t.error.allowance total)
+
 /-- The first challenge picks a nominated position. Its prerequisites
     are exactly the blocks selected by stage one. -/
 def nominations (s : SamplingDesign Pos R Block) : Batch Pos Block := ⟨s.first,s.stageOne⟩

@@ -7,12 +7,19 @@ set_option autoImplicit false
 namespace Rounds.Examples.Private
 open Verity Declaration
 
--- The first bit chooses single or adjacent children. The next twelve
--- give the chain lengths and outputs from the public example.
-def sampler (x : Message) := design (x.headD false) x.tail
+-- The first bit puts consecutive children together or four apart.
+-- Each of the four positions needs its own chain. Every child is
+-- assigned once and each group has room for at most two children.
+def batch : Compute.Batch Nat Nat := ⟨List.range 4,fun i => [i]⟩
 
-def eligible (x : Message) :=
-  x.length == 13 && Compute.sufficient (sampler x) target
+def sampler (x : Message) :=
+  batch.grouped 4 (fun i => 2^(power x.tail i).val) fun _ k =>
+    ⟨(if x.headD false then k.val / 2 else k.val) % 4, Nat.mod_lt _ (by decide)⟩
+
+-- The target is fixed before the prover supplies any private input.
+#guard Compute.groupedSufficient 4 4 target && !Compute.groupedSufficient 4 8 target
+
+def eligible (x : Message) := x.length == 13
 
 def check (x a t r : Message) :=
   eligible x && t.length == 7 && checkChildren (sampler x) x.tail t (number a,number r)
@@ -44,9 +51,9 @@ def supply (x : Message) (reply : Message → Option Message) (w : Nat × Nat) :
   | .declaration => pure (some x)
   | .reply => pure (some reply)
   | .first => pure (some (bits 2 w.1))
-  | .second => pure (some (bits 3 w.2))
+  | .second => pure (some (bits 2 w.2))
 
-def pairs := (List.range 4).flatMap fun i => (List.range 8).map (Prod.mk i)
+def pairs := (List.range 4).flatMap fun i => (List.range 4).map (Prod.mk i)
 
 def run (x : Message) (reply : Message → Option Message) (w : Nat × Nat) :=
   (protocol.run (supply x reply w)).toOption
@@ -71,10 +78,10 @@ def exercise : IO Unit := do
       let b := eligible x
       supported := supported + b.toNat
       for w in pairs do
-        let expected := [some [],some (bits 2 w.1),some [],some (bits 3 w.2),some [b],some [b]]
+        let expected := [some [],some (bits 2 w.1),some [],some (bits 2 w.2),some [b],some [b]]
         unless (run x honest w).map view == some expected do
           throw (IO.userError "private verifier view")
-  unless supported == 369 && !verdictAt [] (0,0) &&
+  unless supported == 512 && !verdictAt [] (0,0) &&
       ((run (chains 0) (fun _ => none) (0,0)).map view ==
         some [some [],some (bits 2 0),none,none,none,none]) do
     throw (IO.userError "private declaration or abort")
@@ -82,27 +89,35 @@ def exercise : IO Unit := do
   -- Both declarations lose two chains. A late choice can always
   -- put them outside the first sample.
   let late := pairs.countP fun w => verdictAt (chains (if w.1 < 2 then 12 else 3)) w
-  unless [3,12].all (fun m => pairs.countP (verdictAt (chains m)) == 28) && late == 32 do
+  unless [3,12].all (fun m => pairs.countP (verdictAt (chains m)) == 14) && late == 16 do
     throw (IO.userError "private declaration order")
 
-  -- Each rotation is a permutation of the eight raw second
+  -- The last copy in each incorrect chain disagrees with its input.
+  -- Checking only the first member of each group skips both errors.
+  let x := chains 3
+  let s := sampler x
+  let firstOnly := {s with stageTwo := fun a r j => (s.stageTwo a r j).take 1}
+  unless pairs.countP (checkChildren firstOnly x.tail (List.replicate 7 false)) == 16 do
+    throw (IO.userError "partial group control")
+
+  -- Each rotation is a permutation of the four raw second
   -- challenges. Keep the declaration and intermediate bits fixed.
   let test := fun (offset : Nat) (w : Nat × Nat) =>
-    verdictAt (chains 3) (w.1,(w.2+offset)%8)
+    verdictAt (chains 3) (w.1,(w.2+offset)%4)
   let fixed := [0,2].map fun j => pairs.countP (test j)
   let before := (List.range 16).map fun mask =>
     pairs.countP fun w => test (if mask.testBit w.1 then 2 else 0) w
   let after := pairs.countP fun w => test 0 w || test 2 w
-  unless fixed == [28,28] && before.all (· == 28) && after == 32 do
+  unless fixed == [14,14] && before.all (· == 14) && after == 16 do
     throw (IO.userError "private sampling order")
 
   -- Two requests with one incorrect output. The verifier can test
   -- the joint event that the first challenge is zero and the verdict is zero.
   let counts := fun mask => (pairs.countP (verdictAt (chains mask)),
     pairs.countP fun w => w.1 == 0 && !verdictAt (chains mask) w)
-  unless counts 1 == (30,2) && counts 2 == (30,0) do
+  unless counts 1 == (15,1) && counts 2 == (15,0) do
     throw (IO.userError "challenge and verdict correlation")
-  IO.println s!"Private SPOT: {supported}/512 supported, 28/32 on time, {late}/32 late declaration, {after}/32 late rotation"
-  IO.println "Equal verdict counts, distinct views for incorrect outputs: 2/32 vs 0/32"
+  IO.println s!"Private SPOT: {supported}/512 supported, 14/16 on time, {late}/16 late declaration, {after}/16 late rotation"
+  IO.println "Equal verdict counts, distinct views for incorrect outputs: 1/16 vs 0/16"
 
 end Rounds.Examples.Private

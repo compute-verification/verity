@@ -8,6 +8,21 @@ set_option autoImplicit false
 namespace Rounds.Examples.Private
 open Verity Verity.Security Declaration
 
+-- An empty receipt is compatible with either bit. Each check can find
+-- its preferred bit, yet they cannot both be true of a single opening.
+theorem receipt_alone :
+    let opens := fun (d : Message) (_ : Bool) => d = []
+    (∀ i ∈ [false,true], ∃ x, opens [] x ∧ x = i) ∧
+    ¬∃ x, opens [] x ∧ ∀ i ∈ [false,true], x = i := by decide
+
+-- Empty groups are allowed. Two proof slots always suffice.
+theorem capacity (x : Message) (a i : Nat) (r : Fin 4) :
+    ((sampler x).stageTwo a r.val i).length ≤ 2 := by
+  have bounded : ∀ adjacent : Bool, ∀ size r : Fin 4,
+      ((List.finRange (2^size.val)).filter fun k =>
+        (if adjacent then k.val / 2 else k.val) % 4 == r.val).length ≤ 2 := by decide
+  exact bounded (x.headD false) (power x.tail i) r
+
 -- Expand the actual party loop up to the only discretionary reply.
 private def finish (x : Message) (reply : Message → Option Message) (w : Nat × Nat)
     (t : Option Message) :=
@@ -18,19 +33,19 @@ def positive (x : Message) (reply : Message → Option Message) (w : Nat × Nat)
   ((run x reply w).bind fun h => h[7]?.join) = some [true]
 
 private theorem decision (x : Message) (reply : Message → Option Message) (w : Nat × Nat) :
-    positive x reply w ↔ ∃ t, reply (bits 2 w.1) = some t ∧ check x (bits 2 w.1) t (bits 3 w.2) = true := by
+    positive x reply w ↔ ∃ t, reply (bits 2 w.1) = some t ∧ check x (bits 2 w.1) t (bits 2 w.2) = true := by
   unfold positive
   rw [show run x reply w = finish x reply w (reply (bits 2 w.1)) from rfl]
   cases reply (bits 2 w.1) with
   | none => change none = some [true] ↔ _; simp
   | some t =>
-    change some [check x (bits 2 w.1) t (bits 3 w.2)] = some [true] ↔ _
+    change some [check x (bits 2 w.1) t (bits 2 w.2)] = some [true] ↔ _
     simp
 
 private theorem decode (w : Nat × Nat) (mem : w ∈ pairs) :
-    (number (bits 2 w.1),number (bits 3 w.2)) = w := by
-  have all : ∀ i : Fin 4, ∀ r : Fin 8,
-      (number (bits 2 i.val),number (bits 3 r.val)) = (i.val,r.val) := by decide
+    (number (bits 2 w.1),number (bits 2 w.2)) = w := by
+  have all : ∀ i : Fin 4, ∀ r : Fin 4,
+      (number (bits 2 i.val),number (bits 2 r.val)) = (i.val,r.val) := by decide
   obtain ⟨i,hi,rest⟩ := List.mem_flatMap.mp mem
   obtain ⟨r,hr,rfl⟩ := List.mem_map.mp rest
   exact all ⟨i,List.mem_range.mp hi⟩ ⟨r,List.mem_range.mp hr⟩
@@ -44,7 +59,7 @@ private def correct (x : Message) (_ : Nat) (t : Message) (i : Nat)
 -- alone has no binding property outside the ideal checker.
 theorem sound (x : Message) (reply : Message → Option Message) :
     hits pairs (fun w => positive x reply w ∧ ¬(eligible x = true ∧
-      ¬(Compute.nominations (sampler x)).harmful target (output x.tail))) ≤ 28 := by
+      ¬(Compute.nominations (sampler x)).harmful target (output x.tail))) ≤ 14 := by
   let opens := fun (_ : Unit) (z : Message) => x = z
   let later := fun (_ : Message) i (t : Message) => reply (bits 2 i) = some t
   have second (z) : Commitment.Binding (later z) :=
@@ -54,7 +69,9 @@ theorem sound (x : Message) (reply : Message → Option Message) :
     (fun z => (Compute.nominations (sampler z)).harmful target)
     (fun z => output z.tail) correct (opens := opens) ()
     (fun _ _ _ h h' => h.symm.trans h') (refines := later) second
-    (fun z ok => ⟨List.Perm.refl _,Compute.sufficient_sound _ _ (Bool.and_eq_true_iff.mp ok).2⟩)
+    (fun z _ => ⟨List.Perm.refl _,by
+      unfold sampler
+      exact batch.grouped_coverage 4 _ _ target (by decide)⟩)
     (by
       intro z _ a _ i _ lost t
       unfold correct
@@ -70,7 +87,7 @@ theorem sound (x : Message) (reply : Message → Option Message) :
       intro i hi k hk
       have eq := (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h₂ i hi)).2
       exact eq_of_beq (List.all_eq_true.mp eq k hk))
-  have size : target.error.allowance pairs.length = 28 := by decide
+  have size : target.error.allowance pairs.length = 14 := by decide
   have noError : hits pairs (fun _ => False) = 0 := by simp [hits]
   rw [size,noError,Nat.add_zero] at bound
   refine Nat.le_trans (hits.mono pairs ?_) bound
@@ -79,12 +96,11 @@ theorem sound (x : Message) (reply : Message → Option Message) :
   rintro ⟨z,hz,good⟩
   exact bad ((show x = z from hz) ▸ good)
 
--- All honest chain outputs are zero. The verifier may still refuse
--- the design. The authorized disclosure is just that decision.
+-- All honest chain outputs are zero. The only disclosure is the verdict.
 abbrev Request := {x : Message // ∀ i < 4, x.tail[8+i]? = some false}
 
 private theorem honest_check (x : Request) (w : Nat × Nat) (mem : w ∈ pairs) :
-    check x.val (bits 2 w.1) (List.replicate 7 false) (bits 3 w.2) = eligible x.val := by
+    check x.val (bits 2 w.1) (List.replicate 7 false) (bits 2 w.2) = eligible x.val := by
   have hi : w.1 < 4 := by
     obtain ⟨i,h,hr⟩ := List.mem_flatMap.mp mem
     obtain ⟨_,_,rfl⟩ := List.mem_map.mp hr
@@ -120,7 +136,7 @@ theorem complete (x : Request) (ok : eligible x.val = true) (w : Nat × Nat) (me
 local instance : Bind List := ⟨fun xs f => xs.flatMap f⟩
 
 def simulate (b : Bool) := pairs.map fun w =>
-  some [some [],some (bits 2 w.1),some [],some (bits 3 w.2),some [b],some [b]]
+  some [some [],some (bits 2 w.1),some [],some (bits 2 w.2),some [b],some [b]]
 
 /-- One simulator reproduces every message available to V, including
     its own coins and the verdict. The ideal checker is outside this view. -/
