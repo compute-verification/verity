@@ -30,7 +30,7 @@ SPOT cannot import the modules that reach the deployed one (`Table/Collisions.le
 In one environment, after renaming one of the two `Verity.SamplingDesign`, `instance_of_setting` fills `Instance`
 and `Premises.selects` fills `Selects` (`selects_registered`), and `two_stage_table` holds with neither as a
 hypothesis (`two_stage_registered`). That theorem takes the executable's accepts for each selected statement, the
-registered table's own accepts on the same tags, circuit file and tables, a filler of 128 bytes, `PlanAgrees`,
+registered table's own accepts on the same tags, circuit file and tables, `PlanAgrees`,
 sixteen pairs, `L.check` and `reruns ≥ 1`; the family of children is the caller's. The two are checked in a build
 with the rename and are not in this tree: they wait on it.
 -/
@@ -285,8 +285,7 @@ prover, the instance at the key of the statement selected for child `k` of block
 chain's wiring, population and rows that claims instance `2i + k` alone, its ports are the ones the
 verifier reads from it, and its three digests are the commitments the statement selects. `Premises.selects`
 (`Statement/Registered.lean`) proves every field for the setting the verifier sets up for a selected child,
-with one hypothesis, that the registration's filler is 128 bytes, in the environment this module cannot
-import. The driver's `sameStatement` executes the same facts on a session. -/
+in the environment this module cannot import. The driver's `sameStatement` executes the same facts on a session. -/
 structure Selects (r₁ : List ℕ) (stageOne : ByteArray) (stageTwo : Fin blocks → ByteArray) : Prop where
   /-- Executed by `sameStatement`: the table has the chain's wiring. -/
   wiring : ∀ (a i : Fin blocks) (k : Fin 2),
