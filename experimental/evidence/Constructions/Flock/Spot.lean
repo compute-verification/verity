@@ -47,7 +47,10 @@ variable (c : Chain)
 /-- A position of a fed instance that its rows read from the instance before. -/
 def borrowed (h i : Nat) : Bool := fed h && 0 < i && i ≤ c.first
 
-/-- A position within instance h as a gate of the chain. -/
+/-- A position within instance h as a gate of the chain. A borrowed
+    position is a gate of the instance before. The fed instance's own gates
+    at those positions stay in the circuit as inputs: no child owns them
+    and no gate reads them, which the layout's checks confirm. -/
 def place (h i : Nat) : Nat :=
   if c.borrowed h i then (h-1)*c.wiring.stride + c.out.getD (i-1) 0 else h*c.wiring.stride + i
 
@@ -65,6 +68,18 @@ def circuit (n : Nat) : CircuitDescription Op where
   outputCount := 0
   output := Fin.elim0
 
+/-- Positions of instance h as gates of the chain. A well-formed chain
+    places every position of an instance inside the circuit. -/
+def gates (n h : Nat) (r : List Nat) : List (c.circuit n).Gate :=
+  r.filterMap fun i => if lt : c.place h i < n*c.wiring.stride then some ⟨c.place h i,lt⟩ else none
+
+/-- The child that owns a gate: its instance, but for a position the
+    instance borrows. -/
+def owner (blocks : Nat) (g : Nat) : Option (Fin blocks × Fin 2) :=
+  let h := g / c.wiring.stride
+  if c.borrowed h (g % c.wiring.stride) then none
+  else if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
+
 end Chain
 
 /-- The chain of a table of three rows: two inputs and an output. -/
@@ -78,46 +93,35 @@ def Table.chain (t : Table) : Chain :=
 def pairs (blocks : Nat) : Sampled.PortShape :=
   ⟨blocks,2,4,1,fun k => if k.val = 0 then [.one 0,.one 1,.two 0] else [.two 0,.one 2,.one 3]⟩
 
-/-- The layout of a table's chain. The slot of a row is its row in Flock's
-    public file. A fed instance's first row is the row before it, the output
-    of the instance it reads. -/
-def Table.layout (t : Table) : V (Sampled.PortLayout (t.chain.circuit t.population)) := do
+/-- The layout of a chain of `blocks` pairs whose instances commit the
+    three rows `rows`. The slot of a row is its row in Flock's public file.
+    A fed instance's first row is the row before it, the output of the
+    instance it reads. -/
+def Chain.layout (c : Chain) (rows : List (List Nat)) (blocks : Nat) : Sampled.PortLayout (c.circuit (2*blocks)) :=
+  let slot := fun (h p : Nat) => if Chain.fed h && p == 0 then h*rows.length - 1 else h*rows.length + p
+  let port := fun (h p : Nat) => (⟨slot h p,c.gates (2*blocks) h (rows.getD p [])⟩ : Port (c.circuit (2*blocks)).Gate)
+  let block := (Array.range blocks).map fun j =>
+    ([port (2*j) 0,port (2*j) 1,port (2*j+1) 1,port (2*j+1) 2],[port (2*j) 2])
+  -- the row of a position within an instance
+  let row := rows.zipIdx.foldl (fun a (r,p) => r.foldl (fun a i => a.set! i (some p)) a)
+    (Array.replicate c.wiring.stride none)
+  { toPortShape := pairs blocks
+    owner := fun g => c.owner blocks g.val
+    one := fun j => (block.getD j.val ([],[])).1
+    two := fun j => (block.getD j.val ([],[])).2
+    slot := fun g =>
+      let (h,i) := (g.val / c.wiring.stride,g.val % c.wiring.stride)
+      if c.borrowed h i then none else (row.getD i none).map (slot h) }
+
+/-- The layout of a table's chain, for a population in pairs. -/
+def Table.layout (t : Table) :
+    V (Sampled.PortLayout (t.chain.circuit (2*(t.population/2)))) := do
   let c := t.chain
-  let blocks := t.population / 2
-  let width := t.rows.length
-  unless t.population == 2*blocks && width == 3 && c.wellFormed &&
+  unless t.population == 2*(t.population/2) && t.rows.length == 3 && c.wellFormed &&
       t.rows.all (·.gates.all (· < c.wiring.stride)) &&
       t.rows.head?.map (·.gates) == some ((List.range c.first).map (· + 1)) do
     throw "SPOT: not a chain of pairs"
-  let slot := fun (h p : Nat) => if Chain.fed h && p == 0 then h*width - 1 else h*width + p
-  let port := fun (h p : Nat) => do
-    let some r := t.rows[p]? | throw "SPOT: no such row"
-    let gates ← r.gates.mapM fun i =>
-      if lt : c.place h i < (c.circuit t.population).size then pure (⟨_,lt⟩ : (c.circuit t.population).Gate)
-      else throw "SPOT: a port outside the chain"
-    pure (⟨slot h p,gates⟩ : Port (c.circuit t.population).Gate)
-  let block ← (List.range blocks).toArray.mapM fun j => do
-    return (← port (2*j) 0,← port (2*j) 1,← port (2*j+1) 1,← port (2*j+1) 2,← port (2*j) 2)
-  -- the row of a position within an instance
-  let mut row := Array.replicate c.wiring.stride none
-  for (r,p) in t.rows.zipIdx do
-    for i in r.gates do row := row.set! i (some p)
-  let rows := row
-  return {
-    toPortShape := pairs blocks
-    owner := fun g =>
-      let h := g.val / c.wiring.stride
-      if c.borrowed h (g.val % c.wiring.stride) then none
-      else if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
-    one := fun j => match block[j.val]? with
-      | some (x,c,c',z,_) => [x,c,c',z]
-      | none => []
-    two := fun j => match block[j.val]? with
-      | some (_,_,_,_,y) => [y]
-      | none => []
-    slot := fun g =>
-      let (h,i) := (g.val / c.wiring.stride,g.val % c.wiring.stride)
-      if c.borrowed h i then none else (rows.getD i none).map (slot h) }
+  return c.layout (t.rows.map (·.gates)) (t.population/2)
 
 /-- Commitment q of a commitment message. -/
 def entry (message : ByteArray) (q : Nat) : ByteArray := message.extract (128*q) (128*(q+1))
