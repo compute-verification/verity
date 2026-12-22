@@ -95,8 +95,6 @@ open Verity Verity.Flock.Argument Verity.Security Verity.Security.Sampled FlockS
 open Rounds (Message History)
 open FlockSoundness.Refine (H512 enc512 leaf512 Dig)
 
-local instance : Inhabited Dig := ⟨H512 []⟩
-
 universe v
 
 /-- **What one selected statement fixes**, and what knowledge soundness at Core's run asks of it: its setting

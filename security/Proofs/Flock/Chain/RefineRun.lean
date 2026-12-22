@@ -21,8 +21,6 @@ open Rounds (Message History)
 
 local notation "𝔽" => FlockLevel3.GF128
 
-local instance : Inhabited Dig := ⟨H512 []⟩
-
 variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
   {rest : List Accounting.Level} {ext : ℕ} (sc : Scope s t sch m k0 l₀ l₁ rest ext) (first : Message)
 

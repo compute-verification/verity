@@ -55,7 +55,7 @@ open FlockSoundness.Discharge.Exec (capOfRoot capOfRoot_eq)
 
 local notation "𝔽" => FlockLevel3.GF128
 
-local instance : Inhabited Dig := ⟨H512 []⟩
+instance digInhabited : Inhabited Dig := ⟨H512 []⟩
 
 /-! ## The setting's statement -/
 

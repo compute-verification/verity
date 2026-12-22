@@ -33,8 +33,6 @@ open Rounds (Message)
 
 local notation "𝔽" => FlockLevel3.GF128
 
-local instance : Inhabited Dig := ⟨H512 []⟩
-
 /-! ## One repetition's script -/
 
 /-- Where the prover is in a repetition: the position of its next reply, the messages before it, the round's
