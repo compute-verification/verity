@@ -12,7 +12,7 @@ The [agreement proof](Examples/Agreement.lean) follows a positive decision throu
 
 The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds for two repetitions. The prover declares four chains of copy gates and their outputs. Each chain starts at zero. The test target is at least three locally correct chains, with sampling error at most 7/8. The example reveals the values so the sampling calculation can be checked directly.
 
-Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
+**Uniform sampling.** Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
 
 | Chain lengths | Positive pairs out of 32 in the hardest case | Required checks | Positive outcomes out of 1,024 |
 |---|---:|---|---:|
@@ -22,9 +22,28 @@ Each repetition selects a chain uniformly, fixes its intermediate values, then s
 
 The first row counts $28\cdot32$. In the second row, reusing the first challenges would give $29\cdot32=928$ instead of $29^2$. In the third, even $30^2=900$ exceeds the limit of 896.
 
-**What if the partition is private?** Knowing that there are twenty gates leaves both $(8,4,4,4)$ and $(8,8,2,2)$ possible. The former gives $29^2=841$, the latter $30^2=900$. To use two repetitions, it would suffice to prove that at most 29 pairs can go undetected for the partition used by the sampler. This example computes that bound from the disclosed lengths. A fixed schedule alone can still reveal which replies are filler.
+**What changes with the design?** Each chain has length 1, 2, 4 or 8. The [compiled example](Examples/Rounds/Declaration.lean) enumerates the 256 ordered layouts. Each design must work for all 11 ways of assigning at least two incorrect outputs. A weighted selection assigns four equally likely slots to the four chains with repetition. There are 35 such allocations up to slot order. A chain chosen twice still contributes at most one survivor.
 
-`bash check.sh --rounds` enumerates all 256 layouts and runs the three examples above. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. The [uniform bound](Proofs/Examples/Declaration.lean) applies the [counting lemma](../security/Proofs/Finite.lean) across histories with different declarations. It assumes the first bound and, when required, a second bound after every successful first transcript. These checks concern sampling on the declaration. Privacy and resource claims about the actual computation remain separate.
+| Sampling design | Layouts meeting the target |
+|---|---:|
+| One uniform selection | 113 |
+| One weighted selection | 161 |
+| Two fresh uniform selections | 189 |
+| Uniform then weighted | 243 |
+| Two fresh selections with a separate weight allocation for each | 251 |
+| One uniform selection checking two adjacent children of the same chain | 256 |
+
+**Why the same outputs matter.** For $(2,2,8,8)$, choose uniformly first, then use the four slots for chains 3, 3, 4, 4. If the two long chains are incorrect, at most $30\cdot28=840$ pairs of samples pass. One short and one long give $27\cdot30=810$. Two short give $24\cdot32=768$. Taking the worst case separately would give $30\cdot32=960$ by changing which outputs were incorrect between checks. The prover committed to those outputs once. [Lean proves](Proofs/Examples/Declaration.lean) the product bound for those same outputs even when the next intermediate reply depends on the previous sample.
+
+**Where weighting stops helping.** In the four-slot search, the best pair of allocations leaves 899 positive outcomes out of 1,024 for each permutation of $(4,8,8,8)$ and 900 for $(8,8,8,8)$. All five exceed 896. The search considers a fixed allocation per repetition, chosen from the lengths before seeing the samples.
+
+**Why adjacent children help.** Check the selected gate and its cyclic successor against the same intermediate values. A singleton is checked once. Any incorrect chain is detected on at least two second challenges. Two incorrect chains therefore rule out at least four of 32 pairs. This design does more comparisons per sample and uses one intermediate reply. It makes no claim about the cost of proving two children.
+
+**Where timing matters.** For $(8,8,8,8)$ with the last two outputs incorrect, [`adjacent_requires_reuse`](Proofs/Examples/Declaration.lean) gives 28 positive pairs when both comparisons read one fixed reply. Allow two different replies, and a change at gate 0 in the first and gate 1 in the second makes both comparisons detect the same challenge. That leaves 30 positive pairs. Allow the reply after the challenge, and the prover can move the change beyond both selected gates, leaving all 32.
+
+**What if the partition is private?** With two uniform selections, knowing there are twenty gates leaves both $(8,4,4,4)$ and $(8,8,2,2)$ possible. The former gives $29^2=841$, the latter $30^2=900$. The verifier needs evidence tying the bound to the partition and sampler actually used. Here the lengths are public. Padding can still reveal which replies are filler.
+
+`bash check.sh --rounds` checks the weighted counts by enumeration and runs the uniform and adjacent protocols. The [proofs](Proofs/Examples/Declaration.lean) cover the child comparison for arbitrary intermediate replies, the adjacent guarantee for every layout and a conditional bound for the padded schedule. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. These checks concern the declaration. Privacy and resource claims about the actual computation remain separate.
 
 ## Exchange examples and integration checks
 
