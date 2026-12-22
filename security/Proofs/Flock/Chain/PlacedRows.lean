@@ -13,8 +13,8 @@ digest of that row. It is the deployed `unit_commit`, read in the executable's b
 What `RowsOpen` needs beyond this is which bits a port of the executable's table reads: `PortsRead`, that
 each port is one row of one instance, its gates carrying the bits at the row's message columns. `rowsOpen` is
 `RowsOpen` from it, and `portsRead` is `PortsRead` for the ports `Table.ports` returns (`ports_mem`,
-`port_gates`): an input port by `input_read`, the output port by the hypothesis `OutputRead`.
-`knowledge_sound_ports` is the knowledge theorem from the three accepts and `OutputRead`.
+`port_gates`): an input port by `input_read`, the output port by `OutputRead`, which `PlacedOutput.lean`
+proves.
 -/
 
 set_option autoImplicit false
@@ -268,9 +268,8 @@ theorem port_gates {t : Table} {h p : ℕ} {port : Security.Port t.circuit.Gate}
 
 /-- **The output port's gates carry the output row's message bits**: in every satisfying witness, the
 trace at position `j` of the last row of the table's `k`-th instance is the block's bit at that row's
-message column. This is the copies from the unit's output columns to the output row's words, which holds
-where every output column the table names is below the unit's constant column; `table` does not refuse
-the others, so it stays a hypothesis. -/
+message column. This is the copies from the unit's output columns to the output row's words
+(`outputRead`). -/
 def OutputRead (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model (Refine.regionsOf st))) : Prop :=
   ∀ z : Witness (L.model (Refine.regionsOf st)).m, (L.model (Refine.regionsOf st)).Satisfies z →
     ∀ k (hk : k < t.ids.length) (ho : k / st.c.g < 2 ^ (L.model (Refine.regionsOf st)).nbl) r,
@@ -324,7 +323,7 @@ theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
       · obtain ⟨r', hr', hg'⟩ := hp.rows.2 q hlast
         obtain rfl := Option.some.inj (hr.symm.trans hr')
         rw [hlen, hg', List.length_map, List.length_range]
-      · obtain ⟨r', hr', hg'⟩ := hp.output
+      · obtain ⟨r', hr', hg', -⟩ := hp.output
         have hq1 : q = st.c.ports.size - 1 := by omega
         subst hq1
         obtain rfl := Option.some.inj (hr.symm.trans hr')
@@ -358,75 +357,5 @@ theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
   split
   · rfl
   · contradiction
-
-end FlockChain
-
-namespace FlockChain
-
-open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Model FlockSoundness.Accounting
-open FlockSoundness.Discharge
-
-variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D Sl : Type} [Inhabited D]
-
-/-- **The table's extractor is knowledge sound for the statement the executable states of it**, under any
-leaf scheme. `Stmt.setupHidden` returned `st`, `table` returned `t` on it and `Table.ports` returned `l` on
-`t`; the game's block R1CS `I.S` is `st`'s (`hS`). At the salt addresses of the rows' salt columns, over a
-fresh run and `reruns ≥ 1` reruns of any prover `σ`, the verifier accepts while `answer`, read through the
-placement's witness map, is no witness of `t.statement l` with probability at most `ε_know(σ, reruns)`. What
-it takes of the circuit: word rows of `16 · words` bits (`hv1`) and the output port's trace (`OutputRead`). -/
-theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
-    {cf pf : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
-    {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
-    (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
-    (hS : I.S = (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st)) {t : Table}
-    (htab : table st = .ok t) {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
-    (hout : OutputRead (layout_of_setupHidden ht hi h hv1)
-      (placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab))
-    (reruns : ℕ) (hK : 1 ≤ reruns) :
-    ∃ salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m),
-      RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
-        (answer A H E Lf I.S I.sch (listAll A I.sch)
-          ((hS.symm ▸ placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab :
-            Placed t I.S).witness l salt)) reruns
-        (fun σ => I.knowledgeError H E Lf σ reruns) := by
-  obtain ⟨salt, hread⟩ := portsRead ht hi h hv1 _ htab hl hout
-  have hopen := rowsOpen ht hi h hv1 _ _ l salt hread
-  have key : ∀ (S' : Statement) (hS' : I.S = S') (p : Placed t S')
-      (salt' : Fin l.length → Fin 1536 → Fin (2 ^ S'.m)), RowsOpen p l salt' →
-      ∃ salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m), RowsOpen (hS'.symm ▸ p : Placed t I.S) l salt := by
-    intro S' hS' p salt' ho
-    subst hS'
-    exact ⟨salt', ho⟩
-  obtain ⟨salt', hopen'⟩ := key _ hS _ salt hopen
-  exact ⟨salt', rerun_sound_parsed hA H E Lf I ht hi h hv1 _ hS htab l salt' hopen' reruns hK⟩
-
-open Classical in
-/-- **Knowledge soundness of one plain Flock table for the statement the executable states of it**: the
-`Security.KnowledgeSound` form of `rerun_sound_ports`. -/
-theorem knowledge_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
-    {cf pf : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
-    {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
-    (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
-    (hS : I.S = (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st)) {t : Table}
-    (htab : table st = .ok t) {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
-    (hout : OutputRead (layout_of_setupHidden ht hi h hv1)
-      (placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) (Refine.regionsOf st) htab))
-    (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))
-      (Seed := Fin reruns → Coins (I.game H E Lf))
-      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E Lf) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun σ _ ev => mean (fun r : Tape (I.game H E Lf) σ × (Fin reruns → Tape (I.game H E Lf) σ) =>
-          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E Lf σ reruns) := by
-  obtain ⟨salt, hsound⟩ := rerun_sound_ports hA H E Lf I ht hi h hv1 hS htab hl hout reruns hK
-  exact hsound.knowledgeSound _ fun _ _ _ => reruns_rerunAll _ _ _ _
 
 end FlockChain
