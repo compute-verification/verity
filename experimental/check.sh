@@ -18,7 +18,7 @@ claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program
   security/Proofs/Protocols/{Dataflow,Commitment,Registration,Policy,SPOT,Recursion,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
-rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion}
+rounds=(verity/protocols/{Round,Dataflow,Composition,Verity,proof/SPOT,proof/Recursion,proof/Normalize}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/{Runtime,Dataflow})
 implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Dataflow,Evaluation,Query,Growth,Composition,Repeat,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"

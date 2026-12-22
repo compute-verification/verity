@@ -1,7 +1,8 @@
 import evidence.Examples.Rounds.Composition
 import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import verity.runtime.Dataflow
+import verity.protocols.proof.Normalize
 
 /-! Four chains copy a zero bit. Each chain is one stage-one block.
     The prover declares their lengths and outputs. The verifier wants
@@ -67,7 +68,7 @@ def checkChildren (s : SPOT.SamplingDesign Nat Nat Nat) (d t : Message) (w : Nat
     let f := atIndex (s.children i) t (output d i)
     d[8+i]?.isSome && (s.stageTwo w.1 w.2 i).all fun j => f j.val == f (j.val+1)
 
-private def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
+def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
   let [d,a,t,b] := xs | return false
   unless a.length == 2 && t.length == 7 && b.length == 3 do return false
   return checkChildren (design adjacent d) d t (number a,number b)
@@ -97,26 +98,31 @@ def checkTwice (xs : List Message) : Bool :=
 def inner (d : Message) : Protocol Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
--- Only the declaration chooses the number of samples. The first
--- repetition and the reserved second repetition use the same rounds.
-def repetitions : List Message → Option (Nat × (List Message → Bool))
-  | [d] =>
-    let n := (sample false).length
-    if again d then some (n+n,fun xs => checkTwice (d :: xs))
-    else some (n,fun xs => checkOnce (d :: xs))
-  | _ => none
+-- One declared message drives both the choice of repetition and the check.
+private abbrev Graph := Verity.Dataflow (Move Input "P" "V")
 
-def padded : Protocol Input :=
-  let body := twice fun x a => if again x.declaration then commit x a else some filler
-  declaration ++ continueWith "V" 1 [0] body repetitions filler
+private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
+  .step (.challenge (.first extra,2)) #v[0] <|
+  .step (.reply 7 .witness fun x r => commit x (r 0)) #v[1] <|
+  .step (.challenge (.second extra,3)) #v[2] <|
+  .step (.compute fun xs => [verify false (List.ofFn xs)]) #v[0,1,2,3] <|
+  .ret fun _ => 4
 
-private theorem issued : VerifierRounds padded "V"
-    [(.first false,2),(.second false,3),(.first true,2),(.second true,3)] :=
-  ⟨rfl,rfl,_,_,rfl⟩
+private def argument : Graph (Fin 0) Unit :=
+  .step (.reply 12 .witness fun x _ => some x.declaration) #v[] <|
+  (proof false).append <|
+  .step (.compute fun xs => [again (xs 0)]) #v[0] <|
+  .cond 2 ((proof true).rewire fun _ => 0) (.ret fun _ => 1) <|
+  .apply (n := 3) (.compute fun xs =>
+      [policy (xs 0) && xs 1 == [true] && xs 2 == [true]])
+    (fun i => match i.val with | 0 => .inl 0 | 1 => .inl 1 | _ => .inr 0) (.ret Sum.inr)
 
--- The declaration itself must be committed before the first challenge.
+private def fixed := normalize argument
+def padded : Protocol Input := fixed.protocol
+
 -- Transparent openings exercise the recursion interface only.
-private def wrapped := hide "P" "V" padded issued (fun _ m => m) (disclose "P")
+private def wrapped := hide "P" "V" padded (fixed.verifierRounds (by decide))
+  (fun _ m => m) (disclose "P")
 
 private def paired := finish start fun xs =>
   xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&
@@ -127,6 +133,10 @@ private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   | .witness => pure (some x)
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))
+
+private def selected (x : Witness) (r s : Nat) : Bool :=
+  let out := runFlow argument Move.action (supply x r s) (fun _ _ => pure ()) Fin.elim0
+  out.toOption.any fun f => f () == some [true]
 
 private def run (g : Protocol Input) (x : Witness) (r s : Nat) : Bool :=
   (g.results (supply x r s)).toOption == some [some [true]]
@@ -250,7 +260,7 @@ def exercise : IO Unit := do
     for r in seeds do
       for s in seeds do
         let yes := run g changed r s
-        unless yes == run raw changed r s && yes == run recursive changed r s do
+        unless yes == selected changed r s && yes == run raw changed r s && yes == run recursive changed r s do
           throw (IO.userError "different verdict after padding or recursion")
         positive := positive + yes.toNat
         unless run g honest r s == (expected != 0) do throw (IO.userError "honest declaration")

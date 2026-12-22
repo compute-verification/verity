@@ -29,6 +29,18 @@ def plug {I J O : Type} (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) : Da
   | .apply op args rest => .apply op args (rest.plug (q.rewire (Sum.map Sum.inl id)))
   | .cond b t e rest => .cond b t e (rest.plug (q.rewire (Sum.map Sum.inl id)))
 
+/-- Append one result to a numbered scope. The typed argument vector
+    catches arity mistakes and references to future wires at construction. -/
+def step {i n : Nat} (op : Op n) (args : Vector (Fin i) n)
+    (rest : Dataflow Op (Fin (i+1)) O) : Dataflow Op (Fin i) O :=
+  .apply op args.get (rest.rewire fun j =>
+    if h : j.val < i then .inl ⟨j.val,h⟩ else .inr ())
+
+/-- Continue with the original inputs followed by the child's results. -/
+def append {i n : Nat} (p : Dataflow Op (Fin i) (Fin n))
+    (rest : Dataflow Op (Fin (i+n)) O) : Dataflow Op (Fin i) O :=
+  p.plug (rest.rewire (Fin.addCases Sum.inl Sum.inr))
+
 abbrev Batch (S : Type) (n : Nat) (X : Type) := S ⊕ (Fin n × X)
 
 /-- Unroll copies of an arbitrary body. Each copy reads its own item

@@ -36,17 +36,28 @@ theorem padded_iff (d : Message) (t u : Option Message) (a c : Bits 2) (b e : Bi
       · change none = some [true] ↔ none = some [true] ∧ _
         simp
     | some u =>
+      let first := [d,List.ofFn a,t,List.ofFn b]
+      let second := [d,List.ofFn c,u,List.ofFn e]
+      let extra := [again d] == [true]
+      let widths := (d.length == 12 && true) && ((t.length == 7 && true) &&
+        ((u.length == 7 && (extra || u == filler)) && true))
+      let last := if extra then [verify false second] else [verify false first]
+      have actual : replay padded d (some t) (some u) a c b e =
+          some [widths && ([policy d && [verify false first] == [true] && last == [true]] == [true])] :=
+        rfl
+      rw [actual]
+      have decl : policy d → d.length = 12 := by simp [policy]; grind
+      have one : verify false first → t.length = 7 := by simp [verify,first]; grind
+      have two : verify false second → u.length = 7 := by simp [verify,second]; grind
       cases h : again d
-      · let ms := [d,List.ofFn a,t,List.ofFn b]
-        change some [((repetitions [d]).any _)] = some [true] ↔ some [checkOnce ms] = some [true] ∧ _
-        simp only [repetitions,h,Bool.false_eq_true,ite_false]
-        change some [(((u == filler) && true) && checkOnce ms)] = some [true] ↔ _
-        simp [and_comm]
-      · let ms := [d,List.ofFn a,t,List.ofFn b,List.ofFn c,u,List.ofFn e]
-        change some [((repetitions [d]).any _)] = some [true] ↔ some [checkTwice ms] = some [true] ∧ _
-        simp only [repetitions,h,ite_true]
-        change some [checkTwice ms] = some [true] ↔ _
-        simp
+      · change _ ↔ some [policy d && !again d && verify false first] = some [true] ∧ _
+        have pad : filler.length = 7 := rfl
+        simp [widths,last,extra,h]
+        grind
+      · change _ ↔ some [policy d && again d && verify false first && verify false second] =
+          some [true] ∧ _
+        simp [widths,last,extra,h]
+        grind
 
 /-- Each history fixes a declaration before sampling. Count a positive
     verdict with at least two incorrect chains as a failure. Given the
