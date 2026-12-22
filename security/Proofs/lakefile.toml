@@ -62,7 +62,8 @@ path = "../../experimental"
 [[lean_lib]]
 name = "ExperimentalFlock"
 srcDir = "../experimental"
-globs = ["evidence.Constructions.Flock.Statement"]
+globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Plain",
+  "evidence.Constructions.Flock.Rounds", "evidence.Constructions.Flock.Session"]
 
 [[lean_lib]]
 name = "Proofs"
