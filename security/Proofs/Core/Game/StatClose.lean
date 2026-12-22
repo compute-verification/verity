@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Probability.Distributions.Uniform
+public import Mathlib.GroupTheory.Index
 public import Definitions.Core.Game
 import Proofs.Core.Game.Basic
 
@@ -14,7 +15,10 @@ uniform randomness are `StatClose` when their events' coin probabilities are (`S
 along a chain (`StatClose.trans`) and through kernels close at every point (`StatClose.bind_right`).
 
 A bijection of a finite type keeps its uniform distribution (`uniform_map_bijective`), so two functions of a uniform
-tape that agree up to an injection of the tape have one distribution (`uniform_map_eq_of_comp`).
+tape that agree up to an injection of the tape have one distribution (`uniform_map_eq_of_comp`). A uniform pair is
+two uniform draws (`uniform_prod`), resampling a coordinate keeps a draw uniform (`uniform_resample`), functions with
+proportional fiber counts have one law (`uniform_map_eq_of_card`), and a surjective additive map sends uniform draws
+to uniform draws (`uniform_map_addHom`).
 -/
 
 @[expose] public section
@@ -38,6 +42,77 @@ theorem uniform_map_bijective {α : Type} [Fintype α] [Nonempty α] (e : α →
       rw [hb]
       exact (E.symm_apply_apply a).symm)
     simp [this]
+
+section Uniform
+
+variable {A Xt V : Type} [Fintype A] [Nonempty A] [Fintype Xt] [Nonempty Xt]
+
+/-- A uniform pair is a uniform first entry, then a uniform second. -/
+theorem uniform_prod : (PMF.uniformOfFintype (A × Xt)) =
+    (PMF.uniformOfFintype A).bind fun a => (PMF.uniformOfFintype Xt).map (Prod.mk a) := by
+  classical
+  ext ⟨a0, x0⟩
+  rw [PMF.bind_apply, tsum_eq_single a0, PMF.map_apply, tsum_eq_single x0]
+  · simp [Fintype.card_prod, ENNReal.mul_inv]
+  · intro x hx
+    simp [Ne.symm hx]
+  · intro a ha
+    rw [PMF.map_apply]
+    simp [Ne.symm ha]
+
+/-- **Resampling a coordinate keeps a uniform draw uniform**: `subst a x` replaces the coordinate `proj a` of `a` by
+`x`. -/
+theorem uniform_resample (subst : A → Xt → A) (proj : A → Xt) (h1 : ∀ a, subst a (proj a) = a)
+    (h2 : ∀ a x, proj (subst a x) = x) (h3 : ∀ a x x', subst (subst a x) x' = subst a x') :
+    ((PMF.uniformOfFintype A).bind fun a => (PMF.uniformOfFintype Xt).map (subst a)) = PMF.uniformOfFintype A := by
+  have hφ : Function.Bijective fun p : A × Xt => (subst p.1 p.2, proj p.1) := by
+    refine Function.Involutive.bijective fun p => ?_
+    simp only [h3, h1, h2]
+  have e1 : ((PMF.uniformOfFintype A).bind fun a => (PMF.uniformOfFintype Xt).map (subst a)) =
+      ((PMF.uniformOfFintype (A × Xt)).map fun p : A × Xt => (subst p.1 p.2, proj p.1)).map Prod.fst := by
+    rw [PMF.map_comp, uniform_prod, PMF.map_bind]
+    refine congrArg _ (funext fun a => ?_)
+    rw [PMF.map_comp]
+    rfl
+  rw [e1, uniform_map_bijective _ hφ, uniform_prod, PMF.map_bind]
+  have : ∀ a : A, ((PMF.uniformOfFintype Xt).map (Prod.mk a)).map Prod.fst = PMF.pure a := fun a => by
+    rw [PMF.map_comp]
+    exact PMF.map_const _ a
+  simp only [this, PMF.bind_pure]
+
+/-- Two functions whose fiber counts are proportional to their domains have the same law over uniform draws. -/
+theorem uniform_map_eq_of_card [DecidableEq V] {f : A → V} {g : Xt → V}
+    (h : ∀ v, (Finset.univ.filter fun a => f a = v).card * Fintype.card Xt =
+      (Finset.univ.filter fun x => g x = v).card * Fintype.card A) :
+    (PMF.uniformOfFintype A).map f = (PMF.uniformOfFintype Xt).map g := by
+  ext v
+  have hf : ∀ {Ω : Type} [Fintype Ω] [Nonempty Ω] (k : Ω → V), (PMF.uniformOfFintype Ω).map k v =
+      (Finset.univ.filter fun ω => k ω = v).card / (Fintype.card Ω : ENNReal) := by
+    intro Ω _ _ k
+    rw [PMF.map_apply, tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, eq_comm (a := v)]
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+  rw [hf, hf, ENNReal.div_eq_div_iff (by simp) (by simp) (by simp) (by simp)]
+  have h' : Fintype.card Xt * (Finset.univ.filter fun ω => f ω = v).card =
+      Fintype.card A * (Finset.univ.filter fun ω => g ω = v).card := by rw [mul_comm, h v, mul_comm]
+  exact_mod_cast h'
+
+/-- A surjective additive map of finite groups sends uniform draws to uniform draws. -/
+theorem uniform_map_addHom {G H : Type} [AddCommGroup G] [Fintype G] [AddCommGroup H] [Fintype H] (φ : G →+ H)
+    (hφ : Function.Surjective φ) : (PMF.uniformOfFintype G).map φ = PMF.uniformOfFintype H := by
+  classical
+  have hfib : ∀ y : H, (Finset.univ.filter fun a => φ a = y).card = (Finset.univ.filter fun a => φ a = 0).card :=
+    fun y => AddMonoidHom.card_fiber_eq_of_mem_range φ (hφ y) (hφ 0)
+  have hsum : Fintype.card G = ∑ y : H, (Finset.univ.filter fun a => φ a = y).card := by
+    rw [← Finset.card_univ]
+    exact Finset.card_eq_sum_card_fiberwise (fun a _ => Finset.mem_univ (φ a))
+  have h := uniform_map_eq_of_card (f := fun g => φ g) (g := fun h : H => h) fun v => by
+    have h1 : (Finset.univ.filter fun h : H => h = v).card = 1 := Finset.card_eq_one.2 ⟨v, by ext x; simp⟩
+    rw [h1, one_mul, hsum, Finset.sum_congr rfl (fun y _ => hfib y), Finset.sum_const, Finset.card_univ, smul_eq_mul,
+      hfib v, mul_comm]
+  rwa [show (fun h : H => h) = id from rfl, PMF.map_id] at h
+
+end Uniform
 
 /-- Binds that agree on the support are equal. -/
 theorem bind_congr_support {α β : Type} (p : PMF α) {f g : α → PMF β} (h : ∀ a ∈ p.support, f a = g a) :

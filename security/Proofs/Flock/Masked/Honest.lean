@@ -121,7 +121,10 @@ theorem complete_maskedTable {Tp : Type} {δ : ℝ}
   P.complete _
 
 /-- **The premises of `zkFlock_properties`**, for a view model `Mo` of the live session and the game's coins of each
-coin vector. None is discharged in this tree for a concrete table. -/
+coin vector. None is discharged in this tree for a concrete table. They stand beside the two the simulation
+`maskedSim` already takes: the live verdict `pL`, and `hdec : Decodes …`, that the live session's bytes decode to the
+game's messages with `pL` implying the game's acceptance. `pL` is any predicate here; for the properties to be about
+the masked executable it must be that executable's verdict on the live outputs, which nothing in this file fixes. -/
 structure Premises {Cv Salt B Dg Hi VL Cc : Type} [AddCommGroup B] [AddCommGroup Salt] [AddCommGroup Hi]
     [Fintype Salt] [DecidableEq Salt] [Fintype B] [DecidableEq B] [Fintype Hi] [DecidableEq Hi] [CharP 𝔽 2]
     (Mo : ViewModel (liveTable dg mPts N) Cv 𝔽 K (Witness T.S.m) Salt B Dg Hi VL Cc)
@@ -132,21 +135,25 @@ structure Premises {Cv Salt B Dg Hi VL Cc : Type} [AddCommGroup B] [AddCommGroup
   /-- The view model's conditions at every coin vector. The deployed `CoinedOK` proves each of the executable's tables
   at its own coin vectors (`Composed.coinedOf`); no view model over `Cv` is built from it here. -/
   valid : Mo.Valid T.S.Satisfies δ₁ nPre
-  /-- The honest live prover: the code's verdict holds of it with probability at least `1 − δ`
-  (`RunComplete.liveProver` gives this part from completeness at the run), and it realizes `Mo` at the live coins,
-  which nothing proves. -/
+  /-- The honest live prover: the live verdict `pL` holds of it with probability at least `1 − δ`, and it realizes
+  `Mo` at the live coins. Nothing proves either for a masked table: `RunComplete.liveProver` gives the first for the
+  plain verdict `Verified s t` only. -/
   prover : MaskedLiveProver (Tp := Tp) Mo (maskedSim A Hs T pL opn dg dec one fin capOf N hdec) coins T.S.Satisfies δ
 
 set_option synthInstance.maxSize 100000 in
 set_option synthInstance.maxHeartbeats 1000000 in
 open Classical in
 open scoped ENNReal in
-/-- **CONDITIONAL on `Premises`: `zk_flock` for one Flock table is knowledge sound, complete and SHVZK**, for the
-table's statement `T.S`, one game and one prover type. Knowledge soundness is for the named extractor, within
+/-- **CONDITIONAL on `Premises` and on `hdec`: `zk_flock` for one Flock table is knowledge sound, complete and
+SHVZK**, for the table's statement `T.S`, one game and one prover type. Knowledge soundness is for the named extractor, within
 `knowledgeError`, and uses `Premises.arith` alone. Completeness (within `δ`) and SHVZK (within `2·nPre·δ₁` in total
 variation, for the named simulator of the model read through the simulation) are for the simulated honest prover and
 use `Premises.prover` and `Premises.valid`. At `δ₁ = 2^-193` and at most `2^64` pre-final leaves the SHVZK bound is at
-most `2^-128` (`two_mul_leaves_le`). -/
+most `2^-128` (`two_mul_leaves_le`).
+
+For a composition over several statements (SPOT's privacy clause), the statement with one simulator and one transcript
+type is `family_statClose`; it needs these premises at every statement, and a common transcript type, which is not
+built. Reading the repetition as a VEIL masked run (`RepAsMaskedRun`) discharges none of the premises. -/
 theorem zkFlock_properties {Cv Salt B Dg Hi VL Cc : Type} [AddCommGroup B] [AddCommGroup Salt] [AddCommGroup Hi]
     [Fintype Salt] [DecidableEq Salt] [Fintype B] [DecidableEq B] [Fintype Hi] [DecidableEq Hi] [CharP 𝔽 2]
     {Mo : ViewModel (liveTable dg mPts N) Cv 𝔽 K (Witness T.S.m) Salt B Dg Hi VL Cc}
