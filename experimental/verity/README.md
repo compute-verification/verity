@@ -67,6 +67,12 @@ An absent dependency skips the round, including its private request. A missing a
 | [PoUB](protocols/accounting/memory/PoUB.lean) | Obtain a pass receipt before challenging a position, then check the opening and timing |
 | [Network accounting](protocols/accounting/Attestation.lean) | Compare the attester's traffic report with the declaration |
 
+## Recursion
+
+Recursion takes a [normal protocol](../security/README.md#normal-protocols) as its inner protocol. Core represents it with the usual `Protocol` type. [`Challenges`](protocols/proof/Recursion.lean) requires each intermediate verifier round to forward a designated challenge input. The runtime must supply fresh uniform bits of the specified widths. The construction must justify the verification bounds and perfect completeness.
+
+The `hide` transformation commits separately to each prover reply the verifier reads, even when several replies precede the same challenge. It supplies the outer argument with a check that reconstructs the inner verdict from the openings and the actual challenges.
+
 ## Compute accounting and SPOT
 
 The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. PoUW receives the positions and can issue its own salt. SPOT checks the prerequisites. Both read the same declaration at input zero.

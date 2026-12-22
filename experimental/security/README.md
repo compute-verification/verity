@@ -78,6 +78,28 @@ Use the same $P_w$ as in usefulness. The view includes everything the auditor ob
 
 The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) proves exact simulation for a fixed verifier with an ideal checker. Privacy against arbitrary efficient auditors remains open.
 
+## Normal protocols
+
+For recursion, group the prover's messages between consecutive verifier challenges. A complete interaction has the form
+
+$$
+m_0,\ r_1,\ m_1,\ \ldots,\ r_n,\ m_n,\ b.
+$$
+
+Each $m_i$ contains the prover messages sent after exactly $i$ challenges. Any group can be empty. The verifier returns the bit $b$.
+
+Call a two-party protocol **normal** if it has the following properties.
+
+1. **Public schedule.** The public parameters fix the number of challenges $n$ and their bit lengths $\ell_1,\ldots,\ell_n$.
+2. **Public coins.** Every verifier message before the verdict is a challenge $r_i$. The honest verifier samples it uniformly from $\{0,1\}^{\ell_i}$, independently of the preceding interaction.
+3. **Causal order.** The prover fixes $m_0,\ldots,m_{i-1}$ before learning $r_i$.
+4. **Deterministic verdict.** One public procedure computes $b$ from the public inputs and the preceding messages. Any external report it relies on must be authenticated.
+5. **Bounded verification.** Public parameters bound the encoded transcript length and the work needed to compute the verdict.
+
+The prover's internal computation can vary with its private inputs. **The inner protocol has no privacy requirement.** Recursion must preserve the order in which messages become binding and make the outer auditor's view simulatable, including message lengths and aborts.
+
+**Perfect completeness.** For recursion we also assume that on every supported input the honest inner prover finishes with $\langle P_{\mathrm{in}},V_{\mathrm{in}}\rangle=1$ for every well-formed challenge sequence and every choice of honest prover randomness. A malicious auditor can deliberately choose a challenge that would be rare under uniform sampling. For malformed challenges, the outer protocol must handle failures in a way the simulator can reproduce from public inputs alone.
+
 ## Composition
 
 Let $d$ be the **message** the declaration protocol outputs. The verifier may see the declared circuit in full, or just a commitment. For each proof or accounting check $i$, write $R_i(C_P,d)$ for the claim it establishes about the actual computation and that message.
