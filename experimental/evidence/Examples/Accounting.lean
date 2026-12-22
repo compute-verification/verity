@@ -1,8 +1,8 @@
 import evidence.Examples.Agreement
 import security.Proofs.Correspondence
 import security.Proofs.Period
-import security.Proofs.Accounting.Network
-import security.Proofs.Accounting.Bandwidth
+import evidence.Proofs.Accounting.Network
+import evidence.Proofs.Accounting.Bandwidth
 
 /-! What one direct matrix verdict entails for a prover program. -/
 namespace Rounds.Examples.Matrix
@@ -26,8 +26,8 @@ theorem Checks.initial (ok : Checks t m d) : m[0]?.join = some (List.ofFn d) := 
   exact msg.trans (congrArg some (unpacked read))
 
 theorem Checks.intermediate (ok : Checks t m d) :
-    ∃ a b i mid, m[2]?.join = some a ∧ selected a = some i ∧
-      m[7]?.join = some (List.ofFn mid) ∧ m[12]?.join = some [b] ∧
+    ∃ a b i mid, m[spotAt 1]?.join = some a ∧ selected a = some i ∧
+      m[spotAt 2]?.join = some (List.ofFn mid) ∧ m[spotAt 3]?.join = some [b] ∧
       let x := tile (operands d) i
       if b then x 1 * x 3 + value mid = value (outputRoot d i)
       else x 0 * x 2 = value mid := by
@@ -37,8 +37,8 @@ theorem Checks.intermediate (ok : Checks t m d) :
   exact ⟨a,b,i,mid,read.1,first,read.2.1.trans (congrArg some (unpacked second)),read.2.2.1,mac⟩
 
 theorem Checks.product (ok : Checks t m d) :
-    ∃ (salt : Bits 8) (formed : Bits 64) (q : Bits 2) (i : Fin 4), m[4]?.join = some (List.ofFn salt) ∧
-      m[9]?.join = some (List.ofFn formed) ∧ m[13]?.join = some (List.ofFn q) ∧
+    ∃ (salt : Bits 8) (formed : Bits 64) (q : Bits 2) (i : Fin 4), m[workAt 1]?.join = some (List.ofFn salt) ∧
+      m[workAt 2]?.join = some (List.ofFn formed) ∧ m[workAt 3]?.join = some (List.ofFn q) ∧
       batch.positions[(first q).val]? = some i ∧
       value (Verity.word (n := 4) formed i) = (Pearl.honest salt (byte ∘ operands d) i).1 ∧
       value (outputRoot d i) = result (operands d) i := by
@@ -69,9 +69,9 @@ theorem readWord {i : Fin 2} {clock challenge answer : Nat} {data : Store.Data}
 
 theorem Checks.receipt (ok : Checks t m d) :
     ∃ (seed : Bits 8) (table : Bits 146) (pos : Bits 1) (v : Bits 32) (start boundary arrived : Nat),
-      t.input 29 .pass = some (start,boundary,arrived) ∧
-      m[14]?.join = some (List.ofFn seed) ∧ m[20]?.join = some (List.ofFn table) ∧
-      m[25]?.join = some (List.ofFn pos) ∧ m[27]?.join = some (List.ofFn v) ∧
+      t.input (passAt 5) .pass = some (start,boundary,arrived) ∧
+      m[passAt 1]?.join = some (List.ofFn seed) ∧ m[passAt 2]?.join = some (List.ofFn table) ∧
+      m[passAt 3]?.join = some (List.ofFn pos) ∧ m[passAt 4]?.join = some (List.ofFn v) ∧
       Store.checkPass (Store.audit (operands d)) ⟨fun _ => 0,start,boundary,arrived⟩
         seed table pos v = true := by
   obtain ⟨⟨s,b,r⟩,time,xs,args,yes⟩ := ok.bandwidth
@@ -98,7 +98,7 @@ private theorem reassemble (d : Commitments) :
 theorem Checks.network (ok : Checks t m d)
     {D : CircuitDescription Op} {L : Type} {p : Placement D L} {space : L → Nat} {rate : L → L → Nat}
     (q : Pebbling p) (τ : D.Trace) (devices : L → Prop) (a b : L) (start : Nat)
-    (tap : ∀ obs, t.input 6 .traffic = some obs → sees q τ a b start obs)
+    (tap : ∀ obs, t.input (linkAt 1) .traffic = some obs → sees q τ a b start obs)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) :
     let arrived := fun i : Fin 32 => (q.incoming devices (start+i.val)).map τ
     (∀ i, arrived i = payload (Link.expected (k := 12) d i)) ∧
@@ -121,18 +121,14 @@ def offset (m : History) (j : Nat) :=
 theorem accounting (yes : (observe eval direct "P" "V" 0 P t).verdict = some true)
     (known : (observe eval direct "P" "V" 0 P t).actual = some c) :
     ∃ m d, Checks t m d ∧ Materialized c.2 d (Program.replySource c.1 0) ∧
-      ∀ j ∈ [0,7,9,15,16,17,18,20,27,28], ∀ w (x : Bits w),
+      ∀ j, j ≤ decisionRound → direct[j]?.map Round.party = some "P" → ∀ w (x : Bits w),
         m[j]?.join = some (List.ofFn x) →
         Materialized c.2 x (Program.replySource c.1 (offset m j)) := by
   obtain ⟨m,d,ok⟩ := agreement eval P t yes
   refine ⟨m,d,ok,published eval P t decisionIndex ok.played known (r := 0)
     (by decide) (by with_unfolding_all rfl) ok.initial,?_⟩
-  intro j hj w x msg
-  have shape : j ≤ 36 ∧ direct[j]?.map Round.party = some "P" := by
-    simp only [List.mem_cons,List.not_mem_nil,or_false] at hj
-    rcases hj with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
-      exact ⟨by decide,by with_unfolding_all rfl⟩
-  exact published eval P t decisionIndex ok.played known shape.1 shape.2 msg
+  intro j le owner w x msg
+  exact published eval P t decisionIndex ok.played known le owner msg
 
 /-- Compare two continuations through the send at j. The event stream
     contains local deliveries, fresh inputs and transmit markers. -/
@@ -143,7 +139,7 @@ theorem Checks.fixed {u : RunInputs Input n} {l : History} {e : Commitments}
     {c' : Computation Op} (left : Checks t m d) (right : Checks u l e)
     (a : (observe eval direct "P" "V" 0 P t).actual = some c)
     (b : (observe eval direct "P" "V" 0 P u).actual = some c')
-    {j w : Nat} {x y : Bits w} (le : j ≤ 36) (owner : direct[j]?.map Round.party = some "P")
+    {j w : Nat} {x y : Bits w} (le : j ≤ decisionRound) (owner : direct[j]?.map Round.party = some "P")
     (same : through t m j = through u l j)
     (msg : m[j]?.join = some (List.ofFn x)) (other : l[j]?.join = some (List.ofFn y)) : x = y := by
   obtain ⟨_,first,_⟩ := replayed eval P t decisionIndex left.played a
@@ -170,11 +166,11 @@ include ok replay
 
 /-- Two successful continuations from the same intermediate commitment
     establish the full tile. Each run alone checks one multiply-add. -/
-theorem bothSteps (same : through (u false) (l false) 7 = through (u true) (l true) 7)
+theorem bothSteps (same : through (u false) (l false) (spotAt 2) = through (u true) (l true) (spotAt 2))
     (a : Message) (i : Fin 4) (pick : selected a = some i)
-    (firstStage : ∀ b, (l b)[2]?.join = some a) (secondStage : ∀ b, (l b)[12]?.join = some [b]) :
+    (firstStage : ∀ b, (l b)[spotAt 1]?.join = some a) (secondStage : ∀ b, (l b)[spotAt 3]?.join = some [b]) :
     value (outputRoot d i) = result (operands d) i := by
-  have step (b) : ∃ mid, (l b)[7]?.join = some (List.ofFn mid) ∧
+  have step (b) : ∃ mid, (l b)[spotAt 2]?.join = some (List.ofFn mid) ∧
       let x := tile (operands d) i
       if b then x 1 * x 3 + value mid = value (outputRoot d i)
       else x 0 * x 2 = value mid := by
@@ -198,11 +194,11 @@ theorem bothSteps (same : through (u false) (l false) 7 = through (u true) (l tr
 
 /-- A common pre-challenge history forces one actual receipt. With
     both positions checked, the full sketch table is fixed. -/
-theorem bothPositions (same : through (u false) (l false) 20 = through (u true) (l true) 20)
-    (s : Bits 8) (seed : ∀ b, (l b)[14]?.join = some (List.ofFn s))
-    (challenge : ∀ b, (l b)[25]?.join = some [b]) :
-    ∀ b, (l b)[20]?.join = some (List.ofFn (Store.receipts (operands d) s).get) := by
-  have opened (b) : ∃ (r : Bits 146) (time : Store.Clocks) (v : Bits 32), (l b)[20]?.join = some (List.ofFn r) ∧
+theorem bothPositions (same : through (u false) (l false) (passAt 2) = through (u true) (l true) (passAt 2))
+    (s : Bits 8) (seed : ∀ b, (l b)[passAt 1]?.join = some (List.ofFn s))
+    (challenge : ∀ b, (l b)[passAt 3]?.join = some [b]) :
+    ∀ b, (l b)[passAt 2]?.join = some (List.ofFn (Store.receipts (operands d) s).get) := by
+  have opened (b) : ∃ (r : Bits 146) (time : Store.Clocks) (v : Bits 32), (l b)[passAt 2]?.join = some (List.ofFn r) ∧
       Store.checkPass (Store.audit (operands d)) time s r (fun _ => b) v = true := by
     obtain ⟨x,r,q,v,start,stop,arrival,_,hs,send,pos,_,h⟩ := (ok b).receipt
     have : x = s := sameBits hs (seed b)
@@ -227,11 +223,11 @@ end
 
 /-- The declaration and SPOT intermediate precede the salted table.
     The offsets include replay framing, independent of hardware traffic. -/
-theorem Checks.formedOffset (ok : Checks t m d) : offset m 9 = 420 := by
+theorem Checks.formedOffset (ok : Checks t m d) : offset m (workAt 2) = (2*192 + 2 + (2*16 + 2)) := by
   let rs := Program.turns direct "P" m
-  have form : (rs.take 9).flatMap Program.Turn.outgoing =
+  have form : (rs.take (workAt 2)).flatMap Program.Turn.outgoing =
       ((rs[0]?).map Program.Turn.outgoing).getD [] ++
-      (((rs[7]?).map Program.Turn.outgoing).getD [] ++ []) := by
+      (((rs[spotAt 2]?).map Program.Turn.outgoing).getD [] ++ []) := by
     with_unfolding_all rfl
   have sent {i : Nat} {xs : Message} (msg : m[i]?.join = some xs)
       (who : direct[i]?.map Round.party = some "P") :
@@ -248,19 +244,19 @@ def formedBit (i : Fin 4) (b : Fin 8) : Fin 64 := ⟨i.val*16+b.val,by omega⟩
 /-- The salt, the selected tile and the recorded computation may vary.
     Each bit of the selected formed product has a specified source. -/
 theorem Checks.formed (ok : Checks t m d) (known : (observe eval direct "P" "V" 0 P t).actual = some c)
-    {salt : Bits 8} {q : Bits 2} {i : Fin 4} (s : m[4]?.join = some (List.ofFn salt))
-    (choice : m[13]?.join = some (List.ofFn q)) (pick : batch.positions[(first q).val]? = some i) :
+    {salt : Bits 8} {q : Bits 2} {i : Fin 4} (s : m[workAt 1]?.join = some (List.ofFn salt))
+    (choice : m[workAt 3]?.join = some (List.ofFn q)) (pick : batch.positions[(first q).val]? = some i) :
     Materialized c.2 (bits (Pearl.honest salt (byte ∘ operands d) i).1)
-      (Program.replySource c.1 420 ∘ formedBit i) := by
+      (Program.replySource c.1 (2*192 + 2 + (2*16 + 2)) ∘ formedBit i) := by
   obtain ⟨seed,x,a,j,hs,hx,ha,hj,eq,_⟩ := ok.product
   have : seed = salt := sameBits hs s
   have : a = q := sameBits ha choice
   subst seed a
   have : j = i := Option.some.inj (hj.symm.trans pick)
   subst j
-  have actual := published eval P t decisionIndex ok.played known (r := 9)
+  have actual := published eval P t decisionIndex ok.played known (r := workAt 2)
     (by decide) (by with_unfolding_all rfl) hx
-  change Materialized c.2 x (Program.replySource c.1 (offset m 9)) at actual
+  change Materialized c.2 x (Program.replySource c.1 (offset m (workAt 2))) at actual
   rw [ok.formedOffset] at actual
   have raw : bits (Pearl.honest salt (byte ∘ operands d) i).1 = x ∘ formedBit i := by
     rw [← eq]
@@ -276,11 +272,11 @@ theorem acrossInputs {W : Type} (E : W → Prop) (populated : ∃ w, E w)
     (history : W → History) (declared : W → Commitments) (salt : W → Bits 8) (i : Fin 4)
     (ok : ∀ w, E w → Checks (inputs w) (history w) (declared w))
     (known : ∀ w, E w → (observe eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,τ w⟩)
-    (sampled : ∀ w, E w → (history w)[4]?.join = some (List.ofFn (salt w)) ∧
-      ∃ q : Bits 2, (history w)[13]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some i) :
+    (sampled : ∀ w, E w → (history w)[workAt 1]?.join = some (List.ofFn (salt w)) ∧
+      ∃ q : Bits 2, (history w)[workAt 3]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some i) :
     Matches E τ (fun w => bits (Pearl.honest (salt w) (byte ∘ operands (declared w)) i).1)
       (fun _ => True) (fun _ => True) := by
-  apply match_inputs (source := Program.replySource C 420 ∘ formedBit i) (fun _ _ _ => trivial) populated
+  apply match_inputs (source := Program.replySource C (2*192 + 2 + (2*16 + 2)) ∘ formedBit i) (fun _ _ _ => trivial) populated
   intro w hw
   obtain ⟨s,q,pick,h⟩ := sampled w hw
   exact (ok w hw).formed (known w hw) s pick h
@@ -308,8 +304,8 @@ theorem fiveGates (C : CircuitDescription Op) (τ : Fin 4 → C.Trace)
     (ok : ∀ w, Checks (inputs w) (history w) (declared w))
     (known : ∀ w, (observe eval direct "P" "V" 0 P (inputs w)).actual = some ⟨C,τ w⟩)
     (operandsFixed : ∀ w, operands (declared w) = data)
-    (sampled : ∀ w, (history w)[4]?.join = some (List.ofFn (tileSalts w)) ∧
-      ∃ q : Bits 2, (history w)[13]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some 0)
+    (sampled : ∀ w, (history w)[workAt 1]?.join = some (List.ofFn (tileSalts w)) ∧
+      ∃ q : Bits 2, (history w)[workAt 3]?.join = some (List.ofFn q) ∧ batch.positions[(first q).val]? = some 0)
     (raw : ∀ g, C.computed g = false → ∃ i : Bool ⊕ Fin 8, ∀ w, τ w g = Sum.elim id (tileSalts w) i) :
     5 ≤ C.computedGates.length := by
   have all := acrossInputs (fun _ => True) ⟨0,trivial⟩ C τ inputs history declared tileSalts 0

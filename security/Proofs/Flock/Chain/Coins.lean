@@ -1,5 +1,6 @@
 import Definitions.Core.Game.Tape
 import Proofs.Core.Game.Runs
+import Proofs.Core.Game.Tape
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Logic.Equiv.Prod
 import Mathlib.Algebra.BigOperators.Fin
@@ -69,14 +70,6 @@ theorem play_embed : ∀ (g : Game α) (s : Strategy g) (t : Tape g s), play g s
       exact play_embed (k s.1) s.2 t
   | @Game.coin _ C _ _ k, s, t => play_embed (k t.1) (s t.1) (t.2 t.1)
 
-/-- Some tape of every play. -/
-noncomputable def Tape.arb : (g : Game α) → (s : Strategy g) → Tape g s
-  | .ret _, _ => ()
-  | .send _ k, s => Tape.arb (k s.1) s.2
-  | @Game.coin _ C _ _ k, s => (Classical.arbitrary C, fun c => Tape.arb (k c) (s c))
-
-noncomputable instance (g : Game α) (s : Strategy g) : Nonempty (Tape g s) := ⟨Tape.arb g s⟩
-
 /-! ## Uniform averages -/
 
 /-- The uniform average over a finite type. -/
@@ -135,7 +128,7 @@ theorem expect_eq_mean (f : α → ℝ) : ∀ (g : Game α) (s : Strategy g),
   | @Game.coin _ C iF _ k, s => by
       classical
       let _ : ∀ c, Fintype (Tape (k c) (s c)) := fun c => Tape.instFintype (k c) (s c)
-      have _ : ∀ c, Nonempty (Tape (k c) (s c)) := fun c => ⟨Tape.arb (k c) (s c)⟩
+      have _ : ∀ c, Nonempty (Tape (k c) (s c)) := fun c => Tape.instNonempty (k c) (s c)
       show (∑ c : C, expect f (k c) (s c)) / Fintype.card C = _
       rw [Finset.sum_congr rfl fun c _ => expect_eq_mean f (k c) (s c)]
       refine (mean_pair (T := fun c => Tape (k c) (s c)) fun c t => f (Tape.out (k c) (s c) t)).symm.trans ?_

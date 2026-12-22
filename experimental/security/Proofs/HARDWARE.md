@@ -130,7 +130,7 @@ K = s + b + (n−1)ℓ + c  ≤  s + n b + c.
 
 #### When the circuit varies
 
-Imagine an eight-byte store and an eight-bit cache. For each address, keep exactly the requested byte and discard the others. Every individual read works with no later traffic. Could the device prepare this cache before seeing the address? [Lean proves it cannot](Examples/Cache.lean), even if it has the entire store at the preceding tick. The separate schedules are legal. They disagree about the contents of a single cache before the probe.
+Imagine an eight-byte store and an eight-bit cache. For each address, keep exactly the requested byte and discard the others. Every individual read works with no later traffic. Could the device prepare this cache before seeing the address? [Lean proves it cannot](../../evidence/Proofs/Examples/Cache.lean), even if it has the entire store at the preceding tick. The separate schedules are legal. They disagree about the contents of a single cache before the probe.
 
 Across runs with different unrollings, compare what a device can observe using [one common step rule](PROGRAM.md#when-the-circuit-depends-on-the-inputs). A list of exactly s bits has at most 2^s possible values. If the receiver also observes a variable length between zero and s, the bound is
 
@@ -138,7 +138,7 @@ Across runs with different unrollings, compare what a device can observe using [
 
 One optional bit really can leave three distinct states. [Examples.Local](Examples/Local.lean) realizes silence, zero and one. Slot identity, ordering instructions, bypass traffic and control that convey more than the ordered bit lists belong among the other inputs.
 
-For a device holding at most s bits, a single incoming link carrying up to b bits per tick and a window of t ticks, let H count possibilities for all other inputs across the alternatives jointly. [The variable-circuit bounds](Accounting/Memory.lean) give two necessary conditions for the eight-byte example.
+For a device holding at most s bits, a single incoming link carrying up to b bits per tick and a window of t ticks, let H count possibilities for all other inputs across the alternatives jointly. [The variable-circuit bounds](../../evidence/Proofs/Accounting/Memory.lean) give two necessary conditions for the eight-byte example.
 
 | Claim on all stores | Necessary condition | What stays fixed |
 |---|---|---|
@@ -151,7 +151,7 @@ The exponent 8t compares eight alternative executions. Only the selected address
 
 #### PoUS
 
-[Store.all_reads](Accounting/Memory.lean) proves that a device answering **every address on every eight-byte store** satisfies
+[Store.all_reads](../../evidence/Proofs/Accounting/Memory.lean) proves that a device answering **every address on every eight-byte store** satisfies
 
 ```text
 64 ≤ s + b + 7ℓ + c.
@@ -159,7 +159,7 @@ The exponent 8t compares eight alternative executions. Only the selected address
 
 A server with no incoming traffic or other help must hold at least 64 bits at the cut. A server receiving eight bits computed in response to the requested address may hold none. In [remote_help](Examples/Pebbling.lean) an outside device supplies just the selected bit of an eight-bit table. The chip starts empty. Its one delivered bit answers any address. The eight replies together can identify the table.
 
-For imperfect success, [Accounting.storage](Accounting/Consequences.lean) counts all choices of a fresh uniform address, including refusals. Vary the data and a second target across N distinct equally weighted pairs. When the target is recoverable as specified in the theorem, with q possible word values and 0 ≤ e < n, the joint success probability is bounded by
+For imperfect success, [Accounting.storage](Accounting/Memory.lean) counts all choices of a fresh uniform address, including refusals. Vary the data and a second target across N distinct equally weighted pairs. When the target is recoverable as specified in the theorem, with q possible word values and 0 ≤ e < n, the joint success probability is bounded by
 
 ```text
 (n−e−1)/n + ((e+1)/n) × min(1, 2^K × (nq+1)^e / N).
@@ -169,29 +169,29 @@ For imperfect success, [Accounting.storage](Accounting/Consequences.lean) counts
 
 #### PoUB
 
-Hold the seed fixed. First the prover sends one receipt. Only then is a position chosen. The window ends at receipt, so n = 1 and K = s + b + c. A later opening may fetch more information. [Store.receipts_fixed](Accounting/Bandwidth.lean) proves that if both continuations work for the same receipt, that receipt contains both registered sketches. [Store.sketch_identifies](Accounting/Sketch.lean) recovers one byte per position from the sketch given the other three.
+Hold the seed fixed. First the prover sends one receipt. Only then is a position chosen. The window ends at receipt, so n = 1 and K = s + b + c. A later opening may fetch more information. [Store.receipts_fixed](../../evidence/Proofs/Accounting/Bandwidth.lean) proves that if both continuations work for the same receipt, that receipt contains both registered sketches. [Store.sketch_identifies](../../evidence/Proofs/Accounting/Sketch.lean) recovers one byte per position from the sketch given the other three.
 
-[Store.all_receipts](Accounting/Memory.lean) proves the [PoUB relation](../README.md#6-poub) for the early table. Applying [Requires.traffic](Protocols/PoUB.lean) shows that supporting both openings for **every eight-byte store** requires
+[Store.all_receipts](../../evidence/Proofs/Accounting/Memory.lean) proves the [PoUB relation](../README.md#6-poub) for the early table. Applying [Requires.traffic](Protocols/PoUB.lean) shows that supporting both openings for **every eight-byte store** requires
 
 ```text
 16 ≤ s + b + c.
 ```
 
-This is a lower bound. The sketch may carry more information. With at most eight resident bits and no other help, at least eight deliveries are necessary. With a four-tick deadline the aggregate ingress limit must be at least two bits per tick. [Pebbling.delivered_le and required](Accounting/Probes.lean) derive b ≤ duration × rate for an aggregate limit, and the corresponding capacity bound for a device with one ingress. A physical deployment must justify the clocks and the mapping from elapsed time to ticks. [warm_cache](Accounting/Consequences.lean) exhibits a prover answering from a resident copy with no fresh transfer.
+This is a lower bound. The sketch may carry more information. With at most eight resident bits and no other help, at least eight deliveries are necessary. With a four-tick deadline the aggregate ingress limit must be at least two bits per tick. [Pebbling.delivered_le and required](Accounting/Probes.lean) derive b ≤ duration × rate for an aggregate limit, and the corresponding capacity bound for a device with one ingress. A physical deployment must justify the clocks and the mapping from elapsed time to ticks. [warm_cache](../../evidence/Proofs/Accounting/Consequences.lean) exhibits a prover answering from a resident copy with no fresh transfer.
 
-[Accounting.bandwidth](Accounting/Consequences.lean) gives the following probability bound for a fresh uniform position, uniform stores and an independent x-bit target recoverable by the receipt deadline given the store.
+[Accounting.bandwidth](../../evidence/Proofs/Accounting/Consequences.lean) gives the following probability bound for a fresh uniform position, uniform stores and an independent x-bit target recoverable by the receipt deadline given the store.
 
 ```text
 min(1, 1/2 + 2^(K−16−x)/2).
 ```
 
-At twelve available bits and no extra target this gives 17/32. If every store and target succeeds on both positions, [Store.necessary](Accounting/Window.lean) gives K ≥ 16+x.
+At twelve available bits and no extra target this gives 17/32. If every store and target succeeds on both positions, [Store.necessary](../../evidence/Proofs/Accounting/Window.lean) gives K ≥ 16+x.
 
 #### What the executable reference measures
 
-The [fixed audit](../../evidence/Examples/Matrix/Memory.lean) reads addresses 1 and 6, uses seed 37 and always opens the four bytes at addresses 4, 5, 6 and 7. The [joint proof](Accounting/Enforced.lean) assumes successful local memory checks and a readout of the replies from the actual block.
+The [fixed audit](../../evidence/Examples/Matrix/Memory.lean) reads addresses 1 and 6, uses seed 37 and always opens the four bytes at addresses 4, 5, 6 and 7. The [joint proof](../../evidence/Proofs/Accounting/Enforced.lean) assumes successful local memory checks and a readout of the replies from the actual block.
 
-[Store.selected_eq and five_required](Accounting/Fixed.lean) show that the two reads and the opening together reveal five distinct bytes. A block supplying these replies through the **last opening** for every store requires at least 40 bits of combined starting state, deliveries and other information. Byte 6 appears twice. [Store.five_suffice](Accounting/Fixed.lean) proves that retaining these five bytes and filling the rest with zeros suffices for all three reply checks with on-time clocks. [The executable check](../../evidence/memory.lean) exercises the composed protocol on one store and flips a bit at each address in turn.
+[Store.selected_eq and five_required](../../evidence/Proofs/Accounting/Fixed.lean) show that the two reads and the opening together reveal five distinct bytes. A block supplying these replies through the **last opening** for every store requires at least 40 bits of combined starting state, deliveries and other information. Byte 6 appears twice. [Store.five_suffice](../../evidence/Proofs/Accounting/Fixed.lean) proves that retaining these five bytes and filling the rest with zeros suffices for all three reply checks with on-time clocks. [The executable check](../../evidence/memory.lean) exercises the composed protocol on one store and flips a bit at each address in turn.
 
 This 40-bit statement is about the joint information needed by the last reply. It gives no 40-bit residency requirement, no charge for earlier bandwidth and no full-period guarantee about the separate arithmetic prover. The stronger experiments above require fresh challenges. Use the appropriate bound for each window and avoid summing overlapping costs.
 
@@ -202,12 +202,12 @@ This 40-bit statement is about the joint information needed by the last reply. I
 | Step | Evidence or assumption | What follows in Lean |
 |---|---|---|
 | 1. Check the report | The local check succeeds on the report generated from the real observation for the same declaration. | [Link.measured](../../evidence/Constructions/Link.lean) gives the release grid and excludes overflow. Authentic delivery of that report is an assumption. |
-| 2. Recover arrivals | The FIFO starts empty, serves one frame per tick when available, and latches overflow. Each occupied slot is followed by an empty slot. | [Link.exact](Accounting/Release.lean) recovers the batches offered to the FIFO. Ticks 0,2,…,30 each carry one declared frame. The odd ticks carry none. The FIFO ends empty. |
-| 3. Relate to C | [Matrix.sees](Accounting/Network.lean) says the bit copies on the named link, in order at the receiving port, are exactly the batches observed before queuing. The hardware and attester use the same tick origin and resolution. | [Matrix.volume](Accounting/Network.lean) counts 256 bits in the observed frames. This observation premise is a physical assumption. The attester and verifier remain external to C. |
-| 4. Account for all incoming transfers | The chosen link is the only positive-capacity route entering X, and the schedule obeys its capacities. | [Pebbling.all_incoming](Accounting/Coverage.lean) and [Matrix.of_checks](Accounting/Enforced.lean) prove the per-tick equality for the entire cut and count exactly 256 delivered bits, including repeats. |
-| 5. Bound information | Use the same registration over n consecutive periods. Bound resident memory by s bits. Supply c bits describing any remaining input and address choices. | [Matrix.traffic_bound and receiver](Accounting/Traffic.lean) bound the incoming bits and then the computed values in the receiving block. [Pebbling.coverage](Accounting/Coverage.lean) derives coverage from the legal moves and the address and input condition. |
+| 2. Recover arrivals | The FIFO starts empty, serves one frame per tick when available, and latches overflow. Each occupied slot is followed by an empty slot. | [Link.exact](../../evidence/Proofs/Accounting/Release.lean) recovers the batches offered to the FIFO. Ticks 0,2,…,30 each carry one declared frame. The odd ticks carry none. The FIFO ends empty. |
+| 3. Relate to C | [Matrix.sees](../../evidence/Proofs/Accounting/Network.lean) says the bit copies on the named link, in order at the receiving port, are exactly the batches observed before queuing. The hardware and attester use the same tick origin and resolution. | [Matrix.volume](../../evidence/Proofs/Accounting/Network.lean) counts 256 bits in the observed frames. This observation premise is a physical assumption. The attester and verifier remain external to C. |
+| 4. Account for all incoming transfers | The chosen link is the only positive-capacity route entering X, and the schedule obeys its capacities. | [Pebbling.all_incoming](Accounting/Coverage.lean) and [Matrix.of_checks](../../evidence/Proofs/Accounting/Enforced.lean) prove the per-tick equality for the entire cut and count exactly 256 delivered bits, including repeats. |
+| 5. Bound information | Use the same registration over n consecutive periods. Bound resident memory by s bits. Supply c bits describing any remaining input and address choices. | [Matrix.traffic_bound and receiver](../../evidence/Proofs/Accounting/Traffic.lean) bound the incoming bits and then the computed values in the receiving block. [Pebbling.coverage](Accounting/Coverage.lean) derives coverage from the legal moves and the address and input condition. |
 
-**Several incoming routes.** If total ingress to X is bounded independently by B(t) bits in tick t, [Matrix.residual](Accounting/Network.lean) gives
+**Several incoming routes.** If total ingress to X is bounded independently by B(t) bits in tick t, [Matrix.residual](../../evidence/Proofs/Accounting/Network.lean) gives
 
 ```text
 bits entering through all other links in tick t + bits measured in tick t ≤ B(t).
@@ -223,11 +223,11 @@ number of possible ordered incoming bit histories   ≤ 2^(r + 192n)
 number of possible computed value vectors in S   ≤ 2^(s + r + 192n + c)
 ```
 
-For two periods the payload is 512 bits. The exponent for incoming histories is 384 with fixed registration, 416 with [the reference constructor](Accounting/Network.lean) that pads four bytes with zeros, or 448 with arbitrary 64-bit registration. These are upper bounds. A changing registration must be charged again. [An explicit port](Examples/Port.lean) uses 256 source bits and 256 receiving gates, one link, no initial state and no side information. Lean proves the schedule legal for every payload and recovers the payload at the outputs.
+For two periods the payload is 512 bits. The exponent for incoming histories is 384 with fixed registration, 416 with [the reference constructor](../../evidence/Proofs/Accounting/Network.lean) that pads four bytes with zeros, or 448 with arbitrary 64-bit registration. These are upper bounds. A changing registration must be charged again. [An explicit port](../../evidence/Proofs/Examples/Port.lean) uses 256 source bits and 256 receiving gates, one link, no initial state and no side information. Lean proves the schedule legal for every payload and recovers the payload at the outputs.
 
 ### Where the argument stops
 
-* **Timing.** [Link.backlog](Accounting/Release.lean) gives two different arrival histories with identical releases for consecutive occupied slots. A frame can wait in the queue. The alternating schedule lets us infer arrivals here. The observation says nothing about sub-tick timing or earlier transmission at a remote sender.
+* **Timing.** [Link.backlog](../../evidence/Proofs/Accounting/Release.lean) gives two different arrival histories with identical releases for consecutive occupied slots. A frame can wait in the queue. The alternating schedule lets us infer arrivals here. The observation says nothing about sub-tick timing or earlier transmission at a remote sender.
 * **Addresses.** In [Order.same_payload and different_results](Examples/Pebbling.lean) the sender holds (0,1) in one run and (1,0) in another. It sends the smaller bit first. Both runs deliver (0,1) on the only link and begin with empty receiver memory. The receiver uses the first *source* and gets different results. Selecting which source a bit supplies can itself convey information. Fix the correspondence, derive it from observations or charge it to c. The example isolates this issue in a two-bit channel.
 * **Scope.** An outgoing declaration report cannot bound traffic coming into the developer's server. A second ingress, local random bits, queues at the start, unrecorded metadata or control decisions require explicit accounting. A measurement of just one port has a valid claim about that port even when the whole-block inference fails.
 * **Meaning.** Equality with the declared payload establishes the observed communication. Any claim that a particular operation of C produced that payload for a particular purpose needs another argument. Proving a task bound still requires relating the receiver's possible values to what the task demands.
