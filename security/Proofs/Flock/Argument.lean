@@ -38,6 +38,7 @@ import Proofs.Flock.Argument.Complete.Setup
 import Proofs.Flock.Argument.Complete.Coins
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
+import Proofs.Flock.Argument.Numbers
 import Proofs.Flock.Argument.Composed
 
 /-!
