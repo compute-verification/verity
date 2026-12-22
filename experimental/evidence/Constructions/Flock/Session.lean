@@ -1,4 +1,5 @@
 import Flock.RecVStar
+import Flock.With.Verify
 import evidence.Constructions.Flock.Plain
 import evidence.Constructions.Flock.Rounds
 
@@ -38,6 +39,43 @@ def setting (p : Plain.Profile) (sample : Json) (bound : Nat := 5*2^17) : V Sett
   let some rounds := RecVStar.repRounds t.m t.c.kLog (2 + spec.points*t.regions.size)
     | throw "no round schedule"
   return ⟨p,sample,spec,hello,⟨((rounds.map (·.1)).filter (· != 0)).toList,spec.points,spec.mPts,bound⟩⟩
+
+/-- The bytes of one level's openings: q rows of the given width, their
+    sibling digests of H bytes and their salts. -/
+def levelBytes (H : Nat) (salt : Option Nat) (l : Level) (width : Nat) : Nat :=
+  16 + l.q*(8 + 16*width + H*(l.d - l.cap)) + match salt with
+    | none => 0
+    | some n => 8 + l.q*n
+
+/-- The most bytes a proof file of a shape takes. Every field's length is the
+    shape's but the PCS parameters', which take at most 41. -/
+def proofBytes (sh : Shape) : Nat :=
+  let R := sh.sched.levels.size - 1
+  let level := fun i => sh.sched.levels.getD i default
+  let cap := fun i => 8 + 2^(level i).cap*sh.hashLen
+  let opened := fun i width => levelBytes sh.hashLen sh.saltLen (level i) width
+  -- the root's cap, the parameters, the zerocheck, the lincheck and the ring switches
+  let outer := cap 0 + 42 + (2120 + 32*(sh.m - 6)) + (1040 + 32*(sh.kLog - 6)) + (8 + 2064*sh.claims)
+  -- Ligerito's caps, openings, last word, messages, nonces and values
+  let caps := cap 0 + ((List.range R).map fun i => cap (i+1)).sum
+  let openings := opened 0 (2^(level 0).lanes) +
+    ((List.range (R - 1)).map fun i => opened (i+1) 16).sum + opened R 16
+  outer + caps + openings + 16*2^(sh.sched.ext + 1) + 64*(sh.sched.k0 + 8 + 7*(R - 1)) + 72*R + 160
+
+/-- The bytes of one proof frame of a statement: its tag, the table's name, the
+    repetition, two lengths and the proof file. -/
+def frameBytes (p : Plain.Profile) (spec : SessionSpec) (t : Stmt) : Nat :=
+  13 + p.files.tags.table.toUTF8.size + proofBytes
+    (repFileShape (Setup.ofCircuit t) ((fast100 t.m).getD default) (spec.points*t.regions.size))
+
+/-- The setting whose proof frames are as long as its circuit's proofs need.
+    Core's rounds fix every message's length before the interaction, so a
+    proof is sent in a frame of fixed length and padded to it. The length is
+    the circuit's and the number of sampled blocks', not the witness's. -/
+def fitted (p : Plain.Profile) (sample : Json) : V Setting := do
+  let (spec,t) ← Plain.setup p sample
+  unless frameBytes p spec t < 2^32 do throw "the proof frame is too long"
+  setting p sample (frameBytes p spec t)
 
 /-- Positions 0 to 4 are the nonce, the coin tree's root and key, the
     commitment root_B, the link points and the link values. The verifier

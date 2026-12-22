@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Complete.Checks
+import Proofs.Flock.Argument.Complete.Setting
 import Batteries.Tactic.OpenPrivate
 
 /-!
@@ -10,6 +10,8 @@ evaluation:
 * `framesFit_of_size`: the honest proof files fit the frames (`FramesFit`) where `frameSize`, a number read off the
   setting and its statement, is at most the frame length. A file's length depends on the shape alone, but for its
   parameters, which take at most 41 bytes.
+* `complete_of_fitted`: a session `Session.fitted` builds has frames of that length (`framesFit_of_fitted`), so its
+  completeness takes no premise on them.
 * `Decidable (Served s)`: every field is an equality of computed values or a check of finitely many characters, and the
   sample's is `asciiJ` (`asciiJ_iff`).
 -/
@@ -22,6 +24,7 @@ open Verity.Flock Verity.Flock.Argument
 open FlockDeploy (sha512)
 open FlockComplete (Tape)
 open Lean (Json)
+open Rounds (Message)
 open Std.DTreeMap.Internal (Impl)
 open private word header from evidence.Constructions.Flock.Frames
 
@@ -77,6 +80,74 @@ theorem framesFit_of_size (B : Built s t) (h : frameSize s t ≤ s.schedule.boun
   dsimp only [bind, Option.bind]
   rw [guard, ite_eq_left hg]
   rfl
+
+/-! ## A session whose frames are its circuit's -/
+
+theorem levelBytes_eq (H : ℕ) (sl : Option ℕ) (l : _root_.Flock.Level) (w : ℕ) :
+    levelBytes H sl l w = FlockVBridge.Family.levelSize H sl l w := by
+  unfold levelBytes FlockVBridge.Family.levelSize FlockVBridge.Family.saltsSize
+  cases sl <;> ring
+
+theorem proofBytes_eq (sh : _root_.Flock.Shape) : proofBytes sh = FlockVBridge.Family.fileBound sh := by
+  simp only [proofBytes, FlockVBridge.Family.fileBound, FlockVBridge.Family.schedPart, levelBytes_eq]
+  ring
+
+/-- **The executable's frame length is the one the honest files need.** -/
+theorem frameBytes_eq (s : Setting) (t : _root_.Flock.Stmt) : frameBytes s.profile s.spec t = frameSize s t := by
+  unfold frameBytes frameSize
+  rw [proofBytes_eq]
+  rfl
+
+/-- What a setting `Session.setting` builds holds of its inputs. -/
+theorem setting_inputs {p : Plain.Profile} {sample : Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) : s.profile = p ∧ s.sample = sample ∧ s.schedule.bound = bound := by
+  unfold setting at h
+  obtain ⟨⟨spec, t⟩, -, h⟩ := FlockSoundness.except_bind_ok h
+  obtain ⟨hello, -, h⟩ := FlockSoundness.except_bind_ok h
+  split at h
+  · obtain rfl := Except.ok.inj h
+    exact ⟨rfl, rfl, rfl⟩
+  · cases h
+
+/-- **A fitted session is `Session.setting`'s at its statement's frame length.** -/
+theorem setting_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s) :
+    ∃ bound, setting p sample bound = .ok s ∧ s.schedule.bound = bound ∧ bound < 2 ^ 32 ∧
+      ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ bound = frameSize s t := by
+  unfold fitted at h
+  obtain ⟨⟨spec, t⟩, hs, h⟩ := FlockSoundness.except_bind_ok h
+  dsimp only at h
+  split at h
+  case isFalse => cases h
+  rename_i hlt
+  have hset := h
+  obtain ⟨t', -, hs', -⟩ := setting_schedule hset
+  obtain ⟨hp, hsm, hbound⟩ := setting_inputs hset
+  rw [hp, hsm, hs] at hs'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj hs')
+  refine ⟨_, hset, hbound, hlt, t, by rw [hp, hsm]; exact hs, ?_⟩
+  rw [← frameBytes_eq, hp]
+
+/-- **A fitted session's frames hold the honest proof files.** -/
+theorem framesFit_of_fitted {p : Plain.Profile} {sample : Json} (h : fitted p sample = .ok s) (B : Built s t) :
+    FramesFit s t := by
+  obtain ⟨bound, -, hb, hlt, t', hs, he⟩ := setting_of_fitted h
+  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans B.setup))).2
+  exact framesFit_of_size B (by rw [hb, he]) (by rw [hb]; exact hlt)
+
+/-- **Completeness of the plain argument at Core's run, for a fitted session** (`complete_of_setting`): the executable
+computes the frame length from the circuit, so nothing is asked of the frames. The other premises and who discharges
+them are `complete_of_setting`'s. -/
+theorem complete_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hserved : Served s) :
+    ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      (PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size) →
+        ∀ first : Message, first.length = 8 * 320 - 1 →
+          RunComplete s (Traced t) (honestReply sha512 s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128)) := by
+  obtain ⟨bound, hset, -⟩ := setting_of_fitted h
+  obtain ⟨t, hs, hB⟩ := built_of_setting hset hT hc hserved.sample.good
+  obtain ⟨t', hs', hC⟩ := complete_of_setting hset hT hc hserved
+  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs))).2
+  exact ⟨t', hs', fun ha => hC ha (framesFit_of_fitted h (hB ha))⟩
 
 /-! ## The sample -/
 
