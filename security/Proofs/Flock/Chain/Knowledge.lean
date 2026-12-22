@@ -71,6 +71,7 @@ noncomputable def listAll (A : Arith F K) (sch : Schedule) (T : Oracle F) :
     List (Message F sch.k0 sch.level₀.logCols) :=
   (Finset.univ.filter fun M => M ∈ closeMsgs A sch T).toList
 
+omit [DecidableEq F] [Fintype K] [DecidableEq K] in
 theorem listAll_decodes (A : Arith F K) (sch : Schedule) : DecodesWithin A sch (listAll A sch) := by
   classical
   intro T M h
@@ -96,6 +97,7 @@ noncomputable def extractor (A : Arith F K) (H : List UInt8 → D) (E : Merkle.E
     Unit → (Fin Kr → Co) → Security.Extractor Co (OutC F D) (statement Q commit).Witness :=
   fun _ seed => rerunAll Kr seed (answer A H E sch dec L Q commit)
 
+omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
 /-- **A committed table is extracted**: if the table the transcripts fill is committed, `answer` returns a
 witness of the circuit statement. -/
 theorem answer_holds (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
@@ -122,6 +124,7 @@ theorem answer_holds (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (Lis
 
 variable [Inhabited D]
 
+omit [Fintype K] [Inhabited D] in
 /-- Every output of the table after the level-0 cap carries that cap. -/
 theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (S : Statement) (sch : Schedule)
     (hm : 13 ≤ S.m) (ptLocal mPts : ℕ) (cap : Cap D) :
@@ -131,14 +134,6 @@ theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (Lis
   refine Game.All.bind ?_ _
   intro pend o
   rfl
-
-theorem ind_le_ind {α β : Type} {p : α → Prop} {q : β → Prop} {a : α} {b : β} (h : p a → q b) :
-    ind p a ≤ ind q b := by
-  classical
-  unfold ind
-  by_cases hp : p a
-  · rw [if_pos hp, if_pos (h hp)]
-  · rw [if_neg hp]; split_ifs <;> norm_num
 
 open Classical in
 /-- **Knowledge soundness of one plain Flock table for the circuit relation.** For every prover `σ` of the

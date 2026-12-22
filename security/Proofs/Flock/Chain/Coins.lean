@@ -65,7 +65,7 @@ noncomputable def embed : (g : Game α) → (s : Strategy g) → Tape g s → Co
 theorem play_embed : ∀ (g : Game α) (s : Strategy g) (t : Tape g s), play g s (embed g s t) = Tape.out g s t
   | .ret _, _, _ => rfl
   | .send _ k, s, t => by
-      simp only [play, embed, dif_pos, cast_eq]
+      simp only [play, embed, ↓reduceDIte, cast_eq]
       exact play_embed (k s.1) s.2 t
   | @Game.coin _ C _ _ k, s, t => play_embed (k t.1) (s t.1) (t.2 t.1)
 
@@ -109,7 +109,7 @@ theorem mean_apply {ι : Type} [Fintype ι] [DecidableEq ι] {T : ι → Type} [
     [∀ i, Nonempty (T i)] (i : ι) (f : T i → ℝ) :
     mean (fun h : (j : ι) → T j => f (h i)) = mean f := by
   rw [← mean_equiv (Equiv.piSplitAt i T).symm, mean_prod]
-  simp only [Equiv.piSplitAt_symm_apply, dif_pos]
+  simp only [Equiv.piSplitAt_symm_apply, ↓reduceDIte]
   unfold mean
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
   have hpos : (0 : ℝ) < Fintype.card ((j : { j // j ≠ i }) → T j) := by
@@ -134,8 +134,8 @@ theorem expect_eq_mean (f : α → ℝ) : ∀ (g : Game α) (s : Strategy g),
   | .send _ k, s => expect_eq_mean f (k s.1) s.2
   | @Game.coin _ C iF _ k, s => by
       classical
-      letI : ∀ c, Fintype (Tape (k c) (s c)) := fun c => Tape.instFintype (k c) (s c)
-      haveI : ∀ c, Nonempty (Tape (k c) (s c)) := fun c => ⟨Tape.arb (k c) (s c)⟩
+      let _ : ∀ c, Fintype (Tape (k c) (s c)) := fun c => Tape.instFintype (k c) (s c)
+      have _ : ∀ c, Nonempty (Tape (k c) (s c)) := fun c => ⟨Tape.arb (k c) (s c)⟩
       show (∑ c : C, expect f (k c) (s c)) / Fintype.card C = _
       rw [Finset.sum_congr rfl fun c _ => expect_eq_mean f (k c) (s c)]
       refine (mean_pair (T := fun c => Tape (k c) (s c)) fun c t => f (Tape.out (k c) (s c) t)).symm.trans ?_
@@ -151,6 +151,14 @@ theorem expectN_eq_mean (g : Game α) (s : Strategy g) : ∀ (K : ℕ) (F : List
       rw [← mean_equiv (Fin.consEquiv fun _ => Tape g s), mean_prod]
       refine mean_congr fun t => mean_congr fun ts => ?_
       simp [Fin.consEquiv, List.ofFn_succ]
+
+theorem ind_le_ind {α β : Type} {p : α → Prop} {q : β → Prop} {a : α} {b : β} (h : p a → q b) :
+    ind p a ≤ ind q b := by
+  classical
+  unfold ind
+  by_cases hp : p a
+  · simp [hp, h hp]
+  · simp only [hp, ite_false]; split_ifs <;> norm_num
 
 /-! ## Facts of every output -/
 
@@ -169,7 +177,7 @@ theorem Game.All.bind {p : β → Prop} {f : α → Game β} (hf : ∀ a, Game.A
 theorem Game.All.play {p : α → Prop} : ∀ {g : Game α}, Game.All p g → ∀ (s : Strategy g) (c : Coins g),
     p (FlockChain.play g s c)
   | .ret _, h, _, _ => h
-  | .send _ k, h, s, c => Game.All.play (h s.1) s.2 (c s.1)
+  | .send _ _, h, s, c => Game.All.play (h s.1) s.2 (c s.1)
   | @Game.coin _ C _ _ k, h, s, c =>
     let c' : C × ((x : C) → Coins (k x)) := c
     Game.All.play (h c'.1) (s c'.1) (c'.2 c'.1)
