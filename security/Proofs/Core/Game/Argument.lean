@@ -19,8 +19,8 @@ quantified over statements inside, whose prover, coins and extractor are each on
 * `RerunSound`: the bound of that extractor for a named `answer`, with no extractor quantified.
   `RerunSound.of_expectN` proves it from a bound on `K` independent runs and a fresh one, the form a rewinding
   argument proves; `RerunSound.knowledgeSound` and `RerunSound.knowledgeSoundAt` read it as knowledge soundness.
-* `SoundAt.mono`, `RerunSound.map`, `KnowledgeSoundAt.filterMap`, `KnowledgeSoundAt.map`: a second statement or relation read
-  through the first, at the same error.
+* `SoundAt.mono`, `RerunSound.map`, `KnowledgeSoundAt.filterMap`, `KnowledgeSoundAt.map`: a second statement
+  or relation read through the first, at the same error.
 -/
 
 set_option autoImplicit false
