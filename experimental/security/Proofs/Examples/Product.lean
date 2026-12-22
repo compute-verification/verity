@@ -155,11 +155,12 @@ local instance : NeZero helpedCircuit.size := ⟨by decide⟩
 def formed (w : Run) : Bits 1 := fun _ => product w.1 w.2.1 w.2.2
 def all : Run → Prop := fun _ => True
 
-private theorem aligned (w : Run) :
-    (path w).outputs = (path (false,false,false)).outputs ∧
-    (helpedPath w).outputs = (helpedPath (false,false,false)).outputs := by
-  obtain ⟨a,b,s⟩ := w
-  cases a <;> cases b <;> cases s <;> decide +kernel
+/-- Neither program branches, and each receives and sends in one
+    pattern. The gates and the output positions then cannot move. -/
+private theorem aligned (u w : Run) :
+    (path u).outputs = (path w).outputs ∧ (helpedPath u).outputs = (helpedPath w).outputs :=
+  ⟨((accepted u).2.2.1.unrolled (show honest.straight from trivial) (accepted w).2.2.1 rfl).2,
+    ((accepted u).2.2.2.unrolled (show helped.straight from trivial) (accepted w).2.2.2 rfl).2⟩
 
 /-- **The verdict locates the formed product.** In both unrollings one
     output gate carries it on every run, by the position of a reply bit. -/
@@ -171,10 +172,10 @@ theorem located :
     turn_outgoing audit "P" (history w) rfl rfl (by simp [history])
   exact ⟨replies_match ⟨(false,false,false),trivial⟩ (fun w _ => (accepted w).2.2.1) (by decide)
       formed (fun w _ => sent w)
-      (fun u w _ _ => ⟨(aligned u).1.trans (aligned w).1.symm,rfl⟩),
+      (fun u w _ _ => ⟨(aligned u w).1,rfl⟩),
     replies_match ⟨(false,false,false),trivial⟩ (fun w _ => (accepted w).2.2.2) (by decide)
       formed (fun w _ => sent w)
-      (fun u w _ _ => ⟨(aligned u).2.trans (aligned w).2.symm,rfl⟩)⟩
+      (fun u w _ _ => ⟨(aligned u w).2,rfl⟩)⟩
 
 /-- **Positive.** Hold the data fixed and the product still changes with
     the salt. Hold everything delivered from the salt on fixed and it still

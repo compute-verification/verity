@@ -309,12 +309,13 @@ theorem tile_sampling {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bi
     revert b
     decide
 
-/-- **Credit.** A family E of realized runs of one program with one
-    unrolling. For each listed tile take the low bit of its formed word.
-    If those bits separate from the inputs delivered before gate `cut`
-    and from those delivered after, and pairwise from each other, then
-    supplying them replaces one computed gate of C_P per tile throughout
-    E. A verdict gives none of the three premises. -/
+/-- **Credit.** A family E of realized runs of one branch-free program
+    that receives and sends in one pattern. For each listed tile take
+    the low bit of its formed word. If those bits separate from the
+    inputs delivered before gate `cut` and from those delivered after,
+    and pairwise from each other, then supplying them replaces one
+    computed gate of C_P per tile throughout E. A verdict gives none of
+    these premises. -/
 theorem credit {n k : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool)
     (P : Program Op n) {W : Type} (E : W → Prop) (w₀ : W) (first : E w₀)
     (t : W → RunInputs Input n) (m : W → Rounds.History) (h : W → Program.History Op k)
@@ -323,7 +324,10 @@ theorem credit {n k : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k 
       (m w) 37 ⟨k,h w⟩)
     (salted : ∀ w, E w → ∃ xs, (m w)[4]?.join = some xs)
     (sent : ∀ w, E w → (m w)[9]?.join = some (List.ofFn (formed w)))
-    (unrolled : ∀ w, E w → (h w).gate = (h w₀).gate ∧ (h w).outputs = (h w₀).outputs ∧
+    (straight : P.straight)
+    (pattern : ∀ w, E w →
+      (events ((turns direct "P" (m w)).take 37) (t w).fresh).map Event.shape =
+        (events ((turns direct "P" (m w₀)).take 37) (t w₀).fresh).map Event.shape ∧
       offset direct "P" (m w) 9 = offset direct "P" (m w₀) 9)
     (tiles : List (Fin 4)) (cut : Nat)
     (later : ∀ i ∈ tiles, ∃ a b, E a ∧ E b ∧
@@ -337,6 +341,8 @@ theorem credit {n k : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k 
         (fun w (i : Fin 4) => formed w ⟨16*i.val,by omega⟩) tiles)
       ⟶[eval, E, ((h w₀).circuit.computedGates.length - tiles.length)] (fun w => (h w).value) := by
   let low := fun w (i : Fin 4) => formed w ⟨16*i.val,by omega⟩
+  have unrolled (w : W) (hw : E w) : (h w).gate = (h w₀).gate ∧ (h w).outputs = (h w₀).outputs :=
+    (real w hw).unrolled straight (real w₀ first) (pattern w hw).1
   have wire : (direct[9]?).map (fun r => (r.party,r.dependencies)) = some ("P",[4]) := by
     with_unfolding_all rfl
   obtain ⟨r,atRound,eq⟩ := Option.map_eq_some_iff.mp wire
@@ -350,8 +356,8 @@ theorem credit {n k : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k 
   have located : Matches E (fun w => (h w).value) (fun w => formed w)
       (fun _ => True) (fun _ => True) :=
     replies_match ⟨w₀,first⟩ real (by decide) formed turn fun u w hu hw =>
-      ⟨(unrolled u hu).2.1.trans (unrolled w hw).2.1.symm,
-        (unrolled u hu).2.2.trans (unrolled w hw).2.2.symm⟩
+      ⟨(unrolled u hu).2.trans (unrolled w hw).2.symm,
+        (pattern u hu).2.trans (pattern w hw).2.symm⟩
   have computed : Matches E (fun w => (h w).value) low (· ∈ (h w₀).circuit.computedGates) (· ∈ tiles) := by
     have sided := (located.project (fun i : Fin 4 => (⟨16*i.val,by omega⟩ : Fin (4*16)))
       (target := low) (keep := (· ∈ tiles)) (fun _ _ => trivial)
