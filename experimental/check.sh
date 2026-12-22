@@ -77,7 +77,7 @@ esac
 # The argument lane sits on top of Core: the generic argument properties,
 # the relation for one circuit against commitments, and SPOT over it.
 argument=(security/Definitions/Argument security/Definitions/Protocols/Circuit)
-relation=(security/Proofs/Protocols/{Circuit,Embedding,Binding})
+relation=(security/Proofs/Interact security/Proofs/Protocols/{Circuit,Embedding,Binding})
 sampled=(evidence/Examples/Circuit security/Proofs/Accounting/Compute/{Argument,Binding} evidence/Examples/Binding)
 case "${1:-}" in
   --definitions) modules+=("${argument[@]}") ;;

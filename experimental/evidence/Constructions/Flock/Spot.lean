@@ -256,7 +256,7 @@ theorem setting_eq {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k :
     repository's verifier accepted the record written from Flock's messages
     for the statement set up for that child alone: `setting` on the two
     commitments, i and k. -/
-theorem protocol_accepted {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
     (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.rounds.length]?.join = some [true]) :
     ∃ d c m e rest stageOne first stageTwo i k s,
       r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: m :: e :: rest) ∧
@@ -266,7 +266,7 @@ theorem protocol_accepted {reply : Reply Ask} {h : Rounds.History} (honest : Fol
         Plain.setup s.profile s.sample = .ok (spec,t) ∧
         _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
   rw [r.protocol_eq] at ran
-  obtain ⟨ms,read,ok⟩ := (verdict_one_of honest ran).mp one
+  obtain ⟨ms,read,ok⟩ := (Rounds.verdict_one_of honest ran).mp one
   cases e : r.decision ms with
   | error => rw [e] at ok; cases ok
   | ok =>
@@ -290,11 +290,11 @@ theorem protocol_accepted {reply : Reply Ask} {h : Rounds.History} (honest : Fol
         bytes,proofs,text,spec,t,flock⟩
 
 /-- An omitted commitment, challenge or Flock message leaves no verdict. -/
-theorem protocol_absent {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
     (ran : Rounds.Protocol.interact r.protocol reply = .ok h)
     {i : Nat} (lt : i < r.rounds.length) (omitted : h[i]?.join = none) : h[r.rounds.length]?.join = none := by
   rw [r.protocol_eq] at ran
-  refine verdict_absent_of honest ran ?_ omitted
+  refine Rounds.verdict_absent_of honest ran ?_ omitted
   simp only [reads, List.mem_append, List.mem_range'_1]
   rw [r.length] at lt
   by_cases small : i < 4

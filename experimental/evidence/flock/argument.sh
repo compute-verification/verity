@@ -23,7 +23,7 @@ trap 'rm -rf "$work"' EXIT
   Flock.WitnessZk:c.o.export | tail -1)
 . evidence/native.sh
 for m in verity/protocols/{Message,Encoding,Round} verity/circuits/Description \
-    verity/runtime/Runtime security/Definitions/Protocols/Circuit \
+    verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/Circuit \
     verity/protocols/proof/SPOT evidence/Constructions/Subset \
     evidence/Constructions/Flock/{Frames,Rounds,Plain,Session,Layout,Statement,Spot}; do
   compile "$m"
