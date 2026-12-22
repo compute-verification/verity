@@ -1,115 +1,123 @@
-import Proofs.Flock.Argument.Complete.Coins
+import Proofs.Flock.Argument.Complete.Decision
 import Proofs.Flock.Argument.Complete.Run
-import Proofs.Flock.Claims.Scope.Tables
+import Proofs.Flock.Argument.Headline
 
 /-!
-# Completeness at Core's run, from three named hypotheses
+# Completeness of the plain argument at Core's run, from what is left to prove
 
-`complete_of_setting`: for a setting `s` with its statement `t`, on every hidden-value assignment that
-satisfies the table's block R1CS (`Traced`), at every nonce and tape, Core's run against the honest replies
-(`honestReply`) ends with the verdict one with probability at least `1 − 2·(t.m − 13)/2^128` over the live
-coins. The loss is the outer coins alone: a zerocheck outer coin equal to one, at which the honest prover's
-residual round has no inverse (`residualStep`'s `(1 + req)⁻¹`) and the verifier's zerocheck refuses.
+`complete_of_setting`: for a setting `Session.setting` builds, Core's run against the honest replies is accepted
+on every witness that satisfies the table's statement (`Traced`), at every first message of its turn's length,
+except with probability `2 (m - 13) / 2^128` over the live coins: the probability that a zerocheck outer coin is
+one (`pr_outerOne_le`). It rests on the coin bound, on the run read as one session (`accepts_honest_verify`), and
+on four named statements about the honest session, each **unproved** and taken as a hypothesis:
 
-**It is conditional.** The bound on the outer coins is proved (`outerBound`, `Complete/Coins.lean`). Its three
-hypotheses are stated below as propositions and none is proved here:
+* `SessionRuns`: the honest session returns, sends one body per round, and its proof files fit their frames.
+* `SampleReads`: `Plain.verify`'s comparison of the record's sample with the setting's returns true. The
+  comparison is `BEq (Option Json)`, whose `Json` instance is an opaque `partial def`: no proof evaluates it.
+* `KernelAccepts`: `Flock.verify` accepts the record and the proof files, where no outer coin is one.
+* `AfterAccepts`: the refusals `Plain.verify` runs after `Flock.verify` pass on that record.
 
-* `HonestVerifies`: outside those coins, the executable's check accepts the honest record and proof files.
-  This is the mathematics of completeness and most of the work.
-* `FramesDecide`: the verifier's decision on the honest messages is that check: the two frames decode to the
-  proof files and the record is the one written from the messages.
-* `RunDecides`: Core's run against the honest replies is accepted when the decision accepts the honest
-  messages.
-
-Everything the hypotheses mention is computed by a named function of the live coins: `honestMessages`,
-`honestProofs`, `honestText`.
+`verify_of` is `Plain.verify`'s accept from its four steps.
 -/
 
 set_option autoImplicit false
 
 namespace FlockArgument
 
-open Verity.Flock.Argument FlockDeploy
+open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
+open FlockDeploy (sha512)
 open Rounds (Message)
-open _root_.Flock.Readable (Tab zOf)
 
-/-- **The hidden values satisfy the table's statement**: the table's block R1CS holds of them. -/
+/-- **The witness satisfies the table's statement**: the hidden values, read as the table's witness, satisfy
+the model statement of `t`, the one soundness at Core's run is about (`Scope.statement`). -/
 def Traced (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) : Prop :=
-  ∃ h : (Tab.ofStmt t).Ok, ((Tab.ofStmt t).toModel h).Satisfies (zOf 1 w 0 t.m)
+  ∃ wf : StmtWF t, (stmtOf t wf (regionsOf t)).Satisfies (_root_.Flock.Readable.zOf 1 w 0 t.m)
 
-/-- **The first `n` messages of the run** of a prover at the live coins `ω`: the verifier's coins at its
-positions (`coinAt`), the prover's reply to all the earlier messages elsewhere; absent as soon as the prover
-sends nothing or stops, as Core's run then has no verdict. -/
-def transcript (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) :
-    ℕ → Option (List Message)
-  | 0 => some []
-  | n + 1 => (transcript s first prover ω n).bind fun xs =>
-      ((coinAt s first ω n).orElse fun _ => replyTo prover n (some xs)).map fun x => xs ++ [x]
+/-- The refusals `Plain.verify` runs after `Flock.verify`, on a record. -/
+def afterOf (p : Plain.Profile) (sample : Lean.Json) (t : _root_.Flock.Stmt) (record : String) :
+    _root_.Flock.V Unit :=
+  let i := p.files
+  let parsed := _root_.Flock.ProvedScope.circuitOf i.tags i.circuitFile i.tables
+  let ks := if i.tags.hiddenOutputs then parsed else _root_.Flock.HmOut.parse i.tags i.circuitFile i.tables
+  _root_.Flock.Refusals.after (_root_.Flock.ProvedScope.checkOf parsed i.tags false i.publicFile i.count false false)
+    false false i.tags i.tags #[(_root_.Flock.Setup.ofCircuit t).m] (some (_root_.Flock.norm sample)) (pure ())
+    i.program parsed ks
+    (i.program.map _root_.Flock.ProvedScope.programDigest) record (pure ()) false i.publicFile i.count
+    (some (.tree (_root_.Flock.Zk.coinSpec #[i.tags.table])))
 
-variable (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (first : Message)
+/-- **`Plain.verify` accepts when its four steps do**: the sample comparison, the setup, `Flock.verify` and the
+refusals after it. -/
+theorem verify_of {p : Plain.Profile} {sample : Lean.Json} {record : String} {proofs : Array ByteArray}
+    {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
+    (hD : (_root_.Flock.Witness.recordDraw record == some (_root_.Flock.norm sample)) = true)
+    (hs : Plain.setup p sample = .ok (spec, t))
+    (hK : _root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] record proofs = .ok ())
+    (hR : afterOf p sample t record = .ok ()) :
+    Plain.verify p sample record proofs = .ok () := by
+  unfold Plain.verify
+  simp only [hs, bind, Except.bind, pure, Except.pure]
+  rw [ite_eq_left hD, hK]
+  exact hR
 
-/-- **The honest messages** at the live coins `ω`: every message of the run against `honestReply`, none
-where the honest prover stops. -/
-def honestMessages (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : List Message :=
-  (transcript s first (honestReply H s t w ρ) ω s.schedule.turns.length).getD []
+/-- The record written from the honest run's bytes and the session's two proof files. -/
+def honestRecord (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape)
+    (first : Message) (ω : Live s) : _root_.Flock.V String :=
+  record s (honestBytes sha512 s t w ρ first ω) (honestSession sha512 s t w ρ ω).files
 
-/-- The honest prover sends every message at the live coins `ω`. -/
-def honestSends (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : Prop :=
-  (transcript s first (honestReply H s t w ρ) ω s.schedule.turns.length).isSome = true
+/-- **The honest session runs** (unproved): on a witness that satisfies the statement, at every tape and live
+coins, the session returns its record and proof files, sends the link message and one body per round of the
+schedule, its link message holds a root, and each proof file fits its frame of `s.schedule.bound` bytes. -/
+def SessionRuns (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
+  ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.Tape) (ω : Live s), Ran s (honestSession sha512 s t w ρ ω)
 
-/-- **The honest proof files** at the live coins `ω`: the session's, at the coins the honest messages hold;
-none where the session stops. -/
-def honestProofs (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : Array ByteArray :=
-  match (FlockComplete.sessionS H (answers (honestMessages H s t first w ρ ω)) s.spec #[t] w ρ.2).1 with
-  | .ok (_, proofs) => proofs
-  | .error _ => #[]
+/-- **The record's sample compares equal to the setting's** (unproved, and not provable as the executable
+stands): on the honest record, `Plain.verify`'s `Witness.recordDraw record == some (norm sample)` returns true. -/
+def SampleReads (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
+  ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (text : String),
+    honestRecord s t w ρ first ω = .ok text →
+      (_root_.Flock.Witness.recordDraw text == some (_root_.Flock.norm s.sample)) = true
 
-/-- **The record the verifier writes from the honest messages** and the honest proof files. -/
-def honestText (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : _root_.Flock.V String :=
-  match bytes (honestMessages H s t first w ρ ω) with
-  | some m => record s m.toArray (honestProofs H s t first w ρ ω)
-  | none => .error "a message is not a whole number of bytes"
+/-- **`Flock.verify` accepts the honest record and proof files** (unproved): on a witness that satisfies the
+statement, at every tape, every first message of its turn's length and every live coins at which no zerocheck
+outer coin is one, the record is written and `Flock.verify` accepts it with the session's two proof files. -/
+def KernelAccepts (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
+  ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.Tape) (first : Message), first.length = 8 * 320 - 1 →
+    ∀ ω : Live s, ¬ outerOne s t ω →
+      (honestRecord s t w ρ first ω >>= fun text =>
+        _root_.Flock.verify s.spec #[_root_.Flock.Setup.ofCircuit t] text
+          (honestSession sha512 s t w ρ ω).files) = .ok ()
 
-/-- **Unproved: the honest prover sends every message and the executable's check accepts the honest record
-and proof files** outside the outer coins, on every hidden-value assignment that satisfies the table's
-statement, at every nonce and tape. The check is `Plain.verify`: `Flock.verify` on the table set up for the
-sample, then the refusals after it. -/
-def HonestVerifies : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.Tape) (ω : Live s), ¬ outerOne s t ω →
-    honestSends H s t first w ρ ω ∧
-      (honestText H s t first w ρ ω >>= fun text =>
-        Verity.Flock.Plain.verify s.profile s.sample text (honestProofs H s t first w ρ ω)) = .ok ()
+/-- **The refusals after `Flock.verify` pass on the honest record** (unproved). -/
+def AfterAccepts (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
+  ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.Tape) (first : Message), first.length = 8 * 320 - 1 →
+    ∀ (ω : Live s) (text : String), honestRecord s t w ρ first ω = .ok text →
+      afterOf s.profile s.sample t text = .ok ()
 
-/-- **Unproved: the decision on the honest messages is that check.** Where the check accepts the honest
-record and proof files, `decision` accepts the honest messages: its two frames decode to those proof files
-and it writes that record. -/
-def FramesDecide : Prop :=
-  ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s),
-    (honestText H s t first w ρ ω >>= fun text =>
-      Verity.Flock.Plain.verify s.profile s.sample text (honestProofs H s t first w ρ ω)) = .ok () →
-    (decision s (honestMessages H s t first w ρ ω)).isOk = true
-
-/-- **Unproved: Core's run against the honest replies is accepted when the honest prover sends every message
-and the decision accepts them**, at a first message of the width the first coin turn draws. -/
-def RunDecides : Prop :=
-  first.length = 8 * 320 - 1 →
-    ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s),
-      honestSends H s t first w ρ ω → (decision s (honestMessages H s t first w ρ ω)).isOk = true →
-        accepts s (honestReply H s t w ρ) first ω
-
-variable {H s t first}
-
-/-- **Completeness at Core's run, conditional on the three hypotheses.** At a first message of the first coin
-turn's width, on every hidden-value assignment satisfying the table's statement and every nonce and tape,
-Core's run against the honest replies ends with the verdict one with probability at least
-`1 − 2·(t.m − 13)/2^128` over the live coins. That bound is the only loss: it is the probability that a
-zerocheck outer coin is one, where the verifier's zerocheck refuses the honest proof. A first message of
-another width is refused by the first coin turn, and no run is accepted there. -/
-theorem complete_of_setting (hfirst : first.length = 8 * 320 - 1)
-    (hverify : HonestVerifies H s t first) (hframes : FramesDecide H s t first)
-    (hrun : RunDecides H s t first) :
-    RunComplete s (Traced t) (honestReply H s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128) :=
-  RunComplete.of_refused (outerOne s t) (outerBound s t) fun w hw ρ ω hω =>
-    hrun hfirst w ρ ω (hverify w hw ρ ω hω).1 (hframes w ρ ω (hverify w hw ρ ω hω).2)
+/-- **Completeness of the plain argument at Core's run**, from the four statements left to prove. Hypotheses:
+`Session.setting` built the setting `s` (`h`), whose profile's tags are the plain circuit profile's class (`hT`)
+with one table (`hc`). Then, for the statement `t` the setup returned: if the honest session runs
+(`SessionRuns`), the record's sample compares equal (`SampleReads`), `Flock.verify` accepts where no outer coin is
+one (`KernelAccepts`) and the later refusals pass (`AfterAccepts`), then at every first message of its turn's
+length, on every witness that satisfies the statement and every tape, Core's run against the honest replies is
+accepted with probability at least `1 - 2 (m - 13) / 2^128` over the live coins. A first message of another
+length is not delivered and no run at it is accepted (`RunComplete.one_le_of_refused`). -/
+theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      (SessionRuns s t → SampleReads s t → KernelAccepts s t → AfterAccepts s t →
+        ∀ first : Message, first.length = 8 * 320 - 1 →
+          RunComplete s (Traced t) (honestReply sha512 s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128)) := by
+  obtain ⟨t, sch, hs, -, hp, hw⟩ := setting_schedule h
+  have hp2 : s.schedule.points = 2 := hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1
+  refine ⟨t, hs, fun hS hD hK hR first hfirst => ?_⟩
+  refine RunComplete.of_refused (outerOne s t) (pr_outerOne_le s t) fun z hz x ω hω => ?_
+  refine (accepts_honest_verify hp2 hw hfirst (hS z hz x ω)).2 ?_
+  have hk := hK z hz x first hfirst ω hω
+  unfold honestRecord at hk
+  cases hrec : record s (honestBytes sha512 s t z x first ω) (honestSession sha512 s t z x ω).files with
+  | error e => rw [hrec] at hk; cases hk
+  | ok text =>
+    rw [hrec] at hk
+    exact ⟨text, rfl, verify_of (hD z x first ω text hrec) hs hk (hR z hz x first hfirst ω text hrec)⟩
 
 end FlockArgument

@@ -346,13 +346,6 @@ theorem protocol_turn {k : ℕ} {t : Turn} (ht : r.schedule.turns[k]? = some t) 
   rw [List.getElem?_append_left (by rw [interaction_length]; exact lt)]
   simp [interactionFrom, List.getElem?_map, List.getElem?_zipIdx, ht]
 
-theorem mapM_some {α β : Type} {f : α → Option β} (g : α → β) : ∀ {l : List α}, (∀ a ∈ l, f a = some (g a)) →
-    l.mapM f = some (l.map g)
-  | [], _ => rfl
-  | a :: l, h => by
-    rw [List.mapM_cons, h a (List.mem_cons_self ..), mapM_some g fun b hb => h b (List.mem_cons_of_mem _ hb)]
-    rfl
-
 
 theorem dispatch_some {rd : Rounds.Round Ask} {f : List Message → Except String (Option Message)}
     {read : ℕ → Option Message} {xs : List Message} (e : rd.dependencies.mapM read = some xs) :
