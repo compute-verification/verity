@@ -29,4 +29,149 @@ theorem accepts_run (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : P →
   simp only [accepts, run, List.length_map, true_and, mem_zip_map]
   exact ⟨fun h j hj => h _ ⟨j, hj, rfl⟩, fun h _ ⟨j, hj, eq⟩ => eq ▸ h j hj⟩
 
+/-! ## Zero knowledge
+
+    The verifier's view of a run is the transcript: both stages of
+    commitments, its own two samples and each selected statement's base
+    transcript. The honest prover's private input and randomness are never
+    messages. -/
+
+variable {Dist : Type → Type} [Monad Dist] [LawfulMonad Dist]
+
+private theorem zipWith_map {A B C : Type} (f : A → B → C) (g : A → B) (l : List A) :
+    List.zipWith f l (l.map g) = l.map fun a => f a (g a) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => simp [ih]
+
+/-- Independent draws, one for each element, read through a function of
+    the element. -/
+private theorem mapM_zipWith {A B C D : Type} (f : A → B → C) (tape : Dist B) (l : List A) (k : List C → Dist D) :
+    ((l.mapM fun _ => tape) >>= fun ts => k (List.zipWith f l ts)) = (l.mapM fun a => f a <$> tape) >>= k := by
+  induction l generalizing k with
+  | nil => simp
+  | cons a l ih =>
+    simp only [List.mapM_cons, bind_assoc, pure_bind, List.zipWith_cons_cons, bind_map_left]
+    exact bind_congr fun t => ih fun bs => k (f a t :: bs)
+
+/-- Closeness of independent draws adds up over a list. -/
+theorem Closeness.mapM (c : Closeness Dist) {A B : Type} {e : Nat} (l : List A) (f g : A → Dist B)
+    (each : ∀ a ∈ l, c.close e (f a) (g a)) : c.close (l.length * e) (l.mapM f) (l.mapM g) := by
+  induction l with
+  | nil =>
+    simp only [List.mapM_nil, List.length_nil, Nat.zero_mul]
+    exact c.refl _
+  | cons a l ih =>
+    rw [List.mapM_cons, List.mapM_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
+    exact c.bind (each a List.mem_cons_self) fun b =>
+      c.mono (Nat.le_of_eq (Nat.add_zero _)) (c.bind (ih fun a h => each a (List.mem_cons_of_mem _ h))
+        fun bs => c.refl (pure (b :: bs)))
+
+/-- **What SPOT discloses beyond its commitments.** Over a base argument
+    that is special honest-verifier zero knowledge with error εB, the
+    view of the honest prover is simulated from the statement, the coins
+    and both stages of commitments, with error εB for each selected
+    statement. The leakage is the statement, the sampled indices, the base
+    coins and the commitments. Nothing is assumed of the commitments. -/
+theorem given_commitments (c : Closeness Dist) {εB n : Nat}
+    (relation : Statement → Witness → Prop) (honest : Statement → Witness → Tape → P)
+    (baseVerifier : Coins → V) (baseRun : P → V → Statement → T) (tape : Dist Tape)
+    (efficientB : (Statement × Coins → Dist T) → Prop)
+    (base : SHVZK relation honest baseVerifier baseRun tape efficientB (c.close εB))
+    (d : Design X C₁ S₁ C₂ S₂ J Statement) (h : Honest X W Tape₁ S₁ Tape₂ S₂ C₁ C₂ J Witness)
+    (valid : X → W → Prop)
+    (related : ∀ x w, valid x w → ∀ ρ₁ s₁ ρ₂ s₂, ∀ j ∈ d.selected x s₁ s₂,
+      relation (d.statement x (h.first x w ρ₁) s₁ (h.second x w ρ₁ s₁ ρ₂) s₂ j) (h.witness x w ρ₁ s₁ ρ₂ s₂ j))
+    (few : ∀ x s₁ s₂, (d.selected x s₁ s₂).length ≤ n)
+    (stages : Dist (Tape₁ × Tape₂)) (tapes : Dist (Tape₁ × Tape₂ × (J → Tape)))
+    (independent : ∀ x s₁ s₂, Independent tapes stages tape (d.selected x s₁ s₂)) :
+    Private (Auditor := Unit)
+      (fun _ (r : {xw : X × W // valid xw.1 xw.2} × (S₁ × S₂ × Coins)) =>
+        (fun ρ => run d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) (verifier baseVerifier r.2) r.1.1.1) <$> tapes)
+      (fun _ r => (fun a => ((r.1.1.1, r.2),
+        (h.first r.1.1.1 r.1.1.2 a.1, h.second r.1.1.1 r.1.1.2 a.1 r.2.1 a.2))) <$> stages)
+      (fun sim => ∃ proofs, efficientB proofs ∧ sim = fun leak => complete d proofs leak.1 leak.2)
+      (c.close (n * εB)) := by
+  obtain ⟨simB, fastB, closeB⟩ := base ()
+  intro _
+  refine ⟨_, ⟨simB, fastB, rfl⟩, fun r => ?_⟩
+  obtain ⟨⟨⟨x, w⟩, ok⟩, s₁, s₂, coins⟩ := r
+  -- The honest prover's messages on the randomness a of both stages.
+  let statement (a : Tape₁ × Tape₂) (j : J) := d.statement x (h.first x w a.1) s₁ (h.second x w a.1 s₁ a.2) s₂ j
+  let proof (a : Tape₁ × Tape₂) (j : J) (t : Tape) :=
+    baseRun (honest (statement a j) (h.witness x w a.1 s₁ a.2 s₂ j) t) (baseVerifier coins) (statement a j)
+  let view (cc : C₁ × C₂) (proofs : List T) : Transcript C₁ S₁ C₂ S₂ T := ⟨cc.1, s₁, cc.2, s₂, proofs⟩
+  let commitments (a : Tape₁ × Tape₂) : C₁ × C₂ := (h.first x w a.1, h.second x w a.1 s₁ a.2)
+  have real : (fun ρ => run d baseRun (h.prover d honest x w ρ) (verifier baseVerifier (s₁, s₂, coins)) x) <$> tapes =
+      stages >>= fun a => ((d.selected x s₁ s₂).mapM fun j => proof a j <$> tape) >>= fun proofs =>
+        pure (view (commitments a) proofs) := by
+    have shape : (fun ρ : Tape₁ × Tape₂ × (J → Tape) =>
+        run d baseRun (h.prover d honest x w ρ) (verifier baseVerifier (s₁, s₂, coins)) x) =
+        (fun q : Tape₁ × Tape₂ × List Tape => view (commitments (q.1, q.2.1))
+          (List.zipWith (proof (q.1, q.2.1)) (d.selected x s₁ s₂) q.2.2)) ∘
+          fun ρ => (ρ.1, ρ.2.1, (d.selected x s₁ s₂).map ρ.2.2) := by
+      funext ρ
+      simp only [Function.comp, zipWith_map]
+      rfl
+    have draws := independent x s₁ s₂
+    unfold Independent at draws
+    rw [shape, comp_map, draws]
+    simp only [map_bind, map_pure]
+    exact bind_congr fun a => mapM_zipWith (proof a) tape _ fun proofs => pure (view (commitments a) proofs)
+  have hybrid : c.close ((d.selected x s₁ s₂).length * εB)
+      (stages >>= fun a => ((d.selected x s₁ s₂).mapM fun j => proof a j <$> tape) >>= fun proofs =>
+        pure (view (commitments a) proofs))
+      (stages >>= fun a => complete d simB (x, s₁, s₂, coins) (commitments a)) :=
+    c.mono (by omega) (c.bind (c.refl stages) fun a => c.bind
+      (c.mapM (e := εB) _ _ _ fun j hj => by
+        have := closeB ⟨⟨(statement a j, h.witness x w a.1 s₁ a.2 s₂ j), related x w ok a.1 s₁ a.2 s₂ j hj⟩, coins⟩
+        rwa [pure_bind] at this)
+      fun proofs => c.refl (pure (view (commitments a) proofs)))
+  rw [← real] at hybrid
+  rw [bind_map_left]
+  exact c.mono (Nat.mul_le_mul_right _ (few x s₁ s₂)) hybrid
+
+/-- **SPOT preserves special honest-verifier zero knowledge.** Over a
+    base argument that is special honest-verifier zero knowledge with
+    error εB, and with both stages of commitments hiding with error εC
+    given the statement and the first sample, SPOT is special
+    honest-verifier zero knowledge with error εB for each selected
+    statement plus εC. Its simulator is `simulator`, built from the
+    commitment simulator and the base simulator: it is given the statement
+    and the coins, which fix the sampled indices and the shape of every
+    selected statement, and returns a whole transcript. The base tapes of
+    the selected statements must be independent draws. -/
+theorem shvzk (c : Closeness Dist) {εB εC n : Nat}
+    (relation : Statement → Witness → Prop) (honest : Statement → Witness → Tape → P)
+    (baseVerifier : Coins → V) (baseRun : P → V → Statement → T) (tape : Dist Tape)
+    (efficientB : (Statement × Coins → Dist T) → Prop)
+    (base : SHVZK relation honest baseVerifier baseRun tape efficientB (c.close εB))
+    (d : Design X C₁ S₁ C₂ S₂ J Statement) (h : Honest X W Tape₁ S₁ Tape₂ S₂ C₁ C₂ J Witness)
+    (valid : X → W → Prop)
+    (related : ∀ x w, valid x w → ∀ ρ₁ s₁ ρ₂ s₂, ∀ j ∈ d.selected x s₁ s₂,
+      relation (d.statement x (h.first x w ρ₁) s₁ (h.second x w ρ₁ s₁ ρ₂) s₂ j) (h.witness x w ρ₁ s₁ ρ₂ s₂ j))
+    (few : ∀ x s₁ s₂, (d.selected x s₁ s₂).length ≤ n)
+    (stages : Dist (Tape₁ × Tape₂)) (tapes : Dist (Tape₁ × Tape₂ × (J → Tape)))
+    (independent : ∀ x s₁ s₂, Independent tapes stages tape (d.selected x s₁ s₂))
+    (efficientC : (X × S₁ → Dist (C₁ × C₂)) → Prop)
+    (hides : Hiding (Value := {xw : X × W // valid xw.1 xw.2} × S₁) (fun v => (v.1.1.1, v.2))
+      (fun v ρ => (h.first v.1.1.1 v.1.1.2 ρ.1, h.second v.1.1.1 v.1.1.2 ρ.1 v.2 ρ.2)) stages efficientC
+      (c.close εC)) :
+    SHVZK valid (h.prover d honest) (verifier baseVerifier) (run d baseRun) tapes
+      (fun sim => ∃ commitments proofs, efficientC commitments ∧ efficientB proofs ∧
+        sim = simulator d commitments proofs)
+      (c.close (n * εB + εC)) := by
+  obtain ⟨_, ⟨simB, fastB, rfl⟩, closeB⟩ := given_commitments c relation honest baseVerifier baseRun tape efficientB
+    base d h valid related few stages tapes independent ()
+  obtain ⟨simC, fastC, closeC⟩ := hides ()
+  intro _
+  refine ⟨simulator d simC simB, ⟨simC, simB, fastC, fastB, rfl⟩, fun r => ?_⟩
+  have opened := closeB r
+  obtain ⟨⟨⟨x, w⟩, ok⟩, s₁, s₂, coins⟩ := r
+  have hidden := c.bind (closeC (⟨(x, w), ok⟩, s₁)) fun cc => c.refl (complete d simB (x, s₁, s₂, coins) cc)
+  rw [pure_bind, bind_map_left] at hidden
+  rw [bind_map_left] at opened
+  rw [pure_bind]
+  exact c.trans opened hidden
+
 end Verity.Security.Sampled

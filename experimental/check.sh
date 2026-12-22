@@ -89,12 +89,12 @@ esac
 # the relation for one circuit against commitments, and SPOT over it.
 argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled})
 relation=(security/Proofs/Interact security/Proofs/Protocols/{Circuit,Embedding,Binding,Sampled})
-sampled=(evidence/Examples/Circuit security/Proofs/Accounting/Compute/{Argument,Binding,Extraction} evidence/Examples/Binding)
+sampled=(evidence/Examples/Circuit security/Proofs/Accounting/Compute/{Argument,Binding,Extraction} evidence/Examples/{Binding,Hiding})
 case "${1:-}" in
   --definitions) modules+=("${argument[@]}") ;;
   --security|--review) modules+=("${argument[@]}" "${relation[@]}") ;;
   --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}")
-    files+=(evidence/Examples/{Circuit,Binding}.lean) ;;
+    files+=(evidence/Examples/{Circuit,Binding,Hiding}.lean) ;;
   --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}") ;;
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
