@@ -3,6 +3,7 @@ import Proofs.Flock.Chain.RefineDecode
 import Proofs.Flock.Chain.RefineRecord
 import Proofs.Flock.Chain.PlacedOutput
 import Proofs.Flock.Chain.PlacedPlain
+import Proofs.Flock.Claims.JsonNorm
 
 /-!
 # What Core's run of one plain table takes, from the executable's accepts
@@ -245,5 +246,50 @@ theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {
   obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun prover first hno =>
     (hP tb l htab hl).sound hgood prover first hno⟩⟩
+
+/-- Setup reads a sample only rebuilt, so the rebuilt sample sets up the same statement. -/
+theorem setup_norm (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) :
+    Verity.Flock.Plain.setup p (_root_.Flock.norm sample) = Verity.Flock.Plain.setup p sample := by
+  unfold Verity.Flock.Plain.setup
+  rw [FlockDeploy.norm_norm]
+
+/-- **The setting of the rebuilt sample** is the setting of the sample, holding the rebuilt sample. -/
+theorem setting_norm {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) :
+    setting p (_root_.Flock.norm sample) bound = .ok { s with sample := _root_.Flock.norm sample } := by
+  have key : setting p (_root_.Flock.norm sample) bound =
+      (setting p sample bound).map fun s => { s with sample := _root_.Flock.norm sample } := by
+    unfold setting
+    rw [setup_norm]
+    rcases Verity.Flock.Plain.setup p sample with e | ⟨spec, t⟩
+    · rfl
+    · simp only [bind, Except.bind, Except.map]
+      rcases hp : _root_.Flock.JsonParse.parse spec.hello with e | hello
+      · rfl
+      · simp only
+        rcases hr : _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + spec.points * t.regions.size) with
+          _ | r <;> rfl
+  rw [key, h]
+  rfl
+
+/-- **Soundness at the rebuilt sample, for a sample that decodes as a subset.** Where `Session.setting` accepts
+a sample whose rebuilt value decodes as a subset sample, the setting it builds of the rebuilt sample is `s`
+holding that value, and `sound_of_setting` holds of it with no hypothesis on the sample's form: a rebuilt
+value is well formed, and a well-formed value that decodes as a subset sample is printable. -/
+theorem sound_of_subset_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) {D : _root_.Flock.Draw.UnitSample} {k : ℕ}
+    (hD : _root_.Flock.Draw.UnitSample.ofJson (_root_.Flock.norm sample) = .ok D)
+    (hk : D.samplingDesign = .subset k) :
+    let s' : Setting := { s with sample := _root_.Flock.norm sample }
+    setting p (_root_.Flock.norm sample) bound = .ok s' ∧
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s'.profile s'.sample = .ok (s'.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s' t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+            Claims.Pr (accepts s' prover first) ≤
+              P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) :=
+  ⟨setting_norm h, sound_of_setting (setting_norm h) hT hc
+    (FlockComplete.JsonRT.good_subset (FlockDeploy.wf_norm sample) hD hk)⟩
 
 end FlockChain
