@@ -1,0 +1,19 @@
+# Experimental Verity as a Lean package with no dependencies, so the proof package (`security/Proofs`) can import its
+# Mathlib-free modules by their own names (`verity.*`, `security.*`). `check.sh` builds the same files with plain `lean`
+# and does not read this file.
+name = "verity_experimental"
+defaultTargets = ["ExperimentalDefinitions"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+# Core and the mathematical statements: what a construction states its theorems with.
+[[lean_lib]]
+name = "ExperimentalDefinitions"
+globs = ["verity.+", "security.Definitions.+"]
+
+# The standalone proofs and statements about code, built only when a module imports them.
+[[lean_lib]]
+name = "ExperimentalClaims"
+globs = ["security.Properties.+", "security.Proofs.+", "legacy.+"]
