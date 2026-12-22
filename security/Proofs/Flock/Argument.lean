@@ -40,17 +40,20 @@ import Proofs.Flock.Argument.Headline
 What is proved about the plain Flock argument as Core's rounds run it (`Rounds.Protocol.interact` on
 `Session.protocol`), from the table game up to the setting `Session.setting` builds.
 
-* `Table/`: one compiled table game under a leaf scheme. Its soundness, its extractor and knowledge soundness,
-  one extractor for a family of statements, and the errors' numbers at the deployed schedule.
+* `Table/`: one compiled table game under a leaf scheme. Its soundness (`sound`), its extractor and knowledge
+  soundness (`rerun_sound`, `knowledge_sound`), one extractor for a family of statements, the errors' prover
+  terms as collision finders (`soundError_le_found`, `knowledgeError_le_found`), the errors' numbers at the
+  deployed schedule, and what the verifier sees of a play (`Table/Path.lean`, for zero knowledge).
 * `Run/`: Core's run is a play of that game. The live coins as the game's coins, the record written from the
   run's messages read back, the retained rounds decoded, the strategy that follows a prover, and from them
   soundness and knowledge soundness at Core's run for a setting in scope (`Run/AtSetting.lean`).
 * `Statement/`: the executable's statement. `Plain.setup`'s accept gives the table and ports the executable
   reads (`Statement.table`, `Table.ports`), placed in the table game's statement with rows that open, and the
   table the verifier sets up for a selected child of a registration.
-* `Complete/`: the honest prover of the game through the simulation, and the honest reply function of Core's
-  rounds. **Completeness at Core's run is open**: `RunComplete` (`Complete/Run.lean`) is its statement and
-  `Complete/Reply.lean` says what a proof crosses.
+* `Complete/`: the honest prover of the game through the simulation, the honest reply function of Core's
+  rounds, the proof frames it writes read back (`Complete/Frames.lean`) and the setup it shares with the verifier
+  (`Complete/Setup.lean`). **Completeness at Core's run is open**: `RunComplete` (`Complete/Run.lean`) is its
+  statement and `Complete/Reply.lean` says what a proof crosses.
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run. It is a root of its own, since it imports Core's
   SPOT and cannot import the modules above that reach the deployed `Verity.SamplingDesign`.

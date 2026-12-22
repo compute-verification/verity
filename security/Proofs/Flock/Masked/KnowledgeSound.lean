@@ -11,7 +11,7 @@ relation `R` is reached through a map `f` of the witnesses of `T.S`, as for the 
 
 * **The extractor's answer** (`answer`): from the reruns' outputs, the level-0 oracle their verifying openings fill
   under the witness cap the first carries (`filledOracle`), then the first padded witness of that oracle that satisfies
-  `T.S` (the chain's `decodeWitness` over `listPadded`), read through `f`.
+  `T.S` (the plain table's `decodeWitness` over `listPadded`), read through `f`.
 * `rerun_sound`: `RerunSound` of the masked table for `answer`, with `B σ = ε_c⁻(σ) + runs·adv₀(σ) + N₀/(e·runs)`
   (`epsSZ`, `adv₀SZ`, `N₀ = 2^{logLen₀}`), for `runs ≥ 1`. `knowledge_sound` is its `Security.KnowledgeSound`.
 * **Assumptions**: `A.Correct`; none on the hash, whose collisions enter through `adv₀` and `ε_c⁻`'s fork terms.

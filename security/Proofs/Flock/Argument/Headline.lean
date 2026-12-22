@@ -8,15 +8,14 @@ import Proofs.Flock.Claims.JsonNorm
 
 `Premises s t tb l …` is what the executable accepted of a setting before any run: `Plain.setup`'s accept at
 the plain circuit profile's tag class (`PlainTags`), `Statement.table`'s and `Table.ports`' accepts, the
-setting's schedule and the statement's `fast100` levels. From it: the setting's `Scope` (`Premises.scope`), `hm96-sha512/v1` leaves and retained
-rounds, the executable's table placed in the scope's statement (`Premises.placed`) and its rows opening
+setting's schedule and the statement's `fast100` levels. From it: the setting's `Scope` (`Premises.scope`),
+`hm96-sha512/v1` leaves and retained rounds, the executable's table placed in the scope's statement (`Premises.placed`) and its rows opening
 (`Premises.opens`).
 
-`rerun_sound_ports` is the table game's knowledge soundness for the executable's statement at any leaf
-scheme, from `TableAccepted` and `Table.ports`' accept alone. `Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these, through
-`sound_at_setting` and `knowledge_sound_at_setting` (`Run/AtSetting.lean`): both take a printable sample, knowledge
-soundness also a plan that is the game's coins. `sound_of_setting` and `knowledge_sound_of_setting` are the
-two for a setting `Session.setting` builds, with every hypothesis an accept, the tag class, the sample's form
+`Premises.sound` and `Premises.knowledge_sound_family` are soundness and knowledge soundness at Core's run from
+these, through `sound_at_setting` and `knowledge_sound_family_at_setting` (`Run/AtSetting.lean`): both take a
+printable sample, knowledge soundness also a plan that is the game's coins. `sound_of_setting` and
+`knowledge_sound_of_setting` are the two for a setting `Session.setting` builds, with every hypothesis an accept, the tag class, the sample's form
 or the decidable `PlanAgrees`; `instance_of_setting` is what `Instance` (`TwoStage.lean`) asks of one selected
 statement.
 -/
@@ -28,37 +27,6 @@ namespace FlockArgument
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge
 open _root_.Flock (SessionSpec MerkleScheme PT_LOCAL Tags)
 open Rounds (Message History)
-
-section Table
-
-open Verity.Game FlockSoundness.Accounting
-
-variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D Sl : Type} [Inhabited D]
-
-/-- **The table's extractor is knowledge sound for the statement the executable states of it**, under any
-leaf scheme. The executable accepted the table (`TableAccepted`) and `Table.ports` returned `l` on it; the
-game's block R1CS `I.S` is `stmtOf` of the accepted statement (`hS`). At the salt addresses of the rows' salt
-columns, over a fresh run and `reruns ≥ 1` reruns of any prover `σ`, the verifier accepts while `answer`,
-read through the placement's witness map, is no witness of `t.statement l` with probability at most
-`ε_know(σ, reruns)`. -/
-theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
-    {cf pf : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
-    {st : Flock.Stmt} {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t)
-    (hS : I.S = Refine.stmtOf st (HiddenExec.setupHidden_wf a.setup).1 (Refine.regionsOf st))
-    {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
-    (reruns : ℕ) (hK : 1 ≤ reruns) :
-    ∃ salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m),
-      RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
-        (answer A H E Lf I.S I.sch (listAll A I.sch) ((hS.symm ▸ a.placed : Placed t I.S).witness l salt)) reruns
-        (fun σ => I.knowledgeError H E Lf σ reruns) := by
-  obtain ⟨salt₁, hopen₁⟩ := a.opens hl
-  obtain ⟨salt₂, hopen₂⟩ := hopen₁.cast hS.symm
-  exact ⟨salt₂, rerun_sound_table hA H E Lf I _ l salt₂ hopen₂ reruns hK⟩
-
-end Table
 
 /-- **The tag class of the plain circuit profile**: an untyped, flat statement with hidden outputs, `hm96`
 rows under `hm96-sha512/v1` leaves, whose session retains its rounds. `Tags.circuit` is one. -/
@@ -186,28 +154,6 @@ noncomputable def simulates
       (P.scope.table.openings H512 enc512 leaf512) :=
   FlockArgument.simulates s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs first hplan
     (recordReads hgood P.tables) P.hm96 (tapesDecode P.scope P.hm96 P.retain)
-
-open Classical in
-/-- **Knowledge soundness at Core's run, from the executable's accepts.** An extractor fixed before the prover
-reruns Core's run `reruns ≥ 1` times, and for every prover the run is accepted while the extractor's answer is
-no witness of `tb.statement l` with probability at most `ε_know(σ, reruns)`, at the table strategy that follows
-the prover; for a printable sample and a plan that is the game's coins (`hplan`). -/
-theorem knowledge_sound
-    (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
-      (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
-    (hgood : Claims.Json.Good s.sample) (first : Message) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    ∃ extract : (Fin reruns → Live s) →
-        Security.Extractor (Live s) (Except String History) (tb.statement l).Witness,
-      (∀ seed oracle, (extract seed).reruns oracle = reruns) ∧ ∀ prover : Rounds.Reply Ask,
-        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-            Accepted s (runAt s first prover r.1) ∧
-              ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
-                (tb.statement l).Holds Op.eval wit) ≤
-          P.scope.table.knowledgeError H512 enc512 leaf512
-            (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs prover first hplan).strategy reruns := by
-  obtain ⟨salt, hopen⟩ := P.opens
-  exact knowledge_sound_at_setting P.scope first hplan hgood P.tables P.hm96 P.retain P.placed l salt hopen
-    reruns hK
 
 open Classical in
 /-- **Knowledge soundness at Core's run, one extractor for every first message**, as Core's

@@ -350,38 +350,6 @@ theorem session_knowledge_sound {W : Type} (R : W → Prop)
   knowledge_sound_code execArith_correct H512 enc512 leaf512 sc.table R f hf (runAt s first) (Accepted s) sim reruns hK
 
 open Classical in
-/-- **Knowledge soundness at Core's run, as one event of the run.** For every prover `reply` and every first
-message of the verifier: over one uniform draw of the live coins `ω` and of the extractor's `reruns` coin vectors,
-the probability that Core's `Protocol.interact (protocol s)` ends with the verdict one at `ω` AND the extractor's
-answer is not a witness of the executable's statement `tb.statement l` is at most `ε_know(σ, reruns)`. A run that
-throws or leaves no verdict is in the same probability space and counts as not accepted. The prover is Core's
-arbitrary prover: any `reply`, a function of every message of the interaction it has observed. The extractor is
-fixed before the prover; it reruns Core's run exactly `reruns` times against the same prover and first message. -/
-theorem knowledge_sound_at_run {tb : Table} (p : Placed tb sc.table.S) (l : Security.Ports tb.circuit.Gate 1024)
-    (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m)) (hopen : RowsOpen p l salt)
-    (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512 leaf512) (·.accepted = true)
-      (sc.table.openings H512 enc512 leaf512)) (reruns : ℕ)
-    (hK : 1 ≤ reruns) :
-    ∃ extract : (Fin reruns → Live s) → Security.Extractor (Live s) (Except String History) (tb.statement l).Witness,
-      (∀ seed oracle, (extract seed).reruns oracle = reruns) ∧ ∀ prover : Rounds.Reply Ask,
-        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-            Accepted s (runAt s first prover r.1) ∧
-              ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
-                (tb.statement l).Holds Op.eval wit) ≤
-          sc.table.knowledgeError H512 enc512 leaf512 (sim.strategy prover) reruns := by
-  obtain ⟨E, hE, h⟩ := session_knowledge_sound sc first (fun wit => (tb.statement l).Holds Op.eval wit)
-    (p.witness l salt) (fun _ hz => p.holds l salt hopen hz) sim reruns hK
-  refine ⟨E (), fun seed oracle => hE () seed oracle, fun prover => ?_⟩
-  have := h prover ()
-  simp only [Security.Sound] at this
-  refine le_of_eq_of_le (congrArg Claims.Pr (funext fun r => propext ?_)) this
-  constructor
-  · rintro ⟨ha, hn⟩
-    exact ⟨ha, fun ⟨w', hw, hr⟩ => hn ⟨w', hw, hr⟩⟩
-  · rintro ⟨ha, hn⟩
-    exact ⟨ha, fun ⟨w', hw, hr⟩ => hn ⟨w', hw, hr⟩⟩
-
-open Classical in
 /-- **Knowledge soundness at Core's run, one extractor for every first message.** The verifier's first message
 is part of the statement, not a coin: it is sent before the prover's root, so the prover's strategy depends on
 it and the extractor's reruns hold it fixed. The prover holds a `reply` for each first message. -/

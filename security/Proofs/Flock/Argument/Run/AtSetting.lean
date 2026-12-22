@@ -5,8 +5,8 @@ import Proofs.Flock.Argument.Run.Decode
 /-!
 # Flock at Core's run, its three premises discharged
 
-`session_sound` and `knowledge_sound_run` at the record's own wire and digest and the deployed round decoder,
-with `RecordReads` (`recordReads`), `TapesDecode` (`tapesDecode`) and `Simulates` (`simulates`) proved. What is
+`session_sound` and `session_knowledge_sound_family` at the record's own wire and digest and the deployed round
+decoder, with `RecordReads` (`recordReads`), `TapesDecode` (`tapesDecode`) and `Simulates` (`simulates`) proved. What is
 left of a setting beside its `Scope` is stated in each theorem: the plan's coins are the game's (`Scope.plan_eq`
 gives it from the decidable `PlanAgrees`), the sample is a printable value, the spec's one table is the
 profile's, the leaves are `hm96-sha512/v1`, and the spec retains every round's bytes.
@@ -78,29 +78,6 @@ theorem sound_at_setting (hgood : Claims.Json.Good s.sample)
         (sc.strategy s.spec.dg (recordWire s.spec.mPts) hleaf (tapesDecode sc hleaf hretain) prover first) :=
   session_sound s.spec.dg (recordWire s.spec.mPts) sc hleaf (tapesDecode sc hleaf hretain) prover first
     (recordReads hgood htab) hno
-
-open Classical in
-/-- **Knowledge soundness at Core's run.** For every prover `reply` and every first message of the verifier: over
-one uniform draw of the live coins and of the extractor's `reruns ≥ 1` coin vectors, the probability that Core's
-`Protocol.interact (protocol s)` ends with the verdict one AND the extractor's answer is not a witness of the
-executable's statement `tb.statement l` is at most `ε_know(σ, reruns)`, at the table strategy that follows the
-prover. The extractor is fixed before the prover and reruns Core's run exactly `reruns` times. -/
-theorem knowledge_sound_at_setting
-    (hplan : repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan)
-    (hgood : Claims.Json.Good s.sample) (htab : s.spec.tables = #[s.profile.files.tags.table]) (hleaf : Hm96 t)
-    (hretain : s.spec.retainRounds = true) {tb : Table} (p : Placed tb sc.table.S)
-    (l : Security.Ports tb.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m))
-    (hopen : RowsOpen p l salt) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    ∃ extract : (Fin reruns → Live s) → Security.Extractor (Live s) (Except String History) (tb.statement l).Witness,
-      (∀ seed oracle, (extract seed).reruns oracle = reruns) ∧ ∀ prover : Rounds.Reply Ask,
-        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-            Accepted s (runAt s first prover r.1) ∧
-              ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
-                (tb.statement l).Holds Op.eval wit) ≤
-          sc.table.knowledgeError H512 enc512 leaf512
-            (tablePlay s.spec.dg (recordWire s.spec.mPts) sc sc.roundMsgs prover first hplan).strategy reruns :=
-  knowledge_sound_run s.spec.dg (recordWire s.spec.mPts) sc sc.roundMsgs first hplan (recordReads hgood htab) hleaf
-    (tapesDecode sc hleaf hretain) p l salt hopen reruns hK
 
 open Classical in
 /-- **Knowledge soundness at Core's run, one extractor for every first message**, as Core's
