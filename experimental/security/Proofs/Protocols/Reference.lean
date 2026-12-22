@@ -1,4 +1,4 @@
-import security.Proofs.Finite
+import security.Proofs.Counting
 
 /-! Fixing a reference from the runs themselves. Each run may exhibit a
     value for one commitment. Two runs exhibiting different values are a
@@ -19,20 +19,6 @@ def collide (value : R → Option X) (pair : R × R) : Prop :=
 
 /-- All ordered pairs of runs: the experiment run twice, independently. -/
 def twice (runs : List R) : List (R × R) := runs.flatMap fun r => runs.map (Prod.mk r)
-
-private theorem least (runs : List R) (d : R → Nat) (ok : R → Prop) (n : Nat) :
-    (∃ r ∈ runs, ok r ∧ d r ≤ n) → ∃ r ∈ runs, ok r ∧ ∀ s ∈ runs, ok s → d r ≤ d s := by
-  induction n with
-  | zero =>
-    rintro ⟨r, mem, good, zero⟩
-    exact ⟨r, mem, good, fun s _ _ => by omega⟩
-  | succ n ih =>
-    rintro ⟨r, mem, good, bound⟩
-    by_cases lower : ∃ s ∈ runs, ok s ∧ d s ≤ n
-    · exact ih lower
-    · refine ⟨r, mem, good, fun s hs gs => ?_⟩
-      have : ¬d s ≤ n := fun le => lower ⟨s, hs, gs, le⟩
-      omega
 
 private theorem pairs (value : R → Option X) (runs outer : List R) (m : Nat)
     (each : ∀ r ∈ outer, (value r).isSome → m ≤ hits runs (departs value (value r))) :
@@ -111,12 +97,8 @@ theorem mode_departs (value : R → Option X) (runs : List R) :
       (pairs value runs runs _ fun s hs gs => c.choose_spec.2.2 s hs gs)
     rintro s ⟨x, hx, _⟩
     simp [hx]
-  · have zero : hits runs (departs value (mode value runs)) = 0 := by
-      unfold hits
-      refine List.countP_eq_zero.mpr fun r mem => ?_
-      simp only [decide_eq_true_eq]
-      rintro ⟨x, hx, _⟩
-      exact any ⟨r, mem, by simp [hx]⟩
+  · have zero : hits runs (departs value (mode value runs)) = 0 :=
+      hits.zero runs fun r mem ⟨x, hx, _⟩ => any ⟨r, mem, by simp [hx]⟩
     simp [zero]
 
 end Verity.Security
