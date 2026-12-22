@@ -331,8 +331,8 @@ theorem sound (P : SpotProver) :
       (extracted P E).unexplained (fun _ => parent) [((), ())] (one P.first) (later P.second) (accepted P) = 0 ∧
       (¬incorrect two eval (fun g => some ((extracted P E).first [((), ())] (one P.first) g)) (fun _ : Unit => parent) () ∨
         hits runs (accepted P) ≤ 1) := by
-  obtain ⟨E, fast, bounded⟩ := two_stage_sound coverage (trials := [((), ())]) (ε := fun _ _ => 0)
-    (Reveal.sound relation) design () (fun _ _ => rfl) P
+  obtain ⟨E, fast, bounded⟩ := two_stage_sound coverage (Reveal.sound relation) design ()
+    (fun _ _ => rfl) P (trials := [((), ())]) (ε := fun _ _ => 0) (fun _ _ _ _ _ h => h)
     (reading P.first P.second) (refinement P.first P.second) (tables P.first P.second)
   have bounded : (extracted P E).Bounded (fun _ => parent) harm ⟨1, 2⟩ [((), ())] (one P.first) (later P.second)
       (accepted P) 0 := bounded

@@ -10,7 +10,8 @@ import security.Definitions.Argument
     what surviving them is worth, belong to the callers. -/
 set_option autoImplicit false
 namespace Verity.Security.Sampled
-variable {X W C₁ S₁ C₂ S₂ J Statement Witness P V Coins T Tape Tape₁ Tape₂ : Type}
+universe u
+variable {X W C₁ S₁ C₂ S₂ J Statement Witness V Coins T Tape Tape₁ Tape₂ : Type} {P : Type u}
 
 /-- Which base statements a pair of samples selects, and each statement
     as a function of the public messages. A design that read anything
@@ -22,7 +23,7 @@ structure Design (X C₁ S₁ C₂ S₂ J Statement : Type) where
 /-- A prover fixes its stage-one commitments before the first sample, its
     stage-two commitments given the first sample alone, and one base
     prover for each selected statement given both. -/
-structure Prover (C₁ S₁ C₂ S₂ J P : Type) where
+structure Prover (C₁ S₁ C₂ S₂ J : Type) (P : Type u) where
   first : C₁
   second : S₁ → C₂
   base : S₁ → S₂ → J → P

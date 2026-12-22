@@ -3,7 +3,8 @@ import security.Definitions.Protocols.Sampled
 /-! What SPOT over a base argument preserves. -/
 set_option autoImplicit false
 namespace Verity.Security.Sampled
-variable {X W C₁ S₁ C₂ S₂ J Statement Witness P V Coins T Tape Tape₁ Tape₂ : Type}
+universe u
+variable {X W C₁ S₁ C₂ S₂ J Statement Witness V Coins T Tape Tape₁ Tape₂ : Type} {P : Type u}
 
 private theorem mem_zip_map {A B : Type} (f : A → B) (l : List A) (p : A × B) :
     p ∈ l.zip (l.map f) ↔ ∃ a ∈ l, p = (a, f a) := by
