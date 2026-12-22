@@ -117,6 +117,14 @@ def expect (name : String) (c : Checked) (sent : Sent) (verdict : Bool) (reason 
 
 def refused (name reason : String) (s : Setting) (sent : Sent) : IO Unit := expect name (flock s) sent false reason
 
+/-- A challenge of another width: Core's round refuses it, so the run has
+    no verdict, and the decision behind the verdict refuses it as well. -/
+def unheard (name : String) (c : Checked) (sent : Sent) (reason : String) : IO Unit := do
+  let e := c.why sent
+  need ((← get (c.run sent)) == none) s!"{name}: expected no verdict"
+  need (e.startsWith reason) s!"{name}: unexpected reason {e.take 200}"
+  IO.println s!"absent  {name}\n          {e.take 150}"
+
 def flip (b : ByteArray) (i : Nat) : ByteArray := b.set! i (b[i]! ^^^ 1)
 
 /-- Refuse a statement before any message is sent. -/
@@ -481,9 +489,9 @@ def spot (x : Session) : IO Unit := do
     "SPOT: the stage-two commitment has another size"
   expect "SPOT: a stage-one commitment short of one entry" spot (sent.set! 0 (some (ofBytes (one.extract 128 one.size)))) false
     "SPOT: the stage-one commitment has another size"
-  expect "SPOT: a first challenge of another length" spot (sent.set! 1 (some (ofBytes (coins.push 0)))) false
+  unheard "SPOT: a first challenge of another length" spot (sent.set! 1 (some (ofBytes (coins.push 0))))
     "SPOT: the first challenge selects no block"
-  expect "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true])) false
+  unheard "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true]))
     "SPOT: the second challenge selects no child"
   for k in [0:sent.size] do
     let h ← get (play r.protocol (sent.set! k none))
