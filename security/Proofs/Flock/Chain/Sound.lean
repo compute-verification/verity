@@ -1,6 +1,7 @@
 import Proofs.Flock.Soundness.CompiledSound
 import Proofs.Flock.Chain.Relation
 import Proofs.Flock.Chain.Coins
+import Proofs.Flock.Chain.Embedding
 import security.Definitions.Goals
 
 /-!
@@ -47,7 +48,7 @@ uniform coins, the verifier accepts a circuit statement that has no witness with
 theorem sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
     (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : Ports C Blind width)
+    (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
     (commit : Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
     (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     (σ : Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) :
@@ -76,5 +77,30 @@ theorem sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkl
   refine (mean_le hpt).trans (le_of_eq_of_le ?_ (table_sound_compiled A hA H E S m k0 l₀ l₁ rest ext hsch hm
     ptLocal mPts hlay σ))
   rw [expect_eq_mean]
+
+open Classical in
+/-- **Ordinary soundness for a statement read inside the lowered one**: the verifier accepts while the
+caller's statement `s` has no witness with probability at most `ε_sound(σ)`. -/
+theorem sound_embedded (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
+    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
+    (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
+    (commit : Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
+    (hout : ∀ i k, Q.digest i k ∈ C.outputs)
+    {Op : ℕ → Type} {Dc : CircuitDescription Op} (eval : ∀ {n}, Op n → Bits n → Bool)
+    (s : Security.CircuitStatement Dc commit) (e : Security.Embedding s (statement Q commit) eval BoolOp.eval)
+    (σ : Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) :
+    Security.Sound
+      (fun c : Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) =>
+        (play _ σ c).accepted = true)
+      (fun _ => s)
+      (fun s => ¬∃ w, s.Holds eval w)
+      (fun ev => mean (fun t : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ =>
+          ind ev (embed _ σ t)) ≤
+        soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ) := by
+  show mean _ ≤ _
+  refine (mean_le fun t => ind_le_ind (q := fun c => (play _ σ c).accepted = true ∧
+    ¬∃ w, (statement Q commit).Holds BoolOp.eval w) fun h => ⟨h.1, e.no_witness h.2⟩).trans ?_
+  exact sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay L Q commit hC hpub hout σ
 
 end FlockChain
