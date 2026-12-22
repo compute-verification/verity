@@ -1,7 +1,7 @@
-import legacy.Verity
-import evidence.Constructions.Flock.Protocol
+import evidence.legacy.Verity
+import evidence.legacy.Constructions.Flock.Protocol
 import evidence.Constructions.Flock.Plain
-import legacy.Runtime
+import evidence.legacy.Runtime
 import evidence.Constructions.Subset
 
 /- One SPOT stage over the fixed CPU profile. Rust owns the rounds inside

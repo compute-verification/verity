@@ -1,5 +1,6 @@
 import Proofs.Flock.Chain.Knowledge
 import Definitions.Flock.Lowering
+import Definitions.Core.Boolean
 import evidence.Constructions.Flock.Statement
 
 /-!
@@ -13,7 +14,7 @@ game's statement is a block R1CS (`Model.Statement`). This module joins the two.
 * `Placed t S`: where `S` holds the claimed instances of `t`'s circuit. Every position of every claimed
   instance has an address in the witness (`addr`); on every witness satisfying `S` the constant's address
   holds one (`one`) and every netlist row's address holds the row's product of parities at its sources'
-  addresses (`row`).
+  addresses (`row`). `Placed.ofSums` takes the rows in the deployed form, an AND of XOR sums (`eval_product`).
 * `Placed.trace`: the trace a satisfying witness gives, and `Placed.correct`: every claimed gate follows.
 * `RowsOpen`: on every satisfying witness, each port's commitment in the statement is the row commitment
   of the port's gates in that trace under the salt at the port's salt addresses. This is correctness of
@@ -29,6 +30,8 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity
 open Verity.Flock.Argument
 
 variable {t : Table} {S : Statement}
+
+open private parity from evidence.Constructions.Flock.Statement
 
 /-- **Where a table's statement holds the claimed instances of the executable's circuit.** `addr h i` is the
 witness address of position `i` of instance `h`; position `0` is the constant. -/
@@ -148,6 +151,59 @@ theorem correct {z : Witness S.m} (hz : S.Satisfies z) (g : t.circuit.Gate)
     trivial
 
 end Placed
+
+/-! ## A product of parities as XOR sums -/
+
+theorem foldr_xor (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ List.foldr xor false l) := by
+  induction l with
+  | nil => simp
+  | cons x l ih => simp only [List.foldr_cons, ih, Bool.xor_left_comm]
+
+theorem parity_eq (x : ℕ → Bool) : ∀ n, parity n x = Boolean.xorSum (List.range n) x
+  | 0 => rfl
+  | n + 1 => by
+      have ih := parity_eq x n
+      unfold parity at ih ⊢
+      rw [Nat.fold_succ, ih]
+      simp only [Boolean.xorSum, List.range_succ, List.map_append, List.foldr_append, List.map_cons,
+        List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false]
+      rw [foldr_xor _ (x n), Bool.xor_comm]
+
+theorem xorSum_range (l : List ℕ) (v : ℕ → Bool) (f : ℕ → Bool) (h : ∀ i (hi : i < l.length), f i = v l[i]) :
+    Boolean.xorSum (List.range l.length) f = Boolean.xorSum l v := by
+  unfold Boolean.xorSum
+  congr 1
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp only [List.getElem_map, List.getElem_range]
+  exact h i (by simpa using h1)
+
+/-- **The executable's row operation is the deployed row**: the product of the parities of its two source
+lists, as the AND of their XOR sums. -/
+theorem eval_product (a b : List ℕ) (v : ℕ → Bool) :
+    Op.eval (.product a.length b.length)
+        (fun j : Fin (a.length + b.length) => v ((a ++ b)[j.val]'(by simp [List.length_append]))) =
+      (Boolean.xorSum a v && Boolean.xorSum b v) := by
+  simp only [Op.eval, parity_eq]
+  congr 1
+  · refine xorSum_range a v _ fun i hi => ?_
+    rw [dite_eq_left (by omega)]
+    simp [List.getElem_append_left hi]
+  · refine xorSum_range b v _ fun i hi => ?_
+    rw [dite_eq_left (by omega)]
+    simp [List.getElem_append_right]
+
+/-- **`Placed` from rows in the deployed form**: each netlist row's address holds the AND of the XOR sums of
+its two source lists' addresses. -/
+def Placed.ofSums (addr : ℕ → ℕ → Fin (2 ^ S.m))
+    (one : ∀ z : Witness S.m, S.Satisfies z → ∀ h ∈ t.ids, bit (z (addr h 0)) = true)
+    (row : ∀ z : Witness S.m, S.Satisfies z → ∀ h ∈ t.ids, ∀ u < t.wiring.units, ∀ r < t.wiring.rows,
+      bit (z (addr h (1 + t.wiring.inputs + u * t.wiring.rows + r))) =
+        (Boolean.xorSum (t.wiring.row u r).1 (fun i => bit (z (addr h i))) &&
+          Boolean.xorSum (t.wiring.row u r).2 (fun i => bit (z (addr h i))))) : Placed t S where
+  addr := addr
+  one := one
+  row := fun z hz h hh u hu r hr => (row z hz h hh u hu r hr).trans (eval_product _ _ _).symm
 
 /-- **The rows open**: on every satisfying witness, each port's commitment in the statement is the row
 commitment of the port's gates in the witness's trace, under the salt at the port's salt addresses. For a

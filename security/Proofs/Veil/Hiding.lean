@@ -1,10 +1,7 @@
-module
-
-public import Proofs.Veil.Sound
-public import Proofs.Veil.Close
-public import Mathlib.Probability.ProbabilityMassFunction.Constructions
-public import Mathlib.Probability.Distributions.Uniform
-public import Mathlib.LinearAlgebra.Lagrange
+import Proofs.Veil.Sound
+import Proofs.Core.Game.StatClose
+import Mathlib.LinearAlgebra.Lagrange
+import security.Definitions.Argument
 
 /-!
 # VEIL hides: special honest-verifier zero knowledge of one masked repetition
@@ -21,62 +18,26 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
 
 * `innerProver`, `innerSim`: the honest inner proof's view and the simulator's, as functions of a uniform tape. The
   simulator reads the public rows, the sacrifice's indices, the code and the coins; never the pads.
-* `inner_shvzk`: at **every** coin vector, the two views have the same distribution.
+* `innerProver_eq_innerSim`: at **every** coin vector, the two views have the same distribution.
 * `innerProver_accepts`: the honest messages pass the verifier's check at every coin.
 * `MaskedRun`, `InnerViews`: what hiding needs of `veil`'s two inputs, the honest masked phase and the inner
   argument's two views, with `InnerViews.SHVZK`. `PadCode.views` and `PadCode.views_shvzk` are the pads code's.
-* `veil_real_eq`: the real view is the simulator's kernel (`MaskedRun.simK`) on the real masked messages, so the inner
-  argument adds no distance. `veil_hides` carries any total-variation distance `η` of the masked messages (`Close`) to
-  the whole view, through `Close.bind`; `otp` gives `η = 0` for a phase that sends `v + h` on freely drawn pads.
-* `PadCode.Hiding`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.hides`).
+* `veil_real_eq`: the real view is the simulator's kernel (`InnerViews.simK`) on the real masked messages, so the inner
+  argument adds no distance. `MaskedRun.real_statClose` carries any total-variation distance `η` of the masked messages (`StatClose`) to
+  the whole view, through `StatClose.bind`.
+* `MaskedRun.shvzk`, `inner_SHVZK`: a family of masked runs and the inner argument as instances of
+  `Verity.Security.SHVZK`.
+* `PadCode.Hiding`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.Hiding.hidesAt`).
 -/
 
-@[expose] public section
+set_option autoImplicit false
 
 namespace Veil
 
+open Verity
 open scoped ENNReal
 
 variable {F : Type} [Field F]
-
-/-! ## Uniform distributions under bijections -/
-
-/-- A bijection of a finite type keeps the uniform distribution. -/
-theorem uniform_map_bijective {α : Type} [Fintype α] [Nonempty α] (e : α → α) (he : Function.Bijective e) :
-    (PMF.uniformOfFintype α).map e = PMF.uniformOfFintype α := by
-  classical
-  set E := Equiv.ofBijective e he
-  ext b
-  rw [PMF.map_apply, tsum_eq_single (E.symm b)]
-  · have hb : e (E.symm b) = b := E.apply_symm_apply b
-    simp [hb]
-  · intro a ha
-    have : b ≠ e a := fun hb => ha (by
-      rw [hb]
-      exact (E.symm_apply_apply a).symm)
-    simp [this]
-
-/-- Binds that agree on the support are equal. -/
-theorem bind_congr_support {α β : Type} (p : PMF α) {f g : α → PMF β} (h : ∀ a ∈ p.support, f a = g a) :
-    p.bind f = p.bind g := by
-  ext b
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [h a ha]
-  · rw [(PMF.apply_eq_zero_iff p a).2 ha, zero_mul, zero_mul]
-
-/-- Two views that are one function of a uniform tape up to a bijection of the tape have the same distribution. -/
-theorem uniform_map_eq_of_comp {α V : Type} [Fintype α] [Nonempty α] (real sim : α → V) (e : α → α)
-    (he : Function.Injective e) (h : ∀ t, real t = sim (e t)) :
-    (PMF.uniformOfFintype α).map real = (PMF.uniformOfFintype α).map sim := by
-  rw [show real = sim ∘ e from funext h, ← PMF.map_comp,
-    uniform_map_bijective e (Finite.injective_iff_bijective.1 he)]
-
-/-- **A one-time pad.** Pads drawn uniformly make `v + h` uniform, whatever `v`. -/
-theorem otp {ι : Type} [Fintype ι] [DecidableEq ι] [Fintype F] [DecidableEq F] (v : ι → F) :
-    (PMF.uniformOfFintype (ι → F)).map (v + ·) = PMF.uniformOfFintype (ι → F) :=
-  uniform_map_bijective _ (add_right_injective v).bijective_of_finite
 
 /-! ## The sacrifice's pads -/
 
@@ -129,7 +90,7 @@ theorem head_append {s nP : ℕ} (m : Fin s → F) (p : Fin nP → F) : head (Fi
 
 /-- At the query words `w`, every message's first `s` coefficients are cancelled at the queried positions by some
 padding: the queried entries of a pads word say nothing of its pads. -/
-def PadCode.Hides {s : ℕ} (C : PadCode F s) (w : Fin C.q → F) : Prop :=
+def PadCode.HidesAt {s : ℕ} (C : PadCode F s) (w : Fin C.q → F) : Prop :=
   ∀ m : Fin s → F, ∃ p : Fin C.nP → F, ∀ j, enc C.dom (Fin.append m p) (C.pos (w j)) = 0
 
 /-- The code's parameters hide the pads at every coin: no more queries than padding symbols, and no evaluation point
@@ -141,7 +102,8 @@ structure PadCode.Hiding {s : ℕ} (C : PadCode F s) : Prop where
 open Polynomial in
 /-- **Every coin's queries hide** under `PadCode.Hiding`: at the at most `q ≤ nP` queried points, Lagrange interpolation
 of `−(Σ_i m_i X^i)/X^s` gives the padding. -/
-theorem PadCode.hides [DecidableEq F] {s : ℕ} (C : PadCode F s) (hC : C.Hiding) (w : Fin C.q → F) : C.Hides w := by
+theorem PadCode.Hiding.hidesAt [DecidableEq F] {s : ℕ} {C : PadCode F s} (hC : C.Hiding) (w : Fin C.q → F) :
+    C.HidesAt w := by
   classical
   intro m
   set S : Finset (Fin C.N) := Finset.univ.image fun j => C.pos (w j)
@@ -190,10 +152,6 @@ abbrev InnerView (F : Type) (s nP q : ℕ) := (F × F) × F × Option ((Fin (s +
 
 variable {s nA : ℕ}
 
-/-- The rows the inner proof batches: the masked phase's and the sacrifice's three. -/
-def allRows (rows : Fin nA → Lin F s) (tr : Triple s) (ε ρ σ : F) : Fin (nA + 3) → Lin F s :=
-  Fin.append rows (tripleRows tr ε ρ σ)
-
 /-- **The honest inner proof's view** on pads `tr.set b x y` (`x, y` from the tape). It sends the sacrifice's openings
 `ρ, σ` that make its first two rows vanish, `τ = ⟨c, mu⟩` for the batch's coefficients `c`, and, unless `β = 0`,
 `y = (h ‖ pad_h) + β·(mu ‖ pad_mu)`; the verifier reads `Ch = enc(h ‖ pad_h)` and `Cμ = enc(mu ‖ pad_mu)` at its queries.
@@ -205,7 +163,7 @@ def innerProver [DecidableEq F] (C : PadCode F s) (rows : Fin nA → Lin F s) (t
   let mμ := t.2.2.2
   let ρ := -(c.ε * h tr.fa + h tr.tx)
   let σ := -(h tr.fb + h tr.ty)
-  let R := allRows rows tr c.ε ρ σ
+  let R := Fin.append rows (tripleRows tr c.ε ρ σ)
   ((ρ, σ), ∑ i, batchCoef c.γ R i * head mμ i,
     if c.β = 0 then none else
       some (mh + c.β • mμ, fun j => enc C.dom mh (C.pos (c.w j)), fun j => enc C.dom mμ (C.pos (c.w j))))
@@ -218,7 +176,7 @@ def innerSim [DecidableEq F] (C : PadCode F s) (rows : Fin nA → Lin F s) (tr :
   let ρ := t.1
   let σ := t.2.1
   let u := t.2.2.2
-  let R := allRows rows tr c.ε ρ σ
+  let R := Fin.append rows (tripleRows tr c.ε ρ σ)
   if c.β = 0 then ((ρ, σ), ∑ i, batchCoef c.γ R i * head u i, none) else
     let ch : Fin C.q → F := fun j => enc C.dom (Fin.append (0 : Fin s → F) t.2.2.1) (C.pos (c.w j))
     ((ρ, σ), (∑ i, batchCoef c.γ R i * head u i - batchT c.γ R) / c.β,
@@ -231,8 +189,8 @@ the honest prover sends, so the batch's left side is `batchT`. -/
 theorem batch_honest [CharP F 2] (rows : Fin nA → Lin F s) (tr : Triple s) (h : Fin s → F)
     (hab : h tr.ab = h tr.fa * h tr.fb) (htw : h tr.tw = h tr.tx * h tr.ty) (hrows : ∀ k, (rows k).eval h = 0)
     (ε : F) (γ : Fin (nA + 3) → F) :
-    ∑ i, batchCoef γ (allRows rows tr ε (-(ε * h tr.fa + h tr.tx)) (-(h tr.fb + h tr.ty))) i * h i =
-      batchT γ (allRows rows tr ε (-(ε * h tr.fa + h tr.tx)) (-(h tr.fb + h tr.ty))) := by
+    ∑ i, batchCoef γ (Fin.append rows (tripleRows tr ε (-(ε * h tr.fa + h tr.tx)) (-(h tr.fb + h tr.ty)))) i * h i =
+      batchT γ (Fin.append rows (tripleRows tr ε (-(ε * h tr.fa + h tr.tx)) (-(h tr.fb + h tr.ty)))) := by
   rw [← sub_eq_zero, batch_eval, Fin.sum_univ_add]
   have h0 : (tripleRows tr ε (-(ε * h tr.fa + h tr.tx)) (-(h tr.fb + h tr.ty)) 0).eval h = 0 := by
     rw [tripleRows_eval_zero]; ring
@@ -245,7 +203,7 @@ theorem batch_honest [CharP F 2] (rows : Fin nA → Lin F s) (tr : Triple s) (h 
     · exact h1
     · show (tripleRows tr ε _ _ 2).eval h = 0
       rw [sacrifice_eq tr ε _ _ h h0 h1, hab, htw, CharTwo.add_self_eq_zero, sub_self, mul_zero, add_zero]
-  simp only [allRows, Fin.append_left, Fin.append_right]
+  simp only [Fin.append_left, Fin.append_right]
   rw [Finset.sum_eq_zero fun k _ => by rw [hrows k, mul_zero], Finset.sum_eq_zero fun k _ => by rw [hr k, mul_zero],
     add_zero]
 
@@ -275,7 +233,7 @@ theorem innerProver_accepts [DecidableEq F] [CharP F 2] (C : PadCode F s) (rows 
     let mh : Fin (s + C.nP) → F := Fin.append h t.2.2.1
     let ρ := -(c.ε * h tr.fa + h tr.tx)
     let σ := -(h tr.fb + h tr.ty)
-    let R := allRows rows tr c.ε ρ σ
+    let R := Fin.append rows (tripleRows tr c.ε ρ σ)
     innerCheck C.dom C.pos rows tr (enc C.dom mh) (enc C.dom t.2.2.2) c.ε (ρ, σ) c.γ
       (∑ i, batchCoef c.γ R i * head t.2.2.2 i) c.β (mh + c.β • t.2.2.2) c.w := by
   intro h mh ρ σ R
@@ -290,14 +248,20 @@ theorem innerProver_accepts [DecidableEq F] [CharP F 2] (C : PadCode F s) (rows 
 
 /-! ## Special honest-verifier zero knowledge -/
 
-/-- **The inner proof is SHVZK at every coin vector.** On honest pads (`Admissible`, every row vanishing), with the
+/-- The inner proof's relation: base pads `b` honest for the rows `x`, admissible and with every row vanishing whatever
+the sacrificed triple. -/
+def InnerRel {s nA : ℕ} (tr : Triple s) (x : Fin nA → Lin F s) (b : Fin s → F) : Prop :=
+  Admissible tr b ∧ ∀ u v k, (x k).eval (tr.set b u v) = 0
+
+/-- **The inner proof's two views have one distribution at every coin vector.** On honest pads (`InnerRel`), with the
 queries hiding at `w`, the honest view and the simulator's have the same distribution over uniform tapes, at every
 `ε`, `γ`, `w` and every `β`, the refused `β = 0` included. -/
-theorem inner_shvzk [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (rows : Fin nA → Lin F s)
-    (tr : Triple s) (htr : tr.Apart) (b : Fin s → F) (hadm : Admissible tr b)
-    (hrows : ∀ x y k, (rows k).eval (tr.set b x y) = 0) (c : InnerCoins F nA C.q) (hhide : C.Hides c.w) :
+theorem innerProver_eq_innerSim [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (rows : Fin nA → Lin F s)
+    (tr : Triple s) (htr : tr.Apart) (b : Fin s → F) (hb : InnerRel tr rows b) (c : InnerCoins F nA C.q)
+    (hhide : C.HidesAt c.w) :
     (PMF.uniformOfFintype (Tape F s C.nP)).map (innerProver C rows tr b c) =
       (PMF.uniformOfFintype (Tape F s C.nP)).map (innerSim C rows tr c) := by
+  obtain ⟨hadm, hrows⟩ := hb
   classical
   have hfa : ∀ x y, tr.set b x y tr.fa = b tr.fa := fun x y => Triple.set_other b x y htr.fa.1 htr.fa.2.1 htr.fa.2.2
   have hfb : ∀ x y, tr.set b x y tr.fb = b tr.fb := fun x y => Triple.set_other b x y htr.fb.1 htr.fb.2.1 htr.fb.2.2
@@ -355,10 +319,6 @@ theorem inner_shvzk [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (r
         rw [hch j, enc_add, enc_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_sub_cancel_left,
           mul_div_cancel_left₀ _ hβ]
 
-/-- The inner proof's relation: base pads `b` honest for the rows `x`, every row vanishing whatever the sacrificed triple. -/
-def InnerRel {s nA : ℕ} (tr : Triple s) (x : Fin nA → Lin F s) (b : Fin s → F) : Prop :=
-  Admissible tr b ∧ ∀ u v k, (x k).eval (tr.set b u v) = 0
-
 /-! ## One masked repetition -/
 
 /-- **The honest masked phase at fixed verifier coins**: the law of its base pads, the masked messages they give (which
@@ -394,18 +354,18 @@ noncomputable def MaskedRun.real (R : MaskedRun F s nA M) (J : InnerViews F s nA
 
 /-- **The simulator's kernel** on masked messages `m`: the inner argument's simulated view on the rows `m` determines.
 -/
-noncomputable def MaskedRun.simK (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (m : M) : PMF (M × V) :=
-  (PMF.uniformOfFintype Tp).map fun t => (m, J.sim (R.rowsOf m) t)
+noncomputable def InnerViews.simK (J : InnerViews F s nA Tp V) (rowsOf : M → Fin nA → Lin F s) (m : M) : PMF (M × V) :=
+  (PMF.uniformOfFintype Tp).map fun t => (m, J.sim (rowsOf m) t)
 
 omit [Field F] in
 /-- **The real view is the simulator's kernel on the real masked messages**: the inner argument adds no distance. -/
 theorem veil_real_eq (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J) :
-    R.real J = (R.base.map R.msgs).bind (R.simK J) := by
+    R.real J = (R.base.map R.msgs).bind (J.simK R.rowsOf) := by
   have step : ∀ b ∈ R.base.support, (PMF.uniformOfFintype Tp).map
-      (fun t => (R.msgs b, J.prover (R.rowsOf (R.msgs b)) b t)) = R.simK J (R.msgs b) := by
+      (fun t => (R.msgs b, J.prover (R.rowsOf (R.msgs b)) b t)) = J.simK R.rowsOf (R.msgs b) := by
     intro b hb
     have := hJ _ b (hR b hb)
-    rw [MaskedRun.simK, show (fun t => (R.msgs b, J.prover (R.rowsOf (R.msgs b)) b t)) =
+    rw [InnerViews.simK, show (fun t => (R.msgs b, J.prover (R.rowsOf (R.msgs b)) b t)) =
         (fun v => (R.msgs b, v)) ∘ J.prover (R.rowsOf (R.msgs b)) b from rfl,
       show (fun t => (R.msgs b, J.sim (R.rowsOf (R.msgs b)) t)) =
         (fun v => (R.msgs b, v)) ∘ J.sim (R.rowsOf (R.msgs b)) from rfl, ← PMF.map_comp, ← PMF.map_comp, this]
@@ -413,15 +373,51 @@ theorem veil_real_eq (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ :
   rfl
 
 omit [Field F] in
-/-- **What VEIL establishes: special honest-verifier zero knowledge of one masked repetition**, at the closeness of its
-masked messages. If the masked messages are within `η` of a witness-free `simMsgs` (the masked phase's obligation: `otp`
-gives `η = 0` for messages `v + h` on freely drawn pads), the whole view is within `η` of the simulator's: `simMsgs`,
-then the inner argument's simulator on the rows of the simulated messages. -/
-theorem veil_hides (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J)
-    (simMsgs : PMF M) (η : ℝ≥0∞) (hclose : Close η (R.base.map R.msgs) simMsgs) :
-    Close η (R.real J) (simMsgs.bind (R.simK J)) := by
+/-- **The composition lemma for one masked repetition**: an honest masked run followed by an SHVZK inner argument is as
+close to its simulator as its masked messages are to theirs. If the masked messages are within `η` of a witness-free
+`simMsgs`, the whole view is within `η` of `simMsgs` followed by the inner argument's simulator on the rows of the
+simulated messages. It is a statement about views: a `MaskedRun` is not tied to a game here, and the construction that
+supplies one proves that its run is its masked phase's honest play. -/
+theorem MaskedRun.real_statClose (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J)
+    (simMsgs : PMF M) (η : ℝ≥0∞) (hclose : StatClose η (R.base.map R.msgs) simMsgs) :
+    StatClose η (R.real J) (simMsgs.bind (J.simK R.rowsOf)) := by
   rw [veil_real_eq R J hJ hR]
   exact hclose.bind _
+
+omit [Field F] in
+open Verity.Security in
+/-- **A family of honest masked runs is SHVZK, in the generic definition.** The witness `w` and the verifier's coins
+`c` fix the masked messages `msgs w c b` of base pads `b ~ base`; the prover's tape is the base pads and the inner
+argument's tape; a prover is its view at each coin vector. With the inner argument SHVZK at every coin vector and the
+masked messages within `η` of a witness-free `simMsgs c`, the simulator draws `simMsgs c` and runs the inner
+argument's simulator on their rows. Efficiency of the simulator is not modelled: `efficient` is any predicate that
+accepts this simulator. -/
+theorem MaskedRun.shvzk {W Cn : Type} (valid : W → Prop) (base : PMF (Fin s → F)) (msgs : W → Cn → (Fin s → F) → M)
+    (rowsOf : Cn → M → Fin nA → Lin F s) (J : Cn → InnerViews F s nA Tp V) (hJ : ∀ c, (J c).SHVZK)
+    (hR : ∀ w, valid w → ∀ c, (⟨base, msgs w c, rowsOf c⟩ : MaskedRun F s nA M).Honest (J c))
+    (simMsgs : Cn → PMF M) (η : ℝ≥0∞)
+    (hclose : ∀ w, valid w → ∀ c, StatClose η (base.map (msgs w c)) (simMsgs c))
+    (efficient : (Unit × Cn → PMF (M × V)) → Prop)
+    (heff : efficient fun xc => (simMsgs xc.2).bind ((J xc.2).simK (rowsOf xc.2))) :
+    SHVZK (Dist := PMF) (fun (_ : Unit) w => valid w)
+      (fun _ w (ρ : (Fin s → F) × Tp) c => (msgs w c ρ.1, (J c).prover (rowsOf c (msgs w c ρ.1)) ρ.1 ρ.2)) id
+      (fun P c _ => P c) (base.bind fun b => (PMF.uniformOfFintype Tp).map fun t => (b, t)) efficient
+      (StatClose η) := by
+  intro _
+  refine ⟨_, heff, fun r => ?_⟩
+  obtain ⟨⟨⟨x, w⟩, hw⟩, c⟩ := r
+  have e : ((base.bind fun b => (PMF.uniformOfFintype Tp).map fun t => (b, t)).map
+      fun ρ : (Fin s → F) × Tp => (msgs w c ρ.1, (J c).prover (rowsOf c (msgs w c ρ.1)) ρ.1 ρ.2)) =
+      (⟨base, msgs w c, rowsOf c⟩ : MaskedRun F s nA M).real (J c) := by
+    rw [PMF.map_bind]
+    refine congrArg _ (funext fun b => ?_)
+    rw [PMF.map_comp]
+    rfl
+  show StatClose η ((base.bind fun b => (PMF.uniformOfFintype Tp).map fun t => (b, t)).map
+      fun ρ : (Fin s → F) × Tp => (msgs w c ρ.1, (J c).prover (rowsOf c (msgs w c ρ.1)) ρ.1 ρ.2))
+    ((PMF.pure ((), c)).bind fun xc => (simMsgs xc.2).bind ((J xc.2).simK (rowsOf xc.2)))
+  rw [PMF.pure_bind, e]
+  exact MaskedRun.real_statClose ⟨base, msgs w c, rowsOf c⟩ (J c) (hJ c) (hR w hw c) (simMsgs c) η (hclose w hw c)
 
 end Run
 
@@ -435,6 +431,26 @@ def PadCode.views [DecidableEq F] (C : PadCode F s) (tr : Triple s) (c : InnerCo
 /-- **The inner argument over the pads code is SHVZK at every coin vector**, for a hiding code. -/
 theorem PadCode.views_shvzk [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.Hiding) (tr : Triple s)
     (htr : tr.Apart) (c : InnerCoins F nA C.q) : (C.views tr c).SHVZK :=
-  fun x b hxb => inner_shvzk C x tr htr b hxb.1 hxb.2 c (C.hides hC c.w)
+  fun x b hxb => innerProver_eq_innerSim C x tr htr b hxb c (hC.hidesAt c.w)
+
+open Verity.Security in
+/-- **The inner argument over the pads code is SHVZK, in the generic definition**, at every coin vector, with error
+zero. The statement is the rows (public, fixed by the masked transcript), the witness the base pads (`InnerRel`), and a
+prover is its view at each coin vector. The simulator reads the rows and the coins: no pads, no witness, no verdict.
+Efficiency of the simulator is not modelled: `efficient` is any predicate that accepts `innerSim` over a uniform tape.
+-/
+theorem inner_SHVZK [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.Hiding) (tr : Triple s)
+    (htr : tr.Apart)
+    (efficient : ((Fin nA → Lin F s) × InnerCoins F nA C.q → PMF (InnerView F s C.nP C.q)) → Prop)
+    (heff : efficient fun xc => (PMF.uniformOfFintype (Tape F s C.nP)).map (innerSim C xc.1 tr xc.2)) :
+    SHVZK (Dist := PMF) (InnerRel tr) (fun x b t c => innerProver C x tr b c t) id (fun P c _ => P c)
+      (PMF.uniformOfFintype (Tape F s C.nP)) efficient Eq := by
+  intro _
+  refine ⟨_, heff, fun r => ?_⟩
+  obtain ⟨⟨⟨x, b⟩, hxb⟩, c⟩ := r
+  show (PMF.uniformOfFintype (Tape F s C.nP)).map (innerProver C x tr b c) =
+    (PMF.pure (x, c)).bind fun xc => (PMF.uniformOfFintype (Tape F s C.nP)).map (innerSim C xc.1 tr xc.2)
+  rw [PMF.pure_bind]
+  exact C.views_shvzk hC tr htr c x b hxb
 
 end Veil

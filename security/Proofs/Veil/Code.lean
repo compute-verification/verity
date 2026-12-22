@@ -25,7 +25,7 @@ open scoped ENNReal NNReal
 
 variable {F : Type} [Field F]
 
-/-- The Reed–Solomon encoding of a message read as the coefficients of `Σ_i m_i X^i`, at the points `dom` (§3). -/
+/-- The Reed–Solomon encoding of a message read as the coefficients of `Σ_i m_i X^i`, at the points `dom`. -/
 def enc {N L : ℕ} (dom : Fin N ↪ F) (m : Fin L → F) : Fin N → F :=
   fun j => ∑ i, m i * dom j ^ (i : ℕ)
 

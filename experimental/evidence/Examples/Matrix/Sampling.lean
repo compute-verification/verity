@@ -1,5 +1,5 @@
 import evidence.Examples.Matrix.Run
-import security.Proofs.Protocols.Period
+import security.Proofs.Protocols.Sampling
 
 namespace Verity.Accounting
 open Security
@@ -34,7 +34,7 @@ theorem pair_sound (histories : List H)
     (hphysical : atMost histories (List.finRange 4) δ₃ physical) :
     Sound one actual prohibited
       (atMost histories (List.finRange 4) (histories.length * 2 + δ₁ + δ₂ + δ₃)) :=
-  period_sound histories (List.finRange 4) (fun w => pair w.2) 2 (fun _ => pair_rate)
+  sampling_sound histories (List.finRange 4) (fun w => pair w.2) 2 (fun _ => pair_rate)
     one actual prohibited M late child physical δ₁ δ₂ δ₃ early checked safe hlate hchild hphysical
 
 end Verity.Accounting

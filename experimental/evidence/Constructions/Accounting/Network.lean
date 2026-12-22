@@ -1,4 +1,4 @@
-import legacy.Verity
+import evidence.legacy.Verity
 import evidence.Constructions.Link
 import verity.protocols.Encoding
 import NetworkVerifier.Certificate
