@@ -8,6 +8,25 @@ import evidence.Constructions.Flock.Challenge
 
 set_option autoImplicit false
 
+namespace Verity.Security.Sampled.Extracted
+
+variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat} {s : SPOT.SamplingDesign A R B}
+  {D : CircuitDescription Op} {commit : Commitment Blind width} {eval : ∀ {n}, Op n → Bits n → Bool}
+  {x : Extracted s Q D commit eval}
+
+/-- **`Bounded` holds of every event inside the accepting one.** Both of its counts are of runs the event
+holds on. Candidate for Core's `Extracted.lean`. -/
+theorem Bounded.of_accepted {parent : B → D.Gate → Prop} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+    {trials : List Q} {one : List (Entry D.Gate width)} {two : A → List (Entry D.Gate width)}
+    {accepted accepted' : (A × R) × Q → Prop} {K : Nat}
+    (h : x.Bounded parent harmful ε trials one two accepted K) (sub : ∀ u, accepted' u → accepted u) :
+    x.Bounded parent harmful ε trials one two accepted' K := by
+  obtain ⟨β, small, explained, survive⟩ := h
+  exact ⟨β, small, Nat.le_trans (hits.mono _ fun u hu => ⟨sub u hu.1, hu.2⟩) explained,
+    survive.imp id fun le => Nat.le_trans (hits.mono _ sub) le⟩
+
+end Verity.Security.Sampled.Extracted
+
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument Verity.Security Verity.Security.Sampled FlockSoundness FlockSoundness.Refine
@@ -701,5 +720,199 @@ theorem fibre_accepted (J : Type) (j : J) (size : r.blocks = blocks) {a : Fin bl
   rw [s1, s2]
   exact run φ ω agree
 
+
+/-! ## `Bound` on another accepting event -/
+
+section BoundOn
+
+variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} (F : Q → Instance)
+  (key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q)
+
+open Classical in
+/-- **`Bound` with the accepting event given**: the same extractor, trials, harm, rate and charged knowledge
+errors, with `accepted` in place of the abstract run's acceptance. -/
+def BoundOn (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
+    (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
+    [Fintype Q] (reruns : ℕ)
+    (accepted : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop) : Prop :=
+  ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
+      Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
+    (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
+    let L := layout c blocks r₁
+    let y := read.extracted E fun w j ω =>
+      Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+    y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
+      (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) accepted
+      (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
+        ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+            (p.base w.1 w.2 j) *
+          Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum
+
+variable {F key}
+
+open Classical in
+/-- `Bound` holds of every event inside the abstract run's acceptance of the selected child. -/
+theorem Bound.on {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child
+      (Rounds.Reply Ask)}
+    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
+    [Fintype Q] {reruns : ℕ} (h : Bound p read reruns)
+    {accepted : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+    (sub : ∀ u, accepted u →
+      Accepted (F (key (selected (layout c blocks r₁) p.first (p.second u.1.1) u.1.1 u.1.2))).setting
+        (Instance.run F (p.base u.1.1 u.1.2 ⟨u.1.1, u.1.2⟩) u.2.1
+          (key (selected (layout c blocks r₁) p.first (p.second u.1.1) u.1.1 u.1.2)))) :
+    BoundOn F key p read reruns accepted := by
+  obtain ⟨E, exact, bounded⟩ := h
+  refine ⟨E, exact, Extracted.Bounded.of_accepted bounded fun u hu => ?_⟩
+  refine (accepts_run _ _ _ _ _ _).mpr fun j hj => ?_
+  have hj' : j ∈ [(⟨u.1.1, u.1.2⟩ : (layout c blocks r₁).design.Child)] := by
+    simpa [design, PortLayout.design, SPOT.SamplingDesign.selected, verifier] using hj
+  obtain rfl := List.mem_singleton.mp hj'
+  exact sub u hu
+
+end BoundOn
+
+/-! ## The bound in one fibre -/
+
+/-- **What the theorems here take of a registration `r` and what the executable accepted of its registered
+table `R`**: the registration has the table's blocks, sixteen of them; it never refuses a well-sized pair of
+commitments (`Total`), each setting it returns has a table and ports (`Tabled`) and a plan that is the game's
+coins (`Planned`); and `R` is of the registration's own circuit, partition and program. -/
+structure Fits (R : Child) (r : Registered) : Prop where
+  size : r.blocks = R.table.population / 2
+  sixteen : R.table.population / 2 = 16
+  total : Total r
+  tabled : Tabled r
+  planned : Planned r
+  inputs : ∃ pub, Verity.Flock.Plain.inputs r.circuit pub r.partition r.program = .ok R.setting.profile.files
+
+variable {r} {R : Child} (H : Fits R r) (reply : Rounds.Reply Ask) (ρ : Bits (8 * 82 - 4))
+  (φ : Bits (8 * 320 - 1))
+
+/-- A block that selected the statement, a block and a child: what names an instance of a fibre. -/
+abbrev Index (R : Child) : Type := Fin (R.table.population / 2) × Fin (R.table.population / 2) × Fin 2
+
+/-- The registered table's layout. -/
+abbrev layoutOf (R : Child) : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2))) :=
+  layout R.table.chain (R.table.population / 2) (middle R.table)
+
+/-- The fibre's prover at the registered table's layout. -/
+abbrev fibreOf : Prover ByteArray (Fin (R.table.population / 2)) ByteArray (Fin 2) (layoutOf R).design.Child
+    (Rounds.Reply Ask) :=
+  fibre H.sixteen reply ρ (layoutOf R).design.Child
+
+include H in
+theorem fibre_child (q : Index R) : ∃ c : Child,
+    r.setting (fibreOf H reply ρ).first ((fibreOf H reply ρ).second q.1) (Fin.cast H.size.symm q.2.1) q.2.2 =
+      .ok c.setting ∧ c.first = List.ofFn φ := by
+  obtain ⟨s, hs⟩ := H.total (fibreOf H reply ρ).first ((fibreOf H reply ρ).second q.1)
+    (by rw [show (fibreOf H reply ρ).first = sized _ _ from rfl, sized_size, ← H.size]; rfl)
+    (by rw [show (fibreOf H reply ρ).second q.1 = sized _ _ from rfl, sized_size]; rfl)
+    (Fin.cast H.size.symm q.2.1) q.2.2
+  obtain ⟨c, rfl, hc⟩ := child_of_setting r H.tabled H.planned hs (List.ofFn φ)
+  exact ⟨c, hs, hc⟩
+
+/-- **The instance of a fibre for a block that selected, a block and a child**: what the registration sets up
+for the fibre's commitments, with the first message `φ`. -/
+noncomputable def fibreChild (q : Index R) : Child := Classical.choose (fibre_child H reply ρ φ q)
+
+theorem fibreChild_setting (q : Index R) :
+    r.setting (fibreOf H reply ρ).first ((fibreOf H reply ρ).second q.1) (Fin.cast H.size.symm q.2.1) q.2.2 =
+      .ok (fibreChild H reply ρ φ q).setting :=
+  (Classical.choose_spec (fibre_child H reply ρ φ q)).1
+
+theorem fibreChild_first (q : Index R) : (fibreChild H reply ρ φ q).first = List.ofFn φ :=
+  (Classical.choose_spec (fibre_child H reply ρ φ q)).2
+
+open Classical in
+/-- **The instance that proves a statement in a fibre**: an index whose selected statement it is. -/
+noncomputable def fibreKey (st : CircuitStatement (R.table.chain.circuit (2 * (R.table.population / 2))) rowCommitment) :
+    Index R :=
+  if h : ∃ q : Index R, selected (layoutOf R) (fibreOf H reply ρ).first ((fibreOf H reply ρ).second q.1) q.2.1 q.2.2 = st
+  then Classical.choose h
+  else (Fin.cast H.sixteen.symm 0, Fin.cast H.sixteen.symm 0, 0)
+
+variable {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))}
+
+/-- The key of a selected statement names an instance set up for the same block, child and commitments. -/
+theorem fibreKey_setting (accepted : R.table.layout = .ok L) (a i : Fin (R.table.population / 2)) (k : Fin 2) :
+    r.setting (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) (Fin.cast H.size.symm i) k =
+      .ok (fibreChild H reply ρ φ (fibreKey H reply ρ
+        (selected (layoutOf R) (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) i k))).setting := by
+  have ex : ∃ q : Index R, selected (layoutOf R) (fibreOf H reply ρ).first ((fibreOf H reply ρ).second q.1) q.2.1
+      q.2.2 = selected (layoutOf R) (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) i k := ⟨(a, i, k), rfl⟩
+  have key : fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) i k) =
+      Classical.choose ex := dite_eq_left ex
+  obtain ⟨hi, hk, two⟩ := selected_inj (chain_of_table accepted).1 (chain_of_table accepted).2.1
+    (sized_size _ _) (sized_size _ _) (Classical.choose_spec ex)
+  have two' : (fibreOf H reply ρ).second (Classical.choose ex).1 = (fibreOf H reply ρ).second a := two
+  rw [key]
+  have := fibreChild_setting H reply ρ φ (Classical.choose ex)
+  rw [hi, hk, two'] at this
+  exact this
+
+theorem fibre_registered (accepted : R.table.layout = .ok L) (a i : Fin (R.table.population / 2)) (k : Fin 2) :
+    ∃ (i' : Fin r.shape.blocks) (k' : Fin r.shape.children), i'.val = i.val ∧ k'.val = k.val ∧
+      r.setting (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) i' k' =
+        .ok (fibreChild H reply ρ φ (fibreKey H reply ρ (selected (layout R.table.chain (R.table.population / 2)
+          (middle R.table)) (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) i k))).setting :=
+  ⟨Fin.cast H.size.symm i, k, rfl, rfl, fibreKey_setting H reply ρ φ accepted a i k⟩
+
+theorem fibre_same (q : Index R) :
+    (fibreChild H reply ρ φ q).setting.profile.files.tags = R.setting.profile.files.tags ∧
+      (fibreChild H reply ρ φ q).setting.profile.files.circuitFile = R.setting.profile.files.circuitFile ∧
+      (fibreChild H reply ρ φ q).setting.profile.files.tables = R.setting.profile.files.tables := by
+  obtain ⟨_, _, read, -⟩ := setting_built r (fibreChild_setting H reply ρ φ q)
+  obtain ⟨-, named, circuit, -, tables⟩ := inputs_files read
+  obtain ⟨_, read'⟩ := H.inputs
+  obtain ⟨-, named', circuit', -, tables'⟩ := inputs_files read'
+  exact ⟨Option.some.inj (named.symm.trans named'), circuit.trans circuit'.symm, tables.trans tables'.symm⟩
+
+/-- How a statement of a Flock table of the fibre is a statement about one child of the registered circuit. -/
+noncomputable abbrev fibreReading (accepted : R.table.layout = .ok L) :=
+  reading (chain_of_table accepted).1 (chain_of_table accepted).2.1
+    (selects_registered (fibreChild H reply ρ φ) R accepted r H.size (fibre_registered H reply ρ φ accepted)
+      (fibre_same H reply ρ φ))
+
+/-- **What two-stage SPOT over Flock concludes of the registered protocol's run in one fibre**: the unread
+bits of the first challenge are `ρ` and Flock's first message is `φ`. It is `Bound` of the fibre's prover with
+one change: the accepting event is the verdict one of the registered protocol's own run, on the coins of the
+trial's block, child and the selected instance's live coins. The trials are those of `Bound`: both samples, and
+every instance's live coins and extractor seed, each point once. -/
+def RunBound (accepted : R.table.layout = .ok L) (reruns : ℕ) : Prop :=
+  BoundOn (fun q => (fibreChild H reply ρ φ q).instance) (fibreKey H reply ρ) (fibreOf H reply ρ)
+    (fibreReading H reply ρ φ accepted) reruns fun u =>
+      RunAccepted r reply (runCoins r H.sixteen ρ H.size u.1.1 u.1.2
+        (glue r.schedule (fibreChild H reply ρ φ (fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first
+            ((fibreOf H reply ρ).second u.1.1) u.1.1 u.1.2))).setting (List.ofFn φ)
+          (u.2.1 (fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first
+            ((fibreOf H reply ρ).second u.1.1) u.1.1 u.1.2)))))
+
+/-- **Two-stage SPOT over Flock at the registered protocol's run, in one fibre.** For a registration that
+fits the registered table (`Fits`), whose layout the verifier accepts and checks, any reply function of the
+registered protocol, any unread challenge bits `ρ` and any first message `φ` of Flock's verifier: `RunBound`.
+No hypothesis is about `reply`. -/
+theorem two_stage_fibre (accepted : R.table.layout = .ok L) (ok : L.check = true) (reruns : ℕ)
+    (positive : 1 ≤ reruns) : RunBound H reply ρ φ accepted reruns := by
+  refine Bound.on (two_stage_registered (fibreChild H reply ρ φ) R accepted ok H.sixteen reruns positive
+    (fibreOf H reply ρ) r H.size (fibre_registered H reply ρ φ accepted) (fibre_same H reply ρ φ)) fun u hu => ?_
+  obtain ⟨-, -, s, set, run⟩ := fibre_accepted r H.sixteen reply ρ _ (⟨u.1.1, u.1.2⟩ : (layoutOf R).design.Child)
+    H.size hu
+  have named := fibreKey_setting H reply ρ φ accepted u.1.1 u.1.1 u.1.2
+  obtain rfl := Except.ok.inj (set.symm.trans named)
+  obtain ⟨_, _, _, _, _, ⟨P⟩⟩ := (fibreChild H reply ρ φ (fibreKey H reply ρ (selected (layoutOf R)
+    (fibreOf H reply ρ).first ((fibreOf H reply ρ).second u.1.1) u.1.1 u.1.2))).premises
+  have sched := setting_schedule_eq r named
+  have first := fibreChild_first H reply ρ φ (fibreKey H reply ρ (selected (layoutOf R)
+    (fibreOf H reply ρ).first ((fibreOf H reply ρ).second u.1.1) u.1.1 u.1.2))
+  have := run (List.ofFn φ) (u.2.1 _) fun i bits ht => by
+    obtain ⟨msg, at_, len⟩ := coin_length P.points P.width (φ := List.ofFn φ) List.length_ofFn (u.2.1 _) (sched ▸ ht)
+    exact glue_at ht at_ len
+  rw [← first] at this
+  exact this
 
 end FlockArgument
