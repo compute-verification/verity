@@ -14,7 +14,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
   (`Break`), the claim on the number (`CreditClaim`) and the assumption on cost (`CostAssumption`).
 * `Verifier.lean`: the deployed `check`, no logic added. The older scheme H1 isn't served and isn't here.
 * `Sound.lean`, on `Sound/Tile.lean` (one tile), `Sound/Epsilon.lean` (the published ε), `Sound/Fill.lean` (the credit).
-* `Complete.lean`: when an honest run is accepted. `Witness.lean`, not imported here for the memory it takes: one is.
+* `Complete.lean`: when an honest run is accepted. That one is, a one-tile run, is the deployed kernel check
+  `Properties.Pouw.PearlPlus.acceptMeans_drawn` (`Witnesses.lean`), not re-proved here.
 * `Adapter.lean`: the only file that mentions Core.
 
 ## Headlines
