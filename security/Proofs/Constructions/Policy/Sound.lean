@@ -26,7 +26,8 @@ open InferenceOnlyVerifier.Properties
 
 variable {p : Params} {c : Commitment} {e : Evidence} {l : Limits} {d : RegisteredCircuit}
 
-/-- An accept is a complying verdict of the check of record and of the division's check. -/
+/-- An accept is a complying verdict of the check of record and of the division's check. `Properties.Remote` proves this
+and `declared` too (`policyHeld`), and is not imported because it brings all of PoUW and PoUS. -/
 theorem verdict (ok : accepts p c e = true) :
     ∃ out, InferenceOnlyVerifier.Theta.evaluate (instanceOf p e) (trustedOf p c) = .ok out ∧
       InferenceOnlyVerifier.Desc.evaluate (instanceOf p e) = .ok out ∧
