@@ -74,11 +74,11 @@ def Coins.provide {s : Schedule} (c : Coins s) (start : Nat := 0) {p : Rounds.Pa
   | .coins i => if start ≤ i then c.at (i - start) else none
   | .reply _ => none
 
-private def hex (b : ByteArray) : Json := .str (hexOf b)
-private def digest (b : ByteArray) : Json := hex (Sha512.hash b)
+def hex (b : ByteArray) : Json := .str (hexOf b)
+def digest (b : ByteArray) : Json := hex (Sha512.hash b)
 /-- A message carries a field element as 16 little-endian bytes. The record
     writes its hexadecimal digits from the most significant one. -/
-private def elements (b : ByteArray) : Json :=
+def elements (b : ByteArray) : Json :=
   .arr ((Array.range (b.size/16)).map fun i => hex ⟨(b.extract (16*i) (16*i+16)).data.reverse⟩)
 
 /-- The session record in the form `Record.decode` reads. Σ and the sample

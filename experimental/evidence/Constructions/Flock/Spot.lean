@@ -47,7 +47,10 @@ variable (c : Chain)
 /-- A position of a fed instance that its rows read from the instance before. -/
 def borrowed (h i : Nat) : Bool := fed h && 0 < i && i ≤ c.first
 
-/-- A position within instance h as a gate of the chain. -/
+/-- A position within instance h as a gate of the chain. A borrowed
+    position is a gate of the instance before. The fed instance's own gates
+    at those positions stay in the circuit as inputs: no child owns them
+    and no gate reads them, which the layout's checks confirm. -/
 def place (h i : Nat) : Nat :=
   if c.borrowed h i then (h-1)*c.wiring.stride + c.out.getD (i-1) 0 else h*c.wiring.stride + i
 
