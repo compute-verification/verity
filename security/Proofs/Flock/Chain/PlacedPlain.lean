@@ -1,7 +1,9 @@
 import Proofs.Flock.Chain.PlacedSetup
 import Proofs.Flock.Soundness.Discharge.HiddenExec.AcceptsP
 import Proofs.Flock.Soundness.Refine.Walk
+import Proofs.Flock.Soundness.Refine.Setup
 import Flock.Refusals
+import evidence.Constructions.Flock.Plain
 
 /-!
 # The executable's setup is `Stmt.setupHidden`'s
@@ -10,6 +12,10 @@ The executable sets its one table up through `Refusals.setup` on the committed c
 (`evidence/Constructions/Flock/Plain.lean`). `setupHidden_of_setup`: where that accepts, at tags with hidden
 outputs and `hm96` rows, one table and no public inputs, the table's statement is the one
 `Stmt.setupHidden` returns on the same files, the equation `PlacedSetup.lean` and `PlacedTable.lean` take.
+
+`setupHidden_of_plain` is the same for `Plain.setup` on a profile, and from it the accepted table is well
+formed (`plain_wf`), commits under `hm96-sha512/v1` leaves where its tags name them (`plain_hm96`), and has
+the link layout at the session's points (`plain_linkLayout`).
 -/
 
 set_option autoImplicit false
@@ -66,5 +72,46 @@ theorem setupHidden_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Fl
   rcases HiddenExec.setupTables_okHP hh ht with ⟨-, st, hst, hspec, hsts⟩ | ⟨hlt, -⟩
   · exact ⟨st, hst, hsts, hspec⟩
   · omega
+
+variable {p : Verity.Flock.Plain.Profile} {sample : Json} {spec : SessionSpec} {t : Stmt}
+
+/-- **The table `Plain.setup` returns is `Stmt.setupHidden`'s statement**, on the profile's files and the
+sample, rebuilt, for tags with hidden outputs and `hm96` rows and one table. -/
+theorem setupHidden_of_plain (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)
+    (hc : p.files.count ≤ 1) (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) :
+    Stmt.setupHidden p.files.tags p.files.circuitFile p.files.publicFile
+        (.tree (Zk.coinSpec #[p.files.tags.table])) p.files.tables (some (norm sample)) p.files.partition
+        p.files.program = .ok t ∧ spec = t.spec := by
+  unfold Verity.Flock.Plain.setup at h
+  obtain ⟨⟨spec', sts⟩, hs, h⟩ := except_bind_ok h
+  obtain ⟨st, hst, rfl, rfl⟩ := setupHidden_of_setup hh hm hc hs
+  have key : ∀ b : Bool, (if b = true then (pure (st.spec, st) : V (SessionSpec × Stmt))
+      else (throw "different proof dimensions" : V PUnit) >>= fun _ => pure (st.spec, st)) = .ok (spec, t) →
+      (st.spec, st) = (spec, t) := fun b hb => by
+    cases b
+    · cases hb
+    · exact Except.ok.inj hb
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (key _ h)
+  exact ⟨hst, rfl⟩
+
+/-- **The accepted table is well formed.** -/
+theorem plain_wf (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)
+    (hc : p.files.count ≤ 1) (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) : StmtWF t ∧ RegionsWF t :=
+  HiddenExec.setupHidden_wf (setupHidden_of_plain hh hm hc h).1
+
+/-- **The accepted table's Merkle leaves are `hm96-sha512/v1`**, where its tags name them. -/
+theorem plain_hm96 (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)
+    (hc : p.files.count ≤ 1) (hl : p.files.tags.merkleLeaf = "hm96-sha512/v1")
+    (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) : t.merkle = MerkleScheme.hm96Sha512 :=
+  Hidden.setupHidden_hm96 hl (setupHidden_of_plain hh hm hc h).1
+
+/-- **The accepted table has the link layout at the session's points**, which are the table's, two a
+region. -/
+theorem plain_linkLayout (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)
+    (hc : p.files.count ≤ 1) (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) :
+    spec.mPts = t.mPts ∧ spec.points = 2 ∧
+      (stmtOf t (plain_wf hh hm hc h).1 (regionsOf t)).LinkLayout PT_LOCAL spec.mPts := by
+  obtain rfl := (setupHidden_of_plain hh hm hc h).2
+  exact ⟨rfl, rfl, stmtOf_linkLayout t _ (plain_wf hh hm hc h).2⟩
 
 end FlockChain
