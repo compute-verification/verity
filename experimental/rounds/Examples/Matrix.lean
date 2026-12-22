@@ -34,28 +34,42 @@ def roots (x : Store.Data) : Message :=
   rows (Fin.addCases (m := 8) (n := 4) (byte ∘ x) (result x))
 
 structure Samples where
-  registered : Registration
   stageOne : Fin 4
   stageTwo : Bool
   salt : Bits 8
   work : Fin 4
 
+structure MemoryCoins where
+  address : Fin 2 → Bits 3
+  seed : Bits 8
+  position : Bits 1
+
 structure Monitor where
-  audit : Store.Audit
+  registered : Store.Data
   clocks : Store.Clocks
 
 def Input : Inputs
   | "P" => Store.Data
-  | "V" => Samples
+  | "V" => Registration
   | "A" => Monitor
   | "N" => Link.Observation 12
   | _ => Unit
 
-def supply (x : Store.Data) (s : Samples) (a : Monitor) (net : Link.Observation 12) :
-    Supply Input
-  | _, _ => by unfold Input; split <;> first | exact x | exact s | exact a | exact net | exact ()
+def Tape : Inputs
+  | "V" => Samples
+  | "A" => MemoryCoins
+  | _ => Unit
 
-def permitted (_ : Samples) (d : Message) : Bool :=
+def inputs (x : Store.Data) (reg : Registration) (a : Monitor) (net : Link.Observation 12)
+    (p : Party) : Input p := by
+  unfold Input
+  split <;> first | exact x | exact reg | exact a | exact net | exact ()
+
+def tapes (v : Samples) (a : MemoryCoins) (p : Party) : Tape p := by
+  unfold Tape
+  split <;> first | exact v | exact a | exact ()
+
+def permitted (_ : Registration) (d : Message) : Bool :=
   d.length == 192 && policy 4 2 && validTiles (List.finRange 4)
 
 private def right (reg : Registration) : Message :=
@@ -63,9 +77,9 @@ private def right (reg : Registration) : Message :=
 
 /-- Compare the same four registered rows at the verifier and the memory
     attester. The attester receives just those rows. -/
-def registration : Protocol Input :=
-  [⟨"V",[],fun s _ => some (right s.registered),false⟩,
-   ⟨"A",[1],fun a xs => some [xs == [right (register a.audit.registered)]],false⟩,
+def registration : Protocol Input Tape :=
+  [⟨"V",[],fun reg _ _ => some (right reg),false⟩,
+   ⟨"A",[1],fun a _ xs => some [xs == [right (register a.registered)]],false⟩,
    test "V" [0,1,2] fun _ xs => match xs with
     | [d,b,[true]] => d.length == 192 && (d.drop 64).take 64 == b
     | _ => false]
@@ -80,7 +94,7 @@ private def block (x : Store.Data) (i : Fin 4) (last : Bool) (mid y : UInt8) : B
   let t := tile x i
   if last then ⟨#[t 1,t 3,mid,y]⟩ else ⟨#[t 0,t 2,0,mid]⟩
 
-private def frame (j : Fin 2) (x : Store.Data) (samples : List Message) : Option Message := do
+private def frame (j : Fin 2) (x : Store.Data) (_ : Unit) (samples : List Message) : Option Message := do
   let [a,[b]] := samples | none
   let i := first (← unpack 2 a)
   let payload := block x i b (middle x i) (result x i)
@@ -88,7 +102,7 @@ private def frame (j : Fin 2) (x : Store.Data) (samples : List Message) : Option
 
 -- The two frames carry the same four clear bytes. This test only exercises
 -- framing, statement selection and local arithmetic.
-def checkFrames (_ : Samples) (args : List Message) (u w : Message) : Bool := Id.run do
+def checkFrames (_ : Registration) (args : List Message) (u w : Message) : Bool := Id.run do
   let [d,a,m,[b]] := args | return false
   let some (root,i,mid) := (do
     return (← unpack 192 d, first (← unpack 2 a), ← unpack 16 m) : Option _) | return false
@@ -98,9 +112,9 @@ def checkFrames (_ : Samples) (args : List Message) (u w : Message) : Bool := Id
   return decode 0 u == some expected && decode 1 w == some expected &&
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
 
-def proof : Protocol Input :=
+def proof : Protocol Input Tape :=
   spot "P" "V" (fun s => List.ofFn (sampleBits s.stageOne)) (fun s => [s.stageTwo])
-    intermediate (flock "P" "V" frame checkFrames)
+    (fun x _ => intermediate x) (flock "P" "V" frame checkFrames)
 
 private def form (x : Store.Data) (s : Message) : Option Message := do
   let salt ← unpack 8 s
@@ -112,7 +126,7 @@ private def opening (x : Store.Data) (s a : Message) : Option Message := do
   let pair := Pearl.honest salt (byte ∘ x) i
   return rows (Fin.addCases (m := 4) (n := 2) (tile x i) (fun j => if j == 0 then pair.1 else pair.2))
 
-private def checkWork (_ : Samples) (args : List Message) : Bool := Id.run do
+private def checkWork (_ : Registration) (args : List Message) : Bool := Id.run do
   let [d,s,f,a,r] := args | return false
   let some (root,salt,formed,i,reply) := (do
     return (← unpack 192 d, ← unpack 8 s, ← unpack 64 f, first (← unpack 2 a),
@@ -124,8 +138,8 @@ private def checkWork (_ : Samples) (args : List Message) : Bool := Id.run do
   return (List.finRange 6).all (fun j => List.ofFn (expected j) == List.ofFn (read j)) &&
     Pearl.checkTile salt i (value ∘ read)
 
-def work : Protocol Input :=
+def work : Protocol Input Tape :=
   pouw "P" "V" (fun s => List.ofFn s.salt) (fun s => List.ofFn (sampleBits s.work))
-    form opening checkWork
+    (fun x _ => form x) (fun x _ => opening x) checkWork
 
 end Rounds.Examples.Matrix
