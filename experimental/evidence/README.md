@@ -130,6 +130,23 @@ build only. The examples run independently with deterministic inputs.
 | [PoUS and PoUB](Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. PoUS checks one address challenge. PoUB checks both opening positions against the same pass commitment. Both protocols authenticate the data against the same store root. | Opening checks only. No clock measurements, capacity or throughput claims. |
 | [Network accounting](Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
 
+The [Pearl+ run proof](Constructions/Accounting/PearlPlus.lean) follows
+the reference loader and sampling plan. A call with an eligible cell must
+commit to its served output. The [CPU check](accounting/PearlPlus.lean)
+uses the reference test instance with zero work credit. It checks a missing
+root, an absent opening and a one-bit change under a new valid root. A
+separate layout check exercises a partial chunk and a partial hash segment.
+
+From `experimental/` in a full checkout, build the reference proof once.
+The [script](accounting/pearl.sh) builds the experimental modules in a
+temporary directory, replays the verdict and both new modules through the
+kernel and runs the CPU check.
+
+```bash
+(cd ../security/Proofs && lake build Proofs.Properties.Pouw.PearlPlus.Verdict)
+LEAN_PATH="$(cd ../security/Proofs && lake env printenv LEAN_PATH)" bash evidence/accounting/pearl.sh
+```
+
 Two details matter for composition. Delaying a frame can preserve the frame
 root while changing the occupancy counts in the certificate message. Comparing
 only roots would miss the delay. And a reference to a registered value only
