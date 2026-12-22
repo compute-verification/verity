@@ -125,4 +125,28 @@ theorem children_true (built : checks v a policy proof accounting = .ok b)
   rw [ok _ (Protocol.output_at (checks_at built child localRound) flag)]
   rfl
 
+/-- Recover exactly the declaration checked by the first child.
+    The parent may have computed it in any number of rounds. -/
+theorem policy_true (built : checks v a policy proof accounting = .ok b)
+    (joined : b.conjunction v = .ok combined)
+    (t : RunInputs I n) {m : History} (ran : Program.play combined p t.input t.reply = .ok m)
+    (other : v ≠ p)
+    (yes : m[route a (components v policy proof accounting) 0 1]?.join = some [true]) :
+    ∃ d, m[a.plug 1 0]?.join = some d ∧ policy d = true := by
+  let test := verdict (I := I) v [0] (fun xs => xs.head?.any policy)
+  let i := route a (components v policy proof accounting) 0 1
+  have atB : b[i]? = some (test.reindex (route a (components v policy proof accounting) 0)) :=
+    checks_at built (k := 0) (g := [test]) (i := 0) rfl rfl
+  have atA : combined[i]? = some {test with dependencies := [a.plug 1 0], output := false} := by
+    have lt := (List.getElem?_eq_some_iff.mp atB).choose
+    rw [conjunction_shape joined,List.getElem?_append_left (by simpa [Protocol.unmark] using lt)]
+    simp only [Protocol.unmark,List.getElem?_map,atB,Option.map_some]
+    rfl
+  obtain ⟨xs,read,ok⟩ := answered t ran atA other yes
+  change [a.plug 1 0].mapM (fun j => m[j]?.join) = some xs at read
+  change some [xs.head?.any policy] = some [true] at ok
+  cases h : m[a.plug 1 0]?.join <;> simp [List.mapM_cons,h] at read
+  subst xs
+  exact ⟨_,rfl,(List.cons.inj (Option.some.inj ok)).1⟩
+
 end Verity.Properties
