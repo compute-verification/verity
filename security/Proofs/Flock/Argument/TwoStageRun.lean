@@ -994,4 +994,111 @@ theorem two_stage_fibre (accepted : R.table.layout = .ok L) (ok : L.check = true
   rw [← first] at this
   exact this
 
+/-! ## Probabilities over the run's coins -/
+
+section Pr
+
+open Classical
+
+/-- A probability over a product is the average of the probabilities over the second part. -/
+theorem pr_prod {α β : Type} [Fintype α] [Fintype β] (p : α × β → Prop) :
+    Claims.Pr p = (∑ a, Claims.Pr fun b => p (a, b)) / Fintype.card α := by
+  rw [Claims.Pr_eq_sum, Fintype.sum_prod_type, Fintype.card_prod]
+  simp only [Claims.Pr_eq_sum, ← Finset.sum_div]
+  rw [Nat.cast_mul, div_div, mul_comm]
+
+theorem pr_const {β : Type} [Fintype β] [Nonempty β] (c : Prop) :
+    Claims.Pr (fun _ : β => c) = if c then 1 else 0 := by
+  have pos : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
+  by_cases h : c
+  · simp [h, Claims.Pr, Claims.prUniform, pos.ne']
+  · simp [h, Claims.Pr, Claims.prUniform]
+
+/-- An event that reads one coordinate of a product has the probability it has over that coordinate. -/
+theorem pr_coord {Q : Type} [Fintype Q] {Ω : Q → Type} [∀ q, Fintype (Ω q)] [∀ q, Nonempty (Ω q)]
+    {S : Type} [Fintype S] [Nonempty S] (q : Q) (ev : Ω q → Prop) :
+    Claims.Pr (fun t : ((q : Q) → Ω q) × S => ev (t.1 q)) = Claims.Pr ev := by
+  let e : Ω q × (((j : {j // j ≠ q}) → Ω j) × S) ≃ ((q : Q) → Ω q) × S :=
+    (Equiv.prodAssoc _ _ _).symm.trans ((Equiv.piSplitAt q Ω).symm.prodCongr (Equiv.refl S))
+  rw [← FlockComplete.Pr_equiv e]
+  have : (fun a : Ω q × (((j : {j // j ≠ q}) → Ω j) × S) => ev ((e a).1 q)) = fun a => ev a.1 := by
+    funext a
+    simp [e, Equiv.piSplitAt]
+  rw [this, pr_prod]
+  simp only [pr_const]
+  rw [Claims.Pr_eq_sum]
+
+theorem pr_and_const {α : Type} [Fintype α] (p : α → Prop) (c : Prop) :
+    Claims.Pr (fun a => p a ∧ c) = if c then Claims.Pr p else 0 := by
+  by_cases h : c
+  · simp [h]
+  · simp [h, Claims.Pr, Claims.prUniform]
+
+end Pr
+
+section Coins
+
+variable {blocks : ℕ} (h16 : blocks = 16) (size : r.blocks = blocks)
+
+/-- The unread bits of a run's first challenge. -/
+def residueOf (c : r.Coins) : Bits (8 * 82 - 4) :=
+  (Challenge.split fun i => c.1 (Fin.cast (by rw [size, h16, SPOT.challengeBytes_sixteen]) i)).2
+
+/-- Flock's first message in a run: the verifier's coins at Flock's turn 1. -/
+def firstOf (c : r.Coins) : Bits (8 * 320 - 1) := bitsOf (c.2.2.at 1)
+
+theorem residueOf_runCoins (ρ : Bits (8 * 82 - 4)) (a : Fin blocks) (k : Fin 2) (flock : Coins r.schedule) :
+    residueOf h16 size (runCoins r h16 ρ size a k flock) = ρ := by
+  show (Challenge.split fun i => Challenge.join (Fin.cast h16 a, ρ) (Fin.cast _ (Fin.cast _ i))).2 = ρ
+  simp only [Fin.cast_cast, Fin.cast_eq_self]
+  exact congrArg Prod.snd (Challenge.split_join (Fin.cast h16 a, ρ))
+
+/-- **The run's coins are a block, the unread bits, a child and Flock's coins, each once.** -/
+theorem runCoins_bijective : Function.Bijective fun x : (Fin blocks × Bits (8 * 82 - 4)) × Fin 2 × Coins r.schedule =>
+    runCoins r h16 x.1.2 size x.1.1 x.2.1 x.2.2 := by
+  have e : 8 * 82 = 8 * SPOT.challengeBytes r.blocks 1 := by rw [size, h16, SPOT.challengeBytes_sixteen]
+  refine Function.bijective_iff_has_inverse.mpr ⟨fun c =>
+    ((Fin.cast h16.symm (Challenge.split fun i => c.1 (Fin.cast e i)).1,
+      (Challenge.split fun i => c.1 (Fin.cast e i)).2), if c.2.1 then 1 else 0, c.2.2), ?_, ?_⟩
+  · rintro ⟨⟨a, ρ⟩, k, flock⟩
+    have back : (fun i => (runCoins r h16 ρ size a k flock).1 (Fin.cast e i)) = Challenge.join (Fin.cast h16 a, ρ) := by
+      funext i
+      show Challenge.join (Fin.cast h16 a, ρ) (Fin.cast _ (Fin.cast e i)) = _
+      simp only [Fin.cast_cast, Fin.cast_eq_self]
+    simp only [back, Challenge.split_join]
+    refine Prod.ext (Prod.ext (by simp) rfl) (Prod.ext ?_ rfl)
+    show (if decide (k.val = 1) = true then (1 : Fin 2) else 0) = k
+    fin_cases k <;> rfl
+  · rintro ⟨bits, b, flock⟩
+    refine Prod.ext ?_ (Prod.ext ?_ rfl)
+    · funext i
+      show Challenge.join (Fin.cast h16 (Fin.cast h16.symm _), _) (Fin.cast _ i) = bits i
+      have := congrFun (Challenge.join_split fun i => bits (Fin.cast e i)) (Fin.cast e.symm i)
+      simpa using this
+    · show decide ((if b = true then (1 : Fin 2) else 0).val = 1) = b
+      cases b <;> rfl
+
+open Classical in
+/-- **A probability over a schedule's coins is the average over the first message of the probability over a
+setting's live coins**, for a setting of that schedule with the session's two points and width. -/
+theorem pr_glue {s : Setting} {sch : Schedule} (hs : s.schedule = sch) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (ev : Coins sch → Prop) :
+    Claims.Pr ev = (∑ φ : Bits (8 * 320 - 1), Claims.Pr fun w : Live s => ev (glue sch s (List.ofFn φ) w)) /
+      Fintype.card (Bits (8 * 320 - 1)) := by
+  subst hs
+  rw [← FlockComplete.Pr_equiv (Equiv.ofBijective _ (glue_bijective hp hw)) ev, pr_prod]
+  rfl
+
+/-- The glued coins hold the first message they were glued from. -/
+theorem firstOf_glue {s : Setting} {sch : Schedule} (hs : s.schedule = sch) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (φ : Bits (8 * 320 - 1)) (w : Live s) :
+    bitsOf ((glue sch s (List.ofFn φ) w).at 1) = φ := by
+  subst hs
+  have turn : s.schedule.turns[1]? = some (.coins (8 * 320 - 1)) := by rw [turns_eq hp hw]; rfl
+  have at_ : ∀ f : Message, coinAt s f w 1 = some f := fun _ => by simp [coinAt]
+  rw [glue_at turn (at_ _) List.length_ofFn, at_]
+  exact bitsOf_ofFn φ
+
+end Coins
+
 end FlockArgument
