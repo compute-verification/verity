@@ -1,5 +1,6 @@
 import Proofs.Constructions.Pous.Relation
 import Proofs.Constructions.Pous.Verifier
+import Proofs.Constructions.Pous.Decoder
 import Proofs.Constructions.Pous.Sound
 import Proofs.Constructions.Pous.Complete
 import Proofs.Constructions.Pous.Adapter
@@ -12,7 +13,7 @@ committed payload and publishes its Merkle root; the memory challenger asks for 
 at a time, each due within the deadline, and signs the session; the verifier checks setup and the signed session.
 Section 5 of `experimental/security/README.md` states the question this answers.
 
-## The five files
+## The files
 
 * `Relation.lean`: what an accept establishes, split as `Setup` (decodes to the committed payload, root published,
   session audits that setup under the designated id and a trusted key), `Answered` (every recorded answer the
@@ -20,8 +21,9 @@ Section 5 of `experimental/security/README.md` states the question this answers.
   the run's own data). `Relation` is `Setup ∧ Answered`. `runCertifiesAt_iff`: the deployed `RunCertifiesAt` is this
   split, word for word.
 * `Verifier.lean`: `verify`, the deployed compiled check (`RunProtocol.check SCHEMES`), and `verify_iff`: it accepts
-  exactly the runs setup and the composed check accept (`AcceptedAt`), publishing `certify` of the point; and
-  `Decoder.decodeIsModel`, the deployed tree's open `DecodeIsModel`, proved: setup's decoder is `p2ring`'s at `φ = id`.
+  exactly the runs setup and the composed check accept (`AcceptedAt`), publishing `certify` of the point.
+* `Decoder.lean`: `Decoder.decodeIsModel`, the deployed tree's open `DecodeIsModel`, proved: setup's decoder is
+  `p2ring`'s at `φ = id`.
 * `Sound.lean`: (a) `sound`, `relation_or_break`, `accepted_of_verify`; (b) `storage`, `ring`, `error_eq`,
   `stateBound_eq`; the findings `certify_deployed`, `certify_small`; `instantiates_of`; (c) `idealPermutations`.
 * `Complete.lean`: `complete`, `complete_of_setup`, `honest_ring`, `honest_storage`, `certified_indices`.
@@ -56,7 +58,7 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 | `m1p`'s bound (`P2SlackFamilyUncond`) | **proved** | `Proofs/Pous.lean` | `idealPermutations` |
 | `AcceptsComplete` (setup completeness) | **open** | `Proofs/Properties/Pous.lean` | `complete_of_setup` |
 | `PrimeP16448` | **open** in Lean (an ECPP certificate outside Lean) | `Definitions/Pous/Assumptions/P2.lean` | `honest_storage` |
-| `DecodeIsModel` | **proved** here (`Decoder.decodeIsModel`); stated open in `Proofs/Properties/Pous.lean` | `Verifier.lean` | ties setup's `Decodes` to `p2ring`'s decoder at `φ = id`; that the keys and `φ` may be taken uniform is `Instantiates` and the conjecture |
+| `DecodeIsModel` | **proved** here (`Decoder.decodeIsModel`); stated open in `Proofs/Properties/Pous.lean` | `Decoder.lean` | ties setup's `Decodes` to `p2ring`'s decoder at `φ = id`; that the keys and `φ` may be taken uniform is `Instantiates` and the conjecture |
 | `IdealKeys`, `QueryFree` | idealisations for Core, named; `QueryFree` drops P2's computational content | `Adapter.lean` | `Core.fresh` |
 
 ## Imported from the deployed tree
