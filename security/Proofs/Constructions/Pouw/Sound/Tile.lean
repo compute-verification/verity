@@ -70,17 +70,19 @@ theorem opening_binds {p : Pass} {tid : ℕ} {o o' : TileOpening} {U : Workload}
   obtain ⟨ha, hb, hl, hoa, hob, hol, -⟩ := h
   obtain ⟨ha', hb', hl', hoa', hob', hol', -⟩ := h'
   have hmem : ∀ x : TileOpening, tileHashed p tid x = _ := fun x => by unfold tileHashed; rw [ht]
+  rw [hmem o, hmem o']
   rcases rows_bind o.a o'.a (ha.trans ha'.symm) hoa hoa' with ea | hcol
-  case inr =>
-    refine .inr (hcol.mono ?_ ?_) <;> rw [hmem] <;> dsimp only <;> intro x hx <;> simp only [List.mem_append] <;> tauto
+  case inr => exact .inr (hcol.mono (fun _ hx => by simp only [List.mem_append]; tauto) fun _ hx => by
+    simp only [List.mem_append]; tauto)
   rcases rows_bind o.b o'.b (hb.trans hb'.symm) hob hob' with eb | hcol
-  case inr =>
-    refine .inr (hcol.mono ?_ ?_) <;> rw [hmem] <;> dsimp only <;> intro x hx <;> simp only [List.mem_append] <;> tauto
+  case inr => exact .inr (hcol.mono (fun _ hx => by simp only [List.mem_append]; tauto) fun _ hx => by
+    simp only [List.mem_append]; tauto)
   rcases rows_bind [o.leaf] [o'.leaf] (by simp [hl, hl']) (by simpa [transcriptDomain] using hol)
     (by simpa [transcriptDomain] using hol') with el | hcol
   case inr =>
-    refine .inr (hcol.mono ?_ ?_) <;> rw [hmem] <;> dsimp only <;> intro x hx <;>
-      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at hx <;> simp only [List.mem_append] <;> tauto
+    rw [List.flatMap_singleton, List.flatMap_singleton] at hcol
+    exact .inr (hcol.mono (fun _ hx => List.mem_append_left _ (List.mem_append_right _ hx)) fun _ hx =>
+      List.mem_append_left _ (List.mem_append_right _ hx))
   left
   intro pos' rows' cols' ht'
   rw [ht, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at ht'
@@ -88,72 +90,66 @@ theorem opening_binds {p : Pass} {tid : ℕ} {o o' : TileOpening} {U : Workload}
   obtain ⟨h1, h2, h3, h4⟩ := hc _ _ _ ht
   exact ⟨ea.trans h1, eb.trans h2, (List.cons.inj el).1.trans h3, h4⟩
 
-/-- The check holds a credited fixed-operand row to the per-row rules. -/
+local macro "loop_steps" : tactic => `(tactic| (
+  intro a
+  repeat' split
+  all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩))
+
+/-- The check holds a credited fixed-operand row to the per-row rules (`rowsFailure_credited`'s other side). -/
 theorem rowsFailure_fixed {r : UnitRecord} {rows cols : List ℕ} {ops : Words.Ops}
     (h : Rule.rowsFailure r rows cols ops = none) {z : ℕ} (hz : z < cols.length)
     (hex : r.excludedB.contains cols[z] = false) (hvol : r.voluntaryB.contains cols[z] = false) :
     Rule.rowPasses ops.b.rho[z]! ops.b.alpha[z]! ops.b.x[z]! = true := by
+  have hm : ("B", cols[z], ops.b, z, Rule.Kind.credited) ∈ cols.zipIdx.map fun (j, p) =>
+      ("B", j, ops.b, p, if r.excludedB.contains j then Rule.Kind.excluded else if r.voluntaryB.contains j then .voluntary
+        else .credited) :=
+    List.mem_map.2 ⟨(cols[z], z), List.mem_zipIdx_iff_getElem?.2 (by simp [hz]), by dsimp only; rw [hex, hvol]; rfl⟩
   unfold Rule.rowsFailure at h
   dsimp only [Id.run, bind, pure] at h
   split at h
-  · rename_i r' heq
-    obtain ⟨m, rfl⟩ := forIn_some (by
-      intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩) heq
+  · rename_i heq
+    obtain ⟨m, rfl⟩ := forIn_some (by loop_steps) heq
     cases h
   · rename_i heq
-    have hmem := forIn_none _ _ (by
-      intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩) heq ("B", cols[z], ops.b, z, Rule.Kind.credited)
-        (List.mem_append_right _ (List.mem_map.2 ⟨(cols[z], z), List.mem_zipIdx_iff_getElem?.2 (by simp [hz]), by
-          dsimp only
-          rw [hex, hvol]
-          rfl⟩))
+    have hc := forIn_none _ _ (by loop_steps) heq _ (List.mem_append_right _ hm)
     simp only [show (Rule.Kind.credited == Rule.Kind.filler) = false from rfl,
       show (Rule.Kind.credited == Rule.Kind.voluntary) = false from rfl,
       show (Rule.Kind.credited == Rule.Kind.credited) = true from rfl,
-      show (Rule.Kind.credited == Rule.Kind.excluded) = false from rfl, Bool.false_eq_true, ↓reduceIte, Bool.true_and,
-      Bool.false_and, Bool.or_false] at hmem
-    split at hmem
-    · cases hmem
-    · split at hmem
-      · cases hmem
-      · rename_i hrp
-        simpa using hrp
+      show (Rule.Kind.credited == Rule.Kind.excluded) = false from rfl, Bool.false_eq_true, ↓reduceIte] at hc
+    split at hc
+    · cases hc
+    split at hc
+    · cases hc
+    · rename_i hp; simpa using hp
 
-/-- The B rows `encode` forms are the parsed openings, and their ρ and α are `s5_stats`' of them. -/
+/-- Formed rows are the parsed openings, and their ρ and α are `s5_stats`' of them. -/
+theorem formed_rows {k : ℕ} {rows : List ByteArray} {xs es f : Array (Array ℕ)} {out : Words.Formed}
+    (hx : rows.toArray.mapM (Words.parseRow · k) = .ok xs) (hf : Words.formV1 xs es f = .ok out) (hs : es.size = rows.length) :
+    ∀ z < rows.length, Words.parseRow rows[z]! k = .ok out.x[z]! ∧
+      ∃ s β, Words.s5Stats out.x[z]! = .ok (s, out.rho[z]!, out.alpha[z]!, β) := by
+  intro z hz
+  obtain ⟨hxs, hget⟩ := Assembly.array_mapM_ok _ _ _ hx
+  simp only [List.size_toArray] at hxs hget
+  have hz' : z < (xs.zip es).size := by simp only [Array.size_zip]; omega
+  obtain ⟨h1, h2⟩ := formV1_rows hf z hz'
+  refine ⟨?_, h2⟩
+  rw [h1, getElem!_pos (xs.zip es) z hz', Array.getElem_zip, ← getElem!_pos xs z (by omega)]
+  simpa using hget z hz
+
+/-- `formed_rows` of the B rows `encode` forms. -/
 theorem encode_rowB {salt rootB : ByteArray} {wn : Words.FixedNoise} {index k : ℕ} {rows : List ℕ}
     {aRows : List ByteArray} {cols : List ℕ} {bRows : List ByteArray} {ops : Words.Ops}
     (hb : bRows.length = cols.length) (h : Words.encode salt rootB wn index k rows aRows cols bRows = .ok ops) :
     ∀ z < cols.length, Words.parseRow bRows[z]! k = .ok ops.b.x[z]! ∧
       ∃ s β, Words.s5Stats ops.b.x[z]! = .ok (s, ops.b.rho[z]!, ops.b.alpha[z]!, β) := by
   unfold Words.encode at h
-  obtain ⟨ea, -, h⟩ := Assembly.bind_ok h
-  obtain ⟨xa, -, h⟩ := Assembly.bind_ok h
-  obtain ⟨a, -, h⟩ := Assembly.bind_ok h
+  iterate 3 obtain ⟨_, -, h⟩ := Assembly.bind_ok h
   obtain ⟨eb, heb, h⟩ := Assembly.bind_ok h
   obtain ⟨xb, hxb, h⟩ := Assembly.bind_ok h
   obtain ⟨b, hfb, h⟩ := Assembly.bind_ok h
-  obtain ⟨pa, -, h⟩ := Assembly.bind_ok h
-  obtain ⟨pb, -, h⟩ := Assembly.bind_ok h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
-  intro z hz
-  have seb := (Assembly.array_mapM_ok _ _ _ heb).1
-  obtain ⟨sxb, gxb⟩ := Assembly.array_mapM_ok _ _ _ hxb
-  simp only [List.size_toArray] at seb sxb
-  have hz' : z < (xb.zip eb).size := by simp only [Array.size_zip]; omega
-  obtain ⟨h1, h2⟩ := formV1_rows hfb z hz'
-  refine ⟨?_, h2⟩
-  rw [h1, getElem!_pos (xb.zip eb) z hz', Array.getElem_zip]
-  have := gxb z (by simp; omega)
-  rw [getElem!_pos _ z (by simp; omega), List.getElem_toArray, getElem!_pos xb z (by omega)] at this
-  rw [getElem!_pos bRows z (by omega)]
-  exact this
+  iterate 2 obtain ⟨_, -, h⟩ := Assembly.bind_ok h
+  cases h
+  exact hb ▸ formed_rows hxb hfb (by simpa [hb] using (Assembly.array_mapM_ok _ _ _ heb).1)
 
 /-- **Every fixed-operand row of a tile that carries a ticket passes the rules**, once the check accepts the tile. -/
 theorem fixed_ok (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) {coins : EpochCoins} {man : Lean.Json} {p : Pass}

@@ -13,7 +13,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Relation.lean`: a good tile (`GoodCell`), what the commitments stand for (`Committed`), an explicit collision
   (`Break`), the claim on the number (`CreditClaim`) and the assumption on cost (`CostAssumption`).
 * `Verifier.lean`: the deployed `check`, no logic added. The older scheme H1 isn't served and isn't here.
-* `Sound.lean`, on `Sound/Tile.lean` (one tile), `Sound/Epsilon.lean` (the published ε), `Sound/Fill.lean` (the credit).
+* `Sound.lean`, on `Sound/Tile.lean` (one tile), `Sound/Epsilon.lean` (the published ε), `Sound/Fill.lean` (the credit)
+  and `Sound/Placed.lean` (no call in two records).
 * `Complete.lean`: when an honest run is accepted. That one is, a one-tile run, is the deployed kernel check
   `Properties.Pouw.PearlPlus.acceptMeans_drawn` (`Witnesses.lean`), not re-proved here.
 * `Adapter.lean`: the only file that mentions Core.
@@ -44,7 +45,7 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 | 64 × 64 tiles (`RunLayout.tile64`) | proved for a served instance | `served_tiles` |
 | No collision (`¬ Break`) | hypothesis on SHA-512 | `Ran`, `accept_good` |
 | `Committed`: the values behind the roots, the calls' places | hypothesis; no instance with an accepted run is proved | `accept_good`, `published_*` |
-| `IndicesPlaced`: no call in two records | open | `Committed.layout` |
+| No call in two records (`RunLayout.index_inj`) | proved for a planned run | `indicesPlaced` |
 | The run's SHA-512 streams are uniform bytes (`coinStreams`) | model | `published_good_coins` |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | assumption, **reported refuted** | `published_cost` |
 | `AdmissibleForms`: admissible words never overflow | open | an honest prover, for `accept_of_tiles` |
@@ -58,7 +59,8 @@ ticket: the sample never draws it, and the bridge loses nothing by it.
 The verifier (`PouwVerifier.PearlPlus`); what its accept means (`Properties.Pouw.PearlPlus`: `acceptMeans`,
 `tileAcceptMeans`, `planMeans`, `openingBinds`, `workIsTheCredit`, `drawIsOnItsStreams`); the tile's bridge to the game
 (`Pouw.PearlPlus`: `tilePassGivesTheWords`, `tilePassGivesTheInertBound`, `tilePassGivesTheDecl`); the game and TT_OUT
-(`Pouw.PearlC`). `acceptGivesTheAudit` isn't used: it takes as hypotheses (`DrawnOn`) what `tile_good` proves, and
+(`Pouw.PearlC`); the binomial tail (`PousGraded.binTail`); the greedy fill and the tickets' lcm (`sum_le_fill`,
+`tileTickets_real`, `Properties.Pouw.PearlPlus`). `acceptGivesTheAudit` isn't used: it takes as hypotheses (`DrawnOn`) what `tile_good` proves, and
 doesn't tie the game's count of tiles over the bound to the verifier's.
 
 ## The gap to Core's `accounting`
