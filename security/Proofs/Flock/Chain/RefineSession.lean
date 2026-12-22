@@ -404,25 +404,12 @@ section Accepted
 variable (dg : ByteArray → ByteArray) {s : Setting} (w : Wire s.spec.mPts) {prover : Rounds.Reply Ask} {first : Message}
   {ω : Live s}
 
-/-- **An accepted run is the play.** If Core's run is accepted, every message arrived, `decision` accepted them, and
+/-- **A run whose every message arrived is the play.** If Core's run ended and holds a message at every position,
 the outcome of the prover's play of the live table at the run's coins is the session those messages hold. -/
-theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hacc : accepts s prover first ω) :
-    ∃ (h : History) (messages : List Message),
-      (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
-      (decision s messages).isOk = true ∧
-      Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
-  obtain ⟨h, ran, one⟩ := hacc
-  have ran' := ran
-  unfold protocol argument at ran'
-  have len : (interaction s.schedule.turns).length = s.schedule.turns.length := by
-    simp [interaction, interactionFrom]
-  rw [← len] at one
-  obtain ⟨messages, arrived, ok⟩ := (Rounds.verdict_one_of (live_follows s prover first ω) ran').mp one
-  refine ⟨h, messages, arrived, ok, ?_⟩
-  have some_ : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x := fun i hi => by
-    obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
-    exact ⟨x, by simpa using hx⟩
+theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {h : History}
+    (ran : Protocol.interact (protocol s) (live s prover first ω) = .ok h)
+    (some_ : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x) :
+    Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
   have hlen := turns_length hp hw
   have t0 : s.schedule.turns[0]? = some .reply := by rw [turns_eq hp hw]; rfl
   have t1 : s.schedule.turns[1]? = some (.coins (8 * 320 - 1)) := by rw [turns_eq hp hw]; rfl
@@ -491,6 +478,25 @@ theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.
     show 5 + 2 * (rounds s).length + 1 = 6 + 2 * (rounds s).length by omega, ← fb]
   show _ = LiveOut.mk (bytesOf (get 2)) (w.point (bitsOf (get 3))) _ _ _
   rw [g3, bitsOf_ofFn]
+
+/-- **An accepted run is the play.** If Core's run is accepted, every message arrived, `decision` accepted them, and
+the outcome of the prover's play of the live table at the run's coins is the session those messages hold. -/
+theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+    (hacc : accepts s prover first ω) :
+    ∃ (h : History) (messages : List Message),
+      (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
+      (decision s messages).isOk = true ∧
+      Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
+  obtain ⟨h, ran, one⟩ := hacc
+  have ran' := ran
+  unfold protocol argument at ran'
+  have len : (interaction s.schedule.turns).length = s.schedule.turns.length := by
+    simp [interaction, interactionFrom]
+  rw [← len] at one
+  obtain ⟨messages, arrived, ok⟩ := (Rounds.verdict_one_of (live_follows s prover first ω) ran').mp one
+  refine ⟨h, messages, arrived, ok, ran_out dg w hp hw ran fun i hi => ?_⟩
+  obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
+  exact ⟨x, by simpa using hx⟩
 
 end Accepted
 

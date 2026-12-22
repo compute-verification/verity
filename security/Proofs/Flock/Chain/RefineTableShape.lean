@@ -19,9 +19,15 @@ open Verity Verity.Game FlockSoundness FlockSoundness.Model FlockSoundness.Accou
 
 variable {α : Type}
 
-def Exact.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Exact L g) : Exact L' g := h ▸ e
+section Cast
 
-def Shape.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Shape L g) : Shape L' g := h ▸ e
+variable {std : (n : ℕ) → (C : Type) → ((Fin (128 * n) → Bool) ≃ C) → Prop}
+
+def Exact.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Exact std L g) : Exact std L' g := h ▸ e
+
+def Shape.cast {L L' : List ℕ} (h : L = L') {g : Game α} (e : Shape std L g) : Shape std L' g := h ▸ e
+
+end Cast
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 
@@ -31,34 +37,59 @@ abbrev Coding (F : Type) := (n : ℕ) → (Fin (128 * n) → Bool) ≃ (Fin n �
 /-- One field element as 128 bits. -/
 def Coding.one (vec : Coding F) : (Fin (128 * 1) → Bool) ≃ F := (vec 1).trans (Equiv.funUnique (Fin 1) F)
 
+/-- One field element as the bits of a coin of one element. -/
+def Coding.oneAt (vec : Coding F) (n : ℕ) (hn : n = 1) : (Fin (128 * n) → Bool) ≃ F :=
+  (vec n).trans (hn ▸ Equiv.funUnique (Fin 1) F)
+
+open Classical in
+/-- `n` field elements as the bits of a coin: `vec n`, and one element where a vector of one element is an
+element (the two types are then one, and a coin of that type is read as the element). -/
+noncomputable def Coding.at (vec : Coding F) (n : ℕ) : (Fin (128 * n) → Bool) ≃ (Fin n → F) :=
+  if h : n = 1 ∧ F = (Fin n → F) then (vec.oneAt n h.1).trans (Equiv.cast h.2) else vec n
+
+/-- **A coin read the standard way**: a coin of one element as that element, or a coin of a vector as
+`Coding.at`. -/
+def Coding.Std (vec : Coding F) (n : ℕ) (C : Type) (e : (Fin (128 * n) → Bool) ≃ C) : Prop :=
+  (∃ (hn : n = 1) (hC : C = F), e = (vec.oneAt n hn).trans (Equiv.cast hC.symm)) ∨
+    ∃ hC : C = (Fin n → F), e = (vec.at n).trans (Equiv.cast hC.symm)
+
+omit [Field F] [Fintype F] [DecidableEq F] in
+theorem Coding.std_one (vec : Coding F) : vec.Std 1 F vec.one := .inl ⟨rfl, rfl, rfl⟩
+
+omit [Field F] [Fintype F] [DecidableEq F] in
+theorem Coding.std_at (vec : Coding F) (n : ℕ) : vec.Std n (Fin n → F) (vec.at n) := .inr ⟨rfl, rfl⟩
+
+noncomputable section
+
 variable (vec : Coding F)
 
 def exactResidualRounds : ∀ (n : ℕ) (req : Fin n → F) (claim : F),
-    Exact (List.replicate n 1) (residualRounds n req claim)
+    Exact vec.Std (List.replicate n 1) (residualRounds n req claim)
   | 0, _, _ => Exact.pure _
   | n + 1, req, claim => by
       simp only [residualRounds]
       refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.recv _) fun g => Exact.bind (Exact.draw vec.one) fun ρ =>
+      refine Exact.bind (Exact.recv _) fun g => Exact.bind (Exact.draw vec.one vec.std_one) fun ρ =>
         Exact.bind (exactResidualRounds n _ _) fun x => ?_
       exact Exact.pure _
 
-def exactLincheckRounds : ∀ (n : ℕ) (claim : F), Exact (List.replicate n 1) (lincheckRounds n claim)
+def exactLincheckRounds : ∀ (n : ℕ) (claim : F), Exact vec.Std (List.replicate n 1) (lincheckRounds n claim)
   | 0, _ => Exact.pure _
   | n + 1, claim => by
       simp only [lincheckRounds]
       refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.recv _) fun q => Exact.bind (Exact.draw vec.one) fun t =>
+      refine Exact.bind (Exact.recv _) fun q => Exact.bind (Exact.draw vec.one vec.std_one) fun t =>
         Exact.bind (exactLincheckRounds n _) fun x => ?_
       exact Exact.pure _
 
 /-- The zerocheck's coins: the six skipped, the outer point, one, and one per residual round. -/
 def zerocheckCoins (m : ℕ) : List ℕ := [6] ++ ([m - 13] ++ ([] ++ ([1] ++ (List.replicate (m - 6) 1 ++ ([] ++ [])))))
 
-def exactZerocheck (A : Arith F K) (m : ℕ) : Exact (zerocheckCoins m) (zerocheck A m) := by
+def exactZerocheck (A : Arith F K) (m : ℕ) : Exact vec.Std (zerocheckCoins m) (zerocheck A m) := by
   unfold zerocheck zerocheckCoins
-  refine Exact.bind (Exact.draw (vec 6)) fun _ => Exact.bind (Exact.draw (vec _)) fun rs =>
-    Exact.bind (Exact.recv _) fun msg => Exact.bind (Exact.draw vec.one) fun z =>
+  refine Exact.bind (Exact.draw (vec.at 6) (vec.std_at 6)) fun _ =>
+    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun rs =>
+    Exact.bind (Exact.recv _) fun msg => Exact.bind (Exact.draw vec.one vec.std_one) fun z =>
       Exact.bind (exactResidualRounds vec _ _ _) fun x => Exact.bind (Exact.recv _) fun v => ?_
   exact Exact.pure _
 
@@ -66,15 +97,15 @@ def exactZerocheck (A : Arith F K) (m : ℕ) : Exact (zerocheckCoins m) (zeroche
 def lincheckCoins (kLog : ℕ) : List ℕ := [1] ++ ([1] ++ (List.replicate (kLog - 6) 1 ++ ([] ++ ([1] ++ []))))
 
 def exactLincheck (A : Arith F K) (S : Statement) (zc : ZcOut F S.m) :
-    Exact (lincheckCoins S.kLog) (lincheck A S zc) := by
+    Exact vec.Std (lincheckCoins S.kLog) (lincheck A S zc) := by
   unfold lincheck lincheckCoins
-  refine Exact.bind (Exact.draw vec.one) fun α => Exact.bind (Exact.draw vec.one) fun β =>
+  refine Exact.bind (Exact.draw vec.one vec.std_one) fun α => Exact.bind (Exact.draw vec.one vec.std_one) fun β =>
     Exact.bind (exactLincheckRounds vec _ _) fun x => Exact.bind (Exact.recv _) fun zPartial =>
-      Exact.bind (Exact.draw vec.one) fun r' => ?_
+      Exact.bind (Exact.draw vec.one vec.std_one) fun r' => ?_
   exact Exact.pure _
 
-def exactMapMLoop {β γ : Type} (f : β → Game γ) (hf : ∀ b, Exact [7] (f b)) :
-    ∀ (bs : List β) (acc : List γ), Exact (List.replicate bs.length 7) (List.mapM.loop f bs acc)
+def exactMapMLoop {β γ : Type} (f : β → Game γ) (hf : ∀ b, Exact vec.Std [7] (f b)) :
+    ∀ (bs : List β) (acc : List γ), Exact vec.Std (List.replicate bs.length 7) (List.mapM.loop f bs acc)
   | [], _ => Exact.pure _
   | b :: bs, acc => by
       simp only [List.mapM.loop]
@@ -85,12 +116,12 @@ def exactMapMLoop {β γ : Type} (f : β → Game γ) (hf : ∀ b, Exact [7] (f 
 def openingCoins (claims : ℕ) : List ℕ := List.replicate claims 7 ++ ([claims] ++ [])
 
 def exactOpening (A : Arith F K) {m : ℕ} (hm : 7 ≤ m) (claims : List (Claim F m)) :
-    Exact (openingCoins claims.length) (opening A hm claims) := by
+    Exact vec.Std (openingCoins claims.length) (opening A hm claims) := by
   unfold opening openingCoins
-  refine Exact.bind (exactMapMLoop _ (fun c => ?_) claims []) fun switched =>
-    Exact.bind (Exact.draw (vec _)) fun γ => ?_
-  · exact Exact.bind (L₁ := []) (Exact.recv _) fun s => Exact.bind (L₁ := [7]) (Exact.draw (vec 7)) fun r'' =>
-      Exact.pure _
+  refine Exact.bind (exactMapMLoop vec _ (fun c => ?_) claims []) fun switched =>
+    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun γ => ?_
+  · exact Exact.bind (L₁ := []) (Exact.recv _) fun s =>
+      Exact.bind (L₁ := [7]) (Exact.draw (vec.at 7) (vec.std_at 7)) fun r'' => Exact.pure _
   · exact Exact.pure _
 
 /-! ## Ligerito -/
@@ -98,12 +129,12 @@ def exactOpening (A : Arith F K) {m : ℕ} (hm : 7 ≤ m) (claims : List (Claim 
 variable {D : Type}
 
 def exactFoldRoundsC (A : Arith F K) : ∀ (k : ℕ) (s : Opens F D → K) (q : Opens F D → Quad K),
-    Exact (List.replicate k 2) (foldRoundsC A k s q)
+    Exact vec.Std (List.replicate k 2) (foldRoundsC A k s q)
   | 0, _, _ => Exact.pure _
   | k + 1, s, q => by
       simp only [foldRoundsC, drawK]
       refine Exact.cast (L := ([2] ++ []) ++ ([] ++ (List.replicate k 2 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.bind (Exact.draw (vec 2)) fun w => Exact.pure _) fun r =>
+      refine Exact.bind (Exact.bind (Exact.draw (vec.at 2) (vec.std_at 2)) fun w => Exact.pure _) fun r =>
         Exact.bind (Exact.recv _) fun msg => Exact.bind (exactFoldRoundsC A k _ _) fun x => ?_
       exact Exact.pure _
 
@@ -111,27 +142,28 @@ def exactFoldRoundsC (A : Arith F K) : ∀ (k : ℕ) (s : Opens F D → K) (q : 
 def oodCoins (dim : ℕ) : List ℕ := [dim] ++ ([] ++ ([] ++ ([1] ++ ([dim] ++ ([] ++ ([] ++ ([1] ++ [])))))))
 
 def exactTwoOodC (A : Arith F K) (dim split : ℕ) (s : Opens F D → K) (q : Opens F D → Quad K) :
-    Exact (oodCoins dim) (twoOodC A dim split s q) := by
+    Exact vec.Std (oodCoins dim) (twoOodC A dim split s q) := by
   unfold twoOodC oodCoins
-  refine Exact.bind (Exact.draw (vec _)) fun z₁ => Exact.bind (Exact.recv _) fun y₁ =>
-    Exact.bind (Exact.recv _) fun m₁ => Exact.bind (Exact.draw vec.one) fun β₁ =>
-    Exact.bind (Exact.draw (vec _)) fun z₂ => Exact.bind (Exact.recv _) fun y₂ =>
-    Exact.bind (Exact.recv _) fun m₂ => Exact.bind (Exact.draw vec.one) fun β₂ => ?_
+  refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₁ => Exact.bind (Exact.recv _) fun y₁ =>
+    Exact.bind (Exact.recv _) fun m₁ => Exact.bind (Exact.draw vec.one vec.std_one) fun β₁ =>
+    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₂ => Exact.bind (Exact.recv _) fun y₂ =>
+    Exact.bind (Exact.recv _) fun m₂ => Exact.bind (Exact.draw vec.one vec.std_one) fun β₂ => ?_
   exact Exact.pure _
 
 /-- The coins of one level's queries: the positions, the batching point, and one. -/
 def queryCoins (lv : Level) : List ℕ := [lv.queries] ++ ([ceilLog2 lv.queries] ++ [1])
 
 def exactQueryAndBatchC (A : Arith F K) (r : ℕ) (lv : Level) (ch : List K) (start : ℕ) (st : LigStateC F K D)
-    (withMessage : Bool) : Exact (queryCoins lv) (queryAndBatchC A r lv ch start st withMessage) := by
+    (withMessage : Bool) : Exact vec.Std (queryCoins lv) (queryAndBatchC A r lv ch start st withMessage) := by
   unfold queryAndBatchC queryCoins
-  refine Exact.bind (Exact.draw (vec _)) fun w => Exact.bind (Exact.draw (vec _)) fun α => ?_
+  refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun w =>
+    Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun α => ?_
   cases withMessage
   · exact Exact.cast (L := [] ++ ([1] ++ [])) rfl
-      (Exact.bind (Exact.pure _) fun msg => Exact.bind (Exact.draw vec.one) fun β => Exact.pure _)
+      (Exact.bind (Exact.pure _) fun msg => Exact.bind (Exact.draw vec.one vec.std_one) fun β => Exact.pure _)
   · exact Exact.cast (L := [] ++ ([] ++ ([1] ++ []))) rfl
       (Exact.bind (Exact.recv _) fun m => Exact.bind (Exact.pure _) fun msg =>
-        Exact.bind (Exact.draw vec.one) fun β => Exact.pure _)
+        Exact.bind (Exact.draw vec.one vec.std_one) fun β => Exact.pure _)
 
 /-- The coins of the recursive rounds over the remaining levels. -/
 def recursiveCoins : List Level → List ℕ
@@ -143,7 +175,7 @@ def recursiveCoins : List Level → List ℕ
 
 def exactRecursiveRoundsC (A : Arith F K) (r n : ℕ) (b : ℕ → F) (initial : List K) (ext : ℕ) :
     ∀ (lvs : List Level) (st : LigStateC F K D),
-      Exact (recursiveCoins lvs) (recursiveRoundsC A r n b initial ext lvs st)
+      Exact vec.Std (recursiveCoins lvs) (recursiveRoundsC A r n b initial ext lvs st)
   | [], _ => Exact.pure _
   | [lv], st => by
       simp only [recursiveRoundsC, recursiveCoins]
@@ -167,7 +199,7 @@ def ligeritoCoins (sch : Schedule) : List ℕ :=
         (oodCoins (sch.m - 7 - sch.k0 + 1) ++ (queryCoins lv₀ ++ recursiveCoins rest)))))))
 
 def exactLigeritoC (A : Arith F K) (r : ℕ) (sch : Schedule) (T : F) (b : ℕ → F) :
-    Exact (ligeritoCoins sch) (ligeritoC (D := D) A r sch T b) := by
+    Exact vec.Std (ligeritoCoins sch) (ligeritoC (D := D) A r sch T b) := by
   unfold ligeritoC ligeritoCoins
   cases hl : sch.levels with
   | nil => exact Exact.pure _
@@ -175,14 +207,14 @@ def exactLigeritoC (A : Arith F K) (r : ℕ) (sch : Schedule) (T : F) (b : ℕ �
     cases rest with
     | nil =>
       simp only
-      refine Exact.bind (Exact.draw (vec _)) fun z₀ => Exact.bind (Exact.recv _) fun y₀ =>
-        Exact.bind (Exact.draw vec.one) fun β₀ => Exact.bind (Exact.recv _) fun msg =>
+      refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₀ => Exact.bind (Exact.recv _) fun y₀ =>
+        Exact.bind (Exact.draw vec.one vec.std_one) fun β₀ => Exact.bind (Exact.recv _) fun msg =>
         Exact.bind (exactFoldRoundsC vec A _ _ _) fun x => ?_
       exact Exact.pure _
     | cons lv₁ rest' =>
       simp only
-      refine Exact.bind (Exact.draw (vec _)) fun z₀ => Exact.bind (Exact.recv _) fun y₀ =>
-        Exact.bind (Exact.draw vec.one) fun β₀ => Exact.bind (Exact.recv _) fun msg =>
+      refine Exact.bind (Exact.draw (vec.at _) (vec.std_at _)) fun z₀ => Exact.bind (Exact.recv _) fun y₀ =>
+        Exact.bind (Exact.draw vec.one vec.std_one) fun β₀ => Exact.bind (Exact.recv _) fun msg =>
         Exact.bind (exactFoldRoundsC vec A _ _ _) fun x => Exact.bind (Exact.recv _) fun C₁ =>
         Exact.bind (exactTwoOodC vec A _ _ _ _) fun y =>
         Exact.bind (exactQueryAndBatchC vec A _ _ _ _ _ _) fun st => ?_
@@ -197,7 +229,7 @@ def repCoins (m kLog : ℕ) (sch : Schedule) (claims : ℕ) : List ℕ :=
 /-- **One repetition draws a prefix of `repCoins`, whatever it is sent**: it stops early only by rejecting. -/
 def shapeRepC (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedule) (hm : 13 ≤ S.m)
     (extra : List (Claim F S.m)) :
-    Shape (repCoins S.m S.kLog sch (extra.length + 2)) (repC (D := D) A r S sch hm extra) := by
+    Shape vec.Std (repCoins S.m S.kLog sch (extra.length + 2)) (repC (D := D) A r S sch hm extra) := by
   unfold repC repCoins
   refine Shape.bind (exactZerocheck vec A S.m) fun zc => ?_
   cases zc with
@@ -232,21 +264,34 @@ noncomputable def coinSpaceTableC (point : (mPts : ℕ) → (Fin (128 * (2 * mPt
     fun pend => ?_).congr (Equiv.prodPUnit _).symm
   exact fun o => PUnit.unit
 
+end
+
 /-! ## The executable's schedule -/
 
-/-- **The code's rounds are the game's coins**: the coin counts of the executable's schedule for one repetition
-(`RecVStar.repRounds`, the rounds that draw) are the game's `repCoins`, entries of no coin dropped. -/
+/-- **The code's rounds are the game's coins**: the game's `repCoins` are the coin counts of the executable's
+schedule for one repetition (`RecVStar.repRounds`), its rounds that draw no coin dropped. The game then has no
+coin of no element. -/
 def PlanAgrees (m kLog claims : ℕ) : Prop :=
   ∃ sch rounds, fast100 m = some sch ∧ _root_.Flock.RecVStar.repRounds m kLog claims = some rounds ∧
-    (repCoins m kLog sch claims).filter (· ≠ 0) = ((rounds.map (·.1)).filter (· != 0)).toList
+    repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList
 
 instance (m kLog claims : ℕ) : Decidable (PlanAgrees m kLog claims) :=
   decidable_of_iff ((fast100 m).any fun sch => (_root_.Flock.RecVStar.repRounds m kLog claims).any fun rounds =>
-      decide ((repCoins m kLog sch claims).filter (· ≠ 0) = ((rounds.map (·.1)).filter (· != 0)).toList)) (by
+      decide (repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList)) (by
     unfold PlanAgrees
     cases fast100 m <;> cases _root_.Flock.RecVStar.repRounds m kLog claims <;> simp)
 
 /-- The schedules agree at `m = 25`, `k_log = 22` and eight claims. -/
 theorem planAgrees_25_22_8 : PlanAgrees 25 22 8 := by decide +kernel
+
+/-- Where the schedules agree, the game's coins are the plan a setting takes of the executable's rounds. -/
+theorem PlanAgrees.plan {m kLog claims : ℕ} (h : PlanAgrees m kLog claims) {sch : Schedule}
+    (hs : fast100 m = some sch) {rounds : Array _root_.Flock.RecVStar.SchedRound}
+    (hr : _root_.Flock.RecVStar.repRounds m kLog claims = some rounds) :
+    repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList := by
+  obtain ⟨sch', rounds', hs', hr', e⟩ := h
+  obtain rfl := Option.some.inj (hs.symm.trans hs')
+  obtain rfl := Option.some.inj (hr.symm.trans hr')
+  exact e
 
 end FlockChain
