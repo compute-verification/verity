@@ -99,8 +99,11 @@ structure Limits where
 def Limits.FixedIn (l : Limits) (p : Params) : Prop :=
   natOf? p.gamma = some l.gamma ∧ ∃ a b, p.alpha = .arr #[a, b] ∧ natOf? a = some l.num ∧ natOf? b = some l.den
 
-/-- **The statement of a registered circuit**: its bits, registered where their gate is, with at most `gamma * width`
-operations a block (a gate of `w` bits is `w` operations) and `num * gamma / den` fresh bits. -/
+/-- **The statement of a registered circuit**: its bits, registered where their gate is. `ops = gamma * width` counts
+bit operations, a gate of `w` bits being `w` of them, and `fresh = num * gamma / den` counts bits. The deployed `gamma`
+counts word-level gates and its fresh input is already in bits, so both state one bound: a block of at most `gamma`
+gates reads at most `(num / den) * gamma` fresh bits. The deployed `ExpandComplies` instead applies the rate to the
+expanded block, and so allows `width` times as many. -/
 def statement (l : Limits) (d : RegisteredCircuit) : Statement where
   Op := BitOp
   D := describe d.expand.D

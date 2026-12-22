@@ -49,6 +49,13 @@ def Complies (l : Limits) (d : RegisteredCircuit) : Prop :=
   ∀ u, d.D.size (d.𝓘.gates u) ≤ l.gamma ∧
     InferenceOnly.freshInput d (d.𝓘.gates u) * l.den ≤ l.num * d.D.size (d.𝓘.gates u)
 
+instance : Decidable (Complies l d) := by
+  unfold Complies Circuit.size InferenceOnly.freshInput Circuit.width Circuit.into
+  infer_instance
+
+/-- `sound`'s premise on widths is decidable. -/
+instance : Decidable (∀ g, d.D.w g ≤ l.width) := inferInstance
+
 /-- The deployed rate form at a parse of the case is `Complies` at the limits the parameters carry. -/
 theorem complies_iff {j : Json} {i : InferenceOnlyVerifier.Instance} (hx : Expands (instanceOf p e) j)
     (hi : Parses j i) (fixed : l.FixedIn p) :
@@ -140,6 +147,14 @@ theorem sound (ok : accepts p c e = true) (fixed : l.FixedIn p) (decl : Declares
   have ⟨_, _, _, hx, hi, _⟩ := decl
   exact holds_of_complies (complies_iff (d := d) hx hi fixed).1 wide (complies_of_accepts ok fixed decl)
 
+/-- **What Core consumes**: the hypothesis `ok` of `Security.policy`. Of that theorem's hypotheses only `pinned`
+remains, that a registered bit holds setup's value; `registered_of_opened` gives it from openings. -/
+theorem policy_true (ok : accepts p c e = true) (fixed : l.FixedIn p) (decl : Declares p e d)
+    (wide : ∀ g, d.D.w g ≤ l.width) :
+    (statement l d).D.policy (statement l d).registered (division l d).2
+      (statement l d).ops (statement l d).fresh = true :=
+  (Statement.holds_iff _ _).1 (sound ok fixed decl wide)
+
 /-! ## θ is what the deployment's first record registers -/
 
 /-- Record `r` registers a value under root `R`. -/
@@ -196,8 +211,10 @@ def Opened {s : Statement} (at_ : Places s) (com : String → S.Com) (theta : St
     S.Opens H R q v₀ π₀ ∧ S.Opens H R q v π ∧ values b = read v (at_.bit b) ∧
       ¬ Hash.CollisionIn H (S.hashed H R q v₀ π₀ ++ S.hashed H R q v π)
 
-/-- **Core's `Registered`**, from openings of a commitment that binds. The deployed commitment binds
-(`Hash.SecurityProofs.rowTree_binds`). -/
+/-- **Core's `Registered`, the hypothesis `pinned` of `Security.policy`**, from openings of a commitment that binds. The
+deployed commitment binds: `Hash.SecurityProofs.rowTree_binds` gives that two openings of a root at one leaf hold one
+row, or two messages they hashed are a collision (`Hash.CollisionIn`), the alternative `Opened` rules out. That the
+run's bits are read off its openings is the proof layer's. -/
 theorem registered_of_opened {S H} {s : Statement} {at_ : Places s} {com : String → S.Com} {theta : String → ℕ → α}
     {read : α → ℕ → Bool} {values : s.D.Trace} (binds : S.Binds H) (h : Opened S H at_ com theta read values) :
     Security.Registered (fun i : String × ℕ × ℕ => read (theta i.1 i.2.1) i.2.2) at_.ref values := by
@@ -229,7 +246,7 @@ theorem core (ok : accepts p c e = true) (fixed : l.FixedIn p) (decl : Declares 
     unfold Places.ref
     split <;> simp_all
   rw [same]
-  exact (Statement.holds_iff _ _).1 (sound ok fixed decl wide)
+  exact policy_true ok fixed decl wide
 
 /-- **Accept says nothing at limits read off the division**: at `gamma` its gates and `num / den` its circuit's width,
 every division of every circuit complies. So `Limits` must be fixed before the run. -/
