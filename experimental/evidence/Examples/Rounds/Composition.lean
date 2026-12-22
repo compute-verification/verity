@@ -148,43 +148,6 @@ private def commit (i : Nat) (m : Message) := (i == 0) :: m
 #guard !(hide "P" "V" guess issued commit (fun _ raw _ finish =>
     [finish raw fun xs check => check xs])).toOption.isSome
 
--- The second SPOT challenge selects the statement. In the variable
--- case child 1 also requires a challenge and a reply after the first reply.
-private def sampled (extra : Bool) : BitProtocol :=
-  let reply := fun ids => (⟨"P",ids,.ask .bit,fun x _ => some x,false⟩ : Round Data)
-  reply [] :: spot "P" "V" .bit (.bit,1) (.bit,1) (fun x _ => some x) fun n samples prior =>
-    let body := [reply samples] ++
-      if extra then [challenge "V" [n] (.bit,1),reply (samples ++ [n+1])] else []
-    continueWith "V" n prior body fun
-      | [d,_,m,[b]] =>
-        if extra && b then some (3,fun xs => xs[0]? == some m && xs[1]? == xs[2]?)
-        else some (1,fun xs => xs == [if b then m else d])
-      | _ => none
-
-#guard
-  let first := [[false],[true],[true],[false],[false]]
-  let second := [[false],[true],[true],[true],[true]]
-  let g := sampled true
-  have issued : VerifierRounds g "V" [(.bit,1),(.bit,1),(.bit,1)] := ⟨rfl,rfl,_,_,rfl⟩
-  (hide "P" "V" g issued commit (disclose "P")).toOption.any fun wrapped =>
-    let yes := some [some [true]]
-    let no := some [some [false]]
-    results (sampled false) first == yes && results (sampled false) second == yes &&
-      [g,wrapped].all fun p =>
-        results p (first ++ [[true],[]]) == yes && results p (second ++ [[true],[true]]) == yes &&
-        results p (first ++ [[true],[true]]) == no && results p (second ++ [[true],[]]) == no &&
-        results p (second ++ [[false],[true]]) == no
-
--- Selecting more rounds than the public body supplies fails even when
--- the requested check would return one on the truncated transcript.
-#guard results (continueWith "V" 0 [] [] (fun _ => some (1,fun _ => true))) [] == some [some [false]]
-
--- A body message precedes the verdict, but cannot select its own check.
-#guard
-  let body := (source "P" Data.bit id).unmark
-  let g := continueWith "V" 0 [0] body (fun _ => some (1,fun _ => true))
-  g.valid && results g [[true]] == some [some [false]]
-
 -- An outer verdict cannot omit the original transcript.
 #guard !(hide "P" "V" guess issued commit (fun _ _ _ _ =>
     [verdict "V" [] fun _ => true])).toOption.isSome

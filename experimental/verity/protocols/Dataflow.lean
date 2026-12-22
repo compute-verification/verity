@@ -33,17 +33,118 @@ def reply₂ (p : Party) (request : I p X) (first second : Nat)
   let a : Action I 2 := ⟨p, .ask request, fun x xs => f x (xs 0) (xs 1)⟩
   a.wire fun i => if i.val == 0 then first else second
 
+end Rounds
+
+namespace Verity.Dataflow
+universe u
+variable {Op : Nat → Type u} {X Y : Type}
+
+/-- Materialize the copies only when a consumer needs a flat list of rounds. -/
+def unrollLoop {S X Y : Type} :
+    {n : Nat} → (Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y)) → Dataflow Op (Batch S n X) (Batch S n Y)
+  | 0, _ => .ret (Sum.elim Sum.inl fun z => Fin.elim0 z.1)
+  | n+1, p =>
+    let first : Dataflow Op (Batch S (n+1) X) (S ⊕ Y) :=
+      (p 0).rewire (Sum.map id (fun x => (0,x)))
+    let tail := (unrollLoop (fun i => p i.succ)).rewire (J := Batch S (n+1) X ⊕ (S ⊕ Y))
+      (Sum.elim (fun s => .inr (.inl s)) (fun (i,x) => .inl (.inr (i.succ,x))))
+    first.plug (tail.plug (.ret (Sum.elim (fun s => .inr (.inl s)) fun (i,y) =>
+      Fin.cases (.inl (.inr (.inr y))) (fun j => .inr (.inr (j,y))) i)))
+
+def unrollLoops {X Y : Type} (p : Dataflow Op X Y) : Dataflow Op X Y :=
+  match p with
+  | .ret refs => .ret refs
+  | .apply op args rest => .apply op args rest.unrollLoops
+  | .cond b t e rest => .cond b t.unrollLoops e.unrollLoops rest.unrollLoops
+  | .loop body args rest =>
+    ((unrollLoop fun i => (body i).unrollLoops).rewire args).plug rest.unrollLoops
+
+end Verity.Dataflow
+
+namespace Rounds
+open Verity
+universe u
+variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
+
 /-- Emit a straight-line fragment. next is the first new message index.
     Results preserve order and aliases, even when a child returns one of
     its inputs. A dynamic choice needs a decision during execution. -/
-def schedule {X Y : Type} (p : Dataflow Op X Y) (action : ∀ {k}, Op k → Action I k)
+def scheduleFlat {X Y : Type} (p : Dataflow Op X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
     (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
   match p with
   | .ret refs => some ([], Fin.val ∘ inputs ∘ refs)
   | .apply op args rest => do
     let scope := Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next)
-    let (g, outputs) ← schedule rest action (next+1) scope
-    return ((action op).wire (Fin.val ∘ inputs ∘ args) :: g, outputs)
-  | .cond .. => none
+    let (g, outputs) ← scheduleFlat rest wire (next+1) scope
+    return (wire op (Fin.val ∘ inputs ∘ args) :: g, outputs)
+  | .cond .. | .loop .. => none
 
+def schedule (p : Dataflow Op X Y) (action : ∀ {k}, Op k → Action I k)
+    (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
+  scheduleFlat p.unrollLoops (fun op => (action op).wire) next inputs
+
+end Rounds
+
+namespace Rounds
+open Verity
+variable {I : Inputs} {p v : Party} {n s : Nat} {X J : Type}
+
+/-- Interpret the operations of an ordinary dataflow graph at the
+    two-party boundary. Widths are in bits. -/
+inductive Move (I : Inputs) (p v : Party) (n : Nat) where
+  | reply {α : Type} (width : Nat) (request : I p α)
+      (f : α → (Fin n → Message) → Option Message)
+  | challenge (slot : I v Message × Nat)
+  | compute (f : (Fin n → Message) → Message)
+
+def Move.sized (width : Nat) (m : Message) : Option Message :=
+  if m.length = width then some m else none
+
+/-- Ordinary selected-arm execution, before reserving any messages. -/
+def Move.action : Move I p v n → Action I n
+  | .reply w req f => ⟨p,.ask req,fun x args => (f x args).bind (sized w)⟩
+  | .challenge (req,w) => ⟨v,.ask req,fun r _ => sized w r⟩
+  | .compute f => ⟨v,.none,fun _ args => some (f args)⟩
+
+/-- A two-party protocol with replayable control flow. Public computations
+    use only messages already fixed in the inner interaction. -/
+abbrev Interaction (I : Inputs) (p v : Party) := Dataflow (Move I p v)
+
+namespace Move
+
+/-- An earlier message determines the number of active iterations. The
+    remaining positions preserve the carry and return the supplied neutral
+    item. Invalid counts disable the entire loop, even at capacity zero.
+    Only the selected arms can request private inputs. -/
+def scan {k : Nat} (capacity : Nat) (source : Fin k → X) (count : (Fin k → Message) → Option Nat)
+    (initial : Fin s → X) (items : Fin capacity → J → X)
+    (body : Fin capacity → Interaction I p v (Fin s ⊕ J) (Fin (s+1)))
+    (idle : Message) : Interaction I p v X (Fin (s+capacity)) :=
+  let empty : Interaction I p v (Fin s ⊕ (Fin k ⊕ J)) (Fin (s+1)) :=
+    .apply (n := 0) (.compute fun _ => idle) Fin.elim0 <|
+      .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ()))
+  let step := fun i : Fin capacity =>
+    let active := (body i).rewire (Sum.map id Sum.inr)
+    (Dataflow.apply (n := k) (.compute fun x => [decide (i.val < (count x).getD 0)])
+      (fun j => .inr (.inl j)) <|
+      .cond (.inr ()) (active.rewire Sum.inl) (empty.rewire Sum.inl)
+        (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
+  let input := Sum.elim initial (fun (i,j) => Sum.elim source (items i) j)
+  let loop := ((Dataflow.scanIndexed step).rewire input).plug
+    (.ret (Fin.addCases (fun i => .inr (.inl i)) (fun i => .inr (.inr (i,())))))
+  -- A malformed selector disables both branches. The normalized checker
+  -- independently enforces that every active selector is exactly one bit.
+  .apply (.compute fun x =>
+    if (count x).any (· ≤ capacity) then [true] else []) source <|
+    .cond (.inr ()) (loop.rewire Sum.inl) (.ret fun _ => .inr ()) (.ret Sum.inr)
+
+/-- An independent map has no carry. Its results stay in item order. -/
+def map {k : Nat} (capacity : Nat) (source : Fin k → X) (count : (Fin k → Message) → Option Nat)
+    (items : Fin capacity → J → X) (body : Fin capacity → Interaction I p v J (Fin 1))
+    (idle : Message) : Interaction I p v X (Fin capacity) :=
+  (scan capacity source count (s := 0) Fin.elim0 items
+    (fun i => (body i).rewire Sum.inr) idle).plug
+      (.ret fun i => .inr (Fin.natAdd 0 i))
+
+end Move
 end Rounds

@@ -25,7 +25,7 @@ implementation=("${basis[@]}" verity/Dataflow verity/circuits/{Dataflow,Evaluati
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
-roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Dataflow,Composition,Matrix,Period,Declaration,Private,Run})
+roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Dataflow,Composition,Batch,Matrix,Period,Declaration,Private,Run})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})

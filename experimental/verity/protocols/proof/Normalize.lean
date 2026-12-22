@@ -9,23 +9,6 @@ namespace Rounds
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat}
 
-/-- Interpret the operations of an ordinary dataflow graph at the
-    two-party boundary. Widths are in bits. -/
-inductive Move (I : Inputs) (p v : Party) (n : Nat) where
-  | reply {α : Type} (width : Nat) (request : I p α)
-      (f : α → (Fin n → Message) → Option Message)
-  | challenge (slot : I v Message × Nat)
-  | compute (f : (Fin n → Message) → Message)
-
-private def sized (width : Nat) (m : Message) : Option Message :=
-  if m.length = width then some m else none
-
-/-- Ordinary selected-arm execution, before reserving any messages. -/
-def Move.action : Move I p v n → Action I n
-  | .reply w req f => ⟨p,.ask req,fun x args => (f x args).bind (sized w)⟩
-  | .challenge (req,w) => ⟨v,.ask req,fun r _ => sized w r⟩
-  | .compute f => ⟨v,.none,fun _ args => some (f args)⟩
-
 namespace Normalized
 
 /-- The control predicate of each reply reads only its earlier transcript.
@@ -39,7 +22,7 @@ def Slot.round (i : Nat) : Slot I p v → Round I
   | .challenge slot => Rounds.challenge v (List.range i) slot
   | .reply w req active f =>
     ⟨p,List.range i,.whenActive req active,fun x xs => match x with
-      | some a => (f a xs).bind (sized w)
+      | some a => (f a xs).bind (Move.sized w)
       | none => some (List.replicate w false),false⟩
 
 def Slot.canonical (xs : List Message) (msg : Message) : Slot I p v → Bool
@@ -79,36 +62,37 @@ open Normalized
 -- final check also requires exactly the public transcript length.
 private abbrev Wire := List Message → Message
 
-private structure Fragment (I : Inputs) (p v : Party) (Y : Type) where
-  slots : List (Slot I p v)
-  valid : List Message → Bool
-  out : Y → Wire
+-- The same fold as the direct interpreter. Instead of running either
+-- party, record the slots and build a checker over their transcript.
+private structure Layout (I : Inputs) (p v : Party) where
+  next : Nat
+  slots : List (Slot I p v) := []
+  valid : List Message → Bool := fun _ => true
 
-/-- Every new wire is either an earlier transcript position or a pure
-    computation on earlier wires. Only actual messages occupy slots. -/
-private def lower {X Y : Type} (g : Dataflow (Move I p v) X Y)
-    (inputs : X → Wire) (next : Nat) (active : List Message → Bool) : Fragment I p v Y :=
-  match g with
-  | .ret refs => ⟨[],fun _ => true,inputs ∘ refs⟩
-  | .apply op args rest =>
-    let arguments := fun xs i => inputs (args i) xs
-    let send := fun (slot : Slot I p v) =>
-      let scope := Sum.elim inputs (fun _ : Unit => fun xs => xs[next]?.getD [])
-      let tail := lower rest scope (next+1) active
-      {tail with slots := slot :: tail.slots}
-    match op with
-    | .challenge slot => send (.challenge slot)
-    | .reply w req f => send (.reply w req active fun x xs => f x (arguments xs))
-    | .compute f => lower rest (Sum.elim inputs (fun _ => f ∘ arguments)) next active
-  | .cond b yes no rest =>
-    let enabled := fun bit xs => active xs && inputs b xs == [bit]
-    let t := lower yes inputs next (enabled true)
-    let f := lower no inputs (next + t.slots.length) (enabled false)
-    let result := fun i xs => if inputs b xs == [true] then t.out i xs else f.out i xs
-    let tail := lower rest (Sum.elim inputs result) (next + t.slots.length + f.slots.length) active
-    let valid := fun xs => (!active xs || (inputs b xs).length == 1) &&
-      t.valid xs && f.valid xs && tail.valid xs
-    ⟨t.slots ++ f.slots ++ tail.slots,valid,tail.out⟩
+-- Layout contains typed private requests, one universe above messages.
+private def Build (I : Inputs) (p v : Party) (α : Type) :=
+  (List Message → Bool) → Layout I p v → α × Layout I p v
+
+private instance : Monad (Build I p v) where
+  pure x _ a := (x,a)
+  bind f g active a := let (x,b) := f active a; g x active b
+
+private def perform (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
+  let emit := fun slot =>
+    ((fun xs : List Message => xs[a.next]?.getD []),
+      {a with slots := slot :: a.slots, next := a.next + 1})
+  match op with
+  | .challenge slot => emit (.challenge slot)
+  | .reply w req f => emit (.reply w req active fun x xs => f x fun i => args i xs)
+  | .compute f => (fun xs => f fun i => args i xs, a)
+
+private def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
+    Build I p v (Fin n → Wire) := fun active a =>
+  let valid := fun xs => a.valid xs && (!active xs || (b xs).length == 1)
+  let arm := fun bit => fun xs => active xs && b xs == [bit]
+  let (t,taken) := yes () (arm true) {a with valid}
+  let (f,both) := no () (arm false) taken
+  (fun i xs => if b xs == [true] then t i xs else f i xs, both)
 
 end Normalize
 
@@ -116,8 +100,10 @@ open Normalize in
 /-- Reserve slots in source order. Both arms start with the same earlier
     wires. Only the selected outputs enter the shared continuation. -/
 def normalize (graph : Dataflow (Move I p v) (Fin n) Unit) : Normalized I p v n :=
-  let a := lower graph (fun i xs => xs[i.val]?.getD []) n (fun _ => true)
-  ⟨a.slots, fun xs => a.valid xs && a.out () xs == [true]⟩
+  let build := graph.foldM (m := Build I p v) perform (fun _ => choose)
+    (fun i xs => xs[i.val]?.getD [])
+  let (out,a) := build (fun _ => true) {next := n}
+  ⟨a.slots.reverse, fun xs => a.valid xs && out () xs == [true]⟩
 
 end Rounds
 

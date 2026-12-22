@@ -17,6 +17,7 @@ private def replay (g : Protocol Input) (d : Message) (t u : Option Message)
       | .second extra => pure (some (List.ofFn (if extra then e else b)))) xs
   history.toOption.bind fun h => h.back?.join
 
+set_option maxHeartbeats 700000 in
 /-- Fix the declaration before sampling. A verdict of one in the padded
     run is exactly a one in the selected member plus canonical padding.
     Replies may be arbitrary, malformed or absent. -/

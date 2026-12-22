@@ -136,6 +136,12 @@ def exercise : IO Unit := do
     | throw (IO.userError "shared result")
   unless sharedBody.length == 1 && sharedOut 0 == sharedOut 1 do
     throw (IO.userError "duplicated shared request")
+  -- Exercise the final index of a long scan. Reading it must not
+  -- recursively reconstruct all shorter prefixes.
+  let many := (flip 1).map 64
+  let (out,log) := (runFlow many action supply record (fun (i,_) => some [i.val % 3 == 0])).run []
+  unless log.length == 64 && (List.finRange 64).all (fun i => out (i,0) == some [i.val % 3 != 0]) do
+    throw (IO.userError "long map changed an output or repeated a request")
   let some (body, outs) := schedule (fetch.map 3) (fun op => op) 0 (fun i => Empty.elim i.2)
     | throw (IO.userError "independent requests")
   let g := body ++ [Protocol.allOf "V" (List.ofFn fun i : Fin 3 => outs (i,()))]

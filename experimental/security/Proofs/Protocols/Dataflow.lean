@@ -1,4 +1,5 @@
 import verity.runtime.Dataflow
+import security.Proofs.Dataflow
 
 set_option autoImplicit false
 namespace Rounds.Action
@@ -22,6 +23,72 @@ theorem run_wire (a : Action I n) (provide : Provider I m)
 
 end Rounds.Action
 
+namespace Verity.Dataflow
+universe u
+variable {Op : Nat → Type u} {I J K O S X Y V : Type}
+
+private theorem operations_plug (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) :
+    (p.plug q).operations = p.operations ++ q.operations := by
+  induction p <;> simp_all [plug,operations,operations_rewire]
+
+private theorem operations_unrollLoop {n : Nat} (body : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y)) :
+    (unrollLoop body).operations = (List.finRange n).flatMap (fun i => (body i).operations) := by
+  induction n with
+  | zero => simp [unrollLoop,operations]
+  | succ n ih => simp [unrollLoop, operations_plug, operations_rewire, operations,
+      List.finRange_succ, ih, List.flatMap_map]
+
+private theorem operations_unroll (p : Dataflow Op X Y) :
+    p.unrollLoops.operations = p.operations := by
+  induction p <;> simp_all [unrollLoops,operations,operations_plug,operations_rewire,operations_unrollLoop]
+
+variable {m : Type → Type} [Monad m] [LawfulMonad m]
+    (perform : ∀ {n}, Op n → (Fin n → V) → m V)
+    (choose : ∀ {k : Nat}, (Unit → List (Σ n, Op n)) →
+      V → (Unit → m (Fin k → V)) → (Unit → m (Fin k → V)) → m (Fin k → V))
+
+private theorem precomp (f : J → V) (g : I → J) (h : K → J) :
+    f ∘ Sum.elim g h = Sum.elim (fun i => f (g i)) (fun k => f (h k)) := by
+  funext a; cases a <;> rfl
+
+private theorem foldM_unrollLoop {n : Nat} (p : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y)) (x : Batch S n X → V) :
+    (unrollLoop p).foldM perform choose x = iterateM (fun i => (p i).foldM perform choose) x := by
+  induction n with
+  | zero =>
+    simp only [unrollLoop,foldM,iterateM]
+    congr 1
+    funext i
+    cases i with
+    | inl => rfl
+    | inr z => exact Fin.elim0 z.1
+  | succ n ih =>
+    simp only [unrollLoop,iterateM,foldM_plug,foldM_rewire,foldM,ih]
+    have head : (x ∘ Sum.map id (fun a : X => ((0 : Fin (n+1)),a))) =
+        Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a)) := by
+      funext j; cases j <;> rfl
+    rw [head]
+    simp only [precomp,Sum.elim_inl,Sum.elim_inr]
+    congr 1
+    funext first
+    congr 1
+    funext tail
+    congr 1
+    funext i
+    cases i with
+    | inl s => rfl
+    | inr z => obtain ⟨i,y⟩ := z; cases i using Fin.cases <;> rfl
+
+theorem foldM_unrollLoops (p : Dataflow Op X Y) (x : X → V) :
+    p.unrollLoops.foldM perform choose x = p.foldM perform choose x := by
+  induction p <;> simp_all only [unrollLoops,foldM,foldM_plug,foldM_rewire,foldM_unrollLoop,
+    operations_unroll]
+  case loop ih _ =>
+    congr 2
+    funext i y
+    exact ih i y
+
+end Verity.Dataflow
+
 namespace Rounds
 open Verity
 universe u
@@ -30,16 +97,16 @@ variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
   {next : Nat} (inputs : X → Fin next) {g : Protocol I} {outs : Y → Nat}
 
 /-- All dependencies and results are in scope, including aliases to inputs. -/
-theorem schedule_valid (ok : schedule p action next inputs = some (g,outs)) :
+private theorem scheduleFlat_valid (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some (g,outs)) :
     g.valid next ∧ ∀ i, outs i < next + g.length := by
   induction p generalizing next g with
   | ret refs =>
-    simp [schedule] at ok
+    simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
     exact ⟨rfl,fun i => (inputs (refs i)).isLt⟩
-  | cond => simp [schedule] at ok
+  | loop | cond => simp [scheduleFlat] at ok
   | apply op args rest ih =>
-    simp only [schedule,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
+    simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
     obtain ⟨⟨gs,ys⟩,h,e⟩ := ok
     simp at e
     obtain ⟨rfl,rfl⟩ := e
@@ -59,20 +126,20 @@ variable {m : Type → Type} [Monad m] [LawfulMonad m]
 
 /-- Starting after any prefix of the indicated length, the ordinary
     runtime loop returns the same outputs with the same effects. -/
-theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
+private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some (g,outs))
     (h : History) (len : h.size = next) :
     (do let hs ← g.foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) h
         pure fun i => hs[outs i]?.join) =
     runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
   induction p generalizing next g h with
   | ret refs =>
-    simp [schedule] at ok
+    simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
     simp [runFlow,Dataflow.foldM,Function.comp_def]
-  | cond => simp [schedule] at ok
+  | loop | cond => simp [scheduleFlat] at ok
   | apply op args rest ih =>
     subst next
-    simp only [schedule,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
+    simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
     obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
     simp at e
     obtain ⟨rfl,rfl⟩ := e
@@ -87,4 +154,16 @@ theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
       cases j with
       | inl i => simp [Array.getElem?_push,Nat.ne_of_lt (inputs i).isLt]
       | inr => simp
+
+theorem schedule_valid (ok : schedule p action next inputs = some (g,outs)) :
+    g.valid next ∧ ∀ i, outs i < next + g.length :=
+  scheduleFlat_valid p.unrollLoops action inputs ok
+
+theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
+    (h : History) (len : h.size = next) :
+    (do let hs ← g.foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) h
+        pure fun i => hs[outs i]?.join) =
+    runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
+  rw [scheduleFlat_run p.unrollLoops action inputs provide deliver ok h len]
+  simp only [runFlow, Dataflow.foldM_unrollLoops]
 end Rounds

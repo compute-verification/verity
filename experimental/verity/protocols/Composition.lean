@@ -52,20 +52,6 @@ def interleave (children : List (Protocol I)) (n := 0) : Except String (Protocol
   unless children.all (fun g => g.valid n) do throw "invalid child inputs"
   return routed (weave children) n
 
-/-- Attach an argument after a list of earlier messages. Its public body
-    lists only messages the verifier may read. From the earlier messages
-    alone, choose how many of these rounds to use and how to check them.
-    Unused challenges still run. Unused replies must equal the filler. -/
-def continueWith (v : Party) (next : Nat) (inputs : List Nat) (body : Protocol I)
-    (choose : List Message → Option (Nat × (List Message → Bool)))
-    (filler : Message := []) : Protocol I :=
-  body ++ [verdict v (inputs ++ List.range' next body.length) fun xs =>
-    let (prior, messages) := xs.splitAt inputs.length
-    inputs.all (· < next) && (choose prior).any fun (n, check) =>
-      n ≤ body.length && messages.length == body.length &&
-        ((body.drop n).zip (messages.drop n)).all (fun (r,m) => r.party == v || m == filler) &&
-        check (messages.take n)]
-
 namespace Protocol
 
 /-- Plug labelled outputs into a child's input positions, in order. -/

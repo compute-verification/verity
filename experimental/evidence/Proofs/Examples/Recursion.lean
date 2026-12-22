@@ -1,6 +1,8 @@
 import evidence.Constructions.Subset
 import evidence.Examples.Rounds.Period
 import security.Proofs.Protocols.Recursion
+import verity.protocols.proof.Normalize
+import verity.runtime.Dataflow
 
 /-! The matrix SPOT prefix. Fix all prover inputs and randomness. The
     stage-two reply can be any function of the first sample, including
@@ -119,3 +121,24 @@ open Verity.SPOT in
 #guard
   let sample := fun n => subset n 1 ⟨Array.replicate (challengeBytes n 1) 255⟩
   (sample 3).isNone && (sample 4).isSome
+
+namespace Rounds.Examples
+
+-- The first reply aborts. The second has no dependency on it.
+private def independent : Interaction Data "P" "V" (Fin 0) Unit :=
+  .apply (n := 0) (.reply 1 .bit fun _ _ => none) Fin.elim0 <|
+  .apply (n := 0) (.reply 1 .bit fun x _ => some x) Fin.elim0 (.ret Sum.inr)
+
+private def answer : Provider Data (Except String) :=
+  fun {_ _} q => match q with | .bit => pure (some [true])
+
+/-- A fixed verifier schedule does not imply equal behavior on abort.
+    Direct execution can return the independent reply. The normalized
+    transcript requires every earlier message to reach the verdict. -/
+theorem independent_abort :
+    ((runFlow independent Move.action answer (fun _ _ => pure ()) Fin.elim0).map
+      (fun out => out ())) = .ok (some [true]) ∧
+    (normalize independent).protocol.results answer = .ok [none] :=
+  ⟨rfl,rfl⟩
+
+end Rounds.Examples

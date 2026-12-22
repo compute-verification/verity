@@ -102,11 +102,10 @@ def inner (d : Message) : Protocol Input :=
 private abbrev Graph := Verity.Dataflow (Move Input "P" "V")
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
-  .step (.challenge (.first extra,2)) #v[0] <|
-  .step (.reply 7 .witness fun x r => commit x (r 0)) #v[1] <|
-  .step (.challenge (.second extra,3)) #v[2] <|
-  .step (.compute fun xs => [verify false (List.ofFn xs)]) #v[0,1,2,3] <|
-  .ret fun _ => 4
+  let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
+    (.reply 7 .witness fun x r => commit x (r 0)) (.challenge (.second extra,3))
+  stages.plug <| .apply (n := 4) (.compute fun xs => [verify false (List.ofFn xs)])
+    Sum.inr (.ret fun _ => .inr ())
 
 private def argument : Graph (Fin 0) Unit :=
   .step (.reply 12 .witness fun x _ => some x.declaration) #v[] <|
