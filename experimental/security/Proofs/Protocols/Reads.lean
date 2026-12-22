@@ -1,5 +1,6 @@
 import security.Proofs.Conjunction
 import security.Proofs.Interact
+import security.Proofs.Routing
 import verity.protocols.accounting.memory.PoUS
 
 /-! What the verifier's bit says about a pass of timed reads. The memory
@@ -282,40 +283,129 @@ theorem timedReads_verdict (t : RunInputs I n) (attester : a ≠ p) (verifier : 
     rw [e3,e2,e1,e0,s]
     simp [hq,hr,hy,ok]
 
+end
+
+/-- A pass of timed reads: Core's `pous` with the attester's store. The
+    attester and the verifier are not the prover. -/
+structure Pass (I : Inputs) (X Y S : Type) where
+  prover : Party
+  attester : Party
+  verifier : Party
+  count : Nat
+  stored : I attester S
+  encode : S → Message
+  witness : I prover X
+  address : Fin count → I attester Message
+  measurement : Fin count → I attester Y
+  read : X → Message → Option Message
+  timely : Fin count → Y → List Message → Bool
+  attests : attester ≠ prover
+  verifies : verifier ≠ prover
+
+namespace Pass
+variable {X Y S : Type} (P : Pass I X Y S)
+
+def schedule : Protocol I :=
+  timedReads P.prover P.attester P.verifier P.count P.stored P.encode P.witness P.address
+    P.measurement P.read P.timely
+
 /-- ⟨P,V⟩ = 1 on the pass: the verifier's only output is one true bit. -/
 def passed (t : RunInputs I n) : Prop :=
-  ∃ m, Program.play (timedReads p a v count stored encode witness address measurement read timely)
-    p t.input t.reply = .ok m ∧ m[3*count+2]?.join = some [true]
+  ∃ m, Program.play P.schedule P.prover t.input t.reply = .ok m ∧
+    m[3*P.count+2]?.join = some [true]
 
 /-- Every run has a history, so the verdict is a property of the run's
-    inputs and candidate replies alone. -/
-theorem passed_iff (t : RunInputs I n) (attester : a ≠ p) (verifier : v ≠ p) :
-    passed p a v count stored encode witness address measurement read timely t ↔
-      0 < count ∧ ∃ s, t.input 0 stored = some s ∧ ∀ i : Fin count, ∃ q r y,
-        t.input (3*i.val+1) (address i) = some q ∧ t.reply (3*i.val+2) = some r ∧
-        t.input (3*i.val+3) (measurement i) = some y ∧ timely i y [encode s,q,r] = true := by
-  obtain ⟨m,ran⟩ := played (p := p) t.input t.reply
-    (timedReads_valid p a v count stored encode witness address measurement read timely)
-  rw [← timedReads_verdict p a v count stored encode witness address measurement read timely
-    t attester verifier ran]
+    inputs and candidate replies alone. It holds exactly when the
+    attester had a store and, on every probe, an address to release, a
+    reply from the prover, a measurement of it and a passing check. -/
+theorem passed_iff (t : RunInputs I n) :
+    P.passed t ↔
+      0 < P.count ∧ ∃ s, t.input 0 P.stored = some s ∧ ∀ i : Fin P.count, ∃ q r y,
+        t.input (3*i.val+1) (P.address i) = some q ∧ t.reply (3*i.val+2) = some r ∧
+        t.input (3*i.val+3) (P.measurement i) = some y ∧ P.timely i y [P.encode s,q,r] = true := by
+  obtain ⟨m,ran⟩ := played (p := P.prover) t.input t.reply
+    (timedReads_valid P.prover P.attester P.verifier P.count P.stored P.encode P.witness P.address
+      P.measurement P.read P.timely)
+  rw [← timedReads_verdict P.prover P.attester P.verifier P.count P.stored P.encode P.witness
+    P.address P.measurement P.read P.timely t P.attests P.verifies ran]
   exact ⟨fun ⟨_,again,yes⟩ => by cases ran.symm.trans again; exact yes,fun yes => ⟨m,ran,yes⟩⟩
 
 /-- The verdict reads the attester's store, addresses and measurements and
     the prover's replies to the probes. It reads no declaration, no
     witness and no other input of the run. -/
-theorem passed_congr (t u : RunInputs I n) (attester : a ≠ p) (verifier : v ≠ p)
-    (store : t.input 0 stored = u.input 0 stored)
-    (probes : ∀ i : Fin count,
-      t.input (3*i.val+1) (address i) = u.input (3*i.val+1) (address i) ∧
+theorem passed_congr (t u : RunInputs I n) (store : t.input 0 P.stored = u.input 0 P.stored)
+    (probes : ∀ i : Fin P.count,
+      t.input (3*i.val+1) (P.address i) = u.input (3*i.val+1) (P.address i) ∧
       t.reply (3*i.val+2) = u.reply (3*i.val+2) ∧
-      t.input (3*i.val+3) (measurement i) = u.input (3*i.val+3) (measurement i)) :
-    passed p a v count stored encode witness address measurement read timely t ↔
-      passed p a v count stored encode witness address measurement read timely u := by
-  rw [passed_iff p a v count stored encode witness address measurement read timely t attester verifier,
-    passed_iff p a v count stored encode witness address measurement read timely u attester verifier,
-    store]
-  have same (i : Fin count) := probes i
+      t.input (3*i.val+3) (P.measurement i) = u.input (3*i.val+3) (P.measurement i)) :
+    P.passed t ↔ P.passed u := by
+  rw [P.passed_iff t,P.passed_iff u,store]
+  have same (i : Fin P.count) := probes i
   simp only [same]
 
-end
+/-- The rounds a parent composes: `pous` alone, reading its store at input zero. -/
+def child : Protocol I :=
+  Rounds.pous P.prover P.attester P.verifier P.count P.witness P.address P.measurement P.read P.timely
+
+/-- **Under any parent.** Let a schedule hold the rounds of `pous` at the
+    positions f, input zero at f 0, as composition places them. If the
+    child's verdict is one, every probe's check passed on the message at
+    f 0: the same message every other child at that input reads. -/
+theorem reads_at {g : Protocol I} {f : Nat → Nat} (t : RunInputs I n) {m : History}
+    (placed : ∀ k r, P.child[k]? = some r →
+      ∃ o, g[f (k+1)]? = some {r.reindex f with output := o})
+    (ran : Program.play g P.prover t.input t.reply = .ok m)
+    (yes : m[f (3*P.count+2)]?.join = some [true]) (i : Fin P.count) :
+    ∃ d q r y, m[f 0]?.join = some d ∧ t.input (f (3*i.val+1)) (P.address i) = some q ∧
+      t.reply (f (3*i.val+2)) = some r ∧ t.input (f (3*i.val+3)) (P.measurement i) = some y ∧
+      P.timely i y [d,q,r] = true := by
+  obtain ⟨_,probe,all,last,_⟩ := timedReads_rounds P.prover P.attester P.verifier P.count
+    P.stored P.encode P.witness P.address P.measurement P.read P.timely
+  have at_ {k : Nat} {r : Round I} (h : (timedReads P.prover P.attester P.verifier P.count
+      P.stored P.encode P.witness P.address P.measurement P.read P.timely)[k+1]? = some r) :=
+    placed k r (by simpa [child,timedReads,Protocol.unmark,Rounds.source] using h)
+  obtain ⟨_,verdict⟩ := at_ last
+  have one := conjuncts t ran P.verifies verdict yes (f (3*P.count+1)) (by simp [Protocol.allOf,Round.reindex])
+  obtain ⟨_,joined⟩ := at_ all
+  have each := conjuncts t ran P.attests joined one (f (3*i.val+3))
+    (List.mem_map.mpr ⟨_,List.mem_map.mpr ⟨i.val,List.mem_range.mpr i.isLt,rfl⟩,rfl⟩)
+  obtain ⟨_,measured⟩ := at_ (probe i).2.2
+  obtain ⟨y,hy,xs,args,ok⟩ := supplied t ran P.attests measured each
+  simp only [Round.reindex,List.map_cons,List.map_nil,List.mapM_cons,List.mapM_nil] at args
+  cases d : m[f 0]?.join <;> cases q : m[f (3*i.val+1)]?.join <;>
+    cases r : m[f (3*i.val+2)]?.join <;> simp [d,q,r] at args
+  subst xs
+  rename_i d' q' r'
+  obtain ⟨_,asked⟩ := at_ (probe i).1
+  obtain ⟨q'',hq,_,_,sent⟩ := supplied t ran P.attests (f := fun bits _ => some bits) asked q
+  cases Option.some.inj sent
+  obtain ⟨_,answered⟩ := at_ (probe i).2.1
+  have reply := entry ran answered
+  simp only [Round.reindex,List.map_cons,List.map_nil,List.mapM_cons,List.mapM_nil,q,
+    beq_self_eq_true,ite_true] at reply
+  have got : t.reply (f (3*i.val+2)) = some r' := by
+    have := congrArg Option.join reply
+    simpa [r] using this.symm
+  exact ⟨d',_,r',y,rfl,hq,got,hy,by simpa [Round.reindex] using ok⟩
+
+/-- **Agreement in a period.** As a child of Core's `checks`, `pous` reads
+    the period's one declaration at its input zero. A true child verdict
+    means every probe was checked against that declaration, the message
+    registration, PoUB and PoUW read at the same position. -/
+theorem reads_in_checks {v : Party} {a b proof : Protocol I} {policy : Message → Bool}
+    {accounting : List (Protocol I)} {k : Nat} (t : RunInputs I n) {m : History}
+    (built : Rounds.checks v a policy proof accounting = .ok b)
+    (member : (Rounds.components v policy proof accounting)[k]? = some P.child)
+    (ran : Program.play b P.prover t.input t.reply = .ok m) :
+    let f := Rounds.route a (Rounds.components v policy proof accounting) k
+    m[f (3*P.count+2)]?.join = some [true] → ∀ i : Fin P.count,
+      ∃ d q r y, m[f 0]?.join = some d ∧ t.input (f (3*i.val+1)) (P.address i) = some q ∧
+        t.reply (f (3*i.val+2)) = some r ∧ t.input (f (3*i.val+3)) (P.measurement i) = some y ∧
+        P.timely i y [d,q,r] = true := by
+  intro f yes i
+  refine P.reads_at t (fun j r local_ => ⟨(r.reindex f).output,?_⟩) ran yes i
+  rw [Nat.add_comm]
+  exact Rounds.checks_at built member local_
+
+end Pass
 end Verity.Properties

@@ -1,12 +1,12 @@
-import security.Proofs.Accounting.Timed
+import security.Proofs.Accounting.Reach
 
-/-! Each hardware premise of the timed read is needed. A helper out of
+/-! Each field of `Read.Hardware` and the port are needed. A helper out of
     reach holds a two-bit store and selects the bit the address names.
     The device at the port holds nothing and receives nothing, so the
     count of `Read.replies` would allow two reply tables. There are four.
     In each example exactly one premise fails. -/
 set_option autoImplicit false
-namespace Verity.Example.Timed
+namespace Verity.Example.Reach
 open PoUS Accounting
 
 inductive Op : Nat → Type where
@@ -121,12 +121,12 @@ theorem keeps_legal : keeps.Legal where
 def apart (x y : Device) : Nat := if x = y then 0 else 1
 
 /-- The attester's port: one address bit in, one reply wire out. -/
-def read {p : Placement circuit Device} (window : Std.Rco Nat) : Read p 1 :=
-  ⟨.port,window,(· = wire 0),fun _ => wire 3⟩
+def read {p : Placement circuit Device} (release deadline : Nat) : Read p 1 :=
+  ⟨.port,release,deadline,0,(· = wire 0),fun _ => wire 3⟩
 
-theorem released {p : Placement circuit Device} (window : Std.Rco Nat)
-    (enters : window.lower ≤ p.tick (wire 0)) (at_ : p.device (wire 0) = .port) :
-    (read (p := p) window).Released inputs where
+theorem released {p : Placement circuit Device} (release deadline : Nat)
+    (enters : release ≤ p.tick (wire 0)) (at_ : p.device (wire 0) = .port) :
+    (read (p := p) release deadline).Released inputs where
   enters := by rintro g rfl; exact ⟨rfl,at_,enters⟩
   common := by rintro u v i g rfl; rfl
   fixed := by
@@ -160,13 +160,13 @@ def Counted {p : Placement circuit Device} (x : Fin 4 → Fin 2 → circuit.Trac
   possibilities (fun _ => True) (fun w i j => circuit.evaluate eval (x w i) (R.wires j))
     (2^((q.resident (· = .port) R.window.lower).length + q.delivered (· = .port) R.window + 0 + 1))
 
-theorem uncounted {p : Placement circuit Device} (q : Pebbling p) (window : Std.Rco Nat)
-    (away : ∀ z ∈ q.held window.lower, z.1 = .helper)
-    (out : ∀ t, ∀ d ∈ q.moves t, d.dst = .helper) : ¬Counted inputs (read window) q := by
+theorem uncounted {p : Placement circuit Device} (q : Pebbling p) (release deadline : Nat)
+    (away : ∀ z ∈ q.held release, z.1 = .helper)
+    (out : ∀ t, ∀ d ∈ q.moves t, d.dst = .helper) : ¬Counted inputs (read release deadline) q := by
   intro cap
-  change possibilities _ _ (2^((q.resident (· = .port) window.lower).length +
-    q.delivered (· = .port) window + 0 + 1)) at cap
-  rw [nothing q window away out] at cap
+  change possibilities _ _ (2^((q.resident (· = .port) release).length +
+    q.delivered (· = .port) ⟨release,deadline+1⟩ + 0 + 1)) at cap
+  rw [nothing q ⟨release,deadline+1⟩ away out] at cap
   exact crowded (fun w i _ => reply w i) cap
 
 theorem hears_out (t : Nat) : ∀ d ∈ hears.moves t, d.dst = .helper := by
@@ -184,54 +184,55 @@ theorem apart_metric : (∀ x, apart x x = 0) ∧ ∀ x y z, apart x z ≤ apart
 theorem late_delayed : late.Delayed apart :=
   ⟨by decide,apart_metric.1,apart_metric.2⟩
 
-theorem far {p : Placement circuit Device} (window : Std.Rco Nat)
-    (short : window.upper ≤ window.lower + 2) (y : Device)
-    (close : (read (p := p) window).near apart y) : y = .port := by
+theorem far {p : Placement circuit Device} (R : Read p 1) (at_ : R.port = .port)
+    (short : R.window.upper ≤ R.window.lower + 2) (y : Device) (close : R.near apart y) :
+    y = .port := by
   cases y with
   | port => rfl
   | helper =>
-    have : window.lower + 1 + 1 < window.upper := close
+    unfold Read.near at close
+    rw [at_] at close
+    have : R.window.lower + 1 + 1 < R.window.upper := close
     omega
 
-/-- **Reach.** Without delay the helper is in reach. Charging the port
-    alone fails. -/
+/-- **`reach`.** Without delay the helper is in reach. Charging the port
+    alone fails, with every wire at one tick. -/
 theorem reach_needed :
-    let R : Read instant 1 := read ⟨0,1⟩
+    let R : Read instant 1 := read 0 0
     instant.Delayed (fun _ _ => 0) ∧ R.Due (fun _ _ => 0) ∧ R.Released inputs ∧ hears.Legal ∧
     R.near (fun _ _ => 0) .helper ∧ ¬Counted inputs R hears :=
   ⟨⟨fun wire => instant.forward wire,fun _ => rfl,fun _ _ _ => Nat.zero_le _⟩,
-    fun _ => Nat.zero_lt_one,released _ (Nat.le_refl _) rfl,hears_legal,Nat.zero_lt_one,
-    uncounted hears _ (fun _ m => nomatch m) hears_out⟩
+    fun _ => Nat.zero_lt_one,released _ _ (Nat.le_refl _) rfl,hears_legal,Nat.zero_lt_one,
+    uncounted hears _ _ (fun _ m => nomatch m) hears_out⟩
 
-/-- **Signal speed.** Call the helper one tick away and it leaves reach,
-    but the placement lets it hear the address at once. -/
-theorem delay_needed :
-    let R : Read instant 1 := read ⟨0,2⟩
+/-- **`signal`.** Call the helper one tick away and it leaves reach, but
+    the placement lets it hear the address at once. -/
+theorem signal_needed :
+    let R : Read instant 1 := read 0 1
     R.Due apart ∧ R.Released inputs ∧ hears.Legal ∧ (∀ y, R.near apart y → y = .port) ∧
     ¬Counted inputs R hears ∧ ¬instant.Delayed apart :=
   ⟨fun _ => (by decide : instant.tick (wire 3) + apart .helper .port < 2),
-    released _ (Nat.le_refl _) rfl,hears_legal,far _ (Nat.le_refl _),
-    uncounted hears _ (fun _ m => nomatch m) hears_out,
+    released _ _ (Nat.le_refl _) rfl,hears_legal,far _ rfl (Nat.le_refl _),
+    uncounted hears _ _ (fun _ m => nomatch m) hears_out,
     fun signal => absurd (signal.wire (g := wire 0) (h := wire 3) (by decide)) (by decide)⟩
 
-/-- **The deadline.** The placement obeys the delay, the helper is out of
-    reach, but its reply is at the port one tick after the window closes. -/
+/-- **`due`.** The placement obeys the delay, the helper is out of reach,
+    but its reply is at the port one tick after the window closes. -/
 theorem due_needed :
-    let R : Read late 1 := read ⟨0,2⟩
+    let R : Read late 1 := read 0 1
     late.Delayed apart ∧ R.Released inputs ∧ keeps.Legal ∧ (∀ y, R.near apart y → y = .port) ∧
     ¬Counted inputs R keeps ∧ ¬R.Due apart :=
-  ⟨late_delayed,released _ (Nat.le_refl _) rfl,keeps_legal,far _ (Nat.le_refl _),
-    uncounted keeps _ (keeps_away _) keeps_out,fun due => absurd (due 0) (by decide)⟩
+  ⟨late_delayed,released _ _ (Nat.le_refl _) rfl,keeps_legal,far _ rfl (Nat.le_refl _),
+    uncounted keeps _ _ (keeps_away _) keeps_out,fun due => absurd (due 0) (by decide)⟩
 
-/-- **The release.** Open the window one tick after the address is out
+/-- **`fresh.enters`.** Open the window one tick after the address is out
     and the helper's reply is due, though the helper is out of reach. -/
 theorem release_needed :
-    let R : Read late 1 := read ⟨1,3⟩
+    let R : Read late 1 := read 1 2
     late.Delayed apart ∧ R.Due apart ∧ keeps.Legal ∧ (∀ y, R.near apart y → y = .port) ∧
     ¬Counted inputs R keeps ∧ ¬R.Released inputs :=
   ⟨late_delayed,fun _ => (by decide : late.tick (wire 3) + apart .helper .port < 3),keeps_legal,
-    far _ (Nat.le_refl _),
-    uncounted keeps _ (keeps_away _) keeps_out,
+    far _ rfl (Nat.le_refl _),uncounted keeps _ _ (keeps_away _) keeps_out,
     fun fresh => absurd (fresh.enters (wire 0) rfl).2.2 (by decide)⟩
 
 /-- The helper's own input already names the bit the address will ask for. -/
@@ -240,14 +241,14 @@ def leaked (w : Fin 4) (i : Fin 2) : circuit.Trace := fun g =>
   | ⟨1,_⟩ => w.val.testBit i.val
   | _ => false
 
-/-- **Freshness.** The helper is out of reach and its wire is due, but an
-    input of the run other than the address varies with the address. -/
+/-- **`fresh.fixed`.** The helper is out of reach and its wire is due, but
+    an input of the run other than the address varies with the address. -/
 theorem fresh_needed :
-    let R : Read late 1 := ⟨.port,⟨0,2⟩,(· = wire 0),fun _ => wire 1⟩
+    let R : Read late 1 := ⟨.port,0,1,0,(· = wire 0),fun _ => wire 1⟩
     late.Delayed apart ∧ R.Due apart ∧ keeps.Legal ∧ (∀ y, R.near apart y → y = .port) ∧
     ¬Counted leaked R keeps ∧ ¬R.Released leaked := by
   refine ⟨late_delayed,fun _ => (by decide : late.tick (wire 1) + apart .helper .port < 2),
-    keeps_legal,far (p := late) ⟨0,2⟩ (Nat.le_refl _),fun cap => ?_,
+    keeps_legal,far _ rfl (Nat.le_refl _),fun cap => ?_,
     fun fresh => absurd (fresh.fixed 1 1 (wire 1) rfl (by decide)) (by decide)⟩
   change possibilities _ _ (2^((keeps.resident (· = .port) 0).length +
     keeps.delivered (· = .port) ⟨0,2⟩ + 0 + 1)) at cap
@@ -279,17 +280,30 @@ def carry (w : Fin 4) (i : Fin 2) : Properties.RunInputs Ask 0 where
     | .witness => some ()
   reply _ := some [w.val.testBit i.val]
 
-/-- **The port.** Every store passes at every address. With an empty
+def pass : Properties.Pass Ask Unit Nat (Fin 4) where
+  prover := "P"
+  attester := "A"
+  verifier := "V"
+  count := 1
+  stored := .store
+  encode s := [s.val.testBit 0,s.val.testBit 1]
+  witness := .witness
+  address _ := .address
+  measurement _ := .elapsed
+  read _ _ := none
+  timely _ := check
+  attests := by decide
+  verifies := by decide
+
+/-- **`port`.** Every store passes at every address. With an empty
     device `timed_storage` would allow five of these eight pairs. -/
-theorem port_needed (w : Fin 4) (i : Fin 2) :
-    Properties.passed "P" "A" "V" 1 Ask.store (fun s => [s.val.testBit 0,s.val.testBit 1])
-      Ask.witness (fun _ => .address) (fun _ => .elapsed) (fun _ _ => none)
-      (fun _ => check) (carry w i) := by
-  rw [Properties.passed_iff _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by decide)]
+theorem port_needed (w : Fin 4) (i : Fin 2) : pass.passed (carry w i) := by
+  rw [pass.passed_iff]
   refine ⟨Nat.zero_lt_one,w,rfl,fun _ => ⟨_,_,_,rfl,rfl,rfl,?_⟩⟩
+  change check 0 [[w.val.testBit 0,w.val.testBit 1],[i.val == 1],[w.val.testBit i.val]] = true
   revert w i
   decide
 
 example : (2-(0+1)) * 4 + (0+1) * (2^0 * (2*2+1)^0) = 5 := rfl
 
-end Verity.Example.Timed
+end Verity.Example.Reach

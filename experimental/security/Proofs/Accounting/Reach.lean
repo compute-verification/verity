@@ -1,0 +1,330 @@
+import security.Definitions.Protocols.Read
+import security.Proofs.Protocols.Reads
+import security.Proofs.Accounting.Space
+import security.Proofs.Accounting.Probes
+import security.Proofs.Accounting.Several
+
+/-! From an accepted timed read to what the devices in reach held.
+    Signal delay confines everything that both depends on the address and
+    reaches the reply to the devices in reach, inside the window. What
+    crosses into them from outside is therefore the same for every
+    address and is charged once. -/
+set_option autoImplicit false
+namespace Verity
+open Accounting
+variable {Op : Nat → Type} {C : CircuitDescription Op} {L W : Type}
+
+theorem CircuitDescription.Reaches.input {g h : C.Gate} (path : C.Reaches g h)
+    (input : C.computed h = false) : g = h := by
+  cases path with
+  | refl => rfl
+  | step _ wire =>
+    unfold computed at input
+    unfold sources at wire
+    split at input <;> simp_all
+
+theorem CircuitDescription.Reaches.trans {g h k : C.Gate} (first : C.Reaches g h)
+    (second : C.Reaches h k) : C.Reaches g k := by
+  induction second with
+  | refl => exact first
+  | step _ wire ih => exact .step ih wire
+
+/-- A value changes only below an input that changed. -/
+theorem CircuitDescription.unreached {V : Type} (eval : ∀ {n}, Op n → (Fin n → V) → V)
+    (x y : C.Gate → V) (moved : C.Gate → Prop)
+    (same : ∀ g, C.computed g = false → ¬moved g → x g = y g)
+    (g : C.Gate) (clear : ∀ a, moved a → ¬C.Reaches a g) :
+    C.evaluate eval x g = C.evaluate eval y g := by
+  let pick := fun b : Bool => if b then x else y
+  have fixed := C.cut eval (fun h => ∀ a, moved a → ¬C.Reaches a h) pick (fun _ => ())
+    (fun h cross u v _ => by
+      rcases cross with ⟨inside,input⟩ | ⟨outside,k,inside,wire⟩
+      · have eq := same h input fun is => inside h is (.refl h)
+        simp only [C.evaluate_input eval _ h input]
+        cases u <;> cases v <;> first | rfl | exact eq | exact eq.symm
+      · exact (outside fun a is path => inside a is (.step path wire)).elim)
+    g clear (u := true) (v := false) rfl
+  exact fixed
+
+/-- Along any wire path the delays add up to at least the direct delay. -/
+theorem Placement.Delayed.cone {p : Placement C L} {delay : L → L → Nat} (signal : p.Delayed delay)
+    {g h : C.Gate} (path : C.Reaches g h) :
+    p.tick g + delay (p.device g) (p.device h) ≤ p.tick h := by
+  induction path with
+  | refl => rw [signal.here]; exact Nat.le_refl _
+  | step _ wire ih =>
+    rename_i h k _
+    have last := signal.wire wire
+    have short := signal.triangle (p.device g) (p.device h) (p.device k)
+    omega
+
+namespace PoUS
+variable {p : Placement C L} {r m c : Nat}
+
+/-- A gate below the address and above a reply wire is the address itself
+    or an operation on a device in reach, inside the window. -/
+theorem Read.confined (R : Read p r) {delay : L → L → Nat} (signal : p.Delayed delay)
+    (due : R.Due delay) {x : W → Fin (m+1) → C.Trace} (fresh : R.Released x)
+    {a g : C.Gate} {j : Fin r} (is : R.address a) (down : C.Reaches a g)
+    (up : C.Reaches g (R.wires j)) :
+    R.address g ∨ p.block (R.near delay) R.window g := by
+  obtain ⟨_,at_,open_⟩ := fresh.enters a is
+  have out := signal.cone down
+  have back := signal.cone up
+  have last := due j
+  have short := signal.triangle (p.device g) (p.device (R.wires j)) R.port
+  rw [at_] at out
+  cases op : C.computed g with
+  | false => exact .inl (down.input op ▸ is)
+  | true => exact .inr ⟨op,by unfold Read.near; omega,by omega,by omega⟩
+
+/-- What is charged for one read. The values, at address zero, of the
+    copies the devices hold when the window opens and of every delivery
+    to them in the window, c bits of their other inputs, and the reply
+    to address zero. -/
+noncomputable def Read.record (R : Read p r) (q : Pebbling p) (devices : L → Prop)
+    (eval : ∀ {k}, Op k → Bits k → Bool) (x : W → Fin (m+1) → C.Trace) (side : W → Bits c)
+    (w : W) :=
+  let first := q.resident devices R.window.lower ++ q.received devices R.window
+  let τ := C.evaluate eval (x w 0)
+  ((Pebbling.contents first.length first τ,side w),fun j => τ (R.wires j))
+
+/-- **Fixed at release.** The record fixes the reply to every address.
+    Later deliveries are in it once: none of them can both depend on the
+    address and reach the reply. -/
+theorem Read.fixed (R : Read p r) {q : Pebbling p} {devices : L → Prop} {delay : L → L → Nat}
+    {x : W → Fin (m+1) → C.Trace} {side : W → Bits c} (h : R.Hardware q devices delay x side)
+    (eval : ∀ {k}, Op k → Bits k → Bool) :
+    R.record q devices eval x side ⟶[∞,0] (fun w i j => C.evaluate eval (x w i) (R.wires j)) := by
+  let τ := fun w i => C.evaluate eval (x w i)
+  let S := p.block devices R.window
+  let record := R.record q devices eval x side
+  intro u v same
+  -- With address zero the record covers the block of the devices.
+  have zero (a b : W) (eq : record a = record b) (g : C.Gate) (at_ : S g ∨ C.enters S g) :
+      τ a 0 g = τ b 0 g := by
+    obtain ⟨pair,_⟩ := Prod.mk.inj eq
+    obtain ⟨base,extra⟩ := Prod.mk.inj pair
+    have boundary (k : C.Gate) (cross : C.enters S k) : τ a 0 k = τ b 0 k := by
+      rcases q.boundary devices R.window h.legal k cross with held | moved | supplied
+      · exact Pebbling.contents_eq (Nat.le_refl _) base k (List.mem_append_left _ held)
+      · exact Pebbling.contents_eq (Nat.le_refl _) base k
+          (List.mem_append_right _ (q.received_of_enters devices R.window moved))
+      · simp only [τ,C.evaluate_input eval _ k supplied.2.2.2]
+        by_cases is : R.address k
+        · exact h.fresh.common a b 0 k is
+        · exact h.coins a b extra k supplied.2.2.2 supplied.2.1 supplied.2.2.1 is
+    rcases at_ with at_ | at_
+    · exact C.determines S eval (fun w => x w 0) (E := fun w => w = a ∨ w = b) (record := record)
+        (fun k cross c d hc hd same => by
+          rcases hc with rfl | rfl <;> rcases hd with rfl | rfl
+          · rfl
+          · exact boundary k cross
+          · exact (boundary k cross).symm
+          · rfl) a b (.inl rfl) (.inr rfl) eq |> (congrFun · ⟨g,at_⟩)
+    · exact boundary g at_
+  -- A value the address cannot reach is its value at address zero.
+  have still (w : W) (i : Fin (m+1)) (g : C.Gate) (clear : ∀ a, R.address a → ¬C.Reaches a g) :
+      τ w i g = τ w 0 g :=
+    C.unreached eval (x w i) (x w 0) R.address (fun k input no => h.fresh.fixed w i k input no) g clear
+  funext i j
+  let between := fun g => (∃ a, R.address a ∧ C.Reaches a g) ∧ ∃ j, C.Reaches g (R.wires j)
+  have moving (g : C.Gate) (at_ : between g) : τ u i g = τ v i g :=
+    C.cut eval between (fun w : W => x w i) record (fun k cross a b eq => by
+      rcases cross with ⟨⟨⟨a0,is,down⟩,_⟩,input⟩ | ⟨outside,g',⟨⟨a0,is,down⟩,j,up⟩,wire⟩
+      · simp only [C.evaluate_input eval _ k input]
+        exact h.fresh.common a b i k (down.input input ▸ is)
+      · have clear (a' : C.Gate) (is' : R.address a') (path : C.Reaches a' k) : False :=
+          outside ⟨⟨a',is',path⟩,j,(CircuitDescription.Reaches.step (.refl k) wire).trans up⟩
+        have block : S g' := by
+          rcases R.confined h.signal h.due h.fresh is down up with input | ⟨op,close,ticks⟩
+          · have same := (CircuitDescription.Reaches.step (.refl k) wire).input (h.fresh.enters g' input).1
+            exact (clear a0 is (same ▸ down)).elim
+          · exact ⟨op,h.reach _ close,ticks⟩
+        have base : τ a 0 k = τ b 0 k := by
+          by_cases here : S k
+          · exact zero a b eq k (.inl here)
+          · exact zero a b eq k (.inr (.inr ⟨here,g',block,wire⟩))
+        exact (still a i k clear).trans (base.trans (still b i k clear).symm)) g at_ same
+  by_cases dep : ∃ a, R.address a ∧ C.Reaches a (R.wires j)
+  · exact moving _ ⟨dep,j,.refl _⟩
+  · have clear (a : C.Gate) (is : R.address a) (path : C.Reaches a (R.wires j)) : False :=
+      dep ⟨a,is,path⟩
+    exact (still u i _ clear).trans ((congrFun (Prod.mk.inj same).2 j).trans (still v i _ clear).symm)
+
+/-- All replies of one device state: at most 2^(s+b+c+r) tables, for s
+    copies held, b deliveries, c other input bits and r reply wires. -/
+theorem Read.replies (R : Read p r) {q : Pebbling p} {devices : L → Prop} {delay : L → L → Nat}
+    {x : W → Fin (m+1) → C.Trace} {side : W → Bits c} (h : R.Hardware q devices delay x side)
+    (eval : ∀ {k}, Op k → Bits k → Bool) :
+    possibilities (fun _ => True) (fun w i j => C.evaluate eval (x w i) (R.wires j))
+      (2^((q.resident devices R.window.lower).length + q.delivered devices R.window + c + r)) := by
+  have size : (q.resident devices R.window.lower ++ q.received devices R.window).length =
+      (q.resident devices R.window.lower).length + q.delivered devices R.window := List.length_append
+  have cap : possibilities (fun _ => True) (R.record q devices eval x side)
+      (2^((q.resident devices R.window.lower ++ q.received devices R.window).length + c + r)) := by
+    rw [Nat.pow_add,Nat.pow_add]
+    exact ((bits _ _).pair (bits _ side)).pair (bits _ _)
+  rw [← size]
+  exact cap.determines fun _ _ _ _ same => R.fixed h eval same
+
+end PoUS
+
+namespace Accounting
+open Properties
+open Rounds (Inputs Message)
+
+section
+variable {I : Inputs} {S A Y X : Type} {n m qn c r : Nat} {p : Placement C L}
+
+/-- How the runs of a pass meet the hardware, at one probe. A world is a
+    store and a second target. Address i goes to the probe. -/
+structure Attested (P : Pass I A Y S) (t : (Fin (m+1) → Fin qn) × X → Fin (m+1) → RunInputs I n)
+    (probe : Fin P.count) (decode : Message → Fin qn) (R : PoUS.Read p r)
+    (eval : ∀ {k}, Op k → Bits k → Bool) (x : (Fin (m+1) → Fin qn) × X → Fin (m+1) → C.Trace)
+    (pack : Bits r → Message) : Prop where
+  /-- The attester holds the world's store and its check passes only on
+      the word stored at the released address. -/
+  checked : ∀ w i s q b y, (t w i).input 0 P.stored = some s →
+    (t w i).input (3*probe.val+1) (P.address probe) = some q →
+    (t w i).input (3*probe.val+3) (P.measurement probe) = some y →
+    P.timely probe y [P.encode s,q,b] = true → decode b = w.1 i
+  /-- The port: on a passed run the prover's reply is what the reply wires carried. -/
+  port : ∀ w i, P.passed (t w i) →
+    (t w i).reply (3*probe.val+2) = some (pack fun j => C.evaluate eval (x w i) (R.wires j))
+
+variable (P : Pass I A Y S) (t : (Fin (m+1) → Fin qn) × X → Fin (m+1) → RunInputs I n)
+  {probe : Fin P.count} {decode : Message → Fin qn} {R : PoUS.Read p r} {run : Pebbling p}
+  {devices : L → Prop} {delay : L → L → Nat} {eval : ∀ {k}, Op k → Bits k → Bool}
+  {x : (Fin (m+1) → Fin qn) × X → Fin (m+1) → C.Trace}
+  {side : (Fin (m+1) → Fin qn) × X → Bits c} {pack : Bits r → Message}
+  (hardware : R.Hardware run devices delay x side) (attested : Attested P t probe decode R eval x pack)
+
+open Classical in
+/-- Core's pass table for one world: which addresses the pass accepts. -/
+noncomputable def outcome (w : (Fin (m+1) → Fin qn) × X) (i : Fin (m+1)) : Bool :=
+  decide (P.passed (t w i))
+
+include attested in
+/-- On a passed run the reply wires carry the stored word. -/
+private theorem read_off (w : (Fin (m+1) → Fin qn) × X) (i : Fin (m+1))
+    (ok : outcome P t w i = true) :
+    decode (pack fun j => C.evaluate eval (x w i) (R.wires j)) = w.1 i := by
+  classical
+  have yes := of_decide_eq_true ok
+  obtain ⟨_,s,hs,each⟩ := (P.passed_iff (t w i)).mp yes
+  obtain ⟨q,b,y,hq,hb,hy,good⟩ := each probe
+  cases Option.some.inj ((attested.port w i yes).symm.trans hb)
+  exact attested.checked w i s q _ y hs hq hy good
+
+include hardware attested in
+/-- **What a pass establishes.** Among the stores that pass at all but e
+    addresses, the record at release and e corrections fix the store: it
+    is a function of values the charged devices held or received. Which
+    gates hold them, and whether anything else read them, is not fixed. -/
+theorem timed_recovery (e : Nat) :
+    ∃ code : {w // PoUS.high e (outcome P t w) = true} → Fin (((m+1)*qn+1)^e),
+      (fun w => (R.record run devices eval x side w.val,code w)) ⟶[∞,0] (fun w => w.val.1) :=
+  Storage.recovery (W := {w // PoUS.high e (outcome P t w) = true})
+    (fun w => R.record run devices eval x side w.val)
+    (fun w i => decode (pack fun j => C.evaluate eval (x w.val i) (R.wires j))) (fun w => w.val.1)
+    (fun w => outcome P t w.val)
+    (fun u v same => by
+      have replies := R.fixed hardware eval same
+      funext i
+      exact congrArg (fun f => decode (pack (f i))) replies)
+    (fun w i ok => read_off P t attested w.val i ok)
+    (fun w => of_decide_eq_true w.property)
+
+variable {worlds : List ((Fin (m+1) → Fin qn) × X)} (unique : worlds.Nodup)
+  (target : ∀ u v, (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
+    u.1 = v.1 → u.2 = v.2)
+
+include hardware attested unique target in
+/-- **How many.** Stores that pass at all but e addresses are few: at
+    most 2^k times the corrections, where k counts what the charged
+    devices held when the window opened, what was delivered to them in
+    the window, c bits of their other inputs and one reply. Other probes
+    and other parties are part of the run. -/
+theorem timed_high (e : Nat) :
+    worlds.countP (PoUS.high e ∘ outcome P t) ≤
+      2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) *
+        ((m+1)*qn+1)^e :=
+  Storage.space worlds unique (fun w i j => C.evaluate eval (x w i) (R.wires j))
+    (fun f i => decode (pack (f i))) _ e (read_off P t attested)
+    ((R.replies hardware eval).restrict fun _ _ => trivial)
+    (fun u v _ _ same => target u v fun i j => congrFun (congrFun same i) j)
+
+include hardware attested unique target in
+/-- **Timed storage.** Count every store and every fresh address at one
+    probe, rejections included. -/
+theorem timed_storage (e : Nat) :
+    hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w))
+      (fun z => P.passed (t z.1 z.2)) ≤
+      (m+1-(e+1)) * worlds.length + (e+1) *
+        (2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) *
+          ((m+1)*qn+1)^e) := by
+  rw [hits.count _ (fun z => outcome P t z.1 z.2) (fun z => by simp [outcome])]
+  exact Nat.le_trans (Storage.one_read worlds _ e) (Nat.add_le_add_left (Nat.mul_le_mul_left _
+    (timed_high P t hardware attested unique target e)) _)
+
+include hardware attested unique target in
+/-- If every listed store passes at every address, the stores number at
+    most 2^k. For all stores of n bits this is n ≤ s + b + c + r. -/
+theorem timed_required (all : ∀ w ∈ worlds, ∀ i, P.passed (t w i)) :
+    worlds.length ≤
+      2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) := by
+  classical
+  have high := timed_high P t hardware attested unique target 0
+  have every : worlds.countP (PoUS.high 0 ∘ outcome P t) = worlds.length := by
+    rw [List.countP_eq_length]
+    intro w mem
+    have full : (List.finRange (m+1)).countP (outcome P t w) = m+1 := by
+      rw [List.countP_eq_length.mpr fun i _ => by simp [outcome,all w mem i],List.length_finRange]
+    simp [PoUS.high,full]
+  simpa [every] using high
+
+end
+
+/-- **Capacity and time.** With one charged device and one link into it,
+    the exponent of the bounds above is at most the device's storage, the
+    link's rate times the window, c and r. The window is the deadline
+    less the release, plus twice the skew and one tick. The number of
+    addresses does not multiply the traffic. -/
+theorem timed_space {p : Placement C L} {r : Nat} (R : PoUS.Read p r) {run : Pebbling p}
+    {space : L → Nat} {rate : L → L → Nat} {from_ b : L}
+    (fits : run.Fits space rate) (cut : Mediated (· = b) rate from_ b) (c : Nat) :
+    (run.resident (· = b) R.window.lower).length + run.delivered (· = b) R.window + c + r ≤
+      space b + (R.deadline + R.skew + 1 - (R.release - R.skew)) * rate from_ b + c + r := by
+  have held := run.required fits cut R.window.lower R.window.upper 0 (c+r)
+    ((run.resident (· = b) R.window.lower).length + run.delivered (· = b) R.window + c + r)
+    (by
+      have whole : (⟨R.window.lower,R.window.upper⟩ : Std.Rco Nat) = R.window := rfl
+      simp only [whole,Nat.mul_zero,Nat.add_zero]
+      omega)
+  simp only [PoUS.Read.window] at held ⊢
+  omega
+
+/-- **Several probes.** Count every world and every vector of fresh
+    addresses, one for each probe. `ok` is the outcome of a probe given
+    the addresses released before it, so a pass passes every probe along
+    its vector. `node` is the conclusion of `timed_high` at the cut of
+    each probe, with the earlier addresses part of the run. -/
+theorem timed_reads {I : Inputs} {S A Y W : Type} {n k : Nat} (P : Pass I A Y S)
+    (worlds : List W) (t : W → List (Fin k) → RunInputs I n)
+    (ok : W → List (Fin k) → Fin k → Bool) (e N : Nat)
+    (causal : ∀ w ι, ι.length = P.count → P.passed (t w ι) → Storage.reads (ok w) [] ι = true)
+    (node : ∀ before : List (Fin k), before.length < P.count →
+      worlds.countP (fun w => PoUS.high e (ok w before)) ≤ N) :
+    hits (worlds.flatMap fun w => (Storage.vectors k P.count).map (Prod.mk w))
+      (fun z => P.passed (t z.1 z.2)) ≤
+      (k-(e+1))^P.count * worlds.length + k^P.count * (((List.range P.count).map (k^·)).sum * N) := by
+  classical
+  refine Nat.le_trans (List.countP_mono_left fun z mem yes => ?_)
+    (Storage.several worlds ok e P.count N node)
+  obtain ⟨w,_,at_⟩ := List.mem_flatMap.mp mem
+  obtain ⟨ι,inside,rfl⟩ := List.mem_map.mp at_
+  exact causal w ι (Storage.mem_vectors.mp inside) (of_decide_eq_true yes)
+
+end Accounting
+end Verity
