@@ -11,11 +11,11 @@ lean --version
 basis=(verity/protocols/Message verity/circuits/Description verity/commitments/Commitment)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity,Argument}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,Circuit,PoUW,PoUB,Network})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,Circuit,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,Interaction,PoUW,PoUB})
+properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,Interaction,PoUW,PoUB,PoUS})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
-  verity/protocols/{Round,Composition,accounting/compute/Compute,accounting/compute/PoUW,accounting/Attestation,accounting/memory/PoUB} verity/runtime/Runtime
+  verity/protocols/{Round,Composition,accounting/compute/Compute,accounting/compute/PoUW,accounting/Attestation,accounting/memory/PoUB,accounting/memory/PoUS} verity/runtime/Runtime
   legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Interaction,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Circuit,Binding,Sharing,Period,PoUW,Exhaustion,PoUB,Memory,Network})
@@ -36,7 +36,7 @@ executable=("${review[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subs
 core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
   "${claims[@]}" evidence/Examples/{Deviation,Experiment,Circuit} evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling,Argument,Product}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver,Pass})
+  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver,Pass,Timed})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}
   security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}
