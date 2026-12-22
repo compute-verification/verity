@@ -12,7 +12,7 @@ the probability is over the strategy's plays (`Game.prPlay`, `Game.prRuns`).
 A theorem that proves one of them for every game of a family proves it at each statement of the family, with
 an extractor that may depend on the statement and a prover chosen after it. Neither is the property
 quantified over statements inside, whose prover, coins and extractor are each one object for all statements;
-`Security.KnowledgeSound.family` builds that one from `KnowledgeSoundAt` at every statement.
+`Security.KnowledgeSound.dependentFamily` (`Chain/Uniform.lean`) builds that one from `KnowledgeSoundAt` at every statement.
 
 * `Extractor.rerunAll`: the extractor that reruns on each of its seed's `K` coins and answers from the
   transcripts.

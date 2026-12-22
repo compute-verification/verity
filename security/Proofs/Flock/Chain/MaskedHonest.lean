@@ -113,9 +113,8 @@ theorem complete_maskedTable {Tp : Type} {δ : ℝ}
     Security.Complete (fun (_ : Unit) z => T.S.Satisfies z)
       (fun _ z x => (maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
       id (fun σ c _ => play (maskedTable A Hs T) σ c) (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-      (fun _ z ev => ∀ x, mean (fun t : Tape (maskedTable A Hs T)
-          ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
-        ind ev (x, embed _ _ t)) ≤ δ) :=
+      (fun _ z ev => ∀ x, prPlay (maskedTable A Hs T)
+          ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) (fun c => ev (x, c)) ≤ δ) :=
   P.complete _
 
 end Table

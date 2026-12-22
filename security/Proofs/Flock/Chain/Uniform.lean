@@ -10,7 +10,7 @@ strategies and coins depend on its statement, so `knowledge_sound` is stated at 
 * **The prover** is a strategy for every statement, `(x : X) → Pv x`; **the coins** are coins for every
   statement, `(x : X) → Co x`; a run at `x` reads both at `x`. No run refuses: a prover has a strategy at
   each statement, so no statement is mismatched.
-* `KnowledgeSound.family`: if every statement has an extractor of exactly `Kr` reruns with the bound
+* `KnowledgeSound.dependentFamily`: if every statement has an extractor of exactly `Kr` reruns with the bound
   `within x`, one extractor serves them all. At `x` it runs `x`'s extractor on the seed's part for `x`,
   and reruns on coins that are the chosen ones at `x` and arbitrary elsewhere (`Extractor.mapCoins`).
   The bound at `x` is `within x` at the prover's strategy for `x`, whatever the coins and seed elsewhere.
@@ -46,7 +46,7 @@ end Extractor
 
 open Classical in
 /-- **One extractor for a family of statements**, from an extractor of exactly `Kr` reruns at each. -/
-theorem KnowledgeSound.family {X W T : Type} {Pv Co Sd : X → Type} [∀ x, Nonempty (Co x)] (R : X → W → Prop)
+theorem KnowledgeSound.dependentFamily {X W T : Type} {Pv Co Sd : X → Type} [∀ x, Nonempty (Co x)] (R : X → W → Prop)
     (run : (x : X) → Pv x → Co x → T) (acc : X → T → Prop) (Kr : ℕ)
     (within : (x : X) → Pv x → (Co x × Sd x → Prop) → Prop)
     (h : ∀ x, KnowledgeSound (Statement := Unit) (Prover := Pv x) (Seed := Sd x) (fun _ w => R x w) id
@@ -93,7 +93,7 @@ theorem knowledge_sound_uniform {A : Arith F K} (hA : A.Correct) (H : List UInt8
           (s₀ : (x : X) → Fin reruns → Coins ((I x).game H E)),
         prRuns ((I x).game H E) (P x) reruns (fun r => ev (Function.update c₀ x r.1, Function.update s₀ x r.2)) ≤
           (I x).knowledgeError H E (P x) reruns) :=
-  Security.KnowledgeSound.family (Pv := fun x => Strategy ((I x).game H E)) (Co := fun x => Coins ((I x).game H E))
+  Security.KnowledgeSound.dependentFamily (Pv := fun x => Strategy ((I x).game H E)) (Co := fun x => Coins ((I x).game H E))
     (Sd := fun x => Fin reruns → Coins ((I x).game H E)) R
     (fun x σ c => play ((I x).game H E) σ c) (fun _ out => out.accepted = true) reruns
     (fun x σ ev => prRuns ((I x).game H E) σ reruns ev ≤ (I x).knowledgeError H E σ reruns)

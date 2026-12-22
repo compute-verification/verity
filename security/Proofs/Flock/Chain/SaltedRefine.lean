@@ -54,7 +54,7 @@ theorem code_refinesL (A : Arith 𝔽 K) (H : List UInt8 → D) (E : Merkle.Enc 
           (fun _ _ => allInh_repC A _ S sch hm _) hdec).strategy (strategy dg prover s w first) :
             Strategy (tableCL A H E Lf S sch hm ptLocal s.spec.mPts)) := by
   have hmono : Claims.Pr (accepts s prover first) ≤
-      Claims.Pr fun ω => pL (Draws.out _ _ (draws dg prover s w first) ω) := Pr_mono hver
+      Claims.Pr fun ω => pL (Draws.out _ _ (draws dg prover s w first) ω) := Claims.Pr_mono hver
   rw [Draws.pr_out] at hmono
   have hle := live_le (tableOutL H E Lf) pL (·.accepted = true) opn dg dec one fin capOf (rounds s).length _
     (fun _ _ => allInh_repC A _ S sch hm _) hdec (strategy dg prover s w first)

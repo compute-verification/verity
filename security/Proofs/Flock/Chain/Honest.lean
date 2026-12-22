@@ -64,7 +64,7 @@ noncomputable def coins : {L : Game β} → {g : Game α} → Sim pL pg L g → 
     let c' : C' × ((x : C') → Coins (k' x)) := c
     ((e c'.1, fun x => cast (congrArg (fun y => Coins (k y)) (e.apply_symm_apply x))
       ((f (e.symm x)).coins (c'.2 (e.symm x)))) : C × ((x : C) → Coins (k x)))
-  | L, _, .dead _ _, _ => Coins.arb L
+  | L, _, .dead _ _, _ => Classical.arbitrary (Coins L)
 
 /-- **The simulation's reading of a live path** at the game's coins: the game's messages are the simulation's
 answers to the live ones, its coins the live coins through the bijection. Where no live run is accepted it is
@@ -117,19 +117,15 @@ variable {α β : Type} {pL : β → Prop} {pg : α → Prop} {L : Game β} {g :
 
 open Classical in
 /-- A play rejects with the probability its game does not accept. -/
-theorem mean_reject (g : Game α) (σ : Strategy g) (accepts : α → Prop) :
-    mean (fun t : Tape g σ => ind (fun c => ¬ accepts (play g σ c)) (embed g σ t)) =
-      1 - expect (ind accepts) g σ := by
-  rw [expect_eq_mean]
-  unfold mean
-  rw [eq_sub_iff_add_eq, ← add_div, ← Finset.sum_add_distrib]
-  have h : ∀ t : Tape g σ, ind (fun c => ¬ accepts (play g σ c)) (embed g σ t) +
-      ind accepts (Tape.out g σ t) = 1 := by
-    intro t
-    simp only [ind, play_embed]
-    by_cases ha : accepts (Tape.out g σ t) <;> simp [ha]
-  simp only [h, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-  exact div_self (Nat.cast_ne_zero.2 Fintype.card_ne_zero)
+theorem prPlay_reject (g : Game α) (σ : Strategy g) (accepts : α → Prop) :
+    prPlay g σ (fun c => ¬ accepts (play g σ c)) = 1 - expect (ind accepts) g σ := by
+  have h := expect_sub (fun _ => 1) (ind accepts) g σ
+  rw [expect_const] at h
+  rw [prPlay_out g σ fun a => ¬ accepts a, ← h]
+  congr 1
+  funext a
+  unfold ind
+  by_cases ha : accepts a <;> simp [ha]
 
 /-- **An honest prover of a live session, with what completeness needs of it**: a strategy for each valid
 witness and tape, of which the live verdict `pL` holds with probability at least `1 − δ`. -/
@@ -144,10 +140,10 @@ theorem LiveProver.complete {valid : Wit → Prop} {δ : ℝ} (P : LiveProver L 
     (d : Sim pL pg L g) :
     Security.Complete (fun (_ : Unit) w => valid w) (fun _ w x => d.strategy (P.prover w x)) id
       (fun σ c _ => play g σ c) (fun _ a => pg a)
-      (fun _ w ev => ∀ x, mean (fun t : Tape g (d.strategy (P.prover w x)) =>
-        ind ev (x, embed g (d.strategy (P.prover w x)) t)) ≤ δ) := by
+      (fun _ w ev => ∀ x, prPlay g
+          (d.strategy (P.prover w x)) (fun c => ev (x, c)) ≤ δ) := by
   intro _ w hw x
-  refine le_of_eq_of_le (mean_reject g (d.strategy (P.prover w x)) pg) ?_
+  refine le_of_eq_of_le (prPlay_reject g (d.strategy (P.prover w x)) pg) ?_
   have := (P.accepted w hw x).trans (d.expect_le (P.prover w x))
   linarith
 
@@ -172,7 +168,8 @@ local notation "𝔽" => FlockLevel3.GF128
 
 section Run
 
-variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule}
+variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
+  {rest : List Accounting.Level} {ext : ℕ}
   {dec : ℕ → ByteArray → List Msg} {one : ℕ → Bool} {fin : Fin 2 → Array ByteArray → List Msg}
   {valid : Wit → Prop} {honest : Wit → Tp → Reply Ask} {first : Rounds.Message} {δ : ℝ}
 
@@ -193,8 +190,7 @@ accepted and some witness is valid, `δ ≥ 1`. -/
 theorem RunComplete.one_le_of_refused (h : RunComplete s valid honest first δ)
     (hrefused : ∀ prover ω, ¬ accepts s prover first ω) {z : Wit} (hz : valid z) (x : Tp) : 1 ≤ δ := by
   have h0 : Claims.Pr (accepts s (honest z x) first) = 0 := by
-    rw [Pr_eq_mean]
-    simp [mean, ind, hrefused]
+    rw [Claims.Pr_congr (q := fun _ => False) fun ω => iff_false_intro (hrefused _ ω), Claims.Pr_false]
   have := h z hz x
   rw [h0] at this
   linarith
@@ -202,26 +198,26 @@ theorem RunComplete.one_le_of_refused (h : RunComplete s valid honest first δ)
 /-- **The honest prover of the live table** that a reply function complete at the run gives: its play of the
 live table (`strategy`), of which the executable's verdict holds as often as the run is accepted. -/
 noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
-    (w : Wire s.spec.mPts) (sc : Scope s t sch) (hread : RecordReads dg s w) :
+    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : RecordReads dg s w) :
     LiveProver (liveTable dg s.spec.mPts (rounds s).length) (Verified s t) Wit Tp valid δ where
   prover z x := strategy dg (honest z x) s w first
   accepted z hz x := by
     refine (h z hz x).trans ?_
     have hmono : Claims.Pr (accepts s (honest z x) first) ≤
         Claims.Pr fun ω => Verified s t (Draws.out _ _ (draws dg (honest z x) s w first) ω) :=
-      Pr_mono fun ω hacc => accepts_verified dg w sc hread hacc
+      Claims.Pr_mono fun ω hacc => accepts_verified dg w sc hread hacc
     rwa [Draws.pr_out, prob_toReal] at hmono
 
 /-- **Completeness of the table game from completeness at Core's run.** The game rejects the strategy the
 code refinement gives the honest reply function with probability at most `δ`, at every tape. -/
 theorem complete_run (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
-    (w : Wire s.spec.mPts) (sc : Scope s t sch) (htape : TapesDecode sc dec one fin)
-    (hread : RecordReads dg s w) :
+    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Unsalted t)
+    (htape : TapesDecode sc dec one fin) (hread : RecordReads dg s w) :
     Security.Complete (fun (_ : Unit) z => valid z)
-      (fun _ z x => sc.strategy dg w htape (honest z x) first) id (fun σ c _ => play sc.game σ c)
+      (fun _ z x => sc.strategy dg w hleaf htape (honest z x) first) id (fun σ c _ => play (sc.table.game H512 enc512) σ c)
       (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, mean (fun τ : Tape sc.game (sc.strategy dg w htape (honest z x) first) =>
-        ind ev (x, embed _ _ τ)) ≤ δ) :=
+      (fun _ z ev => ∀ x, prPlay (sc.table.game H512 enc512)
+          (sc.strategy dg w hleaf htape (honest z x) first) (fun c => ev (x, c)) ≤ δ) :=
   (h.liveProver dg w sc hread).complete _
 
 end Run
@@ -259,9 +255,8 @@ theorem complete_table :
     Security.Complete (fun (_ : Unit) z => I.S.Satisfies z)
       (fun _ z x => (tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
       id (fun σ c _ => play (I.gameL H E Lf) σ c) (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, mean (fun t : Tape (I.gameL H E Lf)
-          ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
-        ind ev (x, embed _ _ t)) ≤ δ) :=
+      (fun _ z ev => ∀ x, prPlay (I.gameL H E Lf)
+          ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) (fun c => ev (x, c)) ≤ δ) :=
   P.complete _
 
 /-- **The table's statement is filled from the executable's**: every witness of `t.statement l` gives a witness
@@ -277,9 +272,8 @@ theorem complete_table_statement {t : Table} {l : Security.Ports t.circuit.Gate 
     Security.Complete (fun (_ : Unit) w => (t.statement l).Holds Op.eval w)
       (fun _ w x => (tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x))
       id (fun σ c _ => play (I.gameL H E Lf) σ c) (fun _ out => out.accepted = true)
-      (fun _ w ev => ∀ x, mean (fun t : Tape (I.gameL H E Lf)
-          ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x)) =>
-        ind ev (x, embed _ _ t)) ≤ δ) :=
+      (fun _ w ev => ∀ x, prPlay (I.gameL H E Lf)
+          ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x)) (fun c => ev (x, c)) ≤ δ) :=
   (complete_table I H E Lf pL opn dg dec one fin capOf N hdec P).pullback (fun _ => F.fill) fun _ => F.satisfies
 
 end Table

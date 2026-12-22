@@ -136,8 +136,8 @@ theorem complete_game (H : Msg → Msg) (h64 : Out64 H) (x : Msg) (d : FlockSoun
     (live : Claims.Flock.Wit → plainRecord.Tape → Strategy L) (hcarry : LiveCarries H x pL L live) :
     Verity.Security.Complete (fun (_ : Unit) w => Related H x w)
       (fun _ w ω => d.strategy (live w ω)) id (fun σ c _ => play g σ c) (fun _ a => pg a)
-      (fun _ w ev => ∀ ω, mean (fun t : Tape g (d.strategy (live w ω)) =>
-        ind ev (ω, embed g (d.strategy (live w ω)) t)) ≤ FlockComplete.ε x) :=
+      (fun _ w ev => ∀ ω, prPlay g
+          (d.strategy (live w ω)) (fun c => ev (ω, c)) ≤ FlockComplete.ε x) :=
   LiveProver.complete ⟨live, fun w hw ω => (accepted_of_related H h64 hw ω).trans (hcarry w ω)⟩ d
 
 end FlockChain

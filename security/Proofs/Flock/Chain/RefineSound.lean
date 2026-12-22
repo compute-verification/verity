@@ -318,7 +318,7 @@ coins, Core's run of the rounds is accepted on a table statement no witness sati
 theorem session_sound (hread : RecordReads dg s w) (hno : ∀ z : Witness sc.table.S.m, ¬ sc.table.S.Satisfies z) :
     Claims.Pr (accepts s prover first) ≤
       sc.table.soundError H512 enc512 (sc.strategy dg w hleaf htape prover first) := by
-  refine (Pr_mono fun ω h => accepts_verified dg w sc hread h).trans ?_
+  refine (Claims.Pr_mono fun ω h => accepts_verified dg w sc hread h).trans ?_
   rw [Draws.pr_out]
   exact live_sound execArith_correct H512 enc512 sc.table (Verified s t) sc.opens dg dec one fin capOfRoot
     (rounds s).length (decodes sc hleaf htape) (FlockChain.strategy dg prover s w first) hno
@@ -392,7 +392,7 @@ open Classical in
 /-- **Knowledge soundness at Core's run, one extractor for every first message.** The verifier's first message
 is part of the statement, not a coin: it is sent before the prover's root, so the prover's strategy depends on
 it and the extractor's reruns hold it fixed. Provers are a family indexed by a small type, one member for each
-first message, because `KnowledgeSound.family` takes its provers in `Type`. -/
+first message, because `KnowledgeSound.dependentFamily` takes its provers in `Type`. -/
 theorem session_knowledge_sound_family {ι : Type} (provers : ι → Rounds.Reply Ask) {W : Type} (R : W → Prop)
     (f : Witness sc.table.S.m → W) (hf : ∀ z, sc.table.S.Satisfies z → R (f z))
     (sim : ∀ first, Simulates (fun i => runAt s first (provers i)) (Accepted s) (sc.table.game H512 enc512)
@@ -407,7 +407,7 @@ theorem session_knowledge_sound_family {ι : Type} (provers : ι → Rounds.Repl
             ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
               @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
           sc.table.knowledgeError H512 enc512 ((sim first).strategy (P first)) reruns) :=
-  Security.KnowledgeSound.family (Pv := fun _ => ι) (Co := fun _ => Live s) (Sd := fun _ => Fin reruns → Live s)
+  Security.KnowledgeSound.dependentFamily (Pv := fun _ => ι) (Co := fun _ => Live s) (Sd := fun _ => Fin reruns → Live s)
     (fun _ wit => R wit) (fun first i ω => runAt s first (provers i) ω) (fun _ run => Accepted s run) reruns
     (fun first i ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 ((sim first).strategy i) reruns)
     fun first => knowledge_sound_code execArith_correct H512 enc512 sc.table R f hf

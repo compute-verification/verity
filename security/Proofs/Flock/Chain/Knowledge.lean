@@ -34,6 +34,24 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D : Type} [Inhabited D]
 
+/-- **The list-decoding spec**: the decoder lists every message whose encoding is within the level-0
+radius of the table. -/
+def DecodesWithin (A : Arith F K) (sch : Schedule)
+    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) : Prop :=
+  ∀ T M, M ∈ closeMsgs A sch T → M ∈ dec T
+
+open Classical in
+/-- A decoder that meets the spec: every message, filtered by distance. -/
+noncomputable def listAll (A : Arith F K) (sch : Schedule) (T : Oracle F) :
+    List (Message F sch.k0 sch.level₀.logCols) :=
+  (Finset.univ.filter fun M => M ∈ closeMsgs A sch T).toList
+
+omit [DecidableEq F] [Fintype K] [DecidableEq K] [Inhabited D] in
+theorem listAll_decodes (A : Arith F K) (sch : Schedule) : DecodesWithin A sch (listAll A sch) := by
+  classical
+  intro T M h
+  simp [listAll, h]
+
 open Classical in
 /-- **The extractor's answer** from its transcripts: the level-0 table their openings fill, under the cap
 the first transcript carries, and the packed witness of a message within the level-0 radius of it that
