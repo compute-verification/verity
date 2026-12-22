@@ -231,6 +231,8 @@ except with bounded error. Specifically, the probability of $\langle P,V\rangle=
 
 **Why one gate per lost bit?** Each distinct function in the full trace must appear on an available wire or at a computed gate. Conversely, evaluating the earliest producer of each missing function suffices. Removing one bit can leave at most one more function to compute. [Lean proves](Proofs/Accounting/Compute/Trace.lean) this for the full trace with all raw inputs available. A single output bit alone may take many gates to compute.
 
+**What can we count directly?** In a [four-salt example](Proofs/WORK.md#one-tile-across-four-salts), five bits of one checked product require five distinct computed gates under explicit restrictions on inputs and wiring. This lower bound counts gates in the actual circuit. The second premise above still needs an upper bound on the cost of recovering the whole trace.
+
 **Where the argument can fail.** A different unrolling is allowed for each sample pair. Within each comparison, the circuit and surviving positions have to work across the same $E$. [A counterexample](Proofs/Examples/WorkInputs.lean) has one matching position for each private input, yet no position matches across both. The bound also needs an independent justification of $c$, including all work that lies outside the tuple. The [Pearl+ proof](Proofs/WORK.md#from-the-run-commitment-to-actual-inputs) traces requested words back to earlier hash inputs or identifies a later hash that matched a fixed target. Timing, the probability of that event, attribution to $C_P$ and joint cost remain open.
 
 ### 5. PoUS

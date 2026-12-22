@@ -8,6 +8,8 @@ For each required position i, the actual source at that position must exist and 
 
 For a commitment, [Produced](../Definitions/Protocols/Commitment.lean) names the actual block, its input sources and the gates carrying the observed receipt. This relation permits other inputs to the block. It gives no lower bound on the cost of the commitment function by itself. With the same sources across the family, [correspondence](Protocols/Commitment.lean) supplies both the input positions and the receipt bits for one joint calculation.
 
+[`Produced.opening`](Protocols/Commitment.lean) identifies the selected inputs of that block with the value in a checked opening. This requires evidence of production, a valid opening for the actual inputs and binding for the same key. Binding fixes the value. It need not fix the blinding randomness or tell us which block produced the receipt.
+
 For a hash, use the ordered data inputs of an actual query in $C_P$. [Pearl+](#from-the-run-commitment-to-actual-inputs) separates two questions. Did anyone hash these bytes by the deadline? Did the prover supply them on the devices in scope?
 
 In the transparent reference, each of 16 frames contains eight value bits followed by eight blinding bits. [Requirements.materialized](Accounting/Enforced.lean) takes positions 0–7 of the actual deliveries at ticks start + 2j. [Port.already_inputs](Examples/Realized.lean) proves these 128 functions can all be primary inputs. This relation alone gives no positive lower bound on fresh work.
@@ -144,6 +146,16 @@ $$
 
 The deterministic [reconstruction bound](Accounting/Compute/Sampling.lean) applies to these positions once agreement holds. Sampling one run gives no bound on the size of this intersection without another argument. The examples above make no claim about production Pearl+.
 
+## One tile across four salts
+
+In the [direct matrix example](../../evidence/Examples/Accounting.lean), keep the eight operand bytes fixed at 1 through 8. Vary bits 0 and 2 of the salt independently. The four salted products for tile 0 are 33, 46, 38 and 53. Suppose the verifier selects tile 0 and returns 1 in each run, and the same program reproduces the replies with the same unrolled circuit in all four runs.
+
+1. **Materialization.** The transparent commitment contains the product byte. `Checks.formed` locates each of its bits at the actual output for that reply. An opaque commitment would require a separate argument about its inputs.
+2. **Causality.** The prover sends the table after the salt and before tile selection. Its location in the replay is fixed. `acrossInputs` identifies one source gate per bit across the four runs because the unrolled circuit, including its output map, stays fixed.
+3. **Complexity.** The low five bits have distinct truth tables across the four salts. None is constant or a copy of a salt bit. If every primary input is constant across the runs or a copy of a salt bit, `fiveGates` gives at least five distinct computed Boolean gates in this circuit.
+
+This counts gates once, even if other parts of the protocol reuse them. It gives no placement, no cost per multiplication and no conclusion about an unchecked tile. A proof for varying unrollings would have to account for how the program selects its outputs.
+
 ## Applying the result to Training
 
 **A useful sufficient condition.** [PoUW.across_inputs](Accounting/Compute/Trace.lean) separates two obligations. First show that fixed actual positions supply the selected declared bits *throughout* the compared family. Then show that those bits are distinct functions and cannot be copied from raw inputs or constants. The second step can use just one subset, such as all salts for one fixed input. Its witnesses remain valid on the larger family. The first step cannot use that shortcut. [WorkInputs.stable](Examples/WorkInputs.lean) proves the positive case.
@@ -152,4 +164,4 @@ The deterministic [reconstruction bound](Accounting/Compute/Sampling.lean) appli
 
 This step requires pricing exactly the T used by the comparison. If t correct policy blocks supply T with tc gates and tk bits, the resulting bound is $X\xrightarrow{tc,\,tk+u}\tau$, where $X$ supplies the free inputs and constants. Giving the comparison every declared bit and pricing only the sampled ones would invalidate the argument. A varying salt set, varying incorrect blocks M or an input-dependent unrolling also needs an explicit argument that one comparison still works on the required domain. A fresh choice of decoder per dataset does not suffice.
 
-**Next proof obligation.** For a single salted product, specify the exact operand and result bits fixed by the checked messages, the history at each release and the set of choices still possible afterwards. Derive a common correspondence or charge the actual selection circuit. If that only covers fixed data, retain the fixed-data conclusion. A separate argument must justify any transfer to the learner's data family.
+The four-salt example holds the data fixed. Applying it to a family of datasets still requires common sources or a bound that includes the cost of selection across that family.

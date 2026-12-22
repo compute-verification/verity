@@ -57,10 +57,11 @@ private theorem absent (ids : List Nat) (read : Nat → Option Rounds.Message) (
 private theorem reached {p : Party} (t : RunInputs I n) {h m : Rounds.History}
     {g : Protocol I} {i : Nat} {r : Round I} {msg : Rounds.Message}
     (ran : g.foldlM (Protocol.step (Program.answer p t.input t.reply)) h = .ok m)
-    (atRound : g[i]? = some r) (other : r.party ≠ p)
+    (atRound : g[i]? = some r)
     (sent : m[h.size+i]?.join = some msg) :
+    (∀ j ∈ r.dependencies, j < h.size+i ∧ (m[j]?.join).isSome) ∧
     ∃ xs, r.dependencies.mapM (fun j => m[j]?.join) = some xs ∧
-      r.respond (t.input (h.size+i)) xs = some msg := by
+      (r.party ≠ p → r.respond (t.input (h.size+i)) xs = some msg) := by
   induction g generalizing h i with
   | nil => simp at atRound
   | cons a g ih =>
@@ -88,18 +89,18 @@ private theorem reached {p : Party} (t : RunInputs I n) {h m : Rounds.History}
       cases args : r.dependencies.mapM read with
       | none => simp [args] at sent
       | some xs =>
-        refine ⟨xs,?_,by simpa [args,other] using sent⟩
-        rw [← args]
-        apply r.read_eq
-        intro j mem
-        have lt : j < h.size := by
-          apply Classical.byContradiction
-          intro nope
-          have missing : read j = none := by
-            simp [read,Array.getElem?_eq_none (Nat.le_of_not_gt nope)]
-          exact absent r.dependencies read j mem missing xs args
-        rw [kept _ (by simp; omega),Array.getElem?_push_lt lt]
-        simp only [read, Array.getElem?_eq_getElem lt]
+        have available (j) (mem : j ∈ r.dependencies) : j < h.size ∧ read j ≠ none := by
+          have present := fun missing => absent r.dependencies read j mem missing xs args
+          refine ⟨?_,present⟩
+          exact Nat.lt_of_not_ge fun nope => present (by simp [read,Array.getElem?_eq_none nope])
+        have same (j) (mem : j ∈ r.dependencies) : m[j]?.join = read j := by
+          have lt := (available j mem).1
+          rw [kept _ (by simp; omega),Array.getElem?_push_lt lt]
+          simp only [read, Array.getElem?_eq_getElem lt]
+        refine ⟨fun j mem => ⟨(available j mem).1, ?_⟩, xs, (r.read_eq same).trans args,
+          fun other => by simpa [args,other] using sent⟩
+        rw [same j mem]
+        exact Option.isSome_iff_ne_none.mpr (available j mem).2
 
 /-- Every reached verifier or attester round used exactly these messages
     from the joint history, even if other branches stopped. -/
@@ -111,7 +112,38 @@ theorem answered {p : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.Hi
       r.respond (t.input i) xs = some msg := by
   unfold Program.play Protocol.interact at ran
   split at ran <;> try contradiction
-  simpa using reached t ran atRound other (msg := msg) (by simpa using sent)
+  obtain ⟨_,xs,h,answer⟩ := reached t ran atRound (msg := msg) (by simpa using sent)
+  exact ⟨xs,h,by simpa using answer other⟩
+
+/-- A present prover reply also certifies that this turn was reached.
+    Its contents may come from any program. -/
+theorem transmitted {p : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
+    {i : Nat} {r : Round I} {msg : Rounds.Message}
+    (ran : Program.play a p t.input t.reply = .ok m)
+    (atRound : a[i]? = some r) (owner : r.party = p) (sent : m[i]?.join = some msg) :
+    ((Program.turns a p m)[i]?).map Program.Turn.outgoing = some (Program.frame (some msg)) := by
+  unfold Program.play Protocol.interact at ran
+  split at ran <;> try contradiction
+  have available : ∀ j ∈ r.dependencies, j < i ∧ (m[j]?.join).isSome :=
+    by simpa using (reached t ran atRound (msg := msg) (by simpa using sent)).1
+  have lt := (List.getElem?_eq_some_iff.mp atRound).choose
+  have ready (js : List Nat) (ok : ∀ j ∈ js, j < i ∧ (m[j]?.join).isSome) :
+      ∃ xs, js.mapM (Program.delivery a p m i) = some xs := by
+    induction js with
+    | nil => exact ⟨[],rfl⟩
+    | cons j js ih =>
+      simp only [List.forall_mem_cons] at ok
+      obtain ⟨xs,hx⟩ := ih ok.2
+      obtain ⟨v,hv⟩ := Option.isSome_iff_exists.mp ok.1.2
+      rw [List.mapM_cons,hx]
+      simp only [Program.delivery,List.getElem?_take,ite_eq_left ok.1.1,Array.getElem?_toList,
+        hv,List.getElem?_eq_getElem (Nat.lt_trans ok.1.1 lt),Option.map_some,bind,Option.bind_some]
+      split <;> simp
+  obtain ⟨xs,args⟩ := ready r.dependencies available
+  simp only [Program.turns,List.getElem?_map,List.getElem?_range lt,Option.map_some,
+    atRound,owner,beq_self_eq_true,sent]
+  simp only [args]
+  rfl
 
 /-- Recover the answer to the request at its original position, including
     when several rounds ask the same question. -/
