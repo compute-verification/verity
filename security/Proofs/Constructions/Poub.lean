@@ -64,8 +64,8 @@ that some event has that probability. So no theorem here says that the bytes pub
 
 `P2Protocol.check` and what it runs; `Proofs/Properties/Poub/Remote/{Run,Window}.lean` (a session's bookkeeping);
 `pooledSampleRaw`; `SketchBoundP2`; `pooledCoversRun`; `Proofs/Flock/Bridge/Spec/{Tree,Row,Hm96}.lean` (the code's trees
-and leaves as the hash area's); `subset_spec` (a draw's units are of its population). Nothing is copied. The umbrella's import closure is 682 of the repository's modules, 242 of them the check's own;
-`lineHeldAtSubprotocol` and `Frozen` are not in it.
+and leaves as the hash area's); `subset_spec` (a draw's units are of its population). Nothing is copied. The
+umbrella's import closure is 692 of the repository's modules, 242 of them the check's own; `lineHeldAtSubprotocol` and `Frozen` are not in it.
 
 ## For Core: what looks wrong (recorded, not fixed)
 
