@@ -23,7 +23,7 @@ runs the shipped verdict), from `FlockComplete.Replay.complete_plain_json`.
 `WitnessCompiles` is the Flock-specific content: a map from a caller's witnesses to the session's hidden values
 that keeps the relation. It is completeness of the compiler, which no Lean statement here proves;
 `witnessCompiles_of_tables` reduces it to each table's model statement on its share of the hidden values,
-which for the executable's statement is `Filled` (`Fill.lean`).
+which for the executable's statement is `Filled` (`Honest.lean`).
 
 `complete_game` carries `complete` to a game: the honest prover of a game `g` is the simulated strategy
 `d.strategy (live w ω)` (`Honest.lean`) at the honest prover of the live session, and the game rejects it

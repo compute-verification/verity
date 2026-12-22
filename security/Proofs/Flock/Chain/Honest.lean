@@ -1,6 +1,7 @@
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Veil.Path
-import security.Definitions.Argument
+import security.Proofs.Argument
+import evidence.Constructions.Flock.Statement
 
 /-!
 # The honest prover of a game, through the simulation of the live session
@@ -20,10 +21,19 @@ the same simulation in the other direction (`Sim.prob_le` bounds every live prov
   every tape, when the live verdict holds of the honest live prover with probability at least `1 − δ`.
 * `path_law_of_live`: if the honest live prover's transcript is, in law over its tape, a reading of a view,
   so is the simulated prover's, by the composed reading. This is the premise `hreal` of `shvzk_of_views`.
-* `tableProver`, `complete_table`: the plain table `tableC` at the deployed simulation `simTable`.
+* `tableSim`, `complete_table`: the plain table `tableC` at the deployed simulation `simTable`, for the
+  table's own relation, its block R1CS (`Model.Statement.Satisfies`).
+* `Filled`, `complete_table_statement`: the same for the statement the running verifier checks,
+  `Table.statement` (`evidence/Constructions/Flock/Statement.lean`), pulled back along a fill
+  (`Security.Complete.pullback`). `Placed` with `RowsOpen` (`Executable.lean`) reads a witness of the
+  executable's statement off a witness of the table's, which knowledge soundness needs. Completeness needs the
+  converse, and it is no reading: SHA-512, HM96 and the padding are rows of the table and no gates of the
+  executable's circuit, so the table's witness is generated from the trace and the blinds by computing those
+  rows. `Filled` is that generation and stays a hypothesis: the tree proves the lowering in the direction of
+  `Placed` only.
 
-What stays a hypothesis is about the live session alone: the simulation's `Decodes`, which soundness at the
-code shares, and the honest live prover's acceptance probability.
+What else stays a hypothesis is about the live session alone: the simulation's `Decodes`, which soundness at
+the code shares, and the honest live prover's acceptance probability.
 -/
 
 set_option autoImplicit false
@@ -178,6 +188,31 @@ theorem complete_table {Tp : Type} (live : Witness S.m → Tp → Strategy (live
           ((tableSim A H E S sch hm ptLocal mPts pL opn dg dec one fin capOf N hdec).strategy (live z x)) =>
         ind ev (x, embed _ _ t)) ≤ δ) :=
   complete_of_live _ _ live δ hlive
+
+open Verity.Flock.Argument
+
+/-- **The table's statement is filled from the executable's**: every witness of `t.statement l` gives a witness
+satisfying `S`. -/
+structure Filled (t : Table) (l : Security.Ports t.circuit.Gate 1024) where
+  fill : (t.statement l).Witness → Witness S.m
+  satisfies : ∀ w, (t.statement l).Holds Op.eval w → S.Satisfies (fill w)
+
+/-- **Completeness of one plain Flock table for the executable's statement.** On a witness `w` of
+`t.statement l`, the game rejects the simulated honest prover on the filled witness with probability at most
+`δ`, at every tape. -/
+theorem complete_table_statement {Tp : Type} (live : Witness S.m → Tp → Strategy (liveTable dg mPts N)) (δ : ℝ)
+    (hlive : ∀ z, S.Satisfies z → ∀ x, 1 - δ ≤ expect (ind pL) (liveTable dg mPts N) (live z x))
+    {t : Table} {l : Security.Ports t.circuit.Gate 1024} (F : Filled S t l) :
+    Security.Complete (fun (_ : Unit) w => (t.statement l).Holds Op.eval w)
+      (fun _ w x => (tableSim A H E S sch hm ptLocal mPts pL opn dg dec one fin capOf N hdec).strategy
+        (live (F.fill w) x))
+      id (fun σ c _ => play (tableC A H E S sch hm ptLocal mPts) σ c) (fun _ out => out.accepted = true)
+      (fun _ w ev => ∀ x, mean (fun t : Tape (tableC A H E S sch hm ptLocal mPts)
+          ((tableSim A H E S sch hm ptLocal mPts pL opn dg dec one fin capOf N hdec).strategy
+            (live (F.fill w) x)) =>
+        ind ev (x, embed _ _ t)) ≤ δ) :=
+  (complete_table A H E S sch hm ptLocal mPts pL opn dg dec one fin capOf N hdec live δ hlive).pullback
+    (fun _ => F.fill) fun _ => F.satisfies
 
 end Table
 
