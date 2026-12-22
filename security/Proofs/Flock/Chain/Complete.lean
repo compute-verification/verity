@@ -14,9 +14,11 @@ runs the shipped verdict), from `FlockComplete.Replay.complete_plain_json`.
 * **Prover, tape, coins.** The honest prover is the record's reference prover `honestP w` with its tape `ω`.
   Coins are one coin per round, `ℕ → Coin`; the verifier reads the first `V.k x`.
 * **The bound** holds at every tape `ω`, not only on average: the verifier rejects with probability at
-  most `δc H x`, which is `ε x = |outer coins of x| / 2^128` where the honest record is `ready` at `x`
-  (`FlockComplete.δc`), and `1` elsewhere. `FlockComplete.δc_sha512_lt_one` says where `ready` holds at
-  SHA-512. The error enters from the outer coins alone: a coin that hits one of the PIOP's excluded values.
+  most `ε x = |outer coins of x| / 2^128` (`FlockComplete.ε`), two repetitions of `m − 13` outer coins per
+  table. The error enters from the outer coins alone: a coin that hits one of the PIOP's excluded values.
+  The relation holds `FlockComplete.ready H x`, that the honest record can be written at `x`
+  (`FlockComplete.δc_sha512_lt_one` says where it holds at SHA-512): without it the deployed bound `δc` is `1`,
+  which is no completeness claim, so no statement outside `ready` is in the relation.
 * **Assumption.** `H` returns 64 bytes (`Claims.Out64`), which SHA-512 does.
 
 `complete_circuit` is `complete` pulled back along a witness map (`Security.Complete.pullback`). Its premise
@@ -27,7 +29,7 @@ which for the executable's statement is `Filled` (`Honest.lean`).
 
 `complete_game` carries `complete` to a game: the honest prover of a game `g` is the simulated strategy
 `d.strategy (live w ω)` (`Honest.lean`) at the honest prover of the live session, and the game rejects it
-with probability at most `δc H x` when the live session carries the deployed run (`LiveCarries`).
+with probability at most `ε x` when the live session carries the deployed run (`LiveCarries`).
 -/
 
 set_option autoImplicit false
@@ -55,45 +57,61 @@ theorem plainRun_extend (H : Msg → Msg) (P : Claims.Prover plainRecord.Tape ×
   funext i
   simp [i.isLt]
 
-/-- **Completeness of plain Flock at the deployed plain verifier.** For every statement in scope and every
-witness of the deployed relation, at every tape of the reference prover, the verifier rejects with
-probability at most `δc H x`. -/
+/-- **The deployed relation where the honest record can be written**: `x` is in the verifier's scope, `w` is a
+witness of the deployed relation, and the honest record is `ready` at `x`. -/
+def Related (H : Msg → Msg) (x : Msg) (w : Claims.Flock.Wit) : Prop :=
+  Claims.Flock.Scope plainRecord x ∧ Claims.Flock.R plainRecord.parse x w ∧ FlockComplete.ready H x = true
+
+/-- At a related statement the reference prover is accepted with probability at least `1 − ε x`. -/
+theorem accepted_of_related (H : Msg → Msg) (h64 : Out64 H) {x : Msg} {w : Claims.Flock.Wit}
+    (hw : Related H x w) (ω : plainRecord.Tape) :
+    1 - FlockComplete.ε x ≤ Pr (fun r : Fin (plainRecord.V.k x) → Coin =>
+      (Claims.run H (plainRecord.P w) plainRecord.V x ω r).out = .acc) := by
+  have h := FlockComplete.Replay.complete_plain_json H h64 x w hw.1 hw.2.1 ω
+  have e : plainRecord.δc H x = FlockComplete.ε x := ite_eq_left hw.2.2
+  rwa [e] at h
+
+/-- **Completeness of plain Flock at the deployed plain verifier.** For every related statement and witness,
+at every tape of the reference prover, the verifier rejects with probability at most
+`ε x = |outer coins of x| / 2^128`. -/
 theorem complete (H : Msg → Msg) (h64 : Out64 H) :
-    Verity.Security.Complete (Statement := Msg) (Coins := ℕ → Coin) (Tape := plainRecord.Tape)
-      (fun x w => Claims.Flock.Scope plainRecord x ∧ Claims.Flock.R plainRecord.parse x w)
+    Verity.Security.Complete (Statement := Msg) (Coins := ℕ → Coin) (Tape := plainRecord.Tape) (Related H)
       (fun _ w ω => (plainRecord.P w, ω)) id (plainRun H) (fun _ t => t.out = .acc)
-      (fun x _ ev => ∀ ω, Pr (fun r : Fin (plainRecord.V.k x) → Coin => ev (ω, extendCoins r)) ≤ plainRecord.δc H x) := by
-  intro x w ⟨hs, hR⟩ ω
-  have h := FlockComplete.Replay.complete_plain_json H h64 x w hs hR ω
+      (fun x _ ev => ∀ ω, Pr (fun r : Fin (plainRecord.V.k x) → Coin => ev (ω, extendCoins r)) ≤
+        FlockComplete.ε x) := by
+  intro x w hw ω
+  have h := accepted_of_related H h64 hw ω
   simp only [id, plainRun_extend]
   rw [FlockComplete.Pr_not (fun r => (Claims.run H (plainRecord.P w) plainRecord.V x ω r).out = .acc)]
   linarith
 
 /-- **The circuit witnesses compile to the session's witness**: a map from circuit witnesses that keeps the
 relation, at the statement `x`. -/
-def WitnessCompiles {W : Type} (holds : W → Prop) (x : Msg) (toWit : W → Claims.Flock.Wit) : Prop :=
-  ∀ w, holds w → Claims.Flock.Scope plainRecord x ∧ Claims.Flock.R plainRecord.parse x (toWit w)
+def WitnessCompiles {W : Type} (H : Msg → Msg) (holds : W → Prop) (x : Msg) (toWit : W → Claims.Flock.Wit) : Prop :=
+  ∀ w, holds w → Related H x (toWit w)
 
 open _root_.Flock.Readable in
 /-- **`WitnessCompiles` from each table's statement.** At a statement in scope whose bytes parse to `p`, a map
 compiles when, table by table, the table fits the first table's blocks and its share of the compiled hidden
 values (`zOf`) satisfies its model statement (`relS_relation`). -/
-theorem witnessCompiles_of_tables {W : Type} (holds : W → Prop) (x : Msg) (toWit : W → Claims.Flock.Wit)
-    (hscope : Claims.Flock.Scope plainRecord x) (p : Parsed)
+theorem witnessCompiles_of_tables {W : Type} (H : Msg → Msg) (holds : W → Prop) (x : Msg)
+    (toWit : W → Claims.Flock.Wit) (hscope : Claims.Flock.Scope plainRecord x)
+    (hready : FlockComplete.ready H x = true) (p : Parsed)
     (hp : plainRecord.parse x = some (toReadable relation p))
     (htab : ∀ w, holds w → ∀ c < p.sts.size,
       ∃ h : (Tab.ofStmt p.sts[c]!).Fits (toReadable relation p).m (toReadable relation p).kLog,
         ((Tab.ofStmt p.sts[c]!).toModel h.2.2).Satisfies (zOf p.sts.size (toWit w) c p.sts[c]!.m)) :
-    WitnessCompiles holds x toWit :=
-  fun w hw => ⟨hscope, _, hp, (relS_relation p (toWit w)).2 (htab w hw)⟩
+    WitnessCompiles H holds x toWit :=
+  fun w hw => ⟨hscope, ⟨_, hp, (relS_relation p (toWit w)).2 (htab w hw)⟩, hready⟩
 
 /-- **Completeness for a caller's relation**, conditional on `WitnessCompiles`: the honest prover runs on the
 compiled witness. -/
 theorem complete_circuit (H : Msg → Msg) (h64 : Out64 H) {W : Type} (holds : Msg → W → Prop)
-    (toWit : Msg → W → Claims.Flock.Wit) (hcomp : ∀ x, WitnessCompiles (holds x) x (toWit x)) :
+    (toWit : Msg → W → Claims.Flock.Wit) (hcomp : ∀ x, WitnessCompiles H (holds x) x (toWit x)) :
     Verity.Security.Complete (Statement := Msg) (Coins := ℕ → Coin) (Tape := plainRecord.Tape) holds
       (fun x w ω => (plainRecord.P (toWit x w), ω)) id (plainRun H) (fun _ t => t.out = .acc)
-      (fun x _ ev => ∀ ω, Pr (fun r : Fin (plainRecord.V.k x) → Coin => ev (ω, extendCoins r)) ≤ plainRecord.δc H x) :=
+      (fun x _ ev => ∀ ω, Pr (fun r : Fin (plainRecord.V.k x) → Coin => ev (ω, extendCoins r)) ≤
+        FlockComplete.ε x) :=
   (complete H h64).pullback toWit hcomp
 
 /-! ## From the deployed run to a game -/
@@ -111,17 +129,15 @@ def LiveCarries (H : Msg → Msg) (x : Msg) (pL : β → Prop) (L : Game β)
       (Claims.run H (plainRecord.P w) plainRecord.V x ω r).out = .acc) ≤ expect (ind pL) L (live w ω)
 
 open Classical in
-/-- **Completeness of a game from the deployed completeness.** For a statement `x` in scope and every witness
-of the deployed relation, the game `g` rejects the simulated honest prover `d.strategy (live w ω)` with
-probability at most `δc H x`, at every tape `ω`, when the live session carries the deployed run. -/
+/-- **Completeness of a game from the deployed completeness.** For a related statement `x` and witness, the
+game `g` rejects the simulated honest prover `d.strategy (live w ω)` with probability at most `ε x`, at every
+tape `ω`, when the live session carries the deployed run. -/
 theorem complete_game (H : Msg → Msg) (h64 : Out64 H) (x : Msg) (d : FlockSoundness.Game.Sim pL pg L g)
     (live : Claims.Flock.Wit → plainRecord.Tape → Strategy L) (hcarry : LiveCarries H x pL L live) :
-    Verity.Security.Complete
-      (fun (_ : Unit) w => Claims.Flock.Scope plainRecord x ∧ Claims.Flock.R plainRecord.parse x w)
+    Verity.Security.Complete (fun (_ : Unit) w => Related H x w)
       (fun _ w ω => d.strategy (live w ω)) id (fun σ c _ => play g σ c) (fun _ a => pg a)
       (fun _ w ev => ∀ ω, mean (fun t : Tape g (d.strategy (live w ω)) =>
-        ind ev (ω, embed g (d.strategy (live w ω)) t)) ≤ plainRecord.δc H x) :=
-  LiveProver.complete ⟨live, fun w hw ω =>
-    (FlockComplete.Replay.complete_plain_json H h64 x w hw.1 hw.2 ω).trans (hcarry w ω)⟩ d
+        ind ev (ω, embed g (d.strategy (live w ω)) t)) ≤ FlockComplete.ε x) :=
+  LiveProver.complete ⟨live, fun w hw ω => (accepted_of_related H h64 hw ω).trans (hcarry w ω)⟩ d
 
 end FlockChain

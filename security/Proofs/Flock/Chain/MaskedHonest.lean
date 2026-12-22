@@ -18,6 +18,8 @@ strategy at the honest live prover, `(maskedSim …).strategy (live z x)`.
   realizes the model read through the simulation. So `ViewModel.Realizes` is asked of the live session alone:
   at every coin vector `c` and valid witness `z`, the law over the prover's tape of the bytes the honest live
   prover sends against the coins `d.coins (coins c)` is the model's reading of its real output.
+* `MaskedLiveProver`: a `LiveProver` with that refinement as a field, what remains to be proved of the honest
+  masked prover of the live session; `MaskedLiveProver.realizes_game` is the game's `Realizes`.
 * `complete_maskedTable`: `Verity.Security.Complete` of `maskedTable` for the simulated honest prover.
 -/
 
@@ -59,6 +61,22 @@ theorem ViewModel.realizes_through {Tp : Type} [Fintype Tp] [Nonempty Tp]
     (hlive : Mo.Realizes (fun c => d.coins (coins c)) live valid) :
     (Mo.through d coins).Realizes coins (fun w x => d.strategy (live w x)) valid :=
   fun c w hw => path_law_of_live d (live w) (coins c) (Mo.real c w) (Mo.read c) (hlive c w hw)
+
+/-- **An honest prover of a live session, with what completeness and zero knowledge need of it**: a
+`LiveProver` that realizes the live view model `Mo` at the live coins the simulation `d` reads the game's
+coins as. -/
+structure MaskedLiveProver {Tp : Type} [Fintype Tp] [Nonempty Tp] (Mo : ViewModel L Cv F K Wit Salt B Dg Hi VL Cc)
+    (d : Sim pL pg L g) (coins : Cv → Coins g) (valid : Wit → Prop) (δ : ℝ)
+    extends LiveProver L pL Wit Tp valid δ where
+  realizes : Mo.Realizes (fun c => d.coins (coins c)) prover valid
+
+omit [DecidableEq F] [Fintype K] [DecidableEq K] [DecidableEq Salt] [DecidableEq B] [DecidableEq Hi] in
+/-- The simulated prover realizes the model read through the simulation. -/
+theorem MaskedLiveProver.realizes_game {Tp : Type} [Fintype Tp] [Nonempty Tp]
+    {Mo : ViewModel L Cv F K Wit Salt B Dg Hi VL Cc} {d : Sim pL pg L g} {coins : Cv → Coins g}
+    {valid : Wit → Prop} {δ : ℝ} (P : MaskedLiveProver (Tp := Tp) Mo d coins valid δ) :
+    (Mo.through d coins).Realizes coins (fun w x => d.strategy (P.prover w x)) valid :=
+  Mo.realizes_through d coins P.prover valid P.realizes
 
 end Through
 
