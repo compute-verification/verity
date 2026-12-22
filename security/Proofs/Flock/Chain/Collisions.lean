@@ -1,6 +1,7 @@
 import Proofs.Flock.Soundness.StrictCR
 import Proofs.Flock.Chain.Knowledge
 import verity.protocols.Encoding
+import security.Definitions.Protocols.Circuit
 
 /-!
 # The prover's error terms as collision finders

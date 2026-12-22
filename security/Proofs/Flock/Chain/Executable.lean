@@ -1,4 +1,5 @@
 import Proofs.Flock.Chain.Knowledge
+import Definitions.Flock.Lowering
 import evidence.Constructions.Flock.Statement
 
 /-!
@@ -181,8 +182,6 @@ theorem knowledge_sound_table (A : Arith F K) (hA : A.Correct) (H : List UInt8 �
     (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
     (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
     (hlay : S.LinkLayout ptLocal mPts)
-    (dec : Oracle F → List (Message F k0 l₀.logCols))
-    (hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec)
     (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) (hopen : RowsOpen p l salt)
     (Kr : ℕ) (hK : 1 ≤ Kr) :
@@ -199,7 +198,7 @@ theorem knowledge_sound_table (A : Arith F K) (hA : A.Correct) (H : List UInt8 �
         epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
           (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
             2 ^ l₀.logLen / (Real.exp 1 * Kr))) :=
-  knowledge_sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay dec hdec
+  knowledge_sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay _ (listAll_decodes A _)
     (fun w => (t.statement l).Holds Op.eval w) (p.witness l salt) (fun _ hz => p.holds l salt hopen hz) Kr hK
 
 end FlockChain

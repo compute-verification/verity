@@ -78,11 +78,7 @@ theorem live_sound (A : Arith 𝔽 K) (hA : A.Correct) (H : List UInt8 → D) (E
     ne_top_of_le_ne_top ENNReal.one_ne_top (prob_le_one _ _ _)
   refine (ENNReal.toReal_mono hfin hle).trans ?_
   refine le_of_eq_of_le (Verity.Game.prob_toReal _ _ σ) ?_
-  refine (expect_mono (fun out => ind_le_ind (q := fun out : OutC 𝔽 D => out.accepted = true ∧
-    ¬ Committed A S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
-      (C0star A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ.1 σ.2))
-    fun h => ⟨h, fun hc => hc.elim fun M hM => hno _ hM.2⟩) _ σ).trans ?_
-  exact table_sound_compiled A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ
+  exact sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ hno
 
 open Classical in
 /-- **Soundness at the code for the executable's statement**: the code accepts while `t.statement l` has no
