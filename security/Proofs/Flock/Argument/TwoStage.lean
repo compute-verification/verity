@@ -331,33 +331,42 @@ def reading (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.str
       a sound
 
 open Classical in
-/-- **What two-stage SPOT over Flock concludes at a chain's layout**, for a prover and `reruns` reruns.
-There is one extractor of exactly `reruns` reruns such that, over both samples and every instance's live
-coins and extractor seed, each point once, `Extracted.Bounded` holds of what it returns: the harm is one
-incorrect block or more at the extracted stage-one trace, the coverage's rate is 31 of 32, and
-`⌊ε_know · |Ω|⌋` is charged to the argument for each pair of samples and selected child, at the child's
-instance and the prover's reply function for it. -/
-def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
+/-- **What two-stage SPOT over Flock concludes at a chain's layout of an accepting event**, for a prover and
+`reruns` reruns. There is one extractor of exactly `reruns` reruns such that, over both samples and every
+instance's live coins and extractor seed, each point once, `Extracted.Bounded` holds of what it returns for the
+event `accepted`: the harm is one incorrect block or more at the extracted stage-one trace, the coverage's rate
+is 31 of 32, and `⌊ε_know · |Ω|⌋` is charged to the argument for each pair of samples and selected child, at
+the child's instance and the prover's reply function for it. -/
+def BoundOn (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
     (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
       (fun st => Instance.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
-    [Fintype Q] (reruns : ℕ) : Prop :=
+    [Fintype Q] (reruns : ℕ)
+    (accepted : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop) : Prop :=
   ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
       Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
     (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
     let L := layout c blocks r₁
     let y := read.extracted E fun w j ω =>
       Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-    let accepted := fun u : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) =>
-      Sampled.accepts (design L) (fun st out => Accepted (F (key st)).setting out) ()
-        (Sampled.run (design L) (fun prover ω st => Instance.run F prover ω (key st)) p
-          (verifier id (u.1.1, u.1.2, u.2.1)) ())
     y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
       (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) accepted
       (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
         ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
             (p.base w.1 w.2 j) *
           Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum
+
+/-- **What two-stage SPOT over Flock concludes at a chain's layout**, for a prover and `reruns` reruns:
+`BoundOn` of the abstract run's acceptance, that every selected child's run of Core's rounds is accepted. -/
+def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
+    (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
+    [Fintype Q] (reruns : ℕ) : Prop :=
+  BoundOn p read reruns fun u =>
+    Sampled.accepts (design (layout c blocks r₁)) (fun st out => Accepted (F (key st)).setting out) ()
+      (Sampled.run (design (layout c blocks r₁)) (fun prover ω st => Instance.run F prover ω (key st)) p
+        (verifier id (u.1.1, u.1.2, u.2.1)) ())
 
 /-- **Two-stage SPOT over Flock at a chain's layout.** For a well-formed chain of sixteen pairs of
 instances, its layout if `check` passes, a prover's two commitment messages and one reply function of
