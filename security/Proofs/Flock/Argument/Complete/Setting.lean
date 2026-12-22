@@ -13,7 +13,7 @@ on four named statements about the honest session, each **unproved** and taken a
 
 * `SessionRuns`: the honest session returns, sends one body per round, and its proof files fit their frames.
 * `SampleReads`: `Plain.verify`'s comparison of the record's sample with the setting's returns true. The
-  comparison is `BEq (Option Json)`, whose `Json` instance is an opaque `partial def`: no proof evaluates it.
+  comparison is `Plain.sameSample`, the equality of the two samples' canonical texts (`Plain.sameSample_iff`).
 * `KernelAccepts`: `Flock.verify` accepts the record and the proof files, where no outer coin is one.
 * `AfterAccepts`: the refusals `Plain.verify` runs after `Flock.verify` pass on that record.
 
@@ -49,7 +49,7 @@ def afterOf (p : Plain.Profile) (sample : Lean.Json) (t : _root_.Flock.Stmt) (re
 refusals after it. -/
 theorem verify_of {p : Plain.Profile} {sample : Lean.Json} {record : String} {proofs : Array ByteArray}
     {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
-    (hD : (_root_.Flock.Witness.recordDraw record == some (_root_.Flock.norm sample)) = true)
+    (hD : Plain.sameSample (_root_.Flock.Witness.recordDraw record) (some (_root_.Flock.norm sample)) = true)
     (hs : Plain.setup p sample = .ok (spec, t))
     (hK : _root_.Flock.verify spec #[_root_.Flock.Setup.ofCircuit t] record proofs = .ok ())
     (hR : afterOf p sample t record = .ok ()) :
@@ -70,12 +70,12 @@ schedule, its link message holds a root, and each proof file fits its frame of `
 def SessionRuns (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.Tape) (ω : Live s), Ran s (honestSession sha512 s t w ρ ω)
 
-/-- **The record's sample compares equal to the setting's** (unproved, and not provable as the executable
-stands): on the honest record, `Plain.verify`'s `Witness.recordDraw record == some (norm sample)` returns true. -/
+/-- **The record's sample compares equal to the setting's** (unproved): on the honest record, `Plain.verify`'s
+`Plain.sameSample (Witness.recordDraw record) (some (norm sample))` returns true. -/
 def SampleReads (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) (text : String),
     honestRecord s t w ρ first ω = .ok text →
-      (_root_.Flock.Witness.recordDraw text == some (_root_.Flock.norm s.sample)) = true
+      Plain.sameSample (_root_.Flock.Witness.recordDraw text) (some (_root_.Flock.norm s.sample)) = true
 
 /-- **`Flock.verify` accepts the honest record and proof files** (unproved): on a witness that satisfies the
 statement, at every tape, every first message of its turn's length and every live coins at which no zerocheck
