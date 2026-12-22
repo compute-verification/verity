@@ -38,18 +38,24 @@ def Traced (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) : Prop :=
   ∃ h : (Tab.ofStmt t).Ok, ((Tab.ofStmt t).toModel h).Satisfies (zOf 1 w 0 t.m)
 
 /-- **The first `n` messages of the run** of a prover at the live coins `ω`: the verifier's coins at its
-positions (`coinAt`), the prover's reply to all the earlier messages elsewhere, empty where it sends none. -/
-def transcript (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) : ℕ → List Message
-  | 0 => []
-  | n + 1 =>
-    let xs := transcript s first prover ω n
-    xs ++ [(coinAt s first ω n).getD ((replyTo prover n (some xs)).getD [])]
+positions (`coinAt`), the prover's reply to all the earlier messages elsewhere; absent as soon as the prover
+sends nothing or stops, as Core's run then has no verdict. -/
+def transcript (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) :
+    ℕ → Option (List Message)
+  | 0 => some []
+  | n + 1 => (transcript s first prover ω n).bind fun xs =>
+      ((coinAt s first ω n).orElse fun _ => replyTo prover n (some xs)).map fun x => xs ++ [x]
 
 variable (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (first : Message)
 
-/-- **The honest messages** at the live coins `ω`: every message of the run against `honestReply`. -/
+/-- **The honest messages** at the live coins `ω`: every message of the run against `honestReply`, none
+where the honest prover stops. -/
 def honestMessages (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : List Message :=
-  transcript s first (honestReply H s t w ρ) ω s.schedule.turns.length
+  (transcript s first (honestReply H s t w ρ) ω s.schedule.turns.length).getD []
+
+/-- The honest prover sends every message at the live coins `ω`. -/
+def honestSends (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s) : Prop :=
+  (transcript s first (honestReply H s t w ρ) ω s.schedule.turns.length).isSome = true
 
 /-- **The honest proof files** at the live coins `ω`: the session's, at the coins the honest messages hold;
 none where the session stops. -/
@@ -74,13 +80,15 @@ def outerOne (ω : Live s) : Prop :=
 /-- **Unproved: the outer coins are one with probability at most `2·(t.m − 13)/2^128`** over the live coins. -/
 def OuterBound : Prop := Claims.Pr (outerOne s t) ≤ 2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128
 
-/-- **Unproved: the executable's check accepts the honest record and proof files** outside the outer coins,
-on every hidden-value assignment that satisfies the table's statement, at every nonce and tape. The check is
-`Plain.verify`: `Flock.verify` on the table set up for the sample, then the refusals after it. -/
+/-- **Unproved: the honest prover sends every message and the executable's check accepts the honest record
+and proof files** outside the outer coins, on every hidden-value assignment that satisfies the table's
+statement, at every nonce and tape. The check is `Plain.verify`: `Flock.verify` on the table set up for the
+sample, then the refusals after it. -/
 def HonestVerifies : Prop :=
   ∀ w, Traced t w → ∀ (ρ : ByteArray × FlockComplete.Tape) (ω : Live s), ¬ outerOne s t ω →
-    (honestText H s t first w ρ ω >>= fun text =>
-      Verity.Flock.Plain.verify s.profile s.sample text (honestProofs H s t first w ρ ω)) = .ok ()
+    honestSends H s t first w ρ ω ∧
+      (honestText H s t first w ρ ω >>= fun text =>
+        Verity.Flock.Plain.verify s.profile s.sample text (honestProofs H s t first w ρ ω)) = .ok ()
 
 /-- **Unproved: the decision on the honest messages is that check.** Where the check accepts the honest
 record and proof files, `decision` accepts the honest messages: its two frames decode to those proof files
@@ -91,12 +99,13 @@ def FramesDecide : Prop :=
       Verity.Flock.Plain.verify s.profile s.sample text (honestProofs H s t first w ρ ω)) = .ok () →
     (decision s (honestMessages H s t first w ρ ω)).isOk = true
 
-/-- **Unproved: Core's run against the honest replies is accepted when the decision accepts the honest
-messages**, at a first message of the width the first coin turn draws. -/
+/-- **Unproved: Core's run against the honest replies is accepted when the honest prover sends every message
+and the decision accepts them**, at a first message of the width the first coin turn draws. -/
 def RunDecides : Prop :=
   first.length = 8 * 320 - 1 →
     ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω : Live s),
-      (decision s (honestMessages H s t first w ρ ω)).isOk = true → accepts s (honestReply H s t w ρ) first ω
+      honestSends H s t first w ρ ω → (decision s (honestMessages H s t first w ρ ω)).isOk = true →
+        accepts s (honestReply H s t w ρ) first ω
 
 variable {H s t first}
 
@@ -111,6 +120,6 @@ theorem complete_of_setting (hfirst : first.length = 8 * 320 - 1) (hcoins : Oute
     (hrun : RunDecides H s t first) :
     RunComplete s (Traced t) (honestReply H s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128) :=
   RunComplete.of_refused (outerOne s t) hcoins fun w hw ρ ω hω =>
-    hrun hfirst w ρ ω (hframes w ρ ω (hverify w hw ρ ω hω))
+    hrun hfirst w ρ ω (hverify w hw ρ ω hω).1 (hframes w ρ ω (hverify w hw ρ ω hω).2)
 
 end FlockArgument
