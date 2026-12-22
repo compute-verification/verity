@@ -22,6 +22,8 @@ Each repetition selects a chain uniformly, fixes its intermediate values, then s
 
 The first row counts $28\cdot32$. In the second row, reusing the first challenges would give $29\cdot32=928$ instead of $29^2$. In the third, even $30^2=900$ exceeds the limit of 896.
 
+**What if the partition is private?** Knowing that there are twenty gates leaves both $(8,4,4,4)$ and $(8,8,2,2)$ possible. The former gives $29^2=841$, the latter $30^2=900$. To use two repetitions, it would suffice to prove that at most 29 pairs can go undetected for the partition used by the sampler. This example computes that bound from the disclosed lengths. A fixed schedule alone can still reveal which replies are filler.
+
 `bash check.sh --rounds` enumerates all 256 layouts and runs the three examples above. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. The [uniform bound](Proofs/Examples/Declaration.lean) applies the [counting lemma](../security/Proofs/Finite.lean) across histories with different declarations. It assumes the first bound and, when required, a second bound after every successful first transcript. These checks concern sampling on the declaration. Privacy and resource claims about the actual computation remain separate.
 
 ## Exchange examples and integration checks
