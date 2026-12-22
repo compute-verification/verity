@@ -190,6 +190,64 @@ theorem child_of_setting (tabled : Tabled r) (planned : Planned r) {stageOne sta
              exact tabled,
            stated := stated, plan := fun P => planned stageOne stageTwo i k s h P }, rfl, rfl⟩
 
+/-! ## A selected statement fixes its child and its stage-two commitment -/
+
+theorem rowBits_inj {b b' : ByteArray} (h : b.size = 128) (h' : b'.size = 128)
+    (e : rowBits 1024 b = rowBits 1024 b') : b = b' := by
+  apply ByteArray.ext_getElem (by omega)
+  intro i hi hi'
+  apply UInt8.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have := congrFun e ⟨8 * i + j, by omega⟩
+  simpa [rowBits, bitAt, show (8 * i + j) / 8 = i by omega, show (8 * i + j) % 8 = j by omega, hi, hi'] using this
+
+theorem entry_zero {b : ByteArray} (h : b.size = 128) : entry b 0 = b := by
+  apply ByteArray.ext_getElem (by simp [entry, h])
+  intro i hi hi'
+  simp [entry]
+
+/-- **The statement selected for a child names the child and the stage-two commitment**: two selections that
+are one statement are of one block, one child and one stage-two message. -/
+theorem selected_inj {c : Chain} {blocks : ℕ} {r₁ : List ℕ} (wf : c.wellFormed = true)
+    (small : ∀ p ∈ r₁, p < c.wiring.stride) {one two two' : ByteArray} (s2 : two.size = 128)
+    (s2' : two'.size = 128) {i i' : Fin blocks} {k k' : Fin 2}
+    (h : selected (layout c blocks r₁) one two i k = selected (layout c blocks r₁) one two' i' k') :
+    i = i' ∧ k = k' ∧ two = two' := by
+  have stride := c.stride_pos
+  -- the child's own constant gate
+  have lt : (2 * i.val + k.val) * c.wiring.stride < (c.circuit (2 * blocks)).size := by
+    show _ < 2 * blocks * c.wiring.stride
+    exact Nat.mul_lt_mul_of_pos_right (by omega) stride
+  have own : (layout c blocks r₁).child i k ⟨_, lt⟩ := by
+    show c.owner blocks ((2 * i.val + k.val) * c.wiring.stride) = some (i, k)
+    unfold Chain.owner
+    simp only [Nat.mul_div_cancel _ stride, Nat.mul_mod_left, Chain.borrowed, Nat.lt_irrefl, decide_false,
+      Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    rw [dite_eq_left (by omega)]
+    exact congrArg some (Prod.ext (Fin.ext (by simp; omega)) (Fin.ext (by simp; omega)))
+  have own' : (layout c blocks r₁).child i' k' ⟨_, lt⟩ := by
+    have := congrArg (fun st => st.inside) h
+    exact (congrFun this ⟨_, lt⟩).mp own
+  have at_ := (c.layout_child own').1
+  simp only [Nat.mul_div_cancel _ stride] at at_
+  obtain rfl : i = i' := Fin.ext (by omega)
+  obtain rfl : k = k' := Fin.ext (by omega)
+  refine ⟨rfl, rfl, ?_⟩
+  have ports : (selected (layout c blocks r₁) one two i k).ports = (selected (layout c blocks r₁) one two' i k).ports :=
+    congrArg (fun st => st.ports) h
+  have e1 := c.layout_ports wf small i k (fun j q => rowBits 1024 (entry one (4 * j.val + q)))
+    (fun q => rowBits 1024 (entry two q))
+  have e2 := c.layout_ports wf small i k (fun j q => rowBits 1024 (entry one (4 * j.val + q)))
+    (fun q => rowBits 1024 (entry two' q))
+  have coms := congrArg (fun l => l.map (·.2))
+    (e1.symm.trans ((congrArg (fun l => l.map fun e => (e.1.gates.map Fin.val, e.2)) ports).trans e2))
+  simp only [List.map_map] at coms
+  have two_eq : rowBits 1024 (entry two 0) = rowBits 1024 (entry two' 0) := by
+    fin_cases k <;> simpa [Chain.table, Function.comp_def] using coms
+  have := rowBits_inj (by rw [entry_zero s2]; exact s2) (by rw [entry_zero s2']; exact s2') two_eq
+  rwa [entry_zero s2, entry_zero s2'] at this
+
 /-! ## The run of the registered protocol -/
 
 /-- Core's provider for the registered verifier on the coins `c`. -/
