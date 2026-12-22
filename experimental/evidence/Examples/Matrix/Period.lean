@@ -1,8 +1,8 @@
-import verity.runtime.Runtime
-import verity.protocols.accounting.network.Network
-import verity.protocols.accounting.memory.PoUS
-import verity.protocols.accounting.memory.PoUB
-import verity.protocols.proof.Recursion
+import legacy.Verity
+import legacy.Runtime
+import legacy.PoUS
+import legacy.PoUB
+import evidence.Constructions.Recursion
 import evidence.Examples.Matrix.Run
 
 /- Complete CPU example. Use the existing circuit, arithmetic, row commitments
@@ -23,17 +23,17 @@ structure Monitor where
 abbrev Input := roles Witness Registration Monitor Net
 
 def memoryAccounting : Script Input Unit := do
-  pous 2 (fun i => pure fun m => some (m.audit.addressChallenge i))
+  pous prover memoryAttester 2 (fun i => pure fun m => some (m.audit.addressChallenge i))
     (fun q w => .pure (w.resident (Store.address q)))
     (fun i => pure fun address response m => Store.checkRead m.audit m.clock i address response)
-  poub (pure fun m => m.audit.seed)
+  poub prover memoryAttester (pure fun m => m.audit.seed)
     (fun s w => Store.receipts w.resident s)
     (fun _ _ m => m.audit.position)
     (fun s q w => Store.opening w.resident (Store.plan s (Store.position q)))
     (pure fun s receipts q opening m => Store.checkPass m.audit m.clock s receipts q opening)
 
 def networkAccounting (roots : Expr Verity.Matrix.Payload) : Script Input Unit :=
-  networkReport (pure Link.report)
+  discard <| checkedMessage networkAttester (pure Link.report)
     ((fun d r _ => Link.check (k := 16) d r)
       <$> roots)
 
@@ -59,14 +59,13 @@ abbrev Proof := Expr Request → Expr (Witness → Thunk Answer) → Script Inpu
 
 def direct : Proof := fun req w => plain ((fun s _ => s) <$> req) w
 
-/-- Testing only. Disclose the sampled answer once and replay the inner
-    protocol with the actual challenge to open both commitments. -/
+/-- Testing only. Disclose the two replies and check their openings. -/
 def recursive : Except String Proof := do
   let inner := build (I := Inner) (plain (pure id) (pure id))
-  let wrap ← Recursion.hide (J := Input) inner commit
-  return fun req w => wrap w (fun _ _ => ()) fun goal => do
-    let raw ← publish w
-    check ((fun g s r _ => g s (.pure r) (fun _ => ())) <$> goal <*> req <*> raw)
+  let wrap ← Recursion.hide (J := Input) prover inner commit
+  return fun req w =>
+    wrap prover ((fun get x _ => get x) <$> w) (fun _ _ => ())
+      (Recursion.disclose prover inner ((fun s _ => s) <$> req))
 
 def period (proof : Proof) : Script Input Unit := do
   let salt ← random 8
@@ -75,7 +74,7 @@ def period (proof : Proof) : Script Input Unit := do
   let req := (fun s d i => (⟨⟨s,d⟩,first i⟩ : Request)) <$> salt <*> roots <*> index
   check ((fun st reg => pinned reg st.declaration && valid st) <$> req)
   let witness := (fun st (w : Witness) => answer st (w.compute st.declaration.salt)) <$> req
-  parallel (proof req witness) (parallel memoryAccounting (networkAccounting roots))
+  parallelAll [proof req witness, memoryAccounting, networkAccounting roots]
 
 def inputs (setup : Store.Data) (w : Private) (resident : Store.Data)
     (clock : Store.Clocks) (net : Net) : ∀ p, Nat → Input p :=

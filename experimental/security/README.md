@@ -14,6 +14,8 @@ where $\mathcal H$ is the feasible set and $\mathcal C_-$ is the prohibited set.
 
 The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
+**Scope of the implementation proofs.** The [period statement](Properties/Period.lean) and [SPOT property](Properties/SPOT.lean) use [Exchange](../legacy/README.md). The [Core runtime](../verity/runtime/Runtime.lean) has a local proof that reindexing a round preserves its computation and private request given corresponding messages. Relating the Core transcript to the prover program through a verdict remains open.
+
 ## Computational model
 
 | Symbol | Meaning |
@@ -37,7 +39,7 @@ Select a [block of the actual circuit](Proofs/Accounting/Blocks.lean) by devices
 
 ### One period
 
-Fix a verifier decision before observing the run. In the security experiment, [replay](Properties/Period.lean) checks the messages against one fixed $P$ on the inputs released so far. The verifier need never see the program or its private inputs. A later abort preserves the [replayed prefix](Proofs/Period.lean). The [error bound](#composition) applies to that fixed decision. Reusing a result from an earlier period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) that result used.
+Fix the final schedule and a verifier decision before observing the run. If the compiler shares a message, replay counts the single transmission that remains. In the security experiment, [replay](Properties/Period.lean) checks the messages against one fixed $P$ on the inputs released so far. The verifier need never see the program or its private inputs. A later abort preserves the [replayed prefix](Proofs/Period.lean). The [error bound](#composition) applies to that fixed decision. Reusing a result from an earlier period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) that result used.
 
 ## Security goals
 

@@ -1,5 +1,6 @@
-import verity.protocols.Composition
-import verity.runtime.Runtime
+import legacy.Verity
+import legacy.Sharing
+import legacy.Runtime
 
 namespace Exchange.Examples
 open Verity (Bits Message)
@@ -50,7 +51,6 @@ def hidden : Script Unit := do
   check ((fun b _ => b 0) <$> privateBit)
 #guard ((build hidden).validate names).toOption.isNone
 #guard ((build overlap).validate ["V","P"]).toOption.isNone
-#guard ((build overlap).issueFrom "V" "outer" |>.validate ("outer" :: names)).toOption.isSome
 
 -- A child cannot publish a verdict while its sibling is still running.
 #guard
@@ -60,6 +60,39 @@ def hidden : Script Unit := do
   let invalid := build (parallel closed overlap)
   (invalid.validate names).toOption.isNone &&
     ((build (parallel overlap closed)).validate names).toOption.isNone
+
+-- Any sender can share. Other recipients, senders, rounds and fresh bits stay distinct.
+#guard
+  let send := fun (p : Party) (to : List Party) => do
+    discard (message p to (pure fun x => Thunk.pure fun _ : Fin 1 => x) : Script _)
+  let pair := send "M" ["P","V"]
+  let fresh : Script Unit := do discard (challenge "M" ["P","V"] 1)
+  let p := (build do
+    parallelAll [pair, pair, send "M" ["V"], send "P" ["V"], fresh, fresh]
+    pair).share
+  p.messages.size == 6 && p.candidates.isEmpty &&
+    (p.validate names).toOption.isSome &&
+    (p.messages.toList.map fun m => (m.round,m.sender,m.recipients)) ==
+      [(0,"M",["P","V"]),(0,"M",["V"]),(0,"P",["V"]),
+       (0,"M",["P","V"]),(0,"M",["P","V"]),(1,"M",["P","V"])]
+
+-- Sharing the first send makes the second pair read the same address.
+-- The challenges and their replies must stay separate.
+private def child : Exchange.Script (fun _ => Bool) Unit := do
+  let a ← publish (pure fun x => Thunk.pure fun _ : Fin 1 => x)
+  let b ← publish ((fun a _ => Thunk.pure fun i : Fin 1 => !a i) <$> a)
+  let c ← random 1
+  let y ← publish ((fun b c _ => Thunk.pure fun i : Fin 1 => b i ^^ c i) <$> b <*> c)
+  check ((fun b c y _ => (b 0 ^^ c 0) == y 0) <$> b <*> c <*> y)
+
+#guard
+  let once := (build (parallelAll [child, child])).share
+  let p := once.share (by apply Protocol.Match.found; rfl)
+  once.messages.size == 7 && p.messages.size == 6 && p.share.messages.size == 6 &&
+    (p.tape [⟨1,fun _ => false⟩,⟨1,fun _ => true⟩]).toOption.any fun coins =>
+      (p.simulate [prover, verifier] (fun _ _ => true) (fun _ => coins)).toOption.any fun r =>
+        r.verdict == some true && (r.sent.filter (·.round == 3)).map (·.data.map List.ofFn) ==
+          [some [false],some [true]]
 
 -- Replay the same deliveries through each extracted local algorithm.
 def replay (stop : Bool) : Bool := Id.run do

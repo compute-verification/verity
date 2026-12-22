@@ -13,7 +13,7 @@ no concept introduced that an existing one already covers; every name says what 
 
 1. **Software, mathematics and constructions stay separate.**
    - Software: protocols are ordinary pure functions producing sequences of messages. Reuse the experimental protocol
-     framework (`experimental/verity`, `Exchange`); never add a second execution model.
+     framework (`experimental/verity`, Core's `Rounds`); never add a second execution model. `Exchange` is legacy.
    - Mathematics: completeness, soundness, knowledge soundness, SHVZK and zero knowledge are separate, generic
      properties (`experimental/security/Definitions/Argument.lean`, `Goals.lean`).
    - Constructions: each protocol or transformation is its own construction with its own theorem stating which
@@ -24,6 +24,22 @@ no concept introduced that an existing one already covers; every name says what 
 4. **Efficiency of extractors and simulators stays abstract** (a predicate).
 5. **Transformations work at their own level of abstraction.** There is no universal compiler interface. Generalize
    only what a proof already shows to be generic.
+
+## Shared pieces (use these; do not redefine them)
+
+- **A deviating party** (`experimental/security/Properties/Interaction.lean`): `Strategy`, `Protocol.deviate` (replace
+  one party's rounds, keep everything else), `trial` (one run with every request answered), `view` (what one party
+  observes), `accepts`, `Accepted`, `Implements` (a strategy that changes no history is the honest prover). Theorem
+  `deviate_valid`: a deviation never makes Core reject the protocol, so soundness can't hold vacuously.
+- **A model fixed before the adversary** (`Rounds.Model`): the adversary picks a program; the model fixes what it sends
+  at each oracle and what it uses on each trial. Costs, oracle calls, hashed inputs and state are the model's report,
+  never a free field of a statement.
+- **One bound for finite experiments** (`experimental/security/Definitions/Finite.lean`): `atMost runs ε event`, and
+  `uniform runs` (every run exactly once) so an empty or partial experiment can't satisfy a bound.
+- **Generic properties** (`Definitions/Goals.lean`, `Definitions/Argument.lean`): state every property as an instance.
+- **The oracle** is a parameter of the construction (`protocol : Oracle → …`) and part of each trial; privacy draws it
+  with the prover's tape and lets the simulator output it (programmable oracle). PoUW is the worked example
+  (`Properties/PoUW.lean`, `Proofs/Protocols/Exhaustion.lean`).
 
 ## Method: the pyramid
 

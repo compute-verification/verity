@@ -9,6 +9,16 @@ open Classical in
 noncomputable def hits (runs : List Run) (event : Run → Prop) :=
   runs.countP (fun w => decide (event w))
 
+/-- The event holds on at most an ε share of the runs. Every finite
+    experiment states its error bound this way. -/
+def atMost (runs : List Run) (ε : Rat) (event : Run → Prop) : Prop :=
+  (hits runs event : Rat) ≤ ε * runs.length
+
+/-- Every run appears exactly once, so a share of the runs is a uniform
+    probability. An empty experiment cannot satisfy a bound vacuously. -/
+def uniform (runs : List Run) : Prop :=
+  runs.Nodup ∧ ∀ r, r ∈ runs
+
 end Verity
 
 namespace Verity.Accounting

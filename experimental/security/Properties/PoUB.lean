@@ -1,186 +1,134 @@
-import verity.protocols.accounting.memory.PoUB
-import verity.runtime.Runtime
 import security.Definitions.Goals
 import security.Definitions.Finite
 import security.Definitions.Models.Hardware
+import security.Properties.Interaction
+import verity.protocols.accounting.memory.PoUB
 
-/-! PoUB, proof of useful bandwidth, as a construction over `Exchange.poub`.
-    One pass: the memory attester sends a seed, the prover commits a
-    receipt over the whole registered store, the attester then names the
-    openings, checks them and reports one bit to the verifier. The claim
-    is about the hardware, not the transcript: how many bits reached the
-    chips during the pass. Statements only; nothing here is proved. -/
+/-! PoUB's top layer over Core's rounds. One pass of Core's `poub`: the
+    memory attester sends a seed, the prover commits a receipt over the
+    whole store, the attester picks openings, checks them against its
+    measurement and reports one bit to the verifier. The claim is about the
+    hardware: how many bits reached the chips during the pass. A prover is
+    a program of a hardware model fixed before it, so what it moved is the
+    model's report, not a free field. The construction's error terms live
+    here. Statements only. -/
 set_option autoImplicit false
 namespace Verity.Properties.PoUB
-open Exchange (prover verifier memoryAttester roles assign)
+open Rounds
 
-/-- The prover's input P holds the store; the attester's M holds the
-    registration and its coins. The verifier and network attester hold nothing. -/
-abbrev Inputs (P M : Type) : Exchange.Inputs := roles P Unit M Unit
+/-- What the store and the tag oracle fix before any coin. -/
+abbrev World (Store Q R : Type) := Store × (Q → R)
 
-/-- The honest prover's two messages and the attester's three functions. -/
-structure Construction (P M : Type) where
-  seedBits : Nat
-  receiptBits : Nat
-  challengeBits : Nat
-  openingBits : Nat
-  seed : M → Bits seedBits
-  receipt : Bits seedBits → P → Bits receiptBits
-  challenge : Bits seedBits → Bits receiptBits → M → Bits challengeBits
-  opening : Bits seedBits → Bits challengeBits → P → Bits openingBits
-  check : Bits seedBits → Bits receiptBits → Bits challengeBits → Bits openingBits → M → Bool
+/-- One trial: the world, the honest prover's tape and the attester's coins. -/
+abbrev Trial (Store Q R Tape Coins : Type) := World Store Q R × Tape × Coins
 
-variable {P M : Type}
-
-def Construction.protocol (c : Construction P M) : Exchange.Protocol (Inputs P M) verifier :=
-  Exchange.build (Exchange.poub (I := Inputs P M) (pure c.seed)
-    (fun s x => Thunk.pure (c.receipt s x)) c.challenge
-    (fun s q x => Thunk.pure (c.opening s q x)) (pure c.check))
-
-/-- Any prover: a local algorithm at the prover's endpoint and its input in each round. -/
-abbrev Prover (P M : Type) := Exchange.Local (Inputs P M prover) × (Nat → P)
-
-/-- The protocol's own prover on a fixed store. -/
-def Construction.honest (c : Construction P M) (store : P) : Prover P M :=
-  (c.protocol.project prover, fun _ => store)
-
-/-- The verifier's record when prover A meets the honest attester with
-    input m and the honest verifier; none if the schedule is rejected. -/
-def Construction.view (c : Construction P M) (A : Prover P M) (m : M) : Option Exchange.State :=
-  let a := c.protocol
-  let r := do
-    a.validate [prover, memoryAttester, verifier]
-    Exchange.interact a.rounds verifier
-      [⟨prover, A.1⟩, ⟨memoryAttester, a.project memoryAttester⟩, ⟨verifier, a.project verifier⟩]
-      (fun p t => assign (A.2 t) () m () p) (fun _ _ => none)
-  r.toOption.map fun r => r.localState verifier
-
-def Construction.verdict (c : Construction P M) (A : Prover P M) (m : M) : Option Bool :=
-  (c.view A m).bind (·.verdict)
-
-/-! ## The pass's parameters and error -/
-
-/-- `C(q,k)`, for the pass's error term. -/
-def choose : Nat → Nat → Nat
-  | _, 0 => 1
-  | 0, _ + 1 => 0
-  | n + 1, k + 1 => choose n k + choose n (k + 1)
-
-/-- One pass: N blocks of b bits, h-bit tags, s sampled openings, and k
-    blocks credited. The slack charges what the chips hold at the seed
-    (S bits), the blocks they regenerate (G) and the λ bits that name
-    which k of the device's q tag computations carried a block. -/
-structure Pass where
-  blocks : Nat
-  blockBits : Nat
-  tagBits : Nat
-  samples : Nat
-  credited : Nat
-  chipBits : Nat
-  regens : Nat
-  queries : Nat
-  slackBits : Nat
-
-structure Pass.Valid (p : Pass) : Prop where
-  positive : 0 < p.credited
-  credited : p.credited ≤ p.blocks
-
-namespace Pass
-variable (p : Pass)
-
-def slack : Nat := p.chipBits + p.regens * p.blockBits + p.slackBits
-
-/-- The pass credits k blocks, yet fewer bits reached the chips, after the slack. -/
-def short (delivered : Nat) : Prop := delivered + p.slack < p.credited * p.blockBits
-
-/-- `((k−1)/N)^s + s/2^h + C(q,k)/2^λ` over the denominator `N^s·2^h·2^λ`:
-    the sample misses every block never computed on, a guessed tag, and a
-    device that described k blocks in fewer bits than they hold. -/
-def errorNum : Nat :=
-  (p.credited - 1) ^ p.samples * 2 ^ p.tagBits * 2 ^ p.slackBits +
-  p.samples * p.blocks ^ p.samples * 2 ^ p.slackBits +
-  choose p.queries p.credited * p.blocks ^ p.samples * 2 ^ p.tagBits
-
-def errorDen : Nat := p.blocks ^ p.samples * 2 ^ p.tagBits * 2 ^ p.slackBits
-
-/-- An event's share of the finite experiment is at most the pass's error. -/
-def within {Run : Type} (runs : List Run) (event : Run → Prop) : Prop :=
-  hits runs event * p.errorDen ≤ runs.length * p.errorNum
-
-end Pass
-
-/-! ## The hardware and the experiment -/
-
-/-- What the hardware did on one run: a placed circuit and its pebbling. -/
-structure Hardware (Op : Nat → Type) (L : Type) where
+/-- What a program did on one trial, as its model reports: a placed
+    circuit and its pebbling, the pass's window on its clock, the blocks it
+    regenerated and its tag computations. -/
+structure Usage (Op : Nat → Type) (L : Type) where
   circuit : CircuitDescription Op
   place : Placement circuit L
   pebbling : Pebbling place
+  pass : Std.Rco Nat
+  regens : Nat
+  calls : Nat
+
+/-- PoUB's hardware models. -/
+abbrev Model (Store Q R Tape Coins : Type) (Op : Nat → Type) (L : Type) :=
+  Rounds.Model (World Store Q R) (Trial Store Q R Tape Coins) (Usage Op L)
+
+/-- One pass over a registered store of N blocks of b bits, with s sampled
+    openings and h-bit tags. The prover's functions and the check read the
+    oracle. Answers come from the trial; the uniform trials range over
+    every store, oracle, tape and coin. -/
+structure Audit (I : Inputs) (Store Q R Tape Coins X Y Z : Type) where
+  prover : Party
+  attester : Party
+  verifier : Party
+  witness : I prover X
+  seed : I attester Message
+  sample : I attester Y
+  measurement : I attester Z
+  receipt : (Q → R) → X → Message → Option Message
+  position : Y → Message → Message → Option Message
+  opening : (Q → R) → X → Message → Message → Option Message
+  check : (Q → R) → Z → List Message → Bool
+  blocks : Nat
+  blockBits : Nat
+  samples : Nat
+  tagBits : Nat
+  answer : Trial Store Q R Tape Coins → Answers I
+  trials : List (Trial Store Q R Tape Coins)
+  uniform : Verity.uniform trials
+
+variable {I : Inputs} {Store Q R Tape Coins X Y Z : Type} {Op : Nat → Type} {L : Type}
+  (a : Audit I Store Q R Tape Coins X Y Z) (M : Model Store Q R Tape Coins Op L)
+
+def Audit.protocol (H : Q → R) : Protocol I :=
+  poub a.prover a.attester a.verifier a.witness a.seed a.sample a.measurement
+    (a.receipt H) a.position (a.opening H) (a.check H)
+
+/-- Core accepts the pass's schedule at every oracle, so with
+    `deviate_valid` no deviation makes soundness vacuous. -/
+theorem Audit.protocol_valid (H : Q → R) : (a.protocol H).valid = true := rfl
+
+/-- ⟨P,V⟩ = 1 when the program plays the prover on one trial. -/
+def accepted (prog : M.Program) (t : Trial Store Q R Tape Coins) : Prop :=
+  (a.protocol t.1.2).Accepted a.prover a.verifier (M.strategy prog t.1) (a.answer t)
 
 /-- Bits delivered into the chips from any device outside them during the pass. -/
-noncomputable def Hardware.delivered {Op : Nat → Type} {L : Type} (x : Hardware Op L)
-    (chips : L → Prop) (pass : Std.Rco Nat) : Nat :=
-  x.pebbling.delivered chips pass
+noncomputable def delivered (chips : L → Prop) (prog : M.Program) (t : Trial Store Q R Tape Coins) : Nat :=
+  let u := M.usage prog t
+  u.pebbling.delivered chips u.pass
 
-/-- The finite experiment. A world (the store, the tag oracle) is fixed
-    before the attester's coins; the attester's input is read from both.
-    Repeated entries encode weights. -/
-structure Experiment (M World Coins : Type) where
-  worlds : List World
-  coins : List Coins
-  attester : World → Coins → M
+/-- On every trial the chips hold at most S bits when the pass starts, and
+    the program regenerates at most G blocks and makes at most q tag
+    computations. -/
+def Bounded (chips : L → Prop) (prog : M.Program) (S G q : Nat) : Prop :=
+  ∀ t, let u := M.usage prog t
+    (u.pebbling.resident chips u.pass.lower).length ≤ S ∧ u.regens ≤ G ∧ u.calls ≤ q
 
-def Experiment.runs {World Coins : Type} (e : Experiment M World Coins) : List (World × Coins) :=
-  e.worlds.flatMap fun w => e.coins.map (Prod.mk w)
+/-- The pass credits k blocks, yet fewer bits reached the chips than they
+    hold, after the slack: S held, G regenerated, λ to name the k blocks. -/
+def short (S G k lam : Nat) (d : Nat) : Prop :=
+  d + S + G * a.blockBits + lam < k * a.blockBits
 
-/-- A device: its endpoint, fixed by the world before any coin, and what
-    its hardware did on each run. -/
-structure Device (P M : Type) (Op : Nat → Type) (L World Coins : Type) where
-  endpoint : World → Prover P M
-  hardware : World → Coins → Hardware Op L
+/-- The deployed error `((k−1)/N)^s + s/2^h + ways/2^λ`: the sample misses
+    every block never computed on, a guessed tag, and a program that named
+    k blocks among `ways` choices (`C(q,k)`) with λ bits fewer than they hold. -/
+def passError (k lam ways : Nat) : Rat :=
+  ((k - 1 : Nat) / a.blocks : Rat) ^ a.samples + (a.samples : Rat) / 2 ^ a.tagBits + (ways : Rat) / 2 ^ lam
 
-/-! ## What PoUB should satisfy
+/-- **Soundness.** A program within budget is accepted while the chips
+    received fewer bits than the credit, after the slack, within ε at its
+    k, q and λ. -/
+def Sound (chips : L → Prop) (ε : Nat → Nat → Nat → Rat) : Prop :=
+  ∀ prog S G q k lam, Bounded M chips prog S G q →
+    Security.Sound (accepted a M prog) (delivered M chips prog) (short a S G k lam)
+      (atMost a.trials (ε k q lam))
 
-    Every statement fixes the hardware model 𝓗 (`feasible`: chip space,
-    regenerations and tag computations within the pass's budget), the
-    tie between an endpoint and the hardware that ran it (`realizes`: its
-    receipt leaves the chips by the deadline), the chips and the pass's
-    window on each run. -/
+/-- **Completeness.** The honest program implements the prover's rounds,
+    stays within its budget and is accepted on every trial, with the whole
+    store delivered to its chips. -/
+def Complete (chips : L → Prop) (honest : M.Program) (S G q : Nat) : Prop :=
+  Bounded M chips honest S G q ∧
+    (∀ t ∈ a.trials, (a.protocol t.1.2).Implements a.prover (M.strategy honest t.1) (a.answer t)) ∧
+    Security.Useful (accepted a M honest) (delivered M chips honest)
+      (a.blocks * a.blockBits ≤ ·) (atMost a.trials 0)
 
-section
-variable {Op : Nat → Type} {L World Coins : Type}
-  (c : Construction P M) (p : Pass) (e : Experiment M World Coins)
-  (feasible : Hardware Op L → Prop) (realizes : Prover P M → Hardware Op L → Prop)
-  (chips : L → Prop) (pass : World × Coins → Std.Rco Nat)
+/-- The oracle together with the verifier's view. -/
+abbrev Seen (Q R : Type) := (Q → R) × Option (List (Option Message))
 
-/-- Soundness: for every device in 𝓗, the attester accepts while the
-    chips received fewer bits than the credit, after the slack, on at
-    most the pass's error of the runs. -/
-def Sound : Prop :=
-  ∀ D : Device P M Op L World Coins,
-    (∀ w r, feasible (D.hardware w r) ∧ realizes (D.endpoint w) (D.hardware w r)) →
-    Security.Sound (fun x : World × Coins => c.verdict (D.endpoint x.1) (e.attester x.1 x.2) = some true)
-      (fun x => (D.hardware x.1 x.2).delivered chips (pass x)) p.short (p.within e.runs)
-
-/-- Completeness: the honest prover on the world's store has hardware in
-    𝓗 that is accepted, and credited, on every run. -/
-def Complete (store : World → P) : Prop :=
-  ∃ hw : World → Coins → Hardware Op L,
-    (∀ w r, feasible (hw w r) ∧ realizes (c.honest (store w)) (hw w r)) ∧
-    Security.Useful (fun x : World × Coins => c.verdict (c.honest (store x.1)) (e.attester x.1 x.2) = some true)
-      (fun x => (hw x.1 x.2).delivered chips (pass x)) (fun d => ¬p.short d)
-      (fun event => hits e.runs event = 0)
-
-end
-
-/-- Privacy: against the honest prover, the verifier's record is a
-    function of the verdict alone. The openings stay with the attester. -/
-def Private {World Coins : Type} {Dist : Type → Type} [Monad Dist] (c : Construction P M)
-    (e : Experiment M World Coins) (store : World → P)
-    (efficient : (Option Bool → Dist (Option Exchange.State)) → Prop)
-    (close : Dist (Option Exchange.State) → Dist (Option Exchange.State) → Prop) : Prop :=
+/-- **Privacy against the verifier.** The verifier's view of an honest
+    pass, with the oracle, is simulated from its verdict. No privacy is
+    claimed against the attester, which sees the openings. -/
+def Private {Dist : Type → Type} [Monad Dist] (honest : M.Program)
+    (efficient : (Prop → Dist (Seen Q R)) → Prop)
+    (close : Dist (Seen Q R) → Dist (Seen Q R) → Prop) : Prop :=
   Security.Private (Auditor := Unit)
-    (fun _ (x : World × Coins) => pure (c.view (c.honest (store x.1)) (e.attester x.1 x.2)))
-    (fun _ x => pure (c.verdict (c.honest (store x.1)) (e.attester x.1 x.2))) efficient close
+    (fun _ (t : Trial Store Q R Tape Coins) =>
+      let g := (a.protocol t.1.2).deviate a.prover (M.strategy honest t.1)
+      pure (t.1.2, (g.trial (a.answer t)).map (g.view a.verifier)))
+    (fun _ t => pure (accepted a M honest t)) efficient close
 
 end Verity.Properties.PoUB

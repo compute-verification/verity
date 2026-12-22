@@ -1,5 +1,6 @@
-import verity.protocols.Sharing
-import verity.protocols.proof.SPOT
+import legacy.Sharing
+import legacy.SPOT
+import evidence.Constructions.Recursion
 import evidence.Examples.Integrated
 
 /- Two independent checks of one matrix product. Rows.encode is transparent.
@@ -98,7 +99,7 @@ theorem sameOutput {r : Roots} {i : Bits 2} {mid : Word} {s : Bits 8}
 -- Each child stands alone. Only the verifier needs the derived statement.
 private def proof (abort : Bool) : Script Input Unit := do
   let roots ← publish (pure commit)
-  spotWith 2 1 (pure intermediate) ((fun r i m j => some (select r i m j)) <$> roots)
+  spotWith prover 2 1 (pure intermediate) ((fun r i m j => some (select r i m j)) <$> roots)
     fun request i j => do
       let reply ← message? prover [verifier] ((fun a b x =>
         if abort then none else some (proveBlock a b x).get) <$> i <*> j)
@@ -109,7 +110,7 @@ private def work (emit : Pearl.Inputs → Message 192) : Script Input Unit := do
   let salt ← random 8
   let formed ← publish (products <$> salt)
   let sample ← random 2
-  pouw (reveal <$> salt <*> sample)
+  discard <| checkedMessage prover (reveal <$> salt <*> sample)
     ((fun r s f i a _ => verifyWork r s f i a) <$> roots <*> salt <*> formed <*> sample)
 
 private def together (abort : Bool) := parallel (proof abort) (work (fun x => commit x))
@@ -159,10 +160,24 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
 
 #guard
   let p := combined
-  p.rounds == 5 && Recursion.eligible p &&
+  p.rounds == 5 && Recursion.eligible prover p &&
     p.messages.toList.map (·.round) == [0,1,2,3,4,1,2,3,4] &&
     p.messages.toList.map (fun m => m.source.needs.map (·.id)) ==
       [[],[],[1],[],[1,3],[],[5],[],[5,7]]
+
+-- Recursion must preserve both pairs of simultaneous challenges and
+-- both pairs of simultaneous prover replies after sharing the first send.
+#guard
+  let commit : Commitment Unit 192 := fun _ {n} v _ j =>
+    if h : j.val < n then v ⟨_,h⟩ else false
+  (Recursion.hide (J := Input) prover combined commit).toOption.any fun wrap =>
+    let p : Protocol Input verifier := build (wrap prover (pure fun x _ => x)
+      (fun _ _ => ()) (Recursion.disclose prover combined (pure id)))
+    (p.messages.toList.take 9).map (·.round) == [0,1,1,2,2,3,3,4,4] &&
+    [0,173].all fun s => (List.finRange 4).all fun i =>
+      [false,true].all fun j => (List.finRange 4).all fun k =>
+        let coins : Coins := [⟨2,sampleBits i⟩,⟨8,bits s⟩,⟨1,fun _ => j⟩,⟨2,sampleBits k⟩]
+        (play p coins).any (·.verdict == some true)
 
 -- An explicit abort in the base argument leaves the PoUW opening intact.
 #guard
@@ -172,5 +187,29 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
     (play combined coins).any fun normal =>
       stopped.verdict.isNone && (stopped.sent.filter (·.data.isNone)).map (·.key.id) == [4] &&
         (packets stopped).eraseIdx 7 == (packets normal).eraseIdx 7
+
+-- The two replies depend on different private inputs. The prover can
+-- recover inputs through the current round, including after an idle round.
+#guard
+  let emit : Build (fun _ => Bool) "v" (Expr (Bits 1)) :=
+    message "p" ["v"] (pure fun x => Thunk.pure fun _ => x)
+  let inner := build do
+    let a ← emit
+    advance
+    let b ← emit
+    check ((fun a b _ => a 0 != b 0) <$> a <*> b)
+  let copy : Commitment Unit 1 := fun _ {n} x _ _ => if h : 0 < n then x ⟨0,h⟩ else false
+  (Recursion.hide (J := fun _ => Nat → Bool) "p" inner copy).toOption.any fun wrap =>
+    let reveal := Recursion.disclose (J := fun _ => Nat → Bool) (w := "v") "p" inner
+      (pure fun _ => false)
+    let outer := build (wrap "p" (pure id) (fun _ _ => ()) reveal)
+    outer.messages.toList.map (·.round) == [0,2,3,4] &&
+    [false,true].all fun x => [false,true].all fun y =>
+      let input := fun (t : Nat) => if t == 0 then x else y
+      let direct := inner.simulate ["p","v"] (fun _ => input) (fun _ _ => none)
+      let recursive := outer.simulate ["p","v"] (fun _ now t => t ≤ now && input t) (fun _ _ => none)
+      (direct.toOption.bind Run.verdict) == some (x != y) && recursive.toOption.any fun r =>
+        r.verdict == some (x != y) && r.sent.map (·.data.map List.ofFn) ==
+          [some [x],some [y],some [x],some [y]]
 
 end Exchange.Examples.Composition

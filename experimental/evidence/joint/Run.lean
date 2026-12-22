@@ -88,7 +88,7 @@ def main (args : List String) : IO Unit := do
   let w ← readProofs I.tags.table session
   let text ← IO.FS.readFile (session / "session.json")
   let proof : Joint.Proof (Fin 2 → Option (Bits (8*bound))) :=
-    Exchange.flock (fun j x => x.proof j) fun target a b =>
+    Exchange.flock Exchange.prover (fun j x => x.proof j) fun target a b =>
       target.body == body && (check profile (sample target.heads) text (n := bound) (a,b)).isOk
   let wire := fun j => (ps j).wire
   let arrivals := Link.expected (k := 32) p.root

@@ -39,58 +39,55 @@ What the closures carry that their proofs don't use:
 
 ## 2. The draft top layer
 
-`experimental/security/Properties/PoUB.lean` (one module, 186 lines, statements only; registered in
-`experimental/check.sh`, which also moves `Attestation` and `memory/PoUB` into its shared set so `--security` builds
-them). It reuses `Exchange.poub` and the hardware model's pebbling; it adds no execution model.
+`experimental/security/Properties/PoUB.lean` (134 lines, statements only, plus `protocol_valid` by `rfl`), over Core's
+`Rounds.poub` and the shared pieces (`deviate`, `trial`, `view`, `Accepted`, `Implements`, `Rounds.Model`, `atMost`,
+`uniform`), shaped like `Properties/PoUW.lean`. Registered in `experimental/check.sh` (`properties`, and
+`Attestation`, `memory/PoUB` in `shared`).
 
 | declaration | what it is |
 | --- | --- |
-| `Construction P M` | the honest prover's receipt and opening, the attester's seed, challenge and check, with their widths |
-| `Construction.protocol` | `Exchange.build (Exchange.poub …)` over `roles P Unit M Unit` |
-| `Construction.honest`, `view`, `verdict` | the protocol's own prover on a store; any prover against the honest attester and verifier, run by `Exchange.interact`; the verifier's record and verdict |
-| `Pass`, `Pass.Valid` | the bundled parameters `N, b, h, s, k, S, G, q, λ` |
-| `Pass.short`, `errorNum`, `errorDen`, `within` | the prohibited event (fewer bits than `k·b`, after the slack `S + G·b + λ`) and the deployed error `((k−1)/N)^s + s/2^h + C(q,k)/2^λ` as a count over the experiment |
-| `Hardware`, `Hardware.delivered` | a placed circuit and its pebbling; bits delivered into the chips from outside them in the pass |
-| `Experiment`, `Device` | worlds (store, tag oracle) fixed before the attester's coins; a device's endpoint per world and its hardware per run |
-| `Sound` | `Security.Sound`: for every device in 𝓗 that realizes its endpoint, accepted-and-short runs are within the error |
-| `Complete` | `Security.Useful`, perfect: the honest prover has hardware in 𝓗 accepted and credited on every run |
-| `Private` | `Security.Private`: the verifier's record is simulated from the verdict |
+| `World`, `Trial` | the store and tag oracle, fixed before any coin; a trial adds the honest tape and the attester's coins |
+| `Usage`, `Model` | a `Rounds.Model` whose report is a placed circuit and its pebbling, the pass's window, regenerations and tag computations |
+| `Audit` | Core's `poub` with its functions at each oracle, the store's `N`, `b`, `s`, `h`, the answers per trial and uniform trials |
+| `protocol`, `protocol_valid` | the pass's rounds; Core accepts them at every oracle |
+| `accepted`, `delivered`, `Bounded` | ⟨P,V⟩ = 1 for a program; bits delivered into the chips in the pass, from the pebbling; at most `S` bits held at the start, `G` regenerations, `q` tag computations |
+| `short`, `passError` | the prohibited event `d + S + G·b + λ < k·b`; the deployed `((k−1)/N)^s + s/2^h + C(q,k)/2^λ`, with `C(q,k)` passed in as `ways` |
+| `Sound` | `Security.Sound` under the budget, at `atMost trials (ε k q λ)` |
+| `Complete` | a fixed honest program: within budget, `Implements` on every trial, accepted with `N·b ≤ delivered` on every trial (`atMost … 0`) |
+| `Private` | `Security.Private` against the verifier: the oracle and its view, simulated from the verdict; none against the attester |
 
-Checks: `bash check.sh --definitions`, `--security`, `--review`, `--accounting` and `--proofs` pass; `--review` takes
-36 s.
+What the review changed: the three-party run, `Pass`, `Pass.Valid`, `choose`, `Hardware`, `Experiment`, `Device`,
+`realizes` and the existential hardware are gone. The pebbling is the model's report, so `Sound` has no free predicate
+to make it vacuous, and `uniform` rules out an empty experiment.
+
+Checks: `bash check.sh --definitions`, `--security`, `--review` and `--accounting` pass.
 
 ## 3. Open questions
 
-1. **The tie between Exchange and the hardware.** `Sound` and `Complete` take `realizes : Prover → Hardware → Prop` and
-   `pass` (the window) as parameters. PoUB's meaning is that the receipt left the chips by the deadline, and Exchange
-   has no clock; the deployed lemma avoids this by a second model (`Bandwidth.Chip`, a free monad over oracle, memory,
-   side and regeneration steps). Lowering `AuditRO` needs either `realizes` defined from the placement (the receipt's
-   output gates on the chips at ticks before the deadline) or the chip program accepted as 𝓗's refinement. This is
-   the first decision for Core.
-2. **The random oracle.** The deployed lemma quantifies over oracles; Exchange's check is a fixed function. The draft
-   puts the oracle in the world, read by the device's endpoint as a whole function, and leaves the query bound `q` to
-   𝓗 (tag computations are gates). Whether 𝓗 can count oracle queries, or the oracle must enter Exchange as a party,
-   is open.
-3. **Side sources drop out of the statement.** `delivered` counts every arrival into the chips, so the side capacity
-   `c` leaves the slack (the deployed `S + c + G·b + λ` becomes `S + G·b + λ`) and returns where the arrivals are
-   attributed to the memory link, beside the network attester's ingress count. The compression proof gives this form
-   directly (side bits are part of what describes the blocks); the attribution is a separate statement.
-4. **Regenerations.** `G` stays a parameter of the slack. In the pebbling model a regenerated block is computed on the
-   chips, so `G` should follow from 𝓗's operation bound over the window rather than be counted.
-5. **Knowledge soundness does not apply.** Bandwidth is a property of the hardware's run, not a witness relation; an
-   extractor for the store would show possession, not reading in the window. The compression argument is extraction in
-   spirit, and fits the experimental `PoUB.Requires` instead: on accepted runs the arrivals, with the chip state,
-   regenerated blocks and the λ naming bits, determine the k sampled-correct blocks. Stating soundness as `Requires`
-   plus `Requires.traffic` is the alternative to `Pass.short`.
-6. **Privacy is trivial here and false in the deployed code.** In `Exchange.poub` the verifier sees one report bit, so
-   `Private` holds with the identity simulator. The deployed line reads openings in the clear (README, "Not yet"). The
-   statement is the target; the deployed proof has nothing to lower.
-7. **The line is a composition, not PoUB's theorem.** `LineHeld` composes the per-pass bound, the sketch bound, the
+1. **Measurements come from the trial, not the model.** The attester's `measurement` (its clock reading at the
+   receipt, the deadline check) is answered by `Audit.answer`, independently of the program, while the window `pass`
+   is the model's report. Nothing ties the two: "the receipt left the chips by the deadline" holds only if the
+   attester's measurement and the model's window agree. This is the gap the PoUS session's extension of `Rounds.Model`
+   addresses; PoUB will take that extension, not a second one.
+2. **The random oracle.** The oracle is in the world and the strategy sees it whole; the query bound `q` is the model's
+   report (`calls`). Whether the hardware model can count tag computations itself is the lower layer's question.
+3. **Linking the numbers.** `blocks`, `blockBits`, `samples`, `tagBits` are the audit's registration. That `position`
+   draws `s` uniform blocks of `N` and that `check` compares `h`-bit tags are obligations of the layer below.
+   `passError` takes `C(q,k)` as `ways` because the experimental tree is Mathlib-free.
+4. **Side sources drop out of the statement.** `delivered` counts every arrival into the chips, so the side capacity
+   `c` leaves the slack (the deployed `S + c + G·b + λ` becomes `S + G·b + λ`) and returns where arrivals are
+   attributed to the memory link, beside the network attester's ingress count.
+5. **Regenerations.** `G` is a count the model reports; in the pebbling a regenerated block is computed on the chips, so
+   it could follow from the operation bound over the window instead.
+6. **Knowledge soundness does not apply.** Bandwidth is a property of the hardware's run, not a witness relation. The
+   compression argument fits the experimental `PoUB.Requires`: on accepted runs the arrivals, with the chip state,
+   regenerations and naming bits, determine the k sampled-correct blocks. That is an alternative to `short`.
+7. **Privacy holds by Core's schedule and fails in the deployed code.** In `Rounds.poub` the verifier receives only the
+   report, so `Private` is structural. The deployed verifier party receives the openings in the clear (README, "Not
+   yet"); the attester sees them in any design. The statement is the deployment's target.
+8. **The line is a composition, not PoUB's theorem.** `LineHeld` composes the per-pass bound, the sketch bound, the
    pooled sample, commitments (hiding, binding, PRF) and the network attesters' ingress count over a session of passes
-   with Fiat–Shamir pass seeds. It belongs a layer up, as a construction over PoUB and the network attester.
-8. **The three-party run.** `Properties.run` (`Argument`) runs prover and verifier only. PoUB's checking side is the
-   attester plus the verifier; `Construction.view` writes that run out. If PoUS takes the same shape, `Properties.run`
-   should take the checking parties as a list.
+   with Fiat–Shamir pass seeds. It belongs a layer up.
 
 ## What looks generic and should be hoisted
 
@@ -99,5 +96,5 @@ Checks: `bash check.sh --definitions`, `--security`, `--review`, `--accounting` 
 - The compression bound (describing k uniform blocks of b bits needs `k·b` bits minus the names) in
   `Proofs/Poub/Bandwidth/Chip.lean` and `AuditRO.lean`: it never mentions PoUB's protocol. PoUS's wipe bound is the
   same kind of argument; check both against `Accounting.byte_states` in the experimental proofs before choosing one.
-- `Hardware` (a placed circuit and its pebbling) belongs in `Models/Hardware.lean` if a second protocol needs it.
-- `choose` is local because the experimental tree is Mathlib-free.
+- `Usage`'s first three fields (a placed circuit and its pebbling) belong in `Models/Hardware.lean` once PoUS's model
+  reports the same.
