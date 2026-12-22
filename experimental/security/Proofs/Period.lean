@@ -5,7 +5,7 @@ import security.Proofs.Composition
 
 set_option autoImplicit false
 namespace Verity.Properties
-open Exchange (Inputs Party verifier Script)
+open Exchange (Inputs Party verifier)
 open Security
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
     (eval : ∀ {k}, Op k → Bits k → Bool)
@@ -57,12 +57,12 @@ theorem sound_at_period {Seed J D : Type}
   | none => exact .inl ⟨yes.1,rfl⟩
   | some c => exact .inr ⟨yes.1,c,eq,yes.2 c eq⟩
 
-/-- Fix one prover and one script. W indexes the comparison family.
+/-- Fix one prover and one schedule. W indexes the comparison family.
     Runs carry the verifier weights and may repeat indices. Even a
     single successful explanation must supply one decoder on all of E.
     This cross-input step is an explicit obligation of the construction. -/
 theorem family_bound {W J D B : Type} {width : Nat}
-    (body : Script I Unit) (names : List Party) (i : Nat)
+    (a : Exchange.Protocol I verifier) (names : List Party) (i : Nat)
     (P : Program Op n) (inputs : W → RunInputs I n) (runs : List W)
     (E : W → Prop) (X : W → B → Bool)
     (target : (W → Option (Computation Op)) → W → Bits width)
@@ -70,7 +70,7 @@ theorem family_bound {W J D B : Type} {width : Nat}
     (feasible : Computation Op → Prop)
     (explain : W → D) (checks : List J)
     (claim : J → Computation Op → D → Prop) (error : J → Nat) (missing : Nat) :
-    let run := fun w => observe eval (Exchange.build body) names i P (inputs w)
+    let run := fun w => observe eval a names i P (inputs w)
     let family := fun w => (run w).actual
     (∀ w, consistent feasible (family w)) →
     hits runs (fun w => (run w).verdict = some true ∧ family w = none) ≤ missing →
@@ -94,11 +94,11 @@ theorem family_bound {W J D B : Type} {width : Nat}
     have cheap := recover w c bad.1 eq (fits w c eq) (fun j mem => all j mem c rfl)
     exact hard bad.2 cheap
 
-/-- Instantiate all three goals on one script. Component bounds,
+/-- Instantiate all three goals on the same schedule. Component bounds,
     exclusion, honest execution and privacy are explicit premises. -/
 theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
     {Dist : Type → Type} [Bind Dist]
-    (body : Script I Unit) (names : List Party) (i : Nat)
+    (a : Exchange.Protocol I verifier) (names : List Party) (i : Nat)
     (runs : List Seed) (inputs : Program Op n → Input → Seed → RunInputs I n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (prohibited : Computation Op → Prop) (valid : Workload → Input → Prop)
@@ -113,7 +113,7 @@ theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
       ¬prohibited c)
     (honest : Workload → Program Op n) (implementation : ∀ w, implements w (honest w))
     (privacy : Private (real honest) (disclose honest) efficient close) :
-    let run := fun P x r => observe eval (Exchange.build body) names i P (inputs P x r)
+    let run := fun P x r => observe eval a names i P (inputs P x r)
     let fits := fun P x => ∀ r, consistent feasible (run P x r).actual
     (∀ P x, fits P x → hits runs (fun r => (run P x r).verdict = some true ∧
       (run P x r).actual = none) ≤ missing) →
@@ -122,7 +122,7 @@ theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
     (∀ w x, valid w x → fits (honest w) x ∧ hits runs (fun r =>
       ¬ ((run (honest w) x r).verdict = some true ∧
         witnessed (permitted w) (run (honest w) x r).actual)) ≤ η) →
-    AtPeriod eval body names i runs inputs feasible permitted prohibited valid implements
+    AtPeriod eval a names i runs inputs feasible permitted prohibited valid implements
       (missing + (checks.map error).sum) η real disclose efficient close := by
   intro run fits unmatched miss useful
   refine ⟨?_,?_,honest,fun w => ⟨implementation w,useful w⟩,privacy⟩

@@ -1,17 +1,15 @@
-import verity.protocols.Declaration
+import verity.protocols.Composition
 
-namespace Exchange
-open Verity (Bits Message)
+namespace Rounds
+variable {I : Inputs}
 
-/-- Publish and check one declaration. Give the same message to the proof
-    and each accounting protocol. A protocol can ignore it or route the
-    information a party needs through an explicit message. -/
-def period {I : Inputs} {n : Nat}
-    (declare : I prover → Message n)
-    (verifyDeclaration : Bits n → I verifier → Bool)
-    (proof : Expr (Bits n) → Script I Unit)
-    (accounting : List (Expr (Bits n) → Script I Unit)) : Script I Unit := do
-  let declared ← declaration declare verifyDeclaration
-  (proof :: accounting).foldr (fun protocol rest => parallel (protocol declared) rest) (pure ())
+/-- Each child sees one common declaration at index zero. -/
+def period (v : Party) (declaration : Protocol I) (policy : Message → Bool)
+    (proof : Protocol I) (accounting : List (Protocol I)) : Except String (Protocol I) := do
+  let check := verdict (I := I) v [0] fun xs => xs.head?.any policy
+  let children := [check] :: proof :: accounting
+  unless children.all (fun child => (Protocol.outputs child).length == 1) do throw "expected one verdict per child"
+  let body ← interleave children 1
+  (← declaration.connect 1 body).conjunction v
 
-end Exchange
+end Rounds

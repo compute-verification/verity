@@ -1,5 +1,5 @@
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import legacy.SPOT
+import legacy.Runtime
 import evidence.Constructions.Subset
 import Products
 import evidence.Constructions.Accounting.Network
@@ -91,7 +91,7 @@ def sample {I : Exchange.Inputs} (p : Public) (root : I Exchange.prover → Root
     let claim ← request (select p r first) mid second
     let seed := hash ("memory".toUTF8 ++ bytesOfBits second ++ bytesOfBits r)
     return (⟨claim, ← (bits 64 seed).toOption, ⟨first,mid,second⟩⟩ : Sample)
-  Exchange.spot (8*firstWidth) (8*secondWidth) (pure fun c x => .pure (digest c x)) (choose <$> d)
+  Exchange.spot Exchange.prover (8*firstWidth) (8*secondWidth) (pure fun c x => .pure (digest c x)) (choose <$> d)
 
 structure Private (W : Type) where
   proof : W
@@ -122,9 +122,8 @@ def period (p : Public) (rows : Operands) (proof : Proof W) (position : Bool) :
   let audit : Exchange.Script (Input W) Unit := do
     let r ← sample p (·.root) (fun _ w => w.digest)
     Exchange.parallel (proof ((fun x => x.map Sample.claim) <$> r)) (memory position r)
-  let products := Exchange.parallel (product p rows 0) (product p rows 1)
   let egress := Link.certificate (I := Input W) id id
-  Exchange.parallel audit (Exchange.parallel products egress)
+  Exchange.parallelAll [audit, product p rows 0, product p rows 1, egress]
 
 def play (window : Nat) (store : Store) (p : Public) (c : Challenges)
     (rows : Operands) (wire : Fin 2 → ByteArray) (obs : Link.Observation 32)

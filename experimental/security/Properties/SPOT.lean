@@ -1,5 +1,5 @@
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import legacy.SPOT
+import legacy.Runtime
 import security.Definitions.Protocols.SPOT
 
 namespace Verity.Properties
@@ -7,11 +7,11 @@ open Exchange
 
 /-- The proof request uses the stage-one challenge, the intervening
     commitment and the stage-two challenge from one transcript. -/
-def SPOT {I : Exchange.Inputs} {S : Type} {a n b : Nat}
-    (commit : Expr (Bits a → I prover → Message n))
+def SPOT {I : Exchange.Inputs} {S : Type} {a n b : Nat} {v : Party} (sender : Party)
+    (commit : Expr (Bits a → I sender → Message n))
     (derive : Expr (Bits a → Bits n → Bits b → Option S))
-    (prior : Exchange.Builder I verifier) : Prop :=
-  let (request,p) := (spot a b commit derive).run prior
+    (prior : Exchange.Builder I v) : Prop :=
+  let (request,p) := (spot sender a b commit derive).run prior
   p.rounds = prior.rounds + 3 ∧
   p.messages.size = prior.messages.size + 3 ∧
   request.needs = derive.needs ++

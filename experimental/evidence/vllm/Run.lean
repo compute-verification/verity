@@ -1,5 +1,6 @@
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import legacy.Verity
+import legacy.SPOT
+import legacy.Runtime
 import verity.circuits.Codec
 import Lean.Data.Json
 import evidence.Constructions.Subset
@@ -40,7 +41,7 @@ structure Selection (k : Nat) where
 
 def audit {k : Nat} (commit : Rows.Commit 3072 1536 k) : Exchange.Script Inputs Unit := do
   let width := 8 * SPOT.challengeBytes 2 1
-  let request ← Exchange.spot width width
+  let request ← Exchange.spot Exchange.prover width width
     (pure fun first w => Rows.publish commit (w.fixed ((pick first).getD 0)))
     (pure fun first roots second => do
       return (⟨← pick first,← pick second,roots⟩ : Selection k))
