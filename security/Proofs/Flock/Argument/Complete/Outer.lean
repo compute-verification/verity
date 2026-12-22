@@ -57,33 +57,35 @@ theorem be8_u64OfLE (B : ByteArray) (o : ℕ) :
     ← h 1 (by omega), ← h0]
   rfl
 
+/-- Sixteen bytes, reversed, are the big-endian words of the element they read as. -/
+theorem reverse_be8 (B : ByteArray) (i : ℕ) (hi : 16 * i + 16 ≤ B.size) :
+    (⟨(B.extract (16 * i) (16 * i + 16)).data.reverse⟩ : ByteArray) =
+      ⟨(be8 (FlockComplete.coinOf (Claims.toMsg B) i).hi ++ be8 (FlockComplete.coinOf (Claims.toMsg B) i).lo).toArray⟩ := by
+  congr 1
+  apply Array.toList_inj.1
+  have hsz : (B.extract (16 * i) (16 * i + 16)).size = 16 := by simp only [ByteArray.size_extract]; omega
+  have hget : ∀ k (hk : k < 16), (B.extract (16 * i) (16 * i + 16)).data.toList[k]'(by
+      rw [Array.length_toList, ByteArray.size_data, hsz]; exact hk) =
+      B.get! (16 * i + k) := fun k hk => by
+    rw [Array.getElem_toList, ← ByteArray.getElem_eq_getElem_data, ByteArray.getElem_extract]
+    simp only [ByteArray.get!]
+    rw [getElem!_pos B.data (16 * i + k) (by simpa using (by omega : 16 * i + k < B.size))]
+    rfl
+  show (B.extract (16 * i) (16 * i + 16)).data.reverse.toList = be8 (u64OfLE B (16 * i + 8)) ++ be8 (u64OfLE B (16 * i))
+  rw [be8_u64OfLE, be8_u64OfLE, Array.toList_reverse]
+  have hlen : (B.extract (16 * i) (16 * i + 16)).data.toList.length = 16 := by
+    rw [Array.length_toList, ByteArray.size_data, hsz]
+  apply List.ext_getElem (by rw [List.length_reverse, hlen]; rfl)
+  intro k h1 h2
+  have hk : k < 16 := by simpa using h2
+  rw [List.getElem_reverse, hget _ (by rw [hlen]; omega)]
+  simp only [hlen]
+  interval_cases k <;> rfl
+
 /-- **Sixteen bytes read as two little-endian words are the element the record writes of them.** -/
 theorem f128OfBytes_reverse (B : ByteArray) (i : ℕ) (hi : 16 * i + 16 ≤ B.size) :
     f128OfBytes ⟨(B.extract (16 * i) (16 * i + 16)).data.reverse⟩ = FlockComplete.coinOf (Claims.toMsg B) i := by
-  have hB : Claims.ofMsg (Claims.toMsg B) = B := rfl
-  have e : (⟨(B.extract (16 * i) (16 * i + 16)).data.reverse⟩ : ByteArray) =
-      ⟨(be8 (FlockComplete.coinOf (Claims.toMsg B) i).hi ++ be8 (FlockComplete.coinOf (Claims.toMsg B) i).lo).toArray⟩ := by
-    congr 1
-    apply Array.toList_inj.1
-    have hsz : (B.extract (16 * i) (16 * i + 16)).size = 16 := by simp only [ByteArray.size_extract]; omega
-    have hget : ∀ k (hk : k < 16), (B.extract (16 * i) (16 * i + 16)).data.toList[k]'(by
-        rw [Array.length_toList, ByteArray.size_data, hsz]; exact hk) =
-        B.get! (16 * i + k) := fun k hk => by
-      rw [Array.getElem_toList, ← ByteArray.getElem_eq_getElem_data, ByteArray.getElem_extract]
-      simp only [ByteArray.get!]
-      rw [getElem!_pos B.data (16 * i + k) (by simpa using (by omega : 16 * i + k < B.size))]
-      rfl
-    show (B.extract (16 * i) (16 * i + 16)).data.reverse.toList = be8 (u64OfLE B (16 * i + 8)) ++ be8 (u64OfLE B (16 * i))
-    rw [be8_u64OfLE, be8_u64OfLE, Array.toList_reverse]
-    have hlen : (B.extract (16 * i) (16 * i + 16)).data.toList.length = 16 := by
-      rw [Array.length_toList, ByteArray.size_data, hsz]
-    apply List.ext_getElem (by rw [List.length_reverse, hlen]; rfl)
-    intro k h1 h2
-    have hk : k < 16 := by simpa using h2
-    rw [List.getElem_reverse, hget _ (by rw [hlen]; omega)]
-    simp only [hlen]
-    interval_cases k <;> rfl
-  rw [e, f128OfBytes_be8]
+  rw [reverse_be8 B i hi, f128OfBytes_be8]
 
 /-- **The prover and the verifier read one element off a coin's bits**: `coinRead` of a round's coins is the
 record's wire, `recordWire`. -/

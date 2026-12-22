@@ -42,6 +42,16 @@ import Proofs.Flock.Argument.Complete.Outer
 import Proofs.Flock.Argument.Complete.Honest
 import Proofs.Flock.Argument.Complete.Decision
 import Proofs.Flock.Argument.Complete.Reps
+import Proofs.Flock.Argument.Complete.Kernel
+import Proofs.Flock.Argument.Complete.Built
+import Proofs.Flock.Argument.Complete.Session
+import Proofs.Flock.Argument.Complete.Rounds
+import Proofs.Flock.Argument.Complete.Checks
+import Proofs.Flock.Argument.Complete.Text
+import Proofs.Flock.Argument.Complete.Sample
+import Proofs.Flock.Argument.Complete.Decodes
+import Proofs.Flock.Argument.Complete.Replay
+import Proofs.Flock.Argument.Complete.Assembly
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
@@ -74,10 +84,15 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   (`Complete/Outer.lean`), Core's run against the honest reply read as the verifier's decision on the honest
   messages (`Complete/Honest.lean`) and as `Plain.verify` on the record written from them
   (`Complete/Decision.lean`), and the honest session's two repetitions unrolled (`Complete/Reps.lean`).
-  **Completeness at Core's run is open**: `complete_of_setting` (`Complete/Setting.lean`) proves `RunComplete`
-  (`Complete/Run.lean`) from four named statements, none proved: `SessionRuns`, `SampleReads`, `KernelAccepts`,
-  `AfterAccepts`. `SampleReads` cannot be proved of the executable as written: `Plain.verify` compares the
-  record's sample by `Json`'s `==`, which no proof can evaluate.
+  At a setting `Session.setting` built (`Complete/Built.lean`), the session returns and sends one body a round
+  (`Complete/Session.lean`), its rounds are recorded (`Complete/Rounds.lean`), the verifier's checks before a
+  repetition and its proof files' decoding pass (`Complete/Checks.lean`), and the record is in its canonical text and
+  holds the setting's sample (`Complete/Text.lean`, `Complete/Sample.lean`).
+  The record decodes to the session its messages hold (`Complete/Decodes.lean`), each step of a repetition's check
+  replays on the prover's rounds (`Complete/Replay.lean`), and `Plain.verify` accepts (`Complete/Assembly.lean`).
+  **Completeness at Core's run**: `complete_of_setting` (`Complete/Setting.lean`) proves `RunComplete`
+  (`Complete/Run.lean`) for a setting whose frames hold the honest proof files (`FramesFit`) and whose files the
+  executable's later refusals take (`Served`).
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. `Composed.lean` discharges both from the executable's accepts.
@@ -118,7 +133,10 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
   `two_stage_run_unexplained` is the failed-extraction half (the verdict one with a needed block the extracted
   traces do not explain), and `two_stage_run_25` the bound in numbers where every selected statement is
   `At25` and the finders are below `κ` (`Numbers.lean`); its pair term has no reduction to a finder yet.
-* `complete_of_setting` (`Complete/Setting.lean`): **conditional**, see `Complete/` above.
+* `complete_of_setting` (`Complete/Setting.lean`): completeness. On every witness that satisfies the table's
+  statement, Core's run against the honest replies (`honestReply`) is accepted except with probability
+  `2 (m - 13) / 2^128` over the live coins. It takes the plain profile's tags, one table, `PlanAgrees`, `FramesFit`,
+  `Served` and a first message of its turn's length.
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
 -/

@@ -12,8 +12,9 @@ the earlier messages hold. This module reads Core's run against it as one run of
 * `PI.sim_congr`, `PI.sim_getElem?`, `sessionS_congr`, `sessionS_getElem?`: **the session is causal in its
   answers.** Its `n`-th send reads only the answers before it, and its whole run only the answers to its sends.
 * `liveAnswers`: the answers the live coins give the session: the link points' bytes, then each round's.
-* `Ran`: what the plumbing needs of the session's run at those answers: it returns, it sent the link message and
-  one body per round of `rounds s`, the link message holds a root, and both proof files fit their frames.
+* `Delivered`, `Ran`: what the plumbing needs of the session's run at those answers: it returns, it sent the link
+  message and one body per round of `rounds s`, and the link message holds a root (`Delivered`); and both proof files
+  fit their frames.
 * `honestAt`: the message at each position of the honest run.
 * `run_honest`: Core's run against the honest replies ends, and holds `honestAt` at every position.
 * `accepts_honest_iff`: that run is accepted exactly when `decision` accepts those messages.
@@ -120,13 +121,16 @@ def Session.root (run : Session) : Option ByteArray :=
 def Session.frame (s : Setting) (run : Session) (r : ℕ) : Option Message :=
   (Verity.Flock.encodeProof s.schedule.bound s.profile.files.tags.table r (run.proofs.getD r .empty)).map List.ofFn
 
-/-- **What the run's plumbing needs of the honest session**: it returns its record and proof files, it sent the
-link message and one body per round of `rounds s`, the link message holds a root, and each proof file fits its
-frame. -/
-structure Ran (s : Setting) (run : Session) : Prop where
+/-- **What the honest session delivers**: it returns its record and proof files, it sent the link message and one
+body per round of `rounds s`, and the link message holds a root. -/
+structure Delivered (s : Setting) (run : Session) : Prop where
   ok : ∃ record proofs, run.1 = .ok (record, proofs)
   sends : run.2.size = 1 + (rounds s).length
   root : run.root.isSome = true
+
+/-- **What the run's plumbing needs of the honest session**: what it delivers, and each proof file fits its frame,
+which is a property of the setting's frame length and not of the session. -/
+structure Ran (s : Setting) (run : Session) : Prop extends Delivered s run where
   frames : ∀ r, r < 2 → (run.frame s r).isSome = true
 
 /-- **The message at each position of the honest run**, for the nonce and the session's run: the nonce, `first`,
