@@ -10,7 +10,8 @@ import Proofs.Core.Game.Basic
 
 `StatClose ε P Q`: every event's probabilities under `P` and `Q` differ by at most `ε`, either way (total variation at
 most `ε`). A kernel keeps it (`StatClose.bind`), and so does post-processing (`StatClose.map`). Two functions of
-uniform randomness are `StatClose` when their events' coin probabilities are (`StatClose.of_prCoin`).
+uniform randomness are `StatClose` when their events' coin probabilities are (`StatClose.of_prCoin`). Errors add
+along a chain (`StatClose.trans`) and through kernels close at every point (`StatClose.bind_right`).
 
 A bijection of a finite type keeps its uniform distribution (`uniform_map_bijective`), so two functions of a uniform
 tape that agree up to an injection of the tape have one distribution (`uniform_map_eq_of_comp`).
@@ -139,5 +140,31 @@ theorem StatClose.of_prCoin {Ω Ω' V : Type} [Fintype Ω] [Nonempty Ω] [Fintyp
     StatClose ε ((PMF.uniformOfFintype Ω).map f) ((PMF.uniformOfFintype Ω').map g) := fun E => by
   rw [toOuterMeasure_uniform_map, toOuterMeasure_uniform_map]
   exact h (· ∈ E)
+
+theorem StatClose.refl {α : Type} (P : PMF α) : StatClose 0 P P := fun E => by simp
+
+/-- **The triangle inequality**: errors add. -/
+theorem StatClose.trans {α : Type} {a b : ℝ≥0∞} {P Q R : PMF α} (h₁ : StatClose a P Q) (h₂ : StatClose b Q R) :
+    StatClose (a + b) P R := fun E =>
+  ⟨calc P.toOuterMeasure E ≤ Q.toOuterMeasure E + a := (h₁ E).1
+      _ ≤ R.toOuterMeasure E + b + a := by gcongr; exact (h₂ E).1
+      _ = R.toOuterMeasure E + (a + b) := by rw [add_assoc, add_comm b a],
+    calc R.toOuterMeasure E ≤ Q.toOuterMeasure E + b := (h₂ E).2
+      _ ≤ P.toOuterMeasure E + a + b := by gcongr; exact (h₁ E).2
+      _ = P.toOuterMeasure E + (a + b) := add_assoc _ _ _⟩
+
+/-- **Kernels that are close at every point give close binds**, at the same error. -/
+theorem StatClose.bind_right {α β : Type} {b : ℝ≥0∞} (P : PMF α) {f g : α → PMF β}
+    (h : ∀ x, StatClose b (f x) (g x)) : StatClose b (P.bind f) (P.bind g) := fun E => by
+  simp only [PMF.toOuterMeasure_bind_apply]
+  have key : ∀ f g : α → PMF β, (∀ x, (f x).toOuterMeasure E ≤ (g x).toOuterMeasure E + b) →
+      ∑' a, P a * (f a).toOuterMeasure E ≤ ∑' a, P a * (g a).toOuterMeasure E + b := by
+    intro f g hfg
+    calc ∑' a, P a * (f a).toOuterMeasure E
+        ≤ ∑' a, (P a * (g a).toOuterMeasure E + P a * b) :=
+          ENNReal.tsum_le_tsum fun a => by rw [← mul_add]; gcongr; exact hfg a
+      _ = ∑' a, P a * (g a).toOuterMeasure E + b := by
+          rw [ENNReal.tsum_add, ENNReal.tsum_mul_right, P.tsum_coe, one_mul]
+  exact ⟨key f g fun x => (h x E).1, key g f fun x => (h x E).2⟩
 
 end Verity
