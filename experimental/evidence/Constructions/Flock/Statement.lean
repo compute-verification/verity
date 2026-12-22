@@ -163,11 +163,14 @@ def Table.read (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
     else
       let column := fun col => if col == net.constPos then 0 else 1 + inputs + u*rows + col
       ((a.getD r #[]).toList.map column,(b.getD r #[]).toList.map column)
+  unless net.inWords ≤ (net.outGroups.getD 0 default).col do throw "statement: an output group among the inputs"
   let mut found := Array.replicate out.words none
   for u in [0:c.upv] do
     for ((col,width),word) in returned.zip (c.leavesOut.getD u #[]) do
-      -- At the constant's column and past it, a word is no row of the unit.
-      unless width == 16 && word < out.words && col + 16 ≤ rows do throw "statement: an output leaf"
+      -- A returned word is computed rows of the unit: past its input columns,
+      -- and below the constant's column.
+      unless width == 16 && word < out.words && net.inWords*128 ≤ col && col + 16 ≤ rows do
+        throw "statement: an output leaf"
       found := found.set! word (some (1 + inputs + u*rows + col))
   let some result := found.toList.mapM id | throw "statement: an output word nobody returns"
   let mut ports := []

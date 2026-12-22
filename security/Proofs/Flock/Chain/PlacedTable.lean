@@ -334,6 +334,7 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
   obtain ⟨hc4, h⟩ := ite_else_throw h
   obtain ⟨src, hsrc, h⟩ := except_bind_ok h
   obtain ⟨_, hzero, h⟩ := except_bind_ok h
+  obtain ⟨hcomp, h⟩ := ite_else_throw h
   obtain ⟨found, hfound, h⟩ := except_bind_ok h
   rw [Std.Legacy.Range.forIn_eq_forIn_range'] at hfound
   obtain ⟨hchk, hfold⟩ := forIn_list_fold
@@ -341,14 +342,15 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
         (fun (s : Array (Option ℕ)) x => s.set! x.2 (some (1 + 16 *
           Array.foldl (fun x1 x2 => x1 + x2.words) 0 st.c.ports.pop + u * st.c.unit.constPos + x.1.1))) s)
       (P := fun u => ∀ x ∈ ((portCols st.c.unit.outGroups).zip (st.c.leavesOut.getD u #[])).toList,
-        (x.1.2 == 16 && decide (x.2 < out.words) && decide (x.1.1 + 16 ≤ st.c.unit.constPos)) = true)
+        (x.1.2 == 16 && decide (x.2 < out.words) && decide (st.c.unit.inWords * 128 ≤ x.1.1) &&
+          decide (x.1.1 + 16 ≤ st.c.unit.constPos)) = true)
       (fun u _ s t hu => by
         obtain ⟨s1, hs1, hu⟩ := except_bind_ok hu
         rw [← Array.forIn_toList] at hs1
         obtain ⟨hx, rfl⟩ := forIn_list_fold
           (g := fun (x : (ℕ × ℕ) × ℕ) (s : Array (Option ℕ)) => s.set! x.2 (some (1 + 16 * Array.foldl (fun x1 x2 => x1 + x2.words) 0 st.c.ports.pop +
             u * st.c.unit.constPos + x.1.1)))
-          (P := fun x => (x.1.2 == 16 && decide (x.2 < out.words) &&
+          (P := fun x => (x.1.2 == 16 && decide (x.2 < out.words) && decide (st.c.unit.inWords * 128 ≤ x.1.1) &&
             decide (x.1.1 + 16 ≤ st.c.unit.constPos)) = true)
           (fun x _ s' t' hx => ⟨(Except.ok.inj (ite_else_throw hx).2).symm, (ite_else_throw hx).1⟩) hs1
         exact ⟨(Except.ok.inj hu).symm, hx⟩)
@@ -388,7 +390,7 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
             have := List.mem_range'.1 hu
             simp [Std.Legacy.Range.size] at this
             omega
-          exact ⟨u, j, hul, hj'.1, hj'.2, hx1 ▸ hcx.1.1, hx2.symm.trans hwx, hx1 ▸ hcx.2, by rw [hx1]⟩
+          exact ⟨u, j, hul, hj'.1, hj'.2, hx1 ▸ hcx.1.1.1, hx2.symm.trans hwx, hx1 ▸ hcx.2, by rw [hx1]⟩
         · cases hw
       · rw [ite_eq_right hwx] at hw
         exact hs' w v hw

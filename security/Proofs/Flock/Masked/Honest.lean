@@ -146,7 +146,11 @@ table's statement `T.S`, one game and one prover type. Knowledge soundness is fo
 `knowledgeError`, and uses `Premises.arith` alone. Completeness (within `δ`) and SHVZK (within `2·nPre·δ₁` in total
 variation, for the named simulator of the model read through the simulation) are for the simulated honest prover and
 use `Premises.prover` and `Premises.valid`. At `δ₁ = 2^-193` and at most `2^64` pre-final leaves the SHVZK bound is at
-most `2^-128` (`two_mul_leaves_le`). -/
+most `2^-128` (`two_mul_leaves_le`).
+
+For a composition over several statements (SPOT's privacy clause), the statement with one simulator and one transcript
+type is `family_statClose`; it needs these premises at every statement, and a common transcript type, which is not
+built. Reading the repetition as a VEIL masked run (`RepAsMaskedRun`) discharges none of the premises. -/
 theorem zkFlock_properties {Cv Salt B Dg Hi VL Cc : Type} [AddCommGroup B] [AddCommGroup Salt] [AddCommGroup Hi]
     [Fintype Salt] [DecidableEq Salt] [Fintype B] [DecidableEq B] [Fintype Hi] [DecidableEq Hi] [CharP 𝔽 2]
     {Mo : ViewModel (liveTable dg mPts N) Cv 𝔽 K (Witness T.S.m) Salt B Dg Hi VL Cc}
