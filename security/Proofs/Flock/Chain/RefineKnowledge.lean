@@ -30,7 +30,7 @@ set_option autoImplicit false
 
 namespace FlockChain
 
-open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game
+open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game
 
 universe u
 
@@ -78,36 +78,14 @@ theorem Simulates.pr_le {Ω T β : Type} {Prover : Type u} [Fintype Ω] [Nonempt
   exact Pr_mono fun ω h => sim.accepted_of P ω h
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D : Type}
+variable {D Sl : Type}
 
-/-- **What the extractor reads of a play**: its level-0 openings that verify against the prover's cap, by
-position. -/
+/-- **What the extractor reads of a play**: its level-0 openings that verify, from their rows' leaves under their
+salts, against the prover's cap, by position. -/
 noncomputable def PlainTable.openings {A : Arith F K} (I : PlainTable A) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (σ : Strategy (I.game H E)) (out : OutC F D) :
-    Fin (2 ^ (lvOf I.sch 0).logLen) → Option (Fin (2 ^ (lvOf I.sch 0).lanes) → F) :=
-  op₀ H E I.sch σ.1 out
-
-open Classical in
-/-- **The witness a level-0 table decodes to**: the first message near it whose packed witness satisfies the
-statement, read through `f`. -/
-noncomputable def tableAnswer (A : Arith F K) {S : Statement} (sch : Schedule) {W : Type} (f : Witness S.m → W)
-    (T : Oracle F) : Option W :=
-  ((listAll A sch T).find? fun M => decide (S.Satisfies (wit A S sch M))).map fun M => f (wit A S sch M)
-
-omit [DecidableEq F] [Fintype K] [DecidableEq K] in
-theorem tableAnswer_holds (A : Arith F K) {S : Statement} (sch : Schedule) {W : Type} (f : Witness S.m → W)
-    {T : Oracle F} (h : Committed A S sch T) : ∃ z, S.Satisfies z ∧ tableAnswer A sch f T = some (f z) := by
-  classical
-  obtain ⟨M, hclose, hsat⟩ := h
-  have hsome : ((listAll A sch T).find? fun M => decide (S.Satisfies (wit A S sch M))).isSome := by
-    rw [List.find?_isSome]
-    exact ⟨M, listAll_decodes A sch _ M hclose, decide_eq_true hsat⟩
-  obtain ⟨M', hM'⟩ := Option.isSome_iff_exists.1 hsome
-  refine ⟨wit A S sch M', of_decide_eq_true (List.find?_some
-    (p := fun M => decide (S.Satisfies (wit A S sch M))) hM'), ?_⟩
-  unfold tableAnswer
-  rw [hM']
-  rfl
+    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (σ : Strategy (I.game H E Lf))
+    (out : OutCL F D Sl) : Fin (2 ^ (lvOf I.sch 0).logLen) → Option (Fin (2 ^ (lvOf I.sch 0).lanes) → F) :=
+  op₀L H E Lf I.sch σ.1 out
 
 /-- The first opening among what was read of each run is the first opening a run made. -/
 theorem firstTable_map {β P V : Type} (op : β → P → Option V) (z₀ : P → V) (bs : List β) :
@@ -121,65 +99,72 @@ variable [Inhabited D]
 
 open Classical in
 /-- **Knowledge soundness of the code, from a simulation.** If the code's runs are the plays of one plain Flock
-table's game as far as their verifying level-0 openings (`Simulates … I.openings`), then over uniform coins and
-a uniform seed of `reruns ≥ 1` coin vectors, the event that the code accepts and the extractor returns no witness
-in `R` has probability at most `ε_know(σ, reruns)` at the simulated strategy `σ`. The extractor makes exactly
-`reruns` reruns of the code, on the seed's coins; it fills the level-0 table with the first opening a rerun's
-transcript shows at each position and decodes it. -/
+table's game, under any leaf scheme, as far as their verifying level-0 openings (`Simulates … I.openings`), then
+over uniform coins and a uniform seed of `reruns ≥ 1` coin vectors, the event that the code accepts and the
+extractor returns no witness in `R` has probability at most `ε_know(σ, reruns)` at the simulated strategy `σ`. The
+extractor makes exactly `reruns` reruns of the code, on the seed's coins; it fills the level-0 table with the first
+opening a rerun's transcript shows at each position and decodes it (`decodeWitness` over `listAll`). -/
 theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (I : PlainTable A) {W : Type} (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z))
-    {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → T) (accepts : T → Prop)
-    (sim : Simulates run accepts (I.game H E) (·.accepted = true) (I.openings H E)) (reruns : ℕ) (hK : 1 ≤ reruns) :
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {W : Type} (R : W → Prop) (f : Witness I.S.m → W)
+    (hf : ∀ z, I.S.Satisfies z → R (f z)) {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω]
+    (run : Prover → Ω → T) (accepts : T → Prop)
+    (sim : Simulates run accepts (I.game H E Lf) (·.accepted = true) (I.openings H E Lf)) (reruns : ℕ)
+    (hK : 1 ≤ reruns) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Prover) (Seed := Fin reruns → Ω)
       (fun _ w => R w) id (fun P ω _ => run P ω) (fun _ t => accepts t)
       (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun P _ ev => Claims.Pr ev ≤ I.knowledgeError H E (sim.strategy P) reruns) := by
-  obtain ⟨S, m, k0, l₀, l₁, rest, ext, hsch, hm, ptLocal, mPts, hlay⟩ := I
-  let sch : Schedule := ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
-  let g := tableC A H E S sch hm ptLocal mPts
-  let table : List (Fin (2 ^ (lvOf sch 0).logLen) → Option (Fin (2 ^ (lvOf sch 0).lanes) → F)) → Oracle F :=
-    fun vs => tabOf (lvOf sch 0).lanes (lvOf sch 0).logLen (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
-  refine ⟨fun _ seed => rerunAll reruns seed fun ts => tableAnswer A sch f (table (ts.map sim.view)),
-    fun x seed oracle => reruns_rerunAll _ _ _ _, fun P x => ?_⟩
-  let σ : Strategy g := sim.strategy P
+      (fun P _ ev => Claims.Pr ev ≤ I.knowledgeError H E Lf (sim.strategy P) reruns) := by
+  let table : List (Fin (2 ^ (lvOf I.sch 0).logLen) → Option (Fin (2 ^ (lvOf I.sch 0).lanes) → F)) → Oracle F :=
+    fun vs => tabOf (lvOf I.sch 0).lanes (lvOf I.sch 0).logLen
+      (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
+  let ans : List T → Option W := fun ts =>
+    (decodeWitness A I.S I.sch (listAll A I.sch (table (ts.map sim.view)))).map f
+  refine ⟨fun _ seed => rerunAll reruns seed ans, fun x seed oracle => reruns_rerunAll _ _ _ _, fun P x => ?_⟩
+  let σ : Strategy (I.game H E Lf) := sim.strategy P
   show Claims.Pr _ ≤ _
   rw [Pr_eq_mean]
-  -- the event is inside the deployed theorem's event, run by run
+  -- the event is inside the joint bound's event, run by run
   have hpt : ∀ (ω : Ω) (ωs : Fin reruns → Ω),
       ind (fun r : Ω × (Fin reruns → Ω) => accepts (run P (id r.1)) ∧
-          ¬∃ w', (rerunAll reruns r.2 fun ts => tableAnswer A sch f (table (ts.map sim.view))).extract
-            (fun c => run P (id c)) = some w' ∧ R w') (ω, ωs) ≤
-      ind (fun out : OutC F D => out.accepted = true ∧
-          ¬ Committed A S sch (extractTable H E sch σ.1 (List.ofFn fun i => Draws.out g σ (sim.draws P) (ωs i))))
-        (Draws.out g σ (sim.draws P) ω) := by
+          ¬∃ w', (rerunAll reruns r.2 ans).extract (fun c => run P (id c)) = some w' ∧ R w') (ω, ωs) ≤
+      ind (fun out : OutCL F D Sl => out.accepted = true ∧
+          ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1
+            (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i))))
+        (Draws.out (I.game H E Lf) σ (sim.draws P) ω) := by
     intro ω ωs
     refine ind_le_ind fun ⟨hacc, hnot⟩ => ?_
     refine ⟨sim.accepted_of P _ hacc, fun hcom => hnot ?_⟩
-    rw [extract_rerunAll, List.map_ofFn]
-    have htab : table (List.ofFn (sim.view ∘ fun i => run P (id (ωs i)))) =
-        extractTable H E sch σ.1 (List.ofFn fun i => Draws.out g σ (sim.draws P) (ωs i)) := by
+    rw [extract_rerunAll]
+    have htab : table ((List.ofFn fun i => run P (id (ωs i))).map sim.view) =
+        openedTable H E Lf I.sch σ.1 (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i)) := by
+      rw [List.map_ofFn]
       have hv : (sim.view ∘ fun i => run P (id (ωs i))) =
-          (op₀ H E sch σ.1) ∘ fun i => Draws.out g σ (sim.draws P) (ωs i) :=
+          (op₀L H E Lf I.sch σ.1) ∘ fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i) :=
         funext fun i => (sim.read_eq P (ωs i)).symm
       rw [hv, ← List.map_ofFn]
       show tabOf _ _ (Extract.firstTable _ _ (List.map _ _)) = _
       rw [firstTable_map]
       rfl
-    rw [htab]
-    obtain ⟨z, hz, hw⟩ := tableAnswer_holds A sch f hcom
-    exact ⟨f z, hw, hf z hz⟩
+    obtain ⟨M, hclose, hsat⟩ := hcom
+    obtain ⟨z, hz, hsat'⟩ := decodeWitness_satisfies A I.S I.sch (listAll A I.sch _)
+      ⟨M, listAll_decodes A I.sch _ M hclose, hsat⟩
+    exact ⟨f z, by show Option.map f (decodeWitness A I.S I.sch (listAll A I.sch (table _))) = _; rw [htab, hz]; rfl,
+      hf z hsat'⟩
   rw [mean_prod_right]
   refine (mean_le fun ωs => (mean_le fun ω => hpt ω ωs).trans (le_of_eq (Draws.mean_out
-    (ind fun out : OutC F D => out.accepted = true ∧ ¬ Committed A S sch (extractTable H E sch σ.1
-      (List.ofFn fun i => Draws.out g σ (sim.draws P) (ωs i)))) g σ (sim.draws P)))).trans ?_
+    (ind fun out : OutCL F D Sl => out.accepted = true ∧ ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1
+      (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i)))) (I.game H E Lf) σ
+    (sim.draws P)))).trans ?_
   -- the reruns are plays after the cap, whose coins are the same `Ω`
-  let d : Draws (tableCmp A H E S sch hm ptLocal mPts σ.1) σ.2 Ω := sim.draws P
-  have hout : ∀ ω, Draws.out g σ (sim.draws P) ω = Draws.out (tableCmp A H E S sch hm ptLocal mPts σ.1) σ.2 d ω :=
-    fun _ => rfl
+  let d : Draws (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 Ω := sim.draws P
+  have hout : ∀ ω, Draws.out (I.game H E Lf) σ (sim.draws P) ω =
+      Draws.out (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 d ω := fun _ => rfl
   simp only [hout]
   exact le_of_eq_of_le
-    (Draws.mean_runs (tableCmp A H E S sch hm ptLocal mPts σ.1) σ.2 d reruns fun bs =>
-      expect (ind fun out : OutC F D => out.accepted = true ∧ ¬ Committed A S sch (extractTable H E sch σ.1 bs)) g σ)
-    (table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ reruns hK)
+    (Draws.mean_runs (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 d reruns fun bs =>
+      expect (ind fun out : OutCL F D Sl => out.accepted = true ∧
+        ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs))
+        (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2)
+    (knowledge_sound_joint hA H E Lf I σ reruns hK)
 
 end FlockChain

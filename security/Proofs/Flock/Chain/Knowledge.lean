@@ -1,65 +1,40 @@
-import Proofs.Flock.Soundness.Knowledge
 import Proofs.Flock.Chain.Table
-import Proofs.Flock.Chain.Relation
-import security.Proofs.Protocols.Embedding
-import security.Definitions.Argument
+import Proofs.Flock.Chain.Extract
+import Proofs.Flock.Chain.Rerun
 
 /-!
-# Knowledge soundness of one plain Flock table, for the circuit relation
+# Knowledge soundness of one plain Flock table
 
-`Verity.Security.KnowledgeSound` instantiated at one table's compiled game (`tableC`, unsalted leaves
-`H(encode row)`) and any relation read off the witnesses satisfying the
-table's statement.
+`RerunSound` (`Rerun.lean`) at one table's compiled game under any leaf scheme, and any relation read off the
+witnesses satisfying the table's statement. The extractor is named, and it is the one the bound is about.
 
-* **Statement.** One table statement `S` at the schedule `fast100 S.m`, fixed with its layout; the
-  argument's statement type is `Unit`. `knowledge_sound` holds at every such statement.
-* **Coins, runs, verdict.** `Coins` of the game (`Coins.lean`), the honest verifier is its coins, a run is
-  `play`, and the verdict is the output's `accepted`.
-* **The extractor** (`extractor`). It reruns the prover on `K` coins from its seed (`rerunAll`, exactly `K`
-  reruns, `reruns_rerunAll`), reads the level-0 cap from the first transcript, fills the level-0 table
-  with the first verifying opening at each position (`extractTable`), lists the messages near it with a
-  decoder meeting the list-decoding spec (`DecodesWithin`), and returns the first whose packed witness
-  satisfies the statement, read through the caller's map (for a circuit statement, `witness`).
-* **The error**, for a prover `σ` and `K ≥ 1` reruns: `ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`, with
-  `N₀ = 2^{l₀.logLen}` the level-0 codeword length (`table_knowledge_sound_joint_tight`). `ε_c⁻` is the
-  compiled table's soundness error (oracle error, the self-clash term and the rewinding terms
-  `√(2^{logLen}·queries·advR)` per level and rep) and `adv₀` the probability that two runs open one
-  level-0 position differently, a SHA-512 collision through the Merkle cap; both are functions of `σ`.
-* **The assumptions** of `knowledge_sound` are the deployed theorem's (`A.Correct`, the schedule `fast100`,
-  `S.LinkLayout`) and that the caller's map carries satisfying witnesses into its relation.
+* **Statement.** One table statement `S` at the schedule `fast100 S.m`, fixed with its layout (`PlainTable`).
+  `knowledge_sound_uniform` (`Uniform.lean`) quantifies over statements.
+* **The extractor's answer** (`answer`). From the reruns' outputs it takes the level-0 table their openings fill under
+  the cap the first carries: at each position the row of the first opening that verifies from its leaf under its salt,
+  and zero elsewhere (`filledTable`, `openedTable`). It lists the messages near that table with a decoder meeting the
+  list-decoding spec (`DecodesWithin`; `listAll` meets it), takes the first whose packed witness satisfies the
+  statement (`decodeWitness`), and reads it through the caller's map `f`.
+* **The error**, for a prover `σ` and `K ≥ 1` reruns: `ε_know(σ, K) = ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`
+  (`PlainTable.knowledgeError`), with `N₀ = 2^{l₀.logLen}` the level-0 codeword length. `knowledge_sound_joint` is
+  the bound, `Extract.joint_tight` at the compiled bound for any level-0 table (`table_sound_compiled_of_tableL`).
+* `rerun_sound`: `RerunSound` of the game for `answer`. `knowledge_sound` is its `Security.KnowledgeSound`, for the
+  extractor `rerunAll runs seed answer`. `answer_holds` is the step from a committed filled table to a witness.
+* **The assumptions** are `A.Correct`, the table's fields (the schedule `fast100`, `S.LinkLayout`) and that the
+  caller's map carries satisfying witnesses into its relation. None is on the hash or the leaf scheme, whose
+  collisions enter through `adv₀` and `ε_c⁻`'s rewinding terms.
 -/
 
 set_option autoImplicit false
 
 namespace FlockChain
 
-open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game
-
-/-! ## Rerunning on chosen coins -/
-
-/-- Rerun on each of `K` coins in order, then answer from the transcripts in that order. -/
-def rerunAll {Co T W : Type} : (K : ℕ) → (Fin K → Co) → (List T → Option W) → Security.Extractor Co T W
-  | 0, _, f => .output (f [])
-  | K + 1, cs, f => .rerun (cs 0) fun t => rerunAll K (fun i => cs i.succ) fun ts => f (t :: ts)
-
-theorem extract_rerunAll {Co T W : Type} (oracle : Co → T) : ∀ (K : ℕ) (cs : Fin K → Co) (f : List T → Option W),
-    (rerunAll K cs f).extract oracle = f (List.ofFn fun i => oracle (cs i))
-  | 0, _, _ => rfl
-  | K + 1, cs, f => by
-      simp only [rerunAll, Security.Extractor.extract, List.ofFn_succ]
-      exact extract_rerunAll oracle K _ _
-
-theorem reruns_rerunAll {Co T W : Type} (oracle : Co → T) : ∀ (K : ℕ) (cs : Fin K → Co) (f : List T → Option W),
-    (rerunAll K cs f).reruns oracle = K
-  | 0, _, _ => rfl
-  | K + 1, cs, f => by
-      simp only [rerunAll, Security.Extractor.reruns]
-      rw [reruns_rerunAll oracle K]
-
-/-! ## The extractor -/
+open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D : Type}
+variable {D Sl : Type}
+
+/-! ## From a level-0 table to a witness -/
 
 /-- **The list-decoding spec**: the decoder lists every message whose encoding is within the level-0
 radius of the table. -/
@@ -79,116 +54,148 @@ theorem listAll_decodes (A : Arith F K) (sch : Schedule) : DecodesWithin A sch (
   intro T M h
   simp [listAll, h]
 
-variable {S : Statement}
-
 open Classical in
-/-- **The extractor's answer** from its transcripts: the level-0 table its openings fill, under the cap
-the first transcript carries, decoded, and the first candidate whose packed witness satisfies the
-statement, read through `f`. -/
-noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
-    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) {W : Type} (f : Witness S.m → W) :
-    List (OutC F D) → Option W
-  | [] => none
-  | b :: bs => ((dec (extractTable H E sch b.cap₀ (b :: bs))).find? fun M => decide (S.Satisfies (wit A S sch M))).map
-      fun M => f (wit A S sch M)
-
-/-- **The extractor**: `K` reruns on the seed's coins, then `answer`. -/
-noncomputable def extractor (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
-    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) {W Co : Type} (f : Witness S.m → W) (Kr : ℕ) :
-    Unit → (Fin Kr → Co) → Security.Extractor Co (OutC F D) W :=
-  fun _ seed => rerunAll Kr seed (answer A H E sch dec f)
+/-- **The witness a list of candidate messages decodes to**: the packed witness of the first candidate that
+satisfies the statement. -/
+noncomputable def decodeWitness (A : Arith F K) (S : Statement) (sch : Schedule)
+    (cands : List (Message F sch.k0 sch.level₀.logCols)) : Option (Witness S.m) :=
+  (cands.find? fun M => decide (S.Satisfies (wit A S sch M))).map fun M => wit A S sch M
 
 omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
-/-- **A committed table is extracted**: if the table the transcripts fill is committed, `answer` returns `f`
-of a witness satisfying the table's statement. -/
-theorem answer_holds (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
-    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) (hdec : DecodesWithin A sch dec)
-    {W : Type} (f : Witness S.m → W)
-    (b : OutC F D) (bs : List (OutC F D)) (h : Committed A S sch (extractTable H E sch b.cap₀ (b :: bs))) :
-    ∃ z, S.Satisfies z ∧ answer A H E sch dec f (b :: bs) = some (f z) := by
+/-- **Candidates holding a satisfying message decode to a witness of the statement.** -/
+theorem decodeWitness_satisfies (A : Arith F K) (S : Statement) (sch : Schedule)
+    (cands : List (Message F sch.k0 sch.level₀.logCols)) (h : ∃ M ∈ cands, S.Satisfies (wit A S sch M)) :
+    ∃ z, decodeWitness A S sch cands = some z ∧ S.Satisfies z := by
   classical
-  obtain ⟨M, hclose, hsat⟩ := h
-  have hsome : ((dec (extractTable H E sch b.cap₀ (b :: bs))).find?
-      fun M => decide (S.Satisfies (wit A S sch M))).isSome := by
+  obtain ⟨M, hmem, hsat⟩ := h
+  have hsome : (cands.find? fun M => decide (S.Satisfies (wit A S sch M))).isSome := by
     rw [List.find?_isSome]
-    exact ⟨M, hdec _ M hclose, decide_eq_true hsat⟩
+    exact ⟨M, hmem, decide_eq_true hsat⟩
   obtain ⟨M', hM'⟩ := Option.isSome_iff_exists.1 hsome
-  have hsat' : S.Satisfies (wit A S sch M') :=
-    of_decide_eq_true (List.find?_some (p := fun M => decide (S.Satisfies (wit A S sch M))) hM')
-  refine ⟨wit A S sch M', hsat', ?_⟩
+  refine ⟨wit A S sch M', ?_,
+    of_decide_eq_true (List.find?_some (p := fun M => decide (S.Satisfies (wit A S sch M))) hM')⟩
   show Option.map _ (List.find? _ _) = _
   rw [hM']
+  rfl
+
+/-! ## The extractor's answer -/
+
+/-- **The table the runs' openings fill** under the level-0 cap `cap₀`: at each level-0 position the row of the first
+opening a run made there that verifies from its leaf under its salt, and zero elsewhere. -/
+noncomputable def openedTable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H)
+    (sch : Schedule) (cap₀ : Cap D) (bs : List (OutCL F D Sl)) : Oracle F :=
+  tabOf (lvOf sch 0).lanes (lvOf sch 0).logLen (Extract.firstTable (op₀L H E Lf sch cap₀) (fun _ _ => 0) bs)
+
+/-- The table the reruns' openings fill, under the level-0 cap the first transcript carries. -/
+noncomputable def filledTable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H)
+    (sch : Schedule) : List (OutCL F D Sl) → Option (Oracle F)
+  | [] => none
+  | b :: bs => some (openedTable H E Lf sch b.cap₀ (b :: bs))
+
+/-- **The extractor's answer**: the table the reruns fill, decoded to a witness of the statement, read through `f`. -/
+noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (S : Statement) (sch : Schedule)
+    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) {W : Type} (f : Witness S.m → W)
+    (bs : List (OutCL F D Sl)) : Option W :=
+  (filledTable H E Lf sch bs).bind fun T => (decodeWitness A S sch (dec T)).map f
+
+omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
+/-- **A committed table is extracted**: if the table that a first output `b` and further outputs `bs` fill under
+`b`'s cap is committed, `answer` returns a witness in any relation `f` carries the statement's witnesses into. -/
+theorem answer_holds (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (S : Statement) (sch : Schedule)
+    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) (hdec : DecodesWithin A sch dec) {W : Type}
+    (R : W → Prop) (f : Witness S.m → W) (hf : ∀ z, S.Satisfies z → R (f z)) (b : OutCL F D Sl)
+    (bs : List (OutCL F D Sl)) (h : Committed A S sch (openedTable H E Lf sch b.cap₀ (b :: bs))) :
+    ∃ w, answer A H E Lf S sch dec f (b :: bs) = some w ∧ R w := by
+  obtain ⟨M, hclose, hsat⟩ := h
+  obtain ⟨z, hz, hsat'⟩ := decodeWitness_satisfies A S sch _ ⟨M, hdec _ M hclose, hsat⟩
+  exact ⟨f z, by simp [answer, filledTable, hz], hf z hsat'⟩
+
+omit [Fintype K] in
+/-- Every output of the table after the level-0 cap carries that cap. -/
+theorem tableCmpL_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (S : Statement) (sch : Schedule) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
+    (cap : Cap D) :
+    Game.All (fun o : OutCL F D Sl => o.cap₀ = cap) (tableCmpL A H E Lf S sch hm ptLocal mPts cap) := by
+  show ∀ pts, Game.All _ _
+  intro pts
+  refine Game.All.bind ?_ _
+  intro pend os
   rfl
 
 /-! ## The theorem -/
 
 variable [Inhabited D]
 
-omit [Fintype K] [Inhabited D] in
-/-- Every output of the table after the level-0 cap carries that cap. -/
-theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (S : Statement) (sch : Schedule)
-    (hm : 13 ≤ S.m) (ptLocal mPts : ℕ) (cap : Cap D) :
-    Game.All (fun o : OutC F D => o.cap₀ = cap) (tableCmp A H E S sch hm ptLocal mPts cap) := by
-  show ∀ pts, Game.All _ _
-  intro pts
-  refine Game.All.bind ?_ _
-  intro pend o
-  rfl
+open Classical in
+/-- **Knowledge soundness of one plain Flock table, joint form.** For every prover `σ` of the table's game, the
+probability that a fresh run accepts while the table that `reruns ≥ 1` independent reruns after the level-0 cap fill
+is uncommitted is at most `ε_know(σ, reruns)`. -/
+theorem knowledge_sound_joint {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf)) (reruns : ℕ)
+    (hK : 1 ≤ reruns) :
+    expectN (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 reruns
+        (fun bs => expect (ind fun out : OutCL F D Sl => out.accepted = true ∧
+            ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs))
+          (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2) ≤
+      I.knowledgeError H E Lf σ reruns := by
+  have hcost : ∀ bs : List (OutCL F D Sl), ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs) →
+      expect (ind fun out : OutCL F D Sl => out.accepted = true)
+          (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 ≤
+        I.epsMinus H E Lf σ +
+          expect (ind fun out => ∃ p, Rewinding.Off (op₀L H E Lf I.sch σ.1)
+            (Extract.firstTable (op₀L H E Lf I.sch σ.1) (fun _ _ => 0) bs) out p)
+            (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 := by
+    intro bs hbs
+    have h := table_sound_compiled_of_tableL A hA H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hsch I.hm I.ptLocal
+      I.mPts I.hlay (openedTable H E Lf I.sch σ.1 bs) σ
+    simp only [hbs, not_false_eq_true, and_true] at h
+    unfold Off₀L openedTable at h
+    rw [rowT_tabOf] at h
+    exact h
+  have h := Extract.joint_tight (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 (op₀L H E Lf I.sch σ.1)
+    (fun _ _ => 0) (fun out => out.accepted = true)
+    (fun bs => Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs)) _ (I.epsMinus_nonneg H E Lf σ) hcost
+    reruns hK
+  rw [Fintype.card_fin] at h
+  refine h.trans (le_of_eq ?_)
+  unfold PlainTable.knowledgeError adv₀L
+  simp only [lvOf, List.getD_cons_zero, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- **The table's extractor is knowledge sound.** For any leaf scheme, any relation `R` that `f` carries every witness
+of the table's statement into, any decoder meeting the list-decoding spec and `runs ≥ 1`: over a fresh run and `runs`
+reruns of any prover `σ`, the verifier accepts while `answer` is no witness in `R` with probability at most
+`ε_know(σ, runs)`. -/
+theorem rerun_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
+    (dec : Oracle F → List (Message F I.sch.k0 I.sch.level₀.logCols)) (hdec : DecodesWithin A I.sch dec) {W : Type}
+    (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z)) (runs : ℕ) (hK : 1 ≤ runs) :
+    RerunSound (I.game H E Lf) (fun out => out.accepted = true) R (answer A H E Lf I.S I.sch dec f) runs
+      (fun σ => I.knowledgeError H E Lf σ runs) := by
+  refine rerunSound_of_joint (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts) (fun out => out.accepted = true) R
+    (fun cap bs => Committed A I.S I.sch (openedTable H E Lf I.sch cap bs)) _ runs _ (fun σ ts hgood => ?_)
+    (fun σ => knowledge_sound_joint hA H E Lf I σ runs hK)
+  obtain ⟨runs', rfl⟩ : ∃ runs', runs = runs' + 1 := ⟨runs - 1, by omega⟩
+  rw [List.ofFn_succ] at hgood ⊢
+  have hcap : (Tape.out (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 (ts 0)).cap₀ = σ.1 := by
+    rw [← play_embed]
+    exact Game.All.play (tableCmpL_cap A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 _
+  exact answer_holds A H E Lf I.S I.sch dec hdec R f hf _ _ (by rw [hcap]; exact hgood)
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table**, at a fixed statement (`Statement := Unit`). For every
-prover `σ` of the table's game, over uniform fresh coins and a uniform seed of `reruns ≥ 1` coin vectors, the
-event that the honest verifier accepts and the extractor returns no witness in `R` has probability at most
-`ε_know(σ, reruns)` (`PlainTable.knowledgeError`), for any relation `R` that a map `f` carries every witness
-satisfying the table's statement into. The extractor makes exactly `reruns` reruns and returns `f` of a
-satisfying witness. `knowledge_sound_uniform` (`Uniform.lean`) quantifies over statements, and
-`knowledge_sound_table` (`Executable.lean`) is the executable's statement. -/
+/-- **Knowledge soundness of one plain Flock table**, as `Verity.Security.KnowledgeSound` at a fixed statement
+(`Statement := Unit`), for the extractor `rerunAll runs seed answer`. -/
 theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (I : PlainTable A) {W : Type} (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z))
-    (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
-      (Seed := Fin reruns → Coins (I.game H E))
-      (fun _ w => R w) id (fun σ c _ => play (I.game H E) σ c) (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
-          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) := by
-  obtain ⟨S, m, k0, l₀, l₁, rest, ext, hsch, hm, ptLocal, mPts, hlay⟩ := I
-  set sch : Schedule := ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ with hsch_def
-  set g := tableC A H E S sch hm ptLocal mPts with hg
-  refine ⟨extractor A H E sch (listAll A sch) f reruns, fun x seed oracle => reruns_rerunAll _ _ _ _, fun σ x => ?_⟩
-  -- the event is inside the deployed theorem's event, run by run
-  have hpt : ∀ r : Tape g σ × (Fin reruns → Tape g σ),
-      ind (fun r : Coins g × (Fin reruns → Coins g) =>
-          (play g σ (id r.1)).accepted = true ∧
-            ¬∃ w', (extractor A H E sch (listAll A sch) f reruns x r.2).extract (fun c => play g σ (id c)) = some w' ∧
-              R w')
-        (embed g σ r.1, fun i => embed g σ (r.2 i)) ≤
-      ind (fun out : OutC F D => out.accepted = true ∧
-          ¬ Committed A S sch (extractTable H E sch σ.1 (List.ofFn fun i => Tape.out g σ (r.2 i))))
-        (Tape.out g σ r.1) := by
-    intro r
-    refine ind_le_ind fun ⟨hacc, hnot⟩ => ?_
-    simp only [id, play_embed] at hacc hnot
-    refine ⟨hacc, fun hcom => hnot ?_⟩
-    show ∃ w', (rerunAll reruns _ _).extract _ = some w' ∧ _
-    rw [extract_rerunAll]
-    simp only [play_embed]
-    obtain ⟨Kr', rfl⟩ : ∃ Kr', reruns = Kr' + 1 := ⟨reruns - 1, by omega⟩
-    rw [List.ofFn_succ] at hcom ⊢
-    have hcap : (Tape.out g σ (r.2 0)).cap₀ = σ.1 := by
-      rw [← play_embed]
-      exact Game.All.play (tableCmp_cap A H E S sch hm ptLocal mPts σ.1) σ.2 _
-    rw [← hcap] at hcom
-    obtain ⟨z, hz, hw⟩ := answer_holds A H E sch (listAll A sch) (listAll_decodes A sch) f _ _ hcom
-    exact ⟨f z, hw, hf z hz⟩
-  refine (mean_le hpt).trans ?_
-  have hdep := table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ reruns hK
-  have e1 := expectN_eq_mean (tableCmp A H E S sch hm ptLocal mPts σ.1) σ.2 reruns fun bs =>
-    expect (ind fun out : OutC F D => out.accepted = true ∧ ¬ Committed A S sch (extractTable H E sch σ.1 bs)) g σ
-  refine le_of_eq_of_le (Eq.trans ?_ e1.symm) hdep
-  rw [mean_prod_right]
-  refine mean_congr fun ts => ?_
-  rw [expect_eq_mean]
-  rfl
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
+    (dec : Oracle F → List (Message F I.sch.k0 I.sch.level₀.logCols)) (hdec : DecodesWithin A I.sch dec) {W : Type}
+    (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z)) (runs : ℕ) (hK : 1 ≤ runs) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))
+      (Seed := Fin runs → Coins (I.game H E Lf))
+      (fun _ w => R w) id (fun σ c _ => play (I.game H E Lf) σ c) (fun _ out => out.accepted = true)
+      (fun Ex => Ex = fun _ seed => rerunAll runs seed (answer A H E Lf I.S I.sch dec f))
+      (fun σ _ ev => mean (fun r : Tape (I.game H E Lf) σ × (Fin runs → Tape (I.game H E Lf) σ) =>
+          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E Lf σ runs) :=
+  (rerun_sound hA H E Lf I dec hdec R f hf runs hK).knowledgeSound _ rfl
 
 end FlockChain
