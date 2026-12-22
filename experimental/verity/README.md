@@ -1,6 +1,6 @@
 # Verity Core
 
-A [protocol](protocols/Round.lean) is a list of rounds in dependency order. Each round belongs to one party and computes one message. Its position in the list identifies that message. A protocol construction is a pure function that builds this list.
+A [protocol](protocols/Round.lean) is a list of rounds in dependency order. Each round belongs to one party and computes one message. Its position in the list identifies that message. A protocol construction is a pure function that builds this list. The [runtime](runtime/Runtime.lean) walks the chosen list once.
 
 Start with [one period](protocols/Verity.lean). A policy, a proof and a list of resource accounting protocols refer to one message from the prover. The verifier combines their verdicts into one bit. The [security argument](../security/README.md#composition) specifies how each check refers to the same declaration even when the message discloses only a commitment.
 
@@ -20,7 +20,7 @@ A dependency releases a message even when the function ignores its contents. In 
 
 [Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. `followedBy` runs one child after the other and keeps both sets of outputs. Both forms share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict.
 
-The [padded schedule](../evidence/Examples/Rounds/Declaration.lean) uses `a.followedBy b 1` so both repetitions read the same declaration at position zero. The verifier derives which checks are required from that message. Each challenge selects only real blocks. An unused repetition still occupies its rounds and the verifier checks the filler.
+A construction can choose different lists for different inputs. [Recursion](#recursion) explains how one public verifier can check a privately selected list.
 
 The [private example](../evidence/README.md#private-declarations) uses two fresh two-bit challenges. The first selects a chain and the second selects a group of copies within it. [Batch.grouped](protocols/accounting/compute/Compute.lean) assigns each child to one group. An ideal checker stores the private layout and intermediate values, then checks every selected child. The verifier sees two receipts, the challenges and the decision. Implementing that check privately with a proof remains open.
 
@@ -69,19 +69,27 @@ An absent dependency skips the round, including its private request. A missing a
 
 ## Recursion
 
-Build the inner protocol from public parameters and leave private values to the round requests. [Normal protocols](../security/README.md#normal-protocols) use the ordinary `Protocol` type. For example, the [matrix construction](../evidence/Examples/Rounds/Matrix.lean) writes
+### What can vary?
 
-```lean
-spot "P" "V" .witness (.stageOne,2) (.stageTwo,1) intermediate frames
-```
+Fix the public parameters. A family is an ordinary function from a declaration to a protocol. Its members may have different numbers of rounds, different dependencies and different checks. Each member is a list. During execution a round can branch on its inputs, return a message or abort. It cannot insert rounds. For example, a sampled block can determine the circuit checked by a later round. If it also changes the number of required replies, a fixed list needs room for all of them.
 
-Each pair gives a request and a public bit length. [Lean proves](../security/Proofs/Protocols/Recursion.lean) that SPOT prepends those two requests to the base argument's schedule. In this example the base argument adds no challenges. A different argument can add its own. PoUW issues the salt and then the opening challenge.
+[Two-stage SPOT](../evidence/Examples/Rounds/Declaration.lean) illustrates three uses of the same round functions.
 
-[VerifierRounds](protocols/proof/Recursion.lean) checks the verifier rounds against one ordered list of requests and widths and requires a final public verdict function with no private request. If a family varies with private inputs, prove the same public schedule and verification rule across the family. A separate proof for each privately selected schedule would be insufficient.
+| Function | What fixes the rounds? | What does the verifier check? |
+|---|---|---|
+| `inner d` | The declared chain lengths determine one or two repetitions. | The policy and each required sample. |
+| `padded` | Public bounds reserve two repetitions for every declaration. | The same checks. If only one is required, the second reply must be seven zero bits. |
+| `wrapped` | `hide` acts once on `padded`. | The outer argument checks openings against the commitments and replays the padded decision using the issued challenges. |
 
-The `hide` transformation commits to each prover reply the verifier reads. The first challenge waits for the statement and the preceding commitments. Each later challenge waits for the previous challenge and all intervening commitments. The outer argument receives a check that reconstructs the inner verdict from the openings and actual challenges. The [tests](../evidence/Examples/Rounds/Composition.lean) exercise the order with transparent openings.
+The prover supplies the declaration in the first message. The public verification procedure derives the number of required repetitions from that message. In the wrapped example the first commitment covers the declaration itself. Passing it as a public input to `hide` would reveal it. The test argument deliberately discloses all openings at the end.
 
-The construction still needs binding, a bound on verifier work and perfect completeness. The honest verifier supplies fresh bits. The outer argument and commitments must together provide privacy. The full period also includes local verifier computations and attester reports. Only the two-party argument supplied to `hide` needs this form.
+### What does Core require?
+
+The [normal protocol conditions](../security/README.md#normal-protocols) apply at the two-party input to recursion. A construction can already have this form. Otherwise the caller must justify a transformation for the family. The example implements padding for one family. Core has no automatic normalizer for arbitrary lists of round functions.
+
+[VerifierRounds](protocols/proof/Recursion.lean) is a Lean proposition about a single list. It identifies the verifier's intermediate rounds as challenge requests of specified widths and the last round as a decision with no private request. [SPOT](../security/Proofs/Protocols/Recursion.lean) prepends two requests to the base argument's schedule. The caller still needs one public decision procedure across private choices, fresh randomness and a bound on verification work.
+
+`hide` commits to each prover message read by the verifier. It waits for the preceding commitments before releasing the next challenge. Its outer argument receives a check that replays the inner verdict from openings and actual challenges. [Two lists with identical challenges](../evidence/Examples/Rounds/Composition.lean) can expose different numbers of commitments. Privacy therefore concerns the whole outer interaction. The [four-party period](../evidence/Examples/Rounds/Period.lean) also has attesters and local checks outside this two-party transformation.
 
 ## Compute accounting and SPOT
 

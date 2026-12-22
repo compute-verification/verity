@@ -88,7 +88,7 @@ $$
 
 Each $m_i$ contains the prover messages sent after exactly $i$ challenges. A group can be empty. The verifier returns the bit $b$.
 
-For recursion, call a two-party protocol **normal** if it has these five properties.
+Call the two-party protocol supplied to recursion **normal** if it has these five properties. They apply after any transformations used to prepare it. The individual constructions can have different forms.
 
 1. **Public challenge schedule.** The public parameters fix the ordered list of bit lengths $(\ell_1,\ldots,\ell_n)$ for every private input. The list says how many challenges to expect and how long each is. The schedule specifies neither clock times nor how the prover computes its replies. An abort can prevent a challenge from being reached.
 2. **Public coins.** Every intermediate verifier message consists entirely of fresh uniform bits. Let $H_i$ record everything available to the prover just before release, including earlier challenges, messages already fixed and information from other protocols. For every reached history $h$ of positive probability and every $\ell_i$-bit string $r$, the honest verifier satisfies
@@ -101,7 +101,21 @@ For recursion, call a two-party protocol **normal** if it has these five propert
 4. **Deterministic verdict.** One public procedure computes $b$ from the public inputs and the preceding messages. Any external report it relies on must be authenticated.
 5. **Bounded verification.** Public parameters bound the encoded transcript length and the work needed to compute the verdict. A construction must specify how it handles oversized and malformed messages within its budget.
 
-**Example.** The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule $(2,1)$. The first two bits choose a stage-one block. After the prover commits to its stage-two inputs and outputs, one bit chooses a child. [Lean proves](../evidence/Proofs/Examples/Recursion.lean) the public-coin condition for both requests in the finite experiment, for any intermediate reply depending on the first sample, including an abort. Copying the first bit as the second challenge gives the same schedule and the same individual frequencies. Given the first sample, however, the copied bit is certain.
+### Families of inner protocols
+
+For each public input $u$, choose **one verifier** and **one enforced set** $\mathcal E$ before the prover supplies any private input $z$. A construction can describe a different list of rounds $I_u(z)$ for each declaration and partition. The verification procedure must derive the required checks from the choices fixed in this run. It can do so inside a proof whose witness includes the private declaration.
+
+For a family with a bounded number of challenges, one way to prepare it for recursion is to reserve a common schedule and pad unused messages. [The SPOT example](../evidence/README.md#one-schedule-for-different-declarations) does this for one or two repetitions. Three obligations matter.
+
+* **Which checks run?** The verification rule derives each choice from its authorized inputs. A decision that must precede a challenge is fixed before that challenge. Later choices may depend on earlier samples. The same [policy implication](#composition) must hold for every allowed choice, with the same enforced set.
+* **What follows from a verdict of one?** Removing padding must yield a transcript of the selected member with verdict one for the same statement. Transferring a probability bound also requires preserving the distribution of active challenges and the information available before each reply. Resource claims concern the actual transformed computation $C_P$.
+* **Can every supported input finish?** The honest messages must fit the bounds. Filling unused positions must preserve the verdict on every allowed challenge sequence. Padding alone gives no guarantee about observable failures.
+
+[Lean checks when the padded verifier returns one](../evidence/Proofs/Examples/Declaration.lean) in the example. Transferring a soundness bound for an entire family requires a separate argument covering arbitrary provers.
+
+### Challenges and execution
+
+The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule $(2,1)$. The first two bits choose a stage-one block. After the prover commits to its stage-two inputs and outputs, one bit chooses a child. [Lean proves](../evidence/Proofs/Examples/Recursion.lean) the public-coin condition for both requests in the finite experiment, for any intermediate reply depending on the first sample, including an abort. Copying the first bit as the second challenge gives the same schedule and the same individual frequencies. Given the first sample, however, the copied bit is certain.
 
 **From coins to samples.** The challenge is the raw bit string. A sampling design maps it to blocks. To choose one of three blocks, two fair bits give four equally likely strings. A total selector can assign two strings to one block and one to each of the others. The [coverage proof](Definitions/Protocols/SPOT.lean) must use those actual weights. Exact uniform selection is impossible with any fixed number of fair bits because three never divides a power of two. The [bounded rejection sampler](../evidence/Constructions/Subset.lean) can run out of bits on a well-formed challenge. Such a refusal matters for perfect completeness.
 

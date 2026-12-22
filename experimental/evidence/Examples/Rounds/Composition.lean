@@ -165,6 +165,21 @@ private theorem ordered : VerifierRounds twoReplies "V" [(.bit,1),(.bit,1)] :=
 #guard (hide "P" "V" twoReplies ordered commit (disclose "P")).toOption.any fun g =>
   ((g.project "V").take 2).map (fun (r,_) => r.dependencies) == [[1,3],[4]]
 
+-- Packing two guesses changes the number of commitments visible before
+-- the first challenge, even though both challenge schedules are identical.
+private def packedReply : BitProtocol :=
+  [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,
+   challenge "V" [] (.bit,1), challenge "V" [] (.bit,1),
+   verdict "V" [0,1,2] fun xs => xs.head? == some xs.tail.flatten]
+
+private theorem packedIssued : VerifierRounds packedReply "V" [(.bit,1),(.bit,1)] :=
+  ⟨rfl,rfl,_,_,rfl⟩
+
+#guard
+  let firstReads := fun (g : BitProtocol) => (g.project "V").head?.map fun (r,_) => r.dependencies.length
+  (hide "P" "V" packedReply packedIssued commit (disclose "P")).toOption.map firstReads == some (some 1) &&
+  (hide "P" "V" twoReplies ordered commit (disclose "P")).toOption.map firstReads == some (some 2)
+
 -- Abort at the second commitment. Neither challenge consumes a bit.
 #guard (hide "P" "V" twoReplies ordered commit (disclose "P")).toOption.any fun g =>
   let broken := g.modify 3 (fun r => {r with function := fun _ _ => none})
