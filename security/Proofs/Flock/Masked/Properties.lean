@@ -1,4 +1,5 @@
 import Proofs.Flock.Masked.KnowledgeSound
+import Proofs.Flock.Masked.Repetition
 import Proofs.Flock.Masked.HashedLeaves
 import Proofs.Flock.Chain.Path
 

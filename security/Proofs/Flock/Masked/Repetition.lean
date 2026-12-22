@@ -17,9 +17,9 @@ module is the only place the standalone VEIL meets Flock; `Proofs.Veil.Sound` im
 * `mask_coupled`: it is coupled to the clear repetition at the clear repetition's acceptance probability.
 * `veil_eq_repZK`: VEIL over `mask` is Flock's deployed `--zk` repetition (`ZkSession.repZK`), game for game: the same
   messages, coins and verdict.
-* `veil_rep_sound`: one masked Flock repetition from a doomed start accepts with probability at most
-  `padRepError + C.error δ`. `rep_sound` is the same for the deployed game `ZkSession.repZK`, which the deployed
-  table's soundness calls.
+* `rep_sound`: one masked Flock repetition from a doomed start accepts with probability at most
+  `padRepError + C.error δ`. The deployed table proves the same bound for the same game on its own
+  (`ZkSession.rep_sound_pad_zk`).
 
 ## Scope
 
@@ -125,7 +125,7 @@ theorem veil_eq_repZK {s n : ℕ} (C : PadCode F s) (tr : Discharge.ZkSession.Tr
 
 /-- **One masked Flock repetition is sound**: from a doomed start, at most the clear rep's error plus the inner proof's.
 -/
-theorem veil_rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
+theorem rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
     (hshape : 2 ≤ sch.levels.length ∧ (sch.levels.headD default).lanes = sch.k0 ∧
       sch.m - 7 = sch.k0 + (sch.levels.headD default).logCols ∧
         levelsChained sch.levels sch.ext = true)
@@ -141,23 +141,5 @@ theorem veil_rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : S
   veil_sound _ (triple tr) _ _ (C.inner_sound δ hC (triple tr)) _ _ fun h htr =>
     (mask_coupled A hA P PA tr S sch hm t c₀ r C₀ extra h htr).trans
       (rep_sound_pad A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom)
-
-/-- **One deployed `--zk` repetition is sound**: `veil_rep_sound` read through `veil_eq_repZK`, the inner proof's error
-written as the deployed `εInner`. -/
-theorem rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
-    (hshape : 2 ≤ sch.levels.length ∧ (sch.levels.headD default).lanes = sch.k0 ∧
-      sch.m - 7 = sch.k0 + (sch.levels.headD default).logCols ∧
-        levelsChained sch.levels sch.ext = true)
-    (hmsch : sch.m = S.m) (hm : 13 ≤ S.m) (t : ℕ) (hpad : PadOK sch.level₀ t) (c₀ : F)
-    (e r mPts : ℕ) (C₀ : Oracle F) (extra : List (Claim F S.m))
-    (hextra : extra.length = 2 * S.regions.length)
-    (hdoom : RepDoomedW A S sch (padWits A sch t c₀ C₀) extra)
-    {np : ℕ} (P : Discharge.ZkSession.Pads0 np e) (PA : Discharge.ZkSession.PadsA np)
-    (tr : Discharge.ZkSession.Triple np) (C : PadCode F np) [NeZero (np + C.nP)] (δ : ℝ≥0) (hC : C.Valid δ) :
-    value (· = true) (Discharge.ZkSession.repZK C.dom np C.nP C.q C.pos tr
-        (Discharge.ZkSession.repMaskedZK A P PA tr S sch hm t c₀ r C₀ extra)) ≤
-      ENNReal.ofReal (padRepError sch (S.shape mPts) t e) + Discharge.ZkSession.εInner C.N F C.q δ := by
-  rw [← veil_eq_repZK]
-  exact veil_rep_sound A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom P PA tr C δ hC
 
 end Veil.Flock
