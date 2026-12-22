@@ -53,11 +53,12 @@ def Presented (e : P2Protocol.Evidence) (t : Nat) (os : Array P2.Opening) : Prop
 def lengths (s : Session.State) (t : Nat) : Array Nat := s.windows[t]!.plans.map (·.length)
 
 /-- **Window `t` of session `s` is audited** by the log `e`: it holds at least `minPasses` passes; its samples `ds`,
-one or more, are the verifier's draw (`receiptSample`) over its passes' lengths from the coins released at its close;
-and the openings the log presents for it open every one. -/
+`min(samples, U)` of its `U` receipts and one or more, are the verifier's draw (`receiptSample`) over its passes' lengths
+from the coins released at its close; and the openings the log presents for it open every one. -/
 def Audited (reg : P2.Registration) (e : P2Protocol.Evidence) (s : Session.State) (t : Nat) : Prop :=
   s.params.minPasses ≤ s.windows[t]!.roots.size ∧
-    ∃ coin ds os, Released e t coin ∧ receiptSample s.params.samples coin (lengths s t) = some ds ∧ ds.size ≠ 0 ∧
+    ∃ coin ds os, Released e t coin ∧ receiptSample s.params.samples coin (lengths s t) = some ds ∧
+      s.windows[t]!.drawn = some ds ∧ ds.size = min s.params.samples (lengths s t).toList.sum ∧ ds.size ≠ 0 ∧
       Presented e t os ∧ AllOpen reg (s.record t) ds os
 
 /-- **The relation**: the registration's root is the one PoUS published; a trusted memory challenger signed the case;

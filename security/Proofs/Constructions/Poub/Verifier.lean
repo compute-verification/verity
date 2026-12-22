@@ -2,16 +2,32 @@ import Proofs.Constructions.Poub.Relation
 import Proofs.Properties.Poub.Remote.Run
 import Proofs.Properties.Poub.Remote.Window
 
+/-!
+# PoUB (P2): the real verifier
+
+`verify` is the deployed compiled check, unchanged (`P2Protocol.check`), which onsite Verity runs on PoUB's case.
+`verify_iff` unfolds it; `relation_of_accept` says what an accept establishes (`Relation`), and `accept_of_relation` that
+nothing less is accepted.
+
+Between them is one invariant of the log's replay, `Good`, kept by every request (`Good.step`): a window is sampled once,
+from the coins its close came with and after every window before it, and what its record reads never changes again
+(`Quiet`), so the openings its accepted verdict checked are openings of the final session's window. `Frozen` proves the
+like of the older session on top of Flock's proofs; this rests on its bookkeeping lemmas alone (`Run`).
+-/
+
 set_option autoImplicit false
 
 namespace Verity.Constructions.Poub
 
 open _root_.Poub _root_.Poub.Session Properties.Poub
 
+/-- **The verifier**: PoUB's compiled check. -/
 abbrev verify : P2Protocol.Params → P2Protocol.Commitment → P2Protocol.Evidence →
     Core.Outcome P2Protocol.Public Lean.Json :=
   P2Protocol.check
 
+/-- The check, unfolded: PoUS's root, the trusted close, whole coins, and a replay to an accepted session whose windows
+drew all they should. -/
 theorem verify_iff (p : P2Protocol.Params) (c : P2Protocol.Commitment) (e : P2Protocol.Evidence)
     (out : P2Protocol.Public) (prof : Lean.Json) :
     verify p c e = .accept out prof ↔
@@ -45,7 +61,7 @@ theorem verify_iff (p : P2Protocol.Params) (c : P2Protocol.Commitment) (e : P2Pr
 
 /-! ## An accepted window's openings -/
 
-/-- `P2.checkOpeningWith` finds nothing wrong exactly when the opening `Opens`. -/
+/-- Where `P2.checkOpeningWith` finds nothing wrong, the receipt `Opens`. -/
 theorem opens_of_check {reg : P2.Registration} {seed : ByteArray} {pass : PassRecord} {i p : Nat} {o : P2.Opening}
     (h : P2.checkOpeningWith (P2.unitSigns seed reg.rows) reg seed pass.plan pass.root i p o = none) :
     Opens reg seed pass i p o := by
@@ -86,6 +102,7 @@ theorem opens_of_check {reg : P2.Registration} {seed : ByteArray} {pass : PassRe
       rw [h1] at h
       exact absurd h h2
 
+/-- A window's openings are accepted only if they all open. -/
 theorem allOpen_of_check {reg : P2.Registration} {w : WindowRecord} {ds : Array (Nat × Nat)}
     {os : Array P2.Opening} (h : P2Session.checkOpenings reg w ds os = .accept) : AllOpen reg w ds os := by
   unfold P2Session.checkOpenings at h
@@ -791,17 +808,36 @@ theorem replay_good {p : P2Protocol.Params} {c : P2Protocol.Commitment} {s : Sta
 
 /-! ## The accept lemma -/
 
+/-- An accepted session's summary: its windows' lengths and the number of samples each drew. -/
+theorem summary_windows {s : State} {sm : Session.Summary} (h : s.summary = some sm) :
+    s.outcome = some "accepted" ∧ sm.windows.size = s.windows.size ∧ ∀ t (ht : t < sm.windows.size),
+      sm.windows[t].lengths = lengths s t ∧ sm.windows[t].drawn = (s.windows[t]!.drawn.map (·.size)).getD 0 := by
+  unfold State.summary at h
+  split at h
+  · cases h
+  have hw := congrArg Session.Summary.windows (Option.some.inj h)
+  refine ⟨Decidable.byContradiction fun hn => ‹¬_› (bne_iff_ne.2 hn), by simp [← hw], fun t ht => ?_⟩
+  simp [← hw, lengths]
+
+/-- The draws' check asks each window for `min(samples, U)` samples. -/
+theorem drawsRefusal_iff (sm : Session.Summary) (n : Nat) :
+    P2Session.drawsRefusal sm n = none ↔ ∀ w ∈ sm.windows, w.drawn = min n w.lengths.toList.sum := by
+  unfold P2Session.drawsRefusal Line.ofSummary
+  rw [Array.size_replicate, ite_eq_right (fun h => h rfl)]
+  cases hx : sm.windows.findIdx? fun w => w.drawn != min n (Line.receipts w) with
+  | none => simpa [Line.receipts] using hx
+  | some i =>
+    simp only [reduceCtorEq, false_iff]
+    intro h
+    obtain ⟨hi, hne, -⟩ := Array.findIdx?_eq_some_iff_getElem.1 hx
+    simp [Line.receipts, h _ (Array.getElem_mem hi)] at hne
+
 /-- **An accept establishes the relation.** -/
 theorem relation_of_accept {p : P2Protocol.Params} {c : P2Protocol.Commitment} {out : P2Protocol.Public}
     {prof : Lean.Json} (h : verify p c e = .accept out prof) : ∃ s, Relation p c e out s := by
-  obtain ⟨hr, hclose, -, s, sm, hs, hf, hsm, -, hout⟩ := (verify_iff p c e out prof).1 h
+  obtain ⟨hr, hclose, -, s, sm, hs, hf, hsm, hdr, hout⟩ := (verify_iff p c e out prof).1 h
   have hg := replay_good hs
-  have ho : s.outcome = some "accepted" := by
-    have hsm' := hsm
-    unfold State.summary at hsm'
-    split at hsm'
-    · cases hsm'
-    · exact Decidable.byContradiction fun hn => ‹¬_› (bne_iff_ne.2 hn)
+  obtain ⟨ho, hwsz, hw⟩ := summary_windows hsm
   unfold State.outcome at ho
   rw [hf] at ho
   dsimp only at ho
@@ -821,8 +857,29 @@ theorem relation_of_accept {p : P2Protocol.Params} {c : P2Protocol.Commitment} {
   obtain ⟨ds, os, hd, h0, hp, ho⟩ := hg.accepted t hv
   obtain ⟨-, -, coin, hc, hdraw⟩ := hg.sampled t ds hd
   have hi : InvOn _ _ _ _ _ _ _ _ _ _ := hg.inv
-  refine ⟨?_, coin, ds, os, hc, by rw [hg.params]; exact hdraw, h0, hp, ho⟩
+  have hts : t < sm.windows.size := by omega
+  have hsize := (drawsRefusal_iff _ _).1 hdr _ (Array.getElem_mem hts)
+  rw [(hw t hts).1, (hw t hts).2, hd] at hsize
+  refine ⟨?_, coin, ds, os, hc, by rw [hg.params]; exact hdraw, hd, hsize, h0, hp, ho⟩
   rw [getElem!_pos s.windows t ht'] at hd ⊢
   exact hi.few t ht' (by rw [hd]; rfl)
+
+/-- **The relation is what the check accepts**: a log that meets it, its coins whole (`coinRefusal`), is accepted. -/
+theorem accept_of_relation {p : P2Protocol.Params} {c : P2Protocol.Commitment} {out : P2Protocol.Public} {s : State}
+    (h : Relation p c e out s) (hc : P2Protocol.coinRefusal e = none) : ∃ prof, verify p c e = .accept out prof := by
+  obtain ⟨hr, hclose, hs, -, h6, haud, sm, hsm, rfl⟩ := h
+  obtain ⟨ho, hwsz, hw⟩ := summary_windows hsm
+  have hf : s.failed = none := by
+    cases hf : s.failed with
+    | none => rfl
+    | some f =>
+      unfold State.outcome at ho
+      rw [hf] at ho
+      dsimp only at ho
+      cases hn : f.failure <;> rw [hn] at ho <;> simp [Failure.name] at ho
+  refine ⟨_, (verify_iff p c e _ _).2 ⟨hr, hclose, hc, s, sm, hs, hf, hsm, (drawsRefusal_iff _ _).2 fun w hmem => ?_, rfl⟩⟩
+  obtain ⟨t, ht, rfl⟩ := Array.mem_iff_getElem.1 hmem
+  obtain ⟨-, -, ds, -, -, -, hd, hsz, -⟩ := haud t (by omega)
+  rw [(hw t ht).1, (hw t ht).2, hd, ← hsz]; rfl
 
 end Verity.Constructions.Poub
