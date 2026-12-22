@@ -2,7 +2,7 @@
 
 A [protocol](protocols/Round.lean) is a list of rounds in dependency order. Each round belongs to one party and computes one message. Its position in the list identifies that message. A protocol construction is a pure function that builds this list.
 
-Start with [one period](protocols/Verity.lean). The prover publishes a declaration. A policy, a proof and a list of resource accounting protocols can each refer to that same message. The verifier combines their verdicts into one bit.
+Start with [one period](protocols/Verity.lean). A policy, a proof and a list of resource accounting protocols refer to one message from the prover. The verifier combines their verdicts into one bit. The [security argument](../security/README.md#composition) specifies how each check refers to the same declaration even when the message discloses only a commitment.
 
 ## How parties compose
 
@@ -21,6 +21,8 @@ A dependency releases a message even when the function ignores its contents. In 
 [Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. `followedBy` runs one child after the other and keeps both sets of outputs. Both forms share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict.
 
 The [padded schedule](../evidence/Examples/Rounds/Declaration.lean) uses `a.followedBy b 1` so both repetitions read the same declaration at position zero. The verifier derives which checks are required from that message. Each challenge selects only real blocks. An unused repetition still occupies its rounds and the verifier checks the filler.
+
+In the [private example](../evidence/README.md#private-declarations), only an ideal checker sees the lengths and sampling design. The verifier issues the same two challenges for every layout. The checker uses the private data to interpret those challenges. Implementing the check with a proof remains open.
 
 The [routing lemmas](../security/Proofs/Routing.lean) follow a child round through these transformations. Its party, function and private request stay the same. The executable indexes the schedule once. Lean proves this lookup agrees with finding the child and round in the list.
 

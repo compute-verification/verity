@@ -37,7 +37,7 @@ open Security
 
 -- The same comparison runs in the verifier. Even an arbitrary reply
 -- chosen after seeing the chain must disagree at some adjacent pair.
-private theorem change (n : Nat) (positive : 0 < n) (t : Message) :
+theorem change (n : Nat) (positive : 0 < n) (t : Message) :
     ∃ k : Fin n, atIndex n t true k.val ≠ atIndex n t true (k.val+1) := by
   apply Classical.byContradiction
   intro none

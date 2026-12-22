@@ -1,5 +1,5 @@
 import evidence.Examples.Rounds.Period
-import evidence.Examples.Rounds.Declaration
+import evidence.Examples.Rounds.Private
 
 /-! Exercise the direct and recursive matrix period with the same recorded
     inputs. No round receives the whole recording. -/
@@ -81,6 +81,7 @@ private def exercise (label : String) (argument g : Protocol Input) : IO Unit :=
 
 def _root_.main : IO Unit := do
   Rounds.Examples.Declaration.exercise
+  Rounds.Examples.Private.exercise
   let .ok g := combined | throw (IO.userError "direct build")
   let .ok f := wrapped | throw (IO.userError "recursion")
   let .ok q := combined f | throw (IO.userError "recursive build")
