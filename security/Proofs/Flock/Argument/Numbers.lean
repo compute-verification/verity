@@ -1,13 +1,22 @@
 import Proofs.Flock.Argument.Headline
+import Proofs.Flock.Argument.TwoStage
 import Proofs.Flock.Argument.Table.Collisions
 import Proofs.Flock.Argument.Table.Numbers
 
 /-!
 # The headlines' errors as numbers
 
-`soundError` and `knowledgeError` of a table game under one bound `κ` on the collision probability of every
-finder `soundError_le_found` names (`FindersBelow`): the oracle term, `κ`, and `√κ` times a coefficient that is
-a function of the schedule alone (`soundError_le_kappa`, `knowledgeError_le_kappa`).
+* Any table: `soundError` and `knowledgeError` under one bound `κ` on the collision probability of every
+  finder `soundError_le_found` names (`FindersBelow`) are the oracle term, `κ`, and `√κ` times a coefficient
+  of the schedule alone (`soundError_le_kappa`, `knowledgeError_le_kappa`). Under `SHA512CRStrict` at a budget
+  `q` for each finder, `κ = q²/2^513` (`FindersBelow.of_CR`); the finders' budgets are not modelled.
+* At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
+  `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
+* At a setting: `sound_of_setting` and `knowledge_sound_of_setting` with those numbers
+  (`sound_of_setting_25`, `knowledge_sound_of_setting_25`), under `At25` of the statement the setup returns,
+  a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
+  is not a consequence of `PlanAgrees`, which holds at other sizes too.
+* Two-stage SPOT: the last section.
 -/
 
 set_option autoImplicit false
@@ -275,5 +284,157 @@ theorem knowledge_sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample :
     (hP tb l htab hl).knowledge_sound_25 ((hP tb l htab hl).scope.plan_of_setting h ha) hgood h25 b⟩⟩
 
 end Setting
+
+/-! ## Two-stage SPOT
+
+`Bound` (`TwoStage.lean`) is Core's `Extracted.Bounded` at the chain's layout: the accepted runs are at most
+the coverage's allowance, the runs charged to the argument, the runs unbound alone and `β`. Here: the runs
+unbound alone are none at a design that selects one child (`alone_eq_zero`, `design_single`), the layout of
+`blocks` pairs has `5·blocks` entries (`chain_entries`: 80 at sixteen), and the count that remains
+(`accepted_le`, `accepted_rate`).
+
+`Extracted.pairs` counts ordered pairs of runs of the joint experiment that read one entry two ways: over the
+stage-one entries, pairs of any two runs; over the stage-two entries, pairs of two runs under one first
+sample. `Extracted.unbound_collides` makes each a collision of `rowCommitment`. No theorem bounds the count.
+
+OPEN, the lemma that would: for the extracted `y` of `Bound` at a prover `p` and `reruns`,
+`∃ Fd : Finder Pair, (y.pairs trials one two : ℝ) ≤ 80 · (s.joint trials).length ^ 2 · found H512 Fd`,
+where `Fd` plays the prover's runs for two points of the joint experiment, extracts from both, and outputs
+the two openings of the first entry they read two ways. Its caller is `accepted_rate`, in place of `pairs`.
+It needs the extractor's reruns as plays of one game (`Simulates` gives each run, not the pair) and that a
+collision of `rowCommitment` is a collision of SHA-512 (`IsColl H512`).
+-/
+
+section TwoStage
+
+open Verity.Security Verity.Security.Sampled Verity.SPOT Verity.Flock.Argument
+
+variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT.SamplingDesign A' R' B'}
+  {D' : CircuitDescription Op'} {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
+
+/-- **No run is unbound alone at a design that selects one child or none**: a run then has one reading of
+an entry at most. -/
+theorem alone_eq_zero (x : Extracted s Q' D' commit eval) (single : ∀ w, (s.selected w).length ≤ 1)
+    (trials : List Q') (one : List (Entry D'.Gate width)) (two : A' → List (Entry D'.Gate width)) :
+    x.alone trials one two = 0 := by
+  refine hits.zero _ fun u _ ⟨e, _, v, v', ⟨u₁, h₁, hv⟩, ⟨u₂, h₂, hv'⟩, ne⟩ => ne ?_
+  rw [List.mem_singleton.1 h₁] at hv
+  rw [List.mem_singleton.1 h₂] at hv'
+  have hlen : (x.readings u e).length ≤ 1 := by
+    unfold Extracted.readings
+    have := single u.1
+    generalize s.selected u.1 = sel at this ⊢
+    rcases sel with _ | ⟨j, _ | ⟨j', rest⟩⟩
+    · simp
+    · simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+      split
+      · split <;> simp
+      · simp
+    · simp at this
+  rcases hr : x.readings u e with _ | ⟨a, _ | ⟨b, rest⟩⟩
+  · rw [hr] at hv; cases hv
+  · rw [hr] at hv hv'
+    rw [List.mem_singleton.1 hv, List.mem_singleton.1 hv']
+  · rw [hr] at hlen; simp at hlen
+
+/-- A layout's design selects one child. -/
+theorem design_single (L : PortLayout D') (w : Fin L.blocks × Fin L.children) :
+    (L.design.selected w).length ≤ 1 := by
+  simp [SPOT.SamplingDesign.selected, PortLayout.design]
+
+/-- **The chain's layout of `blocks` pairs has `5·blocks` entries**: four stage-one and one stage-two a
+block, the factor of `pairs` under `β²` in `Bounded`. -/
+theorem chain_entries (c : Chain) (rows : List (List ℕ)) (blocks : ℕ)
+    (f : Fin (c.layout rows blocks).blocks → ℕ → Bits 1024)
+    (g : Fin (c.layout rows blocks).blocks → ℕ → Bits 1024) :
+    ((c.layout rows blocks).first f).length +
+      ((c.layout rows blocks).design.first.map fun i => ((c.layout rows blocks).second (g i) i).length).sum =
+        5 * blocks := by
+  have hb : (c.layout rows blocks).blocks = blocks := rfl
+  have one : ∀ j : Fin (c.layout rows blocks).blocks, ((c.layout rows blocks).one j).length = 4 := by
+    intro j
+    have hj : j.val < blocks := j.isLt
+    simp [Chain.layout, hj]
+  have two : ∀ j : Fin (c.layout rows blocks).blocks, ((c.layout rows blocks).two j).length = 1 := by
+    intro j
+    have hj : j.val < blocks := j.isLt
+    simp [Chain.layout, hj]
+  simp only [PortLayout.first, PortLayout.second, PortLayout.design, List.length_flatMap, List.length_map,
+    List.length_zipIdx, one]
+  simp only [List.map_const', List.sum_replicate, List.length_finRange, smul_eq_mul]
+  have h2 : (List.map (fun i => ((c.layout rows blocks).two i).length)
+      (List.finRange (c.layout rows blocks).blocks)).sum = blocks := by
+    rw [List.map_congr_left fun i _ => two i]
+    simp [hb]
+  rw [h2, hb]
+  omega
+
+open Classical in
+/-- **The accepted runs of two-stage SPOT at rate 31 of 32 and one selected child**, when the incorrect
+blocks are harmful: at most `31/32` of the runs, the runs charged to the argument, and the square root of
+the entries times `pairs`. -/
+theorem accepted_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+    {parent : B' → D'.Gate → Prop} {harmful : (B' → Bool) → Prop} {trials : List Q'}
+    {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
+    {accepted : (A' × R') × Q' → Prop} {K : ℕ}
+    (h : x.Bounded parent harmful ⟨31, 32⟩ trials one two accepted K)
+    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) parent b))) :
+    (hits (s.joint trials) accepted : ℝ) ≤
+      31 / 32 * (s.joint trials).length + K +
+        Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
+  obtain ⟨β, small, -, survive⟩ := h
+  rw [alone_eq_zero x single] at survive
+  have hle := survive.resolve_left (fun hn => hn harm)
+  have hβ : (β : ℝ) ≤ Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) *
+      x.pairs trials one two) := by
+    refine Real.le_sqrt_of_sq_le ?_
+    rw [sq]
+    exact_mod_cast small
+  have ha : ((ErrorRate.allowance ⟨31, 32⟩ (s.joint trials).length : ℕ) : ℝ) ≤ 31 / 32 * (s.joint trials).length := by
+    unfold ErrorRate.allowance
+    calc (((s.joint trials).length * 31 / 32 : ℕ) : ℝ) ≤ (((s.joint trials).length * 31 : ℕ) : ℝ) / 32 := Nat.cast_div_le
+      _ = 31 / 32 * (s.joint trials).length := by push_cast; ring
+  have : (hits (s.joint trials) accepted : ℝ) ≤ (ErrorRate.allowance ⟨31, 32⟩ (s.joint trials).length : ℕ) + K + 0 + β := by
+    exact_mod_cast hle
+  linarith
+
+open Classical in
+/-- **The same as a probability over the joint experiment**: accepted with probability at most
+`31/32 + K/n + √(entries·pairs)/n` over its `n` runs. At sixteen pairs `n = 32·|Ω|`, the entries are 80
+and `K` is `⌊ε_know·|Ω|⌋` summed over the 32 pairs of samples, so `K/n` is at most the children's average
+knowledge error. -/
+theorem accepted_rate {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+    {parent : B' → D'.Gate → Prop} {harmful : (B' → Bool) → Prop} {trials : List Q'}
+    {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
+    {accepted : (A' × R') × Q' → Prop} {K : ℕ}
+    (h : x.Bounded parent harmful ⟨31, 32⟩ trials one two accepted K)
+    (harm : harmful (fun b => decide (incorrect D' eval (fun g => some (x.first trials one g)) parent b)))
+    (runs : 0 < (s.joint trials).length) :
+    (hits (s.joint trials) accepted : ℝ) / (s.joint trials).length ≤
+      31 / 32 + K / (s.joint trials).length +
+        Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /
+          (s.joint trials).length := by
+  have hn : (0 : ℝ) < (s.joint trials).length := by exact_mod_cast runs
+  rw [div_le_iff₀ hn]
+  have := accepted_le single h harm
+  have e : (31 / 32 + (K : ℝ) / (s.joint trials).length +
+      Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) /
+        (s.joint trials).length) * (s.joint trials).length =
+      31 / 32 * (s.joint trials).length + K +
+        Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
+    field_simp
+  rw [e]
+  exact this
+
+/-- **The list term of the knowledge error at `m = 25` is below `1/32` above `32·2^13/e` reruns**: the
+two-stage bound is below one only if the children's knowledge errors average below `1/32`. -/
+theorem list_term_lt {K : ℝ} (h : 32 * 2 ^ 13 / Real.exp 1 < K) : (2 : ℝ) ^ 13 / (Real.exp 1 * K) < 1 / 32 := by
+  have he : 0 < Real.exp 1 := Real.exp_pos 1
+  have hK : 0 < K := lt_trans (by positivity) h
+  rw [div_lt_iff₀ (by positivity)]
+  rw [div_lt_iff₀ he] at h
+  nlinarith
+
+end TwoStage
 
 end FlockArgument
