@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Composed
 import Proofs.Flock.Argument.Run.Interact
+import evidence.Constructions.Flock.Challenge
 
 /-!
 # Two-stage SPOT over Flock at the registered protocol's run
@@ -42,6 +43,20 @@ theorem setting_schedule_eq {stageOne stageTwo : ByteArray} {i : Fin r.shape.blo
   rename_i same
   cases h
   exact schedule_eq (by simpa using same)
+
+/-- **The registration sets up only commitments of the registered sizes.** -/
+theorem setting_sizes {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k : Fin r.shape.children}
+    {s : Setting} (h : r.setting stageOne stageTwo i k = .ok s) :
+    stageOne.size = 128 * (r.shape.ones * r.shape.blocks) ∧ stageTwo.size = 128 * r.shape.twos := by
+  unfold Registered.setting at h
+  dsimp only at h
+  split at h
+  case isFalse => cases h
+  rename_i one
+  split at h
+  case isFalse => cases h
+  rename_i two
+  exact ⟨by simpa using one, by simpa using two⟩
 
 /-- **What the registered verdict accepted**: the four parent messages, the block and child they select, the
 setting set up for that child, and Flock's decision on Flock's messages. -/
@@ -579,6 +594,112 @@ theorem coin_length {s : Setting} (hp : s.schedule.points = 2) (hw : s.schedule.
         exact at_
       · obtain rfl : j = (rounds s).length := by omega
         rw [(turns_frames hp hw).2] at ht; cases ht
+
+
+/-! ## The fibre of one residue -/
+
+/-- `m` zero bytes. -/
+def zeros (m : ℕ) : ByteArray := ⟨Array.replicate m 0⟩
+
+/-- The bytes given if they are `m` bytes, and `m` zero bytes otherwise. -/
+def sized (m : ℕ) : Option ByteArray → ByteArray
+  | some x => if x.size = m then x else zeros m
+  | none => zeros m
+
+theorem sized_size (m : ℕ) (b : Option ByteArray) : (sized m b).size = m := by
+  cases b with
+  | none => simp [sized, zeros, ByteArray.size]
+  | some x =>
+    simp only [sized]
+    split
+    · assumption
+    · simp [zeros, ByteArray.size]
+
+theorem sized_some {m : ℕ} {x : ByteArray} (h : x.size = m) : sized m (some x) = x := by simp [sized, h]
+
+/-- The message a reply sent, absent when it threw or sent nothing. -/
+def said : Except String (Option Message) → Option Message
+  | .ok (some d) => some d
+  | _ => none
+
+theorem ofFn_cast {α : Type} {m n : ℕ} (e : m = n) (f : Fin n → α) :
+    List.ofFn (fun i : Fin m => f (Fin.cast e i)) = List.ofFn f := by
+  subst e
+  rfl
+
+variable {blocks : ℕ} (h16 : blocks = 16) (reply : Rounds.Reply Ask) (ρ : Bits (8 * 82 - 4))
+
+/-- **The first challenge that selects block `a` with the other bits `ρ`**, as the verifier's message. -/
+def challenge (a : Fin blocks) : Message := List.ofFn (Challenge.join (Fin.cast h16 a, ρ))
+
+/-- The stage-one message `reply` sends. -/
+def stageOne : Option Message := said (reply 0 roundOne [])
+
+/-- The stage-two message `reply` sends after the first challenge of block `a` and `ρ`. -/
+def stageTwo (a : Fin blocks) : Option Message := said (reply 2 roundTwo [challenge h16 ρ a])
+
+/-- **The two-stage prover a reply is, once the first challenge's unread bits are `ρ`.** Its commitments are
+the bytes `reply` sends at positions 0 and 2, the second after the challenge of the block and `ρ`; where
+`reply` throws, sends nothing or sends bytes of another size, they are zero bytes of the registered size
+(`fibre_accepted`: on no accepted run). Its base prover for a block and a child is `reply` at Flock's
+positions, shown the four parent messages of that block and child. -/
+def fibre (J : Type) : Prover ByteArray (Fin blocks) ByteArray (Fin 2) J (Rounds.Reply Ask) where
+  first := sized (128 * (4 * blocks)) ((stageOne reply).bind toBytes)
+  second a := sized 128 ((stageTwo h16 reply ρ a).bind toBytes)
+  base a k _ := inner reply [(stageOne reply).getD [], challenge h16 ρ a, (stageTwo h16 reply ρ a).getD [],
+    [decide (k.val = 1)]]
+
+/-- **The registered run's coins** whose first challenge selects block `a` with the other bits `ρ`, whose
+second selects child `k`, and whose coins for Flock's turns are `flock`. -/
+def runCoins (size : r.blocks = blocks) (a : Fin blocks) (k : Fin 2) (flock : Coins r.schedule) : r.Coins :=
+  (fun i => Challenge.join (Fin.cast h16 a, ρ)
+    (Fin.cast (by rw [size, h16, SPOT.challengeBytes_sixteen]) i), decide (k.val = 1), flock)
+
+/-- **An accepted run in the fibre is the fibre prover's own.** If the registered run on the coins of block
+`a`, `ρ`, child `k` and `flock` is accepted, then the fibre's two commitments are the bytes `reply` sent (no
+fallback was taken), the registration sets up a setting for that block and child on them, and Flock's own run
+for it against the fibre's base prover is accepted, on any first message and live coins that give the verifier
+what `flock` gives it. -/
+theorem fibre_accepted (J : Type) (j : J) (size : r.blocks = blocks) {a : Fin blocks} {k : Fin 2}
+    {flock : Coins r.schedule} (acc : RunAccepted r reply (runCoins r h16 ρ size a k flock)) :
+    (stageOne reply).bind toBytes = some (fibre h16 reply ρ J).first ∧
+    (stageTwo h16 reply ρ a).bind toBytes = some ((fibre h16 reply ρ J).second a) ∧
+    ∃ s, r.setting (fibre h16 reply ρ J).first ((fibre h16 reply ρ J).second a) (Fin.cast size.symm a) k = .ok s ∧
+      ∀ (φ : Message) (ω : Live s),
+        (∀ i bits, r.schedule.turns[i]? = some (.coins bits) → flock.at i = coinAt s φ ω i) →
+        Accepted s (runAt s φ ((fibre h16 reply ρ J).base a k j) ω) := by
+  obtain ⟨d, m, one, first, two, i, k', s, e0, e2, hd, hc, hm, sampled, set, run⟩ := accepted_inner r acc
+  have msg : List.ofFn (runCoins r h16 ρ size a k flock).1 = challenge h16 ρ a :=
+    ofFn_cast (m := 8 * SPOT.challengeBytes r.blocks 1) (n := 8 * 82)
+      (by rw [size, h16, SPOT.challengeBytes_sixteen]) (Challenge.join (Fin.cast h16 a, ρ))
+  rw [msg] at e2 hc run
+  have bit : (runCoins r h16 ρ size a k flock).2.1 = decide (k.val = 1) := rfl
+  rw [bit] at sampled run
+  obtain rfl : first = bytesOfBits (Challenge.join (Fin.cast h16 a, ρ)) :=
+    Option.some.inj (hc.symm.trans (toBytes_ofFn _))
+  rw [Registered.sample_sixteen r (size.trans h16)] at sampled
+  obtain ⟨hi, hk⟩ := Prod.mk.inj (Except.ok.inj sampled)
+  have block : Challenge.block (Challenge.join (Fin.cast h16 a, ρ)) = Fin.cast h16 a := by
+    rw [Challenge.block_split, Challenge.split_join]
+  obtain rfl : i = Fin.cast size.symm a := by
+    rw [← hi]; apply Fin.ext; simp [block]
+  obtain rfl : k' = k := by
+    rw [← hk]; fin_cases k <;> rfl
+  obtain ⟨size1, size2⟩ := setting_sizes r set
+  have s1 : stageOne reply = some d := by unfold stageOne; rw [e0]; rfl
+  have s2 : stageTwo h16 reply ρ a = some m := by unfold stageTwo; rw [e2]; rfl
+  have f1 : (fibre h16 reply ρ J).first = one := by
+    show sized _ _ = _
+    rw [s1, Option.bind_some, hd, sized_some]
+    rw [size1, ← size]; rfl
+  have f2 : (fibre h16 reply ρ J).second a = two := by
+    show sized _ _ = _
+    rw [s2, Option.bind_some, hm, sized_some]
+    rw [size2]; rfl
+  refine ⟨by rw [s1, f1]; exact hd, by rw [s2, f2]; exact hm, s, by rw [f1, f2]; exact set, fun φ ω agree => ?_⟩
+  show Accepted s (runAt s φ (inner reply [(stageOne reply).getD [], _, (stageTwo h16 reply ρ a).getD [], _]) ω)
+  rw [s1, s2]
+  exact run φ ω agree
 
 
 end FlockArgument
