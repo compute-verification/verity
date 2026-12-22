@@ -175,11 +175,9 @@ variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m 
 
 /-- **Completeness at Core's run**, at the verifier's first message `first`: on every valid witness and tape,
 Core's run of the Flock rounds against the reply function `honest z x` ends with the verdict one with
-probability at least `1 − δ` over the live coins. `first` holds the coin tree's root and key, and
-`Flock.verify` refuses a key whose bit 2047 is set (`Flock.CoinTree`): at such a `first` no run is accepted
-and this holds only with `δ ≥ 1` (`RunComplete.one_le_of_refused`). So the executable is complete with small
-error only at the first messages its verifier accepts, and a verifier that draws its key uniformly rejects
-its own first message half the time: its completeness error is at least `1/2`. -/
+probability at least `1 − δ` over the live coins. `first` holds the coin tree's root and key. At a `first`
+after which no run is accepted this holds only with `δ ≥ 1` (`RunComplete.one_le_of_refused`), so it is a
+statement about the first messages the verifier accepts. -/
 def RunComplete (s : Setting) (valid : Wit → Prop) (honest : Wit → Tp → Rounds.Reply Ask) (first : Rounds.Message)
     (δ : ℝ) : Prop :=
   ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (accepts s (honest z x) first)
