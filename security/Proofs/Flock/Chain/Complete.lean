@@ -27,9 +27,8 @@ that keeps the relation. It is completeness of the compiler, which no Lean state
 `witnessCompiles_of_tables` reduces it to each table's model statement on its share of the hidden values,
 which for the executable's statement is `Filled` (`Honest.lean`).
 
-`complete_game` carries `complete` to a game: the honest prover of a game `g` is the simulated strategy
-`d.strategy (live w ω)` (`Honest.lean`) at the honest prover of the live session, and the game rejects it
-with probability at most `ε x` when the live session carries the deployed run (`LiveCarries`).
+`accepted_of_related` is what Core's run reads of it (`HonestReply.lean`): at a related statement the
+reference prover is accepted with probability at least `1 − ε x`.
 -/
 
 set_option autoImplicit false
@@ -113,31 +112,5 @@ theorem complete_circuit (H : Msg → Msg) (h64 : Out64 H) {W : Type} (holds : M
       (fun x _ ev => ∀ ω, Pr (fun r : Fin (plainRecord.V.k x) → Coin => ev (ω, extendCoins r)) ≤
         FlockComplete.ε x) :=
   (complete H h64).pullback toWit hcomp
-
-/-! ## From the deployed run to a game -/
-
-open Verity Verity.Game
-
-variable {α β : Type} {pL : β → Prop} {pg : α → Prop} {L : Game β} {g : Game α}
-
-/-- **The live session carries the deployed run** at the honest prover, on the statement `x`: `live w ω` is
-the reference prover on the witness `w` and tape `ω` as a prover of the live session `L`, and the live
-verdict `pL` holds of it at least as often as the deployed verifier accepts the reference prover. -/
-def LiveCarries (H : Msg → Msg) (x : Msg) (pL : β → Prop) (L : Game β)
-    (live : Claims.Flock.Wit → plainRecord.Tape → Strategy L) : Prop :=
-  ∀ w ω, Pr (fun r : Fin (plainRecord.V.k x) → Coin =>
-      (Claims.run H (plainRecord.P w) plainRecord.V x ω r).out = .acc) ≤ expect (ind pL) L (live w ω)
-
-open Classical in
-/-- **Completeness of a game from the deployed completeness.** For a related statement `x` and witness, the
-game `g` rejects the simulated honest prover `d.strategy (live w ω)` with probability at most `ε x`, at every
-tape `ω`, when the live session carries the deployed run. -/
-theorem complete_game (H : Msg → Msg) (h64 : Out64 H) (x : Msg) (d : FlockSoundness.Game.Sim pL pg L g)
-    (live : Claims.Flock.Wit → plainRecord.Tape → Strategy L) (hcarry : LiveCarries H x pL L live) :
-    Verity.Security.Complete (fun (_ : Unit) w => Related H x w)
-      (fun _ w ω => d.strategy (live w ω)) id (fun σ c _ => play g σ c) (fun _ a => pg a)
-      (fun _ w ev => ∀ ω, prPlay g
-          (d.strategy (live w ω)) (fun c => ev (ω, c)) ≤ FlockComplete.ε x) :=
-  LiveProver.complete ⟨live, fun w hw ω => (accepted_of_related H h64 hw ω).trans (hcarry w ω)⟩ d
 
 end FlockChain
