@@ -2,8 +2,6 @@ import evidence.Constructions.Recursion
 import verity.protocols.proof.SPOT
 import verity.protocols.Verity
 import verity.protocols.Sharing
-import verity.protocols.accounting.compute.PoUW
-import verity.protocols.accounting.network.Network
 import security.Proofs.Causality
 import security.Proofs.Period
 import security.Proofs.Examples.Boolean
@@ -39,15 +37,15 @@ private def checkReply (P : Program Op 1) (a : Exchange.Protocol (fun _ => Unit)
     independent reports. A second period asks for one more message. -/
 private def composed : Exchange.Script (fun _ => Bool) Unit := do
   let yes : Message 1 := Thunk.pure (fun _ => true)
-  Exchange.period (fun _ => yes) (fun d _ => d 0)
+  Exchange.period Exchange.prover (fun _ => yes) (fun d _ => d 0)
     (fun d => do
-      let request ← Exchange.spot 1 1 (pure fun _ _ => yes)
+      let request ← Exchange.spot Exchange.prover 1 1 (pure fun _ _ => yes)
         ((fun x _ root _ => if x 0 == root 0 then some (x 0) else none) <$> d)
       let answer ← Exchange.publish (pure fun _ => yes)
       Exchange.check ((fun q b _ => q == some (b 0)) <$> request <*> answer))
-    [fun d => Exchange.pouw (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d),
-     fun d => Exchange.networkReport (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d),
-     fun _ => Exchange.attestation Exchange.memoryAttester
+    [fun d => discard <| Exchange.checkedMessage Exchange.prover (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d),
+     fun d => discard <| Exchange.checkedMessage Exchange.networkAttester (pure fun _ => yes) ((fun x b _ => x 0 == b 0) <$> d),
+     fun _ => discard <| Exchange.checkedMessage Exchange.memoryAttester
        (pure fun ok => Thunk.pure fun _ : Fin 1 => ok) (pure fun b _ => b 0)]
   Exchange.checkpoint
   let _ ← Exchange.publish (pure fun _ => yes)
@@ -110,18 +108,19 @@ open Exchange
 
 -- The reference prover always guesses zero. A different prover can
 -- commit to one. It must open that very bit, and it cannot supply the coin.
-private def guessing : Exchange.Script (fun _ => Unit) Unit := do
-  let coin := random 1
-  let guess := publish (pure fun _ => Thunk.pure fun _ : Fin 1 => false)
+private def guessing : Build (fun _ => Unit) "issuer" Unit := do
+  let coin := challenge "issuer" ["player"] 1
+  let guess := message "player" ["issuer"] (pure fun _ => Thunk.pure fun _ : Fin 1 => false)
   let same ← parallelWith (fun c g => (fun x y _ => x 0 == y 0) <$> c <*> g) coin guess
   check same
 
 #guard
   let p := build guessing
   let commit : Commitment Unit 1 := fun _ {n} v _ _ => if h : 0 < n then v ⟨0,h⟩ else false
-  (Recursion.hide (J := fun _ => Unit) p commit).toOption.any fun hide =>
-    let q := build (hide (pure id) (fun _ _ => ()) (Recursion.disclose (J := fun _ => Unit) p (pure id)))
-    q.messages.toList.map (·.round) == [0,0,1] &&
+  (Recursion.hide (J := fun _ => Unit) "player" p commit).toOption.any fun hide =>
+    let q : Protocol (fun _ => Unit) verifier := build (hide prover (pure id) (fun _ _ => ()) (Recursion.disclose (J := fun _ => Unit) prover p (pure id)))
+    q.messages.toList.map (fun m => (m.round,m.sender,m.recipients)) ==
+      [(0,verifier,[prover]),(0,prover,[verifier]),(1,prover,[verifier])] &&
     [false,true].all fun coin => [false,true].all fun guess => [false,true].all fun opening =>
       let answer := fun (k : Key) => some (fun _ : Fin k.width => if k.id == 1 then guess else opening)
       let a := withReplies q answer

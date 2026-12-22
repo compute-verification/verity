@@ -1,6 +1,6 @@
-import verity.protocols.Composition
+import verity.protocols.Spec
 
-/- Factor one duplicate prover message out of a fixed schedule.
+/- Factor one duplicate computed message out of a fixed schedule.
    Lean checks equality of the functions at elaboration. The compiled
    parties never compare their outputs to decide whether to share. -/
 set_option autoImplicit false
@@ -15,14 +15,14 @@ def ScheduledMessage.rename (m : ScheduledMessage I) (f : Nat → Nat) :
 
 namespace Protocol
 
-/-- Only simultaneous prover messages to the verifier are eligible.
+/-- Only simultaneous computations on the same route are eligible.
     Matching metadata narrows the search. It never establishes equality. -/
 def candidates (p : Protocol I v) :=
   let sends := p.messages.toList.filter fun m =>
-    m.sender == prover && m.recipients == [v] &&
-      match m.source with | .compute _ => true | .challenge => false
+    match m.source with | .compute _ => true | .challenge => false
   sends.flatMap fun a => sends.filterMap fun b =>
-    if a.key.id < b.key.id && a.round == b.round && a.key.width == b.key.width &&
+    if a.key.id < b.key.id && a.round == b.round && a.sender == b.sender &&
+       a.recipients == b.recipients && a.key.width == b.key.width &&
        a.source.needs == b.source.needs then some (a,b) else none
 
 /-- Forget only the address of the send itself. Keep all its reads. -/

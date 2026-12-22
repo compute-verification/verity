@@ -69,7 +69,10 @@ private theorem duplicate {p : Protocol I v} (choice : Match p.candidates)
   obtain ⟨y,hy,hxy⟩ := List.mem_filterMap.mp hb
   split at hxy <;> simp at hxy
   obtain ⟨rfl,rfl⟩ := hxy
-  have lt : x.key.id < y.key.id := by rename_i eligible; simp at eligible; exact eligible.1.1.1
+  have lt : x.key.id < y.key.id := by
+    rename_i eligible
+    simp at eligible
+    grind
   refine ⟨x,by simpa using (List.mem_filter.mp hx).1, y,by simpa using (List.mem_filter.mp hy).1,
     rfl,rfl,lt,?_,?_⟩
   · intro challenge

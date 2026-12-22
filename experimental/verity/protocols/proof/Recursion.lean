@@ -5,13 +5,13 @@ import verity.runtime.Local
 namespace Exchange.Recursion
 open Verity (Bits)
 
-variable {I J : Inputs} {B : Type} {width : Nat}
+variable {I : Inputs} {B : Type} {width : Nat}
 
-def eligible (inner : Protocol I verifier) : Bool :=
-  (inner.validate [prover,verifier]).toOption.isSome && inner.decisions.length == 1 &&
+def eligible {v : Party} (p : Party) (inner : Protocol I v) : Bool :=
+  (inner.validate [p,v]).toOption.isSome && inner.decisions.length == 1 &&
   inner.messages.all fun m => match m.source with
-    | .challenge => m.sender == verifier && m.recipients == [prover]
-    | .compute _ => m.sender == prover && m.recipients == [verifier]
+    | .challenge => m.sender == v && m.recipients == [p]
+    | .compute _ => m.sender == p && m.recipients == [v]
 
 /-- Replay only the closed rounds. In a simultaneous round the prover
     cannot see a challenge issued in that same round. -/
@@ -66,40 +66,43 @@ theorem verify_depends (commit : Verity.Commitment B width) (decision : Decision
 /-- Replace each reply by its commitment. The outer argument receives
     the statement and a separate function for the reference prover's witness.
     A different prover can open any replies satisfying the same statement. -/
-def hide (inner : Protocol I verifier) (commit : Verity.Commitment B width)
-    : Except String (Expr (J prover → I prover) → (Nat → J prover → B) →
-      (Expr (I verifier → Replies → (Nat → B) → Bool) →
-       Expr (J prover → Replies) → Script J Unit) → Script J Unit) := do
-  unless eligible inner do throw "expected a single two-party public-coin protocol"
+def hide {J : Inputs} {innerVerifier : Party} (innerProver : Party)
+    (inner : Protocol I innerVerifier) (commit : Verity.Commitment B width)
+    : Except String ({outerVerifier : Party} → (outerProver : Party) →
+      Expr (J outerProver → I innerProver) → (Nat → J outerProver → B) →
+      (Expr (I innerVerifier → Replies → (Nat → B) → Bool) →
+       Expr (J outerProver → Replies) → Build J outerVerifier Unit) → Build J outerVerifier Unit) := do
+  unless eligible innerProver inner do throw "expected a single two-party public-coin protocol"
   let [decision] := inner.decisions | throw "missing inner decision"
-  let alg := inner.project prover
-  return fun privateInput blind outer => do
+  let alg := inner.project innerProver
+  return fun {outerVerifier} outerProver privateInput blind outer => do
     let mut challenges : Expr History := pure []
     let mut sent : Expr (Array (Route × Bits width)) := pure #[]
     let mut i := 0
     for t in [:inner.rounds] do
       let prior := challenges
-      let mut batch : Script J _ := pure (challenges, sent)
+      let mut batch : Build J outerVerifier _ := pure (challenges, sent)
       let sends := inner.messages.filter (·.round == t)
       if sends.isEmpty then modify fun s => {s with rounds := s.rounds + 1}
       for m in sends do
-        if m.sender == verifier then
+        if m.sender == innerVerifier then
           let record := fun (h : History) x => (⟨m.toRoute,some x⟩ : Packet) :: h
-          batch := parallelWith (fun (h,o) c => (record <$> h <*> c, o)) batch (random m.key.width)
+          let fresh := challenge outerVerifier [outerProver] m.key.width
+          batch := parallelWith (fun (h,a) c => (record <$> h <*> c, a)) batch fresh
         else
           let slot := i
-          let hideReply := fun (getW : J prover → I prover) (h : History) (x : J prover) => do
+          let hideReply := fun (getW : J outerProver → I innerProver) (h : History) (x : J outerProver) => do
             let w := getW x
             let outgoing := alg.emit t w (fun _ => none) (replay alg w h t)
             return commit slot (← lookup outgoing m.key) (blind slot x)
-          let send := message? prover [verifier] (hideReply <$> privateInput <*> prior)
+          let send := message? outerProver [outerVerifier] (hideReply <$> privateInput <*> prior)
           let record := fun (a : Array (Route × Bits width)) d => a.push (m.toRoute,d)
           batch := parallelWith (fun (h,a) d => (h, record <$> a <*> d)) batch send
           i := i + 1
       (challenges, sent) ← batch
-    let answers := fun (getW : J prover → I prover) h x =>
+    let answers := fun (getW : J outerProver → I innerProver) h x =>
       let raw := replay alg (getW x) h inner.rounds
-      lookup (raw.history.filter (·.sender == prover))
+      lookup (raw.history.filter (·.sender == innerProver))
     outer (verify commit decision <$> challenges <*> sent) (answers <$> privateInput <*> challenges)
 
 end Exchange.Recursion

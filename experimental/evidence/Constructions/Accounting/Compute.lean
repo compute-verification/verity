@@ -1,4 +1,4 @@
-import verity.protocols.accounting.compute.PoUW
+import verity.protocols.Verity
 import verity.protocols.Encoding
 import PouwPearlPlus.Tile
 
@@ -59,7 +59,7 @@ def verifyTile (p : Roots) (b : ByteArray) : TileOutcome := Id.run do
 def proveTile {I : Exchange.Inputs} (p : Roots)
     (opening : I Exchange.prover → Bits (8*size)) (bind : ByteArray → Bool) :
     Exchange.Script I Unit :=
-  Exchange.pouw (pure fun w => .pure (opening w)) (pure fun b _ =>
+  discard <| Exchange.checkedMessage Exchange.prover (pure fun w => .pure (opening w)) (pure fun b _ =>
     let wire := bytesOfBits b
     bind wire && verifyTile p wire == .pass)
 

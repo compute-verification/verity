@@ -1,3 +1,4 @@
+import verity.protocols.Verity
 import verity.protocols.Sharing
 import verity.runtime.Runtime
 
@@ -50,7 +51,6 @@ def hidden : Script Unit := do
   check ((fun b _ => b 0) <$> privateBit)
 #guard ((build hidden).validate names).toOption.isNone
 #guard ((build overlap).validate ["V","P"]).toOption.isNone
-#guard ((build overlap).issueFrom "V" "outer" |>.validate ("outer" :: names)).toOption.isSome
 
 -- A child cannot publish a verdict while its sibling is still running.
 #guard
@@ -60,6 +60,21 @@ def hidden : Script Unit := do
   let invalid := build (parallel closed overlap)
   (invalid.validate names).toOption.isNone &&
     ((build (parallel overlap closed)).validate names).toOption.isNone
+
+-- Any sender can share. Other recipients, senders, rounds and fresh bits stay distinct.
+#guard
+  let send := fun (p : Party) (to : List Party) => do
+    discard (message p to (pure fun x => Thunk.pure fun _ : Fin 1 => x) : Script _)
+  let pair := send "M" ["P","V"]
+  let fresh : Script Unit := do discard (challenge "M" ["P","V"] 1)
+  let p := (build do
+    parallelAll [pair, pair, send "M" ["V"], send "P" ["V"], fresh, fresh]
+    pair).share
+  p.messages.size == 6 && p.candidates.isEmpty &&
+    (p.validate names).toOption.isSome &&
+    (p.messages.toList.map fun m => (m.round,m.sender,m.recipients)) ==
+      [(0,"M",["P","V"]),(0,"M",["V"]),(0,"P",["V"]),
+       (0,"M",["P","V"]),(0,"M",["P","V"]),(1,"M",["P","V"])]
 
 -- Sharing the first send makes the second pair read the same address.
 -- The challenges and their replies must stay separate.

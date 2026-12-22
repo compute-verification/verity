@@ -12,7 +12,7 @@ For PoUW a salt can arrive as a protocol message and feed a calculation on a nom
 
 ## How parties compose
 
-Write a protocol as a sequence of messages. Each message has a sender, recipients and a pure function that computes its contents from available inputs, including any fresh randomness. The construction fixes the order and widths. The parties supply their own inputs when they run.
+A protocol function builds a schedule before any private inputs arrive. Each entry specifies a round, sender, recipients, width and source. A source either computes a message from the sender’s input and earlier messages or requests fresh bits from that sender. A computed message can signal an abort on its route.
 
 For example, a [proof of useful space](protocols/accounting/memory/PoUS.lean) with one read has three messages.
 
@@ -32,11 +32,18 @@ Use `parallelAll` for a list of independent protocols. Use `parallelWith f a b` 
 
 ### What the compiler does
 
-1. A protocol function takes its construction and public parameters and builds a [schedule](protocols/Spec.lean). It can refer to earlier messages through expressions. Only the listed senders run the message functions.
-2. The parent [composes](protocols/Composition.lean) those schedules. It decides when to overlap children, which messages to pass forward and when to close a period. A transformation such as [sharing](protocols/Sharing.lean) takes the finished schedule and returns another schedule.
-3. Before execution, [compile](runtime/Runtime.lean) checks routes and visibility, then selects one party's sends, receives and decisions. A party gets its private inputs at run time.
+A [protocol function](protocols/Spec.lean) takes the schedule built so far and returns a result and the updated schedule. Ordinary function application supplies the constructions, parameters and parties. Sequential composition passes the result to the next function. For example, a parent can pass a reference to a commitment into two children without sending any more bits.
 
-A challenge remains identifiable even inside a helper. The runtime supplies fresh bits for that entry. [Moving the issuer](runtime/Laws.lean) preserves the challenge’s address, width and round. It also makes the previous issuer a recipient. Whether an earlier commitment had to be fixed before those bits were released is a property of the construction. Visibility checks alone cannot establish it.
+| Operation | Effect |
+|---|---|
+| Append a message | Allocate an address, record the route and source, advance one round and return a reference. `message?` and `challenge` choose the two kinds of source. |
+| `parallelWith` | Start two children together, give them distinct addresses and continue when both finish. |
+| `check` | Conjoin a local test with the verifier’s other tests for this period. |
+| `checkpoint` | Record when the verifier evaluates those tests and begin a new period. |
+
+[`checkedMessage`](protocols/Composition.lean) sends a message to the verifier, adds a check and returns the reference. The declaration, PoUW opening and attester reports use this same pattern. Each construction supplies its own test. The [runtime laws](runtime/Laws.lean) show that the test and any later consumer read the same address.
+
+[`build`](protocols/Composition.lean) closes the last period. After any optional rewrites, [`compile`](runtime/Runtime.lean) validates the schedule and extracts one party’s algorithm. The four familiar party names are [Verity defaults](protocols/Verity.lean). Each construction chooses its roles when it builds the schedule.
 
 ### How SPOT samples blocks
 
@@ -51,7 +58,7 @@ The request is a local expression. Passing it to the base argument adds no messa
 
 The parent can send a commitment once and pass its expression to each check. Each party using the expression must have sent or received every message it reads.
 
-When two children send the same message, the parent can apply [`share`](protocols/Sharing.lean) to their joint schedule. Each pass removes at most one simultaneous prover message to the verifier. Lean must prove the two computations equal on every input. All readers of the duplicate then read the retained message. Challenges stay separate.
+When two children send the same message, the parent can apply [`share`](protocols/Sharing.lean) to their joint schedule. Each pass can remove one computed message. Both sends must have the same round, sender, recipient list, width and dependencies. Lean must also prove the entries equal after erasing their own addresses. All readers of the duplicate then read the retained message. Fresh challenges stay separate, even with identical routes and widths. Losing the shared packet affects both uses.
 
 The [SPOT and PoUW example](../evidence/Examples/Composition.lean) finds the pair automatically. The search leaves user functions folded. If sharing one pair makes a second pair equal, the parent can supply the [equality proof](../evidence/Examples/Exchange.lean) for the next pass. Compile each party and construct its challenge tape from the final schedule. If the parent kept a result `e` from `buildWith`, use `e.rename choice.address` after `share choice`. The [sharing laws](../security/Proofs/Protocols/Sharing.lean) cover these results as well as the scheduled checks.
 
@@ -70,18 +77,20 @@ Fix a shared value by the earliest deadline any check imposes. If a required inp
 
 | Component | What the protocol does | What the caller supplies |
 |---|---|---|
-| [Declaration](protocols/Declaration.lean) | The prover publishes one declaration. The verifier checks it against setup. | The declaration and the check that binds its references to registered values |
+| [Declaration](protocols/Verity.lean) | The prover publishes one declaration. The verifier checks it against setup. | The declaration and the check that binds its references to registered values |
 | [Inference policy](protocols/policy/Inference.lean) | Counts operations and distinct charged sources per inference block | The partition, limits and registered primary inputs |
 | [Proof of useful work (PoUW)](protocols/accounting/compute/PoUW.lean) | The prover sends an opening. The parent can check nominations with `checkNominations`. | Which subcircuits qualify, any salt and commitments, and how to verify the opening |
 | [Proof of useful space (PoUS)](protocols/accounting/memory/PoUS.lean) | Repeats the address challenge and response, then reports one bit | Address selection, response algorithm and timed check |
 | [Proof of useful bandwidth (PoUB)](protocols/accounting/memory/PoUB.lean) | The memory attester sends a seed, receives a pass receipt, selects a position with an opening challenge, checks the opening and reports one bit | How to compute each message and check the pass, including the receipt deadline |
-| [Network accounting](protocols/accounting/network/Network.lean) | The network attester reports observed traffic to the verifier | How to encode the observation and check it against declared traffic |
+| [Network accounting](../evidence/Constructions/Accounting/Network.lean) | The network attester reports observed traffic to the verifier | How to encode the observation and check it against declared traffic |
 
 The inference policy and SPOT can partition the same circuit differently. A PoUW **nomination** identifies a subcircuit by its path in the declaration, independently of either partition.
 
 ### Recursion
 
 [Recursion](protocols/proof/Recursion.lean) takes a two-party protocol with public verifier challenges and one decision. It preserves the rounds and replaces each prover reply with a [commitment](commitments/Commitment.lean). A reply can depend on challenges from earlier rounds only.
+
+The parent supplies the outer parties. The outer verifier issues each fresh challenge directly. The inner verifier sees it at the corresponding inner address. [A simultaneous guess and challenge](../security/Proofs/Examples/Program.lean) illustrates why the prover can use only challenges from earlier rounds. Private exchanges with an attester can run alongside this proof.
 
 The outer argument receives two functions.
 

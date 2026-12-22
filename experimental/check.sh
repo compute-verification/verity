@@ -15,15 +15,15 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexi
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
-  verity/protocols/{Spec,Composition,Sharing,proof/SPOT} verity/runtime/{Local,Runtime})
+  verity/protocols/{Spec,Composition,Verity,Sharing,proof/SPOT} verity/runtime/{Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Sharing,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Review the abstract protocols without importing any concrete proof
 # format, accounting implementation or workload example.
 implementation=("${shared[@]}" verity/circuits/{Growth,Composition,Repeat} verity/protocols/Encoding
-  verity/commitments/Commitment verity/protocols/{Declaration,Verity,proof/Recursion}
-  verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
+  verity/commitments/Commitment verity/protocols/proof/Recursion
+  verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB})
 review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
 executable=("${implementation[@]}" evidence/Constructions/{Opening,Recursion,Traffic,Flock/Frames,Subset,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run,Period} evidence/Examples/Integrated)

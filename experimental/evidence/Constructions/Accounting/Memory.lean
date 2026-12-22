@@ -1,3 +1,4 @@
+import verity.protocols.Verity
 import verity.protocols.accounting.memory.PoUS
 import verity.protocols.accounting.memory.PoUB
 import verity.protocols.Encoding
@@ -83,11 +84,11 @@ def protocol {I : Exchange.Inputs} (data : I Exchange.prover → Encoded)
     (idx : Exchange.Expr (I Exchange.memoryAttester → Option (Fin 8)))
     (seed : Exchange.Expr (I Exchange.memoryAttester → Bits 512))
     (position : Bool) : Exchange.Script I Unit := do
-  Exchange.pous 1 (fun _ => (fun f r => (f r).map fun j i => j.val.testBit i.val) <$> idx :
+  Exchange.pous Exchange.prover Exchange.memoryAttester 1 (fun _ => (fun f r => (f r).map fun j i => j.val.testBit i.val) <$> idx :
       Fin 1 → Exchange.Expr (I Exchange.memoryAttester → Option (Bits 3)))
     (fun q w => readBlock (data w).blocks (data w).leaves q)
     (fun _ => (fun f q b r => (f r).any fun j => checkBlock (reg r) j q b) <$> idx)
-  Exchange.poub seed
+  Exchange.poub Exchange.prover Exchange.memoryAttester seed
     (fun s w => root (data w).blocks (data w).blind s)
     (fun _ _ _ _ => position)
     (fun s q w =>

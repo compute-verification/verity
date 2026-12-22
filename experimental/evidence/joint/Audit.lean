@@ -91,7 +91,7 @@ def sample {I : Exchange.Inputs} (p : Public) (root : I Exchange.prover → Root
     let claim ← request (select p r first) mid second
     let seed := hash ("memory".toUTF8 ++ bytesOfBits second ++ bytesOfBits r)
     return (⟨claim, ← (bits 64 seed).toOption, ⟨first,mid,second⟩⟩ : Sample)
-  Exchange.spot (8*firstWidth) (8*secondWidth) (pure fun c x => .pure (digest c x)) (choose <$> d)
+  Exchange.spot Exchange.prover (8*firstWidth) (8*secondWidth) (pure fun c x => .pure (digest c x)) (choose <$> d)
 
 structure Private (W : Type) where
   proof : W

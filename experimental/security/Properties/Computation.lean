@@ -1,4 +1,4 @@
-import verity.protocols.Composition
+import verity.protocols.Verity
 import security.Definitions.Computation
 import verity.runtime.Runtime
 

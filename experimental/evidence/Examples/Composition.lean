@@ -99,7 +99,7 @@ theorem sameOutput {r : Roots} {i : Bits 2} {mid : Word} {s : Bits 8}
 -- Each child stands alone. Only the verifier needs the derived statement.
 private def proof (abort : Bool) : Script Input Unit := do
   let roots ← publish (pure commit)
-  spotWith 2 1 (pure intermediate) ((fun r i m j => some (select r i m j)) <$> roots)
+  spotWith prover 2 1 (pure intermediate) ((fun r i m j => some (select r i m j)) <$> roots)
     fun request i j => do
       let reply ← message? prover [verifier] ((fun a b x =>
         if abort then none else some (proveBlock a b x).get) <$> i <*> j)
@@ -110,7 +110,7 @@ private def work (emit : Pearl.Inputs → Message 192) : Script Input Unit := do
   let salt ← random 8
   let formed ← publish (products <$> salt)
   let sample ← random 2
-  pouw (reveal <$> salt <*> sample)
+  discard <| checkedMessage prover (reveal <$> salt <*> sample)
     ((fun r s f i a _ => verifyWork r s f i a) <$> roots <*> salt <*> formed <*> sample)
 
 private def together (abort : Bool) := parallel (proof abort) (work (fun x => commit x))
@@ -160,7 +160,7 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
 
 #guard
   let p := combined
-  p.rounds == 5 && Recursion.eligible p &&
+  p.rounds == 5 && Recursion.eligible prover p &&
     p.messages.toList.map (·.round) == [0,1,2,3,4,1,2,3,4] &&
     p.messages.toList.map (fun m => m.source.needs.map (·.id)) ==
       [[],[],[1],[],[1,3],[],[5],[],[5,7]]
@@ -170,8 +170,8 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
 #guard
   let commit : Commitment Unit 192 := fun _ {n} v _ j =>
     if h : j.val < n then v ⟨_,h⟩ else false
-  (Recursion.hide (J := Input) combined commit).toOption.any fun wrap =>
-    let p := build (wrap (pure id) (fun _ _ => ()) (Recursion.disclose combined (pure id)))
+  (Recursion.hide (J := Input) prover combined commit).toOption.any fun wrap =>
+    let p : Protocol Input verifier := build (wrap prover (pure id) (fun _ _ => ()) (Recursion.disclose prover combined (pure id)))
     (p.messages.toList.take 9).map (·.round) == [0,1,1,2,2,3,3,4,4] &&
     [0,173].all fun s => (List.finRange 4).all fun i =>
       [false,true].all fun j => (List.finRange 4).all fun k =>

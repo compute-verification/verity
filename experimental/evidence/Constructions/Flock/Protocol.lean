@@ -11,10 +11,10 @@ def verifyFlock (verify : S → Bits n → Bits n → Bool)
 
 /-- Flock's two terminal proof frames. The verifier checks both against
     the same sampled statement and the record of the inner exchange. -/
-def flock (frame : Fin 2 → I prover → Option (Bits n))
-    (verify : S → Bits n → Bits n → Bool) (request : Expr (Option S)) : Script I Unit := do
-  let firstFrame ← message? prover [verifier] (pure (frame 0))
-  let secondFrame ← message? prover [verifier] (pure (frame 1))
+def flock {v : Party} (p : Party) (frame : Fin 2 → I p → Option (Bits n))
+    (verify : S → Bits n → Bits n → Bool) (request : Expr (Option S)) : Build I v Unit := do
+  let firstFrame ← message? p [v] (pure (frame 0))
+  let secondFrame ← message? p [v] (pure (frame 1))
   check ((fun s a b _ => verifyFlock verify s a b) <$> request <*> firstFrame <*> secondFrame)
 
 end Exchange

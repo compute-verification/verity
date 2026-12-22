@@ -1,5 +1,5 @@
+import verity.protocols.Verity
 import verity.runtime.Runtime
-import verity.protocols.accounting.network.Network
 import verity.protocols.accounting.memory.PoUS
 import verity.protocols.accounting.memory.PoUB
 import evidence.Constructions.Recursion
@@ -23,17 +23,17 @@ structure Monitor where
 abbrev Input := roles Witness Registration Monitor Net
 
 def memoryAccounting : Script Input Unit := do
-  pous 2 (fun i => pure fun m => some (m.audit.addressChallenge i))
+  pous prover memoryAttester 2 (fun i => pure fun m => some (m.audit.addressChallenge i))
     (fun q w => .pure (w.resident (Store.address q)))
     (fun i => pure fun address response m => Store.checkRead m.audit m.clock i address response)
-  poub (pure fun m => m.audit.seed)
+  poub prover memoryAttester (pure fun m => m.audit.seed)
     (fun s w => Store.receipts w.resident s)
     (fun _ _ m => m.audit.position)
     (fun s q w => Store.opening w.resident (Store.plan s (Store.position q)))
     (pure fun s receipts q opening m => Store.checkPass m.audit m.clock s receipts q opening)
 
 def networkAccounting (roots : Expr Verity.Matrix.Payload) : Script Input Unit :=
-  networkReport (pure Link.report)
+  discard <| checkedMessage networkAttester (pure Link.report)
     ((fun d r _ => Link.check (k := 16) d r)
       <$> roots)
 
@@ -62,9 +62,9 @@ def direct : Proof := fun req w => plain ((fun s _ => s) <$> req) w
 /-- Testing only. Disclose the two replies and check their openings. -/
 def recursive : Except String Proof := do
   let inner := build (I := Inner) (plain (pure id) (pure id))
-  let wrap ← Recursion.hide (J := Input) inner commit
+  let wrap ← Recursion.hide (J := Input) prover inner commit
   return fun req w =>
-    wrap w (fun _ _ => ()) (Recursion.disclose inner ((fun s _ => s) <$> req))
+    wrap prover w (fun _ _ => ()) (Recursion.disclose prover inner ((fun s _ => s) <$> req))
 
 def period (proof : Proof) : Script Input Unit := do
   let salt ← random 8

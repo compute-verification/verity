@@ -46,7 +46,7 @@ private def proof (salt : Expr (Bits 8)) (inputs : Expr (Roots 8))
     let roots : Roots 6 := Fin.addCases (m := 5) (n := 1) (product x t f)
       (fun _ => word (n := 6) y (t.castAdd 2))
     some (t,roots)
-  let request ← spot 1 1
+  let request ← spot prover 1 1
     ((fun s a => openRows s (fun _ : Fin 1 => raw (tile (a 0) true))) <$> salt)
     (select <$> inputs <*> outputs)
   let reply ← message? prover [verifier] ((fun s q w =>
@@ -65,7 +65,7 @@ private def work (salt : Expr (Bits 8)) (inputs : Expr (Roots 8))
     let t := tile (a 0) false
     opens (product x t (f (a 0))) reply &&
       (read (n := 5) reply 4 == (Pearl.tile s t (fun j => read (n := 5) reply (j.castAdd 1))).1)
-  pouw ((fun s a => openRows s (gates (a 0))) <$> salt <*> row)
+  discard <| checkedMessage prover ((fun s a => openRows s (gates (a 0))) <$> salt <*> row)
     (verify <$> salt <*> inputs <*> firstColumn <*> row)
 
 private def registration (reg : Registration) : Message 64 := pack (Vector.ofFn ∘ reg)
@@ -73,7 +73,7 @@ private def registration (reg : Registration) : Message 64 := pack (Vector.ofFn 
 -- The attester compares its store's registration with the verifier's
 -- original message. The seed-dependent receipt is a different message.
 private def bandwidth (right : Expr (Bits 64)) : Script Input Unit :=
-  poub (pure fun m => m.audit.seed)
+  poub prover memoryAttester (pure fun m => m.audit.seed)
     (fun s w => Store.receipts w.resident s)
     (fun _ _ m => m.audit.position)
     (fun s q w => Store.opening w.resident (Store.plan s (Store.position q)))

@@ -56,33 +56,6 @@ theorem parallel_schedule (s : Builder I v) (f : α → β → γ) (a : Build I 
   simp [parallelWith, StateT.run]
   split <;> simp_all
 
-/-- Moving the source of fresh bits preserves every message's address,
-    width and round. Every computed message is unchanged. -/
-theorem issueFrom_schedule (p : Protocol I v) (old new : Party) :
-    let q := p.issueFrom old new
-    q.decisions = p.decisions ∧ q.rounds = p.rounds ∧
-    q.messages.size = p.messages.size ∧
-    ∀ (i : Nat) (m : ScheduledMessage I), p.messages[i]? = some m →
-      ∃ n : ScheduledMessage I, q.messages[i]? = some n ∧
-      m.key = n.key ∧ m.round = n.round ∧
-      match m.source with
-      | .compute _ => m = n
-      | .challenge =>
-        n.source = .challenge ∧ n.sender = (if m.sender = old then new else m.sender) ∧
-        n.recipients = if m.sender = old ∧ old ≠ new then old :: m.recipients.erase new
-                       else m.recipients := by
-  refine ⟨rfl,rfl,Array.size_map,?_⟩
-  intro i m hm
-  simp only [Protocol.issueFrom,Array.getElem?_map,hm,Option.map_some,Option.some.injEq]
-  refine ⟨_,rfl,?_⟩
-  cases m with
-  | mk r src =>
-    cases src with
-    | compute _ => exact ⟨rfl,rfl,rfl⟩
-    | challenge =>
-      dsimp only
-      split <;> simp_all <;> grind
-
 /-- Adding a verifier check requires both checks on the same inputs. -/
 theorem check_iff (s : Builder I v) (test : Expr (I v → Bool)) (h : History) (x : I v) :
     (((check test).run s).2.pending.run h).any (· x) = true ↔
@@ -90,6 +63,17 @@ theorem check_iff (s : Builder I v) (test : Expr (I v → Bool)) (h : History) (
   change (((fun f g x => f x && g x) <$> s.pending <*> test : Expr (I v → Bool)).run h).any (· x) = true ↔ _
   rw [Expr.run_apply,Expr.run_map]
   cases s.pending.run h <;> cases test.run h <;> simp
+
+/-- The returned reference and the verifier's check read the very same message. -/
+theorem checkedMessage_iff {n : Nat} (s : Builder I v) (sender : Party)
+    (make : Expr (I sender → Verity.Message n)) (test : Expr (Verity.Bits n → I v → Bool))
+    (h : History) (x : I v) :
+    let (word,t) := (checkedMessage sender make test).run s
+    word.run h = lookup h ⟨s.messages.size,n⟩ ∧ t.rounds = s.rounds + 1 ∧
+      ((t.pending.run h).any (· x) = true ↔ (s.pending.run h).any (· x) = true ∧
+        ((test <*> word).run h).any (· x) = true) := by
+  let step := (message sender [v] make).run s
+  exact ⟨rfl,rfl,check_iff step.2 (test <*> step.1) h x⟩
 
 /-- A positive decision requires the previous decision, if any, and
     every test at this boundary, including simultaneous checkpoints. -/

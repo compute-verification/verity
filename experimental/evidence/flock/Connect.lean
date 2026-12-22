@@ -1,3 +1,4 @@
+import verity.protocols.Verity
 import evidence.Constructions.Flock.Protocol
 import evidence.Constructions.Flock.Plain
 import verity.runtime.Runtime
@@ -54,7 +55,7 @@ def choose (p : Profile) : Exchange.Script Roles (Exchange.Expr (Option Json)) :
 
 def audit (p : Profile) (check : Json → Frames → Bool) : Exchange.Script Roles Unit := do
   let st ← choose p
-  Exchange.flock (fun i w => some (w.frames i)) (fun x a b => check x (a,b)) st
+  Exchange.flock Exchange.prover (fun i w => some (w.frames i)) (fun x a b => check x (a,b)) st
 
 /-- Evaluate the projected verifier on four arbitrary, correctly routed
     messages. No hypothesis about the prover's computation is needed. -/
