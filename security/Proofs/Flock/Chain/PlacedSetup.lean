@@ -104,6 +104,18 @@ theorem srcKey_source {c : Circuit} (C : CheckFacts c) (h1 : c.unit.inGroups.siz
         omega
       rw [e, Nat.mul_add_div (by decide), Nat.div_eq_of_lt ht16, Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt ht16]
 
+/-- **Leaves on word rows lie inside their rows**: every row holds all sixteen bits of each of its words, and
+every leaf's word is one of the rows' words. -/
+theorem leavesInRows {c : Circuit} (hw : ∀ p ∈ c.ports.toList, p.bits = 16 * p.words)
+    (hl : ∀ u < c.upv, ∀ j < (c.unit.inGroups.getD 0 default).bits.size,
+      ((c.leavesIn.getD u #[])[j]!).toNat < c.inWords) : LeavesInRows c := by
+  intro u hu j hj _ t ht
+  obtain ⟨hq, hle, hlt⟩ := Layout.starts_find c (q := wordPort c ((c.leavesIn.getD u #[])[j]!).toNat)
+    (hl u hu j hj) rfl
+  refine ⟨hq, ?_⟩
+  rw [getElem!_pos c.ports _ hq, hw _ (Array.getElem_mem_toList hq)]
+  omega
+
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
 
@@ -173,5 +185,39 @@ noncomputable def placed_of_setupHidden (ht : tags.typed = false) (hi : tags.isT
     (L : FlockSoundness.Layout st) (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) (hpad : PaddingZero L regs)
     {t : Table} (hr : Reads t st (leafSource st.c)) : Placed t (L.model regs) :=
   placed (parse_tmpl_none ht (HiddenExec.setupHidden_parseC hi h)) hr (inputsCopy ht hi h hout h1 hrows L regs hpad)
+
+end FlockChain
+
+namespace FlockChain
+
+open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Model FlockSoundness.Accounting
+open FlockSoundness.Discharge
+
+variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
+variable {D : Type} [Inhabited D]
+
+open Classical in
+/-- **Knowledge soundness of one plain Flock table for the statement the executable reads of it**: the table's
+block R1CS `I.S` is the accepted statement's (`hS`), and the verifier accepts while the extractor returns no
+witness of `t.statement l` with probability at most `ε_know(σ, reruns)`. -/
+theorem knowledge_sound_setupHidden {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
+    (E : Merkle.Enc (List F) D) (I : PlainTable A) {tags : Flock.Tags} {cf pf : ByteArray} {coins : Flock.Coins}
+    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
+    {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hout : Hidden.Any.OutRowsS st.c) (h1 : st.c.unit.inGroups.size = 1) (hrows : LeavesInRows st.c)
+    (L : FlockSoundness.Layout st) (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) (hS : I.S = L.model regs)
+    (hpad : PaddingZero L regs) {t : Table} (hr : Reads t st (leafSource st.c))
+    (l : Security.Ports t.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m))
+    (hopen : RowsOpen (hS.symm ▸ placed_of_setupHidden ht hi h hout h1 hrows L regs hpad hr : Placed t I.S) l salt)
+    (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
+      (Seed := Fin reruns → Coins (I.game H E))
+      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E) σ c)
+      (fun _ out => out.accepted = true)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
+          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) :=
+  knowledge_sound_table hA H E I _ l salt hopen reruns hK
 
 end FlockChain
