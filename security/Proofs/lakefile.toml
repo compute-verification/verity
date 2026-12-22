@@ -51,6 +51,12 @@ path = "../../verity/protocols/proof/spot_flock_recursion/verifier/lean"
 name = "security_properties"
 path = "../Properties"
 
+# Experimental Verity's Mathlib-free modules (`verity.*`, `security.*`), which the extraction's constructions state
+# their theorems with (`Proofs.Flock.Chain`).
+[[require]]
+name = "verity_experimental"
+path = "../../experimental"
+
 [[lean_lib]]
 name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
