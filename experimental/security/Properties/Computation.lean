@@ -1,9 +1,13 @@
-import legacy.Verity
 import security.Definitions.Computation
-import legacy.Runtime
+import verity.runtime.Runtime
 
+/-! Reconstruct the unrolled prover circuit at a decision. The runtime
+    executes the other parties. A single program must explain the prover's
+    replies using only the inputs available when each one was due. -/
+set_option autoImplicit false
 namespace Verity.Program
-open Exchange (prover verifier)
+open Rounds (Party Inputs)
+variable {I : Inputs}
 
 inductive Fresh where
   | external (bit : Bool)
@@ -13,74 +17,61 @@ def Fresh.event : Fresh → Event
   | .external b => .deliver .external b
   | .coin b => .deliver .randomness b
 
-/-- A projection of the transcript at the prover's endpoint. -/
-structure Round where
+/-- Encode one reply for the bit program. End markers prevent two adjacent
+    replies from being repartitioned using later information. This is an
+    encoding for replay, independent of the transport. -/
+def frame : Option Rounds.Message → List Bool
+  | none => [false]
+  | some xs => true :: (xs.flatMap fun b => [true,b]) ++ [false]
+
+/-- Other parties use their actual requests and functions. The experiment
+    supplies a request handler per round, including clocks and coins. -/
+def play (a : Rounds.Protocol I) (p : Party) (input : Nat → Rounds.Provider I Id)
+    (reply : Nat → Option Rounds.Message) : Except String Rounds.History :=
+  a.interact fun i r xs =>
+    .ok (if r.party == p then reply i else r.respond (input i) xs)
+
+/-- A local projection of one reached prover round. A skipped round has
+    no deliveries or sends. A reached abort has its own frame. -/
+structure Turn where
+  incoming : List Event
   outgoing : List Bool
-  incoming : List (Source × Bool)
 
-variable {I : Exchange.Inputs}
+def turns (a : Rounds.Protocol I) (p : Party) (m : Rounds.History) : List Turn :=
+  (List.range a.length).map fun i => Id.run do
+    let some r := a[i]? | return ⟨[],[]⟩
+    unless r.party == p do return ⟨[],[]⟩
+    let prior := m.toList.take i
+    let some inputs := r.dependencies.mapM (fun j => do
+      let sender ← a[j]?.map Rounds.Round.party
+      let xs ← prior[j]?.join
+      -- P already has its own replies. Reuse adds no external input.
+      if sender == p then return []
+      return (frame (some xs)).map (Event.deliver (.message sender)))
+      | return ⟨[],[]⟩
+    return ⟨inputs.flatten,frame (m[i]?.join)⟩
 
-/-- Read the actual runtime packets at the prover endpoint. All messages
-    in the same round are emitted before any of them become inputs. -/
-def rounds (a : Exchange.Protocol I verifier) (sent : Exchange.History) : List Round :=
-  (List.range a.rounds).map fun t =>
-    let batch := sent.filter (·.round == t)
-    let outgoing := batch.flatMap fun m =>
-      if m.sender == prover then m.data.toList.flatMap List.ofFn else []
-    let incoming := batch.flatMap fun m =>
-      if m.recipients.contains prover then
-        let channel := match a.messages[m.key.id]? with
-          | some ⟨_, .challenge⟩ => Source.challenge
-          | _ => Source.message m.sender
-        (m.data.toList.flatMap List.ofFn).map (Prod.mk channel)
-      else []
-    ⟨outgoing,incoming⟩
-
-/-- The environment delivers local inputs at the start of each round.
-    Sends see only their widths. All simultaneous receipts arrive last. -/
-def Round.events (r : Round) (fresh : List Fresh) : List Event :=
-  fresh.map Fresh.event ++ List.replicate r.outgoing.length .transmit ++
-    r.incoming.map (fun (s,b) => .deliver s b)
-
-def events (rs : List Round) (fresh : Nat → List Fresh) :=
-  rs.zipIdx.flatMap fun (r,i) => r.events (fresh i)
+def events (rs : List Turn) (fresh : Nat → List Fresh) :=
+  rs.zipIdx.flatMap fun (r,i) =>
+    if r.outgoing.isEmpty then []
+    else r.incoming ++ (fresh i).map Fresh.event ++ List.replicate r.outgoing.length Event.transmit
 
 variable {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
     (P : Program Op n) (initial : Fin n → Initial × Bool) (fresh : Nat → List Fresh)
-    (a : Exchange.Protocol I verifier) (m : Exchange.History)
+    (a : Rounds.Protocol I) (p : Party)
 
-/-- With a boundary, check only P's traffic in rounds [0,cut).
-    A later abort cannot erase earlier evidence. An abort at P is
-    distinct from a successful zero-width response. Without a boundary
-    require a complete transcript and a halted program. -/
-def replay (before : Option Nat := none) : Option (Σ k, History Op k) :=
-  let cut := before.getD a.rounds
-  if cut ≤ a.rounds && m.all (fun p =>
-      p.data.isSome || before.any (fun t => p.round ≥ t || !p.visible prover)) then
-    let rs := (rounds a m).take cut
+/-- At a decision P may be waiting to send or receive. A complete replay
+    additionally requires P to halt. A send never supplies the answer. -/
+def replay (m : Rounds.History) (before : Option Nat := none) : Option (Σ k, History Op k) :=
+  let cut := before.getD a.length
+  if cut ≤ a.length && cut ≤ m.size then
+    let rs := (turns a p m).take cut
     (execute eval before.isNone P (.start initial) (events rs fresh)).filter fun h =>
-      h.2.sent == rs.flatMap Round.outgoing
+      h.2.sent == rs.flatMap Turn.outgoing
   else none
 
-/-- Replace only prover outputs by candidate packets. The other parties
-    run their own projections unchanged. Replay must separately justify
-    the candidate's bits using a single program fixed across trials. -/
-def withReplies (a : Exchange.Protocol I verifier)
-    (reply : ∀ k : Exchange.Key, Option (Exchange.Payload k)) : Exchange.Protocol I verifier :=
-  { a with messages := a.messages.map fun (m : Exchange.ScheduledMessage I) =>
-    if m.sender == prover then
-      ⟨m.toRoute, .compute (pure fun _ => reply m.key)⟩
-    else m }
-
-variable (names : List Exchange.Party) (x : ∀ p, Nat → I p)
-    (t : Exchange.Party → Exchange.Fresh)
-
-/-- One prefix of the actual exchange, through the given round boundary.
-    Other parties use their scheduled functions. P need not follow the
-    reference prover. Its single program must reproduce the candidate bits. -/
-def Realizes (result : Exchange.Run) (cut : Nat) (h : Σ k, History Op k) : Prop :=
-  replay eval P initial fresh a result.sent (some cut) = some h ∧
-  a.validate names = .ok () ∧
-  ∃ reply, (withReplies a reply).simulate names x t = .ok result
+def Realizes (input : Nat → Rounds.Provider I Id)
+    (m : Rounds.History) (cut : Nat) (h : Σ k, History Op k) : Prop :=
+  replay eval P initial fresh a p m (some cut) = some h ∧ ∃ reply, play a p input reply = .ok m
 
 end Verity.Program

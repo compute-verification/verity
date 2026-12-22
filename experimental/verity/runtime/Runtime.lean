@@ -22,12 +22,19 @@ abbrev Provider (I : Inputs) (m : Type → Type) := ∀ {p α}, I p α → m (Op
 
 variable {m : Type → Type} [Monad m]
 
-def Round.run (r : Round I) (provide : Provider I m) (read : Nat → Option Message) :
+def Round.respond (r : Round I) (provide : Provider I m) (xs : List Message) :
     m (Option Message) := do
-  let some xs := r.dependencies.mapM read | return none
   match r with
   | ⟨_,_,.none,f,_⟩ => return f () xs
   | ⟨_,_,.ask request,f,_⟩ => return (← provide request).bind (fun x => f x xs)
+
+def Round.dispatch (r : Round I) (reply : List Message → m (Option Message))
+    (read : Nat → Option Message) : m (Option Message) := do
+  let some xs := r.dependencies.mapM read | return none
+  reply xs
+
+def Round.run (r : Round I) (provide : Provider I m) (read : Nat → Option Message) :=
+  r.dispatch (r.respond provide) read
 
 /-- Reindexing preserves the whole action, including the request and
     whether it is reached. Each execution may still draw fresh bits. -/
@@ -38,18 +45,25 @@ theorem Round.run_reindex (r : Round I) (provide : Provider I m) (f : Nat → Na
   have same := r.read_eq (f := after ∘ f) (g := before) h
   obtain ⟨_,_,req,_,_⟩ := r
   cases req <;>
-    simp only [run, reindex, List.mapM_map, same]
+    simp only [run, dispatch, respond, reindex, List.mapM_map, same]
 
 namespace Protocol
+def step (reply : Nat → Round I → List Message → m (Option Message))
+    (h : History) (r : Round I) : m History := do
+  let msg ← r.dispatch (reply h.size r) (fun i => h[i]?.join)
+  return h.push msg
+
 variable [MonadExceptOf String m]
 
-def run (g : Protocol I) (provide : Provider I m) : m History := do
+/-- A single loop for reference execution and security experiments.
+    Only reached rounds can request a reply. -/
+def interact (g : Protocol I) (reply : Nat → Round I → List Message → m (Option Message)) :
+    m History := do
   unless g.valid do throw "input must precede its use"
-  let mut h : History := #[]
-  for r in g do
-    let msg ← r.run provide (fun i => h[i]?.join)
-    h := h.push msg
-  return h
+  g.foldlM (step reply) #[]
+
+def run (g : Protocol I) (provide : Provider I m) : m History :=
+  g.interact fun _ r xs => r.respond provide xs
 
 def results (g : Protocol I) (provide : Provider I m) : m (List (Option Message)) := do
   let h ← g.run provide

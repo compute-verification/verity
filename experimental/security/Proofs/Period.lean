@@ -5,28 +5,26 @@ import security.Proofs.Composition
 
 set_option autoImplicit false
 namespace Verity.Properties
-open Exchange (Inputs Party verifier)
+open Rounds (Inputs Party)
 open Security
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
     (eval : ∀ {k}, Op k → Bits k → Bool)
 
 /-- The circuit used in the security claim comes from the same run and
     the same prefix as the selected verifier decision. -/
-theorem recorded (a : Exchange.Protocol I verifier) (names : List Party) (i : Nat)
+theorem recorded (a : Rounds.Protocol I) (p v : Party) (i : Nat)
     (P : Program Op n) (t : RunInputs I n) (c : Computation Op)
-    (known : (observe eval a names i P t).actual = some c) :
-    ∃ r cut h, Program.Realizes eval P t.initial t.fresh a names t.input t.coins r cut h ∧
-      (r.localState verifier).decisions[i]? = some (cut,(observe eval a names i P t).verdict) ∧
+    (known : (observe eval a p v i P t).actual = some c) :
+    ∃ m j h, Program.Realizes eval P t.initial t.fresh a p t.input m (j+1) h ∧
+      decision a p v i = some j ∧ bit (m[j]?.join) = (observe eval a p v i P t).verdict ∧
       c = ⟨h.2.circuit,h.2.circuit.evaluate eval h.2.inputs⟩ := by
   unfold observe at *
   split at known <;> try contradiction
-  rename_i valid
+  rename_i j selected
   split at known <;> try contradiction
-  rename_i r ran
-  split at known <;> try contradiction
-  rename_i cut b decision
+  rename_i m ran
   obtain ⟨h,path,rfl⟩ := Option.map_eq_some_iff.mp known
-  exact ⟨r,cut,h,⟨path,valid,t.reply,ran⟩,by simp [decision],rfl⟩
+  exact ⟨m,j,h,⟨path,t.reply,ran⟩,selected,rfl,rfl⟩
 
 /-- Bound all positive verdicts on prohibited computations. A positive
     with no replay is charged once, separately from the component errors.
@@ -62,7 +60,7 @@ theorem sound_at_period {Seed J D : Type}
     single successful explanation must supply one decoder on all of E.
     This cross-input step is an explicit obligation of the construction. -/
 theorem family_bound {W J D B : Type} {width : Nat}
-    (a : Exchange.Protocol I verifier) (names : List Party) (i : Nat)
+    (a : Rounds.Protocol I) (p v : Party) (i : Nat)
     (P : Program Op n) (inputs : W → RunInputs I n) (runs : List W)
     (E : W → Prop) (X : W → B → Bool)
     (target : (W → Option (Computation Op)) → W → Bits width)
@@ -70,7 +68,7 @@ theorem family_bound {W J D B : Type} {width : Nat}
     (feasible : Computation Op → Prop)
     (explain : W → D) (checks : List J)
     (claim : J → Computation Op → D → Prop) (error : J → Nat) (missing : Nat) :
-    let run := fun w => observe eval a names i P (inputs w)
+    let run := fun w => observe eval a p v i P (inputs w)
     let family := fun w => (run w).actual
     (∀ w, consistent feasible (family w)) →
     hits runs (fun w => (run w).verdict = some true ∧ family w = none) ≤ missing →
@@ -98,7 +96,7 @@ theorem family_bound {W J D B : Type} {width : Nat}
     exclusion, honest execution and privacy are explicit premises. -/
 theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
     {Dist : Type → Type} [Bind Dist]
-    (a : Exchange.Protocol I verifier) (names : List Party) (i : Nat)
+    (a : Rounds.Protocol I) (p v : Party) (i : Nat)
     (runs : List Seed) (inputs : Program Op n → Input → Seed → RunInputs I n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (prohibited : Computation Op → Prop) (valid : Workload → Input → Prop)
@@ -113,7 +111,7 @@ theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
       ¬prohibited c)
     (honest : Workload → Program Op n) (implementation : ∀ w, implements w (honest w))
     (privacy : Private (real honest) (disclose honest) efficient close) :
-    let run := fun P x r => observe eval a names i P (inputs P x r)
+    let run := fun P x r => observe eval a p v i P (inputs P x r)
     let fits := fun P x => ∀ r, consistent feasible (run P x r).actual
     (∀ P x, fits P x → hits runs (fun r => (run P x r).verdict = some true ∧
       (run P x r).actual = none) ≤ missing) →
@@ -122,7 +120,7 @@ theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
     (∀ w x, valid w x → fits (honest w) x ∧ hits runs (fun r =>
       ¬ ((run (honest w) x r).verdict = some true ∧
         witnessed (permitted w) (run (honest w) x r).actual)) ≤ η) →
-    AtPeriod eval a names i runs inputs feasible permitted prohibited valid implements
+    AtPeriod eval a p v i runs inputs feasible permitted prohibited valid implements
       (missing + (checks.map error).sum) η real disclose efficient close := by
   intro run fits unmatched miss useful
   refine ⟨?_,?_,honest,fun w => ⟨implementation w,useful w⟩,privacy⟩

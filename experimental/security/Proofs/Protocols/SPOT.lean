@@ -1,5 +1,4 @@
 import verity.circuits.Evaluation
-import legacy.Laws
 import security.Definitions.Protocols.SPOT
 import security.Proofs.Causality
 import security.Properties.SPOT
@@ -196,25 +195,11 @@ theorem sampling {R B I : Type} (histories : List H) (coins : List R)
 end Verity.Security
 
 namespace Verity.Properties
-open Exchange
+open Rounds
 
-theorem spot_order {I : Exchange.Inputs} {S : Type} {a n b : Nat} {v : Party} (sender : Party)
-    (commit : Expr (Bits a → I sender → Message n))
-    (derive : Expr (Bits a → Bits n → Bits b → Option S))
-    (prior : Exchange.Builder I v) : SPOT sender commit derive prior := by
-  change _ ∧ _ ∧ ((derive.needs ++ [_]) ++ [_]) ++ [_] = _ ∧ _
-  refine ⟨rfl, by simp, by simp [List.append_assoc], ?_⟩
-  intro h
-  change (((derive <*> _) <*> _) <*> _).run h = _
-  simp only [Expr.run_apply, Option.bind_assoc]
-  let read (w i : Nat) : Option (Bits w) := lookup h ⟨i,w⟩
-  change (do
-    let f ← derive.run h
-    let stageOneChallenge ← lookup h ⟨prior.messages.size,a⟩
-    let commitment ← read n (prior.messages.push _).size
-    let stageTwoChallenge ← read b ((prior.messages.push _).push _).size
-    return f stageOneChallenge commitment stageTwoChallenge) = _
-  simp only [Array.size_push]
-  rfl
+theorem spot_order {I : Inputs} {X : Type} (p v : Party) (witness : I p X)
+    (first second : I v Rounds.Message) (commit : X → Rounds.Message → Option Rounds.Message)
+    (base : Nat → List Nat → List Nat → Rounds.Protocol I) :
+    SPOT p v (spot p v witness first second commit base) base := ⟨rfl,rfl⟩
 
 end Verity.Properties

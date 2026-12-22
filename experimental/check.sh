@@ -14,11 +14,8 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causalit
   security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute})
-shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
-  verity/protocols/{Round,Composition,accounting/compute/Compute}
-  legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Sharing,Period,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
@@ -26,12 +23,11 @@ rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
 implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
   verity/protocols/{Encoding,policy/Inference} verity/commitments/Commitment "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
-legacy=(legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime,Laws,Recursion,Attestation,PoUS,PoUB})
-review=("${implementation[@]}" "${legacy[@]}")
+legacy=(legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime,Laws,SharingProofs,SPOTProofs,Recursion,Attestation,PoUS,PoUB})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
 roundExamples=(evidence/Examples/Rounds/{Composition,Matrix,Period})
-executable=("${review[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subset}
+executable=("${implementation[@]}" "${legacy[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subset}
   evidence/Examples/Matrix/Period evidence/Examples/Integrated)
 core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
   "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
@@ -56,19 +52,9 @@ case "${1:-}" in
     files=("${basis[@]/%/.lean}" security/Definitions/*.lean security/Definitions/*/*.lean)
     ;;
   --security|--review)
-    if [[ "$1" == --review ]]; then
-      modules=("${review[@]}")
-    else
-      modules=("${shared[@]}" legacy/Laws)
-    fi
-    modules+=("${claims[@]}" "${workloads[@]}")
-    files=(security/Definitions/*.lean security/Definitions/*/*.lean security/Properties/*.lean
-      security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
-    if [[ "$1" == --review ]]; then
-      files+=(verity/**/*.lean legacy/*.lean)
-    else
-      files+=("${shared[@]/%/.lean}" legacy/Laws.lean)
-    fi
+    modules=("${implementation[@]}" "${claims[@]}" "${workloads[@]}")
+    files=(verity/**/*.lean security/Definitions/*.lean security/Definitions/*/*.lean
+      security/Properties/*.lean security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
     ;;
   --accounting|--proofs|"")
     modules=("${core[@]}")
