@@ -1,3 +1,4 @@
+import evidence.Examples.Rounds.Dataflow
 import evidence.Examples.Rounds.Period
 import evidence.Examples.Rounds.Private
 
@@ -80,6 +81,7 @@ private def exercise (label : String) (argument g : Protocol Input) : IO Unit :=
   IO.println s!"Round {label} passed projection, 64 honest runs and 64 changed-result cases"
 
 def _root_.main : IO Unit := do
+  Rounds.Examples.Flow.exercise
   Rounds.Examples.Declaration.exercise
   Rounds.Examples.Private.exercise
   let .ok g := combined | throw (IO.userError "direct build")

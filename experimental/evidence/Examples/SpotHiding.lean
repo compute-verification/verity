@@ -286,7 +286,7 @@ def base (next : Nat) (samples statement : List Nat) : Protocol Ask :=
 
 def protocol : Protocol Ask :=
   ⟨"prover", [], .ask .secret, fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2], false⟩ ::
-    spot "prover" "verifier" .secret .first .second (fun x _ => some [mask (!x.1) x.2.2]) base
+    spot "prover" "verifier" .secret (.first, 0) (.second, 1) (fun x _ => some [mask (!x.1) x.2.2]) base
 
 /-- The verifier's view when it decides: both stages of commitments, its
     two samples and the base argument's message. -/

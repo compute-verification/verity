@@ -20,7 +20,7 @@ private def experiment (b : Bool) (reply : Nat → Option Rounds.Message) :
 -- The reference function always sends zero. The arbitrary program
 -- can send its own input or echo a bit it has received.
 private def guessing (visible coin : Bool) : Rounds.Protocol Requests :=
-  [Rounds.challenge "V" [] (some [coin]),
+  [Rounds.challenge "V" [] (some [coin],1),
    ⟨"P", if visible then [0] else [], .none, fun _ _ => some [false], false⟩,
    Rounds.verdict "V" [0,1] fun xs => xs[0]? == xs[1]?]
 
@@ -86,7 +86,7 @@ theorem fresh (a b : Bool) :
 /-- Exercise both SPOT challenges and an independent attester inside the
     actual period builder. The base check here only compares four bits. -/
 private def combined (report : Option Bool) : Except String (Rounds.Protocol Requests) :=
-  let proof := Rounds.spot (I := Requests) "P" "V" (some ()) (some [true]) (some [false])
+  let proof := Rounds.spot (I := Requests) "P" "V" (some ()) (some [true],1) (some [false],1)
     (fun _ xs => some xs) (fun _ _ statement =>
       [Rounds.verdict "V" statement fun xs => xs == [[true],[true],[true],[false]]])
   let memory : Rounds.Protocol Requests :=
