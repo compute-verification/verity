@@ -79,15 +79,12 @@ esac
 argument=(security/Definitions/Argument security/Definitions/Protocols/Circuit)
 relation=(security/Proofs/Interact security/Proofs/Protocols/{Circuit,Embedding,Binding})
 sampled=(evidence/Examples/Circuit security/Proofs/Accounting/Compute/{Argument,Binding} evidence/Examples/Binding)
-# Flock's turns as Core rounds and the two-stage layout need no verifier package.
-standalone=(evidence/Constructions/Flock/{Interaction,Layout})
 case "${1:-}" in
   --definitions) modules+=("${argument[@]}") ;;
   --security|--review) modules+=("${argument[@]}" "${relation[@]}") ;;
-  --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${standalone[@]}")
-    files+=(evidence/Examples/{Circuit,Binding}.lean "${standalone[@]/%/.lean}") ;;
-  --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${standalone[@]}")
-    files+=("${standalone[@]/%/.lean}") ;;
+  --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}")
+    files+=(evidence/Examples/{Circuit,Binding}.lean) ;;
+  --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}") ;;
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()

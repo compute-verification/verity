@@ -1,8 +1,8 @@
 import Flock.RecVStar
 import evidence.Constructions.Flock.Plain
-import evidence.Constructions.Flock.Interaction
+import evidence.Constructions.Flock.Rounds
 
-/-! The verifier of the interaction in Interaction. It fixes the statement and
+/-! The verifier of the interaction in Rounds. It fixes the statement and
     the schedule before the first message, writes the session record from
     the messages it received and its own coins, and applies Plain.check,
     which runs `_root_.Flock.verify`. Nothing here reads a recorded session. -/

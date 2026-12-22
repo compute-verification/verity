@@ -1,7 +1,7 @@
 import Commitments.FV3
-import evidence.Constructions.Flock.Verifier.Session
-import evidence.Constructions.Flock.Verifier.Statement
-import evidence.Constructions.Flock.Verifier.TwoStage
+import evidence.Constructions.Flock.Session
+import evidence.Constructions.Flock.Statement
+import evidence.Constructions.Flock.Spot
 import Reference
 
 /-! Run Flock's interaction through Core on a session read from disk. The
@@ -12,7 +12,7 @@ open Lean (Json)
 open Verity Verity.Flock Verity.Flock.Argument
 open _root_.Flock (V hexOf unhex)
 
-namespace Driver
+namespace Run
 
 def fail {α : Type} (why : String) : IO α := throw (IO.userError why)
 def need (b : Bool) (why : String) : IO Unit := unless b do fail why
@@ -95,7 +95,7 @@ structure Checked where
   decision : List Rounds.Message → V Unit
 
 def flock (s : Setting) : Checked := ⟨protocol s,s.schedule.turns.length,decision s⟩
-def twoStageOf (r : SpotSetting) : Checked := ⟨r.protocol,r.last,r.decision⟩
+def twoStageOf (r : Registered) : Checked := ⟨r.protocol,r.last,r.decision⟩
 
 /-- The labelled output of the run. None is an absent verdict. -/
 def Checked.run (c : Checked) (sent : Sent) : V (Option Rounds.Message) := do
@@ -348,7 +348,7 @@ def filler : ByteArray := rowBytes (n := 1024) (fun _ => false) (fun _ => false)
 
 /-- What the verifier registers: the circuit's files, a public header of
     its population and the interaction for one instance. -/
-def registered (f : Files) : IO SpotSetting := do
+def registered (f : Files) : IO Registered := do
   let s ← get (settingOf f #[0])
   return ⟨f.circuit,f.partition,f.program,(← rowsOf f).header,ports,filler,s.profile.population/2,s.schedule⟩
 
@@ -409,7 +409,7 @@ def stage (dir out : System.FilePath) : IO Unit := do
   IO.FS.writeBinFile (out / "one.bin") chain.stageOne
   IO.println s!"Staged {chain.blocks} blocks: {chain.stageOne.size} bytes of stage-one commitments"
 
-def chain (r : SpotSetting) (out : System.FilePath) : IO Chain := do
+def chain (r : Registered) (out : System.FilePath) : IO Chain := do
   return ⟨r.blocks,← IO.FS.readBinFile (out / "chain.bin")⟩
 
 /-- The files Flock's prover reads for one child: the verifier's public
@@ -488,7 +488,7 @@ def spot (x : Session) : IO Unit := do
 /-- The statement Flock's own setup reads from the verifier's public file
     is the layout's statement for the selected child: the same slots,
     gates and commitments, in the same order. -/
-def sameStatement (r : SpotSetting) (t : Table) (L : TwoStage.Layout t.circuit) (one two : ByteArray)
+def sameStatement (r : Registered) (t : Table) (L : TwoStage.Layout t.circuit) (one two : ByteArray)
     (i : Fin L.blocks) (k : Fin L.children) (s : Setting) : IO Unit := do
   let flock := (← get (tableOf s)).chained
   need (flock.ids == [2*i.val+k.val]) "Flock claims another instance"
@@ -613,29 +613,29 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
   need (!Reference.gates t.circuit claimed wrong) "changed output"
   IO.println "Fails   for a changed output commitment, a reordered port and a changed output bit"
 
-end Driver
+end Run
 
 def main (args : List String) : IO Unit := do
   match args with
-  | ["witness",stage] => Driver.witness stage #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
-  | ["stage",dir,out] => Driver.stage dir out
-  | ["child",dir,out,i,k,to] => Driver.child dir out i.toNat! (if k == "1" then 1 else 0) false to
-  | ["again",dir,out,i,k,to] => Driver.child dir out i.toNat! (if k == "1" then 1 else 0) true to
-  | ["two-stage",dir,out,i,j] => Driver.twoStage dir out i.toNat! j.toNat!
+  | ["witness",stage] => Run.witness stage #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
+  | ["stage",dir,out] => Run.stage dir out
+  | ["child",dir,out,i,k,to] => Run.child dir out i.toNat! (if k == "1" then 1 else 0) false to
+  | ["again",dir,out,i,k,to] => Run.child dir out i.toNat! (if k == "1" then 1 else 0) true to
+  | ["two-stage",dir,out,i,j] => Run.twoStage dir out i.toNat! j.toNat!
   | stage::session::parts =>
-    let x ← Driver.load stage session
+    let x ← Run.load stage session
     for part in parts do
       match part with
-      | "honest" => Driver.honest x
-      | "replies" => Driver.replies x
-      | "frames" => Driver.frames x
-      | "coins" => Driver.coins x
-      | "unbound" => Driver.unbound x
-      | "commitments" => Driver.commitments x
-      | "circuits" => Driver.circuits x
-      | "spot" => Driver.spot x
+      | "honest" => Run.honest x
+      | "replies" => Run.replies x
+      | "frames" => Run.frames x
+      | "coins" => Run.coins x
+      | "unbound" => Run.unbound x
+      | "commitments" => Run.commitments x
+      | "circuits" => Run.circuits x
+      | "spot" => Run.spot x
       | _ =>
         match part.splitOn ":" with
-        | ["substitution",other,elsewhere] => Driver.substitution x other elsewhere
+        | ["substitution",other,elsewhere] => Run.substitution x other elsewhere
         | _ => throw (IO.userError s!"unknown part {part}")
   | _ => throw (IO.userError "usage: STAGE SESSION PART... | witness STAGE | stage STAGE OUT | child STAGE OUT I K TO | two-stage STAGE OUT I J")

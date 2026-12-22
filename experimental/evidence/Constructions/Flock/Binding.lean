@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Compute.Binding
-import evidence.Constructions.Flock.Verifier.Statement
+import evidence.Constructions.Flock.Statement
 
 /-! A checked two-stage layout meets the structural hypotheses of
     `Verity.Compute.two_stage_binding`. The first challenge selects one
