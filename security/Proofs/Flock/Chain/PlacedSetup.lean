@@ -17,10 +17,10 @@ flat tags and no public inputs, the form the executable sets its table up in.
   forced-zero rows (`zeroPos_blockH`).
 * `placed_of_setupHidden`: `Placed t (L.model regs)` for the accepted statement.
 
-Three conditions on the circuit remain hypotheses, each one the executable's map does not yet refuse or
-carry: the unit has one input group, so no input is cut from a wire (`inGroups.size = 1`); every leaf's word
-lies inside its row (`LeavesInRows`); and the unit net's input rows outside its ports are empty
-(`PaddingEmpty`), so that no input bit is free (`placed_padding`).
+Three conditions on the circuit are hypotheses here, all facts of a table the executable parses
+(`PlacedTable.lean`): the unit has one input group, so no input is cut from a wire (`inGroups.size = 1`);
+every leaf's word lies inside its row (`LeavesInRows`); and the unit net's input rows outside its ports are
+empty (`PaddingEmpty`), so that no input bit is free (`placed_padding`).
 -/
 
 set_option autoImplicit false
@@ -35,8 +35,45 @@ open Verity.Flock.Argument (Table)
 def wordPort (c : Circuit) (x : ℕ) : ℕ :=
   ((List.range (Typed.starts c).size).reverse.find? fun q => (Typed.starts c)[q]! ≤ x).getD 0
 
+/-- Rows hold consecutive words: an earlier row ends where or before a later one starts. -/
+theorem starts_mono (c : Circuit) {a b : ℕ} (hab : a < b) (hb : b < c.ports.size) :
+    (Typed.starts c)[a]! + c.ports[a]!.words ≤ (Typed.starts c)[b]! := by
+  have ha : a < c.ports.size := by omega
+  rw [Layout.starts_get c ha, Layout.starts_get c hb, getElem!_pos c.ports a ha]
+  have htake : ((c.ports.toList.take (a + 1)).map (·.words)).sum =
+      ((c.ports.toList.take a).map (·.words)).sum + c.ports[a].words := by
+    rw [List.take_add_one, List.map_append, List.sum_append, List.getElem?_eq_getElem (by simpa using ha)]
+    simp
+  rw [← htake]
+  have hsub : List.Sublist (c.ports.toList.take (a + 1)) (c.ports.toList.take b) := by
+    rw [show c.ports.toList.take (a + 1) = (c.ports.toList.take b).take (a + 1) by
+      rw [List.take_take, Nat.min_eq_left (by omega)]]
+    exact List.take_sublist _ _
+  exact List.Sublist.sum_le_sum (hsub.map _) fun _ _ => Nat.zero_le _
+
+/-- **The row holding a word is the one whose words span it.** -/
+theorem wordPort_eq (c : Circuit) {q x : ℕ} (hq : q < c.ports.size) (hlo : (Typed.starts c)[q]! ≤ x)
+    (hhi : x < (Typed.starts c)[q]! + c.ports[q]!.words) : wordPort c x = q := by
+  have hx : x < c.inWords := by
+    refine lt_of_lt_of_le hhi ?_
+    rw [Layout.starts_get c hq, getElem!_pos c.ports q hq, Layout.inWords_eq]
+    have htake : ((c.ports.toList.take (q + 1)).map (·.words)).sum =
+        ((c.ports.toList.take q).map (·.words)).sum + c.ports[q].words := by
+      rw [List.take_add_one, List.map_append, List.sum_append, List.getElem?_eq_getElem (by simpa using hq)]
+      simp
+    rw [← htake]
+    exact List.Sublist.sum_le_sum ((List.take_sublist _ _).map _) fun _ _ => Nat.zero_le _
+  obtain ⟨hq', hle, hlt⟩ := Layout.starts_find c (q := wordPort c x) hx rfl
+  rw [← getElem!_pos c.ports _ hq'] at hlt
+  by_contra hne
+  rcases Nat.lt_or_gt_of_ne hne with h | h
+  · have := starts_mono c h hq
+    omega
+  · have := starts_mono c h hq'
+    omega
+
 /-- **The input position a unit's input row copies**: bit `t` of a leaf on row word `x` is position
-`1 + 16 x + t`; a zero leaf's bits and the rows outside the ports have none. -/
+`1 + 16 x + t`; the rows outside the ports have none. -/
 def leafSource (c : Circuit) (u r : ℕ) : Option ℕ :=
   if r ∈ portBits c.unit.inGroups then
     if 0 ≤ (c.leavesIn.getD u #[])[portOf (portCols c.unit.inGroups) r]! then
@@ -109,11 +146,11 @@ theorem srcKey_source {c : Circuit} (C : CheckFacts c) (h1 : c.unit.inGroups.siz
 /-- **Leaves on word rows lie inside their rows**: every row holds all sixteen bits of each of its words, and
 every leaf's word is one of the rows' words. -/
 theorem leavesInRows {c : Circuit} (hw : ∀ p ∈ c.ports.toList, p.bits = 16 * p.words)
-    (hl : ∀ u < c.upv, ∀ j < (c.unit.inGroups.getD 0 default).bits.size,
+    (hl : ∀ u < c.upv, ∀ j < (c.unit.inGroups.getD 0 default).bits.size, 0 ≤ (c.leavesIn.getD u #[])[j]! →
       ((c.leavesIn.getD u #[])[j]!).toNat < c.inWords) : LeavesInRows c := by
-  intro u hu j hj _ t ht
+  intro u hu j hj h0 t ht
   obtain ⟨hq, hle, hlt⟩ := Layout.starts_find c (q := wordPort c ((c.leavesIn.getD u #[])[j]!).toNat)
-    (hl u hu j hj) rfl
+    (hl u hu j hj h0) rfl
   refine ⟨hq, ?_⟩
   rw [getElem!_pos c.ports _ hq, hw _ (Array.getElem_mem_toList hq)]
   omega
@@ -123,8 +160,19 @@ variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List 
 
 /-- **The unit net's input rows outside its ports are empty**: no free input bit. -/
 def PaddingEmpty (c : Circuit) : Prop :=
-  ∀ r < c.unit.inWords * WORD, r ∉ portBits c.unit.inGroups →
-    ∀ j, sparseEntry c.unit.a r j = 0 ∧ sparseEntry c.unit.b r j = 0
+  0 < c.upv → ∀ r < c.unit.inWords * WORD, r < c.unit.constPos → r ∉ portBits c.unit.inGroups →
+    c.unit.a.row r = #[] ∧ c.unit.b.row r = #[]
+
+/-- An empty row has no entries. -/
+theorem sparseEntry_empty {m : Sparse} {r : ℕ} (h : m.row r = #[]) (j : ℕ) : sparseEntry m r j = 0 := by
+  have hlen : m.len[r]! = 0 := by
+    have := congrArg Array.size h
+    simp only [Sparse.row, Array.size_map, Array.size_range, Array.size_empty, Array.getD_eq_getD_getElem?] at this
+    rw [getElem!_def]
+    cases hlr : m.len[r]? <;> simp_all
+  unfold sparseEntry
+  rw [hlen]
+  simp
 
 /-- **Δ adds nothing at a unit slot's input row outside the ports**, for a unit with only leaf inputs: its
 pairs are at slot constants, the rows' bits, leaf bits and wired port bits. -/
@@ -205,10 +253,18 @@ theorem delta_padding {st : Stmt} (L : FlockSoundness.Layout st) (F : UnitFacts 
 /-- **The block rows at a unit slot's input row outside the ports are zero**, in `A` and in `B`, where the
 unit net's rows there are empty. -/
 theorem placed_padding {st : Stmt} (L : FlockSoundness.Layout st) (F : UnitFacts tags st)
-    (h1 : st.c.unit.inGroups.size = 1) (hempty : PaddingEmpty st.c) {s₀ r : ℕ} (hs₀ : s₀ < st.c.unitRange.count)
-    (hr : r < st.c.unit.inWords * WORD) (hm : r ∉ portBits st.c.unit.inGroups) (x j : Fin (2 ^ st.c.kLog))
+    (h1 : st.c.unit.inGroups.size = 1) (hflat : st.c.tmpl = none) (hempty : PaddingEmpty st.c) {s₀ r : ℕ}
+    (hs₀ : s₀ < st.c.unitRange.count) (hr : r < st.c.unit.inWords * WORD)
+    (hm : r ∉ portBits st.c.unit.inGroups) (x j : Fin (2 ^ st.c.kLog))
     (hx : x.val = st.c.unitRange.slot s₀ + r) : placedA st x j = 0 ∧ placedB st x j = 0 := by
   have hb : r < 2 ^ st.c.unit.unitLog := lt_of_lt_of_le hr (L.fit st.c.unitNet).2
+  have hupv : 0 < st.c.upv := Nat.pos_of_ne_zero fun h0 => by
+    rw [L.unit_count, h0, Nat.mul_zero] at hs₀; omega
+  have hrc : r < st.c.unit.constPos := by
+    have := L.unit_at.in_le
+    rw [lunit_flat hflat] at this
+    omega
+  obtain ⟨hea, heb⟩ := hempty hupv r hr hrc hm
   have hd0 : deltaEntry st.da x.val j.val = 0 := by
     rw [hx, deltaEntry_eq_count, delta_padding L F h1 hs₀ hr hm]
     rfl
@@ -216,13 +272,13 @@ theorem placed_padding {st : Stmt} (L : FlockSoundness.Layout st) (F : UnitFacts
   · show rangesEntry st (slotEntryA st) x.val j.val + deltaEntry st.da x.val j.val = 0
     rw [hd0, add_zero, hx, L.rangesEntry_unit hs₀ hb]
     split
-    · exact (hempty r hr hm _).1
+    · exact sparseEntry_empty hea _
     · rfl
   · show rangesEntry st (slotEntryB st) x.val j.val + deltaEntry st.db x.val j.val = 0
     rw [L.delta_b, hd0, add_zero, hx, L.rangesEntry_unit hs₀ hb]
     split
     · show sparseEntry st.c.unit.b r _ + lookupEntry st.c.unit.lookup r _ = 0
-      rw [L.unit_lookup, (hempty r hr hm _).2]
+      rw [L.unit_lookup, sparseEntry_empty heb]
       rfl
     · rfl
 
@@ -239,6 +295,7 @@ theorem inputsCopy (ht : tags.typed = false) (hi : tags.isTmpl = false)
   have F := HiddenExec.flat_unitFacts ht h
   have hR := HiddenExec.unitRowsFlat ht h hout
   have hparse := (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).1
+  have hflat : st.c.tmpl = none := parse_tmpl_none ht (HiddenExec.setupHidden_parseC hi h)
   have hs₀ := L.slot_lt hg hu
   by_cases hm : r ∈ portBits st.c.unit.inGroups
   · have hxs : u * (st.c.unit.inWords * WORD) + r < st.c.upv * (st.c.unit.inWords * WORD) :=
@@ -276,8 +333,8 @@ theorem inputsCopy (ht : tags.typed = false) (hi : tags.isTmpl = false)
         exact absurd hlt hge
   · have hb : r < 2 ^ st.c.unit.unitLog := lt_of_lt_of_le hr (L.fit st.c.unitNet).2
     have hZ : ZeroRow (L.model regs) x :=
-      ⟨fun j => ((hR _ hs₀ r hb x j hx).1).trans (placed_padding Lf F h1 hempty hs₀ hr hm x j hx).1,
-        fun j => ((hR _ hs₀ r hb x j hx).2).trans (placed_padding Lf F h1 hempty hs₀ hr hm x j hx).2⟩
+      ⟨fun j => ((hR _ hs₀ r hb x j hx).1).trans (placed_padding Lf F h1 hflat hempty hs₀ hr hm x j hx).1,
+        fun j => ((hR _ hs₀ r hb x j hx).2).trans (placed_padding Lf F h1 hflat hempty hs₀ hr hm x j hx).2⟩
     rw [show leafSource st.c u r = none by unfold leafSource; rw [ite_eq_right hm], hZ.block_eq hz o]
     rfl
 
@@ -290,40 +347,5 @@ noncomputable def placed_of_setupHidden (ht : tags.typed = false) (hi : tags.isT
     (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table} (hr : Reads t st (leafSource st.c)) :
     Placed t (L.model regs) :=
   placed (parse_tmpl_none ht (HiddenExec.setupHidden_parseC hi h)) hr (inputsCopy ht hi h hout h1 hrows hempty L regs)
-
-end FlockChain
-
-namespace FlockChain
-
-open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Model FlockSoundness.Accounting
-open FlockSoundness.Discharge
-
-variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D Sl : Type} [Inhabited D]
-
-open Classical in
-/-- **Knowledge soundness of one plain Flock table for the statement the executable reads of it**: the table's
-block R1CS `I.S` is the accepted statement's (`hS`), and the verifier accepts while the extractor returns no
-witness of `t.statement l` with probability at most `ε_know(σ, reruns)`. -/
-theorem knowledge_sound_setupHidden {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags} {cf pf : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
-    {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
-    (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hout : Hidden.Any.OutRowsS st.c) (h1 : st.c.unit.inGroups.size = 1) (hrows : LeavesInRows st.c)
-    (hempty : PaddingEmpty st.c) (L : FlockSoundness.Layout st)
-    (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) (hS : I.S = L.model regs) {t : Table}
-    (hr : Reads t st (leafSource st.c))
-    (l : Security.Ports t.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m))
-    (hopen : RowsOpen (hS.symm ▸ placed_of_setupHidden ht hi h hout h1 hrows hempty L regs hr : Placed t I.S) l salt)
-    (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))
-      (Seed := Fin reruns → Coins (I.game H E Lf))
-      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E Lf) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun σ _ ev => prRuns (I.game H E Lf) σ reruns ev ≤ I.knowledgeError H E Lf σ reruns) :=
-  (rerun_sound_table hA H E Lf I _ l salt hopen reruns hK).knowledgeSound _ fun _ _ _ =>
-    Security.Extractor.reruns_rerunAll _ _ _ _
 
 end FlockChain

@@ -145,7 +145,7 @@ theorem bytesOf_get {get : ℕ → Option Rounds.Message} {n : ℕ} {messages : 
   obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hm
   obtain ⟨b, hb, hmb⟩ := mapM_get whole i (by simpa using hlt)
   rw [List.getElem_range] at hy
-  rw [List.getElem_modify_ne (Ne.symm h1)] at hb
+  have hb : toBytes messages[i] = some b := by simpa [List.getElem_modify, Ne.symm h1] using hb
   rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, hmb]
   simp [bytesOf, hy, hb]
 
