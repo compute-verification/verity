@@ -3,9 +3,15 @@ import security.Definitions.Finite
 
 namespace Verity.Security
 
+/-- The child argument must establish the exact statement selected by
+    its parent. A missing request cannot justify a positive verdict.
+    The experiment separately bounds the runs on which this fails. -/
+def Proves {S : Type} (request : Option S) (claim : S → Prop) (one : Prop) : Prop :=
+  one → ∃ s, request = some s ∧ claim s
+
 /-- All checks concern the same actual computation and the same explanation.
     A different declaration per check would give a different guarantee.
-    Every error counts the joint event in the original trial list. -/
+    Every error counts the joint event in the original list of runs. -/
 def Composition {Run C D I : Type} (runs : List Run) (one : Run → Prop)
     (actual : Run → C) (explain : Run → D) (checks : List I)
     (claim : I → C → D → Prop) (error : I → Nat) (hardware prohibited : C → Prop) : Prop :=

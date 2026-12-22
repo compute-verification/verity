@@ -49,7 +49,10 @@ def followedBy (a b : Protocol I) : Except String (Protocol I) := do
 
 /-- Every result must be exactly one bit. -/
 def andBits (xs : List Message) : Option Message :=
-  if xs.all (fun x => x.length == 1) then some [xs.all (· == [true])] else none
+  if xs.all (fun x => x.length == 1) then some [!xs.isEmpty && xs.all (· == [true])] else none
+
+def allOf (v : Party) (ids : List Nat) : Round I :=
+  ⟨v,ids,.none,fun _ => andBits,true⟩
 
 /-- Combining another party's outputs would release them. Such a
     disclosure must be explicit in the parent. In an open protocol,
@@ -57,7 +60,7 @@ def andBits (xs : List Message) : Option Message :=
 def conjunction (g : Protocol I) (v : Party) (n := 0) : Except String (Protocol I) := do
   unless g.valid n && !g.outputs.isEmpty do throw "expected verdicts"
   unless g.all (fun r => !r.output || r.party == v) do throw "private output"
-  return g.unmark ++ [⟨v, g.outputs.map (n + ·), .none, fun _ => andBits, true⟩]
+  return g.unmark ++ [allOf v (g.outputs.map (n + ·))]
 
 end Protocol
 end Rounds

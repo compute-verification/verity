@@ -1,6 +1,7 @@
 import verity.circuits.Evaluation
 import security.Definitions.Protocols.SPOT
 import security.Proofs.Causality
+import security.Proofs.Protocols.Commitment
 import security.Properties.SPOT
 
 set_option autoImplicit false
@@ -38,6 +39,20 @@ private theorem agree_inside (inside : D.Gate → Prop) (a w : D.Trace)
             exact ⟨i,rfl⟩⟩)).symm
       have e : a g = w g := choice.elim (fun h => Eq.trans h rhs.symm) id
       exact ⟨e,e.trans rhs⟩
+
+/-- Fix keys before the corresponding challenge. The same interpretation
+    works for every block and every other protocol reading these values.
+    Only the inputs and outputs of the selected block need openings. -/
+theorem committed_io {Key : Type} {opens : Key → Bool → Prop}
+    (binding : Commitment.Binding opens) :
+    ∃ read : Key → Option Bool, (∀ k x, read k = some x ↔ opens k x) ∧
+      ∀ (key : D.Gate → Key) (inside : D.Gate → Prop),
+        LocallyCorrect D eval (read ∘ key) inside ↔
+          ∃ t, (∀ g, D.boundary inside g → opens (key g) (t g)) ∧
+               ∀ g, inside g → D.correctAt eval t g := by
+  obtain ⟨read,h⟩ := binding.assignment
+  refine ⟨read,h,fun key inside => ?_⟩
+  simp only [LocallyCorrect,Function.comp_apply,h]
 
 variable (io : D.PartialTrace)
 

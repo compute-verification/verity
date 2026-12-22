@@ -22,7 +22,7 @@ module is the only place the standalone VEIL meets Flock; `Proofs.Veil.Sound` im
 
 ## Scope
 
-One masked repetition is `veil C (triple tr) (mask …)`: the prover sends the pads words `Ch, Cμ` (whole: the oracle
+One masked repetition is `veil (C.inner (triple tr)) (mask …)`: the prover sends the pads words `Ch, Cμ` (whole: the oracle
 idealization of their commitment); then Flock's masked rep runs (zerocheck, lincheck and opening on the pads `PA`, the
 padded level 0 on `P`, `final_c'`), every algebraic message `v + h`, ending with the clear verdict and seven rows affine in
 the pads; then the inner proof on those seven rows and the sacrifice's three. Its verdict is the clear verdict and the
@@ -32,9 +32,10 @@ The coupling: for every pad vector `h` with `h_ab = h_fa·h_fb`, unmasking each 
 a clear one, so the masked rep ends accepting with every row vanishing at `h` no more often than the clear rep
 (`repPad`) accepts. The bound's two terms enter at two places:
 
-* `C.error δ = (N + 3)/|F| + (1 − δ)^q`, in `veil_sound`, where the inner proof fails to name one pad vector `h` (the
-  unique decoding of `Ch`) at which the rows vanish and the product holds: BCIKS20's `N/|F|` when `Ch, Cμ` are far, the
-  sacrifice's, the batch's and `β`'s `1/|F|` each when they are close, and `(1 − δ)^q` for the queries.
+* `C.error δ = (N + 3)/|F| + (1 − δ)^q`, in `veil_sound` through `PadCode.inner_sound`, where the inner proof fails to
+  name one pad vector `h` (the unique decoding of `Ch`) at which the rows vanish and the product holds: BCIKS20's
+  `N/|F|` when `Ch, Cμ` are far, the sacrifice's, the batch's and `β`'s `1/|F|` each when they are close, and
+  `(1 − δ)^q` for the queries.
 * `padRepError = piopError + padMidLevelError + ligeritoError` (zerocheck, lincheck and opening; padded level 0 to
   level 1; the later levels), in `rep_sound_pad`, the clear rep's bound from a doomed start, applied through the coupling
   at the decoded `h`.
@@ -117,8 +118,8 @@ theorem innerGame_lin {s n : ℕ} (C : PadCode F s) (rows : Fin n → Discharge.
 `C`, is `ZkSession.repZK` at `C`'s parameters: the same messages, coins and verdict at every node. -/
 theorem veil_eq_repZK {s n : ℕ} (C : PadCode F s) (tr : Discharge.ZkSession.Triple s)
     (phase : Game ((Fin n → Discharge.ZkSession.Lin F s) × Bool)) :
-    veil C (triple tr) (phase.map rows) = Discharge.ZkSession.repZK C.dom s C.nP C.q C.pos tr phase := by
-  unfold veil Discharge.ZkSession.repZK
+    veil (C.inner (triple tr)) (phase.map rows) = Discharge.ZkSession.repZK C.dom s C.nP C.q C.pos tr phase := by
+  unfold veil Discharge.ZkSession.repZK PadCode.inner
   simp only [bind_eq, recv, bind_send, bind_ret, Game.map, Verity.Game.bind_assoc, rows, innerGame_lin]
 
 /-- **One masked Flock repetition is sound**: from a doomed start, at most the clear rep's error plus the inner proof's.
@@ -133,10 +134,11 @@ theorem rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedu
     (hdoom : RepDoomedW A S sch (padWits A sch t c₀ C₀) extra)
     {np : ℕ} (P : Discharge.ZkSession.Pads0 np e) (PA : Discharge.ZkSession.PadsA np)
     (tr : Discharge.ZkSession.Triple np) (C : PadCode F np) [NeZero (np + C.nP)] (δ : ℝ≥0) (hC : C.Valid δ) :
-    value (· = true) (veil C (triple tr) (mask A P PA tr S sch hm t c₀ r C₀ extra)) ≤
+    value (· = true) (veil (C.inner (triple tr)) (mask A P PA tr S sch hm t c₀ r C₀ extra)) ≤
       ENNReal.ofReal (padRepError sch (S.shape mPts) t e) + C.error δ :=
   have := hA.charTwo
-  veil_sound C δ hC (triple tr) _ _ fun h htr => (mask_coupled A hA P PA tr S sch hm t c₀ r C₀ extra h htr).trans
-    (rep_sound_pad A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom)
+  veil_sound _ (triple tr) _ _ (C.inner_sound δ hC (triple tr)) _ _ fun h htr =>
+    (mask_coupled A hA P PA tr S sch hm t c₀ r C₀ extra h htr).trans
+      (rep_sound_pad A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom)
 
 end Veil.Flock
