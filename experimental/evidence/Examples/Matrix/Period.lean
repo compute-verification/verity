@@ -2,7 +2,7 @@ import verity.runtime.Runtime
 import verity.protocols.accounting.network.Network
 import verity.protocols.accounting.memory.PoUS
 import verity.protocols.accounting.memory.PoUB
-import verity.protocols.proof.Recursion
+import evidence.Constructions.Recursion
 import evidence.Examples.Matrix.Run
 
 /- Complete CPU example. Use the existing circuit, arithmetic, row commitments
@@ -59,14 +59,12 @@ abbrev Proof := Expr Request → Expr (Witness → Thunk Answer) → Script Inpu
 
 def direct : Proof := fun req w => plain ((fun s _ => s) <$> req) w
 
-/-- Testing only. Disclose the sampled answer once and replay the inner
-    protocol with the actual challenge to open both commitments. -/
+/-- Testing only. Disclose the two replies and check their openings. -/
 def recursive : Except String Proof := do
   let inner := build (I := Inner) (plain (pure id) (pure id))
   let wrap ← Recursion.hide (J := Input) inner commit
-  return fun req w => wrap w (fun _ _ => ()) fun goal => do
-    let raw ← publish w
-    check ((fun g s r _ => g s (.pure r) (fun _ => ())) <$> goal <*> req <*> raw)
+  return fun req w =>
+    wrap w (fun _ _ => ()) (Recursion.disclose inner ((fun s _ => s) <$> req))
 
 def period (proof : Proof) : Script Input Unit := do
   let salt ← random 8
@@ -75,7 +73,7 @@ def period (proof : Proof) : Script Input Unit := do
   let req := (fun s d i => (⟨⟨s,d⟩,first i⟩ : Request)) <$> salt <*> roots <*> index
   check ((fun st reg => pinned reg st.declaration && valid st) <$> req)
   let witness := (fun st (w : Witness) => answer st (w.compute st.declaration.salt)) <$> req
-  parallel (proof req witness) (parallel memoryAccounting (networkAccounting roots))
+  parallelAll [proof req witness, memoryAccounting, networkAccounting roots]
 
 def inputs (setup : Store.Data) (w : Private) (resident : Store.Data)
     (clock : Store.Clocks) (net : Net) : ∀ p, Nat → Input p :=

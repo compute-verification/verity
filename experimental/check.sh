@@ -25,7 +25,7 @@ implementation=("${shared[@]}" verity/circuits/{Growth,Composition,Repeat} verit
   verity/commitments/Commitment verity/protocols/{Declaration,Verity,proof/Recursion}
   verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
 review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
-executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}
+executable=("${implementation[@]}" evidence/Constructions/{Opening,Recursion,Traffic,Flock/Frames,Subset,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run,Period} evidence/Examples/Integrated)
 core=("${executable[@]}" verity/runtime/Laws evidence/Examples/{Exchange,SPOT} verity/circuits/Codec
   "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}

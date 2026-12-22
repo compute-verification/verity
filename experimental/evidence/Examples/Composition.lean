@@ -1,5 +1,6 @@
 import verity.protocols.Sharing
 import verity.protocols.proof.SPOT
+import evidence.Constructions.Recursion
 import evidence.Examples.Integrated
 
 /- Two independent checks of one matrix product. Rows.encode is transparent.
@@ -163,6 +164,19 @@ private def compare (i : Fin 4) (j : Bool) (s : UInt8) (k : Fin 4)
     p.messages.toList.map (·.round) == [0,1,2,3,4,1,2,3,4] &&
     p.messages.toList.map (fun m => m.source.needs.map (·.id)) ==
       [[],[],[1],[],[1,3],[],[5],[],[5,7]]
+
+-- Recursion must preserve both pairs of simultaneous challenges and
+-- both pairs of simultaneous prover replies after sharing the first send.
+#guard
+  let commit : Commitment Unit 192 := fun _ {n} v _ j =>
+    if h : j.val < n then v ⟨_,h⟩ else false
+  (Recursion.hide (J := Input) combined commit).toOption.any fun wrap =>
+    let p := build (wrap (pure id) (fun _ _ => ()) (Recursion.disclose combined (pure id)))
+    (p.messages.toList.take 9).map (·.round) == [0,1,1,2,2,3,3,4,4] &&
+    [0,173].all fun s => (List.finRange 4).all fun i =>
+      [false,true].all fun j => (List.finRange 4).all fun k =>
+        let coins : Coins := [⟨2,sampleBits i⟩,⟨8,bits s⟩,⟨1,fun _ => j⟩,⟨2,sampleBits k⟩]
+        (play p coins).any (·.verdict == some true)
 
 -- An explicit abort in the base argument leaves the PoUW opening intact.
 #guard

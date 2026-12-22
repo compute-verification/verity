@@ -24,6 +24,8 @@ The verifier sees only the report. A [check](protocols/Spec.lean) contributes to
 
 **Composition.** The default is sequential. Each message takes one round. Add a network report after the three messages above and the sequence takes four rounds. If the report is independent, the parent can use [`parallel`](protocols/Composition.lean) to schedule it alongside the address challenge. The same four messages now take three rounds.
 
+Use `parallelAll` for a list of independent protocols. Use `parallelWith f a b` when the parent needs both results. It starts `a` and `b` together, combines the expressions they return with the pure function `f`, and resumes at the later finish. Combining expressions adds no message.
+
 **Visibility.** All sends in a round happen before any receives. The prover can use the address only in a later round. Of the earlier messages, each function can read only those it explicitly references. Validation checks that its sender had access to each one.
 
 **Periods.** A checkpoint closes a period. Place it after the parallel composition so the verdict covers all children. The compiler rejects a checkpoint inside either child. The next period can refer to earlier messages explicitly. Round numbers describe communication order. Measuring elapsed time requires a clock.
@@ -34,7 +36,7 @@ The verifier sees only the report. A [check](protocols/Spec.lean) contributes to
 2. The parent [composes](protocols/Composition.lean) those schedules. It decides when to overlap children, which messages to pass forward and when to close a period. A transformation such as [sharing](protocols/Sharing.lean) takes the finished schedule and returns another schedule.
 3. Before execution, [compile](runtime/Runtime.lean) checks routes and visibility, then selects one party's sends, receives and decisions. A party gets its private inputs at run time.
 
-A challenge remains identifiable even inside a helper. The runtime supplies fresh bits for that entry. Whether an earlier commitment had to be fixed before those bits were released is a property of the construction. Visibility checks alone cannot establish it.
+A challenge remains identifiable even inside a helper. The runtime supplies fresh bits for that entry. [Moving the issuer](runtime/Laws.lean) preserves the challenge’s address, width and round. It also makes the previous issuer a recipient. Whether an earlier commitment had to be fixed before those bits were released is a property of the construction. Visibility checks alone cannot establish it.
 
 ### How SPOT samples blocks
 
@@ -51,7 +53,7 @@ The parent can send a commitment once and pass its expression to each check. Eac
 
 When two children send the same message, the parent can apply [`share`](protocols/Sharing.lean) to their joint schedule. Each pass removes at most one simultaneous prover message to the verifier. Lean must prove the two computations equal on every input. All readers of the duplicate then read the retained message. Challenges stay separate.
 
-The [SPOT and PoUW example](../evidence/Examples/Composition.lean) finds the pair automatically. The search leaves user functions folded. If sharing one pair makes a second pair equal, the parent can supply the [equality proof](../evidence/Examples/Exchange.lean) for the next pass. Compile each party and construct its challenge tape from the final schedule. Earlier message addresses can change.
+The [SPOT and PoUW example](../evidence/Examples/Composition.lean) finds the pair automatically. The search leaves user functions folded. If sharing one pair makes a second pair equal, the parent can supply the [equality proof](../evidence/Examples/Exchange.lean) for the next pass. Compile each party and construct its challenge tape from the final schedule. If the parent kept a result `e` from `buildWith`, use `e.rename choice.address` after `share choice`. The [sharing laws](../security/Proofs/Protocols/Sharing.lean) cover these results as well as the scheduled checks.
 
 In the [matrix example](../evidence/Examples/Shared.lean), SPOT selects a row and then a tile. PoUW samples a first-column tile independently. PoUB checks a timed pass over the store.
 
@@ -77,7 +79,16 @@ Fix a shared value by the earliest deadline any check imposes. If a required inp
 
 The inference policy and SPOT can partition the same circuit differently. A PoUW **nomination** identifies a subcircuit by its path in the declaration, independently of either partition.
 
-[Recursion](protocols/proof/Recursion.lean) transforms a two-party protocol with public verifier challenges and one decision. It replaces each inner prover response with a [commitment](commitments/Commitment.lean). The outer argument must check the openings and the inner decision. The current outer check replays the reference prover on its private input to recover the responses. Compiling just the inner verifier with the committed responses as witnesses remains open.
+### Recursion
+
+[Recursion](protocols/proof/Recursion.lean) takes a two-party protocol with public verifier challenges and one decision. It preserves the rounds and replaces each prover reply with a [commitment](commitments/Commitment.lean). A reply can depend on challenges from earlier rounds only.
+
+The outer argument receives two functions.
+
+* **Verifier.** Given the issued challenges and commitments, check that every supplied reply opens its commitment. Evaluate the inner decision on those challenges and replies. The witness can supply bits only at the committed addresses.
+* **Reference prover.** Replay the inner prover to produce those replies. A developer can supply them another way.
+
+The [test argument](../evidence/Constructions/Recursion.lean) discloses the replies. A private construction still needs a proof system for this check and its own security argument.
 
 ## What runs
 

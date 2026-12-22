@@ -1,3 +1,4 @@
+import evidence.Constructions.Recursion
 import verity.protocols.proof.SPOT
 import verity.protocols.Verity
 import verity.protocols.Sharing
@@ -103,6 +104,31 @@ theorem timing (b : Bool) :
   checkReply echo later false b b && !checkReply echo together false b b &&
   !checkReply guess together false b true && checkReply guess together false b false &&
   checkReply guess together b b b
+
+section
+open Exchange
+
+-- The reference prover always guesses zero. A different prover can
+-- commit to one. It must open that very bit, and it cannot supply the coin.
+private def guessing : Exchange.Script (fun _ => Unit) Unit := do
+  let coin := random 1
+  let guess := publish (pure fun _ => Thunk.pure fun _ : Fin 1 => false)
+  let same ← parallelWith (fun c g => (fun x y _ => x 0 == y 0) <$> c <*> g) coin guess
+  check same
+
+#guard
+  let p := build guessing
+  let commit : Commitment Unit 1 := fun _ {n} v _ _ => if h : 0 < n then v ⟨0,h⟩ else false
+  (Recursion.hide (J := fun _ => Unit) p commit).toOption.any fun hide =>
+    let q := build (hide (pure id) (fun _ _ => ()) (Recursion.disclose (J := fun _ => Unit) p (pure id)))
+    q.messages.toList.map (·.round) == [0,0,1] &&
+    [false,true].all fun coin => [false,true].all fun guess => [false,true].all fun opening =>
+      let answer := fun (k : Key) => some (fun _ : Fin k.width => if k.id == 1 then guess else opening)
+      let a := withReplies q answer
+      (a.simulate [prover,verifier] (fun _ _ => ()) (fun _ _ => some fun _ => coin)).toOption.any
+        fun r => r.verdict == some (guess == opening && guess == coin)
+
+end
 
 /-- A message elsewhere in the schedule is unavailable to P. -/
 theorem private_send (b : Bool) :

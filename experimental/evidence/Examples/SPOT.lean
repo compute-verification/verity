@@ -1,4 +1,4 @@
-import verity.protocols.proof.Recursion
+import evidence.Constructions.Recursion
 import verity.circuits.Composition
 import verity.circuits.Repeat
 import verity.protocols.Verity
@@ -71,15 +71,15 @@ private def run (p : Protocol (fun _ => Bool) verifier) (a b r : Bool) : Option 
   let result ← (p.simulate [prover,verifier] (fun _ _ => r) (fun _ => coins)).toOption
   result.verdict
 
--- Reuse the entire protocol as the inner proof. The outer test discloses
--- the private bit. All reply sizes fit in eight bits in this example.
+-- Alter only the openings in the outer proof, after the commitments.
 private def recursive (inner : Protocol (fun _ => Bool) verifier) (alter : Bool) :=
   Recursion.hide (J := fun _ => Bool) inner
     (width := 8) (B := Unit) (fun _ {n} v _ j =>
       if h : j.val < n then v ⟨_,h⟩ else false) |>.map fun hide =>
-    build (hide (pure id) (fun _ _ => ()) fun goal => do
-      let bit ← publish (pure fun x => .pure fun _ : Fin 1 => x ^^ alter)
-      check ((fun g w s => g s (w 0) (fun _ => ())) <$> goal <*> bit))
+    build (hide (pure id) (fun _ _ => ()) fun verify answers =>
+      let change := fun (f : Bool → Recursion.Replies) x k =>
+        (f x k).map fun v i => v i ^^ alter
+      Recursion.disclose inner (pure id) verify (change <$> answers))
 
 #guard [false,true].all fun a => [false,true].all fun b => [false,true].all fun r =>
   [false,true].all fun change =>
