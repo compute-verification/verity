@@ -19,7 +19,8 @@ drawn apart: each selected statement's run reads its own.
 * `Instance`: what one selected statement fixes, and what Flock's theorem asks of it.
 * `two_stage_sound`: the bound of SPOT's theorem with `⌊ε_know · |Ω|⌋` charged to each selected child.
 * `Selects`: that the instances are Flock's tables for the selected children of a chain's layout.
-* `two_stage_chain`: `two_stage_sound` at the checked layout of a chain of sixteen pairs.
+* `two_stage_chain`: `two_stage_sound` at the checked layout of a chain of sixteen pairs, and
+  `two_stage_table` at a table whose layout the verifier accepts.
 
 This module is a root of its own, outside `Proofs.Flock.Chain`: the deployed tree's `Verity.SamplingDesign`
 (`Definitions.Core.Draw`) and Core's (`verity.protocols.proof.Sampling`) share a name, so a module importing Core's
@@ -328,41 +329,80 @@ def reading (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.str
       a sound
 
 open Classical in
+/-- **What two-stage SPOT over Flock concludes at a chain's layout**, for a prover and `reruns` reruns.
+There is one extractor of exactly `reruns` reruns such that, over both samples and every instance's live
+coins and extractor seed, each point once, `Extracted.Bounded` holds of what it returns: the harm is one
+incorrect block or more at the extracted stage-one trace, the coverage's rate is 31 of 32, and
+`⌊ε_know · |Ω|⌋` is charged to the argument for each pair of samples and selected child, at the child's
+instance and the prover's reply function for it. -/
+def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
+    (read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
+    [Fintype Q] (reruns : ℕ) : Prop :=
+  ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
+      Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
+    (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
+    let L := layout c blocks r₁
+    let y := read.extracted E fun w j ω =>
+      Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+    let accepted := fun u : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) =>
+      Sampled.accepts (design L) (fun st out => Accepted (F (key st)).setting out) ()
+        (Sampled.run (design L) (fun prover ω st => Instance.run F prover ω (key st)) p
+          (verifier id (u.1.1, u.1.2, u.2.1)) ())
+    y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
+      (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) accepted
+      (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
+        ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+            (p.base w.1 w.2 j) *
+          Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum
+
 /-- **Two-stage SPOT over Flock at a chain's layout.** For a well-formed chain of sixteen pairs of
 instances, its layout if `check` passes, a prover's two commitment messages and one reply function of
 Core's rounds for each selected child, and finitely many instances that are Flock's tables for the selected
-children (`Selects`): over both samples and every instance's live coins and extractor seed,
-`Extracted.Bounded` holds of what Flock's extractor returns, with one incorrect block or more as the harm,
-31 of 32 as the coverage's rate, and `⌊ε_know · |Ω|⌋` charged to the argument for each pair of samples and
-selected child. What is not proved: `Selects`, and each instance's `simulates`. Each instance's `scope`,
-`placed` and `opens` are the caller's: `premises_of_setting` (`Chain/RunPremises.lean`) proves them from the
-executable's accepts, in an environment this module cannot import, because it holds the deployed tree's
-`Verity.SamplingDesign` and this one Core's. -/
+children (`Selects`): `Bound`. What is not proved: `Selects`, and each instance's `simulates`. Each
+instance's `scope`, `placed` and `opens` are the caller's: `premises_of_setting` (`Chain/RunPremises.lean`)
+proves them from the executable's accepts, in an environment this module cannot import, because it holds
+the deployed tree's `Verity.SamplingDesign` and this one Core's. -/
 theorem two_stage_chain (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride)
     (ok : (layout c blocks r₁).check = true) (sixteen : blocks = 16) [Fintype Q] (reruns : ℕ)
     (positive : 1 ≤ reruns)
     (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask))
-    (sel : Selects F key r₁ p.first p.second) :
-    ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-        Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
-      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
-      let L := layout c blocks r₁
-      let y := (reading wf small sel).extracted E fun w j ω =>
-        Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      let accepted := fun u : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) =>
-        Sampled.accepts (design L) (fun st out => Accepted (F (key st)).setting out) ()
-          (Sampled.run (design L) (fun prover ω st => Instance.run F prover ω (key st)) p
-            (verifier id (u.1.1, u.1.2, u.2.1)) ())
-      y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
-        (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) accepted
-        (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
-          ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-              (p.base w.1 w.2 j) *
-            Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum :=
+    (sel : Selects F key r₁ p.first p.second) : Bound p (reading wf small sel) reruns :=
   two_stage_sound ((layout c blocks r₁).coverage_pairs sixteen rfl) F reruns positive key
     (design (layout c blocks r₁)) () (fun _ _ => rfl) p (reading wf small sel)
     ((layout c blocks r₁).refinement (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
     ((layout c blocks r₁).tables (Verity.Flock.Argument.first _ p.first) (second _ p.second) ok)
+
+/-! ## At a registered table -/
+
+/-- The second row of a table: the input of an instance that is not its first port. -/
+def middle (t : Table) : List ℕ := (t.rows.map (·.gates)).getD 1 []
+
+/-- **A table whose layout the verifier accepts is a well-formed chain**, and the layout is the chain's. -/
+theorem chain_of_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.population / 2)))}
+    (registered : t.layout = .ok L) :
+    t.chain.wellFormed = true ∧ (∀ p ∈ middle t, p < t.chain.wiring.stride) ∧
+      L = layout t.chain (t.population / 2) (middle t) := by
+  obtain ⟨same, wf, -, r, rows, small⟩ := Table.layout_eq registered
+  have mid : middle t = r := by simp [middle, rows]
+  rw [mid]
+  exact ⟨wf, small, by rw [same, rows]⟩
+
+/-- **Two-stage SPOT over Flock at a registered table.** The verifier accepts the table's layout `L`,
+`L.check` passes and the table has sixteen pairs of instances. Then for every prover and finitely many
+instances that are Flock's tables for the selected children (`Selects` at the table's chain): `Bound`.
+What is not proved: `Selects`, which holds facts of the registration of each selected child, and each
+instance's `simulates`. -/
+theorem two_stage_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.population / 2)))}
+    {key : CircuitStatement (t.chain.circuit (2 * (t.population / 2))) rowCommitment → Q}
+    (registered : t.layout = .ok L) (ok : L.check = true) (sixteen : t.population / 2 = 16) [Fintype Q]
+    (reruns : ℕ) (positive : 1 ≤ reruns)
+    (p : Prover ByteArray (Fin (t.population / 2)) ByteArray (Fin 2)
+      (layout t.chain (t.population / 2) (middle t)).design.Child (Rounds.Reply Ask))
+    (sel : Selects F key (middle t) p.first p.second) :
+    Bound p (reading (chain_of_table registered).1 (chain_of_table registered).2.1 sel) reruns :=
+  two_stage_chain _ _ ((chain_of_table registered).2.2 ▸ ok) sixteen reruns positive p sel
 
 end Layout
 
