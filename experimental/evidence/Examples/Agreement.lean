@@ -19,21 +19,33 @@ theorem pinnedInputs (d : Commitments) (reg : Registration) (eq : right reg = re
   simpa only [word_pack,get_ofFn] using e.symm
 
 theorem workProduct (d : Commitments) (xs : List Message) (ok : checkWork batch.positions d xs = true) :
-    ∃ (s f a r : Message) (q : Bits 2) (i : Fin 4),
+    ∃ (s f a r : Message) (q : Bits 2) (i : Fin 4) (salt : Bits 8) (formed : Bits 64),
       xs = [s,f,a,r] ∧ unpack 2 a = some q ∧ batch.positions[(first q).val]? = some i ∧
-        value (outputRoot d i) = result (operands d) i := by
+      unpack 8 s = some salt ∧ unpack 64 f = some formed ∧
+      value (Verity.word (n := 4) formed i) = (Pearl.honest salt (byte ∘ operands d) i).1 ∧
+      value (outputRoot d i) = result (operands d) i := by
   unfold checkWork at ok
   split at ok <;> try contradiction
   rename_i s f a r
   split at ok <;> try contradiction
   rename_i salt formed i reply eq
+  have tileEq := of_decide_eq_true (Bool.and_eq_true_iff.mp ok).2
   have product := Pearl.checkTile_correct (Bool.and_eq_true_iff.mp ok).2
   have words := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).1
   simp only [bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at eq
-  obtain ⟨_,_,_,_,q,hq,j,pick,_,_,_,_,rfl,_⟩ := eq
-  refine ⟨s,f,a,r,q,j,rfl,hq,pick,?_⟩
+  obtain ⟨_,hs,_,hf,q,hq,j,pick,_,_,rfl,rfl,rfl,_⟩ := eq
+  refine ⟨s,f,a,r,q,j,_,_,rfl,hq,pick,hs,hf,?_⟩
   have same (k : Fin 6) := congrArg (unpack 16) (eq_of_beq (words k (List.mem_finRange _)))
   simp only [unpack_ofFn,Option.some.injEq] at same
+  constructor
+  · have raw := congrArg Prod.fst tileEq
+    simp only [Function.comp_apply] at raw
+    rw [← same 4] at raw
+    refine raw.trans ?_
+    apply congrArg (fun x => (Pearl.tile _ j x).1)
+    funext k
+    apply congrArg value
+    simpa only [Fin.addCases_left,Function.comp_apply] using (same (k.castAdd 2)).symm
   simp only [Function.comp_apply] at product
   rw [← same 5,← same 0,← same 1,← same 2,← same 3] at product
   exact product
@@ -92,29 +104,35 @@ private theorem measured {X : Type} {n : Nat} (t : RunInputs Input n) {m : Histo
   simp only [h,Option.bind_some] at read
   exact ⟨x,got,_,rest,by simpa [onStatement,read] using ok⟩
 
+/-- Facts established together by one decision. -/
+structure Checks {n : Nat} (t : RunInputs Input n) (m : History) (d : Commitments) : Prop where
+  played : Program.play direct "P" t.input t.reply = .ok m
+  declared : m[0]?.join.bind readCommitments = some d
+  spot : passes m [2,7,12,15,18] (checkFrames d)
+  work : passes m [4,9,13,16] (checkWork batch.positions d)
+  policy : Security.Within circuit (fun g => (registeredAt g).isSome = true)
+    (fun g => (⟨g.val % 4 / 2,by omega⟩ : Fin 2)) 4 2
+  registration : ∃ reg, t.input 3 Input.registration = some reg ∧
+    Security.Registered reg (fun i : Fin 8 => registeredAt (i.castAdd 8)) (inputRoot d)
+  stored : m[5]?.join.bind readStore = some (operands d)
+  firstRead : timed t m 23 (.read 0) [10,17] (checkRead 0) (operands d)
+  secondRead : timed t m 30 (.read 1) [26,28] (checkRead 1) (operands d)
+  bandwidth : timed t m 29 .pass [14,20,25,27] checkPass (operands d)
+  link : ∃ obs, t.input 6 Input.traffic = some obs ∧
+    let window := Link.release 2 (some []) obs
+    window.carry.isSome = true ∧ window.grid = Link.scheduled d
+
+theorem decisionIndex : decision direct "P" "V" 0 = some 36 := by with_unfolding_all rfl
+
 set_option maxRecDepth 2048 in
 /-- The schedule numbers below belong to the compiled example. The proof
     checks each function and each dependency against the actual rounds. -/
 theorem agreement {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool)
     (P : Program Op n) (t : RunInputs Input n)
     (yes : (observe eval direct "P" "V" 0 P t).verdict = some true) :
-    ∃ m d, Program.play direct "P" t.input t.reply = .ok m ∧ m[0]?.join.bind readCommitments = some d ∧
-      passes m [2,7,12,15,18] (checkFrames d) ∧
-      passes m [4,9,13,16] (checkWork batch.positions d) ∧
-      Security.Within circuit (fun g => (registeredAt g).isSome = true)
-        (fun g => (⟨g.val % 4 / 2,by omega⟩ : Fin 2)) 4 2 ∧
-      (∃ reg, t.input 3 Input.registration = some reg ∧
-        Security.Registered reg (fun i : Fin 8 => registeredAt (i.castAdd 8)) (inputRoot d)) ∧
-      m[5]?.join.bind readStore = some (operands d) ∧
-      timed t m 23 (.read 0) [10,17] (checkRead 0) (operands d) ∧
-      timed t m 30 (.read 1) [26,28] (checkRead 1) (operands d) ∧
-      timed t m 29 .pass [14,20,25,27] checkPass (operands d) ∧
-      ∃ obs, t.input 6 Input.traffic = some obs ∧
-        let window := Link.release 2 (some []) obs
-        window.carry.isSome = true ∧ window.grid = Link.scheduled d := by
+    ∃ m d, Checks t m d := by
   obtain ⟨j,m,atDecision,ran,one⟩ := positive eval P t yes
-  have pos : decision direct "P" "V" 0 = some 36 := by with_unfolding_all rfl
-  have : j = 36 := Option.some.inj (atDecision.symm.trans pos)
+  have : j = 36 := Option.some.inj (atDecision.symm.trans decisionIndex)
   subst j
   have v : ("V" : Party) ≠ "P" := by decide
   have top := conjuncts t ran v (ids := [1,8,11,21,24,35]) (label := true) (by with_unfolding_all rfl) one

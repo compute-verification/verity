@@ -108,9 +108,4 @@ def Timed (elapsed : Z → Nat) (limit : Nat) : Prop :=
 
 end Pass
 
-/-- Two runs with the same replies and the same answers before round k. -/
-def Agree {n : Nat} (k : Nat) (t u : RunInputs I n) : Prop :=
-  ∀ i, i < k → t.reply i = u.reply i ∧
-    ∀ {p : Party} {α : Type} (request : I p α), t.input i request = u.input i request
-
 end Verity.Properties.PoUB

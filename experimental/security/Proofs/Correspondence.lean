@@ -2,6 +2,12 @@ import security.Definitions.Correspondence
 import verity.circuits.Query
 namespace Verity
 variable {W G I : Type}
+
+/-- Read a subtuple at the very same sources, including repeated uses. -/
+theorem Materialized.project {J : Type} {τ : G → Bool} {x : I → Bool} {src : I → Option G}
+    (seen : Materialized τ x src) (pick : J → I) : Materialized τ (x ∘ pick) (src ∘ pick) :=
+  fun j => seen (pick j)
+
 /-- Give a matched bit its mathematical meaning on the same runs.
     The position and the actual source must each work across the family.
     A proof about a declared equation cannot upgrade source eligibility. -/
