@@ -29,7 +29,11 @@ def reruns : Extractor C T W → Nat
 
 end Extractor
 
-variable {Statement Witness Prover Verifier Coins Tape Seed Transcript : Type}
+universe u
+variable {Statement Witness Verifier Coins Tape Seed Transcript : Type}
+-- A prover may live in any universe: an arbitrary reply function of a
+-- round-based protocol quantifies over the protocol's round type.
+variable {Prover : Type u}
 
 /-- On each related pair, the honest prover with randomness ρ convinces
     the honest verifier with coins c, except within the bound. -/

@@ -3,6 +3,7 @@ import Proofs.Flock.Chain.Extract
 import Proofs.Flock.Chain.Sound
 import Proofs.Flock.Chain.Knowledge
 import Proofs.Flock.Chain.Salted
+import Proofs.Flock.Chain.SaltedCode
 import Proofs.Flock.Chain.Uniform
 import Proofs.Flock.Chain.Collisions
 import Proofs.Flock.Chain.Code
