@@ -1,5 +1,6 @@
 import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Claims.Complete.Json.Decode
+import Proofs.Flock.Claims.Complete.Json.Stmt
 import Proofs.Flock.Claims.Bridge.Custody
 import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
 
@@ -168,5 +169,142 @@ theorem elementOf_bits {msg : Message} {B : ByteArray} (hB : toBytes msg = some 
     rfl
   unfold elementOf
   rw [key]
+
+/-! ## The record as a value -/
+
+section Value
+
+open Lean (Json)
+open _root_.Flock (canon)
+open _root_.Flock
+open FlockComplete (hexJ)
+open FlockComplete.JsonRT
+open Claims.Json (Same Good)
+
+variable (s : Setting) (m : Array ByteArray)
+
+/-- Element `i` of a byte string as the record writes it: its sixteen bytes, most significant first. -/
+def chunk (b : ByteArray) (i : ℕ) : ByteArray := ⟨(b.extract (16 * i) (16 * i + 16)).data.reverse⟩
+
+theorem chunk_size {b : ByteArray} {i : ℕ} (h : i < b.size / 16) : (chunk b i).size = 16 := by
+  show (b.extract (16 * i) (16 * i + 16)).data.reverse.size = 16
+  rw [Array.size_reverse, ByteArray.size_data, ByteArray.size_extract]
+  omega
+
+/-- The elements of a byte string as the record writes them. -/
+def elementsJ (b : ByteArray) : Json := .arr ((Array.range (b.size / 16)).map fun i => hexJ (chunk b i))
+
+/-- Round `k` of repetition `r`, of `n` coins. -/
+def roundL (r k n : ℕ) : List (String × Json) :=
+  [("k", Lean.toJson k), ("n", Lean.toJson n), ("msg", hexJ (m.getD (s.schedule.place r k) .empty)),
+    ("msg_len", Lean.toJson (m.getD (s.schedule.place r k) .empty).size),
+    ("msg_sha512", hexJ (Sha512.hash (m.getD (s.schedule.place r k) .empty))),
+    ("coins", elementsJ (m.getD (s.schedule.place r k + 1) .empty))]
+
+/-- Repetition `r`'s stream. -/
+def streamL (r : ℕ) : List (String × Json) :=
+  [("stream", .str s!"{s.profile.files.tags.table}/rep{r}"), ("parent", .str ""),
+    ("label", .str (s.spec.domain s.profile.files.tags.table r)), ("at", Lean.toJson 0),
+    ("root_sha512", hexJ (Sha512.hash (m.getD 2 .empty))),
+    ("rounds", .arr (s.schedule.plan.toArray.mapIdx fun k n => Json.mkObj (roundL s m r k n)))]
+
+/-- The link: the root, the two link points and their values. -/
+def linkL : List (String × Json) :=
+  [("mode", .str "exchange"), ("sigma", hexJ s.spec.sigma),
+    ("root_b", .mkObj [(s.profile.files.tags.table, hexJ (m.getD 2 .empty))]),
+    ("root_b_sha512", .mkObj [(s.profile.files.tags.table, hexJ (Sha512.hash (m.getD 2 .empty)))]),
+    ("root_f", hexJ s.spec.sigma), ("root_f_sha512", hexJ (Sha512.hash s.spec.sigma)),
+    ("publics", .mkObj []), ("publics_sha512", .mkObj []),
+    ("points", .arr #[elementsJ ((m.getD 3 .empty).extract 0 (16 * s.spec.mPts)),
+      elementsJ ((m.getD 3 .empty).extract (16 * s.spec.mPts) (2 * (16 * s.spec.mPts)))]),
+    ("y", elementsJ (m.getD 4 .empty))]
+
+/-- The record `record s` writes, `hello` the verifier's Hello with the prover's nonce. -/
+def recordL (proofs : Array ByteArray) (hello : String) : List (String × Json) :=
+  [("kind", .str "flock-live-session/v1"), ("aborted", .null), ("hello", .str hello),
+    ("coin_tree", .mkObj [("root", hexJ ((m.getD 1 .empty).extract 0 64)), ("key", hexJ ((m.getD 1 .empty).extract 64 320)),
+      ("nonce", hexJ (m.getD 0 .empty)), ("spec", (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table]).toJson)]),
+    ("config", .mkObj [("require_link", .bool true)]), ("link_mode", .str "exchange"),
+    ("link", .mkObj (linkL s m)),
+    ("link_sha512", hexJ (Sha512.hash (s.spec.sigma ++ m.getD 2 .empty ++ m.getD 3 .empty ++ m.getD 4 .empty))),
+    ("proof_sha512", .arr (proofs.mapIdx fun r b =>
+      .mkObj [("stream", .str s!"{s.profile.files.tags.table}/rep{r}"), ("sha512", hexJ (Sha512.hash b))])),
+    ("streams", .arr (#[0, 1].map fun r => Json.mkObj (streamL s m r))), ("unit_draw", s.sample)]
+
+/-- `record s` is the canonical text of `recordL`. -/
+theorem record_eq (proofs : Array ByteArray) :
+    record s m proofs =
+      canon (s.hello.setObjVal! "coins"
+        (((s.hello.getObjVal? "coins").toOption.getD .null).setObjVal! "nonce" (hexJ (m.getD 0 .empty)))) >>=
+        fun hello => canon (.mkObj (recordL s m proofs hello)) := rfl
+
+theorem roundL_distinct (r k n : ℕ) : Distinct (roundL s m r k n) := by simp [roundL]
+
+theorem streamL_distinct (r : ℕ) : Distinct (streamL s m r) := by simp [streamL]
+
+theorem linkL_distinct : Distinct (linkL s m) := by simp [linkL]
+
+theorem recordL_distinct (proofs : Array ByteArray) (hello : String) : Distinct (recordL s m proofs hello) := by
+  simp [recordL]
+
+theorem good_elementsJ (b : ByteArray) : Good (elementsJ b) :=
+  .arr fun x hx => by
+    obtain ⟨i, -, rfl⟩ := Array.mem_map.1 hx
+    exact .str _
+
+theorem plain_elementsJ (b : ByteArray) : Plain (elementsJ b) :=
+  .arr fun x hx => by
+    obtain ⟨i, -, rfl⟩ := Array.mem_map.1 hx
+    exact .str _
+
+theorem good_arr_mapIdx {α : Type} (a : Array α) (f : ℕ → α → Json) (h : ∀ k x, Good (f k x)) :
+    Good (.arr (a.mapIdx f)) :=
+  .arr fun x hx => by
+    obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hx
+    rw [Array.getElem_mapIdx]
+    exact h _ _
+
+theorem good_one (k : String) {v : Json} (h : Good v) : Good (.mkObj [(k, v)]) :=
+  good_mkObj (by simp) (good_cons h good_nil)
+
+theorem good_roundL (r k n : ℕ) : Good (.mkObj (roundL s m r k n)) :=
+  good_mkObj (roundL_distinct s m r k n) (good_cons (good_toJson _) (good_cons (good_toJson _) (good_cons (.str _)
+    (good_cons (good_toJson _) (good_cons (.str _) (good_cons (good_elementsJ _) good_nil))))))
+
+theorem good_streamL (r : ℕ) : Good (.mkObj (streamL s m r)) :=
+  good_mkObj (streamL_distinct s m r) (good_cons (.str _) (good_cons (.str _) (good_cons (.str _)
+    (good_cons (good_toJson 0) (good_cons (.str _)
+      (good_cons (good_arr_mapIdx _ _ fun k n => good_roundL s m r k n) good_nil))))))
+
+theorem good_linkL : Good (.mkObj (linkL s m)) :=
+  good_mkObj (linkL_distinct s m) (good_cons (.str _) (good_cons (.str _) (good_cons (good_one _ (.str _))
+    (good_cons (good_one _ (.str _)) (good_cons (.str _) (good_cons (.str _) (good_cons (good_mkObj (by simp) good_nil)
+      (good_cons (good_mkObj (by simp) good_nil) (good_cons (.arr (by simp [good_elementsJ]))
+        (good_cons (good_elementsJ _) good_nil))))))))))
+
+theorem good_coinSpec (c : _root_.Flock.CoinTree.Spec) : Good c.toJson :=
+  good_mkObj (by simp) (good_cons (good_toJson _) (good_cons (good_toJson _) (good_cons (.str _)
+    (good_cons (good_arr_strs _) good_nil))))
+
+theorem good_recordL (proofs : Array ByteArray) (hello : String) (hgood : Good s.sample) :
+    Good (.mkObj (recordL s m proofs hello)) :=
+  good_mkObj (recordL_distinct s m proofs hello) (good_cons (.str _) (good_cons .null (good_cons (.str _)
+    (good_cons (good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _) (good_cons (.str _)
+      (good_cons (good_coinSpec _) good_nil)))))
+    (good_cons (good_one _ (.bool true)) (good_cons (.str _) (good_cons (good_linkL s m) (good_cons (.str _)
+      (good_cons (good_arr_mapIdx _ _ fun r b => good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _) good_nil)))
+        (good_cons (.arr (by simp [good_streamL])) (good_cons hgood good_nil)))))))))))
+
+/-- The decoder reads the record's elements back as the elements of their bytes. -/
+theorem f128s_elementsJ (b : ByteArray) :
+    Record.f128s ((Array.range (b.size / 16)).map fun i => hexJ (chunk b i)) =
+      .ok ((Array.range (b.size / 16)).map fun i => f128OfBytes (chunk b i)) := by
+  unfold Record.f128s
+  rw [array_mapM_ok_of _ _ ((Array.range (b.size / 16)).map fun i => f128OfBytes (chunk b i)) (by simp)
+    fun i h₁ h₂ => ?_]
+  simp only [Array.getElem_map, Array.getElem_range, hexJ, Json.getStr?]
+  exact f128OfHex_hexOf (chunk_size (by simpa using h₁))
+
+end Value
 
 end FlockChain
