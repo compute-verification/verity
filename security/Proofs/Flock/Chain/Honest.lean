@@ -1,6 +1,7 @@
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Flock.Chain.Path
-import Proofs.Flock.Chain.Table
+import Proofs.Flock.Chain.SaltedCode
+import Proofs.Flock.Chain.RefineSound
 import security.Proofs.Argument
 import evidence.Constructions.Flock.Statement
 
@@ -24,8 +25,13 @@ the same simulation in the other direction (`Sim.prob_le` bounds every live prov
   tape. The simulation adds nothing to `δ`.
 * `path_law_of_live`: if the honest live prover's transcript is, in law over its tape, a reading of a view,
   so is the simulated prover's, by the composed reading. This is the premise `hreal` of `shvzk_of_views`.
-* `tableSim`, `complete_table`: the plain table `tableC` at the deployed simulation `simTable`, for the
-  table's own relation, its block R1CS (`Model.Statement.Satisfies`).
+* `RunComplete`, `complete_run`: **completeness at Core's run.** `RunComplete` says the honest reply function
+  of the Flock rounds makes `Rounds.Protocol.interact (protocol s)` return the verdict one except with
+  probability `δ` over the live coins, at a first message of the verifier. It is the one gap. From it the
+  table game rejects the strategy the code refinement gives that reply function (`Scope.strategy`, the one
+  `code_refines` bounds) with probability at most `δ`: `RunComplete.liveProver` is the `LiveProver`.
+* `tableSim`, `complete_table`: the table game under any leaf scheme (`PlainTable.gameL`, salted `hm96` leaves
+  or `Leaf.plain`) at the deployed simulation, for the table's own relation, its block R1CS.
 * `Filled`, `complete_table_statement`: the same for the statement the running verifier checks,
   `Table.statement` (`evidence/Constructions/Flock/Statement.lean`), pulled back along a fill
   (`Security.Complete.pullback`). `Placed` with `RowsOpen` (`Executable.lean`) reads a witness of the
@@ -35,8 +41,8 @@ the same simulation in the other direction (`Sim.prob_le` bounds every live prov
   rows. `Filled` is that generation and stays a hypothesis: the tree proves the lowering in the direction of
   `Placed` only.
 
-What else stays a hypothesis is about the live session alone: the simulation's `Decodes`, which soundness at
-the code shares, and the honest live prover's acceptance probability.
+`coins`, `read`, `path_strategy` and `expect_le` extend the deployed `FlockSoundness.Game.Sim`, in its
+namespace: they are facts of every simulation and read nothing of this chain but `Coins` and `Path`.
 -/
 
 set_option autoImplicit false
@@ -158,41 +164,88 @@ theorem path_law_of_live [Fintype Tp] [Nonempty Tp] (d : Sim pL pg L g) (live : 
   rw [e, ← PMF.map_comp, h, PMF.map_comp]
   rfl
 
-/-! ## The plain table -/
+/-! ## Core's run -/
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Refine Verity.Flock.Argument
 
 local notation "𝔽" => FlockLevel3.GF128
 
-variable {K D : Type} [Field K] [Fintype K] [DecidableEq K] [Nonempty D]
+section Run
+
+variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule}
+  {dec : ℕ → ByteArray → List Msg} {one : ℕ → Bool} {fin : Fin 2 → Array ByteArray → List Msg}
+  {valid : Wit → Prop} {honest : Wit → Tp → Reply Ask} {first : Rounds.Message} {δ : ℝ}
+
+/-- **Completeness at Core's run**, at the verifier's first message `first`: on every valid witness and tape,
+Core's run of the Flock rounds against the reply function `honest z x` ends with the verdict one with
+probability at least `1 − δ` over the live coins. An honest prover's replies with the verifier's own first
+message discharge it; where the verifier rejects its own first message, no `δ < 1` does. -/
+def RunComplete (s : Setting) (valid : Wit → Prop) (honest : Wit → Tp → Reply Ask) (first : Rounds.Message)
+    (δ : ℝ) : Prop :=
+  ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (accepts s (honest z x) first)
+
+/-- **The honest prover of the live table** that a reply function complete at the run gives: its play of the
+live table (`strategy`), of which the executable's verdict holds as often as the run is accepted. -/
+noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
+    (w : Wire s.spec.mPts) (sc : Scope s t sch) (hread : RecordReads dg s w) :
+    LiveProver (liveTable dg s.spec.mPts (rounds s).length) (Verified s t) Wit Tp valid δ where
+  prover z x := strategy dg (honest z x) s w first
+  accepted z hz x := by
+    refine (h z hz x).trans ?_
+    have hmono : Claims.Pr (accepts s (honest z x) first) ≤
+        Claims.Pr fun ω => Verified s t (Draws.out _ _ (draws dg (honest z x) s w first) ω) :=
+      Pr_mono fun ω hacc => accepts_verified dg w sc hread hacc
+    rwa [Draws.pr_out, prob_toReal] at hmono
+
+/-- **Completeness of the table game from completeness at Core's run.** The game rejects the strategy the
+code refinement gives the honest reply function with probability at most `δ`, at every tape. -/
+theorem complete_run (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
+    (w : Wire s.spec.mPts) (sc : Scope s t sch) (htape : TapesDecode sc dec one fin)
+    (hread : RecordReads dg s w) :
+    Security.Complete (fun (_ : Unit) z => valid z)
+      (fun _ z x => sc.strategy dg w htape (honest z x) first) id (fun σ c _ => play sc.game σ c)
+      (fun _ out => out.accepted = true)
+      (fun _ z ev => ∀ x, mean (fun τ : Tape sc.game (sc.strategy dg w htape (honest z x) first) =>
+        ind ev (x, embed _ _ τ)) ≤ δ) :=
+  (h.liveProver dg w sc hread).complete _
+
+end Run
+
+/-! ## The table under a leaf scheme -/
+
+open FlockSoundness.Discharge.Exec
+
+variable {K D Sl : Type} [Field K] [Fintype K] [DecidableEq K] [Inhabited D] [Inhabited Sl]
 
 section Table
 
 variable {A : Arith 𝔽 K} (I : PlainTable A) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
-  (pL : LiveOut I.mPts → Prop) (opn : Array ByteArray → Opens 𝔽 D) (dg : ByteArray → ByteArray)
+  (Lf : Merkle.Leaf (List 𝔽) Sl D H) (pL : LiveOut I.mPts → Prop)
+  (opn : Array ByteArray → Opens 𝔽 D × Salts Sl) (dg : ByteArray → ByteArray)
   (dec : ℕ → ByteArray → List Msg) (one : ℕ → Bool) (fin : Fin 2 → Array ByteArray → List Msg)
   (capOf : ByteArray → Cap D) (N : ℕ)
-  (hdec : Decodes (tableOut H E) pL (·.accepted = true) opn dec one fin capOf
+  (hdec : Decodes (tableOutL H E Lf) pL (·.accepted = true) opn dec one fin capOf
     (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts)))
 
-/-- **The simulation of one table's live session by its compiled game** (`simTable` at `PlainTable.game`). -/
+/-- **The simulation of one table's live session by its compiled game** under the leaf scheme `Lf`
+(`simTable` at `PlainTable.gameL`). -/
 noncomputable def tableSim :
-    Sim pL (fun o : OutC 𝔽 D => o.accepted = true) (liveTable dg I.mPts N) (I.game H E) :=
-  simTable (tableOut H E) pL (·.accepted = true) opn dg dec one fin capOf N
+    Sim pL (fun o : OutCL 𝔽 D Sl => o.accepted = true) (liveTable dg I.mPts N) (I.gameL H E Lf) :=
+  simTable (tableOutL H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N
     (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts))
     (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec
 
 variable {Tp : Type} {δ : ℝ} (P : LiveProver (liveTable dg I.mPts N) pL (Witness I.S.m) Tp I.S.Satisfies δ)
 
-/-- **Completeness of one plain Flock table** for the simulated honest prover: on a witness `z` satisfying
-the table's statement, the game rejects `(tableSim …).strategy (P.prover z x)` with probability at most `δ`
-at every tape `x`. -/
+/-- **Completeness of one Flock table** for the simulated honest prover: on a witness `z` satisfying the
+table's statement, the game rejects `(tableSim …).strategy (P.prover z x)` with probability at most `δ` at
+every tape `x`. The salts of the leaves are bytes of the live prover's proof files, so they are in its tape. -/
 theorem complete_table :
     Security.Complete (fun (_ : Unit) z => I.S.Satisfies z)
-      (fun _ z x => (tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
-      id (fun σ c _ => play (I.game H E) σ c) (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, mean (fun t : Tape (I.game H E)
-          ((tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
+      (fun _ z x => (tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
+      id (fun σ c _ => play (I.gameL H E Lf) σ c) (fun _ out => out.accepted = true)
+      (fun _ z ev => ∀ x, mean (fun t : Tape (I.gameL H E Lf)
+          ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
         ind ev (x, embed _ _ t)) ≤ δ) :=
   P.complete _
 
@@ -202,17 +255,17 @@ structure Filled (S : Statement) (t : Table) (l : Security.Ports t.circuit.Gate 
   fill : (t.statement l).Witness → Witness S.m
   satisfies : ∀ w, (t.statement l).Holds Op.eval w → S.Satisfies (fill w)
 
-/-- **Completeness of one plain Flock table for the executable's statement.** On a witness `w` of
-`t.statement l`, the game rejects the simulated honest prover on the filled witness with probability at most
-`δ`, at every tape. -/
+/-- **Completeness of one Flock table for the executable's statement.** On a witness `w` of `t.statement l`,
+the game rejects the simulated honest prover on the filled witness with probability at most `δ`, at every
+tape. -/
 theorem complete_table_statement {t : Table} {l : Security.Ports t.circuit.Gate 1024} (F : Filled I.S t l) :
     Security.Complete (fun (_ : Unit) w => (t.statement l).Holds Op.eval w)
-      (fun _ w x => (tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x))
-      id (fun σ c _ => play (I.game H E) σ c) (fun _ out => out.accepted = true)
-      (fun _ w ev => ∀ x, mean (fun t : Tape (I.game H E)
-          ((tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x)) =>
+      (fun _ w x => (tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x))
+      id (fun σ c _ => play (I.gameL H E Lf) σ c) (fun _ out => out.accepted = true)
+      (fun _ w ev => ∀ x, mean (fun t : Tape (I.gameL H E Lf)
+          ((tableSim I H E Lf pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x)) =>
         ind ev (x, embed _ _ t)) ≤ δ) :=
-  (complete_table I H E pL opn dg dec one fin capOf N hdec P).pullback (fun _ => F.fill) fun _ => F.satisfies
+  (complete_table I H E Lf pL opn dg dec one fin capOf N hdec P).pullback (fun _ => F.fill) fun _ => F.satisfies
 
 end Table
 
