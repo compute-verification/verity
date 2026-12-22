@@ -1,5 +1,6 @@
 import Proofs.Flock.Chain.Executable
-import Proofs.Flock.Chain.Placement
+import Proofs.Flock.Soundness.ExecPlacement
+import Proofs.Flock.VBridge.Unit
 
 /-!
 # The executable's table is placed in the statement the verifier accepted
@@ -51,6 +52,20 @@ structure Reads (t : Table) (st : Stmt) (source : ℕ → ℕ → Option ℕ) : 
     t.wiring.row u r =
       some ((st.c.unit.a.row r).toList.map (unitPosition t st.c.unit.constPos u),
         (st.c.unit.b.row r).toList.map (unitPosition t st.c.unit.constPos u))
+
+/-- **Copy `u` of template instance `g` satisfies the unit's rows**, with its constant at one, at the copy's
+columns in any block of a witness satisfying the accepted statement. -/
+theorem unit_rows (L : FlockSoundness.Layout st) (regs : List (Region st.c.kLog (st.m - st.c.kLog))) {g : ℕ}
+    (hg : g < st.c.g) {u : ℕ} (hu : u < st.c.upv) {z : Witness (L.model regs).m}
+    (hz : (L.model regs).Satisfies z) (o : Fin (2 ^ (L.model regs).nbl)) :
+    (unitRows st L.unit_built).Sat (fun c => bit ((L.model regs).block z o
+        (L.col regs hg ((unitRows st L.unit_built).stackCol st.c.upv hu c)))) ∧
+      bit ((L.model regs).block z o
+        (L.col regs hg ((unitRows st L.unit_built).stackCol st.c.upv hu (unitRows st L.unit_built).one))) = true := by
+  have hsat := rowsSat_of_satisfies (L.placement regs hg) hz o
+  refine ⟨FlockVBridge.sat_stack _ _ hu hsat, ?_⟩
+  rw [FlockVBridge.stack_one _ _ hu hsat, (L.placement regs hg).one_eq hz o]
+  rfl
 
 variable (L : FlockSoundness.Layout st) (regs : List (Region st.c.kLog (st.m - st.c.kLog)))
 
