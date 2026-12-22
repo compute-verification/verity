@@ -241,14 +241,14 @@ variable {A : Arith 𝔽 K} (I : PlainTable A) (H : List UInt8 → D) (E : Merkl
   (opn : Array ByteArray → Opens 𝔽 D × Salts Sl) (dg : ByteArray → ByteArray)
   (dec : ℕ → ByteArray → List Msg) (one : ℕ → Bool) (fin : Fin 2 → Array ByteArray → List Msg)
   (capOf : ByteArray → Cap D) (N : ℕ)
-  (hdec : Decodes (tableOutL H E Lf) pL (·.accepted = true) opn dec one fin capOf
+  (hdec : Decodes (tableOut H E Lf) pL (·.accepted = true) opn dec one fin capOf
     (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts)))
 
 /-- **The simulation of one table's live session by its compiled game** under the leaf scheme `Lf`
 (`simTable` at `PlainTable.game`). -/
 noncomputable def tableSim :
     Sim pL (fun o : OutCL 𝔽 D Sl => o.accepted = true) (liveTable dg I.mPts N) (I.game H E Lf) :=
-  simTable (tableOutL H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N
+  simTable (tableOut H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N
     (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts))
     (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec
 

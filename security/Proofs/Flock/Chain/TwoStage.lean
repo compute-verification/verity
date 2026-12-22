@@ -16,6 +16,10 @@ drawn apart: each selected statement's run reads its own.
   statement's bound read over all of them.
 * `Instance`: what one selected statement fixes, and what Flock's theorem asks of it.
 * `two_stage_sound`: the bound of SPOT's theorem with `⌊ε_know · |Ω|⌋` charged to each selected child.
+
+This module is a root of its own, outside `Proofs.Flock.Chain`: the deployed tree's `Verity.SamplingDesign`
+(`Definitions.Core.Draw`) and Core's (`verity.protocols.proof.Sampling`) share a name, so a module importing Core's
+SPOT cannot import the chain's modules that reach the deployed one (`Collisions`, `Complete`, `PlacedSetup`).
 -/
 
 set_option autoImplicit false
@@ -81,7 +85,7 @@ namespace FlockChain
 
 open Verity Verity.Flock.Argument Verity.Security Verity.Security.Sampled FlockSoundness FlockSoundness.Model
 open Rounds (Message History)
-open FlockSoundness.Refine (H512 enc512 Dig)
+open FlockSoundness.Refine (H512 enc512 leaf512 Dig)
 
 local instance : Inhabited Dig := ⟨H512 []⟩
 
@@ -105,8 +109,8 @@ structure Instance where
   ports : Ports table.circuit.Gate 1024
   salt : Fin ports.length → Fin 1536 → Fin (2 ^ scope.table.S.m)
   opens : RowsOpen placed ports salt
-  simulates : Simulates (runAt setting first) (Accepted setting) (scope.table.game H512 enc512)
-    (·.accepted = true) (scope.table.openings H512 enc512)
+  simulates : Simulates (runAt setting first) (Accepted setting) (scope.table.game H512 enc512 leaf512)
+    (·.accepted = true) (scope.table.openings H512 enc512 leaf512)
 
 namespace Instance
 
@@ -130,7 +134,7 @@ def run (prover : Rounds.Reply Ask) (ω : Coins F) (q : Q) : Except String Histo
 
 /-- Flock's knowledge error at a statement and a prover. -/
 noncomputable def error (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : ℝ :=
-  (F q).scope.table.knowledgeError H512 enc512 ((F q).simulates.strategy prover) reruns
+  (F q).scope.table.knowledgeError H512 enc512 leaf512 ((F q).simulates.strategy prover) reruns
 
 open Classical in
 /-- **Flock at Core's run is knowledge sound over the selected statements**, each on coins of its own. -/
