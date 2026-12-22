@@ -1,12 +1,12 @@
 import Proofs.Flock.Chain.Honest
-import Proofs.Veil.ZkFlock
+import Proofs.Flock.Masked.Properties
 import Proofs.Flock.Soundness.Discharge.ZkLink.One
 import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
 
 /-!
 # The honest prover of the masked table game
 
-The masked table `tableZC A Hs T` is the deployed `modelTable` at the masked reps (`sessionZC_one`), so the
+The masked table `maskedTable A Hs T` is the deployed `modelTable` at the masked reps (`sessionZC_one`), so the
 deployed simulation of one table's live session plays it: `maskedSim`. Its honest prover is the simulated
 strategy at the honest live prover, `(maskedSim …).strategy (live z x)`.
 
@@ -18,7 +18,7 @@ strategy at the honest live prover, `(maskedSim …).strategy (live z x)`.
   realizes the model read through the simulation. So `ViewModel.Realizes` is asked of the live session alone:
   at every coin vector `c` and valid witness `z`, the law over the prover's tape of the bytes the honest live
   prover sends against the coins `d.coins (coins c)` is the model's reading of its real output.
-* `complete_maskedTable`: `Verity.Security.Complete` of `tableZC` for the simulated honest prover.
+* `complete_maskedTable`: `Verity.Security.Complete` of `maskedTable` for the simulated honest prover.
 -/
 
 set_option autoImplicit false
@@ -78,28 +78,27 @@ variable (A : Arith 𝔽 K) (Hs : Hashes 𝔽 D Sl) (T : TabZK 𝔽 mPts) (pL : 
   (hdec : Decodes (fun (caps : Fin 1 → Cap D) pend os => [outZC Hs T (caps 0) pend os]) pL
     (fun outs => (outs.getD 0 dfltOutZC).accepted = true) opn dec one fin capOf (repZCAt A Hs T))
 
-/-- **The simulation of one table's live session by the masked table game** (`simTable` at `tableZC`). -/
+/-- **The simulation of one table's live session by the masked table game** (`simTable` at `maskedTable`). -/
 noncomputable def maskedSim :
     Sim pL (fun outs : List (OutZC 𝔽 D Sl) => (outs.getD 0 dfltOutZC).accepted = true)
-      (liveTable dg mPts N) (tableZC A Hs T) :=
-  cast (congrArg (Sim pL _ (liveTable dg mPts N)) ((sessionZC_one A Hs T).trans (sessionZC_single A Hs T)))
+      (liveTable dg mPts N) (maskedTable A Hs T) :=
+  cast (congrArg (Sim pL _ (liveTable dg mPts N)) ((sessionZC_one A Hs T).trans (maskedSession_single A Hs T)))
     (simTable (fun (caps : Fin 1 → Cap D) pend os => [outZC Hs T (caps 0) pend os]) pL
       (fun outs => (outs.getD 0 dfltOutZC).accepted = true) opn dg dec one fin capOf N (repZCAt A Hs T)
       (allInh_repZCAt A Hs T) hdec)
 
 /-- **Completeness of one masked Flock table** for the simulated honest prover: on a witness `z` satisfying
-the table's statement, the game rejects `(maskedSim …).strategy (live z x)` with probability at most `δ` at
-every tape `x`, when the code's verdict `pL` holds of the honest live prover with probability at least
-`1 − δ`. -/
-theorem complete_maskedTable {Tp : Type} (live : Witness T.S.m → Tp → Strategy (liveTable dg mPts N)) (δ : ℝ)
-    (hlive : ∀ z, T.S.Satisfies z → ∀ x, 1 - δ ≤ expect (ind pL) (liveTable dg mPts N) (live z x)) :
+the table's statement, the game rejects `(maskedSim …).strategy (P.prover z x)` with probability at most `δ`
+at every tape `x`. -/
+theorem complete_maskedTable {Tp : Type} {δ : ℝ}
+    (P : LiveProver (liveTable dg mPts N) pL (Witness T.S.m) Tp T.S.Satisfies δ) :
     Security.Complete (fun (_ : Unit) z => T.S.Satisfies z)
-      (fun _ z x => (maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (live z x))
-      id (fun σ c _ => play (tableZC A Hs T) σ c) (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-      (fun _ z ev => ∀ x, mean (fun t : Tape (tableZC A Hs T)
-          ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (live z x)) =>
+      (fun _ z x => (maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
+      id (fun σ c _ => play (maskedTable A Hs T) σ c) (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
+      (fun _ z ev => ∀ x, mean (fun t : Tape (maskedTable A Hs T)
+          ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
         ind ev (x, embed _ _ t)) ≤ δ) :=
-  complete_of_live _ _ live δ hlive
+  P.complete _
 
 end Table
 

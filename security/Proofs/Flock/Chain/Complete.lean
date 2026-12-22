@@ -121,7 +121,7 @@ theorem complete_game (H : Msg → Msg) (h64 : Out64 H) (x : Msg) (d : FlockSoun
       (fun _ w ω => d.strategy (live w ω)) id (fun σ c _ => play g σ c) (fun _ a => pg a)
       (fun _ w ev => ∀ ω, mean (fun t : Tape g (d.strategy (live w ω)) =>
         ind ev (ω, embed g (d.strategy (live w ω)) t)) ≤ plainRecord.δc H x) :=
-  complete_of_live d _ live _ fun w hw ω =>
-    (FlockComplete.Replay.complete_plain_json H h64 x w hw.1 hw.2 ω).trans (hcarry w ω)
+  LiveProver.complete ⟨live, fun w hw ω =>
+    (FlockComplete.Replay.complete_plain_json H h64 x w hw.1 hw.2 ω).trans (hcarry w ω)⟩ d
 
 end FlockChain
