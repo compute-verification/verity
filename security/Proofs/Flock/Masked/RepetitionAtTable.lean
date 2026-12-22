@@ -1,6 +1,5 @@
 import Proofs.Flock.Masked.RepetitionHiding
 import Proofs.Flock.Soundness.Discharge.Composed.Setup
-import Proofs.Flock.Soundness.ZK.Masking
 
 /-!
 # A reading of a table's repetition as a VEIL masked run
@@ -24,8 +23,18 @@ This module builds a reading for every table whose replay of the inner proof's c
   `padEquiv`, `trOf`, the replay's first seven rows and the pads code on the points `p + 1` (`padDom`), which hides;
   so its repetitions have a reading, given `RowsVanish`.
 
-`RowsVanish` is not proved at the executable's table. `Composed.innerOf_holds_rep_of` proves each row's vanishing on
-the way to the batch (`batch_of_rows`' premise) and states the batch alone.
+## What a table must supply
+
+`BatchedReplay` asks three things of a table: its pads sit at indices `e : PadIdx nE ≃ Fin (nE + 4)` with the
+sacrifice's six among them; its `lam` and `theta` are `batchCoef` and `batchT`, at some `γ`, of rows that read only the
+masked claims, the repetition's masked values and its levels ≥ 1 messages, followed by the sacrifice's three rows at
+`ζ` and the prover's `(ρ, σ)`; and its pads columns `Ch`, `Cp` are the monomials of one Reed–Solomon code at the queried
+points. `RowsVanish` is the one hypothesis beyond the table model's own (`ZkParams`, the public region values,
+`InnerHolds`): VEIL's inner relation is on each row, and `InnerHolds` is the single equation `⟨λ, h⟩ = θ`, the rows'
+combination at the table's one `γ`, from which no row's vanishing follows. It is expected to hold of the honest prover
+at `coinedOf`, row by row and by construction: `Composed.innerOf_holds_rep_of` proves that each of the seven rows
+vanishes at the honest pads of a valid witness (at a setup's table and outer coins other than `1`) on the way to the
+batch, as `batch_of_rows`' premise, and states the batch alone; it is not proved here.
 -/
 
 set_option autoImplicit false
@@ -33,76 +42,6 @@ set_option autoImplicit false
 namespace FlockChain.Masked
 
 open FlockSoundness.ZK FlockSoundness.ZK.Table Veil Verity
-
-/-! ## Uniform draws -/
-
-section Uniform
-
-variable {A Xt V : Type} [Fintype A] [Nonempty A] [Fintype Xt] [Nonempty Xt]
-
-/-- A uniform pair is a uniform first entry, then a uniform second. -/
-theorem uniform_prod : (PMF.uniformOfFintype (A × Xt)) =
-    (PMF.uniformOfFintype A).bind fun a => (PMF.uniformOfFintype Xt).map (Prod.mk a) := by
-  classical
-  ext ⟨a0, x0⟩
-  rw [PMF.bind_apply, tsum_eq_single a0, PMF.map_apply, tsum_eq_single x0]
-  · simp [Fintype.card_prod, ENNReal.mul_inv]
-  · intro x hx
-    simp [Ne.symm hx]
-  · intro a ha
-    rw [PMF.map_apply]
-    simp [Ne.symm ha]
-
-/-- **Resampling a coordinate keeps a uniform draw uniform**: `subst a x` replaces the coordinate `proj a` of `a` by
-`x`. -/
-theorem uniform_resample (subst : A → Xt → A) (proj : A → Xt) (h1 : ∀ a, subst a (proj a) = a)
-    (h2 : ∀ a x, proj (subst a x) = x) (h3 : ∀ a x x', subst (subst a x) x' = subst a x') :
-    ((PMF.uniformOfFintype A).bind fun a => (PMF.uniformOfFintype Xt).map (subst a)) = PMF.uniformOfFintype A := by
-  have hφ : Function.Bijective fun p : A × Xt => (subst p.1 p.2, proj p.1) := by
-    refine Function.Involutive.bijective fun p => ?_
-    simp only [h3, h1, h2]
-  have e1 : ((PMF.uniformOfFintype A).bind fun a => (PMF.uniformOfFintype Xt).map (subst a)) =
-      ((PMF.uniformOfFintype (A × Xt)).map fun p : A × Xt => (subst p.1 p.2, proj p.1)).map Prod.fst := by
-    rw [PMF.map_comp, uniform_prod, PMF.map_bind]
-    refine congrArg _ (funext fun a => ?_)
-    rw [PMF.map_comp]
-    rfl
-  rw [e1, uniform_map_bijective _ hφ, uniform_prod, PMF.map_bind]
-  have : ∀ a : A, ((PMF.uniformOfFintype Xt).map (Prod.mk a)).map Prod.fst = PMF.pure a := fun a => by
-    rw [PMF.map_comp]
-    exact PMF.map_const _ a
-  simp only [this, PMF.bind_pure]
-
-/-- Two functions with the same fiber counts have the same law over uniform draws. -/
-theorem map_eq_of_sameDist {f : A → V} {g : Xt → V} (h : SameDist f g) :
-    (PMF.uniformOfFintype A).map f = (PMF.uniformOfFintype Xt).map g := by
-  classical
-  ext v
-  have hf : ∀ {Ω : Type} [Fintype Ω] [Nonempty Ω] (k : Ω → V), (PMF.uniformOfFintype Ω).map k v =
-      (Finset.univ.filter fun ω => k ω = v).card / (Fintype.card Ω : ENNReal) := by
-    intro Ω _ _ k
-    rw [PMF.map_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, eq_comm (a := v)]
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  rw [hf, hf, ENNReal.div_eq_div_iff (by simp) (by simp) (by simp) (by simp)]
-  have h' : Fintype.card Xt * (Finset.univ.filter fun ω => f ω = v).card =
-      Fintype.card A * (Finset.univ.filter fun ω => g ω = v).card := by rw [mul_comm, h v, mul_comm]
-  exact_mod_cast h'
-
-/-- A surjective additive map of finite groups sends uniform draws to uniform draws. -/
-theorem uniform_map_addHom {G H : Type} [AddCommGroup G] [Fintype G] [AddCommGroup H] [Fintype H] (φ : G →+ H)
-    (hφ : Function.Surjective φ) : (PMF.uniformOfFintype G).map φ = PMF.uniformOfFintype H := by
-  classical
-  have h : SameDist (fun g => φ g) (fun h : H => h) := fun v => by
-    have := card_translate_fiber φ hφ 0 v
-    simp only [zero_add] at this
-    have h1 : (Finset.univ.filter fun h : H => h = v).card = 1 := Finset.card_eq_one.2 ⟨v, by ext x; simp⟩
-    rw [this]
-    exact (h1 ▸ (one_mul _).symm : Fintype.card G = (Finset.univ.filter fun h : H => h = v).card * Fintype.card G)
-  have := map_eq_of_sameDist h
-  rwa [show (fun h : H => h) = id from rfl, PMF.map_id] at this
-
-end Uniform
 
 set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
@@ -334,8 +273,10 @@ variable [Fintype K] [DecidableEq K] [DecidableEq Salt] [DecidableEq Seed] [Deci
 theorem hidden_law (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w) (w0 : W) :
     ((PMF.uniformOfFintype T.Rand).bind fun o => ((B.run w o).base).map (B.run w o).msgs) =
       (PMF.uniformOfFintype T.SimRand).map fun σ => repMsgsOf T r (T.sim w0 σ) := by
-  have h := map_eq_of_sameDist ((T.table_shvzk hP.rank hP.padOnto hP.wr hP.padsOnto hP.beta w hreg hinner w0).comp
-    (repMsgsOf T r))
+  classical
+  have hs := (T.table_shvzk hP.rank hP.padOnto hP.wr hP.padsOnto hP.beta w hreg hinner w0).comp (repMsgsOf T r)
+  have h := uniform_map_eq_of_card (f := fun ω => repMsgsOf T r (T.view w ω))
+    (g := fun σ => repMsgsOf T r (T.sim w0 σ)) fun v => by convert hs v
   rw [← h]
   conv_rhs => rw [← resample_pads (r := r)]
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, B.msgs_pads]
