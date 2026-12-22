@@ -108,7 +108,7 @@ theorem padded_bit (p : Port (chain n).Gate) (g : (chain n).Gate) (single : p.ga
 def opened (e : Entry (chain n).Gate 2) : Bool := e.2 ⟨1, by decide⟩ ^^ e.2 ⟨0, by decide⟩
 
 section Layout
-variable {A R B Q : Type} {s : SampleDesign A R B} (x : Extracted s Q (chain n) padded eval)
+variable {A R B Q : Type} {s : SPOT.SamplingDesign A R B} (x : Extracted s Q (chain n) padded eval)
   (single : ∀ w j, ∀ e ∈ x.ports w j, ∃ g, e.1.gates = [g])
 include single
 
@@ -150,7 +150,7 @@ theorem first_false {trials : List Q} {one : List (Entry (chain n).Gate 2)} {e :
 end Layout
 
 /-- A run whose witness of a selected child lists the entry exhibits it. -/
-theorem value_isSome {A R B Q : Type} {s : SampleDesign A R B} (x : Extracted s Q (chain n) padded eval)
+theorem value_isSome {A R B Q : Type} {s : SPOT.SamplingDesign A R B} (x : Extracted s Q (chain n) padded eval)
     {u : (A × R) × Q} {e : Entry (chain n).Gate 2} {j : s.Child} {a} (hj : j ∈ s.selected u.1)
     (ha : x.witness u.1 u.2 j = some a) (he : e ∈ x.ports u.1 j) : (x.value e u).isSome := by
   have mem := x.mem_readings.mpr ⟨j, hj, a, ha, he, rfl⟩
@@ -178,21 +178,21 @@ def relation (s : CircuitStatement two padded) (a : Opening) : Prop := s.Holds e
 
 /-- One first challenge that selects one block, and a second that
     selects one of its two negations. -/
-abbrev plan : SampleDesign Unit (Fin 2) Unit :=
+abbrev plan : SPOT.SamplingDesign Unit (Fin 2) Unit :=
   ⟨[()], List.finRange 2, fun _ => [()], fun _ => 2, fun _ r _ => [r]⟩
 
 /-- The block incorrect is the harm. -/
 abbrev harm (M : Unit → Bool) : Prop := M () = true
 
 theorem selected (w : Unit × Fin 2) (j : plan.Child) : j ∈ plan.selected w ↔ j = ⟨(), w.2⟩ := by
-  simp [SampleDesign.selected]
+  simp [SPOT.SamplingDesign.selected]
 
 /-- At most half of the pairs miss an incorrect block. -/
 theorem coverage : Coverage plan harm ⟨1, 2⟩ :=
   Coverage.of_counts plan harm ⟨1, 2⟩ rfl (by decide) fun M h => by
     have lost : (plan.first.filter fun a => !(plan.stageOne a).all fun b => !M b) = [()] := by
       simp [show M () = true from h]
-    unfold SampleDesign.undetected
+    unfold SPOT.SamplingDesign.undetected
     rw [lost]
     decide
 

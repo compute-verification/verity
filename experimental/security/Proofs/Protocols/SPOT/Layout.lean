@@ -16,7 +16,7 @@ namespace PortLayout
 
 /-- The first challenge selects one block and the second one child of
     it, each uniformly. -/
-def design : SampleDesign (Fin L.blocks) (Fin L.children) (Fin L.blocks) :=
+def design : SPOT.SamplingDesign (Fin L.blocks) (Fin L.children) (Fin L.blocks) :=
   ⟨List.finRange L.blocks, List.finRange L.children, fun i => [i], fun _ => L.children, fun _ r _ => [r]⟩
 
 theorem cover (j : Fin L.blocks) (g : D.Gate) : L.parent j g ↔ ∃ k, L.child j k g := Iff.rfl
@@ -178,7 +178,7 @@ def tables (ok : L.check = true) :
     simp only [check, Bool.and_eq_true] at ok
     obtain rfl : j = ⟨w.1, w.2⟩ := by
       have : j ∈ [(⟨w.1, w.2⟩ : L.design.Child)] := by
-        simpa [SampleDesign.selected, design] using selected
+        simpa [SPOT.SamplingDesign.selected, design] using selected
       exact List.mem_singleton.mp this
     exact L.shared_of ok.1.1.2 ok.2 one (two w.1) w.1 w.2 p mem
 

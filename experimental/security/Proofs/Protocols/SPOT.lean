@@ -214,7 +214,7 @@ theorem spot_order {I : Inputs} {X : Type} (p v : Party) (witness : I p X)
 end Verity.Properties
 
 namespace Verity.Security
-variable {A R B : Type} {s : SampleDesign A R B}
+variable {A R B : Type} {s : SPOT.SamplingDesign A R B}
     {harmful : (B → Bool) → Prop} {ε : ErrorRate}
 
 /-- The inventory of incorrect children can depend on a, never on r.
@@ -257,7 +257,7 @@ theorem Coverage.openings {Y : Type} (coverage : Coverage s harmful ε)
     this prefix. No independence between the exceptional events is used. -/
 theorem private_sampling {X D : Type} {Block Reply : X → Type}
     (pairs : List (A × R)) (error : ErrorRate)
-    (design : ∀ x, SampleDesign A R (Block x))
+    (design : ∀ x, SPOT.SamplingDesign A R (Block x))
     (eligible : X → Prop) (harm : ∀ x, (Block x → Bool) → Prop) (M : ∀ x, Block x → Bool)
     (correct : ∀ x, A → Reply x → (b : Block x) → Fin ((design x).children b) → Prop)
     {opens : D → X → Prop} (d : D) (first : Commitment.Binding opens)

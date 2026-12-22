@@ -1,12 +1,12 @@
 import security.Proofs.Protocols.SPOT
 
 namespace Verity.Security
-open SampleDesign
+open SPOT.SamplingDesign
 variable {Pos R Block : Type}
 
 /-- After seeing a, the prover may choose any relabelling of r that
     preserves its distribution. All children use the same relabelling. -/
-theorem Coverage.permute_second {s : SampleDesign Pos R Block}
+theorem Coverage.permute_second {s : SPOT.SamplingDesign Pos R Block}
     {harm : (Block → Bool) → Prop} {ε : ErrorRate} (coverage : Coverage s harm ε)
     (f : Pos → R → R) (law : ∀ a ∈ s.first, (s.second.map (f a)).Perm s.second) :
     Coverage {s with stageTwo := fun a r => s.stageTwo a (f a r)} harm ε := by
@@ -24,7 +24,7 @@ theorem Coverage.permute_second {s : SampleDesign Pos R Block}
   simp only [Function.comp_apply,List.countP_map]
   exact eq
 
-private theorem minimum (s : SampleDesign Pos R Block) {a b}
+private theorem minimum (s : SPOT.SamplingDesign Pos R Block) {a b}
     (hb : b ∈ s.stageOne a) (k : Fin (s.children b)) :
     minDetections s a ≤ s.second.countP (fun r => (s.stageTwo a r b).contains k) := by
   unfold minDetections
@@ -62,7 +62,7 @@ private theorem count_rows (positions : List Pos) (coins : List R) (q : Pos → 
 
 /-- The first challenge may change which child is incorrect. Each
     affected row still rules out at least its minimum number of pairs. -/
-theorem undetected_bound (s : SampleDesign Pos R Block) (M : Block → Bool)
+theorem undetected_bound (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bool)
     (bad : Pos → (b : Block) → Fin (s.children b) → Prop)
     (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) :
     hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
@@ -86,12 +86,12 @@ theorem undetected_bound (s : SampleDesign Pos R Block) (M : Block → Bool)
   have count := count_rows s.first s.second (minDetections s) keep ok charge
   exact Nat.le_sub_of_add_le count
 
-theorem Coverage.of_counts (s : SampleDesign Pos R Block) (harmful : (Block → Bool) → Prop)
+theorem Coverage.of_counts (s : SPOT.SamplingDesign Pos R Block) (harmful : (Block → Bool) → Prop)
     (ε : ErrorRate) (valid : ε.valid = true) (positive : 0 < s.first.length * s.second.length)
     (bound : ∀ M, harmful M → s.undetected M ≤ ε.allowance (s.first.length * s.second.length)) :
     Coverage s harmful ε := by
   have size : s.pairs.length = s.first.length * s.second.length := by
-    unfold SampleDesign.pairs
+    unfold SPOT.SamplingDesign.pairs
     induction s.first with
     | nil => simp
     | cons a l ih => simp [ih,Nat.succ_mul,Nat.add_comm]

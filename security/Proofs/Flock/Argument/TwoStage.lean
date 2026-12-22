@@ -27,8 +27,8 @@ This module takes the instances and `Selects` as hypotheses and does not import 
 joins the two: `instance_of_setting` fills `Instance`, `Premises.selects` fills `Selects` (`selects_registered`),
 and `two_stage_registered` is `two_stage_table` with neither as a hypothesis.
 
-On this branch Core's sampling design is named `Verity.SampleDesign`: the deployed tree has a
-`Verity.SamplingDesign` of its own (`Definitions.Core.Draw`), and one environment cannot hold both names.
+Core's sampling design is `Verity.SPOT.SamplingDesign`; the deployed tree's `Verity.SamplingDesign`
+(`Definitions.Core.Draw`) is another definition, and this package's environment holds both.
 -/
 
 set_option autoImplicit false
@@ -177,7 +177,7 @@ coin vectors, each point once. Then `Extracted.Bounded` holds of what Flock's ex
 charged to the argument is, for each pair of samples and selected child, `⌊ε_know · |Ω|⌋` at the child's
 statement and prover, `Ω` the coins and seeds. `read` says how a statement of a Flock table is a statement
 about one child of the circuit `D`. -/
-theorem two_stage_sound {s : SampleDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
+theorem two_stage_sound {s : SPOT.SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
     (coverage : Coverage s harmful δ) {Q : Type} [Fintype Q] (F : Q → Instance) (reruns : ℕ)
     (positive : 1 ≤ reruns) (key : S → Q) {D : CircuitDescription Op'} {eval : ∀ {n}, Op' n → Bits n → Bool}
     {commit : Commitment Blind width} (d : Design X C₁ A C₂ R s.Child S) (x : X)
