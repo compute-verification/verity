@@ -18,12 +18,12 @@ variable {Pos R Block : Type}
 
 /-- One uniform position, then the same uniform child index in every
     prerequisite. This is one choice of design. -/
-def Batch.uniform (b : Batch Pos Block) (n : Nat) : SamplingDesign Pos (Fin n) Block :=
+def Batch.uniform (b : Batch Pos Block) (n : Nat) : SampleDesign Pos (Fin n) Block :=
   ⟨b.positions, List.finRange n, b.needs, fun _ => n, fun _ r _ => [r]⟩
 
 /-- The first challenge picks a nominated position. Its prerequisites
     are exactly the blocks selected by stage one. -/
-def nominations (s : SamplingDesign Pos R Block) : Batch Pos Block := ⟨s.first,s.stageOne⟩
+def nominations (s : SampleDesign Pos R Block) : Batch Pos Block := ⟨s.first,s.stageOne⟩
 
 -- Uniform designs need no sorting.
 def sortedCounts (xs : List Nat) :=
@@ -31,14 +31,14 @@ def sortedCounts (xs : List Nat) :=
 
 /-- Worst case for a deficit of at least n + 1 - m positions. Sum the
     guarantees of the least detectable positions, counting each once. -/
-def maxPositive (s : SamplingDesign Pos R Block) (m : Nat) : Nat :=
+def maxPositive (s : SampleDesign Pos R Block) (m : Nat) : Nat :=
   let n := s.first.length
   let counts := sortedCounts (s.first.map s.minDetections)
   n * s.second.length - (counts.take (n + 1 - m)).sum
 
 /-- This specialization identifies first challenges with distinct
     positions. A sampling weight can never create another position. -/
-def sufficient [DecidableEq Pos] (s : SamplingDesign Pos R Block) (t : Target) : Bool :=
+def sufficient [DecidableEq Pos] (s : SampleDesign Pos R Block) (t : Target) : Bool :=
   let n := s.first.length
   let total := n * s.second.length
   t.error.valid && s.first.Nodup && s.first.all (fun a =>
@@ -55,8 +55,8 @@ open Verity Verity.Compute
     declaration. SPOT must run the same design with the stated challenges. -/
 def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
     (v : Party) (pouw : List Pos → Protocol I)
-    (recognise : Message → SamplingDesign Pos R Block → Bool)
-    (s : SamplingDesign Pos R Block) (t : Target) : Except String (Protocol I) := do
+    (recognise : Message → SampleDesign Pos R Block → Bool)
+    (s : SampleDesign Pos R Block) (t : Target) : Except String (Protocol I) := do
   unless sufficient s t do throw "insufficient compute coverage"
   let work := pouw s.first
   unless work.outputs.length == 1 do throw "expected one PoUW verdict"

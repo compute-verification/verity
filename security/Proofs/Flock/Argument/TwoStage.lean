@@ -23,18 +23,12 @@ drawn apart: each selected statement's run reads its own.
 * `two_stage_chain`: `two_stage_sound` at the checked layout of a chain of sixteen pairs, and
   `two_stage_table` at a table whose layout the verifier accepts.
 
-This module is a root of its own, outside `Proofs.Flock.Argument`: the deployed tree's `Verity.SamplingDesign`
-(`Definitions.Core.Draw`) and Core's (`verity.protocols.proof.Sampling`) share a name, so a module importing Core's
-SPOT cannot import the modules that reach the deployed one (`Table/Collisions.lean`, `Complete/`,
-`Statement/Setup.lean`, and with it `Headline.lean` and `Statement/Registered.lean`).
+This module takes the instances and `Selects` as hypotheses and does not import `Headline.lean`. `Composed.lean`
+joins the two: `instance_of_setting` fills `Instance`, `Premises.selects` fills `Selects` (`selects_registered`),
+and `two_stage_registered` is `two_stage_table` with neither as a hypothesis.
 
-In one environment, after renaming one of the two `Verity.SamplingDesign`, `instance_of_setting` fills `Instance`
-and `Premises.selects` fills `Selects` (`selects_registered`), and `two_stage_table` holds with neither as a
-hypothesis (`two_stage_registered`). That theorem takes the executable's accepts for each selected statement, the
-registered table's own accepts on the same tags, circuit file and tables, `PlanAgrees`,
-sixteen pairs, `L.check` and `reruns ≥ 1`; the family of children is the caller's. Neither
-`selects_registered` nor `two_stage_registered` is in any tree: both are checked only in a build with the rename,
-and wait on it.
+On this branch Core's sampling design is named `Verity.SampleDesign`: the deployed tree has a
+`Verity.SamplingDesign` of its own (`Definitions.Core.Draw`), and one environment cannot hold both names.
 -/
 
 set_option autoImplicit false
@@ -112,7 +106,7 @@ and the verifier's first message, the setting's scope, the executable's table an
 the setting's statement, that the rows open, and that Core's runs are plays of the table's game.
 
 `instance_of_setting` (`Headline.lean`) proves `scope`, `placed`, `opens` with its `salt`, and `simulates`
-for a setting `Session.setting` builds, in the environment this module cannot import. -/
+for a setting `Session.setting` builds; `Child.instance` (`Composed.lean`) is the instance it gives. -/
 structure Instance where
   setting : Setting
   first : Message
@@ -183,7 +177,7 @@ coin vectors, each point once. Then `Extracted.Bounded` holds of what Flock's ex
 charged to the argument is, for each pair of samples and selected child, `⌊ε_know · |Ω|⌋` at the child's
 statement and prover, `Ω` the coins and seeds. `read` says how a statement of a Flock table is a statement
 about one child of the circuit `D`. -/
-theorem two_stage_sound {s : SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
+theorem two_stage_sound {s : SampleDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
     (coverage : Coverage s harmful δ) {Q : Type} [Fintype Q] (F : Q → Instance) (reruns : ℕ)
     (positive : 1 ≤ reruns) (key : S → Q) {D : CircuitDescription Op'} {eval : ∀ {n}, Op' n → Bits n → Bool}
     {commit : Commitment Blind width} (d : Design X C₁ A C₂ R s.Child S) (x : X)
@@ -286,8 +280,8 @@ variable {Q : Type} (F : Q → Instance)
 prover, the instance at the key of the statement selected for child `k` of block `i` is a table of the
 chain's wiring, population and rows that claims instance `2i + k` alone, its ports are the ones the
 verifier reads from it, and its three digests are the commitments the statement selects. `Premises.selects`
-(`Statement/Registered.lean`) proves every field for the setting the verifier sets up for a selected child,
-in the environment this module cannot import. The driver's `sameStatement` executes the same facts on a session. -/
+(`Statement/Registered.lean`) proves every field for the setting the verifier sets up for a selected child
+(`selects_registered`, `Composed.lean`). The driver's `sameStatement` executes the same facts on a session. -/
 structure Selects (r₁ : List ℕ) (stageOne : ByteArray) (stageTwo : Fin blocks → ByteArray) : Prop where
   /-- Executed by `sameStatement`: the table has the chain's wiring. -/
   wiring : ∀ (a i : Fin blocks) (k : Fin 2),
@@ -368,9 +362,8 @@ def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks 
 /-- **Two-stage SPOT over Flock at a chain's layout.** For a well-formed chain of sixteen pairs of
 instances, its layout if `check` passes, a prover's two commitment messages and one reply function of
 Core's rounds for each selected child, and finitely many instances that are Flock's tables for the selected
-children (`Selects`): `Bound`. The instances' fields and `Selects` are hypotheses here and theorems in the
-environment this module cannot import: `instance_of_setting` (`Headline.lean`) and `Premises.selects`
-(`Statement/Registered.lean`). -/
+children (`Selects`): `Bound`. The instances' fields and `Selects` are hypotheses here; `instance_of_setting`
+(`Headline.lean`) and `Premises.selects` (`Statement/Registered.lean`) prove them, and `Composed.lean` joins them. -/
 theorem two_stage_chain (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride)
     (ok : (layout c blocks r₁).check = true) (sixteen : blocks = 16) [Fintype Q] (reruns : ℕ)
     (positive : 1 ≤ reruns)
@@ -400,7 +393,7 @@ theorem chain_of_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.popu
 `L.check` passes and the table has sixteen pairs of instances. Then for every prover and finitely many
 instances that are Flock's tables for the selected children (`Selects` at the table's chain): `Bound`.
 The instances' fields and `Selects` are hypotheses here: `instance_of_setting` and `Premises.selects` prove
-them in the environment this module cannot import. -/
+them, and `two_stage_registered` (`Composed.lean`) is this theorem without them. -/
 theorem two_stage_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.population / 2)))}
     {key : CircuitStatement (t.chain.circuit (2 * (t.population / 2))) rowCommitment → Q}
     (registered : t.layout = .ok L) (ok : L.check = true) (sixteen : t.population / 2 = 16) [Fintype Q]

@@ -20,8 +20,8 @@ import security.Proofs.Protocols.Reference
     worth, belong to the caller of `Coverage`. -/
 set_option autoImplicit false
 
-namespace Verity.SamplingDesign
-variable {A R B Q : Type} (s : SamplingDesign A R B)
+namespace Verity.SampleDesign
+variable {A R B Q : Type} (s : SampleDesign A R B)
 
 /-- A child of a stage-one block. -/
 abbrev Child := (b : B) × Fin (s.children b)
@@ -60,7 +60,7 @@ theorem first_of_under {trials : List Q} {a : A} {u : (A × R) × Q} (mem : u �
   obtain ⟨r, -, rfl⟩ := List.mem_map.mp hu
   rfl
 
-end Verity.SamplingDesign
+end Verity.SampleDesign
 
 /-- The allowance of an experiment repeated T times covers T allowances. -/
 theorem Verity.ErrorRate.allowance_mul (ε : ErrorRate) (n T : Nat) : T * ε.allowance n ≤ ε.allowance (n * T) := by
@@ -86,7 +86,7 @@ noncomputable def refine (D : CircuitDescription Op) (parent : D.Gate → Prop) 
     are `ports w j`. Some witness of it reads every port as the references
     do: `first`, fixed before the first challenge, on the parent's
     boundary, and `second`, fixed given the first challenge, elsewhere. -/
-def Explained {s : SamplingDesign A R B} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
+def Explained {s : SampleDesign A R B} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
     (commit : Commitment Blind width) (parent : B → D.Gate → Prop)
     (child : s.Child → D.Gate → Prop) (ports : A × R → s.Child → Ports D.Gate width)
     (first : D.Trace) (second : A → D.Trace) (w : A × R) (j : s.Child) : Prop :=
@@ -96,7 +96,7 @@ def Explained {s : SamplingDesign A R B} (D : CircuitDescription Op) (eval : ∀
 /-- What the selection must satisfy for sampling to count: the children
     partition each block, and every statement lists each gate on its
     child's boundary in a port. -/
-structure Refinement (s : SamplingDesign A R B) (D : CircuitDescription Op)
+structure Refinement (s : SampleDesign A R B) (D : CircuitDescription Op)
     (parent : B → D.Gate → Prop) (child : s.Child → D.Gate → Prop)
     (ports : A × R → s.Child → Ports D.Gate width) : Prop where
   cover : ∀ b g, parent b g ↔ ∃ k, child ⟨b, k⟩ g
@@ -108,7 +108,7 @@ structure Refinement (s : SamplingDesign A R B) (D : CircuitDescription Op)
     for one first challenge each gate lies in at most one entry, and a
     statement's port that carries a gate on its parent's boundary is an
     entry of `one`. -/
-structure Tables (s : SamplingDesign A R B) (D : CircuitDescription Op) (parent : B → D.Gate → Prop)
+structure Tables (s : SampleDesign A R B) (D : CircuitDescription Op) (parent : B → D.Gate → Prop)
     (ports : A × R → s.Child → Ports D.Gate width) where
   one : List (Entry D.Gate width)
   two : A → List (Entry D.Gate width)
@@ -124,7 +124,7 @@ open Classical in
     selected child unexplained. With `harmful := b.harmful t` this is the
     `spot` hypothesis of Core's `Compute.accounting` at
     `pairs := s.joint trials`. -/
-theorem two_stage_argument {s : SamplingDesign A R B} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+theorem two_stage_argument {s : SampleDesign A R B} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
     (coverage : Coverage s harmful ε) {D : CircuitDescription Op}
     {parent : B → D.Gate → Prop} {child : s.Child → D.Gate → Prop}
     {ports : A × R → s.Child → Ports D.Gate width} (ρ : Refinement s D parent child ports)
@@ -151,14 +151,14 @@ theorem two_stage_argument {s : SamplingDesign A R B} {harmful : (B → Bool) �
       exact ⟨i, inPort⟩).resolve_left safe
   refine Nat.le_trans ?_ (Nat.add_le_add_right
     (Nat.le_trans (ε.allowance_mul s.pairs.length trials.length) (Nat.le_of_eq (by rw [s.joint_length]))) _)
-  unfold SamplingDesign.joint
+  unfold SampleDesign.joint
   rw [hits.columns, hits.columns, ← sum_const, ← sum_add]
   exact sum_le _ fun q _ => each q
 
 /-- For each run and selected child, the statement SPOT selects and the
     witness the argument's extractor returned for it, or none when
     extraction failed. The statement depends on the samples alone. -/
-structure Extracted (s : SamplingDesign A R B) (Q : Type) (D : CircuitDescription Op) (commit : Commitment Blind width)
+structure Extracted (s : SampleDesign A R B) (Q : Type) (D : CircuitDescription Op) (commit : Commitment Blind width)
     (eval : ∀ {n}, Op n → Bits n → Bool) where
   child : s.Child → D.Gate → Prop
   ports : A × R → s.Child → Ports D.Gate width
@@ -187,7 +187,7 @@ theorem table_at {D : CircuitDescription Op} {entries : List (Entry D.Gate width
   · next h => exact absurd ⟨e, he, hg⟩ h
 
 namespace Extracted
-variable {s : SamplingDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
+variable {s : SampleDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op n → Bits n → Bool} (x : Extracted s Q D commit eval)
 
 open Classical in
@@ -434,7 +434,7 @@ private theorem departures_total {Pos E : Type} (positions : List Pos) (one : Li
   rw [split f, split c, size] at this
   exact this
 
-variable {s : SamplingDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
+variable {s : SampleDesign A R B} {D : CircuitDescription Op} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op n → Bits n → Bool} {parent : B → D.Gate → Prop}
   (x : Extracted s Q D commit eval) (T : Tables s D parent x.ports) (trials : List Q)
   (accepted : (A × R) × Q → Prop)
@@ -530,7 +530,7 @@ theorem two_stage_binding :
     rw [s.joint_eq, hits.flatMap]
     refine sum_le _ fun i _ => Nat.le_trans (hits.mono_mem _ fun u mem h => ?_)
       (hits.union _ _ _ _ fun _ _ => Nat.le_refl _)
-    rw [← SamplingDesign.first_of_under mem]
+    rw [← SampleDesign.first_of_under mem]
     exact h
   simp only [Nat.add_assoc]
   exact Nat.le_trans (hits.split _ cases) (Nat.add_le_add_left

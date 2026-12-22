@@ -50,7 +50,7 @@ theorem change (n : Nat) (positive : 0 < n) (t : Message) :
   have impossible := same n (Nat.le_refl n)
   simp [atIndex, Nat.ne_of_gt positive] at impossible
 
-private theorem checked (s : SamplingDesign Nat Nat Nat) (d : Message)
+private theorem checked (s : SampleDesign Nat Nat Nat) (d : Message)
     (positive : ∀ i, 0 < s.children i) (reply : Nat → Message) :
     hits s.pairs (fun w => checkChildren s d (reply w.1) w = true) ≤ s.undetected (output d) := by
   let bad := fun a i (k : Fin (s.children i)) =>
@@ -68,7 +68,7 @@ private theorem checked (s : SamplingDesign Nat Nat Nat) (d : Message)
 
 /-- Fresh challenges, the same declared outputs. The second reply may
     depend on the entire first sample and the new first-stage challenge. -/
-theorem joint (s u : SamplingDesign Nat Nat Nat) (d : Message)
+theorem joint (s u : SampleDesign Nat Nat Nat) (d : Message)
     (hs : ∀ i, 0 < s.children i) (hu : ∀ i, 0 < u.children i)
     (first : Nat → Message) (second : Nat × Nat → Nat → Message) :
     hits (s.pairs.flatMap fun w => u.pairs.map (Prod.mk w)) (fun p =>
@@ -82,19 +82,19 @@ theorem joint (s u : SamplingDesign Nat Nat Nat) (d : Message)
 -- Once an incorrect output is fixed, an incorrect gate must occur
 -- somewhere. Check the coverage of each possible position.
 private theorem cost (d : Message) (a : Nat) (adjacent : Bool) :
-    (if adjacent then 2 else 1) ≤ SamplingDesign.minDetections (design adjacent d) a := by
+    (if adjacent then 2 else 1) ≤ SampleDesign.minDetections (design adjacent d) a := by
   let count := fun (e : Fin 4) =>
     (((List.finRange (2^e.val)).map fun k =>
       (List.range 8).countP fun r => (select adjacent e r).contains k).min?).getD 0
   have all : ∀ e : Fin 4, (if adjacent then 2 else 1) ≤ count e := by
     unfold count
     cases adjacent <;> decide
-  simpa only [count,SamplingDesign.minDetections,SamplingDesign.detectionCounts,design,
+  simpa only [count,SampleDesign.minDetections,SampleDesign.detectionCounts,design,
     List.flatMap_cons,List.flatMap_nil,List.append_nil] using! all (power d a)
 
 private theorem upper (d : Message) (adjacent : Bool) :
     Compute.maxPositive (design adjacent d) 3 ≤ (if adjacent then 28 else 30) := by
-  let counts := ((List.range 4).map (SamplingDesign.minDetections (design adjacent d)))
+  let counts := ((List.range 4).map (SampleDesign.minDetections (design adjacent d)))
   have perm := List.mergeSort_perm counts (fun a b => decide (a ≤ b))
   have size : counts.mergeSort.length = 4 := perm.length_eq.trans (by simp [counts])
   have low (x) (hx : x ∈ counts.mergeSort) : (if adjacent then 2 else 1) ≤ x := by

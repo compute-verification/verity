@@ -35,6 +35,7 @@ import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Argument.Complete.Frames
 import Proofs.Flock.Argument.Complete.Setup
 import Proofs.Flock.Argument.Headline
+import Proofs.Flock.Argument.Composed
 
 /-!
 # Flock at Core's run: the reader's map
@@ -57,8 +58,8 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   (`Complete/Setup.lean`). **Completeness at Core's run is open**: `RunComplete` (`Complete/Run.lean`) is its
   statement and `Complete/Reply.lean` says what a proof crosses.
 * `Headline.lean`: the theorems a reader starts from, below.
-* `TwoStage.lean`: two-stage SPOT over Flock at Core's run. It is a root of its own, since it imports Core's
-  SPOT and cannot import the modules above that reach the deployed `Verity.SamplingDesign`.
+* `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
+  hypotheses. `Composed.lean` discharges both from the executable's accepts.
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
@@ -75,8 +76,11 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
   the verifier sets up for a selected child, against a registered table of the same tags, circuit file and
   tables whose layout the verifier accepts.
 * `two_stage_table` (`TwoStage.lean`): SPOT's two-stage bound over Flock at a registered table whose layout the
-  verifier accepts and checks, of sixteen pairs. It takes the instances and `Selects` as hypotheses, which the
-  two theorems above prove in the environment it cannot import.
+  verifier accepts and checks, of sixteen pairs. It takes the instances and `Selects` as hypotheses.
+* `two_stage_registered` (`Composed.lean`): the same bound with both discharged by the two theorems above. It
+  takes the executable's accepts for the registered table and for each selected statement, each child on the
+  registered table's tags, circuit file and tables, `PlanAgrees`, sixteen pairs, the layout's check and
+  `reruns ≥ 1`; the family of children is the caller's.
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
 -/
