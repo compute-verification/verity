@@ -30,7 +30,8 @@ theorem reruns_mapOutput (oracle : C → T) (g : Option W → Option W') :
 
 end Extractor
 
-variable {Statement Witness Witness' Prover Verifier Coins Seed Transcript : Type}
+universe u
+variable {Statement Witness Witness' Verifier Coins Seed Transcript : Type} {Prover : Type u}
 
 /-- The bound must survive shrinking the event (`hmono`), and the
     efficiency notion must accept the mapped extractor (`heff`). -/
@@ -58,7 +59,7 @@ theorem KnowledgeSound.map {relation : Statement → Witness → Prop}
   rw [Extractor.extract_mapOutput, hw]
   exact hw'
 
-variable {Statement Witness Witness' Prover Verifier Coins Tape Transcript : Type} in
+variable {Statement Witness Witness' Verifier Coins Tape Transcript : Type} {Prover : Type u} in
 /-- Completeness pulls back along a witness map. If `compile` carries
     every witness of `relation'` to a witness of `relation`, the honest
     prover on the compiled witness is complete for `relation'`, with the
