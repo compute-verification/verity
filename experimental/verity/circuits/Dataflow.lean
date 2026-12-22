@@ -17,11 +17,11 @@ private def emit (n : Nat) {k : Nat} (op : Op k) (args : Fin k → Nat) :
 private def select (n : Nat) (mux : Option (Op 3)) {k : Nat} (b : Nat)
     (yes no : Unit → StateT (Gates Op) Option (Fin k → Nat)) :
     StateT (Gates Op) Option (Fin k → Nat) := do
-  let some gate := mux | failure
   let t ← yes ()
   let f ← no ()
   let start := n + (← get).size
   for i in List.finRange k do
+    let some gate := mux | failure
     let _ ← emit n gate (fun j => match j.val with | 0 => b | 1 => t i | _ => f i)
   return fun i => start + i.val
 

@@ -95,7 +95,15 @@ theorem scoped_delivery :
     observe none = (none, some [true], [.decision ["P","V"] none,.clock]) := by
   exact ⟨rfl,rfl,rfl⟩
 
+-- A zero-output choice still emits the operations in both arms. It
+-- consumes no selector gates and needs no ternary operation.
+private def noOutputs : Dataflow Op (Fin 3) (Fin 0) :=
+  let arm := (flip 1).plug (.ret (O := Fin 0) Fin.elim0)
+  .cond 0 arm arm (.ret Fin.elim0)
+
 private def agrees : Bool := Id.run do
+  let some empty := noOutputs.circuit | return false
+  if empty.size != 5 || empty.outputCount != 0 then return false
   let some d := pick.circuit (some .mux) | return false
   if d.size != 6 || d.outputCount != 1 then return false
   let some i := (List.finRange d.outputCount).head? | return false
