@@ -88,14 +88,16 @@ esac
 # The argument lane sits on top of Core: the generic argument properties,
 # the relation for one circuit against commitments, and SPOT over it.
 argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled})
-relation=(security/Proofs/{Argument,Interact} security/Proofs/Protocols/{Circuit,Embedding,Binding,Sampled})
-sampled=(evidence/Examples/Circuit security/Proofs/Accounting/Compute/{Argument,Binding,Extraction} evidence/Examples/{Binding,Hiding})
+relation=(security/Proofs/{Argument,Interact,Play} security/Proofs/Protocols/{Circuit,Embedding,Binding,Sampled})
+sampled=(security/Proofs/Accounting/Compute/{Argument,Binding,Extraction})
+instances=(evidence/Examples/{Circuit,Binding,Hiding})
 case "${1:-}" in
   --definitions) modules+=("${argument[@]}") ;;
-  --security|--review) modules+=("${argument[@]}" "${relation[@]}") ;;
-  --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}")
-    files+=(evidence/Examples/{Circuit,Binding,Hiding}.lean) ;;
-  --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}") ;;
+  --review) modules+=("${argument[@]}" "${relation[@]}") ;;
+  --security) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}") ;;
+  --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}")
+    files+=("${instances[@]/%/.lean}") ;;
+  --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}") ;;
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()
