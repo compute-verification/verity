@@ -46,8 +46,10 @@ structure Wiring where
   units : Nat
   rows : Nat
   /-- by unit and row, the two parities as positions within the instance.
-      Position 0 is the constant. Position 1 is the first input bit. -/
-  row : Nat → Nat → List Nat × List Nat
+      Position 0 is the constant. Position 1 is the first input bit. None
+      is a column the proof leaves free: an input of the unit that reads
+      no port. -/
+  row : Nat → Nat → Option (List Nat × List Nat)
   /-- positions 1 to `first` are the first port -/
   first : Nat := 0
   /-- the positions of the output, in the order of its port -/
@@ -80,26 +82,31 @@ def locate (g : Nat) : Nat × Nat :=
     else (2*(g/period)+1,if r == w.stride then 0 else r - w.stride + w.first)
   else (g / w.stride,g % w.stride)
 
+/-- The row at a position past the inputs. -/
+def at_ (i : Nat) : Option (List Nat × List Nat) := w.row ((i-1-w.inputs) / w.rows) ((i-1-w.inputs) % w.rows)
+
+/-- A free column. It belongs to no statement: nothing commits to it. -/
+def free (i : Nat) : Bool := w.inputs < i && (w.at_ i).isNone
+
 def circuit (n : Nat) : CircuitDescription Op where
   size := w.base n
   gate g :=
     let (h,i) := w.locate g.val
     if i = 0 then .apply .one Fin.elim0
     else if i ≤ w.inputs then .input
-    else
-      let (a,b) := w.row ((i-1-w.inputs) / w.rows) ((i-1-w.inputs) % w.rows)
-      apply g.val (a.map (w.place h)) (b.map (w.place h))
+    else match w.at_ i with
+      | none => .input
+      | some (a,b) => apply g.val (a.map (w.place h)) (b.map (w.place h))
   outputCount := 0
   output := Fin.elim0
 
 /-- Every row reads only earlier positions, so no computed row became an input. -/
 def ordered : Bool :=
   (List.range w.units).all fun u => (List.range w.rows).all fun r =>
-    let (a,b) := w.row u r
-    (a++b).all (· < 1 + w.inputs + u*w.rows + r)
+    (w.row u r).all fun (a,b) => (a++b).all (· < 1 + w.inputs + u*w.rows + r)
 
-/-- The gates of the selected instances. -/
-def claimed (ids : List Nat) (g : Nat) : Bool := ids.contains (w.locate g).1
+/-- The gates of the selected instances, but for their free columns. -/
+def claimed (ids : List Nat) (g : Nat) : Bool := ids.contains (w.locate g).1 && !w.free (w.locate g).2
 
 end Wiring
 
@@ -140,10 +147,14 @@ def table (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
   let some (population,_,_) := t.pub.population | throw "statement: no sampled population"
   let draw ← _root_.Flock.J.get t.pub.header "unit_draw" "public file"
   let sample ← _root_.Flock.Draw.UnitSample.ofJson draw
-  unless sample.closure.isEmpty && sample.population == population && sample.units.size == t.n do
+  unless sample.closure.isEmpty && sample.population == population && sample.units.size == t.n &&
+      sample.units.toList.Nodup do
     throw "statement: unexpected sample"
   unless c.outNet == c.unitNet && c.typed.isNone && c.tmpl.isNone && net.lookup.isNone do
     throw "statement: not one plain unit netlist"
+  -- A cut or wired input of a unit is copied from another column, which this map does not describe.
+  unless c.leafCuts.isEmpty && c.wires.all (·.dst.1 != c.unitNet) && net.inGroups.size == 1 do
+    throw "statement: a unit input that is no leaf of a port"
   unless c.ports.all (fun p => !p.v2 && p.segs.isNone) && t.pub.tables.isNone do
     throw "statement: not plain word rows"
   let some out := c.ports.back? | throw "statement: no port"
@@ -158,22 +169,20 @@ def table (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
   let mut origin := #[]
   for u in [0:c.upv] do
     let mut source := Array.replicate (net.inWords*128) none
+    unless leaves.size == (c.leavesIn.getD u #[]).size do throw "statement: not one leaf per input of a unit"
     for ((col,width),leaf) in leaves.zip (c.leavesIn.getD u #[]) do
-      if 0 ≤ leaf then
-        unless width == 16 && leaf.toNat < words do throw "statement: an input leaf"
-        for t in [0:16] do source := source.set! (col+t) (some (1 + 16*leaf.toNat + t))
+      unless 0 ≤ leaf && width == 16 && leaf.toNat < words do throw "statement: an input leaf"
+      for t in [0:16] do source := source.set! (col+t) (some (1 + 16*leaf.toNat + t))
     origin := origin.push source
   let rows := net.constPos
   let a := (Array.range rows).map net.a.row
   let b := (Array.range rows).map net.b.row
   let sources := origin
   let wire := fun (u r : Nat) =>
-    if r < net.inWords*128 then
-      let from_ := ((sources.getD u #[]).getD r none).toList
-      (from_,from_)
+    if r < net.inWords*128 then ((sources.getD u #[]).getD r none).map fun from_ => ([from_],[from_])
     else
       let column := fun col => if col == net.constPos then 0 else 1 + inputs + u*rows + col
-      ((a.getD r #[]).toList.map column,(b.getD r #[]).toList.map column)
+      some ((a.getD r #[]).toList.map column,(b.getD r #[]).toList.map column)
   let mut found := Array.replicate out.words none
   for u in [0:c.upv] do
     for ((col,width),word) in returned.zip (c.leavesOut.getD u #[]) do
@@ -249,11 +258,12 @@ def Table.layout (t : Table) : _root_.Flock.V (TwoStage.Layout t.circuit) := do
   for (r,p) in t.rows.zipIdx do
     for i in r.gates do row := row.set! i (some p)
   let rows := row
+  let free := (Array.range w.stride).map w.free
   return {
     toShape := chain blocks
     owner := fun g =>
-      let h := (w.locate g.val).1
-      if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
+      let (h,i) := w.locate g.val
+      if lt : h/2 < blocks then if free.getD i false then none else some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
     one := fun j => match block[j.val]? with
       | some (x,c,c',z,_) => [x,c,c',z]
       | none => []

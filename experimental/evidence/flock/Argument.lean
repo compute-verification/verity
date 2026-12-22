@@ -364,7 +364,8 @@ def evaluateBlock (t : Table) (x cs cs' : ByteArray) : Array Bool :=
   let w := t.wiring
   Reference.evaluate (w.circuit 2) fun g =>
     let (h,i) := w.locate g
-    if h == 0 then (if i ≤ w.first then bit x (i-1) else bit cs (i-1-w.first)) else bit cs' (i-1-w.first)
+    if w.inputs < i then false
+    else if h == 0 then (if i ≤ w.first then bit x (i-1) else bit cs (i-1-w.first)) else bit cs' (i-1-w.first)
 
 /-- The honest prover's stage one: fresh inputs and salts for every block,
     and the two instances of each evaluated in a chain. -/
@@ -452,6 +453,7 @@ def layout (f : Files) : IO Unit := do
   need (← timed "separate" fun _ => return L.separate) "two ports share a gate"
   need (← timed "interior" fun _ => return L.interior) "a stage-two port on the boundary of its block"
   IO.println s!"Layout: {t.circuit.size} gates in {L.blocks} blocks of {L.children} children. Every boundary gate of a child is in one of its ports, no block reads another, no two entries share a gate, and the stage-two port is inside its block."
+  IO.println s!"Free    {(List.range t.wiring.stride).countP t.wiring.free} columns of an instance read no port and are free in the proof. No child owns them, and no gate of a child reads one, or it would be a boundary gate in no port."
   -- The same checks refuse the layouts they should.
   let bare : TwoStage.Layout t.circuit := {L with two := fun _ => []}
   need (!bare.ported) "ported without the stage-two port"
@@ -584,7 +586,8 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
   need (data.size == 96*(128+192+128)) "private rows"
   -- the instance's inputs are its first two rows
   let values ← timed "evaluate the circuit" fun _ => do
-    let v := Reference.evaluate t.circuit fun g => bit data (8*384*(g / t.wiring.stride) + g % t.wiring.stride - 1)
+    let v := Reference.evaluate t.circuit fun g =>
+      g % t.wiring.stride ≤ t.wiring.inputs && bit data (8*384*(g / t.wiring.stride) + g % t.wiring.stride - 1)
     need (v.size == t.circuit.size) "evaluation"
     return v
   let trace : t.circuit.Trace := fun g => values.getD g.val false
