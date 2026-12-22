@@ -1,76 +1,97 @@
 import rounds.Recursion
 
 namespace Rounds.Examples
-abbrev Data : Inputs := fun _ => Message
+inductive Data (p : Party) : Type → Type where
+  | bit : Data p Message
+
+-- Consume one test value per reached request. Static requests can repeat.
+private def nextBit : Provider Data (StateT (List Message) (Except String)) :=
+  fun {_ _} req => match req with
+    | .bit => do
+      let x :: xs ← get | throw "missing bit"
+      set xs
+      return some x
+
 abbrev BitProtocol := Protocol Data
 
+private def run (g : BitProtocol) (bits : List Message) :=
+  ((g.run nextBit).run bits).toOption.bind fun (h,rest) =>
+    if rest.isEmpty then some h else none
+
+private def results (g : BitProtocol) (bits : List Message) :=
+  (run g bits).map fun h => g.outputs.map (fun i => h[i]?.join)
+
 private def copy (p : Party) (i : Nat) : Round Data :=
-  ⟨p,[i],fun _ xs => xs.head?,true⟩
+  ⟨p,[i],.none,fun _ xs => xs.head?,true⟩
 
 private def branch (p : Party) : BitProtocol :=
-  [challenge p [] some, copy "V" 0]
+  [challenge p [] .bit, copy "V" 0]
 
 -- Interleaving renumbers messages, including those of unequal length children.
 #guard
-  let other : BitProtocol := [challenge "B" [] some, {copy "B" 0 with output := false}, copy "V" 1]
+  let other : BitProtocol := [challenge "B" [] .bit, {copy "B" 0 with output := false}, copy "V" 1]
   (interleave [branch "A",other]).toOption.any fun g =>
     g.map (·.inputs) == [[],[],[0],[1],[3]] && g.outputs == [2,4] &&
     (g.conjunction "V").toOption.any fun q =>
-      let supply := fun (p : Party) => if p == "A" then [[true]]
-        else if p == "B" then [[false],[]] else [[],[],[]]
-      q.outputs == [5] && (q.results supply).toOption == some [some [false]]
+      q.outputs == [5] && results q [[true],[false]] == some [some [false]]
+
+-- A missing input aborts that branch only. Its descendants do not
+-- consult the provider, and another party can finish.
+private def available : Provider Data (Except String) :=
+  fun {p _} request => match request with
+    | .bit => pure (if p == "A" then none else some [true])
+
+#guard
+  (interleave [branch "A",branch "B"]).toOption.any fun g =>
+    (g.results available).toOption == some [none,some [true]]
 
 private def prior : BitProtocol :=
-  [⟨"P",[],fun x _ => some x,false⟩,challenge "V" [0] some,copy "V" 1]
+  [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,challenge "V" [0] .bit,copy "V" 1]
 #guard (prior.project "V").map (fun (r,i) => (i,r.inputs)) == [(1,[0]),(2,[1])]
 #guard !(interleave [prior, [copy "P" 0]]).toOption.isSome
-#guard !Protocol.valid [copy "P" 1,challenge "V" [] some]
+#guard !Protocol.valid [copy "P" 1,challenge "V" [] .bit]
 #guard !(prior.connect 2 [copy "P" 0]).toOption.isSome
 #guard !(prior.conjunction "A").toOption.isSome
-#guard !(period "V" (source "P" id) (fun _ _ => true) [copy "V" 0] [[]]).toOption.isSome
-#guard !(prior.run fun _ => []).toOption.isSome
-#guard !(prior.run fun _ => [[],[]]).toOption.isSome
+#guard !(period "V" (source "P" .bit id) (fun _ => true) [copy "V" 0] [[]]).toOption.isSome
+#guard !(run prior []).isSome
+#guard !(run prior [[],[],[]]).isSome
 
 -- The same code accepts distinct inputs or a repeated value.
 #guard
   (interleave [branch "P",branch "P"]).toOption.any fun g =>
     [false,true].all fun a => [false,true].all fun b =>
-      let supply := fun (p : Party) => if p == "P" then [[a],[b]] else [[],[]]
-      (g.results supply).toOption == some [some [a],some [b]]
+      results g [[a],[b]] == some [some [a],some [b]]
 
 -- Supply the same private bit again for opening. An inconsistent opening
 -- changes the verdict even though both rounds ran normally.
 private def work : BitProtocol :=
-  pouw "P" "V" some (fun x _ => some x) (fun x _ _ => some x)
-    (fun _ xs => xs[2]? == xs[4]?)
+  pouw "P" "V" .bit .bit .bit (fun x _ => some x) (fun x _ _ => some x)
+    (fun xs => xs[2]? == xs[4]?)
 
 #guard
-  ((source "P" id).connect 1 work).toOption.any fun g =>
+  ((source "P" .bit id).connect 1 work).toOption.any fun g =>
     [false,true].all fun c => [false,true].all fun d =>
-      let supply := fun (p : Party) => if p == "P" then [[],[c],[d]] else [[true],[false],[]]
-      (g.run supply).toOption == some #[some [],some [true],some [c],some [false],some [d],some [c == d]]
+      run g [[],[true],[c],[false],[d]] == some #[some [],some [true],some [c],some [false],some [d],some [c == d]]
 
 -- An abort blocks descendants. The same party's next independent round
 -- still gets its own input.
 #guard
-  let g : BitProtocol := [⟨"P",[],fun _ _ => none,false⟩,challenge "V" [0] some,
-    challenge "V" [] some,copy "V" 1,copy "V" 2]
-  let supply := fun (p : Party) => if p == "P" then [[]] else [[false],[true],[],[]]
-  (g.results supply).toOption == some [none,some [true]] &&
+  let g : BitProtocol := [⟨"P",[],.none,fun _ _ => none,false⟩,challenge "V" [0] .bit,
+    challenge "V" [] .bit,copy "V" 1,copy "V" 2]
+  results g [[true]] == some [none,some [true]] &&
     (g.conjunction "V").toOption.any fun q =>
-      (q.results fun p => supply p ++ if p == "V" then [[]] else []).toOption == some [none]
+      results q [[true]] == some [none]
 
 #guard
   let next : BitProtocol := [copy "P" 0,copy "V" 1]
   (prior.connect 1 next).toOption.any fun q =>
     q.outputs == [3,4] && q.map (·.inputs) == [[],[0],[1],[2],[3]] &&
     (prior.followedBy prior).toOption.any fun g =>
-      let supply := fun (p : Party) => if p == "V" then [[false],[],[true],[]] else [[],[]]
-      g.outputs == [2,5] && (g.results supply).toOption == some [some [false],some [true]]
+      g.outputs == [2,5] && results g [[],[false],[],[true]] == some [some [false],some [true]]
 
 private def predict : BitProtocol :=
-  [⟨"P",[],fun x _ => some x,false⟩,test "V" [0,1] fun _ xs => xs[0]? == xs[1]?]
-private def guess : BitProtocol := challenge "V" [] some :: predict
+  [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,test "V" [0,1] fun xs => xs[0]? == xs[1]?]
+private def guess : BitProtocol := challenge "V" [] .bit :: predict
 
 -- A second child can give P the answer before its guess.
 #guard
@@ -78,7 +99,7 @@ private def guess : BitProtocol := challenge "V" [] some :: predict
     let reveal : BitProtocol := [copy "P" 0]
     let children := if early then [reveal,predict] else [predict,reveal]
     (interleave children 1).toOption.any fun g =>
-      ((source "V" id).connect 1 g).toOption.any fun q =>
+      ((source "V" .bit id).connect 1 g).toOption.any fun q =>
         let i := if early then 2 else 1
         q[i]?.any (fun r => r.inputs.isEmpty) && (q.known "P" i).contains 0 == early
   compare true && compare false
@@ -89,45 +110,43 @@ private def guess : BitProtocol := challenge "V" [] some :: predict
     (later.known "P" 3).contains 0
 
 /-- Test argument only. Explicitly disclose every opening. -/
-def disclose {I : Inputs} (p v : Party) (next : Nat) (raw _ : List Nat)
-    (finish : Finish I v) : Protocol I :=
-  let reveal := fun i => (⟨p,[i],fun _ xs => xs.head?,false⟩ : Round I)
-  raw.map reveal ++ [finish (List.range' next raw.length) fun _ xs check => check xs]
+def disclose {I : Inputs} (p : Party) (next : Nat) (raw _ : List Nat)
+    (finish : Finish I) : Protocol I :=
+  let reveal := fun i => (⟨p,[i],.none,fun _ xs => xs.head?,false⟩ : Round I)
+  raw.map reveal ++ [finish (List.range' next raw.length) fun xs check => check xs]
 
-private theorem issued : Challenges guess "V" some := by
+private theorem issued : Challenges guess "V" (fun _ => True) := by
   simp [Challenges,guess,predict,challenge,test]
 
 private def commit (i : Nat) (m : Message) := (i == 0) :: m
 
 #guard
-  (hide "P" "V" guess issued commit (disclose "P" "V")).toOption.any fun g =>
+  (hide "P" "V" guess issued commit (disclose "P")).toOption.any fun g =>
     (g.project "V").map (fun (r,_) => r.inputs) == [[],[0,2,3]] &&
     [true,false].all fun a => [true,false].all fun b =>
-      let x := fun (p : Party) => if p == "P" then [[b]] else [[a],[]]
-      let y := fun (p : Party) => if p == "P" then [[b],[],[]] else [[a],[]]
-      (g.results y).toOption == some [some [a == b]] &&
-        (guess.results x).toOption == (g.results y).toOption
+      results g [[a],[b]] == some [some [a == b]] &&
+        results guess [[a],[b]] == results g [[a],[b]]
 
 #guard !(hide "P" "V" guess issued commit (fun _ raw _ finish =>
-    [finish raw fun _ xs check => check xs])).toOption.isSome
+    [finish raw fun xs check => check xs])).toOption.isSome
 
 -- An outer verdict cannot omit the original transcript.
 #guard !(hide "P" "V" guess issued commit (fun _ _ _ _ =>
-    [test "V" [] fun _ _ => true])).toOption.isSome
+    [test "V" [] fun _ => true])).toOption.isSome
 
 -- The inner proof uses the issued bit. A second challenge arrives later.
 private def inner : BitProtocol :=
-  [challenge "V" [] some, ⟨"P",[0],fun _ xs => xs.head?,false⟩,
-    test "V" [0,1] fun _ xs => xs[0]? == xs[1]?]
+  [challenge "V" [] .bit, ⟨"P",[0],.none,fun _ xs => xs.head?,false⟩,
+    test "V" [0,1] fun xs => xs[0]? == xs[1]?]
 
-private theorem innerIssued : Challenges inner "V" some := by
+private theorem innerIssued : Challenges inner "V" (fun _ => True) := by
   simp [Challenges,inner,challenge,test]
 
 private def nested (swap : Bool) :=
   hide "P" "V" inner innerIssued commit fun next raw transcript finish =>
-    [challenge "V" transcript some,
-     ⟨"P",raw ++ [next],fun _ xs => some xs.flatten,false⟩,
-     finish [next,next+1] fun _ xs check =>
+    [challenge "V" transcript .bit,
+     ⟨"P",raw ++ [next],.none,fun _ xs => some xs.flatten,false⟩,
+     finish [next,next+1] fun xs check =>
        match xs with
        | [[c],[a,b]] => b == c && check [[if swap then b else a]]
        | _ => false]
@@ -135,9 +154,8 @@ private def nested (swap : Bool) :=
 #guard
   [true,false].all fun a => [true,false].all fun b => [true,false].all fun swap =>
     (nested swap).toOption.any fun g =>
-      let supply := fun (p : Party) => if p == "V" then [[a],[b],[]] else [[],[],[]]
       let expected := #[some [a],some [a],some [true,a],some [b],some [a,b],some [!swap || a == b]]
-      (g.run supply).toOption == some expected &&
+      run g [[a],[b]] == some expected &&
         g.known "P" 1 == [0] && g.known "P" 4 == [0,1,2,3]
 
 end Rounds.Examples

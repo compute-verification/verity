@@ -6,56 +6,54 @@ open Verity hiding Message
 open Verity.Matrix
 
 def space : Protocol Input :=
-  pous "P" "A" "V" 2
-    (fun _ x => do
-      let .address q := x | none
-      return List.ofFn q)
+  pous "P" "A" "V" 2 .witness .address .read
     (fun x q => do return List.ofFn (x (Store.address (← unpack 3 q))))
-    (fun i x q r => (do
-      let .read rows elapsed := x | none
+    (fun i (rows,elapsed) q r => (do
       let clock : Store.Clocks := ⟨fun _ => elapsed,0,0,0⟩
       return Store.checkRead (Store.audit rows) clock i (← unpack 3 q) (← unpack 8 r) : Option Bool).getD false)
 
 def bandwidth : Protocol Input :=
-  poub "P" "A" "V" (fun x => do
-      let .seed s := x | none
-      return List.ofFn s)
+  poub "P" "A" "V" .witness .seed .position .pass
     (fun x s => do return List.ofFn (Store.receipts x (← unpack 8 s)).get)
-    (fun x _ _ => do
-      let .position q := x | none
-      return List.ofFn q)
+    (fun q _ _ => some (List.ofFn q))
     (fun x s q => do
       let i := Store.plan (← unpack 8 s) (Store.position (← unpack 1 q))
       return List.ofFn (Store.opening x i).get)
-    (fun x xs => (do
-      let .pass rows start boundary received := x | none
+    (fun (rows,start,boundary,received) xs => (do
       let clock : Store.Clocks := ⟨fun _ => 0,start,boundary,received⟩
       let [s,r,q,o] := xs | none
       return Store.checkPass (Store.audit rows) clock (← unpack 8 s) (← unpack 146 r)
         (← unpack 1 q) (← unpack 32 o) : Option Bool).getD false)
 
 def traffic : Protocol Input :=
-  network "N" "V" (fun obs => List.ofFn (Link.report obs).get)
-    (fun _ d msg => (do
+  network "N" "V" .traffic (fun obs => List.ofFn (Link.report obs).get)
+    (fun d msg => (do
       return Link.check (k := 12) (← unpack 192 d)
         (← unpack (Link.slots.length * 13 + 1) msg) : Option Bool).getD false)
 
 def combined (argument := proof) (publish := roots) :=
-  period (I := Input) "V" (source "P" publish) permitted argument
+  period (I := Input) "V" (source "P" .witness publish) permitted argument
     [registration,work,space.under 1,bandwidth.under 1,traffic]
 
+def coins (request : Input "V" Message) : Prop :=
+  request = .stageOne ∨ request = .stageTwo
+
 theorem issued : Challenges proof "V" coins := by
-  simp [Challenges,proof,spot,flock,challenge,test]
+  simp [Challenges,proof,spot,frames,challenge,test,coins]
 
 -- Forwarding registered rows is a distinct action from forwarding coins.
 example : ¬Challenges registration "V" coins := by
   intro h
   simp [Challenges,registration,test] at h
-  have bad := h (VerifierInput.registration (register data))
-  contradiction
+  obtain ⟨k,hk,bad⟩ := h
+  let isReg : Round Input → Bool
+    | ⟨_,_,.ask .registration,_,_⟩ => true
+    | _ => false
+  have eq := congrArg isReg bad
+  rcases hk with rfl | rfl <;> contradiction
 
 def wrapped :=
-  hide "P" "V" proof issued (fun i m => (i == 0) :: m) (disclose "P" "V") 1
+  hide "P" "V" proof issued (fun i m => (i == 0) :: m) (disclose "P") 1
 
 -- Everything below is a recorded example. No round receives this record.
 private def payload : Bits 192 := (unpack 192 (roots data)).getD (fun _ => false)
@@ -70,60 +68,35 @@ private structure Recording where
   clock : Store.Clocks := Store.onTime
   network : Link.Observation 12 := Link.expected payload
 
--- Align a party's values with its own rounds inside one child. Gaps
--- preserve the child's order when we weave several children together.
-private def turns (p : Party) (g : Protocol Input) (values : List (Input p)) :=
-  let indices := (g.project p).map Prod.snd
-  if indices.length != values.length then [] else
-  let pairs := indices.zip values
-  (List.range g.length).map fun i => pairs.lookup i
+-- The same provider runs any interleaving, including recursive SPOT.
+private def supply (x : Recording) : Provider Input (Except String) :=
+  fun {_ _} request => match request with
+    | .witness => pure <| some data
+    | .registration => pure <| some x.reg
+    | .stageOne => pure <| some (List.ofFn (sampleBits x.stageOne))
+    | .stageTwo => pure <| some [x.stageTwo]
+    | .salt => pure <| some (List.ofFn x.salt)
+    | .tile => pure <| some (List.ofFn (sampleBits x.tile))
+    | .stored => pure <| some (register x.memory.registered)
+    | .address i => pure <| some (List.ofFn (x.memory.addressChallenge i))
+    | .read i => pure <| some (x.memory.registered,x.clock.elapsed i)
+    | .seed => pure <| some (List.ofFn x.memory.seed)
+    | .position => pure <| some x.memory.position
+    | .pass => pure <| some (x.memory.registered,x.clock.released,x.clock.boundary,x.clock.receiptTime)
+    | .traffic => pure <| some x.network
 
-private def verifier (f : Protocol Input) (x : Recording) : List VerifierInput :=
-  let first := List.ofFn (sampleBits x.stageOne)
-  let pick := List.ofFn (sampleBits x.tile)
-  (weave [
-    [some .unit],
-    turns "V" f [.challenge first,.challenge [x.stageTwo],.unit],
-    turns "V" registration [.registration x.reg,.unit],
-    turns "V" work [.challenge (List.ofFn x.salt),.challenge pick,.unit],
-    turns "V" space [.unit], turns "V" bandwidth [.unit], turns "V" traffic [.unit]
-  ]).reduceOption ++ [.unit]
+private def resultIs (g : Protocol Input) (x : Recording) (b : Bool) :=
+  (g.results (supply x)).toOption == some [some [b]]
 
-private def reads (x : Recording) : List MemoryInput :=
-  (List.finRange 2).flatMap (fun i =>
-    [.address (x.memory.addressChallenge i),.read x.memory.registered (x.clock.elapsed i)]) ++ [.unit]
-
-private def pass (x : Recording) : List MemoryInput :=
-  [.seed x.memory.seed,.position x.memory.position,
-   .pass x.memory.registered x.clock.released x.clock.boundary x.clock.receiptTime]
-
-private def memory (x : Recording) : List MemoryInput :=
-  (weave [
-    turns "A" registration [.registration x.memory.registered],
-    turns "A" space (reads x), turns "A" bandwidth (pass x)
-  ]).reduceOption
-
-private def supply (g f : Protocol Input) (x : Recording) (p : Party) : List (Input p) := by
-  unfold Input
-  split
-  · exact List.replicate (g.project "P").length data
-  · exact verifier f x
-  · exact memory x
-  · exact [x.network]
-  · exact []
-
-private def resultIs (g f : Protocol Input) (x : Recording) (b : Bool) :=
-  (g.results (supply g f x)).toOption == some [some [b]]
-
--- Run each projection on its own inputs and compare every result.
-private def projects (g : Protocol Input) (inputs : ∀ p, List (Input p)) : Bool := Id.run do
-  let actions := ["P","V","A","N"].flatMap fun p =>
-    ((g.project p).zip (inputs p)).map fun ((r,i),x) => (i,r.eval x)
+-- Execute each party's projection and compare the complete history.
+private def projects (g : Protocol Input) : Bool := Id.run do
+  let actions := ["P","V","A","N"].flatMap g.project
   let mut h : History := #[]
-  for (i,act) in actions.mergeSort (fun a b => a.1 ≤ b.1) do
+  for (r,i) in actions.mergeSort (fun a b => a.2 ≤ b.2) do
     if i != h.size then return false
-    h := h.push (act fun j => h[j]?.join)
-  return (g.run inputs).toOption == some h
+    let .ok msg := r.run (supply {}) (fun j => h[j]?.join) | return false
+    h := h.push msg
+  return (g.run (supply {})).toOption == some h
 
 private def samples (ok : Recording → Bool) : Bool :=
   (List.finRange 4).all fun i => [false,true].all fun b =>
@@ -134,8 +107,8 @@ private def samples (ok : Recording → Bool) : Bool :=
   wrapped.toOption.any fun f =>
     combined.toOption.any fun g =>
       (combined f).toOption.any fun q =>
-        projects g (supply g proof {}) && projects q (supply q f {}) &&
-        samples fun x => resultIs g proof x true && resultIs q f x true
+        projects g && projects q &&
+        samples fun x => resultIs g x true && resultIs q x true
 
 -- Pin when the verifier and each attester learn each input.
 #guard
@@ -148,16 +121,16 @@ private def samples (ok : Recording → Bool) : Bool :=
 
 #guard
   combined.toOption.any fun g =>
-    [Store.lateRead,Store.lateReceipt].all (fun clock => resultIs g proof {clock} false) &&
+    [Store.lateRead,Store.lateReceipt].all (fun clock => resultIs g {clock} false) &&
     [Link.late payload, Link.overflow payload, fun _ => []].all
-      (fun network => resultIs g proof {network} false)
+      (fun network => resultIs g {network} false)
 
 -- Changing only the second elapsed time leaves every prior message
 -- unchanged. The second read is checked at index 28.
 #guard
   combined.toOption.any fun g =>
-    (g.run (supply g proof {})).toOption.any fun a =>
-      (g.run (supply g proof {clock := Store.lateRead})).toOption.any fun b =>
+    (g.run (supply {})).toOption.any fun a =>
+      (g.run (supply {clock := Store.lateRead})).toOption.any fun b =>
         a.extract 0 28 == b.extract 0 28 &&
         a[28]?.join == some [true] && b[28]?.join == some [false]
 
@@ -167,9 +140,9 @@ private def samples (ok : Recording → Bool) : Bool :=
   let changed : Store.Data := fun i => if i == 4 then bits 99 else data i
   let x : Recording := { memory := { Store.audit changed with position := fun _ => true } }
   combined.toOption.any fun g =>
-    (g.run (supply g proof x)).toOption.any fun h =>
+    (g.run (supply x)).toOption.any fun h =>
       h[29]?.join == some [true] && h[31]?.join == some [true] && h[15]?.join == some [false] &&
-      h[32]?.join == some [false] && resultIs g proof {reg := register changed} false
+      h[32]?.join == some [false] && resultIs g {reg := register changed} false
 
 -- Change Y[0] and the corresponding network recording. Either sample
 -- can catch the change. An unsampled change can survive.
@@ -180,24 +153,31 @@ private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
   (combined proof changedOutput).toOption.any fun g =>
     samples fun x =>
       let checked := x.tile == 0 || (x.stageOne == 0 && x.stageTwo)
-      resultIs g proof {x with network := Link.expected d} (!checked)
+      resultIs g {x with network := Link.expected d} (!checked)
 
 -- The first proof frame is malformed or absent. All other branches finish.
 #guard
   [some [true],none].all fun frame =>
-    let broken := proof.modify 3 (fun _ => ⟨"P",[1,3],fun _ _ => frame,false⟩)
+    let broken := proof.modify 3 (fun _ => ⟨"P",[1,3],.none,fun _ _ => frame,false⟩)
     (combined broken).toOption.any fun g =>
-      (g.run (supply g broken {})).toOption.any fun h =>
+      (g.run (supply {})).toOption.any fun h =>
         let verdict := frame.map fun _ => [false]
         [1,13,15,24,29,31].all (fun i => h[i]?.join == some [true]) &&
           h[27]? == some verdict && h[32]? == some verdict
 
--- Two periods can use different proof structures and different readings.
+-- An identical static request can receive a new measurement each period.
+private def twoPeriods : Provider Input (StateT Bool (Except String)) :=
+  fun {_ _} request => match request with
+    | .pass => do
+      let second ← get
+      set true
+      liftM (supply (if second then {clock := Store.lateReceipt} else {}) Input.pass)
+    | other => liftM (supply {} other)
+
 #guard
   wrapped.toOption.any fun f =>
     combined.toOption.any fun a => (combined f).toOption.any fun b =>
       (a.followedBy b).toOption.any fun q =>
-        let inputs := fun p => supply a proof {} p ++ supply b f {stageOne := 3,clock := Store.lateReceipt} p
-        (q.results inputs).toOption == some [some [true],some [false]]
+        ((q.results twoPeriods).run false).toOption == some ([some [true],some [false]],true)
 
 end Rounds.Examples.Matrix

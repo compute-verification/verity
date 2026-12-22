@@ -33,32 +33,24 @@ private def result (x : Store.Data) (i : Fin 4) :=
 def roots (x : Store.Data) : Message :=
   rows (Fin.addCases (m := 8) (n := 4) (byte ∘ x) (result x))
 
-inductive VerifierInput where
-  | registration (rows : Registration)
-  | challenge (bits : Message)
-  | unit
+/-- Requests in this example. The type fixes both who can ask and
+    exactly what a successful answer contains. -/
+inductive Input : Inputs where
+  | witness : Input "P" Store.Data
+  | registration : Input "V" Registration
+  | stageOne : Input "V" Message
+  | stageTwo : Input "V" Message
+  | salt : Input "V" Message
+  | tile : Input "V" Message
+  | stored : Input "A" Registration
+  | address (i : Fin 2) : Input "A" Message
+  | read (i : Fin 2) : Input "A" (Store.Data × Nat)
+  | seed : Input "A" Message
+  | position : Input "A" (Bits 1)
+  | pass : Input "A" (Store.Data × Nat × Nat × Nat)
+  | traffic : Input "N" (Link.Observation 12)
 
-def coins : VerifierInput → Option Message
-  | .challenge bits => some bits
-  | _ => none
-
-inductive MemoryInput where
-  | registration (rows : Store.Data)
-  | address (q : Bits 3)
-  | read (rows : Store.Data) (elapsed : Nat)
-  | seed (s : Bits 8)
-  | position (q : Bits 1)
-  | pass (rows : Store.Data) (released boundary received : Nat)
-  | unit
-
-def Input : Inputs
-  | "P" => Store.Data
-  | "V" => VerifierInput
-  | "A" => MemoryInput
-  | "N" => Link.Observation 12
-  | _ => Unit
-
-def permitted (_ : VerifierInput) (d : Message) : Bool :=
+def permitted (d : Message) : Bool :=
   d.length == 192 && policy 4 2 && validTiles (List.finRange 4)
 
 private def right (reg : Registration) : Message :=
@@ -67,13 +59,9 @@ private def right (reg : Registration) : Message :=
 /-- Compare the same four registered rows at the verifier and the memory
     attester. The attester receives just those rows. -/
 def registration : Protocol Input :=
-  [⟨"V",[],fun x _ => do
-      let .registration reg := x | none
-      return right reg,false⟩,
-   ⟨"A",[1],fun x xs => do
-      let .registration rows := x | none
-      return [xs == [right (register rows)]],false⟩,
-   test "V" [0,1,2] fun _ xs => match xs with
+  [⟨"V",[],.ask .registration,fun reg _ => some (right reg),false⟩,
+   ⟨"A",[1],.ask .stored,fun reg xs => some [xs == [right reg]],false⟩,
+   test "V" [0,1,2] fun xs => match xs with
     | [d,b,[true]] => d.length == 192 && (d.drop 64).take 64 == b
     | _ => false]
 
@@ -95,7 +83,7 @@ private def frame (j : Fin 2) (x : Store.Data) (samples : List Message) : Option
 
 -- The two frames carry the same four clear bytes. This test only exercises
 -- framing, statement selection and local arithmetic.
-def checkFrames (_ : VerifierInput) (args : List Message) (u w : Message) : Bool := Id.run do
+def checkFrames (args : List Message) (u w : Message) : Bool := Id.run do
   let [d,a,m,[b]] := args | return false
   let some (root,i,mid) := (do
     return (← unpack 192 d, first (← unpack 2 a), ← unpack 16 m) : Option _) | return false
@@ -105,8 +93,16 @@ def checkFrames (_ : VerifierInput) (args : List Message) (u w : Message) : Bool
   return decode 0 u == some expected && decode 1 w == some expected &&
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
 
+-- This two-frame encoding belongs to the transparent example alone.
+def frames (next : Nat) (samples statement : List Nat) : Protocol Input :=
+  [⟨"P", samples, .ask .witness, frame 0, false⟩,
+   ⟨"P", samples, .ask .witness, frame 1, false⟩,
+   test "V" (next :: (next+1) :: statement) fun xs => match xs with
+      | a :: b :: args => checkFrames args a b
+      | _ => false]
+
 def proof : Protocol Input :=
-  spot "P" "V" coins intermediate (flock "P" "V" frame checkFrames)
+  spot "P" "V" .witness .stageOne .stageTwo intermediate frames
 
 private def form (x : Store.Data) (s : Message) : Option Message := do
   let salt ← unpack 8 s
@@ -118,7 +114,7 @@ private def opening (x : Store.Data) (s a : Message) : Option Message := do
   let pair := Pearl.honest salt (byte ∘ x) i
   return rows (Fin.addCases (m := 4) (n := 2) (tile x i) (fun j => if j == 0 then pair.1 else pair.2))
 
-private def checkWork (_ : VerifierInput) (args : List Message) : Bool := Id.run do
+private def checkWork (args : List Message) : Bool := Id.run do
   let [d,s,f,a,r] := args | return false
   let some (root,salt,formed,i,reply) := (do
     return (← unpack 192 d, ← unpack 8 s, ← unpack 64 f, first (← unpack 2 a),
@@ -131,6 +127,6 @@ private def checkWork (_ : VerifierInput) (args : List Message) : Bool := Id.run
     Pearl.checkTile salt i (value ∘ read)
 
 def work : Protocol Input :=
-  pouw "P" "V" coins form opening checkWork
+  pouw "P" "V" .witness .salt .tile form opening checkWork
 
 end Rounds.Examples.Matrix

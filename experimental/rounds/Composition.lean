@@ -3,8 +3,7 @@ import rounds.Round
 namespace Rounds
 variable {I : Inputs}
 
-/-- One turn per child, skipping finished children. The reference
-    examples use this same order for the inputs that accompany rounds. -/
+/-- One turn per child, skipping finished children. -/
 def weave {α} (children : List (List α)) : List α := Id.run do
   let lists := children.map List.toArray
   let mut result := []
@@ -57,7 +56,7 @@ private def andBits (xs : List Message) : Option Message := do
 def conjunction (g : Protocol I) (v : Party) : Except String (Protocol I) := do
   unless g.valid && !g.outputs.isEmpty do throw "expected verdicts"
   unless g.all (fun r => !r.output || r.party == v) do throw "private output"
-  return g.unmark ++ [⟨v, g.outputs, fun _ => andBits, true⟩]
+  return g.unmark ++ [⟨v, g.outputs, .none, fun _ => andBits, true⟩]
 
 end Protocol
 end Rounds

@@ -5,22 +5,22 @@ variable {I : Inputs}
 
 /-- Each intermediate verifier round forwards exactly the challenge
     supplied for that round. Its dependencies still control release. -/
-def Challenges (g : Protocol I) (v : Party) (coins : I v → Option Message) : Prop :=
-  ∀ r ∈ g, ∀ h : r.party = v, r.output = false →
-    ∀ x xs, r.function x xs = coins (h ▸ x)
+def Challenges (g : Protocol I) (v : Party) (coins : I v Message → Prop) : Prop :=
+  ∀ r ∈ g, r.party = v → r.output = false →
+    ∃ k, coins k ∧ r = challenge v r.inputs k
 
 /-- The outer verifier chooses its additional inputs and how to check its
     proof. The inner check already has the verifier's actual transcript. -/
-abbrev Finish (I : Inputs) (v : Party) :=
-  List Nat → (I v → List Message → (List Message → Bool) → Bool) → Round I
+abbrev Finish (I : Inputs) :=
+  List Nat → (List Message → (List Message → Bool) → Bool) → Round I
 
-def hide (p v : Party) (g : Protocol I) {coins : I v → Option Message}
+def hide (p v : Party) (g : Protocol I) {coins : I v Message → Prop}
     (_ : Challenges g v coins) (commit : Nat → Message → Message)
-    (argument : Nat → List Nat → List Nat → Finish I v → Protocol I) (n := 0) :
+    (argument : Nat → List Nat → List Nat → Finish I → Protocol I) (n := 0) :
     Except String (Protocol I) := do
   unless p != v && g.valid n do throw "invalid inner protocol"
   let some decision := g.getLast? | throw "expected a final verdict"
-  if hv : decision.party = v then
+  if decision.party == v then
     let body := g.dropLast
     unless decision.output && body.all (fun r => !r.output && (r.party == p || r.party == v))
       do throw "expected one two-party argument"
@@ -29,9 +29,9 @@ def hide (p v : Party) (g : Protocol I) {coins : I v → Option Message}
     unless prefixIds.all reads.contains do throw "unused statement input"
     let mut actual := prefixIds.toArray
     let mut publicIds := actual
-    let mut replies := []
+    let mut replies : List Nat := []
     let mut transcript := prefixIds.reverse
-    let mut steps := []
+    let mut steps : Protocol I := []
     let mut next := n
     for r in body do
       let ids := if r.party == v then publicIds else actual
@@ -41,12 +41,12 @@ def hide (p v : Party) (g : Protocol I) {coins : I v → Option Message}
       if exposed then
         let k := replies.length
         replies := next :: replies
-        steps := ⟨p,[next],fun _ xs => xs.head?.map (commit k),false⟩ :: steps
+        steps := ⟨p,[next],.none,fun _ xs => xs.head?.map (commit k),false⟩ :: steps
         next := next + 1
       if exposed || r.party == v then transcript := next :: transcript
       publicIds := publicIds.push next
       next := next + 1
-    let verify := fun (x : I v) (publicData witness : List Message) => Id.run do
+    let verify := fun (x : decision.α) (publicData witness : List Message) => Id.run do
       let mut h : History := ((publicData.take n).map some).toArray
       let mut k := 0
       let mut j := n
@@ -63,11 +63,13 @@ def hide (p v : Party) (g : Protocol I) {coins : I v → Option Message}
         else
           h := h.push none
       return k == witness.length && j == publicData.length &&
-        decision.eval (hv.symm ▸ x) (fun i => h[i]?.join) == some [true]
+        decision.eval x (fun i => h[i]?.join) == some [true]
     let statement := transcript.reverse
-    let finish : Finish I v := fun extra check =>
-      test v (statement ++ extra) fun x xs =>
-        check x (xs.drop statement.length) (verify x (xs.take statement.length))
+    let finish : Finish I := fun extra check =>
+      { decision with
+        inputs := statement ++ extra
+        function := fun x xs =>
+          some [check (xs.drop statement.length) (verify x (xs.take statement.length))] }
     let tail := argument next replies.reverse statement finish
     unless tail.valid next && tail.outputs.length == 1 && tail.all (fun r =>
       (r.party == p || r.party == v) && (!r.output || (r.party == v && statement.isPrefixOf r.inputs)) &&

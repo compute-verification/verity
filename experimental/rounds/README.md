@@ -4,8 +4,8 @@ Start with [Round.lean](Round.lean), then read [the protocols](Protocols.lean)
 and the [four-party example](Examples/Period.lean). This prototype sits
 alongside the [existing implementation](../verity/README.md).
 
-A round names a party, lists earlier messages, computes a message and
-marks whether the result is an output. Its position in the list is the
+A round names a party, lists earlier messages, declares a private input,
+computes a message and marks whether the result is an output. Its position in the list is the
 message's index.
 
 ## One private input per round
@@ -14,10 +14,13 @@ message's index.
 function receives two arguments.
 
 ```python
+private_input = provide(round.private_input)
 message = round.function(private_input, earlier_messages)
 ```
 
-The private input is whatever this invocation needs. A prover can supply
+A request is fixed when the protocol is built. Its answer arrives when
+the round runs. Lean checks the party and the type of the answer. A
+provider sees only the request. A round with no request skips the provider. A prover can supply
 the same witness twice. A verifier can supply a fresh random string.
 A memory attester can supply the elapsed time of a read that just finished.
 A round with no private data can take the unit value.
@@ -63,17 +66,16 @@ checks that substituting a different outer bit for an inner opening fails.
 
 ## What the examples check
 
-The reference simulator takes one list of private values per participating
-party, in the order of that party's projected rounds. Only the current
-value reaches a round. An abort propagates through dependent rounds.
-Each still occupies its place in the list so independent rounds receive
-the intended inputs. A verdict of zero is a completed result.
+The same provider supplies recorded values by request in the direct and
+recursive protocols. It has no copy of their schedules. In the memory
+example the prover requests its store. The round function uses the address
+message to select a word. When the reply arrives the attester requests a
+measurement for that read. Delaying the second read leaves the entire
+earlier transcript unchanged.
 
-The four-party example uses the same `weave` operation to interleave
-rounds and recorded inputs. This matters because wrapping SPOT changes
-the order of SPOT and PoUW challenges. The example also checks that
-delaying the second memory read leaves the entire earlier transcript
-unchanged.
+A missing dependency prevents a request. An unavailable answer or an
+aborted message propagates only through dependent rounds. An independent
+round can finish. A verdict of zero is a completed result.
 
 The proof frames and openings are transparent. The clock readings and
 network observations are recorded inputs. Authentic measurements, fresh
