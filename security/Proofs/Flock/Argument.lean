@@ -30,6 +30,9 @@ import Proofs.Flock.Argument.Statement.Rows
 import Proofs.Flock.Argument.Statement.Output
 import Proofs.Flock.Argument.Statement.Plain
 import Proofs.Flock.Argument.Statement.Premises
+import Proofs.Flock.Argument.Statement.Tabled
+import Proofs.Flock.Argument.Statement.Shape
+import Proofs.Flock.Argument.Statement.Unshared
 import Proofs.Flock.Argument.Statement.Registered
 import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Complete.Run
@@ -72,7 +75,9 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   soundness and knowledge soundness at Core's run for a setting in scope (`Run/AtSetting.lean`).
 * `Statement/`: the executable's statement. `Plain.setup`'s accept gives the table and ports the executable
   reads (`Statement.table`, `Table.ports`), placed in the table game's statement with rows that open, and the
-  table the verifier sets up for a selected child of a registration.
+  table the verifier sets up for a selected child of a registration: that it has one (`Statement/Tabled.lean`)
+  and the size its circuit fixes (`Statement/Shape.lean`). An accepted run's statement has no shared rows
+  (`Statement/Unshared.lean`).
 * `Complete/`: the honest prover of the game through the simulation, the honest reply function of Core's
   rounds, the proof frames it writes read back (`Complete/Frames.lean`) and the setup it shares with the verifier
   (`Complete/Setup.lean`). At Core's run: the coins the honest prover is refused on and their bound
@@ -122,8 +127,9 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
   coins (`Registered.Coins`), for ANY reply function, the run ends with the verdict one while the harm holds of
   what the extractor returns with probability at most `31/32` and the average of the fibres' slack. A run that
   throws, omits a message or sends a malformed one is in the space and is not accepted. It takes nothing of
-  the prover and nothing of sampling; of the registration it takes `Fits` (`TwoStage/Registered.lean`), three
-  of whose statements are **not proved** (`Total`, `Tabled`, `Planned`), and the layout's accept and check.
+  the prover and nothing of sampling; of the registration it takes `Fits` (`TwoStage/Registered.lean`), two
+  of whose statements are **not proved** (`Total`, `Unshared`) and one is a decidable `PlanAgrees`, and the
+  layout's accept and check.
   `two_stage_run_unexplained` is the failed-extraction half (the verdict one with a needed block the extracted
   traces do not explain), and `two_stage_run_25` the bound in numbers where every selected statement is
   `At25` and the finders are below `κ` (`Numbers.lean`); its pair term has no reduction to a finder yet.

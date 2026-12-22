@@ -166,7 +166,7 @@ theorem Requirements.sampled_products (formed : Bool) {W : Type} {E : W → Prop
 
 /-- A pointwise prohibited set can be ruled out directly. -/
 theorem no_excess {τ : C.Trace}
-    (ok : Security.enforced (Requirements devices ticks q read data) τ) :
+    (ok : ∃ d, Requirements devices ticks q read data τ d) :
     ¬ 256 < q.delivered devices ticks := by
   obtain ⟨_,proof⟩ := ok
   exact Nat.not_lt_of_ge (Nat.le_of_eq proof.volume)

@@ -62,16 +62,21 @@ private theorem count_rows (positions : List Pos) (coins : List R) (q : Pos → 
 
 /-- The first challenge may change which child is incorrect. Each
     affected row still rules out at least its minimum number of pairs. -/
-theorem undetected_bound (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bool)
+private theorem count_detections (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bool)
+    (q : Pos → Nat)
+    (detect : ∀ a, ∀ b ∈ s.stageOne a, ∀ k : Fin (s.children b),
+      q a ≤ s.second.countP fun r => (s.stageTwo a r b).contains k)
     (bad : Pos → (b : Block) → Fin (s.children b) → Prop)
     (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) :
     hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
-      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤ s.undetected M := by
+      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤
+      s.first.length * s.second.length -
+        ((s.first.filter (fun a => !(s.stageOne a).all fun b => !M b)).map q).sum := by
   classical
   let keep := fun i => (s.stageOne i).all fun b => !M b
   let ok := fun w : Pos × R => ∀ b ∈ s.stageOne w.1, ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k
   have charge (a) (ha : a ∈ s.first) (outside : keep a ≠ true) :
-      hits s.second (fun r => ok (a,r)) + minDetections s a ≤ s.second.length := by
+      hits s.second (fun r => ok (a,r)) + q a ≤ s.second.length := by
     simp [keep] at outside
     obtain ⟨b,hb,mark⟩ := outside
     obtain ⟨k,hk⟩ := forced a ha b hb mark
@@ -81,14 +86,28 @@ theorem undetected_bound (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bo
       intro r _ yes
       have h := @of_decide_eq_true (ok (a,r)) (Classical.propDecidable _) yes
       exact decide_eq_true fun sel => h b hb k (by simpa [seen] using sel) hk
-    exact Nat.le_trans (Nat.add_le_add le (minimum s hb k))
+    exact Nat.le_trans (Nat.add_le_add le (detect a b hb k))
       (Nat.le_of_eq (by rw [Nat.add_comm]; exact (List.length_eq_countP_add_countP seen).symm))
-  have count := count_rows s.first s.second (minDetections s) keep ok charge
+  have count := count_rows s.first s.second q keep ok charge
   exact Nat.le_sub_of_add_le count
 
-theorem Coverage.of_counts (s : SPOT.SamplingDesign Pos R Block) (harmful : (Block → Bool) → Prop)
+theorem undetected_bound (s : SPOT.SamplingDesign Pos R Block) (M : Block → Bool)
+    (bad : Pos → (b : Block) → Fin (s.children b) → Prop)
+    (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) :
+    hits s.pairs (fun w => ∀ b ∈ s.stageOne w.1,
+      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) ≤ s.undetected M :=
+  count_detections s M s.minDetections (fun _ _ hb => minimum s hb) bad forced
+
+/-- The lower bound q can be proved for a whole family without
+    enumerating any private design's detection counts. -/
+theorem Coverage.of_lower_bound (s : SPOT.SamplingDesign Pos R Block) (harmful : (Block → Bool) → Prop)
     (ε : ErrorRate) (valid : ε.valid = true) (positive : 0 < s.first.length * s.second.length)
-    (bound : ∀ M, harmful M → s.undetected M ≤ ε.allowance (s.first.length * s.second.length)) :
+    (q : Pos → Nat)
+    (detect : ∀ a, ∀ b ∈ s.stageOne a, ∀ k : Fin (s.children b),
+      q a ≤ s.second.countP fun r => (s.stageTwo a r b).contains k)
+    (bound : ∀ M, harmful M → s.first.length * s.second.length -
+        ((s.first.filter (fun a => !(s.stageOne a).all fun b => !M b)).map q).sum ≤
+        ε.allowance (s.first.length * s.second.length)) :
     Coverage s harmful ε := by
   have size : s.pairs.length = s.first.length * s.second.length := by
     unfold SPOT.SamplingDesign.pairs
@@ -98,7 +117,13 @@ theorem Coverage.of_counts (s : SPOT.SamplingDesign Pos R Block) (harmful : (Blo
   refine ⟨valid,size.symm ▸ positive,?_⟩
   intro M h bad forced
   rw [size]
-  exact Nat.le_trans (undetected_bound s M bad forced) (bound M h)
+  exact Nat.le_trans (count_detections s M q detect bad forced) (bound M h)
+
+theorem Coverage.of_counts (s : SPOT.SamplingDesign Pos R Block) (harmful : (Block → Bool) → Prop)
+    (ε : ErrorRate) (valid : ε.valid = true) (positive : 0 < s.first.length * s.second.length)
+    (bound : ∀ M, harmful M → s.undetected M ≤ ε.allowance (s.first.length * s.second.length)) :
+    Coverage s harmful ε :=
+  Coverage.of_lower_bound s harmful ε valid positive s.minDetections (fun _ _ hb => minimum s hb) bound
 
 end Verity.Security
 

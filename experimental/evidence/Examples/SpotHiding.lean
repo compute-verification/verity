@@ -100,8 +100,10 @@ def mask (v pad : Bool) : Bool := v ^^ pad
     statement fixes the XOR of the pads. -/
 theorem base_shvzk : SHVZK (relation mask) baseHonest (fun _ : Unit => ()) baseRun [()]
     (fun sim => sim = fun r => [!(r.1.1 ^^ r.1.2)]) (exact.close 0) := by
-  refine fun _ => ⟨_, rfl, fun r => ?_⟩
-  obtain ⟨⟨⟨⟨a, b⟩, v, p, q⟩, ha, hb⟩, _⟩ := r
+  refine fun _ => ⟨_, rfl, fun u w related => ?_⟩
+  obtain ⟨⟨a, b⟩, _⟩ := u
+  obtain ⟨v, p, q⟩ := w
+  obtain ⟨ha, hb⟩ := related
   change a = (v ^^ p) at ha
   change b = (!v ^^ q) at hb
   subst ha hb
@@ -115,7 +117,7 @@ theorem uniform (w : Bool) : (stages.map fun ρ => ((mask w ρ.1.1, mask w ρ.1.
 theorem hides : Hiding (Value := {_xw : Unit × Bool // True} × Unit) (fun v => (v.1.1.1, v.2))
     (fun v ρ => ((honest mask).first v.1.1.1 v.1.1.2 ρ.1, (honest mask).second v.1.1.1 v.1.1.2 ρ.1 v.2 ρ.2)) stages
     (fun sim => sim = fun _ => stages.map fun a => (a.1, a.2)) (exact.close 0) := by
-  refine fun _ => ⟨_, rfl, fun v => ?_⟩
+  refine fun _ => ⟨_, rfl, fun _ v _ => ?_⟩
   obtain ⟨⟨⟨_, w⟩, _⟩, _⟩ := v
   exact uniform w
 
@@ -165,7 +167,7 @@ theorem uniform_chosen (w a b c d : Bool) :
 theorem hides_chosen : Hiding (Value := {_xw : Unit × Bool // True} × (Bool × Bool → Bool)) (fun v => (v.1.1.1, v.2))
     (fun v ρ => flipped.commitments v.1.1.1 v.1.1.2 v.2 ρ) stages
     (fun sim => sim = fun _ => stages.map fun a => (a.1, a.2)) (exact.close 0) := by
-  refine fun _ => ⟨_, rfl, fun v => ?_⟩
+  refine fun _ => ⟨_, rfl, fun _ v _ => ?_⟩
   obtain ⟨⟨⟨_, w⟩, _⟩, f⟩ := v
   rw [choice_eq f]
   exact uniform_chosen w _ _ _ _
@@ -189,10 +191,10 @@ theorem independent_chosen (selected : (Bool × Bool) × Bool → List Unit) :
     the first sample from the stage-one commitments and the negation from
     all three, the view is simulated exactly from the base coins alone. -/
 theorem adaptive : Private (Auditor := (Bool × Bool → Bool) × (Bool × Bool → Bool → Fin 2))
-    (fun v (r : {_xw : Unit × Bool // True} × Unit) =>
-      (fun ρ => play chosen baseRun (flipped.prover chosen baseHonest r.1.1.1 r.1.1.2 ρ)
-        ⟨v.1, v.2, fun _ _ => ()⟩ r.1.1.1) <$> tapes)
-    (fun _ r => pure (r.1.1.1, r.2)) (fun _ => True) (exact.close 0) := by
+    (fun v (u : Unit × Unit) (w : Bool) =>
+      (fun ρ => play chosen baseRun (flipped.prover chosen baseHonest u.1 w ρ)
+        ⟨v.1, v.2, fun _ _ => ()⟩ u.1) <$> tapes)
+    (fun _ _ => True) (fun _ => True) (exact.close 0) := by
   intro v
   obtain ⟨sim, -, close⟩ := Security.Sampled.adaptive exact (relation mask) baseHonest (fun _ : Unit => ()) baseRun [()] _
     base_shvzk chosen flipped (fun _ _ => True)
@@ -214,7 +216,7 @@ theorem not_shvzk : ¬SHVZK (fun (_ : Unit) (_ : Bool) => True) ((honest reveal)
     (verifier fun _ : Unit => ()) (run design baseRun) tapes (fun _ => True) List.Perm := by
   intro zk
   obtain ⟨sim, -, close⟩ := zk ()
-  have same := (close (⟨((), true), trivial⟩, (), 0, ())).trans (close (⟨((), false), trivial⟩, (), 0, ())).symm
+  have same := (close ((), (), 0, ()) true trivial).trans (close ((), (), 0, ()) false trivial).symm
   have shown : run design baseRun ((honest reveal).prover design baseHonest () true ((false, false), false, fun _ => ()))
       (verifier (fun _ : Unit => ()) ((), 0, ())) () ∈
       (fun ρ => run design baseRun ((honest reveal).prover design baseHonest () true ρ)
@@ -228,26 +230,27 @@ theorem not_shvzk : ¬SHVZK (fun (_ : Unit) (_ : Bool) => True) ((honest reveal)
 /-- The view is still simulated once both stages of commitments are
     disclosed with the statement and the coins: they are exactly what this
     protocol leaks. -/
-theorem given_commitments : Private (Auditor := Unit)
-    (fun _ (r : {_xw : Unit × Bool // True} × (Unit × Fin 2 × Unit)) =>
-      (fun ρ => run design baseRun ((honest reveal).prover design baseHonest r.1.1.1 r.1.1.2 ρ)
-        (verifier (fun _ : Unit => ()) r.2) r.1.1.1) <$> tapes)
-    (fun _ r => (fun a => ((r.1.1.1, r.2), ((honest reveal).first r.1.1.1 r.1.1.2 a.1,
-      (honest reveal).second r.1.1.1 r.1.1.2 a.1 r.2.1 a.2))) <$> stages)
-    (fun _ => True) (exact.close 0) := by
+theorem given_commitments :
+    ∃ sim : (Unit × (Unit × Fin 2 × Unit)) × ((Bool × Bool) × (Bool × Bool)) × (Bool × Bool) →
+        List (Transcript ((Bool × Bool) × (Bool × Bool)) Unit (Bool × Bool) (Fin 2) Bool),
+      ∀ (u : Unit × (Unit × Fin 2 × Unit)) (w : Bool), exact.close 0
+        ((fun ρ => run design baseRun ((honest reveal).prover design baseHonest u.1 w ρ)
+          (verifier (fun _ : Unit => ()) u.2) u.1) <$> tapes)
+        ((fun a => (u, ((honest reveal).first u.1 w a.1, (honest reveal).second u.1 w a.1 u.2.1 a.2))) <$> stages >>= sim) := by
   have base : SHVZK (relation reveal) baseHonest (fun _ : Unit => ()) baseRun [()]
       (fun _ => True) (exact.close 0) := by
-    refine fun _ => ⟨fun r => [r.1.1.1 ^^ r.1.2.1], trivial, fun r => ?_⟩
-    obtain ⟨⟨⟨⟨a, b⟩, v, p, q⟩, ha, hb⟩, _⟩ := r
+    refine fun _ => ⟨fun r => [r.1.1.1 ^^ r.1.2.1], trivial, fun u w related => ?_⟩
+    obtain ⟨⟨a, b⟩, _⟩ := u
+    obtain ⟨v, p, q⟩ := w
+    obtain ⟨ha, hb⟩ := related
     change a = (p, v ^^ p) at ha
     change b = (q, !v ^^ q) at hb
     subst ha hb
     exact List.Perm.refl _
-  intro auditor
   obtain ⟨sim, -, close⟩ := Security.Sampled.given_commitments exact (relation reveal) baseHonest (fun _ : Unit => ())
     baseRun [()] _ base design (honest reveal) (fun _ _ => True) (fun _ w _ ρ₁ _ ρ₂ k _ _ => related reveal w ρ₁ ρ₂ k)
-    (n := 1) (fun _ _ _ => Nat.le_refl 1) stages tapes (fun _ _ _ => independent) auditor
-  exact ⟨sim, trivial, close⟩
+    (n := 1) (fun _ _ _ => Nat.le_refl 1) stages tapes (fun _ _ _ => independent)
+  exact ⟨sim, fun u w => close u w trivial⟩
 
 /-! ## In Core's rounds
 

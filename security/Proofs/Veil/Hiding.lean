@@ -399,8 +399,8 @@ theorem MaskedRun.shvzk {W Cn : Type} (valid : W → Prop) (base : PMF (Fin s �
       (fun P c _ => P c) (base.bind fun b => (PMF.uniformOfFintype Tp).map fun t => (b, t)) efficient
       (StatClose η) := by
   intro _
-  refine ⟨_, heff, fun r => ?_⟩
-  obtain ⟨⟨⟨x, w⟩, hw⟩, c⟩ := r
+  refine ⟨_, heff, fun u w hw => ?_⟩
+  obtain ⟨_, c⟩ := u
   have e : ((base.bind fun b => (PMF.uniformOfFintype Tp).map fun t => (b, t)).map
       fun ρ : (Fin s → F) × Tp => (msgs w c ρ.1, (J c).prover (rowsOf c (msgs w c ρ.1)) ρ.1 ρ.2)) =
       (⟨base, msgs w c, rowsOf c⟩ : MaskedRun F s nA M).real (J c) := by
@@ -410,8 +410,8 @@ theorem MaskedRun.shvzk {W Cn : Type} (valid : W → Prop) (base : PMF (Fin s �
     rfl
   show StatClose η ((base.bind fun b => (PMF.uniformOfFintype Tp).map fun t => (b, t)).map
       fun ρ : (Fin s → F) × Tp => (msgs w c ρ.1, (J c).prover (rowsOf c (msgs w c ρ.1)) ρ.1 ρ.2))
-    ((PMF.pure ((), c)).bind fun xc => (simMsgs xc.2).bind ((J xc.2).simK (rowsOf xc.2)))
-  rw [PMF.pure_bind, e]
+    ((simMsgs c).bind ((J c).simK (rowsOf c)))
+  rw [e]
   exact MaskedRun.real_statClose ⟨base, msgs w c, rowsOf c⟩ (J c) (hJ c) (hR w hw c) (simMsgs c) η (hclose w hw c)
 
 end Run
@@ -441,11 +441,8 @@ theorem inner_SHVZK [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (h
     SHVZK (Dist := PMF) (InnerRel tr) (fun x b t c => innerProver C x tr b c t) id (fun P c _ => P c)
       (PMF.uniformOfFintype (PadTape F s C.nP)) efficient Eq := by
   intro _
-  refine ⟨_, heff, fun r => ?_⟩
-  obtain ⟨⟨⟨x, b⟩, hxb⟩, c⟩ := r
-  show (PMF.uniformOfFintype (PadTape F s C.nP)).map (innerProver C x tr b c) =
-    (PMF.pure (x, c)).bind fun xc => (PMF.uniformOfFintype (PadTape F s C.nP)).map (innerSim C xc.1 tr xc.2)
-  rw [PMF.pure_bind]
+  refine ⟨_, heff, fun u b hxb => ?_⟩
+  obtain ⟨x, c⟩ := u
   exact C.views_shvzk hC tr htr c x b hxb
 
 end Veil

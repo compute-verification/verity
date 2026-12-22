@@ -3,11 +3,11 @@ import security.Definitions.Finite
 
 namespace Verity.Security
 
-/-- Fix a public target. Every feasible computation compatible with the
-    declaration must meet it, for every choice of the private evidence. -/
-def SufficientFor {C E D : Type} (feasible target : C → Prop)
-    (publish : E → D) (claims : C → E → Prop) (d : D) : Prop :=
-  ∀ c e, feasible c → publish e = d → claims c e → target c
+/-- d is the declaration message, which may be a commitment.
+    A claim about private data must say how it is tied to d. -/
+def SufficientFor {C D : Type} (feasible target : C → Prop)
+    (claims : C → D → Prop) (d : D) : Prop :=
+  ∀ c, feasible c → claims c d → target c
 
 /-- The child argument must establish the exact statement selected by
     its parent. A missing request cannot justify a positive verdict.
@@ -15,15 +15,15 @@ def SufficientFor {C E D : Type} (feasible target : C → Prop)
 def Proves {S : Type} (request : Option S) (claim : S → Prop) (one : Prop) : Prop :=
   one → ∃ s, request = some s ∧ claim s
 
-/-- All checks concern the same actual computation and the same explanation.
-    A different declaration per check would give a different guarantee.
-    Every error counts the joint event in the original list of runs. -/
-def Composition {Run C D I : Type} (runs : List Run) (one : Run → Prop)
-    (actual : Run → C) (explain : Run → D) (checks : List I)
-    (claim : I → C → D → Prop) (error : I → Nat) (hardware prohibited : C → Prop) : Prop :=
-  (∀ w, hardware (actual w)) →
-  (∀ i ∈ checks, hits runs (fun w => one w ∧ ¬claim i (actual w) (explain w)) ≤ error i) →
-  (∀ c, hardware c → enforced (fun x e => ∀ i ∈ checks, claim i x e) c → ¬prohibited c) →
-  Sound one actual prohibited (fun event => hits runs event ≤ (checks.map error).sum)
+/-- one i w c d means that check i returned 1 in run w with actual
+    computation c and declaration message d. Count a false claim even if
+    a sibling aborts. Combine verdicts only for the same w, c and d. -/
+def Composition {Run C D I : Type} (runs : List Run) (checks : List I)
+    (one : I → Run → C → D → Prop) (claim : I → C → D → Prop) (error : I → Nat)
+    (allowed : D → Prop) (feasible target : C → Prop) : Prop :=
+  (∀ d, allowed d → SufficientFor feasible target (fun c msg => ∀ i ∈ checks, claim i c msg) d) →
+  (∀ i ∈ checks, hits runs (fun w => ∃ c d, one i w c d ∧ ¬claim i c d) ≤ error i) →
+  hits runs (fun w => ∃ c d, feasible c ∧ allowed d ∧
+    (∀ i ∈ checks, one i w c d) ∧ ¬target c) ≤ (checks.map error).sum
 
 end Verity.Security

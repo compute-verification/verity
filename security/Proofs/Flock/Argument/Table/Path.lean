@@ -72,11 +72,10 @@ theorem shvzk_of_views [Fintype Tp] [Nonempty Tp] (g : Game α) (rel : Wit → P
     Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => rel w) (fun _ w x => honest w x) coins
       (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (StatClose η) := by
   intro _
-  refine ⟨_, heff, fun r => ?_⟩
-  obtain ⟨⟨⟨x, w⟩, hw⟩, c⟩ := r
-  show StatClose η ((PMF.uniformOfFintype Tp).map fun ρ => path g (honest w ρ) (coins c))
-    ((PMF.pure ((), c)).bind fun xc => (sim xc.2).map (read xc.2))
-  rw [PMF.pure_bind, hreal c w hw]
+  refine ⟨_, heff, fun u w hw => ?_⟩
+  obtain ⟨_, c⟩ := u
+  show StatClose η ((PMF.uniformOfFintype Tp).map fun ρ => path g (honest w ρ) (coins c)) ((sim c).map (read c))
+  rw [hreal c w hw]
   exact (hclose c w hw).map _
 
 end FlockArgument

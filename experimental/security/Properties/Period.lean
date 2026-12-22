@@ -54,21 +54,22 @@ def witnessed {A : Type} (p : A → Prop) (value : Option A) :=
 def consistent {A : Type} (p : A → Prop) (value : Option A) :=
   ∀ a, value = some a → p a
 
-/-- Security at decision i of one compiled composition. This is a
-    per-decision statement. The finite experiment specifies the weights. -/
-def AtPeriod {Workload Input Seed Auditor Info View : Type} {Dist : Type → Type} [Bind Dist]
+/-- Missing replay supplies no witness for membership in 𝓔. A positive
+    verdict in that case consumes soundness error even when 𝓔 is universal. -/
+def AtPeriod {Workload Public Input Seed Auditor View : Type} {Dist : Type → Type}
     (a : Rounds.Protocol I) (p v : Party) (i : Nat)
-    (runs : List Seed) (inputs : Program Op n → Input → Seed → RunInputs I n)
+    (runs : List Seed) (inputs : Program Op n → Public × Input → Seed → RunInputs I n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
-    (prohibited : Computation Op → Prop) (valid : Workload → Input → Prop)
+    (target prohibited : Computation Op → Prop) (efficientTest : (Computation Op → Bool) → Prop)
+    (supported : Workload → Public × Input → Prop)
     (implements : Workload → Program Op n → Prop) (δ η : Nat)
-    (real : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist View)
-    (disclose : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist Info)
-    (efficient : (Info → Dist View) → Prop) (close : Dist View → Dist View → Prop) : Prop :=
+    (real : Auditor → Program Op n → Public × Input → Dist View)
+    (efficient : (Public → Dist View) → Prop) (close : Dist View → Dist View → Prop) : Prop :=
   let run := fun P x r => observe eval a p v i P (inputs P x r)
-  Security.Secure (consistent feasible) (fun w => witnessed (permitted w)) (consistent prohibited)
-    valid (fun P x r => (run P x r).verdict = some true) (fun P x r => (run P x r).actual)
-    implements (fun e => hits runs e ≤ δ) (fun e => hits runs e ≤ η)
-    real disclose efficient close
+  Security.Secure (consistent feasible) (fun w => witnessed (permitted w))
+    (witnessed target) (witnessed prohibited) (fun test => efficientTest (test ∘ some))
+    supported (fun P x r => (run P x r).verdict = some true) (fun P x r => (run P x r).actual)
+    implements (fun event => hits runs event ≤ δ) (fun event => hits runs event ≤ η)
+    real efficient close
 
 end Verity.Properties

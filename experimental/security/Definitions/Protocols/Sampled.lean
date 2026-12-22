@@ -113,7 +113,8 @@ structure Closeness (Dist : Type → Type) [Monad Dist] where
     stronger property. -/
 def Hiding {Value Shape C : Type} (shape : Value → Shape) (commit : Value → Tape → C) (tape : Dist Tape)
     (efficient : (Shape → Dist C) → Prop) (close : Dist C → Dist C → Prop) : Prop :=
-  Private (Auditor := Unit) (fun _ v => commit v <$> tape) (fun _ v => pure (shape v)) efficient close
+  Private (Auditor := Unit) (fun _ (_ : Shape) (v : Value) => commit v <$> tape) (fun u v => shape v = u)
+    efficient close
 
 /-- The base tapes of the selected statements are independent draws,
     independent of the randomness of both stages, which may decide which

@@ -78,6 +78,35 @@ theorem sufficient_sound [DecidableEq Pos] (s : SPOT.SamplingDesign Pos R Block)
   rw [sortedCounts_eq]
   exact Nat.sub_le_sub_left enough _
 
+/-- For a fixed public target, all group assignments have coverage.
+    This counts positions. Identifying them with distinct units of work
+    and justifying their prerequisites belong to the accounting claim. -/
+theorem Batch.grouped_coverage (b : Batch Pos Block) (groups : Nat) (children : Block → Nat)
+    (group : (j : Block) → Fin (children j) → Fin groups) (t : Target)
+    (ok : groupedSufficient b.positions.length groups t = true) :
+    Coverage (b.grouped groups children group) (b.harmful t) t.error := by
+  obtain ⟨valid,limits⟩ := Bool.and_eq_true_iff.mp ok
+  obtain ⟨positive,_,_,bound⟩ := of_decide_eq_true limits
+  refine Coverage.of_lower_bound _ _ _ valid (by simpa [grouped] using positive)
+    (fun _ => 1) ?_ ?_
+  · intro a j _ k
+    apply List.countP_pos_iff.mpr
+    exact ⟨(group j k).val, List.mem_range.mpr (group j k).isLt, by
+      apply List.contains_iff_mem.mpr
+      exact List.mem_filter.mpr ⟨List.mem_finRange _, by simp⟩⟩
+  · intro M lost
+    let keep := fun i => (b.needs i).all fun j => !M j
+    change (b.positions.filter keep).length < t.minSurvivors at lost
+    have total := (List.filter_append_perm keep b.positions).length_eq
+    rw [List.length_append] at total
+    have ones (xs : List Pos) : (xs.map fun _ => 1).sum = xs.length := by
+      induction xs with
+      | nil => rfl
+      | cons _ _ ih => simp [ih,Nat.add_comm]
+    simp only [grouped,List.length_range,ones]
+    exact Nat.le_trans (Nat.sub_le_sub_left (show b.positions.length + 1 - t.minSurvivors ≤
+      (b.positions.filter fun i => !keep i).length by omega) _) bound
+
 open Rounds in
 /-- The design in a successfully built compute check has coverage.
     Soundness still requires SPOT to check the selected children. -/

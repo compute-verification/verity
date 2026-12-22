@@ -1,9 +1,43 @@
 import security.Definitions.Protocols.Commitment
+import security.Definitions.Composition
 import security.Proofs.Correspondence
 import security.Proofs.Finite
 
 set_option autoImplicit false
 namespace Verity.Commitment
+
+/-- All checks that open the same statement can use a single private
+    declaration. Only the shared data x must agree. A claim may quantify
+    its own additional witnesses. At least one check must open d. -/
+theorem Binding.shared {D X I : Type} {opens : D → X → Prop} (binding : Binding opens)
+    (d : D) (checks : List I) (nonempty : checks ≠ []) (claim : I → X → Prop) :
+    (∀ i ∈ checks, ∃ x, opens d x ∧ claim i x) ↔
+      ∃ x, opens d x ∧ ∀ i ∈ checks, claim i x := by
+  constructor
+  · intro each
+    obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil checks nonempty
+    obtain ⟨x,hx,_⟩ := each i hi
+    refine ⟨x,hx,?_⟩
+    intro j hj
+    obtain ⟨y,hy,holds⟩ := each j hj
+    exact binding d y x hy hx ▸ holds
+  · rintro ⟨x,hx,all⟩ i hi
+    exact ⟨x,hx,all i hi⟩
+
+/-- To justify a public statement, consider every private declaration
+    it can open to. Each check may have established its opening separately. -/
+theorem Binding.sufficient_iff {C D X I : Type} {opens : D → X → Prop}
+    (binding : Binding opens) (d : D) (checks : List I) (nonempty : checks ≠ [])
+    (feasible target : C → Prop) (claim : I → C → X → Prop) :
+    Security.SufficientFor feasible target
+      (fun c msg => ∀ i ∈ checks, ∃ x, opens msg x ∧ claim i c x) d ↔
+    ∀ c x, feasible c → opens d x → (∀ i ∈ checks, claim i c x) → target c := by
+  constructor
+  · intro h c x fits hx all
+    exact h c fits fun i hi => ⟨x,hx,all i hi⟩
+  · intro h c fits each
+    obtain ⟨x,hx,all⟩ := (binding.shared d checks nonempty (fun i => claim i c)).mp each
+    exact h c x fits hx all
 
 /-- One partial assignment for all uses of the same key. A key includes
     the commitment and its interpretation. Only in-scope openings count.

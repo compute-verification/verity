@@ -61,15 +61,16 @@ def KnowledgeSound (relation : Statement → Witness → Prop) (verifier : Coins
 
 /-- Special honest-verifier zero knowledge. Given the statement and the
     honest verifier's coins in advance, one simulator reproduces the
-    distribution of transcripts over the honest prover's randomness. -/
-def SHVZK {Dist : Type → Type} [Monad Dist] (relation : Statement → Witness → Prop)
+    distribution of transcripts over the honest prover's randomness.
+    The statement and the coins are public and the witness is secret. -/
+def SHVZK {Dist : Type → Type} [Functor Dist] (relation : Statement → Witness → Prop)
     (honest : Statement → Witness → Tape → Prover) (verifier : Coins → Verifier)
     (run : Prover → Verifier → Statement → Transcript) (tape : Dist Tape)
     (efficient : (Statement × Coins → Dist Transcript) → Prop)
     (close : Dist Transcript → Dist Transcript → Prop) : Prop :=
   Private (Auditor := Unit)
-    (fun _ (r : {xw : Statement × Witness // relation xw.1 xw.2} × Coins) =>
-      (fun ρ => run (honest r.1.1.1 r.1.1.2 ρ) (verifier r.2) r.1.1.1) <$> tape)
-    (fun _ r => pure (r.1.1.1, r.2)) efficient close
+    (fun _ (u : Statement × Coins) (w : Witness) =>
+      (fun ρ => run (honest u.1 w ρ) (verifier u.2) u.1) <$> tape)
+    (fun u w => relation u.1 w) efficient close
 
 end Verity.Security

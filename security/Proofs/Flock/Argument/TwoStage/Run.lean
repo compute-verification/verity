@@ -518,7 +518,7 @@ block or more at the stage-one trace it extracts in the run's fibre. A run that 
 a malformed one or selects no block is in the same space and is not accepted.
 
 Hypotheses about the prover: none. About sampling: none. About the registration: `Fits` (`size`, `sixteen`,
-and `Total`, `Tabled`, `Planned`, `Registers`), `accepted` and `ok`. -/
+`Registers`, one decidable `PlanAgrees`, and the unproved `Total` and `Unshared`), `accepted` and `ok`. -/
 theorem two_stage_run :
     Claims.Pr (fun c : r.Coins => RunAccepted r reply c ∧
         BoundOn.harm (two_stage_fibre H reply (residueOf H.sixteen H.size c) (firstOf c) accepted ok reruns
