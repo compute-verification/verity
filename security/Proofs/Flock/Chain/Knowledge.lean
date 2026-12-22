@@ -1,6 +1,6 @@
 import Proofs.Flock.Soundness.Knowledge
 import Proofs.Flock.Chain.Relation
-import Proofs.Core.Game.Play
+import Proofs.Core.Game.Argument
 import security.Proofs.Protocols.Embedding
 import security.Definitions.Argument
 
@@ -14,8 +14,8 @@ import security.Definitions.Argument
   argument's statement type is `Unit`. `knowledge_sound` holds at every such statement.
 * **Coins, runs, verdict.** `Game.Coins` of the game, the honest verifier is its coins, a run is `Game.play`, the
   verdict is the output's `accepted`, and the probability is over a fresh play and the seed's (`Game.prRuns`).
-* **The extractor** (`extractor`). It reruns the prover on `K` coins from its seed (`rerunAll`, exactly `K`
-  reruns, `reruns_rerunAll`), reads the level-0 cap from the first transcript, fills the level-0 table
+* **The extractor**. It reruns the prover on `K` coins from its seed (`Extractor.rerunAll`, exactly `K`
+  reruns), reads the level-0 cap from the first transcript, fills the level-0 table
   with the first verifying opening at each position (`extractTable`), lists the messages near it with a
   decoder meeting the list-decoding spec (`DecodesWithin`), and returns the first whose packed witness
   satisfies the statement, read through the caller's map (for a circuit statement, `witness`).
@@ -35,27 +35,6 @@ set_option autoImplicit false
 namespace FlockChain
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game Spot.Sampling
-
-/-! ## Rerunning on chosen coins -/
-
-/-- Rerun on each of `K` coins in order, then answer from the transcripts in that order. -/
-def rerunAll {Co T W : Type} : (K : ℕ) → (Fin K → Co) → (List T → Option W) → Security.Extractor Co T W
-  | 0, _, f => .output (f [])
-  | K + 1, cs, f => .rerun (cs 0) fun t => rerunAll K (fun i => cs i.succ) fun ts => f (t :: ts)
-
-theorem extract_rerunAll {Co T W : Type} (oracle : Co → T) : ∀ (K : ℕ) (cs : Fin K → Co) (f : List T → Option W),
-    (rerunAll K cs f).extract oracle = f (List.ofFn fun i => oracle (cs i))
-  | 0, _, _ => rfl
-  | K + 1, cs, f => by
-      simp only [rerunAll, Security.Extractor.extract, List.ofFn_succ]
-      exact extract_rerunAll oracle K _ _
-
-theorem reruns_rerunAll {Co T W : Type} (oracle : Co → T) : ∀ (K : ℕ) (cs : Fin K → Co) (f : List T → Option W),
-    (rerunAll K cs f).reruns oracle = K
-  | 0, _, _ => rfl
-  | K + 1, cs, f => by
-      simp only [rerunAll, Security.Extractor.reruns]
-      rw [reruns_rerunAll oracle K]
 
 /-! ## The extractor -/
 
@@ -92,12 +71,6 @@ noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc 
   | [] => none
   | b :: bs => ((dec (extractTable H E sch b.cap₀ (b :: bs))).find? fun M => decide (S.Satisfies (wit A S sch M))).map
       fun M => f (wit A S sch M)
-
-/-- **The extractor**: `K` reruns on the seed's coins, then `answer`. -/
-noncomputable def extractor (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
-    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) {W Co : Type} (f : Witness S.m → W) (Kr : ℕ) :
-    Unit → (Fin Kr → Co) → Security.Extractor Co (OutC F D) W :=
-  fun _ seed => rerunAll Kr seed (answer A H E sch dec f)
 
 omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
 /-- **A committed table is extracted**: if the table the transcripts fill is committed, `answer` returns `f`
@@ -160,26 +133,17 @@ theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) 
         epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
           (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
             2 ^ l₀.logLen / (Real.exp 1 * Kr))) := by
-  set sch : Schedule := ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ with hsch_def
-  set g := tableC A H E S sch hm ptLocal mPts with hg
-  refine ⟨extractor A H E sch dec f Kr, fun x seed oracle => reruns_rerunAll _ _ _ _, fun σ x => ?_⟩
-  let p : List (OutC F D) → OutC F D → Prop := fun bs out => out.accepted = true ∧
-    ¬ Committed A S sch (extractTable H E sch σ.1 bs)
-  have hev : ∀ r : Coins g × (Fin Kr → Coins g),
-      ((play g σ r.1).accepted = true ∧
-        ¬∃ w', (extractor A H E sch dec f Kr x r.2).extract (fun c => play g σ c) = some w' ∧ R w') →
-      p (List.ofFn fun i => play g σ (r.2 i)) (play g σ r.1) := by
-    refine fun r h => ⟨h.1, fun hcom => h.2 ?_⟩
-    show ∃ w', (rerunAll Kr _ _).extract _ = some w' ∧ _
-    rw [extract_rerunAll]
-    obtain ⟨Kr', rfl⟩ : ∃ Kr', Kr = Kr' + 1 := ⟨Kr - 1, by omega⟩
-    rw [List.ofFn_succ] at hcom ⊢
-    rw [← tableCmp_cap A H E S sch hm ptLocal mPts σ.1 _ (reaches_play _ σ.2 (r.2 0 σ.1))] at hcom
-    obtain ⟨z, hz, hw⟩ := answer_holds A H E sch dec hdec f _ _ hcom
-    exact ⟨f z, hw, hf z hz⟩
-  exact (prRuns_mono (g := g) (s := σ) hev).trans <| (prRuns_out g σ Kr p).trans_le <|
-    (expectN_send (tableCmp A H E S sch hm ptLocal mPts) σ Kr _).trans_le <|
-    table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ Kr hK
+  set sch : Schedule := ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
+  refine KnowledgeSoundAt.of_expectN (tableC A H E S sch hm ptLocal mPts) _ R Kr (answer A H E sch dec f)
+    (fun σ bs out => out.accepted = true ∧ ¬ Committed A S sch (extractTable H E sch σ.1 bs)) _
+    (fun σ seed out hacc hmiss => ?_) fun σ => (expectN_send (tableCmp A H E S sch hm ptLocal mPts) σ Kr _).trans_le <|
+      table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ Kr hK
+  have hcom := of_not_not fun hcom => hmiss ⟨hacc, hcom⟩
+  obtain ⟨Kr', rfl⟩ : ∃ Kr', Kr = Kr' + 1 := ⟨Kr - 1, by omega⟩
+  rw [List.ofFn_succ] at hcom ⊢
+  rw [← tableCmp_cap A H E S sch hm ptLocal mPts σ.1 _ (reaches_play _ σ.2 (seed 0 σ.1))] at hcom
+  obtain ⟨z, hz, hw⟩ := answer_holds A H E sch dec hdec f _ _ hcom
+  exact ⟨f z, hw, hf z hz⟩
 
 open Classical in
 /-- **Knowledge soundness for a statement read inside the lowered one**: a caller's statement `s` about its
