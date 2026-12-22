@@ -311,6 +311,12 @@ theorem printable_cons {k : String} {v : Json} {l : List (String × Json)}
 
 theorem printable_num (n : ℕ) : PrintableJson (Lean.toJson n) := .num n
 
+/-- **A subset sample the executable writes is of printable ASCII.** -/
+theorem printable_subset (n : ℕ) (ids : Array ℕ) : PrintableJson (Plain.subset n ids) :=
+  printable_mkObj (by simp) (printable_cons (by decide) (printable_num _) (printable_cons (by decide)
+    (.str (printable_lit (by decide))) (printable_cons (by decide) (printable_num _) (printable_cons (by decide)
+    (.arr fun x hx => by obtain ⟨i, -, rfl⟩ := Array.mem_map.1 hx; exact printable_num i) printable_nil))))
+
 theorem printable_elementsJ (b : ByteArray) : PrintableJson (elementsJ b) :=
   .arr fun x hx => by
     obtain ⟨i, -, rfl⟩ := Array.mem_map.1 hx
