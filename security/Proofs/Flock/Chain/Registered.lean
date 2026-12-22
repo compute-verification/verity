@@ -10,8 +10,10 @@ import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
 What the executable's table of a statement is, as a function of the statement's public file: its claimed
 instances are the units of the sample the file's header holds, its population is the file's, and its commitments
 are the file's digests (`table_reads`). At the statement the verifier sets up for a selected child
-(`Registered.setting`), that is `Selects.population` and `Selects.ids`, and the commitments are the child's
-128-byte slices of the body of the public file the registration wrote (`Premises.selected`).
+(`Registered.setting`), that is `Selects.population` and `Selects.ids`, and the three digests are the
+commitments the registration selects for the child from the two commitment messages (`Premises.selected`).
+Two tables of one circuit file have the same wiring and rows (`Premises.same_circuit`), which at a registered
+table are its chain's (`rows_of_registered`).
 -/
 
 set_option autoImplicit false
@@ -321,15 +323,144 @@ theorem table_selected (c : Verity.Flock.Argument.Chain) (r₁ : List ℕ) {bloc
   fin_cases k <;>
     simp [Verity.Flock.Argument.Chain.table, Verity.Security.Sampled.PortShape.select, Verity.Security.Sampled.PortShape.read, Verity.Flock.Argument.pairs]
 
-/-- **The commitments of the table of a statement set up at the one-unit subset sample**: the 128-byte slices of the file's body, after its header line, that are unit `h`'s
-rows. -/
+set_option maxHeartbeats 4000000 in
+/-- The length of the body of a loaded public file with no shared rows. -/
+theorem loadPublic_size {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Public} {nl : ℕ}
+    (h : HmRow.loadPublic tags c f = .ok pop) (ht : pop.tables = none) (hnl : findByte f 10 = some nl) :
+    (f.extract (nl + 1) f.size).size = 128 * (pop.n * c.ports.size) + 2 * pop.n * c.outWords := by
+  unfold HmRow.loadPublic at h
+  dsimp only at h
+  simp only [Refine.throw_bind'] at h
+  repeat' walk_step
+  all_goals
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    dsimp only at ht ⊢
+    have e := ‹findByte f 10 = some _›
+    rw [hnl] at e
+    cases e
+  all_goals first
+    | (have hc := ‹¬(_ != _) = true›
+       simpa [HmRow.BC_BYTES] using hc)
+    | (exfalso
+       have hp := ‹(pure _ : V (Option Tables)) = Except.ok _›
+       simp only [pure, Except.pure, Except.ok.injEq] at hp
+       rw [ht] at hp
+       cases hp)
+
+/-- `Rows.change` keeps the body it is given. -/
+theorem change_body {x y : Verity.Flock.Argument.Rows} {names : Array String} {body : ByteArray}
+    (h : Verity.Flock.Argument.Rows.change x names body = .ok y) : y.body = body := by
+  unfold Verity.Flock.Argument.Rows.change at h
+  dsimp only at h
+  obtain ⟨_, -, h⟩ := except_bind_ok h
+  obtain ⟨_, -, h⟩ := except_bind_ok h
+  obtain ⟨_, -, h⟩ := except_bind_ok h
+  obtain ⟨_, -, h⟩ := except_bind_ok h
+  obtain ⟨_, -, h⟩ := except_bind_ok h
+  cases h
+  rfl
+
+theorem foldl_append (cs : List ByteArray) (b : ByteArray) :
+    cs.foldl (· ++ ·) b = b ++ cs.foldl (· ++ ·) ByteArray.empty := by
+  induction cs generalizing b with
+  | nil => simp
+  | cons c cs ih => rw [List.foldl_cons, ih, List.foldl_cons, ih (b := ByteArray.empty ++ c), ByteArray.empty_append,
+      ByteArray.append_assoc]
+
+theorem concat_size (w : ℕ) : ∀ (cs : List ByteArray), (∀ c ∈ cs, c.size = w) →
+    (cs.foldl (· ++ ·) ByteArray.empty).size = w * cs.length
+  | [], _ => by simp
+  | c :: cs, hs => by
+      rw [List.foldl_cons, foldl_append, ByteArray.empty_append, ByteArray.size_append, hs c (by simp),
+        concat_size w cs (fun c hc => hs c (by simp [hc])), List.length_cons, Nat.mul_succ]
+      omega
+
+/-- Chunk `h` of a concatenation of chunks of one width. -/
+theorem concat_extract (w : ℕ) : ∀ (cs : List ByteArray) (h : ℕ) (hh : h < cs.length), (∀ c ∈ cs, c.size = w) →
+    (cs.foldl (· ++ ·) ByteArray.empty).extract (w * h) (w * h + w) = cs[h]
+  | c :: cs, 0, _, hs => by
+      have hc := hs c (by simp)
+      rw [List.foldl_cons, foldl_append, ByteArray.empty_append, ByteArray.extract_append]
+      simp [← hc]
+  | c :: cs, h + 1, hh, hs => by
+      have hc := hs c (by simp)
+      rw [List.foldl_cons, foldl_append, ByteArray.empty_append, ByteArray.extract_append, hc,
+        show w * (h + 1) - w = w * h by rw [Nat.mul_succ]; omega,
+        show w * (h + 1) + w - w = w * h + w by rw [Nat.mul_succ]; omega,
+        concat_extract w cs h (by simpa using hh) (fun c hc => hs c (by simp [hc]))]
+      have : c.extract (w * (h + 1)) (w * (h + 1) + w) = ByteArray.empty := by
+        rw [ByteArray.extract_eq_empty_iff, hc, Nat.mul_succ]; omega
+      rw [this, ByteArray.empty_append]
+      simp
+
+/-- **The slices of the file the registration writes for an instance are the rows it was given**: when the
+file's body, after byte `nl`, has the length of `2 * blocks` instances of three 128-byte rows. -/
+theorem file_slices {r : Verity.Flock.Argument.Registered} {h : ℕ} {rows : List ByteArray} {pub : ByteArray}
+    (hf : r.file h rows = .ok pub) (hh : h < 2 * r.blocks) (three : r.rows.size = 3)
+    (filler : r.filler.size = 128) {nl : ℕ}
+    (size : (pub.extract (nl + 1) pub.size).size = 384 * (2 * r.blocks)) (j : ℕ) (hj : j < 3) :
+    (pub.extract (nl + 1) pub.size).extract (128 * (3 * h + j)) (128 * (3 * h + j) + 128) =
+      rows.getD j ByteArray.empty := by
+  unfold Verity.Flock.Argument.Registered.file at hf
+  dsimp only at hf
+  split at hf
+  case isFalse => cases hf
+  rename_i checked
+  obtain ⟨y, hy, hf⟩ := except_bind_ok hf
+  have hb := change_body hy
+  obtain rfl : y.file = pub := Except.ok.inj hf
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at checked
+  obtain ⟨len, sz⟩ := checked
+  have sz' : ∀ c ∈ rows, c.size = 128 := fun c hc => sz c hc
+  generalize hcat : rows.foldl (· ++ ·) ByteArray.empty = cat at hb
+  generalize hoth : Array.foldl (fun b _ => b ++ r.filler) ByteArray.empty r.rows = other at hb
+  have hbody : y.body =
+      ((List.range (2 * r.blocks)).map fun g => if (g == h) = true then cat else other).foldl (· ++ ·)
+        ByteArray.empty := by
+    rw [hb, List.foldl_map]
+  have hcat_size : cat.size = 384 := by rw [← hcat, concat_size 128 rows sz', len, three]
+  have hother : other.size = 384 := by
+    have : other = ((r.rows.toList.map fun _ => r.filler)).foldl (· ++ ·) ByteArray.empty := by
+      rw [← hoth, ← Array.foldl_toList, List.foldl_map]
+    rw [this, concat_size 128 _ (by simp [filler])]
+    simp [three]
+  have hchunks : ∀ c ∈ (List.range (2 * r.blocks)).map fun g => if (g == h) = true then cat else other,
+      c.size = 384 := by
+    intro c hc
+    obtain ⟨g, -, rfl⟩ := List.mem_map.1 hc
+    split <;> assumption
+  have hbsize : y.body.size = 384 * (2 * r.blocks) := by
+    rw [hbody, concat_size 384 _ hchunks]
+    simp
+  have hfile : y.file = (y.header ++ "\n").toUTF8 ++ y.body := rfl
+  have hsuf : y.file.extract (nl + 1) y.file.size = y.body := by
+    rw [hfile] at size ⊢
+    have hk : nl + 1 = (y.header ++ "\n").toUTF8.size := by
+      simp only [ByteArray.size_extract, ByteArray.size_append] at size
+      omega
+    exact ByteArray.extract_append_eq_right hk ByteArray.size_append
+  rw [hsuf]
+  have h1 : y.body.extract (128 * (3 * h + j)) (128 * (3 * h + j) + 128) =
+      (y.body.extract (384 * h) (384 * h + 384)).extract (128 * j) (128 * j + 128) := by
+    rw [extract_extract' (by omega) (by omega)]
+    congr 1 <;> omega
+  rw [h1, hbody, concat_extract 384 _ h (by simpa using hh) hchunks]
+  simp only [List.getElem_map, List.getElem_range, beq_self_eq_true, ite_true]
+  rw [← hcat, concat_extract 128 rows j (by omega) sz']
+  simp [List.getD_eq_getElem?_getD, show j < rows.length by omega]
+
+/-- **The commitments of the table of a statement set up at the one-unit subset sample**: the 128-byte slices
+of the file's body, after its header line, that are unit `h`'s rows. The body is `n` instances of a
+128-byte commitment per port. -/
 theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : List (String × ByteArray)}
     {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {t : Table} {n h : ℕ}
     (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition
       program = .ok st)
     (ht : table st = .ok t) :
-    ∃ pop nl, HmOut.loadPublic tags st.c pf = .ok pop ∧ findByte pf 10 = some nl ∧ h < pop.n ∧
-      t.commitments = (((Array.range (pop.n * st.c.ports.size)).map fun i =>
+    ∃ nl, findByte pf 10 = some nl ∧ h < n ∧
+      (pf.extract (nl + 1) pf.size).size = 128 * (n * st.c.ports.size) ∧
+      t.commitments = (((Array.range (n * st.c.ports.size)).map fun i =>
         (pf.extract (nl + 1) pf.size).extract (128 * i) (128 * i + 128)).extract (h * st.c.ports.size)
           (h * st.c.ports.size + st.c.ports.size)).toList := by
   obtain ⟨pop, hl, hd⟩ := HiddenExec.setupHidden_sampled hs
@@ -349,10 +480,15 @@ theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : L
   have hdr : HmRow.drawn { st.c with outPorts := #[] } pop (norm (Verity.Flock.Plain.subset n #[h])) = .ok st.pub := hd
   have hnone := drawn_tables hdr hnone'
   obtain ⟨nl, hnl, hdig⟩ := loadPublic_digests (loadPublic_row hl) hnone
-  have hlt : h < pop.n := by
+  have hpn : pop.n = n := by
     rw [← drawn_population hof hdr]
+    exact Except.ok.inj ((ofJson_population hof).symm.trans (subset_population n h))
+  have hlt : h < n := by
+    rw [← hpn, ← drawn_population hof hdr]
     exact (Layout.ofJson_lt hof).1 h (by rw [hun]; simp)
-  refine ⟨pop, nl, hl, hnl, hlt, ?_⟩
+  have hsize := loadPublic_size (loadPublic_row hl) hnone hnl
+  rw [hpn] at hsize hdig
+  refine ⟨nl, hnl, hlt, by simpa [Circuit.outWords] using hsize, ?_⟩
   rw [htc, drawn_digests hof hnone hdr, hpr, ← hdig]
   simp
 
@@ -363,54 +499,46 @@ theorem Premises.child {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Tabl
     {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext n h : ℕ}
     (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) (sample : s.sample = Verity.Flock.Plain.subset n #[h]) :
     tb.population = n ∧ tb.ids = [h] ∧
-      ∃ pop nl, HmOut.loadPublic s.profile.files.tags t.c s.profile.files.publicFile = .ok pop ∧
-        findByte s.profile.files.publicFile 10 = some nl ∧ h < pop.n ∧
-          tb.commitments = (((Array.range (pop.n * t.c.ports.size)).map fun i =>
-            (s.profile.files.publicFile.extract (nl + 1) s.profile.files.publicFile.size).extract (128 * i)
-              (128 * i + 128)).extract (h * t.c.ports.size) (h * t.c.ports.size + t.c.ports.size)).toList := by
+      ∃ nl, findByte s.profile.files.publicFile 10 = some nl ∧ h < n ∧
+        (s.profile.files.publicFile.extract (nl + 1) s.profile.files.publicFile.size).size =
+          128 * (n * t.c.ports.size) ∧
+        tb.commitments = (((Array.range (n * t.c.ports.size)).map fun i =>
+          (s.profile.files.publicFile.extract (nl + 1) s.profile.files.publicFile.size).extract (128 * i)
+            (128 * i + 128)).extract (h * t.c.ports.size) (h * t.c.ports.size + t.c.ports.size)).toList := by
   have hs := P.setup
   rw [sample] at hs
   have hst := (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count hs).1
   obtain ⟨hp, hi, -⟩ := table_subset hst P.table
   exact ⟨hp, hi, table_rows hst P.table⟩
 
-/-- **`Selects.population` and `Selects.ids` at a registered child, and its commitments as slices of the
-file the registration wrote**: the table of the statement the verifier sets up for child `k` of block `i`
-has population `2 * blocks`, claims instance `2i + k` alone, and its commitments are
-that instance's 128-byte slices of the body of `r.file (2i + k) (r.commitments stageOne stageTwo i k)`. -/
+/-- **`Selects.population`, `Selects.ids` and `Selects.commitments` at a registered child**: the table of the
+statement the verifier sets up for child `k` of block `i` has population `2 * blocks` and claims instance
+`2i + k` alone; and when the statement's circuit has three ports and the registration's filler is a
+128-byte commitment, its three digests are the commitments the registration selects for the child from the
+two commitment messages, which as bits are the digests of the chain's table (`table_selected`). -/
 theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
     {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
     {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
     (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
     tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
-      ∃ pub pop nl, r.file (2 * i.val + k.val) (r.commitments stageOne stageTwo i k) = .ok pub ∧
-        HmOut.loadPublic s.profile.files.tags t.c pub = .ok pop ∧ findByte pub 10 = some nl ∧
-          2 * i.val + k.val < pop.n ∧ tb.commitments = (((Array.range (pop.n * t.c.ports.size)).map fun j =>
-            (pub.extract (nl + 1) pub.size).extract (128 * j) (128 * j + 128)).extract
-              ((2 * i.val + k.val) * t.c.ports.size)
-              ((2 * i.val + k.val) * t.c.ports.size + t.c.ports.size)).toList := by
+      (t.c.ports.size = 3 → r.filler.size = 128 → ∀ j < 3,
+        tb.commitments.getD j .empty = (r.commitments stageOne stageTwo i k).getD j .empty) := by
   obtain ⟨pub, written, hpub, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
-  obtain ⟨hp, hi, pop, nl, hl, hnl, hlt, hc⟩ := P.child sample
-  rw [hpub] at hl hnl hc
-  exact ⟨hp, hi, pub, pop, nl, written, hl, hnl, hlt, hc⟩
-
-/-- **`Selects.commitments` at a registered child, up to the bytes of the registration's file**: when the
-statement's circuit has three ports, the three digests of the child's table are the slices
-`128 * (3 * (2i + k) + j)`, `j < 3`, of the body of the public file the registration wrote for the child's
-selected commitments, and those commitments as bits are the digests of the chain's table (`table_selected`). -/
-theorem Premises.commitments {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
-    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
-    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
-    {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
-    (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
-    (ports : t.c.ports.size = 3) :
-    ∃ pub nl, r.file (2 * i.val + k.val) (r.commitments stageOne stageTwo i k) = .ok pub ∧
-      findByte pub 10 = some nl ∧ ∀ j < 3, tb.commitments.getD j .empty =
-        (pub.extract (nl + 1) pub.size).extract (128 * (3 * (2 * i.val + k.val) + j))
-          (128 * (3 * (2 * i.val + k.val) + j) + 128) := by
-  obtain ⟨-, -, pub, pop, nl, written, -, hnl, hlt, hc⟩ := P.selected h
-  rw [ports] at hc
-  exact ⟨pub, nl, written, hnl, fun j hj => by rw [hc, slices_getD _ hlt hj]⟩
+  obtain ⟨hp, hi, nl, -, hlt, hsize, hc⟩ := P.child sample
+  refine ⟨hp, hi, fun ports filler j hj => ?_⟩
+  rw [hpub, ports] at hsize hc
+  have three : r.rows.size = 3 := by
+    have hf := written
+    unfold Verity.Flock.Argument.Registered.file at hf
+    dsimp only at hf
+    split at hf
+    case isFalse => cases hf
+    rename_i checked
+    simp only [Bool.and_eq_true, beq_iff_eq] at checked
+    rw [← checked.1]
+    fin_cases k <;> rfl
+  rw [hc, slices_getD _ hlt hj]
+  exact file_slices written hlt three filler (by rw [hsize]; omega) j hj
 
 end FlockChain
