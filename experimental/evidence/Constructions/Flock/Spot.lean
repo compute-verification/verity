@@ -116,24 +116,19 @@ theorem Registered.valid : r.protocol.valid = true := by
     have := r.early j (by simpa [Rounds.verdict] using hj)
     omega
 
-/-- Any prover, possibly deviating: a verdict of one means every message
-    arrived, the selected statement is a function of the stage-one
-    commitment and the first challenge, stage two is empty, and the
-    repository's verifier accepted the record written from Flock's messages
-    for that statement. -/
-theorem Registered.accepted {I : Rounds.Inputs} (g : Rounds.Protocol I)
-    {answer : ∀ {p : Rounds.Party} {α : Type}, I p α → Option α} {h : Rounds.History}
-    (length : g.length = r.rounds.length)
-    (valid : (g ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk] : Rounds.Protocol I).valid = true)
-    (run : play (g ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk]) answer = .ok h)
-    (one : h[g.length]?.join = some [true]) :
+/-- Any prover: a verdict of one means every message arrived, the
+    selected statement is a function of the stage-one commitment and the
+    first challenge, stage two is empty, and the repository's verifier
+    accepted the record written from Flock's messages for that statement. -/
+theorem Registered.protocol_accepted {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+    (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.rounds.length]?.join = some [true]) :
     ∃ d c rest stageOne coins s, r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: [] :: [] :: rest) ∧
       toBytes d = some stageOne ∧ toBytes c = some coins ∧ r.select stageOne coins = .ok s ∧
       ∃ m proofs text spec t, rest.mapM toBytes = some m ∧ record s m.toArray proofs = .ok text ∧
         Plain.setup s.profile s.sample = .ok (spec,t) ∧
         _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
-  have early : ∀ a ∈ r.reads, a < g.length := fun a mem => length ▸ r.early a mem
-  obtain ⟨ms,read,ok⟩ := (verdict_one_of g "verifier" r.reads early valid run).mp one
+  rw [r.protocol_eq] at ran
+  obtain ⟨ms,read,ok⟩ := (verdict_one_of honest ran).mp one
   cases e : r.decision ms with
   | error => rw [e] at ok; cases ok
   | ok =>
@@ -159,24 +154,12 @@ theorem Registered.accepted {I : Rounds.Inputs} (g : Rounds.Protocol I)
         obtain ⟨m,proofs,text,spec,t,rest'⟩ := decision_ok (s := s) (messages := rest) (by change Argument.decision s rest = _ at e; rw [e]; rfl)
         exact ⟨d,c,rest,stageOne,coins,s,read,first,second,sel,m,proofs,text,spec,t,rest'⟩
 
-theorem Registered.protocol_accepted {answer : ∀ {p : Rounds.Party} {α : Type}, Ask p α → Option α}
-    {h : Rounds.History} (run : play r.protocol answer = .ok h) (one : h[r.rounds.length]?.join = some [true]) :
-    ∃ d c rest stageOne coins s, r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: [] :: [] :: rest) ∧
-      toBytes d = some stageOne ∧ toBytes c = some coins ∧ r.select stageOne coins = .ok s ∧
-      ∃ m proofs text spec t, rest.mapM toBytes = some m ∧ record s m.toArray proofs = .ok text ∧
-        Plain.setup s.profile s.sample = .ok (spec,t) ∧
-        _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
-  have valid := r.valid
-  rw [r.protocol_eq] at run valid
-  exact r.accepted r.rounds rfl valid run one
-
 /-- An omitted commitment, challenge or Flock message leaves no verdict. -/
-theorem Registered.protocol_absent {answer : ∀ {p : Rounds.Party} {α : Type}, Ask p α → Option α}
-    {h : Rounds.History} (run : play r.protocol answer = .ok h)
+theorem Registered.protocol_absent {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+    (ran : Rounds.Protocol.interact r.protocol reply = .ok h)
     {i : Nat} (lt : i < r.rounds.length) (omitted : h[i]?.join = none) : h[r.rounds.length]?.join = none := by
-  have valid := r.valid
-  rw [r.protocol_eq] at run valid
-  refine verdict_absent_of r.rounds "verifier" r.reads r.early valid run ?_ omitted
+  rw [r.protocol_eq] at ran
+  refine verdict_absent_of honest ran ?_ omitted
   simp only [Registered.reads, List.mem_append, List.mem_range'_1]
   rw [r.length] at lt
   by_cases small : i < 4

@@ -4,7 +4,8 @@ import verity.runtime.Runtime
     depends on the turn before it, so the coins of a turn are released only
     after the reply they answer has arrived. The verdict reads every message.
     The replies and the coins come from Core's provider, one request per
-    position, so no answer is shared between two turns. -/
+    position, so no answer is shared between two turns. Every run is Core's
+    `Protocol.interact`. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Rounds
@@ -73,41 +74,80 @@ theorem argument_valid : (argument turns check).valid = true := by
     have : j < turns.length := by simpa [verdict] using hj
     omega
 
-/-- A round's message once every request has a fixed answer. -/
-def value (answer : ∀ {p : Party} {α : Type}, I p α → Option α) (r : Round I)
-    (read : Nat → Option Rounds.Message) : Option Rounds.Message :=
-  Id.run (r.run (m := Id) answer read)
+/-! Laws of Core's one loop, `Protocol.interact`, for any replies. A reply
+    of none is an absent message. A reply that throws ends the run with no
+    history. -/
 
-/-- One run of any protocol through Core's runtime with fixed answers. -/
-def play (g : Protocol I) (answer : ∀ {p : Party} {α : Type}, I p α → Option α) : Except String History :=
-  g.run (m := Except String) fun r => pure (answer r)
+abbrev Reply (I : Inputs) := Nat → Round I → List Rounds.Message → Except String (Option Rounds.Message)
 
-variable {answer : ∀ {p : Party} {α : Type}, I p α → Option α}
+/-- Party v's rounds are answered by the protocol's own functions, with
+    some provider for its private inputs. Every other round is arbitrary. -/
+def Follows (v : Party) (reply : Reply I) : Prop :=
+  ∀ i (r : Round I), r.party = v → ∃ provide : Provider I (Except String), reply i r = r.respond provide
 
-private theorem run_pure (r : Round I) (read : Nat → Option Rounds.Message) :
-    r.run (m := Except String) (fun q => pure (answer q)) read = pure (value answer r read) := by
-  obtain ⟨_,deps,req,f,_⟩ := r
-  unfold value Round.run
-  cases deps.mapM read <;> cases req <;> rfl
+/-- Core's `run` is the experiment in which every party follows. -/
+theorem run_follows (v : Party) (provide : Provider I (Except String)) :
+    Follows v fun _ (r : Round I) xs => r.respond provide xs := fun _ _ _ => ⟨provide,rfl⟩
 
-private def grow (answer : ∀ {p : Party} {α : Type}, I p α → Option α) (g : Protocol I) (h : History) : History :=
-  g.foldl (fun h r => h.push (value answer r fun i => h[i]?.join)) h
+variable {reply : Reply I}
 
-theorem play_eq (g : Protocol I) (valid : g.valid = true) : play g answer = .ok (grow answer g #[]) := by
-  have loop : ∀ (l : Protocol I) (h : History),
-      (forIn l h fun r h => (do
-        let msg ← r.run (m := Except String) (fun q => pure (answer q)) (fun i => h[i]?.join)
-        pure (ForInStep.yield (h.push msg)) : Except String (ForInStep History))) = .ok (grow answer l h) := by
-    intro l
-    induction l with
-    | nil => intro h; rfl
-    | cons r l ih =>
-      intro h
-      rw [List.forIn_cons, run_pure]
-      exact ih _
-  unfold play Protocol.run
-  simp only [valid]
-  exact congrArg (· >>= pure) (loop g #[])
+private theorem step_ok {h m : History} {r : Round I} (ran : Protocol.step reply h r = .ok m) :
+    ∃ x, r.dispatch (reply h.size r) (fun i => h[i]?.join) = .ok x ∧ m = h.push x := by
+  cases out : r.dispatch (reply h.size r) (fun i => h[i]?.join) with
+  | error e => simp only [Protocol.step, out, Bind.bind, Except.bind] at ran; contradiction
+  | ok x =>
+    have step : Protocol.step reply h r = .ok (h.push x) := by unfold Protocol.step; rw [out]; rfl
+    exact ⟨x,rfl,Except.ok.inj (ran.symm.trans step)⟩
+
+/-- The loop appends one entry per round and never rewrites one. -/
+theorem steps_extend {g : Protocol I} {h m : History} (ran : g.foldlM (Protocol.step reply) h = .ok m) :
+    m.size = h.size + g.length ∧ ∀ i, i < h.size → m[i]? = h[i]? := by
+  induction g generalizing h with
+  | nil => cases ran; exact ⟨rfl,fun _ _ => rfl⟩
+  | cons r g ih =>
+    rw [List.foldlM_cons] at ran
+    cases first : Protocol.step reply h r with
+    | error e => rw [first] at ran; contradiction
+    | ok next =>
+      rw [first] at ran
+      obtain ⟨x,-,rfl⟩ := step_ok first
+      obtain ⟨size,keep⟩ := ih ran
+      refine ⟨by rw [size, Array.size_push, List.length_cons]; omega,fun i lt => ?_⟩
+      rw [keep i (by rw [Array.size_push]; omega), Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
+
+/-- A completed run has a valid schedule, and its last entry is the last
+    round's dispatch on the entries before it. -/
+theorem interact_last {g : Protocol I} {r : Round I} {m : History}
+    (ran : Protocol.interact (g ++ [r]) reply = .ok m) :
+    (∀ a ∈ r.dependencies, a < g.length) ∧
+      ∃ x, r.dispatch (reply g.length r) (fun i => m[i]?.join) = .ok x ∧ m[g.length]? = some x := by
+  unfold Protocol.interact at ran
+  split at ran
+  case isFalse => contradiction
+  rename_i valid
+  have early : ∀ a ∈ r.dependencies, a < g.length := by
+    intro a mem
+    have all := List.all_eq_true.mp valid (r,g.length) (List.mem_zipIdx_iff_getElem?.mpr (by simp))
+    simpa using List.all_eq_true.mp all a mem
+  refine ⟨early,?_⟩
+  rw [List.foldlM_append] at ran
+  cases before : g.foldlM (Protocol.step reply) #[] with
+  | error e => rw [before] at ran; contradiction
+  | ok h =>
+    rw [before] at ran
+    have size : h.size = g.length := by simpa using (steps_extend before).1
+    have final : Protocol.step reply h r = .ok m := by
+      change [r].foldlM (Protocol.step reply) h = .ok m at ran
+      simpa using ran
+    obtain ⟨x,sent,rfl⟩ := step_ok final
+    have same : r.dependencies.mapM (fun i => (h.push x)[i]?.join) = r.dependencies.mapM fun i => h[i]?.join :=
+      r.read_eq fun i mem => by
+        have lt : i < h.size := size ▸ early i mem
+        rw [Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
+    refine ⟨x,?_,by rw [← size, Array.getElem?_push_size]⟩
+    rw [← size, ← sent]
+    unfold Round.dispatch
+    rw [same]
 
 private theorem mapM_none {α β : Type} {f : α → Option β} {l : List α} {a : α} (mem : a ∈ l) (h : f a = none) :
     l.mapM f = none := by
@@ -119,76 +159,45 @@ private theorem mapM_none {α β : Type} {f : α → Option β} {l : List α} {a
     · simp [h]
     · rw [ih later]; cases f b <;> rfl
 
-private theorem grow_size (g : Protocol I) (h : History) : (grow answer g h).size = h.size + g.length := by
-  induction g generalizing h with
-  | nil => rfl
-  | cons r g ih => simp only [grow, List.foldl_cons] at ih ⊢; rw [ih]; simp; omega
+variable {g : Protocol I} {v : Party} {args : List Nat} {m : History}
 
-private theorem grow_keep (g : Protocol I) (h : History) {i : Nat} (lt : i < h.size) :
-    (grow answer g h)[i]? = h[i]? := by
-  induction g generalizing h with
-  | nil => rfl
-  | cons r g ih =>
-    simp only [grow, List.foldl_cons] at ih ⊢
-    rw [ih _ (by simp; omega), Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
+/-- The verdict of a protocol that ends in one, for any replies of the
+    other parties: absent unless every message it reads arrived, and then
+    the check on those messages. -/
+theorem verdict_eq (honest : Follows v reply)
+    (ran : Protocol.interact (g ++ [verdict v args check]) reply = .ok m) :
+    m[g.length]?.join = (args.mapM fun i => m[i]?.join).map fun ms => [check ms] := by
+  obtain ⟨-,x,sent,last⟩ := interact_last ran
+  obtain ⟨provide,own⟩ := honest g.length (verdict v args check) rfl
+  rw [last, Option.join_some]
+  rw [own] at sent
+  have answer : ∀ xs, (verdict v args check : Round I).respond provide xs = .ok (some [check xs]) := fun _ => rfl
+  unfold Round.dispatch at sent
+  cases read : args.mapM fun i => m[i]?.join with
+  | none =>
+    have : (verdict v args check : Round I).dependencies.mapM (fun i => m[i]?.join) = none := read
+    rw [this] at sent
+    exact (Except.ok.inj sent).symm
+  | some xs =>
+    have : (verdict v args check : Round I).dependencies.mapM (fun i => m[i]?.join) = some xs := read
+    rw [this] at sent
+    exact (Except.ok.inj ((answer xs).symm.trans sent)).symm
 
-/-- The last round of a protocol that ends in a verdict over earlier messages. -/
-private theorem last (g : Protocol I) (v : Party) (args : List Nat) (early : ∀ a ∈ args, a < g.length)
-    (valid : (g ++ [verdict v args check] : Protocol I).valid = true) {h : History}
-    (run : play (g ++ [verdict v args check]) answer = .ok h) :
-    h[g.length]?.join = (args.mapM fun i => h[i]?.join).map fun ms => [check ms] := by
-  rw [play_eq _ valid] at run
-  obtain rfl := Except.ok.inj run
-  let end_ : Round I := verdict v args check
-  let start := grow answer g #[]
-  have size : start.size = g.length := by simp [start, grow_size]
-  have split : grow answer (g ++ [end_]) #[] = start.push (value answer end_ fun i => start[i]?.join) := by
-    simp [grow, start]
-  have same : args.mapM (fun i => (grow answer (g ++ [end_]) #[])[i]?.join) =
-      args.mapM (fun i => start[i]?.join) := by
-    apply end_.read_eq
-    intro i hi
-    have lt : i < start.size := by rw [size]; exact early i hi
-    simp only [split, Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
-  have final : (grow answer (g ++ [end_]) #[])[g.length]? = some (value answer end_ fun i => start[i]?.join) := by
-    rw [split, ← size, Array.getElem?_push_size]
-  change (grow answer (g ++ [end_]) #[])[g.length]?.join = Option.map _
-    (args.mapM fun i => (grow answer (g ++ [end_]) #[])[i]?.join)
-  rw [same, final]
-  simp only [Option.join_some, value, Round.run, end_, verdict]
-  cases args.mapM fun i => start[i]?.join <;> rfl
-
-/-- A protocol that ends in a verdict over earlier messages, whoever
-    computed them. The verdict is one exactly when every message it reads
-    arrived and the check accepts them. -/
-theorem verdict_one_of (g : Protocol I) (v : Party) (args : List Nat) (early : ∀ a ∈ args, a < g.length)
-    (valid : (g ++ [verdict v args check] : Protocol I).valid = true) {h : History}
-    (run : play (g ++ [verdict v args check]) answer = .ok h) :
-    h[g.length]?.join = some [true] ↔ ∃ ms, args.mapM (fun i => h[i]?.join) = some ms ∧ check ms = true := by
-  rw [last g v args early valid run]
-  cases args.mapM fun i => h[i]?.join <;> simp
+/-- The verdict is one exactly when every message it reads arrived and
+    the check accepts them, whoever computed them. -/
+theorem verdict_one_of (honest : Follows v reply)
+    (ran : Protocol.interact (g ++ [verdict v args check]) reply = .ok m) :
+    m[g.length]?.join = some [true] ↔ ∃ ms, args.mapM (fun i => m[i]?.join) = some ms ∧ check ms = true := by
+  rw [verdict_eq honest ran]
+  cases args.mapM fun i => m[i]?.join <;> simp
 
 /-- An omitted message that the verdict reads leaves no verdict. It is not
     a verdict of zero. -/
-theorem verdict_absent_of (g : Protocol I) (v : Party) (args : List Nat) (early : ∀ a ∈ args, a < g.length)
-    (valid : (g ++ [verdict v args check] : Protocol I).valid = true) {h : History}
-    (run : play (g ++ [verdict v args check]) answer = .ok h)
-    {i : Nat} (read : i ∈ args) (omitted : h[i]?.join = none) : h[g.length]?.join = none := by
-  rw [last g v args early valid run, mapM_none read omitted]
+theorem verdict_absent_of (honest : Follows v reply)
+    (ran : Protocol.interact (g ++ [verdict v args check]) reply = .ok m)
+    {i : Nat} (read : i ∈ args) (omitted : m[i]?.join = none) : m[g.length]?.join = none := by
+  rw [verdict_eq honest ran, mapM_none read omitted]
   rfl
-
-theorem verdict_one (g : Protocol I) (v : Party)
-    (valid : (g ++ [verdict v (List.range g.length) check] : Protocol I).valid = true) {h : History}
-    (run : play (g ++ [verdict v (List.range g.length) check]) answer = .ok h) :
-    h[g.length]?.join = some [true] ↔
-      ∃ ms, (List.range g.length).mapM (fun i => h[i]?.join) = some ms ∧ check ms = true :=
-  verdict_one_of g v _ (fun _ => List.mem_range.mp) valid run
-
-theorem verdict_absent (g : Protocol I) (v : Party)
-    (valid : (g ++ [verdict v (List.range g.length) check] : Protocol I).valid = true) {h : History}
-    (run : play (g ++ [verdict v (List.range g.length) check]) answer = .ok h)
-    {i : Nat} (lt : i < g.length) (omitted : h[i]?.join = none) : h[g.length]?.join = none :=
-  verdict_absent_of g v _ (fun _ => List.mem_range.mp) valid run (List.mem_range.mpr lt) omitted
 
 end Laws
 
