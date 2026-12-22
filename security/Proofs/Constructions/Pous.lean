@@ -20,11 +20,11 @@ Section 5 of `experimental/security/README.md` states the question this answers.
   the run's own data). `Relation` is `Setup ∧ Answered`. `runCertifiesAt_iff`: the deployed `RunCertifiesAt` is this
   split, word for word.
 * `Verifier.lean`: `verify`, the deployed compiled check (`RunProtocol.check SCHEMES`), and `verify_iff`: it accepts
-  exactly the runs setup and the composed check accept (`AcceptedAt`), publishing `certify` of the point. The decoder
-  tie `DecodeIsModel` is the deployed tree's statement, imported.
+  exactly the runs setup and the composed check accept (`AcceptedAt`), publishing `certify` of the point; and
+  `Decoder.decodeIsModel`, the deployed tree's open `DecodeIsModel`, proved: setup's decoder is `p2ring`'s at `φ = id`.
 * `Sound.lean`: (a) `sound`, `relation_or_break`, `accepted_of_verify`; (b) `storage`, `ring`, `error_eq`,
-  `stateBound_eq`; (c) `idealPermutations`.
-* `Complete.lean`: `complete`, `complete_of_setup`, `honest_ring`, `honest_storage`.
+  `stateBound_eq`; the findings `certify_deployed`, `certify_small`; `instantiates_of`; (c) `idealPermutations`.
+* `Complete.lean`: `complete`, `complete_of_setup`, `honest_ring`, `honest_storage`, `certified_indices`.
 * `Adapter.lean`: the only file that reads Core: `IdealKeys`, `QueryFree` and `Core.fresh`.
 
 ## Headlines
@@ -39,6 +39,8 @@ Section 5 of `experimental/security/README.md` states the question this answers.
   event's acceptance.
 * `idealPermutations`: the same shape of bound, proved, for ideal permutations (`m1p`), not for P2.
 * `complete`: `verify` accepts what the deployed checks accept.
+* `Decoder.decodeIsModel`: what setup decodes (`P2.decodeValue`) is the ring model's `decBlock` at the identity
+  labeling with the code's keys, at every width and modulus `p ≤ 2^w`.
 
 ## Every remaining assumption
 
@@ -48,13 +50,13 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 | `P2RingAuditSecure 16446 2^20 2^64` | **conjecture** (refuted at `D ≥ 32,894` and at `L ≥ 2^169`) | `Definitions/Pous/Assumptions/P2.lean` | `storage`, `ring` |
 | `P2RingReducesToM1p` | **conjecture**; implies the one above with the `m1p` row | same | nothing here |
 | `DeviceModel` | assumption, hardware, falsifiable by measurement | `Properties/Pous/Period.lean` | `storage` |
-| `Instantiates` | assumption: the device's record is the ring game's play; it contains the open step that the recorded indices are the ones drawn from the game's coins | `Properties/Assumptions/Pous.lean` | `storage` |
+| `Instantiates` | assumption: the device's record is the ring game's play. `instantiates_of` splits it: its sample half proved, then `IndexCoin` (**open**: the recorded indices are the ones drawn from the coin) and `AnswersAreCode` (**open**: the strategy's answers are the ring code's blocks, which at `φ = id` and the code's keys `decodeIsModel` gives, and at a uniform primitive is the instantiation proper) | `Properties/Assumptions/Pous.lean`, `Sound.lean` | `storage` |
 | the charge `S · len + S_chip + Σ cap_i · round ≤ S₀` | hypothesis, arithmetic; holds at the honest period | `storage`'s `charge` | `storage` |
 | the challenger is faithful and secret (`trusted-device`) | assumption, carried by `Strategy`'s type | `Properties/Pous/Period/Audits.lean` | `storage` |
 | `m1p`'s bound (`P2SlackFamilyUncond`) | **proved** | `Proofs/Pous.lean` | `idealPermutations` |
 | `AcceptsComplete` (setup completeness) | **open** | `Proofs/Properties/Pous.lean` | `complete_of_setup` |
 | `PrimeP16448` | **open** in Lean (an ECPP certificate outside Lean) | `Definitions/Pous/Assumptions/P2.lean` | `honest_storage` |
-| `DecodeIsModel` | **open** | `Proofs/Properties/Pous.lean` | nothing yet: it would tie `Decodes` to `p2ring`'s decoder |
+| `DecodeIsModel` | **proved** here (`Decoder.decodeIsModel`); stated open in `Proofs/Properties/Pous.lean` | `Verifier.lean` | ties setup's `Decodes` to `p2ring`'s decoder at `φ = id`; that the keys and `φ` may be taken uniform is `Instantiates` and the conjecture |
 | `IdealKeys`, `QueryFree` | idealisations for Core, named; `QueryFree` drops P2's computational content | `Adapter.lean` | `Core.fresh` |
 
 ## Imported from the deployed tree
@@ -63,7 +65,8 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 `RunProtocol.check`, `accepts_iff`, `accepts_deployed` (the executable), `periodHeldDeployed`, `endToEndRingDeployed`,
 `S_eq`, `εMax_toReal` (`Proofs/Pous/PeriodDeployed.lean`, `Proofs/Pous/EndToEnd.lean`), `P2SlackFamilyUncond`
 (`Proofs/Pous.lean`), `honestPassesRing`, `periodHeldDeployed_certified` (`Proofs/Pous/PeriodWitnesses.lean`),
-`AcceptsComplete`, `HonestSetup`, `DecodeIsModel` (`Proofs/Properties/Pous.lean`). Nothing is copied.
+`AcceptsComplete`, `HonestSetup`, `DecodeIsModel`, `idLabeling` (`Proofs/Properties/Pous.lean`), `sigma_lt`,
+`idLabeling_val` (`Proofs/Properties/Pous/SetupAccepts.lean`). Nothing is copied.
 `Proofs.Properties.Pous.Component` states the same step as `verify_iff` (`runAccepts`, `runAccepts_complete`), but
 its elaboration runs out of memory on a 15 GB machine even single-threaded, so `verify_iff` reads the executable's own
 `accepts_iff` instead.
@@ -86,14 +89,14 @@ its elaboration runs out of memory on a 15 GB machine even single-threaded, so `
 * `Rounds.pous`: no statement here. The verifier reads the challenger's signed record after the session, and the
   challenger that runs the rounds is served Python, not a Lean spec.
 
-## For Core: what looks wrong in the executable (recorded, not fixed)
+## For Core: what looks wrong in the executable (recorded, not fixed; the first three are theorems)
 
-* `certify` (`RunProtocol.lean`) publishes `s_bits = ⌊ρ · blocks · w⌋ = S₀`, not net of the charges, while `storage`
-  needs `S · len + S_chip + Σ cap_i · round ≤ S₀`.
-* `familyCertificate` marks stores of `2^8` to `2^23` blocks certified, citing the `m1p` theorem
-  (`P2SlackFamilyUncond`), which is about ideal permutations, not P2; P2's ring conjectures start at `2^19` blocks.
-* The certified honest witness (`periodHeldDeployed_certified`) challenges block 0 in all 105 rounds: nothing ties
-  that session to the ring game's sample, because no premise asks it.
+* `certify_deployed`: `certify` publishes `s_bits = S₀`, certified, not net of the charges, while `storage`'s
+  `charge` needs `S · len + S_chip + Σ cap_i · round ≤ S₀`.
+* `certify_small`: a store of `2^8` blocks is certified, citing the `m1p` theorem (`P2SlackFamilyUncond`), which is
+  about ideal permutations, not P2; P2's ring conjectures start at `2^19` blocks.
+* `certified_indices` (`Complete.lean`): the certified honest witness (`periodHeldDeployed_certified`) records index 0
+  in all 105 rounds, so it is no witness of `IndexCoin`.
 * The error is `1%` per session, one audit, not pooled over a monitoring period.
 * The served memory challenger is Python; the Lean attester (`MemoryAttester.Verdict`) is its spec, not what runs.
 -/

@@ -11,6 +11,8 @@ import Proofs.Pous
   point the accept is the event the storage bound counts (`accepted_of_verify`).
 * (b) `storage`, **conditional**: `Pous.Period.SecurityProofs.periodHeldDeployed` with each hypothesis a named
   argument; `ring`, its ring-model core (`endToEndRingDeployed`); `error_eq` and `stateBound_eq`, its numbers.
+* Findings: `certify_deployed`, `certify_small`; and `instantiates_of`, `Instantiates` from the open `IndexCoin` and
+  `AnswersAreCode`.
 * (c) `idealPermutations`: the proved bound for `m1p`, ideal permutations, **not P2**, as evidence for the conjecture
   (b) takes.
 -/
@@ -111,5 +113,56 @@ model with `128` more bits a block than `⌊ρ·|C|⌋` and `2^20` forward queri
 challenges with probability at most `1% + 2^-128`; and its `64`- and `256`-bit rows. Unconditional. It is evidence for
 `conjecture`, which asserts P2 is no easier than this model, and no part of the storage bound. -/
 theorem idealPermutations : Guarantees.P2SlackFamilyUncond := SecurityProofs.P2SlackFamilyUncond
+
+/-! ## Findings: the executable against `storage`, checked -/
+
+/-- **`certify` publishes `S₀` itself at the deployed point**: certified, with `s_bits = ⌊ρ · blocks · w⌋ = S₀`, nothing
+of the chip, the side channels or the window subtracted, while `storage`'s `charge` asks
+`S · len + S_chip + Σ cap_i · round ≤ S₀` of the bits a tick it bounds. -/
+theorem certify_deployed :
+    (RunProtocol.certify Run.DEPLOYED).certified = true ∧ (RunProtocol.certify Run.DEPLOYED).sBits = _root_.Pous.EndToEnd.S := by
+  rw [stateBound_eq]; exact ⟨rfl, rfl⟩
+
+/-- **`certify` certifies a store of `2^8` blocks**, below the `2^19` where P2's ring conjectures start, citing the
+`m1p` theorem (`familyCertificate`), which is about ideal permutations, not P2. -/
+theorem certify_small :
+    (RunProtocol.certify { Run.DEPLOYED with params := ⟨16448, 21065, 2 ^ 8, 1⟩ }).certified = true ∧
+      (RunProtocol.familyCertificate 16448 21065 (2 ^ 8)).map (·.theoremName) =
+        some "Pous.SecurityProofs.P2SlackFamilyUncond" ∧ 2 ^ 8 < 2 ^ 19 := by
+  exact ⟨rfl, rfl, by norm_num⟩
+
+/-! ## The instantiation, split -/
+
+/-- **The index–coin step (open).** On every coin where the period is certified, the indices the challenger recorded
+in the session it signed are the ones the ring game draws from that coin's streams (`Drawn`). No theorem relates the
+challenger's served sampler to its record, and the certified honest witness records block 0 every round
+(`certified_indices`), so it is not a witness of this. -/
+def IndexCoin {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) : Prop :=
+  ∀ (o : ΩW × ΩQ) x I v, Drawn P.sid x I v → P.Certified (o.1, o.2, x) →
+    ∀ run ∈ (P.device (o.1, o.2, x)).sessions (P.session (o.1, o.2, x)).signed.publicKey,
+      run.commitment = (P.session (o.1, o.2, x)).commitment →
+        ∀ j : Fin 105, run.coins.indices[j.val]! = (I j).val
+
+/-- **What `Instantiates` leaves once the sample is drawn and the indices tied (open).** At the drawn indices, where
+the recorded session's indices are those, the strategy's ring-model answers are the ring code's blocks there.
+`Certified` already gives that the recorded answers are `C*`'s blocks at the recorded indices; what remains is that
+`τ`'s answers are the recorded ones, and that `C*`'s block read as 16,448 bits is the ring code's block under the
+coin's primitive. `Decoder.decodeIsModel` gives the second at `φ = id` with the code's SHA-512 keys, where both
+decode alike; taking the primitive uniform in their place is the instantiation proper, which no theorem gives. -/
+def AnswersAreCode {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) (τ : Strategy ΩW ΩQ) : Prop :=
+  ∀ (o : ΩW × ΩQ) x I v, Drawn P.sid x I v → P.Certified (o.1, o.2, x) →
+    (∀ run ∈ (P.device (o.1, o.2, x)).sessions (P.session (o.1, o.2, x)).signed.publicKey,
+      run.commitment = (P.session (o.1, o.2, x)).commitment →
+        ∀ j : Fin 105, run.coins.indices[j.val]! = (I j).val) →
+      P.answers τ o x I = List.ofFn fun j => (sch.enc (P.W o) x.1 ()).2 (I j)
+
+/-- **`Instantiates` from the two.** Its sample half is proved: at a 32-byte session id every coin draws indices and a
+coin tree (`uniformOn_split`, `coinView_some`). -/
+theorem instantiates_of {ΩW ΩQ : Type} {P : Audits ΩW ΩQ} {τ : Strategy ΩW ΩQ} (hsid : P.sid.size = 32)
+    (index : IndexCoin P) (answers : AnswersAreCode P τ) : Instantiates P τ := by
+  intro o x hc
+  obtain ⟨v, hv⟩ := EndToEnd.SecurityProofs.coinView_some P.sid hsid x.2.1 (EndToEnd.SecurityProofs.splitAll x.2.2).1
+  have hD : Drawn P.sid x (EndToEnd.SecurityProofs.splitAll x.2.2).1 v := ⟨fun j => EndToEnd.SecurityProofs.uniformOn_split (x.2.2 j), hv⟩
+  exact ⟨_, v, hD, answers o x _ v hD hc (index o x _ v hD hc)⟩
 
 end Verity.Constructions.Pous
