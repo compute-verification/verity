@@ -216,19 +216,15 @@ theorem setting_eq {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k :
 
 /-- Any prover: its replies are arbitrary and the verifier follows the
     protocol. A verdict of one means the two commitments and the two
-    challenges arrived, the challenges select block i and child k, and the
-    repository's verifier accepted the record written from Flock's messages
-    for the statement set up for that child alone: `setting` on the two
-    commitments, i and k. -/
+    challenges arrived, the challenges select block i and child k, and
+    Flock's verifier accepted Flock's messages for the statement set up for
+    that child alone: `setting` on the two commitments, i and k. -/
 theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
     (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.last]?.join = some [true]) :
     ∃ d c m e rest stageOne first stageTwo i k s,
       r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: m :: e :: rest) ∧
       toBytes d = some stageOne ∧ toBytes c = some first ∧ toBytes m = some stageTwo ∧
-      r.sample first e = .ok (i,k) ∧ r.setting stageOne stageTwo i k = .ok s ∧
-      ∃ bytes proofs text spec t, rest.mapM toBytes = some bytes ∧ record s bytes.toArray proofs = .ok text ∧
-        Plain.setup s.profile s.sample = .ok (spec,t) ∧
-        _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
+      r.sample first e = .ok (i,k) ∧ r.setting stageOne stageTwo i k = .ok s ∧ Accepts s rest := by
   obtain ⟨g,length,shape⟩ := r.protocol_eq
   rw [shape] at ran
   obtain ⟨ms,read,ok⟩ := (Rounds.verdict_one_of honest ran).mp (length ▸ one)
@@ -250,9 +246,8 @@ theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (hones
       rename_i stageTwo three
       obtain ⟨⟨i,k⟩,sampled,e⟩ := bind_ok e
       obtain ⟨s,set,e⟩ := bind_ok e
-      obtain ⟨bytes,proofs,text,spec,t,flock⟩ := decision_ok (s := s) (messages := rest) (by rw [e]; rfl)
       exact ⟨d,c,m,second,rest,stageOne,first,stageTwo,i,k,s,read,one,two,three,sampled,set,
-        bytes,proofs,text,spec,t,flock⟩
+        decision_ok (by rw [e]; rfl)⟩
 
 /-- An omitted commitment, challenge or Flock message leaves no verdict. -/
 theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)

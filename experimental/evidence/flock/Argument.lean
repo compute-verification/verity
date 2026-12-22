@@ -90,8 +90,8 @@ def play (g : Rounds.Protocol Ask) (sent : Sent) : V Rounds.History := g.run (pr
 /-- The labelled output of the run. None is an absent verdict. -/
 def run (s : Setting) (sent : Sent) : V (Option Rounds.Message) := do
   let h ← play (protocol s) sent
-  unless (protocol s).outputs == [s.turns.length] do throw "expected one output"
-  return h[s.turns.length]?.join
+  unless (protocol s).outputs == [s.schedule.turns.length] do throw "expected one output"
+  return h[s.schedule.turns.length]?.join
 
 def why (s : Setting) (sent : Sent) : String := match sent.toList.mapM id with
   | none => "a message is absent"
@@ -158,15 +158,15 @@ def load (stage session : System.FilePath) : IO Session := do
   let s ← timed "setup" fun _ => get (settingOf f ids)
   let name := s.profile.files.tags.table
   let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (session / s!"{name}.{r}.bin")
-  let (m,plan) ← get (recorded name s.bound theirs proofs)
-  need (plan == s.plan && m.size == s.turns.length) "the schedule differs from the session"
+  let (m,plan) ← get (recorded name s.schedule.bound theirs proofs)
+  need (plan == s.schedule.plan && m.size == s.schedule.turns.length) "the schedule differs from the session"
   need (protocol s).valid "the schedule is not valid"
   within (← get (Json.parse (← get (record s m proofs)))) theirs |> get
   return ⟨f,ids,s,m,send m⟩
 
 def honest (x : Session) : IO Unit := do
   let s := x.setting
-  IO.println s!"Schedule: {s.turns.length} messages before the verdict, {s.plan.length} rounds in each repetition, {s.plan.sum} coins of 128 bits in each."
+  IO.println s!"Schedule: {s.schedule.turns.length} messages before the verdict, {s.schedule.plan.length} rounds in each repetition, {s.schedule.plan.sum} coins of 128 bits in each."
   let verdict ← timed "honest run" fun _ => get (run s x.sent)
   need (verdict == some [true]) s!"honest run: {why s x.sent}"
   IO.println "1       the honest interaction"
@@ -190,16 +190,16 @@ def replies (x : Session) : IO Unit := do
   let s := x.setting
   flips x [("changed root_B",2,0,"S16/R1"),
     ("changed link value",4,31,"S10"),
-    ("changed first message of repetition 0",s.place 0 0,40,"R2: round 0"),
-    ("changed message of repetition 1, round 40",s.place 1 40,20,"R2: round 40"),
-    ("changed last message of repetition 1",s.place 1 (s.plan.length-1),0,"R2: round 93")]
+    ("changed first message of repetition 0",s.schedule.place 0 0,40,"R2: round 0"),
+    ("changed message of repetition 1, round 40",s.schedule.place 1 40,20,"R2: round 40"),
+    ("changed last message of repetition 1",s.schedule.place 1 (s.schedule.plan.length-1),0,"R2: round 93")]
 
 def frames (x : Session) : IO Unit := do
   let s := x.setting
-  let last := s.place 2 0
+  let last := s.schedule.place 2 0
   flips x [("changed proof frame 0, byte 100000",last,100000,"merkle"),
     ("changed proof frame 1, byte 280000",last+1,280000,"merkle"),
-    ("changed padding of proof frame 0",last,s.bound-1,"nonzero padding")]
+    ("changed padding of proof frame 0",last,s.schedule.bound-1,"nonzero padding")]
   refused "proof frames exchanged" "incorrect stream" s
     ((x.sent.set! last x.sent[last+1]!).set! (last+1) x.sent[last]!)
   refused "truncated proof frame" "frame length" s
@@ -213,9 +213,9 @@ def coins (x : Session) : IO Unit := do
   flips x [("other link coins, point 0, coordinate 9",3,at_ 0 9,"opening: ring-switch claim 2"),
     ("other link coins, point 0, coordinate 24",3,at_ 0 24,"opening: ring-switch claim 2"),
     ("other link coins, point 1, coordinate 26",3,at_ 1 26 + 15,"opening: ring-switch claim 3"),
-    ("other coins in repetition 0, round 1",s.place 0 1+1,0,""),
-    ("other coins in repetition 1, round 50",s.place 1 50+1,0,""),
-    ("other coins in repetition 0, round 50",s.place 0 50+1,0,"")]
+    ("other coins in repetition 0, round 1",s.schedule.place 0 1+1,0,""),
+    ("other coins in repetition 1, round 50",s.schedule.place 1 50+1,0,""),
+    ("other coins in repetition 0, round 50",s.schedule.place 0 50+1,0,"")]
 
 /-- Coins that no later message depends on. -/
 def unbound (x : Session) : IO Unit := do
@@ -231,13 +231,13 @@ def unbound (x : Session) : IO Unit := do
   -- Flock.bindAndZerocheck draws six coins first and discards them. In the
   -- last two rounds, Ligerito's coins weigh checks that the opened rows and
   -- the final proof already satisfy, and no message follows them.
-  let last := s.plan.length-1
+  let last := s.schedule.plan.length-1
   for (r,k,what) in [(0,0,"which the verifier draws and discards"),(1,0,"which the verifier draws and discards"),
       (0,last-1,"which weighs the consistency of rows already opened"),
       (1,last-1,"which weighs the consistency of rows already opened"),
       (0,last,"which weighs equations the final proof satisfies"),
       (1,last,"which weighs equations the final proof satisfies")] do
-    let changed := x.sent.set! (s.place r k+1) (some (ofBytes (flip x.messages[s.place r k+1]! 0)))
+    let changed := x.sent.set! (s.schedule.place r k+1) (some (ofBytes (flip x.messages[s.schedule.place r k+1]! 0)))
     need ((← get (run s changed)) == some [true]) s!"repetition {r}, round {k}"
     IO.println s!"1       other coins in repetition {r}, round {k}, {what}"
 
@@ -297,7 +297,7 @@ def substitution (x : Session) (other : System.FilePath) (elsewhere : System.Fil
   let ids ← get (do (← (← field theirs ["unit_draw","units"]).getArr?).mapM (·.getNat?))
   need (ids.all (!x.ids.contains ·)) "the other proof covers other blocks"
   let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (other / s!"{name}.{r}.bin")
-  let (m,_) ← get (recorded name s.bound theirs proofs)
+  let (m,_) ← get (recorded name s.schedule.bound theirs proofs)
   need ((← get (run (← get (settingOf x.files ids)) (send m))) == some [true]) "the other proof for its own blocks"
   IO.println "1       the other proof, for its own blocks"
   refused "the other proof, for the selected blocks" "opening: ring-switch claim 2" s (send m)
@@ -417,7 +417,7 @@ def messagesOf (s : Setting) (session : System.FilePath) : IO Sent := do
   let name := s.profile.files.tags.table
   let theirs ← get (Json.parse (← IO.FS.readFile (session / "session.json")))
   let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (session / s!"{name}.{r}.bin")
-  let (m,_) ← get (recorded name s.bound theirs proofs)
+  let (m,_) ← get (recorded name s.schedule.bound theirs proofs)
   return send m
 
 /-- The SPOT history: stage-one commitment, first challenge, stage-two
