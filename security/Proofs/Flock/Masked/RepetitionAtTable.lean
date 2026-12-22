@@ -244,6 +244,56 @@ theorem real_point (hβ : T.β r ≠ 0) (w : W) (ω : T.Rand) (t : PadTape F (T.
     · refine Finset.sum_congr rfl fun j _ => ?_
       simp [B.Cp, substT, mul_comm]
 
+/-! ## The reading -/
+
+/-- The part of a view repetition `r`'s rows read. -/
+def repMsgsOf (T : Table F K W Salt Seed D Hi VL) (r : Fin 2) (v : T.View) : RepMsgs T := (v.sHat, v.masked r, v.lig r)
+
+/-- **Each row vanishes at the honest pads**, in every run on the witness `w`, whatever the sacrificed triple.
+`Table.InnerHolds` states their batch at the table's `γ` only. -/
+def RowsVanish (w : W) : Prop :=
+  ∀ (ω : T.Rand) (k : Fin nA),
+    (B.rows (B.msgs w ω (B.pads (ω.2.2.1 r).1)) k).eval (fun j => T.hFull (ω.2.2.1 r) (B.e.symm j)) = 0
+
+theorem msgs_pads (w : W) (ω : T.Rand) (h1 : Fin T.nE → F) :
+    B.msgs w ω (B.pads h1) = repMsgsOf T r (T.view w (substH (r := r) ω h1)) := by
+  refine Prod.ext rfl (Prod.ext (funext fun i => ?_) rfl)
+  simp [msgs, pads, repMsgsOf, view, substH, hFull, visOf]
+
+/-- The run on the randomness `ω` outside repetition `r`'s pads: uniform exposed pads, the masked messages on them, and
+the rows. -/
+noncomputable abbrev run (w : W) (ω : T.Rand) : MaskedRun F (T.nE + 4) nA (RepMsgs T) :=
+  ⟨(PMF.uniformOfFintype (Fin T.nE → F)).map B.pads, B.msgs w ω, B.rows⟩
+
+theorem honest (w : W) (hrows : B.RowsVanish w) (ω : T.Rand) : (B.run w ω).Honest (B.code.views B.tr B.coins) := by
+  intro b hb
+  rw [PMF.mem_support_map_iff] at hb
+  obtain ⟨h1, -, rfl⟩ := hb
+  refine ⟨by simp [Admissible, pads, hFull, B.ab, B.fa, B.fb], fun u v k => ?_⟩
+  rw [B.set_pads]
+  have hω : (Function.update ω.2.2.1 r (h1, u, v)) r = (h1, u, v) := Function.update_self ..
+  have h := hrows (ω.1, ω.2.1, Function.update ω.2.2.1 r (h1, u, v), ω.2.2.2) k
+  dsimp only at h
+  rw [hω] at h
+  exact h
+
+/-- **The real repetition is the run followed by the honest inner argument.** -/
+theorem real_law (hβ : T.β r ≠ 0) (w : W) :
+    (PMF.uniformOfFintype T.Rand).map (fun ω => repAlgOf T r (T.view w ω)) =
+      (PMF.uniformOfFintype T.Rand).bind fun o => ((B.run w o).real (B.code.views B.tr B.coins)).map B.read := by
+  have key : ∀ ω h1, (fun t => B.read (B.msgs w ω (B.pads h1),
+      innerProver B.code (B.rows (B.msgs w ω (B.pads h1))) B.tr (B.pads h1) B.coins t)) =
+      fun t => repAlgOf T r (T.view w (B.substT (substH (r := r) ω h1) t)) := by
+    intro ω h1
+    funext t
+    have h := B.real_point hβ w (substH (r := r) ω h1) t
+    have e : ((substH (r := r) ω h1).2.2.1 r).1 = h1 := by simp [substH]
+    rw [e] at h
+    exact h
+  conv_lhs => rw [← B.resample_tape, ← resample_pads (r := r)]
+  simp only [MaskedRun.real, PadCode.views, PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.map_comp,
+    Function.comp_def, key]
+
 end BatchedReplay
 
 end FlockChain.Masked
