@@ -8,12 +8,12 @@ import Proofs.Flock.Chain.PlacedPlain
 
 `Premises s t tb l …` is what the executable accepted of a setting before any run: `Plain.setup`'s accept at
 the plain circuit profile's tag class (`PlainTags`), `Statement.table`'s and `Table.ports`' accepts, the
-setting's schedule and the statement's `fast100` levels, and the one condition of the circuit no accept gives
-(`OutputsComputed`). From it: the setting's `Scope` (`Premises.scope`), `hm96-sha512/v1` leaves and retained
+setting's schedule and the statement's `fast100` levels. From it: the setting's `Scope` (`Premises.scope`), `hm96-sha512/v1` leaves and retained
 rounds, the executable's table placed in the scope's statement (`Premises.placed`) and its rows opening
 (`Premises.opens`).
 
-`Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these: soundness
+`rerun_sound_ports` is the table game's knowledge soundness for the executable's statement at any leaf
+scheme, from `TableAccepted` and `Table.ports`' accept alone. `Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these: soundness
 takes `RecordReads` beside the premises, knowledge soundness a `Simulates`.
 -/
 
@@ -24,6 +24,37 @@ namespace FlockChain
 open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge
 open _root_.Flock (SessionSpec MerkleScheme PT_LOCAL Tags)
 open Rounds (Message History)
+
+section Table
+
+open Verity.Game FlockSoundness.Accounting
+
+variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
+variable {D Sl : Type} [Inhabited D]
+
+/-- **The table's extractor is knowledge sound for the statement the executable states of it**, under any
+leaf scheme. The executable accepted the table (`TableAccepted`) and `Table.ports` returned `l` on it; the
+game's block R1CS `I.S` is `stmtOf` of the accepted statement (`hS`). At the salt addresses of the rows' salt
+columns, over a fresh run and `reruns ≥ 1` reruns of any prover `σ`, the verifier accepts while `answer`,
+read through the placement's witness map, is no witness of `t.statement l` with probability at most
+`ε_know(σ, reruns)`. -/
+theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
+    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
+    {cf pf : ByteArray} {coins : Flock.Coins}
+    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
+    {st : Flock.Stmt} {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t)
+    (hS : I.S = Refine.stmtOf st (HiddenExec.setupHidden_wf a.setup).1 (Refine.regionsOf st))
+    {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
+    (reruns : ℕ) (hK : 1 ≤ reruns) :
+    ∃ salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m),
+      RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
+        (answer A H E Lf I.S I.sch (listAll A I.sch) ((hS.symm ▸ a.placed : Placed t I.S).witness l salt)) reruns
+        (fun σ => I.knowledgeError H E Lf σ reruns) := by
+  obtain ⟨salt₁, hopen₁⟩ := a.opens hl
+  obtain ⟨salt₂, hopen₂⟩ := hopen₁.cast hS.symm
+  exact ⟨salt₂, rerun_sound_table hA H E Lf I _ l salt₂ hopen₂ reruns hK⟩
+
+end Table
 
 /-- **The tag class of the plain circuit profile**: an untyped, flat statement with hidden outputs, `hm96`
 rows under `hm96-sha512/v1` leaves, whose session retains its rounds. `Tags.circuit` is one. -/
@@ -52,7 +83,7 @@ theorem setting_schedule {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {
 /-- **What the executable accepted of a setting**, with what its run takes beside the accepts: the schedule's
 two points of the session's width (`setting_schedule` with `plain_linkLayout`, for a setting
 `Session.setting` builds), the statement's `fast100` schedule with
-its levels named, and a unit that computes the words it returns. -/
+its levels named. -/
 structure Premises (s : Setting) (t : _root_.Flock.Stmt) (tb : Table) (l : Security.Ports tb.circuit.Gate 1024)
     (sch : _root_.Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level) (rest : List Accounting.Level) (ext : ℕ) :
     Prop where
@@ -65,7 +96,6 @@ structure Premises (s : Setting) (t : _root_.Flock.Stmt) (tb : Table) (l : Secur
   levels : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
   table : table t = .ok tb
   ports : tb.ports = .ok l
-  computed : OutputsComputed t.c
 
 namespace Premises
 
@@ -102,7 +132,7 @@ theorem accepted : TableAccepted s.profile.files.tags s.profile.files.circuitFil
 noncomputable def placed : Placed tb P.scope.table.S := P.accepted.placed
 
 /-- **The rows open**, at some salt addresses. -/
-theorem opens : ∃ salt, RowsOpen P.placed l salt := P.accepted.opens P.ports P.computed
+theorem opens : ∃ salt, RowsOpen P.placed l salt := P.accepted.opens P.ports
 
 /-- **Soundness at Core's run, from the executable's accepts.** For every prover and every first message, over
 the uniform live coins, Core's run is accepted while the executable's statement `tb.statement l` has no

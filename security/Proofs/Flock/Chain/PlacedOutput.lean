@@ -9,11 +9,11 @@ a position of the last row is the block's bit at that row's message column. A wo
 word of some unit (`Parsed.output`), a row the unit computes below its constant, and the deployed
 `out_copyH` copies that row to the output row's message bit.
 
-It takes one condition of the circuit the executable does not refuse: the unit's output group starts at or
-past its input rows (`OutputsComputed`), so a returned word is no input of the unit.
+The unit's output group starts at or past its input rows (`Parsed.computed`, which `Table.read` refuses
+otherwise), so a returned word is no input of the unit.
 
-`rerun_sound_ports` is the knowledge theorem from the three accepts, `Stmt.setupHidden`'s, `table`'s and
-`Table.ports`', and `knowledge_sound_ports` its `Security.KnowledgeSound` form.
+`TableAccepted.placed` is the accepted table in the refinement's statement and `TableAccepted.opens` that its
+rows open there.
 -/
 
 set_option autoImplicit false
@@ -27,17 +27,15 @@ open Verity Verity.Flock.Argument
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
 
-/-- **The unit's returned words are rows it computes**: its output group starts at or past its input rows. -/
-def OutputsComputed (c : Flock.Circuit) : Prop := c.unit.inWords ≤ (c.unit.outGroups.getD 0 default).col
-
 /-- **The output port's gates carry the output row's message bits.** -/
 theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
-    (L : FlockSoundness.Layout st) {t : Table} (htab : table st = .ok t) (hcomp : OutputsComputed st.c) :
+    (L : FlockSoundness.Layout st) {t : Table} (htab : table st = .ok t) :
     OutputRead L (placed_of_table ht hi h hv1 L (Refine.regionsOf st) htab) := by
   intro z hz k hk ho r hr j hj gt hgt
   obtain ⟨hg, hp⟩ := parsed_of_setupHidden ht h htab
+  have hcomp := hp.computed
   obtain ⟨r', hr', hlen, hwords⟩ := hp.output
   obtain rfl := Option.some.inj (hr.symm.trans hr')
   have hflat : st.c.tmpl = none := parse_tmpl_none ht (HiddenExec.setupHidden_parseC hi h)
@@ -176,65 +174,12 @@ theorem RowsOpen.cast {t : Table} {S S' : Model.Statement} (e : S = S') {p : Pla
   exact ⟨salt, hopen⟩
 
 /-- **The rows of the accepted table open**, at salt addresses of the rows' salt columns, for the ports
-`Table.ports` returns and a unit that computes the words it returns. -/
+`Table.ports` returns. -/
 theorem TableAccepted.opens {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t)
-    {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) (hcomp : OutputsComputed st.c) :
-    ∃ salt, RowsOpen a.placed l salt := by
+    {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) : ∃ salt, RowsOpen a.placed l salt := by
   obtain ⟨salt, hread⟩ := portsRead a.untyped a.flat a.setup a.v1 _ a.table hl
-    (outputRead a.untyped a.flat a.setup a.v1 _ a.table hcomp)
+    (outputRead a.untyped a.flat a.setup a.v1 _ a.table)
   exact (rowsOpen a.untyped a.flat a.setup a.v1 _ _ l salt hread).cast
     (model_stmtOf a.untyped a.flat a.setup a.v1 (HiddenExec.setupHidden_wf a.setup).1)
-
-end FlockChain
-
-namespace FlockChain
-
-open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Model FlockSoundness.Accounting
-open FlockSoundness.Discharge
-
-variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D Sl : Type} [Inhabited D]
-
-/-- **The table's extractor is knowledge sound for the statement the executable states of it**, under any
-leaf scheme. The executable accepted the table (`TableAccepted`) and `Table.ports` returned `l` on it; the
-game's block R1CS `I.S` is `stmtOf` of the accepted statement (`hS`). At the salt addresses of the rows' salt
-columns, over a fresh run and `reruns ≥ 1` reruns of any prover `σ`, the verifier accepts while `answer`,
-read through the placement's witness map, is no witness of `t.statement l` with probability at most
-`ε_know(σ, reruns)`. What it takes of the circuit: returned words the unit computes (`OutputsComputed`). -/
-theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
-    {cf pf : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
-    {st : Flock.Stmt} {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t)
-    (hS : I.S = Refine.stmtOf st (HiddenExec.setupHidden_wf a.setup).1 (Refine.regionsOf st))
-    {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) (hcomp : OutputsComputed st.c)
-    (reruns : ℕ) (hK : 1 ≤ reruns) :
-    ∃ salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m),
-      RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
-        (answer A H E Lf I.S I.sch (listAll A I.sch) ((hS.symm ▸ a.placed : Placed t I.S).witness l salt)) reruns
-        (fun σ => I.knowledgeError H E Lf σ reruns) := by
-  obtain ⟨salt₁, hopen₁⟩ := a.opens hl hcomp
-  obtain ⟨salt₂, hopen₂⟩ := hopen₁.cast hS.symm
-  exact ⟨salt₂, rerun_sound_table hA H E Lf I _ l salt₂ hopen₂ reruns hK⟩
-
-open Classical in
-/-- **Knowledge soundness of one plain Flock table for the statement the executable states of it**: the
-`Security.KnowledgeSound` form of `rerun_sound_ports`. -/
-theorem knowledge_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
-    {cf pf : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
-    {st : Flock.Stmt} {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t)
-    (hS : I.S = Refine.stmtOf st (HiddenExec.setupHidden_wf a.setup).1 (Refine.regionsOf st))
-    {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) (hcomp : OutputsComputed st.c)
-    (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))
-      (Seed := Fin reruns → Coins (I.game H E Lf))
-      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E Lf) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun σ _ ev => prRuns (I.game H E Lf) σ reruns ev ≤ I.knowledgeError H E Lf σ reruns) := by
-  obtain ⟨salt, hsound⟩ := rerun_sound_ports hA H E Lf I a hS hl hcomp reruns hK
-  exact hsound.knowledgeSound _ fun _ _ _ => Security.Extractor.reruns_rerunAll _ _ _ _
 
 end FlockChain

@@ -18,5 +18,11 @@ import Proofs.Flock.Chain.Path
 import Proofs.Flock.Chain.Executable
 import Proofs.Flock.Chain.Placed
 import Proofs.Flock.Chain.PlacedSetup
+import Proofs.Flock.Chain.Loops
+import Proofs.Flock.Chain.PlacedTable
+import Proofs.Flock.Chain.PlacedRows
+import Proofs.Flock.Chain.PlacedOutput
+import Proofs.Flock.Chain.PlacedPlain
+import Proofs.Flock.Chain.RunPremises
 import Proofs.Flock.Chain.Numbers
 
