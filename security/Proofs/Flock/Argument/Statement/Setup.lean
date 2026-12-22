@@ -36,7 +36,7 @@ def wordPort (c : Circuit) (x : ℕ) : ℕ :=
   ((List.range (Typed.starts c).size).reverse.find? fun q => (Typed.starts c)[q]! ≤ x).getD 0
 
 /-- Rows hold consecutive words: an earlier row ends where or before a later one starts. -/
-theorem starts_mono (c : Circuit) {a b : ℕ} (hab : a < b) (hb : b < c.ports.size) :
+theorem starts_apart (c : Circuit) {a b : ℕ} (hab : a < b) (hb : b < c.ports.size) :
     (Typed.starts c)[a]! + c.ports[a]!.words ≤ (Typed.starts c)[b]! := by
   have ha : a < c.ports.size := by omega
   rw [Layout.starts_get c ha, Layout.starts_get c hb, getElem!_pos c.ports a ha]
@@ -67,9 +67,9 @@ theorem wordPort_eq (c : Circuit) {q x : ℕ} (hq : q < c.ports.size) (hlo : (Ty
   rw [← getElem!_pos c.ports _ hq'] at hlt
   by_contra hne
   rcases Nat.lt_or_gt_of_ne hne with h | h
-  · have := starts_mono c h hq
+  · have := starts_apart c h hq
     omega
-  · have := starts_mono c h hq'
+  · have := starts_apart c h hq'
     omega
 
 /-- **The input position a unit's input row copies**: bit `t` of a leaf on row word `x` is position

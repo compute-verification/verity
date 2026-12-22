@@ -1,5 +1,4 @@
 import Proofs.Flock.Argument.Table.Sound
-import Proofs.Flock.Argument.Statement.Executable
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 
@@ -47,7 +46,6 @@ namespace FlockArgument
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Refine
 open FlockSoundness.Discharge.Exec Verity Verity.Game
-open Verity.Flock.Argument
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -55,8 +53,8 @@ variable {K : Type} [Field K] [Fintype K] [DecidableEq K] {D Sl : Type} [Inhabit
 
 open Classical in
 /-- **The table's output under a leaf scheme**: both repetitions' verdicts, and both openings against the cap.
-The deployed tree names the same map `Discharge.Exec.tableOutL`, in a module above its sampled headline; the
-chain states it here, so that Flock's proof does not import a sampling design. -/
+The deployed tree names the same map `Discharge.Exec.tableOutL`, in a module above its sampled headline; this
+package states it here, so that Flock's proof does not import a sampling design. -/
 noncomputable def tableOut (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D) (Lf : Merkle.Leaf (List 𝔽) Sl D H)
     (cap : Cap D) (pend : PendL 𝔽 D × PendL 𝔽 D) (os : Opens 𝔽 D × Salts Sl) : OutCL 𝔽 D Sl :=
   ⟨pend.1.verdict os.1 && pend.2.verdict os.1 &&

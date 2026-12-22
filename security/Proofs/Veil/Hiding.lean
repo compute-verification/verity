@@ -81,11 +81,6 @@ theorem enc_smul {N L : ℕ} (dom : Fin N ↪ F) (β : F) (m : Fin L → F) : en
   funext j
   simp only [enc, Pi.smul_apply, smul_eq_mul, Finset.mul_sum, mul_assoc]
 
-omit [Field F] in
-theorem head_append {s nP : ℕ} (m : Fin s → F) (p : Fin nP → F) : head (Fin.append m p) = m := by
-  funext i
-  simp [head]
-
 /-! ## The queries hide the pads -/
 
 /-- At the query words `w`, every message's first `s` coefficients are cancelled at the queried positions by some

@@ -20,7 +20,8 @@ game's statement is a block R1CS (`Model.Statement`). This module joins the two.
   of the port's gates in that trace under the salt at the port's salt addresses. This is correctness of
   the table's SHA-512 and HM96 rows with the wiring from the port's words to them (`TableAccepted.opens`,
   for a table the executable accepts).
-* `rerun_sound_table`: `RerunSound` of the table's extractor for `t.statement l`, under any leaf scheme.
+* `Placed.holds`: the reduction. A witness satisfying `S` gives, through `Placed.witness`, a witness of
+  `t.statement l` when the rows open.
 -/
 
 set_option autoImplicit false
@@ -45,7 +46,7 @@ structure Placed (t : Table) (S : Statement) where
 
 /-! ## A product of parities as XOR sums -/
 
-theorem foldr_xor (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ List.foldr xor false l) := by
+theorem foldr_xor_start (l : List Bool) (b : Bool) : List.foldr xor b l = (b ^^ List.foldr xor false l) := by
   induction l with
   | nil => simp
   | cons x l ih => simp only [List.foldr_cons, ih, Bool.xor_left_comm]
@@ -58,7 +59,7 @@ theorem parity_eq (x : ℕ → Bool) : ∀ n, parity n x = Boolean.xorSum (List.
       rw [Nat.fold_succ, ih]
       simp only [Boolean.xorSum, List.range_succ, List.map_append, List.foldr_append, List.map_cons,
         List.map_nil, List.foldr_cons, List.foldr_nil, Bool.xor_false]
-      rw [foldr_xor _ (x n), Bool.xor_comm]
+      rw [foldr_xor_start _ (x n), Bool.xor_comm]
 
 theorem xorSum_range (l : List ℕ) (v : ℕ → Bool) (f : ℕ → Bool) (h : ∀ i (hi : i < l.length), f i = v l[i]) :
     Boolean.xorSum (List.range l.length) f = Boolean.xorSum l v := by
@@ -172,21 +173,5 @@ theorem Placed.holds (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ S.m)) (hopen : RowsOpen p l salt) {z : Witness S.m}
     (hz : S.Satisfies z) : (t.statement l).Holds Op.eval (p.witness l salt z) :=
   ⟨fun g hg => p.correct hz g hg, fun i => hopen z hz i⟩
-
-variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D Sl : Type} [Inhabited D]
-
-/-- **The table's extractor is knowledge sound for the executable's statement**, at a fixed table and any leaf scheme.
-Over a fresh run and `reruns ≥ 1` reruns of any prover `σ` of the table's game, the verifier accepts while `answer`,
-read through the placement's witness map, is no witness of `t.statement l` with probability at most
-`ε_know(σ, reruns)`. -/
-theorem rerun_sound_table {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (p : Placed t I.S) (l : Security.Ports t.circuit.Gate 1024)
-    (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m)) (hopen : RowsOpen p l salt) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
-      (answer A H E Lf I.S I.sch (listAll A I.sch) (p.witness l salt)) reruns
-      (fun σ => I.knowledgeError H E Lf σ reruns) :=
-  rerun_sound hA H E Lf I (listAll A I.sch) (listAll_decodes A I.sch) (fun w => (t.statement l).Holds Op.eval w)
-    (p.witness l salt) (fun _ hz => p.holds l salt hopen hz) reruns hK
 
 end FlockArgument

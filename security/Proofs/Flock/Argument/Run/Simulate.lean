@@ -5,8 +5,8 @@ import Proofs.Flock.Argument.Run.Sound
 /-!
 # The code's runs are plays of the table game
 
-`simulates`: `Simulates` (`Run/Knowledge.lean`) at Core's session, and with it `knowledge_sound_run`,
-knowledge soundness at Core's run with no simulation left to assume. The table game's strategy follows the prover
+`simulates`: `Simulates` (`Run/Knowledge.lean`) at Core's session, so knowledge soundness at Core's run
+(`Run/AtSetting.lean`) has no simulation left to assume. The table game's strategy follows the prover
 round by round (`Run/Follow.lean`), with the live coins as its coins.
 
 * **`roundScript`**: one repetition's script. After a round's coins it holds the prover's next reply, decoded;
@@ -698,30 +698,6 @@ noncomputable def simulates :
   read_eq P ω := tablePlay_read dg w sc dec P first hplan ω
   accepted_of P ω hacc := tablePlay_accepted dg w sc dec P first hplan hread hleaf htape ω hacc
 
-include hread hleaf htape in
-open Classical in
-/-- **Knowledge soundness at Core's run.** For every prover `reply` (any function of every message of the
-interaction it has observed) and every first message of the verifier: over one uniform draw of the live coins
-and of the extractor's `reruns ≥ 1` coin vectors, the probability that Core's `Protocol.interact (protocol s)`
-ends with the verdict one AND the extractor's answer is not a witness of the executable's statement
-`tb.statement l` is at most `ε_know(σ, reruns)`, at the table strategy `σ` that follows the prover
-(`tablePlay`). A run that throws or leaves no verdict is in the same probability space and counts as not
-accepted. The extractor is fixed before the prover and reruns Core's run exactly `reruns` times. It rests on
-`Scope`, the plan's coins being the game's (`hplan`), `RecordReads`, `hm96` leaves and `TapesDecode`. -/
-theorem knowledge_sound_run {tb : Table} (p : Placed tb sc.table.S) (l : Security.Ports tb.circuit.Gate 1024)
-    (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m)) (hopen : RowsOpen p l salt) (reruns : ℕ)
-    (hK : 1 ≤ reruns) :
-    ∃ extract : (Fin reruns → Live s) → Security.Extractor (Live s) (Except String History) (tb.statement l).Witness,
-      (∀ seed oracle, (extract seed).reruns oracle = reruns) ∧ ∀ prover : Rounds.Reply Ask,
-        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-            Accepted s (runAt s first prover r.1) ∧
-              ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
-                (tb.statement l).Holds Op.eval wit) ≤
-          sc.table.knowledgeError H512 enc512 leaf512 (tablePlay dg w sc dec prover first hplan).strategy reruns :=
-  knowledge_sound_at_run sc first p l salt hopen (simulates dg w sc dec first hplan hread hleaf htape) reruns hK
-
 end Table
-
-
 
 end FlockArgument

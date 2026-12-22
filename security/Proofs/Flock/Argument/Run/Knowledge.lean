@@ -23,7 +23,8 @@ run by run, on every run, accepted or not.
 The simulation of `live_sound` is the deployed `Sim`, which is not a `Simulates`: where the decoded messages do
 not fit the game it stops following the prover (`Sim.dead`) and plays a strategy whose openings are not read off
 the code's run. A `Simulates` needs a simulation with no such case, one that sends openings that verify nowhere
-on every run the code leaves without a complete history.
+on every run the code leaves without a complete history. `simulates` (`Run/Simulate.lean`) is that simulation at
+Core's run.
 -/
 
 set_option autoImplicit false
