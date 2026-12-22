@@ -89,7 +89,12 @@ open Classical in
     knows it when every witness extracted on that run reads each listed
     stage-one entry as it does: the β term counts the runs that do not.
     Extracting one run's witnesses reruns the base prover `Reading.reruns`
-    times, and a collision takes two runs. -/
+    times, and a collision takes two runs.
+
+    The selected statements of a run share the base coins. The knowledge
+    term is a union bound over the needed blocks, each counted on the same
+    list of trials, so it holds whether their coins are shared or drawn
+    apart and no independence is modelled. -/
 theorem two_stage_sound {b : Batch Pos Block} {t : Target} {D : CircuitDescription Op}
     {eval : ∀ {n}, Op n → Bits n → Bool} {commit : Commitment Blind width}
     {relation : Statement → Witness → Prop} {baseVerifier : Coins → V} {baseRun : P → V → Statement → T}

@@ -156,7 +156,7 @@ open Classical in
 `tableZC`, over uniform fresh coins and a uniform seed of `K ≥ 1` coin vectors, the event that the honest verifier
 accepts and the extractor returns no witness in `R` has probability at most `ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`, for any
 relation `R` that a map `f` carries every witness of the lowered circuit statement into. The extractor is the masked
-table's (`extractorZ`, exactly `K` reruns) followed by `decodeWitness` and `f`. -/
+table's (`answerZ` on exactly `K` reruns) followed by `decodeWitness` and `f`. -/
 theorem knowledge_sound_circuit (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts)
     (L : Layout T.S P) (Q : PortGates C Blind width) (commit : Security.Commitment Blind width)
     (hC : CommitComputed Q commit) (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs)

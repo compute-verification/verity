@@ -76,9 +76,9 @@ case "${1:-}" in
 esac
 # The argument lane sits on top of Core: the generic argument properties,
 # the relation for one circuit against commitments, and SPOT over it.
-argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled})
-relation=(security/Proofs/Counting security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
-sampled=(evidence/Examples/Circuit security/Proofs/Protocols/SPOT/{Extracted,Sound} evidence/Examples/{SpotArgument,SpotHiding})
+argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled,Layout})
+relation=(security/Proofs/{Counting,Interact} security/Proofs/Protocols/{Circuit,Embedding,Reference,Sampled})
+sampled=(evidence/Examples/Circuit security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout} evidence/Examples/{SpotArgument,SpotHiding})
 case "${1:-}" in
   --definitions) modules+=("${argument[@]}") ;;
   --security|--review) modules+=("${argument[@]}" "${relation[@]}") ;;
