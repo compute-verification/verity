@@ -43,9 +43,8 @@ structure Audit (I : Inputs) (Q R Tape Coins Workload X : Type) where
   check : (Q → R) → List Message → Bool
   /-- W: the registered work of the whole workload, ∑ W_ref(u). -/
   registered : Workload → Rat
-  answer : Workload → Tape → Coins → Answers I
-  trials : Workload → List (Trial Q R Tape Coins)
-  uniform : ∀ x, Verity.uniform (trials x)
+  /-- Each workload's trials and the answers they give. -/
+  experiment : Workload → Experiment I (Trial Q R Tape Coins)
 
 variable {I : Inputs} {Q R Tape Coins Workload X : Type}
   (a : Audit I Q R Tape Coins Workload X) (M : Model Q R Tape Coins)
@@ -57,9 +56,12 @@ def Audit.protocol (H : Q → R) (x : Workload) : Protocol I :=
 /-- Core accepts the audit's schedule at every oracle and workload. -/
 theorem Audit.protocol_valid (H : Q → R) (x : Workload) : (a.protocol H x).valid = true := rfl
 
+/-- PoUW has no attester, so nothing it asks for is measured. -/
+abbrev Audit.measurement : Measurement I a.prover a.verifier (Trial Q R Tape Coins) (Usage Q) := .none
+
 /-- ⟨P,V⟩ = 1 when the program plays the prover on one trial. -/
 def accepted (prog : M.Program) (x : Workload) (t : Trial Q R Tape Coins) : Prop :=
-  (a.protocol t.1 x).Accepted a.prover a.verifier (M.strategy prog t.1) (a.answer x t.2.1 t.2.2)
+  M.Accepted (a.experiment x) a.measurement Prod.fst (a.protocol · x) prog t
 
 /-- The run breaks SHA-512: two different inputs it hashed share a digest. -/
 def breaks (prog : M.Program) (t : Trial Q R Tape Coins) : Prop :=
@@ -77,17 +79,16 @@ def samplingError (t : Nat) (εs : Rat) : Rat := (1 - εs) ^ t
     (1 − g)(1 − εs)·W is accepted without breaking SHA-512 within ε. -/
 def Exhausts (g εs : Rat) (ε : Workload → Nat → Rat) : Prop :=
   ∀ x prog T q, Bounded M prog T q → T < (1 - g) * (1 - εs) * a.registered x →
-    Security.Sound (accepted a M prog x) (breaks M prog) Not (atMost (a.trials x) (ε x q))
+    Security.Sound (accepted a M prog x) (breaks M prog) Not ((a.experiment x).atMost (ε x q))
 
 /-- **Completeness.** One program per workload implements the prover's
     rounds, stays within W and its reference calls, and is accepted on
     every trial. -/
 def Useful (honest : Workload → M.Program) (calls : Workload → Nat) : Prop :=
   ∀ x, Bounded M (honest x) (a.registered x) (calls x) ∧
-    (∀ t ∈ a.trials x, (a.protocol t.1 x).Implements a.prover (M.strategy (honest x) t.1)
-      (a.answer x t.2.1 t.2.2)) ∧
+    M.Implements (a.experiment x) a.measurement Prod.fst (a.protocol · x) (honest x) ∧
     Security.Useful (accepted a M (honest x) x) (fun t => (M.usage (honest x) t).cost)
-      (· ≤ a.registered x) (atMost (a.trials x) 0)
+      (· ≤ a.registered x) ((a.experiment x).atMost 0)
 
 /-- The oracle together with the verifier's view. -/
 abbrev Seen (Q R : Type) := (Q → R) × Option (List (Option Message))
@@ -104,7 +105,7 @@ def Private {Dist : Type → Type} [Monad Dist] (oracle : Dist (Q → R)) (tape 
       let H ← oracle
       let ρ ← tape
       let g := a.protocol H xc.1
-      pure (H, (g.trial (a.answer xc.1 ρ xc.2)).map (g.view a.verifier)))
+      pure (H, (g.trial ((a.experiment xc.1).answer (H,ρ,xc.2))).map (g.view a.verifier)))
     (fun _ xc => pure xc) efficient close
 
 /-! The deployed proof's two steps. Both read `credit`: ∑ W_ref over the
@@ -116,7 +117,7 @@ def Private {Dist : Type → Type} [Monad Dist] (oracle : Dist (Q → R)) (tape 
     error εopen of checking the opened units. -/
 def Sampling (credit : M.Program → Workload → Trial Q R Tape Coins → Rat)
     (t : Nat) (εs εopen : Rat) : Prop :=
-  ∀ x prog, atMost (a.trials x) (samplingError t εs + εopen) fun r =>
+  ∀ x prog, (a.experiment x).atMost (samplingError t εs + εopen) fun r =>
     accepted a M prog x r ∧ credit prog x r < (1 - εs) * a.registered x ∧ ¬breaks M prog r
 
 /-- **The gap game** at a credit measure. A program with budget T credits
@@ -125,6 +126,6 @@ def Sampling (credit : M.Program → Workload → Trial Q R Tape Coins → Rat)
 def Gap (credit : M.Program → Workload → Trial Q R Tape Coins → Rat)
     (g : Rat) (δ : Workload → Nat → Rat) : Prop :=
   ∀ x prog T q, Bounded M prog T q →
-    atMost (a.trials x) (δ x q) fun r => T < (1 - g) * credit prog x r ∧ ¬breaks M prog r
+    (a.experiment x).atMost (δ x q) fun r => T < (1 - g) * credit prog x r ∧ ¬breaks M prog r
 
 end Verity.Properties.PoUW
