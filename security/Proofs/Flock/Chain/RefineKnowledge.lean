@@ -14,7 +14,7 @@ run by run, on every run, accepted or not.
   of `Ω` is a fixed function (`view`, the same for every prover) of the code's transcript there; and the code
   accepts only where the play is accepted. Rerunning the code at `ω` and applying `view` is then reading a rerun
   of the strategy at `ω`. Only `read` of the output is asked, because a transcript can hold less than the play:
-  Core's run that throws returns no history. `Simulates.pr_le`: the code accepts no more often than the strategy.
+  Core's run that throws returns no history.
 * **`knowledge_sound_code`**: from a `Simulates` into one table's compiled game with `read` the verifying
   level-0 openings (`PlainTable.openings`, all the table's extractor reads of a rerun), `Security.KnowledgeSound`
   of the code, over uniform coins and a uniform seed of `K` coin vectors, with the game's error at the simulated
@@ -74,14 +74,6 @@ structure Simulates {Ω T β : Type} {Prover : Type u} (run : Prover → Ω → 
   view : T → β
   read_eq : ∀ P ω, read (strategy P) (Draws.out g (strategy P) (draws P) ω) = view (run P ω)
   accepted_of : ∀ P ω, accepts (run P ω) → accepted (Draws.out g (strategy P) (draws P) ω)
-
-/-- **A simulation loses nothing**: the code accepts no more often than the game's strategy does. -/
-theorem Simulates.pr_le {Ω T β : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] {run : Prover → Ω → T}
-    {accepts : T → Prop} {g : Game α} {accepted : α → Prop} {read : Strategy g → α → β}
-    (sim : Simulates run accepts g accepted read) (P : Prover) :
-    Claims.Pr (fun ω => accepts (run P ω)) ≤ (prob accepted g (sim.strategy P)).toReal := by
-  rw [← Draws.pr_out _ g _ (sim.draws P)]
-  exact Claims.Pr_mono fun ω h => sim.accepted_of P ω h
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D Sl : Type}

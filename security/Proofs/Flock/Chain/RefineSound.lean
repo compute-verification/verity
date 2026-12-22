@@ -25,8 +25,9 @@ rounds (`RefineSession.lean`), for every prover `reply` and every first message 
 3. **Coins.** `accepts_out` and `Draws.pr_out`: the live coins are the play's draws, each read once through a
    bijection, so the play has the live session's distribution. The verifier's first message is no draw.
 4. **Messages.** Two statements about deterministic codecs, neither about a hash:
-   * `RecordReads`, a hypothesis: the record `record s` writes from a session's messages decodes to those
-     messages.
+   * `RecordReads`, a hypothesis here: the record `record s` writes from a session's messages decodes to those
+     messages. It can hold only at the record's own digest and wire; `recordReads` (`RefineRecord.lean`) proves
+     it there.
    * `TapesDecode`: for an accepted session, the tape decoded from the rounds' retained bytes and the
      proof file is the run `verify_refines_hm96` gives. `tapesDecode` (`RefineDecode.lean`) proves it at the
      deployed decoder for a session spec that retains rounds (`s.spec.retainRounds = true`).
@@ -35,7 +36,8 @@ So soundness at the run rests on `Scope`, `Hm96 t`, retained rounds and `RecordR
 
 `session_sound` is the composition. `session_knowledge_sound` is `knowledge_sound_code`
 (`RefineKnowledge.lean`) at Core's run, from a `Simulates`, which the simulation of `live_sound` does not
-give; `session_knowledge_sound_family` is one extractor for every first message.
+give and `simulates` (`RefineSimulate.lean`) constructs; `session_knowledge_sound_family` is one extractor for
+every first message.
 
 The verifier's first message (position 1, the coin tree's root and key) binds nothing: `Flock.verify` checks
 its format and opens no coin against it, so every theorem here holds at each value of it, and the protocol
@@ -214,10 +216,6 @@ theorem accepts_verified (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : R
   exact ⟨text, sess, hsess, hread _ messages m _ text sess arrived whole written hsess, hv⟩
 
 /-! ## The decoder premise of the deployed transfer -/
-
-theorem extraClaims_length (S : Model.Statement) (ptLocal mPts : ℕ) (pts : Fin 2 → Fin mPts → 𝔽) :
-    (extraClaims S ptLocal mPts pts).length = 2 * S.regions.length := by
-  simp [extraClaims, List.length_flatMap, Nat.mul_comm]
 
 /-- The shape of one repetition's proof file. -/
 def Scope.shape (sc : Scope s t sch m k0 l₀ l₁ rest ext) : Flock.Shape :=

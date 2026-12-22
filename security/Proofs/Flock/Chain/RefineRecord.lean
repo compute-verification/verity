@@ -304,13 +304,6 @@ theorem good_recordL (proofs : Array ByteArray) (hello : String) (hgood : Good s
           good_nil)))
         (good_cons (.arr (by simp [good_streamL])) (good_cons hgood good_nil)))))))))))
 
-/-- A subset sample, as `Plain.subset` writes it, is a printable value. -/
-theorem good_plainSubset (n : ℕ) (ids : Array ℕ) : Good (Verity.Flock.Plain.subset n ids) :=
-  good_mkObj (by simp) (good_cons (good_toJson _) (good_cons (.str _) (good_cons (good_toJson _)
-    (good_cons (show Good (Json.arr (ids.map Lean.toJson)) from .arr fun x hx => by
-      obtain ⟨i, -, rfl⟩ := Array.mem_map.1 hx
-      exact good_toJson _) good_nil))))
-
 /-- The elements a byte string holds, sixteen bytes each. -/
 def elems (b : ByteArray) : Array F128 := (Array.range (b.size / 16)).map fun i => f128OfBytes (chunk b i)
 
