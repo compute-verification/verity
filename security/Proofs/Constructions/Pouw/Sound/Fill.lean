@@ -237,7 +237,8 @@ theorem credited_le (passes : List Pass) (t x : ℕ) (δ : ℚ) (bad : Cell → 
     (hbad : (((cells passes).filter fun c => bad c).map fun c => tileWeight c.r c.rows c.cols).sum ≤
       epsilon t x δ * ((cells passes).map fun c => tileWeight c.r c.rows c.cols).sum) :
     ((creditAtAssumption passes t x δ).credited : ℚ) ≤
-      (1 - 1 / 400) * (((cells passes).filter fun c => ¬ bad c).map fun c => (cellMacs c : ℚ)).sum := by
+      (1 - share) * (((cells passes).filter fun c => ¬ bad c).map fun c => (cellMacs c : ℚ)).sum := by
+  rw [share_eq]
   have hmem : ∀ b ∈ units passes, 0 ≤ tick b.1 ∧ (0 < b.1.kKept → 0 < tick b.1) ∧ ∀ c ∈ b.2, c.r = b.1 := by
     intro b hb
     obtain ⟨hb, h0⟩ := List.mem_filter.1 hb

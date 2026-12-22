@@ -78,12 +78,18 @@ def GoodCell (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R)
 /-- The multiply-accumulates a tile's record credits: credited rows times credited columns times the kept width. -/
 def cellMacs (c : Cell) : ℕ := (c.r.credited c.rows c.cols).1.length * (c.r.credited c.rows c.cols).2.length * c.r.kKept
 
+/-- The inert-work share the credit takes off, the code's `Rule.INERT_BOUND_NUM / Rule.INERT_BOUND_DEN`. -/
+def share : ℚ := mkRat Rule.INERT_BOUND_NUM Rule.INERT_BOUND_DEN
+
+theorem share_eq : share = 1 / 400 := by
+  rw [share, Rat.mkRat_eq_div]; norm_num [Rule.INERT_BOUND_NUM, Rule.INERT_BOUND_DEN]
+
 open Classical in
-/-- **The credit claim**: the published number is at most `1 − 1/400` of the multiply-accumulates of the good tiles, a
+/-- **The credit claim**: the published number is at most `1 − share` (1 − 1/400) of the multiply-accumulates of the good tiles, a
 quantity of the declared computation. That the prover *spent* them is a statement about its machine (`CostAssumption`). -/
 def CreditClaim (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) (passes : List Pass) (U : Workload)
     (τ : Trace) (credited : ℕ) : Prop :=
-  (credited : ℚ) ≤ (1 - 1 / 400) *
+  (credited : ℚ) ≤ (1 - share) *
     (((cells passes).filter fun c => GoodCell saltOf rootOf H s passes U τ c).map fun c => (cellMacs c : ℚ)).sum
 
 /-- **The cost assumption**, TT_OUT(1/400) per audit tile at the H100 record under rev1 and the served semantics: except

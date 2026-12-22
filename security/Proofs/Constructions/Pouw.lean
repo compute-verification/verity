@@ -23,8 +23,12 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `accept_good`: each of them that carries a ticket is good, or over the bound, or `Break` names a collision.
 * `ran_of_accept`: an accepted run's sample is the tickets its key's SHA-512 streams number.
 * `published_good`: over a uniform sample, the number exceeds `1 − 1/400` of the good tiles' MACs with probability at
-  most 1/100. **No assumption on cost.**
-* `published_cost`: it exceeds what the prover spent, in dense FP8 MACs, with probability at most `1/100 + (q + N)/2^128`.
+  most the code's `DELTA` (1/100). **No assumption on cost.** The constants are the code's: `DELTA` and `share`
+  (`Rule.INERT_BOUND_NUM / Rule.INERT_BOUND_DEN`, `share_eq : share = 1/400`).
+* `published_good_coins`: the same bound over uniform bytes of the run's streams (`coinStreams`), from
+  `coinBytesGiveUniformTickets`. The step from the run's SHA-512 streams to uniform bytes is the model, and the only one.
+* `published_cost`: it exceeds what the prover spent, in dense FP8 MACs, with probability at most `DELTA + δPearlC q N`,
+  that is `1/100 + (q + N)/2^128`, `N` the workload's matrix products.
   **Conditional on an assumption reported refuted.** The gap is 0: the number counts MACs, and the credit the
   assumption gives a tile, `1 − 1/400` of it included, is at least its MACs.
 * `accept_of_tiles`: a planned run whose requested tiles all pass is accepted.
@@ -38,9 +42,9 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 | Every fixed-operand row of a ticketed tile passes the rules | proved | `fixed_ok` |
 | 64 × 64 tiles (`RunLayout.tile64`) | proved for a served instance | `served_tiles` |
 | No collision (`¬ Break`) | hypothesis on SHA-512 | `Ran`, `accept_good` |
-| `Committed`: the values behind the roots, the calls' places | hypothesis; no instance is proved | `accept_good`, `published_*` |
+| `Committed`: the values behind the roots, the calls' places | hypothesis; no instance with an accepted run is proved | `accept_good`, `published_*` |
 | `IndicesPlaced`: no call in two records | open | `Committed.layout` |
-| The sample's SHA-512 streams are uniform | model | `published_*` |
+| The run's SHA-512 streams are uniform bytes (`coinStreams`) | model | `published_good_coins` |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | assumption, **reported refuted** | `published_cost` |
 | `AdmissibleForms`: admissible words never overflow | open | an honest prover, for `accept_of_tiles` |
 | `CorePouw`, `CoreFull` | open research | `core_accounting` |

@@ -12,10 +12,10 @@ public import Proofs.Pouw.PearlC.TileSampleGap
 * `accept_good`: every such tile that carries a ticket is good, or was found over its inert-work bound, or SHA-512
   collides on messages the statement names.
 * `published_good`: over a uniform sample, the published number exceeds the good tiles' work with probability at most
-  1/100. No cost assumption.
+  `DELTA` (1/100). No cost assumption. `published_good_coins`: the same over uniform stream bytes.
 * `ran_of_accept`: every accepted run with tickets is one the next two speak of.
 * `published_cost`: under `CostAssumption`, which is reported refuted, it exceeds what the prover spent with probability at
-  most `1/100 + (q + N)/2^128`.
+  most `DELTA + δPearlC q N`, that is `1/100 + (q + N)/2^128`.
 -/
 
 @[expose] public section
@@ -375,19 +375,19 @@ theorem ran_credit (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q 
     split_ifs
     · exact Nat.cast_nonneg _
     · exact le_refl _) hcred
-  simpa only [CreditClaim, not_not] using hle
+  simpa only [CreditClaim, not_not, share_eq] using hle
 
 /-- **The published number stands for good work.** Over a uniform sample of any number of tickets, an accepted,
-collision-free run publishes more than `1 − 1/400` of its good tiles' multiply-accumulates with probability at most
-1/100. It takes no assumption on the prover's cost. -/
+collision-free run publishes more than `1 − share` (1 − 1/400) of its good tiles' multiply-accumulates with
+probability at most the code's `DELTA` (1/100). It takes no assumption on the prover's cost. -/
 theorem published_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass} {U : Workload}
     {τ : Trace} {ref : ℕ → ℕ → TileOpening} (hC : Committed saltOf rootOf s passes U τ ref) (t : ℕ) :
     pr (fun c : Sample passes t => ∃ n, Ran passes U τ ref c n ∧ ¬ CreditClaim saltOf rootOf H s passes U τ n) ≤
-      1 / 100 := by
+      (DELTA : ℝ) := by
   classical
-  refine (_root_.Pouw.pr_mono fun c hc => ?_).trans ((epsilon_missBound t DELTA (by decide)
+  refine (_root_.Pouw.pr_mono fun c hc => ?_).trans (epsilon_missBound t DELTA (by decide)
     (tickets passes).length (weightsOf (tickets passes)) (badTiles saltOf rootOf H s passes U τ)
-    (filter_subset _ _)).trans_eq (by norm_num [DELTA, Rat.mkRat_eq_div]))
+    (filter_subset _ _))
   obtain ⟨n, hrun, hn⟩ := hc
   exact ran_credit saltOf rootOf H s hC hrun hn
 
@@ -469,7 +469,9 @@ theorem macs_le_credit {saltOf : S → List ℕ} {rootOf : ℕ → List ℕ} {H 
 
 /-- **The published number is what the prover spent**, under `CostAssumption`, **which is reported refuted**. Over the
 oracle, the epoch's salt and a uniform sample, a prover that spends at most `T` and asks the oracle at most `q` times has an
-accepted, collision-free run that publishes more than `T` with probability at most `1/100 + (q + N)/2^128`. Both
+accepted, collision-free run that publishes more than `T` with probability at most `DELTA + δPearlC q N`, that is
+`1/100 + (q + N)/2^128`, over the oracle and salt, then the sample. The premise is in doubt: the lock reports it
+refuted, so this is a conditional, not a guarantee. Both
 numbers are in dense FP8 multiply-accumulates, `N` is the number of the workload's matrix products, and the bound covers
 the scheme's whole domain. -/
 theorem published_cost [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM : CostModel Q R S) (saltOf : S → List ℕ)
@@ -479,9 +481,9 @@ theorem published_cost [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM :
     (hC : ∀ H s, Committed saltOf rootOf s (passes H s) U (A.trace U H s) (ref H s)) (t : ℕ) :
     Claims.Ex (fun x : (Q → R) × S => pr fun c : Sample (passes x.1 x.2) t =>
         ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n) ≤
-      1 / 100 + δPearlC q U.layout.N := by
+      (DELTA : ℝ) + δPearlC q U.layout.N := by
   classical
-  refine (ex_le_add_pr _ _ (1 / 100) (by norm_num) (fun x => (_root_.Pouw.pr_le_one _).trans (by norm_num))
+  refine (ex_le_add_pr _ _ (DELTA : ℝ) (by norm_num [DELTA, Rat.mkRat_eq_div]) (fun x => (_root_.Pouw.pr_le_one _).trans (by norm_num [DELTA, Rat.mkRat_eq_div]))
     (fun x hx => ?_)).trans (add_le_add le_rfl (hTT.2 U ⟨hN, hD⟩ T hT q hq A hA))
   refine (_root_.Pouw.pr_mono fun c hc => ?_).trans (published_good saltOf rootOf x.1 x.2 (hC x.1 x.2) t)
   obtain ⟨n, hrun, hTn⟩ := hc
@@ -491,6 +493,7 @@ theorem published_cost [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM :
   have hcl' : (n : ℝ) ≤ (1 - 1 / 400) * (((cells (passes x.1 x.2)).filter fun c =>
       GoodCell saltOf rootOf x.1 x.2 (passes x.1 x.2) U (A.trace U x.1 x.2) c).map fun c => (cellMacs c : ℝ)).sum := by
     unfold CreditClaim at hcl
+    rw [share_eq] at hcl
     have h := (Rat.cast_le (K := ℝ)).2 hcl
     push_cast [List.map_map, Function.comp_def] at h
     exact h
@@ -515,5 +518,25 @@ theorem published_cost [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM :
       (m := (U.layout.shape ((auditTiling 64 64 U.layout).unit g)).m)
       (n := (U.layout.shape ((auditTiling 64 64 U.layout).unit g)).n) (Nat.le_of_dvd hk0 hk128))
     exact Rat.cast_nonneg.2 (mul_nonneg h (tileShare_nonneg _ _ _))
+
+/-! ## From uniform tickets to the run's coin streams -/
+
+/-- The bytes the run's sample reads: stream `("u", j)` of its key, `sampleBytes` long (`drawIsOnItsStreams`). **The
+model** reads these as independent uniform bytes, SHA-512 as a random oracle on a key fixed after the commitment. It is
+the only step from the run to `published_good_coins`; nothing proves it of SHA-512. -/
+def coinStreams (key : ByteArray) (tk : List ((ℕ × ℕ) × ℕ)) (t : ℕ) : Fin t → Fin (sampleBytes tk) → Fin 256 :=
+  fun j b => ⟨(FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes tk))[b.1]!.toNat,
+    UInt8.toNat_lt _⟩
+
+/-- **`published_good` over uniform stream bytes**: the tickets the bytes number (as `ran_of_accept` reads an accepted
+run's) fall where an accepted, collision-free run overstates its good work with probability at most `DELTA`. The step from
+uniform tickets to uniform bytes is `coinBytesGiveUniformTickets`, proved. -/
+theorem published_good_coins (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) {passes : List Pass}
+    {U : Workload} {τ : Trace} {ref : ℕ → ℕ → TileOpening} (hC : Committed saltOf rootOf s passes U τ ref) (t : ℕ) :
+    pr (fun g : Fin t → Fin (sampleBytes (tickets passes)) → Fin 256 => ∃ c : Sample passes t,
+        (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets passes)) (Properties.Spot.bytesOf (g j)) =
+          some (finSigmaFinEquiv (c j)).val) ∧ ∃ n, Ran passes U τ ref c n ∧ ¬ CreditClaim saltOf rootOf H s passes U τ n) ≤
+      (DELTA : ℝ) :=
+  (coinBytesGiveUniformTickets (tickets passes) t _).trans (published_good saltOf rootOf H s hC t)
 
 end Verity.Constructions.Pouw
