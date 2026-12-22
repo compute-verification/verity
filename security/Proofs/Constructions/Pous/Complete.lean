@@ -55,4 +55,13 @@ theorem honest_storage (prime : P2.Assumptions.PrimeP16448) :
         Period.SecurityProofs.PlayCollision Period.SecurityProofs.certifiedAudit) :=
   Period.SecurityProofs.periodHeldDeployed_certified prime
 
+/-- **The certified honest witness challenges block 0 in every round**: its challenger's session records 105 indices,
+all 0. -/
+theorem certified_indices (ω : Unit × Unit × ((ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams)) :
+    ∀ run ∈ (Period.SecurityProofs.certifiedAudit.device ω).sessions
+        Period.SecurityProofs.certifiedPrivateKey.publicKey,
+      run.coins.indices = Array.replicate 105 0 := by
+  simp [Period.SecurityProofs.certifiedAudit, Period.SecurityProofs.honestChallengerRun,
+    Period.SecurityProofs.honestCoins]
+
 end Verity.Constructions.Pous
