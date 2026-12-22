@@ -29,8 +29,9 @@ The session is the one the setting was set up with: `s.spec` and its one stateme
 
 **Completeness of the executable's statement class at Core's run is open.** It is the statement
 `RunComplete s valid (honestReply H s t) first δ` (`Honest.lean`), from which `complete_run` gives the table
-game's. The deployed completeness theorem `FlockComplete.complete_plain` does not give it: it is for seed
-coins. The deployed plain setup `setupOf false` sets up at `Coins.seed`, so its session has no keyed coin tree
+game's. The deployed completeness theorem `FlockComplete.Replay.complete_plain_json` (the deployed plain
+verifier accepts the reference prover except with probability `|outer coins| / 2^128`, two repetitions of
+`m − 13` per table) does not give it: it is for seed coins. The deployed plain setup `setupOf false` sets up at `Coins.seed`, so its session has no keyed coin tree
 (`StmtOk`: `c.spec.coinTree = none`), while `Plain.setup` sets up at a keyed coin tree, so the two setups never
 return the same session. The absence of a coin tree is read where the honest record is written and read back:
 `recordJson_eq` and `JsonRT.decode_recordObj`, through `JsonRT.sessionP_reps` and `stmtOk`. Those are what a
