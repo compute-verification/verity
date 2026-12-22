@@ -47,21 +47,28 @@ The first row counts $28\cdot32$. In the second row, reusing the first challenge
 
 ## Private declarations
 
-The [private version](Examples/Rounds/Private.lean) uses the same four chains. The prover chooses the lengths, outputs and either single or adjacent sampling. An ideal checker stores this choice before the first challenge and the intermediate bits before the second. Its two empty receipts tell the verifier when to proceed. The checker's stored messages supply binding. An empty receipt on its own would prove nothing.
+The [private example](Examples/Rounds/Private.lean) uses four chains. The verifier wants three locally correct chains with sampling error at most $7/8$. Each chain starts at zero. The prover privately supplies the four lengths, four output bits and a rule assigning the copies in each chain to four groups. It can group consecutive pairs or put copies four places apart. Each group contains at most two copies.
 
-The [Lean proofs](Proofs/Examples/Private.lean) cover three claims about Core's party loop.
+| When | Ideal checker | Verifier |
+|---|---|---|
+| Before the first challenge | Stores the declaration | Receives an empty receipt and sends two fresh bits selecting a chain |
+| Before the second challenge | Stores seven intermediate bits for the chosen chain, including any padding | Receives a second empty receipt and sends two fresh bits selecting a group |
+| After both challenges | Checks the message lengths and every copy in the chosen group against the stored values | Receives the bit and uses it as its verdict |
 
-* **Soundness.** For any first message and any reply function of the first challenge, at most 28 of 32 pairs give verdict one on an ineligible design or fewer than three correct chains. This includes malformed messages and aborted replies in the experiment.
-* **Completeness.** With correct zero outputs and honest intermediate values, every eligible design gives verdict one on every pair.
-* **Privacy for the reference verifier.** For honest zero outputs, a simulator given only the verdict samples the two challenges and reproduces all six messages the verifier sees. Lean proves equality of the finite distributions and takes simulator efficiency as a premise. The ideal checker sees the private values. This leaves open how to replace it with a proof.
+The checker can read the private messages. Its storage fixes their contents. An empty receipt alone is compatible with any contents. Implementing these checks privately with commitments and proofs is open.
 
-`bash check.sh --rounds` compares the verifier's view on every challenge pair for all 512 choices of design and layout. Of these, 369 meet the target. It also exercises three changes to the experiment.
+[Lean proves](Proofs/Examples/Private.lean) that for any fixed declaration and any intermediate reply depending on the first challenge, at most 14 of 16 pairs yield a positive verdict when the declaration is malformed or fewer than three chains are correct. The [coverage calculation](../security/README.md#compute-accounting-with-spot) applies to every grouping. This bound is tight. If just two chains claim output one and all intermediate bits are zero, only the last copy of each incorrect chain fails. Exactly two pairs select one of those copies.
+
+For honest zero outputs, a simulator given only the verdict reproduces the distribution of all six messages visible to the verifier. Lean proves equality of these distributions and takes simulator efficiency as a premise. This privacy claim excludes the ideal checker.
+
+`bash check.sh --rounds` compares the honest verifier view on all 16 pairs for all 512 choices of lengths and grouping rule. It also exercises the following cases.
 
 | Change | Observation |
 |---|---|
-| Choose which two chains are incorrect after seeing the first challenge | Either fixed declaration gives 28 positive pairs. Choosing late gives 32. |
-| Rotate the second challenge by zero or two places | All 16 ways of choosing the rotation from the first challenge give 28 positive pairs. Choosing after the second challenge gives 32. |
-| Allow one incorrect output on chain zero or chain one | Both give 30 positive pairs. The first challenge is zero and the verdict is zero on two pairs in the first case and none in the second. |
+| Choose which two chains are incorrect after seeing the first challenge | Either fixed declaration gives 14 positive pairs. Choosing late gives 16. |
+| Check only the first copy in each selected group | Two incorrect final copies are never checked. All 16 pairs give a positive verdict. |
+| Rotate the second challenge by zero or two places | All 16 rules based on the first challenge give 14 positive pairs. Choosing after the second challenge gives 16. |
+| Move one incorrect output from chain zero to chain one | Both give 15 positive pairs. The first challenge selects chain zero and the verdict is zero on one pair in the first case and none in the second. |
 
 The last row explains why the privacy theorem specifies its request class. The verdict has the same distribution in both cases. A simulator given only that verdict cannot reproduce both joint distributions.
 

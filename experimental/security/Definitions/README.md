@@ -6,11 +6,13 @@ Start with [Goals](Goals.lean). Fix the feasible set $\mathcal H$, the permitted
 * **Usefulness** requires a single implementation per workload that, on each valid input, both obtains a positive verdict and performs a permitted computation except for the stated error.
 * **Privacy** requires that for each auditor, one efficient simulator reproduce its view across all valid requests using only the authorized disclosure. The experiment specifies the distribution and comparison.
 
-[Composition](Composition.lean) states the conditional soundness claim. All relations must hold for the **same explanation** $e$ of the actual computation $C$.
+[Composition](Composition.lean) uses a single declaration message $d$. For a proof or accounting check $i$, the claim $R_i(C,d)$ relates that message to the actual computation $C$. The enforced set is
 
-$$\mathcal E=\{C\mid \exists e,\;\forall i,\;R_i(C,e)\}.$$
+$$\mathcal E=\{C\mid \exists d,\ \mathrm{policy}(d)=1\ \land\ \forall i,\ R_i(C,d)\}.$$
 
-The policy is one of the relations. [SufficientFor](Composition.lean) fixes a target and asks whether all feasible computations compatible with a given message and the remaining relations lie inside it. Taking the target to be the complement of $\mathcal C_-$ recovers exclusion when this holds for every allowed message. The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
+In Lean, `one i w c d` means that child $i$ returned one in run $w$ with actual computation $c$ and message $d$. The [period proof](../Proofs/Period.lean) reads $d$ from the transcript. When checks rely on the same private values, their [openings must agree](../Proofs/Protocols/Commitment.lean).
+
+[SufficientFor](Composition.lean) asks whether all feasible computations satisfying the claims for $d$ lie in the verifier's target. Taking the complement of $\mathcal C_-$ as the target gives exclusion if the condition holds for every allowed $d$. The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
 
 ## What ran?
 
