@@ -30,6 +30,8 @@ namespace FlockChain
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game
 
+universe u
+
 variable {α : Type}
 
 /-- **`K` uniform points of `Ω` give `K` independent plays**, read in order. -/
@@ -55,7 +57,7 @@ theorem Game.All.out {p : α → Prop} : ∀ {g : Game α}, Game.All p g → ∀
 /-- **The code's runs are the game's plays**: for the code's run `run P ω` of each prover `P` at coins `ω`, a
 strategy of `g` whose play reads `Ω` as its coins and whose output at `ω` is `view` of the code's transcript
 there, and the code accepts only where that output is accepted. -/
-structure Simulates {Ω T Prover : Type} (run : Prover → Ω → T) (accepts : T → Prop) (g : Game α)
+structure Simulates {Ω T : Type} {Prover : Type u} (run : Prover → Ω → T) (accepts : T → Prop) (g : Game α)
     (accepted : α → Prop) where
   strategy : Prover → Strategy g
   draws : (P : Prover) → Draws g (strategy P) Ω
@@ -64,7 +66,7 @@ structure Simulates {Ω T Prover : Type} (run : Prover → Ω → T) (accepts : 
   accepted_of : ∀ P ω, accepts (run P ω) → accepted (view (run P ω))
 
 /-- **A simulation loses nothing**: the code accepts no more often than the game's strategy does. -/
-theorem Simulates.pr_le {Ω T Prover : Type} [Fintype Ω] [Nonempty Ω] {run : Prover → Ω → T} {accepts : T → Prop}
+theorem Simulates.pr_le {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] {run : Prover → Ω → T} {accepts : T → Prop}
     {g : Game α} {accepted : α → Prop} (sim : Simulates run accepts g accepted) (P : Prover) :
     Claims.Pr (fun ω => accepts (run P ω)) ≤ (prob accepted g (sim.strategy P)).toReal := by
   rw [← Draws.pr_out _ g _ (sim.draws P)]
@@ -80,7 +82,7 @@ that the code accepts and the extractor returns no witness in `R` has probabilit
 the simulated strategy `σ`. The extractor makes exactly `reruns` reruns of the code, on the seed's coins. -/
 theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (I : PlainTable A) {W : Type} (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z))
-    {Ω T Prover : Type} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → T) (accepts : T → Prop)
+    {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → T) (accepts : T → Prop)
     (sim : Simulates run accepts (I.game H E) (·.accepted = true)) (reruns : ℕ) (hK : 1 ≤ reruns) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Prover) (Seed := Fin reruns → Ω)
       (fun _ w => R w) id (fun P ω _ => run P ω) (fun _ t => accepts t)
