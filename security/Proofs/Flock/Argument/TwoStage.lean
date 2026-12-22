@@ -28,9 +28,11 @@ SPOT cannot import the modules that reach the deployed one (`Table/Collisions.le
 `Statement/Setup.lean`, and with it `Headline.lean` and `Statement/Registered.lean`).
 
 In one environment, after renaming one of the two `Verity.SamplingDesign`, `instance_of_setting` fills `Instance`
-and `Premises.selects` fills `Selects` for the settings the verifier sets up for the selected children, and
-`two_stage_table` then holds at a registered table with neither as a hypothesis. That composition is not in this
-tree: it waits on the rename.
+and `Premises.selects` fills `Selects` (`selects_registered`), and `two_stage_table` holds with neither as a
+hypothesis (`two_stage_registered`). That theorem takes the executable's accepts for each selected statement, the
+registered table's own accepts on the same tags, circuit file and tables, a filler of 128 bytes, `PlanAgrees`,
+sixteen pairs, `L.check` and `reruns ≥ 1`; the family of children is the caller's. The two are checked in a build
+with the rename and are not in this tree: they wait on it.
 -/
 
 set_option autoImplicit false

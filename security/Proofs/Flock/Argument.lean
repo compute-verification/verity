@@ -17,7 +17,7 @@ import Proofs.Flock.Argument.Run.Follow
 import Proofs.Flock.Argument.Run.Simulate
 import Proofs.Flock.Argument.Run.Decode
 import Proofs.Flock.Argument.Run.Record
-import Proofs.Flock.Argument.Run.Headline
+import Proofs.Flock.Argument.Run.AtSetting
 import Proofs.Flock.Argument.Statement.Executable
 import Proofs.Flock.Argument.Statement.Placement
 import Proofs.Flock.Argument.Statement.Setup
@@ -44,7 +44,7 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   one extractor for a family of statements, and the errors' numbers at the deployed schedule.
 * `Run/`: Core's run is a play of that game. The live coins as the game's coins, the record written from the
   run's messages read back, the retained rounds decoded, the strategy that follows a prover, and from them
-  soundness and knowledge soundness at Core's run for a setting in scope (`Run/Headline.lean`).
+  soundness and knowledge soundness at Core's run for a setting in scope (`Run/AtSetting.lean`).
 * `Statement/`: the executable's statement. `Plain.setup`'s accept gives the table and ports the executable
   reads (`Statement.table`, `Table.ports`), placed in the table game's statement with rows that open, and the
   table the verifier sets up for a selected child of a registration.
