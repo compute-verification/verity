@@ -48,7 +48,8 @@ check() {
 }
 check evidence.Constructions.Flock.Binding
 check evidence.Constructions.Flock.Reading
-bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.{Binding,Reading} Reference Argument
+check evidence.Constructions.Flock.Challenge
+bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.{Binding,Reading,Challenge} Reference Argument
 link_run Argument
 # Independent parts in separate processes, at most four at a time.
 parts=(honest replies frames coins unbound commitments circuits spot)
