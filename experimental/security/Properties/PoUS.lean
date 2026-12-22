@@ -83,10 +83,12 @@ def answers (W : Bits c.e.n) (t : c.e.Outcome c.k) (elapsed : Fin c.k → Nat) :
 
 variable {c} (Mo : c.Model)
 
-/-- ⟨P,V⟩ = 1 when the program plays the prover on one trial. -/
+/-- ⟨P,V⟩ = 1 when the program plays the prover on one trial, and the
+    attester's readings are the times the model reports for that program
+    on that trial. -/
 def accepted (W : Bits c.e.n) (prog : Mo.Program) (t : c.e.Outcome c.k) : Prop :=
-  Mo.Accepted (fun _ => c.protocol) c.setup prover verifier
-    (fun t u => c.answers W t u.elapsed) prog t
+  c.protocol.Accepted prover verifier (Mo.strategy prog (c.setup t))
+    (c.answers W t (Mo.usage prog t).elapsed)
 
 /-- On every trial each answer makes at most Q queries to ω. -/
 def Bounded (prog : Mo.Program) (Q : Nat) : Prop :=

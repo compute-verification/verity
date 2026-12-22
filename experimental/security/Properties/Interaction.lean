@@ -28,7 +28,6 @@ structure Model (Oracle Trial Usage : Type) where
   usage : Program → Trial → Usage
 
 variable {I : Inputs}
-
 namespace Protocol
 
 /-- The other parties' messages released to p by its round i. -/
@@ -100,14 +99,4 @@ theorem deviate_valid {g : Protocol I} (valid : g.valid = true) (p : Party) (A :
       exact known_lt valid (List.mem_filter.mp hj).1
     · simpa [hp] using deps
 end Protocol
-
-/-- The program plays p on a trial, and every request is answered from the
-    trial and from what the model reports the program used. An attester's
-    measurement of the program, such as its clock, is one of these answers,
-    so it cannot be chosen apart from the program. -/
-def Model.Accepted {Oracle Trial Usage : Type} (M : Model Oracle Trial Usage)
-    (g : Oracle → Protocol I) (oracle : Trial → Oracle) (p v : Party)
-    (answer : Trial → Usage → Answers I) (prog : M.Program) (t : Trial) : Prop :=
-  (g (oracle t)).Accepted p v (M.strategy prog (oracle t)) (answer t (M.usage prog t))
-
 end Rounds

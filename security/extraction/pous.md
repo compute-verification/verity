@@ -57,7 +57,7 @@ statements only, over Core's `Rounds.pous` and the shared pieces of `Properties/
 | `Useful honest S₀ Q X` | the store decodes and is compact; the honest program implements the prover's rounds within Q and is accepted on every trial, keeping more than S₀ bits at every read |
 | `Private honest` | `Security.Private`: the verifier's view is a function of its verdict; no claim toward the attester |
 
-Added to the shared layer: `Rounds.Model.Accepted` in `Properties/Interaction.lean` (section 3, item 1).
+The readings are answered from the same program's usage inside `accepted`; the shared form is the interaction owner's.
 
 **W and pp are free, as deployed.** `AuditSecure`'s responder (`SeqResponderBy.step : Bits n → Bits t → …`) receives W
 and pp, and only its state is bounded. What excludes re-encoding a block from W within the deadline is the per-answer
@@ -104,3 +104,54 @@ Checks: `bash check.sh --definitions`, `--security`, `--review` and `--accountin
   `bound` has the same shape, and PoUB's compression bound is the same kind of argument. One generic lemma, checked
   against `Accounting.byte_states` before choosing.
 - `Rounds.Model.Accepted`, added in this change, for every audit whose attester measures the prover.
+
+## 4. Accounting: the timed read
+
+`experimental/security/Proofs/Accounting/Timed.lean` connects one timed read of Core's `pous` to the probe and storage
+results (`Pebbling.probes` through `Accounting.storage`, then `Storage.fresh`). Its closure is 51 experimental modules,
+with no Mathlib.
+
+- **Device:** a `Machine` fixed before any program. It is a placed circuit, the devices that answer, and the window.
+- **Time cut:** the window runs from the address's release to the deadline.
+- **Retained information:** the device's resident gates at the cut.
+- **Allowed arrivals:** every delivery in the window is charged once. Deliveries produced after the cut are charged again for each other address. c bits of fresh local input are also charged.
+- **Recomputation:** recomputation inside the window is free.
+- **Program:** a `Program` on the machine fixes, for each world and address, one run: the trace, the strategy's answer and the attester's measured time.
+
+**Theorem.** `Verity.Accounting.Timed.timed_read`:
+
+~~~lean
+theorem timed_read (store : World m q X → S) (word : Fin q → Message)
+    (injective : ∀ a b, word a = word b → a = b) (address : Fin (m+1) → Message)
+    (worlds : List (World m q X)) (unique : worlds.Nodup) (P : Program M m q c X) (e : Nat)
+    (past : …) (fresh : …)
+    (onTime : ∀ w i b, P.strategy w 1 [address i] = some b → P.elapsed w i ≤ deadline →
+      b = word (P.reply i (P.computed w i)))
+    (target : ∀ u v, (∀ i, P.computed u i = P.computed v i) → u.1 = v.1 → u.2 = v.2) :
+    let k := resident at the cut + delivered in the window + later · m + c
+    (pairs (store, fresh address), rejections included).countP accepted ≤
+      (m+1−(e+1))·|worlds| + (e+1)·2^k·((m+1)q+1)^e
+~~~
+
+**Rounds.** `read_accepted` is an iff. The verifier accepts exactly when all three hold: the strategy answers the released address, the attester's reading is present, and the answer equals the stored word with the measured time at most the deadline. The three exercised responses are:
+
+- on time: accepted;
+- late: time 7 against deadline 5, rejected;
+- missing: no answer, so the message is absent and the read is rejected.
+
+**Overstatement defeated.** `carried` shows that a strategy carrying the store answers every address on time. So all 8 (store, address) pairs of a two-word bit store pass. The bound at k = 0 and e = 0 is 5. Acceptance therefore says nothing about storage without `onTime`, which ties the answer to the device.
+
+| claim | status |
+| --- | --- |
+| `read_accepted`: acceptance of `pous` with one read ⟺ an answer that is on time and correct | proved |
+| on-time, late and missing responses | proved (examples) |
+| `timed_read` | conditional on `past`, `fresh`, `onTime`, `target` |
+| `past`: the trace before the cut is the same for every address | open, a premise on the program: the address is released at the cut |
+| `fresh`: local inputs in the window are fixed by c side bits | open, a premise on the program |
+| `onTime`: an answer measured on time is a function of the values computed in the window, on the same run | open: the tie between the attester's clock and the schedule's ticks (trusted-device) |
+| `target` | holds trivially for `X = Unit`; otherwise a premise |
+| `carried`: acceptance without `onTime` bounds nothing | proved |
+| k reads (`pous` with count > 1); the deployed audit's state bound per read | open |
+| k in capacity and time (`Pebbling.required`: k ≤ space + rate·window·(m+1) + c) | open; the next lemma composes it |
+
+The smallest remaining blocker is `onTime`. It needs the response's output gate to be scheduled on the answering devices before the deadline, and the attester's reading to be that tick.

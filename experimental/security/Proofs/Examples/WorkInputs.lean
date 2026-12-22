@@ -1,6 +1,6 @@
 import verity.circuits.Evaluation
 import security.Proofs.Accounting.Compute.Trace
-import evidence.Examples.Matrix.Circuit
+import evidence.Examples.Rounds.Matrix
 import security.Proofs.Examples.Boolean
 import security.Proofs.Unroll
 
@@ -272,3 +272,32 @@ theorem joint {u : Nat} :
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
 
 end Verity.Example.Moving
+
+namespace Verity.Example.ResultBits
+open Rounds.Examples.Matrix
+
+-- The low result bit in each of the four published rows.
+def low (x : Store.Data) (i : Fin 4) : Bool :=
+  (roots x)[128 + 16*i.val]'(by have size : (roots x).length = 192 := rfl; omega)
+
+def isolate (i : Fin 4) : Store.Data := fun j =>
+  bits (if j == Pearl.inputs i 0 || j == Pearl.inputs i 2 then 1 else 0)
+
+/-- The four commitments have different addresses. With these operands
+the four low bits are all one, independently of the PoUW salt. -/
+theorem fixed : ∀ i, low data i = true := by decide +kernel
+
+theorem salt_only : ¬ PoUW.DistinctOn (fun _ : Bits 8 => True) (fun _ => low data) batch.positions := by
+  intro h
+  change List.Pairwise _ ((0 : Fin 4) :: [1,2,3]) at h
+  obtain ⟨_,_,ne⟩ := (List.pairwise_cons.mp h).1 1 (by simp)
+  exact ne ((fixed 0).trans (fixed 1).symm)
+
+/-- Varying both operands lets one product differ from all others.
+This verifies separation alone. It does not locate computed gates. -/
+theorem varying_operands : PoUW.DistinctOn (fun _ : Store.Data => True) low batch.positions := by
+  have sep : ∀ i j : Fin 4, i ≠ j → low (isolate i) i ≠ low (isolate i) j := by decide +kernel
+  have nodup : batch.positions.Nodup := List.nodup_finRange _
+  exact List.Pairwise.imp (fun {i j} h => ⟨isolate i,trivial,sep i j h⟩) nodup
+
+end Verity.Example.ResultBits

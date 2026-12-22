@@ -25,4 +25,15 @@ def Matches (E : W → Prop) (τ : W → G → Bool) (v : W → I → Bool)
 def DistinctOn (E : W → Prop) (v : W → I → Bool) (positions : List I) :=
   positions.Pairwise fun i j => ∃ w, E w ∧ v w i ≠ v w j
 
+variable {B : Type}
+
+/-- Every prerequisite must hold on the family used for the match. -/
+def eligible (E : W → Prop) (positions : List I) (needs : I → List B)
+    (good : W → B → Prop) (i : I) :=
+  i ∈ positions ∧ ∀ b ∈ needs i, ∀ w, E w → good w b
+
+/-- Exclude each position once if any prerequisite block is incorrect. -/
+def credited (positions : List I) (needs : I → List B) (excluded : B → Bool) :=
+  positions.filter fun i => (needs i).all fun b => !excluded b
+
 end Verity.PoUW
