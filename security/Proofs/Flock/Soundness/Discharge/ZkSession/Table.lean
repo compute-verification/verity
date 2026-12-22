@@ -1,9 +1,8 @@
 module
 
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Algebraic
-public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
 public import Proofs.Flock.Soundness.SoundnessPad
-public import Proofs.Flock.Veil
+public import Proofs.Veil.Flock
 import Mathlib.Combinatorics.Matroid.Init
 import Proofs.Flock.Soundness.Defs
 import Proofs.Flock.Soundness.Game
@@ -20,7 +19,7 @@ masked algebraic phase and the masked level 0 (`repMaskedZK`: every message mask
 lanes within the padded radius of the committed table packs a witness satisfying the statement (`CommittedPad`) with
 probability at most `padLinkError + (padRepError + εInner)²`: `table_sound_pad`'s bound with each rep's term increased by
 the inner proof's `εInner = (N + 3)/|F| + (1 − δ)^q`. Per rep it is VEIL's `Veil.Flock.rep_sound`: `veil_sound` with
-Flock's coupling `mask_coupled` (the masked rep against the clear one) followed by `rep_sound_pad`.
+Flock's coupling `repMaskedZK_couple` (the masked rep against the clear one) followed by `rep_sound_pad`.
 -/
 
 @[expose] public section

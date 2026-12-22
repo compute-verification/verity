@@ -55,7 +55,7 @@ theorem value_innerGameP_le {N : ℕ} (dom : Fin N ↪ F) (s nP q : ℕ) (pos : 
     (p : γ' → Prop) :
     value p ((innerGameP dom s nP q pos rows tr Ch Cμ).bind k) ≤
       value p ((innerGame dom s nP q pos rows tr Ch Cμ).bind k) := by
-  simp only [innerGameP, innerGame, bind_eq, pure_eq, draw, recv, bind_coin, bind_send, bind_ret, value_coin,
+  simp only [innerGameP, innerGame, Veil.innerGame, bind_eq, pure_eq, draw, recv, bind_coin, bind_send, bind_ret, value_coin,
     value_send]
   refine Finset.sum_le_sum fun ε _ => mul_le_mul_right ?_ _
   refine iSup_mono fun ρσ => Finset.sum_le_sum fun γ _ => mul_le_mul_right ?_ _
@@ -65,7 +65,7 @@ theorem value_innerGameP_le {N : ℕ} (dom : Fin N ↪ F) (s nP q : ℕ) (pos : 
 theorem value_repZP_le {N : ℕ} (dom : Fin N ↪ F) (s nP q : ℕ) (pos : F → Fin N) {nA : ℕ} (tr : Triple s)
     (phase : Game ((Fin nA → Lin F s) × Bool)) (p : Bool → Prop) :
     value p (repZP dom s nP q pos tr phase) ≤ value p (repZK dom s nP q pos tr phase) := by
-  simp only [repZP, repZK, bind_eq, pure_eq, recv, bind_send, bind_ret, value_send]
+  simp only [repZP, repZK, Veil.veil, Veil.PadCode.inner, bind_eq, pure_eq, recv, bind_send, bind_ret, value_send]
   refine iSup_le fun O => le_iSup_of_le (padWords O) ?_
   exact value_bind_mono phase fun o => value_innerGameP_le dom s nP q pos o.1 tr _ _ _ p
 
