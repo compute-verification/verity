@@ -2,6 +2,8 @@
 
 A [circuit description](Description.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate. [Evaluation](Evaluation.lean) proves that the input bits fix the correct trace for a given gate evaluator.
 
+[Dataflow](../README.md#what-circuits-and-protocols-share) builds finite graphs from scoped references. Its [circuit conversion](Dataflow.lean) puts primary inputs first, emits operations in dependency order and checks every address. Each output of a conditional costs one selector gate. The caller supplies the ternary operation that selects its second input when its first input is true and its third input otherwise. The conversion checks arity and wiring. The operation’s semantics are the caller’s responsibility. This produces an ungrouped description. Use the constructors below when a stable path must identify a group of gates.
+
 ## What a proof exposes
 
 [Append](Growth.lean) grows a circuit and keeps all earlier outputs. [Compose](Composition.lean) uses the same wiring and exposes only the second circuit’s outputs. Either can use the same gate several times. The first inputs of the second circuit are wired directly to the chosen gates of the first. Its other inputs remain available, for example for private randomness.

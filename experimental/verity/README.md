@@ -1,12 +1,35 @@
 # Verity Core
 
-A [protocol](protocols/Round.lean) is a list of rounds in dependency order. Each round belongs to one party and computes one message. Its position in the list identifies that message. A protocol construction is a pure function that builds this list. The [runtime](runtime/Runtime.lean) walks the chosen list once.
+The [period protocol](protocols/Verity.lean) runs a list of [rounds](protocols/Round.lean) in dependency order. Each round belongs to one party and computes one message. Its position identifies that message. The [runtime](runtime/Runtime.lean) walks the list once.
 
-Start with [one period](protocols/Verity.lean). A policy, a proof and a list of resource accounting protocols refer to one message from the prover. The verifier combines their verdicts into one bit. The [security argument](../security/README.md#composition) specifies how each check refers to the same declaration even when the message discloses only a commitment.
+A policy, a proof and a list of resource accounting protocols refer to one message from the prover. The verifier combines their verdicts into one bit. The [security argument](../security/README.md#composition) specifies how each check refers to the same declaration even when the message discloses only a commitment.
+
+## What circuits and protocols share
+
+[Dataflow](Dataflow.lean) describes how a finite computation uses earlier results. An operation has a fixed number of arguments and produces one result. A reference can name an input or a result already in scope. There are three ways to build a graph.
+
+| Form | Meaning |
+| --- | --- |
+| `apply(op, args)` | Compute once and bind the result for the rest of the graph. |
+| `cond(bit, yes, no)` | Select between two fragments with the same number of outputs. Continue with the selected outputs. |
+| `ret(refs)` | Return references in order. A repeated reference shares a result. |
+
+`rewire` changes which inputs a graph reads. `plug` passes results to another graph. A `scan` connects successive copies through a carry. A `map` is a scan with zero carry wires. Two copies of a request can draw fresh bits independently. Returning one request's result twice makes only one request.
+
+Consider [choosing between two computations](../evidence/Examples/Rounds/Dataflow.lean) when one private input is unavailable. The interpretation of `cond` matters.
+
+* [Fixed circuit](circuits/Dataflow.lean). Emit both arms and a selector gate for each output. Charge for both arms. For total Boolean operations, selecting after evaluation yields the same bits as evaluating the chosen arm.
+* [Protocol](runtime/Dataflow.lean). Deliver the one-bit decision to the parties in either arm. Only the chosen arm makes requests. A missing or malformed selector disables both arms. Independent work continues. The caller supplies the delivery callback. It sees the decision and must respect its recipient list.
+
+For a loop of at most $n$ iterations, `repeatWhen` takes one enable bit per position. If the intended count is $k$, the caller checks $k \le n$ and derives each bit as $i < k$. The [composition laws](../security/Proofs/Dataflow.lean) prove the resulting Boolean state equals $k$ iterations. If the prover supplies the bits, the verifier still needs to check their relationship to the claimed count. In a protocol, observing these decisions can reveal $k$.
+
+The [scheduling theorems](../security/Proofs/Protocols/Dataflow.lean) cover every fragment that [`schedule`](protocols/Dataflow.lean) lowers to a list of rounds. All references are in scope, and the ordinary loop reproduces the source outputs and effects for any prefix and provider. An unresolved `cond` needs dynamic execution or an explicit transformation such as the [fixed schedule for recursion](#recursion).
+
+The security model quantifies over [arbitrary prover programs](../security/Definitions/Computation.lean). A developer may implement the prover independently of these constructors.
 
 ## How parties compose
 
-Each round specifies five things.
+An [action](protocols/Dataflow.lean) is a round before wiring. It specifies a party, a private input request and a function with a fixed number of message arguments. Wiring it supplies the addresses. The parent chooses which results to expose. A scheduled round has five fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -71,7 +94,7 @@ An absent dependency skips the round, including its private request. A missing a
 
 ### What can vary?
 
-A protocol is a list of rounds in dependency order. Its edges specify which messages each round receives. Public parameters can change the list when we build it. Once it runs, the values on those edges can change what each function computes.
+Recursion takes a fixed list of rounds. Public parameters can change the list when we build it. During execution the messages can change what each function computes.
 
 For example, SPOT selects a stage-two block after both challenges. If every block uses the same proof rounds, only the statement changes. If some blocks require a second proof, we can reserve two proofs and check one or both.
 
