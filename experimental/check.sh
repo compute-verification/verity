@@ -11,14 +11,14 @@ lean --version
 basis=(verity/protocols/Message verity/circuits/Description)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
   verity/protocols/{Round,Composition,accounting/compute/Compute}
   legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Registration,Policy,SPOT,Sharing,Period,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Sharing,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}

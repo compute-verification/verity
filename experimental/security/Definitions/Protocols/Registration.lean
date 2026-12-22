@@ -1,4 +1,4 @@
-import security.Definitions.Complexity
+import security.Definitions.Causality
 
 /-! Registration designates values. The fixed decoder supplies references.
     Any gate can be named, including a computed output. Policy separately

@@ -1,4 +1,5 @@
 import security.Definitions.Causality
+import security.Definitions.Protocols.Commitment
 import security.Definitions.Goals
 import security.Proofs.Finite
 
@@ -28,7 +29,7 @@ theorem FixedBy.factor [Nonempty X] (a : past ⟶[∞,0] x) :
 /-- A fixed message can determine a value through a binding relation.
     For computational binding the application needs a separate error event. -/
 theorem FixedBy.bound (a : past ⟶[∞,0] x) (opens : X → Y → Prop)
-    (unique : ∀ m u v, opens m u → opens m v → u = v)
+    (unique : Commitment.Binding opens)
     (valid : ∀ w, opens (x w) (y w)) : past ⟶[∞,0] y := by
   intro u v same
   exact unique _ _ _ (valid u) (by rw [a same]; exact valid v)

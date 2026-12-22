@@ -28,7 +28,7 @@ theorem storage (x : Trial d → Fin 8 → C.Trace)
   intro B
   let record := fun w i => C.values (p.block devices ticks) (C.evaluate eval (x w i))
   let pass := fun w i => decide (one w i ∧ learned w.2 (model w.1 (record w i)))
-  let E := fun w => Storage.high 0 (pass w) = true
+  let E := fun w => PoUS.high 0 (pass w) = true
   have all (w) (h : E w) (i : Fin 8) :
       one w i ∧ learned w.2 (model w.1 (record w i)) := by
     have enough := of_decide_eq_true h
@@ -46,7 +46,7 @@ theorem storage (x : Trial d → Fin 8 → C.Trace)
       (exactRead u hu i).symm.trans
         ((congrArg (reply i) (congrFun eq i)).trans (exactRead v hv i)))
       (fun data recs => model data (recs 0)) (fun w hw => (all w hw 0).2)
-  rw [hits.count (trials d) (Storage.high 0 ∘ pass) (event := E) (fun _ => Iff.rfl)] at high
+  rw [hits.count (trials d) (PoUS.high 0 ∘ pass) (event := E) (fun _ => Iff.rfl)] at high
   rw [hits.count _ (event := fun z : Trial d × Fin 8 => one z.1 z.2 ∧
     learned z.1.2 (model z.1.1 (record z.1 z.2))) (fun z => pass z.1 z.2)
     (fun _ => decide_eq_true_iff.symm)]
