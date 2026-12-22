@@ -63,7 +63,8 @@ def answers (xs : List Message) : ℕ → Hash.Msg
   | j + 1 => Claims.toMsg (bytesAt xs (6 + 2 * j))
 
 /-- **The honest prover's reply function** for the setting `s` and its statement `t`, on the witness `w`, the
-nonce `fitBytes 32 ρ.1` and the session's tape `ρ.2`. -/
+nonce `fitBytes 32 ρ.1` and the session's tape `ρ.2`. The nonce is 32 bytes because the verifier's
+`CoinTree.checkHello` refuses a `Hello` whose `coins.nonce` is not 64 lowercase hexadecimal digits. -/
 def honestReply (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.Tape) : Rounds.Reply Ask := fun p _ xs =>
   let run := FlockComplete.sessionS H (answers xs) s.spec #[t] w ρ.2

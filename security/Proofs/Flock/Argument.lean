@@ -39,6 +39,9 @@ import Proofs.Flock.Argument.Complete.Outer
 import Proofs.Flock.Argument.Complete.Honest
 import Proofs.Flock.Argument.Complete.Decision
 import Proofs.Flock.Argument.Complete.Reps
+import Proofs.Flock.Argument.Complete.Kernel
+import Proofs.Flock.Argument.Complete.Built
+import Proofs.Flock.Argument.Complete.Assembly
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
@@ -70,9 +73,9 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   messages (`Complete/Honest.lean`) and as `Plain.verify` on the record written from them
   (`Complete/Decision.lean`), and the honest session's two repetitions unrolled (`Complete/Reps.lean`).
   **Completeness at Core's run is open**: `complete_of_setting` (`Complete/Setting.lean`) proves `RunComplete`
-  (`Complete/Run.lean`) from four named statements, none proved: `SessionRuns`, `SampleReads`, `KernelAccepts`,
-  `AfterAccepts`. `SampleReads` cannot be proved of the executable as written: `Plain.verify` compares the
-  record's sample by `Json`'s `==`, which no proof can evaluate.
+  (`Complete/Run.lean`) from the pieces `Complete/Kernel.lean` states, one `Prop` a piece, none proved (`Pieces`), by
+  the assembly in `Complete/Assembly.lean`, and from two conditions on the setting: its frames hold the honest proof
+  files (`FramesFit`), and the executable's later refusals take its files (`Served`).
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. `Composed.lean` discharges both from the executable's accepts.
