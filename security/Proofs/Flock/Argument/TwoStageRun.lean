@@ -176,19 +176,20 @@ theorem setting_built {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {
   rw [built, profile]
   exact read
 
-/-- **The registration never refuses a well-sized pair of commitments.** Unproved. It is about the executable's
-setup only: `Registered.setting` returns a setting for every stage-one message of `128 · ones · blocks` bytes,
-every stage-two message of `128 · twos` bytes and every child. The setup cuts the commitments by length, hashes
-them into roots and writes the roots into the header; nothing parses a commitment's content. It holds on every
-run the driver has executed. A proof walks `Registered.file`, `Plain.inputs`, `Plain.prepare` and
-`Session.setting` forward at symbolic commitments, the header's JSON with symbolic hexadecimal roots included. -/
+/-- **The registration never refuses a well-sized pair of commitments**: `Registered.setting` returns a
+setting for every stage-one message of `128 · ones · blocks` bytes, every stage-two message of `128 · twos`
+bytes and every child. About the registration only, not about the prover. Unproved; it holds on every run the
+driver has executed. A proof needs the setup's independence of the commitments' content: it cuts them by length,
+hashes them into roots and writes the roots into the header, so the long part is the JSON parse of a header
+with symbolic hexadecimal roots. -/
 def Total : Prop :=
   ∀ stageOne stageTwo : ByteArray, stageOne.size = 128 * (r.shape.ones * r.shape.blocks) →
     stageTwo.size = 128 * r.shape.twos → ∀ i k, ∃ s, r.setting stageOne stageTwo i k = .ok s
 
 /-- **Every setting the registration returns has a table and ports**: on the statement `Plain.setup` returns
-for it, `Statement.table` and `Table.ports` accept. Unproved. `Statement.table` and `Table.ports` are the
-evidence's reading of a statement, which no run of the executable performs. -/
+for it, `Statement.table` and `Table.ports` accept. About the registration and the evidence map only, not about
+the prover. Unproved. A proof needs the forward direction of `Table.read`, of which `parsed_of_table`
+(`Statement/Parse.lean`) is the backward one. -/
 def Tabled : Prop :=
   ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting)
     (t : _root_.Flock.Stmt), r.setting stageOne stageTwo i k = .ok s →
@@ -196,8 +197,8 @@ def Tabled : Prop :=
     ∃ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb ∧ tb.ports = .ok l
 
 /-- **The game's coins are the executable's drawing rounds at every setting the registration returns**
-(`PlanAgrees`, decidable at each shape). Unproved as one statement: that every child has the shape of one
-checked child is a fact of the setup's independence from the commitments. -/
+(`PlanAgrees`). About the registration only, not about the prover. Unproved. A proof needs one `decide` at the
+registered shape, once the shape is shown independent of the commitments. -/
 def Planned : Prop :=
   ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting),
     r.setting stageOne stageTwo i k = .ok s →
@@ -205,6 +206,12 @@ def Planned : Prop :=
       {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
       (P : Premises s t tb l sch m k0 l₀ l₁ rest ext),
       PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2)
+
+/-- **`R` is what the executable accepted of the registration's own files**: its files are the ones
+`Plain.inputs` returns for the registration's circuit, partition and program, on some public file. About the
+registration and `R` only, not about the prover. A hypothesis on the caller's `R`, with nothing to prove. -/
+def Registers (R : Child) : Prop :=
+  ∃ pub, Verity.Flock.Plain.inputs r.circuit pub r.partition r.program = .ok R.setting.profile.files
 
 /-- **A setting the registration returns is a `Child`**, with any first message: the plain tag class, one
 table and the subset sample from `Registered.setting`'s own text, the table and ports from `Tabled`, the plan
@@ -852,16 +859,15 @@ end BoundOn
 /-! ## The bound in one fibre -/
 
 /-- **What the theorems here take of a registration `r` and what the executable accepted of its registered
-table `R`**: the registration has the table's blocks, sixteen of them; it never refuses a well-sized pair of
-commitments (`Total`), each setting it returns has a table and ports (`Tabled`) and a plan that is the game's
-coins (`Planned`); and `R` is of the registration's own circuit, partition and program. -/
+table `R`**: the registration has the table's blocks (`size`), sixteen of them (`sixteen`), and the four
+statements about the registration: `Total`, `Tabled`, `Planned` and `Registers`. None is about the prover. -/
 structure Fits (R : Child) (r : Registered) : Prop where
   size : r.blocks = R.table.population / 2
   sixteen : R.table.population / 2 = 16
   total : Total r
   tabled : Tabled r
   planned : Planned r
-  inputs : ∃ pub, Verity.Flock.Plain.inputs r.circuit pub r.partition r.program = .ok R.setting.profile.files
+  registers : Registers r R
 
 variable {r} {R : Child} (H : Fits R r) (reply : Rounds.Reply Ask) (ρ : Bits (8 * 82 - 4))
   (φ : Bits (8 * 320 - 1))
@@ -941,7 +947,7 @@ theorem fibre_same (q : Index R) :
       (fibreChild H reply ρ φ q).setting.profile.files.tables = R.setting.profile.files.tables := by
   obtain ⟨_, _, read, -⟩ := setting_built r (fibreChild_setting H reply ρ φ q)
   obtain ⟨-, named, circuit, -, tables⟩ := inputs_files read
-  obtain ⟨_, read'⟩ := H.inputs
+  obtain ⟨_, read'⟩ := H.registers
   obtain ⟨-, named', circuit', -, tables'⟩ := inputs_files read'
   exact ⟨Option.some.inj (named.symm.trans named'), circuit.trans circuit'.symm, tables.trans tables'.symm⟩
 
