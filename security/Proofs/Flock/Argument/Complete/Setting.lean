@@ -42,14 +42,17 @@ theorem built_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} 
 
 /-- **Completeness of the plain argument at Core's run.**
 
-About the setting: `Session.setting` built `s` (`h`); its profile's tags are the plain circuit profile's class (`hT`)
-with one table (`hc`); its round schedule is the game's coins (`PlanAgrees`, decidable); the honest proof files fit the
-frame length it was given (`FramesFit`); and the executable's later refusals take its files and its sample (`Served`).
+Who discharges each premise, and how. The caller builds the setting: `h` is `Session.setting`'s accept, a run of the
+executable; `hT` and `hc` are read off the profile, its tags the plain circuit profile's class and its tables one.
+`Served`, the checks `Plain.verify` makes and `Plain.setup` does not, is decidable (`Complete/Conditions.lean`), and its
+sample is `printable_subset` for one `Plain.subset` writes. `PlanAgrees`, that the round schedule is the game's coins, is
+decidable and the kernel evaluates it. `FramesFit`, that the honest proof files fit the frame length the caller gave, is
+the inequality `frameSize s t ≤ s.schedule.bound` (`framesFit_of_size`). The parts that parse the circuit file, `h`,
+`Served.scope` and `Served.bound`, are evaluated by running them: the parser's loops do not reduce in the kernel. The
+length of `first` is the verifier's own: a first message of another length is not delivered, and no run at it is accepted
+(`RunComplete.one_le_of_refused`).
 
-About `first`: it has its turn's length. A first message of another length is not delivered and no run at it is
-accepted (`RunComplete.one_le_of_refused`).
-
-Then, on every witness that satisfies the statement `t` the setup returned and at every tape, Core's run against the
+On every witness that satisfies the statement `t` the setup returned and at every tape, Core's run against the
 honest replies is accepted with probability at least `1 - 2 (m - 13) / 2^128` over the live coins. -/
 theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)

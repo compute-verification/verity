@@ -75,7 +75,8 @@ inductive PrintableJson : Lean.Json → Prop
   | obj {m : Std.TreeMap.Raw String Lean.Json} (hm : m.WF) (hk : ∀ k v, m.get? k = some v → Printable k)
       (h : ∀ k v, m.get? k = some v → PrintableJson v) : PrintableJson (.obj m)
 
-instance (x : String) : Decidable (Printable x) := by unfold Printable; infer_instance
+instance (x : String) : Decidable (Printable x) :=
+  decidable_of_iff ((x.toList.all fun c => decide (0x20 ≤ c.toNat ∧ c.toNat < 0x7f)) = true) (by simp [Printable])
 
 /-- **What `Plain.verify` checks of a setting that `Plain.setup` does not.** A setting can be built that `Plain.verify`
 refuses at every record, because `Plain.setup` does not run these. Files are in `verity/protocols/proof/flock/verifier/`.
