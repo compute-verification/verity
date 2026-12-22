@@ -57,7 +57,9 @@ An absent dependency skips the private request. A missing answer or an aborted c
 
 The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. The PoUW construction receives the positions. SPOT uses the list of block sets as its first sampling design. Both read the same declaration at input zero. PoUW can issue its own salt and sample independently. Neither child consumes the other’s verdict.
 
-In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile. The tile has two multiply-adds. To retain at least three candidates, the verifier must detect changes that invalidate two. [Changing two outputs](../evidence/Examples/Rounds/Period.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These are test parameters. The [conditional reconstruction theorem](../security/README.md#compute-accounting-with-spot) additionally requires a common computed source for each bit and a justification for counting the bits separately.
+The verifier checks two public numbers. `minSurvivors` sets the required number of positions whose prerequisite blocks are locally correct. `maxUndetected` limits the number of equally likely SPOT sample pairs that can avoid detection when fewer survive. The [security argument](../security/README.md#compute-accounting-with-spot) prices the surviving bits jointly.
+
+In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Period.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
 
 ## What to check
 

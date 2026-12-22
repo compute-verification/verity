@@ -271,6 +271,48 @@ theorem joint {u : Nat} :
   · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
 
+/-- On this trace all splits of the same combined budget are equivalent. -/
+theorem trade {c k : Nat} :
+    initial ⟶[eval, (fun _ => True), c, k] τ ↔ 3 ≤ c+k := by
+  rw [PoUW.trace_advice_iff actual _ _ _ (fun _ => .inl false) eval
+    (fun w _ => valid w) (by simp only [Sum.exists,Prod.forall]; decide)]
+  exact joint.1
+
+/-- One position agrees for every private input, even when both salts vary.
+    No one position agrees for both private inputs. The two nominated bits
+    are distinct functions, yet even giving both fails to save a gate. -/
+theorem changing_positions :
+    let z := fun w (i : Bool) => τ w (if i then 5 else 4)
+    let declared := fun w (i : Bool) => target w && (!i || w.1)
+    (∀ x : Bool, ∃ i, ∀ s t, declared (x,s,t) i = z (x,s,t) i) ∧
+    (¬∃ i, ∀ w, declared w i = z w i) ∧
+    PoUW.DistinctOn (fun _ => True) declared [false,true] ∧
+    ((given actual τ z [false,true]) ⟶[eval,(fun _ => True),1] τ) ∧
+    (¬ (given actual τ declared [false,true]) ⟶[eval,(fun _ => True),2] τ) := by
+  intro z declared
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro x
+    exact ⟨x,by revert x; decide⟩
+  · simp only [Prod.forall]; decide
+  · simp only [PoUW.DistinctOn,List.pairwise_cons,List.mem_singleton,
+      List.not_mem_nil,forall_eq,forall_const,false_implies,true_and,Prod.exists]
+    decide
+  · refine rebuild_trace eval actual _ τ z _ [(4,false),(5,true)] rfl (by decide) ?_
+    intro w _
+    apply PoUW.replay_eq actual eval _ (τ w) (z w) (valid w)
+    intro p hp
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hp
+    rcases hp with rfl | rfl <;> rfl
+  · intro small
+    have bound := small.lower [3,4,5] (by
+      simp only [PoUW.DistinctOn,List.pairwise_cons,List.mem_cons,List.not_mem_nil,
+        forall_eq_or_imp,forall_const,false_implies,true_and,Prod.exists]
+      decide) (by
+        simp only [List.mem_cons,List.not_mem_nil,forall_eq_or_imp,false_implies,
+          Sum.exists,Subtype.exists,Prod.forall]
+        decide)
+    exact (by decide : ¬3 ≤ 2) bound
+
 end Verity.Example.Moving
 
 namespace Verity.Example.ResultBits

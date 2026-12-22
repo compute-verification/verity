@@ -106,9 +106,24 @@ private def compact (keep : List C.Gate) (rep : C.Gate → C.Gate)
   outputCount := 0
   output := Fin.elim0
 
+private theorem missing_distinct :
+    DistinctOn E τ (missing C E available τ) := by
+  let keep := missing C E available τ
+  have info := mem_missing C E available τ
+  have once : keep.Nodup := (List.nodup_finRange _).filter _
+  refine List.Pairwise.imp_of_mem ?_ once
+  intro a b ha hb ne
+  apply Classical.byContradiction
+  intro identical
+  have same (w) (hw : E w) : τ w a = τ w b :=
+    Classical.byContradiction fun diff => identical ⟨w,hw,diff⟩
+  exact ne (Fin.ext (Nat.le_antisymm (((info a).mp ha).1 b same)
+    (((info b).mp hb).1 a (fun w hw => (same w hw).symm))))
+
 /-- Available includes the raw inputs. Constants can be included by
-    the caller. Each operation produces one bit at unit cost. -/
-theorem trace_iff [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
+    the caller. Each operation produces one bit at unit cost. The wire
+    argument fills unused input slots, including on empty circuits. -/
+theorem trace_iff (wire : C.Gate → I) (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
     (valid : ∀ w, E w → ∀ g, C.correctAt eval (τ w) g)
     (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, E w → available w i = τ w g) :
     available ⟶[eval, E, u] τ ↔ (missing C E available τ).length ≤ u := by
@@ -117,16 +132,7 @@ theorem trace_iff [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bo
   have info := mem_missing C E available τ
   constructor
   · intro small
-    apply small.lower keep _ (fun g h => ((info g).mp h).2)
-    have once : keep.Nodup := (List.nodup_finRange _).filter _
-    refine List.Pairwise.imp_of_mem ?_ once
-    intro a b ha hb ne
-    apply Classical.byContradiction
-    intro identical
-    have same (w) (hw : E w) : τ w a = τ w b :=
-      Classical.byContradiction fun diff => identical ⟨w,hw,diff⟩
-    exact ne (Fin.ext (Nat.le_antisymm (((info a).mp ha).1 b same)
-      (((info b).mp hb).1 a (fun w hw => (same w hw).symm))))
+    exact small.lower keep (missing_distinct C E available τ) (fun g h => ((info g).mp h).2)
   intro budget
   let rep := fun g => (earliest C E τ g).choose
   have best (g) : first C E τ (rep g) := (earliest C E τ g).choose_spec.1
@@ -145,7 +151,7 @@ theorem trace_iff [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bo
   have source (g) : ∃ i, first C E τ g → g ∉ keep → ∀ w, E w → available w i = τ w g := by
     by_cases h : ∃ i, ∀ w, E w → available w i = τ w g
     · exact ⟨h.choose,fun _ _ => h.choose_spec⟩
-    exact ⟨Classical.choice (inferInstance : Nonempty I),fun fg out => (out ((info _).mpr ⟨fg,h⟩)).elim⟩
+    exact ⟨wire g,fun fg out => (out ((info _).mpr ⟨fg,h⟩)).elim⟩
   let feed := fun g => (source g).choose
   refine ⟨q,cost,feed,rep,fun w hw => ?_⟩
   let out := q.evaluate eval (available w ∘ feed)
@@ -167,6 +173,25 @@ theorem trace_iff [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bo
       exact (q.evaluate_input eval (available w ∘ feed) g
         (by simp [q,computed,compact,use])).trans ((source g).choose_spec fg use w hw)
   exact funext fun g => (good (rep g) (best g)).trans (same g w hw)
+
+/-- Replacing all but k of a decoder's input wires costs at most k
+    gates when recovering the entire trace. Every raw input must remain
+    available. The same exceptional wires must work throughout E. -/
+theorem drop_wires {J : Type} (wire : C.Gate → I) (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
+    (valid : ∀ w, E w → ∀ g, C.correctAt eval (τ w) g)
+    (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, E w → available w i = τ w g)
+    {full : W → J → Bool} (recover : full ⟶[eval, E, u] τ)
+    (lost : List J)
+    (reuse : ∀ j, j ∉ lost → ∃ i, ∀ w, E w → available w i = full w j) :
+    available ⟶[eval, E, u + lost.length] τ := by
+  rw [trace_iff C E available τ wire eval valid raw]
+  apply recover.lower_except _ (missing_distinct C E available τ)
+  intro g hg j same
+  apply Classical.byContradiction
+  intro out
+  obtain ⟨i,hi⟩ := reuse j out
+  exact ((mem_missing C E available τ g).mp hg).2
+    ⟨i,fun w hw => (hi w hw).trans (same w hw)⟩
 
 /-- Separate the savings attributable to declared bits from the
     savings already available by removing duplicate or constant gates.
@@ -198,6 +223,51 @@ theorem savings {J : Type} (declared : W → J → Bool) :
       · exact d ⟨j,e⟩
   rw [keep,← List.countP_eq_length_filter,Nat.add_comm]
   exact List.length_eq_countP_add_countP supplied
+
+/-- For the whole trace, one bit of arbitrary advice trades for one
+    Boolean gate. To attain the bound, send the first k missing functions.
+    This need not hold for a projection of the trace. -/
+theorem trace_advice_iff (wire : C.Gate → I) {k : Nat}
+    (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
+    (valid : ∀ w, E w → ∀ g, C.correctAt eval (τ w) g)
+    (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, E w → available w i = τ w g) :
+    available ⟶[eval, E, u, k] τ ↔ available ⟶[eval, E, u+k] τ := by
+  classical
+  constructor
+  · rintro ⟨msg,h⟩
+    have small := drop_wires C E available τ wire eval valid raw h
+      ((List.finRange k).map Sum.inr) (by
+        rintro (i|j) out
+        · exact ⟨i,fun _ _ => rfl⟩
+        · exact (out (List.mem_map_of_mem (List.mem_finRange j))).elim)
+    simpa using small
+  rw [trace_iff C E available τ wire eval valid raw]
+  intro budget
+  let m := missing C E available τ
+  let msg (w : W) (i : Fin k) := if h : i.val < m.length then τ w m[i.val] else false
+  refine ⟨msg, (trace_iff C E _ τ (Sum.inl ∘ wire) eval valid (by
+    intro g hg
+    obtain ⟨i,same⟩ := raw g hg
+    exact ⟨.inl i,same⟩)).mpr ?_⟩
+  have paid := savings C E available τ msg
+  rw [List.countP_eq_length_filter] at paid
+  have once : (m.take k).Nodup :=
+    ((List.nodup_finRange _).filter _).sublist (List.take_sublist _ _)
+  have enough := once.length_le_of_subset (l₂ := m.filter fun g =>
+    @decide (∃ j, ∀ w, E w → msg w j = τ w g) (Classical.propDecidable _)) (by
+      intro g hg
+      obtain ⟨j,rfl⟩ := List.mem_iff_get.mp hg
+      have hj := j.isLt
+      simp only [List.length_take] at hj
+      have lt : j.val < m.length := by omega
+      simp only [List.mem_filter,decide_eq_true_eq]
+      refine ⟨List.take_subset k m hg,
+        ⟨⟨j.val, by omega⟩,fun w _ => ?_⟩⟩
+      simp [msg,lt])
+  rw [List.length_take] at enough
+  unfold Complexity.joint
+  unfold m at enough
+  omega
 
 /-- Distinctness and dependence can be checked on just one subset F,
     e.g. all salts at one fixed private input. The same actual sources
@@ -240,7 +310,7 @@ theorem price [Nonempty I] (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool)
       (∀ h : C.Gate, (∀ w, E w → τ w g = τ w h) → g.val ≤ h.val) ∧
       ¬∃ i, ∀ w, E w → available w i = τ w g) :
     available ⟶[eval, E, u] τ ↔ rest.length ≤ u := by
-  rw [trace_iff C E available τ eval valid raw]
+  rw [trace_iff C E available τ (fun _ => Classical.choice ‹Nonempty I›) eval valid raw]
   have uniq : (missing C E available τ).Nodup := (List.nodup_finRange _).filter _
   have eq (g) := (mem_missing C E available τ g).trans (exactly g).symm
   rw [Nat.le_antisymm (uniq.length_le_of_subset fun g => (eq g).mp)

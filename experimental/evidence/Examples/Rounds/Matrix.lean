@@ -149,7 +149,7 @@ def recognise (d : Message) (b : Compute.Batch (Fin 4) (Fin 4)) : Bool :=
 
 -- At least three of four candidates must survive. Losing two forces
 -- detection on at least two of the eight SPOT sample pairs.
-def target : Compute.Target := ⟨4,1,6⟩
+def target : Compute.Target := ⟨3,6⟩
 
 def compute := computeAccounting "V" work recognise batch target
 
@@ -158,6 +158,8 @@ def compute := computeAccounting "V" work recognise batch target
   let build := computeAccounting "V" work recognise
   compute.toOption.isSome &&
     !(build batch {target with maxUndetected := 5}).toOption.isSome &&
+    !(build batch {target with minSurvivors := 0}).toOption.isSome &&
+    !(build batch ⟨5,7⟩).toOption.isSome &&
     !(build {batch with positions := []} target).toOption.isSome &&
     !(build {batch with positions := [0,0,2,3]} target).toOption.isSome &&
     !(build {batch with needs := fun _ => []} target).toOption.isSome &&
