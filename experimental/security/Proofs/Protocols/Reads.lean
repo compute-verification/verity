@@ -226,7 +226,7 @@ theorem timedReads_verdict (t : RunInputs I n) (attester : a ≠ p) (verifier : 
       measurement read timely)[i]? = some r) :
       rd i = (r.dependencies.mapM rd).bind fun xs =>
         if r.party == p then t.reply i else r.respond (t.input i) xs := by
-    simp only [rd,entry ran h,Option.join_some]
+    simp only [rd,entry ran h,Option.join_some,said]
   have e0 : rd 0 = (t.input 0 stored : Option S).bind fun s => some (encode s) := by
     rw [at_ first]
     simp [na,respond_ask]
@@ -380,12 +380,7 @@ theorem reads_at {g : Protocol I} {f : Nat → Nat} (t : RunInputs I n) {m : His
   obtain ⟨q'',hq,_,_,sent⟩ := supplied t ran P.attests (f := fun bits _ => some bits) asked q
   cases Option.some.inj sent
   obtain ⟨_,answered⟩ := at_ (probe i).2.1
-  have reply := entry ran answered
-  simp only [Round.reindex,List.map_cons,List.map_nil,List.mapM_cons,List.mapM_nil,q,
-    beq_self_eq_true,ite_true] at reply
-  have got : t.reply (f (3*i.val+2)) = some r' := by
-    have := congrArg Option.join reply
-    simpa [r] using this.symm
+  have got := replied t ran answered rfl r
   exact ⟨d',_,r',y,rfl,hq,got,hy,by simpa [Round.reindex] using ok⟩
 
 /-- **Agreement in a period.** As a child of Core's `checks`, `pous` reads
