@@ -97,6 +97,17 @@ theorem knowledgeError_le_kappa (h : I.FindersBelow H E Lf σ κ) (reruns : ℕ)
     mul_le_mul_of_nonneg_left h.level0 (Nat.cast_nonneg _)
   linarith
 
+omit [Inhabited Sl] in
+/-- The knowledge error is no negative number. -/
+theorem PlainTable.knowledgeError_nonneg (reruns : ℕ) :
+    0 ≤ I.knowledgeError H E Lf σ reruns := by
+  have h0 : 0 ≤ adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ := by
+    unfold adv₀L expect₂
+    exact expect_nonneg (fun _ => expect_nonneg (fun _ => ind_nonneg _ _) _ _) _ _
+  unfold PlainTable.knowledgeError
+  have := I.epsMinus_nonneg H E Lf σ
+  positivity
+
 /-! ## At `m = 25` -/
 
 omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] [Inhabited D] [Inhabited Sl] in
@@ -194,9 +205,9 @@ variable {s : Setting} {t : _root_.Flock.Stmt} {tb : Table} {l : Security.Ports 
   (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
 
 /-- The setting's table is at `m = 25` with its shape in range, when its statement is. -/
-theorem Premises.at25 (h : At25 t) :
-    P.scope.table.S.m = 25 ∧ (P.scope.table.S.shape P.scope.table.mPts).InRange := by
-  have hm := P.scope.mPts
+theorem Scope.at25 (sc : Scope s t sch m k0 l₀ l₁ rest ext) (h : At25 t) :
+    sc.table.S.m = 25 ∧ (sc.table.S.shape sc.table.mPts).InRange := by
+  have hm := sc.mPts
   simp only [Scope.table, Scope.statement, stmtOf, regionsOf, Statement.shape, Stmt.InRange, List.length_map,
     Array.length_toList]
   exact ⟨h.1, h.2.1, h.2.2.1, hm ▸ h.2.2.2⟩
@@ -209,7 +220,7 @@ theorem Premises.sound_25 (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (pr
     (hκ : P.scope.table.FindersBelow H512 enc512 leaf512 (P.strategy prover first) κ) :
     Claims.Pr (accepts s prover first) ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 3368 * Real.sqrt κ :=
   (P.sound hgood prover first hno).trans
-    (soundError_le_of_25 H512 enc512 leaf512 P.scope.table _ (P.at25 h25).1 (P.at25 h25).2 hκ)
+    (soundError_le_of_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ)
 
 /-- **Knowledge soundness at Core's run, as a number**: `Premises.knowledge_sound_family` at `2^(13+b)` reruns
 for a statement at `m = 25` in range, the bound read as `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` for every
@@ -232,7 +243,7 @@ theorem Premises.knowledge_sound_25
             (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
   obtain ⟨Ex, hEx, hS⟩ := P.knowledge_sound_family hplan hgood (2 ^ (13 + b)) Nat.one_le_two_pow
   exact ⟨Ex, hEx, fun Pv x κ hκ c₀ s₀ => (hS Pv x c₀ s₀).trans
-    (knowledgeError_le_25 H512 enc512 leaf512 P.scope.table _ (P.at25 h25).1 (P.at25 h25).2 hκ b)⟩
+    (knowledgeError_le_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ b)⟩
 
 /-- **`sound_of_setting` as a number.** For a setting `Session.setting` builds at the plain tag class, whose
 statement is at `m = 25` in range (`At25`, decidable): Core's run is accepted on a statement with no witness
@@ -434,6 +445,181 @@ theorem list_term_lt {K : ℝ} (h : 32 * 2 ^ 13 / Real.exp 1 < K) : (2 : ℝ) ^ 
   rw [div_lt_iff₀ (by positivity)]
   rw [div_lt_iff₀ he] at h
   nlinarith
+
+/-! ### At `BoundOn`
+
+`BoundOn p read reruns acc` gives an extractor `E` and `Extracted.Bounded` of `read.extracted E …` at the
+accepting event `acc`; `Bound` is its instance at the abstract run's acceptance. `BoundOn.rate` keeps that `E`
+and reads the `Bounded` it comes with as a rate, at sixteen pairs. -/
+
+section AtBound
+
+open Rounds (Message History)
+open FlockSoundness.Refine (H512 enc512 leaf512)
+
+/-- Floors of nonnegative numbers times `N`, summed over a list of lists, are at most `N` times the sum. -/
+theorem floors_le {ι κ' : Type} (l : List ι) (sel : ι → List κ') (f : ι → κ' → ℝ) (N : ℝ) (hN : 0 ≤ N)
+    (hf : ∀ w j, 0 ≤ f w j) :
+    (((l.map fun w => ((sel w).map fun j => ⌊f w j * N⌋₊).sum).sum : ℕ) : ℝ) ≤
+      N * (l.map fun w => ((sel w).map (f w)).sum).sum := by
+  have inner : ∀ w, ((((sel w).map fun j => ⌊f w j * N⌋₊).sum : ℕ) : ℝ) ≤ N * ((sel w).map (f w)).sum := by
+    intro w
+    induction sel w with
+    | nil => simp
+    | cons j t ih =>
+      simp only [List.map_cons, List.sum_cons, Nat.cast_add, mul_add]
+      have := Nat.floor_le (mul_nonneg (hf w j) hN)
+      linarith
+  induction l with
+  | nil => simp
+  | cons w t ih =>
+    simp only [List.map_cons, List.sum_cons, Nat.cast_add, mul_add]
+    linarith [inner w]
+
+/-- A sum over a list of one-element lists, each term at most `C`, is at most the length times `C`. -/
+theorem sums_le {ι κ' : Type} (l : List ι) (sel : ι → List κ') (f : ι → κ' → ℝ) (C : ℝ)
+    (hsel : ∀ w, (sel w).length = 1) (hf : ∀ w j, f w j ≤ C) :
+    (l.map fun w => ((sel w).map (f w)).sum).sum ≤ l.length * C := by
+  have inner : ∀ w, ((sel w).map (f w)).sum ≤ C := by
+    intro w
+    have := hsel w
+    rcases hs : sel w with _ | ⟨j, _ | ⟨j', t⟩⟩
+    · rw [hs] at this; simp at this
+    · simpa using hf w j
+    · rw [hs] at this; simp at this
+  induction l with
+  | nil => simp
+  | cons w t ih =>
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+    linarith [inner w]
+
+variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Instance}
+  {key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q}
+
+theorem Instance.error_nonneg (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) :
+    0 ≤ Instance.error F reruns q prover :=
+  PlainTable.knowledgeError_nonneg _ _ _ _ _ _
+
+/-- **A child's knowledge error at `m = 25` and `2^(13+b)` reruns**, for a statement in range and finders
+below `κ` at the strategy the instance's simulation gives the prover. -/
+theorem Instance.error_le_25 (q : Q) (prover : Rounds.Reply Ask) (h25 : At25 (F q).stmt) {κ : ℝ}
+    (hκ : (F q).scope.table.FindersBelow H512 enc512 leaf512 ((F q).simulates.strategy prover) κ) (b : ℕ)
+    {reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) :
+    Instance.error F reruns q prover ≤
+      (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
+  subst hre
+  exact knowledgeError_le_25 H512 enc512 leaf512 (F q).scope.table _ ((F q).scope.at25 h25).1
+    ((F q).scope.at25 h25).2 hκ b
+
+open Classical in
+/-- **`BoundOn` as a rate, at sixteen pairs.** With the extractor it provides: if a block is incorrect at
+the extracted stage-one trace, the joint experiment's `32·|Ω|` runs are accepted at a rate of at most
+`31/32`, plus the average over the 32 pairs of samples of the selected child's knowledge error
+(`Instance.error`), plus `√(80·pairs)/(32·|Ω|)`. -/
+theorem BoundOn.rate [Fintype Q] {reruns : ℕ} (sixteen : blocks = 16)
+    {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
+    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
+    {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+    (h : BoundOn p read reruns acc) :
+    ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
+        Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
+      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
+      let L := layout c blocks r₁
+      let y := read.extracted E fun w j ω =>
+        Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+      1 ≤ L.bad (fun b => decide (incorrect (c.circuit (2 * blocks)) Op.eval
+          (fun g => some (y.first (trials id) (L.first (Verity.Flock.Argument.first L p.first)) g)) L.parent b)) →
+        (hits (L.design.joint (trials id)) acc : ℝ) /
+            (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤
+          31 / 32 +
+            1 / 32 * (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
+              Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+                (p.base w.1 w.2 j)).sum).sum +
+            Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
+              (fun i => L.second (second L p.second i) i)) /
+              (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) := by
+  obtain ⟨E, hE, hB⟩ := h
+  refine ⟨E, hE, ?_⟩
+  intro L y harm
+  subst sixteen
+  have hN : 0 < Fintype.card (Instance.Coins F × Instance.Seed F reruns) := Fintype.card_pos
+  have hpairs : L.design.pairs.length = 32 := by
+    simp [SPOT.SamplingDesign.pairs, PortLayout.design, L, Chain.layout]
+    rfl
+  have hn : (L.design.joint (trials (Ω := Instance.Coins F × Instance.Seed F reruns) id)).length = 32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by
+    rw [SPOT.SamplingDesign.joint_length, hpairs,
+      trials_length (Ω := Instance.Coins F × Instance.Seed F reruns) id]
+  have hent := chain_entries c [(List.range c.first).map (· + 1), r₁, c.out.toList] 16
+    (Verity.Flock.Argument.first L p.first) (fun i => second L p.second i)
+  have hK := floors_le L.design.pairs L.design.selected
+    (fun w j => Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+      (p.base w.1 w.2 j))
+    (Fintype.card (Instance.Coins F × Instance.Seed F reruns) : ℝ) (Nat.cast_nonneg _)
+    (fun w j => Instance.error_nonneg _ _ _)
+  have hr := accepted_rate (design_single L) hB harm (by rw [hn]; omega)
+  rw [hn] at hr
+  have e80 : ((List.length ((layout c 16 r₁).first (Verity.Flock.Argument.first (layout c 16 r₁) p.first)) +
+      (List.map (fun i => List.length ((layout c 16 r₁).second (second (layout c 16 r₁) p.second i) i))
+        L.design.first).sum : ℕ) : ℝ) = 80 := by exact_mod_cast hent
+  rw [e80] at hr
+  simp only [Nat.cast_mul, Nat.cast_ofNat] at hr
+  have hpos : (0 : ℝ) < 32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by
+    have : (0 : ℝ) < Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by exact_mod_cast hN
+    positivity
+  refine hr.trans (add_le_add (add_le_add le_rfl ?_) le_rfl)
+  rw [div_le_iff₀ hpos]
+  calc _ ≤ _ := hK
+    _ = _ := by ring
+
+set_option maxHeartbeats 1000000 in
+open Classical in
+/-- **`BoundOn` as a rate for children at `m = 25`**, at `reruns = 2^(13+b)`: every instance's statement is
+`At25` and its finders are below `κ` at every prover. The rate is then at most
+`31/32 + (2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b) + √(80·pairs)/(32·|Ω|)`. With `κ = 0` and no pair
+unbound this is below one from `b = 6`: `2^-205 + 2^-6 < 1/32`. -/
+theorem BoundOn.rate_25 [Fintype Q] {b reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
+    {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
+    {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
+      (fun st => Instance.Related F (key st))
+      (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
+    {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
+    (h : BoundOn p read reruns acc) (h25 : ∀ q, At25 (F q).stmt) {κ : ℝ}
+    (hκ : ∀ q prover,
+      (F q).scope.table.FindersBelow H512 enc512 leaf512 ((F q).simulates.strategy prover) κ) :
+    ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
+        Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
+      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
+      let L := layout c blocks r₁
+      let y := read.extracted E fun w j ω =>
+        Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+      1 ≤ L.bad (fun b => decide (incorrect (c.circuit (2 * blocks)) Op.eval
+          (fun g => some (y.first (trials id) (L.first (Verity.Flock.Argument.first L p.first)) g)) L.parent b)) →
+        (hits (L.design.joint (trials id)) acc : ℝ) /
+            (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤
+          31 / 32 +
+            ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) +
+            Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
+              (fun i => L.second (second L p.second i) i)) /
+              (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) := by
+  obtain ⟨E, hE, hrate⟩ := BoundOn.rate sixteen h
+  refine ⟨E, hE, ?_⟩
+  intro L y harm
+  refine (hrate harm).trans (add_le_add (add_le_add le_rfl ?_) le_rfl)
+  subst sixteen
+  have hpairs : L.design.pairs.length = 32 := by
+    simp [SPOT.SamplingDesign.pairs, PortLayout.design, L, Chain.layout]
+    rfl
+  have := sums_le L.design.pairs L.design.selected
+    (fun w j => Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+      (p.base w.1 w.2 j)) _ (fun w => by simp [SPOT.SamplingDesign.selected, PortLayout.design])
+    (fun w j => Instance.error_le_25 _ _ (h25 _) (hκ _ _) b hre)
+  rw [hpairs] at this
+  push_cast at this
+  linarith
+
+end AtBound
 
 end TwoStage
 
