@@ -232,6 +232,12 @@ theorem msgs_pads (w : W) (ω : T.Rand) (h1 : Fin T.nE → F) :
   refine Prod.ext rfl (Prod.ext (funext fun i => ?_) rfl)
   simp [msgs, pads, repMsgsOf, view, substH, hFull, visOf]
 
+omit [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype F] [DecidableEq F] [Fintype Salt] [Fintype Seed]
+  [Fintype Hi] in
+theorem msgs_self (w : W) (ω : T.Rand) : B.msgs w ω (B.pads (ω.2.2.1 r).1) = repMsgsOf T r (T.view w ω) := by
+  refine Prod.ext rfl (Prod.ext (funext fun i => ?_) rfl)
+  simp [msgs, pads, repMsgsOf, view, hFull, visOf]
+
 /-- The run on the randomness `ω` outside repetition `r`'s pads: uniform exposed pads, the masked messages on them, and
 the rows. -/
 noncomputable abbrev run (w : W) (ω : T.Rand) : MaskedRun F (T.nE + 4) nA (RepMsgs T) :=
@@ -507,6 +513,220 @@ noncomputable def coinedReplay : BatchedReplay ((coinedOf P Tz st).T c).tab r (2
 
 theorem coinedReplay_hiding : (coinedReplay P Tz st c r).code.HidingParams :=
   ⟨show Zk.Q ≤ Zk.K_PAD by decide, fun i => pt_ne_zero i.isLt⟩
+
+/-- **Each of repetition `r`'s ten replayed rows vanishes at the honest pads**, at a `--zk` table of a setup: at every
+coin vector whose repetition-`r` outer coins aren't `1`, every valid witness whose registered values are the public
+ones, and every run. The proof is `innerOf_holds_rep_of`'s, which batches these rows and states their batch. -/
+theorem coined_rows (hwf : StmtWF st) (hS : Tz.S = stmtOf st hwf (regionsOf st)) (M : MaskSetup st)
+    (hdm : avoidsMask st = true) :
+    let C := coinedOf P Tz st
+    ∀ c (r : Fin 2), (∀ x ∈ C.rOuter c r, x ≠ 1) → ∀ w, C.Valid w → (C.T c).tab.sReg w = (C.T c).tab.pubReg →
+      ∀ ω (k : Fin (7 + 3)),
+        (rowsOf Tz st c r ((ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).2.1 r)
+          (ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).1
+          ((ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).2.2.2.2.2 r).1
+          ((ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).2.2.2.2.1 r) k).eval
+          ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm) = 0 := by
+  intro C c r hr w hw hreg ω k
+  have hE : (layOf (Tz) st).hab = (C.T c).tab.nE := by
+    show _ = padLenOf _ _ - 4
+    simp only [padLenOf, layOf, Zk.PadLayout.len, Zk.PadLayout.tw]
+    omega
+  obtain ⟨hfa, hfb, htx, hty, htw⟩ := lay_triple _ _ hE
+  have hv : (ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).2.1 r =
+      honestMasked (Tz) st c r (zWith st w ω.1) (ω.2.1.2.1 r)
+        ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm) := funext fun i => by
+    show _ + _ = _ + _
+    refine congrArg (_ + ·) ?_
+    rw [Function.comp_apply, show (padEquiv (C.T c).tab.nE).symm (Fin.castAdd 4 i) = .inl i from
+      (Equiv.symm_apply_eq _).2 (Fin.ext (by simp [padEquiv]))]
+    rfl
+  have hinner : (ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).2.2.2.2.1 r =
+      (innerEps (Tz) st c r *
+          ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+            (ix (C.T c).tab.nE (layOf (Tz) st).fa) +
+        ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+          (ix (C.T c).tab.nE (layOf (Tz) st).tx),
+       ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+          (ix (C.T c).tab.nE (layOf (Tz) st).fb) +
+        ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+          (ix (C.T c).tab.nE (layOf (Tz) st).ty)) := by
+    rw [comp_symm_lt _ _ hfa, comp_symm_lt _ _ hfb, htx, hty, comp_symm_tail _ 1 (by omega),
+      comp_symm_tail _ 2 (by omega)]
+    rfl
+  have hab : ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+        (ix (C.T c).tab.nE (layOf (Tz) st).hab) =
+      ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+          (ix (C.T c).tab.nE (layOf (Tz) st).fa) *
+        ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+          (ix (C.T c).tab.nE (layOf (Tz) st).fb) := by
+    rw [comp_symm_lt _ _ hfa, comp_symm_lt _ _ hfb,
+      show ix (C.T c).tab.nE (layOf (Tz) st).hab = ix (C.T c).tab.nE ((C.T c).tab.nE + 0) from
+        congrArg _ hE, comp_symm_tail _ 0 (by omega)]
+    rfl
+  have htw' : ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+        (ix (C.T c).tab.nE (layOf (Tz) st).tw) =
+      ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+          (ix (C.T c).tab.nE (layOf (Tz) st).tx) *
+        ((C.T c).tab.hFull (ω.2.2.1 r) ∘ (padEquiv (C.T c).tab.nE).symm)
+          (ix (C.T c).tab.nE (layOf (Tz) st).ty) := by
+    rw [htw, htx, hty, comp_symm_tail _ 1 (by omega), comp_symm_tail _ 2 (by omega), comp_symm_tail _ 3 (by omega)]
+    rfl
+  have hmS : st.m = (Tz).S.m := by rw [hS]; rfl
+  have hkS : st.c.kLog = (Tz).S.kLog := by rw [hS]; rfl
+  have hm7 : 7 ≤ (Tz).S.m := by have := (Tz).hm; omega
+  obtain ⟨hnd, hlt⟩ := maskWordsOf_ok st M.m M.mask
+  rw [hmS] at hlt
+  have hs0 : ∀ v : Fin 128, fOf (shArr (ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).1 (2 * r.val))[v.val]! = shat hm7
+      (RingSwitch.claimOf (Tz).S.m (Lincheck.lcAbClaim (Tz).S.m (Tz).S.kLog
+        (rhoF (Tz) st c r) (tsF (Tz) st c r) (c.rest.rPrime r))) (zWith st w ω.1) v := by
+    intro v
+    have h2r : 2 * r.val < Zk.RANK_POINTS := by have := r.isLt; simp only [Zk.RANK_POINTS]; omega
+    have hcl : Lincheck.lcAbClaim (Tz).S.m (Tz).S.kLog
+        (rhoF (Tz) st c r) (tsF (Tz) st c r) (c.rest.rPrime r) =
+        (claimsOf c.rest r)[0]! := by
+      rw [← hmS, ← hkS]; rfl
+    have hpt : pointsOf c.rest ⟨2 * r.val, h2r⟩ = ((claimsOf c.rest r)[0]!).x.toList.drop 1 := by
+      show ((claimsOf c.rest (if 2 * r.val < 2 then 0 else 1))[2 * r.val % 2]!).x.toList.drop 1 = _
+      rw [show 2 * r.val % 2 = 0 by omega, rep_of_lt r (2 * r.val) (by omega)]
+    have hx : (Lincheck.lcAbClaim (Tz).S.m (Tz).S.kLog
+        (rhoF (Tz) st c r) (tsF (Tz) st c r) (c.rest.rPrime r)).x.size =
+        (Tz).S.m - 6 := by
+      have := (Tz).S.hk
+      simp only [Lincheck.lcAbClaim, rhoF, tsF, Array.size_append, Array.size_reverse, Array.size_ofFn,
+        Array.size_extract]
+      omega
+    rw [RingSwitch.shat_eqWord _ _ hx, hcl, extract_one_toList, ← hpt]
+    refine Eq.trans ?_ (sHat_shat st hm7 w rfl ω.1 hnd hlt
+      (fun x => fOf (eqWord (pointsOf c.rest ⟨2 * r.val, h2r⟩) x)) v)
+    rw [shArr, getElem!_pos _ v.val (by simp), Array.getElem_ofFn]
+    unfold sHatAt
+    split
+    · rfl
+    · exact absurd h2r ‹_›
+  have hs1 : ∀ v : Fin 128, fOf (shArr (ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).1 (2 * r.val + 1))[v.val]! = shat hm7
+      (RingSwitch.claimOf (Tz).S.m (cClaim (Tz) st c r)) (zWith st w ω.1) v := by
+    intro v
+    have h2r : 2 * r.val + 1 < Zk.RANK_POINTS := by have := r.isLt; simp only [Zk.RANK_POINTS]; omega
+    have hcl : cClaim (Tz) st c r = (claimsOf c.rest r)[1]! := rfl
+    have hpt : pointsOf c.rest ⟨2 * r.val + 1, h2r⟩ = ((claimsOf c.rest r)[1]!).x.toList.drop 1 := by
+      show ((claimsOf c.rest (if 2 * r.val + 1 < 2 then 0 else 1))[(2 * r.val + 1) % 2]!).x.toList.drop 1 = _
+      rw [show (2 * r.val + 1) % 2 = 1 by omega, rep_of_lt r (2 * r.val + 1) (by omega)]
+    have hx : (cClaim (Tz) st c r).x.size = (Tz).S.m - 6 := by
+      have := (Tz).hm
+      simp only [cClaim, rF, Array.size_append, FlockLevel3.pinned_size, Array.size_ofFn]
+      omega
+    rw [RingSwitch.shat_eqWord _ _ hx, hcl, extract_one_toList, ← hpt]
+    refine Eq.trans ?_ (sHat_shat st hm7 w rfl ω.1 hnd hlt
+      (fun x => fOf (eqWord (pointsOf c.rest ⟨2 * r.val + 1, h2r⟩) x)) v)
+    rw [shArr, getElem!_pos _ v.val (by simp), Array.getElem_ofFn]
+    unfold sHatAt
+    split
+    · rfl
+    · exact absurd h2r ‹_›
+  rw [hv, hinner]
+  refine rows_honest (Tz) st c r (zWith st w ω.1) (ω.2.1.2.1 r) _ hE hmS hkS ?hw
+    (rF_ne_one _ _ c r hr) ?hA ?hB _ hs0 hs1 ?hk0 ?hL ?hT ((C.T c).tab.y1' w ω.1 ω.2.1.2.1 r)
+    (fun _ => rfl) hab htw' k
+  -- the executable statement's sizes are the table's, and the schedule's lane split
+  case hk0 =>
+    have := (Tz).hshape.2.2.1
+    have := (Tz).hmsch
+    omega
+  case hL =>
+    show 2 ^ (Tz).sch.level₀.logCols = _
+    have := (Tz).hshape.2.2.1
+    have := (Tz).hmsch
+    rw [Accounting.Schedule.level₀]
+    congr 1
+    omega
+  -- the prover's table `z = (w, u)` satisfies the statement
+  case hw =>
+    have key : ∀ (S' : Statement) (_ : S' = stmtOf st hwf (regionsOf st)) (w : Witness S'.m), S'.Satisfies w →
+        S'.Satisfies (zWith st w ω.1) := by
+      intro S' hS' w hw
+      subst hS'
+      exact satisfies_zWith st hwf (regionsOf st) M.m M.mask (maskIsolated_of_layout st hwf (maskLayout_of M hdm))
+        w hw ω.1 rfl
+    exact key _ hS w hw
+  -- the clear `final_a`, `final_b` are the `a`, `b` claims at the zerocheck's coins
+  case hA =>
+    exact finalA_holds _ (six_le _) _ _ _ _ (fun i => by rw [aT, dite_eq_left i.isLt]) _ _ _
+  case hB =>
+    exact finalB_holds _ (six_le _) _ _ _ _ (fun i => by rw [bT, dite_eq_left i.isLt]) _ _ _
+  -- the masked claims' `ŝ` is the honest `shat` at the replay's claims, and the opening's target is `Σ_y f(y)·b(y)`
+  -- the opening's target is `Σ_y f(y)·b(y)`: ring switching claim by claim (`recombine_sum`)
+  case hT =>
+    have hrec : ∀ k : Fin (2 + 2 * st.regions.size),
+        recombine execArith (swAt (Tz) st c r (ZK.Table.View.pre (C.T c).tab ((C.T c).tab.view w ω)).1 k.val) (fun i => fOf (c.rest.rpp r k i)) =
+        ∑ y' : Fin (2 ^ ((Tz).S.m - 7)), wordOf (zWith st w ω.1) y'.val *
+          Model.phi execArith (fun i => fOf (c.rest.rpp r k i)) (Model.eqAt (claimX (Tz) st c r k.val) y'.val) := by
+      intro k
+      refine recombine_sum execArith execArith_correct hm7 _ _ (wordOf_bits hm7 (zWith st w ω.1)) _ _
+        (fun v => ?_) _
+      rcases k with ⟨k, hk⟩
+      by_cases h0 : k = 0
+      · subst h0
+        have h := hs0 v
+        rw [shArr, getElem!_pos _ v.val (by simp), Array.getElem_ofFn] at h
+        unfold swAt
+        rw [ite_eq_left rfl]
+        refine h.trans (Finset.sum_congr rfl fun y' _ => ?_)
+        congr 2
+        funext j
+        unfold claimX
+        rw [ite_eq_left rfl]
+        exact abTail _ _ c r hmS hkS (j.val + 1) (by omega)
+      by_cases h1 : k = 1
+      · subst h1
+        have h := hs1 v
+        rw [shArr, getElem!_pos _ v.val (by simp), Array.getElem_ofFn] at h
+        unfold swAt
+        rw [ite_eq_right h0, ite_eq_left rfl]
+        refine h.trans (Finset.sum_congr rfl fun y' _ => ?_)
+        congr 2
+        funext j
+        unfold claimX
+        rw [ite_eq_right h0, ite_eq_left rfl]
+        exact cTail _ _ c r hmS (j.val + 1) (by omega)
+      have h2 : k - 2 < 2 * st.regions.size := by omega
+      unfold swAt
+      rw [ite_eq_right h0, ite_eq_right h1]
+      show dite _ _ _ = _
+      rw [dite_eq_left h2]
+      refine (congrFun (congrFun hreg ⟨k - 2, h2⟩) v).symm.trans ?_
+      show (∑ x : Fin (2 ^ ((Tz).S.m - 7)), _) = _
+      refine Finset.sum_congr rfl fun x _ => ?_
+      rw [claimX_region _ _ c r k (by omega) h2 hmS]
+      by_cases hx : x.val ∈ maskWordsOf st
+      · have h0 := regions_off_of_words M.m (avoidsMask_words hdm) c.rest.link ⟨k - 2, h2⟩ x.val hx
+        rw [h0, fOf_zero, zero_mul]
+        show fOf (eqWord (regionPtOf st c.rest.link ⟨k - 2, h2⟩) x.val) * _ = 0
+        rw [h0, fOf_zero, zero_mul]
+      · refine congrArg (fOf (eqWord (regionPtOf st c.rest.link ⟨k - 2, h2⟩) x.val) * ·) ?_
+        have hz := zWith_off st hm7 w rfl ω.1 x v hx
+        rw [castF_eq]
+        unfold wordBit
+        rw [dite_eq_left (show 128 * x.val + v.val < 2 ^ _ from (addr128 hm7 x v).isLt)]
+        exact congrArg (fun b : ZMod 2 => ((b.val : ℕ) : FlockLevel3.GF128)) hz.symm
+    unfold openT
+    refine (Finset.sum_congr rfl fun k _ => congrArg (fOf (c.rest.rsGamma r k) * ·) (hrec k)).trans ?_
+    exact sum_swap_mul (fun k => fOf (c.rest.rsGamma r k)) (wordOf (zWith st w ω.1))
+      (fun k y' => Model.phi execArith (fun i => fOf (c.rest.rpp r k i))
+        (Model.eqAt (claimX (Tz) st c r k.val) y'))
+
+/-- **`RowsVanish` at the executable's table**: at a setup's table, a coin vector whose repetition-`r` outer coins
+aren't `1` and a valid witness whose registered values are the public ones. -/
+theorem coinedReplay_rowsVanish (hwf : StmtWF st) (hS : Tz.S = stmtOf st hwf (regionsOf st)) (M : MaskSetup st)
+    (hdm : avoidsMask st = true) (hr : ∀ x ∈ (coinedOf P Tz st).rOuter c r, x ≠ 1) (w : Witness Tz.S.m)
+    (hw : (coinedOf P Tz st).Valid w)
+    (hreg : ((coinedOf P Tz st).T c).tab.sReg w = ((coinedOf P Tz st).T c).tab.pubReg) :
+    (coinedReplay P Tz st c r).RowsVanish w := by
+  intro ω k
+  have h := coined_rows P Tz st hwf hS M hdm c r hr w hw hreg ω (Fin.castAdd 3 k)
+  rw [rowsOf_split, Fin.append_left] at h
+  rw [(coinedReplay P Tz st c r).msgs_self w ω]
+  exact h
 
 /-- **Repetition `r` of the executable's table, read as a VEIL masked run**, at a coin vector with the table's
 parameter conditions and a witness whose registered values are the public ones and whose pads satisfy the batched
