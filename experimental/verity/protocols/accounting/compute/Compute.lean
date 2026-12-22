@@ -1,56 +1,66 @@
 import verity.protocols.Composition
+import verity.protocols.proof.Sampling
 
-/-! Compute accounting with one batch of PoUW and one two-stage SPOT
-sample. The parent fixes the batch before either challenge. -/
+/-! Nominate positions for PoUW. Each position needs a set of stage-one
+    blocks. A sampling design can check several children of each block. -/
 set_option autoImplicit false
 namespace Verity.Compute
 
-/-- Each position identifies one candidate bit. The verifier checks
-its prerequisites against the declaration. Each stage-one block has
-the same number of stage-two blocks in this sampling design. -/
 structure Batch (Pos Block : Type) where
   positions : List Pos
   needs : Pos → List Block
-  children : Nat
 
-variable {Pos Block : Type}
-
-/-- Sample a row uniformly, then one common child index uniformly
-after the inputs and outputs for all children in that row are fixed. -/
-def Batch.stageOne (b : Batch Pos Block) : List (List Block) :=
-  b.positions.map b.needs
-
-/-- SPOT counts surviving positions. Their joint computational value
-    is a separate claim about the construction on a family of inputs. -/
 structure Target where
   minSurvivors : Nat
-  maxUndetected : Nat
+  error : ErrorRate
 
-/-- A deficit loses at least n + 1 - minSurvivors positions. Each
-    lost position forces detection on at least one of the n*d pairs. -/
-def sufficient (n children : Nat) (t : Target) : Bool :=
-  let pairs := n * children
-  decide (0 < children ∧ 0 < t.minSurvivors ∧ t.minSurvivors ≤ n ∧
-    t.maxUndetected < pairs ∧ pairs + t.minSurvivors ≤ t.maxUndetected + n + 1)
+variable {Pos R Block : Type}
+
+/-- One uniform position, then the same uniform child index in every
+    prerequisite. This is one choice of design. -/
+def Batch.uniform (b : Batch Pos Block) (n : Nat) : SamplingDesign Pos (Fin n) Block :=
+  ⟨b.positions, List.finRange n, b.needs, fun _ => n, fun _ r _ => [r]⟩
+
+/-- The first challenge picks a nominated position. Its prerequisites
+    are exactly the blocks selected by stage one. -/
+def nominations (s : SamplingDesign Pos R Block) : Batch Pos Block := ⟨s.first,s.stageOne⟩
+
+-- Uniform designs need no sorting.
+def sortedCounts (xs : List Nat) :=
+  if xs.all (· == xs.headD 0) then xs else xs.mergeSort
+
+/-- Worst case for a deficit of at least n + 1 - m positions. Sum the
+    guarantees of the least detectable positions, counting each once. -/
+def maxPositive (s : SamplingDesign Pos R Block) (m : Nat) : Nat :=
+  let n := s.first.length
+  let counts := sortedCounts (s.first.map s.minDetections)
+  n * s.second.length - (counts.take (n + 1 - m)).sum
+
+/-- This specialization identifies first challenges with distinct
+    positions. A sampling weight can never create another position. -/
+def sufficient [DecidableEq Pos] (s : SamplingDesign Pos R Block) (t : Target) : Bool :=
+  let n := s.first.length
+  let total := n * s.second.length
+  t.error.valid && s.first.Nodup && s.first.all (fun a =>
+    !(s.stageOne a).isEmpty && (s.stageOne a).all (fun b => 0 < s.children b)) &&
+    decide (0 < total ∧ 0 < t.minSurvivors ∧ t.minSurvivors ≤ n ∧
+    maxPositive s t.minSurvivors ≤ t.error.allowance total)
 
 end Verity.Compute
 
 namespace Rounds
-open Verity.Compute
+open Verity Verity.Compute
 
-/-- One open input, the same declaration as SPOT. The supplied PoUW
-protocol checks the whole batch and returns one verifier bit. Recognition
-checks the positions and their dependencies, including shared I/O.
-Distinct identifiers alone cannot establish distinct work. -/
-def computeAccounting {I : Inputs} {Pos Block : Type} [DecidableEq Pos]
+/-- Recognition ties the nominations and their prerequisites to the
+    declaration. SPOT must run the same design with the stated challenges. -/
+def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
     (v : Party) (pouw : List Pos → Protocol I)
-    (recognise : Message → Batch Pos Block → Bool)
-    (b : Batch Pos Block) (t : Target) : Except String (Protocol I) := do
-  unless sufficient b.positions.length b.children t do throw "insufficient compute coverage"
-  unless b.positions.Nodup && b.stageOne.all (!·.isEmpty) do throw "invalid compute nominations"
-  let work := pouw b.positions
+    (recognise : Message → SamplingDesign Pos R Block → Bool)
+    (s : SamplingDesign Pos R Block) (t : Target) : Except String (Protocol I) := do
+  unless sufficient s t do throw "insufficient compute coverage"
+  let work := pouw s.first
   unless work.outputs.length == 1 do throw "expected one PoUW verdict"
-  let check := verdict (I := I) v [0] fun xs => xs.head?.any fun d => recognise d b
+  let check := verdict (I := I) v [0] fun xs => xs.head?.any fun d => recognise d s
   (work ++ [check]).conjunction v 1
 
 end Rounds
