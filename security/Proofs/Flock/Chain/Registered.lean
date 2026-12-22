@@ -1,5 +1,6 @@
 import Proofs.Flock.Chain.RunPremises
 import evidence.Constructions.Flock.Spot
+import evidence.Constructions.Flock.Reading
 import Proofs.Flock.Claims.Complete.Json.Stmt
 import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
 
@@ -135,6 +136,18 @@ theorem Premises.same_circuit {s s' : Verity.Flock.Argument.Setting} {t t' : Stm
     (setupHidden_of_plain P'.tags.hidden P'.tags.hm96 P'.count P'.setup).1
   rw [tags, circuit, tables] at h
   exact table_circuit P.table P'.table (Except.ok.inj (h.symm.trans h'))
+
+/-- **`Selects.wiring` and `Selects.rows` at a registered table**: a table with the wiring and rows of a table
+whose layout the verifier accepts has its chain's wiring, and its rows are the chain's three. -/
+theorem rows_of_registered {t tb : Table} {L : Verity.Security.Sampled.PortLayout (t.chain.circuit (2 * (t.population / 2)))}
+    (registered : t.layout = .ok L) (wiring : tb.wiring = t.wiring) (rows : tb.rows = t.rows) :
+    tb.wiring = t.chain.wiring ∧
+      tb.rows.map (·.gates) =
+        [(List.range t.chain.first).map (· + 1), (t.rows.map (·.gates)).getD 1 [], t.chain.out.toList] := by
+  obtain ⟨-, -, -, r, hr, -⟩ := Verity.Flock.Argument.Table.layout_eq registered
+  refine ⟨wiring, ?_⟩
+  rw [rows, hr]
+  rfl
 
 set_option maxHeartbeats 2000000 in
 /-- The population a decoded sample holds is its `population` field. -/
