@@ -88,7 +88,7 @@ theorem related (w : Bool) (ρ₁ : Bool × Bool) (ρ₂ : Bool) (k : Fin 2) :
   simp only [design, honest, relation]
   split <;> simp
 
-theorem independent : Independent tapes stages [()] [()] := by
+theorem independent : Independent tapes stages [()] (fun _ => [()]) := by
   unfold Independent
   decide
 

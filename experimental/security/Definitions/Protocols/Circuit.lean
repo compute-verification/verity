@@ -58,7 +58,7 @@ def Holds (eval : ∀ {n}, Op n → Bits n → Bool) (w : s.Witness) : Prop :=
 /-- The witness reads every port as the reference assignment does. A
     caller relating several proofs fixes the reference before the
     challenge that selects them. -/
-def Follows (w : s.Witness) (reference : D.Trace) : Prop :=
+def Reads (w : s.Witness) (reference : D.Trace) : Prop :=
   ∀ i : Fin s.ports.length, (s.ports.get i).1.read w.trace = (s.ports.get i).1.read reference
 
 end CircuitStatement

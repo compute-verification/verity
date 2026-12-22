@@ -5,9 +5,13 @@ import evidence.Examples.Circuit
     commitment that binds one bit. The base argument sends its witness:
     it is knowledge sound with no error and one rerun. For every prover,
     either the block is correct at the extracted stage-one trace or at
-    most one of the two sample pairs is accepted. Then one example for
-    each hypothesis of `two_stage_sound` where, without it, the conclusion
-    is false. -/
+    most one of the two sample pairs is accepted. Then examples where,
+    without one hypothesis of `two_stage_sound`, the conclusion is false:
+    the target's check, each field of the refinement, the tables and
+    knowledge soundness. The tables' two fields are refuted together,
+    since each alone can be met by changing the table. That the design
+    selects exactly the needed blocks has no example: it only says which
+    protocol the theorem is about. -/
 set_option autoImplicit false
 namespace Verity.Examples.SpotArgument
 open Security Security.Sampled Compute PoUW
@@ -311,38 +315,16 @@ open Classical in
 theorem sound (P : SpotProver) :
     ∃ E : CircuitStatement two padded → Unit → Extractor Unit (Option Opening) Opening,
       (∀ s σ (o : Unit → Option Opening), (E s σ).reruns o ≤ 1) ∧
-      hits runs (fun u => accepted P u ∧ ∃ j ∈ batch.needs u.1.1,
-          ¬Explained two eval padded (fun _ => parent) (fun _ => child) (reading P.first P.second).ports
-            ((extracted P E).first [((), ())] (one P.first))
-            ((extracted P E).second [((), ())] (one P.first) (later P.second)) u.1 j) = 0 ∧
+      (extracted P E).unexplained (fun _ => parent) [((), ())] (one P.first) (later P.second) (accepted P) = 0 ∧
       (1 ≤ (credited batch.positions batch.needs fun j => decide (incorrect two eval
           (fun g => some ((extracted P E).first [((), ())] (one P.first) g)) (fun _ => parent) j)).length ∨
         hits runs (accepted P) ≤ 1) := by
-  obtain ⟨E, fast, β, small, explained, survive⟩ := two_stage_sound (b := batch) (t := target)
+  obtain ⟨E, fast, bounded⟩ := two_stage_sound (b := batch) (t := target)
     (trials := [((), ())]) (ε := fun _ _ => 0) (Reveal.sound relation) design () (fun _ _ => rfl) P
     (reading P.first P.second) (refinement P.first P.second) (tables P.first P.second)
-  obtain ⟨pairs, clean⟩ := (extracted P E).bound (trials := [((), ())])
-    (binding (extracted P E) (single _ _) _) (one P.first) (later P.second)
-  have small : β * β ≤ ((one P.first).length + (batch.positions.map fun i => (later P.second i).length).sum) *
-      (extracted P E).pairs [((), ())] (one P.first) (later P.second) := small
-  have conflicts : hits runs (fun u => ∃ e ∈ one P.first ++ later P.second u.1.1,
-      (extracted P E).unbound [u] e) = 0 :=
-    hits.zero _ fun u mem ⟨e, _, c⟩ => clean u mem e c
-  have zero : β = 0 := by
-    rw [pairs, Nat.mul_zero] at small
-    exact (Nat.mul_eq_zero.mp (Nat.le_zero.mp small)).elim id id
-  have explained : hits runs (fun u => accepted P u ∧ ∃ j ∈ batch.needs u.1.1,
-      ¬Explained two eval padded (fun _ => parent) (fun _ => child) (reading P.first P.second).ports
-        ((extracted P E).first [((), ())] (one P.first))
-        ((extracted P E).second [((), ())] (one P.first) (later P.second)) u.1 j) ≤
-      0 + hits runs (fun u => ∃ e ∈ one P.first ++ later P.second u.1.1, (extracted P E).unbound [u] e) + β :=
-    explained
-  have survive : 1 ≤ (credited batch.positions batch.needs fun j => decide (incorrect two eval
-      (fun g => some ((extracted P E).first [((), ())] (one P.first) g)) (fun _ => parent) j)).length ∨
-      hits runs (accepted P) ≤ 1 * 1 + 0 +
-        hits runs (fun u => ∃ e ∈ one P.first ++ later P.second u.1.1, (extracted P E).unbound [u] e) + β :=
-    survive
-  rw [conflicts, zero] at explained survive
+  have bounded : (extracted P E).Bounded (fun _ => parent) target [((), ())] (one P.first) (later P.second)
+      (accepted P) 0 := bounded
+  obtain ⟨explained, survive⟩ := bounded.of_binding (binding (extracted P E) (single _ _) _)
   exact ⟨E, fast, Nat.le_zero.mp explained, survive⟩
 
 /-- The trace with input a, middle b and output c, under no randomness. -/
@@ -399,35 +381,21 @@ theorem honest_survives :
 /-- Input true and output false. -/
 def wrong : Bits 2 × Bits 2 := (bit true, bit false)
 
-open Classical in
 /-- The conclusion of `two_stage_extracted` on the wrong commitments, for
     a target, a table of stage-two entries, extracted witnesses and a
     verdict, under one trial. -/
-def Conclusion (t : Target) (late : Unit → List (Entry two.Gate 2)) (x : Extracted batch Unit two padded eval)
+abbrev Conclusion (t : Target) (late : Unit → List (Entry two.Gate 2)) (x : Extracted batch Unit two padded eval)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Prop :=
-  ∃ β : Nat,
-    β * β ≤ ((one wrong).length + (batch.positions.map fun i => (late i).length).sum) *
-      x.pairs [()] (one wrong) late ∧
-    hits (batch.joint [()]) (fun u => accepted u ∧ ∃ j ∈ batch.needs u.1.1,
-        ¬Explained two eval padded (fun _ => parent) x.child x.ports (x.first [()] (one wrong))
-          (x.second [()] (one wrong) late) u.1 j) ≤
-      hits (batch.joint [()]) (fun u => accepted u ∧ ∃ j ∈ batch.needs u.1.1, x.witness u.1 u.2 j = none)
-        + hits (batch.joint [()]) (fun u => ∃ e ∈ one wrong ++ late u.1.1, x.unbound [u] e) + β ∧
-    (t.minSurvivors ≤ (credited batch.positions batch.needs fun j =>
-        decide (incorrect two eval (fun g => some (x.first [()] (one wrong) g)) (fun _ => parent) j)).length ∨
-      hits (batch.joint [()]) accepted ≤ [()].length * t.maxUndetected
-        + hits (batch.joint [()]) (fun u => accepted u ∧ ∃ j ∈ batch.needs u.1.1, x.witness u.1 u.2 j = none)
-        + hits (batch.joint [()]) (fun u => ∃ e ∈ one wrong ++ late u.1.1, x.unbound [u] e) + β)
+  x.Bounded (fun _ => parent) t [()] (one wrong) late accepted (x.lost [()] accepted)
 
-/-- It is the conclusion: `two_stage_extracted` proves it from a
-    refinement and tables over the wrong commitments. -/
+/-- `two_stage_extracted` proves it from a refinement and tables over the
+    wrong commitments. -/
 theorem conclusion {t : Target} (x : Extracted batch Unit two padded eval)
     (ρ : Refinement batch t two (fun _ => parent) x.child x.ports)
     (T : Tables batch two (fun _ => parent) x.ports) (stageOne : T.one = one wrong)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Conclusion t T.two x accepted := by
   have := two_stage_extracted x T [()] accepted ρ
-  rw [stageOne] at this
-  exact this
+  rwa [stageOne] at this
 
 /-- The block is incorrect at every trace with input true and output
     false. -/
@@ -453,15 +421,9 @@ theorem refute (t : Target) (late : Unit → List (Entry two.Gate 2)) (x : Extra
     (kept : ∀ u, accepted u → ∀ j, x.witness u.1 u.2 j ≠ none)
     (positive : 0 < t.minSurvivors) (many : t.maxUndetected < hits (batch.joint [()]) accepted) :
     ¬Conclusion t late x accepted := by
-  rintro ⟨β, small, -, survive⟩
-  obtain ⟨pairs, clean⟩ := x.bound (trials := [()]) (binding x single _) (one wrong) late
-  have zero : β = 0 := by
-    rw [pairs, Nat.mul_zero] at small
-    exact (Nat.mul_eq_zero.mp (Nat.le_zero.mp small)).elim id id
-  have conflicts : hits (batch.joint [()]) (fun u => ∃ e ∈ one wrong ++ late u.1.1, x.unbound [u] e) = 0 :=
-    hits.zero _ fun u mem ⟨e, _, c⟩ => clean u mem e c
-  have lost : hits (batch.joint [()]) (fun u => accepted u ∧ ∃ j ∈ batch.needs u.1.1, x.witness u.1 u.2 j = none) = 0 :=
-    hits.zero _ fun u _ ⟨ok, j, _, gone⟩ => kept u ok j gone
+  intro bounded
+  obtain ⟨-, survive⟩ := bounded.of_binding (binding x single _)
+  have lost : x.lost [()] accepted = 0 := hits.zero _ fun u _ ⟨ok, j, _, gone⟩ => kept u ok j gone
   have unique (g : two.Gate) (e : Entry two.Gate 2) (he : e ∈ one wrong) (hg : e.1.gates = [g]) :
       ∀ e' ∈ one wrong, g ∈ e'.1.gates → e' = e := fun e' he' hg' =>
     separate wrong (fun _ => bit false) () e' (List.mem_append_left _ he') e (List.mem_append_left _ he) g hg'
@@ -477,7 +439,7 @@ theorem refute (t : Target) (late : Unit → List (Entry two.Gate 2)) (x : Extra
       simp [credited, batch]
       exact incorrect_parent _ first0 first2
     omega
-  · rw [lost, conflicts, zero] at rare
+  · rw [lost] at rare
     simp only [List.length_cons, List.length_nil] at rare
     omega
 
@@ -726,15 +688,8 @@ open Classical in
 theorem without_apart :
     (∀ j g, g.val ≠ 0 ↔ ∃ k, overlap.child j k g) ∧
     ¬(∀ j k l g, overlap.child j k g → overlap.child j l g → k = l) ∧
-    ¬∃ β : Nat, β * β ≤ 4 * overlap.pairs [()] [(port h0, bit true), (port h3, bit true)]
-        (fun _ => [(port h1, bit true), (port h2, bit true)]) ∧
-      (target.minSurvivors ≤ (credited batch.positions batch.needs fun j => decide (incorrect three eval
-          (fun g => some (overlap.first [()] [(port h0, bit true), (port h3, bit true)] g))
-          (fun _ g => g.val ≠ 0) j)).length ∨
-        hits (batch.joint [()]) (fun _ => True) ≤ [()].length * target.maxUndetected
-          + hits (batch.joint [()]) (fun u => True ∧ ∃ j ∈ batch.needs u.1.1, overlap.witness u.1 u.2 j = none)
-          + hits (batch.joint [()]) (fun u => ∃ e ∈ [(port h0, bit true), (port h3, bit true)] ++
-              [(port h1, bit true), (port h2, bit true)], overlap.unbound [u] e) + β) := by
+    ¬overlap.Bounded (fun _ g => g.val ≠ 0) target [()] [(port h0, bit true), (port h3, bit true)]
+      (fun _ => [(port h1, bit true), (port h2, bit true)]) (fun _ => True) (overlap.lost [()] fun _ => True) := by
   have single : ∀ w j, ∀ e ∈ overlap.ports w j, ∃ g, e.1.gates = [g] := by
     intro w j e he
     simp only [overlap] at he
@@ -752,17 +707,9 @@ theorem without_apart :
       simp only [overlap] at hk
       split at hk <;> omega
   · exact absurd (apart () 0 1 h2 (.inr rfl) (.inl rfl)) (by decide)
-  rintro ⟨β, small, survive⟩
-  obtain ⟨pairs, clean⟩ := overlap.bound (trials := [()]) (binding overlap single _)
-    [(port h0, bit true), (port h3, bit true)] fun _ => [(port h1, bit true), (port h2, bit true)]
-  have zero : β = 0 := by
-    rw [pairs, Nat.mul_zero] at small
-    exact (Nat.mul_eq_zero.mp (Nat.le_zero.mp small)).elim id id
-  have conflicts : hits (batch.joint [()]) (fun u => ∃ e ∈ [(port h0, bit true), (port h3, bit true)] ++
-      [(port h1, bit true), (port h2, bit true)], overlap.unbound [u] e) = 0 :=
-    hits.zero _ fun u mem ⟨e, _, c⟩ => clean u mem e c
-  have lost : hits (batch.joint [()]) (fun u => True ∧ ∃ j ∈ batch.needs u.1.1, overlap.witness u.1 u.2 j = none) = 0 :=
-    hits.zero _ fun u _ ⟨_, j, _, gone⟩ => (nomatch gone)
+  intro bounded
+  obtain ⟨-, survive⟩ := bounded.of_binding (binding overlap single _)
+  have lost : overlap.lost [()] (fun _ => True) = 0 := hits.zero _ fun u _ ⟨_, j, _, gone⟩ => (nomatch gone)
   have first0 : overlap.first [()] [(port h0, bit true), (port h3, bit true)] h0 = true :=
     first_shown overlap single List.mem_cons_self rfl
       (fun e' he' hg' => by
@@ -799,7 +746,7 @@ theorem without_apart :
       exact bad
     rw [none] at enough
     exact absurd enough (by decide)
-  · rw [lost, conflicts, zero, both_accepted] at rare
+  · rw [lost, both_accepted] at rare
     exact absurd rare (by decide)
 
 /-! ### A knowledge-sound base argument -/
@@ -817,7 +764,7 @@ theorem no_witness (a : (⟨child 1, ports wrong (bit false) 1⟩ : CircuitState
 
 /-- With a base verifier that accepts every transcript, the prover of
     the wrong commitments is accepted on both runs. Whatever the
-    extractor, the first bound of `two_stage_sound` fails at knowledge
+    extractor, the conclusion of `two_stage_sound` fails at knowledge
     error zero: the run that selects the second child is accepted and
     unexplained, with no conflict and no collision to charge. -/
 theorem without_knowledge (E : CircuitStatement two padded → Unit → Extractor Unit Unit Opening) :
@@ -825,24 +772,9 @@ theorem without_knowledge (E : CircuitStatement two padded → Unit → Extracto
     let accepted := fun u : (Unit × Fin 2) × (Unit × Unit) => Sampled.accepts design (fun _ (_ : Unit) => True) ()
       (Sampled.run design (fun (_ _ : Unit) _ => ()) ⟨wrong, fun _ => bit false, fun _ _ _ => ()⟩
         (Sampled.verifier (fun _ : Unit => ()) (u.1.1, u.1.2, u.2.1)) ())
-    ¬∃ β : Nat,
-      β * β ≤ ((one wrong).length + (batch.positions.map fun i => (later (fun _ => bit false) i).length).sum) *
-        y.pairs [((), ())] (one wrong) (later fun _ => bit false) ∧
-      hits runs (fun u => accepted u ∧ ∃ j ∈ batch.needs u.1.1,
-          ¬Explained two eval padded (fun _ => parent) (fun _ => child) (reading wrong fun _ => bit false).ports
-            (y.first [((), ())] (one wrong)) (y.second [((), ())] (one wrong) (later fun _ => bit false)) u.1 j) ≤
-        0 + hits runs (fun u => ∃ e ∈ one wrong ++ later (fun _ => bit false) u.1.1, y.unbound [u] e) + β := by
-  intro y accepted
-  rintro ⟨β, small, explained⟩
-  obtain ⟨pairs, clean⟩ := y.bound (trials := [((), ())])
-    (binding y (single wrong fun _ => bit false) _)
-    (one wrong) (later fun _ => bit false)
-  have zero : β = 0 := by
-    rw [pairs, Nat.mul_zero] at small
-    exact (Nat.mul_eq_zero.mp (Nat.le_zero.mp small)).elim id id
-  have conflicts : hits runs (fun u => ∃ e ∈ one wrong ++ later (fun _ => bit false) u.1.1, y.unbound [u] e) = 0 :=
-    hits.zero _ fun u mem ⟨e, _, c⟩ => clean u mem e c
-  rw [conflicts, zero] at explained
+    ¬y.Bounded (fun _ => parent) target [((), ())] (one wrong) (later fun _ => bit false) accepted 0 := by
+  intro y accepted bounded
+  obtain ⟨explained, -⟩ := bounded.of_binding (binding y (single wrong fun _ => bit false) _)
   refine absurd (List.countP_eq_zero.mp (Nat.le_zero.mp explained) (((), 1), ((), ())) (by decide)) ?_
   simp only [decide_eq_true_eq, Classical.not_not]
   exact ⟨(Sampled.accepts_run _ _ _ _ _ _).mpr fun _ _ => trivial, (), List.mem_singleton_self _,

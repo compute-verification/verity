@@ -28,7 +28,7 @@ def Holds.collision {u : s.Witness} {w : s'.Witness} (hu : s.Holds eval u) (hw :
 /-- A witness that follows the reference shows SPOT's local correctness
     at the reference's values, once every boundary gate is in a port. -/
 theorem Holds.locally_correct {w : s.Witness} (h : s.Holds eval w) {reference : D.Trace}
-    (follows : s.Follows w reference)
+    (follows : s.Reads w reference)
     (ported : ∀ g, D.boundary s.inside g → ∃ i : Fin s.ports.length, g ∈ (s.ports.get i).1.gates) :
     LocallyCorrect D eval (fun g => some (reference g)) s.inside := by
   refine ⟨w.trace, fun g edge => ?_, h.1⟩
@@ -46,7 +46,7 @@ theorem Holds.evaluates {w : s.Witness} (h : s.Holds eval w) (all : ∀ g, s.ins
     witnesses that read the ports alike have the same trace. Otherwise
     `Holds.collision` applies to the port they read differently. -/
 theorem Holds.unique {u w : s.Witness} (hu : s.Holds eval u) (hw : s.Holds eval w)
-    (alike : s.Follows u w.trace) (all : ∀ g, s.inside g)
+    (alike : s.Reads u w.trace) (all : ∀ g, s.inside g)
     (inputs : ∀ g, D.computed g = false → ∃ i : Fin s.ports.length, g ∈ (s.ports.get i).1.gates) :
     u.trace = w.trace := by
   rw [← hu.evaluates all, ← hw.evaluates all]

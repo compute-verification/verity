@@ -73,18 +73,9 @@ open Classical in
     statement s, at most ε P s of the trials (base coins and extractor
     seed) are accepted without the extractor returning a related witness.
 
-    Then, over all sample pairs and all trials, with the extracted traces
-    of `Extracted.first` and `Extracted.second` as references:
-
-    * the runs SPOT accepts with a needed block unexplained are at most
-      the sum of ε over the sample pairs and their needed blocks, the runs
-      unbound alone at an entry, and β;
-    * either at least `minSurvivors` positions survive the blocks that are
-      incorrect at the extracted stage-one trace, or the accepted runs are
-      at most `maxUndetected` for each trial and the same three terms.
-
-    β² is at most the number of entries times the ordered pairs of runs
-    that together are unbound at an entry. The extracted stage-one trace
+    Then, over all sample pairs and all trials, `Extracted.Bounded` holds
+    of what the extractor returns, with the sum of ε over the sample pairs
+    and their needed blocks charged to the argument. The extracted stage-one trace
     is fixed by the prover and the extractor and reads no challenge. A run
     knows it when every witness extracted on that run reads each listed
     stage-one entry as it does: the β term counts the runs that do not.
@@ -112,34 +103,19 @@ theorem two_stage_sound {b : Batch Pos Block} {t : Target} {D : CircuitDescripti
         baseRun (p.base w.1 w.2 j) (baseVerifier c) (d.statement x p.first w.1 (p.second w.1) w.2 j)
       let accepted := fun u : (Pos × Fin b.children) × (Coins × Seed) =>
         accepts d ok x (run d baseRun p (verifier baseVerifier (u.1.1, u.1.2, u.2.1)) x)
-      let knowledge := (b.samples.map fun w => ((b.needs w.1).map fun j =>
-        ε (p.base w.1 w.2 j) (d.statement x p.first w.1 (p.second w.1) w.2 j)).sum).sum
-      let alone := hits (b.joint trials) fun u => ∃ e ∈ tables.one ++ tables.two u.1.1, y.unbound [u] e
-      ∃ β : Nat,
-        β * β ≤ (tables.one.length + (b.positions.map fun i => (tables.two i).length).sum) *
-          y.pairs trials tables.one tables.two ∧
-        hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1,
-            ¬Explained D eval commit parent read.child read.ports (y.first trials tables.one)
-              (y.second trials tables.one tables.two) u.1 j) ≤ knowledge + alone + β ∧
-        (t.minSurvivors ≤ (credited b.positions b.needs fun j =>
-            decide (incorrect D eval (fun g => some (y.first trials tables.one g)) parent j)).length ∨
-          hits (b.joint trials) accepted ≤ trials.length * t.maxUndetected + knowledge + alone + β) := by
+      y.Bounded parent t trials tables.one tables.two accepted
+        (b.samples.map fun w => ((b.needs w.1).map fun j =>
+          ε (p.base w.1 w.2 j) (d.statement x p.first w.1 (p.second w.1) w.2 j)).sum).sum := by
   obtain ⟨E, fast, sound⟩ := base
   refine ⟨E, fast, ?_⟩
-  intro y accepted knowledge alone
-  obtain ⟨β, small, explained, survive⟩ := two_stage_extracted y tables trials accepted ρ
-  have lost : hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1, y.witness u.1 u.2 j = none) ≤
-      knowledge := by
-    unfold Batch.joint
-    rw [hits.rows]
-    refine sum_le _ fun w _ => Nat.le_trans (hits.mono trials fun r h => ?_)
-      (hits.union trials (b.needs w.1) _ _ fun j _ => sound (p.base w.1 w.2 j) _)
-    obtain ⟨good, j, hj, none⟩ := h
-    exact ⟨j, hj, (accepts_run d baseRun ok p _ x).mp good j (by rw [needs]; exact hj),
-      fun ⟨a, found, related⟩ => read.extracted_none E _ none ⟨a, found, related⟩⟩
-  refine ⟨β, small, Nat.le_trans explained (Nat.add_le_add_right (Nat.add_le_add_right lost _) _), ?_⟩
-  rcases survive with enough | rare
-  · exact .inl enough
-  · exact .inr (by omega)
+  intro y accepted
+  refine (two_stage_extracted y tables trials accepted ρ).mono ?_
+  unfold Extracted.lost Batch.joint
+  rw [hits.rows]
+  refine sum_le _ fun w _ => Nat.le_trans (hits.mono trials fun r h => ?_)
+    (hits.union trials (b.needs w.1) _ _ fun j _ => sound (p.base w.1 w.2 j) _)
+  obtain ⟨good, j, hj, none⟩ := h
+  exact ⟨j, hj, (accepts_run d baseRun ok p _ x).mp good j (by rw [needs]; exact hj),
+    fun ⟨a, found, related⟩ => read.extracted_none E _ none ⟨a, found, related⟩⟩
 
 end Verity.Security.Sampled

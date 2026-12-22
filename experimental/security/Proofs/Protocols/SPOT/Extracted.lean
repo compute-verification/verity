@@ -69,7 +69,7 @@ def Explained {children : Nat} (D : CircuitDescription Op) (eval : ∀ {n}, Op n
     (child : Block → Fin children → D.Gate → Prop) (ports : Pos × Fin children → Block → Ports D.Gate width)
     (first : D.Trace) (second : Pos → D.Trace) (w : Pos × Fin children) (j : Block) : Prop :=
   ∃ a : (⟨child j w.2, ports w j⟩ : CircuitStatement D commit).Witness,
-    CircuitStatement.Holds _ eval a ∧ CircuitStatement.Follows _ a (refine D (parent j) first (second w.1))
+    CircuitStatement.Holds _ eval a ∧ CircuitStatement.Reads _ a (refine D (parent j) first (second w.1))
 
 /-- What the selection must satisfy for sampling to count: the target's
     check passes, the children partition each block, and every statement
@@ -209,6 +209,37 @@ noncomputable def pairs (trials : List R) (one : List (Entry D.Gate width)) (two
     (b.positions.map fun i => ((two i).map fun e =>
       hits (twice (b.under trials i)) fun p => x.unbound [p.1, p.2] e).sum).sum
 
+/-- Accepted runs where extraction failed for a needed block. -/
+noncomputable def lost (trials : List R) (accepted : (Pos × Fin b.children) × R → Prop) : Nat :=
+  hits (b.joint trials) fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1, x.witness u.1 u.2 j = none
+
+/-- Runs unbound alone at an entry of their tables. -/
+noncomputable def alone (trials : List R) (one : List (Entry D.Gate width)) (two : Pos → List (Entry D.Gate width)) : Nat :=
+  hits (b.joint trials) fun u => ∃ e ∈ one ++ two u.1.1, x.unbound [u] e
+
+/-- Accepted runs with a needed block that the extracted traces do not
+    explain. -/
+noncomputable def unexplained (parent : Block → D.Gate → Prop) (trials : List R) (one : List (Entry D.Gate width))
+    (two : Pos → List (Entry D.Gate width)) (accepted : (Pos × Fin b.children) × R → Prop) : Nat :=
+  hits (b.joint trials) fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1,
+    ¬Explained D eval commit parent x.child x.ports (x.first trials one) (x.second trials one two) u.1 j
+
+open Classical in
+/-- **The conclusion of two-stage SPOT**, with K runs charged to the
+    argument. The unexplained runs are at most K, the runs unbound alone
+    and β. Either at least `minSurvivors` positions survive the blocks
+    incorrect at the extracted stage-one trace, or the accepted runs are
+    at most `maxUndetected` for each trial and the same three terms. β² is
+    at most the number of entries times `pairs`. -/
+def Bounded (parent : Block → D.Gate → Prop) (t : Target) (trials : List R) (one : List (Entry D.Gate width))
+    (two : Pos → List (Entry D.Gate width)) (accepted : (Pos × Fin b.children) × R → Prop) (K : Nat) : Prop :=
+  ∃ β : Nat,
+    β * β ≤ (one.length + (b.positions.map fun i => (two i).length).sum) * x.pairs trials one two ∧
+    x.unexplained parent trials one two accepted ≤ K + x.alone trials one two + β ∧
+    (t.minSurvivors ≤ (credited b.positions b.needs fun j =>
+        decide (incorrect D eval (fun g => some (x.first trials one g)) parent j)).length ∨
+      hits (b.joint trials) accepted ≤ trials.length * t.maxUndetected + K + x.alone trials one two + β)
+
 theorem mem_readings {u : (Pos × Fin b.children) × R} {e : Entry D.Gate width} {r : List Bool} :
     r ∈ x.readings u e ↔ ∃ j ∈ b.needs u.1.1, ∃ a, x.witness u.1 u.2 j = some a ∧ e ∈ x.ports u.1 j ∧
       r = e.1.gates.map a.trace := by
@@ -278,6 +309,41 @@ theorem bound {trials : List R} (binding : Commitment.Binding (x.shown (b.joint 
   unfold pairs
   rw [sum_zero _ _ fun e _ => none _ (fun _ h => h) e, sum_zero _ _ fun i hi => sum_zero _ _ fun e _ =>
     none _ (fun u hu => by rw [b.joint_eq]; exact List.mem_flatMap.mpr ⟨i, hi, hu⟩) e]
+
+variable {x} in
+theorem Bounded.mono {parent : Block → D.Gate → Prop} {t : Target} {trials : List R}
+    {one : List (Entry D.Gate width)} {two : Pos → List (Entry D.Gate width)}
+    {accepted : (Pos × Fin b.children) × R → Prop} {K K' : Nat}
+    (h : x.Bounded parent t trials one two accepted K) (le : K ≤ K') :
+    x.Bounded parent t trials one two accepted K' := by
+  obtain ⟨β, small, explained, survive⟩ := h
+  refine ⟨β, small, by omega, ?_⟩
+  rcases survive with enough | rare
+  · exact .inl enough
+  · exact .inr (by omega)
+
+variable {x} in
+open Classical in
+/-- On runs where what they exhibit is binding, only the runs charged to
+    the argument remain. A deployment charges the runs outside the binding
+    event separately, as `pairs` and `alone`. -/
+theorem Bounded.of_binding {parent : Block → D.Gate → Prop} {t : Target} {trials : List R}
+    {one : List (Entry D.Gate width)} {two : Pos → List (Entry D.Gate width)}
+    {accepted : (Pos × Fin b.children) × R → Prop} {K : Nat}
+    (h : x.Bounded parent t trials one two accepted K)
+    (binding : Commitment.Binding (x.shown (b.joint trials))) :
+    x.unexplained parent trials one two accepted ≤ K ∧
+      (t.minSurvivors ≤ (credited b.positions b.needs fun j =>
+          decide (incorrect D eval (fun g => some (x.first trials one g)) parent j)).length ∨
+        hits (b.joint trials) accepted ≤ trials.length * t.maxUndetected + K) := by
+  obtain ⟨β, small, explained, survive⟩ := h
+  obtain ⟨pairs, single⟩ := x.bound binding one two
+  have none : x.alone trials one two = 0 := hits.zero _ fun u mem ⟨e, _, c⟩ => single u mem e c
+  have zero : β = 0 := by
+    rw [pairs, Nat.mul_zero] at small
+    exact (Nat.mul_eq_zero.mp (Nat.le_zero.mp small)).elim id id
+  rw [none, zero] at explained survive
+  exact ⟨explained, survive⟩
 
 /-- Where the runs that exhibit a stage-one entry all read it as τ, and
     one does, the extracted stage-one trace is τ on its gates. -/
@@ -357,11 +423,8 @@ variable {b : Batch Pos Block} {D : CircuitDescription Op} {commit : Commitment 
 theorem two_stage_binding :
     ∃ β : Nat,
       β * β ≤ (T.one.length + (b.positions.map fun i => (T.two i).length).sum) * x.pairs trials T.one T.two ∧
-      hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1,
-          ¬Explained D eval commit parent x.child x.ports (x.first trials T.one) (x.second trials T.one T.two)
-            u.1 j) ≤
-        hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1, x.witness u.1 u.2 j = none)
-          + hits (b.joint trials) (fun u => ∃ e ∈ T.one ++ T.two u.1.1, x.unbound [u] e) + β := by
+      x.unexplained parent trials T.one T.two accepted ≤
+        x.lost trials accepted + x.alone trials T.one T.two + β := by
   let ref₁ e := mode (x.value e) (b.joint trials)
   let ref₂ i e := mode (x.value e) (b.under trials i)
   let first := x.first trials T.one
@@ -452,53 +515,14 @@ theorem two_stage_binding :
 variable {t : Target} (ρ : Refinement b t D parent x.child x.ports)
 include ρ
 
-open Classical in
-/-- Two-stage SPOT over extracted witnesses. `two_stage_binding`, and
-    with it either enough positions survive the blocks incorrect at the
-    extracted stage-one trace, or the accepted runs are at most the
-    undetected sample pairs, once for each trial, and the same three
-    terms. -/
-theorem two_stage_extracted :
-    ∃ β : Nat,
-      β * β ≤ (T.one.length + (b.positions.map fun i => (T.two i).length).sum) * x.pairs trials T.one T.two ∧
-      hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1,
-          ¬Explained D eval commit parent x.child x.ports (x.first trials T.one) (x.second trials T.one T.two)
-            u.1 j) ≤
-        hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1, x.witness u.1 u.2 j = none)
-          + hits (b.joint trials) (fun u => ∃ e ∈ T.one ++ T.two u.1.1, x.unbound [u] e) + β ∧
-      (t.minSurvivors ≤ (credited b.positions b.needs fun j =>
-          decide (incorrect D eval (fun g => some (x.first trials T.one g)) parent j)).length ∨
-        hits (b.joint trials) accepted ≤ trials.length * t.maxUndetected
-          + hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1, x.witness u.1 u.2 j = none)
-          + hits (b.joint trials) (fun u => ∃ e ∈ T.one ++ T.two u.1.1, x.unbound [u] e) + β) := by
+/-- **Two-stage SPOT over extracted witnesses**: the conclusion, with
+    the runs where extraction failed charged to the argument. -/
+theorem two_stage_extracted : x.Bounded parent t trials T.one T.two accepted (x.lost trials accepted) := by
   obtain ⟨β, small, explained⟩ := two_stage_binding x T trials accepted
   refine ⟨β, small, explained, ?_⟩
   rcases two_stage_argument ρ eval commit (x.first trials T.one) (x.second trials T.one T.two) trials accepted
     with enough | rare
   · exact .inl enough
-  · exact .inr (by omega)
-
-open Classical in
-/-- `two_stage_extracted` on runs where what they exhibit is binding:
-    only the runs where extraction failed remain. A deployment charges the
-    runs outside the binding event separately, as `Extracted.pairs`. -/
-theorem two_stage_bound (binding : Commitment.Binding (x.shown (b.joint trials))) :
-    hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1,
-        ¬Explained D eval commit parent x.child x.ports (x.first trials T.one) (x.second trials T.one T.two)
-          u.1 j) ≤
-      hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1, x.witness u.1 u.2 j = none) ∧
-    (t.minSurvivors ≤ (credited b.positions b.needs fun j =>
-        decide (incorrect D eval (fun g => some (x.first trials T.one g)) parent j)).length ∨
-      hits (b.joint trials) accepted ≤ trials.length * t.maxUndetected
-        + hits (b.joint trials) (fun u => accepted u ∧ ∃ j ∈ b.needs u.1.1, x.witness u.1 u.2 j = none)) := by
-  obtain ⟨β, small, explained, survive⟩ := two_stage_extracted x T trials accepted ρ
-  obtain ⟨pairs, single⟩ := x.bound binding T.one T.two
-  have alone : hits (b.joint trials) (fun u => ∃ e ∈ T.one ++ T.two u.1.1, x.unbound [u] e) = 0 :=
-    hits.zero _ fun u mem ⟨e, _, c⟩ => single u mem e c
-  have zero : β = 0 := by
-    rw [pairs, Nat.mul_zero] at small
-    exact (Nat.mul_eq_zero.mp (Nat.le_zero.mp small)).elim id id
-  rw [alone, zero] at explained survive
-  exact ⟨explained, survive⟩
+  · exact .inr (Nat.le_trans rare (Nat.le_trans (Nat.add_le_add_left explained _) (by omega)))
 
 end Verity.Security.Sampled
