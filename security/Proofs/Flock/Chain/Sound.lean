@@ -1,6 +1,6 @@
 import Proofs.Flock.Soundness.CompiledSound
 import Proofs.Flock.Chain.Relation
-import Proofs.Flock.Chain.Coins
+import Proofs.Core.Game.Play
 import security.Proofs.Protocols.Embedding
 import security.Definitions.Goals
 
@@ -8,8 +8,8 @@ import security.Definitions.Goals
 # Ordinary soundness of one plain Flock table, for the circuit relation
 
 `Verity.Security.Sound` at one table's compiled game (`tableC`) and one strategy `σ`: the run is the
-game's coins, `⟨P,V⟩ = 1` is the output's `accepted`, and the prohibited case is a circuit statement with
-no witness. Its error is the compiled table theorem's (`table_sound_compiled`):
+game's coins (`Game.Coins`), its probability is over one play of `σ` (`Game.prPlay`), `⟨P,V⟩ = 1` is the
+output's `accepted`, and the prohibited case is a circuit statement with no witness. Its error is the compiled table theorem's (`table_sound_compiled`):
 
 `ε_sound(σ) = tableError + √(2^{logLen₀}·2q₀·adv₀(σ)) + Σ_{r<2} Σ_{ℓ=1}^{levels} √(2^{logLen_ℓ}·q_ℓ·advR(σ,r,ℓ)) + Pr_σ[SelfClash]`.
 
@@ -57,26 +57,18 @@ theorem sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkl
         (play _ σ c).accepted = true)
       (fun _ => statement Q commit)
       (fun s => ¬∃ w, s.Holds BoolOp.eval w)
-      (fun ev => mean (fun t : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ =>
-          ind ev (embed _ σ t)) ≤
+      (fun ev => prPlay _ σ ev ≤
         soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ) := by
-  have hpt : ∀ t : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ,
-      ind (fun c : Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) =>
-          (play _ σ c).accepted = true ∧ ¬∃ w, (statement Q commit).Holds BoolOp.eval w)
-        (embed _ σ t) ≤
-      ind (fun out : OutC F D => out.accepted = true ∧
-        ¬ Committed A S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
-          (C0star A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ.1 σ.2)) (Tape.out _ σ t) := by
-    intro t
-    refine ind_le_ind fun ⟨hacc, hno⟩ => ?_
-    rw [play_embed] at hacc
-    refine ⟨hacc, fun hcom => hno ?_⟩
+  let g := tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts
+  let p : OutC F D → Prop := fun out => out.accepted = true ∧ ¬ Committed A S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
+    (C0star A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ.1 σ.2)
+  have hev : ∀ c : Coins g, ((play g σ c).accepted = true ∧ ¬∃ w, (statement Q commit).Holds BoolOp.eval w) →
+      p (play g σ c) := by
+    refine fun c h => ⟨h.1, fun hcom => h.2 ?_⟩
     obtain ⟨M, -, -, hM⟩ := holds_of_committed A _ _ L Q commit hC hpub hout hcom
     exact ⟨_, hM⟩
-  show mean _ ≤ _
-  refine (mean_le hpt).trans (le_of_eq_of_le ?_ (table_sound_compiled A hA H E S m k0 l₀ l₁ rest ext hsch hm
-    ptLocal mPts hlay σ))
-  rw [expect_eq_mean]
+  exact (prPlay_mono (g := g) (s := σ) hev).trans <| (prPlay_out g σ p).trans_le <|
+    table_sound_compiled A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ
 
 open Classical in
 /-- **Ordinary soundness for a statement read inside the lowered one**: the verifier accepts while the
@@ -95,12 +87,10 @@ theorem sound_embedded (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (
         (play _ σ c).accepted = true)
       (fun _ => s)
       (fun s => ¬∃ w, s.Holds eval w)
-      (fun ev => mean (fun t : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ =>
-          ind ev (embed _ σ t)) ≤
-        soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ) := by
-  show mean _ ≤ _
-  refine (mean_le fun t => ind_le_ind (q := fun c => (play _ σ c).accepted = true ∧
-    ¬∃ w, (statement Q commit).Holds BoolOp.eval w) fun h => ⟨h.1, e.no_witness h.2⟩).trans ?_
-  exact sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay L Q commit hC hpub hout σ
+      (fun ev => prPlay _ σ ev ≤
+        soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ) :=
+  (prPlay_mono (g := tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) (s := σ)
+    fun _ h => ⟨h.1, e.no_witness h.2⟩).trans
+    (sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay L Q commit hC hpub hout σ)
 
 end FlockChain

@@ -59,29 +59,12 @@ theorem code_sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : 
     Security.Sound acc (fun _ => statement Q commit) (fun s => ¬∃ w, s.Holds BoolOp.eval w)
       (fun ev => Claims.Pr ev ≤
         soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ + Claims.Pr bad) := by
+  have hs := sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay L Q commit hC hpub hout σ
   show Claims.Pr (fun ω => acc ω ∧ ¬∃ w, (statement Q commit).Holds BoolOp.eval w) ≤ _
   by_cases hno : ∃ w, (statement Q commit).Holds BoolOp.eval w
-  · have h0 : Claims.Pr (fun ω => acc ω ∧ ¬∃ w, (statement Q commit).Holds BoolOp.eval w) = 0 := by
-      simp [Claims.Pr, Claims.prUniform, hno]
-    rw [h0]
-    have h1 := hRef
-    unfold CodeRefines at h1
-    have hs := sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay L Q commit hC hpub hout σ
-    have hnn : 0 ≤ Claims.Pr bad := by
-      unfold Claims.Pr Claims.prUniform; positivity
-    have hm0 : 0 ≤ mean (fun t : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ =>
-        ind (fun c : Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) =>
-          (play _ σ c).accepted = true ∧ ¬∃ w, (statement Q commit).Holds BoolOp.eval w) (embed _ σ t)) := by
-      unfold mean ind
-      positivity
-    exact add_nonneg (hm0.trans hs) hnn
-  · have hs := sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay L Q commit hC hpub hout σ
-    simp only [Security.Sound, hno, not_false_eq_true, and_true] at hs ⊢
-    refine hRef.trans (add_le_add ?_ le_rfl)
-    refine le_of_eq_of_le ?_ hs
-    rw [expect_eq_mean]
-    refine mean_congr fun t => ?_
-    rw [← play_embed]
-    rfl
+  · rw [Claims.Pr_congr (q := fun _ => False) fun ω => by simp [hno], Claims.Pr_false]
+    exact add_nonneg ((Claims.Pr_nonneg _).trans hs) (Claims.Pr_nonneg _)
+  · simp only [Security.Sound, hno, not_false_eq_true, and_true] at hs ⊢
+    exact hRef.trans (add_le_add ((prPlay_out _ σ _).symm.trans_le hs) le_rfl)
 
 end FlockChain

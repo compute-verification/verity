@@ -1,6 +1,6 @@
 import Proofs.Flock.Soundness.Knowledge
 import Proofs.Flock.Chain.Relation
-import Proofs.Flock.Chain.Coins
+import Proofs.Core.Game.Play
 import security.Proofs.Protocols.Embedding
 import security.Definitions.Argument
 
@@ -12,8 +12,8 @@ import security.Definitions.Argument
 
 * **Statement.** One table statement `S` at the schedule `fast100 S.m`, fixed with its layout; the
   argument's statement type is `Unit`. `knowledge_sound` holds at every such statement.
-* **Coins, runs, verdict.** `Coins` of the game (`Coins.lean`), the honest verifier is its coins, a run is
-  `play`, and the verdict is the output's `accepted`.
+* **Coins, runs, verdict.** `Game.Coins` of the game, the honest verifier is its coins, a run is `Game.play`, the
+  verdict is the output's `accepted`, and the probability is over a fresh play and the seed's (`Game.prRuns`).
 * **The extractor** (`extractor`). It reruns the prover on `K` coins from its seed (`rerunAll`, exactly `K`
   reruns, `reruns_rerunAll`), reads the level-0 cap from the first transcript, fills the level-0 table
   with the first verifying opening at each position (`extractTable`), lists the messages near it with a
@@ -128,12 +128,10 @@ variable [Inhabited D]
 omit [Fintype K] [Inhabited D] in
 /-- Every output of the table after the level-0 cap carries that cap. -/
 theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (S : Statement) (sch : Schedule)
-    (hm : 13 ≤ S.m) (ptLocal mPts : ℕ) (cap : Cap D) :
-    Game.All (fun o : OutC F D => o.cap₀ = cap) (tableCmp A H E S sch hm ptLocal mPts cap) := by
-  show ∀ pts, Game.All _ _
-  intro pts
-  refine Game.All.bind ?_ _
-  intro pend o
+    (hm : 13 ≤ S.m) (ptLocal mPts : ℕ) (cap : Cap D) (o : OutC F D)
+    (h : Reaches (tableCmp A H E S sch hm ptLocal mPts cap) o) : o.cap₀ = cap := by
+  obtain ⟨pts, h⟩ := h
+  obtain ⟨pend, -, opens, rfl⟩ := reaches_bind h
   rfl
 
 open Classical in
@@ -158,49 +156,30 @@ theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) 
       (fun σ c _ => play (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ c)
       (fun _ out => out.accepted = true)
       (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => mean (fun r : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ ×
-          (Fin Kr → Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ) =>
-            ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
+      (fun σ _ ev => prRuns _ σ Kr ev ≤
         epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
           (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
             2 ^ l₀.logLen / (Real.exp 1 * Kr))) := by
   set sch : Schedule := ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ with hsch_def
   set g := tableC A H E S sch hm ptLocal mPts with hg
   refine ⟨extractor A H E sch dec f Kr, fun x seed oracle => reruns_rerunAll _ _ _ _, fun σ x => ?_⟩
-  -- the event is inside the deployed theorem's event, run by run
-  have hpt : ∀ r : Tape g σ × (Fin Kr → Tape g σ),
-      ind (fun r : Coins g × (Fin Kr → Coins g) =>
-          (play g σ (id r.1)).accepted = true ∧
-            ¬∃ w', (extractor A H E sch dec f Kr x r.2).extract (fun c => play g σ (id c)) = some w' ∧
-              R w')
-        (embed g σ r.1, fun i => embed g σ (r.2 i)) ≤
-      ind (fun out : OutC F D => out.accepted = true ∧
-          ¬ Committed A S sch (extractTable H E sch σ.1 (List.ofFn fun i => Tape.out g σ (r.2 i))))
-        (Tape.out g σ r.1) := by
-    intro r
-    refine ind_le_ind fun ⟨hacc, hnot⟩ => ?_
-    simp only [id, play_embed] at hacc hnot
-    refine ⟨hacc, fun hcom => hnot ?_⟩
+  let p : List (OutC F D) → OutC F D → Prop := fun bs out => out.accepted = true ∧
+    ¬ Committed A S sch (extractTable H E sch σ.1 bs)
+  have hev : ∀ r : Coins g × (Fin Kr → Coins g),
+      ((play g σ r.1).accepted = true ∧
+        ¬∃ w', (extractor A H E sch dec f Kr x r.2).extract (fun c => play g σ c) = some w' ∧ R w') →
+      p (List.ofFn fun i => play g σ (r.2 i)) (play g σ r.1) := by
+    refine fun r h => ⟨h.1, fun hcom => h.2 ?_⟩
     show ∃ w', (rerunAll Kr _ _).extract _ = some w' ∧ _
     rw [extract_rerunAll]
-    simp only [play_embed]
     obtain ⟨Kr', rfl⟩ : ∃ Kr', Kr = Kr' + 1 := ⟨Kr - 1, by omega⟩
     rw [List.ofFn_succ] at hcom ⊢
-    have hcap : (Tape.out g σ (r.2 0)).cap₀ = σ.1 := by
-      rw [← play_embed]
-      exact Game.All.play (tableCmp_cap A H E S sch hm ptLocal mPts σ.1) σ.2 _
-    rw [← hcap] at hcom
+    rw [← tableCmp_cap A H E S sch hm ptLocal mPts σ.1 _ (reaches_play _ σ.2 (r.2 0 σ.1))] at hcom
     obtain ⟨z, hz, hw⟩ := answer_holds A H E sch dec hdec f _ _ hcom
     exact ⟨f z, hw, hf z hz⟩
-  refine (mean_le hpt).trans ?_
-  have hdep := table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ Kr hK
-  have e1 := expectN_eq_mean (tableCmp A H E S sch hm ptLocal mPts σ.1) σ.2 Kr fun bs =>
-    expect (ind fun out : OutC F D => out.accepted = true ∧ ¬ Committed A S sch (extractTable H E sch σ.1 bs)) g σ
-  refine le_of_eq_of_le (Eq.trans ?_ e1.symm) hdep
-  rw [mean_prod_right]
-  refine mean_congr fun ts => ?_
-  rw [expect_eq_mean]
-  rfl
+  exact (prRuns_mono (g := g) (s := σ) hev).trans <| (prRuns_out g σ Kr p).trans_le <|
+    (expectN_send (tableCmp A H E S sch hm ptLocal mPts) σ Kr _).trans_le <|
+    table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ Kr hK
 
 open Classical in
 /-- **Knowledge soundness for a statement read inside the lowered one**: a caller's statement `s` about its
@@ -225,9 +204,7 @@ theorem knowledge_sound_embedded (A : Arith F K) (hA : A.Correct) (H : List UInt
       (fun σ c _ => play (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ c)
       (fun _ out => out.accepted = true)
       (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => mean (fun r : Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ ×
-          (Fin Kr → Tape (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ) =>
-            ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
+      (fun σ _ ev => prRuns _ σ Kr ev ≤
         epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
           (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
             2 ^ l₀.logLen / (Real.exp 1 * Kr))) :=
