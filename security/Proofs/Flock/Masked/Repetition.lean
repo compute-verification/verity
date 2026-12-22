@@ -18,7 +18,8 @@ module is the only place the standalone VEIL meets Flock; `Proofs.Veil.Sound` im
 * `veil_eq_repZK`: VEIL over `mask` is Flock's deployed `--zk` repetition (`ZkSession.repZK`), game for game: the same
   messages, coins and verdict.
 * `rep_sound`: one masked Flock repetition from a doomed start accepts with probability at most
-  `padRepError + C.error δ`.
+  `padRepError + C.error δ`. The deployed table proves the same bound for the same game on its own
+  (`ZkSession.rep_sound_pad_zk`).
 
 ## Scope
 

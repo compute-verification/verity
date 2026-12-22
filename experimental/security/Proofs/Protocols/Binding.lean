@@ -2,9 +2,9 @@ import security.Proofs.Finite
 
 /-! Fixing a reference from the runs themselves. Each run may exhibit a
     value for one commitment. Two runs exhibiting different values are a
-    collision, found by running the experiment twice. The most frequent
-    value is a reference that few runs depart from: the square of their
-    number is at most the number of colliding pairs. -/
+    collision, found by running the experiment twice. `mode` is a
+    reference that few runs depart from: the square of their number is at
+    most the number of colliding pairs. -/
 set_option autoImplicit false
 namespace Verity.Security
 variable {R X : Type}
@@ -71,20 +71,47 @@ private theorem pairs (value : R → Option X) (runs outer : List R) (m : Nat)
       rw [more, Nat.add_mul, Nat.one_mul, Nat.add_comm]
       exact Nat.add_le_add head tail
 
-/-- Some reference, fixed for the whole experiment, has few departures. -/
-theorem reference (value : R → Option X) (runs : List R) :
-    ∃ a : Option X, hits runs (departs value a) * hits runs (departs value a) ≤
+open Classical in
+/-- The reference the runs fix for one commitment: a value some run
+    exhibits that the fewest runs depart from, and none when no run
+    exhibits a value. It reads no challenge. -/
+noncomputable def mode (value : R → Option X) (runs : List R) : Option X :=
+  if h : ∃ r ∈ runs, (value r).isSome ∧ ∀ s ∈ runs, (value s).isSome →
+      hits runs (departs value (value r)) ≤ hits runs (departs value (value s))
+  then value h.choose else none
+
+theorem mode_mem {value : R → Option X} {runs : List R} {x : X} (h : mode value runs = some x) :
+    ∃ r ∈ runs, value r = some x := by
+  unfold mode at h
+  split at h
+  · next c => exact ⟨c.choose, c.choose_spec.1, h⟩
+  · cases h
+
+theorem mode_isSome {value : R → Option X} {runs : List R} (any : ∃ r ∈ runs, (value r).isSome) :
+    (mode value runs).isSome := by
+  obtain ⟨r, mem, shown⟩ := any
+  have c := least runs (fun r => hits runs (departs value (value r))) (fun r => (value r).isSome) _
+    ⟨r, mem, shown, Nat.le_refl _⟩
+  unfold mode
+  rw [dite_eq_left c]
+  exact c.choose_spec.2.1
+
+/-- Few runs depart from the reference: the square of their number is at
+    most the number of colliding ordered pairs of runs. -/
+theorem mode_departs (value : R → Option X) (runs : List R) :
+    hits runs (departs value (mode value runs)) * hits runs (departs value (mode value runs)) ≤
       hits (twice runs) (collide value) := by
   by_cases any : ∃ r ∈ runs, (value r).isSome
   · obtain ⟨r, mem, shown⟩ := any
-    obtain ⟨best, _, _, least⟩ := least runs (fun r => hits runs (departs value (value r)))
-      (fun r => (value r).isSome) _ ⟨r, mem, shown, Nat.le_refl _⟩
-    refine ⟨value best, Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono runs ?_))
-      (pairs value runs runs _ fun s hs gs => least s hs gs)⟩
+    have c := least runs (fun r => hits runs (departs value (value r))) (fun r => (value r).isSome) _
+      ⟨r, mem, shown, Nat.le_refl _⟩
+    unfold mode
+    rw [dite_eq_left c]
+    refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono runs ?_))
+      (pairs value runs runs _ fun s hs gs => c.choose_spec.2.2 s hs gs)
     rintro s ⟨x, hx, _⟩
     simp [hx]
-  · refine ⟨none, ?_⟩
-    have zero : hits runs (departs value none) = 0 := by
+  · have zero : hits runs (departs value (mode value runs)) = 0 := by
       unfold hits
       refine List.countP_eq_zero.mpr fun r mem => ?_
       simp only [decide_eq_true_eq]

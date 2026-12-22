@@ -57,6 +57,12 @@ def Follows (w : s.Witness) (reference : D.Trace) : Prop :=
 
 end CircuitStatement
 
+/-- The opening relation a commitment induces: under some randomness, a
+    slot and a commitment open to a tuple of some size. It is the `opens`
+    that `Verity.Commitment.Binding` reads. -/
+def Commitment.opens (commit : Commitment Blind width) (m : Nat × Bits width) (v : (n : Nat) × Bits n) : Prop :=
+  ∃ r, commit m.1 v.2 r = m.2
+
 /-- Two different values with one commitment, as data. A hash commitment
     always has collisions, so binding is never assumed. A proof that
     relies on it exhibits the finder that would produce this value. -/
