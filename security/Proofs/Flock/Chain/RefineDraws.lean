@@ -56,6 +56,10 @@ theorem Pr_eq_mean {Ω : Type} [Fintype Ω] (p : Ω → Prop) : Claims.Pr p = me
   classical
   simp [Claims.Pr, Claims.prUniform, mean, ind, Finset.sum_boole]
 
+theorem Pr_mono {Ω : Type} [Fintype Ω] {p q : Ω → Prop} (h : ∀ ω, p ω → q ω) : Claims.Pr p ≤ Claims.Pr q := by
+  rw [Pr_eq_mean, Pr_eq_mean]
+  exact mean_le fun ω => ind_le_ind (h ω)
+
 /-- **A uniform point of `Ω` gives the play's probability.** -/
 theorem Draws.pr_out (p : α → Prop) (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (d : Draws g s Ω) : Claims.Pr (fun ω => p (Draws.out g s d ω)) = (prob p g s).toReal := by
