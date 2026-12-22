@@ -226,7 +226,8 @@ theorem folded {log : Log} : ∀ {s : State}, Names compiler D log → Ran A c l
     obtain rfl := ran_nil h
     have head : (State.empty c).head = D.genesis c := (congrFun names.genesis c).symm
     exact ⟨by simp [denote], rfl, rfl, by simp [State.empty], by simp, by simp [State.empty], rfl,
-      by simpa [denote] using head, rfl, (congrArg (fun h => [(0, h)]) head).trans (by simp [denote, Registration.heads])⟩
+      by simpa [denote] using head, rfl, (congrArg (fun h => [(0, h)]) head).trans
+        (by simp [denote, Registration.heads])⟩
   | append_singleton p e ih =>
     intro s names h
     obtain ⟨t, ht, pass, rfl⟩ := ran_snoc h
@@ -349,8 +350,8 @@ theorem checked_add {S : Site} {e : Site.Entry} (whole : S.Checked D A c)
     Site.Entry.Capacity Site.Entry.Covered Site.Entry.Reached at *
   rw [empty_add] at whole ⊢
   obtain ⟨-, refs, ⟨kl, kk, -⟩, sheets, ⟨figs, rates, timed, chips⟩, ⟨caps, -⟩, owners, -, -⟩ := whole
-  obtain ⟨fresh, refs', ⟨kl', kk', kc'⟩, sheets', ⟨figs', rates', timed', chips'⟩, ⟨caps', capw⟩, owners', cov, reach⟩ :=
-    new
+  obtain ⟨fresh, refs', ⟨kl', kk', kc'⟩, sheets', ⟨figs', rates', timed', chips'⟩, ⟨caps', capw⟩, owners', cov,
+    reach⟩ := new
   have locs {P : Site.Loc → Prop} (a : ∀ x ∈ S.locs, P x) (b : ∀ x ∈ e.locs, P x) : ∀ x ∈ (S.add e).asEntry.locs, P x :=
     fun x hx => (List.mem_append.1 hx).elim (a x) (b x)
   have links {P : Site.Link → Prop} (a : ∀ x ∈ S.links, P x) (b : ∀ x ∈ e.links, P x) :
