@@ -11,7 +11,8 @@ import Proofs.Core.Game.Basic
 # The pads code
 
 VEIL commits to its pads with a Reed–Solomon code over `F`: a message of `L` coefficients is encoded at `N` points
-(`enc`, with `head` and `Agree`, as Flock's `ZkSession.Inner` defines them). This module holds what the inner proof needs
+(`enc`, with `head` and `Agree`, as Flock's `ZkSession.Inner` defines them: the definitions' home is still the
+construction's module, whose digests the lock records, so this layer imports it until they move). This module holds what the inner proof needs
 of that code, on ArkLib's `ReedSolomon.code`: encoding is injective
 for `L ≤ N`, two codewords agreeing on `L` positions are equal, a word close to two codewords in the unique-decoding
 regime decodes to one message (`agree_unique`), and BCIKS20's correlated agreement on lines as a coin bound
