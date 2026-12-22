@@ -131,4 +131,17 @@ theorem several {W : Type} (worlds : List W) (ok : W → List (Fin n) → Fin n 
   rw [← size]
   exact Nat.le_trans (total worlds) (Nat.add_le_add_left (Nat.mul_le_mul_left _ listed) _)
 
+/-- Passing each read given the addresses before it is passing the vector. -/
+theorem reads_of_each (ok : List (Fin n) → Fin n → Bool) (before ι : List (Fin n))
+    (each : ∀ j (h : j < ι.length), ok (before ++ ι.take j) ι[j] = true) :
+    reads ok before ι = true := by
+  induction ι generalizing before with
+  | nil => rfl
+  | cons i ι ih =>
+    have first := each 0 (Nat.succ_pos _)
+    simp only [List.take_zero,List.append_nil,List.getElem_cons_zero] at first
+    simp only [reads,first,Bool.true_and]
+    refine ih (before ++ [i]) fun j h => ?_
+    simpa using each (j+1) (Nat.succ_lt_succ h)
+
 end Verity.Storage

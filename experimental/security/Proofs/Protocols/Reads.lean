@@ -1,5 +1,5 @@
 import security.Proofs.Conjunction
-import security.Proofs.Interact
+import security.Proofs.Play
 import security.Proofs.Routing
 import verity.protocols.accounting.memory.PoUS
 
@@ -95,7 +95,7 @@ theorem timedReads_valid :
     (timedReads p a v count stored encode witness address measurement read timely).valid = true := by
   obtain ⟨first,probe,all,last,size⟩ :=
     timedReads_rounds p a v count stored encode witness address measurement read timely
-  rw [valid_iff]
+  rw [Protocol.valid_iff]
   intro k r here j dep
   by_cases zero : k = 0
   · subst k
@@ -150,9 +150,9 @@ theorem timedReads_connect :
     cases r
     simpa [Round.reindex] using fixed
   have child : (Rounds.pous p a v count witness address measurement read timely).valid 1 = true := by
-    have whole := (valid_iff _ 0).mp
+    have whole := (Protocol.valid_iff _ 0).mp
       (timedReads_valid p a v count stored encode witness address measurement read timely)
-    rw [valid_iff]
+    rw [Protocol.valid_iff]
     intro k r here j dep
     have := whole (k+1) r (by simpa [timedReads,Protocol.unmark,Rounds.source] using here) j dep
     omega
@@ -380,7 +380,7 @@ theorem reads_at {g : Protocol I} {f : Nat → Nat} (t : RunInputs I n) {m : His
   obtain ⟨q'',hq,_,_,sent⟩ := supplied t ran P.attests (f := fun bits _ => some bits) asked q
   cases Option.some.inj sent
   obtain ⟨_,answered⟩ := at_ (probe i).2.1
-  have got := replied t ran answered rfl r
+  have got := replied ran answered rfl r
   exact ⟨d',_,r',y,rfl,hq,got,hy,by simpa [Round.reindex] using ok⟩
 
 /-- **Agreement in a period.** As a child of Core's `checks`, `pous` reads

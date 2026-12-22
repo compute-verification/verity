@@ -370,5 +370,46 @@ theorem timed_reads {I : Inputs} {S A Y W : Type} {n k : Nat} (P : Pass I A Y S)
   obtain ⟨ι,inside,rfl⟩ := List.mem_map.mp at_
   exact causal w ι (Storage.mem_vectors.mp inside) (of_decide_eq_true yes)
 
+/-- **Several probes on one machine.** One placed circuit and one
+    schedule serve the whole pass. Each probe has its own read, after each
+    choice of earlier addresses, with the hardware assumptions at its own
+    window. If every such read's exponent is at most K, the probes
+    compound: only worlds that are high at some read escape the product. -/
+theorem timed_probes {I : Inputs} {S A Y X : Type} {n m qn c r K : Nat} {p : Placement C L}
+    (P : Pass I A Y S) {worlds : List ((Fin (m+1) → Fin qn) × X)} (unique : worlds.Nodup)
+    (t : (Fin (m+1) → Fin qn) × X → List (Fin (m+1)) → RunInputs I n)
+    (ok : (Fin (m+1) → Fin qn) × X → List (Fin (m+1)) → Fin (m+1) → Bool)
+    (probes : ∀ w ι, ι.length = P.count → P.passed (t w ι) →
+      ∀ j (h : j < ι.length), ok w (ι.take j) ι[j] = true)
+    {decode : Message → Fin qn} {pack : Bits r → Message} {eval : ∀ {k}, Op k → Bits k → Bool}
+    {run : Pebbling p} {devices : L → Prop} {delay : L → L → Nat}
+    (R : List (Fin (m+1)) → PoUS.Read p r)
+    (x : List (Fin (m+1)) → (Fin (m+1) → Fin qn) × X → Fin (m+1) → C.Trace)
+    (side : List (Fin (m+1)) → (Fin (m+1) → Fin qn) × X → Bits c)
+    (hardware : ∀ b, b.length < P.count → (R b).Hardware run devices delay (x b) (side b))
+    (attested : ∀ b, b.length < P.count →
+      Attested (fun w i => ok w b i = true) decode (R b) eval (x b) pack)
+    (target : ∀ b u v, (∀ i j, C.evaluate eval (x b u i) ((R b).wires j) =
+      C.evaluate eval (x b v i) ((R b).wires j)) → u.1 = v.1 → u.2 = v.2)
+    (within : ∀ b, b.length < P.count → (run.resident devices (R b).window.lower).length +
+      run.delivered devices (R b).window + c + r ≤ K) (e : Nat) :
+    hits (worlds.flatMap fun w => (Storage.vectors (m+1) P.count).map (Prod.mk w))
+      (fun z => P.passed (t z.1 z.2)) ≤
+      (m+1-(e+1))^P.count * worlds.length +
+        (m+1)^P.count * (((List.range P.count).map ((m+1)^·)).sum * (2^K * ((m+1)*qn+1)^e)) := by
+  refine timed_reads P worlds t ok e _ (fun w ι size yes =>
+    Storage.reads_of_each (ok w) [] ι fun j h => by simpa using probes w ι size yes j h) ?_
+  intro b short
+  have high := timed_high (fun w i => ok w b i = true) (hardware b short) (attested b short)
+    unique e fun u v _ _ => target b u v
+  have same : (PoUS.high e ∘ outcome fun w i => ok w b i = true) = fun w => PoUS.high e (ok w b) := by
+    funext w
+    have table : outcome (fun w i => ok w b i = true) w = ok w b := by
+      funext i
+      simp [outcome]
+    simp only [Function.comp_apply,table]
+  rw [same] at high
+  exact Nat.le_trans high (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) (within b short)))
+
 end Accounting
 end Verity
