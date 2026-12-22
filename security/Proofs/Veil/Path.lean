@@ -1,5 +1,5 @@
 import Proofs.Flock.Chain.Coins
-import Proofs.Veil.Close
+import Proofs.Core.Game.StatClose
 import security.Definitions.Argument
 
 /-!
@@ -13,7 +13,7 @@ so its transcript is the play's whole path.
 * `shvzk_of_views`: `Verity.Security.SHVZK` of a game for an honest prover `honest : Wit → Tp → Strategy g` over a
   uniform tape, with transcript `path`, from a view model at each of the honest verifier's coin vectors `Cv`: the law
   of the honest transcript is a reading (`read`) of the model's real view (`hreal`), and the model's real view is
-  `Close η` to a simulated one that reads no witness (`hclose`). The simulator is the reading of the simulated view; the
+  `StatClose η` to a simulated one that reads no witness (`hclose`). The simulator is the reading of the simulated view; the
   closeness is `η`. `Coins g` itself holds coins after every message, so a member that reads the prover's messages is
   a verifier that chooses its coins: `Cv` and `coins : Cv → Coins g` name the coin vectors fixed in advance.
 * `complete_of_admitted`: `Verity.Security.Complete` of a game from the coins the honest prover does not refuse: it is
@@ -69,14 +69,14 @@ theorem shvzk_of_views [Fintype Tp] [Nonempty Tp] (g : Game α) (rel : Wit → P
     (real : ∀ c, Wit → PMF (V c)) (sim : ∀ c, PMF (V c)) (read : ∀ c, V c → Path g) (η : ℝ≥0∞)
     (hreal : ∀ c w, rel w →
       (PMF.uniformOfFintype Tp).map (fun x => path g (honest w x) (coins c)) = (real c w).map (read c))
-    (hclose : ∀ c w, rel w → Veil.Close η (real c w) (sim c))
+    (hclose : ∀ c w, rel w → StatClose η (real c w) (sim c))
     (efficient : (Unit × Cv → PMF (Path g)) → Prop) (heff : efficient fun xc => (sim xc.2).map (read xc.2)) :
     Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => rel w) (fun _ w x => honest w x) coins
-      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (Veil.Close η) := by
+      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (StatClose η) := by
   intro _
   refine ⟨_, heff, fun r => ?_⟩
   obtain ⟨⟨⟨x, w⟩, hw⟩, c⟩ := r
-  show Veil.Close η ((PMF.uniformOfFintype Tp).map fun ρ => path g (honest w ρ) (coins c))
+  show StatClose η ((PMF.uniformOfFintype Tp).map fun ρ => path g (honest w ρ) (coins c))
     ((PMF.pure ((), c)).bind fun xc => (sim xc.2).map (read xc.2))
   rw [PMF.pure_bind, hreal c w hw]
   exact (hclose c w hw).map _

@@ -144,7 +144,7 @@ noncomputable def sim (w0 : Wit) (c : Cv) : PMF ((Mo.tab c).View ⊕ (Mo.tab c).
 
 /-- **The model at every coin vector**: the honest output and the simulator's are within `2·nPre·δ₁`. -/
 theorem close {valid : Wit → Prop} {δ₁ : ℝ≥0∞} {nPre : ℕ} (hV : Mo.Valid valid δ₁ nPre) (c : Cv) (w : Wit)
-    (hw : valid w) (w0 : Wit) : Veil.Close (2 * nPre * δ₁) (Mo.real c w) (Mo.sim w0 c) :=
+    (hw : valid w) (w0 : Wit) : StatClose (2 * nPre * δ₁) (Mo.real c w) (Mo.sim w0 c) :=
   ((Mo.hm c).out_close (Mo.digT c) (hV.leafT c) (hV.hides c) (Mo.sent c) (hV.admits c) (Mo.full c) (hV.params c) w
     (hV.reg c w hw) (hV.inner c w hw) w0).mono (by gcongr; exact_mod_cast hV.pre c)
 
@@ -165,7 +165,7 @@ theorem shvzk {g : Game α} (Mo : ViewModel g Cv F K Wit Salt B Dg Hi VL Cc) (va
     (efficient : (Unit × Cv → PMF (Path g)) → Prop)
     (heff : efficient fun xc => (Mo.sim w0 xc.2).map (Mo.read xc.2)) :
     Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => valid w) (fun _ w x => honest w x) coins
-      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (Veil.Close (2 * nPre * δ₁)) :=
+      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (StatClose (2 * nPre * δ₁)) :=
   shvzk_of_views g valid honest coins Mo.real (Mo.sim w0) Mo.read _ hreal (fun c w hw => Mo.close hV c w hw w0)
     efficient heff
 
@@ -217,7 +217,7 @@ theorem zkFlock_secure (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T 
             (Kr * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr))) ∧
       Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => (statement Q commit).Holds BoolOp.eval w)
         (fun _ w x => prover (toWit w) x) coins (fun σ c _ => path (tableZC A Hs T) σ c)
-        (PMF.uniformOfFintype Tp) efficient (Veil.Close (2 * nPre * δ₁)) :=
+        (PMF.uniformOfFintype Tp) efficient (StatClose (2 * nPre * δ₁)) :=
   ⟨complete_of_admitted _ _ (fun w x => prover (toWit w) x) _ admitted ηc (fun w hw => hacc _ (hcomp w hw))
       (fun w hw => hrefuse _ (hcomp w hw)),
     knowledge_sound_circuit A hA Hs T L Q commit hC hpub hout dec hdec _ id (fun _ h => h) Kr hK,

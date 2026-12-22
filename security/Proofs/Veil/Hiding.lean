@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Veil.Sound
-public import Proofs.Veil.Close
+public import Proofs.Core.Game.StatClose
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Probability.Distributions.Uniform
 public import Mathlib.LinearAlgebra.Lagrange
@@ -26,8 +26,8 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
 * `MaskedRun`, `InnerViews`: what hiding needs of `veil`'s two inputs, the honest masked phase and the inner
   argument's two views, with `InnerViews.SHVZK`. `PadCode.views` and `PadCode.views_shvzk` are the pads code's.
 * `veil_real_eq`: the real view is the simulator's kernel (`MaskedRun.simK`) on the real masked messages, so the inner
-  argument adds no distance. `veil_hides` carries any total-variation distance `η` of the masked messages (`Close`) to
-  the whole view, through `Close.bind`; `otp` gives `η = 0` for a phase that sends `v + h` on freely drawn pads.
+  argument adds no distance. `veil_hides` carries any total-variation distance `η` of the masked messages (`StatClose`) to
+  the whole view, through `StatClose.bind`.
 * `PadCode.Hiding`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.hides`).
 -/
 
@@ -35,48 +35,10 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
 
 namespace Veil
 
+open Verity
 open scoped ENNReal
 
 variable {F : Type} [Field F]
-
-/-! ## Uniform distributions under bijections -/
-
-/-- A bijection of a finite type keeps the uniform distribution. -/
-theorem uniform_map_bijective {α : Type} [Fintype α] [Nonempty α] (e : α → α) (he : Function.Bijective e) :
-    (PMF.uniformOfFintype α).map e = PMF.uniformOfFintype α := by
-  classical
-  set E := Equiv.ofBijective e he
-  ext b
-  rw [PMF.map_apply, tsum_eq_single (E.symm b)]
-  · have hb : e (E.symm b) = b := E.apply_symm_apply b
-    simp [hb]
-  · intro a ha
-    have : b ≠ e a := fun hb => ha (by
-      rw [hb]
-      exact (E.symm_apply_apply a).symm)
-    simp [this]
-
-/-- Binds that agree on the support are equal. -/
-theorem bind_congr_support {α β : Type} (p : PMF α) {f g : α → PMF β} (h : ∀ a ∈ p.support, f a = g a) :
-    p.bind f = p.bind g := by
-  ext b
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [h a ha]
-  · rw [(PMF.apply_eq_zero_iff p a).2 ha, zero_mul, zero_mul]
-
-/-- Two views that are one function of a uniform tape up to a bijection of the tape have the same distribution. -/
-theorem uniform_map_eq_of_comp {α V : Type} [Fintype α] [Nonempty α] (real sim : α → V) (e : α → α)
-    (he : Function.Injective e) (h : ∀ t, real t = sim (e t)) :
-    (PMF.uniformOfFintype α).map real = (PMF.uniformOfFintype α).map sim := by
-  rw [show real = sim ∘ e from funext h, ← PMF.map_comp,
-    uniform_map_bijective e (Finite.injective_iff_bijective.1 he)]
-
-/-- **A one-time pad.** Pads drawn uniformly make `v + h` uniform, whatever `v`. -/
-theorem otp {ι : Type} [Fintype ι] [DecidableEq ι] [Fintype F] [DecidableEq F] (v : ι → F) :
-    (PMF.uniformOfFintype (ι → F)).map (v + ·) = PMF.uniformOfFintype (ι → F) :=
-  uniform_map_bijective _ (add_right_injective v).bijective_of_finite
 
 /-! ## The sacrifice's pads -/
 
@@ -414,12 +376,12 @@ theorem veil_real_eq (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ :
 
 omit [Field F] in
 /-- **What VEIL establishes: special honest-verifier zero knowledge of one masked repetition**, at the closeness of its
-masked messages. If the masked messages are within `η` of a witness-free `simMsgs` (the masked phase's obligation: `otp`
-gives `η = 0` for messages `v + h` on freely drawn pads), the whole view is within `η` of the simulator's: `simMsgs`,
+masked messages. If the masked messages are within `η` of a witness-free `simMsgs` (the masked phase's obligation),
+the whole view is within `η` of the simulator's: `simMsgs`,
 then the inner argument's simulator on the rows of the simulated messages. -/
 theorem veil_hides (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J)
-    (simMsgs : PMF M) (η : ℝ≥0∞) (hclose : Close η (R.base.map R.msgs) simMsgs) :
-    Close η (R.real J) (simMsgs.bind (R.simK J)) := by
+    (simMsgs : PMF M) (η : ℝ≥0∞) (hclose : StatClose η (R.base.map R.msgs) simMsgs) :
+    StatClose η (R.real J) (simMsgs.bind (R.simK J)) := by
   rw [veil_real_eq R J hJ hR]
   exact hclose.bind _
 
