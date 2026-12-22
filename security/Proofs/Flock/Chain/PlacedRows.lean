@@ -288,7 +288,7 @@ theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
     (hout : OutputRead L (placed_of_table ht hi h hv1 L (Refine.regionsOf st) htab)) :
     ∃ salt, PortsRead L (placed_of_table ht hi h hv1 L (Refine.regionsOf st) htab) l salt := by
-  obtain ⟨hg, hp⟩ := parsed_of_setupHidden ht h L htab
+  obtain ⟨hg, hp⟩ := parsed_of_setupHidden ht h htab
   have U := HiddenExec.flat_unitFacts ht h
   have R := Hm.RowRanges.ofL L U.parse U.check
   have hparse := (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).1
