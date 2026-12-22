@@ -33,7 +33,7 @@ def OutputsComputed (c : Flock.Circuit) : Prop := c.unit.inWords ≤ (c.unit.out
 /-- **The output port's gates carry the output row's message bits.** -/
 theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
     (L : FlockSoundness.Layout st) {t : Table} (htab : table st = .ok t) (hcomp : OutputsComputed st.c) :
     OutputRead L (placed_of_table ht hi h hv1 L (Refine.regionsOf st) htab) := by
   intro z hz k hk ho r hr j hj gt hgt
@@ -81,7 +81,7 @@ theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     exact e _
   -- the position's trace is its unit row's bit
   have hin := inputsCopy ht hi h (outRowsS ht hi h hv1) hp.group
-    (leavesInRows (fun p hp => (hv1 p hp).2.1) hp.leaves) hp.empty L (Refine.regionsOf st)
+    (leavesInRows (fun p hp => (hv1 p hp).2) hp.leaves) hp.empty L (Refine.regionsOf st)
   have hrows : t.wiring.rows = st.c.unit.constPos := hp.reads.rows
   have hunits : t.wiring.units = st.c.upv := hp.reads.units
   have hcr : (portCols st.c.unit.outGroups)[jj]!.1 + j % 16 < t.wiring.rows := by
@@ -155,7 +155,7 @@ theorem outputRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
 statement, at the statement's own regions. -/
 theorem model_stmtOf (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks) (hwf : Refine.StmtWF st) :
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) (hwf : Refine.StmtWF st) :
     (layout_of_setupHidden ht hi h hv1).model (Refine.regionsOf st) = Refine.stmtOf st hwf (Refine.regionsOf st) :=
   Hidden.SpecC.model_eq ht (Hidden.setupHidden_specCC h) _ hwf _
 
@@ -190,8 +190,7 @@ leaf scheme. The executable accepted the table (`TableAccepted`) and `Table.port
 game's block R1CS `I.S` is `stmtOf` of the accepted statement (`hS`). At the salt addresses of the rows' salt
 columns, over a fresh run and `reruns ≥ 1` reruns of any prover `σ`, the verifier accepts while `answer`,
 read through the placement's witness map, is no witness of `t.statement l` with probability at most
-`ε_know(σ, reruns)`. What it takes of the circuit: word rows (`WordRows`, in `TableAccepted`) and returned
-words the unit computes (`OutputsComputed`). -/
+`ε_know(σ, reruns)`. What it takes of the circuit: returned words the unit computes (`OutputsComputed`). -/
 theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
     (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags}
     {cf pf : ByteArray} {coins : Flock.Coins}

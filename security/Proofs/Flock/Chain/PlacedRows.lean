@@ -61,19 +61,19 @@ variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List 
 /-- **Word rows are rows the hidden statement's row lemmas cover.** -/
 theorem rowsFitS (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks) :
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) :
     Hidden.Any.RowsFitS st.c := by
   have P := parse_facts (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).1
   refine ⟨outRowsS ht hi h hv1, fun p hp => Or.inl ?_⟩
   have hw := P.portWords p hp (hv1 p hp).1
-  exact ⟨P.v1Segs p hp (hv1 p hp).1, (hv1 p hp).2.1, by omega, by omega⟩
+  exact ⟨P.v1Segs p hp (hv1 p hp).1, (hv1 p hp).2, by omega, by omega⟩
 
 /-- **A row opens its public commitment.** In a satisfying witness of the accepted statement, the
 executable's commitment of the bits at row `q`'s message columns of instance `k`, under the bits at its salt
 columns, is the public digest of row `q` of instance `k`. -/
 theorem row_commitment (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
     (L : FlockSoundness.Layout st) {z : Witness st.m} (hz : (L.model (Refine.regionsOf st)).Satisfies z)
     {k q : ℕ} (hk : k < st.pub.n) (hq : q < st.c.ports.size)
     (ho : k / st.c.g < 2 ^ (L.model (Refine.regionsOf st)).nbl) (slot : ℕ) {n : ℕ}
@@ -126,7 +126,7 @@ def PortsRead (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model 
 /-- **The rows open where the ports read their rows**: `RowsOpen` from `PortsRead`, by `row_commitment`. -/
 theorem rowsOpen (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
     (L : FlockSoundness.Layout st) {t : Table} (p : Placed t (L.model (Refine.regionsOf st)))
     (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ (L.model (Refine.regionsOf st)).m))
@@ -283,7 +283,7 @@ accepted statement and the ports `Table.ports` returns of it, salt addresses exi
 reads one row of one instance, given the output port's trace (`OutputRead`). -/
 theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
     (L : FlockSoundness.Layout st) {t : Table} (htab : table st = .ok t)
     {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l)
     (hout : OutputRead L (placed_of_table ht hi h hv1 L (Refine.regionsOf st) htab)) :
@@ -337,7 +337,7 @@ theorem portsRead (ht : tags.typed = false) (hi : tags.isTmpl = false)
           exact this
         refine input_read hparse (parse_tmpl_none ht (HiddenExec.setupHidden_parseC hi h)) hp
           (inputsCopy ht hi h (outRowsS ht hi h hv1) hp.group
-            (leavesInRows (fun p hp => (hv1 p hp).2.1) hp.leaves) hp.empty L _) z hk hg ho hlast hj _ ((hgt j).trans ?_)
+            (leavesInRows (fun p hp => (hv1 p hp).2) hp.leaves) hp.empty L _) z hk hg ho hlast hj _ ((hgt j).trans ?_)
         congr 1
         simp [hg']
       · have hq1 : q = st.c.ports.size - 1 := by omega

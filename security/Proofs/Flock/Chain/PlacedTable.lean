@@ -14,8 +14,8 @@ has one input group, so the loop's ports are all of them, and an input row outsi
 unit net (`Parsed.empty`), which `Table.read` refuses otherwise.
 
 `placed_of_table` is `Placed` from the two accepts, `Stmt.setupHidden`'s and `table`'s, which
-`TableAccepted` bundles with what they still take of the circuit: word rows of `16 · words` bits
-(`WordRows`).
+`TableAccepted` bundles; its rows are plain word rows of `16 · words` bits (`TableAccepted.v1`, with
+`rowPorts_bits`).
 -/
 
 set_option autoImplicit false
@@ -569,7 +569,7 @@ variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List 
 output port, of whole SHA-512 blocks. -/
 theorem outRowsS (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks) :
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) :
     Hidden.Any.OutRowsS st.c := by
   obtain ⟨hparse, hcheck⟩ := HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)
   obtain ⟨hu, hr, hj⟩ := Hidden.out_rows_v1 hparse hcheck fun p hp => (hv1 p hp).1
@@ -577,7 +577,7 @@ theorem outRowsS (ht : tags.typed = false) (hi : tags.isTmpl = false)
   have hw := (hj j hj').2
   rw [Hidden.getElem!_eq_getD']
   have hmem := getD_mem_toList (d := default) (hj j hj').1
-  exact ⟨hu _ hmem, (hv1 _ hmem).2.1, by omega, by omega⟩
+  exact ⟨hu _ hmem, (hv1 _ hmem).2, by omega, by omega⟩
 
 /-- **The table the executable parses of an accepted statement**, with the statement's nonempty block. -/
 theorem parsed_of_setupHidden (ht : tags.typed = false)
@@ -600,27 +600,79 @@ theorem parsed_of_setupHidden (ht : tags.typed = false)
 statement `st` that `Stmt.setupHidden` returned at untyped, flat tags, for word rows (`hv1`). -/
 noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words)
     (L : FlockSoundness.Layout st) (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table}
     (htab : table st = .ok t) : Placed t (L.model regs) :=
   have hp := (parsed_of_setupHidden ht h htab).2
   placed_of_setupHidden ht hi h (outRowsS ht hi h hv1) hp.group
-    (leavesInRows (fun p hp => (hv1 p hp).2.1) hp.leaves) hp.empty L regs hp.reads
+    (leavesInRows (fun p hp => (hv1 p hp).2) hp.leaves) hp.empty L regs hp.reads
 
 /-- **The accepted statement has the layout the placement reads**, for word rows. -/
 theorem layout_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks) :
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words) :
     FlockSoundness.Layout st :=
   Hidden.hidden_layout ht h (Hidden.unpinned_of_v1
     (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).2 fun p hp => (hv1 p hp).1)
 
-/-- **Word rows**: every row holds sixteen bits a word, in at least one SHA-512 block. It is a fact of
-`HmRow.rowPorts` for the plain rows `table` accepts, which nobody has derived from the parse. -/
-def WordRows (c : Circuit) : Prop := ∀ p ∈ c.ports.toList, p.bits = 16 * p.words ∧ 0 < p.chunks
+/-- **A plain row holds sixteen bits a word**: `HmRow.rowPorts` builds a `sha512/row/v1` port with no
+length of its own. -/
+theorem rowPorts_bits {mj : Lean.Json} {typed : Bool} {ports : Array Port}
+    (h : HmRow.rowPorts mj typed = .ok ports) : ∀ p ∈ ports.toList, p.v2 = false → p.bits = 16 * p.words := by
+  unfold HmRow.rowPorts at h
+  extract_lets (config := { underBinder := false, onlyGivenNames := true }) v2 one at h
+  obtain ⟨s, -, h⟩ := except_bind_ok h
+  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp0 at h
+  replace h := ite_throw_ok h
+  simp (config := { zeta := false }) only [jp0] at h
+  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp1 at h
+  replace h := ite_throw_ok h
+  simp (config := { zeta := false }) only [jp1] at h
+  obtain ⟨listedPorts, -, h⟩ := except_bind_ok h
+  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp2 at h
+  obtain ⟨lengths, h⟩ : ∃ l, jp2 l = .ok ports := by
+    split at h
+    · obtain ⟨s, -, h⟩ := except_bind_ok h
+      extract_lets (config := { underBinder := false, onlyGivenNames := true }) jpv at h
+      replace h := ite_throw_ok h
+      simp (config := { zeta := false }) only [jpv] at h
+      obtain ⟨l, -, h⟩ := except_bind_ok h
+      exact ⟨l, h⟩
+    · exact ⟨_, h⟩
+  simp (config := { zeta := false }) only [jp2] at h
+  obtain ⟨ports', hmap, h⟩ := except_bind_ok h
+  obtain ⟨listed, -, h⟩ := except_bind_ok h
+  extract_lets (config := { underBinder := false, onlyGivenNames := true }) bad jp3 at h
+  replace h := ite_throw_ok h
+  simp (config := { zeta := false }) only [jp3] at h
+  obtain ⟨u, -, h⟩ := except_bind_ok h
+  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp4 at h
+  replace h := ite_throw_ok h
+  simp (config := { zeta := false }) only [jp4] at h
+  cases h
+  intro p hp hv
+  obtain ⟨i, -, hf⟩ := array_mapM_ok hmap p hp
+  obtain ⟨a, -, hf⟩ := except_bind_ok hf
+  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jpa at hf
+  replace hf := ite_throw_ok hf
+  simp (config := { zeta := false }) only [jpa] at hf
+  obtain ⟨name, -, hf⟩ := except_bind_ok hf
+  obtain ⟨words, -, hf⟩ := except_bind_ok hf
+  obtain ⟨comps, -, hf⟩ := except_bind_ok hf
+  split at hf
+  · extract_lets (config := { underBinder := false, onlyGivenNames := true }) jpn at hf
+    obtain ⟨-, hf⟩ := ite_then_throw hf
+    simp (config := { zeta := false }) only [jpn] at hf
+    cases hf
+    rfl
+  · extract_lets (config := { underBinder := false, onlyGivenNames := true }) want jpw at hf
+    replace hf := ite_throw_ok hf
+    simp (config := { zeta := false }) only [jpw] at hf
+    cases hf
+    cases hv
 
 /-- **What the executable accepted of one table**: `Stmt.setupHidden` returned `st` at untyped, flat tags
-and `table` returned `t` on it, for word rows. -/
+and `table` returned `t` on it. -/
 structure TableAccepted (tags : Tags) (cf pf : ByteArray) (coins : Flock.Coins)
     (tables : List (String × ByteArray)) (draw partition : Option Lean.Json) (program : Option ByteArray)
     (st : Stmt) (t : Table) : Prop where
@@ -628,11 +680,13 @@ structure TableAccepted (tags : Tags) (cf pf : ByteArray) (coins : Flock.Coins)
   flat : tags.isTmpl = false
   setup : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st
   table : table st = .ok t
-  words : WordRows st.c
 
-/-- The rows of an accepted table are plain word rows. -/
+/-- **The rows of an accepted table are plain word rows**, sixteen bits a word. -/
 theorem TableAccepted.v1 {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t) :
-    ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks :=
-  fun p hp => ⟨(parsed_of_setupHidden a.untyped a.setup a.table).2.v1 p hp, a.words p hp⟩
+    ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words := fun p hp => by
+  have hv := (parsed_of_setupHidden a.untyped a.setup a.table).2.v1 p hp
+  obtain ⟨⟨mj, typed, hrp⟩, -⟩ := Hidden.parse_rowPorts
+    (HiddenExec.parse_untyped a.untyped (HiddenExec.setupHidden_parseC a.flat a.setup)).1
+  exact ⟨hv, rowPorts_bits hrp p hp hv⟩
 
 end FlockChain
