@@ -114,7 +114,7 @@ def division (l : Limits) (d : RegisteredCircuit) : (statement l d).Witness := �
 /-- **`d` is what the parameters and the evidence declare**: the Program lays out its circuit, `theta` names its
 registered gates and `owner` its inference blocks, root node by root node (`Expands`). -/
 def Declares (p : Params) (e : Evidence) (d : RegisteredCircuit) : Prop :=
-  ∃ P j i, Flock.Program.decode p.program.toUTF8 = .ok P ∧ Expands (instanceOf p e) j ∧ Parses j i ∧
+  ∃ P j i, Expands (instanceOf p e) j ∧ Parses j i ∧ Flock.Program.decode i.program.toUTF8 = .ok P ∧
     LaysOut P d.D ∧ Names i.theta d.θ ∧ Divides i.owner d.𝓘
 
 end Verity.Constructions.Policy
