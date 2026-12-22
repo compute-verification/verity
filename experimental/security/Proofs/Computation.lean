@@ -6,6 +6,11 @@ namespace Verity.Program
 open Rounds (Party Inputs)
 variable {I : Inputs}
 
+theorem frame_length (xs : Rounds.Message) : (frame (some xs)).length = 2*xs.length+2 := by
+  induction xs with
+  | nil => rfl
+  | cons b xs ih => simp [frame] at *; omega
+
 /-- Even knowing only the concatenation, the first reply and the
     remaining bits are unique. This includes empty replies and aborts. -/
 theorem frame_unique {a b : Option Rounds.Message} {s t : List Bool}
@@ -214,10 +219,6 @@ theorem Realizes.fixed (l : Realizes eval P initial fresh a p input m cut h)
   obtain ⟨a₂,b₂⟩ := take_sent (rs := turns a p other) fresh' (k := j+1) lt'
   have eq := l.before r _ a₁ (same.symm ▸ a₂)
   have le := sent_at_least ((turns a p m).take (j+1)) fresh
-  have size (xs : List Bool) : (frame (some xs)).length = 2*xs.length+2 := by
-    induction xs with
-    | nil => rfl
-    | cons b xs ih => simp [frame] at *; omega
   rw [List.take_add_one,li] at b₁
   rw [List.take_add_one,ri] at b₂
   simp only [Option.toList_some,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,
@@ -232,7 +233,7 @@ theorem Realizes.fixed (l : Realizes eval P initial fresh a p input m cut h)
   rw [List.take_take,Nat.min_eq_left le,List.take_take,Nat.min_eq_left le,← e] at shorter
   have widths : ((((turns a p m).take j).flatMap Turn.outgoing) ++ frame (some x)).length =
       ((((turns a p other).take j).flatMap Turn.outgoing) ++ frame (some y)).length := by
-    simp only [List.length_append,offset,size,width]
+    simp only [List.length_append,offset,frame_length,width]
   rw [widths,← f] at shorter
   have g := List.append_inj_right shorter offset
   exact Option.some.inj (frame_unique (s := []) (t := []) (by rw [g])).1
