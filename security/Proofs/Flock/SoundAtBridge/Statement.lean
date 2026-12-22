@@ -56,7 +56,7 @@ whole of `EndToEndRegisteredRows`' bound, its rewinding terms `1/(e·M) + k/(e·
 
 Importing this module makes `X` a token (ArkLib's global `notation3 "X"`, `ArkLib.Data.Polynomial.Trivariate`), so a
 module whose declarations bind `X` can't import it. `RowsSession` reads Flock's definitions, whose modules all reach
-`Trivariate` through one edge, `Discharge.ZkSession.InnerSound` (BCIKS20's unique decoding), under
+`Trivariate` through one edge, `Proofs.Veil.Code` (BCIKS20's unique decoding), under
 `ZkSession.Compose`; the edge leaves this closure only when Flock's definitions leave its proof modules. The
 composition over any family of sessions, `Proofs.Flock.SoundAtBridge.Union`, imports no ArkLib module.
 -/
