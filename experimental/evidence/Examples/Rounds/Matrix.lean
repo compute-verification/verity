@@ -92,13 +92,19 @@ def permitted (d : Message) : Bool :=
 -- Nominate the low result bit of each tile. This is a test of routing
 -- and sampling. The example does not justify a cost for producing it.
 def batch : Compute.Batch (Fin 4) (Fin 4) :=
-  ⟨List.finRange 4, fun i => [i], 2⟩
+  ⟨List.finRange 4, fun i => [i]⟩
+
+def design := batch.uniform 2
 
 -- Each of the four first-stage samples selects one tile, then one of
 -- the two multiply-adds. Both sides read the same row of the design.
 def selected (a : Message) : Option (Fin 4) := do
-  let [i] ← batch.stageOne[(first (← unpack 2 a)).val]? | none
+  let [i] := design.stageOne (first (← unpack 2 a)) | none
   return i
+
+private def lastChild (i : Fin 4) (b : Bool) : Bool :=
+  let k := (design.stageTwo i (if b then 1 else 0) i).head (by simp [design,Compute.Batch.uniform])
+  k.val == 1
 
 def right (reg : Registration) : Message :=
   List.ofFn (pack fun i => Vector.ofFn (reg i)).get
@@ -120,7 +126,7 @@ private def block (x : Store.Data) (i : Fin 4) (last : Bool) (mid y : UInt8) : B
 private def frame (j : Fin 2) (x : Store.Data) (samples : List Message) : Option Message := do
   let [a,[b]] := samples | none
   let i ← selected a
-  let payload := block x i b (middle x i) (result x i)
+  let payload := block x i (lastChild i b) (middle x i) (result x i)
   return List.ofFn (← Flock.encodeProof 32 "mac" j.val payload)
 
 -- The two frames carry the same four clear bytes. This test only exercises
@@ -128,7 +134,7 @@ private def frame (j : Fin 2) (x : Store.Data) (samples : List Message) : Option
 def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
   let [a,m,[b],u,w] := args | return false
   let some (i,mid) := (do return (← selected a, ← unpack 16 m)) | return false
-  let expected := block (operands root) i b (value mid) (value (outputRoot root i))
+  let expected := block (operands root) i (lastChild i b) (value mid) (value (outputRoot root i))
   let decode := fun j msg => (unpack 256 msg).bind fun f => (Flock.decodeProof 32 "mac" j f).toOption
   return decode 0 u == some expected && decode 1 w == some expected &&
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
@@ -167,26 +173,30 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
 def work (tiles : List (Fin 4)) : Protocol Input :=
   pouw "P" "V" .witness .salt .tile form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
-def recognise (d : Message) (b : Compute.Batch (Fin 4) (Fin 4)) : Bool :=
-  (readCommitments d).isSome && validTiles b.positions && b.positions == batch.positions &&
-    b.stageOne == batch.stageOne && b.children == 2
+def recognise (d : Message) (s : SamplingDesign (Fin 4) (Fin 2) (Fin 4)) : Bool :=
+  (readCommitments d).isSome && validTiles s.first && s.first == design.first &&
+    s.second == design.second && s.first.all fun i =>
+      s.stageOne i == [i] && s.children i == 2 && s.second.all fun r =>
+        (s.stageTwo i r i).map Fin.val == (design.stageTwo i r i).map Fin.val
 
--- At least three of four candidates must survive. Losing two forces
--- detection on at least two of the eight SPOT sample pairs.
-def target : Compute.Target := ⟨3,6⟩
+-- Three survivors. Two lost positions force detection on two of eight pairs.
+def target : Compute.Target := ⟨3,⟨3,4⟩⟩
 
-def compute := computeAccounting "V" work recognise batch target
+def compute := computeAccounting "V" work recognise design target
 
--- Six undetected pairs are possible. A requested maximum of five fails.
 #guard
   let build := computeAccounting "V" work recognise
   compute.toOption.isSome &&
-    !(build batch {target with maxUndetected := 5}).toOption.isSome &&
-    !(build batch {target with minSurvivors := 0}).toOption.isSome &&
-    !(build batch ⟨5,7⟩).toOption.isSome &&
-    !(build {batch with positions := []} target).toOption.isSome &&
-    !(build {batch with positions := [0,0,2,3]} target).toOption.isSome &&
-    !(build {batch with needs := fun _ => []} target).toOption.isSome &&
-    !(computeAccounting (I := Input) "V" (fun _ => []) recognise batch target).toOption.isSome
+    !(build design {target with error := ⟨5,8⟩}).toOption.isSome &&
+    !(build design {target with error := ⟨1,0⟩}).toOption.isSome &&
+    !(build design {target with error := ⟨1,1⟩}).toOption.isSome &&
+    !(build design {target with minSurvivors := 0}).toOption.isSome &&
+    !(build design {target with minSurvivors := 5}).toOption.isSome &&
+    !(build {design with first := []} target).toOption.isSome &&
+    !(build {design with second := []} target).toOption.isSome &&
+    !(build {design with first := [0,0,2,3]} target).toOption.isSome &&
+    !(build {design with stageOne := fun _ => []} target).toOption.isSome &&
+    !(build {design with children := fun _ => 2, stageTwo := fun _ _ _ => [0,0]} target).toOption.isSome &&
+    !(computeAccounting (I := Input) "V" (fun _ => []) recognise design target).toOption.isSome
 
 end Rounds.Examples.Matrix

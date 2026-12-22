@@ -133,6 +133,75 @@ theorem shvzk : SHVZK (fun (_ : Unit) (_ : Bool) => True) ((honest mask).prover 
   obtain ⟨sim, ⟨commitments, proofs, rfl, rfl, rfl⟩, close⟩ := composed auditor
   exact ⟨_, rfl, close⟩
 
+/-! ## Against a verifier that chooses its samples
+
+    A variant with a first sample of two outcomes: it flips the pad of
+    the stage-two commitment. The verifier may choose it from the stage-one
+    commitments, and the negation to open from all three. -/
+
+def flipped : Honest Unit Bool (Bool × Bool) Bool Bool (Fin 2) (Bool × Bool) Bool Unit (Bool × Bool × Bool) where
+  first _ w ρ := (mask w ρ.1, mask w ρ.2)
+  second _ w _ s ρ := mask (!w) (ρ ^^ s)
+  witness _ w ρ₁ s ρ₂ k _ := if k.val = 0 then (w, ρ₁.1, ρ₂ ^^ s) else (!w, ρ₂ ^^ s, ρ₁.2)
+
+def chosen : Design Unit (Bool × Bool) Bool Bool (Fin 2) Unit (Bool × Bool) where
+  selected _ _ _ := [()]
+  statement _ c₁ _ c₂ k _ := if k.val = 0 then (c₁.1, c₂) else (c₂, c₁.2)
+
+/-- A choice of the first sample as its four values. -/
+def choice (a b c d : Bool) (p : Bool × Bool) : Bool :=
+  if p.1 then (if p.2 then d else c) else (if p.2 then b else a)
+
+theorem choice_eq (f : Bool × Bool → Bool) :
+    f = choice (f (false, false)) (f (false, true)) (f (true, false)) (f (true, true)) := by
+  funext ⟨x, y⟩
+  cases x <;> cases y <;> rfl
+
+theorem uniform_chosen (w a b c d : Bool) :
+    (stages.map fun ρ => flipped.commitments () w (choice a b c d) ρ).Perm (stages.map fun ρ => (ρ.1, ρ.2)) := by
+  cases w <;> cases a <;> cases b <;> cases c <;> cases d <;> decide
+
+/-- Both stages stay uniform bits however the first sample is chosen. -/
+theorem hides_chosen : Hiding (Value := {_xw : Unit × Bool // True} × (Bool × Bool → Bool)) (fun v => (v.1.1.1, v.2))
+    (fun v ρ => flipped.commitments v.1.1.1 v.1.1.2 v.2 ρ) stages
+    (fun sim => sim = fun _ => stages.map fun a => (a.1, a.2)) (exact.close 0) := by
+  refine fun _ => ⟨_, rfl, fun v => ?_⟩
+  obtain ⟨⟨⟨_, w⟩, _⟩, f⟩ := v
+  rw [choice_eq f]
+  exact uniform_chosen w _ _ _ _
+
+theorem draws (l : List Unit) : (l.mapM fun _ => [()]) = [l.map fun _ => ()] := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => rw [List.mapM_cons, ih]; rfl
+
+/-- One base tape for each selected statement, whichever are selected. -/
+theorem independent_chosen (selected : (Bool × Bool) × Bool → List Unit) :
+    Independent tapes stages [()] selected := by
+  unfold Independent tapes
+  simp only [draws]
+  generalize stages = l
+  induction l with
+  | nil => rfl
+  | cons a l ih => exact congrArg (_ :: ·) ih
+
+/-- **`Sampled.adaptive` on this protocol.** For every way of choosing
+    the first sample from the stage-one commitments and the negation from
+    all three, the view is simulated exactly from the base coins alone. -/
+theorem adaptive : Private (Auditor := (Bool × Bool → Bool) × (Bool × Bool → Bool → Fin 2))
+    (fun v (r : {_xw : Unit × Bool // True} × Unit) =>
+      (fun ρ => play chosen baseRun (flipped.prover chosen baseHonest r.1.1.1 r.1.1.2 ρ)
+        ⟨v.1, v.2, fun _ _ => ()⟩ r.1.1.1) <$> tapes)
+    (fun _ r => pure (r.1.1.1, r.2)) (fun _ => True) (exact.close 0) := by
+  intro v
+  obtain ⟨sim, -, close⟩ := Security.Sampled.adaptive exact (relation mask) baseHonest (fun _ : Unit => ()) baseRun [()] _
+    base_shvzk chosen flipped (fun _ _ => True)
+    (fun _ w _ ρ₁ s ρ₂ k _ _ => by
+      simp only [chosen, flipped, relation, mask]
+      split <;> simp)
+    (n := 1) (fun _ _ _ => Nat.le_refl 1) stages tapes independent_chosen _ hides_chosen v
+  exact ⟨sim, trivial, close⟩
+
 /-! ## A commitment that publishes its pad does not -/
 
 /-- The pad and the padded bit. The two together fix the bit. -/

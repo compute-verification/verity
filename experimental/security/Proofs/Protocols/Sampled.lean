@@ -3,7 +3,8 @@ import security.Definitions.Protocols.Sampled
 /-! What SPOT over a base argument preserves. -/
 set_option autoImplicit false
 namespace Verity.Security.Sampled
-variable {X W C₁ S₁ C₂ S₂ J Statement Witness P V Coins T Tape Tape₁ Tape₂ : Type}
+universe u
+variable {X W C₁ S₁ C₂ S₂ J Statement Witness V Coins T Tape Tape₁ Tape₂ : Type} {P : Type u}
 
 private theorem mem_zip_map {A B : Type} (f : A → B) (l : List A) (p : A × B) :
     p ∈ l.zip (l.map f) ↔ ∃ a ∈ l, p = (a, f a) := by
@@ -67,29 +68,39 @@ theorem Closeness.mapM (c : Closeness Dist) {A B : Type} {e : Nat} (l : List A) 
       c.mono (Nat.le_of_eq (Nat.add_zero _)) (c.bind (ih fun a h => each a (List.mem_cons_of_mem _ h))
         fun bs => c.refl (pure (b :: bs)))
 
-/-- The view against a chooser of the samples, once the base transcripts
-    are simulated: only the commitments still depend on the private input.
-    Every other theorem here is this one read at a class of verifiers. -/
-theorem opened (c : Closeness Dist) {εB n : Nat}
+/-- The view against a chooser of the samples and of the base verifier,
+    once the base transcripts are simulated: only the commitments still
+    depend on the private input. Every other theorem here is this one read
+    at a class of verifiers.
+
+    The base argument enters through `closeB` alone: for each key, a
+    simulator close to the honest base prover's transcripts against the
+    base verifier of that key. With the honest base verifier the key is
+    its coins and `closeB` is `SHVZK`. A base argument that is zero
+    knowledge against every base verifier takes the verifier itself as the
+    key, which the chooser may pick from both stages of commitments. -/
+theorem opened (c : Closeness Dist) {εB n : Nat} {Key : Type}
     {relation : Statement → Witness → Prop} {honest : Statement → Witness → Tape → P}
-    {baseVerifier : Coins → V} {baseRun : P → V → Statement → T} {tape : Dist Tape}
-    {simB : Statement × Coins → Dist T}
-    (closeB : ∀ s w, relation s w → ∀ coins,
-      c.close εB ((fun t => baseRun (honest s w t) (baseVerifier coins) s) <$> tape) (simB (s, coins)))
+    {verifierOf : Key → V} {baseRun : P → V → Statement → T} {tape : Dist Tape}
+    {simB : Statement × Key → Dist T}
+    (closeB : ∀ s w, relation s w → ∀ key,
+      c.close εB ((fun t => baseRun (honest s w t) (verifierOf key) s) <$> tape) (simB (s, key)))
     (d : Design X C₁ S₁ C₂ S₂ J Statement) (h : Honest X W Tape₁ S₁ Tape₂ S₂ C₁ C₂ J Witness) {x : X} {w : W}
     (related : ∀ ρ₁ s₁ ρ₂ s₂, ∀ j ∈ d.selected x s₁ s₂,
       relation (d.statement x (h.first x w ρ₁) s₁ (h.second x w ρ₁ s₁ ρ₂) s₂ j) (h.witness x w ρ₁ s₁ ρ₂ s₂ j))
     (few : ∀ s₁ s₂, (d.selected x s₁ s₂).length ≤ n)
-    (first : C₁ → S₁) (second : C₁ → C₂ → S₂) (coins : Coins)
+    (first : C₁ → S₁) (second : C₁ → C₂ → S₂) (key : C₁ → C₂ → Key)
     {stages : Dist (Tape₁ × Tape₂)} {tapes : Dist (Tape₁ × Tape₂ × (J → Tape))}
     (independent : Independent tapes stages tape fun a =>
       d.selected x (first (h.commitments x w first a).1)
         (second (h.commitments x w first a).1 (h.commitments x w first a).2)) :
     c.close (n * εB)
-      ((fun ρ => play d baseRun (h.prover d honest x w ρ) ⟨first, second, baseVerifier coins⟩ x) <$> tapes)
-      (stages >>= fun a => complete d simB
+      ((fun ρ => play d baseRun (h.prover d honest x w ρ)
+        ⟨first, second, fun c₁ c₂ => verifierOf (key c₁ c₂)⟩ x) <$> tapes)
+      (stages >>= fun a => extend d simB
         (x, first (h.commitments x w first a).1,
-          second (h.commitments x w first a).1 (h.commitments x w first a).2, coins)
+          second (h.commitments x w first a).1 (h.commitments x w first a).2,
+          key (h.commitments x w first a).1 (h.commitments x w first a).2)
         (h.commitments x w first a)) := by
   -- The honest prover's messages and the samples chosen on the randomness a of both stages.
   let commitments (a : Tape₁ × Tape₂) : C₁ × C₂ := h.commitments x w first a
@@ -97,14 +108,15 @@ theorem opened (c : Closeness Dist) {εB n : Nat}
   let s₂ (a : Tape₁ × Tape₂) : S₂ := second (commitments a).1 (commitments a).2
   let statement (a : Tape₁ × Tape₂) (j : J) := d.statement x (commitments a).1 (s₁ a) (commitments a).2 (s₂ a) j
   let proof (a : Tape₁ × Tape₂) (j : J) (t : Tape) :=
-    baseRun (honest (statement a j) (h.witness x w a.1 (s₁ a) a.2 (s₂ a) j) t) (baseVerifier coins) (statement a j)
+    baseRun (honest (statement a j) (h.witness x w a.1 (s₁ a) a.2 (s₂ a) j) t)
+      (verifierOf (key (commitments a).1 (commitments a).2)) (statement a j)
   let view (a : Tape₁ × Tape₂) (proofs : List T) : Transcript C₁ S₁ C₂ S₂ T :=
     ⟨(commitments a).1, s₁ a, (commitments a).2, s₂ a, proofs⟩
-  have real : (fun ρ => play d baseRun (h.prover d honest x w ρ) ⟨first, second, baseVerifier coins⟩ x) <$> tapes =
+  have real : (fun ρ => play d baseRun (h.prover d honest x w ρ) ⟨first, second, fun c₁ c₂ => verifierOf (key c₁ c₂)⟩ x) <$> tapes =
       stages >>= fun a => ((d.selected x (s₁ a) (s₂ a)).mapM fun j => proof a j <$> tape) >>= fun proofs =>
         pure (view a proofs) := by
     have shape : (fun ρ : Tape₁ × Tape₂ × (J → Tape) =>
-        play d baseRun (h.prover d honest x w ρ) ⟨first, second, baseVerifier coins⟩ x) =
+        play d baseRun (h.prover d honest x w ρ) ⟨first, second, fun c₁ c₂ => verifierOf (key c₁ c₂)⟩ x) =
         (fun q : Tape₁ × Tape₂ × List Tape => view (q.1, q.2.1)
           (List.zipWith (proof (q.1, q.2.1)) (d.selected x (s₁ (q.1, q.2.1)) (s₂ (q.1, q.2.1))) q.2.2)) ∘
           fun ρ => (ρ.1, ρ.2.1, (d.selected x (s₁ (ρ.1, ρ.2.1)) (s₂ (ρ.1, ρ.2.1))).map ρ.2.2) := by
@@ -119,7 +131,7 @@ theorem opened (c : Closeness Dist) {εB n : Nat}
   rw [real]
   exact c.mono (by omega) (c.bind (c.refl stages) fun a => c.mono (Nat.mul_le_mul_right _ (few (s₁ a) (s₂ a)))
     (c.mono (Nat.le_of_eq (Nat.add_zero _)) (c.bind
-      (c.mapM (e := εB) _ _ _ fun j hj => closeB _ _ (related a.1 (s₁ a) a.2 (s₂ a) j hj) coins)
+      (c.mapM (e := εB) _ _ _ fun j hj => closeB _ _ (related a.1 (s₁ a) a.2 (s₂ a) j hj) _)
       fun proofs => c.refl (pure (view a proofs)))))
 
 /-- **What SPOT discloses beyond its commitments.** Over a base argument
@@ -145,7 +157,7 @@ theorem given_commitments (c : Closeness Dist) {εB n : Nat}
         (fun ρ => run d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) (verifier baseVerifier r.2) r.1.1.1) <$> tapes)
       (fun _ r => (fun a => ((r.1.1.1, r.2),
         (h.first r.1.1.1 r.1.1.2 a.1, h.second r.1.1.1 r.1.1.2 a.1 r.2.1 a.2))) <$> stages)
-      (fun sim => ∃ proofs, efficientB proofs ∧ sim = fun leak => complete d proofs leak.1 leak.2)
+      (fun sim => ∃ proofs, efficientB proofs ∧ sim = fun leak => extend d proofs leak.1 leak.2)
       (c.close (n * εB)) := by
   obtain ⟨simB, fastB, closeB⟩ := base ()
   intro _
@@ -153,7 +165,7 @@ theorem given_commitments (c : Closeness Dist) {εB n : Nat}
   obtain ⟨⟨⟨x, w⟩, ok⟩, s₁, s₂, coins⟩ := r
   rw [bind_map_left]
   exact opened c (fun s w rel coins => by have := closeB ⟨⟨(s, w), rel⟩, coins⟩; rwa [pure_bind] at this) d h
-    (related x w ok) (few x) (fun _ => s₁) (fun _ _ => s₂) coins (independent x s₁ s₂)
+    (related x w ok) (few x) (fun _ => s₁) (fun _ _ => s₂) (fun _ _ => coins) (independent x s₁ s₂)
 
 /-- **The same against a verifier that chooses its samples.** For each
     way of choosing the first sample from the stage-one commitments and
@@ -175,10 +187,10 @@ theorem given_commitments_adaptive (c : Closeness Dist) {εB n : Nat}
     (independent : ∀ selected : Tape₁ × Tape₂ → List J, Independent tapes stages tape selected) :
     Private (Auditor := (C₁ → S₁) × (C₁ → C₂ → S₂))
       (fun v (r : {xw : X × W // valid xw.1 xw.2} × Coins) =>
-        (fun ρ => play d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) ⟨v.1, v.2, baseVerifier r.2⟩ r.1.1.1) <$> tapes)
+        (fun ρ => play d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) ⟨v.1, v.2, fun _ _ => baseVerifier r.2⟩ r.1.1.1) <$> tapes)
       (fun v r => (fun a => ((r.1.1.1, r.2), h.commitments r.1.1.1 r.1.1.2 v.1 a)) <$> stages)
       (fun sim => ∃ (v : (C₁ → S₁) × (C₁ → C₂ → S₂)) (proofs : Statement × Coins → Dist T), efficientB proofs ∧
-        sim = fun leak => complete d proofs (leak.1.1, v.1 leak.2.1, v.2 leak.2.1 leak.2.2, leak.1.2) leak.2)
+        sim = fun leak => extend d proofs (leak.1.1, v.1 leak.2.1, v.2 leak.2.1 leak.2.2, leak.1.2) leak.2)
       (c.close (n * εB)) := by
   obtain ⟨simB, fastB, closeB⟩ := base ()
   intro v
@@ -186,7 +198,7 @@ theorem given_commitments_adaptive (c : Closeness Dist) {εB n : Nat}
   obtain ⟨⟨⟨x, w⟩, ok⟩, coins⟩ := r
   rw [bind_map_left]
   exact opened c (fun s w rel coins => by have := closeB ⟨⟨(s, w), rel⟩, coins⟩; rwa [pure_bind] at this) d h
-    (related x w ok) (few x) v.1 v.2 coins (independent _)
+    (related x w ok) (few x) v.1 v.2 (fun _ _ => coins) (independent _)
 
 /-- **SPOT preserves special honest-verifier zero knowledge.** Over a
     base argument that is special honest-verifier zero knowledge with
@@ -225,7 +237,7 @@ theorem shvzk (c : Closeness Dist) {εB εC n : Nat}
   refine ⟨simulator d simC simB, ⟨simC, simB, fastC, fastB, rfl⟩, fun r => ?_⟩
   have opened := closeB r
   obtain ⟨⟨⟨x, w⟩, ok⟩, s₁, s₂, coins⟩ := r
-  have hidden := c.bind (closeC (⟨(x, w), ok⟩, s₁)) fun cc => c.refl (complete d simB (x, s₁, s₂, coins) cc)
+  have hidden := c.bind (closeC (⟨(x, w), ok⟩, s₁)) fun cc => c.refl (extend d simB (x, s₁, s₂, coins) cc)
   rw [pure_bind, bind_map_left] at hidden
   rw [bind_map_left] at opened
   rw [pure_bind]
@@ -256,12 +268,12 @@ theorem adaptive (c : Closeness Dist) {εB εC n : Nat}
       (fun v ρ => h.commitments v.1.1.1 v.1.1.2 v.2 ρ) stages efficientC (c.close εC)) :
     Private (Auditor := (C₁ → S₁) × (C₁ → C₂ → S₂))
       (fun v (r : {xw : X × W // valid xw.1 xw.2} × Coins) =>
-        (fun ρ => play d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) ⟨v.1, v.2, baseVerifier r.2⟩ r.1.1.1) <$> tapes)
+        (fun ρ => play d baseRun (h.prover d honest r.1.1.1 r.1.1.2 ρ) ⟨v.1, v.2, fun _ _ => baseVerifier r.2⟩ r.1.1.1) <$> tapes)
       (fun _ r => pure (r.1.1.1, r.2))
       (fun sim => ∃ (v : (C₁ → S₁) × (C₁ → C₂ → S₂)) (commitments : X × (C₁ → S₁) → Dist (C₁ × C₂))
         (proofs : Statement × Coins → Dist T), efficientC commitments ∧ efficientB proofs ∧
         sim = fun leak => commitments (leak.1, v.1) >>= fun cc =>
-          complete d proofs (leak.1, v.1 cc.1, v.2 cc.1 cc.2, leak.2) cc)
+          extend d proofs (leak.1, v.1 cc.1, v.2 cc.1 cc.2, leak.2) cc)
       (c.close (n * εB + εC)) := by
   obtain ⟨simC, fastC, closeC⟩ := hides ()
   obtain ⟨simB, fastB, closeB⟩ := base ()
@@ -269,9 +281,9 @@ theorem adaptive (c : Closeness Dist) {εB εC n : Nat}
   refine ⟨_, ⟨v, simC, simB, fastC, fastB, rfl⟩, fun r => ?_⟩
   obtain ⟨⟨⟨x, w⟩, ok⟩, coins⟩ := r
   have disclosed := opened c (fun s w rel coins => by have := closeB ⟨⟨(s, w), rel⟩, coins⟩; rwa [pure_bind] at this)
-    d h (related x w ok) (few x) v.1 v.2 coins (independent _)
+    d h (related x w ok) (few x) v.1 v.2 (fun _ _ => coins) (independent _)
   have hidden := c.bind (closeC (⟨(x, w), ok⟩, v.1)) fun cc =>
-    c.refl (complete d simB (x, v.1 cc.1, v.2 cc.1 cc.2, coins) cc)
+    c.refl (extend d simB (x, v.1 cc.1, v.2 cc.1 cc.2, coins) cc)
   rw [pure_bind, bind_map_left] at hidden
   rw [pure_bind]
   exact c.trans disclosed hidden

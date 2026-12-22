@@ -54,4 +54,21 @@ theorem knowledgeError_le_pow {A : Arith F K} (H : List UInt8 → D) (E : Merkle
   push_cast
   linarith
 
+omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
+/-- **Level 0 at `m = 25`**: the codeword has `2^13` symbols and the verifier opens `218` positions. -/
+theorem level0_of_25 {A : Arith F K} (I : PlainTable A) (h : I.S.m = 25) :
+    I.l₀.logLen = 13 ∧ I.l₀.queries = 218 := by
+  have h0 : (fast100 I.S.m).map (fun s => ((lvOf s 0).logLen, (lvOf s 0).queries)) = some (13, 218) := by
+    rw [h]; decide
+  rw [I.hsch] at h0
+  simpa [lvOf] using h0
+
+/-- **The knowledge error at `m = 25` and `2^{13 + b}` reruns** is at most `ε_c⁻ + 2^{13 + b}·adv₀ + 2^{-b}`. -/
+theorem knowledgeError_le_of_25 {A : Arith F K} (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (h : I.S.m = 25) (σ : Strategy (I.game H E Lf)) (b : ℕ) :
+    I.knowledgeError H E Lf σ (2 ^ (13 + b)) ≤
+      I.epsMinus H E Lf σ + (2 ^ (13 + b) * adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ + (1 / 2) ^ b) := by
+  have := knowledgeError_le_pow H E Lf I σ b
+  rwa [(level0_of_25 I h).1] at this
+
 end FlockChain

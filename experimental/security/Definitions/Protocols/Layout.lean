@@ -8,8 +8,7 @@ import security.Definitions.Protocols.Circuit
     same commitment. The checks are executable and take one pass over the
     circuit. -/
 set_option autoImplicit false
-namespace Verity.TwoStage
-open Verity.Security
+namespace Verity.Security.Sampled
 
 /-- A port of a child's statement, by its index among its block's
     stage-one ports or among its stage-two ports. -/
@@ -20,7 +19,7 @@ inductive Ref where
 
 /-- What the verifier needs to select a child's commitments from the two
     commitment messages. It names no gate. -/
-structure Shape where
+structure PortShape where
   blocks : Nat
   children : Nat
   /-- stage-one ports of one block -/
@@ -31,7 +30,7 @@ structure Shape where
   refs : Fin children → List Ref
 
 /-- Resolve a child's ports in the two stages of its block. -/
-def Shape.read {α : Type} (s : Shape) (one two : Nat → Option α) (k : Fin s.children) : List α :=
+def PortShape.read {α : Type} (s : PortShape) (one two : Nat → Option α) (k : Fin s.children) : List α :=
   (s.refs k).filterMap fun
     | .one q => one q
     | .two q => two q
@@ -39,13 +38,13 @@ def Shape.read {α : Type} (s : Shape) (one two : Nat → Option α) (k : Fin s.
 /-- The same from the two commitment messages: entry q of block j is at
     `ones*j + q` of the first, and entry q of the selected block at q of
     the second. -/
-def Shape.select {α : Type} (s : Shape) (one two : Nat → α) (j : Fin s.blocks) (k : Fin s.children) : List α :=
+def PortShape.select {α : Type} (s : PortShape) (one two : Nat → α) (j : Fin s.blocks) (k : Fin s.children) : List α :=
   s.read (fun q => if q < s.ones then some (one (s.ones*j.val+q)) else none)
     (fun q => if q < s.twos then some (two q) else none) k
 
-theorem Shape.read_map {α β : Type} (s : Shape) (f : α → β) (one two : Nat → Option α) (k : Fin s.children) :
+theorem PortShape.read_map {α β : Type} (s : PortShape) (f : α → β) (one two : Nat → Option α) (k : Fin s.children) :
     (s.read one two k).map f = s.read (fun q => (one q).map f) (fun q => (two q).map f) k := by
-  unfold Shape.read
+  unfold PortShape.read
   rw [List.map_filterMap]
   congr 1
   funext r
@@ -53,7 +52,7 @@ theorem Shape.read_map {α β : Type} (s : Shape) (f : α → β) (one two : Nat
 
 variable {Op : Nat → Type}
 
-structure Layout (D : CircuitDescription Op) extends Shape where
+structure PortLayout (D : CircuitDescription Op) extends PortShape where
   /-- the child that computes or supplies the gate -/
   owner : D.Gate → Option (Fin blocks × Fin children)
   one : Fin blocks → List (Port D.Gate)
@@ -61,8 +60,8 @@ structure Layout (D : CircuitDescription Op) extends Shape where
   /-- the slot of the port that lists the gate -/
   slot : D.Gate → Option Nat
 
-namespace Layout
-variable {D : CircuitDescription Op} (L : Layout D) {width : Nat}
+namespace PortLayout
+variable {D : CircuitDescription Op} (L : PortLayout D) {width : Nat}
 
 def child (j : Fin L.blocks) (k : Fin L.children) (g : D.Gate) : Prop := L.owner g = some (j,k)
 
@@ -102,8 +101,8 @@ theorem commitments (ok : L.sized = true) {α : Type} (f : α → Bits width) (o
     (L.ports (fun j q => f (one (L.ones*j.val+q))) (fun q => f (two q)) j k).map (·.2) =
       (L.select one two j k).map f := by
   have size := Bool.and_eq_true_iff.mp (List.all_eq_true.mp ok j (List.mem_finRange j))
-  unfold ports Shape.select
-  rw [Shape.read_map, Shape.read_map]
+  unfold ports PortShape.select
+  rw [PortShape.read_map, PortShape.read_map]
   congr 1 <;> funext q
   · rw [Option.map_map, ← beq_iff_eq.mp size.1]
     by_cases lt : q < (L.one j).length
@@ -152,5 +151,5 @@ def interior : Bool :=
 
 def check : Bool := L.ported && L.closed && L.separate && L.interior
 
-end Layout
-end Verity.TwoStage
+end PortLayout
+end Verity.Security.Sampled
