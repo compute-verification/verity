@@ -1,3 +1,4 @@
+import security.Definitions.Causality
 import verity.circuits.Description
 import verity.protocols.Message
 
@@ -44,19 +45,6 @@ noncomputable def K (X : Run → I → Bool) (Y : Run → Fin n → Bool) (c : N
   Classical.epsilon fun k => Possible eval E X Y c k ∧ Requires eval E X Y c k
 
 end Complexity
-
-namespace Security
-variable {Ω H X : Type}
-/-- Vary the run. Equal information so far forces equal values.
-    The experiment specifies the information available at this point. -/
-def FixedBy (past : Ω → H) (value : Ω → X) : Prop :=
-  ∀ ⦃u v⦄, past u = past v → value u = value v
-
-end Security
-
-/-- At unlimited cost an arbitrary function on the reachable inputs suffices.
-    This also applies to histories and to values without a bit encoding. -/
-scoped notation:50 X:51 " ⟶[∞,0] " Y:51 => Security.FixedBy X Y
 
 /-- Explicit run family. X lists exactly the wires available at no cost. -/
 scoped notation:50 X:51 " ⟶[" e ", " E ", " c ", " k "] " Y:51 =>

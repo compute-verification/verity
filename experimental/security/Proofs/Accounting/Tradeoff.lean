@@ -14,7 +14,7 @@ namespace Complexity
 
 /-- Every distinct bit function missing locally needs a delivery or
     a computed gate. No independence or per-output cost assumption. -/
-theorem distinct (positions : List J) (different : PoUW.DistinctOn E Z positions)
+theorem distinct (positions : List J) (different : DistinctOn E Z positions)
     (missing : ∀ j ∈ positions, ¬∃ i, ∀ w, E w → A w i = Z w j)
     {w r : Nat} (run : A ⟶[eval, E, w, r] Z) : positions.length ≤ w + r := by
   obtain ⟨R,small⟩ := run
@@ -36,7 +36,7 @@ theorem Pebbling.receiver {Device : Type} {C : CircuitDescription Op}
     (ticks : Std.Rco Nat) (legal : q.Legal) (x : W → C.Trace) [Nonempty I]
     (localWire : ∀ g, g ∈ q.resident devices ticks.lower ∨ p.supplied devices ticks g →
       ∃ i, ∀ w, E w → A w i = C.evaluate eval (x w) g)
-    (located : PoUW.Matches E (fun w => C.evaluate eval (x w)) Z
+    (located : Matches E (fun w => C.evaluate eval (x w)) Z
       (fun g => p.block devices ticks g ∨ C.enters (p.block devices ticks) g) (fun _ => True)) :
     Complexity.joint A (fun w =>
         Pebbling.contents (q.delivered devices ticks) (q.received devices ticks)
@@ -72,6 +72,26 @@ theorem Accounting.resources (run : A ⟶[eval, E, w, r] Z)
   · exact .inr (Nat.lt_of_not_ge fun bits =>
       hard (Complexity.relax eval E run work bits))
   · exact .inl (Nat.lt_of_not_ge work)
+
+/-- Apply the work and traffic bound directly to observed positions.
+    The same sources and local inputs must work throughout E. -/
+theorem resources_of_materialization
+    {Op : Nat → Type} {C : CircuitDescription Op} {Device W I J : Type} [Nonempty I]
+    {eval : ∀ {n}, Op n → Bits n → Bool} {p : Placement C Device}
+    (q : Pebbling p) (devices : Device → Prop) (ticks : Std.Rco Nat) (legal : q.Legal)
+    (x : W → C.Trace) (E : W → Prop) (nonempty : ∃ w, E w)
+    (A : W → I → Bool) (Z : W → J → Bool)
+    (localWire : ∀ g, g ∈ q.resident devices ticks.lower ∨ p.supplied devices ticks g →
+      ∃ i, ∀ w, E w → A w i = C.evaluate eval (x w) g)
+    (source : J → Option C.Gate)
+    (inside : ∀ j g, source j = some g →
+       p.block devices ticks g ∨ C.enters (p.block devices ticks) g)
+    (seen : ∀ w, E w → Materialized (C.evaluate eval (x w)) (Z w) source)
+    {c k : Nat} (hard : A ↛[eval, E, c, k] Z) :
+    c < C.work (p.block devices ticks) (fun g => if C.computed g then 1 else 0) ∨
+    k < q.delivered devices ticks := by
+  have located := match_inputs inside nonempty seen
+  exact Accounting.resources ⟨_,q.receiver devices ticks legal x localWire located⟩ hard
 
 /-- PoUW. The limit covers every way the block can import answers. -/
 theorem PoUW.work (run : A ⟶[eval, E, w, r] Z)
@@ -129,7 +149,7 @@ theorem Pebbling.deadline {Device : Type} {C : CircuitDescription Op}
     (x : W → C.Trace) [Nonempty I]
     (localWire : ∀ g, g ∈ q.resident (· = b) ticks.lower ∨ p.supplied (· = b) ticks g →
       ∃ i, ∀ w, E w → A w i = C.evaluate eval (x w) g)
-    (located : PoUW.Matches E (fun w => C.evaluate eval (x w)) Z
+    (located : Matches E (fun w => C.evaluate eval (x w)) Z
       (fun g => p.block (· = b) ticks g ∨ C.enters (p.block (· = b) ticks) g) (fun _ => True)) :
     let duration := ticks.upper - ticks.lower
     A ⟶[eval, E, duration * operations b, duration * rate a b] Z :=

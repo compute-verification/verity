@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work:${LEAN_PATH:?use the built security/Proofs Lake environment}"
 for mod in verity/{protocols/{Message,Encoding},circuits/{Description,Query}} \
-    security/{Definitions,Proofs}/Protocols/PoUW \
+    security/{Definitions,Proofs}/Correspondence \
     evidence/Constructions/Accounting/PearlPlus{Output,,Materialization}; do
   mkdir -p "$work/$(dirname "$mod")"
   lean -j1 -DwarningAsError=true -o "$work/$mod.olean" "$mod.lean"

@@ -1,5 +1,5 @@
 import evidence.Constructions.Accounting.PearlPlusOutput
-import security.Proofs.Protocols.PoUW
+import security.Proofs.Correspondence
 import verity.protocols.Encoding
 
 /-! The input bits checked by the reference Pearl+ verifier. Only the last
@@ -121,7 +121,7 @@ theorem materialized_or_external {G I : Type} (ch : Checked) (τ : G → Bool)
     (observed : ∀ m ∈ Q, inScope m → ∀ j byte, m[j]? = some byte →
       ∀ t : Fin 8, (wire m j t).map τ = some (byte.toBitVec.getLsbD t.val)) :
     (∃ i m, (segments (payload ch))[(pos i).val / 8 / 1024]? = some m ∧ m ∈ Q ∧ ¬inScope m) ∨
-    PoUW.Materialized τ (bitsOfBytes (payload ch) ∘ pos) (fun i =>
+    Materialized τ (bitsOfBytes (payload ch) ∘ pos) (fun i =>
       let b := (pos i).val / 8
       (segments (payload ch))[b / 1024]?.bind fun m =>
         wire m (128 + b % 1024) ⟨(pos i).val % 8, by omega⟩) := by

@@ -9,7 +9,7 @@ lean --version
 # The only shared inputs to the mathematical statements are data types
 # and circuit evaluation. No scheduler, executable verifier or proof file.
 basis=(verity/protocols/Message verity/circuits/Description)
-definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity}
+definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
@@ -17,7 +17,7 @@ properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
   verity/protocols/{Round,Composition,accounting/compute/Compute}
   legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Sharing,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
@@ -35,7 +35,7 @@ executable=("${review[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subs
   evidence/Examples/Matrix/Period evidence/Examples/Integrated)
 core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
   "${claims[@]}" evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
-  security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
+  security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}

@@ -21,14 +21,14 @@ theorem restrict (small : available ⟶[eval, E, u] y) {F : W → Prop}
 /-- Each distinct output function needs a gate or a wire carrying
     that function. List the only input wires that can supply one. -/
 theorem lower_except (small : available ⟶[eval, E, u] y) (positions : List O)
-    (different : PoUW.DistinctOn E y positions) (wires : List I)
+    (different : DistinctOn E y positions) (wires : List I)
     (only : ∀ g ∈ positions, ∀ i, (∀ w, E w → available w i = y w g) → i ∈ wires) :
     positions.length ≤ u + wires.length := by
   obtain ⟨q,cost,feed,read,ok⟩ := small
   let sources : List (q.Gate ⊕ I) :=
     q.computedGates.map Sum.inl ++ wires.map Sum.inr
   let values := fun w => Sum.elim (q.evaluate eval (available w ∘ feed)) (available w)
-  have supplied : PoUW.Matches E values y (· ∈ sources) (· ∈ positions) := by
+  have supplied : Matches E values y (· ∈ sources) (· ∈ positions) := by
     intro i hi
     have eq w hw : q.evaluate eval (available w ∘ feed) (read i) = y w i :=
       congrFun (ok w hw) i
@@ -54,7 +54,7 @@ theorem lower_except (small : available ⟶[eval, E, u] y) (positions : List O)
 /-- Each pair of positions must differ somewhere on E. They need
     not all differ on the same input. Inputs and fan-out cost nothing. -/
 theorem lower (small : available ⟶[eval, E, u] y) (positions : List O)
-    (different : PoUW.DistinctOn E y positions)
+    (different : DistinctOn E y positions)
     (missing : ∀ g ∈ positions, ¬∃ i, ∀ w, E w → available w i = y w g) :
     positions.length ≤ u := by
   exact small.lower_except positions different [] fun g h i eq => (missing g h ⟨i,eq⟩).elim

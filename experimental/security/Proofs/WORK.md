@@ -4,7 +4,7 @@ Fix a family $E$ of inputs. In a salt experiment, hold the data, initial state a
 
 ## 1. Did the bits occur where required?
 
-For each required position i, the actual source at that position must exist and carry $\hat Z_i(w)$. [PoUW.Materialized](../Definitions/Protocols/PoUW.lean) expresses this for a single run. The construction must identify the positions independently of the bit values. Choosing between a constant zero and a constant one after seeing the answer would be vacuous.
+For each required position i, the actual source at that position must exist and carry $\hat Z_i(w)$. [Materialized](../Definitions/Correspondence.lean) expresses this for a single run. The construction must identify the positions independently of the bit values. Choosing between a constant zero and a constant one after seeing the answer would be vacuous.
 
 For a hash, use the ordered data inputs of an actual query in $C_P$. [Pearl+](#from-the-run-commitment-to-actual-inputs) separates two questions. Did anyone hash these bytes by the deadline? Did the prover supply them on the devices in scope?
 
@@ -12,11 +12,11 @@ In the transparent reference, each of 16 frames contains eight value bits follow
 
 ## 2. Do the same gates compute the required functions?
 
-[PoUW.Matches](../Definitions/Protocols/PoUW.lean) states the functional correspondence for selected positions J and eligible actual gates S.
+[Matches](../Definitions/Correspondence.lean) states the functional correspondence for selected positions J and eligible actual gates S.
 
     ∀ i ∈ J, ∃ g ∈ S, ∀ w ∈ E, τ_g(w) = Ẑᵢ(w).
 
-The gate is chosen before varying w. Fixed source locations and materialization throughout a nonempty E suffice. The converse need not identify the gate that supplied a particular message. To credit a computed gate, locate one explicitly or show that every primary input differs somewhere. For each pair of positions, a run where the bits differ forces different sources. [Matches.assign](Protocols/PoUW.lean) makes this choice once, across all blocks and periods under consideration.
+The gate is chosen before varying w. Fixed source locations and materialization throughout a nonempty E suffice. The converse need not identify the gate that supplied a particular message. To credit a computed gate, locate one explicitly or show that every primary input differs somewhere. For each pair of positions, a run where the bits differ forces different sources. [Matches.assign](Correspondence.lean) makes this choice once, across all blocks and periods under consideration.
 
 ## 3. What did producing the whole tuple cost?
 
@@ -70,7 +70,7 @@ To see why, start with $r$. Unless the second case occurs, the input that hashes
 
 **How small could the hash error be?** In an ideal model, suppose each fresh reply is conditionally uniform on 512 bits given the history, including $r$. Let $B$ count 64-byte windows in earlier inputs, $t$ bound the number of earlier queries and $q$ bound the number of later ones. There are at most $1+B+t^2$ targets. Count the root, every literal window and one possible unmasked digest per ordered pair of earlier HM96 inputs. A union bound gives $q(1+B+t^2)/2^{512}$ with fixed upper bounds. This estimate assumes all prior information about the oracle is accounted for. The Lean result uses the reference SHA-512 code and leaves the probability open.
 
-The earlier [Merkle extraction proof](../../../security/Proofs/Pouw/MerkleExtract.lean#L346-L368) treats an ideal oracle with a direct leaf and binary nodes. The [machine assumption](../../../security/Definitions/Pouw/Assumptions/ShaRealize.lean#L213-L257) concerns a different protocol. Neither supplies Pearl+ with a history of actual calls. Even with that history, fixed sources across $E$ are a further premise of [match_inputs](Protocols/PoUW.lean). Joint cost is separate.
+The earlier [Merkle extraction proof](../../../security/Proofs/Pouw/MerkleExtract.lean#L346-L368) treats an ideal oracle with a direct leaf and binary nodes. The [machine assumption](../../../security/Definitions/Pouw/Assumptions/ShaRealize.lean#L213-L257) concerns a different protocol. Neither supplies Pearl+ with a history of actual calls. Even with that history, fixed sources across $E$ are a further premise of [match_inputs](Correspondence.lean). Joint cost is separate.
 
 ## Other production results
 

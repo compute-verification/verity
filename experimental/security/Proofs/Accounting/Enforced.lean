@@ -1,4 +1,4 @@
-import security.Proofs.Accounting.Compute
+import security.Proofs.Protocols.PoUW
 import security.Proofs.Accounting.Network
 import security.Proofs.Accounting.Fixed
 
@@ -104,7 +104,7 @@ theorem Requirements.registered (h : Requirements devices ticks q read data τ s
     supply actual source gates for all 128 bits, including unsampled
     ones. This says nothing about the cost of computing those bits. -/
 theorem Requirements.materialized (h : Requirements devices ticks q read data τ s) :
-    PoUW.Materialized τ (declaredBit s.declaration) (actualSource devices ticks.lower q) := by
+    Materialized τ (declaredBit s.declaration) (actualSource devices ticks.lower q) := by
   rintro ⟨g,b⟩
   have atSlot := congrFun h.frames (⟨2*g.val,by omega⟩ : Fin 32)
   rw [slot_eq] at atSlot
@@ -120,8 +120,8 @@ theorem Requirements.materialized (h : Requirements devices ticks q read data τ
 theorem Requirements.matches_all {W : Type} {E : W → Prop} {x : W → C.Trace}
     {d : W → Store.Data} {r : W → Request} (nonempty : ∃ w, E w)
     (h : ∀ w, E w → Requirements devices ticks q read (d w) (x w) (r w)) :
-    PoUW.Matches E x (fun w => declaredBit (r w).declaration) (fun _ => True) (fun _ => True) :=
-  PoUW.match_inputs (source := actualSource devices ticks.lower q) (fun _ _ _ => trivial) nonempty
+    Matches E x (fun w => declaredBit (r w).declaration) (fun _ => True) (fun _ => True) :=
+  match_inputs (source := actualSource devices ticks.lower q) (fun _ _ _ => trivial) nonempty
     fun w hw => (h w hw).materialized
 end
 
@@ -139,10 +139,10 @@ def productBit (formed : Bool) (d : Declaration) (i : Fin 4 × Fin 8) : Bool :=
     it from M. This implication works for any actual source restriction S. -/
 theorem match_products (formed : Bool) {W G : Type} {E : W → Prop} {x : W → G → Bool}
     {d : W → Declaration} {S : G → Prop} {keep : Fin 4 → Prop}
-    (seen : PoUW.Matches E x (fun w => declaredBit (d w) ∘ productPosition formed)
+    (seen : Matches E x (fun w => declaredBit (d w) ∘ productPosition formed)
       S (fun i => keep i.1))
     (good : ∀ t, keep t → ∀ w, E w → ¬M (d w) t) :
-    PoUW.Matches E x (fun w => productBit formed (d w)) S (fun i => keep i.1) := by
+    Matches E x (fun w => productBit formed (d w)) S (fun i => keep i.1) := by
   apply seen.project id (fun _ k => k)
   intro i hi w hw
   simp only [Function.comp_apply,id_eq,productPosition]
@@ -160,7 +160,7 @@ theorem match_products (formed : Bool) {W G : Type} {E : W → Prop} {x : W → 
 theorem Requirements.sampled_products (formed : Bool) {W : Type} {E : W → Prop} {x : W → C.Trace}
     {d : W → Store.Data} {r : W → Request} (nonempty : ∃ w, E w)
     (h : ∀ w, E w → Requirements devices ticks q read (d w) (x w) (r w)) :
-    PoUW.Matches E x (fun w => productBit formed (r w).declaration) (fun _ => True)
+    Matches E x (fun w => productBit formed (r w).declaration) (fun _ => True)
       (fun i => ∀ w, E w → ∃ j, pair (r w).start j = i.1) := by
   apply match_products formed (keep := fun t => ∀ w, E w → ∃ j, pair (r w).start j = t)
     ((Requirements.matches_all nonempty h).project (productPosition formed)

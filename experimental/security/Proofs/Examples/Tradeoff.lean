@@ -17,7 +17,7 @@ private theorem notSalt : ∀ j : Fin 3, ∀ i : Fin 2,
 theorem price {w r : Nat} (run : salts ⟶[eval, (fun _ => True), w, r] target) :
     3 ≤ w + r := by
   refine Complexity.distinct ([0,1,2] : List (Fin 3)) ?_ ?_ run
-  · simp [PoUW.DistinctOn,List.pairwise_cons]
+  · simp [DistinctOn,List.pairwise_cons]
     exact ⟨⟨⟨fun i => i == 1,by decide⟩,⟨fun i => i == 2,by decide⟩⟩,
       ⟨fun i => i == 1,by decide⟩⟩
   · intro j _ h
@@ -73,8 +73,8 @@ theorem salted_work {n k : Nat} (R : Bits 3 → Bits n) (responsive : List (Fin 
     (early : ∀ i, i ∉ responsive → (fun w : Bits 3 => w 0) ⟶[∞,0] (fun w => R w i))
     (run : (fun w => Sum.elim (salts w) (R w)) ⟶[eval, (fun _ => True), k] target) :
     2 ≤ k + responsive.length := by
-  have sep : PoUW.DistinctOn (fun _ => True) target [1,2] := by
-    simp [PoUW.DistinctOn,List.pairwise_cons]
+  have sep : DistinctOn (fun _ => True) target [1,2] := by
+    simp [DistinctOn,List.pairwise_cons]
     exact ⟨fun i => i == 1,by decide⟩
   have bound := run.lower_except _ sep (responsive.map (Sum.inr : Fin n → Fin 2 ⊕ Fin n)) (by
     intro j hj i eq
@@ -114,7 +114,7 @@ private theorem localInputs (cache : Bool) :
   · rw [show g = (3 : Fin 5) from Fin.ext three]
     exact ⟨1,fun w _ => (source.evaluate_input eval (delivered w) (3 : Fin 5) (by decide)).symm⟩
 
-private theorem located : PoUW.Matches (fun _ => True) actual target
+private theorem located : Matches (fun _ => True) actual target
     (fun g => placement.block chip ⟨1,3⟩ g ∨ source.enters (placement.block chip ⟨1,3⟩) g)
     (fun _ => True) := by
   intro j _

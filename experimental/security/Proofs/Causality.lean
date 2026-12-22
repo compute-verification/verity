@@ -1,4 +1,4 @@
-import security.Definitions.Complexity
+import security.Definitions.Causality
 import security.Definitions.Goals
 import security.Proofs.Finite
 

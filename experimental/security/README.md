@@ -188,8 +188,8 @@ If, for every history and every fixed nonempty $M$, the probability of $S\cap M=
 
 **Which declared values occur in the actual computation?** Let $Z$ be an ordered tuple of bits in the prover's computation and $\hat Z$ the corresponding declared bits. For example, a Pearl+ argument might identify particular inputs of an actual hash query. The construction must specify the positions, the query and its deadline. A matching digest alone leaves that identification open.
 
-* **Materialization.** On this run, the [designated sources](Definitions/Protocols/PoUW.lean) carry the required bits.
-* **Functional correspondence.** On a family $E$ of inputs, a [fixed source](Proofs/Protocols/PoUW.lean) for position $i$ means $\exists g_i,\ \forall x\in E,\ \tau_x(g_i)=Z_i(x)$. A source selected separately on each run gives a weaker claim.
+* **Materialization.** On this run, the [designated sources](Definitions/Correspondence.lean) carry the required bits.
+* **Functional correspondence.** On a family $E$ of inputs, a [fixed source](Proofs/Correspondence.lean) for position $i$ means $\exists g_i,\ \forall x\in E,\ \tau_x(g_i)=Z_i(x)$. A source selected separately on each run gives a weaker claim.
 * **Joint complexity.** How much of the actual computation can we reconstruct if we are given $Z$? Reused values and raw inputs can make the answer very different from a count of positions. The [work argument](Proofs/WORK.md) separates this question from the cost of producing $Z$ itself.
 
 #### Compute accounting with SPOT
