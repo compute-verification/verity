@@ -35,7 +35,7 @@ measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Examples/Accounting evidence/Proofs/Accounting/Tiles)
 studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
-  evidence/Proofs/Examples/{Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+  evidence/Proofs/Examples/{Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs,Lookup})
 executable=()
 case "${1:-}" in
   --definitions)
