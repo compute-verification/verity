@@ -409,6 +409,25 @@ theorem accepted_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.sele
     exact_mod_cast hle
   linarith
 
+/-- **The accepted runs with a needed block the extracted traces do not explain** are at most the runs charged
+to the argument and `√(entries·pairs)`, where every pair of challenges selects at most one child. -/
+theorem unexplained_le {x : Extracted s Q' D' commit eval} (single : ∀ w, (s.selected w).length ≤ 1)
+    {parent : B' → D'.Gate → Prop} {harmful : (B' → Bool) → Prop} {trials : List Q'}
+    {one : List (Entry D'.Gate width)} {two : A' → List (Entry D'.Gate width)}
+    {accepted : (A' × R') × Q' → Prop} {K : ℕ}
+    (h : x.Bounded parent harmful ⟨31, 32⟩ trials one two accepted K) :
+    (x.unexplained parent trials one two accepted : ℝ) ≤
+      K + Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) * x.pairs trials one two) := by
+  obtain ⟨β, small, explained, -⟩ := h
+  rw [alone_eq_zero x single] at explained
+  have hβ : (β : ℝ) ≤ Real.sqrt (((one.length + (s.first.map fun i => (two i).length).sum : ℕ) : ℝ) *
+      x.pairs trials one two) := by
+    refine Real.le_sqrt_of_sq_le ?_
+    rw [sq]
+    exact_mod_cast small
+  have : (x.unexplained parent trials one two accepted : ℝ) ≤ K + 0 + β := by exact_mod_cast explained
+  linarith
+
 open Classical in
 /-- **The same as a probability over the joint experiment**: accepted with probability at most
 `31/32 + K/n + √(entries·pairs)/n` over its `n` runs. At sixteen pairs `n = 32·|Ω|`, the entries are 80
@@ -607,6 +626,61 @@ theorem BoundOn.rate (sixteen : blocks = 16) (h : BoundOn p read reruns acc) (ha
   rw [div_le_iff₀ hpos]
   calc _ ≤ _ := hK
     _ = _ := by ring
+
+/-- **A pair of samples has a needed block the extracted traces do not explain**: for a selected child, no
+witness of its statement holds and reads as the stage-one trace extracted over all trials and the stage-two
+trace extracted under the pair's block. It reads no trial. -/
+def BoundOn.unexplainedAt (h : BoundOn p read reruns acc) (w : Fin blocks × Fin 2) : Prop :=
+  ∃ j ∈ (layout c blocks r₁).design.selected w, ¬Explained (c.circuit (2 * blocks)) Op.eval rowCommitment
+    (layout c blocks r₁).parent h.extracted.child h.extracted.ports
+    (h.extracted.first (trials id)
+      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first)))
+    (h.extracted.second (trials id)
+      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first))
+      (fun i => (layout c blocks r₁).second (second (layout c blocks r₁) p.second i) i)) w j
+
+/-- **`BoundOn` on failed extraction, as a rate at sixteen pairs.** The joint experiment's `32·|Ω|` runs are
+accepted with a needed block unexplained by what the extractor returns at a rate of at most the knowledge
+errors and the pair term: no `31/32`. -/
+theorem BoundOn.unexplained_rate (sixteen : blocks = 16) (h : BoundOn p read reruns acc) :
+    (hits ((layout c blocks r₁).design.joint (trials id)) (fun u => acc u ∧ h.unexplainedAt u.1) : ℝ) /
+        (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤ h.slack := by
+  have hB := (Classical.choose_spec h).2
+  refine (show (let L := layout c blocks r₁
+      let y := read.extracted (Classical.choose h) fun w j ω =>
+        Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+      ((y.unexplained L.parent (trials id) (L.first (Verity.Flock.Argument.first L p.first))
+          (fun i => L.second (second L p.second i) i) acc : ℕ) : ℝ) /
+            (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) ≤
+          1 / 32 * (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
+              Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+                (p.base w.1 w.2 j)).sum).sum +
+            Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
+              (fun i => L.second (second L p.second i) i)) /
+              (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns))) from ?_)
+  intro L y
+  subst sixteen
+  have hN : 0 < Fintype.card (Instance.Coins F × Instance.Seed F reruns) := Fintype.card_pos
+  have hent := chain_entries c [(List.range c.first).map (· + 1), r₁, c.out.toList] 16
+    (Verity.Flock.Argument.first L p.first) (fun i => second L p.second i)
+  have hK := floors_le L.design.pairs L.design.selected
+    (fun w j => Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
+      (p.base w.1 w.2 j))
+    (Fintype.card (Instance.Coins F × Instance.Seed F reruns) : ℝ) (Nat.cast_nonneg _)
+    (fun w j => Instance.error_nonneg _ _ _)
+  have hu := unexplained_le (design_single L) hB
+  have e80 : ((List.length ((layout c 16 r₁).first (Verity.Flock.Argument.first (layout c 16 r₁) p.first)) +
+      (List.map (fun i => List.length ((layout c 16 r₁).second (second (layout c 16 r₁) p.second i) i))
+        L.design.first).sum : ℕ) : ℝ) = 80 := by exact_mod_cast hent
+  rw [e80] at hu
+  have hpos : (0 : ℝ) < 32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by
+    have : (0 : ℝ) < Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by exact_mod_cast hN
+    positivity
+  rw [div_le_iff₀ hpos, add_mul, div_mul_cancel₀ _ hpos.ne']
+  calc _ ≤ _ := hu
+    _ ≤ _ := by
+      refine add_le_add (hK.trans_eq ?_) le_rfl
+      ring
 
 /-- **The knowledge errors for children at `m = 25`**, at `reruns = 2^(13+b)`: every instance's statement is
 `At25` and its finders are below `κ` at every prover. They are then at most

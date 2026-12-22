@@ -43,7 +43,9 @@ import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
 import Proofs.Flock.Argument.Composed
-import Proofs.Flock.Argument.TwoStageRun
+import Proofs.Flock.Argument.TwoStage.Registered
+import Proofs.Flock.Argument.TwoStage.Fibre
+import Proofs.Flock.Argument.TwoStage.Run
 
 /-!
 # Flock at Core's run: the reader's map
@@ -74,6 +76,12 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. `Composed.lean` discharges both from the executable's accepts.
+* `TwoStage/Registered.lean`: Core's run of the registered two-stage protocol against one reply function, what
+  an accepted run of it holds (`accepted_inner`), and what is taken of the registration (`Fits`).
+* `TwoStage/Fibre.lean`: the two-stage prover a reply is at each value of the first challenge's unread bits,
+  and the bound of the registered run's verdict in one such fibre (`two_stage_fibre`).
+* `TwoStage/Run.lean`: the registered run over its own uniform coins, the average of the fibres
+  (`two_stage_run`, `two_stage_run_25`, `two_stage_run_unexplained`).
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
@@ -95,6 +103,16 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
   takes the executable's accepts for the registered table and for each selected statement, each child on the
   registered table's tags, circuit file and tables, `PlanAgrees`, sixteen pairs, the layout's check and
   `reruns ≥ 1`; the family of children is the caller's.
+* `two_stage_run` (`TwoStage/Run.lean`): the bound at the registered protocol's own run. Over the run's uniform
+  coins (`Registered.Coins`), for ANY reply function, the run ends with the verdict one while the harm holds of
+  what the extractor returns with probability at most `31/32` and the average of the fibres' slack. A run that
+  throws, omits a message or sends a malformed one is in the space and is not accepted. It takes nothing of
+  the prover and nothing of sampling; of the registration it takes `Fits` (`TwoStage/Registered.lean`), three
+  of whose statements are **not proved** (`Total`, `Tabled`, `Planned`), and the layout's accept and check.
+  `two_stage_run_unexplained` is the failed-extraction half (the verdict one with a needed block the extracted
+  traces do not explain), and `two_stage_run_25` the bound in numbers where every selected statement is
+  `At25` and the finders are below `κ` (`Numbers.lean`); its pair term has no reduction to a finder yet.
+* `complete_of_setting` (`Complete/Setting.lean`): **conditional**, see `Complete/` above.
 
 No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
 -/
