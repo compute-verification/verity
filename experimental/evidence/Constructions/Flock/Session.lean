@@ -54,6 +54,26 @@ def Schedule.turns (s : Schedule) : List Turn :=
 def Schedule.place (s : Schedule) (r k : Nat) : Nat := 5 + 2*(r*s.plan.length + k)
 
 
+/-- The verifier's coin turns: the position and the width of each. -/
+def Schedule.coinTurns (s : Schedule) : List (Nat × Nat) :=
+  s.turns.zipIdx.filterMap fun
+    | (.coins bits,i) => some (i,bits)
+    | _ => none
+
+/-- The coins of one run: for each coin turn, as many bits as it draws. -/
+abbrev Coins (s : Schedule) := (k : Fin s.coinTurns.length) → Bits (s.coinTurns.get k).2
+
+/-- The coins drawn at a position. None where the schedule draws none. -/
+def Coins.at {s : Schedule} (c : Coins s) (position : Nat) : Option Rounds.Message :=
+  (List.finRange s.coinTurns.length).findSome? fun k =>
+    if (s.coinTurns.get k).1 = position then some (List.ofFn (c k)) else none
+
+/-- The verifier's answers in a run with these coins, when the
+    interaction starts at `start`. The prover's requests get none. -/
+def Coins.provide {s : Schedule} (c : Coins s) (start : Nat := 0) {p : Rounds.Party} {α : Type} : Ask p α → Option α
+  | .coins i => if start ≤ i then c.at (i - start) else none
+  | .reply _ => none
+
 private def hex (b : ByteArray) : Json := .str (hexOf b)
 private def digest (b : ByteArray) : Json := hex (Sha512.hash b)
 /-- A message carries a field element as 16 little-endian bytes. The record

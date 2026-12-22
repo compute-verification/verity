@@ -24,7 +24,7 @@ def gates (C : CircuitDescription Op) (claimed : C.Gate → Bool) (τ : C.Trace)
 def opens {C : CircuitDescription Op} (p : Port C.Gate) (commitment : Bits 1024) (τ : C.Trace)
     (salt : Bits 1536) : Bool :=
   let bytes := rowBytes (p.read τ) salt
-  (List.finRange 1024).all fun i => bitsOf 1024 bytes i == commitment i
+  (List.finRange 1024).all fun i => rowBits 1024 bytes i == commitment i
 
 variable {C : CircuitDescription Op} (s : CircuitStatement C rowCommitment)
 

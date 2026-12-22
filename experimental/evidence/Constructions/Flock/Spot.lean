@@ -76,13 +76,13 @@ def Table.chain (t : Table) : Chain :=
     instance's inputs, then the second's own input and its output. Its
     stage-two port is the value between them. A child's ports are in the
     order of Flock's table: inputs, then the output. -/
-def pairs (blocks : Nat) : TwoStage.Shape :=
+def pairs (blocks : Nat) : Sampled.PortShape :=
   ⟨blocks,2,4,1,fun k => if k.val = 0 then [.one 0,.one 1,.two 0] else [.two 0,.one 2,.one 3]⟩
 
 /-- The layout of a table's chain. The slot of a row is its row in Flock's
     public file. A fed instance's first row is the row before it, the output
     of the instance it reads. -/
-def Table.layout (t : Table) : V (TwoStage.Layout (t.chain.circuit t.population)) := do
+def Table.layout (t : Table) : V (Sampled.PortLayout (t.chain.circuit t.population)) := do
   let c := t.chain
   let blocks := t.population / 2
   let width := t.rows.length
@@ -104,7 +104,7 @@ def Table.layout (t : Table) : V (TwoStage.Layout (t.chain.circuit t.population)
     for i in r.gates do row := row.set! i (some p)
   let rows := row
   return {
-    toShape := pairs blocks
+    toPortShape := pairs blocks
     owner := fun g =>
       let h := (c.locate g.val).1
       if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
@@ -124,18 +124,18 @@ def entry (message : ByteArray) (q : Nat) : ByteArray := message.extract (128*q)
 /-- The statement of child k of block i under the two commitment
     messages: its gates, and its ports with the stage-one commitments of
     its block and the stage-two commitments. -/
-def selected {D : CircuitDescription Op} (L : TwoStage.Layout D) (stageOne stageTwo : ByteArray)
+def selected {D : CircuitDescription Op} (L : Sampled.PortLayout D) (stageOne stageTwo : ByteArray)
     (i : Fin L.blocks) (k : Fin L.children) : CircuitStatement D rowCommitment :=
-  L.statement rowCommitment (fun j q => bitsOf 1024 (entry stageOne (L.ones*j.val+q)))
-    (fun q => bitsOf 1024 (entry stageTwo q)) i k
+  L.statement rowCommitment (fun j q => rowBits 1024 (entry stageOne (L.ones*j.val+q)))
+    (fun q => rowBits 1024 (entry stageTwo q)) i k
 
 /-- Its commitments, in order, are the ones the shape selects from the
     two messages: what the verifier writes into Flock's public file. -/
-theorem selected_commitments {D : CircuitDescription Op} (L : TwoStage.Layout D) (ok : L.sized = true)
+theorem selected_commitments {D : CircuitDescription Op} (L : Sampled.PortLayout D) (ok : L.sized = true)
     (stageOne stageTwo : ByteArray) (i : Fin L.blocks) (k : Fin L.children) :
     (selected L stageOne stageTwo i k).ports.map (·.2) =
-      (L.select (entry stageOne) (entry stageTwo) i k).map (bitsOf 1024) :=
-  L.commitments ok (bitsOf 1024) (entry stageOne) (entry stageTwo) i k
+      (L.select (entry stageOne) (entry stageTwo) i k).map (rowBits 1024) :=
+  L.commitments ok (rowBits 1024) (entry stageOne) (entry stageTwo) i k
 
 /-! ## The protocol -/
 
@@ -191,7 +191,7 @@ structure Registered where
 namespace Registered
 variable (r : Registered)
 
-def shape : TwoStage.Shape := pairs r.blocks
+def shape : Sampled.PortShape := pairs r.blocks
 
 /-- The block and the child that the two challenges select. -/
 def sample (first : ByteArray) (second : Rounds.Message) : V (Fin r.shape.blocks × Fin r.shape.children) := do
@@ -226,6 +226,15 @@ def setting (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.
   let s ← Argument.setting p (Plain.subset p.population #[h]) r.schedule.bound
   unless s.schedule == r.schedule do throw "SPOT: the statement's interaction is not the registered one"
   return s
+
+/-- The coins of one run: the first challenge, the second, then Flock's. -/
+abbrev Coins := Bits (8*SPOT.challengeBytes r.blocks 1) × Bool × _root_.Verity.Flock.Argument.Coins r.schedule
+
+/-- The verifier's answers in a run with these coins. -/
+def provide (c : r.Coins) {p : Rounds.Party} {α : Type} : Ask p α → Option α
+  | .coins 1 => some (List.ofFn c.1)
+  | .coins 3 => some [c.2.1]
+  | request => c.2.2.provide 4 request
 
 /-- Positions 0 to 3 of the parent, then Flock's messages in order. -/
 def decision (messages : List Rounds.Message) : V Unit := do
