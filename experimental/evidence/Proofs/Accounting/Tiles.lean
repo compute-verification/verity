@@ -3,9 +3,29 @@ import security.Proofs.Straight
 import security.Proofs.Protocols.SPOT
 
 /-! PoUW's bound in the direct matrix period when every tile is checked.
-    One verdict checks one tile. Four accepted continuations from the same
-    formed table check all four. The gate bound then counts distinct
-    checked bit functions and can never exceed the checked output width. -/
+    Three separate claims, each with exactly its premises.
+
+    Materialization. `Sampled.table`: the formed table is one message and
+    every word of it is the salted product of the declared operands.
+    Premises: four accepted, replayed continuations that agree through
+    the send of the table (`Sampled`). `everyTile` then places each of
+    its 32 bits at an output gate of that run's circuit, by Core's
+    `published`. A positive verdict without a replay places nothing.
+
+    Functional correspondence. `everyTile`: one gate per bit across a
+    family. Further premise: one observed circuit for the whole family
+    (`known`), which `commonCircuit` supplies for a branch-free program
+    with one receive and send pattern. This is the only place where
+    the declared tile is tied to gates of C_P, and it ties output gates
+    alone. That those gates compute the tile is not claimed.
+
+    Complexity. `gates`: one computed gate per listed bit. Further
+    premises: every primary input is an allowed function on the family
+    (`raw`), no listed bit equals one (`fresh`), and the listed bits
+    differ pairwise (`distinct`). `thirtyGates` is the instance with the
+    reference operands and all 256 salts. `checked_le` caps every
+    instance at the 32 checked bits. `tile_sampling` replaces the four
+    continuations by a count over the tile sample. -/
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix Verity.Properties
 variable {n : Nat} {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k → Bool} {P : Program Op n}

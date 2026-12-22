@@ -6,9 +6,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 lean --version
-# The only shared inputs to the mathematical statements are data types
+# The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/protocols/Message verity/circuits/Description)
+basis=(verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/Description)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network})
@@ -25,7 +25,7 @@ implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Compositi
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
-roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Composition,Matrix,Period,Run})
+roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Composition,Matrix,Period,Declaration,Run})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling,Source}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
@@ -35,7 +35,7 @@ measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Examples/Accounting evidence/Proofs/Accounting/Tiles)
 studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
-  evidence/Proofs/Examples/{Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs,Lookup})
+  evidence/Proofs/Examples/{Declaration,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs,Lookup})
 executable=()
 case "${1:-}" in
   --definitions)

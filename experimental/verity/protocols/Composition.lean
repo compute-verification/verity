@@ -66,14 +66,15 @@ def connect (a : Protocol I) (n : Nat) (b : Protocol I) : Except String (Protoco
   unless a.valid && b.valid n && a.outputs.length == n do throw "incompatible inputs"
   return a.unmark ++ b.map (·.reindex (a.plug n))
 
-/-- Leave n parent inputs unused. -/
-def under (g : Protocol I) (n : Nat) : Protocol I :=
-  g.map (·.reindex (· + n))
+/-- Insert n earlier rounds, keeping the shared parent inputs in place. -/
+def under (g : Protocol I) (n : Nat) (shared := 0) : Protocol I :=
+  g.map (·.reindex (fun i => if i < shared then i else i + n))
 
-/-- Two periods, each retaining its own outputs. -/
-def followedBy (a b : Protocol I) : Except String (Protocol I) := do
-  unless a.valid && b.valid do throw "invalid period"
-  return a ++ b.under a.length
+/-- Run two protocols in order. Both retain their outputs. Only the
+    shared parent inputs are available to both through dependencies. -/
+def followedBy (a b : Protocol I) (shared := 0) : Except String (Protocol I) := do
+  unless a.valid shared && b.valid shared do throw "invalid period"
+  return a ++ b.under a.length shared
 
 /-- Every result must be exactly one bit. -/
 def andBits (xs : List Message) : Option Message :=

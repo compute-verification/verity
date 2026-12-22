@@ -188,11 +188,7 @@ theorem agreement {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k
     measured t ran storeRead (readAt 3) (.read 0) [readAt 1,readAt 2] (checkRead 0) (by with_unfolding_all rfl) (reads (readAt 3) (by decide)),
     measured t ran storeRead (readAt 6) (.read 1) [readAt 4,readAt 5] (checkRead 1) (by with_unfolding_all rfl) (reads (readAt 6) (by decide)),
     measured t ran storeRead (passAt 5) .pass [passAt 1,passAt 2,passAt 3,passAt 4] checkPass (by with_unfolding_all rfl) (pass (passAt 5) (by decide)),?_⟩
-  · obtain ⟨xs,_,ok⟩ := answered t ran (i := atChild 0 1)
-      (r := {verdict "V" [0] (fun xs => xs.head?.any permitted) with output := false})
-      (by with_unfolding_all rfl) v (top 0 0 (by decide))
-    change some [xs.head?.any permitted] = some [true] at ok
-    obtain ⟨_,_,valid⟩ := (Option.any_eq_true ..).mp (List.cons.inj (Option.some.inj ok)).1
+  · obtain ⟨_,_,valid⟩ := policy_true built joined t ran v (top 0 0 (by decide))
     exact Verity.Properties.policy circuit _ _ 4 2 (Bool.and_eq_true_iff.mp valid).2
   · obtain ⟨_,args,ok⟩ := atD (regAt 2) [regAt 1] (fun s xs => xs == [registered s])
       (by with_unfolding_all rfl) (top (auditIndex "registration") 1 (by decide))

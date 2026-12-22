@@ -3,6 +3,12 @@ import security.Definitions.Finite
 
 namespace Verity.Security
 
+/-- Fix a public target. Every feasible computation compatible with the
+    declaration must meet it, for every choice of the private evidence. -/
+def SufficientFor {C E D : Type} (feasible target : C → Prop)
+    (publish : E → D) (claims : C → E → Prop) (d : D) : Prop :=
+  ∀ c e, feasible c → publish e = d → claims c e → target c
+
 /-- The child argument must establish the exact statement selected by
     its parent. A missing request cannot justify a positive verdict.
     The experiment separately bounds the runs on which this fails. -/
