@@ -19,34 +19,50 @@ structure Port (G : Type) where
 def Port.read {G : Type} (p : Port G) (t : G → Bool) : Bits p.gates.length :=
   fun i => t (p.gates.get i)
 
-/-- The public statement. Input and output ports are listed in the order
-    the parent declared them. A reordered list is a different statement. -/
-structure CircuitStatement (Op : Nat → Type) (Blind : Type) (width : Nat) where
-  circuit : CircuitDescription Op
-  inside : circuit.Gate → Prop
-  commit : Commitment Blind width
-  ports : List (Port circuit.Gate × Bits width)
+/-- Ordered ports, each with its commitment. -/
+abbrev Ports (G : Type) (width : Nat) := List (Port G × Bits width)
+
+/-- The public statement about circuit D under one commitment: the gates
+    whose equations are claimed, and the input and output ports in the
+    order the parent declared them. A reordered list, another circuit or
+    another commitment is a different statement. -/
+structure CircuitStatement (D : CircuitDescription Op) (commit : Commitment Blind width) where
+  inside : D.Gate → Prop
+  ports : Ports D.Gate width
 
 namespace CircuitStatement
-variable (s : CircuitStatement Op Blind width)
+variable {D : CircuitDescription Op} {commit : Commitment Blind width} (s : CircuitStatement D commit)
 
 structure Witness where
-  trace : s.circuit.Trace
+  trace : D.Trace
   blind : Fin s.ports.length → Blind
 
 /-- Every claimed gate follows its wires in one trace, and every port's
     commitment opens to that trace's values. -/
 def Holds (eval : ∀ {n}, Op n → Bits n → Bool) (w : s.Witness) : Prop :=
-  (∀ g, s.inside g → s.circuit.correctAt eval w.trace g) ∧
+  (∀ g, s.inside g → D.correctAt eval w.trace g) ∧
   ∀ i : Fin s.ports.length,
-    s.commit (s.ports.get i).1.slot ((s.ports.get i).1.read w.trace) (w.blind i) = (s.ports.get i).2
+    commit (s.ports.get i).1.slot ((s.ports.get i).1.read w.trace) (w.blind i) = (s.ports.get i).2
+
+/-- The witness reads every port as the reference assignment does. A
+    caller relating several proofs fixes the reference before the
+    challenge that selects them. -/
+def Follows (w : s.Witness) (reference : D.Trace) : Prop :=
+  ∀ i : Fin s.ports.length, (s.ports.get i).1.read w.trace = (s.ports.get i).1.read reference
 
 end CircuitStatement
 
-/-- One commitment opened to two different values. A hash commitment
-    binds only where no prover exhibits one, so an argument charges this
-    event to its error instead of assuming it away. -/
-def Collision (commit : Commitment Blind width) : Prop :=
-  ∃ (slot n : Nat) (x y : Bits n) (a b : Blind), x ≠ y ∧ commit slot x a = commit slot y b
+/-- Two different values with one commitment, as data. A hash commitment
+    always has collisions, so binding is never assumed. A proof that
+    relies on it exhibits the finder that would produce this value. -/
+structure Collision (commit : Commitment Blind width) where
+  slot : Nat
+  size : Nat
+  left : Bits size
+  right : Bits size
+  blindLeft : Blind
+  blindRight : Blind
+  differ : left ≠ right
+  same : commit slot left blindLeft = commit slot right blindRight
 
 end Verity.Security
