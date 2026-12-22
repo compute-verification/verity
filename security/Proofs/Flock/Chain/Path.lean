@@ -16,8 +16,8 @@ so its transcript is the play's whole path.
   `StatClose η` to a simulated one that reads no witness (`hclose`). The simulator is the reading of the simulated view; the
   closeness is `η`. `Coins g` itself holds coins after every message, so a member that reads the prover's messages is
   a verifier that chooses its coins: `Cv` and `coins : Cv → Coins g` name the coin vectors fixed in advance.
-* `complete_of_admitted`: `Verity.Security.Complete` of a game from the coins the honest prover does not refuse: it is
-  accepted on every such coin vector, and a play's coins are refused with probability at most `η`.
+* `HonestProver`: an honest prover of a game with what completeness needs of it, and `HonestProver.complete`,
+  `Verity.Security.Complete` within the probability that a play's coins are refused.
 -/
 
 set_option autoImplicit false
@@ -82,17 +82,25 @@ theorem shvzk_of_views [Fintype Tp] [Nonempty Tp] (g : Game α) (rel : Wit → P
   exact (hclose c w hw).map _
 
 open Classical in
-/-- **Completeness of a game from the coins the honest prover does not refuse.** If the honest prover is accepted on
-every coin vector in `full`, and the coins of a play are outside `full` with probability at most `η`, the verifier
-rejects with probability at most `η`, at every tape of the prover. -/
-theorem complete_of_admitted (g : Game α) (rel : Wit → Prop) (honest : Wit → Tp → Strategy g) (accepts : α → Prop)
-    (full : Coins g → Prop) (η : ℝ) (hacc : ∀ w, rel w → ∀ x c, full c → accepts (play g (honest w x) c))
-    (hfull : ∀ w, rel w → ∀ x, mean (fun t : Tape g (honest w x) => ind (fun c => ¬ full c) (embed g (honest w x) t)) ≤ η) :
-    Security.Complete (fun (_ : Unit) w => rel w) (fun _ w x => honest w x) id (fun σ c _ => play g σ c)
+/-- **An honest prover of a game, with what completeness needs of it**: a strategy for each valid witness and tape; the
+coin vectors it does not refuse (`admitted`); it is accepted on every one of them; and a play's coins are refused with
+probability at most `η`, at every witness and tape. -/
+structure HonestProver (g : Game α) (Wit Tp : Type) (valid : Wit → Prop) (accepts : α → Prop) (η : ℝ) where
+  prover : Wit → Tp → Strategy g
+  admitted : Coins g → Prop
+  accepted : ∀ w, valid w → ∀ x c, admitted c → accepts (play g (prover w x) c)
+  refused : ∀ w, valid w → ∀ x,
+    mean (fun t : Tape g (prover w x) => ind (fun c => ¬ admitted c) (embed g (prover w x) t)) ≤ η
+
+open Classical in
+/-- **An honest prover is complete**: the verifier rejects with probability at most `η`, at every tape of the prover. -/
+theorem HonestProver.complete {g : Game α} {valid : Wit → Prop} {accepts : α → Prop} {η : ℝ}
+    (H : HonestProver g Wit Tp valid accepts η) :
+    Security.Complete (fun (_ : Unit) w => valid w) (fun _ w x => H.prover w x) id (fun σ c _ => play g σ c)
       (fun _ a => accepts a)
-      (fun _ w ev => ∀ x, mean (fun t : Tape g (honest w x) => ind ev (x, embed g (honest w x) t)) ≤ η) := by
+      (fun _ w ev => ∀ x, mean (fun t : Tape g (H.prover w x) => ind ev (x, embed g (H.prover w x) t)) ≤ η) := by
   intro _ w hw x
-  refine (mean_le fun t => ind_le_ind fun hrej hf => hrej ?_).trans (hfull w hw x)
-  exact hacc w hw x _ hf
+  refine (mean_le fun t => ind_le_ind fun hrej hf => hrej ?_).trans (H.refused w hw x)
+  exact H.accepted w hw x _ hf
 
 end FlockChain
