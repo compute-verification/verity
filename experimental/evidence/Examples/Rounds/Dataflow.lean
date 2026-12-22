@@ -1,0 +1,141 @@
+import verity.circuits.Dataflow
+import verity.runtime.Dataflow
+import verity.protocols.Composition
+
+set_option autoImplicit false
+namespace Rounds.Examples.Flow
+open Verity
+
+inductive Op : Nat → Type where
+  | flip : Op 1
+  | mux : Op 3
+
+private def gates : ∀ {n}, Op n → (Fin n → Bool) → Bool
+  | _, .flip, xs => !(xs 0)
+  | _, .mux, xs => if xs 0 then xs 1 else xs 2
+
+private def flip (i : Fin 3) : Dataflow Op (Fin 3) (Fin 1) :=
+  .apply .flip (fun _ => i) (.ret fun _ => .inr ())
+
+-- Same graph in both interpretations. Only the chosen input is needed
+-- by the protocol. The circuit always contains the two flips and the mux.
+private def pick : Dataflow Op (Fin 3) (Fin 1) :=
+  .cond 0 (flip 1) (flip 2) (.ret Sum.inr)
+
+inductive Input : Inputs where
+  | token : Input "P" Unit
+  | clock : Input "A" Bool
+  | bit (b : Bool) : Input "P" Bool
+
+private def action : ∀ {k}, Op k → Action Input k
+  | _, .flip => ⟨"P",.ask .token,fun _ xs => (decision (some (xs 0))).map fun b => [!b]⟩
+  | _, .mux => ⟨"P",.none,fun _ xs => do
+      return if ← decision (some (xs 0)) then xs 1 else xs 2⟩
+
+inductive Event where
+  | decision (parties : List Party) (b : Option Bool)
+  | request
+  | clock
+  deriving BEq, Repr
+
+private abbrev Log := StateM (List Event)
+
+private def supply : Provider Input Log :=
+  fun {_ _} q => match q with
+    | .clock => fun log => (some true, log ++ [.clock])
+    | .token => fun log => (some (), log ++ [.request])
+    | .bit b => fun log => (some b, log ++ [.request])
+
+private def record (ps : List Party) (b : Option Bool) : Log Unit := modify (· ++ [.decision ps b])
+
+private def run (b x y : Option Message) : Option Message × List Event :=
+  let inputs := fun i : Fin 3 => match i.val with | 0 => b | 1 => x | _ => y
+  let (out, log) := (runFlow pick action supply record inputs).run []
+  (out 0,log)
+
+theorem one_request (x : Bool) :
+    run (some [true]) (some [x]) none = (some [!x], [.decision ["P"] (some true),.request]) := by
+  cases x <;> rfl
+
+theorem no_request :
+    run (some [false]) (some [true]) none = (none,[.decision ["P"] (some false)]) ∧
+    run none none none = (none,[.decision ["P"] none]) ∧
+    run (some [true,false]) none none = (none,[.decision ["P"] none]) := by
+  exact ⟨rfl,rfl,rfl⟩
+
+-- Sharing a result is a reference. Repeating the request is observable.
+private def fetch : Dataflow (Action Input) Empty Unit :=
+  .apply (n := 0) ⟨"P",.ask (.bit true),fun b _ => some [b]⟩ Fin.elim0 (.ret Sum.inr)
+
+private def twice := fetch.plug (.ret (fun _ : Fin 2 => .inr ()))
+
+theorem shared :
+    let (out,log) := (runFlow twice (fun op => op) supply record Empty.elim).run []
+    out 0 = some [true] ∧ out 1 = out 0 ∧ log = [.request] := by
+  exact ⟨rfl,rfl,rfl⟩
+
+-- The two parties must agree about which one acts. An independent
+-- attester runs even on failure and never receives their decision.
+private def withAttester : Dataflow (Action Input) Unit (Fin 2) :=
+  let yes : Dataflow (Action Input) Unit (Fin 1) :=
+    .apply (n := 0) ⟨"P",.ask (.bit true),fun b _ => some [b]⟩ Fin.elim0 (.ret fun _ => .inr ())
+  let no : Dataflow (Action Input) Unit (Fin 1) :=
+    .apply (n := 0) ⟨"V",.none,fun _ _ => some [false]⟩ Fin.elim0 (.ret fun _ => .inr ())
+  .cond () yes no <|
+    .apply (n := 0) ⟨"A",.ask .clock,fun t _ => some [t]⟩ Fin.elim0 <|
+      .ret fun i => if i.val == 0 then .inl (.inr 0) else .inr ()
+
+private def observe (b : Option Message) :=
+  let (out, log) := (runFlow withAttester (fun op => op) supply record (fun _ => b)).run []
+  (out 0, out 1, log)
+
+theorem scoped_delivery :
+    observe (some [true]) = (some [true], some [true], [.decision ["P","V"] (some true),.request,.clock]) ∧
+    observe (some [false]) = (some [false], some [true], [.decision ["P","V"] (some false),.clock]) ∧
+    observe none = (none, some [true], [.decision ["P","V"] none,.clock]) := by
+  exact ⟨rfl,rfl,rfl⟩
+
+private def agrees : Bool := Id.run do
+  let some d := pick.circuit (some .mux) | return false
+  if d.size != 6 || d.outputCount != 1 then return false
+  let some i := (List.finRange d.outputCount).head? | return false
+  for b in [true,false] do
+    for x in [true,false] do
+      for y in [true,false] do
+        let z := d.evaluate gates (fun j => match j.val with | 0 => b | 1 => x | _ => y) (d.output i)
+        if z != !(if b then x else y) ||
+            run (some [b]) (some [x]) (some [y]) != (some [z],[.decision ["P"] (some b),.request]) then
+          return false
+  return true
+
+-- The selected state updates request a token. Bypasses only carry a wire.
+private def loop (n k : Nat) : Bool := Id.run do
+  let body : Dataflow Op (Fin 1) (Fin 1) := .apply .flip id (.ret fun _ => .inr ())
+  let test := body.repeatWhen n
+  let input := Sum.elim (fun _ => some [false]) (fun i : Fin n => some [decide (i.val < k)])
+  let (out, log) := (runFlow test action supply record input).run []
+  let history := (List.range n).flatMap fun i =>
+    if i < k then [Event.decision ["P"] (some true), .request] else [.decision ["P"] (some false)]
+  return out 0 == some [k % 2 == 1] && log == history
+
+def exercise : IO Unit := do
+  for n in [0,1,2,5,10] do
+    for k in [0:n+1] do
+      unless loop n k do throw (IO.userError "conditional carry or request count")
+  unless agrees && pick.circuit.isNone && ((flip 1).circuit).isSome && (schedule pick action 3 id).isNone do
+    throw (IO.userError "conditional execution")
+  let some (sharedBody, sharedOut) := schedule twice (fun op => op) 0 Empty.elim
+    | throw (IO.userError "shared result")
+  unless sharedBody.length == 1 && sharedOut 0 == sharedOut 1 do
+    throw (IO.userError "duplicated shared request")
+  let some (body, outs) := schedule (fetch.map 3) (fun op => op) 0 (fun i => Empty.elim i.2)
+    | throw (IO.userError "independent requests")
+  let g := body ++ [Protocol.allOf "V" (List.ofFn fun i : Fin 3 => outs (i,()))]
+  let provider : Provider Input (StateT (List Event) (Except String)) :=
+    fun {_ _} q => fun events => .ok ((supply q).run events)
+  unless body.length == 3 && body.all (·.dependencies.isEmpty) &&
+      ((g.results provider).run []).toOption == some ([some [true]], [.request,.request,.request]) do
+    throw (IO.userError "map through the party runtime")
+  IO.println "Dataflow passed shared outputs, independent requests and both conditional interpretations"
+
+end Rounds.Examples.Flow

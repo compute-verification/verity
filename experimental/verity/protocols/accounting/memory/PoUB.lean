@@ -1,4 +1,5 @@
 import verity.protocols.Composition
+import verity.protocols.Dataflow
 
 namespace Rounds
 variable {I : Inputs} {X : Type} {Y Z : Type}
@@ -12,13 +13,9 @@ def poub (p a v : Party) (witness : I p X) (seed : I a Message × Nat)
     (opening : X → Message → Message → Option Message)
     (pass : Z → List Message → Bool) : Protocol I :=
   [challenge a [0] seed,
-   ⟨p, [1], .ask witness, fun x xs => xs.head?.bind (receipt x), false⟩,
-   ⟨a, [1,2], .ask sample, fun t xs => match xs with
-      | [s,r] => position t s r
-      | _ => none, false⟩,
-   ⟨p, [1,3], .ask witness, fun x xs => match xs with
-      | [s,i] => opening x s i
-      | _ => none, false⟩,
+   reply p witness 1 receipt,
+   reply₂ a sample 1 2 position,
+   reply₂ p witness 1 3 opening,
    ⟨a, [0,1,2,3,4], .ask measurement, fun x xs => some [pass x xs], false⟩,
    Protocol.allOf v [5]]
 

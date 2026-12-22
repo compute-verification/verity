@@ -1,4 +1,4 @@
-import verity.protocols.Round
+import verity.protocols.Dataflow
 import verity.circuits.Query
 
 namespace Verity.PoUW
@@ -34,11 +34,9 @@ def pouw (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (opening : X → Message → Message → Option Message)
     (check : List Message → Bool) : Protocol I :=
   [challenge v [0] salt,
-   ⟨p, [1], .ask witness, fun x xs => xs.head?.bind (form x), false⟩,
+   reply p witness 1 form,
    challenge v [2] sample,
-   ⟨p, [1,3], .ask witness, fun x xs => match xs with
-      | [s,i] => opening x s i
-      | _ => none, false⟩,
+   reply₂ p witness 1 3 opening,
    verdict v [0,1,2,3,4] check]
 
 end Rounds

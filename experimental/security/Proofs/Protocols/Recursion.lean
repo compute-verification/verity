@@ -123,8 +123,8 @@ theorem spot_schedule (separate : p ≠ v) (witness : I p X)
     simp [empty] at h
   obtain ⟨len,agree,args,f,last⟩ := rest
   refine ⟨?_,?_,args,f,?_⟩
-  · simp [spot,List.dropLast_cons_of_ne_nil ne,challenge,separate,len]
-  · simp [spot,List.dropLast_cons_of_ne_nil ne,challenge,separate]
+  · simp [spot,List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.wire,separate,len]
+  · simp [spot,List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.wire,separate]
     exact agree
   · simp [spot,List.getLast?_cons,last]
 
@@ -132,6 +132,6 @@ theorem pouw_schedule (separate : p ≠ v) (witness : I p X)
     (salt sample : I v Message × Nat) (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
     VerifierRounds (pouw p v witness salt sample form opening check) v [salt,sample] := by
-  refine ⟨?_,?_,_,check,rfl⟩ <;> simp [pouw,challenge,separate,List.dropLast]
+  refine ⟨?_,?_,_,check,rfl⟩ <;> simp [pouw,reply,reply₂,Action.wire,challenge,separate,List.dropLast]
 
 end Rounds
