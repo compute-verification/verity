@@ -28,6 +28,7 @@ import Proofs.Flock.Chain.PlacedRows
 import Proofs.Flock.Chain.PlacedOutput
 import Proofs.Flock.Chain.PlacedPlain
 import Proofs.Flock.Chain.RunPremises
+import Proofs.Flock.Chain.Registered
 import Proofs.Flock.Chain.Numbers
 
 import Proofs.Flock.Chain.HonestFrames
