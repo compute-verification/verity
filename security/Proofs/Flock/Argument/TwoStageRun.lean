@@ -71,6 +71,125 @@ theorem decision_split {ms : List Message} (h : (r.decision ms).isOk = true) :
       exact ⟨d, c, m, second, rest, stageOne, first, stageTwo, i, k, s, rfl, one, two, three, sampled, set,
         by rw [e]; rfl⟩
 
+/-! ## The settings a registration sets up -/
+
+/-- What `Plain.inputs` returns: the plain circuit profile's tags, the circuit file, one table and no table
+file. -/
+theorem inputs_files {circuit pub partition program : ByteArray} {files : _root_.Flock.Witness.Inputs}
+    (h : Verity.Flock.Plain.inputs circuit pub partition program = .ok files) :
+    PlainTags files.tags ∧ _root_.Flock.Tags.byName? "verity/flock-circuit" = some files.tags ∧
+      files.circuitFile = circuit ∧ files.count = 1 ∧ files.tables = [] := by
+  unfold Verity.Flock.Plain.inputs at h
+  split at h
+  case h_2 => cases h
+  rename_i tags named
+  split at h
+  case h_2 =>
+    split at h
+    · obtain ⟨_, thrown, -⟩ := bind_ok h
+      cases thrown
+    · cases h
+  dsimp only at h
+  split at h
+  · obtain ⟨_, thrown, -⟩ := bind_ok h
+    cases thrown
+  · obtain ⟨_, -, h⟩ := bind_ok h
+    cases h
+    have : tags = _ := Option.some.inj (named.symm.trans (rfl : _root_.Flock.Tags.byName? "verity/flock-circuit" = some _))
+    subst this
+    exact ⟨by constructor <;> rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **What `Registered.setting` built**: the files `Plain.inputs` returns for the registration's circuit, and
+`Session.setting`'s accept on a profile of those files at the one-instance subset sample. -/
+theorem setting_built {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k : Fin r.shape.children}
+    {s : Setting} (h : r.setting stageOne stageTwo i k = .ok s) :
+    ∃ pub p, Verity.Flock.Plain.inputs r.circuit pub r.partition r.program = .ok s.profile.files ∧
+      Verity.Flock.Argument.setting p (Verity.Flock.Plain.subset p.population #[2 * i.val + k.val])
+        r.schedule.bound = .ok s := by
+  unfold Registered.setting at h
+  dsimp only at h
+  split at h
+  case isFalse => cases h
+  split at h
+  case isFalse => cases h
+  obtain ⟨pub, -, h⟩ := bind_ok h
+  obtain ⟨files, read, h⟩ := bind_ok h
+  obtain ⟨p, prepared, h⟩ := bind_ok h
+  split at h
+  case isFalse => cases h
+  obtain ⟨s', set, h⟩ := bind_ok h
+  split at h
+  case isFalse => cases h
+  cases h
+  refine ⟨pub, p, ?_, set⟩
+  have profile : p.files = files := by
+    unfold Verity.Flock.Plain.prepare at prepared
+    obtain ⟨_, -, prepared⟩ := bind_ok prepared
+    dsimp only at prepared
+    split at prepared
+    case isFalse => cases prepared
+    obtain ⟨_, -, prepared⟩ := bind_ok prepared
+    cases prepared
+    rfl
+  have built : s.profile = p := by
+    unfold Verity.Flock.Argument.setting at set
+    obtain ⟨_, -, set⟩ := bind_ok set
+    obtain ⟨_, -, set⟩ := bind_ok set
+    split at set
+    case h_2 => cases set
+    cases set
+    rfl
+  rw [built, profile]
+  exact read
+
+/-- **The registration never refuses a well-sized pair of commitments.** Unproved. It is about the executable's
+setup only: `Registered.setting` returns a setting for every stage-one message of `128 · ones · blocks` bytes,
+every stage-two message of `128 · twos` bytes and every child. The setup cuts the commitments by length, hashes
+them into roots and writes the roots into the header; nothing parses a commitment's content. It holds on every
+run the driver has executed. A proof walks `Registered.file`, `Plain.inputs`, `Plain.prepare` and
+`Session.setting` forward at symbolic commitments, the header's JSON with symbolic hexadecimal roots included. -/
+def Total : Prop :=
+  ∀ stageOne stageTwo : ByteArray, stageOne.size = 128 * (r.shape.ones * r.shape.blocks) →
+    stageTwo.size = 128 * r.shape.twos → ∀ i k, ∃ s, r.setting stageOne stageTwo i k = .ok s
+
+/-- **Every setting the registration returns has a table and ports**: on the statement `Plain.setup` returns
+for it, `Statement.table` and `Table.ports` accept. Unproved. `Statement.table` and `Table.ports` are the
+evidence's reading of a statement, which no run of the executable performs. -/
+def Tabled : Prop :=
+  ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting)
+    (t : _root_.Flock.Stmt), r.setting stageOne stageTwo i k = .ok s →
+    Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) →
+    ∃ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb ∧ tb.ports = .ok l
+
+/-- **The game's coins are the executable's drawing rounds at every setting the registration returns**
+(`PlanAgrees`, decidable at each shape). Unproved as one statement: that every child has the shape of one
+checked child is a fact of the setup's independence from the commitments. -/
+def Planned : Prop :=
+  ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting),
+    r.setting stageOne stageTwo i k = .ok s →
+    ∀ {t : _root_.Flock.Stmt} {tb : Table} {l : Security.Ports tb.circuit.Gate 1024}
+      {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
+      (P : Premises s t tb l sch m k0 l₀ l₁ rest ext),
+      PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2)
+
+/-- **A setting the registration returns is a `Child`**, with any first message: the plain tag class, one
+table and the subset sample from `Registered.setting`'s own text, the table and ports from `Tabled`, the plan
+from `Planned`. Its files are the registration's circuit under the plain profile's tags, with no table file. -/
+theorem child_of_setting (tabled : Tabled r) (planned : Planned r) {stageOne stageTwo : ByteArray}
+    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Setting}
+    (h : r.setting stageOne stageTwo i k = .ok s) (φ : Message) :
+    ∃ c : Child, c.setting = s ∧ c.first = φ := by
+  obtain ⟨pub, p, read, set⟩ := setting_built r h
+  obtain ⟨tags, -, -, count, -⟩ := inputs_files read
+  obtain ⟨t, sch, setup, -⟩ := setting_schedule set
+  obtain ⟨tb, l, tabled, stated⟩ := tabled stageOne stageTwo i k s t h setup
+  exact ⟨{ profile := p, sample := _, bound := _, setting := s, first := φ, built := set, tags := tags,
+           count := by rw [count], good := good_of_registered h, table := tb, ports := l,
+           read := fun t' setup' => by
+             obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (setup'.symm.trans setup))).2
+             exact tabled,
+           stated := stated, plan := fun P => planned stageOne stageTwo i k s h P }, rfl, rfl⟩
+
 /-! ## The run of the registered protocol -/
 
 /-- Core's provider for the registered verifier on the coins `c`. -/
