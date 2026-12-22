@@ -209,12 +209,48 @@ open Classical in
 noncomputable def outcome (w : (Fin (m+1) → Fin qn) × X) (i : Fin (m+1)) : Bool :=
   decide (passed prover a v count stored encode witness address measurement honest timely (t w i))
 
+include attester verifier checked port in
+/-- On a passed run the reply wires carry the stored word. -/
+private theorem read_off (w : (Fin (m+1) → Fin qn) × X) (i : Fin (m+1))
+    (ok : outcome prover a v stored encode witness address measurement honest timely t w i = true) :
+    decode (pack fun j => C.evaluate eval (x w i) (R.wires j)) = w.1 i := by
+  classical
+  have yes := of_decide_eq_true ok
+  obtain ⟨_,s,hs,each⟩ := (passed_iff prover a v count stored encode witness address
+    measurement honest timely (t w i) attester verifier).mp yes
+  obtain ⟨q,b,y,hq,hb,hy,good⟩ := each probe
+  cases Option.some.inj ((port w i yes).symm.trans hb)
+  exact checked w i s q _ y hs hq hy good
+
+include attester verifier checked legal signal due fresh port in
+/-- **What a pass establishes.** Among the stores that pass at all but e
+    addresses, the record at release and e corrections fix the store: it
+    is a function of values the devices in reach held or received. Which
+    gates hold them, and whether anything else read them, is not fixed. -/
+theorem timed_recovery (devices : L → Prop) (reach : ∀ y, R.near delay y → devices y)
+    (coins : ∀ u v, side u = side v → ∀ g, p.supplied devices R.window g → ¬R.address g →
+      x u 0 g = x v 0 g) (e : Nat) :
+    ∃ code : {w // PoUS.high e (outcome prover a v stored encode witness address measurement
+        honest timely t w) = true} → Fin (((m+1)*qn+1)^e),
+      (fun w => (R.record run devices eval x side w.val,code w)) ⟶[∞,0] (fun w => w.val.1) :=
+  Storage.recovery (W := {w // PoUS.high e (outcome prover a v stored encode witness address
+      measurement honest timely t w) = true}) (fun w => R.record run devices eval x side w.val)
+    (fun w i => decode (pack fun j => C.evaluate eval (x w.val i) (R.wires j))) (fun w => w.val.1)
+    (fun w => outcome prover a v stored encode witness address measurement honest timely t w.val)
+    (fun u v same => by
+      have replies := R.fixed run legal devices signal reach due eval x fresh side coins same
+      funext i
+      exact congrArg (fun f => decode (pack (f i))) replies)
+    (fun w i ok => read_off prover a v stored encode witness address measurement honest timely
+      attester verifier t probe decode checked R eval x pack port w.val i ok)
+    (fun w => of_decide_eq_true w.property)
+
 include attester verifier unique checked legal signal due fresh port target in
-/-- **What a pass establishes.** Stores that pass at all but e addresses
-    are few: at most 2^k times the corrections, where k counts what the
-    devices in reach held when the address was released, what was
-    delivered to them before the deadline, c bits of their other inputs
-    and one reply. Other probes and other parties are part of the run. -/
+/-- **How many.** Stores that pass at all but e addresses are few: at
+    most 2^k times the corrections, where k counts what the devices in
+    reach held when the address was released, what was delivered to them
+    before the deadline, c bits of their other inputs and one reply.
+    Other probes and other parties are part of the run. -/
 theorem timed_high (devices : L → Prop) (reach : ∀ y, R.near delay y → devices y)
     (coins : ∀ u v, side u = side v → ∀ g, p.supplied devices R.window g → ¬R.address g →
       x u 0 g = x v 0 g) (e : Nat) :
@@ -225,14 +261,9 @@ theorem timed_high (devices : L → Prop) (reach : ∀ y, R.near delay y → dev
   intro k
   have limit := R.replies run legal devices signal reach due eval x fresh side coins
   exact Storage.space worlds unique (fun w i j => C.evaluate eval (x w i) (R.wires j))
-    (fun f i => decode (pack (f i))) _ e (by
-      intro w i ok
-      have yes := of_decide_eq_true ok
-      obtain ⟨_,s,hs,each⟩ := (passed_iff prover a v count stored encode witness address
-        measurement honest timely (t w i) attester verifier).mp yes
-      obtain ⟨q,b,y,hq,hb,hy,good⟩ := each probe
-      cases Option.some.inj ((port w i yes).symm.trans hb)
-      exact checked w i s q _ y hs hq hy good)
+    (fun f i => decode (pack (f i))) _ e
+    (read_off prover a v stored encode witness address measurement honest timely attester verifier
+      t probe decode checked R eval x pack port)
     (limit.restrict fun _ _ => trivial)
     (fun u v _ _ same => target u v fun i j => congrFun (congrFun same i) j)
 
