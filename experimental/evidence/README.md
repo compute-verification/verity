@@ -1,6 +1,6 @@
 # Concrete constructions and CPU checks
 
-Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../verity/README.md). Start with the [input declarations and proof frames](Examples/Rounds/Matrix.lean) and [one period](Examples/Rounds/Period.lean). The same [recorded input provider](Examples/Rounds/Run.lean) serves both direct and recursive SPOT. The [composition checks](Examples/Rounds/Composition.lean) cover interleaving, disclosure, aborts, missing inputs and distinct responses to repeated requests.
+Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../verity/README.md). Start with the [input declarations and proof frames](Examples/Rounds/Matrix.lean) and [one period](Examples/Rounds/Period.lean). The period graph runs directly and as a 37-round schedule. The same [recorded input provider](Examples/Rounds/Run.lean) serves both direct and recursive SPOT. The [composition checks](Examples/Rounds/Composition.lean) cover interleaving, disclosure, aborts, missing inputs and distinct responses to repeated requests.
 
 In [the Core matrix example](Examples/Rounds/Matrix.lean), SPOT and [compute accounting](../verity/protocols/accounting/compute/Compute.lean) read the same commitments to the operands and results. Each of four tiles contributes one candidate bit. SPOT selects a tile and one of its two multiply-adds. PoUW selects a tile separately, after the salt and the commitment to the formed products. The [period checks](Examples/Rounds/Run.lean) include a changed dependency map and a pair of incorrect outputs that attains the [sampling bound](../security/README.md#compute-accounting-with-spot).
 
@@ -12,7 +12,7 @@ The [agreement proof](Examples/Agreement.lean) follows a positive decision throu
 
 ## One graph for a variable number of arguments
 
-[The batch test](Examples/Rounds/Batch.lean) uses the second SPOT sample to choose one or two statements. One needs one step and the other needs two. The fixed schedule reserves two steps for each. Run `bash check.sh --rounds` to compare direct execution, normalization and transparent recursion. The test includes empty and excessive selections, changed responses and a forged padding bit. The argument is deliberately trivial.
+[The batch test](Examples/Rounds/Batch.lean) uses the second SPOT sample to choose one or two statements. One needs one step and the other needs two. The fixed schedule reserves two steps for each. Across 20 cases the test also places the argument beside a network attester. It checks that the attester receives no sampling decisions, the live graph makes the same requests as the isolated argument, and the normalized argument retains its fixed challenges. Run `bash check.sh --rounds` to compare direct execution, normalization and transparent recursion. The test includes empty and excessive selections, changed responses and a forged padding bit. The argument is deliberately trivial.
 
 [The Flock test](flock/Normalize.lean) uses a different shape. It groups 32 instances into 16 stage-one blocks. The first challenge omits one pair. The second selects 16 of the remaining 30 instances for **one batched argument**. The plain Flock verifier derives its statement from those selected indices. The test compares every decoded message with the recording, then changes the sample and a proof frame separately.
 

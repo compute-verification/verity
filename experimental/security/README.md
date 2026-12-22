@@ -153,7 +153,9 @@ $$
 
 If each opening of $d$ gives the same $x$, [Lean proves](Proofs/Protocols/Commitment.lean) that all these checks together establish $\exists x,\ \mathrm{Opens}(d,x)\land\forall i,\ Q_i(C_P,x)$ for any nonempty group of checks. Each $Q_i$ can still use its own proof witnesses. Without agreement, one check could use one vector and another check a different vector. In that case prove a joint claim or establish agreement separately. A construction using computational binding must bound the probability of inconsistent openings and include it in the error analysis.
 
-**What can make the final decision incorrect?** In [one period](../verity/protocols/Verity.lean), the [routing proof](Proofs/Routing.lean) identifies the exact $d$ checked by the policy and supplied to the children. For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,d)$. Count this event even if a sibling aborts. Let $\delta_{\mathrm{replay}}$ bound the probability of a positive final verdict with no matching replay of the prover program.
+**Which schedule does the theorem cover?** The [period graph](../verity/protocols/Verity.lean) supplies one declaration to every check. [Lowering](Proofs/Protocols/Dataflow.lean) preserves the graph's result and private requests whenever it succeeds. To apply `period_sound`, also show that the emitted rounds have the [specified layout](Proofs/Routing.lean). This identifies the exact message $d$ that each check uses, even for arbitrary prover replies. The [four-party example](../evidence/Examples/Agreement.lean) discharges this condition. It remains a proof obligation for a new composition.
+
+**What can make the final decision incorrect?** For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,d)$. Count this event even if a sibling aborts. Let $\delta_{\mathrm{replay}}$ bound the probability of a positive final verdict with no matching replay of the prover program.
 
 Under feasibility and the policy obligation, [`period_sound`](Proofs/Period.lean) gives
 

@@ -1,10 +1,14 @@
 # Verity Core
 
-Write a protocol with data-dependent choices as a pure function that returns a [dataflow graph](Dataflow.lean). Public parameters fix the possible branches and loop bounds. Earlier messages select the work during a run. The same graph can run [directly](runtime/Dataflow.lean) or, for a two-party argument, produce a [fixed schedule for recursion](#recursion).
+A protocol is a pure function that builds a [dataflow graph](Dataflow.lean). Start with [one period](protocols/Verity.lean). The prover supplies one declaration. The verifier checks a policy, a proof and a list of resource claims against that same message. It returns one bit.
 
-The [period protocol](protocols/Verity.lean) still assembles its checks as a list of [rounds](protocols/Round.lean) in dependency order. Each round belongs to one party and computes one message. Its position identifies that message. The [runtime](runtime/Runtime.lean) walks the list once.
+```python
+def period(declaration, policy, proof, accounting):
+    checks = all_checks(verifier, [test(policy), proof, *accounting])
+    return plug(declaration, checks)
+```
 
-A policy, a proof and a list of resource accounting protocols refer to one message from the prover. The verifier combines their verdicts into one bit. The [security argument](../security/README.md#composition) specifies how each check refers to the same declaration even when the message discloses only a commitment.
+Each check takes one message and returns one result. It can contain many parties, challenges or smaller checks. A result is a reference to an existing message, so connecting a declaration to six checks still asks the prover for it once. The [security argument](../security/README.md#composition) explains what else must hold when the declaration hides several private values.
 
 ## What circuits and protocols share
 
@@ -44,13 +48,16 @@ An [action](protocols/Dataflow.lean) is a round before wiring. It specifies a pa
 
 A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function forwards the supplied bits if their length matches the public width. A missing or malformed answer aborts the dependent rounds.
 
-[Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. `followedBy` runs one child after the other and keeps both sets of outputs. Both forms share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict.
+[Composition](protocols/Composition.lean) gives each child access to the parent inputs and its own earlier messages. `parallelChecks` takes one turn per unfinished child in order. A loop contributes its individual steps. A conditional takes one turn including the selected arm, so siblings stay outside its decision. Results arrive in completion order. `allChecks` requires each result to come from the verifier and combines them with AND. If a child ends on a branch result with no single known owner, give it an explicit verifier decision.
 
-A construction can choose different lists for different inputs. [Recursion](#recursion) explains how one public verifier can check a privately selected list.
+There are two ways to run a [period graph](protocols/Verity.lean).
+
+* [Run it directly](runtime/Dataflow.lean) with `runFlow`. Earlier messages can select the work. For a two-party argument, `proof.mapOps Move.action` keeps those choices when the parent embeds it.
+* [Lower it](protocols/Composition.lean) to [rounds](protocols/Round.lean) for party projection and replay. `lower` rejects unresolved choices. When a fixed schedule is needed, [normalize](#recursion) the two-party argument first. `Graph.ofRounds` imports a scheduled child with one result after checking every dependency. The memory and network attesters keep their own inputs.
+
+[Lean proves](../security/Proofs/Protocols/Dataflow.lean) that successful lowering of a closed graph preserves its result and provider effects. The [routing proof](../security/Proofs/Routing.lean) separately specifies how to locate child messages in a flat schedule. The [matrix proof](../evidence/Examples/Agreement.lean) checks that the emitted schedule has this layout. Proving that correspondence for arbitrary children remains open.
 
 The [private example](../evidence/README.md#private-declarations) uses two fresh two-bit challenges. The first selects a chain and the second selects a group of copies within it. [Batch.grouped](protocols/accounting/compute/Compute.lean) assigns each child to one group. An ideal checker stores the private layout and intermediate values, then checks every selected child. The verifier sees two receipts, the challenges and the decision. Implementing that check privately with a proof remains open.
-
-The [routing lemmas](../security/Proofs/Routing.lean) follow a child round through these transformations. Its party, function and private request stay the same. The executable indexes the schedule once. Lean proves this lookup agrees with finding the child and round in the list.
 
 A function sees only its arguments. A party can remember every message it has received in every child. When reasoning about a prover, check [what it already knows](runtime/Runtime.lean) across the entire composition.
 
@@ -62,7 +69,7 @@ For example, the [matrix period](../evidence/Examples/Rounds/Period.lean) suppli
 
 ## What the runtime supplies
 
-The [runtime](runtime/Runtime.lean) walks the list once. Each reached round receives exactly its dependencies in order. A party's projection keeps the original indices. Reference execution and [prover replay](../security/Properties/Computation.lean) use the same loop.
+The [runtime](runtime/Runtime.lean) walks a lowered schedule once. Each reached round receives exactly its dependencies in order. A party's projection keeps the original indices. Reference execution and [prover replay](../security/Properties/Computation.lean) use the same loop.
 
 ```python
 messages = receive(round.dependencies)
@@ -89,6 +96,7 @@ An absent dependency skips the round, including its private request. A missing a
 | [Recursion](protocols/proof/Recursion.lean) | Commit to prover replies visible to the verifier and check openings against the issued challenges |
 | [Compute accounting](protocols/accounting/compute/Compute.lean) | Check the sampling bound, verify the nominated bits and their prerequisites, and combine that check with the PoUW verdict |
 | [PoUW](protocols/accounting/compute/PoUW.lean) | Issue a salt, receive the commitment, sample and check an opening |
+| [Memory accounting](protocols/accounting/Attestation.lean) | Supply the same store to both probes and compare it with the declaration at the verifier |
 | [PoUS](protocols/accounting/memory/PoUS.lean) | Check timed reads at the memory attester and report one bit |
 | [PoUB](protocols/accounting/memory/PoUB.lean) | Obtain a pass receipt before challenging a position, then check the opening and timing |
 | [Network accounting](protocols/accounting/Attestation.lean) | Compare the attester's traffic report with the declaration |
