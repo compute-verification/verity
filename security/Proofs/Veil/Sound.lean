@@ -21,7 +21,7 @@ that must vanish for the clear checks to pass; and the inner argument shows they
 
 `veil_sound` is what VEIL preserves: soundness of one repetition, at `ε + err`. The commitment names one pad vector and
 the coupling bounds the masked phase there. What VEIL establishes, special honest-verifier zero knowledge, is
-`Hiding.lean`'s `veil_hides`, against the honest masked phase and the inner argument's two views.
+`Hiding.lean`'s `MaskedRun.shvzk`, against the honest masked phase and the inner argument's two views.
 
 ## The inner argument over the pads code
 

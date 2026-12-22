@@ -10,7 +10,8 @@ import security.Definitions.Argument
     what surviving them is worth, belong to the callers. -/
 set_option autoImplicit false
 namespace Verity.Security.Sampled
-variable {X W C₁ S₁ C₂ S₂ J Statement Witness P V Coins T Tape Tape₁ Tape₂ : Type}
+universe u
+variable {X W C₁ S₁ C₂ S₂ J Statement Witness V Coins T Tape Tape₁ Tape₂ : Type} {P : Type u}
 
 /-- Which base statements a pair of samples selects, and each statement
     as a function of the public messages. A design that read anything
@@ -22,7 +23,7 @@ structure Design (X C₁ S₁ C₂ S₂ J Statement : Type) where
 /-- A prover fixes its stage-one commitments before the first sample, its
     stage-two commitments given the first sample alone, and one base
     prover for each selected statement given both. -/
-structure Prover (C₁ S₁ C₂ S₂ J P : Type) where
+structure Prover (C₁ S₁ C₂ S₂ J : Type) (P : Type u) where
   first : C₁
   second : S₁ → C₂
   base : S₁ → S₂ → J → P
@@ -46,6 +47,19 @@ def run (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : P → V → State
   let second := p.second v.1
   ⟨p.first, v.1, second, v.2.1, (d.selected x v.1 v.2.1).map fun j =>
     base (p.base v.1 v.2.1 j) v.2.2 (d.statement x p.first v.1 second v.2.1 j)⟩
+
+/-- A verifier that chooses each sample, and then its base verifier,
+    from the commitments it has seen. -/
+structure Chooser (C₁ S₁ C₂ S₂ V : Type) where
+  first : C₁ → S₁
+  second : C₁ → C₂ → S₂
+  base : C₁ → C₂ → V
+
+/-- A run against a chooser is the run on the samples it chooses. -/
+def play (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : P → V → Statement → T)
+    (p : Prover C₁ S₁ C₂ S₂ J P) (v : Chooser C₁ S₁ C₂ S₂ V) (x : X) : Transcript C₁ S₁ C₂ S₂ T :=
+  run d base p (v.first p.first, v.second p.first (p.second (v.first p.first)),
+    v.base p.first (p.second (v.first p.first))) x
 
 /-- Every selected statement has its own accepting base transcript. -/
 def accepts (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : Statement → T → Prop) (x : X)
@@ -71,6 +85,12 @@ def Honest.prover (h : Honest X W Tape₁ S₁ Tape₂ S₂ C₁ C₂ J Witness)
   base s₁ s₂ j := base (d.statement x (h.first x w ρ.1) s₁ (h.second x w ρ.1 s₁ ρ.2.1) s₂ j)
     (h.witness x w ρ.1 s₁ ρ.2.1 s₂ j) (ρ.2.2 j)
 
+/-- Both stages of the honest prover's commitments when the first sample
+    is chosen from the stage-one commitments. -/
+def Honest.commitments (h : Honest X W Tape₁ S₁ Tape₂ S₂ C₁ C₂ J Witness) (x : X) (w : W) (first : C₁ → S₁)
+    (ρ : Tape₁ × Tape₂) : C₁ × C₂ :=
+  (h.first x w ρ.1, h.second x w ρ.1 (first (h.first x w ρ.1)) ρ.2)
+
 variable {Dist : Type → Type} [Monad Dist]
 
 /-- Closeness of distributions with an additive error, as far as a
@@ -85,26 +105,37 @@ structure Closeness (Dist : Type → Type) [Monad Dist] where
     close a p q → (∀ x, close b (f x) (g x)) → close (a + b) (p >>= f) (q >>= g)
 
 /-- Hiding. One simulator reproduces the distribution of the commitment
-    messages from the shape of what was committed: for SPOT, the
-    statement and the first sample, which fix the slots and sizes. -/
+    messages from the shape of what was committed. For SPOT against the
+    honest verifier the shape is the statement and the first sample, which
+    fix the slots and sizes. Against a verifier that chooses its first
+    sample from the stage-one commitments, the value and the shape also
+    hold that choice (`Honest.commitments`): the same definition, and a
+    stronger property. -/
 def Hiding {Value Shape C : Type} (shape : Value → Shape) (commit : Value → Tape → C) (tape : Dist Tape)
     (efficient : (Shape → Dist C) → Prop) (close : Dist C → Dist C → Prop) : Prop :=
   Private (Auditor := Unit) (fun _ v => commit v <$> tape) (fun _ v => pure (shape v)) efficient close
 
 /-- The base tapes of the selected statements are independent draws,
-    independent of the randomness of both stages. -/
+    independent of the randomness of both stages, which may decide which
+    statements are selected. -/
 def Independent (tapes : Dist (Tape₁ × Tape₂ × (J → Tape))) (stages : Dist (Tape₁ × Tape₂)) (tape : Dist Tape)
-    (selected : List J) : Prop :=
-  (fun ρ => (ρ.1, ρ.2.1, selected.map ρ.2.2)) <$> tapes =
-    stages >>= fun a => (selected.mapM fun _ => tape) >>= fun ts => pure (a.1, a.2, ts)
+    (selected : Tape₁ × Tape₂ → List J) : Prop :=
+  (fun ρ => (ρ.1, ρ.2.1, (selected (ρ.1, ρ.2.1)).map ρ.2.2)) <$> tapes =
+    stages >>= fun a => ((selected a).mapM fun _ => tape) >>= fun ts => pure (a.1, a.2, ts)
 
-/-- SPOT's simulator. It reads the statement and the coins: the shape of
-    the commitments, the indices the samples select and the selected
-    statements over its own simulated commitments. -/
+/-- The rest of a simulated view once both stages of commitments are
+    fixed: a simulated base transcript for each statement the samples
+    select over those commitments. -/
+def extend (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : Statement × Coins → Dist T)
+    (r : X × (S₁ × S₂ × Coins)) (c : C₁ × C₂) : Dist (Transcript C₁ S₁ C₂ S₂ T) :=
+  ((d.selected r.1 r.2.1 r.2.2.1).mapM fun j => base (d.statement r.1 c.1 r.2.1 c.2 r.2.2.1 j, r.2.2.2)) >>=
+    fun proofs => pure ⟨c.1, r.2.1, c.2, r.2.2.1, proofs⟩
+
+/-- SPOT's simulator. It reads the statement and the coins and nothing
+    else: the shape of the commitments, the indices the samples select,
+    and the selected statements over its own simulated commitments. -/
 def simulator (d : Design X C₁ S₁ C₂ S₂ J Statement) (commitments : X × S₁ → Dist (C₁ × C₂))
     (base : Statement × Coins → Dist T) (r : X × (S₁ × S₂ × Coins)) : Dist (Transcript C₁ S₁ C₂ S₂ T) :=
-  commitments (r.1, r.2.1) >>= fun c =>
-    ((d.selected r.1 r.2.1 r.2.2.1).mapM fun j => base (d.statement r.1 c.1 r.2.1 c.2 r.2.2.1 j, r.2.2.2)) >>=
-      fun proofs => pure ⟨c.1, r.2.1, c.2, r.2.2.1, proofs⟩
+  commitments (r.1, r.2.1) >>= extend d base r
 
 end Verity.Security.Sampled

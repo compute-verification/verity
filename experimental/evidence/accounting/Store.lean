@@ -1,4 +1,4 @@
-import legacy.Runtime
+import evidence.legacy.Runtime
 import evidence.Constructions.Accounting.Memory
 import PousVerifier.Challenge
 

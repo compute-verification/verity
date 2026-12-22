@@ -6,7 +6,7 @@ public import Proofs.Flock.Soundness.ZK.SHVZK
 # One masked Flock repetition is SHVZK: the deployed table's repetition
 
 The deployed model of a masked Flock table at a fixed coin vector (`FlockSoundness.ZK.Table`) holds two repetitions.
-Repetition `r`'s part of the view (`View.rep`) is what VEIL adds to Flock: the masked values `v + h` (`masked`), the
+Repetition `r`'s part of the view (`repOf`) is what VEIL adds to Flock: the masked values `v + h` (`masked`), the
 inner proof's messages (`(ρ_in, σ_in)`, `Y₁ = h + β·μ`, `Y₂ = pad_h + β·pad_μ`, `τ` with its salt and commitment) and
 the pads tree's opened columns `C_h`, `C_μ` with their salts and leaves.
 
@@ -20,7 +20,9 @@ the pads tree's opened columns `C_h`, `C_μ` with their salts and leaves.
 
 @[expose] public section
 
-namespace FlockSoundness.ZK.Table
+namespace FlockChain.Masked
+
+open FlockSoundness.ZK FlockSoundness.ZK.Table
 
 variable {F K W Salt Seed D Hi VL : Type} [Field F] [Field K] (T : Table F K W Salt Seed D Hi VL)
 
@@ -30,7 +32,7 @@ abbrev RepView := (Fin T.nE → F) × (F × F) × (PadIdx T.nE → F) × (Fin T.
   × (Fin T.nQ → F) × (Fin T.nQ → F) × (Fin T.nQ → Salt) × ((Fin T.nQ → D) × (Fin T.nPU → D))
 
 /-- Repetition `r`'s part of a view. -/
-def View.rep (r : Fin 2) (v : T.View) : T.RepView :=
+def repOf (r : Fin 2) (v : T.View) : RepView T :=
   (v.masked r, v.inner r, v.Y1 r, v.Y2 r, v.tau r, v.ytau r, v.tauCom r, v.ch r, v.cm r, v.saltsP r, v.leavesP r)
 
 variable [CharP F 2]
@@ -51,14 +53,14 @@ variable [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi]
 /-- **One masked Flock repetition is SHVZK** at every coin vector where the prover refuses nothing: on a witness whose
 region claims send the public values and whose pads satisfy the inner proof's constraint, repetition `r`'s view and the
 simulator's (`S_shvzk` on any dummy witness `w₀`, fixed before the witness) have the same distribution. -/
-theorem rep_shvzk (hP : T.ZkParams) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w) (w0 : W)
-    (r : Fin 2) : SameDist (fun ω => View.rep T r (T.view w ω)) (fun σ => View.rep T r (T.sim w0 σ)) :=
-  (T.table_shvzk hP.rank hP.padOnto hP.wr hP.padsOnto hP.beta w hreg hinner w0).comp (View.rep T r)
+theorem rep_shvzk (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w) (w0 : W)
+    (r : Fin 2) : SameDist (fun ω => repOf T r (T.view w ω)) (fun σ => repOf T r (T.sim w0 σ)) :=
+  (T.table_shvzk hP.rank hP.padOnto hP.wr hP.padsOnto hP.beta w hreg hinner w0).comp (repOf T r)
 
 /-- **VEIL's `hmsgs` for Flock**: the masked values' law is the simulator's, whose masked values are fresh draws
 (`sim`'s `σ.2.2.1.2`) and read no witness. -/
-theorem masked_hides (hP : T.ZkParams) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w) (w0 : W)
+theorem masked_hides (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w) (w0 : W)
     (r : Fin 2) : SameDist (fun ω => (T.view w ω).masked r) (fun σ : T.SimRand => (σ.2.2.1.2 r).1) :=
-  (T.rep_shvzk hP w hreg hinner w0 r).comp Prod.fst
+  (rep_shvzk T hP w hreg hinner w0 r).comp Prod.fst
 
-end FlockSoundness.ZK.Table
+end FlockChain.Masked

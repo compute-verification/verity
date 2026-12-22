@@ -8,7 +8,7 @@ import Proofs.Flock.Chain.Path
 
 ## The object
 
-* `zkRep`: one repetition, `veil` of Flock's masked phase (`Veil.Flock.mask`) and the inner argument over the table's
+* `zkRep`: one repetition, `veil` of Flock's masked phase (`repMaskedZK`) and the inner argument over the table's
   pads code (`code`).
 * `zkFlock`: the table after its level-0 commitment, both repetitions concurrently. It is the deployed
   interactive-oracle table `TabZK.after` (`zkFlock_eq_after`, through `Veil.Flock.veil_eq_repZK`).
@@ -26,7 +26,7 @@ For the game `maskedTable A Hs T` and the table's statement `T.S`, with one prov
 * **SHVZK** (`transcript_statClose`, `shvzk`) within `2·nPre·δ₁` in total variation at every coin vector of the honest
   verifier (`Cv`, read as the game's coins by `coins`). The transcript is the play's `Path`: every message and coin.
   The simulator is named (`ViewModel.simulator`): it reads the coin vector and a fixed dummy witness, draws
-  `ViewModel.sim` (the model's `Hm96.simOut`) and reads the transcript off it.
+  `ViewModel.sim` (the model's `simulatorOutputs`) and reads the transcript off it.
 * **Complete**, and the three together for the game's honest prover: `Proofs/Flock/Masked/Honest.lean`.
 
 ## What zero knowledge rests on
@@ -35,7 +35,7 @@ It is about an honest prover and takes a **view model** (`ViewModel`: at each co
 `FlockSoundness.ZK`, its hashed leaves, the guarded messages it sent, whether the prover refuses nothing, and the
 reading of a transcript off the prover's output), with two premises:
 
-* `ViewModel.Valid`: the model's own conditions at every coin vector, which `Hm96.out_close` reads: `τ`'s commitment
+* `ViewModel.Valid`: the model's own conditions at every coin vector, which `proverSends_statClose` reads: `τ`'s commitment
   is an hm96 leaf, hm96 hides at `δ₁` per leaf, the sent messages' checks passed, the table's parameter conditions and
   the honest pads' constraint hold where the prover refuses nothing, a valid witness's region claims send the public
   values, and at most `nPre` pre-final leaves. The deployed `CoinedOK` proves these of the executable's tables
@@ -50,9 +50,9 @@ the prover's messages is a verifier that chooses its coins, which a model at fix
 
 ## What the verifier learns
 
-By `Hm96.out_close` behind `shvzk`, up to `2·nPre·δ₁`: the public region values, whether the coins are refused (a
+By `proverSends_statClose` behind `shvzk`, up to `2·nPre·δ₁`: the public region values, whether the coins are refused (a
 function of the coins), and nothing else of the witness. The masked values `v + h` are fresh uniform values
-(`Table.masked_hides`). A pads tree shows its opened columns `(C_h[k], C_μ[k])`, where `C_h[k]` is uniform (the code's
+(`masked_hides`). A pads tree shows its opened columns `(C_h[k], C_μ[k])`, where `C_h[k]` is uniform (the code's
 padding reaches every vector at the opened positions) and `C_μ[k] = (Code(Y)_k − C_h[k])/β` is fixed by the check;
 its other leaves are hm96 leaves, each within `δ₁` of a leaf of a fresh value. The inner argument's `ρ, σ` and `Y`
 are uniform (the sacrificed triple and `μ`), and `τ = (⟨λ, Y₁⟩ − θ)/β` is fixed by the batched constraint the
@@ -73,8 +73,7 @@ def code (T : TabZK F mPts) : Veil.PadCode F T.np := ⟨T.N, T.dom, T.nP, T.q, T
 /-- **One repetition of `zk_flock`**: `veil` of Flock's masked phase and the inner argument over the pads code. -/
 noncomputable def zkRep (A : Arith F K) (T : TabZK F mPts) (r : ℕ) (C₀ : Oracle F) (extra : List (Claim F T.S.m)) :
     Game Bool :=
-  Veil.veil ((code T).inner (Veil.Flock.triple T.tr))
-    (Veil.Flock.mask A T.pads T.padsA T.tr T.S T.sch T.hm T.t T.c₀ r C₀ extra)
+  Veil.veil ((code T).inner T.tr) (repMaskedZK A T.pads T.padsA T.tr T.S T.sch T.hm T.t T.c₀ r C₀ extra)
 
 /-- **`zk_flock` for one table after its level-0 commitment `C₀`**, at the link points `pts`: both repetitions
 concurrently, accepted when both accept. -/
@@ -87,7 +86,7 @@ omit [Fintype K] in
 /-- **`zk_flock` is the deployed interactive-oracle table**, game for game. -/
 theorem zkFlock_eq_after (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (pts : Fin 2 → Fin mPts → F) :
     zkFlock A T C₀ pts = T.after A C₀ pts := by
-  unfold zkFlock zkRep Veil.Flock.mask
+  unfold zkFlock zkRep
   rw [Veil.Flock.veil_eq_repZK, Veil.Flock.veil_eq_repZK]
   rfl
 
@@ -128,7 +127,7 @@ structure Valid (valid : Wit → Prop) (δ₁ : ℝ≥0∞) (nPre : ℕ) : Prop 
   leafT : ∀ c t y, (Mo.tab c).leafT t y = (Mo.hm c).H (Mo.digT c t + (Mo.hm c).My y, (Mo.hm c).cs y)
   hides : ∀ c, Claims.Hm96Hiding (Mo.hm c).My (Mo.hm c).cs δ₁
   admits : ∀ c, (Mo.tab c).Admits (Mo.sent c)
-  params : ∀ c, Mo.full c → (Mo.tab c).ZkParams
+  params : ∀ c, Mo.full c → ZkParams (Mo.tab c)
   reg : ∀ c w, valid w → (Mo.tab c).sReg w = (Mo.tab c).pubReg
   inner : ∀ c w, valid w → Mo.full c → (Mo.tab c).InnerHolds w
   pre : ∀ c, Fintype.card (Mo.tab c).Pre ≤ nPre
@@ -136,17 +135,17 @@ structure Valid (valid : Wit → Prop) (δ₁ : ℝ≥0∞) (nPre : ℕ) : Prop 
 /-- What the model's honest prover sends at the coins `c` on the witness `w`, over its uniform randomness. -/
 noncomputable def real (c : Cv) (w : Wit) : PMF ((Mo.tab c).View ⊕ (Mo.tab c).Cut) :=
   (PMF.uniformOfFintype ((Mo.tab c).Rand × ((Mo.tab c).Hid → Salt))).map
-    ((Mo.hm c).out (Mo.sent c) (Mo.full c) w)
+    (proverSends (Mo.hm c) (Mo.sent c) (Mo.full c) w)
 
 /-- **The simulator's view** at the coins `c`, on the dummy witness `w0`, over its uniform randomness. -/
 noncomputable def sim (w0 : Wit) (c : Cv) : PMF ((Mo.tab c).View ⊕ (Mo.tab c).Cut) :=
   (PMF.uniformOfFintype ((Mo.tab c).SimRand × ((Mo.tab c).Hid → Salt))).map
-    ((Mo.hm c).simOut (Mo.sent c) (Mo.full c) w0)
+    (simulatorOutputs (Mo.hm c) (Mo.sent c) (Mo.full c) w0)
 
 /-- **The model at every coin vector**: the honest output and the simulator's are within `2·nPre·δ₁`. -/
 theorem close {valid : Wit → Prop} {δ₁ : ℝ≥0∞} {nPre : ℕ} (hV : Mo.Valid valid δ₁ nPre) (c : Cv) (w : Wit)
     (hw : valid w) (w0 : Wit) : StatClose (2 * nPre * δ₁) (Mo.real c w) (Mo.sim w0 c) :=
-  ((Mo.hm c).out_close (Mo.digT c) (hV.leafT c) (hV.hides c) (Mo.sent c) (hV.admits c) (Mo.full c) (hV.params c) w
+  (proverSends_statClose (Mo.hm c) (Mo.digT c) (hV.leafT c) (hV.hides c) (Mo.sent c) (hV.admits c) (Mo.full c) (hV.params c) w
     (hV.reg c w hw) (hV.inner c w hw) w0).mono (by gcongr; exact_mod_cast hV.pre c)
 
 /-- **The refinement**: on a valid witness and at every coin vector of the honest verifier, read as the game's coins by

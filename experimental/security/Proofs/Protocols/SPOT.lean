@@ -190,22 +190,16 @@ theorem sampling {R B I : Type} (histories : List H) (coins : List R)
     (sample : H × R → I → B) (k : Nat) : Sampling histories coins M one sample k := by
   intro early detected rate
   obtain ⟨bad,eq⟩ := early.factor
-  induction histories with
-  | nil => simp [hits]
-  | cons h hs ih =>
-    have step : hits coins (fun r => one (h,r) ∧ ∃ b, M (h,r) b) ≤ k := by
-      by_cases has : ∃ b, bad h b
-      · refine Nat.le_trans (hits.mono coins ?_) (rate h (bad h) has)
-        intro r ok
-        have e := detected (h,r) ok.1
-        rw [eq (h,r)] at e
-        exact e
-      · have none (r : R) : ¬ ∃ b, M (h,r) b := by rw [eq]; exact has
-        simp [hits,none]
-    rw [List.flatMap_cons, List.length_cons, Nat.succ_mul, Nat.add_comm _ k]
-    unfold hits at *
-    rw [List.countP_append, List.countP_map]
-    exact Nat.add_le_add step ih
+  refine hits.sequential histories coins (fun h => ∃ b, bad h b) _
+    List.countP_le_length ?_ ?_
+  · intro w ok
+    exact (eq w) ▸ ok.2
+  · intro h has
+    refine Nat.le_trans (hits.mono coins ?_) (rate h (bad h) has)
+    intro r ok
+    have e := detected (h,r) ok.1
+    rw [eq (h,r)] at e
+    exact e
 
 end Verity.Security
 
@@ -218,3 +212,50 @@ theorem spot_order {I : Inputs} {X : Type} (p v : Party) (witness : I p X)
     SPOT p v (spot p v witness first second commit base) base := ⟨rfl,rfl⟩
 
 end Verity.Properties
+
+namespace Verity.Security
+variable {A R B : Type} {s : SamplingDesign A R B}
+    {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+
+/-- The inventory of incorrect children can depend on a, never on r.
+    Charge failures of the local argument separately, on the same pairs. -/
+theorem Coverage.bound (coverage : Coverage s harmful ε) (M : B → Bool)
+    (bad : A → (b : B) → Fin (s.children b) → Prop)
+    (forced : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k)
+    (one exception : A × R → Prop)
+    (checked : ∀ w, one w → ¬exception w → ∀ b ∈ s.stageOne w.1,
+      ∀ k ∈ s.stageTwo w.1 w.2 b, ¬bad w.1 b k) :
+    ¬harmful M ∨ hits s.pairs one ≤ ε.allowance s.pairs.length + hits s.pairs exception := by
+  by_cases h : harmful M
+  · refine Or.inr (Nat.le_trans (hits.split s.pairs ?_)
+      (Nat.add_le_add (coverage.2.2 M h bad forced) (Nat.le_refl _)))
+    intro w yes
+    by_cases err : exception w
+    · exact .inr err
+    · exact .inl (checked w yes err)
+  · exact Or.inl h
+
+/-- Local correctness and the two commitment stages are independent of
+    the accounting rule. The partitions may have different sizes. -/
+theorem Coverage.two_stage {Op : Nat → Type} (coverage : Coverage s harmful ε)
+    (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
+    (io : D.PartialTrace) (parent : B → D.Gate → Prop)
+    (child : (b : B) → Fin (s.children b) → D.Gate → Prop)
+    (cover : ∀ b g, parent b g ↔ ∃ k, child b k g)
+    (apart : ∀ b k l g, child b k g → child b l g → k = l)
+    (next : A → B → D.PartialTrace)
+    (reuse : ∀ a ∈ s.first, ∀ b ∈ s.stageOne a, ∀ g, D.boundary (parent b) g → next a b g = io g)
+    (M : B → Bool) (marked : ∀ b, M b = true ↔ incorrect D eval io parent b)
+    (one exception : A × R → Prop)
+    (checked : ∀ w, one w → ¬exception w → ∀ b ∈ s.stageOne w.1,
+      ∀ k ∈ s.stageTwo w.1 w.2 b, LocallyCorrect D eval (next w.1 b) (child b k)) :
+    ¬harmful M ∨ hits s.pairs one ≤ ε.allowance s.pairs.length + hits s.pairs exception := by
+  apply coverage.bound M (fun a b k => incorrect D eval (next a b) (child b) k) _ one exception
+  · exact fun w yes clean b hb k hk bad => bad (checked w yes clean b hb k hk)
+  intro a ha b hb lost
+  apply Classical.byContradiction
+  intro none
+  exact (marked b).mp lost ((refinement_iff D eval io (parent b) (child b) (cover b) (apart b)).mpr
+    ⟨next a b, reuse a ha b hb, fun k => Classical.byContradiction fun h => none ⟨k,h⟩⟩)
+
+end Verity.Security
