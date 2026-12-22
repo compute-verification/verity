@@ -85,7 +85,7 @@ theorem tapesDecode (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t
   have hext := ofCircuit_extra t sc.wf sc.regions sess.points hsize (by rw [← sc.mPts]; exact hwidth)
   have hsz : extras.size = 2 * sc.statement.regions.length := by
     rw [(hext extras hex).1]
-    exact extraClaims_length _ _ _ _
+    exact FlockSoundness.extraClaims_length _ _ _ _
   rw [hsz] at hp' hlen hret
   obtain rfl : p' = p := Except.ok.inj (hp'.symm.trans hp)
   have hrs : stream.rounds.toList = pick (o.rep0, o.rep1) r := hstreams r stream hfind
@@ -97,7 +97,7 @@ theorem tapesDecode (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Hm96 t
     exact hplay
   have hrun := repRun_at op_carries lig_carries decodeProof_sizes sc.tab t sc.wf sch sc.schedule
     (by rw [show t.merkle = _ from hleaf]; rfl) rfl sc.levels.symm rfl o.pts r sc.m_ge
-    (extraClaims_length _ _ _ _) _ p' hp stream.rounds (roundsWF_mem (decode_roundsWF hsess stream hmem)) pend
+    (FlockSoundness.extraClaims_length _ _ _ _) _ p' hp stream.rounds (roundsWF_mem (decode_roundsWF hsess stream hmem)) pend
     hplay' _ Tv hlen hret
   have htape := playsT_of_repRun (repsOf_spine Dig sc.tab o.pts r) hrun
   rw [hrs] at htape
