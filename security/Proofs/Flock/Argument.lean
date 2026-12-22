@@ -40,6 +40,7 @@ import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
 import Proofs.Flock.Argument.Composed
+import Proofs.Flock.Argument.TwoStageRun
 
 /-!
 # Flock at Core's run: the reader's map

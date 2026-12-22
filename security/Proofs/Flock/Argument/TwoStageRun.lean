@@ -5,6 +5,22 @@ import evidence.Constructions.Flock.Challenge
 
 /-!
 # Two-stage SPOT over Flock at the registered protocol's run
+
+`two_stage_registered` (`Composed.lean`) is about the abstract two-stage interaction, whose prover fixes its
+stage-two commitment for each block. This module is about Core's run of `Registered.protocol` against one reply
+function, on the run's own coins: the first challenge, the second, and Flock's.
+
+* `accepted_inner`: an accepted run of the registered protocol holds an accepted run of Flock's own protocol for
+  the selected child, against the reply at Flock's positions shown the four parent messages (`inner`).
+* `fibre`: the abstract prover a reply is once the first challenge's unread bits are fixed; `fibre_accepted`:
+  on an accepted run its commitments are the bytes the reply sent.
+* `Total`, `Tabled`, `Planned`, `Registers`, bundled in `Fits`: what is taken of the registration. Each
+  quantifies over every setting the registration returns and none is about the prover. `child_of_setting`
+  derives a `Child` from them for every such setting.
+* `two_stage_fibre`: `BoundOn` of the run's verdict in one fibre, the unread bits and Flock's first message fixed.
+* `glue_bijective`, `runCoins_bijective`: the run's coins are a block, the unread bits, a child, Flock's first
+  message and the selected instance's live coins, each once.
+* `two_stage_run`: the headline, over the uniform coins of the run.
 -/
 
 set_option autoImplicit false
@@ -1292,6 +1308,100 @@ theorem flock_pr (a : Fin (R.table.population / 2)) (k : Fin 2) :
   unfold fibreProb
   rw [pr_setting same fun s w => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
     (glue r.schedule s (List.ofFn φ) w))]
+
+open Classical in
+/-- **Two-stage SPOT over Flock at the registered protocol's run.** For a registration that fits the registered
+table (`Fits`), whose layout the verifier accepts and checks, and ANY reply function of the registered protocol:
+over the uniform coins of the run (`Registered.Coins`: the first challenge, the second, Flock's coins), the run
+of `Registered.protocol` ends with the verdict one while the harm holds of what the extractor returns with
+probability at most `31/32` plus the average, over the first challenge's unread bits `ρ` and Flock's first
+message `φ`, of the fibre's slack (`BoundOn.slack`: the charged knowledge errors and the collision term, over
+the fibre's runs).
+
+The unread challenge bits and Flock's first message are the abstract prover's randomness: at each `(ρ, φ)` the
+reply is one two-stage prover (`fibre`), `two_stage_fibre` bounds it, and the run's coins are a block, `ρ`, a
+child, `φ` and the selected instance's live coins, each once (`runCoins_bijective`, `glue_bijective`), so the
+bound is the average of the fibres' bounds and nothing is lost. The extractor is one function of `ρ`, `φ`, the
+statement and the seed: `BoundOn.extractor (two_stage_fibre H reply ρ φ accepted ok reruns positive)`; the harm
+is one incorrect block or more at the stage-one trace it extracts in the run's fibre. A run that throws, omits a
+message, sends a malformed one or selects no block is in the same space and is not accepted.
+
+Hypotheses about the prover: none. About sampling: none. About the registration: `Fits` (`size`, `sixteen`,
+and `Total`, `Tabled`, `Planned`, `Registers`), `accepted` and `ok`. -/
+theorem two_stage_run :
+    Claims.Pr (fun c : r.Coins => RunAccepted r reply c ∧
+        BoundOn.harm (two_stage_fibre H reply (residueOf H.sixteen H.size c) (firstOf c) accepted ok reruns
+          positive)) ≤
+      31 / 32 + (∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+          BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) /
+        (Fintype.card (Bits (8 * 82 - 4)) * Fintype.card (Bits (8 * 320 - 1))) := by
+  rw [← FlockComplete.Pr_equiv (Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size))]
+  have event : (fun x : (Fin (R.table.population / 2) × Bits (8 * 82 - 4)) × Fin 2 × Coins r.schedule =>
+      RunAccepted r reply ((Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size)) x) ∧
+        BoundOn.harm (two_stage_fibre H reply (residueOf H.sixteen H.size
+          ((Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size)) x))
+          (firstOf ((Equiv.ofBijective _ (runCoins_bijective H.sixteen H.size)) x)) accepted ok reruns positive)) =
+      fun x => RunAccepted r reply (runCoins r H.sixteen x.1.2 H.size x.1.1 x.2.1 x.2.2) ∧
+        BoundOn.harm (two_stage_fibre H reply x.1.2 (bitsOf (x.2.2.at 1)) accepted ok reruns positive) := by
+    funext x
+    exact congrArg (fun y => RunAccepted r reply (runCoins r H.sixteen x.1.2 H.size x.1.1 x.2.1 x.2.2) ∧
+      BoundOn.harm (two_stage_fibre H reply y (bitsOf (x.2.2.at 1)) accepted ok reruns positive))
+      (residueOf_runCoins H.sixteen H.size x.1.2 x.1.1 x.2.1 x.2.2)
+  rw [event, pr_prod]
+  simp only [pr_prod (α := Fin 2), flock_pr H reply _ accepted ok reruns positive]
+  have n16 : R.table.population / 2 = 16 := H.sixteen
+  let g : Fin (R.table.population / 2) → Bits (8 * 82 - 4) → Fin 2 → Bits (8 * 320 - 1) → ℝ := fun a ρ k φ =>
+    if BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive) then fibreProb H reply ρ φ a k else 0
+  have key : ∀ ρ φ, ∑ a, ∑ k, g a ρ k φ ≤ ((R.table.population / 2 * 2 : ℕ) : ℝ) *
+      (31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) := by
+    intro ρ φ
+    have pos : (0 : ℝ) < ((R.table.population / 2 * 2 : ℕ) : ℝ) := by rw [n16]; norm_num
+    by_cases hh : BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive)
+    · have := (div_le_iff₀ pos).mp (fibre_rate H reply ρ φ accepted ok reruns positive hh)
+      simp only [g, hh, ite_true]
+      rw [mul_comm]
+      exact this
+    · simp only [g, hh, ite_false, Finset.sum_const_zero]
+      exact mul_nonneg pos.le (add_nonneg (by norm_num) (BoundOn.slack_nonneg _))
+  have regroup : ∑ x : Fin (R.table.population / 2) × Bits (8 * 82 - 4), ∑ k, ∑ φ, g x.1 x.2 k φ =
+      ∑ ρ, ∑ φ, ∑ a, ∑ k, g a ρ k φ := by
+    rw [Fintype.sum_prod_type, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun ρ _ => ?_
+    calc ∑ a, ∑ k, ∑ φ, g a ρ k φ = ∑ a, ∑ φ, ∑ k, g a ρ k φ :=
+          Finset.sum_congr rfl fun a _ => Finset.sum_comm
+      _ = ∑ φ, ∑ a, ∑ k, g a ρ k φ := Finset.sum_comm
+  have le : ∑ ρ, ∑ φ, ∑ a, ∑ k, g a ρ k φ ≤ ∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+      ((R.table.population / 2 * 2 : ℕ) : ℝ) *
+        (31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) :=
+    Finset.sum_le_sum fun ρ _ => Finset.sum_le_sum fun φ _ => key ρ φ
+  show (∑ x : Fin (R.table.population / 2) × Bits (8 * 82 - 4),
+      (∑ k, (∑ φ, g x.1 x.2 k φ) / (Fintype.card (Bits (8 * 320 - 1)) : ℝ)) / (Fintype.card (Fin 2) : ℝ)) /
+        (Fintype.card (Fin (R.table.population / 2) × Bits (8 * 82 - 4)) : ℝ) ≤ _
+  simp only [← Finset.sum_div, div_div]
+  rw [regroup]
+  have pR : (0 : ℝ) < Fintype.card (Bits (8 * 82 - 4)) := by exact_mod_cast Fintype.card_pos
+  have pΦ : (0 : ℝ) < Fintype.card (Bits (8 * 320 - 1)) := by exact_mod_cast Fintype.card_pos
+  have cX : (Fintype.card (Fin (R.table.population / 2) × Bits (8 * 82 - 4)) : ℝ) =
+      16 * Fintype.card (Bits (8 * 82 - 4)) := by
+    rw [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, n16, Nat.cast_ofNat]
+  have c2 : (Fintype.card (Fin 2) : ℝ) = 2 := by rw [Fintype.card_fin]; norm_num
+  have expand : ∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1), ((R.table.population / 2 * 2 : ℕ) : ℝ) *
+        (31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) =
+      32 * (Fintype.card (Bits (8 * 82 - 4)) * (Fintype.card (Bits (8 * 320 - 1)) * (31 / 32)) +
+        ∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+          BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) := by
+    have N : ((R.table.population / 2 * 2 : ℕ) : ℝ) = 32 := by rw [n16]; norm_num
+    rw [N]
+    simp only [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    ring
+  rw [cX, c2]
+  refine (div_le_div_of_nonneg_right (le.trans_eq expand) (by positivity)).trans_eq ?_
+  generalize (∑ ρ : Bits (8 * 82 - 4), ∑ φ : Bits (8 * 320 - 1),
+    BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive)) = S
+  generalize (Fintype.card (Bits (8 * 82 - 4)) : ℝ) = cR at pR ⊢
+  generalize (Fintype.card (Bits (8 * 320 - 1)) : ℝ) = cΦ at pΦ ⊢
+  field_simp
+  ring
 
 end Headline
 
