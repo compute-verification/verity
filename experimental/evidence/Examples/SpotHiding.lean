@@ -12,7 +12,7 @@ import verity.runtime.Runtime
     from the statement and the coins. With a commitment that publishes its
     pad, which binds the bit, no simulator exists. -/
 set_option autoImplicit false
-namespace Verity.Examples.Hiding
+namespace Verity.Examples.SpotHiding
 open Security Security.Sampled
 
 /-! ## Outcomes as lists -/
@@ -238,4 +238,4 @@ theorem runs (w a b c k : Bool) : protocol.run (provider (w, (a, b), c) k) =
 
 end Core
 
-end Verity.Examples.Hiding
+end Verity.Examples.SpotHiding

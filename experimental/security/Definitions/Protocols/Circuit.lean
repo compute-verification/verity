@@ -12,7 +12,10 @@ namespace Verity.Security
 variable {Op : Nat → Type} {Blind : Type} {width : Nat}
 
 /-- Commit to a tuple of bits at a slot with private randomness. The
-    construction chooses the randomness and the width. -/
+    construction chooses the randomness and the width. The relation keeps
+    the function, and its witnesses keep the randomness, so that two
+    witnesses disagreeing on a port are a collision as data. Proofs that
+    compose statements read it through `Entry.opens` and Core's `Binding`. -/
 abbrev Commitment (Blind : Type) (width : Nat) :=
   Nat → {n : Nat} → Bits n → Blind → Bits width
 
@@ -24,8 +27,11 @@ structure Port (G : Type) where
 def Port.read {G : Type} (p : Port G) (t : G → Bool) : Bits p.gates.length :=
   fun i => t (p.gates.get i)
 
+/-- A port with its commitment, as a statement lists it. -/
+abbrev Entry (G : Type) (width : Nat) := Port G × Bits width
+
 /-- Ordered ports, each with its commitment. -/
-abbrev Ports (G : Type) (width : Nat) := List (Port G × Bits width)
+abbrev Ports (G : Type) (width : Nat) := List (Entry G width)
 
 /-- The public statement about circuit D under one commitment: the gates
     whose equations are claimed, and the input and output ports in the
@@ -57,11 +63,11 @@ def Follows (w : s.Witness) (reference : D.Trace) : Prop :=
 
 end CircuitStatement
 
-/-- The opening relation a commitment induces: under some randomness, a
-    slot and a commitment open to a tuple of some size. It is the `opens`
-    that `Verity.Commitment.Binding` reads. -/
-def Commitment.opens (commit : Commitment Blind width) (m : Nat × Bits width) (v : (n : Nat) × Bits n) : Prop :=
-  ∃ r, commit m.1 v.2 r = m.2
+/-- The opening relation a commitment induces on entries: under some
+    randomness, the entry's commitment at its slot opens to a tuple of
+    some size. It is the `opens` that `Verity.Commitment.Binding` reads. -/
+def Entry.opens {G : Type} (commit : Commitment Blind width) (e : Entry G width) (v : (n : Nat) × Bits n) : Prop :=
+  ∃ r, commit e.1.slot v.2 r = e.2
 
 /-- Two different values with one commitment, as data. A hash commitment
     always has collisions, so binding is never assumed. A proof that
