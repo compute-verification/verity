@@ -168,7 +168,8 @@ theorem elementOf_bits {msg : Message} {B : ByteArray} (hB : toBytes msg = some 
     apply BitVec.eq_of_getLsbD_eq
     intro j hj
     have hin : (16 * i + p) * 8 + j < msg.length := by omega
-    rw [bytesOfBits_bit _ h1 hj, ByteArray.getElem_extract, bytesOfBits_bit _ _ hj, dite_eq_left (by omega), dite_eq_left hin]
+    rw [bytesOfBits_bit _ h1 hj, ByteArray.getElem_extract, bytesOfBits_bit _ _ hj, dite_eq_left (by omega),
+        dite_eq_left hin]
     show msg.getD (128 * i + (p * 8 + j)) false = msg[(16 * i + p) * 8 + j]
     rw [show 128 * i + (p * 8 + j) = (16 * i + p) * 8 + j by omega, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hin]
@@ -228,7 +229,8 @@ def linkL : List (String × Json) :=
 /-- The record `record s` writes, `hello` the verifier's Hello with the prover's nonce. -/
 def recordL (proofs : Array ByteArray) (hello : String) : List (String × Json) :=
   [("kind", .str "flock-live-session/v1"), ("aborted", .null), ("hello", .str hello),
-    ("coin_tree", .mkObj [("root", hexJ ((m.getD 1 .empty).extract 0 64)), ("key", hexJ ((m.getD 1 .empty).extract 64 320)),
+    ("coin_tree", .mkObj [("root", hexJ ((m.getD 1 .empty).extract 0 64)), ("key", hexJ ((m.getD 1 .empty).extract 64
+        320)),
       ("nonce", hexJ (m.getD 0 .empty)), ("spec", (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table]).toJson)]),
     ("config", .mkObj [("require_link", .bool true)]), ("link_mode", .str "exchange"),
     ("link", .mkObj (linkL s m)),
@@ -298,7 +300,8 @@ theorem good_recordL (proofs : Array ByteArray) (hello : String) (hgood : Good s
     (good_cons (good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _) (good_cons (.str _)
       (good_cons (good_coinSpec _) good_nil)))))
     (good_cons (good_one _ (.bool true)) (good_cons (.str _) (good_cons (good_linkL s m) (good_cons (.str _)
-      (good_cons (good_arr_mapIdx _ _ fun r b => good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _) good_nil)))
+      (good_cons (good_arr_mapIdx _ _ fun r b => good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _)
+          good_nil)))
         (good_cons (.arr (by simp [good_streamL])) (good_cons hgood good_nil)))))))))))
 
 /-- A subset sample, as `Plain.subset` writes it, is a printable value. -/
