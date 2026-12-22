@@ -109,7 +109,7 @@ private def stream (s : Bool) (help : List Event) : List Event :=
       .deliver v false,.deliver v true,.deliver v false,.transmit,.transmit,.transmit,
       .transmit,.transmit,.transmit]
 
-private theorem replayed {n k : Nat} (P : Program Op n) (t : RunInputs Input n)
+private theorem realized {n k : Nat} (P : Program Op n) (t : RunInputs Input n)
     (m : Rounds.History) (h : History Op k) (es : List Event) (size : m.size = 6)
     (arrive : events ((turns audit "P" m).take 6) t.fresh = es)
     (ran : execute eval false P (.start t.initial) es = some ⟨k,h⟩)
@@ -139,8 +139,8 @@ theorem accepted (w : Run) :
   have sent : (path w).sent = frames ∧ (helpedPath w).sent = frames := by
     obtain ⟨a,b,s⟩ := w
     cases a <;> cases b <;> cases s <;> decide +kernel
-  refine ⟨?_,?_,replayed honest _ _ _ (stream w.2.2 []) rfl rfl rfl (sent.1.trans rfl) played,
-    replayed helped _ _ _ (stream w.2.2 [.deliver .external (product w.1 w.2.1 w.2.2)])
+  refine ⟨?_,?_,realized honest _ _ _ (stream w.2.2 []) rfl rfl rfl (sent.1.trans rfl) played,
+    realized helped _ _ _ (stream w.2.2 [.deliver .external (product w.1 w.2.1 w.2.2)])
       rfl rfl rfl (sent.2.trans rfl) played⟩ <;>
   · obtain ⟨a,b,s⟩ := w
     cases a <;> cases b <;> cases s <;> rfl

@@ -32,7 +32,7 @@ training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Expor
 examples=(security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving,Product})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
-  evidence/Examples/Accounting)
+  evidence/Examples/Accounting evidence/Proofs/Accounting/Tiles)
 studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
   evidence/Proofs/Examples/{Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
