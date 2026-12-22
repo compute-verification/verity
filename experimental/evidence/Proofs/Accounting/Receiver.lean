@@ -16,7 +16,7 @@ variable {O : Nat → Type} {C : CircuitDescription O} {L W : Type}
 /-- Observation of the physical receiver, including all the unchecked
     and auxiliary bits. The enforced set does not mention a transcript. -/
 def constrained (w : W) : Prop :=
-  enforced (Requirements devices ticks (run w) read (data w)) (τ w)
+  ∃ d, Requirements devices ticks (run w) read (data w) (τ w) d
 
 /-- Only the link has a common type. Individual runs may have
     different circuits, placements, readouts and copy schedules. -/
@@ -24,7 +24,7 @@ theorem channels {circuit : W → CircuitDescription O}
     (place : ∀ w, Placement (circuit w) L) (devices : L → Prop) (ticks : Std.Rco Nat)
     (copies : ∀ w, Pebbling (place w)) (trace : ∀ w, (circuit w).Trace)
     (data : W → Store.Data) (answer : ∀ w, Readout ((place w).block devices ticks))
-    (ok : ∀ w, E w → enforced (Requirements devices ticks (copies w) (answer w) (data w)) (trace w)) :
+    (ok : ∀ w, E w → ∃ d, Requirements devices ticks (copies w) (answer w) (data w) (trace w) d) :
     let link := fun w => incoming devices ticks.lower (copies w) (trace w)
     possibilities E (words ∘ link) (2^106) ∧
     possibilities E link (2^202) ∧

@@ -12,7 +12,7 @@ theorem adaptive {Op : Nat → Type} {L A : Type} {d K : Nat} {E : Trial d → P
     {C : Trial d → CircuitDescription Op}
     (p : ∀ w, Placement (C w) L) (devices : L → Prop) (ticks : Std.Rco Nat) (copies : ∀ w, Pebbling (p w))
     (τ : ∀ w, (C w).Trace) (read : ∀ w, Readout ((p w).block devices ticks))
-    (ok : ∀ w, E w → Security.enforced (Requirements devices ticks (copies w) (read w) w.1) (τ w))
+    (ok : ∀ w, E w → ∃ d, Requirements devices ticks (copies w) (read w) w.1 (τ w) d)
     (aux : Trial d → A) (cap : possibilities E aux K)
     (predict : Trial d → Bits d → Bool)
     (determined : ∀ u v, E u → E v →

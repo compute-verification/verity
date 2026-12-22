@@ -96,7 +96,7 @@ theorem sound (x : Message) (reply : Message → Option Message) :
   rintro ⟨z,hz,good⟩
   exact bad ((show x = z from hz) ▸ good)
 
--- All honest chain outputs are zero. The only disclosure is the verdict.
+-- The honest chains output zero. Support also requires the prescribed length.
 abbrev Request := {x : Message // ∀ i < 4, x.tail[8+i]? = some false}
 
 private theorem honest_check (x : Request) (w : Nat × Nat) (mem : w ∈ pairs) :
@@ -133,27 +133,25 @@ theorem complete (x : Request) (ok : eligible x.val = true) (w : Nat × Nat) (me
     positive x.val honest w :=
   (decision _ _ _).mpr ⟨_,rfl,(honest_check x w mem).trans ok⟩
 
-local instance : Bind List := ⟨fun xs f => xs.flatMap f⟩
+def simulate (_ : Unit) := pairs.map fun w =>
+  some [some [],some (bits 2 w.1),some [],some (bits 2 w.2),some [true],some [true]]
 
-def simulate (b : Bool) := pairs.map fun w =>
-  some [some [],some (bits 2 w.1),some [],some (bits 2 w.2),some [b],some [b]]
-
-/-- One simulator reproduces every message available to V, including
-    its own coins and the verdict. The ideal checker is outside this view. -/
-theorem privacy (efficient : (Bool → List (Option (List (Option Message)))) → Prop)
+/-- For the fixed verifier and the ideal checker, simulate the entire
+    verifier view without the declaration, the sampled indices or the verdict. -/
+theorem privacy (efficient : (Unit → List (Option (List (Option Message)))) → Prop)
     (small : efficient simulate) :
     Security.Private (Dist := List)
-      (fun (_ : Unit) (x : Request) => pairs.map fun w => (run x.val honest w).map view)
-      (fun _ x => [eligible x.val]) efficient List.Perm := by
+      (fun (_ _ : Unit) (x : Request) => pairs.map fun w => (run x.val honest w).map view)
+      (fun _ x => eligible x.val = true) efficient List.Perm := by
   intro _
   refine ⟨simulate,small,?_⟩
-  intro x
-  change List.Perm _ (([eligible x.val] : List Bool).flatMap simulate)
-  rw [List.flatMap_cons,List.flatMap_nil,List.append_nil]
+  intro u x ok
   apply List.Perm.of_eq
   apply List.map_congr_left
   intro w mem
-  rw [← honest_check x w mem]
+  have h := (honest_check x w mem).trans ok
+  change _ = some [some [],some (bits 2 w.1),some [],some (bits 2 w.2),some [true],some [true]]
+  rw [← h]
   rfl
 
 end Rounds.Examples.Private

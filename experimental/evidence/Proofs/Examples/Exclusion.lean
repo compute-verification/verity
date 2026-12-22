@@ -34,7 +34,7 @@ theorem limit {Op : Nat → Type} {I J R Block L : Type}
         Sum.elim (raw (s,z)) ((D a).evaluate eval (x a (s,z)) ∘ choose a)) ⟶[eval, (fun z => E (s,z)), (51+1)] (fun z => τ (s,z) ∘ exported (s,z)))
     (p : ∀ w, Placement (C w) L) (devices : L → Prop) (ticks : Std.Rco Nat)
     (copies : ∀ w, Pebbling (p w)) (read : ∀ w, Readout ((p w).block devices ticks))
-    (ok : ∀ w, F w → Security.enforced (Requirements devices ticks (copies w) (read w) w.1) (τ w))
+    (ok : ∀ w, F w → ∃ d, Requirements devices ticks (copies w) (read w) w.1 (τ w) d)
     (aux : Trial 184 → Bits 8)
     (determined : ∀ u v, F u → F v →
       incoming devices ticks.lower (copies u) (τ u) = incoming devices ticks.lower (copies v) (τ v) →

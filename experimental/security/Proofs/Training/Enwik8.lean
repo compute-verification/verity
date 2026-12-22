@@ -109,13 +109,12 @@ theorem sound {Seed : Type} (hard : s.conjecture)
         ∀ U, Joint s.eval (fun _ => True) s.given (s.code d) (s.inputs d)
           budget 1 2 U → Packed (s.code d) block (s.ports d) U r miss) :
     Sound one actual (s.prohibited limit) (fun event => hits runs event ≤ δ) := by
-  refine Nat.le_trans (hits.mono runs ?_) bound
-  rintro w ⟨yes,cheap,pass⟩
-  refine ⟨yes,fun meets => ?_⟩
+  apply bound.excludes fits
+  rintro a feasible meets ⟨cheap,pass⟩
   obtain ⟨d,_,block,reg,miss,preserve,small,cap,loss,packed⟩ :=
-    transfer (actual w) (fits w) meets cheap
+    transfer a feasible meets cheap
   apply s.excludes hard gap d block reg small cap miss loss packed
-  have same : s.train d ∘ s.starts = s.train (actual w) ∘ s.starts := funext preserve
+  have same : s.train d ∘ s.starts = s.train a ∘ s.starts := funext preserve
   unfold passes reaches
   rw [same]
   exact pass

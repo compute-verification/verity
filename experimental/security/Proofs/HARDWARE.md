@@ -234,7 +234,7 @@ For two periods the payload is 512 bits. The exponent for incoming histories is 
 
 ## How the claims compose
 
-Fix the experiment, 𝓗, allowed set 𝒞₊, prohibited set 𝒞₋ and each claim before interaction. Use one actual trace, one placement and one declaration message d per run. A correct sampled block can discharge a premise of another claim when both checks refer to the same block of Ĉ and the same inputs and outputs. For private declarations, [binding](Protocols/Commitment.lean) can establish that agreement.
+Fix the experiment, the feasible set 𝓗, the permitted sets 𝒞₊(w), the enforced set 𝓔, the prohibited set 𝒞₋ and each claim before interaction. Use one actual trace, one placement and one declaration message d per run. A correct sampled block can discharge a premise of another claim when both checks refer to the same block of Ĉ and the same inputs and outputs. For private declarations, [binding](Protocols/Commitment.lean) can establish that agreement.
 
 [Security.composition](Composition.lean) gives the [combined bound](../../README.md#the-argument). Claims about an earlier challenge still require evidence fixed at the corresponding point in the history.
 

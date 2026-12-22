@@ -59,7 +59,7 @@ The checker can read the private messages. Its storage fixes their contents. An 
 
 [Lean proves](Proofs/Examples/Private.lean) that for any fixed declaration and any intermediate reply depending on the first challenge, at most 14 of 16 pairs yield a positive verdict when the declaration is malformed or fewer than three chains are correct. The [coverage calculation](../security/README.md#compute-accounting-with-spot) applies to every grouping. This bound is tight. If just two chains claim output one and all intermediate bits are zero, only the last copy of each incorrect chain fails. Exactly two pairs select one of those copies.
 
-For honest zero outputs, a simulator given only the verdict reproduces the distribution of all six messages visible to the verifier. Lean proves equality of these distributions and takes simulator efficiency as a premise. This privacy claim excludes the ideal checker.
+For supported declarations (13 bits with four zero outputs), the simulator samples the two challenges and constructs the six messages visible to the verifier, including its verdict. It receives no input specific to the run. [Lean checks](Proofs/Examples/Private.lean) exact equality of these distributions and takes simulator efficiency as a premise. This covers the fixed verifier with the ideal checker. The checker itself sees private messages.
 
 `bash check.sh --rounds` compares the honest verifier view on all 16 pairs for all 512 choices of lengths and grouping rule. It also exercises the following cases.
 
@@ -70,7 +70,7 @@ For honest zero outputs, a simulator given only the verdict reproduces the distr
 | Rotate the second challenge by zero or two places | All 16 rules based on the first challenge give 14 positive pairs. Choosing after the second challenge gives 16. |
 | Move one incorrect output from chain zero to chain one | Both give 15 positive pairs. The first challenge selects chain zero and the verdict is zero on one pair in the first case and none in the second. |
 
-The last row explains why the privacy theorem specifies its request class. The verdict has the same distribution in both cases. A simulator given only that verdict cannot reproduce both joint distributions.
+The last row explains why the privacy theorem specifies its request class. The verdict has the same distribution in both cases. The joint distributions of challenges and verdicts differ. A single simulator with the same public inputs cannot reproduce both.
 
 ## Exchange examples and integration checks
 

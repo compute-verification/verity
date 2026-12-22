@@ -83,7 +83,7 @@ theorem period_sound {Seed : Type} (p v : Party)
     (∀ d, policy d = true → SufficientFor feasible target
       (fun c msg => ∀ i ∈ ids, claim i c msg) d) →
     Sound (fun r => (run r).verdict = some true) (fun r => (run r).actual)
-      (consistent (fun c => ¬target c))
+      (fun o => ¬witnessed target o)
       (fun event => hits runs event ≤ missing + (ids.map error).sum) := by
   intro run parts ids child one fits unmatched fail sufficient
   unfold Rounds.period at built
@@ -109,7 +109,7 @@ theorem period_sound {Seed : Type} (p v : Party)
       have atPolicy := agree (k := 0) (g := [Rounds.verdict v [0] (fun xs => xs.head?.any policy)])
         rfl 0 (by simp [Rounds.Protocol.outputs,Rounds.verdict])
       obtain ⟨d,read,ok⟩ := policy_true children joined (inputs r) ran other atPolicy
-      refine ⟨c,d,fits r c actual,ok,?_,bad.2 c actual⟩
+      refine ⟨c,d,fits r c actual,ok,?_,fun meets => bad.2 ⟨c,actual,meets⟩⟩
       intro i mem
       have lt : i < parts.length := by
         obtain ⟨j,hj,rfl⟩ := List.mem_map.mp mem
@@ -131,7 +131,7 @@ theorem family_bound {W B : Type} {width : Nat}
     let run := fun w => observe eval a p v i P (inputs w)
     let family := fun w => (run w).actual
     Sound (fun w => (run w).verdict = some true) family
-      (consistent (fun c => ¬guarantee c)) (fun event => hits runs event ≤ δ) →
+      (fun o => ¬witnessed guarantee o) (fun event => hits runs event ≤ δ) →
     (∀ w c, (run w).verdict = some true → family w = some c → guarantee c →
       X ⟶[eval, E, work, bits] target family) →
     (prohibited family → (X ↛[eval, E, work, bits] target family)) →
@@ -139,42 +139,45 @@ theorem family_bound {W B : Type} {width : Nat}
   intro run family bound recover hard
   refine Nat.le_trans (hits.mono runs ?_) bound
   intro w bad
-  exact ⟨bad.1,fun c matchRun ok => hard bad.2 (recover w c bad.1 matchRun ok)⟩
+  exact ⟨bad.1,fun ⟨c,matchRun,ok⟩ => hard bad.2 (recover w c bad.1 matchRun ok)⟩
 
 /-- Supply period_sound for each feasible prover and input. Usefulness
     and privacy must hold for the same honest implementation. -/
-theorem secure_at_period {Workload Input Seed Auditor Info View : Type}
-    {Dist : Type → Type} [Bind Dist]
+theorem secure_at_period {Workload Public Input Seed Auditor View : Type} {Dist : Type → Type}
     (a : Rounds.Protocol I) (p v : Party) (i : Nat)
-    (runs : List Seed) (inputs : Program Op n → Input → Seed → RunInputs I n)
+    (runs : List Seed) (inputs : Program Op n → Public × Input → Seed → RunInputs I n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
-    (prohibited : Computation Op → Prop) (valid : Workload → Input → Prop)
+    (target prohibited : Computation Op → Prop) (efficientTest : (Computation Op → Bool) → Prop)
+    (supported : Workload → Public × Input → Prop)
     (implements : Workload → Program Op n → Prop)
-    (real : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist View)
-    (disclose : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist Info)
-    (efficient : (Info → Dist View) → Prop) (close : Dist View → Dist View → Prop)
-    (target : Computation Op → Prop) (δ η : Nat)
-    (disjoint : ∀ w c, permitted w c → ¬prohibited c)
+    (real : Auditor → Program Op n → Public × Input → Dist View)
+    (efficient : (Public → Dist View) → Prop) (close : Dist View → Dist View → Prop)
+    (δ η : Nat) (decides : EfficientlyDecidable target efficientTest)
+    (includePermitted : ∀ w c, feasible c → permitted w c → target c)
     (exclude : ∀ c, feasible c → target c → ¬prohibited c)
     (honest : Workload → Program Op n) (implementation : ∀ w, implements w (honest w))
-    (privacy : Private (real honest) (disclose honest) efficient close) :
+    (privacy : Private (fun a u (r : Workload × Input) => real a (honest r.1) (u,r.2))
+      (fun u r => supported r.1 (u,r.2)) efficient close) :
     let run := fun P x r => observe eval a p v i P (inputs P x r)
     let fits := fun P x => ∀ r, consistent feasible (run P x r).actual
     (∀ P x, fits P x → Sound (fun r => (run P x r).verdict = some true)
-      (fun r => (run P x r).actual) (consistent (fun c => ¬target c))
+      (fun r => (run P x r).actual) (fun o => ¬witnessed target o)
       (fun event => hits runs event ≤ δ)) →
-    (∀ w x, valid w x → fits (honest w) x ∧ hits runs (fun r =>
+    (∀ w x, supported w x → fits (honest w) x ∧ hits runs (fun r =>
       ¬ ((run (honest w) x r).verdict = some true ∧
         witnessed (permitted w) (run (honest w) x r).actual)) ≤ η) →
-    AtPeriod eval a p v i runs inputs feasible permitted prohibited valid implements
-      δ η real disclose efficient close := by
+    AtPeriod eval a p v i runs inputs feasible permitted target prohibited efficientTest
+      supported implements δ η real efficient close := by
   intro run fits bound useful
-  refine ⟨?_,?_,honest,fun w => ⟨implementation w,useful w⟩,privacy⟩
-  · rintro w o ⟨c,h,allowed⟩ bad
-    exact disjoint w c allowed (bad c h)
-  · intro P x ok
-    refine Nat.le_trans (hits.mono runs ?_) (bound P x ok)
-    intro r bad
-    exact ⟨bad.1,fun c h meets => exclude c (ok r c h) meets (bad.2 c h)⟩
+  refine ⟨?_,?_,?_,bound,honest,fun w => ⟨implementation w,useful w⟩,privacy⟩
+  · obtain ⟨test,fast,spec⟩ := decides
+    refine ⟨fun o => o.any test,fast,?_⟩
+    intro o
+    cases o <;> simp [witnessed,spec]
+  · rintro w _ feasibleRun ⟨c,h,ok⟩
+    exact ⟨c,h,includePermitted w c (feasibleRun c h) ok⟩
+  · rintro _ feasibleRun ⟨c,rfl,ok⟩ ⟨b,eq,bad⟩
+    cases Option.some.inj eq
+    exact exclude c (feasibleRun c rfl) ok bad
 
 end Verity.Properties

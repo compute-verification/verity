@@ -13,13 +13,23 @@ variable {Run C D I : Type} {runs : List Run} {one : Run → Prop}
     stricter check. Usefulness needs a supported choice for each workload. -/
 theorem sufficient_iff (feasible target : C → Prop)
     (claims : C → D → Prop) (allowed : D → Prop) :
-    (∀ c, feasible c → enforced (fun x d => allowed d ∧ claims x d) c → target c) ↔
+    (∀ c, feasible c → (∃ d, allowed d ∧ claims c d) → target c) ↔
     ∀ d, allowed d → SufficientFor feasible target claims d := by
   constructor
   · rintro h d ok c fits holds
     exact h c fits ⟨d,ok,holds⟩
   · rintro h c fits ⟨d,ok,holds⟩
     exact h d ok c fits holds
+
+/-- Exclusion transfers the same error bound to 𝒞₋ without conditioning
+    on a positive verdict or changing the distribution of runs. -/
+theorem Sound.excludes {feasible target : C → Prop}
+    (bound : Sound one actual (fun c => ¬target c) (fun event => hits runs event ≤ δ))
+    (fits : ∀ w, feasible (actual w))
+    (exclude : ∀ c, feasible c → target c → ¬prohibited c) :
+    Sound one actual prohibited (fun event => hits runs event ≤ δ) := by
+  refine Nat.le_trans (hits.mono runs ?_) bound
+  exact fun w h => ⟨h.1,fun ok => exclude _ (fits w) ok h.2⟩
 
 /-- All claims hold on the same run except for the sum of their
     exceptions. In an application use claim i w = Rᵢ (actual w) (statement w)
