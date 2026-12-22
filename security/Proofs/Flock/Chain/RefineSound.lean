@@ -59,7 +59,8 @@ formed. -/
 structure Scope (s : Setting) (t : Flock.Stmt) (sch : Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level)
     (rest : List Accounting.Level) (ext : ℕ) : Prop where
   setup : Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t)
-  points : s.spec.points = 2
+  points : s.schedule.points = 2
+  width : s.schedule.mPts = s.spec.mPts
   mPts : s.spec.mPts = t.mPts
   schedule : Flock.fast100 t.m = some sch
   levels : schedOf sch = ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
@@ -129,31 +130,33 @@ writer and `Flock.Record.decode` (canonical JSON, hexadecimal), with no hash ass
 def RecordReads (dg : ByteArray → ByteArray) (s : Setting) (w : Wire s.spec.mPts) : Prop :=
   ∀ (get : ℕ → Option Message) (messages : List Message) (m : List ByteArray) (proofs : Array ByteArray)
     (text : String) (sess : RunRecord),
-    (List.range s.turns.length).mapM get = some messages → messages.mapM toBytes = some m →
+    (List.range s.schedule.turns.length).mapM get = some messages → bytes messages = some m →
     record s m.toArray proofs = .ok text → Flock.Record.decode s.spec text = .ok sess →
     Recorded s.spec sess (sessionOut dg s w get)
 
 /-! ## From Core's verdict to the code's verdict on the play -/
 
-/-- The bytes of a message the session holds are the bytes `decision` reads at its position. -/
+/-- The bytes of a message the session holds are the bytes `decision` reads at its position, at every position
+but the verifier's first message. -/
 theorem bytesOf_get {get : ℕ → Option Rounds.Message} {n : ℕ} {messages : List Rounds.Message} {m : List ByteArray}
-    (arrived : (List.range n).mapM get = some messages) (whole : messages.mapM toBytes = some m) {i : ℕ}
-    (hi : i < n) : m.toArray.getD i .empty = bytesOf (get i) := by
+    (arrived : (List.range n).mapM get = some messages) (whole : bytes messages = some m) {i : ℕ}
+    (hi : i < n) (h1 : i ≠ 1) : m.toArray.getD i .empty = bytesOf (get i) := by
   obtain ⟨y, hy, hm⟩ := mapM_get arrived i (by simpa using hi)
   obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hm
-  obtain ⟨b, hb, hmb⟩ := mapM_get whole i hlt
+  obtain ⟨b, hb, hmb⟩ := mapM_get whole i (by simpa using hlt)
   rw [List.getElem_range] at hy
+  rw [List.getElem_modify_ne (Ne.symm h1)] at hb
   rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, hmb]
   simp [bytesOf, hy, hb]
 
 /-- `decision` accepts only if `Plain.verify` accepts the record written from the messages' bytes, with the proof
 files the two frames decode to. -/
 theorem decision_verify {messages : List Message} (h : (decision s messages).isOk = true) :
-    ∃ m text, messages.mapM toBytes = some m ∧
-      record s m.toArray (proofsOf s (m.toArray.getD (s.place 2 0) .empty) (m.toArray.getD (s.place 2 0 + 1) .empty)) =
+    ∃ m text, bytes messages = some m ∧
+      record s m.toArray (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty) (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) =
         .ok text ∧
       Verity.Flock.Plain.verify s.profile s.sample text
-        (proofsOf s (m.toArray.getD (s.place 2 0) .empty) (m.toArray.getD (s.place 2 0 + 1) .empty)) = .ok () := by
+        (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty) (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok () := by
   cases e : decision s messages with
   | error => rw [e] at h; cases h
   | ok =>
@@ -167,7 +170,7 @@ theorem decision_verify {messages : List Message} (h : (decision s messages).isO
     rename_i hsz
     obtain ⟨proofs, hdecode, e⟩ := ebind_ok e
     obtain ⟨text, written, e⟩ := ebind_ok e
-    have hp : proofsOf s (m.toArray.getD (s.place 2 0) .empty) (m.toArray.getD (s.place 2 0 + 1) .empty) = proofs := by
+    have hp : proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty) (m.toArray.getD (s.schedule.place 2 0 + 1) .empty) = proofs := by
       unfold proofsOf
       rw [dite_eq_left hsz, hdecode]
     exact ⟨m, text, parsed, hp ▸ written, hp ▸ e⟩
@@ -192,17 +195,17 @@ variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) {prover : Rounds.
 prover's play of the live table at the run's coins. -/
 theorem accepts_verified (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : RecordReads dg s w) (hacc : accepts s prover first ω) :
     Verified s t (Draws.out _ _ (draws dg prover s w first) ω) := by
-  obtain ⟨h, messages, arrived, ok, hout⟩ := accepts_out dg w sc.points hacc
+  obtain ⟨h, messages, arrived, ok, hout⟩ := accepts_out dg w sc.points sc.width hacc
   obtain ⟨m, text, whole, written, verified⟩ := decision_verify ok
   have hv := plain_verify sc verified
   obtain ⟨sess, -, -, hsess, -⟩ := verify_one_ok hv
-  have hlen := turns_length (s := s) sc.points
-  have hplace : s.place 2 0 = 5 + 2 * (rounds s).length := by
-    simp [Setting.place, Schedule.place, Setting.schedule, rounds]
+  have hlen := turns_length (s := s) sc.points sc.width
+  have hplace : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
+    simp [Schedule.place, rounds]
     omega
-  rw [hplace, bytesOf_get arrived whole (by omega),
+  rw [hplace, bytesOf_get arrived whole (by omega) (by omega),
     show 5 + 2 * (rounds s).length + 1 = 6 + 2 * (rounds s).length by omega,
-    bytesOf_get arrived whole (by omega)] at written hv
+    bytesOf_get arrived whole (by omega) (by omega)] at written hv
   rw [hout]
   exact ⟨text, sess, hsess, hread _ messages m _ text sess arrived whole written hsess, hv⟩
 
@@ -342,7 +345,7 @@ def runAt (s : Setting) (first : Rounds.Message) (prover : Rounds.Reply Ask) (ω
 
 /-- Core's run ended with the verdict one. -/
 def Accepted (s : Setting) (run : Except String History) : Prop :=
-  ∃ h, run = .ok h ∧ h[s.turns.length]?.join = some [true]
+  ∃ h, run = .ok h ∧ h[s.schedule.turns.length]?.join = some [true]
 
 open Classical in
 /-- **Knowledge soundness at Core's run, from a simulation.** If Core's runs are the plays of the setting's table
