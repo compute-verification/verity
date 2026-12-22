@@ -11,17 +11,59 @@ openings. It is written with the continuation the session lemmas read, the sessi
 nothing beside it, so every lemma of the session at a position applies and no second definition of the protocol is
 made.
 
+* `Extract.joint_tight`: extraction by filling in joint form, for any game, opening map and property of the filled
+  table. The plain table's `table_knowledge_sound_joint_tight` proves the same statement inline.
 * `session_knowledge_sound_joint_tightZ`: at any position of a compiled masked session and any acceptance event that
   implies the tables up to it accept, the probability that a fresh run accepts while the table extracted from `K ≥ 1`
   plain reruns after `Commit` is uncommitted is at most `ε_c⁻ + K·adv₀ + N₀/(e·K)`: `epsSZ` (the table's bound, the
   fork terms of its reps' level caps, pads roots and `τ` commitments, and the self-clash), `adv₀SZ` (two runs open a
-  level-0 position differently) and `N₀ = 2^{logLen₀}`. It is `table_knowledge_sound_joint_tight`'s argument: the
-  compiled bound for any level-0 oracle (`session_sound_of_table_accZ`), the fresh run's independence, and the generic
-  extraction lemmas (`Extract.joint_of_fixed`, `Extract.expect_off_firstTable_le'`).
+  level-0 position differently) and `N₀ = 2^{logLen₀}`. It is `Extract.joint_tight` at the compiled bound for any
+  level-0 oracle (`session_sound_of_table_accZ`).
 * `tableZ_knowledge_sound_joint_tight`: the same for `tableZC` after its cap.
 -/
 
 @[expose] public section
+
+namespace FlockSoundness.Extract
+
+open Game Rewinding
+
+variable {β P V : Type} [Fintype P] [DecidableEq V]
+
+open Classical in
+/-- **Extraction by filling, joint form.** If every run list whose filled table fails `Good` costs an accepting run at
+least `ε − ε_c` of mass off that table (`hGood`), a fresh run has `Acc` while the table filled from `K ≥ 1` independent
+runs fails `Good` with probability at most `ε_c + K·Pr₂[conflict] + |P|/(e·K)`: the fresh run is independent of the
+extractor's, so the joint probability is a product (`joint_of_fixed`), and the off-table mass is
+`expect_off_firstTable_le'`'s. -/
+theorem joint_tight (g : Game β) (s : Strategy g) (op : β → P → Option V) (z₀ : P → V) (Acc : β → Prop)
+    (Good : List β → Prop) (εc : ℝ) (hεc : 0 ≤ εc)
+    (hGood : ∀ bs, ¬ Good bs →
+      expect (ind Acc) g s ≤ εc + expect (ind fun ω => ∃ p, Off op (firstTable op z₀ bs) ω p) g s)
+    (K : ℕ) (hK : 1 ≤ K) :
+    expectN g s K (fun bs => expect (ind fun ω => Acc ω ∧ ¬ Good bs) g s) ≤
+      εc + (K * expect₂ (fun a a' => ind (fun x : β × β => ∃ p, ConflictAt op x p) (a, a')) g s +
+        Fintype.card P / (Real.exp 1 * K)) := by
+  have hprod : (fun bs => expect (ind fun ω => Acc ω ∧ ¬ Good bs) g s) =
+      fun bs => expect (ind Acc) g s * ind (fun bs => ¬ Good bs) bs := by
+    funext bs
+    by_cases hc : Good bs
+    · have : (ind fun ω => Acc ω ∧ ¬ Good bs) = fun _ => 0 := by
+        funext ω; simp [ind, hc]
+      rw [this, expect_const]
+      simp [ind, hc]
+    · have : (ind fun ω => Acc ω ∧ ¬ Good bs) = ind Acc := by
+        funext ω
+        simp only [ind, hc, not_false_eq_true, and_true]
+      rw [this, show ind (fun bs => ¬ Good bs) bs = 1 from by simp [ind, hc], mul_one]
+  rw [hprod, expectN_const_mul]
+  have hjoint := joint_of_fixed g s
+    (fun bs => expect (ind fun ω => ∃ p, Off op (firstTable op z₀ bs) ω p) g s) Good
+    (fun bs => expect_nonneg (ind_nonneg _) _ _) (expect (ind Acc) g s) εc hεc hGood K
+  have hmass := expect_off_firstTable_le' op z₀ g s K hK
+  linarith
+
+end FlockSoundness.Extract
 
 namespace FlockSoundness.Discharge.ZkLink
 
@@ -60,10 +102,9 @@ theorem session_knowledge_sound_joint_tightZ (A : Arith F K) (hA : A.Correct) (H
         (Kr * adv₀SZ A Hs T pre post cap₀ σ + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr)) := by
   set op : List (OutZC F D Sl) → Fin (2 ^ (lvOf T.sch 0).logLen) → Option (Fin (width₀ T) → F) :=
     fun outs => op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC) with hop
-  set ε := expect (ind Acc) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ with hεdef
   -- the cost of an uncommitted extraction: `session_sound_of_table_accZ` at the extracted oracle
   have hX : ∀ bs : List (List (OutZC F D Sl)), ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs) →
-      ε ≤ epsSZ A Hs T pre post cap₀ σ +
+      expect (ind Acc) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤ epsSZ A Hs T pre post cap₀ σ +
         expect (ind fun ω => ∃ p, Rewinding.Off op (Extract.firstTable op (fun _ _ => 0) bs) ω p) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ := by
     intro bs hbs
     have h := session_sound_of_table_accZ A hA Hs T pre post cap₀ Acc hAcc
@@ -86,41 +127,12 @@ theorem session_knowledge_sound_joint_tightZ (A : Arith F K) (hA : A.Correct) (H
     · simp only [ind, hb, and_true]
       split_ifs <;> norm_num
     · simp [ind, hb]
-  -- a fresh run is independent of the extractor's runs: the joint probability is a product
-  have hprod : ∀ bs : List (List (OutZC F D Sl)),
-      expect (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-          ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ =
-        ε * ind (fun bs => ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) bs := by
-    intro bs
-    by_cases hc : T.Committed A (extractTableZ Hs T pre.length cap₀ bs)
-    · have : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-          ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) = fun _ => 0 := by
-        funext outs; simp [ind, hc]
-      rw [this, expect_const]
-      simp [ind, hc]
-    · have : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-          ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) = ind Acc := by
-        funext outs
-        simp only [ind, hc, not_false_eq_true, and_true]
-      rw [this, show ind (fun bs => ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) bs = 1 from by simp [ind, hc],
-        mul_one]
-  rw [show (fun bs : List (List (OutZC F D Sl)) => expect (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-      ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ) =
-    fun bs => ε * ind (fun bs => ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) bs from funext hprod,
-    expectN_const_mul]
-  have hjoint := Extract.joint_of_fixed (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ
-    (fun bs => expect (ind fun ω => ∃ p, Rewinding.Off op (Extract.firstTable op (fun _ _ => 0) bs) ω p) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ)
-    (fun bs => T.Committed A (extractTableZ Hs T pre.length cap₀ bs))
-    (fun bs => expect_nonneg (ind_nonneg _) _ _) ε _ (epsSZ_nonneg A Hs T pre post cap₀ σ) hX Kr
-  have hmass := Extract.expect_off_firstTable_le' op (fun _ _ => 0) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ Kr hK
-  rw [Fintype.card_fin] at hmass
-  have hmass' : expectN (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ Kr
-      (fun bs => expect (ind fun ω => ∃ p, Rewinding.Off op (Extract.firstTable op (fun _ _ => 0) bs) ω p) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ) ≤
-      Kr * adv₀SZ A Hs T pre post cap₀ σ + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr) := by
-    refine hmass.trans (le_of_eq ?_)
-    rw [Nat.cast_pow, Nat.cast_ofNat]
-    rfl
-  linarith
+  have h := Extract.joint_tight (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ op (fun _ _ => 0) Acc
+    (fun bs => T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) _ (epsSZ_nonneg A Hs T pre post cap₀ σ) hX Kr hK
+  rw [Fintype.card_fin] at h
+  refine h.trans (le_of_eq ?_)
+  rw [Nat.cast_pow, Nat.cast_ofNat]
+  rfl
 
 open Classical in
 /-- **Knowledge soundness of one compiled masked table, joint form.** For every strategy of `tableZC` after its witness
