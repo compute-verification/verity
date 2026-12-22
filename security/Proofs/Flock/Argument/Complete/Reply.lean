@@ -1,5 +1,5 @@
 import Proofs.Flock.Claims.Complete.Sim
-import Proofs.Flock.Argument.Run.Session
+import evidence.Constructions.Flock.Session
 
 /-!
 # The honest prover of Core's Flock rounds

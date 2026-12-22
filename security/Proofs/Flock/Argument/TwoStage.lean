@@ -31,8 +31,9 @@ In one environment, after renaming one of the two `Verity.SamplingDesign`, `inst
 and `Premises.selects` fills `Selects` (`selects_registered`), and `two_stage_table` holds with neither as a
 hypothesis (`two_stage_registered`). That theorem takes the executable's accepts for each selected statement, the
 registered table's own accepts on the same tags, circuit file and tables, `PlanAgrees`,
-sixteen pairs, `L.check` and `reruns ≥ 1`; the family of children is the caller's. The two are checked in a build
-with the rename and are not in this tree: they wait on it.
+sixteen pairs, `L.check` and `reruns ≥ 1`; the family of children is the caller's. Neither
+`selects_registered` nor `two_stage_registered` is in any tree: both are checked only in a build with the rename,
+and wait on it.
 -/
 
 set_option autoImplicit false

@@ -1,4 +1,5 @@
-import Proofs.Flock.Argument.Statement.Parse
+import Proofs.Flock.Argument.Statement.Loops
+import evidence.Constructions.Flock.Statement
 import Proofs.Flock.Claims.Complete.Json.Stmt
 import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
 import Proofs.Flock.Soundness.Discharge.Layout.Drawn
@@ -289,7 +290,7 @@ theorem drawn_tables {c : Circuit} {pub pub' : Public} {d : Lean.Json} (h : HmRo
 
 /-- The digests of a loaded public file with no shared rows are the 128-byte slices of its body, a row of
 every instance in turn. -/
-theorem loadPublic_digests {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Public}
+theorem loadPublic_slices {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Public}
     (h : HmRow.loadPublic tags c f = .ok pop) (ht : pop.tables = none) :
     ∃ nl, findByte f 10 = some nl ∧
       pop.digests = (Array.range (pop.n * c.ports.size)).map fun i =>
@@ -390,7 +391,7 @@ theorem table_rows {tags : Tags} {cf pf : ByteArray} {coins : Coins} {tables : L
     rfl
   have hdr : HmRow.drawn { st.c with outPorts := #[] } pop (norm (Verity.Flock.Plain.subset n #[h])) = .ok st.pub := hd
   have hnone := drawn_tables hdr hnone'
-  obtain ⟨nl, hnl, hdig⟩ := loadPublic_digests (loadPublic_row hl) hnone
+  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (loadPublic_row hl) hnone
   have hpn : pop.n = n := by
     rw [← drawn_population hof hdr]
     exact Except.ok.inj ((ofJson_population hof).symm.trans (subset_population n h))

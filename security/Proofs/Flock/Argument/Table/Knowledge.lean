@@ -5,7 +5,7 @@ import Proofs.Core.Game.Rerun
 /-!
 # Knowledge soundness of one plain Flock table
 
-`RerunSound` (`Rerun.lean`) at one table's compiled game under any leaf scheme, and any relation read off the
+`RerunSound` (`Proofs/Core/Game/Rerun.lean`) at one table's compiled game under any leaf scheme, and any relation read off the
 witnesses satisfying the table's statement. The extractor is named, and it is the one the bound is about.
 
 * **Statement.** One table statement `S` at the schedule `fast100 S.m`, fixed with its layout (`PlainTable`).
