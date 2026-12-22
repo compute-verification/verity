@@ -7,14 +7,10 @@ import Proofs.Flock.Chain.Path
 
 ## The object
 
-* `zkRep`: one repetition, `veil` of Flock's masked phase (`mask`) with the inner argument over the table's pads code
-  (`code`). `veil`, `mask` and `PadCode` here are `Proofs/Veil.lean`'s and `Proofs/Flock/Veil.lean`'s, which the
-  deployed table is built on. `Proofs/Veil/Sound.lean` and `Proofs/Flock/Masked/Repetition.lean` declare the same
-  names for the standalone `veil` over an inner argument, so the two cannot be imported together;
-  `Veil.Flock.veil_eq_repZK` there identifies the standalone `veil (C.inner (triple tr)) (mask …)` with the same
-  game, `ZkSession.repZK`.
+* `zkRep`: one repetition, `veil` of Flock's masked phase (`Veil.Flock.mask`) and the inner argument over the table's
+  pads code (`code`).
 * `zkFlock`: the table after its level-0 commitment, both repetitions concurrently. It is the deployed
-  interactive-oracle table `TabZK.after` (`zkFlock_eq_after`).
+  interactive-oracle table `TabZK.after` (`zkFlock_eq_after`, through `Veil.Flock.veil_eq_repZK`).
 * `maskedTable A Hs T` is that table as run, every oracle a hash commitment (the witness cap, each repetition's pads root
   and `τ`'s commitment, the openings after the last coin). The three properties below are stated for this one game,
   with one prover type, `Strategy (maskedTable A Hs T)`, and one relation, the lowered circuit statement's `Holds`.
@@ -73,10 +69,11 @@ variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K
 /-- The table's pads code. -/
 def code (T : TabZK F mPts) : Veil.PadCode F T.np := ⟨T.N, T.dom, T.nP, T.q, T.pos⟩
 
-/-- **One repetition of `zk_flock`**: `veil` of Flock's masked phase, with the inner argument over the pads code. -/
+/-- **One repetition of `zk_flock`**: `veil` of Flock's masked phase and the inner argument over the pads code. -/
 noncomputable def zkRep (A : Arith F K) (T : TabZK F mPts) (r : ℕ) (C₀ : Oracle F) (extra : List (Claim F T.S.m)) :
     Game Bool :=
-  Veil.veil (code T) T.tr (Veil.Flock.mask A T.pads T.padsA T.tr T.S T.sch T.hm T.t T.c₀ r C₀ extra)
+  Veil.veil ((code T).inner (Veil.Flock.triple T.tr))
+    (Veil.Flock.mask A T.pads T.padsA T.tr T.S T.sch T.hm T.t T.c₀ r C₀ extra)
 
 /-- **`zk_flock` for one table after its level-0 commitment `C₀`**, at the link points `pts`: both repetitions
 concurrently, accepted when both accept. -/
@@ -88,7 +85,9 @@ noncomputable def zkFlock (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (
 omit [Fintype K] in
 /-- **`zk_flock` is the deployed interactive-oracle table**, game for game. -/
 theorem zkFlock_eq_after (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (pts : Fin 2 → Fin mPts → F) :
-    zkFlock A T C₀ pts = T.after A C₀ pts :=
+    zkFlock A T C₀ pts = T.after A C₀ pts := by
+  unfold zkFlock zkRep Veil.Flock.mask
+  rw [Veil.Flock.veil_eq_repZK, Veil.Flock.veil_eq_repZK]
   rfl
 
 end FlockChain.Masked
