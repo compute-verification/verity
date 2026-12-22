@@ -1,4 +1,4 @@
-import Proofs.Flock.Chain.PlacedSetup
+import Proofs.Flock.Chain.PlacedTable
 import Proofs.Flock.Soundness.Discharge.HiddenExec.AcceptsP
 import Proofs.Flock.Soundness.Refine.Walk
 import Proofs.Flock.Soundness.Refine.Setup
@@ -15,7 +15,8 @@ outputs and `hm96` rows, one table and no public inputs, the table's statement i
 
 `setupHidden_of_plain` is the same for `Plain.setup` on a profile, and from it the accepted table is well
 formed (`plain_wf`), commits under `hm96-sha512/v1` leaves where its tags name them (`plain_hm96`), and has
-the link layout at the session's points (`plain_linkLayout`).
+the link layout at the session's points (`plain_linkLayout`); with `table`'s accept it is `TableAccepted`
+(`tableAccepted_of_plain`).
 -/
 
 set_option autoImplicit false
@@ -113,5 +114,16 @@ theorem plain_linkLayout (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.
       (stmtOf t (plain_wf hh hm hc h).1 (regionsOf t)).LinkLayout PT_LOCAL spec.mPts := by
   obtain rfl := (setupHidden_of_plain hh hm hc h).2
   exact ⟨rfl, rfl, stmtOf_linkLayout t _ (plain_wf hh hm hc h).2⟩
+
+/-- **What the executable accepted of the profile's table**: `Plain.setup`'s accept and `table`'s on the
+statement it returned, as `TableAccepted`, at untyped, flat tags. -/
+theorem tableAccepted_of_plain (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)
+    (hc : p.files.count ≤ 1) (ht : p.files.tags.typed = false) (hi : p.files.tags.isTmpl = false)
+    (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) {tb : Verity.Flock.Argument.Table}
+    (htab : Verity.Flock.Argument.table t = .ok tb) :
+    TableAccepted p.files.tags p.files.circuitFile p.files.publicFile
+      (.tree (Zk.coinSpec #[p.files.tags.table])) p.files.tables (some (norm sample)) p.files.partition
+      p.files.program t tb :=
+  ⟨ht, hi, (setupHidden_of_plain hh hm hc h).1, htab⟩
 
 end FlockChain
