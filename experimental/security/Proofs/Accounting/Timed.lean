@@ -1,6 +1,7 @@
 import security.Definitions.Protocols.Timed
 import security.Proofs.Protocols.Timed
 import security.Proofs.Accounting.Consequences
+import security.Proofs.Accounting.Several
 
 /-! From an accepted timed read to what the devices in reach held.
     Signal delay confines everything that both depends on the address and
@@ -76,32 +77,31 @@ theorem Read.confined (R : Read p r) {delay : L → L → Nat} (signal : p.Delay
   | false => exact .inl (down.input op ▸ is)
   | true => exact .inr ⟨op,by unfold Read.near; omega,by omega,by omega⟩
 
-/-- All replies of one device state. Count what the devices in reach hold
-    when the window opens, what is delivered to them in the window, c bits
-    of their other fresh inputs and the reply to one address. Later
-    deliveries are not counted again per address. -/
-theorem Read.replies (R : Read p r) (q : Pebbling p) (legal : q.Legal) (devices : L → Prop)
-    {delay : L → L → Nat} (signal : p.Delayed delay) (reach : ∀ x, R.near delay x → devices x)
+/-- What is charged for one read. The values, at address zero, of the
+    copies the devices hold when the window opens and of every delivery
+    to them in the window, c bits of their other inputs, and the reply
+    to address zero. -/
+noncomputable def Read.record (R : Read p r) (q : Pebbling p) (devices : L → Prop)
+    (eval : ∀ {k}, Op k → Bits k → Bool) (x : W → Fin (m+1) → C.Trace) (side : W → Bits c)
+    (w : W) :=
+  let first := q.resident devices R.window.lower ++ q.received devices R.window
+  let τ := C.evaluate eval (x w 0)
+  ((Pebbling.contents first.length first τ,side w),fun j => τ (R.wires j))
+
+/-- **Fixed at release.** The record fixes the reply to every address.
+    Later deliveries are in it once: none of them can both depend on the
+    address and reach the reply. -/
+theorem Read.fixed (R : Read p r) (q : Pebbling p) (legal : q.Legal) (devices : L → Prop)
+    {delay : L → L → Nat} (signal : p.Delayed delay) (reach : ∀ y, R.near delay y → devices y)
     (due : R.Due delay) (eval : ∀ {k}, Op k → Bits k → Bool)
     (x : W → Fin (m+1) → C.Trace) (fresh : R.Released x) (side : W → Bits c)
     (coins : ∀ u v, side u = side v → ∀ g, p.supplied devices R.window g → ¬R.address g →
       x u 0 g = x v 0 g) :
-    possibilities (fun _ => True) (fun w i j => C.evaluate eval (x w i) (R.wires j))
-      (2^((q.resident devices R.window.lower).length + q.delivered devices R.window + c + r)) := by
-  classical
+    R.record q devices eval x side ⟶[∞,0] (fun w i j => C.evaluate eval (x w i) (R.wires j)) := by
   let τ := fun w i => C.evaluate eval (x w i)
   let S := p.block devices R.window
-  let first := q.resident devices R.window.lower ++ q.received devices R.window
-  let record := fun w => ((Pebbling.contents first.length first (τ w 0),side w),
-    fun j => τ w 0 (R.wires j))
-  have size : first.length =
-      (q.resident devices R.window.lower).length + q.delivered devices R.window := List.length_append
-  have cap : possibilities (fun _ => True) record (2^(first.length + c + r)) := by
-    rw [Nat.pow_add,Nat.pow_add]
-    exact ((bits _ _).pair (bits _ side)).pair (bits _ _)
-  rw [← size]
-  apply cap.determines
-  intro u v _ _ same
+  let record := R.record q devices eval x side
+  intro u v same
   -- With address zero the record covers the block of the devices.
   have zero (a b : W) (eq : record a = record b) (g : C.Gate) (h : S g ∨ C.enters S g) :
       τ a 0 g = τ b 0 g := by
@@ -154,6 +154,26 @@ theorem Read.replies (R : Read p r) (q : Pebbling p) (legal : q.Legal) (devices 
       dep ⟨a,is,path⟩
     exact (still u i _ clear).trans ((congrFun (Prod.mk.inj same).2 j).trans (still v i _ clear).symm)
 
+/-- All replies of one device state: at most 2^(s+b+c+r) tables, for s
+    copies held, b deliveries, c other input bits and r reply wires. -/
+theorem Read.replies (R : Read p r) (q : Pebbling p) (legal : q.Legal) (devices : L → Prop)
+    {delay : L → L → Nat} (signal : p.Delayed delay) (reach : ∀ y, R.near delay y → devices y)
+    (due : R.Due delay) (eval : ∀ {k}, Op k → Bits k → Bool)
+    (x : W → Fin (m+1) → C.Trace) (fresh : R.Released x) (side : W → Bits c)
+    (coins : ∀ u v, side u = side v → ∀ g, p.supplied devices R.window g → ¬R.address g →
+      x u 0 g = x v 0 g) :
+    possibilities (fun _ => True) (fun w i j => C.evaluate eval (x w i) (R.wires j))
+      (2^((q.resident devices R.window.lower).length + q.delivered devices R.window + c + r)) := by
+  have size : (q.resident devices R.window.lower ++ q.received devices R.window).length =
+      (q.resident devices R.window.lower).length + q.delivered devices R.window := List.length_append
+  have cap : possibilities (fun _ => True) (R.record q devices eval x side)
+      (2^((q.resident devices R.window.lower ++ q.received devices R.window).length + c + r)) := by
+    rw [Nat.pow_add,Nat.pow_add]
+    exact ((bits _ _).pair (bits _ side)).pair (bits _ _)
+  rw [← size]
+  exact cap.determines fun _ _ _ _ same =>
+    R.fixed q legal devices signal reach due eval x fresh side coins same
+
 end PoUS
 
 namespace Accounting
@@ -184,28 +204,28 @@ variable {I : Inputs} {S A Y X : Type} {count n m qn c r : Nat}
   (target : ∀ u v, (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
     u.1 = v.1 → u.2 = v.2)
 
+open Classical in
+/-- Core's pass table for one world: which addresses the pass accepts. -/
+noncomputable def outcome (w : (Fin (m+1) → Fin qn) × X) (i : Fin (m+1)) : Bool :=
+  decide (passed prover a v count stored encode witness address measurement honest timely (t w i))
+
 include attester verifier unique checked legal signal due fresh port target in
-/-- **Timed storage.** Count every store and every fresh address at one
-    probe of the pass, rejections included. Passing pairs are bounded by
-    what the devices in reach held when the address was released, what
-    was delivered to them before the deadline, c bits of their other
-    inputs and one reply. Other probes and other parties are part of the
-    run and are not restricted. -/
-theorem timed_storage (devices : L → Prop) (reach : ∀ y, R.near delay y → devices y)
+/-- **What a pass establishes.** Stores that pass at all but e addresses
+    are few: at most 2^k times the corrections, where k counts what the
+    devices in reach held when the address was released, what was
+    delivered to them before the deadline, c bits of their other inputs
+    and one reply. Other probes and other parties are part of the run. -/
+theorem timed_high (devices : L → Prop) (reach : ∀ y, R.near delay y → devices y)
     (coins : ∀ u v, side u = side v → ∀ g, p.supplied devices R.window g → ¬R.address g →
       x u 0 g = x v 0 g) (e : Nat) :
     let k := (run.resident devices R.window.lower).length + run.delivered devices R.window + c + r
-    hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w))
-      (fun z => passed prover a v count stored encode witness address measurement honest timely
-        (t z.1 z.2)) ≤
-      (m+1-(e+1)) * worlds.length + (e+1) * (2^k * ((m+1)*qn+1)^e) := by
+    worlds.countP (PoUS.high e ∘ outcome prover a v stored encode witness address measurement
+      honest timely t) ≤ 2^k * ((m+1)*qn+1)^e := by
   classical
   intro k
-  let pass := fun w i => decide
-    (passed prover a v count stored encode witness address measurement honest timely (t w i))
   have limit := R.replies run legal devices signal reach due eval x fresh side coins
-  have bound := Storage.fresh worlds unique (fun w i j => C.evaluate eval (x w i) (R.wires j))
-    (fun f i => decode (pack (f i))) pass e (by
+  exact Storage.space worlds unique (fun w i j => C.evaluate eval (x w i) (R.wires j))
+    (fun f i => decode (pack (f i))) _ e (by
       intro w i ok
       have yes := of_decide_eq_true ok
       obtain ⟨_,s,hs,each⟩ := (passed_iff prover a v count stored encode witness address
@@ -215,8 +235,49 @@ theorem timed_storage (devices : L → Prop) (reach : ∀ y, R.near delay y → 
       exact checked w i s q _ y hs hq hy good)
     (limit.restrict fun _ _ => trivial)
     (fun u v _ _ same => target u v fun i j => congrFun (congrFun same i) j)
-  rw [hits.count _ (fun z => pass z.1 z.2) (fun z => by simp [pass])]
-  exact bound
+
+include attester verifier unique checked legal signal due fresh port target in
+/-- **Timed storage.** Count every store and every fresh address at one
+    probe, rejections included. -/
+theorem timed_storage (devices : L → Prop) (reach : ∀ y, R.near delay y → devices y)
+    (coins : ∀ u v, side u = side v → ∀ g, p.supplied devices R.window g → ¬R.address g →
+      x u 0 g = x v 0 g) (e : Nat) :
+    let k := (run.resident devices R.window.lower).length + run.delivered devices R.window + c + r
+    hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w))
+      (fun z => passed prover a v count stored encode witness address measurement honest timely
+        (t z.1 z.2)) ≤
+      (m+1-(e+1)) * worlds.length + (e+1) * (2^k * ((m+1)*qn+1)^e) := by
+  intro k
+  rw [hits.count _ (fun z => outcome prover a v stored encode witness address measurement honest
+    timely t z.1 z.2) (fun z => by simp [outcome])]
+  exact Nat.le_trans (Storage.one_read worlds _ e) (Nat.add_le_add_left (Nat.mul_le_mul_left _
+    (timed_high prover a v stored encode witness address measurement honest timely attester
+      verifier worlds unique t probe decode checked R run legal signal due eval x fresh side pack
+      port target devices reach coins e)) _)
+
+include attester verifier unique checked legal signal due fresh port target in
+/-- If every listed store passes at every address, the stores number at
+    most 2^k. For all stores of n bits this is n ≤ s + b + c + r. -/
+theorem timed_required (devices : L → Prop) (reach : ∀ y, R.near delay y → devices y)
+    (coins : ∀ u v, side u = side v → ∀ g, p.supplied devices R.window g → ¬R.address g →
+      x u 0 g = x v 0 g)
+    (all : ∀ w ∈ worlds, ∀ i, passed prover a v count stored encode witness address measurement
+      honest timely (t w i)) :
+    worlds.length ≤
+      2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) := by
+  classical
+  have high := timed_high prover a v stored encode witness address measurement honest timely
+    attester verifier worlds unique t probe decode checked R run legal signal due eval x fresh side
+    pack port target devices reach coins 0
+  have every : worlds.countP (PoUS.high 0 ∘ outcome prover a v stored encode witness address
+      measurement honest timely t) = worlds.length := by
+    rw [List.countP_eq_length]
+    intro w mem
+    have full : (List.finRange (m+1)).countP (outcome prover a v stored encode witness address
+        measurement honest timely t w) = m+1 := by
+      rw [List.countP_eq_length.mpr fun i _ => by simp [outcome,all w mem i],List.length_finRange]
+    simp [PoUS.high,full]
+  simpa [every] using high
 
 include attester verifier unique checked legal signal due fresh port target in
 /-- The same count as capacity and time. One device is in reach, with one
@@ -251,5 +312,33 @@ theorem timed_space {space : L → Nat} {rate : L → L → Nat} {from_ b : L}
   omega
 
 end
+
+/-- **Several probes.** Count every world and every vector of fresh
+    addresses, one for each probe. `ok` is the outcome of a probe given
+    the addresses released before it, so a pass passes every probe along
+    its vector. `node` is the conclusion of `timed_high` at the cut of
+    each probe, with the earlier addresses part of the run. -/
+theorem timed_reads {I : Inputs} {S A Y W : Type} {count n k : Nat}
+    (prover a v : Party) (stored : I a S) (encode : S → Message) (witness : I prover A)
+    (address : Fin count → I a Message) (measurement : Fin count → I a Y)
+    (honest : A → Message → Option Message) (timely : Fin count → Y → List Message → Bool)
+    (worlds : List W) (t : W → List (Fin k) → RunInputs I n)
+    (ok : W → List (Fin k) → Fin k → Bool) (e N : Nat)
+    (causal : ∀ w ι, ι.length = count →
+      passed prover a v count stored encode witness address measurement honest timely (t w ι) →
+      Storage.reads (ok w) [] ι = true)
+    (node : ∀ before : List (Fin k), before.length < count →
+      worlds.countP (fun w => PoUS.high e (ok w before)) ≤ N) :
+    hits (worlds.flatMap fun w => (Storage.vectors k count).map (Prod.mk w))
+      (fun z => passed prover a v count stored encode witness address measurement honest timely
+        (t z.1 z.2)) ≤
+      (k-(e+1))^count * worlds.length + k^count * (((List.range count).map (k^·)).sum * N) := by
+  classical
+  refine Nat.le_trans (List.countP_mono_left fun z mem yes => ?_)
+    (Storage.several worlds ok e count N node)
+  obtain ⟨w,_,at_⟩ := List.mem_flatMap.mp mem
+  obtain ⟨ι,inside,rfl⟩ := List.mem_map.mp at_
+  exact causal w ι (Storage.mem_vectors.mp inside) (of_decide_eq_true yes)
+
 end Accounting
 end Verity

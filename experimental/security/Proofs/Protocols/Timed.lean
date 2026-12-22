@@ -371,5 +371,22 @@ theorem passed_iff (t : RunInputs I n) (attester : a ≠ p) (verifier : v ≠ p)
     t attester verifier ran]
   exact ⟨fun ⟨_,again,yes⟩ => by cases ran.symm.trans again; exact yes,fun yes => ⟨m,ran,yes⟩⟩
 
+/-- The verdict reads the attester's store, addresses and measurements and
+    the prover's replies to the probes. It reads no declaration, no
+    witness and no other input of the run. -/
+theorem passed_congr (t u : RunInputs I n) (attester : a ≠ p) (verifier : v ≠ p)
+    (store : t.input 0 stored = u.input 0 stored)
+    (probes : ∀ i : Fin count,
+      t.input (3*i.val+1) (address i) = u.input (3*i.val+1) (address i) ∧
+      t.reply (3*i.val+2) = u.reply (3*i.val+2) ∧
+      t.input (3*i.val+3) (measurement i) = u.input (3*i.val+3) (measurement i)) :
+    passed p a v count stored encode witness address measurement read timely t ↔
+      passed p a v count stored encode witness address measurement read timely u := by
+  rw [passed_iff p a v count stored encode witness address measurement read timely t attester verifier,
+    passed_iff p a v count stored encode witness address measurement read timely u attester verifier,
+    store]
+  have same (i : Fin count) := probes i
+  simp only [same]
+
 end
 end Verity.Properties
