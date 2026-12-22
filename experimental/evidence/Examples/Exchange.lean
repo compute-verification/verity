@@ -71,7 +71,7 @@ private def child : Exchange.Script (fun _ => Bool) Unit := do
   check ((fun b c y _ => (b 0 ^^ c 0) == y 0) <$> b <*> c <*> y)
 
 #guard
-  let once := (build (parallel child child)).share
+  let once := (build (parallelAll [child, child])).share
   let p := once.share (by apply Protocol.Match.found; rfl)
   once.messages.size == 7 && p.messages.size == 6 && p.share.messages.size == 6 &&
     (p.tape [⟨1,fun _ => false⟩,⟨1,fun _ => true⟩]).toOption.any fun coins =>

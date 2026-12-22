@@ -54,7 +54,6 @@ theorem parallel_schedule (s : Builder I v) (f : α → β → γ) (a : Build I 
       (both.2.buildError = none ↔
         right.2.decisions.length = s.decisions.length ∧ right.2.buildError = none) := by
   simp [parallelWith, StateT.run]
-  split; split; simp_all
   split <;> simp_all
 
 /-- Moving the source of fresh bits preserves every message's address,

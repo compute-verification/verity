@@ -9,11 +9,13 @@ variable {I : Inputs} {v : Party}
     results after scheduling both. Only the parent may close a period. -/
 def parallelWith (combine : α → β → γ) (a : Build I v α) (b : Build I v β) :
     Build I v γ := fun start =>
-  let (left,s) := a.run start
-  let (right,t) := b.run {s with rounds := start.rounds}
-  (combine left right, {t with
-    rounds := max s.rounds t.rounds
-    buildError := if t.decisions.length == start.decisions.length then t.buildError
+  -- Projections let Lean reduce a single address without forcing both
+  -- results of every nested child during the search for shared messages.
+  let left := a.run start
+  let right := b.run {left.2 with rounds := start.rounds}
+  (combine left.1 right.1, {right.2 with
+    rounds := max left.2.rounds right.2.rounds
+    buildError := if right.2.decisions.length == start.decisions.length then right.2.buildError
                   else some "close the period outside parallel"})
 
 def parallel (a b : Build I v Unit) : Build I v Unit :=
