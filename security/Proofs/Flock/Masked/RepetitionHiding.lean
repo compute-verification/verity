@@ -20,16 +20,12 @@ repetition as such a run takes, and derives the repetition's simulation from VEI
 * `RepAsMaskedRun.rep_simulated`: under a reading, with a hiding pads code, the repetition's real view and the
   simulator's have one law, by `Veil.veil_real_eq`. This is `rep_shvzk`'s conclusion on `repAlgOf`, through VEIL.
 
-## Where a reading could be proved
+## Where a reading is proved
 
 The table model keeps the verifier's replay of the inner proof's batched constraint abstract (`Table.lam`,
-`Table.theta`), so `real` and `sim` hold only of a table whose replay is the batch of a masked run's rows. One such
-table exists in the tree: the executable's, `Composed.coinedOf` (`Composed/Inner.lean`), where
-`lam = batchCoef γ (Fin.append rows (tripleRows tr ε ρ σ))` through `padEquiv : PadIdx nE ≃ Fin (nE + 4)`,
-`theta = batchT γ` of the same ten rows, and the pads code's rows are the monomials at the opened positions. No reading
-is proved there. It takes: the masked messages `M` as the masked values with the masked claims' `ŝ` and `T'`;
-`hidden` from the projection of `table_shvzk` onto those; and `real`, `sim` by unfolding `Table.view` and `Table.sim`
-against `innerProver` and `innerSim` at `γ`, `ε`, `β` and the queries of that table's coins.
+`Table.theta`), so `real` and `sim` hold only of a table whose replay is the batch of a masked run's rows.
+`RepetitionAtTable` builds the reading for every such table (`BatchedReplay.reading`) and shows the executable's,
+`Composed.coinedOf`, is one (`Composed.coinedReplay`), given that each of the replay's rows vanishes at the honest pads.
 
 A reading says nothing of the game: it neither proves nor reduces the two premises of `zkFlock_properties` that tie the
 table model to the masked table game, `Premises.valid` and the honest prover's `realizes`. What it would replace is

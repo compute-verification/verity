@@ -7,15 +7,25 @@ import Proofs.Flock.Soundness.ZK.Masking
 
 `RepAsMaskedRun` (`RepetitionHiding`) states what reading a repetition of a masked table as a `Veil.MaskedRun` takes.
 This module builds a reading for every table whose replay of the inner proof's constraint is a batch over a pads code
-(`BatchedReplay`), and states that property at the executable's table (`Composed.coinedOf`).
+(`BatchedReplay`), and shows the executable's table (`Composed.coinedOf`) is one.
 
-* `BatchedReplay T r N nA`: the table's `lam` and `theta` for repetition `r` are `batchCoef` and `batchT` of rows that
-  read the masked claims, the repetition's masked values and its levels ≥ 1 messages, followed by the sacrifice's
+* `BatchedReplay T r N nA`: the table's `lam` and `theta` for repetition `r` are `batchCoef` and `batchT` of `nA` rows
+  that read the masked claims, the repetition's masked values and its levels ≥ 1 messages, followed by the sacrifice's
   three rows; its pads columns are the monomials of a Reed–Solomon code of length `N` at the queried points.
-* `BatchedReplay.real_point`: at such a table the honest inner prover's view on the repetition's pads and tape is the
-  repetition's part of `Table.view`, pointwise.
-* `BatchedReplay.reading`: the reading, given `RowsVanish` (each row vanishes at the honest pads; `Table.InnerHolds`
-  states only their batch) and the table model's Lemma B.
+* `BatchedReplay.real_point`, `sim_point`: at such a table the honest inner prover's view on the repetition's pads and
+  tape is the repetition's part of `Table.view`, and the inner simulator's view is that part of `Table.sim`, pointwise
+  at `β ≠ 0`. `real_law` and `sim_law` are the two laws: the prover's randomness resampled at the repetition's pads and
+  tape is uniform, and the simulator's fresh `C_h` is the padding's columns of a uniform padding (`Table.PadsOnto`).
+* `BatchedReplay.reading`: the reading. Its `hidden` is the projection of the table model's Lemma B (`table_shvzk`)
+  onto the masked messages; its `honest` takes `RowsVanish`, that each of the `nA` rows vanishes at the honest pads.
+  `Table.InnerHolds` states only their batch at the table's `γ`.
+* `BatchedReplay.rep_simulated`: the repetition's simulation through `Veil.veil_real_eq`, for a hiding pads code.
+* `Composed.coinedReplay`, `coinedReading`, `coined_rep_simulated`: the executable's table is a `BatchedReplay` at
+  `padEquiv`, `trOf`, the replay's first seven rows and the pads code on the points `p + 1` (`padDom`), which hides;
+  so its repetitions have a reading, given `RowsVanish`.
+
+`RowsVanish` is not proved at the executable's table. `Composed.innerOf_holds_rep_of` proves each row's vanishing on
+the way to the batch (`batch_of_rows`' premise) and states the batch alone.
 -/
 
 set_option autoImplicit false
@@ -468,6 +478,9 @@ open FlockChain.Masked Veil
 
 local notation "𝔽" => FlockLevel3.GF128
 
+set_option synthInstance.maxSize 100000
+set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
+
 variable {mPts : ℕ} (P : LigProver) (Tz : TabZK 𝔽 mPts) (st : Stmt) (c : CoinsZK (RestOf Tz st)) (r : Fin 2)
 
 /-- The pads code's points `p + 1`, at the positions below `2^63`. -/
@@ -550,5 +563,31 @@ noncomputable def coinedReplay : BatchedReplay ((coinedOf P Tz st).T c).tab r (2
   Cp := fun k j =>
     (congrArg₂ (· ^ ·) (padPt_on (bodyOf Tz st).padN ((bodyOf Tz st).padQueries r c.rest) k)
       (congrArg (· + j.val) (padLen_eq Tz st).symm)).symm
+
+theorem coinedReplay_hiding : (coinedReplay P Tz st c r).code.HidingParams :=
+  ⟨show Zk.Q ≤ Zk.K_PAD by decide, fun i => pt_ne_zero i.isLt⟩
+
+/-- **Repetition `r` of the executable's table, read as a VEIL masked run**, at a coin vector with the table's
+parameter conditions and a witness whose registered values are the public ones and whose pads satisfy the batched
+constraint, given that each of the replay's seven rows vanishes at the honest pads (`RowsVanish`). -/
+noncomputable def coinedReading (hP : ZkParams ((coinedOf P Tz st).T c).tab) (w : Witness Tz.S.m)
+    (hreg : ((coinedOf P Tz st).T c).tab.sReg w = ((coinedOf P Tz st).T c).tab.pubReg)
+    (hinner : ((coinedOf P Tz st).T c).tab.InnerHolds w) (hrows : (coinedReplay P Tz st c r).RowsVanish w)
+    (w0 : Witness Tz.S.m) :
+    RepAsMaskedRun ((coinedOf P Tz st).T c).tab r (coinedReplay P Tz st c r).code (coinedReplay P Tz st c r).tr
+      (coinedReplay P Tz st c r).coins (RepMsgs ((coinedOf P Tz st).T c).tab) ((coinedOf P Tz st).T c).tab.Rand w w0 :=
+  (coinedReplay P Tz st c r).reading hP w hreg hinner hrows w0
+
+/-- **Repetition `r` of the executable's table is simulated, by VEIL's result**, under `coinedReading`'s premises. -/
+theorem coined_rep_simulated (hP : ZkParams ((coinedOf P Tz st).T c).tab) (w : Witness Tz.S.m)
+    (hreg : ((coinedOf P Tz st).T c).tab.sReg w = ((coinedOf P Tz st).T c).tab.pubReg)
+    (hinner : ((coinedOf P Tz st).T c).tab.InnerHolds w) (hrows : (coinedReplay P Tz st c r).RowsVanish w)
+    (w0 : Witness Tz.S.m) :
+    (PMF.uniformOfFintype ((coinedOf P Tz st).T c).tab.Rand).map
+        (fun ω => repAlgOf ((coinedOf P Tz st).T c).tab r (((coinedOf P Tz st).T c).tab.view w ω)) =
+      (PMF.uniformOfFintype ((coinedOf P Tz st).T c).tab.SimRand).map
+        (fun σ => repAlgOf ((coinedOf P Tz st).T c).tab r (((coinedOf P Tz st).T c).tab.sim w0 σ)) :=
+  (coinedReading P Tz st c r hP w hreg hinner hrows w0).rep_simulated (coinedReplay_hiding P Tz st c r)
+    (coinedReplay P Tz st c r).apart
 
 end FlockSoundness.Discharge.Composed
