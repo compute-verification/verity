@@ -21,16 +21,14 @@ def tags (i : Witness.Inputs) : Tags := _root_.Flock.Zk.tags i.tags (_root_.Floc
 def setup (p : Plain.Profile) (sample : Json) : V (SessionSpec × Stmt) := Plain.setupWith true tags p sample
 
 def verify (p : Plain.Profile) (sample : Json) (record : String) (proofs : Array ByteArray) : V Unit :=
-  Plain.verifyWith true tags setup _root_.Flock.Zk.verify (fun c i => PortRoots.checkOf c (tags i) i.publicFile)
+  Plain.verifyWith true tags _root_.Flock.Zk.verify (fun c i => PortRoots.checkOf c (tags i) i.publicFile)
     p sample record proofs
 
-end Masked
-
-namespace Argument
+open Argument
 
 /-- The coins of each round of a masked repetition. `settingWith` reads the
     first component alone. -/
-def zkRounds (t : Stmt) (claims : Nat) : Option (Array RecVStar.SchedRound) :=
+def repRounds (t : Stmt) (claims : Nat) : Option (Array RecVStar.SchedRound) :=
   (ZkServer.Session.repCoins t.wideLeaf t.m t.c.kLog claims).toOption.map (·.map (·,#[],0,false))
 
 /-- The bytes of the inner proof over this many pads. -/
@@ -44,26 +42,24 @@ def innerBytes (pads : Nat) : Nat :=
 
 /-- The most bytes a masked proof file of a shape takes: the pair's, the
     extra lanes of level 0's rows, its hiding messages and the inner proof. -/
-def zkProofBytes (sh : Shape) (tPad : Nat) : Nat :=
-  proofBytes sh + 16*_root_.Flock.Zk.EXTRA_LANES*(sh.sched.levels.getD 0 default).q + (96 + 8 + 32*tPad) +
+def proofBytes (sh : Shape) (tPad : Nat) : Nat :=
+  Argument.proofBytes sh + 16*_root_.Flock.Zk.EXTRA_LANES*(sh.sched.levels.getD 0 default).q + (96 + 8 + 32*tPad) +
     innerBytes (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0).len
 
 /-- The bytes of one masked proof frame. -/
-def zkFrameBytes (p : Plain.Profile) (spec : SessionSpec) (t : Stmt) : Nat :=
+def frameBytes (p : Plain.Profile) (spec : SessionSpec) (t : Stmt) : Nat :=
   let (sched,tPad) := (_root_.Flock.Zk.schedule t.wideLeaf t.m).toOption.getD default
   13 + p.files.tags.table.toUTF8.size +
-    zkProofBytes (repFileShape (Setup.ofCircuit t) sched (spec.points*t.regions.size)) tPad
+    proofBytes (repFileShape (Setup.ofCircuit t) sched (spec.points*t.regions.size)) tPad
 
-def settingZk (p : Plain.Profile) (sample : Json) (bound : Nat) : V Setting :=
-  settingWith Masked.setup zkRounds p sample bound
+def ops : Ops := ⟨setup,verify,repRounds,frameBytes⟩
 
-def fittedZk (p : Plain.Profile) (sample : Json) : V Setting :=
-  fittedWith Masked.setup zkFrameBytes settingZk p sample
-
-def decisionZk (s : Setting) (messages : List Rounds.Message) : V Unit := decisionWith Masked.verify s messages
+def setting (p : Plain.Profile) (sample : Json) (bound : Nat) : V Setting := settingWith ops p sample bound
+def fitted (p : Plain.Profile) (sample : Json) : V Setting := fittedWith ops p sample
+def decision (s : Setting) (messages : List Rounds.Message) : V Unit := decisionWith ops s messages
 
 /-- Masked Flock for one statement as a Core protocol. -/
-def protocolZk (s : Setting) : Rounds.Protocol Ask := protocolWith decisionZk s
+def protocol (s : Setting) : Rounds.Protocol Ask := protocolWith ops s
 
-end Argument
+end Masked
 end Verity.Flock

@@ -34,7 +34,7 @@ def prepared (f : Files) (ids : Array Nat) (setting : Plain.Profile → Json →
   let p ← Plain.prepare (← Plain.inputs f.circuit f.pub f.partition f.program) ids.size
   setting p (Plain.subset p.population ids)
 
-/-- The plain verifier's setting, framed at the length its circuit needs. -/
+/-- The plain verifier's setting. -/
 def settingOf (f : Files) (ids : Array Nat) : V Setting := prepared f ids fitted
 
 def tableOf (s : Setting) : V Table := do table (← Plain.setup s.profile s.sample).2
@@ -105,12 +105,12 @@ inductive Mode where
 
 def Mode.setting : Mode → Plain.Profile → Json → V Setting
   | .plain => fitted
-  | .masked => fittedZk
+  | .masked => Masked.fitted
 
 def Mode.flock (m : Mode) (s : Setting) : Checked :=
   let (protocol,decision) := match m with
     | .plain => (protocol s,decision s)
-    | .masked => (protocolZk s,decisionZk s)
+    | .masked => (Masked.protocol s,Masked.decision s)
   ⟨protocol,s.schedule.turns.length,decision⟩
 
 /-- The rounds after Ligerito's: the masked profile's inner proof. -/
@@ -407,7 +407,7 @@ def places (s : Setting) (proof : ByteArray) : V Places := do
   let zPartial := lincheck + 32*(t.c.kLog-6) + 8
   let claims := 2 + s.spec.points*t.regions.size
   let lane := zPartial + 1024 + 16 + 8 + claims*(8 + 2048 + 8) + 8 + cap + 8 + 8 + 16*2^l0.lanes
-  let inner := proof.size - innerBytes lay.len
+  let inner := proof.size - Masked.innerBytes lay.len
   let level0 := inner - (96 + 8 + 32*tPad)
   -- before the tag: the nonces of R+1 levels, 3R+2 claim batches and no fold, then the values
   let R := sched.levels.size - 1
@@ -446,7 +446,10 @@ def maskedMessages (x : Session) (i n : Nat) : IO Unit := do
   let head := 13 + s.profile.files.tags.table.utf8ByteSize
   let length := (List.range 4).foldr (fun i n => (x.messages[frame]![head-4+i]!).toNat + 256*n) 0
   let p ← get (places s (x.messages[frame]!.extract head (head+length)))
-  IO.println s!"A masked proof file has {length} bytes, its frame {s.schedule.bound}."
+  let (spec,t) ← get (Masked.setup s.profile s.sample)
+  need (s.schedule.bound == Masked.frameBytes s.profile spec t) "the frame's computed length"
+  need (head + 4 + length ≤ s.schedule.bound) "the frame's length"
+  IO.println s!"Frame: computed from the statement {s.schedule.bound} bytes. The proof file has {length}, with its header {head + 4 + length}."
   let y := p.inner + 400
   let opened := y + 16*p.word + 8
   let salts := opened + 32*_root_.Flock.Zk.Q + 8
@@ -512,6 +515,8 @@ def crossed (x : Session) (plainSession : System.FilePath) : IO Unit := do
   need (ids == x.ids) "the plain session's sample"
   -- A frame that holds either proof.
   let own ← get (prepared x.files ids fun p sample => setting p sample x.setting.schedule.bound)
+  need (own.spec.sigma != x.setting.spec.sigma) "one Σ for both profiles"
+  IO.println "The two profiles' sessions over this statement have different Σ."
   let (plainProofs,m) ← messagesOf own plainSession theirs
   let plainSent := send m
   expect "the plain session, for the plain verifier" (Mode.plain.flock own) plainSent true
