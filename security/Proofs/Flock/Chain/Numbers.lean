@@ -8,13 +8,19 @@ import Proofs.Flock.Soundness.Accounting.Numbers
 `m` in `22 … 35` and every statement shape in range (`tableError_le_of_le_33`, `tableError_le_of_34_35`). The
 other terms of `soundError` are functions of the prover: the rewinding terms read its collision
 probabilities `adv₀` and `advR`, and `SelfClash` its probability of opening one position twice differently.
+
+The knowledge error `ε_c⁻ + K·adv₀ + N₀/(e·K)` says something only for `K > N₀/e` reruns, `N₀ = 2^{logLen₀}` the
+level-0 codeword length (`2^10` at `m = 22` up to `2^23` at `m = 35`), and only while `K·adv₀` is small.
+`knowledgeError_le_pow` is the bound at `K = 2^{logLen₀ + b}`: at most `ε_c⁻ + 2^{logLen₀ + b}·adv₀ + 2^{-b}`. So
+`b` bits of extraction error cost `2^{logLen₀ + b}` reruns, and the bound is below one for a prover whose `adv₀`
+is below `2^{-(logLen₀ + b)}`.
 -/
 
 set_option autoImplicit false
 
 namespace FlockChain
 
-open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game
+open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity Verity.Game
 
 /-- **The oracle term is at most `2^-205`** at the deployed schedule. -/
 theorem tableError_le (S : Statement) {sch : Schedule} (hsch : fast100 S.m = some sch) (mPts : ℕ)
@@ -28,5 +34,24 @@ theorem tableError_le (S : Statement) {sch : Schedule} (hsch : fast100 S.m = som
   rcases Nat.lt_or_ge S.m 34 with h | h
   · exact tableError_le_of_le_33 hm.1 (by omega) hsch _ hst
   · exact tableError_le_of_34_35 h hm.2 hsch _ hst
+
+variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
+variable {D Sl : Type} [Inhabited D]
+
+/-- **The knowledge error at `2^{logLen₀ + b}` reruns** is at most `ε_c⁻ + 2^{logLen₀ + b}·adv₀ + 2^{-b}`. -/
+theorem knowledgeError_le_pow {A : Arith F K} (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf)) (b : ℕ) :
+    I.knowledgeError H E Lf σ (2 ^ (I.l₀.logLen + b)) ≤
+      I.epsMinus H E Lf σ +
+        (2 ^ (I.l₀.logLen + b) * adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ + (1 / 2) ^ b) := by
+  have he : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp (by norm_num)
+  have h : (2 : ℝ) ^ I.l₀.logLen / (Real.exp 1 * (2 : ℝ) ^ (I.l₀.logLen + b)) ≤ (1 / 2) ^ b := by
+    rw [div_le_iff₀ (by positivity), pow_add]
+    calc (2 : ℝ) ^ I.l₀.logLen = (1 / 2) ^ b * (1 * (2 ^ I.l₀.logLen * 2 ^ b)) := by
+          rw [one_div, inv_pow]; field_simp
+      _ ≤ (1 / 2) ^ b * (Real.exp 1 * (2 ^ I.l₀.logLen * 2 ^ b)) := by gcongr
+  unfold PlainTable.knowledgeError
+  push_cast
+  linarith
 
 end FlockChain

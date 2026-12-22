@@ -1,5 +1,4 @@
 import Proofs.Flock.Chain.RefineSound
-import Proofs.Flock.Chain.SaltedCode
 import Proofs.Flock.Soundness.Refine.Salted
 
 /-!

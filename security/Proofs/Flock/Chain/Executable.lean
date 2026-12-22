@@ -19,7 +19,7 @@ game's statement is a block R1CS (`Model.Statement`). This module joins the two.
 * `RowsOpen`: on every satisfying witness, each port's commitment in the statement is the row commitment
   of the port's gates in that trace under the salt at the port's salt addresses. This is correctness of
   the table's SHA-512 and HM96 rows with the wiring from the port's words to them, and stays a hypothesis.
-* `knowledge_sound_table`: `Security.KnowledgeSound` for `t.statement l`.
+* `rerun_sound_table`: `RerunSound` of the table's extractor for `t.statement l`, under any leaf scheme.
 -/
 
 set_option autoImplicit false
@@ -227,23 +227,19 @@ theorem Placed.holds (p : Placed t S) (l : Security.Ports t.circuit.Gate 1024)
   ⟨fun g hg => p.correct hz g hg, fun i => hopen z hz i⟩
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D : Type} [Inhabited D]
+variable {D Sl : Type} [Inhabited D]
 
-open Classical in
-/-- **Knowledge soundness of one plain Flock table for the executable's statement**, at a fixed table. For
-every prover `σ` of the table's game, the verifier accepts while the extractor returns no witness of
-`t.statement l` with probability at most `ε_know(σ, reruns)`. -/
-theorem knowledge_sound_table {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (I : PlainTable A) (p : Placed t I.S) (l : Security.Ports t.circuit.Gate 1024)
+/-- **The table's extractor is knowledge sound for the executable's statement**, at a fixed table and any leaf scheme.
+Over a fresh run and `reruns ≥ 1` reruns of any prover `σ` of the table's game, the verifier accepts while `answer`,
+read through the placement's witness map, is no witness of `t.statement l` with probability at most
+`ε_know(σ, reruns)`. -/
+theorem rerun_sound_table {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (p : Placed t I.S) (l : Security.Ports t.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m)) (hopen : RowsOpen p l salt) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
-      (Seed := Fin reruns → Coins (I.game H E))
-      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
-          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) :=
-  knowledge_sound hA H E I (fun w => (t.statement l).Holds Op.eval w) (p.witness l salt)
-    (fun _ hz => p.holds l salt hopen hz) reruns hK
+    RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
+      (answer A H E Lf I.S I.sch (listAll A I.sch) (p.witness l salt)) reruns
+      (fun σ => I.knowledgeError H E Lf σ reruns) :=
+  rerun_sound hA H E Lf I (listAll A I.sch) (listAll_decodes A I.sch) (fun w => (t.statement l).Holds Op.eval w)
+    (p.witness l salt) (fun _ hz => p.holds l salt hopen hz) reruns hK
 
 end FlockChain
