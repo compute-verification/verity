@@ -35,7 +35,10 @@ import Proofs.Flock.Argument.Complete.Reply
 import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Argument.Complete.Frames
 import Proofs.Flock.Argument.Complete.Setup
-import Proofs.Flock.Argument.Complete.Coins
+import Proofs.Flock.Argument.Complete.Outer
+import Proofs.Flock.Argument.Complete.Honest
+import Proofs.Flock.Argument.Complete.Decision
+import Proofs.Flock.Argument.Complete.Reps
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
@@ -62,8 +65,14 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   table the verifier sets up for a selected child of a registration.
 * `Complete/`: the honest prover of the game through the simulation, the honest reply function of Core's
   rounds, the proof frames it writes read back (`Complete/Frames.lean`) and the setup it shares with the verifier
-  (`Complete/Setup.lean`). **Completeness at Core's run is open**: `RunComplete` (`Complete/Run.lean`) is its
-  statement and `Complete/Reply.lean` says what a proof crosses.
+  (`Complete/Setup.lean`). At Core's run: the coins the honest prover is refused on and their bound
+  (`Complete/Outer.lean`), Core's run against the honest reply read as the verifier's decision on the honest
+  messages (`Complete/Honest.lean`) and as `Plain.verify` on the record written from them
+  (`Complete/Decision.lean`), and the honest session's two repetitions unrolled (`Complete/Reps.lean`).
+  **Completeness at Core's run is open**: `complete_of_setting` (`Complete/Setting.lean`) proves `RunComplete`
+  (`Complete/Run.lean`) from four named statements, none proved: `SessionRuns`, `SampleReads`, `KernelAccepts`,
+  `AfterAccepts`. `SampleReads` cannot be proved of the executable as written: `Plain.verify` compares the
+  record's sample by `Json`'s `==`, which no proof can evaluate.
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. `Composed.lean` discharges both from the executable's accepts.
