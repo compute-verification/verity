@@ -52,6 +52,7 @@ import Proofs.Flock.Argument.Complete.Sample
 import Proofs.Flock.Argument.Complete.Decodes
 import Proofs.Flock.Argument.Complete.Replay
 import Proofs.Flock.Argument.Complete.Assembly
+import Proofs.Flock.Argument.Complete.Conditions
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
@@ -92,7 +93,8 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   replays on the prover's rounds (`Complete/Replay.lean`), and `Plain.verify` accepts (`Complete/Assembly.lean`).
   **Completeness at Core's run**: `complete_of_setting` (`Complete/Setting.lean`) proves `RunComplete`
   (`Complete/Run.lean`) for a setting whose frames hold the honest proof files (`FramesFit`) and whose files the
-  executable's later refusals take (`Served`).
+  executable's later refusals take (`Served`), the first an inequality on sizes and the second decidable
+  (`Complete/Conditions.lean`).
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. `Composed.lean` discharges both from the executable's accepts.
