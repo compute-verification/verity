@@ -2,6 +2,7 @@ import Commitments.FV3
 import verity.protocols.proof.SPOT
 import evidence.Constructions.Subset
 import evidence.Constructions.Flock.Session
+import security.Definitions.Protocols.Layout
 import evidence.Constructions.Flock.Statement
 
 /-! Flock as the base argument of Core's two-stage SPOT. A stage-one block
@@ -17,6 +18,126 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock
 open Lean (Json)
+open Verity.Security
+
+/-! ## The chain as a circuit
+
+Flock relates no instance to another, so this circuit is SPOT's: the
+declared computation whose blocks the two stages sample. That the second
+instance of a block reads the first's output holds only through the one
+commitment both statements list. -/
+
+/-- Instances 2j and 2j+1 of a netlist as block j. The second has no first
+    port of its own: where its rows would read it, they read the output of
+    the first. -/
+structure Chain where
+  wiring : Wiring
+  /-- positions 1 to `first` are the first port -/
+  first : Nat
+  /-- the positions of the output, in the order of its port -/
+  out : Array Nat
+
+namespace Chain
+/-- The second instance of a block. -/
+def fed (h : Nat) : Bool := h % 2 == 1
+
+variable (c : Chain)
+
+/-- The first gate of instance h. A fed instance is shorter by its first port. -/
+def base (h : Nat) : Nat := h*c.wiring.stride - (h/2)*c.first
+
+/-- A position within instance h as a gate of the chain. -/
+def place (h i : Nat) : Nat :=
+  if fed h && i != 0 then
+    if i ≤ c.first then c.base (h-1) + c.out.getD (i-1) 0 else c.base h + (i - c.first)
+  else c.base h + i
+
+/-- The instance of a gate and its position there. -/
+def locate (g : Nat) : Nat × Nat :=
+  let period := 2*c.wiring.stride - c.first
+  let r := g % period
+  if r < c.wiring.stride then (2*(g/period),r)
+  else (2*(g/period)+1,if r == c.wiring.stride then 0 else r - c.wiring.stride + c.first)
+
+/-- n instances in pairs. Each gate is the netlist's at its position. -/
+def circuit (n : Nat) : CircuitDescription Op where
+  size := c.base n
+  gate g := c.wiring.gate (c.place (c.locate g.val).1) g.val (c.locate g.val).2
+  outputCount := 0
+  output := Fin.elim0
+
+end Chain
+
+/-- The chain of a table of three rows: two inputs and an output. -/
+def Table.chain (t : Table) : Chain :=
+  ⟨t.wiring,(t.rows.head?.map (·.gates.length)).getD 0,((t.rows.getLast?.map (·.gates)).getD []).toArray⟩
+
+/-- Block j is instances 2j and 2j+1. Its stage-one ports are the first
+    instance's inputs, then the second's own input and its output. Its
+    stage-two port is the value between them. A child's ports are in the
+    order of Flock's table: inputs, then the output. -/
+def pairs (blocks : Nat) : TwoStage.Shape :=
+  ⟨blocks,2,4,1,fun k => if k.val = 0 then [.one 0,.one 1,.two 0] else [.two 0,.one 2,.one 3]⟩
+
+/-- The layout of a table's chain. The slot of a row is its row in Flock's
+    public file. A fed instance's first row is the row before it, the output
+    of the instance it reads. -/
+def Table.layout (t : Table) : V (TwoStage.Layout (t.chain.circuit t.population)) := do
+  let c := t.chain
+  let blocks := t.population / 2
+  let width := t.rows.length
+  unless t.population == 2*blocks && width == 3 && c.out.size == c.first &&
+      t.rows.head?.map (·.gates) == some ((List.range c.first).map (· + 1)) do
+    throw "SPOT: not a chain of pairs"
+  let slot := fun (h p : Nat) => if Chain.fed h && p == 0 then h*width - 1 else h*width + p
+  let port := fun (h p : Nat) => do
+    let some r := t.rows[p]? | throw "SPOT: no such row"
+    let gates ← r.gates.mapM fun i =>
+      if lt : c.place h i < (c.circuit t.population).size then pure (⟨_,lt⟩ : (c.circuit t.population).Gate)
+      else throw "SPOT: a port outside the chain"
+    pure (⟨slot h p,gates⟩ : Port (c.circuit t.population).Gate)
+  let block ← (List.range blocks).toArray.mapM fun j => do
+    return (← port (2*j) 0,← port (2*j) 1,← port (2*j+1) 1,← port (2*j+1) 2,← port (2*j) 2)
+  -- the row of a position within an instance
+  let mut row := Array.replicate c.wiring.stride none
+  for (r,p) in t.rows.zipIdx do
+    for i in r.gates do row := row.set! i (some p)
+  let rows := row
+  return {
+    toShape := pairs blocks
+    owner := fun g =>
+      let h := (c.locate g.val).1
+      if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
+    one := fun j => match block[j.val]? with
+      | some (x,c,c',z,_) => [x,c,c',z]
+      | none => []
+    two := fun j => match block[j.val]? with
+      | some (_,_,_,_,y) => [y]
+      | none => []
+    slot := fun g =>
+      let (h,i) := c.locate g.val
+      (rows.getD i none).map (slot h) }
+
+/-- Commitment q of a commitment message. -/
+def entry (message : ByteArray) (q : Nat) : ByteArray := message.extract (128*q) (128*(q+1))
+
+/-- The statement of child k of block i under the two commitment
+    messages: its gates, and its ports with the stage-one commitments of
+    its block and the stage-two commitments. -/
+def selected {D : CircuitDescription Op} (L : TwoStage.Layout D) (stageOne stageTwo : ByteArray)
+    (i : Fin L.blocks) (k : Fin L.children) : CircuitStatement D rowCommitment :=
+  L.statement rowCommitment (fun j q => bitsOf 1024 (entry stageOne (L.ones*j.val+q)))
+    (fun q => bitsOf 1024 (entry stageTwo q)) i k
+
+/-- Its commitments, in order, are the ones the shape selects from the
+    two messages: what the verifier writes into Flock's public file. -/
+theorem selected_commitments {D : CircuitDescription Op} (L : TwoStage.Layout D) (ok : L.sized = true)
+    (stageOne stageTwo : ByteArray) (i : Fin L.blocks) (k : Fin L.children) :
+    (selected L stageOne stageTwo i k).ports.map (·.2) =
+      (L.select (entry stageOne) (entry stageTwo) i k).map (bitsOf 1024) :=
+  L.commitments ok (bitsOf 1024) (entry stageOne) (entry stageTwo) i k
+
+/-! ## The protocol -/
 
 /-- A Flock public file: its header line and one 128-byte commitment per
     instance and row. -/
@@ -70,7 +191,7 @@ structure Registered where
 namespace Registered
 variable (r : Registered)
 
-def shape : TwoStage.Shape := chain r.blocks
+def shape : TwoStage.Shape := pairs r.blocks
 
 /-- The block and the child that the two challenges select. -/
 def sample (first : ByteArray) (second : Rounds.Message) : V (Fin r.shape.blocks × Fin r.shape.children) := do

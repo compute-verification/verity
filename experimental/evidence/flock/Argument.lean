@@ -355,9 +355,12 @@ def registered (f : Files) : IO Registered := do
   let s ← get (settingOf f #[0])
   return ⟨f.circuit,f.partition,f.program,(← rowsOf f).header,ports,filler,s.profile.population/2,s.schedule⟩
 
-/-- The chained table of the registered circuit. -/
+/-- The table of the registered circuit, whose chain SPOT samples. -/
 def chainOf (f : Files) : IO Table := do
-  return (← get (tableOf (← get (settingOf f #[0])))).chained
+  get (tableOf (← get (settingOf f #[0])))
+
+/-- The chain of the whole population. -/
+abbrev chained (t : Table) : CircuitDescription Op := t.chain.circuit t.population
 
 /-- A committed row as the prover holds it. -/
 structure Opening where
@@ -368,36 +371,35 @@ def Opening.commitment (o : Opening) : ByteArray := rowBytes (bitsOf 1024 o.valu
 
 /-- The prover's openings, five a block: the four of stage one in the
     order of the commitment, then the value between the two instances. -/
-structure Chain where
+structure Openings where
   blocks : Nat
   data : ByteArray
 
-def Chain.opening (c : Chain) (j q : Nat) : Opening :=
+def Openings.opening (c : Openings) (j q : Nat) : Opening :=
   let at_ := 320*(5*j+q)
   ⟨c.data.extract at_ (at_+128),c.data.extract (at_+128) (at_+320)⟩
 
 /-- The openings of a child's ports, in the order of its statement. -/
-def Chain.child (c : Chain) (j : Nat) (k : Fin 2) : List Opening :=
+def Openings.child (c : Openings) (j : Nat) (k : Fin 2) : List Opening :=
   if k.val = 0 then [c.opening j 0,c.opening j 1,c.opening j 4] else [c.opening j 4,c.opening j 2,c.opening j 3]
 
-def Chain.stageOne (c : Chain) : ByteArray :=
+def Openings.stageOne (c : Openings) : ByteArray :=
   (List.range c.blocks).foldl (fun b j => (List.range 4).foldl (fun b q => b ++ (c.opening j q).commitment) b) .empty
 
 /-- The gates of one block, evaluated on its three inputs. -/
 def evaluateBlock (t : Table) (x cs cs' : ByteArray) : Array Bool :=
-  let w := t.wiring
+  let w := t.chain
   Reference.evaluate (w.circuit 2) fun g =>
     let (h,i) := w.locate g
-    if w.inputs < i then false
-    else if h == 0 then (if i ≤ w.first then bitAt x (i-1) else bitAt cs (i-1-w.first)) else bitAt cs' (i-1-w.first)
+    if h == 0 then (if i ≤ w.first then bitAt x (i-1) else bitAt cs (i-1-w.first)) else bitAt cs' (i-1-w.first)
 
 /-- The honest prover's stage one: fresh inputs and salts for every block,
     and the two instances of each evaluated in a chain. -/
 def stage (dir out : System.FilePath) : IO Unit := do
   let f ← readFiles dir
   let t ← chainOf f
-  let w := t.wiring
-  need (w.inputs == 2*w.first && w.first == 1024 && w.out.size == 1024) "the circuit's ports"
+  let w := t.chain
+  need (w.wiring.inputs == 2*w.first && w.first == 1024 && w.out.size == 1024) "the circuit's ports"
   let mut data : ByteArray := .empty
   for _ in [0:t.population/2] do
     let x ← IO.getRandomBytes 128
@@ -407,12 +409,12 @@ def stage (dir out : System.FilePath) : IO Unit := do
     let output := fun (h : Nat) => bytesOfBits (n := 1024) fun i => values.getD (w.place h (w.out.getD i.val 0)) false
     for value in [x,cs,cs',output 1,output 0] do
       data := data ++ value ++ (← IO.getRandomBytes 192)
-  let chain : Chain := ⟨t.population/2,data⟩
+  let chain : Openings := ⟨t.population/2,data⟩
   IO.FS.writeBinFile (out / "chain.bin") data
   IO.FS.writeBinFile (out / "one.bin") chain.stageOne
   IO.println s!"Staged {chain.blocks} blocks: {chain.stageOne.size} bytes of stage-one commitments"
 
-def chain (r : Registered) (out : System.FilePath) : IO Chain := do
+def chain (r : Registered) (out : System.FilePath) : IO Openings := do
   return ⟨r.blocks,← IO.FS.readBinFile (out / "chain.bin")⟩
 
 /-- The files Flock's prover reads for one child: the verifier's public
@@ -446,20 +448,19 @@ def spotSent (one coins two : ByteArray) (second : Bool) (flock : Sent) : Sent :
 def layout (f : Files) : IO Unit := do
   let t ← chainOf f
   let L ← get t.layout
-  need (t.circuit.size == L.blocks*(2*t.wiring.stride - t.wiring.first)) "the size of the chain"
+  need ((chained t).size == L.blocks*(2*t.wiring.stride - t.chain.first)) "the size of the chain"
   need (← timed "sized" fun _ => return L.sized) "a block with another number of ports"
   need (← timed "ported" fun _ => return L.ported) "a boundary gate in no port"
   need (← timed "closed" fun _ => return L.closed) "a block reads another"
   need (← timed "separate" fun _ => return L.separate) "two ports share a gate"
   need (← timed "interior" fun _ => return L.interior) "a stage-two port on the boundary of its block"
-  IO.println s!"Layout: {t.circuit.size} gates in {L.blocks} blocks of {L.children} children. Every boundary gate of a child is in one of its ports, no block reads another, no two entries share a gate, and the stage-two port is inside its block."
-  IO.println s!"Free    {(List.range t.wiring.stride).countP t.wiring.free} columns of an instance read no port and are free in the proof. No child owns them, and no gate of a child reads one, or it would be a boundary gate in no port."
+  IO.println s!"Layout: {(chained t).size} gates in {L.blocks} blocks of {L.children} children. Every boundary gate of a child is in one of its ports, no block reads another, no two entries share a gate, and the stage-two port is inside its block."
   -- The same checks refuse the layouts they should.
-  let bare : TwoStage.Layout t.circuit := {L with two := fun _ => []}
+  let bare : TwoStage.Layout (chained t) := {L with two := fun _ => []}
   need (!bare.ported) "ported without the stage-two port"
-  let doubled : TwoStage.Layout t.circuit := {L with one := fun j => L.one j ++ L.two j}
+  let doubled : TwoStage.Layout (chained t) := {L with one := fun j => L.one j ++ L.two j}
   need (!doubled.separate) "an entry of both stages"
-  let outer : TwoStage.Layout t.circuit := {L with two := fun j => (L.one j).take 1}
+  let outer : TwoStage.Layout (chained t) := {L with two := fun j => (L.one j).take 1}
   need (!outer.interior) "a stage-two port of primary inputs"
   IO.println "Fails   without the stage-two port (ported), with it in both stages (separate), with a primary input in stage two (interior)"
 
@@ -491,18 +492,24 @@ def spot (x : Session) : IO Unit := do
 /-- The statement Flock's own setup reads from the verifier's public file
     is the layout's statement for the selected child: the same slots,
     gates and commitments, in the same order. -/
-def sameStatement (r : Registered) (t : Table) (L : TwoStage.Layout t.circuit) (one two : ByteArray)
+def sameStatement (r : Registered) (t : Table) (L : TwoStage.Layout (chained t)) (one two : ByteArray)
     (i : Fin L.blocks) (k : Fin L.children) (s : Setting) : IO Unit := do
-  let flock := (← get (tableOf s)).chained
-  need (flock.ids == [2*i.val+k.val]) "Flock claims another instance"
-  let theirs := (← get flock.ports).map fun (p,c) => (p.slot,p.gates.map Fin.val,(bytesOfBits c).data)
-  let mine := (selected L one two i k).ports.map fun (p,c) => (p.slot,p.gates.map Fin.val,(bytesOfBits c).data)
-  need (theirs == mine) "Flock's ports are not the selected child's"
+  let h := 2*i.val + k.val
+  let flock ← get (tableOf s)
+  need (flock.ids == [h]) "Flock claims another instance"
+  need ((List.finRange (chained t).size).all fun g =>
+    ((t.chain.locate g.val).1 == h) == decide (L.owner g = some (i,k))) "the child owns other gates"
+  let theirs ← get flock.ports
+  let mine := (selected L one two i k).ports
+  need (theirs.map (fun e => (bytesOfBits e.2).data) == mine.map fun e => (bytesOfBits e.2).data) "the commitments"
+  -- Flock's port is positions of its own instance. The child's is the same
+  -- positions of the chain, where a fed first port is the output before it.
+  need (theirs.length == mine.length && (theirs.zip mine).all fun (theirs,mine) =>
+    theirs.1.gates.map (fun g => t.chain.place h (g.val % flock.wiring.stride)) == mine.1.gates.map Fin.val)
+    "Flock's ports are not the selected child's"
   let file ← get (Rows.parse s.profile.files.publicFile)
   need ((L.select (entry one) (entry two) i k).map (·.data) ==
-    (List.range r.rows.size).map fun p => (file.row (r.rows.size*(2*i.val+k.val)+p)).data) "the rows of the public file"
-  need ((List.finRange t.circuit.size).all fun g =>
-    flock.wiring.claimed flock.ids g.val == decide (L.owner g = some (i,k))) "Flock claims other gates"
+    (List.range r.rows.size).map fun p => (file.row (r.rows.size*h+p)).data) "the rows of the public file"
 
 /-- With proofs of children of blocks i and j from the CPU prover. -/
 def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
@@ -538,18 +545,18 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
       for k in [0,1] do
         if lk : k < L.children then
           sameStatement r t L one (two i) ⟨i,lt⟩ ⟨k,lk⟩ (← setting i ⟨k,by omega⟩ one (two i))
-  IO.println "Statement: for each child, Flock's setup on the verifier's public file claims the child's gates and lists the child's ports, with the commitments of the two stages, in the layout's order."
+  IO.println "Statement: for each child, Flock's setup on the verifier's public file claims that instance alone, with the commitments of the two stages in the layout's order. Its ports are the child's once a fed first port is read as the output before it, which Flock does not enforce."
   -- The honest prover's openings satisfy both statements in one trace.
   if lt : i < L.blocks then
     let values := evaluateBlock t (c.opening i 0).value (c.opening i 1).value (c.opening i 2).value
-    let start := t.wiring.base (2*i)
-    let trace : t.circuit.Trace := fun g => values.getD (g.val - start) false
+    let start := t.chain.base (2*i)
+    let trace : (chained t).Trace := fun g => values.getD (g.val - start) false
     for k in [0,1] do
       if lk : k < L.children then
         let st := selected L one (two i) ⟨i,lt⟩ ⟨k,lk⟩
         let salts := (c.child i ⟨k % 2,Nat.mod_lt _ (by decide)⟩).map (·.salt)
         let w : st.Witness := ⟨trace,fun q => bitsOf 1536 (salts.getD q.val .empty)⟩
-        need (Reference.gates t.circuit (fun g => decide (L.owner g = some (⟨i,lt⟩,⟨k,lk⟩))) trace) "a gate of the child"
+        need (Reference.gates (chained t) (fun g => decide (L.owner g = some (⟨i,lt⟩,⟨k,lk⟩))) trace) "a gate of the child"
         need (Reference.ports st w) "an opening of the child"
     IO.println s!"Holds   both children of block {i} in one trace: every gate, and the three openings of each"
   let swap := fun (q : Nat) (b : ByteArray) => one.extract 0 (128*q) ++ b ++ one.extract (128*(q+1)) one.size
