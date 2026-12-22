@@ -15,7 +15,7 @@ def checkRead (i : Fin 2) (elapsed : Nat) (rows : Store.Data) (xs : List Message
     return Store.checkRead (Store.audit rows) clock i (← unpack 3 q) (← unpack 8 r) : Option Bool).getD false
 
 def space : Protocol Input :=
-  pous "P" "A" "V" 2 .witness .address .read
+  pous "P" "A" "V" 2 .witness (fun i => (.address i,3)) .read
     (fun x q => do return List.ofFn (x (Store.address (← unpack 3 q))))
     (fun i elapsed => onStatement readStore (checkRead i elapsed))
 
@@ -28,7 +28,7 @@ def checkPass (times : Nat × Nat × Nat) (rows : Store.Data) (xs : List Message
       (← unpack 1 q) (← unpack 32 o) : Option Bool).getD false
 
 def bandwidth : Protocol Input :=
-  poub "P" "A" "V" .witness .seed .position .pass
+  poub "P" "A" "V" .witness (.seed,8) .position .pass
     (fun x s => do return List.ofFn (Store.receipts x (← unpack 8 s)).get)
     (fun q _ _ => some (List.ofFn q))
     (fun x s q => do
@@ -59,22 +59,21 @@ def audits : Except String (List (String × Protocol Input)) := do
 def combined (argument := proof) (publish := roots) := do
   period (I := Input) "V" (source "P" .witness publish) permitted argument ((← audits).map Prod.snd)
 
-def coins (request : Input "V" Message) : Prop :=
-  request = .stageOne ∨ request = .stageTwo
+theorem issued : VerifierRounds proof "V" [(.stageOne,2),(.stageTwo,1)] :=
+  ⟨rfl,rfl,_,_,rfl⟩
 
-theorem issued : Challenges proof "V" coins := by
-  simp [Challenges,proof,spot,frames,challenge,verdict,coins]
+theorem workIssued (tiles : List (Fin 4)) :
+    VerifierRounds (work tiles) "V" [(.salt,8),(.tile,2)] :=
+  ⟨rfl,rfl,_,_,rfl⟩
 
--- Forwarding registered rows is a distinct action from forwarding coins.
-example : ¬Challenges registration "V" coins := by
-  intro h
-  simp [Challenges,registration,verdict] at h
-  obtain ⟨k,hk,bad⟩ := h
-  let isReg : Round Input → Bool
+-- Forwarding a registration value cannot fill a challenge slot.
+example : ¬VerifierRounds registration "V" [(.stageOne,2)] := by
+  intro ok
+  let asksRegistration : Round Input → Bool
     | ⟨_,_,.ask .registration,_,_⟩ => true
     | _ => false
-  have eq := congrArg isReg bad
-  rcases hk with rfl | rfl <;> contradiction
+  have same := congrArg (fun rs => rs.head?.map asksRegistration) ok.2.1
+  exact (by decide : some true ≠ some false) same
 
 def wrapped :=
   hide "P" "V" proof issued (fun i m => (i == 0) :: m) (disclose "P") 1
