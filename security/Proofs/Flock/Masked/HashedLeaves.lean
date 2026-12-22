@@ -26,7 +26,7 @@ is `CoinedSetup.Admits` and `ZkParams` and `InnerHolds` come from `CoinedOK`.
 
 @[expose] public section
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open Verity FlockSoundness FlockSoundness.ZK FlockSoundness.ZK.Table
 open scoped ENNReal
@@ -76,4 +76,4 @@ theorem proverSends_statClose (M : T.Hm96 C) (digT : F → B) (hT : ∀ t y, T.l
   · simp only [proverSends, simulatorOutputs, hf, ↓reduceIte]
     exact T.table_abort_hm96 M digT hT hT1 S hS w hreg w0 fun v => E (.inr v)
 
-end FlockChain.Masked
+end FlockArgument.Masked

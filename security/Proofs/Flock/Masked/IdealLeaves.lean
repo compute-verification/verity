@@ -20,7 +20,7 @@ the pads tree's opened columns `C_h`, `C_μ` with their salts and leaves.
 
 @[expose] public section
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open FlockSoundness.ZK FlockSoundness.ZK.Table
 
@@ -63,4 +63,4 @@ theorem masked_hides (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hin
     (r : Fin 2) : SameDist (fun ω => (T.view w ω).masked r) (fun σ : T.SimRand => (σ.2.2.1.2 r).1) :=
   (rep_shvzk T hP w hreg hinner w0 r).comp Prod.fst
 
-end FlockChain.Masked
+end FlockArgument.Masked

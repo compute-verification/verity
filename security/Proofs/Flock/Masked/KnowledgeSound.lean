@@ -1,13 +1,13 @@
 import Proofs.Flock.Masked.JointExtraction
 import Proofs.Core.Game.Unambiguous
-import Proofs.Flock.Chain.Knowledge
+import Proofs.Flock.Argument.Table.Knowledge
 import security.Definitions.Argument
 
 /-!
 # Knowledge soundness of one compiled masked Flock table
 
 `maskedTable A Hs T` is the one-table compiled session (`maskedSession_single`). Its statement `T.S` is fixed; a caller's
-relation `R` is reached through a map `f` of the witnesses of `T.S`, as for the plain table (`FlockChain.knowledge_sound`).
+relation `R` is reached through a map `f` of the witnesses of `T.S`, as for the plain table (`FlockArgument.knowledge_sound`).
 
 * **The extractor's answer** (`answer`): from the reruns' outputs, the level-0 oracle their verifying openings fill
   under the witness cap the first carries (`filledOracle`), then the first padded witness of that oracle that satisfies
@@ -19,10 +19,10 @@ relation `R` is reached through a map `f` of the witnesses of `T.S`, as for the 
 
 set_option autoImplicit false
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.ZkLink
-  FlockSoundness.Discharge.ZkSession Verity Verity.Game FlockChain
+  FlockSoundness.Discharge.ZkSession Verity Verity.Game FlockArgument
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K] {mPts : ℕ}
 variable {D Sl : Type} [Inhabited D] [Inhabited Sl]
@@ -107,4 +107,4 @@ theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T
       (fun σ _ ev => prRuns (maskedTable A Hs T) σ runs ev ≤ knowledgeError A Hs T runs σ) :=
   (rerun_sound A hA Hs T R f hf runs hK).knowledgeSound _ rfl
 
-end FlockChain.Masked
+end FlockArgument.Masked

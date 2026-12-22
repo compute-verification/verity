@@ -39,7 +39,7 @@ batch, as `batch_of_rows`' premise, and states the batch alone; it is not proved
 
 set_option autoImplicit false
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open FlockSoundness.ZK FlockSoundness.ZK.Table Veil Verity
 
@@ -408,14 +408,14 @@ theorem rep_simulated (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hi
 
 end BatchedReplay
 
-end FlockChain.Masked
+end FlockArgument.Masked
 
 /-! ## The executable's table -/
 
 namespace FlockSoundness.Discharge.Composed
 
 open Game Spot.Sampling Exec Refine Flock Model ZkSession ZkLink ZkExec DecodeZL FlockLevel3 ZkView
-open FlockChain.Masked Veil
+open FlockArgument.Masked Veil
 
 local notation "𝔽" => FlockLevel3.GF128
 

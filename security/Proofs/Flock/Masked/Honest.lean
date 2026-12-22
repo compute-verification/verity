@@ -1,4 +1,4 @@
-import Proofs.Flock.Chain.Honest
+import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Masked.Properties
 import Proofs.Core.Game.StatCloseness
 import Proofs.Flock.Soundness.Discharge.ZkLink.One
@@ -28,9 +28,9 @@ strategy at the honest live prover, `(maskedSim …).strategy (live z x)`.
 
 set_option autoImplicit false
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
-open Verity Verity.Game FlockSoundness FlockSoundness.Game FlockChain
+open Verity Verity.Game FlockSoundness FlockSoundness.Game FlockArgument
 
 section Through
 
@@ -179,4 +179,4 @@ theorem zkFlock_properties {Cv Salt B Dg Hi VL Cc : Type} [AddCommGroup B] [AddC
 
 end Table
 
-end FlockChain.Masked
+end FlockArgument.Masked

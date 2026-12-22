@@ -1,7 +1,7 @@
 import Proofs.Flock.Masked.KnowledgeSound
 import Proofs.Flock.Masked.Repetition
 import Proofs.Flock.Masked.HashedLeaves
-import Proofs.Flock.Chain.Path
+import Proofs.Flock.Argument.Table.Path
 import Proofs.Core.Game.StatCloseness
 
 /-!
@@ -62,7 +62,7 @@ verifier replays. At `β = 0` the prover sends no `Y`.
 
 set_option autoImplicit false
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open Verity Verity.Game FlockSoundness FlockSoundness.Game Model Accounting FlockSoundness.Discharge.ZkSession
 
@@ -91,12 +91,12 @@ theorem zkFlock_eq_after (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (p
   rw [Veil.Flock.veil_eq_repZK, Veil.Flock.veil_eq_repZK]
   rfl
 
-end FlockChain.Masked
+end FlockArgument.Masked
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundness.Discharge.ZkLink
-  FlockSoundness.Discharge.ZkSession Verity Verity.Game FlockChain Spot.Sampling
+  FlockSoundness.Discharge.ZkSession Verity Verity.Game FlockArgument Spot.Sampling
 open scoped ENNReal
 
 set_option synthInstance.maxSize 100000
@@ -215,4 +215,4 @@ theorem family_statClose {J : Type} {α : J → Type} {g : ∀ j, Game (α j)} {
   rw [Nat.cast_mul, Nat.cast_ofNat]
   exact (transcript_statClose (Mo j) (hV j) (coins j) (prover j) (hreal j) (z₀ j) c w hw).map _
 
-end FlockChain.Masked
+end FlockArgument.Masked

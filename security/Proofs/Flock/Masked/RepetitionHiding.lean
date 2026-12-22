@@ -34,7 +34,7 @@ inside the model: the part of Lemma B that treats the pads and the inner proof.
 
 set_option autoImplicit false
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open FlockSoundness.ZK FlockSoundness.ZK.Table Veil
 
@@ -92,4 +92,4 @@ theorem RepAsMaskedRun.rep_simulated {T : Table F K W Salt Seed D Hi VL} {r : Fi
   rw [Rd.real, Rd.sim, ← Rd.hidden, PMF.bind_bind, PMF.map_bind]
   exact congrArg _ (funext hrun)
 
-end FlockChain.Masked
+end FlockArgument.Masked

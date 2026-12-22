@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Flock.Soundness.Discharge.ZkLink.SessionZ
-public import Proofs.Flock.Chain.Extract
+public import Proofs.Flock.Argument.Table.Extract
 
 /-!
 # Knowledge soundness of one compiled masked Flock table, joint form with plain reruns
@@ -23,7 +23,7 @@ made.
 
 @[expose] public section
 
-namespace FlockChain.Masked
+namespace FlockArgument.Masked
 
 open Verity Verity.Game FlockSoundness FlockSoundness.Game FlockSoundness.Model FlockSoundness.Accounting
   FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkSession
@@ -109,4 +109,4 @@ theorem maskedTable_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs :
   maskedSession_knowledge_sound_joint A hA Hs T [] [] cap₀ (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
     (fun outs h i hi => by rw [Nat.le_zero.1 hi]; exact h) σ runs hK
 
-end FlockChain.Masked
+end FlockArgument.Masked
