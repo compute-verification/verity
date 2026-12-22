@@ -111,6 +111,10 @@ For a family with a bounded number of challenges, one way to prepare it for recu
 * **What follows from a verdict of one?** Removing padding must yield a transcript of the selected member with verdict one for the same statement. Transferring a probability bound also requires preserving the distribution of active challenges and the information available before each reply. Resource claims concern the actual transformed computation $C_P$.
 * **Can every supported input finish?** The honest messages must fit the bounds. Filling unused positions must preserve the verdict on every allowed challenge sequence. Padding alone gives no guarantee about observable failures.
 
+[Normalization](../verity/protocols/proof/Normalize.lean) fixes a list of prover slots and verifier challenges for a bounded two-party interaction. For distinct parties Lean proves the verifier issues those challenge requests in that order on a complete run. Each party can see the earlier inner messages. A proof for a protocol with narrower visibility needs to account for any additional information before transferring its error bound.
+
+[An abort separates the two executions](../evidence/Proofs/Examples/Recursion.lean). In `independent_abort`, a prover aborts its first reply. An independent second reply still produces a positive result in the source graph. The fixed schedule waits for the first reply and never reaches the verdict. For this transformation, check that acceptance requires every active message, or keep independent checks outside the transformation.
+
 [Lean checks when the padded verifier returns one](../evidence/Proofs/Examples/Declaration.lean) in the example. Transferring a soundness bound for an entire family requires a separate argument covering arbitrary provers.
 
 ### Challenges and execution

@@ -10,6 +10,24 @@ The [agreement proof](Examples/Agreement.lean) follows a positive decision throu
 
 [What follows for the actual circuit?](Examples/Accounting.lean) If one program reproduces the replies, `accounting` locates their bits at outputs of its unrolled circuit. Given two successful continuations with the same earlier inputs and send schedule, `bothSteps` recovers a whole tile and `bothPositions` recovers the sketch table. Each theorem needs both choices of its own challenge. The [four-salt example](../security/Proofs/WORK.md#one-tile-across-four-salts) shows when output bits imply a gate count. Commitments here expose their values. Clock and link observations are supplied by the experiment. Run `bash check.sh --accounting` to check these proofs.
 
+## One graph for a variable number of arguments
+
+[The batch test](Examples/Rounds/Batch.lean) uses the second SPOT sample to choose one or two statements. One needs one step and the other needs two. The fixed schedule reserves two steps for each. Run `bash check.sh --rounds` to compare direct execution, normalization and transparent recursion. The test includes empty and excessive selections, changed responses and a forged padding bit. The argument is deliberately trivial.
+
+[The Flock test](flock/Normalize.lean) uses a different shape. It groups 32 instances into 16 stage-one blocks. The first challenge omits one pair. The second selects 16 of the remaining 30 instances for **one batched argument**. The plain Flock verifier derives its statement from those selected indices. The test compares every decoded message with the recording, then changes the sample and a proof frame separately.
+
+```sh
+bash evidence/flock/normalize.sh "$VERITY_CHECKOUT"
+```
+
+Run from `experimental/` with Lean 4.34.0. The argument points to a checkout with the built plain Flock verifier and the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree` fixture. The [script](flock/normalize.sh) reads three Lean sources from the local Git object for [the pinned Flock revision](https://github.com/compute-verification/verity/commit/21cdbf427e33f213bd51204155dafa60f1e5f151). Fetch that revision first if needed.
+
+The public parameters fix the number of turns, challenge widths and proof frame bounds. This example caps other Flock replies at 12 KiB and appends a one bit followed by zeros. An oversized reply fails. The recording supplies the prover replies and challenge bits. The two SPOT commitments are test digests of public rows.
+
+On this recording the 191 intermediate prover replies total 118,112 bytes. With one common ceiling their encoded length is $191(12\cdot 1024\cdot 8 + 1)$ bits. Including the two existing 655,360-byte proof frames, the encoded Flock replies contain **2.56 times** as many bits as the originals. This ratio excludes challenges, SPOT messages and the outer proof. It measures the choice of padding in this example.
+
+This checks one recorded batch. It leaves open whether all honest replies fit the ceiling, how tight a public bound each turn admits and how to prove that both stages use the same committed inputs and outputs.
+
 ## One schedule for different declarations
 
 The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds for two repetitions. The prover declares four chains of copy gates and their outputs. Each chain starts at zero. The test target is at least three locally correct chains, with sampling error at most 7/8. The example reveals the values so the sampling calculation can be checked directly.
