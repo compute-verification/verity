@@ -1,0 +1,135 @@
+--- security/Proofs/Veil.lean	2026-12-21 23:46:56.821839997 +0000
++++ /tmp/claude-0/s/927677459539/scratchpad/stage/Veil.lean	2026-12-22 02:02:39.371699665 +0000
+@@ -1,28 +1,27 @@
+ module
+ 
+-public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
++public import Proofs.Veil.Inner
++import Proofs.Core.Game.Basic
++import Proofs.Core.Game.Interleave
+ 
+ /-!
+-# VEIL
++# VEIL: masking an argument's algebraic messages
+ 
+-VEIL turns an argument whose prover sends field elements into one that sends them masked. The
+-argument supplies a **masked phase**: it sends every algebraic message as `v + h` for a pad `h`
+-committed beforehand, and ends with the verdict on what the verifier still checks in the clear
+-together with the checks it no longer can, each an affine form (`Lin`) in the pads. VEIL
+-contributes the rest: commit to the pads with a Reed–Solomon code (`PadCode`), run the phase, and
+-prove with the inner proof that the committed pads make every row vanish and satisfy the one
+-product the sacrifice binds (`Triple`).
+-
+-The argument proves that its masked phase is `Coupled` to its clear protocol. `veil_sound` then
+-bounds the transformed argument by the coupling's bound plus the inner proof's error. This is
+-soundness of one repetition. Knowledge soundness and zero knowledge are separate theorems.
++VEIL makes one repetition of an argument zero-knowledge by sending every algebraic message `v` as `v + h` under a pad
++`h`. The prover commits to its pads first (`PadCode`); the masked phase then leaves a list of affine forms in the pads
++(its rows) that must vanish for the clear checks to pass; and the inner proof (`innerGame`) shows they do.
++
++The construction supplies one thing, its **masked phase**, and one obligation, its **coupling** (`Coupled`): at every
++admissible pad vector, the masked phase passes with vanishing rows no more often than the clear protocol's soundness
++error. `veil_sound` then bounds VEIL's acceptance by that error plus the inner proof's (`PadCode.error`): the inner proof
++names one pad vector, the unique decoding of the committed word, and the coupling bounds the masked phase there.
+ -/
+ 
+ @[expose] public section
+ 
+ namespace Veil
+ 
+-open Verity Verity.Game FlockSoundness FlockSoundness.Game FlockSoundness.Discharge.ZkSession
++open Verity Verity.Game
+ open scoped ENNReal NNReal
+ 
+ variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
+@@ -33,41 +32,58 @@
+ /-- Pads consistent with the product that the inner proof's sacrifice binds. -/
+ def Admissible {s : ℕ} (tr : Triple s) (h : Fin s → F) : Prop := h tr.ab = h tr.fa * h tr.fb
+ 
+-/-- **The argument's obligation.** At every admissible pad vector, the masked phase passes
+-with every row vanishing with probability at most `ε`. For Flock, unmasking each message at `h`
+-gives a clear strategy, so `ε` is the clear protocol's soundness error. -/
++/-- **The construction's obligation.** At every admissible pad vector, the masked phase passes with every row
++vanishing with probability at most `ε`. For Flock, unmasking each message at `h` gives a clear strategy, so `ε` is the
++clear protocol's soundness error. -/
+ def Coupled {s n : ℕ} (phase : MaskedPhase F s n) (tr : Triple s) (ε : ℝ≥0∞) : Prop :=
+   ∀ h, Admissible tr h → value (fun o => o.2 = true ∧ ∀ k, (o.1 k).eval h = 0) phase ≤ ε
+ 
+-/-- The pads commitment: a Reed–Solomon code of length `N` over `dom` on `s` pads and `nP`
+-random padding symbols, with `q` queries at positions `pos`. -/
+-structure PadCode (F : Type) (s : ℕ) where
+-  N : ℕ
+-  dom : Fin N ↪ F
+-  nP : ℕ
+-  q : ℕ
+-  pos : F → Fin N
+-
+-/-- Query positions are no likelier than uniform, the code fits, and the analysis radius `δ`
+-is within the unique-decoding radius, so the inner proof names one pad vector. -/
+-structure PadCode.Valid {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : Prop where
+-  uniform : ∀ D : Finset (Fin C.N), prCoin (fun x => C.pos x ∈ D) ≤ (D.card : ℝ≥0∞) / C.N
+-  fits : s + C.nP ≤ C.N
+-  unique : δ ≤ Code.relativeUniqueDecodingRadius (ReedSolomon.code C.dom (s + C.nP) : Set (Fin C.N → F))
+-
+-/-- The inner proof's soundness error at radius `δ`. -/
+-noncomputable def PadCode.error {s : ℕ} (C : PadCode F s) (δ : ℝ≥0) : ℝ≥0∞ := εInner C.N F C.q δ
+-
+ /-- **VEIL**: commit to the pads, run the masked phase, then the inner proof on its rows. -/
+-abbrev veil {s n : ℕ} (C : PadCode F s) (tr : Triple s) (phase : MaskedPhase F s n) : Game Bool :=
+-  repZK C.dom s C.nP C.q C.pos tr phase
+-
+-/-- **Soundness of one repetition.** A coupled masked phase under VEIL accepts with probability
+-at most the coupling's bound plus the inner proof's error. -/
+-theorem veil_sound [CharP F 2] {s n : ℕ} (C : PadCode F s) [NeZero (s + C.nP)] (δ : ℝ≥0)
+-    (hC : C.Valid δ) (tr : Triple s) (phase : MaskedPhase F s n) (ε : ℝ≥0∞)
+-    (hcouple : Coupled phase tr ε) :
+-    value (· = true) (veil C tr phase) ≤ ε + C.error δ :=
+-  zk_compose C.dom s C.nP C.q C.pos hC.uniform tr δ hC.fits hC.unique phase ε hcouple
++def veil {s n : ℕ} (C : PadCode F s) (tr : Triple s) (phase : MaskedPhase F s n) : Game Bool := do
++  let words ← recv ((Fin C.N → F) × (Fin C.N → F))
++  let o ← phase
++  let b ← innerGame C o.1 tr words.1 words.2
++  pure (o.2 && b)
++
++/-- **Soundness of one repetition.** A coupled masked phase under VEIL accepts with probability at most the coupling's
++bound plus the inner proof's error. -/
++theorem veil_sound [CharP F 2] {s n : ℕ} (C : PadCode F s) [NeZero (s + C.nP)] (δ : ℝ≥0) (hC : C.Valid δ)
++    (tr : Triple s) (phase : MaskedPhase F s n) (ε : ℝ≥0∞) (hcouple : Coupled phase tr ε) :
++    value (· = true) (veil C tr phase) ≤ ε + C.error δ := by
++  classical
++  have : NeZero C.N := ⟨by have := NeZero.ne (s + C.nP); have := hC.fits; omega⟩
++  have hud := udr_bound C.dom hC.fits δ hC.unique
++  have hNpos : (0 : ℝ) < C.N := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne C.N)
++  have hδ1 : δ ≤ 1 := by
++    rw [← NNReal.coe_le_coe, NNReal.coe_one]
++    nlinarith
++  unfold veil
++  simp only [bind_eq, recv, bind_send, bind_ret, value_send]
++  refine iSup_le fun W => ?_
++  refine (value_bind_le phase _ _ (fun o => ¬ (o.2 = true ∧ InnerGood C o.1 tr δ W.1)) (C.error δ) ?_).trans ?_
++  · intro o ho
++    rw [show ((innerGame C o.1 tr W.1 W.2).bind fun b => (pure (o.2 && b) : Game Bool)) =
++        (innerGame C o.1 tr W.1 W.2).map (fun b => o.2 && b) from rfl, value_map]
++    by_cases hv : o.2 = true
++    · have hng : ¬ InnerGood C o.1 tr δ W.1 := fun hg => ho ⟨hv, hg⟩
++      refine le_trans (value_mono (fun b hb => ?_) _) (inner_sound C δ hC o.1 tr W.1 W.2 hng)
++      simpa [hv] using hb
++    · refine le_trans (value_mono (q := fun _ => False) (fun b hb => ?_) _) ?_
++      · simp only [Bool.and_eq_true] at hb
++        exact hv hb.1
++      · rw [value_false]
++        exact zero_le
++  · refine add_le_add_left ?_ _
++    by_cases hdec : ∃ m : Fin (s + C.nP) → F, Agree δ W.1 (enc C.dom m) ∧ head m tr.ab = head m tr.fa * head m tr.fb
++    · obtain ⟨m, hm, hab⟩ := hdec
++      refine le_trans (value_mono (fun o ho => ⟨(not_not.1 ho).1, ?_⟩) phase) (hcouple (head m) hab)
++      obtain ⟨m', hm', hrows, _⟩ := (not_not.1 ho).2
++      rw [agree_unique C.dom hC.fits δ hδ1 hud hm hm']
++      exact hrows
++    · refine le_trans (value_mono (q := fun _ => False) (fun o ho => ?_) phase) ?_
++      · obtain ⟨m', hm', _, hab'⟩ := (not_not.1 ho).2
++        exact hdec ⟨m', hm', hab'⟩
++      · rw [value_false]
++        exact zero_le
+ 
+ end Veil

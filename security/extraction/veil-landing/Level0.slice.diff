@@ -1,0 +1,21 @@
+--- /tmp/claude-0/s/927677459539/scratchpad/stage/Level0.lean	2026-12-22 02:02:54.291350888 +0000
++++ /tmp/claude-0/s/927677459539/scratchpad/slice/Proofs/Flock/Soundness/Discharge/ZkSession/Level0.lean	2026-12-22 02:02:54.306824637 +0000
+@@ -3,8 +3,7 @@
+ public import Definitions.Flock.Defs
+ public import Definitions.Flock.LigeritoPad
+ public import Mathlib.CategoryTheory.Category.Basic
+-public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
+-public import Proofs.Flock.Soundness.Discharge.ZkSession.Inner
++public import Proofs.Veil
+ public import Proofs.Flock.Soundness.SoundnessPad
+ import Mathlib.Combinatorics.Matroid.Init
+ import Proofs.Flock.Soundness.Game
+@@ -35,7 +34,7 @@
+ 
+ namespace FlockSoundness.Discharge.ZkSession
+ 
+-open Game Model Accounting
++open Game Model Accounting Veil
+ open scoped ENNReal
+ 
+ variable {F K : Type} [Field F] [Field K]

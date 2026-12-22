@@ -1,0 +1,11 @@
+--- /tmp/claude-0/s/927677459539/scratchpad/stage/Algebraic.lean	2026-12-22 02:02:54.291390668 +0000
++++ /tmp/claude-0/s/927677459539/scratchpad/slice/Proofs/Flock/Soundness/Discharge/ZkSession/Algebraic.lean	2026-12-22 02:02:54.307947727 +0000
+@@ -38,7 +38,7 @@
+ 
+ namespace FlockSoundness.Discharge.ZkSession
+ 
+-open Game Model Accounting
++open Game Model Accounting Veil
+ open scoped ENNReal
+ 
+ variable {F K : Type} [Field F] [Field K]
