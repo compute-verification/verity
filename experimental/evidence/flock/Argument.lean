@@ -1,6 +1,7 @@
 import Commitments.FV3
 import evidence.Constructions.Flock.Session
 import evidence.Constructions.Flock.Statement
+import evidence.Constructions.Flock.Spot
 import Reference
 
 /-! Run Flock's interaction through Core on a session read from disk. The
@@ -334,6 +335,88 @@ def substitution (x : Session) (other : System.FilePath) (elsewhere : System.Fil
     refused s!"substituted commitment to {title}, from another staging" ""
       (← get (settingOf {x.files with pub := changed.file} x.ids)) x.sent
 
+/-! ## Two-stage SPOT -/
+
+/-- Challenge bytes for which the subset sample selects exactly these
+    blocks: each word names the next block's place in the remaining ones. -/
+def coinsFor (population : Nat) (ids : Array Nat) : IO ByteArray := do
+  let size := SPOT.challengeBytes population ids.size
+  let mut order := (Array.range population)
+  let mut out : ByteArray := .empty
+  for (target,i) in ids.zipIdx do
+    let some j := (order.extract i order.size).findIdx? (· == target) | fail "coins"
+    let w := ((population-i).log2 + 72) / 8
+    out := out ++ ⟨(Array.range w).map fun k => (j >>> (8*(w-1-k))).toUInt8⟩
+    order := order.swapIfInBounds i (i+j)
+  out := out ++ ⟨Array.replicate (size - out.size) 0⟩
+  need (SPOT.subset population ids.size out == some ids) "the constructed challenge"
+  return out
+
+def registered (x : Session) : Registered :=
+  ⟨x.files.circuit,x.files.partition,x.files.program,32,x.ids.size,x.setting.schedule⟩
+
+/-- The SPOT history: stage-one commitment, first challenge, empty stage
+    two, then Flock's messages. -/
+def spotSent (pub coins : ByteArray) (flock : Sent) : Sent :=
+  #[some (ofBytes pub),some (ofBytes coins),some [],some []] ++ flock
+
+def spotRun (r : Registered) (sent : Sent) : IO (Option Rounds.Message) := do
+  let h ← get (play r.protocol (provider sent))
+  need (r.protocol.outputs == [r.rounds.length]) "expected one output"
+  return h[r.rounds.length]?.join
+
+def spotWhy (r : Registered) (sent : Sent) : String := match sent.toList.mapM id with
+  | none => "a message is absent"
+  | some ms => match r.decision ms with | .ok _ => "" | .error e => e
+
+def spotExpect (name : String) (r : Registered) (sent : Sent) (verdict : Bool) (reason : String := "") : IO Unit := do
+  let v ← spotRun r sent
+  need (v == some [verdict]) s!"{name}: expected {verdict}, {spotWhy r sent}"
+  let e := spotWhy r sent
+  need (e.startsWith reason) s!"{name}: unexpected reason {e.take 200}"
+  IO.println s!"{if verdict then 1 else 0}       SPOT: {name}{if e.isEmpty then "" else "\n          " ++ e.take 150}"
+
+def spot (x : Session) : IO Unit := do
+  let r := registered x
+  let coins ← coinsFor 32 x.ids
+  spotExpect "honest" r (spotSent x.files.pub coins x.sent) true
+  let rows ← rowsOf x.files
+  let i := 3*x.ids[0]!
+  let some free := (Array.range 32).find? (!x.ids.contains ·) | fail "a free block"
+  let other := x.ids.pop.push free |>.qsort fun a b => a < b
+  spotExpect "a challenge that selects another block, same proof" r
+    (spotSent x.files.pub (← coinsFor 32 other) x.sent) false "opening: ring-switch claim"
+  let swap := fun (k : Nat) (b : ByteArray) => do
+    return (← get (rows.change fun j => if j == k then b else rows.row j)).file
+  spotExpect "stage-one entry of a selected block substituted, roots recomputed" r
+    (spotSent (← swap i (rows.row (i+3*(free-x.ids[0]!)))) coins x.sent) false "opening: ring-switch claim 2"
+  spotExpect "stage-one entry of an unselected block substituted, roots recomputed" r
+    (spotSent (← swap (3*free) (rows.row i)) coins x.sent) true
+  let bare : Rows := ⟨rows.header,(List.range 96).foldl (fun b j => b ++ (if j == i then flip (rows.row j) 0 else rows.row j)) .empty⟩
+  spotExpect "stage-one entry substituted under the old root" r (spotSent bare.file coins x.sent) false "row x: the rows"
+  spotExpect "a nonempty stage-two commitment" r
+    ((spotSent x.files.pub coins x.sent).set! 2 (some [true])) false "SPOT: stage two"
+  spotExpect "a challenge of another length" r
+    (spotSent x.files.pub (coins.push 0) x.sent) false "SPOT: the challenge selects no sample"
+  for k in [0,1,2,3,4] do
+    let h ← get (play r.protocol (provider ((spotSent x.files.pub coins x.sent).set! k none)))
+    need (h[r.rounds.length]?.join == none) s!"omitted position {k}"
+  IO.println "absent  SPOT: each of the stage-one commitment, the challenges, the stage-two commitment and the first Flock message omitted"
+
+/-- Another block's proof offered for the selected statement. -/
+def spotOther (x : Session) (other : System.FilePath) : IO Unit := do
+  let r := registered x
+  let name := x.setting.profile.files.tags.table
+  let theirs ← get (Json.parse (← IO.FS.readFile (other / "session.json")))
+  let ids ← get (do (← (← field theirs ["unit_draw","units"]).getArr?).mapM (·.getNat?))
+  let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (other / s!"{name}.{r}.bin")
+  let (m,_) ← get (recorded name x.setting.bound theirs proofs)
+  spotExpect "honest, this staging" r (spotSent x.files.pub (← coinsFor 32 x.ids) x.sent) true
+  spotExpect "the proof of other blocks, for the selected blocks" r
+    (spotSent x.files.pub (← coinsFor 32 x.ids) (send m)) false "opening: ring-switch claim 2"
+  spotExpect "the proof of other blocks, when the challenge selects them" r
+    (spotSent x.files.pub (← coinsFor 32 ids) (send m)) true
+
 /-- Check the pinned relation on known openings. The witness covers the
     population, and the statement claims the given instances. -/
 def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
@@ -387,8 +470,11 @@ def main (args : List String) : IO Unit := do
       | "unbound" => Run.unbound x
       | "commitments" => Run.commitments x
       | "circuits" => Run.circuits x
+      | "spot" => Run.spot x
       | _ =>
         match part.splitOn ":" with
         | ["substitution",other,elsewhere] => Run.substitution x other elsewhere
+        | ["spot"] => Run.spot x
+        | ["spot",other] => Run.spotOther x other
         | _ => throw (IO.userError s!"unknown part {part}")
   | _ => throw (IO.userError "usage: STAGE SESSION PART... | witness STAGE")

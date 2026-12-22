@@ -30,16 +30,33 @@ def setting (p : Plain.Profile) (sample : Json) (bound : Nat := 5*2^17) : V Sett
     | throw "no round schedule"
   return ⟨p,sample,spec,hello,((rounds.map (·.1)).filter (· != 0)).toList,bound⟩
 
+/-- The shape of the interaction. It depends on the registered circuit and
+    the number of sampled blocks, not on which blocks or on any message. -/
+structure Schedule where
+  /-- the F128 coins of each round of one repetition -/
+  plan : List Nat
+  points : Nat
+  /-- coordinates of one link point -/
+  mPts : Nat
+  /-- the bytes of one proof frame -/
+  bound : Nat
+  deriving BEq, Repr
+
+def Setting.schedule (s : Setting) : Schedule := ⟨s.plan,s.spec.points,s.spec.mPts,s.bound⟩
+
 /-- Positions 0 to 4 are the nonce, the coin tree's root and key, the
     commitment root_B, the link points and the link values. Then come the
     rounds of repetition 0, those of repetition 1 and the two proof frames. -/
-def Setting.turns (s : Setting) : List Turn :=
+def Schedule.turns (s : Schedule) : List Turn :=
   let rep := s.plan.flatMap fun n => [Turn.reply,.coins (128*n)]
-  [.reply,.coins (8*320),.reply,.coins (128*(s.spec.points*s.spec.mPts)),.reply] ++ rep ++ rep ++
+  [.reply,.coins (8*320),.reply,.coins (128*(s.points*s.mPts)),.reply] ++ rep ++ rep ++
     [.reply,.reply]
 
 /-- The position of repetition r's round k. Its coins follow it. -/
-def Setting.place (s : Setting) (r k : Nat) : Nat := 5 + 2*(r*s.plan.length + k)
+def Schedule.place (s : Schedule) (r k : Nat) : Nat := 5 + 2*(r*s.plan.length + k)
+
+def Setting.turns (s : Setting) : List Turn := s.schedule.turns
+def Setting.place (s : Setting) (r k : Nat) : Nat := s.schedule.place r k
 
 private def hex (b : ByteArray) : Json := .str (hexOf b)
 private def digest (b : ByteArray) : Json := hex (Sha512.hash b)
@@ -149,7 +166,7 @@ theorem decision_ok {messages : List Rounds.Message} (h : (decision s messages).
     exact ⟨m,proofs,text,spec,t,parsed,written,ready,verified⟩
 
 private theorem length (turns : List Turn) : (interaction turns).length = turns.length := by
-  simp [interaction]
+  simp [interaction, interactionFrom]
 
 /-- Any prover, honest or not, whose messages Core's runtime carries. `g` is
     the interaction with its rounds possibly replaced. A verdict of one

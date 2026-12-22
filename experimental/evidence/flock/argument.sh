@@ -21,11 +21,12 @@ trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
 for m in verity/protocols/{Message,Encoding,Round} verity/circuits/Description verity/commitments/Commitment \
     verity/runtime/Runtime security/Definitions/Protocols/Circuit \
-    evidence/Constructions/Flock/{Frames,Rounds,Plain,Session,Statement}; do
+    verity/protocols/proof/SPOT evidence/Constructions/Subset \
+    evidence/Constructions/Flock/{Frames,Rounds,Plain,Session,Statement,Spot}; do
   compile "$m"
 done
 (cd evidence/flock && compile Reference && compile Argument)
-sources=(evidence.Constructions.Flock.{Rounds,Session,Statement} Reference Argument)
+sources=(evidence.Constructions.Flock.{Rounds,Session,Statement,Spot} Reference Argument)
 {
   printf 'import %s\n' "${sources[@]}"
   cat <<'LEAN'
@@ -35,7 +36,7 @@ open Lean
 run_elab do
   let env ← getEnv
   let modules := #[`evidence.Constructions.Flock.Rounds, `evidence.Constructions.Flock.Session,
-    `evidence.Constructions.Flock.Statement, `Reference, `Argument]
+    `evidence.Constructions.Flock.Statement, `evidence.Constructions.Flock.Spot, `Reference, `Argument]
   let mut count := 0
   for (n,c) in env.constants do
     let some i := env.getModuleIdxFor? n | continue
@@ -51,12 +52,12 @@ LEAN
 } | lean -j1 -DwarningAsError=true --stdin
 link_run Argument
 # Independent parts in separate processes, at most four at a time.
-parts=(honest replies frames coins unbound commitments circuits)
+parts=(honest replies frames coins unbound commitments circuits spot)
 jobs=()
 for p in "${parts[@]}"; do jobs+=("$fixture/stage $fixture/session $p"); done
 case "${1:-}" in
   --witness) jobs+=("witness $2") ;;
-  --fresh) jobs+=("witness $2" "$2 $3 honest" "$2 $3 substitution:$4:$fixture/stage") ;;
+  --fresh) jobs+=("witness $2" "$2 $3 honest" "$2 $3 substitution:$4:$fixture/stage" "$2 $3 spot:$4") ;;
 esac
 part() {
   local start=$SECONDS
