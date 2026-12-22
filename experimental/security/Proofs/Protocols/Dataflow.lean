@@ -1,4 +1,5 @@
 import verity.runtime.Dataflow
+import verity.protocols.Composition
 import security.Proofs.Dataflow
 
 set_option autoImplicit false
@@ -166,4 +167,82 @@ theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
     runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
   rw [scheduleFlat_run p.unrollLoops action inputs provide deliver ok h len]
   simp only [runFlow, Dataflow.foldM_unrollLoops]
+end Rounds
+
+namespace Rounds
+variable {I : Inputs} {m : Type → Type} [Monad m]
+
+private def mark (g : Protocol I) (i : Nat) : Protocol I :=
+  g.zipIdx.map fun (r,j) => {r with output := 0+j == i}
+
+private theorem zipIdx_twice (g : Protocol I) :
+    g.zipIdx.zipIdx = g.zipIdx.map (fun x => (x,x.2)) := by
+  apply List.ext_getElem <;> simp
+
+private theorem marked_output (g : Protocol I) (i : Nat) (lt : i < g.length) :
+    (mark g i).outputs = [i] := by
+  simp only [Protocol.outputs,mark,List.zipIdx_map,List.filterMap_map,
+    Function.comp_def,Prod.map, Nat.zero_add]
+  rw [zipIdx_twice,List.filterMap_map]
+  suffices pick : ∀ (xs : Protocol I) (k : Nat),
+      (xs.zipIdx k).filterMap (fun x => if x.2 == i then some x.2 else none) =
+        if k ≤ i ∧ i < k + xs.length then [i] else [] by
+    simpa [lt,Function.comp_def] using pick g 0
+  intro xs k
+  induction xs generalizing k with
+  | nil => simp
+  | cons a xs ih =>
+    simp only [List.zipIdx_cons,List.filterMap_cons,ih,List.length_cons]
+    by_cases eq : k = i
+    · subst k; simp; omega
+    · simp only [beq_eq_false_iff_ne.mpr eq, Bool.false_eq_true, ↓reduceIte]
+      congr 1; apply propext; omega
+
+private theorem valid_mark (g : Protocol I) (i : Nat) :
+    (mark g i).valid = g.valid := by
+  simp only [Protocol.valid,mark,List.zipIdx_map,List.all_map,Function.comp_def,Prod.map]
+  rw [zipIdx_twice,List.all_map]
+  rfl
+
+private theorem mark_run (g : Protocol I) (i : Nat) (provide : Provider I m) :
+    (mark g i).foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) #[] =
+      g.foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) #[] := by
+  let f := Protocol.step (fun _ (r : Round I) xs => r.respond provide xs)
+  have same (xs : List (Round I × Nat)) (h : History) :
+      (xs.map fun (r,j) => {r with output := 0+j == i}).foldlM f h =
+      (xs.map Prod.fst).foldlM f h := by
+    induction xs generalizing h with
+    | nil => rfl
+    | cons x xs ih =>
+      rcases x with ⟨⟨_,_,req,_,_⟩,j⟩
+      simp only [List.map_cons,List.foldlM_cons,ih]
+      cases req <;> rfl
+  simpa [mark] using same g.zipIdx #[]
+
+/-- Any closed graph that lowers successfully has one result. Runtime
+    execution agrees with the graph, including aborts and provider effects. -/
+theorem lower_run [LawfulMonad m] [MonadExceptOf String m]
+    (p : Graph I 0) {g : Protocol I} (ok : lower p = .ok g)
+    (provide : Provider I m) (deliver : List Party → Option Bool → m Unit) :
+    g.results provide =
+      (do let out ← runFlow p (fun op => op) provide deliver Fin.elim0
+          pure [out ()]) := by
+  unfold lower at ok
+  cases eq : schedule p (fun op => op) 0 id with
+  | none => rw [eq] at ok; contradiction
+  | some pair =>
+    rcases pair with ⟨rs,out⟩
+    rw [eq] at ok
+    change (Except.ok (mark rs (out ())) : Except String _) = .ok g at ok
+    cases ok
+    obtain ⟨valid,lt⟩ := schedule_valid p (fun op => op) id eq
+    have run := schedule_run p (fun op => op) id provide deliver eq #[] rfl
+    have inputs : (fun i : Fin 0 => (#[] : History)[(id i).val]?.join) = Fin.elim0 :=
+      funext fun i => Fin.elim0 i
+    rw [inputs] at run
+    have len : out () < rs.length := by simpa using lt ()
+    unfold Protocol.results Protocol.run Protocol.interact
+    rw [marked_output rs (out ()) len,valid_mark,valid,← run]
+    simp only [↓reduceIte, pure_bind, mark_run, bind_assoc]
+    rfl
 end Rounds

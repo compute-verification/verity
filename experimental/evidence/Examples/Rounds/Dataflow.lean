@@ -28,9 +28,9 @@ inductive Input : Inputs where
   | bit (b : Bool) : Input "P" Bool
 
 private def action : ∀ {k}, Op k → Action Input k
-  | _, .flip => ⟨"P",.ask .token,fun _ xs => (decision (some (xs 0))).map fun b => [!b]⟩
-  | _, .mux => ⟨"P",.none,fun _ xs => do
-      return if ← decision (some (xs 0)) then xs 1 else xs 2⟩
+  | _, .flip => .ofFn "P" (.ask .token) fun _ xs => (decision (some (xs 0))).map fun b => [!b]
+  | _, .mux => .ofFn "P" .none fun _ xs => do
+      return if ← decision (some (xs 0)) then xs 1 else xs 2
 
 inductive Event where
   | decision (parties : List Party) (b : Option Bool)
@@ -142,12 +142,13 @@ def exercise : IO Unit := do
   let (out,log) := (runFlow many action supply record (fun (i,_) => some [i.val % 3 == 0])).run []
   unless log.length == 64 && (List.finRange 64).all (fun i => out (i,0) == some [i.val % 3 != 0]) do
     throw (IO.userError "long map changed an output or repeated a request")
-  let some (body, outs) := schedule (fetch.map 3) (fun op => op) 0 (fun i => Empty.elim i.2)
-    | throw (IO.userError "independent requests")
-  let g := body ++ [Protocol.allOf "V" (List.ofFn fun i : Fin 3 => outs (i,()))]
+  let graph : Graph Input 0 :=
+    ((fetch.map 3).rewire fun i => Empty.elim i.2).plug <|
+      .apply (.all "V") (fun i : Fin 3 => .inr (i,())) (.ret Sum.inr)
+  let .ok g := lower graph | throw (IO.userError "independent requests")
   let provider : Provider Input (StateT (List Event) (Except String)) :=
     fun {_ _} q => fun events => .ok ((supply q).run events)
-  unless body.length == 3 && body.all (·.dependencies.isEmpty) &&
+  unless g.length == 4 && (g.take 3).all (·.dependencies.isEmpty) &&
       ((g.results provider).run []).toOption == some ([some [true]], [.request,.request,.request]) do
     throw (IO.userError "map through the party runtime")
   IO.println "Dataflow passed shared outputs, independent requests and both conditional interpretations"

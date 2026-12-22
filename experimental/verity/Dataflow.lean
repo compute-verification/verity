@@ -23,6 +23,15 @@ inductive Dataflow (Op : Nat → Type u) : Type → Type → Type (max 1 u) wher
 namespace Dataflow
 variable {Op : Nat → Type u} {I J O S X Y : Type}
 
+/-- Change the operation vocabulary without changing the wiring or control flow. -/
+def mapOps {Other : Nat → Type u} {I O : Type} (p : Dataflow Op I O)
+    (f : ∀ {n}, Op n → Other n) : Dataflow Other I O :=
+  match p with
+  | .ret refs => .ret refs
+  | .apply op args rest => .apply (f op) args (rest.mapOps f)
+  | .cond b t e rest => .cond b (t.mapOps f) (e.mapOps f) (rest.mapOps f)
+  | .loop body args rest => .loop (fun i => (body i).mapOps f) args (rest.mapOps f)
+
 /-- Wire the inputs to references already available in a larger program. -/
 def rewire {I J O : Type} (p : Dataflow Op I O) (f : I → J) : Dataflow Op J O :=
   match p with
@@ -62,11 +71,15 @@ def scan (p : Dataflow Op (S ⊕ X) (S ⊕ Y)) (n : Nat) :
     Dataflow Op (Batch S n X) (Batch S n Y) :=
   scanIndexed fun _ => p
 
-/-- The carry is zero wires. No ordering message is inserted. -/
+/-- Each item can have its own requests. There is no carry between items. -/
+def mapIndexed {n : Nat} (p : Fin n → Dataflow Op X Y) :
+    Dataflow Op (Fin n × X) (Fin n × Y) :=
+  let body := fun i : Fin n => (show Dataflow Op (Empty ⊕ X) (Empty ⊕ Y) from
+    ((p i).rewire Sum.inr).plug (.ret (Sum.elim Empty.elim Sum.inr)))
+  ((scanIndexed body).rewire (Sum.elim Empty.elim id)).plug (.ret (fun iy => .inr (.inr iy)))
+
 def map (p : Dataflow Op X Y) (n : Nat) : Dataflow Op (Fin n × X) (Fin n × Y) :=
-  let body : Dataflow Op (Empty ⊕ X) (Empty ⊕ Y) :=
-    (p.rewire Sum.inr).plug (.ret (Sum.elim Empty.elim Sum.inr))
-  ((body.scan n).rewire (Sum.elim Empty.elim id)).plug (.ret (fun iy => .inr (.inr iy)))
+  mapIndexed fun _ => p
 
 /-- Apply a state transition at each enabled position. A prefix of k
     true bits followed by n-k false bits gives bounded repetition. -/

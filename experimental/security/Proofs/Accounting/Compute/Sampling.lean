@@ -111,9 +111,9 @@ open Rounds in
 /-- The design in a successfully built compute check has coverage.
     Soundness still requires SPOT to check the selected children. -/
 theorem coverage_of_build {I : Inputs} [DecidableEq Pos]
-    (v : Party) (pouw : List Pos → Protocol I)
+    (v : Party) (pouw : List Pos → Graph I 1)
     (recognise : Rounds.Message → SPOT.SamplingDesign Pos R Block → Bool)
-    (s : SPOT.SamplingDesign Pos R Block) (t : Target) (p : Protocol I)
+    (s : SPOT.SamplingDesign Pos R Block) (t : Target) (p : Graph I 1)
     (ok : computeAccounting v pouw recognise s t = .ok p) :
     Coverage s ((nominations s).harmful t) t.error := by
   apply sufficient_sound

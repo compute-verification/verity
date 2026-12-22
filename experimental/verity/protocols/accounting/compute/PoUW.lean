@@ -1,4 +1,4 @@
-import verity.protocols.Dataflow
+import verity.protocols.Composition
 import verity.circuits.Query
 
 namespace Verity.PoUW
@@ -32,11 +32,11 @@ variable {I : Inputs} {X : Type}
 def pouw (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message)
-    (check : List Message → Bool) : Protocol I :=
-  [challenge v [0] salt,
-   reply p witness 1 form,
-   challenge v [2] sample,
-   reply₂ p witness 1 3 opening,
-   verdict v [0,1,2,3,4] check]
+    (check : List Message → Bool) : Graph I 1 :=
+  .step (.challenge v salt) #v[0] <|
+  .step (.reply p witness form) #v[1] <|
+  .step (.challenge v sample) #v[2] <|
+  .step (.reply₂ p witness opening) #v[1,3] <|
+  .step (.test v check) #v[0,1,2,3,4] (.ret fun _ => 5)
 
 end Rounds

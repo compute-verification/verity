@@ -97,15 +97,21 @@ theorem spot_schedule (separate : p ≠ v) (witness : I p X)
     simp [empty] at h
   obtain ⟨len,agree,args,f,last⟩ := rest
   refine ⟨?_,?_,args,f,?_⟩
-  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.wire,separate,len]
-  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.wire,separate]
+  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate,len]
+  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate]
     exact agree
   · simp [List.getLast?_cons,last]
 
 theorem pouw_schedule (separate : p ≠ v) (witness : I p X)
     (salt sample : I v Message × Nat) (form : X → Message → Option Message)
-    (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
-    VerifierRounds (pouw p v witness salt sample form opening check) v [salt,sample] := by
-  refine ⟨?_,?_,_,check,rfl⟩ <;> simp [pouw,reply,reply₂,Action.wire,challenge,separate,List.dropLast]
+    (opening : X → Message → Message → Option Message) (check : List Message → Bool)
+    {g : Protocol I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
+    VerifierRounds g v [salt,sample] := by
+  change (Except.ok [challenge v [0] salt, reply p witness 1 form,
+    challenge v [2] sample, (Action.reply₂ p witness opening).wire (fun i => if i.val == 0 then 1 else 3),
+    verdict v [0,1,2,3,4] check] : Except String _) = Except.ok g at built
+  cases built
+  refine ⟨?_,?_,_,check,rfl⟩ <;>
+    simp [reply,Action.reply,Action.reply₂,Action.ofFn,Action.wire,challenge,separate,List.dropLast]
 
 end Rounds

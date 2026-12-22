@@ -2,6 +2,7 @@ import evidence.Examples.Rounds.Composition
 import verity.protocols.proof.SPOT
 import verity.protocols.proof.Normalize
 import verity.runtime.Dataflow
+import verity.protocols.accounting.Attestation
 
 /-! Control-flow test. A second sample selects one or two statements.
     The first takes one step and the second two. Each step must flip its
@@ -11,6 +12,7 @@ namespace Rounds.Examples.Batch
 open Verity
 
 inductive Input : Inputs where
+  | report : Input "A" Message
   | start : Input "P" Message
   | middle : Input "P" Unit
   | first : Input "V" Message
@@ -18,15 +20,15 @@ inductive Input : Inputs where
   | value (i j : Nat) : Input "P" Bool
   | coin (i j : Nat) : Input "V" Message
 
-private abbrev Graph := Interaction Input "P" "V"
+private abbrev Argument := Interaction Input "P" "V"
 
-private def turn (i j : Nat) : Graph (Fin 1 ⊕ Empty) (Fin 2) :=
+private def turn (i j : Nat) : Argument (Fin 1 ⊕ Empty) (Fin 2) :=
   .apply (n := 1) (.reply 1 (.value i j) fun flip xs =>
     some (if flip then (xs 0).map (!·) else xs 0)) (fun _ => .inl 0) <|
   .apply (n := 1) (.challenge (.coin i j,1)) (fun _ => .inr ()) <|
   .ret fun k => if k.val == 0 then .inl (.inr ()) else .inr ()
 
-private def argument (i : Fin 2) : Graph (Fin 1) (Fin 1) :=
+private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
   let steps := Move.scan 2 (fun _ : Fin 1 => (0 : Fin 1))
     (fun xs => some (if xs 0 == [true] then 2 else 1))
     (fun _ => 0) (fun _ => Empty.elim) (fun j => turn i j) []
@@ -38,10 +40,15 @@ private def select (xs : Fin 4 → Message) : Option (List Message) := do
   let [a,b] := xs 3 | none
   return [[false],[true],[true]].take (a.toNat + 2*b.toNat)
 
-private def graph : Graph (Fin 0) Unit :=
-  .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] <|
-    spotMap (p := "P") (v := "V") .middle (.first,1) (.second,2) 1
-      (fun _ x => some x) 2 select argument
+private def proof : Argument (Fin 1) Unit :=
+  spotMap .middle (.first,1) (.second,2) 1 (fun _ x => some x) 2 select argument
+
+private def graph : Argument (Fin 0) Unit :=
+  .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] proof
+
+private def withReport (arg : Graph Input 1) : Except String (Graph Input 0) :=
+  period "V" (Graph.source "P" .start id) (· == [true]) arg
+    [network "A" "V" .report id some (· == ·)]
 
 private def fixed := normalize graph
 private abbrev Log := List (Nat × Nat)
@@ -49,7 +56,7 @@ private abbrev Test := StateT (Log × Log) (Except String)
 
 private def provider (size : Nat) (changed : Option (Nat × Nat)) : Provider Input Test :=
   fun {_ _} request => match request with
-    | .start => pure (some [true])
+    | .report | .start => pure (some [true])
     | .first => pure (some [false])
     | .middle => pure (some ())
     | .second => pure (some [size.testBit 0, size.testBit 1])
@@ -63,7 +70,19 @@ private def provider (size : Nat) (changed : Option (Nat × Nat)) : Provider Inp
 private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Unit := do
   let provide : Provider Input Test := provider size changed
   let (out, (direct,coins)) ← (runFlow graph Move.action provide (fun _ _ => pure ()) Fin.elim0).run ([],[])
+  -- Embed the live argument in a multi-party graph. The attester
+  -- never learns which arm ran. Only the argument needs normalization.
+  let .ok live := withReport (proof.mapOps Move.action) | throw "live period"
+  if (lower live).toOption.isSome then throw "scheduled an unresolved branch"
+  let deliver := fun (parties : List Party) (_ : Option Bool) => (do
+    if parties.contains "A" then throw "attester learned a sampling decision" : Test Unit)
+  let (answer,inputs) ← (runFlow live (fun op => op) provide deliver Fin.elim0).run ([],[])
+  unless answer () == out () && inputs == (direct,coins) do throw "live period disagreed"
+  let .ok prepared := Graph.ofRounds 1 (normalize proof).protocol | throw "fixed argument"
+  let .ok scheduled := (withReport prepared).bind lower | throw "fixed period"
+  let (periodResult,requests) ← (scheduled.results provide).run ([],[])
   let (ys, (replies,issued)) ← (fixed.protocol.results provide).run ([],[])
+  unless periodResult == ys && requests == (replies,issued) do throw "fixed period disagreed"
   let .ok wrapped := hide "P" "V" fixed.protocol (fixed.verifierRounds (by decide))
     (fun _ m => m) (disclose "P") | throw "recursion rejected batch"
   let (recursive,log) ← (wrapped.results provide).run ([],[])
@@ -90,6 +109,6 @@ def exercise : IO Unit := do
   let forged : Protocol Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
   unless ((forged.results (provider 1 none)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
     throw (IO.userError "forged padding")
-  IO.println "SPOT map and scan passed 20 cases plus a forged inactive reply"
+  IO.println "SPOT map and scan passed 20 cases inside live and fixed periods plus a forged inactive reply"
 
 end Rounds.Examples.Batch

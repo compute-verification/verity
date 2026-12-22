@@ -13,25 +13,40 @@ structure Action (I : Inputs) (n : Nat) where
   party : Party
   {α : Type}
   privateInput : PrivateInput I party α
-  function : α → (Fin n → Message) → Option Message
+  function : α → List Message → Option Message
+
+/-- In a protocol graph the inputs are numbered locally. There is one result,
+    which the parent can use without naming any of the child's rounds. -/
+abbrev Graph (I : Inputs) (n : Nat) := Dataflow (Action I) (Fin n) Unit
 
 def Action.wire (a : Action I n) (args : Fin n → Nat) : Round I :=
-  ⟨a.party, List.ofFn args, a.privateInput, fun x xs =>
-    if h : xs.length = n then a.function x fun i => xs[i.val]'(by omega)
-    else none, false⟩
+  ⟨a.party, List.ofFn args, a.privateInput, a.function, false⟩
 
-/-- A reply to one earlier message. -/
+def Action.ofFn (p : Party) (input : PrivateInput I p X)
+    (f : X → (Fin n → Message) → Option Message) : Action I n :=
+  ⟨p,input,fun x xs =>
+    if h : xs.length = n then f x fun i => xs[i.val]'(by omega) else none⟩
+
+def Action.source (p : Party) (request : I p X) (f : X → Message) : Action I 0 :=
+  ⟨p,.ask request,fun x _ => some (f x)⟩
+
+def Action.challenge (v : Party) (slot : I v Message × Nat) : Action I 1 :=
+  ⟨v,.ask slot.1,fun bits _ => if bits.length = slot.2 then some bits else none⟩
+
+def Action.reply (p : Party) (request : I p X)
+    (f : X → Message → Option Message) : Action I 1 :=
+  .ofFn p (.ask request) fun x xs => f x (xs 0)
+
+def Action.reply₂ (p : Party) (request : I p X)
+    (f : X → Message → Message → Option Message) : Action I 2 :=
+  .ofFn p (.ask request) fun x xs => f x (xs 0) (xs 1)
+
+def Action.test (v : Party) (f : List Message → Bool) : Action I n :=
+  ⟨v,.none,fun _ xs => some [f xs]⟩
+
 def reply (p : Party) (request : I p X) (fromId : Nat)
     (f : X → Message → Option Message) : Round I :=
-  let a : Action I 1 := ⟨p, .ask request, fun x xs => f x (xs 0)⟩
-  a.wire fun _ => fromId
-
-/-- Preserve the order of the two arguments even when both refer to
-    the same message. -/
-def reply₂ (p : Party) (request : I p X) (first second : Nat)
-    (f : X → Message → Message → Option Message) : Round I :=
-  let a : Action I 2 := ⟨p, .ask request, fun x xs => f x (xs 0) (xs 1)⟩
-  a.wire fun i => if i.val == 0 then first else second
+  (Action.reply p request f).wire fun _ => fromId
 
 end Rounds
 
@@ -102,9 +117,9 @@ def Move.sized (width : Nat) (m : Message) : Option Message :=
 
 /-- Ordinary selected-arm execution, before reserving any messages. -/
 def Move.action : Move I p v n → Action I n
-  | .reply w req f => ⟨p,.ask req,fun x args => (f x args).bind (sized w)⟩
+  | .reply w req f => .ofFn p (.ask req) fun x args => (f x args).bind (sized w)
   | .challenge (req,w) => ⟨v,.ask req,fun r _ => sized w r⟩
-  | .compute f => ⟨v,.none,fun _ args => some (f args)⟩
+  | .compute f => .ofFn v .none fun _ args => some (f args)
 
 /-- A two-party protocol with replayable control flow. Public computations
     use only messages already fixed in the inner interaction. -/

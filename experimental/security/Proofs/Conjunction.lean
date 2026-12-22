@@ -5,6 +5,23 @@ import verity.protocols.Verity
 /-! The component error events can refer to their own verdicts in the
     combined run. No assumptions about independent challenges or aborts. -/
 set_option autoImplicit false
+-- Specification of the final verifier decision in a scheduled history.
+namespace Rounds.Protocol
+variable {I : Inputs}
+
+def allOf (v : Party) (ids : List Nat) : Round I :=
+  ⟨v,ids,.none,fun _ => andBits,true⟩
+
+/-- Combining another party's outputs would release them. Such a
+    disclosure must be explicit in the parent. In an open protocol,
+    the first n indices belong to the parent. -/
+def conjunction (g : Protocol I) (v : Party) (n := 0) : Except String (Protocol I) := do
+  unless g.valid n && !g.outputs.isEmpty do throw "expected verdicts"
+  unless g.all (fun r => !r.output || r.party == v) do throw "private output"
+  return g.unmark ++ [allOf v (g.outputs.map (n + ·))]
+
+end Rounds.Protocol
+
 namespace Verity.Properties
 open Rounds (Party Inputs Protocol Round)
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}

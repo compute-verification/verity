@@ -8,6 +8,51 @@ namespace Rounds
 variable {I : Inputs} {gs : List (Protocol I)} {g a b : Protocol I}
   {n k i : Nat} {r : Round I}
 
+/-- One turn per child, skipping finished children. Each entry retains
+    its child's index and local round number until routing is complete. -/
+def weave (children : List (Protocol I)) :=
+  let lengths := 0 :: children.map List.length
+  let rows := (children.map List.toArray).zipIdx
+  (List.range (lengths.max (by simp [lengths]))).flatMap fun i =>
+    rows.filterMap fun (g,k) => g[i]?.map fun r => ((k,i),r)
+
+/-- Place a child's reference. The first n indices are parent inputs. -/
+def place (order : List ((Nat × Nat) × Round I)) (n k i : Nat) :=
+  if i < n then i else n + order.findIdx fun entry => entry.1 == (k,i-n)
+
+def routed (order : List ((Nat × Nat) × Round I)) (n : Nat) :=
+  order.map fun ((k,_),r) => r.reindex (place order n k)
+
+def interleave (children : List (Protocol I)) (n := 0) : Except String (Protocol I) := do
+  unless children.all (fun g => g.valid n) do throw "invalid child inputs"
+  return routed (weave children) n
+
+namespace Protocol
+
+/-- Plug labelled outputs into a child's input positions, in order. -/
+def plug (a : Protocol I) (n : Nat) (i : Nat) :=
+  if i < n then (a.outputs[i]?).getD 0 else a.length + (i - n)
+
+/-- Plug the labelled outputs of a into the first n inputs of b, in order. -/
+def connect (a : Protocol I) (n : Nat) (b : Protocol I) : Except String (Protocol I) := do
+  unless a.valid && b.valid n && a.outputs.length == n do throw "incompatible inputs"
+  return a.unmark ++ b.map (·.reindex (a.plug n))
+
+end Protocol
+
+/-- Reference layout for projecting a scheduled period onto each child. -/
+def components (v : Party) (policy : Message → Bool)
+    (proof : Protocol I) (accounting : List (Protocol I)) : List (Protocol I) :=
+  [verdict (I := I) v [0] (fun xs => xs.head?.any policy)] :: proof :: accounting
+
+/-- Each child sees one common declaration at index zero. -/
+def checks (v : Party) (declaration : Protocol I) (policy : Message → Bool)
+    (proof : Protocol I) (accounting : List (Protocol I)) : Except String (Protocol I) := do
+  let children := components v policy proof accounting
+  unless children.all (fun child => (Protocol.outputs child).length == 1) do throw "expected one verdict per child"
+  let body ← interleave children 1
+  declaration.connect 1 body
+
 private theorem woven (child : gs[k]? = some g) (localRound : g[i]? = some r) :
     ((k,i),r) ∈ weave gs := by
   obtain ⟨lt,_⟩ := List.getElem?_eq_some_iff.mp localRound

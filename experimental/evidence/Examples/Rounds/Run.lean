@@ -40,6 +40,13 @@ private def supply (x : Recording) : Provider Input (Except String) :=
 private def resultIs (g : Protocol Input) (x : Recording) (b : Bool) :=
   (g.results (supply x)).toOption == some [some [b]]
 
+-- Compare the graph with the single verifier output of the flat runtime.
+private def agrees (graph : Graph Input 0) (g : Protocol Input) (x : Recording) : Bool :=
+  let direct := runFlow graph (fun op => op) (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0
+  match direct, g.results (supply x) with
+  | .ok out, .ok [verdict] => out () == verdict
+  | _, _ => false
+
 -- Execute each party's projection and compare the complete history.
 private def projects (g : Protocol Input) : Bool := Id.run do
   let actions := ["P","V","A","N"].flatMap g.project
@@ -69,7 +76,9 @@ private def check (label : String) (ok : Bool) : IO Unit := do
 
 private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
 
-private def exercise (label : String) (argument g : Protocol Input) : IO Unit := do
+private def exercise (label : String) (argument : Graph Input 1) (g : Protocol Input) : IO Unit := do
+  let .ok graph := combinedGraph argument | throw (IO.userError "period graph")
+  check s!"{label} graph" (agrees graph g {} && agrees graph g {clock := Store.lateReceipt})
   check s!"{label} projection" (projects g)
   check s!"{label} honest samples" (samples fun x => resultIs g x true)
   -- Change Y[0] and the corresponding network recording. Either sample
@@ -88,15 +97,16 @@ def _root_.main : IO Unit := do
   Rounds.Examples.Private.exercise
   let .ok g := combined | throw (IO.userError "direct build")
   let .ok f := wrapped | throw (IO.userError "recursion")
-  let .ok q := combined f | throw (IO.userError "recursive build")
-  exercise "direct" proof g
-  exercise "recursive" f q
+  let .ok recursive := Graph.ofRounds 1 f | throw (IO.userError "recursive graph")
+  let .ok q := combined recursive | throw (IO.userError "recursive build")
+  exercise "direct" proofGraph g
+  exercise "recursive" recursive q
 
   -- Same proof and PoUW checks. A changed dependency map alone
   -- invalidates accounting, even when it names the same set of tiles.
   let shifted := { design with stageOne := fun i => [i + 1] }
   let .ok c := computeAccounting "V" work recognise shifted target | throw (IO.userError "shifted batch")
-  let .ok moved := period (I := Input) "V" (source "P" .witness roots) permitted proof [c]
+  let .ok moved := (period (I := Input) "V" (Graph.source "P" .witness roots) permitted proofGraph [c]).bind lower
     | throw (IO.userError "shifted period")
   check "changed dependencies" (resultIs moved {} false)
 
@@ -133,7 +143,7 @@ def _root_.main : IO Unit := do
   -- Two of eight SPOT pairs see an error.
   let changeTwo := fun x => (changedOutput x).modify 144 (!·)
   let .ok accounting := compute | throw (IO.userError "compute accounting")
-  let .ok run := period (I := Input) "V" (source "P" .witness changeTwo) permitted proof [accounting]
+  let .ok run := (period (I := Input) "V" (Graph.source "P" .witness changeTwo) permitted proofGraph [accounting]).bind lower
     | throw (IO.userError "sampling period")
   let pairs := (List.finRange 4).flatMap fun i => [false,true].map fun k =>
     ({stageOne := i, stageTwo := k, tile := 3} : Recording)
@@ -143,7 +153,9 @@ def _root_.main : IO Unit := do
   -- The first proof frame is malformed or absent. All other branches finish.
   for frame in [some [true],none] do
     let broken := proof.modify 3 (fun _ => ⟨"P",[1,3],.none,fun _ _ => frame,false⟩)
-    let .ok branch := combined broken | throw (IO.userError "broken proof build")
+    let .ok graph := (Graph.ofRounds 1 broken).bind (fun a => combinedGraph a) | throw (IO.userError "broken proof graph")
+    let .ok branch := lower graph | throw (IO.userError "broken proof schedule")
+    check "aborted graph" (agrees graph branch {})
     let replies ← IO.ofExcept (branch.run (supply {}))
     let verdict := frame.map fun _ => [false]
     check "independent branches" (

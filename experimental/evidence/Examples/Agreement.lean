@@ -77,7 +77,9 @@ def direct : Protocol Input := combined.toOption.get (by with_unfolding_all rfl)
 /-- Positions here belong to the children. The compiler supplies their
     locations in the joint history. Each child reads the declaration at 0. -/
 private def initial := source (I := Input) "P" .witness roots
-private def labelled := audits.toOption.get (by with_unfolding_all rfl)
+private def schedules := audits.bind fun gs =>
+  gs.mapM fun (name,g) => (lower g).map fun rs => (name,rs)
+private def labelled := schedules.toOption.get (by with_unfolding_all rfl)
 private def checksList := labelled.map Prod.snd
 private def auditIndex (name : String) := 2 + (labelled.map Prod.fst).idxOf name
 private def parts := components "V" permitted proof checksList
@@ -90,7 +92,9 @@ def memoryAt := atChild (auditIndex "memory")
 def linkAt := atChild (auditIndex "network")
 
 -- The two memory checks share a single attester input under the declaration.
-private def probe (k i : Nat) := memoryAt (1 + place (weave [space,bandwidth]) 1 k i)
+private def probe (k i : Nat) :=
+  let children := [(lower space).toOption.get (by rfl), (lower bandwidth).toOption.get (by rfl)]
+  memoryAt (1 + place (weave children) 1 k i)
 def readAt := probe 0
 def passAt := probe 1
 
@@ -146,6 +150,12 @@ def decisionRound := body.length
 
 theorem decisionIndex : decision direct "P" "V" 0 = some decisionRound := by with_unfolding_all rfl
 
+/-- The emitted rounds satisfy the layout premise of period_sound.
+    This compares the entire schedule, including dependency order and private requests. -/
+theorem directLayout : ∃ g, checks "V" initial permitted proof checksList = .ok g ∧
+    g.conjunction "V" = .ok direct := by
+  exact ⟨body, by with_unfolding_all rfl, by with_unfolding_all rfl⟩
+
 set_option maxRecDepth 2048 in
 /-- Follow the verdict to each child in the same play. An interleaving
     changes the physical positions without changing the local claims. -/
@@ -153,8 +163,7 @@ theorem agreement {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k
     (P : Program Op n) (t : RunInputs Input n)
     (yes : (observe eval direct "P" "V" 0 P t).verdict = some true) :
     ∃ m d, Checks t m d := by
-  have built : checks "V" initial permitted proof checksList = .ok body := by with_unfolding_all rfl
-  have joined : body.conjunction "V" = .ok direct := by with_unfolding_all rfl
+  obtain ⟨_,built,joined⟩ := directLayout
   obtain ⟨m,ran,all⟩ := children_true built joined eval P t yes
   have v : ("V" : Party) ≠ "P" := by decide
   have top (k i : Nat) (out : (parts[k]?).any (fun g => g.outputs.contains i) = true) :
@@ -162,9 +171,9 @@ theorem agreement {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k
     obtain ⟨g,h,mem⟩ := (Option.any_eq_true ..).mp out
     exact all h i (List.contains_iff_mem.mp mem)
   have computeOk := conjuncts t ran v (ids := [workAt 5,workAt 6]) (label := false)
-    (by with_unfolding_all rfl) (top (auditIndex "compute") 6 (by decide))
+    (by with_unfolding_all rfl) (top (auditIndex "compute") 6 (by with_unfolding_all rfl))
   have memoryOk := conjuncts t ran v (ids := [passAt 6,readAt 8,memoryAt 16]) (label := false)
-    (by with_unfolding_all rfl) (top (auditIndex "memory") 16 (by decide))
+    (by with_unfolding_all rfl) (top (auditIndex "memory") 16 (by with_unfolding_all rfl))
   obtain ⟨d,read,h⟩ := checked t ran v (select := readCommitments) (check := checkFrames)
     (d := 0) (ids := [spotAt 1,spotAt 2,spotAt 3,spotAt 4,spotAt 5]) (label := false)
     (by with_unfolding_all rfl) (top 1 5 (by decide))
@@ -173,32 +182,32 @@ theorem agreement {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k
       (ok : m[i]?.join = some [true]) : passes m ids (f d) :=
     (checked t ran v wire).at_input read ok
   have pass := conjuncts t ran v (ids := [passAt 5]) (label := false)
-    (by with_unfolding_all rfl) (memoryOk (passAt 6) (by decide))
+    (by with_unfolding_all rfl) (memoryOk (passAt 6) (by simp))
   have probes := conjuncts t ran v (ids := [readAt 7]) (label := false)
-    (by with_unfolding_all rfl) (memoryOk (readAt 8) (by decide))
+    (by with_unfolding_all rfl) (memoryOk (readAt 8) (by simp))
   have reads := conjuncts t ran (by decide : ("A" : Party) ≠ "P") (ids := [readAt 3,readAt 6]) (label := false)
-    (by with_unfolding_all rfl) (probes (readAt 7) (by decide))
+    (by with_unfolding_all rfl) (probes (readAt 7) (by simp))
   obtain ⟨_,args,ok⟩ := atD (memoryAt 16) [memoryAt 1] (fun s xs => xs == [storeRoots s])
-    (by with_unfolding_all rfl) (memoryOk (memoryAt 16) (by decide))
+    (by with_unfolding_all rfl) (memoryOk (memoryAt 16) (by simp))
   have storeRead : m[memoryAt 1]?.join.bind readStore = some (operands d) := by
     rw [singleton args ok]
     exact same_store d
   refine ⟨m,d,ran,read,h,atD (workAt 5) [workAt 1,workAt 2,workAt 3,workAt 4] (checkWork batch.positions)
-    (by with_unfolding_all rfl) (computeOk (workAt 5) (by decide)),?_,?_,storeRead,
-    measured t ran storeRead (readAt 3) (.read 0) [readAt 1,readAt 2] (checkRead 0) (by with_unfolding_all rfl) (reads (readAt 3) (by decide)),
-    measured t ran storeRead (readAt 6) (.read 1) [readAt 4,readAt 5] (checkRead 1) (by with_unfolding_all rfl) (reads (readAt 6) (by decide)),
-    measured t ran storeRead (passAt 5) .pass [passAt 1,passAt 2,passAt 3,passAt 4] checkPass (by with_unfolding_all rfl) (pass (passAt 5) (by decide)),?_⟩
+    (by with_unfolding_all rfl) (computeOk (workAt 5) (by simp)),?_,?_,storeRead,
+    measured t ran storeRead (readAt 3) (.read 0) [readAt 1,readAt 2] (checkRead 0) (by with_unfolding_all rfl) (reads (readAt 3) (by simp)),
+    measured t ran storeRead (readAt 6) (.read 1) [readAt 4,readAt 5] (checkRead 1) (by with_unfolding_all rfl) (reads (readAt 6) (by simp)),
+    measured t ran storeRead (passAt 5) .pass [passAt 1,passAt 2,passAt 3,passAt 4] checkPass (by with_unfolding_all rfl) (pass (passAt 5) (by simp)),?_⟩
   · obtain ⟨_,_,valid⟩ := policy_true built joined t ran v (top 0 0 (by decide))
     exact Verity.Properties.policy circuit _ _ 4 2 (Bool.and_eq_true_iff.mp valid).2
   · obtain ⟨_,args,ok⟩ := atD (regAt 2) [regAt 1] (fun s xs => xs == [registered s])
-      (by with_unfolding_all rfl) (top (auditIndex "registration") 1 (by decide))
+      (by with_unfolding_all rfl) (top (auditIndex "registration") 1 (by with_unfolding_all rfl))
     obtain ⟨reg,got,_,_,sent⟩ := supplied t ran v (req := Input.registration)
       (ids := []) (label := false) (f := fun reg _ => some (right reg))
       (by with_unfolding_all rfl) (singleton args ok)
     exact ⟨reg,got,pinnedInputs d reg (Option.some.inj sent)⟩
   · obtain ⟨xs,args,ok⟩ := atD (linkAt 2) [linkAt 1] (fun s xs => match xs with
         | [r] => checkTraffic s r
-        | _ => false) (by with_unfolding_all rfl) (top (auditIndex "network") 1 (by decide))
+        | _ => false) (by with_unfolding_all rfl) (top (auditIndex "network") 1 (by with_unfolding_all rfl))
     cases e : m[linkAt 1]?.join <;> simp [List.mapM_cons,e] at args
     subst xs
     obtain ⟨obs,got,_,_,sent⟩ := supplied t ran (by decide : ("N" : Party) ≠ "P")

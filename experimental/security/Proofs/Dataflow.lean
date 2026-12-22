@@ -81,11 +81,16 @@ theorem foldM_plug (p : Dataflow Op I J) (q : Dataflow Op (I ⊕ J) O) (x : I �
     funext i
     cases i <;> rfl
 
-theorem foldM_scan (p : Dataflow Op (S ⊕ X) (S ⊕ Y)) (n : Nat) (x : Batch S n X → V) :
-    (p.scan n).foldM perform choose x = iterateM (fun _ => p.foldM perform choose) x := by
-  simp only [scan,scanIndexed,foldM]
+theorem foldM_scanIndexed {n : Nat} (p : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y))
+    (x : Batch S n X → V) :
+    (scanIndexed p).foldM perform choose x = iterateM (fun i => (p i).foldM perform choose) x := by
+  simp only [scanIndexed,foldM]
   have eq : ∀ y : Batch S n Y → V, Sum.elim x y ∘ Sum.inr = y := fun _ => rfl
   simp only [eq,Function.comp_id,bind_pure]
+
+theorem foldM_scan (p : Dataflow Op (S ⊕ X) (S ⊕ Y)) (n : Nat) (x : Batch S n X → V) :
+    (p.scan n).foldM perform choose x = iterateM (fun _ => p.foldM perform choose) x :=
+  foldM_scanIndexed perform choose (fun _ => p) x
 
 section Pure
 private theorem bind_id {α β : Type} (x : Id α) (f : α → Id β) : (x >>= f) = f x := rfl
@@ -116,7 +121,7 @@ private theorem no_carry (f : (Empty ⊕ X → V) → (Empty ⊕ Y → V))
 /-- Every output uses only the corresponding item's inputs. -/
 theorem foldM_map (p : Dataflow Op X Y) (n : Nat) (x : Fin n × X → V) (i : Fin n) (y : Y) :
     (p.map n).foldM (m := Id) eval choose x (i,y) = p.foldM (m := Id) eval choose (fun a => x (i,a)) y := by
-  simp only [bind_id,pure_id,map,foldM_plug,foldM_rewire,foldM_scan,foldM,Function.comp_apply,
+  simp only [bind_id,pure_id,map,mapIndexed,foldM_plug,foldM_rewire,foldM_scanIndexed,foldM,Function.comp_apply,
     Sum.elim_inr,no_carry,id_eq]
   rfl
 

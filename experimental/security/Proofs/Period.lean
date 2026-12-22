@@ -64,7 +64,8 @@ theorem period_sound {Seed : Type} (p v : Party)
     (declaration : Rounds.Protocol I) (policy : Rounds.Message → Bool)
     (proof : Rounds.Protocol I) (accounting : List (Rounds.Protocol I))
     {a : Rounds.Protocol I}
-    (built : Rounds.period v declaration policy proof accounting = .ok a)
+    (built : ∃ body, Rounds.checks v declaration policy proof accounting = .ok body ∧
+      body.conjunction v = .ok a)
     (P : Program Op n) (runs : List Seed) (inputs : Seed → RunInputs I n)
     (claim : Nat → Computation Op → Rounds.Message → Prop)
     (error : Nat → Nat) (feasible target : Computation Op → Prop) (missing : Nat) :
@@ -86,36 +87,31 @@ theorem period_sound {Seed : Type} (p v : Party)
       (fun o => ¬witnessed target o)
       (fun event => hits runs event ≤ missing + (ids.map error).sum) := by
   intro run parts ids child one fits unmatched fail sufficient
-  unfold Rounds.period at built
-  cases children : Rounds.checks v declaration policy proof accounting with
-  | error => rw [children] at built; contradiction
-  | ok g =>
-    rw [children] at built
-    have joined : g.conjunction v = .ok a := built
-    have bound := composition runs ids one claim error (fun d => policy d = true)
-      feasible target sufficient fail
-    refine Nat.le_trans (hits.split runs ?_) (Nat.add_le_add unmatched bound)
-    intro r bad
-    cases actual : (run r).actual with
-    | none => exact .inl ⟨bad.1,rfl⟩
-    | some c =>
-      apply Or.inr
-      obtain ⟨m,ran,agree⟩ := children_true children joined eval P (inputs r) bad.1
-      have other : v ≠ p := by
-        obtain ⟨_,_,which,_⟩ := positive eval P (inputs r) bad.1
-        intro eq
-        simp [decision,eq,guard] at which
-        contradiction
-      have atPolicy := agree (k := 0) (g := [Rounds.verdict v [0] (fun xs => xs.head?.any policy)])
-        rfl 0 (by simp [Rounds.Protocol.outputs,Rounds.verdict])
-      obtain ⟨d,read,ok⟩ := policy_true children joined (inputs r) ran other atPolicy
-      refine ⟨c,d,fits r c actual,ok,?_,fun meets => bad.2 ⟨c,actual,meets⟩⟩
-      intro i mem
-      have lt : i < parts.length := by
-        obtain ⟨j,hj,rfl⟩ := List.mem_map.mp mem
-        simpa [parts,Rounds.components] using List.mem_range.mp hj
-      exact ⟨m,ran,actual,read,parts[i],List.getElem?_eq_getElem lt,
-        agree (List.getElem?_eq_getElem lt)⟩
+  obtain ⟨g,children,joined⟩ := built
+  have bound := composition runs ids one claim error (fun d => policy d = true)
+    feasible target sufficient fail
+  refine Nat.le_trans (hits.split runs ?_) (Nat.add_le_add unmatched bound)
+  intro r bad
+  cases actual : (run r).actual with
+  | none => exact .inl ⟨bad.1,rfl⟩
+  | some c =>
+    apply Or.inr
+    obtain ⟨m,ran,agree⟩ := children_true children joined eval P (inputs r) bad.1
+    have other : v ≠ p := by
+      obtain ⟨_,_,which,_⟩ := positive eval P (inputs r) bad.1
+      intro eq
+      simp [decision,eq,guard] at which
+      contradiction
+    have atPolicy := agree (k := 0) (g := [Rounds.verdict v [0] (fun xs => xs.head?.any policy)])
+      rfl 0 (by simp [Rounds.Protocol.outputs,Rounds.verdict])
+    obtain ⟨d,read,ok⟩ := policy_true children joined (inputs r) ran other atPolicy
+    refine ⟨c,d,fits r c actual,ok,?_,fun meets => bad.2 ⟨c,actual,meets⟩⟩
+    intro i mem
+    have lt : i < parts.length := by
+      obtain ⟨j,hj,rfl⟩ := List.mem_map.mp mem
+      simpa [parts,Rounds.components] using List.mem_range.mp hj
+    exact ⟨m,ran,actual,read,parts[i],List.getElem?_eq_getElem lt,
+      agree (List.getElem?_eq_getElem lt)⟩
 
 /-- Fix one prover and one schedule. W indexes the comparison family.
     Runs carry the verifier weights and may repeat indices. Even a
