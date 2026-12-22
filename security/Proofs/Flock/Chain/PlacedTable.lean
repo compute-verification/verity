@@ -184,6 +184,10 @@ structure Parsed (t : Table) (st : Stmt) : Prop where
   empty : PaddingEmpty st.c
   /-- a returned word is no input of the unit -/
   computed : OutputsComputed st.c
+  /-- the instances are the units of the sample the statement's header names, of its population -/
+  sample : ∃ d D, _root_.Flock.J.get st.pub.header "unit_draw" "public file" = .ok d ∧
+    _root_.Flock.Draw.UnitSample.ofJson d = .ok D ∧ t.ids = D.units.toList ∧ t.population = D.population ∧
+    D.closure.isEmpty = true
   /-- every row is a plain word row -/
   v1 : ∀ p ∈ st.c.ports.toList, p.v2 = false
   /-- the commitments are the public file's digests, a row's own, one per port of each instance -/
@@ -204,8 +208,8 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
   dsimp only at h
   rcases hp : st.pub.population with _ | ⟨population, a, b⟩ <;> rw [hp] at h <;> dsimp only at h
   · cases h
-  obtain ⟨draw, -, h⟩ := except_bind_ok h
-  obtain ⟨sample, -, h⟩ := except_bind_ok h
+  obtain ⟨draw, hdraw, h⟩ := except_bind_ok h
+  obtain ⟨sample, hsample, h⟩ := except_bind_ok h
   obtain ⟨hc1, h⟩ := ite_else_throw h
   obtain ⟨hc0, h⟩ := ite_else_throw h
   obtain ⟨hc2, h⟩ := ite_else_throw h
@@ -325,7 +329,7 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
                       computed := fun u hu r hlo hhi => ?_ },
            group := h1, nodup := hnodup, sampled := hlen, leaves := fun u hu j hj hl => ?_, inputs := rfl,
            rows := ⟨?_, fun q hq => ?_⟩, output := ?_, returns := ?_, empty := ?_, computed := hcomp,
-           v1 := fun p hp => ?_, commitments := ⟨rfl, hc3.2, hc4.2⟩ }
+           sample := ⟨draw, sample, hdraw, hsample, rfl, hc1.1.2.symm, hc1.1.1⟩, v1 := fun p hp => ?_, commitments := ⟨rfl, hc3.2, hc4.2⟩ }
   · rw [← hword] at hr
     show (if r < st.c.unit.inWords * 128 then _ else _) = _
     rw [ite_eq_left hr, hget u hu, source_get C h1 hnd hu hr]
