@@ -1,3 +1,4 @@
+import Proofs.Flock.Argument.Statement.Bytes
 import Proofs.Flock.Argument.Run.Sound
 import Proofs.Flock.Claims.Complete.Json.Decode
 import Proofs.Flock.Claims.Complete.Json.Stmt
@@ -336,12 +337,6 @@ open FlockSoundness.Discharge.Exec (decodeWithK_points decodeWithK_roundsWF deco
 open Rounds (mapM_get)
 
 variable {s : Setting}
-
-theorem extract_extract' {B : ByteArray} {a e c d : ℕ} (he : e ≤ B.size) (h : a + d ≤ e) :
-    (B.extract a e).extract c d = B.extract (a + c) (a + d) := by
-  apply ByteArray.ext_getElem (by simp only [ByteArray.size_extract]; omega)
-  intro p h1 h2
-  simp only [ByteArray.getElem_extract, Nat.add_assoc]
 
 theorem chunk_extract {B : ByteArray} {a e i : ℕ} (he : e ≤ B.size) (h : 16 * a + (16 * i + 16) ≤ e) :
     chunk (B.extract (16 * a) e) i = chunk B (a + i) := by

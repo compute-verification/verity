@@ -1,6 +1,6 @@
 import Proofs.Flock.Argument.Statement.Sample
 import Proofs.Flock.Argument.Statement.Premises
-import Proofs.Flock.Argument.Run.Record
+import Proofs.Flock.Argument.Statement.Bytes
 import evidence.Constructions.Flock.Spot
 import evidence.Constructions.Flock.Reading
 
