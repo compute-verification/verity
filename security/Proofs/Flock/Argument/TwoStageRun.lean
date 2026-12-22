@@ -1101,4 +1101,47 @@ theorem firstOf_glue {s : Setting} {sch : Schedule} (hs : s.schedule = sch) (hp 
 
 end Coins
 
+/-! ## A fibre's count as a rate -/
+
+section Rate
+
+open Classical
+
+/-- **The count of an event over a layout's joint experiment is the sum over blocks and children of its
+probability over the trials**, as a rate. -/
+theorem hits_joint {Op' : ℕ → Type} {D : CircuitDescription Op'} (Lr : PortLayout D) {T : Type} [Fintype T]
+    [Nonempty T] (pos : 0 < Lr.blocks * Lr.children) (acc : (Fin Lr.blocks × Fin Lr.children) × T → Prop) :
+    (hits (Lr.design.joint (trials (id : T → T))) acc : ℝ) / (Lr.design.joint (trials (id : T → T))).length =
+      (∑ a, ∑ k, Claims.Pr fun t : T => acc ((a, k), t)) / (Lr.blocks * Lr.children : ℕ) := by
+  have card : (0 : ℝ) < Fintype.card T := by exact_mod_cast Fintype.card_pos
+  have each : ∀ w : Fin Lr.blocks × Fin Lr.children,
+      (hits (trials (id : T → T)) (fun t => acc (w, t)) : ℝ) = Fintype.card T * Claims.Pr fun t : T => acc (w, t) := by
+    intro w
+    rw [hits_trials, Claims.Pr_eq_sum]
+    field_simp
+    rfl
+  have len : (Lr.design.joint (trials (id : T → T))).length = Lr.blocks * Lr.children * Fintype.card T := by
+    rw [SPOT.SamplingDesign.joint_length, trials_length]
+    simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
+  have count : (hits (Lr.design.joint (trials (id : T → T))) acc : ℝ) =
+      Fintype.card T * ∑ a, ∑ k, Claims.Pr fun t : T => acc ((a, k), t) := by
+    unfold SPOT.SamplingDesign.joint
+    rw [hits.rows]
+    have flat : ∀ (l : List (Fin Lr.blocks)) (m : Fin Lr.blocks → List ℝ),
+        (l.flatMap m).sum = (l.map fun a => (m a).sum).sum := by
+      intro l m
+      induction l with
+      | nil => rfl
+      | cons a l ih => simp [List.flatMap_cons, ih]
+    simp only [SPOT.SamplingDesign.pairs, PortLayout.design, List.map_flatMap, List.map_map,
+      Function.comp_def, Nat.cast_list_sum, each, Fin.sum_univ_def]
+    rw [flat]
+    simp only [List.sum_map_mul_left]
+  have posr : (0 : ℝ) < (Lr.blocks * Lr.children : ℕ) := by exact_mod_cast pos
+  rw [count, len]
+  push_cast
+  field_simp
+
+end Rate
+
 end FlockArgument
