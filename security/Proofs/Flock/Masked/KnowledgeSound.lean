@@ -27,22 +27,16 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundnes
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K] {mPts : ℕ}
 variable {D Sl : Type} [Inhabited D] [Inhabited Sl]
 
-theorem Game.All.map {α β : Type} {p : β → Prop} (f : α → β) : ∀ {g : Game α}, Game.All (fun a => p (f a)) g →
-    Game.All p (g.map f)
-  | .ret _, h => h
-  | .send _ k, h => fun m => Game.All.map f (g := k m) (h m)
-  | @Game.coin _ _ _ _ k, h => fun c => Game.All.map f (g := k c) (h c)
-
 omit [Fintype K] in
 /-- Every output of the table after its witness cap carries that cap. -/
-theorem maskedTable_cap (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (cap₀ : Cap D) :
-    Game.All (fun outs : List (OutZC F D Sl) => (outs.getD 0 dfltOutZC).cap₀ = cap₀)
-      (sessAtZ [] [] (tabAfterZC A Hs T cap₀)) := by
-  intro pts
-  simp only [List.map_nil, List.nil_append, batch, Unambiguity.interleave_ret_right]
-  refine Game.All.map _ (Game.All.map _ ?_)
-  refine Game.All.bind (fun pend => ?_) _
-  intro os
+theorem maskedTable_cap (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (cap₀ : Cap D)
+    (outs : List (OutZC F D Sl)) (h : Reaches (sessAtZ [] [] (tabAfterZC A Hs T cap₀)) outs) :
+    (outs.getD 0 dfltOutZC).cap₀ = cap₀ := by
+  obtain ⟨pts, h⟩ := h
+  simp only [List.map_nil, List.nil_append, batch, Unambiguity.interleave_ret_right] at h
+  obtain ⟨pair, hpair, rfl⟩ := Unambiguity.reaches_map.1 h
+  obtain ⟨out, hout, rfl⟩ := Unambiguity.reaches_map.1 hpair
+  obtain ⟨pend, -, os, rfl⟩ := reaches_bind hout
   rfl
 
 /-- The level-0 oracle the reruns' verifying openings fill, under the witness cap the first transcript carries. -/
@@ -80,15 +74,16 @@ theorem rerun_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : T
       (knowledgeError A Hs T runs) := by
   have h : RerunSound (maskedTable A Hs T) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
       (fun C₀ => T.Committed A C₀) (filledOracle Hs T) runs (knowledgeError A Hs T runs) := by
-    refine rerunSound_of_joint (fun caps : Fin 1 → Cap D => sessAtZ [] [] (tabAfterZC A Hs T (caps 0)))
-      (fun outs => (outs.getD 0 dfltOutZC).accepted = true) (fun C₀ => T.Committed A C₀)
-      (fun caps bs => T.Committed A (extractTableZ Hs T 0 (caps 0) bs)) (filledOracle Hs T) runs _
-      (fun σ ts hgood => ?_) (fun σ => maskedTable_knowledge_sound_joint A hA Hs T (σ.1 0) σ.2 runs hK)
+    refine RerunSound.of_expectN
+      (fun σ bs outs => (outs.getD 0 dfltOutZC).accepted = true ∧
+        ¬ T.Committed A (extractTableZ Hs T 0 (σ.1 0) bs)) (fun σ seed outs hacc hmiss => ?_) fun σ =>
+        (expectN_send (fun caps : Fin 1 → Cap D => sessAtZ [] [] (tabAfterZC A Hs T (caps 0))) σ runs _).trans_le <|
+          maskedTable_knowledge_sound_joint A hA Hs T (σ.1 0) σ.2 runs hK
+    have hgood := of_not_not fun h => hmiss ⟨hacc, h⟩
     obtain ⟨runs', rfl⟩ : ∃ runs', runs = runs' + 1 := ⟨runs - 1, by omega⟩
     rw [List.ofFn_succ] at hgood ⊢
-    have hcap : ((Tape.out (sessAtZ [] [] (tabAfterZC A Hs T (σ.1 0))) σ.2 (ts 0)).getD 0 dfltOutZC).cap₀ = σ.1 0 := by
-      rw [← play_embed]
-      exact Game.All.play (maskedTable_cap A Hs T (σ.1 0)) σ.2 _
+    have hcap : ((play (maskedTable A Hs T) σ (seed 0)).getD 0 dfltOutZC).cap₀ = σ.1 0 :=
+      maskedTable_cap A Hs T (σ.1 0) _ (reaches_play _ σ.2 (seed 0 σ.1))
     refine ⟨_, rfl, ?_⟩
     rw [hcap]
     exact hgood
@@ -101,16 +96,15 @@ theorem rerun_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : T
 
 open Classical in
 /-- **Knowledge soundness of one compiled masked Flock table**, as `Verity.Security.KnowledgeSound`, for the extractor
-`rerunAll runs seed (answer A Hs T f)`. -/
+`Extractor.rerunAll runs seed (answer A Hs T f)`. -/
 theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts) {W : Type}
     (R : W → Prop) (f : Witness T.S.m → W) (hf : ∀ z, T.S.Satisfies z → R (f z)) (runs : ℕ) (hK : 1 ≤ runs) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (maskedTable A Hs T))
       (Seed := Fin runs → Coins (maskedTable A Hs T))
       (fun _ w => R w) id (fun σ c _ => play (maskedTable A Hs T) σ c)
       (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-      (fun Ex => Ex = fun _ seed => rerunAll runs seed (answer A Hs T f))
-      (fun σ _ ev => mean (fun r : Tape (maskedTable A Hs T) σ × (Fin runs → Tape (maskedTable A Hs T) σ) =>
-          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ knowledgeError A Hs T runs σ) :=
+      (fun Ex => Ex = fun _ seed => Security.Extractor.rerunAll runs seed (answer A Hs T f))
+      (fun σ _ ev => prRuns (maskedTable A Hs T) σ runs ev ≤ knowledgeError A Hs T runs σ) :=
   (rerun_sound A hA Hs T R f hf runs hK).knowledgeSound _ rfl
 
 end FlockChain.Masked

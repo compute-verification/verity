@@ -322,8 +322,8 @@ theorem knowledge_sound_setupHidden {A : Arith F K} (hA : A.Correct) (H : List U
       (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E Lf) σ c)
       (fun _ out => out.accepted = true)
       (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun σ _ ev => mean (fun r : Tape (I.game H E Lf) σ × (Fin reruns → Tape (I.game H E Lf) σ) =>
-          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E Lf σ reruns) :=
-  (rerun_sound_table hA H E Lf I _ l salt hopen reruns hK).knowledgeSound _ fun _ _ _ => reruns_rerunAll _ _ _ _
+      (fun σ _ ev => prRuns (I.game H E Lf) σ reruns ev ≤ I.knowledgeError H E Lf σ reruns) :=
+  (rerun_sound_table hA H E Lf I _ l salt hopen reruns hK).knowledgeSound _ fun _ _ _ =>
+    Security.Extractor.reruns_rerunAll _ _ _ _
 
 end FlockChain

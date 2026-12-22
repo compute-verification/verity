@@ -37,24 +37,30 @@ universe u
 variable {α : Type}
 
 /-- **`K` uniform points of `Ω` give `K` independent plays**, read in order. -/
-theorem Draws.mean_runs (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω] (d : Draws g s Ω) :
+theorem Draws.expectN_out (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω] (d : Draws g s Ω) :
     ∀ (K : ℕ) (F : List α → ℝ),
-      mean (fun ωs : Fin K → Ω => F (List.ofFn fun i => Draws.out g s d (ωs i))) = expectN g s K F
-  | 0, F => by simp [expectN, mean]
+      Claims.Ex (fun ωs : Fin K → Ω => F (List.ofFn fun i => Draws.out g s d (ωs i))) = expectN g s K F
+  | 0, F => by simp [expectN, Claims.Ex]
   | K + 1, F => by
-      rw [expectN, ← Draws.mean_out _ g s d]
-      simp only [← Draws.mean_runs g s d K]
-      rw [← mean_equiv (Fin.consEquiv fun _ => Ω), mean_prod]
-      refine mean_congr fun ω => mean_congr fun ωs => ?_
-      simp [Fin.consEquiv, List.ofFn_succ]
+      simp only [List.ofFn_succ]
+      rw [Claims.Ex_cons K fun ω ωs => F (Draws.out g s d ω :: List.ofFn fun i => Draws.out g s d (ωs i)), expectN,
+        ← Draws.expect_out _ g s d]
+      simp only [← Draws.expectN_out g s d K]
 
-theorem Game.All.out {p : α → Prop} : ∀ {g : Game α}, Game.All p g → ∀ (s : Strategy g) {Ω : Type}
-    (d : Draws g s Ω) (ω : Ω), p (Draws.out g s d ω)
-  | .ret _, h, _, _, _, _ => h
-  | .send _ _, h, s, _, d, ω => Game.All.out (h s.1) s.2 d ω
-  | @Game.coin _ C _ _ k, h, s, Ω, d, ω =>
-    let d' : (Ω' : Type) × Fintype Ω' × (Ω ≃ C × Ω') × ((c : C) → Draws (k c) (s c) Ω') := d
-    Game.All.out (h (d'.2.2.1 ω).1) (s (d'.2.2.1 ω).1) (d'.2.2.2 (d'.2.2.1 ω).1) (d'.2.2.1 ω).2
+open Classical in
+/-- **A uniform point of `Ω` and `K` more give a fresh play and `K` independent ones.** -/
+theorem Draws.pr_runs (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω] (d : Draws g s Ω) (K : ℕ)
+    (p : List α → α → Prop) :
+    Claims.Pr (fun r : Ω × (Fin K → Ω) => p (List.ofFn fun i => Draws.out g s d (r.2 i)) (Draws.out g s d r.1)) =
+      expectN g s K fun bs => expect (ind (p bs)) g s := by
+  rw [← Draws.expectN_out g s d]
+  simp only [← prob_toReal, ← Draws.pr_out _ g s d]
+  calc Claims.Pr (fun r : Ω × (Fin K → Ω) =>
+        p (List.ofFn fun i => Draws.out g s d (r.2 i)) (Draws.out g s d r.1))
+      = Claims.Ex fun ω => Claims.Ex fun ωs : Fin K → Ω =>
+          if p (List.ofFn fun i => Draws.out g s d (ωs i)) (Draws.out g s d ω) then (1 : ℝ) else 0 := by
+        simp only [Claims.Ex_ind, Claims.Ex_Pr]
+    _ = _ := by rw [Claims.Bridge.Ex_comm]; simp only [Claims.Ex_ind]
 
 /-- **The code's runs are the game's plays, as far as `read` sees.** For the code's run `run P ω` of each prover
 `P` at coins `ω`: a strategy of `g` whose play reads `Ω` as its coins; what `read` takes of the play's output at
@@ -75,7 +81,7 @@ theorem Simulates.pr_le {Ω T β : Type} {Prover : Type u} [Fintype Ω] [Nonempt
     (sim : Simulates run accepts g accepted read) (P : Prover) :
     Claims.Pr (fun ω => accepts (run P ω)) ≤ (prob accepted g (sim.strategy P)).toReal := by
   rw [← Draws.pr_out _ g _ (sim.draws P)]
-  exact Pr_mono fun ω h => sim.accepted_of P ω h
+  exact Claims.Pr_mono fun ω h => sim.accepted_of P ω h
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D Sl : Type}
@@ -119,26 +125,24 @@ theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
       (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
   let ans : List T → Option W := fun ts =>
     (decodeWitness A I.S I.sch (listAll A I.sch (table (ts.map sim.view)))).map f
-  refine ⟨fun _ seed => rerunAll reruns seed ans, fun x seed oracle => reruns_rerunAll _ _ _ _, fun P x => ?_⟩
+  refine ⟨fun _ seed => Security.Extractor.rerunAll reruns seed ans,
+    fun x seed oracle => Security.Extractor.reruns_rerunAll _ _ _ _, fun P x => ?_⟩
   let σ : Strategy (I.game H E Lf) := sim.strategy P
-  show Claims.Pr _ ≤ _
-  rw [Pr_eq_mean]
+  let p : List (OutCL F D Sl) → OutCL F D Sl → Prop := fun bs out => out.accepted = true ∧
+    ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs)
   -- the event is inside the joint bound's event, run by run
-  have hpt : ∀ (ω : Ω) (ωs : Fin reruns → Ω),
-      ind (fun r : Ω × (Fin reruns → Ω) => accepts (run P (id r.1)) ∧
-          ¬∃ w', (rerunAll reruns r.2 ans).extract (fun c => run P (id c)) = some w' ∧ R w') (ω, ωs) ≤
-      ind (fun out : OutCL F D Sl => out.accepted = true ∧
-          ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1
-            (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i))))
-        (Draws.out (I.game H E Lf) σ (sim.draws P) ω) := by
-    intro ω ωs
-    refine ind_le_ind fun ⟨hacc, hnot⟩ => ?_
+  have hpt : ∀ r : Ω × (Fin reruns → Ω),
+      (accepts (run P r.1) ∧
+        ¬∃ w', (Security.Extractor.rerunAll reruns r.2 ans).extract (fun c => run P c) = some w' ∧ R w') →
+      p (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (r.2 i))
+        (Draws.out (I.game H E Lf) σ (sim.draws P) r.1) := by
+    rintro ⟨ω, ωs⟩ ⟨hacc, hnot⟩
     refine ⟨sim.accepted_of P _ hacc, fun hcom => hnot ?_⟩
-    rw [extract_rerunAll]
-    have htab : table ((List.ofFn fun i => run P (id (ωs i))).map sim.view) =
+    rw [Security.Extractor.extract_rerunAll]
+    have htab : table ((List.ofFn fun i => run P (ωs i)).map sim.view) =
         openedTable H E Lf I.sch σ.1 (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i)) := by
       rw [List.map_ofFn]
-      have hv : (sim.view ∘ fun i => run P (id (ωs i))) =
+      have hv : (sim.view ∘ fun i => run P (ωs i)) =
           (op₀L H E Lf I.sch σ.1) ∘ fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i) :=
         funext fun i => (sim.read_eq P (ωs i)).symm
       rw [hv, ← List.map_ofFn]
@@ -150,21 +154,9 @@ theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
       ⟨M, listAll_decodes A I.sch _ M hclose, hsat⟩
     exact ⟨f z, by show Option.map f (decodeWitness A I.S I.sch (listAll A I.sch (table _))) = _; rw [htab, hz]; rfl,
       hf z hsat'⟩
-  rw [mean_prod_right]
-  refine (mean_le fun ωs => (mean_le fun ω => hpt ω ωs).trans (le_of_eq (Draws.mean_out
-    (ind fun out : OutCL F D Sl => out.accepted = true ∧ ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1
-      (List.ofFn fun i => Draws.out (I.game H E Lf) σ (sim.draws P) (ωs i)))) (I.game H E Lf) σ
-    (sim.draws P)))).trans ?_
   -- the reruns are plays after the cap, whose coins are the same `Ω`
-  let d : Draws (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 Ω := sim.draws P
-  have hout : ∀ ω, Draws.out (I.game H E Lf) σ (sim.draws P) ω =
-      Draws.out (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 d ω := fun _ => rfl
-  simp only [hout]
-  exact le_of_eq_of_le
-    (Draws.mean_runs (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 d reruns fun bs =>
-      expect (ind fun out : OutCL F D Sl => out.accepted = true ∧
-        ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs))
-        (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2)
-    (knowledge_sound_joint hA H E Lf I σ reruns hK)
+  exact (Claims.Pr_mono hpt).trans <| (Draws.pr_runs (I.game H E Lf) σ (sim.draws P) reruns p).trans_le <|
+    (expectN_send (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts) σ reruns _).trans_le <|
+      knowledge_sound_joint hA H E Lf I σ reruns hK
 
 end FlockChain

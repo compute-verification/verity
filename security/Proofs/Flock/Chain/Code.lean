@@ -85,7 +85,7 @@ theorem live_sound {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E
     ne_top_of_le_ne_top ENNReal.one_ne_top (prob_le_one _ _ _)
   refine (ENNReal.toReal_mono hfin hle).trans ?_
   refine le_of_eq_of_le (Verity.Game.prob_toReal _ _ σ) ?_
-  exact sound hA H E Lf I σ hno
+  exact (sound hA H E Lf I σ).expect_le hno
 
 open Classical in
 /-- **Soundness at the code for the executable's statement**: the code accepts while `t.statement l` has no

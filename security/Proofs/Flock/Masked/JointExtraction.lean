@@ -23,9 +23,10 @@ made.
 
 @[expose] public section
 
-namespace FlockSoundness.Discharge.ZkLink
+namespace FlockChain.Masked
 
-open Game Model Accounting ZkSession
+open Verity Verity.Game FlockSoundness FlockSoundness.Game FlockSoundness.Model FlockSoundness.Accounting
+  FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkSession
 open scoped ENNReal
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K] {mPts : ℕ}
@@ -108,4 +109,4 @@ theorem maskedTable_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs :
   maskedSession_knowledge_sound_joint A hA Hs T [] [] cap₀ (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
     (fun outs h i hi => by rw [Nat.le_zero.1 hi]; exact h) σ runs hK
 
-end FlockSoundness.Discharge.ZkLink
+end FlockChain.Masked

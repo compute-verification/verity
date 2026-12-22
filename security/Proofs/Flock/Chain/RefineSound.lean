@@ -325,7 +325,7 @@ coins, Core's run of the rounds is accepted on a table statement no witness sati
 theorem session_sound (hread : RecordReads dg s w) (hno : ∀ z : Witness sc.table.S.m, ¬ sc.table.S.Satisfies z) :
     Claims.Pr (accepts s prover first) ≤
       sc.table.soundError H512 enc512 leaf512 (sc.strategy dg w hleaf htape prover first) := by
-  refine (Pr_mono fun ω h => accepts_verified dg w sc hread h).trans ?_
+  refine (Claims.Pr_mono fun ω h => accepts_verified dg w sc hread h).trans ?_
   rw [Draws.pr_out]
   exact live_sound execArith_correct H512 enc512 leaf512 sc.table (Verified s t) sc.opens dg dec one fin capOfRoot
     (rounds s).length (decodes sc hleaf htape) (FlockChain.strategy dg prover s w first) hno

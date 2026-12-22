@@ -3,6 +3,7 @@ import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import security.Definitions.Finite
+import Definitions.Core.Uniform
 
 /-!
 # A probability over a finite uniform space as a count over trials
@@ -13,7 +14,7 @@ type `Ω`, read through a map `e` into the trials' type, is that count over the 
 
 * `trials e`: the enumeration, `e ω` once for each `ω`.
 * `hits_trials`: the count of an event over it is the sum of the event's indicator over `Ω`.
-* `hits_le_of_mean`: an average of at most `ε` gives a count of at most `⌊ε · |Ω|⌋`.
+* `hits_le_of_pr`: a probability (`Claims.Pr`) of at most `ε` gives a count of at most `⌊ε · |Ω|⌋`.
 -/
 
 namespace Verity
@@ -39,12 +40,11 @@ theorem hits_trials (e : Ω → C) (event : C → Prop) :
     rfl
   rw [count, Finset.natCast_card_filter]
 
-/-- **A uniform average of at most `ε` is a count of at most `⌊ε · |Ω|⌋` over the trials.** -/
-theorem hits_le_of_mean (e : Ω → C) (event : C → Prop) {ε : ℝ}
-    (bound : (∑ ω, if event (e ω) then (1 : ℝ) else 0) / Fintype.card Ω ≤ ε) :
+/-- **A probability of at most `ε` is a count of at most `⌊ε · |Ω|⌋` over the trials.** -/
+theorem hits_le_of_pr (e : Ω → C) (event : C → Prop) {ε : ℝ} (bound : Claims.Pr (fun ω => event (e ω)) ≤ ε) :
     hits (trials e) event ≤ ⌊ε * Fintype.card Ω⌋₊ := by
   refine Nat.le_floor ?_
-  rw [hits_trials]
+  rw [hits_trials, ← Finset.natCast_card_filter]
   rcases Nat.eq_zero_or_pos (Fintype.card Ω) with empty | positive
   · have : IsEmpty Ω := Fintype.card_eq_zero_iff.mp empty
     simp

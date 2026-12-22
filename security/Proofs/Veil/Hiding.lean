@@ -27,7 +27,7 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
   the whole view, through `StatClose.bind`.
 * `MaskedRun.shvzk`, `inner_SHVZK`: a family of masked runs and the inner argument as instances of
   `Verity.Security.SHVZK`.
-* `PadCode.Hiding`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.Hiding.hidesAt`).
+* `PadCode.HidingParams`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.queriesHide`).
 -/
 
 set_option autoImplicit false
@@ -90,20 +90,20 @@ theorem head_append {s nP : ℕ} (m : Fin s → F) (p : Fin nP → F) : head (Fi
 
 /-- At the query words `w`, every message's first `s` coefficients are cancelled at the queried positions by some
 padding: the queried entries of a pads word say nothing of its pads. -/
-def PadCode.HidesAt {s : ℕ} (C : PadCode F s) (w : Fin C.q → F) : Prop :=
+def PadCode.QueriesHide {s : ℕ} (C : PadCode F s) (w : Fin C.q → F) : Prop :=
   ∀ m : Fin s → F, ∃ p : Fin C.nP → F, ∀ j, enc C.dom (Fin.append m p) (C.pos (w j)) = 0
 
 /-- The code's parameters hide the pads at every coin: no more queries than padding symbols, and no evaluation point
 `0` (whose entry is the first pad itself). -/
-structure PadCode.Hiding {s : ℕ} (C : PadCode F s) : Prop where
+structure PadCode.HidingParams {s : ℕ} (C : PadCode F s) : Prop where
   queries : C.q ≤ C.nP
   nonzero : ∀ i, C.dom i ≠ 0
 
 open Polynomial in
-/-- **Every coin's queries hide** under `PadCode.Hiding`: at the at most `q ≤ nP` queried points, Lagrange interpolation
+/-- **Every coin's queries hide** under `PadCode.HidingParams`: at the at most `q ≤ nP` queried points, Lagrange interpolation
 of `−(Σ_i m_i X^i)/X^s` gives the padding. -/
-theorem PadCode.Hiding.hidesAt [DecidableEq F] {s : ℕ} {C : PadCode F s} (hC : C.Hiding) (w : Fin C.q → F) :
-    C.HidesAt w := by
+theorem PadCode.queriesHide [DecidableEq F] {s : ℕ} (C : PadCode F s) (hC : C.HidingParams) (w : Fin C.q → F) :
+    C.QueriesHide w := by
   classical
   intro m
   set S : Finset (Fin C.N) := Finset.univ.image fun j => C.pos (w j)
@@ -144,7 +144,7 @@ structure InnerCoins (F : Type) (nA q : ℕ) where
 
 /-- The honest prover's tape in the inner proof: the sacrificed `h_tx, h_ty`, the padding `pad_h`, and
 `(mu ‖ pad_mu)`. The simulator's tape has the same type. -/
-abbrev Tape (F : Type) (s nP : ℕ) := F × F × (Fin nP → F) × (Fin (s + nP) → F)
+abbrev PadTape (F : Type) (s nP : ℕ) := F × F × (Fin nP → F) × (Fin (s + nP) → F)
 
 /-- What the verifier sees of the inner proof: `(ρ, σ)`, `τ`, and, unless the prover refused at `β = 0`, `y` with the
 queried entries of `Ch` and `Cμ`. -/
@@ -157,7 +157,7 @@ variable {s nA : ℕ}
 `y = (h ‖ pad_h) + β·(mu ‖ pad_mu)`; the verifier reads `Ch = enc(h ‖ pad_h)` and `Cμ = enc(mu ‖ pad_mu)` at its queries.
 -/
 def innerProver [DecidableEq F] (C : PadCode F s) (rows : Fin nA → Lin F s) (tr : Triple s) (b : Fin s → F)
-    (c : InnerCoins F nA C.q) (t : Tape F s C.nP) : InnerView F s C.nP C.q :=
+    (c : InnerCoins F nA C.q) (t : PadTape F s C.nP) : InnerView F s C.nP C.q :=
   let h := tr.set b t.1 t.2.1
   let mh : Fin (s + C.nP) → F := Fin.append h t.2.2.1
   let mμ := t.2.2.2
@@ -172,7 +172,7 @@ def innerProver [DecidableEq F] (C : PadCode F s) (rows : Fin nA → Lin F s) (t
 `(ρ, σ, p, u)`: `ρ, σ` as drawn; unless `β = 0`, `y = u`, `Ch`'s queried entries those of `enc(0 ‖ p)`, and `τ`, `Cμ`
 the values the verifier's check forces; at `β = 0`, `τ = ⟨c, u⟩` and a refusal. -/
 def innerSim [DecidableEq F] (C : PadCode F s) (rows : Fin nA → Lin F s) (tr : Triple s) (c : InnerCoins F nA C.q)
-    (t : Tape F s C.nP) : InnerView F s C.nP C.q :=
+    (t : PadTape F s C.nP) : InnerView F s C.nP C.q :=
   let ρ := t.1
   let σ := t.2.1
   let u := t.2.2.2
@@ -227,7 +227,7 @@ theorem batch_split {nP : ℕ} (c : Fin s → F) (h : Fin s → F) (pad : Fin nP
 /-- **The honest inner proof passes** at every coin vector (at `β = 0` it refuses all the same): the batched constraint on `y`'s pads and
 every queried position agree. -/
 theorem innerProver_accepts [DecidableEq F] [CharP F 2] (C : PadCode F s) (rows : Fin nA → Lin F s) (tr : Triple s) (htr : tr.Apart)
-    (b : Fin s → F) (hadm : Admissible tr b) (c : InnerCoins F nA C.q) (t : Tape F s C.nP)
+    (b : Fin s → F) (hadm : Admissible tr b) (c : InnerCoins F nA C.q) (t : PadTape F s C.nP)
     (hrows : ∀ k, (rows k).eval (tr.set b t.1 t.2.1) = 0) :
     let h := tr.set b t.1 t.2.1
     let mh : Fin (s + C.nP) → F := Fin.append h t.2.2.1
@@ -258,9 +258,9 @@ queries hiding at `w`, the honest view and the simulator's have the same distrib
 `ε`, `γ`, `w` and every `β`, the refused `β = 0` included. -/
 theorem innerProver_eq_innerSim [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (rows : Fin nA → Lin F s)
     (tr : Triple s) (htr : tr.Apart) (b : Fin s → F) (hb : InnerRel tr rows b) (c : InnerCoins F nA C.q)
-    (hhide : C.HidesAt c.w) :
-    (PMF.uniformOfFintype (Tape F s C.nP)).map (innerProver C rows tr b c) =
-      (PMF.uniformOfFintype (Tape F s C.nP)).map (innerSim C rows tr c) := by
+    (hhide : C.QueriesHide c.w) :
+    (PMF.uniformOfFintype (PadTape F s C.nP)).map (innerProver C rows tr b c) =
+      (PMF.uniformOfFintype (PadTape F s C.nP)).map (innerSim C rows tr c) := by
   obtain ⟨hadm, hrows⟩ := hb
   classical
   have hfa : ∀ x y, tr.set b x y tr.fa = b tr.fa := fun x y => Triple.set_other b x y htr.fa.1 htr.fa.2.1 htr.fa.2.2
@@ -425,13 +425,13 @@ end Run
 
 /-- **VEIL's inner argument's views** at the coins `c`: `innerProver` on base pads in `InnerRel`, and `innerSim`. -/
 def PadCode.views [DecidableEq F] (C : PadCode F s) (tr : Triple s) (c : InnerCoins F nA C.q) :
-    InnerViews F s nA (Tape F s C.nP) (InnerView F s C.nP C.q) :=
+    InnerViews F s nA (PadTape F s C.nP) (InnerView F s C.nP C.q) :=
   ⟨InnerRel tr, fun x b => innerProver C x tr b c, fun x => innerSim C x tr c⟩
 
 /-- **The inner argument over the pads code is SHVZK at every coin vector**, for a hiding code. -/
-theorem PadCode.views_shvzk [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.Hiding) (tr : Triple s)
+theorem PadCode.views_shvzk [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.HidingParams) (tr : Triple s)
     (htr : tr.Apart) (c : InnerCoins F nA C.q) : (C.views tr c).SHVZK :=
-  fun x b hxb => innerProver_eq_innerSim C x tr htr b hxb c (hC.hidesAt c.w)
+  fun x b hxb => innerProver_eq_innerSim C x tr htr b hxb c (C.queriesHide hC c.w)
 
 open Verity.Security in
 /-- **The inner argument over the pads code is SHVZK, in the generic definition**, at every coin vector, with error
@@ -439,17 +439,17 @@ zero. The statement is the rows (public, fixed by the masked transcript), the wi
 prover is its view at each coin vector. The simulator reads the rows and the coins: no pads, no witness, no verdict.
 Efficiency of the simulator is not modelled: `efficient` is any predicate that accepts `innerSim` over a uniform tape.
 -/
-theorem inner_SHVZK [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.Hiding) (tr : Triple s)
+theorem inner_SHVZK [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.HidingParams) (tr : Triple s)
     (htr : tr.Apart)
     (efficient : ((Fin nA → Lin F s) × InnerCoins F nA C.q → PMF (InnerView F s C.nP C.q)) → Prop)
-    (heff : efficient fun xc => (PMF.uniformOfFintype (Tape F s C.nP)).map (innerSim C xc.1 tr xc.2)) :
+    (heff : efficient fun xc => (PMF.uniformOfFintype (PadTape F s C.nP)).map (innerSim C xc.1 tr xc.2)) :
     SHVZK (Dist := PMF) (InnerRel tr) (fun x b t c => innerProver C x tr b c t) id (fun P c _ => P c)
-      (PMF.uniformOfFintype (Tape F s C.nP)) efficient Eq := by
+      (PMF.uniformOfFintype (PadTape F s C.nP)) efficient Eq := by
   intro _
   refine ⟨_, heff, fun r => ?_⟩
   obtain ⟨⟨⟨x, b⟩, hxb⟩, c⟩ := r
-  show (PMF.uniformOfFintype (Tape F s C.nP)).map (innerProver C x tr b c) =
-    (PMF.pure (x, c)).bind fun xc => (PMF.uniformOfFintype (Tape F s C.nP)).map (innerSim C xc.1 tr xc.2)
+  show (PMF.uniformOfFintype (PadTape F s C.nP)).map (innerProver C x tr b c) =
+    (PMF.pure (x, c)).bind fun xc => (PMF.uniformOfFintype (PadTape F s C.nP)).map (innerSim C xc.1 tr xc.2)
   rw [PMF.pure_bind]
   exact C.views_shvzk hC tr htr c x b hxb
 

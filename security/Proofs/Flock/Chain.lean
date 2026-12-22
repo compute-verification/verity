@@ -1,7 +1,6 @@
 import Proofs.Flock.Chain.Table
 import Proofs.Flock.Chain.Extract
 import Proofs.Flock.Chain.Sound
-import Proofs.Flock.Chain.Rerun
 import Proofs.Flock.Chain.Knowledge
 import Proofs.Flock.Chain.Uniform
 import Proofs.Flock.Chain.Collisions
@@ -12,9 +11,9 @@ import Proofs.Flock.Chain.RefineTableShape
 import Proofs.Flock.Chain.RefineSession
 import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Chain.RefineKnowledge
+import Proofs.Flock.Chain.RefineDecode
 import Proofs.Flock.Chain.Complete
 import Proofs.Flock.Chain.Honest
-import Proofs.Flock.Chain.MaskedHonest
 import Proofs.Flock.Chain.Path
 import Proofs.Flock.Chain.Executable
 import Proofs.Flock.Chain.Placement

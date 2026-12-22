@@ -1,4 +1,4 @@
-import Proofs.Flock.Chain.Coins
+import Proofs.Core.Game.Tapes
 import Definitions.Core.Uniform
 
 /-!
@@ -11,7 +11,7 @@ after that value. Coins the play never reaches stay in what is left, so `Ω` may
 draws.
 
 * `Draws.out`: the play's output at a point of `Ω`.
-* `Draws.mean_out`, `Draws.pr_out`: a uniform point of `Ω` gives the play's distribution.
+* `Draws.expect_out`, `Draws.pr_out`: a uniform point of `Ω` gives the play's distribution.
 -/
 
 set_option autoImplicit false
@@ -38,32 +38,25 @@ def Draws.out : (g : Game α) → (s : Strategy g) → {Ω : Type} → Draws g s
     Draws.out (k (d'.2.2.1 ω).1) (s (d'.2.2.1 ω).1) (d'.2.2.2 (d'.2.2.1 ω).1) (d'.2.2.1 ω).2
 
 /-- **A uniform point of `Ω` gives the play's expectation.** -/
-theorem Draws.mean_out (f : α → ℝ) : ∀ (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω]
-    (d : Draws g s Ω), mean (fun ω => f (Draws.out g s d ω)) = expect f g s
+theorem Draws.expect_out (f : α → ℝ) : ∀ (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω]
+    (d : Draws g s Ω), Claims.Ex (fun ω => f (Draws.out g s d ω)) = expect f g s
   | .ret a, _, Ω, _, _, _ => by
-      simp [Draws.out, expect, mean]
-  | .send _ k, s, _, _, _, d => Draws.mean_out f (k s.1) s.2 d
+      simp [Draws.out, expect, Claims.Ex]
+  | .send _ k, s, _, _, _, d => Draws.expect_out f (k s.1) s.2 d
   | @Game.coin _ C iF _ k, s, Ω, _, hΩ, d => by
       obtain ⟨Ω', iF', e, rest⟩ := d
       have : Nonempty Ω' := hΩ.map fun ω => (e ω).2
-      show mean (fun ω => f (Draws.out (k (e ω).1) (s (e ω).1) (rest (e ω).1) (e ω).2)) =
+      show Claims.Ex (fun ω => f (Draws.out (k (e ω).1) (s (e ω).1) (rest (e ω).1) (e ω).2)) =
         (∑ c : C, expect f (k c) (s c)) / Fintype.card C
-      rw [mean_equiv e fun x : C × Ω' => f (Draws.out (k x.1) (s x.1) (rest x.1) x.2), mean_prod]
-      simp only [Draws.mean_out f (k _) (s _) (rest _)]
+      rw [Claims.Bridge.Ex_equiv e fun x : C × Ω' => f (Draws.out (k x.1) (s x.1) (rest x.1) x.2), Claims.Ex_prod]
+      simp only [Draws.expect_out f (k _) (s _) (rest _)]
       rfl
 
-theorem Pr_eq_mean {Ω : Type} [Fintype Ω] (p : Ω → Prop) : Claims.Pr p = mean (ind p) := by
-  classical
-  simp [Claims.Pr, Claims.prUniform, mean, ind, Finset.sum_boole]
-
-theorem Pr_mono {Ω : Type} [Fintype Ω] {p q : Ω → Prop} (h : ∀ ω, p ω → q ω) : Claims.Pr p ≤ Claims.Pr q := by
-  rw [Pr_eq_mean, Pr_eq_mean]
-  exact mean_le fun ω => ind_le_ind (h ω)
-
+open Classical in
 /-- **A uniform point of `Ω` gives the play's probability.** -/
 theorem Draws.pr_out (p : α → Prop) (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (d : Draws g s Ω) : Claims.Pr (fun ω => p (Draws.out g s d ω)) = (prob p g s).toReal := by
-  rw [Pr_eq_mean, prob_toReal, ← Draws.mean_out (ind p) g s d]
-  rfl
+  rw [prob_toReal, ← Draws.expect_out (ind p) g s d]
+  exact (Claims.Ex_ind fun ω => p (Draws.out g s d ω)).symm
 
 end FlockChain
