@@ -71,7 +71,13 @@ An absent dependency skips the round, including its private request. A missing a
 
 ### What can vary?
 
-Fix the public parameters. A family is an ordinary function from a declaration to a protocol. Its members may have different numbers of rounds, different dependencies and different checks. Each member is a list. During execution a round can branch on its inputs, return a message or abort. It cannot insert rounds. For example, a sampled block can determine the circuit checked by a later round. If it also changes the number of required replies, a fixed list needs room for all of them.
+A protocol is a list of rounds in dependency order. Its edges specify which messages each round receives. Public parameters can change the list when we build it. Once it runs, the values on those edges can change what each function computes.
+
+For example, SPOT selects a stage-two block after both challenges. If every block uses the same proof rounds, only the statement changes. If some blocks require a second proof, we can reserve two proofs and check one or both.
+
+[`continueWith`](protocols/Composition.lean) handles both cases when each required interaction is a prefix of a public list. The caller supplies the rounds and identifies the earlier messages that select the check. The selector returns a length and a function over exactly that many messages. The verifier rejects a selector input from the body, an excessive length or a noncanonical unused reply. The prover must supply the padding. Every scheduled challenge still runs.
+
+The [two laws](../security/Proofs/Protocols/Recursion.lean) characterize the final verdict and preserve the challenge schedule. A caller must expose only messages the verifier may read and justify the chosen check for every possible selection. Different challenge widths or a different order of dependencies can require a different arrangement of rounds.
 
 [Two-stage SPOT](../evidence/Examples/Rounds/Declaration.lean) illustrates three uses of the same round functions.
 
@@ -85,7 +91,7 @@ The prover supplies the declaration in the first message. The public verificatio
 
 ### What does Core require?
 
-The [normal protocol conditions](../security/README.md#normal-protocols) apply at the two-party input to recursion. A construction can already have this form. Otherwise the caller must justify a transformation for the family. The example implements padding for one family. Core has no automatic normalizer for arbitrary lists of round functions.
+The [normal protocol conditions](../security/README.md#normal-protocols) apply at the two-party input to recursion. A construction can already have this form. Otherwise the caller must justify a transformation for the family. The prefix construction requires the caller to supply the common list. Core has no automatic normalizer for arbitrary protocols.
 
 [VerifierRounds](protocols/proof/Recursion.lean) is a Lean proposition about a single list. It identifies the verifier's intermediate rounds as challenge requests of specified widths and the last round as a decision with no private request. [SPOT](../security/Proofs/Protocols/Recursion.lean) prepends two requests to the base argument's schedule. The caller still needs one public decision procedure across private choices, fresh randomness and a bound on verification work.
 

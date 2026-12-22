@@ -36,12 +36,17 @@ theorem padded_iff (d : Message) (t u : Option Message) (a c : Bits 2) (b e : Bi
       · change none = some [true] ↔ none = some [true] ∧ _
         simp
     | some u =>
-      change some [paddedCheck [d,List.ofFn a,t,List.ofFn b,List.ofFn c,u,List.ofFn e]] = some [true] ↔ _
       cases h : again d
-      · change _ ↔ some [checkOnce [d,List.ofFn a,t,List.ofFn b]] = some [true] ∧ _
-        simp [paddedCheck,h]
-      · change _ ↔ some [checkTwice [d,List.ofFn a,t,List.ofFn b,List.ofFn c,u,List.ofFn e]] = some [true] ∧ _
-        simp [paddedCheck,h]
+      · let ms := [d,List.ofFn a,t,List.ofFn b]
+        change some [((repetitions [d]).any _)] = some [true] ↔ some [checkOnce ms] = some [true] ∧ _
+        simp only [repetitions,h,Bool.false_eq_true,ite_false]
+        change some [(((u == filler) && true) && checkOnce ms)] = some [true] ↔ _
+        simp [and_comm]
+      · let ms := [d,List.ofFn a,t,List.ofFn b,List.ofFn c,u,List.ofFn e]
+        change some [((repetitions [d]).any _)] = some [true] ↔ some [checkTwice ms] = some [true] ∧ _
+        simp only [repetitions,h,ite_true]
+        change some [checkTwice ms] = some [true] ↔ _
+        simp
 
 /-- Each history fixes a declaration before sampling. Count a positive
     verdict with at least two incorrect chains as a failure. Given the

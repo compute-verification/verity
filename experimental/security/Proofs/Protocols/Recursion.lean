@@ -1,5 +1,6 @@
 import security.Definitions.Protocols.Recursion
 import security.Proofs.Finite
+import verity.protocols.Composition
 import verity.protocols.proof.Recursion
 import verity.protocols.proof.SPOT
 import verity.protocols.accounting.compute.PoUW
@@ -79,6 +80,34 @@ end Verity.Security
 
 namespace Rounds
 variable {I : Inputs} {p v : Party} {X : Type}
+
+/-- Selecting a check from earlier messages preserves every scheduled
+    challenge of the body, including challenges beyond the selected end. -/
+theorem continueWith_schedule (next : Nat) (inputs : List Nat) (body : Protocol I)
+    (choose : List Message → Option (Nat × (List Message → Bool))) (filler : Message)
+    {schedule : List (I v Message × Nat)} {args : List Nat} {check : List Message → Bool}
+    (before : VerifierRounds (body ++ [verdict v args check]) v schedule) :
+    VerifierRounds (continueWith v next inputs body choose filler) v schedule := by
+  obtain ⟨len,agree,_⟩ := before
+  refine ⟨?_,?_,?_⟩
+  · simpa [continueWith] using len
+  · simpa [continueWith] using agree
+  · simp [continueWith]
+    exact ⟨_,_,rfl⟩
+
+/-- On any reached verdict, the verifier uses the check selected by the
+    earlier messages and exactly the requested prefix. This ranges over
+    arbitrary replies, independently of the prover that supplied them. -/
+theorem continueWith_iff (v : Party) (next : Nat) (inputs : List Nat) (body : Protocol I)
+    (choose : List Message → Option (Nat × (List Message → Bool))) (filler : Message)
+    (prior messages : List Message) (h : inputs.length = prior.length)
+    (len : messages.length = body.length) (provide : Provider I Id) :
+    ((continueWith v next inputs body choose filler).getLast?.bind
+      (fun r => r.respond (m := Id) provide (prior ++ messages))) = some [true] ↔
+    (∀ i ∈ inputs, i < next) ∧ ∃ n check, choose prior = some (n,check) ∧ n ≤ body.length ∧
+      (∀ (r : Round I) m, (r,m) ∈ (body.drop n).zip (messages.drop n) →
+        r.party = v ∨ m = filler) ∧ check (messages.take n) = true := by
+  simp [continueWith,verdict,Round.respond,List.splitAt_eq,h,len,pure,Option.any_eq_true,and_assoc]
 
 /-- SPOT prepends two challenges to the entire base argument schedule.
     The witness and the choice of intermediate commitments do not enter it. -/

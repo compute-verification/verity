@@ -77,13 +77,14 @@ private def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
 private def sample (extra : Bool) (reply := commit) : Protocol Input :=
   spot "P" "V" .witness (.first extra,2) (.second extra,3) reply fun _ _ _ => []
 
-private def start := (source "P" Input.witness Witness.declaration).unmark ++ sample false
+private def declaration := (source "P" Input.witness Witness.declaration).unmark
+private def start := declaration ++ sample false
 
 private def finish (body : Protocol Input) (check : List Message → Bool) :=
   body ++ [verdict "V" (List.range body.length) check]
 
 private def twice (reply : Witness → Message → Option Message) :=
-  start ++ (sample true reply).under (start.length - 1) 1
+  sample false ++ (sample true reply).under (sample false).length 1
 
 def checkOnce (xs : List Message) : Bool :=
   xs.head?.any (fun d => policy d && !again d) && verify false xs
@@ -94,18 +95,20 @@ def checkTwice (xs : List Message) : Bool :=
 
 /-- Reference family. The declaration selects one member before sampling. -/
 def inner (d : Message) : Protocol Input :=
-  if again d then finish (twice commit) checkTwice else finish start checkOnce
+  if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
--- One program for all declarations. The selector reads the original
--- declaration. A prover cannot turn off a required check by sending filler.
-def paddedCheck : List Message → Bool
-  | [d,a,t,b,c,u,e] =>
-    if again d then checkTwice [d,a,t,b,c,u,e]
-    else checkOnce [d,a,t,b] && u == filler
-  | _ => false
+-- Only the declaration chooses the number of samples. The first
+-- repetition and the reserved second repetition use the same rounds.
+def repetitions : List Message → Option (Nat × (List Message → Bool))
+  | [d] =>
+    let n := (sample false).length
+    if again d then some (n+n,fun xs => checkTwice (d :: xs))
+    else some (n,fun xs => checkOnce (d :: xs))
+  | _ => none
 
 def padded : Protocol Input :=
-  finish (twice fun x a => if again x.declaration then commit x a else some filler) paddedCheck
+  let body := twice fun x a => if again x.declaration then commit x a else some filler
+  declaration ++ continueWith "V" 1 [0] body repetitions filler
 
 private theorem issued : VerifierRounds padded "V"
     [(.first false,2),(.second false,3),(.first true,2),(.second true,3)] :=
