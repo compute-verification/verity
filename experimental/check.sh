@@ -14,7 +14,7 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causalit
   security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,PoUB})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Routing,Period,Causality,Interact,Play,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Routing,Period,Causality,Interact,Play,Straight,Models/Hardware}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Sampling,PoUW,PoUB,Memory,Network,Receipt})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.

@@ -1,5 +1,6 @@
 import security.Properties.PoUB
 import security.Proofs.Play
+import security.Proofs.Straight
 import security.Proofs.Conjunction
 import security.Proofs.Computation
 import security.Proofs.Protocols.Commitment
@@ -292,5 +293,43 @@ theorem sampled {W : Type} (runs : List W) (accepted wrong : W → Prop) (x : W 
   have total := hits.union runs survivors (fun q w => (x w).key.position = q) (fun _ => μ) uniform
   rw [List.map_const',List.sum_replicate_nat] at total
   exact Nat.le_trans (hits.mono runs fun w bad => ⟨_,few w bad.1 bad.2,rfl⟩) total
+
+private theorem transport {Op : Nat → Type} {D C : CircuitDescription Op} (e : D = C)
+    (t : D.Trace) (holds : (C : CircuitDescription Op) → C.Trace → Prop) (h : holds D t) :
+    ∃ t' : C.Trace, (⟨D,t⟩ : Computation Op) = ⟨C,t'⟩ ∧ holds C t' := by
+  subst e
+  exact ⟨t,rfl,h⟩
+
+/-- One circuit for the whole family. A branch-free prover program whose
+    receive and send pattern through the cut is the same on every run
+    unrolls to one circuit C, and the receipt of every accepted run sits at
+    the same output gates of C. This is materialization in C_P. It does
+    not place those gates on a device or in a window. -/
+theorem receipts_share_circuit {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k → Bool}
+    {P : Program Op n} {W : Type} {cut width off : Nat} (straight : P.straight)
+    (placed : a.Placed g slot) (t : W → RunInputs I n) (m : W → Rounds.History)
+    (h : W → Σ k, Program.History Op k) (x : W → Opened) (bits : W → Bits width)
+    (run : ∀ w, ∃ y z, a.Run slot (t w) (m w) (x w) y z)
+    (ran : ∀ w, Program.play g a.prover (t w).input (t w).reply = .ok (m w))
+    (ok : ∀ w, Program.Realizes eval P (t w).initial (t w).fresh g a.prover (t w).input
+      (m w) cut (h w))
+    (early : slot 2 < cut) (receipt : ∀ w, (x w).key.receipt = List.ofFn (bits w)) (w₀ : W)
+    (shape : ∀ w, (Program.events ((Program.turns g a.prover (m w)).take cut) (t w).fresh).map
+        Program.Event.shape =
+      (Program.events ((Program.turns g a.prover (m w₀)).take cut) (t w₀).fresh).map
+        Program.Event.shape)
+    (offset : ∀ w, (((Program.turns g a.prover (m w)).take (slot 2)).flatMap
+      Program.Turn.outgoing).length = off) :
+    ∃ (C : CircuitDescription Op) (τ : W → C.Trace),
+      (∀ w, (⟨(h w).2.circuit,(h w).2.circuit.evaluate eval (h w).2.inputs⟩ : Computation Op) =
+        ⟨C,τ w⟩) ∧
+      ∀ w, Materialized (τ w) (bits w) (Program.replySource C off) := by
+  have each (w : W) := transport ((ok w).unrolled straight (ok w₀) (shape w)) _
+    (fun C τ => Materialized τ (bits w) (Program.replySource C off)) (by
+      obtain ⟨_,_,r⟩ := run w
+      have carried := receipt_carried placed r (ran w) (ok w) early (receipt w)
+      rwa [offset w] at carried)
+  exact ⟨_,fun w => (each w).choose,fun w => (each w).choose_spec.1,
+    fun w => (each w).choose_spec.2⟩
 
 end Verity.Properties.PoUB

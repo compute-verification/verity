@@ -1,11 +1,18 @@
 import security.Proofs.Protocols.Receipt
 import security.Proofs.Accounting.Tradeoff
 
-/-! From accepted passes to traffic on one placed circuit. Two routes.
-    Counting: seeds are probes of one store, so only deliveries produced
-    after the seed's release can be answered anew for each seed. Work: a
-    receipt `Produced` from the operands locates them, and a regeneration
-    bound prices recomputing them inside the window. -/
+/-! From accepted passes to traffic on one placed circuit.
+
+    | Kind | Statement | Assumptions it uses |
+    |---|---|---|
+    | Materialization | `receipt_gates`: the receipt's bits sit at fixed gates of the chip's block | the receipt is located at fixed sources (from `receipts_share_circuit`: one branch-free prover program, one receive and send pattern) and those sources lie in the block (placement) |
+    | Materialization | `Committed.located`: the opened value sits at fixed wires entering the chip's block | `Committed`: Core's `Produced` on every run, Core's `Binding`, the reference opening passes, Core's verdict accepted the opening |
+    | Functional correspondence | the opened value is the declared store at the sampled position | inside `Committed.located`: `Binding a.opens` and the reference-opening field |
+    | Complexity | `accepted_deadline`, `openings_deadline`: the window's work and traffic recover the opened values | `Committed` for each opening and `Chip` |
+    | Complexity | `accepted_bandwidth`, `openings_bandwidth`: k below the link's capacity over the window | the above and the regeneration premise at budget k |
+    | Complexity | `regeneration_width`: k below the opened width | none |
+    | Complexity | `seeds_required`, `pass_requires`: the receipts' joint information is resident, arrives or is fresh | `Seeded`, `Commits`, acceptance at every listed position |
+    | Complexity | `window_traffic`: traffic at most the measured window times the link rate | `Timed`, the attester's clock covers the window, a single link | -/
 set_option autoImplicit false
 namespace Verity.PoUB
 open Accounting Properties Properties.PoUB
@@ -134,9 +141,57 @@ structure Committed {W J : Type} {o width : Nat} (b : L) (x : W → C.Trace) (E 
     (∀ w, E w → ∃ (t : RunInputs I n) (h : Rounds.History) (y : Y) (z : Z), a.Run slot t h
       ⟨⟨statement w,seed w,List.ofFn (receipt w),position⟩,List.ofFn (value w)⟩ y z)
 
-/-- An accepted pass against the deadline. The opened value sits at fixed
-    wires entering the chip's block, so the window's work and the window's
-    traffic on the single link recover it from the local wires. -/
+/-- The opened value of the accepted runs sits at wires fixed across E
+    that enter the chip's block, and it is the declared store's. -/
+theorem Committed.located {W J : Type} {o width : Nat} {b : L} {x : W → C.Trace}
+    {E : W → Prop} {commit : (J → Bool) → Bits o} {pick : Fin width → J}
+    {store : W → J → Bool} {value : W → Bits width} (nonempty : ∃ w, E w)
+    (committed : Committed p ticks eval b x E a slot n commit pick store value) :
+    Matches E (fun w => C.evaluate eval (x w)) value
+      (fun g => p.block (· = b) ticks g ∨ C.enters (p.block (· = b) ticks) g) (fun _ => True) := by
+  obtain ⟨source,out,receipt,statement,seed,position,seen,honest,accepted⟩ := committed.produced
+  obtain ⟨w₀,h₀⟩ := nonempty
+  refine match_inputs (source := source ∘ pick) (fun i g at' => .inr ((seen w₀ h₀).1 _ g at'))
+    ⟨w₀,h₀⟩ fun w hw => ?_
+  obtain ⟨_,_,_,_,run⟩ := accepted w hw
+  exact (seen w hw).opening pick
+    (opens := fun r v => a.opens ⟨statement w,seed w,List.ofFn r,position⟩ (List.ofFn v))
+    (fun _ _ _ l r => funext fun i => by
+      simpa using congrArg (fun bits : List Bool => bits[i.val]?) (committed.binding _ _ _ l r))
+    (honest w hw) run.opened
+
+/-- Several located openings against one deadline. The window's work and
+    its traffic on the single link recover all of them from the local
+    wires, so the certified traffic can grow with the number of openings. -/
+theorem openings_deadline {W K J : Type} [Nonempty K] {o width count : Nat} {src b : L}
+    {operations space : L → Nat} {rate : L → L → Nat} {x : W → C.Trace} {E : W → Prop}
+    {A : W → K → Bool} {commit : (J → Bool) → Bits o} {pick : Fin count → Fin width → J}
+    {store : W → J → Bool} {value : Fin count → W → Bits width}
+    (chip : Chip q ticks eval src b operations space rate x E A) (nonempty : ∃ w, E w)
+    (committed : ∀ i, Committed p ticks eval b x E a slot n commit (pick i) store (value i)) :
+    A ⟶[eval, E, (ticks.upper - ticks.lower) * operations b,
+      (ticks.upper - ticks.lower) * rate src b]
+      (fun w (i : Fin count × Fin width) => value i.1 w i.2) :=
+  q.deadline ticks chip.feasible chip.cut x chip.localWire
+    fun i _ => (committed i.1).located eval nonempty i.2 trivial
+
+/-- If no circuit within the window's work regenerates the opened values
+    from the local wires and k further bits, the link's capacity over the
+    window exceeds k. -/
+theorem openings_bandwidth {W K J : Type} [Nonempty K] {o width count k : Nat} {src b : L}
+    {operations space : L → Nat} {rate : L → L → Nat} {x : W → C.Trace} {E : W → Prop}
+    {A : W → K → Bool} {commit : (J → Bool) → Bits o} {pick : Fin count → Fin width → J}
+    {store : W → J → Bool} {value : Fin count → W → Bits width}
+    (chip : Chip q ticks eval src b operations space rate x E A) (nonempty : ∃ w, E w)
+    (committed : ∀ i, Committed p ticks eval b x E a slot n commit (pick i) store (value i))
+    (regeneration : A ↛[eval, E, (ticks.upper - ticks.lower) * operations b, k]
+      (fun w (i : Fin count × Fin width) => value i.1 w i.2)) :
+    k < (ticks.upper - ticks.lower) * rate src b :=
+  Nat.lt_of_not_ge fun enough => regeneration
+    (Complexity.relax eval E (openings_deadline eval chip nonempty committed)
+      (Nat.le_refl _) enough)
+
+/-- One opening. -/
 theorem accepted_deadline {W K J : Type} [Nonempty K] {o width : Nat} {src b : L}
     {operations space : L → Nat} {rate : L → L → Nat} {x : W → C.Trace} {E : W → Prop}
     {A : W → K → Bool} {commit : (J → Bool) → Bits o} {pick : Fin width → J}
@@ -144,19 +199,8 @@ theorem accepted_deadline {W K J : Type} [Nonempty K] {o width : Nat} {src b : L
     (chip : Chip q ticks eval src b operations space rate x E A) (nonempty : ∃ w, E w)
     (committed : Committed p ticks eval b x E a slot n commit pick store value) :
     A ⟶[eval, E, (ticks.upper - ticks.lower) * operations b,
-      (ticks.upper - ticks.lower) * rate src b] value := by
-  obtain ⟨source,out,receipt,statement,seed,position,seen,honest,accepted⟩ := committed.produced
-  obtain ⟨w₀,h₀⟩ := nonempty
-  have located : Matches E (fun w => C.evaluate eval (x w)) value
-      (fun g => p.block (· = b) ticks g ∨ C.enters (p.block (· = b) ticks) g) (fun _ => True) := by
-    refine match_inputs (source := source ∘ pick) (fun i g at' => .inr ((seen w₀ h₀).1 _ g at'))
-      ⟨w₀,h₀⟩ fun w hw => ?_
-    obtain ⟨_,_,_,_,run⟩ := accepted w hw
-    exact (seen w hw).opening pick
-      (opens := fun r v => a.opens ⟨statement w,seed w,List.ofFn r,position⟩ (List.ofFn v))
-      (fun _ _ _ l r => funext fun i => by
-        simpa using congrArg (fun bits : List Bool => bits[i.val]?) (committed.binding _ _ _ l r)) (honest w hw) run.opened
-  exact q.deadline ticks chip.feasible chip.cut x chip.localWire located
+      (ticks.upper - ticks.lower) * rate src b] value :=
+  q.deadline ticks chip.feasible chip.cut x chip.localWire (committed.located eval nonempty)
 
 /-- The bandwidth conclusion. If no circuit within the window's work
     regenerates the opened value from the local wires and k further bits,
@@ -172,6 +216,24 @@ theorem accepted_bandwidth {W K J : Type} [Nonempty K] {o width k : Nat} {src b 
   Nat.lt_of_not_ge fun enough => regeneration
     (Complexity.relax eval E (accepted_deadline eval chip nonempty committed)
       (Nat.le_refl _) enough)
+
+/-- The third conjunct of Core's `Produced`. A receipt located at fixed
+    sources that lie in the block is carried by fixed gates of the block. -/
+theorem receipt_gates {Op : Nat → Type} {C : CircuitDescription Op} {W : Type} {width : Nat}
+    {S : C.Gate → Prop} {τ : W → C.Trace} {bits : W → Bits width}
+    {source : Fin width → Option C.Gate} (w₀ : W)
+    (located : ∀ w, Materialized (τ w) (bits w) source)
+    (inside : ∀ j g, source j = some g → S g) :
+    ∃ out : Fin width → C.Gate, ∀ w j, S (out j) ∧ τ w (out j) = bits w j := by
+  have gate (j : Fin width) : ∃ g, source j = some g := by
+    have at' := located w₀ j
+    cases h : source j with
+    | none => simp [h] at at'
+    | some g => exact ⟨g,rfl⟩
+  refine ⟨fun j => (gate j).choose,fun w j => ⟨inside j _ (gate j).choose_spec,?_⟩⟩
+  have at' := located w j
+  rw [(gate j).choose_spec] at at'
+  exact Option.some.inj at'
 
 /-- The work route saturates. Sending the opened value itself always
     suffices, so a regeneration premise can only hold below its width:
