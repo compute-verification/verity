@@ -4,6 +4,8 @@ Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../v
 
 In [the Core matrix example](Examples/Rounds/Matrix.lean), SPOT and [compute accounting](../verity/protocols/accounting/compute/Compute.lean) read the same commitments to the operands and results. Each of four tiles contributes one candidate bit. SPOT selects a tile and one of its two multiply-adds. PoUW selects a tile separately, after the salt and the commitment to the formed products. The [period checks](Examples/Rounds/Period.lean) include a changed dependency map and a pair of incorrect outputs that attains the [sampling bound](../security/README.md#compute-accounting-with-spot). The transparent arithmetic checks exercise the interfaces. Establishing which actual gates produced the bits remains open.
 
+The [agreement proof](Examples/Agreement.lean) follows a positive decision through the direct four-party period for arbitrary prover replies. The registered inputs, sampled arithmetic, memory reads, bandwidth receipt and directed link report all refer to one table of operand and result commitments. The attester supplies its table once. Even when both memory samples succeed, the verifier compares all operand commitments. The table is transparent and the measurement inputs are supplied. Run `bash check.sh --accounting` to include this proof.
+
 ## Exchange examples and integration checks
 
 The remaining examples on this page use [Exchange](../legacy/README.md) or standalone components. The [two-frame Flock protocol](Constructions/Flock/Protocol.lean), its [properties](Constructions/Flock/Properties.lean) and [proofs](Constructions/Flock/Proofs.lean) are one concrete choice.

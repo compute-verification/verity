@@ -1,6 +1,6 @@
 import evidence.Constructions.Flock.Protocol
 import legacy.Runtime
-import security.Definitions.Protocols.SPOT
+import security.Definitions.Composition
 
 namespace Verity.Properties
 open Exchange

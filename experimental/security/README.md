@@ -41,6 +41,8 @@ Select a [block of the actual circuit](Proofs/Accounting/Blocks.lean) by devices
 
 Fix the protocol and the index of a labelled verifier output before the run. At each reached round the [runtime](../verity/runtime/Runtime.lean) supplies the declared dependencies. The prover can remember earlier information across children. [Replay](Proofs/PROGRAM.md) checks the proposed replies against one fixed program $P$ through the chosen output. The verifier need never see $P$ or its private inputs. A later abort preserves the [earlier prefix](Proofs/Computation.lean). Reusing a proof in a later period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) it used.
 
+**Which statement did each check verify?** [Lean traces the decision](Proofs/Conjunction.lean) through each AND to the messages and private answers used by the verifier and attesters. If two checks select the same commitment from the same message, they refer to one commitment. [Binding](Proofs/Protocols/Commitment.lean) then gives one partial assignment of values to the commitments and positions in scope. A position without a valid opening remains unspecified. The [SPOT lemma](Proofs/Protocols/SPOT.lean) needs openings only for the block's inputs and outputs. The construction must justify the selection, the timing and the binding assumption.
+
 ## Security goals
 
 Fix the sets before interaction. Each $\mathcal C_+(w)$ must be disjoint from $\mathcal C_-$. Computations may lie in neither. The [definitions](Definitions/Goals.lean) allow the object being classified to be an individual computation or a whole family indexed by inputs. Choose the same object for all sets in an argument.
