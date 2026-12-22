@@ -1,26 +1,23 @@
-import Proofs.Veil.TableRelation
-import Proofs.Veil.TableHashed
-import Proofs.Veil.Path
+import Proofs.Flock.Masked.CircuitRelation
+import Proofs.Flock.Masked.HashedLeaves
+import Proofs.Flock.Chain.Path
 
 /-!
 # `zk_flock = veil(mask(flock), inner)` for one Flock table: complete, knowledge sound and SHVZK
 
 ## The object
 
-* `zkRep`: one repetition, `veil` of Flock's masked phase (`mask`) with the inner argument over the table's pads code
-  (`code`). `veil`, `mask` and `PadCode` here are `Proofs/Veil.lean`'s and `Proofs/Flock/Veil.lean`'s, which the
-  deployed table is built on. `Proofs/Veil/Sound.lean` and `Proofs/Veil/Flock.lean` declare the same names for the
-  standalone `veil` over an inner argument, so the two cannot be imported together; `Veil.Flock.veil_eq_repZK` there
-  identifies the standalone `veil (C.inner (triple tr)) (mask …)` with the same game, `ZkSession.repZK`.
+* `zkRep`: one repetition, `veil` of Flock's masked phase (`Veil.Flock.mask`) and the inner argument over the table's
+  pads code (`code`).
 * `zkFlock`: the table after its level-0 commitment, both repetitions concurrently. It is the deployed
-  interactive-oracle table `TabZK.after` (`zkFlock_eq_after`).
-* `tableZC A Hs T` is that table as run, every oracle a hash commitment (the witness cap, each repetition's pads root
+  interactive-oracle table `TabZK.after` (`zkFlock_eq_after`, through `Veil.Flock.veil_eq_repZK`).
+* `maskedTable A Hs T` is that table as run, every oracle a hash commitment (the witness cap, each repetition's pads root
   and `τ`'s commitment, the openings after the last coin). The three properties below are stated for this one game,
-  with one prover type, `Strategy (tableZC A Hs T)`, and one relation, the lowered circuit statement's `Holds`.
+  with one prover type, `Strategy (maskedTable A Hs T)`, and one relation, the lowered circuit statement's `Holds`.
 
 ## The theorem
 
-`FlockChain.Masked.zkFlock_secure`, for an honest prover `prover : Witness T.S.m → Tp → Strategy (tableZC A Hs T)` run
+`FlockChain.Masked.zkFlock_secure`, for an honest prover `prover : Witness T.S.m → Tp → Strategy (maskedTable A Hs T)` run
 on the witness a circuit witness compiles to (`toWit`):
 
 * **Complete**, within `ηc`, at every tape of the prover.
@@ -72,10 +69,11 @@ variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K
 /-- The table's pads code. -/
 def code (T : TabZK F mPts) : Veil.PadCode F T.np := ⟨T.N, T.dom, T.nP, T.q, T.pos⟩
 
-/-- **One repetition of `zk_flock`**: `veil` of Flock's masked phase, with the inner argument over the pads code. -/
+/-- **One repetition of `zk_flock`**: `veil` of Flock's masked phase and the inner argument over the pads code. -/
 noncomputable def zkRep (A : Arith F K) (T : TabZK F mPts) (r : ℕ) (C₀ : Oracle F) (extra : List (Claim F T.S.m)) :
     Game Bool :=
-  Veil.veil (code T) T.tr (Veil.Flock.mask A T.pads T.padsA T.tr T.S T.sch T.hm T.t T.c₀ r C₀ extra)
+  Veil.veil ((code T).inner (Veil.Flock.triple T.tr))
+    (Veil.Flock.mask A T.pads T.padsA T.tr T.S T.sch T.hm T.t T.c₀ r C₀ extra)
 
 /-- **`zk_flock` for one table after its level-0 commitment `C₀`**, at the link points `pts`: both repetitions
 concurrently, accepted when both accept. -/
@@ -87,7 +85,9 @@ noncomputable def zkFlock (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (
 omit [Fintype K] in
 /-- **`zk_flock` is the deployed interactive-oracle table**, game for game. -/
 theorem zkFlock_eq_after (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (pts : Fin 2 → Fin mPts → F) :
-    zkFlock A T C₀ pts = T.after A C₀ pts :=
+    zkFlock A T C₀ pts = T.after A C₀ pts := by
+  unfold zkFlock zkRep Veil.Flock.mask
+  rw [Veil.Flock.veil_eq_repZK, Veil.Flock.veil_eq_repZK]
   rfl
 
 end FlockChain.Masked
@@ -144,7 +144,7 @@ noncomputable def sim (w0 : Wit) (c : Cv) : PMF ((Mo.tab c).View ⊕ (Mo.tab c).
 
 /-- **The model at every coin vector**: the honest output and the simulator's are within `2·nPre·δ₁`. -/
 theorem close {valid : Wit → Prop} {δ₁ : ℝ≥0∞} {nPre : ℕ} (hV : Mo.Valid valid δ₁ nPre) (c : Cv) (w : Wit)
-    (hw : valid w) (w0 : Wit) : Veil.Close (2 * nPre * δ₁) (Mo.real c w) (Mo.sim w0 c) :=
+    (hw : valid w) (w0 : Wit) : StatClose (2 * nPre * δ₁) (Mo.real c w) (Mo.sim w0 c) :=
   ((Mo.hm c).out_close (Mo.digT c) (hV.leafT c) (hV.hides c) (Mo.sent c) (hV.admits c) (Mo.full c) (hV.params c) w
     (hV.reg c w hw) (hV.inner c w hw) w0).mono (by gcongr; exact_mod_cast hV.pre c)
 
@@ -165,7 +165,7 @@ theorem shvzk {g : Game α} (Mo : ViewModel g Cv F K Wit Salt B Dg Hi VL Cc) (va
     (efficient : (Unit × Cv → PMF (Path g)) → Prop)
     (heff : efficient fun xc => (Mo.sim w0 xc.2).map (Mo.read xc.2)) :
     Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => valid w) (fun _ w x => honest w x) coins
-      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (Veil.Close (2 * nPre * δ₁)) :=
+      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (StatClose (2 * nPre * δ₁)) :=
   shvzk_of_views g valid honest coins Mo.real (Mo.sim w0) Mo.read _ hreal (fun c w hw => Mo.close hV c w hw w0)
     efficient heff
 
@@ -176,51 +176,51 @@ variable {C : Boolean.Circuit} {n : ℕ} {P : Partition C n} {Blind : Type} {wid
 
 open Classical in
 /-- **`zk_flock` for one Flock table is complete, knowledge sound and SHVZK for the circuit relation.** One game,
-`tableZC A Hs T`; one relation, the lowered circuit statement's `Holds`; the honest prover `prover` on the witness a
+`maskedTable A Hs T`; one relation, the lowered circuit statement's `Holds`; the honest prover `prover` on the witness a
 circuit witness compiles to.
 
 * Complete within `ηc` at every tape, from `hacc` and `hrefuse`.
-* Knowledge sound with exactly `Kr ≥ 1` reruns, within `ε_c⁻(σ) + Kr·adv₀(σ) + 2^{logLen₀}/(e·Kr)`.
+* Knowledge sound with exactly `runs ≥ 1` reruns, within `ε_c⁻(σ) + runs·adv₀(σ) + 2^{logLen₀}/(e·runs)`.
 * SHVZK on the play's `Path` within `2·nPre·δ₁` in total variation at every coin vector of the honest verifier, from
   the view model `Mo`, its conditions `hV` and the refinement `hreal`. -/
 theorem zkFlock_secure (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts)
     (L : Layout T.S P) (Q : PortGates C Blind width) (commit : Security.Commitment Blind width)
     (hC : CommitComputed Q commit) (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     (dec : Oracle F → List (Message F T.sch.k0 T.sch.level₀.logCols)) (hdec : DecodesPadded A T dec)
-    {Tp : Type} [Fintype Tp] [Nonempty Tp] (prover : Witness T.S.m → Tp → Strategy (tableZC A Hs T))
+    {Tp : Type} [Fintype Tp] [Nonempty Tp] (prover : Witness T.S.m → Tp → Strategy (maskedTable A Hs T))
     (toWit : (statement Q commit).Witness → Witness T.S.m)
     (hcomp : ∀ w, (statement Q commit).Holds BoolOp.eval w → T.S.Satisfies (toWit w))
-    (admitted : Coins (tableZC A Hs T) → Prop) (ηc : ℝ)
+    (admitted : Coins (maskedTable A Hs T) → Prop) (ηc : ℝ)
     (hacc : ∀ z, T.S.Satisfies z → ∀ x c, admitted c →
-      ((play (tableZC A Hs T) (prover z x) c).getD 0 dfltOutZC).accepted = true)
-    (hrefuse : ∀ z, T.S.Satisfies z → ∀ x, mean (fun t : Tape (tableZC A Hs T) (prover z x) =>
-      ind (fun c => ¬ admitted c) (embed (tableZC A Hs T) (prover z x) t)) ≤ ηc)
-    (Mo : ViewModel (tableZC A Hs T) Cv F K (Witness T.S.m) Salt B Dg Hi VL Cc) (δ₁ : ℝ≥0∞) (nPre : ℕ)
-    (hV : Mo.Valid T.S.Satisfies δ₁ nPre) (coins : Cv → Coins (tableZC A Hs T))
+      ((play (maskedTable A Hs T) (prover z x) c).getD 0 dfltOutZC).accepted = true)
+    (hrefuse : ∀ z, T.S.Satisfies z → ∀ x, mean (fun t : Tape (maskedTable A Hs T) (prover z x) =>
+      ind (fun c => ¬ admitted c) (embed (maskedTable A Hs T) (prover z x) t)) ≤ ηc)
+    (Mo : ViewModel (maskedTable A Hs T) Cv F K (Witness T.S.m) Salt B Dg Hi VL Cc) (δ₁ : ℝ≥0∞) (nPre : ℕ)
+    (hV : Mo.Valid T.S.Satisfies δ₁ nPre) (coins : Cv → Coins (maskedTable A Hs T))
     (hreal : Mo.Realizes coins prover T.S.Satisfies) (z₀ : Witness T.S.m)
-    (efficient : (Unit × Cv → PMF (Path (tableZC A Hs T))) → Prop)
-    (heff : efficient fun xc => (Mo.sim z₀ xc.2).map (Mo.read xc.2)) (Kr : ℕ) (hK : 1 ≤ Kr) :
+    (efficient : (Unit × Cv → PMF (Path (maskedTable A Hs T))) → Prop)
+    (heff : efficient fun xc => (Mo.sim z₀ xc.2).map (Mo.read xc.2)) (runs : ℕ) (hK : 1 ≤ runs) :
     Security.Complete (fun (_ : Unit) w => (statement Q commit).Holds BoolOp.eval w)
-        (fun _ w x => prover (toWit w) x) id (fun σ c _ => play (tableZC A Hs T) σ c)
+        (fun _ w x => prover (toWit w) x) id (fun σ c _ => play (maskedTable A Hs T) σ c)
         (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-        (fun _ w ev => ∀ x, mean (fun t : Tape (tableZC A Hs T) (prover (toWit w) x) =>
-          ind ev (x, embed (tableZC A Hs T) (prover (toWit w) x) t)) ≤ ηc) ∧
-      Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (tableZC A Hs T))
-        (Seed := Fin Kr → Coins (tableZC A Hs T))
+        (fun _ w ev => ∀ x, mean (fun t : Tape (maskedTable A Hs T) (prover (toWit w) x) =>
+          ind ev (x, embed (maskedTable A Hs T) (prover (toWit w) x) t)) ≤ ηc) ∧
+      Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (maskedTable A Hs T))
+        (Seed := Fin runs → Coins (maskedTable A Hs T))
         (fun _ w => (statement Q commit).Holds BoolOp.eval w) id
-        (fun σ c _ => play (tableZC A Hs T) σ c)
+        (fun σ c _ => play (maskedTable A Hs T) σ c)
         (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-        (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-        (fun σ _ ev => mean (fun r : Tape (tableZC A Hs T) σ × (Fin Kr → Tape (tableZC A Hs T) σ) =>
+        (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = runs)
+        (fun σ _ ev => mean (fun r : Tape (maskedTable A Hs T) σ × (Fin runs → Tape (maskedTable A Hs T) σ) =>
             ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
           epsSZ A Hs T [] [] (σ.1 0) σ.2 +
-            (Kr * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr))) ∧
+            (runs * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * runs))) ∧
       Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => (statement Q commit).Holds BoolOp.eval w)
-        (fun _ w x => prover (toWit w) x) coins (fun σ c _ => path (tableZC A Hs T) σ c)
-        (PMF.uniformOfFintype Tp) efficient (Veil.Close (2 * nPre * δ₁)) :=
+        (fun _ w x => prover (toWit w) x) coins (fun σ c _ => path (maskedTable A Hs T) σ c)
+        (PMF.uniformOfFintype Tp) efficient (StatClose (2 * nPre * δ₁)) :=
   ⟨complete_of_admitted _ _ (fun w x => prover (toWit w) x) _ admitted ηc (fun w hw => hacc _ (hcomp w hw))
       (fun w hw => hrefuse _ (hcomp w hw)),
-    knowledge_sound_circuit A hA Hs T L Q commit hC hpub hout dec hdec _ id (fun _ h => h) Kr hK,
+    knowledge_sound_circuit A hA Hs T L Q commit hC hpub hout dec hdec _ id (fun _ h => h) runs hK,
     shvzk_of_views _ _ (fun w x => prover (toWit w) x) coins (fun c w => Mo.real c (toWit w)) (Mo.sim z₀) Mo.read _
       (fun c w hw => hreal c _ (hcomp w hw)) (fun c w hw => Mo.close hV c _ (hcomp w hw) z₀) efficient heff⟩
 

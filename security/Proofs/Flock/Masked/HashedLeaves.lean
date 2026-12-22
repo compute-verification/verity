@@ -1,7 +1,7 @@
 module
 
-public import Proofs.Veil.Table
-public import Proofs.Veil.Close
+public import Proofs.Flock.Masked.IdealLeaves
+public import Proofs.Core.Game.StatClose
 public import Proofs.Flock.Soundness.ZK.Abort
 
 /-!
@@ -16,8 +16,8 @@ hiding bound per leaf and `Pre` every pre-final leaf (level 0's tree, both pads 
   prefix it sent before it stopped (`Table.abort` at the sent messages `S`).
 * `Hm96.simOut`: **the simulator**: `S_shvzk` with real leaves where the prover refuses nothing, and otherwise the honest
   prefix on a dummy witness with the public region values. Which branch runs is `full`, a fact of the coins.
-* `Hm96.out_close`: the two are `Close` at `2·|Pre|·δ₁`. Where the prover refuses nothing it is Lemma B with real leaves
-  (`table_shvzk_hm96`, `2·|Hid|·δ₁`, T1 on the unopened leaves); where it refuses, Lemma A with T1 on every pre-final
+* `Hm96.out_close`: the two are `StatClose` at `2·|Pre|·δ₁`. Where the prover refuses nothing it is Lemma B with real
+  leaves (`table_shvzk_hm96`, `2·|Hid|·δ₁`, T1 on the unopened leaves); where it refuses, Lemma A with T1 on every pre-final
   leaf (`table_abort_hm96`).
 
 The deployed `ZkEveryCoin.coin_close_le` is this statement at the executable's tables (`Composed.coinedOf`), where `full`
@@ -28,6 +28,7 @@ is `CoinedSetup.Admits` and `ZkParams` and `InnerHolds` come from `CoinedOK`.
 
 namespace FlockSoundness.ZK.Table
 
+open Verity
 open scoped ENNReal
 
 set_option synthInstance.maxSize 100000
@@ -60,10 +61,10 @@ simulator outputs on any dummy witness are within `2·|Pre|·δ₁` in total var
 theorem Hm96.out_close (M : T.Hm96 C) (digT : F → B) (hT : ∀ t y, T.leafT t y = M.H (digT t + M.My y, M.cs y))
     {δ₁ : ℝ≥0∞} (hT1 : Claims.Hm96Hiding M.My M.cs δ₁) (S : T.Sent) (hS : T.Admits S) (full : Prop)
     (hfull : full → T.ZkParams) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : full → T.InnerHolds w) (w0 : W) :
-    Veil.Close (2 * Fintype.card T.Pre * δ₁)
+    StatClose (2 * Fintype.card T.Pre * δ₁)
       ((PMF.uniformOfFintype (T.Rand × (T.Hid → Salt))).map (M.out S full w))
       ((PMF.uniformOfFintype (T.SimRand × (T.Hid → Salt))).map (M.simOut S full w0)) := by
-  refine Veil.Close.of_prCoin fun E => ?_
+  refine StatClose.of_prCoin fun E => ?_
   by_cases hf : full
   · simp only [Hm96.out, Hm96.simOut, hf, ↓reduceIte]
     obtain ⟨h1, h2⟩ := T.table_shvzk_hm96 M hT1 (hfull hf).rank (hfull hf).padOnto (hfull hf).wr (hfull hf).padsOnto

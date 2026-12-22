@@ -3,7 +3,7 @@ module
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Algebraic
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
 public import Proofs.Flock.Soundness.SoundnessPad
-public import Proofs.Flock.Veil
+public import Proofs.Flock.Masked.Repetition
 import Mathlib.Combinatorics.Matroid.Init
 import Proofs.Flock.Soundness.Defs
 import Proofs.Flock.Soundness.Game
@@ -19,7 +19,7 @@ masked algebraic phase and the masked level 0 (`repMaskedZK`: every message mask
 **`table_sound_pad_zk`.** For every prover strategy, the verifier accepts a `--zk` table while no family of witness
 lanes within the padded radius of the committed table packs a witness satisfying the statement (`CommittedPad`) with
 probability at most `padLinkError + (padRepError + εInner)²`: `table_sound_pad`'s bound with each rep's term increased by
-the inner proof's `εInner = (N + 3)/|F| + (1 − δ)^q`. Per rep it is VEIL's `Veil.Flock.rep_sound`: `veil_sound` with
+the inner proof's `εInner = (N + 3)/|F| + (1 − δ)^q`. Per rep it is VEIL's `Veil.Flock.repZK_sound`: `veil_sound` with
 Flock's coupling `mask_coupled` (the masked rep against the clear one) followed by `rep_sound_pad`.
 -/
 
@@ -90,7 +90,7 @@ theorem tableAfterZK_sound (A : Arith F K) (hA : A.Correct)
       (link_sound_pad A hA S sch t hpad c₀ ptLocal mPts C hC hlay) fun pts hpts => ?_).trans ?_
     · rw [not_not] at hpts
       rw [value_bind_ret]
-      have hrep := fun r => Veil.Flock.rep_sound A hA S sch hshape hmsch hm t hpad c₀ e r mPts C _
+      have hrep := fun r => Veil.Flock.repZK_sound A hA S sch hshape hmsch hm t hpad c₀ e r mPts C _
         (extraClaims_length S ptLocal mPts pts) hpts P PA tr ⟨N, dom, nP, q, pos⟩ δ ⟨hpos, hL, hδ⟩
       calc value (fun acc : Bool × Bool =>
               (acc.1 && acc.2, C).1 = true ∧ ¬ CommittedPad A S sch t c₀ (acc.1 && acc.2, C).2)
