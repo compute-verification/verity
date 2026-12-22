@@ -22,7 +22,7 @@ A dependency releases a message even when the function ignores its contents. In 
 
 The [padded schedule](../evidence/Examples/Rounds/Declaration.lean) uses `a.followedBy b 1` so both repetitions read the same declaration at position zero. The verifier derives which checks are required from that message. Each challenge selects only real blocks. An unused repetition still occupies its rounds and the verifier checks the filler.
 
-In the [private example](../evidence/README.md#private-declarations), only an ideal checker sees the lengths and sampling design. The verifier issues the same two challenges for every layout. The checker uses the private data to interpret those challenges. Implementing the check with a proof remains open.
+The [private example](../evidence/README.md#private-declarations) uses two fresh two-bit challenges. The first selects a chain and the second selects a group of copies within it. [Batch.grouped](protocols/accounting/compute/Compute.lean) assigns each child to one group. An ideal checker stores the private layout and intermediate values, then checks every selected child. The verifier sees two receipts, the challenges and the decision. Implementing that check privately with a proof remains open.
 
 The [routing lemmas](../security/Proofs/Routing.lean) follow a child round through these transformations. Its party, function and private request stay the same. The executable indexes the schedule once. Lean proves this lookup agrees with finding the child and round in the list.
 
@@ -66,6 +66,12 @@ An absent dependency skips the round, including its private request. A missing a
 | [PoUS](protocols/accounting/memory/PoUS.lean) | Check timed reads at the memory attester and report one bit |
 | [PoUB](protocols/accounting/memory/PoUB.lean) | Obtain a pass receipt before challenging a position, then check the opening and timing |
 | [Network accounting](protocols/accounting/Attestation.lean) | Compare the attester's traffic report with the declaration |
+
+## Recursion
+
+Recursion takes a [normal protocol](../security/README.md#normal-protocols) as its inner protocol. Core represents it with the usual `Protocol` type. [`Challenges`](protocols/proof/Recursion.lean) requires each intermediate verifier round to forward a designated challenge input. The runtime must supply fresh uniform bits of the specified widths. The construction must justify the verification bounds and perfect completeness.
+
+The `hide` transformation commits separately to each prover reply the verifier reads, even when several replies precede the same challenge. It supplies the outer argument with a check that reconstructs the inner verdict from the openings and the actual challenges.
 
 ## Compute accounting and SPOT
 

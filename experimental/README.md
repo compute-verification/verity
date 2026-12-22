@@ -1,6 +1,6 @@
 # Experimental Verity
 
-Start with [one period](verity/protocols/Verity.lean). The prover sends one message that identifies the declaration. It may disclose the circuit or commit to it privately. The verifier checks the policy, the proof and each resource claim against the same declaration, then combines their decisions into one bit.
+Start with [one period](verity/protocols/Verity.lean). The prover sends one message that identifies the declaration. It may disclose the circuit or commit to it privately. The verifier checks the policy, the proof and each resource claim against the same declaration, then combines their decisions into one bit. The [security goals](security/README.md#security-goals) fix what that bit guarantees about the actual computation and what the auditor may learn.
 
 | Directory | What to read |
 |---|---|
@@ -24,7 +24,7 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 
 ## The argument
 
-A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C_P$ and trace $\tau$. The prover declares a circuit $\hat C$. As the protocols run, they fix values at selected gates of $\hat C$. Each protocol constrains the same computation and explanation. [Composition](security/Definitions/Composition.lean) combines their error bounds once the feasible computations satisfying every claim exclude the prohibited set.
+A prover program receives inputs and messages. Unrolling it on those inputs gives the actual circuit $C_P$ and trace $\tau$. The prover declares a circuit $\hat C$. As the protocols run, they fix values at selected gates of $\hat C$. All the checks refer to one actual computation and the [same declaration message](security/README.md#composition). A claim about private values must specify how the message binds them. [Composition](security/Definitions/Composition.lean) combines their error bounds when every feasible computation satisfying the claims for an allowed message lies in the fixed enforced set $\mathcal E$. Excluding prohibited computations from $\mathcal H\cap\mathcal E$ gives the same bound for prohibited work.
 
 For any resource claim, ask three questions.
 
@@ -44,7 +44,7 @@ The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace
 | What do the parties actually compute? | [Core](verity/README.md) · [Circuit language](verity/circuits/README.md) |
 | How do we test the models? | [Training](security/README.md#what-counts-as-training) · [Inference](../benchmarks/serving/README.md) · [CPU checks](evidence/README.md) |
 
-[The period theorem](security/Proofs/Period.lean) uses one target for all declarations. It bounds positive verdicts outside the target by accounting for missing replay, a mismatch with the declaration the verifier checked, and component errors. The [security guide](security/README.md#composition) states the assumptions. The [worked example](security/Proofs/ENFORCEMENT.md) still needs the local checks and physical observations justified for a deployed system. The reference examples disclose private values. Production soundness, privacy and the empirical training conjecture remain open.
+[The period theorem](security/Proofs/Period.lean) uses one target for all declarations. It bounds positive verdicts outside the target by counting missing replays and component errors on the declaration the verifier checked. The [security guide](security/README.md#composition) states the assumptions. The [worked example](security/Proofs/ENFORCEMENT.md) still needs the local checks and physical observations justified for a deployed system. The reference examples disclose private values. Production soundness, privacy and the empirical training conjecture remain open.
 
 ## Reproduce
 

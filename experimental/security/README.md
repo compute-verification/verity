@@ -2,15 +2,12 @@
 
 Could a prover produce convincing evidence for a permitted workload while doing something prohibited on the same devices? The verifier sees messages and its own inputs. The security claim concerns **everything the prover computed**, including work that contributed to none of those messages.
 
-The protocols jointly constrain the relationship between the prover's declaration and its actual computation. Let $\mathcal E$ be the set of computations for which **one common explanation** satisfies all these constraints. The central question is whether
+Fix the set $\mathcal E$ we want the verifier to enforce before the prover chooses a declaration. The argument has two parts.
 
-$$
-\mathcal H \cap \mathcal E \cap \mathcal C_- = \varnothing,
-$$
+1. **Enforcement.** For any feasible prover, bound the probability that $\langle P,V\rangle=1$ while the actual circuit lies outside $\mathcal E$.
+2. **Exclusion.** Show that no feasible circuit in $\mathcal E$ performs prohibited computation. The [same error bound](Proofs/Composition.lean) then applies to a positive verdict on prohibited work.
 
-where $\mathcal H$ is the feasible set and $\mathcal C_-$ is the prohibited set. We call this condition *exclusion*.
-
-**Lean proves a conditional soundness bound.** Under exclusion, the probability of a positive verdict on a feasible prohibited computation is at most the sum of the component errors and an allowance for unexplained verdicts. A deployment must justify those bounds and exclusion.
+The [period theorem](Proofs/Period.lean) gives a conditional enforcement bound. Each check contributes a relation between the actual circuit and one shared declaration. Together, the relations must imply membership in $\mathcal E$ for every declaration allowed by policy. A deployment must justify that implication, the component errors and the connection to the prover program.
 
 The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
@@ -27,8 +24,8 @@ The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had 
 | $\hat C,\hat\tau$ | The declared circuit and the partial assignment of gate values fixed at the stage under discussion |
 | $\theta$ | Values designated at registration |
 | $\mathcal H,\mathcal C_+(w),\mathcal C_-$ | Feasible computations, permitted computations for workload $w$, and prohibited computations |
-| $\mathcal E$ | Computations admitting a common explanation under the policy |
-| $\mathcal E^\star$ | The verifier's target set, fixed before interaction |
+| $d$ | The message supplied to the policy, proof and accounting checks |
+| $\mathcal E$ | The enforced set, fixed before interaction |
 
 **What ran.** The [prover program](Definitions/Computation.lean) starts with public and private inputs, registered values, prior state and randomness. It can receive external inputs, messages, fresh random bits and challenges over time. It branches on available bits. A send selects an existing bit. [Unrolling](Proofs/Unroll.lean) records each executed operation, even one whose output is never sent. An input can change which branch runs and hence the wiring of $C_P$.
 
@@ -46,54 +43,97 @@ Fix the protocol and the index of a labelled verifier output before the run. At 
 
 ## Security goals
 
-Fix the sets before interaction. Each $\mathcal C_+(w)$ must be disjoint from $\mathcal C_-$. Computations may lie in neither. The [definitions](Definitions/Goals.lean) allow the object being classified to be an individual computation or a whole family indexed by inputs. Choose the same object for all sets in an argument.
-
-**Soundness.** For any $P$ and $x$ with every continuation feasible, the remaining random choices must satisfy
+The [four sets](Definitions/Goals.lean) classify the same object. For a claim about one run, use the actual circuit $C_P$ evaluated on the inputs of that run. For a claim comparing inputs, use a whole family of circuits throughout. For every supported workload $w$ require
 
 $$
-\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\in\mathcal C_-\big]\le\delta.
+\mathcal H\cap\mathcal C_+(w)\subseteq\mathcal H\cap\mathcal E
+\subseteq\mathcal H\setminus\mathcal C_-.
 $$
 
-This is a joint probability. The experiment counts every run, including refusals and aborts.
+The enforced set can include computations that are neither explicitly permitted nor prohibited. We require an efficient test for membership given the actual computation. The verifier sees only its own inputs and messages. It establishes membership indirectly through the [protocol relations](#composition).
 
-**Usefulness.** Choose one implementation $P_w$ per workload. For every valid request it must be feasible on every continuation and satisfy
+**Soundness.** For every prover program $P$ and input $x$ with every continuation feasible,
+
+$$
+\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\notin\mathcal E\big]\le\delta.
+$$
+
+The probability includes refusals and aborts. The prover may choose its declaration, partition and sampling design privately. The same $\mathcal E$ and bound apply to every prover, including one that chooses adaptively from the information available at each round.
+
+**Completeness and usefulness.** Choose one implementation $P_w$ per supported workload. For every supported input $x$ it must be feasible on every continuation and satisfy
 
 $$
 \Pr\big[\langle P_w,V\rangle=1 \ \land\ C_{P_w}\in\mathcal C_+(w)\big]\ge 1-\eta.
 $$
 
-The [inference model](Definitions/Models/Inference.lean) illustrates how a permitted set can specify both behavior and resource limits.
+The [permitted set](Definitions/Models/Inference.lean) can specify both the requested result and resource limits. Support is fixed before the run. A failed run on a supported input still counts.
 
-**Privacy.** For these same implementations, each auditor $A$ must have one efficient simulator $S_A$ that works across all valid requests $x$ and workloads. For each such request,
+**Privacy.** Write $x=(u,z)$, with public information $u$ (including the security parameter) and private input $z$. For every efficient auditor $V^*$, including a malicious one, there must be one efficient simulator $S_{V^*}$ such that for all supported workloads and inputs,
 
 $$
-\mathrm{View}_A(x) \approx S_A(\mathrm{Disclose}_A(x)).
+\mathrm{View}_{V^*}(P_w(u,z))\ \approx\ S_{V^*}(u).
 $$
 
-The simulator receives only the authorized disclosure, which includes the verdict. The experiment specifies the observations, disclosure and comparison. Some [reference examples](../evidence/README.md) disclose private values.
+Use the same $P_w$ as in usefulness. The view includes everything the auditor observes, including the verdict, observable timing and aborts. The simulator must generate those observations from $u$ alone. It must work across workloads, even on inputs for which a run can fail. There is no privacy guarantee for prohibited workloads.
+
+The experiment specifies the distributions, the efficiency bounds and whether indistinguishability is computational or statistical. The [four-chain example](../evidence/README.md#private-declarations) proves exact simulation for a fixed verifier with an ideal checker. Privacy against arbitrary efficient auditors remains open.
+
+## Normal protocols
+
+For recursion, group the prover's messages between consecutive verifier challenges. A complete interaction has the form
+
+$$
+m_0,\ r_1,\ m_1,\ \ldots,\ r_n,\ m_n,\ b.
+$$
+
+Each $m_i$ contains the prover messages sent after exactly $i$ challenges. Any group can be empty. The verifier returns the bit $b$.
+
+Call a two-party protocol **normal** if it has the following properties.
+
+1. **Public schedule.** The public parameters fix the number of challenges $n$ and their bit lengths $\ell_1,\ldots,\ell_n$.
+2. **Public coins.** Every verifier message before the verdict is a challenge $r_i$. The honest verifier samples it uniformly from $\{0,1\}^{\ell_i}$, independently of the preceding interaction.
+3. **Causal order.** The prover fixes $m_0,\ldots,m_{i-1}$ before learning $r_i$.
+4. **Deterministic verdict.** One public procedure computes $b$ from the public inputs and the preceding messages. Any external report it relies on must be authenticated.
+5. **Bounded verification.** Public parameters bound the encoded transcript length and the work needed to compute the verdict.
+
+The prover's internal computation can vary with its private inputs. **The inner protocol has no privacy requirement.** Recursion must preserve the order in which messages become binding and make the outer auditor's view simulatable, including message lengths and aborts.
+
+**Perfect completeness.** For recursion we also assume that on every supported input the honest inner prover finishes with $\langle P_{\mathrm{in}},V_{\mathrm{in}}\rangle=1$ for every well-formed challenge sequence and every choice of honest prover randomness. A malicious auditor can deliberately choose a challenge that would be rare under uniform sampling. For malformed challenges, the outer protocol must handle failures in a way the simulator can reproduce from public inputs alone.
 
 ## Composition
 
-Fix the verifier's target $\mathcal E^\star$ before the prover chooses a circuit, partition or sampling design. Write $e$ for one explanation containing those choices, claimed values and witnesses. The verifier checks a message $d=\mathrm{publish}(e)$. This might disclose just a commitment. Each proof or accounting check contributes a relation $R_i$ on the same computation and explanation.
+Let $d$ be the **message** the declaration protocol outputs. The verifier may see the declared circuit in full, or just a commitment. For each proof or accounting check $i$, write $R_i(C_P,d)$ for the claim it establishes about the actual computation and that message.
+
+**What does one message guarantee?** The [policy obligation](Definitions/Composition.lean) is
 
 $$
-\mathcal E(d)=\{C_P\in\mathcal H\mid \exists e,\ \mathrm{publish}(e)=d\ \land\ \forall i,\ R_i(C_P,e)\}.
+\forall C_P\in\mathcal H,\ \forall d,\qquad
+\mathrm{policy}(d)=1\ \land\ \bigwedge_i R_i(C_P,d)
+\quad\Longrightarrow\quad C_P\in\mathcal E.
 $$
 
-**Which declarations are sufficient?** [SufficientFor](Definitions/Composition.lean) asks whether $\mathcal E(d)\subseteq\mathcal E^\star$. Lean [proves](Proofs/Composition.lean) that requiring this for every message the policy allows is equivalent to $\mathcal H\cap\mathcal E\subseteq\mathcal E^\star$. Here $\mathcal E$ allows any common explanation whose message passes the policy. Choosing $\mathcal E^\star$ as the complement of $\mathcal C_-$ gives exclusion.
+[Lean proves](Proofs/Composition.lean) that we can equivalently collect the feasible circuits for which **one allowed message satisfies every claim** and check that this collection lies in $\mathcal E$. Different messages can justify different subsets of that fixed set. Usefulness separately requires that each supported workload can pass.
 
-If a partition stays private, the implication must hold for **every** partition compatible with the message and the proved claims. The proof can certify a coverage bound without revealing the partition. A deployment must separately show that permitted workloads can satisfy the checks. Refusing every declaration would satisfy the inclusion.
+The protocol designer proves the implication. At runtime the verifier checks the policy and the proofs. For example, when $d$ hides the circuit, the proof can require that its opening contain a minimum number of distinct, eligible positions. An empty declaration then fails even if every local correctness check holds.
 
-In [one period](../verity/protocols/Verity.lean), the children are the policy, the proof and the accounting protocols in the supplied order. [Routing](Proofs/Routing.lean) locates each child's labelled output in the combined transcript. A child can move to another position without changing its local references. Its security argument still has to account for what the parties learn from the other children.
-
-Fix one explanation per run. On a positive final verdict, charge $u$ for absence of a matching replay and $\delta_0$ for disagreement between the [message actually checked](Proofs/Routing.lean) and $\mathrm{publish}(e)$. For each remaining child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,e)$. Count this event even if a sibling aborts. Under feasibility and the inclusion above, [period_sound](Proofs/Period.lean) gives
+**Which private values must agree?** Suppose SPOT and PoUW both refer to a vector of outputs. Write $x$ for the data they must share, including which outputs those are and their values. Each check can prove its own relation
 
 $$
-\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\notin\mathcal E^\star\big]
-\le u+\delta_0+\sum_{i\ge 1}\delta_i.
+R_i(C_P,d)\iff \exists x,\ \mathrm{Opens}(d,x)\land Q_i(C_P,x).
 $$
 
-The [union bound](Proofs/Composition.lean) needs no independence assumption. Lean [counts runs](Definitions/Finite.lean) with multiplicity. Divide by the original nonzero count for the displayed rates. Multiplying errors for repeated checks requires a [bound on fresh continuations](Proofs/Finite.lean) after every surviving prefix. [Padding the schedule](../evidence/Examples/Rounds/Declaration.lean) earns no additional reduction in error.
+If each opening of $d$ gives the same $x$, [Lean proves](Proofs/Protocols/Commitment.lean) that all these checks together establish $\exists x,\ \mathrm{Opens}(d,x)\land\forall i,\ Q_i(C_P,x)$ for any nonempty group of checks. Each $Q_i$ can still use its own proof witnesses. Without agreement, one check could use one vector and another check a different vector. In that case prove a joint claim or establish agreement separately. A construction using computational binding must bound the probability of inconsistent openings and include it in the error analysis.
+
+**What can make the final decision incorrect?** In [one period](../verity/protocols/Verity.lean), the [routing proof](Proofs/Routing.lean) identifies the exact $d$ checked by the policy and supplied to the children. For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,d)$. Count this event even if a sibling aborts. Let $\delta_{\mathrm{replay}}$ bound the probability of a positive final verdict with no matching replay of the prover program.
+
+Under feasibility and the policy obligation, [`period_sound`](Proofs/Period.lean) gives
+
+$$
+\Pr\big[\langle P,V\rangle=1\ \land\ (\text{no matching replay}\ \lor\ C_P\notin\mathcal E)\big]
+\le \delta_{\mathrm{replay}}+\sum_i\delta_i.
+$$
+
+All probabilities use the original experiment, including aborts. Lean [counts runs](Definitions/Finite.lean) with multiplicity. Divide by the nonzero total for the displayed rates. The [union bound](Proofs/Composition.lean) requires no independence. Multiplying errors for repeated checks requires a [bound on fresh continuations](Proofs/Finite.lean) after every surviving prefix. [Padding the schedule](../evidence/Examples/Rounds/Declaration.lean) earns no additional reduction in error.
 
 ## How to read a resource claim
 
@@ -193,7 +233,7 @@ If the stage-two blocks partition a stage-one block, [Lean proves](Proofs/Protoc
 
 **What does the verifier need from sampling?** Fix the declaration, partition, sampling design and stage-one inputs and outputs before issuing the first challenge. Let $M$ be the set of incorrect stage-one blocks. The protocol using SPOT specifies which sets $M$ are **harmful**. For instance, compute accounting asks whether too few candidate bits still have locally correct prerequisites.
 
-A [sampling design](../verity/protocols/proof/Sampling.lean) specifies two finite lists of challenge values. Choose an entry from each list independently and uniformly. Repeating an entry gives it more probability. The first challenge $a$ selects a set of parents. The second challenge $r$ selects a set $S_b(a,r)$ of children of each selected parent $b$. The same $r$ can correlate these selections.
+A [sampling design](../verity/protocols/proof/Sampling.lean) (`SPOT.SamplingDesign` in Lean) specifies two finite lists of challenge values. Choose an entry from each list independently and uniformly. Repeating an entry gives it more probability. The first challenge $a$ selects a set of parents. The second challenge $r$ selects a set $S_b(a,r)$ of children of each selected parent $b$. The same $r$ can correlate these selections.
 
 For each selected parent let $K_b(a)$ be its incorrect children. Their identities can depend on $a$. They must be fixed before $r$, and $K_b(a)$ must be nonempty whenever $b\in M$. The design has [coverage](Definitions/Protocols/SPOT.lean) at error $\epsilon$ if for every harmful $M$ and **every** such choice of incorrect children,
 
@@ -205,9 +245,9 @@ $$
 
 #### Private sampling designs
 
-The verifier can sample two public random strings without knowing how many blocks there are. The prover must show that **the same design** meets the public coverage target and selects the blocks actually proved. The order matters.
+The verifier can sample two public random strings without knowing how many blocks there are. The prover must show that **the same design** meets the public coverage target and selects the blocks actually proved. The [grouped family](#compute-accounting-with-spot) gives one way to prove coverage once for every valid private choice.
 
-1. **Before $a$**, the first message $d$ binds the circuit, partition, stage-one inputs and outputs, and the rule for interpreting both challenges. Call this private information $x$. It fixes $M(x)$.
+1. **Before $a$**, the first message $d$ must bind the private data $x$ used here. These include the circuit, partition, stage-one inputs and outputs, and rule for interpreting both challenges. In compute accounting they also include the nominated positions and their prerequisites. Together they fix $M(x)$ and which sets are harmful.
 2. **After $a$ and before $r$**, a second message binds the additional inputs and outputs for the selected parents. They may depend on $a$.
 3. **After $r$**, the proof must establish eligibility of $x$ and local correctness for the [children selected](Definitions/Protocols/SPOT.lean) by $(a,r)$ under that rule. An opening can be learned at this point if its value was already fixed at the required time.
 
@@ -226,12 +266,12 @@ The proof assumes unique [openings](Definitions/Protocols/Commitment.lean) for t
 **Which declared values occur in the actual computation?** Let $Z$ be an ordered tuple of bits in the prover's computation and $\hat Z$ the corresponding declared bits. For example, a Pearl+ argument might identify particular inputs of an actual hash query. The construction must specify the positions, the query and its deadline. A matching digest alone leaves that identification open.
 
 * **Materialization.** On this run, the [designated sources](Definitions/Correspondence.lean) carry the required bits.
-* **Functional correspondence.** On a family $E$ of inputs, a [fixed source](Proofs/Correspondence.lean) for position $i$ means $\exists g_i,\ \forall x\in E,\ \tau_x(g_i)=Z_i(x)$. A source selected separately on each run gives a weaker claim.
+* **Functional correspondence.** On a family $\Omega$ of inputs, a [fixed source](Proofs/Correspondence.lean) for position $i$ means $\exists g_i,\ \forall x\in\Omega,\ \tau_x(g_i)=Z_i(x)$. A source selected separately on each run gives a weaker claim.
 * **Joint complexity.** How much of the actual computation can we reconstruct if we are given $Z$? Reused values and raw inputs can make the answer very different from a count of positions. The [work argument](Proofs/WORK.md) separates this question from the cost of producing $Z$ itself.
 
 #### Compute accounting with SPOT
 
-**What the verifier checks.** The parent fixes one declaration, commitments to shared values and $n$ candidate bits. For each position $i$, the verifier checks the stage-one blocks $D(i)$ whose local correctness the PoUW argument needs. If $M$ is the set of incorrect stage-one blocks, the surviving positions are
+**What the verifier requires.** The parent fixes one declaration, commitments to shared values and $n$ candidate bits. For each position $i$, let $D(i)$ list the stage-one blocks whose local correctness the PoUW argument needs. The verifier must establish this correspondence directly or via a proof. If $M$ is the set of incorrect stage-one blocks, the surviving positions are
 
 $$
 J(M)=\{i\mid D(i)\cap M=\varnothing\}.
@@ -241,22 +281,35 @@ This set appears only in the analysis. A shared prerequisite can affect many pos
 
 **What counts as harm?** The [public target](../verity/protocols/accounting/compute/Compute.lean) specifies a minimum $m$ and a sampling error limit $\epsilon$. Here $M$ is [harmful](Properties/Compute.lean) exactly when $|J(M)|<m$.
 
-**How does the verifier check coverage?** One [sufficient test](Proofs/Accounting/Compute/Sampling.lean) chooses a uniform position $i$ and selects all its prerequisites. Among their children, let $q_i$ be the smallest number of second challenges that select any one child. Selecting the same child twice on one challenge counts once. If position $i$ is lost, [at least $q_i$ pairs detect an incorrect child](Proofs/Protocols/Sampling.lean).
+**A restricted family for private declarations.** Fix $n$ distinct position labels, $g\ge 1$ groups, $1\le m\le n$ and $\epsilon$ publicly. The prover can choose a different partition for each declaration. In each stage-one block, assign **every** stage-two block to one of the $g$ groups. Group sizes may vary, and a group may be empty. The [constructor](../verity/protocols/accounting/compute/Compute.lean) takes a total function from children to group indices.
 
-With $d$ second challenges and $q_{(1)}\le\cdots\le q_{(n)}$, the verifier checks
+1. The verifier samples a uniform position $i$. Select all the stage-one blocks in $D(i)$.
+2. Once their additional inputs and outputs are fixed, the verifier samples an independent uniform group $r$. In every selected block, check **all** children assigned to $r$.
+
+A lost position has an incorrect prerequisite. Whatever the intermediate reply, at least one of its children must be incorrect. Its group rules out at least one pair $(i,r)$. Different lost positions rule out distinct pairs even when they share the same prerequisite. A harmful declaration loses at least $n-m+1$ positions, so [`Batch.grouped_coverage`](Proofs/Accounting/Compute/Sampling.lean) reduces the sampling test for the entire family to
 
 $$
-nd-\sum_{j=1}^{n-m+1} q_{(j)} \;\le\; \lfloor \epsilon nd\rfloor.
+ng-(n-m+1)\le\lfloor\epsilon ng\rfloor.
 $$
 
-Harm requires losing at least $n-m+1$ positions. The sum counts detections for the hardest ones to detect. With one uniform child out of $d$ for every prerequisite, each $q_i=1$.
+The verifier can [check this inequality](../verity/protocols/accounting/compute/Compute.lean) once, before any private input. It needs only $n,m,g$ and $\epsilon$. With $n=4$, $m=3$ and $g=4$, at most 14 of 16 pairs can give a positive verdict on a harmful declaration if the selected checks are exact. Doubling $g$ gives the weaker bound $30/32$. More groups can shrink each proof while increasing the probability that an incorrect child goes unchecked.
+
+**What must still be verified for each declaration?** The private proof must connect the public labels to the intended distinct positions, establish their required blocks, and justify the partition and the consistency of shared inputs and outputs. It must use the same fixed group assignment to prove the entire selection for the verifier's actual challenges. If the schedule reserves a fixed number of proof slots, the selected blocks must fit. Truncating a group invalidates the bound. The [ideal checker](../evidence/README.md#private-declarations) illustrates these obligations for four chains.
+
+**Other sampling designs.** Keep the first position uniform and allow each child to appear under multiple second challenges. Let $q_i$ be the smallest number of second challenges that select any one child of any prerequisite of position $i$, out of $g$ equally likely challenges. Selecting a child twice on one challenge counts once. If position $i$ is lost, [at least $q_i$ pairs detect an incorrect child](Proofs/Protocols/Sampling.lean). Sort the counts $q_{(1)}\le\cdots\le q_{(n)}$. A [sufficient test](Proofs/Accounting/Compute/Sampling.lean) is
+
+$$
+ng-\sum_{j=1}^{n-m+1} q_{(j)} \le \lfloor \epsilon ng\rfloor.
+$$
+
+The sum counts detections for the positions hardest to check. The grouped family guarantees one detection per lost position without sorting or revealing the private layout.
 
 **How tight is this test?** Suppose four positions all require the same block, with one child, and three positions must survive. The formula allows two of four samples to go undetected. In fact either all four positions survive or all four are lost. Every sample checks the same child, so the sampling error is zero. [Other designs](../evidence/README.md#one-schedule-for-different-declarations) can establish coverage directly when the sufficient test is too conservative.
 
-**What compute accounting adds.** Fix one unrolled Boolean circuit $C_P$ across $E$. Let $X$ supply its raw inputs and $\tau$ its entire evaluated trace. In Lean, `given` pads unused input slots with zero. The tuple $Z$ is part of the security analysis. No extra message is sent. Two premises remain.
+**What compute accounting adds.** Fix one unrolled Boolean circuit $C_P$ across $\Omega$. Let $X$ supply its raw inputs and $\tau$ its entire evaluated trace. In Lean, `given` pads unused input slots with zero. The tuple $Z$ is part of the security analysis. No extra message is sent. Two premises remain.
 
-1. **PoUW correspondence.** For every $i\in J(M)$, $\hat Z_i(x)=Z_i(x)$ for every $x\in E$.
-2. **Cost with all values supplied.** One circuit recovers the trace throughout $E$ with $(X,Z)\xrightarrow{c,0}\tau$.
+1. **PoUW correspondence.** For every $i\in J(M)$, $\hat Z_i(x)=Z_i(x)$ for every $x\in\Omega$.
+2. **Cost with all values supplied.** One circuit recovers the trace throughout $\Omega$ with $(X,Z)\xrightarrow{c,0}\tau$.
 
 Then the [accounting theorem](Proofs/Accounting/Compute/Sampling.lean) gives
 
@@ -268,13 +321,13 @@ except with bounded error. Specifically, the probability of $\langle P,V\rangle=
 
 **Where to follow the proof.** [`Compute.coverage_of_build`](Proofs/Accounting/Compute/Sampling.lean) derives coverage from a successful construction of the compute check. [`Coverage.two_stage`](Proofs/Protocols/SPOT.lean) applies it to the partition and the local correctness guarantee of the sampled proofs. [`Compute.accounting`](Proofs/Accounting/Compute/Sampling.lean) takes that conclusion and the two premises above. Only the first step depends on this particular numerical test.
 
-**One public budget for private declarations.** The number of positions $n$ and the cost $c$ can depend on the private opening. [`Compute.private_accounting`](Proofs/Accounting/Compute/Sampling.lean) requires $c(x)+\max(0,n(x)-m)\le u$ for every eligible opening of $d$. With the SPOT bound above and the PoUW premises for that same opening, the conclusion uses the public budget $u$. Binding lets us charge the sampling error once, regardless of how many declarations the prover could have chosen. The surviving values supplied to the reconstruction circuit still depend on $x$.
+**One public budget for private declarations.** The grouped family fixes $n$ publicly. The general theorem also permits the number of positions $n$ and the cost $c$ to depend on the private opening, provided coverage holds for the same public challenge distribution. [`Compute.private_accounting`](Proofs/Accounting/Compute/Sampling.lean) requires $c(x)+\max(0,n(x)-m)\le u$ for every eligible opening of $d$. With the SPOT bound above and the PoUW premises for that same opening, the conclusion uses the public budget $u$. Binding lets us charge the sampling error once, regardless of how many declarations the prover could have chosen. The surviving values supplied to the reconstruction circuit still depend on $x$.
 
 **Why one gate per lost bit?** Each distinct function in the full trace must appear on an available wire or at a computed gate. Conversely, evaluating the earliest producer of each missing function suffices. Removing one bit can leave at most one more function to compute. [Lean proves](Proofs/Accounting/Compute/Trace.lean) this for the full trace with all raw inputs available. A single output bit alone may take many gates to compute.
 
 **What can we count directly?** In a [four-salt example](Proofs/WORK.md#one-tile-across-four-salts), five bits of one checked product require five distinct computed gates under explicit restrictions on inputs and wiring. This lower bound counts gates in the actual circuit. The second premise above still needs an upper bound on the cost of recovering the whole trace.
 
-**Where the argument can fail.** A different unrolling is allowed for each sample pair. Within each comparison, the circuit and surviving positions have to work across the same $E$. [A counterexample](Proofs/Examples/Moving.lean) has one matching position for each private input, yet no position matches across both. The bound also needs an independent justification of $c$, including all work that lies outside the tuple. The [Pearl+ proof](Proofs/WORK.md#from-the-run-commitment-to-actual-inputs) traces requested words back to earlier hash inputs or identifies a later hash that matched a fixed target. Timing, the probability of that event, attribution to $C_P$ and joint cost remain open.
+**Where the argument can fail.** A different unrolling is allowed for each sample pair. Within each comparison, the circuit and surviving positions have to work across the same $\Omega$. [A counterexample](Proofs/Examples/Moving.lean) has one matching position for each private input, yet no position matches across both. The bound also needs an independent justification of $c$, including all work that lies outside the tuple. The [Pearl+ proof](Proofs/WORK.md#from-the-run-commitment-to-actual-inputs) traces requested words back to earlier hash inputs or identifies a later hash that matched a fixed target. Timing, the probability of that event, attribution to $C_P$ and joint cost remain open.
 
 ### 5. PoUS
 
@@ -426,7 +479,7 @@ For a [policy](#2-policy) allowing $n$ blocks with at most $k$ imports each, tak
 
 The [enwik8 study](Definitions/Models/Enwik8.lean) asks a learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The baseline is the least unconstrained compute needed to match the starting checkpoint's perplexity. The [experiment](../../calibration/learning/PROTOCOL.md#matched-reference-frontier-enwik8-v1) specifies how to estimate that baseline and score the learner.
 
-The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward projection MACs. A learner that improves by changing normalization parameters could challenge this choice. The study sets $c=5.367\times10^{14}$ gates, $G$ to one percent of reference projection work and $\beta=1/2$. The [Lean theorem `Study.sound`](Proofs/Training/Enwik8.lean) therefore uses $L+2rQ<G$. The [calculator](../evidence/enwik8.html) explores this inequality. Its output is conditional on the assumptions above. It gives no estimate of elapsed training time.
+The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward projection MACs. A learner that improves by changing normalization parameters could challenge this choice. The study sets $c=5.367\times10^{14}$ gates, $G$ to one percent of reference projection work and $\beta=1/2$. The [Lean theorem `Study.sound`](Proofs/Training/Enwik8.lean) therefore uses $L+2rQ<G$. It takes the soundness bound for the verifier’s target set as a premise. Under the transfer assumption, the same error bound applies to prohibited learners. The [calculator](../evidence/enwik8.html) explores this inequality. Its output is conditional on the assumptions above. It gives no estimate of elapsed training time.
 
 ## Status of the argument
 
@@ -434,9 +487,10 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 |---|---|---|
 | What did $P$ compute? | [Unrolling and replay](Proofs/Computation.lean) for a realized program | Faithful initial information, input releases and replay coverage |
 | How do claims combine? | [Joint error bound](Proofs/Composition.lean) and [period theorem](Proofs/Period.lean) | Concrete component errors and exclusion for the chosen sets |
+| Can the sampling design stay private? | [Coverage for every group assignment](Proofs/Accounting/Compute/Sampling.lean) and [an ideal checker for four chains](../evidence/README.md#private-declarations) | Binding, proving the private selection and simulating the resulting verifier view for the real construction |
 | What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
 | Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
-| Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | An implementation, error bound, disclosure model and simulator satisfying them together |
+| Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | A feasible implementation, its usefulness bound and a simulator using only public inputs |
 
 Review [Definitions](Definitions/README.md) for the mathematical claims and [Properties](Properties) for statements about the implementation. [Proofs](Proofs) derives the general guarantees. [Proofs for concrete examples](../evidence/Proofs) use a specific store, matrix or link. With Lean 4.34.0, run these checks from [experimental](../README.md).
 

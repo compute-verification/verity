@@ -14,6 +14,9 @@ def Challenges (g : Protocol I) (v : Party) (coins : I v Message → Prop) : Pro
 abbrev Finish (I : Inputs) :=
   List Nat → (List Message → (List Message → Bool) → Bool) → Round I
 
+-- The privacy argument assumes perfect completeness of the inner protocol.
+-- TODO: For imperfect completeness, determine when failures remain simulatable
+-- even if a malicious auditor chooses challenges that make honest runs fail.
 def hide (p v : Party) (g : Protocol I) {coins : I v Message → Prop}
     (_ : Challenges g v coins) (commit : Nat → Message → Message)
     (argument : Nat → List Nat → List Nat → Finish I → Protocol I) (n := 0) :
