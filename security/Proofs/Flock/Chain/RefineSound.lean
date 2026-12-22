@@ -373,8 +373,9 @@ open Classical in
 message of the verifier: over one uniform draw of the live coins `ω` and of the extractor's `reruns` coin vectors,
 the probability that Core's `Protocol.interact (protocol s)` ends with the verdict one at `ω` AND the extractor's
 answer is not a witness of the executable's statement `tb.statement l` is at most `ε_know(σ, reruns)`. A run that
-throws or leaves no verdict is in the same probability space and counts as not accepted. The extractor is fixed
-before the prover; it reruns Core's run exactly `reruns` times against the same prover and first message. -/
+throws or leaves no verdict is in the same probability space and counts as not accepted. The prover is Core's
+arbitrary prover: any `reply`, a function of every message of the interaction it has observed. The extractor is
+fixed before the prover; it reruns Core's run exactly `reruns` times against the same prover and first message. -/
 theorem knowledge_sound_at_run {tb : Table} (p : Placed tb sc.table.S) (l : Security.Ports tb.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m)) (hopen : RowsOpen p l salt)
     (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512 leaf512) (·.accepted = true)
