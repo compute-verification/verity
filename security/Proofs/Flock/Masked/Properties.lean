@@ -2,6 +2,7 @@ import Proofs.Flock.Masked.KnowledgeSound
 import Proofs.Flock.Masked.Repetition
 import Proofs.Flock.Masked.HashedLeaves
 import Proofs.Flock.Chain.Path
+import Proofs.Core.Game.StatCloseness
 
 /-!
 # `zk_flock = veil(mask(flock), inner)` for one Flock table, and its three properties
@@ -182,5 +183,36 @@ theorem shvzk {g : Game α} (Mo : ViewModel g Cv F K Wit Salt B Dg Hi VL Cc) {va
     Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => valid w) (fun _ w x => prover w x) coins
       (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) (· = Mo.simulator w0) (StatClose (2 * nPre * δ₁)) :=
   shvzk_of_views g valid prover coins Mo.real (Mo.sim w0) Mo.read _ hreal (fun c w hw => Mo.close hV c w hw w0) _ rfl
+
+/-! ## A family of statements, one simulator
+
+A composition that proves several statements (SPOT's selected blocks) reads one closeness (`statCloseness δ₁`), one
+transcript type and one simulator across them. For games `g j` with a view model each, and readings `readT j` of each
+game's `Path` into one type `Tr`, `family_statClose` is that statement, from `transcript_statClose` at each `j`. The
+uniform transcript type and its readings are the composition's to choose; nothing here builds them for the masked
+table. -/
+
+/-- **The one simulator of a family**: at the statement `j` and the coin vector `c`, statement `j`'s simulator, read
+into the common transcript type. It reads no witness. -/
+noncomputable def familySimulator {J : Type} {α : J → Type} {g : ∀ j, Game (α j)} {Wit : J → Type}
+    (Mo : ∀ j, ViewModel (g j) Cv F K (Wit j) Salt B Dg Hi VL Cc) (z₀ : ∀ j, Wit j) {Tr : Type}
+    (readT : ∀ j, Path (g j) → Tr) (jc : J × Cv) : PMF Tr :=
+  ((Mo jc.1).simulator (z₀ jc.1) ((), jc.2)).map (readT jc.1)
+
+/-- **SHVZK of a family of statements with one simulator**, in the closeness a composition reads: at every statement
+`j`, coin vector `c` and valid witness, the honest transcript read into `Tr` is within grade `2·nPre` of
+`familySimulator`, in the unit `δ₁`. -/
+theorem family_statClose {J : Type} {α : J → Type} {g : ∀ j, Game (α j)} {Wit Tp : J → Type}
+    [∀ j, Fintype (Tp j)] [∀ j, Nonempty (Tp j)] (Mo : ∀ j, ViewModel (g j) Cv F K (Wit j) Salt B Dg Hi VL Cc)
+    {valid : ∀ j, Wit j → Prop} {δ₁ : ℝ≥0∞} {nPre : ℕ} (hV : ∀ j, (Mo j).Valid (valid j) δ₁ nPre)
+    (coins : ∀ j, Cv → Coins (g j)) (prover : ∀ j, Wit j → Tp j → Strategy (g j))
+    (hreal : ∀ j, (Mo j).Realizes (coins j) (prover j) (valid j)) (z₀ : ∀ j, Wit j) {Tr : Type}
+    (readT : ∀ j, Path (g j) → Tr) (j : J) (c : Cv) (w : Wit j) (hw : valid j w) :
+    (statCloseness δ₁).close (2 * nPre)
+      (((PMF.uniformOfFintype (Tp j)).map fun x => path (g j) (prover j w x) (coins j c)).map (readT j))
+      (familySimulator Mo z₀ readT (j, c)) := by
+  show StatClose (((2 * nPre : ℕ) : ℝ≥0∞) * δ₁) _ _
+  rw [Nat.cast_mul, Nat.cast_ofNat]
+  exact (transcript_statClose (Mo j) (hV j) (coins j) (prover j) (hreal j) (z₀ j) c w hw).map _
 
 end FlockChain.Masked
