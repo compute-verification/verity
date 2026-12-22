@@ -90,13 +90,13 @@ structure Script (St : Type) where
 variable {St : Type}
 
 /-- The script's tape over the coins of `L`: the pending messages, then each coin and the messages after it. -/
-def Script.tape (sc : Script St) : (L : List ℕ) → St → List Msg → Bits L → List Step
+def Script.tape (sc : Script St) : (L : List ℕ) → St → List Msg → CoinBits L → List Step
   | [], _, cur, _ => cur.map .inl
   | n :: L, st, cur, b =>
     cur.map .inl ++ .inr (sc.after st n b.1).2.2 :: sc.tape L (sc.after st n b.1).1 (sc.after st n b.1).2.1 b.2
 
 /-- The script's state after the coins of `L`. -/
-def Script.final (sc : Script St) : (L : List ℕ) → St → Bits L → St
+def Script.final (sc : Script St) : (L : List ℕ) → St → CoinBits L → St
   | [], st, _ => st
   | n :: L, st, b => sc.final L (sc.after st n b.1).1 b.2
 
@@ -116,7 +116,7 @@ open Classical in
 /-- **Where the play that follows the script leaves `g`** at the coins `b`: `g`'s output, the script's state, and
 whether every message and every coin fitted and the script ended with `g`. -/
 noncomputable def walk (sc : Script St) : ∀ (g : Game α) {L : List ℕ}, Shape std L g → AllInh g → St → List Msg →
-    Bool → Bits L → α × St × Bool
+    Bool → CoinBits L → α × St × Bool
   | .ret a, L, _, _, st, cur, ok, _ => (a, st, ok && cur.isEmpty && L.isEmpty)
   | .send M k, _, x, hinh, st, cur, ok, b =>
     haveI := allInh_nonempty hinh
@@ -132,8 +132,8 @@ it sends the pending message if it has the node's type, else any message; at a c
 messages. `cont` is told `g`'s output, the script's state and whether everything fitted. -/
 noncomputable def follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [Fintype Ω₂] :
     ∀ (g : Game α) {L : List ℕ}, Shape std L g → AllInh g → St → List Msg → Bool →
-      ((a : α) → St → Bool → Play (f a) Ω₂) → Play (g.bind f) (Bits L × Ω₂)
-  | .ret a, L, _, _, st, cur, ok, cont => (cont a st (ok && cur.isEmpty && L.isEmpty)).left (Bits L)
+      ((a : α) → St → Bool → Play (f a) Ω₂) → Play (g.bind f) (CoinBits L × Ω₂)
+  | .ret a, L, _, _, st, cur, ok, cont => (cont a st (ok && cur.isEmpty && L.isEmpty)).left (CoinBits L)
   | .send M k, _, x, hinh, st, cur, ok, cont =>
     haveI := allInh_nonempty hinh
     Play.send (k := fun m => (k m).bind f) (fit M cur).1
@@ -141,8 +141,8 @@ noncomputable def follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [F
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _ => nomatch x
   | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, cont =>
     Play.coin (k := fun c => (k c).bind f)
-      ((Equiv.prodCongr (Equiv.prodCongr x.1.1 (Equiv.refl (Bits L))) (Equiv.refl Ω₂)).trans
-        (Equiv.prodAssoc C (Bits L) Ω₂))
+      ((Equiv.prodCongr (Equiv.prodCongr x.1.1 (Equiv.refl (CoinBits L))) (Equiv.refl Ω₂)).trans
+        (Equiv.prodAssoc C (CoinBits L) Ω₂))
       fun c => follow sc (k c) (x.2 c) (hinh.coin_k c) (sc.after st n (x.1.1.symm c)).1
         (sc.after st n (x.1.1.symm c)).2.1
         (ok && cur.isEmpty && decide ((sc.after st n (x.1.1.symm c)).2.2 = ⟨C, c⟩)) cont
@@ -151,7 +151,7 @@ open Classical in
 /-- **The play of `follow` leaves `g` where `walk` says**, and goes on as `cont` plays. -/
 theorem out_follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [Fintype Ω₂] :
     ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St) (cur : List Msg) (ok : Bool)
-      (cont : (a : α) → St → Bool → Play (f a) Ω₂) (b : Bits L) (ω : Ω₂),
+      (cont : (a : α) → St → Bool → Play (f a) Ω₂) (b : CoinBits L) (ω : Ω₂),
       (follow sc g x hinh st cur ok cont).out (b, ω) =
         (cont (walk sc g x hinh st cur ok b).1 (walk sc g x hinh st cur ok b).2.1
           (walk sc g x hinh st cur ok b).2.2).out ω
@@ -178,11 +178,11 @@ theorem PlaysT.coin' {C : Type} {iF : Fintype C} {iN : Nonempty C} {k : C → Ga
     {ts : List Step} {a : α} (hs : s = .inr ⟨C, x⟩) (h : PlaysT (k x) ts a) :
     PlaysT (@Game.coin α C iF iN k) (s :: ts) a := hs ▸ PlaysT.coin x h
 
-theorem Script.tape_cons (sc : Script St) (L : List ℕ) (st : St) (m : Msg) (q : List Msg) (b : Bits L) :
+theorem Script.tape_cons (sc : Script St) (L : List ℕ) (st : St) (m : Msg) (q : List Msg) (b : CoinBits L) :
     sc.tape L st (m :: q) b = .inl m :: sc.tape L st q b := by
   cases L <;> rfl
 
-theorem Script.tape_eq_nil (sc : Script St) {L : List ℕ} {st : St} {cur : List Msg} {b : Bits L}
+theorem Script.tape_eq_nil (sc : Script St) {L : List ℕ} {st : St} {cur : List Msg} {b : CoinBits L}
     (h : sc.tape L st cur b = []) : cur = [] ∧ L = [] := by
   cases L with
   | nil => exact ⟨by simpa [Script.tape] using h, rfl⟩
@@ -205,7 +205,7 @@ theorem fit_ok {M : Type} [Nonempty M] {cur : List Msg} (h : (fit M cur).2.2 = t
 open Classical in
 /-- Once a message or a coin did not fit, the play is marked so to its end. -/
 theorem walk_false (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
-    (cur : List Msg) (b : Bits L), (walk sc g x hinh st cur false b).2.2 = false
+    (cur : List Msg) (b : CoinBits L), (walk sc g x hinh st cur false b).2.2 = false
   | .ret _, _, _, _, _, _, _ => by simp [walk]
   | .send M k, _, x, hinh, st, cur, b => by
     have := allInh_nonempty hinh
@@ -219,7 +219,7 @@ theorem walk_false (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shap
 open Classical in
 /-- **A play that fitted throughout is a run on the script's tape.** -/
 theorem walk_playsT (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
-    (cur : List Msg) (ok : Bool) (b : Bits L), (walk sc g x hinh st cur ok b).2.2 = true →
+    (cur : List Msg) (ok : Bool) (b : CoinBits L), (walk sc g x hinh st cur ok b).2.2 = true →
       ok = true ∧ PlaysT g (sc.tape L st cur b) (walk sc g x hinh st cur ok b).1
   | .ret a, L, _, _, st, cur, ok, b, h => by
     simp only [walk, Bool.and_eq_true, List.isEmpty_iff] at h
@@ -252,7 +252,7 @@ theorem playsT_walk (sc : Script St)
     (hcm : ∀ (st : St) (n : ℕ) (bits : Fin (128 * n) → Bool) (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), std n C e →
       ∀ y : C, (sc.after st n bits).2.2 = ⟨C, y⟩ → y = e bits) :
     ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St) (cur : List Msg) (ok : Bool)
-      (b : Bits L) (a : α), PlaysT g (sc.tape L st cur b) a →
+      (b : CoinBits L) (a : α), PlaysT g (sc.tape L st cur b) a →
         walk sc g x hinh st cur ok b = (a, sc.final L st b, ok)
   | .ret a, L, _, _, st, cur, ok, b, a', h => by
     obtain ⟨hT, rfl⟩ := h.ret_inv

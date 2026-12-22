@@ -10,7 +10,7 @@ counts: every path of `g` draws exactly the coins of `L`, in order, the `n` coin
 `L` does (a verifier that stops early leaves coins undrawn).
 
 * `Exact.pure`, `Exact.recv`, `Exact.draw`, `Exact.bind`: the shape of a game built from these.
-* `Bits L`: the bits of the coins of `L`, as one finite type: what a play through `g` draws
+* `CoinBits L`: the bits of the coins of `L`, as one finite type: what a play through `g` draws
   (`follow`, `Run/Follow.lean`).
 -/
 
@@ -70,16 +70,16 @@ def Shape.bind {L₂ : List ℕ} {f : α → Game β} : ∀ {g : Game α} {L₁ 
   | @Game.coin _ _ _ _ _, _ :: _, h, hf => ⟨h.1, fun c => Shape.bind (h.2 c) hf⟩
 
 /-- **The bits of the coins of `L`.** -/
-def Bits : List ℕ → Type
+def CoinBits : List ℕ → Type
   | [] => Unit
-  | n :: L => (Fin (128 * n) → Bool) × Bits L
+  | n :: L => (Fin (128 * n) → Bool) × CoinBits L
 
-instance Bits.instFintype : (L : List ℕ) → Fintype (Bits L)
+instance CoinBits.instFintype : (L : List ℕ) → Fintype (CoinBits L)
   | [] => inferInstanceAs (Fintype Unit)
-  | n :: L => haveI := Bits.instFintype L; inferInstanceAs (Fintype ((Fin (128 * n) → Bool) × Bits L))
+  | n :: L => haveI := CoinBits.instFintype L; inferInstanceAs (Fintype ((Fin (128 * n) → Bool) × CoinBits L))
 
-instance Bits.instNonempty : (L : List ℕ) → Nonempty (Bits L)
+instance CoinBits.instNonempty : (L : List ℕ) → Nonempty (CoinBits L)
   | [] => ⟨()⟩
-  | _ :: L => let ⟨x⟩ := Bits.instNonempty L; ⟨(fun _ => false, x)⟩
+  | _ :: L => let ⟨x⟩ := CoinBits.instNonempty L; ⟨(fun _ => false, x)⟩
 
 end FlockArgument

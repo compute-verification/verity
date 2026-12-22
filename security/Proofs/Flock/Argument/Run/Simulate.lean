@@ -63,46 +63,46 @@ def roundScript : Script RoundState where
     coinMsg true (roundOf dg (bytesOf (replyTo prover st.p st.earlier)) n (w.coins n bits)))
 
 /-- The state after the coins of `L`. -/
-private def repEnd : (L : List ℕ) → RoundState → Bits L → RoundState
+private def repEnd : (L : List ℕ) → RoundState → CoinBits L → RoundState
   | [], st, _ => st
   | n :: L, st, b => repEnd L (roundNext prover st n b.1) b.2
 
 /-- The rounds the prover plays over the coins of `L`. -/
-def repRds : (L : List ℕ) → RoundState → Bits L → List Flock.Round
+def repRds : (L : List ℕ) → RoundState → CoinBits L → List Flock.Round
   | [], _, _ => []
   | n :: L, st, b =>
     roundOf dg (bytesOf (replyTo prover st.p st.earlier)) n (w.coins n b.1) :: repRds L (roundNext prover st n b.1) b.2
 
 /-- The coins of `L` as messages. -/
-def Bits.list : (L : List ℕ) → Bits L → List Message
+def CoinBits.list : (L : List ℕ) → CoinBits L → List Message
   | [], _ => []
-  | _ :: L, b => List.ofFn b.1 :: Bits.list L b.2
+  | _ :: L, b => List.ofFn b.1 :: CoinBits.list L b.2
 
-theorem roundScript_final : ∀ (L : List ℕ) (st : RoundState) (b : Bits L),
+theorem roundScript_final : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L),
     (roundScript dg w prover dec N).final L st b = repEnd prover L st b
   | [], _, _ => rfl
   | n :: L, st, b => roundScript_final L (roundNext prover st n b.1) b.2
 
-theorem repEnd_j : ∀ (L : List ℕ) (st : RoundState) (b : Bits L), (repEnd prover L st b).j = st.j + L.length
+theorem repEnd_j : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), (repEnd prover L st b).j = st.j + L.length
   | [], _, _ => rfl
   | n :: L, st, b => by
     rw [repEnd, repEnd_j L]
     simp [roundNext]
     omega
 
-theorem repEnd_p : ∀ (L : List ℕ) (st : RoundState) (b : Bits L), (repEnd prover L st b).p = st.p + 2 * L.length
+theorem repEnd_p : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), (repEnd prover L st b).p = st.p + 2 * L.length
   | [], _, _ => rfl
   | n :: L, st, b => by
     rw [repEnd, repEnd_p L]
     simp [roundNext]
     omega
 
-theorem repEnd_seen : ∀ (L : List ℕ) (st : RoundState) (b : Bits L),
-    (repEnd prover L st b).seen = st.seen ++ Bits.list L b
-  | [], _, _ => by simp [repEnd, Bits.list]
+theorem repEnd_seen : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L),
+    (repEnd prover L st b).seen = st.seen ++ CoinBits.list L b
+  | [], _, _ => by simp [repEnd, CoinBits.list]
   | n :: L, st, b => by
     rw [repEnd, repEnd_seen L]
-    simp [roundNext, Bits.list]
+    simp [roundNext, CoinBits.list]
 
 /-- **The tape's coin is the game's coin** wherever the game reads its coin the standard way through the wire. -/
 theorem roundScript_coin (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) (C : Type)
@@ -131,7 +131,7 @@ theorem roundScript_coin (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → B
 
 /-- **The script's tape is the deployed tape of the rounds the prover plays**, for a repetition with as many
 rounds left as `L` has coins. -/
-theorem roundScript_tape : ∀ (L : List ℕ) (st : RoundState) (b : Bits L), st.j + L.length = N →
+theorem roundScript_tape : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L), st.j + L.length = N →
     (roundScript dg w prover dec N).tape L st (roundSeg prover dec N st) b =
       tapeFrom dec (fun _ => true) st.j (repRds dg w prover L st b)
   | [], st, b, h => by
@@ -152,42 +152,36 @@ end Script
 /-! ## The live coins as each repetition's coins -/
 
 /-- The coins of the rounds of repetition `r` over `A`, then of `M`: `A`'s coins and `M`'s. -/
-def splitCoins (r : Fin 2) : (A : List ℕ) → (M : List (Fin 2 × ℕ)) → RoundCoins (A.map (r, ·) ++ M) ≃ Bits A ×
+def splitCoins (r : Fin 2) : (A : List ℕ) → (M : List (Fin 2 × ℕ)) → RoundCoins (A.map (r, ·) ++ M) ≃ CoinBits A ×
     RoundCoins M
   | [], _ => (Equiv.punitProd _).symm
   | _ :: A, M => (Equiv.prodCongr (Equiv.refl _) (splitCoins r A M)).trans (Equiv.prodAssoc _ _ _).symm
 
 /-- The coins of the rounds of repetition `r` over `B`, as `B`'s coins. -/
-def tailCoins (r : Fin 2) : (B : List ℕ) → RoundCoins (B.map (r, ·)) ≃ Bits B
+def tailCoins (r : Fin 2) : (B : List ℕ) → RoundCoins (B.map (r, ·)) ≃ CoinBits B
   | [] => Equiv.refl Unit
   | _ :: B => Equiv.prodCongr (Equiv.refl _) (tailCoins r B)
 
-/-- The rounds' coins as messages. -/
-def RoundCoins.list : (L : List (Fin 2 × ℕ)) → RoundCoins L → List Message
-  | [], _ => []
-  | _ :: L, ω => List.ofFn ω.1 :: RoundCoins.list L ω.2
-
-theorem RoundCoins.list_injective : ∀ (L : List (Fin 2 × ℕ)) (ω ω' : RoundCoins L),
-    RoundCoins.list L ω = RoundCoins.list L ω' → ω = ω'
+theorem CoinBits.list_injective : ∀ (L : List ℕ) (ω ω' : CoinBits L), CoinBits.list L ω = CoinBits.list L ω' → ω = ω'
   | [], _, _, _ => rfl
   | _ :: L, ω, ω', h => by
-    simp only [RoundCoins.list, List.cons.injEq] at h
-    exact Prod.ext (List.ofFn_injective h.1) (RoundCoins.list_injective L _ _ h.2)
+    simp only [CoinBits.list, List.cons.injEq] at h
+    exact Prod.ext (List.ofFn_injective h.1) (CoinBits.list_injective L _ _ h.2)
 
 theorem list_splitCoins (r : Fin 2) : ∀ (A : List ℕ) (M : List (Fin 2 × ℕ)) (ω : RoundCoins (A.map (r, ·) ++ M)),
-    RoundCoins.list (A.map (r, ·) ++ M) ω =
-      Bits.list A (splitCoins r A M ω).1 ++ RoundCoins.list M (splitCoins r A M ω).2
+    CoinBits.list ((A.map (r, ·) ++ M).map (·.2)) ω =
+      CoinBits.list A (splitCoins r A M ω).1 ++ CoinBits.list (M.map (·.2)) (splitCoins r A M ω).2
   | [], _, _ => rfl
   | n :: A, M, ω => by
-    show List.ofFn ω.1 :: RoundCoins.list (A.map (r, ·) ++ M) ω.2 = _
+    show List.ofFn ω.1 :: CoinBits.list ((A.map (r, ·) ++ M).map (·.2)) ω.2 = _
     rw [list_splitCoins r A M ω.2]
     rfl
 
 theorem list_tailCoins (r : Fin 2) : ∀ (B : List ℕ) (ω : RoundCoins (B.map (r, ·))),
-    RoundCoins.list (B.map (r, ·)) ω = Bits.list B (tailCoins r B ω)
+    CoinBits.list ((B.map (r, ·)).map (·.2)) ω = CoinBits.list B (tailCoins r B ω)
   | [], _ => rfl
   | n :: B, ω => by
-    show List.ofFn ω.1 :: RoundCoins.list (B.map (r, ·)) ω.2 = _
+    show List.ofFn ω.1 :: CoinBits.list ((B.map (r, ·)).map (·.2)) ω.2 = _
     rw [list_tailCoins r B ω.2]
     rfl
 
@@ -286,11 +280,11 @@ def AllArrived (s : Setting) (T : Except String History) : Prop :=
   ∃ h, T = .ok h ∧ ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x
 
 /-- The live coins as messages: the link coin, then each round's. -/
-def liveList (ω : Live s) : List Message := List.ofFn ω.1 :: RoundCoins.list (rounds s) ω.2
+def liveList (ω : Live s) : List Message := List.ofFn ω.1 :: CoinBits.list ((rounds s).map (·.2)) ω.2
 
 theorem liveList_injective {ω ω' : Live s} (h : liveList ω = liveList ω') : ω = ω' := by
   simp only [liveList, List.cons.injEq] at h
-  exact Prod.ext (List.ofFn_injective h.1) (RoundCoins.list_injective _ _ _ h.2)
+  exact Prod.ext (List.ofFn_injective h.1) (CoinBits.list_injective _ _ _ h.2)
 
 variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext)
   (dec : ℕ → ByteArray → List Msg) (prover : Rounds.Reply Ask) (first : Message)
@@ -330,7 +324,7 @@ noncomputable def endPlay (cap : Cap Dig) (pend₀ pend₁ : PendL 𝔽 Dig) (st
 /-- The play of repetition 1 after repetition 0 ended with `pend₀`, then the openings. -/
 noncomputable def rep1Play (cap : Cap Dig) (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (pend₀ : PendL 𝔽 Dig)
     (st : RoundState) (ok₀ : Bool) :
-    Play (((sc.rep pts 1).map fun b => (pend₀, b)).bind (tableEnd cap)) (Bits s.schedule.plan × Unit) :=
+    Play (((sc.rep pts 1).map fun b => (pend₀, b)).bind (tableEnd cap)) (CoinBits s.schedule.plan × Unit) :=
   (follow (planScript dg w dec prover) (f := fun b => tableEnd cap (pend₀, b)) (sc.rep pts 1)
     (sc.repShape w hplan pts 1) (allInh_repC execArith _ sc.table.S _ sc.table.hm _) st.restart
     (roundSeg prover dec s.schedule.plan.length st.restart) ok₀
@@ -340,7 +334,7 @@ noncomputable def rep1Play (cap : Cap Dig) (pts : Fin 2 → Fin s.spec.mPts → 
 /-- The play of the two repetitions, the first to its end and then the second, then the openings. -/
 noncomputable def repsPlay (cap : Cap Dig) (pts : Fin 2 → Fin s.spec.mPts → 𝔽) :
     Play ((Game.interleave (sc.rep pts 0) (sc.rep pts 1)).bind (tableEnd cap))
-      (Bits s.schedule.plan × (Bits s.schedule.plan × Unit)) :=
+      (CoinBits s.schedule.plan × (CoinBits s.schedule.plan × Unit)) :=
   Play.seqL (tableEnd cap) (sc.rep pts 0) (sc.rep pts 1) (rep_ne_ret sc pts 1)
     (follow (planScript dg w dec prover) (sc.rep pts 0) (sc.repShape w hplan pts 0)
       (allInh_repC execArith _ sc.table.S _ sc.table.hm _) (firstState w prover first pts)
@@ -348,7 +342,7 @@ noncomputable def repsPlay (cap : Cap Dig) (pts : Fin 2 → Fin s.spec.mPts → 
       fun pend₀ st ok₀ => rep1Play dg w sc dec prover first hplan cap pts pend₀ st ok₀)
 
 /-- The rounds' live coins as the two repetitions' coins. -/
-def planCoins (s : Setting) : RoundCoins (rounds s) ≃ Bits s.schedule.plan × (Bits s.schedule.plan × Unit) :=
+def planCoins (s : Setting) : RoundCoins (rounds s) ≃ CoinBits s.schedule.plan × (CoinBits s.schedule.plan × Unit) :=
   (splitCoins 0 s.schedule.plan (s.schedule.plan.map ((1 : Fin 2), ·))).trans
     (Equiv.prodCongr (Equiv.refl _) ((tailCoins 1 s.schedule.plan).trans (Equiv.prodPUnit _).symm))
 
@@ -363,7 +357,7 @@ noncomputable def tablePlay : Play (sc.table.game H512 enc512 leaf512) (Live s) 
       fun pts => repsPlay dg w sc dec prover first hplan _ pts)).cast (game_eq sc).symm
 
 /-- Where the play leaves repetition 0 at the link points `pts` and its coins. -/
-private noncomputable def walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : Bits s.schedule.plan) :
+private noncomputable def walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits s.schedule.plan) :
     PendL 𝔽 Dig × RoundState × Bool :=
   walk (planScript dg w dec prover) (sc.rep pts 0) (sc.repShape w hplan pts 0)
     (allInh_repC execArith _ sc.table.S _ sc.table.hm _) (firstState w prover first pts)
@@ -371,7 +365,7 @@ private noncomputable def walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : 
 
 /-- Where the play leaves repetition 1, started after repetition 0 left the script at `st`. -/
 private noncomputable def walk1 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundState) (ok₀ : Bool)
-    (c : Bits s.schedule.plan) : PendL 𝔽 Dig × RoundState × Bool :=
+    (c : CoinBits s.schedule.plan) : PendL 𝔽 Dig × RoundState × Bool :=
   walk (planScript dg w dec prover) (sc.rep pts 1) (sc.repShape w hplan pts 1)
     (allInh_repC execArith _ sc.table.S _ sc.table.hm _) st.restart
     (roundSeg prover dec s.schedule.plan.length st.restart) ok₀ c
@@ -406,7 +400,7 @@ theorem tablePlay_out (ω : Live s) :
 /-! ## The play against the live outcome -/
 
 theorem repRds_congr (st st' : RoundState) (hp : st.p = st'.p) (he : st.earlier = st'.earlier) :
-    ∀ (L : List ℕ) (b : Bits L), repRds dg w prover L st b = repRds dg w prover L st' b ∧
+    ∀ (L : List ℕ) (b : CoinBits L), repRds dg w prover L st b = repRds dg w prover L st' b ∧
       (repEnd prover L st b).p = (repEnd prover L st' b).p ∧
       (repEnd prover L st b).earlier = (repEnd prover L st' b).earlier
   | [], _ => ⟨rfl, hp, he⟩
@@ -447,13 +441,13 @@ theorem liveOut_eq (ω : Live s) :
   simp only [addRounds, Fin.isValue, ↓reduceIte, List.nil_append, one_ne_zero]
   rfl
 
-theorem planScript_tape (st : RoundState) (hj : st.j = 0) (c : Bits s.schedule.plan) :
+theorem planScript_tape (st : RoundState) (hj : st.j = 0) (c : CoinBits s.schedule.plan) :
     (planScript dg w dec prover).tape s.schedule.plan st (roundSeg prover dec s.schedule.plan.length st) c =
       tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan st c) := by
   rw [roundScript_tape dg w prover dec s.schedule.plan.length s.schedule.plan st c (by omega), hj]
 
 /-- A run of repetition 0 on the prover's rounds is where the play leaves it, fitting throughout. -/
-theorem walk0_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : Bits s.schedule.plan) (a : PendL 𝔽 Dig)
+theorem walk0_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits s.schedule.plan) (a : PendL 𝔽 Dig)
     (h : PlaysT (sc.rep pts 0) (tapeFrom dec (fun _ => true) 0
       (repRds dg w prover s.schedule.plan (firstState w prover first pts) c)) a) :
     walk0 dg w sc dec prover first hplan pts c =
@@ -463,7 +457,7 @@ theorem walk0_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : Bits s.s
   exact playsT_walk _ (roundScript_coin dg w prover dec _) _ _ _ _ _ _ _ _ h
 
 theorem walk1_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundState) (ok : Bool)
-    (c : Bits s.schedule.plan) (a : PendL 𝔽 Dig)
+    (c : CoinBits s.schedule.plan) (a : PendL 𝔽 Dig)
     (h : PlaysT (sc.rep pts 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan st c)) a) :
     walk1 dg w sc dec prover hplan pts st ok c = (a, repEnd prover s.schedule.plan st.restart c, ok) := by
   rw [(repRds_congr dg w prover st st.restart rfl rfl s.schedule.plan c).1,
@@ -472,7 +466,7 @@ theorem walk1_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundSt
   exact playsT_walk _ (roundScript_coin dg w prover dec _) _ _ _ _ _ _ _ _ h
 
 /-- A play that fitted through repetition 0 ran it on the prover's rounds. -/
-theorem playsT_of_walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : Bits s.schedule.plan)
+theorem playsT_of_walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : CoinBits s.schedule.plan)
     (h : (walk0 dg w sc dec prover first hplan pts c).2.2 = true) :
     PlaysT (sc.rep pts 0) (tapeFrom dec (fun _ => true) 0
       (repRds dg w prover s.schedule.plan (firstState w prover first pts) c))
@@ -481,7 +475,7 @@ theorem playsT_of_walk0 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (c : Bits s.s
   exact (walk_playsT _ _ _ _ _ _ _ _ h).2
 
 theorem playsT_of_walk1 (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (st : RoundState) (ok : Bool)
-    (c : Bits s.schedule.plan) (h : (walk1 dg w sc dec prover hplan pts st ok c).2.2 = true) :
+    (c : CoinBits s.schedule.plan) (h : (walk1 dg w sc dec prover hplan pts st ok c).2.2 = true) :
     ok = true ∧ PlaysT (sc.rep pts 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan st c))
       (walk1 dg w sc dec prover hplan pts st ok c).1 := by
   rw [(repRds_congr dg w prover st st.restart rfl rfl s.schedule.plan c).1,
@@ -501,8 +495,8 @@ theorem seen_eq (ω : Live s) :
   have h1 := list_splitCoins 0 s.schedule.plan (s.schedule.plan.map ((1 : Fin 2), ·)) ω.2
   have h2 := list_tailCoins 1 s.schedule.plan
     (splitCoins 0 s.schedule.plan (s.schedule.plan.map ((1 : Fin 2), ·)) ω.2).2
-  show _ = List.ofFn ω.1 :: RoundCoins.list (rounds s) ω.2
-  rw [show RoundCoins.list (rounds s) ω.2 = _ from h1, h2]
+  show _ = List.ofFn ω.1 :: CoinBits.list ((rounds s).map (·.2)) ω.2
+  rw [show CoinBits.list ((rounds s).map (·.2)) ω.2 = _ from h1, h2]
   rfl
 
 open Classical in
