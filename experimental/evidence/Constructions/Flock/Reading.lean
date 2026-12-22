@@ -240,5 +240,152 @@ theorem holds (ok : c.wellFormed = true) {n h : Nat} (lt : h < n)
     rw [ofFn_read, ofFn_read]
     exact read_same ok w.trace lt small chain plain
 
+/-- A well-formed chain places every position of an instance in the circuit. -/
+theorem gates_val (ok : c.wellFormed = true) {n h : Nat} (lt : h < n) {r : List Nat}
+    (small : ∀ p ∈ r, p < c.wiring.stride) : (c.gates n h r).map Fin.val = r.map (c.place h) := by
+  unfold gates
+  induction r with
+  | nil => rfl
+  | cons p r ih =>
+    have inside : c.place h p < n*c.wiring.stride := by
+      have := place_lt ok h (small p List.mem_cons_self)
+      have : (h+1)*c.wiring.stride ≤ n*c.wiring.stride := Nat.mul_le_mul_right _ lt
+      rw [Nat.succ_mul] at this
+      omega
+    rw [List.filterMap_cons, dite_eq_left inside, List.map_cons, List.map_cons,
+      ih fun q hq => small q (List.mem_cons_of_mem _ hq)]
+
+/-- The gates a child of the layout owns are its instance's, but for the
+    positions the instance borrows. -/
+theorem layout_child {rows : List (List Nat)} {blocks : Nat} {i : Fin blocks} {k : Fin 2}
+    {g : (c.circuit (2*blocks)).Gate} (own : (c.layout rows blocks).child i k g) :
+    g.val / c.wiring.stride = 2*i.val + k.val ∧
+      c.borrowed (2*i.val + k.val) (g.val % c.wiring.stride) = false := by
+  have owned : c.owner blocks g.val = some (i,k) := own
+  unfold owner at owned
+  dsimp only at owned
+  split at owned
+  · cases owned
+  · rename_i free
+    split at owned
+    · rename_i lt
+      have eq := Option.some.inj owned
+      have hi : g.val / c.wiring.stride / 2 = i.val := congrArg (fun x => x.1.val) eq
+      have hk : g.val / c.wiring.stride % 2 = k.val := congrArg (fun x => x.2.val) eq
+      have whole : g.val / c.wiring.stride = 2*i.val + k.val := by omega
+      exact ⟨whole,by rw [← whole]; simpa using free⟩
+    · cases owned
+
+
+/-- `holds` with both port lists given as one table of positions and
+    commitments, placed in each circuit. -/
+theorem holds_table (ok : c.wellFormed = true) {n h : Nat} (lt : h < n)
+    (sp : CircuitStatement (c.wiring.circuit n) rowCommitment) (sc : CircuitStatement (c.circuit n) rowCommitment)
+    (inside : ∀ g, sc.inside g →
+      g.val / c.wiring.stride = h ∧ c.borrowed h (g.val % c.wiring.stride) = false ∧ sp.inside g)
+    (table : List (List Nat × Bits 1024)) (small : ∀ e ∈ table, ∀ p ∈ e.1, p < c.wiring.stride)
+    (chained : sc.ports.map (fun e => (e.1.gates.map Fin.val,e.2)) = table.map fun e => (e.1.map (c.place h),e.2))
+    (plain : sp.ports.map (fun e => (e.1.gates.map Fin.val,e.2)) = table.map fun e => (e.1.map (c.wiring.place h),e.2))
+    (w : sp.Witness) (sound : sp.Holds Op.eval w) :
+    ∃ length : sc.ports.length = sp.ports.length,
+      sc.Holds Op.eval ⟨c.lift w.trace h,fun i => w.blind (i.cast length)⟩ := by
+  have lc : sc.ports.length = table.length := by simpa using congrArg List.length chained
+  have lp : sp.ports.length = table.length := by simpa using congrArg List.length plain
+  refine ⟨lc.trans lp.symm,holds ok lt sp sc inside (lc.trans lp.symm) (fun i => ?_) w sound⟩
+  have it : i.val < table.length := lc ▸ i.isLt
+  have a := congrArg (fun l => l[i.val]?) chained
+  have b := congrArg (fun l => l[i.val]?) plain
+  simp only [List.getElem?_map, List.getElem?_eq_getElem it, List.getElem?_eq_getElem i.isLt,
+    List.getElem?_eq_getElem (lp ▸ it : i.val < sp.ports.length), Option.map_some, Option.some.injEq,
+    Prod.mk.injEq] at a b
+  exact ⟨a.2.trans b.2.symm,table[i.val].1,small _ (List.getElem_mem it),a.1,b.1⟩
+
+
+/-- What a fed instance reads at its first port is the output before it. -/
+theorem place_fed (ok : c.wellFormed = true) (j : Nat) :
+    ((List.range c.first).map (· + 1)).map (c.place (2*j+1)) = c.out.toList.map (c.place (2*j)) := by
+  simp only [wellFormed, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ok
+  have size := ok.1.1.1.2
+  apply List.ext_getElem (by simp [size])
+  intro q h₁ h₂
+  have lt : q < c.first := by simpa using h₁
+  have at_ : q < c.out.size := size ▸ lt
+  have odd : c.borrowed (2*j+1) (q+1) = true := by simp [borrowed, fed]; omega
+  have even : c.borrowed (2*j) c.out[q] = false := by simp [borrowed, fed]
+  simp [place, odd, even, Array.getD, at_]
+
+variable (c) in
+/-- The rows of a child's instance with the commitments its shape selects:
+    the first port, the other input, the output. -/
+def table (r₁ : List Nat) {blocks : Nat} (i : Fin blocks) (k : Fin 2)
+    (one : Fin blocks → Nat → Bits 1024) (two : Nat → Bits 1024) : List (List Nat × Bits 1024) :=
+  if k.val = 0 then [((List.range c.first).map (· + 1),one i 0),(r₁,one i 1),(c.out.toList,two 0)]
+  else [((List.range c.first).map (· + 1),two 0),(r₁,one i 2),(c.out.toList,one i 3)]
+
+theorem table_small (ok : c.wellFormed = true) {r₁ : List Nat} (small : ∀ p ∈ r₁, p < c.wiring.stride)
+    {blocks : Nat} (i : Fin blocks) (k : Fin 2) (one : Fin blocks → Nat → Bits 1024) (two : Nat → Bits 1024) :
+    ∀ e ∈ c.table r₁ i k one two, ∀ p ∈ e.1, p < c.wiring.stride := by
+  simp only [wellFormed, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ok
+  have le := ok.1.1.2
+  have stride : c.wiring.inputs < c.wiring.stride := by unfold Wiring.stride; omega
+  have s₀ : ∀ p ∈ (List.range c.first).map (· + 1), p < c.wiring.stride := by
+    intro p mem
+    obtain ⟨q,hq,rfl⟩ := List.mem_map.mp mem
+    have := List.mem_range.mp hq
+    omega
+  have s₂ : ∀ p ∈ c.out.toList, p < c.wiring.stride := by
+    intro p mem
+    obtain ⟨q,hq,rfl⟩ := List.getElem_of_mem mem
+    have := Array.all_eq_true.mp ok.2 q (by simpa using hq)
+    simpa using this
+  intro e mem
+  unfold table at mem
+  split at mem <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at mem <;>
+    rcases mem with rfl | rfl | rfl <;> first | exact s₀ | exact small | exact s₂
+
+/-- The ports of a child of the layout: the rows of its instance, placed
+    in the chain, with the commitments its shape selects. -/
+theorem layout_ports (ok : c.wellFormed = true) {r₁ : List Nat} {blocks : Nat}
+    (small : ∀ p ∈ r₁, p < c.wiring.stride) (i : Fin blocks) (k : Fin 2)
+    (one : Fin blocks → Nat → Bits 1024) (two : Nat → Bits 1024) :
+    ((c.layout [(List.range c.first).map (· + 1),r₁,c.out.toList] blocks).ports one two i k).map
+        (fun e => (e.1.gates.map Fin.val,e.2)) =
+      (c.table r₁ i k one two).map
+        fun e => (e.1.map (c.place (2*i.val + k.val)),e.2) := by
+  have s₀ : ∀ p ∈ (List.range c.first).map (· + 1), p < c.wiring.stride :=
+    c.table_small ok small i ⟨0,by decide⟩ one two ((List.range c.first).map (· + 1),one i 0) (by simp [table])
+  have s₂ : ∀ p ∈ c.out.toList, p < c.wiring.stride :=
+    c.table_small ok small i ⟨0,by decide⟩ one two (c.out.toList,two 0) (by simp [table])
+  have even : 2*i.val < 2*blocks := by omega
+  have odd : 2*i.val + 1 < 2*blocks := by omega
+  match k with
+  | ⟨0,_⟩ =>
+    simp [table, Sampled.PortLayout.ports, Sampled.PortShape.read, layout, pairs, Array.getD, i.isLt,
+      gates_val ok even s₀, gates_val ok even small, gates_val ok even s₂]
+  | ⟨1,_⟩ =>
+    simp [table, Sampled.PortLayout.ports, Sampled.PortShape.read, layout, pairs, Array.getD, i.isLt,
+      gates_val ok odd small, gates_val ok odd s₂, gates_val ok even s₂, place_fed ok]
+
+
+/-- **A child of the chain from Flock's statement of its instance.** The
+    statement `sp` is about instance 2i+k among independent instances: it
+    claims that instance's gates and lists its three rows, placed there,
+    under the commitments the shape selects for child k of block i. Any
+    witness of it gives a witness of the child's statement in the layout:
+    its trace lifted, with the same salts. -/
+theorem child_holds (ok : c.wellFormed = true) {r₁ : List Nat} (small : ∀ p ∈ r₁, p < c.wiring.stride)
+    {blocks : Nat} (i : Fin blocks) (k : Fin 2) (one : Fin blocks → Nat → Bits 1024) (two : Nat → Bits 1024)
+    (sp : CircuitStatement (c.wiring.circuit (2*blocks)) rowCommitment)
+    (claims : ∀ g : (c.wiring.circuit (2*blocks)).Gate, g.val / c.wiring.stride = 2*i.val + k.val → sp.inside g)
+    (plain : sp.ports.map (fun e => (e.1.gates.map Fin.val,e.2)) =
+      (c.table r₁ i k one two).map fun e => (e.1.map (c.wiring.place (2*i.val + k.val)),e.2))
+    (w : sp.Witness) (sound : sp.Holds Op.eval w) :
+    let L := c.layout [(List.range c.first).map (· + 1),r₁,c.out.toList] blocks
+    ∃ length : (L.statement rowCommitment one two i k).ports.length = sp.ports.length,
+      (L.statement rowCommitment one two i k).Holds Op.eval
+        ⟨c.lift w.trace (2*i.val + k.val),fun q => w.blind (q.cast length)⟩ :=
+  holds_table ok (by omega) sp _ (fun g own => ⟨(layout_child own).1,(layout_child own).2,claims g (layout_child own).1⟩)
+    (c.table r₁ i k one two) (c.table_small ok small i k one two) (layout_ports ok small i k one two) plain w sound
+
 end Chain
 end Verity.Flock.Argument

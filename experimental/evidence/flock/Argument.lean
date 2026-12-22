@@ -360,7 +360,7 @@ def chainOf (f : Files) : IO Table := do
   get (tableOf (← get (settingOf f #[0])))
 
 /-- The chain of the whole population. -/
-abbrev chained (t : Table) : CircuitDescription Op := t.chain.circuit t.population
+abbrev chained (t : Table) : CircuitDescription Op := t.chain.circuit (2*(t.population/2))
 
 /-- A committed row as the prover holds it. -/
 structure Opening where
