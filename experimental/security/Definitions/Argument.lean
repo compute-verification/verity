@@ -68,17 +68,4 @@ def SHVZK {Dist : Type → Type} [Monad Dist] (relation : Statement → Witness 
       (fun ρ => run (honest r.1.1.1 r.1.1.2 ρ) (verifier r.2) r.1.1.1) <$> tape)
     (fun _ r => pure (r.1.1.1, r.2)) efficient close
 
-/-- Zero knowledge against every verifier, not only the honest one. For
-    each verifier, one simulator that sees only the statement reproduces
-    the distribution of that verifier's transcripts. -/
-def ZeroKnowledge {Dist : Type → Type} [Monad Dist] (relation : Statement → Witness → Prop)
-    (honest : Statement → Witness → Tape → Prover)
-    (run : Prover → Verifier → Statement → Transcript) (tape : Dist Tape)
-    (efficient : (Statement → Dist Transcript) → Prop)
-    (close : Dist Transcript → Dist Transcript → Prop) : Prop :=
-  Private (Auditor := Verifier)
-    (fun V (r : {xw : Statement × Witness // relation xw.1 xw.2}) =>
-      (fun ρ => run (honest r.1.1 r.1.2 ρ) V r.1.1) <$> tape)
-    (fun _ r => pure r.1.1) efficient close
-
 end Verity.Security

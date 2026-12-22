@@ -1,11 +1,12 @@
 import security.Definitions.Argument
 
-/-! An extractor's answer read through a map. If the map carries every
-    related witness to a witness of a second relation, the mapped extractor
-    is knowledge sound for the second relation within the same bound, with
-    the same reruns. A construction proves knowledge soundness once, for the
-    relation its extractor reaches, and reads every other relation through
-    `KnowledgeSound.map`. -/
+/-! Facts about the properties of an argument that hold for every
+    construction. They read no protocol and no execution model.
+
+    Completeness pulls back along a witness map. Knowledge soundness pushes
+    forward along one: a construction proves it once, for the relation its
+    extractor reaches, and reads every other relation through
+    `KnowledgeSound.map`, within the same bound and with the same reruns. -/
 set_option autoImplicit false
 namespace Verity.Security
 
@@ -56,5 +57,23 @@ theorem KnowledgeSound.map {relation : Statement → Witness → Prop}
   show Extractor.extract _ ((E x r.2).mapOutput _) = some w'
   rw [Extractor.extract_mapOutput, hw]
   exact hw'
+
+variable {Statement Witness Witness' Prover Verifier Coins Tape Transcript : Type} in
+/-- Completeness pulls back along a witness map. If `compile` carries
+    every witness of `relation'` to a witness of `relation`, the honest
+    prover on the compiled witness is complete for `relation'`, with the
+    bound read at the compiled witness. -/
+theorem Complete.pullback {relation : Statement → Witness → Prop}
+    {relation' : Statement → Witness' → Prop}
+    {honest : Statement → Witness → Tape → Prover} {verifier : Coins → Verifier}
+    {run : Prover → Verifier → Statement → Transcript}
+    {accepts : Statement → Transcript → Prop}
+    {within : Statement → Witness → (Tape × Coins → Prop) → Prop}
+    (complete : Complete relation honest verifier run accepts within)
+    (compile : Statement → Witness' → Witness)
+    (keeps : ∀ x w, relation' x w → relation x (compile x w)) :
+    Complete relation' (fun x w => honest x (compile x w)) verifier run accepts
+      (fun x w => within x (compile x w)) :=
+  fun x w related => complete x (compile x w) (keeps x w related)
 
 end Verity.Security

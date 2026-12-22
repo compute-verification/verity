@@ -23,9 +23,9 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
 * `MaskedRun`, `InnerViews`: what hiding needs of `veil`'s two inputs, the honest masked phase and the inner
   argument's two views, with `InnerViews.SHVZK`. `PadCode.views` and `PadCode.views_shvzk` are the pads code's.
 * `veil_real_eq`: the real view is the simulator's kernel (`InnerViews.simK`) on the real masked messages, so the inner
-  argument adds no distance. `veil_hides` carries any total-variation distance `η` of the masked messages (`StatClose`) to
+  argument adds no distance. `MaskedRun.real_statClose` carries any total-variation distance `η` of the masked messages (`StatClose`) to
   the whole view, through `StatClose.bind`.
-* `veil_SHVZK`, `inner_SHVZK`: the masked repetition and the inner argument as instances of
+* `MaskedRun.shvzk`, `inner_SHVZK`: a family of masked runs and the inner argument as instances of
   `Verity.Security.SHVZK`.
 * `PadCode.Hiding`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.Hiding.hidesAt`).
 -/
@@ -373,11 +373,12 @@ theorem veil_real_eq (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ :
   rfl
 
 omit [Field F] in
-/-- **What VEIL establishes: special honest-verifier zero knowledge of one masked repetition**, at the closeness of its
-masked messages. If the masked messages are within `η` of a witness-free `simMsgs` (the masked phase's obligation),
-the whole view is within `η` of the simulator's: `simMsgs`,
-then the inner argument's simulator on the rows of the simulated messages. -/
-theorem veil_hides (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J)
+/-- **The composition lemma for one masked repetition**: an honest masked run followed by an SHVZK inner argument is as
+close to its simulator as its masked messages are to theirs. If the masked messages are within `η` of a witness-free
+`simMsgs`, the whole view is within `η` of `simMsgs` followed by the inner argument's simulator on the rows of the
+simulated messages. It is a statement about views: a `MaskedRun` is not tied to a game here, and the construction that
+supplies one proves that its run is its masked phase's honest play. -/
+theorem MaskedRun.real_statClose (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J)
     (simMsgs : PMF M) (η : ℝ≥0∞) (hclose : StatClose η (R.base.map R.msgs) simMsgs) :
     StatClose η (R.real J) (simMsgs.bind (J.simK R.rowsOf)) := by
   rw [veil_real_eq R J hJ hR]
@@ -385,13 +386,13 @@ theorem veil_hides (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J
 
 omit [Field F] in
 open Verity.Security in
-/-- **One masked repetition under VEIL is SHVZK, in the generic definition.** The witness `w` and the verifier's coins
+/-- **A family of honest masked runs is SHVZK, in the generic definition.** The witness `w` and the verifier's coins
 `c` fix the masked messages `msgs w c b` of base pads `b ~ base`; the prover's tape is the base pads and the inner
 argument's tape; a prover is its view at each coin vector. With the inner argument SHVZK at every coin vector and the
 masked messages within `η` of a witness-free `simMsgs c`, the simulator draws `simMsgs c` and runs the inner
 argument's simulator on their rows. Efficiency of the simulator is not modelled: `efficient` is any predicate that
 accepts this simulator. -/
-theorem veil_SHVZK {W Cn : Type} (valid : W → Prop) (base : PMF (Fin s → F)) (msgs : W → Cn → (Fin s → F) → M)
+theorem MaskedRun.shvzk {W Cn : Type} (valid : W → Prop) (base : PMF (Fin s → F)) (msgs : W → Cn → (Fin s → F) → M)
     (rowsOf : Cn → M → Fin nA → Lin F s) (J : Cn → InnerViews F s nA Tp V) (hJ : ∀ c, (J c).SHVZK)
     (hR : ∀ w, valid w → ∀ c, (⟨base, msgs w c, rowsOf c⟩ : MaskedRun F s nA M).Honest (J c))
     (simMsgs : Cn → PMF M) (η : ℝ≥0∞)
@@ -416,7 +417,7 @@ theorem veil_SHVZK {W Cn : Type} (valid : W → Prop) (base : PMF (Fin s → F))
       fun ρ : (Fin s → F) × Tp => (msgs w c ρ.1, (J c).prover (rowsOf c (msgs w c ρ.1)) ρ.1 ρ.2))
     ((PMF.pure ((), c)).bind fun xc => (simMsgs xc.2).bind ((J xc.2).simK (rowsOf xc.2)))
   rw [PMF.pure_bind, e]
-  exact veil_hides ⟨base, msgs w c, rowsOf c⟩ (J c) (hJ c) (hR w hw c) (simMsgs c) η (hclose w hw c)
+  exact MaskedRun.real_statClose ⟨base, msgs w c, rowsOf c⟩ (J c) (hJ c) (hR w hw c) (simMsgs c) η (hclose w hw c)
 
 end Run
 

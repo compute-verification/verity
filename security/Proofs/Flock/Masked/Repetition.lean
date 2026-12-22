@@ -17,8 +17,9 @@ module is the only place the standalone VEIL meets Flock; `Proofs.Veil.Sound` im
 * `mask_coupled`: it is coupled to the clear repetition at the clear repetition's acceptance probability.
 * `veil_eq_repZK`: VEIL over `mask` is Flock's deployed `--zk` repetition (`ZkSession.repZK`), game for game: the same
   messages, coins and verdict.
-* `rep_sound`: one masked Flock repetition from a doomed start accepts with probability at most
-  `padRepError + C.error δ`. `repZK_sound` is the same for the deployed game.
+* `veil_rep_sound`: one masked Flock repetition from a doomed start accepts with probability at most
+  `padRepError + C.error δ`. `rep_sound` is the same for the deployed game `ZkSession.repZK`, which the deployed
+  table's soundness calls.
 
 ## Scope
 
@@ -124,7 +125,7 @@ theorem veil_eq_repZK {s n : ℕ} (C : PadCode F s) (tr : Discharge.ZkSession.Tr
 
 /-- **One masked Flock repetition is sound**: from a doomed start, at most the clear rep's error plus the inner proof's.
 -/
-theorem rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
+theorem veil_rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
     (hshape : 2 ≤ sch.levels.length ∧ (sch.levels.headD default).lanes = sch.k0 ∧
       sch.m - 7 = sch.k0 + (sch.levels.headD default).logCols ∧
         levelsChained sch.levels sch.ext = true)
@@ -141,9 +142,9 @@ theorem rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedu
     (mask_coupled A hA P PA tr S sch hm t c₀ r C₀ extra h htr).trans
       (rep_sound_pad A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom)
 
-/-- **One deployed `--zk` repetition is sound**: `rep_sound` read through `veil_eq_repZK`, the inner proof's error
+/-- **One deployed `--zk` repetition is sound**: `veil_rep_sound` read through `veil_eq_repZK`, the inner proof's error
 written as the deployed `εInner`. -/
-theorem repZK_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
+theorem rep_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
     (hshape : 2 ≤ sch.levels.length ∧ (sch.levels.headD default).lanes = sch.k0 ∧
       sch.m - 7 = sch.k0 + (sch.levels.headD default).logCols ∧
         levelsChained sch.levels sch.ext = true)
@@ -157,6 +158,6 @@ theorem repZK_sound (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Sche
         (Discharge.ZkSession.repMaskedZK A P PA tr S sch hm t c₀ r C₀ extra)) ≤
       ENNReal.ofReal (padRepError sch (S.shape mPts) t e) + Discharge.ZkSession.εInner C.N F C.q δ := by
   rw [← veil_eq_repZK]
-  exact rep_sound A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom P PA tr C δ hC
+  exact veil_rep_sound A hA S sch hshape hmsch hm t hpad c₀ e r mPts C₀ extra hextra hdoom P PA tr C δ hC
 
 end Veil.Flock
