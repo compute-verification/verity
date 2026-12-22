@@ -109,7 +109,7 @@ def andThen (earlier : Option (List Message)) (m : Option Message) : Option (Lis
   earlier.bind fun l => m.map fun x => l ++ [x]
 
 /-- The messages before position `k` among those `get` holds, absent when any is. -/
-def before' (get : ℕ → Option Message) (k : ℕ) : Option (List Message) := (List.range k).mapM get
+private def before' (get : ℕ → Option Message) (k : ℕ) : Option (List Message) := (List.range k).mapM get
 
 theorem before'_succ (get : ℕ → Option Message) (k : ℕ) :
     before' get (k + 1) = andThen (before' get k) (get k) := by
@@ -211,10 +211,13 @@ theorem turns_eq (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPt
       ((rounds s).flatMap fun r => [Turn.reply, .coins (128 * r.2)]) ++ [.reply, .reply] := by
   simp [Schedule.turns, rounds, hp, hw, List.flatMap_append, List.flatMap_map]
 
-theorem turns_length (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) :
-    s.schedule.turns.length = 7 + 2 * (rounds s).length := by
-  rw [turns_eq hp hw]
-  simp [List.length_flatMap]
+theorem turns_len : s.schedule.turns.length = 7 + 4 * s.schedule.plan.length := by
+  simp [Schedule.turns, List.length_flatMap]
+  omega
+
+theorem turns_length : s.schedule.turns.length = 7 + 2 * (rounds s).length := by
+  rw [turns_len]
+  simp [rounds]
   omega
 
 theorem turns_round (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {j : ℕ}
@@ -412,7 +415,7 @@ theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts
     (ran : Protocol.interact (protocol s) (live s prover first ω) = .ok h)
     (some_ : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x) :
     Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
-  have hlen := turns_length hp hw
+  have hlen := turns_length (s := s)
   have t0 : s.schedule.turns[0]? = some .reply := by rw [turns_eq hp hw]; rfl
   have t1 : s.schedule.turns[1]? = some (.coins (8 * 320 - 1)) := by rw [turns_eq hp hw]; rfl
   have t2 : s.schedule.turns[2]? = some .reply := by rw [turns_eq hp hw]; rfl

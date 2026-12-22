@@ -214,7 +214,7 @@ theorem accepts_verified (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : R
   obtain ⟨m, text, whole, written, verified⟩ := decision_verify ok
   have hv := plain_verify sc verified
   obtain ⟨sess, -, -, hsess, -⟩ := verify_one_ok hv
-  have hlen := turns_length (s := s) sc.points sc.width
+  have hlen := turns_length (s := s)
   have hplace : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
     simp [Schedule.place, rounds]
     omega

@@ -81,7 +81,7 @@ noncomputable def element : (Fin 128 → Bool) ≃ 𝔽 :=
     simp⟩)
 
 /-- Bit `128 i + j` of `128 n` bits is bit `j` of element `i`. -/
-def blocks (n : ℕ) : (Fin (128 * n) → Bool) ≃ (Fin n → Fin 128 → Bool) :=
+private def blocks (n : ℕ) : (Fin (128 * n) → Bool) ≃ (Fin n → Fin 128 → Bool) :=
   (Equiv.arrowCongr ((finProdFinEquiv (m := n) (n := 128)).trans (finCongr (Nat.mul_comm n 128))).symm
     (Equiv.refl Bool)).trans (Equiv.curry (Fin n) (Fin 128) Bool)
 
@@ -189,7 +189,7 @@ open Claims.Json (Same Good)
 variable (s : Setting) (m : Array ByteArray)
 
 /-- Element `i` of a byte string as the record writes it: its sixteen bytes, most significant first. -/
-def chunk (b : ByteArray) (i : ℕ) : ByteArray := ⟨(b.extract (16 * i) (16 * i + 16)).data.reverse⟩
+private def chunk (b : ByteArray) (i : ℕ) : ByteArray := ⟨(b.extract (16 * i) (16 * i + 16)).data.reverse⟩
 
 theorem chunk_size {b : ByteArray} {i : ℕ} (h : i < b.size / 16) : (chunk b i).size = 16 := by
   show (b.extract (16 * i) (16 * i + 16)).data.reverse.size = 16
@@ -336,10 +336,6 @@ open FlockSoundness.Discharge.Exec (decodeWithK_points decodeWithK_roundsWF deco
 open Rounds (mapM_get)
 
 variable {s : Setting}
-
-theorem turns_len : s.schedule.turns.length = 7 + 4 * s.schedule.plan.length := by
-  simp [Schedule.turns, List.length_flatMap]
-  omega
 
 theorem extract_extract' {B : ByteArray} {a e c d : ℕ} (he : e ≤ B.size) (h : a + d ≤ e) :
     (B.extract a e).extract c d = B.extract (a + c) (a + d) := by
