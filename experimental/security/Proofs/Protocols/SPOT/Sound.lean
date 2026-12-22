@@ -95,7 +95,12 @@ end Reading
     The selected statements of a run share the base coins. The knowledge
     term is a union bound over the selected children, each counted on the
     same list of trials, so it holds whether their coins are shared or
-    drawn apart and no independence is modelled. -/
+    drawn apart and no independence is modelled.
+
+    For a `PortLayout` whose `check` passes, `coverage`, `ρ` and `tables`
+    are `PortLayout.coverage`, `PortLayout.refinement` and
+    `PortLayout.tables`. The base argument's side supplies `base`,
+    `counted` and `read`. -/
 theorem two_stage_sound {s : SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
     (coverage : Coverage s harmful δ) {D : CircuitDescription Op}
     {eval : ∀ {n}, Op n → Bits n → Bool} {commit : Commitment Blind width}
