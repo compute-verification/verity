@@ -1,5 +1,6 @@
 import security.Definitions.Protocols.Commitment
 import security.Proofs.Correspondence
+import security.Proofs.Finite
 
 set_option autoImplicit false
 namespace Verity.Commitment
@@ -19,6 +20,40 @@ theorem Binding.assignment {M X : Type} {opens : M → X → Prop} (binding : Bi
       fun ok => congrArg some (binding m _ _ h.choose_spec ok)⟩
   · rename_i h
     exact ⟨by simp, fun ok => (h ⟨x,ok⟩).elim⟩
+
+/-- Count as if the opening had been fixed at the prefix named by key.
+    A witness may arrive later. An abort need not have any opening. -/
+theorem Binding.count {K X W : Type} {opens : K → X → Prop} (binding : Binding opens)
+    (runs : List W) (key : W → K) (event : W → X → Prop) {k : Nat}
+    (bound : ∀ read : K → X, hits runs (fun w => event w (read (key w))) ≤ k) :
+    hits runs (fun w => ∃ x, opens (key w) x ∧ event w x) ≤ k := by
+  obtain ⟨read, spec⟩ := binding.assignment
+  by_cases h : Nonempty X
+  · let f := fun i => (read i).getD (Classical.choice h)
+    refine Nat.le_trans (hits.mono runs ?_) (bound f)
+    rintro w ⟨x,hx,yes⟩
+    simp only [f, (spec _ _).mpr hx, Option.getD_some]
+    exact yes
+  · have empty (w : W) : ¬∃ x, opens (key w) x ∧ event w x := fun ex => h ⟨ex.choose⟩
+    simp [hits,empty]
+
+/-- One public message d precedes all the coins in runs. Transfer a bound
+    for every fixed declaration x to the public experiment. -/
+theorem Binding.declaration {D X W : Type} {opens : D → X → Prop}
+    (binding : Binding opens) (d : D) (runs : List W) (one exception : W → Prop)
+    (check goal : X → W → Prop) {k : Nat}
+    (verified : ∀ w ∈ runs, one w → ¬exception w → ∃ x, opens d x ∧ check x w)
+    (fixed : ∀ x, hits runs (fun w => check x w ∧ ¬goal x w) ≤ k) :
+    hits runs (fun w => one w ∧ ¬∃ x, opens d x ∧ goal x w) ≤ k + hits runs exception := by
+  have rare := binding.count runs (fun _ => d) (fun w x => check x w ∧ ¬goal x w)
+    (fun read => fixed (read d))
+  rw [hits.restrict runs (fun w => one w ∧ _)]
+  refine Nat.le_trans (hits.split runs ?_) (Nat.add_le_add rare (Nat.le_refl _))
+  rintro w ⟨mem,fail⟩
+  by_cases err : exception w
+  · exact .inr err
+  obtain ⟨x,hx,ok⟩ := verified w mem fail.1 err
+  exact .inl ⟨x,hx,ok,fun good => fail.2 ⟨x,hx,good⟩⟩
 
 /-- A checked opening locates the value given production of the same
     receipt. The selected input bits exclude private randomness. Binding

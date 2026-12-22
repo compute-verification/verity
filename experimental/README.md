@@ -1,6 +1,6 @@
 # Experimental Verity
 
-Start with [one period](verity/protocols/Verity.lean). The prover publishes one declaration. The verifier checks the policy, the proof and each resource claim against it, then combines their decisions into one bit.
+Start with [one period](verity/protocols/Verity.lean). The prover sends one message that identifies the declaration. It may disclose the circuit or commit to it privately. The verifier checks the policy, the proof and each resource claim against the same declaration, then combines their decisions into one bit.
 
 | Directory | What to read |
 |---|---|

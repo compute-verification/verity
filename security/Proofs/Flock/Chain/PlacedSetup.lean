@@ -299,14 +299,14 @@ open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Mode
 open FlockSoundness.Discharge
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D : Type} [Inhabited D]
+variable {D Sl : Type} [Inhabited D]
 
 open Classical in
 /-- **Knowledge soundness of one plain Flock table for the statement the executable reads of it**: the table's
 block R1CS `I.S` is the accepted statement's (`hS`), and the verifier accepts while the extractor returns no
 witness of `t.statement l` with probability at most `ε_know(σ, reruns)`. -/
 theorem knowledge_sound_setupHidden {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (I : PlainTable A) {tags : Flock.Tags} {cf pf : ByteArray} {coins : Flock.Coins}
+    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {tags : Flock.Tags} {cf pf : ByteArray} {coins : Flock.Coins}
     {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
     {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
@@ -317,8 +317,13 @@ theorem knowledge_sound_setupHidden {A : Arith F K} (hA : A.Correct) (H : List U
     (l : Security.Ports t.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m))
     (hopen : RowsOpen (hS.symm ▸ placed_of_setupHidden ht hi h hout h1 hrows hempty L regs hr : Placed t I.S) l salt)
     (reruns : ℕ) (hK : 1 ≤ reruns) :
-    KnowledgeSoundAt (I.game H E) (fun out => out.accepted = true) ((t.statement l).Holds Op.eval) reruns
-      fun σ => I.knowledgeError H E σ reruns :=
-  knowledge_sound_table hA H E I _ l salt hopen reruns hK
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))
+      (Seed := Fin reruns → Coins (I.game H E Lf))
+      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E Lf) σ c)
+      (fun _ out => out.accepted = true)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun σ _ ev => prRuns (I.game H E Lf) σ reruns ev ≤ I.knowledgeError H E Lf σ reruns) :=
+  (rerun_sound_table hA H E Lf I _ l salt hopen reruns hK).knowledgeSound _ fun _ _ _ =>
+    Security.Extractor.reruns_rerunAll _ _ _ _
 
 end FlockChain

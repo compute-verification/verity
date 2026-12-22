@@ -1,25 +1,17 @@
 import Proofs.Flock.Masked.JointExtraction
 import Proofs.Core.Game.Unambiguous
-import Proofs.Core.Game.Rerun
+import Proofs.Flock.Chain.Knowledge
+import security.Definitions.Argument
 
 /-!
 # Knowledge soundness of one compiled masked Flock table
-
-## Any game
-
-`Game.RerunSound g accepts R answer runs ε` (`Proofs/Core/Game/Rerun.lean`) is the conclusion of a knowledge
-theorem for a named extractor: it reruns the prover `runs` times and returns `answer` of what it saw.
-`RerunSound.knowledgeSound` reads it as `Verity.Security.KnowledgeSound`, `RerunSound.map` carries it along a witness
-map, and `RerunSound.of_expectN` proves it from the joint bound over the reruns.
-
-## The masked table
 
 `maskedTable A Hs T` is the one-table compiled session (`maskedSession_single`). Its statement `T.S` is fixed; a caller's
 relation `R` is reached through a map `f` of the witnesses of `T.S`, as for the plain table (`FlockChain.knowledge_sound`).
 
 * **The extractor's answer** (`answer`): from the reruns' outputs, the level-0 oracle their verifying openings fill
   under the witness cap the first carries (`filledOracle`), then the first padded witness of that oracle that satisfies
-  `T.S` (`decodeWitness`, over `padWits`), read through `f`.
+  `T.S` (the chain's `decodeWitness` over `listPadded`), read through `f`.
 * `rerun_sound`: `RerunSound` of the masked table for `answer`, with `B σ = ε_c⁻(σ) + runs·adv₀(σ) + N₀/(e·runs)`
   (`epsSZ`, `adv₀SZ`, `N₀ = 2^{logLen₀}`), for `runs ≥ 1`. `knowledge_sound` is its `Security.KnowledgeSound`.
 * **Assumptions**: `A.Correct`; none on the hash, whose collisions enter through `adv₀` and `ε_c⁻`'s fork terms.
@@ -60,33 +52,11 @@ noncomputable def listPadded (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F
     List (Message F T.sch.k0 T.sch.level₀.logCols) :=
   (Finset.univ.filter fun M => M ∈ padWits A T.sch T.t T.c₀ C₀).toList
 
-open Classical in
-/-- **The witness an oracle decodes to**: the first padded witness of the oracle whose packed witness satisfies the
-table's statement. -/
-noncomputable def decodeWitness (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) : Option (Witness T.S.m) :=
-  ((listPadded A T C₀).find? fun M => decide (T.S.Satisfies (wit A T.S T.sch M))).map fun M => wit A T.S T.sch M
-
-omit [Fintype K] [DecidableEq K] [Inhabited D] [Inhabited Sl] in
-/-- **A committed masked table decodes to a witness of its statement.** -/
-theorem decodeWitness_satisfies (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (h : T.Committed A C₀) :
-    ∃ z, decodeWitness A T C₀ = some z ∧ T.S.Satisfies z := by
-  classical
-  obtain ⟨M, hM, hsat⟩ := h
-  have hsome : ((listPadded A T C₀).find? fun M => decide (T.S.Satisfies (wit A T.S T.sch M))).isSome := by
-    rw [List.find?_isSome]
-    exact ⟨M, by simp [listPadded, hM], decide_eq_true hsat⟩
-  obtain ⟨M', hM'⟩ := Option.isSome_iff_exists.1 hsome
-  refine ⟨wit A T.S T.sch M', ?_,
-    of_decide_eq_true (List.find?_some (p := fun M => decide (T.S.Satisfies (wit A T.S T.sch M))) hM')⟩
-  show Option.map _ (List.find? _ _) = _
-  rw [hM']
-  rfl
-
 /-- **The extractor's answer**: the oracle the reruns fill, decoded to a witness of the table's statement, read through
 `f`. -/
 noncomputable def answer (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) {W : Type} (f : Witness T.S.m → W)
     (bs : List (List (OutZC F D Sl))) : Option W :=
-  (filledOracle Hs T bs).bind fun C₀ => (decodeWitness A T C₀).map f
+  (filledOracle Hs T bs).bind fun C₀ => (decodeWitness A T.S T.sch (listPadded A T C₀)).map f
 
 /-- **The masked table's knowledge error** for the prover `σ` and `runs` reruns: `ε_c⁻(σ) + runs·adv₀(σ) + N₀/(e·runs)`.
 -/
@@ -117,8 +87,11 @@ theorem rerun_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : T
     refine ⟨_, rfl, ?_⟩
     rw [hcap]
     exact hgood
-  refine h.map (fun C₀ => (decodeWitness A T C₀).map f) fun C₀ hC => ?_
-  obtain ⟨z, hz, hsat⟩ := decodeWitness_satisfies A T C₀ hC
+  classical
+  refine h.map (fun C₀ => (decodeWitness A T.S T.sch (listPadded A T C₀)).map f) fun C₀ hC => ?_
+  obtain ⟨M, hM, hsatM⟩ := hC
+  obtain ⟨z, hz, hsat⟩ := decodeWitness_satisfies A T.S T.sch (listPadded A T C₀)
+    ⟨M, by simp [listPadded, hM], hsatM⟩
   exact ⟨f z, by rw [hz]; rfl, hf z hsat⟩
 
 open Classical in
@@ -132,6 +105,6 @@ theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T
       (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
       (fun Ex => Ex = fun _ seed => Security.Extractor.rerunAll runs seed (answer A Hs T f))
       (fun σ _ ev => prRuns (maskedTable A Hs T) σ runs ev ≤ knowledgeError A Hs T runs σ) :=
-  (rerun_sound A hA Hs T R f hf runs hK).knowledgeSound
+  (rerun_sound A hA Hs T R f hf runs hK).knowledgeSound _ rfl
 
 end FlockChain.Masked

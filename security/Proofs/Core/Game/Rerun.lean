@@ -1,26 +1,21 @@
 import Proofs.Core.Game.Tapes
-import security.Proofs.Argument
+import security.Definitions.Argument
 
 /-!
 # A game as an argument, at one statement
 
 `Verity.Security.Sound` and `Verity.Security.KnowledgeSound` (`experimental/security/Definitions`) read at one
 `Game`: the prover is a strategy, the honest verifier is its coins (`Game.Coins`), a run is `Game.play`, and
-the probability is over the strategy's plays (`Game.prPlay`, `Game.prRuns`).
+the probability is over the strategy's plays (`Game.prPlay`, `Game.prRuns`). The statement is fixed with the
+game: the argument's statement type is `Unit`, and nothing here quantifies over statements.
 
-`SoundAt` and `KnowledgeSoundAt` fix the statement with the game: the argument's statement type is `Unit`.
-A theorem that proves one of them for every game of a family proves it at each statement of the family, with
-an extractor that may depend on the statement and a prover chosen after it. Neither is the property
-quantified over statements inside, whose prover, coins and extractor are each one object for all statements;
-`Security.KnowledgeSound.dependentFamily` (`Chain/Uniform.lean`) builds that one from `KnowledgeSoundAt` at every statement.
-
+* `SoundAt`: soundness at one strategy, as the joint event; `SoundAt.mono`, `SoundAt.expect_le`.
 * `Extractor.rerunAll`: the extractor that reruns on each of its seed's `K` coins and answers from the
   transcripts.
 * `RerunSound`: the bound of that extractor for a named `answer`, with no extractor quantified.
   `RerunSound.of_expectN` proves it from a bound on `K` independent runs and a fresh one, the form a rewinding
-  argument proves; `RerunSound.knowledgeSound` and `RerunSound.knowledgeSoundAt` read it as knowledge soundness.
-* `SoundAt.mono`, `RerunSound.map`, `KnowledgeSoundAt.filterMap`, `KnowledgeSoundAt.map`: a second statement
-  or relation read through the first, at the same error.
+  argument proves; `RerunSound.map` carries it along a witness map; `RerunSound.knowledgeSound` reads it as
+  `Security.KnowledgeSound`.
 -/
 
 set_option autoImplicit false
@@ -79,16 +74,6 @@ theorem SoundAt.expect_le (h : SoundAt g σ accepts statement prohibited ε) (hp
     expect (ind accepts) g σ ≤ ε :=
   (prPlay_out g σ accepts).symm.trans_le ((prPlay_mono fun _ ha => ⟨ha, hp⟩).trans h)
 
-/-- **Knowledge soundness of the game `g` at one statement**, for the witnesses in `R`: one extractor of
-exactly `K` reruns such that, for every strategy `σ`, over a fresh play of `σ` and a seed of `K` more, the
-output is accepted while the extractor returns no witness in `R` with probability at most `ε σ`. -/
-abbrev KnowledgeSoundAt (g : Game α) (accepts : α → Prop) (R : W → Prop) (K : ℕ) (ε : Strategy g → ℝ) :
-    Prop :=
-  Security.KnowledgeSound (Statement := Unit) (Prover := Strategy g) (Seed := Fin K → Coins g)
-    (fun _ => R) id (fun σ c _ => play g σ c) (fun _ => accepts)
-    (fun extractor => ∀ x seed oracle, (extractor x seed).reruns oracle = K)
-    fun σ _ ev => prRuns g σ K ev ≤ ε σ
-
 /-- **A named extractor's bound**: rerun the prover `K` times and answer `answer` of the outputs. For every
 strategy `σ`, over a fresh play and `K` more, the fresh output is accepted while the answer is no witness in `R`
 with probability at most `ε σ`. -/
@@ -123,32 +108,17 @@ theorem RerunSound.map (h : RerunSound g accepts R answer K ε) (φ : W → Opti
     hr.2 ⟨w', (congrArg (·.bind φ) hw).trans hw', hR'⟩⟩).trans (h σ)
 
 /-- **A named extractor's bound is `Security.KnowledgeSound`** for the extractor that reruns on its seed's `K`
-coins and answers `answer`. -/
-theorem RerunSound.knowledgeSound (h : RerunSound g accepts R answer K ε) :
+coins and answers `answer`, under any requirement `good` that extractor meets: that it is that extractor
+(`rfl`), or that it makes exactly `K` reruns (`Extractor.reruns_rerunAll`). -/
+theorem RerunSound.knowledgeSound (h : RerunSound g accepts R answer K ε)
+    (good : (Unit → (Fin K → Coins g) → Extractor (Coins g) α W) → Prop)
+    (hgood : good fun _ seed => Extractor.rerunAll K seed answer) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Strategy g) (Seed := Fin K → Coins g)
-      (fun _ w => R w) id (fun σ c _ => play g σ c) (fun _ a => accepts a)
-      (fun extractor => extractor = fun _ seed => Extractor.rerunAll K seed answer)
+      (fun _ w => R w) id (fun σ c _ => play g σ c) (fun _ a => accepts a) good
       fun σ _ ev => prRuns g σ K ev ≤ ε σ :=
-  ⟨_, rfl, fun σ _ => (prRuns_mono fun r hr => ⟨hr.1, fun hw => hr.2 (by
+  ⟨_, hgood, fun σ _ => (prRuns_mono fun r hr => ⟨hr.1, fun hw => hr.2 (by
     show ∃ w, Extractor.extract _ (Extractor.rerunAll K r.2 answer) = some w ∧ R w
     rw [Extractor.extract_rerunAll]
     exact hw)⟩).trans (h σ)⟩
-
-/-- A named extractor's bound is knowledge soundness at one statement: the extractor makes exactly `K` reruns. -/
-theorem RerunSound.knowledgeSoundAt (h : RerunSound g accepts R answer K ε) : KnowledgeSoundAt g accepts R K ε :=
-  let ⟨_, hE, hs⟩ := h.knowledgeSound
-  ⟨_, fun _ _ _ => hE ▸ Extractor.reruns_rerunAll _ _ _ _, hs⟩
-
-/-- **Knowledge soundness for a second relation**, the extractor's answer read through `f`, which answers
-in `R'` on every witness in `R`. -/
-theorem KnowledgeSoundAt.filterMap (h : KnowledgeSoundAt g accepts R K ε) (f : W → Option W')
-    (hf : ∀ w, R w → ∃ w', f w = some w' ∧ R' w') : KnowledgeSoundAt g accepts R' K ε :=
-  KnowledgeSound.map (fun _ => f) (fun _ => hf)
-    (fun extractor hK x seed oracle => by rw [Extractor.reruns_mapOutput]; exact hK x seed oracle)
-    (fun _ _ _ _ himp hev => (prRuns_mono himp).trans hev) h
-
-theorem KnowledgeSoundAt.map (h : KnowledgeSoundAt g accepts R K ε) (f : W → W') (hf : ∀ w, R w → R' (f w)) :
-    KnowledgeSoundAt g accepts R' K ε :=
-  h.filterMap (fun w => some (f w)) fun w hw => ⟨f w, rfl, hf w hw⟩
 
 end Verity.Game
