@@ -172,7 +172,8 @@ local notation "𝔽" => FlockLevel3.GF128
 
 section Run
 
-variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule}
+variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
+  {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
   {dec : ℕ → ByteArray → List Msg} {one : ℕ → Bool} {fin : Fin 2 → Array ByteArray → List Msg}
   {valid : Wit → Prop} {honest : Wit → Tp → Reply Ask} {first : Rounds.Message} {δ : ℝ}
 
@@ -202,7 +203,7 @@ theorem RunComplete.one_le_of_refused (h : RunComplete s valid honest first δ)
 /-- **The honest prover of the live table** that a reply function complete at the run gives: its play of the
 live table (`strategy`), of which the executable's verdict holds as often as the run is accepted. -/
 noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
-    (w : Wire s.spec.mPts) (sc : Scope s t sch) (hread : RecordReads dg s w) :
+    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : RecordReads dg s w) :
     LiveProver (liveTable dg s.spec.mPts (rounds s).length) (Verified s t) Wit Tp valid δ where
   prover z x := strategy dg (honest z x) s w first
   accepted z hz x := by
@@ -215,12 +216,13 @@ noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first �
 /-- **Completeness of the table game from completeness at Core's run.** The game rejects the strategy the
 code refinement gives the honest reply function with probability at most `δ`, at every tape. -/
 theorem complete_run (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
-    (w : Wire s.spec.mPts) (sc : Scope s t sch) (htape : TapesDecode sc dec one fin)
+    (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Unsalted t)
+    (htape : TapesDecode sc dec one fin)
     (hread : RecordReads dg s w) :
     Security.Complete (fun (_ : Unit) z => valid z)
-      (fun _ z x => sc.strategy dg w htape (honest z x) first) id (fun σ c _ => play sc.game σ c)
+      (fun _ z x => sc.strategy dg w hleaf htape (honest z x) first) id (fun σ c _ => play (sc.table.game H512 enc512) σ c)
       (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, mean (fun τ : Tape sc.game (sc.strategy dg w htape (honest z x) first) =>
+      (fun _ z ev => ∀ x, mean (fun τ : Tape (sc.table.game H512 enc512) (sc.strategy dg w hleaf htape (honest z x) first) =>
         ind ev (x, embed _ _ τ)) ≤ δ) :=
   (h.liveProver dg w sc hread).complete _
 
