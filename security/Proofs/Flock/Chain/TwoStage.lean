@@ -305,7 +305,9 @@ for each selected child, and finitely many instances that are the layout's child
 samples and every instance's live coins and extractor seed, `Extracted.Bounded` holds of what Flock's
 extractor returns, with one incorrect block or more as the harm, 31 of 32 as the coverage's rate, and
 `⌊ε_know · |Ω|⌋` charged to the argument for each pair of samples and selected child. What is not proved:
-`Selects`, and each instance's `simulates`. -/
+`Selects`, and each instance's `simulates`. Each instance's `scope`, `placed` and `opens` are the caller's:
+`premises_of_setting` (`Chain/RunPremises.lean`) proves them from the executable's accepts, in an environment
+this module cannot import, because it holds the deployed tree's `Verity.SamplingDesign` and this one Core's. -/
 theorem two_stage_chain (wf : c.wellFormed = true) (ok : L.check = true) (blocks : L.blocks = 16)
     (children : L.children = 2) [Fintype Q] (reruns : ℕ) (positive : 1 ≤ reruns)
     (p : Prover ByteArray (Fin L.blocks) ByteArray (Fin L.children) L.design.Child (Rounds.Reply Ask))
