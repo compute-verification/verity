@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Run.Headline
+import Proofs.Flock.Argument.Run.AtSetting
 import Proofs.Flock.Argument.Statement.Output
 import Proofs.Flock.Argument.Statement.Plain
 import Proofs.Flock.Claims.JsonNorm
@@ -14,7 +14,7 @@ rounds, the executable's table placed in the scope's statement (`Premises.placed
 
 `rerun_sound_ports` is the table game's knowledge soundness for the executable's statement at any leaf
 scheme, from `TableAccepted` and `Table.ports`' accept alone. `Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these, through
-`sound_at_setting` and `knowledge_sound_at_setting` (`Run/Headline.lean`): both take a printable sample, knowledge
+`sound_at_setting` and `knowledge_sound_at_setting` (`Run/AtSetting.lean`): both take a printable sample, knowledge
 soundness also a plan that is the game's coins. `sound_of_setting` and `knowledge_sound_of_setting` are the
 two for a setting `Session.setting` builds, with every hypothesis an accept, the tag class, the sample's form
 or the decidable `PlanAgrees`; `instance_of_setting` is what `Instance` (`TwoStage.lean`) asks of one selected
