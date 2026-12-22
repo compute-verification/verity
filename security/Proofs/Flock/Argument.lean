@@ -41,6 +41,11 @@ import Proofs.Flock.Argument.Complete.Decision
 import Proofs.Flock.Argument.Complete.Reps
 import Proofs.Flock.Argument.Complete.Kernel
 import Proofs.Flock.Argument.Complete.Built
+import Proofs.Flock.Argument.Complete.Session
+import Proofs.Flock.Argument.Complete.Rounds
+import Proofs.Flock.Argument.Complete.Checks
+import Proofs.Flock.Argument.Complete.Text
+import Proofs.Flock.Argument.Complete.Sample
 import Proofs.Flock.Argument.Complete.Assembly
 import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
@@ -72,10 +77,14 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
   (`Complete/Outer.lean`), Core's run against the honest reply read as the verifier's decision on the honest
   messages (`Complete/Honest.lean`) and as `Plain.verify` on the record written from them
   (`Complete/Decision.lean`), and the honest session's two repetitions unrolled (`Complete/Reps.lean`).
+  At a setting `Session.setting` built (`Complete/Built.lean`), the session returns and sends one body a round
+  (`Complete/Session.lean`), its rounds are recorded (`Complete/Rounds.lean`), the verifier's checks before a
+  repetition and its proof files' decoding pass (`Complete/Checks.lean`), and the record is in its canonical text and
+  holds the setting's sample (`Complete/Text.lean`, `Complete/Sample.lean`).
   **Completeness at Core's run is open**: `complete_of_setting` (`Complete/Setting.lean`) proves `RunComplete`
-  (`Complete/Run.lean`) from the pieces `Complete/Kernel.lean` states, one `Prop` a piece, none proved (`Pieces`), by
-  the assembly in `Complete/Assembly.lean`, and from two conditions on the setting: its frames hold the honest proof
-  files (`FramesFit`), and the executable's later refusals take its files (`Served`).
+  (`Complete/Run.lean`) from what is left to prove (`Pieces`: the record's decoding and a repetition's replay, stated
+  in `Complete/Kernel.lean`), by the assembly in `Complete/Assembly.lean`, and from two conditions on the setting: its
+  frames hold the honest proof files (`FramesFit`), and the executable's later refusals take its files (`Served`).
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. `Composed.lean` discharges both from the executable's accepts.

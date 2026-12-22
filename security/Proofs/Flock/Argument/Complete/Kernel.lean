@@ -7,9 +7,9 @@ import Proofs.Flock.Argument.Headline
 
 Completeness at Core's run rests on the honest session, on the record Core's verifier writes from its messages, and on
 the kernel's verdict on that record. This module names every object those read, each by a function of the setting, the
-statement, the witness, the tape and the live coins, and states each step that is not proved as a `Prop` of its own.
-The steps are independent: no statement here takes another as a hypothesis. `Complete/Assembly.lean` proves the
-kernel's accept from them.
+statement, the witness, the tape and the live coins, and states each step that is not proved, the record's decoding and
+a repetition's replay, as a `Prop` of its own. They are independent: none takes another as a hypothesis.
+`Complete/Assembly.lean` proves the kernel's accept from them.
 
 * **The setting** (`Built`): what a proof reads of a setting `Session.setting` built. Two more conditions are the
   setting's alone and are not proved of it: `FramesFit`, that the proof files fit the frame length it was given, and
@@ -216,44 +216,9 @@ def repLg (r : ℕ) : Unit × Transcript :=
 
 end Objects
 
-/-! ## The session -/
-
 section Pieces
 
 variable (s : Setting) (t : _root_.Flock.Stmt)
-
-/-- Unproved. Says: on a witness that satisfies the statement, at every tape and live coins, the honest session returns
-its record and proof files. Deployed analogue: `FlockComplete.JsonRT.sessionRuns_of` (`Claims/Complete/Runs.lean`).
-Reusable below it: `Runs.bind`, `Runs.mapM_singleton`, `Runs.forIn_array`, `commitP_ok`, `extraClaims_ok`, `repP_tot`,
-and `recordJson_returns` (`Complete/Reps.lean`) for the record's `hello`. -/
-def SessionReturns : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s),
-    ∃ record proofs, (honestSession sha512 s t w ρ ω).1 = .ok (record, proofs)
-
-/-- Unproved. Says: the honest session sends the link message and one body per round of `rounds s`. Deployed analogue:
-`FlockComplete.sendCount_goal` (`Claims/Complete/Count.lean`). Reusable below it: `Replay.repP_count` at each
-repetition, `PlanAgrees.plan`, `rounds_length` and `extraClaims_size`. -/
-def SessionSends : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s),
-    (honestSession sha512 s t w ρ ω).2.size = 1 + (rounds s).length
-
-/-- Unproved. Says: the honest session's link message holds the level-0 commitment's root. Deployed analogue:
-`FlockComplete.linkFirst_goal` (`Claims/Complete/Link.lean`). Reusable below it: `linkOf_linkBody`, `Replay.commitP_cap`,
-`sessionP_reps_keyed`. -/
-def SessionRoot : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s),
-    (honestSession sha512 s t w ρ ω).root = some (honestRoot t w ρ)
-
-/-- Unproved. Says: the session's two proof files are the encodings of the repetitions' proofs at the shape the verifier
-decodes with, and the statement's extra claims evaluate at the link points. Deployed analogue: the session walk of
-`FlockComplete.Run.walk` (`Claims/Complete/Walk.lean`). Reusable below it: `sessionP_reps_keyed`, which has both at a
-returning session. -/
-def SessionFiles : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s),
-    (_root_.Flock.Setup.ofCircuit t).extra (linkPoints s ω) = .ok (honestExtras s t ω) ∧
-      ∀ r < 2, (honestSession sha512 s t w ρ ω).files[r]! =
-        FlockVBridge.Family.encodeProof (FlockComplete.shapeOf (_root_.Flock.Setup.ofCircuit t) (levelsOf t)
-          (honestExtras s t ω).size) (honestProof s t w ρ ω r)
 
 /-! ## The record -/
 
@@ -267,51 +232,7 @@ def RecordDecodes : Prop :=
   ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
     (honestRecord s t w ρ ω first >>= _root_.Flock.Record.decode s.spec) = .ok (honestSess s t w ρ ω first)
 
-/-- Unproved. Says: the session read of the honest record passes `Flock.verify`'s own checks, before any repetition: the
-public words are none, and the proof digests are the two repetitions' files', in their streams' names. Deployed
-analogue: `FlockComplete.JsonRT.publics_goal`, `proofList_goal`, `proofDigests_goal` (`Claims/Complete/Json/Goals.lean`).
-Reusable below it: `JsonRT.repStreams_one`. -/
-def SessChecks : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
-    let sess := honestSess s t w ρ ω first
-    let files := (honestSession sha512 s t w ρ ω).files
-    (∀ q ∈ ((#[_root_.Flock.Setup.ofCircuit t]).zip sess.publics).toList, q.1.publics q.2 = .ok ()) ∧
-      (files.size != s.spec.repStreams.size) = false ∧
-      (sess.proofSha.size != s.spec.repStreams.size ||
-        !s.spec.repStreams.all fun a => sess.proofSha.any fun x => x.1 == a.2.2) = false ∧
-      ∀ q ∈ (s.spec.repStreams.zip files).toList,
-        ((sess.proofSha.find? (·.1 == q.1.2.2)).map (·.2) !=
-          some (_root_.Flock.hexOf (FlockComplete.dgOf s.spec _root_.Flock.Sha512.hash q.2))) = false
-
-/-- Unproved. Says: the messages' bytes hold each repetition's rounds as the prover's transcript keeps them: read as a
-record's reader reads a round (`roundRec`: its coin count, its bytes, their digest and its coins), the two are one
-array. Deployed analogue: `FlockComplete.Run.walk` (`Claims/Complete/Walk.lean`). Reusable below it: `JsonRT.repP_rec` (a
-repetition's rounds are its sends), `honestBytes_getD`; new is that round `k` draws the plan's `k`-th count: `Zc.tEnd`,
-`Lc.tEnd`, `Rs.tEnd` and `Lg.out` against `PlanAgrees`. -/
-def RoundsRecorded : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s), ∀ r < 2,
-    (recordRounds s (honestBytes sha512 s t w ρ first ω) r).map
-        (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) =
-      (honestRounds s t w ρ ω r).map (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash)
-
 /-! ## One repetition -/
-
-/-- Unproved. Says: a repetition's encoded proof decodes to it at the verifier's shape. Deployed analogue:
-`FlockComplete.JsonRT.repDecodes_goal` (`Claims/Complete/Shaped.lean`). Reusable below it:
-`FlockVBridge.Family.decodeProof_encodeProof`, and the walk that shapes a returning repetition's proof
-(`Claims/Complete/Shaped/Walk.lean`). -/
-def RepDecodes : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
-    let shape := FlockComplete.shapeOf (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestExtras s t ω).size
-    _root_.Flock.decodeProof shape (FlockVBridge.Family.encodeProof shape (honestProof s t w ρ ω r)) =
-      .ok (honestProof s t w ρ ω r)
-
-/-- Unproved. Says: a repetition's proof names the pinned PCS parameters. Deployed analogue:
-`FlockComplete.JsonRT.repParams_goal` (`Claims/Complete/Files.lean`). Reusable below it: `Ret.go` on `repP`. -/
-def RepParams : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
-    ((honestProof s t w ρ ω r).params != _root_.Flock.pcsParams (_root_.Flock.Setup.ofCircuit t).merkle (levelsOf t)) =
-      false
 
 /-- Unproved. Says: where no zerocheck outer coin is one, the zerocheck replays on a repetition's rounds. Deployed
 analogue: `FlockComplete.Replay.zerocheck_goal'` (`Claims/Complete/Replay/Trace.lean`). Reusable below it:
@@ -356,31 +277,6 @@ def RepLigerito : Prop :=
 def RepConsumed : Prop :=
   ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
     ((repLg s t w ρ ω r).2.k != (honestRounds s t w ρ ω r).size) = false
-
-/-- Unproved. Says: a repetition's proof carries the committed root as its cap. Deployed analogue:
-`FlockComplete.JsonRT.capCommitted_goal` (`Claims/Complete/Files.lean`). Reusable below it: `Replay.repP_zerocheck`, whose
-second half is this at a returning repetition. -/
-def RepCap : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
-    flat (honestProof s t w ρ ω r).cap = honestRoot t w ρ
-
-/-! ## After the kernel -/
-
-/-- Unproved. Says: Core's record of the honest run is in its canonical text. Deployed analogue:
-`FlockComplete.JsonRT.canonical_goal` (`Claims/Complete/Json/Goals.lean`). Reusable below it: `record_eq`, `good_recordL`
-(`Run/Record.lean`), `check_printJ`, `RecordText.check_of`; new is that `canon`'s text is the printer's on a
-value of printable ASCII (`PrintableJson`), which `Served` asks of the names and the sample a record writes. -/
-def RecordCanonical : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s)
-    (text : String), honestRecord s t w ρ ω first = .ok text → _root_.Flock.RecordText.check text = .ok ()
-
-/-- **The record's sample compares equal to the setting's.** Unproved. Says: on the honest record, `Plain.verify`'s
-`Plain.sameSample (Witness.recordDraw record) (some (norm sample))` returns true. Deployed analogue: none. Reusable
-below it: `Plain.sameSample_iff`, `record_eq` (`Run/Record.lean`), `Claims.Json.parse_canon`. -/
-def SampleReads : Prop :=
-  ∀ (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (first : Message) (ω : Live s) (text : String),
-    honestRecord s t w ρ ω first = .ok text →
-      Plain.sameSample (_root_.Flock.Witness.recordDraw text) (some (_root_.Flock.norm s.sample)) = true
 
 end Pieces
 

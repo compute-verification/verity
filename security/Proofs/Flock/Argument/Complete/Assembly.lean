@@ -1,12 +1,13 @@
-import Proofs.Flock.Argument.Complete.Built
+import Proofs.Flock.Argument.Complete.Checks
+import Proofs.Flock.Argument.Complete.Rounds
 
 /-!
 # The verifier's accept of the honest run, assembled from its pieces
 
-From the pieces `Complete/Kernel.lean` states, each a hypothesis here:
+From the pieces proved and those `Complete/Kernel.lean` states, which are hypotheses here:
 
-* `session_ran`: the honest session is what Core's run needs (`Ran`), from what it returns, sends and commits
-  (`SessionReturns`, `SessionSends`, `SessionRoot`) and the setting's frames (`FramesFit`).
+* `session_ran`: the honest session is what Core's run needs (`Ran`), from the setting's
+  frames (`FramesFit`).
 * `rep_accepts`: `Flock.verifyRep` returns the committed root on each repetition's file, against the session decoded
   from the record.
 * `kernel_accepts`: `Flock.verify` accepts the honest record and proof files.
@@ -28,26 +29,24 @@ variable {s : Setting} {t : _root_.Flock.Stmt}
 
 /-! ## The session -/
 
-/-- **The honest session is what Core's run needs**, from the session's pieces and the setting's frames. -/
-theorem session_ran (hret : SessionReturns s t) (hsend : SessionSends s t) (hroot : SessionRoot s t)
-    (hfit : FramesFit s t) {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × Tape) (ω : Live s) :
-    Ran s (honestSession sha512 s t w ρ ω) where
-  ok := hret w hw ρ ω
-  sends := hsend w hw ρ ω
-  root := by rw [hroot w hw ρ ω]; rfl
+/-- **The honest session is what Core's run needs** at frames that hold its files. -/
+theorem session_ran (B : Built s t) (hfit : FramesFit s t) {w : Claims.Flock.Wit} (hw : Traced t w)
+    (ρ : ByteArray × Tape) (ω : Live s) : Ran s (honestSession sha512 s t w ρ ω) where
+  ok := session_returns B w ρ ω
+  sends := session_sends B w hw ρ ω
+  root := by rw [session_root_eq B w ρ ω]; rfl
   frames := hfit w hw ρ ω
 
 /-! ## One repetition -/
 
 /-- **Each repetition's check returns the committed root**, on the session decoded from the record. -/
-theorem rep_accepts (B : Built s t) (hroot : SessionRoot s t) (hfile : SessionFiles s t) (hrounds : RoundsRecorded s t)
-    (hdec : RepDecodes s t) (hpar : RepParams s t) (hzc : RepZerocheck s t) (hlc : RepLincheck s t)
-    (hrs : RepRingSwitch s t) (hlg : RepLigerito s t) (hk : RepConsumed s t) (hcap : RepCap s t)
+theorem rep_accepts (B : Built s t) (hzc : RepZerocheck s t) (hlc : RepLincheck s t) (hrs : RepRingSwitch s t)
+    (hlg : RepLigerito s t) (hk : RepConsumed s t)
     {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × Tape) {first : Message}
     (hfirst : first.length = 8 * 320 - 1) {ω : Live s} (hω : ¬ outerOne s t ω) {r : ℕ} (hr : r < 2) :
     _root_.Flock.verifyRep s.spec (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestSess s t w ρ ω first) 0 r
       (honestSession sha512 s t w ρ ω).files[r]! = .ok (honestRoot t w ρ) := by
-  have hrb := honestBytes_root (first := first) (hroot w hw ρ ω)
+  have hrb := honestBytes_root (first := first) (session_root_eq B w ρ ω)
   have hpts : (honestSess s t w ρ ω first).points = linkPoints s ω := by
     show FlockComplete.JsonRT.ptsOf s.spec (FlockComplete.coinOf (Claims.toMsg _)) = _
     rw [honestBytes_getD (by rw [turns_length]; omega)]
@@ -57,20 +56,20 @@ theorem rep_accepts (B : Built s t) (hroot : SessionRoot s t) (hfile : SessionFi
       (·.name == s!"{s.spec.tables[0]!}/rep{r}") = some stream ∧
       stream.rounds = (honestRounds s t w ρ ω r).map
         (FlockComplete.JsonRT.roundRec s.spec _root_.Flock.Sha512.hash) := by
-    have h0 := hrounds w hw ρ first hfirst ω 0 (by omega)
-    have h1 := hrounds w hw ρ first hfirst ω 1 (by omega)
+    have h0 := rounds_recorded B w hw ρ first hfirst ω 0 (by omega)
+    have h1 := rounds_recorded B w hw ρ first hfirst ω 1 (by omega)
     unfold honestSess recordSess FlockComplete.JsonRT.sessOf
     simp only [FlockComplete.JsonRT.repStreams_one B.tables, B.tables, List.zip_toArray, List.zip_cons_cons,
       List.zip_nil_right, List.map_toArray, List.map_cons, List.map_nil, List.find?_toArray,
       FlockComplete.JsonRT.streamRec, h0, h1]
     rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl <;> simp
   obtain ⟨stream, hfind, hsr⟩ := hstream
-  obtain ⟨hex, hfiles⟩ := hfile w hw ρ ω
-  rw [← _root_.Flock.With.verifyRepWith_std _ _ B.named, hfiles r hr, ← hcap w hw ρ ω r hr]
-  refine FlockComplete.verifyRepWith_ok _ s.spec _ _ _ 0 r _ hfind (by rw [hpts]; exact hex) (hdec w hw ρ ω r hr)
-    (hpar w hw ρ ω r hr) (by rw [hsr]; exact hzc w hw ρ ω hω r hr) (hlc w hw ρ ω hω r hr) (hrs w hw ρ ω hω r hr)
+  obtain ⟨hex, hfiles⟩ := session_files B w hw ρ ω
+  rw [← _root_.Flock.With.verifyRepWith_std _ _ B.named, hfiles r hr, ← rep_cap B w hw ρ ω r hr]
+  refine FlockComplete.verifyRepWith_ok _ s.spec _ _ _ 0 r _ hfind (by rw [hpts]; exact hex) (rep_decodes B w hw ρ ω r hr)
+    (rep_params B w hw ρ ω r hr) (by rw [hsr]; exact hzc w hw ρ ω hω r hr) (hlc w hw ρ ω hω r hr) (hrs w hw ρ ω hω r hr)
     (hlg w hw ρ ω hω r hr) (by rw [hsr, Array.size_map]; exact hk w hw ρ ω hω r hr) ?_
-  rw [hcap w hw ρ ω r hr, ← hrb]
+  rw [rep_cap B w hw ρ ω r hr, ← hrb]
   show (!(_ == _)) = false
   rw [Bool.not_eq_false']
   exact FlockComplete.JsonRT.bytes_beq_self _
@@ -79,7 +78,7 @@ theorem rep_accepts (B : Built s t) (hroot : SessionRoot s t) (hfile : SessionFi
 
 /-- **`Flock.verify` accepts the honest record and proof files**, where no zerocheck outer coin is one: from the
 record's decoding, the session's checks, and each repetition's accept. -/
-theorem kernel_accepts (B : Built s t) (hdecode : RecordDecodes s t) (hchecks : SessChecks s t)
+theorem kernel_accepts (B : Built s t) (hdecode : RecordDecodes s t)
     (hrep : ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 →
       ∀ ω : Live s, ¬ outerOne s t ω → ∀ r < 2,
         _root_.Flock.verifyRep s.spec (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestSess s t w ρ ω first) 0 r
@@ -91,7 +90,7 @@ theorem kernel_accepts (B : Built s t) (hdecode : RecordDecodes s t) (hchecks : 
         .ok () := by
   obtain ⟨text, hrec, hd⟩ := bind_ok (hdecode w hw ρ first hfirst ω)
   refine ⟨text, hrec, ?_⟩
-  obtain ⟨hpub, hcount, hlist, hdig⟩ := hchecks w hw ρ first hfirst ω
+  obtain ⟨hpub, hcount, hlist, hdig⟩ := sess_checks B w hw ρ first hfirst ω
   rw [_root_.Flock.verify_eq_verifyWith _ _ _ _ fun st hst => by
     obtain rfl := List.mem_singleton.1 (List.mem_toArray.1 hst)
     exact B.named]

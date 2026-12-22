@@ -1,4 +1,6 @@
 import Proofs.Flock.Argument.Complete.Assembly
+import Proofs.Flock.Argument.Complete.Sample
+import Proofs.Flock.Argument.Complete.Text
 import Proofs.Flock.Argument.Complete.Run
 
 /-!
@@ -7,7 +9,7 @@ import Proofs.Flock.Argument.Complete.Run
 `complete_of_setting`: for a setting `Session.setting` builds, Core's run against the honest replies is accepted
 on every witness that satisfies the table's statement (`Traced`), at every first message of its turn's length,
 except with probability `2 (m - 13) / 2^128` over the live coins: the probability that a zerocheck outer coin is
-one (`pr_outerOne_le`). It is proved from the pieces `Complete/Kernel.lean` states (`Pieces`), none of them proved,
+one (`pr_outerOne_le`). It is proved from the pieces `Complete/Kernel.lean` states that are left to prove (`Pieces`)
 and from two conditions on the setting its caller checks (`FramesFit`, `Served`).
 
 **This is not completeness while a field of `Pieces` stands.**
@@ -44,23 +46,12 @@ theorem built_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} 
 
 /-- **The pieces of the kernel's accept that are not proved**, each stated in `Complete/Kernel.lean`. -/
 structure Pieces (s : Setting) (t : _root_.Flock.Stmt) : Prop where
-  returns : SessionReturns s t
-  sends : SessionSends s t
-  root : SessionRoot s t
-  files : SessionFiles s t
-  sample : SampleReads s t
   decodes : RecordDecodes s t
-  checks : SessChecks s t
-  rounds : RoundsRecorded s t
-  repDecodes : RepDecodes s t
-  params : RepParams s t
   zerocheck : RepZerocheck s t
   lincheck : RepLincheck s t
   ringSwitch : RepRingSwitch s t
   ligerito : RepLigerito s t
   consumed : RepConsumed s t
-  cap : RepCap s t
-  canonical : RecordCanonical s t
 
 /-- **Completeness of the plain argument at Core's run**, from the pieces left to prove.
 
@@ -72,8 +63,7 @@ round schedule is the game's coins (`PlanAgrees`, decidable); the honest proof f
 About `first`: it has its turn's length. A first message of another length is not delivered and no run at it is
 accepted (`RunComplete.one_le_of_refused`).
 
-Unproved: every field of `Pieces`. **While `Pieces.sample` (`SampleReads`) stands this is not completeness**: no proof
-evaluates the executable's sample comparison, so nothing discharges it.
+Unproved: every field of `Pieces`. **While one stands this is not completeness.**
 
 Then, on every witness that satisfies the statement `t` the setup returned and at every tape, Core's run against the
 honest replies is accepted with probability at least `1 - 2 (m - 13) / 2^128` over the live coins. -/
@@ -91,12 +81,11 @@ theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : �
   refine ⟨t', hs, fun ha hfit P first hfirst => ?_⟩
   have B := hB ha
   refine RunComplete.of_refused (outerOne s t') (pr_outerOne_le s t') fun z hz x ω hω => ?_
-  have hran := session_ran P.returns P.sends P.root hfit hz x ω
+  have hran := session_ran B hfit hz x ω
   refine (accepts_honest_verify hp2 hw hfirst hran).2 ?_
-  obtain ⟨text, hrec, hk⟩ := kernel_accepts B P.decodes P.checks (fun w hw ρ first hfirst ω hω r hr =>
-    rep_accepts B P.root P.files P.rounds P.repDecodes P.params P.zerocheck P.lincheck P.ringSwitch P.ligerito
-      P.consumed P.cap hw ρ hfirst hω hr) hz x hfirst hω
-  exact ⟨text, hrec, verify_of (P.sample z x first ω text hrec) hs hk
-    (after_accepts B hserved (P.canonical z hz x first hfirst ω text hrec))⟩
+  obtain ⟨text, hrec, hk⟩ := kernel_accepts B P.decodes (fun w hw ρ first hfirst ω hω r hr =>
+    rep_accepts B P.zerocheck P.lincheck P.ringSwitch P.ligerito P.consumed hw ρ hfirst hω hr) hz x hfirst hω
+  exact ⟨text, hrec, verify_of (sample_reads B z x first ω text hrec) hs hk
+    (after_accepts B hserved (record_canonical B hserved z hz x first hfirst ω text hrec))⟩
 
 end FlockArgument
