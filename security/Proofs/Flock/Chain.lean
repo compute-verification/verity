@@ -20,3 +20,5 @@ import Proofs.Flock.Chain.Placed
 import Proofs.Flock.Chain.PlacedSetup
 import Proofs.Flock.Chain.Numbers
 
+import Proofs.Flock.Chain.HonestFrames
+import Proofs.Flock.Chain.HonestSetup
