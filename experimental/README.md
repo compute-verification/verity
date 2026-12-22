@@ -44,7 +44,7 @@ The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace
 | What do the parties actually compute? | [Core](verity/README.md) · [Circuit language](verity/circuits/README.md) |
 | How do we test the models? | [Training](security/README.md#what-counts-as-training) · [Inference](../benchmarks/serving/README.md) · [CPU checks](evidence/README.md) |
 
-[The period theorem](security/Proofs/Period.lean) bounds positive verdicts on prohibited computation by adding the component errors and the number of positive verdicts without a matching replay. The [security guide](security/README.md#one-period) lists the assumptions. The [worked example](security/Proofs/ENFORCEMENT.md) still needs the local checks and physical observations justified for a deployed system. The reference examples disclose private values. Production soundness, privacy and the empirical training conjecture remain open.
+[The period theorem](security/Proofs/Period.lean) uses one target for all declarations. It bounds positive verdicts outside the target by accounting for missing replay, a mismatch with the declaration the verifier checked, and component errors. The [security guide](security/README.md#composition) states the assumptions. The [worked example](security/Proofs/ENFORCEMENT.md) still needs the local checks and physical observations justified for a deployed system. The reference examples disclose private values. Production soundness, privacy and the empirical training conjecture remain open.
 
 ## Reproduce
 
