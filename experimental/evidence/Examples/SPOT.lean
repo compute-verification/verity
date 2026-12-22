@@ -1,9 +1,9 @@
-import verity.protocols.proof.Recursion
+import evidence.Constructions.Recursion
 import verity.circuits.Composition
 import verity.circuits.Repeat
-import verity.protocols.Verity
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import legacy.Verity
+import legacy.SPOT
+import legacy.Runtime
 
 /- Two stage-one blocks each compute x ↦ ¬x ↦ x. Each stage-two
    block is one negation. Transparent commitments and proof for testing. -/
@@ -51,7 +51,7 @@ private def pair (x y : Bits 2) : Bits 4 := Fin.addCases (m := 2) (n := 2) x y
 -- The first challenge chooses one of two parents, the second one of its
 -- two children. The same intermediate commitment is used on either side.
 private def audit (change : Bool) : Script (fun _ => Bool) Unit :=
-  period (n := 8) (fun r => .pure fun i =>
+  period (n := 8) prover (fun r => .pure fun i =>
     let x := decide (4 ≤ i.val)
     pair (commit x r) (commit x r) ⟨i.val % 4,by omega⟩)
     (fun _ _ => true)
@@ -60,7 +60,7 @@ private def audit (change : Bool) : Script (fun _ => Bool) Unit :=
         let endAt := fun (k : Nat) (hk : k ≤ 2) (i : Fin 2) =>
           d ⟨(if a 0 then 4 else 0) + k + i.val, by split <;> omega⟩
         some (if b 0 then pair mid (endAt 2 (by decide)) else pair (endAt 0 (by decide)) mid)
-      let request ← spot 1 1 (pure fun a r => .pure (commit (!(a 0) ^^ change) r))
+      let request ← spot prover 1 1 (pure fun a r => .pure (commit (!(a 0) ^^ change) r))
         (select <$> initial)
       transparent statement request ((fun q r => Thunk.pure fun i =>
         if i.val == 0 then q.any (fun y => y 0 ^^ r) else r) <$> request))
@@ -71,15 +71,15 @@ private def run (p : Protocol (fun _ => Bool) verifier) (a b r : Bool) : Option 
   let result ← (p.simulate [prover,verifier] (fun _ _ => r) (fun _ => coins)).toOption
   result.verdict
 
--- Reuse the entire protocol as the inner proof. The outer test discloses
--- the private bit. All reply sizes fit in eight bits in this example.
+-- Alter only the openings in the outer proof, after the commitments.
 private def recursive (inner : Protocol (fun _ => Bool) verifier) (alter : Bool) :=
-  Recursion.hide (J := fun _ => Bool) inner
+  Recursion.hide (J := fun _ => Bool) prover inner
     (width := 8) (B := Unit) (fun _ {n} v _ j =>
       if h : j.val < n then v ⟨_,h⟩ else false) |>.map fun hide =>
-    build (hide (pure id) (fun _ _ => ()) fun goal => do
-      let bit ← publish (pure fun x => .pure fun _ : Fin 1 => x ^^ alter)
-      check ((fun g w s => g s (w 0) (fun _ => ())) <$> goal <*> bit))
+    build (hide (outerVerifier := verifier) prover (pure fun x _ => x) (fun _ _ => ()) fun verify answers =>
+      let change := fun (f : Bool → Recursion.Replies) x k =>
+        (f x k).map fun v i => v i ^^ alter
+      Recursion.disclose prover inner (pure id) verify (change <$> answers))
 
 #guard [false,true].all fun a => [false,true].all fun b => [false,true].all fun r =>
   [false,true].all fun change =>

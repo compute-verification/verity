@@ -1,19 +1,5 @@
-import verity.protocols.Composition
+import verity.protocols.Round
 import verity.circuits.Query
-
-namespace Exchange
-open Verity (Bits Message)
-
-variable {I : Inputs} {n : Nat}
-
-/-- A single opening against the parent's statement. Salt and roots can
-    be shared by any number of products. -/
-def pouw (makeOpening : Expr (I prover → Message n))
-    (verifyOpening : Expr (Bits n → I verifier → Bool)) : Script I Unit := do
-  let opening ← publish makeOpening
-  check (verifyOpening <*> opening)
-
-end Exchange
 
 namespace Verity.PoUW
 variable {Op : Nat → Type} (d : CircuitDescription Op)
@@ -39,3 +25,20 @@ theorem nominated (ok : checkNominations d recognise paths = true) (p : List Nat
     cases o : subcircuit.outputs <;> cases r : recognise p subcircuit <;> simp [e,o,r] at h ⊢
 
 end Verity.PoUW
+
+namespace Rounds
+variable {I : Inputs} {X : Type}
+
+def pouw (p v : Party) (witness : I p X) (salt sample : I v Message)
+    (form : X → Message → Option Message)
+    (opening : X → Message → Message → Option Message)
+    (check : List Message → Bool) : Protocol I :=
+  [challenge v [0] salt,
+   ⟨p, [1], .ask witness, fun x xs => xs.head?.bind (form x), false⟩,
+   challenge v [2] sample,
+   ⟨p, [1,3], .ask witness, fun x xs => match xs with
+      | [s,i] => opening x s i
+      | _ => none, false⟩,
+   verdict v [0,1,2,3,4] check]
+
+end Rounds

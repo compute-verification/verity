@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 (cd "$ref/verity/circuits/base"; for m in Base/{Field,Bytes,Hash}; do compile "$m" -Dlinter.deprecated=false; done)
 (cd "$ref/verity/commitments/lean"; compile Commitments/Hm96)
-for m in "${core[@]}" verity/protocols/proof/SPOT verity/circuits/Codec \
+for m in "${core[@]}" legacy/SPOT verity/circuits/Codec \
     evidence/Constructions/{Opening,Rows,Subset,Flock/Row}; do
   compile "$m"
 done

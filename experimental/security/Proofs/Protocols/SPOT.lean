@@ -1,5 +1,5 @@
 import verity.circuits.Evaluation
-import verity.runtime.Laws
+import legacy.Laws
 import security.Definitions.Protocols.SPOT
 import security.Proofs.Causality
 import security.Properties.SPOT
@@ -198,10 +198,10 @@ end Verity.Security
 namespace Verity.Properties
 open Exchange
 
-theorem spot_order {I : Exchange.Inputs} {S : Type} {a n b : Nat}
-    (commit : Expr (Bits a → I prover → Message n))
+theorem spot_order {I : Exchange.Inputs} {S : Type} {a n b : Nat} {v : Party} (sender : Party)
+    (commit : Expr (Bits a → I sender → Message n))
     (derive : Expr (Bits a → Bits n → Bits b → Option S))
-    (prior : Exchange.Builder I verifier) : SPOT commit derive prior := by
+    (prior : Exchange.Builder I v) : SPOT sender commit derive prior := by
   change _ ∧ _ ∧ ((derive.needs ++ [_]) ++ [_]) ++ [_] = _ ∧ _
   refine ⟨rfl, by simp, by simp [List.append_assoc], ?_⟩
   intro h
