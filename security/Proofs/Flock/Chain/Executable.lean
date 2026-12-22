@@ -18,7 +18,8 @@ game's statement is a block R1CS (`Model.Statement`). This module joins the two.
 * `Placed.trace`: the trace a satisfying witness gives, and `Placed.correct`: every claimed gate follows.
 * `RowsOpen`: on every satisfying witness, each port's commitment in the statement is the row commitment
   of the port's gates in that trace under the salt at the port's salt addresses. This is correctness of
-  the table's SHA-512 and HM96 rows with the wiring from the port's words to them, and stays a hypothesis.
+  the table's SHA-512 and HM96 rows with the wiring from the port's words to them (`TableAccepted.opens`,
+  for a table the executable accepts).
 * `rerun_sound_table`: `RerunSound` of the table's extractor for `t.statement l`, under any leaf scheme.
 -/
 

@@ -24,10 +24,14 @@ rounds (`RefineSession.lean`), for every prover `reply` and every first message 
    under unsalted leaves has no crossing here.
 3. **Coins.** `accepts_out` and `Draws.pr_out`: the live coins are the play's draws, each read once through a
    bijection, so the play has the live session's distribution. The verifier's first message is no draw.
-4. **Messages.** Two hypotheses remain, both about deterministic codecs and neither about a hash:
-   * `RecordReads`: the record `record s` writes from a session's messages decodes to those messages.
+4. **Messages.** Two statements about deterministic codecs, neither about a hash:
+   * `RecordReads`, a hypothesis: the record `record s` writes from a session's messages decodes to those
+     messages.
    * `TapesDecode`: for an accepted session, the tape decoded from the rounds' retained bytes and the
-     proof file is the run `verify_refines_hm96` gives.
+     proof file is the run `verify_refines_hm96` gives. `tapesDecode` (`RefineDecode.lean`) proves it at the
+     deployed decoder for a session spec that retains rounds (`s.spec.retainRounds = true`).
+
+So soundness at the run rests on `Scope`, `Hm96 t`, retained rounds and `RecordReads`.
 
 `session_sound` is the composition. `session_knowledge_sound` is `knowledge_sound_code`
 (`RefineKnowledge.lean`) at Core's run, from a `Simulates`, which the simulation of `live_sound` does not
@@ -369,8 +373,9 @@ open Classical in
 message of the verifier: over one uniform draw of the live coins `ω` and of the extractor's `reruns` coin vectors,
 the probability that Core's `Protocol.interact (protocol s)` ends with the verdict one at `ω` AND the extractor's
 answer is not a witness of the executable's statement `tb.statement l` is at most `ε_know(σ, reruns)`. A run that
-throws or leaves no verdict is in the same probability space and counts as not accepted. The extractor is fixed
-before the prover; it reruns Core's run exactly `reruns` times against the same prover and first message. -/
+throws or leaves no verdict is in the same probability space and counts as not accepted. The prover is Core's
+arbitrary prover: any `reply`, a function of every message of the interaction it has observed. The extractor is
+fixed before the prover; it reruns Core's run exactly `reruns` times against the same prover and first message. -/
 theorem knowledge_sound_at_run {tb : Table} (p : Placed tb sc.table.S) (l : Security.Ports tb.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m)) (hopen : RowsOpen p l salt)
     (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512 leaf512) (·.accepted = true)

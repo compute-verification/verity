@@ -12,8 +12,8 @@ A setting's setup fixes its statement, so each selected statement has a setting 
 `Live s` are a type of that setting. The base argument's coins are therefore one `Live` for every statement,
 drawn apart: each selected statement's run reads its own.
 
-* `KnowledgeSound.apart`: one extractor for finitely many statements whose coins are drawn apart, each
-  statement's bound read over all of them.
+* `KnowledgeSound.apart`: `KnowledgeSound.family` for finitely many statements and one type of prover, each
+  statement's bound averaged over the coins of the others, so it is a probability over all of them.
 * `Instance`: what one selected statement fixes, and what Flock's theorem asks of it.
 * `two_stage_sound`: the bound of SPOT's theorem with `⌊ε_know · |Ω|⌋` charged to each selected child.
 
@@ -29,29 +29,39 @@ namespace Verity.Security
 universe u
 
 open Classical in
-/-- Each coordinate of two uniform dependent families, read together, is uniform. -/
-theorem Pr_eval_pair {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fintype (Co q)] [∀ q, Nonempty (Co q)]
-    [∀ q, Fintype (Sd q)] [∀ q, Nonempty (Sd q)] (q : Q) (event : Co q × Sd q → Prop) :
-    Claims.Pr (fun r : ((q : Q) → Co q) × ((q : Q) → Sd q) => event (r.1 q, r.2 q)) = Claims.Pr event := by
-  let pairs : ((q : Q) → Co q) × ((q : Q) → Sd q) ≃ ((q : Q) → Co q × Sd q) :=
-    ⟨fun r q => (r.1 q, r.2 q), fun f => (fun q => (f q).1, fun q => (f q).2), fun _ => rfl, fun _ => rfl⟩
-  let split := pairs.trans (Equiv.piSplitAt q fun q => Co q × Sd q)
-  have fibre : ∀ r, event (r.1 q, r.2 q) ↔ event (split r).1 := fun _ => Iff.rfl
-  simp only [Claims.Pr, Claims.prUniform]
-  rw [Finset.card_bij (fun r _ => split r) (t := Finset.univ.filter fun z => event z.1)
-    (fun r h => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (fibre r).mp (Finset.mem_filter.mp h).2⟩)
-    (fun _ _ _ _ h => split.injective h)
-    (fun z h => ⟨split.symm z, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (fibre _).mpr (by
-      rw [split.apply_symm_apply]; exact (Finset.mem_filter.mp h).2)⟩, split.apply_symm_apply z⟩)]
-  rw [Fintype.card_congr split, Fintype.card_prod]
-  have filtered : (Finset.univ.filter fun z : (Co q × Sd q) × ((j : {j // j ≠ q}) → Co j × Sd j) => event z.1) =
-      (Finset.univ.filter event) ×ˢ Finset.univ := by
-    ext z; simp
-  rw [filtered, Finset.card_product, Finset.card_univ]
-  have rest : (Fintype.card ((j : {j // j ≠ q}) → Co j × Sd j) : ℝ) ≠ 0 := by
-    exact_mod_cast Fintype.card_ne_zero
-  push_cast
-  rw [mul_div_mul_right _ _ rest]
+/-- A bound on an event's probability over one statement's coins and seed, whatever the others', bounds its
+probability over all of them. -/
+theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fintype (Co q)] [∀ q, Nonempty (Co q)]
+    [∀ q, Fintype (Sd q)] [∀ q, Nonempty (Sd q)] (q : Q)
+    (event : ((q : Q) → Co q) × ((q : Q) → Sd q) → Prop) {κ : ℝ}
+    (each : ∀ c₀ s₀, Claims.Pr (fun r : Co q × Sd q =>
+      event (Function.update c₀ q r.1, Function.update s₀ q r.2)) ≤ κ) : Claims.Pr event ≤ κ := by
+  let swap : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) →
+      (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) := fun z =>
+    ((Function.update z.1.1 q z.2.1, Function.update z.1.2 q z.2.2), (z.1.1 q, z.1.2 q))
+  have involutive : Function.Involutive swap := fun z => by simp [swap]
+  have part : (0 : ℝ) < Fintype.card (Co q × Sd q) := by exact_mod_cast Fintype.card_pos
+  have all : (0 : ℝ) < Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) := by exact_mod_cast Fintype.card_pos
+  have double : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
+      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) = ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q),
+        ∑ _r : Co q × Sd q, if event ω then (1 : ℝ) else 0 :=
+    (Fintype.sum_prod_type fun z => if event (swap z).1 then (1 : ℝ) else 0).symm.trans
+      ((Fintype.sum_equiv involutive.toPerm _ (fun z => if event z.1 then (1 : ℝ) else 0) fun _ => rfl).trans
+        (Fintype.sum_prod_type _))
+  have left : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
+      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) ≤
+      Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) * (κ * Fintype.card (Co q × Sd q)) := by
+    rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
+    refine Finset.sum_le_sum fun ω _ => ?_
+    have bound := each ω.1 ω.2
+    simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter] at bound
+    exact (div_le_iff₀ part).mp bound
+  rw [double] at left
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at left
+  simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter]
+  rw [div_le_iff₀ all]
+  rw [← Finset.mul_sum] at left
+  nlinarith [left, part]
 
 open Classical in
 /-- **One extractor for finitely many statements whose coins are drawn apart.** The coins and the seed hold a
@@ -68,16 +78,9 @@ theorem KnowledgeSound.apart {Q W T : Type} {Pv : Type u} [Fintype Q] {Co Sd : Q
       (fun P (c : (q : Q) → Co q) q => run q P (c q)) acc
       (fun Ex => ∀ q seed oracle, (Ex q seed).reruns oracle = Kr)
       (fun P q event => Claims.Pr event ≤ κ q P) := by
-  let lift : (q : Q) → Co q → (q' : Q) → Co q' := fun q c =>
-    Function.update (fun q' => Classical.arbitrary (Co q')) q c
-  refine ⟨fun q seed => ((Classical.choose (h q)) () (seed q)).mapCoins (lift q), fun q seed oracle => ?_,
-    fun P q => ?_⟩
-  · rw [Extractor.reruns_mapCoins]
-    exact (Classical.choose_spec (h q)).1 () (seed q) _
-  · have bound := (Classical.choose_spec (h q)).2 P ()
-    simp only [Sound, id, Function.update_self, Extractor.extract_mapCoins, lift] at bound ⊢
-    rw [← Pr_eval_pair q] at bound
-    exact bound
+  obtain ⟨E, exact, sound⟩ := KnowledgeSound.family (Pv := fun _ => Pv) R run acc Kr
+    (fun q P event => Claims.Pr event ≤ κ q P) h
+  exact ⟨E, exact, fun P q => Pr_le_of_update q _ (sound (fun _ => P) q)⟩
 
 end Verity.Security
 
@@ -93,7 +96,11 @@ universe v
 
 /-- **What one selected statement fixes**, and what knowledge soundness at Core's run asks of it: its setting
 and the verifier's first message, the setting's scope, the executable's table and ports with their place in
-the setting's statement, that the rows open, and that Core's runs are plays of the table's game. -/
+the setting's statement, that the rows open, and that Core's runs are plays of the table's game.
+
+From the executable's accepts, `Premises.scope`, `Premises.placed` and `Premises.opens`
+(`Chain/RunPremises.lean`) give `scope`, `placed` and `opens` with its `salt`. No theorem gives `simulates`:
+it is unproved. -/
 structure Instance where
   setting : Setting
   first : Message
@@ -114,7 +121,7 @@ structure Instance where
 
 namespace Instance
 
-variable {Q : Type} (F : Q → Instance)
+variable {Q S : Type} (F : Q → Instance)
 
 /-- A witness of one of the statements, with the statement it is for. -/
 abbrev Witness : Type := (q : Q) × ((F q).table.statement (F q).ports).Witness
@@ -137,51 +144,54 @@ noncomputable def error (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : ℝ
   (F q).scope.table.knowledgeError H512 enc512 leaf512 ((F q).simulates.strategy prover) reruns
 
 open Classical in
-/-- **Flock at Core's run is knowledge sound over the selected statements**, each on coins of its own. -/
-theorem knowledge_sound [Fintype Q] (reruns : ℕ) (positive : 1 ≤ reruns) :
-    KnowledgeSound (Seed := Seed F reruns) (Related F) id (run F) (fun q out => Accepted (F q).setting out)
-      (fun Ex => ∀ q seed oracle, (Ex q seed).reruns oracle = reruns)
-      (fun prover q event => Claims.Pr event ≤ error F reruns q prover) :=
-  KnowledgeSound.apart (Related F) (fun q prover ω => runAt (F q).setting (F q).first prover ω)
+/-- **Flock at Core's run is knowledge sound over the selected statements.** A statement is proved by the
+instance at its `key`, on that instance's own coins. -/
+theorem knowledge_sound [Fintype Q] (key : S → Q) (reruns : ℕ) (positive : 1 ≤ reruns) :
+    KnowledgeSound (Seed := Seed F reruns) (fun st => Related F (key st)) id
+      (fun prover ω st => run F prover ω (key st)) (fun st out => Accepted (F (key st)).setting out)
+      (fun Ex => ∀ st seed oracle, (Ex st seed).reruns oracle = reruns)
+      (fun prover st event => Claims.Pr event ≤ error F reruns (key st) prover) := by
+  obtain ⟨E, exact, sound⟩ := KnowledgeSound.apart (Related F) (fun q prover ω => runAt (F q).setting (F q).first prover ω)
     (fun q out => Accepted (F q).setting out) reruns (error F reruns) fun q =>
     session_knowledge_sound (F q).scope (F q).first (fun a => Related F q a)
       (fun z => ⟨q, (F q).placed.witness (F q).ports (F q).salt z⟩)
       (fun _ satisfied => ⟨_, rfl, (F q).placed.holds (F q).ports (F q).salt (F q).opens satisfied⟩)
       (F q).simulates reruns positive
+  exact ⟨fun st => E (key st), fun st => exact (key st), fun prover st => sound prover (key st)⟩
 
 end Instance
 
-variable {A R B X C₁ C₂ Blind : Type} {Op' : ℕ → Type} {width : ℕ}
+variable {A R B X C₁ C₂ Blind S : Type} {Op' : ℕ → Type} {width : ℕ}
 
 open Classical in
-/-- **Two-stage SPOT over Flock at Core's run.** The selected statements are a finite type `Q`, each with
-what `Instance` holds; a SPOT prover runs one reply function of Core's rounds for each selected child. The
-experiment is uniform: both samples, and for every statement its live coins and the extractor's `reruns`
+/-- **Two-stage SPOT over Flock at Core's run.** Finitely many instances `F` prove the selected statements,
+the statement `st` by the instance at `key st`; a SPOT prover runs one reply function of Core's rounds for each selected child. The
+experiment is uniform: both samples, and for every instance its live coins and the extractor's `reruns`
 coin vectors, each point once. Then `Extracted.Bounded` holds of what Flock's extractor returns, and what is
 charged to the argument is, for each pair of samples and selected child, `⌊ε_know · |Ω|⌋` at the child's
 statement and prover, `Ω` the coins and seeds. `read` says how a statement of a Flock table is a statement
 about one child of the circuit `D`. -/
 theorem two_stage_sound {s : SamplingDesign A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
     (coverage : Coverage s harmful δ) {Q : Type} [Fintype Q] (F : Q → Instance) (reruns : ℕ)
-    (positive : 1 ≤ reruns) {D : CircuitDescription Op'} {eval : ∀ {n}, Op' n → Bits n → Bool}
-    {commit : Commitment Blind width} (d : Design X C₁ A C₂ R s.Child Q) (x : X)
+    (positive : 1 ≤ reruns) (key : S → Q) {D : CircuitDescription Op'} {eval : ∀ {n}, Op' n → Bits n → Bool}
+    {commit : Commitment Blind width} (d : Design X C₁ A C₂ R s.Child S) (x : X)
     (needs : ∀ a r, d.selected x a r = s.selected (a, r)) (p : Prover C₁ A C₂ R s.Child (Rounds.Reply Ask))
-    (read : Reading s D commit eval (Instance.Related F) fun w j =>
+    (read : Reading s D commit eval (fun st => Instance.Related F (key st)) fun w j =>
       d.statement x p.first w.1 (p.second w.1) w.2 j)
     {parent : B → D.Gate → Prop} (ρ : Refinement s D parent read.child read.ports)
     (tables : Tables s D parent read.ports) :
-    ∃ E : Q → Instance.Seed F reruns → Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
-      (∀ q seed oracle, (E q seed).reruns oracle = reruns) ∧
+    ∃ E : S → Instance.Seed F reruns → Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
+      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
       let y := read.extracted E fun w j ω =>
-        Instance.run F (p.base w.1 w.2 j) ω (d.statement x p.first w.1 (p.second w.1) w.2 j)
+        Instance.run F (p.base w.1 w.2 j) ω (key (d.statement x p.first w.1 (p.second w.1) w.2 j))
       let accepted := fun u : (A × R) × (Instance.Coins F × Instance.Seed F reruns) =>
-        Sampled.accepts d (fun q out => Accepted (F q).setting out) x
-          (Sampled.run d (Instance.run F) p (verifier id (u.1.1, u.1.2, u.2.1)) x)
+        Sampled.accepts d (fun st out => Accepted (F (key st)).setting out) x
+          (Sampled.run d (fun prover ω st => Instance.run F prover ω (key st)) p (verifier id (u.1.1, u.1.2, u.2.1)) x)
       y.Bounded parent harmful δ (trials id) tables.one tables.two accepted
         (s.pairs.map fun w => ((s.selected w).map fun j =>
-          ⌊Instance.error F reruns (d.statement x p.first w.1 (p.second w.1) w.2 j) (p.base w.1 w.2 j) *
+          ⌊Instance.error F reruns (key (d.statement x p.first w.1 (p.second w.1) w.2 j)) (p.base w.1 w.2 j) *
             Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum :=
-  Sampled.two_stage_sound coverage (Instance.knowledge_sound F reruns positive) d x needs p
+  Sampled.two_stage_sound coverage (Instance.knowledge_sound F key reruns positive) d x needs p
     (fun _ _ _ _ event bound => hits_le_of_pr id event bound)
     read ρ tables
 

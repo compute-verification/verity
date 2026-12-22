@@ -186,36 +186,6 @@ theorem input_read (hparse : HmRow.parse tags cf tables = .ok st.c) (ht : st.c.t
 
 /-! ## The statement's ports -/
 
-/-- Every result of a traversal that finished is its function's at an element of the list. -/
-theorem mapM_mem {α β ε : Type} {f : α → Except ε β} :
-    ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' → ∀ y ∈ l', ∃ x ∈ l, f x = .ok y
-  | [], l', h, y, hy => by
-      simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
-      subst h; cases hy
-  | a :: l, l', h, y, hy => by
-      rw [List.mapM_cons] at h
-      obtain ⟨b, hb, h⟩ := except_bind_ok h
-      obtain ⟨bs, hbs, h⟩ := except_bind_ok h
-      obtain rfl := Except.ok.inj h
-      rcases List.mem_cons.1 hy with rfl | hy
-      · exact ⟨a, List.mem_cons_self, hb⟩
-      · obtain ⟨x, hx, hf⟩ := mapM_mem hbs y hy
-        exact ⟨x, List.mem_cons_of_mem _ hx, hf⟩
-
-/-- A traversal that finished, read through a view `g` its function fixes, is a map. -/
-theorem mapM_map {α β γ ε : Type} {f : α → Except ε β} {g : β → γ} {f' : α → γ}
-    (hf : ∀ x y, f x = .ok y → g y = f' x) :
-    ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' → l'.map g = l.map f'
-  | [], l', h => by
-      simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
-      subst h; rfl
-  | a :: l, l', h => by
-      rw [List.mapM_cons] at h
-      obtain ⟨b, hb, h⟩ := except_bind_ok h
-      obtain ⟨bs, hbs, h⟩ := except_bind_ok h
-      obtain rfl := Except.ok.inj h
-      rw [List.map_cons, List.map_cons, hf a b hb, mapM_map hf hbs]
-
 /-- **A port of the statement is a row of an instance, with the commitment at its place.** -/
 theorem ports_mem {t : Table} {l : Security.Ports t.circuit.Gate 1024} (h : t.ports = .ok l) :
     ∀ e ∈ l, ∃ k p port, ∃ hk : k < t.ids.length, p < t.rows.length ∧ t.port t.ids[k] p = .ok port ∧
