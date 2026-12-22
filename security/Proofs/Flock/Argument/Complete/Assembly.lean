@@ -1,10 +1,11 @@
-import Proofs.Flock.Argument.Complete.Checks
-import Proofs.Flock.Argument.Complete.Rounds
+import Proofs.Flock.Argument.Complete.Decodes
+import Proofs.Flock.Argument.Complete.Replay
 
 /-!
-# The verifier's accept of the honest run, assembled from its pieces
+# The verifier's accept of the honest run
 
-From the pieces proved and those `Complete/Kernel.lean` states, which are hypotheses here:
+From the record's decoding (`Complete/Decodes.lean`), the checks before a repetition (`Complete/Checks.lean`) and each
+repetition's replay (`Complete/Replay.lean`):
 
 * `session_ran`: the honest session is what Core's run needs (`Ran`), from the setting's
   frames (`FramesFit`).
@@ -40,8 +41,7 @@ theorem session_ran (B : Built s t) (hfit : FramesFit s t) {w : Claims.Flock.Wit
 /-! ## One repetition -/
 
 /-- **Each repetition's check returns the committed root**, on the session decoded from the record. -/
-theorem rep_accepts (B : Built s t) (hzc : RepZerocheck s t) (hlc : RepLincheck s t) (hrs : RepRingSwitch s t)
-    (hlg : RepLigerito s t) (hk : RepConsumed s t)
+theorem rep_accepts (B : Built s t)
     {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × Tape) {first : Message}
     (hfirst : first.length = 8 * 320 - 1) {ω : Live s} (hω : ¬ outerOne s t ω) {r : ℕ} (hr : r < 2) :
     _root_.Flock.verifyRep s.spec (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestSess s t w ρ ω first) 0 r
@@ -67,8 +67,8 @@ theorem rep_accepts (B : Built s t) (hzc : RepZerocheck s t) (hlc : RepLincheck 
   obtain ⟨hex, hfiles⟩ := session_files B w hw ρ ω
   rw [← _root_.Flock.With.verifyRepWith_std _ _ B.named, hfiles r hr, ← rep_cap B w hw ρ ω r hr]
   refine FlockComplete.verifyRepWith_ok _ s.spec _ _ _ 0 r _ hfind (by rw [hpts]; exact hex) (rep_decodes B w hw ρ ω r hr)
-    (rep_params B w hw ρ ω r hr) (by rw [hsr]; exact hzc w hw ρ ω hω r hr) (hlc w hw ρ ω hω r hr) (hrs w hw ρ ω hω r hr)
-    (hlg w hw ρ ω hω r hr) (by rw [hsr, Array.size_map]; exact hk w hw ρ ω hω r hr) ?_
+    (rep_params B w hw ρ ω r hr) (by rw [hsr]; exact rep_zerocheck B w hw ρ ω hω r hr) (rep_lincheck B w hw ρ ω hω r hr) (rep_ringSwitch B w hw ρ ω hω r hr)
+    (rep_ligerito B w hw ρ ω hω r hr) (by rw [hsr, Array.size_map]; exact rep_consumed B w hw ρ ω hω r hr) ?_
   rw [rep_cap B w hw ρ ω r hr, ← hrb]
   show (!(_ == _)) = false
   rw [Bool.not_eq_false']
@@ -78,17 +78,13 @@ theorem rep_accepts (B : Built s t) (hzc : RepZerocheck s t) (hlc : RepLincheck 
 
 /-- **`Flock.verify` accepts the honest record and proof files**, where no zerocheck outer coin is one: from the
 record's decoding, the session's checks, and each repetition's accept. -/
-theorem kernel_accepts (B : Built s t) (hdecode : RecordDecodes s t)
-    (hrep : ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 →
-      ∀ ω : Live s, ¬ outerOne s t ω → ∀ r < 2,
-        _root_.Flock.verifyRep s.spec (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestSess s t w ρ ω first) 0 r
-          (honestSession sha512 s t w ρ ω).files[r]! = .ok (honestRoot t w ρ))
+theorem kernel_accepts (B : Built s t) (V : Served s)
     {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × Tape) {first : Message}
     (hfirst : first.length = 8 * 320 - 1) {ω : Live s} (hω : ¬ outerOne s t ω) :
     ∃ text, honestRecord s t w ρ ω first = .ok text ∧
       _root_.Flock.verify s.spec #[_root_.Flock.Setup.ofCircuit t] text (honestSession sha512 s t w ρ ω).files =
         .ok () := by
-  obtain ⟨text, hrec, hd⟩ := bind_ok (hdecode w hw ρ first hfirst ω)
+  obtain ⟨text, hrec, hd⟩ := bind_ok (record_decodes B V w hw ρ first hfirst ω)
   refine ⟨text, hrec, ?_⟩
   obtain ⟨hpub, hcount, hlist, hdig⟩ := sess_checks B w hw ρ first hfirst ω
   rw [_root_.Flock.verify_eq_verifyWith _ _ _ _ fun st hst => by
@@ -104,8 +100,8 @@ theorem kernel_accepts (B : Built s t) (hdecode : RecordDecodes s t)
       simp [FlockComplete.schedsOf, _root_.Flock.Setup.ofCircuit, h]
     rw [hl]
     refine ⟨honestRoot t w ρ, ?_, ?_⟩
-    · exact (_root_.Flock.With.verifyRepWith_std _ _ B.named _ _ _ _ _).trans (hrep w hw ρ first hfirst ω hω 0 (by omega))
-    · exact (_root_.Flock.With.verifyRepWith_std _ _ B.named _ _ _ _ _).trans (hrep w hw ρ first hfirst ω hω 1 (by omega))
+    · exact (_root_.Flock.With.verifyRepWith_std _ _ B.named _ _ _ _ _).trans (rep_accepts B hw ρ hfirst hω (by omega))
+    · exact (_root_.Flock.With.verifyRepWith_std _ _ B.named _ _ _ _ _).trans (rep_accepts B hw ρ hfirst hω (by omega))
 
 /-! ## After the kernel -/
 

@@ -3,20 +3,18 @@ import Proofs.Flock.Argument.Complete.Reps
 import Proofs.Flock.Argument.Headline
 
 /-!
-# What is left to prove of completeness at Core's run, piece by piece
+# The objects completeness at Core's run is about
 
 Completeness at Core's run rests on the honest session, on the record Core's verifier writes from its messages, and on
 the kernel's verdict on that record. This module names every object those read, each by a function of the setting, the
-statement, the witness, the tape and the live coins, and states each step that is not proved, the record's decoding and
-a repetition's replay, as a `Prop` of its own. They are independent: none takes another as a hypothesis.
-`Complete/Assembly.lean` proves the kernel's accept from them.
+statement, the witness, the tape and the live coins. `Complete/Assembly.lean` proves the kernel's accept.
 
 * **The setting** (`Built`): what a proof reads of a setting `Session.setting` built. Two more conditions are the
   setting's alone and are not proved of it: `FramesFit`, that the proof files fit the frame length it was given, and
   `Served`, that the refusals the executable runs after `Flock.verify` take its files.
 * **The honest prover's objects**: the schedule (`levelsOf`), the level-0 commitment (`honestCommit`) and its root, the
   link points and extra claims, and each repetition's run from the sends before it (`honestRep`): its proof and rounds.
-* **The recorded session** (`recordSess`): what `Record.decode` is to read of the record Core's verifier writes, on the
+* **The recorded session** (`recordSess`): what `Record.decode` reads of the record Core's verifier writes, on the
   bytes of the messages alone.
 * **The replay** (`repStart`, `repZc`, `repLc`, `repSw`, `repLg`): each step of a repetition's check on the prover's own
   rounds, from the transcript the step before it left.
@@ -215,69 +213,5 @@ def repLg (r : ℕ) : Unit × Transcript :=
     (_root_.Flock.basis (repSw s t w ρ ω r).1.2)).run (repSw s t w ρ ω r).2)
 
 end Objects
-
-section Pieces
-
-variable (s : Setting) (t : _root_.Flock.Stmt)
-
-/-! ## The record -/
-
-/-- Unproved. Says: at every first message of its turn's length, Core's record of the honest run is written, and
-`Record.decode` reads it as `honestSess`, the session its messages' bytes hold. Deployed analogue:
-`FlockComplete.JsonRT.decode_recordObj` (`Claims/Complete/Json/Decode.lean`) at no coin tree, with `checkHello_ok` and
-`checkRecord_ok` (`Claims/Complete/Zk/Json/Record.lean`) for the masked record's. Reusable below it: `record_eq`,
-`good_recordL` and the `…L_distinct` lemmas, `parse_canon`, `f128s_elementsJ` (`Run/Record.lean`), `f128OfBytes_reverse`
-(`Complete/Outer.lean`), `honestBytes_getD`. -/
-def RecordDecodes : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ ω : Live s,
-    (honestRecord s t w ρ ω first >>= _root_.Flock.Record.decode s.spec) = .ok (honestSess s t w ρ ω first)
-
-/-! ## One repetition -/
-
-/-- Unproved. Says: where no zerocheck outer coin is one, the zerocheck replays on a repetition's rounds. Deployed
-analogue: `FlockComplete.Replay.zerocheck_goal'` (`Claims/Complete/Replay/Trace.lean`). Reusable below it:
-`Replay.repP_zerocheck`, `Replay.zerocheck_replay`, `Replay.repP_prefix`, `Replay.traceOf_z`; the trace's R1CS from
-`Traced`, and `¬ outerOne` at the send after the repetition's first, through `Replay.repP_count`. -/
-def RepZerocheck : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-    (_root_.Flock.bindAndZerocheckWith _root_.Flock.With.std t.m (_root_.Flock.Setup.ofCircuit t).digest
-      (flat (honestProof s t w ρ ω r).cap) (honestProof s t w ρ ω r).zerocheck).run (repStart s t w ρ ω r) =
-        .ok (repZc s t w ρ ω r)
-
-/-- Unproved. Says: where no zerocheck outer coin is one, the lincheck replays from where the zerocheck stopped.
-Deployed analogue: `FlockComplete.Replay.lincheck_relation` (`Claims/Complete/Replay/LincheckAlgebra.lean`). Reusable
-below it: `Replay.repP_fold`, `Replay.repP_lincheck`, `Replay.Lc.lincheckWith_of`, `Replay.Lc.lcAlgebra_of`. -/
-def RepLincheck : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-    (_root_.Flock.lincheckWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).fold (repZc s t w ρ ω r).1
-      (honestProof s t w ρ ω r).lincheck).run (repZc s t w ρ ω r).2 = .ok (repLc s t w ρ ω r)
-
-/-- Unproved. Says: where no zerocheck outer coin is one, the ring switch replays on the zerocheck's, the lincheck's and
-the extra claims. Deployed analogue: `FlockComplete.Replay.ringSwitch_relation`
-(`Claims/Complete/Replay/RingSwitchAlgebra.lean`). Reusable below it: `Replay.repP_ringSwitch`,
-`Replay.Rs.ringSwitchWith_of`, `Replay.claims_switch`. -/
-def RepRingSwitch : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-    (_root_.Flock.ringSwitchWith _root_.Flock.With.std t.m (repClaims s t w ρ ω r)
-      (honestProof s t w ρ ω r).ringSwitches).run (repLc s t w ρ ω r).2 = .ok (repSw s t w ρ ω r)
-
-/-- Unproved. Says: where no zerocheck outer coin is one, Ligerito replays on the batched claim, its Merkle openings
-against the committed rows. Deployed analogue: `FlockComplete.Replay.ligerito_walkP`
-(`Claims/Complete/Replay/LigeritoHonestRun.lean`). Reusable below it: `Replay.Lg.ligeritoWith_of`, `Replay.repP_ligerito`,
-`Replay.repP_opens`, `Replay.repP_lig`, `Replay.Lg.merkleOk_of_opens`, `Replay.Lg.honest`, `Replay.opsWith_widths`. -/
-def RepLigerito : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-    (_root_.Flock.ligeritoWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).merkle (levelsOf t)
-      (repSw s t w ρ ω r).1.1 (honestProof s t w ρ ω r).cap (honestProof s t w ρ ω r).ligerito
-      (_root_.Flock.basis (repSw s t w ρ ω r).1.2)).run (repSw s t w ρ ω r).2 = .ok (repLg s t w ρ ω r)
-
-/-- Unproved. Says: where no zerocheck outer coin is one, a repetition's check consumes every round. Deployed analogue:
-`FlockComplete.Replay.consumed_walkP` (`Claims/Complete/Replay/LigeritoHonestRun.lean`). Reusable below it:
-`Replay.repP_ligerito`, `Replay.Lg.done_out`. -/
-def RepConsumed : Prop :=
-  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ¬ outerOne s t ω → ∀ r < 2,
-    ((repLg s t w ρ ω r).2.k != (honestRounds s t w ρ ω r).size) = false
-
-end Pieces
 
 end FlockArgument

@@ -6,7 +6,7 @@ import Proofs.Flock.Claims.JsonNorm
 /-!
 # What a built setting gives
 
-The facts of a setting `Session.setting` built (`Built`) that the proofs of the pieces read, each from the setup's
+The facts of a setting `Session.setting` built (`Built`) that the proofs at Core's run read, each from the setup's
 accept: the session's one table and coin tree, `hm96` leaves, a schedule from `m = 22` to `35`, a well-formed statement
 whose regions fit (`RegionsFit`) and whose slots fold (`SlotOk`), the sample's instances, and a `Hello` that is an
 object with an object at `coins`, printable once a nonce is put in.
