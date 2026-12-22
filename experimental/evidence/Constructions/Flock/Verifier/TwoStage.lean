@@ -1,8 +1,8 @@
 import Commitments.FV3
 import verity.protocols.proof.SPOT
 import evidence.Constructions.Subset
-import evidence.Constructions.Flock.Session
-import evidence.Constructions.Flock.Statement
+import evidence.Constructions.Flock.Verifier.Session
+import evidence.Constructions.Flock.Verifier.Statement
 
 /-! Flock as the base argument of Core's two-stage SPOT. A stage-one block
     is two instances of the registered circuit in a chain. The stage-one
@@ -53,7 +53,7 @@ def Rows.change (r : Rows) (names : Array String) (body : ByteArray) : V Rows :=
   return ⟨header,body⟩
 
 /-- What the verifier fixes before stage one. -/
-structure Registered where
+structure SpotSetting where
   circuit : ByteArray
   partition : ByteArray
   program : ByteArray
@@ -67,8 +67,8 @@ structure Registered where
   /-- the interaction for one instance of this circuit -/
   schedule : Schedule
 
-namespace Registered
-variable (r : Registered)
+namespace SpotSetting
+variable (r : SpotSetting)
 
 def shape : TwoStage.Shape := chain r.blocks
 
@@ -264,5 +264,5 @@ theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest 
   · right; omega
 
 end Laws
-end Registered
+end SpotSetting
 end Verity.Flock.Argument
