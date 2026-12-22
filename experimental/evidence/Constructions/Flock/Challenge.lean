@@ -104,6 +104,11 @@ theorem byte (c : Bits (8*82)) :
   simp only [bytesOfBits, Array.getElem_ofFn]
   exact word _
 
+/-- The selection reads the bytes that `decision` takes from the message
+    `List.ofFn c` (`toBytes_ofFn`). -/
+theorem selects (c : Bits (8*82)) : SPOT.subset 16 1 (bytesOfBits c) = some #[(split c).1.val] := by
+  rw [SPOT.subset_sixteen _ ((bytesOfBits_size c).trans rfl), byte, block_split]
+
 end Challenge
 
 /-- Every first challenge of sixteen blocks selects its block, and one
