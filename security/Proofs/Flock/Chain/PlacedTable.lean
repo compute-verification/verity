@@ -1,4 +1,5 @@
 import Proofs.Flock.Chain.PlacedSetup
+import Proofs.Flock.Soundness.Discharge.Integrate.Accepted
 
 /-!
 # What the executable's table reads, from its parse
@@ -10,6 +11,10 @@ statement `st`.
 word `x` writes position `1 + 16 x + t` at bit `t` of its port (`sourceStep`). `fold_sources` is the loop's
 invariant, and `source_get` reads the finished array as `leafSource`. The unit has one input group, so the
 loop's ports are all of them.
+
+`placed_of_table` is `Placed` from the two accepts, `Stmt.setupHidden`'s and `table`'s, and
+`knowledge_sound_parsed` the knowledge theorem at it. What they still take of the circuit: word rows of
+`16 · words` bits (`hv1`), one input group, and empty input rows outside the ports (`PaddingEmpty`).
 -/
 
 set_option autoImplicit false
@@ -183,11 +188,25 @@ theorem source_get (C : CheckFacts c) (h1 : c.unit.inGroups.size = 1) (hnd : (po
   · rw [hout (fun p t hp ht he => hm (he ▸ port_mem hp (by rw [hw p hp]; exact ht))), ite_eq_right hm]
     rfl
 
+/-- The rows before the last hold no more words than all of them. -/
+theorem words_pop_le (ports : Array Port) :
+    Array.foldl (fun a p => a + p.words) 0 ports.pop ≤ Array.foldl (fun a p => a + p.words) 0 ports := by
+  have hsum : ∀ (l : List Port) (a : ℕ), l.foldl (fun a p => a + p.words) a = a + (l.map (·.words)).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons p l ih => intro a; rw [List.foldl_cons, ih]; simp [Nat.add_assoc]
+  rw [← Array.foldl_toList, ← Array.foldl_toList, Array.toList_pop, hsum, hsum, Nat.zero_add, Nat.zero_add]
+  exact List.Sublist.sum_le_sum ((List.dropLast_sublist _).map _) fun _ _ => Nat.zero_le _
+
 /-- **What the executable's table reads of the statement it parses**, for a unit with only leaf inputs: its
 instances are `units_per_vu` copies of the unit net's rows, each leaf bit reading its row word's position. -/
 theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroups.size = 1)
     (hnd : (portBits st.c.unit.inGroups).Nodup) (hn : st.n ≤ st.c.g * 2 ^ (st.m - st.c.kLog)) {t : Table}
-    (h : table st = .ok t) : Reads t st (leafSource st.c) := by
+    (h : table st = .ok t) :
+    Reads t st (leafSource st.c) ∧
+      ∀ u < st.c.upv, ∀ j < (st.c.unit.inGroups.getD 0 default).bits.size, 0 ≤ (st.c.leavesIn.getD u #[])[j]! →
+        ((st.c.leavesIn.getD u #[])[j]!).toNat < st.c.inWords := by
   unfold table at h
   dsimp only at h
   rcases hp : st.pub.population with _ | ⟨population, a, b⟩ <;> rw [hp] at h <;> dsimp only at h
@@ -241,8 +260,8 @@ theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroup
     rw [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, hsrc]
     simp [Std.Legacy.Range.size, hu]
   have hword : (128 : ℕ) = WORD := rfl
-  refine { units := rfl, rows := rfl, count := ?_, input := fun u hu r hr => ?_, port := fun u hu r hr p hs => ?_,
-           computed := fun u hu r hlo hhi => ?_ }
+  refine ⟨{ units := rfl, rows := rfl, count := ?_, input := fun u hu r hr => ?_, port := fun u hu r hr p hs => ?_,
+            computed := fun u hu r hlo hhi => ?_ }, fun u hu j hj hl => ?_⟩
   · simp only [Bool.and_eq_true, beq_iff_eq] at hc1
     show sample.units.toList.length ≤ _
     rw [Array.length_toList, hc1.2]
@@ -284,5 +303,95 @@ theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroup
       by_cases hcc : col = st.c.unit.constPos
       · rw [ite_eq_left (by simpa using hcc), ite_eq_left hcc]
       · rw [ite_eq_right (by simpa using hcc), ite_eq_right hcc]
+
+  · have hjs : j < (portCols st.c.unit.inGroups).size := (leafPorts h1).symm ▸ hj
+    have hx := hleaf u (by simp [Std.Legacy.Range.size, hu]) _
+      (mem_zip (portCols st.c.unit.inGroups) (st.c.leavesIn.getD u #[]) hjs (by rw [leaves_size C h1 hu]; exact hjs)) hl
+    exact lt_of_lt_of_le hx (words_pop_le st.c.ports)
+
+variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
+  {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
+
+/-- **Word rows' output rows are the rows the hidden statement's lemmas cover**: one unsegmented row per
+output port, of whole SHA-512 blocks. -/
+theorem outRowsS (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks) :
+    Hidden.Any.OutRowsS st.c := by
+  obtain ⟨hparse, hcheck⟩ := HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)
+  obtain ⟨hu, hr, hj⟩ := Hidden.out_rows_v1 hparse hcheck fun p hp => (hv1 p hp).1
+  refine ⟨hr, fun j hj' => ⟨(hj j hj').1, Or.inl ?_⟩⟩
+  have hw := (hj j hj').2
+  rw [Hidden.getElem!_eq_getD']
+  have hmem := getD_mem_toList (d := default) (hj j hj').1
+  exact ⟨hu _ hmem, (hv1 _ hmem).2.1, by omega, by omega⟩
+
+/-- **The executable's table is placed in the statement it was set up from**: `table` returned `t` on the
+statement `st` that `Stmt.setupHidden` returned at untyped, flat tags, for word rows (`hv1`) and a unit with
+one input group whose input rows outside its ports are empty. -/
+noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (h1 : st.c.unit.inGroups.size = 1) (hempty : PaddingEmpty st.c) (L : FlockSoundness.Layout st)
+    (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table} (htab : table st = .ok t) :
+    Placed t (L.model regs) :=
+  have C : CheckFacts st.c := (HiddenExec.flat_unitFacts ht h).check
+  have hg : 0 < st.c.g := by
+    have := C.g_pow2
+    unfold isPow2 at this
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+    exact this.1
+  have hn : st.n ≤ st.c.g * 2 ^ (st.m - st.c.kLog) := by
+    rw [(Hidden.setupHidden_spec h).m, Nat.add_sub_cancel_left, (HiddenExec.setupHidden_n h).2]
+    exact Integrate.fits_blocks hg
+  have hread := reads_of_table C h1 (unit_nodup L) hn htab
+  placed_of_setupHidden ht hi h (outRowsS ht hi h hv1) h1
+    (leavesInRows (fun p hp => (hv1 p hp).2.1) hread.2) hempty L regs hread.1
+
+/-- **The accepted statement has the layout the placement reads**, for word rows. -/
+theorem layout_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks) :
+    FlockSoundness.Layout st :=
+  Hidden.hidden_layout ht h (Hidden.unpinned_of_v1
+    (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).2 fun p hp => (hv1 p hp).1)
+
+end FlockChain
+
+namespace FlockChain
+
+open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Model FlockSoundness.Accounting
+open FlockSoundness.Discharge
+
+variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
+variable {D : Type} [Inhabited D]
+
+open Classical in
+/-- **Knowledge soundness of one plain Flock table for the statement the executable reads of it.** `table`
+returned `t` on the statement `st` that `Stmt.setupHidden` returned, the game's block R1CS `I.S` is `st`'s
+(`hS`), and the rows open (`hopen`): the verifier accepts while the extractor returns no witness of
+`t.statement l` with probability at most `ε_know(σ, reruns)`. -/
+theorem knowledge_sound_parsed {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
+    (E : Merkle.Enc (List F) D) (I : PlainTable A) {tags : Flock.Tags} {cf pf : ByteArray} {coins : Flock.Coins}
+    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
+    {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (h1 : st.c.unit.inGroups.size = 1) (hempty : PaddingEmpty st.c)
+    (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog)))
+    (hS : I.S = (layout_of_setupHidden ht hi h hv1).model regs) {t : Table} (htab : table st = .ok t)
+    (l : Security.Ports t.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m))
+    (hopen : RowsOpen
+      (hS.symm ▸ placed_of_table ht hi h hv1 h1 hempty (layout_of_setupHidden ht hi h hv1) regs htab : Placed t I.S)
+      l salt)
+    (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
+      (Seed := Fin reruns → Coins (I.game H E))
+      (fun _ w => (t.statement l).Holds Op.eval w) id (fun σ c _ => play (I.game H E) σ c)
+      (fun _ out => out.accepted = true)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun σ _ ev => mean (fun r : Tape (I.game H E) σ × (Fin reruns → Tape (I.game H E) σ) =>
+          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E σ reruns) :=
+  knowledge_sound_table hA H E I _ l salt hopen reruns hK
 
 end FlockChain
