@@ -64,3 +64,15 @@ theorem interact_of_entries {g : Protocol I} {m : History} (valid : g.valid = tr
   exact fold_of_entries g #[] m (by simpa using size) (fun i hi => absurd hi (by simp)) (by simpa using entries)
 
 end Rounds
+
+namespace FlockArgument
+
+/-- A list read whole: where each element reads, the list reads as its map. -/
+theorem mapM_some {α β : Type} {f : α → Option β} (g : α → β) : ∀ {l : List α}, (∀ a ∈ l, f a = some (g a)) →
+    l.mapM f = some (l.map g)
+  | [], _ => rfl
+  | a :: l, h => by
+    rw [List.mapM_cons, h a (List.mem_cons_self ..), mapM_some g fun b hb => h b (List.mem_cons_of_mem _ hb)]
+    rfl
+
+end FlockArgument
