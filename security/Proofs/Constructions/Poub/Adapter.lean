@@ -20,7 +20,7 @@ run.
   work hardness, an assumption about another model.
 
 **The target decides the credit.** With P2's answers, the units' 64-byte sketches, as the target, `Requires` gives at
-most 512 bits a unit (`answers_cap`), under 1/128 of the 8,224 bytes a unit that `certify` credits (`credit_gap`). Full
+most 512 bits a unit (`sketch_width`, `answers_cap`), under 1/128 of the 8,224 bytes a unit that `certify` credits (`credit_gap`). Full
 credit needs the units' own bytes as the target, so it needs `Located` for them, not a longer receipt count.
 -/
 
@@ -47,6 +47,13 @@ theorem sketch_size (signs : Array ByteArray) (unit : ByteArray) :
       rw [List.map_cons, List.foldl_cons, ih, ByteArray.size_append, h4, List.length_cons]
       omega
   simpa using key signs.toList ByteArray.empty
+
+/-- Checked of the code's constants: at 16 rows a unit's sketch is 512 bits, under 1/128 of the unit's 8,224 bytes. -/
+theorem sketch_width {signs : Array ByteArray} (h : signs.size = 16) (unit : ByteArray) :
+    8 * (_root_.Poub.P2.int32s (_root_.Poub.P2.unitSketch signs unit)).size = 512 ∧
+      128 * 512 < 8 * _root_.Poub.P2.UNIT_BYTES := by
+  rw [sketch_size, h]
+  exact ⟨rfl, by decide⟩
 
 /-- **The width cap.** With the 64-byte sketches of `L` units as its target, Core's requirement is at most 512 bits a
 unit, whatever the runs, the memory and the traffic. -/
