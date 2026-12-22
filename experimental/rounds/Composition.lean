@@ -1,0 +1,57 @@
+import rounds.Round
+
+namespace Rounds
+variable {I : Inputs}
+
+/-- Interleave children in turn, retaining each child's order. Only the
+    first n inputs are shared. Validate *before* assigning new indices. -/
+def interleave (children : List (Protocol I)) (n := 0) : Except String (Protocol I) := do
+  unless children.all (fun g => g.valid n) do throw "invalid child inputs"
+  let mut ids := (children.map fun _ => (List.range n).toArray).toArray
+  let mut result := []
+  let mut next := n
+  let lists := children.map List.toArray
+  for i in [:lists.foldl (fun m g => max m g.size) 0] do
+    for g in lists, j in [:lists.length] do
+      if let some r := g[i]? then
+        let localIds := ids[j]!
+        result := r.reindex (fun k => localIds[k]!) :: result
+        ids := ids.set! j (localIds.push next)
+        next := next + 1
+  return result.reverse
+
+namespace Protocol
+
+private def unmark (g : Protocol I) : Protocol I :=
+  g.map fun r => {r with output := false}
+
+/-- Plug the labelled outputs of a into the first n inputs of b, in order. -/
+def connect (a : Protocol I) (n : Nat) (b : Protocol I) : Except String (Protocol I) := do
+  let ids := a.outputs.toArray
+  unless a.valid && b.valid n && ids.size == n do throw "incompatible inputs"
+  let offset := a.length - n
+  let place := fun i => if h : i < ids.size then ids[i] else i + offset
+  return a.unmark ++ b.map (·.reindex place)
+
+/-- Leave n parent inputs unused. -/
+def under (g : Protocol I) (n : Nat) : Protocol I :=
+  g.map (·.reindex (· + n))
+
+/-- Two periods, each retaining its own outputs. -/
+def followedBy (a b : Protocol I) : Except String (Protocol I) := do
+  unless a.valid && b.valid do throw "invalid period"
+  return a ++ b.under a.length
+
+private def andBits (xs : List Message) : Option Message := do
+  let bits ← xs.mapM fun | [b] => some b | _ => none
+  return [bits.all id]
+
+/-- Combining another party's outputs would release them. Such a
+    disclosure must be explicit in the parent. -/
+def conjunction (g : Protocol I) (v : Party) : Except String (Protocol I) := do
+  unless g.valid && !g.outputs.isEmpty do throw "expected verdicts"
+  unless g.all (fun r => !r.output || r.party == v) do throw "private output"
+  return g.unmark ++ [⟨v, g.outputs, fun _ => andBits, true⟩]
+
+end Protocol
+end Rounds
