@@ -14,7 +14,8 @@ import Proofs.Core.Game.Argument
 * **The extractor.** It reruns the prover on the `reruns` coins of its seed (`Extractor.rerunAll`), reads the
   level-0 cap from the first transcript, fills the level-0 table with the first verifying opening at each
   position (`extractTable`), and returns the packed witness of a message within the level-0 radius of that
-  table whose witness satisfies the statement, when there is one (`answer`).
+  table whose witness satisfies the statement, when there is one (`answer`). `rerun_sound` is its bound
+  (`Game.RerunSound`).
 * **The error**, for a prover `σ` and `reruns ≥ 1`, is `ε_know(σ, reruns)` (`PlainTable.knowledgeError`,
   from `table_knowledge_sound_joint_tight`).
 * **The assumptions** are the deployed theorem's: `A.Correct`, and the table's schedule and link layout
@@ -55,16 +56,15 @@ theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (Lis
   rfl
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table.** For every prover `σ` of the table's game, over a fresh
-play and a seed of `reruns ≥ 1` more, the verifier accepts while the extractor returns no witness satisfying
-the table's statement with probability at most `ε_know(σ, reruns)`. The extractor makes exactly `reruns`
-reruns. -/
-theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+/-- **The plain table's extractor is knowledge sound.** For every prover `σ` of the table's game, over a fresh
+play and `reruns ≥ 1` more, the verifier accepts while `answer` of the reruns is no witness satisfying the
+table's statement with probability at most `ε_know(σ, reruns)`. -/
+theorem rerun_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (I : PlainTable A) (reruns : ℕ) (hreruns : 1 ≤ reruns) :
-    KnowledgeSoundAt (I.game H E) (fun out => out.accepted = true) I.S.Satisfies reruns
+    RerunSound (I.game H E) (fun out => out.accepted = true) I.S.Satisfies (answer H E I) reruns
       fun σ => I.knowledgeError H E σ reruns := by
-  refine KnowledgeSoundAt.of_expectN (I.game H E) _ _ reruns (answer H E I)
-    (fun σ outs out => out.accepted = true ∧ ¬ Committed A I.S I.sch (extractTable H E I.sch σ.1 outs)) _
+  refine RerunSound.of_expectN
+    (fun σ outs out => out.accepted = true ∧ ¬ Committed A I.S I.sch (extractTable H E I.sch σ.1 outs))
     (fun σ seed out haccepted hmiss => ?_) fun σ =>
       (expectN_send (tableCmp A H E I.S I.sch I.hm I.ptLocal I.mPts) σ reruns _).trans_le <|
         table_knowledge_sound_joint_tight A hA H E I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hsch I.hm I.ptLocal
@@ -75,6 +75,14 @@ theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) 
   rw [← tableCmp_cap A H E I.S I.sch I.hm I.ptLocal I.mPts σ.1 _ (reaches_play _ σ.2 (seed 0 σ.1))]
     at hcommitted
   exact ⟨_, dite_eq_left hcommitted, hcommitted.choose_spec.2⟩
+
+/-- **Knowledge soundness of one plain Flock table**, for the witnesses satisfying the table's statement, with
+an extractor of exactly `reruns ≥ 1` reruns and the error `ε_know(σ, reruns)`. -/
+theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (I : PlainTable A) (reruns : ℕ) (hreruns : 1 ≤ reruns) :
+    KnowledgeSoundAt (I.game H E) (fun out => out.accepted = true) I.S.Satisfies reruns
+      fun σ => I.knowledgeError H E σ reruns :=
+  (rerun_sound hA H E I reruns hreruns).knowledgeSoundAt
 
 variable {C : Boolean.Circuit} {n : ℕ} {P : Partition C n} {Blind : Type} {width : ℕ}
 variable {commit : Security.Commitment Blind width}

@@ -16,9 +16,10 @@ quantified over statements inside, whose prover, coins and extractor are each on
 
 * `Extractor.rerunAll`: the extractor that reruns on each of its seed's `K` coins and answers from the
   transcripts.
-* `KnowledgeSoundAt.of_expectN`: knowledge soundness from a bound on `K` independent runs and a fresh one,
-  the form a rewinding argument proves.
-* `SoundAt.mono`, `KnowledgeSoundAt.filterMap`, `KnowledgeSoundAt.map`: a second statement or relation read
+* `RerunSound`: the bound of that extractor for a named `answer`, with no extractor quantified.
+  `RerunSound.of_expectN` proves it from a bound on `K` independent runs and a fresh one, the form a rewinding
+  argument proves; `RerunSound.knowledgeSound` and `RerunSound.knowledgeSoundAt` read it as knowledge soundness.
+* `SoundAt.mono`, `RerunSound.map`, `KnowledgeSoundAt.filterMap`, `KnowledgeSoundAt.map`: a second statement or relation read
   through the first, at the same error.
 -/
 
@@ -88,28 +89,55 @@ abbrev KnowledgeSoundAt (g : Game α) (accepts : α → Prop) (R : W → Prop) (
     (fun extractor => ∀ x seed oracle, (extractor x seed).reruns oracle = K)
     fun σ _ ev => prRuns g σ K ev ≤ ε σ
 
+/-- **A named extractor's bound**: rerun the prover `K` times and answer `answer` of the outputs. For every
+strategy `σ`, over a fresh play and `K` more, the fresh output is accepted while the answer is no witness in `R`
+with probability at most `ε σ`. -/
+def RerunSound (g : Game α) (accepts : α → Prop) (R : W → Prop) (answer : List α → Option W) (K : ℕ)
+    (ε : Strategy g → ℝ) : Prop :=
+  ∀ σ, prRuns g σ K (fun r => accepts (play g σ r.1) ∧
+    ¬∃ w, answer (List.ofFn fun i => play g σ (r.2 i)) = some w ∧ R w) ≤ ε σ
+
+variable {W' : Type} {g : Game α} {accepts : α → Prop} {R : W → Prop} {R' : W' → Prop} {K : ℕ}
+  {answer : List α → Option W} {ε : Strategy g → ℝ}
+
 open Classical in
-/-- **Knowledge soundness from a bound on `K` independent runs and a fresh one.** The extractor reruns on its
-seed and returns `answer` of the transcripts. `miss σ bs a` is an event of the reruns' outputs `bs` and the
-fresh output `a` that holds wherever `a` is accepted and `answer bs` is no witness in `R`; the bound is on
-its probability. -/
-theorem KnowledgeSoundAt.of_expectN (g : Game α) (accepts : α → Prop) (R : W → Prop) (K : ℕ)
-    (answer : List α → Option W) (miss : Strategy g → List α → α → Prop) (ε : Strategy g → ℝ)
+/-- **A named extractor's bound from `K` independent runs and a fresh one**, the form a rewinding argument
+proves. `miss σ bs a` is an event of the reruns' outputs `bs` and the fresh output `a` that holds wherever `a`
+is accepted and `answer bs` is no witness in `R`; the bound is on its probability. -/
+theorem RerunSound.of_expectN (miss : Strategy g → List α → α → Prop)
     (hanswer : ∀ σ (seed : Fin K → Coins g) a, accepts a →
       ¬ miss σ (List.ofFn fun i => play g σ (seed i)) a →
       ∃ w, answer (List.ofFn fun i => play g σ (seed i)) = some w ∧ R w)
     (h : ∀ σ, expectN g σ K (fun bs => expect (ind (miss σ bs)) g σ) ≤ ε σ) :
-    KnowledgeSoundAt g accepts R K ε :=
-  ⟨fun _ seed => Extractor.rerunAll K seed answer, fun _ _ _ => Extractor.reruns_rerunAll _ _ _ _, fun σ _ =>
-    (prRuns_mono (ev' := fun r => miss σ (List.ofFn fun i => play g σ (r.2 i)) (play g σ r.1)) fun r hr =>
-      by_contra fun hm => hr.2 (by
-        show ∃ w, Extractor.extract _ (Extractor.rerunAll K r.2 answer) = some w ∧ R w
-        rw [Extractor.extract_rerunAll]
-        exact hanswer σ r.2 _ hr.1 hm)).trans
-      ((prRuns_out g σ K (miss σ)).trans_le (h σ))⟩
+    RerunSound g accepts R answer K ε := fun σ =>
+  (prRuns_mono (ev' := fun r => miss σ (List.ofFn fun i => play g σ (r.2 i)) (play g σ r.1)) fun r hr =>
+    by_contra fun hm => hr.2 (hanswer σ r.2 _ hr.1 hm)).trans ((prRuns_out g σ K (miss σ)).trans_le (h σ))
 
-variable {W' : Type} {g : Game α} {accepts : α → Prop} {R : W → Prop} {R' : W' → Prop} {K : ℕ}
-  {ε : Strategy g → ℝ}
+/-- **The bound for a second relation**, the answer read through `φ`, which answers in `R'` on every witness
+in `R`. -/
+theorem RerunSound.map (h : RerunSound g accepts R answer K ε) (φ : W → Option W')
+    (hφ : ∀ w, R w → ∃ w', φ w = some w' ∧ R' w') :
+    RerunSound g accepts R' (fun bs => (answer bs).bind φ) K ε := fun σ =>
+  (prRuns_mono fun _ hr => ⟨hr.1, fun ⟨w, hw, hR⟩ =>
+    let ⟨w', hw', hR'⟩ := hφ w hR
+    hr.2 ⟨w', (congrArg (·.bind φ) hw).trans hw', hR'⟩⟩).trans (h σ)
+
+/-- **A named extractor's bound is `Security.KnowledgeSound`** for the extractor that reruns on its seed's `K`
+coins and answers `answer`. -/
+theorem RerunSound.knowledgeSound (h : RerunSound g accepts R answer K ε) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy g) (Seed := Fin K → Coins g)
+      (fun _ w => R w) id (fun σ c _ => play g σ c) (fun _ a => accepts a)
+      (fun extractor => extractor = fun _ seed => Extractor.rerunAll K seed answer)
+      fun σ _ ev => prRuns g σ K ev ≤ ε σ :=
+  ⟨_, rfl, fun σ _ => (prRuns_mono fun r hr => ⟨hr.1, fun hw => hr.2 (by
+    show ∃ w, Extractor.extract _ (Extractor.rerunAll K r.2 answer) = some w ∧ R w
+    rw [Extractor.extract_rerunAll]
+    exact hw)⟩).trans (h σ)⟩
+
+/-- A named extractor's bound is knowledge soundness at one statement: the extractor makes exactly `K` reruns. -/
+theorem RerunSound.knowledgeSoundAt (h : RerunSound g accepts R answer K ε) : KnowledgeSoundAt g accepts R K ε :=
+  let ⟨_, hE, hs⟩ := h.knowledgeSound
+  ⟨_, fun _ _ _ => hE ▸ Extractor.reruns_rerunAll _ _ _ _, hs⟩
 
 /-- **Knowledge soundness for a second relation**, the extractor's answer read through `f`, which answers
 in `R'` on every witness in `R`. -/
