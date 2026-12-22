@@ -17,7 +17,7 @@ properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,Interact
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
   verity/protocols/{Round,Composition,accounting/compute/Compute,accounting/compute/PoUW} verity/runtime/Runtime
   legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Interaction,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Sharing,Period,PoUW,Exhaustion,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
@@ -34,7 +34,7 @@ roundExamples=(evidence/Examples/Rounds/{Composition,Matrix,Period})
 executable=("${review[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subset}
   evidence/Examples/Matrix/Period evidence/Examples/Integrated)
 core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
-  "${claims[@]}" evidence/Examples/Deviation evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
+  "${claims[@]}" evidence/Examples/{Deviation,Experiment} evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
   security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
@@ -79,7 +79,7 @@ case "${1:-}" in
       security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean
       security/Proofs/Accounting/{,Compute/}*.lean)
     if [[ "${1:-}" == --accounting ]]; then
-      files+=(evidence/Examples/{Integrated,Exchange,SPOT,Deviation}.lean)
+      files+=(evidence/Examples/{Integrated,Exchange,SPOT,Deviation,Experiment}.lean)
     else
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
       files+=(security/Definitions/Models/{Inference,Training,Enwik8}.lean security/Proofs/Models/Training.lean
