@@ -3,12 +3,21 @@ import security.Proofs.Protocols.Reads
 import security.Proofs.Accounting.Space
 import security.Proofs.Accounting.Probes
 import security.Proofs.Accounting.Several
+import security.Proofs.Accounting.Patches
 
-/-! From an accepted timed read to what the devices in reach held.
-    Signal delay confines everything that both depends on the address and
-    reaches the reply to the devices in reach, inside the window. What
-    crosses into them from outside is therefore the same for every
-    address and is charged once. -/
+/-! The storage a pass of timed reads certifies, in three parts.
+
+    | | Materialization | Functional correspondence | Complexity |
+    |---|---|---|---|
+    | Says | on a passed run the reply wires of the placed circuit carry one word, read at the port inside the window | that word is the word of the declared store at the released address | how many bits the charged devices held when the window opened |
+    | Theorems | `attested_store`, `attested_declared` give `Attested.carried`; `Read.fixed` | the premise `checked`, or `declared` under a period | `Read.replies`, `timed_high`, `timed_storage`, `resident_bits`, `timed_space`, `timed_probes` |
+    | Assumes | the port: the prover's reply is the reply wires' values. Core's runtime for the verdict (`Pass.passed_iff`, `Pass.reads_in_checks`) | the attester's check passes only on the stored word. Under a period, that it reads the store out of the declaration | `Read.Hardware`: a legal schedule, fresh address, c other input bits, and `Read.Speed`. A list of distinct stores and the pass rate. `timed_space` adds one device with one link |
+    | Does not say | which gates hold the store, or that anything else reads those copies | that the declaration's store is what PoUW computes on | anything after the window, between probes or out of reach |
+
+    Signal speed enters only through `Read.Speed`, in `Read.fixed`: what
+    crosses into the devices in reach is the same for every address and is
+    charged once. Without it the count is Core's `Pebbling.probes`, which
+    charges later deliveries once per address. -/
 set_option autoImplicit false
 namespace Verity
 open Accounting
@@ -137,10 +146,10 @@ theorem Read.fixed (R : Read p r) {q : Pebbling p} {devices : L → Prop} {delay
       · have clear (a' : C.Gate) (is' : R.address a') (path : C.Reaches a' k) : False :=
           outside ⟨⟨a',is',path⟩,j,(CircuitDescription.Reaches.step (.refl k) wire).trans up⟩
         have block : S g' := by
-          rcases R.confined h.signal h.due h.fresh is down up with input | ⟨op,close,ticks⟩
+          rcases R.confined h.speed.signal h.speed.due h.fresh is down up with input | ⟨op,close,ticks⟩
           · have same := (CircuitDescription.Reaches.step (.refl k) wire).input (h.fresh.enters g' input).1
             exact (clear a0 is (same ▸ down)).elim
-          · exact ⟨op,h.reach _ close,ticks⟩
+          · exact ⟨op,h.speed.reach _ close,ticks⟩
         have base : τ a 0 k = τ b 0 k := by
           by_cases here : S k
           · exact zero a b eq k (.inl here)
@@ -228,7 +237,7 @@ variable {worlds : List ((Fin (m+1) → Fin qn) × X)} (unique : worlds.Nodup)
 
 include hardware attested unique in
 /-- **How many.** Stores that pass at all but e addresses are few: at
-    most 2^k times the corrections, where k counts what the charged
+    most 2^k times the ways to replace e words, where k counts what the charged
     devices held when the window opened, what was delivered to them in
     the window, c bits of their other inputs and one reply. The second
     target need only follow from the replies and the store among such
@@ -239,8 +248,8 @@ theorem timed_high (e : Nat)
       u.1 = v.1 → u.2 = v.2) :
     worlds.countP (PoUS.high e ∘ outcome pass) ≤
       2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) *
-        ((m+1)*qn+1)^e :=
-  Storage.space worlds unique (fun w i j => C.evaluate eval (x w i) (R.wires j))
+        Storage.patches qn (m+1) e :=
+  Storage.space_patched worlds unique (fun w i j => C.evaluate eval (x w i) (R.wires j))
     (fun f i => decode (pack (f i))) _ e (read_off pass attested)
     ((R.replies hardware eval).restrict fun _ _ => trivial)
     (fun u v hu hv same => target u v hu hv fun i j => congrFun (congrFun same i) j)
@@ -255,7 +264,7 @@ theorem timed_storage (e : Nat)
     hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w)) (fun z => pass z.1 z.2) ≤
       (m+1-(e+1)) * worlds.length + (e+1) *
         (2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) *
-          ((m+1)*qn+1)^e) := by
+          Storage.patches qn (m+1) e) := by
   rw [hits.count _ (fun z => outcome pass z.1 z.2) (fun z => by simp [outcome])]
   exact Nat.le_trans (Storage.one_read worlds _ e) (Nat.add_le_add_left (Nat.mul_le_mul_left _
     (timed_high pass hardware attested unique e target)) _)
@@ -277,20 +286,21 @@ theorem timed_required
     have full : (List.finRange (m+1)).countP (outcome pass w) = m+1 := by
       rw [List.countP_eq_length.mpr fun i _ => by simp [outcome,all w mem i],List.length_finRange]
     simp [PoUS.high,full]
-  simpa [every] using high
+  simpa [every,Storage.patches_zero] using high
 
 include hardware attested unique in
 /-- **Resident bits.** Take 2^B stores and one fresh address each. If
     passes miss at most e addresses a store on average, then B is at
     most the bits resident on the charged devices when the window opens,
     plus the deliveries to them in the window, their c other input
-    bits, one reply of r bits and a bits to name e corrections. With
+    bits, one reply of r bits and a bits to say which e words differ
+    and what they are. With
     `timed_space` the deliveries are at most the link's rate times the
     window. -/
 theorem resident_bits {B a e : Nat} (stores : worlds.length = 2^B) (few : e < m+1)
     (often : (m+1-e) * worlds.length ≤
       hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w)) (fun z => pass z.1 z.2))
-    (codes : (e+1) * ((m+1)*qn+1)^e ≤ 2^a)
+    (codes : (e+1) * Storage.patches qn (m+1) e ≤ 2^a)
     (target : ∀ u v, PoUS.high e (outcome pass u) = true → PoUS.high e (outcome pass v) = true →
       (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
       u.1 = v.1 → u.2 = v.2) :
@@ -329,13 +339,15 @@ theorem attested_store
     cases Option.some.inj ((port w i yes).symm.trans hb)
     exact checked w i s q _ y hs hq hy good
 
-/-- The pass as a child of a period. Its check reads the store out of
-    the period's declaration: whenever it passes on a declaration d, the
-    reply is the word at the released address of the store the world
-    declares. The same d is what registration, PoUB and PoUW read. -/
-theorem attested_declared {v : Party} {a b proof : Rounds.Protocol I} {policy : Message → Bool}
-    {accounting : List (Rounds.Protocol I)} {k : Nat}
+/-- The pass as a child of a period, in the period's final schedule. Its
+    check reads the store out of the period's declaration: whenever it
+    passes on a declaration d, the reply is the word at the released
+    address of the store the world declares. The same d is what
+    registration, PoUB and PoUW read. -/
+theorem attested_declared {v : Party} {a b combined proof : Rounds.Protocol I}
+    {policy : Message → Bool} {accounting : List (Rounds.Protocol I)} {k : Nat}
     (built : Rounds.checks v a policy proof accounting = .ok b)
+    (joined : b.conjunction v = .ok combined)
     (member : (Rounds.components v policy proof accounting)[k]? = some P.child)
     (declared : ∀ w i d q bits y, P.timely probe y [d,q,bits] = true →
       (t w i).input (Rounds.route a (Rounds.components v policy proof accounting) k
@@ -343,12 +355,13 @@ theorem attested_declared {v : Party} {a b proof : Rounds.Protocol I} {policy : 
     (port : ∀ w i bits, (t w i).reply (Rounds.route a (Rounds.components v policy proof accounting) k
         (3*probe.val+2)) = some bits →
       bits = pack fun j => C.evaluate eval (x w i) (R.wires j)) :
-    Attested (fun w i => ∃ h, Program.play b P.prover (t w i).input (t w i).reply = .ok h ∧
+    Attested (fun w i => ∃ h, Program.play combined P.prover (t w i).input (t w i).reply = .ok h ∧
       h[Rounds.route a (Rounds.components v policy proof accounting) k (3*P.count+2)]?.join =
         some [true]) decode R eval x pack where
   carried w i := by
     rintro ⟨h,ran,yes⟩
-    obtain ⟨d,q,bits,y,_,_,hb,hy,good⟩ := P.reads_in_checks (t w i) built member ran yes probe
+    obtain ⟨d,q,bits,y,_,_,hb,hy,good⟩ :=
+      P.reads_in_period (t w i) built joined member ran yes probe
     rw [← port w i bits hb]
     exact declared w i d q bits y good hy
 
@@ -447,7 +460,7 @@ theorem timed_probes {I : Inputs} {S A Y X : Type} {n m qn c r K : Nat} {p : Pla
     hits (worlds.flatMap fun w => (Storage.vectors (m+1) P.count).map (Prod.mk w))
       (fun z => P.passed (t z.1 z.2)) ≤
       (m+1-(e+1))^P.count * worlds.length +
-        (m+1)^P.count * (((List.range P.count).map ((m+1)^·)).sum * (2^K * ((m+1)*qn+1)^e)) := by
+        (m+1)^P.count * (((List.range P.count).map ((m+1)^·)).sum * (2^K * Storage.patches qn (m+1) e)) := by
   refine timed_reads P worlds t ok e _ (fun w ι size yes =>
     Storage.reads_of_each (ok w) [] ι fun j h => by simpa using probes w ι size yes j h) ?_
   intro b short

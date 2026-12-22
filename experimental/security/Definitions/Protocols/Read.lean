@@ -43,6 +43,17 @@ structure Read.Released (R : Read p r) (x : W → Fin (m+1) → C.Trace) : Prop 
   common : ∀ u v i g, R.address g → x u i g = x v i g
   fixed : ∀ w i g, C.computed g = false → ¬R.address g → x w i g = x w 0 g
 
+/-- Finite signal speed at one read: who can take part in an answer. Only
+    the count of the replies needs it, to charge each delivery once. -/
+structure Read.Speed (R : Read p r) (devices : L → Prop) (delay : L → L → Nat) : Prop where
+  /-- No signal travels between two devices faster than `delay`. -/
+  signal : p.Delayed delay
+  /-- The attester's clock, within its skew, bounds when a reply it
+      accepts was on the wires. -/
+  due : R.Due delay
+  /-- Every device a signal can reach and return from in time is charged. -/
+  reach : ∀ y, R.near delay y → devices y
+
 /-- The physical assumptions of one timed read. The runs are indexed by a
     world and the address released. `devices` are charged for storage and
     traffic, and `side` holds their other inputs. -/
@@ -50,15 +61,10 @@ structure Read.Hardware (R : Read p r) (q : Pebbling p) (devices : L → Prop)
     (delay : L → L → Nat) (x : W → Fin (m+1) → C.Trace) (side : W → Bits c) : Prop where
   /-- One schedule of retained copies and deliveries explains every use. -/
   legal : q.Legal
-  /-- No signal travels between two devices faster than `delay`. -/
-  signal : p.Delayed delay
-  /-- The attester's clock, within its skew, bounds when a reply it
-      accepts was on the wires. -/
-  due : R.Due delay
+  /-- Signals have finite speed and the charged devices are all that are in reach. -/
+  speed : R.Speed devices delay
   /-- Nothing but the port learns the address, and not before its release. -/
   fresh : R.Released x
-  /-- Every device a signal can reach and return from in time is charged. -/
-  reach : ∀ y, R.near delay y → devices y
   /-- The charged devices' other inputs in the window are the c bits of `side`. -/
   coins : ∀ u v, side u = side v → ∀ g, C.computed g = false → devices (p.device g) →
     R.window.lower ≤ p.tick g → ¬R.address g → x u 0 g = x v 0 g

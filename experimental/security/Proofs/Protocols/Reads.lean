@@ -425,5 +425,28 @@ theorem reads_in_checks {v : Party} {a b proof : Protocol I} {policy : Message �
   rw [Nat.add_comm]
   exact Rounds.checks_at built member local_
 
+/-- The same in the period's final schedule, where the verifier joins the
+    children's verdicts. -/
+theorem reads_in_period {v : Party} {a b combined proof : Protocol I} {policy : Message → Bool}
+    {accounting : List (Protocol I)} {k : Nat} (t : RunInputs I n) {m : History}
+    (built : Rounds.checks v a policy proof accounting = .ok b)
+    (joined : b.conjunction v = .ok combined)
+    (member : (Rounds.components v policy proof accounting)[k]? = some P.child)
+    (ran : Program.play combined P.prover t.input t.reply = .ok m) :
+    let f := Rounds.route a (Rounds.components v policy proof accounting) k
+    m[f (3*P.count+2)]?.join = some [true] → ∀ i : Fin P.count,
+      ∃ d q r y, m[f 0]?.join = some d ∧ t.input (f (3*i.val+1)) (P.address i) = some q ∧
+        t.reply (f (3*i.val+2)) = some r ∧ t.input (f (3*i.val+3)) (P.measurement i) = some y ∧
+        P.timely i y [d,q,r] = true := by
+  intro f yes i
+  refine P.reads_at t (fun j r local_ => ⟨false,?_⟩) ran yes i
+  have atB := Rounds.checks_at built member local_
+  have lt := (List.getElem?_eq_some_iff.mp atB).choose
+  rw [Nat.add_comm,conjunction_shape joined,
+    List.getElem?_append_left (by simpa [Protocol.unmark] using lt)]
+  simp only [Protocol.unmark,List.getElem?_map]
+  rw [show b[f (1+j)]? = some (r.reindex f) from atB]
+  rfl
+
 end Pass
 end Verity.Properties

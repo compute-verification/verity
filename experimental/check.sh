@@ -27,7 +27,7 @@ matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
 roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Composition,Matrix,Period,Declaration,Run})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory,Several,Reach})
+  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory,Several,Patches,Reach})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
 examples=(security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving,Reach})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}

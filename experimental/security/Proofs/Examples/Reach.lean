@@ -195,7 +195,7 @@ theorem far {p : Placement circuit Device} (R : Read p 1) (at_ : R.port = .port)
     have : R.window.lower + 1 + 1 < R.window.upper := close
     omega
 
-/-- **`reach`.** Without delay the helper is in reach. Charging the port
+/-- **`speed.reach`.** Without delay the helper is in reach. Charging the port
     alone fails, with every wire at one tick. -/
 theorem reach_needed :
     let R : Read instant 1 := read 0 0
@@ -205,7 +205,7 @@ theorem reach_needed :
     fun _ => Nat.zero_lt_one,released _ _ (Nat.le_refl _) rfl,hears_legal,Nat.zero_lt_one,
     uncounted hears _ _ (fun _ m => nomatch m) hears_out⟩
 
-/-- **`signal`.** Call the helper one tick away and it leaves reach, but
+/-- **`speed.signal`.** Call the helper one tick away and it leaves reach, but
     the placement lets it hear the address at once. -/
 theorem signal_needed :
     let R : Read instant 1 := read 0 1
@@ -216,7 +216,7 @@ theorem signal_needed :
     uncounted hears _ _ (fun _ m => nomatch m) hears_out,
     fun signal => absurd (signal.wire (g := wire 0) (h := wire 3) (by decide)) (by decide)⟩
 
-/-- **`due`.** The placement obeys the delay, the helper is out of reach,
+/-- **`speed.due`.** The placement obeys the delay, the helper is out of reach,
     but its reply is at the port one tick after the window closes. -/
 theorem due_needed :
     let R : Read late 1 := read 0 1
@@ -339,10 +339,9 @@ def alone : Read late 1 := ⟨.port,0,1,0,(· = wire 0),fun _ => wire 0⟩
 theorem alone_hardware : alone.Hardware keeps (· = .port) apart
     (fun (w : World) i => inputs (code w) i) (fun _ => (Fin.elim0 : Bits 0)) where
   legal := keeps_legal
-  signal := late_delayed
-  due := fun _ => (by decide : late.tick (wire 0) + apart .port .port < 2)
+  speed := ⟨late_delayed,fun _ => (by decide : late.tick (wire 0) + apart .port .port < 2),
+    far alone rfl (Nat.le_refl _)⟩
   fresh := coded 0 1 (Nat.le_refl _) rfl _
-  reach := far alone rfl (Nat.le_refl _)
   coins := by
     intro u v _ g _ here _ no
     match g with
@@ -359,7 +358,7 @@ theorem out_of_reach (pass : World → Fin 2 → Prop) (decode : Rounds.Message 
     hits (stores.flatMap fun w => (List.finRange 2).map (Prod.mk w)) (fun z => pass z.1 z.2) ≤ 6 := by
   have bound := timed_storage pass alone_hardware attested stores_unique 0 fun _ _ _ _ _ _ => rfl
   change _ ≤ (1+1-(0+1)) * stores.length + (0+1) * (2^((keeps.resident (· = .port) 0).length +
-    keeps.delivered (· = .port) ⟨0,2⟩ + 0 + 1) * ((1+1)*2+1)^0) at bound
+    keeps.delivered (· = .port) ⟨0,2⟩ + 0 + 1) * Storage.patches 2 (1+1) 0) at bound
   rw [nothing keeps ⟨0,2⟩ (keeps_away _) keeps_out] at bound
   exact bound
 
@@ -371,10 +370,9 @@ def helped : Read late 1 := read 0 2
 theorem helped_hardware : helped.Hardware keeps (fun _ => True) apart
     (fun (w : World) i => inputs (code w) i) (fun w j => (code w).val.testBit j.val : World → Bits 2) where
   legal := keeps_legal
-  signal := late_delayed
-  due := fun _ => (by decide : late.tick (wire 3) + apart .helper .port < 3)
+  speed := ⟨late_delayed,fun _ => (by decide : late.tick (wire 3) + apart .helper .port < 3),
+    fun _ _ => trivial⟩
   fresh := coded 0 2 (Nat.le_refl _) rfl _
-  reach := fun _ _ => trivial
   coins := by
     intro u v same g input _ _ no
     match g with
@@ -388,10 +386,39 @@ theorem helper_in_reach : helped.near apart .helper :=
 
 example : (1+1-(0+1)) * 4 + (0+1) * (2^(0+0+2+1) * ((1+1)*2+1)^0) = 12 := rfl
 
-/-! `resident_bits` for eight words of eight bits, B = 64 and r = 8. With
-    no missed address the corrections cost nothing. With one they cost 13
-    bits: the address and the word of the miss. -/
-example : (0+1) * (8*256+1)^0 ≤ 2^0 := by decide
-example : (1+1) * (8*256+1)^1 ≤ 2^13 := by decide
+/-! `resident_bits` for the reference store: eight words of eight bits, so
+    2^64 stores and a reply of eight bits, with no other input bits. The
+    verdict is any that carries the store, the period's included. -/
+
+section
+variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {p : Placement C L}
+  {worlds : List ((Fin 8 → Fin 256) × Unit)} (pass : (Fin 8 → Fin 256) × Unit → Fin 8 → Prop)
+  {decode : Rounds.Message → Fin 256} {R : Read p 8} {run : Pebbling p} {devices : L → Prop}
+  {delay : L → L → Nat} {eval : ∀ {k}, Op k → Bits k → Bool}
+  {x : (Fin 8 → Fin 256) × Unit → Fin 8 → C.Trace} {side : (Fin 8 → Fin 256) × Unit → Bits 0}
+  {pack : Bits 8 → Rounds.Message}
+  (hardware : R.Hardware run devices delay x side) (attested : Attested pass decode R eval x pack)
+  (unique : worlds.Nodup) (stores : worlds.length = 2^64)
+
+include hardware attested unique stores in
+/-- Every address of every store passes: 56 of the 64 bits are resident
+    or delivered in the window. -/
+theorem all_pass (often : 8 * worlds.length ≤
+      hits (worlds.flatMap fun w => (List.finRange 8).map (Prod.mk w)) (fun z => pass z.1 z.2)) :
+    56 ≤ (run.resident devices R.window.lower).length + run.delivered devices R.window := by
+  have h := resident_bits (m := 7) (a := 0) (e := 0) pass hardware attested unique stores
+    (by decide) often (by decide) fun _ _ _ _ _ _ => rfl
+  omega
+
+include hardware attested unique stores in
+/-- One address in eight may fail on average: 43 of the 64 bits. -/
+theorem one_miss (often : 7 * worlds.length ≤
+      hits (worlds.flatMap fun w => (List.finRange 8).map (Prod.mk w)) (fun z => pass z.1 z.2)) :
+    43 ≤ (run.resident devices R.window.lower).length + run.delivered devices R.window := by
+  have h := resident_bits (m := 7) (a := 13) (e := 1) pass hardware attested unique stores
+    (by decide) often (by decide) fun _ _ _ _ _ _ => rfl
+  omega
+
+end
 
 end Verity.Example.Reach
