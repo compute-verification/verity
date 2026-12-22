@@ -36,6 +36,38 @@ theorem Scope.plan_eq (h : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table
     repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan :=
   (h.plan sc.table.hsch hr).trans hp.symm
 
+/-- **The plan a setting takes**: `Session.setting` accepts `Plain.setup` on its profile and sample, and its plan is
+the executable's rounds for the statement that returned, those that draw no coin dropped. -/
+theorem setting_plan {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
+    (h : setting p sample bound = .ok s) :
+    ∃ t rounds, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + s.schedule.points * t.regions.size) = some rounds ∧
+      s.schedule.plan = ((rounds.map (·.1)).filter (· != 0)).toList := by
+  unfold setting at h
+  obtain ⟨⟨spec, t⟩, hs, h⟩ := ebind_ok h
+  obtain ⟨hello, -, h⟩ := ebind_ok h
+  split at h
+  · rename_i rounds hr
+    obtain rfl := Except.ok.inj h
+    exact ⟨t, rounds, hs, hr, rfl⟩
+  · cases h
+
+/-- **The plan's coins are the game's, for a setting `Session.setting` builds**, where the schedules agree.
+`PlanAgrees` stays as the hypothesis: it is decidable, and it fails for a statement whose game draws a coin of no
+element, which is then outside every theorem that takes this. -/
+theorem Scope.plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
+    (h : setting p sample bound = .ok s)
+    (ha : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2)) :
+    repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan := by
+  obtain ⟨t', rounds, hs, hr, hp⟩ := setting_plan h
+  obtain rfl := (Prod.mk.inj (Except.ok.inj (sc.setup.symm.trans hs))).2
+  refine sc.plan_eq ha (rounds := rounds) ?_ hp
+  rw [← hr, sc.points]
+  show _ = _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + 2 * t.regions.size)
+  congr 1
+  simp [Scope.table, Scope.statement, stmtOf, regionsOf]
+  omega
+
 /-- **Soundness at Core's run.** For every prover and every first message of the verifier, over the uniform live
 coins, Core's run of the rounds is accepted on a table statement no witness satisfies with probability at most
 `ε_sound(σ)`, at the table strategy the prover gives. -/
