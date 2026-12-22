@@ -324,6 +324,34 @@ theorem Bounded.mono {parent : Block → D.Gate → Prop} {t : Target} {trials :
 
 variable {x} in
 open Classical in
+/-- **Where SPOT meets Core's `Compute.accounting`.** The conclusion as
+    the one disjunction a caller that prices survivors reads, with every
+    error term in one number E. `accounting` takes this disjunction over
+    `b.samples`, with `t.maxUndetected` and its own count of exceptional
+    samples. To consume it over the joint experiment it would take
+
+        spot : t.minSurvivors ≤ (credited b.positions b.needs M).length ∨
+          hits (b.joint trials) one ≤ trials.length * t.maxUndetected + E
+
+    for a list `trials` of further randomness and any number E, with
+    `one`, `workError`, the circuit, the trace and the declared bits
+    indexed by a run `(Pos × Fin b.children) × R` in place of a sample,
+    and conclude the same event counted over `b.joint trials` with bound
+    `trials.length * t.maxUndetected + E + hits (b.joint trials) workError`.
+    Its proof is unchanged: it never reads the list it counts over. Here
+    M is `incorrect` at the extracted stage-one trace. -/
+theorem Bounded.spot {parent : Block → D.Gate → Prop} {t : Target} {trials : List R}
+    {one : List (Entry D.Gate width)} {two : Pos → List (Entry D.Gate width)}
+    {accepted : (Pos × Fin b.children) × R → Prop} {K : Nat}
+    (h : x.Bounded parent t trials one two accepted K) :
+    ∃ E : Nat, t.minSurvivors ≤ (credited b.positions b.needs fun j =>
+        decide (incorrect D eval (fun g => some (x.first trials one g)) parent j)).length ∨
+      hits (b.joint trials) accepted ≤ trials.length * t.maxUndetected + E := by
+  obtain ⟨β, -, -, survive⟩ := h
+  exact ⟨K + x.alone trials one two + β, by simpa only [Nat.add_assoc] using survive⟩
+
+variable {x} in
+open Classical in
 /-- On runs where what they exhibit is binding, only the runs charged to
     the argument remain. A deployment charges the runs outside the binding
     event separately, as `pairs` and `alone`. -/

@@ -88,17 +88,17 @@ noncomputable def maskedSim :
       (allInh_repZCAt A Hs T) hdec)
 
 /-- **Completeness of one masked Flock table** for the simulated honest prover: on a witness `z` satisfying
-the table's statement, the game rejects `(maskedSim …).strategy (live z x)` with probability at most `δ` at
-every tape `x`, when the code's verdict `pL` holds of the honest live prover with probability at least
-`1 − δ`. -/
-theorem complete_maskedTable {Tp : Type} (live : Witness T.S.m → Tp → Strategy (liveTable dg mPts N)) (δ : ℝ)
-    (hlive : ∀ z, T.S.Satisfies z → ∀ x, 1 - δ ≤ expect (ind pL) (liveTable dg mPts N) (live z x)) :
+the table's statement, the game rejects `(maskedSim …).strategy (P.prover z x)` with probability at most `δ`
+at every tape `x`. -/
+theorem complete_maskedTable {Tp : Type} {δ : ℝ}
+    (P : LiveProver (liveTable dg mPts N) pL (Witness T.S.m) Tp T.S.Satisfies δ) :
     Security.Complete (fun (_ : Unit) z => T.S.Satisfies z)
-      (fun _ z x => (maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (live z x))
+      (fun _ z x => (maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
       id (fun σ c _ => play (maskedTable A Hs T) σ c) (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-      (fun _ z ev => ∀ x, prPlay (maskedTable A Hs T)
-          ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (live z x)) (fun c => ev (x, c)) ≤ δ) :=
-  complete_of_live _ _ live δ hlive
+      (fun _ z ev => ∀ x, mean (fun t : Tape (maskedTable A Hs T)
+          ((maskedSim A Hs T pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
+        ind ev (x, embed _ _ t)) ≤ δ) :=
+  P.complete _
 
 end Table
 

@@ -1,12 +1,14 @@
 import Proofs.Flock.Soundness.Refine.LiveCompiled
 import Proofs.Flock.Chain.Path
-import security.Definitions.Argument
+import Proofs.Flock.Chain.Table
+import security.Proofs.Argument
+import evidence.Constructions.Flock.Statement
 
 /-!
 # The honest prover of a game, through the simulation of the live session
 
 The tree's honest prover is a program that writes a live session: framed bytes each round, answered by the
-round's coins, then the proof files. The games of this chain (`tableC`, `tableZC`) hold no bytes, and the
+round's coins, then the proof files. The games of this chain (`tableC`, `maskedTable`) hold no bytes, and the
 deployed simulation `Sim pL pg L g` (`Refine/Live.lean`) plays a game `g` against any prover of a live session
 `L`: `d.strategy s`. The honest prover of a game is that strategy at the honest live prover. Soundness reads
 the same simulation in the other direction (`Sim.prob_le` bounds every live prover by a game prover).
@@ -16,14 +18,25 @@ the same simulation in the other direction (`Sim.prob_le` bounds every live prov
   path on the live coins `d.coins c`. The reading is fixed by the simulation and the coins: it reads no
   witness and no prover.
 * `Sim.expect_le`: the game accepts the simulated prover at least as often as the live verdict holds.
-* `complete_of_live`: `Verity.Security.Complete` of the game for the simulated honest prover, within `δ` at
-  every tape, when the live verdict holds of the honest live prover with probability at least `1 − δ`.
+* `LiveProver`: **an honest prover of a live session, with what completeness needs of it**: a strategy for
+  each valid witness and tape, of which the live verdict holds with probability at least `1 − δ`.
+  `LiveProver.complete`: `Verity.Security.Complete` of the game for the simulated prover, within `δ` at every
+  tape. The simulation adds nothing to `δ`.
 * `path_law_of_live`: if the honest live prover's transcript is, in law over its tape, a reading of a view,
   so is the simulated prover's, by the composed reading. This is the premise `hreal` of `shvzk_of_views`.
-* `tableProver`, `complete_table`: the plain table `tableC` at the deployed simulation `simTable`.
+* `tableSim`, `complete_table`: the plain table `tableC` at the deployed simulation `simTable`, for the
+  table's own relation, its block R1CS (`Model.Statement.Satisfies`).
+* `Filled`, `complete_table_statement`: the same for the statement the running verifier checks,
+  `Table.statement` (`evidence/Constructions/Flock/Statement.lean`), pulled back along a fill
+  (`Security.Complete.pullback`). `Placed` with `RowsOpen` (`Executable.lean`) reads a witness of the
+  executable's statement off a witness of the table's, which knowledge soundness needs. Completeness needs the
+  converse, and it is no reading: SHA-512, HM96 and the padding are rows of the table and no gates of the
+  executable's circuit, so the table's witness is generated from the trace and the blinds by computing those
+  rows. `Filled` is that generation and stays a hypothesis: the tree proves the lowering in the direction of
+  `Placed` only.
 
-What stays a hypothesis is about the live session alone: the simulation's `Decodes`, which soundness at the
-code shares, and the honest live prover's acceptance probability.
+What else stays a hypothesis is about the live session alone: the simulation's `Decodes`, which soundness at
+the code shares, and the honest live prover's acceptance probability.
 -/
 
 set_option autoImplicit false
@@ -45,7 +58,7 @@ noncomputable def coins : {L : Game β} → {g : Game α} → Sim pL pg L g → 
     let c' : C' × ((x : C') → Coins (k' x)) := c
     ((e c'.1, fun x => cast (congrArg (fun y => Coins (k y)) (e.apply_symm_apply x))
       ((f (e.symm x)).coins (c'.2 (e.symm x)))) : C × ((x : C) → Coins (k x)))
-  | L, _, .dead _ _, _ => Classical.arbitrary (Coins L)
+  | L, _, .dead _ _, _ => Coins.arb L
 
 /-- **The simulation's reading of a live path** at the game's coins: the game's messages are the simulation's
 answers to the live ones, its coins the live coins through the bijection. Where no live run is accepted it is
@@ -98,29 +111,38 @@ variable {α β : Type} {pL : β → Prop} {pg : α → Prop} {L : Game β} {g :
 
 open Classical in
 /-- A play rejects with the probability its game does not accept. -/
-theorem prPlay_reject (g : Game α) (σ : Strategy g) (accepts : α → Prop) :
-    prPlay g σ (fun c => ¬ accepts (play g σ c)) = 1 - expect (ind accepts) g σ := by
-  have h := expect_sub (fun _ => 1) (ind accepts) g σ
-  rw [expect_const] at h
-  rw [prPlay_out g σ fun a => ¬ accepts a, ← h]
-  congr 1
-  funext a
-  unfold ind
-  by_cases ha : accepts a <;> simp [ha]
+theorem mean_reject (g : Game α) (σ : Strategy g) (accepts : α → Prop) :
+    mean (fun t : Tape g σ => ind (fun c => ¬ accepts (play g σ c)) (embed g σ t)) =
+      1 - expect (ind accepts) g σ := by
+  rw [expect_eq_mean]
+  unfold mean
+  rw [eq_sub_iff_add_eq, ← add_div, ← Finset.sum_add_distrib]
+  have h : ∀ t : Tape g σ, ind (fun c => ¬ accepts (play g σ c)) (embed g σ t) +
+      ind accepts (Tape.out g σ t) = 1 := by
+    intro t
+    simp only [ind, play_embed]
+    by_cases ha : accepts (Tape.out g σ t) <;> simp [ha]
+  simp only [h, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
+  exact div_self (Nat.cast_ne_zero.2 Fintype.card_ne_zero)
+
+/-- **An honest prover of a live session, with what completeness needs of it**: a strategy for each valid
+witness and tape, of which the live verdict `pL` holds with probability at least `1 − δ`. -/
+structure LiveProver (L : Game β) (pL : β → Prop) (Wit Tp : Type) (valid : Wit → Prop) (δ : ℝ) where
+  prover : Wit → Tp → Strategy L
+  accepted : ∀ w, valid w → ∀ x, 1 - δ ≤ expect (ind pL) L (prover w x)
 
 open Classical in
-/-- **Completeness of a game for the simulated honest prover.** `live w x` is the honest prover of the live
-session on the witness `w` and its tape `x`. If the live verdict holds of it with probability at least
-`1 − δ`, the game rejects the simulated prover `d.strategy (live w x)` with probability at most `δ`, at
-every tape. -/
-theorem complete_of_live (d : Sim pL pg L g) (rel : Wit → Prop) (live : Wit → Tp → Strategy L) (δ : ℝ)
-    (hlive : ∀ w, rel w → ∀ x, 1 - δ ≤ expect (ind pL) L (live w x)) :
-    Security.Complete (fun (_ : Unit) w => rel w) (fun _ w x => d.strategy (live w x)) id
+/-- **Completeness of a game for the simulated honest prover.** The game rejects `d.strategy (P.prover w x)`
+with probability at most `δ`, at every tape. -/
+theorem LiveProver.complete {valid : Wit → Prop} {δ : ℝ} (P : LiveProver L pL Wit Tp valid δ)
+    (d : Sim pL pg L g) :
+    Security.Complete (fun (_ : Unit) w => valid w) (fun _ w x => d.strategy (P.prover w x)) id
       (fun σ c _ => play g σ c) (fun _ a => pg a)
-      (fun _ w ev => ∀ x, prPlay g (d.strategy (live w x)) (fun c => ev (x, c)) ≤ δ) := by
+      (fun _ w ev => ∀ x, mean (fun t : Tape g (d.strategy (P.prover w x)) =>
+        ind ev (x, embed g (d.strategy (P.prover w x)) t)) ≤ δ) := by
   intro _ w hw x
-  refine le_of_eq_of_le (prPlay_reject g (d.strategy (live w x)) pg) ?_
-  have := (hlive w hw x).trans (d.expect_le (live w x))
+  refine le_of_eq_of_le (mean_reject g (d.strategy (P.prover w x)) pg) ?_
+  have := (P.accepted w hw x).trans (d.expect_le (P.prover w x))
   linarith
 
 /-- **The simulated honest prover's transcript is a reading of a view**, in law over the prover's tape, when
@@ -138,7 +160,7 @@ theorem path_law_of_live [Fintype Tp] [Nonempty Tp] (d : Sim pL pg L g) (live : 
 
 /-! ## The plain table -/
 
-open FlockSoundness FlockSoundness.Model FlockSoundness.Refine
+open FlockSoundness FlockSoundness.Model FlockSoundness.Refine Verity.Flock.Argument
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -146,33 +168,51 @@ variable {K D : Type} [Field K] [Fintype K] [DecidableEq K] [Nonempty D]
 
 section Table
 
-variable (A : Arith 𝔽 K) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D) (S : Statement)
-  (sch : Accounting.Schedule) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ) (pL : LiveOut mPts → Prop)
-  (opn : Array ByteArray → Opens 𝔽 D) (dg : ByteArray → ByteArray) (dec : ℕ → ByteArray → List Msg)
-  (one : ℕ → Bool) (fin : Fin 2 → Array ByteArray → List Msg) (capOf : ByteArray → Cap D) (N : ℕ)
+variable {A : Arith 𝔽 K} (I : PlainTable A) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
+  (pL : LiveOut I.mPts → Prop) (opn : Array ByteArray → Opens 𝔽 D) (dg : ByteArray → ByteArray)
+  (dec : ℕ → ByteArray → List Msg) (one : ℕ → Bool) (fin : Fin 2 → Array ByteArray → List Msg)
+  (capOf : ByteArray → Cap D) (N : ℕ)
   (hdec : Decodes (tableOut H E) pL (·.accepted = true) opn dec one fin capOf
-    (fun pts (r : Fin 2) => repC (D := D) A r.val S sch hm (extraClaims S ptLocal mPts pts)))
+    (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts)))
 
-/-- **The simulation of one table's live session by its compiled game** (`simTable` at `tableC`). -/
+/-- **The simulation of one table's live session by its compiled game** (`simTable` at `PlainTable.game`). -/
 noncomputable def tableSim :
-    Sim pL (fun o : OutC 𝔽 D => o.accepted = true) (liveTable dg mPts N) (tableC A H E S sch hm ptLocal mPts) :=
+    Sim pL (fun o : OutC 𝔽 D => o.accepted = true) (liveTable dg I.mPts N) (I.game H E) :=
   simTable (tableOut H E) pL (·.accepted = true) opn dg dec one fin capOf N
-    (fun pts (r : Fin 2) => repC (D := D) A r.val S sch hm (extraClaims S ptLocal mPts pts))
-    (fun _ _ => allInh_repC A _ S sch hm _) hdec
+    (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts))
+    (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec
+
+variable {Tp : Type} {δ : ℝ} (P : LiveProver (liveTable dg I.mPts N) pL (Witness I.S.m) Tp I.S.Satisfies δ)
 
 /-- **Completeness of one plain Flock table** for the simulated honest prover: on a witness `z` satisfying
-the table's statement, the game rejects `(tableSim …).strategy (live z x)` with probability at most `δ` at
-every tape `x`, when the code's verdict `pL` holds of the honest live prover with probability at least
-`1 − δ`. -/
-theorem complete_table {Tp : Type} (live : Witness S.m → Tp → Strategy (liveTable dg mPts N)) (δ : ℝ)
-    (hlive : ∀ z, S.Satisfies z → ∀ x, 1 - δ ≤ expect (ind pL) (liveTable dg mPts N) (live z x)) :
-    Security.Complete (fun (_ : Unit) z => S.Satisfies z)
-      (fun _ z x => (tableSim A H E S sch hm ptLocal mPts pL opn dg dec one fin capOf N hdec).strategy (live z x))
-      id (fun σ c _ => play (tableC A H E S sch hm ptLocal mPts) σ c) (fun _ out => out.accepted = true)
-      (fun _ z ev => ∀ x, prPlay (tableC A H E S sch hm ptLocal mPts)
-          ((tableSim A H E S sch hm ptLocal mPts pL opn dg dec one fin capOf N hdec).strategy (live z x))
-          (fun c => ev (x, c)) ≤ δ) :=
-  complete_of_live _ _ live δ hlive
+the table's statement, the game rejects `(tableSim …).strategy (P.prover z x)` with probability at most `δ`
+at every tape `x`. -/
+theorem complete_table :
+    Security.Complete (fun (_ : Unit) z => I.S.Satisfies z)
+      (fun _ z x => (tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover z x))
+      id (fun σ c _ => play (I.game H E) σ c) (fun _ out => out.accepted = true)
+      (fun _ z ev => ∀ x, mean (fun t : Tape (I.game H E)
+          ((tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover z x)) =>
+        ind ev (x, embed _ _ t)) ≤ δ) :=
+  P.complete _
+
+/-- **The table's statement is filled from the executable's**: every witness of `t.statement l` gives a witness
+satisfying `S`. -/
+structure Filled (S : Statement) (t : Table) (l : Security.Ports t.circuit.Gate 1024) where
+  fill : (t.statement l).Witness → Witness S.m
+  satisfies : ∀ w, (t.statement l).Holds Op.eval w → S.Satisfies (fill w)
+
+/-- **Completeness of one plain Flock table for the executable's statement.** On a witness `w` of
+`t.statement l`, the game rejects the simulated honest prover on the filled witness with probability at most
+`δ`, at every tape. -/
+theorem complete_table_statement {t : Table} {l : Security.Ports t.circuit.Gate 1024} (F : Filled I.S t l) :
+    Security.Complete (fun (_ : Unit) w => (t.statement l).Holds Op.eval w)
+      (fun _ w x => (tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x))
+      id (fun σ c _ => play (I.game H E) σ c) (fun _ out => out.accepted = true)
+      (fun _ w ev => ∀ x, mean (fun t : Tape (I.game H E)
+          ((tableSim I H E pL opn dg dec one fin capOf N hdec).strategy (P.prover (F.fill w) x)) =>
+        ind ev (x, embed _ _ t)) ≤ δ) :=
+  (complete_table I H E pL opn dg dec one fin capOf N hdec P).pullback (fun _ => F.fill) fun _ => F.satisfies
 
 end Table
 
