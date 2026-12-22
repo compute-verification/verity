@@ -1,6 +1,4 @@
-import Proofs.Flock.Chain.RefineSound
-import Proofs.Flock.Chain.RefineDecode
-import Proofs.Flock.Chain.RefineRecord
+import Proofs.Flock.Chain.RefineRun
 import Proofs.Flock.Chain.PlacedOutput
 import Proofs.Flock.Chain.PlacedPlain
 import Proofs.Flock.Claims.JsonNorm
@@ -15,10 +13,12 @@ rounds, the executable's table placed in the scope's statement (`Premises.placed
 (`Premises.opens`).
 
 `rerun_sound_ports` is the table game's knowledge soundness for the executable's statement at any leaf
-scheme, from `TableAccepted` and `Table.ports`' accept alone. `Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these: soundness
-takes a printable sample beside the premises, knowledge soundness a `Simulates`. `sound_of_setting` is
-soundness for a setting `Session.setting` builds, with every hypothesis an accept, the tag class or the
-sample's form.
+scheme, from `TableAccepted` and `Table.ports`' accept alone. `Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these, through
+`sound_at_setting` and `knowledge_sound_at_setting` (`RefineRun.lean`): both take a printable sample, knowledge
+soundness also a plan that is the game's coins. `sound_of_setting` and `knowledge_sound_of_setting` are the
+two for a setting `Session.setting` builds, with every hypothesis an accept, the tag class, the sample's form
+or the decidable `PlanAgrees`; `instance_of_setting` is what `Instance` (`TwoStage.lean`) asks of one selected
+statement.
 -/
 
 set_option autoImplicit false
@@ -173,17 +173,29 @@ theorem sound (hgood : Claims.Json.Good s.sample) (prover : Rounds.Reply Ask) (f
     Claims.Pr (accepts s prover first) ≤
       P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) := by
   obtain ⟨salt, hopen⟩ := P.opens
-  exact session_sound_table s.spec.dg (wire s.spec.mPts) P.scope P.hm96 (tapesDecode P.scope P.hm96 P.retain)
-    prover first (recordReads hgood P.tables) P.placed l salt hopen hno
+  exact sound_at_setting P.scope first hgood P.tables P.hm96 P.retain prover
+    fun _ hz => hno ⟨_, P.placed.holds l salt hopen hz⟩
+
+/-- **Core's runs are plays of the table's game**, for a printable sample and a plan that is the game's coins:
+the simulation the knowledge theorem reruns. -/
+noncomputable def simulates
+    (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
+      (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
+    (hgood : Claims.Json.Good s.sample) (first : Message) :
+    Simulates (runAt s first) (Accepted s) (P.scope.table.game H512 enc512 leaf512) (·.accepted = true)
+      (P.scope.table.openings H512 enc512 leaf512) :=
+  FlockChain.simulates s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs first hplan
+    (recordReads hgood P.tables) P.hm96 (tapesDecode P.scope P.hm96 P.retain)
 
 open Classical in
-/-- **Knowledge soundness at Core's run, from the executable's accepts.** Where Core's runs are plays of the
-table's game (`Simulates`), an extractor fixed before the prover reruns Core's run `reruns ≥ 1` times, and for
-every prover the run is accepted while the extractor's answer is no witness of `tb.statement l` with
-probability at most `ε_know(σ, reruns)`. -/
-theorem knowledge_sound (first : Message)
-    (sim : Simulates (runAt s first) (Accepted s) (P.scope.table.game H512 enc512 leaf512) (·.accepted = true)
-      (P.scope.table.openings H512 enc512 leaf512)) (reruns : ℕ) (hK : 1 ≤ reruns) :
+/-- **Knowledge soundness at Core's run, from the executable's accepts.** An extractor fixed before the prover
+reruns Core's run `reruns ≥ 1` times, and for every prover the run is accepted while the extractor's answer is
+no witness of `tb.statement l` with probability at most `ε_know(σ, reruns)`, at the table strategy that follows
+the prover; for a printable sample and a plan that is the game's coins (`hplan`). -/
+theorem knowledge_sound
+    (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
+      (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
+    (hgood : Claims.Json.Good s.sample) (first : Message) (reruns : ℕ) (hK : 1 ≤ reruns) :
     ∃ extract : (Fin reruns → Live s) →
         Security.Extractor (Live s) (Except String History) (tb.statement l).Witness,
       (∀ seed oracle, (extract seed).reruns oracle = reruns) ∧ ∀ prover : Rounds.Reply Ask,
@@ -191,9 +203,34 @@ theorem knowledge_sound (first : Message)
             Accepted s (runAt s first prover r.1) ∧
               ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
                 (tb.statement l).Holds Op.eval wit) ≤
-          P.scope.table.knowledgeError H512 enc512 leaf512 (sim.strategy prover) reruns := by
+          P.scope.table.knowledgeError H512 enc512 leaf512
+            (tablePlay s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs prover first hplan).strategy reruns := by
   obtain ⟨salt, hopen⟩ := P.opens
-  exact knowledge_sound_at_run P.scope first P.placed l salt hopen sim reruns hK
+  exact knowledge_sound_at_setting P.scope first hplan hgood P.tables P.hm96 P.retain P.placed l salt hopen
+    reruns hK
+
+open Classical in
+/-- **Knowledge soundness at Core's run, one extractor for every first message**, as Core's
+`Security.KnowledgeSound` for the executable's statement: the verifier's first message is the statement. -/
+theorem knowledge_sound_family
+    (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
+      (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
+    (hgood : Claims.Json.Good s.sample) (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
+      (Seed := Message → Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
+      (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
+      (fun _ run => Accepted s run)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun Pv first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
+        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
+            ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
+              @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
+          P.scope.table.knowledgeError H512 enc512 leaf512
+            (tablePlay s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy
+            reruns) := by
+  obtain ⟨salt, hopen⟩ := P.opens
+  exact knowledge_sound_family_at_setting P.scope hplan hgood P.tables P.hm96 P.retain _
+    (P.placed.witness l salt) (fun _ hz => P.placed.holds l salt hopen hz) reruns hK
 
 end Premises
 
@@ -272,6 +309,14 @@ theorem setting_norm {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {boun
   rw [key, h]
   rfl
 
+/-- **A rebuilt sample that decodes as a subset sample is a printable value.** With `setting_norm`, it gives
+`knowledge_sound_of_setting` and `instance_of_setting` at the setting of the rebuilt sample with no hypothesis
+on the sample's form, as `sound_of_subset_setting` states for soundness. -/
+theorem good_norm_of_subset {sample : Lean.Json} {D : _root_.Flock.Draw.UnitSample} {k : ℕ}
+    (hD : _root_.Flock.Draw.UnitSample.ofJson (_root_.Flock.norm sample) = .ok D)
+    (hk : D.samplingDesign = .subset k) : Claims.Json.Good (_root_.Flock.norm sample) :=
+  FlockComplete.JsonRT.good_subset (FlockDeploy.wf_norm sample) hD hk
+
 /-- **Soundness at the rebuilt sample, for a sample that decodes as a subset.** Where `Session.setting` accepts
 a sample whose rebuilt value decodes as a subset sample, the setting it builds of the rebuilt sample is `s`
 holding that value, and `sound_of_setting` holds of it with no hypothesis on the sample's form: a rebuilt
@@ -290,6 +335,60 @@ theorem sound_of_subset_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.
             Claims.Pr (accepts s' prover first) ≤
               P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) :=
   ⟨setting_norm h, sound_of_setting (setting_norm h) hT hc
-    (FlockComplete.JsonRT.good_subset (FlockDeploy.wf_norm sample) hD hk)⟩
+    (good_norm_of_subset hD hk)⟩
+
+open Classical in
+/-- **Knowledge soundness of the executable verifier at Core's run.** Hypotheses, all of them: `Session.setting`
+built the setting `s` (`h`); the profile's tags are the plain circuit profile's class (`hT`) with one table
+(`hc`); the sample is a printable JSON value (`hgood`; `good_subset` for a sample `Plain.subset` writes);
+`Statement.table` returned `tb` on the statement the setup returned, and `Table.ports` returned `l` on it; the
+game's coins are the executable's drawing rounds (`PlanAgrees`, decidable; `planAgrees_25_22_8` at 25, 22, 8);
+and `reruns ≥ 1`. Then, as Core's `Security.KnowledgeSound` with the verifier's first message as the statement:
+one extractor, fixed before the prover, reruns Core's run `reruns` times, and at every first message the run is
+accepted while the extractor's answer is no witness of `tb.statement l` with probability at most the table
+game's `knowledgeError` at the strategy that follows the prover (`tablePlay`). No hypothesis is about the
+circuit, a hash, a codec or a simulation. -/
+theorem knowledge_sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          ∀ (ha : PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2))
+            (reruns : ℕ), 1 ≤ reruns →
+            Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
+              (Seed := Message → Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
+              (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
+              (fun _ run => Accepted s run)
+              (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+              (fun Pv first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
+                Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
+                    ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
+                      @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
+                  P.scope.table.knowledgeError H512 enc512 leaf512
+                    (tablePlay s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
+                      (P.scope.plan_of_setting h ha)).strategy reruns) := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun ha reruns hK =>
+    (hP tb l htab hl).knowledge_sound_family ((hP tb l htab hl).scope.plan_of_setting h ha) hgood reruns hK⟩⟩
+
+
+/-- **Every field `Instance` asks of one selected statement, on Flock's side**, for a setting `Session.setting`
+builds: the scope (`P.scope`), the executable's table placed in its statement (`P.placed`), salt addresses under
+which the rows open, and that Core's runs at any first message are plays of the table's game. -/
+theorem instance_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          (∃ salt, RowsOpen P.placed l salt) ∧
+          (PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2) →
+            ∀ first : Message, Nonempty (Simulates (runAt s first) (Accepted s)
+              (P.scope.table.game H512 enc512 leaf512) (·.accepted = true)
+              (P.scope.table.openings H512 enc512 leaf512))) := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, (hP tb l htab hl).opens,
+    fun ha first => ⟨(hP tb l htab hl).simulates ((hP tb l htab hl).scope.plan_of_setting h ha) hgood first⟩⟩⟩
 
 end FlockChain
