@@ -7,9 +7,9 @@ import Proofs.Flock.Chain.RefineDecode
 
 `session_sound` and `knowledge_sound_run` at the record's own wire and digest and the deployed round decoder,
 with `RecordReads` (`recordReads`), `TapesDecode` (`tapesDecode`) and `Simulates` (`simulates`) proved. What is
-left of a setting beside its `Scope` is stated in each theorem: the plan's coins are the game's, the sample is a
-printable value, the spec's one table is the profile's, the leaves are `hm96-sha512/v1`, and the spec retains
-every round's bytes.
+left of a setting beside its `Scope` is stated in each theorem: the plan's coins are the game's (`Scope.plan_eq`
+gives it from the decidable `PlanAgrees`), the sample is a printable value, the spec's one table is the
+profile's, the leaves are `hm96-sha512/v1`, and the spec retains every round's bytes.
 -/
 
 set_option autoImplicit false
@@ -25,6 +25,16 @@ local instance : Inhabited Dig := ⟨H512 []⟩
 
 variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
   {rest : List Accounting.Level} {ext : ℕ} (sc : Scope s t sch m k0 l₀ l₁ rest ext) (first : Message)
+
+/-- **The plan's coins are the game's** where the schedules agree (`PlanAgrees`, decidable) and the setting's plan
+is the executable's drawing rounds for the table's size, as `setting` builds it. -/
+theorem Scope.plan_eq (h : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2))
+    {rounds : Array _root_.Flock.RecVStar.SchedRound}
+    (hr : _root_.Flock.RecVStar.repRounds sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2) =
+      some rounds)
+    (hp : s.schedule.plan = ((rounds.map (·.1)).filter (· != 0)).toList) :
+    repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan :=
+  (h.plan sc.table.hsch hr).trans hp.symm
 
 /-- **Soundness at Core's run.** For every prover and every first message of the verifier, over the uniform live
 coins, Core's run of the rounds is accepted on a table statement no witness satisfies with probability at most

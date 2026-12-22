@@ -268,19 +268,30 @@ end
 
 /-! ## The executable's schedule -/
 
-/-- **The code's rounds are the game's coins**: the coin counts of the executable's schedule for one repetition
-(`RecVStar.repRounds`, the rounds that draw) are the game's `repCoins`, entries of no coin dropped. -/
+/-- **The code's rounds are the game's coins**: the game's `repCoins` are the coin counts of the executable's
+schedule for one repetition (`RecVStar.repRounds`), its rounds that draw no coin dropped. The game then has no
+coin of no element. -/
 def PlanAgrees (m kLog claims : ℕ) : Prop :=
   ∃ sch rounds, fast100 m = some sch ∧ _root_.Flock.RecVStar.repRounds m kLog claims = some rounds ∧
-    (repCoins m kLog sch claims).filter (· ≠ 0) = ((rounds.map (·.1)).filter (· != 0)).toList
+    repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList
 
 instance (m kLog claims : ℕ) : Decidable (PlanAgrees m kLog claims) :=
   decidable_of_iff ((fast100 m).any fun sch => (_root_.Flock.RecVStar.repRounds m kLog claims).any fun rounds =>
-      decide ((repCoins m kLog sch claims).filter (· ≠ 0) = ((rounds.map (·.1)).filter (· != 0)).toList)) (by
+      decide (repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList)) (by
     unfold PlanAgrees
     cases fast100 m <;> cases _root_.Flock.RecVStar.repRounds m kLog claims <;> simp)
 
 /-- The schedules agree at `m = 25`, `k_log = 22` and eight claims. -/
 theorem planAgrees_25_22_8 : PlanAgrees 25 22 8 := by decide +kernel
+
+/-- Where the schedules agree, the game's coins are the plan a setting takes of the executable's rounds. -/
+theorem PlanAgrees.plan {m kLog claims : ℕ} (h : PlanAgrees m kLog claims) {sch : Schedule}
+    (hs : fast100 m = some sch) {rounds : Array _root_.Flock.RecVStar.SchedRound}
+    (hr : _root_.Flock.RecVStar.repRounds m kLog claims = some rounds) :
+    repCoins m kLog sch claims = ((rounds.map (·.1)).filter (· != 0)).toList := by
+  obtain ⟨sch', rounds', hs', hr', e⟩ := h
+  obtain rfl := Option.some.inj (hs.symm.trans hs')
+  obtain rfl := Option.some.inj (hr.symm.trans hr')
+  exact e
 
 end FlockChain
