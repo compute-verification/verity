@@ -27,9 +27,10 @@ declared computation whose blocks the two stages sample. That the second
 instance of a block reads the first's output holds only through the one
 commitment both statements list. -/
 
-/-- Instances 2j and 2j+1 of a netlist as block j. The second has no first
-    port of its own: where its rows would read it, they read the output of
-    the first. -/
+/-- Instances 2j and 2j+1 of a netlist as block j. Where the rows of the
+    second would read its first port, they read the output of the first.
+    The second's own first-port positions stay input gates that nothing
+    reads and no child owns. -/
 structure Chain where
   wiring : Wiring
   /-- positions 1 to `first` are the first port -/
@@ -43,26 +44,24 @@ def fed (h : Nat) : Bool := h % 2 == 1
 
 variable (c : Chain)
 
-/-- The first gate of instance h. A fed instance is shorter by its first port. -/
-def base (h : Nat) : Nat := h*c.wiring.stride - (h/2)*c.first
+/-- A position of a fed instance that its rows read from the instance before. -/
+def borrowed (h i : Nat) : Bool := fed h && 0 < i && i ≤ c.first
 
 /-- A position within instance h as a gate of the chain. -/
 def place (h i : Nat) : Nat :=
-  if fed h && i != 0 then
-    if i ≤ c.first then c.base (h-1) + c.out.getD (i-1) 0 else c.base h + (i - c.first)
-  else c.base h + i
+  if c.borrowed h i then (h-1)*c.wiring.stride + c.out.getD (i-1) 0 else h*c.wiring.stride + i
 
-/-- The instance of a gate and its position there. -/
-def locate (g : Nat) : Nat × Nat :=
-  let period := 2*c.wiring.stride - c.first
-  let r := g % period
-  if r < c.wiring.stride then (2*(g/period),r)
-  else (2*(g/period)+1,if r == c.wiring.stride then 0 else r - c.wiring.stride + c.first)
+/-- What reading an instance in the chain needs: rows read earlier
+    positions, and the output is as wide as the first port, inside the
+    inputs' width, at distinct positions of the instance. -/
+def wellFormed : Bool :=
+  c.wiring.ordered && c.out.size == c.first && decide (c.first ≤ c.wiring.inputs) &&
+    decide c.out.toList.Nodup && c.out.all (· < c.wiring.stride)
 
 /-- n instances in pairs. Each gate is the netlist's at its position. -/
 def circuit (n : Nat) : CircuitDescription Op where
-  size := c.base n
-  gate g := c.wiring.gate (c.place (c.locate g.val).1) g.val (c.locate g.val).2
+  size := n*c.wiring.stride
+  gate g := c.wiring.gate (c.place (g.val / c.wiring.stride)) g.val (g.val % c.wiring.stride)
   outputCount := 0
   output := Fin.elim0
 
@@ -86,7 +85,8 @@ def Table.layout (t : Table) : V (Sampled.PortLayout (t.chain.circuit t.populati
   let c := t.chain
   let blocks := t.population / 2
   let width := t.rows.length
-  unless t.population == 2*blocks && width == 3 && c.out.size == c.first &&
+  unless t.population == 2*blocks && width == 3 && c.wellFormed &&
+      t.rows.all (·.gates.all (· < c.wiring.stride)) &&
       t.rows.head?.map (·.gates) == some ((List.range c.first).map (· + 1)) do
     throw "SPOT: not a chain of pairs"
   let slot := fun (h p : Nat) => if Chain.fed h && p == 0 then h*width - 1 else h*width + p
@@ -106,8 +106,9 @@ def Table.layout (t : Table) : V (Sampled.PortLayout (t.chain.circuit t.populati
   return {
     toPortShape := pairs blocks
     owner := fun g =>
-      let h := (c.locate g.val).1
-      if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
+      let h := g.val / c.wiring.stride
+      if c.borrowed h (g.val % c.wiring.stride) then none
+      else if lt : h/2 < blocks then some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
     one := fun j => match block[j.val]? with
       | some (x,c,c',z,_) => [x,c,c',z]
       | none => []
@@ -115,8 +116,8 @@ def Table.layout (t : Table) : V (Sampled.PortLayout (t.chain.circuit t.populati
       | some (_,_,_,_,y) => [y]
       | none => []
     slot := fun g =>
-      let (h,i) := c.locate g.val
-      (rows.getD i none).map (slot h) }
+      let (h,i) := (g.val / c.wiring.stride,g.val % c.wiring.stride)
+      if c.borrowed h i then none else (rows.getD i none).map (slot h) }
 
 /-- Commitment q of a commitment message. -/
 def entry (message : ByteArray) (q : Nat) : ByteArray := message.extract (128*q) (128*(q+1))
