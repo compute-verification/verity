@@ -43,6 +43,24 @@ theorem forIn_list_fold {α β ε : Type} {l : List α} {b v : β} {f : α → �
     obtain ⟨hl, hv⟩ := ih (fun a ha => hf a (List.mem_cons_of_mem _ ha)) h
     exact ⟨fun a ha => by rcases List.mem_cons.1 ha with rfl | ha; exacts [hx, hl a ha], hv⟩
 
+/-- A fold of steps that keep an array's size keeps it. -/
+theorem foldl_size {α γ : Type} {g : α → Array γ → Array γ} (hg : ∀ a s, (g a s).size = s.size) (l : List α)
+    (b : Array γ) : (l.foldl (fun s a => g a s) b).size = b.size := by
+  induction l generalizing b with
+  | nil => rfl
+  | cons a l ih => rw [List.foldl_cons, ih, hg]
+
+/-- The options a list of options holds, when it holds no `none`, are as many as the list. -/
+theorem mapM_id_length {α : Type} : ∀ {l : List (Option α)} {r : List α}, l.mapM id = some r → r.length = l.length
+  | [], r, h => by cases h; rfl
+  | none :: l, r, h => by simp [List.mapM_cons] at h
+  | some a :: l, r, h => by
+      rw [List.mapM_cons] at h
+      rcases hl : l.mapM id with _ | r' <;> rw [hl] at h
+      · cases h
+      · cases h
+        exact congrArg (· + 1) (mapM_id_length hl)
+
 /-- A check that throws where it fails passed. -/
 theorem ite_else_throw {γ β : Type} {c : Prop} [Decidable c] {e : String} {f : γ → Except String β}
     {x : Except String β} {v : β} (h : (if c then x else ((throw e : Except String γ) >>= f)) = .ok v) :
@@ -198,6 +216,19 @@ theorem pop_words (ports : Array Port) :
     | cons p l ih => intro a; rw [List.foldl_cons, ih]; simp [Nat.add_assoc]
   rw [← Array.foldl_toList, Array.toList_pop, hsum, Nat.zero_add, List.dropLast_eq_take, Array.length_toList]
 
+/-- The rows the executable lists for the ports before the last: row `i` starts at the words before it. -/
+theorem fold_rows (l : List Port) (acc : List Verity.Flock.Argument.Row) (s : ℕ) :
+    (l.foldl (fun (a : List Verity.Flock.Argument.Row × ℕ) p =>
+        (a.1 ++ [⟨p.name, (List.range (16 * p.words)).map (1 + 16 * a.2 + ·)⟩], a.2 + p.words)) (acc, s)).1 =
+      acc ++ (List.range l.length).map fun i =>
+        ⟨(l.getD i default).name, (List.range (16 * (l.getD i default).words)).map
+          (1 + 16 * (s + ((l.take i).map (·.words)).sum) + ·)⟩ := by
+  induction l generalizing acc s with
+  | nil => simp
+  | cons p l ih =>
+    rw [List.foldl_cons, ih, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
+    simp [Function.comp_def, List.take_succ_cons, Nat.add_assoc]
+
 /-- **What a table the executable parses holds of its statement**: what it reads of the circuit (`Reads`),
 a unit with one input group, distinct instances, one per instance of the statement, leaves that are row
 words, and as many input positions as the bits of the rows before the last. -/
@@ -209,6 +240,15 @@ structure Parsed (t : Table) (st : Stmt) : Prop where
   leaves : ∀ u < st.c.upv, ∀ j < (st.c.unit.inGroups.getD 0 default).bits.size,
     0 ≤ (st.c.leavesIn.getD u #[])[j]! → ((st.c.leavesIn.getD u #[])[j]!).toNat < st.c.inWords
   inputs : t.wiring.inputs = 16 * Array.foldl (fun a p => a + p.words) 0 st.c.ports.pop
+  /-- a row per port, in order; a row before the last is its words' input positions -/
+  rows : t.rows.length = st.c.ports.size ∧ ∀ q, q + 1 < st.c.ports.size → ∃ r, t.rows[q]? = some r ∧
+    r.gates = (List.range (16 * st.c.ports[q]!.words)).map (1 + 16 * (Typed.starts st.c)[q]! + ·)
+  /-- the last row is the output port's, sixteen positions a word -/
+  output : ∃ r, t.rows[st.c.ports.size - 1]? = some r ∧
+    r.gates.length = 16 * st.c.ports[st.c.ports.size - 1]!.words
+  /-- the commitments are the public file's digests, a row's own, one per port of each instance -/
+  commitments : t.commitments = st.pub.digests.toList ∧ st.pub.tables = none ∧
+    st.pub.digests.size = st.n * st.c.ports.size
 
 /-- **The executable's `table`, read back.** -/
 theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.unit.inGroups).Nodup)
@@ -222,18 +262,42 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
   obtain ⟨hc1, h⟩ := ite_else_throw h
   obtain ⟨-, h⟩ := ite_else_throw h
   obtain ⟨hc2, h⟩ := ite_else_throw h
-  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨hc3, h⟩ := ite_else_throw h
   rcases hback : st.c.ports.back? with _ | out <;> rw [hback] at h <;> dsimp only at h
   · cases h
-  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨hc4, h⟩ := ite_else_throw h
   obtain ⟨src, hsrc, h⟩ := except_bind_ok h
-  obtain ⟨found, -, h⟩ := except_bind_ok h
+  obtain ⟨found, hfound, h⟩ := except_bind_ok h
+  rw [Std.Legacy.Range.forIn_eq_forIn_range'] at hfound
+  have hfsz : found.size = out.words := by
+    obtain ⟨-, rfl⟩ := forIn_list_fold
+      (g := fun u s => ((portCols st.c.unit.outGroups).zip (st.c.leavesOut.getD u #[])).toList.foldl
+        (fun (s : Array (Option ℕ)) x => s.set! x.2 (some (1 + 16 *
+          Array.foldl (fun x1 x2 => x1 + x2.words) 0 st.c.ports.pop + u * st.c.unit.constPos + x.1.1))) s)
+      (P := fun _ => True)
+      (fun u _ s t hu => by
+        obtain ⟨s1, hs1, hu⟩ := except_bind_ok hu
+        rw [← Array.forIn_toList] at hs1
+        obtain ⟨-, rfl⟩ := forIn_list_fold
+          (g := fun (x : (ℕ × ℕ) × ℕ) (s : Array (Option ℕ)) => s.set! x.2 (some (1 + 16 * Array.foldl (fun x1 x2 => x1 + x2.words) 0 st.c.ports.pop +
+            u * st.c.unit.constPos + x.1.1)))
+          (P := fun _ => True)
+          (fun x _ s' t' hx => ⟨(Except.ok.inj (ite_else_throw hx).2).symm, trivial⟩) hs1
+        exact ⟨(Except.ok.inj hu).symm, trivial⟩)
+      hfound
+    exact (foldl_size (fun u s => foldl_size (fun x s => by simp) _ _) _ _).trans Array.size_replicate
   rcases hres : List.mapM id found.toList with _ | result <;> rw [hres] at h <;> dsimp only at h
   · cases h
-  obtain ⟨ps, -, h⟩ := except_bind_ok h
+  obtain ⟨ps, hps, h⟩ := except_bind_ok h
   obtain ⟨-, h⟩ := ite_else_throw h
   obtain rfl := Except.ok.inj h
-  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc1 hc2
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Option.isNone_iff_eq_none] at hc1 hc2 hc3 hc4
+  rw [← Array.forIn_toList, List.forIn_pure_yield_eq_foldl] at hps
+  obtain rfl := Except.ok.inj hps
+  have hsize : 0 < st.c.ports.size := by
+    refine Nat.pos_of_ne_zero fun h0 => ?_
+    rw [Array.eq_empty_of_size_eq_zero h0] at hback
+    cases hback
   have h1 : st.c.unit.inGroups.size = 1 := hc2.2
   -- the source loop
   rw [Std.Legacy.Range.forIn_eq_forIn_range'] at hsrc
@@ -269,7 +333,8 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
   refine { reads := { unchained := rfl, units := rfl, rows := rfl, count := hlen ▸ hn,
                       input := fun u hu r hr => ?_, port := fun u hu r hr p hs => ?_,
                       computed := fun u hu r hlo hhi => ?_ },
-           group := h1, nodup := hc1.2, sampled := hlen, leaves := fun u hu j hj hl => ?_, inputs := rfl }
+           group := h1, nodup := hc1.2, sampled := hlen, leaves := fun u hu j hj hl => ?_, inputs := rfl,
+           rows := ⟨?_, fun q hq => ?_⟩, output := ?_, commitments := ⟨rfl, hc3.2, hc4.2⟩ }
   · rw [← hword] at hr
     show (if r < st.c.unit.inWords * 128 then _ else _) = _
     rw [ite_eq_left hr, hget u hu, source_get C h1 hnd hu hr]
@@ -314,6 +379,35 @@ theorem parsed_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.
     refine lt_of_lt_of_le hx ?_
     rw [pop_words, Layout.inWords_eq]
     exact List.Sublist.sum_le_sum ((List.take_sublist _ _).map _) fun _ _ => Nat.zero_le _
+  · show (_ ++ [_]).length = _
+    rw [List.length_append, fold_rows]
+    simp
+    omega
+  · have hq' : q < st.c.ports.size := by omega
+    have hl : st.c.ports.pop.toList = st.c.ports.toList.take (st.c.ports.size - 1) := by
+      rw [Array.toList_pop, List.dropLast_eq_take, Array.length_toList]
+    have hget : st.c.ports.pop.toList.getD q default = st.c.ports[q]! := by
+      rw [hl, getElem!_pos st.c.ports q hq']
+      simp [List.getD, show q < st.c.ports.size - 1 by omega]
+    have hsum : ((st.c.ports.pop.toList.take q).map (·.words)).sum = (Typed.starts st.c)[q]! := by
+      rw [hl, List.take_take, Nat.min_eq_left (by omega), Layout.starts_get st.c hq']
+    refine ⟨⟨st.c.ports[q]!.name,
+      (List.range (16 * st.c.ports[q]!.words)).map (1 + 16 * (Typed.starts st.c)[q]! + ·)⟩, ?_, rfl⟩
+    show (_ ++ [_])[q]? = _
+    have hlt : q < st.c.ports.pop.toList.length := by simp; omega
+    rw [fold_rows, List.nil_append, List.getElem?_append_left (by rw [List.length_map, List.length_range]; exact hlt),
+      List.getElem?_map, List.getElem?_range hlt, Option.map_some, hget, hsum, Nat.zero_add]
+  · refine ⟨⟨out.name, result.flatMap fun col => (List.range 16).map (col + ·)⟩, ?_, ?_⟩
+    · show (_ ++ [_])[_]? = _
+      rw [List.getElem?_append_right (by rw [fold_rows]; simp), fold_rows]
+      simp
+    · show (List.flatMap _ _).length = _
+      have hout : st.c.ports[st.c.ports.size - 1]! = out := by
+        rw [Array.back?_eq_getElem?] at hback
+        rw [getElem!_pos st.c.ports _ (by omega)]
+        exact Option.some.inj ((Array.getElem?_eq_getElem (by omega)).symm.trans hback)
+      rw [hout, ← hfsz, ← Array.length_toList, ← mapM_id_length hres]
+      simp [Nat.mul_comm]
 
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {draw partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt}
@@ -332,13 +426,10 @@ theorem outRowsS (ht : tags.typed = false) (hi : tags.isTmpl = false)
   have hmem := getD_mem_toList (d := default) (hj j hj').1
   exact ⟨hu _ hmem, (hv1 _ hmem).2.1, by omega, by omega⟩
 
-/-- **The executable's table is placed in the statement it was set up from**: `table` returned `t` on the
-statement `st` that `Stmt.setupHidden` returned at untyped, flat tags, for word rows (`hv1`). -/
-noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = false)
-    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
-    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
-    (L : FlockSoundness.Layout st) (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table}
-    (htab : table st = .ok t) : Placed t (L.model regs) :=
+/-- **The table the executable parses of an accepted statement**, with the statement's nonempty block. -/
+theorem parsed_of_setupHidden (ht : tags.typed = false)
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st) (L : FlockSoundness.Layout st)
+    {t : Table} (htab : table st = .ok t) : 0 < st.c.g ∧ Parsed t st := by
   have C : CheckFacts st.c := (HiddenExec.flat_unitFacts ht h).check
   have hg : 0 < st.c.g := by
     have := C.g_pow2
@@ -348,7 +439,16 @@ noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = 
   have hn : st.n ≤ st.c.g * 2 ^ (st.m - st.c.kLog) := by
     rw [(Hidden.setupHidden_spec h).m, Nat.add_sub_cancel_left, (HiddenExec.setupHidden_n h).2]
     exact Integrate.fits_blocks hg
-  have hp := parsed_of_table C (unit_nodup L) hn htab
+  exact ⟨hg, parsed_of_table C (unit_nodup L) hn htab⟩
+
+/-- **The executable's table is placed in the statement it was set up from**: `table` returned `t` on the
+statement `st` that `Stmt.setupHidden` returned at untyped, flat tags, for word rows (`hv1`). -/
+noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = false)
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
+    (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
+    (L : FlockSoundness.Layout st) (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table}
+    (htab : table st = .ok t) : Placed t (L.model regs) :=
+  have hp := (parsed_of_setupHidden ht h L htab).2
   placed_of_setupHidden ht hi h (outRowsS ht hi h hv1) hp.group
     (leavesInRows (fun p hp => (hv1 p hp).2.1) hp.leaves) L regs hp.reads
 
