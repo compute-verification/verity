@@ -116,10 +116,12 @@ def decision (messages : List Rounds.Message) : V Unit := do
   Argument.decision (← r.setting stageOne stageTwo i k) rest
 
 /-- Flock's rounds at `next` onward, then the verdict over the parent's
-    statement and every one of those rounds. -/
+    statement and every one of those rounds. The prover's replies read the
+    parent's statement, which it sent or was sent, and Flock's own earlier
+    rounds. -/
 def base (next : Nat) (_samples statement : List Nat) : Rounds.Protocol Ask :=
   let turns := r.schedule.turns
-  interactionFrom next turns ++
+  interactionFrom statement next turns ++
     [Rounds.verdict "verifier" (statement ++ List.range' next turns.length) fun ms => (r.decision ms).isOk]
 
 /-- The prover's stage-one commitment, then Core's SPOT. The prover's
@@ -144,8 +146,8 @@ theorem protocol_eq : ∃ g : Rounds.Protocol Ask, g.length = r.last ∧
   · simp [protocol, base, reads, Rounds.spot, List.dropLast_cons_of_ne_nil]
 
 theorem valid : r.protocol.valid = true := by
-  have turns := interaction_valid (turns := r.schedule.turns) 4
-  change Rounds.Protocol.valid ([_] ++ ([_,_,_] ++ (interactionFrom 4 r.schedule.turns ++ [_]))) 0 = true
+  have turns := interaction_valid (turns := r.schedule.turns) [0,1,2,3] 4 (by simp)
+  change Rounds.Protocol.valid ([_] ++ ([_,_,_] ++ (interactionFrom [0,1,2,3] 4 r.schedule.turns ++ [_]))) 0 = true
   simp only [Rounds.Protocol.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
     turns, interaction_length, Bool.and_eq_true, Bool.true_and]
   refine ⟨by simp [Rounds.Protocol.valid],by simp [Rounds.Protocol.valid, Rounds.challenge],?_⟩

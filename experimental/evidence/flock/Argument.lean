@@ -78,7 +78,8 @@ partial def within (mine theirs : Json) (path : String := "") : V Unit := do
 
 abbrev Sent := Array (Option Rounds.Message)
 
-def send (m : Array ByteArray) : Sent := m.map (some ∘ ofBytes)
+/-- One message per turn. Position 1 carries every bit of the key but its last. -/
+def send (m : Array ByteArray) : Sent := (m.map (some ∘ ofBytes)).modify 1 (·.map (·.dropLast))
 
 def provider (sent : Sent) {p : Rounds.Party} {α : Type} : Ask p α → Except String (Option α)
   | .reply i => pure sent[i]?.join
@@ -200,6 +201,8 @@ def honest (x : Session) : IO Unit := do
   -- The nonce protects the prover. The verifier only requires its form.
   need ((← get ((flock s).run (x.sent.set! 0 (some (ofBytes (flip x.messages[0]! 0)))))) == some [true]) "changed nonce"
   IO.println "1       changed nonce (the prover's own randomness, which this verifier does not bind)"
+  need ((← get ((flock s).run (x.sent.set! 1 (some (ofBytes x.messages[1]!))))) == none) "a key of 2560 bits"
+  IO.println "absent  a coin-tree key drawn with its last bit, which the round does not take: the verifier sets it to zero"
   timed "omissions" fun _ => do
     for i in [0:x.sent.size] do
       let h ← get (play (protocol s) (x.sent.set! i none))

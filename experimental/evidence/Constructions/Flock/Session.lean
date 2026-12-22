@@ -40,11 +40,14 @@ def setting (p : Plain.Profile) (sample : Json) (bound : Nat := 5*2^17) : V Sett
   return ⟨p,sample,spec,hello,⟨((rounds.map (·.1)).filter (· != 0)).toList,spec.points,spec.mPts,bound⟩⟩
 
 /-- Positions 0 to 4 are the nonce, the coin tree's root and key, the
-    commitment root_B, the link points and the link values. Then come the
+    commitment root_B, the link points and the link values. The verifier
+    refuses a key whose last bit is set, so position 1 draws every bit but
+    that one. No opening of the coin tree is checked here, so the message at
+    position 1 binds no later coin. Then come the
     rounds of repetition 0, those of repetition 1 and the two proof frames. -/
 def Schedule.turns (s : Schedule) : List Turn :=
   let rep := s.plan.flatMap fun n => [Turn.reply,.coins (128*n)]
-  [.reply,.coins (8*320),.reply,.coins (128*(s.points*s.mPts)),.reply] ++ rep ++ rep ++
+  [.reply,.coins (8*320-1),.reply,.coins (128*(s.points*s.mPts)),.reply] ++ rep ++ rep ++
     [.reply,.reply]
 
 /-- The position of repetition r's round k. Its coins follow it. -/
@@ -89,11 +92,16 @@ def record (s : Setting) (m : Array ByteArray) (proofs : Array ByteArray) : V St
       .mkObj [("stream",.str s!"{t}/rep{r}"),("sha512",digest b)])),
     ("streams",.arr streams),("unit_draw",s.sample)])
 
+/-- Every message as bytes. The key's last bit, which position 1 does not
+    draw, is zero. -/
+def bytes (messages : List Rounds.Message) : Option (List ByteArray) :=
+  (messages.modify 1 (· ++ [false])).mapM toBytes
+
 /-- The verifier's decision on every message of the interaction, in order.
     The record needs the decoded proofs, so this decodes the frames once and
     continues as Plain.check does. See `checked`. -/
 def decision (s : Setting) (messages : List Rounds.Message) : V Unit := do
-  let some m := messages.mapM toBytes | throw "a message is not a whole number of bytes"
+  let some m := bytes messages | throw "a message is not a whole number of bytes"
   let m := m.toArray
   let a := m.getD (s.schedule.place 2 0) .empty
   let b := m.getD (s.schedule.place 2 0 + 1) .empty
@@ -139,7 +147,7 @@ private theorem verify_ok {p : Plain.Profile} {sample : Json} {text : String} {p
 /-- The repository's verifier accepted the table set up for this statement,
     on the record written from these messages. -/
 def Accepts (s : Setting) (messages : List Rounds.Message) : Prop :=
-  ∃ m proofs text spec t, messages.mapM toBytes = some m ∧
+  ∃ m proofs text spec t, bytes messages = some m ∧
     record s m.toArray proofs = .ok text ∧
     Plain.setup s.profile s.sample = .ok (spec,t) ∧
     _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok ()
@@ -170,7 +178,7 @@ theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (hones
     ∃ messages, (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
       Accepts s messages := by
   unfold protocol argument at ran
-  rw [← interaction_length (turns := s.schedule.turns) 0] at ran one ⊢
+  rw [← interaction_length (turns := s.schedule.turns) [] 0] at ran one ⊢
   obtain ⟨messages,arrived,ok⟩ := (Rounds.verdict_one_of honest ran).mp one
   exact ⟨messages,arrived,decision_ok ok⟩
 
@@ -180,7 +188,7 @@ theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest 
     {i : Nat} (lt : i < s.schedule.turns.length) (omitted : h[i]?.join = none) :
     h[s.schedule.turns.length]?.join = none := by
   unfold protocol argument at ran
-  rw [← interaction_length (turns := s.schedule.turns) 0] at ran lt ⊢
+  rw [← interaction_length (turns := s.schedule.turns) [] 0] at ran lt ⊢
   exact Rounds.verdict_absent_of honest ran (List.mem_range.mpr lt) omitted
 
 end Laws
