@@ -1,0 +1,99 @@
+module
+
+public import Proofs.Pouw.PearlPlus.Cap
+public import Definitions.Pouw.Assumptions.PearlC.TTOutRev1
+
+/-!
+# PoUW, the relation: good tiles, and the work the published number stands for
+
+A run commits matrix products `C = A·Bᵀ` in 64 × 64 tiles. The verifier asks for a few tiles, drawn by their credited
+work. A tile is good (`GoodCell`) when its committed words are the salted product's and its record's declaration is
+consistent with it. The published number is a count of multiply-accumulates: at most the good tiles' (`CreditClaim`).
+-/
+
+@[expose] public section
+
+namespace Verity.Constructions.Pouw
+
+open PouwCommit _root_.Pouw.PearlC _root_.Pouw.PearlPlus.Bridge _root_.Pouw.PearlPlus.Sample
+open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
+
+variable {Q R S : Type}
+
+/-- The tile check's two accepting outcomes: every check passes, or only the inert-work bound fails. An accepted run may
+hold tiles of the second kind only under `over_cap` `uncredited`, and credits them nothing. -/
+def Accepted (p : Pass) (tid : ℕ) (o : TileOpening) : Prop :=
+  checkTile p (noiseOf p tid) tid o = .pass ∨ ∃ why, checkTile p (noiseOf p tid) tid o = .overInertBound why
+
+/-- **What the commitments stand for.** The workload `U` (shapes and fixed operands `B`) and the trace `τ` (each call's
+`A`, tickets and products) are the values behind the run's roots: the passes lie over `U` and `τ`, the game's salt and
+roots are the passes', and every tile that can be opened at all has a reference opening `ref` to `τ`'s values. A second
+opening to other values is a collision (`Break`), not an exception to this structure. -/
+structure Committed (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (s : S) (passes : List Pass) (U : Workload)
+    (τ : Trace) (ref : ℕ → ℕ → TileOpening) : Prop where
+  layout : RunLayout passes U τ
+  salt : ∀ p ∈ passes, bytesNat p.salt = saltOf s
+  root : ∀ p ∈ passes, ∀ r ∈ p.records,
+    bytesNat ((p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty) = rootOf r.matmul.weight
+  opened : ∀ pi p tid o g c, passes[pi]? = some p → Accepted p tid o → TileOf p tid U g →
+    τ ((auditTiling 64 64 U.layout).unit g) = some c →
+      Accepted p tid (ref pi tid) ∧ OpensCommitted p tid (ref pi tid) U ((auditTiling 64 64 U.layout).unit g) c
+
+/-- The messages SHA-512 hashes in checking one opening in the tree `d`. -/
+def treeHashed (d : Except String PouwCommit.RowsDomain) (o : LeafOpening) : List ByteArray :=
+  match d with
+  | .ok d => rowsHashed d o
+  | .error _ => []
+
+/-- The messages SHA-512 hashes in checking the opening `o` of tile `tid`: its `A` rows', `B` rows' and leaf's paths, and
+the digest of its words. -/
+def tileHashed (p : Pass) (tid : ℕ) (o : TileOpening) : List ByteArray :=
+  match p.tile? tid with
+  | some (pos, _, _) =>
+    let u := p.records[pos]!.matmul
+    o.a.flatMap (treeHashed (rowsDomain (activationBinding p.salt u.index) u.index u.m HM96 false)) ++
+      o.b.flatMap (treeHashed (rowsDomain (weightBinding u.weight) (-2) u.n HM96 false)) ++
+      treeHashed (transcriptDomain p.salt p.weightsRoot p.count HM96) o.leaf ++ leafHashed p tid o
+  | none => []
+
+/-- Two different messages, one of each list, with one SHA-512 digest. -/
+def Collides (L L' : List ByteArray) : Prop := ∃ x ∈ L, ∃ y ∈ L', x ≠ y ∧ Flock.Sha512.hash x = Flock.Sha512.hash y
+
+/-- **An explicit collision**: a message hashed in checking the prover's opening of some tile collides with one hashed in
+checking the reference opening, or in digesting the committed words. -/
+def Break (passes : List Pass) (opener : ℕ → ℕ → Except String TileOpening) (U : Workload) (τ : Trace)
+    (ref : ℕ → ℕ → TileOpening) : Prop :=
+  ∃ pi p tid o g c, passes[pi]? = some p ∧ opener pi tid = .ok o ∧ TileOf p tid U g ∧
+    τ ((auditTiling 64 64 U.layout).unit g) = some c ∧
+    Collides (tileHashed p tid o) (tileHashed p tid (ref pi tid) ++ commitHashed p tid c)
+
+/-- **A good tile** of the run, at the served semantics (`semH3`) and the inert-work share 1/400: every fixed-operand row
+passes the rules, every ticket and product word on a credited row is the salted product's, the replayed inert work is
+within its bound (`TileGood`), and the record's declaration is consistent with it (`declOK`). -/
+def GoodCell (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) (passes : List Pass) (U : Workload)
+    (τ : Trace) (c : Cell) : Prop :=
+  gOf U.layout c ∈ goodDeclTiles (protocolH3 saltOf rootOf (1 / 400)) (tilesH3 saltOf rootOf (1 / 400)) U H s τ
+    (decOf passes)
+
+/-- The multiply-accumulates a tile's record credits: credited rows times credited columns times the kept width. -/
+def cellMacs (c : Cell) : ℕ := (c.r.credited c.rows c.cols).1.length * (c.r.credited c.rows c.cols).2.length * c.r.kKept
+
+open Classical in
+/-- **The credit claim**: the published number is at most `1 − 1/400` of the multiply-accumulates of the good tiles, a
+quantity of the declared computation. That the prover *spent* them is a statement about its machine (`CostAssumption`). -/
+def CreditClaim (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) (passes : List Pass) (U : Workload)
+    (τ : Trace) (credited : ℕ) : Prop :=
+  (credited : ℚ) ≤ (1 - 1 / 400) *
+    (((cells passes).filter fun c => GoodCell saltOf rootOf H s passes U τ c).map fun c => (cellMacs c : ℚ)).sum
+
+/-- **The cost assumption**, TT_OUT(1/400) per audit tile at the H100 record under rev1 and the served semantics: except
+with probability `(q + N)/2^128`, a prover that spends `T` (one unit is one dense FP8 multiply-accumulate) and asks the
+oracle at most `q` times commits good tiles whose credit is at most `T/(1 − 1/400)`.
+
+**Reported refuted.** `security/lean-audit.json` holds it open and records beside it: "TT_OUT rev1 is refuted by the
+proofs red team's rating". Whatever takes it as a hypothesis is conditional on a statement believed false as it stands. -/
+def CostAssumption [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM : CostModel Q R S) (saltOf : S → List ℕ)
+    (rootOf : ℕ → List ℕ) : Prop :=
+  Assumptions.TTOutTilePearlCH100Rev1 CM (semH3 saltOf rootOf) (1 / 400)
+
+end Verity.Constructions.Pouw
