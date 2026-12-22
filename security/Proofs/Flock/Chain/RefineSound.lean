@@ -14,9 +14,10 @@ decoder premise `Decodes`. This module makes it a theorem about `Flock.verify �
 rounds (`RefineSession.lean`), for every prover `reply` and every first message of the verifier.
 
 1. **Statement.** `Scope` holds what the setting fixes: the statement `t` it sets up, its schedule and
-   levels, its link layout, and that `t` is well formed with unsalted SHA-512 Merkle leaves. `Scope.table`
+   levels, its link layout, and that `t` is well formed; it says nothing of the Merkle leaves. `Scope.table`
    is its `PlainTable`: the statement `stmtOf t`, by the deployed `ofCircuit_fold` and `ofCircuit_extra`.
-2. **Leaves.** The deployed `verify_refines` at the unsalted scheme, and `verify_cap`: the root the prover
+2. **Leaves.** `Unsalted t`, a hypothesis of `decodes` alone: the deployed `verify_refines` at the unsalted
+   scheme (a statement with `hm96-sha512/v1` leaves is `tableCL`'s), and `verify_cap`: the root the prover
    sent before any coin is the cap the proof's paths verify against.
 3. **Coins.** `accepts_out` and `Draws.pr_out`: the live coins are the play's draws, each read once through a
    bijection, so the play has the live session's distribution. The verifier's first message is no draw.
@@ -51,8 +52,7 @@ local instance : Inhabited Dig := ⟨H512 []⟩
 
 /-- **What a setting fixes before the run**: the statement `t` its setup returns with its session, two link
 points of `t`'s width, `t`'s `fast100` schedule with its levels named, the link layout, and that `t` is well
-formed with unsalted SHA-512 Merkle leaves (the scope of `tableC`; a statement with `hm96-sha512/v1` leaves is
-`tableCL`'s). -/
+formed. -/
 structure Scope (s : Setting) (t : Flock.Stmt) (sch : Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level)
     (rest : List Accounting.Level) (ext : ℕ) : Prop where
   setup : Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t)
@@ -63,7 +63,9 @@ structure Scope (s : Setting) (t : Flock.Stmt) (sch : Flock.Schedule) (m k0 : �
   wf : StmtWF t
   regions : RegionsWF t
   layout : (stmtOf t wf (regionsOf t)).LinkLayout PT_LOCAL s.spec.mPts
-  unsalted : ∃ id, t.merkle = MerkleScheme.sha512 id
+
+/-- **The statement's Merkle leaves are unsalted SHA-512**, the scope of `tableC`. -/
+def Unsalted (t : Flock.Stmt) : Prop := ∃ id, t.merkle = MerkleScheme.sha512 id
 
 variable {s : Setting} {t : Flock.Stmt} {sch : Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
   {rest : List Accounting.Level} {ext : ℕ}
@@ -261,11 +263,11 @@ variable {dec : ℕ → ByteArray → List Game.Msg} {one : ℕ → Bool} {fin :
 
 /-- **The decoder is right on verified outcomes**: the deployed transfer's premise (`Decodes`) at the setting's
 table, from the deployed refinement of `Flock.verify` and `TapesDecode`. -/
-theorem decodes (sc : Scope s t sch m k0 l₀ l₁ rest ext) (htape : TapesDecode sc dec one fin) :
+theorem decodes (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hleaf : Unsalted t) (htape : TapesDecode sc dec one fin) :
     Decodes (tableOut H512 enc512) (Verified s t) (·.accepted = true) sc.opens dec one fin capOfRoot sc.rep := by
   intro o hv
   obtain ⟨text, sess, hsess, ⟨hroot, hsize, hwidth, hpts, hstreams⟩, hver⟩ := id hv
-  obtain ⟨msId, hms⟩ := sc.unsalted
+  obtain ⟨msId, hms⟩ := hleaf
   have hext : ∀ sess', Flock.Record.decode s.spec text = .ok sess' →
       ExtraRealizes (Setup.ofCircuit t) sc.statement sess'.points
         (extraClaims sc.statement PT_LOCAL s.spec.mPts (ptsOf s.spec.mPts sess'.points)) := by
@@ -300,14 +302,14 @@ theorem decodes (sc : Scope s t sch m k0 l₀ l₁ rest ext) (htape : TapesDecod
 section AtRun
 
 variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (sc : Scope s t sch m k0 l₀ l₁ rest ext)
-  (htape : TapesDecode sc dec one fin) (prover : Rounds.Reply Ask) (first : Rounds.Message)
+  (hleaf : Unsalted t) (htape : TapesDecode sc dec one fin) (prover : Rounds.Reply Ask) (first : Rounds.Message)
 
 /-- **The table game's strategy the code's prover gives**: the deployed simulation of its play of the live
 table. It sends the cap the prover's root concatenates, follows the prover round by round with the messages
 decoded from each round's bytes, and ends with the openings the proof files hold. -/
 noncomputable def Scope.strategy : Strategy (sc.table.game H512 enc512) :=
   (simTable (tableOut H512 enc512) (Verified s t) (·.accepted = true) sc.opens dg dec one fin capOfRoot (rounds s).length
-    sc.rep (fun _ _ => allInh_repC execArith _ sc.table.S _ sc.table.hm _) (decodes sc htape)).strategy
+    sc.rep (fun _ _ => allInh_repC execArith _ sc.table.S _ sc.table.hm _) (decodes sc hleaf htape)).strategy
     (FlockChain.strategy dg prover s w first)
 
 /-- **Soundness at Core's run.** For every prover and every first message of the verifier, over the uniform live
@@ -315,11 +317,11 @@ coins, Core's run of the rounds is accepted on a table statement no witness sati
 `ε_sound(σ)`, the table's soundness error at the strategy the prover gives. Nothing is added: no bad event. -/
 theorem session_sound (hread : RecordReads dg s w) (hno : ∀ z : Witness sc.table.S.m, ¬ sc.table.S.Satisfies z) :
     Claims.Pr (accepts s prover first) ≤
-      sc.table.soundError H512 enc512 (sc.strategy dg w htape prover first) := by
+      sc.table.soundError H512 enc512 (sc.strategy dg w hleaf htape prover first) := by
   refine (Pr_mono fun ω h => accepts_verified dg w sc hread h).trans ?_
   rw [Draws.pr_out]
   exact live_sound execArith_correct H512 enc512 sc.table (Verified s t) sc.opens dg dec one fin capOfRoot
-    (rounds s).length (decodes sc htape) (FlockChain.strategy dg prover s w first) hno
+    (rounds s).length (decodes sc hleaf htape) (FlockChain.strategy dg prover s w first) hno
 
 /-- **Soundness at Core's run for the executable's statement**: Core's run is accepted while `tb.statement l` has
 no witness with probability at most `ε_sound(σ)`. -/
@@ -327,8 +329,8 @@ theorem session_sound_table (hread : RecordReads dg s w) {tb : Table} (p : Place
     (l : Security.Ports tb.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m))
     (hopen : RowsOpen p l salt) (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) :
     Claims.Pr (accepts s prover first) ≤
-      sc.table.soundError H512 enc512 (sc.strategy dg w htape prover first) :=
-  session_sound dg w sc htape prover first hread fun _ hz => hno ⟨_, p.holds l salt hopen hz⟩
+      sc.table.soundError H512 enc512 (sc.strategy dg w hleaf htape prover first) :=
+  session_sound dg w sc hleaf htape prover first hread fun _ hz => hno ⟨_, p.holds l salt hopen hz⟩
 
 /-- **Core's run of one prover at given coins**, as the extractor reads it: the history, or the error. -/
 def runAt (s : Setting) (first : Rounds.Message) (prover : Rounds.Reply Ask) (ω : Live s) : Except String History :=
@@ -339,31 +341,62 @@ def Accepted (s : Setting) (run : Except String History) : Prop :=
   ∃ h, run = .ok h ∧ h[s.turns.length]?.join = some [true]
 
 open Classical in
-/-- **Knowledge soundness at Core's run, from a simulation.** For a family of provers, if Core's runs are the plays
-of the setting's table game (`Simulates`), then for every prover of the family, over the uniform live coins and a
-uniform seed of `reruns ≥ 1` coin vectors, Core's run is accepted while the extractor returns no witness in `R`
-with probability at most `ε_know(σ, reruns)`. The extractor reruns Core's run against the same prover and the same
-first message, on the seed's coins. The family is indexed by a small type because `Security.KnowledgeSound` takes
-its provers in `Type` and `Rounds.Reply Ask` is in `Type 1`. -/
-theorem session_knowledge_sound {ι : Type} (provers : ι → Rounds.Reply Ask) {W : Type} (R : W → Prop)
+/-- **Knowledge soundness at Core's run, from a simulation.** If Core's runs are the plays of the setting's table
+game (`Simulates`), then for every prover `reply`, over the uniform live coins and a uniform seed of `reruns ≥ 1`
+coin vectors, Core's run is accepted while the extractor returns no witness in `R` with probability at most
+`ε_know(σ, reruns)`. The extractor reruns Core's run against the same prover and the same first message, on the
+seed's coins. -/
+theorem session_knowledge_sound {W : Type} (R : W → Prop)
     (f : Witness sc.table.S.m → W) (hf : ∀ z, sc.table.S.Satisfies z → R (f z))
-    (sim : Simulates (fun i => runAt s first (provers i)) (Accepted s) (sc.table.game H512 enc512)
-      (·.accepted = true)) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := ι) (Seed := Fin reruns → Live s)
-      (fun _ wit => R wit) id (fun i ω _ => runAt s first (provers i) ω) (fun _ run => Accepted s run)
+    (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512) (·.accepted = true)
+      (sc.table.openings H512 enc512)) (reruns : ℕ)
+    (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
+      (fun _ wit => R wit) id (fun prover ω _ => runAt s first prover ω) (fun _ run => Accepted s run)
       (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun i _ ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 (sim.strategy i) reruns) :=
-  knowledge_sound_code execArith_correct H512 enc512 sc.table R f hf (fun i => runAt s first (provers i))
-    (Accepted s) sim reruns hK
+      (fun prover _ ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 (sim.strategy prover) reruns) :=
+  knowledge_sound_code execArith_correct H512 enc512 sc.table R f hf (runAt s first) (Accepted s) sim reruns hK
+
+open Classical in
+/-- **Knowledge soundness at Core's run, as one event of the run.** For every prover `reply` and every first
+message of the verifier: over one uniform draw of the live coins `ω` and of the extractor's `reruns` coin vectors,
+the probability that Core's `Protocol.interact (protocol s)` ends with the verdict one at `ω` AND the extractor's
+answer is not a witness of the executable's statement `tb.statement l` is at most `ε_know(σ, reruns)`. A run that
+throws or leaves no verdict is in the same probability space and counts as not accepted. The extractor is fixed
+before the prover; it reruns Core's run exactly `reruns` times against the same prover and first message. -/
+theorem knowledge_sound_at_run {tb : Table} (p : Placed tb sc.table.S) (l : Security.Ports tb.circuit.Gate 1024)
+    (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m)) (hopen : RowsOpen p l salt)
+    (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512) (·.accepted = true)
+      (sc.table.openings H512 enc512)) (reruns : ℕ)
+    (hK : 1 ≤ reruns) :
+    ∃ extract : (Fin reruns → Live s) → Security.Extractor (Live s) (Except String History) (tb.statement l).Witness,
+      (∀ seed oracle, (extract seed).reruns oracle = reruns) ∧ ∀ prover : Rounds.Reply Ask,
+        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
+            Accepted s (runAt s first prover r.1) ∧
+              ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
+                (tb.statement l).Holds Op.eval wit) ≤
+          sc.table.knowledgeError H512 enc512 (sim.strategy prover) reruns := by
+  obtain ⟨E, hE, h⟩ := session_knowledge_sound sc first (fun wit => (tb.statement l).Holds Op.eval wit)
+    (p.witness l salt) (fun _ hz => p.holds l salt hopen hz) sim reruns hK
+  refine ⟨E (), fun seed oracle => hE () seed oracle, fun prover => ?_⟩
+  have := h prover ()
+  simp only [Security.Sound] at this
+  refine le_of_eq_of_le (congrArg Claims.Pr (funext fun r => propext ?_)) this
+  constructor
+  · rintro ⟨ha, hn⟩
+    exact ⟨ha, fun ⟨w', hw, hr⟩ => hn ⟨w', hw, hr⟩⟩
+  · rintro ⟨ha, hn⟩
+    exact ⟨ha, fun ⟨w', hw, hr⟩ => hn ⟨w', hw, hr⟩⟩
 
 open Classical in
 /-- **Knowledge soundness at Core's run, one extractor for every first message.** The verifier's first message
 is part of the statement, not a coin: it is sent before the prover's root, so the prover's strategy depends on
-it and the extractor's reruns hold it fixed. The prover holds a member of the family for each first message. -/
+it and the extractor's reruns hold it fixed. Provers are a family indexed by a small type, one member for each
+first message, because `KnowledgeSound.family` takes its provers in `Type`. -/
 theorem session_knowledge_sound_family {ι : Type} (provers : ι → Rounds.Reply Ask) {W : Type} (R : W → Prop)
     (f : Witness sc.table.S.m → W) (hf : ∀ z, sc.table.S.Satisfies z → R (f z))
     (sim : ∀ first, Simulates (fun i => runAt s first (provers i)) (Accepted s) (sc.table.game H512 enc512)
-      (·.accepted = true)) (reruns : ℕ) (hK : 1 ≤ reruns) :
+      (·.accepted = true) (sc.table.openings H512 enc512)) (reruns : ℕ) (hK : 1 ≤ reruns) :
     Security.KnowledgeSound (Statement := Rounds.Message) (Prover := Rounds.Message → ι)
       (Seed := Rounds.Message → Fin reruns → Live s) (fun _ wit => R wit) id
       (fun P (c : Rounds.Message → Live s) first => runAt s first (provers (P first)) (c first))
@@ -377,7 +410,8 @@ theorem session_knowledge_sound_family {ι : Type} (provers : ι → Rounds.Repl
   Security.KnowledgeSound.family (Pv := fun _ => ι) (Co := fun _ => Live s) (Sd := fun _ => Fin reruns → Live s)
     (fun _ wit => R wit) (fun first i ω => runAt s first (provers i) ω) (fun _ run => Accepted s run) reruns
     (fun first i ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 ((sim first).strategy i) reruns)
-    fun first => session_knowledge_sound sc first provers R f hf (sim first) reruns hK
+    fun first => knowledge_sound_code execArith_correct H512 enc512 sc.table R f hf
+      (fun i => runAt s first (provers i)) (Accepted s) (sim first) reruns hK
 
 end AtRun
 
