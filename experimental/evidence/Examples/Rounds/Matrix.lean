@@ -8,7 +8,7 @@ import evidence.Constructions.Flock.Frames
 /- Transparent arithmetic and proof frames for one two-by-two matrix product. -/
 namespace Rounds.Examples.Matrix
 open Verity.Matrix
-open Verity hiding Message
+open Verity
 
 def bits (x : UInt8) : Bits 8 := fun j => x.toBitVec.getLsbD j.val
 def data : Store.Data := fun i => bits (UInt8.ofNat (i.val+1))

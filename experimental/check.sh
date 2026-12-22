@@ -21,7 +21,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
 implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
-  verity/protocols/{Encoding,policy/Inference} verity/commitments/Commitment "${rounds[@]}"
+  verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
 legacy=(legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime,Laws,SharingProofs,SPOTProofs,Recursion,Attestation,PoUS,PoUB})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}

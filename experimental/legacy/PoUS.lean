@@ -1,7 +1,7 @@
 import legacy.Attestation
 
 namespace Exchange
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 variable {I : Inputs} {addressBits responseBits : Nat}
 
@@ -9,7 +9,7 @@ variable {I : Inputs} {addressBits responseBits : Nat}
     for each timed read. Only the one-bit report goes to the verifier. -/
 def pous {v : Party} (p attester : Party) (count : Nat)
     (chooseAddress : Fin count → Expr (I attester → Option (Bits addressBits)))
-    (respond : Bits addressBits → I p → Message responseBits)
+    (respond : Bits addressBits → I p → Packed responseBits)
     (verifyResponse : Fin count → Expr (Bits addressBits → Bits responseBits →
       I attester → Bool)) : Build I v Unit := do
   let mut allPassed : Expr (I attester → Bool) := pure fun _ => count > 0

@@ -1,14 +1,6 @@
 # From one program to many circuits
 
-Fix the developer’s prover program **P** before the experiment. On trial w it receives initial bits, then local inputs and addressed messages as the protocol runs. Unroll the instructions actually executed through the period. Write **C(w)** for that circuit and **τ(w)** for its gate values. The verifier sees a separate growing declaration **D** and protocol messages. The verifier need never reconstruct C(w).
-
-```
-             initial bits     new bits and messages in release order
-                  ↓                           ↓
-one P  ───────────────────────→ run on trial w ───→ sent bits
-                                     ↓                   ║
-                          C(w) evaluated on its inputs ──╜
-```
+Fix a prover program $P$ before the experiment. Unroll its executed instructions on run $w$ through the chosen verifier decision. This gives the actual circuit $C_P(w)$ and its gate values $\tau(w)$. The verifier sees the declaration $\hat C$ and the messages released to it.
 
 [Program](Program.lean) gives a bounded mathematical model of a prover with Boolean values and a supplied gate basis. P can read a bit, apply an operation to earlier gates, branch on an earlier bit, send a bit or stop. A bounded loop can be expanded to this syntax. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
 
@@ -17,35 +9,37 @@ one P  ───────────────────────→ 
 | When | Bits available to P |
 |---|---|
 | Before the first round | The public inputs, registered values available here, prior state, private inputs and local random bits supplied to this implementation. |
-| Start of round i, counting from zero | The new external input and local coin bits released for i, in order. |
-| During that round’s sends | Earlier information, including P’s own work. The schedule requests a number of transmissions. P supplies their values. |
-| After every send in that round | Challenges and ordinary messages addressed to P, with their sender. Messages between other parties stay hidden. |
+| Before a reached reply | The messages listed as dependencies, in order. P can reuse its own previous replies. |
+| At that invocation | Any new external inputs and private coins that the experiment supplies at this position. |
+| During a send | P selects every outgoing bit from the gates already available. |
 
-[Computation](../Properties/Computation.lean) reads the packets in the [runtime](../../legacy/Runtime.lean) exchange at the prover’s endpoint. A prover may use all its earlier information across children. The reference message functions read only their explicit dependencies. [Realizes](../Properties/Computation.lean) requires honest delivery, the other parties’ actual functions and matching sends from P through the chosen boundary. Unrolling runs local operations up to the next interaction or halt. Full replay also requires P to halt. A prefix may end with P waiting to send or receive.
+[Replay](../Properties/Computation.lean) uses the same [runtime](../../verity/runtime/Runtime.lean) as the reference parties. A candidate reply replaces the reference prover function. All other parties use their actual functions. The program must reproduce every reached reply using the information available at the time. It can remember earlier inputs across children. If a dependency is absent the invocation is skipped. Other branches continue.
 
-[The proof](Computation.lean) shows that appending later packets, even aborts, leaves the earlier replay unchanged. Two realized prefixes of one run give growing circuits. The [period theorem](Period.lean) counts a positive verdict without a matching replay against a separate allowance. Aborts stay in the trial population.
+For the bit program, an abort is `0`. A message begins with `1`, carries each bit $b$ as `1b`, and ends with `0`. A skipped round emits nothing. The [uniqueness proof](Computation.lean) prevents reassigning bits between adjacent replies. This convention governs replay only. Physical traffic requires separate evidence.
 
-[Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating C(w) on its input gates yields τ(w) and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
+[Realizes](../Properties/Computation.lean) checks a prefix through a decision. Full replay also requires the program to halt. [Lean proves](Computation.lean) that later messages and aborts leave an earlier replay unchanged. Two realized prefixes of the same run give growing circuits. The [period theorem](Period.lean) charges a positive verdict without a matching replay separately. All runs stay in the denominator.
 
-**The experiment supplies provenance and freshness.** A tag alone cannot prove registration, independence or isolation. Before a fresh sample, fix P, earlier local inputs and the entire available history. Vary the sample with the specified distribution, including failed runs. An interactive environment may respond to already released information. Its earlier deliveries must respect the same cut. [The examples](Examples/Program.lean) check that a same-round challenge cannot be echoed, a later reply can echo it, and a setup bit correlated with the future challenge permits a perfect guess. Round order does not by itself specify physical clock ticks.
+[Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating $C_P(w)$ on its input gates yields $\tau(w)$ and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
+
+**The experiment supplies provenance and freshness.** A tag alone cannot prove registration, independence or isolation. Before a fresh sample, fix P, earlier local inputs and the entire available history. Vary the sample with the specified distribution, including failed runs. An interactive environment may respond to already released information. Its earlier deliveries must respect the same cut. [The examples](Examples/Program.lean) check that a program waiting to read a challenge can echo it only after its release. A setup bit correlated with the future challenge still permits a perfect guess. Round order does not by itself specify physical clock ticks.
 
 ## Where accounting changes
 
 Take a private selector b. If b is zero, P computes XOR(1,1). If b is one, P computes AND(1,1). Each run has one primitive, the same operand wires and values, and one output. The output is b. The selected operation carries information absent from the operand wires of either realized path. [control_matters](Examples/Program.lean) disproves determination by those operands. If the selector arrived on an already recorded link, that record can suffice. Charging again for the branch would overstate the information.
 
-| Claim | What survives variation of C | What needs an additional argument |
+| Claim | What survives variation of $C_P$ | What needs an additional argument |
 |---|---|---|
 | Timing and SPOT | Earlier transmissions are fixed for one P and a common input prefix. | Bind the candidate declaration before sampling. Sample with the required freshness. A later choice of circuit cannot retroactively fix a candidate. |
-| Compute and PoUW | Count the executed primitives in each realized path. Check the sampled equations in D. | Bound the cost of a single reconstruction across inputs. Fixed sources for the credited values suffice. A [correct send whose source changes](WORK.md) can lose the whole saving. |
-| Storage and bandwidth | A legal pebbling bounds retained copies and actual moves in a run. | Compare alternative probes from the same earlier state. The old proof that reuses one list of gate addresses across probes requires fixed wiring. Bound later addressing, routing and control through what the receiver can observe. |
+| Compute and PoUW | Count the executed primitives in each realized path. Check the sampled equations in $\hat C$. | Bound the cost of a single reconstruction across inputs. Fixed sources for the credited values suffice. A [correct send whose source changes](WORK.md) can lose the whole saving. |
+| Storage and bandwidth | A legal pebbling bounds retained copies and actual moves in a run. | Compare alternative probes from the same earlier state. Reusing one list of gate addresses across probes requires fixed wiring. Bound later addressing, routing and control through what the receiver can observe. |
 | Network | The named, fully mediated port still constrains the actual frame stream under the attester and placement hypotheses. | Bound what the receiver can infer beyond that stream, including retained state, local inputs, control and other channels. |
-| Joint learning | Count possible observations jointly over the whole trial population. | A common rule must recover the replies, and given the store, the predictor. A successful predictor chosen independently on each run could already contain the answer. |
+| Joint learning | Count possible observations jointly over the whole family of runs. | A common rule must recover the replies, and given the store, the predictor. A successful predictor chosen independently on each run could already contain the answer. |
 
 Keep a single placement and copy schedule for all claims about a given run. The physical model still has to justify tick assignments against release times and count the cost of control or include it in hardware feasibility. A fixed unrolling with explicit selectors is also valid when that is the appropriate implementation.
 
 ## The adaptive matrix result
 
-[Learning.adaptive](Training/Adaptive.lean) allows a different circuit, placement and copy schedule per trial. It assumes that every counted trial meets [the joint requirements](Accounting/Enforced.lean). The [channel bound](Accounting/Receiver.lean) gives at most 2²⁰² distinct delivery histories of 256 bits each. Applying this to one prover requires both a realization of the exchange and justification of those requirements.
+[Learning.adaptive](Training/Adaptive.lean) allows a different circuit, placement and copy schedule per run. It assumes that every counted trial meets [the joint requirements](Accounting/Enforced.lean). The [channel bound](Accounting/Receiver.lean) gives at most 2²⁰² distinct delivery histories of 256 bits each. Applying this to one prover requires both a realization of the exchange and justification of those requirements.
 
 Let Z be additional information with at most K possibilities. Require that equal frames and Z imply equal five-byte replies, and, for the same store, equal predictors. These two implications specify what the hardware model must justify. They allow arbitrary internal variation that has no additional observable effect.
 

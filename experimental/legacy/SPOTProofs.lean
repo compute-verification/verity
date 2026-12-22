@@ -1,7 +1,7 @@
 import legacy.Laws
 import legacy.SPOT
 import legacy.Runtime
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 
 namespace Exchange.Legacy
@@ -10,7 +10,7 @@ open Exchange
 /-- The proof request uses the stage-one challenge, the intervening
     commitment and the stage-two challenge from one transcript. -/
 def SPOT {I : Exchange.Inputs} {S : Type} {a n b : Nat} {v : Party} (sender : Party)
-    (commit : Expr (Bits a → I sender → Message n))
+    (commit : Expr (Bits a → I sender → Packed n))
     (derive : Expr (Bits a → Bits n → Bits b → Option S))
     (prior : Exchange.Builder I v) : Prop :=
   let (request,p) := (spot sender a b commit derive).run prior
@@ -31,7 +31,7 @@ namespace Exchange.Legacy
 open Exchange
 
 theorem spot_order {I : Exchange.Inputs} {S : Type} {a n b : Nat} {v : Party} (sender : Party)
-    (commit : Expr (Bits a → I sender → Message n))
+    (commit : Expr (Bits a → I sender → Packed n))
     (derive : Expr (Bits a → Bits n → Bits b → Option S))
     (prior : Exchange.Builder I v) : SPOT sender commit derive prior := by
   change _ ∧ _ ∧ ((derive.needs ++ [_]) ++ [_]) ++ [_] = _ ∧ _

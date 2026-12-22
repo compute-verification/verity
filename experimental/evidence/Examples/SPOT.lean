@@ -41,7 +41,7 @@ def statement := block.compose (commitments 2) (m := 2) id (by decide) (by
 -- The proof system sees a circuit and public outputs. Disclose the
 -- witness for testing. No knowledge of sampling, salts or commitments.
 def transparent {I : Inputs} (c : CircuitDescription Op) (expected : Expr (Option (Bits c.outputCount)))
-    (witness : Expr (I prover → Message c.size)) : Script I Unit := do
+    (witness : Expr (I prover → Packed c.size)) : Script I Unit := do
   let x ← publish witness
   check ((fun y w _ => y.any fun out =>
     List.ofFn (c.evaluate eval w ∘ c.output) == List.ofFn out) <$> expected <*> x)

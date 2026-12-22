@@ -6,6 +6,8 @@ Fix a family $E$ of inputs. In a salt experiment, hold the data, initial state a
 
 For each required position i, the actual source at that position must exist and carry $\hat Z_i(w)$. [Materialized](../Definitions/Correspondence.lean) expresses this for a single run. The construction must identify the positions independently of the bit values. Choosing between a constant zero and a constant one after seeing the answer would be vacuous.
 
+For a commitment, [Produced](../Definitions/Protocols/Commitment.lean) names the actual block, its input sources and the gates carrying the observed receipt. This relation permits other inputs to the block. It gives no lower bound on the cost of the commitment function by itself. With the same sources across the family, [correspondence](Protocols/Commitment.lean) supplies both the input positions and the receipt bits for one joint calculation.
+
 For a hash, use the ordered data inputs of an actual query in $C_P$. [Pearl+](#from-the-run-commitment-to-actual-inputs) separates two questions. Did anyone hash these bytes by the deadline? Did the prover supply them on the devices in scope?
 
 In the transparent reference, each of 16 frames contains eight value bits followed by eight blinding bits. [Requirements.materialized](Accounting/Enforced.lean) takes positions 0–7 of the actual deliveries at ticks start + 2j. [Port.already_inputs](Examples/Realized.lean) proves these 128 functions can all be primary inputs. This relation alone gives no positive lower bound on fresh work.
@@ -25,6 +27,8 @@ On one fixed circuit, select a block S containing the producers. Supply the valu
     R ⟶[eval, E, c, 0] Z   where c counts the computed gates in S.
 
 [Accounting.producers](Accounting/Compute/Block.lean) constructs this circuit by keeping S and replacing incoming dependencies with inputs. [Accounting.work_lower_bound](Accounting/Compute/Block.lean) transfers an independently established lower bound on c to actual work in S. Changing the allowed inputs changes the claim. In particular, if R already supplies Z, a zero-cost projection suffices.
+
+With a legal pebbling, [resources_of_materialization](Accounting/Tradeoff.lean) also allows incoming bits as a second resource. The same argument gives a work bound when imports are capped and a traffic bound when the deadline caps work.
 
 The price is joint. [SharedWork.tuple_cost](Examples/SharedWork.lean) proves the minimum for eight nominated positions is exactly two Boolean gates. All four positions in each period share one XOR. Adding eight independent costs would overcount by a factor of four.
 

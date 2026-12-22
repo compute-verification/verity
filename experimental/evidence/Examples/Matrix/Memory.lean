@@ -40,7 +40,7 @@ def position (q : Bits 1) : Fin 2 := if q 0 then 1 else 0
 /-- Two positions, each covering four bytes. The seed can reverse their order. -/
 def plan (s : Bits 8) (p : Fin 2) : Fin 2 := if s 0 then 1 - p else p
 
-def opening (d : Data) (g : Fin 2) : Message 32 :=
+def opening (d : Data) (g : Fin 2) : Packed 32 :=
   pack (n := 4) (w := 8) fun j => Vector.ofFn (d (block g j))
 
 private def signed (b : Bits 8) : Int :=
@@ -62,7 +62,7 @@ def receipt (s : Bits 8) (g : Fin 2) (v : Bits 32) : Vector Bool 73 :=
   Vector.ofFn fun i => if h : i.val < 8 then s ⟨_,h⟩
     else if i.val = 8 then g == 1 else rows.get ⟨i.val - 9, by omega⟩
 
-def receipts (d : Data) (s : Bits 8) : Message 146 :=
+def receipts (d : Data) (s : Bits 8) : Packed 146 :=
   pack (n := 2) (w := 73) fun p =>
     let g := plan s p
     receipt s g (opening d g).get

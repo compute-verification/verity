@@ -1,7 +1,7 @@
 import legacy.Spec
 
 namespace Exchange
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 variable {I : Inputs} {v : Party}
 
@@ -36,7 +36,7 @@ def build (body : Build I v Unit) : Protocol I v := (buildWith body).2
 
 /-- Send one message to the party making the decision, add its check,
     and return the same reference for any later use. -/
-def checkedMessage {n : Nat} (sender : Party) (make : Expr (I sender → Message n))
+def checkedMessage {n : Nat} (sender : Party) (make : Expr (I sender → Packed n))
     (verify : Expr (Bits n → I v → Bool)) : Build I v (Expr (Bits n)) := do
   let sent ← message sender [v] make
   check (verify <*> sent)

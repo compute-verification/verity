@@ -1,7 +1,7 @@
 import legacy.Local
 
 namespace Exchange
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 /-- A transport supplies authenticated, invocation-scoped batches for this
     party. On deadline it returns the available subset. Only the transport
