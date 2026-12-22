@@ -6,7 +6,7 @@ import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 /-!
 # From the table game to the verifier that runs
 
-The theorems of this chain are about one table's compiled game under a leaf scheme (`PlainTable.game`, the
+The theorems of `Table/` are about one table's compiled game under a leaf scheme (`PlainTable.game`, the
 deployed `tableCL`). The verifier that runs is `Flock.verify spec tabs record proofs`, on a session a
 prover writes against live coins.
 
@@ -16,8 +16,7 @@ prover writes against live coins.
   for the executable `Flock.verify … = .ok ()` on the session directory written from it.
 * **`live_sound`**: against any live prover, the code accepts a table statement no witness satisfies with
   probability at most `ε_sound` of the simulated game prover (`Refine.simTable`), given `Refine.Decodes`.
-  No event is added: the simulation loses nothing. `live_sound_table` is the same for the executable's
-  statement `t.statement l` (`Statement/Executable.lean`).
+  No event is added: the simulation loses nothing.
 * **`Decodes`** is the hypothesis here and is deterministic: on every outcome the code accepts, each
   rep's game runs on the tape decoded from its stream and its proof file, and the game's verdict on those
   runs holds, with the openings and salts the proof files decode to. At Core's run it is a theorem for hm96
@@ -86,23 +85,5 @@ theorem live_sound {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E
   refine (ENNReal.toReal_mono hfin hle).trans ?_
   refine le_of_eq_of_le (Verity.Game.prob_toReal _ _ σ) ?_
   exact (sound hA H E Lf I σ).expect_le hno
-
-open Classical in
-/-- **Soundness at the code for the executable's statement**: the code accepts while `t.statement l` has no
-witness with probability at most `ε_sound` of the simulated prover. -/
-theorem live_sound_table {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
-    (Lf : Merkle.Leaf (List 𝔽) Sl D H) (I : PlainTable A) (pL : LiveOut I.mPts → Prop)
-    (opn : Array ByteArray → Opens 𝔽 D × Salts Sl) (dg : ByteArray → ByteArray)
-    (dec : ℕ → ByteArray → List FlockSoundness.Game.Msg) (one : ℕ → Bool)
-    (fin : Fin 2 → Array ByteArray → List FlockSoundness.Game.Msg) (capOf : ByteArray → Cap D) (N : ℕ)
-    (hdec : Decodes (tableOut H E Lf) pL (·.accepted = true) opn dec one fin capOf
-      (fun pts (r : Fin 2) => repC (D := D) A r.val I.S I.sch I.hm (extraClaims I.S I.ptLocal I.mPts pts)))
-    (Pr : Strategy (liveTable dg I.mPts N)) {t : Table} (p : Placed t I.S)
-    (l : Security.Ports t.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m))
-    (hopen : RowsOpen p l salt) (hno : ¬∃ w, (t.statement l).Holds Op.eval w) :
-    (prob pL (liveTable dg I.mPts N) Pr).toReal ≤
-      I.soundError H E Lf ((simTable (tableOut H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N _
-        (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec).strategy Pr) :=
-  live_sound hA H E Lf I pL opn dg dec one fin capOf N hdec Pr fun _ hz => hno ⟨_, p.holds l salt hopen hz⟩
 
 end FlockArgument

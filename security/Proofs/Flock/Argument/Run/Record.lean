@@ -12,7 +12,7 @@ holds, the record `record s` writes from their bytes decodes only to a session t
 the writer, the canonical JSON round trip and `Record.decode`, with no hash assumption, for a setting of one table
 whose sample is a printable value (`Good`: every object a well-formed tree, every number an integer).
 
-* **`wire`**: the bits of a coin as field elements. An element is sixteen bytes, least significant byte and bit
+* **`recordWire`**: the bits of a coin as field elements. An element is sixteen bytes, least significant byte and bit
   first; the record writes its hexadecimal digits from the most significant one, and `Record.decode` reads those.
 * **`recordL`**: the record as a value, with `record s` its canonical text (`record_eq`).
 * **`read_fields`**, **`read_root`**, **`read_pts`**, **`read_stream`**: what `Record.decode` reads of that text
@@ -80,8 +80,6 @@ noncomputable def element : (Fin 128 → Bool) ≃ 𝔽 :=
     rw [card_F]
     simp⟩)
 
-theorem element_apply (c : Fin 128 → Bool) : element c = elementOf c := rfl
-
 /-- Bit `128 i + j` of `128 n` bits is bit `j` of element `i`. -/
 def blocks (n : ℕ) : (Fin (128 * n) → Bool) ≃ (Fin n → Fin 128 → Bool) :=
   (Equiv.arrowCongr ((finProdFinEquiv (m := n) (n := 128)).trans (finCongr (Nat.mul_comm n 128))).symm
@@ -112,18 +110,18 @@ theorem elements_apply (n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
 
 /-- **The record's wire**: element `i` of a round's coins is bits `128 i` to `128 i + 127`, and coordinate `t` of
 link point `k` is element `mPts k + t` of the link coin. -/
-noncomputable def wire (mPts : ℕ) : Wire mPts where
+noncomputable def recordWire (mPts : ℕ) : Wire mPts where
   coins := elements
   point := (elements (2 * mPts)).trans
     ((Equiv.arrowCongr (finProdFinEquiv (m := 2) (n := mPts)).symm (Equiv.refl 𝔽)).trans
       (Equiv.curry (Fin 2) (Fin mPts) 𝔽))
 
 theorem wire_coins (mPts n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
-    (wire mPts).coins n c i = elementOf fun j => c ⟨128 * i.val + j.val, by omega⟩ :=
+    (recordWire mPts).coins n c i = elementOf fun j => c ⟨128 * i.val + j.val, by omega⟩ :=
   elements_apply n c i
 
 theorem wire_point (mPts : ℕ) (c : Fin (128 * (2 * mPts)) → Bool) (k : Fin 2) (t : Fin mPts) :
-    (wire mPts).point c k t =
+    (recordWire mPts).point c k t =
       elementOf fun j => c ⟨128 * (mPts * k.val + t.val) + j.val, point_bound k.isLt t.isLt j.isLt⟩ := by
   show elements (2 * mPts) c (finProdFinEquiv (k, t)) = _
   rw [elements_apply]
@@ -493,7 +491,7 @@ theorem read_pts {get : ℕ → Option Message} {msg : Message} {B : ByteArray} 
     (hg : get 3 = some msg) (hB : toBytes msg = some B) (hsz : ∀ p ∈ sess.points.toList, p.size = s.spec.mPts)
     (hpoints : sess.points = #[elems (B.extract 0 (16 * s.spec.mPts)),
       elems (B.extract (16 * s.spec.mPts) (2 * (16 * s.spec.mPts)))]) :
-    ptsOf s.spec.mPts sess.points = (wire s.spec.mPts).point (bitsOf (get 3)) := by
+    ptsOf s.spec.mPts sess.points = (recordWire s.spec.mPts).point (bitsOf (get 3)) := by
   have h0 := hsz (elems (B.extract 0 (16 * s.spec.mPts))) (by rw [hpoints]; simp)
   have h1 := hsz (elems (B.extract (16 * s.spec.mPts) (2 * (16 * s.spec.mPts)))) (by rw [hpoints]; simp)
   rw [elems_size, ByteArray.size_extract] at h0 h1
@@ -529,7 +527,7 @@ theorem read_round {get : ℕ → Option Message} {messages : List Message} {m :
     (hr : Same (.mkObj (roundL s m.toArray q k n)) r) (hf : RoundFields r rd.n rd.coins rd.bytes)
     (hsha : ∀ b, rd.bytes = some b → rd.sha = s.spec.dg b) (hwf : rd.coins.size = rd.n) :
     rd = roundOf s.spec.dg (bytesOf (get (s.schedule.place q k))) n
-      ((wire s.spec.mPts).coins n (bitsOf (get (s.schedule.place q k + 1)))) := by
+      ((recordWire s.spec.mPts).coins n (bitsOf (get (s.schedule.place q k + 1)))) := by
   obtain ⟨hn, ⟨cs, hcs, hcoins⟩, -, hmsg⟩ := hf
   have gK : ∀ {key v}, (key, v) ∈ roundL s m.toArray q k n →
       (Json.mkObj (roundL s m.toArray q k n)).getObjVal? key = .ok v :=
@@ -588,7 +586,7 @@ theorem read_stream {get : ℕ → Option Message} {messages : List Message} {m 
     {q : ℕ} (hq : q < 2) {x : Json} {y : StreamRec} (hx : Same (.mkObj (streamL s m.toArray q)) x)
     (hd : DecStream s.spec x y) (hwf : RoundsWF y.rounds) :
     y.name = toString s.profile.files.tags.table ++ toString "/rep" ++ toString q ∧
-      y.rounds.toList = repRounds s.spec.dg (wire s.spec.mPts) get s.schedule.plan
+      y.rounds.toList = repRounds s.spec.dg (recordWire s.spec.mPts) get s.schedule.plan
         (5 + 2 * (q * s.schedule.plan.length)) := by
   obtain ⟨hname, rs, hrs, hrd⟩ := hd
   have gS : ∀ {key v}, (key, v) ∈ streamL s m.toArray q →
@@ -626,7 +624,7 @@ theorem read_stream {get : ℕ → Option Message} {messages : List Message} {m 
 /-- **The record reads back** at the record's wire and digest: `RecordReads`, for a setting of one table whose
 sample is a printable value. -/
 theorem recordReads (hgood : Good s.sample) (htab : s.spec.tables = #[s.profile.files.tags.table]) :
-    RecordReads s.spec.dg s (wire s.spec.mPts) := by
+    RecordReads s.spec.dg s (recordWire s.spec.mPts) := by
   intro get messages m proofs text sess arrived whole written decoded
   obtain ⟨l, recs, ps, hls, hroot, hps, hpts, hrsz, hrs, hstr⟩ := read_fields hgood written decoded
   have hlenT := turns_len (s := s)
@@ -639,7 +637,7 @@ theorem recordReads (hgood : Good s.sample) (htab : s.spec.tables = #[s.profile.
   simp only [Array.length_toList] at hslen
   have hst : ∀ q (hq : q < 2), sess.streams[q]!.name =
       toString s.profile.files.tags.table ++ toString "/rep" ++ toString q ∧
-      sess.streams[q]!.rounds.toList = repRounds s.spec.dg (wire s.spec.mPts) get s.schedule.plan
+      sess.streams[q]!.rounds.toList = repRounds s.spec.dg (recordWire s.spec.mPts) get s.schedule.plan
         (5 + 2 * (q * s.schedule.plan.length)) := fun q hq =>
     read_stream arrived whole hq (hrs q hq (by omega)) (forall₂_getElem hstr (by omega))
       (hwf _ (by
@@ -657,8 +655,8 @@ theorem recordReads (hgood : Good s.sample) (htab : s.spec.tables = #[s.profile.
     have hrounds := (hst i (by omega)).2
     rw [getElem!_pos sess.streams i hi] at hrounds
     rw [hrounds]
-    show _ = pick ((readRounds s.spec.dg (wire s.spec.mPts) get (rounds s) 5 ([], [])).1,
-      (readRounds s.spec.dg (wire s.spec.mPts) get (rounds s) 5 ([], [])).2) r
+    show _ = pick ((readRounds s.spec.dg (recordWire s.spec.mPts) get (rounds s) 5 ([], [])).1,
+      (readRounds s.spec.dg (recordWire s.spec.mPts) get (rounds s) 5 ([], [])).2) r
     rw [readRounds_session]
     obtain ⟨r, hr⟩ := r
     subst hir

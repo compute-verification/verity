@@ -28,20 +28,6 @@ open Verity.Flock.Argument (Table table)
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
   {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {d : Lean.Json}
 
-/-- **The statement's header names the sample it was set up at.** -/
-theorem setupHidden_unit_draw
-    (h : Stmt.setupHidden tags cf pf coins tables (some d) partition program = .ok st) :
-    st.pub.header.getObjVal? "unit_draw" = .ok d := by
-  obtain ⟨pop, hl, hd⟩ := HiddenExec.setupHidden_sampled h
-  unfold HmOut.loadPublic at hl
-  obtain ⟨pub, hpub, hl⟩ := except_bind_ok hl
-  have hpp : pop = pub := by
-    dsimp only at hl
-    repeat' split at hl
-    all_goals first | exact (Except.ok.inj hl).symm | cases hl
-  subst hpp
-  exact FlockComplete.JsonRT.unitSample_of hpub hd
-
 theorem read_of_table {st : Stmt} {t : Table} (h : table st = .ok t) : Table.read st = .ok t := by
   unfold table at h
   obtain ⟨r, hr, h⟩ := except_bind_ok h

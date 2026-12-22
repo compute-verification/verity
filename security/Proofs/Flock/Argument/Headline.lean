@@ -162,7 +162,7 @@ theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
 /-- **The table game's strategy a prover of Core's run gives**, at the record's own wire and digest. -/
 noncomputable def strategy (prover : Rounds.Reply Ask) (first : Message) :
     Game.Strategy (P.scope.table.game H512 enc512 leaf512) :=
-  P.scope.strategy s.spec.dg (wire s.spec.mPts) P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first
+  P.scope.strategy s.spec.dg (recordWire s.spec.mPts) P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first
 
 /-- **Soundness at Core's run, from the executable's accepts.** For every prover and every first message, over
 the uniform live coins, Core's run is accepted while the executable's statement `tb.statement l` has no
@@ -184,7 +184,7 @@ noncomputable def simulates
     (hgood : Claims.Json.Good s.sample) (first : Message) :
     Simulates (runAt s first) (Accepted s) (P.scope.table.game H512 enc512 leaf512) (·.accepted = true)
       (P.scope.table.openings H512 enc512 leaf512) :=
-  FlockArgument.simulates s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs first hplan
+  FlockArgument.simulates s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs first hplan
     (recordReads hgood P.tables) P.hm96 (tapesDecode P.scope P.hm96 P.retain)
 
 open Classical in
@@ -204,7 +204,7 @@ theorem knowledge_sound
               ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
                 (tb.statement l).Holds Op.eval wit) ≤
           P.scope.table.knowledgeError H512 enc512 leaf512
-            (tablePlay s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs prover first hplan).strategy reruns := by
+            (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs prover first hplan).strategy reruns := by
   obtain ⟨salt, hopen⟩ := P.opens
   exact knowledge_sound_at_setting P.scope first hplan hgood P.tables P.hm96 P.retain P.placed l salt hopen
     reruns hK
@@ -226,7 +226,7 @@ theorem knowledge_sound_family
             ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
               @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
           P.scope.table.knowledgeError H512 enc512 leaf512
-            (tablePlay s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy
+            (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy
             reruns) := by
   obtain ⟨salt, hopen⟩ := P.opens
   exact knowledge_sound_family_at_setting P.scope hplan hgood P.tables P.hm96 P.retain _
@@ -366,7 +366,7 @@ theorem knowledge_sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Le
                     ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
                       @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
                   P.scope.table.knowledgeError H512 enc512 leaf512
-                    (tablePlay s.spec.dg (wire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
+                    (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
                       (P.scope.plan_of_setting h ha)).strategy reruns) := by
   obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun ha reruns hK =>

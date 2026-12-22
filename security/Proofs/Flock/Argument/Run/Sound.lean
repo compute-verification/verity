@@ -10,7 +10,7 @@ import Proofs.Flock.Soundness.Instance
 /-!
 # Soundness of the code at Core's run
 
-`live_sound` (`Code.lean`) bounds the code's verdict on the deployed live session `liveTable`, given the
+`live_sound` (`Run/Live.lean`) bounds the code's verdict on the deployed live session `liveTable`, given the
 decoder premise `Decodes`. This module makes it a theorem about `Flock.verify … = .ok ()` in a run of Core's
 rounds (`Run/Session.lean`), for every prover `reply` and every first message of the verifier.
 
@@ -331,23 +331,6 @@ theorem session_sound (hread : RecordReads dg s w) (hno : ∀ z : Witness sc.tab
   rw [Draws.pr_out]
   exact live_sound execArith_correct H512 enc512 leaf512 sc.table (Verified s t) sc.opens dg dec one fin capOfRoot
     (rounds s).length (decodes sc hleaf htape) (FlockArgument.strategy dg prover s w first) hno
-
-/-- **Soundness at Core's run for the executable's statement**: Core's run is accepted while `tb.statement l` has
-no witness with probability at most `ε_sound(σ)`. -/
-theorem session_sound_table (hread : RecordReads dg s w) {tb : Table} (p : Placed tb sc.table.S)
-    (l : Security.Ports tb.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m))
-    (hopen : RowsOpen p l salt) (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) :
-    Claims.Pr (accepts s prover first) ≤
-      sc.table.soundError H512 enc512 leaf512 (sc.strategy dg w hleaf htape prover first) :=
-  session_sound dg w sc hleaf htape prover first hread fun _ hz => hno ⟨_, p.holds l salt hopen hz⟩
-
-/-- **Core's run of one prover at given coins**, as the extractor reads it: the history, or the error. -/
-def runAt (s : Setting) (first : Rounds.Message) (prover : Rounds.Reply Ask) (ω : Live s) : Except String History :=
-  Protocol.interact (protocol s) (live s prover first ω)
-
-/-- Core's run ended with the verdict one. -/
-def Accepted (s : Setting) (run : Except String History) : Prop :=
-  ∃ h, run = .ok h ∧ h[s.schedule.turns.length]?.join = some [true]
 
 open Classical in
 /-- **Knowledge soundness at Core's run, from a simulation.** If Core's runs are the plays of the setting's table

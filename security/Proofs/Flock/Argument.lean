@@ -4,6 +4,8 @@ import Proofs.Flock.Argument.Table.Sound
 import Proofs.Flock.Argument.Table.Knowledge
 import Proofs.Flock.Argument.Table.Family
 import Proofs.Flock.Argument.Table.Collisions
+import Proofs.Flock.Argument.Table.Path
+import Proofs.Flock.Argument.Table.Numbers
 import Proofs.Flock.Argument.Run.Live
 import Proofs.Flock.Argument.Run.Coins
 import Proofs.Flock.Argument.Run.GameCoins
@@ -16,9 +18,6 @@ import Proofs.Flock.Argument.Run.Simulate
 import Proofs.Flock.Argument.Run.Decode
 import Proofs.Flock.Argument.Run.Record
 import Proofs.Flock.Argument.Run.Headline
-import Proofs.Flock.Argument.Complete.Reply
-import Proofs.Flock.Argument.Complete.Run
-import Proofs.Flock.Argument.Table.Path
 import Proofs.Flock.Argument.Statement.Executable
 import Proofs.Flock.Argument.Statement.Placement
 import Proofs.Flock.Argument.Statement.Setup
@@ -28,9 +27,50 @@ import Proofs.Flock.Argument.Statement.Sample
 import Proofs.Flock.Argument.Statement.Rows
 import Proofs.Flock.Argument.Statement.Output
 import Proofs.Flock.Argument.Statement.Plain
-import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Statement.Registered
-import Proofs.Flock.Argument.Table.Numbers
-
+import Proofs.Flock.Argument.Complete.Reply
+import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Argument.Complete.Frames
 import Proofs.Flock.Argument.Complete.Setup
+import Proofs.Flock.Argument.Headline
+
+/-!
+# Flock at Core's run: the reader's map
+
+What is proved about the plain Flock argument as Core's rounds run it (`Rounds.Protocol.interact` on
+`Session.protocol`), from the table game up to the setting `Session.setting` builds.
+
+* `Table/`: one compiled table game under a leaf scheme. Its soundness, its extractor and knowledge soundness,
+  one extractor for a family of statements, and the errors' numbers at the deployed schedule.
+* `Run/`: Core's run is a play of that game. The live coins as the game's coins, the record written from the
+  run's messages read back, the retained rounds decoded, the strategy that follows a prover, and from them
+  soundness and knowledge soundness at Core's run for a setting in scope (`Run/Headline.lean`).
+* `Statement/`: the executable's statement. `Plain.setup`'s accept gives the table and ports the executable
+  reads (`Statement.table`, `Table.ports`), placed in the table game's statement with rows that open, and the
+  table the verifier sets up for a selected child of a registration.
+* `Complete/`: the honest prover of the game through the simulation, and the honest reply function of Core's
+  rounds. **Completeness at Core's run is open**: `RunComplete` (`Complete/Run.lean`) is its statement and
+  `Complete/Reply.lean` says what a proof crosses.
+* `Headline.lean`: the theorems a reader starts from, below.
+* `TwoStage.lean`: two-stage SPOT over Flock at Core's run. It is a root of its own, since it imports Core's
+  SPOT and cannot import the modules above that reach the deployed `Verity.SamplingDesign`.
+
+The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
+
+* `sound_of_setting`: Core's run is accepted on a statement with no witness with probability at most the table
+  game's `soundError`. It takes the plain circuit profile's tag class (`PlainTags`), one table
+  (`count ≤ 1`) and a printable sample (`Claims.Json.Good`; `good_subset` for a sample `Plain.subset` writes,
+  and `sound_of_subset_setting` drops it for a sample that decodes as a subset).
+* `knowledge_sound_of_setting`: `Security.KnowledgeSound` at Core's run with the table game's `knowledgeError`.
+  It takes the same three, `reruns ≥ 1`, and `PlanAgrees`, a decidable fact of the statement's shape
+  (`planAgrees_25_22_8` is one).
+* `instance_of_setting`: every field `Instance` (`TwoStage.lean`) asks of one selected statement, under the
+  same three, with the simulation under `PlanAgrees`.
+* `Premises.selects` (`Statement/Registered.lean`): every field of `Selects` (`TwoStage.lean`) for the setting
+  the verifier sets up for a selected child. It takes that the registration's filler is 128 bytes.
+* `two_stage_table` (`TwoStage.lean`): SPOT's two-stage bound over Flock at a registered table whose layout the
+  verifier accepts and checks, of sixteen pairs. It takes the instances and `Selects` as hypotheses, which the
+  two theorems above prove in the environment it cannot import.
+
+No headline takes a hypothesis on the circuit, a hash or a codec: collisions enter through the errors' terms.
+-/

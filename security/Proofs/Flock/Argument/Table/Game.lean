@@ -3,7 +3,7 @@ import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 /-!
 # One compiled plain Flock table
 
-`PlainTable A` holds what every theorem of this chain takes of one table: its statement, its schedule at
+`PlainTable A` holds what every theorem of this directory takes of one table: its statement, its schedule at
 `fast100`, and its link layout. `game` is its compiled game under a leaf scheme `Lf` (`tableCL`): the prover opens
 each sampled row with a salt, and a path verifies from the row's leaf under that salt. `soundError` and
 `knowledgeError` are its two errors at a prover `σ`:

@@ -28,7 +28,7 @@ The session is the one the setting was set up with: `s.spec` and its one stateme
 (`Plain.setup s.profile s.sample = .ok (s.spec, t)`).
 
 **Completeness of the executable's statement class at Core's run is open.** It is the statement
-`RunComplete s valid (honestReply H s t) first δ` (`Honest.lean`), from which `complete_run` gives the table
+`RunComplete s valid (honestReply H s t) first δ` (`Complete/Run.lean`), from which `complete_run` gives the table
 game's. The deployed completeness theorem `FlockComplete.Replay.complete_plain_json` (the deployed plain
 verifier accepts the reference prover except with probability `|outer coins| / 2^128`, two repetitions of
 `m − 13` per table) does not give it: it is for seed coins. The deployed plain setup `setupOf false` sets up at `Coins.seed`, so its session has no keyed coin tree

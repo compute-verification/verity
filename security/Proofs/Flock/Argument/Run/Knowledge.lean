@@ -4,8 +4,8 @@ import Proofs.Flock.Argument.Table.Knowledge
 /-!
 # Knowledge soundness at the code: the game's play read off the code's run
 
-Soundness at the code compares two probabilities (`Code.lean`). Knowledge soundness reruns the prover:
-the extractor of `Knowledge.lean` reads the outputs of `K` reruns of the game's strategy, and at the code its
+Soundness at the code compares two probabilities (`Run/Live.lean`). Knowledge soundness reruns the prover:
+the extractor of `Table/Knowledge.lean` reads the outputs of `K` reruns of the game's strategy, and at the code its
 reruns are reruns of the code against the code's prover. So the game's play must be read off the code's run,
 run by run, on every run, accepted or not.
 

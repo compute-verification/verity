@@ -24,7 +24,13 @@ drawn apart: each selected statement's run reads its own.
 
 This module is a root of its own, outside `Proofs.Flock.Argument`: the deployed tree's `Verity.SamplingDesign`
 (`Definitions.Core.Draw`) and Core's (`verity.protocols.proof.Sampling`) share a name, so a module importing Core's
-SPOT cannot import the chain's modules that reach the deployed one (`Collisions`, `Complete`, `PlacedSetup`).
+SPOT cannot import the modules that reach the deployed one (`Table/Collisions.lean`, `Complete/`,
+`Statement/Setup.lean`, and with it `Headline.lean` and `Statement/Registered.lean`).
+
+In one environment, after renaming one of the two `Verity.SamplingDesign`, `instance_of_setting` fills `Instance`
+and `Premises.selects` fills `Selects` for the settings the verifier sets up for the selected children, and
+`two_stage_table` then holds at a registered table with neither as a hypothesis. That composition is not in this
+tree: it waits on the rename.
 -/
 
 set_option autoImplicit false
@@ -101,9 +107,8 @@ universe v
 and the verifier's first message, the setting's scope, the executable's table and ports with their place in
 the setting's statement, that the rows open, and that Core's runs are plays of the table's game.
 
-From the executable's accepts, `Premises.scope`, `Premises.placed` and `Premises.opens`
-(`Headline.lean`) give `scope`, `placed` and `opens` with its `salt`. No theorem gives `simulates`:
-it is unproved. -/
+`instance_of_setting` (`Headline.lean`) proves `scope`, `placed`, `opens` with its `salt`, and `simulates`
+for a setting `Session.setting` builds, in the environment this module cannot import. -/
 structure Instance where
   setting : Setting
   first : Message
@@ -276,8 +281,10 @@ variable {Q : Type} (F : Q → Instance)
 /-- **The instances are Flock's tables for the selected children.** For the two commitment messages of a
 prover, the instance at the key of the statement selected for child `k` of block `i` is a table of the
 chain's wiring, population and rows that claims instance `2i + k` alone, its ports are the ones the
-verifier reads from it, and its three digests are the commitments the statement selects. None is proved: each is a fact of the registration, which
-the driver's `sameStatement` executes on a session. -/
+verifier reads from it, and its three digests are the commitments the statement selects. `Premises.selects`
+(`Statement/Registered.lean`) proves every field for the setting the verifier sets up for a selected child,
+with one hypothesis, that the registration's filler is 128 bytes, in the environment this module cannot
+import. The driver's `sameStatement` executes the same facts on a session. -/
 structure Selects (r₁ : List ℕ) (stageOne : ByteArray) (stageTwo : Fin blocks → ByteArray) : Prop where
   /-- Executed by `sameStatement`: the table has the chain's wiring. -/
   wiring : ∀ (a i : Fin blocks) (k : Fin 2),
@@ -358,10 +365,9 @@ def Bound (p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks 
 /-- **Two-stage SPOT over Flock at a chain's layout.** For a well-formed chain of sixteen pairs of
 instances, its layout if `check` passes, a prover's two commitment messages and one reply function of
 Core's rounds for each selected child, and finitely many instances that are Flock's tables for the selected
-children (`Selects`): `Bound`. What is not proved: `Selects`, and each instance's `simulates`. Each
-instance's `scope`, `placed` and `opens` are the caller's: `premises_of_setting` (`Headline.lean`)
-proves them from the executable's accepts, in an environment this module cannot import, because it holds
-the deployed tree's `Verity.SamplingDesign` and this one Core's. -/
+children (`Selects`): `Bound`. The instances' fields and `Selects` are hypotheses here and theorems in the
+environment this module cannot import: `instance_of_setting` (`Headline.lean`) and `Premises.selects`
+(`Statement/Registered.lean`). -/
 theorem two_stage_chain (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride)
     (ok : (layout c blocks r₁).check = true) (sixteen : blocks = 16) [Fintype Q] (reruns : ℕ)
     (positive : 1 ≤ reruns)
@@ -390,8 +396,8 @@ theorem chain_of_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.popu
 /-- **Two-stage SPOT over Flock at a registered table.** The verifier accepts the table's layout `L`,
 `L.check` passes and the table has sixteen pairs of instances. Then for every prover and finitely many
 instances that are Flock's tables for the selected children (`Selects` at the table's chain): `Bound`.
-What is not proved: `Selects`, which holds facts of the registration of each selected child, and each
-instance's `simulates`. -/
+The instances' fields and `Selects` are hypotheses here: `instance_of_setting` and `Premises.selects` prove
+them in the environment this module cannot import. -/
 theorem two_stage_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.population / 2)))}
     {key : CircuitStatement (t.chain.circuit (2 * (t.population / 2))) rowCommitment → Q}
     (registered : t.layout = .ok L) (ok : L.check = true) (sixteen : t.population / 2 = 16) [Fintype Q]

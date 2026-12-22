@@ -5,7 +5,7 @@ import Proofs.Flock.Argument.Run.Sound
 /-!
 # The code's runs are plays of the table game
 
-`simulates`: `Simulates` (`Run/Knowledge.lean`) at the lane's session, and with it `knowledge_sound_run`,
+`simulates`: `Simulates` (`Run/Knowledge.lean`) at Core's session, and with it `knowledge_sound_run`,
 knowledge soundness at Core's run with no simulation left to assume. The table game's strategy follows the prover
 round by round (`Run/Follow.lean`), with the live coins as its coins.
 

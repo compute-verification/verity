@@ -17,7 +17,11 @@ module reads the first as a play of the second.
   parameter of the run and not one of its draws. `Live s` holds every later coin: the link points, and
   the coins after each round of both repetitions, as the bits Core's rounds carry.
 * **`Wire`**: how those bits are field elements, a bijection per coin.
-* **`accepts s prover first ω`**: Core's run at those coins ends with the verdict one.
+  Knowledge soundness is not restated over the game's `Coins s.schedule` with `first` among them: the table
+  game's cap is sent after `first`, so the strategy the extractor reruns depends on `first`, and `first` is the
+  statement of `Security.KnowledgeSound` here.
+* **`runAt`**, **`Accepted`**, **`accepts s prover first ω`**: Core's run at those coins, that a run ends with
+  the verdict one, and the two together as an event over `ω`.
 * **`strategy`** and **`draws`**: the prover as a strategy of `liveTable`, and `Live s` as that play's coins.
   The strategy asks the prover for each reply with every earlier message of the interaction, replies and
   coins, as Core's rounds do: the prover remembers all it has observed here and nothing else. A prover that
@@ -87,10 +91,18 @@ theorem live_follows (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
     Rounds.Follows "verifier" (live s prover first ω) := fun _ _ hr =>
   ⟨provide s first ω, funext fun _ => ite_eq_left hr⟩
 
-/-- **The code accepts**: Core's run of the protocol, against the prover at these coins, ends with the verdict
-one. By `protocol_accepted` this is `Flock.verify … = .ok ()` on the record written from the run's messages. -/
-def accepts (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Prop :=
-  ∃ h, Protocol.interact (protocol s) (live s prover first ω) = .ok h ∧ h[s.schedule.turns.length]?.join = some [true]
+/-- **Core's run of one prover at given coins**, as the extractor reads it: the history, or the error. -/
+def runAt (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) : Except String History :=
+  Protocol.interact (protocol s) (live s prover first ω)
+
+/-- Core's run ended with the verdict one. -/
+def Accepted (s : Setting) (run : Except String History) : Prop :=
+  ∃ h, run = .ok h ∧ h[s.schedule.turns.length]?.join = some [true]
+
+/-- **The code accepts**: `Accepted s (runAt s first prover ω)`, as an event over the live coins. By
+`protocol_accepted` this is `Flock.verify … = .ok ()` on the record written from the run's messages. -/
+abbrev accepts (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Prop :=
+  Accepted s (runAt s first prover ω)
 
 /-- The prover's reply at a position to the messages it reads; `none` when it sends nothing or stops. -/
 def say (prover : Rounds.Reply Ask) (i : ℕ) (xs : List Message) : Option Message :=
@@ -489,7 +501,7 @@ theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.
       Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
   obtain ⟨h, ran, one⟩ := hacc
   have ran' := ran
-  unfold protocol argument at ran'
+  unfold runAt protocol argument at ran'
   have len : (interaction s.schedule.turns).length = s.schedule.turns.length := by
     simp [interaction, interactionFrom]
   rw [← len] at one

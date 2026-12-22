@@ -4,7 +4,7 @@ import Proofs.Flock.Soundness.Accounting.Numbers
 /-!
 # The oracle term at the deployed schedule
 
-`tableError`, the oracle-level part of every error in this chain, is at most `2^-205` at `fast100` for every
+`tableError`, the oracle-level part of every error of a table game, is at most `2^-205` at `fast100` for every
 `m` in `22 … 35` and every statement shape in range (`tableError_le_of_le_33`, `tableError_le_of_34_35`). The
 other terms of `soundError` are functions of the prover: the rewinding terms read its collision
 probabilities `adv₀` and `advR`, and `SelfClash` its probability of opening one position twice differently.

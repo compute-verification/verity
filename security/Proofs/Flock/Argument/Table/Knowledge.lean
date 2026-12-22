@@ -9,7 +9,7 @@ import Proofs.Core.Game.Rerun
 witnesses satisfying the table's statement. The extractor is named, and it is the one the bound is about.
 
 * **Statement.** One table statement `S` at the schedule `fast100 S.m`, fixed with its layout (`PlainTable`).
-  `knowledge_sound_uniform` (`Table/Family.lean`) quantifies over statements.
+  `Security.KnowledgeSound.family` (`Table/Family.lean`) gives one extractor over a family of statements.
 * **The extractor's answer** (`answer`). From the reruns' outputs it takes the level-0 table their openings fill under
   the cap the first carries: at each position the row of the first opening that verifies from its leaf under its salt,
   and zero elsewhere (`filledTable`, `openedTable`). It lists the messages near that table with a decoder meeting the

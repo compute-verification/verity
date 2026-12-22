@@ -75,8 +75,8 @@ theorem sound_at_setting (hgood : Claims.Json.Good s.sample)
     (hno : ∀ z : Witness sc.table.S.m, ¬ sc.table.S.Satisfies z) :
     Claims.Pr (accepts s prover first) ≤
       sc.table.soundError H512 enc512 leaf512
-        (sc.strategy s.spec.dg (wire s.spec.mPts) hleaf (tapesDecode sc hleaf hretain) prover first) :=
-  session_sound s.spec.dg (wire s.spec.mPts) sc hleaf (tapesDecode sc hleaf hretain) prover first
+        (sc.strategy s.spec.dg (recordWire s.spec.mPts) hleaf (tapesDecode sc hleaf hretain) prover first) :=
+  session_sound s.spec.dg (recordWire s.spec.mPts) sc hleaf (tapesDecode sc hleaf hretain) prover first
     (recordReads hgood htab) hno
 
 open Classical in
@@ -98,8 +98,8 @@ theorem knowledge_sound_at_setting
               ¬∃ wit, (extract r.2).extract (fun ω => runAt s first prover ω) = some wit ∧
                 (tb.statement l).Holds Op.eval wit) ≤
           sc.table.knowledgeError H512 enc512 leaf512
-            (tablePlay s.spec.dg (wire s.spec.mPts) sc sc.roundMsgs prover first hplan).strategy reruns :=
-  knowledge_sound_run s.spec.dg (wire s.spec.mPts) sc sc.roundMsgs first hplan (recordReads hgood htab) hleaf
+            (tablePlay s.spec.dg (recordWire s.spec.mPts) sc sc.roundMsgs prover first hplan).strategy reruns :=
+  knowledge_sound_run s.spec.dg (recordWire s.spec.mPts) sc sc.roundMsgs first hplan (recordReads hgood htab) hleaf
     (tapesDecode sc hleaf hretain) p l salt hopen reruns hK
 
 open Classical in
@@ -121,9 +121,9 @@ theorem knowledge_sound_family_at_setting
             ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
               @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
           sc.table.knowledgeError H512 enc512 leaf512
-            (tablePlay s.spec.dg (wire s.spec.mPts) sc sc.roundMsgs (P first) first hplan).strategy reruns) :=
+            (tablePlay s.spec.dg (recordWire s.spec.mPts) sc sc.roundMsgs (P first) first hplan).strategy reruns) :=
   session_knowledge_sound_family sc R f hf
-    (fun first => simulates s.spec.dg (wire s.spec.mPts) sc sc.roundMsgs first hplan (recordReads hgood htab) hleaf
+    (fun first => simulates s.spec.dg (recordWire s.spec.mPts) sc sc.roundMsgs first hplan (recordReads hgood htab) hleaf
       (tapesDecode sc hleaf hretain)) reruns hK
 
 end FlockArgument
