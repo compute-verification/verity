@@ -1,5 +1,6 @@
 import security.Properties.PoUB
 import security.Proofs.Conjunction
+import security.Proofs.Computation
 import security.Proofs.Protocols.Commitment
 import security.Proofs.Causality
 
@@ -330,3 +331,160 @@ theorem same_statement {t : RunInputs I n} {m : Rounds.History} {x : Opened} {y 
 
 end PoUB
 end Verity.Properties
+
+namespace Verity.Program
+open Rounds (Party Inputs Protocol Round)
+variable {I : Inputs}
+
+private theorem body_bit (xs : Rounds.Message) (k : Nat) :
+    (xs.flatMap fun b => [true,b])[2*k+1]? = xs[k]? := by
+  induction xs generalizing k with
+  | nil => simp
+  | cons x xs ih =>
+    cases k with
+    | zero => simp
+    | succ k =>
+      rw [show 2*(k+1)+1 = (2*k+1)+2 by omega]
+      simpa using ih k
+
+private theorem body_length (xs : Rounds.Message) :
+    (xs.flatMap fun b => [true,b]).length = 2*xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => rw [List.flatMap_cons,List.length_append,ih]; simp; omega
+
+private theorem frame_bit (xs : Rounds.Message) (k : Nat) (lt : k < xs.length) :
+    (frame (some xs))[2*k+2]? = some xs[k] := by
+  have len := body_length xs
+  change (true :: ((xs.flatMap fun b => [true,b]) ++ [false]))[2*k+1+1]? = _
+  rw [List.getElem?_cons_succ,List.getElem?_append_left (by omega),body_bit,
+    List.getElem?_eq_getElem lt]
+
+private theorem flat_at {A B : Type} (f : A → List B) (ts : List A) (i j : Nat) (t : A) (b : B)
+    (here : ts[i]? = some t) (there : (f t)[j]? = some b) :
+    ∃ k : Nat, (ts.flatMap f)[k]? = some b := by
+  induction ts generalizing i with
+  | nil => simp at here
+  | cons s ts ih =>
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero,Option.some.injEq] at here
+      subst here
+      have lt : j < (f s).length := by
+        apply Classical.byContradiction
+        intro no
+        simp [List.getElem?_eq_none (Nat.le_of_not_gt no)] at there
+      exact ⟨j,by rw [List.flatMap_cons,List.getElem?_append_left lt]; exact there⟩
+    | succ i =>
+      obtain ⟨k,eq⟩ := ih i (by simpa using here)
+      exact ⟨(f s).length + k,by rw [List.flatMap_cons,List.getElem?_append_right (by omega)]; simpa using eq⟩
+
+private theorem each {A B : Type} {f : A → Option B} {l : List A} {ys : List B}
+    (h : l.mapM f = some ys) : ∀ d ∈ l, ∃ y, f d = some y := by
+  induction l generalizing ys with
+  | nil => simp
+  | cons a l ih =>
+    rw [List.mapM_cons] at h
+    cases first : f a <;> cases rest : l.mapM f <;> simp [first,rest] at h
+    intro d mem
+    rcases List.mem_cons.mp mem with rfl | later
+    · exact ⟨_,first⟩
+    · exact ih rest d later
+
+private theorem every {A B : Type} {f : A → Option B} {l : List A}
+    (h : ∀ d ∈ l, ∃ y, f d = some y) : ∃ ys, l.mapM f = some ys := by
+  induction l with
+  | nil => exact ⟨[],rfl⟩
+  | cons a l ih =>
+    obtain ⟨y,first⟩ := h a List.mem_cons_self
+    obtain ⟨ys,rest⟩ := ih fun d mem => h d (List.mem_cons_of_mem _ mem)
+    exact ⟨y :: ys,by simp [List.mapM_cons,first,rest]⟩
+
+/-- A reached prover round sends the frame of its message. -/
+theorem turn_at {n : Nat} {p : Party} (t : Properties.RunInputs I n) {g : Protocol I}
+    {m : Rounds.History} {i : Nat} {r : Round I} {msg : Rounds.Message}
+    (ran : play g p t.input t.reply = .ok m) (wire : g[i]? = some r) (own : r.party = p)
+    (sent : m[i]?.join = some msg) :
+    ∃ turn, (turns g p m)[i]? = some turn ∧ turn.outgoing = frame (some msg) := by
+  obtain ⟨size,rounds⟩ := Properties.history t ran
+  have lt : i < g.length := by
+    apply Classical.byContradiction
+    intro no
+    simp [List.getElem?_eq_none (Nat.le_of_not_gt no)] at wire
+  have eq := rounds i r wire
+  rw [eq] at sent
+  change Properties.said p t i r _ = some msg at sent
+  unfold Properties.said at sent
+  cases args : r.dependencies.mapM (fun j => if j < i then m[j]?.join else none) with
+  | none => simp [args] at sent
+  | some xs =>
+    have deps := each args
+    obtain ⟨inputs,read⟩ := every (l := r.dependencies) (f := fun j => do
+      let sender ← g[j]?.map Round.party
+      let xs ← (m.toList.take i)[j]?.join
+      if sender == p then return []
+      return (frame (some xs)).map (Event.deliver (.message sender))) (by
+        intro d mem
+        obtain ⟨y,ok⟩ := deps d mem
+        split at ok
+        · rename_i early
+          have inside : d < g.length := Nat.lt_trans early lt
+          have got : (m.toList.take i)[d]?.join = some y := by
+            rw [List.getElem?_take_of_lt early]
+            simpa using ok
+          simp only [List.getElem?_eq_getElem inside,Option.map_some,got,bind,Option.bind_some]
+          split <;> exact ⟨_,rfl⟩
+        · contradiction)
+    have again : m[i]?.join = some msg := by rw [eq]; simpa [Properties.said,args,own] using sent
+    simp only [turns,List.getElem?_map,List.getElem?_range lt,Option.map_some,wire,own,
+      Id.run,beq_self_eq_true]
+    rw [read]
+    simp [again]
+    rfl
+
+/-- The committed values occur in the actual circuit. When one program
+    explains the prover's replies through a cut after round i, every bit
+    of the message at round i is the value of an output gate of the
+    unrolled circuit C_P. Nothing is said about where that gate ran. -/
+theorem carried {n : Nat} {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k → Bool}
+    {P : Program Op n} {p : Party} (t : Properties.RunInputs I n) {g : Protocol I}
+    {m : Rounds.History} {cut i : Nat} {h : Σ k, History Op k} {r : Round I}
+    {msg : Rounds.Message}
+    (ok : Realizes eval P t.initial t.fresh g p t.input m cut h)
+    (ran : play g p t.input t.reply = .ok m) (wire : g[i]? = some r) (own : r.party = p)
+    (sent : m[i]?.join = some msg) (early : i < cut) (k : Nat) (lt : k < msg.length) :
+    ∃ out, h.2.circuit.evaluate eval h.2.inputs (h.2.circuit.output out) = msg[k] := by
+  obtain ⟨turn,here,frames⟩ := turn_at t ran wire own sent
+  obtain ⟨at',eq⟩ := flat_at Turn.outgoing ((turns g p m).take cut) i (2*k+2) turn msg[k]
+    (by rw [List.getElem?_take_of_lt early]; exact here)
+    (by rw [frames]; exact frame_bit msg k lt)
+  rw [← ok.outputs,List.getElem?_ofFn] at eq
+  split at eq
+  · rename_i inside
+    exact ⟨⟨at',inside⟩,Option.some.inj eq⟩
+  · contradiction
+
+end Verity.Program
+
+namespace Verity.Properties.PoUB
+open Rounds (Inputs Protocol)
+variable {I : Inputs} {n : Nat} {X Y Z : Type} {a : Pass I X Y Z} {g : Protocol I}
+  {slot : Nat → Nat}
+
+/-- The receipt of an accepted pass is carried by output gates of the
+    prover's actual circuit, replayed through any cut after its round. -/
+theorem receipt_carried {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k → Bool}
+    {P : Program Op n} {t : RunInputs I n} {m : Rounds.History} {cut : Nat}
+    {h : Σ k, Program.History Op k} {x : Opened} {y : Y} {z : Z}
+    (placed : a.Placed g slot) (run : a.Run slot t m x y z)
+    (ran : Program.play g a.prover t.input t.reply = .ok m)
+    (ok : Program.Realizes eval P t.initial t.fresh g a.prover t.input m cut h)
+    (early : slot 2 < cut) (k : Nat) (lt : k < x.key.receipt.length) :
+    ∃ out, h.2.circuit.evaluate eval h.2.inputs (h.2.circuit.output out) = x.key.receipt[k] := by
+  obtain ⟨_,⟨_,wire⟩,_⟩ := wires placed
+  have read := run.read
+  simp only [Pass.read,bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at read
+  obtain ⟨_,_,_,_,_,sent,_,_,_,_,rfl⟩ := read
+  exact Program.carried t ok ran wire rfl sent early k lt
+
+end Verity.Properties.PoUB
