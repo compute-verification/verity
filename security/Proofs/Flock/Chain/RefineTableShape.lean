@@ -5,10 +5,9 @@ import Flock.RecVStar
 /-!
 # The coins the table game draws
 
-Each component of one repetition's game draws the same coins whatever it is sent (`Exact`), so the
-repetition does (`shapeRepC`), and the table game reads the link points' bits and each repetition's coins
-for every strategy (`coinSpaceTableC`). `PlanAgrees` says the executable's round schedule is the game's coin list;
-it is decidable, and checked here at one size.
+Each component of one repetition's game draws the same coins whatever it is sent (`Exact`), each read the
+standard way (`Coding.Std`), so the repetition does (`shapeRepC`). `PlanAgrees` says the executable's round
+schedule is the game's coin list; it is decidable, and checked here at one size.
 -/
 
 set_option autoImplicit false
@@ -243,26 +242,6 @@ def shapeRepC (A : Arith F K) (r : ℕ) (S : Statement) (sch : Schedule) (hm : 1
       cases op with
       | none => exact PUnit.unit
       | some op => exact Shape.cast (List.append_nil _) (Exact.shape [] (exactLigeritoC vec A r sch op.T op.b))
-
-/-- **The table game reads the link points' bits and each repetition's coins**, for every strategy: whichever
-repetition the prover advances, and whatever it sends. -/
-noncomputable def coinSpaceTableC (point : (mPts : ℕ) → (Fin (128 * (2 * mPts)) → Bool) ≃ (Fin 2 → Fin mPts → F)) (A : Arith F K)
-    (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (S : Statement) (sch : Schedule) (hm : 13 ≤ S.m)
-    (ptLocal mPts : ℕ) :
-    CoinSpace ((Fin (128 * (2 * mPts)) → Bool) ×
-        (Bits (repCoins S.m S.kLog sch (2 * S.regions.length + 2)) ×
-          Bits (repCoins S.m S.kLog sch (2 * S.regions.length + 2))))
-      (tableC A H E S sch hm ptLocal mPts) := by
-  have hlen : ∀ pts : Fin 2 → Fin mPts → F, (extraClaims S ptLocal mPts pts).length = 2 * S.regions.length := fun pts => by
-    simp [extraClaims, List.length_flatMap, Nat.mul_comm]
-  unfold tableC
-  intro cap₀
-  refine ⟨_, inferInstance, Equiv.prodCongr (point mPts) (Equiv.refl _), fun pts => ?_⟩
-  refine (CoinSpace.bind (Ω₂ := Unit) (CoinSpace.interleave
-    (Shape.coinSpace (Shape.cast (by rw [hlen]) (shapeRepC vec A 0 S sch hm (extraClaims S ptLocal mPts pts))))
-    (Shape.coinSpace (Shape.cast (by rw [hlen]) (shapeRepC vec A 1 S sch hm (extraClaims S ptLocal mPts pts)))))
-    fun pend => ?_).congr (Equiv.prodPUnit _).symm
-  exact fun o => PUnit.unit
 
 end
 
