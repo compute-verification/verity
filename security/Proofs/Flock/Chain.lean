@@ -12,7 +12,7 @@ import Proofs.Flock.Chain.RefineSession
 import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Chain.RefineKnowledge
 import Proofs.Flock.Chain.RefineDecode
-import Proofs.Flock.Chain.Complete
+import Proofs.Flock.Chain.RefineRecord
 import Proofs.Flock.Chain.HonestReply
 import Proofs.Flock.Chain.Honest
 import Proofs.Flock.Chain.Path
