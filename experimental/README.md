@@ -4,7 +4,7 @@ Start with [one period](verity/protocols/Verity.lean). The prover sends one mess
 
 | Directory | What to read |
 |---|---|
-| [verity/](verity/README.md) | The [rounds](verity/protocols/Round.lean) each party computes and the [runtime](verity/runtime/Runtime.lean) that supplies their inputs |
+| [verity/](verity/README.md) | [Shared circuit and protocol language](verity/README.md#what-circuits-and-protocols-share), [rounds](verity/protocols/Round.lean) and [party execution](verity/runtime/Runtime.lean) |
 | [security/](security/README.md) | The [definitions](security/Definitions/README.md), statements about the implementation and general proofs |
 | [evidence/](evidence/README.md) | Executable examples, proofs about concrete inputs and integration checks |
 

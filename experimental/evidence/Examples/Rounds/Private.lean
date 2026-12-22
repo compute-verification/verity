@@ -36,10 +36,10 @@ private def receipt (i : Nat) : Round Input :=
 def protocol : Protocol Input :=
   [⟨"P", [], .ask .declaration, fun x _ => some x, false⟩,
    receipt 0,
-   challenge "V" [1] .first,
+   challenge "V" [1] (.first,2),
    ⟨"P", [2], .ask .reply, fun reply xs => xs.head?.bind reply, false⟩,
    receipt 3,
-   challenge "V" [4] .second,
+   challenge "V" [4] (.second,2),
    ⟨"ideal", [0,2,3,5], .none, fun _ xs => match xs with
      | [x,a,t,r] => some [check x a t r]
      | _ => none, false⟩,

@@ -1,4 +1,4 @@
-import verity.protocols.Verity
+import evidence.Examples.Rounds.Composition
 import verity.protocols.accounting.compute.Compute
 import verity.protocols.proof.SPOT
 import verity.runtime.Runtime
@@ -36,21 +36,20 @@ def again (d : Message) : Bool := maxPositive d > target.error.allowance 32
 def policy (d : Message) :=
   d.length == 12 && maxPositive d * maxPositive d ≤ target.error.allowance (32*32)
 
-private structure Witness where
+structure Witness where
   declaration : Message
   -- Each incorrect chain changes from zero to one at this child.
   change : Nat := 0
 
-private inductive Input : Inputs where
+inductive Input : Inputs where
   | witness : Input "P" Witness
   | first (extra : Bool) : Input "V" Message
   | second (extra : Bool) : Input "V" Message
 
-private def filler := List.replicate 7 false
+def filler := List.replicate 7 false
 
-private def commit (extra : Bool) (x : Witness) (a : Message) : Option Message := do
+private def commit (x : Witness) (a : Message) : Option Message := do
   let d := x.declaration
-  if extra && !again d then return filler
   let i := number a
   let n := (design false d).children i
   let y ← d[8+i]?
@@ -68,26 +67,60 @@ def checkChildren (s : SPOT.SamplingDesign Nat Nat Nat) (d t : Message) (w : Nat
     let f := atIndex (s.children i) t (output d i)
     d[8+i]?.isSome && (s.stageTwo w.1 w.2 i).all fun j => f j.val == f (j.val+1)
 
--- The verifier independently derives the active rounds from the original
--- declaration. An absent reply aborts. No sample can select a filler bit.
-private def verify (adjacent extra : Bool) (xs : List Message) : Bool := Id.run do
+private def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
   let [d,a,t,b] := xs | return false
   unless a.length == 2 && t.length == 7 && b.length == 3 do return false
-  if extra && !again d then return t == filler
   return checkChildren (design adjacent d) d t (number a,number b)
 
-private def sample (extra : Bool) (adjacent := false) : Protocol Input :=
-  spot "P" "V" .witness (.first extra) (.second extra) (commit extra)
-    fun _ _ statement => [verdict "V" statement (verify adjacent extra)]
+-- Delay both local checks until the final verdict. Each repetition
+-- shares only the declaration at position zero with the other.
+private def sample (extra : Bool) (reply := commit) : Protocol Input :=
+  spot "P" "V" .witness (.first extra,2) (.second extra,3) reply fun _ _ _ => []
 
-private def build (padded : Bool) := do
-  let checks ← if padded then (sample false).followedBy (sample true) 1 else pure (sample false)
-  let allowed := fun d => policy d && (padded || !again d)
-  period "V" (source "P" Input.witness Witness.declaration) allowed (← checks.conjunction "V" 1) []
+private def declaration := (source "P" Input.witness Witness.declaration).unmark
+private def start := declaration ++ sample false
 
-private def paired :=
-  period "V" (source "P" Input.witness Witness.declaration)
-    (fun d => d.length == 12 && Compute.sufficient (design true d) target) (sample false true) []
+private def finish (body : Protocol Input) (check : List Message → Bool) :=
+  body ++ [verdict "V" (List.range body.length) check]
+
+private def twice (reply : Witness → Message → Option Message) :=
+  sample false ++ (sample true reply).under (sample false).length 1
+
+def checkOnce (xs : List Message) : Bool :=
+  xs.head?.any (fun d => policy d && !again d) && verify false xs
+
+def checkTwice (xs : List Message) : Bool :=
+  xs.head?.any fun d => policy d && again d && verify false (xs.take 4) &&
+    verify false (d :: xs.drop 4)
+
+/-- Reference family. The declaration selects one member before sampling. -/
+def inner (d : Message) : Protocol Input :=
+  if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
+
+-- Only the declaration chooses the number of samples. The first
+-- repetition and the reserved second repetition use the same rounds.
+def repetitions : List Message → Option (Nat × (List Message → Bool))
+  | [d] =>
+    let n := (sample false).length
+    if again d then some (n+n,fun xs => checkTwice (d :: xs))
+    else some (n,fun xs => checkOnce (d :: xs))
+  | _ => none
+
+def padded : Protocol Input :=
+  let body := twice fun x a => if again x.declaration then commit x a else some filler
+  declaration ++ continueWith "V" 1 [0] body repetitions filler
+
+private theorem issued : VerifierRounds padded "V"
+    [(.first false,2),(.second false,3),(.first true,2),(.second true,3)] :=
+  ⟨rfl,rfl,_,_,rfl⟩
+
+-- The declaration itself must be committed before the first challenge.
+-- Transparent openings exercise the recursion interface only.
+private def wrapped := hide "P" "V" padded issued (fun _ m => m) (disclose "P")
+
+private def paired := finish start fun xs =>
+  xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&
+  verify true xs
 
 private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   fun {_ _} req => match req with
@@ -99,7 +132,7 @@ private def run (g : Protocol Input) (x : Witness) (r s : Nat) : Bool :=
   (g.results (supply x r s)).toOption == some [some [true]]
 
 -- The common prefix ends before the short protocol combines its results.
-private def throughFirst := 2 + (sample false).length
+private def throughFirst := start.length
 
 private def prefixOf (g : Protocol Input) (x : Witness) (r s : Nat) :=
   (g.run (supply x r s)).toOption.map (·.extract 0 throughFirst)
@@ -118,7 +151,7 @@ private def checkDesigns (adjacent : Bool) : IO Unit := do
   for exponent in List.range 4 do
     let d := bits 8 exponent ++ bits 4 1
     let best := (List.range 128).foldl (fun k t => max k ((List.range 8).countP fun b =>
-      verify adjacent false [d,bits 2 0,bits 7 t,bits 3 b])) 0
+      verify adjacent [d,bits 2 0,bits 7 t,bits 3 b])) 0
     unless best + SPOT.SamplingDesign.minDetections (design adjacent d) 0 == 8 do
       throw (IO.userError "incorrect chain bound")
   let mut supported := 0
@@ -134,9 +167,9 @@ private def checkDesigns (adjacent : Bool) : IO Unit := do
       let mut positives := 0
       for i in s.first do
         let a := bits 2 i
-        let some t := commit false x a | throw (IO.userError "missing chain")
+        let some t := commit x a | throw (IO.userError "missing chain")
         positives := positives + s.second.countP fun b =>
-          verify adjacent false [x.declaration,a,t,bits 3 b]
+          verify adjacent [x.declaration,a,t,bits 3 b]
       worst := max worst positives
     unless worst == Compute.maxPositive s target.minSurvivors &&
         (worst ≤ 28) == Compute.sufficient s target do throw (IO.userError "layout bound")
@@ -191,9 +224,9 @@ def exercise : IO Unit := do
   checkDesigns false
   checkDesigns true
   checkWeights
-  let .ok both := paired | throw (IO.userError "adjacent children")
-  let .ok g := build true | throw (IO.userError "two repetitions")
-  let .ok short := build false | throw (IO.userError "one repetition")
+  let .ok recursive := wrapped | throw (IO.userError "padded SPOT through recursion")
+  let g := padded
+  let short := finish start checkOnce
   let seeds := List.range 32
   let cases := [([2,2,2,2],896),([1,1,2,3],841),([1,1,3,3],0)]
   for (powers,expected) in cases do
@@ -206,14 +239,19 @@ def exercise : IO Unit := do
     if !again changed.declaration then
       unless overrideSecond g honest (some (List.replicate 7 true)) == some [some [false]] do
         throw (IO.userError "noncanonical filler")
+    let raw := inner changed.declaration
+    unless (raw.project "V").length == (if again changed.declaration then 5 else 3) do
+      throw (IO.userError "selected schedule")
     let bound := Compute.maxPositive (design true changed.declaration) target.minSurvivors
-    unless seeds.all (fun r => run both honest r 0) &&
-        seeds.countP (fun r => run both changed r 0) == bound do
+    unless seeds.all (fun r => run paired honest r 0) &&
+        seeds.countP (fun r => run paired changed r 0) == bound do
       throw (IO.userError "compiled adjacent design")
     let mut positive := 0
     for r in seeds do
       for s in seeds do
         let yes := run g changed r s
+        unless yes == run raw changed r s && yes == run recursive changed r s do
+          throw (IO.userError "different verdict after padding or recursion")
         positive := positive + yes.toNat
         unless run g honest r s == (expected != 0) do throw (IO.userError "honest declaration")
         if !again changed.declaration then

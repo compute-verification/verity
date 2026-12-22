@@ -47,7 +47,8 @@ executable; `hT` and `hc` are read off the profile, its tags the plain circuit p
 `Served`, the checks `Plain.verify` makes and `Plain.setup` does not, is decidable (`Complete/Conditions.lean`), and its
 sample is `printable_subset` for one `Plain.subset` writes. `PlanAgrees`, that the round schedule is the game's coins, is
 decidable and the kernel evaluates it. `FramesFit`, that the honest proof files fit the frame length the caller gave, is
-the inequality `frameSize s t ≤ s.schedule.bound` (`framesFit_of_size`). The parts that parse the circuit file, `h`,
+the inequality `frameSize s t ≤ s.schedule.bound` (`framesFit_of_size`), and holds of every session `Session.fitted`
+builds, whose frame length is computed from the circuit (`complete_of_fitted`). The parts that parse the circuit file, `h`,
 `Served.scope` and `Served.bound`, are evaluated by running them: the parser's loops do not reduce in the kernel. The
 length of `first` is the verifier's own: a first message of another length is not delivered, and no run at it is accepted
 (`RunComplete.one_le_of_refused`).
