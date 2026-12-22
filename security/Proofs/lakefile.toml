@@ -57,10 +57,17 @@ path = "../Properties"
 name = "verity_experimental"
 path = "../../experimental"
 
+# The executable verifier's circuit statement for one Flock table, which `Proofs.Flock.Chain.Executable` joins to the
+# knowledge-soundness theorem. It imports Flock's verifier, so it builds here and not in `verity_experimental`.
+[[lean_lib]]
+name = "ExperimentalFlock"
+srcDir = "../experimental"
+globs = ["evidence.Constructions.Flock.Statement"]
+
 [[lean_lib]]
 name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
-  "Proofs.Certifier", "Proofs.Flock", "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
+  "Proofs.Certifier", "Proofs.Flock", "Proofs.Flock.Chain", "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
   "Proofs.Flock.SpotFlock.AddressFacts.RowKind", "Proofs.Flock.SpotFlock.AddressFacts.RowGive",

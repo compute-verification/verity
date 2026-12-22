@@ -1,5 +1,6 @@
 import security.Definitions.Protocols.Circuit
 import security.Definitions.Protocols.SPOT
+import security.Definitions.Protocols.Commitment
 import verity.circuits.Evaluation
 
 /-! What the circuit relation gives its callers. -/
@@ -55,3 +56,18 @@ theorem Holds.unique {u w : s.Witness} (hu : s.Holds eval u) (hw : s.Holds eval 
   exact congrFun (alike i) k
 
 end Verity.Security.CircuitStatement
+
+namespace Verity.Security
+variable {Blind : Type} {width : Nat} {commit : Commitment Blind width}
+
+/-- A collision refutes binding of the induced opening relation. -/
+theorem Collision.not_binding (c : Collision commit) : ¬Verity.Commitment.Binding (Commitment.opens commit) :=
+  fun binding => c.differ (eq_of_heq (Sigma.mk.inj (binding (c.slot, commit c.slot c.left c.blindLeft)
+    ⟨c.size, c.left⟩ ⟨c.size, c.right⟩ ⟨c.blindLeft, rfl⟩ ⟨c.blindRight, c.same.symm⟩)).2)
+
+/-- Where the induced opening relation is binding there is no collision. -/
+theorem Collision.none (binding : Verity.Commitment.Binding (Commitment.opens commit)) :
+    ¬Nonempty (Collision commit) :=
+  fun ⟨c⟩ => c.not_binding binding
+
+end Verity.Security
