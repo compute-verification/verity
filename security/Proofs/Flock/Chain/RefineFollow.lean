@@ -296,7 +296,11 @@ section Sequential
 
 variable {γ : Type}
 
-theorem Play.out_cast {g g' : Game α} {Ω : Type} (h : g = g') (P : Play g Ω) (ω : Ω) : (h ▸ P).out ω = P.out ω := by
+/-- A play of a game is a play of an equal game. -/
+def Play.cast {g g' : Game α} {Ω : Type} (h : g = g') (P : Play g Ω) : Play g' Ω := h ▸ P
+
+@[simp] theorem Play.out_cast {g g' : Game α} {Ω : Type} (h : g = g') (P : Play g Ω) (ω : Ω) :
+    (P.cast h).out ω = P.out ω := by
   subst h
   rfl
 
