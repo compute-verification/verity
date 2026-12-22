@@ -80,13 +80,16 @@ abbrev Sent := Array (Option Rounds.Message)
 
 def send (m : Array ByteArray) : Sent := m.map (some ∘ ofBytes)
 
-def provider (sent : Sent) {p : Rounds.Party} {α : Type} : Ask p α → Option α
-  | .reply i => sent[i]?.join
-  | .coins i => sent[i]?.join
+def provider (sent : Sent) {p : Rounds.Party} {α : Type} : Ask p α → Except String (Option α)
+  | .reply i => pure sent[i]?.join
+  | .coins i => pure sent[i]?.join
+
+/-- Core's `run` with the recorded answers. -/
+def play (g : Rounds.Protocol Ask) (sent : Sent) : V Rounds.History := g.run (provider sent)
 
 /-- The labelled output of the run. None is an absent verdict. -/
 def run (s : Setting) (sent : Sent) : V (Option Rounds.Message) := do
-  let h ← play (protocol s) (provider sent)
+  let h ← play (protocol s) sent
   unless (protocol s).outputs == [s.turns.length] do throw "expected one output"
   return h[s.turns.length]?.join
 
@@ -202,7 +205,7 @@ def honest (x : Session) : IO Unit := do
   IO.println "1       changed nonce (the prover's own randomness, which this verifier does not bind)"
   timed "omissions" fun _ => do
     for i in [0:x.sent.size] do
-      let h ← get (play (protocol s) (provider (x.sent.set! i none)))
+      let h ← get (play (protocol s) (x.sent.set! i none))
       need ((h.extract i h.size).all (·.isNone) && (h.extract 0 i).all (·.isSome)) s!"omitted message {i}"
   IO.println s!"absent  every one of the {x.sent.size} messages omitted in turn, coins included"
 
@@ -361,7 +364,7 @@ def spotSent (pub coins : ByteArray) (flock : Sent) : Sent :=
   #[some (ofBytes pub),some (ofBytes coins),some [],some []] ++ flock
 
 def spotRun (r : Registered) (sent : Sent) : IO (Option Rounds.Message) := do
-  let h ← get (play r.protocol (provider sent))
+  let h ← get (play r.protocol sent)
   need (r.protocol.outputs == [r.rounds.length]) "expected one output"
   return h[r.rounds.length]?.join
 
@@ -399,7 +402,7 @@ def spot (x : Session) : IO Unit := do
   spotExpect "a challenge of another length" r
     (spotSent x.files.pub (coins.push 0) x.sent) false "SPOT: the challenge selects no sample"
   for k in [0,1,2,3,4] do
-    let h ← get (play r.protocol (provider ((spotSent x.files.pub coins x.sent).set! k none)))
+    let h ← get (play r.protocol ((spotSent x.files.pub coins x.sent).set! k none))
     need (h[r.rounds.length]?.join == none) s!"omitted position {k}"
   IO.println "absent  SPOT: each of the stage-one commitment, the challenges, the stage-two commitment and the first Flock message omitted"
 

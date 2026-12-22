@@ -1,22 +1,20 @@
-import verity.protocols.accounting.Attestation
+import verity.protocols.Composition
 
 namespace Rounds
 variable {I : Inputs} {X : Type} {Y : Type}
 
+/-- Input zero fixes the store for all probes. Only the attester reads it. -/
 def pous (p a v : Party) (count : Nat) (witness : I p X)
     (address : Fin count → I a Message) (measurement : Fin count → I a Y)
     (read : X → Message → Option Message)
-    (timely : Fin count → Y → Message → Message → Bool) : Protocol I :=
+    (timely : Fin count → Y → List Message → Bool) : Protocol I :=
   let probe := fun i : Fin count =>
-    let j := 3*i.val
-    [challenge a [] (address i),
+    let j := 1+3*i.val
+    [challenge a [0] (address i),
      ⟨p, [j], .ask witness, fun x xs => xs.head?.bind (read x), false⟩,
-     ⟨a, [j,j+1], .ask (measurement i), fun x xs => match xs with
-        | [q,b] => some [timely i x q b]
-        | _ => none, false⟩]
+     ⟨a, [0,j,j+1], .ask (measurement i), fun x xs => some [timely i x xs], false⟩]
   (List.finRange count).flatMap probe ++
-    [⟨a, (List.range count).map (fun i => 3*i+2), .none,
-       fun _ xs => some [count > 0 && xs.all (· == [true])], false⟩,
-     report v (3*count)]
+    [{Protocol.allOf a ((List.range count).map (fun i => 3*i+3)) with output := false},
+     Protocol.allOf v [3*count+1]]
 
 end Rounds

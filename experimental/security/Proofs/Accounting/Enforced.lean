@@ -22,11 +22,6 @@ theorem slot_eq (d : Declaration) (g : Gate) :
     stream d ⟨2*g.val,by omega⟩ = List.ofFn (root d g) := by
   simp [stream,Link.expected,Link.scheduled,Link.label,payload,root]
 
-theorem unpack_byte (x : Bits 8) (i : Fin 8) :
-    (byte x).toBitVec.getLsbD i.val = x i := by
-  simp only [byte,UInt8.toBitVec_ofBitVec,BitVec.getLsbD_cast,BitVec.getLsbD_ofBoolListLE,
-    List.getD_eq_getElem?_getD,List.getElem?_ofFn,dite_eq_left i.isLt,Option.getD_some]
-
 /-- The 16 declared bytes, distinct from the extra 128 bits of blinding. -/
 def declaredBit (d : Declaration) (i : Gate × Fin 8) : Bool :=
   (recover d i.1).toBitVec.getLsbD i.2.val

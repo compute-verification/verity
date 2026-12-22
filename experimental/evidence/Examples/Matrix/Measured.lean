@@ -4,6 +4,11 @@ import security.Proofs.Protocols.Registration
 namespace Verity.Matrix
 open Accounting
 
+theorem unpack_byte (x : Bits 8) (i : Fin 8) :
+    (byte x).toBitVec.getLsbD i.val = x i := by
+  simp only [byte,UInt8.toBitVec_ofBitVec,BitVec.getLsbD_cast,BitVec.getLsbD_ofBoolListLE,
+    List.getD_eq_getElem?_getD,List.getElem?_ofFn,dite_eq_left i.isLt,Option.getD_some]
+
 def registeredValues (data : Store.Data) (j : Fin 4) := byte (data (Fin.natAdd 4 j))
 
 /-- Frame equality implies value equality in the transparent encoding. -/

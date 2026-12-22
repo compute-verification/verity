@@ -9,13 +9,13 @@ lean --version
 # The only shared inputs to the mathematical statements are data types
 # and circuit evaluation. No scheduler, executable verifier or proof file.
 basis=(verity/protocols/Message verity/circuits/Description)
-definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,Argument}
+definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,Circuit,Sampled,PoUW,PoUB,PoUS,Network})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Circuit,Embedding,Binding,Sampled,Period,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
@@ -30,10 +30,9 @@ roundExamples=(evidence/Examples/Rounds/{Composition,Matrix,Period})
 executable=("${implementation[@]}" "${legacy[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subset}
   evidence/Examples/Matrix/Period evidence/Examples/Integrated)
 core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
-  "${claims[@]}" evidence/Examples/Circuit evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
-  security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling,Argument,Binding,Extraction}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
-  evidence/Examples/{Binding,Hiding})
+  "${claims[@]}" evidence/Examples/Agreement evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
+  security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
+  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver} evidence/Examples/Accounting)
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}
   security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}
@@ -66,7 +65,7 @@ case "${1:-}" in
       security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean
       security/Proofs/Accounting/{,Compute/}*.lean)
     if [[ "${1:-}" == --accounting ]]; then
-      files+=(evidence/Examples/{Integrated,Exchange,SPOT,Circuit,Binding,Hiding}.lean)
+      files+=(evidence/Examples/{Integrated,Exchange,SPOT,Agreement,Accounting}.lean)
     else
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
       files+=(security/Definitions/Models/{Inference,Training,Enwik8}.lean security/Proofs/Models/Training.lean
@@ -74,6 +73,18 @@ case "${1:-}" in
     fi
     ;;
   *) echo "Unknown check: $1" >&2; exit 2 ;;
+esac
+# The argument lane sits on top of Core: the generic argument properties,
+# the relation for one circuit against commitments, and SPOT over it.
+argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled})
+relation=(security/Proofs/Protocols/{Circuit,Embedding,Binding,Sampled})
+sampled=(evidence/Examples/Circuit security/Proofs/Accounting/Compute/{Argument,Binding,Extraction} evidence/Examples/{Binding,Hiding})
+case "${1:-}" in
+  --definitions) modules+=("${argument[@]}") ;;
+  --security|--review) modules+=("${argument[@]}" "${relation[@]}") ;;
+  --accounting) modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}")
+    files+=(evidence/Examples/{Circuit,Binding,Hiding}.lean) ;;
+  --proofs|"") modules+=("${argument[@]}" "${relation[@]}" "${sampled[@]}") ;;
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()

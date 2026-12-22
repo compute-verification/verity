@@ -22,6 +22,12 @@ A dependency releases a message even when the function ignores its contents. In 
 
 A function sees only its arguments. A party can remember every message it has received in every child. When reasoning about a prover, check [what it already knows](runtime/Runtime.lean) across the entire composition.
 
+## Which values does a check use?
+
+The parent supplies the message that fixes the statement. [`onStatement`](protocols/Round.lean) applies a pure selector to the first dependency and passes the result and remaining messages to the check. A malformed statement gives zero. An absent message aborts the dependent round. Two checks using the same selector on the same message get the same result even when their samples differ.
+
+For example, the [matrix period](../evidence/Examples/Rounds/Period.lean) supplies the memory attester's table once, before either memory challenge. PoUS and PoUB read that table at input zero. The verifier compares its commitments with the operand commitments in the declaration. The attester never needs the full declaration. This example exposes the table contents.
+
 ## What the runtime supplies
 
 The [runtime](runtime/Runtime.lean) walks the list once. Each reached round receives exactly its dependencies in order. A party's projection keeps the original indices. Reference execution and [prover replay](../security/Properties/Computation.lean) use the same loop.
@@ -70,4 +76,4 @@ Run these commands from `experimental/` with Lean 4.34.0.
 * `bash check.sh --core` builds this directory alone and replays its declarations.
 * `bash check.sh --rounds` adds [composition checks](../evidence/Examples/Rounds/Composition.lean) and a [four-party period](../evidence/Examples/Rounds/Period.lean). The [input declarations](../evidence/Examples/Rounds/Matrix.lean) and recorded provider serve both direct and recursive SPOT.
 
-The reference runtime executes all parties locally. The examples disclose openings and use recorded measurements. Freshness, authentic timing, transport and the security of the supplied proof system need separate justification. The existing [period theorem](../security/Proofs/Period.lean) still uses [Exchange](../legacy/README.md).
+The [period theorem](../security/Proofs/Period.lean) uses the Core runtime. The [matrix proof](../evidence/Examples/Agreement.lean) follows the direct period from its final decision to each check's actual inputs. The examples disclose openings and use recorded measurements. Freshness, authentic timing, transport and the security of the supplied proof system need separate justification.
