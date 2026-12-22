@@ -1,4 +1,5 @@
-import Definitions.Registration.View
+import Definitions.Registration.Guarantees
+import Proofs.Core.Site
 import security.Definitions.Protocols.Registration
 
 /-!
@@ -7,7 +8,7 @@ import security.Definitions.Protocols.Registration
 The model's relation is `Registration.Valid` with `Registration.Complete`; Core's is `Security.RegisteredAtSetup`. Both
 are imported. `Facts` is what theorems read of a valid log: the deployed `View.Holds` with one conjunct weakened to
 what the Site's coverage rule gives, that an onsite boundary link is certified *or states why no certifier splits it*.
-The deployed `RegistrationSound` drops the second case, and is false for it.
+The deployed `RegistrationSound` drops the second case, and is false (`not_registrationSound`).
 -/
 
 set_option autoImplicit false
@@ -42,5 +43,23 @@ theorem holds_iff_facts (v : View) (D : Digests) (A : Auditor) (c : Composite) :
       fun hc k hk b _ => (on hc).1 k hk b⟩
   · rintro ⟨⟨h, on, once, checked⟩, all⟩
     exact ⟨h, fun hc => ⟨fun k hk b => ((on hc).1 k hk b).elim id (all hc k hk b), (on hc).2⟩, once, checked⟩
+
+/-- An onsite log of one host, whose uplink states that no certifier splits it. -/
+def unmediatedLog : Registration := [.site "genesis" {
+  locs := [{ id := "dc", kind := .site, timeUnit := some 1 },
+    { id := "h0", kind := .host, parent := some "dc", chip := some 1 }]
+  links := [{ id := "uplink", ends := ("h0", Site.outside), β := some 1, latency := 1, unmediated := some "none" }] }]
+
+/-- An auditor whose one figure is the host's. -/
+def hostAuditor : Auditor where
+  sheet _ := none
+  tolerance := ⟨0⟩
+  key _ := none
+  hosts := [("h0", { chip := 1 })]
+
+/-- **The deployed `RegistrationSound` is false**: `unmediatedLog` is valid, and its boundary link is not certified. -/
+theorem not_registrationSound : ¬ Guarantees.RegistrationSound := fun sound => by
+  have h := (sound Registration.Example.digests hostAuditor .onsite unmediatedLog (by decide +kernel)).1.2.1 rfl
+  exact absurd (h.1 _ List.mem_cons_self (by decide +kernel)) (by decide +kernel)
 
 end Verity.Constructions.Registration
