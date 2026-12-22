@@ -36,7 +36,7 @@ executable=("${review[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subs
 core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
   "${claims[@]}" evidence/Examples/Deviation evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
+  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver,Pass})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}
   security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}

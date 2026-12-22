@@ -98,3 +98,46 @@ Checks: `bash check.sh --definitions`, `--security`, `--review` and `--accountin
   same kind of argument; check both against `Accounting.byte_states` in the experimental proofs before choosing one.
 - `Usage`'s first three fields (a placed circuit and its pebbling) belong in `Models/Hardware.lean` once PoUS's model
   reports the same.
+
+## 4. One useful theorem: an accepted pass on fixed hardware
+
+`experimental/security/Proofs/Accounting/Pass.lean` (appended to `core` in `experimental/check.sh`).
+
+- `Verity.PoUB.accepted_pass` (proved): on any trial of Core's `poub` with the prover deviating, acceptance exposes the
+  seed `s`, the receipt `A 1 [s]` (a function of the seed alone, so fixed before the position), the position, the
+  opening and the measurement `z` with `pass z [s, r, q, o] = true`. For distinct prover, attester and verifier.
+- `Verity.PoUB.receipt_requires` (proved, conditional on its hypotheses): with hardware fixed first (placed circuit,
+  legal pebbling, chips, window) and the store varying under one seed, if every store's pass is accepted at every
+  position, then `Requires (starting cache, side bits) (arrivals into the chips) table (m − (held + c))`. With
+  `Requires.traffic`, the chips received at least `m − (held + c)` bits in the window.
+
+What each piece of the brief is in the theorem:
+
+| piece | where |
+| --- | --- |
+| challenge release | round 0's seed; the receipt is `A 1 [s]`, so it is fixed before round 2's position |
+| receipt deadline | the window `ticks`, from the seed's release to the receipt's arrival, the one the attester measured (`measured`) |
+| starting cache | `q.resident chips ticks.lower`: what the chips hold when the window opens; subtracted as `held` |
+| side information | `side : W → Bits c`, every input supplied inside the window (`fresh`); subtracted as `c` |
+| permitted recomputation | free: inside the window the chips may compute anything; only information crossing in is charged |
+
+Bandwidth versus regeneration: the charge is information, not reads. A store regenerated on the chips from a short
+seed held at the start has few tables given the cache, so the charge drops to `m − held`; the theorem never claims
+the bits were read when regeneration was possible.
+
+Examples (both proved, in the same file): a positive one (one bit of store, nothing cached: the arriving bit is
+charged, `Requires … 1`), and one that defeats an overstatement (the same bit arrives but the chips already hold it:
+`Requires … 0` holds and `Requires … 1` fails, so arrivals of the store are not charged when cached).
+
+| hypothesis | status |
+| --- | --- |
+| `accepted` (every store, every position) | conditional: the honest pass is accepted by Core's `bandwidth` instance (`evidence/Examples/Rounds/Period.lean`, `#guard`), not proved for a family |
+| `emitted`: the receipt is read off the chips' block in the window | conditional; open: derive it from a `Rounds.Model` program's report |
+| `measured`: the attester's measured window is the hardware's | conditional; open: the measurement answers come from the trial, not the model (the PoUS session's `Rounds.Model` extension) |
+| `binds`: a receipt passing at every position is the table | conditional; proved for the example construction as `Store.receipts_fixed` (two positions), not yet carried through `Rounds` |
+| `many`: the table has `2^m` values | conditional; proved for the example table as `Store.table_cost` (`m = 16`) |
+| `legal`, `fresh` | conditional: hardware premises |
+| `seeded`: one seed across the family | conditional: the information is counted at a fixed seed |
+
+Smallest blocker: `binds` through `Rounds` for the example (`checkPass` unpacked from messages), then `emitted` from a
+model's report. Next lemma: `Store.receipts_fixed` restated over `bandwidth`'s `pass` function.
