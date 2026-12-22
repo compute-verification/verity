@@ -6,19 +6,19 @@ public import Proofs.Flock.Chain.Extract
 /-!
 # Knowledge soundness of one compiled masked Flock table, joint form with plain reruns
 
-The compiled masked table (`tableZC`) is the one-table compiled session `sessionZC A Hs [T]`, game for game
-(`sessionZC_single`): `Commit` sends its witness cap, then one link-point sample, then the table's two compiled reps and
+The compiled masked table (`maskedTable`) is the one-table compiled session `sessionZC A Hs [T]`, game for game
+(`maskedSession_single`): `Commit` sends its witness cap, then one link-point sample, then the table's two compiled reps and
 openings. It is written with the continuation the session lemmas read, the session with the table at position `0` and
 nothing beside it, so every lemma of the session at a position applies and no second definition of the protocol is
 made.
 
-* `session_knowledge_sound_joint_tightZ`: at any position of a compiled masked session and any acceptance event that
+* `maskedSession_knowledge_sound_joint`: at any position of a compiled masked session and any acceptance event that
   implies the tables up to it accept, the probability that a fresh run accepts while the table extracted from `K ≥ 1`
   plain reruns after `Commit` is uncommitted is at most `ε_c⁻ + K·adv₀ + N₀/(e·K)`: `epsSZ` (the table's bound, the
   fork terms of its reps' level caps, pads roots and `τ` commitments, and the self-clash), `adv₀SZ` (two runs open a
   level-0 position differently) and `N₀ = 2^{logLen₀}`. It is `Extract.joint_tight` at the compiled bound for any
   level-0 oracle (`session_sound_of_table_accZ`).
-* `tableZ_knowledge_sound_joint_tight`: the same for `tableZC` after its cap.
+* `maskedTable_knowledge_sound_joint`: the same for `maskedTable` after its cap.
 -/
 
 @[expose] public section
@@ -32,15 +32,15 @@ variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K
 variable {D Sl : Type} [Inhabited D] [Inhabited Sl]
 
 /-- **The compiled masked table**: `Commit` sends the witness cap, then the session with the table at position `0`
-alone. It is the compiled session of the one table `T` (`sessionZC_single`). -/
-noncomputable def tableZC (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) : Game (List (OutZC F D Sl)) :=
+alone. It is the compiled session of the one table `T` (`maskedSession_single`). -/
+noncomputable def maskedTable (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) : Game (List (OutZC F D Sl)) :=
   Game.send (Fin 1 → Cap D) fun caps => sessAtZ [] [] (tabAfterZC A Hs T (caps 0))
 
 omit [Fintype K] [Inhabited D] [Inhabited Sl] in
 /-- **The compiled masked table is the one-table compiled session**, game for game. -/
-theorem sessionZC_single (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) :
-    sessionZC A Hs [T] = tableZC A Hs T := by
-  unfold sessionZC tableZC
+theorem maskedSession_single (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) :
+    sessionZC A Hs [T] = maskedTable A Hs T := by
+  unfold sessionZC maskedTable
   congr 1
 
 open Classical in
@@ -48,16 +48,16 @@ open Classical in
 outputs that implies the table and every table before it accept, and every strategy after `Commit`: the probability
 that a fresh run has `Acc` while the table extracted from `K ≥ 1` independent reruns is uncommitted is at most
 `ε_c⁻ + K·adv₀ + N₀/(e·K)`. -/
-theorem session_knowledge_sound_joint_tightZ (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)
+theorem maskedSession_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)
     (T : TabZK F mPts) (pre post : List ((Fin 2 → Fin mPts → F) → Game (OutZC F D Sl))) (cap₀ : Cap D)
     (Acc : List (OutZC F D Sl) → Prop) (hAcc : ∀ outs, Acc outs → AccUpTo pre.length outs)
-    (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) (Kr : ℕ) (hK : 1 ≤ Kr) :
-    expectN (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ Kr
+    (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) (runs : ℕ) (hK : 1 ≤ runs) :
+    expectN (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ runs
         (fun bs => expect (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
             ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs))
           (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ) ≤
       epsSZ A Hs T pre post cap₀ σ +
-        (Kr * adv₀SZ A Hs T pre post cap₀ σ + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr)) := by
+        (runs * adv₀SZ A Hs T pre post cap₀ σ + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * runs)) := by
   set op : List (OutZC F D Sl) → Fin (2 ^ (lvOf T.sch 0).logLen) → Option (Fin (width₀ T) → F) :=
     fun outs => op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC) with hop
   -- the cost of an uncommitted extraction: `session_sound_of_table_accZ` at the extracted oracle
@@ -86,26 +86,26 @@ theorem session_knowledge_sound_joint_tightZ (A : Arith F K) (hA : A.Correct) (H
       split_ifs <;> norm_num
     · simp [ind, hb]
   have h := Extract.joint_tight (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ op (fun _ _ => 0) Acc
-    (fun bs => T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) _ (epsSZ_nonneg A Hs T pre post cap₀ σ) hX Kr hK
+    (fun bs => T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) _ (epsSZ_nonneg A Hs T pre post cap₀ σ) hX runs hK
   rw [Fintype.card_fin] at h
   refine h.trans (le_of_eq ?_)
   rw [Nat.cast_pow, Nat.cast_ofNat]
   rfl
 
 open Classical in
-/-- **Knowledge soundness of one compiled masked table, joint form.** For every strategy of `tableZC` after its witness
+/-- **Knowledge soundness of one compiled masked table, joint form.** For every strategy of `maskedTable` after its witness
 cap: a fresh run accepts while the table extracted from `K ≥ 1` reruns is uncommitted with probability at most
 `ε_c⁻ + K·adv₀ + N₀/(e·K)`. -/
-theorem tableZ_knowledge_sound_joint_tight (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)
-    (T : TabZK F mPts) (cap₀ : Cap D) (σ : Strategy (sessAtZ [] [] (tabAfterZC A Hs T cap₀))) (Kr : ℕ)
-    (hK : 1 ≤ Kr) :
-    expectN (sessAtZ [] [] (tabAfterZC A Hs T cap₀)) σ Kr
+theorem maskedTable_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)
+    (T : TabZK F mPts) (cap₀ : Cap D) (σ : Strategy (sessAtZ [] [] (tabAfterZC A Hs T cap₀))) (runs : ℕ)
+    (hK : 1 ≤ runs) :
+    expectN (sessAtZ [] [] (tabAfterZC A Hs T cap₀)) σ runs
         (fun bs => expect (ind fun outs : List (OutZC F D Sl) => (outs.getD 0 dfltOutZC).accepted = true ∧
             ¬ T.Committed A (extractTableZ Hs T 0 cap₀ bs))
           (sessAtZ [] [] (tabAfterZC A Hs T cap₀)) σ) ≤
       epsSZ A Hs T [] [] cap₀ σ +
-        (Kr * adv₀SZ A Hs T [] [] cap₀ σ + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr)) :=
-  session_knowledge_sound_joint_tightZ A hA Hs T [] [] cap₀ (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
-    (fun outs h i hi => by rw [Nat.le_zero.1 hi]; exact h) σ Kr hK
+        (runs * adv₀SZ A Hs T [] [] cap₀ σ + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * runs)) :=
+  maskedSession_knowledge_sound_joint A hA Hs T [] [] cap₀ (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
+    (fun outs h i hi => by rw [Nat.le_zero.1 hi]; exact h) σ runs hK
 
 end FlockSoundness.Discharge.ZkLink

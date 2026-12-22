@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Veil.Table
+public import Proofs.Flock.Masked.IdealLeaves
 public import Proofs.Core.Game.StatClose
 public import Proofs.Flock.Soundness.ZK.Abort
 
