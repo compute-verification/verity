@@ -13,7 +13,8 @@ are the file's digests (`table_reads`). At the statement the verifier sets up fo
 (`Registered.setting`), that is `Selects.population` and `Selects.ids`, and the three digests are the
 commitments the registration selects for the child from the two commitment messages (`Premises.selected`).
 Two tables of one circuit file have the same wiring and rows (`Premises.same_circuit`), which at a registered
-table are its chain's (`rows_of_registered`).
+table are its chain's (`rows_of_registered`). `Premises.selects` states every field of `Selects` for one
+child; the one hypothesis it leaves is that the registration's filler is a 128-byte commitment.
 -/
 
 set_option autoImplicit false
@@ -587,5 +588,45 @@ theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stage
     fin_cases k <;> rfl
   rw [hc, slices_getD _ hlt hj]
   exact file_slices written hlt three filler (by rw [hsize]; omega) j hj
+
+/-- **The fields of `Selects` at a registered child.** For the statement the verifier sets up for child `k`
+of block `i`, and a registered table of the same tags, circuit file and tables whose layout the verifier
+accepts: the child's table has the registered chain's wiring and three rows, population `2 * blocks`, claims
+instance `2i + k` alone, its ports are the ones read from it, and, when the registration's filler is a
+128-byte commitment, its three digests are the chain's table's at the two commitment messages. -/
+theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
+    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt}
+    {tb tb' : Table} {l : Verity.Security.Ports tb.circuit.Gate 1024}
+    {l' : Verity.Security.Ports tb'.circuit.Gate 1024} {sch sch' : _root_.Flock.Schedule} {m k0 m' k0' : ℕ}
+    {l₀ l₁ l₀' l₁' : Accounting.Level} {rest rest' : List Accounting.Level} {ext ext' : ℕ}
+    (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
+    (P' : Premises s' t' tb' l' sch' m' k0' l₀' l₁' rest' ext')
+    (tags : s.profile.files.tags = s'.profile.files.tags)
+    (circuit : s.profile.files.circuitFile = s'.profile.files.circuitFile)
+    (tables : s.profile.files.tables = s'.profile.files.tables)
+    {L : Verity.Security.Sampled.PortLayout (tb'.chain.circuit (2 * (tb'.population / 2)))}
+    (registered : tb'.layout = .ok L) :
+    tb.wiring = tb'.chain.wiring ∧ tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
+      tb.ports = .ok l ∧
+      tb.rows.map (·.gates) =
+        [(List.range tb'.chain.first).map (· + 1), (tb'.rows.map (·.gates)).getD 1 [], tb'.chain.out.toList] ∧
+      (r.filler.size = 128 →
+        [Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 0 .empty), Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 1 .empty),
+            Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 2 .empty)] =
+          (tb'.chain.table ((tb'.rows.map (·.gates)).getD 1 []) (blocks := r.blocks) i k
+            (fun j q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageOne (4 * j.val + q)))
+            (fun q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageTwo q))).map (·.2)) := by
+  obtain ⟨hw, hr⟩ := P.same_circuit P' tags circuit tables
+  obtain ⟨hw', hrows⟩ := rows_of_registered registered hw hr
+  obtain ⟨hp, hi, hc⟩ := P.selected h
+  refine ⟨hw', hp, hi, P.ports, hrows, fun filler => ?_⟩
+  have three : tb.rows.length = 3 := by simpa using congrArg List.length hrows
+  refine Eq.trans ?_ (table_selected tb'.chain _ (blocks := r.blocks) stageOne stageTwo i k).symm
+  rw [hc three filler 0 (by omega), hc three filler 1 (by omega), hc three filler 2 (by omega)]
+  have hk : k.val = 0 ∨ k.val = 1 := by have := k.isLt; change k.val < 2 at this; omega
+  rcases hk with hk | hk <;>
+    simp [Verity.Flock.Argument.Registered.commitments, Verity.Flock.Argument.Registered.shape,
+      Verity.Security.Sampled.PortShape.select, Verity.Security.Sampled.PortShape.read,
+      Verity.Flock.Argument.pairs, hk]
 
 end FlockChain
