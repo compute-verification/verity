@@ -160,9 +160,15 @@ def all : Run → Prop := fun _ => True
 /-- Neither program branches, and each receives and sends in one
     pattern. The gates and the output positions then cannot move. -/
 private theorem aligned (u w : Run) :
-    (path u).outputs = (path w).outputs ∧ (helpedPath u).outputs = (helpedPath w).outputs :=
-  ⟨((accepted u).2.2.1.unrolled (show honest.straight from trivial) (accepted w).2.2.1 rfl).2,
-    ((accepted u).2.2.2.unrolled (show helped.straight from trivial) (accepted w).2.2.2 rfl).2⟩
+    (path u).outputs = (path w).outputs ∧ (helpedPath u).outputs = (helpedPath w).outputs := by
+  have outs {k : Nat} {h h' : History Op k} (eq : h.circuit = h'.circuit) : h.outputs = h'.outputs := by
+    have list (h : History Op k) : List.ofFn h.circuit.output = h.outputs :=
+      show List.ofFn h.outputs.get = h.outputs from List.ofFn_getElem
+    have vals := congrArg (fun C : CircuitDescription Op => (List.ofFn C.output).map Fin.val) eq
+    simp only [list] at vals
+    exact (List.map_inj_right fun _ _ => Fin.ext).mp vals
+  exact ⟨outs ((accepted u).2.2.1.unrolled (show honest.straight from trivial) (accepted w).2.2.1 rfl),
+    outs ((accepted u).2.2.2.unrolled (show helped.straight from trivial) (accepted w).2.2.2 rfl)⟩
 
 private theorem valid (w : Run) :
     (∀ g, circuit.correctAt eval (trace w) g) ∧

@@ -114,14 +114,14 @@ variable {eval : ∀ {k}, Op k → Bits k → Bool}
 /-- **One unrolling.** A program without branches that receives and
     sends in the same pattern executes the same gates and sends from the
     same positions, whatever the bits. A branch can break this. -/
-theorem Realizes.unrolled {k : Nat} {h h' : History Op k}
+theorem Realizes.unrolled {h h' : Σ k, History Op k}
     {initial' : Fin n → Initial × Bool} {fresh' : Nat → List Fresh}
     {input' : Nat → Rounds.Provider I Id} {m' : Rounds.History} (straight : P.straight)
-    (l : Realizes eval P initial fresh a p input m cut ⟨k,h⟩)
-    (r : Realizes eval P initial' fresh' a p input' m' cut ⟨k,h'⟩)
+    (l : Realizes eval P initial fresh a p input m cut h)
+    (r : Realizes eval P initial' fresh' a p input' m' cut h')
     (shape : (events ((turns a p m).take cut) fresh).map Event.shape =
       (events ((turns a p m').take cut) fresh').map Event.shape) :
-    h.gate = h'.gate ∧ h.outputs = h'.outputs := by
+    h.2.circuit = h'.2.circuit := by
   have ran {initial : Fin n → Initial × Bool} {fresh : Nat → List Fresh}
       {input : Nat → Rounds.Provider I Id} {m : Rounds.History} {z : Σ k, History Op k}
       (ok : Realizes eval P initial fresh a p input m cut z) :
@@ -132,8 +132,14 @@ theorem Realizes.unrolled {k : Nat} {h h' : History Op k}
     exact (Option.filter_eq_some_iff.mp played).1
   obtain ⟨e,gates,outs⟩ := straight_execute false P straight (.start initial) (.start initial')
     _ _ _ _ rfl rfl shape (ran l) (ran r)
-  refine ⟨funext fun g => (gates g).symm,?_⟩
-  rw [outs]
-  exact (List.map_id _).symm
+  obtain ⟨k,h⟩ := h
+  obtain ⟨k',h'⟩ := h'
+  cases e
+  have table : h.gate = h'.gate := funext fun g => (gates g).symm
+  have sent : h.outputs = h'.outputs := by rw [outs]; exact (List.map_id _).symm
+  have build (g g' : (i : Fin k) → Gate Op i.val) (o o' : List (Fin k)) (eg : g = g') (eo : o = o') :
+      (⟨k,g,o.length,o.get,.empty⟩ : CircuitDescription Op) = ⟨k,g',o'.length,o'.get,.empty⟩ := by
+    cases eg; cases eo; rfl
+  exact build _ _ _ _ table sent
 
 end Verity.Program
