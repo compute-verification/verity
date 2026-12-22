@@ -6,6 +6,7 @@ import Proofs.Flock.Argument.Table.Family
 import Proofs.Flock.Argument.Table.Collisions
 import Proofs.Flock.Argument.Table.Path
 import Proofs.Flock.Argument.Table.Numbers
+import Proofs.Flock.Argument.Run.Interact
 import Proofs.Flock.Argument.Run.Live
 import Proofs.Flock.Argument.Run.Coins
 import Proofs.Flock.Argument.Run.GameCoins
