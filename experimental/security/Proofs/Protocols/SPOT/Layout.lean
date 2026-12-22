@@ -2,20 +2,22 @@ import security.Definitions.Protocols.Layout
 import security.Proofs.Protocols.SPOT.Extracted
 
 /-! A checked two-stage layout meets the structural hypotheses of
-    two-stage SPOT: its executable checks give the `Refinement` and the
-    `Tables` that `two_stage_extracted` and `two_stage_sound` read. The
-    first challenge selects one block and the second one child of it. The
+    two-stage SPOT under the uniform design: its executable checks give
+    the `Refinement` and the `Tables` that `two_stage_extracted` and
+    `two_stage_sound` read. The first challenge selects one block and the
+    second one child of it. The
     prover's strategy fixes the stage-one commitments, and the stage-two
     commitments given the first sample. -/
 set_option autoImplicit false
-namespace Verity.TwoStage
-open Verity.Security Verity.Security.Sampled Verity.Compute
-variable {Op : Nat → Type} {D : CircuitDescription Op} (L : Layout D) {width : Nat}
+namespace Verity.Security.Sampled
+variable {Op : Nat → Type} {D : CircuitDescription Op} (L : PortLayout D) {width : Nat}
 
-namespace Layout
+namespace PortLayout
 
-/-- One position per block, which needs that block alone. -/
-def batch : Batch (Fin L.blocks) (Fin L.blocks) := ⟨List.finRange L.blocks,fun i => [i],L.children⟩
+/-- The first challenge selects one block and the second one child of
+    it, each uniformly. -/
+def design : SamplingDesign (Fin L.blocks) (Fin L.children) (Fin L.blocks) :=
+  ⟨List.finRange L.blocks, List.finRange L.children, fun i => [i], fun _ => L.children, fun _ r _ => [r]⟩
 
 theorem cover (j : Fin L.blocks) (g : D.Gate) : L.parent j g ↔ ∃ k, L.child j k g := Iff.rfl
 
@@ -26,7 +28,7 @@ theorem apart (j : Fin L.blocks) (k l : Fin L.children) (g : D.Gate) (a : L.chil
 theorem ports_fst (one : Fin L.blocks → Nat → Bits width) (two : Nat → Bits width)
     (j : Fin L.blocks) (k : Fin L.children) : (L.ports one two j k).map (·.1) = L.listed j k := by
   unfold ports listed
-  rw [Shape.read_map]
+  rw [PortShape.read_map]
   congr 1 <;> (funext q; rw [Option.map_map]; cases (L.one j)[q]? <;> cases (L.two j)[q]? <;> rfl)
 
 private theorem covers_some {j : Fin L.blocks} {k : Fin L.children} {g : D.Gate}
@@ -112,7 +114,7 @@ theorem separate_of (ok : L.separate = true) (one : Fin L.blocks → Nat → Bit
   exact eq_of_nodup_map distinct he he'
     (Option.some.inj ((placed e he g hg).symm.trans (placed e' he' g hg')))
 
-private theorem mem_read {α : Type} {s : Shape} {one two : Nat → Option α} {k : Fin s.children} {a : α}
+private theorem mem_read {α : Type} {s : PortShape} {one two : Nat → Option α} {k : Fin s.children} {a : α}
     (mem : a ∈ s.read one two k) : (∃ q, one q = some a) ∨ ∃ q, two q = some a := by
   obtain ⟨r,-,found⟩ := List.mem_filterMap.mp mem
   cases r with
@@ -158,24 +160,27 @@ theorem shared_of (closed : L.closed = true) (interior : L.interior = true)
 variable (one : Fin L.blocks → Nat → Bits width) (two : Fin L.blocks → Nat → Bits width)
 
 /-- The children partition each block and every statement ports its
-    child's boundary, for a target the batch passes. -/
-theorem refinement (ok : L.check = true) {t : Target} (enough : sufficient L.blocks L.children t = true) :
-    Refinement L.batch t D L.parent L.child fun w j => L.ports one (two w.1) j w.2 := by
+    child's boundary. -/
+theorem refinement (ok : L.check = true) :
+    Refinement L.design D L.parent (fun j => L.child j.1 j.2) fun w j => L.ports one (two w.1) j.1 j.2 := by
   simp only [check, Bool.and_eq_true] at ok
-  exact ⟨by simpa [batch] using enough, L.cover, L.apart,
-    fun w j g edge => L.ported_of ok.1.1.1 one (two w.1) j w.2 g edge⟩
+  exact ⟨L.cover, L.apart, fun w j g edge => L.ported_of ok.1.1.1 one (two w.1) j.1 j.2 g edge⟩
 
 /-- The entries of both stages under the commitments of a strategy. -/
-def tables (ok : L.check = true) : Tables L.batch D L.parent fun w j => L.ports one (two w.1) j w.2 where
+def tables (ok : L.check = true) :
+    Tables L.design D L.parent fun w j => L.ports one (two w.1) j.1 j.2 where
   one := L.first one
   two i := L.second (two i) i
   separate i := by
     simp only [check, Bool.and_eq_true] at ok
     exact L.separate_of ok.1.2 one (two i) i
-  shared w j needed p mem := by
+  shared w j selected p mem := by
     simp only [check, Bool.and_eq_true] at ok
-    obtain rfl : j = w.1 := List.mem_singleton.mp needed
+    obtain rfl : j = ⟨w.1, w.2⟩ := by
+      have : j ∈ [(⟨w.1, w.2⟩ : L.design.Child)] := by
+        simpa [SamplingDesign.selected, design] using selected
+      exact List.mem_singleton.mp this
     exact L.shared_of ok.1.1.2 ok.2 one (two w.1) w.1 w.2 p mem
 
-end Layout
-end Verity.TwoStage
+end PortLayout
+end Verity.Security.Sampled

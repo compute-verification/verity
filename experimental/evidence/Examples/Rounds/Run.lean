@@ -89,7 +89,7 @@ def _root_.main : IO Unit := do
 
   -- Same proof and PoUW checks. A changed dependency map alone
   -- invalidates accounting, even when it names the same set of tiles.
-  let shifted := { batch with needs := fun i => [i + 1] }
+  let shifted := { design with stageOne := fun i => [i + 1] }
   let .ok c := computeAccounting "V" work recognise shifted target | throw (IO.userError "shifted batch")
   let .ok moved := period (I := Input) "V" (source "P" .witness roots) permitted proof [c]
     | throw (IO.userError "shifted period")
@@ -132,7 +132,7 @@ def _root_.main : IO Unit := do
     | throw (IO.userError "sampling period")
   let pairs := (List.finRange 4).flatMap fun i => [false,true].map fun k =>
     ({stageOne := i, stageTwo := k, tile := 3} : Recording)
-  check "sampling bound" (pairs.countP (fun x => resultIs run x true) == target.maxUndetected &&
+  check "sampling bound" (pairs.countP (fun x => resultIs run x true) == target.error.allowance pairs.length &&
     pairs.all (fun x => resultIs run x (!(x.stageOne.val < 2 && x.stageTwo))))
 
   -- The first proof frame is malformed or absent. All other branches finish.
