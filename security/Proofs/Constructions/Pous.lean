@@ -20,8 +20,8 @@ Section 5 of `experimental/security/README.md` states the question this answers.
   the run's own data). `Relation` is `Setup ∧ Answered`. `runCertifiesAt_iff`: the deployed `RunCertifiesAt` is this
   split, word for word.
 * `Verifier.lean`: `verify`, the deployed compiled check (`RunProtocol.check SCHEMES`), and `verify_iff`: it accepts
-  exactly the runs setup and the composed check accept (`AcceptedAt`), publishing `certify` of the point. The decoder
-  tie `DecodeIsModel` is the deployed tree's statement, imported.
+  exactly the runs setup and the composed check accept (`AcceptedAt`), publishing `certify` of the point; and
+  `Decoder.decodeIsModel`, the deployed tree's open `DecodeIsModel`, proved: setup's decoder is `p2ring`'s at `φ = id`.
 * `Sound.lean`: (a) `sound`, `relation_or_break`, `accepted_of_verify`; (b) `storage`, `ring`, `error_eq`,
   `stateBound_eq`; (c) `idealPermutations`.
 * `Complete.lean`: `complete`, `complete_of_setup`, `honest_ring`, `honest_storage`.
@@ -39,6 +39,8 @@ Section 5 of `experimental/security/README.md` states the question this answers.
   event's acceptance.
 * `idealPermutations`: the same shape of bound, proved, for ideal permutations (`m1p`), not for P2.
 * `complete`: `verify` accepts what the deployed checks accept.
+* `Decoder.decodeIsModel`: what setup decodes (`P2.decodeValue`) is the ring model's `decBlock` at the identity
+  labeling with the code's keys, at every width and modulus `p ≤ 2^w`.
 
 ## Every remaining assumption
 
@@ -54,7 +56,7 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 | `m1p`'s bound (`P2SlackFamilyUncond`) | **proved** | `Proofs/Pous.lean` | `idealPermutations` |
 | `AcceptsComplete` (setup completeness) | **open** | `Proofs/Properties/Pous.lean` | `complete_of_setup` |
 | `PrimeP16448` | **open** in Lean (an ECPP certificate outside Lean) | `Definitions/Pous/Assumptions/P2.lean` | `honest_storage` |
-| `DecodeIsModel` | **open** | `Proofs/Properties/Pous.lean` | nothing yet: it would tie `Decodes` to `p2ring`'s decoder |
+| `DecodeIsModel` | **proved** here (`Decoder.decodeIsModel`); stated open in `Proofs/Properties/Pous.lean` | `Verifier.lean` | ties setup's `Decodes` to `p2ring`'s decoder at `φ = id`; that the keys and `φ` may be taken uniform is `Instantiates` and the conjecture |
 | `IdealKeys`, `QueryFree` | idealisations for Core, named; `QueryFree` drops P2's computational content | `Adapter.lean` | `Core.fresh` |
 
 ## Imported from the deployed tree
@@ -63,7 +65,8 @@ Section 5 of `experimental/security/README.md` states the question this answers.
 `RunProtocol.check`, `accepts_iff`, `accepts_deployed` (the executable), `periodHeldDeployed`, `endToEndRingDeployed`,
 `S_eq`, `εMax_toReal` (`Proofs/Pous/PeriodDeployed.lean`, `Proofs/Pous/EndToEnd.lean`), `P2SlackFamilyUncond`
 (`Proofs/Pous.lean`), `honestPassesRing`, `periodHeldDeployed_certified` (`Proofs/Pous/PeriodWitnesses.lean`),
-`AcceptsComplete`, `HonestSetup`, `DecodeIsModel` (`Proofs/Properties/Pous.lean`). Nothing is copied.
+`AcceptsComplete`, `HonestSetup`, `DecodeIsModel`, `idLabeling` (`Proofs/Properties/Pous.lean`), `sigma_lt`,
+`idLabeling_val` (`Proofs/Properties/Pous/SetupAccepts.lean`). Nothing is copied.
 `Proofs.Properties.Pous.Component` states the same step as `verify_iff` (`runAccepts`, `runAccepts_complete`), but
 its elaboration runs out of memory on a 15 GB machine even single-threaded, so `verify_iff` reads the executable's own
 `accepts_iff` instead.
