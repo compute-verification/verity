@@ -504,4 +504,29 @@ theorem Table.ports_placed {t : Table} {h : Nat} {l : Ports t.circuit.Gate 1024}
     cases at₂
     simp [gates₀, gates₁, gates₂, List.zipIdx]
 
+/-- The `plain` premise of `Chain.child_holds`, from the table. The table
+    claims instance h, its rows are the chain's, and its three commitments
+    are the ones the shape selects for the child. That last equation and
+    `ids` are facts of the registration: `Registered.setting_eq` names the
+    public file the verifier wrote, and `selected_commitments` what the
+    statement's commitments are. -/
+theorem Table.ports_table {t : Table} {h : Nat} {l : Ports t.circuit.Gate 1024} (ids : t.ids = [h])
+    (ok : t.ports = .ok l) {r₁ : List Nat} {blocks : Nat} (i : Fin blocks) (k : Fin 2)
+    (one : Fin blocks → Nat → Bits 1024) (two : Nat → Bits 1024)
+    (rows : t.rows.map (·.gates) = [(List.range t.chain.first).map (· + 1),r₁,t.chain.out.toList])
+    (selected : (List.range 3).map (fun p => rowBits 1024 (t.commitments.getD p .empty)) =
+      (t.chain.table r₁ i k one two).map (·.2)) :
+    l.map (fun e => (e.1.gates.map Fin.val,e.2)) =
+      (t.chain.table r₁ i k one two).map fun e => (e.1.map (t.wiring.place h),e.2) := by
+  have three : t.rows.length = 3 := by simpa using congrArg List.length rows
+  rw [Table.ports_placed ids three ok]
+  match shape : t.rows, three with
+  | [a,b,z], _ =>
+    rw [shape] at rows
+    simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at rows
+    obtain ⟨ra,rb,rz⟩ := rows
+    unfold Chain.table at selected ⊢
+    split at selected <;>
+      simp_all [List.zipIdx, List.range_succ]
+
 end Verity.Flock.Argument
