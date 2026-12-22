@@ -214,7 +214,8 @@ def commitments (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fi
 /-- Flock's public file for one instance of the population with the given
     row commitments. Flock opens no row of another instance. -/
 def file (h : Nat) (rows : List ByteArray) : V ByteArray := do
-  unless rows.length == r.rows.size && rows.all (·.size == 128) do throw "SPOT: one commitment per row"
+  unless rows.length == r.rows.size && rows.all (·.size == 128) && r.filler.size == 128 do
+    throw "SPOT: one 128-byte commitment per row"
   let other := r.rows.foldl (fun b _ => b ++ r.filler) .empty
   let body := (List.range (2*r.blocks)).foldl (fun b g => b ++ if g == h then rows.foldl (· ++ ·) .empty else other) .empty
   return (← Rows.change ⟨r.header,.empty⟩ r.rows body).file

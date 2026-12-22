@@ -13,9 +13,8 @@ selects for the child from the two commitment messages. `Premises.same_circuit` 
 it has the wiring and the three rows of a registered table of the same circuit file. `Premises.selects`
 states every field for one child.
 
-One hypothesis stays: `r.filler.size = 128`, the registration's filler is a 128-byte commitment. `Registered.file`
-checks the size of the rows it is given and not the filler's, and the filler's size places an instance's rows in
-the file's body (`file_slices`).
+`Registered.file` checks that the rows it is given and the registration's filler are 128-byte commitments,
+which places an instance's rows in the file's body (`file_slices`).
 -/
 
 set_option autoImplicit false
@@ -115,8 +114,7 @@ theorem concat_extract (w : ℕ) : ∀ (cs : List ByteArray) (h : ℕ) (hh : h <
 /-- **The slices of the file the registration writes for an instance are the rows it was given**: when the
 file's body, after byte `nl`, has the length of `2 * blocks` instances of three 128-byte rows. -/
 theorem file_slices {r : Verity.Flock.Argument.Registered} {h : ℕ} {rows : List ByteArray} {pub : ByteArray}
-    (hf : r.file h rows = .ok pub) (hh : h < 2 * r.blocks) (three : r.rows.size = 3)
-    (filler : r.filler.size = 128) {nl : ℕ}
+    (hf : r.file h rows = .ok pub) (hh : h < 2 * r.blocks) (three : r.rows.size = 3) {nl : ℕ}
     (size : (pub.extract (nl + 1) pub.size).size = 384 * (2 * r.blocks)) (j : ℕ) (hj : j < 3) :
     (pub.extract (nl + 1) pub.size).extract (128 * (3 * h + j)) (128 * (3 * h + j) + 128) =
       rows.getD j ByteArray.empty := by
@@ -129,7 +127,7 @@ theorem file_slices {r : Verity.Flock.Argument.Registered} {h : ℕ} {rows : Lis
   have hb := change_body hy
   obtain rfl : y.file = pub := Except.ok.inj hf
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at checked
-  obtain ⟨len, sz⟩ := checked
+  obtain ⟨⟨len, sz⟩, filler⟩ := checked
   have sz' : ∀ c ∈ rows, c.size = 128 := fun c hc => sz c hc
   generalize hcat : rows.foldl (· ++ ·) ByteArray.empty = cat at hb
   generalize hoth : Array.foldl (fun b _ => b ++ r.filler) ByteArray.empty r.rows = other at hb
@@ -189,20 +187,20 @@ theorem Premises.child {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Tabl
 
 /-- **`Selects.population`, `Selects.ids` and `Selects.commitments` at a registered child**: the table of the
 statement the verifier sets up for child `k` of block `i` has population `2 * blocks` and claims instance
-`2i + k` alone; and when the table has three rows and the registration's filler is a 128-byte
-commitment, its three digests are the commitments the registration selects for the child from the
-two commitment messages, which as bits are the digests of the chain's table (`table_selected`). -/
+`2i + k` alone; and when the table has three rows, its three digests are the commitments the registration
+selects for the child from the two commitment messages, which as bits are the digests of the chain's table
+(`table_selected`). -/
 theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
     {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
     {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
     (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
     tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
-      (tb.rows.length = 3 → r.filler.size = 128 → ∀ j < 3,
+      (tb.rows.length = 3 → ∀ j < 3,
         tb.commitments.getD j .empty = (r.commitments stageOne stageTwo i k).getD j .empty) := by
   obtain ⟨pub, written, hpub, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
   obtain ⟨hp, hi, nl, -, hlt, hsize, hc⟩ := P.child sample
-  refine ⟨hp, hi, fun rows filler j hj => ?_⟩
+  refine ⟨hp, hi, fun rows j hj => ?_⟩
   have ports : t.c.ports.size = 3 := (table_ports P.table).symm.trans rows
   rw [hpub, ports] at hsize hc
   have three : r.rows.size = 3 := by
@@ -213,16 +211,16 @@ theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stage
     case isFalse => cases hf
     rename_i checked
     simp only [Bool.and_eq_true, beq_iff_eq] at checked
-    rw [← checked.1]
+    rw [← checked.1.1]
     fin_cases k <;> rfl
   rw [hc, slices_getD _ hlt hj]
-  exact file_slices written hlt three filler (by rw [hsize]; omega) j hj
+  exact file_slices written hlt three (by rw [hsize]; omega) j hj
 
 /-- **The fields of `Selects` at a registered child.** For the statement the verifier sets up for child `k`
 of block `i`, and a registered table of the same tags, circuit file and tables whose layout the verifier
 accepts: the child's table has the registered chain's wiring and three rows, population `2 * blocks`, claims
-instance `2i + k` alone, its ports are the ones read from it, and, when the registration's filler is a
-128-byte commitment, its three digests are the chain's table's at the two commitment messages. -/
+instance `2i + k` alone, its ports are the ones read from it, and its three digests are the chain's table's
+at the two commitment messages. -/
 theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt}
     {tb tb' : Table} {l : Verity.Security.Ports tb.circuit.Gate 1024}
@@ -239,19 +237,19 @@ theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageT
       tb.ports = .ok l ∧
       tb.rows.map (·.gates) =
         [(List.range tb'.chain.first).map (· + 1), (tb'.rows.map (·.gates)).getD 1 [], tb'.chain.out.toList] ∧
-      (r.filler.size = 128 →
-        [Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 0 .empty), Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 1 .empty),
-            Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 2 .empty)] =
-          (tb'.chain.table ((tb'.rows.map (·.gates)).getD 1 []) (blocks := r.blocks) i k
-            (fun j q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageOne (4 * j.val + q)))
-            (fun q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageTwo q))).map (·.2)) := by
+      [Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 0 .empty),
+          Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 1 .empty),
+          Verity.Flock.Argument.rowBits 1024 (tb.commitments.getD 2 .empty)] =
+        (tb'.chain.table ((tb'.rows.map (·.gates)).getD 1 []) (blocks := r.blocks) i k
+          (fun j q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageOne (4 * j.val + q)))
+          (fun q => Verity.Flock.Argument.rowBits 1024 (Verity.Flock.Argument.entry stageTwo q))).map (·.2) := by
   obtain ⟨hw, hr⟩ := P.same_circuit P' tags circuit tables
   obtain ⟨hw', hrows⟩ := rows_of_registered registered hw hr
   obtain ⟨hp, hi, hc⟩ := P.selected h
-  refine ⟨hw', hp, hi, P.ports, hrows, fun filler => ?_⟩
+  refine ⟨hw', hp, hi, P.ports, hrows, ?_⟩
   have three : tb.rows.length = 3 := by simpa using congrArg List.length hrows
   refine Eq.trans ?_ (table_selected tb'.chain _ (blocks := r.blocks) stageOne stageTwo i k).symm
-  rw [hc three filler 0 (by omega), hc three filler 1 (by omega), hc three filler 2 (by omega)]
+  rw [hc three 0 (by omega), hc three 1 (by omega), hc three 2 (by omega)]
   have hk : k.val = 0 ∨ k.val = 1 := by have := k.isLt; change k.val < 2 at this; omega
   rcases hk with hk | hk <;>
     simp [Verity.Flock.Argument.Registered.commitments, Verity.Flock.Argument.Registered.shape,
