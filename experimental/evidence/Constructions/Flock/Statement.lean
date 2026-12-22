@@ -89,11 +89,11 @@ def rowBytes {n : Nat} (value : Bits n) (salt : Bits 1536) : ByteArray :=
 /-- Bit i of a byte string, least significant bit of each byte first. Zero past its end. -/
 def bitAt (b : ByteArray) (i : Nat) : Bool := (b[i/8]?.getD 0).toBitVec.getLsbD (i%8)
 
-def bitsOf (n : Nat) (b : ByteArray) : Bits n := fun i => bitAt b i.val
+def rowBits (n : Nat) (b : ByteArray) : Bits n := fun i => bitAt b i.val
 
 /-- HM96 rows do not bind their position. The slot is ignored, and only the
     order of the ports in the statement places a commitment. -/
-def rowCommitment : Commitment (Bits 1536) 1024 := fun _ {_} value salt => bitsOf 1024 (rowBytes value salt)
+def rowCommitment : Commitment (Bits 1536) 1024 := fun _ {_} value salt => rowBits 1024 (rowBytes value salt)
 
 /-- One committed row, as positions within an instance. -/
 structure Row where
@@ -216,7 +216,7 @@ def Table.ports (t : Table) : _root_.Flock.V (Ports t.circuit.Gate 1024) := do
     throw "statement: one commitment per port expected"
   let place := fun (outputs : Bool) => (t.ids.zipIdx.flatMap fun (h,k) =>
     (List.range width).filterMap fun p => if (p+1 == width) == outputs then some (k,h,p) else none).mapM
-      fun (k,h,p) => do pure (← t.port h p,bitsOf 1024 (t.commitments.getD (k*width+p) .empty))
+      fun (k,h,p) => do pure (← t.port h p,rowBits 1024 (t.commitments.getD (k*width+p) .empty))
   return (← place false) ++ (← place true)
 
 /-- The pinned statement of this table under the row commitment. -/

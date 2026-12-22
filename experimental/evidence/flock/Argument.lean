@@ -367,7 +367,7 @@ structure Opening where
   value : ByteArray
   salt : ByteArray
 
-def Opening.commitment (o : Opening) : ByteArray := rowBytes (bitsOf 1024 o.value) (bitsOf 1536 o.salt)
+def Opening.commitment (o : Opening) : ByteArray := rowBytes (rowBits 1024 o.value) (rowBits 1536 o.salt)
 
 /-- The prover's openings, five a block: the four of stage one in the
     order of the commitment, then the value between the two instances. -/
@@ -444,7 +444,7 @@ def spotSent (one coins two : ByteArray) (second : Bool) (flock : Sent) : Sent :
   #[some (ofBytes one),some (ofBytes coins),some (ofBytes two),some [second]] ++ flock
 
 /-- The layout of the chain on the registered netlist: the executable
-    checks that `TwoStage.Layout.binding` requires. -/
+    checks that `Security.Sampled.PortLayout.binding` requires. -/
 def layout (f : Files) : IO Unit := do
   let t ← chainOf f
   let L ← get t.layout
@@ -456,11 +456,11 @@ def layout (f : Files) : IO Unit := do
   need (← timed "interior" fun _ => return L.interior) "a stage-two port on the boundary of its block"
   IO.println s!"Layout: {(chained t).size} gates in {L.blocks} blocks of {L.children} children. Every boundary gate of a child is in one of its ports, no block reads another, no two entries share a gate, and the stage-two port is inside its block."
   -- The same checks refuse the layouts they should.
-  let bare : TwoStage.Layout (chained t) := {L with two := fun _ => []}
+  let bare : Security.Sampled.PortLayout (chained t) := {L with two := fun _ => []}
   need (!bare.ported) "ported without the stage-two port"
-  let doubled : TwoStage.Layout (chained t) := {L with one := fun j => L.one j ++ L.two j}
+  let doubled : Security.Sampled.PortLayout (chained t) := {L with one := fun j => L.one j ++ L.two j}
   need (!doubled.separate) "an entry of both stages"
-  let outer : TwoStage.Layout (chained t) := {L with two := fun j => (L.one j).take 1}
+  let outer : Security.Sampled.PortLayout (chained t) := {L with two := fun j => (L.one j).take 1}
   need (!outer.interior) "a stage-two port of primary inputs"
   IO.println "Fails   without the stage-two port (ported), with it in both stages (separate), with a primary input in stage two (interior)"
 
@@ -492,7 +492,7 @@ def spot (x : Session) : IO Unit := do
 /-- The statement Flock's own setup reads from the verifier's public file
     is the layout's statement for the selected child: the same slots,
     gates and commitments, in the same order. -/
-def sameStatement (r : Registered) (t : Table) (L : TwoStage.Layout (chained t)) (one two : ByteArray)
+def sameStatement (r : Registered) (t : Table) (L : Security.Sampled.PortLayout (chained t)) (one two : ByteArray)
     (i : Fin L.blocks) (k : Fin L.children) (s : Setting) : IO Unit := do
   let h := 2*i.val + k.val
   let flock ← get (tableOf s)
@@ -555,7 +555,7 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
       if lk : k < L.children then
         let st := selected L one (two i) ⟨i,lt⟩ ⟨k,lk⟩
         let salts := (c.child i ⟨k % 2,Nat.mod_lt _ (by decide)⟩).map (·.salt)
-        let w : st.Witness := ⟨trace,fun q => bitsOf 1536 (salts.getD q.val .empty)⟩
+        let w : st.Witness := ⟨trace,fun q => rowBits 1536 (salts.getD q.val .empty)⟩
         need (Reference.gates (chained t) (fun g => decide (L.owner g = some (⟨i,lt⟩,⟨k,lk⟩))) trace) "a gate of the child"
         need (Reference.ports st w) "an opening of the child"
     IO.println s!"Holds   both children of block {i} in one trace: every gate, and the three openings of each"
@@ -605,7 +605,7 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
   let trace : t.circuit.Trace := fun g => values.getD g.val false
   let claimed := fun (g : t.circuit.Gate) => t.wiring.claimed t.ids g.val
   let salts : Fin list.length → Bits 1536 := fun i =>
-    bitsOf 1536 (data.extract (rows*128 + 192*(list.get i).1.slot) (rows*128 + 192*((list.get i).1.slot+1)))
+    rowBits 1536 (data.extract (rows*128 + 192*(list.get i).1.slot) (rows*128 + 192*((list.get i).1.slot+1)))
   timed "claimed gates" fun _ => do
     need (Reference.gates t.circuit claimed trace) "a claimed gate"
   let opened ← timed "openings" fun _ => return Reference.ports st ⟨trace,salts⟩
