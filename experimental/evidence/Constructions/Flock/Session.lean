@@ -33,7 +33,7 @@ structure Setting where
   hello : Json
   schedule : Schedule
 
-def setting (p : Plain.Profile) (sample : Json) (bound : Nat := 5*2^17) : V Setting := do
+def setting (p : Plain.Profile) (sample : Json) (bound : Nat) : V Setting := do
   let (spec,t) ← Plain.setup p sample
   let hello ← JsonParse.parse spec.hello
   let some rounds := RecVStar.repRounds t.m t.c.kLog (2 + spec.points*t.regions.size)

@@ -1,0 +1,121 @@
+import evidence.Constructions.Subset
+import evidence.Examples.Rounds.Period
+import security.Proofs.Protocols.Recursion
+
+/-! The matrix SPOT prefix. Fix all prover inputs and randomness. The
+    stage-two reply can be any function of the first sample, including
+    an abort. No condition on the final verdict enters the experiment. -/
+set_option autoImplicit false
+namespace Rounds.Examples.Matrix
+open Verity Verity.Matrix Verity.Security
+
+private abbrev Coins := Fin 4 × Fin 2
+
+private def supplyCoins (w : Coins) : Provider Input Id
+  | _, _, .stageOne => some (List.ofFn (sampleBits w.1))
+  | _, _, .stageTwo => some [w.2 == 1]
+  | _, _, _ => none
+
+theorem firstCoins (d : Message) :
+    PublicCoins design.pairs 2 (fun _ => some ())
+      (fun w => proof[0].run (supplyCoins w) (fun _ => some d)) := by
+  apply (publicCoins_iff design.pairs (fun _ => some ()) [0] Input.stageOne 2
+    (fun _ _ => some d) supplyCoins (by intros; rfl)).mpr
+  intro _ r
+  change hits design.pairs (fun w => some () = some () ∧
+      some (List.ofFn (sampleBits w.1)) = some (List.ofFn r)) * 2^2 =
+    hits design.pairs (fun _ => some () = some ())
+  rw [hits.count _ (fun w => List.ofFn (sampleBits w.1) == List.ofFn r) (by simp),
+    hits.count _ (fun _ => true) (by simp)]
+  have repr : List.ofFn r = [r 0,r 1] := rfl
+  rw [repr]
+  cases r 0 <;> cases r 1 <;> decide
+
+theorem secondCoins (reply : Fin 4 → Option Message) :
+    PublicCoins design.pairs 1 (fun w => (reply w.1).map (Prod.mk w.1))
+      (fun w => proof[2].run (supplyCoins w) (fun _ => reply w.1)) := by
+  apply (publicCoins_iff design.pairs (fun w => (reply w.1).map (Prod.mk w.1))
+    [2] Input.stageTwo 1 (fun w _ => reply w.1) supplyCoins ?_).mpr
+  · refine PublicCoins.product (n := 1) design.first design.second
+      (fun a => (reply a).map (Prod.mk a)) (fun b => [b == 1]) rfl ?_
+    intro r
+    rw [hits.count _ (fun b => [b == 1] == List.ofFn r) (by simp)]
+    have repr : List.ofFn r = [r 0] := rfl
+    rw [repr]
+    cases r 0 <;> decide
+  · intro w
+    cases reply w.1 <;> rfl
+
+-- Copying a fair bit from stage one has the correct width and marginal
+-- distribution. Once the first challenge is known it is predictable.
+theorem reused :
+    let bit := fun w : Coins => some [decide (w.1.val ≥ 2)]
+    PublicCoins design.pairs 1 (fun _ => some ()) bit ∧
+    ¬PublicCoins design.pairs 1 (fun w => some w.1) bit := by
+  dsimp only
+  constructor
+  · intro _ r
+    rw [hits.count _ (fun w => [decide (w.1.val ≥ 2)] == List.ofFn r) (by simp),
+        hits.count _ (fun _ => true) (by simp)]
+    have repr : List.ofFn r = [r 0] := rfl
+    rw [repr]
+    cases r 0 <;> decide
+  · intro ok
+    have bound := ok 0 (fun _ => true)
+    rw [hits.count _ (fun _ => false) (by
+      intro w
+      simp only [Option.some.injEq, Bool.false_eq_true, iff_false, not_and]
+      intro eq
+      rw [eq]
+      decide), hits.count _ (fun w => w.1 == 0) (by simp)] at bound
+    exact (by decide : ¬ 0 * 2^1 = 2) bound
+
+-- The declaration is 192 bits. Every successful inner transcript also
+-- has two challenges, one intermediate commitment and two proof frames.
+private theorem width {n : Nat} {xs : Message} {x : Verity.Bits n}
+    (ok : unpack n xs = some x) : xs.length = n := by
+  simp only [unpack, List.size_toArray] at ok
+  split at ok
+  · assumption
+  · contradiction
+
+theorem frameWidths {xs : List Message}
+    (ok : onStatement readCommitments checkFrames xs = true) :
+    xs.map List.length = [192,2,16,1,256,256] := by
+  cases xs with
+  | nil => contradiction
+  | cons d rest =>
+    simp only [onStatement,readCommitments] at ok
+    cases root : unpack (12*16) d with
+    | none => simp [root] at ok
+    | some z =>
+      simp only [root,Option.any_some] at ok
+      unfold checkFrames at ok
+      simp only [Id.run,selected,bind,Option.bind,pure] at ok
+      split at ok <;> try contradiction
+      rename_i a t b u w
+      cases ea : unpack 2 a with
+      | none => simp [ea] at ok
+      | some a' =>
+        cases et : unpack 16 t with
+        | none => simp [et,ea] at ok; split at ok <;> contradiction
+        | some t' =>
+          have full : ∀ y ∈ [u,w], (unpack 256 y).isSome := by
+            intro y mem
+            apply Classical.byContradiction; intro missing
+            have e : unpack 256 y = none := by simpa using missing
+            simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+            rcases mem with rfl | rfl <;>
+              simp [ea,et,e] at ok <;> split at ok <;> contradiction
+          obtain ⟨_,eu⟩ := Option.isSome_iff_exists.mp (full u (by simp))
+          obtain ⟨_,ew⟩ := Option.isSome_iff_exists.mp (full w (by simp))
+          simp [width root,width ea,width et,width eu,width ew]
+
+end Rounds.Examples.Matrix
+
+-- A correctly sized challenge can exhaust a bounded rejection sampler.
+-- Perfect completeness needs a total selector over the public coin space.
+open Verity.SPOT in
+#guard
+  let sample := fun n => subset n 1 ⟨Array.replicate (challengeBytes n 1) 255⟩
+  (sample 3).isNone && (sample 4).isSome

@@ -364,7 +364,7 @@ def roundOne : Rounds.Round Ask := ⟨"prover", [], .ask (.reply 0), fun m _ => 
 
 /-- The round of the stage-two commitment. -/
 def roundTwo : Rounds.Round Ask :=
-  ⟨"prover", [1], .ask (.reply 2), fun x xs => xs.head?.bind ((fun x _ => some x) x), false⟩
+  Rounds.reply "prover" (.reply 2) 1 fun x _ => some x
 
 /-- **The prover of Flock's rounds inside a run**: `reply` at Flock's positions, shown the four parent
 messages and Flock's earlier ones, as `interactionFrom [0, 1, 2, 3] 4` shows them. -/
@@ -453,10 +453,10 @@ theorem accepted_inner {reply : Rounds.Reply Ask} {c : r.Coins} (acc : RunAccept
   -- the four parent messages
   obtain ⟨x0, sent0, at0⟩ := Rounds.interact_entry ran (k := 0) (r := roundOne) rfl
   obtain ⟨x1, sent1, at1⟩ := Rounds.interact_entry ran (k := 1)
-    (r := Rounds.challenge "verifier" [0] (.coins 1)) rfl
+    (r := Rounds.challenge "verifier" [0] (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) rfl
   obtain ⟨x2, sent2, at2⟩ := Rounds.interact_entry ran (k := 2) (r := roundTwo) rfl
   obtain ⟨x3, sent3, at3⟩ := Rounds.interact_entry ran (k := 3)
-    (r := Rounds.challenge "verifier" [2] (.coins 3)) rfl
+    (r := Rounds.challenge "verifier" [2] (.coins 3, 1)) rfl
   have g0 := hget 0 (by omega)
   have g1 := hget 1 (by omega)
   have g2 := hget 2 (by omega)
@@ -479,7 +479,9 @@ theorem accepted_inner {reply : Rounds.Reply Ask} {c : r.Coins} (acc : RunAccept
       at2] at this
     exact this.symm
   have s2 : reply 2 roundTwo [get 1] = .ok (some (get 2)) := by
-    simpa [Rounds.Round.dispatch, liveRun, roundTwo, at1] using sent2
+    have deps : roundTwo.dependencies = [1] := rfl
+    have party : roundTwo.party = "prover" := rfl
+    simpa [Rounds.Round.dispatch, liveRun, deps, party, at1] using sent2
   refine ⟨get 0, get 2, stageOne, first, stageTwo, i, k, s, s0, s1 ▸ s2, hd, s1 ▸ hc, hm, s3 ▸ sampled, set, ?_⟩
   intro φ ω agree
   rw [← s1, ← s3]

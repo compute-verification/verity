@@ -31,7 +31,7 @@ def readFiles (stage : System.FilePath) : IO Files := do
 /-- The verifier's setup on the public files and a sample of the instances. -/
 def settingOf (f : Files) (ids : Array Nat) : V Setting := do
   let p ← Plain.prepare (← Plain.inputs f.circuit f.pub f.partition f.program) ids.size
-  setting p (Plain.subset p.population ids)
+  fitted p (Plain.subset p.population ids)
 
 def tableOf (s : Setting) : V Table := do table (← Plain.setup s.profile s.sample).2
 
@@ -116,6 +116,14 @@ def expect (name : String) (c : Checked) (sent : Sent) (verdict : Bool) (reason 
   IO.println s!"{if verdict then 1 else 0}       {name}{if e.isEmpty then "" else "\n          " ++ e.take 150}"
 
 def refused (name reason : String) (s : Setting) (sent : Sent) : IO Unit := expect name (flock s) sent false reason
+
+/-- A challenge of another width: Core's round refuses it, so the run has
+    no verdict, and the decision behind the verdict refuses it as well. -/
+def unheard (name : String) (c : Checked) (sent : Sent) (reason : String) : IO Unit := do
+  let e := c.why sent
+  need ((← get (c.run sent)) == none) s!"{name}: expected no verdict"
+  need (e.startsWith reason) s!"{name}: unexpected reason {e.take 200}"
+  IO.println s!"absent  {name}\n          {e.take 150}"
 
 def flip (b : ByteArray) (i : Nat) : ByteArray := b.set! i (b[i]! ^^^ 1)
 
@@ -481,9 +489,9 @@ def spot (x : Session) : IO Unit := do
     "SPOT: the stage-two commitment has another size"
   expect "SPOT: a stage-one commitment short of one entry" spot (sent.set! 0 (some (ofBytes (one.extract 128 one.size)))) false
     "SPOT: the stage-one commitment has another size"
-  expect "SPOT: a first challenge of another length" spot (sent.set! 1 (some (ofBytes (coins.push 0)))) false
+  unheard "SPOT: a first challenge of another length" spot (sent.set! 1 (some (ofBytes (coins.push 0))))
     "SPOT: the first challenge selects no block"
-  expect "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true])) false
+  unheard "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true]))
     "SPOT: the second challenge selects no child"
   for k in [0:sent.size] do
     let h ← get (play r.protocol (sent.set! k none))
@@ -528,8 +536,18 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   let L ← get t.layout
   need (L.sized && L.blocks == r.blocks) "the layout"
   -- The setting depends on the commitments and the sample alone.
+  let one_ ← get (settingOf f #[0])
+  let regions := (← get (Plain.setup one_.profile one_.sample)).2.regions.size
+  -- The registration fixes one frame length before the sample, so every child's proof must fit it.
   let setting := fun (block : Nat) (k : Fin 2) (one two : ByteArray) => do
-    if lt : block < r.shape.blocks then get (r.setting one two ⟨block,lt⟩ k) else fail "block"
+    if lt : block < r.shape.blocks then
+      let s ← get (r.setting one two ⟨block,lt⟩ k)
+      let (spec,st) ← get (Plain.setup s.profile s.sample)
+      need (st.regions.size == regions) s!"block {block}, child {k}: {st.regions.size} regions, not the registered {regions}"
+      need (frameBytes s.profile spec st ≤ r.schedule.bound) s!"block {block}, child {k}: a longer proof frame than the registered one"
+      IO.println s!"Frame: block {block}, child {k}: {st.regions.size} regions, {frameBytes s.profile spec st} bytes of {r.schedule.bound} registered"
+      return s
+    else fail "block"
   let s ← setting i 0 one (two i)
   let proofOf := fun (s : Setting) (session : System.FilePath) => do
     return send (← messagesOf s session (← sampled session).1).2
