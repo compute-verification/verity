@@ -1,5 +1,5 @@
 import security.Proofs.Accounting.Memory
-import security.Properties.Interaction
+import security.Proofs.Interaction
 import verity.protocols.accounting.memory.PoUB
 
 /-! One accepted pass of Core's `poub` on fixed hardware. The seed is
@@ -14,64 +14,94 @@ set_option autoImplicit false
 namespace Verity.PoUB
 open Rounds Accounting Security
 
+
 section Trial
 variable {I : Inputs} {X Y Z : Type}
 
-/-- An accepted pass exposes, on one trial, the seed, the receipt the
-    strategy sent on the seed alone, the position, the opening and the
-    measurement under which the attester's check passed. -/
+/-- What a strategy holds at the receipt: the seed and nothing else. -/
+def seedOnly (s : Rounds.Message) : Nat → Option Rounds.Message := fun j => if j = 0 then some s else none
+
+/-- An accepted pass exposes, on one trial, the seed (the attester's first
+    request), the receipt the strategy sent holding the seed alone, the
+    position (its second request), the opening and the measurement (its
+    third) under which the attester's check passed. -/
 theorem accepted_pass (p a v : Party) (pa : p ≠ a) (pv : p ≠ v)
     (witness : I p X) (seed : I a Rounds.Message) (sample : I a Y) (measurement : I a Z)
     (receipt : X → Rounds.Message → Option Rounds.Message)
     (position : Y → Rounds.Message → Rounds.Message → Option Rounds.Message)
     (opening : X → Rounds.Message → Rounds.Message → Option Rounds.Message)
-    (pass : Z → List Rounds.Message → Bool) (A : Strategy) (ans : Answers I)
-    (acc : (poub p a v witness seed sample measurement receipt position opening pass).Accepted p v A ans) :
-    ∃ s r y q o z, ans seed = some s ∧ A 1 [s] = some r ∧ ans sample = some y ∧
-      position y s r = some q ∧ A 3 [s, q] = some o ∧ ans measurement = some z ∧
+    (pass : Z → List Rounds.Message → Bool) (A : Strategy) (supply : Supply I)
+    (acc : (poub p a v witness seed sample measurement receipt position opening pass).Accepted p v A supply) :
+    ∃ s r y q o z, supply seed 0 = some s ∧ A 1 [s] (seedOnly s) = some r ∧ supply sample 1 = some y ∧
+      position y s r = some q ∧ (∃ mem, A 3 [s, q] mem = some o) ∧ supply measurement 2 = some z ∧
       pass z [s, r, q, o] = true := by
-  have h1 : (a == p) = false := by simp [Ne.symm pa]
-  have h2 : (v == p) = false := by simp [Ne.symm pv]
-  obtain ⟨h, trial, acc⟩ := acc
-  simp [Protocol.trial, Protocol.deviate, poub, Protocol.run, Protocol.valid,
-    Protocol.received, Protocol.known, Protocol.project, Round.run, challenge, report, verdict,
-    h1, h2, Ne.symm pa, Ne.symm pv, List.eraseDups_cons, bne] at trial
+  have h1 : ¬ a = p := Ne.symm pa
+  have h2 : ¬ v = p := Ne.symm pv
+  have t0 : Protocol.trial [(⟨a, [], .ask seed, fun bits _ => some bits, false⟩ : Round I)] supply =
+      some #[supply seed 0] := by
+    rw [Protocol.trial_steps rfl]; simp [Protocol.steps, Round.step, Round.reply]
+  have mem1 : ∀ x, (poub p a v witness seed sample measurement receipt position opening pass).remembered
+      p 1 #[x] = fun j => if j = 0 then x else none := by
+    intro x; funext j
+    by_cases j0 : j = 0
+    · subst j0; simp [Protocol.remembered, Protocol.known, Protocol.project, poub, challenge, report, verdict,
+        h1, h2, List.eraseDups_cons]
+    · simp [Protocol.remembered, Protocol.known, Protocol.project, poub, challenge, report, verdict,
+        h1, h2, List.eraseDups_cons, j0]
+  simp only [poub, challenge, report, verdict] at mem1
+  obtain ⟨h, run, acc⟩ := acc
+  rw [Protocol.played, Protocol.trial_steps (by rw [Protocol.deviate_valid]; rfl), Option.some.injEq] at run
+  subst run
   simp [Protocol.accepts, Protocol.outputs, poub, report, verdict, challenge] at acc
-  have out (e : History) (t : (pure e : Except String History).toOption = some h) : e = h := by
-    simpa [pure, Except.pure, Except.toOption] using t
-  cases hs : ans seed with
-  | none => simp [*] at trial; cases out _ trial; simp at acc
+  simp [Protocol.deviate, Protocol.replace, h1, h2, Protocol.steps, Round.step, Round.reply,
+    Round.count, t0, mem1] at acc
+  cases hs : supply seed 0 with
+  | none => simp [hs] at acc
   | some s =>
-  cases hr : A 1 [s] with
-  | none => simp [*] at trial; cases out _ trial; simp at acc
+  cases hr : A 1 [s] (fun j => if j = 0 then some s else none) with
+  | none => simp [hs, hr] at acc
   | some r =>
-  cases hy : ans sample with
-  | none => simp [*] at trial; cases out _ trial; simp at acc
+  cases hy : supply sample 1 with
+  | none => simp [hs, hr, hy, Counts.next] at acc
   | some y =>
   cases hq : position y s r with
-  | none => simp [*] at trial; cases out _ trial; simp at acc
+  | none => simp [hs, hr, hy, hq, Counts.next] at acc
   | some q =>
-  cases ho : A 3 [s, q] with
-  | none => simp [*] at trial; cases out _ trial; simp at acc
+  simp [hs, hr, hy, hq, Counts.next] at acc
+  generalize Protocol.remembered _ p 3 _ = m3 at acc
+  cases ho : A 3 [s, q] m3 with
+  | none => simp [ho] at acc
   | some o =>
-  cases hz : ans measurement with
-  | none => simp [*] at trial; cases out _ trial; simp at acc
+  cases hz : supply measurement 2 with
+  | none => simp [ho, hz] at acc
   | some z =>
-  simp [*] at trial; cases out _ trial
-  simp at acc
-  exact ⟨s, r, y, q, o, z, rfl, hr, rfl, hq, ho, rfl, by simpa using acc⟩
+  simp [ho, hz] at acc
+  exact ⟨s, r, y, q, o, z, rfl, hr, rfl, hq, ⟨m3, ho⟩, rfl, acc⟩
 
 end Trial
+
+/-- The measured window is the model's: on a run whose program used u, a
+    measured clock answers with the attester's reading of u. So `measured`
+    below holds once the device reads the window it watches. -/
+theorem measured_window {I : Inputs} {p v : Party} {Trial Usage Z : Type} {q : Party}
+    (S : Measurement I p v Trial Usage) (E : Experiment I Trial) (clock : I q Z)
+    (window : Z → Std.Rco Nat) (pass : Usage → Std.Rco Nat)
+    (measures : S.measured clock = true)
+    (reads : ∀ t u n z, S.reading t u clock n = some z → window z = pass u)
+    (t : Trial) (u : Usage) (n : Nat) (z : Z) (answer : S.supply E t u clock n = some z) :
+    window z = pass u := by
+  simp only [Measurement.supply, measures, ite_true] at answer
+  exact reads t u n z answer
 
 /-- **PoUB on fixed hardware.** Fix the placed circuit, its legal pebbling,
     the chips and the window before the prover's strategies. Vary the
     store w under one seed s. Suppose every store's pass is accepted at
-    every position, its strategy's receipt is read off the chips' block in
-    the window, the attester measured that window on the same run, and the
-    check binds: a receipt that passes at every position under such a
-    measurement is the store's table. Then the arrivals into the chips,
-    beside the starting cache and the side bits, carry the table's `m`
-    bits less `held + c`. -/
+    every position, its strategy's receipt (holding the seed alone) is read
+    off the chips' block in the window, the attester measured that window
+    on the same run, and the check binds: a receipt that passes at every
+    position under such a measurement is the store's table. Then the
+    arrivals into the chips, beside the starting cache and the side bits,
+    carry the table's `m` bits less `held + c`. -/
 theorem receipt_requires {I : Inputs} {X Y Z J W : Type}
     {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {pl : Placement C L} {c m : Nat}
     (p a v : Party) (pa : p ≠ a) (pv : p ≠ v)
@@ -84,15 +114,16 @@ theorem receipt_requires {I : Inputs} {X Y Z J W : Type}
     (eval : ∀ {k}, Op k → Bits k → Bool) (x : W → C.Trace) (side : W → Bits c)
     (fresh : ∀ u v, side u = side v → ∀ g, pl.supplied chips ticks g → x u g = x v g)
     (publish : ({g // pl.block chips ticks g} → Bool) → Rounds.Message)
-    (A : W → Strategy) (ans : W → J → Answers I) (s : Rounds.Message)
-    (seeded : ∀ w j, ans w j seed = some s)
-    (emitted : ∀ w, A w 1 [s] = some (publish (C.values (pl.block chips ticks) (C.evaluate eval (x w)))))
-    (window : Z → Std.Rco Nat) (measured : ∀ w j z, ans w j measurement = some z → window z = ticks)
+    (A : W → Strategy) (supply : W → J → Supply I) (s : Rounds.Message)
+    (seeded : ∀ w j, supply w j seed 0 = some s)
+    (emitted : ∀ w, A w 1 [s] (seedOnly s) =
+      some (publish (C.values (pl.block chips ticks) (C.evaluate eval (x w)))))
+    (window : Z → Std.Rco Nat) (measured : ∀ w j z, supply w j measurement 2 = some z → window z = ticks)
     (accepted : ∀ w j, (poub p a v witness seed sample measurement receipt position opening pass).Accepted
-      p v (A w) (ans w j))
+      p v (A w) (supply w j))
     (table : W → Rounds.Message)
-    (binds : ∀ w r, (∀ j, ∃ y q o z, ans w j sample = some y ∧ position y s r = some q ∧
-      ans w j measurement = some z ∧ window z = ticks ∧ pass z [s, r, q, o] = true) → r = table w)
+    (binds : ∀ w r, (∀ j, ∃ y q o z, supply w j sample 1 = some y ∧ position y s r = some q ∧
+      supply w j measurement 2 = some z ∧ window z = ticks ∧ pass z [s, r, q, o] = true) → r = table w)
     (many : ∀ {N}, possibilities (fun _ => True) table N → 2^m ≤ N) :
     let τ := fun w => C.evaluate eval (x w)
     let held := q.resident chips ticks.lower
@@ -104,7 +135,7 @@ theorem receipt_requires {I : Inputs} {X Y Z J W : Type}
     intro j
     obtain ⟨s', r, y, q', o, z, hs, hr, hy, hq, -, hz, ok⟩ :=
       accepted_pass p a v pa pv witness seed sample measurement receipt position opening pass
-        (A w) (ans w j) (accepted w j)
+        (A w) (supply w j) (accepted w j)
     obtain rfl : s' = s := Option.some.inj (hs.symm.trans (seeded w j))
     obtain rfl := Option.some.inj (hr.symm.trans (emitted w))
     exact ⟨y, q', o, z, hy, hq, hz, measured w j z hz, ok⟩

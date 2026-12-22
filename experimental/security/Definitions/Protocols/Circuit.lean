@@ -1,0 +1,68 @@
+import verity.circuits.Description
+import verity.commitments.Commitment
+
+/-! The relation of an argument for one circuit against commitments.
+    The statement fixes the circuit, the gates whose equations are claimed,
+    the commitment and, in order, each committed tuple of gates with its
+    commitment. A witness is one trace with an opening for every tuple.
+    Registration, sampling, workload identity and resource thresholds
+    belong to the protocols that call the argument. -/
+set_option autoImplicit false
+namespace Verity.Security
+variable {Op : Nat → Type} {Blind : Type} {width : Nat}
+
+/-- Gates committed together as one value at one slot, in this order. -/
+structure Port (G : Type) where
+  slot : Nat
+  gates : List G
+
+def Port.read {G : Type} (p : Port G) (t : G → Bool) : Bits p.gates.length :=
+  fun i => t (p.gates.get i)
+
+/-- Ordered ports, each with its commitment. -/
+abbrev Ports (G : Type) (width : Nat) := List (Port G × Bits width)
+
+/-- The public statement about circuit D under one commitment: the gates
+    whose equations are claimed, and the input and output ports in the
+    order the parent declared them. A reordered list, another circuit or
+    another commitment is a different statement. -/
+structure CircuitStatement (D : CircuitDescription Op) (commit : Commitment Blind width) where
+  inside : D.Gate → Prop
+  ports : Ports D.Gate width
+
+namespace CircuitStatement
+variable {D : CircuitDescription Op} {commit : Commitment Blind width} (s : CircuitStatement D commit)
+
+structure Witness where
+  trace : D.Trace
+  blind : Fin s.ports.length → Blind
+
+/-- Every claimed gate follows its wires in one trace, and every port's
+    commitment opens to that trace's values. -/
+def Holds (eval : ∀ {n}, Op n → Bits n → Bool) (w : s.Witness) : Prop :=
+  (∀ g, s.inside g → D.correctAt eval w.trace g) ∧
+  ∀ i : Fin s.ports.length,
+    commit (s.ports.get i).1.slot ((s.ports.get i).1.read w.trace) (w.blind i) = (s.ports.get i).2
+
+/-- The witness reads every port as the reference assignment does. A
+    caller relating several proofs fixes the reference before the
+    challenge that selects them. -/
+def Follows (w : s.Witness) (reference : D.Trace) : Prop :=
+  ∀ i : Fin s.ports.length, (s.ports.get i).1.read w.trace = (s.ports.get i).1.read reference
+
+end CircuitStatement
+
+/-- Two different values with one commitment, as data. A hash commitment
+    always has collisions, so binding is never assumed. A proof that
+    relies on it exhibits the finder that would produce this value. -/
+structure Collision (commit : Commitment Blind width) where
+  slot : Nat
+  size : Nat
+  left : Bits size
+  right : Bits size
+  blindLeft : Blind
+  blindRight : Blind
+  differ : left ≠ right
+  same : commit slot left blindLeft = commit slot right blindRight
+
+end Verity.Security

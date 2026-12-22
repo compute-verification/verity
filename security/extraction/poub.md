@@ -48,12 +48,13 @@ What the closures carry that their proofs don't use:
 | --- | --- |
 | `World`, `Trial` | the store and tag oracle, fixed before any coin; a trial adds the honest tape and the attester's coins |
 | `Usage`, `Model` | a `Rounds.Model` whose report is a placed circuit and its pebbling, the pass's window, regenerations and tag computations |
-| `Audit` | Core's `poub` with its functions at each oracle, the store's `N`, `b`, `s`, `h`, the answers per trial and uniform trials |
+| `Audit` | Core's `poub` with its functions at each oracle, the store's `N`, `b`, `s`, `h`, the shared `Experiment`, the attester's `Measurement` and `window`, which reads the pass's window off the measured clock |
+| `MeasuresWindow` | the trusted-device premise: the attester's clock is measured, and every reading is the window the model reports for that run; `Sound` takes it |
 | `protocol`, `protocol_valid` | the pass's rounds; Core accepts them at every oracle |
-| `accepted`, `delivered`, `Bounded` | ⟨P,V⟩ = 1 for a program; bits delivered into the chips in the pass, from the pebbling; at most `S` bits held at the start, `G` regenerations, `q` tag computations |
+| `accepted` (`Model.Accepted`), `delivered`, `Bounded` | ⟨P,V⟩ = 1 for a program; bits delivered into the chips in the pass, from the pebbling; at most `S` bits held at the start, `G` regenerations, `q` tag computations |
 | `short`, `passError` | the prohibited event `d + S + G·b + λ < k·b`; the deployed `((k−1)/N)^s + s/2^h + C(q,k)/2^λ`, with `C(q,k)` passed in as `ways` |
 | `Sound` | `Security.Sound` under the budget, at `atMost trials (ε k q λ)` |
-| `Complete` | a fixed honest program: within budget, `Implements` on every trial, accepted with `N·b ≤ delivered` on every trial (`atMost … 0`) |
+| `Complete` | a fixed honest program: within budget, `Model.Implements`, accepted with `N·b ≤ delivered` on every trial (`atMost … 0`) |
 | `Private` | `Security.Private` against the verifier: the oracle and its view, simulated from the verdict; none against the attester |
 
 What the review changed: the three-party run, `Pass`, `Pass.Valid`, `choose`, `Hardware`, `Experiment`, `Device`,
@@ -64,11 +65,9 @@ Checks: `bash check.sh --definitions`, `--security`, `--review` and `--accountin
 
 ## 3. Open questions
 
-1. **Measurements come from the trial, not the model.** The attester's `measurement` (its clock reading at the
-   receipt, the deadline check) is answered by `Audit.answer`, independently of the program, while the window `pass`
-   is the model's report. Nothing ties the two: "the receipt left the chips by the deadline" holds only if the
-   attester's measurement and the model's window agree. This is the gap the PoUS session's extension of `Rounds.Model`
-   addresses; PoUB will take that extension, not a second one.
+1. **Measurements and usage are tied through the shared `Measurement`.** The attester's clock is the measured
+   request, answered from the model's usage of the run being measured; `MeasuresWindow` says the reading is that
+   usage's window. What remains is the trusted-device premise itself.
 2. **The random oracle.** The oracle is in the world and the strategy sees it whole; the query bound `q` is the model's
    report (`calls`). Whether the hardware model can count tag computations itself is the lower layer's question.
 3. **Linking the numbers.** `blocks`, `blockBits`, `samples`, `tagBits` are the audit's registration. That `position`
@@ -103,9 +102,12 @@ Checks: `bash check.sh --definitions`, `--security`, `--review` and `--accountin
 
 `experimental/security/Proofs/Accounting/Pass.lean` (appended to `core` in `experimental/check.sh`).
 
-- `Verity.PoUB.accepted_pass` (proved): on any trial of Core's `poub` with the prover deviating, acceptance exposes the
-  seed `s`, the receipt `A 1 [s]` (a function of the seed alone, so fixed before the position), the position, the
-  opening and the measurement `z` with `pass z [s, r, q, o] = true`. For distinct prover, attester and verifier.
+- `Verity.PoUB.accepted_pass` (proved): on any trial of Core's `poub` with the prover deviating (`Supply` by
+  occurrence), acceptance exposes the seed (the attester's request 0), the receipt `A 1 [s] (seedOnly s)` (the strategy
+  holds only the seed, so the receipt is fixed before the position), the position (request 1), the opening and the
+  measurement `z` (request 2) with `pass z [s, r, q, o] = true`. For a prover distinct from attester and verifier.
+- `Verity.PoUB.measured_window` (proved): on a run whose program used `u`, a measured clock's answer is the device's
+  reading of `u`, so `window z = pass u` when the device reads the window it watches.
 - `Verity.PoUB.receipt_requires` (proved, conditional on its hypotheses): with hardware fixed first (placed circuit,
   legal pebbling, chips, window) and the store varying under one seed, if every store's pass is accepted at every
   position, then `Requires (starting cache, side bits) (arrivals into the chips) table (m − (held + c))`. With
@@ -133,7 +135,7 @@ charged, `Requires … 1`), and one that defeats an overstatement (the same bit 
 | --- | --- |
 | `accepted` (every store, every position) | conditional: the honest pass is accepted by Core's `bandwidth` instance (`evidence/Examples/Rounds/Period.lean`, `#guard`), not proved for a family |
 | `emitted`: the receipt is read off the chips' block in the window | conditional; open: derive it from a `Rounds.Model` program's report |
-| `measured`: the attester's measured window is the hardware's | conditional; open: the measurement answers come from the trial, not the model (the PoUS session's `Rounds.Model` extension) |
+| `measured`: the attester's measured window is the hardware's | conditional, sharpened: with the shared `Measurement` it follows from `measured_window` and the device premise (`MeasuresWindow`, trusted-device), once the fixed hardware's window is the model's usage window. No field is missing from `Measurement` |
 | `binds`: a receipt passing at every position is the table | conditional; proved for the example construction as `Store.receipts_fixed` (two positions), not yet carried through `Rounds` |
 | `many`: the table has `2^m` values | conditional; proved for the example table as `Store.table_cost` (`m = 16`) |
 | `legal`, `fresh` | conditional: hardware premises |
