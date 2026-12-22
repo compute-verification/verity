@@ -1,33 +1,27 @@
 import Proofs.Flock.Soundness.Knowledge
+import Proofs.Flock.Chain.Table
 import Proofs.Flock.Chain.Relation
 import Proofs.Core.Game.Argument
-import security.Proofs.Protocols.Embedding
-import security.Definitions.Argument
 
 /-!
-# Knowledge soundness of one plain Flock table, for the circuit relation
+# Knowledge soundness of one plain Flock table
 
-`Verity.Security.KnowledgeSound` instantiated at one table's compiled game (`tableC`, unsalted leaves
-`H(encode row)`) and the circuit relation of `Relation.lean`.
+`Game.KnowledgeSoundAt` at one table's game (`PlainTable.game`), the statement fixed with the table.
+`knowledge_sound_uniform` (`Uniform.lean`) quantifies over statements.
 
-* **Statement.** One table statement `S` at the schedule `fast100 S.m`, fixed with its layout; the
-  argument's statement type is `Unit`. `knowledge_sound` holds at every such statement.
-* **Coins, runs, verdict.** `Game.Coins` of the game, the honest verifier is its coins, a run is `Game.play`, the
+* **Coins, runs, verdict.** The honest verifier is the game's coins (`Game.Coins`), a run is `Game.play`, the
   verdict is the output's `accepted`, and the probability is over a fresh play and the seed's (`Game.prRuns`).
-* **The extractor**. It reruns the prover on `K` coins from its seed (`Extractor.rerunAll`, exactly `K`
-  reruns), reads the level-0 cap from the first transcript, fills the level-0 table
-  with the first verifying opening at each position (`extractTable`), lists the messages near it with a
-  decoder meeting the list-decoding spec (`DecodesWithin`), and returns the first whose packed witness
-  satisfies the statement, read through the caller's map (for a circuit statement, `witness`).
-* **The error**, for a prover `σ` and `K ≥ 1` reruns: `ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`, with
-  `N₀ = 2^{l₀.logLen}` the level-0 codeword length (`table_knowledge_sound_joint_tight`). `ε_c⁻` is the
-  compiled table's soundness error (oracle error, the self-clash term and the rewinding terms
-  `√(2^{logLen}·queries·advR)` per level and rep) and `adv₀` the probability that two runs open one
-  level-0 position differently, a SHA-512 collision through the Merkle cap; both are functions of `σ`.
-* **The assumptions** of `knowledge_sound` are the deployed theorem's (`A.Correct`, the schedule `fast100`,
-  `S.LinkLayout`) and that the caller's map carries satisfying witnesses into its relation;
-  `knowledge_sound_embedded` discharges the latter from the circuit relation's (`CommitComputed`, `Published`,
-  the layout).
+* **The extractor.** It reruns the prover on the `reruns` coins of its seed (`Extractor.rerunAll`), reads the
+  level-0 cap from the first transcript, fills the level-0 table with the first verifying opening at each
+  position (`extractTable`), and returns the packed witness of a message within the level-0 radius of that
+  table whose witness satisfies the statement, when there is one (`answer`).
+* **The error**, for a prover `σ` and `reruns ≥ 1`, is `ε_know(σ, reruns)` (`PlainTable.knowledgeError`,
+  from `table_knowledge_sound_joint_tight`).
+* **The assumptions** are the deployed theorem's: `A.Correct`, and the table's schedule and link layout
+  (`PlainTable`).
+* `knowledge_sound` is for the witnesses satisfying the table's statement. `knowledge_sound_circuit` reads them
+  as witnesses of a lowered circuit statement (`Lowered`), and `knowledge_sound_table` (`Executable.lean`) as
+  witnesses of the executable's.
 -/
 
 set_option autoImplicit false
@@ -36,142 +30,63 @@ namespace FlockChain
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game Spot.Sampling
 
-/-! ## The extractor -/
-
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
-variable {D : Type}
-
-/-- **The list-decoding spec**: the decoder lists every message whose encoding is within the level-0
-radius of the table. -/
-def DecodesWithin (A : Arith F K) (sch : Schedule)
-    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) : Prop :=
-  ∀ T M, M ∈ closeMsgs A sch T → M ∈ dec T
+variable {D : Type} [Inhabited D]
 
 open Classical in
-/-- A decoder that meets the spec: every message, filtered by distance. -/
-noncomputable def listAll (A : Arith F K) (sch : Schedule) (T : Oracle F) :
-    List (Message F sch.k0 sch.level₀.logCols) :=
-  (Finset.univ.filter fun M => M ∈ closeMsgs A sch T).toList
-
-omit [DecidableEq F] [Fintype K] [DecidableEq K] in
-theorem listAll_decodes (A : Arith F K) (sch : Schedule) : DecodesWithin A sch (listAll A sch) := by
-  classical
-  intro T M h
-  simp [listAll, h]
-
-variable {S : Statement}
-
-open Classical in
-/-- **The extractor's answer** from its transcripts: the level-0 table its openings fill, under the cap
-the first transcript carries, decoded, and the first candidate whose packed witness satisfies the
-statement, read through `f`. -/
-noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
-    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) {W : Type} (f : Witness S.m → W) :
-    List (OutC F D) → Option W
+/-- **The extractor's answer** from its transcripts: the level-0 table their openings fill, under the cap
+the first transcript carries, and the packed witness of a message within the level-0 radius of it that
+satisfies the statement. -/
+noncomputable def answer {A : Arith F K} (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (I : PlainTable A) :
+    List (OutC F D) → Option (Witness I.S.m)
   | [] => none
-  | b :: bs => ((dec (extractTable H E sch b.cap₀ (b :: bs))).find? fun M => decide (S.Satisfies (wit A S sch M))).map
-      fun M => f (wit A S sch M)
-
-omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
-/-- **A committed table is extracted**: if the table the transcripts fill is committed, `answer` returns `f`
-of a witness satisfying the table's statement. -/
-theorem answer_holds (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
-    (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) (hdec : DecodesWithin A sch dec)
-    {W : Type} (f : Witness S.m → W)
-    (b : OutC F D) (bs : List (OutC F D)) (h : Committed A S sch (extractTable H E sch b.cap₀ (b :: bs))) :
-    ∃ z, S.Satisfies z ∧ answer A H E sch dec f (b :: bs) = some (f z) := by
-  classical
-  obtain ⟨M, hclose, hsat⟩ := h
-  have hsome : ((dec (extractTable H E sch b.cap₀ (b :: bs))).find?
-      fun M => decide (S.Satisfies (wit A S sch M))).isSome := by
-    rw [List.find?_isSome]
-    exact ⟨M, hdec _ M hclose, decide_eq_true hsat⟩
-  obtain ⟨M', hM'⟩ := Option.isSome_iff_exists.1 hsome
-  have hsat' : S.Satisfies (wit A S sch M') :=
-    of_decide_eq_true (List.find?_some (p := fun M => decide (S.Satisfies (wit A S sch M))) hM')
-  refine ⟨wit A S sch M', hsat', ?_⟩
-  show Option.map _ (List.find? _ _) = _
-  rw [hM']
-  rfl
-
-/-! ## The theorem -/
-
-variable [Inhabited D]
+  | first :: more =>
+    if h : Committed A I.S I.sch (extractTable H E I.sch first.cap₀ (first :: more)) then
+      some (wit A I.S I.sch h.choose)
+    else none
 
 omit [Fintype K] [Inhabited D] in
 /-- Every output of the table after the level-0 cap carries that cap. -/
-theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (S : Statement) (sch : Schedule)
-    (hm : 13 ≤ S.m) (ptLocal mPts : ℕ) (cap : Cap D) (o : OutC F D)
-    (h : Reaches (tableCmp A H E S sch hm ptLocal mPts cap) o) : o.cap₀ = cap := by
+theorem tableCmp_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (S : Statement)
+    (sch : Schedule) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ) (cap : Cap D) (out : OutC F D)
+    (h : Reaches (tableCmp A H E S sch hm ptLocal mPts cap) out) : out.cap₀ = cap := by
   obtain ⟨pts, h⟩ := h
   obtain ⟨pend, -, opens, rfl⟩ := reaches_bind h
   rfl
 
 open Classical in
-/-- **Knowledge soundness of one plain Flock table.** For every prover `σ` of the compiled table game, over
-uniform fresh coins and a uniform seed of `K ≥ 1` coin vectors, the event that the honest verifier accepts and
-the extractor returns no witness in `R` has probability at most `ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`, for any
-relation `R` that a map `f` carries every witness satisfying the table's statement into; the extractor makes
-exactly `K` reruns and returns `f` of a satisfying witness. `knowledge_sound_embedded` is a circuit statement
-read inside the lowered one, and `knowledge_sound_table` (`Executable.lean`) the executable's statement. -/
-theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts)
-    (dec : Oracle F → List (Message F k0 l₀.logCols))
-    (hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec) {W : Type} (R : W → Prop)
-    (f : Witness S.m → W) (hf : ∀ z, S.Satisfies z → R (f z))
-    (Kr : ℕ) (hK : 1 ≤ Kr) :
-    Security.KnowledgeSound (Statement := Unit)
-      (Prover := Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (Seed := Fin Kr → Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (fun _ w => R w) id
-      (fun σ c _ => play (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => prRuns _ σ Kr ev ≤
-        epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
-          (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
-            2 ^ l₀.logLen / (Real.exp 1 * Kr))) := by
-  set sch : Schedule := ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
-  refine KnowledgeSoundAt.of_expectN (tableC A H E S sch hm ptLocal mPts) _ R Kr (answer A H E sch dec f)
-    (fun σ bs out => out.accepted = true ∧ ¬ Committed A S sch (extractTable H E sch σ.1 bs)) _
-    (fun σ seed out hacc hmiss => ?_) fun σ => (expectN_send (tableCmp A H E S sch hm ptLocal mPts) σ Kr _).trans_le <|
-      table_knowledge_sound_joint_tight A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ Kr hK
-  have hcom := of_not_not fun hcom => hmiss ⟨hacc, hcom⟩
-  obtain ⟨Kr', rfl⟩ : ∃ Kr', Kr = Kr' + 1 := ⟨Kr - 1, by omega⟩
-  rw [List.ofFn_succ] at hcom ⊢
-  rw [← tableCmp_cap A H E S sch hm ptLocal mPts σ.1 _ (reaches_play _ σ.2 (seed 0 σ.1))] at hcom
-  obtain ⟨z, hz, hw⟩ := answer_holds A H E sch dec hdec f _ _ hcom
-  exact ⟨f z, hw, hf z hz⟩
+/-- **Knowledge soundness of one plain Flock table.** For every prover `σ` of the table's game, over a fresh
+play and a seed of `reruns ≥ 1` more, the verifier accepts while the extractor returns no witness satisfying
+the table's statement with probability at most `ε_know(σ, reruns)`. The extractor makes exactly `reruns`
+reruns. -/
+theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (I : PlainTable A) (reruns : ℕ) (hreruns : 1 ≤ reruns) :
+    KnowledgeSoundAt (I.game H E) (fun out => out.accepted = true) I.S.Satisfies reruns
+      fun σ => I.knowledgeError H E σ reruns := by
+  refine KnowledgeSoundAt.of_expectN (I.game H E) _ _ reruns (answer H E I)
+    (fun σ outs out => out.accepted = true ∧ ¬ Committed A I.S I.sch (extractTable H E I.sch σ.1 outs)) _
+    (fun σ seed out haccepted hmiss => ?_) fun σ =>
+      (expectN_send (tableCmp A H E I.S I.sch I.hm I.ptLocal I.mPts) σ reruns _).trans_le <|
+        table_knowledge_sound_joint_tight A hA H E I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hsch I.hm I.ptLocal
+          I.mPts I.hlay σ reruns hreruns
+  have hcommitted := of_not_not fun h => hmiss ⟨haccepted, h⟩
+  obtain ⟨reruns, rfl⟩ : ∃ k, reruns = k + 1 := ⟨reruns - 1, by omega⟩
+  rw [List.ofFn_succ] at hcommitted ⊢
+  rw [← tableCmp_cap A H E I.S I.sch I.hm I.ptLocal I.mPts σ.1 _ (reaches_play _ σ.2 (seed 0 σ.1))]
+    at hcommitted
+  exact ⟨_, dite_eq_left hcommitted, hcommitted.choose_spec.2⟩
+
+variable {C : Boolean.Circuit} {n : ℕ} {P : Partition C n} {Blind : Type} {width : ℕ}
+variable {commit : Security.Commitment Blind width}
 
 open Classical in
-/-- **Knowledge soundness for a statement read inside the lowered one**: a caller's statement `s` about its
-own circuit `D` under the same commitment (a selected block, its ports in its order), embedded in the
-lowered statement. Accepting while extraction yields no witness with `s.Holds` has the same bound. -/
-theorem knowledge_sound_embedded (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts) {C : Boolean.Circuit} {n : ℕ} {P : Partition C n} {Blind : Type} {width : ℕ}
-    (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
-    (hout : ∀ i k, Q.digest i k ∈ C.outputs)
-    (dec : Oracle F → List (Message F k0 l₀.logCols))
-    (hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec)
-    {Op : ℕ → Type} {Dc : CircuitDescription Op} (eval : ∀ {n}, Op n → Bits n → Bool)
-    (s : Security.CircuitStatement Dc commit) (e : Security.Embedding s (statement Q commit) eval BoolOp.eval)
-    (Kr : ℕ) (hK : 1 ≤ Kr) :
-    Security.KnowledgeSound (Statement := Unit)
-      (Prover := Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (Seed := Fin Kr → Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts))
-      (fun _ w => s.Holds eval w) id
-      (fun σ c _ => play (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ c)
-      (fun _ out => out.accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => prRuns _ σ Kr ev ≤
-        epsCminus A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ +
-          (Kr * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ +
-            2 ^ l₀.logLen / (Real.exp 1 * Kr))) :=
-  knowledge_sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay dec hdec
-    (fun w => s.Holds eval w) (fun z => e.witness (witness L Q commit z))
-    (fun _ hz => e.holds (holds_of_satisfies L Q commit hC hpub hout hz)) Kr hK
+/-- **Knowledge soundness of one plain Flock table for the circuit relation**: the extractor's witness read
+as a witness of the lowered circuit statement (`Lowered.witness`), at the same error. -/
+theorem knowledge_sound_circuit {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D)
+    (E : Merkle.Enc (List F) D) (I : PlainTable A) (lowered : Lowered I.S P commit) (reruns : ℕ)
+    (hreruns : 1 ≤ reruns) :
+    KnowledgeSoundAt (I.game H E) (fun out => out.accepted = true) (lowered.statement.Holds BoolOp.eval)
+      reruns fun σ => I.knowledgeError H E σ reruns :=
+  (knowledge_sound hA H E I reruns hreruns).map lowered.witness fun _ => lowered.holds
+
+end FlockChain

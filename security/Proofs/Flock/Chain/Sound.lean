@@ -1,23 +1,18 @@
 import Proofs.Flock.Soundness.CompiledSound
+import Proofs.Flock.Chain.Table
 import Proofs.Flock.Chain.Relation
-import Proofs.Core.Game.Play
-import security.Proofs.Protocols.Embedding
-import security.Definitions.Goals
+import Proofs.Core.Game.Argument
 
 /-!
-# Ordinary soundness of one plain Flock table, for the circuit relation
+# Ordinary soundness of one plain Flock table
 
-`Verity.Security.Sound` at one table's compiled game (`tableC`) and one strategy `σ`: the run is the
-game's coins (`Game.Coins`), its probability is over one play of `σ` (`Game.prPlay`), `⟨P,V⟩ = 1` is the
-output's `accepted`, and the prohibited case is a circuit statement with no witness. Its error is the compiled table theorem's (`table_sound_compiled`):
+`Game.SoundAt` at one table's game (`PlainTable.game`) and one strategy `σ`, the statement fixed with the
+table: the run is the game's coins, its probability is over one play of `σ`, `⟨P,V⟩ = 1` is the output's
+`accepted`, and the error is `ε_sound(σ)` (`PlainTable.soundError`).
 
-`ε_sound(σ) = tableError + √(2^{logLen₀}·2q₀·adv₀(σ)) + Σ_{r<2} Σ_{ℓ=1}^{levels} √(2^{logLen_ℓ}·q_ℓ·advR(σ,r,ℓ)) + Pr_σ[SelfClash]`.
-
-`tableError` is the oracle-level error (sumcheck, zerocheck, lincheck, ring switching, Ligerito, link
-points), fixed by the schedule and the statement's shape. The square-root terms are the rewinding terms
-of the compilation at the level-0 cap and at every later level's cap; `adv₀` and `advR` are the
-probabilities that two runs of `σ` open one position of that level differently, each a SHA-512
-collision through a Merkle cap. `SelfClash` is one run opening one position twice differently.
+* `sound`: the prohibited case is a table statement no witness satisfies.
+* `sound_circuit`: the prohibited case is a circuit statement with no witness, for a circuit lowered into the
+  table's statement (`Lowered`).
 -/
 
 set_option autoImplicit false
@@ -28,69 +23,33 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D : Type} [Inhabited D]
-variable {C : Boolean.Circuit} {n : ℕ} {S : Statement} {Blind : Type} {width : ℕ}
-
-/-- The compiled table's soundness error at a strategy (`table_sound_compiled`). -/
-noncomputable def soundError (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (S : Statement)
-    (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ) (hk0 : l₀.lanes = k0) (hm : 13 ≤ S.m)
-    (ptLocal mPts : ℕ) (σ : Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) : ℝ :=
-  tableError ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ (S.shape mPts) +
-    Real.sqrt (2 ^ l₀.logLen * (2 * l₀.queries) * adv₀ A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ) +
-    ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (l₀ :: l₁ :: rest).length,
-      Real.sqrt (2 ^ (lvOf ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ ℓ).logLen * (lvOf ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ ℓ).queries *
-        advR A H E S m k0 l₀ l₁ rest ext hk0 hm ptLocal mPts r ℓ σ) +
-    expect (ind (SelfClash H E ⟨m, k0, l₀ :: l₁ :: rest, ext⟩)) (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) σ
 
 open Classical in
-/-- **Ordinary soundness of one plain Flock table for the circuit relation.** For every strategy `σ`, over
-uniform coins, the verifier accepts a circuit statement that has no witness with probability at most
-`ε_sound(σ)`. -/
-theorem sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
-    (hout : ∀ i k, Q.digest i k ∈ C.outputs)
-    (σ : Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) :
-    Security.Sound
-      (fun c : Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) =>
-        (play _ σ c).accepted = true)
-      (fun _ => statement Q commit)
-      (fun s => ¬∃ w, s.Holds BoolOp.eval w)
-      (fun ev => prPlay _ σ ev ≤
-        soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ) := by
-  let g := tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts
-  let p : OutC F D → Prop := fun out => out.accepted = true ∧ ¬ Committed A S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩
-    (C0star A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts σ.1 σ.2)
-  have hev : ∀ c : Coins g, ((play g σ c).accepted = true ∧ ¬∃ w, (statement Q commit).Holds BoolOp.eval w) →
-      p (play g σ c) := by
-    refine fun c h => ⟨h.1, fun hcom => h.2 ?_⟩
-    obtain ⟨M, -, -, hM⟩ := holds_of_committed A _ _ L Q commit hC hpub hout hcom
-    exact ⟨_, hM⟩
-  exact (prPlay_mono (g := g) (s := σ) hev).trans <| (prPlay_out g σ p).trans_le <|
-    table_sound_compiled A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay σ
+/-- **Ordinary soundness of one plain Flock table.** For every strategy `σ`, over one play of `σ`, the
+verifier accepts a table statement that no witness satisfies with probability at most `ε_sound(σ)`. -/
+theorem sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (I : PlainTable A)
+    (σ : Strategy (I.game H E)) :
+    SoundAt (I.game H E) σ (fun out => out.accepted = true) I.S (fun S => ∀ z : Witness S.m, ¬ S.Satisfies z)
+      (I.soundError H E σ) := by
+  let p : OutC F D → Prop := fun out => out.accepted = true ∧
+    ¬ Committed A I.S I.sch (C0star A H E I.S I.sch I.hm I.ptLocal I.mPts σ.1 σ.2)
+  have hev : ∀ c : Coins (I.game H E),
+      ((play (I.game H E) σ c).accepted = true ∧ ∀ z : Witness I.S.m, ¬ I.S.Satisfies z) →
+      p (play (I.game H E) σ c) :=
+    fun _ h => ⟨h.1, fun hcommitted => hcommitted.elim fun _ hM => h.2 _ hM.2⟩
+  exact (prPlay_mono (g := I.game H E) (s := σ) hev).trans <| (prPlay_out (I.game H E) σ p).trans_le <|
+    table_sound_compiled A hA H E I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hsch I.hm I.ptLocal I.mPts I.hlay σ
+
+variable {C : Boolean.Circuit} {n : ℕ} {P : Partition C n} {Blind : Type} {width : ℕ}
+variable {commit : Security.Commitment Blind width}
 
 open Classical in
-/-- **Ordinary soundness for a statement read inside the lowered one**: the verifier accepts while the
-caller's statement `s` has no witness with probability at most `ε_sound(σ)`. -/
-theorem sound_embedded (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
-    (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
-    (hout : ∀ i k, Q.digest i k ∈ C.outputs)
-    {Op : ℕ → Type} {Dc : CircuitDescription Op} (eval : ∀ {n}, Op n → Bits n → Bool)
-    (s : Security.CircuitStatement Dc commit) (e : Security.Embedding s (statement Q commit) eval BoolOp.eval)
-    (σ : Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) :
-    Security.Sound
-      (fun c : Coins (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) =>
-        (play _ σ c).accepted = true)
-      (fun _ => s)
-      (fun s => ¬∃ w, s.Holds eval w)
-      (fun ev => prPlay _ σ ev ≤
-        soundError A H E S m k0 l₀ l₁ rest ext (fast100_shape S.m _ hsch).2.1 hm ptLocal mPts σ) :=
-  (prPlay_mono (g := tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts) (s := σ)
-    fun _ h => ⟨h.1, e.no_witness h.2⟩).trans
-    (sound A hA H E S m k0 l₀ l₁ rest ext hsch hm ptLocal mPts hlay L Q commit hC hpub hout σ)
+/-- **Ordinary soundness of one plain Flock table for the circuit relation.** The verifier accepts a lowered
+circuit statement that has no witness with probability at most `ε_sound(σ)`. -/
+theorem sound_circuit {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+    (I : PlainTable A) (lowered : Lowered I.S P commit) (σ : Strategy (I.game H E)) :
+    SoundAt (I.game H E) σ (fun out => out.accepted = true) lowered.statement
+      (fun statement => ¬∃ w, statement.Holds BoolOp.eval w) (I.soundError H E σ) :=
+  (sound hA H E I σ).mono fun hno _ hz => hno ⟨_, lowered.holds hz⟩
 
 end FlockChain

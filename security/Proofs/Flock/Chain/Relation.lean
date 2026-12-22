@@ -19,13 +19,13 @@ knowledge theorem extracts a message near the committed level-0 table that packs
   commitment (`digest`) and the gates that hold its blind (`salt`).
 * `CommitComputed`: in every trace that follows the circuit, the digest gates of each port hold the
   commitment of that port's gates under its salt. For hm96 rows this is the deployed `HmRowComputes`.
-* `Published`: on every satisfying witness the digest gates carry the statement's commitments;
-  `published_of_regions` derives it from public regions.
+* `Published`: on every satisfying witness the digest gates carry the statement's commitments.
+* `Lowered S P commit`: a layout and its committed tuples with these two facts, the digest gates outputs of
+  the circuit.
 
-`holds_of_satisfies`: on a layout with these facts, every witness satisfying the table's statement
-gives a witness of the circuit statement: the circuit evaluated on the committed values, which follows
-every gate, and whose ports open to the published commitments. `holds_of_committed` is the same from
-`Committed`, the event the knowledge theorem bounds.
+`Lowered.holds`: every witness satisfying the table's statement gives a witness of the circuit statement
+(`Lowered.statement`): the circuit evaluated on the committed values, which follows every gate, and whose
+ports open to the published commitments.
 -/
 
 set_option autoImplicit false
@@ -83,71 +83,58 @@ structure PortGates (C : Boolean.Circuit) (Blind : Type) (width : ℕ) where
 variable {Blind : Type} {width : ℕ}
 
 /-- The blind a trace holds for port `i`. -/
-def PortGates.blind (Q : PortGates C Blind width) (τ : Fin C.N → Bool) (i : Fin Q.ports.length) : Blind :=
-  Q.blindOf fun k => τ (Q.salt i k)
+def PortGates.blind (portGates : PortGates C Blind width) (τ : Fin C.N → Bool)
+    (i : Fin portGates.ports.length) : Blind :=
+  portGates.blindOf fun k => τ (portGates.salt i k)
 
 /-- **The circuit computes the commitments**: in every trace that follows the circuit, each port's
 digest gates hold the commitment, at the port's slot, of the port's gates under the blind its salt
 gates hold. For hm96 rows under frame-v3-sha512 this is the deployed premise `HmRowComputes`. -/
-def CommitComputed (Q : PortGates C Blind width) (commit : Security.Commitment Blind width) : Prop :=
+def CommitComputed (portGates : PortGates C Blind width) (commit : Security.Commitment Blind width) : Prop :=
   ∀ τ : Fin C.N → Bool, (∀ g, (C.op g).isInput = false → τ g = (C.op g).apply τ) →
-    ∀ i, (fun k => τ (Q.digest i k)) = commit (Q.ports.get i).1.slot ((Q.ports.get i).1.read τ) (Q.blind τ i)
+    ∀ i, (fun k => τ (portGates.digest i k)) =
+      commit (portGates.ports.get i).1.slot ((portGates.ports.get i).1.read τ) (portGates.blind τ i)
 
 /-- **The digest gates carry the statement's commitments** on every satisfying witness. -/
-def Published (L : Layout S P) (Q : PortGates C Blind width) : Prop :=
-  ∀ z : Witness S.m, S.Satisfies z → ∀ i k, bit (z (L.pos (Q.digest i k))) = (Q.ports.get i).2 k
+def Published (layout : Layout S P) (portGates : PortGates C Blind width) : Prop :=
+  ∀ z : Witness S.m, S.Satisfies z → ∀ i k,
+    bit (z (layout.pos (portGates.digest i k))) = (portGates.ports.get i).2 k
 
-/-- `Published` from the statement's public regions: each digest gate's position is a region bit whose
-public value is the commitment's bit. -/
-theorem published_of_regions (L : Layout S P) (Q : PortGates C Blind width)
-    (h : ∀ i k, ∃ R ∈ S.regions, ∃ (o : Fin (2 ^ S.nbl)) (j : ℕ) (_ : j < 2 ^ R.free.length)
-      (hj : R.inBlock j < 2 ^ S.kLog),
-      L.pos (Q.digest i k) = S.addr o ⟨R.inBlock j, hj⟩ ∧ R.bits o j = if (Q.ports.get i).2 k then 1 else 0) :
-    Published L Q := by
-  intro z hz i k
-  obtain ⟨R, hR, o, j, hjl, hj, hpos, hbits⟩ := h i k
-  have hv := hz.2.2 R hR o j hjl hj
-  simp only [Statement.block] at hv
-  rw [hpos, hv, hbits]
-  cases (Q.ports.get i).2 k <;> decide
+/-- **A partitioned circuit lowered into a table's statement**, its committed tuples under `commit`: the
+circuit computes the commitments, the statement publishes them, and their digest gates are outputs. -/
+structure Lowered (S : Statement) (P : Partition C n) (commit : Security.Commitment Blind width) where
+  layout : Layout S P
+  portGates : PortGates C Blind width
+  computed : CommitComputed portGates commit
+  published : Published layout portGates
+  outputs : ∀ i k, portGates.digest i k ∈ C.outputs
 
-/-- **The circuit statement a layout proves**: the whole circuit claimed, the ports in order. -/
-noncomputable def statement (Q : PortGates C Blind width) (commit : Security.Commitment Blind width) :
-    Security.CircuitStatement (toDescription C) commit where
+namespace Lowered
+
+variable {commit : Security.Commitment Blind width} (lowered : Lowered S P commit)
+
+/-- **The circuit statement a lowered circuit proves**: the whole circuit claimed, the ports in order. -/
+noncomputable def statement : Security.CircuitStatement (toDescription C) commit where
   inside _ := True
-  ports := Q.ports
+  ports := lowered.portGates.ports
 
 /-- **The witness a table's witness gives**: the circuit evaluated on its committed values, with the
 blinds its salt gates hold. -/
-noncomputable def witness (L : Layout S P) (Q : PortGates C Blind width) (commit : Security.Commitment Blind width)
-    (z : Witness S.m) : (statement Q commit).Witness where
-  trace := L.trace z
-  blind := Q.blind (L.trace z)
+noncomputable def witness (z : Witness S.m) : lowered.statement.Witness where
+  trace := lowered.layout.trace z
+  blind := lowered.portGates.blind (lowered.layout.trace z)
 
-/-- **The reduction.** On a layout whose digest gates are committed outputs, if the circuit computes the
-commitments and the statement publishes them, every witness satisfying the table's statement gives a
-witness of the circuit statement. -/
-theorem holds_of_satisfies (L : Layout S P) (Q : PortGates C Blind width) (commit : Security.Commitment Blind width)
-    (hC : CommitComputed Q commit) (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs)
-    {z : Witness S.m} (hz : S.Satisfies z) :
-    (statement Q commit).Holds BoolOp.eval (witness L Q commit z) := by
-  refine ⟨fun g _ => (correctAt_iff C _ g).2 (L.trace_follows z g), fun i => ?_⟩
-  have h := congrFun (hC (L.trace z) (L.trace_follows z) i)
+/-- **The reduction.** Every witness satisfying the table's statement gives a witness of the circuit
+statement. -/
+theorem holds {z : Witness S.m} (hz : S.Satisfies z) : lowered.statement.Holds BoolOp.eval (lowered.witness z) := by
+  refine ⟨fun g _ => (correctAt_iff C _ g).2 (lowered.layout.trace_follows z g), fun i => ?_⟩
+  have h := congrFun (lowered.computed (lowered.layout.trace z) (lowered.layout.trace_follows z) i)
   funext k
-  show commit (Q.ports.get i).1.slot ((Q.ports.get i).1.read (L.trace z)) (Q.blind (L.trace z) i) k = _
-  rw [← h k, ← L.committed_eq hz _ (P.mem_committed_of_output (hout i k))]
-  exact hpub z hz i k
+  show commit (lowered.portGates.ports.get i).1.slot ((lowered.portGates.ports.get i).1.read (lowered.layout.trace z))
+    (lowered.portGates.blind (lowered.layout.trace z) i) k = _
+  rw [← h k, ← lowered.layout.committed_eq hz _ (P.mem_committed_of_output (lowered.outputs i k))]
+  exact lowered.published z hz i k
 
-variable {F K : Type} [Field F] [Field K]
-
-/-- **The reduction from the knowledge theorem's event**: a committed table holds a message within the
-level-0 radius whose packed witness gives a witness of the circuit statement. -/
-theorem holds_of_committed (A : Arith F K) (sch : Accounting.Schedule) (T : Oracle F) (L : Layout S P)
-    (Q : PortGates C Blind width) (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit)
-    (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs) (h : Committed A S sch T) :
-    ∃ M ∈ closeMsgs A sch T, S.Satisfies (wit A S sch M) ∧
-      (statement Q commit).Holds BoolOp.eval (witness L Q commit (wit A S sch M)) := by
-  obtain ⟨M, hclose, hsat⟩ := h
-  exact ⟨M, hclose, hsat, holds_of_satisfies L Q commit hC hpub hout hsat⟩
+end Lowered
 
 end FlockChain

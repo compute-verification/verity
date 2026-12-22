@@ -85,7 +85,8 @@ noncomputable def prPlay (g : Game α) (s : Strategy g) (ev : Coins g → Prop) 
 
 /-- **The probability of an event of a fresh play's coins and `K` more plays' coins**, all of `s` and
 independent. -/
-noncomputable def prRuns (g : Game α) (s : Strategy g) (K : ℕ) (ev : Coins g × (Fin K → Coins g) → Prop) : ℝ :=
+noncomputable def prRuns (g : Game α) (s : Strategy g) (K : ℕ) (ev : Coins g × (Fin K → Coins g) → Prop) :
+    ℝ :=
   Pr fun r : CoinTape g s × (Fin K → CoinTape g s) => ev (embed g s r.1, fun i => embed g s (r.2 i))
 
 theorem prPlay_mono {g : Game α} {s : Strategy g} {ev ev' : Coins g → Prop} (h : ∀ c, ev c → ev' c) :

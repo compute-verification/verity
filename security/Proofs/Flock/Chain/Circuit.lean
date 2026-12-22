@@ -85,11 +85,6 @@ def gateHolds {N g : Nat} (τ : Fin N → Bool) (vg : Bool) (cast : Fin g → Fi
   | .input => True
   | .apply op source => vg = BoolOp.eval op fun i => τ (cast (source i))
 
-/-- Whether a gate computes, as a function of the gate. -/
-def gateComputed {g : Nat} : Gate BoolOp g → Bool
-  | .input => false
-  | .apply .. => true
-
 /-- A gate built from a deployed operation is correct exactly when, unless it is an input, its value is
 the operation applied to the values it reads. -/
 theorem ofOp_correct {N : Nat} {g : Nat} (o : Boolean.Op N) (h : ∀ x ∈ o.args, x < g)
@@ -105,10 +100,6 @@ theorem ofOp_correct {N : Nat} {g : Nat} (o : Boolean.Op N) (h : ∀ x ∈ o.arg
       simp only [ofOp, gateHolds, Boolean.Op.isInput, Boolean.Op.apply, forall_const, hc]
       rw [row_eval]
 
-theorem ofOp_computed {N : Nat} {g : Nat} (o : Boolean.Op N) (h : ∀ x ∈ o.args, x < g) :
-    gateComputed (ofOp g o h) = !o.isInput := by
-  cases o <;> rfl
-
 /-- **A gate is correct in the description exactly when it is in the deployed circuit.** -/
 theorem correctAt_iff (C : Boolean.Circuit) (τ : Fin C.N → Bool) (g : Fin C.N) :
     (toDescription C).correctAt BoolOp.eval τ g ↔ ((C.op g).isInput = false → τ g = (C.op g).apply τ) := by
@@ -118,14 +109,5 @@ theorem correctAt_iff (C : Boolean.Circuit) (τ : Fin C.N → Bool) (g : Fin C.N
     cases (toDescription C).gate g <;> rfl
   rw [e]
   exact ofOp_correct (C.op g) _ τ (τ g) _ fun _ => rfl
-
-/-- The gates the description computes are the deployed circuit's non-input gates. -/
-theorem computed_iff (C : Boolean.Circuit) (g : Fin C.N) :
-    (toDescription C).computed g = !(C.op g).isInput := by
-  have e : (toDescription C).computed g = gateComputed ((toDescription C).gate g) := by
-    unfold CircuitDescription.computed gateComputed
-    cases (toDescription C).gate g <;> rfl
-  rw [e]
-  exact ofOp_computed (C.op g) _
 
 end FlockChain
