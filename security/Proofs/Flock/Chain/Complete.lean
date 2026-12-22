@@ -21,7 +21,9 @@ runs the shipped verdict), from `FlockComplete.Replay.complete_plain_json`.
 
 `complete_circuit` is `complete` pulled back along a witness map (`Security.Complete.pullback`). Its premise
 `WitnessCompiles` is the Flock-specific content: a map from a caller's witnesses to the session's hidden values
-that keeps the relation. It is completeness of the compiler, which no Lean statement here proves.
+that keeps the relation. It is completeness of the compiler, which no Lean statement here proves;
+`witnessCompiles_of_tables` reduces it to each table's model statement on its share of the hidden values,
+which for the executable's statement is `Filled` (`Fill.lean`).
 
 `complete_game` carries `complete` to a game: the honest prover of a game `g` is the simulated strategy
 `d.strategy (live w ω)` (`Honest.lean`) at the honest prover of the live session, and the game rejects it
@@ -71,6 +73,19 @@ theorem complete (H : Msg → Msg) (h64 : Out64 H) :
 relation, at the statement `x`. -/
 def WitnessCompiles {W : Type} (holds : W → Prop) (x : Msg) (toWit : W → Claims.Flock.Wit) : Prop :=
   ∀ w, holds w → Claims.Flock.Scope plainRecord x ∧ Claims.Flock.R plainRecord.parse x (toWit w)
+
+open _root_.Flock.Readable in
+/-- **`WitnessCompiles` from each table's statement.** At a statement in scope whose bytes parse to `p`, a map
+compiles when, table by table, the table fits the first table's blocks and its share of the compiled hidden
+values (`zOf`) satisfies its model statement (`relS_relation`). -/
+theorem witnessCompiles_of_tables {W : Type} (holds : W → Prop) (x : Msg) (toWit : W → Claims.Flock.Wit)
+    (hscope : Claims.Flock.Scope plainRecord x) (p : Parsed)
+    (hp : plainRecord.parse x = some (toReadable relation p))
+    (htab : ∀ w, holds w → ∀ c < p.sts.size,
+      ∃ h : (Tab.ofStmt p.sts[c]!).Fits (toReadable relation p).m (toReadable relation p).kLog,
+        ((Tab.ofStmt p.sts[c]!).toModel h.2.2).Satisfies (zOf p.sts.size (toWit w) c p.sts[c]!.m)) :
+    WitnessCompiles holds x toWit :=
+  fun w hw => ⟨hscope, _, hp, (relS_relation p (toWit w)).2 (htab w hw)⟩
 
 /-- **Completeness for a caller's relation**, conditional on `WitnessCompiles`: the honest prover runs on the
 compiled witness. -/
