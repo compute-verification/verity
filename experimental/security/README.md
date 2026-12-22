@@ -80,25 +80,36 @@ The experiment specifies the distributions, the efficiency bounds and whether in
 
 ## Normal protocols
 
-For recursion, group the prover's messages between consecutive verifier challenges. A complete interaction has the form
+Fix the public parameters. Group the prover's messages between successive verifier challenges. A complete interaction has the form
 
 $$
 m_0,\ r_1,\ m_1,\ \ldots,\ r_n,\ m_n,\ b.
 $$
 
-Each $m_i$ contains the prover messages sent after exactly $i$ challenges. Any group can be empty. The verifier returns the bit $b$.
+Each $m_i$ contains the prover messages sent after exactly $i$ challenges. A group can be empty. The verifier returns the bit $b$.
 
-Call a two-party protocol **normal** if it has the following properties.
+For recursion, call a two-party protocol **normal** if it has these five properties.
 
-1. **Public schedule.** The public parameters fix the number of challenges $n$ and their bit lengths $\ell_1,\ldots,\ell_n$.
-2. **Public coins.** Every verifier message before the verdict is a challenge $r_i$. The honest verifier samples it uniformly from $\{0,1\}^{\ell_i}$, independently of the preceding interaction.
-3. **Causal order.** The prover fixes $m_0,\ldots,m_{i-1}$ before learning $r_i$.
+1. **Public challenge schedule.** The public parameters fix the ordered list of bit lengths $(\ell_1,\ldots,\ell_n)$ for every private input. The list says how many challenges to expect and how long each is. The schedule specifies neither clock times nor how the prover computes its replies. An abort can prevent a challenge from being reached.
+2. **Public coins.** Every intermediate verifier message consists entirely of fresh uniform bits. Let $H_i$ record everything available to the prover just before release, including earlier challenges, messages already fixed and information from other protocols. For every reached history $h$ of positive probability and every $\ell_i$-bit string $r$, the honest verifier satisfies
+
+   $$
+   \Pr[r_i=r\mid H_i=h]=2^{-\ell_i}.
+   $$
+
+3. **Causal order.** The prover has fixed $m_0,\ldots,m_{i-1}$ before it learns $r_i$. When a commitment stands in for a message, the verifier must receive it first and the proof must establish [binding](Definitions/Protocols/Commitment.lean) for the interpretation used later.
 4. **Deterministic verdict.** One public procedure computes $b$ from the public inputs and the preceding messages. Any external report it relies on must be authenticated.
-5. **Bounded verification.** Public parameters bound the encoded transcript length and the work needed to compute the verdict.
+5. **Bounded verification.** Public parameters bound the encoded transcript length and the work needed to compute the verdict. A construction must specify how it handles oversized and malformed messages within its budget.
 
-The prover's internal computation can vary with its private inputs. **The inner protocol has no privacy requirement.** Recursion must preserve the order in which messages become binding and make the outer auditor's view simulatable, including message lengths and aborts.
+**Example.** The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule $(2,1)$. The first two bits choose a stage-one block. After the prover commits to its stage-two inputs and outputs, one bit chooses a child. [Lean proves](../evidence/Proofs/Examples/Recursion.lean) the public-coin condition for both requests in the finite experiment, for any intermediate reply depending on the first sample, including an abort. Copying the first bit as the second challenge gives the same schedule and the same individual frequencies. Given the first sample, however, the copied bit is certain.
 
-**Perfect completeness.** For recursion we also assume that on every supported input the honest inner prover finishes with $\langle P_{\mathrm{in}},V_{\mathrm{in}}\rangle=1$ for every well-formed challenge sequence and every choice of honest prover randomness. A malicious auditor can deliberately choose a challenge that would be rare under uniform sampling. For malformed challenges, the outer protocol must handle failures in a way the simulator can reproduce from public inputs alone.
+**From coins to samples.** The challenge is the raw bit string. A sampling design maps it to blocks. To choose one of three blocks, two fair bits give four equally likely strings. A total selector can assign two strings to one block and one to each of the others. The [coverage proof](Definitions/Protocols/SPOT.lean) must use those actual weights. Exact uniform selection is impossible with any fixed number of fair bits because three never divides a power of two. The [bounded rejection sampler](../evidence/Constructions/Subset.lean) can run out of bits on a well-formed challenge. Such a refusal matters for perfect completeness.
+
+**What execution must preserve.** The [definition of public coins](Definitions/Protocols/Recursion.lean) uses only a distribution of runs, a history and a message. The history is taken before the challenge, with all subsequent outcomes counted, including failures. The verifier can sample a private random tape in advance if each unused segment remains independent of that history. [Lean proves](Proofs/Protocols/Recursion.lean) that a reached challenge in the reference runtime has the required distribution exactly when its source does. A deployment must justify the source, the release order and the information included in the history. The prover can run arbitrary software.
+
+**Privacy.** The inner protocol has no privacy requirement. The outer protocol must make the auditor's full view simulatable, including lengths, commitment counts and aborts. The public challenge schedule alone leaves those observations unconstrained. Privacy must hold even when a malicious auditor chooses its challenges deliberately.
+
+**Perfect completeness.** For recursion we assume that on every supported input the honest inner prover finishes with $\langle P_{\mathrm{in}},V_{\mathrm{in}}\rangle=1$ for every well-formed challenge sequence and every choice of honest prover randomness. For malformed challenges, the outer protocol must handle failures in a way the simulator can reproduce from public inputs alone.
 
 ## Composition
 

@@ -77,7 +77,7 @@ private def verify (adjacent extra : Bool) (xs : List Message) : Bool := Id.run 
   return checkChildren (design adjacent d) d t (number a,number b)
 
 private def sample (extra : Bool) (adjacent := false) : Protocol Input :=
-  spot "P" "V" .witness (.first extra) (.second extra) (commit extra)
+  spot "P" "V" .witness (.first extra,2) (.second extra,3) (commit extra)
     fun _ _ statement => [verdict "V" statement (verify adjacent extra)]
 
 private def build (padded : Bool) := do

@@ -16,7 +16,7 @@ Each round specifies five things.
 | `function` | A pure function of the private answer and those messages |
 | `output` | Whether the parent can take this message as a result |
 
-A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function simply returns the fresh bits it was given.
+A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function forwards the supplied bits if their length matches the public width. A missing or malformed answer aborts the dependent rounds.
 
 [Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. `followedBy` runs one child after the other and keeps both sets of outputs. Both forms share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict.
 
@@ -69,9 +69,19 @@ An absent dependency skips the round, including its private request. A missing a
 
 ## Recursion
 
-Recursion takes a [normal protocol](../security/README.md#normal-protocols) as its inner protocol. Core represents it with the usual `Protocol` type. [`Challenges`](protocols/proof/Recursion.lean) requires each intermediate verifier round to forward a designated challenge input. The runtime must supply fresh uniform bits of the specified widths. The construction must justify the verification bounds and perfect completeness.
+Build the inner protocol from public parameters and leave private values to the round requests. [Normal protocols](../security/README.md#normal-protocols) use the ordinary `Protocol` type. For example, the [matrix construction](../evidence/Examples/Rounds/Matrix.lean) writes
 
-The `hide` transformation commits separately to each prover reply the verifier reads, even when several replies precede the same challenge. It supplies the outer argument with a check that reconstructs the inner verdict from the openings and the actual challenges.
+```lean
+spot "P" "V" .witness (.stageOne,2) (.stageTwo,1) intermediate frames
+```
+
+Each pair gives a request and a public bit length. [Lean proves](../security/Proofs/Protocols/Recursion.lean) that SPOT prepends those two requests to the base argument's schedule. In this example the base argument adds no challenges. A different argument can add its own. PoUW issues the salt and then the opening challenge.
+
+[VerifierRounds](protocols/proof/Recursion.lean) checks the verifier rounds against one ordered list of requests and widths and requires a final public verdict function with no private request. If a family varies with private inputs, prove the same public schedule and verification rule across the family. A separate proof for each privately selected schedule would be insufficient.
+
+The `hide` transformation commits to each prover reply the verifier reads. The first challenge waits for the statement and the preceding commitments. Each later challenge waits for the previous challenge and all intervening commitments. The outer argument receives a check that reconstructs the inner verdict from the openings and actual challenges. The [tests](../evidence/Examples/Rounds/Composition.lean) exercise the order with transparent openings.
+
+The construction still needs binding, a bound on verifier work and perfect completeness. The honest verifier supplies fresh bits. The outer argument and commitments must together provide privacy. The full period also includes local verifier computations and attester reports. Only the two-party argument supplied to `hide` needs this form.
 
 ## Compute accounting and SPOT
 

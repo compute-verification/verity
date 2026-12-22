@@ -5,7 +5,7 @@ variable {I : Inputs} {X : Type}
 
 /-- The argument gets the next index, the prover's two samples and
     the verifier's four statement inputs. -/
-def spot (p v : Party) (witness : I p X) (first second : I v Message)
+def spot (p v : Party) (witness : I p X) (first second : I v Message × Nat)
     (commit : X → Message → Option Message)
     (base : Nat → List Nat → List Nat → Protocol I) : Protocol I :=
   [challenge v [0] first,

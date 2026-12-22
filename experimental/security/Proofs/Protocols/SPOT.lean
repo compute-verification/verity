@@ -207,7 +207,7 @@ namespace Verity.Properties
 open Rounds
 
 theorem spot_order {I : Inputs} {X : Type} (p v : Party) (witness : I p X)
-    (first second : I v Rounds.Message) (commit : X → Rounds.Message → Option Rounds.Message)
+    (first second : I v Rounds.Message × Nat) (commit : X → Rounds.Message → Option Rounds.Message)
     (base : Nat → List Nat → List Nat → Rounds.Protocol I) :
     SPOT p v (spot p v witness first second commit base) base := ⟨rfl,rfl⟩
 

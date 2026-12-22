@@ -5,7 +5,7 @@ variable {I : Inputs} {X : Type} {Y : Type}
 
 /-- Input zero fixes the store for all probes. Only the attester reads it. -/
 def pous (p a v : Party) (count : Nat) (witness : I p X)
-    (address : Fin count → I a Message) (measurement : Fin count → I a Y)
+    (address : Fin count → I a Message × Nat) (measurement : Fin count → I a Y)
     (read : X → Message → Option Message)
     (timely : Fin count → Y → List Message → Bool) : Protocol I :=
   let probe := fun i : Fin count =>

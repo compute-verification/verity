@@ -5,7 +5,7 @@ variable {I : Inputs} {X : Type} {Y Z : Type}
 
 /-- Fix the store at input zero before issuing the seed. The receipt
     precedes the position challenge. -/
-def poub (p a v : Party) (witness : I p X) (seed : I a Message)
+def poub (p a v : Party) (witness : I p X) (seed : I a Message × Nat)
     (sample : I a Y) (measurement : I a Z)
     (receipt : X → Message → Option Message)
     (position : Y → Message → Message → Option Message)

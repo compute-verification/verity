@@ -146,7 +146,7 @@ def frames (next : Nat) (samples statement : List Nat) : Protocol Input :=
    verdict "V" (statement ++ [next,next+1]) (onStatement readCommitments checkFrames)]
 
 def proof : Protocol Input :=
-  spot "P" "V" .witness .stageOne .stageTwo intermediate frames
+  spot "P" "V" .witness (.stageOne,2) (.stageTwo,1) intermediate frames
 
 private def form (x : Store.Data) (s : Message) : Option Message := do
   let salt ← unpack 8 s
@@ -171,7 +171,7 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
     Pearl.checkTile salt i (value ∘ read)
 
 def work (tiles : List (Fin 4)) : Protocol Input :=
-  pouw "P" "V" .witness .salt .tile form (opening tiles) (onStatement readCommitments (checkWork tiles))
+  pouw "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
 def recognise (d : Message) (s : SPOT.SamplingDesign (Fin 4) (Fin 2) (Fin 4)) : Bool :=
   (readCommitments d).isSome && validTiles s.first && s.first == design.first &&

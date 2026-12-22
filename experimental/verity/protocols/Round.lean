@@ -71,8 +71,9 @@ def onStatement {S : Type} (select : Message → Option S)
   | d :: xs => (select d).any fun s => check s xs
   | [] => false
 
-/-- Receive the fixed data before requesting the challenge. -/
-def challenge (v : Party) (fixed : List Nat) (coins : I v Message) : Round I :=
-  ⟨v, fixed, .ask coins, fun bits _ => some bits, false⟩
+/-- The public width is checked on every reached request. Freshness is
+    a property of the experiment supplying the bits. -/
+def challenge (v : Party) (fixed : List Nat) (slot : I v Message × Nat) : Round I :=
+  ⟨v, fixed, .ask slot.1, fun bits _ => if bits.length = slot.2 then some bits else none, false⟩
 
 end Rounds

@@ -29,7 +29,7 @@ end Verity.PoUW
 namespace Rounds
 variable {I : Inputs} {X : Type}
 
-def pouw (p v : Party) (witness : I p X) (salt sample : I v Message)
+def pouw (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message)
     (check : List Message → Bool) : Protocol I :=
