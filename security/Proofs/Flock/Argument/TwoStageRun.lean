@@ -1,0 +1,361 @@
+import Proofs.Flock.Argument.Composed
+
+/-!
+# Two-stage SPOT over Flock at the registered protocol's run
+-/
+
+set_option autoImplicit false
+
+namespace Rounds
+
+variable {I : Inputs} {reply : Reply I}
+
+/-- **A history whose every entry is its round's dispatch on the entries before it is the fold's.** The
+converse of `fold_entry`. -/
+theorem fold_of_entries : ∀ (g : Protocol I) (h m : History), m.size = h.size + g.length →
+    (∀ i, i < h.size → m[i]? = h[i]?) →
+    (∀ (k : Nat) (lt : k < g.length), ∃ x,
+      g[k].dispatch (reply (h.size + k) g[k]) (fun i => if i < h.size + k then m[i]?.join else none) = .ok x ∧
+        m[h.size + k]? = some x) →
+    g.foldlM (Protocol.step reply) h = .ok m
+  | [], h, m, size, keep, _ => by
+    have : m = h := by
+      apply Array.ext_getElem?
+      intro i
+      by_cases hi : i < h.size
+      · exact keep i hi
+      · rw [Array.getElem?_eq_none (by simp at size; omega), Array.getElem?_eq_none (by omega)]
+    rw [this]; rfl
+  | r :: g, h, m, size, keep, entries => by
+    obtain ⟨x, sent, at_⟩ := entries 0 (by simp)
+    have same : (fun i => if i < h.size + 0 then m[i]?.join else none) = fun i => h[i]?.join := by
+      funext i
+      by_cases hi : i < h.size
+      · rw [Nat.add_zero, ite_eq_left hi, keep i hi]
+      · rw [Nat.add_zero, ite_eq_right hi, Array.getElem?_eq_none (by omega)]; rfl
+    rw [List.getElem_cons_zero, same, Nat.add_zero] at sent
+    rw [List.foldlM_cons]
+    have step : Protocol.step reply h r = .ok (h.push x) := by unfold Protocol.step; rw [sent]; rfl
+    rw [step]
+    refine fold_of_entries g (h.push x) m (by rw [Array.size_push, size, List.length_cons]; omega) (fun i hi => ?_)
+      fun k lt => ?_
+    · rw [Array.size_push] at hi
+      by_cases lt : i < h.size
+      · rw [keep i lt, Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
+      · obtain rfl : i = h.size := by omega
+        rw [Array.getElem?_push_size]
+        simpa using at_
+    · obtain ⟨y, sent', at'⟩ := entries (k + 1) (by simpa using lt)
+      rw [Array.size_push, show h.size + 1 + k = h.size + (k + 1) by omega]
+      exact ⟨y, by simpa using sent', at'⟩
+
+/-- **A valid protocol's run is the history whose every entry is its round's dispatch on the entries before
+it.** The converse of `interact_entry`. -/
+theorem interact_of_entries {g : Protocol I} {m : History} (valid : g.valid = true) (size : m.size = g.length)
+    (entries : ∀ (k : Nat) (lt : k < g.length), ∃ x,
+      g[k].dispatch (reply k g[k]) (fun i => if i < k then m[i]?.join else none) = .ok x ∧ m[k]? = some x) :
+    Protocol.interact g reply = .ok m := by
+  unfold Protocol.interact
+  rw [valid]
+  exact fold_of_entries g #[] m (by simpa using size) (fun i hi => absurd hi (by simp)) (by simpa using entries)
+
+end Rounds
+
+namespace FlockArgument
+
+open Verity Verity.Flock.Argument Verity.Security Verity.Security.Sampled FlockSoundness FlockSoundness.Refine
+open Rounds (Message History Protocol)
+
+/-- Two schedules the executable compares equal are equal. -/
+theorem schedule_eq {a b : Schedule} (h : (a == b) = true) : a = b := by
+  cases a; cases b
+  simp only [BEq.beq] at h
+  unfold instBEqSchedule.beq at h
+  simp at h
+  simp [h]
+
+variable (r : Registered)
+
+/-- **The setting the registration sets up runs the registered schedule.** -/
+theorem setting_schedule_eq {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k : Fin r.shape.children}
+    {s : Setting} (h : r.setting stageOne stageTwo i k = .ok s) : s.schedule = r.schedule := by
+  unfold Registered.setting at h
+  dsimp only at h
+  split at h
+  case isFalse => cases h
+  split at h
+  case isFalse => cases h
+  obtain ⟨pub, -, h⟩ := bind_ok h
+  obtain ⟨files, -, h⟩ := bind_ok h
+  obtain ⟨p, -, h⟩ := bind_ok h
+  split at h
+  case isFalse => cases h
+  obtain ⟨s', -, h⟩ := bind_ok h
+  split at h
+  case isFalse => cases h
+  rename_i same
+  cases h
+  exact schedule_eq (by simpa using same)
+
+/-- **What the registered verdict accepted**: the four parent messages, the block and child they select, the
+setting set up for that child, and Flock's decision on Flock's messages. -/
+theorem decision_split {ms : List Message} (h : (r.decision ms).isOk = true) :
+    ∃ d c m e rest stageOne first stageTwo i k s, ms = d :: c :: m :: e :: rest ∧
+      toBytes d = some stageOne ∧ toBytes c = some first ∧ toBytes m = some stageTwo ∧
+      r.sample first e = .ok (i, k) ∧ r.setting stageOne stageTwo i k = .ok s ∧
+      (Verity.Flock.Argument.decision s rest).isOk = true := by
+  cases e : r.decision ms with
+  | error => rw [e] at h; cases h
+  | ok =>
+    unfold Registered.decision at e
+    match ms, e with
+    | d :: c :: m :: second :: rest, e =>
+      dsimp only at e
+      split at e
+      case h_2 => cases e
+      rename_i stageOne one
+      split at e
+      case h_2 => cases e
+      rename_i first two
+      split at e
+      case h_2 => cases e
+      rename_i stageTwo three
+      obtain ⟨⟨i, k⟩, sampled, e⟩ := bind_ok e
+      obtain ⟨s, set, e⟩ := bind_ok e
+      exact ⟨d, c, m, second, rest, stageOne, first, stageTwo, i, k, s, rfl, one, two, three, sampled, set,
+        by rw [e]; rfl⟩
+
+/-! ## The run of the registered protocol -/
+
+/-- Core's provider for the registered verifier on the coins `c`. -/
+def provider (c : r.Coins) : Rounds.Provider Ask (Except String) := fun q => .ok (r.provide c q)
+
+/-- **Any prover against the registered verifier**: the verifier follows the protocol on the coins `c`, and
+every other round is `reply`'s. -/
+def liveRun (reply : Rounds.Reply Ask) (c : r.Coins) : Rounds.Reply Ask :=
+  fun i round xs => if round.party = "verifier" then round.respond (provider r c) xs else reply i round xs
+
+theorem liveRun_follows (reply : Rounds.Reply Ask) (c : r.Coins) :
+    Rounds.Follows "verifier" (liveRun r reply c) := fun _ _ hr =>
+  ⟨provider r c, funext fun _ => ite_eq_left hr⟩
+
+/-- **The registered protocol's run ends with the verdict one.** A run that throws, omits a message, sends a
+malformed one or selects no block is not accepted. -/
+def RunAccepted (reply : Rounds.Reply Ask) (c : r.Coins) : Prop :=
+  ∃ h, Protocol.interact r.protocol (liveRun r reply c) = .ok h ∧ h[r.last]?.join = some [true]
+
+/-- The round of the stage-one commitment. -/
+def roundOne : Rounds.Round Ask := ⟨"prover", [], .ask (.reply 0), fun m _ => some m, false⟩
+
+/-- The round of the stage-two commitment. -/
+def roundTwo : Rounds.Round Ask :=
+  ⟨"prover", [1], .ask (.reply 2), fun x xs => xs.head?.bind ((fun x _ => some x) x), false⟩
+
+/-- **The prover of Flock's rounds inside a run**: `reply` at Flock's positions, shown the four parent
+messages and Flock's earlier ones, as `interactionFrom [0, 1, 2, 3] 4` shows them. -/
+def inner (reply : Rounds.Reply Ask) (parent : List Message) : Rounds.Reply Ask :=
+  fun i _ xs => reply (4 + i) (Turn.reply.round [0, 1, 2, 3] 4 i) (parent ++ xs)
+
+theorem protocol_turn {k : ℕ} {t : Turn} (ht : r.schedule.turns[k]? = some t) :
+    r.protocol[4 + k]? = some (t.round [0, 1, 2, 3] 4 k) := by
+  have lt : k < r.schedule.turns.length := (List.getElem?_eq_some_iff.mp ht).1
+  show (_ :: _ :: _ :: _ :: (interactionFrom [0, 1, 2, 3] 4 r.schedule.turns ++ [_]))[4 + k]? = _
+  rw [Nat.add_comm 4 k]
+  simp only [List.getElem?_cons_succ]
+  rw [List.getElem?_append_left (by rw [interaction_length]; exact lt)]
+  simp [interactionFrom, List.getElem?_map, List.getElem?_zipIdx, ht]
+
+theorem mapM_some {α β : Type} {f : α → Option β} (g : α → β) : ∀ {l : List α}, (∀ a ∈ l, f a = some (g a)) →
+    l.mapM f = some (l.map g)
+  | [], _ => rfl
+  | a :: l, h => by
+    rw [List.mapM_cons, h a (List.mem_cons_self ..), mapM_some g fun b hb => h b (List.mem_cons_of_mem _ hb)]
+    rfl
+
+
+theorem dispatch_some {rd : Rounds.Round Ask} {f : List Message → Except String (Option Message)}
+    {read : ℕ → Option Message} {xs : List Message} (e : rd.dependencies.mapM read = some xs) :
+    rd.dispatch f read = f xs := by
+  unfold Rounds.Round.dispatch
+  rw [e]
+
+/-- The registered verifier's coins at Flock's positions are Flock's coins. -/
+theorem provide_flock (c : r.Coins) (k : ℕ) : r.provide c (Ask.coins (4 + k)) = c.2.2.at k := by
+  rw [Nat.add_comm]
+  show c.2.2.provide 4 (Ask.coins (k + 4)) = _
+  simp [Coins.provide]
+
+theorem map_shift (get : ℕ → Message) (k : ℕ) :
+    (List.range' 4 k).map get = (List.range' 0 k).map fun j => get (4 + j) := by
+  simp [List.range'_eq_map_range, Function.comp_def]
+
+/-- **An accepted run of the registered protocol holds an accepted run of Flock's own protocol.** If the run
+against `reply` on the coins `c` ends with the verdict one, then: `reply` sent a stage-one commitment `d` and,
+shown the first challenge, a stage-two commitment `m`; the two challenges select a block and a child; the
+registration sets up a setting `s` for that child on the two commitments; and Flock's protocol for `s`,
+against `reply` at Flock's positions shown those four messages (`inner`), is accepted on any first message
+and live coins that give the verifier the coins `c` gives it. -/
+theorem accepted_inner {reply : Rounds.Reply Ask} {c : r.Coins} (acc : RunAccepted r reply c) :
+    ∃ d m stageOne first stageTwo i k s,
+      reply 0 roundOne [] = .ok (some d) ∧ reply 2 roundTwo [List.ofFn c.1] = .ok (some m) ∧
+      toBytes d = some stageOne ∧ toBytes (List.ofFn c.1) = some first ∧ toBytes m = some stageTwo ∧
+      r.sample first [c.2.1] = .ok (i, k) ∧ r.setting stageOne stageTwo i k = .ok s ∧
+      ∀ (φ : Message) (ω : Live s),
+        (∀ j bits, r.schedule.turns[j]? = some (.coins bits) → c.2.2.at j = coinAt s φ ω j) →
+        Accepted s (runAt s φ (inner reply [d, List.ofFn c.1, m, [c.2.1]]) ω) := by
+  obtain ⟨h, ran, one⟩ := acc
+  have honest := liveRun_follows r reply c
+  obtain ⟨g, length, shape⟩ := r.protocol_eq
+  have ran' := ran
+  rw [shape] at ran'
+  obtain ⟨ms, read, ok⟩ := (Rounds.verdict_one_of honest ran').mp (length ▸ one)
+  obtain ⟨d, cm, m, e, rest, stageOne, first, stageTwo, i, k, s, rfl, hd, hc, hm, sampled, set, decided⟩ :=
+    decision_split r ok
+  have sched := setting_schedule_eq r set
+  -- every message the verdict reads arrived
+  let get : ℕ → Message := fun j => (h[j]?.join).getD []
+  have len : r.reads.length = 4 + r.schedule.turns.length := by simp [Registered.reads]; omega
+  have index : ∀ j (lt : j < r.reads.length), r.reads[j] = j := by
+    intro j lt
+    have at_ : r.reads[j]? = some j := by
+      unfold Registered.reads
+      rw [List.getElem?_append]
+      split
+      · next small =>
+        have : j < 4 := by simpa using small
+        interval_cases j <;> rfl
+      · next big =>
+        have : 4 ≤ j := by simpa using big
+        rw [List.getElem?_range' (by simp at big ⊢; omega)]
+        simp; omega
+    exact Option.some.inj ((List.getElem?_eq_getElem lt).symm.trans at_)
+  have hget : ∀ j, j < 4 + r.schedule.turns.length → h[j]?.join = some (get j) := by
+    intro j lt
+    obtain ⟨x, hx, -⟩ := Rounds.mapM_get read j (by omega)
+    rw [index j (by omega)] at hx
+    simp [get, hx]
+  have all : r.reads.mapM (fun i => h[i]?.join) = some (r.reads.map get) :=
+    mapM_some get fun a ha => hget a (by
+      obtain ⟨j, lt, rfl⟩ := List.getElem_of_mem ha
+      rw [index j lt]; omega)
+  have eq := Option.some.inj (read.symm.trans all)
+  simp only [Registered.reads, List.map_cons, List.cons_append, List.nil_append,
+    List.cons.injEq] at eq
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := eq
+  -- the four parent messages
+  obtain ⟨x0, sent0, at0⟩ := Rounds.interact_entry ran (k := 0) (r := roundOne) rfl
+  obtain ⟨x1, sent1, at1⟩ := Rounds.interact_entry ran (k := 1)
+    (r := Rounds.challenge "verifier" [0] (.coins 1)) rfl
+  obtain ⟨x2, sent2, at2⟩ := Rounds.interact_entry ran (k := 2) (r := roundTwo) rfl
+  obtain ⟨x3, sent3, at3⟩ := Rounds.interact_entry ran (k := 3)
+    (r := Rounds.challenge "verifier" [2] (.coins 3)) rfl
+  have g0 := hget 0 (by omega)
+  have g1 := hget 1 (by omega)
+  have g2 := hget 2 (by omega)
+  have g3 := hget 3 (by omega)
+  rw [at0, Option.join_some] at g0
+  rw [at1, Option.join_some] at g1
+  rw [at2, Option.join_some] at g2
+  rw [at3, Option.join_some] at g3
+  subst g0 g1 g2 g3
+  have s0 : reply 0 roundOne [] = .ok (some (get 0)) := by
+    simpa [Rounds.Round.dispatch, liveRun, roundOne] using sent0
+  have s1 : get 1 = List.ofFn c.1 := by
+    have := sent1
+    simp [Rounds.Round.dispatch, liveRun, Rounds.challenge, Rounds.Round.respond, provider, Registered.provide,
+      at0] at this
+    exact this.symm
+  have s3 : get 3 = [c.2.1] := by
+    have := sent3
+    simp [Rounds.Round.dispatch, liveRun, Rounds.challenge, Rounds.Round.respond, provider, Registered.provide,
+      at2] at this
+    exact this.symm
+  have s2 : reply 2 roundTwo [get 1] = .ok (some (get 2)) := by
+    simpa [Rounds.Round.dispatch, liveRun, roundTwo, at1] using sent2
+  refine ⟨get 0, get 2, stageOne, first, stageTwo, i, k, s, s0, s1 ▸ s2, hd, s1 ▸ hc, hm, s3 ▸ sampled, set, ?_⟩
+  intro φ ω agree
+  rw [← s1, ← s3]
+  have turns : s.schedule.turns = r.schedule.turns := by rw [sched]
+  let m' : History := ((List.range r.schedule.turns.length).map fun j => some (get (4 + j))).toArray.push
+    (some [true])
+  have at' : ∀ j, j < r.schedule.turns.length → m'[j]? = some (some (get (4 + j))) := by
+    intro j lt
+    simp [m', List.getElem?_append_left, lt]
+  have plen : (protocol s).length = r.schedule.turns.length + 1 := by
+    simp [protocol, argument, interaction, interaction_length, turns]
+  refine ⟨m', Rounds.interact_of_entries argument_valid (by simp [m', plen]) (fun k lt => ?_), by simp [m', turns]⟩
+  by_cases hk : k < r.schedule.turns.length
+  · obtain ⟨t, ht⟩ : ∃ t, r.schedule.turns[k]? = some t := ⟨_, List.getElem?_eq_getElem hk⟩
+    obtain ⟨_, own⟩ := List.getElem?_eq_some_iff.mp (protocol_getElem? (s := s) (turns ▸ ht))
+    obtain ⟨x, sent, at_⟩ := Rounds.interact_entry ran (protocol_turn r ht)
+    have gx := hget (4 + k) (by omega)
+    rw [at_, Option.join_some] at gx
+    subst gx
+    rw [own]
+    refine ⟨some (get (4 + k)), ?_, at' k hk⟩
+    have rd : (t.round [] 0 k).dependencies.mapM (fun i => if i < k then m'[i]?.join else none) =
+        some ((t.round [] 0 k).dependencies.map fun j => get (4 + j)) :=
+      mapM_some _ fun a ha => by
+        have small : a < k := by
+          cases t with
+          | reply => simpa [Turn.round] using ha
+          | coins bits => simpa using before_lt (by simpa [Turn.round] using ha)
+        rw [ite_eq_left small, at' a (by omega)]; rfl
+    have rd' : (t.round [0, 1, 2, 3] 4 k).dependencies.mapM (fun i => if i < 4 + k then h[i]?.join else none) =
+        some ((t.round [0, 1, 2, 3] 4 k).dependencies.map get) :=
+      mapM_some _ fun a ha => by
+        have small : a < 4 + k := by
+          cases t with
+          | reply =>
+            have := ha
+            simp only [Turn.round, List.mem_append, List.mem_range'_1] at this
+            rcases this with old | new
+            · simp at old; omega
+            · omega
+          | coins bits => exact before_lt (by simpa [Turn.round] using ha)
+        rw [ite_eq_left small, hget a (by omega)]
+    rw [dispatch_some rd]
+    rw [dispatch_some rd'] at sent
+    cases t with
+    | reply =>
+      have same : [get 0, get 1, get 2, get 3] ++ ((Turn.reply.round [] 0 k).dependencies.map fun j => get (4 + j)) =
+          (Turn.reply.round [0, 1, 2, 3] 4 k).dependencies.map get := by
+        simp [Turn.round, map_shift]
+      show (if "prover" = "verifier" then _ else inner reply _ k _ _) = _
+      rw [ite_eq_right (by decide)]
+      unfold inner
+      rw [same]
+      exact sent
+    | coins bits =>
+      have mine : (liveRun r reply c (4 + k) (Turn.round [0, 1, 2, 3] 4 k (.coins bits)))
+          ((Turn.round [0, 1, 2, 3] 4 k (.coins bits)).dependencies.map get) =
+          .ok ((r.provide c (Ask.coins (4 + k))).bind fun x => if x.length = bits then some x else none) := rfl
+      rw [mine, provide_flock, agree k bits ht] at sent
+      show (.ok ((coinAt s φ ω (0 + k)).bind fun x => if x.length = bits then some x else none) :
+        Except String (Option Message)) = _
+      rw [Nat.zero_add]
+      exact sent
+  · obtain rfl : k = r.schedule.turns.length := by omega
+    have own : (protocol s)[r.schedule.turns.length]? =
+        some (Rounds.verdict "verifier" (List.range s.schedule.turns.length) fun ms => (decision s ms).isOk) := by
+      unfold protocol argument
+      rw [List.getElem?_append_right (by simp [interaction, interaction_length, turns])]
+      simp [interaction, interaction_length, turns]
+    obtain ⟨_, own⟩ := List.getElem?_eq_some_iff.mp own
+    rw [own]
+    refine ⟨some [true], ?_, by simp [m']⟩
+    have rd : (List.range s.schedule.turns.length).mapM
+        (fun i => if i < r.schedule.turns.length then m'[i]?.join else none) =
+        some ((List.range s.schedule.turns.length).map fun j => get (4 + j)) :=
+      mapM_some _ fun a ha => by
+        have small : a < r.schedule.turns.length := by simpa [turns] using ha
+        rw [ite_eq_left small, at' a small]; rfl
+    refine (dispatch_some (rd := Rounds.verdict "verifier" (List.range s.schedule.turns.length)
+      fun ms => (decision s ms).isOk) rd).trans ?_
+    have value : ((List.range s.schedule.turns.length).map fun j => get (4 + j)) =
+        (List.range' 4 r.schedule.turns.length).map get := by
+      rw [map_shift, turns, List.range_eq_range']
+    show (.ok (some [(decision s _).isOk]) : Except String (Option Message)) = _
+    rw [value, decided]
+
+end FlockArgument
