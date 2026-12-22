@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Composed
 import Proofs.Flock.Argument.Run.Interact
+import Proofs.Flock.Argument.Statement.Shape
 
 /-!
 # The registered protocol's run and what is taken of the registration
@@ -7,9 +8,9 @@ import Proofs.Flock.Argument.Run.Interact
 Core's run of `Registered.protocol` against one reply function, on the run's own coins.
 
 * `setting_schedule_eq`, `setting_sizes`, `setting_built`, `inputs_files`: what `Registered.setting` built.
-* `Total`, `Tabled`, `Planned`, `Registers`, bundled in `Fits`: what is taken of the registration. Each
-  quantifies over every setting the registration returns and none is about the prover. `child_of_setting`
-  derives a `Child` from them for every such setting.
+* `Total`, `Unshared`, `Registers` and one decidable `PlanAgrees`, bundled in `Fits`: what is taken of the
+  registration. None is about the prover. `tabled_of_registers` and `planned_of_registers` derive the table,
+  the ports and the plan of every setting the registration returns, and `child_of_setting` its `Child`.
 * `selected_inj`: a selected statement fixes its block, its child and its stage-two commitment.
 * `liveRun`, `RunAccepted`, `inner`, `accepted_inner`: an accepted run of the registered protocol holds an
   accepted run of Flock's own protocol for the selected child, against the reply at Flock's positions shown
@@ -169,34 +170,23 @@ theorem setting_built {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {
 
 /-- **The registration never refuses a well-sized pair of commitments**: `Registered.setting` returns a
 setting for every stage-one message of `128 · ones · blocks` bytes, every stage-two message of `128 · twos`
-bytes and every child. About the registration only, not about the prover. Unproved; it holds on every run the
-driver has executed. A proof needs the setup's independence of the commitments' content: it cuts them by length,
-hashes them into roots and writes the roots into the header, so the long part is the JSON parse of a header
-with symbolic hexadecimal roots. -/
+bytes and every child. About the registration only, not about the prover. Unproved. A proof needs that
+`Stmt.setupTables` accepts the public file `Rows.change` writes for every body of the registered size: the
+header's JSON must parse to the same object whatever hexadecimal roots `Rows.change` substitutes, and no lemma
+about `Json.parse` at symbolic string content exists. -/
 def Total : Prop :=
   ∀ stageOne stageTwo : ByteArray, stageOne.size = 128 * (r.shape.ones * r.shape.blocks) →
     stageTwo.size = 128 * r.shape.twos → ∀ i k, ∃ s, r.setting stageOne stageTwo i k = .ok s
 
-/-- **Every setting the registration returns has a table and ports**: on the statement `Plain.setup` returns
-for it, `Statement.table` and `Table.ports` accept. About the registration and the evidence map only, not about
-the prover. Unproved. A proof needs the forward direction of `Table.read`, of which `parsed_of_table`
-(`Statement/Parse.lean`) is the backward one. -/
-def Tabled : Prop :=
+/-- **Unproved.** Says: no setting the registration returns has a public file with shared rows (header
+`shared_rows`). About the registration only, not about the prover. Why it is not derived: `Plain.setup` accepts
+a shared-row public file (the plain tags have `sharedRows := true`); only `Plain.verify` refuses one, in
+`Refusals.after` through `ProvedScope.circuitRules` (`unshared_of_verify`); deriving it from `r.header` needs the
+same missing `Json.parse` lemma as `Total`. No registration where it fails has been constructed. -/
+def Unshared : Prop :=
   ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting)
     (t : _root_.Flock.Stmt), r.setting stageOne stageTwo i k = .ok s →
-    Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) →
-    ∃ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb ∧ tb.ports = .ok l
-
-/-- **The game's coins are the executable's drawing rounds at every setting the registration returns**
-(`PlanAgrees`). About the registration only, not about the prover. Unproved. A proof needs one `decide` at the
-registered shape, once the shape is shown independent of the commitments. -/
-def Planned : Prop :=
-  ∀ (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) (s : Setting),
-    r.setting stageOne stageTwo i k = .ok s →
-    ∀ {t : _root_.Flock.Stmt} {tb : Table} {l : Security.Ports tb.circuit.Gate 1024}
-      {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
-      (P : Premises s t tb l sch m k0 l₀ l₁ rest ext),
-      PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2)
+    Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) → t.pub.tables = none
 
 /-- **`R` is what the executable accepted of the registration's own files**: its files are the ones
 `Plain.inputs` returns for the registration's circuit, partition and program, on some public file. About the
@@ -204,23 +194,93 @@ registration and `R` only, not about the prover. A hypothesis on the caller's `R
 def Registers (R : Child) : Prop :=
   ∃ pub, Verity.Flock.Plain.inputs r.circuit pub r.partition r.program = .ok R.setting.profile.files
 
+/-- The block size (`k_log`) the profile registers, which `Plain.setup` holds its statement to (`plain_kLog`). -/
+def Child.kLog (c : Child) : ℕ := c.setting.profile.dimensions.2.2.1
+
+variable {r} {R : Child}
+
+/-- The statement of a setting the registration returns is `Stmt.setupHidden`'s at a one-unit subset sample, and
+its circuit is the registered table's. -/
+theorem setup_of_registers (registers : Registers r R) {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks}
+    {k : Fin r.shape.children} {s : Setting} (h : r.setting stageOne stageTwo i k = .ok s) {t t' : _root_.Flock.Stmt}
+    (setup : Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t))
+    (setup' : Verity.Flock.Plain.setup R.setting.profile R.setting.sample = .ok (R.setting.spec, t')) :
+    t.c = t'.c ∧ _root_.Flock.Stmt.setupHidden s.profile.files.tags s.profile.files.circuitFile
+      s.profile.files.publicFile (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table]))
+      s.profile.files.tables
+      (some (_root_.Flock.norm (Verity.Flock.Plain.subset (2 * r.blocks) #[2 * i.val + k.val])))
+      s.profile.files.partition s.profile.files.program = .ok t := by
+  obtain ⟨_, _, read, -⟩ := setting_built r h
+  obtain ⟨tags, named, circuit, count, tables⟩ := inputs_files read
+  obtain ⟨_, read'⟩ := registers
+  obtain ⟨tags', named', circuit', count', tables'⟩ := inputs_files read'
+  obtain ⟨_, _, _, _, sample⟩ := Registered.setting_eq r h
+  have hs := (setupHidden_of_plain tags.hidden tags.hm96 (by rw [count]) setup).1
+  have hs' := (setupHidden_of_plain tags'.hidden tags'.hm96 (by rw [count']) setup').1
+  have parsed := Discharge.HiddenExec.setupHidden_parseC tags.flat hs
+  have parsed' := Discharge.HiddenExec.setupHidden_parseC tags'.flat hs'
+  rw [Option.some.inj (named.symm.trans named'), circuit, tables, ← circuit', ← tables'] at parsed
+  rw [sample] at hs
+  exact ⟨Except.ok.inj (parsed.symm.trans parsed'), hs⟩
+
+/-- **Every setting the registration returns has a table and ports**, when its public file has no shared rows:
+`Statement.table` and `Table.ports` accept the statement `Plain.setup` returns for it. What they ask of the
+circuit they accepted at the registered table `R`, and what they ask of the public file `Registered.setting`'s
+own sample gives (`table_of_circuit`). -/
+theorem tabled_of_registers (registers : Registers r R) (unshared : Unshared r) {stageOne stageTwo : ByteArray}
+    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Setting} {t : _root_.Flock.Stmt}
+    (h : r.setting stageOne stageTwo i k = .ok s)
+    (setup : Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t)) :
+    ∃ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb ∧ tb.ports = .ok l := by
+  obtain ⟨_, _, _, _, _, ⟨P⟩⟩ := R.premises
+  obtain ⟨circuit, hs⟩ := setup_of_registers registers h setup P.setup
+  exact table_of_circuit circuit P.table (parsed_of_setupHidden P.tags.untyped
+    (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup).1 P.table).2 hs
+    (unshared stageOne stageTwo i k s t h setup)
+
+/-- **The game's coins are the executable's drawing rounds at every setting the registration returns**, when they
+are at the one size the registered circuit gives: `m = k_log + 3` and two claims a row of the registered table,
+with two more. The commitments do not move that size (`subset_shape`). -/
+theorem planned_of_registers (registers : Registers r R)
+    (agrees : PlanAgrees (R.kLog + 3) R.kLog (2 * R.table.rows.length + 2)) {stageOne stageTwo : ByteArray}
+    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Setting} (h : r.setting stageOne stageTwo i k = .ok s)
+    {t : _root_.Flock.Stmt} {tb : Table} {l : Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule}
+    {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
+    (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
+    PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2) := by
+  obtain ⟨_, _, _, _, _, ⟨P'⟩⟩ := R.premises
+  obtain ⟨circuit, hs⟩ := setup_of_registers registers h P.setup P'.setup
+  have positive := (parsed_of_setupHidden P.tags.untyped
+    (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup).1 P.table).1
+  obtain ⟨hm, regions⟩ := subset_shape positive hs
+  have hk : t.c.kLog = R.kLog := (congrArg (·.kLog) circuit).trans (plain_kLog P'.tags.hidden P'.tags.hm96 P'.count P'.setup)
+  have ports : t.regions.size = R.table.rows.length := by rw [regions, circuit]; exact (table_ports P'.table).symm
+  have e : P.scope.table.S.regions.length = t.regions.size := by
+    simp [Scope.table, Scope.statement, stmtOf, regionsOf]
+  rw [e, show P.scope.table.S.m = t.m from rfl, show P.scope.table.S.kLog = t.c.kLog from rfl, hm, hk, ports]
+  exact agrees
+
 /-- **A setting the registration returns is a `Child`**, with any first message: the plain tag class, one
-table and the subset sample from `Registered.setting`'s own text, the table and ports from `Tabled`, the plan
-from `Planned`. Its files are the registration's circuit under the plain profile's tags, with no table file. -/
-theorem child_of_setting (tabled : Tabled r) (planned : Planned r) {stageOne stageTwo : ByteArray}
+table and the subset sample from `Registered.setting`'s own text, the table and ports from
+`tabled_of_registers`, the plan from `planned_of_registers`. Its files are the registration's circuit under the
+plain profile's tags, with no table file. -/
+theorem child_of_setting (registers : Registers r R) (unshared : Unshared r)
+    (agrees : PlanAgrees (R.kLog + 3) R.kLog (2 * R.table.rows.length + 2)) {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Setting}
     (h : r.setting stageOne stageTwo i k = .ok s) (φ : Message) :
     ∃ c : Child, c.setting = s ∧ c.first = φ := by
   obtain ⟨pub, p, read, set⟩ := setting_built r h
   obtain ⟨tags, -, -, count, -⟩ := inputs_files read
   obtain ⟨t, sch, setup, -⟩ := setting_schedule set
-  obtain ⟨tb, l, tabled, stated⟩ := tabled stageOne stageTwo i k s t h setup
+  obtain ⟨tb, l, tabled, stated⟩ := tabled_of_registers registers unshared h setup
   exact ⟨{ profile := p, sample := _, bound := _, setting := s, first := φ, built := set, tags := tags,
            count := by rw [count], good := good_of_registered h, table := tb, ports := l,
            read := fun t' setup' => by
              obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (setup'.symm.trans setup))).2
              exact tabled,
-           stated := stated, plan := fun P => planned stageOne stageTwo i k s h P }, rfl, rfl⟩
+           stated := stated, plan := fun P => planned_of_registers registers agrees h P }, rfl, rfl⟩
+
+variable (r)
 
 /-! ## A selected statement fixes its child and its stage-two commitment -/
 
@@ -507,14 +567,15 @@ theorem accepted_inner {reply : Rounds.Reply Ask} {c : r.Coins} (acc : RunAccept
     rw [value, decided]
 
 /-- **What the theorems here take of a registration `r` and what the executable accepted of its registered
-table `R`**: the registration has the table's blocks (`size`), sixteen of them (`sixteen`), and the four
-statements about the registration: `Total`, `Tabled`, `Planned` and `Registers`. None is about the prover. -/
+table `R`**: the registration has the table's blocks (`size`), sixteen of them (`sixteen`); `Total` and
+`Unshared`, both unproved; `Registers`; and `plan`, one decidable fact of two numbers of `R`, its `k_log` and
+its rows (`planAgrees_25_22_8` is it at 22 and 3). None is about the prover. -/
 structure Fits (R : Child) (r : Registered) : Prop where
   size : r.blocks = R.table.population / 2
   sixteen : R.table.population / 2 = 16
   total : Total r
-  tabled : Tabled r
-  planned : Planned r
+  unshared : Unshared r
   registers : Registers r R
+  plan : PlanAgrees (R.kLog + 3) R.kLog (2 * R.table.rows.length + 2)
 
 end FlockArgument

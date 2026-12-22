@@ -302,7 +302,7 @@ theorem fibre_child (q : Index R) : ∃ c : Child,
     (by rw [show (fibreOf H reply ρ).first = sized _ _ from rfl, sized_size, ← H.size]; rfl)
     (by rw [show (fibreOf H reply ρ).second q.1 = sized _ _ from rfl, sized_size]; rfl)
     (Fin.cast H.size.symm q.2.1) q.2.2
-  obtain ⟨c, rfl, hc⟩ := child_of_setting r H.tabled H.planned hs (List.ofFn φ)
+  obtain ⟨c, rfl, hc⟩ := child_of_setting H.registers H.unshared H.plan hs (List.ofFn φ)
   exact ⟨c, hs, hc⟩
 
 /-- **The instance of a fibre for a block that selected, a block and a child**: what the registration sets up
