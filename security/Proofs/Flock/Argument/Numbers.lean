@@ -446,11 +446,11 @@ theorem list_term_lt {K : ℝ} (h : 32 * 2 ^ 13 / Real.exp 1 < K) : (2 : ℝ) ^ 
   rw [div_lt_iff₀ he] at h
   nlinarith
 
-/-! ### At `Bound`
+/-! ### At `BoundOn`
 
-`Bound p read reruns` gives an extractor `E` and `Extracted.Bounded` of `read.extracted E …` at the abstract
-run's acceptance. `rate_on` takes that body at any accepting event, keeps its `E` and reads the `Bounded` it
-comes with as a rate, at sixteen pairs: `rate_on sixteen h` for `h : Bound p read reruns`. -/
+`BoundOn p read reruns acc` gives an extractor `E` and `Extracted.Bounded` of `read.extracted E …` at the
+accepting event `acc`; `Bound` is its instance at the abstract run's acceptance. `BoundOn.rate` keeps that `E`
+and reads the `Bounded` it comes with as a rate, at sixteen pairs. -/
 
 section AtBound
 
@@ -512,29 +512,17 @@ theorem Instance.error_le_25 (q : Q) (prover : Rounds.Reply Ask) (h25 : At25 (F 
     ((F q).scope.at25 h25).2 hκ b
 
 open Classical in
-/-- **`Bound`'s body as a rate, at sixteen pairs and any accepting event `acc`.** With the extractor the
-hypothesis provides: if a block is incorrect at
+/-- **`BoundOn` as a rate, at sixteen pairs.** With the extractor it provides: if a block is incorrect at
 the extracted stage-one trace, the joint experiment's `32·|Ω|` runs are accepted at a rate of at most
 `31/32`, plus the average over the 32 pairs of samples of the selected child's knowledge error
 (`Instance.error`), plus `√(80·pairs)/(32·|Ω|)`. -/
-theorem rate_on [Fintype Q] {reruns : ℕ} (sixteen : blocks = 16)
+theorem BoundOn.rate [Fintype Q] {reruns : ℕ} (sixteen : blocks = 16)
     {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
     {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
       (fun st => Instance.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
     {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
-    (h : ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-        Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
-      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
-      let L := layout c blocks r₁
-      let y := read.extracted E fun w j ω =>
-        Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
-        (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) acc
-        (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
-          ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-              (p.base w.1 w.2 j) *
-            Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum) :
+    (h : BoundOn p read reruns acc) :
     ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
         Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
       (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
@@ -587,28 +575,17 @@ theorem rate_on [Fintype Q] {reruns : ℕ} (sixteen : blocks = 16)
 
 set_option maxHeartbeats 1000000 in
 open Classical in
-/-- **`Bound`'s body as a rate for children at `m = 25`** and any accepting event, at `reruns = 2^(13+b)`: every instance's statement is
+/-- **`BoundOn` as a rate for children at `m = 25`**, at `reruns = 2^(13+b)`: every instance's statement is
 `At25` and its finders are below `κ` at every prover. The rate is then at most
 `31/32 + (2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b) + √(80·pairs)/(32·|Ω|)`. With `κ = 0` and no pair
 unbound this is below one from `b = 6`: `2^-205 + 2^-6 < 1/32`. -/
-theorem rate_on_25 [Fintype Q] {b reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
+theorem BoundOn.rate_25 [Fintype Q] {b reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) (sixteen : blocks = 16)
     {p : Prover ByteArray (Fin blocks) ByteArray (Fin 2) (layout c blocks r₁).design.Child (Rounds.Reply Ask)}
     {read : Reading (layout c blocks r₁).design (c.circuit (2 * blocks)) rowCommitment Op.eval
       (fun st => Instance.Related F (key st))
       (fun w j => (design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j)}
     {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
-    (h : ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-        Extractor (Instance.Coins F) (Except String History) (Instance.Witness F),
-      (∀ st seed oracle, (E st seed).reruns oracle = reruns) ∧
-      let L := layout c blocks r₁
-      let y := read.extracted E fun w j ω =>
-        Instance.run F (p.base w.1 w.2 j) ω (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-      y.Bounded L.parent (fun M => 1 ≤ L.bad M) ⟨31, 32⟩ (trials id)
-        (L.first (Verity.Flock.Argument.first L p.first)) (fun i => L.second (second L p.second i) i) acc
-        (L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
-          ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-              (p.base w.1 w.2 j) *
-            Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum) (h25 : ∀ q, At25 (F q).stmt) {κ : ℝ}
+    (h : BoundOn p read reruns acc) (h25 : ∀ q, At25 (F q).stmt) {κ : ℝ}
     (hκ : ∀ q prover,
       (F q).scope.table.FindersBelow H512 enc512 leaf512 ((F q).simulates.strategy prover) κ) :
     ∃ E : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
@@ -626,7 +603,7 @@ theorem rate_on_25 [Fintype Q] {b reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) (s
             Real.sqrt (80 * y.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
               (fun i => L.second (second L p.second i) i)) /
               (32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns)) := by
-  obtain ⟨E, hE, hrate⟩ := rate_on sixteen h
+  obtain ⟨E, hE, hrate⟩ := BoundOn.rate sixteen h
   refine ⟨E, hE, ?_⟩
   intro L y harm
   refine (hrate harm).trans (add_le_add (add_le_add le_rfl ?_) le_rfl)
