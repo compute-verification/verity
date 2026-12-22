@@ -22,11 +22,11 @@ nothing after `β` (`InnerView`'s `none`). That coin is public, so the simulator
   simulator reads the public rows, the sacrifice's indices, the code and the coins; never the pads.
 * `inner_shvzk`: at **every** coin vector, the two views have the same distribution.
 * `innerProver_accepts`: the honest messages pass the verifier's check at every coin.
-* `veil_shvzk`: the whole masked repetition, given the masked phase's own hiding (`hmsgs`), its obligation as `Coupled` is
-  soundness's. `otp` discharges it for a phase that sends `v + h` on freely drawn pads.
-* `veil_real_eq`: the real view is the simulator's kernel (`innerSimK`) on the real masked messages, so the inner proof
-  adds no distance: `veil_shvzk_close` carries any total-variation distance `ε` of the masked messages (`Close`) to the
-  whole view, through `Close.bind`.
+* `MaskedRun`, `InnerViews`: what hiding needs of `veil`'s two inputs, the honest masked phase and the inner
+  argument's two views, with `InnerViews.SHVZK`. `PadCode.views` and `PadCode.views_shvzk` are the pads code's.
+* `veil_real_eq`: the real view is the simulator's kernel (`MaskedRun.simK`) on the real masked messages, so the inner
+  argument adds no distance. `veil_hides` carries any total-variation distance `η` of the masked messages (`Close`) to
+  the whole view, through `Close.bind`; `otp` gives `η = 0` for a phase that sends `v + h` on freely drawn pads.
 * `PadCode.Hiding`: `q ≤ nP` and no evaluation point is `0`; then every coin's queries hide (`PadCode.hides`).
 -/
 
@@ -358,60 +358,6 @@ theorem inner_shvzk [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (r
 def InnerRel {s nA : ℕ} (tr : Triple s) (x : Fin nA → Lin F s) (b : Fin s → F) : Prop :=
   Admissible tr b ∧ ∀ u v k, (x k).eval (tr.set b u v) = 0
 
-/-- **SHVZK of the inner proof, in the shape of `Verity.Security.SHVZK`** (`Dist = PMF`, `close = Eq`, the disclosure
-`(statement, coins)`): one simulator, reading the rows and the coins, for every honest pair and every coin vector. -/
-theorem inner_shvzk_sim [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.Hiding) (tr : Triple s)
-    (htr : tr.Apart) :
-    ∃ sim : (Fin nA → Lin F s) × InnerCoins F nA C.q → PMF (InnerView F s C.nP C.q),
-      ∀ x b, InnerRel tr x b → ∀ c,
-        (PMF.uniformOfFintype (Tape F s C.nP)).map (innerProver C x tr b c) = sim (x, c) :=
-  ⟨fun xc => (PMF.uniformOfFintype (Tape F s C.nP)).map (innerSim C xc.1 tr xc.2), fun x b hxb c =>
-    inner_shvzk C x tr htr b hxb.1 hxb.2 c (C.hides hC c.w)⟩
-
-/-! ## One masked repetition -/
-
-/-- The simulator's kernel on masked messages `m`: the inner proof's simulated view on the rows `m` determines. -/
-noncomputable def innerSimK [Fintype F] [DecidableEq F] {M : Type} (C : PadCode F s) (tr : Triple s)
-    (rowsOf : M → Fin nA → Lin F s) (c : InnerCoins F nA C.q) (m : M) : PMF (M × InnerView F s C.nP C.q) :=
-  (PMF.uniformOfFintype (Tape F s C.nP)).map fun t => (m, innerSim C (rowsOf m) tr c t)
-
-/-- **The real view of one masked repetition is the simulator's kernel on the real masked messages**: on honest pads,
-the inner proof's view given the masked messages is `innerSimK`, at every coin vector where the queries hide. -/
-theorem veil_real_eq [Fintype F] [DecidableEq F] [CharP F 2] {M : Type} (C : PadCode F s) (tr : Triple s)
-    (htr : tr.Apart) (base : PMF (Fin s → F)) (msgs : (Fin s → F) → M) (rowsOf : M → Fin nA → Lin F s)
-    (hhonest : ∀ b ∈ base.support, Admissible tr b ∧ ∀ x y k, (rowsOf (msgs b) k).eval (tr.set b x y) = 0)
-    (c : InnerCoins F nA C.q) (hhide : C.Hides c.w) :
-    (base.bind fun b => (PMF.uniformOfFintype (Tape F s C.nP)).map
-        fun t => (msgs b, innerProver C (rowsOf (msgs b)) tr b c t)) =
-      (base.map msgs).bind (innerSimK C tr rowsOf c) := by
-  have step : ∀ b ∈ base.support, (PMF.uniformOfFintype (Tape F s C.nP)).map
-      (fun t => (msgs b, innerProver C (rowsOf (msgs b)) tr b c t)) = innerSimK C tr rowsOf c (msgs b) := by
-    intro b hb
-    obtain ⟨hadm, hrows⟩ := hhonest b hb
-    have := inner_shvzk C (rowsOf (msgs b)) tr htr b hadm hrows c hhide
-    rw [innerSimK, show (fun t => (msgs b, innerProver C (rowsOf (msgs b)) tr b c t)) =
-        (fun v => (msgs b, v)) ∘ innerProver C (rowsOf (msgs b)) tr b c from rfl,
-      show (fun t => (msgs b, innerSim C (rowsOf (msgs b)) tr c t)) =
-        (fun v => (msgs b, v)) ∘ innerSim C (rowsOf (msgs b)) tr c from rfl, ← PMF.map_comp, ← PMF.map_comp, this]
-  rw [bind_congr_support base step, PMF.bind_map]
-  rfl
-
-/-- **One masked repetition under VEIL is SHVZK at every coin vector**, given its masked phase's own hiding.
-
-The honest prover draws base pads `b ~ base` (admissible), sends the masked phase's messages `msgs b` (which the
-sacrifice's pads don't enter), and runs the inner proof on the rows the transcript determines (`rowsOf`), all
-vanishing at its pads. If the masked messages' distribution is a witness-free `simMsgs` (`hmsgs`, the masked phase's
-obligation: `otp` for messages `v + h` on freely drawn pads), the whole view is the simulator's: `simMsgs`, then
-`innerSim` on the rows of the simulated messages. -/
-theorem veil_shvzk [Fintype F] [DecidableEq F] [CharP F 2] {M : Type} (C : PadCode F s) (tr : Triple s)
-    (htr : tr.Apart) (base : PMF (Fin s → F)) (msgs : (Fin s → F) → M) (rowsOf : M → Fin nA → Lin F s)
-    (hhonest : ∀ b ∈ base.support, Admissible tr b ∧ ∀ x y k, (rowsOf (msgs b) k).eval (tr.set b x y) = 0)
-    (simMsgs : PMF M) (hmsgs : base.map msgs = simMsgs) (c : InnerCoins F nA C.q) (hhide : C.Hides c.w) :
-    (base.bind fun b => (PMF.uniformOfFintype (Tape F s C.nP)).map
-        fun t => (msgs b, innerProver C (rowsOf (msgs b)) tr b c t)) =
-      simMsgs.bind (innerSimK C tr rowsOf c) := by
-  rw [veil_real_eq C tr htr base msgs rowsOf hhonest c hhide, hmsgs]
-
 /-! ## Statistical closeness -/
 
 /-- `P` and `Q` are within `ε` in total variation: every event's probabilities differ by at most `ε`, either way. -/
@@ -473,18 +419,82 @@ theorem Close.bind {α β : Type} {ε : ℝ≥0∞} {P Q : PMF α} (h : Close ε
     Close ε (P.bind g) (Q.bind g) :=
   fun E => ⟨bind_le (fun E => (h E).1) g E, bind_le (fun E => (h E).2) g E⟩
 
-/-- **One masked repetition under VEIL is within `ε` of the simulator** at every coin vector where its masked messages
-are within `ε` of `simMsgs` (`hclose`): the inner proof adds nothing. `ε = 0` at the coins where the masked phase is
-exact (`veil_shvzk`); at a coin where the masked phase is only statistically hidden, its distance enters as `ε`. -/
-theorem veil_shvzk_close [Fintype F] [DecidableEq F] [CharP F 2] {M : Type} (C : PadCode F s) (tr : Triple s)
-    (htr : tr.Apart) (base : PMF (Fin s → F)) (msgs : (Fin s → F) → M) (rowsOf : M → Fin nA → Lin F s)
-    (hhonest : ∀ b ∈ base.support, Admissible tr b ∧ ∀ x y k, (rowsOf (msgs b) k).eval (tr.set b x y) = 0)
-    (simMsgs : PMF M) (ε : ℝ≥0∞) (hclose : Close ε (base.map msgs) simMsgs) (c : InnerCoins F nA C.q)
-    (hhide : C.Hides c.w) :
-    Close ε (base.bind fun b => (PMF.uniformOfFintype (Tape F s C.nP)).map
-        fun t => (msgs b, innerProver C (rowsOf (msgs b)) tr b c t))
-      (simMsgs.bind (innerSimK C tr rowsOf c)) := by
-  rw [veil_real_eq C tr htr base msgs rowsOf hhonest c hhide]
+/-! ## One masked repetition -/
+
+/-- **The honest masked phase at fixed verifier coins**: the law of its base pads, the masked messages they give (which
+the sacrifice's pads don't enter), and the rows those messages determine. -/
+structure MaskedRun (F : Type) (s n : ℕ) (M : Type) where
+  base : PMF (Fin s → F)
+  msgs : (Fin s → F) → M
+  rowsOf : M → Fin n → Lin F s
+
+/-- **The inner argument's two views at fixed verifier coins**, each a function of a uniform tape: the honest prover's,
+on rows and base pads in `rel`, and the simulator's, which reads the rows and never the pads. -/
+structure InnerViews (F : Type) (s n : ℕ) (Tp V : Type) where
+  rel : (Fin n → Lin F s) → (Fin s → F) → Prop
+  prover : (Fin n → Lin F s) → (Fin s → F) → Tp → V
+  sim : (Fin n → Lin F s) → Tp → V
+
+section Run
+
+variable {M Tp V : Type} [Fintype Tp] [Nonempty Tp]
+
+/-- **What hiding needs of the inner argument**: on related rows and pads, its two views have one distribution. -/
+def InnerViews.SHVZK (J : InnerViews F s nA Tp V) : Prop :=
+  ∀ x b, J.rel x b → (PMF.uniformOfFintype Tp).map (J.prover x b) = (PMF.uniformOfFintype Tp).map (J.sim x)
+
+omit [Field F] [Fintype Tp] [Nonempty Tp] in
+/-- The honest prover's base pads are related to the rows its masked messages determine. -/
+def MaskedRun.Honest (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) : Prop :=
+  ∀ b ∈ R.base.support, J.rel (R.rowsOf (R.msgs b)) b
+
+/-- **The real view of one masked repetition**: the masked messages, then the inner argument's view on their rows. -/
+noncomputable def MaskedRun.real (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) : PMF (M × V) :=
+  R.base.bind fun b => (PMF.uniformOfFintype Tp).map fun t => (R.msgs b, J.prover (R.rowsOf (R.msgs b)) b t)
+
+/-- **The simulator's kernel** on masked messages `m`: the inner argument's simulated view on the rows `m` determines.
+-/
+noncomputable def MaskedRun.simK (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (m : M) : PMF (M × V) :=
+  (PMF.uniformOfFintype Tp).map fun t => (m, J.sim (R.rowsOf m) t)
+
+omit [Field F] in
+/-- **The real view is the simulator's kernel on the real masked messages**: the inner argument adds no distance. -/
+theorem veil_real_eq (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J) :
+    R.real J = (R.base.map R.msgs).bind (R.simK J) := by
+  have step : ∀ b ∈ R.base.support, (PMF.uniformOfFintype Tp).map
+      (fun t => (R.msgs b, J.prover (R.rowsOf (R.msgs b)) b t)) = R.simK J (R.msgs b) := by
+    intro b hb
+    have := hJ _ b (hR b hb)
+    rw [MaskedRun.simK, show (fun t => (R.msgs b, J.prover (R.rowsOf (R.msgs b)) b t)) =
+        (fun v => (R.msgs b, v)) ∘ J.prover (R.rowsOf (R.msgs b)) b from rfl,
+      show (fun t => (R.msgs b, J.sim (R.rowsOf (R.msgs b)) t)) =
+        (fun v => (R.msgs b, v)) ∘ J.sim (R.rowsOf (R.msgs b)) from rfl, ← PMF.map_comp, ← PMF.map_comp, this]
+  rw [MaskedRun.real, bind_congr_support R.base step, PMF.bind_map]
+  rfl
+
+omit [Field F] in
+/-- **What VEIL establishes: special honest-verifier zero knowledge of one masked repetition**, at the closeness of its
+masked messages. If the masked messages are within `η` of a witness-free `simMsgs` (the masked phase's obligation: `otp`
+gives `η = 0` for messages `v + h` on freely drawn pads), the whole view is within `η` of the simulator's: `simMsgs`,
+then the inner argument's simulator on the rows of the simulated messages. -/
+theorem veil_hides (R : MaskedRun F s nA M) (J : InnerViews F s nA Tp V) (hJ : J.SHVZK) (hR : R.Honest J)
+    (simMsgs : PMF M) (η : ℝ≥0∞) (hclose : Close η (R.base.map R.msgs) simMsgs) :
+    Close η (R.real J) (simMsgs.bind (R.simK J)) := by
+  rw [veil_real_eq R J hJ hR]
   exact hclose.bind _
+
+end Run
+
+/-! ## The inner argument's views over the pads code -/
+
+/-- **VEIL's inner argument's views** at the coins `c`: `innerProver` on base pads in `InnerRel`, and `innerSim`. -/
+def PadCode.views [DecidableEq F] (C : PadCode F s) (tr : Triple s) (c : InnerCoins F nA C.q) :
+    InnerViews F s nA (Tape F s C.nP) (InnerView F s C.nP C.q) :=
+  ⟨InnerRel tr, fun x b => innerProver C x tr b c, fun x => innerSim C x tr c⟩
+
+/-- **The inner argument over the pads code is SHVZK at every coin vector**, for a hiding code. -/
+theorem PadCode.views_shvzk [Fintype F] [DecidableEq F] [CharP F 2] (C : PadCode F s) (hC : C.Hiding) (tr : Triple s)
+    (htr : tr.Apart) (c : InnerCoins F nA C.q) : (C.views tr c).SHVZK :=
+  fun x b hxb => inner_shvzk C x tr htr b hxb.1 hxb.2 c (C.hides hC c.w)
 
 end Veil

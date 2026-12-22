@@ -168,49 +168,31 @@ theorem decision_ok {messages : List Rounds.Message} (h : (decision s messages).
 private theorem length (turns : List Turn) : (interaction turns).length = turns.length := by
   simp [interaction, interactionFrom]
 
-/-- Any prover, honest or not, whose messages Core's runtime carries. `g` is
-    the interaction with its rounds possibly replaced. A verdict of one
-    means every message arrived and `_root_.Flock.verify` accepted them. -/
-theorem accepted {I : Rounds.Inputs} (g : Rounds.Protocol I) (v : Rounds.Party)
-    {answer : ∀ {p : Rounds.Party} {α : Type}, I p α → Option α} {h : Rounds.History}
-    (valid : (g ++ [Rounds.verdict v (List.range g.length) fun ms => (decision s ms).isOk] :
-      Rounds.Protocol I).valid = true)
-    (run : play (g ++ [Rounds.verdict v (List.range g.length) fun ms => (decision s ms).isOk]) answer = .ok h)
-    (one : h[g.length]?.join = some [true]) :
-    ∃ messages m proofs text spec t,
-      (List.range g.length).mapM (fun i => h[i]?.join) = some messages ∧
-      messages.mapM toBytes = some m ∧ record s m.toArray proofs = .ok text ∧
-      Plain.setup s.profile s.sample = .ok (spec,t) ∧
-      _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
-  obtain ⟨messages,arrived,ok⟩ := (verdict_one g v valid run).mp one
-  obtain ⟨m,proofs,text,spec,t,rest⟩ := decision_ok ok
-  exact ⟨messages,m,proofs,text,spec,t,arrived,rest⟩
-
-/-- The same for the protocol as written. -/
-theorem protocol_accepted {answer : ∀ {p : Rounds.Party} {α : Type}, Ask p α → Option α}
-    {h : Rounds.History} (run : play (protocol s) answer = .ok h)
+/-- Any prover: its replies are arbitrary and the verifier follows the
+    protocol. A verdict of one means every message arrived and
+    `_root_.Flock.verify` accepted the record written from them. -/
+theorem protocol_accepted {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+    (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
     (one : h[s.turns.length]?.join = some [true]) :
     ∃ messages m proofs text spec t,
       (List.range s.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
       messages.mapM toBytes = some m ∧ record s m.toArray proofs = .ok text ∧
       Plain.setup s.profile s.sample = .ok (spec,t) ∧
       _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
-  have valid := argument_valid (turns := s.turns) (check := fun ms => (decision s ms).isOk)
-  unfold protocol argument at run
-  unfold argument at valid
-  rw [← length s.turns] at run valid one ⊢
-  exact accepted _ _ valid run one
+  unfold protocol argument at ran
+  rw [← length s.turns] at ran one ⊢
+  obtain ⟨messages,arrived,ok⟩ := (verdict_one_of honest ran).mp one
+  obtain ⟨m,proofs,text,spec,t,rest⟩ := decision_ok ok
+  exact ⟨messages,m,proofs,text,spec,t,arrived,rest⟩
 
 /-- One omitted reply or one missing coin leaves the verdict absent. -/
-theorem protocol_absent {answer : ∀ {p : Rounds.Party} {α : Type}, Ask p α → Option α}
-    {h : Rounds.History} (run : play (protocol s) answer = .ok h)
+theorem protocol_absent {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+    (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
     {i : Nat} (lt : i < s.turns.length) (omitted : h[i]?.join = none) :
     h[s.turns.length]?.join = none := by
-  have valid := argument_valid (turns := s.turns) (check := fun ms => (decision s ms).isOk)
-  unfold protocol argument at run
-  unfold argument at valid
-  rw [← length s.turns] at run valid lt ⊢
-  exact verdict_absent _ _ valid run lt omitted
+  unfold protocol argument at ran
+  rw [← length s.turns] at ran lt ⊢
+  exact verdict_absent_of honest ran (List.mem_range.mpr lt) omitted
 
 end Laws
 end Verity.Flock.Argument
