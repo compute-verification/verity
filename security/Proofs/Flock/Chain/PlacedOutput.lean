@@ -175,6 +175,16 @@ theorem RowsOpen.cast {t : Table} {S S' : Model.Statement} (e : S = S') {p : Pla
   subst e
   exact ⟨salt, hopen⟩
 
+/-- **The rows of the accepted table open**, at salt addresses of the rows' salt columns, for the ports
+`Table.ports` returns and a unit that computes the words it returns. -/
+theorem TableAccepted.opens {t : Table} (a : TableAccepted tags cf pf coins tables draw partition program st t)
+    {l : Security.Ports t.circuit.Gate 1024} (hl : t.ports = .ok l) (hcomp : OutputsComputed st.c) :
+    ∃ salt, RowsOpen a.placed l salt := by
+  obtain ⟨salt, hread⟩ := portsRead a.untyped a.flat a.setup a.v1 _ a.table hl
+    (outputRead a.untyped a.flat a.setup a.v1 _ a.table hcomp)
+  exact (rowsOpen a.untyped a.flat a.setup a.v1 _ _ l salt hread).cast
+    (model_stmtOf a.untyped a.flat a.setup a.v1 (HiddenExec.setupHidden_wf a.setup).1)
+
 end FlockChain
 
 namespace FlockChain
@@ -203,10 +213,7 @@ theorem rerun_sound_ports {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D
       RerunSound (I.game H E Lf) (fun out => out.accepted = true) (fun w => (t.statement l).Holds Op.eval w)
         (answer A H E Lf I.S I.sch (listAll A I.sch) ((hS.symm ▸ a.placed : Placed t I.S).witness l salt)) reruns
         (fun σ => I.knowledgeError H E Lf σ reruns) := by
-  obtain ⟨salt, hread⟩ := portsRead a.untyped a.flat a.setup a.v1 _ a.table hl
-    (outputRead a.untyped a.flat a.setup a.v1 _ a.table hcomp)
-  obtain ⟨salt₁, hopen₁⟩ := (rowsOpen a.untyped a.flat a.setup a.v1 _ _ l salt hread).cast
-    (model_stmtOf a.untyped a.flat a.setup a.v1 (HiddenExec.setupHidden_wf a.setup).1)
+  obtain ⟨salt₁, hopen₁⟩ := a.opens hl hcomp
   obtain ⟨salt₂, hopen₂⟩ := hopen₁.cast hS.symm
   exact ⟨salt₂, rerun_sound_table hA H E Lf I _ l salt₂ hopen₂ reruns hK⟩
 
