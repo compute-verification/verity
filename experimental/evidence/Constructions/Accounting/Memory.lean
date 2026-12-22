@@ -1,6 +1,6 @@
-import legacy.Verity
-import legacy.PoUS
-import legacy.PoUB
+import evidence.legacy.Verity
+import evidence.legacy.PoUS
+import evidence.legacy.PoUB
 import verity.protocols.Encoding
 import Poub.P2
 import PousVerifier.Setup

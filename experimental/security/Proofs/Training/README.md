@@ -11,7 +11,7 @@ The [experiment](../../../../calibration/learning/README.md) tests its premises.
 | Does X determine Y? What can a decoder compute with advice? | [Reconstruction](Reconstruction.lean) links the arrows to [causality](../../Definitions/Computation.lean) and [complexity](../../Definitions/Complexity.lean). |
 | How does a proposed floor rule out training? | [Frontier](Frontier.lean) proves a general exclusion rule and the [exact negation](Frontier.lean) of the [enwik8 trial](../../Definitions/Models/Enwik8.lean). |
 | What if some operands are jointly hard on every subset? | [Bound](Bound.lean), [Cost](Cost.lean) and [Rate](Rate.lean) derive the gate bound below. |
-| Is there a task with a proved floor? | [Prediction](PREDICTION.md) uses a finite label task. [Bounds](Bounds.lean) counts possibilities conditional on a store. Its hypotheses differ from the enwik8 conjecture. |
+| Is there a task with a proved floor? | [Prediction](PREDICTION.md) uses a finite label task. [Bounds](../../../evidence/Proofs/Training/Bounds.lean) counts possibilities conditional on a store. Its hypotheses differ from the enwik8 conjecture. |
 
 ## From selected operand hardness to a gate lower bound
 

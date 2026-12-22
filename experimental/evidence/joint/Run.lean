@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Protocol
+import evidence.legacy.Constructions.Flock.Protocol
 import Trivial
 import evidence.Constructions.Flock.Plain
 import Fixture
