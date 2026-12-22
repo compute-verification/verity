@@ -1,5 +1,74 @@
-module
+import Proofs.Constructions.Pouw.Relation
+import Proofs.Constructions.Pouw.Verifier
+import Proofs.Constructions.Pouw.Sound
+import Proofs.Constructions.Pouw.Complete
+import Proofs.Constructions.Pouw.Adapter
 
-public import Proofs.Constructions.Pouw.Verifier
+/-!
+# PoUW, the served scheme Pearl+: the reader's map
 
-/-! # PoUW: the served scheme Pearl+ -/
+A run commits salted matrix products in 64 × 64 tiles. The verifier draws a few tiles by their credited work, recomputes
+them, and publishes a number of multiply-accumulates (MACs). What does the number stand for?
+
+* `Relation.lean`: a good tile (`GoodCell`), what the commitments stand for (`Committed`), an explicit collision
+  (`Break`), the claim on the number (`CreditClaim`) and the assumption on cost (`CostAssumption`).
+* `Verifier.lean`: the deployed `check`, no logic added. The older scheme H1 isn't served and isn't here.
+* `Sound.lean`, on `Sound/Tile.lean` (one tile), `Sound/Epsilon.lean` (the published ε), `Sound/Fill.lean` (the credit).
+* `Complete.lean`: when an honest run is accepted. `Witness.lean`, not imported here for the memory it takes: one is.
+* `Adapter.lean`: the only file that mentions Core.
+
+## Headlines
+
+* `accept_checks`: accept gives every requested tile opened, and passed or found over its inert-work bound.
+* `accept_good`: each of them that carries a ticket is good, or over the bound, or `Break` names a collision.
+* `ran_of_accept`: an accepted run's sample is the tickets its key's SHA-512 streams number.
+* `published_good`: over a uniform sample, the number exceeds `1 − 1/400` of the good tiles' MACs with probability at
+  most 1/100. **No assumption on cost.**
+* `published_cost`: it exceeds what the prover spent, in dense FP8 MACs, with probability at most `1/100 + (q + N)/2^128`.
+  **Conditional on an assumption reported refuted.** The gap is 0: the number counts MACs, and the credit the
+  assumption gives a tile, `1 − 1/400` of it included, is at least its MACs.
+* `accept_of_tiles`: a planned run whose requested tiles all pass is accepted.
+
+## What is assumed
+
+| Statement | Status | Where it enters |
+| --- | --- | --- |
+| `epsilon` is a miss bound; the fill takes off the worst case | proved | `epsilon_missBound`, `credited_le` |
+| An opening is the committed values, or a collision | proved | `opening_binds` |
+| Every fixed-operand row of a ticketed tile passes the rules | proved | `fixed_ok` |
+| 64 × 64 tiles (`RunLayout.tile64`) | proved for a served instance | `served_tiles` |
+| No collision (`¬ Break`) | hypothesis on SHA-512 | `Ran`, `accept_good` |
+| `Committed`: the values behind the roots, the calls' places | hypothesis; no instance is proved | `accept_good`, `published_*` |
+| `IndicesPlaced`: no call in two records | open | `Committed.layout` |
+| The sample's SHA-512 streams are uniform | model | `published_*` |
+| `CostAssumption`: TT_OUT(1/400) per tile, rev1 | assumption, **reported refuted** | `published_cost` |
+| `AdmissibleForms`: admissible words never overflow | open | an honest prover, for `accept_of_tiles` |
+| `CorePouw`, `CoreFull` | open research | `core_accounting` |
+
+A tile with an excluded or voluntary fixed-operand row has no credited column (`UnitRecord.credited`'s 64-wide band), so no
+ticket: the sample never draws it, and the bridge loses nothing by it.
+
+## Imported from the deployed tree
+
+The verifier (`PouwVerifier.PearlPlus`); what its accept means (`Properties.Pouw.PearlPlus`: `acceptMeans`,
+`tileAcceptMeans`, `planMeans`, `openingBinds`, `workIsTheCredit`, `drawIsOnItsStreams`); the tile's bridge to the game
+(`Pouw.PearlPlus`: `tilePassGivesTheWords`, `tilePassGivesTheInertBound`, `tilePassGivesTheDecl`); the game and TT_OUT
+(`Pouw.PearlC`). `acceptGivesTheAudit` isn't used: it takes as hypotheses (`DrawnOn`) what `tile_good` proves, and
+doesn't tie the game's count of tiles over the bound to the verifier's.
+
+## The gap to Core's `accounting`
+
+`core_accounting` applies it to the ticket bits, from two premises nothing deployed supplies. `CorePouw`: from the good
+tiles' words to values the priced machine computed, at positions fixed across a family of runs, by the deadline.
+`CoreFull`: from those bits to the machine's whole trace at a bounded cost. `published_cost` implies neither: it
+bounds a cost model's total and names no circuit.
+
+## For Core
+
+* `PouwSound` (`Properties/Verity/Game.lean`, `Holds`) claims `(1 − ρ)(1 − ε)·macs`. The sample is by tickets and the check
+  subtracts the worst case in MACs, so its published number can be lower than that claim.
+* `runCommitment` leaves out the `A` roots, and the command line's `--tie` to the window record is optional.
+* The challenger's signatures are checked in the command line, after `check`, not by it.
+* `tools/verity/configurations/remote_list.toml` sets `samples = 3`: at δ = 1/100 the published ε is about 78.5%.
+* The bridge's theorems (`acceptGivesTheAudit`) are in neither guarantee lock.
+-/

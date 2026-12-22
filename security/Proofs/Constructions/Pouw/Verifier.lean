@@ -27,8 +27,4 @@ def Publishes (i : Input) (opener : ℕ → ℕ → Except String TileOpening) (
 /-- `t` tickets of a run: each a tile, by its credited work, and one of that tile's tickets. -/
 abbrev Sample (passes : List Pass) (t : ℕ) : Type := Fin t → Ticket (weightsOf (tickets passes)) (tickets passes).length
 
-/-- The plan's sampled tiles are those the tickets `c` name. -/
-def Drew (pl : Plan) {t : ℕ} (c : Sample pl.passes t) : Prop :=
-  pl.picks = List.ofFn fun j => tileOf (tickets pl.passes) (c j)
-
 end Verity.Constructions.Pouw

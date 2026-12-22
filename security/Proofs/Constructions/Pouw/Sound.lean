@@ -13,6 +13,7 @@ public import Proofs.Pouw.PearlC.TileSampleGap
   collides on messages the statement names.
 * `published_good`: over a uniform sample, the published number exceeds the good tiles' work with probability at most
   1/100. No cost assumption.
+* `ran_of_accept`: every accepted run with tickets is one the next two speak of.
 * `published_cost`: under `CostAssumption`, which is reported refuted, it exceeds what the prover spent with probability at
   most `1/100 + (q + N)/2^128`.
 -/
@@ -94,6 +95,19 @@ theorem accept_good (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q
   · exact .inl hg
   · exact .inr (.inl ⟨o, why, ho, hov⟩)
   · exact .inr (.inr ⟨c.i, c.p, _, o, _, cm, hpi, ho, hof, hcm, hcol⟩)
+
+/-- `RunLayout.tile64`, discharged: a run that isn't a test instance's has the served 64 × 64 tiles. -/
+theorem served_tiles {i : Input} {pl : Plan} (h : plan i = .ok pl) (ht : i.testInstance = false) :
+    ∀ p ∈ pl.passes, p.scheme.tileM = 64 ∧ p.scheme.tileN = 64 :=
+  fun p hp => ((planMeans i pl h).2.2.2.1 ht p hp).2
+
+/-- `RunLayout.index_inj`, **open**: no call is in two records of a planned run. `plan` holds every manifest call to its
+place (`passesPlaced`), one round a pass; what is missing is that loop's invariant and that `load` keeps the index.
+`Committed.layout` takes it, so `accept_good` and what follows need it. -/
+def IndicesPlaced : Prop :=
+  ∀ (i : Input) (pl : Plan), plan i = .ok pl → ∀ (a a' pos pos' : ℕ) (p p' : Pass) (r r' : UnitRecord),
+    pl.passes[a]? = some p → p.records[pos]? = some r → pl.passes[a']? = some p' → p'.records[pos']? = some r' →
+      r.matmul.index = r'.matmul.index → a = a' ∧ pos = pos'
 
 /-! ## The sample -/
 
@@ -217,6 +231,56 @@ def Ran (passes : List Pass) (U : Workload) (τ : Trace) (ref : ℕ → ℕ → 
     (n : ℕ) : Prop :=
   ∃ i opener pl, plan i = .ok pl ∧ i.draws = t ∧ pl.passes = passes ∧ Publishes i opener pl n ∧
     pl.picks = List.ofFn (fun j => tileOf (tickets passes) (c j)) ∧ ¬ Break passes opener U τ ref
+
+theorem mapM_get {α β : Type} (F : α → Option β) : ∀ (xs : List α) (l : List β), xs.mapM F = some l →
+    l.length = xs.length ∧ ∀ j (hx : j < xs.length) (hj : j < l.length), F xs[j] = some l[j]
+  | [], l, h => by cases h; exact ⟨rfl, fun _ hx => absurd hx (Nat.not_lt_zero _)⟩
+  | a :: xs, l, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨b, hb, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨bs, hbs, h⟩ := Option.bind_eq_some_iff.1 h
+    cases h
+    obtain ⟨h1, h2⟩ := mapM_get F xs bs hbs
+    refine ⟨congrArg (· + 1) h1, fun j hx hj => ?_⟩
+    cases j with
+    | zero => exact hb
+    | succ j => exact h2 j (Nat.lt_of_succ_lt_succ hx) (Nat.lt_of_succ_lt_succ hj)
+
+/-- **Every accepted run with tickets is such a run**: its sample is the tickets numbered by the integers its key's SHA-512
+streams give. That those integers are uniform is the model's: `coinBytesGiveUniformTickets` proves it of uniform streams. -/
+theorem ran_of_accept {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (hpl : plan i = .ok pl)
+    (h : (check i opener).accept = true) (hW : ticketTotal (tickets pl.passes) ≠ 0) {U : Workload} {τ : Trace}
+    {ref : ℕ → ℕ → TileOpening} (hbr : ¬ Break pl.passes opener U τ ref) :
+    ∃ (key : ByteArray) (c : Sample pl.passes i.draws) (n : ℕ), PouwVerifier.PearlPlus.drawKey pl.source pl.root = .ok key ∧
+      (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets pl.passes))
+        (FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes (tickets pl.passes))) =
+          some (finSigmaFinEquiv (c j)).val) ∧ Ran pl.passes U τ ref c n := by
+  obtain ⟨-, -, -, -, -, -, -, key, drawn, hkey, hdraw, -, -, hpicks⟩ := planMeans i pl hpl
+  have hd := drawIsOnItsStreams pl.passes key i.draws
+  rw [hdraw, ite_eq_right hW] at hd
+  have hd := hd.symm
+  obtain ⟨hlen, hall⟩ := mapM_get _ _ _ hd
+  rw [List.length_range] at hlen
+  have hj : ∀ j : Fin i.draws, ∃ c : Ticket (weightsOf (tickets pl.passes)) (tickets pl.passes).length,
+      FlockSoundness.Randomness.uniformOn (ticketTotal (tickets pl.passes))
+        (FlockSoundness.Randomness.stream key [.str "u", .int j.1] (sampleBytes (tickets pl.passes))) =
+          some (finSigmaFinEquiv c).val ∧ drawn[j.1]'(by rw [hlen]; exact j.2) = tileOf (tickets pl.passes) c := fun j => by
+    have h := hall j.1 (by simp) (by rw [hlen]; exact j.2)
+    rw [List.getElem_range] at h
+    obtain ⟨r, hr, h⟩ := Option.bind_eq_some_iff.1 h
+    split at h
+    · rename_i hlt
+      exact ⟨ticketAt _ ⟨r, hlt⟩, by rw [hr]; simp [ticketAt], (Option.some.inj h).symm⟩
+    · cases h
+  choose c hc hc' using hj
+  obtain ⟨_, hpl', hp, -⟩ := accept_checks i opener h
+  rw [hpl, Except.ok.injEq] at hpl'
+  subst hpl'
+  obtain ⟨_, -, hw⟩ := workIsTheCredit.1 i opener h
+  refine ⟨key, c, _, hkey, hc, i, opener, pl, hpl, rfl, rfl, ⟨h, hp, _, hw, rfl⟩, ?_, hbr⟩
+  rw [hpicks]
+  refine List.ext_getElem (by simp [hlen]) fun j h1 h2 => ?_
+  simpa using hc' ⟨j, by rwa [← hlen]⟩
 
 open Classical in
 /-- The run's tiles that aren't good, by their positions among the tickets. -/
