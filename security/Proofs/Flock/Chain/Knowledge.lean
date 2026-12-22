@@ -1,5 +1,7 @@
 import Proofs.Flock.Soundness.Knowledge
 import Proofs.Flock.Chain.Table
+import Proofs.Flock.Chain.Relation
+import security.Proofs.Protocols.Embedding
 import security.Definitions.Argument
 
 /-!

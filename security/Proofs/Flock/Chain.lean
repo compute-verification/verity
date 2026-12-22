@@ -1,4 +1,5 @@
 import Proofs.Flock.Chain.Table
+import Proofs.Flock.Chain.Relation
 import Proofs.Flock.Chain.Sound
 import Proofs.Flock.Chain.Knowledge
 import Proofs.Flock.Chain.Uniform
