@@ -1,5 +1,6 @@
 import Proofs.Flock.Chain.RefineSound
 import Proofs.Flock.Chain.RefineDecode
+import Proofs.Flock.Chain.RefineRecord
 import Proofs.Flock.Chain.PlacedOutput
 import Proofs.Flock.Chain.PlacedPlain
 
@@ -14,7 +15,9 @@ rounds, the executable's table placed in the scope's statement (`Premises.placed
 
 `rerun_sound_ports` is the table game's knowledge soundness for the executable's statement at any leaf
 scheme, from `TableAccepted` and `Table.ports`' accept alone. `Premises.sound` and `Premises.knowledge_sound` are the two headlines at Core's run from these: soundness
-takes `RecordReads` beside the premises, knowledge soundness a `Simulates`.
+takes a printable sample beside the premises, knowledge soundness a `Simulates`. `sound_of_setting` is
+soundness for a setting `Session.setting` builds, with every hypothesis an accept, the tag class or the
+sample's form.
 -/
 
 set_option autoImplicit false
@@ -148,17 +151,29 @@ noncomputable def placed : Placed tb P.scope.table.S := P.accepted.placed
 /-- **The rows open**, at some salt addresses. -/
 theorem opens : ∃ salt, RowsOpen P.placed l salt := P.accepted.opens P.ports
 
+/-- **The session names its one table.** -/
+theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
+  obtain ⟨hst, hspec⟩ := setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup
+  rw [hspec]
+  show #[t.tags.table] = _
+  rw [HiddenExec.setupHidden_tags hst]
+
+/-- **The table game's strategy a prover of Core's run gives**, at the record's own wire and digest. -/
+noncomputable def strategy (prover : Rounds.Reply Ask) (first : Message) :
+    Game.Strategy (P.scope.table.game H512 enc512 leaf512) :=
+  P.scope.strategy s.spec.dg (wire s.spec.mPts) P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first
+
 /-- **Soundness at Core's run, from the executable's accepts.** For every prover and every first message, over
 the uniform live coins, Core's run is accepted while the executable's statement `tb.statement l` has no
-witness with probability at most `ε_sound(σ)`, where the record reads back (`RecordReads`). -/
-theorem sound (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) (prover : Rounds.Reply Ask) (first : Message)
-    (hread : RecordReads dg s w) (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) :
+witness with probability at most `ε_sound(σ)`, for a sample that is a printable value (`Good`), which the
+record's round trip reads (`recordReads`). -/
+theorem sound (hgood : Claims.Json.Good s.sample) (prover : Rounds.Reply Ask) (first : Message)
+    (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) :
     Claims.Pr (accepts s prover first) ≤
-      P.scope.table.soundError H512 enc512 leaf512
-        (P.scope.strategy dg w P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first) := by
+      P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) := by
   obtain ⟨salt, hopen⟩ := P.opens
-  exact session_sound_table dg w P.scope P.hm96 (tapesDecode P.scope P.hm96 P.retain) prover first hread
-    P.placed l salt hopen hno
+  exact session_sound_table s.spec.dg (wire s.spec.mPts) P.scope P.hm96 (tapesDecode P.scope P.hm96 P.retain)
+    prover first (recordReads hgood P.tables) P.placed l salt hopen hno
 
 open Classical in
 /-- **Knowledge soundness at Core's run, from the executable's accepts.** Where Core's runs are plays of the
@@ -186,11 +201,35 @@ schedule and levels exist, and every table and ports the executable accepts of t
 theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
-    ∃ t sch l₀ l₁ rest, ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb →
-      tb.ports = .ok l → Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext := by
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext := by
   obtain ⟨t, sch, hs, hf, hp, hw⟩ := setting_schedule h
   obtain ⟨l₀, l₁, rest, hl⟩ := fast100_levels hf
-  exact ⟨t, sch, l₀, l₁, rest, fun tb l htab hl' =>
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl' =>
     ⟨hT, hc, hs, hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1, hw, hf, hl, htab, hl'⟩⟩
+
+/-- **Soundness of the executable verifier at Core's run.** Hypotheses, all of them: `Session.setting` built
+the setting `s` from a profile and a sample (`h`); the profile's tags are the plain circuit profile's class
+(`hT`: hidden outputs, `hm96` rows under `hm96-sha512/v1` leaves, untyped, flat, retained rounds; `Tags.circuit`
+is one) and it has one table (`hc`); the sample is a printable JSON value (`hgood`; `Session.setting` takes any
+sample and does not refuse another); `Statement.table` returned `tb` on the statement `t` the setup returned,
+and `Table.ports` returned `l` on it. Then for every prover and every first message of the verifier, if no
+witness satisfies the executable's statement `tb.statement l`, Core's run of the rounds is accepted with
+probability at most the table game's `soundError` at the strategy the prover gives (`Premises.strategy`),
+over the uniform live coins. `Numbers.lean` bounds that error's terms at the schedule's parameters. No
+hypothesis is about the circuit, a hash or a codec. -/
+theorem sound_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+            Claims.Pr (accepts s prover first) ≤
+              P.scope.table.soundError H512 enc512 leaf512 (P.strategy prover first) := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun prover first hno =>
+    (hP tb l htab hl).sound hgood prover first hno⟩⟩
 
 end FlockChain
