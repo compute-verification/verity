@@ -1228,4 +1228,71 @@ theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (pos 
 
 end Rate
 
+/-! ## The registered protocol's run -/
+
+section Headline
+
+variable (accepted : R.table.layout = .ok L) (ok : L.check = true) (reruns : ℕ) (positive : 1 ≤ reruns)
+
+/-- The setting of the instance a block and its child select in a fibre. -/
+noncomputable abbrev fibreSetting (a : Fin (R.table.population / 2)) (k : Fin 2) : Setting :=
+  (fibreChild H reply ρ φ (fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first
+    ((fibreOf H reply ρ).second a) a k))).setting
+
+/-- **The probability, over the selected instance's live coins, that the registered run is accepted** at a
+block, a child, the unread bits `ρ` and Flock's first message `φ`. -/
+noncomputable def fibreProb (a : Fin (R.table.population / 2)) (k : Fin 2) : ℝ :=
+  Claims.Pr fun w : Live (fibreSetting H reply ρ φ a k) =>
+    RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
+      (glue r.schedule (fibreSetting H reply ρ φ a k) (List.ofFn φ) w))
+
+/-- **In a fibre where the harm holds, the run is accepted with probability at most `31/32` and the slack**,
+over a uniform block, child and live coins. -/
+theorem fibre_rate (harm : BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive)) :
+    (∑ a, ∑ k, fibreProb H reply ρ φ a k) / (R.table.population / 2 * 2 : ℕ) ≤
+      31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive) :=
+  BoundOn.rate_coord (two_stage_fibre H reply ρ φ accepted ok reruns positive) harm (by rw [H.sixteen]; omega)
+    (fun a k => fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first
+      ((fibreOf H reply ρ).second a) a k))
+    (fun a k w => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
+      (glue r.schedule (fibreSetting H reply ρ φ a k) (List.ofFn φ) w)))
+    fun _ _ _ => Iff.rfl
+
+theorem pr_setting {s s' : Setting} (e : s = s') (G : (s : Setting) → Live s → Prop) :
+    Claims.Pr (G s) = Claims.Pr (G s') := by
+  subst e
+  rfl
+
+open Classical in
+/-- **Over Flock's coins, at a block, a child and the unread bits**: the run is accepted and the harm holds in
+its fibre with the average over the first message of the fibre's probability, where the harm holds there. -/
+theorem flock_pr (a : Fin (R.table.population / 2)) (k : Fin 2) :
+    Claims.Pr (fun flock : Coins r.schedule => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k flock) ∧
+        BoundOn.harm (two_stage_fibre H reply ρ (bitsOf (flock.at 1)) accepted ok reruns positive)) =
+      (∑ φ : Bits (8 * 320 - 1),
+        if BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive) then fibreProb H reply ρ φ a k
+        else 0) / Fintype.card (Bits (8 * 320 - 1)) := by
+  have set0 := fibreKey_setting H reply ρ (fun _ => false) accepted a a k
+  obtain ⟨_, _, _, _, _, ⟨P⟩⟩ := (fibreChild H reply ρ (fun _ => false) (fibreKey H reply ρ (selected (layoutOf R)
+    (fibreOf H reply ρ).first ((fibreOf H reply ρ).second a) a k))).premises
+  have hs := setting_schedule_eq r set0
+  rw [pr_glue hs P.points P.width]
+  refine congrArg (fun x : ℝ => x / (Fintype.card (Bits (8 * 320 - 1)) : ℝ)) ?_
+  refine Finset.sum_congr rfl fun φ _ => ?_
+  have ev : ∀ w : Live (fibreSetting H reply ρ (fun _ => false) a k),
+      BoundOn.harm (two_stage_fibre H reply ρ (bitsOf ((glue r.schedule
+        (fibreSetting H reply ρ (fun _ => false) a k) (List.ofFn φ) w).at 1)) accepted ok reruns positive) =
+      BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive) := fun w =>
+    congrArg (fun x => BoundOn.harm (two_stage_fibre H reply ρ x accepted ok reruns positive))
+      (firstOf_glue hs P.points P.width φ w)
+  simp only [ev]
+  rw [pr_and_const]
+  have same : fibreSetting H reply ρ φ a k = fibreSetting H reply ρ (fun _ => false) a k :=
+    Except.ok.inj ((fibreKey_setting H reply ρ φ accepted a a k).symm.trans set0)
+  unfold fibreProb
+  rw [pr_setting same fun s w => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
+    (glue r.schedule s (List.ofFn φ) w))]
+
+end Headline
+
 end FlockArgument
