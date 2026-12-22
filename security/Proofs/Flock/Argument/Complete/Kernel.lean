@@ -75,23 +75,31 @@ inductive PrintableJson : Lean.Json → Prop
   | obj {m : Std.TreeMap.Raw String Lean.Json} (hm : m.WF) (hk : ∀ k v, m.get? k = some v → Printable k)
       (h : ∀ k v, m.get? k = some v → PrintableJson v) : PrintableJson (.obj m)
 
-/-- **What the refusals after `Flock.verify` need of a setting**, beside the record's checks: they take the statement's
-form (`checkOf`), the program is held and bound to the circuit, and the statement version is served. `Plain.setup` runs
-none of them, so a setting can be built that `Plain.verify` refuses at every record; for such a setting the argument is
-not complete. Each is a computation on the setting.
+instance (x : String) : Decidable (Printable x) := by unfold Printable; infer_instance
 
-The last three ask that what a record writes be printable ASCII: the table's name, its rounds' domain and the sample. A
-record is `canon`'s text, which escapes every other character, and the canonical-text check (`RecordText.check`) refuses
-that escape of one from `0x7f` on, so a setting with such a name has no accepted record. -/
+/-- **What `Plain.verify` checks of a setting that `Plain.setup` does not.** A setting can be built that `Plain.verify`
+refuses at every record, because `Plain.setup` does not run these. Files are in `verity/protocols/proof/flock/verifier/`.
+
+The last three ask for printable ASCII in what a record writes of the setting. A record is `canon`'s text, which escapes
+every character from `0x7f` on, and the canonical-text check (`RecordText.check`, `Flock/RecordText.lean:66`) compares it
+with a printer that escapes only the quote, the backslash and what is below `0x20`, so it refuses such a record. -/
 structure Served (s : Setting) : Prop where
+  /-- The statement's form is one a claim covers: `ProvedScope.checkOf`, `Flock/ProvedScope.lean:395`. -/
   scope : _root_.Flock.ProvedScope.checkOf (parsedOf s.profile) s.profile.files.tags false s.profile.files.publicFile
     s.profile.files.count false false = .ok ()
+  /-- The verifier holds a program: `ProvedScope.programHeld`, `Flock/ProvedScope.lean:581`. -/
   held : _root_.Flock.ProvedScope.programHeld s.profile.files.program = .ok ()
+  /-- The program is the one the circuit file names: `ProvedScope.programBound`, `Flock/ProvedScope.lean:623`. -/
   bound : _root_.Flock.ProvedScope.programBound (parsedOf s.profile)
     (s.profile.files.program.map _root_.Flock.ProvedScope.programDigest) = .ok ()
+  /-- The statement's version is served: `ProvedScope.versionWhy`, `Flock/ProvedScope.lean:739`. -/
   version : _root_.Flock.ProvedScope.versionWhy s.profile.files.tags = none
+  /-- The table's name is printable ASCII. Confirmed by running: a record with another is refused. -/
   table : Printable s.profile.files.tags.table
+  /-- The rounds' domain prefix is printable ASCII; `RecordText.check` refuses a record with another. -/
   domain : Printable s.profile.files.tags.domainPrefix
+  /-- The sample is a JSON value of printable ASCII. A subset sample is (`printable_subset`); a stratified sample, which
+  `ProvedScope.samplingDesignWhy` also takes, writes its templates' names. -/
   sample : PrintableJson s.sample
 
 /-- The refusals `Plain.verify` runs after `Flock.verify`, on a record. -/
