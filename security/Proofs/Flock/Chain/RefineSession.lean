@@ -1,6 +1,7 @@
 import Proofs.Flock.Chain.RefineDraws
 import Proofs.Flock.Soundness.Refine.LiveSim
 import evidence.Constructions.Flock.Session
+import security.Proofs.Interact
 
 /-!
 # Core's run of the Flock rounds is a play of the live table
@@ -28,68 +29,9 @@ set_option autoImplicit false
 namespace FlockChain
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness.Refine
-open Rounds (Message History Protocol)
+open Rounds (Message History Protocol interact_entry mapM_get)
 
 local notation "𝔽" => FlockLevel3.GF128
-
-/-! ## Every entry of a completed run -/
-
-section Entries
-
-variable {I : Rounds.Inputs} {reply : Reply I}
-
-/-- Each entry of a completed fold is its round's dispatch on the entries before it. -/
-theorem fold_entry : ∀ (g : Protocol I) (h m : History), g.foldlM (Protocol.step reply) h = .ok m →
-    ∀ (k : ℕ) (hk : k < g.length), ∃ x,
-      g[k].dispatch (reply (h.size + k) g[k]) (fun i => if i < h.size + k then m[i]?.join else none) = .ok x ∧
-        m[h.size + k]? = some x
-  | [], _, _, _, k, hk => absurd hk (Nat.not_lt_zero k)
-  | r :: g, h, m, ran, k, hk => by
-      rw [List.foldlM_cons] at ran
-      cases first : Protocol.step reply h r with
-      | error e => rw [first] at ran; cases ran
-      | ok next =>
-        rw [first] at ran
-        change g.foldlM (Protocol.step reply) next = .ok m at ran
-        cases out : r.dispatch (reply h.size r) (fun i => h[i]?.join) with
-        | error e => simp only [Protocol.step, out, Bind.bind, Except.bind] at first; cases first
-        | ok x =>
-          have hnext : next = h.push x := by
-            have : Protocol.step reply h r = .ok (h.push x) := by unfold Protocol.step; rw [out]; rfl
-            exact Except.ok.inj (first.symm.trans this)
-          subst hnext
-          obtain ⟨-, keep⟩ := steps_extend ran
-          cases k with
-          | zero =>
-            refine ⟨x, ?_, ?_⟩
-            · have same : (fun i => if i < h.size + 0 then m[i]?.join else none) = fun i => h[i]?.join := by
-                funext i
-                by_cases hi : i < h.size
-                · rw [Nat.add_zero, ite_eq_left hi, keep i (by rw [Array.size_push]; omega), Array.getElem?_push_lt hi,
-                    Array.getElem?_eq_getElem hi]
-                · rw [Nat.add_zero, ite_eq_right hi, Array.getElem?_eq_none (by omega)]; rfl
-              simp only [List.getElem_cons_zero, Nat.add_zero] at same ⊢
-              rw [same]; exact out
-            · rw [Nat.add_zero, keep h.size (by rw [Array.size_push]; omega), Array.getElem?_push_size]
-          | succ k =>
-            obtain ⟨y, sent, at_⟩ := fold_entry g (h.push x) m ran k (by simpa using hk)
-            rw [Array.size_push] at sent at_
-            refine ⟨y, ?_, ?_⟩
-            · simp only [List.getElem_cons_succ]
-              rw [show h.size + (k + 1) = h.size + 1 + k by omega]; exact sent
-            · rw [show h.size + (k + 1) = h.size + 1 + k by omega]; exact at_
-
-/-- Each entry of a completed run is its round's dispatch on the entries before it. -/
-theorem interact_entry {g : Protocol I} {m : History} (ran : Protocol.interact g reply = .ok m) {k : ℕ}
-    {r : Rounds.Round I} (hr : g[k]? = some r) : ∃ x,
-      r.dispatch (reply k r) (fun i => if i < k then m[i]?.join else none) = .ok x ∧ m[k]? = some x := by
-  unfold Protocol.interact at ran
-  split at ran
-  case isFalse => cases ran
-  obtain ⟨hk, rfl⟩ := List.getElem?_eq_some_iff.1 hr
-  simpa using fold_entry g #[] m ran k hk
-
-end Entries
 
 /-! ## The coins and the prover -/
 
@@ -136,26 +78,26 @@ def provide (s : Setting) (first : Message) (ω : Live s) : Rounds.Provider Ask 
 
 /-- **The replies of one run**: the verifier follows the protocol on the coins `first` and `ω`, and every other
 round is the prover's. -/
-def live (s : Setting) (prover : Reply Ask) (first : Message) (ω : Live s) : Reply Ask :=
+def live (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Rounds.Reply Ask :=
   fun i r xs => if r.party = "verifier" then r.respond (provide s first ω) xs else prover i r xs
 
-theorem live_follows (s : Setting) (prover : Reply Ask) (first : Message) (ω : Live s) :
-    Follows "verifier" (live s prover first ω) := fun _ _ hr =>
+theorem live_follows (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) :
+    Rounds.Follows "verifier" (live s prover first ω) := fun _ _ hr =>
   ⟨provide s first ω, funext fun _ => ite_eq_left hr⟩
 
 /-- **The code accepts**: Core's run of the protocol, against the prover at these coins, ends with the verdict
 one. By `protocol_accepted` this is `Flock.verify … = .ok ()` on the record written from the run's messages. -/
-def accepts (s : Setting) (prover : Reply Ask) (first : Message) (ω : Live s) : Prop :=
+def accepts (s : Setting) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s) : Prop :=
   ∃ h, Protocol.interact (protocol s) (live s prover first ω) = .ok h ∧ h[s.turns.length]?.join = some [true]
 
 /-- The prover's reply at a position to the messages it reads; `none` when it sends nothing or stops. -/
-def say (prover : Reply Ask) (i : ℕ) (xs : List Message) : Option Message :=
+def say (prover : Rounds.Reply Ask) (i : ℕ) (xs : List Message) : Option Message :=
   match prover i (Turn.reply.round i) xs with
   | .ok (some m) => some m
   | _ => none
 
 /-- The prover's reply at position `p` to the message before it, absent when that message is. -/
-def replyTo (prover : Reply Ask) (p : ℕ) (prev : Option Message) : Option Message :=
+def replyTo (prover : Rounds.Reply Ask) (p : ℕ) (prev : Option Message) : Option Message :=
   prev.bind fun x => say prover p [x]
 
 /-- A message's bytes, empty when it is absent or not whole bytes. -/
@@ -180,7 +122,7 @@ def proofsOf (s : Setting) (a b : ByteArray) : Array ByteArray :=
 
 section Play
 
-variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Reply Ask)
+variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Rounds.Reply Ask)
   (last : ℕ → Option Message → Array ByteArray) (rootB : ByteArray) (pts : Fin 2 → Fin mPts → 𝔽)
 
 /-- The prover's rounds from position `p` on, `prev` the message before it: at each round its reply's bytes with
@@ -287,7 +229,7 @@ theorem protocol_getElem? {i : ℕ} {t : Turn} (ht : s.turns[i]? = some t) : (pr
   rw [List.getElem?_append_left (by simpa [interaction, interactionFrom] using hi)]
   simp [interaction, interactionFrom, List.getElem?_eq_getElem hi]
 
-variable {prover : Reply Ask} {first : Message} {ω : Live s} {h : History}
+variable {prover : Rounds.Reply Ask} {first : Message} {ω : Live s} {h : History}
 
 /-- A reply that arrived is the prover's answer to the message before it. -/
 theorem entry_reply (ran : Protocol.interact (protocol s) (live s prover first ω) = .ok h) {k : ℕ}
@@ -344,7 +286,7 @@ end Run
 
 section Session
 
-variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Reply Ask)
+variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (prover : Rounds.Reply Ask)
 
 /-- The two streams read off the messages `get` holds by position: each round's bytes at its reply's position and
 its coins at the next. -/
@@ -410,25 +352,7 @@ end Session
 
 section Accepted
 
-/-- Each entry of a list read by a partial function that succeeds on all of it. -/
-theorem mapM_get {α β : Type} {f : α → Option β} : ∀ {l : List α} {ys : List β}, l.mapM f = some ys →
-    ∀ (i : ℕ) (hi : i < l.length), ∃ y, f l[i] = some y ∧ ys[i]? = some y
-  | [], _, _, i, hi => absurd hi (Nat.not_lt_zero i)
-  | a :: l, ys, h, i, hi => by
-      rw [List.mapM_cons] at h
-      cases ha : f a with
-      | none => simp [ha] at h
-      | some y =>
-        cases hl : l.mapM f with
-        | none => simp [ha, hl] at h
-        | some zs =>
-          have : ys = y :: zs := by simpa [ha, hl] using h.symm
-          subst this
-          cases i with
-          | zero => exact ⟨y, ha, rfl⟩
-          | succ i => simpa using mapM_get hl i (by simpa using hi)
-
-variable (dg : ByteArray → ByteArray) {s : Setting} (w : Wire s.spec.mPts) {prover : Reply Ask} {first : Message}
+variable (dg : ByteArray → ByteArray) {s : Setting} (w : Wire s.spec.mPts) {prover : Rounds.Reply Ask} {first : Message}
   {ω : Live s}
 
 /-- **An accepted run is the play.** If Core's run is accepted, every message arrived, `decision` accepted them, and
@@ -443,7 +367,7 @@ theorem accepts_out (hp : s.spec.points = 2) (hacc : accepts s prover first ω) 
   unfold protocol argument at ran'
   have len : (interaction s.turns).length = s.turns.length := by simp [interaction, interactionFrom]
   rw [← len] at one
-  obtain ⟨messages, arrived, ok⟩ := (verdict_one_of (live_follows s prover first ω) ran').mp one
+  obtain ⟨messages, arrived, ok⟩ := (Rounds.verdict_one_of (live_follows s prover first ω) ran').mp one
   refine ⟨h, messages, arrived, ok, ?_⟩
   have some_ : ∀ i, i < s.turns.length → ∃ x, h[i]?.join = some x := fun i hi => by
     obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
