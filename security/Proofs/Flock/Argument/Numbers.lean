@@ -1,3 +1,4 @@
+import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Table.Collisions
 import Proofs.Flock.Argument.Table.Numbers
 
@@ -155,5 +156,124 @@ theorem knowledgeError_le_25 (h25 : I.S.m = 25) (hst : (I.S.shape I.mPts).InRang
   have := mul_le_mul_of_nonneg_left (show 2 * rewindSum I.sch ≤ 1478 by linarith) (Real.sqrt_nonneg κ)
   exact hk.trans (add_le_add (add_le_add (add_le_add ht le_rfl) (by rw [mul_comm (1478 : ℝ)]; exact this))
     (add_le_add le_rfl hlist))
+
+/-- **Under `SHA512CRStrict` at the budget `q` for each named finder, `κ = q²/2^513`.** `Finder.CR` does not
+check that a finder stays within `q` evaluations: whoever instantiates it states an honest budget. -/
+theorem PlainTable.FindersBelow.of_CR {q : ℝ}
+    (h₀ : (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ).CR H q)
+    (hs : (selfFinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ).CR H q)
+    (hR : ∀ r ℓ,
+      (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ).CR H q) :
+    I.FindersBelow H E Lf σ (q ^ 2 / 2 ^ (513 : ℝ)) :=
+  ⟨h₀.le, hs.le, fun r ℓ => (hR r ℓ).le⟩
+
+/-! ## At a setting -/
+
+section Setting
+
+open Verity.Flock.Argument FlockSoundness.Refine
+open Rounds (Message)
+
+/-- **The statement has `m = 25` and a shape `tableError_le` covers**: decidable in the statement `Plain.setup`
+returns, of which it reads `m`, the circuit's `kLog`, the number of regions and `mPts`. -/
+def At25 (t : _root_.Flock.Stmt) : Prop := t.m = 25 ∧ t.c.kLog ≤ 27 ∧ t.regions.size ≤ 1024 ∧ t.mPts ≤ 64
+
+instance (t : _root_.Flock.Stmt) : Decidable (At25 t) := inferInstanceAs (Decidable (_ ∧ _))
+
+variable {s : Setting} {t : _root_.Flock.Stmt} {tb : Table} {l : Security.Ports tb.circuit.Gate 1024}
+  {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
+  (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
+
+/-- The setting's table is at `m = 25` with its shape in range, when its statement is. -/
+theorem Premises.at25 (h : At25 t) :
+    P.scope.table.S.m = 25 ∧ (P.scope.table.S.shape P.scope.table.mPts).InRange := by
+  have hm := P.scope.mPts
+  simp only [Scope.table, Scope.statement, stmtOf, regionsOf, Statement.shape, Stmt.InRange, List.length_map,
+    Array.length_toList]
+  exact ⟨h.1, h.2.1, h.2.2.1, hm ▸ h.2.2.2⟩
+
+/-- **Soundness at Core's run, as a number**: for a statement at `m = 25` in range and a bound `κ` on the
+collision probability of the named finders at the strategy the prover gives, Core's run is accepted on a
+statement with no witness with probability at most `2^-205 + κ + 3368·√κ`. -/
+theorem Premises.sound_25 (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (prover : Rounds.Reply Ask)
+    (first : Message) (hno : ¬∃ wit, (tb.statement l).Holds Op.eval wit) {κ : ℝ}
+    (hκ : P.scope.table.FindersBelow H512 enc512 leaf512 (P.strategy prover first) κ) :
+    Claims.Pr (accepts s prover first) ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 3368 * Real.sqrt κ :=
+  (P.sound hgood prover first hno).trans
+    (soundError_le_of_25 H512 enc512 leaf512 P.scope.table _ (P.at25 h25).1 (P.at25 h25).2 hκ)
+
+/-- **Knowledge soundness at Core's run, as a number**: `Premises.knowledge_sound_family` at `2^(13+b)` reruns
+for a statement at `m = 25` in range, the bound read as `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` for every
+bound `κ` on the collision probability of the named finders at the strategy that follows the prover. -/
+theorem Premises.knowledge_sound_25
+    (hplan : repCoins P.scope.table.S.m P.scope.table.S.kLog P.scope.table.sch
+      (2 * P.scope.table.S.regions.length + 2) = s.schedule.plan)
+    (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (b : ℕ) :
+    Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
+      (Seed := Message → Fin (2 ^ (13 + b)) → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
+      (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
+      (fun _ run => Accepted s run)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = 2 ^ (13 + b))
+      (fun Pv first ev => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
+          (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first hplan).strategy κ →
+        ∀ (c₀ : Message → Live s) (s₀ : Message → Fin (2 ^ (13 + b)) → Live s),
+          Claims.Pr (fun r : Live s × (Fin (2 ^ (13 + b)) → Live s) =>
+              ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
+                @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
+            (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
+  obtain ⟨Ex, hEx, hS⟩ := P.knowledge_sound_family hplan hgood (2 ^ (13 + b)) Nat.one_le_two_pow
+  exact ⟨Ex, hEx, fun Pv x κ hκ c₀ s₀ => (hS Pv x c₀ s₀).trans
+    (knowledgeError_le_25 H512 enc512 leaf512 P.scope.table _ (P.at25 h25).1 (P.at25 h25).2 hκ b)⟩
+
+/-- **`sound_of_setting` as a number.** For a setting `Session.setting` builds at the plain tag class, whose
+statement is at `m = 25` in range (`At25`, decidable): Core's run is accepted on a statement with no witness
+with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision probability of the
+named finders at the strategy the prover gives. The finders' hash budgets are not modelled; under
+`SHA512CRStrict` at a budget `q` for each, `κ = q²/2^513` (`PlainTable.FindersBelow.of_CR`). -/
+theorem sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          At25 t → ∀ (prover : Rounds.Reply Ask) (first : Message),
+            (¬∃ wit, (tb.statement l).Holds Op.eval wit) → ∀ κ : ℝ,
+            P.scope.table.FindersBelow H512 enc512 leaf512 (P.strategy prover first) κ →
+              Claims.Pr (accepts s prover first) ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 3368 * Real.sqrt κ := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun h25 prover first hno κ hκ =>
+    (hP tb l htab hl).sound_25 hgood h25 prover first hno hκ⟩⟩
+
+/-- **`knowledge_sound_of_setting` as a number.** For such a setting at `m = 25` in range whose plan is the
+game's coins (`PlanAgrees`), at `2^(13+b)` reruns: Core's `KnowledgeSound` with the bound
+`2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named
+finders at the strategy that follows the prover. -/
+theorem knowledge_sound_of_setting_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          At25 t →
+          ∀ (ha : PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2))
+            (b : ℕ),
+            Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
+              (Seed := Message → Fin (2 ^ (13 + b)) → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
+              (fun Pv (c : Message → Live s) first => runAt s first (Pv first) (c first))
+              (fun _ run => Accepted s run)
+              (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = 2 ^ (13 + b))
+              (fun Pv first ev => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
+                  (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs (Pv first) first
+                    (P.scope.plan_of_setting h ha)).strategy κ →
+                ∀ (c₀ : Message → Live s) (s₀ : Message → Fin (2 ^ (13 + b)) → Live s),
+                  Claims.Pr (fun r : Live s × (Fin (2 ^ (13 + b)) → Live s) =>
+                      ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
+                        @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
+                    (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
+  exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun h25 ha b =>
+    (hP tb l htab hl).knowledge_sound_25 ((hP tb l htab hl).scope.plan_of_setting h ha) hgood h25 b⟩⟩
+
+end Setting
 
 end FlockArgument
