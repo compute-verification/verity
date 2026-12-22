@@ -5,8 +5,9 @@ import security.Proofs.Finite
     exhaustion, and their errors add. -/
 set_option autoImplicit false
 namespace Verity.Properties.PoUW
+open Rounds
 
-variable {I : Rounds.Inputs} {Q R Tape Coins Workload X : Type}
+variable {I : Inputs} {Q R Tape Coins Workload X : Type}
   (a : Audit I Q R Tape Coins Workload X) (M : Model Q R Tape Coins)
 
 theorem exhausts (credit : M.Program → Workload → Trial Q R Tape Coins → Rat)
@@ -23,10 +24,10 @@ theorem exhausts (credit : M.Program → Workload → Trial Q R Tape Coins → R
     · have scaled := Rat.mul_le_mul_of_nonneg_left (show (1 - εs) * a.registered x ≤ credit prog x r by grind)
         (show (0 : Rat) ≤ 1 - g by grind)
       exact Or.inr ⟨by grind, intact⟩
-  have both := (Rat.natCast_le_natCast).mpr (hits.split (a.trials x) cover)
+  have both := (Rat.natCast_le_natCast).mpr (hits.split (a.experiment x).trials cover)
   have low := sampling x prog
   have high := gap x prog T q bounded
-  simp only [atMost, Rat.natCast_add] at both low high ⊢
+  simp only [Experiment.atMost, atMost, Rat.natCast_add] at both low high ⊢
   show (hits _ _ : Rat) ≤ _
   grind
 

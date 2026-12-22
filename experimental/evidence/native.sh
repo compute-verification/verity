@@ -10,11 +10,10 @@ compile() {
   leanc -O1 -c "$work/$1.c" -o "$work/$1.o"
 }
 
-# Ask Lean which modules the entrypoint imported. Resolve only those
+# Ask Lean which modules the entrypoint (Run by default) imported. Resolve only those
 # objects, including the exact Lake package Lean used for each import.
 link_run() {
-  lean -j1 --stdin >"$work/modules" <<'LEAN'
-import Run
+  { echo "import ${1:-Run}"; cat <<'LEAN'
 import Lean
 open Lean
 run_elab do
@@ -22,6 +21,7 @@ run_elab do
     unless [`Lean,`Std,`Init,`Lake].contains n.getRoot do
       IO.println (← findOLean n)
 LEAN
+  } | lean -j1 --stdin >"$work/modules"
   if grep -Eq '/(Runtime/Host|Spot/RunSpec|VStarRecursive/)' "$work/modules"; then
     echo "Legacy scheduler imported by CPU example" >&2
     return 1
