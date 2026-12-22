@@ -518,6 +518,12 @@ noncomputable def coinedReplay : BatchedReplay ((coinedOf P Tz st).T c).tab r (2
 theorem coinedReplay_hiding : (coinedReplay P Tz st c r).code.HidingParams :=
   ⟨show Zk.Q ≤ Zk.K_PAD by decide, fun i => pt_ne_zero i.isLt⟩
 
+/-
+The proof of `coined_rows` below, after its `intro`, is the text of `innerOf_holds_rep_of`'s proof in
+`Composed/Inner/Holds.lean` from the line after its `intro k` to its end: that theorem establishes the bridges
+`rows_honest` reads, applies it per row, and exports only the batch (`batch_of_rows`). Once it is split into a per-row
+theorem followed by `batch_of_rows`, `coined_rows` is that per-row theorem and this copy goes.
+-/
 /-- **Each of repetition `r`'s ten replayed rows vanishes at the honest pads**, at a `--zk` table of a setup: at every
 coin vector whose repetition-`r` outer coins aren't `1`, every valid witness whose registered values are the public
 ones, and every run. The proof is `innerOf_holds_rep_of`'s, which batches these rows and states their batch. -/

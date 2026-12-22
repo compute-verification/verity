@@ -119,6 +119,13 @@ pads code; the tie to the unmasked argument is the statement alone.
   hashed leaves of the whole view the distance is `2·|Pre|·δ₁` (`proverSends_statClose`), and
   `|Pre| = 2^logLen₀ + 2·padN + 2` at this table (`Composed.coined_card_pre`).
 
+The hiding clause has content only at a statement with a mask range. `MaskSetup` does not ask for one, but
+`Admits` asks that the mask slot's weights at the `RANK_POINTS` claim points be onto (`MaskRankOk`), and a statement
+with no range of kind `mask` has no mask words (`maskWordsOf`), so no coin vector is admitted and the clause is empty
+there; this reading of the definitions is not stated as a lemma. Whether a plain profile's circuit has a mask range
+is the circuit file's; nothing in a setting says it does. "Masked Flock at the executable's table" therefore means: at
+the executable's statement where its circuit carries a mask range the R1CS, the deltas and the regions avoid.
+
 No masked executable exists: both are properties of the table model and of the masked table game, at a statement the
 plain executable sets up. Nothing here says a verifier that runs has them. -/
 theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
@@ -148,7 +155,11 @@ OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_se
 
 1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`
    with `MaskSlot t`, a table `Tz : TabZK 𝔽 mPts` with `Tz.S = stmtOf t wf (regionsOf t)`, and Core rounds for the
-   `--zk` session.
+   `--zk` session. The extension over a plain statement: `t.c.ranges` holds a range `r` of kind `mask` with
+   `7 ≤ r.slotLog` and `r.start + 2 ^ r.slotLog ≤ 2 ^ t.c.kLog`, whose columns no delta pair and no region touches
+   (`avoidsMask t = true`), and whose words give the claim points' weights rank `128·RANK_POINTS` at the admitted
+   coins (`MaskRankOk`); `Tz` adds the `--zk` schedule (`TabZK.sch`, `hpad`) and the pads code (`N`, `dom`, `nP`, `q`,
+   `pos`, `δ`) that a plain table does not carry.
 2. The run is the game. For every prover `prover : Rounds.Reply Ask` and first message `first`, a strategy `σ` of
    `maskedTable execArith Hs Tz` with
      `Claims.Pr (acceptsZk s prover first) ≤ Pr over the game's coins [(play (maskedTable execArith Hs Tz) σ c).getD 0 dfltOutZC |>.accepted = true]`,
