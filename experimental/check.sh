@@ -18,7 +18,7 @@ shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy
   verity/protocols/{Round,Composition,accounting/compute/Compute,accounting/compute/PoUW} verity/runtime/Runtime
   legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Interaction,Composition,Computation,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Registration,Policy,SPOT,Circuit,Sharing,Period,PoUW,Exhaustion,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Registration,Policy,SPOT,Circuit,Binding,Sharing,Period,PoUW,Exhaustion,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
