@@ -481,4 +481,104 @@ theorem accepted_inner {reply : Rounds.Reply Ask} {c : r.Coins} (acc : RunAccept
     show (.ok (some [(decision s _).isOk]) : Except String (Option Message)) = _
     rw [value, decided]
 
+/-! ## Flock's coins inside the registered run -/
+
+theorem ofFn_bitsOf {n : ℕ} {msg : Message} (h : msg.length = n) : List.ofFn (bitsOf (n := n) (some msg)) = msg := by
+  apply List.ext_getElem (by simp [h])
+  intro i h1 h2
+  simp [bitsOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
+
+theorem mem_coinTurns {sch : Schedule} {i b : ℕ} :
+    (i, b) ∈ sch.coinTurns ↔ sch.turns[i]? = some (.coins b) := by
+  unfold Schedule.coinTurns
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨t, j⟩, mem, eq⟩
+    rw [List.mk_mem_zipIdx_iff_getElem?] at mem
+    cases t with
+    | reply => cases eq
+    | coins bits => cases eq; exact mem
+  · intro h
+    exact ⟨(.coins b, i), List.mk_mem_zipIdx_iff_getElem?.mpr h, rfl⟩
+
+/-- **A first message and live coins of a setting as coins of a schedule**: at each coin turn, the bits the
+setting's verifier is given at that position. -/
+def glue (sch : Schedule) (s : Setting) (φ : Message) (ω : Live s) : Coins sch :=
+  fun j => bitsOf (coinAt s φ ω (sch.coinTurns.get j).1)
+
+theorem findSome?_const {α β : Type} {f : α → Option β} {y : β} : ∀ {l : List α}, (∃ x ∈ l, f x = some y) →
+    (∀ x ∈ l, f x = none ∨ f x = some y) → l.findSome? f = some y
+  | [], ⟨_, mem, _⟩, _ => by cases mem
+  | a :: l, ex, all => by
+    rw [List.findSome?_cons]
+    rcases all a (List.mem_cons_self ..) with none | some
+    · rw [none]
+      obtain ⟨x, mem, fx⟩ := ex
+      rcases List.mem_cons.mp mem with rfl | later
+      · rw [none] at fx; cases fx
+      · exact findSome?_const ⟨x, later, fx⟩ fun b hb => all b (List.mem_cons_of_mem _ hb)
+    · rw [some]
+
+/-- **The glued coins give the verifier what the setting's coins give it**, at every coin turn whose message
+has the turn's width. -/
+theorem glue_at {sch : Schedule} {s : Setting} {φ : Message} {ω : Live s} {i bits : ℕ} {msg : Message}
+    (ht : sch.turns[i]? = some (.coins bits)) (at_ : coinAt s φ ω i = some msg) (len : msg.length = bits) :
+    (glue sch s φ ω).at i = coinAt s φ ω i := by
+  obtain ⟨k, hk⟩ := List.get_of_mem (mem_coinTurns.mpr ht)
+  have read : ∀ pr : ℕ × ℕ, pr = (i, bits) → List.ofFn (bitsOf (n := pr.2) (coinAt s φ ω pr.1)) = msg := by
+    rintro _ rfl
+    rw [at_]
+    exact ofFn_bitsOf len
+  unfold Coins.at
+  rw [at_]
+  refine findSome?_const ⟨k, List.mem_finRange k, ?_⟩ fun k' _ => ?_
+  · rw [ite_eq_left (by rw [hk])]
+    exact congrArg some (read _ hk)
+  · by_cases pos : (sch.coinTurns.get k').1 = i
+    · right
+      rw [ite_eq_left pos]
+      have mem : ((sch.coinTurns.get k').1, (sch.coinTurns.get k').2) ∈ sch.coinTurns := List.get_mem ..
+      rw [mem_coinTurns, pos, ht] at mem
+      have w : (sch.coinTurns.get k').2 = bits := by
+        have := Option.some.inj mem; cases this; rfl
+      exact congrArg some (read _ (Prod.ext pos w))
+    · left; rw [ite_eq_right pos]
+
+theorem message_length : ∀ (L : List (Fin 2 × ℕ)) (ω : RoundCoins L) (j : ℕ) (hj : j < L.length),
+    ∃ msg, RoundCoins.message L ω j = some msg ∧ msg.length = 128 * (L[j]).2
+  | [], _, _, hj => absurd hj (by simp)
+  | _ :: _, ω, 0, _ => ⟨_, rfl, by simp⟩
+  | _ :: L, ω, j + 1, hj => by simpa [RoundCoins.message] using message_length L ω.2 j (by simpa using hj)
+
+/-- **Every coin turn's message has the turn's width**, for a setting whose schedule has the session's two
+points and width and a first message of `8 · 320 − 1` bits. -/
+theorem coin_length {s : Setting} (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {φ : Message}
+    (hφ : φ.length = 8 * 320 - 1) (ω : Live s) {i bits : ℕ} (ht : s.schedule.turns[i]? = some (.coins bits)) :
+    ∃ msg, coinAt s φ ω i = some msg ∧ msg.length = bits := by
+  have total := turns_length (s := s)
+  have lt : i < s.schedule.turns.length := (List.getElem?_eq_some_iff.mp ht).1
+  by_cases small : i < 5
+  · rw [turns_eq hp hw] at ht
+    interval_cases i <;> simp at ht
+    · subst ht; exact ⟨φ, by simp [coinAt], hφ⟩
+    · subst ht; exact ⟨List.ofFn ω.1, by simp [coinAt], by simp⟩
+  · rcases Nat.even_or_odd' (i - 5) with ⟨j, even | odd⟩
+    · obtain rfl : i = 5 + 2 * j := by omega
+      by_cases hj : j < (rounds s).length
+      · rw [(turns_round hp hw hj).1] at ht; cases ht
+      · obtain rfl : j = (rounds s).length := by omega
+        rw [(turns_frames hp hw).1] at ht; cases ht
+    · obtain rfl : i = 6 + 2 * j := by omega
+      by_cases hj : j < (rounds s).length
+      · rw [(turns_round hp hw hj).2] at ht
+        cases ht
+        obtain ⟨msg, at_, len⟩ := message_length (rounds s) ω.2 j hj
+        refine ⟨msg, ?_, len⟩
+        unfold coinAt
+        rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega), show (6 + 2 * j - 6) / 2 = j by omega]
+        exact at_
+      · obtain rfl : j = (rounds s).length := by omega
+        rw [(turns_frames hp hw).2] at ht; cases ht
+
+
 end FlockArgument
