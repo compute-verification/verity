@@ -5,7 +5,7 @@ import Batteries.Tactic.OpenPrivate
 # The frame round trip
 
 `decodeProof` returns the proof of every frame `encodeProof` builds, under the same bound, table and
-repetition (`decodeProof_encodeProof`).
+repetition (`decodeProof_frame`).
 -/
 
 set_option autoImplicit false
@@ -47,7 +47,7 @@ theorem forIn_ok_of_yield {α ε : Type} (f : α → PUnit → Except ε (ForInS
       rw [List.forIn_cons, h a (List.mem_cons_self ..)]
       exact forIn_ok_of_yield f L fun b hb => h b (List.mem_cons_of_mem _ hb)
 
-theorem decodeProof_encodeProof (bound : Nat) (table : String) (rep : Nat) (proof : ByteArray)
+theorem decodeProof_frame (bound : Nat) (table : String) (rep : Nat) (proof : ByteArray)
     (frame : Bits (8 * bound)) (h : encodeProof bound table rep proof = some frame) :
     decodeProof bound table rep frame = .ok proof := by
   unfold encodeProof at h
