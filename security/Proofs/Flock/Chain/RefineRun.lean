@@ -72,4 +72,28 @@ theorem knowledge_sound_at_setting
   knowledge_sound_run s.spec.dg (wire s.spec.mPts) sc sc.roundMsgs first hplan (recordReads hgood htab) hleaf
     (tapesDecode sc hleaf hretain) p l salt hopen reruns hK
 
+open Classical in
+/-- **Knowledge soundness at Core's run, one extractor for every first message**, as Core's
+`Security.KnowledgeSound`: the verifier's first message is the statement, the prover holds a `reply` for each,
+and the bound holds at each first message over its live coins and seed, the others' fixed at any values. -/
+theorem knowledge_sound_family_at_setting
+    (hplan : repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan)
+    (hgood : Claims.Json.Good s.sample) (htab : s.spec.tables = #[s.profile.files.tags.table]) (hleaf : Hm96 t)
+    (hretain : s.spec.retainRounds = true) {W : Type} (R : W → Prop) (f : Witness sc.table.S.m → W)
+    (hf : ∀ z, sc.table.S.Satisfies z → R (f z)) (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
+      (Seed := Message → Fin reruns → Live s) (fun _ wit => R wit) id
+      (fun P (c : Message → Live s) first => runAt s first (P first) (c first))
+      (fun _ run => Accepted s run)
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+      (fun P first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
+        Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
+            ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
+              @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
+          sc.table.knowledgeError H512 enc512 leaf512
+            (tablePlay s.spec.dg (wire s.spec.mPts) sc sc.roundMsgs (P first) first hplan).strategy reruns) :=
+  session_knowledge_sound_family sc R f hf
+    (fun first => simulates s.spec.dg (wire s.spec.mPts) sc sc.roundMsgs first hplan (recordReads hgood htab) hleaf
+      (tapesDecode sc hleaf hretain)) reruns hK
+
 end FlockChain
