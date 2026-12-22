@@ -27,7 +27,8 @@ The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had 
 | $\hat C,\hat\tau$ | The declared circuit and the partial assignment of gate values fixed at the stage under discussion |
 | $\theta$ | Values designated at registration |
 | $\mathcal H,\mathcal C_+(w),\mathcal C_-$ | Feasible computations, permitted computations for workload $w$, and prohibited computations |
-| $\mathcal E$ | Computations admitting a common explanation |
+| $\mathcal E$ | Computations admitting a common explanation under the policy |
+| $\mathcal E^\star$ | The verifier's target set, fixed before interaction |
 
 **What ran.** The [prover program](Definitions/Computation.lean) starts with public and private inputs, registered values, prior state and randomness. It can receive external inputs, messages, fresh random bits and challenges over time. It branches on available bits. A send selects an existing bit. [Unrolling](Proofs/Unroll.lean) records each executed operation, even one whose output is never sent. An input can change which branch runs and hence the wiring of $C_P$.
 
@@ -73,22 +74,26 @@ The simulator receives only the authorized disclosure, which includes the verdic
 
 ## Composition
 
-Let $e$ contain the shared declaration, claimed values and any witnesses needed by the checks. Each relation uses only the parts it needs. [Composition](Definitions/Composition.lean) requires
+Fix the verifier's target $\mathcal E^\star$ before the prover chooses a circuit, partition or sampling design. Write $e$ for one explanation containing those choices, claimed values and witnesses. The verifier checks a message $d=\mathrm{publish}(e)$. This might disclose just a commitment. Each proof or accounting check contributes a relation $R_i$ on the same computation and explanation.
 
 $$
-\mathcal E=\{C_P\mid \exists e,\ \forall i,\ R_i(C_P,e)\}.
+\mathcal E(d)=\{C_P\in\mathcal H\mid \exists e,\ \mathrm{publish}(e)=d\ \land\ \forall i,\ R_i(C_P,e)\}.
 $$
 
-**The order of the quantifiers matters.** Suppose a memory check concerns one matrix and a computation check concerns another. Both checks could succeed without establishing that the multiplication used the matrix in memory. A common explanation must connect the two references to the same value. Any required timing of that choice belongs in the relations too.
+**Which declarations are sufficient?** [SufficientFor](Definitions/Composition.lean) asks whether $\mathcal E(d)\subseteq\mathcal E^\star$. Lean [proves](Proofs/Composition.lean) that requiring this for every message the policy allows is equivalent to $\mathcal H\cap\mathcal E\subseteq\mathcal E^\star$. Here $\mathcal E$ allows any common explanation whose message passes the policy. Choosing $\mathcal E^\star$ as the complement of $\mathcal C_-$ gives exclusion.
 
-Fix one explanation $e$ per run. For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,e)$. Count the event even if another child aborts. Let $u$ bound the probability of a positive final verdict with no matching replay. Under feasibility and exclusion, [period_sound](Proofs/Period.lean) gives
+If a partition stays private, the implication must hold for **every** partition compatible with the message and the proved claims. The proof can certify a coverage bound without revealing the partition. A deployment must separately show that permitted workloads can satisfy the checks. Refusing every declaration would satisfy the inclusion.
+
+In [one period](../verity/protocols/Verity.lean), the children are the policy, the proof and the accounting protocols in the supplied order. [Routing](Proofs/Routing.lean) locates each child's labelled output in the combined transcript. A child can move to another position without changing its local references. Its security argument still has to account for what the parties learn from the other children.
+
+Fix one explanation per run. On a positive final verdict, charge $u$ for absence of a matching replay and $\delta_0$ for disagreement between the [message actually checked](Proofs/Routing.lean) and $\mathrm{publish}(e)$. For each remaining child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,e)$. Count this event even if a sibling aborts. Under feasibility and the inclusion above, [period_sound](Proofs/Period.lean) gives
 
 $$
-\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\in\mathcal C_-\big]
-\le u+\sum_i\delta_i.
+\Pr\big[\langle P,V\rangle=1 \ \land\ C_P\notin\mathcal E^\star\big]
+\le u+\delta_0+\sum_{i\ge 1}\delta_i.
 $$
 
-On a matching replay with every relation true, $C_P\in\mathcal H\cap\mathcal E$. Exclusion rules out membership in $\mathcal C_-$. The [union bound](Proofs/Composition.lean) covers the remaining cases without an independence assumption. Lean [counts runs](Definitions/Finite.lean) with multiplicity. Dividing by the original nonzero count gives the displayed rates. If exclusion fails, the remaining overlap needs its own bound.
+The [union bound](Proofs/Composition.lean) needs no independence assumption. Lean [counts runs](Definitions/Finite.lean) with multiplicity. Divide by the original nonzero count for the displayed rates. Multiplying errors for repeated checks requires a [bound on fresh continuations](Proofs/Finite.lean) after every surviving prefix. [Padding the schedule](../evidence/Examples/Rounds/Declaration.lean) earns no additional reduction in error.
 
 ## How to read a resource claim
 
@@ -192,7 +197,7 @@ $$
 \langle P,V\rangle=1 \quad\Longrightarrow\quad S\cap M=\varnothing.
 $$
 
-If, for every history and every fixed nonempty $M$, the probability of $S\cap M=\varnothing$ is at most $\epsilon$, the [single-stage bound](Proofs/Protocols/Period.lean) on a positive verdict with $M\ne\varnothing$ is $\epsilon$ plus the probability of exceptional events. The sampling and timing premises need justification at both stages.
+If, for every history and every fixed nonempty $M$, the probability of $S\cap M=\varnothing$ is at most $\epsilon$, the [single-stage bound](Proofs/Protocols/Sampling.lean) on a positive verdict with $M\ne\varnothing$ is $\epsilon$ plus the probability of exceptional events. The sampling and timing premises need justification at both stages.
 
 ### 4. PoUW
 
@@ -233,13 +238,13 @@ except with bounded error. Specifically, the probability of $\langle P,V\rangle=
 
 **What can we count directly?** In a [four-salt example](Proofs/WORK.md#one-tile-across-four-salts), five bits of one checked product require five distinct computed gates under explicit restrictions on inputs and wiring. This lower bound counts gates in the actual circuit. The second premise above still needs an upper bound on the cost of recovering the whole trace.
 
-**Where the argument can fail.** A different unrolling is allowed for each sample pair. Within each comparison, the circuit and surviving positions have to work across the same $E$. [A counterexample](Proofs/Examples/WorkInputs.lean) has one matching position for each private input, yet no position matches across both. The bound also needs an independent justification of $c$, including all work that lies outside the tuple. The [Pearl+ proof](Proofs/WORK.md#from-the-run-commitment-to-actual-inputs) traces requested words back to earlier hash inputs or identifies a later hash that matched a fixed target. Timing, the probability of that event, attribution to $C_P$ and joint cost remain open.
+**Where the argument can fail.** A different unrolling is allowed for each sample pair. Within each comparison, the circuit and surviving positions have to work across the same $E$. [A counterexample](Proofs/Examples/Moving.lean) has one matching position for each private input, yet no position matches across both. The bound also needs an independent justification of $c$, including all work that lies outside the tuple. The [Pearl+ proof](Proofs/WORK.md#from-the-run-commitment-to-actual-inputs) traces requested words back to earlier hash inputs or identifies a later hash that matched a fixed target. Timing, the probability of that event, attribution to $C_P$ and joint cost remain open.
 
 ### 5. PoUS
 
 **How much data did the prover have to keep locally before the challenge?** In [proof of useful space](Definitions/Protocols/PoUS.lean), the [memory attester](../verity/protocols/accounting/memory/PoUS.lean) sends the prover an unpredictable address. The prover responds with the word at that address. The attester checks each response against the registered data and its deadline, then reports one bit to the verifier indicating whether every read passed.
 
-**Why time the response?** If the prover can [fetch the requested word from elsewhere](Proofs/Examples/Pebbling.lean) after seeing the address, it could start with an empty local store. The [storage bound](Proofs/Accounting/Consequences.lean) therefore depends on how much help can reach the prover between the challenge and the deadline.
+**Why time the response?** If the prover can [fetch the requested word from elsewhere](Proofs/Examples/Pebbling.lean) after seeing the address, it could start with an empty local store. The [storage bound](Proofs/Accounting/Memory.lean) therefore depends on how much help can reach the prover between the challenge and the deadline.
 
 Consider stores of $n$ words over an alphabet of size $q$. Fix the machine and prediction rule. For each store, vary the fresh address $i$ while holding the earlier history fixed. Suppose a common observation $Y$ and $i$ suffice to predict the word whenever the read succeeds by the deadline. Include in $Y$ all the help needed across the possible addresses.
 
@@ -277,7 +282,7 @@ $$
 
 Ruling out that pair rules out producing $Z$ by the deadline under those limits. Charging for a whole pass requires evidence that the relevant values occurred in the receiving block. Even a [receipt that fixes all those values given the local inputs](Proofs/Examples/Tradeoff.lean) may be much cheaper to produce.
 
-**What remains open.** The [receipt proof](Proofs/Accounting/Bandwidth.lean) requires the same receipt to support both possible openings for each store. A single successful opening supplies less evidence. To infer a rate from high-bandwidth memory (HBM) into fast local memory, isolate that link, account for other routes, charge timing and address choices, and establish the elapsed time. Repeating the argument requires a fresh accounting of the cache at each boundary.
+**What remains open.** The [receipt proof](../evidence/Proofs/Accounting/Bandwidth.lean) requires the same receipt to support both possible openings for each store. A single successful opening supplies less evidence. To infer a rate from high-bandwidth memory (HBM) into fast local memory, isolate that link, account for other routes, charge timing and address choices, and establish the elapsed time. Repeating the argument requires a fresh accounting of the cache at each boundary.
 
 ### 7. Network
 
@@ -287,7 +292,7 @@ $$
 \tau[L]=\mathrm{encode}(\hat g_1)\Vert\cdots\Vert\mathrm{encode}(\hat g_m).
 $$
 
-Read $\tau[L]$ in order, including repeated bits. The encoding uses the common declaration. An empty list requires silence. [The port argument](Proofs/Accounting/Network.lean) assumes accurate observation of that direction. Inferring all arrivals at the selected devices requires covering every incoming route. The report also needs a justified clock and a rule relating queued traffic to delivery ticks.
+Read $\tau[L]$ in order, including repeated bits. The encoding uses the common declaration. An empty list requires silence. [The port argument](../evidence/Proofs/Accounting/Network.lean) assumes accurate observation of that direction. Inferring all arrivals at the selected devices requires covering every incoming route. The report also needs a justified clock and a rule relating queued traffic to delivery ticks.
 
 ## What counts as training?
 
@@ -393,14 +398,15 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 |---|---|---|
 | What did $P$ compute? | [Unrolling and replay](Proofs/Computation.lean) for a realized program | Faithful initial information, input releases and replay coverage |
 | How do claims combine? | [Joint error bound](Proofs/Composition.lean) and [period theorem](Proofs/Period.lean) | Concrete component errors and exclusion for the chosen sets |
-| What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
+| What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Memory.lean) and a [timed receipt example](../evidence/Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
 | Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
 | Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | An implementation, error bound, disclosure model and simulator satisfying them together |
 
-Review [Definitions](Definitions/README.md) for the mathematical claims and [Properties](Properties) for statements about the implementation. [Proofs](Proofs) contains the derivations. With Lean 4.34.0, run these checks from [experimental](../README.md).
+Review [Definitions](Definitions/README.md) for the mathematical claims and [Properties](Properties) for statements about the implementation. [Proofs](Proofs) derives the general guarantees. [Proofs for concrete examples](../evidence/Proofs) use a specific store, matrix or link. With Lean 4.34.0, run these checks from [experimental](../README.md).
 
 ```sh
 bash check.sh --definitions  # Mathematical statements
-bash check.sh --accounting   # Resource accounting without workload models
-bash check.sh --proofs       # Full experimental proof audit, including training
+bash check.sh --security     # All general proofs, using only verity/ and security/
+bash check.sh --accounting   # Resource accounting with concrete examples
+bash check.sh --proofs       # General and concrete proofs, including training
 ```

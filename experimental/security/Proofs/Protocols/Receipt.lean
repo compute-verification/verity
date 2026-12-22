@@ -1,5 +1,5 @@
 import security.Properties.PoUB
-import security.Proofs.Interact
+import security.Proofs.Play
 import security.Proofs.Conjunction
 import security.Proofs.Computation
 import security.Proofs.Protocols.Commitment
@@ -85,8 +85,8 @@ theorem accepted_pass {t : RunInputs I n} {m : Rounds.History}
   obtain ⟨_,e1,_,⟨_,e2,_,rfl,rfl⟩,rfl⟩ := read
   cases Option.some.inj (e1.symm.trans h1)
   cases Option.some.inj (e2.symm.trans h2)
-  refine ⟨⟨⟨σ,s,r,q⟩,o⟩,y,z,?_,gotS,replied t ran w2 rfl h2,gotY,pos,
-    replied t ran w4 rfl h4,gotZ,?_⟩
+  refine ⟨⟨⟨σ,s,r,q⟩,o⟩,y,z,?_,gotS,replied ran w2 rfl h2,gotY,pos,
+    replied ran w4 rfl h4,gotZ,?_⟩
   · simp [Pass.read,h0,h1,h2,h3,h4]
   · simpa [Opened.args] using ok
 
@@ -96,7 +96,7 @@ theorem fixed_before_sample {t u : RunInputs I n} {m w : Rounds.History}
     {x x' : Opened} {y y' : Y} {z z' : Z} (placed : a.Placed g slot)
     (left : Program.play g a.prover t.input t.reply = .ok m)
     (right : Program.play g a.prover u.input u.reply = .ok w)
-    (same : Agree (slot 3) t u) (l : a.Run slot t m x y z) (r : a.Run slot u w x' y' z') :
+    (same : Agree (slot 3) t.input u.input t.reply u.reply) (l : a.Run slot t m x y z) (r : a.Run slot u w x' y' z') :
     x.key.store = x'.key.store ∧ x.key.seed = x'.key.seed ∧ x.key.receipt = x'.key.receipt := by
   obtain ⟨o01,o12,o23,_⟩ := ordered placed left
   have early := before left right same
@@ -122,7 +122,7 @@ theorem binds {t u : RunInputs I n} {m w : Rounds.History}
     {x x' : Opened} {y y' : Y} {z z' : Z} (placed : a.Placed g slot)
     (left : Program.play g a.prover t.input t.reply = .ok m)
     (right : Program.play g a.prover u.input u.reply = .ok w)
-    (same : Agree (slot 3) t u) (l : a.Run slot t m x y z) (r : a.Run slot u w x' y' z')
+    (same : Agree (slot 3) t.input u.input t.reply u.reply) (l : a.Run slot t m x y z) (r : a.Run slot u w x' y' z')
     (position : x.key.position = x'.key.position) :
     x.opening = x'.opening ∨
       ∃ c : a.Collision, c.key = x.key ∧ c.left = x.opening ∧ c.right = x'.opening := by

@@ -1,5 +1,5 @@
-import legacy.SPOT
-import legacy.Runtime
+import evidence.legacy.SPOT
+import evidence.legacy.Runtime
 import evidence.Constructions.Subset
 import Products
 import evidence.Constructions.Accounting.Network

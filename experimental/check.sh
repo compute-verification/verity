@@ -14,8 +14,8 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causalit
   security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute,PoUB})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Period,Causality,Interact,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network,Receipt})
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Routing,Period,Causality,Interact,Play,Models/Hardware}
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Sampling,PoUW,PoUB,Memory,Network,Receipt})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
@@ -23,63 +23,72 @@ rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
 implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
-legacy=(legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime,Laws,SharingProofs,SPOTProofs,Recursion,Attestation,PoUS,PoUB})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
-roundExamples=(evidence/Examples/Rounds/{Composition,Matrix,Period})
-executable=("${implementation[@]}" "${legacy[@]}" "${matrix[@]}" evidence/Constructions/{Recursion,Subset}
-  evidence/Examples/Matrix/Period evidence/Examples/Integrated)
-core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
-  "${claims[@]}" evidence/Examples/Agreement evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
-  security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver,Deadline} evidence/Examples/Accounting)
-training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
-examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}
-  security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}
-  security/Proofs/Examples/{Reuse,Blocks,Local,Pebbling,Tradeoff,Port,Controls,Separation,Realized}
-  security/Proofs/Examples/{Cache,Price,Choice,Exclusion,WeightCircuit,Recovery,WorkInputs,Openings})
+roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Composition,Matrix,Period,Declaration,Run})
+accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
+  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory,Deadline})
+training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
+examples=(security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving,Openings})
+measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
+  evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
+  evidence/Examples/Accounting)
+studies=(evidence/Examples/{RoPE,Projection,Rotation}
+  evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
+  evidence/Proofs/Examples/{Declaration,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs,Placed})
+executable=()
 case "${1:-}" in
+  --definitions)
+    modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
+    files=("${basis[@]/%/.lean}" security/Definitions/**/*.lean)
+    ;;
   --core|--rounds)
     modules=("${implementation[@]}")
     files=(verity/**/*.lean)
     if [[ "$1" == --rounds ]]; then
-      modules+=("${matrix[@]}" "${roundExamples[@]}")
+      modules+=("${roundExamples[@]}")
       files+=("${matrix[@]/%/.lean}" evidence/Examples/Rounds/*.lean)
+      executable=("${modules[@]}")
     fi
     ;;
-  --definitions)
-    modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
-    files=("${basis[@]/%/.lean}" security/Definitions/*.lean security/Definitions/*/*.lean)
-    ;;
-  --security|--review)
+  --review|--security)
     modules=("${implementation[@]}" "${claims[@]}" "${workloads[@]}")
-    files=(verity/**/*.lean security/Definitions/*.lean security/Definitions/*/*.lean
-      security/Properties/*.lean security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
+    files=(verity/**/*.lean security/Definitions/**/*.lean security/Properties/*.lean
+      security/Proofs/*.lean security/Proofs/{Models,Protocols}/*.lean)
+    if [[ "$1" == --security ]]; then
+      modules+=("${accounting[@]}" "${training[@]}" "${examples[@]}")
+      files=(verity/**/*.lean security/**/*.lean)
+    fi
     ;;
   --accounting|--proofs|"")
-    modules=("${core[@]}")
-    files=(verity/**/*.lean legacy/*.lean evidence/Examples/Rounds/*.lean evidence/Constructions/*.lean
-      evidence/Constructions/Flock/{Frames,Protocol,Properties,Proofs}.lean
-      evidence/Examples/Matrix/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
+    modules=("${implementation[@]}" "${claims[@]}" "${accounting[@]}" "${roundExamples[@]}"
+      evidence/Constructions/Subset "${measurements[@]}")
+    files=(verity/**/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/*.lean security/Proofs/*.lean
-      security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean
-      security/Proofs/Accounting/{,Compute/}*.lean)
-    if [[ "${1:-}" == --accounting ]]; then
-      files+=(evidence/Examples/{Integrated,Exchange,SPOT,Agreement,Accounting}.lean)
-    else
-      modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}")
-      files+=(security/Definitions/Models/{Inference,Training,Enwik8}.lean security/Proofs/Models/Training.lean
-        security/Proofs/{Training,Examples}/*.lean evidence/Examples/*.lean)
+      security/Proofs/Models/Hardware.lean security/Proofs/Protocols/*.lean security/Proofs/Accounting/**/*.lean
+      evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
+      evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
+    if [[ "${1:-}" != --accounting ]]; then
+      modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}" "${studies[@]}")
+      files=(verity/**/*.lean security/**/*.lean evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
+        evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
     fi
+    if [[ $# == 0 ]]; then executable=("${implementation[@]}" "${roundExamples[@]}"); fi
+    ;;
+  --legacy)
+    executable=("${implementation[@]}" "${matrix[@]}"
+      evidence/legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime,Laws,SharingProofs,SPOTProofs,Recursion,Attestation,PoUS,PoUB}
+      evidence/legacy/Constructions/Recursion evidence/legacy/Examples/{Matrix/Period,Integrated})
+    modules=("${executable[@]}" "${claims[@]}" evidence/legacy/Constructions/Flock/{Protocol,Properties,Proofs}
+      evidence/legacy/Examples/{Exchange,SPOT,Shared,Composition})
+    files=(verity/**/*.lean "${matrix[@]/%/.lean}" "${claims[@]/%/.lean}" evidence/legacy/**/*.lean)
     ;;
   *) echo "Unknown check: $1" >&2; exit 2 ;;
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()
 declare -A native=()
-if [[ $# == 0 ]]; then
-  for f in "${executable[@]}"; do native[$f]=1; done
-fi
+for f in "${executable[@]}"; do native[$f]=1; done
 for f in "${modules[@]}"; do
   mkdir -p "$work/$(dirname "$f")"
   emit=()
@@ -123,22 +132,23 @@ END
 if [[ "${1:-}" == --core || "${1:-}" == --rounds ]]; then
   LEAN_NUM_THREADS=1 leanchecker -v verity
   if [[ "$1" == --rounds ]]; then LEAN_NUM_THREADS=1 leanchecker -v evidence.Examples.Rounds; fi
-  exit 0
 fi
 if [[ "${1:-}" == --definitions || "${1:-}" == --review || "${1:-}" == --accounting || "${1:-}" == --security ]]; then exit 0; fi
-for f in evidence/{adaptive,scaling}.lean; do
-  lean -j1 -DwarningAsError=true --stdin < "$f"
-done
-if [[ "${TRAINING_PAGE:-0}" == 1 ]]; then
-  node evidence/check-training.cjs
-  lean -j1 -DwarningAsError=true --stdin < evidence/weights.lean > "$work/weights.json"
-  cmp evidence/weights.json "$work/weights.json"
-  python3 evidence/check-weights.py < "$work/weights.json"
+if [[ $# == 0 || "$1" == --proofs ]]; then
+  for f in evidence/{adaptive,scaling}.lean; do
+    lean -j1 -DwarningAsError=true --stdin < "$f"
+  done
+  if [[ "${TRAINING_PAGE:-0}" == 1 ]]; then
+    node evidence/check-training.cjs
+    lean -j1 -DwarningAsError=true --stdin < evidence/weights.lean > "$work/weights.json"
+    cmp evidence/weights.json "$work/weights.json"
+    python3 evidence/check-weights.py < "$work/weights.json"
+  fi
 fi
-if [[ "${1:-}" == --proofs ]]; then exit 0; fi
+if [[ "${#sources[@]}" == 0 ]]; then exit 0; fi
 
 # Check the fixed memory challenges through the same party loop.
-lean -j1 -DwarningAsError=true --stdin < evidence/memory.lean
+if [[ $# == 0 ]]; then lean -j1 -DwarningAsError=true --stdin < evidence/memory.lean; fi
 
 # Exercise full periods with Lean's compiled runtime.
 leanc -O1 -o "$work/period" "${sources[@]}"

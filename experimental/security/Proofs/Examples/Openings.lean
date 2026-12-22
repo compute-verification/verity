@@ -1,7 +1,6 @@
 import security.Proofs.Accounting.Deadline
 import security.Proofs.Accounting.Memory
 import security.Proofs.Examples.Pebbling
-import evidence.Examples.Agreement
 
 /-! A two-bit store under Core's `poub`, run by Core's runtime, and the
     premises of the pass theorems that cannot be removed. -/
@@ -133,7 +132,7 @@ theorem binding : Commitment.Binding (pass false).opens := by
 theorem collides :
     let t := inputs (true,true) false false 1 [true,true] [true]
     let u := inputs (true,true) false false 1 [true,true] [false]
-    Agree 3 t u ∧ (∃ m, (pass true).Accepts (closed true) id t m) ∧
+    Agree 3 t.input u.input t.reply u.reply ∧ (∃ m, (pass true).Accepts (closed true) id t m) ∧
       (∃ m, (pass true).Accepts (closed true) id u m) ∧
       ¬Commitment.Binding (pass true).opens := by
   refine ⟨fun i lt => ⟨?_,fun _ => rfl⟩,⟨_,rfl,rfl⟩,⟨_,rfl,rfl⟩,fun h => ?_⟩
@@ -228,56 +227,3 @@ theorem unmeasured_window :
     decide
 
 end Verity.Example.SharedWork
-
-namespace Rounds.Examples.Matrix
-open Verity Verity.Matrix Verity.Properties.PoUB
-
-/-- The pass Core's four-party period runs. -/
-def pass : Pass Input Store.Data (Bits 1) (Nat × Nat × Nat) where
-  prover := "P"
-  attester := "A"
-  verifier := "V"
-  witness := .witness
-  seed := .seed
-  sample := .position
-  measurement := .pass
-  receipt := fun x s => do return List.ofFn (Store.receipts x (← unpack 8 s)).get
-  position := fun q _ _ => some (List.ofFn q)
-  opening := fun x s q => do
-    let i := Store.plan (← unpack 8 s) (Store.position (← unpack 1 q))
-    return List.ofFn (Store.opening x i).get
-  check := fun times => onStatement readStore (checkPass times)
-
-def slot : Nat → Nat
-  | 0 => 5 | 1 => 14 | 2 => 20 | 3 => 25 | 4 => 27 | 5 => 29 | _ => 31
-
-set_option maxRecDepth 4096 in
-/-- Core's compiled period holds the pass at these rounds, so every
-    theorem about a placed pass applies to its verdict. -/
-theorem period_holds_pass : pass.Placed direct slot := by
-  intro j r h
-  match j with
-  | 0 | 1 | 2 | 3 | 4 | 5 => cases Option.some.inj h; exact ⟨_,by with_unfolding_all rfl⟩
-  | _+6 => simp [Pass.rounds,Rounds.poub] at h
-
-set_option maxRecDepth 2048 in
-/-- A positive verdict of Core's period, against any prover program and
-    replies, is an accepted pass with its seed, position and measurement
-    drawn by the attester at rounds 14, 25 and 29. -/
-theorem period_pass {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool)
-    (P : Program Op n) (t : Properties.RunInputs Input n)
-    (yes : (Properties.observe eval direct "P" "V" 0 P t).verdict = some true) :
-    ∃ m x y z, pass.Run slot t m x y z := by
-  obtain ⟨j,m,atDecision,ran,one⟩ := Properties.positive eval P t yes
-  have pos : Properties.decision direct "P" "V" 0 = some 36 := by with_unfolding_all rfl
-  obtain rfl : j = 36 := Option.some.inj (atDecision.symm.trans pos)
-  have v : ("V" : Party) ≠ "P" := by decide
-  have top := Properties.conjuncts t ran v (ids := [1,8,11,21,24,35]) (label := true)
-    (by with_unfolding_all rfl) one
-  have memoryOk := Properties.conjuncts t ran v (ids := [31,33,34]) (label := false)
-    (by with_unfolding_all rfl) (top 35 (by decide))
-  obtain ⟨x,y,z,run⟩ := accepted_pass period_holds_pass (by decide) v
-    ⟨ran,memoryOk 31 (by decide)⟩
-  exact ⟨m,x,y,z,run⟩
-
-end Rounds.Examples.Matrix
