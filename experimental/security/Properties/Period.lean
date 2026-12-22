@@ -68,7 +68,7 @@ def AtPeriod {Workload Input Seed Auditor Info View : Type} {Dist : Type → Typ
   let run := fun P x r => observe eval a p v i P (inputs P x r)
   Security.Secure (consistent feasible) (fun w => witnessed (permitted w)) (consistent prohibited)
     valid (fun P x r => (run P x r).verdict = some true) (fun P x r => (run P x r).actual)
-    implements (fun e => hits runs e ≤ δ) (fun e => hits runs e ≤ η)
+    implements (fun event => hits runs event ≤ δ) (fun event => hits runs event ≤ η)
     real disclose efficient close
 
 end Verity.Properties

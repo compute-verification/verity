@@ -57,79 +57,49 @@ theorem recorded (a : Rounds.Protocol I) (p v : Party) (i : Nat)
       obtain ⟨h,path,eq⟩ := replayed eval P t selected ran known
       exact ⟨m,j,h,path,rfl,by simp [observe,selected,ran],eq⟩
 
-/-- Bound all positive verdicts on prohibited computations. A positive
-    with no replay is charged once, separately from the component errors.
-    Every component uses one explanation and the original list of runs. -/
-theorem sound_at_period {Seed J D : Type}
-    (runs : List Seed) (run : Seed → Observation Op)
-    (explain : Seed → D) (checks : List J)
-    (claim : J → Computation Op → D → Prop) (error : J → Nat)
-    (feasible prohibited : Computation Op → Prop) (missing : Nat)
-    (fits : ∀ r, consistent feasible (run r).actual)
-    (unmatched : hits runs (fun r => (run r).verdict = some true ∧
-      (run r).actual = none) ≤ missing)
-    (miss : ∀ j ∈ checks, hits runs (fun r => (run r).verdict = some true ∧
-      ¬ consistent (fun c => claim j c (explain r)) (run r).actual) ≤ error j)
-    (exclude : ∀ c, feasible c → enforced (fun x d => ∀ j ∈ checks, claim j x d) c →
-      ¬prohibited c) :
-    Sound (fun r => (run r).verdict = some true) (fun r => (run r).actual)
-      (consistent prohibited) (fun e => hits runs e ≤ missing + (checks.map error).sum) := by
-  have bound := composition runs (fun r => (run r).verdict = some true)
-    (fun r => (run r).actual) explain checks
-    (fun j h d => consistent (fun c => claim j c d) h) error
-    (consistent feasible) (witnessed prohibited) fits miss (by
-      rintro o ok ⟨d,all⟩ ⟨c,h,bad⟩
-      exact exclude c (ok c h) ⟨d,fun j mem => all j mem c h⟩ bad)
-  refine Nat.le_trans (hits.split runs ?_) (Nat.add_le_add unmatched bound)
-  intro r yes
-  cases eq : (run r).actual with
-  | none => exact .inl ⟨yes.1,rfl⟩
-  | some c => exact .inr ⟨yes.1,c,eq,yes.2 c eq⟩
-
-/-- One target for all prover choices. The verifier checks a public
-    message. An explanation can include private choices. Charge failure
-    to match that message at index zero, then the proof and accounting
-    errors at their own outputs, including runs where a sibling aborts. -/
-theorem period_sound {Seed E : Type} (p v : Party)
+/-- The declaration d comes from the same history as every child verdict.
+    Each child pays for its own positive verdict with a false claim, even
+    when a sibling aborts. Policy must suffice for every d it permits. -/
+theorem period_sound {Seed : Type} (p v : Party)
     (declaration : Rounds.Protocol I) (policy : Rounds.Message → Bool)
     (proof : Rounds.Protocol I) (accounting : List (Rounds.Protocol I))
-    {g a : Rounds.Protocol I}
-    (children : Rounds.checks v declaration policy proof accounting = .ok g)
+    {a : Rounds.Protocol I}
     (built : Rounds.period v declaration policy proof accounting = .ok a)
     (P : Program Op n) (runs : List Seed) (inputs : Seed → RunInputs I n)
-    (explain : Seed → E) (publish : E → Rounds.Message)
-    (claim : Nat → Computation Op → E → Prop)
+    (claim : Nat → Computation Op → Rounds.Message → Prop)
     (error : Nat → Nat) (feasible target : Computation Op → Prop) (missing : Nat) :
     let run := fun r => observe eval a p v 0 P (inputs r)
     let parts := Rounds.components v policy proof accounting
     let ids := (List.range (proof :: accounting).length).map Nat.succ
-    let played := fun r m => Program.play a p (inputs r).input (inputs r).reply = .ok m
-    let child := fun i r => ∃ m g, played r m ∧ parts[i]? = some g ∧ ∀ j ∈ g.outputs,
-          m[Rounds.route declaration parts i (1+j)]?.join = some [true]
+    let child := fun (i : Nat) (m : Rounds.History) => ∃ g, parts[i]? = some g ∧
+      ∀ j ∈ g.outputs, m[Rounds.route declaration parts i (1+j)]?.join = some [true]
+    let one := fun i r c d => ∃ m,
+      Program.play a p (inputs r).input (inputs r).reply = .ok m ∧
+      (run r).actual = some c ∧ m[declaration.plug 1 0]?.join = some d ∧
+      child i m
     (∀ r, consistent feasible (run r).actual) →
     hits runs (fun r => (run r).verdict = some true ∧ (run r).actual = none) ≤ missing →
-    hits runs (fun r => (run r).verdict = some true ∧ ∃ m, played r m ∧
-      m[declaration.plug 1 0]?.join ≠ some (publish (explain r))) ≤ error 0 →
-    (∀ i ∈ ids, hits runs (fun r => child i r ∧
-      ¬consistent (fun c => claim i c (explain r)) (run r).actual) ≤ error i) →
-    (∀ d, policy d = true → SufficientFor feasible target publish
-      (fun x e => ∀ i ∈ ids, claim i x e) d) →
+    (∀ i ∈ ids, hits runs (fun r => ∃ c d, one i r c d ∧ ¬claim i c d) ≤ error i) →
+    (∀ d, policy d = true → SufficientFor feasible target
+      (fun c msg => ∀ i ∈ ids, claim i c msg) d) →
     Sound (fun r => (run r).verdict = some true) (fun r => (run r).actual)
-      (consistent (fun c => ¬target c)) (fun e => hits runs e ≤ missing + (error 0 + (ids.map error).sum)) := by
-  intro run parts ids played child fits unmatched mismatch fail sufficient
+      (consistent (fun c => ¬target c))
+      (fun event => hits runs event ≤ missing + (ids.map error).sum) := by
+  intro run parts ids child one fits unmatched fail sufficient
   unfold Rounds.period at built
-  rw [children] at built
-  have joined : g.conjunction v = .ok a := built
-  let checks := fun (i : Nat) c e => if i = 0 then policy (publish e) = true else claim i c e
-  have nonzero (i) (hi : i ∈ ids) : i ≠ 0 := by
-    obtain ⟨j,_,rfl⟩ := List.mem_map.mp hi
-    exact Nat.succ_ne_zero j
-  apply sound_at_period runs run explain (0 :: ids) checks error feasible (fun c => ¬target c)
-    missing fits unmatched
-  · intro i hi
-    rcases List.mem_cons.mp hi with rfl | mem
-    · refine Nat.le_trans (hits.mono runs ?_) mismatch
-      intro r bad
+  cases children : Rounds.checks v declaration policy proof accounting with
+  | error => rw [children] at built; contradiction
+  | ok g =>
+    rw [children] at built
+    have joined : g.conjunction v = .ok a := built
+    have bound := composition runs ids one claim error (fun d => policy d = true)
+      feasible target sufficient fail
+    refine Nat.le_trans (hits.split runs ?_) (Nat.add_le_add unmatched bound)
+    intro r bad
+    cases actual : (run r).actual with
+    | none => exact .inl ⟨bad.1,rfl⟩
+    | some c =>
+      apply Or.inr
       obtain ⟨m,ran,agree⟩ := children_true children joined eval P (inputs r) bad.1
       have other : v ≠ p := by
         obtain ⟨_,_,which,_⟩ := positive eval P (inputs r) bad.1
@@ -139,64 +109,41 @@ theorem period_sound {Seed E : Type} (p v : Party)
       have atPolicy := agree (k := 0) (g := [Rounds.verdict v [0] (fun xs => xs.head?.any policy)])
         rfl 0 (by simp [Rounds.Protocol.outputs,Rounds.verdict])
       obtain ⟨d,read,ok⟩ := policy_true children joined (inputs r) ran other atPolicy
-      refine ⟨bad.1,m,ran,fun eq => bad.2 fun _ _ => ?_⟩
-      change policy (publish (explain r)) = true
-      rw [← Option.some.inj (read.symm.trans eq),ok]
-    · refine Nat.le_trans (hits.mono runs ?_) (fail i mem)
-      intro r bad
-      obtain ⟨m,ran,agree⟩ := children_true children joined eval P (inputs r) bad.1
+      refine ⟨c,d,fits r c actual,ok,?_,bad.2 c actual⟩
+      intro i mem
       have lt : i < parts.length := by
         obtain ⟨j,hj,rfl⟩ := List.mem_map.mp mem
         simpa [parts,Rounds.components] using List.mem_range.mp hj
-      refine ⟨⟨m,parts[i],ran,List.getElem?_eq_getElem lt,agree (List.getElem?_eq_getElem lt)⟩,?_⟩
-      simpa only [checks,ite_eq_right (nonzero i mem)] using bad.2
-  · rintro c fitsC ⟨e,all⟩ bad
-    apply bad
-    apply (sufficient_iff feasible target publish (fun x e => ∀ i ∈ ids, claim i x e)
-      (fun d => policy d = true)).mpr sufficient c fitsC
-    refine ⟨e,all 0 (by simp),fun i mem => ?_⟩
-    simpa only [checks,ite_eq_right (nonzero i mem)] using all i (List.mem_cons_of_mem _ mem)
+      exact ⟨m,ran,actual,read,parts[i],List.getElem?_eq_getElem lt,
+        agree (List.getElem?_eq_getElem lt)⟩
 
 /-- Fix one prover and one schedule. W indexes the comparison family.
     Runs carry the verifier weights and may repeat indices. Even a
-    single successful explanation must supply one decoder on all of E.
+    single positive verdict must supply one decoder on all of E.
     This cross-input step is an explicit obligation of the construction. -/
-theorem family_bound {W J D B : Type} {width : Nat}
+theorem family_bound {W B : Type} {width : Nat}
     (a : Rounds.Protocol I) (p v : Party) (i : Nat)
     (P : Program Op n) (inputs : W → RunInputs I n) (runs : List W)
     (E : W → Prop) (X : W → B → Bool)
     (target : (W → Option (Computation Op)) → W → Bits width)
     (work bits : Nat) (prohibited : (W → Option (Computation Op)) → Prop)
-    (feasible : Computation Op → Prop)
-    (explain : W → D) (checks : List J)
-    (claim : J → Computation Op → D → Prop) (error : J → Nat) (missing : Nat) :
+    (guarantee : Computation Op → Prop) (δ : Nat) :
     let run := fun w => observe eval a p v i P (inputs w)
     let family := fun w => (run w).actual
-    (∀ w, consistent feasible (family w)) →
-    hits runs (fun w => (run w).verdict = some true ∧ family w = none) ≤ missing →
-    (∀ j ∈ checks, hits runs (fun w => (run w).verdict = some true ∧
-      ¬ consistent (fun c => claim j c (explain w)) (family w)) ≤ error j) →
-    (∀ w c, (run w).verdict = some true → family w = some c → feasible c →
-      (∀ j ∈ checks, claim j c (explain w)) →
+    Sound (fun w => (run w).verdict = some true) family
+      (consistent (fun c => ¬guarantee c)) (fun event => hits runs event ≤ δ) →
+    (∀ w c, (run w).verdict = some true → family w = some c → guarantee c →
       X ⟶[eval, E, work, bits] target family) →
     (prohibited family → (X ↛[eval, E, work, bits] target family)) →
-    hits runs (fun w => (run w).verdict = some true ∧ prohibited family)
-      ≤ missing + (checks.map error).sum := by
-  intro run family fits unmatched miss recover hard
-  have failures := joint runs (fun w => (run w).verdict = some true) checks
-    (fun j w => consistent (fun c => claim j c (explain w)) (family w)) error miss
-  refine Nat.le_trans (hits.split runs ?_) (Nat.add_le_add unmatched failures)
+    hits runs (fun w => (run w).verdict = some true ∧ prohibited family) ≤ δ := by
+  intro run family bound recover hard
+  refine Nat.le_trans (hits.mono runs ?_) bound
   intro w bad
-  cases eq : family w with
-  | none => exact .inl ⟨bad.1,rfl⟩
-  | some c =>
-    refine .inr ⟨bad.1,fun all => ?_⟩
-    have cheap := recover w c bad.1 eq (fits w c eq) (fun j mem => all j mem c rfl)
-    exact hard bad.2 cheap
+  exact ⟨bad.1,fun c matchRun ok => hard bad.2 (recover w c bad.1 matchRun ok)⟩
 
-/-- Instantiate all three goals on the same schedule. Component bounds,
-    exclusion, honest execution and privacy are explicit premises. -/
-theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
+/-- Supply period_sound for each feasible prover and input. Usefulness
+    and privacy must hold for the same honest implementation. -/
+theorem secure_at_period {Workload Input Seed Auditor Info View : Type}
     {Dist : Type → Type} [Bind Dist]
     (a : Rounds.Protocol I) (p v : Party) (i : Nat)
     (runs : List Seed) (inputs : Program Op n → Input → Seed → RunInputs I n)
@@ -206,30 +153,28 @@ theorem secure_at_period {Workload Input Seed Auditor Info View J D : Type}
     (real : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist View)
     (disclose : (Workload → Program Op n) → Auditor → ((w : Workload) × {x // valid w x}) → Dist Info)
     (efficient : (Info → Dist View) → Prop) (close : Dist View → Dist View → Prop)
-    (explain : Program Op n → Input → Seed → D) (checks : List J)
-    (claim : J → Computation Op → D → Prop) (error : J → Nat) (missing η : Nat)
+    (target : Computation Op → Prop) (δ η : Nat)
     (disjoint : ∀ w c, permitted w c → ¬prohibited c)
-    (exclude : ∀ c, feasible c → enforced (fun x d => ∀ j ∈ checks, claim j x d) c →
-      ¬prohibited c)
+    (exclude : ∀ c, feasible c → target c → ¬prohibited c)
     (honest : Workload → Program Op n) (implementation : ∀ w, implements w (honest w))
     (privacy : Private (real honest) (disclose honest) efficient close) :
     let run := fun P x r => observe eval a p v i P (inputs P x r)
     let fits := fun P x => ∀ r, consistent feasible (run P x r).actual
-    (∀ P x, fits P x → hits runs (fun r => (run P x r).verdict = some true ∧
-      (run P x r).actual = none) ≤ missing) →
-    (∀ P x, fits P x → ∀ j ∈ checks, hits runs (fun r => (run P x r).verdict = some true ∧
-      ¬ consistent (fun c => claim j c (explain P x r)) (run P x r).actual) ≤ error j) →
+    (∀ P x, fits P x → Sound (fun r => (run P x r).verdict = some true)
+      (fun r => (run P x r).actual) (consistent (fun c => ¬target c))
+      (fun event => hits runs event ≤ δ)) →
     (∀ w x, valid w x → fits (honest w) x ∧ hits runs (fun r =>
       ¬ ((run (honest w) x r).verdict = some true ∧
         witnessed (permitted w) (run (honest w) x r).actual)) ≤ η) →
     AtPeriod eval a p v i runs inputs feasible permitted prohibited valid implements
-      (missing + (checks.map error).sum) η real disclose efficient close := by
-  intro run fits unmatched miss useful
+      δ η real disclose efficient close := by
+  intro run fits bound useful
   refine ⟨?_,?_,honest,fun w => ⟨implementation w,useful w⟩,privacy⟩
   · rintro w o ⟨c,h,allowed⟩ bad
     exact disjoint w c allowed (bad c h)
   · intro P x ok
-    exact sound_at_period runs (run P x) (explain P x) checks claim error
-      feasible prohibited missing ok (unmatched P x ok) (miss P x ok) exclude
+    refine Nat.le_trans (hits.mono runs ?_) (bound P x ok)
+    intro r bad
+    exact ⟨bad.1,fun c h meets => exclude c (ok r c h) meets (bad.2 c h)⟩
 
 end Verity.Properties

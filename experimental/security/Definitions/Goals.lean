@@ -6,9 +6,9 @@ set_option autoImplicit false
 namespace Verity.Security
 variable {Run C : Type}
 
-/-- All requirements on a computation use one common explanation. -/
-def enforced {Evidence : Type} (requirements : C → Evidence → Prop) (c : C) :=
-  ∃ e, requirements c e
+/-- A computation satisfies all requirements for at least one statement d. -/
+def enforced {D : Type} (requirements : C → D → Prop) (c : C) :=
+  ∃ d, requirements c d
 
 /-- Bound the joint event ⟨P,V⟩ = 1 and actual computation in 𝒞₋. -/
 def Sound (one : Run → Prop) (actual : Run → C) (prohibited : C → Prop)

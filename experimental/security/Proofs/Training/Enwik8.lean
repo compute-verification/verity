@@ -89,17 +89,15 @@ theorem excludes (hard : s.conjecture)
   exact Nat.not_lt_of_ge (Nat.le_trans h
     (Nat.add_le_add (Nat.mul_le_mul_left den loss) (Nat.mul_le_mul_left (r*2) cap))) gap
 
-/-- Each run selects a whole learner. All component relations share one
-    explanation. Accounting must supply a comparison learner on the same
-    study, with one wiring over all starts. The runs may repeat. -/
-theorem sound {Seed J D : Type} (hard : s.conjecture)
+/-- Apply the verifier's guarantee to whole learners. The comparison
+    learner must work on the same study, with one wiring over all starts.
+    The transfer introduces no further error. -/
+theorem sound {Seed : Type} (hard : s.conjecture)
     (gap : den * L + r * 2 * num < den * floor)
     (runs : List Seed) (one : Seed → Prop) (actual : Seed → A)
-    (explain : Seed → D) (checks : List J) (claim : J → A → D → Prop)
-    (error : J → Nat) (feasible : A → Prop) (fits : ∀ w, feasible (actual w))
-    (fail : ∀ j ∈ checks, hits runs (fun w => one w ∧
-      ¬claim j (actual w) (explain w)) ≤ error j)
-    (transfer : ∀ a, feasible a → enforced (fun x e => ∀ j ∈ checks, claim j x e) a →
+    (feasible target : A → Prop) (fits : ∀ w, feasible (actual w))
+    (δ : Nat) (bound : Sound one actual (fun a => ¬target a) (fun event => hits runs event ≤ δ))
+    (transfer : ∀ a, feasible a → target a →
       (s.code a).computedGates.length ≤ limit →
       ∃ (d : A) (m : Nat) (block : (s.code d).Gate → Fin m)
         (reg : (s.code d).Gate → Bool) (miss : Fin m → Nat),
@@ -110,12 +108,14 @@ theorem sound {Seed J D : Type} (hard : s.conjecture)
         ((List.finRange m).map miss).sum ≤ L ∧
         ∀ U, Joint s.eval (fun _ => True) s.given (s.code d) (s.inputs d)
           budget 1 2 U → Packed (s.code d) block (s.ports d) U r miss) :
-    Sound one actual (s.prohibited limit) (fun event => hits runs event ≤ (checks.map error).sum) := by
-  apply composition runs one actual explain checks claim error feasible _ fits fail
-  rintro a ha evidence ⟨cheap,pass⟩
-  obtain ⟨d,_,block,reg,miss,preserve,small,cap,loss,packed⟩ := transfer a ha evidence cheap
+    Sound one actual (s.prohibited limit) (fun event => hits runs event ≤ δ) := by
+  refine Nat.le_trans (hits.mono runs ?_) bound
+  rintro w ⟨yes,cheap,pass⟩
+  refine ⟨yes,fun meets => ?_⟩
+  obtain ⟨d,_,block,reg,miss,preserve,small,cap,loss,packed⟩ :=
+    transfer (actual w) (fits w) meets cheap
   apply s.excludes hard gap d block reg small cap miss loss packed
-  have same : s.train d ∘ s.starts = s.train a ∘ s.starts := funext preserve
+  have same : s.train d ∘ s.starts = s.train (actual w) ∘ s.starts := funext preserve
   unfold passes reaches
   rw [same]
   exact pass
