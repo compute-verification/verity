@@ -1,7 +1,9 @@
 import security.Proofs.Finite
 
 /-! Counts over lists of runs, beside `Proofs/Finite.lean`: sums, pairs of
-    runs counted by either component, and Cauchy–Schwarz. -/
+    runs counted by either component, and Cauchy–Schwarz. This package
+    builds without Mathlib, so `sum_le`, `sum_add` and `sum_const` are
+    proved here although Mathlib has them. -/
 set_option autoImplicit false
 namespace Verity
 variable {A C I R : Type}
@@ -85,6 +87,14 @@ theorem zero (runs : List R) {event : R → Prop} (never : ∀ w ∈ runs, ¬eve
 
 theorem all (runs : List R) {event : R → Prop} (always : ∀ w ∈ runs, event w) : hits runs event = runs.length :=
   List.countP_eq_length.mpr fun w mem => by simpa using always w mem
+
+/-- A probability bound as a count. If the event has rate at most
+    `num / den` over the listed runs, it holds on at most that share of
+    them, rounded down. A bound over a finite uniform space reads so over
+    any list that enumerates the space with equal multiplicity. -/
+theorem of_rate (runs : List R) {event : R → Prop} {num den : Nat} (positive : 0 < den)
+    (rate : hits runs event * den ≤ num * runs.length) : hits runs event ≤ num * runs.length / den :=
+  (Nat.le_div_iff_mul_le positive).mpr rate
 
 theorem flatMap (l : List I) (f : I → List R) (event : R → Prop) :
     hits (l.flatMap f) event = (l.map fun i => hits (f i) event).sum := by

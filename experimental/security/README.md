@@ -191,13 +191,17 @@ The base argument proves circuit satisfiability. To use the result across blocks
 
 If the stage-two blocks partition a stage-one block, [Lean proves](Proofs/Protocols/SPOT.lean) that the parent is locally correct exactly when the additional values can be chosen to make every child locally correct. An incorrect parent forces at least one incorrect child even if the prover chooses the new values after the first challenge. A missing parent value must stay missing or cause rejection.
 
-**What sampling adds.** At either stage let $M$ be the set of incorrect blocks fixed before that stage's challenge. The sampling design specifies a distribution on subsets $S$ of the eligible blocks, conditional on the history so far. For the last stage, outside the binding and argument errors,
+**What does the verifier need from sampling?** Fix the declaration, partition, sampling design and stage-one inputs and outputs before issuing the first challenge. Let $M$ be the set of incorrect stage-one blocks. The protocol using SPOT specifies which sets $M$ are **harmful**. For instance, compute accounting asks whether too few candidate bits still have locally correct prerequisites.
+
+A [sampling design](../verity/protocols/proof/Sampling.lean) specifies two finite lists of challenge values. Choose an entry from each list independently and uniformly. Repeating an entry gives it more probability. The first challenge $a$ selects a set of parents. The second challenge $r$ selects a set $S_b(a,r)$ of children of each selected parent $b$. The same $r$ can correlate these selections.
+
+For each selected parent let $K_b(a)$ be its incorrect children. Their identities can depend on $a$. They must be fixed before $r$, and $K_b(a)$ must be nonempty whenever $b\in M$. The design has [coverage](Definitions/Protocols/SPOT.lean) at error $\epsilon$ if for every harmful $M$ and **every** such choice of incorrect children,
 
 $$
-\langle P,V\rangle=1 \quad\Longrightarrow\quad S\cap M=\varnothing.
+\Pr_{a,r}\!\left[\forall b\text{ selected by }a,\quad S_b(a,r)\cap K_b(a)=\varnothing\right]\le\epsilon.
 $$
 
-If, for every history and every fixed nonempty $M$, the probability of $S\cap M=\varnothing$ is at most $\epsilon$, the [single-stage bound](Proofs/Protocols/Sampling.lean) on a positive verdict with $M\ne\varnothing$ is $\epsilon$ plus the probability of exceptional events. The sampling and timing premises need justification at both stages.
+[The two-stage theorem](Proofs/Protocols/SPOT.lean) bounds the probability of $\langle P,V\rangle=1$ with harmful $M$ by $\epsilon$ plus the probability of exceptional events. It uses the partition, consistent reuse of inputs and outputs, and the implication from a positive verdict to local correctness of every sampled child outside those events. All challenge pairs count, including aborts. If the prover chooses the design privately, the verifier still needs evidence of coverage for **the design actually used**, under the same public error limit.
 
 ### 4. PoUW
 
@@ -217,9 +221,19 @@ $$
 
 This set appears only in the analysis. A shared prerequisite can affect many positions. Several incorrect prerequisites of one position remove it only once.
 
-**What SPOT contributes.** The [public target](../verity/protocols/accounting/compute/Compute.lean) requires at least $m$ survivors. The first challenge chooses a uniform position and selects all its prerequisite blocks. Each has $d$ stage-two blocks. After the prover commits to their inputs and outputs, a second challenge chooses one uniform index from $1$ to $d$ in common across the selected blocks.
+**What counts as harm?** The [public target](../verity/protocols/accounting/compute/Compute.lean) specifies a minimum $m$ and a sampling error limit $\epsilon$. Here $M$ is [harmful](Properties/Compute.lean) exactly when $|J(M)|<m$.
 
-If fewer than $m$ positions survive, at least $n-m+1$ positions are lost. For each lost position, some prerequisite has an incorrect stage-two block. At most $nd-(n-m+1)$ of the $nd$ sample pairs can therefore avoid detection. The [coverage proof](Proofs/Accounting/Compute/Sampling.lean) requires fixed stage-one commitments, consistent reuse of inputs and outputs, the stated sampling design and a sound argument for the sampled blocks.
+**How does the verifier check coverage?** One [sufficient test](Proofs/Accounting/Compute/Sampling.lean) chooses a uniform position $i$ and selects all its prerequisites. Among their children, let $q_i$ be the smallest number of second challenges that select any one child. Selecting the same child twice on one challenge counts once. If position $i$ is lost, [at least $q_i$ pairs detect an incorrect child](Proofs/Protocols/Sampling.lean).
+
+With $d$ second challenges and $q_{(1)}\le\cdots\le q_{(n)}$, the verifier checks
+
+$$
+nd-\sum_{j=1}^{n-m+1} q_{(j)} \;\le\; \lfloor \epsilon nd\rfloor.
+$$
+
+Harm requires losing at least $n-m+1$ positions. The sum counts detections for the hardest ones to detect. With one uniform child out of $d$ for every prerequisite, each $q_i=1$.
+
+**How tight is this test?** Suppose four positions all require the same block, with one child, and three positions must survive. The formula allows two of four samples to go undetected. In fact either all four positions survive or all four are lost. Every sample checks the same child, so the sampling error is zero. [Other designs](../evidence/README.md#one-schedule-for-different-declarations) can establish coverage directly when the sufficient test is too conservative.
 
 **What compute accounting adds.** Fix one unrolled Boolean circuit $C_P$ across $E$. Let $X$ supply its raw inputs and $\tau$ its entire evaluated trace. In Lean, `given` pads unused input slots with zero. The tuple $Z$ is part of the security analysis. No extra message is sent. Two premises remain.
 
@@ -232,7 +246,9 @@ $$
 (X,\hat Z_{J(M)})\xrightarrow{c+n-m,\,0}\tau
 $$
 
-except with bounded error. Specifically, the probability of $\langle P,V\rangle=1$ together with failure of this arrow is at most the sampling allowance divided by $nd$ plus the SPOT and PoUW errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
+except with bounded error. Specifically, the probability of $\langle P,V\rangle=1$ together with failure of this arrow is at most $\epsilon$ plus the SPOT and PoUW errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
+
+**Where to follow the proof.** [`Compute.coverage_of_build`](Proofs/Accounting/Compute/Sampling.lean) derives coverage from a successful construction of the compute check. [`Coverage.two_stage`](Proofs/Protocols/SPOT.lean) applies it to the partition and the local correctness guarantee of the sampled proofs. [`Compute.accounting`](Proofs/Accounting/Compute/Sampling.lean) takes that conclusion and the two premises above. Only the first step depends on this particular numerical test.
 
 **Why one gate per lost bit?** Each distinct function in the full trace must appear on an available wire or at a computed gate. Conversely, evaluating the earliest producer of each missing function suffices. Removing one bit can leave at most one more function to compute. [Lean proves](Proofs/Accounting/Compute/Trace.lean) this for the full trace with all raw inputs available. A single output bit alone may take many gates to compute.
 
