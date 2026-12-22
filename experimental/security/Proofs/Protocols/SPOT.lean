@@ -1,5 +1,5 @@
 import verity.circuits.Evaluation
-import verity.runtime.Laws
+import legacy.Laws
 import security.Definitions.Protocols.SPOT
 import security.Proofs.Causality
 import security.Properties.SPOT

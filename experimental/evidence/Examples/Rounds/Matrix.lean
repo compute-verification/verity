@@ -1,6 +1,8 @@
-import rounds.Protocols
+import verity.protocols.proof.SPOT
+import verity.protocols.accounting.compute.PoUW
 import evidence.Examples.Matrix.Run
 import evidence.Constructions.Flock.Frames
+
 
 /- Transparent arithmetic and proof frames for one two-by-two matrix product. -/
 namespace Rounds.Examples.Matrix
@@ -61,7 +63,7 @@ private def right (reg : Registration) : Message :=
 def registration : Protocol Input :=
   [⟨"V",[],.ask .registration,fun reg _ => some (right reg),false⟩,
    ⟨"A",[1],.ask .stored,fun reg xs => some [xs == [right reg]],false⟩,
-   test "V" [0,1,2] fun xs => match xs with
+   verdict "V" [0,1,2] fun xs => match xs with
     | [d,b,[true]] => d.length == 192 && (d.drop 64).take 64 == b
     | _ => false]
 
@@ -97,7 +99,7 @@ def checkFrames (args : List Message) (u w : Message) : Bool := Id.run do
 def frames (next : Nat) (samples statement : List Nat) : Protocol Input :=
   [⟨"P", samples, .ask .witness, frame 0, false⟩,
    ⟨"P", samples, .ask .witness, frame 1, false⟩,
-   test "V" (next :: (next+1) :: statement) fun xs => match xs with
+   verdict "V" (next :: (next+1) :: statement) fun xs => match xs with
       | a :: b :: args => checkFrames args a b
       | _ => false]
 

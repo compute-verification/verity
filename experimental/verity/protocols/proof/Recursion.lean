@@ -1,110 +1,81 @@
-import verity.commitments.Commitment
-import verity.protocols.Composition
-import verity.runtime.Local
+import verity.protocols.Round
 
-namespace Exchange.Recursion
-open Verity (Bits)
+namespace Rounds
+variable {I : Inputs}
 
-variable {I : Inputs} {B : Type} {width : Nat}
+/-- Each intermediate verifier round forwards exactly the challenge
+    supplied for that round. Its dependencies still control release. -/
+def Challenges (g : Protocol I) (v : Party) (coins : I v Message → Prop) : Prop :=
+  ∀ r ∈ g, r.party = v → r.output = false →
+    ∃ k, coins k ∧ r = challenge v r.dependencies k
 
-def eligible {v : Party} (p : Party) (inner : Protocol I v) : Bool :=
-  (inner.validate [p,v]).toOption.isSome && inner.decisions.length == 1 &&
-  inner.messages.all fun m => match m.source with
-    | .challenge => m.sender == v && m.recipients == [p]
-    | .compute _ => m.sender == p && m.recipients == [v]
+/-- The outer verifier chooses its additional inputs and how to check its
+    proof. The inner check already has the verifier's actual transcript. -/
+abbrev Finish (I : Inputs) :=
+  List Nat → (List Message → (List Message → Bool) → Bool) → Round I
 
-/-- Replay only the closed rounds. In a simultaneous round the prover
-    cannot see a challenge issued in that same round. -/
-private def replay (p : Local X) (input : Nat → X) (challenges : History) (stop : Nat) : State := Id.run do
-  let mut s : State := {}
-  for t in [:stop] do
-    let own := p.emit t (input t) (fun _ => none) s
-    s := p.receive t s own (challenges.filter (·.round == t))
-  return s
-
-/-- The witness provides reply bits by inner message address. -/
-abbrev Replies := ∀ k : Key, Option (Payload k)
-
-/-- Reconstruct the inner verifier's inputs using only issued challenges
-    and the replies at the committed addresses. -/
-def verify (commit : Verity.Commitment B width) (decision : Decision X)
-    (challenges : History) (sent : Array (Route × Bits width))
-    (x : X) (reply : Replies) (blind : Nat → B) : Bool :=
-  let openings := (List.finRange sent.size).all fun i =>
-    let (r,digest) := sent[i]
-    (reply r.key).any fun v => Verity.Commitment.opens commit i v (blind i) digest
-  let opened := sent.toList.map fun (r,_) => (⟨r,reply r.key⟩ : Packet)
-  openings && (decision.test.run (challenges ++ opened)).any (· x)
-
-theorem verify_iff (commit : Verity.Commitment B width) (decision : Decision X)
-    (challenges : History) (sent : Array (Route × Bits width))
-    (x : X) (reply : Replies) (blind : Nat → B) :
-    verify commit decision challenges sent x reply blind = true ↔
-    (∀ i : Fin sent.size, ∃ v, reply sent[i].1.key = some v ∧
-      Verity.Commitment.opens commit i v (blind i) sent[i].2 = true) ∧
-    (decision.test.run (challenges ++ sent.toList.map fun (r,_) =>
-      (⟨r,reply r.key⟩ : Packet))).any (· x) = true := by
-  simp [verify,List.all_eq_true,Option.any_eq_true]
-
-/-- The witness cannot change a challenge or add an uncommitted reply. -/
-theorem verify_depends (commit : Verity.Commitment B width) (decision : Decision X)
-    (challenges : History) (sent : Array (Route × Bits width))
-    (x : X) (a b : Replies) (blind : Nat → B)
-    (same : ∀ m ∈ sent, a m.1.key = b m.1.key) :
-    verify commit decision challenges sent x a blind =
-      verify commit decision challenges sent x b blind := by
-  have h : (sent.toList.map fun (r,_) => (⟨r,a r.key⟩ : Packet)) =
-      (sent.toList.map fun (r,_) => (⟨r,b r.key⟩ : Packet)) := by
-    apply List.map_congr_left
-    intro m hm
-    simp [same m (by simpa using hm)]
-  apply Bool.eq_iff_iff.mpr
-  rw [verify_iff,verify_iff,h]
-  have he (i : Fin sent.size) := same sent[i] (Array.getElem_mem i.isLt)
-  simp only [he]
-
-/-- Replace each reply by its commitment. The outer argument receives
-    the statement and a separate function for the reference prover's witness.
-    For each completed inner round, the reference prover must be able to
-    recover that round's input. A fixed witness ignores the round index.
-    A different prover can open any replies satisfying the same statement. -/
-def hide {J : Inputs} {innerVerifier : Party} (innerProver : Party)
-    (inner : Protocol I innerVerifier) (commit : Verity.Commitment B width)
-    : Except String ({outerVerifier : Party} → (outerProver : Party) →
-      Expr (J outerProver → Nat → I innerProver) → (Nat → J outerProver → B) →
-      (Expr (I innerVerifier → Replies → (Nat → B) → Bool) →
-       Expr (J outerProver → Replies) → Build J outerVerifier Unit) → Build J outerVerifier Unit) := do
-  unless eligible innerProver inner do throw "expected a single two-party public-coin protocol"
-  let [decision] := inner.decisions | throw "missing inner decision"
-  let alg := inner.project innerProver
-  return fun {outerVerifier} outerProver privateInput blind outer => do
-    let mut challenges : Expr History := pure []
-    let mut sent : Expr (Array (Route × Bits width)) := pure #[]
-    let mut i := 0
-    for t in [:inner.rounds] do
-      let prior := challenges
-      let mut batch : Build J outerVerifier _ := pure (challenges, sent)
-      let sends := inner.messages.filter (·.round == t)
-      if sends.isEmpty then advance
-      for m in sends do
-        if m.sender == innerVerifier then
-          let record := fun (h : History) x => (⟨m.toRoute,some x⟩ : Packet) :: h
-          let fresh := challenge outerVerifier [outerProver] m.key.width
-          batch := parallelWith (fun (h,a) c => (record <$> h <*> c, a)) batch fresh
+def hide (p v : Party) (g : Protocol I) {coins : I v Message → Prop}
+    (_ : Challenges g v coins) (commit : Nat → Message → Message)
+    (argument : Nat → List Nat → List Nat → Finish I → Protocol I) (n := 0) :
+    Except String (Protocol I) := do
+  unless p != v && g.valid n do throw "invalid inner protocol"
+  let some decision := g.getLast? | throw "expected a final verdict"
+  if decision.party == v then
+    let body := g.dropLast
+    unless decision.output && body.all (fun r => !r.output && (r.party == p || r.party == v))
+      do throw "expected one two-party argument"
+    let reads := g.filter (·.party == v) |>.flatMap (·.dependencies)
+    let prefixIds := List.range n
+    unless prefixIds.all reads.contains do throw "unused statement input"
+    let mut actual := prefixIds.toArray
+    let mut publicIds := actual
+    let mut replies : List Nat := []
+    let mut transcript := prefixIds.reverse
+    let mut steps : Protocol I := []
+    let mut next := n
+    for r in body do
+      let ids := if r.party == v then publicIds else actual
+      steps := r.reindex (fun j => ids[j]!) :: steps
+      let exposed := r.party == p && reads.contains actual.size
+      actual := actual.push next
+      if exposed then
+        let k := replies.length
+        replies := next :: replies
+        steps := ⟨p,[next],.none,fun _ xs => xs.head?.map (commit k),false⟩ :: steps
+        next := next + 1
+      if exposed || r.party == v then transcript := next :: transcript
+      publicIds := publicIds.push next
+      next := next + 1
+    let verify := fun (x : decision.α) (publicData witness : List Message) => Id.run do
+      let mut h : History := ((publicData.take n).map some).toArray
+      let mut k := 0
+      let mut j := n
+      for r in body do
+        if r.party == v then
+          h := h.push publicData[j]?
+          j := j+1
+        else if reads.contains h.size then
+          let some m := witness[k]? | return false
+          if publicData[j]? != some (commit k m) then return false
+          h := h.push (some m)
+          k := k+1
+          j := j+1
         else
-          let slot := i
-          let hideReply := fun (inputs : J outerProver → Nat → I innerProver) h x => do
-            let input := inputs x
-            let outgoing := alg.emit t (input t) (fun _ => none) (replay alg input h t)
-            return commit slot (← lookup outgoing m.key) (blind slot x)
-          let send := message? outerProver [outerVerifier] (hideReply <$> privateInput <*> prior)
-          let record := fun (a : Array (Route × Bits width)) d => a.push (m.toRoute,d)
-          batch := parallelWith (fun (h,a) d => (h, record <$> a <*> d)) batch send
-          i := i + 1
-      (challenges, sent) ← batch
-    let answers := fun (inputs : J outerProver → Nat → I innerProver) h x =>
-      let raw := replay alg (inputs x) h inner.rounds
-      lookup (raw.history.filter (·.sender == innerProver))
-    outer (verify commit decision <$> challenges <*> sent) (answers <$> privateInput <*> challenges)
+          h := h.push none
+      return k == witness.length && j == publicData.length &&
+        decision.eval x (fun i => h[i]?.join) == some [true]
+    let statement := transcript.reverse
+    let finish : Finish I := fun extra check =>
+      { decision with
+        dependencies := statement ++ extra
+        function := fun x xs =>
+          some [check (xs.drop statement.length) (verify x (xs.take statement.length))] }
+    let tail := argument next replies.reverse statement finish
+    unless tail.valid next && tail.outputs.length == 1 && tail.all (fun r =>
+      (r.party == p || r.party == v) && (!r.output || (r.party == v && statement.isPrefixOf r.dependencies)) &&
+      r.dependencies.all (fun i => i >= next || (r.party == p && replies.contains i) ||
+        (r.party == v && statement.contains i))) do throw "invalid outer argument"
+    return steps.reverse ++ tail
+  else throw "expected a verifier output"
 
-end Exchange.Recursion
+end Rounds

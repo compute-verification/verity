@@ -1,23 +1,22 @@
 import verity.protocols.accounting.Attestation
 
-namespace Exchange
-open Verity (Bits Message)
+namespace Rounds
+variable {I : Inputs} {X : Type} {Y : Type}
 
-variable {I : Inputs} {addressBits responseBits : Nat}
+def pous (p a v : Party) (count : Nat) (witness : I p X)
+    (address : Fin count → I a Message) (measurement : Fin count → I a Y)
+    (read : X → Message → Option Message)
+    (timely : Fin count → Y → Message → Message → Bool) : Protocol I :=
+  let probe := fun i : Fin count =>
+    let j := 3*i.val
+    [challenge a [] (address i),
+     ⟨p, [j], .ask witness, fun x xs => xs.head?.bind (read x), false⟩,
+     ⟨a, [j,j+1], .ask (measurement i), fun x xs => match xs with
+        | [q,b] => some [timely i x q b]
+        | _ => none, false⟩]
+  (List.finRange count).flatMap probe ++
+    [⟨a, (List.range count).map (fun i => 3*i+2), .none,
+       fun _ xs => some [count > 0 && xs.all (· == [true])], false⟩,
+     report v (3*count)]
 
-/-- Proof of useful space. The memory attester issues an address challenge
-    for each timed read. Only the one-bit report goes to the verifier. -/
-def pous {v : Party} (p attester : Party) (count : Nat)
-    (chooseAddress : Fin count → Expr (I attester → Option (Bits addressBits)))
-    (respond : Bits addressBits → I p → Message responseBits)
-    (verifyResponse : Fin count → Expr (Bits addressBits → Bits responseBits →
-      I attester → Bool)) : Build I v Unit := do
-  let mut allPassed : Expr (I attester → Bool) := pure fun _ => count > 0
-  for i in List.finRange count do
-    let address ← message? attester [p] (chooseAddress i)
-    let response ← message p [attester] (respond <$> address)
-    let passed := verifyResponse i <*> address <*> response
-    allPassed := (fun f g x => f x && g x) <$> allPassed <*> passed
-  memoryReport attester allPassed
-
-end Exchange
+end Rounds

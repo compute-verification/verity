@@ -1,4 +1,4 @@
-import verity.runtime.Laws
+import legacy.Laws
 import evidence.Constructions.Flock.Properties
 
 namespace Verity.Properties

@@ -1,7 +1,7 @@
-import verity.protocols.Verity
-import verity.runtime.Runtime
-import verity.protocols.accounting.memory.PoUS
-import verity.protocols.accounting.memory.PoUB
+import legacy.Verity
+import legacy.Runtime
+import legacy.PoUS
+import legacy.PoUB
 import evidence.Constructions.Recursion
 import evidence.Examples.Matrix.Run
 

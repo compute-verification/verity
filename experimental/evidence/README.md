@@ -1,18 +1,22 @@
 # Concrete constructions and CPU checks
 
-This directory is optional for the architectural review. It contains concrete proof formats, accounting implementations, workload fixtures and interoperability checks. The [general protocols](../verity/README.md#how-parties-compose) take their checks as arguments. The [two-frame Flock protocol](Constructions/Flock/Protocol.lean), its [properties](Constructions/Flock/Properties.lean) and [proofs](Constructions/Flock/Proofs.lean) are one concrete choice.
+Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../verity/README.md). Start with the [input declarations and proof frames](Examples/Rounds/Matrix.lean) and [one period](Examples/Rounds/Period.lean). The same recorded input provider serves both direct and recursive SPOT. The [composition checks](Examples/Rounds/Composition.lean) cover interleaving, disclosure, aborts, missing inputs and distinct responses to repeated requests.
+
+## Exchange examples and integration checks
+
+The remaining examples on this page use [Exchange](../legacy/README.md) or standalone components. The [two-frame Flock protocol](Constructions/Flock/Protocol.lean), its [properties](Constructions/Flock/Properties.lean) and [proofs](Constructions/Flock/Proofs.lean) are one concrete choice.
 
 Run `bash check.sh` from the directory above this one for the [standalone matrix example](Examples/Matrix/Period.lean) and [message routing checks](Examples/Exchange.lean). The [security definitions](../security/Definitions/README.md) need only Lean.
 
 The [two-stage SPOT example](Examples/SPOT.lean) commits to two computations of a double negation. The first challenge chooses one computation. The second chooses one negation. All 16 combinations of the challenges, test randomness and a changed or unchanged intermediate bit run through the party loop. Under recursion the [test argument](Constructions/Recursion.lean) discloses the replies. The verifier checks both correct and altered openings against the original commitments. It tests wiring and message order. It gives no privacy guarantee.
 
-[Sharing commitments](Examples/Shared.lean) runs two-stage SPOT, a Pearl+ opening and a timed memory pass in one schedule. Read [the schedule](../verity/README.md#sharing-a-commitment) first. The example uses transparent openings, a small arithmetic model and supplied clock readings. It checks all 16 combinations of four binary selections at one work salt and one memory seed. It also checks which changes to a product can escape sampling, a disagreement about the registered operand, a late receipt and a check that refers to a message the attester never received. These are tests of composition. They establish no privacy, sampling error rate or physical resource bound.
+[Sharing commitments](Examples/Shared.lean) runs two-stage SPOT, a Pearl+ opening and a timed memory pass in one schedule. Read [the schedule](../legacy/README.md#sharing-a-commitment) first. The example uses transparent openings, a small arithmetic model and supplied clock readings. It checks all 16 combinations of four binary selections at one work salt and one memory seed. It also checks which changes to a product can escape sampling, a disagreement about the registered operand, a late receipt and a check that refers to a message the attester never received. These are tests of composition. They establish no privacy, sampling error rate or physical resource bound.
 
 ## Composing SPOT and PoUW
 
-The [matrix example](Examples/Composition.lean) runs two ordinary Core protocols in parallel. Each starts by committing to the entries of A, B and Y = AB. SPOT samples a dot product, obtains a commitment to its intermediate value, then samples one of its two blocks. PoUW sends a salt, obtains commitments to the formed products and samples one to open.
+The [matrix example](Examples/Composition.lean) runs two Exchange protocols in parallel. Each starts by committing to the entries of A, B and Y = AB. SPOT samples a dot product, obtains a commitment to its intermediate value, then samples one of its two blocks. PoUW sends a salt, obtains commitments to the formed products and samples one to open.
 
-[`share`](../verity/protocols/Sharing.lean) removes one 192-bit message, leaving nine messages in five rounds. The example also runs after an earlier checkpoint. Changing the operand order keeps both messages. Aborting the sampled argument leaves the independent PoUW opening intact. Under recursion, both pairs of simultaneous challenges and both pairs of simultaneous replies keep their rounds. The test checks 64 combinations of sampling choices and salts.
+[`share`](../legacy/Sharing.lean) removes one 192-bit message, leaving nine messages in five rounds. The example also runs after an earlier checkpoint. Changing the operand order keeps both messages. Aborting the sampled argument leaves the independent PoUW opening intact. Under recursion, both pairs of simultaneous challenges and both pairs of simultaneous replies keep their rounds. The test checks 64 combinations of sampling choices and salts.
 
 The [sharing proofs](../security/Proofs/Protocols/Sharing.lean) relate each original message to its new address. With matching inputs, prior messages and fresh bits, the sender emits the same contents. For any shared verifier history, restoring the retained packet at both addresses gives the same checkpoint decisions with the same prior decisions and fault status. The restoration uses only packets available by each cut. Losing a shared packet affects both readers. These results concern the verifier's observations. A reduction for a resource-bounded prover must also account for the additional transmission.
 
@@ -174,7 +178,7 @@ bash evidence/joint/run.sh "$VERITY_CHECKOUT" "$FLOCK_CIRCUIT" "$STAGE"
 4. Check both Pearl+ tiles against the ordered operands, one storage probe,
    one bandwidth position and the outgoing declaration digest on a simulated
    link. The second period reuses the registration and extends the first
-   digest. [One composed protocol](../verity/README.md#how-parties-compose)
+   digest. [One composed protocol](joint/Audit.lean)
    determines the verdict. The memory attester receives a derived seed by
    an explicit message. The test selects the bandwidth position by period
    parity. It makes no claim of independent sampling or measured bandwidth.

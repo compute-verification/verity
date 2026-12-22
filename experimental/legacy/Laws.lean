@@ -1,5 +1,5 @@
-import verity.protocols.Composition
-import verity.runtime.Runtime
+import legacy.Composition
+import legacy.Runtime
 
 namespace Exchange
 variable {I : Inputs} {v : Party}

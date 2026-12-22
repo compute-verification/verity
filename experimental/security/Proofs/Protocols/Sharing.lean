@@ -1,4 +1,4 @@
-import verity.protocols.Sharing
+import legacy.Sharing
 import security.Properties.Computation
 
 set_option autoImplicit false

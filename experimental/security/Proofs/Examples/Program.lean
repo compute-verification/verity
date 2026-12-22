@@ -1,7 +1,7 @@
 import evidence.Constructions.Recursion
-import verity.protocols.proof.SPOT
-import verity.protocols.Verity
-import verity.protocols.Sharing
+import legacy.SPOT
+import legacy.Verity
+import legacy.Sharing
 import security.Proofs.Causality
 import security.Proofs.Period
 import security.Proofs.Examples.Boolean

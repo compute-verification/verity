@@ -1,9 +1,9 @@
 import evidence.Constructions.Recursion
 import verity.circuits.Composition
 import verity.circuits.Repeat
-import verity.protocols.Verity
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import legacy.Verity
+import legacy.SPOT
+import legacy.Runtime
 
 /- Two stage-one blocks each compute x ↦ ¬x ↦ x. Each stage-two
    block is one negation. Transparent commitments and proof for testing. -/

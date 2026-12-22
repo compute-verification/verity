@@ -1,6 +1,6 @@
-import verity.protocols.Verity
-import verity.protocols.Sharing
-import verity.runtime.Runtime
+import legacy.Verity
+import legacy.Sharing
+import legacy.Runtime
 
 namespace Exchange.Examples
 open Verity (Bits Message)

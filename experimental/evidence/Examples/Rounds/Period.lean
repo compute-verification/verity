@@ -1,5 +1,7 @@
-import rounds.Examples.Matrix
-import rounds.Examples.Composition
+import evidence.Examples.Rounds.Matrix
+import evidence.Examples.Rounds.Composition
+import verity.protocols.accounting.memory.PoUS
+import verity.protocols.accounting.memory.PoUB
 
 namespace Rounds.Examples.Matrix
 open Verity hiding Message
@@ -39,12 +41,12 @@ def coins (request : Input "V" Message) : Prop :=
   request = .stageOne ∨ request = .stageTwo
 
 theorem issued : Challenges proof "V" coins := by
-  simp [Challenges,proof,spot,frames,challenge,test,coins]
+  simp [Challenges,proof,spot,frames,challenge,verdict,coins]
 
 -- Forwarding registered rows is a distinct action from forwarding coins.
 example : ¬Challenges registration "V" coins := by
   intro h
-  simp [Challenges,registration,test] at h
+  simp [Challenges,registration,verdict] at h
   obtain ⟨k,hk,bad⟩ := h
   let isReg : Round Input → Bool
     | ⟨_,_,.ask .registration,_,_⟩ => true
@@ -114,9 +116,9 @@ private def samples (ok : Recording → Bool) : Bool :=
 #guard
   combined.toOption.any fun g =>
     g.outputs == [32] && (g.known "N" g.length) == [7] &&
-    [2,4].all (fun i => g[i]?.any (fun r => r.party == "V" && r.inputs == [0])) &&
-    g[14]?.any (fun r => r.inputs == [8]) && g[16]?.any (fun r => r.inputs == [10]) &&
-    g[18]?.any (fun r => r.inputs == [6,12]) &&
+    [2,4].all (fun i => g[i]?.any (fun r => r.party == "V" && r.dependencies == [0])) &&
+    g[14]?.any (fun r => r.dependencies == [8]) && g[16]?.any (fun r => r.dependencies == [10]) &&
+    g[18]?.any (fun r => r.dependencies == [6,12]) &&
     [5,6,11,12,18,21,22,25].all (fun i => !(g.known "V" g.length).contains i)
 
 #guard

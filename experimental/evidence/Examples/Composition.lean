@@ -1,5 +1,5 @@
-import verity.protocols.Sharing
-import verity.protocols.proof.SPOT
+import legacy.Sharing
+import legacy.SPOT
 import evidence.Constructions.Recursion
 import evidence.Examples.Integrated
 

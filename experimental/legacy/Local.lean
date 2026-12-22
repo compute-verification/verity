@@ -1,4 +1,4 @@
-import verity.protocols.Spec
+import legacy.Spec
 
 namespace Exchange
 open Verity (Bits Message)

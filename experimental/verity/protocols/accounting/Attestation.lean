@@ -1,13 +1,16 @@
-import verity.protocols.Composition
+import verity.protocols.Round
 
-namespace Exchange
-open Verity (Message)
+namespace Rounds
+variable {I : Inputs} {X : Type}
 
-/-- Only the result of the attester's local checks goes to the verifier. -/
-def memoryReport {I : Inputs} {v : Party} (attester : Party)
-    (passed : Expr (I attester → Bool)) : Build I v Unit :=
-  discard <| checkedMessage attester
-    ((fun f x => Thunk.pure (fun _ => f x)) <$> passed : Expr (I attester → Message 1))
-    (pure fun report _ => report 0)
+def network (attester v : Party) (input : I attester X) (observe : X → Message)
+    (check : Message → Message → Bool) : Protocol I :=
+  [⟨attester, [], .ask input, fun x _ => some (observe x), false⟩,
+   verdict v [0,1] fun xs => match xs with
+      | [d,r] => check d r
+      | _ => false]
 
-end Exchange
+def report (v : Party) (i : Nat) : Round I :=
+  verdict v [i] fun xs => xs == [[true]]
+
+end Rounds

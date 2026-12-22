@@ -14,6 +14,8 @@ where $\mathcal H$ is the feasible set and $\mathcal C_-$ is the prohibited set.
 
 The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
+**Scope of the implementation proofs.** The [period statement](Properties/Period.lean) and [SPOT property](Properties/SPOT.lean) use [Exchange](../legacy/README.md). The [Core runtime](../verity/runtime/Runtime.lean) has a local proof that reindexing a round preserves its computation and private request given corresponding messages. Relating the Core transcript to the prover program through a verdict remains open.
+
 ## Computational model
 
 | Symbol | Meaning |

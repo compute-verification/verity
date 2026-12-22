@@ -1,4 +1,7 @@
-import rounds.Recursion
+import verity.protocols.Verity
+import verity.protocols.proof.Recursion
+import verity.protocols.accounting.compute.PoUW
+import verity.runtime.Runtime
 
 namespace Rounds.Examples
 inductive Data (p : Party) : Type → Type where
@@ -31,7 +34,7 @@ private def branch (p : Party) : BitProtocol :=
 #guard
   let other : BitProtocol := [challenge "B" [] .bit, {copy "B" 0 with output := false}, copy "V" 1]
   (interleave [branch "A",other]).toOption.any fun g =>
-    g.map (·.inputs) == [[],[],[0],[1],[3]] && g.outputs == [2,4] &&
+    g.map (·.dependencies) == [[],[],[0],[1],[3]] && g.outputs == [2,4] &&
     (g.conjunction "V").toOption.any fun q =>
       q.outputs == [5] && results q [[true],[false]] == some [some [false]]
 
@@ -47,7 +50,7 @@ private def available : Provider Data (Except String) :=
 
 private def prior : BitProtocol :=
   [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,challenge "V" [0] .bit,copy "V" 1]
-#guard (prior.project "V").map (fun (r,i) => (i,r.inputs)) == [(1,[0]),(2,[1])]
+#guard (prior.project "V").map (fun (r,i) => (i,r.dependencies)) == [(1,[0]),(2,[1])]
 #guard !(interleave [prior, [copy "P" 0]]).toOption.isSome
 #guard !Protocol.valid [copy "P" 1,challenge "V" [] .bit]
 #guard !(prior.connect 2 [copy "P" 0]).toOption.isSome
@@ -85,12 +88,12 @@ private def work : BitProtocol :=
 #guard
   let next : BitProtocol := [copy "P" 0,copy "V" 1]
   (prior.connect 1 next).toOption.any fun q =>
-    q.outputs == [3,4] && q.map (·.inputs) == [[],[0],[1],[2],[3]] &&
+    q.outputs == [3,4] && q.map (·.dependencies) == [[],[0],[1],[2],[3]] &&
     (prior.followedBy prior).toOption.any fun g =>
       g.outputs == [2,5] && results g [[],[false],[],[true]] == some [some [false],some [true]]
 
 private def predict : BitProtocol :=
-  [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,test "V" [0,1] fun xs => xs[0]? == xs[1]?]
+  [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,verdict "V" [0,1] fun xs => xs[0]? == xs[1]?]
 private def guess : BitProtocol := challenge "V" [] .bit :: predict
 
 -- A second child can give P the answer before its guess.
@@ -101,7 +104,7 @@ private def guess : BitProtocol := challenge "V" [] .bit :: predict
     (interleave children 1).toOption.any fun g =>
       ((source "V" .bit id).connect 1 g).toOption.any fun q =>
         let i := if early then 2 else 1
-        q[i]?.any (fun r => r.inputs.isEmpty) && (q.known "P" i).contains 0 == early
+        q[i]?.any (fun r => r.dependencies.isEmpty) && (q.known "P" i).contains 0 == early
   compare true && compare false
 
 #guard
@@ -116,13 +119,13 @@ def disclose {I : Inputs} (p : Party) (next : Nat) (raw _ : List Nat)
   raw.map reveal ++ [finish (List.range' next raw.length) fun xs check => check xs]
 
 private theorem issued : Challenges guess "V" (fun _ => True) := by
-  simp [Challenges,guess,predict,challenge,test]
+  simp [Challenges,guess,predict,challenge,verdict]
 
 private def commit (i : Nat) (m : Message) := (i == 0) :: m
 
 #guard
   (hide "P" "V" guess issued commit (disclose "P")).toOption.any fun g =>
-    (g.project "V").map (fun (r,_) => r.inputs) == [[],[0,2,3]] &&
+    (g.project "V").map (fun (r,_) => r.dependencies) == [[],[0,2,3]] &&
     [true,false].all fun a => [true,false].all fun b =>
       results g [[a],[b]] == some [some [a == b]] &&
         results guess [[a],[b]] == results g [[a],[b]]
@@ -132,15 +135,15 @@ private def commit (i : Nat) (m : Message) := (i == 0) :: m
 
 -- An outer verdict cannot omit the original transcript.
 #guard !(hide "P" "V" guess issued commit (fun _ _ _ _ =>
-    [test "V" [] fun _ => true])).toOption.isSome
+    [verdict "V" [] fun _ => true])).toOption.isSome
 
 -- The inner proof uses the issued bit. A second challenge arrives later.
 private def inner : BitProtocol :=
   [challenge "V" [] .bit, ⟨"P",[0],.none,fun _ xs => xs.head?,false⟩,
-    test "V" [0,1] fun xs => xs[0]? == xs[1]?]
+    verdict "V" [0,1] fun xs => xs[0]? == xs[1]?]
 
 private theorem innerIssued : Challenges inner "V" (fun _ => True) := by
-  simp [Challenges,inner,challenge,test]
+  simp [Challenges,inner,challenge,verdict]
 
 private def nested (swap : Bool) :=
   hide "P" "V" inner innerIssued commit fun next raw transcript finish =>

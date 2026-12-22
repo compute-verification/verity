@@ -1,6 +1,6 @@
-import verity.protocols.Verity
-import verity.protocols.accounting.memory.PoUS
-import verity.protocols.accounting.memory.PoUB
+import legacy.Verity
+import legacy.PoUS
+import legacy.PoUB
 import verity.protocols.Encoding
 import Poub.P2
 import PousVerifier.Setup

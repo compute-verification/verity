@@ -1,4 +1,4 @@
-import verity.protocols.Verity
+import legacy.Verity
 import verity.protocols.Encoding
 import PouwPearlPlus.Tile
 

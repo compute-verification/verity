@@ -1,5 +1,5 @@
 import evidence.Examples.Integrated
-import verity.protocols.proof.SPOT
+import legacy.SPOT
 
 /- One two-by-two product. Each stage-one block is a row, each stage-two
    block is a tile. PoUW nominates the first column. The memory attester

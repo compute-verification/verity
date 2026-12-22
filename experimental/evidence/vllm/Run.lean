@@ -1,6 +1,6 @@
-import verity.protocols.Verity
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
+import legacy.Verity
+import legacy.SPOT
+import legacy.Runtime
 import verity.circuits.Codec
 import Lean.Data.Json
 import evidence.Constructions.Subset

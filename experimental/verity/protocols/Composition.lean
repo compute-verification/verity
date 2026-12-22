@@ -1,45 +1,62 @@
-import verity.protocols.Spec
+import verity.protocols.Round
 
-namespace Exchange
-open Verity (Bits Message)
+namespace Rounds
+variable {I : Inputs}
 
-variable {I : Inputs} {v : Party}
+/-- One turn per child, skipping finished children. -/
+private def weave {α} (children : List (List α)) : List α := Id.run do
+  let lists := children.map List.toArray
+  let mut result := []
+  for i in [:lists.foldl (fun m g => max m g.size) 0] do
+    for g in lists do
+      if let some x := g[i]? then result := x :: result
+  return result.reverse
 
-/-- Start both children at the same round. The parent combines their
-    results after scheduling both. Only the parent may close a period. -/
-def parallelWith (combine : α → β → γ) (a : Build I v α) (b : Build I v β) :
-    Build I v γ := fun start =>
-  -- Projections let Lean reduce a single address without forcing both
-  -- results of every nested child during the search for shared messages.
-  let left := a.run start
-  let right := b.run {left.2 with rounds := start.rounds}
-  (combine left.1 right.1, {right.2 with
-    rounds := max left.2.rounds right.2.rounds
-    buildError := if right.2.decisions.length == start.decisions.length then right.2.buildError
-                  else some "close the period outside parallel"})
+/-- Each child keeps its order. Only the first n messages are shared.
+    Validate references before assigning new indices. -/
+def interleave (children : List (Protocol I)) (n := 0) : Except String (Protocol I) := do
+  unless children.all (fun g => g.valid n) do throw "invalid child inputs"
+  let mut ids := (children.map fun _ => (List.range n).toArray).toArray
+  let mut result := []
+  let indexed := children.zipIdx.map fun (g,j) => g.map (fun r => (j,r))
+  for ((j,r),next) in (weave indexed).zipIdx n do
+    let localIds := ids[j]!
+    result := r.reindex (fun k => localIds[k]!) :: result
+    ids := ids.set! j (localIds.push next)
+  return result.reverse
 
-def parallel (a b : Build I v Unit) : Build I v Unit :=
-  parallelWith (fun _ _ => ()) a b
+namespace Protocol
 
-def parallelAll (children : List (Build I v Unit)) : Build I v Unit :=
-  children.foldr parallel (pure ())
+private def unmark (g : Protocol I) : Protocol I :=
+  g.map fun r => {r with output := false}
 
-/-- Close this period. The next one can still refer to earlier messages. -/
-def checkpoint : Build I v Unit := modify fun s =>
-  {s with decisions := s.decisions ++ [⟨s.rounds,s.pending⟩], pending := pure fun _ => true}
+/-- Plug the labelled outputs of a into the first n inputs of b, in order. -/
+def connect (a : Protocol I) (n : Nat) (b : Protocol I) : Except String (Protocol I) := do
+  let ids := a.outputs.toArray
+  unless a.valid && b.valid n && ids.size == n do throw "incompatible inputs"
+  let offset := a.length - n
+  let place := fun i => if h : i < ids.size then ids[i] else i + offset
+  return a.unmark ++ b.map (·.reindex place)
 
-def buildWith (body : Build I v α) : α × Protocol I v :=
-  let (x,s) := (body <* checkpoint).run {}
-  (x,s.toProtocol)
+/-- Leave n parent inputs unused. -/
+def under (g : Protocol I) (n : Nat) : Protocol I :=
+  g.map (·.reindex (· + n))
 
-def build (body : Build I v Unit) : Protocol I v := (buildWith body).2
+/-- Two periods, each retaining its own outputs. -/
+def followedBy (a b : Protocol I) : Except String (Protocol I) := do
+  unless a.valid && b.valid do throw "invalid period"
+  return a ++ b.under a.length
 
-/-- Send one message to the party making the decision, add its check,
-    and return the same reference for any later use. -/
-def checkedMessage {n : Nat} (sender : Party) (make : Expr (I sender → Message n))
-    (verify : Expr (Bits n → I v → Bool)) : Build I v (Expr (Bits n)) := do
-  let sent ← message sender [v] make
-  check (verify <*> sent)
-  return sent
+private def andBits (xs : List Message) : Option Message := do
+  let bits ← xs.mapM fun | [b] => some b | _ => none
+  return [bits.all id]
 
-end Exchange
+/-- Combining another party's outputs would release them. Such a
+    disclosure must be explicit in the parent. -/
+def conjunction (g : Protocol I) (v : Party) : Except String (Protocol I) := do
+  unless g.valid && !g.outputs.isEmpty do throw "expected verdicts"
+  unless g.all (fun r => !r.output || r.party == v) do throw "private output"
+  return g.unmark ++ [⟨v, g.outputs, .none, fun _ => andBits, true⟩]
+
+end Protocol
+end Rounds

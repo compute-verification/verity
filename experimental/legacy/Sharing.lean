@@ -1,4 +1,4 @@
-import verity.protocols.Spec
+import legacy.Spec
 
 /- Factor one duplicate computed message out of a fixed schedule.
    Lean checks equality of the functions at elaboration. The compiled

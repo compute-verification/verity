@@ -1,4 +1,4 @@
-import verity.protocols.proof.Recursion
+import legacy.Recursion
 
 namespace Exchange.Recursion
 
