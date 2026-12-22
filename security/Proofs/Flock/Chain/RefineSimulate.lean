@@ -154,7 +154,8 @@ end Script
 /-! ## The live coins as each repetition's coins -/
 
 /-- The coins of the rounds of repetition `r` over `A`, then of `M`: `A`'s coins and `M`'s. -/
-def splitCoins (r : Fin 2) : (A : List ℕ) → (M : List (Fin 2 × ℕ)) → RoundCoins (A.map (r, ·) ++ M) ≃ Bits A × RoundCoins M
+def splitCoins (r : Fin 2) : (A : List ℕ) → (M : List (Fin 2 × ℕ)) → RoundCoins (A.map (r, ·) ++ M) ≃ Bits A ×
+    RoundCoins M
   | [], _ => (Equiv.punitProd _).symm
   | _ :: A, M => (Equiv.prodCongr (Equiv.refl _) (splitCoins r A M)).trans (Equiv.prodAssoc _ _ _).symm
 
@@ -391,7 +392,8 @@ theorem tablePlay_out (ω : Live s) :
             (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.1
           (walk1 dg w sc dec prover hplan (w.point ω.1)
             (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1
-            (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2) := by
+            (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2)
+                := by
   unfold tablePlay
   rw [Play.out_cast, Play.out_send, Play.out_coin]
   show (repsPlay dg w sc dec prover first hplan _ (w.point ω.1)).out ((planCoins s ω.2).1, (planCoins s ω.2).2) = _
@@ -535,33 +537,48 @@ theorem op₀L_noOpens (cap cap' : Cap Dig) (pend : PendL 𝔽 Dig × PendL 𝔽
 /-- **Where both repetitions run on the prover's rounds, the play's output** is theirs, with the openings
 `lastOpens` sends after a play that fitted. -/
 theorem tablePlay_out_of_playsT (ω : Live s) (p0 p1 : PendL 𝔽 Dig)
-    (h0 : PlaysT (sc.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) p0)
-    (h1 : PlaysT (sc.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s ω.2).2.1)) p1) :
+    (h0 : PlaysT (sc.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
+        (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) p0)
+    (h1 : PlaysT (sc.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan (repEnd
+        prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s ω.2).2.1))
+        p1) :
     (tablePlay dg w sc dec prover first hplan).out ω =
       tableOut H512 enc512 leaf512 (capOfRoot (bytesOf (replyTo prover 2 (opening prover first)))) (p0, p1)
-        (lastOpens sc prover first (repEnd prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1).restart (planCoins s ω.2).2.1) true) := by
+        (lastOpens sc prover first (repEnd prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover
+            first (w.point ω.1)) (planCoins s ω.2).1).restart (planCoins s ω.2).2.1) true) := by
   rw [tablePlay_out, walk0_of_playsT dg w sc dec prover first hplan _ _ _ h0]
   dsimp only
   rw [walk1_of_playsT dg w sc dec prover hplan _ _ true _ _ h1]
 
 /-- After a complete run the strategy sends the openings the proof files hold. -/
 theorem lastOpens_complete (ω : Live s) (hc : AllArrived s (runAt s first prover ω)) :
-    lastOpens sc prover first (repEnd prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1).restart (planCoins s ω.2).2.1) true =
-      sc.opens (lastProofs prover s (repEnd prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s ω.2).2.1).p (repEnd prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s ω.2).2.1).earlier) := by
-  obtain ⟨-, hp, he⟩ := repRds_congr (fun b => b) w prover (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1).restart rfl rfl s.schedule.plan (planCoins s ω.2).2.1
+    lastOpens sc prover first (repEnd prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover
+        first (w.point ω.1)) (planCoins s ω.2).1).restart (planCoins s ω.2).2.1) true =
+      sc.opens (lastProofs prover s (repEnd prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w
+          prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s ω.2).2.1).p (repEnd prover s.schedule.plan
+          (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s
+          ω.2).2.1).earlier) := by
+  obtain ⟨-, hp, he⟩ := repRds_congr (fun b => b) w prover (repEnd prover s.schedule.plan (firstState w prover first
+      (w.point ω.1)) (planCoins s ω.2).1) (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1))
+      (planCoins s ω.2).1).restart rfl rfl s.schedule.plan (planCoins s ω.2).2.1
   unfold lastOpens
   rw [ite_eq_left ⟨rfl, ω, (seen_eq w prover first ω).symm, hc⟩, ← hp, ← he]
 
 /-- Unless the run is complete, the strategy sends openings that open nothing. -/
 theorem lastOpens_incomplete (ω : Live s) (hn : ¬ AllArrived s (runAt s first prover ω)) :
-    lastOpens sc prover first (walk1 dg w sc dec prover hplan (w.point ω.1) (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.1 (walk1 dg w sc dec prover hplan (w.point ω.1) (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2 = noOpens := by
+    lastOpens sc prover first (walk1 dg w sc dec prover hplan (w.point ω.1) (walk0 dg w sc dec prover first hplan
+        (w.point ω.1) (planCoins s ω.2).1).2.1 (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s
+        ω.2).1).2.2 (planCoins s ω.2).2.1).2.1 (walk1 dg w sc dec prover hplan (w.point ω.1) (walk0 dg w sc dec
+        prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 (walk0 dg w sc dec prover first hplan (w.point ω.1)
+        (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2 = noOpens := by
   unfold lastOpens
   rw [ite_eq_right]
   rintro ⟨hY, ω', hl, hc'⟩
   obtain ⟨hok0, hp1⟩ := playsT_of_walk1 dg w sc dec prover hplan _ _ _ _ hY
   have hp0 := playsT_of_walk0 dg w sc dec prover first hplan _ _ hok0
   have hX := walk0_of_playsT dg w sc dec prover first hplan _ _ _ hp0
-  have hst : (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 = repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1 := congrArg (fun r => r.2.1) hX
+  have hst : (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 = repEnd prover
+      s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1 := congrArg (fun r => r.2.1) hX
   rw [hst] at hp1 hl
   rw [walk1_of_playsT dg w sc dec prover hplan _ _ _ _ _ hp1] at hl
   rw [show ∀ (a : PendL 𝔽 Dig) (st : RoundState) (ok : Bool), (a, st, ok).2.1 = st from fun _ _ _ => rfl,
@@ -593,11 +610,14 @@ noncomputable def view (T : Except String History) :
   | .error _ => fun _ => none
   | .ok h =>
     if ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x then
-      match runOn (sc.rep (sessionOut dg s w fun i => h[i]?.join).pts 0) (tapeFrom dec (fun _ => true) 0 (sessionOut dg s w fun i => h[i]?.join).rep0),
-        runOn (sc.rep (sessionOut dg s w fun i => h[i]?.join).pts 1) (tapeFrom dec (fun _ => true) 0 (sessionOut dg s w fun i => h[i]?.join).rep1) with
+      match runOn (sc.rep (sessionOut dg s w fun i => h[i]?.join).pts 0) (tapeFrom dec (fun _ => true) 0 (sessionOut
+          dg s w fun i => h[i]?.join).rep0),
+        runOn (sc.rep (sessionOut dg s w fun i => h[i]?.join).pts 1) (tapeFrom dec (fun _ => true) 0 (sessionOut dg s
+            w fun i => h[i]?.join).rep1) with
       | some p0, some p1 =>
         op₀L H512 enc512 leaf512 sc.table.sch (capOfRoot (sessionOut dg s w fun i => h[i]?.join).rootB)
-          (tableOut H512 enc512 leaf512 (capOfRoot (sessionOut dg s w fun i => h[i]?.join).rootB) (p0, p1) (sc.opens (sessionOut dg s w fun i => h[i]?.join).proofs))
+          (tableOut H512 enc512 leaf512 (capOfRoot (sessionOut dg s w fun i => h[i]?.join).rootB) (p0, p1) (sc.opens
+              (sessionOut dg s w fun i => h[i]?.join).proofs))
       | _, _ => fun _ => none
     else fun _ => none
 
@@ -616,21 +636,28 @@ theorem tablePlay_read (ω : Live s) :
     show _ = if _ then _ else _
     rw [ite_eq_left hall, hs]
     dsimp only
-    by_cases hY : (walk1 dg w sc dec prover hplan (w.point ω.1) (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.2 (planCoins s ω.2).2.1).2.2 = true
+    by_cases hY : (walk1 dg w sc dec prover hplan (w.point ω.1) (walk0 dg w sc dec prover first hplan (w.point ω.1)
+        (planCoins s ω.2).1).2.1 (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.2
+        (planCoins s ω.2).2.1).2.2 = true
     · obtain ⟨hok0, hp1⟩ := playsT_of_walk1 dg w sc dec prover hplan _ _ _ _ hY
       have hp0 := playsT_of_walk0 dg w sc dec prover first hplan _ _ hok0
       have hX := walk0_of_playsT dg w sc dec prover first hplan _ _ _ hp0
-      have hst : (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 = repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1 := congrArg (fun r => r.2.1) hX
+      have hst : (walk0 dg w sc dec prover first hplan (w.point ω.1) (planCoins s ω.2).1).2.1 = repEnd prover
+          s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1 := congrArg (fun r => r.2.1)
+          hX
       rw [hst] at hp1
       rw [runOn_eq hp0, runOn_eq hp1, tablePlay_out_of_playsT dg w sc dec prover first hplan ω _ _ hp0 hp1,
         lastOpens_complete w sc prover first ω ⟨h, hrun, hall⟩]
     · rw [tablePlay_out]
       unfold lastOpens
       rw [ite_eq_right fun h' => hY h'.1, op₀L_noOpens]
-      cases hr0 : runOn (sc.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) with
+      cases hr0 : runOn (sc.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
+          (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) with
       | none => rfl
       | some p0 =>
-        cases hr1 : runOn (sc.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s ω.2).2.1)) with
+        cases hr1 : runOn (sc.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover
+            s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s
+            ω.2).1) (planCoins s ω.2).2.1)) with
         | none => rfl
         | some p1 =>
           exfalso
@@ -655,9 +682,12 @@ theorem tablePlay_accepted (ω : Live s) (hacc : Accepted s (runAt s first prove
   have hv := accepts_verified dg w sc hread (show accepts s prover first ω from hacc)
   obtain ⟨pend, hp0, hp1, hok⟩ := decodes sc hleaf htape _ hv
   rw [liveOut_eq dg w prover first ω] at hp0 hp1 hok
-  have hp0' : PlaysT (sc.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) pend.1 := by
+  have hp0' : PlaysT (sc.rep (w.point ω.1) 0) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
+      (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1)) pend.1 := by
     simpa [repTape, pick] using hp0
-  have hp1' : PlaysT (sc.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s ω.2).2.1)) pend.2 := by
+  have hp1' : PlaysT (sc.rep (w.point ω.1) 1) (tapeFrom dec (fun _ => true) 0 (repRds dg w prover s.schedule.plan
+      (repEnd prover s.schedule.plan (firstState w prover first (w.point ω.1)) (planCoins s ω.2).1) (planCoins s
+      ω.2).2.1)) pend.2 := by
     simpa [repTape, pick] using hp1
   rw [tablePlay_out_of_playsT dg w sc dec prover first hplan ω _ _ hp0' hp1',
     lastOpens_complete w sc prover first ω (accepted_complete prover first hacc)]
