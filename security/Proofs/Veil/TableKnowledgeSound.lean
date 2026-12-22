@@ -1,4 +1,5 @@
 import Proofs.Veil.TableKnowledge
+import Proofs.Core.Game.Unambiguous
 import Proofs.Flock.Chain.Knowledge
 import security.Definitions.Argument
 
@@ -81,11 +82,6 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundnes
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K] {mPts : ℕ}
 variable {D Sl : Type} [Inhabited D] [Inhabited Sl]
 
-theorem interleave_ret {α β : Type} (b : β) : ∀ g : Game α, g.interleave (.ret b) = g.map fun a => (a, b)
-  | .ret _ => rfl
-  | .send _ _ => rfl
-  | @Game.coin _ _ _ _ _ => rfl
-
 theorem Game.All.map {α β : Type} {p : β → Prop} (f : α → β) : ∀ {g : Game α}, Game.All (fun a => p (f a)) g →
     Game.All p (g.map f)
   | .ret _, h => h
@@ -98,7 +94,7 @@ theorem sessAtZ_cap (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (cap
     Game.All (fun outs : List (OutZC F D Sl) => (outs.getD 0 dfltOutZC).cap₀ = cap₀)
       (sessAtZ [] [] (tabAfterZC A Hs T cap₀)) := by
   intro pts
-  simp only [List.map_nil, List.nil_append, batch, interleave_ret]
+  simp only [List.map_nil, List.nil_append, batch, Unambiguity.interleave_ret_right]
   refine Game.All.map _ (Game.All.map _ ?_)
   refine Game.All.bind (fun pend => ?_) _
   intro os
