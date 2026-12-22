@@ -47,17 +47,18 @@ def run (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : P → V → State
   ⟨p.first, v.1, second, v.2.1, (d.selected x v.1 v.2.1).map fun j =>
     base (p.base v.1 v.2.1 j) v.2.2 (d.statement x p.first v.1 second v.2.1 j)⟩
 
-/-- A verifier that chooses each sample from the commitments it has seen
-    and then runs some base verifier. -/
+/-- A verifier that chooses each sample, and then its base verifier,
+    from the commitments it has seen. -/
 structure Chooser (C₁ S₁ C₂ S₂ V : Type) where
   first : C₁ → S₁
   second : C₁ → C₂ → S₂
-  base : V
+  base : C₁ → C₂ → V
 
 /-- A run against a chooser is the run on the samples it chooses. -/
 def play (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : P → V → Statement → T)
     (p : Prover C₁ S₁ C₂ S₂ J P) (v : Chooser C₁ S₁ C₂ S₂ V) (x : X) : Transcript C₁ S₁ C₂ S₂ T :=
-  run d base p (v.first p.first, v.second p.first (p.second (v.first p.first)), v.base) x
+  run d base p (v.first p.first, v.second p.first (p.second (v.first p.first)),
+    v.base p.first (p.second (v.first p.first))) x
 
 /-- Every selected statement has its own accepting base transcript. -/
 def accepts (d : Design X C₁ S₁ C₂ S₂ J Statement) (base : Statement → T → Prop) (x : X)
