@@ -19,7 +19,13 @@ import security.Proofs.Protocols.SPOT
     the declared tile is tied to gates of C_P, and it ties output gates
     alone. That those gates compute the tile is not claimed.
 
-    Complexity. `gates`: one computed gate per listed bit. Further
+    Complexity. Two quantities, kept apart. The count of distinct checked
+    outputs is the number of listed formed bits that must sit at
+    computed gates of C_P. The cost of a tile is the gate count of the
+    arithmetic that forms it. Every theorem here bounds the first. None
+    bounds the second, and a bound of 32 on the first says nothing
+    about it.
+    `gates`: one computed gate per listed bit. Further
     premises: every primary input is an allowed function on the family
     (`raw`), no listed bit equals one (`fresh`), and the listed bits
     differ pairwise (`distinct`). `thirtyGates` is the instance with the
@@ -105,7 +111,9 @@ theorem everyTile {W : Type} (E : W → Prop) (populated : ∃ w, E w)
   rw [← right p.1]
   exact congrArg some (unpack_byte (Rows.decode (w := 8) (r := 8) (Verity.word (n := 4) formed p.1)).value p.2).symm
 
-/-- **The bound.** Count the listed formed bits once each. They must be
+/-- **Distinct checked outputs.** A lower bound on the computed gates of
+    C_P by the count of distinct checked outputs, never by the cost of
+    a tile. Count the listed formed bits once each. They must be
     pairwise distinct functions on the family and none may equal an
     allowed primary input. There are 32 formed bits to list, however
     large the family and however costly the arithmetic that forms them. -/
@@ -156,7 +164,9 @@ private theorem newBits : ∀ p ∈ checkedBits, ∀ j : Bool ⊕ Fin 8,
 
 /-- **All 256 salts, all four tiles.** With the reference operands and
     only constants and salt copies as primary inputs, the common
-    unrolling has at least 30 computed gates. The checked width is 32. -/
+    unrolling has at least 30 computed gates. This is the count of
+    distinct checked outputs, of which there are 32. It is no estimate
+    of the cost of the four tiles. -/
 theorem thirtyGates (C : CircuitDescription Op) (τ : Fin 256 → C.Trace)
     (inputs : Fin 256 → Fin 4 → RunInputs Input n) (history : Fin 256 → Fin 4 → History)
     (declared : Fin 256 → Commitments)
@@ -172,8 +182,9 @@ theorem thirtyGates (C : CircuitDescription Op) (τ : Fin 256 → C.Trace)
     (by simpa only [operandsFixed] using separate)
   exact bound
 
-/-- **The count never exceeds the checked width.** A list that `gates`
-    accepts names each of the 32 formed bits at most once. -/
+/-- **The count of distinct checked outputs is at most 32.** A list
+    that `gates` accepts names each formed bit at most once. The cost
+    of a tile is a different quantity and this says nothing about it. -/
 theorem checked_le {W : Type} {E : W → Prop} {v : W → Fin 4 × Fin 8 → Bool}
     {checked : List (Fin 4 × Fin 8)} (distinct : DistinctOn E v checked) : checked.length ≤ 32 := by
   have once : checked.Nodup := distinct.imp fun ⟨_,_,ne⟩ eq => ne (eq ▸ rfl)

@@ -2,8 +2,9 @@ import evidence.Proofs.Accounting.Tiles
 import security.Proofs.Accounting.Compute.Trace
 import security.Proofs.Examples.Boolean
 
-/-! What the four-salt gate bound can and cannot see. The formed bits of
-    one tile are priced exactly from the salt bits and constants. -/
+/-! The count of distinct checked outputs against the cost of a tile, on
+    the four-salt family. The first is priced exactly here. The second
+    is the gate count of the byte arithmetic and appears nowhere. -/
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix
 
@@ -37,7 +38,8 @@ private def lookupFeed (g : lookup.Gate) : Bool ⊕ Fin 8 :=
   if g.val = 1 then .inl true else if g.val = 2 then .inr 0 else if g.val = 3 then .inr 2
   else .inl false
 
-/-- **The cap is exact on the four-salt example.** From the salt bits
+/-- **Distinct checked outputs cost exactly five gates.** This prices
+    the checked outputs of tile 0, not the tile. From the salt bits
     and constants, one circuit outputs every formed bit of tile 0 on all
     four salts with five gates, and none does with fewer. The five-gate
     lower bound on C_P therefore says nothing about byte arithmetic. -/
