@@ -1,4 +1,3 @@
-import security.Definitions.Finite
 import verity.protocols.Message
 
 /-! Proof of useful space. A trusted encoder turns the registered values W
@@ -35,21 +34,13 @@ abbrev Code := Fin e.B → Bits e.ℓ
 def Decodes : Prop :=
   ∀ W ω r, e.decode (e.encode W ω r).1 (e.encode W ω r).2 (M.answer ω) = W
 
-/-- |C| ≥ |W|, and |C| + |pp| ≤ (num/den)·|W|. Then W cannot sit in pp. -/
-def Compact (num den : Nat) : Prop :=
-  e.n ≤ e.B * e.ℓ ∧ den * (e.B * e.ℓ + e.t) ≤ num * e.n
-
-/-- Any function of W, pp, the code and the whole primitive. Its output is
-    the state kept after setup; its length is what PoUS bounds. -/
-abbrev Preprocessor := Bits e.n → Bits e.t → e.Code → M.Ω → List Bool
+/-- |C| ≥ |W|, and |C| + |pp| ≤ X·|W|. Then W cannot sit in pp. -/
+def Compact (X : Rat) : Prop :=
+  e.n ≤ e.B * e.ℓ ∧ ((e.B * e.ℓ + e.t : Nat) : Rat) ≤ X * e.n
 
 /-- One setup and one audit: the primitive, the encoder's coins, the k indices. -/
 abbrev Outcome (k : Nat) := M.Ω × e.Coins × (Fin k → Fin e.B)
 
 end Encoding
-
-/-- Probability at most num/den over the runs, counted with repetition. -/
-def atMost {R : Type} (runs : List R) (num den : Nat) (event : R → Prop) : Prop :=
-  hits runs event * den ≤ num * runs.length
 
 end Verity.PoUS

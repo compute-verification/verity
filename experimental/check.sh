@@ -11,11 +11,12 @@ lean --version
 basis=(verity/protocols/Message verity/circuits/Description)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexity,Argument}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-properties=(security/Properties/{Computation,Period,Policy,SPOT,Interaction,PoUW})
+properties=(security/Properties/{Computation,Period,Policy,SPOT,Interaction,PoUW,PoUS})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
-  verity/protocols/{Round,accounting/compute/PoUW} verity/runtime/Runtime legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
+  verity/protocols/{Round,accounting/compute/PoUW,accounting/Attestation,accounting/memory/PoUS}
+  verity/runtime/Runtime legacy/{Spec,Composition,Verity,Sharing,SPOT,Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Sharing,Period,PoUW,Exhaustion,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)

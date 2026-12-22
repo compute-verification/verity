@@ -1,133 +1,129 @@
 import security.Definitions.Goals
+import security.Definitions.Finite
 import security.Definitions.Protocols.PoUS
+import security.Properties.Interaction
 import verity.protocols.accounting.memory.PoUS
-import verity.runtime.Runtime
 
-/-! PoUS as a construction over `Exchange.pous`, and the properties it is to
-    satisfy. Exchange's runtime is the only execution model: a prover is any
-    local algorithm at its endpoint, and the memory attester and verifier are
-    the schedule's own projections. The memory attester is the auditor's
-    device (trusted-device); the verifier sees only its one-bit report.
-    PoUS's own numbers (the state bound and the error) are fields of the
-    construction; Goals' properties take them as arbitrary bounds. -/
+/-! PoUS's top layer over Core's rounds. The construction is Core's `pous`:
+    k reads, each an address the memory attester draws, the prover's
+    answer and the attester's reading of the true block and of the time
+    the answer took; then one report bit to the verifier. A prover is a
+    program of a model fixed before it, so the bits it keeps between
+    reads, its queries to ω and the time each answer takes come from the
+    model, and the attester's clock reads the model's time. W and pp are
+    free to the prover, as in the deployed audit game; the query bound and
+    the deadline exclude re-encoding a block from them. The construction's
+    numbers (the state bound, the query bound, the error) are parameters
+    of the statements. -/
 set_option autoImplicit false
-namespace Verity.PoUS
-open Exchange (prover verifier memoryAttester roles assign Local)
+namespace Verity.Properties.PoUS
+open Rounds
+open Verity.PoUS (Primitive Encoding)
 
-variable {M : Primitive} (e : Encoding M)
+abbrev prover : Party := "prover"
+abbrev attester : Party := "memory"
+abbrev verifier : Party := "verifier"
 
-/-- The prover's input. W and pp are free; the state is what it kept after
-    setup, of any length; ω is reachable only by queries. -/
-structure Holding where
-  values : Bits e.n
-  publicPart : Bits e.t
-  state : List Bool
-  oracle : M.Query → M.Answer
+/-- What each party asks for. The prover: its store. The memory attester:
+    the address of read i, and for read i the true block, which its tag
+    stands for, with the time the answer took. -/
+inductive Request {M : Primitive} (e : Encoding M) (k : Nat) : Inputs where
+  | store : Request e k prover e.Code
+  | address (i : Fin k) : Request e k attester Rounds.Message
+  | reading (i : Fin k) : Request e k attester (Bits e.ℓ × Nat)
 
-/-- The memory attester's input: the true blocks, which its per-block tags
-    stand for, and the k indices it draws. -/
-structure Audit (k : Nat) where
-  code : e.Code
-  indices : Fin k → Fin e.B
+/-- What a program uses on one trial, as its model reports, per read: the
+    bits it keeps when the read arrives (after setup, for the first), its
+    queries to ω while answering, and the time the answer takes. -/
+structure Usage (k : Nat) where
+  kept : Fin k → Nat
+  queries : Fin k → Nat
+  elapsed : Fin k → Nat
 
-abbrev Inputs (k : Nat) : Exchange.Inputs := roles (Holding e) Unit (Audit e k) Unit
-
-/-- Index j as an a-bit address. -/
-def address (a : Nat) (j : Fin e.B) : Bits a := fun i => j.val.testBit i.val
-
-/-- k sequential timed reads. Read i asks for the attester's i-th index and
-    passes when the answer is that block. `read` is the honest prover's
-    answer from its holding; no other party's endpoint reads it. -/
-def protocol (k a : Nat) (read : Holding e → Bits a → Bits e.ℓ) : Exchange.Script (Inputs e k) Unit :=
-  Exchange.pous k (fun i => pure fun x : Audit e k => some (address e a (x.indices i)))
-    (fun q x => Thunk.pure (read x q))
-    (fun i => pure fun _ r x => (List.finRange e.ℓ).all fun b => r b == x.code (x.indices i) b)
-
-/-- What one setup gives each party: the prover keeps A₁'s output, and the
-    attester the code and its draws. -/
-def setup {k : Nat} (W : Bits e.n) (A₁ : e.Preprocessor) (o : e.Outcome k) :
-    Holding e × Audit e k :=
-  let (pp, C) := e.encode W o.1 o.2.1
-  (⟨W, pp, A₁ W pp C o.1, M.answer o.1⟩, ⟨C, o.2.2⟩)
-
-/-- The verifier's local record, if Core accepts the schedule. -/
-abbrev Transcript := Option Exchange.State
-
-def passes (t : Transcript) : Prop := ∃ s, t = some s ∧ s.verdict = some true
-
-/-- Run any prover endpoint P on its holding against the schedule's own
-    memory attester and verifier. Keep the verifier's record. -/
-def run {k : Nat} (p : Exchange.Protocol (Inputs e k) verifier) (P : Local (Holding e))
-    (inputs : Holding e × Audit e k) : Transcript :=
-  let result : Except String Exchange.Run := do
-    p.validate [prover, memoryAttester, verifier]
-    Exchange.interact p.rounds verifier
-      [⟨prover, P⟩, ⟨memoryAttester, p.project memoryAttester⟩, ⟨verifier, p.project verifier⟩]
-      (fun q _ => assign inputs.1 () inputs.2 () q) (fun _ _ => none)
-  result.toOption.map (·.localState verifier)
-
-/-- One PoUS construction: an encoding, k reads on a-bit addresses, how the
-    honest prover keeps and reads the code, the deadline, the experiment, and
-    the numbers it claims: no prover holding at most `bound` bits passes with
-    probability above num/den. -/
-structure Construction where
+/-- One audit: an encoding, k reads on a-bit addresses, the deadline the
+    attester's clock enforces, and every trial (ω, the encoder's coins,
+    the k indices) exactly once. -/
+structure Audit where
   M : Primitive
   e : Encoding M
   k : Nat
   a : Nat
-  keep : e.Code → List Bool
-  read : Holding e → Bits a → Bits e.ℓ
-  /-- The deadline: endpoints that answer every read in time. The cost
-      model that defines it (queries to ω per read) is the construction's. -/
-  timely : Local (Holding e) → Prop
-  /-- Setups and draws, with repetition as weight. -/
-  runs : List (e.Outcome k)
-  bound : Nat
-  num : Nat
-  den : Nat
+  deadline : Nat
+  trials : List (e.Outcome k)
+  uniform : Verity.uniform trials
 
-namespace Construction
-variable (c : Construction)
+namespace Audit
+variable (c : Audit)
 
-def schedule : Exchange.Protocol (Inputs c.e c.k) verifier := Exchange.build (protocol c.e c.k c.a c.read)
+/-- PoUS's models. A program sees the setup (ω and the encoder's coins)
+    whole; what it uses of it is the model's report. -/
+abbrev Model := Rounds.Model (c.M.Ω × c.e.Coins) (c.e.Outcome c.k) (Usage c.k)
 
-/-- The honest prover: the schedule's projection, keeping the code. -/
-def honest : Local (Holding c.e) := c.schedule.project prover
+def setup (t : c.e.Outcome c.k) : c.M.Ω × c.e.Coins := (t.1, t.2.1)
 
-def keeper : c.e.Preprocessor := fun _ _ C _ => c.keep C
+def address (j : Fin c.e.B) : Rounds.Message := List.ofFn fun i : Fin c.a => j.val.testBit i.val
 
-/-- The state is useful: it is a kept code that decodes to the held W. -/
-def useful (h : Holding c.e) : Prop :=
-  ∃ C, h.state = c.keep C ∧ c.e.decode h.publicPart C h.oracle = h.values
+def index (q : Rounds.Message) : Nat := q.zipIdx.foldl (fun n (b, i) => if b then n + 2 ^ i else n) 0
 
-/-- Soundness. For every W, preprocessing and timely prover, passing while
-    holding at most `bound` bits has probability at most num/den. -/
-def Sound : Prop :=
-  ∀ (W : Bits c.e.n) (A₁ : c.e.Preprocessor) (P : Local (Holding c.e)), c.timely P →
-    Security.Sound (fun o => passes (run c.e c.schedule P (setup c.e W A₁ o)))
-      (fun o => (setup c.e W A₁ o).1.state.length) (· ≤ c.bound) (atMost c.runs c.num c.den)
+/-- The honest answer: the addressed block of the store. -/
+def read (C : c.e.Code) (q : Rounds.Message) : Option Rounds.Message :=
+  if h : index q < c.e.B then some (List.ofFn (C ⟨_, h⟩)) else none
 
-/-- Completeness and usefulness. The honest prover is timely, and on every
-    W and run it passes while holding a code that decodes to W. -/
-def Useful : Prop :=
-  c.timely c.honest ∧ ∀ W : Bits c.e.n,
-    Security.Useful (fun o => passes (run c.e c.schedule c.honest (setup c.e W c.keeper o)))
-      (fun o => (setup c.e W c.keeper o).1) c.useful (fun event => hits c.runs event = 0)
+def protocol : Protocol (Request c.e c.k) :=
+  pous prover attester verifier c.k .store .address .reading c.read
+    fun _ (block, elapsed) _ r => r == List.ofFn block && decide (elapsed ≤ c.deadline)
 
-/-- Privacy toward the verifier. Its record is a function of the verdict
-    alone. Every verifier is the honest one: it sends nothing in PoUS. -/
-def Private (efficient : (Option Bool → Transcript) → Prop) : Prop :=
-  Security.Private (Auditor := Unit) (Dist := Id)
-    (fun _ (x : Bits c.e.n × c.e.Outcome c.k) =>
-      run c.e c.schedule c.honest (setup c.e x.1 c.keeper x.2))
-    (fun _ x => (run c.e c.schedule c.honest (setup c.e x.1 c.keeper x.2)).bind (·.verdict))
+/-- Every request on a trial: the code of W's encoding, the trial's
+    indices, and the time the model reports for each answer. -/
+def answers (W : Bits c.e.n) (t : c.e.Outcome c.k) (elapsed : Fin c.k → Nat) :
+    Answers (Request c.e c.k) := fun r => match r with
+  | .store => some (c.e.encode W t.1 t.2.1).2
+  | .address i => some (c.address (t.2.2 i))
+  | .reading i => some ((c.e.encode W t.1 t.2.1).2 (t.2.2 i), elapsed i)
+
+variable {c} (Mo : c.Model)
+
+/-- ⟨P,V⟩ = 1 when the program plays the prover on one trial. -/
+def accepted (W : Bits c.e.n) (prog : Mo.Program) (t : c.e.Outcome c.k) : Prop :=
+  Mo.Accepted (fun _ => c.protocol) c.setup prover verifier
+    (fun t u => c.answers W t u.elapsed) prog t
+
+/-- On every trial each answer makes at most Q queries to ω. -/
+def Bounded (prog : Mo.Program) (Q : Nat) : Prop :=
+  ∀ t i, (Mo.usage prog t).queries i ≤ Q
+
+/-- **Soundness.** For every W and program within Q queries per answer,
+    being accepted while keeping at most S₀ bits at every read has
+    probability at most ε. Deployed: S₀ = ⌊ρ·|C|⌋ + λ·B and ε = δ + 2^-128. -/
+def Sound (S₀ Q : Nat) (ε : Rat) : Prop :=
+  ∀ W prog, Bounded Mo prog Q →
+    Security.Sound (accepted Mo W prog) (Mo.usage prog) (fun u => ∀ i, u.kept i ≤ S₀)
+      (atMost c.trials ε)
+
+/-- **Completeness and usefulness.** The store decodes to W and is compact.
+    One program per W implements the prover's rounds within Q queries per
+    answer, and is accepted on every trial while keeping more than S₀ bits
+    at every read. -/
+def Useful (honest : Bits c.e.n → Mo.Program) (S₀ Q : Nat) (X : Rat) : Prop :=
+  c.e.Decodes ∧ c.e.Compact X ∧ ∀ W, Bounded Mo (honest W) Q ∧
+    (∀ t ∈ c.trials, c.protocol.Implements prover (Mo.strategy (honest W) (c.setup t))
+      (c.answers W t (Mo.usage (honest W) t).elapsed)) ∧
+    Security.Useful (accepted Mo W (honest W)) (Mo.usage (honest W)) (fun u => ∀ i, S₀ < u.kept i)
+      (atMost c.trials 0)
+
+/-- **Privacy toward the verifier only.** Against the honest program, the
+    verifier's view (the attester's report and its own verdict) is a
+    function of its verdict. PoUS claims no privacy toward the memory
+    attester, which sees the addressed blocks of the code and the time of
+    each answer (trusted-device). -/
+def Private (honest : Bits c.e.n → Mo.Program)
+    (efficient : (Option Rounds.Message → Option (List (Option Rounds.Message))) → Prop) : Prop :=
+  ∀ W, Security.Private (Auditor := Unit) (Dist := Id)
+    (fun _ t => (c.protocol.trial (c.answers W t (Mo.usage (honest W) t).elapsed)).map
+      (c.protocol.view verifier))
+    (fun _ t => (c.protocol.trial (c.answers W t (Mo.usage (honest W) t).elapsed)).bind fun h =>
+      c.protocol.outputs.getLast?.bind fun i => h[i]?.join)
     efficient Eq
 
-/-- PoUS's guarantee at the construction's numbers: the store is useful and
-    compact, and the audit is sound, complete and private. -/
-def Secure (expansionNum expansionDen : Nat) (efficient : (Option Bool → Transcript) → Prop) : Prop :=
-  c.e.Decodes ∧ c.e.Compact expansionNum expansionDen ∧ (∀ C, c.bound < (c.keep C).length) ∧
-    c.Sound ∧ c.Useful ∧ c.Private efficient
-
-end Construction
-end Verity.PoUS
+end Audit
+end Verity.Properties.PoUS
