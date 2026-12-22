@@ -41,17 +41,19 @@ structure Turn where
   incoming : List Event
   outgoing : List Bool
 
+/-- Reusing P's own reply adds no external input. -/
+def delivery (a : Rounds.Protocol I) (p : Party) (m : Rounds.History)
+    (i : Nat) : Nat → Option (List Event) := fun j => do
+  let sender ← a[j]?.map Rounds.Round.party
+  let xs ← (m.toList.take i)[j]?.join
+  if sender == p then return []
+  return (frame (some xs)).map (Event.deliver (.message sender))
+
 def turns (a : Rounds.Protocol I) (p : Party) (m : Rounds.History) : List Turn :=
   (List.range a.length).map fun i => Id.run do
     let some r := a[i]? | return ⟨[],[]⟩
     unless r.party == p do return ⟨[],[]⟩
-    let prior := m.toList.take i
-    let some inputs := r.dependencies.mapM (fun j => do
-      let sender ← a[j]?.map Rounds.Round.party
-      let xs ← prior[j]?.join
-      -- P already has its own replies. Reuse adds no external input.
-      if sender == p then return []
-      return (frame (some xs)).map (Event.deliver (.message sender)))
+    let some inputs := r.dependencies.mapM (delivery a p m i)
       | return ⟨[],[]⟩
     return ⟨inputs.flatten,frame (m[i]?.join)⟩
 

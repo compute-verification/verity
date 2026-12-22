@@ -1,5 +1,6 @@
 import evidence.Examples.Rounds.Matrix
 import evidence.Examples.Rounds.Composition
+import verity.protocols.accounting.Attestation
 import verity.protocols.accounting.memory.PoUS
 import verity.protocols.accounting.memory.PoUB
 
@@ -7,12 +8,24 @@ namespace Rounds.Examples.Matrix
 open Verity
 open Verity.Matrix
 
+def checkRead (i : Fin 2) (elapsed : Nat) (rows : Store.Data) (xs : List Message) :=
+  (do
+    let [q,r] := xs | none
+    let clock : Store.Clocks := ⟨fun _ => elapsed,0,0,0⟩
+    return Store.checkRead (Store.audit rows) clock i (← unpack 3 q) (← unpack 8 r) : Option Bool).getD false
+
 def space : Protocol Input :=
   pous "P" "A" "V" 2 .witness .address .read
     (fun x q => do return List.ofFn (x (Store.address (← unpack 3 q))))
-    (fun i (rows,elapsed) q r => (do
-      let clock : Store.Clocks := ⟨fun _ => elapsed,0,0,0⟩
-      return Store.checkRead (Store.audit rows) clock i (← unpack 3 q) (← unpack 8 r) : Option Bool).getD false)
+    (fun i elapsed => onStatement readStore (checkRead i elapsed))
+
+def checkPass (times : Nat × Nat × Nat) (rows : Store.Data) (xs : List Message) :=
+  (do
+    let (start,boundary,received) := times
+    let clock : Store.Clocks := ⟨fun _ => 0,start,boundary,received⟩
+    let [s,r,q,o] := xs | none
+    return Store.checkPass (Store.audit rows) clock (← unpack 8 s) (← unpack 146 r)
+      (← unpack 1 q) (← unpack 32 o) : Option Bool).getD false
 
 def bandwidth : Protocol Input :=
   poub "P" "A" "V" .witness .seed .position .pass
@@ -21,21 +34,26 @@ def bandwidth : Protocol Input :=
     (fun x s q => do
       let i := Store.plan (← unpack 8 s) (Store.position (← unpack 1 q))
       return List.ofFn (Store.opening x i).get)
-    (fun (rows,start,boundary,received) xs => (do
-      let clock : Store.Clocks := ⟨fun _ => 0,start,boundary,received⟩
-      let [s,r,q,o] := xs | none
-      return Store.checkPass (Store.audit rows) clock (← unpack 8 s) (← unpack 146 r)
-        (← unpack 1 q) (← unpack 32 o) : Option Bool).getD false)
+    (fun times => onStatement readStore (checkPass times))
+
+/-- The attester supplies one public table before either challenge.
+    Both checks use that table. Only the verifier compares it with the declaration. -/
+def memory : Except String (Protocol Input) := do
+  let tests ← interleave [space,bandwidth] 1
+  let probes ← (source "A" .stored store).connect 1 tests
+  let same := verdict (I := Input) "V" [0,1] (onStatement readCommitments fun d xs => xs == [storeRoots d])
+  (probes.under 1 ++ [same]).conjunction "V" 1
+
+def checkTraffic (d : Commitments) (msg : Message) :=
+  (unpack (Link.slots.length * 13 + 1) msg).any (Link.check (k := 12) d)
 
 def traffic : Protocol Input :=
-  network "N" "V" .traffic (fun obs => List.ofFn (Link.report obs).get)
-    (fun d msg => (do
-      return Link.check (k := 12) (← unpack 192 d)
-        (← unpack (Link.slots.length * 13 + 1) msg) : Option Bool).getD false)
+  network "N" "V" .traffic (fun obs => List.ofFn (Link.report obs).get) readCommitments
+    checkTraffic
 
 def combined (argument := proof) (publish := roots) := do
   period (I := Input) "V" (source "P" .witness publish) permitted argument
-    [registration,← compute,space.under 1,bandwidth.under 1,traffic]
+    [registration,← compute,← memory,traffic]
 
 def coins (request : Input "V" Message) : Prop :=
   request = .stageOne ∨ request = .stageTwo
@@ -79,12 +97,12 @@ private def supply (x : Recording) : Provider Input (Except String) :=
     | .stageTwo => pure <| some [x.stageTwo]
     | .salt => pure <| some (List.ofFn x.salt)
     | .tile => pure <| some (List.ofFn (sampleBits x.tile))
-    | .stored => pure <| some (register x.memory.registered)
+    | .stored => pure <| some x.memory.registered
     | .address i => pure <| some (List.ofFn (x.memory.addressChallenge i))
-    | .read i => pure <| some (x.memory.registered,x.clock.elapsed i)
+    | .read i => pure <| some (x.clock.elapsed i)
     | .seed => pure <| some (List.ofFn x.memory.seed)
     | .position => pure <| some x.memory.position
-    | .pass => pure <| some (x.memory.registered,x.clock.released,x.clock.boundary,x.clock.receiptTime)
+    | .pass => pure <| some (x.clock.released,x.clock.boundary,x.clock.receiptTime)
     | .traffic => pure <| some x.network
 
 private def resultIs (g : Protocol Input) (x : Recording) (b : Bool) :=
@@ -124,13 +142,14 @@ private def samples (ok : Recording → Bool) : Bool :=
 -- Pin when the verifier and each attester learn each input.
 #guard
   combined.toOption.any fun g =>
-    g.outputs == [34] && (g.known "N" g.length) == [7] &&
+    g.outputs == [36] && (g.known "N" g.length) == [6] &&
     [2,4].all (fun i => g[i]?.any (fun r => r.party == "V" && r.dependencies == [0])) &&
-    g[14]?.any (fun r => r.dependencies == [8]) && g[16]?.any (fun r => r.dependencies == [10]) &&
-    g[18]?.any (fun r => r.dependencies == [6,12]) &&
-    g[24]?.any (fun r => r.dependencies == [0,4,10,16,20]) &&
-    g[31]?.any (fun r => r.dependencies == [24,28]) &&
-    [5,6,11,12,18,21,22,25].all (fun i => !(g.known "V" g.length).contains i)
+    [10,14,26].all (fun i => g[i]?.any (fun r => r.party == "A" && r.dependencies == [5])) &&
+    g[12]?.any (fun r => r.dependencies == [7]) && g[13]?.any (fun r => r.dependencies == [9]) &&
+    g[25]?.any (fun r => r.dependencies == [14,20]) &&
+    g[29]?.any (fun r => r.dependencies == [5,14,20,25,27]) &&
+    [10,14,17,20,25,26,27,28].all (fun i => !(g.known "V" g.length).contains i) &&
+    !(g.known "P" g.length).contains 5 && !(g.known "A" g.length).contains 0
 
 #guard
   combined.toOption.any fun g =>
@@ -139,23 +158,24 @@ private def samples (ok : Recording → Bool) : Bool :=
       (fun network => resultIs g {network} false)
 
 -- Changing only the second elapsed time leaves every prior message
--- unchanged. The second read is checked at index 29.
+-- unchanged. The second read is checked at index 30.
 #guard
   combined.toOption.any fun g =>
     (g.run (supply {})).toOption.any fun a =>
       (g.run (supply {clock := Store.lateRead})).toOption.any fun b =>
-        a.extract 0 29 == b.extract 0 29 &&
-        a[29]?.join == some [true] && b[29]?.join == some [false]
+        a.extract 0 30 == b.extract 0 30 &&
+        a[30]?.join == some [true] && b[30]?.join == some [false]
 
--- A different registration can survive both memory samples. Comparing
--- the registered rows catches the difference at address 4.
+-- Neither probe sees address zero and the bandwidth sample opens the
+-- second half. The public store must still match the first operand.
 #guard
-  let changed : Store.Data := fun i => if i == 4 then bits 99 else data i
-  let x : Recording := { memory := { Store.audit changed with position := fun _ => true } }
+  let changed : Store.Data := fun i => if i == 0 then bits 99 else data i
+  let x : Recording := { memory := Store.audit changed }
   combined.toOption.any fun g =>
     (g.run (supply x)).toOption.any fun h =>
-      h[30]?.join == some [true] && h[33]?.join == some [true] && h[15]?.join == some [false] &&
-      h[34]?.join == some [false] && resultIs g {reg := register changed} false
+      [8,31,33].all (fun i => h[i]?.join == some [true]) &&
+      [34,35,36].all (fun i => h[i]?.join == some [false]) &&
+      resultIs g {reg := register (fun i => if i == 4 then bits 99 else data i)} false
 
 -- Change Y[0] and the corresponding network recording. Either sample
 -- can catch the change. An unsampled change can survive.
@@ -187,8 +207,8 @@ private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
     (combined broken).toOption.any fun g =>
       (g.run (supply {})).toOption.any fun h =>
         let verdict := frame.map fun _ => [false]
-        [1,13,15,24,28,30,31,33].all (fun i => h[i]?.join == some [true]) &&
-          h[27]? == some verdict && h[34]? == some verdict
+        [1,8,11,19,22,24,31,33,34,35].all (fun i => h[i]?.join == some [true]) &&
+          h[21]? == some verdict && h[36]? == some verdict
 
 -- An identical static request can receive a new measurement each period.
 private def twoPeriods : Provider Input (StateT Bool (Except String)) :=

@@ -120,7 +120,7 @@ theorem receive (x : Bits 256) (i : Fin 256) : trace x (circuit.output i) = x i 
 /-- For every payload, the actual 32-tick schedule supplies exactly the
     observation used in a matching matrix period. The FIFO drains. -/
 theorem observed (x : Bits 256) :
-    sees transfer (trace x) .sender .receiver 0 (Link.expected x) ∧
+    sees transfer (trace x) .sender .receiver 0 (Link.expected (k := 16) x) ∧
     Link.release 2 (some []) (Link.expected (k := 16) x) = ⟨some [],Link.scheduled x⟩ := by
   refine ⟨?_,Link.onTime _⟩
   intro t

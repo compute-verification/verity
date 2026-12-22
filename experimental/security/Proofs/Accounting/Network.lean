@@ -12,18 +12,20 @@ open Accounting
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {p : Placement C L}
   {space : L → Nat} {rate : L → L → Nat} {a b : L}
 
-def payload (frames : List (Bits 16)) := frames.flatMap List.ofFn
+variable {k : Nat}
+
+def payload (frames : List (Bits k)) := frames.flatMap List.ofFn
 
 /-- Physical observation premise at a named port. The origin and tick
     resolution have to agree with the hardware clock. No claim about D. -/
-def sees (q : Pebbling p) (τ : C.Trace) (a b : L) (start : Nat) (obs : Net) :=
+def sees (q : Pebbling p) (τ : C.Trace) (a b : L) (start : Nat) (obs : Link.Observation k) :=
   ∀ i : Fin 32, (q.link a b (start+i.val)).map (fun d => τ d.gate) = payload (obs i)
 
 /-- Relate a measured port to the entire cut using the topology and
     the link limits. Each arrival has one slot, including repeated bits. -/
 theorem at_cut (devices : L → Prop) (q : Pebbling p) (τ : C.Trace)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b)
-    {start : Nat} {obs : Net} (tap : sees q τ a b start obs) (i : Fin 32) :
+    {start : Nat} {obs : Link.Observation k} (tap : sees q τ a b start obs) (i : Fin 32) :
     (q.incoming devices (start+i.val)).map τ = payload (obs i) :=
   q.ingress devices τ fits cut (tap i)
 
@@ -31,35 +33,35 @@ theorem at_cut (devices : L → Prop) (q : Pebbling p) (τ : C.Trace)
     coverage. Gate sets and placements may vary across inputs. -/
 theorem ingress {W : Type} {D : W → CircuitDescription Op}
     {place : ∀ w, Placement (D w) L} (devices : L → Prop) (start : Nat)
-    (q : ∀ w, Pebbling (place w)) (τ : ∀ w, (D w).Trace) (obs : W → Net)
+    (q : ∀ w, Pebbling (place w)) (τ : ∀ w, (D w).Trace) (obs : W → Link.Observation k)
     (fits : ∀ w, (q w).Fits space rate) (cut : Mediated devices rate a b)
     (tap : ∀ w, sees (q w) (τ w) a b start (obs w)) :
     obs ⟶[∞,0] (fun w (i : Fin 32) => ((q w).incoming devices (start+i.val)).map (τ w)) := by
   intro u v same
   funext i
   exact (at_cut devices _ _ (fits u) cut (tap u) i).trans
-    ((congrArg (fun r : Net => payload (r i)) same).trans
+    ((congrArg (fun r : Link.Observation k => payload (r i)) same).trans
       (at_cut devices _ _ (fits v) cut (tap v) i).symm)
 
-theorem volume {G : Type} (incoming : Fin 32 → List G) (τ : G → Bool) (obs : Net)
+theorem volume {G : Type} (incoming : Fin 32 → List G) (τ : G → Bool) (obs : Link.Observation k)
     (each : ∀ i, (incoming i).map τ = payload (obs i))
     (frames : (List.ofFn obs).flatten.length = 16) :
-    (List.ofFn incoming).flatten.length = 256 := by
-  have scale (xs : List (Bits 16)) : (payload xs).length = xs.length * 16 := by
+    (List.ofFn incoming).flatten.length = 16*k := by
+  have scale (xs : List (Bits k)) : (payload xs).length = xs.length * k := by
     induction xs with
-    | nil => rfl
+    | nil => simp [payload]
     | cons x xs ih =>
       unfold payload at *
       rw [List.flatMap_cons,List.length_append,List.length_ofFn,ih,List.length_cons,Nat.succ_mul]
-      omega
-  have sizes : (List.length ∘ incoming) = fun i => (obs i).length * 16 := by
+      exact Nat.add_comm _ _
+  have sizes : (List.length ∘ incoming) = fun i => (obs i).length * k := by
     funext i
     exact (List.length_map (f := τ) (as := incoming i)).symm.trans
       ((congrArg List.length (each i)).trans (scale _))
-  have total (xs : List (List (Bits 16))) :
-      (xs.map fun l => l.length * 16).sum = xs.flatten.length * 16 := by
+  have total (xs : List (List (Bits k))) :
+      (xs.map fun l => l.length * k).sum = xs.flatten.length * k := by
     induction xs with
-    | nil => rfl
+    | nil => simp
     | cons x xs ih => simp [ih,Nat.add_mul]
   rw [List.length_flatten,List.map_ofFn,sizes]
   have eq := total (List.ofFn obs)
@@ -81,7 +83,7 @@ noncomputable def elsewhere (devices : L → Prop) (q : Pebbling p) (a b : L) (t
 /-- Even with several paths, a separate total ingress limit bounds
     deliveries on the other paths. Include the declared slots exactly once. -/
 theorem residual (devices : L → Prop) (firstTick : Nat) (q : Pebbling p) (τ : C.Trace)
-    (outside : ¬devices a) (inside : devices b) {obs : Net}
+    (outside : ¬devices a) (inside : devices b) {obs : Link.Observation k}
     (tap : sees q τ a b firstTick obs) (i : Fin 32) (limit : Nat)
     (budget : (q.incoming devices (firstTick + i.val)).length ≤ limit) :
     (elsewhere devices q a b (firstTick + i.val)).length + (payload (obs i)).length ≤ limit := by
