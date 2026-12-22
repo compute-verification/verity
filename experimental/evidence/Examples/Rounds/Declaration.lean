@@ -23,7 +23,7 @@ def select (adjacent : Bool) (e : Fin 4) (r : Nat) : List (Fin (2^e.val)) :=
   let index := fun j => (⟨j % (2^e.val),Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2^e.val))
   if adjacent && e != 0 then [index r,index (r+1)] else [index r]
 
-def design (adjacent : Bool) (d : Message) : SamplingDesign Nat Nat Nat :=
+def design (adjacent : Bool) (d : Message) : SPOT.SamplingDesign Nat Nat Nat :=
   ⟨List.range 4,List.range 8,fun i => [i],fun i => 2^(power d i).val,
     fun _ r i => select adjacent (power d i) r⟩
 
@@ -63,7 +63,7 @@ def output (d : Message) (i : Nat) := d[8+i]?.getD false
 def atIndex (n : Nat) (t : Message) (y : Bool) (j : Nat) : Option Bool :=
   if j = 0 then some false else if j = n then some y else t[j-1]?
 
-def checkChildren (s : SamplingDesign Nat Nat Nat) (d t : Message) (w : Nat × Nat) : Bool :=
+def checkChildren (s : SPOT.SamplingDesign Nat Nat Nat) (d t : Message) (w : Nat × Nat) : Bool :=
   (s.stageOne w.1).all fun i =>
     let f := atIndex (s.children i) t (output d i)
     d[8+i]?.isSome && (s.stageTwo w.1 w.2 i).all fun j => f j.val == f (j.val+1)
@@ -119,7 +119,7 @@ private def checkDesigns (adjacent : Bool) : IO Unit := do
     let d := bits 8 exponent ++ bits 4 1
     let best := (List.range 128).foldl (fun k t => max k ((List.range 8).countP fun b =>
       verify adjacent false [d,bits 2 0,bits 7 t,bits 3 b])) 0
-    unless best + SamplingDesign.minDetections (design adjacent d) 0 == 8 do
+    unless best + SPOT.SamplingDesign.minDetections (design adjacent d) 0 == 8 do
       throw (IO.userError "incorrect chain bound")
   let mut supported := 0
   let mut repeated := 0
@@ -170,7 +170,7 @@ private def checkWeights : IO Unit := do
   for layout in List.range 256 do
     let s := design false (bits 12 layout)
     let row := fun (xs : List Nat) => masks.map fun mask =>
-      ({s with first := xs} : SamplingDesign Nat Nat Nat).undetected mask.testBit
+      ({s with first := xs} : SPOT.SamplingDesign Nat Nat Nat).undetected mask.testBit
     let rows := allocations.map row
     let uniform := row s.first
     if rows.any (fun x => x.foldl max 0 ≤ target.error.allowance 32) then one := one + 1

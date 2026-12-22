@@ -4,6 +4,8 @@
 set_option autoImplicit false
 namespace Verity
 
+namespace SPOT
+
 structure SamplingDesign (A R B : Type) where
   first : List A
   second : List R
@@ -11,9 +13,8 @@ structure SamplingDesign (A R B : Type) where
   children : B → Nat
   stageTwo : A → R → (b : B) → List (Fin (children b))
 
-variable {A R B : Type}
-
 namespace SamplingDesign
+variable {A R B : Type}
 
 def pairs (s : SamplingDesign A R B) : List (A × R) :=
   s.first.flatMap fun a => s.second.map (Prod.mk a)
@@ -35,6 +36,10 @@ def undetected (s : SamplingDesign A R B) (M : B → Bool) : Nat :=
   s.first.length * s.second.length - (lost.map s.minDetections).sum
 
 end SamplingDesign
+
+end SPOT
+
+variable {A R B : Type}
 
 /-- A public error probability. Round down only after fixing the experiment. -/
 structure ErrorRate where

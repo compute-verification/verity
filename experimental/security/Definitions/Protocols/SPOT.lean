@@ -39,7 +39,7 @@ variable {A R B : Type}
 
 /-- The child statements selected by the actual challenge pair.
     One intermediate reply fixes their interpretation for this parent sample. -/
-def Selected {Y : Type} (s : SamplingDesign A R B)
+def Selected {Y : Type} (s : SPOT.SamplingDesign A R B)
     (correct : A → Y → (b : B) → Fin (s.children b) → Prop)
     (w : A × R) (y : Y) : Prop :=
   ∀ b ∈ s.stageOne w.1, ∀ k ∈ s.stageTwo w.1 w.2 b, correct w.1 y b k
@@ -47,7 +47,7 @@ def Selected {Y : Type} (s : SamplingDesign A R B)
 /-- The consumer specifies which sets M of incorrect parents are harmful.
     A refinement can depend on the first challenge a. Every selected
     incorrect parent must have an incorrect child fixed before r. -/
-def Coverage (s : SamplingDesign A R B) (harmful : (B → Bool) → Prop)
+def Coverage (s : SPOT.SamplingDesign A R B) (harmful : (B → Bool) → Prop)
     (ε : ErrorRate) : Prop :=
   ε.valid = true ∧ 0 < s.pairs.length ∧
   ∀ M, harmful M →

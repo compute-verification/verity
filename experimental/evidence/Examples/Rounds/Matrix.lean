@@ -173,7 +173,7 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
 def work (tiles : List (Fin 4)) : Protocol Input :=
   pouw "P" "V" .witness .salt .tile form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
-def recognise (d : Message) (s : SamplingDesign (Fin 4) (Fin 2) (Fin 4)) : Bool :=
+def recognise (d : Message) (s : SPOT.SamplingDesign (Fin 4) (Fin 2) (Fin 4)) : Bool :=
   (readCommitments d).isSome && validTiles s.first && s.first == design.first &&
     s.second == design.second && s.first.all fun i =>
       s.stageOne i == [i] && s.children i == 2 && s.second.all fun r =>

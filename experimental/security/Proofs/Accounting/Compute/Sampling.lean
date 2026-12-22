@@ -60,7 +60,7 @@ private theorem cheapest_filter (cost : Pos → Nat) (p : Pos → Bool) (l : Lis
       (fun _ _ _ _ => rfl),(perm.map cost).sum_nat] at result
   exact result
 
-theorem sufficient_sound [DecidableEq Pos] (s : SamplingDesign Pos R Block) (t : Target) : Sufficient s t := by
+theorem sufficient_sound [DecidableEq Pos] (s : SPOT.SamplingDesign Pos R Block) (t : Target) : Sufficient s t := by
   intro check
   simp only [sufficient,Bool.and_eq_true_iff] at check
   obtain ⟨⟨⟨valid,_⟩,_⟩,rest⟩ := check
@@ -112,8 +112,8 @@ open Rounds in
     Soundness still requires SPOT to check the selected children. -/
 theorem coverage_of_build {I : Inputs} [DecidableEq Pos]
     (v : Party) (pouw : List Pos → Protocol I)
-    (recognise : Rounds.Message → SamplingDesign Pos R Block → Bool)
-    (s : SamplingDesign Pos R Block) (t : Target) (p : Protocol I)
+    (recognise : Rounds.Message → SPOT.SamplingDesign Pos R Block → Bool)
+    (s : SPOT.SamplingDesign Pos R Block) (t : Target) (p : Protocol I)
     (ok : computeAccounting v pouw recognise s t = .ok p) :
     Coverage s ((nominations s).harmful t) t.error := by
   apply sufficient_sound
