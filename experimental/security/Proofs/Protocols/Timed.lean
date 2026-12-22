@@ -209,11 +209,19 @@ theorem timedReads_connect :
     (Rounds.source a stored encode).connect 1
       (Rounds.pous p a v count witness address measurement read timely) =
     .ok (timedReads p a v count stored encode witness address measurement read timely) := by
-  have same (r : Round I) : r.reindex (fun i => if i = 0 then 0 else i) = r := by
-    have fixed : r.dependencies.map (fun i => if i = 0 then 0 else i) = r.dependencies := by
+  have one : (Rounds.source a stored encode : Protocol I).outputs = [0] := by
+    simp [Rounds.source,Protocol.outputs,List.zipIdx]
+  have same (r : Round I) : r.reindex ((Rounds.source a stored encode : Protocol I).plug 1) = r := by
+    have fixed : r.dependencies.map ((Rounds.source a stored encode : Protocol I).plug 1) =
+        r.dependencies := by
       rw [List.map_congr_left (g := id),List.map_id]
       intro i _
-      by_cases h : i = 0 <;> simp [h]
+      by_cases h : i < 1
+      · simp [Protocol.plug,one,h]
+        omega
+      · simp only [Protocol.plug,h,ite_false,id]
+        change 1 + (i - 1) = i
+        omega
     cases r
     simpa [Round.reindex] using fixed
   have child : (Rounds.pous p a v count witness address measurement read timely).valid 1 = true := by
@@ -225,10 +233,7 @@ theorem timedReads_connect :
     omega
   have store : (Rounds.source a stored encode : Protocol I).valid = true := by
     simp [Rounds.source,Protocol.valid,List.zipIdx]
-  have one : (Rounds.source a stored encode : Protocol I).outputs = [0] := by
-    simp [Rounds.source,Protocol.outputs,List.zipIdx]
-  have length : (Rounds.source a stored encode : Protocol I).length = 1 := rfl
-  simp [Protocol.connect,child,store,one,length,timedReads,same]
+  simp [Protocol.connect,child,store,one,timedReads,same]
   rfl
 
 private theorem respond_ask {q : Party} {ids : List Nat} {A : Type} {req : I q A}

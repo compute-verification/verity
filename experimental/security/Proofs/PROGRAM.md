@@ -19,6 +19,8 @@ For the bit program, an abort is `0`. A message begins with `1`, carries each bi
 
 [Realizes](../Properties/Computation.lean) checks a prefix through a decision. Full replay also requires the program to halt. [Lean proves](Computation.lean) that later messages and aborts leave an earlier replay unchanged. Two realized prefixes of the same run give growing circuits. The [period theorem](Period.lean) charges a positive verdict without a matching replay separately. All runs stay in the denominator.
 
+Two facts connect those messages to accounting. [`published`](Period.lean) locates each bit of a reached prover reply at an output of the actual circuit for that same history. [`Realizes.fixed`](Computation.lean) compares two runs of one program. If the initial inputs, incoming events and send schedule agree through a fixed-width reply at the same offset, the reply agrees too. The later challenges and the rest of the two circuits can differ.
+
 [Unroll](Unroll.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. Branching selects a continuation. The branch decision itself contributes no primitive to this count. Lean proves that evaluating $C_P(w)$ on its input gates yields $\tau(w)$ and reproduces the sends. A shared prefix fixes the earlier gates, their values and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
 
 **The experiment supplies provenance and freshness.** A tag alone cannot prove registration, independence or isolation. Before a fresh sample, fix P, earlier local inputs and the entire available history. Vary the sample with the specified distribution, including failed runs. An interactive environment may respond to already released information. Its earlier deliveries must respect the same cut. [The examples](Examples/Program.lean) check that a program waiting to read a challenge can echo it only after its release. A setup bit correlated with the future challenge still permits a perfect guess. Round order does not by itself specify physical clock ticks.
@@ -39,7 +41,7 @@ Keep a single placement and copy schedule for all claims about a given run. The 
 
 ## The adaptive matrix result
 
-[Learning.adaptive](Training/Adaptive.lean) allows a different circuit, placement and copy schedule per run. It assumes that every counted trial meets [the joint requirements](Accounting/Enforced.lean). The [channel bound](Accounting/Receiver.lean) gives at most 2²⁰² distinct delivery histories of 256 bits each. Applying this to one prover requires both a realization of the exchange and justification of those requirements.
+[Learning.adaptive](../../evidence/Proofs/Training/Adaptive.lean) allows a different circuit, placement and copy schedule per run. It assumes that every counted trial meets [the joint requirements](../../evidence/Proofs/Accounting/Enforced.lean). The [channel bound](../../evidence/Proofs/Accounting/Receiver.lean) gives at most 2²⁰² distinct delivery histories of 256 bits each. Applying this to one prover requires both a realization of the exchange and justification of those requirements.
 
 Let Z be additional information with at most K possibilities. Require that equal frames and Z imply equal five-byte replies, and, for the same store, equal predictors. These two implications specify what the hardware model must justify. They allow arbitrary internal variation that has no additional observable effect.
 
@@ -65,7 +67,7 @@ For any number of ticks, one sufficient condition is a single function shared ac
 
 * Use the actual ordered contents and incoming bits from the same pebbling as the resource claims. Include lengths. If the addresses, local inputs, timing or control supply additional information, make that information explicit in otherInputs.
 * [Accounting.by_tick](Accounting/Local.lean) proves that matching starting contents and matching inputs through the first k ticks imply the same outputs during those ticks and the same contents at the next cut. Later inputs may differ. The proof also covers k = 0.
-* [Learning.local_observations](Training/Adaptive.lean) applies this to 32 ticks. Fixed functions recover the replies from the outputs and the predictor from those outputs and the store. Take Z to be the starting contents together with the other inputs. Count their joint possibilities once. The [512-gate example](../../evidence/adaptive.lean) checks the case K = 1.
+* [Learning.local_observations](../../evidence/Proofs/Training/Adaptive.lean) applies this to 32 ticks. Fixed functions recover the replies from the outputs and the predictor from those outputs and the store. Take Z to be the starting contents together with the other inputs. Count their joint possibilities once. The [512-gate example](../../evidence/adaptive.lean) checks the case K = 1.
 
 On real hardware the remaining obligation is to justify the step equation and the size of Z. A legal pebbling checks the data dependencies for each realized circuit. By itself it places no limit on the information carried by the choice of instructions across runs.
 

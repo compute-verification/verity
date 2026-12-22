@@ -1,6 +1,7 @@
 import security.Definitions.Protocols.Timed
 import security.Proofs.Protocols.Timed
-import security.Proofs.Accounting.Consequences
+import security.Proofs.Accounting.Space
+import security.Proofs.Accounting.Probes
 import security.Proofs.Accounting.Several
 
 /-! From an accepted timed read to what the devices in reach held.

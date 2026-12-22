@@ -1,6 +1,6 @@
 import security.Proofs.Protocols.PoUB
 import security.Proofs.Examples.Blocks
-import security.Proofs.Accounting.Network
+import security.Proofs.Accounting.Local
 import security.Proofs.Accounting.Probes
 
 namespace Verity.Example.SharedWork
@@ -211,12 +211,11 @@ theorem only_link : Mediated chip (fun x y => 2 * rate x y) .memory .chip := by
   intro x y
   cases x <;> cases y <;> simp [chip]
 
-noncomputable def observed (w : Bool) := Matrix.arrivals chip 0 1 (transfer w) (values w)
+noncomputable def observed (w : Bool) := (transfer w).arrived chip 0 32 (values w)
 
 theorem same_payload : observed false = observed true := by
-  funext i j
-  obtain rfl : i = 0 := Subsingleton.elim ..
-  simp only [observed,Matrix.arrivals,Pebbling.arrived,Fin.val_zero,Nat.mul_zero,Nat.add_zero,Nat.zero_add]
+  funext j
+  simp only [observed,Pebbling.arrived,Nat.zero_add]
   cases j.val with
   | zero =>
     simp [Pebbling.incoming,transfer,copy,second,chip,values,SharedWork.values]
