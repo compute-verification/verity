@@ -117,7 +117,7 @@ def protocol (s : Setting) : Rounds.Protocol Ask := argument s.turns fun ms => (
 section Laws
 variable {s : Setting}
 
-private theorem bind_ok {α β : Type} {x : V α} {f : α → V β} {b : β} (h : (x >>= f) = .ok b) :
+theorem bind_ok {α β : Type} {x : V α} {f : α → V β} {b : β} (h : (x >>= f) = .ok b) :
     ∃ a, x = .ok a ∧ f a = .ok b := by
   cases x with
   | error => cases h

@@ -188,12 +188,6 @@ theorem valid : r.protocol.valid = true := by
     have := r.early j (by simpa [Rounds.verdict] using hj)
     omega
 
-private theorem bind_ok {α β : Type} {x : V α} {f : α → V β} {b : β} (h : (x >>= f) = .ok b) :
-    ∃ a, x = .ok a ∧ f a = .ok b := by
-  cases x with
-  | error => cases h
-  | ok a => exact ⟨a,rfl,h⟩
-
 /-- The statement set up for a child is Flock's for one instance, 2i+k,
     of the registered circuit, on the public file that carries the child's
     commitments and nothing else of either message. -/
