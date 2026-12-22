@@ -117,7 +117,7 @@ def protocol (s : Setting) : Rounds.Protocol Ask := argument s.turns fun ms => (
 section Laws
 variable {s : Setting}
 
-private theorem bind_ok {α β : Type} {x : V α} {f : α → V β} {b : β} (h : (x >>= f) = .ok b) :
+theorem bind_ok {α β : Type} {x : V α} {f : α → V β} {b : β} (h : (x >>= f) = .ok b) :
     ∃ a, x = .ok a ∧ f a = .ok b := by
   cases x with
   | error => cases h
@@ -171,7 +171,7 @@ private theorem length (turns : List Turn) : (interaction turns).length = turns.
 /-- Any prover: its replies are arbitrary and the verifier follows the
     protocol. A verdict of one means every message arrived and
     `_root_.Flock.verify` accepted the record written from them. -/
-theorem protocol_accepted {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
     (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
     (one : h[s.turns.length]?.join = some [true]) :
     ∃ messages m proofs text spec t,
@@ -181,18 +181,18 @@ theorem protocol_accepted {reply : Reply Ask} {h : Rounds.History} (honest : Fol
       _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
   unfold protocol argument at ran
   rw [← length s.turns] at ran one ⊢
-  obtain ⟨messages,arrived,ok⟩ := (verdict_one_of honest ran).mp one
+  obtain ⟨messages,arrived,ok⟩ := (Rounds.verdict_one_of honest ran).mp one
   obtain ⟨m,proofs,text,spec,t,rest⟩ := decision_ok ok
   exact ⟨messages,m,proofs,text,spec,t,arrived,rest⟩
 
 /-- One omitted reply or one missing coin leaves the verdict absent. -/
-theorem protocol_absent {reply : Reply Ask} {h : Rounds.History} (honest : Follows "verifier" reply)
+theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
     (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
     {i : Nat} (lt : i < s.turns.length) (omitted : h[i]?.join = none) :
     h[s.turns.length]?.join = none := by
   unfold protocol argument at ran
   rw [← length s.turns] at ran lt ⊢
-  exact verdict_absent_of honest ran (List.mem_range.mpr lt) omitted
+  exact Rounds.verdict_absent_of honest ran (List.mem_range.mpr lt) omitted
 
 end Laws
 end Verity.Flock.Argument

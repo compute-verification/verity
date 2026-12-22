@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Build and run Flock's interaction as Core rounds. This needs the verifier
 # package, so it is separate from check.sh.
-#   argument.sh [FIXTURE]                   the recorded session and its refusals
+#   argument.sh [FIXTURE]                   the recorded session and its refusals, and the
+#     two-stage protocol without a proof of a child: its layout and its refusals
+#   argument.sh [FIXTURE] --two-stage FLOCK   also two-stage SPOT on fresh openings, with four
+#     proofs of children from FLOCK, the CPU build of flock-circuit
 #   argument.sh [FIXTURE] --witness STAGE   also the pinned relation on known openings
 #   argument.sh [FIXTURE] --fresh STAGE SESSION OTHER   also the relation on STAGE's openings,
 #     and two sessions over STAGE's public files: SESSION, honest and against
@@ -20,13 +23,23 @@ trap 'rm -rf "$work"' EXIT
   Flock.WitnessZk:c.o.export | tail -1)
 . evidence/native.sh
 for m in verity/protocols/{Message,Encoding,Round} verity/circuits/Description \
-    verity/runtime/Runtime security/Definitions/Protocols/Circuit \
+    verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/Circuit \
     verity/protocols/proof/SPOT evidence/Constructions/Subset \
-    evidence/Constructions/Flock/{Frames,Rounds,Plain,Session,Statement,Spot}; do
+    evidence/Constructions/Flock/{Frames,Rounds,Plain,Session,Layout,Statement,Spot}; do
   compile "$m"
 done
 (cd evidence/flock && compile Reference && compile Argument)
-sources=(evidence.Constructions.Flock.{Rounds,Session,Statement,Spot} Reference Argument)
+# The link to the sampling theorem and what it imports. Lean checks them, and the executable links none.
+check() {
+  local m
+  for m in $(sed -n 's/^import \(\(verity\|security\|evidence\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
+    [[ -f "$work/${m//.//}.olean" ]] || check "$m"
+  done
+  mkdir -p "$work/$(dirname "${1//.//}")"
+  lean -j1 -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
+}
+check evidence.Constructions.Flock.Binding
+sources=(evidence.Constructions.Flock.{Rounds,Session,Layout,Binding,Statement,Spot} Reference Argument)
 {
   printf 'import %s\n' "${sources[@]}"
   cat <<'LEAN'
@@ -36,6 +49,7 @@ open Lean
 run_elab do
   let env ← getEnv
   let modules := #[`evidence.Constructions.Flock.Rounds, `evidence.Constructions.Flock.Session,
+    `evidence.Constructions.Flock.Layout, `evidence.Constructions.Flock.Binding,
     `evidence.Constructions.Flock.Statement, `evidence.Constructions.Flock.Spot, `Reference, `Argument]
   let mut count := 0
   for (n,c) in env.constants do
@@ -57,7 +71,24 @@ jobs=()
 for p in "${parts[@]}"; do jobs+=("$fixture/stage $fixture/session $p"); done
 case "${1:-}" in
   --witness) jobs+=("witness $2") ;;
-  --fresh) jobs+=("witness $2" "$2 $3 honest" "$2 $3 substitution:$4:$fixture/stage" "$2 $3 spot:$4") ;;
+  --fresh) jobs+=("witness $2" "$2 $3 honest" "$2 $3 substitution:$4:$fixture/stage") ;;
+  --two-stage)
+    flock=$(realpath "$2")
+    session=$(realpath evidence/flock/session.sh)
+    chain="$work/chain"
+    mkdir "$chain"
+    "$work/run" stage "$fixture/stage" "$chain"
+    # One proof of a child: the prover's files from Lean, then one CPU session.
+    prove() {
+      "$work/run" "$2" "$fixture/stage" "$chain" "$3" "$4" "$chain/$1"
+      ln -s "$fixture/stage/circuit.txt" "$chain/$1/stage/circuit.txt"
+      (cd "$chain/$1" && bash "$session" "$flock" stage)
+    }
+    prove a child 5 0
+    prove b child 5 1
+    prove c child 11 0
+    prove d again 5 0
+    jobs+=("two-stage $fixture/stage $chain 5 11") ;;
 esac
 part() {
   local start=$SECONDS

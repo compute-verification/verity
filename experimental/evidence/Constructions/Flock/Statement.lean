@@ -2,11 +2,15 @@ import Flock.Statement
 import Commitments.Hm96
 import security.Definitions.Protocols.Circuit
 import verity.protocols.Encoding
+import evidence.Constructions.Flock.Layout
 
 /-! The circuit statement of one Flock table. The circuit is the unit
     netlist the verifier set the table up from, repeated for every instance
     of the population. The claimed gates are those of the table's instances.
     The ports are its public row commitments, in the order of the table.
+    In a chain, instances 2j and 2j+1 are the two children of stage-one
+    block j: the second reads the first's output where its first port
+    would be, so the two statements list one port there.
     SHA-512, HM96 and the padding of the table are not gates of this circuit.
     They are part of how Flock checks the commitments. -/
 set_option autoImplicit false
@@ -34,47 +38,75 @@ def apply (g : Nat) (a b : List Nat) : Gate Op g :=
       ⟨(a++b)[i.val]'(by simp [List.length_append]),h _ (List.getElem_mem _)⟩
   else .input
 
-/-- The netlist of one instance. It has `inputs` input bits, then `units`
-    copies of `rows`. A row reads the constant, an input bit of the instance
-    or an earlier row of its own unit. -/
+/-- The netlist of one instance. It has a constant, `inputs` input bits,
+    then `units` copies of `rows`. A row reads the constant, an input bit of
+    the instance or an earlier row of its own unit. -/
 structure Wiring where
   inputs : Nat
   units : Nat
   rows : Nat
   /-- by unit and row, the two parities as positions within the instance.
-      Position 0 is the constant. Position 1 is the first input bit. -/
-  row : Nat → Nat → List Nat × List Nat
+      Position 0 is the constant. Position 1 is the first input bit. None
+      is a column the proof leaves free: an input of the unit that reads
+      no port. -/
+  row : Nat → Nat → Option (List Nat × List Nat)
+  /-- positions 1 to `first` are the first port -/
+  first : Nat := 0
+  /-- the positions of the output, in the order of its port -/
+  out : Array Nat := #[]
+  /-- instance 2j+1 has no first port of its own: where its rows would read
+      it, they read the output of instance 2j -/
+  chained : Bool := false
 
 namespace Wiring
 variable (w : Wiring)
-def stride : Nat := w.inputs + w.units*w.rows
+def stride : Nat := 1 + w.inputs + w.units*w.rows
+
+def fed (h : Nat) : Bool := w.chained && h % 2 == 1
+
+/-- The first gate of instance h. A fed instance is shorter by its first port. -/
+def base (h : Nat) : Nat := h*w.stride - (if w.chained then (h/2)*w.first else 0)
 
 /-- A position within instance h as a gate of the whole circuit. -/
-def place (h i : Nat) : Nat := if i = 0 then 0 else h*w.stride + i
+def place (h i : Nat) : Nat :=
+  if w.fed h && i != 0 then
+    if i ≤ w.first then w.base (h-1) + w.out.getD (i-1) 0 else w.base h + (i - w.first)
+  else w.base h + i
 
-/-- Gate 0 is the constant one, shared by all n instances. -/
+/-- The instance of a gate and its position there. -/
+def locate (g : Nat) : Nat × Nat :=
+  if w.chained then
+    let period := 2*w.stride - w.first
+    let r := g % period
+    if r < w.stride then (2*(g/period),r)
+    else (2*(g/period)+1,if r == w.stride then 0 else r - w.stride + w.first)
+  else (g / w.stride,g % w.stride)
+
+/-- The row at a position past the inputs. -/
+def at_ (i : Nat) : Option (List Nat × List Nat) := w.row ((i-1-w.inputs) / w.rows) ((i-1-w.inputs) % w.rows)
+
+/-- A free column. It belongs to no statement: nothing commits to it. -/
+def free (i : Nat) : Bool := w.inputs < i && (w.at_ i).isNone
+
 def circuit (n : Nat) : CircuitDescription Op where
-  size := 1 + n*w.stride
+  size := w.base n
   gate g :=
-    if g.val = 0 then .apply .one Fin.elim0
-    else
-      let h := (g.val-1) / w.stride
-      let i := (g.val-1) % w.stride
-      if i < w.inputs then .input
-      else
-        let (a,b) := w.row ((i-w.inputs) / w.rows) ((i-w.inputs) % w.rows)
-        apply g.val (a.map (w.place h)) (b.map (w.place h))
+    let (h,i) := w.locate g.val
+    if i = 0 then .apply .one Fin.elim0
+    else if i ≤ w.inputs then .input
+    else match w.at_ i with
+      | none => .input
+      | some (a,b) => apply g.val (a.map (w.place h)) (b.map (w.place h))
   outputCount := 0
   output := Fin.elim0
 
 /-- Every row reads only earlier positions, so no computed row became an input. -/
 def ordered : Bool :=
   (List.range w.units).all fun u => (List.range w.rows).all fun r =>
-    let (a,b) := w.row u r
-    (a++b).all (· < 1 + w.inputs + u*w.rows + r)
+    (w.row u r).all fun (a,b) => (a++b).all (· < 1 + w.inputs + u*w.rows + r)
 
-/-- The gates of the selected instances, with the constant. -/
-def claimed (ids : List Nat) (g : Nat) : Bool := g == 0 || ids.contains ((g-1) / w.stride)
+/-- The gates of the selected instances, but for their free columns. -/
+def claimed (ids : List Nat) (g : Nat) : Bool := ids.contains (w.locate g).1 && !w.free (w.locate g).2
 
 end Wiring
 
@@ -115,10 +147,14 @@ def table (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
   let some (population,_,_) := t.pub.population | throw "statement: no sampled population"
   let draw ← _root_.Flock.J.get t.pub.header "unit_draw" "public file"
   let sample ← _root_.Flock.Draw.UnitSample.ofJson draw
-  unless sample.closure.isEmpty && sample.population == population && sample.units.size == t.n do
+  unless sample.closure.isEmpty && sample.population == population && sample.units.size == t.n &&
+      sample.units.toList.Nodup do
     throw "statement: unexpected sample"
   unless c.outNet == c.unitNet && c.typed.isNone && c.tmpl.isNone && net.lookup.isNone do
     throw "statement: not one plain unit netlist"
+  -- A cut or wired input of a unit is copied from another column, which this map does not describe.
+  unless c.leafCuts.isEmpty && c.wires.all (·.dst.1 != c.unitNet) && net.inGroups.size == 1 do
+    throw "statement: a unit input that is no leaf of a port"
   unless c.ports.all (fun p => !p.v2 && p.segs.isNone) && t.pub.tables.isNone do
     throw "statement: not plain word rows"
   let some out := c.ports.back? | throw "statement: no port"
@@ -133,22 +169,20 @@ def table (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
   let mut origin := #[]
   for u in [0:c.upv] do
     let mut source := Array.replicate (net.inWords*128) none
+    unless leaves.size == (c.leavesIn.getD u #[]).size do throw "statement: not one leaf per input of a unit"
     for ((col,width),leaf) in leaves.zip (c.leavesIn.getD u #[]) do
-      if 0 ≤ leaf then
-        unless width == 16 && leaf.toNat < words do throw "statement: an input leaf"
-        for t in [0:16] do source := source.set! (col+t) (some (1 + 16*leaf.toNat + t))
+      unless 0 ≤ leaf && width == 16 && leaf.toNat < words do throw "statement: an input leaf"
+      for t in [0:16] do source := source.set! (col+t) (some (1 + 16*leaf.toNat + t))
     origin := origin.push source
   let rows := net.constPos
   let a := (Array.range rows).map net.a.row
   let b := (Array.range rows).map net.b.row
   let sources := origin
   let wire := fun (u r : Nat) =>
-    if r < net.inWords*128 then
-      let from_ := ((sources.getD u #[]).getD r none).toList
-      (from_,from_)
+    if r < net.inWords*128 then ((sources.getD u #[]).getD r none).map fun from_ => ([from_],[from_])
     else
       let column := fun col => if col == net.constPos then 0 else 1 + inputs + u*rows + col
-      ((a.getD r #[]).toList.map column,(b.getD r #[]).toList.map column)
+      some ((a.getD r #[]).toList.map column,(b.getD r #[]).toList.map column)
   let mut found := Array.replicate out.words none
   for u in [0:c.upv] do
     for ((col,width),word) in returned.zip (c.leavesOut.getD u #[]) do
@@ -161,32 +195,103 @@ def table (t : _root_.Flock.Stmt) : _root_.Flock.V Table := do
     ports := ports ++ [⟨p.name,(List.range (16*p.words)).map (1 + 16*at_ + ·)⟩]
     at_ := at_ + p.words
   ports := ports ++ [⟨out.name,result.flatMap fun col => (List.range 16).map (col + ·)⟩]
-  let wiring : Wiring := ⟨inputs,c.upv,rows,wire⟩
+  let first := 16*((read[0]?.map (·.words)).getD 0)
+  let wiring : Wiring := ⟨inputs,c.upv,rows,wire,first,(result.flatMap fun col => (List.range 16).map (col + ·)).toArray,false⟩
   unless wiring.ordered do throw "statement: a row reads a later one"
   return ⟨wiring,ports,population,sample.units.toList,t.pub.digests.toList⟩
 
 abbrev Table.circuit (t : Table) : CircuitDescription Op := t.wiring.circuit t.population
 
+/-- The slot of row p of instance h: its row in the public file, which
+    lists the rows of one instance together. A fed instance's first row is
+    the row before it, the output of the instance it reads. -/
+def Table.slot (t : Table) (h p : Nat) : Nat :=
+  if t.wiring.fed h && p == 0 then h*t.rows.length - 1 else h*t.rows.length + p
+
+/-- Row p of instance h as a port of the circuit. -/
+def Table.port (t : Table) (h p : Nat) : _root_.Flock.V (Port t.circuit.Gate) := do
+  let some r := t.rows[p]? | throw "statement: no such row"
+  let gates ← r.gates.mapM fun i =>
+    if lt : t.wiring.place h i < t.circuit.size then pure (⟨_,lt⟩ : t.circuit.Gate)
+    else throw "statement: a port outside the circuit"
+  return ⟨t.slot h p,gates⟩
+
 /-- The ports of the claimed instances with their commitments: every input
     port of every instance in the order of the table, then every output port.
-    A port's slot is its row in the public file, which lists the rows of one
-    instance together. The last row of an instance is its output. -/
+    The last row of an instance is its output. -/
 def Table.ports (t : Table) : _root_.Flock.V (Ports t.circuit.Gate 1024) := do
   let width := t.rows.length
   unless 0 < width && t.commitments.length == t.ids.length*width && t.commitments.all (·.size == 128) do
     throw "statement: one commitment per port expected"
-  let entry := fun (k : Nat) (h : Nat) (r : Row) (p : Nat) => do
-    let gates ← r.gates.mapM fun i =>
-      if lt : t.wiring.place h i < t.circuit.size then pure (⟨_,lt⟩ : t.circuit.Gate)
-      else throw "statement: a port outside the circuit"
-    pure ((⟨h*width+p,gates⟩ : Port t.circuit.Gate),bitsOf 1024 (t.commitments.getD (k*width+p) .empty))
   let place := fun (outputs : Bool) => (t.ids.zipIdx.flatMap fun (h,k) =>
-    t.rows.zipIdx.filterMap fun (r,p) => if (p+1 == width) == outputs then some (k,h,r,p) else none).mapM
-      fun (k,h,r,p) => entry k h r p
+    (List.range width).filterMap fun p => if (p+1 == width) == outputs then some (k,h,p) else none).mapM
+      fun (k,h,p) => do pure (← t.port h p,bitsOf 1024 (t.commitments.getD (k*width+p) .empty))
   return (← place false) ++ (← place true)
 
 /-- The pinned statement of this table under the row commitment. -/
 def Table.statement (t : Table) (ports : Ports t.circuit.Gate 1024) : CircuitStatement t.circuit rowCommitment :=
   ⟨fun g => t.wiring.claimed t.ids g.val = true,ports⟩
+
+/-! ## The chain as a two-stage layout -/
+
+/-- Block j is instances 2j and 2j+1. Its stage-one ports are the first
+    instance's inputs, then the second's own input and its output. Its
+    stage-two port is the value between them. A child's ports are in the
+    order of Flock's table: inputs, then the output. -/
+def chain (blocks : Nat) : TwoStage.Shape :=
+  ⟨blocks,2,4,1,fun k => if k.val = 0 then [.one 0,.one 1,.two 0] else [.two 0,.one 2,.one 3]⟩
+
+/-- The same netlist, with the population in pairs. -/
+def Table.chained (t : Table) : Table := {t with wiring := {t.wiring with chained := true}}
+
+/-- The layout of a chained table of three rows a block: two inputs and
+    an output as wide as the first. -/
+def Table.layout (t : Table) : _root_.Flock.V (TwoStage.Layout t.circuit) := do
+  let w := t.wiring
+  let blocks := t.population / 2
+  unless w.chained && t.population == 2*blocks && t.rows.length == 3 && w.out.size == w.first do
+    throw "statement: not a chain of pairs"
+  let block ← (List.range blocks).toArray.mapM fun j => do
+    return (← t.port (2*j) 0,← t.port (2*j) 1,← t.port (2*j+1) 1,← t.port (2*j+1) 2,← t.port (2*j) 2)
+  -- the row of a position within an instance
+  let mut row := Array.replicate w.stride none
+  for (r,p) in t.rows.zipIdx do
+    for i in r.gates do row := row.set! i (some p)
+  let rows := row
+  let free := (Array.range w.stride).map w.free
+  return {
+    toShape := chain blocks
+    owner := fun g =>
+      let (h,i) := w.locate g.val
+      if lt : h/2 < blocks then if free.getD i false then none else some (⟨h/2,lt⟩,⟨h%2,Nat.mod_lt _ (by decide)⟩) else none
+    one := fun j => match block[j.val]? with
+      | some (x,c,c',z,_) => [x,c,c',z]
+      | none => []
+    two := fun j => match block[j.val]? with
+      | some (_,_,_,_,y) => [y]
+      | none => []
+    slot := fun g =>
+      let (h,i) := w.locate g.val
+      (rows.getD i none).map (t.slot h) }
+
+
+/-- Commitment q of a commitment message. -/
+def entry (message : ByteArray) (q : Nat) : ByteArray := message.extract (128*q) (128*(q+1))
+
+/-- The statement of child k of block i under the two commitment
+    messages: its gates, and its ports with the stage-one commitments of
+    its block and the stage-two commitments. -/
+def selected {D : CircuitDescription Op} (L : TwoStage.Layout D) (stageOne stageTwo : ByteArray)
+    (i : Fin L.blocks) (k : Fin L.children) : CircuitStatement D rowCommitment :=
+  L.statement rowCommitment (fun j q => bitsOf 1024 (entry stageOne (L.ones*j.val+q)))
+    (fun q => bitsOf 1024 (entry stageTwo q)) i k
+
+/-- Its commitments, in order, are the ones the shape selects from the
+    two messages: what the verifier writes into Flock's public file. -/
+theorem selected_commitments {D : CircuitDescription Op} (L : TwoStage.Layout D) (ok : L.sized = true)
+    (stageOne stageTwo : ByteArray) (i : Fin L.blocks) (k : Fin L.children) :
+    (selected L stageOne stageTwo i k).ports.map (·.2) =
+      (L.select (entry stageOne) (entry stageTwo) i k).map (bitsOf 1024) :=
+  L.commitments ok (bitsOf 1024) (entry stageOne) (entry stageTwo) i k
 
 end Verity.Flock.Argument
