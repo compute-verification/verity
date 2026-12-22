@@ -4,6 +4,8 @@ Run `bash check.sh --rounds` from `experimental/` to exercise [Verity Core](../v
 
 In [the Core matrix example](Examples/Rounds/Matrix.lean), SPOT and [compute accounting](../verity/protocols/accounting/compute/Compute.lean) read the same commitments to the operands and results. Each of four tiles contributes one candidate bit. SPOT selects a tile and one of its two multiply-adds. PoUW selects a tile separately, after the salt and the commitment to the formed products. The [period checks](Examples/Rounds/Run.lean) include a changed dependency map and a pair of incorrect outputs that attains the [sampling bound](../security/README.md#compute-accounting-with-spot).
 
+The [recursion checks](Proofs/Examples/Recursion.lean) cover both challenge distributions over eight SPOT sample pairs. The second challenge remains uniform after any reply based on the first sample. A copied bit has the correct frequency overall and fails the conditional test. The matrix verifier can return one only on input widths of 192, 2, 16, 1, 256 and 256 bits in order. That gives 723 bits before the verdict. It leaves the work bound and the cost of processing malformed inputs open.
+
 The [agreement proof](Examples/Agreement.lean) follows a positive decision through the direct four-party period for arbitrary prover replies. Registration, sampled arithmetic, memory reads, the bandwidth receipt and the link report refer to one table of commitments. The verifier compares all operand commitments even when both memory samples succeed.
 
 [What follows for the actual circuit?](Examples/Accounting.lean) If one program reproduces the replies, `accounting` locates their bits at outputs of its unrolled circuit. Given two successful continuations with the same earlier inputs and send schedule, `bothSteps` recovers a whole tile and `bothPositions` recovers the sketch table. Each theorem needs both choices of its own challenge. The [four-salt example](../security/Proofs/WORK.md#one-tile-across-four-salts) shows when output bits imply a gate count. Commitments here expose their values. Clock and link observations are supplied by the experiment. Run `bash check.sh --accounting` to check these proofs.
@@ -11,6 +13,10 @@ The [agreement proof](Examples/Agreement.lean) follows a positive decision throu
 ## One schedule for different declarations
 
 The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds for two repetitions. The prover declares four chains of copy gates and their outputs. Each chain starts at zero. The test target is at least three locally correct chains, with sampling error at most 7/8. The example reveals the values so the sampling calculation can be checked directly.
+
+The reference function `inner d` selects a list with two or four challenges. The padded list always requests 2, 3, 2 and 3 bits. [`padded_iff`](Proofs/Examples/Declaration.lean) compares the actual round loop on both lists for every declaration, arbitrary intermediate replies (including missing ones) and all challenges of those widths. The padded verdict is one exactly when the selected member returns one and any inactive reply is present and equal to seven zero bits.
+
+The executable also runs the padded list through `hide` with a transparent proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
 
 **Uniform sampling.** Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
 

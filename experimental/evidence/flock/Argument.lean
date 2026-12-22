@@ -35,7 +35,7 @@ def prepared (f : Files) (ids : Array Nat) (setting : Plain.Profile → Json →
   setting p (Plain.subset p.population ids)
 
 /-- The plain verifier's setting. -/
-def settingOf (f : Files) (ids : Array Nat) : V Setting := prepared f ids fun p sample => setting p sample
+def settingOf (f : Files) (ids : Array Nat) : V Setting := prepared f ids fitted
 
 def tableOf (s : Setting) : V Table := do table (← Plain.setup s.profile s.sample).2
 
@@ -104,13 +104,13 @@ inductive Mode where
   | plain | masked
 
 def Mode.setting : Mode → Plain.Profile → Json → V Setting
-  | .plain => fun p sample => Argument.setting p sample
-  | .masked => fittedZk
+  | .plain => fitted
+  | .masked => Masked.fitted
 
 def Mode.flock (m : Mode) (s : Setting) : Checked :=
   let (protocol,decision) := match m with
     | .plain => (protocol s,decision s)
-    | .masked => (protocolZk s,decisionZk s)
+    | .masked => (Masked.protocol s,Masked.decision s)
   ⟨protocol,s.schedule.turns.length,decision⟩
 
 /-- The rounds after Ligerito's: the masked profile's inner proof. -/
@@ -140,6 +140,14 @@ def expect (name : String) (c : Checked) (sent : Sent) (verdict : Bool) (reason 
 
 def Mode.refused (m : Mode) (name reason : String) (s : Setting) (sent : Sent) : IO Unit :=
   expect name (m.flock s) sent false reason
+
+/-- A challenge of another width: Core's round refuses it, so the run has
+    no verdict, and the decision behind the verdict refuses it as well. -/
+def unheard (name : String) (c : Checked) (sent : Sent) (reason : String) : IO Unit := do
+  let e := c.why sent
+  need ((← get (c.run sent)) == none) s!"{name}: expected no verdict"
+  need (e.startsWith reason) s!"{name}: unexpected reason {e.take 200}"
+  IO.println s!"absent  {name}\n          {e.take 150}"
 
 def flip (b : ByteArray) (i : Nat) : ByteArray := b.set! i (b[i]! ^^^ 1)
 
@@ -399,7 +407,7 @@ def places (s : Setting) (proof : ByteArray) : V Places := do
   let zPartial := lincheck + 32*(t.c.kLog-6) + 8
   let claims := 2 + s.spec.points*t.regions.size
   let lane := zPartial + 1024 + 16 + 8 + claims*(8 + 2048 + 8) + 8 + cap + 8 + 8 + 16*2^l0.lanes
-  let inner := proof.size - innerBytes lay.len
+  let inner := proof.size - Masked.innerBytes lay.len
   let level0 := inner - (96 + 8 + 32*tPad)
   -- before the tag: the nonces of R+1 levels, 3R+2 claim batches and no fold, then the values
   let R := sched.levels.size - 1
@@ -438,7 +446,10 @@ def maskedMessages (x : Session) (i n : Nat) : IO Unit := do
   let head := 13 + s.profile.files.tags.table.utf8ByteSize
   let length := (List.range 4).foldr (fun i n => (x.messages[frame]![head-4+i]!).toNat + 256*n) 0
   let p ← get (places s (x.messages[frame]!.extract head (head+length)))
-  IO.println s!"A masked proof file has {length} bytes, its frame {s.schedule.bound}."
+  let (spec,t) ← get (Masked.setup s.profile s.sample)
+  need (s.schedule.bound == Masked.frameBytes s.profile spec t) "the frame's computed length"
+  need (head + 4 + length ≤ s.schedule.bound) "the frame's length"
+  IO.println s!"Frame: computed from the statement {s.schedule.bound} bytes. The proof file has {length}, with its header {head + 4 + length}."
   let y := p.inner + 400
   let opened := y + 16*p.word + 8
   let salts := opened + 32*_root_.Flock.Zk.Q + 8
@@ -504,6 +515,8 @@ def crossed (x : Session) (plainSession : System.FilePath) : IO Unit := do
   need (ids == x.ids) "the plain session's sample"
   -- A frame that holds either proof.
   let own ← get (prepared x.files ids fun p sample => setting p sample x.setting.schedule.bound)
+  need (own.spec.sigma != x.setting.spec.sigma) "one Σ for both profiles"
+  IO.println "The two profiles' sessions over this statement have different Σ."
   let (plainProofs,m) ← messagesOf own plainSession theirs
   let plainSent := send m
   expect "the plain session, for the plain verifier" (Mode.plain.flock own) plainSent true
@@ -666,9 +679,9 @@ def spot (x : Session) : IO Unit := do
     "SPOT: the stage-two commitment has another size"
   expect "SPOT: a stage-one commitment short of one entry" spot (sent.set! 0 (some (ofBytes (one.extract 128 one.size)))) false
     "SPOT: the stage-one commitment has another size"
-  expect "SPOT: a first challenge of another length" spot (sent.set! 1 (some (ofBytes (coins.push 0)))) false
+  unheard "SPOT: a first challenge of another length" spot (sent.set! 1 (some (ofBytes (coins.push 0))))
     "SPOT: the first challenge selects no block"
-  expect "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true])) false
+  unheard "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true]))
     "SPOT: the second challenge selects no child"
   for k in [0:sent.size] do
     let h ← get (play r.protocol (sent.set! k none))
@@ -713,8 +726,18 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   let L ← get t.layout
   need (L.sized && L.blocks == r.blocks) "the layout"
   -- The setting depends on the commitments and the sample alone.
+  let one_ ← get (settingOf f #[0])
+  let regions := (← get (Plain.setup one_.profile one_.sample)).2.regions.size
+  -- The registration fixes one frame length before the sample, so every child's proof must fit it.
   let setting := fun (block : Nat) (k : Fin 2) (one two : ByteArray) => do
-    if lt : block < r.shape.blocks then get (r.setting one two ⟨block,lt⟩ k) else fail "block"
+    if lt : block < r.shape.blocks then
+      let s ← get (r.setting one two ⟨block,lt⟩ k)
+      let (spec,st) ← get (Plain.setup s.profile s.sample)
+      need (st.regions.size == regions) s!"block {block}, child {k}: {st.regions.size} regions, not the registered {regions}"
+      need (frameBytes s.profile spec st ≤ r.schedule.bound) s!"block {block}, child {k}: a longer proof frame than the registered one"
+      IO.println s!"Frame: block {block}, child {k}: {st.regions.size} regions, {frameBytes s.profile spec st} bytes of {r.schedule.bound} registered"
+      return s
+    else fail "block"
   let s ← setting i 0 one (two i)
   let proofOf := fun (s : Setting) (session : System.FilePath) => do
     return send (← messagesOf s session (← sampled session).1).2

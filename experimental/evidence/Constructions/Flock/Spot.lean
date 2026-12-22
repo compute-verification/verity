@@ -261,10 +261,12 @@ def base (next : Nat) (_samples statement : List Nat) : Rounds.Protocol Ask :=
     [Rounds.verdict "verifier" (statement ++ List.range' next turns.length) fun ms => (r.decision ms).isOk]
 
 /-- The prover's stage-one commitment, then Core's SPOT. The prover's
-    stage-two commitment is its reply at position 2. -/
+    stage-two commitment is its reply at position 2. The first challenge
+    has the bytes that select one block; the second is one bit. -/
 def protocol : Rounds.Protocol Ask :=
   ⟨"prover",[],.ask (.reply 0),fun m _ => some m,false⟩ ::
-    Rounds.spot "prover" "verifier" (.reply 2) (.coins 1) (.coins 3) (fun x _ => some x) r.base
+    Rounds.spot "prover" "verifier" (.reply 2) (.coins 1, 8 * SPOT.challengeBytes r.blocks 1) (.coins 3, 1)
+      (fun x _ => some x) r.base
 
 section Laws
 
@@ -286,7 +288,7 @@ theorem valid : r.protocol.valid = true := by
   change Rounds.Protocol.valid ([_] ++ ([_,_,_] ++ (interactionFrom [0,1,2,3] 4 r.schedule.turns ++ [_]))) 0 = true
   simp only [Rounds.Protocol.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
     turns, interaction_length, Bool.and_eq_true, Bool.true_and]
-  refine ⟨by simp [Rounds.Protocol.valid],by simp [Rounds.Protocol.valid, Rounds.challenge],?_⟩
+  refine ⟨by simp [Rounds.Protocol.valid],by simp [Rounds.Protocol.valid, Rounds.challenge, Rounds.reply, Rounds.Action.wire],?_⟩
   simp
   omega
 

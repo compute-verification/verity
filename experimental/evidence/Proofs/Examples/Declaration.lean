@@ -6,6 +6,48 @@ set_option autoImplicit false
 namespace Rounds.Examples.Declaration
 open Verity
 
+-- The only prover messages are the declaration and one reply per repetition.
+private def replay (g : Protocol Input) (d : Message) (t u : Option Message)
+    (a c : Bits 2) (b e : Bits 3) : Option Message :=
+  let history := g.interact (m := Except String) fun i r xs =>
+    if r.party == "P" then pure (if i == 0 then some d else if i == 2 then t else u)
+    else r.respond (fun {_ _} req => match req with
+      | .witness => pure none
+      | .first extra => pure (some (List.ofFn (if extra then c else a)))
+      | .second extra => pure (some (List.ofFn (if extra then e else b)))) xs
+  history.toOption.bind fun h => h.back?.join
+
+/-- Fix the declaration before sampling. A verdict of one in the padded
+    run is exactly a one in the selected member plus canonical padding.
+    Replies may be arbitrary, malformed or absent. -/
+theorem padded_iff (d : Message) (t u : Option Message) (a c : Bits 2) (b e : Bits 3) :
+    replay padded d t u a c b e = some [true] ↔
+      replay (inner d) d t u a c b e = some [true] ∧ (again d = true ∨ u = some filler) := by
+  unfold inner
+  cases t with
+  | none =>
+    cases u <;> cases h : again d <;> change none = some [true] ↔ none = some [true] ∧ _ <;> simp
+  | some t =>
+    cases u with
+    | none =>
+      cases h : again d
+      · change none = some [true] ↔ _
+        simp
+      · change none = some [true] ↔ none = some [true] ∧ _
+        simp
+    | some u =>
+      cases h : again d
+      · let ms := [d,List.ofFn a,t,List.ofFn b]
+        change some [((repetitions [d]).any _)] = some [true] ↔ some [checkOnce ms] = some [true] ∧ _
+        simp only [repetitions,h,Bool.false_eq_true,ite_false]
+        change some [(((u == filler) && true) && checkOnce ms)] = some [true] ↔ _
+        simp [and_comm]
+      · let ms := [d,List.ofFn a,t,List.ofFn b,List.ofFn c,u,List.ofFn e]
+        change some [((repetitions [d]).any _)] = some [true] ↔ some [checkTwice ms] = some [true] ∧ _
+        simp only [repetitions,h,ite_true]
+        change some [checkTwice ms] = some [true] ↔ _
+        simp
+
 /-- Each history fixes a declaration before sampling. Count a positive
     verdict with at least two incorrect chains as a failure. Given the
     one-repetition bounds, including after every successful first transcript,

@@ -2,6 +2,7 @@ import Flock.Refusals
 import Flock.WitnessZk
 import Flock.ZkServer.Coins
 import Lean.Elab.SyntheticMVars
+import Lean.Meta.Transform
 import evidence.Constructions.Flock.Frames
 import verity.protocols.Message
 
@@ -10,15 +11,26 @@ import verity.protocols.Message
    This module has no sampling algorithm, scheduler or file IO. -/
 namespace Verity.Flock
 
-/-- `inlined% f a b` is `f a b` with f's body in its place. A definition the
-    masked profile shares is written once, over the operations that differ.
-    The plain one is that body at the plain operations, as if written out,
-    so a proof unfolds it to the verifier's own calls. -/
+/-- `inlined% f o x` elaborates `f o x` and unfolds it in place: f's body, at
+    the fields of the operations o. TEMPORARY. It exists only so that a proof
+    written against a plain definition unfolds it to the same term as before
+    the masked profile shared its body. Each definition that uses it has a
+    `rfl` bridge to the shared one. Once the proofs are about the shared
+    ones, delete it and the definitions that use it. -/
 elab "inlined% " t:term : term <= expected => do
   let e ← Lean.Elab.Term.elabTermEnsuringType t expected
   Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
   let some body ← Lean.Meta.unfoldDefinition? (← Lean.instantiateMVars e)
     | throwError "not the application of a definition"
+  -- a field of a constant structure is its value
+  let body ← Lean.Meta.transform body (pre := fun e => do
+    let .const f _ := e.getAppFn | return .continue
+    let some i ← Lean.getProjectionFnInfo? f | return .continue
+    let args := e.getAppArgs
+    unless !i.fromClass && i.numParams < args.size && args[i.numParams]!.isConst do return .continue
+    let some s ← Lean.Meta.unfoldDefinition? args[i.numParams]! | return .continue
+    unless s.isAppOf i.ctorName do return .continue
+    return .visit (Lean.mkAppN s.getAppArgs[i.numParams+i.i]! (args.extract (i.numParams+1) args.size)).headBeta)
   Lean.Core.betaReduce body
 
 namespace Plain
@@ -72,6 +84,8 @@ def setupWith (zk : Bool) (tags : Witness.Inputs → Tags) (p : Profile) (sample
 def setup (p : Profile) (sample : Json) : V (SessionSpec × Stmt) :=
   inlined% setupWith false (fun i => i.tags) p sample
 
+theorem setup_eq : setup = setupWith false (fun i => i.tags) := rfl
+
 /-- Whether two samples have one canonical text, or neither is there.
     `Json`'s `==` is a partial function, which no proof evaluates. -/
 def sameSample : Option Json → Option Json → Bool
@@ -105,10 +119,11 @@ theorem sameSample_iff (a b : Option Json) : sameSample a b = true ↔
 
 /-- The verdict of `check` on the session's one table, then the refusals of
     the deployed command, in its order. `files` refuses the form of the files. -/
-def verifyWith (zk : Bool) (tags : Witness.Inputs → Tags) (setup : Profile → Json → V (SessionSpec × Stmt))
+def verifyWith (zk : Bool) (tags : Witness.Inputs → Tags)
     (check : SessionSpec → Array Setup → String → Array ByteArray → V Unit)
     (files : V Circuit → Witness.Inputs → V Unit)
-    (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) : V Unit := do
+    (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray)
+    (setup : Profile → Json → V (SessionSpec × Stmt) := setupWith zk tags) : V Unit := do
   let i := p.files
   let chosen := some (norm sample)
   unless sameSample (Witness.recordDraw record) chosen do throw "different sample"
@@ -122,7 +137,11 @@ def verifyWith (zk : Bool) (tags : Witness.Inputs → Tags) (setup : Profile →
     (i.program.map ProvedScope.programDigest) record (files ks i) zk i.publicFile i.count (some (coins i))
 
 def verify (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) : V Unit :=
-  inlined% verifyWith false (fun i => i.tags) setup _root_.Flock.verify (fun _ _ => pure ()) p sample record proofs
+  inlined% verifyWith false (fun i => i.tags) _root_.Flock.verify (fun _ _ => pure ()) p sample record proofs setup
+
+theorem verify_eq (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) :
+    verify p sample record proofs =
+      verifyWith false (fun i => i.tags) _root_.Flock.verify (fun _ _ => pure ()) p sample record proofs := rfl
 
 /-- Rust runs the internal Flock rounds, including the verifier's challenges.
     The enclosing Lean protocol replays the two terminal replies. Decode their
