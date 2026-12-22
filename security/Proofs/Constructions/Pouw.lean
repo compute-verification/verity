@@ -16,7 +16,8 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 * `Sound.lean`, on `Sound/Tile.lean` (one tile), `Sound/Epsilon.lean` (the published ε), `Sound/Fill.lean` (the credit)
   and `Sound/Placed.lean` (no call in two records).
 * `Complete.lean`: when an honest run is accepted. That one is, a one-tile run, is the deployed kernel check
-  `Properties.Pouw.PearlPlus.acceptMeans_drawn` (`Witnesses.lean`), not re-proved here.
+  `Properties.Pouw.PearlPlus.acceptMeans_drawn` (`Witnesses.lean`), not re-proved here. It also builds `Committed`'s
+  reference openings from the values (`committed_of`, `committed_honest`).
 * `Adapter.lean`: the only file that mentions Core.
 
 ## Headlines
@@ -44,12 +45,20 @@ them, and publishes a number of multiply-accumulates (MACs). What does the numbe
 | Every fixed-operand row of a ticketed tile passes the rules | proved | `fixed_ok` |
 | 64 × 64 tiles (`RunLayout.tile64`) | proved for a served instance | `served_tiles` |
 | No collision (`¬ Break`) | hypothesis on SHA-512 | `Ran`, `accept_good` |
-| `Committed`: the values behind the roots, the calls' places | hypothesis; no instance with an accepted run is proved | `accept_good`, `published_*` |
+| `Committed`: the values behind the roots | hypothesis; its reference openings are built (`committed_of`) | `accept_good`, `published_*` |
+| `HonestRunAccepted`: an honest run of any workload is accepted, its openings honest | open | `honest_committed` |
 | No call in two records (`RunLayout.index_inj`) | proved for a planned run | `indicesPlaced` |
 | The run's SHA-512 streams are uniform bytes (`coinStreams`) | model | `published_good_coins` |
 | `CostAssumption`: TT_OUT(1/400) per tile, rev1 | assumption, **reported refuted** | `published_cost` |
 | `AdmissibleForms`: admissible words never overflow | open | an honest prover, for `accept_of_tiles` |
 | `CorePouw`, `CoreFull` | open research | `core_accounting` |
+
+What is shown of `Committed`: given a run's layout, salt and roots, it holds as soon as every tile the check accepts at
+all has an accepted opening of `τ`'s values (`Behind`), the reference openings chosen from those; an honest prover's
+openings give that, with themselves as the reference (`committed_honest`). What is not: that an accepted run with
+`Committed` exists. `honest_committed` gives one from `HonestRunAccepted`, which is open: it needs `AdmissibleForms`,
+frame-v3 openings of an honest tree, `load` of an honest manifest and the check forming `semH3`'s words, and the deployed
+witness (`testRun`) has openings but no workload or trace.
 
 A tile with an excluded or voluntary fixed-operand row has no credited column (`UnitRecord.credited`'s 64-wide band), so no
 ticket: the sample never draws it, and the bridge loses nothing by it.
