@@ -1,4 +1,4 @@
-# Handoff: minimal Flock argument, VEIL and SPOT
+# Status: minimal Flock argument, VEIL and SPOT
 
 Working record against `security/extraction/BRIEF.md`. Each claim is **proved**, **conditional** (on named
 hypotheses) or **open**. Commits are immutable; branch heads move.
