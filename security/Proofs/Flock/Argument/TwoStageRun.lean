@@ -1209,7 +1209,7 @@ theorem BoundOn.slack_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.slack := 
   positivity
 
 /-- **Where the harm holds, the event's rate over the joint experiment is at most `31/32` and the slack.** -/
-theorem BoundOn.rate (h : BoundOn p read reruns acc) (harm : h.harm)
+theorem BoundOn.rate_slack (h : BoundOn p read reruns acc) (harm : h.harm)
     (runs : 0 < ((layout c blocks r₁).design.joint
       (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length) :
     (hits ((layout c blocks r₁).design.joint (trials id)) acc : ℝ) /
@@ -1226,7 +1226,7 @@ theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (pos 
     (sel : Fin blocks → Fin 2 → Q) (ev : ∀ a k, Live (F (sel a k)).setting → Prop)
     (reads : ∀ a k (t : Instance.Coins F × Instance.Seed F reruns), acc ((a, k), t) ↔ ev a k (t.1 (sel a k))) :
     (∑ a, ∑ k, Claims.Pr (ev a k)) / (blocks * 2 : ℕ) ≤ 31 / 32 + h.slack := by
-  have rate := h.rate harm (by
+  have rate := h.rate_slack harm (by
     rw [SPOT.SamplingDesign.joint_length, trials_length]
     refine Nat.mul_pos ?_ Fintype.card_pos
     simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
