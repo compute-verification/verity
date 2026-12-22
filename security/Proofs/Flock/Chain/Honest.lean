@@ -178,11 +178,26 @@ variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule}
 
 /-- **Completeness at Core's run**, at the verifier's first message `first`: on every valid witness and tape,
 Core's run of the Flock rounds against the reply function `honest z x` ends with the verdict one with
-probability at least `1 − δ` over the live coins. An honest prover's replies with the verifier's own first
-message discharge it; where the verifier rejects its own first message, no `δ < 1` does. -/
+probability at least `1 − δ` over the live coins. `first` holds the coin tree's root and key, and
+`Flock.verify` refuses a key whose bit 2047 is set (`Flock.CoinTree`): at such a `first` no run is accepted
+and this holds only with `δ ≥ 1` (`RunComplete.one_le_of_refused`). So the executable is complete with small
+error only at the first messages its verifier accepts, and a verifier that draws its key uniformly rejects
+its own first message half the time: its completeness error is at least `1/2`. -/
 def RunComplete (s : Setting) (valid : Wit → Prop) (honest : Wit → Tp → Reply Ask) (first : Rounds.Message)
     (δ : ℝ) : Prop :=
   ∀ z, valid z → ∀ x, 1 - δ ≤ Claims.Pr (accepts s (honest z x) first)
+
+open Classical in
+/-- **At a first message the verifier refuses, completeness at the run is empty**: if no run at `first` is
+accepted and some witness is valid, `δ ≥ 1`. -/
+theorem RunComplete.one_le_of_refused (h : RunComplete s valid honest first δ)
+    (hrefused : ∀ prover ω, ¬ accepts s prover first ω) {z : Wit} (hz : valid z) (x : Tp) : 1 ≤ δ := by
+  have h0 : Claims.Pr (accepts s (honest z x) first) = 0 := by
+    rw [Pr_eq_mean]
+    simp [mean, ind, hrefused]
+  have := h z hz x
+  rw [h0] at this
+  linarith
 
 /-- **The honest prover of the live table** that a reply function complete at the run gives: its play of the
 live table (`strategy`), of which the executable's verdict holds as often as the run is accepted. -/
