@@ -386,9 +386,13 @@ theorem helper_in_reach : helped.near apart .helper :=
 
 example : (1+1-(0+1)) * 4 + (0+1) * (2^(0+0+2+1) * ((1+1)*2+1)^0) = 12 := rfl
 
-/-! `resident_bits` for the reference store: eight words of eight bits, so
-    2^64 stores and a reply of eight bits, with no other input bits. The
-    verdict is any that carries the store, the period's included. -/
+/-! `resident_bits` for the store of Core's matrix example, eight words of
+    eight bits. The list holds 2^64 distinct stores, so B = 64. A reply is
+    one word, r = 8. The charged devices have no other input, c = 0. The
+    verdict is any that carries the store, the period's included. The
+    conclusion counts one-bit copies resident on the charged devices when
+    the window opens plus one-bit deliveries to them in the window. With
+    no delivery it is resident copies alone. -/
 
 section
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {p : Placement C L}
@@ -401,8 +405,8 @@ variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {p : Placeme
   (unique : worlds.Nodup) (stores : worlds.length = 2^64)
 
 include hardware attested unique stores in
-/-- Every address of every store passes: 56 of the 64 bits are resident
-    or delivered in the window. -/
+/-- Pass rate one over the 2^64 stores and eight addresses: at least 56
+    copies, 64 less the 8 bits of one reply. -/
 theorem all_pass (often : 8 * worlds.length ≤
       hits (worlds.flatMap fun w => (List.finRange 8).map (Prod.mk w)) (fun z => pass z.1 z.2)) :
     56 ≤ (run.resident devices R.window.lower).length + run.delivered devices R.window := by
@@ -411,7 +415,8 @@ theorem all_pass (often : 8 * worlds.length ≤
   omega
 
 include hardware attested unique stores in
-/-- One address in eight may fail on average: 43 of the 64 bits. -/
+/-- Pass rate 7/8 over the same pairs: at least 43 copies, 64 less the
+    reply and 13 bits for one missed word and where it is. -/
 theorem one_miss (often : 7 * worlds.length ≤
       hits (worlds.flatMap fun w => (List.finRange 8).map (Prod.mk w)) (fun z => pass z.1 z.2)) :
     43 ≤ (run.resident devices R.window.lower).length + run.delivered devices R.window := by

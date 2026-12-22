@@ -289,14 +289,26 @@ theorem timed_required
   simpa [every,Storage.patches_zero] using high
 
 include hardware attested unique in
-/-- **Resident bits.** Take 2^B stores and one fresh address each. If
-    passes miss at most e addresses a store on average, then B is at
-    most the bits resident on the charged devices when the window opens,
-    plus the deliveries to them in the window, their c other input
-    bits, one reply of r bits and a bits to say which e words differ
-    and what they are. With
-    `timed_space` the deliveries are at most the link's rate times the
-    window. -/
+/-- **Resident bits.** B ≤ s + b + c + r + a, every term a count of bits.
+
+    * B is the base-two logarithm of the number of listed stores, all
+      distinct: the entropy of a store drawn uniformly from the list. It
+      is not the size of one store. A list of one store gives B = 0.
+    * s is the number of one-bit copies held on the charged devices at the
+      tick the window opens, in the one schedule that serves every run.
+    * The side information allowed to those devices: b, the one-bit
+      deliveries to them from other devices during the window, repeats
+      included; c, the bits that fix their other inputs in the window;
+      r, the width of one reply; a, the bits that say which e words
+      differ from the prediction and what they are.
+    * The pass rate is taken over every listed store with every address,
+      rejections included: a uniform listed store and a uniform fresh
+      address. The device may know the list and the store. It learns the
+      address only at the port, at release (`Read.Released`).
+
+    The bound is on the machine, for the family: a schedule with fewer
+    resident copies cannot reach the pass rate over the list. It does not
+    say which copies hold which store bits. -/
 theorem resident_bits {B a e : Nat} (stores : worlds.length = 2^B) (few : e < m+1)
     (often : (m+1-e) * worlds.length ≤
       hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w)) (fun z => pass z.1 z.2))
