@@ -348,7 +348,8 @@ coin vectors, Core's run is accepted while the extractor returns no witness in `
 seed's coins. -/
 theorem session_knowledge_sound {W : Type} (R : W → Prop)
     (f : Witness sc.table.S.m → W) (hf : ∀ z, sc.table.S.Satisfies z → R (f z))
-    (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512) (·.accepted = true)) (reruns : ℕ)
+    (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512) (·.accepted = true)
+      (sc.table.openings H512 enc512)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
       (fun _ wit => R wit) id (fun prover ω _ => runAt s first prover ω) (fun _ run => Accepted s run)
@@ -365,7 +366,8 @@ throws or leaves no verdict is in the same probability space and counts as not a
 before the prover; it reruns Core's run exactly `reruns` times against the same prover and first message. -/
 theorem knowledge_sound_at_run {tb : Table} (p : Placed tb sc.table.S) (l : Security.Ports tb.circuit.Gate 1024)
     (salt : Fin l.length → Fin 1536 → Fin (2 ^ sc.table.S.m)) (hopen : RowsOpen p l salt)
-    (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512) (·.accepted = true)) (reruns : ℕ)
+    (sim : Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512) (·.accepted = true)
+      (sc.table.openings H512 enc512)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
     ∃ extract : (Fin reruns → Live s) → Security.Extractor (Live s) (Except String History) (tb.statement l).Witness,
       (∀ seed oracle, (extract seed).reruns oracle = reruns) ∧ ∀ prover : Rounds.Reply Ask,
@@ -394,7 +396,7 @@ first message, because `KnowledgeSound.family` takes its provers in `Type`. -/
 theorem session_knowledge_sound_family {ι : Type} (provers : ι → Rounds.Reply Ask) {W : Type} (R : W → Prop)
     (f : Witness sc.table.S.m → W) (hf : ∀ z, sc.table.S.Satisfies z → R (f z))
     (sim : ∀ first, Simulates (fun i => runAt s first (provers i)) (Accepted s) (sc.table.game H512 enc512)
-      (·.accepted = true)) (reruns : ℕ) (hK : 1 ≤ reruns) :
+      (·.accepted = true) (sc.table.openings H512 enc512)) (reruns : ℕ) (hK : 1 ≤ reruns) :
     Security.KnowledgeSound (Statement := Rounds.Message) (Prover := Rounds.Message → ι)
       (Seed := Rounds.Message → Fin reruns → Live s) (fun _ wit => R wit) id
       (fun P (c : Rounds.Message → Live s) first => runAt s first (provers (P first)) (c first))
