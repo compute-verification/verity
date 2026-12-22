@@ -8,13 +8,14 @@ import Proofs.Flock.Soundness.Discharge.Integrate.Accepted
 statement `st`.
 
 `table` fills each unit's input rows by a loop over the unit's input ports and its leaves: a leaf on row
-word `x` writes position `1 + 16 x + t` at bit `t` of its port (`sourceStep`). `fold_sources` is the loop's
+word `x` writes position `1 + 16 x + t` at bit `t` of its port (`sourceStep`), and every leaf is on one.
+`fold_sources` is the loop's
 invariant, and `source_get` reads the finished array as `leafSource`. The unit has one input group, so the
 loop's ports are all of them.
 
 `placed_of_table` is `Placed` from the two accepts, `Stmt.setupHidden`'s and `table`'s, and
 `knowledge_sound_parsed` the knowledge theorem at it. What they still take of the circuit: word rows of
-`16 · words` bits (`hv1`), one input group, and empty input rows outside the ports (`PaddingEmpty`).
+`16 · words` bits (`hv1`).
 -/
 
 set_option autoImplicit false
@@ -199,12 +200,12 @@ theorem words_pop_le (ports : Array Port) :
   rw [← Array.foldl_toList, ← Array.foldl_toList, Array.toList_pop, hsum, hsum, Nat.zero_add, Nat.zero_add]
   exact List.Sublist.sum_le_sum ((List.dropLast_sublist _).map _) fun _ _ => Nat.zero_le _
 
-/-- **What the executable's table reads of the statement it parses**, for a unit with only leaf inputs: its
-instances are `units_per_vu` copies of the unit net's rows, each leaf bit reading its row word's position. -/
-theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroups.size = 1)
-    (hnd : (portBits st.c.unit.inGroups).Nodup) (hn : st.n ≤ st.c.g * 2 ^ (st.m - st.c.kLog)) {t : Table}
-    (h : table st = .ok t) :
-    Reads t st (leafSource st.c) ∧
+/-- **What the executable's table reads of the statement it parses**: its instances are independent and
+distinct, each `units_per_vu` copies of the unit net's rows, each leaf bit reading its row word's position;
+the unit has one input group, and every leaf is a row word. -/
+theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (hnd : (portBits st.c.unit.inGroups).Nodup)
+    (hn : st.n ≤ st.c.g * 2 ^ (st.m - st.c.kLog)) {t : Table} (h : table st = .ok t) :
+    Reads t st (leafSource st.c) ∧ st.c.unit.inGroups.size = 1 ∧ t.ids.Nodup ∧
       ∀ u < st.c.upv, ∀ j < (st.c.unit.inGroups.getD 0 default).bits.size, 0 ≤ (st.c.leavesIn.getD u #[])[j]! →
         ((st.c.leavesIn.getD u #[])[j]!).toNat < st.c.inWords := by
   unfold table at h
@@ -215,6 +216,7 @@ theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroup
   obtain ⟨sample, -, h⟩ := except_bind_ok h
   obtain ⟨hc1, h⟩ := ite_else_throw h
   obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨hc2, h⟩ := ite_else_throw h
   obtain ⟨-, h⟩ := ite_else_throw h
   rcases hback : st.c.ports.back? with _ | out <;> rw [hback] at h <;> dsimp only at h
   · cases h
@@ -226,31 +228,29 @@ theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroup
   obtain ⟨ps, -, h⟩ := except_bind_ok h
   obtain ⟨-, h⟩ := ite_else_throw h
   obtain rfl := Except.ok.inj h
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc1 hc2
+  have h1 : st.c.unit.inGroups.size = 1 := hc2.2
   -- the source loop
   rw [Std.Legacy.Range.forIn_eq_forIn_range'] at hsrc
   obtain ⟨hleaf, hsrc⟩ := forIn_list_push
     (g := fun u => ((portCols st.c.unit.inGroups).zip (st.c.leavesIn.getD u #[])).toList.foldl sourceStep
       (Array.replicate (st.c.unit.inWords * 128) none))
-    (P := fun u => ∀ x ∈ ((portCols st.c.unit.inGroups).zip (st.c.leavesIn.getD u #[])).toList, 0 ≤ x.2 →
+    (P := fun u => ∀ x ∈ ((portCols st.c.unit.inGroups).zip (st.c.leavesIn.getD u #[])).toList, 0 ≤ x.2 ∧
       x.2.toNat < Array.foldl (fun x1 x2 => x1 + x2.words) 0 st.c.ports.pop)
     (fun u _ s t hu => by
+      obtain ⟨-, hu⟩ := ite_else_throw hu
       obtain ⟨s1, hs1, hu⟩ := except_bind_ok hu
       rw [← Array.forIn_toList] at hs1
       obtain ⟨hP, rfl⟩ := forIn_list_fold (g := fun x s => sourceStep s x)
-        (P := fun x => 0 ≤ x.2 → x.2.toNat < Array.foldl (fun x1 x2 => x1 + x2.words) 0 st.c.ports.pop)
+        (P := fun x => 0 ≤ x.2 ∧ x.2.toNat < Array.foldl (fun x1 x2 => x1 + x2.words) 0 st.c.ports.pop)
         (fun x _ s' t' hx => by
-          by_cases hl : 0 ≤ x.2
-          · rw [ite_eq_left hl] at hx
-            obtain ⟨hc, hx⟩ := ite_else_throw hx
-            rw [forIn_set (fun t => some (1 + 16 * x.2.toNat + t))] at hx
-            refine ⟨?_, fun _ => ?_⟩
-            · unfold sourceStep
-              rw [ite_eq_left hl]
-              exact (Except.ok.inj hx).symm
-            · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-              exact hc.2
-          · rw [ite_eq_right hl] at hx
-            exact ⟨by unfold sourceStep; rw [ite_eq_right hl]; exact (Except.ok.inj hx).symm, fun h' => absurd h' hl⟩)
+          obtain ⟨hc, hx⟩ := ite_else_throw hx
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+          rw [forIn_set (fun t => some (1 + 16 * x.2.toNat + t))] at hx
+          refine ⟨?_, hc.1.1, hc.2⟩
+          unfold sourceStep
+          rw [ite_eq_left hc.1.1]
+          exact (Except.ok.inj hx).symm)
         hs1
       exact ⟨(Except.ok.inj hu).symm, hP⟩)
     hsrc
@@ -260,11 +260,11 @@ theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroup
     rw [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, hsrc]
     simp [Std.Legacy.Range.size, hu]
   have hword : (128 : ℕ) = WORD := rfl
-  refine ⟨{ units := rfl, rows := rfl, count := ?_, input := fun u hu r hr => ?_, port := fun u hu r hr p hs => ?_,
-            computed := fun u hu r hlo hhi => ?_ }, fun u hu j hj hl => ?_⟩
-  · simp only [Bool.and_eq_true, beq_iff_eq] at hc1
-    show sample.units.toList.length ≤ _
-    rw [Array.length_toList, hc1.2]
+  refine ⟨{ unchained := rfl, units := rfl, rows := rfl, count := ?_, input := fun u hu r hr => ?_,
+            port := fun u hu r hr p hs => ?_, computed := fun u hu r hlo hhi => ?_ }, h1, hc1.2,
+    fun u hu j hj hl => ?_⟩
+  · show sample.units.toList.length ≤ _
+    rw [Array.length_toList, hc1.1.2]
     exact hn
   · rw [← hword] at hr
     show (if r < st.c.unit.inWords * 128 then _ else _) = _
@@ -281,7 +281,7 @@ theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroup
         obtain rfl := Option.some.inj hs
         have hsz := leaves_size C h1 hu
         have hmem := mem_zip (portCols st.c.unit.inGroups) (st.c.leavesIn.getD u #[]) hj (by omega)
-        have hx := hleaf u (by simp [Std.Legacy.Range.size, hu]) _ hmem hl
+        have hx := (hleaf u (by simp [Std.Legacy.Range.size, hu]) _ hmem).2
         dsimp only at hx
         show _ ∧ _ ≤ 16 * _
         omega
@@ -297,16 +297,16 @@ theorem reads_of_table {st : Stmt} (C : CheckFacts st.c) (h1 : st.c.unit.inGroup
     have hb : (Array.map st.c.unit.b.row (Array.range st.c.unit.constPos)).getD r #[] = st.c.unit.b.row r := by
       simp [Array.getD_eq_getD_getElem?, hhi]
     rw [ha, hb]
-    congr 1 <;>
+    congr 2 <;>
     · refine List.map_congr_left fun col _ => ?_
       unfold unitPosition
       by_cases hcc : col = st.c.unit.constPos
       · rw [ite_eq_left (by simpa using hcc), ite_eq_left hcc]
       · rw [ite_eq_right (by simpa using hcc), ite_eq_right hcc]
-
   · have hjs : j < (portCols st.c.unit.inGroups).size := (leafPorts h1).symm ▸ hj
-    have hx := hleaf u (by simp [Std.Legacy.Range.size, hu]) _
-      (mem_zip (portCols st.c.unit.inGroups) (st.c.leavesIn.getD u #[]) hjs (by rw [leaves_size C h1 hu]; exact hjs)) hl
+    have hx := (hleaf u (by simp [Std.Legacy.Range.size, hu]) _
+      (mem_zip (portCols st.c.unit.inGroups) (st.c.leavesIn.getD u #[]) hjs
+        (by rw [leaves_size C h1 hu]; exact hjs))).2
     exact lt_of_lt_of_le hx (words_pop_le st.c.ports)
 
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
@@ -327,14 +327,12 @@ theorem outRowsS (ht : tags.typed = false) (hi : tags.isTmpl = false)
   exact ⟨hu _ hmem, (hv1 _ hmem).2.1, by omega, by omega⟩
 
 /-- **The executable's table is placed in the statement it was set up from**: `table` returned `t` on the
-statement `st` that `Stmt.setupHidden` returned at untyped, flat tags, for word rows (`hv1`) and a unit with
-one input group whose input rows outside its ports are empty. -/
+statement `st` that `Stmt.setupHidden` returned at untyped, flat tags, for word rows (`hv1`). -/
 noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
-    (h1 : st.c.unit.inGroups.size = 1) (hempty : PaddingEmpty st.c) (L : FlockSoundness.Layout st)
-    (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table} (htab : table st = .ok t) :
-    Placed t (L.model regs) :=
+    (L : FlockSoundness.Layout st) (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))) {t : Table}
+    (htab : table st = .ok t) : Placed t (L.model regs) :=
   have C : CheckFacts st.c := (HiddenExec.flat_unitFacts ht h).check
   have hg : 0 < st.c.g := by
     have := C.g_pow2
@@ -344,9 +342,9 @@ noncomputable def placed_of_table (ht : tags.typed = false) (hi : tags.isTmpl = 
   have hn : st.n ≤ st.c.g * 2 ^ (st.m - st.c.kLog) := by
     rw [(Hidden.setupHidden_spec h).m, Nat.add_sub_cancel_left, (HiddenExec.setupHidden_n h).2]
     exact Integrate.fits_blocks hg
-  have hread := reads_of_table C h1 (unit_nodup L) hn htab
-  placed_of_setupHidden ht hi h (outRowsS ht hi h hv1) h1
-    (leavesInRows (fun p hp => (hv1 p hp).2.1) hread.2) hempty L regs hread.1
+  have hread := reads_of_table C (unit_nodup L) hn htab
+  placed_of_setupHidden ht hi h (outRowsS ht hi h hv1) hread.2.1
+    (leavesInRows (fun p hp => (hv1 p hp).2.1) hread.2.2.2) L regs hread.1
 
 /-- **The accepted statement has the layout the placement reads**, for word rows. -/
 theorem layout_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = false)
@@ -377,12 +375,11 @@ theorem knowledge_sound_parsed {A : Arith F K} (hA : A.Correct) (H : List UInt8 
     {st : Flock.Stmt} (ht : tags.typed = false) (hi : tags.isTmpl = false)
     (h : Flock.Stmt.setupHidden tags cf pf coins tables draw partition program = .ok st)
     (hv1 : ∀ p ∈ st.c.ports.toList, p.v2 = false ∧ p.bits = 16 * p.words ∧ 0 < p.chunks)
-    (h1 : st.c.unit.inGroups.size = 1) (hempty : PaddingEmpty st.c)
     (regs : List (Model.Region st.c.kLog (st.m - st.c.kLog)))
     (hS : I.S = (layout_of_setupHidden ht hi h hv1).model regs) {t : Table} (htab : table st = .ok t)
     (l : Security.Ports t.circuit.Gate 1024) (salt : Fin l.length → Fin 1536 → Fin (2 ^ I.S.m))
     (hopen : RowsOpen
-      (hS.symm ▸ placed_of_table ht hi h hv1 h1 hempty (layout_of_setupHidden ht hi h hv1) regs htab : Placed t I.S)
+      (hS.symm ▸ placed_of_table ht hi h hv1 (layout_of_setupHidden ht hi h hv1) regs htab : Placed t I.S)
       l salt)
     (reruns : ℕ) (hK : 1 ≤ reruns) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E))
