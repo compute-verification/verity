@@ -66,24 +66,38 @@ structure PlainTags (tags : Tags) : Prop where
   flat : tags.isTmpl = false
   retain : tags.retainRounds = true
 
-/-- **A setting `Session.setting` builds** holds `Plain.setup`'s accept on its profile and sample, and its
-schedule has the session's points and width. -/
+/-- **A setting `Session.setting` builds** holds `Plain.setup`'s accept on its profile and sample, its statement
+has a `fast100` schedule, and its own schedule has the session's points and width. -/
 theorem setting_schedule {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) :
-    (∃ t, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t)) ∧
+    ∃ t sch, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ _root_.Flock.fast100 t.m = some sch ∧
       s.schedule.points = s.spec.points ∧ s.schedule.mPts = s.spec.mPts := by
   unfold setting at h
   obtain ⟨⟨spec, t⟩, hs, h⟩ := except_bind_ok h
   obtain ⟨hello, -, h⟩ := except_bind_ok h
   split at h
-  · obtain rfl := Except.ok.inj h
-    exact ⟨⟨t, hs⟩, rfl, rfl⟩
+  · rename_i rounds hr
+    obtain rfl := Except.ok.inj h
+    unfold _root_.Flock.RecVStar.repRounds at hr
+    rcases hf : _root_.Flock.fast100 t.m with _ | sch
+    · rw [hf] at hr; cases hr
+    · exact ⟨t, sch, hs, hf, rfl, rfl⟩
   · cases h
 
+/-- **A `fast100` schedule has two levels or more.** -/
+theorem fast100_levels {m : ℕ} {sch : _root_.Flock.Schedule} (h : _root_.Flock.fast100 m = some sch) :
+    ∃ l₀ l₁ rest, schedOf sch = ⟨(schedOf sch).m, (schedOf sch).k0, l₀ :: l₁ :: rest, (schedOf sch).ext⟩ := by
+  have ha : Accounting.fast100 m = some (schedOf sch) := by
+    rw [← fast100_schedOf]; exact congrArg (Option.map schedOf) h
+  have h2 := (fast100_shape m _ ha).1
+  rcases hl : (schedOf sch).levels with _ | ⟨l₀, _ | ⟨l₁, rest⟩⟩
+  · rw [hl] at h2; simp at h2
+  · rw [hl] at h2; simp at h2
+  · exact ⟨l₀, l₁, rest, by rw [← hl]⟩
+
 /-- **What the executable accepted of a setting**, with what its run takes beside the accepts: the schedule's
-two points of the session's width (`setting_schedule` with `plain_linkLayout`, for a setting
-`Session.setting` builds), the statement's `fast100` schedule with
-its levels named. -/
+two points of the session's width the statement's `fast100` schedule with
+its levels named. `premises_of_setting` gives all but the accepts for a setting `Session.setting` builds. -/
 structure Premises (s : Setting) (t : _root_.Flock.Stmt) (tb : Table) (l : Security.Ports tb.circuit.Gate 1024)
     (sch : _root_.Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level) (rest : List Accounting.Level) (ext : ℕ) :
     Prop where
@@ -166,5 +180,17 @@ theorem knowledge_sound (first : Message)
   exact knowledge_sound_at_run P.scope first P.placed l salt hopen sim reruns hK
 
 end Premises
+
+/-- **The premises of a setting `Session.setting` builds**, at the plain profile's tag class: its statement,
+schedule and levels exist, and every table and ports the executable accepts of the statement give `Premises`. -/
+theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) :
+    ∃ t sch l₀ l₁ rest, ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb →
+      tb.ports = .ok l → Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext := by
+  obtain ⟨t, sch, hs, hf, hp, hw⟩ := setting_schedule h
+  obtain ⟨l₀, l₁, rest, hl⟩ := fast100_levels hf
+  exact ⟨t, sch, l₀, l₁, rest, fun tb l htab hl' =>
+    ⟨hT, hc, hs, hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1, hw, hf, hl, htab, hl'⟩⟩
 
 end FlockChain
