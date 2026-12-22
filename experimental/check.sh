@@ -13,9 +13,10 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexi
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-properties=(security/Properties/{Computation,Period,Policy,SPOT,Argument})
+properties=(security/Properties/{Computation,Period,Policy,SPOT,Argument,PoUB})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
-  verity/protocols/{Spec,Composition,proof/SPOT} verity/runtime/{Local,Runtime})
+  verity/protocols/{Spec,Composition,proof/SPOT} verity/runtime/{Local,Runtime}
+  verity/protocols/accounting/{Attestation,memory/PoUB})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
@@ -23,7 +24,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 # format, accounting implementation or workload example.
 implementation=("${shared[@]}" verity/circuits/{Growth,Composition,Repeat} verity/protocols/Encoding
   verity/commitments/Commitment verity/protocols/{Declaration,Verity,Sharing,proof/Recursion}
-  verity/protocols/accounting/{Attestation,compute/PoUW,memory/PoUS,memory/PoUB,network/Network})
+  verity/protocols/accounting/{compute/PoUW,memory/PoUS,network/Network})
 review=("${implementation[@]}" verity/runtime/Laws verity/circuits/Codec)
 executable=("${implementation[@]}" evidence/Constructions/{Opening,Traffic,Flock/Frames,Subset,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run,Period} evidence/Examples/Integrated)
