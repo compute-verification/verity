@@ -111,17 +111,30 @@ theorem byte_in_segment (b : ByteArray) (i : Nat) (hi : i < b.size) :
   unfold j
   omega
 
-/-- The physical premise concerns the prover's inputs to the inner
-hashes. The verifier's own replay does not supply this premise. -/
-theorem materialized {G I : Type} (ch : Checked) (τ : G → Bool)
-    (pos : I → Fin (8 * (payload ch).size)) (source : Nat → Nat → Fin 8 → Option G)
-    (observed : ∀ j k byte, ((segments (payload ch))[j]?).bind (fun msg => msg[128 + k]?) = some byte →
-      ∀ t : Fin 8, (source j (128 + k) t).map τ = some (byte.toBitVec.getLsbD t.val)) :
+/-- Q includes all earlier queries. For the queries in scope, wire gives
+the ordered inputs in the actual circuit. A cached or externally supplied
+digest may leave a nominated segment without such a query. -/
+theorem materialized_or_external {G I : Type} (ch : Checked) (τ : G → Bool)
+    (pos : I → Fin (8 * (payload ch).size)) (Q : List ByteArray)
+    (inScope : ByteArray → Prop) (wire : ByteArray → Nat → Fin 8 → Option G)
+    (prior : ∀ m ∈ segments (payload ch), m ∈ Q)
+    (observed : ∀ m ∈ Q, inScope m → ∀ j byte, m[j]? = some byte →
+      ∀ t : Fin 8, (wire m j t).map τ = some (byte.toBitVec.getLsbD t.val)) :
+    (∃ i m, (segments (payload ch))[(pos i).val / 8 / 1024]? = some m ∧ m ∈ Q ∧ ¬inScope m) ∨
     PoUW.Materialized τ (bitsOfBytes (payload ch) ∘ pos) (fun i =>
       let b := (pos i).val / 8
-      source (b / 1024) (128 + b % 1024) ⟨(pos i).val % 8, by omega⟩) := by
-  intro i
+      (segments (payload ch))[b / 1024]?.bind fun m =>
+        wire m (128 + b % 1024) ⟨(pos i).val % 8, by omega⟩) := by
+  apply Classical.or_iff_not_imp_left.mpr
+  intro covered i
   dsimp only
-  exact observed _ _ _ (byte_in_segment _ ((pos i).val / 8) (by have := (pos i).isLt; omega)) _
+  have h := byte_in_segment (payload ch) ((pos i).val / 8) (by have := (pos i).isLt; omega)
+  cases e : (segments (payload ch))[(pos i).val / 8 / 1024]? with
+  | none => simp [e] at h
+  | some m =>
+    rw [e] at h
+    have mem := prior m (List.mem_of_getElem? e)
+    have inside : inScope m := Classical.byContradiction fun out => covered ⟨i,m,e,mem,out⟩
+    exact observed m mem inside _ _ h ⟨(pos i).val % 8, by omega⟩
 
 end Verity.PearlPlus

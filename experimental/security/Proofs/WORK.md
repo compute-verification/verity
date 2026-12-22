@@ -6,7 +6,7 @@ Fix a family $E$ of inputs. In a salt experiment, hold the data, initial state a
 
 For each required position i, the actual source at that position must exist and carry $\hat Z_i(w)$. [PoUW.Materialized](../Definitions/Protocols/PoUW.lean) expresses this for a single run. The construction must identify the positions independently of the bit values. Choosing between a constant zero and a constant one after seeing the answer would be vacuous.
 
-For a hash H(σ,Z), use the ordered data inputs of the actual query, with its identity and deadline justified. A matching digest alone does not locate those inputs in C. The compute notes analyze a single terminal random oracle query under explicit restrictions on help, access and declaration choices. The production proof that connects a Pearl+ verdict to actual query inputs remains open.
+For a hash, use the ordered data inputs of an actual query in $C_P$. [Pearl+](#from-the-run-commitment-to-actual-inputs) separates two questions. Did anyone hash these bytes by the deadline? Did the prover supply them on the devices in scope?
 
 In the transparent reference, each of 16 frames contains eight value bits followed by eight blinding bits. [Requirements.materialized](Accounting/Enforced.lean) takes positions 0–7 of the actual deliveries at ticks start + 2j. [Port.already_inputs](Examples/Realized.lean) proves these 128 functions can all be primary inputs. This relation alone gives no positive lower bound on fresh work.
 
@@ -51,7 +51,26 @@ The uncredited rule can retain an over-bound tile with zero credit. The checks a
 
 **What SPOT must share.** For a nominated bit of $\tilde C$ or $U$, the parent must identify the same operands, salt, arithmetic and position in $\hat C$. An output check on Y alone leaves the internal words unspecified. The parent must justify which locally correct blocks imply agreement at that position. SPOT bounds how many positions survive.
 
-**What remains open.** [materialized](../../evidence/Constructions/Accounting/PearlPlus.lean) turns the ordered data inputs of the corresponding prover hash operations into the nominated bits. Its premise still requires locating those operations in $C_P$ by the deadline. The verifier computes its own hashes. This gives no source in $C_P$ by itself. Fixed sources across $E$ would give functional correspondence by [match_inputs](Protocols/PoUW.lean). Joint cost remains a separate premise.
+### From the run commitment to actual inputs
+
+Let $r$ be the run commitment. Take a snapshot $Q$ of the hash inputs seen by the time $r$ is fixed, before the sampling challenge. Include preprocessing, prior periods and helpers. This is a mathematical history. The protocol need not transmit it.
+
+**What Lean proves.** For $\langle P,V\rangle=1$, [requested_segments](../../evidence/Constructions/Accounting/PearlPlusMaterialization.lean) gives the following alternative for each requested tile, for any $Q$.
+
+* Every segment of the checked payload, with its header, occurs in $Q$.
+* A message checked along this path is absent from $Q$, yet its hash matches a target fixed by $r$ and $Q$.
+
+To see why, start with $r$. Unless the second case occurs, the input that hashes to $r$ is in $Q$. That input contains the pass's transcript root. Repeat down the Merkle path. The HM96 leaf contains a masked digest and the hash of its blinding salt. The two earlier hash inputs together fix the unmasked digest. Its input lists the segment hashes, so the same argument locates each segment separately. The prover can stream the tile.
+
+**What a deployment must justify.**
+
+1. **Timing.** Establish that $r$ was fixed by the deadline and before the sample was known. With a coin record, Lean proves agreement on its commitment and source. The [checker](../../../verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus/PouwPearlPlus/Check.lean) also permits a bare source. Neither equality nor a bare source proves chronology.
+2. **Hash model.** Bound the probability of the second case over the run. Count every fresh query after the cutoff, including the verifier's. Ordinary binding only compares two openings. Here even the first opening needs an earlier computation.
+3. **Attribution.** For each query in scope, identify an actual call by the cutoff and its ordered input wires in $C_P$. [materialized_or_external](../../evidence/Constructions/Accounting/PearlPlus.lean) gives materialization of the nominated bits or identifies a required segment with no in-scope query. A helper could send only a digest. [The node accounting statement](../../../security/Definitions/Pouw/Guarantees/Headline.lean#L50-L56) flags precisely this distinction. An earlier call also need not lie after the work salt.
+
+**How small could the hash error be?** In an ideal model, suppose each fresh reply is conditionally uniform on 512 bits given the history, including $r$. Let $B$ count 64-byte windows in earlier inputs, $t$ bound the number of earlier queries and $q$ bound the number of later ones. There are at most $1+B+t^2$ targets. Count the root, every literal window and one possible unmasked digest per ordered pair of earlier HM96 inputs. A union bound gives $q(1+B+t^2)/2^{512}$ with fixed upper bounds. This estimate assumes all prior information about the oracle is accounted for. The Lean result uses the reference SHA-512 code and leaves the probability open.
+
+The earlier [Merkle extraction proof](../../../security/Proofs/Pouw/MerkleExtract.lean#L346-L368) treats an ideal oracle with a direct leaf and binary nodes. The [machine assumption](../../../security/Definitions/Pouw/Assumptions/ShaRealize.lean#L213-L257) concerns a different protocol. Neither supplies Pearl+ with a history of actual calls. Even with that history, fixed sources across $E$ are a further premise of [match_inputs](Protocols/PoUW.lean). Joint cost is separate.
 
 ## Other production results
 

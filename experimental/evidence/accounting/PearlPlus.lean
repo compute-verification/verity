@@ -1,4 +1,4 @@
-import evidence.Constructions.Accounting.PearlPlus
+import evidence.Constructions.Accounting.PearlPlusMaterialization
 
 /-! Run the reference checker's single-tile test instance with and
 without a served output. These test parameters always earn zero credit. -/
@@ -25,8 +25,24 @@ private def layout : IO Unit := do
     throw (IO.userError "chunk or segment layout")
   IO.println "4 × 33 words per array. Segments carry 1024 and 32 data bytes."
 
+-- The reference test uses a bare source. Holding a record checks the
+-- commitment and source for consistency. This test has no trusted clock.
+private def commitment : IO Unit := do
+  let root := Flock.Sha512.hash (runMessage testPlan.passes)
+  let held : CoinRecord := {commitment := root, source := testPlan.source}
+  let input := {testRun with held := some held, source := none}
+  let .ok pl := plan input | throw (IO.userError "held commitment")
+  unless testRun.held.isNone && pl.root == root && pl.source == testPlan.source do
+    throw (IO.userError "coin record")
+  let changed := {held with commitment := root.set! 0 (root[0]! ^^^ 1)}
+  let .error r := plan {input with held := some changed}
+    | throw (IO.userError "changed commitment")
+  unless r.refused == some AFTER_COIN do throw (IO.userError "unexpected refusal")
+  IO.println "Matching coin record passed planning. A one-bit change to its commitment failed."
+
 def main : IO Unit := do
   layout
+  commitment
   let calls ← IO.ofExcept (testManifest.getObjVal? "matmuls")
   let call ← IO.ofExcept (calls.getArrVal? 0)
   let manifest := fun x => testManifest.setObjVal! "matmuls" (.arr #[x])

@@ -132,18 +132,21 @@ build only. The examples run independently with deterministic inputs.
 
 The [Pearl+ run proof](Constructions/Accounting/PearlPlus.lean) follows
 the reference loader and sampling plan. A call with an eligible cell must
-commit to its served output. The [CPU check](accounting/PearlPlus.lean)
-uses the reference test instance with zero work credit. It checks a missing
-root, an absent opening and a one-bit change under a new valid root. A
+commit to its served output. The [materialization proof](Constructions/Accounting/PearlPlusMaterialization.lean)
+follows the run commitment through the masked tile opening to the segment
+hash inputs. See [the assumptions](../security/Proofs/WORK.md#from-the-run-commitment-to-actual-inputs)
+for the timing and device claims. The [CPU check](accounting/PearlPlus.lean)
+uses the reference test instance with zero work credit. It checks matching and changed
+coin records, a missing output root, an absent opening and a one-bit change under a new valid root. A
 separate layout check exercises a partial chunk and a partial hash segment.
 
 From `experimental/` in a full checkout, build the reference proof once.
 The [script](accounting/pearl.sh) builds the experimental modules in a
-temporary directory, replays the verdict and both new modules through the
-kernel and runs the CPU check.
+temporary directory, replays both reference proofs and the three experimental
+modules through the kernel and runs the CPU check.
 
 ```bash
-(cd ../security/Proofs && lake build Proofs.Properties.Pouw.PearlPlus.Verdict)
+(cd ../security/Proofs && lake build Proofs.Properties.Pouw.PearlPlus.{Verdict,Open})
 LEAN_PATH="$(cd ../security/Proofs && lake env printenv LEAN_PATH)" bash evidence/accounting/pearl.sh
 ```
 
