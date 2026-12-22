@@ -1,7 +1,7 @@
 import legacy.Spec
 
 namespace Exchange
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 /-- Every delivered packet has a checked width. A zero-bit message is valid data. -/
 structure Packet extends Route where

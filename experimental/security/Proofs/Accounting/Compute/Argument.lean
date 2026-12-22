@@ -35,7 +35,7 @@ theorem two_stage_argument (b : Batch Pos Block) (t : Target)
     (one : Pos × Fin b.children → Prop)
     (ports : Pos × Fin b.children → Block → Ports D.Gate width)
     (ported : ∀ w j g, D.boundary (child j w.2) g → ∃ p ∈ ports w j, g ∈ p.1.gates) :
-    t.budget ≤ (credited b.positions b.needs M).length + t.residual ∨
+    t.minSurvivors ≤ (credited b.positions b.needs M).length ∨
       hits b.samples one ≤ t.maxUndetected + hits b.samples fun w => one w ∧ ∃ j ∈ b.needs w.1,
         ¬∃ a : (⟨child j w.2, ports w j⟩ : CircuitStatement D commit).Witness,
           CircuitStatement.Holds _ eval a ∧

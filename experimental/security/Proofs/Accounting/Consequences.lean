@@ -16,22 +16,24 @@ theorem storage {X L : Type} {c m q : Nat} {Op : Nat → Type}
     (x : ((Fin (m+1) → Fin q) × X) → Fin (m+1) → C.Trace)
     (side : ((Fin (m+1) → Fin q) × X) → Bits c)
     (pass : ((Fin (m+1) → Fin q) × X) → Fin (m+1) → Bool) (e : Nat)
-    (past : ∀ w, Storage.high e (pass w) = true → ∀ g, C.computed g = false →
+    (past : ∀ w, PoUS.high e (pass w) = true → ∀ g, C.computed g = false →
       p.tick g < ticks.lower → ∀ i, x w i g = x w 0 g)
-    (fresh : ∀ u v, Storage.high e (pass u) = true → Storage.high e (pass v) = true →
+    (fresh : ∀ u v, PoUS.high e (pass u) = true → PoUS.high e (pass v) = true →
       side u = side v → ∀ i g, p.supplied devices ticks g → x u i g = x v i g)
     (reply : Fin (m+1) → ({g // p.block devices ticks g} → Bool) → Fin q)
-    (sound : ∀ w i, pass w i = true → reply i (C.values (p.block devices ticks) (C.evaluate eval (x w i))) = w.1 i)
-    (target : ∀ u v, Storage.high e (pass u) = true → Storage.high e (pass v) = true →
+    (sound : PoUS.Reads Prod.fst
+      (fun w i => reply i (C.values (p.block devices ticks) (C.evaluate eval (x w i)))) pass)
+    (target : ∀ u v, PoUS.high e (pass u) = true → PoUS.high e (pass v) = true →
       (∀ i, C.values (p.block devices ticks) (C.evaluate eval (x u i)) = C.values (p.block devices ticks) (C.evaluate eval (x v i))) →
       u.1 = v.1 → u.2 = v.2) :
     let k := (run.resident devices ticks.lower).length + run.delivered devices ticks + (run.later devices ticks).length*m + c
     (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w)).countP
       (fun t => pass t.1 t.2) ≤
       (m+1-(e+1)) * worlds.length + (e+1) * (2^k * ((m+1)*q+1)^e) := by
-  have bound := run.probes devices ticks legal eval x (fun w => Storage.high e (pass w) = true)
+  have bound := run.probes devices ticks legal eval x (fun w => PoUS.high e (pass w) = true)
     side past fresh
-  exact Storage.fresh worlds unique _ (fun f i => reply i (f i)) pass e sound bound
+  exact Storage.fresh worlds unique (fun w i => C.values (p.block devices ticks) (C.evaluate eval (x w i)))
+    (fun f i => reply i (f i)) pass e sound bound
     (fun u v a b h => target u v a b (congrFun h))
 
 /-- Before the position challenge, the device has a state and receives

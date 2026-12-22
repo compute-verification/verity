@@ -49,7 +49,7 @@ theorem sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (E : Merkl
     (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
     (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
     (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
+    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
     (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     (σ : Strategy (tableC A H E S ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ hm ptLocal mPts)) :
     Security.Sound
@@ -85,7 +85,7 @@ theorem sound_embedded (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) (
     (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
     (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
     (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
+    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
     (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     {Op : ℕ → Type} {Dc : CircuitDescription Op} (eval : ∀ {n}, Op n → Bits n → Bool)
     (s : Security.CircuitStatement Dc commit) (e : Security.Embedding s (statement Q commit) eval BoolOp.eval)

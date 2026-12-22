@@ -1,7 +1,7 @@
 import legacy.Composition
 
 namespace Exchange
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 variable {I : Inputs} {v : Party} {n : Nat} {S : Type}
 
@@ -11,7 +11,7 @@ variable {I : Inputs} {v : Party} {n : Nat} {S : Type}
     the verifier's request and both challenges separately so a prover
     can select its witness without reading the verifier's data. -/
 def spotWith {α : Type} (p : Party) (stageOneBits stageTwoBits : Nat)
-    (commit : Expr (Bits stageOneBits → I p → Message n))
+    (commit : Expr (Bits stageOneBits → I p → Packed n))
     (deriveRequest : Expr (Bits stageOneBits → Bits n → Bits stageTwoBits → Option S))
     (base : Expr (Option S) → Expr (Bits stageOneBits) → Expr (Bits stageTwoBits) → Build I v α)
     : Build I v α := do
@@ -24,7 +24,7 @@ def spotWith {α : Type} (p : Party) (stageOneBits stageTwoBits : Nat)
 
 /-- Return only the request when the parent supplies the argument later. -/
 def spot (p : Party) (stageOneBits stageTwoBits : Nat)
-    (commit : Expr (Bits stageOneBits → I p → Message n))
+    (commit : Expr (Bits stageOneBits → I p → Packed n))
     (deriveRequest : Expr (Bits stageOneBits → Bits n → Bits stageTwoBits → Option S))
     : Build I v (Expr (Option S)) :=
   spotWith p stageOneBits stageTwoBits commit deriveRequest fun request _ _ => pure request

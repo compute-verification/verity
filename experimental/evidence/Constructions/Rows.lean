@@ -29,7 +29,7 @@ theorem table_get (commit : Commit w r k) (rows : Fin n → Row w r) (i : Fin n)
 
 /-- Store one commitment per address before any query. Reuse the resulting
     message through `word msg.get` for all batches against this table. -/
-def publish (commit : Commit w r k) (rows : Fin n → Row w r) : Message (n*k) :=
+def publish (commit : Commit w r k) (rows : Fin n → Row w r) : Packed (n*k) :=
   pack (commit ∘ rows)
 
 @[simp] theorem word_publish (commit : Commit w r k) (rows : Fin n → Row w r) (i : Fin n) :

@@ -14,7 +14,7 @@ where $\mathcal H$ is the feasible set and $\mathcal C_-$ is the prohibited set.
 
 The [space](#5-pous) and [bandwidth](#6-poub) arguments ask what the prover had to store and what it had to transfer. The [training argument](#what-counts-as-training) derives a sufficient condition for exclusion. The [status table](#status-of-the-argument) lists the outstanding assumptions.
 
-**Scope of the implementation proofs.** The [period statement](Properties/Period.lean) and [SPOT property](Properties/SPOT.lean) use [Exchange](../legacy/README.md). The [Core runtime](../verity/runtime/Runtime.lean) has a local proof that reindexing a round preserves its computation and private request given corresponding messages. Relating the Core transcript to the prover program through a verdict remains open.
+**What Lean connects to the implementation.** [One period](../verity/protocols/Verity.lean) runs the policy, proof and accounting checks against a shared declaration. [The conjunction proof](Proofs/Conjunction.lean) derives each labelled result from the verifier's decision. [The period theorem](Proofs/Period.lean) uses error bounds for those results in the combined run. A proof for a protocol run alone still needs to justify its use in that setting.
 
 ## Computational model
 
@@ -39,7 +39,7 @@ Select a [block of the actual circuit](Proofs/Accounting/Blocks.lean) by devices
 
 ### One period
 
-Fix the final schedule and a verifier decision before observing the run. If the compiler shares a message, replay counts the single transmission that remains. In the security experiment, [replay](Properties/Period.lean) checks the messages against one fixed $P$ on the inputs released so far. The verifier need never see the program or its private inputs. A later abort preserves the [replayed prefix](Proofs/Period.lean). The [error bound](#composition) applies to that fixed decision. Reusing a result from an earlier period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) that result used.
+Fix the protocol and the index of a labelled verifier output before the run. At each reached round the [runtime](../verity/runtime/Runtime.lean) supplies the declared dependencies. The prover can remember earlier information across children. [Replay](Proofs/PROGRAM.md) checks the proposed replies against one fixed program $P$ through the chosen output. The verifier need never see $P$ or its private inputs. A later abort preserves the [earlier prefix](Proofs/Computation.lean). Reusing a proof in a later period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) it used.
 
 ## Security goals
 
@@ -79,7 +79,7 @@ $$
 
 **The order of the quantifiers matters.** Suppose a memory check concerns one matrix and a computation check concerns another. Both checks could succeed without establishing that the multiplication used the matrix in memory. A common explanation must connect the two references to the same value. Any required timing of that choice belongs in the relations too.
 
-Fix one explanation $e$ per run. Let $\delta_i$ bound the probability of a positive verdict with a matching replay but a false $R_i(C_P,e)$. Let $u$ bound the probability of a positive verdict with no matching replay. Count all such runs against soundness. Under feasibility and exclusion, [the period theorem](Proofs/Period.lean) gives
+Fix one explanation $e$ per run. For each child $i$, let $\delta_i$ bound the probability that its own verdict is one and a matching replay violates $R_i(C_P,e)$. Count the event even if another child aborts. Let $u$ bound the probability of a positive final verdict with no matching replay. Under feasibility and exclusion, [period_sound](Proofs/Period.lean) gives
 
 $$
 \Pr\big[\langle P,V\rangle=1 \ \land\ C_P\in\mathcal C_-\big]
@@ -102,7 +102,7 @@ $$
 
 when [one fixed circuit](Definitions/Complexity.lean) with at most $c$ computed gates recovers the entire tuple $Y$ from $X$ and $k$ extra bits on every run in $\Omega$. The extra bits may depend arbitrarily on the run. Their production is free. Specify the gate basis, all input wires and whether constants are available. With free constants a single run gives no lower bound.
 
-Write $X\xrightarrow{\infty,0}Y$ when equal $X$ implies equal $Y$ throughout $\Omega$. For example, if $X$ is the history before a challenge, this [causality statement](Proofs/Causality.lean) says that later choices cannot change $Y$. It places no finite bound on work. For a common basis and family, [composition of decoders](Proofs/Complexity.lean) gives
+Write $X\xrightarrow{\infty,0}Y$ when equal $X$ implies equal $Y$ throughout $\Omega$. For example, if $X$ is the history before a challenge, this [causality statement](Definitions/Causality.lean) says that later choices cannot change $Y$. It places no finite bound on work. For a common basis and family, [composition of decoders](Proofs/Complexity.lean) gives
 
 $$
 X\xrightarrow{c,k}Y \ \land\ Y\xrightarrow{d,b}Z
@@ -112,6 +112,14 @@ $$
 These are upper bounds. A joint circuit may share intermediate results. Adding lower bounds requires justification that the same work cannot satisfy both claims.
 
 **When the circuit varies.** The [family theorem](Proofs/Period.lean) requires a decoder valid across the entire comparison family, derived from even one positive run satisfying all relations. The comparison family specifies where the decoder must work. The list of verifier runs supplies the error weights. A [common rule for each tick](Proofs/Accounting/Local.lean) is one way to justify this. Its inputs must include any control choices that convey information.
+
+### What a commitment tells us
+
+A [binding commitment](Definitions/Protocols/Commitment.lean) fixes the opened value once its message is fixed, outside the binding error event. This alone says nothing about the device that computed it.
+
+For a resource claim, identify the actual block, its ordered input sources and the outputs carrying the observed receipt. `Produced` requires the values at those sources to agree with the proposed inputs and the receipt to equal the commitment function on them. Include the randomness among the inputs when needed. If those same positions work across the comparison family, [correspondence](Proofs/Protocols/Commitment.lean) follows for the inputs and receipts together. This is a premise about the actual circuit. A successful opening alone supplies no such premise.
+
+A [two-period example](Proofs/Examples/Tradeoff.lean) gives two toy receipts with a shared input. The joint argument counts that input once. Only a further complexity argument gives a cost.
 
 ### Work and bandwidth
 
@@ -186,49 +194,46 @@ If, for every history and every fixed nonempty $M$, the probability of $S\cap M=
 
 ### 4. PoUW
 
-**Where do the declared values occur in the actual computation?** Proof of useful work relates a nominated tuple $z$ of declared bits to actual gates. The tuple can concern any selected multiplication, independently of SPOT's partition.
+**Which declared values occur in the actual computation?** Let $Z$ be an ordered tuple of bits in the prover's computation and $\hat Z$ the corresponding declared bits. For example, a Pearl+ argument might identify particular inputs of an actual hash query. The construction must specify the positions, the query and its deadline. A matching digest alone leaves that identification open.
 
-* **Materialization.** On one run the [designated sources](Definitions/Protocols/PoUW.lean) of an observed operation carry the bits $z_i$. For Pearl+, deriving this from a verdict requires evidence of the relevant query, its inputs and its timing. A digest alone leaves that step open.
-* **Functional correspondence.** Across $\Omega$, [a common source](Proofs/Protocols/PoUW.lean) for each position in a block $B$ gives
-  $\forall i,\ \exists g_i\in B,\ \forall \omega\in\Omega,\ \tau_\omega(g_i)=z_i(\omega)$.
-  Choosing $g_i$ separately after observing each run would be weaker.
-* **Joint complexity.** Apply the [work bound](#work-and-bandwidth) with $Z=z$. An imported answer may cost zero local gates. Repeated uses can share producers. When the actual imports are fixed before a salt arrives, the [cost of computing the salted outputs](Proofs/Examples/Tradeoff.lean) can exceed the bound based on import count alone.
-
-**Composition with SPOT.** Suppose PoUW locates an output bit $\tau(g)=z$ and the relevant declared equations establish $z=f(\text{operands})$. Then $\tau(g)=f(\text{operands})$. To identify the function at $g$, both equalities must hold across the same family. The conclusion inherits exactly the restrictions established on the source and operands. [Bounding work](Proofs/WORK.md) requires the additional complexity argument.
+* **Materialization.** On this run, the [designated sources](Definitions/Correspondence.lean) carry the required bits.
+* **Functional correspondence.** On a family $E$ of inputs, a [fixed source](Proofs/Correspondence.lean) for position $i$ means $\exists g_i,\ \forall x\in E,\ \tau_x(g_i)=Z_i(x)$. A source selected separately on each run gives a weaker claim.
+* **Joint complexity.** How much of the actual computation can we reconstruct if we are given $Z$? Reused values and raw inputs can make the answer very different from a count of positions. The [work argument](Proofs/WORK.md) separates this question from the cost of producing $Z$ itself.
 
 #### Compute accounting with SPOT
 
-How many gates would suffice to reproduce the actual trace if we supplied selected declared values? Fix an upper bound $B$ on computed Boolean gates in $C_P$ and a target of $u<B$ gates for reconstruction. We need to replace at least $B-u$ distinct computed gates.
-
-**What connects the protocols?** The parent fixes one declaration, one set of commitments for shared values, and $n$ candidate bit positions. For each position $i$, let $D(i)$ be the stage-one blocks whose local correctness its PoUW claim requires. The verifier checks that assignment against the construction. Given the incorrect stage-one blocks $M$, the positions still eligible for credit are
+**What the verifier checks.** The parent fixes one declaration, commitments to shared values and $n$ candidate bits. For each position $i$, the verifier checks the stage-one blocks $D(i)$ whose local correctness the PoUW argument needs. If $M$ is the set of incorrect stage-one blocks, the surviving positions are
 
 $$
-J(M)=\{i : D(i)\cap M=\varnothing\}.
+J(M)=\{i\mid D(i)\cap M=\varnothing\}.
 $$
 
-$M$ belongs to the analysis. Neither protocol sends it. A shared prerequisite can put many positions at risk. Several incorrect prerequisites of one position remove it only once.
+This set appears only in the analysis. A shared prerequisite can affect many positions. Several incorrect prerequisites of one position remove it only once.
 
-**One sampling design.** Choose a position uniformly and select all its prerequisite blocks. Each has $d$ stage-two blocks. Once their inputs and outputs are fixed, choose one uniform index in $1,\ldots,d$ and check that index in each selected block. Each lost position forces detection on at least one of its $d$ possible continuations, since at least one prerequisite has an incorrect child. If fewer than $B-u$ positions survive, at least $n-(B-u)+1$ positions were lost. Thus among the $nd$ equally likely pairs, at most
+**What SPOT contributes.** The [public target](../verity/protocols/accounting/compute/Compute.lean) requires at least $m$ survivors. The first challenge chooses a uniform position and selects all its prerequisite blocks. Each has $d$ stage-two blocks. After the prover commits to their inputs and outputs, a second challenge chooses one uniform index from $1$ to $d$ in common across the selected blocks.
+
+If fewer than $m$ positions survive, at least $n-m+1$ positions are lost. For each lost position, some prerequisite has an incorrect stage-two block. At most $nd-(n-m+1)$ of the $nd$ sample pairs can therefore avoid detection. The [coverage proof](Proofs/Accounting/Compute/Sampling.lean) requires fixed stage-one commitments, consistent reuse of inputs and outputs, the stated sampling design and a sound argument for the sampled blocks.
+
+**What compute accounting adds.** Fix one unrolled Boolean circuit $C_P$ across $E$. Let $X$ supply its raw inputs and $\tau$ its entire evaluated trace. In Lean, `given` pads unused input slots with zero. The tuple $Z$ is part of the security analysis. No extra message is sent. Two premises remain.
+
+1. **PoUW correspondence.** For every $i\in J(M)$, $\hat Z_i(x)=Z_i(x)$ for every $x\in E$.
+2. **Cost with all values supplied.** One circuit recovers the trace throughout $E$ with $(X,Z)\xrightarrow{c,0}\tau$.
+
+Then the [accounting theorem](Proofs/Accounting/Compute/Sampling.lean) gives
 
 $$
-nd-\big(n-(B-u)+1\big)
+(X,\hat Z_{J(M)})\xrightarrow{c+n-m,\,0}\tau
 $$
 
-can avoid detection. The [executable check](../verity/protocols/accounting/compute/Compute.lean) requires $n\ge B-u$ and compares this bound to the specified allowance. The [theorem](Proofs/Accounting/Compute/Sampling.lean) proves the [coverage condition](Properties/Compute.lean) and allows the second set of commitments to depend on the first sample. It assumes the stated sampling distribution, a fixed first assignment, consistent reuse of shared values and a sound argument for each sampled child, with exceptional outcomes charged separately.
+except with bounded error. Specifically, the probability of $\langle P,V\rangle=1$ together with failure of this arrow is at most the sampling allowance divided by $nd$ plus the SPOT and PoUW errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
 
-**What PoUW must supply.** For each surviving bit, one computed gate of the actual circuit must supply its value across the entire comparison family. The bits must also be pairwise distinct as functions on that family. Under these premises, given the original inputs $X$ and surviving values $Z_{J(M)}$, Lean bounds the event of a positive verdict without
+**Why one gate per lost bit?** Each distinct function in the full trace must appear on an available wire or at a computed gate. Conversely, evaluating the earliest producer of each missing function suffices. Removing one bit can leave at most one more function to compute. [Lean proves](Proofs/Accounting/Compute/Trace.lean) this for the full trace with all raw inputs available. A single output bit alone may take many gates to compute.
 
-$$
-(X,Z_{J(M)})\xrightarrow{u,0}\tau
-$$
-
-by the sampling allowance plus the SPOT and PoUW errors. The unrolling can vary with the sample pair. Each reconstruction uses one fixed circuit across its comparison family. A deployment must justify that family, the resource budget and the link from Pearl+ to the computed sources. The result gives no nominal multiplication cost or hardware utilization estimate.
-
-**Why the comparison family matters.** In the [four-tile example](Proofs/Examples/WorkInputs.lean), the four nominated low result bits all equal one when the operands are fixed and only the salt varies. They fail the distinctness premise. When both operands vary, each result bit can be one while the other three are zero. This proves distinctness for that larger family. The common-source premise must hold on that same family.
+**Where the argument can fail.** A different unrolling is allowed for each sample pair. Within each comparison, the circuit and surviving positions have to work across the same $E$. [A counterexample](Proofs/Examples/WorkInputs.lean) has one matching position for each private input, yet no position matches across both. The bound also needs an independent justification of $c$, including all work that lies outside the tuple. The [Pearl+ proof](Proofs/WORK.md#from-the-run-commitment-to-actual-inputs) traces requested words back to earlier hash inputs or identifies a later hash that matched a fixed target. Timing, the probability of that event, attribution to $C_P$ and joint cost remain open.
 
 ### 5. PoUS
 
-**How much data did the prover have to keep locally before the challenge?** In proof of useful space, the [memory attester](../verity/protocols/accounting/memory/PoUS.lean) sends the prover an unpredictable address. The prover responds with the word at that address. The attester checks each response against the registered data and its deadline, then reports one bit to the verifier indicating whether every read passed.
+**How much data did the prover have to keep locally before the challenge?** In [proof of useful space](Definitions/Protocols/PoUS.lean), the [memory attester](../verity/protocols/accounting/memory/PoUS.lean) sends the prover an unpredictable address. The prover responds with the word at that address. The attester checks each response against the registered data and its deadline, then reports one bit to the verifier indicating whether every read passed.
 
 **Why time the response?** If the prover can [fetch the requested word from elsewhere](Proofs/Examples/Pebbling.lean) after seeing the address, it could start with an empty local store. The [storage bound](Proofs/Accounting/Consequences.lean) therefore depends on how much help can reach the prover between the challenge and the deadline.
 
@@ -384,7 +389,7 @@ The [working hypothesis](Proofs/Training/Conjecture.md) counts only forward proj
 |---|---|---|
 | What did $P$ compute? | [Unrolling and replay](Proofs/Computation.lean) for a realized program | Faithful initial information, input releases and replay coverage |
 | How do claims combine? | [Joint error bound](Proofs/Composition.lean) and [period theorem](Proofs/Period.lean) | Concrete component errors and exclusion for the chosen sets |
-| What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | A PoUS relation and evidence that the attester establishes the premises for both protocols |
+| What do memory checks imply? | [Space and traffic bounds](Proofs/Accounting/Consequences.lean) under explicit observation and hardware assumptions | Evidence that the attester establishes [timely reads](Definitions/Protocols/PoUS.lean), receipt timing and the limits on outside help |
 | Does the training example exclude efficient learners? | [Conditional exclusion and soundness](Proofs/Training/Enwik8.lean) | Operand hardness, faithful task model, packing and transfer from joint evidence. Extending a tensor-only gate bound also requires universality |
 | Can the same prover satisfy usefulness and privacy? | [Usefulness and privacy obligations](Definitions/Goals.lean) in the [period argument](Proofs/Period.lean) | An implementation, error bound, disclosure model and simulator satisfying them together |
 

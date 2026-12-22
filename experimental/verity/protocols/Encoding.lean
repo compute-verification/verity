@@ -1,5 +1,11 @@
 import verity.protocols.Message
 namespace Verity
+
+/-- Construct the payload once at send time with Thunk.pure. Reading
+    a bit uses the shared payload. Delay expensive work only until send. -/
+abbrev Packed (n : Nat) := Thunk (Bits n)
+@[inline] def Packed.get {n} (m : Packed n) : Bits n := Thunk.get m
+
 variable {n w : Nat}
 
 /-- Take a bit from already computed words. Keep the table outside
@@ -8,7 +14,7 @@ private def readBit (words : Vector (Vector Bool w) n) (i : Fin (n*w)) : Bool :=
   have hw : w > 0 := Nat.pos_of_ne_zero fun e => by have := i.isLt; simp [e] at this
   (words[i.val / w]'((Nat.div_lt_iff_lt_mul hw).mpr i.isLt)).get ⟨_,Nat.mod_lt i.val hw⟩
 
-def pack (xs : Fin n → Vector Bool w) : Message (n*w) :=
+def pack (xs : Fin n → Vector Bool w) : Packed (n*w) :=
   let words := Vector.ofFn xs
   .pure (readBit words)
 
@@ -25,7 +31,7 @@ theorem get_ofFn (f : Bits w) : (Vector.ofFn f).get = f := by
   funext i
   have hw : w > 0 := Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt
   unfold pack word
-  simp only [Message.get, Thunk.get, Thunk.pure]
+  simp only [Packed.get, Thunk.get, Thunk.pure]
   unfold readBit
   simp only [Vector.getElem_ofFn,Nat.mul_comm j.val w, Nat.mul_add_div hw, Nat.div_eq_of_lt i.isLt,
     Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt i.isLt]

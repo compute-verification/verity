@@ -1,13 +1,13 @@
 import legacy.Composition
 
 namespace Exchange
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 /-- Publish and check one declaration. Give the same message to the proof
     and each accounting protocol. A protocol can ignore it or route the
     information a party needs through an explicit message. -/
 def period {I : Inputs} {n : Nat} {v : Party} (p : Party)
-    (declare : I p → Message n)
+    (declare : I p → Packed n)
     (verifyDeclaration : Bits n → I v → Bool)
     (proof : Expr (Bits n) → Build I v Unit)
     (accounting : List (Expr (Bits n) → Build I v Unit)) : Build I v Unit := do
@@ -43,7 +43,7 @@ abbrev Script (I : Inputs) := Build I verifier
 variable {I : Inputs} {n : Nat}
 
 /-- A message from the prover to the verifier. -/
-def publish (f : Expr (I prover → Message n)) : Script I (Expr (Bits n)) :=
+def publish (f : Expr (I prover → Packed n)) : Script I (Expr (Bits n)) :=
   message prover [verifier] f
 
 def random (n : Nat) : Script I (Expr (Bits n)) := challenge verifier [prover] n

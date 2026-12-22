@@ -24,7 +24,7 @@ A function sees only its arguments. A party can remember every message it has re
 
 ## What the runtime supplies
 
-The [runtime](runtime/Runtime.lean) projects the list onto a party by filtering on `party`. For each round it waits for the listed messages, obtains the private input if requested, and applies the function.
+The [runtime](runtime/Runtime.lean) walks the list once. Each reached round receives exactly its dependencies in order. A party's projection keeps the original indices. Reference execution and [prover replay](../security/Properties/Computation.lean) use the same loop.
 
 ```python
 messages = receive(round.dependencies)
@@ -36,14 +36,16 @@ The request fixes **what** the party needs. The provider supplies the answer **w
 
 For a timed memory read, the prover requests its store. Its function uses the address message to select the word. Once the reply arrives, the attester requests the elapsed time for that read. The address changes with the challenge. The requests stay fixed.
 
-An absent dependency skips the private request. A missing answer or an aborted computation leaves that message absent. Independent rounds continue. A one-bit verdict of zero is a completed message.
+An absent dependency skips the round, including its private request. A missing answer or an aborted computation leaves that message absent. Independent rounds continue. A one-bit verdict of zero is a completed message. An empty message is also present, but cannot be a verdict.
+
+`Message` is a list of bits. The [encoding helpers](protocols/Encoding.lean) pack fixed-width words for concrete examples. A verifier [combines the labelled results](protocols/Composition.lean) only if each belongs to it. [Lean proves](../security/Proofs/Conjunction.lean) that every selected result must be exactly `[true]` for the conjunction to return one.
 
 ## What each component supplies
 
 | Component | Responsibility |
 | --- | --- |
 | [Circuit description](circuits/README.md) | Name subcircuits and their inputs and outputs in a growing declaration |
-| [Commitment](commitments/Commitment.lean) | Compute a commitment or check its opening at a specified position |
+| [Commitment functions](protocols/proof/SPOT.lean) | A construction supplies the function. A parent can pass one result to several checks. |
 | [Policy](protocols/policy/Inference.lean) | Check the proposed inference blocks against the policy parameters |
 | [SPOT](protocols/proof/SPOT.lean) | Issue two challenges around the stage-two commitments and pass the samples and statement to the base argument |
 | [Recursion](protocols/proof/Recursion.lean) | Commit to prover replies visible to the verifier and check openings against the issued challenges |
@@ -57,7 +59,9 @@ An absent dependency skips the private request. A missing answer or an aborted c
 
 The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. The PoUW construction receives the positions. SPOT uses the list of block sets as its first sampling design. Both read the same declaration at input zero. PoUW can issue its own salt and sample independently. Neither child consumes the other’s verdict.
 
-In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile. The tile has two multiply-adds. To retain at least three candidates, the verifier must detect changes that invalidate two. [Changing two outputs](../evidence/Examples/Rounds/Period.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These are test parameters. The [conditional reconstruction theorem](../security/README.md#compute-accounting-with-spot) additionally requires a common computed source for each bit and a justification for counting the bits separately.
+The verifier checks two public numbers. `minSurvivors` sets the required number of positions whose prerequisite blocks are locally correct. `maxUndetected` limits the number of equally likely SPOT sample pairs that can avoid detection when fewer survive. The [security argument](../security/README.md#compute-accounting-with-spot) prices the surviving bits jointly.
+
+In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Period.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. A requested maximum of five fails at construction. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
 
 ## What to check
 

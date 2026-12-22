@@ -20,19 +20,18 @@ after the inputs and outputs for all children in that row are fixed. -/
 def Batch.stageOne (b : Batch Pos Block) : List (List Block) :=
   b.positions.map b.needs
 
-/-- Count computed Boolean gates. The error allowance counts outcomes
-of this design out of positions.length * children equally likely pairs. -/
+/-- SPOT counts surviving positions. Their joint computational value
+    is a separate claim about the construction on a family of inputs. -/
 structure Target where
-  budget : Nat
-  residual : Nat
+  minSurvivors : Nat
   maxUndetected : Nat
 
-/-- A deficit must cost at least n + 1 - (budget - residual)
-positions. Each lost position forces detection on at least one pair. -/
+/-- A deficit loses at least n + 1 - minSurvivors positions. Each
+    lost position forces detection on at least one of the n*d pairs. -/
 def sufficient (n children : Nat) (t : Target) : Bool :=
   let pairs := n * children
-  decide (0 < children ∧ t.residual < t.budget ∧ t.budget ≤ n + t.residual ∧
-    t.maxUndetected < pairs ∧ pairs + t.budget ≤ t.maxUndetected + n + t.residual + 1)
+  decide (0 < children ∧ 0 < t.minSurvivors ∧ t.minSurvivors ≤ n ∧
+    t.maxUndetected < pairs ∧ pairs + t.minSurvivors ≤ t.maxUndetected + n + 1)
 
 end Verity.Compute
 

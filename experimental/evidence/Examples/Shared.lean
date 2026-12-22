@@ -24,7 +24,7 @@ private def formed (roots : Bits 96) (row : Bool) : Bits 16 :=
   word (n := 6) roots (if row then 5 else 4)
 
 private def openRows {n : Nat} (salt : Bits 8) (g : Fin n → Gate)
-    (w : Witness) : Message (n*16) :=
+    (w : Witness) : Packed (n*16) :=
   Rows.publish Rows.encode ((w.compute salt).get ∘ g)
 
 private def opens {n : Nat} (roots : Roots n) (reply : Bits (n*16)) : Bool :=
@@ -68,7 +68,7 @@ private def work (salt : Expr (Bits 8)) (inputs : Expr (Roots 8))
   discard <| checkedMessage prover ((fun s a => openRows s (gates (a 0))) <$> salt <*> row)
     (verify <$> salt <*> inputs <*> firstColumn <*> row)
 
-private def registration (reg : Registration) : Message 64 := pack (Vector.ofFn ∘ reg)
+private def registration (reg : Registration) : Packed 64 := pack (Vector.ofFn ∘ reg)
 
 -- The attester compares its store's registration with the verifier's
 -- original message. The seed-dependent receipt is a different message.

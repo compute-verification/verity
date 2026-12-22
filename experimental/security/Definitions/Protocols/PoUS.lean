@@ -1,46 +1,15 @@
-import verity.protocols.Message
-
-/-! Proof of useful space. A trusted encoder turns the registered values W
-    into a public part pp and a code of B blocks of ℓ bits, under an ideal
-    primitive ω that setup samples. The encoder sees ω whole and its coins
-    are erased; the decoder and the online prover reach ω only by queries.
-    The memory attester reads k blocks at indices it draws, one at a time. -/
+/-! Proof of useful space. Freeze the history just before the address
+    challenge. A successful timed read must return the designated word.
+    The hardware model separately bounds what can arrive in time. -/
 set_option autoImplicit false
 namespace Verity.PoUS
+variable {W Word : Type} {n : Nat}
 
-/-- An ideal primitive. Setup samples one ω; online parties query it. -/
-structure Primitive where
-  Ω : Type
-  Query : Type
-  Answer : Type
-  answer : Ω → Query → Answer
+def Reads (store reply : W → Fin n → Word) (pass : W → Fin n → Bool) :=
+  ∀ w i, pass w i = true → reply w i = store w i
 
-/-- W has n bits and pp has t bits. The code has B blocks of ℓ bits. -/
-structure Encoding (M : Primitive) where
-  n : Nat
-  t : Nat
-  B : Nat
-  ℓ : Nat
-  Coins : Type
-  encode : Bits n → M.Ω → Coins → Bits t × (Fin B → Bits ℓ)
-  decode : Bits t → (Fin B → Bits ℓ) → (M.Query → M.Answer) → Bits n
-
-namespace Encoding
-variable {M : Primitive} (e : Encoding M)
-
-abbrev Code := Fin e.B → Bits e.ℓ
-
-/-- The store is useful: decoding returns W on every setup. -/
-def Decodes : Prop :=
-  ∀ W ω r, e.decode (e.encode W ω r).1 (e.encode W ω r).2 (M.answer ω) = W
-
-/-- |C| ≥ |W|, and |C| + |pp| ≤ X·|W|. Then W cannot sit in pp. -/
-def Compact (X : Rat) : Prop :=
-  e.n ≤ e.B * e.ℓ ∧ ((e.B * e.ℓ + e.t : Nat) : Rat) ≤ X * e.n
-
-/-- One setup and one audit: the primitive, the encoder's coins, the k indices. -/
-abbrev Outcome (k : Nat) := M.Ω × e.Coins × (Fin k → Fin e.B)
-
-end Encoding
+/-- At most e addresses fail, counting refusals and late replies. -/
+def high (e : Nat) (pass : Fin n → Bool) : Bool :=
+  decide (n ≤ (List.finRange n).countP pass + e)
 
 end Verity.PoUS

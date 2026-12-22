@@ -1,7 +1,7 @@
-import verity.protocols.Message
+import verity.protocols.Encoding
 
 namespace Exchange
-open Verity (Bits Message)
+open Verity (Bits Packed)
 
 abbrev Party := String
 abbrev Inputs := Party → Type
@@ -106,7 +106,7 @@ def message? (p : Party) (to : List Party) (body : Expr (I p → Option (Bits n)
     Build I v (Expr (Bits n)) :=
   append p to (.compute body)
 
-def message (p : Party) (to : List Party) (body : Expr (I p → Message n)) :
+def message (p : Party) (to : List Party) (body : Expr (I p → Packed n)) :
     Build I v (Expr (Bits n)) :=
   message? p to ((fun f x => some (f x).get) <$> body)
 

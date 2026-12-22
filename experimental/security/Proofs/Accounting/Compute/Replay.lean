@@ -1,6 +1,6 @@
 import verity.circuits.Evaluation
 import security.Proofs.Complexity
-import security.Proofs.Accounting.Compute
+import security.Proofs.Protocols.PoUW
 
 /- One circuit covering the periods being priced. Positions can refer to
    different periods. Replacing a gate requires one fixed source over

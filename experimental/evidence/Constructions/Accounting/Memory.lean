@@ -23,7 +23,7 @@ def register (node commitment salt : ByteArray) (blocks : Array ByteArray) :
 private def supported (r : Poub.P2.Registration) : Bool :=
   r.blocksPerSegment == 4 && r.segments == 2 && r.rows == 16
 
-private def fixed (n : Nat) (b : ByteArray) : Message (8*n) :=
+private def fixed (n : Nat) (b : ByteArray) : Packed (8*n) :=
   if h : b.size = n then .pure (bitsOfBytes b ∘ Fin.cast (by rw [h]))
   else .pure (panic! "unexpected fixed message size")
 
@@ -43,7 +43,7 @@ private def pass (blocks : Array ByteArray) (seed : ByteArray) (rows : Nat) :=
 
 private def index (q : Bits 3) := (bytesOfBits q)[0]!.toNat
 
-def readBlock (blocks leaves : Array ByteArray) (q : Bits 3) : Message (8*width) :=
+def readBlock (blocks leaves : Array ByteArray) (q : Bits 3) : Packed (8*width) :=
   fixed width (response blocks leaves (index q))
 
 def checkBlock (reg : Poub.P2.Registration) (j : Fin 8) (q : Bits 3) (r : Bits (8*width)) : Bool :=
@@ -52,13 +52,13 @@ def checkBlock (reg : Poub.P2.Registration) (j : Fin 8) (q : Bits 3) (r : Bits (
 
 abbrev size := 4*width + 128 + SALT_BYTES
 
-def root (blocks : Array ByteArray) (blind : ByteArray) (s : Bits 512) : Message 512 :=
+def root (blocks : Array ByteArray) (blind : ByteArray) (s : Bits 512) : Packed 512 :=
   let seed := bytesOfBits s
   let d := treeDomain seed (Plan.whole 2)
   fixed 64 (d.root #[d.leaf 0 0 SCHEMA (hidden (pass blocks seed 16) blind)])
 
 def openPass (blocks leaves : Array ByteArray) (blind : ByteArray) (s : Bits 512)
-    (q : Bits 1) : Message (8*size) :=
+    (q : Bits 1) : Packed (8*size) :=
   let start := if q 0 then 4 else 0
   let group := (Array.range 4).foldl (fun b j => b ++ response blocks leaves (start+j)) ByteArray.empty
   fixed size (group ++ pass blocks (bytesOfBits s) 16 ++ blind)

@@ -1,46 +1,85 @@
 # What can PoUW tell us about the actual circuit?
 
-Fix a family X of runs. For the salt experiment, fix the input, initial state and wiring, then vary the salt in X. Let zᵢ(w) be bit i of the ordered tuple required by the declared circuit Ĉ and its claimed trace τ̂ on run w, and τ(g) the bit on actual gate g in that run. Include the salt and other available inputs in the comparison model. The following claims answer different questions.
+Fix a family $E$ of inputs. In a salt experiment, hold the data, initial state and wiring fixed and vary the salt. For each run $w$, let $Z(w)$ be an ordered tuple of actual values and $\hat Z(w)$ the corresponding bits of the declared circuit $\hat C$. The [compute accounting theorem](../README.md#compute-accounting-with-spot) uses agreement on a subset of these positions and a separate bound on the cost of recovering the actual trace.
 
 ## 1. Did the bits occur where required?
 
-For each required position i, the actual source at that position must exist and carry zᵢ(w). [PoUW.Materialized](../Definitions/Protocols/PoUW.lean) expresses this for a single run. The construction must identify the positions independently of the bit values. Choosing between a constant zero and a constant one after seeing the answer would be vacuous.
+For each required position i, the actual source at that position must exist and carry $\hat Z_i(w)$. [Materialized](../Definitions/Correspondence.lean) expresses this for a single run. The construction must identify the positions independently of the bit values. Choosing between a constant zero and a constant one after seeing the answer would be vacuous.
 
-For a hash H(σ,z), use the ordered data inputs of the actual query, with its identity and deadline justified. A matching digest alone does not locate those inputs in C. The compute notes analyze a single terminal random oracle query under explicit restrictions on help, access and declaration choices. The production proof that connects a Pearl+ verdict to actual query inputs remains open.
+For a commitment, [Produced](../Definitions/Protocols/Commitment.lean) names the actual block, its input sources and the gates carrying the observed receipt. This relation permits other inputs to the block. It gives no lower bound on the cost of the commitment function by itself. With the same sources across the family, [correspondence](Protocols/Commitment.lean) supplies both the input positions and the receipt bits for one joint calculation.
+
+For a hash, use the ordered data inputs of an actual query in $C_P$. [Pearl+](#from-the-run-commitment-to-actual-inputs) separates two questions. Did anyone hash these bytes by the deadline? Did the prover supply them on the devices in scope?
 
 In the transparent reference, each of 16 frames contains eight value bits followed by eight blinding bits. [Requirements.materialized](Accounting/Enforced.lean) takes positions 0–7 of the actual deliveries at ticks start + 2j. [Port.already_inputs](Examples/Realized.lean) proves these 128 functions can all be primary inputs. This relation alone gives no positive lower bound on fresh work.
 
 ## 2. Do the same gates compute the required functions?
 
-[PoUW.Matches](../Definitions/Protocols/PoUW.lean) states the functional correspondence for selected positions J and eligible actual gates S.
+[Matches](../Definitions/Correspondence.lean) states the functional correspondence for selected positions J and eligible actual gates S.
 
-    ∀ i ∈ J, ∃ g ∈ S, ∀ w ∈ X, τ_g(w) = zᵢ(w).
+    ∀ i ∈ J, ∃ g ∈ S, ∀ w ∈ E, τ_g(w) = Ẑᵢ(w).
 
-The gate is chosen before varying w. Fixed source locations and materialization throughout a nonempty X suffice. The converse need not identify the gate that supplied a particular message. To credit a computed gate, locate one explicitly or show that every primary input differs somewhere. For each pair of positions, a run where the bits differ forces different sources. [Matches.assign](../Definitions/Protocols/PoUW.lean) makes this choice once, across all blocks and periods under consideration.
+The gate is chosen before varying w. Fixed source locations and materialization throughout a nonempty E suffice. The converse need not identify the gate that supplied a particular message. To credit a computed gate, locate one explicitly or show that every primary input differs somewhere. For each pair of positions, a run where the bits differ forces different sources. [Matches.assign](Correspondence.lean) makes this choice once, across all blocks and periods under consideration.
 
 ## 3. What did producing the whole tuple cost?
 
-On one fixed circuit, select a block S containing the producers. Supply the values entering S from the stated inputs R by fixed wires. If its designated outputs supply z throughout X, then
+On one fixed circuit, select a block S containing the producers. Supply the values entering S from the stated inputs R by fixed wires. If its designated outputs supply Z throughout E, then
 
-    R ⟶[eval, X, c, 0] z   where c counts the computed gates in S.
+    R ⟶[eval, E, c, 0] Z   where c counts the computed gates in S.
 
-[Accounting.producers](Accounting/Compute/Block.lean) constructs this circuit by keeping S and replacing incoming dependencies with inputs. [Accounting.work_lower_bound](Accounting/Compute/Block.lean) transfers an independently established lower bound on c to actual work in S. Changing the allowed inputs changes the claim. In particular, if R already supplies z, a zero-cost projection suffices.
+[Accounting.producers](Accounting/Compute/Block.lean) constructs this circuit by keeping S and replacing incoming dependencies with inputs. [Accounting.work_lower_bound](Accounting/Compute/Block.lean) transfers an independently established lower bound on c to actual work in S. Changing the allowed inputs changes the claim. In particular, if R already supplies Z, a zero-cost projection suffices.
+
+With a legal pebbling, [resources_of_materialization](Accounting/Tradeoff.lean) also allows incoming bits as a second resource. The same argument gives a work bound when imports are capped and a traffic bound when the deadline caps work.
 
 The price is joint. [SharedWork.tuple_cost](Examples/SharedWork.lean) proves the minimum for eight nominated positions is exactly two Boolean gates. All four positions in each period share one XOR. Adding eight independent costs would overcount by a factor of four.
 
-## Further consequence — what computation can be replaced?
+## What computation can be replaced?
 
-Given m distinct computed sources and the corresponding values for free, [PoUW.joint](Accounting/Compute/Replay.lean) and [Accounting.compute](Accounting/Compute/Block.lean) replace those gates and reconstruct the trace. If a match depends on the correctness of declared blocks, exclude the positions whose prerequisites intersect the excluded blocks. A sampling argument must bound the risk that an incorrect block in M escaped exclusion. Costs and savings use the same family X.
+The [SPOT composition](Accounting/Compute/Sampling.lean) has two proofs. Choose the one whose premises the construction can justify on $E$.
+
+* **Price all positions jointly.** If $(X,Z)\xrightarrow{c,0}\tau$ and a fixed set of $m$ positions agrees with $\hat Z$ throughout $E$, supplying those positions leaves at most $c+n-m$ gates for reconstructing the full trace. The cost $c$ must account for duplicates, imports and any input-dependent selection. It must hold even on runs with incorrect blocks, outside the stated error events.
+* **Locate only the survivors.** If the actual circuit has at most $B$ computed gates and the $m$ surviving bits occur at distinct fixed computed gates, [rewire those gates](Accounting/Compute/Replay.lean) to obtain a bound of $B-m$. This route makes no claim about the other positions. Pairwise differences on $E$ suffice to separate the sources.
 
 **Topology is a further claim.** Equal gate functions can have different predecessors. Inferring the physical inputs to an actual block requires a separate argument about its boundary. The replacement theorem makes no such assumption. It constructs an alternative computation.
 
 Whitepaper §5.2 · Compute notes · [Proofs of exact trace cost](Accounting/Compute/Trace.lean) · [Input variation](Examples/WorkInputs.lean)
 
-## What the production sources establish
+## What the Pearl+ checker establishes
+
+For $\langle P,V\rangle=1$ in the reference run, [requested_tile](../../evidence/Constructions/Accounting/PearlPlus.lean) follows each tile on the verifier's list through three checks.
+
+1. **Operands.** The selected A rows and B columns open at the prescribed positions against the pass's roots. The verifier recomputes the formed products $\tilde C$ and the peeled words $U$ from the opened data and the pass's salt.
+2. **Transcript.** The tile opens against the transcript root. Its digest covers both arrays. Within each row, each chunk of up to 32 columns contains the $\tilde C$ words followed by the $U$ words. Each word occupies four little-endian bytes. For payload byte $i$ starting at zero, [byte_in_segment](../../evidence/Constructions/Accounting/PearlPlus.lean) gives segment $\lfloor i/1024\rfloor$ and byte $128 + (i \bmod 1024)$ in that hash input. The first 128 bytes encode the segment header.
+3. **Served output.** [loaded_output](../../evidence/Constructions/Accounting/PearlPlusOutput.lean) requires a separate Y root for every call with at least one eligible cell. On each requested tile of such a call, the real rows open against that root. For every selected column the opened word exists and equals the unscaled $U$ value in the checker's BF16 encoding. The standalone tile checker alone allows an absent Y root.
+
+The uncredited rule can retain an over-bound tile with zero credit. The checks above still apply. A tile outside the verifier's list needs a separate sampling argument.
+
+**What SPOT must share.** For a nominated bit of $\tilde C$ or $U$, the parent must identify the same operands, salt, arithmetic and position in $\hat C$. An output check on Y alone leaves the internal words unspecified. The parent must justify which locally correct blocks imply agreement at that position. SPOT bounds how many positions survive.
+
+### From the run commitment to actual inputs
+
+Let $r$ be the run commitment. Take a snapshot $Q$ of the hash inputs seen by the time $r$ is fixed, before the sampling challenge. Include preprocessing, prior periods and helpers. This is a mathematical history. The protocol need not transmit it.
+
+**What Lean proves.** For $\langle P,V\rangle=1$, [requested_segments](../../evidence/Constructions/Accounting/PearlPlusMaterialization.lean) gives the following alternative for each requested tile, for any $Q$.
+
+* Every segment of the checked payload, with its header, occurs in $Q$.
+* A message checked along this path is absent from $Q$, yet its hash matches a target fixed by $r$ and $Q$.
+
+To see why, start with $r$. Unless the second case occurs, the input that hashes to $r$ is in $Q$. That input contains the pass's transcript root. Repeat down the Merkle path. The HM96 leaf contains a masked digest and the hash of its blinding salt. The two earlier hash inputs together fix the unmasked digest. Its input lists the segment hashes, so the same argument locates each segment separately. The prover can stream the tile.
+
+**What a deployment must justify.**
+
+1. **Timing.** Establish that $r$ was fixed by the deadline and before the sample was known. With a coin record, Lean proves agreement on its commitment and source. The [checker](../../../verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus/PouwPearlPlus/Check.lean) also permits a bare source. Neither equality nor a bare source proves chronology.
+2. **Hash model.** Bound the probability of the second case over the run. Count every fresh query after the cutoff, including the verifier's. Ordinary binding only compares two openings. Here even the first opening needs an earlier computation.
+3. **Attribution.** For each query in scope, identify an actual call by the cutoff and its ordered input wires in $C_P$. [materialized_or_external](../../evidence/Constructions/Accounting/PearlPlus.lean) gives materialization of the nominated bits or identifies a required segment with no in-scope query. A helper could send only a digest. [The node accounting statement](../../../security/Definitions/Pouw/Guarantees/Headline.lean#L50-L56) flags precisely this distinction. An earlier call also need not lie after the work salt.
+
+**How small could the hash error be?** In an ideal model, suppose each fresh reply is conditionally uniform on 512 bits given the history, including $r$. Let $B$ count 64-byte windows in earlier inputs, $t$ bound the number of earlier queries and $q$ bound the number of later ones. There are at most $1+B+t^2$ targets. Count the root, every literal window and one possible unmasked digest per ordered pair of earlier HM96 inputs. A union bound gives $q(1+B+t^2)/2^{512}$ with fixed upper bounds. This estimate assumes all prior information about the oracle is accounted for. The Lean result uses the reference SHA-512 code and leaves the probability open.
+
+The earlier [Merkle extraction proof](../../../security/Proofs/Pouw/MerkleExtract.lean#L346-L368) treats an ideal oracle with a direct leaf and binary nodes. The [machine assumption](../../../security/Definitions/Pouw/Assumptions/ShaRealize.lean#L213-L257) concerns a different protocol. Neither supplies Pearl+ with a history of actual calls. Even with that history, fixed sources across $E$ are a further premise of [match_inputs](Correspondence.lean). Joint cost is separate.
+
+## Other production results
 
 | Source | Conclusion and limit |
 |---|---|
-| [Pearl+ verdict proofs](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Proofs/Properties/Pouw/PearlPlus/Verdict.lean) | For ⟨P,V⟩ = 1 in this checker, the sampled A and B rows open at the specified positions against their roots. The verifier [recomputes the salted tile](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Properties/Pouw/PearlPlus.lean) and checks its transcript leaf. If a y root is present, it checks the corresponding unscaled outputs. An over-bound tile can be uncredited under the configured rule. The [published number](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Properties/Pouw/PearlPlus.lean) follows the credit formula. These are facts about the checker's inputs and verdict. |
 | [Isolated node statement](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/Pouw/Guarantees/PouwWork.lean) | Given detection, luck, a [conjectured work floor](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/Pouw/Assumptions/PouwFloor.lean) and no incoming help, the probability of ⟨P,V⟩ = 1 together with less than the stated amount of work outside a marking is bounded by the sum of three errors. The statement concerns the total on the node. |
 | [Pearl-C system statement](https://github.com/compute-verification/verity/blob/deb9699bba99c6c99dd9986227089e8e3c20f118/security/Definitions/System/Accounting/Compute/Pouw.lean) | Its separate machine game uses an explicit premise tying charged work to gates in the declared window. It provides no identification of their functions across data. |
 
@@ -48,18 +87,26 @@ These are source readings at the linked revision. The [served path](https://gith
 
 ## What can be subtracted
 
-Fix a family E of runs and one gate layout. Let τ be **all actual gate values**, R the named raw inputs and constants, and T the values from Ĉ given to a comparison circuit. A bit position is a Boolean function on E. A fixed wire can be copied for free. Each computed bit costs one gate. An inversion costs a gate in this model.
+Fix a family E of runs and one gate layout. Let τ be **all actual gate values**, X the raw inputs and any free constants, and T the additional tuple supplied to a comparison circuit. A bit position is a Boolean function on E. A fixed wire can be copied for free. Each computed bit costs one gate. An inversion costs a gate in this model.
 
-Write d(E,T) for the minimum gates needed by one circuit with fixed input and output wiring to recover τ from R and T on every run in E. [Lean proves](Accounting/Compute/Trace.lean) the following identities for evaluated Boolean circuits whose raw inputs are available.
+Write d(E,T) for the minimum gates needed by one circuit with fixed input and output wiring to recover τ from X and T on every run in E. [Lean proves](Accounting/Compute/Trace.lean) the following identities for evaluated Boolean circuits whose raw inputs are available.
 
-    d(E,T) = number of distinct functions in τ missing from R and T
-    d(E,∅) − d(E,T) = number of distinct functions in τ supplied by T but absent from R
+    d(E,T) = number of distinct functions in τ missing from X and T
+    d(E,∅) − d(E,T) = number of distinct functions in τ supplied by T but absent from X
 
 Each missing function needs a separate gate. Conversely, keep its earliest producer in C and redirect uses of its copies. This argument prices the **entire trace**. Applying that count to selected output bits alone could overlook hidden intermediate gates. It has no automatic conversion into GPU time or multiply-adds.
 
-The whitepaper fixes the data, initial state and wiring. It asks for a salt set X containing the observed salt, with μ(X) above a specified threshold, on which d(X,T) ≤ |C| − m. Establishing this for Pearl+ is open. Even if it holds, |C| − d(X,T) includes the effects of duplicate computations and of fixing the data. The second identity isolates the saving supplied by Ĉ.
+The same proof gives an exact trade between arbitrary advice and gates in this model. [PoUW.trace_advice_iff](Accounting/Compute/Trace.lean) proves
 
-## Two ways variation matters
+$$
+X\xrightarrow{c,k}\tau \quad\Longleftrightarrow\quad X\xrightarrow{c+k,0}\tau.
+$$
+
+Each extra input wire can supply at most one missing function. Conversely one can send up to $k$ missing functions as advice and compute the rest. The equivalence requires the **whole trace**, a single gate layout and all raw inputs. For a single output the rule already fails. Parity of three independent input bits takes two binary XORs, or zero gates if one advice bit supplies the answer. Timing and bandwidth also constrain which advice can arrive.
+
+The whitepaper fixes the data, initial state and wiring. It asks for a salt set E containing the observed salt, with μ(E) above a specified threshold, on which d(E,T) ≤ |C| − m. Establishing this for Pearl+ is open. Even if it holds, |C| − d(E,T) includes the effects of duplicate computations and of fixing the data. The second identity isolates the saving supplied by Ĉ.
+
+## What changes when the inputs vary
 
 The order of the quantifiers changes the question. Even giving each fixed input *all* salts leaves a gap.
 
@@ -87,7 +134,15 @@ The first row can hardwire the parity of x,y and select either s or ¬s. That ch
 
 The message is always s AND t. Giving the decoder that bit saves one gate at either fixed x. At x = 0 the cost falls from 2 to 1. At x = 1 it falls from 3 to 2. Across both inputs it stays at **3 with or without the bit**. The observed message is correct in all eight runs and its producer changes. The program model counts only executed Boolean operations. If a device realizes the send through a gate that explicitly computes the selected bit, include that gate in C and price the resulting circuit separately.
 
-These examples check implications between mathematical claims. Neither simulates a production Pearl+ verdict.
+**3. The surviving positions can change.** [Moving.changing_positions](Examples/WorkInputs.lean) uses the same three gates. Let $r=s\land t$. Take $Z=(b,c)$ and $\hat Z=(r,x\land r)$. With $x=0$ the first position agrees for every challenge. With $x=1$ the second does. Supplying $Z$ leaves one gate to compute. If one position agreed across the whole family, the two-gate bound would follow. Even supplying **both** declared bits still requires three gates. A count of survivors on each input cannot replace agreement at the same positions across inputs.
+
+When the incorrect blocks vary by input, one conservative choice is to exclude every position lost anywhere on $E$. With $M_x$ the incorrect stage-one blocks on input $x$, the common positions are
+
+$$
+\bigcap_{x\in E}J(M_x) = J\left(\bigcup_{x\in E} M_x\right).
+$$
+
+The deterministic [reconstruction bound](Accounting/Compute/Sampling.lean) applies to these positions once agreement holds. Sampling one run gives no bound on the size of this intersection without another argument. The examples above make no claim about production Pearl+.
 
 ## Applying the result to Training
 

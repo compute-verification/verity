@@ -1,5 +1,5 @@
+import verity.protocols.Message
 import verity.circuits.Description
-import verity.commitments.Commitment
 
 /-! The relation of an argument for one circuit against commitments.
     The statement fixes the circuit, the gates whose equations are claimed,
@@ -10,6 +10,11 @@ import verity.commitments.Commitment
 set_option autoImplicit false
 namespace Verity.Security
 variable {Op : Nat → Type} {Blind : Type} {width : Nat}
+
+/-- Commit to a tuple of bits at a slot with private randomness. The
+    construction chooses the randomness and the width. -/
+abbrev Commitment (Blind : Type) (width : Nat) :=
+  Nat → {n : Nat} → Bits n → Blind → Bits width
 
 /-- Gates committed together as one value at one slot, in this order. -/
 structure Port (G : Type) where

@@ -20,7 +20,7 @@ The [matrix example](Examples/Composition.lean) runs two Exchange protocols in p
 
 [`share`](../legacy/Sharing.lean) removes one 192-bit message, leaving nine messages in five rounds. The example also runs after an earlier checkpoint. Changing the operand order keeps both messages. Aborting the sampled argument leaves the independent PoUW opening intact. Under recursion, both pairs of simultaneous challenges and both pairs of simultaneous replies keep their rounds. The test checks 64 combinations of sampling choices and salts.
 
-The [sharing proofs](../security/Proofs/Protocols/Sharing.lean) relate each original message to its new address. With matching inputs, prior messages and fresh bits, the sender emits the same contents. For any shared verifier history, restoring the retained packet at both addresses gives the same checkpoint decisions with the same prior decisions and fault status. The restoration uses only packets available by each cut. Losing a shared packet affects both readers. These results concern the verifier's observations. A reduction for a resource-bounded prover must also account for the additional transmission.
+The [sharing proofs](../legacy/SharingProofs.lean) relate each original message to its new address. With matching inputs, prior messages and fresh bits, the sender emits the same contents. For any shared verifier history, restoring the retained packet at both addresses gives the same checkpoint decisions with the same prior decisions and fault status. The restoration uses only packets available by each cut. Losing a shared packet affects both readers. These results concern the verifier's observations. A reduction for a resource-bounded prover must also account for the additional transmission.
 
 In the example, `sameOutput` proves agreement when both checks open the same result with the transparent encoding. Cryptographic binding, privacy and physical work require separate arguments.
 
@@ -129,6 +129,26 @@ build only. The examples run independently with deterministic inputs.
 | [Pearl+](Constructions/Accounting/Compute.lean) | Given the salt and three HM96 roots, the prover opens both operand rows and the arithmetic transcript. Lean derives the noise and checks the tile. | One 1 × 1024 by 1024 × 1 product with singleton trees. No salt ceremony, sampling, served output or work credit. |
 | [PoUS and PoUB](Constructions/Accounting/Memory.lean) | Lean decodes eight P2 blocks against the original commitment. PoUS checks one address challenge. PoUB checks both opening positions against the same pass commitment. Both protocols authenticate the data against the same store root. | Opening checks only. No clock measurements, capacity or throughput claims. |
 | [Network accounting](Constructions/Accounting/Network.lean) | The verifier derives the expected certificate message from the declared slots. The attester reports the observed message over an authenticated channel. | One egress window. Authentic delivery is assumed. No signature or clock synchronization check. |
+
+The [Pearl+ run proof](Constructions/Accounting/PearlPlus.lean) follows
+the reference loader and sampling plan. A call with an eligible cell must
+commit to its served output. The [materialization proof](Constructions/Accounting/PearlPlusMaterialization.lean)
+follows the run commitment through the masked tile opening to the segment
+hash inputs. See [the assumptions](../security/Proofs/WORK.md#from-the-run-commitment-to-actual-inputs)
+for the timing and device claims. The [CPU check](accounting/PearlPlus.lean)
+uses the reference test instance with zero work credit. It checks matching and changed
+coin records, a missing output root, an absent opening and a one-bit change under a new valid root. A
+separate layout check exercises a partial chunk and a partial hash segment.
+
+From `experimental/` in a full checkout, build the reference proof once.
+The [script](accounting/pearl.sh) builds the experimental modules in a
+temporary directory, replays both reference proofs and the three experimental
+modules through the kernel and runs the CPU check.
+
+```bash
+(cd ../security/Proofs && lake build Proofs.Properties.Pouw.PearlPlus.{Verdict,Open})
+LEAN_PATH="$(cd ../security/Proofs && lake env printenv LEAN_PATH)" bash evidence/accounting/pearl.sh
+```
 
 Two details matter for composition. Delaying a frame can preserve the frame
 root while changing the occupancy counts in the certificate message. Comparing

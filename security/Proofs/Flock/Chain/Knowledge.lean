@@ -86,7 +86,7 @@ the first transcript carries, decoded, and the first candidate whose packed witn
 statement, as a circuit witness. -/
 noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
     (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Commitment Blind width) : List (OutC F D) → Option (statement Q commit).Witness
+    (commit : Security.Commitment Blind width) : List (OutC F D) → Option (statement Q commit).Witness
   | [] => none
   | b :: bs => ((dec (extractTable H E sch b.cap₀ (b :: bs))).find? fun M => decide (S.Satisfies (wit A S sch M))).map
       fun M => witness L Q commit (wit A S sch M)
@@ -94,7 +94,7 @@ noncomputable def answer (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc 
 /-- **The extractor**: `K` reruns on the seed's coins, then `answer`, read through `f`. -/
 noncomputable def extractor (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
     (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Commitment Blind width) {W Co : Type} (f : (statement Q commit).Witness → W) (Kr : ℕ) :
+    (commit : Security.Commitment Blind width) {W Co : Type} (f : (statement Q commit).Witness → W) (Kr : ℕ) :
     Unit → (Fin Kr → Co) → Security.Extractor Co (OutC F D) W :=
   fun _ seed => rerunAll Kr seed fun bs => (answer A H E sch dec L Q commit bs).map f
 
@@ -103,7 +103,7 @@ omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] in
 witness of the circuit statement. -/
 theorem answer_holds (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (sch : Schedule)
     (dec : Oracle F → List (Message F sch.k0 sch.level₀.logCols)) (hdec : DecodesWithin A sch dec)
-    (L : Layout S P) (Q : PortGates C Blind width) (commit : Commitment Blind width)
+    (L : Layout S P) (Q : PortGates C Blind width) (commit : Security.Commitment Blind width)
     (hC : CommitComputed Q commit) (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     (b : OutC F D) (bs : List (OutC F D)) (h : Committed A S sch (extractTable H E sch b.cap₀ (b :: bs))) :
     ∃ w, answer A H E sch dec L Q commit (b :: bs) = some w ∧ (statement Q commit).Holds BoolOp.eval w := by
@@ -147,7 +147,7 @@ theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (H : List UInt8 → D) 
     (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
     (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
     (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
+    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
     (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     (dec : Oracle F → List (Message F k0 l₀.logCols))
     (hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec) {W : Type} (R : W → Prop)
@@ -212,7 +212,7 @@ theorem knowledge_sound_embedded (A : Arith F K) (hA : A.Correct) (H : List UInt
     (S : Statement) (m k0 : ℕ) (l₀ l₁ : Level) (rest : List Level) (ext : ℕ)
     (hsch : fast100 S.m = some ⟨m, k0, l₀ :: l₁ :: rest, ext⟩) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
     (hlay : S.LinkLayout ptLocal mPts) {P : Partition C n} (L : Layout S P) (Q : PortGates C Blind width)
-    (commit : Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
+    (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit) (hpub : Published L Q)
     (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     (dec : Oracle F → List (Message F k0 l₀.logCols))
     (hdec : DecodesWithin A ⟨m, k0, l₀ :: l₁ :: rest, ext⟩ dec)

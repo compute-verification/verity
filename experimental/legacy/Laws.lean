@@ -66,7 +66,7 @@ theorem check_iff (s : Builder I v) (test : Expr (I v → Bool)) (h : History) (
 
 /-- The returned reference and the verifier's check read the very same message. -/
 theorem checkedMessage_iff {n : Nat} (s : Builder I v) (sender : Party)
-    (make : Expr (I sender → Verity.Message n)) (test : Expr (Verity.Bits n → I v → Bool))
+    (make : Expr (I sender → Verity.Packed n)) (test : Expr (Verity.Bits n → I v → Bool))
     (h : History) (x : I v) :
     let (word,t) := (checkedMessage sender make test).run s
     word.run h = lookup h ⟨s.messages.size,n⟩ ∧ t.rounds = s.rounds + 1 ∧

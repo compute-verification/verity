@@ -1,3 +1,4 @@
+import verity.circuits.Description
 import security.Definitions.Protocols.Registration
 
 namespace Verity.Security

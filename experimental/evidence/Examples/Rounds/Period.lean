@@ -4,7 +4,7 @@ import verity.protocols.accounting.memory.PoUS
 import verity.protocols.accounting.memory.PoUB
 
 namespace Rounds.Examples.Matrix
-open Verity hiding Message
+open Verity
 open Verity.Matrix
 
 def space : Protocol Input :=

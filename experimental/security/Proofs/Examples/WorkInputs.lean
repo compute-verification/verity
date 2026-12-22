@@ -242,11 +242,11 @@ theorem sent (x s t : Bool) :
 /-- A uniform source for each fixed x need not give a uniform source
     when x varies, even if the actual circuit has the same gates. -/
 theorem location :
-    (∀ x : Bool, PoUW.Matches (fun w => w.1 = x) τ (fun w (_ : Unit) => target w)
+    (∀ x : Bool, Matches (fun w => w.1 = x) τ (fun w (_ : Unit) => target w)
       (· ∈ actual.computedGates) (fun _ => True)) ∧
-    ¬PoUW.Matches (fun _ => True) τ (fun w (_ : Unit) => target w)
+    ¬Matches (fun _ => True) τ (fun w (_ : Unit) => target w)
       (fun _ => True) (fun _ => True) := by
-  simp only [PoUW.Matches,forall_const,true_and,Prod.forall]
+  simp only [Matches,forall_const,true_and,Prod.forall]
   decide
 
 theorem each (x : Bool) {u : Nat} :
@@ -271,6 +271,48 @@ theorem joint {u : Nat} :
   · apply PoUW.price actual _ _ _ eval (fun w _ => valid w) _ [3,4,5] (by decide)
     all_goals simp only [Prod.forall,Sum.exists] <;> decide
 
+/-- On this trace all splits of the same combined budget are equivalent. -/
+theorem trade {c k : Nat} :
+    initial ⟶[eval, (fun _ => True), c, k] τ ↔ 3 ≤ c+k := by
+  rw [PoUW.trace_advice_iff actual _ _ _ (fun _ => .inl false) eval
+    (fun w _ => valid w) (by simp only [Sum.exists,Prod.forall]; decide)]
+  exact joint.1
+
+/-- One position agrees for every private input, even when both salts vary.
+    No one position agrees for both private inputs. The two nominated bits
+    are distinct functions, yet even giving both fails to save a gate. -/
+theorem changing_positions :
+    let z := fun w (i : Bool) => τ w (if i then 5 else 4)
+    let declared := fun w (i : Bool) => target w && (!i || w.1)
+    (∀ x : Bool, ∃ i, ∀ s t, declared (x,s,t) i = z (x,s,t) i) ∧
+    (¬∃ i, ∀ w, declared w i = z w i) ∧
+    DistinctOn (fun _ => True) declared [false,true] ∧
+    ((given actual τ z [false,true]) ⟶[eval,(fun _ => True),1] τ) ∧
+    (¬ (given actual τ declared [false,true]) ⟶[eval,(fun _ => True),2] τ) := by
+  intro z declared
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro x
+    exact ⟨x,by revert x; decide⟩
+  · simp only [Prod.forall]; decide
+  · simp only [DistinctOn,List.pairwise_cons,List.mem_singleton,
+      List.not_mem_nil,forall_eq,forall_const,false_implies,true_and,Prod.exists]
+    decide
+  · refine rebuild_trace eval actual _ τ z _ [(4,false),(5,true)] rfl (by decide) ?_
+    intro w _
+    apply PoUW.replay_eq actual eval _ (τ w) (z w) (valid w)
+    intro p hp
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hp
+    rcases hp with rfl | rfl <;> rfl
+  · intro small
+    have bound := small.lower [3,4,5] (by
+      simp only [DistinctOn,List.pairwise_cons,List.mem_cons,List.not_mem_nil,
+        forall_eq_or_imp,forall_const,false_implies,true_and,Prod.exists]
+      decide) (by
+        simp only [List.mem_cons,List.not_mem_nil,forall_eq_or_imp,false_implies,
+          Sum.exists,Subtype.exists,Prod.forall]
+        decide)
+    exact (by decide : ¬3 ≤ 2) bound
+
 end Verity.Example.Moving
 
 namespace Verity.Example.ResultBits
@@ -287,7 +329,7 @@ def isolate (i : Fin 4) : Store.Data := fun j =>
 the four low bits are all one, independently of the PoUW salt. -/
 theorem fixed : ∀ i, low data i = true := by decide +kernel
 
-theorem salt_only : ¬ PoUW.DistinctOn (fun _ : Bits 8 => True) (fun _ => low data) batch.positions := by
+theorem salt_only : ¬ DistinctOn (fun _ : Bits 8 => True) (fun _ => low data) batch.positions := by
   intro h
   change List.Pairwise _ ((0 : Fin 4) :: [1,2,3]) at h
   obtain ⟨_,_,ne⟩ := (List.pairwise_cons.mp h).1 1 (by simp)
@@ -295,7 +337,7 @@ theorem salt_only : ¬ PoUW.DistinctOn (fun _ : Bits 8 => True) (fun _ => low da
 
 /-- Varying both operands lets one product differ from all others.
 This verifies separation alone. It does not locate computed gates. -/
-theorem varying_operands : PoUW.DistinctOn (fun _ : Store.Data => True) low batch.positions := by
+theorem varying_operands : DistinctOn (fun _ : Store.Data => True) low batch.positions := by
   have sep : ∀ i j : Fin 4, i ≠ j → low (isolate i) i ≠ low (isolate i) j := by decide +kernel
   have nodup : batch.positions.Nodup := List.nodup_finRange _
   exact List.Pairwise.imp (fun {i j} h => ⟨isolate i,trivial,sep i j h⟩) nodup

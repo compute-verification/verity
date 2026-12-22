@@ -3,7 +3,7 @@ import security.Proofs.Accounting.Count
 import security.Proofs.Accounting.Storage
 
 namespace Verity.Storage
-open Accounting
+open Accounting PoUS
 
 variable {X K : Type} {n q N : Nat}
 private abbrev World (n q : Nat) (X : Type) := (Fin n → Fin q) × X
@@ -14,7 +14,7 @@ private abbrev World (n q : Nat) (X : Type) := (Fin n → Fin q) × X
 theorem space (worlds : List (World n q X)) (unique : worlds.Nodup)
     (seen : World n q X → K) (predict : K → Fin n → Fin q)
     (pass : World n q X → Fin n → Bool) (e : Nat)
-    (sound : ∀ w i, pass w i = true → predict (seen w) i = w.1 i)
+    (sound : Reads Prod.fst (predict ∘ seen) pass)
     (limit : possibilities (fun w => high e (pass w) = true) seen N)
     (target : ∀ u v, high e (pass u) = true → high e (pass v) = true →
       seen u = seen v → u.1 = v.1 → u.2 = v.2) :
@@ -43,7 +43,7 @@ theorem space (worlds : List (World n q X)) (unique : worlds.Nodup)
 theorem fresh (worlds : List (World n q X)) (unique : worlds.Nodup)
     (seen : World n q X → K) (predict : K → Fin n → Fin q)
     (pass : World n q X → Fin n → Bool) (e : Nat)
-    (sound : ∀ w i, pass w i = true → predict (seen w) i = w.1 i)
+    (sound : Reads Prod.fst (predict ∘ seen) pass)
     (limit : possibilities (fun w => high e (pass w) = true) seen N)
     (target : ∀ u v, high e (pass u) = true → high e (pass v) = true →
       seen u = seen v → u.1 = v.1 → u.2 = v.2) :

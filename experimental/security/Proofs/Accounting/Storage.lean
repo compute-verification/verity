@@ -1,5 +1,7 @@
+import security.Definitions.Protocols.PoUS
 import security.Definitions.Complexity
 namespace Verity.Storage
+open PoUS
 
 /- Fix the state immediately before a fresh address is chosen. For each
    address, predict gives the byte or word the device would return. Fix any
@@ -106,10 +108,6 @@ theorem recovery {W A : Type} (seen : W → A) (predict store : W → Fin n → 
   have congruent (x y : Fin n → Fin q) (s t : Fin ((n*q+1)^e))
       (hx : x = y) (hs : s = t) : recover (e := e) x s = recover (e := e) y t := by rw [hx,hs]
   exact (h u).choose_spec.symm.trans ((congruent _ _ _ _ (fixed a) b).trans (h v).choose_spec)
-
-/-- No more than e addresses fail for a fixed pre-query state. -/
-def high (e : Nat) (pass : Fin n → Bool) : Bool :=
-  decide (n ≤ (List.finRange n).countP pass + e)
 
 /-- Count all fresh addresses after every history, including refusals.
     The history list may have repetitions. At most n-(e+1) addresses

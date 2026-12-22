@@ -1,12 +1,8 @@
 # Exchange
 
-Use [Verity Core](../verity/README.md) for new protocols. This directory preserves the scheduler used by the following callers.
+[Core](../verity/README.md) and [the security review](../security/README.md) use Round. This directory preserves the fixed-width scheduler, its [SPOT ordering proof](SPOTProofs.lean) and [message sharing proofs](SharingProofs.lean) for the [reference examples](../evidence/README.md). The local commitment interface in [Recursion](Recursion.lean) belongs to this scheduler.
 
-* [Prover replay](../security/Properties/Computation.lean) and the [period theorem](../security/Proofs/Period.lean) use packet delivery, simultaneous sends and checkpoint decisions. The round model releases a message at its use. Moving this argument requires checking what an arbitrary prover knows before each output.
-* [SPOT](../security/Properties/SPOT.lean) and the [sharing laws](../security/Proofs/Protocols/Sharing.lean) refer to expressions and packet addresses in this scheduler. Core shares a declaration by passing one message to several children.
-* The [integration checks](../evidence/README.md) still use Exchange for their fixed-width packet formats and explicit recipients. The [four-party example](../evidence/Examples/Rounds/Period.lean) exercises the current implementation independently.
-
-The full check builds both sets of callers. The Core build has no dependency on this directory.
+`bash check.sh --proofs` checks these files. The standalone review builds without them.
 
 ## Sharing a commitment
 

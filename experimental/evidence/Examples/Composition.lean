@@ -26,7 +26,7 @@ private def opens {k : Nat} (roots : Fin k → Word) (x : Bits (k * 16)) :=
 
 private def dot (v : Fin 4 → UInt8) := Pearl.dot (v 0,v 1) (v 2,v 3)
 
-private def commit (x : Pearl.Inputs) : Message (12 * 16) :=
+private def commit (x : Pearl.Inputs) : Packed (12 * 16) :=
   packRows (Fin.addCases (m := 8) (n := 4) x (fun t => dot (x ∘ Pearl.inputs t)))
 
 private def inputs (r : Roots) (t : Fin 4) (k : Fin 4) : Word :=
@@ -34,7 +34,7 @@ private def inputs (r : Roots) (t : Fin 4) (k : Fin 4) : Word :=
 
 private def output (r : Roots) (t : Fin 4) : Word := word r (Fin.natAdd 8 t)
 
-private def intermediate (i : Bits 2) (x : Pearl.Inputs) : Message 16 :=
+private def intermediate (i : Bits 2) (x : Pearl.Inputs) : Packed 16 :=
   let v := x ∘ Pearl.inputs (first i)
   packRows (fun _ : Fin 1 => v 0 * v 2)
 
@@ -50,7 +50,7 @@ private def select (r : Roots) (i : Bits 2) (mid : Word) (j : Bits 1) : Fin 4 �
   if j 0 then four (v 1) (v 3) mid (output r (first i))
   else four (v 0) (v 2) (Rows.encode (encode 0)).get mid
 
-private def proveBlock (i : Bits 2) (j : Bits 1) (x : Pearl.Inputs) : Message (4 * 16) :=
+private def proveBlock (i : Bits 2) (j : Bits 1) (x : Pearl.Inputs) : Packed (4 * 16) :=
   let v := x ∘ Pearl.inputs (first i)
   let m := v 0 * v 2
   packRows (if j 0 then four (v 1) (v 3) m (dot v) else four (v 0) (v 2) 0 m)
@@ -59,10 +59,10 @@ private def verifyBlock (roots : Fin 4 → Word) (a : Bits (4 * 16)) : Bool :=
   let v := read a
   opens roots a && (v 0 * v 1 + v 2 == v 3)
 
-private def products (s : Bits 8) (x : Pearl.Inputs) : Message (4 * 16) :=
+private def products (s : Bits 8) (x : Pearl.Inputs) : Packed (4 * 16) :=
   packRows (fun t : Fin 4 => (Pearl.honest s x t).1)
 
-private def reveal (s : Bits 8) (i : Bits 2) (x : Pearl.Inputs) : Message (6 * 16) :=
+private def reveal (s : Bits 8) (i : Bits 2) (x : Pearl.Inputs) : Packed (6 * 16) :=
   let t := first i
   let y := Pearl.honest s x t
   packRows (Fin.addCases (m := 4) (n := 2) (x ∘ Pearl.inputs t) (fun j => if j == 0 then y.1 else y.2))
@@ -105,7 +105,7 @@ private def proof (abort : Bool) : Script Input Unit := do
         if abort then none else some (proveBlock a b x).get) <$> i <*> j)
       check ((fun q a _ => q.any fun s => verifyBlock s a) <$> request <*> reply)
 
-private def work (emit : Pearl.Inputs → Message 192) : Script Input Unit := do
+private def work (emit : Pearl.Inputs → Packed 192) : Script Input Unit := do
   let roots ← publish (pure emit)
   let salt ← random 8
   let formed ← publish (products <$> salt)

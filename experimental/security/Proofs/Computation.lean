@@ -2,50 +2,58 @@ import security.Properties.Computation
 import security.Proofs.Unroll
 
 namespace Verity.Program
-open Exchange (verifier)
-variable {I : Exchange.Inputs}
+open Rounds (Party Inputs)
+variable {I : Inputs}
 
-theorem round_count (a : Exchange.Protocol I verifier) (sent : Exchange.History) :
-    (rounds a sent).length = a.rounds := by simp [rounds]
+/-- Even knowing only the concatenation, the first reply and the
+    remaining bits are unique. This includes empty replies and aborts. -/
+theorem frame_unique {a b : Option Rounds.Message} {s t : List Bool}
+    (h : frame a ++ s = frame b ++ t) : a = b ∧ s = t := by
+  cases a with
+  | none => cases b <;> simp [frame] at * <;> assumption
+  | some xs =>
+    cases b with
+    | none => simp [frame] at h
+    | some ys =>
+      induction xs generalizing ys with
+      | nil => cases ys <;> simp [frame] at * <;> assumption
+      | cons x xs ih =>
+        cases ys with
+        | nil => simp [frame] at h
+        | cons y ys =>
+          simp only [frame,List.flatMap_cons,List.cons_append,List.nil_append,
+            List.cons.injEq,true_and] at h
+          have rest := ih (ys := ys) (by simpa [frame] using h.2)
+          exact ⟨by rw [h.1,Option.some.inj rest.1], rest.2⟩
 
-/-- Appending later packets, including aborts, cannot change the
-    reconstructed history at an earlier decision. -/
+/-- An earlier decision is unchanged by any later messages or aborts. -/
 theorem replay_before {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
     (P : Program Op n) (initial : Fin n → Initial × Bool) (fresh : Nat → List Fresh)
-    (a : Exchange.Protocol I verifier) (cut : Nat) (m later : Exchange.History)
-    (after : ∀ p ∈ later, cut ≤ p.round) :
-    replay eval P initial fresh a (m ++ later) (some cut) =
-      replay eval P initial fresh a m (some cut) := by
-  have same : (rounds a (m ++ later)).take cut = (rounds a m).take cut := by
-    simp only [rounds, ← List.map_take]
+    (a : Rounds.Protocol I) (p : Party) (cut : Nat) (m later : Rounds.History)
+    (bound : cut ≤ m.size) :
+    replay eval P initial fresh a p (m ++ later) (some cut) =
+      replay eval P initial fresh a p m (some cut) := by
+  have same : (turns a p (m ++ later)).take cut = (turns a p m).take cut := by
+    simp only [turns, ← List.map_take]
     apply List.map_congr_left
     intro i hi
-    have lt : i < cut := by
-      simp at hi
-      omega
-    have no : later.filter (·.round == i) = [] := by
-      apply List.filter_eq_nil_iff.mpr
-      intro p hp
-      have := after p hp
-      simp
-      omega
-    simp only [List.filter_append,no,List.append_nil]
-  have ok : later.all (fun p => p.data.isSome || (some cut).any
-      (fun t => p.round ≥ t || !p.visible Exchange.prover)) = true := by
-    exact List.all_eq_true.mpr fun p hp => by simp [after p hp]
-  simp only [replay,Option.getD,List.all_append,ok,Bool.and_true,same]
+    have lt : i < m.size := by simp at hi; omega
+    simp only [Array.toList_append,List.take_append_of_le_length
+      (show i ≤ m.toList.length by simp;omega),Array.getElem?_append_left lt]
+  have big : cut ≤ (m ++ later).size := by simp; omega
+  simp only [replay,Option.getD,big,bound,decide_true,same]
 
 variable {Op : Nat → Type} {n : Nat}
     {eval : ∀ {k}, Op k → Bits k → Bool}
     {P : Program Op n} {initial : Fin n → Initial × Bool} {fresh : Nat → List Fresh}
-    {a : Exchange.Protocol I verifier} {names : List Exchange.Party}
-    {x : ∀ p, Nat → I p} {t : Exchange.Party → Exchange.Fresh} {m : Exchange.Run} {cut : Nat}
+    {a : Rounds.Protocol I} {p : Party} {input : Nat → Rounds.Provider I Id}
+    {m : Rounds.History} {cut : Nat}
     {h : Σ k, History Op k}
 
-theorem Realizes.path (ok : Realizes eval P initial fresh a names x t m cut h) :
-    (∃ q : State eval, run (start eval P initial) (events ((rounds a m.sent).take cut) fresh) = some q ∧
+theorem Realizes.path (ok : Realizes eval P initial fresh a p input m cut h) :
+    (∃ q : State eval, run (start eval P initial) (events ((turns a p m).take cut) fresh) = some q ∧
       (⟨_,q.history⟩ : Σ k, History Op k) = h) ∧
-    h.2.sent = ((rounds a m.sent).take cut).flatMap Round.outgoing := by
+    h.2.sent = ((turns a p m).take cut).flatMap Turn.outgoing := by
   have played := ok.1
   dsimp only [replay,Option.getD,Option.isNone] at played
   split at played <;> try contradiction
@@ -58,21 +66,21 @@ theorem Realizes.path (ok : Realizes eval P initial fresh a names x t m cut h) :
     · contradiction
   · contradiction
 
-theorem Realizes.outputs (ok : Realizes eval P initial fresh a names x t m cut h) :
+theorem Realizes.outputs (ok : Realizes eval P initial fresh a p input m cut h) :
     List.ofFn (h.2.circuit.evaluate eval h.2.inputs ∘ h.2.circuit.output) =
-      ((rounds a m.sent).take cut).flatMap Round.outgoing := by
+      ((turns a p m).take cut).flatMap Turn.outgoing := by
   obtain ⟨⟨q,_,rfl⟩,same⟩ := ok.path
   exact (execution q).trans same
 
-/-- Replaying two decisions of the same exchange can only extend the
+/-- Replaying two decisions of the same protocol can only extend the
     earlier circuit. Its gates, values and sends survive unchanged. -/
 theorem Realizes.grows {stop : Nat} {later : Σ k, History Op k}
-    (l : Realizes eval P initial fresh a names x t m cut h)
-    (r : Realizes eval P initial fresh a names x t m stop later) (order : cut ≤ stop) :
+    (l : Realizes eval P initial fresh a p input m cut h)
+    (r : Realizes eval P initial fresh a p input m stop later) (order : cut ≤ stop) :
     h.2.Extends later.2 := by
   obtain ⟨⟨_,first,rfl⟩,_⟩ := l.path
   obtain ⟨⟨_,last,rfl⟩,_⟩ := r.path
-  have earlier := List.take_prefix cut ((rounds a m.sent).take stop)
+  have earlier := List.take_prefix cut ((turns a p m).take stop)
   rw [List.take_take,Nat.min_eq_left order] at earlier
   obtain ⟨rest,hrest⟩ := earlier
   rw [← hrest, events, List.zipIdx_append, List.flatMap_append, resume] at last
@@ -82,15 +90,15 @@ theorem Realizes.grows {stop : Nat} {later : Σ k, History Op k}
 
 /-- Compare two transcripts of the same program. All transmissions up
     to a shared local input prefix agree, regardless of future traffic. -/
-theorem Realizes.before {other : Exchange.Run} {cut' : Nat} {later : Σ k, History Op k}
-    {x' : ∀ p, Nat → I p} {t' : Exchange.Party → Exchange.Fresh} {fresh' : Nat → List Fresh}
-    (l : Realizes eval P initial fresh a names x t m cut h)
-    (r : Realizes eval P initial fresh' a names x' t' other cut' later)
+theorem Realizes.before {other : Rounds.History} {cut' : Nat} {later : Σ k, History Op k}
+    {input' : Nat → Rounds.Provider I Id} {fresh' : Nat → List Fresh}
+    (l : Realizes eval P initial fresh a p input m cut h)
+    (r : Realizes eval P initial fresh' a p input' other cut' later)
     (past : List Event)
-    (left : past <+: events ((rounds a m.sent).take cut) fresh)
-    (right : past <+: events ((rounds a other.sent).take cut') fresh') :
-    (((rounds a m.sent).take cut).flatMap Round.outgoing).take (sends past) =
-    (((rounds a other.sent).take cut').flatMap Round.outgoing).take (sends past) := by
+    (left : past <+: events ((turns a p m).take cut) fresh)
+    (right : past <+: events ((turns a p other).take cut') fresh') :
+    (((turns a p m).take cut).flatMap Turn.outgoing).take (sends past) =
+    (((turns a p other).take cut').flatMap Turn.outgoing).take (sends past) := by
   obtain ⟨u,hu⟩ := left
   obtain ⟨v,hv⟩ := right
   obtain ⟨⟨_,a1,rfl⟩,b1⟩ := l.path

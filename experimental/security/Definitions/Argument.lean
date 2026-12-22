@@ -3,7 +3,7 @@ import security.Definitions.Goals
 /-! Properties of an argument for a relation between statements and witnesses.
     `run P V x` is the transcript when prover P meets verifier V on statement x,
     and `verifier c` is the honest verifier with public coins c. A protocol
-    supplies `run` (Properties/Interaction runs Core's rounds), so none of these
+    supplies `run` (Core's rounds run through `Protocol.interact`), so none of these
     properties fixes an execution model or a construction. Each experiment
     supplies its own trials and bounds. As in Goals, soundness-type properties
     bound an event on a run, and privacy compares two distributions. -/

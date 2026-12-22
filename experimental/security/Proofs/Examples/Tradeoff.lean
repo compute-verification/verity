@@ -1,3 +1,4 @@
+import security.Proofs.Protocols.Commitment
 import verity.circuits.Evaluation
 import security.Proofs.Accounting.Tradeoff
 import security.Proofs.Examples.Pebbling
@@ -17,7 +18,7 @@ private theorem notSalt : ∀ j : Fin 3, ∀ i : Fin 2,
 theorem price {w r : Nat} (run : salts ⟶[eval, (fun _ => True), w, r] target) :
     3 ≤ w + r := by
   refine Complexity.distinct ([0,1,2] : List (Fin 3)) ?_ ?_ run
-  · simp [PoUW.DistinctOn,List.pairwise_cons]
+  · simp [DistinctOn,List.pairwise_cons]
     exact ⟨⟨⟨fun i => i == 1,by decide⟩,⟨fun i => i == 2,by decide⟩⟩,
       ⟨fun i => i == 1,by decide⟩⟩
   · intro j _ h
@@ -73,8 +74,8 @@ theorem salted_work {n k : Nat} (R : Bits 3 → Bits n) (responsive : List (Fin 
     (early : ∀ i, i ∉ responsive → (fun w : Bits 3 => w 0) ⟶[∞,0] (fun w => R w i))
     (run : (fun w => Sum.elim (salts w) (R w)) ⟶[eval, (fun _ => True), k] target) :
     2 ≤ k + responsive.length := by
-  have sep : PoUW.DistinctOn (fun _ => True) target [1,2] := by
-    simp [PoUW.DistinctOn,List.pairwise_cons]
+  have sep : DistinctOn (fun _ => True) target [1,2] := by
+    simp [DistinctOn,List.pairwise_cons]
     exact ⟨fun i => i == 1,by decide⟩
   have bound := run.lower_except _ sep (responsive.map (Sum.inr : Fin n → Fin 2 ⊕ Fin n)) (by
     intro j hj i eq
@@ -114,17 +115,44 @@ private theorem localInputs (cache : Bool) :
   · rw [show g = (3 : Fin 5) from Fin.ext three]
     exact ⟨1,fun w _ => (source.evaluate_input eval (delivered w) (3 : Fin 5) (by decide)).symm⟩
 
-private theorem located : PoUW.Matches (fun _ => True) actual target
+/-- Use the two XORs as toy receipts. They demonstrate the input and
+    output relation only. Both read the same bit from memory. -/
+private def tags (w : Bits 3) : Bits 2 := fun i => target w i.succ
+private def src (i : Fin 3) : Option source.Gate :=
+  some (if i.val = 0 then (0 : Fin 5) else if i.val = 1 then (1 : Fin 5) else (3 : Fin 5))
+private def out (i : Fin 2) : source.Gate := if i.val = 0 then (2 : Fin 5) else (4 : Fin 5)
+
+private theorem produced (w : Bits 3) :
+    Commitment.Produced source (placement.block chip ⟨1,3⟩) src out tags (actual w) w (tags w) := by
+  refine ⟨?_,?_,?_,rfl⟩
+  · intro i g h
+    match i with
+    | ⟨0,_⟩ =>
+      cases Option.some.inj h
+      exact (placement.boundary_reads chip ⟨1,3⟩ _).mpr
+        ⟨by intro h; exact Bool.false_ne_true h.1,crossing.1.1⟩
+    | ⟨1,_⟩ | ⟨2,_⟩ =>
+      cases Option.some.inj h
+      apply (placement.boundary_reads chip ⟨1,3⟩ _).mpr
+      exact ⟨by intro h; exact Bool.false_ne_true h.1, by first | exact crossing.2.1.1 | exact crossing.2.2.1.1⟩
+  · intro i
+    rw [values]
+    match i with
+    | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ => rfl
+  · intro i
+    rw [values]
+    match i with
+    | ⟨0,_⟩ | ⟨1,_⟩ => exact ⟨by unfold out Placement.block chip; decide +revert,rfl⟩
+
+private theorem located : Matches (fun _ => True) actual target
     (fun g => placement.block chip ⟨1,3⟩ g ∨ source.enters (placement.block chip ⟨1,3⟩) g)
     (fun _ => True) := by
-  intro j _
-  change ∃ g, _ ∧ ∀ w : Bits 3, True → actual w g = target w j
-  match j with
-  | ⟨0,_⟩ => exact ⟨(0 : Fin 5),.inr ((placement.boundary_reads chip ⟨1,3⟩ _).mpr
-      ⟨by intro h; exact Bool.false_ne_true h.1,crossing.1.1⟩),
-      fun w _ => by rw [values]; rfl⟩
-  | ⟨1,_⟩ => exact ⟨(2 : Fin 5),.inl (by unfold Placement.block chip; decide),fun w _ => by rw [values]; rfl⟩
-  | ⟨2,_⟩ => exact ⟨(4 : Fin 5),.inl (by unfold Placement.block chip; decide),fun w _ => by rw [values]; rfl⟩
+  have all := Commitment.correspondence (E := fun _ => True) (x := id)
+    ⟨fun _ => false,trivial⟩ (fun w _ => produced w)
+  let pick : Fin 3 → Fin 3 ⊕ Fin 2 := Fin.cases (.inl 0) Sum.inr
+  exact all.project pick (fun _ _ => trivial) (by
+    intro i _ w _
+    cases i using Fin.cases <;> rfl)
 
 /-- Apply the bound on the placed two-period circuit with and without caching. -/
 theorem physical (cache : Bool) :

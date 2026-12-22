@@ -25,7 +25,7 @@ Fix a family of runs and the available inputs $X$. [Complexity](Complexity.lean)
 | Statement | Meaning |
 |---|---|
 | $X\xrightarrow{c,k}Y$ | One fixed circuit with at most $c$ computed gates recovers $Y$ using $X$ and $k$ extra bits per run. |
-| $X\xrightarrow{\infty,0}Y$ | Equal $X$ implies equal $Y$ across the family. Recovery is unrestricted, even for histories without a bit encoding. |
+| $X\xrightarrow{\infty,0}Y$ | [Equal $X$](Causality.lean) implies equal $Y$ across the family. Recovery is unrestricted, even for histories without a bit encoding. |
 | $X\not\xrightarrow{c,k}Y$ | No such circuit works on the whole family. |
 
 **Composition.** Fix the same gate basis and family $E$ throughout. [Complexity.compose](../Proofs/Complexity.lean) proves
@@ -53,8 +53,10 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 |---|---|
 | [Registration](Protocols/Registration.lean) and [inference policy](Protocols/Policy.lean) | Setup fixes the registered values. The declaration refers to those values. The input limit for each inference block exempts registered primary inputs. |
 | [SPOT](Protocols/SPOT.lean) and its child argument | Each sampled block must compute its specified outputs from its specified inputs. The stage-two blocks partition each selected stage-one block and reuse its inputs and outputs. The set of incorrect blocks must be fixed before each challenge. |
-| [PoUW](Protocols/PoUW.lean) | Materialization on one run, common sources across inputs, and the extra conditions for counting distinct computed gates. |
-| [PoUS](../README.md#5-pous) | The memory attester checks the response to an address challenge and measures its timing. Inferring prior storage requires a bound on what the prover can fetch before the deadline. |
+| [Correspondence](Correspondence.lean) | Materialization on one run, common sources across inputs and distinct bit functions. |
+| [Commitments](Protocols/Commitment.lean) | Binding fixes a value. Charging resources additionally requires locating actual inputs and receipts across runs and justifying a cost. |
+| [PoUW](Protocols/PoUW.lean) | Positions and their prerequisite blocks. |
+| [PoUS](Protocols/PoUS.lean) | The memory attester checks the response to an address challenge and measures its timing. Inferring prior storage requires a bound on what the prover can fetch before the deadline. |
 | [PoUB](Protocols/PoUB.lean) | The starting cache, other inputs and arrivals suffice to compute the required function by the receipt deadline. A lower bound on extra bits or receiver work requires a separate cost argument. |
 | [Network accounting](Protocols/Network.lean) | A directed link carries the specified bits at a tick. Extending this to all ingress requires coverage of every incoming route. |
 
@@ -62,4 +64,4 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 
 ## Check
 
-Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The only shared sources are [circuit data and evaluation](../../verity/circuits/Description.lean) and [message and party types](../../verity/protocols/Message.lean). This checks that the statements elaborate, without loading a protocol implementation or any proof file. It does not prove the stated guarantees.
+Run `bash check.sh --definitions` from the directory containing `check.sh` with Lean 4.34.0. The only shared sources are [circuit data and evaluation](../../verity/circuits/Description.lean) and [bit and message types](../../verity/protocols/Message.lean). This checks that the statements elaborate, without loading a protocol implementation or any proof file. It does not prove the stated guarantees.

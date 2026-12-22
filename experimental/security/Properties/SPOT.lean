@@ -1,26 +1,15 @@
-import legacy.SPOT
-import legacy.Runtime
-import security.Definitions.Protocols.SPOT
+import verity.protocols.proof.SPOT
 
+set_option autoImplicit false
 namespace Verity.Properties
-open Exchange
+open Rounds
 
-/-- The proof request uses the stage-one challenge, the intervening
-    commitment and the stage-two challenge from one transcript. -/
-def SPOT {I : Exchange.Inputs} {S : Type} {a n b : Nat} {v : Party} (sender : Party)
-    (commit : Expr (Bits a → I sender → Message n))
-    (derive : Expr (Bits a → Bits n → Bits b → Option S))
-    (prior : Exchange.Builder I v) : Prop :=
-  let (request,p) := (spot sender a b commit derive).run prior
-  p.rounds = prior.rounds + 3 ∧
-  p.messages.size = prior.messages.size + 3 ∧
-  request.needs = derive.needs ++
-    [⟨prior.messages.size,a⟩, ⟨prior.messages.size+1,n⟩, ⟨prior.messages.size+2,b⟩] ∧
-  ∀ h, request.run h = do
-    let f ← derive.run h
-    let stageOneChallenge ← lookup h ⟨prior.messages.size,a⟩
-    let commitment ← lookup h ⟨prior.messages.size+1,n⟩
-    let stageTwoChallenge ← lookup h ⟨prior.messages.size+2,b⟩
-    return f stageOneChallenge commitment stageTwoChallenge
+/-- In the open protocol, the parent supplies the first commitments at 0.
+    The second challenge depends on the second commitments. The base
+    argument gets both challenges and both commitments in transcript order. -/
+def SPOT {I : Inputs} (p v : Party) (g : Rounds.Protocol I)
+    (base : Nat → List Nat → List Nat → Rounds.Protocol I) :=
+  (g.take 3).map (fun r => (r.party,r.dependencies)) =
+    [(v,[0]), (p,[1]), (v,[2])] ∧ g.drop 3 = base 4 [1,3] [0,1,2,3]
 
 end Verity.Properties

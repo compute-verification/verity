@@ -53,7 +53,7 @@ theorem addr_slot (i : Fin 4) (j : Fin 2) (k : Fin 6) :
   rw [hj,hk]
 
 /-- Materialize the requested words once before the proof reads any bits. -/
-def answer (s : Request) (w : Table) : Message (12*16) :=
+def answer (s : Request) (w : Table) : Packed (12*16) :=
   Rows.publish Rows.encode (Rows.batch w.get (addr s.start))
 
 def disclosed (a : Answer) (q : Fin 12) : Rows.Row 8 8 := Rows.decode (word a q)

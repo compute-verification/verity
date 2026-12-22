@@ -246,8 +246,8 @@ theorem two_stage_binding (b : Batch Pos Block) (t : Target)
     ∃ first : D.Trace, ∃ depart₁ : Entry D width → Nat, ∃ depart₂ : Pos → Entry D width → Nat,
       (∀ e, depart₁ e * depart₁ e ≤ hits (twice b.samples) (collide (x.value e))) ∧
       (∀ i e, depart₂ i e * depart₂ i e ≤ hits (twice (b.row i)) (collide (x.value e))) ∧
-      (t.budget ≤ (credited b.positions b.needs fun j =>
-          decide (incorrect D eval (fun g => some (first g)) parent j)).length + t.residual ∨
+      (t.minSurvivors ≤ (credited b.positions b.needs fun j =>
+          decide (incorrect D eval (fun g => some (first g)) parent j)).length ∨
         hits b.samples accepted ≤ t.maxUndetected
           + hits b.samples (fun w => accepted w ∧ ∃ j ∈ b.needs w.1, x.witness w j = none)
           + hits b.samples (fun w => ∃ e ∈ one ++ two w.1, x.conflict w e)
@@ -362,8 +362,8 @@ theorem two_stage_binding_total (b : Batch Pos Block) (t : Target)
       β * β ≤ (one.length + (b.positions.map fun i => (two i).length).sum) *
         ((one.map fun e => hits (twice b.samples) (collide (x.value e))).sum +
           (b.positions.map fun i => ((two i).map fun e => hits (twice (b.row i)) (collide (x.value e))).sum).sum) ∧
-      (t.budget ≤ (credited b.positions b.needs fun j =>
-          decide (incorrect D eval (fun g => some (first g)) parent j)).length + t.residual ∨
+      (t.minSurvivors ≤ (credited b.positions b.needs fun j =>
+          decide (incorrect D eval (fun g => some (first g)) parent j)).length ∨
         hits b.samples accepted ≤ t.maxUndetected
           + hits b.samples (fun w => accepted w ∧ ∃ j ∈ b.needs w.1, x.witness w j = none)
           + hits b.samples (fun w => ∃ e ∈ one ++ two w.1, x.conflict w e) + β) := by

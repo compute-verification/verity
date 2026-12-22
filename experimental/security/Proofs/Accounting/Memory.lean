@@ -1,5 +1,5 @@
 import verity.circuits.Evaluation
-import security.Proofs.Protocols.PoUW
+import security.Proofs.Correspondence
 import security.Proofs.Protocols.PoUB
 import security.Proofs.Accounting.Consequences
 import security.Proofs.Accounting.Capacity
@@ -41,7 +41,7 @@ theorem bytes_required {K W : Type} {m k : Nat} {seen : W → K}
     for bandwidth accounting on the very same family of runs. -/
 theorem matched_target {W I : Type} {Op : Nat → Type} {C : CircuitDescription Op}
     {S : C.Gate → Prop} {τ : W → C.Trace} {z : W → I → Bool}
-    (h : PoUW.Matches (fun _ => True) τ z S (fun _ => True)) :
+    (h : Matches (fun _ => True) τ z S (fun _ => True)) :
     (fun w => C.values S (τ w)) ⟶[∞,0] z := by
   intro u v same
   funext i

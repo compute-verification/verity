@@ -14,7 +14,7 @@ For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of usef
 2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
 3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). Composition rewrites references to earlier messages. Each round keeps its own private input request.
 
-**Proof coverage.** [Security at a period boundary](security/Properties/Period.lean) currently describes [Exchange](legacy/README.md). Its prover replay and decision timing still need to be established for Core. The [evidence guide](evidence/README.md) distinguishes the two sets of checks.
+**What the verifier result means.** The [period proof](security/Proofs/Period.lean) follows Core's [runtime](verity/runtime/Runtime.lean). A positive decision requires every labelled check to return one in the same run. [Replay](security/Proofs/PROGRAM.md) relates the prover's replies to one program through that decision. The [component guarantees](security/Definitions/README.md) enter as explicit assumptions.
 
 ## The argument
 
@@ -49,7 +49,7 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 | `bash check.sh --core` | Core in isolation, including kernel replay |
 | `bash check.sh --rounds` | Core plus its composition and period examples |
 | `bash check.sh --definitions` | Mathematical definitions and models |
-| `bash check.sh --review` | Core, Exchange and security lemmas. Works without `evidence/`. Skips the main memory derivations and training exclusion proof. |
+| `bash check.sh --review` | Core and its security statements and lemmas. Needs only `verity/`, `security/` and `check.sh`. The detailed accounting and learning arguments run separately. |
 | `bash check.sh --accounting` | Resource accounting including space and bandwidth, with reference examples |
 | `bash check.sh --proofs` | Full proof audit including accounting, training exclusion and counterexamples |
 | `bash check.sh` | Also compiles and runs Exchange reference periods using `leanc` |

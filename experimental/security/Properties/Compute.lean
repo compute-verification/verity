@@ -16,7 +16,7 @@ positions survive, or at most maxUndetected pairs avoid every selected
 incorrect child. Its index can depend on the first challenge only. -/
 def Sufficient (b : Batch Pos Block) (t : Target) : Prop :=
   sufficient b.positions.length b.children t = true →
-  ∀ M : Block → Bool, (PoUW.credited b.positions b.needs M).length + t.residual < t.budget →
+  ∀ M : Block → Bool, (PoUW.credited b.positions b.needs M).length < t.minSurvivors →
   ∀ pick : Pos → Block → Fin b.children,
     hits b.samples (fun w => ∀ j ∈ b.needs w.1, M j = true → pick w.1 j ≠ w.2) ≤ t.maxUndetected
 

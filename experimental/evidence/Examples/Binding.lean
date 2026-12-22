@@ -24,7 +24,7 @@ def g0 : single.Gate := ⟨0, Nat.zero_lt_one⟩
 /-- One first sample, one second sample, two needed blocks. -/
 def batch : Batch Unit Bool := ⟨[()], fun _ => [false, true], 1⟩
 
-def target : Target := ⟨1, 0, 0⟩
+def target : Target := ⟨1, 0⟩
 
 theorem check : sufficient batch.positions.length batch.children target = true := by decide
 
@@ -105,9 +105,9 @@ open Classical in
 /-- Both blocks list the stage-one entry g0 ↦ true. The accepted
     sample credits its position: neither block is incorrect at the
     stage-one trace the theorem fixes. -/
-theorem positive : ∃ first : single.Trace, target.budget ≤
+theorem positive : ∃ first : single.Trace, target.minSurvivors ≤
     (credited batch.positions batch.needs fun j =>
-      decide (incorrect single eval (fun g => some (first g)) parent j)).length + target.residual := by
+      decide (incorrect single eval (fun g => some (first g)) parent j)).length := by
   obtain ⟨first, β, small, result⟩ := two_stage_binding_total batch target check single eval padded
     (layout fun _ => true) (sound _) parent (fun _ _ => ⟨fun _ => ⟨⟨0, Nat.zero_lt_one⟩, trivial⟩, fun _ => trivial⟩)
     (fun _ k l _ _ _ => Fin.ext ((Nat.lt_one_iff.mp k.isLt).trans (Nat.lt_one_iff.mp l.isLt).symm))

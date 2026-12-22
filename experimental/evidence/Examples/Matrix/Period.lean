@@ -8,9 +8,9 @@ import evidence.Examples.Matrix.Run
 /- Complete CPU example. Use the existing circuit, arithmetic, row commitments
    and device measurements. Both arguments here are transparent test systems. -/
 namespace Exchange.Matrix
-open Verity (Bits Message)
+open Verity (Bits Packed)
 open Verity.Matrix
-open Verity hiding Bits Message
+open Verity hiding Bits Packed
 
 structure Witness where
   compute : Private

@@ -1,8 +1,9 @@
+import verity.protocols.Message
+
 namespace Rounds
 
 abbrev Party := String
 abbrev Inputs := Party → Type → Type
-abbrev Message := List Bool
 abbrev History := Array (Option Message)
 
 /-- A construction declares the private inputs it uses. A request of type

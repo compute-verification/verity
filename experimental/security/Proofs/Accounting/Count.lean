@@ -1,3 +1,4 @@
+import verity.protocols.Message
 import security.Proofs.Causality
 
 namespace Verity.Accounting

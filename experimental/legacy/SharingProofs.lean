@@ -1,9 +1,20 @@
 import legacy.Sharing
-import security.Properties.Computation
+import legacy.Verity
+import legacy.Runtime
 
 set_option autoImplicit false
 namespace Exchange.Protocol
 variable {I : Inputs} {v : Party}
+
+/-- Replace only prover outputs by candidate packets. The other parties
+    run their own projections unchanged. This only describes packet substitution. The old replay justified
+    the candidate's bits using a single program across runs. -/
+private def withReplies (a : Exchange.Protocol I verifier)
+    (reply : ∀ k : Exchange.Key, Option (Exchange.Payload k)) : Exchange.Protocol I verifier :=
+  { a with messages := a.messages.map fun (m : Exchange.ScheduledMessage I) =>
+    if m.sender == prover then
+      ⟨m.toRoute, .compute (pure fun _ => reply m.key)⟩
+    else m }
 
 private theorem rename_id {α : Type} (e : Expr α) : e.rename id = e := by
   cases e; rename_i ks run
@@ -357,11 +368,11 @@ theorem share_verifier (p : Protocol I v) (choice : Match p.candidates) (t : Nat
 theorem share_withReplies (p : Protocol I verifier) (choice : Match p.candidates)
     {names : List Party} (valid : p.validate names = .ok ())
     (reply : ∀ k : Key, Option (Payload k)) {m : ScheduledMessage I} (hm : m ∈ p.messages) :
-    let original := Verity.Program.withReplies p (fun k => reply (k.rename choice.address))
-    let shared := Verity.Program.withReplies (p.share choice) reply
+    let original := withReplies p (fun k => reply (k.rename choice.address))
+    let shared := withReplies (p.share choice) reply
     shared.messages[choice.address m.key.id]? =
       original.messages[m.key.id]?.map (·.rename choice.address) := by
-  simp only [Verity.Program.withReplies,Array.getElem?_map,share_lookup p choice valid hm,
+  simp only [withReplies,Array.getElem?_map,share_lookup p choice valid hm,
     position valid hm,Option.map_some]
   have sender : ((m.rename choice.address).sender == prover) = (m.sender == prover) := rfl
   rw [sender]

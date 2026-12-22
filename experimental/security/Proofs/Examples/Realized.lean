@@ -90,7 +90,7 @@ theorem realizable (i : Fin 4) :
     delivery, policy and sampled equations in realizable, a match
     alone does not force a fresh computation of any declared bit. -/
 theorem already_inputs :
-    PoUW.Matches (fun _ => True) (fun d : Declaration => trace d.roots)
+    Matches (fun _ => True) (fun d : Declaration => trace d.roots)
       declaredBit (fun g => circuit.computed g = false) (fun _ => True) := by
   rintro ⟨g,i⟩ _
   refine ⟨bit g (i.castAdd 8),?_,?_⟩
@@ -106,7 +106,7 @@ theorem already_inputs :
 /-- Even the mathematical product bits can all be primary inputs.
     Every honest store and salt belongs to this family by correct_tile. -/
 theorem products_as_inputs (formed : Bool) :
-    PoUW.Matches (fun d => ∀ t, ¬M d t) (fun d => trace d.roots)
+    Matches (fun d => ∀ t, ¬M d t) (fun d => trace d.roots)
       (productBit formed) (fun g => circuit.computed g = false) (fun _ => True) := by
   apply match_products formed (d := id) (keep := fun _ => True)
   · intro i _
