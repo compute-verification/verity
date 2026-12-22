@@ -615,6 +615,103 @@ theorem coin_length {s : Setting} (hp : s.schedule.points = 2) (hw : s.schedule.
         rw [(turns_frames hp hw).2] at ht; cases ht
 
 
+/-! ## The glued coins are all of the schedule's coins, each once -/
+
+theorem message_inj : ∀ (L : List (Fin 2 × ℕ)) (ω ω' : RoundCoins L),
+    (∀ j, j < L.length → RoundCoins.message L ω j = RoundCoins.message L ω' j) → ω = ω'
+  | [], _, _, _ => rfl
+  | _ :: L, ω, ω', h => by
+    have head := Option.some.inj (h 0 (by simp))
+    have tail := message_inj L ω.2 ω'.2 fun j hj => h (j + 1) (by simpa using hj)
+    exact Prod.ext (List.ofFn_injective head) tail
+
+/-- The widths of a schedule's coin turns, in order. -/
+def widths (ts : List Turn) : List ℕ := ts.filterMap fun
+  | .coins b => some b
+  | .reply => none
+
+theorem coinTurns_widths (sch : Schedule) : sch.coinTurns.map (·.2) = widths sch.turns := by
+  have gen : ∀ (ts : List Turn) (k : ℕ), ((ts.zipIdx k).filterMap fun
+      | (Turn.coins bits, i) => some (i, bits)
+      | _ => none).map (·.2) = widths ts := by
+    intro ts
+    induction ts with
+    | nil => intro k; rfl
+    | cons t ts ih =>
+      intro k
+      cases t with
+      | reply => simpa [widths, List.zipIdx_cons] using ih (k + 1)
+      | coins b => simpa [widths, List.zipIdx_cons] using ih (k + 1)
+  exact gen _ 0
+
+theorem widths_rounds (L : List (Fin 2 × ℕ)) :
+    widths (L.flatMap fun r => [Turn.reply, .coins (128 * r.2)]) = L.map fun r => 128 * r.2 := by
+  induction L with
+  | nil => rfl
+  | cons r L ih => simpa [widths, List.flatMap_cons] using ih
+
+theorem card_coinBits : ∀ L : List ℕ, Fintype.card (CoinBits L) = 2 ^ (L.map (128 * ·)).sum
+  | [] => by show Fintype.card Unit = _; simp
+  | n :: L => by
+    show Fintype.card ((Fin (128 * n) → Bool) × CoinBits L) = _
+    rw [Fintype.card_prod, card_coinBits L]
+    simp [pow_add]
+
+theorem card_coins (sch : Schedule) : Fintype.card (Coins sch) = 2 ^ (widths sch.turns).sum := by
+  rw [← coinTurns_widths]
+  show Fintype.card ((k : Fin sch.coinTurns.length) → Fin (sch.coinTurns.get k).2 → Bool) = _
+  rw [Fintype.card_pi]
+  simp only [Fintype.card_pi, Fintype.card_bool, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+  have pows : ∀ l : List (ℕ × ℕ), ((l.map fun x => 2 ^ x.2).prod : ℕ) = 2 ^ (l.map (·.2)).sum := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons x l ih => simp [ih, pow_add]
+  rw [← pows]
+  exact Fin.prod_univ_fun_getElem sch.coinTurns fun x => 2 ^ x.2
+
+/-- **A first message and the live coins are the schedule's coins, each once.** -/
+theorem glue_bijective {s : Setting} (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) :
+    Function.Bijective fun x : Bits (8 * 320 - 1) × Live s => glue s.schedule s (List.ofFn x.1) x.2 := by
+  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
+  · rintro ⟨φ, w₁⟩ ⟨φ', w₂⟩ e
+    have same : ∀ i bits, s.schedule.turns[i]? = some (.coins bits) →
+        coinAt s (List.ofFn φ) w₁ i = coinAt s (List.ofFn φ') w₂ i := by
+      intro i bits ht
+      obtain ⟨m₁, a₁, l₁⟩ := coin_length hp hw (φ := List.ofFn φ) List.length_ofFn w₁ ht
+      obtain ⟨m₂, a₂, l₂⟩ := coin_length hp hw (φ := List.ofFn φ') List.length_ofFn w₂ ht
+      rw [← glue_at ht a₁ l₁, ← glue_at ht a₂ l₂]
+      exact congrArg (fun c => Coins.at c i) e
+    have turns := turns_eq hp hw
+    have one := same 1 _ (by rw [turns]; rfl)
+    have three := same 3 _ (by rw [turns]; rfl)
+    have c1 : ∀ (f : Message) (w : Live s), coinAt s f w 1 = some f := fun _ _ => by simp [coinAt]
+    have c3 : ∀ (f : Message) (w : Live s), coinAt s f w 3 = some (List.ofFn w.1) := fun _ _ => by simp [coinAt]
+    rw [c1, c1] at one
+    rw [c3, c3] at three
+    obtain rfl : φ = φ' := List.ofFn_injective (Option.some.inj one)
+    have link : w₁.1 = w₂.1 := List.ofFn_injective (Option.some.inj three)
+    have rest : w₁.2 = w₂.2 := message_inj (rounds s) _ _ fun j hj => by
+      have := same (6 + 2 * j) _ (turns_round hp hw hj).2
+      unfold coinAt at this
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+        ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+        show (6 + 2 * j - 6) / 2 = j by omega] at this
+      exact this
+    exact Prod.ext rfl (Prod.ext link rest)
+  · rw [card_coins, turns_eq hp hw, Fintype.card_prod, Fintype.card_prod]
+    have rounds_card : Fintype.card (RoundCoins (rounds s)) = 2 ^ ((rounds s).map fun r => 128 * r.2).sum := by
+      show Fintype.card (CoinBits ((rounds s).map (·.2))) = _
+      rw [card_coinBits, List.map_map]
+      rfl
+    rw [rounds_card]
+    have := widths_rounds (rounds s)
+    simp only [widths] at this
+    simp only [widths, List.filterMap_append, this]
+    simp only [Fintype.card_pi, Fintype.card_bool, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+      List.filterMap_cons, List.filterMap_nil, List.cons_append, List.nil_append, List.sum_cons, List.sum_append,
+      List.sum_nil, pow_add, Nat.add_zero]
+
 /-! ## The fibre of one residue -/
 
 /-- `m` zero bytes. -/
