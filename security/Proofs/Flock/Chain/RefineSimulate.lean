@@ -172,4 +172,190 @@ theorem out_follow (sc : Script St) {f : α → Game β} {Ω₂ : Type} [Fintype
     rw [Equiv.symm_apply_apply]
     exact out_follow sc (k (x.1.1 b.1)) (x.2 _) (hinh.coin_k _) _ _ _ cont b.2 ω
 
+/-! ## The play fits exactly when the game runs on the script's tape -/
+
+theorem PlaysT.coin' {C : Type} {iF : Fintype C} {iN : Nonempty C} {k : C → Game α} {x : C} {s : Step}
+    {ts : List Step} {a : α} (hs : s = .inr ⟨C, x⟩) (h : PlaysT (k x) ts a) :
+    PlaysT (@Game.coin α C iF iN k) (s :: ts) a := hs ▸ PlaysT.coin x h
+
+theorem Script.tape_cons (sc : Script St) (L : List ℕ) (st : St) (m : Msg) (q : List Msg) (b : Bits L) :
+    sc.tape L st (m :: q) b = .inl m :: sc.tape L st q b := by
+  cases L <;> rfl
+
+theorem Script.tape_eq_nil (sc : Script St) {L : List ℕ} {st : St} {cur : List Msg} {b : Bits L}
+    (h : sc.tape L st cur b = []) : cur = [] ∧ L = [] := by
+  cases L with
+  | nil => exact ⟨by simpa [Script.tape] using h, rfl⟩
+  | cons n L => simp [Script.tape] at h
+
+theorem pick_same (M : Type) [Nonempty M] (m : M) (q : List Msg) : pick M (⟨M, m⟩ :: q) = (m, q, true) := by
+  simp [pick]
+
+theorem pick_ok {M : Type} [Nonempty M] {cur : List Msg} (h : (pick M cur).2.2 = true) :
+    cur = ⟨M, (pick M cur).1⟩ :: (pick M cur).2.1 := by
+  cases cur with
+  | nil => simp [pick] at h
+  | cons hd q =>
+    obtain ⟨M', m⟩ := hd
+    by_cases hM : M' = M
+    · subst hM
+      simp [pick]
+    · simp [pick, hM] at h
+
+open Classical in
+/-- Once a message or a coin did not fit, the play is marked so to its end. -/
+theorem walk_false (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
+    (cur : List Msg) (b : Bits L), (walk sc g x hinh st cur false b).2.2 = false
+  | .ret _, _, _, _, _, _, _ => by simp [walk]
+  | .send M k, _, x, hinh, st, cur, b => by
+    have := allInh_nonempty hinh
+    simp only [walk, Bool.false_and]
+    exact walk_false sc _ _ _ _ _ b
+  | @Game.coin _ _ _ _ _, [], x, _, _, _, _ => nomatch x
+  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, b => by
+    simp only [walk, Bool.false_and]
+    exact walk_false sc _ _ _ _ _ b.2
+
+open Classical in
+/-- **A play that fitted throughout is a run on the script's tape.** -/
+theorem walk_playsT (sc : Script St) : ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St)
+    (cur : List Msg) (ok : Bool) (b : Bits L), (walk sc g x hinh st cur ok b).2.2 = true →
+      ok = true ∧ PlaysT g (sc.tape L st cur b) (walk sc g x hinh st cur ok b).1
+  | .ret a, L, _, _, st, cur, ok, b, h => by
+    simp only [walk, Bool.and_eq_true, List.isEmpty_iff] at h
+    obtain ⟨⟨hok, hcur⟩, hL⟩ := h
+    subst hL hcur
+    exact ⟨hok, PlaysT.ret a⟩
+  | .send M k, L, x, hinh, st, cur, ok, b, h => by
+    have := allInh_nonempty hinh
+    simp only [walk] at h ⊢
+    obtain ⟨hok, hp⟩ := walk_playsT sc (k (pick M cur).1) (x _) (hinh.send_k _) st (pick M cur).2.1
+      (ok && (pick M cur).2.2) b h
+    rw [Bool.and_eq_true] at hok
+    have ht : sc.tape L st cur b = .inl ⟨M, (pick M cur).1⟩ :: sc.tape L st (pick M cur).2.1 b := by
+      conv_lhs => rw [pick_ok hok.2, Script.tape_cons]
+    rw [ht]
+    exact ⟨hok.1, PlaysT.send _ hp⟩
+  | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _ => nomatch x
+  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, b, h => by
+    simp only [walk] at h ⊢
+    obtain ⟨hok, hp⟩ := walk_playsT sc (k (x.1.1 b.1)) (x.2 _) (hinh.coin_k _) _ _ _ b.2 h
+    simp only [Bool.and_eq_true, List.isEmpty_iff, decide_eq_true_eq] at hok
+    obtain ⟨⟨hok, hcur⟩, hcm⟩ := hok
+    subst hcur
+    exact ⟨hok, PlaysT.coin' (congrArg Sum.inr hcm) hp⟩
+
+open Classical in
+/-- **A run on the script's tape is the play, fitting throughout**, when the tape's coins are the ones the game
+reads from the bits: the play ends where the run ends, with the script in its final state. -/
+theorem playsT_walk (sc : Script St)
+    (hcm : ∀ (st : St) (n : ℕ) (bits : Fin (128 * n) → Bool) (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), std n C e →
+      ∀ y : C, (sc.after st n bits).2.2 = ⟨C, y⟩ → y = e bits) :
+    ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St) (cur : List Msg) (ok : Bool)
+      (b : Bits L) (a : α), PlaysT g (sc.tape L st cur b) a →
+        walk sc g x hinh st cur ok b = (a, sc.final L st b, ok)
+  | .ret a, L, _, _, st, cur, ok, b, a', h => by
+    obtain ⟨hT, rfl⟩ := h.ret_inv
+    obtain ⟨rfl, rfl⟩ := sc.tape_eq_nil hT
+    simp [walk, Script.final]
+  | .send M k, L, x, hinh, st, cur, ok, b, a, h => by
+    have := allInh_nonempty hinh
+    cases cur with
+    | nil =>
+      cases L with
+      | nil => cases h.nil_inv
+      | cons n L =>
+        obtain ⟨m, hm, -⟩ := PlaysT.send_inv (show PlaysT (.send M k) (.inr _ :: _) a from h)
+        cases hm
+    | cons hd q =>
+      rw [Script.tape_cons] at h
+      obtain ⟨m, hm, hp⟩ := h.send_inv
+      obtain rfl := Sum.inl.inj hm
+      have e : walk sc (.send M k) x hinh st (⟨M, m⟩ :: q) ok b =
+          walk sc (k m) ((show ∀ m, Shape std L (k m) from x) m) (hinh.send_k m) st q (ok && true) b :=
+        congrArg (fun r : M × List Msg × Bool => walk sc (k r.1) ((show ∀ m, Shape std L (k m) from x) r.1)
+          (hinh.send_k r.1) st r.2.1 (ok && r.2.2) b) (pick_same M m q)
+      rw [e, Bool.and_true]
+      exact playsT_walk sc hcm (k m) (x _) (hinh.send_k _) st q ok b a hp
+  | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _, _ => nomatch x
+  | @Game.coin _ C _ _ k, n :: L, x, hinh, st, cur, ok, b, a, h => by
+    cases cur with
+    | cons hd q =>
+      obtain ⟨y, hy, -⟩ := PlaysT.coin_inv (show PlaysT (Game.coin C k) (.inl hd :: _) a from h)
+      cases hy
+    | nil =>
+      obtain ⟨y, hy, hp⟩ := PlaysT.coin_inv (show PlaysT (Game.coin C k) (.inr _ :: _) a from h)
+      have hcy := Sum.inr.inj hy
+      obtain rfl := hcm st n b.1 C x.1.1 x.1.2 y hcy
+      simp only [walk, List.isEmpty_nil, Bool.and_true, hcy, decide_true, Script.final]
+      exact playsT_walk sc hcm (k _) (x.2 _) (hinh.coin_k _) _ _ ok b.2 a hp
+
+/-! ## The first game to its end, then the second, is a play of the two run concurrently -/
+
+section Sequential
+
+variable {γ : Type}
+
+theorem Play.out_cast {g g' : Game α} {Ω : Type} (h : g = g') (P : Play g Ω) (ω : Ω) : (h ▸ P).out ω = P.out ω := by
+  subst h
+  rfl
+
+/-- Advancing the first of two concurrent games while the second has not ended. -/
+def Play.adv {adv : Game β → Game (α × β)} {fin : β → Game (α × β)} (K : α × β → Game γ) :
+    ∀ (g₂ : Game β), (∀ b, g₂ ≠ .ret b) → {Ω : Type} → Play ((adv g₂).bind K) Ω →
+      Play ((Game.interleaveWith adv fin g₂).bind K) Ω
+  | .ret b, h, _, _ => absurd rfl (h b)
+  | .send M k, _, _, P =>
+    Play.send (k := fun first : Bool => (if first then adv (.send M k) else
+      .send M fun m => Game.interleaveWith adv fin (k m)).bind K) true P
+  | @Game.coin _ C iF iN k, _, _, P =>
+    Play.send (k := fun first : Bool => (if first then adv (@Game.coin _ C iF iN k) else
+      @Game.coin _ C iF iN fun c => Game.interleaveWith adv fin (k c)).bind K) true P
+
+theorem Play.out_adv {adv : Game β → Game (α × β)} {fin : β → Game (α × β)} (K : α × β → Game γ) :
+    ∀ (g₂ : Game β) (h : ∀ b, g₂ ≠ .ret b) {Ω : Type} (P : Play ((adv g₂).bind K) Ω) (ω : Ω),
+      (Play.adv (fin := fin) K g₂ h P).out ω = P.out ω
+  | .ret b, h, _, _, _ => absurd rfl (h b)
+  | .send _ _, _, _, _, _ => rfl
+  | @Game.coin _ _ _ _ _, _, _, _, _ => rfl
+
+/-- **The play that runs the first game to its end and then the second**, as a play of the two run concurrently:
+the prover always advances the first. -/
+def Play.seqL (K : α × β → Game γ) : ∀ (g₀ : Game α) (g₁ : Game β), (∀ b, g₁ ≠ .ret b) → {Ω : Type} →
+    Play (g₀.bind fun a => (g₁.map fun b => (a, b)).bind K) Ω → Play ((Game.interleave g₀ g₁).bind K) Ω
+  | .ret _, _, _, _, P => P
+  | .send M k, g₁, hne, _, P =>
+    Play.adv (adv := fun g₂ => .send M fun m => Game.interleave (k m) g₂)
+      (fin := fun b => (Game.send M k).map fun a => (a, b)) K g₁ hne
+      (Play.send (k := fun m => (Game.interleave (k m) g₁).bind K) P.strategy.1
+        (Play.seqL K (k P.strategy.1) g₁ hne ⟨P.strategy.2, P.draws⟩))
+  | @Game.coin _ C iF iN k, g₁, hne, Ω, P =>
+    let d : (Ω' : Type) × Fintype Ω' × (Ω ≃ C × Ω') ×
+      ((c : C) → Draws ((k c).bind fun a => (g₁.map fun b => (a, b)).bind K) (P.strategy c) Ω') := P.draws
+    haveI := d.2.1
+    Play.adv (adv := fun g₂ => @Game.coin _ C iF iN fun c => Game.interleave (k c) g₂)
+      (fin := fun b => (@Game.coin _ C iF iN k).map fun a => (a, b)) K g₁ hne
+      (Play.coin (k := fun c => (Game.interleave (k c) g₁).bind K) d.2.2.1
+        fun c => Play.seqL K (k c) g₁ hne ⟨P.strategy c, d.2.2.2 c⟩)
+
+theorem Play.out_seqL (K : α × β → Game γ) : ∀ (g₀ : Game α) (g₁ : Game β) (hne : ∀ b, g₁ ≠ .ret b) {Ω : Type}
+    (P : Play (g₀.bind fun a => (g₁.map fun b => (a, b)).bind K) Ω) (ω : Ω),
+    (Play.seqL K g₀ g₁ hne P).out ω = P.out ω
+  | .ret _, _, _, _, _, _ => rfl
+  | .send M k, g₁, hne, _, P, ω => by
+    refine (Play.out_adv K g₁ hne _ ω).trans ?_
+    exact Play.out_seqL K (k P.strategy.1) g₁ hne ⟨P.strategy.2, P.draws⟩ ω
+  | @Game.coin _ C iF iN k, g₁, hne, Ω, P, ω => by
+    obtain ⟨s, Ω', iF', e, rest⟩ := P
+    refine (Play.out_adv K g₁ hne _ ω).trans ?_
+    exact Play.out_seqL K (k (e ω).1) g₁ hne ⟨s (e ω).1, rest (e ω).1⟩ (e ω).2
+
+/-- A play of `g` followed by `K ∘ f` is a play of `g.map f` followed by `K`. -/
+theorem map_bind (f : α → β) (K : β → Game γ) : ∀ g : Game α, (g.map f).bind K = g.bind fun a => K (f a)
+  | .ret _ => rfl
+  | .send M k => congrArg (Game.send M) (funext fun m => map_bind f K (k m))
+  | @Game.coin _ C iF iN k => congrArg (@Game.coin _ C iF iN) (funext fun c => map_bind f K (k c))
+
+end Sequential
+
 end FlockChain
