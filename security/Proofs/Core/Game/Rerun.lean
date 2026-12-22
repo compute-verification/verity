@@ -1,4 +1,4 @@
-import Proofs.Core.Game.Play
+import Proofs.Core.Game.Tapes
 import security.Proofs.Argument
 
 /-!

@@ -1,13 +1,13 @@
 import Proofs.Flock.Masked.JointExtraction
 import Proofs.Core.Game.Unambiguous
-import Proofs.Core.Game.Argument
+import Proofs.Core.Game.Rerun
 
 /-!
 # Knowledge soundness of one compiled masked Flock table
 
 ## Any game
 
-`Game.RerunSound g accepts R answer runs ε` (`Proofs/Core/Game/Argument.lean`) is the conclusion of a knowledge
+`Game.RerunSound g accepts R answer runs ε` (`Proofs/Core/Game/Rerun.lean`) is the conclusion of a knowledge
 theorem for a named extractor: it reruns the prover `runs` times and returns `answer` of what it saw.
 `RerunSound.knowledgeSound` reads it as `Verity.Security.KnowledgeSound`, `RerunSound.map` carries it along a witness
 map, and `RerunSound.of_expectN` proves it from the joint bound over the reruns.

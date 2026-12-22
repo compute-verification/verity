@@ -1,4 +1,4 @@
-import Proofs.Core.Game.Play
+import Proofs.Core.Game.Tapes
 
 /-!
 # A uniform experiment as the coins of one play

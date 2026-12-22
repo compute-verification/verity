@@ -1,7 +1,7 @@
 import Proofs.Flock.Soundness.Knowledge
 import Proofs.Flock.Chain.Table
 import Proofs.Flock.Chain.Relation
-import Proofs.Core.Game.Argument
+import Proofs.Core.Game.Rerun
 
 /-!
 # Knowledge soundness of one plain Flock table
