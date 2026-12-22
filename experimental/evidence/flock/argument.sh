@@ -30,24 +30,14 @@ trap 'rm -rf "$work"' EXIT
   Flock.WitnessZk:c.o.export | tail -1)
 . evidence/native.sh
 # What the executable links, in import order: Core's modules, then the lane's.
-lane=(evidence/Constructions/Flock/{Rounds,Session,Layout,Statement,Spot})
+lane=(evidence/Constructions/Flock/{Rounds,Session,Statement,Spot})
 for m in verity/protocols/{Message,Encoding,Round} verity/circuits/Description \
-    verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/Circuit \
+    verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/{Circuit,Layout} \
     verity/protocols/proof/SPOT evidence/Constructions/{Subset,Flock/Frames,Flock/Plain} "${lane[@]}"; do
   compile "$m"
 done
 (cd evidence/flock && compile Reference && compile Argument)
-# The link to the sampling theorem and what it imports. Lean checks them, and the executable links none.
-check() {
-  local m
-  for m in $(sed -n 's/^import \(\(verity\|security\|evidence\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
-    [[ -f "$work/${m//.//}.olean" ]] || check "$m"
-  done
-  mkdir -p "$work/$(dirname "${1//.//}")"
-  lean -j1 -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
-}
-check evidence.Constructions.Flock.Binding
-bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.Binding Reference Argument
+bash audit.sh "${lane[@]//\//.}" Reference Argument
 link_run Argument
 # Independent parts in separate processes, at most four at a time.
 parts=(honest replies frames coins unbound commitments circuits spot)

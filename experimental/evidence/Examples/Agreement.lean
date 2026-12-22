@@ -1,4 +1,4 @@
-import security.Proofs.Conjunction
+import security.Proofs.Routing
 import security.Proofs.Protocols.Policy
 import evidence.Examples.Rounds.Period
 
@@ -74,6 +74,26 @@ open Verity.Properties
 /-- One four-party period with the transparent base argument. -/
 def direct : Protocol Input := combined.toOption.get (by with_unfolding_all rfl)
 
+/-- Positions here belong to the children. The compiler supplies their
+    locations in the joint history. Each child reads the declaration at 0. -/
+private def initial := source (I := Input) "P" .witness roots
+private def labelled := audits.toOption.get (by with_unfolding_all rfl)
+private def checksList := labelled.map Prod.snd
+private def auditIndex (name : String) := 2 + (labelled.map Prod.fst).idxOf name
+private def parts := components "V" permitted proof checksList
+private def body := (checks "V" initial permitted proof checksList).toOption.get (by with_unfolding_all rfl)
+private def atChild := route initial parts
+def spotAt := atChild 1
+def regAt := atChild (auditIndex "registration")
+def workAt := atChild (auditIndex "compute")
+def memoryAt := atChild (auditIndex "memory")
+def linkAt := atChild (auditIndex "network")
+
+-- The two memory checks share a single attester input under the declaration.
+private def probe (k i : Nat) := memoryAt (1 + place (weave [space,bandwidth]) 1 k i)
+def readAt := probe 0
+def passAt := probe 1
+
 private theorem singleton {m : History} {i : Nat} {b : Message} {xs : List Message}
     (read : [i].mapM (fun j => m[j]?.join) = some xs) (ok : (xs == [b]) = true) :
     m[i]?.join = some b := by
@@ -92,14 +112,14 @@ def timed {X : Type} {n : Nat} (t : RunInputs Input n) (m : History)
 
 private theorem measured {X : Type} {n : Nat} (t : RunInputs Input n) {m : History}
     (ran : Program.play direct "P" t.input t.reply = .ok m)
-    {rows : Store.Data} (read : m[5]?.join.bind readStore = some rows)
+    {rows : Store.Data} (read : m[memoryAt 1]?.join.bind readStore = some rows)
     (i : Nat) (req : Input "A" X) (ids : List Nat) (f : X → Store.Data → List Message → Bool)
-    (wire : direct[i]? = some ⟨"A",5 :: ids,.ask req,
+    (wire : direct[i]? = some ⟨"A",memoryAt 1 :: ids,.ask req,
       fun x xs => some [onStatement readStore (f x) xs],false⟩)
     (yes : m[i]?.join = some [true]) : timed t m i req ids f rows := by
   obtain ⟨x,got,xs,args,ok⟩ := supplied t ran (by decide : ("A" : Party) ≠ "P") wire yes
   rw [List.mapM_cons] at args
-  cases h : m[5]?.join <;> cases rest : ids.mapM (fun j => m[j]?.join) <;> simp [h,rest] at args
+  cases h : m[memoryAt 1]?.join <;> cases rest : ids.mapM (fun j => m[j]?.join) <;> simp [h,rest] at args
   subst xs
   simp only [h,Option.bind_some] at read
   exact ⟨x,got,_,rest,by simpa [onStatement,read] using ok⟩
@@ -108,76 +128,78 @@ private theorem measured {X : Type} {n : Nat} (t : RunInputs Input n) {m : Histo
 structure Checks {n : Nat} (t : RunInputs Input n) (m : History) (d : Commitments) : Prop where
   played : Program.play direct "P" t.input t.reply = .ok m
   declared : m[0]?.join.bind readCommitments = some d
-  spot : passes m [2,7,12,15,18] (checkFrames d)
-  work : passes m [4,9,13,16] (checkWork batch.positions d)
+  spot : passes m [spotAt 1,spotAt 2,spotAt 3,spotAt 4,spotAt 5] (checkFrames d)
+  work : passes m [workAt 1,workAt 2,workAt 3,workAt 4] (checkWork batch.positions d)
   policy : Security.Within circuit (fun g => (registeredAt g).isSome = true)
     (fun g => (⟨g.val % 4 / 2,by omega⟩ : Fin 2)) 4 2
-  registration : ∃ reg, t.input 3 Input.registration = some reg ∧
+  registration : ∃ reg, t.input (regAt 1) Input.registration = some reg ∧
     Security.Registered reg (fun i : Fin 8 => registeredAt (i.castAdd 8)) (inputRoot d)
-  stored : m[5]?.join.bind readStore = some (operands d)
-  firstRead : timed t m 23 (.read 0) [10,17] (checkRead 0) (operands d)
-  secondRead : timed t m 30 (.read 1) [26,28] (checkRead 1) (operands d)
-  bandwidth : timed t m 29 .pass [14,20,25,27] checkPass (operands d)
-  link : ∃ obs, t.input 6 Input.traffic = some obs ∧
+  stored : m[memoryAt 1]?.join.bind readStore = some (operands d)
+  firstRead : timed t m (readAt 3) (.read 0) [readAt 1,readAt 2] (checkRead 0) (operands d)
+  secondRead : timed t m (readAt 6) (.read 1) [readAt 4,readAt 5] (checkRead 1) (operands d)
+  bandwidth : timed t m (passAt 5) .pass [passAt 1,passAt 2,passAt 3,passAt 4] checkPass (operands d)
+  link : ∃ obs, t.input (linkAt 1) Input.traffic = some obs ∧
     let window := Link.release 2 (some []) obs
     window.carry.isSome = true ∧ window.grid = Link.scheduled d
 
-theorem decisionIndex : decision direct "P" "V" 0 = some 36 := by with_unfolding_all rfl
+def decisionRound := body.length
+
+theorem decisionIndex : decision direct "P" "V" 0 = some decisionRound := by with_unfolding_all rfl
 
 set_option maxRecDepth 2048 in
-/-- The schedule numbers below belong to the compiled example. The proof
-    checks each function and each dependency against the actual rounds. -/
+/-- Follow the verdict to each child in the same play. An interleaving
+    changes the physical positions without changing the local claims. -/
 theorem agreement {n : Nat} {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool)
     (P : Program Op n) (t : RunInputs Input n)
     (yes : (observe eval direct "P" "V" 0 P t).verdict = some true) :
     ∃ m d, Checks t m d := by
-  obtain ⟨j,m,atDecision,ran,one⟩ := positive eval P t yes
-  have : j = 36 := Option.some.inj (atDecision.symm.trans decisionIndex)
-  subst j
+  have built : checks "V" initial permitted proof checksList = .ok body := by with_unfolding_all rfl
+  have joined : body.conjunction "V" = .ok direct := by with_unfolding_all rfl
+  obtain ⟨m,ran,all⟩ := children_true built joined eval P t yes
   have v : ("V" : Party) ≠ "P" := by decide
-  have top := conjuncts t ran v (ids := [1,8,11,21,24,35]) (label := true) (by with_unfolding_all rfl) one
-  have computeOk := conjuncts t ran v (ids := [19,22]) (label := false)
-    (by with_unfolding_all rfl) (top 24 (by decide))
-  have memoryOk := conjuncts t ran v (ids := [31,33,34]) (label := false)
-    (by with_unfolding_all rfl) (top 35 (by decide))
+  have top (k i : Nat) (out : (parts[k]?).any (fun g => g.outputs.contains i) = true) :
+      m[atChild k (1+i)]?.join = some [true] := by
+    obtain ⟨g,h,mem⟩ := (Option.any_eq_true ..).mp out
+    exact all h i (List.contains_iff_mem.mp mem)
+  have computeOk := conjuncts t ran v (ids := [workAt 5,workAt 6]) (label := false)
+    (by with_unfolding_all rfl) (top (auditIndex "compute") 6 (by decide))
+  have memoryOk := conjuncts t ran v (ids := [passAt 6,readAt 8,memoryAt 16]) (label := false)
+    (by with_unfolding_all rfl) (top (auditIndex "memory") 16 (by decide))
   obtain ⟨d,read,h⟩ := checked t ran v (select := readCommitments) (check := checkFrames)
-    (i := 21) (d := 0) (ids := [2,7,12,15,18]) (label := false) (by with_unfolding_all rfl) (top 21 (by decide))
+    (d := 0) (ids := [spotAt 1,spotAt 2,spotAt 3,spotAt 4,spotAt 5]) (label := false)
+    (by with_unfolding_all rfl) (top 1 5 (by decide))
   have atD (i : Nat) (ids : List Nat) (f : Commitments → List Message → Bool)
       (wire : direct[i]? = some {verdict "V" (0 :: ids) (onStatement readCommitments f) with output := false})
       (ok : m[i]?.join = some [true]) : passes m ids (f d) :=
     (checked t ran v wire).at_input read ok
-  have pass := conjuncts t ran v (ids := [29]) (label := false)
-    (by with_unfolding_all rfl) (memoryOk 31 (by decide))
-  have probes := conjuncts t ran v (ids := [32]) (label := false)
-    (by with_unfolding_all rfl) (memoryOk 33 (by decide))
-  have reads := conjuncts t ran (by decide : ("A" : Party) ≠ "P") (ids := [23,30]) (label := false)
-    (by with_unfolding_all rfl) (probes 32 (by decide))
-  obtain ⟨_,args,ok⟩ := atD 34 [5] (fun s xs => xs == [storeRoots s])
-    (by with_unfolding_all rfl) (memoryOk 34 (by decide))
-  have storeRead : m[5]?.join.bind readStore = some (operands d) := by
+  have pass := conjuncts t ran v (ids := [passAt 5]) (label := false)
+    (by with_unfolding_all rfl) (memoryOk (passAt 6) (by decide))
+  have probes := conjuncts t ran v (ids := [readAt 7]) (label := false)
+    (by with_unfolding_all rfl) (memoryOk (readAt 8) (by decide))
+  have reads := conjuncts t ran (by decide : ("A" : Party) ≠ "P") (ids := [readAt 3,readAt 6]) (label := false)
+    (by with_unfolding_all rfl) (probes (readAt 7) (by decide))
+  obtain ⟨_,args,ok⟩ := atD (memoryAt 16) [memoryAt 1] (fun s xs => xs == [storeRoots s])
+    (by with_unfolding_all rfl) (memoryOk (memoryAt 16) (by decide))
+  have storeRead : m[memoryAt 1]?.join.bind readStore = some (operands d) := by
     rw [singleton args ok]
     exact same_store d
-  refine ⟨m,d,ran,read,h,atD 19 [4,9,13,16] (checkWork batch.positions)
-    (by with_unfolding_all rfl) (computeOk 19 (by decide)),?_,?_,storeRead,
-    measured t ran storeRead 23 (.read 0) [10,17] (checkRead 0) (by with_unfolding_all rfl) (reads 23 (by decide)),
-    measured t ran storeRead 30 (.read 1) [26,28] (checkRead 1) (by with_unfolding_all rfl) (reads 30 (by decide)),
-    measured t ran storeRead 29 .pass [14,20,25,27] checkPass (by with_unfolding_all rfl) (pass 29 (by decide)),?_⟩
-  · obtain ⟨xs,_,ok⟩ := answered t ran (i := 1)
-      (r := {verdict "V" [0] (fun xs => xs.head?.any permitted) with output := false})
-      (by with_unfolding_all rfl) v (top 1 (by decide))
-    change some [xs.head?.any permitted] = some [true] at ok
-    obtain ⟨_,_,valid⟩ := (Option.any_eq_true ..).mp (List.cons.inj (Option.some.inj ok)).1
+  refine ⟨m,d,ran,read,h,atD (workAt 5) [workAt 1,workAt 2,workAt 3,workAt 4] (checkWork batch.positions)
+    (by with_unfolding_all rfl) (computeOk (workAt 5) (by decide)),?_,?_,storeRead,
+    measured t ran storeRead (readAt 3) (.read 0) [readAt 1,readAt 2] (checkRead 0) (by with_unfolding_all rfl) (reads (readAt 3) (by decide)),
+    measured t ran storeRead (readAt 6) (.read 1) [readAt 4,readAt 5] (checkRead 1) (by with_unfolding_all rfl) (reads (readAt 6) (by decide)),
+    measured t ran storeRead (passAt 5) .pass [passAt 1,passAt 2,passAt 3,passAt 4] checkPass (by with_unfolding_all rfl) (pass (passAt 5) (by decide)),?_⟩
+  · obtain ⟨_,_,valid⟩ := policy_true built joined t ran v (top 0 0 (by decide))
     exact Verity.Properties.policy circuit _ _ 4 2 (Bool.and_eq_true_iff.mp valid).2
-  · obtain ⟨_,args,ok⟩ := atD 8 [3] (fun s xs => xs == [registered s])
-      (by with_unfolding_all rfl) (top 8 (by decide))
+  · obtain ⟨_,args,ok⟩ := atD (regAt 2) [regAt 1] (fun s xs => xs == [registered s])
+      (by with_unfolding_all rfl) (top (auditIndex "registration") 1 (by decide))
     obtain ⟨reg,got,_,_,sent⟩ := supplied t ran v (req := Input.registration)
       (ids := []) (label := false) (f := fun reg _ => some (right reg))
       (by with_unfolding_all rfl) (singleton args ok)
     exact ⟨reg,got,pinnedInputs d reg (Option.some.inj sent)⟩
-  · obtain ⟨xs,args,ok⟩ := atD 11 [6] (fun s xs => match xs with
+  · obtain ⟨xs,args,ok⟩ := atD (linkAt 2) [linkAt 1] (fun s xs => match xs with
         | [r] => checkTraffic s r
-        | _ => false) (by with_unfolding_all rfl) (top 11 (by decide))
-    cases e : m[6]?.join <;> simp [List.mapM_cons,e] at args
+        | _ => false) (by with_unfolding_all rfl) (top (auditIndex "network") 1 (by decide))
+    cases e : m[linkAt 1]?.join <;> simp [List.mapM_cons,e] at args
     subst xs
     obtain ⟨obs,got,_,_,sent⟩ := supplied t ran (by decide : ("N" : Party) ≠ "P")
       (req := Input.traffic) (ids := []) (label := false) (f := fun o _ => some (List.ofFn (Link.report o).get))

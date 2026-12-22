@@ -1,10 +1,16 @@
 # Experimental Verity
 
-[Verity Core](verity/README.md) is the implementation on `research/experimental`. Start with [one period](verity/protocols/Verity.lean), then read [Round](verity/protocols/Round.lean) and the [runtime](verity/runtime/Runtime.lean). Run `bash check.sh --core` here with Lean 4.34.0. All paths below are relative to `experimental/`.
+Start with [one period](verity/protocols/Verity.lean). The prover publishes one declaration. The verifier checks the policy, the proof and each resource claim against it, then combines their decisions into one bit.
 
-[The four-party example](evidence/Examples/Rounds/Period.lean) composes two-stage SPOT with registration, [compute accounting](security/README.md#compute-accounting-with-spot), proofs of useful space and bandwidth, and network accounting. Run `bash check.sh --rounds` to exercise both direct and recursive SPOT. The proof frames are transparent and the measurements recorded.
+| Directory | What to read |
+|---|---|
+| [verity/](verity/README.md) | The [rounds](verity/protocols/Round.lean) each party computes and the [runtime](verity/runtime/Runtime.lean) that supplies their inputs |
+| [security/](security/README.md) | The [definitions](security/Definitions/README.md), statements about the implementation and general proofs |
+| [evidence/](evidence/README.md) | Executable examples, proofs about concrete inputs and integration checks |
 
-For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of useful bandwidth (PoUB)](security/README.md#6-poub), start with the security argument. Compare it with the [timed challenges](verity/protocols/accounting/memory/PoUS.lean) and [bandwidth protocol](verity/protocols/accounting/memory/PoUB.lean). Run `bash check.sh --accounting` here with Lean 4.34.0. Keep `evidence/` in the checkout. The accounting proofs import the reference examples.
+To follow one run, start with the [four-party period](evidence/Examples/Rounds/Period.lean) and its [recorded inputs](evidence/Examples/Rounds/Run.lean). The [agreement proof](evidence/Examples/Agreement.lean) traces the verifier's decision back to the messages each check used. The [accounting proof](evidence/Examples/Accounting.lean) locates the replies in the unrolled prover circuit under a matching replay. These examples use transparent openings and supplied measurements.
+
+For [proof of useful space](security/README.md#5-pous) and [proof of useful bandwidth](security/README.md#6-poub), compare the assumptions there with the [timed challenges](verity/protocols/accounting/memory/PoUS.lean) and [bandwidth protocol](verity/protocols/accounting/memory/PoUB.lean).
 
 **Reviewing the overall claim?** [Study.sound](security/Proofs/Training/Enwik8.lean) gives a **conditional** end-to-end bound for [one training target](security/README.md#which-efficient-learners-does-this-exclude). Check the training conjecture, numerical inequality, feasibility, component errors and `transfer` premise. It takes the component claims as arguments. Deriving transfer from the actual protocols, including memory accounting, remains open.
 
@@ -14,7 +20,7 @@ For [proof of useful space (PoUS)](security/README.md#5-pous) and [proof of usef
 2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
 3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). Composition rewrites references to earlier messages. Each round keeps its own private input request.
 
-**What the verifier result means.** The [period proof](security/Proofs/Period.lean) follows Core's [runtime](verity/runtime/Runtime.lean). A positive decision requires every labelled check to return one in the same run. [Replay](security/Proofs/PROGRAM.md) relates the prover's replies to one program through that decision. The [component guarantees](security/Definitions/README.md) enter as explicit assumptions.
+**What the verifier result means.** The [period proof](security/Proofs/Period.lean) follows Core's [runtime](verity/runtime/Runtime.lean). A positive decision requires every labelled check to return one in the same run. The [routing proof](security/Proofs/Routing.lean) identifies those results by child and local round. [Replay](security/Proofs/PROGRAM.md) relates the prover's replies to one program through that decision. The [component guarantees](security/Definitions/README.md) enter as explicit assumptions.
 
 ## The argument
 
@@ -38,7 +44,7 @@ The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace
 | What do the parties actually compute? | [Core](verity/README.md) · [Circuit language](verity/circuits/README.md) |
 | How do we test the models? | [Training](security/README.md#what-counts-as-training) · [Inference](../benchmarks/serving/README.md) · [CPU checks](evidence/README.md) |
 
-[The period theorem](security/Proofs/Period.lean) bounds positive verdicts on prohibited computation by adding the component errors and the number of positive verdicts without a matching replay. The [security guide](security/README.md#one-period) lists the assumptions. The [worked example](security/Proofs/ENFORCEMENT.md) still needs the local checks and physical observations justified for a deployed system. The reference examples disclose private values. Production soundness, privacy and the empirical training conjecture remain open.
+[The period theorem](security/Proofs/Period.lean) uses one target for all declarations. It bounds positive verdicts outside the target by accounting for missing replay, a mismatch with the declaration the verifier checked, and component errors. The [security guide](security/README.md#composition) states the assumptions. The [worked example](security/Proofs/ENFORCEMENT.md) still needs the local checks and physical observations justified for a deployed system. The reference examples disclose private values. Production soundness, privacy and the empirical training conjecture remain open.
 
 ## Reproduce
 
@@ -47,11 +53,13 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 | Command | Scope |
 |---|---|
 | `bash check.sh --core` | Core in isolation, including kernel replay |
-| `bash check.sh --rounds` | Core plus its composition and period examples |
+| `bash check.sh --rounds` | Core plus compiled direct and recursive four-party periods |
 | `bash check.sh --definitions` | Mathematical definitions and models |
-| `bash check.sh --review` | Core and its security statements and lemmas. Needs only `verity/`, `security/` and `check.sh`. The detailed accounting and learning arguments run separately. |
+| `bash check.sh --review` | Core and its security statements and lemmas. Needs only `verity/`, `security/` and `check.sh`. |
+| `bash check.sh --security` | All general security proofs, including accounting and learning, with the same three paths |
 | `bash check.sh --accounting` | Resource accounting including space and bandwidth, with reference examples |
-| `bash check.sh --proofs` | Full proof audit including accounting, training exclusion and counterexamples |
-| `bash check.sh` | Also compiles and runs Exchange reference periods using `leanc` |
+| `bash check.sh --proofs` | All active proofs including the concrete examples |
+| `bash check.sh` | Full active audit, fixed memory checks and compiled Core periods via `leanc` |
+| `bash check.sh --legacy` | Archived [Exchange](evidence/legacy/README.md) proofs and reference periods |
 
 [Integration checks](evidence/README.md) use the surrounding repository. The optional `TRAINING_PAGE=1 bash check.sh` checks the [finite prediction calculator](security/Proofs/Training/Training.html) using Node.js and Python 3.10+. The [enwik8 calculator](evidence/enwik8.html) is a separate parameter explorer.

@@ -12,7 +12,7 @@ fixture="${2:-$ref/tests/$proof/flock/prover/fixtures/plain-tree}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
-for m in "${core[@]}" verity/circuits/Repeat evidence/Constructions/Flock/{Protocol,Frames} \
+for m in "${core[@]}" verity/circuits/Repeat evidence/legacy/Constructions/Flock/Protocol evidence/Constructions/Flock/Frames \
     evidence/Examples/RoPE evidence/Constructions/{Subset,Opening,Rows,Flock/{Row,Plain}}; do
   compile "$m"
 done

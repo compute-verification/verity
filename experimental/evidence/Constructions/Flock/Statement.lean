@@ -2,7 +2,7 @@ import Flock.Statement
 import Commitments.Hm96
 import security.Definitions.Protocols.Circuit
 import verity.protocols.Encoding
-import evidence.Constructions.Flock.Layout
+import security.Definitions.Protocols.Layout
 
 /-! The circuit statement of one Flock table. The circuit is the unit
     netlist the verifier set the table up from, repeated for every instance

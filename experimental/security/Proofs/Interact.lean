@@ -18,6 +18,13 @@ def Follows (v : Party) (reply : Reply I) : Prop :=
 theorem run_follows (v : Party) (provide : Provider I (Except String)) :
     Follows v fun _ (r : Round I) xs => r.respond provide xs := fun _ _ _ => ⟨provide,rfl⟩
 
+/-- A schedule is valid when every round reads only earlier positions. -/
+theorem Protocol.valid_iff (g : Protocol I) (k : Nat) :
+    g.valid k = true ↔ ∀ i r, g[i]? = some r → ∀ j ∈ r.dependencies, j < k + i := by
+  simp only [Protocol.valid,List.all_eq_true,decide_eq_true_eq,Prod.forall,
+    List.mk_mem_zipIdx_iff_getElem?]
+  exact ⟨fun h i r => h r i,fun h r i => h i r⟩
+
 variable {reply : Reply I}
 
 private theorem step_ok {h m : History} {r : Round I} (ran : Protocol.step reply h r = .ok m) :
@@ -55,9 +62,7 @@ theorem interact_last {g : Protocol I} {r : Round I} {m : History}
   case isFalse => contradiction
   rename_i valid
   have early : ∀ a ∈ r.dependencies, a < g.length := by
-    intro a mem
-    have all := List.all_eq_true.mp valid (r,g.length) (List.mem_zipIdx_iff_getElem?.mpr (by simp))
-    simpa using List.all_eq_true.mp all a mem
+    simpa using (Protocol.valid_iff (g ++ [r]) 0).mp (by simpa using valid) g.length r (by simp)
   refine ⟨early,?_⟩
   rw [List.foldlM_append] at ran
   cases before : g.foldlM (Protocol.step reply) #[] with

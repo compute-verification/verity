@@ -1,51 +1,80 @@
+import Std.Data.HashMap
 import verity.protocols.Round
 
 namespace Rounds
 variable {I : Inputs}
 
-/-- One turn per child, skipping finished children. -/
-private def weave {α} (children : List (List α)) : List α := Id.run do
-  let lists := children.map List.toArray
-  let mut result := []
-  for i in [:lists.foldl (fun m g => max m g.size) 0] do
-    for g in lists do
-      if let some x := g[i]? then result := x :: result
-  return result.reverse
+/-- One turn per child, skipping finished children. Each entry retains
+    its child's index and local round number until routing is complete. -/
+def weave (children : List (Protocol I)) :=
+  let lengths := 0 :: children.map List.length
+  let rows := (children.map List.toArray).zipIdx
+  (List.range (lengths.max (by simp [lengths]))).flatMap fun i =>
+    rows.filterMap fun (g,k) => g[i]?.map fun r => ((k,i),r)
 
-/-- Each child keeps its order. Only the first n messages are shared.
-    Validate references before assigning new indices. -/
+/-- Place a child's reference. The first n indices are parent inputs. -/
+def place (order : List ((Nat × Nat) × Round I)) (n k i : Nat) :=
+  if i < n then i else n + order.findIdx fun entry => entry.1 == (k,i-n)
+
+private def positions (order : List ((Nat × Nat) × Round I)) (start : Nat) :=
+  (order.zipIdx start).foldr (fun (e,i) (m : Std.HashMap (Nat × Nat) Nat) => m.insert e.1 i) ∅
+
+private theorem lookup (order : List ((Nat × Nat) × Round I)) (start : Nat) (key : Nat × Nat) :
+    ((positions order start)[key]?).getD (start + order.length) =
+      start + order.findIdx (fun e => e.1 == key) := by
+  induction order generalizing start with
+  | nil => simp [positions]
+  | cons e es ih =>
+    have step : positions (e :: es) start = (positions es (start+1)).insert e.1 start := rfl
+    rw [step,Std.HashMap.getElem?_insert,List.findIdx_cons]
+    split
+    · simp
+    · rw [List.length_cons,show start + (es.length + 1) = start + 1 + es.length by omega,
+        ih]; omega
+
+def routed (order : List ((Nat × Nat) × Round I)) (n : Nat) :=
+  order.map fun ((k,_),r) => r.reindex (place order n k)
+
+-- Index the schedule once when executing a composition. The kernel can
+-- reason about the same list without reducing hash table operations.
+private def indexed (order : List ((Nat × Nat) × Round I)) (n : Nat) :=
+  let ids := positions order n
+  let endPos := n + order.length
+  order.map fun ((k,_),r) => r.reindex fun i =>
+    if i < n then i else ids[(k,i-n)]?.getD endPos
+
+@[csimp] private theorem indexed_eq : @routed = @indexed := by
+  funext I order n
+  simp only [routed,indexed,lookup]
+  rfl
+
 def interleave (children : List (Protocol I)) (n := 0) : Except String (Protocol I) := do
   unless children.all (fun g => g.valid n) do throw "invalid child inputs"
-  let mut ids := (children.map fun _ => (List.range n).toArray).toArray
-  let mut result := []
-  let indexed := children.zipIdx.map fun (g,j) => g.map (fun r => (j,r))
-  for ((j,r),next) in (weave indexed).zipIdx n do
-    let localIds := ids[j]!
-    result := r.reindex (fun k => localIds[k]!) :: result
-    ids := ids.set! j (localIds.push next)
-  return result.reverse
+  return routed (weave children) n
 
 namespace Protocol
+
+/-- Plug labelled outputs into a child's input positions, in order. -/
+def plug (a : Protocol I) (n : Nat) (i : Nat) :=
+  if i < n then (a.outputs[i]?).getD 0 else a.length + (i - n)
 
 def unmark (g : Protocol I) : Protocol I :=
   g.map fun r => {r with output := false}
 
 /-- Plug the labelled outputs of a into the first n inputs of b, in order. -/
 def connect (a : Protocol I) (n : Nat) (b : Protocol I) : Except String (Protocol I) := do
-  let ids := a.outputs.toArray
-  unless a.valid && b.valid n && ids.size == n do throw "incompatible inputs"
-  let offset := a.length - n
-  let place := fun i => if h : i < ids.size then ids[i] else i + offset
-  return a.unmark ++ b.map (·.reindex place)
+  unless a.valid && b.valid n && a.outputs.length == n do throw "incompatible inputs"
+  return a.unmark ++ b.map (·.reindex (a.plug n))
 
-/-- Leave n parent inputs unused. -/
-def under (g : Protocol I) (n : Nat) : Protocol I :=
-  g.map (·.reindex (· + n))
+/-- Insert n earlier rounds, keeping the shared parent inputs in place. -/
+def under (g : Protocol I) (n : Nat) (shared := 0) : Protocol I :=
+  g.map (·.reindex (fun i => if i < shared then i else i + n))
 
-/-- Two periods, each retaining its own outputs. -/
-def followedBy (a b : Protocol I) : Except String (Protocol I) := do
-  unless a.valid && b.valid do throw "invalid period"
-  return a ++ b.under a.length
+/-- Run two protocols in order. Both retain their outputs. Only the
+    shared parent inputs are available to both through dependencies. -/
+def followedBy (a b : Protocol I) (shared := 0) : Except String (Protocol I) := do
+  unless a.valid shared && b.valid shared do throw "invalid period"
+  return a ++ b.under a.length shared
 
 /-- Every result must be exactly one bit. -/
 def andBits (xs : List Message) : Option Message :=
