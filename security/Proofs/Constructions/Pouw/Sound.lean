@@ -539,4 +539,21 @@ theorem published_good_coins (saltOf : S → List ℕ) (rootOf : ℕ → List �
       (DELTA : ℝ) :=
   (coinBytesGiveUniformTickets (tickets passes) t _).trans (published_good saltOf rootOf H s hC t)
 
+/-- **`published_cost` over uniform bytes of the run's streams**, by the same transfer as `published_good_coins`. -/
+theorem published_cost_coins [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM : CostModel Q R S)
+    (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (hTT : CostAssumption CM saltOf rootOf) {U : Workload}
+    (hN : U.layout.N ≤ 2 ^ 64) (hD : pearlCDomainDev devH100 U.layout) {T : ℝ} (hT : 0 ≤ T) {q : ℕ} (hq : q ≤ 2 ^ 64)
+    {A : Adversary CM} (hA : A.Bounded U T q) {passes : (Q → R) → S → List Pass}
+    {ref : (Q → R) → S → ℕ → ℕ → TileOpening}
+    (hC : ∀ H s, Committed saltOf rootOf s (passes H s) U (A.trace U H s) (ref H s)) (t : ℕ) :
+    Claims.Ex (fun x : (Q → R) × S =>
+        pr fun g : Fin t → Fin (sampleBytes (tickets (passes x.1 x.2))) → Fin 256 => ∃ c : Sample (passes x.1 x.2) t,
+          (∀ j, FlockSoundness.Randomness.uniformOn (ticketTotal (tickets (passes x.1 x.2)))
+            (Properties.Spot.bytesOf (g j)) = some (finSigmaFinEquiv (c j)).val) ∧
+          ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n) ≤
+      (DELTA : ℝ) + δPearlC q U.layout.N :=
+  le_trans (Claims.Ex_mono fun x => coinBytesGiveUniformTickets (tickets (passes x.1 x.2)) t
+      (fun c => ∃ n, Ran (passes x.1 x.2) U (A.trace U x.1 x.2) (ref x.1 x.2) c n ∧ T < n))
+    (published_cost CM saltOf rootOf hTT hN hD hT hq hA hC t)
+
 end Verity.Constructions.Pouw
