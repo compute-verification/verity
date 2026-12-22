@@ -26,10 +26,14 @@ def frame : Option Rounds.Message → List Bool
 
 /-- Other parties use their actual requests and functions. The experiment
     supplies a request handler per round, including clocks and coins. -/
+def answer (p : Party) (input : Nat → Rounds.Provider I Id)
+    (reply : Nat → Option Rounds.Message) (i : Nat) (r : Rounds.Round I)
+    (xs : List Rounds.Message) : Except String (Option Rounds.Message) :=
+  .ok (if r.party == p then reply i else r.respond (input i) xs)
+
 def play (a : Rounds.Protocol I) (p : Party) (input : Nat → Rounds.Provider I Id)
     (reply : Nat → Option Rounds.Message) : Except String Rounds.History :=
-  a.interact fun i r xs =>
-    .ok (if r.party == p then reply i else r.respond (input i) xs)
+  a.interact (answer p input reply)
 
 /-- A local projection of one reached prover round. A skipped round has
     no deliveries or sends. A reached abort has its own frame. -/

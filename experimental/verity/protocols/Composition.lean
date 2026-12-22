@@ -27,7 +27,7 @@ def interleave (children : List (Protocol I)) (n := 0) : Except String (Protocol
 
 namespace Protocol
 
-private def unmark (g : Protocol I) : Protocol I :=
+def unmark (g : Protocol I) : Protocol I :=
   g.map fun r => {r with output := false}
 
 /-- Plug the labelled outputs of a into the first n inputs of b, in order. -/
@@ -47,9 +47,9 @@ def followedBy (a b : Protocol I) : Except String (Protocol I) := do
   unless a.valid && b.valid do throw "invalid period"
   return a ++ b.under a.length
 
-private def andBits (xs : List Message) : Option Message := do
-  let bits ← xs.mapM fun | [b] => some b | _ => none
-  return [bits.all id]
+/-- Every result must be exactly one bit. -/
+def andBits (xs : List Message) : Option Message :=
+  if xs.all (fun x => x.length == 1) then some [xs.all (· == [true])] else none
 
 /-- Combining another party's outputs would release them. Such a
     disclosure must be explicit in the parent. In an open protocol,

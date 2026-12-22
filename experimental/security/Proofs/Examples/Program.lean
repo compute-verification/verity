@@ -83,6 +83,37 @@ theorem fresh (a b : Bool) :
       (some true,some 3) &&
     inspect g 0 stop (experiment false (fun _ => some [])) == (some true,none)
 
+/-- Exercise both SPOT challenges and an independent attester inside the
+    actual period builder. The base check here only compares four bits. -/
+private def combined (report : Option Bool) : Except String (Rounds.Protocol Requests) :=
+  let proof := Rounds.spot (I := Requests) "P" "V" (some ()) (some [true]) (some [false])
+    (fun _ xs => some xs) (fun _ _ statement =>
+      [Rounds.verdict "V" statement fun xs => xs == [[true],[true],[true],[false]]])
+  let memory : Rounds.Protocol Requests :=
+    [⟨"A", [0], .ask report, fun b _ => some [b], false⟩,
+     Rounds.verdict "V" [1] fun xs => xs == [[true]]]
+  Rounds.period "V" (Rounds.source "P" (some true) (fun b => [b]))
+    (· == [true]) proof [memory]
+
+-- Send the declaration, echo the first challenge, abort the next declaration.
+private def two : Program Op 3 :=
+  .send 1 (.send 1 (.send 2 (.send 0 (.receive (.message "V")
+    (.receive (.message "V") (.receive (.message "V") (.receive (.message "V")
+      (.send 1 (.send 1 (.send 5 (.send 0 (.send 0 .halt))))))))))))
+
+#guard Id.run do
+  let .ok a := combined (some true) | return false
+  let .ok no := combined (some false) | return false
+  let .ok absent := combined none | return false
+  let .ok both := a.followedBy a | return false
+  let t := experiment true (fun i => if i < a.length then some [true] else none)
+  return inspect a 0 two t == (some true,some 8) &&
+    inspect no 0 two t == (some false,some 8) &&
+    inspect absent 0 two t == (none,some 8) &&
+    inspect both 0 two t == (some true,some 8) &&
+    inspect both 1 two t == (none,some 9) &&
+    inspect both 0 two {t with initial := inputs false} == (some true,none)
+
 /-- One program, one constant operand used twice. The private selector
     chooses the operation. Neither instruction has the selector as a wire. -/
 def chooseOp : Program Op 2 :=

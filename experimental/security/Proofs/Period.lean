@@ -1,3 +1,4 @@
+import security.Proofs.Conjunction
 import security.Proofs.Complexity
 import security.Properties.Period
 import security.Proofs.Computation
@@ -54,6 +55,41 @@ theorem sound_at_period {Seed J D : Type}
   cases eq : (run r).actual with
   | none => exact .inl ⟨yes.1,rfl⟩
   | some c => exact .inr ⟨yes.1,c,eq,yes.2 c eq⟩
+
+/-- End to end for a constructed period. Index the relations by the
+    actual labelled checks. Bound each error at its own output, even if
+    another check aborts. The common explanation, the error bounds and
+    exclusion on feasible circuits are obligations of the construction. -/
+theorem period_sound {Seed D : Type} (p v : Party)
+    (declaration : Rounds.Protocol I) (policy : Rounds.Message → Bool)
+    (proof : Rounds.Protocol I) (accounting : List (Rounds.Protocol I))
+    {g a : Rounds.Protocol I}
+    (children : Rounds.checks v declaration policy proof accounting = .ok g)
+    (built : Rounds.period v declaration policy proof accounting = .ok a)
+    (P : Program Op n) (runs : List Seed) (inputs : Seed → RunInputs I n)
+    (explain : Seed → D) (claim : Nat → Computation Op → D → Prop)
+    (error : Nat → Nat) (feasible prohibited : Computation Op → Prop) (missing : Nat) :
+    let run := fun r => observe eval a p v 0 P (inputs r)
+    let child := fun i r => ∃ m, Program.play a p (inputs r).input (inputs r).reply = .ok m ∧
+      m[i]? = some (some [true])
+    (∀ r, consistent feasible (run r).actual) →
+    hits runs (fun r => (run r).verdict = some true ∧ (run r).actual = none) ≤ missing →
+    (∀ i ∈ g.outputs, hits runs (fun r => child i r ∧
+      ¬consistent (fun c => claim i c (explain r)) (run r).actual) ≤ error i) →
+    (∀ c, feasible c → enforced (fun x d => ∀ i ∈ g.outputs, claim i x d) c → ¬prohibited c) →
+    Sound (fun r => (run r).verdict = some true) (fun r => (run r).actual)
+      (consistent prohibited) (fun e => hits runs e ≤ missing + (g.outputs.map error).sum) := by
+  intro run child fits unmatched fail exclude
+  unfold Rounds.period at built
+  rw [children] at built
+  have and_ok : g.conjunction v = .ok a := built
+  apply sound_at_period runs run explain g.outputs claim error feasible prohibited missing
+    fits unmatched _ exclude
+  intro i hi
+  refine Nat.le_trans (hits.mono runs ?_) (fail i hi)
+  intro r bad
+  obtain ⟨m,ran,agree⟩ := all_true and_ok eval P (inputs r) bad.1
+  exact ⟨⟨m,ran,agree i hi⟩,bad.2⟩
 
 /-- Fix one prover and one schedule. W indexes the comparison family.
     Runs carry the verifier weights and may repeat indices. Even a
