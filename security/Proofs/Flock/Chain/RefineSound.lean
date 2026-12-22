@@ -391,15 +391,14 @@ theorem knowledge_sound_at_run {tb : Table} (p : Placed tb sc.table.S) (l : Secu
 open Classical in
 /-- **Knowledge soundness at Core's run, one extractor for every first message.** The verifier's first message
 is part of the statement, not a coin: it is sent before the prover's root, so the prover's strategy depends on
-it and the extractor's reruns hold it fixed. Provers are a family indexed by a small type, one member for each
-first message, because `KnowledgeSound.family` takes its provers in `Type`. -/
-theorem session_knowledge_sound_family {ι : Type} (provers : ι → Rounds.Reply Ask) {W : Type} (R : W → Prop)
+it and the extractor's reruns hold it fixed. The prover holds a `reply` for each first message. -/
+theorem session_knowledge_sound_family {W : Type} (R : W → Prop)
     (f : Witness sc.table.S.m → W) (hf : ∀ z, sc.table.S.Satisfies z → R (f z))
-    (sim : ∀ first, Simulates (fun i => runAt s first (provers i)) (Accepted s) (sc.table.game H512 enc512)
-      (·.accepted = true) (sc.table.openings H512 enc512)) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Rounds.Message) (Prover := Rounds.Message → ι)
+    (sim : ∀ first, Simulates (runAt s first) (Accepted s) (sc.table.game H512 enc512) (·.accepted = true)
+      (sc.table.openings H512 enc512)) (reruns : ℕ) (hK : 1 ≤ reruns) :
+    Security.KnowledgeSound (Statement := Rounds.Message) (Prover := Rounds.Message → Rounds.Reply Ask)
       (Seed := Rounds.Message → Fin reruns → Live s) (fun _ wit => R wit) id
-      (fun P (c : Rounds.Message → Live s) first => runAt s first (provers (P first)) (c first))
+      (fun P (c : Rounds.Message → Live s) first => runAt s first (P first) (c first))
       (fun _ run => Accepted s run)
       (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
       (fun P first ev => ∀ (c₀ : Rounds.Message → Live s) (s₀ : Rounds.Message → Fin reruns → Live s),
@@ -407,11 +406,11 @@ theorem session_knowledge_sound_family {ι : Type} (provers : ι → Rounds.Repl
             ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
               @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
           sc.table.knowledgeError H512 enc512 ((sim first).strategy (P first)) reruns) :=
-  Security.KnowledgeSound.family (Pv := fun _ => ι) (Co := fun _ => Live s) (Sd := fun _ => Fin reruns → Live s)
-    (fun _ wit => R wit) (fun first i ω => runAt s first (provers i) ω) (fun _ run => Accepted s run) reruns
-    (fun first i ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 ((sim first).strategy i) reruns)
-    fun first => knowledge_sound_code execArith_correct H512 enc512 sc.table R f hf
-      (fun i => runAt s first (provers i)) (Accepted s) (sim first) reruns hK
+  Security.KnowledgeSound.family (Pv := fun _ => Rounds.Reply Ask) (Co := fun _ => Live s)
+    (Sd := fun _ => Fin reruns → Live s) (fun _ wit => R wit) (fun first prover ω => runAt s first prover ω)
+    (fun _ run => Accepted s run) reruns
+    (fun first prover ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 ((sim first).strategy prover) reruns)
+    fun first => session_knowledge_sound sc first R f hf (sim first) reruns hK
 
 end AtRun
 
