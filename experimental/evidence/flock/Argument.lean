@@ -31,7 +31,7 @@ def readFiles (stage : System.FilePath) : IO Files := do
 /-- The verifier's setup on the public files and a sample of the instances. -/
 def settingOf (f : Files) (ids : Array Nat) : V Setting := do
   let p ← Plain.prepare (← Plain.inputs f.circuit f.pub f.partition f.program) ids.size
-  setting p (Plain.subset p.population ids)
+  fitted p (Plain.subset p.population ids)
 
 def tableOf (s : Setting) : V Table := do table (← Plain.setup s.profile s.sample).2
 
@@ -528,8 +528,18 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   let L ← get t.layout
   need (L.sized && L.blocks == r.blocks) "the layout"
   -- The setting depends on the commitments and the sample alone.
+  let one_ ← get (settingOf f #[0])
+  let regions := (← get (Plain.setup one_.profile one_.sample)).2.regions.size
+  -- The registration fixes one frame length before the sample, so every child's proof must fit it.
   let setting := fun (block : Nat) (k : Fin 2) (one two : ByteArray) => do
-    if lt : block < r.shape.blocks then get (r.setting one two ⟨block,lt⟩ k) else fail "block"
+    if lt : block < r.shape.blocks then
+      let s ← get (r.setting one two ⟨block,lt⟩ k)
+      let (spec,st) ← get (Plain.setup s.profile s.sample)
+      need (st.regions.size == regions) s!"block {block}, child {k}: {st.regions.size} regions, not the registered {regions}"
+      need (frameBytes s.profile spec st ≤ r.schedule.bound) s!"block {block}, child {k}: a longer proof frame than the registered one"
+      IO.println s!"Frame: block {block}, child {k}: {st.regions.size} regions, {frameBytes s.profile spec st} bytes of {r.schedule.bound} registered"
+      return s
+    else fail "block"
   let s ← setting i 0 one (two i)
   let proofOf := fun (s : Setting) (session : System.FilePath) => do
     return send (← messagesOf s session (← sampled session).1).2
