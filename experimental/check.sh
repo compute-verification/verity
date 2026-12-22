@@ -13,9 +13,9 @@ definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Complexi
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,PoUW,PoUB,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
-properties=(security/Properties/{Computation,Period,Policy,SPOT,Argument})
+properties=(security/Properties/{Computation,Period,Policy,SPOT,Argument,PoUW})
 shared=("${basis[@]}" verity/circuits/{Evaluation,Query} verity/protocols/policy/Inference
-  verity/protocols/{Spec,Composition,proof/SPOT} verity/runtime/{Local,Runtime})
+  verity/protocols/{Spec,Composition,proof/SPOT,accounting/compute/PoUWSpot} verity/runtime/{Local,Runtime})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Complexity,Finite,Composition,Computation,Period,Causality,Models/Hardware}
   security/Proofs/Protocols/{Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
