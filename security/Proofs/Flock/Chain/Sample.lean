@@ -1,5 +1,7 @@
 import Proofs.Flock.Chain.PlacedTable
 import Proofs.Flock.Claims.Complete.Json.Stmt
+import Proofs.Flock.Claims.JsonNorm
+import evidence.Constructions.Flock.Plain
 
 /-!
 # The instances of the executable's table are the sample's units
@@ -8,13 +10,15 @@ For a statement `Stmt.setupHidden` set up at a sample `d` and the table the exec
 `table_sample` says the table's instances are the units `d` decodes to, of `d`'s population, and
 `table_commitments` that its commitments are the public file's rows of those units. `table_shape`: the wiring
 and the rows are read from the circuit alone, so two statements of one circuit give the same.
+`table_subset_one` is the first two at the executable's own one-unit subset sample (`ofJson_subset_one`).
 -/
 
 set_option autoImplicit false
 
 namespace FlockChain
 
-open Flock FlockSoundness FlockSoundness.Discharge
+open Flock FlockSoundness FlockSoundness.Discharge FlockDeploy
+open Lean (Json)
 open Verity.Flock.Argument (Table table)
 
 variable {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
@@ -116,15 +120,108 @@ theorem read_shape {st st' : Stmt} (hc : st'.c = st.c) {t t' : Table}
   exact ⟨rfl, rfl⟩
 
 /-- `read_shape` for the tables `table` returns. -/
-theorem table_shape {st st' : Stmt} (hc : st'.c = st.c) {t t' : Table} (h : table st = .ok t)
-    (h' : table st' = .ok t') : t.wiring = t'.wiring ∧ t.rows = t'.rows := by
-  have key : ∀ {s : Stmt} {x : Table}, table s = .ok x → Verity.Flock.Argument.Table.read s = .ok x := by
+theorem table_shape {st st' : Stmt} (hc : st'.c = st.c) {t t' : Table} (h : Verity.Flock.Argument.table st = .ok t)
+    (h' : Verity.Flock.Argument.table st' = .ok t') : t.wiring = t'.wiring ∧ t.rows = t'.rows := by
+  have key : ∀ {s : Stmt} {x : Table}, Verity.Flock.Argument.table s = .ok x → Verity.Flock.Argument.Table.read s = .ok x := by
     intro s x hx
-    unfold table at hx
+    unfold Verity.Flock.Argument.table at hx
     obtain ⟨r, hr, hx⟩ := except_bind_ok hx
     split at hx
     · cases hx; exact hr
     · cases hx
   exact read_shape hc (key h) (key h')
+
+/-- A rebuilt object of distinct keys holds each field's rebuilt value under its key, nothing under another
+key, and as many fields. -/
+theorem normObj_fields {l : List (String × Json)} (hd : l.Pairwise (fun a b => ¬ compare a.1 b.1 = .eq)) :
+    ∃ N : Std.TreeMap.Raw String Json compare, Flock.norm (Json.mkObj l) = .obj N ∧
+      (∀ k v, (k, v) ∈ l → N[k]? = some (Flock.norm v)) ∧
+      (∀ k, (l.map Prod.fst).contains k = false → N[k]? = none) ∧ N.toArray.size = l.length := by
+  have hwf : (Std.TreeMap.Raw.ofList l compare).WF := Std.TreeMap.Raw.WF.ofList
+  let L' := (Std.TreeMap.Raw.ofList l compare).toList.map fun p => (p.1, Flock.norm p.2)
+  have hd' : L'.Pairwise (fun a b => ¬ compare a.1 b.1 = .eq) :=
+    (List.pairwise_map).2 (Std.TreeMap.Raw.distinct_keys_toList hwf)
+  have heq : ∀ k, (normObj L')[k]? = (Std.TreeMap.Raw.ofList L' compare)[k]? := fun k =>
+    Std.TreeMap.Raw.Equiv.getElem?_eq (wf_normObj L') Std.TreeMap.Raw.WF.ofList
+      ((Std.TreeMap.Raw.equiv_iff_toList_eq (wf_normObj L') Std.TreeMap.Raw.WF.ofList).2 (toList_normObj L'))
+  refine ⟨normObj L', norm_obj _, fun k v hm => ?_, fun k hk => ?_, ?_⟩
+  · rw [heq]
+    refine Std.TreeMap.Raw.getElem?_ofList_of_mem (Std.ReflCmp.compare_self) hd' ?_
+    refine List.mem_map.2 ⟨(k, v), ?_, rfl⟩
+    exact (Std.TreeMap.Raw.mem_toList_iff_getElem?_eq_some hwf).2
+      (Std.TreeMap.Raw.getElem?_ofList_of_mem (Std.ReflCmp.compare_self) hd hm)
+  · rw [heq]
+    refine Std.TreeMap.Raw.getElem?_ofList_of_contains_eq_false ?_
+    show (L'.map Prod.fst).contains k = false
+    rw [List.map_map, show (Prod.fst ∘ fun p : String × Json => (p.1, Flock.norm p.2)) = Prod.fst from rfl,
+      Std.TreeMap.Raw.map_fst_toList_eq_keys, Std.TreeMap.Raw.contains_keys hwf,
+      ← Std.TreeMap.Raw.isSome_getElem?_eq_contains hwf, Std.TreeMap.Raw.getElem?_ofList_of_contains_eq_false hk]
+    rfl
+  · rw [Std.TreeMap.Raw.size_toArray (wf_normObj L')]
+    show (Std.TreeMap.Raw.ofList (Std.TreeMap.Raw.ofList L' compare).toList compare).size = _
+    rw [Std.TreeMap.Raw.size_ofList (Std.TreeMap.Raw.distinct_keys_toList Std.TreeMap.Raw.WF.ofList),
+      Std.TreeMap.Raw.length_toList Std.TreeMap.Raw.WF.ofList, Std.TreeMap.Raw.size_ofList hd', List.length_map,
+      Std.TreeMap.Raw.length_toList hwf, Std.TreeMap.Raw.size_ofList hd]
+
+/-- **The executable's one-unit subset sample decodes to that unit**, of its population, with no closure. -/
+theorem ofJson_subset_one {n h : ℕ} {D : Draw.UnitSample}
+    (hD : Draw.UnitSample.ofJson (Flock.norm (Verity.Flock.Plain.subset n #[h])) = .ok D) :
+    D.units = #[h] ∧ D.population = n ∧ D.closure = #[] := by
+  have hd : [("k", Lean.toJson (#[h] : Array ℕ).size), ("law", Json.str "subset"), ("population", Lean.toJson n),
+      ("units", Lean.toJson (#[h] : Array ℕ))].Pairwise (fun a b => ¬ compare a.1 b.1 = .eq) := by simp
+  obtain ⟨N, hN, hget, hnot, hsz⟩ := normObj_fields hd
+  have hobj : Flock.norm (Verity.Flock.Plain.subset n #[h]) = .obj N := hN
+  rw [hobj] at hD
+  have key : ∀ k v, N[k]? = some v → (Json.obj N).getObjVal? k = .ok v := fun k v hk => by
+    simp only [Json.getObjVal?, Std.TreeMap.Raw.get?_eq_getElem?, hk]
+    rfl
+  have hl : (Json.obj N).getObjVal? "law" = .ok (Json.str "subset") :=
+    key _ _ (hget "law" (Json.str "subset") (by simp))
+  have hp : (Json.obj N).getObjVal? "population" = .ok (Lean.toJson n) :=
+    key _ _ (hget "population" (Lean.toJson n) (by simp))
+  have hk : (Json.obj N).getObjVal? "k" = .ok (Lean.toJson 1) :=
+    key _ _ (hget "k" (Lean.toJson (#[h] : Array ℕ).size) (by simp))
+  have hu : (Json.obj N).getObjVal? "units" = .ok (Json.arr #[Lean.toJson h]) := by
+    have := hget "units" (Lean.toJson (#[h] : Array ℕ)) (by simp)
+    have e : Flock.norm (Lean.toJson (#[h] : Array ℕ)) = Json.arr #[Lean.toJson h] := by
+      rw [show Lean.toJson (#[h] : Array ℕ) = Json.arr ((#[h] : Array ℕ).map Lean.toJson) from rfl, norm_arr]
+      simp only [List.map_toArray, List.map_cons, List.map_nil]
+      rfl
+    rw [e] at this
+    exact key _ _ this
+  have hc : (Json.obj N).getObjVal? "closure" = .error "property not found: closure" := by
+    simp only [Json.getObjVal?, Std.TreeMap.Raw.get?_eq_getElem?, hnot "closure" (by simp)]
+    rfl
+  have ho : (Json.obj N).getObj? = .ok N := rfl
+  have hsz' : N.toArray.size = 4 := hsz
+  unfold Draw.UnitSample.ofJson at hD
+  have hnat : ∀ (x : ℕ) c, J.asNat (Lean.toJson x) c = .ok x := fun _ _ => rfl
+  have hm : Array.mapM (fun x => J.asNat x "U2: a drawn unit") #[Lean.toJson h] = .ok #[h] := by
+    rw [Array.mapM_eq_mapM_toList]
+    simp only [List.mapM_cons, List.mapM_nil, hnat]
+    rfl
+  simp only [J.nat, J.arr, J.str, J.get, J.asStr, J.asArr, hl, hp, hk, hu, hc, ho, hsz', bind, Except.bind,
+    Json.getArr?, Json.getStr?, pure, Except.pure, hnat, hm] at hD
+  repeat' split at hD
+  all_goals first
+    | (obtain rfl := Except.ok.inj hD; exact ⟨rfl, rfl, rfl⟩)
+    | cases hD
+
+/-- **The table of a statement set up at the executable's one-unit subset sample**: it claims that unit alone,
+of the sample's population, and its commitments are the public file's rows of that unit. -/
+theorem table_subset_one {n u : ℕ}
+    (h : Stmt.setupHidden tags cf pf coins tables (some (Flock.norm (Verity.Flock.Plain.subset n #[u]))) partition
+      program = .ok st) {t : Table} (hp : Parsed t st) :
+    t.ids = [u] ∧ t.population = n ∧ ∃ pop, HmOut.loadPublic tags st.c pf = .ok pop ∧
+      t.commitments = (pop.digests.extract (u * st.c.ports.size) (u * st.c.ports.size + st.c.ports.size)).toList := by
+  obtain ⟨D, hD, hids, hpop, -⟩ := table_sample h hp
+  obtain ⟨hu, hn, hcl⟩ := ofJson_subset_one hD
+  obtain ⟨pop, D', hl, hD', hcom⟩ := table_commitments h hp
+  obtain rfl := Except.ok.inj (hD.symm.trans hD')
+  refine ⟨by rw [hids, hu], hpop.trans hn, pop, hl, ?_⟩
+  rw [hcom]
+  unfold Draw.UnitSample.proved
+  rw [hcl, hu]
+  simp
 
 end FlockChain
