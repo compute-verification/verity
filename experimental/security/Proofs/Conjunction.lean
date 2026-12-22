@@ -43,6 +43,19 @@ private theorem prior (f : Nat → Round I → List Rounds.Message →
       rw [step] at eq
       rw [ih _ eq (by simp; omega), Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
 
+/-- Appending rounds preserves every earlier message and abort for
+    the same reply function. This says nothing about timing or privacy. -/
+theorem prefix_history {a b : Protocol I} {h m : Rounds.History}
+    {f : Nat → Round I → List Rounds.Message → Except String (Option Rounds.Message)}
+    (prefixRun : a.interact f = .ok h) (wholeRun : (a ++ b).interact f = .ok m) :
+    ∀ j < h.size, m[j]? = h[j]? := by
+  unfold Protocol.interact at prefixRun wholeRun
+  split at prefixRun <;> try contradiction
+  split at wholeRun <;> try contradiction
+  dsimp only at prefixRun wholeRun
+  rw [List.foldlM_append,prefixRun] at wholeRun
+  exact prior f b h m wholeRun
+
 private theorem absent (ids : List Nat) (read : Nat → Option Rounds.Message) (j : Nat)
     (mem : j ∈ ids) (missing : read j = none) : ∀ xs, ids.mapM read ≠ some xs := by
   suffices ids.mapM read = none by simp [this]
@@ -200,7 +213,7 @@ theorem conjuncts {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds
   obtain ⟨xs,args,result⟩ := answered t ran wire other yes
   exact read_true args result
 
-private theorem shape {g a : Protocol I} {v : Party} (ok : g.conjunction v = .ok a) :
+theorem conjunction_shape {g a : Protocol I} {v : Party} (ok : g.conjunction v = .ok a) :
     a = g.unmark ++ [Protocol.allOf v g.outputs] := by
   dsimp only [Protocol.conjunction] at ok
   split at ok <;> try contradiction
@@ -239,7 +252,7 @@ theorem all_true {g a : Protocol I} {p v : Party}
     (yes : (observe eval a p v 0 P t).verdict = some true) :
     ∃ m, Program.play a p t.input t.reply = .ok m ∧
       ∀ i ∈ g.outputs, m[i]? = some (some [true]) := by
-  rw [shape ok] at yes ⊢
+  rw [conjunction_shape ok] at yes ⊢
   obtain ⟨j,m,selected,ran,pos⟩ := positive eval P t yes
   refine ⟨m,ran,?_⟩
   have diff : p ≠ v := by

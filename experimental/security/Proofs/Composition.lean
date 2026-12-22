@@ -9,6 +9,18 @@ namespace Verity.Security
 variable {Run C D I : Type} {runs : List Run} {one : Run → Prop}
   {actual : Run → C} {prohibited : C → Prop} {δ η : Nat}
 
+/-- The exact set condition on the policy. A verifier may implement a
+    stricter check. Usefulness needs a supported choice for each workload. -/
+theorem sufficient_iff {E : Type} (feasible target : C → Prop)
+    (publish : E → D) (claims : C → E → Prop) (allowed : D → Prop) :
+    (∀ c, feasible c → enforced (fun x e => allowed (publish e) ∧ claims x e) c → target c) ↔
+    ∀ d, allowed d → SufficientFor feasible target publish claims d := by
+  constructor
+  · rintro h d ok c e fits rfl holds
+    exact h c fits ⟨e,ok,holds⟩
+  · rintro h c fits ⟨e,ok,holds⟩
+    exact h _ ok c e fits rfl holds
+
 /-- All claims hold on the same run except for the sum of their
     exceptions. In an application use claim i w = Rᵢ (actual w) (evidence w)
     with the same evidence for every i. No independence is needed. -/
