@@ -40,7 +40,9 @@ import Proofs.Flock.Argument.Complete.Setting
 import Proofs.Flock.Argument.Headline
 import Proofs.Flock.Argument.Numbers
 import Proofs.Flock.Argument.Composed
-import Proofs.Flock.Argument.TwoStageRun
+import Proofs.Flock.Argument.TwoStage.Registered
+import Proofs.Flock.Argument.TwoStage.Fibre
+import Proofs.Flock.Argument.TwoStage.Run
 
 /-!
 # Flock at Core's run: the reader's map
@@ -65,6 +67,12 @@ What is proved about the plain Flock argument as Core's rounds run it (`Rounds.P
 * `Headline.lean`: the theorems a reader starts from, below.
 * `TwoStage.lean`: two-stage SPOT over Flock at Core's run, with the instances and their selection as
   hypotheses. `Composed.lean` discharges both from the executable's accepts.
+* `TwoStage/Registered.lean`: Core's run of the registered two-stage protocol against one reply function, what
+  an accepted run of it holds (`accepted_inner`), and what is taken of the registration (`Fits`).
+* `TwoStage/Fibre.lean`: the two-stage prover a reply is at each value of the first challenge's unread bits,
+  and the bound of the registered run's verdict in one such fibre (`two_stage_fibre`).
+* `TwoStage/Run.lean`: the registered run over its own uniform coins, the average of the fibres
+  (`two_stage_run`, `two_stage_run_25`, `two_stage_run_unexplained`).
 
 The headlines, each for a setting `s` with `Session.setting p sample bound = .ok s`:
 
