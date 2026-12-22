@@ -2,6 +2,7 @@ import Proofs.Flock.Argument.Composed
 import Proofs.Flock.Argument.Numbers
 import Proofs.Flock.Argument.Run.Interact
 import evidence.Constructions.Flock.Challenge
+import Proofs.Flock.Claims.Sampling.Wait
 
 /-!
 # Two-stage SPOT over Flock at the registered protocol's run
@@ -1017,20 +1018,6 @@ section Pr
 
 open Classical
 
-/-- A probability over a product is the average of the probabilities over the second part. -/
-theorem pr_prod {α β : Type} [Fintype α] [Fintype β] (p : α × β → Prop) :
-    Claims.Pr p = (∑ a, Claims.Pr fun b => p (a, b)) / Fintype.card α := by
-  rw [Claims.Pr_eq_sum, Fintype.sum_prod_type, Fintype.card_prod]
-  simp only [Claims.Pr_eq_sum, ← Finset.sum_div]
-  rw [Nat.cast_mul, div_div, mul_comm]
-
-theorem pr_const {β : Type} [Fintype β] [Nonempty β] (c : Prop) :
-    Claims.Pr (fun _ : β => c) = if c then 1 else 0 := by
-  have pos : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
-  by_cases h : c
-  · simp [h, Claims.Pr, Claims.prUniform, pos.ne']
-  · simp [h, Claims.Pr, Claims.prUniform]
-
 /-- An event that reads one coordinate of a product has the probability it has over that coordinate. -/
 theorem pr_coord {Q : Type} [Fintype Q] {Ω : Q → Type} [∀ q, Fintype (Ω q)] [∀ q, Nonempty (Ω q)]
     {S : Type} [Fintype S] [Nonempty S] (q : Q) (ev : Ω q → Prop) :
@@ -1041,9 +1028,8 @@ theorem pr_coord {Q : Type} [Fintype Q] {Ω : Q → Type} [∀ q, Fintype (Ω q)
   have : (fun a : Ω q × (((j : {j // j ≠ q}) → Ω j) × S) => ev ((e a).1 q)) = fun a => ev a.1 := by
     funext a
     simp [e, Equiv.piSplitAt]
-  rw [this, pr_prod]
-  simp only [pr_const]
-  rw [Claims.Pr_eq_sum]
+  rw [this]
+  exact Claims.Pr_fst ev
 
 theorem pr_and_const {α : Type} [Fintype α] (p : α → Prop) (c : Prop) :
     Claims.Pr (fun a => p a ∧ c) = if c then Claims.Pr p else 0 := by
@@ -1124,7 +1110,7 @@ theorem pr_glue {s : Setting} {sch : Schedule} (hs : s.schedule = sch) (hp : s.s
     Claims.Pr ev = (∑ φ : Bits (8 * 320 - 1), Claims.Pr fun w : Live s => ev (glue sch s (List.ofFn φ) w)) /
       Fintype.card (Bits (8 * 320 - 1)) := by
   subst hs
-  rw [← FlockComplete.Pr_equiv (Equiv.ofBijective _ (glue_bijective hp hw)) ev, pr_prod]
+  rw [← FlockComplete.Pr_equiv (Equiv.ofBijective _ (glue_bijective hp hw)) ev, Claims.Sampling.Pr_prod_eq_Ex]
   rfl
 
 /-- The glued coins hold the first message they were glued from. -/
@@ -1365,8 +1351,8 @@ theorem run_average (W : Bits (8 * 82 - 4) → Bits (8 * 320 - 1) → Fin (R.tab
       (∑ φ : Bits (8 * 320 - 1), if W x.2 φ x.1 k then fibreProb H reply x.2 φ x.1 k else 0) /
         Fintype.card (Bits (8 * 320 - 1)) :=
     fun x k => flock_pr H reply x.2 accepted x.1 k fun φ => W x.2 φ x.1 k
-  rw [event, pr_prod]
-  simp only [pr_prod (α := Fin 2), inner]
+  rw [event, Claims.Sampling.Pr_prod_eq_Ex]
+  simp only [Claims.Sampling.Pr_prod_eq_Ex (α := Fin 2), Claims.Ex, inner]
   have n16 : R.table.population / 2 = 16 := H.sixteen
   let g : Fin (R.table.population / 2) → Bits (8 * 82 - 4) → Fin 2 → Bits (8 * 320 - 1) → ℝ := fun a ρ k φ =>
     if W ρ φ a k then fibreProb H reply ρ φ a k else 0
