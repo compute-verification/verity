@@ -1,5 +1,6 @@
 import Proofs.Flock.Masked.RepetitionHiding
 import Proofs.Flock.Soundness.Discharge.Composed.Setup
+import Proofs.Flock.Soundness.ZK.Abort
 import Proofs.Flock.Soundness.ZK.Complete
 import Proofs.Flock.Soundness.ZK.PadNonvanishing40
 
@@ -21,9 +22,10 @@ This module builds a reading for every table whose replay of the inner proof's c
   onto the masked messages; its `honest` takes `RowsVanish`, that each of the `nA` rows vanishes at the honest pads.
   `Table.InnerHolds` states only their batch at the table's `γ`.
 * `BatchedReplay.rep_simulated`: the repetition's simulation through `Veil.veil_real_eq`, for a hiding pads code.
-* `Composed.coinedReplay`, `coinedReading`, `coined_rep_simulated`: the executable's table is a `BatchedReplay` at
-  `padEquiv`, `trOf`, the replay's first seven rows and the pads code on the points `p + 1` (`padDom`), which hides;
-  so its repetitions have a reading, given `RowsVanish`.
+* `Composed.coinedReplay`: the executable's table is a `BatchedReplay` at `padEquiv`, `trOf`, the replay's first seven
+  rows and the pads code on the points `p + 1` (`padDom`), which hides. `coined_rows`, `coinedReplay_rowsVanish`: its
+  rows vanish at the honest pads. `coinedReading`, `coined_rep_simulated`: so its repetitions have a reading and are
+  simulated, from the setup's premises. `coined_card_pre` counts its pre-final leaves.
 
 ## What a table must supply
 
@@ -33,10 +35,10 @@ masked claims, the repetition's masked values and its levels ≥ 1 messages, fol
 `ζ` and the prover's `(ρ, σ)`; and its pads columns `Ch`, `Cp` are the monomials of one Reed–Solomon code at the queried
 points. `RowsVanish` is the one hypothesis beyond the table model's own (`ZkParams`, the public region values,
 `InnerHolds`): VEIL's inner relation is on each row, and `InnerHolds` is the single equation `⟨λ, h⟩ = θ`, the rows'
-combination at the table's one `γ`, from which no row's vanishing follows. It is expected to hold of the honest prover
-at `coinedOf`, row by row and by construction: `Composed.innerOf_holds_rep_of` proves that each of the seven rows
-vanishes at the honest pads of a valid witness (at a setup's table and outer coins other than `1`) on the way to the
-batch, as `batch_of_rows`' premise, and states the batch alone; it is not proved here.
+combination at the table's one `γ`, from which no row's vanishing follows. At `coinedOf` it holds row by row, by
+construction (`coinedReplay_rowsVanish`): at a setup's table whose statement has a mask slot, a coin vector whose
+outer zerocheck coins aren't `1`, and a witness satisfying the statement whose registered values are the public ones.
+At an outer coin `1` the honest pads miss the constraint, and the honest prover refuses that coin vector.
 -/
 
 set_option autoImplicit false
@@ -763,5 +765,14 @@ theorem coined_rep_simulated (hwf : StmtWF st) (hS : Tz.S = stmtOf st hwf (regio
         (fun σ => repAlgOf ((coinedOf P Tz st).T c).tab r (((coinedOf P Tz st).T c).tab.sim w0 σ)) :=
   (coinedReading P Tz st c r hwf hS M hdm hc w hw hreg w0).rep_simulated (coinedReplay_hiding P Tz st c r)
     (coinedReplay P Tz st c r).apart
+
+/-- **The pre-final leaves of the executable's table**: level 0's `2^logLen₀` leaves, each repetition's `padN` pads
+leaves and its commitment to `τ`, where at most `2^logLen₀` level-0 positions and at most `padN` pads positions are
+opened. -/
+theorem coined_card_pre (ht : Tz.t ≤ 2 ^ Tz.sch.level₀.logLen) (hN : Zk.Q ≤ padNOf Tz st) :
+    Fintype.card ((coinedOf P Tz st).T c).tab.Pre = 2 ^ Tz.sch.level₀.logLen + 2 * padNOf Tz st + 2 := by
+  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
+  show Tz.t + (2 * Zk.Q + 2) + (2 ^ Tz.sch.level₀.logLen - Tz.t + 2 * (padNOf Tz st - Zk.Q)) = _
+  omega
 
 end FlockSoundness.Discharge.Composed

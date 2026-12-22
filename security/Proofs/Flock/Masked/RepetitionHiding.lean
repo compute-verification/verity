@@ -25,7 +25,7 @@ repetition as such a run takes, and derives the repetition's simulation from VEI
 The table model keeps the verifier's replay of the inner proof's batched constraint abstract (`Table.lam`,
 `Table.theta`), so `real` and `sim` hold only of a table whose replay is the batch of a masked run's rows.
 `RepetitionAtTable` builds the reading for every such table (`BatchedReplay.reading`) and shows the executable's,
-`Composed.coinedOf`, is one (`Composed.coinedReplay`), given that each of the replay's rows vanishes at the honest pads.
+`Composed.coinedOf`, is one (`Composed.coinedReplay`), each of whose rows vanishes at the honest pads.
 
 A reading says nothing of the game: it neither proves nor reduces the two premises of `zkFlock_properties` that tie the
 table model to the masked table game, `Premises.valid` and the honest prover's `realizes`. What it would replace is
