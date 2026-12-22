@@ -192,6 +192,23 @@ and checks the resulting session and both proof frames. The Rust verifier
 generates Flock's internal challenges locally. This tests a plain proof on one
 machine without an independent challenger or a zero-knowledge guarantee.
 
+## The masked profile at Core's rounds
+
+[Zk.lean](Constructions/Flock/Zk.lean) runs the deployed `--zk` verifier through
+the rounds, record and frames of the plain profile. The circuit file is the
+plain one, which already has a mask range. With the same private stage and
+prover:
+
+```sh
+bash evidence/flock/argument.sh --zk "$STAGE" "$FLOCK_CIRCUIT"
+```
+
+The script makes two masked sessions and a plain one for one sample, runs the
+honest session, and checks that each changed message, other coins, another
+sample and a proof of the other profile give a verdict of zero with the
+verifier's reason. It tests the verifier. It does not show that a run hides
+its witness.
+
 ## Accounting protocols on CPU
 
 The [concrete constructions](Constructions/Accounting) reuse the standalone
