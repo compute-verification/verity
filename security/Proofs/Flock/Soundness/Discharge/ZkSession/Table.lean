@@ -3,7 +3,6 @@ module
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Algebraic
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
 public import Proofs.Flock.Soundness.SoundnessPad
-public import Proofs.Flock.Masked.Repetition
 import Mathlib.Combinatorics.Matroid.Init
 import Proofs.Flock.Soundness.Defs
 import Proofs.Flock.Soundness.Game
@@ -19,8 +18,8 @@ masked algebraic phase and the masked level 0 (`repMaskedZK`: every message mask
 **`table_sound_pad_zk`.** For every prover strategy, the verifier accepts a `--zk` table while no family of witness
 lanes within the padded radius of the committed table packs a witness satisfying the statement (`CommittedPad`) with
 probability at most `padLinkError + (padRepError + εInner)²`: `table_sound_pad`'s bound with each rep's term increased by
-the inner proof's `εInner = (N + 3)/|F| + (1 − δ)^q`. Per rep it is VEIL's `Veil.Flock.repZK_sound`: `veil_sound` with
-Flock's coupling `mask_coupled` (the masked rep against the clear one) followed by `rep_sound_pad`.
+the inner proof's `εInner = (N + 3)/|F| + (1 − δ)^q`. Per rep it is `zk_compose` (the inner proof), whose coupling
+premise is `repMaskedZK_couple` (the masked rep against the clear one) followed by `rep_sound_pad`.
 -/
 
 @[expose] public section
@@ -50,6 +49,27 @@ noncomputable def tablePadZK (A : Arith F K) {np e : ℕ} (P : Pads0 np e) (PA :
   let C₀ ← recv (Oracle F)
   let pts ← draw (Fin 2 → Fin mPts → F)
   tableAfterZK A P PA tr dom nP q pos S sch hm t c₀ ptLocal mPts C₀ pts
+
+/-- **A `--zk` rep is sound**: from a doomed start over the padded witnesses, the rep (pads commitment, masked phase,
+inner proof) accepts with probability at most `padRepError + εInner`. -/
+theorem rep_sound_pad_zk (A : Arith F K) (hA : A.Correct) (S : Statement) (sch : Schedule)
+    (hshape : 2 ≤ sch.levels.length ∧ (sch.levels.headD default).lanes = sch.k0 ∧
+      sch.m - 7 = sch.k0 + (sch.levels.headD default).logCols ∧
+        levelsChained sch.levels sch.ext = true)
+    (hmsch : sch.m = S.m) (hm : 13 ≤ S.m) (t : ℕ) (hpad : PadOK sch.level₀ t) (c₀ : F)
+    (e r mPts : ℕ) (C : Oracle F) (extra : List (Claim F S.m))
+    (hextra : extra.length = 2 * S.regions.length)
+    (hdoom : RepDoomedW A S sch (padWits A sch t c₀ C) extra)
+    {np : ℕ} (P : Pads0 np e) (PA : PadsA np) (tr : Triple np) {N : ℕ} (dom : Fin N ↪ F) (nP q : ℕ) [NeZero (np + nP)]
+    (pos : F → Fin N) (hpos : ∀ D : Finset (Fin N), prCoin (fun x => pos x ∈ D) ≤ (D.card : ℝ≥0∞) / N)
+    (δ : ℝ≥0) (hL : np + nP ≤ N)
+    (hδ : δ ≤ Code.relativeUniqueDecodingRadius (ReedSolomon.code dom (np + nP) : Set (Fin N → F))) :
+    value (· = true) (repZK dom np nP q pos tr (repMaskedZK A P PA tr S sch hm t c₀ r C extra)) ≤
+      ENNReal.ofReal (padRepError sch (S.shape mPts) t e) + εInner N F q δ := by
+  have := hA.charTwo
+  exact zk_compose dom np nP q pos hpos tr δ hL hδ _ _ fun h htr =>
+    (repMaskedZK_couple A hA P PA tr S sch hm t c₀ r C extra h htr).trans
+      (rep_sound_pad A hA S sch hshape hmsch hm t hpad c₀ e r mPts C extra hextra hdoom)
 
 /-- **A `--zk` table after its commitment**: whatever level-0 commitment `C` the prover sent, the rest of the table
 (link points, both reps) accepts while `C` is not `CommittedPad` with probability at most
@@ -90,8 +110,8 @@ theorem tableAfterZK_sound (A : Arith F K) (hA : A.Correct)
       (link_sound_pad A hA S sch t hpad c₀ ptLocal mPts C hC hlay) fun pts hpts => ?_).trans ?_
     · rw [not_not] at hpts
       rw [value_bind_ret]
-      have hrep := fun r => Veil.Flock.repZK_sound A hA S sch hshape hmsch hm t hpad c₀ e r mPts C _
-        (extraClaims_length S ptLocal mPts pts) hpts P PA tr ⟨N, dom, nP, q, pos⟩ δ ⟨hpos, hL, hδ⟩
+      have hrep := fun r => rep_sound_pad_zk A hA S sch hshape hmsch hm t hpad c₀ e r mPts C _
+        (extraClaims_length S ptLocal mPts pts) hpts P PA tr dom nP q pos hpos δ hL hδ
       calc value (fun acc : Bool × Bool =>
               (acc.1 && acc.2, C).1 = true ∧ ¬ CommittedPad A S sch t c₀ (acc.1 && acc.2, C).2)
               ((repZK dom np nP q pos tr (repMaskedZK A P PA tr S sch hm t c₀ 0 C (extraClaims S ptLocal mPts pts))).interleave

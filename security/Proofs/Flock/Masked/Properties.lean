@@ -1,9 +1,10 @@
-import Proofs.Flock.Masked.CircuitRelation
+import Proofs.Flock.Masked.KnowledgeSound
+import Proofs.Flock.Masked.Repetition
 import Proofs.Flock.Masked.HashedLeaves
 import Proofs.Flock.Chain.Path
 
 /-!
-# `zk_flock = veil(mask(flock), inner)` for one Flock table: complete, knowledge sound and SHVZK
+# `zk_flock = veil(mask(flock), inner)` for one Flock table, and its three properties
 
 ## The object
 
@@ -15,47 +16,45 @@ import Proofs.Flock.Chain.Path
   and `τ`'s commitment, the openings after the last coin). The three properties below are stated for this one game,
   with one prover type, `Strategy (maskedTable A Hs T)`, and one relation, the lowered circuit statement's `Holds`.
 
-## The theorem
+## The properties
 
-`FlockChain.Masked.zkFlock_secure`, for an honest prover `prover : Witness T.S.m → Tp → Strategy (maskedTable A Hs T)` run
-on the witness a circuit witness compiles to (`toWit`):
+For the game `maskedTable A Hs T` and the table's statement `T.S`, with one prover type `Strategy (maskedTable A Hs T)`:
 
-* **Complete**, within `ηc`, at every tape of the prover.
-* **Knowledge sound** (`knowledge_sound_circuit`), within `ε_c⁻(σ) + K·adv₀(σ) + 2^{logLen₀}/(e·K)` for `K ≥ 1` reruns.
-* **SHVZK** (`shvzk`), within `2·nPre·δ₁` in total variation at every coin vector of the honest verifier (`Cv`, read
-  as the game's coins by `coins`). The transcript is the play's `Path`: every message and coin. The simulator reads
-  the coin vector and a fixed dummy witness `z₀`, draws `ViewModel.sim` (the model's `Hm96.simOut`) and reads the
-  transcript off it (`ViewModel.read`).
+* **Knowledge sound** (`rerun_sound`, `knowledge_sound`): for the named extractor (`answer` on `runs ≥ 1` reruns),
+  within `knowledgeError = ε_c⁻(σ) + runs·adv₀(σ) + 2^{logLen₀}/(e·runs)`, for any relation a map carries the
+  witnesses of `T.S` into. It rests on `A.Correct` alone.
+* **Complete** (`HonestProver.complete`) within `ηc`, for an honest prover given as a `HonestProver`.
+* **SHVZK** (`transcript_statClose`, `shvzk`) within `2·nPre·δ₁` in total variation at every coin vector of the honest
+  verifier (`Cv`, read as the game's coins by `coins`). The transcript is the play's `Path`: every message and coin.
+  The simulator is named (`ViewModel.simulator`): it reads the coin vector and a fixed dummy witness, draws
+  `ViewModel.sim` (the model's `Hm96.simOut`) and reads the transcript off it.
 
-## What it rests on
+`zkFlock_properties` is the three together.
 
-Knowledge soundness: `A.Correct`, the layout and port conditions of the circuit relation, and a decoder meeting
-`DecodesPadded`. Nothing else.
+## What completeness and zero knowledge rest on
 
-Completeness and zero knowledge are about an honest prover, and the tree holds none as a strategy of this game. The
-theorem takes one, with a **view model** for the game (`ViewModel`: at each coin vector one masked table of
-`FlockSoundness.ZK`, its hashed leaves, the guarded messages it sent, whether the prover refuses nothing, and the
-reading of a transcript off the prover's output), and these premises:
+They are about an honest prover, and the tree holds none as a strategy of this game. Completeness takes one as a
+`HonestProver`, whose two proof fields (accepted on every coin vector it does not refuse; refused with probability at
+most `ηc`) carry the whole claim. Zero knowledge takes a **view model** for the game (`ViewModel`: at each coin vector
+one masked table of `FlockSoundness.ZK`, its hashed leaves, the guarded messages it sent, whether the prover refuses
+nothing, and the reading of a transcript off the prover's output), and:
 
-* `hcomp`: a circuit witness compiles to a witness of the table's statement.
-* `ViewModel.Valid`: the model's own conditions at every coin vector, which `Hm96.out_close` reads: `τ`'s commitment is
-  an hm96 leaf, hm96 hides at `δ₁` per leaf, the sent messages' checks passed, the table's parameter conditions and the
-  honest pads' constraint hold where the prover refuses nothing, a valid witness's region claims send the public
+* `ViewModel.Valid`: the model's own conditions at every coin vector, which `Hm96.out_close` reads: `τ`'s commitment
+  is an hm96 leaf, hm96 hides at `δ₁` per leaf, the sent messages' checks passed, the table's parameter conditions and
+  the honest pads' constraint hold where the prover refuses nothing, a valid witness's region claims send the public
   values, and at most `nPre` pre-final leaves.
 * `ViewModel.Realizes`: **the refinement**, the one premise that ties the model to the game: on a valid witness and at
   every coin vector, the honest transcript's law is the reading of the model's real output.
-* `hacc`, `hrefuse`: the honest prover is accepted on every coin vector it does not refuse (`admitted`), and a play's
-  coins are refused with probability at most `ηc`.
 
 ## What the verifier learns
 
 By `Hm96.out_close` behind `shvzk`, up to `2·nPre·δ₁`: the public region values, whether the coins are refused (a
 function of the coins), and nothing else of the witness. The masked values `v + h` are fresh uniform values
 (`Table.masked_hides`). A pads tree shows its opened columns `(C_h[k], C_μ[k])`, where `C_h[k]` is uniform (the code's
-padding reaches every vector at the opened positions) and `C_μ[k] = (Code(Y)_k − C_h[k])/β` is fixed by the check; its
-other leaves are hm96 leaves, each within `δ₁` of a leaf of a fresh value. The inner argument's `ρ, σ` and `Y` are
-uniform (the sacrificed triple and `μ`), and `τ = (⟨λ, Y₁⟩ − θ)/β` is fixed by the batched constraint the verifier
-replays. At `β = 0` the prover sends no `Y`.
+padding reaches every vector at the opened positions) and `C_μ[k] = (Code(Y)_k − C_h[k])/β` is fixed by the check;
+its other leaves are hm96 leaves, each within `δ₁` of a leaf of a fresh value. The inner argument's `ρ, σ` and `Y`
+are uniform (the sacrificed triple and `μ`), and `τ = (⟨λ, Y₁⟩ − θ)/β` is fixed by the batched constraint the
+verifier replays. At `β = 0` the prover sends no `Y`.
 -/
 
 set_option autoImplicit false
@@ -157,71 +156,56 @@ def Realizes {Tp : Type} [Fintype Tp] [Nonempty Tp] (coins : Cv → Coins g) (ho
 
 end ViewModel
 
-/-- **SHVZK of a game with a valid view model its honest prover realizes**, within `2·nPre·δ₁` at every coin vector
-of the honest verifier. The simulator reads the coin vector and the dummy witness `w0`. -/
-theorem shvzk {g : Game α} (Mo : ViewModel g Cv F K Wit Salt B Dg Hi VL Cc) (valid : Wit → Prop) (δ₁ : ℝ≥0∞)
-    (nPre : ℕ) (hV : Mo.Valid valid δ₁ nPre) {Tp : Type} [Fintype Tp] [Nonempty Tp] (coins : Cv → Coins g)
-    (honest : Wit → Tp → Strategy g) (hreal : Mo.Realizes coins honest valid) (w0 : Wit)
-    (efficient : (Unit × Cv → PMF (Path g)) → Prop)
-    (heff : efficient fun xc => (Mo.sim w0 xc.2).map (Mo.read xc.2)) :
-    Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => valid w) (fun _ w x => honest w x) coins
-      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) efficient (StatClose (2 * nPre * δ₁)) :=
-  shvzk_of_views g valid honest coins Mo.real (Mo.sim w0) Mo.read _ hreal (fun c w hw => Mo.close hV c w hw w0)
-    efficient heff
+/-- **The simulator**: given the honest verifier's coin vector, the model's simulated view on the dummy witness `w0`,
+read as a transcript. It reads no witness of the statement. -/
+noncomputable def ViewModel.simulator {g : Game α} (Mo : ViewModel g Cv F K Wit Salt B Dg Hi VL Cc) (w0 : Wit)
+    (xc : Unit × Cv) : PMF (Path g) :=
+  (Mo.sim w0 xc.2).map (Mo.read xc.2)
 
-/-! ## The summary -/
+/-- **The honest transcript is within `2·nPre·δ₁` of the simulator's**, at every coin vector of the honest verifier
+and every valid witness, for a valid view model the honest prover realizes. -/
+theorem transcript_statClose {g : Game α} (Mo : ViewModel g Cv F K Wit Salt B Dg Hi VL Cc) {valid : Wit → Prop}
+    {δ₁ : ℝ≥0∞} {nPre : ℕ} (hV : Mo.Valid valid δ₁ nPre) {Tp : Type} [Fintype Tp] [Nonempty Tp]
+    (coins : Cv → Coins g) (prover : Wit → Tp → Strategy g) (hreal : Mo.Realizes coins prover valid) (w0 : Wit)
+    (c : Cv) (w : Wit) (hw : valid w) :
+    StatClose (2 * nPre * δ₁) ((PMF.uniformOfFintype Tp).map fun x => path g (prover w x) (coins c))
+      (Mo.simulator w0 ((), c)) := by
+  rw [hreal c w hw]
+  exact (Mo.close hV c w hw w0).map _
+
+/-- **SHVZK of a game with a valid view model its honest prover realizes**, as `Verity.Security.SHVZK`, for the named
+simulator. -/
+theorem shvzk {g : Game α} (Mo : ViewModel g Cv F K Wit Salt B Dg Hi VL Cc) {valid : Wit → Prop} {δ₁ : ℝ≥0∞}
+    {nPre : ℕ} (hV : Mo.Valid valid δ₁ nPre) {Tp : Type} [Fintype Tp] [Nonempty Tp] (coins : Cv → Coins g)
+    (prover : Wit → Tp → Strategy g) (hreal : Mo.Realizes coins prover valid) (w0 : Wit) :
+    Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => valid w) (fun _ w x => prover w x) coins
+      (fun σ c _ => path g σ c) (PMF.uniformOfFintype Tp) (· = Mo.simulator w0) (StatClose (2 * nPre * δ₁)) :=
+  shvzk_of_views g valid prover coins Mo.real (Mo.sim w0) Mo.read _ hreal (fun c w hw => Mo.close hV c w hw w0) _ rfl
+
+/-! ## The three together -/
 
 variable {mPts : ℕ} {D Sl : Type} [Inhabited D] [Inhabited Sl]
-variable {C : Boolean.Circuit} {n : ℕ} {P : Partition C n} {Blind : Type} {width : ℕ}
 
 open Classical in
-/-- **`zk_flock` for one Flock table is complete, knowledge sound and SHVZK for the circuit relation.** One game,
-`maskedTable A Hs T`; one relation, the lowered circuit statement's `Holds`; the honest prover `prover` on the witness a
-circuit witness compiles to.
-
-* Complete within `ηc` at every tape, from `hacc` and `hrefuse`.
-* Knowledge sound with exactly `runs ≥ 1` reruns, within `ε_c⁻(σ) + runs·adv₀(σ) + 2^{logLen₀}/(e·runs)`.
-* SHVZK on the play's `Path` within `2·nPre·δ₁` in total variation at every coin vector of the honest verifier, from
-  the view model `Mo`, its conditions `hV` and the refinement `hreal`. -/
-theorem zkFlock_secure (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts)
-    (L : Layout T.S P) (Q : PortGates C Blind width) (commit : Security.Commitment Blind width)
-    (hC : CommitComputed Q commit) (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs)
-    (dec : Oracle F → List (Message F T.sch.k0 T.sch.level₀.logCols)) (hdec : DecodesPadded A T dec)
-    {Tp : Type} [Fintype Tp] [Nonempty Tp] (prover : Witness T.S.m → Tp → Strategy (maskedTable A Hs T))
-    (toWit : (statement Q commit).Witness → Witness T.S.m)
-    (hcomp : ∀ w, (statement Q commit).Holds BoolOp.eval w → T.S.Satisfies (toWit w))
-    (admitted : Coins (maskedTable A Hs T) → Prop) (ηc : ℝ)
-    (hacc : ∀ z, T.S.Satisfies z → ∀ x c, admitted c →
-      ((play (maskedTable A Hs T) (prover z x) c).getD 0 dfltOutZC).accepted = true)
-    (hrefuse : ∀ z, T.S.Satisfies z → ∀ x, mean (fun t : Tape (maskedTable A Hs T) (prover z x) =>
-      ind (fun c => ¬ admitted c) (embed (maskedTable A Hs T) (prover z x) t)) ≤ ηc)
-    (Mo : ViewModel (maskedTable A Hs T) Cv F K (Witness T.S.m) Salt B Dg Hi VL Cc) (δ₁ : ℝ≥0∞) (nPre : ℕ)
+/-- **`zk_flock` for one Flock table: knowledge sound, complete and SHVZK**, for the table's statement `T.S`, one game
+and one prover type. Knowledge soundness needs `A.Correct` alone. Completeness is the honest prover `H`'s. SHVZK is
+for the same honest prover, from the view model `Mo`, its conditions `hV` and the refinement `hreal`. -/
+theorem zkFlock_properties (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts) (runs : ℕ)
+    (hK : 1 ≤ runs) {Tp : Type} [Fintype Tp] [Nonempty Tp] {ηc : ℝ}
+    (H : HonestProver (maskedTable A Hs T) (Witness T.S.m) Tp T.S.Satisfies
+      (fun outs => (outs.getD 0 dfltOutZC).accepted = true) ηc)
+    (Mo : ViewModel (maskedTable A Hs T) Cv F K (Witness T.S.m) Salt B Dg Hi VL Cc) {δ₁ : ℝ≥0∞} {nPre : ℕ}
     (hV : Mo.Valid T.S.Satisfies δ₁ nPre) (coins : Cv → Coins (maskedTable A Hs T))
-    (hreal : Mo.Realizes coins prover T.S.Satisfies) (z₀ : Witness T.S.m)
-    (efficient : (Unit × Cv → PMF (Path (maskedTable A Hs T))) → Prop)
-    (heff : efficient fun xc => (Mo.sim z₀ xc.2).map (Mo.read xc.2)) (runs : ℕ) (hK : 1 ≤ runs) :
-    Security.Complete (fun (_ : Unit) w => (statement Q commit).Holds BoolOp.eval w)
-        (fun _ w x => prover (toWit w) x) id (fun σ c _ => play (maskedTable A Hs T) σ c)
-        (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-        (fun _ w ev => ∀ x, mean (fun t : Tape (maskedTable A Hs T) (prover (toWit w) x) =>
-          ind ev (x, embed (maskedTable A Hs T) (prover (toWit w) x) t)) ≤ ηc) ∧
-      Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (maskedTable A Hs T))
-        (Seed := Fin runs → Coins (maskedTable A Hs T))
-        (fun _ w => (statement Q commit).Holds BoolOp.eval w) id
-        (fun σ c _ => play (maskedTable A Hs T) σ c)
-        (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-        (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = runs)
-        (fun σ _ ev => mean (fun r : Tape (maskedTable A Hs T) σ × (Fin runs → Tape (maskedTable A Hs T) σ) =>
-            ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
-          epsSZ A Hs T [] [] (σ.1 0) σ.2 +
-            (runs * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * runs))) ∧
-      Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => (statement Q commit).Holds BoolOp.eval w)
-        (fun _ w x => prover (toWit w) x) coins (fun σ c _ => path (maskedTable A Hs T) σ c)
-        (PMF.uniformOfFintype Tp) efficient (StatClose (2 * nPre * δ₁)) :=
-  ⟨complete_of_admitted _ _ (fun w x => prover (toWit w) x) _ admitted ηc (fun w hw => hacc _ (hcomp w hw))
-      (fun w hw => hrefuse _ (hcomp w hw)),
-    knowledge_sound_circuit A hA Hs T L Q commit hC hpub hout dec hdec _ id (fun _ h => h) runs hK,
-    shvzk_of_views _ _ (fun w x => prover (toWit w) x) coins (fun c w => Mo.real c (toWit w)) (Mo.sim z₀) Mo.read _
-      (fun c w hw => hreal c _ (hcomp w hw)) (fun c w hw => Mo.close hV c _ (hcomp w hw) z₀) efficient heff⟩
+    (hreal : Mo.Realizes coins H.prover T.S.Satisfies) (z₀ : Witness T.S.m) :
+    RerunSound (maskedTable A Hs T) (fun outs => (outs.getD 0 dfltOutZC).accepted = true) T.S.Satisfies
+        (answer A Hs T id) runs (knowledgeError A Hs T runs) ∧
+      Security.Complete (fun (_ : Unit) z => T.S.Satisfies z) (fun _ z x => H.prover z x) id
+        (fun σ c _ => play (maskedTable A Hs T) σ c) (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
+        (fun _ z ev => ∀ x, mean (fun t : Tape (maskedTable A Hs T) (H.prover z x) =>
+          ind ev (x, embed (maskedTable A Hs T) (H.prover z x) t)) ≤ ηc) ∧
+      Security.SHVZK (Dist := PMF) (fun (_ : Unit) z => T.S.Satisfies z) (fun _ z x => H.prover z x) coins
+        (fun σ c _ => path (maskedTable A Hs T) σ c) (PMF.uniformOfFintype Tp) (· = Mo.simulator z₀)
+        (StatClose (2 * nPre * δ₁)) :=
+  ⟨rerun_sound A hA Hs T _ id (fun _ h => h) runs hK, H.complete, shvzk Mo hV coins H.prover hreal z₀⟩
 
 end FlockChain.Masked
