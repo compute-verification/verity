@@ -306,4 +306,86 @@ theorem port_needed (w : Fin 4) (i : Fin 2) : pass.passed (carry w i) := by
 
 example : (2-(0+1)) * 4 + (0+1) * (2^0 * (2*2+1)^0) = 5 := rfl
 
+/-! Numbers. Four stores of two bits, two addresses, one reply wire. -/
+
+abbrev World := (Fin 2 → Fin 2) × Unit
+
+def code (w : World) : Fin 4 := ⟨(w.1 0).val + 2*(w.1 1).val,by omega⟩
+
+def store (s : Fin 4) : World := (fun i => if s.val.testBit i.val then 1 else 0,())
+
+def stores : List World := (List.finRange 4).map store
+
+theorem stores_unique : stores.Nodup := by
+  have back : ∀ s, code (store s) = s := by decide
+  exact List.pairwise_map.mpr ((List.nodup_finRange 4).imp fun ne eq =>
+    ne ((back _).symm.trans ((congrArg code eq).trans (back _))))
+
+theorem coded {p : Placement circuit Device} (release deadline : Nat)
+    (enters : release ≤ p.tick (wire 0)) (at_ : p.device (wire 0) = .port) (wires : Fin 1 → circuit.Gate) :
+    (⟨.port,release,deadline,0,(· = wire 0),wires⟩ : Read p 1).Released
+      (fun (w : World) i => inputs (code w) i) where
+  enters := by rintro g rfl; exact ⟨rfl,at_,enters⟩
+  common := by rintro u v i g rfl; rfl
+  fixed := by
+    intro w i g _ no
+    match g with
+    | ⟨0,_⟩ => exact (no rfl).elim
+    | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ => rfl
+
+/-- The port answers alone within two ticks. The one wire it drives in time is the address. -/
+def alone : Read late 1 := ⟨.port,0,1,0,(· = wire 0),fun _ => wire 0⟩
+
+theorem alone_hardware : alone.Hardware keeps (· = .port) apart
+    (fun (w : World) i => inputs (code w) i) (fun _ => (Fin.elim0 : Bits 0)) where
+  legal := keeps_legal
+  signal := late_delayed
+  due := fun _ => (by decide : late.tick (wire 0) + apart .port .port < 2)
+  fresh := coded 0 1 (Nat.le_refl _) rfl _
+  reach := far alone rfl (Nat.le_refl _)
+  coins := by
+    intro u v _ g _ here _ no
+    match g with
+    | ⟨0,_⟩ => exact (no rfl).elim
+    | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ => cases here
+
+/-- **Out of reach.** The helper holds the store one tick away and the
+    deadline leaves two ticks. Whatever the pass, the replies and the
+    check, at most six of the eight pairs of a store and a fresh address
+    pass. -/
+theorem out_of_reach (pass : World → Fin 2 → Prop) (decode : Rounds.Message → Fin 2)
+    (pack : Bits 1 → Rounds.Message)
+    (attested : Attested pass decode alone eval (fun (w : World) i => inputs (code w) i) pack) :
+    hits (stores.flatMap fun w => (List.finRange 2).map (Prod.mk w)) (fun z => pass z.1 z.2) ≤ 6 := by
+  have bound := timed_storage pass alone_hardware attested stores_unique 0 fun _ _ _ _ _ _ => rfl
+  change _ ≤ (1+1-(0+1)) * stores.length + (0+1) * (2^((keeps.resident (· = .port) 0).length +
+    keeps.delivered (· = .port) ⟨0,2⟩ + 0 + 1) * ((1+1)*2+1)^0) at bound
+  rw [nothing keeps ⟨0,2⟩ (keeps_away _) keeps_out] at bound
+  exact bound
+
+/-- **In reach.** One more tick before the deadline and the helper must
+    be charged. Its two store bits enter the count, which then allows
+    all eight pairs: 4 + 2^3 = 12. -/
+def helped : Read late 1 := read 0 2
+
+theorem helped_hardware : helped.Hardware keeps (fun _ => True) apart
+    (fun (w : World) i => inputs (code w) i) (fun w j => (code w).val.testBit j.val : World → Bits 2) where
+  legal := keeps_legal
+  signal := late_delayed
+  due := fun _ => (by decide : late.tick (wire 3) + apart .helper .port < 3)
+  fresh := coded 0 2 (Nat.le_refl _) rfl _
+  reach := fun _ _ => trivial
+  coins := by
+    intro u v same g input _ _ no
+    match g with
+    | ⟨0,_⟩ => exact (no rfl).elim
+    | ⟨1,_⟩ => exact congrFun same 0
+    | ⟨2,_⟩ => exact congrFun same 1
+    | ⟨3,_⟩ => cases input
+
+theorem helper_in_reach : helped.near apart .helper :=
+  (by decide : 0 - 0 + apart .port .helper + apart .helper .port < 2 + 0 + 1)
+
+example : (1+1-(0+1)) * 4 + (0+1) * (2^(0+0+2+1) * ((1+1)*2+1)^0) = 12 := rfl
+
 end Verity.Example.Reach

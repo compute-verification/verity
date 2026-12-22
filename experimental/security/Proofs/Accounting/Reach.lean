@@ -172,50 +172,38 @@ end PoUS
 
 namespace Accounting
 open Properties
-open Rounds (Inputs Message)
+open Rounds (Party Inputs Message)
 
 section
-variable {I : Inputs} {S A Y X : Type} {n m qn c r : Nat} {p : Placement C L}
+variable {X : Type} {m qn c r : Nat} {p : Placement C L}
 
-/-- How the runs of a pass meet the hardware, at one probe. A world is a
-    store and a second target. Address i goes to the probe. -/
-structure Attested (P : Pass I A Y S) (t : (Fin (m+1) → Fin qn) × X → Fin (m+1) → RunInputs I n)
-    (probe : Fin P.count) (decode : Message → Fin qn) (R : PoUS.Read p r)
-    (eval : ∀ {k}, Op k → Bits k → Bool) (x : (Fin (m+1) → Fin qn) × X → Fin (m+1) → C.Trace)
-    (pack : Bits r → Message) : Prop where
-  /-- The attester holds the world's store and its check passes only on
-      the word stored at the released address. -/
-  checked : ∀ w i s q b y, (t w i).input 0 P.stored = some s →
-    (t w i).input (3*probe.val+1) (P.address probe) = some q →
-    (t w i).input (3*probe.val+3) (P.measurement probe) = some y →
-    P.timely probe y [P.encode s,q,b] = true → decode b = w.1 i
-  /-- The port: on a passed run the prover's reply is what the reply wires carried. -/
-  port : ∀ w i, P.passed (t w i) →
-    (t w i).reply (3*probe.val+2) = some (pack fun j => C.evaluate eval (x w i) (R.wires j))
+/-- How passes meet the hardware. A world is a store and a second target,
+    and `pass w i` is the verdict when address i is released. -/
+structure Attested (pass : (Fin (m+1) → Fin qn) × X → Fin (m+1) → Prop)
+    (decode : Message → Fin qn) (R : PoUS.Read p r) (eval : ∀ {k}, Op k → Bits k → Bool)
+    (x : (Fin (m+1) → Fin qn) × X → Fin (m+1) → C.Trace) (pack : Bits r → Message) : Prop where
+  /-- On a passed run the reply wires carry the world's stored word: the
+      attester checked the reply it read at its port against that store. -/
+  carried : ∀ w i, pass w i → decode (pack fun j => C.evaluate eval (x w i) (R.wires j)) = w.1 i
 
-variable (P : Pass I A Y S) (t : (Fin (m+1) → Fin qn) × X → Fin (m+1) → RunInputs I n)
-  {probe : Fin P.count} {decode : Message → Fin qn} {R : PoUS.Read p r} {run : Pebbling p}
+variable (pass : (Fin (m+1) → Fin qn) × X → Fin (m+1) → Prop)
+  {decode : Message → Fin qn} {R : PoUS.Read p r} {run : Pebbling p}
   {devices : L → Prop} {delay : L → L → Nat} {eval : ∀ {k}, Op k → Bits k → Bool}
   {x : (Fin (m+1) → Fin qn) × X → Fin (m+1) → C.Trace}
   {side : (Fin (m+1) → Fin qn) × X → Bits c} {pack : Bits r → Message}
-  (hardware : R.Hardware run devices delay x side) (attested : Attested P t probe decode R eval x pack)
+  (hardware : R.Hardware run devices delay x side) (attested : Attested pass decode R eval x pack)
 
 open Classical in
-/-- Core's pass table for one world: which addresses the pass accepts. -/
+/-- Core's pass table for one world: which addresses pass. -/
 noncomputable def outcome (w : (Fin (m+1) → Fin qn) × X) (i : Fin (m+1)) : Bool :=
-  decide (P.passed (t w i))
+  decide (pass w i)
 
 include attested in
-/-- On a passed run the reply wires carry the stored word. -/
 private theorem read_off (w : (Fin (m+1) → Fin qn) × X) (i : Fin (m+1))
-    (ok : outcome P t w i = true) :
+    (ok : outcome pass w i = true) :
     decode (pack fun j => C.evaluate eval (x w i) (R.wires j)) = w.1 i := by
   classical
-  have yes := of_decide_eq_true ok
-  obtain ⟨_,s,hs,each⟩ := (P.passed_iff (t w i)).mp yes
-  obtain ⟨q,b,y,hq,hb,hy,good⟩ := each probe
-  cases Option.some.inj ((attested.port w i yes).symm.trans hb)
-  exact attested.checked w i s q _ y hs hq hy good
+  exact attested.carried w i (of_decide_eq_true ok)
 
 include hardware attested in
 /-- **What a pass establishes.** Among the stores that pass at all but e
@@ -223,66 +211,122 @@ include hardware attested in
     is a function of values the charged devices held or received. Which
     gates hold them, and whether anything else read them, is not fixed. -/
 theorem timed_recovery (e : Nat) :
-    ∃ code : {w // PoUS.high e (outcome P t w) = true} → Fin (((m+1)*qn+1)^e),
+    ∃ code : {w // PoUS.high e (outcome pass w) = true} → Fin (((m+1)*qn+1)^e),
       (fun w => (R.record run devices eval x side w.val,code w)) ⟶[∞,0] (fun w => w.val.1) :=
-  Storage.recovery (W := {w // PoUS.high e (outcome P t w) = true})
+  Storage.recovery (W := {w // PoUS.high e (outcome pass w) = true})
     (fun w => R.record run devices eval x side w.val)
     (fun w i => decode (pack fun j => C.evaluate eval (x w.val i) (R.wires j))) (fun w => w.val.1)
-    (fun w => outcome P t w.val)
+    (fun w => outcome pass w.val)
     (fun u v same => by
       have replies := R.fixed hardware eval same
       funext i
       exact congrArg (fun f => decode (pack (f i))) replies)
-    (fun w i ok => read_off P t attested w.val i ok)
+    (fun w i ok => read_off pass attested w.val i ok)
     (fun w => of_decide_eq_true w.property)
 
 variable {worlds : List ((Fin (m+1) → Fin qn) × X)} (unique : worlds.Nodup)
-  (target : ∀ u v, (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
-    u.1 = v.1 → u.2 = v.2)
 
-include hardware attested unique target in
+include hardware attested unique in
 /-- **How many.** Stores that pass at all but e addresses are few: at
     most 2^k times the corrections, where k counts what the charged
     devices held when the window opened, what was delivered to them in
-    the window, c bits of their other inputs and one reply. Other probes
-    and other parties are part of the run. -/
-theorem timed_high (e : Nat) :
-    worlds.countP (PoUS.high e ∘ outcome P t) ≤
+    the window, c bits of their other inputs and one reply. The second
+    target need only follow from the replies and the store among such
+    stores. Other probes and other parties are part of the run. -/
+theorem timed_high (e : Nat)
+    (target : ∀ u v, PoUS.high e (outcome pass u) = true → PoUS.high e (outcome pass v) = true →
+      (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
+      u.1 = v.1 → u.2 = v.2) :
+    worlds.countP (PoUS.high e ∘ outcome pass) ≤
       2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) *
         ((m+1)*qn+1)^e :=
   Storage.space worlds unique (fun w i j => C.evaluate eval (x w i) (R.wires j))
-    (fun f i => decode (pack (f i))) _ e (read_off P t attested)
+    (fun f i => decode (pack (f i))) _ e (read_off pass attested)
     ((R.replies hardware eval).restrict fun _ _ => trivial)
-    (fun u v _ _ same => target u v fun i j => congrFun (congrFun same i) j)
+    (fun u v hu hv same => target u v hu hv fun i j => congrFun (congrFun same i) j)
 
-include hardware attested unique target in
+include hardware attested unique in
 /-- **Timed storage.** Count every store and every fresh address at one
     probe, rejections included. -/
-theorem timed_storage (e : Nat) :
-    hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w))
-      (fun z => P.passed (t z.1 z.2)) ≤
+theorem timed_storage (e : Nat)
+    (target : ∀ u v, PoUS.high e (outcome pass u) = true → PoUS.high e (outcome pass v) = true →
+      (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
+      u.1 = v.1 → u.2 = v.2) :
+    hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w)) (fun z => pass z.1 z.2) ≤
       (m+1-(e+1)) * worlds.length + (e+1) *
         (2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) *
           ((m+1)*qn+1)^e) := by
-  rw [hits.count _ (fun z => outcome P t z.1 z.2) (fun z => by simp [outcome])]
+  rw [hits.count _ (fun z => outcome pass z.1 z.2) (fun z => by simp [outcome])]
   exact Nat.le_trans (Storage.one_read worlds _ e) (Nat.add_le_add_left (Nat.mul_le_mul_left _
-    (timed_high P t hardware attested unique target e)) _)
+    (timed_high pass hardware attested unique e target)) _)
 
-include hardware attested unique target in
+include hardware attested unique in
 /-- If every listed store passes at every address, the stores number at
     most 2^k. For all stores of n bits this is n ≤ s + b + c + r. -/
-theorem timed_required (all : ∀ w ∈ worlds, ∀ i, P.passed (t w i)) :
+theorem timed_required
+    (target : ∀ u v, (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
+      u.1 = v.1 → u.2 = v.2)
+    (all : ∀ w ∈ worlds, ∀ i, pass w i) :
     worlds.length ≤
       2^((run.resident devices R.window.lower).length + run.delivered devices R.window + c + r) := by
   classical
-  have high := timed_high P t hardware attested unique target 0
-  have every : worlds.countP (PoUS.high 0 ∘ outcome P t) = worlds.length := by
+  have high := timed_high pass hardware attested unique 0 fun u v _ _ => target u v
+  have every : worlds.countP (PoUS.high 0 ∘ outcome pass) = worlds.length := by
     rw [List.countP_eq_length]
     intro w mem
-    have full : (List.finRange (m+1)).countP (outcome P t w) = m+1 := by
+    have full : (List.finRange (m+1)).countP (outcome pass w) = m+1 := by
       rw [List.countP_eq_length.mpr fun i _ => by simp [outcome,all w mem i],List.length_finRange]
     simp [PoUS.high,full]
   simpa [every] using high
+
+end
+
+section
+variable {I : Inputs} {S A Y X : Type} {n m qn r : Nat} {p : Placement C L}
+  (P : Pass I A Y S) (t : (Fin (m+1) → Fin qn) × X → Fin (m+1) → RunInputs I n)
+  (probe : Fin P.count) {decode : Message → Fin qn} {R : PoUS.Read p r}
+  {eval : ∀ {k}, Op k → Bits k → Bool} {x : (Fin (m+1) → Fin qn) × X → Fin (m+1) → C.Trace}
+  {pack : Bits r → Message}
+
+/-- The pass alone, with the attester's own store. Its check passes only
+    on the word of the world's store at the released address, and on a
+    passed run the prover's reply is what the reply wires carried. -/
+theorem attested_store
+    (checked : ∀ w i s q b y, (t w i).input 0 P.stored = some s →
+      (t w i).input (3*probe.val+1) (P.address probe) = some q →
+      (t w i).input (3*probe.val+3) (P.measurement probe) = some y →
+      P.timely probe y [P.encode s,q,b] = true → decode b = w.1 i)
+    (port : ∀ w i, P.passed (t w i) →
+      (t w i).reply (3*probe.val+2) = some (pack fun j => C.evaluate eval (x w i) (R.wires j))) :
+    Attested (fun w i => P.passed (t w i)) decode R eval x pack where
+  carried w i yes := by
+    obtain ⟨_,s,hs,each⟩ := (P.passed_iff (t w i)).mp yes
+    obtain ⟨q,b,y,hq,hb,hy,good⟩ := each probe
+    cases Option.some.inj ((port w i yes).symm.trans hb)
+    exact checked w i s q _ y hs hq hy good
+
+/-- The pass as a child of a period. Its check reads the store out of
+    the period's declaration: whenever it passes on a declaration d, the
+    reply is the word at the released address of the store the world
+    declares. The same d is what registration, PoUB and PoUW read. -/
+theorem attested_declared {v : Party} {a b proof : Rounds.Protocol I} {policy : Message → Bool}
+    {accounting : List (Rounds.Protocol I)} {k : Nat}
+    (built : Rounds.checks v a policy proof accounting = .ok b)
+    (member : (Rounds.components v policy proof accounting)[k]? = some P.child)
+    (declared : ∀ w i d q bits y, P.timely probe y [d,q,bits] = true →
+      (t w i).input (Rounds.route a (Rounds.components v policy proof accounting) k
+        (3*probe.val+3)) (P.measurement probe) = some y → decode bits = w.1 i)
+    (port : ∀ w i bits, (t w i).reply (Rounds.route a (Rounds.components v policy proof accounting) k
+        (3*probe.val+2)) = some bits →
+      bits = pack fun j => C.evaluate eval (x w i) (R.wires j)) :
+    Attested (fun w i => ∃ h, Program.play b P.prover (t w i).input (t w i).reply = .ok h ∧
+      h[Rounds.route a (Rounds.components v policy proof accounting) k (3*P.count+2)]?.join =
+        some [true]) decode R eval x pack where
+  carried w i := by
+    rintro ⟨h,ran,yes⟩
+    obtain ⟨d,q,bits,y,_,_,hb,hy,good⟩ := P.reads_in_checks (t w i) built member ran yes probe
+    rw [← port w i bits hb]
+    exact declared w i d q bits y good hy
 
 end
 
