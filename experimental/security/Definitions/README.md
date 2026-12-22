@@ -10,7 +10,7 @@ Start with [Goals](Goals.lean). Fix the feasible set $\mathcal H$, the permitted
 
 $$\mathcal E=\{C\mid \exists e,\;\forall i,\;R_i(C,e)\}.$$
 
-If $\mathcal H\cap\mathcal E\cap\mathcal C_-=\varnothing$, the sum of the individual error bounds suffices. [Finite](Finite.lean) counts every run, including aborts. Exclusion and the individual bounds are premises.
+The policy is one of the relations. [SufficientFor](Composition.lean) fixes a target and asks whether all feasible computations compatible with a given message and the remaining relations lie inside it. Taking the target to be the complement of $\mathcal C_-$ recovers exclusion when this holds for every allowed message. The [period theorem](../README.md#composition) explains which errors to count. [Finite](Finite.lean) counts every run, including aborts.
 
 ## What ran?
 

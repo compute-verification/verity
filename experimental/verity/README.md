@@ -18,7 +18,9 @@ Each round specifies five things.
 
 A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function simply returns the fresh bits it was given.
 
-[Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. Children share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict. `followedBy` keeps both periods' outputs.
+[Composition](protocols/Composition.lean) changes the list and its indices. `connect` takes labelled outputs and plugs them into the next protocol's input positions. `interleave` takes one turn from each child, preserves its order and rewrites its references. `followedBy` runs one child after the other and keeps both sets of outputs. Both forms share only the input positions supplied by the parent. `conjunction` consumes verifier outputs and labels the combined verdict.
+
+The [padded schedule](../evidence/Examples/Rounds/Declaration.lean) uses `a.followedBy b 1` so both repetitions read the same declaration at position zero. The verifier derives which checks are required from that message. Each challenge selects only real blocks. An unused repetition still occupies its rounds and the verifier checks the filler.
 
 The [routing lemmas](../security/Proofs/Routing.lean) follow a child round through these transformations. Its party, function and private request stay the same. The executable indexes the schedule once. Lean proves this lookup agrees with finding the child and round in the list.
 

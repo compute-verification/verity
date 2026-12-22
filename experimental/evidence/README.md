@@ -8,6 +8,24 @@ The [agreement proof](Examples/Agreement.lean) follows a positive decision throu
 
 [What follows for the actual circuit?](Examples/Accounting.lean) If one program reproduces the replies, `accounting` locates their bits at outputs of its unrolled circuit. Given two successful continuations with the same earlier inputs and send schedule, `bothSteps` recovers a whole tile and `bothPositions` recovers the sketch table. Each theorem needs both choices of its own challenge. The [four-salt example](../security/Proofs/WORK.md#one-tile-across-four-salts) shows when output bits imply a gate count. Commitments here expose their values. Clock and link observations are supplied by the experiment. Run `bash check.sh --accounting` to check these proofs.
 
+## One schedule for different declarations
+
+The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds for two repetitions. The prover declares four chains of copy gates and their outputs. Each chain starts at zero. The test target is at least three locally correct chains, with sampling error at most 7/8. The example reveals the values so the sampling calculation can be checked directly.
+
+Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
+
+| Chain lengths | Positive pairs out of 32 in the hardest case | Required checks | Positive outcomes out of 1,024 |
+|---|---:|---|---:|
+| 4, 4, 4, 4 | 28 | One repetition and a checked filler | 896 |
+| 2, 2, 4, 8 | 29 | Two fresh repetitions | 841 |
+| 2, 2, 8, 8 | 30 | Policy refuses the layout | 0 |
+
+The first row counts $28\cdot32$. In the second row, reusing the first challenges would give $29\cdot32=928$ instead of $29^2$. In the third, even $30^2=900$ exceeds the limit of 896.
+
+**What if the partition is private?** Knowing that there are twenty gates leaves both $(8,4,4,4)$ and $(8,8,2,2)$ possible. The former gives $29^2=841$, the latter $30^2=900$. To use two repetitions, it would suffice to prove that at most 29 pairs can go undetected for the partition used by the sampler. This example computes that bound from the disclosed lengths. A fixed schedule alone can still reveal which replies are filler.
+
+`bash check.sh --rounds` enumerates all 256 layouts and runs the three examples above. The [prefix lemma](../security/Proofs/Conjunction.lean) preserves earlier replies for the same response function. The [uniform bound](Proofs/Examples/Declaration.lean) applies the [counting lemma](../security/Proofs/Finite.lean) across histories with different declarations. It assumes the first bound and, when required, a second bound after every successful first transcript. These checks concern sampling on the declaration. Privacy and resource claims about the actual computation remain separate.
+
 ## Exchange examples and integration checks
 
 The remaining examples on this page use [Exchange](legacy/README.md) or standalone components. The [two-frame Flock protocol](legacy/Constructions/Flock/Protocol.lean), its [properties](legacy/Constructions/Flock/Properties.lean) and [proofs](legacy/Constructions/Flock/Proofs.lean) are one concrete choice.
