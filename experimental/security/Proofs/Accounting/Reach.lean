@@ -279,6 +279,30 @@ theorem timed_required
     simp [PoUS.high,full]
   simpa [every] using high
 
+include hardware attested unique in
+/-- **Resident bits.** Take 2^B stores and one fresh address each. If
+    passes miss at most e addresses a store on average, then B is at
+    most the bits resident on the charged devices when the window opens,
+    plus the deliveries to them in the window, their c other input
+    bits, one reply of r bits and a bits to name e corrections. With
+    `timed_space` the deliveries are at most the link's rate times the
+    window. -/
+theorem resident_bits {B a e : Nat} (stores : worlds.length = 2^B) (few : e < m+1)
+    (often : (m+1-e) * worlds.length ≤
+      hits (worlds.flatMap fun w => (List.finRange (m+1)).map (Prod.mk w)) (fun z => pass z.1 z.2))
+    (codes : (e+1) * ((m+1)*qn+1)^e ≤ 2^a)
+    (target : ∀ u v, PoUS.high e (outcome pass u) = true → PoUS.high e (outcome pass v) = true →
+      (∀ i j, C.evaluate eval (x u i) (R.wires j) = C.evaluate eval (x v i) (R.wires j)) →
+      u.1 = v.1 → u.2 = v.2) :
+    B ≤ (run.resident devices R.window.lower).length + run.delivered devices R.window + c + r + a := by
+  have bound := Nat.le_trans often (timed_storage pass hardware attested unique e target)
+  rw [show m+1-e = (m+1-(e+1)) + 1 by omega,Nat.add_mul,Nat.one_mul] at bound
+  have size := Nat.le_of_add_le_add_left bound
+  rw [stores,Nat.mul_left_comm] at size
+  have all := Nat.le_trans size (Nat.mul_le_mul_left _ codes)
+  rw [← Nat.pow_add] at all
+  exact (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp all
+
 end
 
 section
@@ -369,6 +393,33 @@ theorem timed_reads {I : Inputs} {S A Y W : Type} {n k : Nat} (P : Pass I A Y S)
   obtain ⟨w,_,at_⟩ := List.mem_flatMap.mp mem
   obtain ⟨ι,inside,rfl⟩ := List.mem_map.mp at_
   exact causal w ι (Storage.mem_vectors.mp inside) (of_decide_eq_true yes)
+
+/-- **Causality of the pass.** If runs that share their first j+1
+    addresses agree on everything before probe j's check ends, each
+    probe has one outcome per choice of the addresses so far, and a
+    passed run passes all of them. -/
+theorem probes_of_agree {I : Inputs} {S A Y W : Type} {n k : Nat} (P : Pass I A Y S)
+    (t : W → List (Fin k) → RunInputs I n)
+    (agree : ∀ w (ι κ : List (Fin k)) j, ι.take (j+1) = κ.take (j+1) →
+      Agree (3*j+4) (t w ι).input (t w κ).input (t w ι).reply (t w κ).reply) :
+    ∃ ok : W → List (Fin k) → Fin k → Bool,
+      (∀ w ι j (h : j < ι.length), ok w (ι.take j) ι[j] = true ↔ P.probed (t w ι) j) ∧
+      ∀ w ι, ι.length = P.count → P.passed (t w ι) →
+        ∀ j (h : j < ι.length), ok w (ι.take j) ι[j] = true := by
+  classical
+  let ok := fun w (b : List (Fin k)) (i : Fin k) =>
+    decide (∃ ι : List (Fin k), ι.take (b.length+1) = b ++ [i] ∧ P.probed (t w ι) b.length)
+  have spec (w) (ι : List (Fin k)) (j) (h : j < ι.length) :
+      ok w (ι.take j) ι[j] = true ↔ P.probed (t w ι) j := by
+    have size : (ι.take j).length = j := by simp; omega
+    simp only [ok,decide_eq_true_eq,size]
+    constructor
+    · rintro ⟨κ,same,yes⟩
+      refine P.probed_of_agree (agree w κ ι j ?_) yes
+      rw [same,List.take_succ_eq_append_getElem h]
+    · exact fun yes => ⟨ι,List.take_succ_eq_append_getElem h,yes⟩
+  refine ⟨ok,spec,fun w ι size yes j h => (spec w ι j h).mpr ?_⟩
+  exact P.probed_of_passed yes ⟨j,size ▸ h⟩
 
 /-- **Several probes on one machine.** One placed circuit and one
     schedule serve the whole pass. Each probe has its own read, after each

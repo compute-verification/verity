@@ -388,4 +388,10 @@ theorem helper_in_reach : helped.near apart .helper :=
 
 example : (1+1-(0+1)) * 4 + (0+1) * (2^(0+0+2+1) * ((1+1)*2+1)^0) = 12 := rfl
 
+/-! `resident_bits` for eight words of eight bits, B = 64 and r = 8. With
+    no missed address the corrections cost nothing. With one they cost 13
+    bits: the address and the word of the miss. -/
+example : (0+1) * (8*256+1)^0 ≤ 2^0 := by decide
+example : (1+1) * (8*256+1)^1 ≤ 2^13 := by decide
+
 end Verity.Example.Reach

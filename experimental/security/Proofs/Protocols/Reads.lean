@@ -343,6 +343,29 @@ theorem passed_congr (t u : RunInputs I n) (store : t.input 0 P.stored = u.input
   have same (i : Fin P.count) := probes i
   simp only [same]
 
+/-- The check of probe i passed on this run. -/
+def probed (t : RunInputs I n) (i : Nat) : Prop :=
+  ∃ (h : i < P.count) (s : S) (q r : Message) (y : Y), t.input 0 P.stored = some s ∧
+    t.input (3*i+1) (P.address ⟨i,h⟩) = some q ∧ t.reply (3*i+2) = some r ∧
+    t.input (3*i+3) (P.measurement ⟨i,h⟩) = some y ∧ P.timely ⟨i,h⟩ y [P.encode s,q,r] = true
+
+theorem probed_of_passed {t : RunInputs I n} (yes : P.passed t) (i : Fin P.count) :
+    P.probed t i.val := by
+  obtain ⟨_,s,hs,each⟩ := (P.passed_iff t).mp yes
+  obtain ⟨q,r,y,h⟩ := each i
+  exact ⟨i.isLt,s,q,r,y,hs,h⟩
+
+/-- A probe's outcome is fixed once its measurement is in. Later
+    addresses, replies and measurements cannot change it. -/
+theorem probed_of_agree {t u : RunInputs I n} {i : Nat}
+    (same : Agree (3*i+4) t.input u.input t.reply u.reply) : P.probed t i → P.probed u i := by
+  rintro ⟨h,s,q,r,y,hs,hq,hr,hy,ok⟩
+  refine ⟨h,s,q,r,y,?_,?_,?_,?_,ok⟩
+  · rw [← (same 0 (by omega)).2 P.stored]; exact hs
+  · rw [← (same (3*i+1) (by omega)).2 (P.address ⟨i,h⟩)]; exact hq
+  · rw [← (same (3*i+2) (by omega)).1]; exact hr
+  · rw [← (same (3*i+3) (by omega)).2 (P.measurement ⟨i,h⟩)]; exact hy
+
 /-- The rounds a parent composes: `pous` alone, reading its store at input zero. -/
 def child : Protocol I :=
   Rounds.pous P.prover P.attester P.verifier P.count P.witness P.address P.measurement P.read P.timely
