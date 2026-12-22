@@ -4,33 +4,24 @@ abbrev Party := String
 abbrev Inputs := Party → Type
 abbrev Message := List Bool
 abbrev History := Array (Option Message)
-abbrev Response := List Message → Option Message
 
-/-- A party's private input and random tape are fixed before interaction. -/
-abbrev Computation (I T : Inputs) (p : Party) := I p → T p → Response
-
-/-- Each input names an earlier round. The party receives every listed
-    message at this round, even when the function ignores its contents. -/
-structure Round (F : Party → Type) where
+/-- Each invocation gets one private input and the listed earlier messages.
+    Reading a message also releases it, even if the function ignores it. -/
+structure Round (I : Inputs) where
   party : Party
   inputs : List Nat
-  function : F party
+  function : I party → List Message → Option Message
   output : Bool := false
 
-abbrev Protocol (I T : Inputs) := List (Round (Computation I T))
-abbrev Local := Round (fun _ => Response)
+abbrev Protocol (I : Inputs) := List (Round I)
 
-variable {I T : Inputs}
+variable {I : Inputs}
 
-/-- After partial application, only the listed messages remain to be supplied. -/
-def Round.bind (r : Round (Computation I T)) (x : I r.party) (t : T r.party) : Local :=
-  ⟨r.party, r.inputs, r.function x t, r.output⟩
+def Round.eval (r : Round I) (x : I r.party) (read : Nat → Option Message) : Option Message := do
+  r.function x (← r.inputs.mapM read)
 
-def Round.eval (r : Local) (read : Nat → Option Message) : Option Message := do
-  r.function (← r.inputs.mapM read)
-
-theorem Round.eval_eq (r : Local) {f g : Nat → Option Message}
-    (h : ∀ i ∈ r.inputs, f i = g i) : r.eval f = r.eval g := by
+theorem Round.eval_eq (r : Round I) (x : I r.party) {f g : Nat → Option Message}
+    (h : ∀ i ∈ r.inputs, f i = g i) : r.eval x f = r.eval x g := by
   have same : r.inputs.mapM f = r.inputs.mapM g := by
     generalize r.inputs = l at h ⊢
     induction l with
@@ -40,53 +31,50 @@ theorem Round.eval_eq (r : Local) {f g : Nat → Option Message}
       rw [List.mapM_cons, List.mapM_cons, h.1, ih h.2]
   simp only [eval, same]
 
-def Round.reindex {F} (r : Round F) (f : Nat → Nat) : Round F :=
+def Round.reindex (r : Round I) (f : Nat → Nat) : Round I :=
   {r with inputs := r.inputs.map f}
 
-theorem Round.bind_reindex (r : Round (Computation I T)) (x : I r.party) (t : T r.party)
-    (f : Nat → Nat) : (r.reindex f).bind x t = (r.bind x t).reindex f := rfl
-
-theorem Round.eval_reindex (r : Local) (f : Nat → Nat)
+theorem Round.eval_reindex (r : Round I) (x : I r.party) (f : Nat → Nat)
     {before after : Nat → Option Message}
     (h : ∀ i ∈ r.inputs, after (f i) = before i) :
-    (r.reindex f).eval after = r.eval before := by
+    (r.reindex f).eval x after = r.eval x before := by
   simpa only [eval, reindex, List.mapM_map] using
-    (r.eval_eq (f := after ∘ f) (g := before) h)
+    (r.eval_eq x (f := after ∘ f) (g := before) h)
 
 namespace Protocol
 
 /-- In an open protocol the first n positions are inputs supplied by its parent. -/
-def valid {F} (g : List (Round F)) (n := 0) : Bool :=
+def valid (g : Protocol I) (n := 0) : Bool :=
   g.zipIdx.all fun (r,i) => r.inputs.all (· < n+i)
 
-def outputs (g : Protocol I T) :=
+def outputs (g : Protocol I) :=
   g.zipIdx.filterMap fun (r,i) => if r.output then some i else none
 
-/-- Specialize one party's algorithm. Global indices still identify messages. -/
-def project (g : Protocol I T) (p : Party) (x : I p) (t : T p) : List (Local × Nat) :=
+/-- Project without supplying any private data. Keep the original message indices. -/
+def project (g : Protocol I) (p : Party) : List (Round (fun _ => I p) × Nat) :=
   g.zipIdx.filterMap fun (r,i) =>
-    if h : r.party = p then some (r.bind (h.symm ▸ x) (h.symm ▸ t), i) else none
+    if h : r.party = p then some (⟨p,r.inputs,h ▸ r.function,r.output⟩,i) else none
 
-/-- Before computing round i, p remembers earlier inputs and its own results.
-    Include the inputs to i itself if p acts there. -/
-def known (g : Protocol I T) (p : Party) (i : Nat) : List Nat :=
-  (g.zipIdx.flatMap fun (r,j) =>
-    if r.party != p then [] else
+/-- Messages released to p through round i, including earlier local results. -/
+def known (g : Protocol I) (p : Party) (i : Nat) : List Nat :=
+  ((g.project p).flatMap fun (r,j) =>
     if j < i then r.inputs ++ [j] else if j == i then r.inputs else []).eraseDups
 
-private def execute (steps : List Local) : Except String History := do
-  unless valid steps do throw "input must precede its use"
+/-- Reference simulation only. Each party supplies one value per projected
+    round. Consume a slot even on abort, so later inputs never shift. -/
+def run (g : Protocol I) (supply : ∀ p, List (I p)) : Except String History := do
+  unless g.valid do throw "input must precede its use"
+  let mut remaining := supply
   let mut h : History := #[]
-  for r in steps do
-    h := h.push (r.eval fun i => h[i]?.join)
+  for r in g do
+    let x :: rest := remaining r.party | throw s!"missing private input for {r.party}"
+    remaining := fun p => if e : r.party = p then e ▸ rest else remaining p
+    h := h.push (r.eval x fun i => h[i]?.join)
+  unless g.all (fun r => (remaining r.party).isEmpty) do throw "unused private input"
   return h
 
-/-- Only the reference harness holds every party's data. -/
-def run (g : Protocol I T) (x : ∀ p, I p) (t : ∀ p, T p) : Except String History :=
-  execute (g.map fun r => r.bind (x r.party) (t r.party))
-
-def results (g : Protocol I T) (x : ∀ p, I p) (t : ∀ p, T p) : Except String (List (Option Message)) := do
-  let h ← g.run x t
+def results (g : Protocol I) (supply : ∀ p, List (I p)) : Except String (List (Option Message)) := do
+  let h ← g.run supply
   return g.outputs.map fun i => h[i]?.join
 
 end Protocol

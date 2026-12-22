@@ -1,79 +1,84 @@
 # A protocol as a list of rounds
 
-This prototype sits alongside [the existing implementation](../verity/README.md).
-Start with [Round.lean](Round.lean), then read [the protocols](Protocols.lean).
-The four-party [example](Examples/Period.lean) combines them for one matrix product.
+Start with [Round.lean](Round.lean), then read [the protocols](Protocols.lean)
+and the [four-party example](Examples/Period.lean). This prototype sits
+alongside the [existing implementation](../verity/README.md).
 
-A round says **who computes, which earlier messages they receive, what they
-compute, and whether the result is an output**. A protocol is a list of
-these rounds. A position in the list is the message's index.
+A round names a party, lists earlier messages, computes a message and
+marks whether the result is an output. Its position in the list is the
+message's index.
 
-## What does a party run?
+## One private input per round
 
-`g.project p x t` selects party `p` and supplies its private input `x` and
-random tape `t` once. Each remaining function takes only its listed messages.
-The tape can be a record of random choices. For example, the verifier in
-[the matrix example](Examples/Matrix.lean) has the registration as input
-and four choices on its tape. The prover has its own data and no access
-to that tape.
+`g.project p` selects the rounds of party `p`. When each round runs, its
+function receives two arguments.
 
-| Round | Party | Messages received | Result |
-| --- | --- | --- | --- |
-| 0 | Prover | — | Commitments to the inputs and outputs of stage-one blocks |
-| 1 | Verifier | 0 | Stage-one challenge |
-| 2 | Prover | 1 | Commitments for the stage-two blocks in the sample |
-| 3 | Verifier | 2 | Stage-two challenge |
-| 4 | Prover | 1, 3 | First proof frame |
-| 5 | Prover | 1, 3 | Second proof frame |
-| 6 | Verifier | 4, 5, 0, 1, 2, 3 | Verdict |
+```python
+message = round.function(private_input, earlier_messages)
+```
 
-Both challenges can be chosen before the first round. The verifier must
-receive message 2 before releasing the second challenge to the prover.
-Listing 2 as an input to round 3 expresses this order even though the
-challenge function ignores the contents of 2.
+The private input is whatever this invocation needs. A prover can supply
+the same witness twice. A verifier can supply a fresh random string.
+A memory attester can supply the elapsed time of a read that just finished.
+A round with no private data can take the unit value.
 
-A party remembers inputs and results from its earlier rounds across all
-children. `known` lists those indices. If another protocol already gave
-the prover the second challenge, restricting the inputs to round 2 would
-give no protection against an arbitrary prover.
+For example, in two-stage SPOT with [Flock's two proof frames](Examples/Matrix.lean),
+the verifier receives a commitment before issuing each challenge. The
+challenge function ignores the commitment's contents. Its presence in
+the input list still fixes the order of disclosure.
+
+| Round | Party | Messages received | Private input | Result |
+| --- | --- | --- | --- | --- |
+| 0 | Prover | — | Witness | Commitments to stage-one inputs and outputs |
+| 1 | Verifier | 0 | Random bits | Stage-one challenge |
+| 2 | Prover | 1 | Witness | Commitments to stage-two inputs and outputs within the first sample |
+| 3 | Verifier | 2 | Random bits | Stage-two challenge |
+| 4 | Prover | 1, 3 | Witness | First proof frame |
+| 5 | Prover | 1, 3 | Witness | Second proof frame |
+| 6 | Verifier | 4, 5, 0, 1, 2, 3 | — | Verdict |
+
+A party can remember messages from any of its earlier rounds, including
+other protocols. `known` lists the indices released to it and its prior
+results. If another protocol already disclosed the second challenge,
+restricting the inputs to round 2 would give no protection against an
+arbitrary prover.
 
 ## Composition
 
-* `precompose` selects each child's private input and tape from its parent's
-  data for that same party. Two copies of the same protocol use the same
-  coins by default. To run them with separate coins, the parent can give
-  one copy the first part of its tape and the other copy the second part.
-* `connect` supplies the parent's labelled results as the child's first
-  inputs. The parent can give SPOT and PoUW one common declaration this way.
-* `interleave` takes the next round of each child in turn. It checks local
-  references before assigning global indices. Each child retains its own
-  order. The parent chooses which inputs to share.
-* `conjunction` removes output labels and appends a verifier round that
-  reads the previous verdicts. It requires verifier-owned outputs.
-  `followedBy` instead keeps both periods' outputs.
+* `connect` supplies one protocol's labelled results as the next protocol's
+  first inputs. SPOT and PoUW can read the same declaration this way.
+* `interleave` takes one turn per child, preserving each child's order
+  and renumbering the message references. Lean proves that a round given
+  the same private value and corresponding messages computes the same result.
+* `conjunction` removes verifier output labels and appends a verifier round
+  that reads those results and computes their conjunction. `followedBy`
+  keeps each period's outputs.
 
-An absent result propagates through the rounds that need it. Independent
-rounds can still finish. A verdict of zero is a completed result.
+[Recursion](Recursion.lean) replaces verifier reads of prover replies with
+reads of commitments. It requires a proof that each intermediate verifier
+round forwards exactly the challenge supplied to that round. The final
+check uses the actual challenge messages from the transcript. The outer
+argument supplies the openings. The [nested example](Examples/Composition.lean)
+checks that substituting a different outer bit for an inner opening fails.
 
-Lean proves that renumbering rounds commutes with binding their private
-inputs and tapes. It also proves that running a child after `precompose`
-equals running it directly on the selected inputs and coins. This holds
-for the entire execution and for each party’s projected algorithm.
+## What the examples check
 
-[Recursion](Recursion.lean) replaces the verifier's reads of prover replies
-with reads of commitments. It requires a proof that, for a fixed tape,
-each intermediate verifier function ignores both the private input and
-the contents of prior messages. During replay, the verifier recomputes
-those challenges from the same tape and compares them with the transcript.
-[The nested example](Examples/Composition.lean) uses separate inner and
-outer bits and checks what happens when replay swaps them.
+The reference simulator takes one list of private values per participating
+party, in the order of that party's projected rounds. Only the current
+value reaches a round. An abort propagates through dependent rounds.
+Each still occupies its place in the list so independent rounds receive
+the intended inputs. A verdict of zero is a completed result.
 
-The caller supplies the tapes. Their distribution and independence are
-separate security assumptions. The two-period example supplies recorded
-measurements for each period. It does not model live inputs arriving
-during a period.
+The four-party example uses the same `weave` operation to interleave
+rounds and recorded inputs. This matters because wrapping SPOT changes
+the order of SPOT and PoUW challenges. The example also checks that
+delaying the second memory read leaves the entire earlier transcript
+unchanged.
 
-## Checks
+The proof frames and openings are transparent. The clock readings and
+network observations are recorded inputs. Authentic measurements, fresh
+randomness, consistency of repeated private values and the security of
+the supplied argument are separate obligations.
 
 With Lean 4.34.0, run from `experimental/`.
 
@@ -82,18 +87,6 @@ bash rounds/check.sh --core
 bash rounds/check.sh
 ```
 
-The first command needs only this folder. The second adds the repository's
-matrix arithmetic, row encoding, Flock frame codec, memory checks and network
-report. Both run the Lean checks and replay the new modules with `leanchecker`.
-
-The example uses a fixed two-by-two circuit. The declaration carries the
-eight operand rows and four output rows. SPOT selects a dot product, then
-one of its two multiply-add steps. PoUW separately samples a Pearl+ tile.
-The verifier and memory attester compare the registered rows. The checks
-include late and missing data, an abort partway through the proof, and two
-successive periods.
-
-The frames carry clear bytes and the test argument discloses its openings.
-The timings and network observations are fixture inputs. These checks
-exercise composition. They establish neither Flock soundness nor privacy
-nor a measured resource bound.
+The first command needs only this folder. The second adds matrix arithmetic,
+row encoding, the Flock frame codec, memory checks and the network report.
+Both replay the new modules with `leanchecker`.

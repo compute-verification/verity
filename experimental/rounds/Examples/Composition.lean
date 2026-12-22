@@ -2,92 +2,77 @@ import rounds.Recursion
 
 namespace Rounds.Examples
 abbrev Data : Inputs := fun _ => Message
-abbrev Coin : Inputs := fun _ => Bool
-abbrev BitProtocol := Protocol Data Coin
-private def empty : ∀ p, Data p := fun _ => []
+abbrev BitProtocol := Protocol Data
 
-private def copy (p : Party) (i : Nat) : Round (Computation Data Coin) :=
-  ⟨p, [i], fun _ _ xs => xs.head?, true⟩
+private def copy (p : Party) (i : Nat) : Round Data :=
+  ⟨p,[i],fun _ xs => xs.head?,true⟩
 
 private def branch (p : Party) : BitProtocol :=
-  [challenge p [] List.singleton, copy "V" 0]
+  [challenge p [] some, copy "V" 0]
 
--- A shorter child finishes first. Local inputs follow their original producers.
+-- Interleaving renumbers messages, including those of unequal length children.
 #guard
-  let other : BitProtocol := [challenge "B" [] List.singleton, {(copy "B" 0) with output := false}, copy "V" 1]
+  let other : BitProtocol := [challenge "B" [] some, {copy "B" 0 with output := false}, copy "V" 1]
   (interleave [branch "A",other]).toOption.any fun g =>
     g.map (·.inputs) == [[],[],[0],[1],[3]] && g.outputs == [2,4] &&
     (g.conjunction "V").toOption.any fun q =>
-      q.outputs == [5] && (q.results empty (· == "A")).toOption == some [some [false]]
+      let supply := fun (p : Party) => if p == "A" then [[true]]
+        else if p == "B" then [[false],[]] else [[],[],[]]
+      q.outputs == [5] && (q.results supply).toOption == some [some [false]]
 
--- Receiving a message the function ignores still fixes the time of disclosure.
 private def prior : BitProtocol :=
-  [⟨"P",[],fun x _ _ => some x,false⟩,challenge "V" [0] List.singleton,copy "V" 1]
-#guard (prior.project "V" [] false).map (fun (r,i) => (i,r.inputs)) == [(1,[0]),(2,[1])]
+  [⟨"P",[],fun x _ => some x,false⟩,challenge "V" [0] some,copy "V" 1]
+#guard (prior.project "V").map (fun (r,i) => (i,r.inputs)) == [(1,[0]),(2,[1])]
 #guard !(interleave [prior, [copy "P" 0]]).toOption.isSome
-#guard !Protocol.valid [copy "P" 1, challenge "V" [] List.singleton]
+#guard !Protocol.valid [copy "P" 1,challenge "V" [] some]
 #guard !(prior.connect 2 [copy "P" 0]).toOption.isSome
 #guard !(prior.conjunction "A").toOption.isSome
 #guard !(period "V" (source "P" id) (fun _ _ => true) [copy "V" 0] [[]]).toOption.isSome
+#guard !(prior.run fun _ => []).toOption.isSome
+#guard !(prior.run fun _ => [[],[]]).toOption.isSome
 
--- Duplicating the same code duplicates its *choice* of tape.
+-- The same code accepts distinct inputs or a repeated value.
 #guard
   (interleave [branch "P",branch "P"]).toOption.any fun g =>
-    (g.results empty (fun _ => true)).toOption == some [some [true],some [true]]
+    [false,true].all fun a => [false,true].all fun b =>
+      let supply := fun (p : Party) => if p == "P" then [[a],[b]] else [[],[]]
+      (g.results supply).toOption == some [some [a],some [b]]
 
--- A parent can share the private input and select different coins.
-private def usingCoin (g : BitProtocol) (select : Bool × Bool → Bool) :
-    Protocol Data (fun _ => Bool × Bool) :=
-  g.precompose (fun _ => id) (fun _ => select)
-
-#guard
-  let a := usingCoin (branch "P") Prod.fst
-  let b := usingCoin (branch "P") Prod.snd
-  (interleave [a,b]).toOption.any fun g =>
-    [false,true].all fun x => [false,true].all fun y =>
-      (g.results empty (fun _ => (x,y))).toOption == some [some [x],some [y]]
-
--- Both prover rounds can use the same private coin. The verifier's
--- two challenges come from its own tape. Use transparent messages here.
-private def randomized : Protocol Data (fun _ => Bool × Bool) :=
-  pouw "P" "V" (fun t => [t.1]) (fun t => [t.2])
-    (fun x t _ => some (t.1 :: x))
-    (fun x t _ _ => some (t.1 :: x))
+-- Supply the same private bit again for opening. An inconsistent opening
+-- changes the verdict even though both rounds ran normally.
+private def work : BitProtocol :=
+  pouw "P" "V" some (fun x _ => some x) (fun x _ _ => some x)
     (fun _ xs => xs[2]? == xs[4]?)
 
 #guard
-  ((source "P" id).connect 1 randomized).toOption.any fun g =>
-    [false,true].all fun c => [false,true].all fun s => [false,true].all fun q =>
-      let x := fun (p : Party) => [p == "P"]
-      let t := fun (p : Party) => if p == "P" then (c,false) else (s,q)
-      (g.run x t).toOption ==
-        some #[some [true],some [s],some [c,true],some [q],some [c,true],some [true]]
+  ((source "P" id).connect 1 work).toOption.any fun g =>
+    [false,true].all fun c => [false,true].all fun d =>
+      let supply := fun (p : Party) => if p == "P" then [[],[c],[d]] else [[true],[false],[]]
+      (g.run supply).toOption == some #[some [],some [true],some [c],some [false],some [d],some [c == d]]
 
-private def aborting : BitProtocol :=
-  [⟨"P",[],fun _ _ _ => none,false⟩,challenge "V" [0] List.singleton,copy "V" 1]
+-- An abort blocks descendants. The same party's next independent round
+-- still gets its own input.
 #guard
-  (interleave [aborting, branch "A"]).toOption.any fun g =>
+  let g : BitProtocol := [⟨"P",[],fun _ _ => none,false⟩,challenge "V" [0] some,
+    challenge "V" [] some,copy "V" 1,copy "V" 2]
+  let supply := fun (p : Party) => if p == "P" then [[]] else [[false],[true],[],[]]
+  (g.results supply).toOption == some [none,some [true]] &&
     (g.conjunction "V").toOption.any fun q =>
-      (q.run empty (fun _ => false)).toOption == some #[none,some [false],none,some [false],none,none]
+      (q.results fun p => supply p ++ if p == "V" then [[]] else []).toOption == some [none]
 
--- Wire an earlier output into the next period, or retain two independent outputs.
 #guard
   let next : BitProtocol := [copy "P" 0,copy "V" 1]
   (prior.connect 1 next).toOption.any fun q =>
     q.outputs == [3,4] && q.map (·.inputs) == [[],[0],[1],[2],[3]] &&
-    ((usingCoin prior Prod.fst).followedBy (usingCoin prior Prod.snd)).toOption.any fun g =>
-      g.outputs == [2,5] && (g.results empty (fun _ => (false,true))).toOption ==
-        some [some [false],some [true]]
+    (prior.followedBy prior).toOption.any fun g =>
+      let supply := fun (p : Party) => if p == "V" then [[false],[],[true],[]] else [[],[]]
+      g.outputs == [2,5] && (g.results supply).toOption == some [some [false],some [true]]
 
--- The verifier checks the transcript against its own tape. The prover
--- receives its private guess alone.
 private def predict : BitProtocol :=
-  [⟨"P",[],fun x _ _ => some x,false⟩,
-   ⟨"V",[0,1],fun _ t xs => some [xs == [[t],[t]]],true⟩]
-private def guess : BitProtocol := challenge "V" [] List.singleton :: predict
+  [⟨"P",[],fun x _ => some x,false⟩,test "V" [0,1] fun _ xs => xs[0]? == xs[1]?]
+private def guess : BitProtocol := challenge "V" [] some :: predict
 
--- Both orders preserve the guess function's empty input list. In only one
--- order has another invocation already given the bit to the same party.
+-- A second child can give P the answer before its guess.
 #guard
   let compare := fun (early : Bool) =>
     let reveal : BitProtocol := [copy "P" 0]
@@ -104,67 +89,55 @@ private def guess : BitProtocol := challenge "V" [] List.singleton :: predict
     (later.known "P" 3).contains 0
 
 /-- Test argument only. Explicitly disclose every opening. -/
-def disclose {I T : Inputs} (p v : Party) (next : Nat) (raw transcript : List Nat)
-    (check : I v → T v → List Message → List Message → Bool) : Protocol I T :=
-  let reveal := fun i => (⟨p,[i],fun _ _ xs => xs.head?,false⟩ : Round (Computation I T))
-  raw.map reveal ++
-    [⟨v,transcript ++ List.range' next raw.length,fun x t xs =>
-      some [check x t (xs.take transcript.length) (xs.drop transcript.length)],true⟩]
+def disclose {I : Inputs} (p v : Party) (next : Nat) (raw _ : List Nat)
+    (finish : Finish I v) : Protocol I :=
+  let reveal := fun i => (⟨p,[i],fun _ xs => xs.head?,false⟩ : Round I)
+  raw.map reveal ++ [finish (List.range' next raw.length) fun _ xs check => check xs]
 
-private theorem fromTape : ChallengesFromTape guess "V" := by
-  simp [ChallengesFromTape,guess,predict,challenge]
-
--- Ignoring earlier messages is insufficient if V sends its private input.
-private def privateReply : Round (Computation Data Coin) := ⟨"V",[],fun x _ _ => some x,false⟩
-example : ¬ChallengesFromTape [privateReply] "V" := by
-  intro h
-  have bad := h privateReply (by simp) rfl rfl [] [true] false [] []
-  contradiction
+private theorem issued : Challenges guess "V" some := by
+  simp [Challenges,guess,predict,challenge,test]
 
 private def commit (i : Nat) (m : Message) := (i == 0) :: m
 
 #guard
-  (hide "P" "V" guess fromTape commit (disclose "P" "V")).toOption.any fun g =>
-    (g.project "V" [] false).map (fun (r,_) => r.inputs) == [[],[0,2,3]] &&
+  (hide "P" "V" guess issued commit (disclose "P" "V")).toOption.any fun g =>
+    (g.project "V").map (fun (r,_) => r.inputs) == [[],[0,2,3]] &&
     [true,false].all fun a => [true,false].all fun b =>
-      let x : ∀ p, Data p := fun p => if p == "P" then [b] else []
-      let t : ∀ p, Coin p := fun p => p == "V" && a
-      (g.results x t).toOption == some [some [a == b]] &&
-        (guess.results x t).toOption == (g.results x t).toOption
+      let x := fun (p : Party) => if p == "P" then [[b]] else [[a],[]]
+      let y := fun (p : Party) => if p == "P" then [[b],[],[]] else [[a],[]]
+      (g.results y).toOption == some [some [a == b]] &&
+        (guess.results x).toOption == (g.results y).toOption
 
--- The outer verifier cannot read the private reply in place of its commitment.
-#guard !(hide "P" "V" guess fromTape commit (fun _ raw _ _ =>
-    [test "V" raw fun _ _ => true])).toOption.isSome
+#guard !(hide "P" "V" guess issued commit (fun _ raw _ finish =>
+    [finish raw fun _ xs check => check xs])).toOption.isSome
 
--- Inner and outer challenges use different parts of one verifier tape.
--- The inner verifier only checks the echo, without consulting its tape.
-private abbrev PairTape : Inputs := fun _ => Bool × Bool
-private def inner : Protocol Data PairTape :=
-  usingCoin [challenge "V" [] List.singleton,
-    ⟨"P",[0],fun _ _ xs => xs.head?,false⟩,
-    test "V" [0,1] fun _ xs => xs[0]? == xs[1]?] Prod.fst
+-- An outer verdict cannot omit the original transcript.
+#guard !(hide "P" "V" guess issued commit (fun _ _ _ _ =>
+    [test "V" [] fun _ _ => true])).toOption.isSome
 
-private theorem innerFromTape : ChallengesFromTape inner "V" := by
-  simp [ChallengesFromTape,inner,usingCoin,Protocol.precompose,challenge,test]
+-- The inner proof uses the issued bit. A second challenge arrives later.
+private def inner : BitProtocol :=
+  [challenge "V" [] some, ⟨"P",[0],fun _ xs => xs.head?,false⟩,
+    test "V" [0,1] fun _ xs => xs[0]? == xs[1]?]
 
--- Test argument. Disclose the opening with an echo of the outer bit.
--- Switching replay to the outer bit must fail whenever the bits differ.
+private theorem innerIssued : Challenges inner "V" some := by
+  simp [Challenges,inner,challenge,test]
+
 private def nested (swap : Bool) :=
-  hide "P" "V" inner innerFromTape commit fun next raw transcript check =>
-    [challenge "V" transcript (fun t => [t.2]),
-     ⟨"P",raw ++ [next],fun _ _ xs => some xs.flatten,false⟩,
-     ⟨"V",transcript ++ [next+1],fun x t xs =>
-       let replay := if swap then (t.2,t.1) else t
+  hide "P" "V" inner innerIssued commit fun next raw transcript finish =>
+    [challenge "V" transcript some,
+     ⟨"P",raw ++ [next],fun _ xs => some xs.flatten,false⟩,
+     finish [next,next+1] fun _ xs check =>
        match xs with
-       | [c,m,[a,b]] => some [b == t.2 && check x replay [c,m] [[a]]]
-       | _ => none,true⟩]
+       | [[c],[a,b]] => b == c && check [[if swap then b else a]]
+       | _ => false]
 
 #guard
   [true,false].all fun a => [true,false].all fun b => [true,false].all fun swap =>
     (nested swap).toOption.any fun g =>
-      let t : ∀ p, PairTape p := fun p => if p == "V" then (a,b) else (false,false)
+      let supply := fun (p : Party) => if p == "V" then [[a],[b],[]] else [[],[],[]]
       let expected := #[some [a],some [a],some [true,a],some [b],some [a,b],some [!swap || a == b]]
-      (g.run empty t).toOption == some expected &&
+      (g.run supply).toOption == some expected &&
         g.known "P" 1 == [0] && g.known "P" 4 == [0,1,2,3]
 
 end Rounds.Examples
