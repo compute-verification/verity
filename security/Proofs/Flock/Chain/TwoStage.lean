@@ -12,8 +12,8 @@ A setting's setup fixes its statement, so each selected statement has a setting 
 `Live s` are a type of that setting. The base argument's coins are therefore one `Live` for every statement,
 drawn apart: each selected statement's run reads its own.
 
-* `KnowledgeSound.apart`: one extractor for finitely many statements whose coins are drawn apart, each
-  statement's bound read over all of them.
+* `KnowledgeSound.apart`: `KnowledgeSound.family` for finitely many statements and one type of prover, each
+  statement's bound averaged over the coins of the others, so it is a probability over all of them.
 * `Instance`: what one selected statement fixes, and what Flock's theorem asks of it.
 * `two_stage_sound`: the bound of SPOT's theorem with `⌊ε_know · |Ω|⌋` charged to each selected child.
 
@@ -29,29 +29,39 @@ namespace Verity.Security
 universe u
 
 open Classical in
-/-- Each coordinate of two uniform dependent families, read together, is uniform. -/
-theorem Pr_eval_pair {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fintype (Co q)] [∀ q, Nonempty (Co q)]
-    [∀ q, Fintype (Sd q)] [∀ q, Nonempty (Sd q)] (q : Q) (event : Co q × Sd q → Prop) :
-    Claims.Pr (fun r : ((q : Q) → Co q) × ((q : Q) → Sd q) => event (r.1 q, r.2 q)) = Claims.Pr event := by
-  let pairs : ((q : Q) → Co q) × ((q : Q) → Sd q) ≃ ((q : Q) → Co q × Sd q) :=
-    ⟨fun r q => (r.1 q, r.2 q), fun f => (fun q => (f q).1, fun q => (f q).2), fun _ => rfl, fun _ => rfl⟩
-  let split := pairs.trans (Equiv.piSplitAt q fun q => Co q × Sd q)
-  have fibre : ∀ r, event (r.1 q, r.2 q) ↔ event (split r).1 := fun _ => Iff.rfl
-  simp only [Claims.Pr, Claims.prUniform]
-  rw [Finset.card_bij (fun r _ => split r) (t := Finset.univ.filter fun z => event z.1)
-    (fun r h => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (fibre r).mp (Finset.mem_filter.mp h).2⟩)
-    (fun _ _ _ _ h => split.injective h)
-    (fun z h => ⟨split.symm z, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (fibre _).mpr (by
-      rw [split.apply_symm_apply]; exact (Finset.mem_filter.mp h).2)⟩, split.apply_symm_apply z⟩)]
-  rw [Fintype.card_congr split, Fintype.card_prod]
-  have filtered : (Finset.univ.filter fun z : (Co q × Sd q) × ((j : {j // j ≠ q}) → Co j × Sd j) => event z.1) =
-      (Finset.univ.filter event) ×ˢ Finset.univ := by
-    ext z; simp
-  rw [filtered, Finset.card_product, Finset.card_univ]
-  have rest : (Fintype.card ((j : {j // j ≠ q}) → Co j × Sd j) : ℝ) ≠ 0 := by
-    exact_mod_cast Fintype.card_ne_zero
-  push_cast
-  rw [mul_div_mul_right _ _ rest]
+/-- A bound on an event's probability over one statement's coins and seed, whatever the others', bounds its
+probability over all of them. -/
+theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fintype (Co q)] [∀ q, Nonempty (Co q)]
+    [∀ q, Fintype (Sd q)] [∀ q, Nonempty (Sd q)] (q : Q)
+    (event : ((q : Q) → Co q) × ((q : Q) → Sd q) → Prop) {κ : ℝ}
+    (each : ∀ c₀ s₀, Claims.Pr (fun r : Co q × Sd q =>
+      event (Function.update c₀ q r.1, Function.update s₀ q r.2)) ≤ κ) : Claims.Pr event ≤ κ := by
+  let swap : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) →
+      (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) := fun z =>
+    ((Function.update z.1.1 q z.2.1, Function.update z.1.2 q z.2.2), (z.1.1 q, z.1.2 q))
+  have involutive : Function.Involutive swap := fun z => by simp [swap]
+  have part : (0 : ℝ) < Fintype.card (Co q × Sd q) := by exact_mod_cast Fintype.card_pos
+  have all : (0 : ℝ) < Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) := by exact_mod_cast Fintype.card_pos
+  have double : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
+      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) = ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q),
+        ∑ _r : Co q × Sd q, if event ω then (1 : ℝ) else 0 :=
+    (Fintype.sum_prod_type fun z => if event (swap z).1 then (1 : ℝ) else 0).symm.trans
+      ((Fintype.sum_equiv involutive.toPerm _ (fun z => if event z.1 then (1 : ℝ) else 0) fun _ => rfl).trans
+        (Fintype.sum_prod_type _))
+  have left : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
+      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) ≤
+      Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) * (κ * Fintype.card (Co q × Sd q)) := by
+    rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
+    refine Finset.sum_le_sum fun ω _ => ?_
+    have bound := each ω.1 ω.2
+    simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter] at bound
+    exact (div_le_iff₀ part).mp bound
+  rw [double] at left
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at left
+  simp only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter]
+  rw [div_le_iff₀ all]
+  rw [← Finset.mul_sum] at left
+  nlinarith [left, part]
 
 open Classical in
 /-- **One extractor for finitely many statements whose coins are drawn apart.** The coins and the seed hold a
@@ -68,16 +78,9 @@ theorem KnowledgeSound.apart {Q W T : Type} {Pv : Type u} [Fintype Q] {Co Sd : Q
       (fun P (c : (q : Q) → Co q) q => run q P (c q)) acc
       (fun Ex => ∀ q seed oracle, (Ex q seed).reruns oracle = Kr)
       (fun P q event => Claims.Pr event ≤ κ q P) := by
-  let lift : (q : Q) → Co q → (q' : Q) → Co q' := fun q c =>
-    Function.update (fun q' => Classical.arbitrary (Co q')) q c
-  refine ⟨fun q seed => ((Classical.choose (h q)) () (seed q)).mapCoins (lift q), fun q seed oracle => ?_,
-    fun P q => ?_⟩
-  · rw [Extractor.reruns_mapCoins]
-    exact (Classical.choose_spec (h q)).1 () (seed q) _
-  · have bound := (Classical.choose_spec (h q)).2 P ()
-    simp only [Sound, id, Function.update_self, Extractor.extract_mapCoins, lift] at bound ⊢
-    rw [← Pr_eval_pair q] at bound
-    exact bound
+  obtain ⟨E, exact, sound⟩ := KnowledgeSound.family (Pv := fun _ => Pv) R run acc Kr
+    (fun q P event => Claims.Pr event ≤ κ q P) h
+  exact ⟨E, exact, fun P q => Pr_le_of_update q _ (sound (fun _ => P) q)⟩
 
 end Verity.Security
 
