@@ -427,8 +427,8 @@ def spotSent (one coins two : ByteArray) (second : Bool) (flock : Sent) : Sent :
 
 def spotRun (r : Registered) (sent : Sent) : IO (Option Rounds.Message) := do
   let h ← get (play r.protocol sent)
-  need (r.protocol.outputs == [r.rounds.length]) "expected one output"
-  return h[r.rounds.length]?.join
+  need (r.protocol.outputs == [r.last]) "expected one output"
+  return h[r.last]?.join
 
 def spotWhy (r : Registered) (sent : Sent) : String := match sent.toList.mapM id with
   | none => "a message is absent"
@@ -484,7 +484,7 @@ def spot (x : Session) : IO Unit := do
     "SPOT: the second challenge selects no child"
   for k in [0:sent.size] do
     let h ← get (play r.protocol (sent.set! k none))
-    need (h[r.rounds.length]?.join == none) s!"omitted position {k}"
+    need (h[r.last]?.join == none) s!"omitted position {k}"
   IO.println s!"absent  SPOT: each of the {sent.size} messages omitted in turn: the two commitments, the two challenges and every message of Flock"
 
 /-- The statement Flock's own setup reads from the verifier's public file
@@ -570,7 +570,7 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
       b.extract 0 (128*(4*i+1)) ++ entry (4*i) ++ b.extract (128*(4*i+2)) b.size)))) false "opening: ring-switch claim"
   for k in [0:sent.size] do
     let h ← get (play r.protocol (sent.set! k none))
-    need (h[r.rounds.length]?.join == none) s!"omitted position {k}"
+    need (h[r.last]?.join == none) s!"omitted position {k}"
   IO.println s!"absent  SPOT: each of the {sent.size} messages omitted in turn"
 
 /-- Check the pinned relation on known openings. The witness covers the

@@ -48,31 +48,25 @@ variable {I : Inputs} {turns : List Turn} {check : List Rounds.Message → Bool}
 theorem before_lt {i j : Nat} (h : j ∈ before i) : j < i := by
   cases i <;> simp_all [before]
 
-theorem argument_valid : (argument turns check).valid = true := by
+theorem interaction_length (start : Nat) : (interactionFrom start turns).length = turns.length := by
+  simp [interactionFrom]
+
+/-- Turns that start at `start`, after that many earlier messages. -/
+theorem interaction_valid (start : Nat) : (interactionFrom start turns).valid start = true := by
   apply List.all_eq_true.mpr
   rintro ⟨r,i⟩ mem
   rw [List.mem_zipIdx_iff_getElem?] at mem
+  simp only [interactionFrom, List.getElem?_map, List.getElem?_zipIdx, Nat.zero_add] at mem
+  obtain ⟨⟨t,k⟩,found,rfl⟩ := Option.map_eq_some_iff.mp mem
+  obtain ⟨-,-,rfl⟩ : ∃ x, turns[i]? = some x ∧ k = i := by
+    cases at_ : turns[i]? <;> simp_all
   apply List.all_eq_true.mpr
   intro j hj
-  simp only [Nat.zero_add, decide_eq_true_eq]
-  have len : (interaction turns).length = turns.length := by simp [interaction, interactionFrom]
-  by_cases lt : i < turns.length
-  · rw [argument, List.getElem?_append_left (by omega)] at mem
-    simp only [interaction, interactionFrom, Nat.zero_add, List.getElem?_map, List.getElem?_zipIdx,
-      List.getElem?_eq_getElem lt, Option.map_some, Option.some.injEq] at mem
-    subst mem
-    revert hj
-    cases turns[i] <;> (simp only [Turn.round]; exact before_lt)
-  · rw [argument, List.getElem?_append_right (by omega), len] at mem
-    have zero : i - turns.length = 0 := by
-      by_cases h : i - turns.length = 0
-      · exact h
-      · obtain ⟨k,hk⟩ := Nat.exists_eq_succ_of_ne_zero h
-        simp [hk] at mem
-    simp only [zero, List.getElem?_cons_zero, Option.some.injEq] at mem
-    subst mem
-    have : j < turns.length := by simpa [verdict] using hj
-    omega
+  cases t <;> exact decide_eq_true (before_lt hj)
+
+theorem argument_valid : (argument turns check).valid = true := by
+  rw [argument, Protocol.valid_append, valid_verdict, interaction, interaction_valid, interaction_length]
+  simp
 
 end Laws
 

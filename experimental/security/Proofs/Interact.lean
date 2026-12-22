@@ -128,4 +128,31 @@ theorem verdict_absent_of (honest : Follows v reply)
   rw [verdict_eq honest ran, mapM_none read omitted]
   rfl
 
+/-! ## Valid schedules -/
+
+namespace Protocol
+
+private theorem all_zipIdx {α : Type 1} (l : List α) (k : Nat) (f : α × Nat → Bool) :
+    (l.zipIdx k).all f = l.zipIdx.all fun (a,i) => f (a,k+i) := by
+  induction l generalizing k f with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.zipIdx_cons, List.zipIdx_cons, List.all_cons, List.all_cons, ih (k+1), ih (0+1)]
+    simp [Nat.add_assoc, Nat.add_comm 1]
+
+/-- A protocol is valid when each part is, the later one after the earlier. -/
+theorem valid_append (g h : Protocol I) (n : Nat) :
+    (g ++ h).valid n = (g.valid n && h.valid (n + g.length)) := by
+  unfold valid
+  rw [List.zipIdx_append, List.all_append]
+  congr 1
+  exact (all_zipIdx h (0 + g.length) _).trans (by simp [Nat.add_assoc])
+
+end Protocol
+
+/-- A closing verdict is valid when it reads only what came before it. -/
+theorem valid_verdict (v : Party) (args : List Nat) (check : List Message → Bool) (n : Nat) :
+    Protocol.valid ([verdict v args check] : Protocol I) n = args.all (· < n) := by
+  simp [Protocol.valid, verdict]
+
 end Rounds

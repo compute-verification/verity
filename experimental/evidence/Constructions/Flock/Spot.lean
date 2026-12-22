@@ -130,63 +130,27 @@ def protocol : Rounds.Protocol Ask :=
 
 section Laws
 
-/-- Every round of the protocol but its verdict. -/
-def rounds : Rounds.Protocol Ask :=
-  [⟨"prover",[],.ask (.reply 0),fun m _ => some m,false⟩,
-   Rounds.challenge "verifier" [0] (.coins 1),
-   ⟨"prover",[1],.ask (.reply 2),fun x xs => xs.head?.bind fun _ => some x,false⟩,
-   Rounds.challenge "verifier" [2] (.coins 3)] ++ interactionFrom 4 r.schedule.turns
+/-- The position of the verdict: after the parent's four messages and Flock's. -/
+def last : Nat := 4 + r.schedule.turns.length
 
 /-- The messages the verdict reads: the parent's four, then Flock's. -/
 def reads : List Nat := [0,1,2,3] ++ List.range' 4 r.schedule.turns.length
 
-theorem protocol_eq :
-    r.protocol = r.rounds ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk] := by
-  simp [protocol, rounds, base, reads, Rounds.spot]
-
-theorem length : r.rounds.length = 4 + r.schedule.turns.length := by
-  simp [rounds, interactionFrom]; omega
-
-theorem early : ∀ a ∈ r.reads, a < r.rounds.length := by
-  intro a mem
-  simp only [reads, List.mem_append, List.mem_range'_1] at mem
-  rw [r.length]
-  rcases mem with small | ⟨_,lt⟩
-  · simp at small; omega
-  · omega
+/-- The protocol ends in its one verdict, at `last`. -/
+theorem protocol_eq : ∃ g : Rounds.Protocol Ask, g.length = r.last ∧
+    r.protocol = g ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk] := by
+  refine ⟨r.protocol.dropLast,?_,?_⟩
+  · simp [protocol, base, Rounds.spot, last, interaction_length]; omega
+  · simp [protocol, base, reads, Rounds.spot, List.dropLast_cons_of_ne_nil]
 
 theorem valid : r.protocol.valid = true := by
-  rw [r.protocol_eq]
-  apply List.all_eq_true.mpr
-  rintro ⟨round,i⟩ mem
-  rw [List.mem_zipIdx_iff_getElem?] at mem
-  apply List.all_eq_true.mpr
-  intro j hj
-  simp only [Nat.zero_add, decide_eq_true_eq]
-  by_cases lt : i < r.rounds.length
-  · rw [List.getElem?_append_left lt] at mem
-    by_cases small : i < 4
-    · simp only [rounds] at mem
-      rw [List.getElem?_append_left (by simpa using small)] at mem
-      match i, small with
-      | 0, _ | 1, _ | 2, _ | 3, _ =>
-        simp [Rounds.challenge] at mem; subst mem; simp at hj <;> omega
-    · simp only [rounds] at mem
-      rw [List.getElem?_append_right (by simp; omega)] at mem
-      simp only [interactionFrom, List.getElem?_map, List.getElem?_zipIdx, List.length_cons,
-        List.length_nil] at mem
-      obtain ⟨t,_,rfl⟩ := Option.map_eq_some_iff.mp (by simpa using mem)
-      cases t <;> (simp only [Turn.round] at hj; have := before_lt hj; omega)
-  · rw [List.getElem?_append_right (by omega)] at mem
-    have zero : i - r.rounds.length = 0 := by
-      by_cases h : i - r.rounds.length = 0
-      · exact h
-      · obtain ⟨k,hk⟩ := Nat.exists_eq_succ_of_ne_zero h
-        simp [hk] at mem
-    simp only [zero, List.getElem?_cons_zero, Option.some.injEq] at mem
-    subst mem
-    have := r.early j (by simpa [Rounds.verdict] using hj)
-    omega
+  have turns := interaction_valid (turns := r.schedule.turns) 4
+  change Rounds.Protocol.valid ([_] ++ ([_,_,_] ++ (interactionFrom 4 r.schedule.turns ++ [_]))) 0 = true
+  simp only [Rounds.Protocol.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
+    turns, interaction_length, Bool.and_eq_true, Bool.true_and]
+  refine ⟨by simp [Rounds.Protocol.valid],by simp [Rounds.Protocol.valid, Rounds.challenge],?_⟩
+  simp
+  omega
 
 /-- The statement set up for a child is Flock's for one instance, 2i+k,
     of the registered circuit, on the public file that carries the child's
@@ -257,7 +221,7 @@ theorem setting_eq {stageOne stageTwo : ByteArray} {i : Fin r.shape.blocks} {k :
     for the statement set up for that child alone: `setting` on the two
     commitments, i and k. -/
 theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.rounds.length]?.join = some [true]) :
+    (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.last]?.join = some [true]) :
     ∃ d c m e rest stageOne first stageTwo i k s,
       r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: m :: e :: rest) ∧
       toBytes d = some stageOne ∧ toBytes c = some first ∧ toBytes m = some stageTwo ∧
@@ -265,8 +229,9 @@ theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (hones
       ∃ bytes proofs text spec t, rest.mapM toBytes = some bytes ∧ record s bytes.toArray proofs = .ok text ∧
         Plain.setup s.profile s.sample = .ok (spec,t) ∧
         _root_.Flock.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
-  rw [r.protocol_eq] at ran
-  obtain ⟨ms,read,ok⟩ := (Rounds.verdict_one_of honest ran).mp one
+  obtain ⟨g,length,shape⟩ := r.protocol_eq
+  rw [shape] at ran
+  obtain ⟨ms,read,ok⟩ := (Rounds.verdict_one_of honest ran).mp (length ▸ one)
   cases e : r.decision ms with
   | error => rw [e] at ok; cases ok
   | ok =>
@@ -292,11 +257,13 @@ theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (hones
 /-- An omitted commitment, challenge or Flock message leaves no verdict. -/
 theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
     (ran : Rounds.Protocol.interact r.protocol reply = .ok h)
-    {i : Nat} (lt : i < r.rounds.length) (omitted : h[i]?.join = none) : h[r.rounds.length]?.join = none := by
-  rw [r.protocol_eq] at ran
+    {i : Nat} (lt : i < r.last) (omitted : h[i]?.join = none) : h[r.last]?.join = none := by
+  obtain ⟨g,length,shape⟩ := r.protocol_eq
+  rw [shape] at ran
+  rw [← length]
   refine Rounds.verdict_absent_of honest ran ?_ omitted
   simp only [reads, List.mem_append, List.mem_range'_1]
-  rw [r.length] at lt
+  unfold last at lt
   by_cases small : i < 4
   · left; simp; omega
   · right; omega
