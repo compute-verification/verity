@@ -26,15 +26,24 @@ LEAN
     echo "Legacy scheduler imported by CPU example" >&2
     return 1
   fi
-  local path
-  local -a objects=()
+  local path module
+  local -a objects=() missing=()
   while IFS= read -r path; do
     case "$path" in
       "$work"/*) objects+=("${path%.olean}.o") ;;
-      */.lake/build/lib/lean/*) path=${path/\/.lake\/build\/lib\/lean\//\/.lake\/build\/ir\/}
-        objects+=("${path%.olean}.c.o.export") ;;
+      */.lake/build/lib/lean/*)
+        module=${path##*/.lake/build/lib/lean/}
+        module=${module%.olean}
+        path=${path/\/.lake\/build\/lib\/lean\//\/.lake\/build\/ir\/}
+        path=${path%.olean}.c.o.export
+        [[ -f "$path" ]] || missing+=("${module//\//.}:c.o.export")
+        objects+=("$path") ;;
       *) echo "Unexpected module location: $path" >&2; return 1 ;;
     esac
   done <"$work/modules"
+  # Lake builds the objects of the modules it is asked for, not of what they import.
+  if [[ ${#missing[@]} != 0 && -n "${verifier:-}" ]]; then
+    (cd "$verifier" && lake build "${missing[@]}" | tail -1)
+  fi
   leanc "${objects[@]}" -o "$work/run"
 }
