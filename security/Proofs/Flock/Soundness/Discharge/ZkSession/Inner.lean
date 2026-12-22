@@ -15,10 +15,11 @@ games with the pads code's fields `dom, nP, q, pos` as separate parameters, as F
 
 namespace FlockSoundness.Discharge.ZkSession
 
-open Veil
+open Game Veil
 
-export Veil (Lin Lin.coef Lin.eval Triple tripleRows tripleRows_eval_zero tripleRows_eval_one tripleRows_eval_two
-  batchCoef batchT batch_eval enc head innerCheck εInner)
+export Veil (Lin Lin.mk Lin.coef Lin.const Lin.eval Triple Triple.mk Triple.fa Triple.fb Triple.ab Triple.tx Triple.ty
+  Triple.tw tripleRows tripleRows_eval_zero tripleRows_eval_one tripleRows_eval_two batchCoef batchT batch_eval enc head
+  innerCheck εInner)
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
 
