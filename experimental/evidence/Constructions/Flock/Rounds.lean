@@ -1,4 +1,5 @@
 import security.Proofs.Interact
+import verity.protocols.Encoding
 
 /-! Flock's interaction as Core rounds. The two parties alternate. Each turn
     depends on the turn before it, so the coins of a turn are released only
@@ -70,47 +71,12 @@ theorem argument_valid : (argument turns check).valid = true := by
 
 end Laws
 
-/-- Byte strings travel least significant bit first, as in Encoding. -/
-private def bits (b : UInt8) : List Bool :=
-  [b.toBitVec.getLsbD 0, b.toBitVec.getLsbD 1, b.toBitVec.getLsbD 2, b.toBitVec.getLsbD 3,
-    b.toBitVec.getLsbD 4, b.toBitVec.getLsbD 5, b.toBitVec.getLsbD 6, b.toBitVec.getLsbD 7]
-
-private def byte (a b c d e f g h : Bool) : UInt8 :=
-  UInt8.ofBitVec (BitVec.ofBoolListLE [a,b,c,d,e,f,g,h])
-
-private theorem byte_bits (x : UInt8) :
-    byte (x.toBitVec.getLsbD 0) (x.toBitVec.getLsbD 1) (x.toBitVec.getLsbD 2) (x.toBitVec.getLsbD 3)
-      (x.toBitVec.getLsbD 4) (x.toBitVec.getLsbD 5) (x.toBitVec.getLsbD 6) (x.toBitVec.getLsbD 7) = x := by
-  apply UInt8.toBitVec_inj.mp
-  apply BitVec.eq_of_getLsbD_eq
-  intro j hj
-  unfold byte
-  rw [UInt8.toBitVec_ofBitVec]
-  exact (BitVec.getLsbD_ofBoolListLE ..).trans (match j, hj with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl)
-
-def ofBytes (b : ByteArray) : Rounds.Message := b.data.toList.flatMap bits
-
-private def readBytes : List Bool → Array UInt8 → Option ByteArray
-  | [], out => some ⟨out⟩
-  | a::b::c::d::e::f::g::h::rest, out =>
-    readBytes rest (out.push (byte a b c d e f g h))
-  | _, _ => none
+/-- Byte strings travel least significant bit first, as Core encodes them. -/
+def ofBytes (b : ByteArray) : Rounds.Message := List.ofFn (bitsOfBytes b)
 
 /-- None unless the message is a whole number of bytes. -/
-def toBytes (m : Rounds.Message) : Option ByteArray := readBytes m #[]
-
-theorem toBytes_ofBytes (b : ByteArray) : toBytes (ofBytes b) = some b := by
-  have all : ∀ (l : List UInt8) (out : Array UInt8),
-      readBytes (l.flatMap bits) out = some ⟨out ++ l.toArray⟩ := by
-    intro l
-    induction l with
-    | nil => intro out; simp [readBytes]
-    | cons x l ih =>
-      intro out
-      simp only [List.flatMap_cons, bits, List.cons_append, List.nil_append, readBytes, byte_bits]
-      rw [ih]
-      simp
-  simpa [toBytes, ofBytes] using all b.data.toList #[]
+def toBytes (m : Rounds.Message) : Option ByteArray :=
+  let bits := m.toArray
+  if bits.size % 8 = 0 then some (bytesOfBits (n := bits.size) fun i => bits[i]) else none
 
 end Verity.Flock.Argument

@@ -88,6 +88,13 @@ def at_ (i : Nat) : Option (List Nat × List Nat) := w.row ((i-1-w.inputs) / w.r
 /-- A free column. It belongs to no statement: nothing commits to it. -/
 def free (i : Nat) : Bool := w.inputs < i && (w.at_ i).isNone
 
+/-- Without a chain, instance h is `stride` gates from `h*stride`. -/
+theorem place_plain (plain : w.chained = false) (h i : Nat) : w.place h i = h*w.stride + i := by
+  simp [place, fed, base, plain]
+
+theorem locate_plain (plain : w.chained = false) (g : Nat) : w.locate g = (g / w.stride,g % w.stride) := by
+  simp [locate, plain]
+
 def circuit (n : Nat) : CircuitDescription Op where
   size := w.base n
   gate g :=
@@ -117,7 +124,10 @@ def rowBytes {n : Nat} (value : Bits n) (salt : Bits 1536) : ByteArray :=
     _root_.Flock.be32 (n/16).toUInt32) 128
   _root_.Flock.Hm96.Default512.commitString (_root_.Flock.Sha512.hash (tag ++ bytesOfBits value)) (bytesOfBits salt)
 
-def bitsOf (n : Nat) (b : ByteArray) : Bits n := fun i => (b[i.val/8]?.getD 0).toBitVec.getLsbD (i.val%8)
+/-- Bit i of a byte string, least significant bit of each byte first. Zero past its end. -/
+def bitAt (b : ByteArray) (i : Nat) : Bool := (b[i/8]?.getD 0).toBitVec.getLsbD (i%8)
+
+def bitsOf (n : Nat) (b : ByteArray) : Bits n := fun i => bitAt b i.val
 
 /-- HM96 rows do not bind their position. The slot is ignored, and only the
     order of the ports in the statement places a commitment. -/

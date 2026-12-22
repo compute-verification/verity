@@ -87,22 +87,34 @@ def provider (sent : Sent) {p : Rounds.Party} {α : Type} : Ask p α → Except 
 /-- Core's `run` with the recorded answers. -/
 def play (g : Rounds.Protocol Ask) (sent : Sent) : V Rounds.History := g.run (provider sent)
 
+/-- A protocol that ends in one verdict, and the verifier's decision behind it. -/
+structure Checked where
+  protocol : Rounds.Protocol Ask
+  /-- the position of the verdict -/
+  last : Nat
+  decision : List Rounds.Message → V Unit
+
+def flock (s : Setting) : Checked := ⟨protocol s,s.schedule.turns.length,decision s⟩
+def twoStageOf (r : Registered) : Checked := ⟨r.protocol,r.last,r.decision⟩
+
 /-- The labelled output of the run. None is an absent verdict. -/
-def run (s : Setting) (sent : Sent) : V (Option Rounds.Message) := do
-  let h ← play (protocol s) sent
-  unless (protocol s).outputs == [s.schedule.turns.length] do throw "expected one output"
-  return h[s.schedule.turns.length]?.join
+def Checked.run (c : Checked) (sent : Sent) : V (Option Rounds.Message) := do
+  let h ← play c.protocol sent
+  unless c.protocol.outputs == [c.last] do throw "expected one output"
+  return h[c.last]?.join
 
-def why (s : Setting) (sent : Sent) : String := match sent.toList.mapM id with
+def Checked.why (c : Checked) (sent : Sent) : String := match sent.toList.mapM id with
   | none => "a message is absent"
-  | some ms => match decision s ms with | .ok _ => "" | .error e => e
+  | some ms => match c.decision ms with | .ok _ => "" | .error e => e
 
-/-- A refusal is a verdict of zero with the stated reason. -/
-def refused (name : String) (reason : String) (s : Setting) (sent : Sent) : IO Unit := do
-  need ((← get (run s sent)) == some [false]) s!"{name}: expected a verdict of zero, {why s sent}"
-  let e := why s sent
+/-- One run with the verdict it must give. A verdict of zero has a reason. -/
+def expect (name : String) (c : Checked) (sent : Sent) (verdict : Bool) (reason : String := "") : IO Unit := do
+  let e := c.why sent
+  need ((← get (c.run sent)) == some [verdict]) s!"{name}: expected {verdict}, {e}"
   need (e.startsWith reason) s!"{name}: unexpected reason {e.take 200}"
-  IO.println s!"0       {name}\n          {e.take 150}"
+  IO.println s!"{if verdict then 1 else 0}       {name}{if e.isEmpty then "" else "\n          " ++ e.take 150}"
+
+def refused (name reason : String) (s : Setting) (sent : Sent) : IO Unit := expect name (flock s) sent false reason
 
 def flip (b : ByteArray) (i : Nat) : ByteArray := b.set! i (b[i]! ^^^ 1)
 
@@ -119,9 +131,13 @@ def rowsOf (f : Files) : IO Rows := get (Rows.parse f.pub)
 
 def ports := #["x","cs","out"]
 
+/-- The body with row i replaced by `f i`. -/
+def _root_.Verity.Flock.Argument.Rows.rebuilt (r : Rows) (f : Nat → ByteArray) : ByteArray :=
+  (List.range (r.body.size/128)).foldl (fun b i => b ++ f i) .empty
+
 /-- Replace the rows and publish the roots that belong to them. -/
 def _root_.Verity.Flock.Argument.Rows.replace (r : Rows) (f : Nat → ByteArray) : V Rows :=
-  r.change ports ((List.range (r.body.size/128)).foldl (fun b i => b ++ f i) .empty)
+  r.change ports (r.rebuilt f)
 
 /-! ## The checks -/
 
@@ -136,7 +152,7 @@ def statement (f : Files) (s : Setting) : IO Unit := do
   let list ← get t.ports
   let rows ← rowsOf f
   need (t.rows.map (·.name) == ports.toList) "port names"
-  need (list.length == 48 && t.ids.length == 16) "the number of ports"
+  need (list.length == ports.size*t.ids.length) "the number of ports"
   -- inputs x and cs of every claimed instance, then the outputs
   let expected := (t.ids.flatMap fun h => [3*h,3*h+1]) ++ t.ids.map (3*· + 2)
   for ((port,commitment),place) in list.zip expected do
@@ -151,15 +167,24 @@ structure Session where
   messages : Array ByteArray
   sent : Sent
 
-def load (stage session : System.FilePath) : IO Session := do
-  let f ← readFiles stage
+/-- The record of a session and the instances it sampled. -/
+def sampled (session : System.FilePath) : IO (Json × Array Nat) := do
   let theirs ← get (Json.parse (← IO.FS.readFile (session / "session.json")))
-  let ids ← get (do (← (← field theirs ["unit_draw","units"]).getArr?).mapM (·.getNat?))
-  let s ← timed "setup" fun _ => get (settingOf f ids)
+  return (theirs,← get (do (← (← field theirs ["unit_draw","units"]).getArr?).mapM (·.getNat?)))
+
+/-- Its two proofs and its messages, one per turn of the statement's schedule. -/
+def messagesOf (s : Setting) (session : System.FilePath) (theirs : Json) : IO (Array ByteArray × Array ByteArray) := do
   let name := s.profile.files.tags.table
   let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (session / s!"{name}.{r}.bin")
   let (m,plan) ← get (recorded name s.schedule.bound theirs proofs)
   need (plan == s.schedule.plan && m.size == s.schedule.turns.length) "the schedule differs from the session"
+  return (proofs,m)
+
+def load (stage session : System.FilePath) : IO Session := do
+  let f ← readFiles stage
+  let (theirs,ids) ← sampled session
+  let s ← timed "setup" fun _ => get (settingOf f ids)
+  let (proofs,m) ← messagesOf s session theirs
   need (protocol s).valid "the schedule is not valid"
   within (← get (Json.parse (← get (record s m proofs)))) theirs |> get
   return ⟨f,ids,s,m,send m⟩
@@ -167,13 +192,13 @@ def load (stage session : System.FilePath) : IO Session := do
 def honest (x : Session) : IO Unit := do
   let s := x.setting
   IO.println s!"Schedule: {s.schedule.turns.length} messages before the verdict, {s.schedule.plan.length} rounds in each repetition, {s.schedule.plan.sum} coins of 128 bits in each."
-  let verdict ← timed "honest run" fun _ => get (run s x.sent)
-  need (verdict == some [true]) s!"honest run: {why s x.sent}"
+  let verdict ← timed "honest run" fun _ => get ((flock s).run x.sent)
+  need (verdict == some [true]) s!"honest run: {(flock s).why x.sent}"
   IO.println "1       the honest interaction"
   IO.println "The record written from the messages agrees with the recorded session in every field it has."
   statement x.files s
   -- The nonce protects the prover. The verifier only requires its form.
-  need ((← get (run s (x.sent.set! 0 (some (ofBytes (flip x.messages[0]! 0)))))) == some [true]) "changed nonce"
+  need ((← get ((flock s).run (x.sent.set! 0 (some (ofBytes (flip x.messages[0]! 0)))))) == some [true]) "changed nonce"
   IO.println "1       changed nonce (the prover's own randomness, which this verifier does not bind)"
   timed "omissions" fun _ => do
     for i in [0:x.sent.size] do
@@ -226,7 +251,7 @@ def unbound (x : Session) : IO Unit := do
   -- this statement reads coordinates 11 to 23.
   for (point,coordinate) in [(0,0),(0,5),(0,11),(0,23),(1,0)] do
     let changed := x.sent.set! 3 (some (ofBytes (flip x.messages[3]! (at_ point coordinate))))
-    need ((← get (run s changed)) == some [true]) s!"link coordinate {coordinate}"
+    need ((← get ((flock s).run changed)) == some [true]) s!"link coordinate {coordinate}"
     IO.println s!"1       other link coins, point {point}, coordinate {coordinate}, which no message depends on"
   -- Flock.bindAndZerocheck draws six coins first and discards them. In the
   -- last two rounds, Ligerito's coins weigh checks that the opened rows and
@@ -238,7 +263,7 @@ def unbound (x : Session) : IO Unit := do
       (0,last,"which weighs equations the final proof satisfies"),
       (1,last,"which weighs equations the final proof satisfies")] do
     let changed := x.sent.set! (s.schedule.place r k+1) (some (ofBytes (flip x.messages[s.schedule.place r k+1]! 0)))
-    need ((← get (run s changed)) == some [true]) s!"repetition {r}, round {k}"
+    need ((← get ((flock s).run changed)) == some [true]) s!"repetition {r}, round {k}"
     IO.println s!"1       other coins in repetition {r}, round {k}, {what}"
 
 /-- The same messages against another statement. -/
@@ -250,7 +275,7 @@ def commitments (x : Session) : IO Unit := do
   let i := 3*ids[0]!
   let j := 3*ids[1]!
   let output := fun r => if r == i+2 then flip (rows.row r) 5 else rows.row r
-  let onlyRow : Rows := ⟨rows.header,(List.range 96).foldl (fun b r => b ++ output r) .empty⟩
+  let onlyRow : Rows := ⟨rows.header,rows.rebuilt output⟩
   unprepared "changed output commitment under the old root" "row out: the rows' b || c do not hash"
     (settingOf {f with pub := onlyRow.file} ids)
   for (title,g,reason) in [("changed output commitment with its root",output,"opening: ring-switch claim 6"),
@@ -268,13 +293,14 @@ def commitments (x : Session) : IO Unit := do
 
 def circuits (x : Session) : IO Unit := do
   let f := x.files
-  let some free := (Array.range 32).find? (!x.ids.contains ·) | fail "a free instance"
+  let some free := (Array.range x.setting.profile.population).find? (!x.ids.contains ·) | fail "a free instance"
   let other := (x.ids.pop.push free).qsort fun a b => a < b
   refused "another claimed instance" "" (← get (settingOf f other)) x.sent
   -- A circuit the program does not define, first alone, then with its pin updated.
   let some text := String.fromUTF8? f.circuit | fail "circuit file"
   let lines := (text.splitOn "\n").toArray
   let some unit := lines.findIdx? (·.startsWith "CIRCUIT unit ") | fail "unit netlist"
+  -- any row of the unit's netlist
   let row := unit + 2 + 3000
   let words := (lines[row]!.splitOn " ").toArray
   let changed := (String.intercalate "\n" (lines.set! row (" ".intercalate (words.set! 1
@@ -292,13 +318,10 @@ def circuits (x : Session) : IO Unit := do
     to the same port from another staging of the same values. -/
 def substitution (x : Session) (other : System.FilePath) (elsewhere : System.FilePath) : IO Unit := do
   let s := x.setting
-  let name := s.profile.files.tags.table
-  let theirs ← get (Json.parse (← IO.FS.readFile (other / "session.json")))
-  let ids ← get (do (← (← field theirs ["unit_draw","units"]).getArr?).mapM (·.getNat?))
+  let (theirs,ids) ← sampled other
   need (ids.all (!x.ids.contains ·)) "the other proof covers other blocks"
-  let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (other / s!"{name}.{r}.bin")
-  let (m,_) ← get (recorded name s.schedule.bound theirs proofs)
-  need ((← get (run (← get (settingOf x.files ids)) (send m))) == some [true]) "the other proof for its own blocks"
+  let (_,m) ← messagesOf s other theirs
+  need ((← get ((flock (← get (settingOf x.files ids))).run (send m))) == some [true]) "the other proof for its own blocks"
   IO.println "1       the other proof, for its own blocks"
   refused "the other proof, for the selected blocks" "opening: ring-switch claim 2" s (send m)
   let mine ← rowsOf x.files
@@ -340,8 +363,6 @@ structure Opening where
 
 def Opening.commitment (o : Opening) : ByteArray := rowBytes (bitsOf 1024 o.value) (bitsOf 1536 o.salt)
 
-def bit (b : ByteArray) (i : Nat) : Bool := (b[i/8]?.getD 0).toBitVec.getLsbD (i%8)
-
 /-- The prover's openings, five a block: the four of stage one in the
     order of the commitment, then the value between the two instances. -/
 structure Chain where
@@ -365,7 +386,7 @@ def evaluateBlock (t : Table) (x cs cs' : ByteArray) : Array Bool :=
   Reference.evaluate (w.circuit 2) fun g =>
     let (h,i) := w.locate g
     if w.inputs < i then false
-    else if h == 0 then (if i ≤ w.first then bit x (i-1) else bit cs (i-1-w.first)) else bit cs' (i-1-w.first)
+    else if h == 0 then (if i ≤ w.first then bitAt x (i-1) else bitAt cs (i-1-w.first)) else bitAt cs' (i-1-w.first)
 
 /-- The honest prover's stage one: fresh inputs and salts for every block,
     and the two instances of each evaluated in a chain. -/
@@ -412,41 +433,17 @@ def child (dir out : System.FilePath) (i : Nat) (k : Fin 2) (fresh : Bool) (to :
     ((rows.header.replace "\"rows\":false" "\"rows\":true" ++ "\n").toUTF8 ++ fill 128 (·.value) ++ fill 192 (·.salt) ++ rows.body)
   IO.FS.writeFile (to / "sample.json") (Plain.subset (2*r.blocks) #[h]).compress
 
-/-- Flock's messages of a recorded session, for the statement it proved. -/
-def messagesOf (s : Setting) (session : System.FilePath) : IO Sent := do
-  let name := s.profile.files.tags.table
-  let theirs ← get (Json.parse (← IO.FS.readFile (session / "session.json")))
-  let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (session / s!"{name}.{r}.bin")
-  let (m,_) ← get (recorded name s.schedule.bound theirs proofs)
-  return send m
-
 /-- The SPOT history: stage-one commitment, first challenge, stage-two
     commitment, second challenge, then Flock's messages. -/
 def spotSent (one coins two : ByteArray) (second : Bool) (flock : Sent) : Sent :=
   #[some (ofBytes one),some (ofBytes coins),some (ofBytes two),some [second]] ++ flock
-
-def spotRun (r : Registered) (sent : Sent) : IO (Option Rounds.Message) := do
-  let h ← get (play r.protocol sent)
-  need (r.protocol.outputs == [r.last]) "expected one output"
-  return h[r.last]?.join
-
-def spotWhy (r : Registered) (sent : Sent) : String := match sent.toList.mapM id with
-  | none => "a message is absent"
-  | some ms => match r.decision ms with | .ok _ => "" | .error e => e
-
-def spotExpect (name : String) (r : Registered) (sent : Sent) (verdict : Bool) (reason : String := "") : IO Unit := do
-  let v ← spotRun r sent
-  need (v == some [verdict]) s!"{name}: expected {verdict}, {spotWhy r sent}"
-  let e := spotWhy r sent
-  need (e.startsWith reason) s!"{name}: unexpected reason {e.take 200}"
-  IO.println s!"{if verdict then 1 else 0}       SPOT: {name}{if e.isEmpty then "" else "\n          " ++ e.take 150}"
 
 /-- The layout of the chain on the registered netlist: the executable
     checks that `TwoStage.Layout.binding` requires. -/
 def layout (f : Files) : IO Unit := do
   let t ← chainOf f
   let L ← get t.layout
-  need (t.circuit.size == 16*(2*t.wiring.stride - 1024)) "the size of the chain"
+  need (t.circuit.size == L.blocks*(2*t.wiring.stride - t.wiring.first)) "the size of the chain"
   need (← timed "sized" fun _ => return L.sized) "a block with another number of ports"
   need (← timed "ported" fun _ => return L.ported) "a boundary gate in no port"
   need (← timed "closed" fun _ => return L.closed) "a block reads another"
@@ -466,21 +463,22 @@ def layout (f : Files) : IO Unit := do
 /-- Without a proof of a child: the registered protocol and its refusals. -/
 def spot (x : Session) : IO Unit := do
   let r ← registered x.files
+  let spot := twoStageOf r
   need r.protocol.valid "the schedule is not valid"
   need (r.schedule == x.setting.schedule) "one instance has another interaction than sixteen"
   layout x.files
   let one : ByteArray := (List.range (4*r.blocks)).foldl (fun b _ => b ++ filler) .empty
   let coins ← coinsFor r.blocks 3
   let sent := spotSent one coins filler false x.sent
-  spotExpect "the recorded proof of sixteen instances, for one child" r sent false ""
-  spotExpect "an empty stage-two commitment" r (sent.set! 2 (some [])) false "SPOT: the stage-two commitment has another size"
-  spotExpect "a stage-two commitment of two entries" r (sent.set! 2 (some (ofBytes (filler ++ filler)))) false
+  expect "SPOT: the recorded proof of sixteen instances, for one child" spot sent false ""
+  expect "SPOT: an empty stage-two commitment" spot (sent.set! 2 (some [])) false "SPOT: the stage-two commitment has another size"
+  expect "SPOT: a stage-two commitment of two entries" spot (sent.set! 2 (some (ofBytes (filler ++ filler)))) false
     "SPOT: the stage-two commitment has another size"
-  spotExpect "a stage-one commitment short of one entry" r (sent.set! 0 (some (ofBytes (one.extract 128 one.size)))) false
+  expect "SPOT: a stage-one commitment short of one entry" spot (sent.set! 0 (some (ofBytes (one.extract 128 one.size)))) false
     "SPOT: the stage-one commitment has another size"
-  spotExpect "a first challenge of another length" r (sent.set! 1 (some (ofBytes (coins.push 0)))) false
+  expect "SPOT: a first challenge of another length" spot (sent.set! 1 (some (ofBytes (coins.push 0)))) false
     "SPOT: the first challenge selects no block"
-  spotExpect "a second challenge of two bits" r (sent.set! 3 (some [false,true])) false
+  expect "SPOT: a second challenge of two bits" spot (sent.set! 3 (some [false,true])) false
     "SPOT: the second challenge selects no child"
   for k in [0:sent.size] do
     let h ← get (play r.protocol (sent.set! k none))
@@ -507,6 +505,7 @@ def sameStatement (r : Registered) (t : Table) (L : TwoStage.Layout t.circuit) (
 def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   let f ← readFiles dir
   let r ← registered f
+  let spot := twoStageOf r
   let c ← chain r out
   let one ← IO.FS.readBinFile (out / "one.bin")
   need (one == c.stageOne) "the stage-one commitment"
@@ -520,14 +519,16 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
   let setting := fun (block : Nat) (k : Fin 2) (one two : ByteArray) => do
     if lt : block < r.shape.blocks then get (r.setting one two ⟨block,lt⟩ k) else fail "block"
   let s ← setting i 0 one (two i)
-  let first ← messagesOf s (out / "a" / "session")
-  let second ← messagesOf s (out / "b" / "session")
-  let elsewhere ← messagesOf s (out / "c" / "session")
-  let again ← messagesOf s (out / "d" / "session")
+  let proofOf := fun (s : Setting) (session : System.FilePath) => do
+    return send (← messagesOf s session (← sampled session).1).2
+  let first ← proofOf s (out / "a" / "session")
+  let second ← proofOf s (out / "b" / "session")
+  let elsewhere ← proofOf s (out / "c" / "session")
+  let again ← proofOf s (out / "d" / "session")
   let sent := spotSent one coins (two i) false first
-  spotExpect s!"honest, block {i}, child 0" r sent true
-  spotExpect s!"honest, block {i}, child 1, under the same two commitments" r (spotSent one coins (two i) true second) true
-  spotExpect s!"honest, block {j}, child 0" r (spotSent one other (two j) false elsewhere) true
+  expect s!"SPOT: honest, block {i}, child 0" spot sent true
+  expect s!"SPOT: honest, block {i}, child 1, under the same two commitments" spot (spotSent one coins (two i) true second) true
+  expect s!"SPOT: honest, block {j}, child 0" spot (spotSent one other (two j) false elsewhere) true
   -- Flock's statement is the layout's.
   if lt : i < L.blocks then
     if two_ : L.children = 2 then
@@ -550,22 +551,22 @@ def twoStage (dir out : System.FilePath) (i j : Nat) : IO Unit := do
     IO.println s!"Holds   both children of block {i} in one trace: every gate, and the three openings of each"
   let swap := fun (q : Nat) (b : ByteArray) => one.extract 0 (128*q) ++ b ++ one.extract (128*(q+1)) one.size
   let entry := fun (q : Nat) => one.extract (128*q) (128*(q+1))
-  spotExpect "a stage-one entry of the selected block substituted" r
+  expect "SPOT: a stage-one entry of the selected block substituted" spot
     (sent.set! 0 (some (ofBytes (swap (4*i) (entry (4*j)))))) false "opening: ring-switch claim 2"
-  spotExpect "a stage-one entry of the selected block's other child substituted" r
+  expect "SPOT: a stage-one entry of the selected block's other child substituted" spot
     (sent.set! 0 (some (ofBytes (swap (4*i+3) (entry (4*j+3)))))) true
-  spotExpect "a stage-one entry of another block substituted" r
+  expect "SPOT: a stage-one entry of another block substituted" spot
     (sent.set! 0 (some (ofBytes (swap (4*j) (entry (4*i)))))) true
-  spotExpect "the stage-two entry substituted" r (sent.set! 2 (some (ofBytes (two j)))) false "opening: ring-switch claim"
-  spotExpect "a proof that commits to the shared first port again, not the stage-one entry" r
+  expect "SPOT: the stage-two entry substituted" spot (sent.set! 2 (some (ofBytes (two j)))) false "opening: ring-switch claim"
+  expect "SPOT: a proof that commits to the shared first port again, not the stage-one entry" spot
     (spotSent one coins (two i) false again) false "opening: ring-switch claim 2"
-  spotExpect "the other child's proof" r (spotSent one coins (two i) false second) false "opening: ring-switch claim"
-  spotExpect "the first child's proof when the second challenge selects the other" r
+  expect "SPOT: the other child's proof" spot (spotSent one coins (two i) false second) false "opening: ring-switch claim"
+  expect "SPOT: the first child's proof when the second challenge selects the other" spot
     (spotSent one coins (two i) true first) false "opening: ring-switch claim"
-  spotExpect "another block's proof" r (spotSent one coins (two i) false elsewhere) false "opening: ring-switch claim"
-  spotExpect "the proof when the first challenge selects another block" r
+  expect "SPOT: another block's proof" spot (spotSent one coins (two i) false elsewhere) false "opening: ring-switch claim"
+  expect "SPOT: the proof when the first challenge selects another block" spot
     (spotSent one other (two i) false first) false "opening: ring-switch claim"
-  spotExpect "the selected child's two input ports in the other order" r
+  expect "SPOT: the selected child's two input ports in the other order" spot
     (sent.set! 0 (some (ofBytes (swap (4*i) (entry (4*i+1)) |> fun b =>
       b.extract 0 (128*(4*i+1)) ++ entry (4*i) ++ b.extract (128*(4*i+2)) b.size)))) false "opening: ring-switch claim"
   for k in [0:sent.size] do
@@ -583,17 +584,18 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
   let secret ← IO.FS.readBinFile (stage / "inst-32.bin")
   let some i := _root_.Flock.findByte secret 10 | fail "private header"
   let data := secret.extract (i+1) secret.size
-  need (data.size == 96*(128+192+128)) "private rows"
+  let rows := ports.size*t.population
+  need (data.size == rows*(128+192+128)) "private rows"
   -- the instance's inputs are its first two rows
   let values ← timed "evaluate the circuit" fun _ => do
     let v := Reference.evaluate t.circuit fun g =>
-      g % t.wiring.stride ≤ t.wiring.inputs && bit data (8*384*(g / t.wiring.stride) + g % t.wiring.stride - 1)
+      g % t.wiring.stride ≤ t.wiring.inputs && bitAt data (8*128*ports.size*(g / t.wiring.stride) + g % t.wiring.stride - 1)
     need (v.size == t.circuit.size) "evaluation"
     return v
   let trace : t.circuit.Trace := fun g => values.getD g.val false
   let claimed := fun (g : t.circuit.Gate) => t.wiring.claimed t.ids g.val
   let salts : Fin list.length → Bits 1536 := fun i =>
-    bitsOf 1536 (data.extract (96*128 + 192*(list.get i).1.slot) (96*128 + 192*((list.get i).1.slot+1)))
+    bitsOf 1536 (data.extract (rows*128 + 192*(list.get i).1.slot) (rows*128 + 192*((list.get i).1.slot+1)))
   timed "claimed gates" fun _ => do
     need (Reference.gates t.circuit claimed trace) "a claimed gate"
   let opened ← timed "openings" fun _ => return Reference.ports st ⟨trace,salts⟩
@@ -601,11 +603,12 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
   IO.println s!"Holds   {list.length} openings and every gate of {t.ids.length} instances"
   let refuse := fun (name : String) (l : Security.Ports t.circuit.Gate 1024) (same : l.length = list.length) =>
     need (!Reference.ports (t.statement l) ⟨trace,salts ∘ Fin.cast same⟩) name
-  let bad := list.modify 32 fun (p,c) => (p,fun i => c i ^^ (i.val == 9))
+  let output := 2*t.ids.length
+  let bad := list.modify output fun (p,c) => (p,fun i => c i ^^ (i.val == 9))
   refuse "changed output commitment" bad (by simp [bad])
   let order := list.modify 0 fun (p,c) => (⟨p.slot,p.gates.reverse⟩,c)
   refuse "reordered gates" order (by simp [order])
-  let some (Security.Port.mk _ (g::_),_) := list[32]? | fail "an output gate"
+  let some (Security.Port.mk _ (g::_),_) := list[output]? | fail "an output gate"
   let wrong : t.circuit.Trace := fun k => if k == g then !trace k else trace k
   need (!Reference.gates t.circuit claimed wrong) "changed output"
   IO.println "Fails   for a changed output commitment, a reordered port and a changed output bit"
