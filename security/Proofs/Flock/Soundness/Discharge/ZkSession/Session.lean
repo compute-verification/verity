@@ -64,8 +64,8 @@ open scoped ENNReal NNReal
 
 /-- **A `--zk` table of a batched session**: the statement and its schedule, the padded level 0 (`t` padding columns,
 `c₀`, `e` extra lanes), the link layout for the session's `m_pts`, and the inner proof's layout: the pads (level 0's
-`pads`, the algebraic phase's `padsA`, the triple's `tr`), the pads code `RS[F, dom, np + nP]` read at `q` positions
-`pos`, and a radius `δ` within its unique-decoding radius. -/
+`pads`, the algebraic phase's `padsA`, the triple's `tr`), the pads code (`code`, VEIL's `PadCode`), and a radius
+`δ` within its unique-decoding radius (`valid`). -/
 structure TabZK (F : Type) [Field F] [Fintype F] [DecidableEq F] (mPts : ℕ) where
   S : Statement
   sch : Schedule
@@ -83,20 +83,29 @@ structure TabZK (F : Type) [Field F] [Fintype F] [DecidableEq F] (mPts : ℕ) wh
   pads : Pads0 np e
   padsA : PadsA np
   tr : Triple np
-  N : ℕ
-  dom : Fin N ↪ F
-  nP : ℕ
-  q : ℕ
-  hnP : NeZero (np + nP)
-  pos : F → Fin N
-  hpos : ∀ D : Finset (Fin N), prCoin (fun x => pos x ∈ D) ≤ (D.card : ℝ≥0∞) / N
+  code : Veil.PadCode F np
+  hnP : NeZero (np + code.nP)
   δ : ℝ≥0
-  hL : np + nP ≤ N
-  hδ : δ ≤ Code.relativeUniqueDecodingRadius (ReedSolomon.code dom (np + nP) : Set (Fin N → F))
+  valid : code.Valid δ
 
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K] {mPts : ℕ}
 
 namespace TabZK
+
+/-! The pads code's parameters and side conditions, read off `code` and `valid`. -/
+section Code
+variable (T : TabZK F mPts)
+abbrev N : ℕ := T.code.N
+abbrev dom : Fin T.N ↪ F := T.code.dom
+abbrev nP : ℕ := T.code.nP
+abbrev q : ℕ := T.code.q
+abbrev pos : F → Fin T.N := T.code.pos
+theorem hpos : ∀ D : Finset (Fin T.N), prCoin (fun x => T.pos x ∈ D) ≤ (D.card : ℝ≥0∞) / T.N :=
+  T.valid.uniform
+theorem hL : T.np + T.nP ≤ T.N := T.valid.fits
+theorem hδ : T.δ ≤ Code.relativeUniqueDecodingRadius (ReedSolomon.code T.dom (T.np + T.nP) : Set (Fin T.N → F)) :=
+  T.valid.unique
+end Code
 
 /-- The table after `Commit` sent its level-0 oracle `C₀`, at the link points `pts`. -/
 noncomputable def after (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (pts : Fin 2 → Fin mPts → F) :

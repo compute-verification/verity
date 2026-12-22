@@ -151,18 +151,14 @@ noncomputable def zkTab {st : Stmt} (L : Layout st) {sch : Flock.Schedule} {tPad
   pads := padsOfLay (layOf st sch)
   padsA := padsAOfLay (layOf st sch)
   tr := tripleOfLay (layOf st sch)
-  N := Discharge.ZkExec.innerN (layOf st sch)
-  dom := innerDomOf _ (innerN_lt_zk hz hk)
-  nP := Zk.K_PAD
-  q := Zk.Q
+  code := ⟨Discharge.ZkExec.innerN (layOf st sch), innerDomOf _ (innerN_lt_zk hz hk), Zk.K_PAD, Zk.Q,
+    innerPos _ (lt_of_lt_of_le (by simp [Zk.K_PAD]) (innerN_ge _))⟩
   hnP := ⟨by simp [Zk.K_PAD]⟩
-  pos := innerPos _ (lt_of_lt_of_le (by simp [Zk.K_PAD]) (innerN_ge _))
-  hpos := fun D => prCoin_innerPos_le _ _ (innerN_dvd_zk hz hk) D
   δ := Code.relativeUniqueDecodingRadius
     (ReedSolomon.code (innerDomOf _ (innerN_lt_zk hz hk)) ((layOf st sch).len + Zk.K_PAD) :
-      Set (Fin (Discharge.ZkExec.innerN (layOf st sch)) → 𝔽))
-  hL := innerN_ge _
-  hδ := le_rfl
+    Set (Fin (Discharge.ZkExec.innerN (layOf st sch)) → 𝔽))
+  valid := ⟨prCoin_innerPos_le _ (lt_of_lt_of_le (by simp [Zk.K_PAD]) (innerN_ge _)) (innerN_dvd_zk hz hk),
+    innerN_ge _, le_rfl⟩
 
 /-- **`zkTab` is at Flock ZK's parameters**: `m1Schedule` and `m1Pad` at `m`, two extra lanes, the shape `acct`,
 at most `2^13` inner columns, 168 queries, a radius of at least `7/16`, and the deployed pads domain. -/

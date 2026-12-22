@@ -174,17 +174,11 @@ noncomputable def table : TabZK 𝔽 st.mPts where
   pads := padsOfLay (layOf st y.sch)
   padsA := padsAOfLay (layOf st y.sch)
   tr := tripleOfLay (layOf st y.sch)
-  N := innerN (layOf st y.sch)
-  dom := y.innerDom
-  nP := Zk.K_PAD
-  q := Zk.Q
+  code := ⟨innerN (layOf st y.sch), y.innerDom, Zk.K_PAD, Zk.Q, innerPos _ y.innerN_pos⟩
   hnP := ⟨by simp [Zk.K_PAD]⟩
-  pos := innerPos _ y.innerN_pos
-  hpos := (zk_schedOK st y.sch y.tPad y.wf.1 y.wf.2 y.hm y.hzk y.hz).2.2.2.2.2 y.innerN_pos
   δ := Code.relativeUniqueDecodingRadius
     (ReedSolomon.code y.innerDom ((layOf st y.sch).len + Zk.K_PAD) : Set (Fin (innerN (layOf st y.sch)) → 𝔽))
-  hL := y.hL
-  hδ := le_rfl
+  valid := ⟨(zk_schedOK st y.sch y.tPad y.wf.1 y.wf.2 y.hm y.hzk y.hz).2.2.2.2.2 y.innerN_pos, y.hL, le_rfl⟩
 
 end ZkTab
 

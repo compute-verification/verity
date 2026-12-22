@@ -241,17 +241,11 @@ noncomputable def tabAt (regs : List (Model.Region y.x.st.c.kLog (y.x.st.m - y.x
   pads := padsOfLay (layOf y.x.st y.sch)
   padsA := padsAOfLay (layOf y.x.st y.sch)
   tr := tripleOfLay (layOf y.x.st y.sch)
-  N := innerN (layOf y.x.st y.sch)
-  dom := y.innerDom
-  nP := Zk.K_PAD
-  q := Zk.Q
+  code := ⟨innerN (layOf y.x.st y.sch), y.innerDom, Zk.K_PAD, Zk.Q, innerPos _ y.innerN_pos⟩
   hnP := ⟨by simp [Zk.K_PAD]⟩
-  pos := innerPos _ y.innerN_pos
-  hpos := y.hpos
   δ := Code.relativeUniqueDecodingRadius
     (ReedSolomon.code y.innerDom ((layOf y.x.st y.sch).len + Zk.K_PAD) : Set (Fin (innerN (layOf y.x.st y.sch)) → 𝔽))
-  hL := y.hL
-  hδ := le_rfl
+  valid := ⟨y.hpos, y.hL, le_rfl⟩
 
 /-- The sample's `--zk` table: setupH's statement at its regions. -/
 noncomputable def table : TabZK 𝔽 mPts := y.tabAt (regionsOf y.x.st) (stmtOf_linkLayout y.x.st y.x.wf.1 y.x.wf.2).1
