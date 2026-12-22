@@ -33,6 +33,43 @@ open Verity.Flock.Argument (Table)
 def wordPort (c : Circuit) (x : ℕ) : ℕ :=
   ((List.range (Typed.starts c).size).reverse.find? fun q => (Typed.starts c)[q]! ≤ x).getD 0
 
+/-- Rows hold consecutive words: an earlier row ends where or before a later one starts. -/
+theorem starts_mono (c : Circuit) {a b : ℕ} (hab : a < b) (hb : b < c.ports.size) :
+    (Typed.starts c)[a]! + c.ports[a]!.words ≤ (Typed.starts c)[b]! := by
+  have ha : a < c.ports.size := by omega
+  rw [Layout.starts_get c ha, Layout.starts_get c hb, getElem!_pos c.ports a ha]
+  have htake : ((c.ports.toList.take (a + 1)).map (·.words)).sum =
+      ((c.ports.toList.take a).map (·.words)).sum + c.ports[a].words := by
+    rw [List.take_add_one, List.map_append, List.sum_append, List.getElem?_eq_getElem (by simpa using ha)]
+    simp
+  rw [← htake]
+  have hsub : List.Sublist (c.ports.toList.take (a + 1)) (c.ports.toList.take b) := by
+    rw [show c.ports.toList.take (a + 1) = (c.ports.toList.take b).take (a + 1) by
+      rw [List.take_take, Nat.min_eq_left (by omega)]]
+    exact List.take_sublist _ _
+  exact List.Sublist.sum_le_sum (hsub.map _) fun _ _ => Nat.zero_le _
+
+/-- **The row holding a word is the one whose words span it.** -/
+theorem wordPort_eq (c : Circuit) {q x : ℕ} (hq : q < c.ports.size) (hlo : (Typed.starts c)[q]! ≤ x)
+    (hhi : x < (Typed.starts c)[q]! + c.ports[q]!.words) : wordPort c x = q := by
+  have hx : x < c.inWords := by
+    refine lt_of_lt_of_le hhi ?_
+    rw [Layout.starts_get c hq, getElem!_pos c.ports q hq, Layout.inWords_eq]
+    have htake : ((c.ports.toList.take (q + 1)).map (·.words)).sum =
+        ((c.ports.toList.take q).map (·.words)).sum + c.ports[q].words := by
+      rw [List.take_add_one, List.map_append, List.sum_append, List.getElem?_eq_getElem (by simpa using hq)]
+      simp
+    rw [← htake]
+    exact List.Sublist.sum_le_sum ((List.take_sublist _ _).map _) fun _ _ => Nat.zero_le _
+  obtain ⟨hq', hle, hlt⟩ := Layout.starts_find c (q := wordPort c x) hx rfl
+  rw [← getElem!_pos c.ports _ hq'] at hlt
+  by_contra hne
+  rcases Nat.lt_or_gt_of_ne hne with h | h
+  · have := starts_mono c h hq
+    omega
+  · have := starts_mono c h hq'
+    omega
+
 /-- **The input position a unit's input row copies**: bit `t` of a leaf on row word `x` is position
 `1 + 16 x + t`; the rows outside the ports have none. -/
 def leafSource (c : Circuit) (u r : ℕ) : Option ℕ :=

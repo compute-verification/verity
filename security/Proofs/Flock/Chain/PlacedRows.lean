@@ -135,4 +135,51 @@ theorem rowsOpen (ht : tags.typed = false) (hi : tags.isTmpl = false)
   rw [hdig]
   exact row_commitment ht hi h hv1 L hz hk hq ho _ hlen _ _ hval hsalt
 
+/-- **An input port's gates carry its row's message bits.** For the table placed in the accepted statement,
+the trace at bit `j` of row `q` (not the last) of the table's `k`-th instance is the block's bit at the row's
+message column. -/
+theorem input_read (hparse : HmRow.parse tags cf tables = .ok st.c) (ht : st.c.tmpl = none)
+    {L : FlockSoundness.Layout st} {regs : List (Model.Region st.c.kLog (st.m - st.c.kLog))} {t : Table}
+    (hp : Parsed t st)
+    (hin : InputsCopy L regs (leafSource st.c) fun g p => Fin.ofNat _ (inputColumn st.c g p))
+    (z : Witness (L.model regs).m) {k : ℕ} (hk : k < t.ids.length) (hg : 0 < st.c.g)
+    (ho : k / st.c.g < 2 ^ (L.model regs).nbl) {q : ℕ} (hq : q + 1 < st.c.ports.size) {j : ℕ}
+    (hj : j < 16 * st.c.ports[q]!.words) (gt : t.circuit.Gate)
+    (hgt : gt.val = t.wiring.place t.ids[k] (1 + 16 * (Typed.starts st.c)[q]! + j)) :
+    (placed ht hp.reads hin).trace z gt =
+      Hm.chunkBit (L.model regs) z ⟨k / st.c.g, ho⟩ (Typed.msgCol st.c (k % st.c.g) q (j / 8) (j % 8)) := by
+  have hq' : q < st.c.ports.size := by omega
+  -- the row's words are among the input positions
+  have hwords : (Typed.starts st.c)[q]! + st.c.ports[q]!.words ≤
+      Array.foldl (fun a p => a + p.words) 0 st.c.ports.pop := by
+    rw [pop_words, Layout.starts_get st.c hq', getElem!_pos st.c.ports q hq']
+    have htake : ((st.c.ports.toList.take (q + 1)).map (·.words)).sum =
+        ((st.c.ports.toList.take q).map (·.words)).sum + st.c.ports[q].words := by
+      rw [List.take_add_one, List.map_append, List.sum_append, List.getElem?_eq_getElem (by simpa using hq')]
+      simp
+    rw [← htake]
+    have hsub : List.Sublist (st.c.ports.toList.take (q + 1)) (st.c.ports.toList.take (st.c.ports.size - 1)) := by
+      rw [show st.c.ports.toList.take (q + 1) = (st.c.ports.toList.take (st.c.ports.size - 1)).take (q + 1) by
+        rw [List.take_take, Nat.min_eq_left (by omega)]]
+      exact List.take_sublist _ _
+    exact List.Sublist.sum_le_sum (hsub.map _) fun _ _ => Nat.zero_le _
+  have hpos : 1 + 16 * (Typed.starts st.c)[q]! + j ≤ t.wiring.inputs := by rw [hp.inputs]; omega
+  rw [placed_trace ht hp.reads hin hp.nodup z hk (by unfold Wiring.stride; omega) gt hgt]
+  unfold column
+  rw [ite_eq_right (by omega), ite_eq_left hpos]
+  have hlt : Typed.msgCol st.c (k % st.c.g) q (j / 8) (j % 8) < 2 ^ (L.model regs).kLog :=
+    Layout.msgCol_lt_of_parse hparse (Nat.mod_lt k hg) hq' (j / 8) (j % 8) (Nat.mod_lt _ (by decide))
+  have hcol : inputColumn st.c (k % st.c.g) (1 + 16 * (Typed.starts st.c)[q]! + j) =
+      Typed.msgCol st.c (k % st.c.g) q (j / 8) (j % 8) := by
+    unfold inputColumn
+    have e1 : (1 + 16 * (Typed.starts st.c)[q]! + j - 1) / 16 = (Typed.starts st.c)[q]! + j / 16 := by omega
+    have e2 : (1 + 16 * (Typed.starts st.c)[q]! + j - 1) % 16 = j % 16 := by omega
+    rw [e1, e2, wordPort_eq st.c hq' (Nat.le_add_right _ _) (by omega)]
+    congr 1 <;> omega
+  unfold Hm.chunkBit
+  rw [dite_eq_left hlt]
+  congr 2
+  · exact Fin.ext (by rw [Fin.val_ofNat]; exact Nat.mod_eq_of_lt ho)
+  · exact Fin.ext (by rw [Fin.val_ofNat, hcol]; exact Nat.mod_eq_of_lt hlt)
+
 end FlockChain

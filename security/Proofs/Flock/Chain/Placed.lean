@@ -187,4 +187,20 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
       · exact Boolean.xorSum_congr fun c hc => (hread c (List.mem_append_left _ hc)).symm
       · exact Boolean.xorSum_congr fun c hc => (hread c (List.mem_append_right _ hc)).symm
 
+/-- **The trace at a position of the table's `k`-th instance** is the bit at the position's column in the
+instance's block. -/
+theorem placed_trace (ht : st.c.tmpl = none) {source : ℕ → ℕ → Option ℕ} (hr : Reads t st source)
+    {msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)} (hin : InputsCopy L regs source msg) (hnd : t.ids.Nodup)
+    (z : Witness (L.model regs).m) {k : ℕ} (hk : k < t.ids.length) {i : ℕ} (hi : i < t.wiring.stride)
+    (g : t.circuit.Gate) (hg : g.val = t.wiring.place t.ids[k] i) :
+    (placed ht hr hin).trace z g =
+      bit ((L.model regs).block z (Fin.ofNat _ (k / st.c.g)) (column L regs t msg (k % st.c.g) i)) := by
+  have hs : 0 < t.wiring.stride := by omega
+  show bit (z (addr L regs t msg (g.val / t.wiring.stride) (g.val % t.wiring.stride))) = _
+  rw [hg, Unchained.place hr.unchained, Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hs,
+    Nat.add_mul_mod_self_left, Nat.div_eq_of_lt hi, Nat.mod_eq_of_lt hi, Nat.zero_add]
+  unfold addr
+  rw [hnd.idxOf_getElem k hk]
+  rfl
+
 end FlockChain
