@@ -67,7 +67,8 @@ The headlines, each for a setting `s` with `Session.setting p sample bound = .ok
 * `instance_of_setting`: every field `Instance` (`TwoStage.lean`) asks of one selected statement, under the
   same three, with the simulation under `PlanAgrees`.
 * `Premises.selects` (`Statement/Registered.lean`): every field of `Selects` (`TwoStage.lean`) for the setting
-  the verifier sets up for a selected child. It takes that the registration's filler is 128 bytes.
+  the verifier sets up for a selected child, against a registered table of the same tags, circuit file and
+  tables whose layout the verifier accepts.
 * `two_stage_table` (`TwoStage.lean`): SPOT's two-stage bound over Flock at a registered table whose layout the
   verifier accepts and checks, of sixteen pairs. It takes the instances and `Selects` as hypotheses, which the
   two theorems above prove in the environment it cannot import.
