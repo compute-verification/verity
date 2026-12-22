@@ -11,11 +11,11 @@ lean --version
 basis=(verity/protocols/Message verity/circuits/Description)
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,Commitment,PoUW,PoUB,PoUS,Network,Timed})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 properties=(security/Properties/{Computation,Period,Policy,SPOT,Compute})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Program,Unroll,Correspondence,Complexity,Finite,Composition,Computation,Conjunction,Period,Causality,Models/Hardware}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Period,PoUW,PoUB,Memory,Network,Timed})
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Round,Composition,Verity,proof/SPOT,proof/Recursion}
@@ -32,7 +32,7 @@ executable=("${implementation[@]}" "${legacy[@]}" "${matrix[@]}" evidence/Constr
 core=("${executable[@]}" "${roundExamples[@]}" evidence/Examples/{Exchange,SPOT}
   "${claims[@]}" evidence/Examples/Agreement evidence/Constructions/Flock/{Protocol,Properties,Proofs} evidence/Examples/Matrix/{Measured,Sampling}
   security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Trace,Sampling}
-  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver})
+  security/Proofs/Accounting/{Cut,Count,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Bandwidth,Sketch,Window,Release,Traffic,Network,Probes,Tradeoff,Consequences,Memory,Fixed,Enforced,Payload,Receiver,Timed})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Shared,Fresh,Reconstruction,Recovery,Frontier,Enwik8,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive})
 examples=(evidence/Examples/{RoPE,Projection,Rotation,Shared,Composition}
   security/Proofs/Examples/{Boolean,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program}
