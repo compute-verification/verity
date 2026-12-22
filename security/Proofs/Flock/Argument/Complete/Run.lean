@@ -183,6 +183,21 @@ theorem RunComplete.one_le_of_refused (h : RunComplete s valid honest first δ)
   rw [h0] at this
   linarith
 
+/-- **Completeness at the run from the coins the honest prover is refused on.** If the run against the honest
+replies is accepted at every live coin vector outside `refused`, and `refused` has probability at most `δ`,
+the run is complete within `δ`. Every run counts: a refusal or an abort is a run that is not accepted. -/
+theorem RunComplete.of_refused (refused : Live s → Prop) (hδ : Claims.Pr refused ≤ δ)
+    (hacc : ∀ z, valid z → ∀ x ω, ¬ refused ω → accepts s (honest z x) first ω) :
+    RunComplete s valid honest first δ := by
+  intro z hz x
+  have h := Claims.Pr_mono fun ω (hω : ¬ refused ω) => hacc z hz x ω hω
+  have hsum : Claims.Pr refused + Claims.Pr (fun ω => ¬ refused ω) = 1 := by
+    classical
+    unfold Claims.Pr Claims.prUniform
+    rw [← add_div, ← Nat.cast_add, Finset.card_filter_add_card_filter_not, Finset.card_univ]
+    exact div_self (Nat.cast_ne_zero.2 Fintype.card_ne_zero)
+  linarith
+
 /-- **The honest prover of the live table** that a reply function complete at the run gives: its play of the
 live table (`strategy`), of which the executable's verdict holds as often as the run is accepted. -/
 noncomputable def RunComplete.liveProver (h : RunComplete s valid honest first δ) (dg : ByteArray → ByteArray)
