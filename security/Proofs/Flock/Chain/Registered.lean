@@ -67,6 +67,52 @@ theorem table_reads {st : Stmt} {t : Table} (h : table st = .ok t) :
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hc5
   exact ⟨population, a, b, draw, sample, rfl, hdraw, hsample, hc1.1.2, rfl, rfl, rfl, hc5.2⟩
 
+/-- **A table the executable parses has a row per port of the statement's circuit.** -/
+theorem table_ports {st : Stmt} {t : Table} (h : table st = .ok t) : t.rows.length = st.c.ports.size := by
+  replace h := read_of_table h
+  unfold Table.read at h
+  dsimp only at h
+  rcases hp : st.pub.population with _ | ⟨population, a, b⟩ <;> rw [hp] at h <;> dsimp only at h
+  · cases h
+  obtain ⟨draw, -, h⟩ := except_bind_ok h
+  obtain ⟨sample, -, h⟩ := except_bind_ok h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h⟩ := ite_then_throw h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  rcases hback : st.c.ports.back? with _ | out <;> rw [hback] at h <;> dsimp only at h
+  · cases h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨src, -, h⟩ := except_bind_ok h
+  obtain ⟨_, -, h⟩ := except_bind_ok h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨found, -, h⟩ := except_bind_ok h
+  rcases hres : List.mapM id found.toList with _ | result <;> rw [hres] at h <;> dsimp only at h
+  · cases h
+  obtain ⟨ps, hps, h⟩ := except_bind_ok h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain rfl := Except.ok.inj h
+  rw [← Array.forIn_toList, List.forIn_pure_yield_eq_foldl] at hps
+  obtain rfl := Except.ok.inj hps
+  have hsize : 0 < st.c.ports.size := by
+    refine Nat.pos_of_ne_zero fun h0 => ?_
+    rw [Array.eq_empty_of_size_eq_zero h0] at hback
+    cases hback
+  dsimp only
+  rw [List.length_append, List.length_singleton]
+  have key : ∀ (l : List Port) (b : List Verity.Flock.Argument.Row × ℕ),
+      (List.foldl (fun (b : List Verity.Flock.Argument.Row × ℕ) (a : Port) =>
+        (b.1 ++ [{ name := a.name, gates := List.map (fun x => 1 + 16 * b.2 + x) (List.range (16 * a.words)) }],
+          b.2 + a.words)) b l).1.length = b.1.length + l.length := by
+    intro l
+    induction l with
+    | nil => intro b; rfl
+    | cons a l ih => intro b; rw [List.foldl_cons, ih]; simp; omega
+  rw [key]
+  simp
+  omega
+
 set_option maxHeartbeats 1000000 in
 /-- **The wiring and the rows of a statement's table are its circuit's**: two statements of one circuit have
 tables of the same wiring and rows, whatever their public files and samples. -/
@@ -513,8 +559,8 @@ theorem Premises.child {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Tabl
 
 /-- **`Selects.population`, `Selects.ids` and `Selects.commitments` at a registered child**: the table of the
 statement the verifier sets up for child `k` of block `i` has population `2 * blocks` and claims instance
-`2i + k` alone; and when the statement's circuit has three ports and the registration's filler is a
-128-byte commitment, its three digests are the commitments the registration selects for the child from the
+`2i + k` alone; and when the table has three rows and the registration's filler is a 128-byte
+commitment, its three digests are the commitments the registration selects for the child from the
 two commitment messages, which as bits are the digests of the chain's table (`table_selected`). -/
 theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
     {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
@@ -522,11 +568,12 @@ theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stage
     {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
     (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
     tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
-      (t.c.ports.size = 3 → r.filler.size = 128 → ∀ j < 3,
+      (tb.rows.length = 3 → r.filler.size = 128 → ∀ j < 3,
         tb.commitments.getD j .empty = (r.commitments stageOne stageTwo i k).getD j .empty) := by
   obtain ⟨pub, written, hpub, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
   obtain ⟨hp, hi, nl, -, hlt, hsize, hc⟩ := P.child sample
-  refine ⟨hp, hi, fun ports filler j hj => ?_⟩
+  refine ⟨hp, hi, fun rows filler j hj => ?_⟩
+  have ports : t.c.ports.size = 3 := (table_ports P.table).symm.trans rows
   rw [hpub, ports] at hsize hc
   have three : r.rows.size = 3 := by
     have hf := written
