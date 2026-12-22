@@ -1,5 +1,6 @@
 import Proofs.Flock.Masked.RepetitionHiding
 import Proofs.Flock.Soundness.Discharge.Composed.Coined
+import Proofs.Flock.Soundness.ZK.Masking
 
 /-!
 # A reading of a table's repetition as a VEIL masked run
@@ -63,7 +64,7 @@ theorem uniform_resample (subst : A → Xt → A) (proj : A → Xt) (h1 : ∀ a,
   simp only [this, PMF.bind_pure]
 
 /-- Two functions with the same fiber counts have the same law over uniform draws. -/
-theorem SameDist.map_eq {f : A → V} {g : Xt → V} (h : SameDist f g) :
+theorem map_eq_of_sameDist {f : A → V} {g : Xt → V} (h : SameDist f g) :
     (PMF.uniformOfFintype A).map f = (PMF.uniformOfFintype Xt).map g := by
   classical
   ext v
@@ -77,6 +78,19 @@ theorem SameDist.map_eq {f : A → V} {g : Xt → V} (h : SameDist f g) :
   have h' : Fintype.card Xt * (Finset.univ.filter fun ω => f ω = v).card =
       Fintype.card A * (Finset.univ.filter fun ω => g ω = v).card := by rw [mul_comm, h v, mul_comm]
   exact_mod_cast h'
+
+/-- A surjective additive map of finite groups sends uniform draws to uniform draws. -/
+theorem uniform_map_addHom {G H : Type} [AddCommGroup G] [Fintype G] [AddCommGroup H] [Fintype H] (φ : G →+ H)
+    (hφ : Function.Surjective φ) : (PMF.uniformOfFintype G).map φ = PMF.uniformOfFintype H := by
+  classical
+  have h : SameDist (fun g => φ g) (fun h : H => h) := fun v => by
+    have := card_translate_fiber φ hφ 0 v
+    simp only [zero_add] at this
+    have h1 : (Finset.univ.filter fun h : H => h = v).card = 1 := Finset.card_eq_one.2 ⟨v, by ext x; simp⟩
+    rw [this]
+    exact (h1 ▸ (one_mul _).symm : Fintype.card G = (Finset.univ.filter fun h : H => h = v).card * Fintype.card G)
+  have := map_eq_of_sameDist h
+  rwa [show (fun h : H => h) = id from rfl, PMF.map_id] at this
 
 end Uniform
 
@@ -130,9 +144,13 @@ abbrev coins : InnerCoins F nA B.code.q := ⟨T.ζ r, B.γ, T.β r, B.wq⟩
 /-- The base pads from the exposed pads `h1`: the product `h_ab` in place, the sacrifice's three slots zero. -/
 def pads (h1 : Fin T.nE → F) : Fin (T.nE + 4) → F := fun j => T.hFull (h1, 0, 0) (B.e.symm j)
 
+omit [CharP F 2] [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype F] [DecidableEq F] [Fintype Salt]
+  [Fintype Seed] [Fintype Hi] in
 theorem apart : B.tr.Apart := by
   constructor <;> simp [B.fa, B.fb, B.tx, B.ty, B.ab, B.tw]
 
+omit [CharP F 2] [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype F] [DecidableEq F] [Fintype Salt]
+  [Fintype Seed] [Fintype Hi] in
 theorem set_pads (h1 : Fin T.nE → F) (x y : F) :
     B.tr.set (B.pads h1) x y = fun j => T.hFull (h1, x, y) (B.e.symm j) := by
   funext j
@@ -179,6 +197,7 @@ def projT (ω : T.Rand) : PadTape F (T.nE + 4) T.nPad :=
 def substH (ω : T.Rand) (h1 : Fin T.nE → F) : T.Rand :=
   (ω.1, ω.2.1, Function.update ω.2.2.1 r (h1, (ω.2.2.1 r).2), ω.2.2.2)
 
+omit [CharP F 2] [DecidableEq F] in
 theorem resample_tape : ((PMF.uniformOfFintype T.Rand).bind fun ω =>
     (PMF.uniformOfFintype (PadTape F (T.nE + 4) T.nPad)).map (B.substT ω)) = PMF.uniformOfFintype T.Rand := by
   refine uniform_resample B.substT B.projT (fun ω => ?_) (fun ω t => ?_) (fun ω t t' => ?_)
@@ -190,11 +209,13 @@ theorem resample_tape : ((PMF.uniformOfFintype T.Rand).bind fun ω =>
     simp [substT, projT, this]
   · simp [substT]
 
+omit [CharP F 2] [DecidableEq F] in
 theorem resample_pads : ((PMF.uniformOfFintype T.Rand).bind fun ω =>
     (PMF.uniformOfFintype (Fin T.nE → F)).map (substH (r := r) ω)) = PMF.uniformOfFintype T.Rand := by
   refine uniform_resample substH (fun ω => (ω.2.2.1 r).1) (fun ω => ?_) (fun ω t => ?_) (fun ω t t' => ?_) <;>
     simp [substH]
 
+omit [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype F] [Fintype Salt] [Fintype Seed] [Fintype Hi] in
 /-- **The honest inner prover's view is the repetition's part of the table's view**, pointwise: on the base pads of
 the randomness `ω` and the tape `t`, at a coin vector with `β ≠ 0`. -/
 theorem real_point (hβ : T.β r ≠ 0) (w : W) (ω : T.Rand) (t : PadTape F (T.nE + 4) T.nPad) :
@@ -255,6 +276,8 @@ def RowsVanish (w : W) : Prop :=
   ∀ (ω : T.Rand) (k : Fin nA),
     (B.rows (B.msgs w ω (B.pads (ω.2.2.1 r).1)) k).eval (fun j => T.hFull (ω.2.2.1 r) (B.e.symm j)) = 0
 
+omit [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype F] [DecidableEq F] [Fintype Salt] [Fintype Seed]
+  [Fintype Hi] in
 theorem msgs_pads (w : W) (ω : T.Rand) (h1 : Fin T.nE → F) :
     B.msgs w ω (B.pads h1) = repMsgsOf T r (T.view w (substH (r := r) ω h1)) := by
   refine Prod.ext rfl (Prod.ext (funext fun i => ?_) rfl)
@@ -265,6 +288,7 @@ the rows. -/
 noncomputable abbrev run (w : W) (ω : T.Rand) : MaskedRun F (T.nE + 4) nA (RepMsgs T) :=
   ⟨(PMF.uniformOfFintype (Fin T.nE → F)).map B.pads, B.msgs w ω, B.rows⟩
 
+omit [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype Salt] [Fintype Seed] [Fintype Hi] in
 theorem honest (w : W) (hrows : B.RowsVanish w) (ω : T.Rand) : (B.run w ω).Honest (B.code.views B.tr B.coins) := by
   intro b hb
   rw [PMF.mem_support_map_iff] at hb
@@ -293,6 +317,143 @@ theorem real_law (hβ : T.β r ≠ 0) (w : W) :
   conv_lhs => rw [← B.resample_tape, ← resample_pads (r := r)]
   simp only [MaskedRun.real, PadCode.views, PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.map_comp,
     Function.comp_def, key]
+
+variable [Fintype K] [DecidableEq K] [DecidableEq Salt] [DecidableEq Seed] [DecidableEq Hi]
+
+/-- **The masked messages' law is witness-free**: it is the simulator's, by the table model's Lemma B. -/
+theorem hidden_law (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w) (w0 : W) :
+    ((PMF.uniformOfFintype T.Rand).bind fun o => ((B.run w o).base).map (B.run w o).msgs) =
+      (PMF.uniformOfFintype T.SimRand).map fun σ => repMsgsOf T r (T.sim w0 σ) := by
+  have h := map_eq_of_sameDist ((T.table_shvzk hP.rank hP.padOnto hP.wr hP.padsOnto hP.beta w hreg hinner w0).comp
+    (repMsgsOf T r))
+  rw [← h]
+  conv_rhs => rw [← resample_pads (r := r)]
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, B.msgs_pads]
+
+/-! ### The simulator -/
+
+/-- What `S_shvzk` draws afresh for repetition `r`'s inner proof: `(ρ, σ)`, the opened `C_h`, `Y₂` and `Y₁`. -/
+abbrev SimDraw (T : Table F K W Salt Seed D Hi VL) :=
+  (F × F) × (Fin T.nQ → F) × (Fin T.nPad → F) × (PadIdx T.nE → F)
+
+/-- `S_shvzk`'s randomness with repetition `r`'s fresh inner draws replaced. -/
+def substS (σ : T.SimRand) (x : SimDraw T) : T.SimRand :=
+  (σ.1, σ.2.1, (σ.2.2.1.1, Function.update σ.2.2.1.2 r ((σ.2.2.1.2 r).1, x.1)),
+    (σ.2.2.2.1, Function.update σ.2.2.2.2.1 r x.2.1, Function.update σ.2.2.2.2.2.1 r x.2.2.1,
+      Function.update σ.2.2.2.2.2.2 r x.2.2.2))
+
+omit [CharP F 2] [DecidableEq F] [Fintype K] [DecidableEq K] [DecidableEq Salt] [DecidableEq Seed] [DecidableEq Hi] in
+theorem resample_sim : ((PMF.uniformOfFintype T.SimRand).bind fun σ =>
+    (PMF.uniformOfFintype (SimDraw T)).map (substS (r := r) σ)) = PMF.uniformOfFintype T.SimRand := by
+  refine uniform_resample substS
+    (fun σ => ((σ.2.2.1.2 r).2, σ.2.2.2.2.1 r, σ.2.2.2.2.2.1 r, σ.2.2.2.2.2.2 r))
+    (fun σ => ?_) (fun σ t => ?_) (fun σ t t' => ?_) <;> simp [substS]
+
+/-- **The inner simulator's tape as `S_shvzk`'s fresh draws**: `(ρ, σ)` as drawn, `C_h` the padding's columns, and
+`Y₂`, `Y₁` the two parts of `y`. -/
+def simTape : PadTape F (T.nE + 4) T.nPad →+ SimDraw T where
+  toFun t := ((t.1, t.2.1), (fun k => ∑ j, T.Cp r k j * t.2.2.1 j), (fun j => t.2.2.2 (Fin.natAdd _ j)),
+    (fun i => t.2.2.2 (Fin.castAdd _ (B.e i))))
+  map_zero' := by
+    refine Prod.ext rfl (Prod.ext (funext fun k => ?_) (Prod.ext rfl rfl))
+    simp
+  map_add' a b := by
+    refine Prod.ext rfl (Prod.ext (funext fun k => ?_) (Prod.ext rfl rfl))
+    simp [mul_add, Finset.sum_add_distrib]
+
+omit [CharP F 2] [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype F] [DecidableEq F] [Fintype Salt]
+  [Fintype Seed] [Fintype Hi] [Fintype K] [DecidableEq K] [DecidableEq Salt] [DecidableEq Seed] [DecidableEq Hi] in
+theorem simTape_surjective (hpads : T.PadsOnto) : Function.Surjective B.simTape := by
+  intro x
+  obtain ⟨p, hp⟩ := hpads r x.2.1
+  refine ⟨(x.1.1, x.1.2, p, Fin.append (fun j => x.2.2.2 (B.e.symm j)) x.2.2.1), ?_⟩
+  refine Prod.ext rfl (Prod.ext hp (Prod.ext ?_ ?_)) <;> funext i <;> simp [simTape]
+
+omit [AddCommGroup Salt] [AddCommGroup Seed] [AddCommGroup Hi] [Fintype F] [Fintype Salt] [Fintype Seed] [Fintype Hi]
+  [Fintype K] [DecidableEq K] [DecidableEq Salt] [DecidableEq Seed] [DecidableEq Hi] in
+/-- **The inner simulator's view is the repetition's part of `S_shvzk`'s view**, pointwise: on the simulated masked
+messages and the tape `t`, at a coin vector with `β ≠ 0`. -/
+theorem sim_point (hβ : T.β r ≠ 0) (w0 : W) (σ : T.SimRand) (t : PadTape F (T.nE + 4) T.nPad) :
+    B.read (repMsgsOf T r (T.sim w0 σ), innerSim B.code (B.rows (repMsgsOf T r (T.sim w0 σ))) B.tr B.coins t) =
+      repAlgOf T r (T.sim w0 (substS (r := r) σ (B.simTape t))) := by
+  have hm : ((T.sim w0 (substS (r := r) σ (B.simTape t))).pre.1, (T.sim w0 (substS (r := r) σ (B.simTape t))).pre.2.1 r,
+      (T.sim w0 (substS (r := r) σ (B.simTape t))).pre.2.2.2.2.2 r) = repMsgsOf T r (T.sim w0 σ) := by
+    refine Prod.ext rfl (Prod.ext ?_ rfl)
+    simp [repMsgsOf, View.pre, sim, substS]
+  have hin : (T.sim w0 (substS (r := r) σ (B.simTape t))).pre.2.2.2.2.1 r = (t.1, t.2.1) := by
+    simp [View.pre, sim, substS, simTape]
+  simp only [innerSim, read, hβ, ↓reduceIte]
+  refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_)))))
+  · exact (congrArg (fun m => m.2.1) hm).symm
+  · exact hin.symm
+  · funext i
+    simp [repAlgOf, sim, substS, simTape]
+  · funext j
+    simp [repAlgOf, sim, substS, simTape]
+  · show _ = (∑ i, T.lam r (T.sim w0 (substS (r := r) σ (B.simTape t))).pre i * _ -
+      T.theta r (T.sim w0 (substS (r := r) σ (B.simTape t))).pre) / T.β r
+    simp only [B.lam, B.theta, hm, hin]
+    congr 2
+    rw [← Equiv.sum_comp B.e]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    simp [substS, simTape, head]
+  · funext k
+    show _ = (substS (r := r) σ (B.simTape t)).2.2.2.2.1 r k
+    simp only [enc]
+    rw [Fin.sum_univ_add]
+    simp [substS, simTape, B.Cp, mul_comm]
+  · funext k
+    show _ = (∑ i, T.Ch r k i * _ + ∑ j, T.Cp r k j * _ - (substS (r := r) σ (B.simTape t)).2.2.2.2.1 r k) / T.β r
+    simp only [enc]
+    rw [Fin.sum_univ_add (fun i : Fin (T.nE + 4 + T.nPad) => t.2.2.2 i * B.dom (B.pos (B.wq k)) ^ (i : ℕ)),
+      Fin.sum_univ_add (fun i : Fin (T.nE + 4 + T.nPad) =>
+        Fin.append (0 : Fin (T.nE + 4) → F) t.2.2.1 i * B.dom (B.pos (B.wq k)) ^ (i : ℕ))]
+    congr 2
+    · congr 1
+      · rw [← Equiv.sum_comp B.e]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        simp [B.Ch, substS, simTape, mul_comm]
+      · refine Finset.sum_congr rfl fun j _ => ?_
+        simp [B.Cp, substS, simTape, mul_comm]
+    · simp [substS, simTape, B.Cp, mul_comm]
+
+omit [Fintype K] [DecidableEq K] [DecidableEq Salt] [DecidableEq Seed] [DecidableEq Hi] in
+/-- **The simulated repetition is the simulated messages followed by the inner argument's simulator.** -/
+theorem sim_law (hβ : T.β r ≠ 0) (hpads : T.PadsOnto) (w0 : W) :
+    (PMF.uniformOfFintype T.SimRand).map (fun σ => repAlgOf T r (T.sim w0 σ)) =
+      (((PMF.uniformOfFintype T.SimRand).map fun σ => repMsgsOf T r (T.sim w0 σ)).bind
+        ((B.code.views B.tr B.coins).simK B.rows)).map B.read := by
+  have key : ∀ σ, (fun t => B.read (repMsgsOf T r (T.sim w0 σ),
+      innerSim B.code (B.rows (repMsgsOf T r (T.sim w0 σ))) B.tr B.coins t)) =
+      fun t => repAlgOf T r (T.sim w0 (substS (r := r) σ (B.simTape t))) := fun σ =>
+    funext fun t => B.sim_point hβ w0 σ t
+  have hφ := uniform_map_addHom B.simTape (B.simTape_surjective hpads)
+  conv_lhs => rw [← resample_sim (r := r), ← hφ]
+  simp only [InnerViews.simK, PadCode.views, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, key]
+
+/-- **The reading**: repetition `r` of a table whose replay is a batch over a pads code, as a VEIL masked run. The
+outer randomness is the prover's whole randomness, of which the run redraws the repetition's exposed pads and the inner
+argument its tape. -/
+noncomputable def reading (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w)
+    (hrows : B.RowsVanish w) (w0 : W) : RepAsMaskedRun T r B.code B.tr B.coins (RepMsgs T) T.Rand w w0 where
+  outer := PMF.uniformOfFintype T.Rand
+  base := fun o => (B.run w o).base
+  msgs := B.msgs w
+  rowsOf := B.rows
+  honest := B.honest w hrows
+  simMsgs := (PMF.uniformOfFintype T.SimRand).map fun σ => repMsgsOf T r (T.sim w0 σ)
+  hidden := B.hidden_law hP w hreg hinner w0
+  read := B.read
+  real := B.real_law (hP.beta r) w
+  sim := B.sim_law (hP.beta r) hP.padsOnto w0
+
+/-- **A repetition of a table whose replay is a batch over a hiding pads code is simulated, by VEIL's result**: its
+real view on `w` and `S_shvzk`'s on `w0` have one law, through `Veil.veil_real_eq` on the reading. -/
+theorem rep_simulated (hP : ZkParams T) (w : W) (hreg : T.sReg w = T.pubReg) (hinner : T.InnerHolds w)
+    (hrows : B.RowsVanish w) (w0 : W) (hC : B.code.HidingParams) :
+    (PMF.uniformOfFintype T.Rand).map (fun ω => repAlgOf T r (T.view w ω)) =
+      (PMF.uniformOfFintype T.SimRand).map (fun σ => repAlgOf T r (T.sim w0 σ)) :=
+  (B.reading hP w hreg hinner hrows w0).rep_simulated hC B.apart
 
 end BatchedReplay
 
