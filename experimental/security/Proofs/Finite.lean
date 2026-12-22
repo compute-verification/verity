@@ -3,6 +3,12 @@ import security.Definitions.Finite
 namespace Verity
 variable {Run : Type}
 namespace hits
+theorem restrict (runs : List Run) (event : Run → Prop) :
+    hits runs event = hits runs (fun w => w ∈ runs ∧ event w) := by
+  apply List.countP_congr
+  intro w mem
+  simp [mem]
+
 theorem count (runs : List Run) {event : Run → Prop} (test : Run → Bool)
     (agrees : ∀ w, event w ↔ test w = true) :
     hits runs event = runs.countP test := by
