@@ -209,11 +209,25 @@ theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json
   exact ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl' =>
     ⟨hT, hc, hs, hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1, hw, hf, hl, htab, hl'⟩⟩
 
+/-- **A subset sample the executable writes is a printable value.** -/
+theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock.Plain.subset n ids) := by
+  refine FlockComplete.JsonRT.good_mkObj (by simp) ?_
+  intro p hp
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl
+  · exact FlockComplete.JsonRT.good_toJson _
+  · exact .str _
+  · exact FlockComplete.JsonRT.good_toJson _
+  · refine FlockComplete.JsonRT.good_arr_of fun x hx => ?_
+    obtain ⟨k, -, rfl⟩ := Array.mem_map.1 hx
+    exact FlockComplete.JsonRT.good_toJson k
+
 /-- **Soundness of the executable verifier at Core's run.** Hypotheses, all of them: `Session.setting` built
 the setting `s` from a profile and a sample (`h`); the profile's tags are the plain circuit profile's class
 (`hT`: hidden outputs, `hm96` rows under `hm96-sha512/v1` leaves, untyped, flat, retained rounds; `Tags.circuit`
-is one) and it has one table (`hc`); the sample is a printable JSON value (`hgood`; `Session.setting` takes any
-sample and does not refuse another); `Statement.table` returned `tb` on the statement `t` the setup returned,
+is one) and it has one table (`hc`); the sample is a printable JSON value (`hgood`): a sample `Plain.subset` writes is
+one (`good_subset`), and for any other it is the caller's obligation, since `Session.setting` takes any sample
+and refuses none for its form; `Statement.table` returned `tb` on the statement `t` the setup returned,
 and `Table.ports` returned `l` on it. Then for every prover and every first message of the verifier, if no
 witness satisfies the executable's statement `tb.statement l`, Core's run of the rounds is accepted with
 probability at most the table game's `soundError` at the strategy the prover gives (`Premises.strategy`),
