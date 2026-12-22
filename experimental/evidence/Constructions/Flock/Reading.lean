@@ -388,4 +388,120 @@ theorem child_holds (ok : c.wellFormed = true) {r₁ : List Nat} (small : ∀ p 
     (c.table r₁ i k one two) (c.table_small ok small i k one two) (layout_ports ok small i k one two) plain w sound
 
 end Chain
+/-! ## The table's own side -/
+
+/-- What `Table.layout` returns: the chain's pure layout of the table's
+    three rows, for a well-formed chain whose first row is positions 1 to
+    `first` and whose last is the output. -/
+theorem Table.layout_eq {t : Table} {L : Sampled.PortLayout (t.chain.circuit (2*(t.population/2)))}
+    (h : t.layout = .ok L) :
+    L = t.chain.layout (t.rows.map (·.gates)) (t.population/2) ∧ t.chain.wellFormed = true ∧
+      t.population = 2*(t.population/2) ∧
+      ∃ r₁, t.rows.map (·.gates) = [(List.range t.chain.first).map (· + 1),r₁,t.chain.out.toList] ∧
+        ∀ p ∈ r₁, p < t.chain.wiring.stride := by
+  unfold Table.layout at h
+  dsimp only at h
+  split at h
+  case isFalse => cases h
+  rename_i checked
+  cases h
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at checked
+  obtain ⟨⟨⟨⟨pairs,three⟩,formed⟩,small⟩,head⟩ := checked
+  refine ⟨rfl,formed,pairs,?_⟩
+  match rows : t.rows, three with
+  | [a,b,z], _ =>
+    rw [rows] at head small
+    refine ⟨b.gates,?_,fun p hp => small b (by simp) p hp⟩
+    have first : a.gates = (List.range t.chain.first).map (· + 1) := by simpa using head
+    have last : t.chain.out.toList = z.gates := by simp [Table.chain, rows]
+    simp [first, last]
+
+private theorem mapM_ok {α β : Type} {f : α → _root_.Flock.V β} {val : β → Nat} {g : α → Nat}
+    (each : ∀ a b, f a = .ok b → val b = g a) :
+    ∀ {l : List α} {out : List β}, l.mapM f = .ok out → out.map val = l.map g := by
+  intro l
+  induction l with
+  | nil => intro out h; cases h; rfl
+  | cons a l ih =>
+    intro out h
+    rw [List.mapM_cons] at h
+    obtain ⟨b,hb,h⟩ := bind_ok h
+    obtain ⟨bs,hbs,h⟩ := bind_ok h
+    cases h
+    rw [List.map_cons, List.map_cons, each a b hb, ih hbs]
+
+/-- A port of the table lists its row's positions, placed in its instance. -/
+theorem Table.port_gates {t : Table} {h p : Nat} {port : Port t.circuit.Gate} (ok : t.port h p = .ok port) :
+    ∃ r, t.rows[p]? = some r ∧ port.gates.map Fin.val = r.gates.map (t.wiring.place h) := by
+  unfold Table.port at ok
+  split at ok
+  case h_2 => cases ok
+  rename_i r found
+  obtain ⟨gates,placed,ok⟩ := bind_ok ok
+  cases ok
+  refine ⟨r,found,mapM_ok (fun i b hb => ?_) placed⟩
+  split at hb
+  · cases hb; rfl
+  · cases hb
+
+/-- The ports of a table that claims one instance of three rows: its two
+    inputs, then its output, each with its commitment. -/
+theorem Table.ports_one {t : Table} {h : Nat} {l : Ports t.circuit.Gate 1024} (ids : t.ids = [h])
+    (three : t.rows.length = 3) (ok : t.ports = .ok l) :
+    ∃ p₀ p₁ p₂, t.port h 0 = .ok p₀ ∧ t.port h 1 = .ok p₁ ∧ t.port h 2 = .ok p₂ ∧
+      l = [(p₀,rowBits 1024 (t.commitments.getD 0 .empty)),(p₁,rowBits 1024 (t.commitments.getD 1 .empty)),
+        (p₂,rowBits 1024 (t.commitments.getD 2 .empty))] := by
+  unfold Table.ports at ok
+  dsimp only at ok
+  split at ok
+  case isFalse => cases ok
+  rw [ids, three] at ok
+  simp only [List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    List.range_succ, List.range_zero, List.nil_append, List.cons_append] at ok
+  have inputs : List.filterMap (fun p => if ((p + 1 == 3) == false) = true then some (0,h,p) else none) [0,1,2] =
+      [(0,h,0),(0,h,1)] := by simp [List.filterMap]
+  have output : List.filterMap (fun p => if ((p + 1 == 3) == true) = true then some (0,h,p) else none) [0,1,2] =
+      [(0,h,2)] := by simp [List.filterMap]
+  rw [inputs, output] at ok
+  simp only [List.mapM_cons, List.mapM_nil] at ok
+  obtain ⟨_,first,ok⟩ := bind_ok ok
+  obtain ⟨_,second,ok⟩ := bind_ok ok
+  cases ok
+  obtain ⟨_,a,first⟩ := bind_ok first
+  obtain ⟨p₀,port₀,a⟩ := bind_ok a
+  cases a
+  obtain ⟨_,b,first⟩ := bind_ok first
+  obtain ⟨_,c,b⟩ := bind_ok b
+  obtain ⟨p₁,port₁,c⟩ := bind_ok c
+  cases c
+  obtain ⟨_,d,b⟩ := bind_ok b
+  cases d
+  cases b
+  cases first
+  obtain ⟨_,e,second⟩ := bind_ok second
+  obtain ⟨p₂,port₂,e⟩ := bind_ok e
+  cases e
+  obtain ⟨_,f,second⟩ := bind_ok second
+  cases f
+  cases second
+  exact ⟨p₀,p₁,p₂,port₀,port₁,port₂,rfl⟩
+
+/-- The same as positions: each row placed in the instance, under its
+    commitment in the public file. -/
+theorem Table.ports_placed {t : Table} {h : Nat} {l : Ports t.circuit.Gate 1024} (ids : t.ids = [h])
+    (three : t.rows.length = 3) (ok : t.ports = .ok l) :
+    l.map (fun e => (e.1.gates.map Fin.val,e.2)) =
+      t.rows.zipIdx.map fun e => (e.1.gates.map (t.wiring.place h),rowBits 1024 (t.commitments.getD e.2 .empty)) := by
+  obtain ⟨p₀,p₁,p₂,port₀,port₁,port₂,rfl⟩ := Table.ports_one ids three ok
+  obtain ⟨r₀,at₀,gates₀⟩ := Table.port_gates port₀
+  obtain ⟨r₁,at₁,gates₁⟩ := Table.port_gates port₁
+  obtain ⟨r₂,at₂,gates₂⟩ := Table.port_gates port₂
+  match rows : t.rows, three with
+  | [a,b,z], _ =>
+    rw [rows] at at₀ at₁ at₂
+    cases at₀
+    cases at₁
+    cases at₂
+    simp [gates₀, gates₁, gates₂, List.zipIdx]
+
 end Verity.Flock.Argument
