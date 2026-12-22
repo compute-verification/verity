@@ -182,8 +182,7 @@ theorem two_stage_sound {s : SamplingDesign A R B} {harmful : (B → Bool) → P
           ⌊Instance.error F reruns (d.statement x p.first w.1 (p.second w.1) w.2 j) (p.base w.1 w.2 j) *
             Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum :=
   Sampled.two_stage_sound coverage (Instance.knowledge_sound F reruns positive) d x needs p
-    (fun _ _ _ _ event bound => hits_le_of_mean id event (by
-      simpa only [Claims.Pr, Claims.prUniform, Finset.natCast_card_filter, id] using bound))
+    (fun _ _ _ _ event bound => hits_le_of_pr id event bound)
     read ρ tables
 
 end FlockChain

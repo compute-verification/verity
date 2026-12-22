@@ -1,6 +1,6 @@
 import Proofs.Flock.Chain.Table
 import Proofs.Flock.Chain.Extract
-import Proofs.Flock.Chain.Rerun
+import Proofs.Core.Game.Rerun
 
 /-!
 # Knowledge soundness of one plain Flock table
@@ -19,7 +19,7 @@ witnesses satisfying the table's statement. The extractor is named, and it is th
   (`PlainTable.knowledgeError`), with `N₀ = 2^{l₀.logLen}` the level-0 codeword length. `knowledge_sound_joint` is
   the bound, `Extract.joint_tight` at the compiled bound for any level-0 table (`table_sound_compiled_of_tableL`).
 * `rerun_sound`: `RerunSound` of the game for `answer`. `knowledge_sound` is its `Security.KnowledgeSound`, for the
-  extractor `rerunAll runs seed answer`. `answer_holds` is the step from a committed filled table to a witness.
+  extractor `Extractor.rerunAll runs seed answer`. `answer_holds` is the step from a committed filled table to a witness.
 * **The assumptions** are `A.Correct`, the table's fields (the schedule `fast100`, `S.LinkLayout`) and that the
   caller's map carries satisfying witnesses into its relation. None is on the hash or the leaf scheme, whose
   collisions enter through `adv₀` and `ε_c⁻`'s rewinding terms.
@@ -116,12 +116,10 @@ omit [Fintype K] in
 /-- Every output of the table after the level-0 cap carries that cap. -/
 theorem tableCmpL_cap (A : Arith F K) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (S : Statement) (sch : Schedule) (hm : 13 ≤ S.m) (ptLocal mPts : ℕ)
-    (cap : Cap D) :
-    Game.All (fun o : OutCL F D Sl => o.cap₀ = cap) (tableCmpL A H E Lf S sch hm ptLocal mPts cap) := by
-  show ∀ pts, Game.All _ _
-  intro pts
-  refine Game.All.bind ?_ _
-  intro pend os
+    (cap : Cap D) (out : OutCL F D Sl) (h : Reaches (tableCmpL A H E Lf S sch hm ptLocal mPts cap) out) :
+    out.cap₀ = cap := by
+  obtain ⟨pts, h⟩ := h
+  obtain ⟨pend, -, os, rfl⟩ := reaches_bind h
   rfl
 
 /-! ## The theorem -/
@@ -173,19 +171,21 @@ theorem rerun_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E :
     (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z)) (runs : ℕ) (hK : 1 ≤ runs) :
     RerunSound (I.game H E Lf) (fun out => out.accepted = true) R (answer A H E Lf I.S I.sch dec f) runs
       (fun σ => I.knowledgeError H E Lf σ runs) := by
-  refine rerunSound_of_joint (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts) (fun out => out.accepted = true) R
-    (fun cap bs => Committed A I.S I.sch (openedTable H E Lf I.sch cap bs)) _ runs _ (fun σ ts hgood => ?_)
-    (fun σ => knowledge_sound_joint hA H E Lf I σ runs hK)
+  refine RerunSound.of_expectN
+    (fun σ bs out => out.accepted = true ∧ ¬ Committed A I.S I.sch (openedTable H E Lf I.sch σ.1 bs))
+    (fun σ seed out hacc hmiss => ?_) fun σ =>
+      (expectN_send (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts) σ runs _).trans_le <|
+        knowledge_sound_joint hA H E Lf I σ runs hK
+  have hgood := of_not_not fun h => hmiss ⟨hacc, h⟩
   obtain ⟨runs', rfl⟩ : ∃ runs', runs = runs' + 1 := ⟨runs - 1, by omega⟩
   rw [List.ofFn_succ] at hgood ⊢
-  have hcap : (Tape.out (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 (ts 0)).cap₀ = σ.1 := by
-    rw [← play_embed]
-    exact Game.All.play (tableCmpL_cap A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 _
+  have hcap : (play (I.game H E Lf) σ (seed 0)).cap₀ = σ.1 :=
+    tableCmpL_cap A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1 _ (reaches_play _ σ.2 (seed 0 σ.1))
   exact answer_holds A H E Lf I.S I.sch dec hdec R f hf _ _ (by rw [hcap]; exact hgood)
 
 open Classical in
 /-- **Knowledge soundness of one plain Flock table**, as `Verity.Security.KnowledgeSound` at a fixed statement
-(`Statement := Unit`), for the extractor `rerunAll runs seed answer`. -/
+(`Statement := Unit`), for the extractor `Extractor.rerunAll runs seed answer`. -/
 theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
     (dec : Oracle F → List (Message F I.sch.k0 I.sch.level₀.logCols)) (hdec : DecodesWithin A I.sch dec) {W : Type}
@@ -193,9 +193,8 @@ theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) 
     Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))
       (Seed := Fin runs → Coins (I.game H E Lf))
       (fun _ w => R w) id (fun σ c _ => play (I.game H E Lf) σ c) (fun _ out => out.accepted = true)
-      (fun Ex => Ex = fun _ seed => rerunAll runs seed (answer A H E Lf I.S I.sch dec f))
-      (fun σ _ ev => mean (fun r : Tape (I.game H E Lf) σ × (Fin runs → Tape (I.game H E Lf) σ) =>
-          ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ I.knowledgeError H E Lf σ runs) :=
+      (fun Ex => Ex = fun _ seed => Security.Extractor.rerunAll runs seed (answer A H E Lf I.S I.sch dec f))
+      (fun σ _ ev => prRuns (I.game H E Lf) σ runs ev ≤ I.knowledgeError H E Lf σ runs) :=
   (rerun_sound hA H E Lf I dec hdec R f hf runs hK).knowledgeSound _ rfl
 
 end FlockChain

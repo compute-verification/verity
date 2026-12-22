@@ -1,11 +1,11 @@
-import Proofs.Flock.Chain.Coins
+import Proofs.Core.Game.Tapes
 import Proofs.Core.Game.StatClose
 import security.Definitions.Argument
 
 /-!
 # What the verifier sees of a play, and zero knowledge of a game from a view model
 
-`FlockChain.play` gives a play's output. Special honest-verifier zero knowledge is about everything the verifier sees,
+`Game.play` gives a play's output. Special honest-verifier zero knowledge is about everything the verifier sees,
 so its transcript is the play's whole path.
 
 * `Path g`: **the verifier's observations**, every message and every coin from the root of `g` to an output.
@@ -89,8 +89,7 @@ structure HonestProver (g : Game α) (Wit Tp : Type) (valid : Wit → Prop) (acc
   prover : Wit → Tp → Strategy g
   admitted : Coins g → Prop
   accepted : ∀ w, valid w → ∀ x c, admitted c → accepts (play g (prover w x) c)
-  refused : ∀ w, valid w → ∀ x,
-    mean (fun t : Tape g (prover w x) => ind (fun c => ¬ admitted c) (embed g (prover w x) t)) ≤ η
+  refused : ∀ w, valid w → ∀ x, prPlay g (prover w x) (fun c => ¬ admitted c) ≤ η
 
 open Classical in
 /-- **An honest prover is complete**: the verifier rejects with probability at most `η`, at every tape of the prover. -/
@@ -98,9 +97,7 @@ theorem HonestProver.complete {g : Game α} {valid : Wit → Prop} {accepts : α
     (H : HonestProver g Wit Tp valid accepts η) :
     Security.Complete (fun (_ : Unit) w => valid w) (fun _ w x => H.prover w x) id (fun σ c _ => play g σ c)
       (fun _ a => accepts a)
-      (fun _ w ev => ∀ x, mean (fun t : Tape g (H.prover w x) => ind ev (x, embed g (H.prover w x) t)) ≤ η) := by
-  intro _ w hw x
-  refine (mean_le fun t => ind_le_ind fun hrej hf => hrej ?_).trans (H.refused w hw x)
-  exact H.accepted w hw x _ hf
+      (fun _ w ev => ∀ x, prPlay g (H.prover w x) (fun c => ev (x, c)) ≤ η) :=
+  fun _ w hw x => (prPlay_mono fun c hrej hf => hrej (H.accepted w hw x c hf)).trans (H.refused w hw x)
 
 end FlockChain

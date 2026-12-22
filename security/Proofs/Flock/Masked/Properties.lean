@@ -200,8 +200,7 @@ theorem zkFlock_properties (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)
         (answer A Hs T id) runs (knowledgeError A Hs T runs) ∧
       Security.Complete (fun (_ : Unit) z => T.S.Satisfies z) (fun _ z x => H.prover z x) id
         (fun σ c _ => play (maskedTable A Hs T) σ c) (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-        (fun _ z ev => ∀ x, mean (fun t : Tape (maskedTable A Hs T) (H.prover z x) =>
-          ind ev (x, embed (maskedTable A Hs T) (H.prover z x) t)) ≤ ηc) ∧
+        (fun _ z ev => ∀ x, prPlay (maskedTable A Hs T) (H.prover z x) (fun c => ev (x, c)) ≤ ηc) ∧
       Security.SHVZK (Dist := PMF) (fun (_ : Unit) z => T.S.Satisfies z) (fun _ z x => H.prover z x) coins
         (fun σ c _ => path (maskedTable A Hs T) σ c) (PMF.uniformOfFintype Tp) (· = Mo.simulator z₀)
         (StatClose (2 * nPre * δ₁)) :=

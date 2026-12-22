@@ -1,7 +1,6 @@
 import Proofs.Flock.Chain.Table
 import Proofs.Flock.Chain.Extract
 import Proofs.Flock.Chain.Sound
-import Proofs.Flock.Chain.Rerun
 import Proofs.Flock.Chain.Knowledge
 import Proofs.Flock.Chain.Uniform
 import Proofs.Flock.Chain.Collisions

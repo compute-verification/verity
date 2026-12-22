@@ -73,8 +73,6 @@ namespace FlockChain
 
 open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting Verity Verity.Game
 
-noncomputable instance {β : Type} (g : Game β) : Nonempty (Coins g) := ⟨Coins.arb g⟩
-
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D Sl : Type} [Inhabited D]
 
@@ -83,7 +81,7 @@ open Classical in
 Statements are indexed by `X`; the prover holds a strategy for each and the coins and seed a part for each. For every
 prover `P` and statement `x`, whatever the coins and seed at the other statements, the verifier accepts at `x` while
 the extractor returns no witness in `R x` with probability at most `ε_know(P x, reruns)`. At `x` the extractor is
-`x`'s (`rerunAll reruns seed answer`, `listAll` its decoder), and makes exactly `reruns` reruns. -/
+`x`'s (`Extractor.rerunAll reruns seed answer`, `listAll` its decoder), and makes exactly `reruns` reruns. -/
 theorem knowledge_sound_uniform {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) {X W : Type} (I : X → PlainTable A) (R : X → W → Prop)
     (f : (x : X) → Witness (I x).S.m → W) (hf : ∀ x z, (I x).S.Satisfies z → R x (f x z)) (reruns : ℕ)
@@ -95,15 +93,14 @@ theorem knowledge_sound_uniform {A : Arith F K} (hA : A.Correct) (H : List UInt8
       (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
       (fun P x ev => ∀ (c₀ : (x : X) → Coins ((I x).game H E Lf))
           (s₀ : (x : X) → Fin reruns → Coins ((I x).game H E Lf)),
-        mean (fun r : Tape ((I x).game H E Lf) (P x) × (Fin reruns → Tape ((I x).game H E Lf) (P x)) =>
-            ind ev (Function.update c₀ x (embed _ (P x) r.1), Function.update s₀ x fun i => embed _ (P x) (r.2 i))) ≤
+        prRuns ((I x).game H E Lf) (P x) reruns
+            (fun r => ev (Function.update c₀ x r.1, Function.update s₀ x r.2)) ≤
           (I x).knowledgeError H E Lf (P x) reruns) :=
   Security.KnowledgeSound.family (Pv := fun x => Strategy ((I x).game H E Lf))
     (Co := fun x => Coins ((I x).game H E Lf)) (Sd := fun x => Fin reruns → Coins ((I x).game H E Lf)) R
     (fun x σ c => play ((I x).game H E Lf) σ c) (fun _ out => out.accepted = true) reruns
-    (fun x σ ev => mean (fun r : Tape ((I x).game H E Lf) σ × (Fin reruns → Tape ((I x).game H E Lf) σ) =>
-        ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤ (I x).knowledgeError H E Lf σ reruns)
+    (fun x σ ev => prRuns ((I x).game H E Lf) σ reruns ev ≤ (I x).knowledgeError H E Lf σ reruns)
     fun x => (rerun_sound hA H E Lf (I x) (listAll A (I x).sch) (listAll_decodes A (I x).sch) (R x) (f x) (hf x) reruns
-      hK).knowledgeSound _ fun _ _ _ => reruns_rerunAll _ _ _ _
+      hK).knowledgeSound _ fun _ _ _ => Security.Extractor.reruns_rerunAll _ _ _ _
 
 end FlockChain

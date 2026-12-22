@@ -1,5 +1,4 @@
 import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
-import Proofs.Flock.Chain.Coins
 
 /-!
 # One compiled plain Flock table
