@@ -40,7 +40,7 @@ variable {F : Type} [Field F]
 
 /-! ## The rows and the batch -/
 
-/-- An affine form `Σ_i coef_i·h_i + const` in the pads (§4's `Lin`). -/
+/-- An affine form `Σ_i coef_i·h_i + const` in the pads. -/
 structure Lin (F : Type) (s : ℕ) where
   coef : Fin s → F
   const : F
@@ -49,7 +49,7 @@ structure Lin (F : Type) (s : ℕ) where
 def Lin.eval {s : ℕ} (ℓ : Lin F s) (h : Fin s → F) : F := ∑ i, ℓ.coef i * h i + ℓ.const
 
 /-- The pad indices the sacrifice reads: the product `h_ab = h_fa·h_fb` it binds and the sacrificed triple
-`x, y, w = x·y` (§2's `fa, fb, hab, tx, ty, tw`). -/
+`x, y, w = x·y`. -/
 structure Triple (s : ℕ) where
   fa : Fin s
   fb : Fin s
@@ -58,7 +58,7 @@ structure Triple (s : ℕ) where
   ty : Fin s
   tw : Fin s
 
-/-- §4's three triple rows at the coin `ε` and the prover's `ρ, σ`:
+/-- The sacrifice's three rows at the coin `ε` and the prover's `ρ, σ`:
 `ε h_fa + h_tx + ρ`, `h_fb + h_ty + σ`, `ε h_ab + h_tw + σ h_tx + ρ h_ty + ρσ`. -/
 def tripleRows {s : ℕ} (tr : Triple s) (ε ρ σ : F) : Fin 3 → Lin F s :=
   ![⟨Pi.single tr.fa ε + Pi.single tr.tx 1, ρ⟩,
@@ -97,7 +97,7 @@ noncomputable def PadCode.error [Fintype F] {s : ℕ} (C : PadCode F s) (δ : �
 
 /-! ## The inner proof -/
 
-/-- The verifier's final check (§5, step 5): the batched constraint on `y`'s pads, and `C(y)_j = C_h[j] + β·C_mu[j]` at
+/-- The verifier's final check: the batched constraint on `y`'s pads, and `C(y)_j = C_h[j] + β·C_mu[j]` at
 every queried position. -/
 def innerCheck {N : ℕ} (dom : Fin N ↪ F) {s nP q : ℕ} (pos : F → Fin N) {nA : ℕ} (rows : Fin nA → Lin F s)
     (tr : Triple s) (Ch Cμ : Fin N → F) (ε : F) (ρσ : F × F) (γ : Fin (nA + 3) → F) (τ β : F)

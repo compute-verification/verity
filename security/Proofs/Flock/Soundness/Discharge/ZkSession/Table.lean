@@ -3,7 +3,7 @@ module
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Algebraic
 public import Proofs.Flock.Soundness.Discharge.ZkSession.Compose
 public import Proofs.Flock.Soundness.SoundnessPad
-public import Proofs.Flock.Veil
+public import Proofs.Flock.Masked.Repetition
 import Mathlib.Combinatorics.Matroid.Init
 import Proofs.Flock.Soundness.Defs
 import Proofs.Flock.Soundness.Game

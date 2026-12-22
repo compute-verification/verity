@@ -1,4 +1,5 @@
-import Proofs.Veil.TableKnowledgeSound
+import Proofs.Flock.Masked.KnowledgeSound
+import security.Proofs.Argument
 
 /-!
 # Knowledge soundness of one compiled masked Flock table, for the circuit relation
@@ -7,7 +8,7 @@ import Proofs.Veil.TableKnowledgeSound
 carries it to the relation the plain table's theorem is stated for, `Verity.Security.CircuitStatement.Holds`
 (`Chain/Relation.lean`).
 
-* `holds_of_committedZ`: a committed masked table holds a padded witness (`padWits`: the witness lanes of a family
+* `holds_of_committed`: a committed masked table holds a padded witness (`padWits`: the witness lanes of a family
   within the padded radius of the oracle) that satisfies the table's statement and gives a witness of the circuit
   statement, on a layout of the masked statement `T.S` with the port conditions of the plain reduction.
 * `DecodesPadded`: the decoder specification for the padded level-0 code, every padded witness of an oracle listed.
@@ -17,62 +18,10 @@ carries it to the relation the plain table's theorem is stated for, `Verity.Secu
   for the circuit relation and for a caller's statement embedded in it, with the masked table's extractor followed by
   `decodeWitness`, exactly `K` reruns and the error of `Masked.knowledge_sound`.
 
-`Verity.Security.KnowledgeSound.map` is the step from one relation to the other for any argument: an extractor's answer
-read through a map that carries related witnesses to related witnesses.
+The step from one relation to the other is `Verity.Security.KnowledgeSound.map`.
 -/
 
 set_option autoImplicit false
-
-namespace Verity.Security
-
-namespace Extractor
-
-variable {C T W W' : Type}
-
-/-- The extractor with its answer read through `g`: the same reruns. -/
-def mapOutput (g : Option W → Option W') : Extractor C T W → Extractor C T W'
-  | output w => output (g w)
-  | rerun c next => rerun c fun t => (next t).mapOutput g
-
-theorem extract_mapOutput (oracle : C → T) (g : Option W → Option W') :
-    ∀ E : Extractor C T W, (E.mapOutput g).extract oracle = g (E.extract oracle)
-  | output _ => rfl
-  | rerun c next => extract_mapOutput oracle g (next (oracle c))
-
-theorem reruns_mapOutput (oracle : C → T) (g : Option W → Option W') :
-    ∀ E : Extractor C T W, (E.mapOutput g).reruns oracle = E.reruns oracle
-  | output _ => rfl
-  | rerun c next => congrArg (· + 1) (reruns_mapOutput oracle g (next (oracle c)))
-
-end Extractor
-
-variable {Statement Witness Witness' Prover Verifier Coins Seed Transcript : Type}
-
-/-- **Knowledge soundness through a map of witnesses.** If `g` carries every witness of `relation` to one of
-`relation'`, the extractor followed by `g` is knowledge sound for `relation'` within the same bound, for any bound that
-a smaller event keeps. -/
-theorem KnowledgeSound.map {relation : Statement → Witness → Prop} {relation' : Statement → Witness' → Prop}
-    {verifier : Coins → Verifier} {run : Prover → Verifier → Statement → Transcript}
-    {accepts : Statement → Transcript → Prop}
-    {efficient : (Statement → Seed → Extractor Coins Transcript Witness) → Prop}
-    {efficient' : (Statement → Seed → Extractor Coins Transcript Witness') → Prop}
-    {within : Prover → Statement → (Coins × Seed → Prop) → Prop} (g : Statement → Witness → Option Witness')
-    (hg : ∀ x w, relation x w → ∃ w', g x w = some w' ∧ relation' x w')
-    (heff : ∀ E, efficient E → efficient' fun x s => (E x s).mapOutput (·.bind (g x)))
-    (hmono : ∀ P x (ev ev' : Coins × Seed → Prop), (∀ r, ev' r → ev r) → within P x ev → within P x ev')
-    (h : KnowledgeSound relation verifier run accepts efficient within) :
-    KnowledgeSound relation' verifier run accepts efficient' within := by
-  obtain ⟨E, hE, hs⟩ := h
-  refine ⟨_, heff E hE, fun P x => hmono P x _ _ (fun r hr => ⟨hr.1, ?_⟩) (hs P x)⟩
-  rintro ⟨w, hw, hR⟩
-  obtain ⟨w', hw', hR'⟩ := hg x w hR
-  have hw : Extractor.extract (fun c => run P (verifier c) x) (E x r.2) = some w := hw
-  refine hr.2 ⟨w', ?_, hR'⟩
-  show Extractor.extract _ ((E x r.2).mapOutput _) = some w'
-  rw [Extractor.extract_mapOutput, hw]
-  exact hw'
-
-end Verity.Security
 
 namespace FlockChain.Masked
 
@@ -88,7 +37,7 @@ variable {C : Boolean.Circuit} {n : ℕ} {P : Partition C n} {Blind : Type} {wid
 omit [Fintype K] [DecidableEq K] in
 /-- **The reduction from the masked knowledge theorem's event**: a committed masked table holds a padded witness that
 satisfies its statement and gives a witness of the circuit statement. -/
-theorem holds_of_committedZ (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (L : Layout T.S P)
+theorem holds_of_committed (A : Arith F K) (T : TabZK F mPts) (C₀ : Oracle F) (L : Layout T.S P)
     (Q : PortGates C Blind width) (commit : Security.Commitment Blind width) (hC : CommitComputed Q commit)
     (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs) (h : T.Committed A C₀) :
     ∃ M ∈ padWits A T.sch T.t T.c₀ C₀, T.S.Satisfies (wit A T.S T.sch M) ∧
@@ -135,7 +84,7 @@ theorem decodeWitness_holds (A : Arith F K) (T : TabZK F mPts)
     (h : T.Committed A C₀) :
     ∃ w, decodeWitness A T dec L Q commit C₀ = some w ∧ (statement Q commit).Holds BoolOp.eval w := by
   classical
-  obtain ⟨M, hM, hsat, -⟩ := holds_of_committedZ A T C₀ L Q commit hC hpub hout h
+  obtain ⟨M, hM, hsat, -⟩ := holds_of_committed A T C₀ L Q commit hC hpub hout h
   have hsome : ((dec C₀).find? fun M => decide (T.S.Satisfies (wit A T.S T.sch M))).isSome := by
     rw [List.find?_isSome]
     exact ⟨M, hdec C₀ M hM, decide_eq_true hsat⟩
@@ -153,28 +102,28 @@ variable [Inhabited D] [Inhabited Sl]
 
 open Classical in
 /-- **Knowledge soundness of one compiled masked Flock table for the circuit relation.** For every prover `σ` of
-`tableZC`, over uniform fresh coins and a uniform seed of `K ≥ 1` coin vectors, the event that the honest verifier
+`maskedTable`, over uniform fresh coins and a uniform seed of `K ≥ 1` coin vectors, the event that the honest verifier
 accepts and the extractor returns no witness in `R` has probability at most `ε_c⁻(σ) + K·adv₀(σ) + N₀/(e·K)`, for any
 relation `R` that a map `f` carries every witness of the lowered circuit statement into. The extractor is the masked
-table's (`extractorZ`, exactly `K` reruns) followed by `decodeWitness` and `f`. -/
+table's (`maskedAnswer` on exactly `K` reruns) followed by `decodeWitness` and `f`. -/
 theorem knowledge_sound_circuit (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts)
     (L : Layout T.S P) (Q : PortGates C Blind width) (commit : Security.Commitment Blind width)
     (hC : CommitComputed Q commit) (hpub : Published L Q) (hout : ∀ i k, Q.digest i k ∈ C.outputs)
     (dec : Oracle F → List (Message F T.sch.k0 T.sch.level₀.logCols)) (hdec : DecodesPadded A T dec) {W : Type}
     (R : W → Prop) (f : (statement Q commit).Witness → W)
-    (hf : ∀ w, (statement Q commit).Holds BoolOp.eval w → R (f w)) (Kr : ℕ) (hK : 1 ≤ Kr) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (tableZC A Hs T))
-      (Seed := Fin Kr → Coins (tableZC A Hs T))
+    (hf : ∀ w, (statement Q commit).Holds BoolOp.eval w → R (f w)) (runs : ℕ) (hK : 1 ≤ runs) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (maskedTable A Hs T))
+      (Seed := Fin runs → Coins (maskedTable A Hs T))
       (fun _ w => R w) id
-      (fun σ c _ => play (tableZC A Hs T) σ c)
+      (fun σ c _ => play (maskedTable A Hs T) σ c)
       (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => mean (fun r : Tape (tableZC A Hs T) σ × (Fin Kr → Tape (tableZC A Hs T) σ) =>
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = runs)
+      (fun σ _ ev => mean (fun r : Tape (maskedTable A Hs T) σ × (Fin runs → Tape (maskedTable A Hs T) σ) =>
           ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
         epsSZ A Hs T [] [] (σ.1 0) σ.2 +
-          (Kr * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr))) := by
+          (runs * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * runs))) := by
   refine Security.KnowledgeSound.map (fun _ C₀ => (decodeWitness A T dec L Q commit C₀).map f) (fun _ C₀ h => ?_)
-    (fun Ex hEx x seed oracle => ?_) (fun σ _ ev ev' h hev => ?_) (knowledge_sound A hA Hs T Kr hK)
+    (fun Ex hEx x seed oracle => ?_) (fun σ _ ev ev' h hev => ?_) (knowledge_sound A hA Hs T runs hK)
   · obtain ⟨w, hw, hH⟩ := decodeWitness_holds A T dec hdec L Q commit hC hpub hout C₀ h
     exact ⟨f w, by rw [hw]; rfl, hf w hH⟩
   · rw [Security.Extractor.reruns_mapOutput]
@@ -190,18 +139,18 @@ theorem knowledge_sound_embedded (A : Arith F K) (hA : A.Correct) (Hs : Hashes F
     (dec : Oracle F → List (Message F T.sch.k0 T.sch.level₀.logCols)) (hdec : DecodesPadded A T dec)
     {Op : ℕ → Type} {Dc : CircuitDescription Op} (eval : ∀ {n}, Op n → Bits n → Bool)
     (s : Security.CircuitStatement Dc commit) (e : Security.Embedding s (statement Q commit) eval BoolOp.eval)
-    (Kr : ℕ) (hK : 1 ≤ Kr) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (tableZC A Hs T))
-      (Seed := Fin Kr → Coins (tableZC A Hs T))
+    (runs : ℕ) (hK : 1 ≤ runs) :
+    Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (maskedTable A Hs T))
+      (Seed := Fin runs → Coins (maskedTable A Hs T))
       (fun _ w => s.Holds eval w) id
-      (fun σ c _ => play (tableZC A Hs T) σ c)
+      (fun σ c _ => play (maskedTable A Hs T) σ c)
       (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = Kr)
-      (fun σ _ ev => mean (fun r : Tape (tableZC A Hs T) σ × (Fin Kr → Tape (tableZC A Hs T) σ) =>
+      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = runs)
+      (fun σ _ ev => mean (fun r : Tape (maskedTable A Hs T) σ × (Fin runs → Tape (maskedTable A Hs T) σ) =>
           ind ev (embed _ σ r.1, fun i => embed _ σ (r.2 i))) ≤
         epsSZ A Hs T [] [] (σ.1 0) σ.2 +
-          (Kr * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * Kr))) :=
+          (runs * adv₀SZ A Hs T [] [] (σ.1 0) σ.2 + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * runs))) :=
   knowledge_sound_circuit A hA Hs T L Q commit hC hpub hout dec hdec (fun w => s.Holds eval w) e.witness
-    (fun _ h => e.holds h) Kr hK
+    (fun _ h => e.holds h) runs hK
 
 end FlockChain.Masked
