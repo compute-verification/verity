@@ -9,6 +9,10 @@
 #   argument.sh [FIXTURE] --fresh STAGE SESSION OTHER   also the relation on STAGE's openings,
 #     and two sessions over STAGE's public files: SESSION, honest and against
 #     substitutions, and OTHER, a proof of other blocks offered in its place
+#   argument.sh --zk STAGE FLOCK   the masked profile, with no fixture: fresh sessions over STAGE,
+#     a private stage of plain_hidden.py, from FLOCK, the CPU build of flock-circuit. The honest
+#     run, every kind of masked message changed, other coins, samples and statements, and a plain
+#     proof of the same sample for the masked verifier and the reverse
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ref=$(realpath ..)
@@ -19,18 +23,19 @@ usage() { sed -n '2,/^set /p' "$0" | sed '$d' >&2; exit 2; }
 case "${1:-}" in
   "") [[ $# == 0 ]] || usage ;;
   --two-stage|--witness) [[ $# == 2 ]] || usage ;;
+  --zk) [[ $# == 3 ]] || usage ;;
   --fresh) [[ $# == 4 ]] || usage ;;
   *) echo "Unknown option: $1" >&2; usage ;;
 esac
-[[ -f "$fixture/session/session.json" ]] || {
+[[ "${1:-}" == --zk || -f "$fixture/session/session.json" ]] || {
   echo "No session at $fixture. Fetch it with: research data fetch-fixtures ${fixture#"$ref/"}" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 (cd "$verifier" && lake build Flock.RecVStar:c.o.export Flock.Refusals:c.o.export Flock.ZkServer.Coins:c.o.export \
-  Flock.WitnessZk:c.o.export | tail -1)
+  Flock.WitnessZk:c.o.export Flock.With.Verify:c.o.export Flock.PortRoots:c.o.export Flock.ZkServer.SessionPlan:c.o.export | tail -1)
 . evidence/native.sh
 # What the executable links, in import order: Core's modules, then the lane's.
-lane=(evidence/Constructions/Flock/{Rounds,Session,Statement,Spot})
+lane=(evidence/Constructions/Flock/{Rounds,Session,Statement,Spot,Zk})
 for m in verity/protocols/{Message,Encoding,Round} verity/circuits/Description \
     verity/runtime/Runtime security/Proofs/Interact security/Definitions/Protocols/{Circuit,Layout} \
     verity/protocols/proof/SPOT evidence/Constructions/{Subset,Flock/Frames,Flock/Plain} "${lane[@]}"; do
@@ -54,10 +59,26 @@ link_run Argument
 # Independent parts in separate processes, at most four at a time.
 parts=(honest replies frames coins unbound commitments circuits spot)
 jobs=()
-for p in "${parts[@]}"; do jobs+=("$fixture/stage $fixture/session $p"); done
+if [[ "${1:-}" != --zk ]]; then for p in "${parts[@]}"; do jobs+=("$fixture/stage $fixture/session $p"); done; fi
 case "${1:-}" in
   --witness) jobs+=("witness $2") ;;
   --fresh) jobs+=("witness $2" "$2 $3 honest" "$2 $3 substitution:$4:$fixture/stage") ;;
+  --zk)
+    stage=$(realpath "$2")
+    flock=$(realpath "$3")
+    session=$(realpath evidence/flock/session.sh)
+    units=$(shuf -i 0-31 -n 16 | sort -n | paste -sd,)
+    for s in masked again plain; do
+      mkdir "$work/$s"
+      ln -s "$stage" "$work/$s/stage"
+      echo "{\"k\":16,\"law\":\"subset\",\"population\":32,\"units\":[$units]}" >"$work/$s/sample.json"
+      if [[ "$s" == plain ]]; then mode=(); else mode=(--zk); fi
+      (cd "$work/$s" && bash "$session" "$flock" "$stage" "${mode[@]}")
+    done
+    for p in masked:{0,1,2,3}:4 honest "replies frames" coins unbound "commitments circuits" \
+        "replayed:$work/again/session crossed:$work/plain/session"; do
+      jobs+=("--zk $stage $work/masked/session $p")
+    done ;;
   --two-stage)
     flock=$(realpath "$2")
     session=$(realpath evidence/flock/session.sh)

@@ -2,6 +2,7 @@ import Commitments.FV3
 import evidence.Constructions.Flock.Session
 import evidence.Constructions.Flock.Statement
 import evidence.Constructions.Flock.Spot
+import evidence.Constructions.Flock.Zk
 import Reference
 
 /-! Run Flock's interaction through Core on a session read from disk. The
@@ -28,10 +29,13 @@ def readFiles (stage : System.FilePath) : IO Files := do
   let read := fun name => IO.FS.readBinFile (stage / name)
   return ⟨← read "circuit.txt",← read "pub-32.bin",← read "partition.json",← read "program.json"⟩
 
-/-- The verifier's setup on the public files and a sample of the instances. -/
-def settingOf (f : Files) (ids : Array Nat) : V Setting := do
+/-- The setting a profile's function gives on the public files and a sample of the instances. -/
+def prepared (f : Files) (ids : Array Nat) (setting : Plain.Profile → Json → V Setting) : V Setting := do
   let p ← Plain.prepare (← Plain.inputs f.circuit f.pub f.partition f.program) ids.size
   setting p (Plain.subset p.population ids)
+
+/-- The plain verifier's setting. -/
+def settingOf (f : Files) (ids : Array Nat) : V Setting := prepared f ids fun p sample => setting p sample
 
 def tableOf (s : Setting) : V Table := do table (← Plain.setup s.profile s.sample).2
 
@@ -95,7 +99,26 @@ structure Checked where
   last : Nat
   decision : List Rounds.Message → V Unit
 
-def flock (s : Setting) : Checked := ⟨protocol s,s.schedule.turns.length,decision s⟩
+/-- The two profiles of Flock at Core's rounds. -/
+inductive Mode where
+  | plain | masked
+
+def Mode.setting : Mode → Plain.Profile → Json → V Setting
+  | .plain => fun p sample => Argument.setting p sample
+  | .masked => fittedZk
+
+def Mode.flock (m : Mode) (s : Setting) : Checked :=
+  let (protocol,decision) := match m with
+    | .plain => (protocol s,decision s)
+    | .masked => (protocolZk s,decisionZk s)
+  ⟨protocol,s.schedule.turns.length,decision⟩
+
+/-- The rounds after Ligerito's: the masked profile's inner proof. -/
+def Mode.inner : Mode → Nat
+  | .plain => 0
+  | .masked => 4
+
+def Mode.settingOf (m : Mode) (f : Files) (ids : Array Nat) : V Setting := prepared f ids m.setting
 def twoStageOf (r : Registered) : Checked := ⟨r.protocol,r.last,r.decision⟩
 
 /-- The labelled output of the run. None is an absent verdict. -/
@@ -115,7 +138,8 @@ def expect (name : String) (c : Checked) (sent : Sent) (verdict : Bool) (reason 
   need (e.startsWith reason) s!"{name}: unexpected reason {e.take 200}"
   IO.println s!"{if verdict then 1 else 0}       {name}{if e.isEmpty then "" else "\n          " ++ e.take 150}"
 
-def refused (name reason : String) (s : Setting) (sent : Sent) : IO Unit := expect name (flock s) sent false reason
+def Mode.refused (m : Mode) (name reason : String) (s : Setting) (sent : Sent) : IO Unit :=
+  expect name (m.flock s) sent false reason
 
 def flip (b : ByteArray) (i : Nat) : ByteArray := b.set! i (b[i]! ^^^ 1)
 
@@ -162,6 +186,7 @@ def statement (f : Files) (s : Setting) : IO Unit := do
   IO.println s!"Statement: {t.circuit.size} gates in {t.population} instances, {t.ids.length} claimed, {list.length} ports of 1024 bits, inputs then outputs. The commitments are the rows of the public file."
 
 structure Session where
+  mode : Mode
   files : Files
   ids : Array Nat
   setting : Setting
@@ -181,38 +206,38 @@ def messagesOf (s : Setting) (session : System.FilePath) (theirs : Json) : IO (A
   need (plan == s.schedule.plan && m.size == s.schedule.turns.length) "the schedule differs from the session"
   return (proofs,m)
 
-def load (stage session : System.FilePath) : IO Session := do
+def load (mode : Mode) (stage session : System.FilePath) : IO Session := do
   let f ← readFiles stage
   let (theirs,ids) ← sampled session
-  let s ← timed "setup" fun _ => get (settingOf f ids)
+  let s ← timed "setup" fun _ => get (mode.settingOf f ids)
   let (proofs,m) ← messagesOf s session theirs
-  need (protocol s).valid "the schedule is not valid"
+  need (mode.flock s).protocol.valid "the schedule is not valid"
   within (← get (Json.parse (← get (record s m proofs)))) theirs |> get
-  return ⟨f,ids,s,m,send m⟩
+  return ⟨mode,f,ids,s,m,send m⟩
 
 def honest (x : Session) : IO Unit := do
   let s := x.setting
   IO.println s!"Schedule: {s.schedule.turns.length} messages before the verdict, {s.schedule.plan.length} rounds in each repetition, {s.schedule.plan.sum} coins of 128 bits in each."
-  let verdict ← timed "honest run" fun _ => get ((flock s).run x.sent)
-  need (verdict == some [true]) s!"honest run: {(flock s).why x.sent}"
+  let verdict ← timed "honest run" fun _ => get ((x.mode.flock s).run x.sent)
+  need (verdict == some [true]) s!"honest run: {(x.mode.flock s).why x.sent}"
   IO.println "1       the honest interaction"
   IO.println "The record written from the messages agrees with the recorded session in every field it has."
   statement x.files s
   -- The nonce protects the prover. The verifier only requires its form.
-  need ((← get ((flock s).run (x.sent.set! 0 (some (ofBytes (flip x.messages[0]! 0)))))) == some [true]) "changed nonce"
+  need ((← get ((x.mode.flock s).run (x.sent.set! 0 (some (ofBytes (flip x.messages[0]! 0)))))) == some [true]) "changed nonce"
   IO.println "1       changed nonce (the prover's own randomness, which this verifier does not bind)"
-  need ((← get ((flock s).run (x.sent.set! 1 (some (ofBytes x.messages[1]!))))) == none) "a key of 2560 bits"
+  need ((← get ((x.mode.flock s).run (x.sent.set! 1 (some (ofBytes x.messages[1]!))))) == none) "a key of 2560 bits"
   IO.println "absent  a coin-tree key drawn with its last bit, which the round does not take: the verifier sets it to zero"
   timed "omissions" fun _ => do
     for i in [0:x.sent.size] do
-      let h ← get (play (protocol s) (x.sent.set! i none))
+      let h ← get (play (x.mode.flock s).protocol (x.sent.set! i none))
       need ((h.extract i h.size).all (·.isNone) && (h.extract 0 i).all (·.isSome)) s!"omitted message {i}"
   IO.println s!"absent  every one of the {x.sent.size} messages omitted in turn, coins included"
 
 /-- Each case changes one bit of one message, by position and byte. -/
 def flips (x : Session) (cases : List (String × Nat × Nat × String)) : IO Unit := do
   for (title,i,j,reason) in cases do
-    refused title reason x.setting (x.sent.set! i (some (ofBytes (flip x.messages[i]! j))))
+    x.mode.refused title reason x.setting (x.sent.set! i (some (ofBytes (flip x.messages[i]! j))))
 
 def replies (x : Session) : IO Unit := do
   let s := x.setting
@@ -220,7 +245,7 @@ def replies (x : Session) : IO Unit := do
     ("changed link value",4,31,"S10"),
     ("changed first message of repetition 0",s.schedule.place 0 0,40,"R2: round 0"),
     ("changed message of repetition 1, round 40",s.schedule.place 1 40,20,"R2: round 40"),
-    ("changed last message of repetition 1",s.schedule.place 1 (s.schedule.plan.length-1),0,"R2: round 93")]
+    ("changed last message of repetition 1",s.schedule.place 1 (s.schedule.plan.length-1),0,s!"R2: round {s.schedule.plan.length-1}")]
 
 def frames (x : Session) : IO Unit := do
   let s := x.setting
@@ -228,9 +253,9 @@ def frames (x : Session) : IO Unit := do
   flips x [("changed proof frame 0, byte 100000",last,100000,"merkle"),
     ("changed proof frame 1, byte 280000",last+1,280000,"merkle"),
     ("changed padding of proof frame 0",last,s.schedule.bound-1,"nonzero padding")]
-  refused "proof frames exchanged" "incorrect stream" s
+  x.mode.refused "proof frames exchanged" "incorrect stream" s
     ((x.sent.set! last x.sent[last+1]!).set! (last+1) x.sent[last]!)
-  refused "truncated proof frame" "frame length" s
+  x.mode.refused "truncated proof frame" "frame length" s
     (x.sent.set! last (some (ofBytes (x.messages[last]!.extract 0 1000))))
 
 /-- The replies answer the recorded coins, not these. A link point has
@@ -254,19 +279,19 @@ def unbound (x : Session) : IO Unit := do
   -- this statement reads coordinates 11 to 23.
   for (point,coordinate) in [(0,0),(0,5),(0,11),(0,23),(1,0)] do
     let changed := x.sent.set! 3 (some (ofBytes (flip x.messages[3]! (at_ point coordinate))))
-    need ((← get ((flock s).run changed)) == some [true]) s!"link coordinate {coordinate}"
+    need ((← get ((x.mode.flock s).run changed)) == some [true]) s!"link coordinate {coordinate}"
     IO.println s!"1       other link coins, point {point}, coordinate {coordinate}, which no message depends on"
   -- Flock.bindAndZerocheck draws six coins first and discards them. In the
-  -- last two rounds, Ligerito's coins weigh checks that the opened rows and
+  -- last two rounds of Ligerito, its coins weigh checks that the opened rows and
   -- the final proof already satisfy, and no message follows them.
-  let last := s.schedule.plan.length-1
+  let last := s.schedule.plan.length-1-x.mode.inner
   for (r,k,what) in [(0,0,"which the verifier draws and discards"),(1,0,"which the verifier draws and discards"),
       (0,last-1,"which weighs the consistency of rows already opened"),
       (1,last-1,"which weighs the consistency of rows already opened"),
       (0,last,"which weighs equations the final proof satisfies"),
       (1,last,"which weighs equations the final proof satisfies")] do
     let changed := x.sent.set! (s.schedule.place r k+1) (some (ofBytes (flip x.messages[s.schedule.place r k+1]! 0)))
-    need ((← get ((flock s).run changed)) == some [true]) s!"repetition {r}, round {k}"
+    need ((← get ((x.mode.flock s).run changed)) == some [true]) s!"repetition {r}, round {k}"
     IO.println s!"1       other coins in repetition {r}, round {k}, {what}"
 
 /-- The same messages against another statement. -/
@@ -280,7 +305,7 @@ def commitments (x : Session) : IO Unit := do
   let output := fun r => if r == i+2 then flip (rows.row r) 5 else rows.row r
   let onlyRow : Rows := ⟨rows.header,rows.rebuilt output⟩
   unprepared "changed output commitment under the old root" "row out: the rows' b || c do not hash"
-    (settingOf {f with pub := onlyRow.file} ids)
+    (x.mode.settingOf {f with pub := onlyRow.file} ids)
   for (title,g,reason) in [("changed output commitment with its root",output,"opening: ring-switch claim 6"),
       ("output commitments of two instances exchanged, with the root",
         fun r => if r == i+2 then rows.row (j+2) else if r == j+2 then rows.row (i+2) else rows.row r,
@@ -292,13 +317,13 @@ def commitments (x : Session) : IO Unit := do
         fun r => match r%3 with | 0 => rows.row (r+1) | 1 => rows.row (r-1) | _ => rows.row r,
         "opening: ring-switch claim 2")] do
     let changed ← get (rows.replace g)
-    refused title reason (← get (settingOf {f with pub := changed.file} ids)) x.sent
+    x.mode.refused title reason (← get (x.mode.settingOf {f with pub := changed.file} ids)) x.sent
 
 def circuits (x : Session) : IO Unit := do
   let f := x.files
   let some free := (Array.range x.setting.profile.population).find? (!x.ids.contains ·) | fail "a free instance"
   let other := (x.ids.pop.push free).qsort fun a b => a < b
-  refused "another claimed instance" "" (← get (settingOf f other)) x.sent
+  x.mode.refused "another claimed instance" "" (← get (x.mode.settingOf f other)) x.sent
   -- A circuit the program does not define, first alone, then with its pin updated.
   let some text := String.fromUTF8? f.circuit | fail "circuit file"
   let lines := (text.splitOn "\n").toArray
@@ -313,8 +338,8 @@ def circuits (x : Session) : IO Unit := do
   let pin := fun file => hexOf (_root_.Flock.Sha512.hash file)
   let pinned : Rows := ⟨rows.header.replace (pin f.circuit) (pin changed),rows.body⟩
   need (pinned.header != rows.header) "circuit pin"
-  unprepared "changed gate in the circuit file" "" (settingOf {f with circuit := changed} x.ids)
-  unprepared "changed gate with its pin" "" (settingOf {f with circuit := changed, pub := pinned.file} x.ids)
+  unprepared "changed gate in the circuit file" "" (x.mode.settingOf {f with circuit := changed} x.ids)
+  unprepared "changed gate with its pin" "" (x.mode.settingOf {f with circuit := changed, pub := pinned.file} x.ids)
 
 /-- Two substitutions for the selected statement: the messages of a proof
     of another set of blocks over the same public files, and a commitment
@@ -324,17 +349,177 @@ def substitution (x : Session) (other : System.FilePath) (elsewhere : System.Fil
   let (theirs,ids) ← sampled other
   need (ids.all (!x.ids.contains ·)) "the other proof covers other blocks"
   let (_,m) ← messagesOf s other theirs
-  need ((← get ((flock (← get (settingOf x.files ids))).run (send m))) == some [true]) "the other proof for its own blocks"
+  need ((← get ((x.mode.flock (← get (x.mode.settingOf x.files ids))).run (send m))) == some [true]) "the other proof for its own blocks"
   IO.println "1       the other proof, for its own blocks"
-  refused "the other proof, for the selected blocks" "opening: ring-switch claim 2" s (send m)
+  x.mode.refused "the other proof, for the selected blocks" "opening: ring-switch claim 2" s (send m)
   let mine ← rowsOf x.files
   let theirRows ← rowsOf (← readFiles elsewhere)
   let i := 3*x.ids[0]!
   need (mine.row i != theirRows.row i) "the other staging uses other salts"
   for (title,r) in [("x of the first claimed instance",i),("out of the first claimed instance",i+2)] do
     let changed ← get (mine.replace fun k => if k == r then theirRows.row k else mine.row k)
-    refused s!"substituted commitment to {title}, from another staging" ""
-      (← get (settingOf {x.files with pub := changed.file} x.ids)) x.sent
+    x.mode.refused s!"substituted commitment to {title}, from another staging" ""
+      (← get (x.mode.settingOf {x.files with pub := changed.file} x.ids)) x.sent
+
+/-! ## The masked profile's own messages -/
+
+/-- Where the fields of a masked proof file start. -/
+structure Places where
+  round1ab : Nat
+  round1c : Nat
+  /-- the zerocheck's rounds, final_a, final_b, final_c -/
+  rounds : Nat
+  finalC : Nat
+  /-- the lincheck's rounds -/
+  lincheck : Nat
+  zPartial : Nat
+  /-- the first extra lane of the first opened row of level 0 -/
+  lane : Nat
+  /-- Ligerito's sumcheck messages, the lane rounds first -/
+  messages : Nat
+  /-- its out-of-domain values, level 0's first -/
+  ood : Nat
+  level0 : Nat
+  inner : Nat
+  /-- the symbols of Y -/
+  word : Nat
+
+def places (s : Setting) (proof : ByteArray) : V Places := do
+  let (_,t) ← Masked.setup s.profile s.sample
+  let (sched,tPad) ← _root_.Flock.Zk.schedule t.wideLeaf t.m
+  let lay := _root_.Flock.Zk.PadLayout.new t.m t.c.kLog sched.k0
+  let l0 := sched.levels.getD 0 default
+  let cap := 8 + 64*2^l0.cap
+  -- the PCS parameters take 33 bytes, and every list has its length before it
+  let round1ab := cap + 33 + 8
+  let round1c := round1ab + 1024 + 8
+  let rounds := round1c + 1024 + 8
+  let finalC := rounds + 32*(t.m-6) + 32
+  let lincheck := finalC + 16 + 8 + 8
+  let zPartial := lincheck + 32*(t.c.kLog-6) + 8
+  let claims := 2 + s.spec.points*t.regions.size
+  let lane := zPartial + 1024 + 16 + 8 + claims*(8 + 2048 + 8) + 8 + cap + 8 + 8 + 16*2^l0.lanes
+  let inner := proof.size - innerBytes lay.len
+  let level0 := inner - (96 + 8 + 32*tPad)
+  -- before the tag: the nonces of R+1 levels, 3R+2 claim batches and no fold, then the values
+  let R := sched.levels.size - 1
+  let ood := level0 - 1 - (8 + 8*(R+1)) - (8 + 8*(3*R+2)) - 8 - 16*(1+2*R)
+  let messages := ood - 8 - (8 + 8*(R+1)) - 64*(sched.k0 + 8 + 7*(R-1))
+  unless proof[level0-1]? == some 1 do throw "the tag of level 0's hiding messages"
+  return ⟨round1ab,round1c,rounds,finalC,lincheck,zPartial,lane,messages,ood,level0,inner,lay.len + _root_.Flock.Zk.K_PAD⟩
+
+def sameAt (a : ByteArray) (i : Nat) (b : ByteArray) (j n : Nat) : Bool :=
+  i + n ≤ a.size && (List.range n).all fun k => a[i+k]! == b[j+k]!
+
+/-- Change one byte of repetition r's proof and, if a round carries that
+    element, the same byte of that round's message, as a prover would that
+    sent the changed value throughout. Returns the round it found. -/
+def throughout (x : Session) (r start at_ : Nat) : IO (Sent × Option Nat) := do
+  let s := x.setting
+  let frame := s.schedule.place 2 0 + r
+  let i := start + at_
+  let mut sent := x.sent.set! frame (some (ofBytes (flip x.messages[frame]! i)))
+  for k in [0:s.schedule.plan.length] do
+    let p := s.schedule.place r k
+    let m := x.messages[p]!
+    for j in [0:m.size-15] do
+      if m[j]! == x.messages[frame]![i]! && sameAt m j x.messages[frame]! i 16 then
+        sent := sent.set! p (some (ofBytes (flip m j)))
+        return (sent,some k)
+  return (sent,none)
+
+/-- Each kind of message the plain profile does not send, or sends unmasked:
+    changed in its round, changed in the proof, and changed in both. Shard
+    i of n takes every n-th kind. -/
+def maskedMessages (x : Session) (i n : Nat) : IO Unit := do
+  let s := x.setting
+  let r := 1
+  let frame := s.schedule.place 2 0 + r
+  let head := 13 + s.profile.files.tags.table.utf8ByteSize
+  let length := (List.range 4).foldr (fun i n => (x.messages[frame]![head-4+i]!).toNat + 256*n) 0
+  let p ← get (places s (x.messages[frame]!.extract head (head+length)))
+  IO.println s!"A masked proof file has {length} bytes, its frame {s.schedule.bound}."
+  let y := p.inner + 400
+  let opened := y + 16*p.word + 8
+  let salts := opened + 32*_root_.Flock.Zk.Q + 8
+  -- the field, its place, the check that refuses it when it is changed throughout
+  let kinds := [
+      ("the pads' commitment",p.inner+8,true,"zk inner: column"),
+      ("masked round1_ab",p.round1ab,true,"zk inner: the batched constraint"),
+      ("masked round1_c",p.round1c,true,"zk inner: the batched constraint"),
+      ("a masked zerocheck round",p.rounds,true,"zk inner: the batched constraint"),
+      ("masked final_a",p.finalC-32,true,"zk inner: the batched constraint"),
+      ("masked final_b",p.finalC-16,true,"zk inner: the batched constraint"),
+      ("a masked lincheck round",p.lincheck,true,"zk inner: the batched constraint"),
+      ("level 0's masked out-of-domain value",p.ood,true,"zk inner: the batched constraint"),
+      ("a masked lane round",p.messages,true,"zk inner: the batched constraint"),
+      ("masked final_c",p.finalC,true,"zk inner: the batched constraint"),
+      ("masked z_partial",p.zPartial,true,"zk inner: the batched constraint"),
+      ("level 0's pair sum e",p.level0,true,"zk inner: the batched constraint"),
+      ("level 0's blinded claim T'",p.level0+64,true,""),
+      ("level 0's padding combination ybar",p.level0+104,true,""),
+      ("the triple's rho",p.inner+72,true,"zk inner: the batched constraint"),
+      ("the triple's sigma",p.inner+88,true,"zk inner: the batched constraint"),
+      ("the commitment to tau",p.inner+112,true,"zk inner: τ does not open"),
+      ("Y",y,true,"zk inner: the batched constraint"),
+      ("the salt of tau",p.inner+184,false,"zk inner: τ does not open"),
+      ("tau",p.inner+376,false,"zk inner: τ does not open"),
+      ("an opened column of the pads",opened,false,"zk inner: column"),
+      ("the salt of an opened column",salts,false,"zk inner: column"),
+      ("the last node of the last path",length-1,false,"zk inner: column"),
+      ("an extra lane of an opened row of level 0",p.lane,false,"merkle")]
+  for ((name,at_,sentIn,reason),k) in kinds.zipIdx do
+    unless k % n == i do continue
+    let (both,found) ← throughout x r head at_
+    match found with
+    | none =>
+      need (!sentIn) s!"{name}: in no round"
+      x.mode.refused s!"changed {name}, in the proof alone (no round carries it)" reason s both
+    | some k =>
+      need sentIn s!"{name}: in round {k}"
+      let place := s.schedule.place r k
+      x.mode.refused s!"changed {name}, in round {k} alone" s!"R2: round {k}" s (x.sent.set! place both[place]!)
+      x.mode.refused s!"changed {name}, in the proof alone" s!"R2: round {k}" s (x.sent.set! frame both[frame]!)
+      x.mode.refused s!"changed {name}, in round {k} and the proof" reason s both
+
+/-- A session of the same statement and sample under other coins. -/
+def replayed (x : Session) (again : System.FilePath) : IO Unit := do
+  let s := x.setting
+  let (theirs,ids) ← sampled again
+  need (ids == x.ids) "the other session's sample"
+  let other := send (← messagesOf s again theirs).2
+  expect "the other session, under its own coins" (x.mode.flock s) other true
+  let coins := s.schedule.coinTurns.map (·.1)
+  need (coins.any fun i => other[i]! != x.sent[i]!) "the same coins"
+  x.mode.refused "the other session's messages and proofs, under these coins" "" s
+    (coins.foldl (fun sent i => sent.set! i x.sent[i]!) other)
+  let last := s.schedule.place 2 0
+  x.mode.refused "the other session's proofs in place of these" "" s
+    ((x.sent.set! last other[last]!).set! (last+1) other[last+1]!)
+
+/-- A plain and a masked proof of one statement, each given to the other's
+    verifier: the proof alone in Core's rounds, then the whole session. -/
+def crossed (x : Session) (plainSession : System.FilePath) : IO Unit := do
+  let (theirs,ids) ← sampled plainSession
+  need (ids == x.ids) "the plain session's sample"
+  -- A frame that holds either proof.
+  let own ← get (prepared x.files ids fun p sample => setting p sample x.setting.schedule.bound)
+  let (plainProofs,m) ← messagesOf own plainSession theirs
+  let plainSent := send m
+  expect "the plain session, for the plain verifier" (Mode.plain.flock own) plainSent true
+  let swap := fun (to : Setting) (sent : Sent) (from_ : Setting) (other : Sent) =>
+    let (i,j) := (to.schedule.place 2 0,from_.schedule.place 2 0)
+    (sent.set! i other[j]!).set! (i+1) other[j+1]!
+  x.mode.refused "plain proofs in a masked session" "" x.setting (swap x.setting x.sent own plainSent)
+  Mode.plain.refused "masked proofs in a plain session" "" own (swap own plainSent x.setting x.sent)
+  let maskedProofs ← get (Plain.decode x.setting.profile (n := x.setting.schedule.bound)
+    (rowBits _ x.messages[x.setting.schedule.place 2 0]!,rowBits _ x.messages[x.setting.schedule.place 2 0 + 1]!))
+  for (name,verdict) in [
+      ("the plain record and proofs, for the masked verifier",
+        do Masked.verify own.profile own.sample (← record own m plainProofs) plainProofs),
+      ("the masked record and proofs, for the plain verifier",
+        do Plain.verify own.profile own.sample (← record x.setting x.messages maskedProofs) maskedProofs)] do
+    unprepared name "" (verdict.map fun _ => own)
 
 /-! ## Two-stage SPOT -/
 
@@ -627,6 +812,8 @@ def witness (stage : System.FilePath) (ids : Array Nat) : IO Unit := do
 
 end Run
 
+def usage := "usage: [--zk] STAGE SESSION PART... | witness STAGE | stage STAGE OUT | child STAGE OUT I K TO | two-stage STAGE OUT I J"
+
 def main (args : List String) : IO Unit := do
   match args with
   | ["witness",stage] => Run.witness stage #[0,3,5,6,9,10,11,12,13,14,16,18,20,21,27,31]
@@ -634,8 +821,10 @@ def main (args : List String) : IO Unit := do
   | ["child",dir,out,i,k,to] => Run.child dir out i.toNat! (if k == "1" then 1 else 0) false to
   | ["again",dir,out,i,k,to] => Run.child dir out i.toNat! (if k == "1" then 1 else 0) true to
   | ["two-stage",dir,out,i,j] => Run.twoStage dir out i.toNat! j.toNat!
-  | stage::session::parts =>
-    let x ← Run.load stage session
+  | args =>
+    let (mode,args) := if args.head? == some "--zk" then (Run.Mode.masked,args.tail) else (Run.Mode.plain,args)
+    let stage::session::parts := args | throw (IO.userError usage)
+    let x ← Run.load mode stage session
     for part in parts do
       match part with
       | "honest" => Run.honest x
@@ -649,5 +838,7 @@ def main (args : List String) : IO Unit := do
       | _ =>
         match part.splitOn ":" with
         | ["substitution",other,elsewhere] => Run.substitution x other elsewhere
+        | ["masked",i,n] => Run.maskedMessages x i.toNat! n.toNat!
+        | ["replayed",again] => Run.replayed x again
+        | ["crossed",session] => Run.crossed x session
         | _ => throw (IO.userError s!"unknown part {part}")
-  | _ => throw (IO.userError "usage: STAGE SESSION PART... | witness STAGE | stage STAGE OUT | child STAGE OUT I K TO | two-stage STAGE OUT I J")

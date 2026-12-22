@@ -33,12 +33,19 @@ structure Setting where
   hello : Json
   schedule : Schedule
 
-def setting (p : Plain.Profile) (sample : Json) (bound : Nat := 5*2^17) : V Setting := do
-  let (spec,t) ← Plain.setup p sample
+/-- A setting from a profile's setup and the rounds of one repetition, given
+    the statement and its number of claims. -/
+def settingWith (setup : Plain.Profile → Json → V (SessionSpec × Stmt))
+    (repRounds : Stmt → Nat → Option (Array RecVStar.SchedRound))
+    (p : Plain.Profile) (sample : Json) (bound : Nat) : V Setting := do
+  let (spec,t) ← setup p sample
   let hello ← JsonParse.parse spec.hello
-  let some rounds := RecVStar.repRounds t.m t.c.kLog (2 + spec.points*t.regions.size)
+  let some rounds := repRounds t (2 + spec.points*t.regions.size)
     | throw "no round schedule"
   return ⟨p,sample,spec,hello,⟨((rounds.map (·.1)).filter (· != 0)).toList,spec.points,spec.mPts,bound⟩⟩
+
+def setting (p : Plain.Profile) (sample : Json) (bound : Nat := 5*2^17) : V Setting :=
+  inlined% settingWith Plain.setup (fun t claims => RecVStar.repRounds t.m t.c.kLog claims) p sample bound
 
 /-- The bytes of one level's openings: q rows of the given width, their
     sibling digests of H bytes and their salts. -/
@@ -72,10 +79,15 @@ def frameBytes (p : Plain.Profile) (spec : SessionSpec) (t : Stmt) : Nat :=
     Core's rounds fix every message's length before the interaction, so a
     proof is sent in a frame of fixed length and padded to it. The length is
     the circuit's and the number of sampled blocks', not the witness's. -/
-def fitted (p : Plain.Profile) (sample : Json) : V Setting := do
-  let (spec,t) ← Plain.setup p sample
+def fittedWith (setup : Plain.Profile → Json → V (SessionSpec × Stmt))
+    (frameBytes : Plain.Profile → SessionSpec → Stmt → Nat)
+    (setting : Plain.Profile → Json → Nat → V Setting) (p : Plain.Profile) (sample : Json) : V Setting := do
+  let (spec,t) ← setup p sample
   unless frameBytes p spec t < 2^32 do throw "the proof frame is too long"
   setting p sample (frameBytes p spec t)
+
+def fitted (p : Plain.Profile) (sample : Json) : V Setting :=
+  inlined% fittedWith Plain.setup frameBytes (fun p sample bound => setting p sample bound) p sample
 
 /-- Positions 0 to 4 are the nonce, the coin tree's root and key, the
     commitment root_B, the link points and the link values. The verifier
@@ -157,8 +169,9 @@ def bytes (messages : List Rounds.Message) : Option (List ByteArray) :=
 
 /-- The verifier's decision on every message of the interaction, in order.
     The record needs the decoded proofs, so this decodes the frames once and
-    continues as Plain.check does. See `checked`. -/
-def decision (s : Setting) (messages : List Rounds.Message) : V Unit := do
+    continues with the profile's verifier. -/
+def decisionWith (verify : Plain.Profile → Json → String → Array ByteArray → V Unit)
+    (s : Setting) (messages : List Rounds.Message) : V Unit := do
   let some m := bytes messages | throw "a message is not a whole number of bytes"
   let m := m.toArray
   let a := m.getD (s.schedule.place 2 0) .empty
@@ -167,11 +180,19 @@ def decision (s : Setting) (messages : List Rounds.Message) : V Unit := do
     let frames : Bits (8*s.schedule.bound) × Bits (8*s.schedule.bound) :=
       (bitsOfBytes a ∘ Fin.cast h.1.symm,bitsOfBytes b ∘ Fin.cast h.2.symm)
     let proofs ← Plain.decode s.profile frames
-    Plain.verify s.profile s.sample (← record s m proofs) proofs
+    verify s.profile s.sample (← record s m proofs) proofs
   else throw "frame length"
 
+/-- Continues as Plain.check does. See `checked`. -/
+def decision (s : Setting) (messages : List Rounds.Message) : V Unit :=
+  inlined% decisionWith Plain.verify s messages
+
+/-- One statement's interaction, then a verdict, as a Core protocol. -/
+def protocolWith (decision : Setting → List Rounds.Message → V Unit) (s : Setting) : Rounds.Protocol Ask :=
+  argument s.schedule.turns fun ms => (decision s ms).isOk
+
 /-- Flock for one statement as a Core protocol. -/
-def protocol (s : Setting) : Rounds.Protocol Ask := argument s.schedule.turns fun ms => (decision s ms).isOk
+def protocol (s : Setting) : Rounds.Protocol Ask := inlined% protocolWith decision s
 
 section Laws
 variable {s : Setting}
