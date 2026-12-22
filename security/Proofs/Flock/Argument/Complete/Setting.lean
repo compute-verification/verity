@@ -1,9 +1,9 @@
-import Proofs.Flock.Argument.Complete.Reply
+import Proofs.Flock.Argument.Complete.Coins
 import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Claims.Scope.Tables
 
 /-!
-# Completeness at Core's run, from four named hypotheses
+# Completeness at Core's run, from three named hypotheses
 
 `complete_of_setting`: for a setting `s` with its statement `t`, on every hidden-value assignment that
 satisfies the table's block R1CS (`Traced`), at every nonce and tape, Core's run against the honest replies
@@ -11,9 +11,9 @@ satisfies the table's block R1CS (`Traced`), at every nonce and tape, Core's run
 coins. The loss is the outer coins alone: a zerocheck outer coin equal to one, at which the honest prover's
 residual round has no inverse (`residualStep`'s `(1 + req)⁻¹`) and the verifier's zerocheck refuses.
 
-**It is conditional.** Its four hypotheses are stated below as propositions and none is proved here:
+**It is conditional.** The bound on the outer coins is proved (`outerBound`, `Complete/Coins.lean`). Its three
+hypotheses are stated below as propositions and none is proved here:
 
-* `OuterBound`: the outer coins are one with probability at most that bound.
 * `HonestVerifies`: outside those coins, the executable's check accepts the honest record and proof files.
   This is the mathematics of completeness and most of the work.
 * `FramesDecide`: the verifier's decision on the honest messages is that check: the two frames decode to the
@@ -70,16 +70,6 @@ def honestText (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.Tape) (ω
   | some m => record s m.toArray (honestProofs H s t first w ρ ω)
   | none => .error "a message is not a whole number of bytes"
 
-/-- **A zerocheck outer coin is one**: element `i < t.m − 13` of the second coin round of a repetition, as
-the session reads it. -/
-def outerOne (ω : Live s) : Prop :=
-  ∃ q < 2, ∃ i < t.m - 13,
-    FlockComplete.coinOf (Claims.toMsg (bytesOf
-      (RoundCoins.message (rounds s) ω.2 (1 + q * s.schedule.plan.length)))) i = 1
-
-/-- **Unproved: the outer coins are one with probability at most `2·(t.m − 13)/2^128`** over the live coins. -/
-def OuterBound : Prop := Claims.Pr (outerOne s t) ≤ 2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128
-
 /-- **Unproved: the honest prover sends every message and the executable's check accepts the honest record
 and proof files** outside the outer coins, on every hidden-value assignment that satisfies the table's
 statement, at every nonce and tape. The check is `Plain.verify`: `Flock.verify` on the table set up for the
@@ -109,17 +99,17 @@ def RunDecides : Prop :=
 
 variable {H s t first}
 
-/-- **Completeness at Core's run, conditional on the four hypotheses.** At a first message of the first coin
+/-- **Completeness at Core's run, conditional on the three hypotheses.** At a first message of the first coin
 turn's width, on every hidden-value assignment satisfying the table's statement and every nonce and tape,
 Core's run against the honest replies ends with the verdict one with probability at least
 `1 − 2·(t.m − 13)/2^128` over the live coins. That bound is the only loss: it is the probability that a
 zerocheck outer coin is one, where the verifier's zerocheck refuses the honest proof. A first message of
 another width is refused by the first coin turn, and no run is accepted there. -/
-theorem complete_of_setting (hfirst : first.length = 8 * 320 - 1) (hcoins : OuterBound s t)
+theorem complete_of_setting (hfirst : first.length = 8 * 320 - 1)
     (hverify : HonestVerifies H s t first) (hframes : FramesDecide H s t first)
     (hrun : RunDecides H s t first) :
     RunComplete s (Traced t) (honestReply H s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128) :=
-  RunComplete.of_refused (outerOne s t) hcoins fun w hw ρ ω hω =>
+  RunComplete.of_refused (outerOne s t) (outerBound s t) fun w hw ρ ω hω =>
     hrun hfirst w ρ ω (hverify w hw ρ ω hω).1 (hframes w ρ ω (hverify w hw ρ ω hω).2)
 
 end FlockArgument
