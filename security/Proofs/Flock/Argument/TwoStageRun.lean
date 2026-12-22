@@ -1161,71 +1161,27 @@ variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Inst
   [Fintype Q] {reruns : ℕ}
   {acc : (Fin blocks × Fin 2) × (Instance.Coins F × Instance.Seed F reruns) → Prop}
 
-/-- **The extractor `BoundOn` gives**: one function of the statement and the seed, of exactly `reruns` reruns. -/
-noncomputable def BoundOn.extractor (h : BoundOn p read reruns acc) :
-    CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Instance.Seed F reruns →
-      Extractor (Instance.Coins F) (Except String History) (Instance.Witness F) :=
-  Classical.choose h
-
-/-- What the extractor returns on each trial, for each selected child. -/
-noncomputable def BoundOn.extracted (h : BoundOn p read reruns acc) :
-    Extracted (layout c blocks r₁).design (Instance.Coins F × Instance.Seed F reruns) (c.circuit (2 * blocks))
-      rowCommitment Op.eval :=
-  read.extracted h.extractor fun w j ω => Instance.run F (p.base w.1 w.2 j) ω
-    (key ((design (layout c blocks r₁)).statement () p.first w.1 (p.second w.1) w.2 j))
-
-/-- **The harm**: one incorrect block or more at the stage-one trace extracted over all the trials. It is fixed
-by the prover and the extractor and reads no trial. -/
-def BoundOn.harm (h : BoundOn p read reruns acc) : Prop :=
-  1 ≤ (layout c blocks r₁).bad fun b => decide (incorrect (c.circuit (2 * blocks)) Op.eval
-    (fun g => some (h.extracted.first (trials id)
-      ((layout c blocks r₁).first (Verity.Flock.Argument.first (layout c blocks r₁) p.first)) g))
-    (layout c blocks r₁).parent b)
-
-/-- **What a fibre adds to 31/32**: the knowledge errors charged, `⌊ε_know · |Ω|⌋` for each pair of samples and
-selected child, and the square root of the entries times the pairs of runs unbound together, each over the
-`n` runs of the joint experiment. -/
-noncomputable def BoundOn.slack (h : BoundOn p read reruns acc) : ℝ :=
-  let L := layout c blocks r₁
-  let n := (L.design.joint (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length
-  ((L.design.pairs.map fun w => ((L.design.selected w).map fun j =>
-        ⌊Instance.error F reruns (key ((design L).statement () p.first w.1 (p.second w.1) w.2 j))
-            (p.base w.1 w.2 j) *
-          Fintype.card (Instance.Coins F × Instance.Seed F reruns)⌋₊).sum).sum : ℕ) / n +
-    Real.sqrt ((((L.first (Verity.Flock.Argument.first L p.first)).length +
-        (L.design.first.map fun i => (L.second (second L p.second i) i).length).sum : ℕ) : ℝ) *
-      h.extracted.pairs (trials id) (L.first (Verity.Flock.Argument.first L p.first))
-        (fun i => L.second (second L p.second i) i)) / n
-
-theorem BoundOn.slack_nonneg (h : BoundOn p read reruns acc) : 0 ≤ h.slack := by
-  unfold BoundOn.slack
-  positivity
-
-/-- **Where the harm holds, the event's rate over the joint experiment is at most `31/32` and the slack.** -/
-theorem BoundOn.rate_slack (h : BoundOn p read reruns acc) (harm : h.harm)
-    (runs : 0 < ((layout c blocks r₁).design.joint
-      (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length) :
-    (hits ((layout c blocks r₁).design.joint (trials id)) acc : ℝ) /
-        ((layout c blocks r₁).design.joint (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length ≤
-      31 / 32 + h.slack := by
-  have := accepted_rate (design_single (layout c blocks r₁)) (Classical.choose_spec h).2 harm runs
-  rw [add_assoc] at this
-  exact this
-
 /-- **The rate, where the event reads one instance's coins.** If the event at a block and a child is an event
 of the live coins of one instance, the instance `sel` names, then where the harm holds the average over blocks
 and children of that event's probability over those coins is at most `31/32` and the slack. -/
-theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (pos : 0 < blocks)
+theorem BoundOn.rate_coord (h : BoundOn p read reruns acc) (harm : h.harm) (sixteen : blocks = 16)
     (sel : Fin blocks → Fin 2 → Q) (ev : ∀ a k, Live (F (sel a k)).setting → Prop)
     (reads : ∀ a k (t : Instance.Coins F × Instance.Seed F reruns), acc ((a, k), t) ↔ ev a k (t.1 (sel a k))) :
     (∑ a, ∑ k, Claims.Pr (ev a k)) / (blocks * 2 : ℕ) ≤ 31 / 32 + h.slack := by
-  have rate := h.rate_slack harm (by
-    rw [SPOT.SamplingDesign.joint_length, trials_length]
-    refine Nat.mul_pos ?_ Fintype.card_pos
-    simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
-    exact ⟨pos, (show (0 : ℕ) < 2 from by omega)⟩)
+  have rate := h.rate sixteen harm
   have joint := hits_joint (layout c blocks r₁) (T := Instance.Coins F × Instance.Seed F reruns)
     (show 0 < blocks * 2 from by omega) acc
+  have len : (((layout c blocks r₁).design.joint
+      (trials (id : Instance.Coins F × Instance.Seed F reruns → _))).length : ℝ) =
+      32 * Fintype.card (Instance.Coins F × Instance.Seed F reruns) := by
+    rw [SPOT.SamplingDesign.joint_length, trials_length]
+    have pairs : (layout c blocks r₁).design.pairs.length = blocks * 2 := by
+      simp [SPOT.SamplingDesign.pairs, PortLayout.design, List.length_flatMap]
+      rfl
+    rw [pairs, sixteen]
+    push_cast
+    norm_num
+  rw [len] at joint
   rw [joint] at rate
   have same : (∑ a : Fin blocks, ∑ k : Fin 2, Claims.Pr fun t : Instance.Coins F × Instance.Seed F reruns =>
       acc ((a, k), t)) = ∑ a, ∑ k, Claims.Pr (ev a k) :=
@@ -1260,7 +1216,7 @@ over a uniform block, child and live coins. -/
 theorem fibre_rate (harm : BoundOn.harm (two_stage_fibre H reply ρ φ accepted ok reruns positive)) :
     (∑ a, ∑ k, fibreProb H reply ρ φ a k) / (R.table.population / 2 * 2 : ℕ) ≤
       31 / 32 + BoundOn.slack (two_stage_fibre H reply ρ φ accepted ok reruns positive) :=
-  BoundOn.rate_coord (two_stage_fibre H reply ρ φ accepted ok reruns positive) harm (by rw [H.sixteen]; omega)
+  BoundOn.rate_coord (two_stage_fibre H reply ρ φ accepted ok reruns positive) harm H.sixteen
     (fun a k => fibreKey H reply ρ (selected (layoutOf R) (fibreOf H reply ρ).first
       ((fibreOf H reply ρ).second a) a k))
     (fun a k w => RunAccepted r reply (runCoins r H.sixteen ρ H.size a k
