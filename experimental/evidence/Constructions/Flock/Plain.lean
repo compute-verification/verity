@@ -53,10 +53,41 @@ def setup (p : Profile) (sample : Json) : V (SessionSpec × Stmt) := do
   unless shape spec t == p.dimensions do throw "different proof dimensions"
   return (spec,t)
 
+/-- Whether two samples have one canonical text, or neither is there.
+    `Json`'s `==` is a partial function, which no proof evaluates. -/
+def sameSample : Option Json → Option Json → Bool
+  | none, none => true
+  | some a, some b =>
+    match canon a, canon b with
+    | .ok x, .ok y => x == y
+    | _, _ => false
+  | _, _ => false
+
+theorem sameSample_iff (a b : Option Json) : sameSample a b = true ↔
+    (a = none ∧ b = none) ∨ ∃ x y text, a = some x ∧ b = some y ∧ canon x = .ok text ∧ canon y = .ok text := by
+  constructor
+  · intro h
+    match a, b with
+    | none, none => exact .inl ⟨rfl,rfl⟩
+    | some x, some y =>
+      cases e : canon x with
+      | error _ => simp [sameSample, e] at h
+      | ok s =>
+        cases f : canon y with
+        | error _ => simp [sameSample, e, f] at h
+        | ok t =>
+          simp only [sameSample, e, f, beq_iff_eq] at h
+          exact .inr ⟨x,y,s,rfl,rfl,e,h ▸ f⟩
+    | none, some _ => cases h
+    | some _, none => cases h
+  · rintro (⟨rfl,rfl⟩ | ⟨x,y,text,rfl,rfl,e,f⟩)
+    · rfl
+    · simp [sameSample, e, f]
+
 def verify (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) : V Unit := do
   let i := p.files
   let chosen := some (norm sample)
-  unless Witness.recordDraw record == chosen do throw "different sample"
+  unless sameSample (Witness.recordDraw record) chosen do throw "different sample"
   let (spec,t) ← setup p sample
   let statement := Setup.ofCircuit t
   _root_.Flock.verify spec #[statement] record proofs
