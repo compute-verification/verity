@@ -21,6 +21,13 @@ open Flock FlockLevel3 FlockSoundness FlockSoundness.Discharge FlockSoundness.Di
 open Verity.Flock.Argument (Table table)
 open Verity.Flock.Argument.Table (read)
 
+theorem read_of_table {st : Stmt} {t : Table} (h : table st = .ok t) : Table.read st = .ok t := by
+  unfold table at h
+  obtain ⟨r, hr, h⟩ := except_bind_ok h
+  split at h
+  · cases h; exact hr
+  · cases h
+
 /-- **What a table the executable parses takes of the statement's public file**: the population the file was
 sampled from, the units of the sample in its header as the claimed instances, and its digests as the
 commitments. -/
@@ -29,12 +36,7 @@ theorem table_reads {st : Stmt} {t : Table} (h : table st = .ok t) :
       J.get st.pub.header "unit_draw" "public file" = .ok draw ∧ Draw.UnitSample.ofJson draw = .ok sample ∧
       sample.population = population ∧ t.population = population ∧ t.ids = sample.units.toList ∧
       t.commitments = st.pub.digests.toList ∧ st.pub.tables = none := by
-  replace h : Table.read st = .ok t := by
-    unfold table at h
-    obtain ⟨r, hr, h⟩ := except_bind_ok h
-    split at h
-    · cases h; exact hr
-    · cases h
+  replace h := read_of_table h
   unfold Table.read at h
   dsimp only at h
   rcases hp : st.pub.population with _ | ⟨population, a, b⟩ <;> rw [hp] at h <;> dsimp only at h
@@ -61,6 +63,78 @@ theorem table_reads {st : Stmt} {t : Table} (h : table st = .ok t) :
   simp only [Bool.and_eq_true, beq_iff_eq] at hc1
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hc5
   exact ⟨population, a, b, draw, sample, rfl, hdraw, hsample, hc1.1.2, rfl, rfl, rfl, hc5.2⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **The wiring and the rows of a statement's table are its circuit's**: two statements of one circuit have
+tables of the same wiring and rows, whatever their public files and samples. -/
+theorem table_circuit {st st' : Stmt} {t t' : Table} (h : table st = .ok t) (h' : table st' = .ok t')
+    (hc : st.c = st'.c) : t.wiring = t'.wiring ∧ t.rows = t'.rows := by
+  replace h := read_of_table h
+  replace h' := read_of_table h'
+  unfold Table.read at h h'
+  dsimp only at h h'
+  rw [hc] at h
+  generalize st'.c = c at h h'
+  rcases hp : st.pub.population with _ | ⟨population, a, b⟩ <;> rw [hp] at h <;> dsimp only at h
+  · cases h
+  rcases hp' : st'.pub.population with _ | ⟨population', a', b'⟩ <;> rw [hp'] at h' <;> dsimp only at h'
+  · cases h'
+  obtain ⟨draw, -, h⟩ := except_bind_ok h
+  obtain ⟨sample, -, h⟩ := except_bind_ok h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h⟩ := ite_then_throw h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨draw', -, h'⟩ := except_bind_ok h'
+  obtain ⟨sample', -, h'⟩ := except_bind_ok h'
+  obtain ⟨-, h'⟩ := ite_else_throw h'
+  obtain ⟨-, h'⟩ := ite_else_throw h'
+  obtain ⟨-, h'⟩ := ite_else_throw h'
+  obtain ⟨-, h'⟩ := ite_then_throw h'
+  obtain ⟨-, h'⟩ := ite_else_throw h'
+  rcases hback : c.ports.back? with _ | out <;> rw [hback] at h h' <;> dsimp only at h h'
+  · cases h
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h'⟩ := ite_else_throw h'
+  obtain ⟨src, hsrc, h⟩ := except_bind_ok h
+  obtain ⟨src', hsrc', h'⟩ := except_bind_ok h'
+  obtain rfl := Except.ok.inj (hsrc.symm.trans hsrc')
+  obtain ⟨_, -, h⟩ := except_bind_ok h
+  obtain ⟨_, -, h'⟩ := except_bind_ok h'
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h'⟩ := ite_else_throw h'
+  obtain ⟨found, hf, h⟩ := except_bind_ok h
+  obtain ⟨found', hf', h'⟩ := except_bind_ok h'
+  obtain rfl := Except.ok.inj (hf.symm.trans hf')
+  rcases hres : List.mapM id found.toList with _ | result <;> rw [hres] at h h' <;> dsimp only at h h'
+  · cases h
+  obtain ⟨ps, hps, h⟩ := except_bind_ok h
+  obtain ⟨ps', hps', h'⟩ := except_bind_ok h'
+  obtain rfl := Except.ok.inj (hps.symm.trans hps')
+  obtain ⟨-, h⟩ := ite_else_throw h
+  obtain ⟨-, h'⟩ := ite_else_throw h'
+  obtain rfl := Except.ok.inj h
+  obtain rfl := Except.ok.inj h'
+  exact ⟨rfl, rfl⟩
+
+/-- **`Selects.wiring` and `Selects.rows` between two runs of one circuit file**: the tables of two settings
+with the same tags, circuit file and tables have the same wiring and rows. -/
+theorem Premises.same_circuit {s s' : Verity.Flock.Argument.Setting} {t t' : Stmt} {tb tb' : Table}
+    {l : Verity.Security.Ports tb.circuit.Gate 1024} {l' : Verity.Security.Ports tb'.circuit.Gate 1024}
+    {sch sch' : _root_.Flock.Schedule} {m k0 m' k0' : ℕ} {l₀ l₁ l₀' l₁' : Accounting.Level}
+    {rest rest' : List Accounting.Level} {ext ext' : ℕ} (P : Premises s t tb l sch m k0 l₀ l₁ rest ext)
+    (P' : Premises s' t' tb' l' sch' m' k0' l₀' l₁' rest' ext')
+    (tags : s.profile.files.tags = s'.profile.files.tags)
+    (circuit : s.profile.files.circuitFile = s'.profile.files.circuitFile)
+    (tables : s.profile.files.tables = s'.profile.files.tables) :
+    tb.wiring = tb'.wiring ∧ tb.rows = tb'.rows := by
+  have h := HiddenExec.setupHidden_parseC P.tags.flat
+    (setupHidden_of_plain P.tags.hidden P.tags.hm96 P.count P.setup).1
+  have h' := HiddenExec.setupHidden_parseC P'.tags.flat
+    (setupHidden_of_plain P'.tags.hidden P'.tags.hm96 P'.count P'.setup).1
+  rw [tags, circuit, tables] at h
+  exact table_circuit P.table P'.table (Except.ok.inj (h.symm.trans h'))
 
 set_option maxHeartbeats 2000000 in
 /-- The population a decoded sample holds is its `population` field. -/
