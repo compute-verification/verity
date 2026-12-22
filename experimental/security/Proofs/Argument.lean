@@ -77,20 +77,4 @@ theorem Complete.pullback {relation : Statement → Witness → Prop}
       (fun x w => within x (compile x w)) :=
   fun x w related => complete x (compile x w) (keeps x w related)
 
-variable {Statement Witness Verifier Coins Seed Transcript : Type} {Prover : Type u} in
-/-- Knowledge soundness proved one statement at a time, over one type of
-    provers and coins, is knowledge soundness for all the statements: the
-    extractor of each statement, with what is asked of it, and each
-    statement's own bound. A construction that fixes its statement before
-    it builds its game enters a transformation that selects statements,
-    such as SPOT, through this. -/
-theorem KnowledgeSound.of_each {relation : Statement → Witness → Prop} {verifier : Coins → Verifier}
-    {run : Prover → Verifier → Statement → Transcript} {accepts : Statement → Transcript → Prop}
-    {efficient : Statement → (Seed → Extractor Coins Transcript Witness) → Prop}
-    {within : Prover → Statement → (Coins × Seed → Prop) → Prop}
-    (each : ∀ s, KnowledgeSound (Statement := Unit) (fun _ w => relation s w) verifier (fun P V _ => run P V s)
-      (fun _ t => accepts s t) (fun E => efficient s (E ())) fun P _ event => within P s event) :
-    KnowledgeSound relation verifier run accepts (fun E => ∀ s, efficient s (E s)) within :=
-  ⟨fun s => (each s).choose (), fun s => (each s).choose_spec.1, fun P s => (each s).choose_spec.2 P ()⟩
-
 end Verity.Security
