@@ -1,4 +1,4 @@
-import security.Proofs.Accounting.Pass
+import security.Proofs.Accounting.Deadline
 import security.Proofs.Accounting.Memory
 import security.Proofs.Examples.Pebbling
 import evidence.Examples.Agreement
@@ -193,14 +193,13 @@ theorem seed_aware_sender :
   intro q
   obtain ⟨zero,incoming,_,answer,_⟩ := remote_help
   refine ⟨by rw [incoming]; exact congrArg (· + 1 + 0) zero,?_⟩
-  apply PoUB.seeds_required q chip queryWindow Binary.eval (legal true)
-    (fun d i => delivered (perSeed d i)) (fun _ => (Fin.elim0 : Bits 0))
-    (fun _ _ _ early => absurd early (Nat.not_lt_zero _))
-    (by
+  apply PoUB.seeds_required Binary.eval (x := fun d i => delivered (perSeed d i))
+    (side := fun _ => (Fin.elim0 : Bits 0)) (q := q) (chips := chip) (ticks := queryWindow)
+    ⟨legal true,fun _ _ _ early => absurd early (Nat.not_lt_zero _),by
       intro u v _ i g supply
       match g with
       | ⟨0,_⟩ => have bad : Device.memory = Device.chip := supply.2.1; contradiction
-      | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ => rfl)
+      | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ => rfl⟩
     (fun _ values => [values ⟨second,inBlock⟩]) (fun d i => [d i])
   · intro d i
     have bit : actual (perSeed d i) second = d i := by

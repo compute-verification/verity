@@ -251,4 +251,46 @@ theorem receipt_carried {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k →
   obtain ⟨_,_,_,_,_,sent,_,_,_,_,rfl⟩ := read
   exact ok.materialized early (transmitted t ran wire rfl (receipt ▸ sent))
 
+/-- The receipt is fixed by the prover's own past. Two accepted runs of
+    one program P whose local events through the receipt round agree sent
+    the same receipt, whatever the attester samples afterwards. Equal
+    reply tables are not assumed. -/
+theorem receipt_fixed {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k → Bool}
+    {P : Program Op n} {t u : RunInputs I n} {m w : Rounds.History} {cut cut' : Nat}
+    {h h' : Σ k, Program.History Op k} {x x' : Opened} {y y' : Y} {z z' : Z}
+    (placed : a.Placed g slot) (l : a.Run slot t m x y z) (r : a.Run slot u w x' y' z')
+    (left : Program.play g a.prover t.input t.reply = .ok m)
+    (right : Program.play g a.prover u.input u.reply = .ok w)
+    (first : Program.Realizes eval P t.initial t.fresh g a.prover t.input m cut h)
+    (second : Program.Realizes eval P t.initial u.fresh g a.prover u.input w cut' h')
+    (early : slot 2 < cut) (early' : slot 2 < cut')
+    (offset : (((Program.turns g a.prover m).take (slot 2)).flatMap Program.Turn.outgoing).length =
+      (((Program.turns g a.prover w).take (slot 2)).flatMap Program.Turn.outgoing).length)
+    (width : x.key.receipt.length = x'.key.receipt.length)
+    (same : Program.events ((Program.turns g a.prover m).take (slot 2+1)) t.fresh =
+      Program.events ((Program.turns g a.prover w).take (slot 2+1)) u.fresh) :
+    x.key.receipt = x'.key.receipt := by
+  obtain ⟨_,⟨_,wire⟩,_⟩ := wires placed
+  have lr := l.read
+  have rr := r.read
+  simp only [Pass.read,bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at lr rr
+  obtain ⟨_,_,_,_,_,sent,_,_,_,_,rfl⟩ := lr
+  obtain ⟨_,_,_,_,_,sent',_,_,_,_,rfl⟩ := rr
+  exact first.fixed second early early' (transmitted t left wire rfl sent)
+    (transmitted u right wire rfl sent') offset width same
+
+/-- Sampling in place of opening every position. Fix the history before
+    the sample and list the continuations with their weights. If a wrong
+    receipt is accepted only at the listed surviving positions, and each
+    position is drawn on at most μ of the runs, at most that many runs
+    accept a wrong receipt. -/
+theorem sampled {W : Type} (runs : List W) (accepted wrong : W → Prop) (x : W → Opened)
+    (survivors : List Rounds.Message) (μ : Nat)
+    (few : ∀ w, accepted w → wrong w → (x w).key.position ∈ survivors)
+    (uniform : ∀ q ∈ survivors, hits runs (fun w => (x w).key.position = q) ≤ μ) :
+    hits runs (fun w => accepted w ∧ wrong w) ≤ survivors.length * μ := by
+  have total := hits.union runs survivors (fun q w => (x w).key.position = q) (fun _ => μ) uniform
+  rw [List.map_const',List.sum_replicate_nat] at total
+  exact Nat.le_trans (hits.mono runs fun w bad => ⟨_,few w bad.1 bad.2,rfl⟩) total
+
 end Verity.Properties.PoUB
