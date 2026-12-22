@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Run.GameCoins
+import Proofs.Flock.Argument.Run.Coins
 import Proofs.Flock.Soundness.Refine.LiveSim
 import evidence.Constructions.Flock.Session
 import security.Proofs.Interact
@@ -47,7 +47,17 @@ structure Wire (mPts : ℕ) where
   coins : (n : ℕ) → (Fin (128 * n) → Bool) ≃ (Fin n → 𝔽)
 
 /-- The coins after each of the listed rounds (a repetition and a coin count each), as bits. -/
-abbrev RoundCoins (L : List (Fin 2 × ℕ)) : Type := Bits (L.map (·.2))
+def RoundCoins : List (Fin 2 × ℕ) → Type
+  | [] => Unit
+  | r :: L => (Fin (128 * r.2) → Bool) × RoundCoins L
+
+instance RoundCoins.instFintype : (L : List (Fin 2 × ℕ)) → Fintype (RoundCoins L)
+  | [] => inferInstanceAs (Fintype Unit)
+  | r :: L => haveI := RoundCoins.instFintype L; inferInstanceAs (Fintype ((Fin (128 * r.2) → Bool) × RoundCoins L))
+
+instance RoundCoins.instNonempty : (L : List (Fin 2 × ℕ)) → Nonempty (RoundCoins L)
+  | [] => ⟨()⟩
+  | _ :: L => let ⟨x⟩ := RoundCoins.instNonempty L; ⟨(fun _ => false, x)⟩
 
 /-- The bits after round `j`, as the message Core's provider hands the verifier. -/
 def RoundCoins.message : (L : List (Fin 2 × ℕ)) → RoundCoins L → ℕ → Option Message
